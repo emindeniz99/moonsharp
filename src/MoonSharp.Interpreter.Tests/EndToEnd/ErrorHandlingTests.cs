@@ -725,7 +725,7 @@ end";
 			"3:true,false,attempt to call a number value",
 			"2:false,xp:(83,22-35): bad argument #2 to 'xpcall' (function expected, got no value)",
 			"3:true,true,5",
-			"3:true,false,no handler",
+			"3:true,false,error in error handling",
 			"2:false,xp:(86,22-40): bad argument #2 to 'xpcall' (function expected, got string)",
 			"2:false,xp:(87,22-33): bad argument #2 to 'xpcall' (function expected, got no value)",
 			"3:true,true,9",

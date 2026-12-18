@@ -313,12 +313,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			LuaValue v = args.GetLuaValue(arg);
 
 			if (v.Type == DataType.Number)
-				return (int)v.Number;
+				return StringRange.ToIndex(v.Number);
 			if (v.Type == DataType.Nil)
 				return defaultValue;
 
 			DynValue d = args[arg].CheckType(name, DataType.Number, arg, TypeValidationFlags.AllowNil | TypeValidationFlags.AutoConvert);
-			return d.IsNil() ? defaultValue : (int)d.Number;
+			return d.IsNil() ? defaultValue : StringRange.ToIndex(d.Number);
 		}
 
 		void AddString(StringBuilder b, string news, int s, int e)

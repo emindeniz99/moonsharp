@@ -182,6 +182,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("abc|ab|abc|", RunString("return ('abc'):sub(-2^31) .. '|' .. ('abc'):sub(-2^53, 2) .. '|' .. ('abc'):sub(1/0) .. '|' .. ('abc'):sub(1, -1/0)"));
 		}
 
+		// Entry 27, in the pattern functions: the init of string.find and string.match and the count of string.gsub went
+		// through the same int cast, so string.find("abc", "b", 2^31) found "b" at 2 and gsub with a count of 2^31
+		// replaced nothing. Lua 5.2 manual 6.4, string.find: "A third, optional numerical argument init specifies where
+		// to start the search"; string.gsub: "an optional numerical argument n limits the number of substitutions to
+		// occur". No differential case has these values and lua5.2 was not run on them; lstrlib.c (str_find_aux)
+		// returns nil for an init past the end of the string, as string.find("abc", "b", 5) does here.
+		[Test]
+		public void StringFindMatchAndGsub_TakeNumbersOfTwoToThe31AndMore()
+		{
+			Assert.AreEqual("nil|nil|nil|2|axc 1",
+				RunString(@"
+					local s = 'abc'
+					return tostring(s:find('b', 2^31)) .. '|' .. tostring(s:find('b', 2^53, true)) .. '|' .. tostring(s:match('b', 2^31)) .. '|' ..
+						tostring(s:find('b', -2^31)) .. '|' .. table.concat({ s:gsub('b', 'x', 2^31) }, ' ')"));
+		}
+
 		// os.time with a field out of its usual range (month 13, day 0) threw ArgumentOutOfRangeException from
 		// the DateTime constructor; Lua normalises it as C's mktime does.
 		[Test]

@@ -29,7 +29,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return new StringRange(i, j);
 		}
 
-		// The index of string.sub and string.byte, here and in the VM's fast calls (Processor_Builtins).
+		// The index of string.sub and string.byte, here and in the VM's fast calls (Processor_Builtins), and the
+		// init and count of the pattern functions (LuaPatterns.OptInt).
 		// Lua 5.2 reads an index as a 64-bit integer and cuts the fraction. No string is longer than int.MaxValue,
 		// so an index past the int range does the same as the nearest int. What is outside the 64-bit range (an
 		// infinity) or not a number gives the most negative integer, as lua5.2 does on x86-64. A plain (int) cast

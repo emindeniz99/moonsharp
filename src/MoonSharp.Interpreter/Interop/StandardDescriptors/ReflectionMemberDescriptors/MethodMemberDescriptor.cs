@@ -209,6 +209,12 @@ namespace MoonSharp.Interpreter.Interop
 					retv = MethodInfo.InvokeUnwrapped(obj, pars);
 				}
 
+				// One result that is not a DynValue already goes to the processor as a VM value, without a
+				// DynValue around it (40 bytes per call). A call from C#, or of a method that takes the
+				// context, has a context that is not lent, and gets the new DynValue it got before.
+				if (outParams == null && context != null && context.LentByProcessor && !(retv is DynValue))
+					return context.Return(Converters.ClrToScriptConversions.ObjectToLuaValue(script, retv));
+
 				return BuildReturnValue(script, outParams, pars, retv);
 			}
 			catch

@@ -1265,7 +1265,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				CallbackFunction callback = (CallbackFunction)fn.Object;
 				CallStackItemHandlers handlers = CallStackItemHandlers.Create(continuation, handler, unwindHandler, metamethod, returnsToPending);
 
-				if (callback.BuiltinId != 0 && handlers == null && TryFastCall(callback.BuiltinId, argsCount))
+				if (callback.BuiltinId == BuiltinProtectedCall && handlers == null)
+				{
+					int entryPoint = ProtectedCallOfLuaFunction(argsCount, instructionPtr, cCalls);
+
+					if (entryPoint >= 0)
+						return entryPoint;
+				}
+				else if (callback.BuiltinId != 0 && handlers == null && TryFastCall(callback.BuiltinId, argsCount))
 					return instructionPtr;
 
 				DynValue[] args = callback.ReadsArgumentsInPlace ? null : CreateArgsListForFunctionCall(argsCount);
@@ -1341,6 +1348,94 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// pcall(f, ...) with a Lua function f: the top <paramref name="argsCount"/> values, with pcall below
+		/// them. f takes pcall's place on the value stack and gets the frame that the tail call request of
+		/// the library's pcall would give it, with the same handlers
+		/// (<see cref="CallStackItemHandlers.ProtectedCall"/>), so the call allocates no request, argument
+		/// array, callbacks or handlers. Returns f's entry point, or -1 with the stack unchanged when the
+		/// first argument is not a Lua function (a C# function, a value with __call, nothing): the library's
+		/// pcall handles those.
+		/// </summary>
+		private int ProtectedCallOfLuaFunction(int argsCount, int instructionPtr, int cCalls)
+		{
+			if (argsCount == 0)
+				return -1;
+
+			LuaValue[] items = m_ValueStack.Items;
+			int top = m_ValueStack.Count;
+			int callee = top - argsCount;
+
+			if (items[callee].Type != DataType.Function)
+				return -1;
+
+			Closure closure = (Closure)items[callee].Object;
+			items[callee - 1] = items[callee];
+
+			// Each argument is one value, as the library's pcall reads it (CallbackArguments.RawGet).
+			for (int k = callee + 1; k < top; k++)
+				items[k - 1] = ParameterValue(items[k]);
+
+			m_ValueStack.RemoveLast();
+
+			ref CallStackItem frame = ref m_ExecutionStack.Push();
+			frame.BasePointer = m_ValueStack.Count;
+			frame.ArgCount = argsCount - 1;
+			frame.ReturnAddress = instructionPtr;
+			frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
+			frame.CallingSourceRef = GetCurrentSourceRef(instructionPtr - 1);
+			frame.Function = closure;
+			frame.Upvalues = closure.Upvalues;
+			frame.Handlers = CallStackItemHandlers.ProtectedCall;
+			frame.Flags = CallStackItemFlags.None;
+			frame.CCalls = cCalls;
+			return closure.EntryPointByteCodeLocation;
+		}
+
+		/// <summary>
+		/// The function of <see cref="ProtectedCallOfLuaFunction"/> returned: its result on top of the value
+		/// stack becomes (true, results), the tuple pcall's continuation builds
+		/// (ErrorHandlingModule.pcall_continuation), without the continuation's context, argument list and
+		/// status value.
+		/// </summary>
+		private void ProtectedCallReturned()
+		{
+			ref LuaValue top = ref m_ValueStack.Peek();
+			DynValue result = top.ToDynValue();
+			DynValue[] values;
+
+			if (result.Type == DataType.Tuple)
+			{
+				// Each result is one value, as the continuation reads it (CallbackArguments.RawGet).
+				DynValue[] results = result.Tuple;
+				values = new DynValue[results.Length + 1];
+
+				for (int k = 0; k < results.Length; k++)
+				{
+					DynValue v = results[k];
+
+					if (v.Type == DataType.Tuple)
+						v = v.Tuple.Length > 0 ? v.Tuple[0] : DynValue.Nil;
+
+					values[k + 1] = v.Type == DataType.Void ? DynValue.Nil : v;
+				}
+			}
+			else if (result.Type == DataType.Void)
+			{
+				// No result: true alone, which is one value and no tuple.
+				top = LuaValue.True;
+				return;
+			}
+			else
+			{
+				values = new DynValue[2];
+				values[1] = result;
+			}
+
+			values[0] = DynValue.True;
+			top = DynValue.NewTuple(values).ToLuaValue();
+		}
+
+		/// <summary>
 		/// A C# function called with handlers (a continuation, pcall's error handlers, a metamethod's
 		/// adjustment, or a pending frame below) returned; its frame is on top and its result on the value
 		/// stack. A plain result goes through the handlers now. A tail call or a yield leaves the frame on
@@ -1386,7 +1481,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private void ApplyReturnHandlers(CallStackItemHandlers handlers, SourceRef sourceRef)
 		{
-			if (handlers.Continuation != null)
+			if (ReferenceEquals(handlers, CallStackItemHandlers.ProtectedCall))
+				ProtectedCallReturned();
+			else if (handlers.Continuation != null)
 				m_ValueStack.Push(handlers.Continuation.Invoke(new ScriptExecutionContext(this, handlers.Continuation, sourceRef),
 					new DynValue[1] { m_ValueStack.Pop().ToDynValue() }));
 
@@ -1991,6 +2088,33 @@ namespace MoonSharp.Interpreter.Execution.VM
 			throw ScriptRuntimeException.LoopInNewIndex();
 		}
 
+		/// <summary>
+		/// The table a read of a string's field goes on in: the "__index" of the string metatable when that
+		/// is a table, else null. The entry of "__index" there is a hint kept on the script; every use checks
+		/// its key, so a replaced or edited metatable is seen.
+		/// </summary>
+		Table StringIndexTable()
+		{
+			Table m = m_Script.GetTypeMetatable(DataType.String);
+			LuaValue h;
+
+			if (m == null)
+				return null;
+
+			if (!m.TryGetEntry(m_Script.StringIndexEntry, "__index", out h))
+			{
+				int e = m.FindStringEntry("__index");
+
+				if (e < 0)
+					return null;
+
+				m_Script.StringIndexEntry = e;
+				h = m.EntryValue(e);
+			}
+
+			return (h.Type == DataType.Table) ? (Table)h.Object : null;
+		}
+
 		private int ExecIndex(Instruction i, int instructionPtr)
 		{
 			// A field read whose cache hits replaces the table on top of the stack with the value.
@@ -2005,6 +2129,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					top = cached;
 					return instructionPtr;
+				}
+
+				// A method of a string (s:sub()): the same cached path, from the table the string metatable's
+				// __index names.
+				if (top.Type == DataType.String)
+				{
+					Table strings = StringIndexTable();
+
+					if (strings != null && fieldCache.TryGet(strings, out cached))
+					{
+						top = cached;
+						return instructionPtr;
+					}
 				}
 			}
 
@@ -2022,14 +2159,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			LuaValue h;
 
 			// A constant string key read from a table: the cached path, or a lookup through __index tables
-			// that caches it.
-			if (obj.Type == DataType.Table && idx.Type == DataType.String && i.Value != null && !isMultiIndex)
+			// that caches it. A string is read as the table its metatable's __index names, when it names one.
+			if ((obj.Type == DataType.Table || obj.Type == DataType.String) && idx.Type == DataType.String && i.Value != null && !isMultiIndex)
 			{
-				FieldCache cache = i.Cache ?? (i.Cache = new FieldCache((string)idx.Object));
+				Table table = (obj.Type == DataType.Table) ? (Table)obj.Object : StringIndexTable();
+				FieldCache cache = (table == null) ? null : i.Cache ?? (i.Cache = new FieldCache((string)idx.Object));
 
-				if (!cache.Disabled)
+				if (cache != null && !cache.Disabled)
 				{
-					Table table = (Table)obj.Object;
 					LuaValue v;
 
 					if (cache.TryGet(table, out v) || cache.Lookup(table, out table, out v))

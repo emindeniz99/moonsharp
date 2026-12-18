@@ -19,6 +19,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			BuiltinCos = 6, BuiltinExp = 7, BuiltinMax = 8, BuiltinMin = 9, BuiltinLen = 10, BuiltinSub = 11,
 			BuiltinByte = 12, BuiltinType = 13, BuiltinSelect = 14, BuiltinInsert = 15;
 
+		// pcall is not a fast call: the VM gives a Lua function it protects a frame of its own
+		// (ProtectedCallOfLuaFunction). It shares the guard, the identity of the registered function.
+		internal const int BuiltinProtectedCall = 16;
+
 		/// <summary>
 		/// The fast-call id of library function <paramref name="name"/> of module <paramref name="module"/>,
 		/// or 0.
@@ -60,6 +64,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else if (module == typeof(TableModule) && name == "insert")
 			{
 				return BuiltinInsert;
+			}
+			else if (module == typeof(ErrorHandlingModule) && name == "pcall")
+			{
+				return BuiltinProtectedCall;
 			}
 
 			return 0;
@@ -133,7 +141,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 						double acc = st[first].Number;
 
 						for (int k = 1; k < argc; k++)
-							acc = (id == BuiltinMax) ? Math.Max(acc, st[first + k].Number) : Math.Min(acc, st[first + k].Number);
+						{
+							// As MathModule.max/min: Lua 5.2's '>' and '<', so a nan after the first value is skipped.
+							double v = st[first + k].Number;
+
+							if (id == BuiltinMax ? v > acc : v < acc)
+								acc = v;
+						}
 
 						return FastResult(argc, LuaValue.FromNumber(acc));
 					}

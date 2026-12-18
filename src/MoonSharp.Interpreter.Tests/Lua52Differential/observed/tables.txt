@@ -81,9 +81,9 @@ length varargs with nil	OK	2	1 3
 length __len table	OK	1	7
 length __len returns string	OK	1	"x"
 rawlen	OK	3	2 3 false
-next result count end	OK	1	2
+next result count end	OK	1	1
 next result count	OK	1	2
-next after last	OK	1	2
+next after last	OK	1	1
 next invalid key	ERR	"invalid key to 'next'"
 pairs result count	OK	1	2
 ipairs result count	OK	1	3
@@ -96,7 +96,7 @@ pairs __pairs	OK	1	"1one"
 ipairs __ipairs	OK	1	2
 pairs non-table	OK	2	function 5
 ipairs non-table	OK	3	function nil 0
-modify during traversal	OK	2	nil nil
+modify during traversal	OK	1	nil
 float keys normalised	OK	3	"a" 2 "b"
 nan key	OK	2	false "=c:(1,37-47): table index is NaN"
 nil key	ERR	"table index is nil"

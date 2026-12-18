@@ -418,6 +418,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void AllocationBudget_CsToLuaClassArgs3ScriptCall()
+		{
+			// Script.Call(fn, object[]) with up to four arguments pushes them without a DynValue array and a
+			// DynValue each (424 bytes before). Left: the caller's params array (48), a UserData per argument
+			// (56) and the result's DynValue (40).
+			var obj = new CsToLuaUserDataArgsTests.Payload();
+			AssertUserDataArgsBudget("cs_to_lua_class_args3_script_call", (script, fn) =>
+			{
+				DynValue f = DynValue.NewClosure(fn);
+				return n => { for (long i = 0; i < n; i++) script.Call(f, obj, obj, obj); };
+			}, 256);
+		}
+
+		[Test]
+		public void AllocationBudget_CsToLuaStructArgs3ScriptCall()
+		{
+			// As above, plus the box of each struct the caller's params array holds (520 bytes before).
+			var v = new CsToLuaUserDataArgsTests.Vec3(1, 2, 3);
+			AssertUserDataArgsBudget("cs_to_lua_struct_args3_script_call", (script, fn) =>
+			{
+				DynValue f = DynValue.NewClosure(fn);
+				return n => { for (long i = 0; i < n; i++) script.Call(f, v, v, v); };
+			}, 352);
+		}
+
+		[Test]
 		public void AllocationBudget_ClrInteropGenerated()
 		{
 			// The source generator's descriptors (the IL2CPP path) read their arguments in place

@@ -1628,3 +1628,34 @@ Conformance entry 23 ([research/lua52-conformance.md](research/lua52-conformance
 
 **Affected:** scripts that relied on the old results; random sequences for valid arguments are
 unchanged.
+
+## `string.sub` requires its start index
+
+**Before:** a nil or missing start index counted as 1: `string.sub("abc", nil)`
+returned `"abc"` and `string.sub("abc", nil, 2)` returned `"ab"`.
+
+**After:** both raise "bad argument #2 to 'sub' (number expected, got nil)",
+and `string.sub("abc")` raises "... (number expected, got no value)", as Lua
+5.2 does (manual 6.4: only `j` is optional). The end index is still optional,
+and a start given as a numeric string (`("abc"):sub("2")`) still works.
+
+**Affected:** scripts that pass a variable that may be nil as the start, such
+as `s:sub(from)` where `from` comes from a failed `string.find`. Write
+`s:sub(from or 1)`.
+
+## `next` returns one nil at the end
+
+**Before:** `next(t, lastKey)` and `next({})` returned two values, nil and nil.
+
+**After:** they return one nil, as Lua 5.2 does (manual 6.1: "When called with
+the last index, or with nil in an empty table, next returns nil").
+
+```lua
+print(select('#', next({})))        -- before: 2   now: 1
+local r = { next({}) }              -- the same empty table before and now
+```
+
+**Affected:** scripts that count the results of `next` with `select('#', ...)`
+or pass them on as trailing arguments (`f(next(t, k))` gives `f` one argument
+at the end, not two). Loops with `pairs` or `next`, and `next(t) == nil`, behave
+as before.

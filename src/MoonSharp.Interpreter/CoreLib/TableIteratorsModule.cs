@@ -63,7 +63,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			TablePair? pair = table.Table.NextKey(index);
 
 			if (pair.HasValue)
-				return DynValue.NewTuple(pair.Value.Key, pair.Value.Value);
+				return pair.Value.Key.IsNil() ? DynValue.Nil : DynValue.NewTuple(pair.Value.Key, pair.Value.Value);
 			else
 				throw new ScriptRuntimeException("invalid key to 'next'");
 		}

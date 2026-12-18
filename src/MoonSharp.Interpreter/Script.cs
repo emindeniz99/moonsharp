@@ -9,6 +9,7 @@ using MoonSharp.Interpreter.CoreLib;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Diagnostics;
 using MoonSharp.Interpreter.Execution.VM;
+using MoonSharp.Interpreter.Interop.Converters;
 using MoonSharp.Interpreter.IO;
 using MoonSharp.Interpreter.Platforms;
 using MoonSharp.Interpreter.Tree.Expressions;
@@ -38,6 +39,8 @@ namespace MoonSharp.Interpreter
 		Table m_GlobalTable;
 		IDebugger m_Debugger;
 		Table[] m_TypeMetatables = new Table[(int)LuaTypeExtensions.MaxMetaTypes];
+		// Where the VM last found "__index" in the string metatable: a hint, checked on every use.
+		internal int StringIndexEntry;
 
 		/// <summary>
 		/// Initializes the <see cref="Script"/> class.
@@ -526,13 +529,34 @@ namespace MoonSharp.Interpreter
 
 				// A C# function can end with a plain tail call (dofile, require): finish it rather than
 				// handing the request to the host.
-				if (ret.Type == DataType.TailCallRequest && ret.TailCallData.Continuation == null && ret.TailCallData.ErrorHandler == null)
-					return Call(ret.TailCallData.Function, ret.TailCallData.Args);
+				if (ret.Type == DataType.TailCallRequest)
+				{
+					if (ret.TailCallData.Continuation == null && ret.TailCallData.ErrorHandler == null)
+						return Call(ret.TailCallData.Function, ret.TailCallData.Args);
+
+					return FinishTailCall(ret);
+				}
 
 				return ret;
 			}
 
 			return m_MainProcessor.Call(function, args);
+		}
+
+		DynValue m_TailCallTrampoline;
+
+		/// <summary>
+		/// Runs a tail call request that carries a continuation or an error handler (pcall, xpcall, tostring
+		/// with __tostring) the way the VM runs it for a Lua caller: a Lua function calls a C# function that
+		/// returns the request, so the handlers and the error unwinding of the instruction loop apply.
+		/// </summary>
+		internal DynValue FinishTailCall(DynValue request)
+		{
+			if (m_TailCallTrampoline == null)
+				m_TailCallTrampoline = LoadFunction("function(f) return f() end", null, "tailcall");
+
+			DynValue forward = DynValue.NewCallback((ctx, args) => request, "tailcall");
+			return m_MainProcessor.Call(m_TailCallTrampoline, new DynValue[] { forward });
 		}
 
 		/// <summary>
@@ -554,6 +578,26 @@ namespace MoonSharp.Interpreter
 		/// <exception cref="System.ArgumentException">Thrown if function is not of DataType.Function</exception>
 		public DynValue Call(DynValue function, params object[] args)
 		{
+			// A Lua function with up to four arguments, the usual call from a host's update loop: the arguments
+			// go onto the value stack as VM values, without a DynValue array and a DynValue each (168 bytes for
+			// three objects). The conversions and checks are those of the general path below.
+			if (function.Type == DataType.Function && args.Length <= 4)
+			{
+				int count = args.Length;
+				LuaValue a1 = count > 0 ? ClrToScriptConversions.ObjectToLuaValue(this, args[0]) : LuaValue.Nil;
+				LuaValue a2 = count > 1 ? ClrToScriptConversions.ObjectToLuaValue(this, args[1]) : LuaValue.Nil;
+				LuaValue a3 = count > 2 ? ClrToScriptConversions.ObjectToLuaValue(this, args[2]) : LuaValue.Nil;
+				LuaValue a4 = count > 3 ? ClrToScriptConversions.ObjectToLuaValue(this, args[3]) : LuaValue.Nil;
+
+				this.CheckScriptOwnership(function);
+				TypedConversions.CheckOwnership(this, ref a1);
+				TypedConversions.CheckOwnership(this, ref a2);
+				TypedConversions.CheckOwnership(this, ref a3);
+				TypedConversions.CheckOwnership(this, ref a4);
+
+				return m_MainProcessor.CallFromHost(function.Function, count, a1, a2, a3, a4).ToDynValue();
+			}
+
 			DynValue[] dargs = new DynValue[args.Length];
 
 			for (int i = 0; i < dargs.Length; i++)

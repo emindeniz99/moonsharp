@@ -354,6 +354,493 @@ return a()
 			Assert.AreEqual("mod:(1,0-500): stack overflow", res.Tuple[1].String);
 		}
 
+		// pcall of a Lua function is set up by the VM (Processor.ProtectedCallOfLuaFunction) instead of by
+		// the library function's tail call request. Scripts must not be able to tell the two apart, so the
+		// same scenarios run through both: 'pcall' as the library registers it (the VM path) and the same
+		// C# function registered by the host, which the VM does not recognise and calls as before. Each
+		// line of the log is the number of values and the values one call gave.
+		const string ProtectedCallScenarios = @"
+return function(pc)
+	local log = {}
+	local function show(v) if type(v) == 'table' then return 'table:' .. tostring(v.code) end return tostring(v) end
+	local function put(...)
+		local t = table.pack(...)
+		for i = 1, t.n do t[i] = show(t[i]) end
+		log[#log + 1] = t.n .. ':' .. table.concat(t, ',')
+	end
+	local function id(...) return ... end
+	local function none() end
+	local function two() return 'a', 'b' end
+
+	-- results: none, one, nils, several, cut to one value
+	put(pc(none))
+	put(pc(id, 1))
+	put(pc(id, nil, nil))
+	put(pc(id, 1, nil, 3))
+	put(pc(two))
+	put((pc(two)))
+	local ok, a, b, c = pc(two) put(ok, a, b, c)
+	local function tail(x) return pc(id, x) end
+	put(tail(3))
+
+	-- arguments: a call or '...' in the middle gives one value, at the end all of them
+	put(pc(id, two(), two()))
+	put(pc(id, none(), none()))
+	put(pc(id, (two())))
+	local function va(...) return pc(id, ..., ...) end
+	put(va('x', 'y'))
+	put(va())
+
+	-- errors: position, level 0, a table, no value, a runtime error, nested calls
+	put(pc(function() error('e2') end))
+	put(pc(function() error('e3', 0) end))
+	put(pc(function() error({ code = 7 }) end))
+	put(pc(function() error() end))
+	put(pc(function() local x = nil return x.y end))
+	put(pc(function() return pc(function() error('inner', 0) end) end))
+	put(pc(function() local ok, e = pc(error, 'x', 0) error('outer:' .. tostring(e), 0) end))
+	local function nest(n) if n == 0 then error('deep', 0) end return pc(nest, n - 1) end
+	put(nest(20))
+
+	-- an error in a message handler stays inside its xpcall; xpcall inside and around
+	put(pc(function() return (xpcall(function() error('a', 0) end, function(m) error('handler failed', 0) end)) end))
+	put(pc(xpcall, function() error('a', 0) end, function(m) return 'h:' .. m end))
+	put(xpcall(function() return pc(function() error('b', 0) end) end, function(m) return 'unexpected' end))
+
+	-- callees the library handles: C# functions, __call, values that cannot be called, pcall itself
+	put(pc(error, 'e1', 0))
+	put(pc(select, '#', none()))
+	put(pc(setmetatable({}, { __call = function(self, x) return 'called', x end }), 5))
+	put(pc(42))
+	put(pc(nil))
+	put(pc(pc, id, 9))
+	put(pc(pc, error, 'e', 0))
+
+	-- a local captured before the error keeps its value
+	local keep
+	put(pc(function() local v = 'up' keep = function() return v end error('after', 0) end))
+	put(keep())
+
+	-- the value stack is where it was after many calls, failed or not
+	local sum = 0
+	for i = 1, 300 do
+		local ok, v = pc(function(x) if x % 3 == 0 then error('m', 0) end return x end, i)
+		sum = sum + (ok and v or 1)
+	end
+	put(sum)
+
+	-- a yield inside the protected function, then a result or an error after the resume
+	local co = coroutine.create(function(a)
+		local ok, r = pc(function(x) local y = coroutine.yield(x + 1) return y end, a)
+		put('in', ok, r)
+		return pc(function() local y = coroutine.yield('second') error(y, 0) end)
+	end)
+	put(coroutine.resume(co, 1))
+	put(coroutine.resume(co, 'back'))
+	put(coroutine.resume(co, 'boom'))
+	put(coroutine.status(co))
+
+	-- pcall as the body of a coroutine
+	local body = coroutine.create(pc)
+	put(coroutine.resume(body, function(x) return coroutine.yield(x) end, 'y1'))
+	put(coroutine.resume(body, 'r1'))
+	put(coroutine.wrap(pc)(function() error('wrapped', 0) end))
+
+	return table.concat(log, '\n')
+end";
+
+		[Test]
+		public void Errors_PcallOfLuaFunctionMatchesTheLibraryPath()
+		{
+			Script S = new Script();
+			// It reads its arguments in place, as the library's functions do.
+			S.Globals["libpcall"] = new CallbackFunction(MoonSharp.Interpreter.CoreLib.ErrorHandlingModule.pcall, "pcall") { UsesArgumentsOnlyDuringCall = true };
+			DynValue scenarios = S.DoString(ProtectedCallScenarios, null, "pc");
+
+			string viaVm = S.Call(scenarios, S.Globals.Get("pcall")).String;
+			string viaLibrary = S.Call(scenarios, S.Globals.Get("libpcall")).String;
+
+			string expected = string.Join("\n", new string[]
+			{
+				"1:true",
+				"2:true,1",
+				"3:true,nil,nil",
+				"4:true,1,nil,3",
+				"3:true,a,b",
+				"1:true",
+				"4:true,a,b,nil",
+				"2:true,3",
+				"4:true,a,a,b",
+				"2:true,nil",
+				"2:true,a",
+				"4:true,x,x,y",
+				"2:true,nil",
+				"2:false,pc:(34,24-30): e2",
+				"2:false,e3",
+				"2:false,pc:(36,24-38): bad argument #1 to 'error' (string expected, got table)",
+				"2:false,pc:(37,24-26): bad argument #1 to 'error' (string expected, got no value)",
+				"2:false,pc:(38,33-43): attempt to index a nil value",
+				"3:true,false,inner",
+				"2:false,outer:x",
+				"21:true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,deep",
+				"2:true,false",
+				"3:true,false,h:a",
+				"3:true,false,b",
+				"2:false,e1",
+				"2:true,0",
+				"3:true,called,5",
+				"2:false,attempt to call a number value",
+				"2:false,attempt to call a nil value",
+				"3:true,true,9",
+				"3:true,false,e",
+				"2:false,after",
+				"1:up",
+				"1:30100",
+				"2:true,2",
+				"3:in,true,back",
+				"2:true,second",
+				"3:true,false,boom",
+				"1:dead",
+				"2:true,y1",
+				"3:true,true,r1",
+				"2:false,wrapped",
+			});
+
+			Assert.AreEqual(expected, viaLibrary, "the library path");
+			Assert.AreEqual(expected, viaVm, "the VM path");
+		}
+
+		[Test]
+		public void Errors_PcallReplacedByAScriptIsCalledAsAnyFunction()
+		{
+			// The VM recognises pcall by the identity of the function the library registered, not by its
+			// name: a script or host that replaces the global gets its own function called.
+			Script S = new Script();
+			DynValue res = S.DoString(@"
+				local real = pcall
+				pcall = function(f, ...) return 'mine', real(f, ...) end
+				return pcall(function(x) return x end, 5)");
+
+			Assert.AreEqual("mine", res.Tuple[0].String);
+			Assert.IsTrue(res.Tuple[1].Boolean);
+			Assert.AreEqual(5, res.Tuple[2].Number);
+
+			S.Globals["pcall"] = DynValue.NewCallback((ctx, args) => DynValue.NewString("host"), "pcall");
+			Assert.AreEqual("host", S.DoString("return pcall(function() error('x') end)").String);
+		}
+
+		// xpcall of a Lua function with a function as message handler is set up by the VM too
+		// (Processor.ProtectedCallOfLuaFunction). The same scenarios run through the VM path ('xpcall' as
+		// the library registers it) and through the library path (the same C# function registered by the
+		// host): results, arguments, error messages and positions, the message handler's calls, tracebacks
+		// taken inside the function and inside the handler, and yields across the call.
+		const string MessageHandlerScenarios = @"
+return function(xp)
+	local log = {}
+	local function show(v) if type(v) == 'table' then return 'table:' .. tostring(v.code) end return tostring(v) end
+	local function put(...)
+		local t = table.pack(...)
+		for i = 1, t.n do t[i] = show(t[i]) end
+		log[#log + 1] = t.n .. ':' .. table.concat(t, ',')
+	end
+	local function id(...) return ... end
+	local function none() end
+	local function two() return 'a', 'b' end
+	local function h(m) return 'h:' .. show(m) end
+	local function h2(m) return 'h2:' .. show(m), 'extra' end
+
+	-- results: none, one, nils, several, cut to one value, as a tail call
+	put(xp(none, h))
+	put(xp(id, h, 1))
+	put(xp(id, h, nil, nil))
+	put(xp(id, h, 1, nil, 3))
+	put(xp(two, h))
+	put((xp(two, h)))
+	local ok, a, b, c = xp(two, h) put(ok, a, b, c)
+	local function tail(x) return xp(id, h, x) end
+	put(tail(3))
+
+	-- arguments: a call or '...' in the middle gives one value, at the end all of them
+	put(xp(id, h, two(), two()))
+	put(xp(id, h, none(), none()))
+	put(xp(id, h, (two())))
+	local function va(...) return xp(id, h, ..., ...) end
+	put(va('x', 'y'))
+	put(va())
+
+	-- the function and the handler taken from a call
+	local function fh() return id, h, 9 end
+	local function hx() return h, 7 end
+	put(xp(fh()))
+	put(xp(id, hx()))
+	put(xp(id, hx(), 8))
+	put(xp(function() error('from call', 0) end, hx(), 8))
+
+	-- errors: position, level 0, a table, a runtime error, a handler with two results, a C# handler
+	put(xp(function() error('e2') end, h))
+	put(xp(function() error('e3', 0) end, h))
+	put(xp(function() error({ code = 7 }) end, h))
+	put(xp(function() local x = nil return x.y end, h))
+	put(xp(function(p, q) error('e4:' .. p .. q, 0) end, h2, 'p', 'q'))
+	put(xp(function() error('e5', 0) end, string.upper))
+	put(pcall(function() return xp(function() error('e6', 0) end, function(m) error('handler failed', 0) end) end))
+
+	-- nested calls: each error reaches the handler of the innermost xpcall around it, once
+	put(xp(function() return xp(function() error('inner', 0) end, h) end, h2))
+	put(xp(function() local ok, e = xp(error, h, 'x', 0) error('outer:' .. tostring(e), 0) end, h2))
+	put(xp(function() xp(function() error('n', 0) end, h) error('o', 0) end, h2))
+	local function nest(n) if n == 0 then error('deep', 0) end return xp(nest, h, n - 1) end
+	put(nest(20))
+	local calls = 0
+	local function count(m) calls = calls + 1 return m end
+	put(xp(function() pcall(function() error('swallowed', 0) end) return 'fine' end, count))
+	put(calls)
+	put(xp(function() local function deep(n) if n == 0 then error('boom', 0) end return deep(n - 1) + 1 end return deep(5) end, count))
+	put(calls)
+
+	-- the handler changes from call to call, and is made per call
+	for i = 1, 6 do
+		put(xp(function(x) if x % 3 ~= 0 then error('m' .. x, 0) end return x end, (i % 2 == 0) and h or h2, i))
+	end
+	for i = 1, 3 do put(xp(function() error('p', 0) end, function(m) return m .. i end)) end
+
+	-- tracebacks from inside the function and from inside the handler
+	local function traced() return debug.traceback('in') end
+	put(xp(traced, h))
+	local function failing() error('tb', 0) end
+	put(xp(failing, function(m) return debug.traceback(m) end))
+	put(xp(failing, debug.traceback))
+
+	-- callees and handlers the library handles: C# functions, __call, values that cannot be called,
+	-- no handler, a handler that is no function, no arguments
+	put(xp(error, h, 'e1', 0))
+	put(xp(setmetatable({}, { __call = function(self, x) return 'called', x end }), h, 5))
+	put(pcall(function() return xp(42, h) end))
+	put(pcall(function() return xp(id) end))
+	put(pcall(function() return xp(id, nil, 5) end))
+	put(pcall(function() return xp(function() error('no handler', 0) end, nil) end))
+	put(pcall(function() return xp(id, 'a') end))
+	put(pcall(function() return xp() end))
+	put(xp(xp, h, id, h2, 9))
+
+	-- a local captured before the error keeps its value
+	local keep
+	put(xp(function() local v = 'up' keep = function() return v end error('after', 0) end, h))
+	put(keep())
+
+	-- the value stack is where it was after many calls, failed or not
+	local sum = 0
+	for i = 1, 300 do
+		local ok, v = xp(function(x) if x % 3 == 0 then error('m', 0) end return x end, h, i)
+		sum = sum + (ok and v or 1)
+	end
+	put(sum)
+
+	-- a yield inside the protected function, then a result or an error after the resume
+	local co = coroutine.create(function(a)
+		local ok, r = xp(function(x) local y = coroutine.yield(x + 1) return y end, h, a)
+		put('in', ok, r)
+		return xp(function() local y = coroutine.yield('second') error(y, 0) end, h)
+	end)
+	put(coroutine.resume(co, 1))
+	put(coroutine.resume(co, 'back'))
+	put(coroutine.resume(co, 'boom'))
+	put(coroutine.status(co))
+
+	-- xpcall as the body of a coroutine
+	local body = coroutine.create(xp)
+	put(coroutine.resume(body, function(x) return coroutine.yield(x) end, h, 'y1'))
+	put(coroutine.resume(body, 'r1'))
+	put(coroutine.wrap(xp)(function() error('wrapped', 0) end, h))
+
+	return table.concat(log, '\n')
+end";
+
+		static readonly string MessageHandlerExpected = string.Join("\n", new string[]
+		{
+			"1:true",
+			"2:true,1",
+			"3:true,nil,nil",
+			"4:true,1,nil,3",
+			"3:true,a,b",
+			"1:true",
+			"4:true,a,b,nil",
+			"2:true,3",
+			"4:true,a,a,b",
+			"2:true,nil",
+			"2:true,a",
+			"4:true,x,x,y",
+			"2:true,nil",
+			"2:true,9",
+			"2:true,7",
+			"2:true,8",
+			"2:false,h:from call",
+			"2:false,h:xp:(44,24-30): e2",
+			"2:false,h:e3",
+			"2:false,h:xp:(46,24-38): bad argument #1 to 'error' (string expected, got table)",
+			"2:false,h:xp:(47,33-43): attempt to index a nil value",
+			"2:false,h2:e4:pq\textra",
+			"2:false,E5",
+			"3:true,false,handler failed",
+			"e6",
+			"3:true,false,h:inner",
+			"2:false,h2:outer:h:x\textra",
+			"2:false,h2:o\textra",
+			"21:true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,h:deep",
+			"2:true,fine",
+			"1:0",
+			"2:false,boom",
+			"1:1",
+			"2:false,h2:m1\textra",
+			"2:false,h:m2",
+			"2:true,3",
+			"2:false,h:m4",
+			"2:false,h2:m5\textra",
+			"2:true,6",
+			"2:false,p1",
+			"2:false,p2",
+			"2:false,p3",
+			"2:true,in",
+			"stack traceback:",
+			"\txp:(72,25-53): in function 'traced (local)'",
+			"\t[clr]: in function 'xpcall'",
+			"\txp:(73,4-19): in function '<xp:2>'",
+			"",
+			"2:false,tb",
+			"stack traceback:",
+			"\txp:(75,29-54): in function '<xp:75>'",
+			"\t[clr]: in function 'error'",
+			"\txp:(74,31-40): in function 'failing (local)'",
+			"\t[clr]: in function 'xpcall'",
+			"\txp:(75,4-60): in function '<xp:2>'",
+			"",
+			"2:false,tb",
+			"stack traceback:",
+			"\txp:(74,31-40): in function 'failing (local)'",
+			"\t[clr]: in function 'xpcall'",
+			"\txp:(76,4-34): in function '<xp:2>'",
+			"",
+			"2:false,h:e1",
+			"3:true,called,5",
+			"3:true,false,attempt to call a number value",
+			"2:false,xp:(83,22-35): bad argument #2 to 'xpcall' (function expected, got no value)",
+			"3:true,true,5",
+			"3:true,false,no handler",
+			"2:false,xp:(86,22-40): bad argument #2 to 'xpcall' (function expected, got string)",
+			"2:false,xp:(87,22-33): bad argument #2 to 'xpcall' (function expected, got no value)",
+			"3:true,true,9",
+			"2:false,h:after",
+			"1:up",
+			"1:30100",
+			"2:true,2",
+			"3:in,true,back",
+			"2:true,second",
+			"3:true,false,h:boom",
+			"1:dead",
+			"2:true,y1",
+			"3:true,true,r1",
+			"2:false,h:wrapped",
+		});
+
+		[Test]
+		public void Errors_XpcallOfLuaFunctionMatchesTheLibraryPath()
+		{
+			Script S = new Script(CoreModules.Preset_Complete);
+			// It reads its arguments in place, as the library's functions do.
+			S.Globals["libxpcall"] = new CallbackFunction(MoonSharp.Interpreter.CoreLib.ErrorHandlingModule.xpcall, "xpcall") { UsesArgumentsOnlyDuringCall = true };
+			DynValue scenarios = S.DoString(MessageHandlerScenarios, null, "xp");
+
+			string viaVm = S.Call(scenarios, S.Globals.Get("xpcall")).String;
+			string viaLibrary = S.Call(scenarios, S.Globals.Get("libxpcall")).String;
+
+			Assert.AreEqual(MessageHandlerExpected, viaLibrary, "the library path");
+			Assert.AreEqual(MessageHandlerExpected, viaVm, "the VM path");
+		}
+
+		[Test]
+		public void Errors_XpcallOfLuaFunctionFromDumpedBytecode()
+		{
+			// The same scenarios from a dumped and loaded chunk: the dump carries nothing about xpcall, the
+			// VM recognises the registered function at the call.
+			Script s1 = new Script(CoreModules.Preset_Complete);
+			DynValue chunk = s1.LoadString(MessageHandlerScenarios, null, "xp");
+
+			using (System.IO.MemoryStream ms = new System.IO.MemoryStream())
+			{
+				s1.Dump(chunk, ms);
+				ms.Seek(0, System.IO.SeekOrigin.Begin);
+
+				Script s2 = new Script(CoreModules.Preset_Complete);
+				DynValue scenarios = s2.Call(s2.LoadStream(ms, null, "xp"));
+
+				Assert.AreEqual(MessageHandlerExpected, s2.Call(scenarios, s2.Globals.Get("xpcall")).String);
+			}
+		}
+
+		[Test]
+		public void Errors_XpcallFrameAsTheDebuggerSeesIt()
+		{
+			// The frame of the protected function is followed by a C# frame named after xpcall, as when the
+			// library's tail call request made it: debuggers and Coroutine.GetStackTrace list it.
+			Script S = new Script(CoreModules.Preset_Complete);
+			string names = null;
+
+			S.Globals["frames"] = DynValue.NewCallback((ctx, args) =>
+			{
+				names = string.Join(",", ctx.GetCallingCoroutine().GetStackTrace(0).Select(w => w.Name ?? "?"));
+				return DynValue.Nil;
+			});
+			S.Globals["libxpcall"] = new CallbackFunction(MoonSharp.Interpreter.CoreLib.ErrorHandlingModule.xpcall, "xpcall") { UsesArgumentsOnlyDuringCall = true };
+
+			S.DoString("local function h(m) return m end local function body() frames() end function run(xp) xp(body, h) end");
+
+			S.Call(S.Globals.Get("run"), S.Globals.Get("libxpcall"));
+			Assert.AreEqual("?,body (local),xpcall,run", names, "the library path");
+
+			names = null;
+			S.Call(S.Globals.Get("run"), S.Globals.Get("xpcall"));
+			Assert.AreEqual("?,body (local),xpcall,run", names, "the VM path");
+		}
+
+		[Test]
+		public void Errors_XpcallStatusStaysWritableForHosts()
+		{
+			// The library's continuation builds xpcall's result with a new writable status value, and a
+			// host that receives the tuple may assign to it. The VM path keeps that (pcall's status became
+			// the shared read-only value on its own branch, see docs/MIGRATING.md).
+			Script S = new Script();
+			S.Globals["libxpcall"] = new CallbackFunction(MoonSharp.Interpreter.CoreLib.ErrorHandlingModule.xpcall, "xpcall") { UsesArgumentsOnlyDuringCall = true };
+
+			foreach (string name in new string[] { "libxpcall", "xpcall" })
+			{
+				DynValue res = S.DoString("return " + name + "(function(x) return x end, function(m) return m end, 5)");
+
+				Assert.IsTrue(res.Tuple[0].Boolean, name);
+				Assert.IsFalse(res.Tuple[0].ReadOnly, name);
+				res.Tuple[0].Assign(DynValue.False);
+				Assert.IsFalse(res.Tuple[0].Boolean, name);
+				Assert.IsTrue(DynValue.True.Boolean, name);
+			}
+		}
+
+		[Test]
+		public void Errors_XpcallReplacedByAScriptIsCalledAsAnyFunction()
+		{
+			// As for pcall: the VM recognises the function the library registered, not the name.
+			Script S = new Script();
+			DynValue res = S.DoString(@"
+				local real = xpcall
+				xpcall = function(f, h, ...) return 'mine', real(f, h, ...) end
+				return xpcall(function(x) return x end, function(m) return m end, 5)");
+
+			Assert.AreEqual("mine", res.Tuple[0].String);
+			Assert.IsTrue(res.Tuple[1].Boolean);
+			Assert.AreEqual(5, res.Tuple[2].Number);
+
+			S.Globals["xpcall"] = DynValue.NewCallback((ctx, args) => DynValue.NewString("host"), "xpcall");
+			Assert.AreEqual("host", S.DoString("return xpcall(function() error('x') end, function(m) return m end)").String);
+		}
+
 		private static void AssertOriginalExceptionFrame(Exception exception, Type declaringType)
 		{
 			var frames = new StackTrace(exception).GetFrames();

@@ -50,17 +50,21 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `Closure.GetUpvalue` returns a read-only copy.
 - Tables have an array part, store values without a `DynValue` per entry, and
   keep insertion order for `pairs` and JSON.
-- Fused instructions, inline caches for fields, globals and metamethods, and
-  library functions called without a call frame. The dump format is now 0x154;
-  0x152 and 0x151 dumps still load.
+- Fused instructions, inline caches for fields, globals, metamethods and methods
+  of strings (`s:sub()`), and library functions called without a call frame. The
+  dump format is now 0x154; 0x152 and 0x151 dumps still load.
 - Lua patterns run a port of Lua 5.2.4's matcher; `string.format` follows Lua 5.2
   and C's printf with exact digits on every runtime.
 - Fewer allocations per call: C# functions read their arguments on the value
-  stack, `...` and coroutine yields copy nothing, and generated interop calls
-  allocate nothing.
+  stack, `...` and coroutine yields copy nothing, generated interop calls
+  allocate nothing, and `pcall` and `xpcall` of a Lua function allocate only
+  their result tuple. Calls from C# with objects of registered types as arguments
+  (`Script.Call` with up to four arguments, typed calls, delegates from
+  `ToDelegate`) allocate about half as much.
 - Lua 5.2 semantics where MoonSharp differed: empty result lists, `and`/`or`
   results, operator precedence, multiple assignment, `%` with negative divisors,
-  `>` and `>=`, `tonumber`, `math.fmod`/`modf`, `bit32`, `load`, `io.open` modes.
+  `>` and `>=`, `tonumber`, `math.fmod`/`modf`, `bit32`, `load`, `io.open` modes,
+  the required start index of `string.sub`, one nil from `next` at the end.
 - Overload resolution: a fractional number picks a floating-point overload, an
   exact type match beats a custom converter, and derived types expose their base
   classes' static members.
@@ -74,6 +78,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Script calls no longer end the host process with a CLR exception (`pcall()`,
   missing files, `table.unpack`, out-of-range `os.time` and `string.rep`, and
   others); they raise Lua errors.
+- `Script.Call` and `ScriptExecutionContext.Call` run `pcall`, `xpcall` and
+  `tostring` with `__tostring`; they returned an internal tail-call request or
+  raised "cannot be called directly".
+- `math.frexp` of zero, infinities and nan, `math.ldexp` with a fractional
+  exponent, `math.max`/`math.min` with nan and `math.random`'s argument checks
+  follow Lua 5.2.
 - Metamethods and C# recursion stop at 200 levels with an error, and long
   library calls (`gsub`, `string.rep`, `table.sort`) honour the interrupt limits.
 - Keys set to nil are forgotten, and hosts no longer see them.

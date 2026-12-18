@@ -67,6 +67,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("false error in error handling", RunString("local ok, m = xpcall(error, nil, 'e') return tostring(ok) .. ' ' .. m"));
 		}
 
+		/// <summary>Serves one chunk under every file name.</summary>
+		sealed class OneChunkLoader : MoonSharp.Interpreter.Loaders.ScriptLoaderBase
+		{
+			readonly string m_Code;
+
+			public OneChunkLoader(string code) { m_Code = code; }
+
+			public override object LoadFile(string file, Table globalContext) { return m_Code; }
+			public override bool ScriptFileExists(string name) { return true; }
+		}
+
+		// Entry 30, for loadfile: env had to be a table, and a nil env meant the globals. Lua 5.2 manual 6.1: loadfile is
+		// "Similar to load, but gets the chunk from file filename", and for load "the first upvalue is set to the value of
+		// env, if that parameter is given, or to the value of the global environment". lua5.2 was not run on this
+		// script (it needs a file); the load cases with the same env values are in the differential cases.
+		[Test]
+		public void Loadfile_EnvCanBeAnyValue()
+		{
+			var s = new Script(CoreModules.Preset_Complete);
+			s.Options.ScriptLoader = new OneChunkLoader("return _ENV");
+
+			Assert.AreEqual("5|nil|true|true|true",
+				s.DoString(@"
+					local t = {}
+					local r1 = loadfile('f.lua', 't', 5)()
+					local r2 = loadfile('f.lua', 't', nil)()
+					local r3 = loadfile('f.lua', 't', t)() == t
+					local r4 = loadfile('f.lua')() == _G
+					local r5 = loadfile('f.lua', 't')() == _G
+					return tostring(r1) .. '|' .. tostring(r2) .. '|' .. tostring(r3) .. '|' .. tostring(r4) .. '|' .. tostring(r5)").String);
+		}
+
 		// Entry 31: dofile and loadfile of a missing file let the loader's FileNotFoundException end the host.
 		[Test]
 		public void DofileAndLoadfile_OfAMissingFile()

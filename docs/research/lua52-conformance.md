@@ -276,6 +276,12 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     collect) by design, and its workaround for lines 138-139 is gone [C].
 11. **`xpcall` handler errors** [C]: a `nil` handler or a handler that fails gives the original message
     (or "b\n...: a") instead of "error in error handling". S. Call path.
+    **Partly fixed** on `fix/lua52-conformance-batch-2` (2026-12-18): `xpcall(f, nil)` returns "error in
+    error handling" when `f` fails (manual 4.8: "LUA_ERRERR: error while running the message handler"), so
+    "xpcall handler nil" of `errors.lua` matches (25 to 26 of 56) [C]. A handler that raises an error still
+    gives "b\n...: a": that text is built in `Processor.PerformMessageDecorationBeforeUnwind`. "xpcall no
+    handler" keeps its message ("function expected, got no value"; 5.2: "value expected"), which
+    `TestMore/301-basic.t` expects.
 12. **`print` returns one value, `tostring` of a `__tostring` returning `nil` returns none, `__unm` gets
     one operand, `rawequal(1)` returns false instead of raising** [C]. S each. Low.
 13. **Error messages** (message-only, 142 cases plus `errors.lua`) [C]:
@@ -327,6 +333,9 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     three** (already in ROADMAP) [C]. `pairs(5)` and `ipairs(nil)` are accepted and the loop fails at its
     first step, naming `next` or the internal `!!next_i!!` instead of `pairs`/`ipairs`
     (`CoreLib/TableIteratorsModule.cs:20-43`). S. Iterators; not `Table` internals.
+    **Partly fixed** on `fix/lua52-conformance-batch` (2026-12-18): `next` returns one nil at the end
+    (manual 6.1: "next returns nil"), so 3 more cases of `tables.lua` match (78 to 81 of 103) [C]. The
+    two values of `pairs`, the `__pairs` result count and the missing argument checks remain.
 20. **`package.loaded` has no `_G` and no `package` entry**; `package.cpath`, `searchpath`, `loadlib`
     are absent [C]. S. Neither path.
     **Fixed** on `fix/lua52-batch1`: `loaded._G` and `loaded.package`, `cpath = ""`, `loadlib` answers as
@@ -387,6 +396,17 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     **Partly fixed** on `fix/lua52-batch1`: `string.rep` keeps the separators and raises "resulting string
     too large" past a CLR string; the indices of 2^31 or more, `string.char(256)` and `string.sub(s, nil)`
     remain.
+    `string.sub(s, nil)` is **fixed** on `fix/lua52-conformance-batch` (2026-12-18): the start index is
+    required, as in manual 6.4 and `lstrlib.c` (`luaL_checkinteger`), and the 9 `sub i=nil` cases of
+    `strings.lua` raise Lua 5.2's message (353 to 362 of 418 identical) [C]. `string.char(256)` returns the
+    character U+0100, the same value as `string.format("%c", 256)` (`string.unicode` reads 256,
+    `string.byte` 63) [C], so it waits for the owner's answer on `%c`.
+    The indices of 2^31 or more are **fixed** on `fix/lua52-conformance-batch-2` (2026-12-18) for
+    `string.sub` and `string.byte`, in the library and in the VM's fast calls: the number is limited to the
+    `int` range, and an infinity or a nan gives the most negative integer as on `lua5.2` (x86-64). 51 more
+    cases of `strings.lua` match (362 to 413 of 418) [C]. The `init` of `string.find` and `string.match` and
+    the count of `string.gsub` use the same conversion; no case covers them and `lua5.2` was not run [S].
+    The `(int)` cast wraps on .NET 8 [C]; .NET 9 documents it as saturating, which was not run here [S].
 28. **Source files are decoded as UTF-8**: a Latin-1 byte in a string literal becomes `?` (63), so
     `strings.lua:82,84` fail [C]. By design (strings are UTF-16 text); worth a line in the docs.
 
@@ -408,6 +428,9 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     explicit `nil`), and a number chunk raises. S. Neither path. Plain bugs.
     **Fixed** on `fix/lua52-batch1` for the reader, `mode`, `env` and number chunks; the default chunk
     name and error positions remain (13).
+    `loadfile` reads `env` the same way since `fix/lua52-conformance-batch-2` (2026-12-18): any value, an
+    explicit `nil` included (unit test only; no case calls `loadfile` with `env`). Its `mode` is still
+    ignored.
 31. **`dofile`, `loadfile` and `io.input` of a missing file end the process** with
     `FileNotFoundException` instead of returning or raising a Lua error [C] (measured with
     `FileSystemScriptLoader`; the CLI's `ReplInterpreterScriptLoader` extends it [S]). `io.open` handles it.

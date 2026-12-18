@@ -50,9 +50,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `Closure.GetUpvalue` returns a read-only copy.
 - Tables have an array part, store values without a `DynValue` per entry, and
   keep insertion order for `pairs` and JSON.
-- Fused instructions, inline caches for fields, globals and metamethods, and
-  library functions called without a call frame. The dump format is now 0x154;
-  0x152 and 0x151 dumps still load.
+- Fused instructions, inline caches for fields, globals, metamethods and methods
+  of strings (`s:sub()`), and library functions called without a call frame. The
+  dump format is now 0x154; 0x152 and 0x151 dumps still load.
 - Lua patterns run a port of Lua 5.2.4's matcher; `string.format` follows Lua 5.2
   and C's printf with exact digits on every runtime.
 - Fewer allocations per call: C# functions read their arguments on the value

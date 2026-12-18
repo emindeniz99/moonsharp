@@ -51,6 +51,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						tostring(ok3) .. ' ' .. v3 .. '|' .. tostring(ok4) .. ' ' .. e4"));
 		}
 
+		// Entry 11: xpcall with nil as the message handler returned the error's own message, as pcall does. Lua 5.2
+		// manual 6.1: xpcall "sets a new message handler msgh", of any type; 4.8, lua_pcall, has a status for a handler
+		// that cannot do its work, "LUA_ERRERR: error while running the message handler", and lua5.2 gives it the
+		// message "error in error handling".
+		[Test]
+		public void Xpcall_NilHandlerGivesErrorInErrorHandling()
+		{
+			Assert.AreEqual("false error in error handling|true 1 2",
+				RunString(@"
+					local ok1, m1 = xpcall(function() error('e') end, nil)
+					local ok2, a, b = xpcall(function(...) return ... end, nil, 1, 2)
+					return tostring(ok1) .. ' ' .. tostring(m1) .. '|' .. tostring(ok2) .. ' ' .. a .. ' ' .. b"));
+			// The same for a C# function that fails (not one of the differential cases; lua5.2 was not run on it).
+			Assert.AreEqual("false error in error handling", RunString("local ok, m = xpcall(error, nil, 'e') return tostring(ok) .. ' ' .. m"));
+		}
+
 		// Entry 31: dofile and loadfile of a missing file let the loader's FileNotFoundException end the host.
 		[Test]
 		public void DofileAndLoadfile_OfAMissingFile()

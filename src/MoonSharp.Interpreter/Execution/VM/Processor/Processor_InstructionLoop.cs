@@ -709,9 +709,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (newmsg != null)
 					return newmsg;
 			}
-			catch (ScriptRuntimeException innerEx)
+			catch (ScriptRuntimeException)
 			{
-				return innerEx.Message + "\n" + decoratedMessage;
+				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself.
+				return "error in error handling";
 			}
 
 			return decoratedMessage;

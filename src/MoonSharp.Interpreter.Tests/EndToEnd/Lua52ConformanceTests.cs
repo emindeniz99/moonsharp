@@ -67,6 +67,51 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("false error in error handling", RunString("local ok, m = xpcall(error, nil, 'e') return tostring(ok) .. ' ' .. m"));
 		}
 
+		// Entry 11: a message handler that raises an error gave its own message joined to the original one
+		// ("b\n...: a"). lua5.2 returns false and "error in error handling" for the first script (differential case
+		// "xpcall handler error" of errors.lua). lua5.2 was not run on the other scripts: they check that the library's
+		// xpcall, a C# function under xpcall and a coroutine give the same result as that case.
+		[Test]
+		public void Xpcall_HandlerThatRaisesGivesErrorInErrorHandling()
+		{
+			const string raises = "function() error('a') end, function(m) error('b') end";
+
+			// The VM sets up xpcall of a Lua function with a Lua handler.
+			Assert.AreEqual("false error in error handling",
+				RunString("local ok, m = xpcall(" + raises + ") return tostring(ok) .. ' ' .. tostring(m)"));
+
+			// The library's xpcall, registered by the host under another name, and a C# function under xpcall.
+			var s = new Script(CoreModules.Preset_Complete);
+			s.Globals["xp"] = DynValue.NewCallback(MoonSharp.Interpreter.CoreLib.ErrorHandlingModule.xpcall, "xpcall");
+			Assert.AreEqual("false error in error handling|false error in error handling",
+				s.DoString(@"
+					local ok1, m1 = xp(" + raises + @")
+					local ok2, m2 = xpcall(error, function(m) error('b') end, 'a')
+					return tostring(ok1) .. ' ' .. tostring(m1) .. '|' .. tostring(ok2) .. ' ' .. tostring(m2)").String);
+
+			// Inside a coroutine, which goes on after the call.
+			Assert.AreEqual("false error in error handling after",
+				RunString(@"
+					local co = coroutine.wrap(function()
+						local ok, m = xpcall(" + raises + @")
+						return tostring(ok) .. ' ' .. tostring(m) .. ' ' .. coroutine.yield()
+					end)
+					co()
+					return co('after')"));
+		}
+
+		// Entry 11: a handler that does not raise still gets the original message and gives the result.
+		[Test]
+		public void Xpcall_HandlerThatReturnsGetsTheOriginalMessage()
+		{
+			Assert.AreEqual("false h:a|false h:a",
+				RunString(@"
+					local function h(m) return 'h:' .. m end
+					local ok1, m1 = xpcall(function() error('a', 0) end, h)
+					local ok2, m2 = xpcall(error, h, 'a', 0)
+					return tostring(ok1) .. ' ' .. m1 .. '|' .. tostring(ok2) .. ' ' .. m2"));
+		}
+
 		/// <summary>Serves one chunk under every file name.</summary>
 		sealed class OneChunkLoader : MoonSharp.Interpreter.Loaders.ScriptLoaderBase
 		{

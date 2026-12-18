@@ -68,7 +68,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `>` and `>=`, `tonumber`, `math.fmod`/`modf`, `bit32`, `load`, `io.open` modes,
   the required start index of `string.sub`, one nil from `next` at the end,
   numbers of 2^31 or more as string positions and `gsub` counts, `xpcall` with
-  a nil handler, any value as the `env` of `loadfile`.
+  a nil handler or a handler that raises an error ("error in error handling"),
+  any value as the `env` of `loadfile`.
 - Overload resolution: a fractional number picks a floating-point overload, an
   exact type match beats a custom converter, and derived types expose their base
   classes' static members.

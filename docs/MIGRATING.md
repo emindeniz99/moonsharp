@@ -1698,6 +1698,22 @@ fail, the results are the same as before.
 **Affected:** scripts that pass a handler variable that may be nil. Use
 `pcall(f)` when there is no handler, or pass `function(m) return m end`.
 
+## An `xpcall` handler that raises an error gives "error in error handling"
+
+**Before:** when the message handler of `xpcall` raised an error, `xpcall`
+returned false and the handler's message, a line break and the original
+message: `xpcall(function() error("a") end, function(m) error("b") end)` gave
+"b" and, on the next line, the position and "a".
+
+**After:** it returns false and "error in error handling", as Lua 5.2 does
+(manual 4.8: "LUA_ERRERR: error while running the message handler"). Neither
+message reaches the caller. A handler that returns gets the original message
+and gives the result, as before.
+
+**Affected:** scripts that read the second result of `xpcall` to find an
+error raised by their handler. Catch errors inside the handler with `pcall`
+and return a message from it.
+
 ## `loadfile` takes any value as `env`
 
 **Before:** the third argument of `loadfile` had to be a table or nil, and nil

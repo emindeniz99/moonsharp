@@ -181,7 +181,7 @@ the internal tail-call request (`DataType.TailCallRequest`) to the host instead 
 - Before: `script.Call(script.Globals.Get("dofile"), "a.lua")` returned a `TailCallRequest` value.
 - Now: it runs the chunk and returns its result. Tail calls with a continuation or error handler
   (such as `pcall`'s) are returned as before.
-- Later (branch `claude/funny-knuth-wcm597-correctness`): tail calls with a continuation or an error handler run
+- Later (branch `fix/host-tail-calls-and-math`): tail calls with a continuation or an error handler run
   too. `script.Call(pcall, f, x)` returns `pcall`'s results, `script.Call(tostring, x)` runs
   `__tostring`, and `ScriptExecutionContext.Call` runs them instead of raising "the function passed
   cannot be called directly". They run through a small Lua function compiled on first use

@@ -144,6 +144,49 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("loaded", res.String);
 		}
 
+		// pcall, xpcall and tostring (with __tostring) end with a tail call that carries a continuation or an
+		// error handler. Script.Call handed that internal request to the host as the result, and
+		// ScriptExecutionContext.Call refused it ("cannot be called directly"), so a host could not call
+		// these library functions at all. Both now finish the call as a Lua caller would.
+		[Test]
+		public void ClrFunctionTailCall_WithHandlersFinishedForHostCall()
+		{
+			Script s = new Script();
+			s.DoString(@"
+				obj = setmetatable({}, { __tostring = function() return 'obj' end })
+				bad = setmetatable({}, { __tostring = function() return {} end })
+				function two(a) return a, a + 1 end
+				function fail() error('boom', 0) end");
+
+			DynValue ok = s.Call(s.Globals.Get("pcall"), s.Globals.Get("two"), 1);
+			Assert.AreEqual(DataType.Tuple, ok.Type);
+			Assert.AreEqual(3, ok.Tuple.Length);
+			Assert.AreEqual(true, ok.Tuple[0].Boolean);
+			Assert.AreEqual(1, ok.Tuple[1].Number);
+			Assert.AreEqual(2, ok.Tuple[2].Number);
+
+			DynValue failed = s.Call(s.Globals.Get("pcall"), s.Globals.Get("fail"));
+			Assert.AreEqual(false, failed.Tuple[0].Boolean);
+			Assert.AreEqual("boom", failed.Tuple[1].String);
+
+			DynValue str = s.Call(s.Globals.Get("tostring"), s.Globals.Get("obj"));
+			Assert.AreEqual(DataType.String, str.Type);
+			Assert.AreEqual("obj", str.String);
+
+			// The continuation's own error reaches the host as a script error.
+			Assert.Throws<ScriptRuntimeException>(() => s.Call(s.Globals.Get("tostring"), s.Globals.Get("bad")));
+
+			// The same from inside a host callback.
+			s.Globals["viactx"] = DynValue.NewCallback((ctx, args) => ctx.Call(args[0], args.GetArray(1)), "viactx");
+			DynValue r = s.DoString(@"
+				local a, b, c = viactx(pcall, two, 5)
+				return a, b, c, viactx(tostring, obj)");
+			Assert.AreEqual(true, r.Tuple[0].Boolean);
+			Assert.AreEqual(5, r.Tuple[1].Number);
+			Assert.AreEqual(6, r.Tuple[2].Number);
+			Assert.AreEqual("obj", r.Tuple[3].String);
+		}
+
 		// A C# function that ends with a tail call can ask for a continuation: a C# function that receives
 		// the callee's results (tostring checks what __tostring returned, pcall adds true). The VM ran it
 		// when the callee was a Lua function and dropped it when the callee was a C# function, so the

@@ -19,6 +19,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			BuiltinCos = 6, BuiltinExp = 7, BuiltinMax = 8, BuiltinMin = 9, BuiltinLen = 10, BuiltinSub = 11,
 			BuiltinByte = 12, BuiltinType = 13, BuiltinSelect = 14, BuiltinInsert = 15;
 
+		// pcall and xpcall are not fast calls: the VM gives a Lua function it protects a frame of its own
+		// (ProtectedCallOfLuaFunction). They share the guard, the identity of the registered function.
+		internal const int BuiltinProtectedCall = 16, BuiltinProtectedCallWithMessageHandler = 17;
+
 		/// <summary>
 		/// The fast-call id of library function <paramref name="name"/> of module <paramref name="module"/>,
 		/// or 0.
@@ -60,6 +64,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else if (module == typeof(TableModule) && name == "insert")
 			{
 				return BuiltinInsert;
+			}
+			else if (module == typeof(ErrorHandlingModule))
+			{
+				switch (name)
+				{
+					case "pcall": return BuiltinProtectedCall;
+					case "xpcall": return BuiltinProtectedCallWithMessageHandler;
+				}
 			}
 
 			return 0;
@@ -133,7 +145,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 						double acc = st[first].Number;
 
 						for (int k = 1; k < argc; k++)
-							acc = (id == BuiltinMax) ? Math.Max(acc, st[first + k].Number) : Math.Min(acc, st[first + k].Number);
+						{
+							// As MathModule.max/min: Lua 5.2's '>' and '<', so a nan after the first value is skipped.
+							double v = st[first + k].Number;
+
+							if (id == BuiltinMax ? v > acc : v < acc)
+								acc = v;
+						}
 
 						return FastResult(argc, LuaValue.FromNumber(acc));
 					}
@@ -148,8 +166,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 							|| (argc == 3 && st[first + 2].Type != DataType.Number))
 							return false;
 
-						int i = (int)st[first + 1].Number;
-						int j = (argc == 3) ? (int)st[first + 2].Number : -1;
+						int i = StringRange.ToIndex(st[first + 1].Number);
+						int j = (argc == 3) ? StringRange.ToIndex(st[first + 2].Number) : -1;
 						return FastResult(argc, LuaValue.FromString(StringRange.Apply((string)st[first].Object, i, j)));
 					}
 				case BuiltinByte:
@@ -161,8 +179,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						// StringRange.Apply's rules, without the substring
 						string s = (string)st[first].Object;
-						int i = (argc >= 2) ? (int)st[first + 1].Number : 1;
-						int j = (argc == 3) ? (int)st[first + 2].Number : i;
+						int i = (argc >= 2) ? StringRange.ToIndex(st[first + 1].Number) : 1;
+						int j = (argc == 3) ? StringRange.ToIndex(st[first + 2].Number) : i;
 
 						if (i < 0) i += s.Length + 1;
 						if (j < 0) j += s.Length + 1;

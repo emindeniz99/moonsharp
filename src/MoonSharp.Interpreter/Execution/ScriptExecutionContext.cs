@@ -280,7 +280,7 @@ namespace MoonSharp.Interpreter
 
 						if (tail.Continuation != null || tail.ErrorHandler != null)
 						{
-							throw new ScriptRuntimeException("the function passed cannot be called directly. wrap in a script function instead.");
+							return this.GetScript().FinishTailCall(ret);
 						}
 						else
 						{

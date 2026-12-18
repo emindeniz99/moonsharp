@@ -162,6 +162,10 @@ namespace MoonSharp.Interpreter.CoreLib
 			
 			double d = arg.Number;
 
+			// C's frexp: zero (with its sign), infinities and nan come back as they are, with exponent 0.
+			if (d == 0 || double.IsInfinity(d) || double.IsNaN(d))
+				return DynValue.NewTuple(DynValue.NewNumber(d), DynValue.NewNumber(0));
+
 			// Translate the double into sign, exponent and mantissa.
 			long bits = BitConverter.DoubleToInt64Bits(d);
 			// Note that the shift is sign-extended, hence the test against -1 not 1
@@ -215,7 +219,9 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue ldexp(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec2(args, "ldexp", (d1, d2) => d1 * Math.Pow(2, d2));
+			// Lua 5.2 reads the exponent with luaL_checkint: rounded to an int (x86-64 build: half to even,
+			// and an infinity or nan becomes 0).
+			return exec2(args, "ldexp", (d1, d2) => d1 * Math.Pow(2, (double.IsInfinity(d2) || double.IsNaN(d2)) ? 0 : Math.Round(d2)));
 		}
 
 		[MoonSharpModuleMethod]
@@ -234,13 +240,15 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue max(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return execaccum(args, "max", (d1, d2) => Math.Max(d1, d2));
+			// Lua 5.2 keeps a value only when '>' picks it, so a nan after the first argument is skipped;
+			// Math.Max returns nan as soon as one argument is nan.
+			return execaccum(args, "max", (d1, d2) => d2 > d1 ? d2 : d1);
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue min(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return execaccum(args, "min", (d1, d2) => Math.Min(d1, d2));
+			return execaccum(args, "min", (d1, d2) => d2 < d1 ? d2 : d1);
 		}
 
 		[MoonSharpModuleMethod]
@@ -274,6 +282,10 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue random(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			// Lua 5.2's checks: at most two arguments, and a non-empty interval.
+			if (args.Count > 2)
+				throw new ScriptRuntimeException("wrong number of arguments");
+
 			DynValue m = args.AsType(0, "random", DataType.Number, true);
 			DynValue n = args.AsType(1, "random", DataType.Number, true);
 			Random R = GetRandom(executionContext.GetScript());
@@ -285,6 +297,9 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			else
 			{
+				if (n.IsNil() ? m.Number < 1 : m.Number > n.Number)
+					throw ScriptRuntimeException.BadArgument(n.IsNil() ? 0 : 1, "random", "interval is empty");
+
 				int a = n.IsNil() ? 1 : (int)n.Number;
 				int b = (int)m.Number;
 

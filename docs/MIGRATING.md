@@ -181,8 +181,16 @@ the internal tail-call request (`DataType.TailCallRequest`) to the host instead 
 - Before: `script.Call(script.Globals.Get("dofile"), "a.lua")` returned a `TailCallRequest` value.
 - Now: it runs the chunk and returns its result. Tail calls with a continuation or error handler
   (such as `pcall`'s) are returned as before.
+- Later (branch `fix/host-tail-calls-and-math`): tail calls with a continuation or an error handler run
+  too. `script.Call(pcall, f, x)` returns `pcall`'s results, `script.Call(tostring, x)` runs
+  `__tostring`, and `ScriptExecutionContext.Call` runs them instead of raising "the function passed
+  cannot be called directly". They run through a small Lua function compiled on first use
+  (`libfunc_tailcall`), so a chunk loaded afterwards gets a `chunk_<n>` name one higher than before,
+  and an error raised by the continuation itself (`tostring` of a `__tostring` that returns a
+  table) carries that function's position.
 
-Affected: hosts that call `dofile` (or other tail-calling C# functions) through `Script.Call`.
+Affected: hosts that call `dofile` (or other tail-calling C# functions) through `Script.Call`, and
+hosts that checked for a `TailCallRequest` result.
 
 ## `require` is a C# function
 
@@ -1587,3 +1595,119 @@ numeric key, fractional ones included, reading the table raw. `module` and
 
 **Affected:** scripts that test for these names to detect Lua 5.1
 (`if loadstring then`), and hosts that list the globals of a preset.
+
+## `pcall` of a Lua function returns the shared `true`
+
+**Before:** every `pcall` went through a tail call request of the library function, and its
+continuation built the result with a new writable `true`.
+
+**After:** the VM calls a Lua function for `pcall` itself, and the status of a successful call is
+the shared read-only `DynValue.True`, as other booleans from the VM are. Results and error
+messages, with their positions, are the same: the function ran in a frame of its own before,
+without a frame for `pcall` below it, and still does. `xpcall` of a Lua function gets its frame
+from the VM too (branch `perf/xpcall-allocations`) and keeps the new writable `true`. `pcall`
+and `xpcall` of a C# function or of a value with `__call` work as before.
+
+**Affected:** hosts that call `DynValue.Assign` on the first value of a `pcall` result they got
+from a script. That now throws `ScriptRuntimeException` ("Assigning on r-value"); create a new
+value with `DynValue.NewBoolean` instead.
+
+## `math` edge cases follow Lua 5.2
+
+Conformance entry 23 ([research/lua52-conformance.md](research/lua52-conformance.md)), except
+`math.huge`, which is an owner question.
+
+- `math.frexp(-0.0)` returns `-0, 0` (was `0, 0`); `math.frexp` of an infinity or nan returns it
+  with exponent 0 (was a mantissa of magnitude 0.5-0.75 and exponent 1025).
+- `math.ldexp` rounds its exponent to an integer, and an infinite or nan exponent counts as 0:
+  `math.ldexp(7, 0.5)` is 7 (was 9.899...), `math.ldexp(2, 1/0)` is 2 (was inf).
+- `math.max` and `math.min` keep a value only when `>` or `<` picks it, as Lua 5.2 does:
+  `math.max(1, 0/0, 3)` is 3 (was nan); a nan first argument still gives nan.
+- `math.random` raises "bad argument #1 to 'random' (interval is empty)" for `m < 1`, the same for
+  argument #2 when `m > n`, and "wrong number of arguments" for more than two arguments. It used to
+  swap the bounds, return numbers below 1 and ignore extra arguments.
+
+**Affected:** scripts that relied on the old results; random sequences for valid arguments are
+unchanged.
+
+## `string.sub` requires its start index
+
+**Before:** a nil or missing start index counted as 1: `string.sub("abc", nil)`
+returned `"abc"` and `string.sub("abc", nil, 2)` returned `"ab"`.
+
+**After:** both raise "bad argument #2 to 'sub' (number expected, got nil)",
+and `string.sub("abc")` raises "... (number expected, got no value)", as Lua
+5.2 does (manual 6.4: only `j` is optional). The end index is still optional,
+and a start given as a numeric string (`("abc"):sub("2")`) still works.
+
+**Affected:** scripts that pass a variable that may be nil as the start, such
+as `s:sub(from)` where `from` comes from a failed `string.find`. Write
+`s:sub(from or 1)`.
+
+## `next` returns one nil at the end
+
+**Before:** `next(t, lastKey)` and `next({})` returned two values, nil and nil.
+
+**After:** they return one nil, as Lua 5.2 does (manual 6.1: "When called with
+the last index, or with nil in an empty table, next returns nil").
+
+```lua
+print(select('#', next({})))        -- before: 2   now: 1
+local r = { next({}) }              -- the same empty table before and now
+```
+
+**Affected:** scripts that count the results of `next` with `select('#', ...)`
+or pass them on as trailing arguments (`f(next(t, k))` gives `f` one argument
+at the end, not two). Loops with `pairs` or `next`, and `next(t) == nil`, behave
+as before.
+
+## Numbers of 2^31 or more as string positions
+
+**Before:** `string.sub`, `string.byte`, `string.find`, `string.match` and the
+count of `string.gsub` cut their numbers to 32 bits, so on .NET 8 2^31 became
+-2^31, a position counted from the end.
+
+**After:** a number of 2^31 or more is a position past the end of the string,
+as in Lua 5.2 (manual 6.4).
+
+```lua
+print(("abc"):sub(1, 2^31))            -- before: ""      now: "abc"
+print(("abc"):sub(2^31))               -- before: "abc"   now: ""
+print(("abc"):find("b", 2^31))         -- before: 2 2     now: nil
+print(("abc"):gsub("b", "x", 2^31))    -- before: abc 0   now: axc 1
+```
+
+A number outside the 64-bit integers (`1/0`, `math.huge`) reads as the most
+negative integer, as `lua5.2` does on x86-64: `("abc"):sub(1/0)` is "abc", as
+it was on .NET 8.
+
+**Affected:** scripts that pass a very large number for "to the end", such as
+`s:sub(i, 2^31)` or `s:sub(i, 1e10)`; they now get the rest of the string.
+Positions inside the `int` range behave as before.
+
+## `xpcall` with a nil handler returns "error in error handling"
+
+**Before:** `xpcall(f, nil)` worked as `pcall(f)`: when `f` failed it returned
+false and the error's message.
+
+**After:** it returns false and "error in error handling", as Lua 5.2 does: an
+error under `xpcall` goes to the handler, and nil cannot be called (manual 4.8:
+"LUA_ERRERR: error while running the message handler"). When `f` does not
+fail, the results are the same as before.
+
+**Affected:** scripts that pass a handler variable that may be nil. Use
+`pcall(f)` when there is no handler, or pass `function(m) return m end`.
+
+## `loadfile` takes any value as `env`
+
+**Before:** the third argument of `loadfile` had to be a table or nil, and nil
+meant the globals: `loadfile(name, "t", nil)` loaded the chunk with `_G`.
+
+**After:** as with `load` and in Lua 5.2 (manual 6.1), a given `env` is the
+chunk's `_ENV` whatever its type. `loadfile(name, "t", nil)` loads a chunk
+whose `_ENV` is nil, so its first global access raises "attempt to index a nil
+value". A table, or no third argument, does what it did. `loadfilesafe` reads
+`env` the same way.
+
+**Affected:** scripts that pass nil as the third argument to mean "the default
+environment". Leave the argument out.

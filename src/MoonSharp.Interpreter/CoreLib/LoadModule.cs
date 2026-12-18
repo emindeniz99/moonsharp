@@ -281,9 +281,15 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				Script S = executionContext.GetScript();
 				DynValue filename = args.AsType(0, "loadfile", DataType.String, false);
-				DynValue env = args.AsType(2, "loadfile", DataType.Table, true);
 
-				DynValue fn = S.LoadFile(filename.String, env.IsNil() ? defaultEnv : env.Table);
+				// As in load: env can be any value, nil included when it is given, and becomes the chunk's _ENV.
+				bool hasEnv = args.Count > 2;
+				DynValue env = args[2];
+
+				DynValue fn = S.LoadFile(filename.String, hasEnv && env.Type == DataType.Table ? env.Table : defaultEnv);
+
+				if (hasEnv && env.Type != DataType.Table)
+					fn.Function.SetUpvalue(0, env);
 
 				return fn;
 			}

@@ -345,6 +345,9 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     build has it); `math.frexp` of `inf`/`nan`/`-0`, `math.ldexp` with a fractional exponent,
     `math.max(1, 0/0, 3)`, `math.random(0)` and `math.random(2, 1)` differ [C]. S each.
     `math.log10` is **added** on `fix/stdlib-compat` (with 29); its 16 differential cases match [C].
+    `frexp`, `ldexp`, `max`/`min` with nan and the `random` argument checks are **fixed** on
+    `fix/host-tail-calls-and-math` (`MathEntry23_FollowsLua52`); `math.huge` stays an owner
+    question.
 24. **`bit32` differs in eight ways** [C] (`CoreLib/Bit32Module.cs`):
     - `band()`, `bor()`, `bxor()`, `btest()` with no arguments raise (5.2: identities) (`:51`);
     - shifts by 32 or more wrap modulo 32 (`lshift(1, 33)` is 2, 5.2: 0) (`:128-171`);

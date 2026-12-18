@@ -61,7 +61,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Lua 5.2 semantics where MoonSharp differed: empty result lists, `and`/`or`
   results, operator precedence, multiple assignment, `%` with negative divisors,
   `>` and `>=`, `tonumber`, `math.fmod`/`modf`, `bit32`, `load`, `io.open` modes,
-  the required start index of `string.sub`, one nil from `next` at the end.
+  the required start index of `string.sub`, one nil from `next` at the end,
+  numbers of 2^31 or more as string positions and `gsub` counts, `xpcall` with
+  a nil handler, any value as the `env` of `loadfile`.
 - Overload resolution: a fractional number picks a floating-point overload, an
   exact type match beats a custom converter, and derived types expose their base
   classes' static members.

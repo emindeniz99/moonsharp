@@ -57,7 +57,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   and C's printf with exact digits on every runtime.
 - Fewer allocations per call: C# functions read their arguments on the value
   stack, `...` and coroutine yields copy nothing, and generated interop calls
-  allocate nothing.
+  allocate nothing. Calls from C# with objects of registered types as arguments
+  (`Script.Call` with up to four arguments, typed calls, delegates from
+  `ToDelegate`) allocate about half as much.
 - Lua 5.2 semantics where MoonSharp differed: empty result lists, `and`/`or`
   results, operator precedence, multiple assignment, `%` with negative divisors,
   `>` and `>=`, `tonumber`, `math.fmod`/`modf`, `bit32`, `load`, `io.open` modes.

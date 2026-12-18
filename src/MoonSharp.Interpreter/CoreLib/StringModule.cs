@@ -264,7 +264,7 @@ namespace MoonSharp.Interpreter.CoreLib
         public static DynValue sub(ScriptExecutionContext executionContext, CallbackArguments args)
         {
             DynValue arg_s = args.AsType(0, "sub", DataType.String, false);
-			DynValue arg_i = args.AsType(1, "sub", DataType.Number, true);
+			DynValue arg_i = args.AsType(1, "sub", DataType.Number, false);
             DynValue arg_j = args.AsType(2, "sub", DataType.Number, true);
 
 			StringRange range = StringRange.FromLuaRange(arg_i, arg_j, -1);

@@ -81,6 +81,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("..|ab,ab|", RunString("return string.rep('', 3, '.') .. '|' .. string.rep('ab', 2.9, ',') .. '|' .. string.rep('x', 1/0)"));
 		}
 
+		// Entry 27: string.sub took a nil or missing start for 1. Lua 5.2 manual 6.4, "string.sub (s, i [, j])": only j
+		// is optional ("If j is absent, then it is assumed to be equal to -1"), so lua5.2 checks i as a number.
+		[Test]
+		public void StringSub_RequiresTheStartIndex()
+		{
+			Assert.AreEqual("bad argument #2 to 'sub' (number expected, got nil)|" +
+				"bad argument #2 to 'sub' (number expected, got nil)|" +
+				"bad argument #2 to 'sub' (number expected, got no value)",
+				RunString(@"
+					local s = 'abc'
+					return select(2, pcall(string.sub, s, nil)) .. '|' .. select(2, pcall(string.sub, s, nil, 2)) .. '|' ..
+						select(2, pcall(s.sub, s))"));
+			// The optional end and the string forms of a number are unchanged.
+			Assert.AreEqual("bc|bc|b|abc", RunString("return ('abc'):sub(2) .. '|' .. ('abc'):sub('2', nil) .. '|' .. ('abc'):sub(2, 2) .. '|' .. ('abc'):sub(-10)"));
+		}
+
 		// os.time with a field out of its usual range (month 13, day 0) threw ArgumentOutOfRangeException from
 		// the DateTime constructor; Lua normalises it as C's mktime does.
 		[Test]

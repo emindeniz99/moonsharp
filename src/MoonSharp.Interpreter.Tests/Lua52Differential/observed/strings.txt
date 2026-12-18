@@ -340,23 +340,23 @@ sub i="2" j=1.5	OK	1	""
 byte i="2" j=1.5	OK	0	
 sub i="2" j=nil	OK	1	"bc"
 byte i="2" j=nil	OK	1	98
-sub i=nil	OK	1	"abc"
+sub i=nil	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
 byte i=nil	OK	1	97
-sub i=nil j=-1	OK	1	"abc"
+sub i=nil j=-1	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
 byte i=nil j=-1	OK	3	97 98 99
-sub i=nil j=2	OK	1	"ab"
+sub i=nil j=2	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
 byte i=nil j=2	OK	2	97 98
-sub i=nil j=0	OK	1	""
+sub i=nil j=0	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
 byte i=nil j=0	OK	0	
-sub i=nil j=10	OK	1	"abc"
+sub i=nil j=10	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
 byte i=nil j=10	OK	3	97 98 99
-sub i=nil j=-10	OK	1	""
+sub i=nil j=-10	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
 byte i=nil j=-10	OK	0	
-sub i=nil j=2^31	OK	1	""
+sub i=nil j=2^31	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
 byte i=nil j=2^31	OK	0	
-sub i=nil j=1.5	OK	1	"a"
+sub i=nil j=1.5	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
 byte i=nil j=1.5	OK	1	97
-sub i=nil j=nil	OK	1	"abc"
+sub i=nil j=nil	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
 byte i=nil j=nil	OK	1	97
 rep n=0	OK	1	""
 rep sep n=0	OK	1	""

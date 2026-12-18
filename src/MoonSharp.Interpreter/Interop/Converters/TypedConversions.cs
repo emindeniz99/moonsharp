@@ -20,7 +20,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if (s_Typed != null && Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(typeof(T)) == null)
 				return s_Typed(script, value);
 
-			LuaValue v = DynValue.FromObject(script, value).ToLuaValue();
+			LuaValue v = ClrToScriptConversions.ObjectToLuaValue(script, value);
 			TypedConversions.CheckOwnership(script, ref v);
 			return v;
 		}
@@ -39,8 +39,23 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			return s_Convert(value);
 		}
 
+		// Nullable<X> takes the general path: it converts to X first.
+		static readonly bool s_IsNullable = Nullable.GetUnderlyingType(typeof(T)) != null;
+
 		internal static T ToObject(LuaValue value)
 		{
+			// A userdata whose object already is a T, as DynValueToObjectOfType returns it, without a
+			// DynValue for the value (40 bytes per call returning a class or struct to C#).
+			if (value.Type == DataType.UserData && !s_IsNullable)
+			{
+				UserData ud = (UserData)value.Object;
+				object o = ud.Object;
+
+				if (o is T && Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(DataType.UserData, typeof(T)) == null
+					&& ud.Descriptor.IsTypeCompatible(typeof(T), o))
+					return (T)o;
+			}
+
 			return value.ToDynValue().ToObject<T>();
 		}
 	}

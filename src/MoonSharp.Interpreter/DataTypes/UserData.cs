@@ -287,11 +287,16 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public static DynValue Create(object o, IUserDataDescriptor descr)
 		{
-			return DynValue.NewUserData(new UserData()
+			return DynValue.NewUserData(New(o, descr));
+		}
+
+		internal static UserData New(object o, IUserDataDescriptor descr)
+		{
+			return new UserData()
 			{
 				Descriptor = descr,
 				Object = o
-			});
+			};
 		}
 
 		/// <summary>
@@ -301,6 +306,20 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public static DynValue Create(object o)
 		{
+			UserData created;
+			DynValue v = Create(o, out created);
+			return created != null ? DynValue.NewUserData(created) : v;
+		}
+
+		/// <summary>
+		/// <see cref="Create(object)"/> without the <see cref="DynValue"/> around a new userdata, for callers
+		/// that store it as a VM value: a new userdata comes back in <paramref name="created"/> and the result
+		/// is null; a named enum value or a type's static userdata comes back as the result.
+		/// </summary>
+		internal static DynValue Create(object o, out UserData created)
+		{
+			created = null;
+
 			var descr = GetDescriptorForObject(o);
 			if (descr == null)
 			{
@@ -319,7 +338,8 @@ namespace MoonSharp.Interpreter
 					return named;
 			}
 
-			return Create(o, descr);
+			created = New(o, descr);
+			return null;
 		}
 
 		/// <summary>

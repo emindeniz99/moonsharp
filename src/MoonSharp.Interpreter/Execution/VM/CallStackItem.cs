@@ -62,6 +62,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 		static readonly CallStackItemHandlers s_Metamethod = new CallStackItemHandlers() { Metamethod = true };
 
 		/// <summary>
+		/// The handlers of a Lua function that the VM calls for pcall (Processor.ProtectedCallOfLuaFunction):
+		/// the ones the library's pcall asks for in its tail call request. One object for every such frame
+		/// of every script, since handlers are never changed once a frame has them.
+		/// </summary>
+		internal static readonly CallStackItemHandlers ProtectedCall = new CallStackItemHandlers()
+		{
+			Continuation = new CallbackFunction(CoreLib.ErrorHandlingModule.pcall_continuation, "pcall"),
+			ErrorHandler = new CallbackFunction(CoreLib.ErrorHandlingModule.pcall_onerror, "pcall"),
+		};
+
+		/// <summary>
 		/// Returns the handlers object for a frame, or null when none of them is set.
 		/// </summary>
 		public static CallStackItemHandlers Create(CallbackFunction continuation, CallbackFunction errorHandler, DynValue errorHandlerBeforeUnwind,

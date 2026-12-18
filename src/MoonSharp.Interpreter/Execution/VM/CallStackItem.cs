@@ -59,6 +59,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// result, so it returns next.
 		public bool ReturnsToPending;
 
+		// The frame of a Lua function that the VM set up for pcall or xpcall
+		// (Processor.ProtectedCallOfLuaFunction): the VM builds the (true, results) tuple itself on
+		// return instead of calling the continuation.
+		public bool ProtectedLuaCall;
+
 		static readonly CallStackItemHandlers s_Metamethod = new CallStackItemHandlers() { Metamethod = true };
 
 		/// <summary>
@@ -70,7 +75,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			Continuation = new CallbackFunction(CoreLib.ErrorHandlingModule.pcall_continuation, "pcall"),
 			ErrorHandler = new CallbackFunction(CoreLib.ErrorHandlingModule.pcall_onerror, "pcall"),
+			ProtectedLuaCall = true,
 		};
+
+		static readonly CallbackFunction s_MessageHandlerContinuation = new CallbackFunction(CoreLib.ErrorHandlingModule.pcall_continuation, "xpcall");
+		static readonly CallbackFunction s_MessageHandlerErrorHandler = new CallbackFunction(CoreLib.ErrorHandlingModule.pcall_onerror, "xpcall");
+
+		/// <summary>
+		/// The handlers of a Lua function that the VM calls for xpcall with message handler
+		/// <paramref name="messageHandler"/>: the ones the library's xpcall asks for in its tail call
+		/// request. The two callbacks are shared; the object itself is per message handler.
+		/// </summary>
+		internal static CallStackItemHandlers ProtectedCallWithMessageHandler(DynValue messageHandler)
+		{
+			return new CallStackItemHandlers()
+			{
+				Continuation = s_MessageHandlerContinuation,
+				ErrorHandler = s_MessageHandlerErrorHandler,
+				ErrorHandlerBeforeUnwind = messageHandler,
+				ProtectedLuaCall = true,
+			};
+		}
 
 		/// <summary>
 		/// Returns the handlers object for a frame, or null when none of them is set.

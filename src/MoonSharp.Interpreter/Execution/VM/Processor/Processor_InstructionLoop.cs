@@ -1265,9 +1265,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				CallbackFunction callback = (CallbackFunction)fn.Object;
 				CallStackItemHandlers handlers = CallStackItemHandlers.Create(continuation, handler, unwindHandler, metamethod, returnsToPending);
 
-				if (callback.BuiltinId == BuiltinProtectedCall && handlers == null)
+				if (callback.BuiltinId >= BuiltinProtectedCall && handlers == null)
 				{
-					int entryPoint = ProtectedCallOfLuaFunction(argsCount, instructionPtr, cCalls);
+					int entryPoint = ProtectedCallOfLuaFunction(argsCount, instructionPtr, cCalls,
+						callback.BuiltinId == BuiltinProtectedCallWithMessageHandler);
 
 					if (entryPoint >= 0)
 						return entryPoint;
@@ -1347,18 +1348,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 			throw ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, debugText);
 		}
 
+		// The handlers of the frame that xpcall last protected on this processor, and the message handler
+		// (a Closure or a CallbackFunction) they carry: a script that passes the same handler again, as a
+		// loop does, gets the same object.
+		object m_MessageHandler;
+		CallStackItemHandlers m_MessageHandlerHandlers;
+
 		/// <summary>
-		/// pcall(f, ...) with a Lua function f: the top <paramref name="argsCount"/> values, with pcall below
-		/// them. f takes pcall's place on the value stack and gets the frame that the tail call request of
-		/// the library's pcall would give it, with the same handlers
-		/// (<see cref="CallStackItemHandlers.ProtectedCall"/>), so the call allocates no request, argument
-		/// array, callbacks or handlers. Returns f's entry point, or -1 with the stack unchanged when the
-		/// first argument is not a Lua function (a C# function, a value with __call, nothing): the library's
-		/// pcall handles those.
+		/// pcall(f, ...) or, with <paramref name="messageHandler"/>, xpcall(f, msgh, ...) with a Lua function
+		/// f: the top <paramref name="argsCount"/> values, with pcall or xpcall below them. f takes that
+		/// place on the value stack and gets the frame that the tail call request of the library's function
+		/// would give it, with the same handlers (<see cref="CallStackItemHandlers.ProtectedCall"/>, or
+		/// xpcall's with the message handler), so the call allocates no request, argument array, callbacks
+		/// or handlers. Returns f's entry point, or -1 with the stack unchanged when the first argument is
+		/// not a Lua function (a C# function, a value with __call, nothing) or xpcall's second is not a
+		/// function: the library's function handles those.
 		/// </summary>
-		private int ProtectedCallOfLuaFunction(int argsCount, int instructionPtr, int cCalls)
+		private int ProtectedCallOfLuaFunction(int argsCount, int instructionPtr, int cCalls, bool messageHandler)
 		{
-			if (argsCount == 0)
+			// The values in front of the arguments: f, and xpcall's message handler.
+			int skip = messageHandler ? 2 : 1;
+
+			if (argsCount < skip)
 				return -1;
 
 			LuaValue[] items = m_ValueStack.Items;
@@ -1368,24 +1379,42 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (items[callee].Type != DataType.Function)
 				return -1;
 
+			CallStackItemHandlers handlers = CallStackItemHandlers.ProtectedCall;
+
+			if (messageHandler)
+			{
+				DataType type = items[callee + 1].Type;
+
+				if (type != DataType.Function && type != DataType.ClrFunction)
+					return -1;
+
+				if (!ReferenceEquals(items[callee + 1].Object, m_MessageHandler))
+				{
+					m_MessageHandlerHandlers = CallStackItemHandlers.ProtectedCallWithMessageHandler(items[callee + 1].ToDynValue());
+					m_MessageHandler = items[callee + 1].Object;
+				}
+
+				handlers = m_MessageHandlerHandlers;
+			}
+
 			Closure closure = (Closure)items[callee].Object;
 			items[callee - 1] = items[callee];
 
-			// Each argument is one value, as the library's pcall reads it (CallbackArguments.RawGet).
-			for (int k = callee + 1; k < top; k++)
-				items[k - 1] = ParameterValue(items[k]);
+			// Each argument is one value, as the library's function reads it (CallbackArguments.RawGet).
+			for (int k = callee + skip; k < top; k++)
+				items[k - skip] = ParameterValue(items[k]);
 
-			m_ValueStack.RemoveLast();
+			m_ValueStack.RemoveLast(skip);
 
 			ref CallStackItem frame = ref m_ExecutionStack.Push();
 			frame.BasePointer = m_ValueStack.Count;
-			frame.ArgCount = argsCount - 1;
+			frame.ArgCount = argsCount - skip;
 			frame.ReturnAddress = instructionPtr;
 			frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
 			frame.CallingSourceRef = GetCurrentSourceRef(instructionPtr - 1);
 			frame.Function = closure;
 			frame.Upvalues = closure.Upvalues;
-			frame.Handlers = CallStackItemHandlers.ProtectedCall;
+			frame.Handlers = handlers;
 			frame.Flags = CallStackItemFlags.None;
 			frame.CCalls = cCalls;
 			return closure.EntryPointByteCodeLocation;
@@ -1393,11 +1422,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// The function of <see cref="ProtectedCallOfLuaFunction"/> returned: its result on top of the value
-		/// stack becomes (true, results), the tuple pcall's continuation builds
+		/// stack becomes (true, results), the tuple the continuation of pcall and xpcall builds
 		/// (ErrorHandlingModule.pcall_continuation), without the continuation's context, argument list and
-		/// status value.
+		/// status value. xpcall's status stays a new writable value, as the library's continuation makes
+		/// it (<paramref name="newStatus"/>); pcall's is the shared read-only one (docs/MIGRATING.md).
 		/// </summary>
-		private void ProtectedCallReturned()
+		private void ProtectedCallReturned(bool newStatus)
 		{
 			ref LuaValue top = ref m_ValueStack.Peek();
 			DynValue result = top.ToDynValue();
@@ -1431,7 +1461,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				values[1] = result;
 			}
 
-			values[0] = DynValue.True;
+			values[0] = newStatus ? DynValue.NewBoolean(true) : DynValue.True;
 			top = DynValue.NewTuple(values).ToLuaValue();
 		}
 
@@ -1481,8 +1511,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private void ApplyReturnHandlers(CallStackItemHandlers handlers, SourceRef sourceRef)
 		{
-			if (ReferenceEquals(handlers, CallStackItemHandlers.ProtectedCall))
-				ProtectedCallReturned();
+			if (handlers.ProtectedLuaCall)
+				ProtectedCallReturned(handlers.ErrorHandlerBeforeUnwind != null);
 			else if (handlers.Continuation != null)
 				m_ValueStack.Push(handlers.Continuation.Invoke(new ScriptExecutionContext(this, handlers.Continuation, sourceRef),
 					new DynValue[1] { m_ValueStack.Pop().ToDynValue() }));

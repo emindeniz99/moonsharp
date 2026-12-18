@@ -57,8 +57,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   and C's printf with exact digits on every runtime.
 - Fewer allocations per call: C# functions read their arguments on the value
   stack, `...` and coroutine yields copy nothing, generated interop calls
-  allocate nothing, and `pcall` of a Lua function allocates only its result
-  tuple. Calls from C# with objects of registered types as arguments
+  allocate nothing, and `pcall` and `xpcall` of a Lua function allocate only
+  their result tuple. Calls from C# with objects of registered types as arguments
   (`Script.Call` with up to four arguments, typed calls, delegates from
   `ToDelegate`) allocate about half as much. A registered method called from
   Lua through reflection gives its result to the VM without a `DynValue`

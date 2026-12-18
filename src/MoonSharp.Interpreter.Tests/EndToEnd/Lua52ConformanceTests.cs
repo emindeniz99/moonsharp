@@ -117,6 +117,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					return sum .. ' ' .. n"));
 		}
 
+		// Entry 27: an index of 2^31 or more wrapped through an int cast, so string.sub("abc", 1, 2^31) was "" and
+		// string.sub("abc", 2^31) was "abc". Lua 5.2 manual 6.4, string.sub: "If j is greater than the string length, it
+		// is corrected to that length. If, after these corrections, i is greater than j, the function returns the empty
+		// string." string.byte: "These indices are corrected following the same rules of function string.sub."
+		[Test]
+		public void StringSubAndByte_TakeIndicesOfTwoToThe31AndMore()
+		{
+			Assert.AreEqual("abc|bc||||3|0",
+				RunString(@"
+					local s = 'abc'
+					return s:sub(1, 2^31) .. '|' .. s:sub(-2, 2^53) .. '|' .. s:sub(2^31) .. '|' .. s:sub(2^53, -1) .. '|' ..
+						s:sub(2^31, 2^31) .. '|' .. select('#', s:byte(1, 2^31)) .. '|' .. select('#', s:byte(2^31, 2^53))"));
+			// Large negative indices count from the end as before. An infinite index is outside the 64-bit integers
+			// lua5.2 reads indices as; it gives the most negative one there (x86-64), so string.sub(s, 1/0) is s.
+			Assert.AreEqual("abc|ab|abc|", RunString("return ('abc'):sub(-2^31) .. '|' .. ('abc'):sub(-2^53, 2) .. '|' .. ('abc'):sub(1/0) .. '|' .. ('abc'):sub(1, -1/0)"));
+		}
+
 		// os.time with a field out of its usual range (month 13, day 0) threw ArgumentOutOfRangeException from
 		// the DateTime constructor; Lua normalises it as C's mktime does.
 		[Test]

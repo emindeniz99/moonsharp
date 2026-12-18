@@ -9,6 +9,7 @@ using MoonSharp.Interpreter.CoreLib;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Diagnostics;
 using MoonSharp.Interpreter.Execution.VM;
+using MoonSharp.Interpreter.Interop.Converters;
 using MoonSharp.Interpreter.IO;
 using MoonSharp.Interpreter.Platforms;
 using MoonSharp.Interpreter.Tree.Expressions;
@@ -575,6 +576,26 @@ namespace MoonSharp.Interpreter
 		/// <exception cref="System.ArgumentException">Thrown if function is not of DataType.Function</exception>
 		public DynValue Call(DynValue function, params object[] args)
 		{
+			// A Lua function with up to four arguments, the usual call from a host's update loop: the arguments
+			// go onto the value stack as VM values, without a DynValue array and a DynValue each (168 bytes for
+			// three objects). The conversions and checks are those of the general path below.
+			if (function.Type == DataType.Function && args.Length <= 4)
+			{
+				int count = args.Length;
+				LuaValue a1 = count > 0 ? ClrToScriptConversions.ObjectToLuaValue(this, args[0]) : LuaValue.Nil;
+				LuaValue a2 = count > 1 ? ClrToScriptConversions.ObjectToLuaValue(this, args[1]) : LuaValue.Nil;
+				LuaValue a3 = count > 2 ? ClrToScriptConversions.ObjectToLuaValue(this, args[2]) : LuaValue.Nil;
+				LuaValue a4 = count > 3 ? ClrToScriptConversions.ObjectToLuaValue(this, args[3]) : LuaValue.Nil;
+
+				this.CheckScriptOwnership(function);
+				TypedConversions.CheckOwnership(this, ref a1);
+				TypedConversions.CheckOwnership(this, ref a2);
+				TypedConversions.CheckOwnership(this, ref a3);
+				TypedConversions.CheckOwnership(this, ref a4);
+
+				return m_MainProcessor.CallFromHost(function.Function, count, a1, a2, a3, a4).ToDynValue();
+			}
+
 			DynValue[] dargs = new DynValue[args.Length];
 
 			for (int i = 0; i < dargs.Length; i++)

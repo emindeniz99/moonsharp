@@ -238,6 +238,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void AllocationBudget_ProtectedCall()
+		{
+			// pcall of a Lua function gets its frame from the VM: no tail call request with its data and
+			// argument array, no callbacks and handlers made per call, and no context, argument list and
+			// status value for the continuation (768 bytes before). Left: the (true, result) tuple, its array
+			// and the result's DynValue, which multiple results still need.
+			AssertLuaBudget("pcall", "local function f(x) return x end\nreturn function(n) local s = 0 for i = 1, n do local ok, v = pcall(f, i + 5000) s = s + v end return s end", 120);
+		}
+
+		[Test]
+		public void AllocationBudget_ProtectedCallNoResult()
+		{
+			// A protected function that returns nothing gives true alone, which is no tuple (680 bytes before).
+			AssertLuaBudget("pcall_no_result", "local t = { v = 0 }\nlocal function f(x) t.v = x end\nreturn function(n) for i = 1, n do pcall(f, i + 5000) end return t.v end", NoAllocation);
+		}
+
+		[Test]
 		public void AllocationBudget_CoroutineSwitch()
 		{
 			// Each coroutine reuses its yield request, a resume with no values pushes nil without a DynValue,

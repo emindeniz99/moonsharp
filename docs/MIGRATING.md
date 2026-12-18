@@ -1587,3 +1587,18 @@ numeric key, fractional ones included, reading the table raw. `module` and
 
 **Affected:** scripts that test for these names to detect Lua 5.1
 (`if loadstring then`), and hosts that list the globals of a preset.
+
+## `pcall` of a Lua function returns the shared `true`
+
+**Before:** every `pcall` went through a tail call request of the library function, and its
+continuation built the result with a new writable `true`.
+
+**After:** the VM calls a Lua function for `pcall` itself, and the status of a successful call is
+the shared read-only `DynValue.True`, as other booleans from the VM are. Results and error
+messages, with their positions, are the same: the function ran in a frame of its own before,
+without a frame for `pcall` below it, and still does. `xpcall`, and `pcall` of a C# function or of
+a value with `__call`, work as before.
+
+**Affected:** hosts that call `DynValue.Assign` on the first value of a `pcall` result they got
+from a script. That now throws `ScriptRuntimeException` ("Assigning on r-value"); create a new
+value with `DynValue.NewBoolean` instead.

@@ -75,6 +75,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Script calls no longer end the host process with a CLR exception (`pcall()`,
   missing files, `table.unpack`, out-of-range `os.time` and `string.rep`, and
   others); they raise Lua errors.
+- `Script.Call` and `ScriptExecutionContext.Call` run `pcall`, `xpcall` and
+  `tostring` with `__tostring`; they returned an internal tail-call request or
+  raised "cannot be called directly".
+- `math.frexp` of zero, infinities and nan, `math.ldexp` with a fractional
+  exponent, `math.max`/`math.min` with nan and `math.random`'s argument checks
+  follow Lua 5.2.
 - Metamethods and C# recursion stop at 200 levels with an error, and long
   library calls (`gsub`, `string.rep`, `table.sort`) honour the interrupt limits.
 - Keys set to nil are forgotten, and hosts no longer see them.

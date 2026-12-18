@@ -20,8 +20,9 @@ cmake = "4.4.4"
 # run on the .NET 8 runtime, installed into the same DOTNET_ROOT.
 dotnet = ["10.0.402", { version = "8.0.32", runtime = "dotnet" }]
 # src/Hosting/java targets Java 17 (maven.compiler.release), the lowest
-# version the client supports. Temurin 17.0.20.1+1.
-java = "temurin-17.0.20+101"
+# version the client supports. mise listed this release as
+# "temurin-17.0.20+101" until its Java index was renamed (seen 2026-12-18).
+java = "temurin-17.0.20.1+1"
 maven = "3.10.0"
 # The browser package (TypeScript, Playwright) and the npm packaging of the
 # UPM packages and the VS Code extension.

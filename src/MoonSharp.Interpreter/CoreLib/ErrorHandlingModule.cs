@@ -150,12 +150,23 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				handler = args[1];
 			}
-			else if (args[1].Type != DataType.Nil)
+			else if (args[1].Type == DataType.Nil)
+			{
+				// Lua 5.2 takes nil as the handler; an error then has no handler to call, which is its "error in
+				// error handling".
+				handler = DynValue.NewCallback(xpcall_nilhandler, "xpcall");
+			}
+			else
 			{
 				args.AsType(1, "xpcall", DataType.Function, false);
 			}
 
 			return SetErrorHandlerStrategy("xpcall", executionContext, new CallbackArguments(a, false), handler);
+		}
+
+		private static DynValue xpcall_nilhandler(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			return DynValue.NewString("error in error handling");
 		}
 
 	}

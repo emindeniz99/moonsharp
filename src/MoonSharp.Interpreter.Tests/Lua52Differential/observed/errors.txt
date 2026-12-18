@@ -22,7 +22,7 @@ pcall nested	OK	3	true false "x"
 pcall callable table	OK	2	true 42
 xpcall basic	OK	2	false "handled: string"
 xpcall no handler	ERR	"bad argument #2 to 'xpcall' (function expected, got no value)"
-xpcall handler nil	OK	2	false "=c:(1,30-35): e"
+xpcall handler nil	OK	2	false "error in error handling"
 xpcall args	OK	2	true 5
 xpcall handler gets table	OK	2	false "false"
 xpcall handler error	OK	2	false "b\10=c:(1,30-35): a"

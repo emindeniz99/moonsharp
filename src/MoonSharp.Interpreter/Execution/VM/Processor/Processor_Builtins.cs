@@ -166,8 +166,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 							|| (argc == 3 && st[first + 2].Type != DataType.Number))
 							return false;
 
-						int i = (int)st[first + 1].Number;
-						int j = (argc == 3) ? (int)st[first + 2].Number : -1;
+						int i = StringRange.ToIndex(st[first + 1].Number);
+						int j = (argc == 3) ? StringRange.ToIndex(st[first + 2].Number) : -1;
 						return FastResult(argc, LuaValue.FromString(StringRange.Apply((string)st[first].Object, i, j)));
 					}
 				case BuiltinByte:
@@ -179,8 +179,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						// StringRange.Apply's rules, without the substring
 						string s = (string)st[first].Object;
-						int i = (argc >= 2) ? (int)st[first + 1].Number : 1;
-						int j = (argc == 3) ? (int)st[first + 2].Number : i;
+						int i = (argc >= 2) ? StringRange.ToIndex(st[first + 1].Number) : 1;
+						int j = (argc == 3) ? StringRange.ToIndex(st[first + 2].Number) : i;
 
 						if (i < 0) i += s.Length + 1;
 						if (j < 0) j += s.Length + 1;

@@ -526,13 +526,34 @@ namespace MoonSharp.Interpreter
 
 				// A C# function can end with a plain tail call (dofile, require): finish it rather than
 				// handing the request to the host.
-				if (ret.Type == DataType.TailCallRequest && ret.TailCallData.Continuation == null && ret.TailCallData.ErrorHandler == null)
-					return Call(ret.TailCallData.Function, ret.TailCallData.Args);
+				if (ret.Type == DataType.TailCallRequest)
+				{
+					if (ret.TailCallData.Continuation == null && ret.TailCallData.ErrorHandler == null)
+						return Call(ret.TailCallData.Function, ret.TailCallData.Args);
+
+					return FinishTailCall(ret);
+				}
 
 				return ret;
 			}
 
 			return m_MainProcessor.Call(function, args);
+		}
+
+		DynValue m_TailCallTrampoline;
+
+		/// <summary>
+		/// Runs a tail call request that carries a continuation or an error handler (pcall, xpcall, tostring
+		/// with __tostring) the way the VM runs it for a Lua caller: a Lua function calls a C# function that
+		/// returns the request, so the handlers and the error unwinding of the instruction loop apply.
+		/// </summary>
+		internal DynValue FinishTailCall(DynValue request)
+		{
+			if (m_TailCallTrampoline == null)
+				m_TailCallTrampoline = LoadFunction("function(f) return f() end", null, "tailcall");
+
+			DynValue forward = DynValue.NewCallback((ctx, args) => request, "tailcall");
+			return m_MainProcessor.Call(m_TailCallTrampoline, new DynValue[] { forward });
 		}
 
 		/// <summary>

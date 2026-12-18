@@ -1604,8 +1604,9 @@ continuation built the result with a new writable `true`.
 **After:** the VM calls a Lua function for `pcall` itself, and the status of a successful call is
 the shared read-only `DynValue.True`, as other booleans from the VM are. Results and error
 messages, with their positions, are the same: the function ran in a frame of its own before,
-without a frame for `pcall` below it, and still does. `xpcall`, and `pcall` of a C# function or of
-a value with `__call`, work as before.
+without a frame for `pcall` below it, and still does. `xpcall` of a Lua function gets its frame
+from the VM too (branch `perf/call-allocations-next`) and keeps the new writable `true`. `pcall`
+and `xpcall` of a C# function or of a value with `__call` work as before.
 
 **Affected:** hosts that call `DynValue.Assign` on the first value of a `pcall` result they got
 from a script. That now throws `ScriptRuntimeException` ("Assigning on r-value"); create a new

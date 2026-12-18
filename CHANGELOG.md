@@ -60,7 +60,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   allocate nothing, and `pcall` of a Lua function allocates only its result
   tuple. Calls from C# with objects of registered types as arguments
   (`Script.Call` with up to four arguments, typed calls, delegates from
-  `ToDelegate`) allocate about half as much.
+  `ToDelegate`) allocate about half as much. A registered method called from
+  Lua through reflection gives its result to the VM without a `DynValue`
+  (40 bytes less per call).
 - Lua 5.2 semantics where MoonSharp differed: empty result lists, `and`/`or`
   results, operator precedence, multiple assignment, `%` with negative divisors,
   `>` and `>=`, `tonumber`, `math.fmod`/`modf`, `bit32`, `load`, `io.open` modes,

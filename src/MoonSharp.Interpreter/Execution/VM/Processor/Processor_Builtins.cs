@@ -19,9 +19,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			BuiltinCos = 6, BuiltinExp = 7, BuiltinMax = 8, BuiltinMin = 9, BuiltinLen = 10, BuiltinSub = 11,
 			BuiltinByte = 12, BuiltinType = 13, BuiltinSelect = 14, BuiltinInsert = 15;
 
-		// pcall is not a fast call: the VM gives a Lua function it protects a frame of its own
-		// (ProtectedCallOfLuaFunction). It shares the guard, the identity of the registered function.
-		internal const int BuiltinProtectedCall = 16;
+		// pcall and xpcall are not fast calls: the VM gives a Lua function it protects a frame of its own
+		// (ProtectedCallOfLuaFunction). They share the guard, the identity of the registered function.
+		internal const int BuiltinProtectedCall = 16, BuiltinProtectedCallWithMessageHandler = 17;
 
 		/// <summary>
 		/// The fast-call id of library function <paramref name="name"/> of module <paramref name="module"/>,
@@ -65,9 +65,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				return BuiltinInsert;
 			}
-			else if (module == typeof(ErrorHandlingModule) && name == "pcall")
+			else if (module == typeof(ErrorHandlingModule))
 			{
-				return BuiltinProtectedCall;
+				switch (name)
+				{
+					case "pcall": return BuiltinProtectedCall;
+					case "xpcall": return BuiltinProtectedCallWithMessageHandler;
+				}
 			}
 
 			return 0;

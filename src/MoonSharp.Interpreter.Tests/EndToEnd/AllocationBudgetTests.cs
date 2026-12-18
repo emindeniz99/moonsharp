@@ -255,6 +255,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void AllocationBudget_ProtectedCallWithMessageHandler()
+		{
+			// xpcall of a Lua function with a function as message handler gets its frame from the VM, as
+			// pcall does. The frame's handlers carry the message handler, so the VM keeps the ones it made
+			// for the handler of the last xpcall: a loop that passes the same handler allocates the
+			// (true, result) tuple, as pcall does, and the status value, which stays a new writable value
+			// for hosts here (968 bytes before).
+			AssertLuaBudget("xpcall", "local function f(x) return x end\nlocal function h(m) return m end\nreturn function(n) local s = 0 for i = 1, n do local ok, v = xpcall(f, h, i + 5000) s = s + v end return s end", 160);
+		}
+
+		[Test]
+		public void AllocationBudget_ProtectedCallWithMessageHandlerNoResult()
+		{
+			// No result gives true alone (920 bytes before); tostring as the handler, a C# function.
+			AssertLuaBudget("xpcall_no_result", "local t = { v = 0 }\nlocal function f(x) t.v = x end\nlocal h = tostring\nreturn function(n) for i = 1, n do xpcall(f, h, i + 5000) end return t.v end", NoAllocation);
+		}
+
+		[Test]
+		public void AllocationBudget_ProtectedCallWithNewMessageHandler()
+		{
+			// A handler made per call: its closure, new handlers for the frame and the handler's DynValue
+			// (960 bytes before).
+			AssertLuaBudget("xpcall_new_handler", "local t = { v = 0 }\nlocal function f(x) t.v = x end\nreturn function(n) for i = 1, n do xpcall(f, function(m) return m end, i + 5000) end return t.v end", 168);
+		}
+
+		[Test]
 		public void AllocationBudget_CoroutineSwitch()
 		{
 			// Each coroutine reuses its yield request, a resume with no values pushes nil without a DynValue,

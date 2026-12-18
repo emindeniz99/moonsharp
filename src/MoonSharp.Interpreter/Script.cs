@@ -38,6 +38,8 @@ namespace MoonSharp.Interpreter
 		Table m_GlobalTable;
 		IDebugger m_Debugger;
 		Table[] m_TypeMetatables = new Table[(int)LuaTypeExtensions.MaxMetaTypes];
+		// Where the VM last found "__index" in the string metatable: a hint, checked on every use.
+		internal int StringIndexEntry;
 
 		/// <summary>
 		/// Initializes the <see cref="Script"/> class.

@@ -1991,6 +1991,33 @@ namespace MoonSharp.Interpreter.Execution.VM
 			throw ScriptRuntimeException.LoopInNewIndex();
 		}
 
+		/// <summary>
+		/// The table a read of a string's field goes on in: the "__index" of the string metatable when that
+		/// is a table, else null. The entry of "__index" there is a hint kept on the script; every use checks
+		/// its key, so a replaced or edited metatable is seen.
+		/// </summary>
+		Table StringIndexTable()
+		{
+			Table m = m_Script.GetTypeMetatable(DataType.String);
+			LuaValue h;
+
+			if (m == null)
+				return null;
+
+			if (!m.TryGetEntry(m_Script.StringIndexEntry, "__index", out h))
+			{
+				int e = m.FindStringEntry("__index");
+
+				if (e < 0)
+					return null;
+
+				m_Script.StringIndexEntry = e;
+				h = m.EntryValue(e);
+			}
+
+			return (h.Type == DataType.Table) ? (Table)h.Object : null;
+		}
+
 		private int ExecIndex(Instruction i, int instructionPtr)
 		{
 			// A field read whose cache hits replaces the table on top of the stack with the value.
@@ -2005,6 +2032,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					top = cached;
 					return instructionPtr;
+				}
+
+				// A method of a string (s:sub()): the same cached path, from the table the string metatable's
+				// __index names.
+				if (top.Type == DataType.String)
+				{
+					Table strings = StringIndexTable();
+
+					if (strings != null && fieldCache.TryGet(strings, out cached))
+					{
+						top = cached;
+						return instructionPtr;
+					}
 				}
 			}
 
@@ -2022,14 +2062,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			LuaValue h;
 
 			// A constant string key read from a table: the cached path, or a lookup through __index tables
-			// that caches it.
-			if (obj.Type == DataType.Table && idx.Type == DataType.String && i.Value != null && !isMultiIndex)
+			// that caches it. A string is read as the table its metatable's __index names, when it names one.
+			if ((obj.Type == DataType.Table || obj.Type == DataType.String) && idx.Type == DataType.String && i.Value != null && !isMultiIndex)
 			{
-				FieldCache cache = i.Cache ?? (i.Cache = new FieldCache((string)idx.Object));
+				Table table = (obj.Type == DataType.Table) ? (Table)obj.Object : StringIndexTable();
+				FieldCache cache = (table == null) ? null : i.Cache ?? (i.Cache = new FieldCache((string)idx.Object));
 
-				if (!cache.Disabled)
+				if (cache != null && !cache.Disabled)
 				{
-					Table table = (Table)obj.Object;
 					LuaValue v;
 
 					if (cache.TryGet(table, out v) || cache.Lookup(table, out table, out v))

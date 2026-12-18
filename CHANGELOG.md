@@ -56,8 +56,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Lua patterns run a port of Lua 5.2.4's matcher; `string.format` follows Lua 5.2
   and C's printf with exact digits on every runtime.
 - Fewer allocations per call: C# functions read their arguments on the value
-  stack, `...` and coroutine yields copy nothing, and generated interop calls
-  allocate nothing.
+  stack, `...` and coroutine yields copy nothing, generated interop calls
+  allocate nothing, and `pcall` of a Lua function allocates only its result
+  tuple.
 - Lua 5.2 semantics where MoonSharp differed: empty result lists, `and`/`or`
   results, operator precedence, multiple assignment, `%` with negative divisors,
   `>` and `>=`, `tonumber`, `math.fmod`/`modf`, `bit32`, `load`, `io.open` modes.

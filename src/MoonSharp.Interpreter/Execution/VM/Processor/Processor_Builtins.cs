@@ -133,7 +133,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 						double acc = st[first].Number;
 
 						for (int k = 1; k < argc; k++)
-							acc = (id == BuiltinMax) ? Math.Max(acc, st[first + k].Number) : Math.Min(acc, st[first + k].Number);
+						{
+							// As MathModule.max/min: Lua 5.2's '>' and '<', so a nan after the first value is skipped.
+							double v = st[first + k].Number;
+
+							if (id == BuiltinMax ? v > acc : v < acc)
+								acc = v;
+						}
 
 						return FastResult(argc, LuaValue.FromNumber(acc));
 					}

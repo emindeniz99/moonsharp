@@ -1595,3 +1595,21 @@ numeric key, fractional ones included, reading the table raw. `module` and
 
 **Affected:** scripts that test for these names to detect Lua 5.1
 (`if loadstring then`), and hosts that list the globals of a preset.
+
+## `math` edge cases follow Lua 5.2
+
+Conformance entry 23 ([research/lua52-conformance.md](research/lua52-conformance.md)), except
+`math.huge`, which is an owner question.
+
+- `math.frexp(-0.0)` returns `-0, 0` (was `0, 0`); `math.frexp` of an infinity or nan returns it
+  with exponent 0 (was a mantissa of magnitude 0.5-0.75 and exponent 1025).
+- `math.ldexp` rounds its exponent to an integer, and an infinite or nan exponent counts as 0:
+  `math.ldexp(7, 0.5)` is 7 (was 9.899...), `math.ldexp(2, 1/0)` is 2 (was inf).
+- `math.max` and `math.min` keep a value only when `>` or `<` picks it, as Lua 5.2 does:
+  `math.max(1, 0/0, 3)` is 3 (was nan); a nan first argument still gives nan.
+- `math.random` raises "bad argument #1 to 'random' (interval is empty)" for `m < 1`, the same for
+  argument #2 when `m > n`, and "wrong number of arguments" for more than two arguments. It used to
+  swap the bounds, return numbers below 1 and ignore extra arguments.
+
+**Affected:** scripts that relied on the old results; random sequences for valid arguments are
+unchanged.

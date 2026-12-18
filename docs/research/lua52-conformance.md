@@ -327,6 +327,9 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     three** (already in ROADMAP) [C]. `pairs(5)` and `ipairs(nil)` are accepted and the loop fails at its
     first step, naming `next` or the internal `!!next_i!!` instead of `pairs`/`ipairs`
     (`CoreLib/TableIteratorsModule.cs:20-43`). S. Iterators; not `Table` internals.
+    **Partly fixed** on `fix/lua52-conformance-batch` (2026-12-18): `next` returns one nil at the end
+    (manual 6.1: "next returns nil"), so 3 more cases of `tables.lua` match (78 to 81 of 103) [C]. The
+    two values of `pairs`, the `__pairs` result count and the missing argument checks remain.
 20. **`package.loaded` has no `_G` and no `package` entry**; `package.cpath`, `searchpath`, `loadlib`
     are absent [C]. S. Neither path.
     **Fixed** on `fix/lua52-batch1`: `loaded._G` and `loaded.package`, `cpath = ""`, `loadlib` answers as
@@ -387,6 +390,11 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     **Partly fixed** on `fix/lua52-batch1`: `string.rep` keeps the separators and raises "resulting string
     too large" past a CLR string; the indices of 2^31 or more, `string.char(256)` and `string.sub(s, nil)`
     remain.
+    `string.sub(s, nil)` is **fixed** on `fix/lua52-conformance-batch` (2026-12-18): the start index is
+    required, as in manual 6.4 and `lstrlib.c` (`luaL_checkinteger`), and the 9 `sub i=nil` cases of
+    `strings.lua` raise Lua 5.2's message (353 to 362 of 418 identical) [C]. `string.char(256)` returns the
+    character U+0100, the same value as `string.format("%c", 256)` (`string.unicode` reads 256,
+    `string.byte` 63) [C], so it waits for the owner's answer on `%c`.
 28. **Source files are decoded as UTF-8**: a Latin-1 byte in a string literal becomes `?` (63), so
     `strings.lua:82,84` fail [C]. By design (strings are UTF-16 text); worth a line in the docs.
 

@@ -287,32 +287,16 @@ namespace MoonSharp.Interpreter.CoreLib
 		/// <summary>
 		/// Converts a string to a number as Lua 5.2 does (luaO_str2d): a decimal numeral, or a
 		/// hexadecimal one with an optional fraction and binary exponent ("0x1.8p3"), with an
-		/// optional sign and surrounding whitespace. "inf" and "nan" are not numerals. String to
-		/// number coercion in arithmetic should follow the same rules.
+		/// optional sign and surrounding whitespace. A numeral that is too large is infinity.
+		/// "inf" and "nan" are not numerals. Literals, tonumber and arithmetic on strings all use it.
 		/// </summary>
 		internal static bool TryParseLuaNumber(string s, out double result)
 		{
 			result = 0.0;
 
-			if (s == null || s.IndexOf('n') >= 0 || s.IndexOf('N') >= 0)
+			if (s == null)
 				return false;
 
-			if (s.IndexOf('x') >= 0 || s.IndexOf('X') >= 0)
-				return TryParseLuaHexNumber(s, out result);
-
-			// double.TryParse also accepts culture symbols such as "Infinity" or "\u221E"; Lua does not
-			foreach (char c in s)
-			{
-				if (!LexerUtils.CharIsDigit(c) && c != '+' && c != '-' && c != '.' && c != 'e' && c != 'E' && !IsLuaSpace(c))
-					return false;
-			}
-
-			return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
-		}
-
-		private static bool TryParseLuaHexNumber(string s, out double result)
-		{
-			result = 0.0;
 			int i = 0;
 
 			while (i < s.Length && IsLuaSpace(s[i]))
@@ -323,46 +307,69 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (i < s.Length && (s[i] == '-' || s[i] == '+'))
 				i++;
 
-			if (i + 1 >= s.Length || s[i] != '0' || (s[i + 1] != 'x' && s[i + 1] != 'X'))
-				return false;
+			bool hex = i + 1 < s.Length && s[i] == '0' && (s[i + 1] == 'x' || s[i + 1] == 'X');
 
-			i += 2;
+			if (hex)
+				i += 2;
 
-			double mantissa = 0.0;
+			// The value of a hexadecimal numeral is mantissa * 2^exponent. The mantissa has room for at
+			// least 15 significant digits, 7 bits more than a double. A digit after them only sets the
+			// lowest bit, which is enough to round to the nearest double.
+			long mantissa = 0;
 			int exponent = 0;
 			int digits = 0;
+			bool fraction = false;
 
-			for (; i < s.Length && LexerUtils.CharIsHexDigit(s[i]); i++, digits++)
-				mantissa = mantissa * 16 + LexerUtils.HexDigit2Value(s[i]);
-
-			if (i < s.Length && s[i] == '.')
+			for (; i < s.Length; i++)
 			{
-				for (i++; i < s.Length && LexerUtils.CharIsHexDigit(s[i]); i++, digits++, exponent -= 4)
-					mantissa = mantissa * 16 + LexerUtils.HexDigit2Value(s[i]);
+				if (s[i] == '.' && !fraction)
+				{
+					fraction = true;
+					continue;
+				}
+
+				if (hex ? !LexerUtils.CharIsHexDigit(s[i]) : !LexerUtils.CharIsDigit(s[i]))
+					break;
+
+				digits++;
+
+				if (!hex)
+					continue;
+
+				int digit = LexerUtils.HexDigit2Value(s[i]);
+
+				if (mantissa < 1L << 59)
+				{
+					mantissa = mantissa * 16 + digit;
+					exponent -= fraction ? 4 : 0;
+				}
+				else
+				{
+					mantissa |= digit != 0 ? 1L : 0L;
+					exponent += fraction ? 0 : 4;
+				}
 			}
 
 			if (digits == 0)
 				return false;
 
-			if (i < s.Length && (s[i] == 'p' || s[i] == 'P'))
+			if (i < s.Length && (hex ? s[i] == 'p' || s[i] == 'P' : s[i] == 'e' || s[i] == 'E'))
 			{
-				int j = i + 1;
-				bool expNeg = (j < s.Length && s[j] == '-');
+				i++;
+				bool expNeg = (i < s.Length && s[i] == '-');
 
-				if (j < s.Length && (s[j] == '-' || s[j] == '+'))
-					j++;
+				if (i < s.Length && (s[i] == '-' || s[i] == '+'))
+					i++;
 
-				// without a digit the 'p' is not part of the numeral, and is rejected below
-				if (j < s.Length && LexerUtils.CharIsDigit(s[j]))
-				{
-					int exp = 0;
+				if (i >= s.Length || !LexerUtils.CharIsDigit(s[i]))
+					return false;
 
-					for (; j < s.Length && LexerUtils.CharIsDigit(s[j]); j++)
-						exp = Math.Min(exp * 10 + (s[j] - '0'), 100000);
+				int exp = 0;
 
-					exponent += expNeg ? -exp : exp;
-					i = j;
-				}
+				for (; i < s.Length && LexerUtils.CharIsDigit(s[i]); i++)
+					exp = Math.Min(exp * 10 + (s[i] - '0'), 100000);
+
+				exponent += expNeg ? -exp : exp;
 			}
 
 			while (i < s.Length && IsLuaSpace(s[i]))
@@ -371,7 +378,18 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (i != s.Length)
 				return false;
 
-			result = (neg ? -mantissa : mantissa) * Math.Pow(2, exponent);
+			if (hex)
+			{
+				// in two steps, because 2^exponent alone can be too small for a double when the result is not
+				if (mantissa != 0)
+					result = mantissa * Math.Pow(2, exponent / 2) * Math.Pow(2, exponent - exponent / 2);
+			}
+			else if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out result))
+			{
+				result = double.PositiveInfinity; // Mono and .NET Framework refuse a numeral that is too large
+			}
+
+			result = neg ? -Math.Abs(result) : result; // and they drop the sign of a zero
 			return true;
 		}
 

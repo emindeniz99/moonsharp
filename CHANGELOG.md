@@ -155,6 +155,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `UnityAssetsScriptLoader` loads every script when two have one name; it stopped at
   the second and left out the scripts after it.
 - The lexer reads `1e15+0.5` as a sum, not as one malformed number.
+- Literals, `tonumber`, arithmetic on strings and `file:read("*n")` read a number
+  the same way on every runtime. On Mono and .NET Framework, `1e999` was an error and
+  `tonumber("-0")` lost its sign; everywhere, `0x1p99999999999` threw a CLR exception
+  through `load`, and a hexadecimal literal above 64 bits was an error.
 - `f()()` calls the first value when `f` returns several.
 - Errors of `coroutine.resume` and `coroutine.wrap` keep their position; they and
   `xpcall` message handlers catch compile errors (`require` of a broken module), and

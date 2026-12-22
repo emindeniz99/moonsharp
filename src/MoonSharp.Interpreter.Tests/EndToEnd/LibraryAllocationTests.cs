@@ -348,5 +348,49 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("b", values.Tuple[1].String);
 			Assert.AreEqual("a", script.Call(script.DoString("return function(t) return table.unpack(t) end"), list).Tuple[0].String);
 		}
+
+		// ---------------------------------------------------------------------------------------------
+		// gsub with a function or a table passes captures and takes results as LuaValues.
+
+		[Test]
+		public void Gsub_FunctionCallsAllocateTheCapturesOnly()
+		{
+			// The capture strings, gsub's arguments, buffer, result and its tuple are left. Before: 536 bytes
+			// (two calls: an array, a DynValue per capture and one for the result), 648 and 424.
+			Budget("gsub_function_1_capture", "local function r(w) return w end\nreturn function(n) for i = 1, n do local s = string.gsub('hello world', '%a+', r) end end", 312);
+			Budget("gsub_function_2_captures", "local function r(k, v) return v end\nreturn function(n) for i = 1, n do local s = string.gsub('a=b c=d', '(%a)=(%a)', r) end end", 328);
+			Budget("gsub_table", "local r = { hello = 'x' }\nreturn function(n) for i = 1, n do local s = string.gsub('hello world', '%a+', r) end end", 304);
+		}
+
+		[Test]
+		public void Gsub_SameReplacementsAndErrors()
+		{
+			// Recorded with a DynValue array per call.
+			AssertLog("<hello> <world> 2|1anil 2bnil 2|4abcdef 1|5abcdef 1|1a2b3 3|1.53 2|abc 3"
+				+ "|false invalid replacement value (a boolean)|false invalid replacement value (a table)"
+				+ "|false own|aabb 2|ab 2|AB 2|9798 2|aa.b 2|1 0.5 c 3|xaby 3|a 1"
+				+ "|false invalid replacement value (a table)|p1 q2|a!b! 2|false",
+				@"
+				log(string.gsub('hello world', '%a+', function(w) return '<' .. w .. '>' end))
+				log(string.gsub('a=1 b=2', '(%a)=(%d)', function(k, v, x) return v .. k .. tostring(x) end))
+				log(string.gsub('abcdef', '(a)(b)(c)(d)', function(...) return select('#', ...) .. table.concat({ ... }) end))
+				log(string.gsub('abcdef', '(a)(b)(c)(d)(e)', function(...) return select('#', ...) .. table.concat({ ... }) end))
+				log(string.gsub('ab', '()', function(p) return p end)) log(string.gsub('ab', '()(.)', function(p, c) return p * 1.5, c end))
+				-- nil, false, no value, true, a table; the first of several values
+				log(string.gsub('abc', '.', function(c) if c == 'a' then return nil elseif c == 'b' then return false end end))
+				fails(function() string.gsub('a', '.', function() return true end) end) fails(function() string.gsub('a', '.', function() return {} end) end)
+				fails(function() string.gsub('a', '.', function() error('own', 0) end) end)
+				log(string.gsub('ab', '.', function(c) return c .. c, 'ignored' end)) log(string.gsub('ab', '.', function(...) return ... end))
+				-- library functions, and nested gsub and match calls
+				log(string.gsub('ab', '.', string.upper)) log(string.gsub('ab', '(.)', string.byte)) log(string.gsub('a.b', '%a', function(c) return (c:gsub('a', function() return c:rep(2) end)) end))
+				-- tables: string and position keys, no __index
+				log(string.gsub('a b c', '%a', { a = 1, b = 0.5, c = false })) log(string.gsub('ab', '()', { 'x', [3] = 'y' })) log(string.gsub('a', '.', setmetatable({}, { __index = function() return 'no' end })))
+				fails(function() string.gsub('a', '.', { a = {} }) end)
+				-- captures kept by the function stay as they were
+				local kept = {} string.gsub('p1 q2', '(%a)(%d)', function(a, b) kept[#kept + 1] = function() return a .. b end end) log(kept[1](), kept[2]())
+				-- in a coroutine; the function cannot yield
+				log(coroutine.wrap(function() return string.gsub('ab', '.', function(c) return c .. '!' end) end)()) log(coroutine.wrap(function() return (pcall(string.gsub, 'a', '.', function() coroutine.yield() end)) end)())
+				");
+		}
 	}
 }

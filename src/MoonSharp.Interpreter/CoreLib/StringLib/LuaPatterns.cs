@@ -368,24 +368,29 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 		void AddValue(ScriptExecutionContext executionContext, StringBuilder b, DynValue repl, int s, int e)
 		{
-			DynValue value;
+			LuaValue value;
+			int n = (m_Level == 0) ? 1 : m_Level;
 
 			if (repl.Type == DataType.Table)
 			{
 				// Raw access, as before: __index is not consulted.
-				value = repl.Table.Get(GetCapture(0, s, e));
+				LuaValue key = Capture(0, s, e);
+				value = repl.Table.RawGetValue(ref key);
+			}
+			else if (repl.Type == DataType.Function && n <= 4)
+			{
+				value = executionContext.CallFunction(repl.Function, n, Capture(0, s, e),
+					n > 1 ? Capture(1, s, e) : LuaValue.Nil,
+					n > 2 ? Capture(2, s, e) : LuaValue.Nil,
+					n > 3 ? Capture(3, s, e) : LuaValue.Nil).ToScalar();
 			}
 			else
 			{
-				int n = (m_Level == 0) ? 1 : m_Level;
 				var captures = new DynValue[n];
 				for (int i = 0; i < n; i++)
 					captures[i] = GetCapture(i, s, e);
 
-				value = executionContext.Call(repl, captures);
-
-				if (value.Type == DataType.Tuple)
-					value = value.Tuple.Length > 0 ? value.Tuple[0] : DynValue.Nil;
+				value = executionContext.Call(repl, captures).ToLuaValue().ToScalar();
 			}
 
 			if (!value.CastToBool())
@@ -393,7 +398,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			else if (value.Type == DataType.String)
 				b.Append(value.String);
 			else if (value.Type == DataType.Number)
-				b.Append(value.ToPrintString());
+				b.Append(value.CastToString());
 			else
 				throw new ScriptRuntimeException("invalid replacement value (a {0})", value.Type.ToErrorTypeString());
 		}

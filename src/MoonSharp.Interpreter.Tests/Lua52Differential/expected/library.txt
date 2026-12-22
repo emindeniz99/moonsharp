@@ -1,0 +1,37 @@
+pairs values	OK	4	"function" true nil 3
+pairs of nil names pairs	OK	1	"bad argument #1 to 'pairs' (table expected, got nil)"
+pairs without argument	OK	1	"bad argument #1 to 'pairs' (table expected, got no value)"
+ipairs of a string names ipairs	OK	1	"bad argument #1 to 'ipairs' (table expected, got string)"
+__pairs gets the table alone	OK	2	1 3
+__pairs with one result	OK	1	3
+__pairs through pcall	OK	4	true 1 2 3
+__ipairs result count	OK	3	1 2 3
+tostring gives the first result of __tostring	OK	1	true
+tostring gives a table __tostring returns	OK	1	true
+tostring through pcall	OK	2	true nil
+1
+print takes a number from __tostring	OK	1	true
+print of a boolean from __tostring	OK	2	false "'tostring' must return a string to 'print'"
+messages name the function as called	OK	3	"bad argument #1 to 'insert' (table expected, got nil)" "bad argument #1 to 'remove' (table expected, got number)" "bad argument #2 to 'insert' (number expected, got table)"
+messages of optional arguments	OK	4	"bad argument #2 to 'sort' (function expected, got number)" "bad argument #2 to 'concat' (string expected, got table)" "bad argument #2 to 'setmetatable' (nil or table expected)" "bad argument #2 to 'setmetatable' (nil or table expected)"
+colon calls do not count the object	OK	8	"bad argument #1 to 'rep' (number expected, got table)" "bad argument #1 to 'sub' (number expected, got table)" "bad argument #2 to 'sub' (number expected, got table)" "bad argument #1 to 'byte' (number expected, got table)" "bad argument #1 to 'find' (string expected, got table)" "bad argument #2 to 'gsub' (string/function/table expected)" "bad argument #1 to 'concat' (string expected, got table)" "bad argument #1 to 'insert' (number expected, got table)"
+colon call of string.format	OK	4	"bad argument #1 to 'format' (number expected, got string)" "bad argument #1 to 'format' (no value)" "bad argument #1 to 'format' (not a number in proper range)" "bad argument #2 to 'format' (number expected, got string)"
+loadfile mode	OK	7	2 "attempt to load a text chunk (mode is 'b')" 7 7 7 "attempt to load a binary chunk (mode is 't')" 8
+loadfile mode of the wrong type	OK	1	"bad argument #2 to 'loadfile' (string expected, got table)"
+io.open failure	OK	6	nil "this-file-does-not-exist: No such file or directory" 2 nil "/this-dir-does-not-exist/x: No such file or directory" 2
+file:seek reports what was read	OK	13	4392 0 7 10 "e 2" 1710 1706 "202" 1719 "line 204" 4388 500 4391
+file:seek relative and before the start	OK	7	"ab" "Invalid argument" 22 "c" "" 5 true
+file:seek past characters of several bytes	OK	4	1 6002 "end" 6005
+file:read *n stops behind the number	OK	4	12 34 5 " "
+sort makes the same comparisons	OK	1	"0:0:\100:0:1\101:81:1 2\103:118896:3 1 2\107:85056:3 1 4 2\1032:434736:10 5 3 8 6 1 9 4 7 2\10151:281289:25 15 10 30 5 20 13 23 33 8 28 3 18 21 31 26 1 16 6 11 4 24 29 9 14 19 2 22 32 27 12 7 17"
+sort with an inconsistent function	OK	6	false "order function for sorting" "3 2 4 5 1" true "nil" "1 2 3 4 5 6 7 8 9 10 11 12"
+sort stops at an error with what it has done	OK	3	false "stop" "1 4 3 2 5"
+sort sees the table the comparator changes	OK	4	1 2 3 "x"
+sort with __lt	OK	1	"6 5 4 3 2 1"
+sort nan	OK	2	4 0
+insert position text and result	OK	3	0 0 "1 9 2 7"
+insert and sort give no value	OK	3	0 0 1
+gsub table with an __index chain	OK	2	"1 B c" 3
+log with a base	OK	5	3 3 inf 0 2
+number with an exponent then a sign	OK	8	8000000000000004p-3 99 101 0 6 17 0 15
+number with an exponent and no digits	OK	5	true true true true true

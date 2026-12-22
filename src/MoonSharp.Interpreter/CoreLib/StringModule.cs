@@ -27,6 +27,9 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue dump(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			if (args.TypeAt(0) == DataType.ClrFunction)
+				throw new ScriptRuntimeException("unable to dump given function");
+
 			DynValue fn = args.AsType(0, "dump", DataType.Function, false);
 
 			try

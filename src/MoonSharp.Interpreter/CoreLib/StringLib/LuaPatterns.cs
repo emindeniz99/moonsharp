@@ -240,7 +240,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					repl = args[2];
 					break;
 				default:
-					throw ScriptRuntimeException.BadArgument(2, "gsub", "string/function/table expected");
+					throw ScriptRuntimeException.BadArgument(args.NumberInMessage(2), "gsub", "string/function/table expected");
 			}
 
 			LuaPatterns ms = Rent(executionContext, src, p);
@@ -305,7 +305,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		static string CheckString(CallbackArguments args, int arg, string name)
 		{
 			LuaValue v = args.GetLuaValue(arg);
-			return v.Type == DataType.String ? (string)v.Object : args[arg].CheckType(name, DataType.String, arg, TypeValidationFlags.AutoConvert).String;
+			return v.Type == DataType.String ? (string)v.Object : args.AsType(arg, name, DataType.String).String;
 		}
 
 		static int OptInt(CallbackArguments args, int arg, string name, int defaultValue)
@@ -317,7 +317,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (v.Type == DataType.Nil)
 				return defaultValue;
 
-			DynValue d = args[arg].CheckType(name, DataType.Number, arg, TypeValidationFlags.AllowNil | TypeValidationFlags.AutoConvert);
+			DynValue d = args.AsType(arg, name, DataType.Number, true);
 			return d.IsNil() ? defaultValue : StringRange.ToIndex(d.Number);
 		}
 
@@ -372,8 +372,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 			if (repl.Type == DataType.Table)
 			{
-				// Raw access, as before: __index is not consulted.
-				value = repl.Table.Get(GetCapture(0, s, e));
+				value = Index(executionContext, repl, GetCapture(0, s, e));
 			}
 			else
 			{
@@ -396,6 +395,38 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				b.Append(value.ToPrintString());
 			else
 				throw new ScriptRuntimeException("invalid replacement value (a {0})", value.Type.ToErrorTypeString());
+		}
+
+		// obj[key] with the __index metamethod, as Lua 5.2's lua_gettable.
+		static DynValue Index(ScriptExecutionContext executionContext, DynValue obj, DynValue key)
+		{
+			for (int loop = 0; loop < 100; loop++)
+			{
+				if (obj.Type == DataType.UserData)
+					return obj.UserData.Descriptor.Index(executionContext.GetScript(), obj.UserData.Object, key, true) ?? DynValue.Nil;
+
+				DynValue value = obj.Type == DataType.Table ? obj.Table.Get(key) : DynValue.Nil;
+
+				if (value.IsNotNil())
+					return value;
+
+				DynValue h = executionContext.GetMetamethod(obj, "__index");
+
+				if (h == null || h.IsNil())
+				{
+					if (obj.Type != DataType.Table)
+						throw ScriptRuntimeException.IndexType(obj);
+
+					return DynValue.Nil;
+				}
+
+				if (h.Type == DataType.Function || h.Type == DataType.ClrFunction)
+					return executionContext.Call(h, obj, key).ToScalar();
+
+				obj = h;
+			}
+
+			throw ScriptRuntimeException.LoopInIndex();
 		}
 
 		// Capture i of the current match, or the whole match s..e when the pattern has no captures.

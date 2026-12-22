@@ -1072,7 +1072,7 @@ namespace MoonSharp.Interpreter
 			if (this.IsVoid())
 				throw ScriptRuntimeException.BadArgumentNoValue(argNum, funcName, desiredType);
 
-			throw ScriptRuntimeException.BadArgument(argNum, funcName, desiredType, this.Type, allowNil);
+			throw ScriptRuntimeException.BadArgument(argNum, funcName, desiredType, this.Type, false);
 		}
 
 		/// <summary>

@@ -46,7 +46,7 @@ runtime error concat nil	OK	1	"=c:(1,39-54): attempt to concatenate a nil value"
 runtime error length	OK	1	"=c:(1,31-40): attempt to get length of a number value"
 bad argument message	OK	2	false "bad argument #1 to 'rep' (string expected, got no value)"
 bad argument method self	OK	2	false "=c:(1,36-60): bad argument #1 to 'rep' (string expected, got nil)"
-bad argument method call	OK	1	"=c:(1,31-51): bad argument #2 to 'rep' (number expected, got table)"
+bad argument method call	OK	1	"=c:(1,31-51): bad argument #1 to 'rep' (number expected, got table)"
 stack overflow message	OK	2	false true
 error in __index	OK	1	"=c:(1,54-61): idx"
 error in __tostring via tostring	OK	2	false "=c:(1,70-76): ts"

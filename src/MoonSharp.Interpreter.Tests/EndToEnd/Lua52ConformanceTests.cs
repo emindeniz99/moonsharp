@@ -550,7 +550,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("2|4 5|nil string|7|nil attempt to load a text chunk (mode is 'b')|" +
 				"bad argument #1 to 'loadstring' (function expected, got no value)|" +
 				// Lua 5.2: "(string expected, got table)"; MoonSharp names nil for every optional argument (entry 13).
-				"bad argument #2 to 'loadstring' (nil or string expected, got table)",
+				"bad argument #2 to 'loadstring' (string expected, got table)",
 				RunString(@"
 					local f, e = loadstring('x x')
 					local i = 0

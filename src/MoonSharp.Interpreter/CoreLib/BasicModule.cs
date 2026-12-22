@@ -166,28 +166,21 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (tail == null || tail.IsNil())
 				return DynValue.NewString(v.ToPrintString());
 
-			tail.TailCallData.Continuation = new CallbackFunction(__tostring_continuation, "__tostring");
+			tail.TailCallData.Continuation = s_FirstResult;
 
 			return tail;
 		}
 
-		private static DynValue __tostring_continuation(ScriptExecutionContext executionContext, CallbackArguments args)
+		// The one result of __tostring: any value, a number as its string (luaL_tolstring).
+		private static readonly CallbackFunction s_FirstResult = new CallbackFunction((executionContext, args) =>
 		{
-			DynValue b = args[0].ToScalar();
+			DynValue v = args[0];
 
-			if (b.IsNil())
-				return b;
+			if (v.Type == DataType.Number)
+				return DynValue.NewString(v.ToPrintString());
 
-			// Lua 5.2 takes a number too (lua_isstring), as the string tostring gives for it.
-			if (b.Type == DataType.Number)
-				return DynValue.NewString(b.ToPrintString());
-
-			if (b.Type != DataType.String)
-				throw new ScriptRuntimeException("'tostring' must return a string");
-
-
-			return b;
-		}
+			return v.IsVoid() ? DynValue.Nil : v;
+		}, "__tostring");
 
 		// select (index, ...)
 		// -----------------------------------------------------------------------------
@@ -455,7 +448,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			executionContext.GetScript().Options.DebugPrint(sb.ToString());
 
-			return DynValue.Nil;
+			return DynValue.Void;
 		}
 	}
 }

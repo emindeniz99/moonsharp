@@ -17,7 +17,7 @@
         <Compile Include="Program.cs" />
         <Compile Include="$(TestsDir)**\*.cs" Exclude="$(TestsDir)bin\**;$(TestsDir)obj\**" LinkBase="Tests" />
         <None Include="$(TestsDir)TestMore\**\*.t;$(TestsDir)TestMore\**\*.lua" LinkBase="TestMore" CopyToOutputDirectory="PreserveNewest" />
-        <None Include="$(TestsDir)Lua52Differential\cases\*.lua" LinkBase="Lua52Differential\cases" CopyToOutputDirectory="PreserveNewest" />
+        <None Include="$(TestsDir)Lua52Differential\run.lua;$(TestsDir)Lua52Differential\known-differences.txt;$(TestsDir)Lua52Differential\cases\*.lua;$(TestsDir)Lua52Differential\expected\*.txt" LinkBase="Lua52Differential" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
     <ItemGroup>

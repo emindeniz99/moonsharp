@@ -4,6 +4,8 @@ The runner and fuzzers behind [lua52-conformance.md](../../../../docs/research/l
 differential cases, `run_fork.sh`, `compare.py` and the official-suite rewriter (`suite/soften.py`,
 `suite/workarounds.txt`) live with the tests in
 [src/MoonSharp.Interpreter.Tests/Lua52Differential](../../../MoonSharp.Interpreter.Tests/Lua52Differential).
+The unit runners run every case (`Lua52DifferentialGuardTests`) and compare its result with `expected/` and
+`known-differences.txt`; a fix removes its line there, and the failure message names it.
 
 | File | What it does |
 |---|---|

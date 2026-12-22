@@ -18,7 +18,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				m_Ref = lcontext.Scope.Find(WellKnownSymbols.VARARGS);
 
 				if (!lcontext.Scope.CurrentFunctionHasVarArgs())
-					throw new SyntaxErrorException(T, "cannot use '...' outside a vararg function");
+					throw new SyntaxErrorException(T, "cannot use '...' outside a vararg function near '...'");
 
 				if (lcontext.IsDynamicExpression)
 					throw new DynamicExpressionException("cannot use '...' in a dynamic expression.");

@@ -20,7 +20,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue setmetatable(ScriptExecutionContext executionContext, CallbackArguments args)  
 		{
 			DynValue table = args.AsType(0, "setmetatable", DataType.Table);
-			DynValue metatable = args.AsType(1, "setmetatable", DataType.Table, true);
+			DynValue metatable = MetatableArgument(args);
 
 			DynValue curmeta = executionContext.GetMetamethod(table, "__metatable");
 
@@ -31,6 +31,17 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			table.Table.MetaTable = metatable.Table;
 			return table;
+		}
+
+		/// <summary>The second argument of setmetatable and debug.setmetatable: a table, or nil to remove it.</summary>
+		internal static DynValue MetatableArgument(CallbackArguments args)
+		{
+			DynValue metatable = args[1];
+
+			if (metatable.IsNotNil() && metatable.Type != DataType.Table)
+				throw ScriptRuntimeException.BadArgument(1, "setmetatable", "nil or table expected");
+
+			return metatable;
 		}
 
 		// getmetatable (object)

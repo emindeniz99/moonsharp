@@ -1,0 +1,243 @@
+# Cases whose result differs from expected/ (lua5.2 5.2.4). Lua52DifferentialGuardTests fails on a difference that is
+# not listed, on a listed one that changed and on a listed one that is gone; its message holds the line to add or remove.
+# Columns, separated by a tab: case file, case name, then what run.lua prints on MoonSharp ("*": any text, it depends on
+# the build or the machine). Entry numbers are those of docs/research/lua52-conformance.md.
+
+# Number text: tostring, .., %s and %q write the shortest digits that read back and E+18, not Lua's %.14g
+# and e+18, and nan without the sign glibc prints (docs/ROADMAP.md, "Found by the conformance corpus").
+format	%q 1e15	OK	1	"\341000000000000000\34"
+format	%q 1e100	OK	1	"\341E+100\34"
+format	%q -1e-5	OK	1	"\34-1E-05\34"
+format	%q 2^53	OK	1	"\349007199254740992\34"
+format	%q 2^63	OK	1	"\349.223372036854776E+18\34"
+format	%q -2^63	OK	1	"\34-9.223372036854776E+18\34"
+format	%q 2^64	OK	1	"\341.8446744073709552E+19\34"
+format	%q 0/0	OK	1	"\34nan\34"
+format	%.0q 1e15	OK	1	"\341000000000000000\34"
+format	%.3q 1e15	OK	1	"\341000000000000000\34"
+format	%8q 1e15	OK	1	"\341000000000000000\34"
+format	%8.0q 1e15	OK	1	"\341000000000000000\34"
+format	%8.3q 1e15	OK	1	"\341000000000000000\34"
+format	%-q 1e15	OK	1	"\341000000000000000\34"
+format	%-.0q 1e15	OK	1	"\341000000000000000\34"
+format	%-.3q 1e15	OK	1	"\341000000000000000\34"
+format	%-8q 1e15	OK	1	"\341000000000000000\34"
+format	%-8.0q 1e15	OK	1	"\341000000000000000\34"
+format	%-8.3q 1e15	OK	1	"\341000000000000000\34"
+format	%+q 1e15	OK	1	"\341000000000000000\34"
+format	%+.0q 1e15	OK	1	"\341000000000000000\34"
+format	%+.3q 1e15	OK	1	"\341000000000000000\34"
+format	%+8q 1e15	OK	1	"\341000000000000000\34"
+format	%+8.0q 1e15	OK	1	"\341000000000000000\34"
+format	%+8.3q 1e15	OK	1	"\341000000000000000\34"
+format	% q 1e15	OK	1	"\341000000000000000\34"
+format	% .0q 1e15	OK	1	"\341000000000000000\34"
+format	% .3q 1e15	OK	1	"\341000000000000000\34"
+format	% 8q 1e15	OK	1	"\341000000000000000\34"
+format	% 8.0q 1e15	OK	1	"\341000000000000000\34"
+format	% 8.3q 1e15	OK	1	"\341000000000000000\34"
+format	%#q 1e15	OK	1	"\341000000000000000\34"
+format	%#.0q 1e15	OK	1	"\341000000000000000\34"
+format	%#.3q 1e15	OK	1	"\341000000000000000\34"
+format	%#8q 1e15	OK	1	"\341000000000000000\34"
+format	%#8.0q 1e15	OK	1	"\341000000000000000\34"
+format	%#8.3q 1e15	OK	1	"\341000000000000000\34"
+format	%0q 1e15	OK	1	"\341000000000000000\34"
+format	%0.0q 1e15	OK	1	"\341000000000000000\34"
+format	%0.3q 1e15	OK	1	"\341000000000000000\34"
+format	%08q 1e15	OK	1	"\341000000000000000\34"
+format	%08.0q 1e15	OK	1	"\341000000000000000\34"
+format	%08.3q 1e15	OK	1	"\341000000000000000\34"
+format	%s 1e15	OK	1	"1000000000000000"
+format	%s 1e100	OK	1	"1E+100"
+format	%s -1e-5	OK	1	"-1E-05"
+format	%s 2^53	OK	1	"9007199254740992"
+format	%s 2^63	OK	1	"9.223372036854776E+18"
+format	%s -2^63	OK	1	"-9.223372036854776E+18"
+format	%s 2^64	OK	1	"1.8446744073709552E+19"
+format	%s 0/0	OK	1	"nan"
+format	%.3s 1e15	OK	1	"100"
+format	%8s 1e15	OK	1	"1000000000000000"
+format	%8.3s 1e15	OK	1	"     100"
+format	%-s 1e15	OK	1	"1000000000000000"
+format	%-.3s 1e15	OK	1	"100"
+format	%-8s 1e15	OK	1	"1000000000000000"
+format	%-8.3s 1e15	OK	1	"100     "
+format	%+s 1e15	OK	1	"1000000000000000"
+format	%+.3s 1e15	OK	1	"100"
+format	%+8s 1e15	OK	1	"1000000000000000"
+format	%+8.3s 1e15	OK	1	"     100"
+format	% s 1e15	OK	1	"1000000000000000"
+format	% .3s 1e15	OK	1	"100"
+format	% 8s 1e15	OK	1	"1000000000000000"
+format	% 8.3s 1e15	OK	1	"     100"
+format	%#s 1e15	OK	1	"1000000000000000"
+format	%#.3s 1e15	OK	1	"100"
+format	%#8s 1e15	OK	1	"1000000000000000"
+format	%#8.3s 1e15	OK	1	"     100"
+format	%0s 1e15	OK	1	"1000000000000000"
+format	%0.3s 1e15	OK	1	"100"
+format	%08s 1e15	OK	1	"1000000000000000"
+format	%08.3s 1e15	OK	1	"     100"
+format	%q number	OK	1	"\340.3333333333333333\34"
+misc	concat number formatting	OK	4	"12" "1.5" "-0" "9.223372036854776E+18"
+tables	concat numbers	OK	1	"1,2.5,1000000000000000,9007199254740992,-0,0.3333333333333333"
+tostring	tostring 1e15	OK	1	"1000000000000000"
+tostring	concat 1e15	OK	1	"1000000000000000"
+tostring	concat left 1e15	OK	1	"x1000000000000000"
+tostring	tostring 1e100	OK	1	"1E+100"
+tostring	concat 1e100	OK	1	"1E+100"
+tostring	concat left 1e100	OK	1	"x1E+100"
+tostring	tostring -1e-5	OK	1	"-1E-05"
+tostring	concat -1e-5	OK	1	"-1E-05"
+tostring	concat left -1e-5	OK	1	"x-1E-05"
+tostring	tostring 2^53	OK	1	"9007199254740992"
+tostring	concat 2^53	OK	1	"9007199254740992"
+tostring	concat left 2^53	OK	1	"x9007199254740992"
+tostring	tostring 2^63	OK	1	"9.223372036854776E+18"
+tostring	concat 2^63	OK	1	"9.223372036854776E+18"
+tostring	concat left 2^63	OK	1	"x9.223372036854776E+18"
+tostring	tostring -2^63	OK	1	"-9.223372036854776E+18"
+tostring	concat -2^63	OK	1	"-9.223372036854776E+18"
+tostring	concat left -2^63	OK	1	"x-9.223372036854776E+18"
+tostring	tostring 2^64	OK	1	"1.8446744073709552E+19"
+tostring	concat 2^64	OK	1	"1.8446744073709552E+19"
+tostring	concat left 2^64	OK	1	"x1.8446744073709552E+19"
+tostring	tostring 0/0	OK	1	"nan"
+tostring	concat 0/0	OK	1	"nan"
+tostring	concat left 0/0	OK	1	"xnan"
+tostring	tostring 1/3	OK	1	"0.3333333333333333"
+tostring	concat 1/3	OK	1	"0.3333333333333333"
+tostring	concat left 1/3	OK	1	"x0.3333333333333333"
+tostring	tostring 1e14	OK	1	"100000000000000"
+tostring	concat 1e14	OK	1	"100000000000000"
+tostring	concat left 1e14	OK	1	"x100000000000000"
+tostring	tostring 1e16	OK	1	"10000000000000000"
+tostring	concat 1e16	OK	1	"10000000000000000"
+tostring	concat left 1e16	OK	1	"x10000000000000000"
+tostring	tostring 123456789012345	OK	1	"123456789012345"
+tostring	concat 123456789012345	OK	1	"123456789012345"
+tostring	concat left 123456789012345	OK	1	"x123456789012345"
+tostring	tostring 1e-7	OK	1	"1E-07"
+tostring	concat 1e-7	OK	1	"1E-07"
+tostring	concat left 1e-7	OK	1	"x1E-07"
+tostring	tostring 2^53+1	OK	1	"9007199254740992"
+tostring	concat 2^53+1	OK	1	"9007199254740992"
+tostring	concat left 2^53+1	OK	1	"x9007199254740992"
+tostring	tostring 5e-324	OK	1	"5E-324"
+tostring	concat 5e-324	OK	1	"5E-324"
+tostring	concat left 5e-324	OK	1	"x5E-324"
+tostring	tostring 0.1+0.2	OK	1	"0.30000000000000004"
+tostring	concat 0.1+0.2	OK	1	"0.30000000000000004"
+tostring	concat left 0.1+0.2	OK	1	"x0.30000000000000004"
+
+# Error positions are chunk:(line,column), also from coroutine.resume and load; the chunk name keeps its "=" and
+# load names a string "=(load)" (entry 13, owner question).
+coroutines	resume error string	OK	2	false "x"
+coroutines	wrap error propagates	OK	2	false "inner"
+coroutines	yield outside	OK	2	false "=c:(1,0-32): attempt to yield from outside a coroutine"
+errors	error number with level	OK	2	"string" "=c:(1,36-40): 42"
+errors	runtime error compare	OK	1	"=c:(1,31-45): attempt to compare two table values"
+errors	runtime error compare mixed	OK	1	"=c:(1,31-45): attempt to compare number with string"
+errors	runtime error concat	OK	1	"=c:(1,31-47): attempt to concatenate a table value"
+errors	runtime error length	OK	1	"=c:(1,31-40): attempt to get length of a number value"
+errors	bad argument method self	OK	2	false "=c:(1,36-60): bad argument #1 to 'rep' (string expected, got nil)"
+errors	bad argument method call	OK	1	"=c:(1,31-51): bad argument #1 to 'rep' (number expected, got table)"
+errors	error in __index	OK	1	"=c:(1,54-61): idx"
+errors	error in __tostring via tostring	OK	2	false "=c:(1,70-76): ts"
+errors	chunkname in message	OK	1	"=mychunk:(1,5-10): x"
+errors	default load chunkname in message	OK	1	"=(load):(1,5-10): x"
+errors	syntax error message from load	OK	2	nil "=src:(1,4-5): unexpected symbol near '='"
+errors	syntax error default chunkname	OK	2	nil "=(load):(1,4-5): unexpected symbol near '='"
+load	load reader error	OK	2	nil "=c:(1,28-34): rd"
+load	load reader bad type	OK	2	nil "reader function must return a string"
+load	load non string	OK	3	true nil "=(load):(1,0-2): unexpected symbol near '42'"
+load	loadstring number	OK	2	nil "=(load):(1,0-2): unexpected symbol near '42'"
+metamethods	__concat on number via string metatable absent	OK	2	false "=c:(1,24-39): attempt to concatenate a nil value"
+syntax	goto into local scope rejected	OK	2	nil "=(load):(1,3-7): <goto e> at line 1 jumps into the scope of local 'x'"
+syntax	duplicate label	OK	2	nil "=(load):(1,8-9): label 'a' already defined on line 1"
+syntax	label visible in nested function rejected	OK	2	nil "=(load):(1,25-29): no visible label 'a' for <goto> at line 1"
+syntax	break outside loop	OK	2	nil "=(load):(1,0-5): <break> at line 1 not inside a loop"
+syntax	return not last	OK	2	nil "=(load):(1,9-14): <eof> expected near 'print'"
+syntax	vararg outside vararg function	OK	2	nil "=(load):(1,20-23): cannot use '...' outside a vararg function near '...'"
+syntax	escape decimal too large	OK	2	nil "=(load):(1,7-13): decimal escape too large near '\92256'"
+syntax	escape unknown	OK	2	nil "=(load):(1,7-11): invalid escape sequence near '\92q'"
+syntax	number followed by letters	OK	2	nil "=(load):(1,8-9): <eof> expected near 'x'"
+syntax	integer division operator absent	OK	2	nil "=(load):(1,10-11): unexpected symbol near '/'"
+syntax	method call on string literal needs parens	OK	2	nil "=(load):(1,10-11): <eof> expected near ':'"
+tables	unpack too many	OK	2	false "=c:(1,24-68): too many results to unpack"
+tables	nan key	OK	2	false "=c:(1,37-47): table index is NaN"
+
+# Runtime errors do not name the variable (entry 13).
+errors	runtime error call nil global	OK	1	"=c:(1,43-45): attempt to call a nil value"
+errors	runtime error call nil field	OK	1	"=c:(1,47-49): attempt to call a nil value"
+errors	runtime error call nil method	OK	1	"=c:(1,46-49): attempt to call a nil value"
+errors	runtime error index nil local	OK	1	"=c:(1,39-46): attempt to index a nil value"
+errors	runtime error arith nil upvalue	OK	1	"=c:(1,39-51): attempt to perform arithmetic on a nil value"
+errors	runtime error concat nil	OK	1	"=c:(1,39-54): attempt to concatenate a nil value"
+load	load env nil explicit	OK	2	false "=e:(1,0-8): attempt to index a nil value"
+math	% 1, nil	ERR	"attempt to perform arithmetic on a nil value"
+math	^ 1, nil	ERR	"attempt to perform arithmetic on a nil value"
+math	/ 1, nil	ERR	"attempt to perform arithmetic on a nil value"
+strings	method on number	ERR	"attempt to index a number value"
+syntax	length power	ERR	"attempt to perform arithmetic on a table value"
+syntax	string call syntax	ERR	"attempt to concatenate a table value"
+
+# Owner questions: #t with holes (18), string.char past 255 (27).
+strings	char 256	OK	1	"?"
+strings	char -1	OK	1	"?"
+strings	char 2^32+65	OK	1	"\0"
+tables	unpack nil holes	OK	1	1
+tables	pack	OK	5	3 1 nil 3 1
+tables	insert pos nil value	OK	4	0 nil 1 2
+tables	length holes constructor	OK	5	0 1 2 0 0
+tables	length holes assignment	OK	1	2
+tables	length after nil middle	OK	1	1
+tables	length varargs with nil	OK	2	1 3
+tables	sort with nil hole	OK	3	3 nil 1
+
+# By design: the version, no module(), no weak tables and no __gc (37), "CLR" for "C" in a message, wider
+# limits and more syntax accepted (5), CLR limits on strings and dates, upper and
+# lower case of every UTF-16 character.
+hostcrash	string.rep 2^31	OK	1	false
+hostcrash	string.rep huge with separator	OK	1	false
+hostcrash	os.date 2^53	OK	1	nil
+coroutines	yield across table.sort	OK	2	false "attempt to yield across a CLR-call boundary"
+load	module absent	OK	1	"nil"
+load	_VERSION	*
+metamethods	__gc absent	OK	1	false
+metamethods	__mode weak keys	OK	1	false
+metamethods	__mode weak values	OK	1	false
+strings	upper lower	OK	2	"ABC\200XYZ" "abc\232xyz"
+syntax	return with semicolons	OK	1	function
+syntax	two varargs	OK	1	function
+syntax	unicode escape	OK	1	function
+syntax	identifier with high byte	OK	1	function
+syntax	shebang in load	OK	1	function
+syntax	many locals limit	OK	1	true
+syntax	many upvalues limit	OK	1	true
+
+# A function that pcall calls itself has no name at the call; Lua 5.2 then finds it in package.loaded ("string.rep").
+# Called by its name it is 'rep' in both. The two coroutine functions also name the type they got.
+bit32	extract errors	OK	5	false false false false "bad argument #3 to 'extract' (width must be positive)"
+bit32	non number argument	OK	3	true false "bad argument #1 to 'band' (number expected, got table)"
+coroutines	resume non coroutine	ERR	"bad argument #1 to 'resume' (coroutine expected, got number)"
+coroutines	create non function	OK	2	false "bad argument #1 to 'create' (function expected, got number)"
+coroutines	status bad arg	OK	2	false "bad argument #1 to 'status' (coroutine expected, got table)"
+errors	bad argument message	OK	2	false "bad argument #1 to 'rep' (string expected, got no value)"
+hostcrash	open invalid mode	OK	2	false "bad argument #2 to 'open' (invalid mode)"
+misc	string.len non string	OK	3	true false "bad argument #1 to 'len' (string expected, got nil)"
+
+# Open.
+load	loadstring chunkname	OK	1	"=name:(1,2-3): unexpected symbol near 'x'"
+load	loadstring is load	OK	1	false
+load	string.dump with upvalues	OK	2	false "function arg has upvalues other than _ENV"
+metamethods	__unm	OK	1	"nil"
+metamethods	__unm second operand	OK	1	false
+metamethods	rawequal	OK	4	false true true true
+misc	next is pairs iterator	OK	1	false
+misc	os.date invalid conversion	*
+misc	os.setlocale unknown	OK	1	"n/a"
+misc	os.setlocale query	OK	1	"n/a"
+syntax	bitwise operators absent	OK	2	nil "=(load):(1,9): unexpected symbol near '&'"
+tables	unpack global alias	OK	2	false 7

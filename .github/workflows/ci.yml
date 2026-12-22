@@ -7,9 +7,8 @@ on:
     paths-ignore:
       - "docs/**"
       - "**/*.md"
+  # Every base: work collects on `next` and reaches `master` in batches.
   pull_request:
-    branches:
-      - master
     paths-ignore:
       - "docs/**"
       - "**/*.md"

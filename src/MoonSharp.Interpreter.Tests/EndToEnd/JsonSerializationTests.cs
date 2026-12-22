@@ -12,6 +12,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	[TestFixture]
 	public class JsonSerializationTests
 	{
+		[Test]
+		public void JsonSerialization_ControlCharactersAreEscaped()
+		{
+			// A JSON parser rejects a raw character below U+0020, in a key as in a value.
+			for (char c = '\0'; c <= ' '; c++)
+			{
+				string text = "a" + c + c + "b";
+				Table t = new Table(null);
+				t[text] = text;
+
+				string json = t.TableToJson();
+
+				Assert.IsFalse(json.Any(j => j < ' '), "U+" + ((int)c).ToString("x4") + ": " + json);
+				Assert.AreEqual(text, JsonTableConverter.ParseString(json).Table.Get(text).String);
+			}
+		}
+
+		[Test]
+		public void JsonSerialization_ControlCharacterWithoutAShortForm()
+		{
+			DynValue v = new Script().DoString(@"return json.serialize({ '\1\31\n\127' })");
+			Assert.AreEqual("[\"\\u0001\\u001f\\n\u007f\"]", v.String);
+		}
+
 		void AssertTableValues(Table t)
 		{
 			Assert.AreEqual(DataType.Number, t.Get("aNumber").Type);

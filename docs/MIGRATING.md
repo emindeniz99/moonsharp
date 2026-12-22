@@ -480,6 +480,12 @@ as two UTF-16 units), and other escapes are a parse error. Affected:
 hosts that pre-processed JSON to avoid `\u` escapes, and input that
 relied on Lua escapes.
 
+## `json.serialize` escapes all control characters
+
+`json.serialize` and `TableToJson` wrote a control character without a short
+escape (`\0`, `\1`, `\v`, `\27`, ...) as it is, which JSON does not allow. It is
+now written as `\u0001`. Affected: code that compares such output byte by byte.
+
 ## `json.serialize` writes mixed tables as objects
 
 A table with keys 1..n was written as a JSON array even when it had other

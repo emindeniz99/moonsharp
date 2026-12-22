@@ -169,6 +169,14 @@ namespace MoonSharp.Interpreter.Serialization.Json
 			s = s.Replace("\n", @"\n");
 			s = s.Replace("\r", @"\r");
 			s = s.Replace("\t", @"\t");
+
+			// JSON has no short form for the other control characters, and does not allow them as they are.
+			for (int i = 0; i < s.Length; i++)
+			{
+				if (s[i] < ' ')
+					s = s.Replace(s[i].ToString(), "\\u" + ((int)s[i]).ToString("x4"));
+			}
+
 			return "\"" + s + "\"";
 		}
 

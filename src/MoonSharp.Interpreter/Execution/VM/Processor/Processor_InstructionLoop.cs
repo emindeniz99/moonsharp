@@ -82,11 +82,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (debug.Countdown <= 0)
 							ExecutionCheckpoint();
 
-						fuse = debug.DebuggerAttached == null;
+						AttachedDebugger attached = debug.DebuggerAttached;
+						fuse = attached == null;
 
 						if (!fuse)
 						{
-							ListenDebugger(i, instructionPtr);
+							ListenDebugger(attached, i, instructionPtr);
 						}
 
 						if (canAutoYield && ++executedInstructions > AutoYieldCounter)
@@ -561,6 +562,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			catch (InterpreterException ex)
 			{
+				bool isNew = ex.CallStack == null; // not from a nested loop, which has shown it to the debugger
 				FillDebugData(ex, instructionPtr);
 				unhandled = ex;
 
@@ -568,15 +570,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				// running (require of a broken module), as in Lua; an interrupt passes them by.
 				if (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 				{
-					if (m_Debug.DebuggerAttached != null && ex is ScriptRuntimeException)
+					AttachedDebugger attached = m_Debug.DebuggerAttached;
+
+					if (attached != null && isNew && ex is ScriptRuntimeException
+						&& ex.InstructionPtr >= 0 && ex.InstructionPtr < m_RootChunk.Code.Count
+						&& attached.Debugger.SignalRuntimeException((ScriptRuntimeException)ex))
 					{
-						if (m_Debug.DebuggerAttached.SignalRuntimeException((ScriptRuntimeException)ex))
-						{
-							if (instructionPtr >= 0 && instructionPtr < this.m_RootChunk.Code.Count)
-							{
-								ListenDebugger(m_RootChunk.Code[instructionPtr], instructionPtr);
-							}
-						}
+						BreakInDebugger(attached, m_RootChunk.Code[ex.InstructionPtr], ex.InstructionPtr);
 					}
 
 					// Message handlers (xpcall) of the frames this error unwinds: down to the frame that

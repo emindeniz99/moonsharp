@@ -41,6 +41,11 @@ namespace MoonSharp.Interpreter.Debugging
 		/// Gets or sets the source location this item refers to.
 		/// </summary>
 		public SourceRef Location { get; set; }
+		/// <summary>
+		/// For an item of the call stack, the frame it shows, counted from the innermost. -1 for a continuation,
+		/// which has no frame of its own.
+		/// </summary>
+		public int FrameIndex { get; set; }
 
 		/// <summary>
 		/// Returns a <see cref="System.String" /> that represents this instance.

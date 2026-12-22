@@ -82,6 +82,12 @@ Affected: scripts that compared method values, and hosts that set
 `CallbackFunction.AdditionalData` on a callback read from a userdata
 (the object is now shared by later reads).
 
+`obj:Method()` on a userdata reads no bound callback: one callback serves
+the method for every object. A C# method that takes the
+`ScriptExecutionContext` still gets a callback of its own there, so
+`AdditionalData` it sets is gone at the next `obj:Method()`, as it was when
+each read built a callback.
+
 ## Named enum values pushed from the CLR share one userdata
 
 A CLR enum value with a name in a registered enum, returned by a method or
@@ -317,9 +323,11 @@ compiled. The original exception is now rethrown on every path, with its
 stack trace. Affected: hosts on IL2CPP or iOS, or using `Reflection`, that
 caught `TargetInvocationException` and read `InnerException`.
 
-The same holds for property getters and setters called through reflection.
-A setter that throws `ArgumentException` itself is now reported as a type
-mismatch (`ScriptRuntimeException`), as the compiled setter already did.
+The same holds for property getters and setters. An `ArgumentException` or
+`InvalidCastException` that a setter throws itself also reaches the host as
+it is, in every access mode; the compiled setter reported it as a type
+mismatch (`ScriptRuntimeException`). A value the property cannot take is
+still a type mismatch.
 
 ## The Unity package requires Unity 2021.3
 
@@ -1409,7 +1417,8 @@ values read from tables by reference, or that test `RawGet` against
   `pos` even when the value is nil, two appends, anything else raises "wrong
   number of arguments to 'insert'".
 
-`table.insert` still returns the table, where Lua 5.2 returns nothing.
+`table.insert` returned the table then; it returns nothing since the change in
+"`table.sort`, `table.insert` and `print` follow Lua 5.2" below.
 
 **Affected:** scripts that relied on the old errors or on `table.insert(t, pos, nil)`
 appending.
@@ -1596,19 +1605,18 @@ numeric key, fractional ones included, reading the table raw. `module` and
 **Affected:** scripts that test for these names to detect Lua 5.1
 (`if loadstring then`), and hosts that list the globals of a preset.
 
-## `pcall` of a Lua function returns the shared `true`
+## `pcall` and `xpcall` of a Lua function return the shared `true`
 
-**Before:** every `pcall` went through a tail call request of the library function, and its
+**Before:** every `pcall` and `xpcall` went through a tail call request of the library function, and its
 continuation built the result with a new writable `true`.
 
-**After:** the VM calls a Lua function for `pcall` itself, and the status of a successful call is
+**After:** the VM calls a Lua function for `pcall` and `xpcall` itself, and the status of a successful call is
 the shared read-only `DynValue.True`, as other booleans from the VM are. Results and error
 messages, with their positions, are the same: the function ran in a frame of its own before,
-without a frame for `pcall` below it, and still does. `xpcall` of a Lua function gets its frame
-from the VM too (branch `perf/xpcall-allocations`) and keeps the new writable `true`. `pcall`
+without a frame for `pcall` below it, and still does. `pcall`
 and `xpcall` of a C# function or of a value with `__call` work as before.
 
-**Affected:** hosts that call `DynValue.Assign` on the first value of a `pcall` result they got
+**Affected:** hosts that call `DynValue.Assign` on the first value of a `pcall` or `xpcall` result they got
 from a script. That now throws `ScriptRuntimeException` ("Assigning on r-value"); create a new
 value with `DynValue.NewBoolean` instead.
 
@@ -1721,12 +1729,23 @@ meant the globals: `loadfile(name, "t", nil)` loaded the chunk with `_G`.
 
 **After:** as with `load` and in Lua 5.2 (manual 6.1), a given `env` is the
 chunk's `_ENV` whatever its type. `loadfile(name, "t", nil)` loads a chunk
-whose `_ENV` is nil, so its first global access raises "attempt to index a nil
-value". A table, or no third argument, does what it did. `loadfilesafe` reads
+whose `_ENV` is nil, so its first global access raises "attempt to index upvalue
+'_ENV' (a nil value)". A table, or no third argument, does what it did. `loadfilesafe` reads
 `env` the same way.
 
 **Affected:** scripts that pass nil as the third argument to mean "the default
 environment". Leave the argument out.
+
+## New scripts take the colon behaviour of the default options
+
+**Before:** `new Script()` ignored
+`Script.DefaultOptions.ColonOperatorClrCallbackBehaviour` and started with
+`TreatAsDot`.
+
+**After:** it copies the value, as it does the other default options.
+
+**Affected:** hosts that set that default and whose C# callbacks count on the
+old behaviour. Set the option on the script.
 
 ## `math.huge` is infinity, and infinities print as `inf`
 
@@ -1751,3 +1770,245 @@ The serializers write text that reads back, or valid JSON: `Table.Serialize` wri
 **Affected:** scripts and hosts that compare with the texts `Infinity` or `NaN`, that parse them with
 `double.Parse`, or that serialize `math.huge` as a finite number. Use `1.7976931348623157e308` where
 you need the largest finite number.
+
+## `error` raises any value
+
+**Before:** `error` took a string or a number. `error(t)` with a table, `error()`
+and `error(nil)` raised "bad argument #1 to 'error' (string expected, got
+table)", and that text is what `pcall` returned. `error(42, 0)` gave the string
+"42".
+
+**After:** as in Lua 5.2 (manual 6.1), the value is the error. `pcall`,
+`coroutine.resume` and `load` with a failing reader function return the same
+object, `xpcall`'s message handler gets it, and it passes through
+`coroutine.wrap` and through C# functions that call back into Lua. `error()` is
+an error with the value nil. Only strings get a position, and numbers with a
+level above 0, which become strings; `error(42, 0)` gives the number 42.
+
+A host that catches `ScriptRuntimeException` reads the value from the new
+`ErrorValue` property (on `InterpreterException`): the table, nil or number, or for
+a string the message with its position, which is what `pcall` returns. `Message`
+and `DecoratedMessage` of an error whose value is not a string are what its
+`__tostring` metamethod gives, else "(error object is a table value)" (the text
+of Lua 5.3's `lua.c`). `__tostring` runs once, when the error leaves the host's
+outermost call into the `Script`; a C# function that catches an error inside a
+running script sees the second text. The JSON contract reports the same message,
+with the chunk and line where the error was raised.
+
+**Affected:** scripts that treat the second result of `pcall` as a string
+without checking its type, when they or their libraries raise tables or nil.
+Hosts see "(error object is a nil value)" where they saw "bad argument #1 to
+'error'". Errors with a string value are as before.
+
+## `xpcall` passes values through and takes any handler
+
+**Before:** the result of the message handler became a string: a handler
+that returned a table gave its address, one that returned nothing gave "void", one
+that returned nil "nil", and two results were joined with a tab. A handler that was neither nil
+nor a function raised "bad argument #2 to 'xpcall'". `xpcall(nil, h)` returned
+the error without calling `h`.
+
+**After:** as in Lua 5.2, `xpcall` returns the handler's first result as it is,
+nil when there is none. Any value is accepted as the handler; if it is not a
+function, a failing call returns false and "error in error handling". A table with
+`__call` counts as not a function, as in 5.2. `xpcall(nil, h)` calls `h` with
+"attempt to call a nil value". A missing handler raises "bad argument #2 to
+'xpcall' (value expected)".
+
+**Affected:** scripts whose handler returns something other than one string.
+C# code that calls `ScriptExecutionContext.PerformMessageDecorationBeforeUnwind`
+finds the handler's result in the exception's `ErrorValue`; `DecoratedMessage`
+is its text.
+
+## `pairs` returns three values and checks its argument
+
+**Before:** `pairs(t)` returned two values and passed on every value a `__pairs`
+metamethod returned. `pairs(5)` and `ipairs(nil)` returned, and the loop then
+failed inside `next` or `!!next_i!!`.
+
+**Now:** as in Lua 5.2, `pairs(t)` returns `next`, `t` and nil, the results of
+`__pairs` are cut or filled to three, and both functions raise "bad argument #1
+to 'pairs' (table expected, got number)" at the call.
+
+**Affected:** code that counts the results of `pairs`, or matches the old error text.
+
+## `tostring` returns what `__tostring` returned
+
+**Before:** a `__tostring` that returned a table or a boolean raised
+"'tostring' must return a string".
+
+**Now:** `tostring` returns the first result of `__tostring`, whatever it is, as
+Lua 5.2.4 does. `print` still raises the error for a result that is neither a
+string nor a number.
+
+**Affected:** code that assumes `type(tostring(x)) == "string"` for objects with
+such a `__tostring`.
+
+## `bad argument` messages use Lua 5.2's names and numbers
+
+| Call | Before | Now |
+|---|---|---|
+| `("x"):rep("y")` | bad argument #2 to 'rep' (...) | bad argument #1 to 'rep' (...) |
+| `table.insert(1, 2)` | ... to 'table.insert' ... | ... to 'insert' ... |
+| `setmetatable({}, 1)` | nil or table expected, got number | nil or table expected |
+| an optional argument of a wrong type | nil or number expected, got table | number expected, got table |
+| `string.dump(print)` | function expected, got function | unable to dump given function |
+
+A method call does not count its `self`, as in Lua 5.2: `("x"):rep("y")` is wrong
+in its first argument.
+
+**Affected:** tests and tools that match the text of these errors.
+
+## `loadfile` checks `mode`
+
+**Before:** `loadfile(name, "b")` compiled a text file and `loadfile(name, "t")`
+loaded a dumped one.
+
+**Now:** they return nil and "attempt to load a text chunk (mode is 'b')", or
+"a binary chunk (mode is 't')", as `load` does and Lua 5.2 does.
+
+**Affected:** calls with a `mode` that does not fit the file.
+
+## `file:seek()` gives the script's position
+
+**Before:** after a read, `file:seek()` and `file:seek("cur", n)` counted from the
+end of the reader's buffer, often the end of the file. `file:read("*n")` read
+"12 34" as 1234.
+
+**Now:** they count from the first byte the script has not read, and `"*n"` stops at
+the white space after a number. `io.open` returns an error number as its third value:
+2 (no such file), 13 (permission denied) or 5 (anything else).
+
+A file with invalid UTF-8 opened in text mode still gives a wrong position. Open it
+with "rb".
+
+## `table.sort`, `table.insert` and `print` follow Lua 5.2
+
+**Before:** `table.insert` and `table.sort` returned the table and `print` returned
+nil. `table.sort` called its comparator twice per comparison, ordered equal elements
+differently from Lua 5.2, and left the table as it was when the comparator raised an
+error.
+
+**Now:** the three return no value. `table.sort` runs Lua 5.2's algorithm on the table
+itself: the comparator gets the same calls in the same order, equal elements end where
+Lua 5.2 leaves them, and an error leaves the table partly sorted. "invalid order
+function for sorting" comes up for the inputs that raise it in Lua 5.2, so
+`table.sort({3, 1, 2}, function() return true end)` sorts. Like Lua 5.2's, the
+algorithm needs quadratic time for an input built against it; set an interrupt handler
+if the data is not yours. `table.insert(t, "2", v)` takes the text as a number.
+
+**Affected:** code that uses the result of `table.insert` or `table.sort`
+(`return table.sort(t)`), depends on the order of equal elements, or passes
+`f(print(x))`.
+
+## `gsub` tables use `__index`, and `math.log` divides
+
+`string.gsub(s, p, t)` reads `t` with its `__index` metamethod; it read the table raw.
+`math.log(x, b)` is `log(x) / log(b)`, and `log10(x)` for base 10, so
+`math.log(2, 1/0)` is 0 (it was nan). Both are as in Lua 5.2.
+
+## A sign after an exponent's digits ends the number
+
+`1e15+0.5` was "malformed number near '1e15+0'". It is now a sum, as in Lua 5.2.
+
+## `pairs` and `ipairs` return the same iterator every time
+
+**Before:** each call of `pairs(t)` or `ipairs(t)` without a metamethod
+returned a new iterator function, so `pairs(a) == pairs(b)` was false.
+
+**After:** every call returns the same function, one for `pairs` and one for
+`ipairs`, as in Lua 5.2. It is shared by all `Script`s of the process, and its
+`DynValue` is read-only. A generic `for` over `pairs`, `ipairs` or `next` reads
+the table without calling the function; the loop's values and error messages
+are the same.
+
+**Affected:** scripts that use the iterator as a table key or compare it, and
+hosts that set `CallbackFunction.AdditionalData` on it or call
+`DynValue.Assign` on the value `pairs` returned to them.
+
+## Runtime errors name the variable, as Lua 5.2 does
+
+**Before:** an error about a value of the wrong type gave only its type:
+"attempt to index a nil value".
+
+**After:** it names the variable that held the value, with the text of Lua
+5.2.4 (`luaG_typeerror` in `ldebug.c`): the operation, the kind of variable, its
+name, and the type in parentheses.
+
+| Script | Before | Now |
+|---|---|---|
+| `foo()` | `attempt to call a nil value` | `attempt to call global 'foo' (a nil value)` |
+| `local x; x.y = 1` | `attempt to index a nil value` | `attempt to index local 'x' (a nil value)` |
+| `t.a.b` with no `t.a` | `attempt to index a nil value` | `attempt to index field 'a' (a nil value)` |
+| `t:m()` with no `t.m` | `attempt to call a nil value` | `attempt to call method 'm' (a nil value)` |
+| `u + 1`, `u` a local of an outer function | `attempt to perform arithmetic on a nil value` | `attempt to perform arithmetic on upvalue 'u' (a nil value)` |
+| `s .. t.x` | `attempt to concatenate a nil value` | `attempt to concatenate field 'x' (a nil value)` |
+| `#n` | `attempt to get length of a number value` | `attempt to get length of local 'n' (a number value)` |
+| `t[i].x` | `attempt to index a nil value` | `attempt to index field '?' (a nil value)` |
+
+The old text stays where no single variable gave the value (`f()()`,
+`(a or b)()`, a value that came from a metatable) and for the iterator of a
+generic `for` ("attempt to call a nil value near 'for..in'"). Comparison errors
+name no variable in Lua either. The position in front of the message is the
+same.
+
+Arithmetic now blames the operand Lua blames, the first one that does not
+convert to a number: `"abc" + {}` names the string, where it named the table.
+
+**Affected:** hosts and scripts that match on the message. The words "attempt to
+index a nil value" no longer follow each other when the variable is known. Match
+on `attempt to index` and on `a nil value` instead; both are in the old and the
+new text:
+
+```lua
+if m:find("attempt to index", 1, true) and m:find("a nil value", 1, true) then
+```
+
+Tools that group errors by message now get one group per variable name.
+
+## A call of a call takes the first value
+
+**Before:** `f()()` raised "attempt to call a internal&lt;tuple&gt; value" when `f`
+returned two values or more, and "attempt to call a no value value" when it
+returned none.
+
+**After:** it calls the first value `f` returned, as Lua does (manual 3.4: a call
+inside a larger expression gives one value); with none it raises "attempt to
+call a nil value".
+
+**Affected:** no script that worked.
+
+## `debug.getinfo` exists
+
+**Before:** `debug.getinfo` was nil.
+
+**After:** `debug.getinfo([thread,] f [, what])` returns the table of Lua 5.2
+(manual 6.10) for a level or a function: `source`, `short_src`, `what`,
+`linedefined`, `lastlinedefined`, `currentline`, `name`, `namewhat`, `nups`,
+`nparams`, `isvararg`, `istailcall` and `func`. It is part of the `debug` module,
+which only `CoreModules.Preset_Complete` includes.
+
+Where an answer differs from Lua 5.2:
+
+- `source` is the name the host or `load` gave the chunk, without the `@` Lua puts
+  in front of a file name. `short_src` is the same name without a leading `=` or
+  `@`, not cut to 60 characters.
+- Option `L` is accepted and adds no `activelines`.
+- `nups` counts `_ENV` for every function, as `debug.getupvalue` does.
+- A tail call keeps the caller's frame, so the caller is still a level and
+  `istailcall` is false. It is true once the VM replaced the frame (deep tail
+  recursion) and for a file that `dofile` runs.
+- `currentline` is the line where the statement starts when the instruction has no
+  location of its own, for example a call inside a table constructor.
+- Inside an `xpcall` handler, the function that a failing operator stopped has
+  `currentline` -1; the line is in the message. After `error(...)` the line is
+  known.
+- The level of `pcall`, `xpcall` or another C# function that waits for the
+  function it asked the VM to call has no `func`. A C# function that another C#
+  function calls directly has no level: `pcall(debug.getinfo, 1)` describes the
+  caller of `pcall`.
+- A suspended coroutine has no level for `coroutine.yield`, and one that died of an
+  error has no levels.
+
+**Affected:** scripts that test `debug.getinfo` before they use it now take that
+path under `Preset_Complete`.

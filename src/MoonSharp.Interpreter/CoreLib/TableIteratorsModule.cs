@@ -1,6 +1,8 @@
 ﻿// Disable warnings about XML documentation
 #pragma warning disable 1591
 
+using System;
+using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.CoreLib
 {
@@ -10,6 +12,17 @@ namespace MoonSharp.Interpreter.CoreLib
 	[MoonSharpModule]
 	public class TableIteratorsModule
 	{
+		// The iterators of pairs and ipairs. A generic for runs them without a call (Processor.IteratorStep).
+		static readonly DynValue s_Next = Iterator(next, Processor.BuiltinNext);
+		static readonly DynValue s_NextIndex = Iterator(__next_i, Processor.BuiltinNextIndex);
+
+		static DynValue Iterator(Func<ScriptExecutionContext, CallbackArguments, DynValue> function, int builtinId)
+		{
+			DynValue v = CallbackFunction.NewInternal(function);
+			v.Callback.BuiltinId = builtinId;
+			return v.AsReadOnly();
+		}
+
 		// ipairs (t)
 		// -------------------------------------------------------------------------------------------------------------------
 		// If t has a metamethod __ipairs, calls it with t as argument and returns the first three results from the call.
@@ -21,9 +34,8 @@ namespace MoonSharp.Interpreter.CoreLib
 		{
 			DynValue table = args[0];
 
-			DynValue meta = executionContext.GetMetamethodTailCall(table, "__ipairs", args.GetArray());
-
-			return meta ?? DynValue.NewTuple(CallbackFunction.NewInternal(__next_i), table, DynValue.NewNumber(0));
+			return CallMetamethod(executionContext, table, "__ipairs")
+				?? DynValue.NewTuple(s_NextIndex, table.CheckType("ipairs", DataType.Table, 0), DynValue.NewNumber(0));
 		}
 
 		// pairs (t)
@@ -38,9 +50,24 @@ namespace MoonSharp.Interpreter.CoreLib
 		{
 			DynValue table = args[0];
 
-			DynValue meta = executionContext.GetMetamethodTailCall(table, "__pairs", args.GetArray());
+			return CallMetamethod(executionContext, table, "__pairs")
+				?? DynValue.NewTuple(s_Next, table.CheckType("pairs", DataType.Table, 0), DynValue.Nil);
+		}
 
-			return meta ?? DynValue.NewTuple(CallbackFunction.NewInternal(next), table);
+		static readonly CallbackFunction s_FirstThree = new CallbackFunction(
+			(executionContext, args) => DynValue.NewTuple(args[0], args[1], args[2]), "pairs");
+
+		/// <summary>
+		/// The call of the metamethod with the table, cut or filled to three results, or null without one.
+		/// </summary>
+		private static DynValue CallMetamethod(ScriptExecutionContext executionContext, DynValue table, string metamethod)
+		{
+			DynValue meta = executionContext.GetMetamethod(table, metamethod);
+
+			if (meta == null)
+				return null;
+
+			return DynValue.NewTailCallReq(new TailCallData() { Function = meta, Args = new[] { table }, Continuation = s_FirstThree });
 		}
 
 		// next (table [, index])

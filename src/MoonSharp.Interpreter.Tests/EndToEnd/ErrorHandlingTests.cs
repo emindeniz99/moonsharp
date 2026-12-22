@@ -477,9 +477,9 @@ end";
 				"2:true,nil",
 				"2:false,pc:(34,24-30): e2",
 				"2:false,e3",
-				"2:false,pc:(36,24-38): bad argument #1 to 'error' (string expected, got table)",
-				"2:false,pc:(37,24-26): bad argument #1 to 'error' (string expected, got no value)",
-				"2:false,pc:(38,33-43): attempt to index a nil value",
+				"2:false,table:7",
+				"2:false,nil",
+				"2:false,pc:(38,33-43): attempt to index local 'x' (a nil value)",
 				"3:true,false,inner",
 				"2:false,outer:x",
 				"21:true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,deep",
@@ -576,7 +576,7 @@ return function(xp)
 	put(xp(id, hx(), 8))
 	put(xp(function() error('from call', 0) end, hx(), 8))
 
-	-- errors: position, level 0, a table, a runtime error, a handler with two results, a C# handler
+	-- errors: position, level 0, a table, a runtime error, a handler with two results (the first counts), a C# handler
 	put(xp(function() error('e2') end, h))
 	put(xp(function() error('e3', 0) end, h))
 	put(xp(function() error({ code = 7 }) end, h))
@@ -677,24 +677,24 @@ end";
 			"2:false,h:from call",
 			"2:false,h:xp:(44,24-30): e2",
 			"2:false,h:e3",
-			"2:false,h:xp:(46,24-38): bad argument #1 to 'error' (string expected, got table)",
-			"2:false,h:xp:(47,33-43): attempt to index a nil value",
-			"2:false,h2:e4:pq\textra",
+			"2:false,h:table:7",
+			"2:false,h:xp:(47,33-43): attempt to index local 'x' (a nil value)",
+			"2:false,h2:e4:pq",
 			"2:false,E5",
 			"3:true,false,error in error handling",
 			"3:true,false,h:inner",
-			"2:false,h2:outer:h:x\textra",
-			"2:false,h2:o\textra",
+			"2:false,h2:outer:h:x",
+			"2:false,h2:o",
 			"21:true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,h:deep",
 			"2:true,fine",
 			"1:0",
 			"2:false,boom",
 			"1:1",
-			"2:false,h2:m1\textra",
+			"2:false,h2:m1",
 			"2:false,h:m2",
 			"2:true,3",
 			"2:false,h:m4",
-			"2:false,h2:m5\textra",
+			"2:false,h2:m5",
 			"2:true,6",
 			"2:false,p1",
 			"2:false,p2",
@@ -721,12 +721,12 @@ end";
 			"",
 			"2:false,h:e1",
 			"3:true,called,5",
-			"3:true,false,attempt to call a number value",
-			"2:false,xp:(83,22-35): bad argument #2 to 'xpcall' (function expected, got no value)",
+			"3:true,false,h:attempt to call a number value",
+			"2:false,xp:(83,22-35): bad argument #2 to 'xpcall' (value expected)",
 			"3:true,true,5",
 			"3:true,false,error in error handling",
-			"2:false,xp:(86,22-40): bad argument #2 to 'xpcall' (function expected, got string)",
-			"2:false,xp:(87,22-33): bad argument #2 to 'xpcall' (function expected, got no value)",
+			"2:true,true",
+			"2:false,xp:(87,22-33): bad argument #2 to 'xpcall' (value expected)",
 			"3:true,true,9",
 			"2:false,h:after",
 			"1:up",
@@ -802,23 +802,19 @@ end";
 		}
 
 		[Test]
-		public void Errors_XpcallStatusStaysWritableForHosts()
+		public void Errors_HostCannotChangeTheSharedStatusOfProtectedCalls()
 		{
-			// The library's continuation builds xpcall's result with a new writable status value, and a
-			// host that receives the tuple may assign to it. The VM path keeps that (pcall's status became
-			// the shared read-only value on its own branch, see docs/MIGRATING.md).
+			// A successful pcall or xpcall of a Lua function returns the shared true. A host that assigns to
+			// it must get an error: a write would change true for every script in the process.
 			Script S = new Script();
-			S.Globals["libxpcall"] = new CallbackFunction(MoonSharp.Interpreter.CoreLib.ErrorHandlingModule.xpcall, "xpcall") { UsesArgumentsOnlyDuringCall = true };
 
-			foreach (string name in new string[] { "libxpcall", "xpcall" })
+			foreach (string call in new string[] { "pcall(f, 5)", "xpcall(f, function(m) return m end, 5)" })
 			{
-				DynValue res = S.DoString("return " + name + "(function(x) return x end, function(m) return m end, 5)");
+				DynValue res = S.DoString("local function f(x) return x end return " + call);
 
-				Assert.IsTrue(res.Tuple[0].Boolean, name);
-				Assert.IsFalse(res.Tuple[0].ReadOnly, name);
-				res.Tuple[0].Assign(DynValue.False);
-				Assert.IsFalse(res.Tuple[0].Boolean, name);
-				Assert.IsTrue(DynValue.True.Boolean, name);
+				Assert.IsTrue(res.Tuple[0].Boolean, call);
+				Assert.Throws<ScriptRuntimeException>(() => res.Tuple[0].Assign(DynValue.False), call);
+				Assert.IsTrue(DynValue.True.Boolean, call);
 			}
 		}
 

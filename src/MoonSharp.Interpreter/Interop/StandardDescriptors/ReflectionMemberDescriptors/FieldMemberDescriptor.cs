@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.Diagnostics;
+using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
 using MoonSharp.Interpreter.Interop.Converters;
 
@@ -12,7 +13,7 @@ namespace MoonSharp.Interpreter.Interop
 	/// <summary>
 	/// Class providing easier marshalling of CLR fields
 	/// </summary>
-	public class FieldMemberDescriptor : IMemberDescriptor, IOptimizableDescriptor, IWireableDescriptor
+	public class FieldMemberDescriptor : IValueMemberDescriptor, IOptimizableDescriptor, IWireableDescriptor
 	{
 		/// <summary>
 		/// Gets the FieldInfo got by reflection
@@ -101,23 +102,31 @@ namespace MoonSharp.Interpreter.Interop
 		/// <returns></returns>
 		public DynValue GetValue(Script script, object obj)
 		{
+			return ClrToScriptConversions.ObjectToDynValue(script, Read(obj));
+		}
+
+		bool IValueMemberDescriptor.TryGetLuaValue(Script script, object obj, out LuaValue value)
+		{
+			bool exact = GetType() == typeof(FieldMemberDescriptor);
+			value = exact ? ClrToScriptConversions.ObjectToLuaValue(script, Read(obj)) : LuaValue.Nil;
+			return exact;
+		}
+
+		private object Read(object obj)
+		{
 			this.CheckAccess(MemberDescriptorAccess.CanRead, obj);
 
 			// optimization+workaround of Unity bug..
 			if (IsConst)
-				return ClrToScriptConversions.ObjectToDynValue(script, m_ConstValue);
+				return m_ConstValue;
 
 			if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedGetter == null)
 				OptimizeGetter();
 
-			object result = null;
-
 			if (m_OptimizedGetter != null)
-				result = m_OptimizedGetter(obj);
+				return m_OptimizedGetter(obj);
 			else
-				result = FieldInfo.GetValue(obj);
-
-			return ClrToScriptConversions.ObjectToDynValue(script, result);
+				return FieldInfo.GetValue(obj);
 		}
 
 		internal void OptimizeGetter()

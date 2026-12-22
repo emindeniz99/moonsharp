@@ -1,0 +1,196 @@
+using System.Collections.Generic;
+using MoonSharp.Interpreter.Debugging;
+
+namespace MoonSharp.Interpreter.Execution.VM
+{
+	/// <summary>
+	/// What debug.getinfo reports of a call: Lua's lua_Debug without the fields of the function itself.
+	/// </summary>
+	internal struct CallInfo
+	{
+		// Nil for a C# function that waits for the result of the call it asked for (pcall): the frame does
+		// not keep it.
+		public DynValue Function;
+		public int CurrentLine;
+		public string Name;
+		public string NameWhat;
+		public bool IsTailCall;
+	}
+
+	/// <summary>
+	/// Where a function comes from.
+	/// </summary>
+	internal struct FunctionSource
+	{
+		public string What;
+		public string Name;
+		public int FirstLine;
+		public int LastLine;
+	}
+
+	// The data of debug.getinfo. All of it is read from the frames and the bytecode when a script asks.
+	sealed partial class Processor
+	{
+		/// <summary>
+		/// The call <paramref name="level"/> levels below the top; false when the stack is not that deep. A C#
+		/// function that waits for the result of a call (pcall) is a level of its own, as in debug.traceback.
+		/// </summary>
+		internal bool GetCallInfo(int level, out CallInfo info)
+		{
+			info = new CallInfo() { Function = DynValue.Nil, CurrentLine = -1, NameWhat = "" };
+
+			if (level < 0)
+				return false;
+
+			SourceRef location = State == CoroutineState.Suspended || State == CoroutineState.ForceSuspended
+				? GetCoroutineSuspendedLocation() : null;
+
+			for (int i = 0; i < m_ExecutionStack.Count; i++)
+			{
+				ref CallStackItem c = ref m_ExecutionStack.Peek(i);
+				bool caller = c.Continuation != null;
+
+				if (level == 0)
+				{
+					if (c.ClrFunction != null)
+					{
+						info.Function = DynValue.NewCallback(c.ClrFunction);
+					}
+					else
+					{
+						info.Function = DynValue.NewClosure(c.Function);
+						info.CurrentLine = LineOf(location);
+					}
+
+					info.IsTailCall = (c.Flags & CallStackItemFlags.TailCall) != 0;
+				}
+
+				if (level == (caller ? 1 : 0))
+				{
+					if (!info.IsTailCall && c.ReturnAddress > 0 && i + 1 < m_ExecutionStack.Count && m_ExecutionStack.Peek(i + 1).ClrFunction == null)
+						info.Name = CalleeName(c.ReturnAddress - 1, m_ExecutionStack.Peek(i + 1).Debug_EntryPoint, ref info.NameWhat);
+
+					return true;
+				}
+
+				if (level == 0)
+					return true;
+
+				level -= caller ? 2 : 1;
+				location = c.CallingSourceRef;
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// The name of the function that the instruction at <paramref name="address"/> called, or null; Lua's
+		/// getfuncname.
+		/// </summary>
+		private string CalleeName(int address, int entryPoint, ref string kind)
+		{
+			List<Instruction> code = m_RootChunk.Code;
+			string metamethod;
+
+			switch (UnfusedOpCode(code[address]))
+			{
+				case OpCode.Call:
+				case OpCode.ThisCall:
+					// Only a generic for calls what an ExpTuple left on the stack.
+					if (code[address - 1].OpCode == OpCode.ExpTuple)
+						return kind = "for iterator";
+
+					string nameKind;
+					string name = VariableName(address, code[address].NumVal, entryPoint, out nameKind);
+
+					if (name != null)
+						kind = nameKind;
+
+					return name;
+				case OpCode.Index:
+				case OpCode.IndexN:
+				case OpCode.IndexL:
+					metamethod = "__index";
+					break;
+				case OpCode.IndexSet:
+				case OpCode.IndexSetN:
+				case OpCode.IndexSetL:
+					metamethod = "__newindex";
+					break;
+				case OpCode.Eq: metamethod = "__eq"; break;
+				case OpCode.Less: metamethod = "__lt"; break;
+				case OpCode.LessEq: metamethod = "__le"; break;
+				case OpCode.Add: metamethod = "__add"; break;
+				case OpCode.Sub: metamethod = "__sub"; break;
+				case OpCode.Mul: metamethod = "__mul"; break;
+				case OpCode.Div: metamethod = "__div"; break;
+				case OpCode.Mod: metamethod = "__mod"; break;
+				case OpCode.Power: metamethod = "__pow"; break;
+				case OpCode.Neg: metamethod = "__unm"; break;
+				case OpCode.Len: metamethod = "__len"; break;
+				case OpCode.Concat: metamethod = "__concat"; break;
+				default: return null;
+			}
+
+			kind = "metamethod";
+			return metamethod;
+		}
+
+		// The address of the Meta instruction of a closure's function. Closures start at it, or at the Nop
+		// before it for a chunk; the ones Script.LoadFunction makes start at the BeginFn after it.
+		private int MetaAddress(Closure closure)
+		{
+			int address = closure.EntryPointByteCodeLocation;
+			return FindMeta(ref address) != null ? address : address - 1;
+		}
+
+		internal FunctionSource GetFunctionSource(Closure closure)
+		{
+			List<Instruction> code = m_RootChunk.Code;
+			int first = MetaAddress(closure);
+			int last = first + code[first].NumVal;
+			bool main = code[first].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint;
+			SourceRef begin = code[first].SourceCodeRef;
+			SourceRef end = code[last].SourceCodeRef;
+
+			// A chunk's own instructions have no location, those of its statements do.
+			for (int i = first; begin == null && i < last; i++)
+				begin = code[i].SourceCodeRef;
+
+			return new FunctionSource()
+			{
+				What = main ? "main" : "Lua",
+				Name = begin != null ? m_Script.GetSourceCode(begin.SourceIdx).Name : "=?",
+				FirstLine = main ? 0 : LineOf(begin),
+				LastLine = main ? 0 : LineOf(end),
+			};
+		}
+
+		// -1, Lua's "no line", in C# and in bytecode dumped without locations, which loads as line 0.
+		private static int LineOf(SourceRef location)
+		{
+			return location != null && location.FromLine > 0 ? location.FromLine : -1;
+		}
+
+		internal int GetParameterCount(Closure closure, out bool isVarArg)
+		{
+			List<Instruction> code = m_RootChunk.Code;
+			int meta = MetaAddress(closure);
+			isVarArg = false;
+
+			// Args follows BeginFn, after the three instructions that load _ENV in a function that
+			// Script.LoadFunction compiled; a function without parameters has none.
+			for (int i = meta + 2; i <= meta + 5 && i < meta + code[meta].NumVal; i++)
+			{
+				if (code[i].OpCode == OpCode.Args)
+				{
+					SymbolRef[] symbols = code[i].SymbolList;
+					isVarArg = symbols[symbols.Length - 1].i_Name == WellKnownSymbols.VARARGS;
+					return isVarArg ? symbols.Length - 1 : symbols.Length;
+				}
+			}
+
+			return 0;
+		}
+	}
+}

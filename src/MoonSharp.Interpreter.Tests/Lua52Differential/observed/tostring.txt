@@ -125,8 +125,8 @@ tostring "s"	OK	1	"s"
 tostring no arg	ERR	"bad argument #1 to 'tostring' (value expected)"
 tostring __tostring string	OK	1	"x"
 tostring __tostring number	OK	1	"42"
-tostring __tostring table	ERR	"'tostring' must return a string"
-tostring __tostring nil	OK	0	
+tostring __tostring table	OK	1	"table"
+tostring __tostring nil	OK	1	nil
 tostring __name ignored	OK	1	true
 tostring table prefix	OK	1	true
 tostring function prefix	OK	1	true

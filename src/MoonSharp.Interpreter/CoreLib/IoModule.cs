@@ -285,7 +285,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			catch (Exception ex)
 			{
 				return DynValue.NewTuple(DynValue.Nil,
-					DynValue.NewString(IoExceptionToLuaMessage(ex, filename)));
+					DynValue.NewString(IoExceptionToLuaMessage(ex, filename)), DynValue.NewNumber(IoErrorNumber(ex)));
 			}
 
 		}
@@ -300,13 +300,25 @@ namespace MoonSharp.Interpreter.CoreLib
 		/// </summary>
 		internal static string IoErrorText(Exception ex)
 		{
+			switch (IoErrorNumber(ex))
+			{
+				case 2:
+					return "No such file or directory";
+				case 13:
+					return "Permission denied";
+				default:
+					return ex.Message;
+			}
+		}
+
+		// The errno values for the texts above (the same on Linux, macOS and Windows), and EIO for the rest.
+		static int IoErrorNumber(Exception ex)
+		{
 			// An empty or malformed name is a name no file has.
 			if (ex is FileNotFoundException || ex is DirectoryNotFoundException || ex is ArgumentException)
-				return "No such file or directory";
-			else if (ex is UnauthorizedAccessException)
-				return "Permission denied";
-			else
-				return ex.Message;
+				return 2;
+
+			return ex is UnauthorizedAccessException ? 13 : 5;
 		}
 
 		[MoonSharpModuleMethod]

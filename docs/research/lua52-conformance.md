@@ -117,8 +117,9 @@ formatting cannot hide or invent a difference; error positions are stripped. `ru
 runner after a case that ends the process and records it as `CRASH` or `HANG`; `compare.py` classifies
 each case. Both output sets are byte-identical across repeated runs (12 for `lua5.2`; cases whose
 message names a base function are compared by status only, because 5.2 names it `rawlen` or
-`_G.rawlen` depending on hash order). Nothing is wired into the
-test runners yet.
+`_G.rawlen` depending on hash order). Since `fix/lua52-conformance-batch-3` the
+unit runners compare every case with `expected/` and `known-differences.txt` (see "After
+`fix/lua52-conformance-batch-3`" below).
 
 ```sh
 cd src/MoonSharp.Interpreter.Tests/Lua52Differential
@@ -238,6 +239,8 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
    priority; the `\u{}` escape and wider limits are compatibility questions (scripts may use them).
 6. **The lexer reads `1e15+0.5` as one malformed number** (already in ROADMAP) and does not count a lone
    `\r` or `\n\r` as one line end; `"a\<CR>b"` fails to load [C]. S. Lexer.
+   The number is **fixed** on `fix/lua52-conformance-batch-3`: a sign belongs to a number only directly after the
+   exponent's letter.
 
 ### Base library and errors
 
@@ -247,6 +250,9 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
    (`AsType(0, "error", DataType.String)`); the exception carries only a message. M-L: the exception
    needs a `DynValue` payload that `pcall`, `xpcall`, `coroutine.resume`/`wrap` and hosts pass on.
    Call path. Compatibility question: hosts read `ScriptRuntimeException.Message`.
+   **Fixed** on `fix/error-objects` (2026-12-22): the exception carries the value and hosts read it from
+   `InterpreterException.ErrorValue`. The 8 cases of `errors.lua` that raise a table, nil or a boolean and
+   the 2 of `coroutines.lua` match [C].
 8. **`pcall()` with no arguments ends the process** with `OverflowException` [C]:
    `new DynValue[args.Count - firstArg]` with a count of 0 (`CoreLib/ErrorHandlingModule.cs:40`). Lua
    5.2: "bad argument #1 to 'pcall' (value expected)". S. Call path (`pcall`). Plain bug.
@@ -283,9 +289,10 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     handler's message and the original one, for the VM's `xpcall` of a Lua function and for the library's
     `xpcall`. The expected line of "xpcall handler error" is `false "error in error handling"`
     (`Lua52Differential/expected/errors.txt:28`) and two unit tests check it [C]. The differential runner
-    was not run after the fix, so `observed/errors.txt:28` keeps the old output [U]. "xpcall no
-    handler" keeps its message ("function expected, got no value"; 5.2: "value expected"), which
-    `TestMore/301-basic.t` expects.
+    was not run after the fix, so `observed/errors.txt:28` keeps the old output [U].
+    **Fixed** on `fix/error-objects` (2026-12-22): any value as the handler, the handler's first result
+    returned as it is, and "value expected" for a missing handler; "xpcall no handler" matches, so all
+    `xpcall` cases of `errors.lua` do [C].
 12. **`print` returns one value, `tostring` of a `__tostring` returning `nil` returns none, `__unm` gets
     one operand, `rawequal(1)` returns false instead of raising** [C]. S each. Low.
 13. **Error messages** (message-only, 142 cases plus `errors.lua`) [C]:
@@ -300,6 +307,11 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
       "attempt to call a internal<tuple> value".
     The position format is MoonSharp's own; changing it is a compatibility question (hosts and tests
     parse it). Names and the `=` prefix are S each.
+    **Partly fixed** on `fix/lua52-conformance-batch-3`: a method call's `self` is not counted, a wrong argument is
+    named by the function a script calls (`insert`, not `table.insert`), "nil or" is gone from the expected
+    type, and `getmetatable`, `setmetatable`, `string.dump`, `...` outside a vararg function and the `load`
+    messages have 5.2's text. Left: the position format, variable names, the errors of `coroutine.resume`
+    and `f()()`, and the qualified name ('string.rep') 5.2 gives a function that `pcall` calls itself.
 
 ### Tables and iteration
 
@@ -320,11 +332,16 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     two-argument form (`CoreLib/TableModule.cs:160-164`). `table.insert(t)` is accepted; `insert` and
     `sort` return the table instead of nothing; a string position is rejected. S. Table agent's file.
     Plain bug. **Fixed on `perf/table-layout`** except the return values and string positions: the
-    argument count picks the form, and `table.insert(t)` is an error.
+    argument count picks the form, and `table.insert(t)` is an error. Those two are **fixed** on
+    `fix/lua52-conformance-batch-3`.
 17. **`table.sort` calls the comparator twice per comparison** (`lt(a, b)` and `lt(b, a)`,
     `CoreLib/TableModule.cs:118-127`), raises "invalid order function" where 5.2 sorts, and sorts a
     table with a `nil` hole where 5.2 raises [C]. M (a port of 5.2's `auxsort` also fixes the unstable
     order that differs from 5.2). Table agent's file. Compatibility question: tie order changes.
+    **Fixed** on `fix/lua52-conformance-batch-3` with that port: the comparator gets the same calls in the same
+    order as on `lua5.2` for 0, 1, 2, 3, 4, 10 and 33 elements with ties [C]. A table with a `nil` hole
+    still sorts, because `#t` is 1 there (18). The port is quadratic for an input built against it, as
+    5.2's sort is; `List.Sort` was not. The interrupt handler stops such a sort.
 18. **`#t` with holes** (document only; any border is valid) [C]: `#{nil, 2, 3}` is 3 on 5.2 and 0 on
     the fork, `#{1, nil, 3}` 3 / 1, `local t = {...}` with a `nil` argument 3 / 1, `t[2] = nil` in a
     4-element array 4 / 1. Lua 5.2 returns the array part's size when its last slot is set; the fork
@@ -340,6 +357,7 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     **Partly fixed** on `fix/lua52-conformance-batch` (2026-12-18): `next` returns one nil at the end
     (manual 6.1: "next returns nil"), so 3 more cases of `tables.lua` match (78 to 81 of 103) [C]. The
     two values of `pairs`, the `__pairs` result count and the missing argument checks remain.
+    Those are **fixed** on `fix/lua52-conformance-batch-3`.
 20. **`package.loaded` has no `_G` and no `package` entry**; `package.cpath`, `searchpath`, `loadlib`
     are absent [C]. S. Neither path.
     **Fixed** on `fix/lua52-batch1`: `loaded._G` and `loaded.package`, `cpath = ""`, `loadlib` answers as
@@ -436,8 +454,8 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     **Fixed** on `fix/lua52-batch1` for the reader, `mode`, `env` and number chunks; the default chunk
     name and error positions remain (13).
     `loadfile` reads `env` the same way since `fix/lua52-conformance-batch-2` (2026-12-18): any value, an
-    explicit `nil` included (unit test only; no case calls `loadfile` with `env`). Its `mode` is still
-    ignored.
+    explicit `nil` included (unit test only; no case calls `loadfile` with `env`). It checks `mode` since
+    `fix/lua52-conformance-batch-3`.
 31. **`dofile`, `loadfile` and `io.input` of a missing file end the process** with
     `FileNotFoundException` instead of returning or raising a Lua error [C] (measured with
     `FileSystemScriptLoader`; the CLI's `ReplInterpreterScriptLoader` extends it [S]). `io.open` handles it.
@@ -450,12 +468,17 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     **Fixed** on `fix/lua52-batch1` with the fixed library crash points: missing files, `seek`, `io.lines`
     (now a function that reads as it goes), reads and writes on the wrong mode (EBADF) and `io.open`'s
     modes; the `errno` value of `io.open` failures remains.
+    On `fix/lua52-conformance-batch-3` `io.open` returns it (2, 13, or 5 for any other cause), and `file:seek()`
+    gives the position after what the script read, not after the reader's buffer. A file with invalid UTF-8
+    opened in text mode still gives a wrong position; "rb" gives the exact one.
 32. **`debug.getinfo`, `getlocal`, `setlocal`, `sethook`, `gethook` are absent** (`CoreLib/DebugModule.cs:247`,
     `:297` are commented out) [C]. They block most of `db.lua` (596 lines) and every use of
     `debug.getinfo(1).currentline`. `debug.upvalueid` returns different ids for shared upvalues and
     `upvaluejoin` does not join (`closure.lua:219-238`); every closure has `_ENV` as upvalue 1, so
     upvalue indices are shifted. M-L (`getinfo` needs the call stack's function, line and names).
     Call path for `getinfo`/`sethook`. Missing feature.
+    **Fixed in part** on `feat/error-variable-names`: `debug.getinfo` exists, without `activelines`;
+    [MIGRATING.md](../MIGRATING.md) lists where it differs from 5.2.
 33. **`string.dump` refuses functions with upvalues other than `_ENV`** (`Script.cs:267`) [C].
     5.2 dumps them with fresh upvalues. M. Missing feature.
 34. **`os.setlocale` returns `"n/a"` for any locale** and `os.date` accepts unknown conversions such as
@@ -507,6 +530,28 @@ Fixes that touch neither the call path nor `Table` and can start now (entry numb
 `collectgarbage` (10), `loadstring` once the owner decides (29), `math.fmod`/`modf` (21, 22), `bit32`
 (24), `load` (30), `package.loaded` (20), and the parser and `goto` fixes (2, 4) if the VM agent agrees,
 since they sit in the compiler.
+
+## After `fix/lua52-conformance-batch-3`
+
+Measured 2026-12-22 on that branch, after a merge of `next` with `math.huge` as infinity [C].
+
+- `Lua52DifferentialGuardTests` compares every case with `lua5.2`'s recorded output. A difference must be
+  in `Lua52Differential/known-differences.txt` with the exact text MoonSharp prints; a new, a changed and a
+  removed difference each fail the test. The file has 231 lines, grouped by cause:
+  125 number text, 34 error positions, 13 variable names, 10 `error` values, 8 function names, 11 owner
+  questions, 17 by design and 13 open. The cases that need
+  `io`, `os.tmpname` or the like are left out on a platform without them.
+- `cases/library.lua` holds 37 cases for the fixes of this branch; all match. Of the other 5,769 cases
+  5,534 are identical to `lua5.2` (5,517 on `next`).
+- `lua5.2` for the new expected output was built from `lua-5.2.4.tar.gz` (SHA-256
+  `b9e2e4aad6789b3b63a056d442f7b39f0ecfca3ae0f1fc0ae4e9614401b69f4b`); it reproduces the 15 older
+  `expected/` files byte for byte.
+- After the merge with `fix/error-objects` the same day the file has 220 lines: the 10 `error` values and one
+  `xpcall` message are gone. With `feat/error-variable-names` it has 235: 6 fewer for
+  variable names, 21 more from its case files `getinfo` and `varnames`.
+- Not done: `loadstring == load` stays false. An alias would name `load` in the errors of `loadstring`,
+  where 5.2 names the function as the script called it. `rawequal` and `__unm` differences are listed as
+  open in the known-differences file.
 
 ## What this survey does not cover
 

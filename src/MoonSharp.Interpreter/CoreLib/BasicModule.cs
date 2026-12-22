@@ -26,7 +26,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (args.Count < 1) throw ScriptRuntimeException.BadArgumentValueExpected(0, "type");
 
 			DynValue v = args[0];
-			return DynValue.NewString(v.Type.ToLuaTypeString());
+			return executionContext.Result(v.Type.ToLuaTypeString());
 		}
 
 
@@ -110,8 +110,15 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue error(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue message = args.AsType(0, "error", DataType.String, false);
+			DynValue value = args[0];
 			DynValue level = args.AsType(1, "error", DataType.Number, true);
+
+			// As in Lua 5.2, only a string gets a position, and a number with a level above 0, which becomes a
+			// string. Every other value is the error value as it is.
+			if (value.Type != DataType.String && (value.Type != DataType.Number || (level.IsNotNil() && level.Number <= 0)))
+				throw new ScriptRuntimeException(value.Type == DataType.Void ? DynValue.Nil : value);
+
+			DynValue message = args.AsType(0, "error", DataType.String, false);
 
 			Coroutine cor = executionContext.GetCallingCoroutine();
 
@@ -157,30 +164,23 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue tail = executionContext.GetMetamethodTailCall(v, "__tostring", v);
 
 			if (tail == null || tail.IsNil())
-				return DynValue.NewString(v.ToPrintString());
+				return executionContext.Result(v.ToPrintString());
 
-			tail.TailCallData.Continuation = new CallbackFunction(__tostring_continuation, "__tostring");
+			tail.TailCallData.Continuation = s_FirstResult;
 
 			return tail;
 		}
 
-		private static DynValue __tostring_continuation(ScriptExecutionContext executionContext, CallbackArguments args)
+		// The one result of __tostring: any value, a number as its string (luaL_tolstring).
+		private static readonly CallbackFunction s_FirstResult = new CallbackFunction((executionContext, args) =>
 		{
-			DynValue b = args[0].ToScalar();
+			DynValue v = args[0];
 
-			if (b.IsNil())
-				return b;
+			if (v.Type == DataType.Number)
+				return DynValue.NewString(v.ToPrintString());
 
-			// Lua 5.2 takes a number too (lua_isstring), as the string tostring gives for it.
-			if (b.Type == DataType.Number)
-				return DynValue.NewString(b.ToPrintString());
-
-			if (b.Type != DataType.String)
-				throw new ScriptRuntimeException("'tostring' must return a string");
-
-
-			return b;
-		}
+			return v.IsVoid() ? DynValue.Nil : v;
+		}, "__tostring");
 
 		// select (index, ...)
 		// -----------------------------------------------------------------------------
@@ -194,11 +194,11 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				if (args[args.Count - 1].Type == DataType.Tuple)
 				{
-					return DynValue.NewNumber(args.Count - 1 + args[args.Count - 1].Tuple.Length);
+					return executionContext.Result(args.Count - 1 + args[args.Count - 1].Tuple.Length);
 				}
 				else
 				{
-					return DynValue.NewNumber(args.Count - 1);
+					return executionContext.Result(args.Count - 1);
 				}
 			}
 
@@ -262,7 +262,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				double d;
 				if (TryParseLuaNumber(e.String, out d))
 				{
-					return DynValue.NewNumber(d);
+					return executionContext.Result(d);
 				}
 				return DynValue.Nil;
 			}
@@ -280,7 +280,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (bb < 2 || bb > 36)
 					throw new ScriptRuntimeException("bad argument #2 to 'tonumber' (base out of range)");
 
-				return StringToNumberInBase(ee.String, bb);
+				return StringToNumberInBase(executionContext, ee.String, bb);
 			}
 		}
 
@@ -385,7 +385,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		// optional surrounding whitespace, an optional '-' or '+' sign, then one or more digits
 		// (0-9, a-z/A-Z for 10-35) all below the base. Any other input yields nil — never
 		// a CLR exception, which would escape the interpreter as a non-Lua error.
-		private static DynValue StringToNumberInBase(string str, int numBase)
+		private static DynValue StringToNumberInBase(ScriptExecutionContext executionContext, string str, int numBase)
 		{
 			// A string DynValue can wrap a null (e.g. host-created DynValue.NewString(null));
 			// treat it as unparseable rather than dereferencing it into a NullReferenceException.
@@ -427,7 +427,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				value = value * numBase + digit;
 			}
 
-			return DynValue.NewNumber(neg ? -value : value);
+			return executionContext.Result(neg ? -value : value);
 		}
 
 		[MoonSharpModuleMethod]
@@ -448,7 +448,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			executionContext.GetScript().Options.DebugPrint(sb.ToString());
 
-			return DynValue.Nil;
+			return DynValue.Void;
 		}
 	}
 }

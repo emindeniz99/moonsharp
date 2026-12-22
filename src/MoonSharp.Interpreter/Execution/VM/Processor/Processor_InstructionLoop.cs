@@ -214,7 +214,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							break;
 						case OpCode.Call:
 						case OpCode.ThisCall:
-							instructionPtr = Internal_ExecCall(i.NumVal, instructionPtr, null, null, i.OpCode == OpCode.ThisCall, i.Name);
+							instructionPtr = Internal_ExecCall(i.NumVal, instructionPtr, null, null, i.OpCode == OpCode.ThisCall, i);
 							if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
 							basePointer = CurrentBasePointer();
 							break;
@@ -585,7 +585,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						CallStackItemFlags flags = m_ExecutionStack.Peek(i).Flags;
 
 						if (handlers != null && handlers.ErrorHandlerBeforeUnwind != null)
-							ex.DecoratedMessage = PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.DecoratedMessage, GetCurrentSourceRef(instructionPtr));
+							ex.SetErrorValue(PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.ErrorValue, GetCurrentSourceRef(instructionPtr)));
 
 						if ((handlers != null && handlers.ErrorHandler != null) || (flags & CallStackItemFlags.EntryPoint) != 0)
 							break;
@@ -602,7 +602,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							instructionPtr = csi.ReturnAddress;
 
-							var cbargs = new DynValue[] { DynValue.NewString(ex.DecoratedMessage) };
+							var cbargs = new DynValue[] { ex.ErrorValue };
 
 							DynValue handled = csi.ErrorHandler.Invoke(new ScriptExecutionContext(this, csi.ErrorHandler, GetCurrentSourceRef(instructionPtr)), cbargs);
 
@@ -619,6 +619,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 							break;
 						}
 					}
+
+					if (ex.ErrorObject != null)
+						DescribeErrorObject(ex);
 				}
 			}
 
@@ -684,38 +687,37 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw new ScriptInterruptedException(executed);
 		}
 
-		internal string PerformMessageDecorationBeforeUnwind(DynValue messageHandler, string decoratedMessage, SourceRef sourceRef)
+		/// <summary>
+		/// Calls a message handler with an error value and returns the error value it gives, its first result.
+		/// </summary>
+		internal DynValue PerformMessageDecorationBeforeUnwind(DynValue messageHandler, DynValue errorValue, SourceRef sourceRef)
 		{
 			try
 			{
-				DynValue[] args = new DynValue[] { DynValue.NewString(decoratedMessage) };
-				DynValue ret = DynValue.Nil;
+				DynValue ret;
 
 				if (messageHandler.Type == DataType.Function)
 				{
-					ret = this.Call(messageHandler, args);
+					ret = this.Call(messageHandler, new DynValue[] { errorValue });
 				}
 				else if (messageHandler.Type == DataType.ClrFunction)
 				{
-					ScriptExecutionContext ctx = new ScriptExecutionContext(this, messageHandler.Callback, sourceRef);
-					ret = messageHandler.Callback.Invoke(ctx, args);
+					// Call, not Callback.Invoke: tostring as the handler returns a tail call to __tostring.
+					ret = new ScriptExecutionContext(this, messageHandler.Callback, sourceRef).Call(messageHandler, errorValue);
 				}
 				else
 				{
 					throw new ScriptRuntimeException("error handler not set to a function");
 				}
 
-				string newmsg = ret.ToPrintString();
-				if (newmsg != null)
-					return newmsg;
+				ret = ret.ToScalar();
+				return ret.Type == DataType.Void ? DynValue.Nil : ret;
 			}
 			catch (ScriptRuntimeException)
 			{
 				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself.
-				return "error in error handling";
+				return DynValue.NewString("error in error handling");
 			}
-
-			return decoratedMessage;
 		}
 
 
@@ -759,6 +761,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (varArgs != null)
 					return ParameterValue(varArgs.VarArg(v.Number, tupleidx));
+
+				LuaValue[] iteratorState = v.Object as LuaValue[];
+
+				if (iteratorState != null)
+					return tupleidx < 2 ? iteratorState[IteratorKey + tupleidx] : LuaValue.Nil;
 
 				DynValue[] tuple = v.TupleValue.Tuple;
 				DynValue e = (tupleidx < tuple.Length) ? tuple[tupleidx] : null;
@@ -816,9 +823,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 				count--;
 			}
 
-			if (count > 0 && m_ValueStack[first + count - 1].Type == DataType.Tuple)
+			LuaValue last = count > 0 ? m_ValueStack.Peek() : LuaValue.Nil;
+			ValueStack varArgs = last.Object as ValueStack;
+
+			if (varArgs != null)
 			{
-				// The last expression is a call or '...': its values extend the list.
+				// The last expression is '...' or table.unpack: its values extend the list, read in place.
+				int extra = ValueStack.VarArgsCount(last.Number);
+				values = new DynValue[count - 1 + extra];
+
+				for (int k = 0; k < count - 1; k++)
+					values[k] = m_ValueStack[first + k].ToScalar().ToDynValue();
+
+				for (int k = 0; k < extra; k++)
+					values[count - 1 + k] = varArgs.VarArg(last.Number, k).ToDynValue();
+			}
+			else if (last.Type == DataType.Tuple)
+			{
+				// The last expression is a call: its values extend the list.
 				DynValue[] items = new DynValue[count];
 
 				for (int k = 0; k < count; k++)
@@ -852,10 +874,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private void ExecIterUpd(Instruction i)
 		{
-			// stack: iterator state (a LuaValue[3]: f, s, var), new value of var
+			// stack: iterator state (PushIteratorState), new value of var
 			LuaValue v = m_ValueStack.Peek(0);
 			LuaValue[] state = (LuaValue[])m_ValueStack.Peek(1).Object;
-			state[2] = v;
+			state[IteratorKey] = v;
 		}
 
 		private void ExecExpTuple(Instruction i)
@@ -869,7 +891,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (state != null)
 				{
-					for (int idx = 0; idx < state.Length; idx++)
+					for (int idx = 0; idx < IteratorValue; idx++)
 						m_ValueStack.Push(state[idx]);
 				}
 				else if (varArgs != null)
@@ -944,14 +966,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Pushes the generic for's state as a LuaValue[3], which the loop updates in place every iteration
-		/// (IterUpd) without creating a DynValue for the control variable.
+		/// Pushes the generic for's state: a LuaValue[4] with f, s and the control variable, which the loop
+		/// updates in place every iteration (IterUpd) without creating a DynValue for it, and room for the
+		/// second value of a step that runs without a call (<see cref="IteratorStep"/>).
 		/// </summary>
 		private void PushIteratorState(DynValue f, DynValue s, DynValue var)
 		{
-			LuaValue[] state = new LuaValue[] { f.ToLuaValue(), s.ToLuaValue(), var.ToLuaValue() };
+			LuaValue[] state = new LuaValue[] { f.ToLuaValue(), s.ToLuaValue(), var.ToLuaValue(), LuaValue.Nil };
 			m_ValueStack.Push(LuaValue.FromObject(DataType.Tuple, state));
 		}
+
+		// Positions in the iterator state.
+		private const int IteratorKey = 2, IteratorValue = 3;
 
 
 		/// <summary>
@@ -1203,11 +1229,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// Calls the function below the top <paramref name="argsCount"/> values. A Lua function gets a frame
 		/// and the returned address is its entry point; a C# function runs here. <paramref name="metamethod"/>
 		/// counts the call against the nesting limit and adjusts its result to one value;
+		/// <paramref name="call"/> is the call instruction, null for a call that is not one of the script's;
 		/// <paramref name="returnsToPending"/> says that the frame below is a pending C# frame that takes the
 		/// result (see <see cref="ClrCallWithHandlersReturned"/>).
 		/// </summary>
 		private int Internal_ExecCall(int argsCount, int instructionPtr, CallbackFunction handler = null,
-			CallbackFunction continuation = null, bool thisCall = false, string debugText = null, DynValue unwindHandler = null,
+			CallbackFunction continuation = null, bool thisCall = false, Instruction call = null, DynValue unwindHandler = null,
 			bool metamethod = false, bool returnsToPending = false)
 		{
 			// A last argument holding several values (a call's results, '...') passes them all, and a call
@@ -1247,8 +1274,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						// if the current stack item has no "odd" things pending and neither has the new coming one..
 						// An entry frame stays: the loop that runs it returns to C# when it returns, and errors
-						// unwind down to it.
-						if (csi.ClrFunction == null && csi.Handlers == null && (csi.Flags & CallStackItemFlags.EntryPoint) == 0
+						// unwind down to it. A call of anything but a function keeps the frame for its error.
+						if ((fn.Type == DataType.Function || fn.Type == DataType.ClrFunction)
+							&& csi.ClrFunction == null && csi.Handlers == null && (csi.Flags & CallStackItemFlags.EntryPoint) == 0
 							&& continuation == null && unwindHandler == null && handler == null)
 						{
 							ScalarizeArguments(argsCount);
@@ -1274,7 +1302,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (entryPoint >= 0)
 						return entryPoint;
 				}
-				else if (callback.BuiltinId != 0 && handlers == null && TryFastCall(callback.BuiltinId, argsCount))
+				else if (callback.BuiltinId != 0 && handlers == null
+					&& (callback.BuiltinId < BuiltinNext
+						? TryFastCall(callback.BuiltinId, argsCount)
+						: call != null && call.Name == IteratorCallName && IteratorStep(callback.BuiltinId, argsCount)))
 					return instructionPtr;
 
 				DynValue[] args = callback.ReadsArgumentsInPlace ? null : CreateArgsListForFunctionCall(argsCount);
@@ -1346,7 +1377,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return Internal_ExecCall(argsCount + 1, instructionPtr, handler, continuation, false, null, unwindHandler, metamethod, returnsToPending);
 			}
 
-			throw ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, debugText);
+			// f()(): the function is the first value f returned, nil when it returned none.
+			if (fn.Type == DataType.Tuple || fn.Type == DataType.Void)
+			{
+				m_ValueStack.Peek(argsCount) = ParameterValue(fn);
+				return Internal_ExecCall(argsCount, instructionPtr, handler, continuation, thisCall, call, unwindHandler, metamethod, returnsToPending);
+			}
+
+			if (call == null)
+				throw ScriptRuntimeException.AttemptToCallNonFunc(fn.Type);
+
+			throw NamedTypeError("call", fn.Type, instructionPtr - 1, call.NumVal)
+				?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, string.IsNullOrEmpty(call.Name) ? null : call.Name);
 		}
 
 		// The handlers of the frame that xpcall last protected on this processor, and the message handler
@@ -1425,10 +1467,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// The function of <see cref="ProtectedCallOfLuaFunction"/> returned: its result on top of the value
 		/// stack becomes (true, results), the tuple the continuation of pcall and xpcall builds
 		/// (ErrorHandlingModule.pcall_continuation), without the continuation's context, argument list and
-		/// status value. xpcall's status stays a new writable value, as the library's continuation makes
-		/// it (<paramref name="newStatus"/>); pcall's is the shared read-only one (docs/MIGRATING.md).
+		/// status value: the status is the shared read-only one (docs/MIGRATING.md).
 		/// </summary>
-		private void ProtectedCallReturned(bool newStatus)
+		private void ProtectedCallReturned()
 		{
 			ref LuaValue top = ref m_ValueStack.Peek();
 			DynValue result = top.ToDynValue();
@@ -1462,7 +1503,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				values[1] = result;
 			}
 
-			values[0] = newStatus ? DynValue.NewBoolean(true) : DynValue.True;
+			values[0] = DynValue.True;
 			top = DynValue.NewTuple(values).ToLuaValue();
 		}
 
@@ -1513,7 +1554,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private void ApplyReturnHandlers(CallStackItemHandlers handlers, SourceRef sourceRef)
 		{
 			if (handlers.ProtectedLuaCall)
-				ProtectedCallReturned(handlers.ErrorHandlerBeforeUnwind != null);
+				ProtectedCallReturned();
 			else if (handlers.Continuation != null)
 				m_ValueStack.Push(handlers.Continuation.Invoke(new ScriptExecutionContext(this, handlers.Continuation, sourceRef),
 					new DynValue[1] { m_ValueStack.Pop().ToDynValue() }));
@@ -1563,8 +1604,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				var retval = m_ValueStack.Pop();
 
 				// return ...: the values live in this frame. One value is returned as it is; none or several
-				// as the DynValue the '...' local used to hold.
-				if (retval.Type == DataType.Tuple && retval.Object is ValueStack)
+				// as the DynValue the '...' local used to hold. (The values of table.unpack do not: see there.)
+				if (retval.Object == m_ValueStack)
 				{
 					retval = ValueStack.VarArgsCount(retval.Number) == 1
 						? m_ValueStack.Items[ValueStack.VarArgsStart(retval.Number)]
@@ -1608,8 +1649,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 				for (int ii = 0; ii < tcd.Args.Length; ii++)
 					m_ValueStack.Push(tcd.Args[ii]);
 
-				return Internal_ExecCall(tcd.Args.Length, instructionPtr, tcd.ErrorHandler, tcd.Continuation, false, null, tcd.ErrorHandlerBeforeUnwind,
+				int depth = m_ExecutionStack.Count;
+				int next = Internal_ExecCall(tcd.Args.Length, instructionPtr, tcd.ErrorHandler, tcd.Continuation, false, null, tcd.ErrorHandlerBeforeUnwind,
 					false, returnsToPending);
+
+				// The C# function is gone, so the call instruction does not name this callee (debug.getinfo).
+				if (tcd.Continuation == null && m_ExecutionStack.Count > depth)
+					m_ExecutionStack.Peek().Flags |= CallStackItemFlags.TailCall;
+
+				return next;
 			}
 			else if (tail.Type == DataType.YieldRequest)
 			{
@@ -1678,7 +1726,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					m_ValueStack.RemoveLast(2);
 					int ip = Internal_InvokeBinaryMetaMethod(ls, rs, ArithmeticEvent(op), ArithmeticBit(op), instructionPtr);
 					if (ip >= 0) return ip;
-					else throw ScriptRuntimeException.ArithmeticOnNonNumber(ls.ToDynValue(), rs.ToDynValue());
+
+					// Lua blames the first operand that does not convert to a number.
+					LuaValue wrong = lc.HasValue ? rs : ls;
+					throw NamedTypeError(ArithmeticOperation, wrong.Type, instructionPtr - 1, lc.HasValue ? 0 : 1)
+						?? ScriptRuntimeException.ArithmeticOnNonNumber(wrong.ToDynValue());
 				}
 
 				ln = lc.Value;
@@ -1786,7 +1838,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				int ip = Internal_InvokeUnaryMetaMethod(r, "__unm", MetaUnm, instructionPtr);
 				if (ip >= 0) return ip;
-				else throw ScriptRuntimeException.ArithmeticOnNonNumber(r.ToDynValue());
+				else throw NamedTypeError(ArithmeticOperation, r.Type, instructionPtr - 1, 0)
+					?? ScriptRuntimeException.ArithmeticOnNonNumber(r.ToDynValue());
 			}
 		}
 
@@ -1944,7 +1997,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else if (r.Type == DataType.Table)
 					m_ValueStack.Push(LuaValue.FromNumber(((Table)r.Object).Length));
 
-				else throw ScriptRuntimeException.LenOnInvalidType(r.ToDynValue());
+				else throw NamedTypeError("get length of", r.Type, instructionPtr - 1, 0)
+					?? ScriptRuntimeException.LenOnInvalidType(r.ToDynValue());
 			}
 
 			return instructionPtr;
@@ -1968,7 +2022,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(l, r, "__concat", MetaConcat, instructionPtr);
 				if (ip >= 0) return ip;
-				else throw ScriptRuntimeException.ConcatOnNonString(l.ToDynValue(), r.ToDynValue());
+				else throw NamedTypeError("concatenate", ls == null ? l.Type : r.Type, instructionPtr - 1, ls == null ? 1 : 0)
+					?? ScriptRuntimeException.ConcatOnNonString(l.ToDynValue(), r.ToDynValue());
 			}
 
 		}
@@ -2028,7 +2083,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private int ExecIndexSet(Instruction i, int instructionPtr)
 		{
-			int nestedMetaOps = 100; // sanity check, to avoid potential infinite loop here
+			int nestedMetaOps = MaxIndexLoop; // sanity check, to avoid potential infinite loop here
 
 			// stack: vals.. - base - index
 			bool isNameIndex = i.OpCode == OpCode.IndexSetN;
@@ -2097,7 +2152,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else
 				{
 					if (!GetMetamethodRaw(obj, "__newindex", MetaNewIndex, out h))
-						throw ScriptRuntimeException.IndexType(obj.ToDynValue());
+						throw IndexError(i, obj, instructionPtr - 1, nestedMetaOps);
 				}
 
 				if (h.Type == DataType.Function || h.Type == DataType.ClrFunction)
@@ -2146,6 +2201,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return (h.Type == DataType.Table) ? (Table)h.Object : null;
 		}
 
+		/// <summary>
+		/// Whether the field read at <paramref name="address"/> is that of a method call, which
+		/// FunctionCallExpression compiles to Copy, IndexN, Swap, the arguments and ThisCall.
+		/// </summary>
+		private bool IsMethodCall(int address)
+		{
+			var code = m_RootChunk.Code;
+			return address > 0 && code[address - 1].OpCode == OpCode.Copy && code[address + 1].OpCode == OpCode.Swap;
+		}
+
 		private int ExecIndex(Instruction i, int instructionPtr)
 		{
 			// A field read whose cache hits replaces the table on top of the stack with the value.
@@ -2174,9 +2239,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 						return instructionPtr;
 					}
 				}
+
+				// A method called on a userdata (obj:Method()).
+				if (top.Type == DataType.UserData)
+				{
+					CallbackFunction method = fieldCache.MethodOf((UserData)top.Object);
+
+					if (method != null)
+					{
+						top = LuaValue.FromObject(DataType.ClrFunction, method);
+						return instructionPtr;
+					}
+				}
 			}
 
-			int nestedMetaOps = 100; // sanity check, to avoid potential infinite loop here
+			int nestedMetaOps = MaxIndexLoop; // sanity check, to avoid potential infinite loop here
 
 			// stack: base - index
 			bool isNameIndex = i.OpCode == OpCode.IndexN;
@@ -2211,6 +2288,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 			}
 
+			// obj:Method() on a userdata itself, not on a table whose __index is one: the call gets obj as its
+			// first argument, so a callback bound to obj is not needed.
+			if (obj.Type == DataType.UserData && isNameIndex && IsMethodCall(instructionPtr - 1))
+			{
+				var descriptor = ((UserData)obj.Object).Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
+				FieldCache cache = i.Cache ?? (i.Cache = new FieldCache((string)idx.Object));
+				CallbackFunction method = descriptor != null ? cache.LookupMethod(descriptor) : null;
+
+				if (method != null)
+				{
+					m_ValueStack.Push(LuaValue.FromObject(DataType.ClrFunction, method));
+					return instructionPtr;
+				}
+			}
+
 			while (nestedMetaOps > 0)
 			{
 				--nestedMetaOps;
@@ -2242,11 +2334,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 					DynValue index = i.Value ?? originalIdx.ToDynValue();
 
 					var dispatching = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
-					var v = (dispatching != null)
-						? dispatching.IndexUserData(this.GetScript(), ud, index, isNameIndex)
-						: ud.Descriptor.Index(this.GetScript(), ud.Object, index, isNameIndex);
+					LuaValue v = default(LuaValue);
+					bool found;
 
-					if (v == null)
+					if (dispatching != null)
+					{
+						found = dispatching.IndexUserData(this.GetScript(), ud, index, isNameIndex, out v);
+					}
+					else
+					{
+						DynValue d = ud.Descriptor.Index(this.GetScript(), ud.Object, index, isNameIndex);
+						found = d != null;
+
+						if (found)
+							v = d.ToLuaValue();
+					}
+
+					if (!found)
 					{
 						throw ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String);
 					}
@@ -2257,7 +2361,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else
 				{
 					if (!GetMetamethodRaw(obj, "__index", MetaIndex, out h))
-						throw ScriptRuntimeException.IndexType(obj.ToDynValue());
+						throw IndexError(i, obj, instructionPtr - 1, nestedMetaOps);
 				}
 
 				if (h.Type == DataType.Function || h.Type == DataType.ClrFunction)

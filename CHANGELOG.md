@@ -31,12 +31,16 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)
   with `ScriptExecutionContext.Return` so a C# function can read arguments and
   return values without a `DynValue`.
+- `InterpreterException.ErrorValue`: the value a script raised with `error`, as
+  `pcall` returns it.
 - LuaCATS definitions generated from a configured `Script`
   (`moonsharp-luacats`), and documented explicit type registration
   ([docs/luacats.md](docs/luacats.md), [docs/registration.md](docs/registration.md)).
 - `package.preload`, `package.path`, `package.searchers`, `package.searchpath`,
   `package.cpath` and `package.loadlib` as in Lua 5.2; `loadstring`,
   `table.maxn` and `math.log10`; `collectgarbage` with Lua 5.2's options.
+- `debug.getinfo` as in Lua 5.2, without `activelines`; like the rest of the
+  `debug` module, only in `Preset_Complete`.
 - Benchmarks in `src/DevTools/Benchmarks` (lifecycle, A/B comparison of two
   builds, workloads shared with native Lua) and size tracking in `tools/size`.
 - CI for NativeAOT, the hosts and the corpus, LuaCATS, and a Unity editor and
@@ -60,17 +64,31 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   allocate nothing, and `pcall` and `xpcall` of a Lua function allocate only
   their result tuple. Calls from C# with objects of registered types as arguments
   (`Script.Call` with up to four arguments, typed calls, delegates from
-  `ToDelegate`) allocate about half as much. A registered method called from
-  Lua through reflection gives its result to the VM without a `DynValue`
-  (40 bytes less per call).
+  `ToDelegate`) allocate about half as much. Methods, properties and fields
+  that Lua uses through reflection need no `DynValue` for arguments, results
+  and values read, and no argument array or callback per call: what is left is
+  a box per number and a `UserData` per object from C#.
+- Fewer allocations in the standard library: loops over `pairs`, `ipairs` and
+  `next` allocate nothing per step, library functions return numbers and strings
+  without a `DynValue`, and `table.sort`, `table.unpack` and `string.gsub` with a
+  Lua function make none per element, comparison or capture.
 - Lua 5.2 semantics where MoonSharp differed: empty result lists, `and`/`or`
   results, operator precedence, multiple assignment, `%` with negative divisors,
   `>` and `>=`, `tonumber`, `math.fmod`/`modf`, `bit32`, `load`, `io.open` modes,
   the required start index of `string.sub`, one nil from `next` at the end,
   numbers of 2^31 or more as string positions and `gsub` counts, `xpcall` with
   a nil handler or a handler that raises an error ("error in error handling"),
-  any value as the `env` of `loadfile`, `math.huge` as infinity, and `inf` and
-  `nan` as the text of infinities and NaN.
+  any value as the `env` of `loadfile` and its `mode`, any value as the argument
+  of `error` (`pcall`, `xpcall` and `coroutine.resume` pass the same object on)
+  and as the handler of `xpcall`, three values from `pairs` and its argument
+  check, any result of `__tostring` from `tostring`, 5.2's sort algorithm and
+  errors in `table.sort`, no result from `table.insert`, `table.sort` and
+  `print`, `__index` of a table given to `string.gsub`, the function names and
+  argument numbers in `bad argument` messages, `math.huge` as infinity, and
+  `inf` and `nan` as the text of infinities and NaN.
+- Runtime errors name the variable with Lua 5.2's text: "attempt to index field
+  'x' (a nil value)". Hosts that match on the old text need a change
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - Overload resolution: a fractional number picks a floating-point overload, an
   exact type match beats a custom converter, and derived types expose their base
   classes' static members.
@@ -90,6 +108,11 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `math.frexp` of zero, infinities and nan, `math.ldexp` with a fractional
   exponent, `math.max`/`math.min` with nan and `math.random`'s argument checks
   follow Lua 5.2.
+- `file:seek()` gives the position after what the script read, not after the
+  reader's buffer; `io.open` returns an error number as its third value;
+  `file:read("*n")` stops at the white space after a number.
+- The lexer reads `1e15+0.5` as a sum, not as one malformed number.
+- `f()()` calls the first value when `f` returns several.
 - Metamethods and C# recursion stop at 200 levels with an error, and long
   library calls (`gsub`, `string.rep`, `table.sort`) honour the interrupt limits.
 - Keys set to nil are forgotten, and hosts no longer see them.
@@ -98,6 +121,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - The `io` module works on browser WebAssembly; standard streams set after a
   script is created are used.
 - Binary dumps keep source locations.
+- What a property setter throws reaches the host, also an `ArgumentException`,
+  and `new Script()` copies `ColonOperatorClrCallbackBehaviour` from the default
+  options.
 
 ### Removed
 

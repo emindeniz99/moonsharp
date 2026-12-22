@@ -1,7 +1,7 @@
 load string	OK	1	2
 load env	OK	1	5
 load env number	OK	1	5
-load env nil explicit	OK	2	false "=e:(1,0-8): attempt to index a nil value"
+load env nil explicit	OK	2	false "=e:(1,0-8): attempt to index upvalue '_ENV' (a nil value)"
 load mode b on text	OK	2	nil "attempt to load a text chunk (mode is 'b')"
 load mode x	OK	2	nil "attempt to load a text chunk (mode is 'x')"
 load mode t on binary	OK	2	nil "attempt to load a binary chunk (mode is 't')"
@@ -32,7 +32,7 @@ _ENV local	OK	1	9
 _ENV upvalue global write	OK	2	1 nil
 _G identity	OK	2	false true
 _VERSION	OK	1	"MoonSharp 3.0.0.0"
-string.dump of C function	OK	2	false "bad argument #1 to 'dump' (function expected, got function)"
+string.dump of C function	OK	2	false "unable to dump given function"
 string.dump with upvalues	OK	2	false "function arg has upvalues other than _ENV"
 dofile missing	OK	2	false "cannot open this-file-does-not-exist.lua: No such file or directory"
 loadfile missing	OK	2	nil "cannot open this-file-does-not-exist.lua: No such file or directory"

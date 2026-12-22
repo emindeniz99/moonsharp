@@ -81,7 +81,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				return DynValue.NewTuple(
 					DynValue.False,
-					DynValue.NewString(ex.Message));
+					ex.ErrorObject ?? DynValue.NewString(ex.Message));
 			}
 		}
 
@@ -112,14 +112,14 @@ namespace MoonSharp.Interpreter.CoreLib
 				case CoroutineState.Main:
 				case CoroutineState.Running:
 					return (handle.Coroutine == running) ?
-						DynValue.NewString("running") :
-						DynValue.NewString("normal");
+						executionContext.Result("running") :
+						executionContext.Result("normal");
 				case CoroutineState.NotStarted:
 				case CoroutineState.Suspended:
 				case CoroutineState.ForceSuspended:
-					return DynValue.NewString("suspended");
+					return executionContext.Result("suspended");
 				case CoroutineState.Dead:
-					return DynValue.NewString("dead");
+					return executionContext.Result("dead");
 				default:
 					throw new InternalErrorException("Unexpected coroutine state {0}", cs);
 			}

@@ -17,14 +17,14 @@ namespace MoonSharp.Interpreter.CoreLib
 		static DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 		const double MinUnixTime = -62135596800.0 + 86400.0, MaxUnixTime = 253402300799.0 - 86400.0;
 
-		private static DynValue GetUnixTime(DateTime dateTime, DateTime? epoch = null)
+		private static double? GetUnixTime(DateTime dateTime, DateTime? epoch = null)
 		{
 			double time = (dateTime - (epoch ?? Epoch)).TotalSeconds;
 
 			if (time < 0.0)
-				return DynValue.Nil;
+				return null;
 
-			return DynValue.NewNumber(time);
+			return time;
 		}
 
 		private static DateTime FromUnixTime(double unixtime)
@@ -36,9 +36,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue clock(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			var t = GetUnixTime(DateTime.UtcNow, Time0);
-			if (t.IsNil()) return DynValue.NewNumber(0.0);
-			return t;
+			return executionContext.Result(GetUnixTime(DateTime.UtcNow, Time0) ?? 0.0);
 		}
 
 		[MoonSharpModuleMethod]
@@ -48,9 +46,9 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue t1 = args.AsType(1, "difftime", DataType.Number, true);
 
 			if (t1.IsNil())
-				return DynValue.NewNumber(t2.Number);
+				return executionContext.Result(t2.Number);
 
-			return DynValue.NewNumber(t2.Number - t1.Number);
+			return executionContext.Result(t2.Number - t1.Number);
 		}
 
 		[MoonSharpModuleMethod]
@@ -73,7 +71,8 @@ namespace MoonSharp.Interpreter.CoreLib
 				}
 			}
 
-			return GetUnixTime(date);
+			double? time = GetUnixTime(date);
+			return time.HasValue ? executionContext.Result(time.Value) : DynValue.Nil;
 		}
 
 		static DateTime? ParseTimeTable(Table t)
@@ -183,7 +182,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				return DynValue.NewTable(t);
 			}
 
-			else return DynValue.NewString(StrFTime(format, reference));
+			else return executionContext.Result(StrFTime(format, reference));
 		}
 
 		private static string StrFTime(string format, DateTime d)

@@ -424,7 +424,7 @@ math.log(1, 0)	OK	1	-0
 math.log(0, 0)	OK	1	nan
 math.log(-1, 0)	OK	1	nan
 math.log(1/0, 2)	OK	1	inf
-math.log(2, 1/0)	OK	1	nan
+math.log(2, 1/0)	OK	1	0
 math.log(0/0, 1)	OK	1	nan
 math.log(7, 0.5)	OK	1	-6321601290437677p-51
 math.log(2^53, 3)	OK	1	4706159848853526p-47
@@ -475,9 +475,9 @@ math.log(1, nil)	OK	1	0
 % "7", "3"	OK	1	1
 ^ "7", "3"	OK	1	343
 / "7", "3"	OK	1	5254199565265579p-51
-% 1, nil	ERR	"attempt to perform arithmetic on a nil value"
-^ 1, nil	ERR	"attempt to perform arithmetic on a nil value"
-/ 1, nil	ERR	"attempt to perform arithmetic on a nil value"
+% 1, nil	ERR	"attempt to perform arithmetic on local 'b' (a nil value)"
+^ 1, nil	ERR	"attempt to perform arithmetic on local 'b' (a nil value)"
+/ 1, nil	ERR	"attempt to perform arithmetic on local 'b' (a nil value)"
 max none	ERR	"bad argument #1 to 'max' (number expected, got no value)"
 min none	ERR	"bad argument #1 to 'min' (number expected, got no value)"
 max mixed nan	OK	2	3 nan

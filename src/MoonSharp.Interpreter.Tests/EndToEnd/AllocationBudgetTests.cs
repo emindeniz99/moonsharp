@@ -38,7 +38,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return (Func<long>)Delegate.CreateDelegate(typeof(Func<long>), mi);
 		}
 
-		static void SkipUnlessMeasurable()
+		internal static void SkipUnlessMeasurable()
 		{
 			bool coreClr64 = Environment.Version.Major >= 8 && IntPtr.Size == 8 && Type.GetType("Mono.Runtime") == null;
 
@@ -66,13 +66,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return ((c - b) - (b - a)) / (double)n;
 		}
 
-		static Action<long> LuaLoop(Script script, string source)
+		internal static Action<long> LuaLoop(Script script, string source)
 		{
 			DynValue fn = script.DoString(source);
 			return n => script.Call(fn, DynValue.NewNumber(n));
 		}
 
-		static void AssertBudget(string workload, Action<long> run, long n, double budget)
+		internal static void AssertBudget(string workload, Action<long> run, long n, double budget)
 		{
 			double measured = BytesPerIteration(run, n);
 
@@ -85,7 +85,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				workload, measured, budget));
 		}
 
-		static void AssertLuaBudget(string workload, string source, double budget, long n = N)
+		internal static void AssertLuaBudget(string workload, string source, double budget, long n = N)
 		{
 			SkipUnlessMeasurable();
 			AssertBudget(workload, LuaLoop(new Script(), source), n, budget);
@@ -260,9 +260,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// xpcall of a Lua function with a function as message handler gets its frame from the VM, as
 			// pcall does. The frame's handlers carry the message handler, so the VM keeps the ones it made
 			// for the handler of the last xpcall: a loop that passes the same handler allocates the
-			// (true, result) tuple, as pcall does, and the status value, which stays a new writable value
-			// for hosts here (968 bytes before).
-			AssertLuaBudget("xpcall", "local function f(x) return x end\nlocal function h(m) return m end\nreturn function(n) local s = 0 for i = 1, n do local ok, v = xpcall(f, h, i + 5000) s = s + v end return s end", 160);
+			// (true, result) tuple, as pcall does (968 bytes before).
+			AssertLuaBudget("xpcall", "local function f(x) return x end\nlocal function h(m) return m end\nreturn function(n) local s = 0 for i = 1, n do local ok, v = xpcall(f, h, i + 5000) s = s + v end return s end", 120);
 		}
 
 		[Test]
@@ -296,8 +295,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// The library reads its arguments in place: no argument array and no DynValue per string or
 			// number argument (368 bytes before), through a context and an argument view the processor
 			// reuses, and the table stores the string itself since it keeps VM values (216 bytes before,
-			// 176 with either change alone). What is left: the result string and its DynValue.
-			AssertLuaBudget("string_format", "local format = string.format\nreturn function(n) local buf, j = {}, 1 for i = 1, n do buf[j] = format('%d:%s', i, 'x') j = j + 1 if j > 64 then j = 1 end end return buf[64] end", 80);
+			// 176 with either change alone), and the result goes onto the value stack without a DynValue (80
+			// before). What is left: the result string.
+			AssertLuaBudget("string_format", "local format = string.format\nreturn function(n) local buf, j = {}, 1 for i = 1, n do buf[j] = format('%d:%s', i, 'x') j = j + 1 if j > 64 then j = 1 end end return buf[64] end", 40);
 		}
 
 		[Test]
@@ -305,8 +305,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// The string_pattern workload: find with two captures, gsub of one character, match at the end.
 			// 48,840 bytes with the KopiLua matcher, 968 with the calls' own contexts and argument views; what
-			// is left is the captures, results and their DynValues, and gsub's result string.
-			AssertLuaBudget("string_pattern", "local s = 'the quick brown fox 123 jumps over the lazy dog 4567'\nreturn function(n) local c = 0 for i = 1, n do local a, b = s:find('(%a+) (%d+)') local r, k = s:gsub('o', '0') c = c + a + k + #s:match('%d+$') end return c end", 680);
+			// is left is the captures, results and their DynValues, and gsub's result string (680 before match returned its
+			// capture without a DynValue).
+			AssertLuaBudget("string_pattern", "local s = 'the quick brown fox 123 jumps over the lazy dog 4567'\nreturn function(n) local c = 0 for i = 1, n do local a, b = s:find('(%a+) (%d+)') local r, k = s:gsub('o', '0') c = c + a + k + #s:match('%d+$') end return c end", 640);
 		}
 
 		[Test]
@@ -518,8 +519,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// A reflected method (the path without the source generator, also on IL2CPP) gives its result to
-		// the VM without a DynValue: 40 bytes less per call than before. Left in every row: reflection's
-		// object[] (24 plus 8 per parameter) and a box per number argument (24).
+		// the VM without a DynValue: 40 bytes less per call than before. Left: a box per number argument
+		// (24); reflection's object[] (24 plus 8 per parameter) serves every call after the first.
 		static void AssertMethodResultBudget(string workload, string call, double budget)
 		{
 			SkipUnlessMeasurable();
@@ -539,36 +540,36 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void AllocationBudget_LuaToCsMethodRetInt3()
 		{
-			// The object[] (48) and three boxed arguments (72), plus the box of the result (24); 184 before.
-			AssertMethodResultBudget("lua_to_cs_method_ret_int3", "o:RetInt3(1, 2, 3)", 144);
+			// Three boxed arguments (72) and the box of the result (24); 184 before.
+			AssertMethodResultBudget("lua_to_cs_method_ret_int3", "o:RetInt3(1, 2, 3)", 96);
 		}
 
 		[Test]
 		public void AllocationBudget_LuaToCsMethodRetString3()
 		{
-			// The object[] (48) and a DynValue per string argument (40 each, the argument view's); 208 before.
-			AssertMethodResultBudget("lua_to_cs_method_ret_string3", "o:RetString3('a', 'b', 'c')", 168);
+			// A string that goes to a string parameter needs no DynValue (208 before).
+			AssertMethodResultBudget("lua_to_cs_method_ret_string3", "o:RetString3('a', 'b', 'c')", NoAllocation);
 		}
 
 		[Test]
 		public void AllocationBudget_LuaToCsMethodRetClass3()
 		{
 			// As the strings, plus the UserData of the result (56); 264 before.
-			AssertMethodResultBudget("lua_to_cs_method_ret_class3", "o:RetClass3(c, c, c)", 224);
+			AssertMethodResultBudget("lua_to_cs_method_ret_class3", "o:RetClass3(c, c, c)", 56);
 		}
 
 		[Test]
 		public void AllocationBudget_LuaToCsMethodRetClass0()
 		{
-			// The empty object[] (24) and the UserData of the result (56); 120 before.
-			AssertMethodResultBudget("lua_to_cs_method_ret_class0", "o:RetClass0()", 80);
+			// The UserData of the result (56); 120 before.
+			AssertMethodResultBudget("lua_to_cs_method_ret_class0", "o:RetClass0()", 56);
 		}
 
 		[Test]
 		public void AllocationBudget_LuaToCsMethodRetStruct0()
 		{
 			// As the class, plus the box of the struct (32); 152 before.
-			AssertMethodResultBudget("lua_to_cs_method_ret_struct0", "o:RetStruct0()", 112);
+			AssertMethodResultBudget("lua_to_cs_method_ret_struct0", "o:RetStruct0()", 88);
 		}
 
 		[Test]
@@ -583,10 +584,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Script script = new Script();
 				script.Globals["obj"] = new Calc();
 				// Userdata methods read their arguments in place through a reused context and view (424 bytes
-				// before): no argument array, argument object or DynValue for obj. Left: reflection's object[]
-				// and boxes, the DynValue of i, and the DynValue of the property read. The method's result
-				// goes to the VM without one (256 before).
-				AssertBudget("clr_interop_reflection", LuaLoop(script, "return function(n) local s = 0 for i = 1, n do s = s + obj:Add(i, 2) + obj.Value end return s end"), N, 216);
+				// before): no argument array, argument object or DynValue for obj. Left: reflection's boxes.
+				// Neither the method's result nor i nor the property read needs a DynValue (256 before).
+				AssertBudget("clr_interop_reflection", LuaLoop(script, "return function(n) local s = 0 for i = 1, n do s = s + obj:Add(i, 2) + obj.Value end return s end"), N, 96);
 			}
 			finally
 			{

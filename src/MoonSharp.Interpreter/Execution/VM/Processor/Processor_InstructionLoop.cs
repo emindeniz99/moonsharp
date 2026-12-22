@@ -1621,8 +1621,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 				for (int ii = 0; ii < tcd.Args.Length; ii++)
 					m_ValueStack.Push(tcd.Args[ii]);
 
-				return Internal_ExecCall(tcd.Args.Length, instructionPtr, tcd.ErrorHandler, tcd.Continuation, false, null, tcd.ErrorHandlerBeforeUnwind,
+				int depth = m_ExecutionStack.Count;
+				int next = Internal_ExecCall(tcd.Args.Length, instructionPtr, tcd.ErrorHandler, tcd.Continuation, false, null, tcd.ErrorHandlerBeforeUnwind,
 					false, returnsToPending);
+
+				// The C# function is gone, so the call instruction does not name this callee (debug.getinfo).
+				if (tcd.Continuation == null && m_ExecutionStack.Count > depth)
+					m_ExecutionStack.Peek().Flags |= CallStackItemFlags.TailCall;
+
+				return next;
 			}
 			else if (tail.Type == DataType.YieldRequest)
 			{

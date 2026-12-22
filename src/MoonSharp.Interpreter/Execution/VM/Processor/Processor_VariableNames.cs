@@ -13,14 +13,34 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private ScriptRuntimeException NamedTypeError(string operation, DataType type, int address, int depth)
 		{
+			string kind;
+			string name = VariableName(address, depth, m_ExecutionStack.Peek().Debug_EntryPoint, out kind);
+
+			// The operands of a + b can be constants of the function in Lua, which have no name.
+			if (name == null || (kind == "constant" && operation == ArithmeticOperation && UnfusedOpCode(m_RootChunk.Code[address]) != OpCode.Neg))
+				return null;
+
+			return new ScriptRuntimeException("attempt to {0} {1} '{2}' (a {3} value)", operation, kind, name, type.ToLuaTypeString());
+		}
+
+		/// <summary>
+		/// The name of the variable, field, method or string constant that gave the operand
+		/// <paramref name="depth"/> values below the top of the stack when the instruction at
+		/// <paramref name="address"/> runs, in the function at <paramref name="entryPoint"/>, or null.
+		/// <paramref name="kind"/> is what Lua calls it: "global", "local", "method", "field", "upvalue" or
+		/// "constant".
+		/// </summary>
+		private string VariableName(int address, int depth, int entryPoint, out string kind)
+		{
 			List<Instruction> code = m_RootChunk.Code;
-			int p = FindProducer(address, depth);
+			int p = FindProducer(address, depth, entryPoint);
+
+			kind = null;
 
 			if (p < 0)
 				return null;
 
 			Instruction i = code[p];
-			string kind;
 			string name;
 
 			switch (UnfusedOpCode(i))
@@ -33,7 +53,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					// A chunk copies its _ENV upvalue to its first local (ChunkStatement).
 					kind = (name == WellKnownSymbols.ENV && i.Symbol.i_Index == 0
-						&& code[m_ExecutionStack.Peek().Debug_EntryPoint].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint) ? "upvalue" : "local";
+						&& code[entryPoint].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint) ? "upvalue" : "local";
 					break;
 				case OpCode.Upvalue:
 					name = i.Symbol.i_Name;
@@ -42,18 +62,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Literal:
 					name = StringConstant(i);
 					kind = "constant";
-
-					// The operands of a + b can be constants of the function in Lua, which have no name.
-					if (name == null || (operation == ArithmeticOperation && UnfusedOpCode(code[address]) != OpCode.Neg))
-						return null;
 					break;
 				case OpCode.Index:
 				case OpCode.IndexN:
 					bool constantKey = i.Value != null;
-					int table = FindProducer(p, constantKey ? 0 : 1);
+					int table = FindProducer(p, constantKey ? 0 : 1, entryPoint);
 					OpCode op = table < 0 ? OpCode.Invalid : UnfusedOpCode(code[table]);
 
-					int key = constantKey ? p : FindProducer(p, 0);
+					int key = constantKey ? p : FindProducer(p, 0, entryPoint);
 
 					// Lua names a key it knows, a string constant, and writes '?' for any other.
 					name = (key >= 0 && (constantKey || code[key].OpCode == OpCode.Literal) ? StringConstant(code[key]) : null) ?? "?";
@@ -69,7 +85,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return null;
 			}
 
-			return new ScriptRuntimeException("attempt to {0} {1} '{2}' (a {3} value)", operation, kind, name, type.ToLuaTypeString());
+			return name;
 		}
 
 		// Lua's MAXTAGLOOP: how many values an index operation follows through __index or __newindex.
@@ -99,7 +115,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// of the stack when the instruction at <paramref name="address"/> runs, or -1 when that is not one
 		/// instruction of the same expression: 'and' and 'or' leave the value of either operand.
 		/// </summary>
-		private int FindProducer(int address, int depth)
+		private int FindProducer(int address, int depth, int entryPoint)
 		{
 			List<Instruction> code = m_RootChunk.Code;
 			int p = address;
@@ -208,7 +224,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				depth += pops - pushes;
 			}
 
-			for (int j = p - 1; j > m_ExecutionStack.Peek().Debug_EntryPoint; j--)
+			for (int j = p - 1; j > entryPoint; j--)
 			{
 				if ((code[j].OpCode == OpCode.JtOrPop || code[j].OpCode == OpCode.JfOrPop) && code[j].NumVal > p && code[j].NumVal <= address)
 					return -1;
@@ -218,20 +234,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// The instruction whose work a fused instruction does when it takes its unfused path, or Invalid for
-		/// a fused comparison, which ends a condition.
+		/// The instruction whose work a fused instruction does when it takes its unfused path.
 		/// </summary>
 		private static OpCode UnfusedOpCode(Instruction i)
 		{
 			if (i.OpCode < OpCode.JLt)
 				return i.OpCode;
 
-			if (i.OpCode < OpCode.AddF)
-				return OpCode.Invalid;
-
 			switch (i.NumVal2 & InstructionFusion.ModeMask)
 			{
-				case InstructionFusion.RightOnStack: return UnfusedArithmetic(i.OpCode);
+				case InstructionFusion.RightOnStack:
+					switch (i.OpCode)
+					{
+						case OpCode.JLt: return OpCode.Less;
+						case OpCode.JLe: return OpCode.LessEq;
+						case OpCode.JEq:
+						case OpCode.JNe: return OpCode.Eq;
+						case OpCode.JGt:
+						case OpCode.JGe: return OpCode.Invalid; // a Swap whose operands the fusion overwrote
+						default: return UnfusedArithmetic(i.OpCode);
+					}
 				case InstructionFusion.RightConst: return OpCode.Literal;
 				default: return OpCode.Local;
 			}

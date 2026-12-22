@@ -257,5 +257,20 @@ end)(10)", 4);
 			Assert.AreEqual(3, script.DoString("local a = 1\nlocal b = 2\nreturn a + b").Number);
 			Assert.AreEqual(1, debugger.Lines.Count);
 		}
+
+		[Test]
+		public void Debugger_GetsSourceAndBytecodeOnlyWhenItAsks()
+		{
+			// Every load writes the whole bytecode out as text for a debugger that wants it (upstream #261).
+			foreach (var caps in new[] { DebuggerCaps.CanDebugSourceCode, DebuggerCaps.CanDebugByteCode })
+			{
+				var debugger = new TestDebugger() { Caps = caps };
+				Script script = ScriptWith(debugger);
+				int sources = debugger.Sources.Count, byteCodes = debugger.ByteCodeCount;
+				script.LoadString("return 1");
+				Assert.AreEqual(caps == DebuggerCaps.CanDebugSourceCode ? 1 : 0, debugger.Sources.Count - sources);
+				Assert.AreEqual(caps == DebuggerCaps.CanDebugByteCode ? 1 : 0, debugger.ByteCodeCount - byteCodes);
+			}
+		}
 	}
 }

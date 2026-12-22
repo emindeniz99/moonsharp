@@ -14,3 +14,13 @@ local t = setmetatable({}, {__pairs = function() return next end}) return select
 local t = setmetatable({}, {__pairs = function() return 1, 2, 3, 4 end}) return pcall(pairs, t)
 --@@ __ipairs result count
 local t = setmetatable({}, {__ipairs = function() return 1, 2, 3, 4 end}) return ipairs(t)
+--@@ tostring gives the first result of __tostring
+local t = setmetatable({}, {__tostring = function() return true, 2 end}) return tostring(t)
+--@@ tostring gives a table __tostring returns
+local r = {} return tostring(setmetatable({}, {__tostring = function() return r end})) == r
+--@@ tostring through pcall
+return pcall(tostring, setmetatable({}, {__tostring = function() end}))
+--@@ print takes a number from __tostring
+return (pcall(print, setmetatable({}, {__tostring = function() return 1 end})))
+--@@ print of a boolean from __tostring
+return pcall(print, setmetatable({}, {__tostring = function() return true end}))

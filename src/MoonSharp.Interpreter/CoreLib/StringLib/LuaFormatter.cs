@@ -76,13 +76,13 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		static double CheckNumber(CallbackArguments args, int arg)
 		{
 			LuaValue v = args.GetLuaValue(arg);
-			return v.Type == DataType.Number ? v.Number : args[arg].CheckType("format", DataType.Number, arg, TypeValidationFlags.AutoConvert).Number;
+			return v.Type == DataType.Number ? v.Number : args.AsType(arg, "format", DataType.Number).Number;
 		}
 
 		static string CheckString(CallbackArguments args, int arg)
 		{
 			LuaValue v = args.GetLuaValue(arg);
-			return v.Type == DataType.String ? (string)v.Object : args[arg].CheckType("format", DataType.String, arg, TypeValidationFlags.AutoConvert).String;
+			return v.Type == DataType.String ? (string)v.Object : args.AsType(arg, "format", DataType.String).String;
 		}
 
 		static bool IsDigit(char c)
@@ -119,7 +119,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				}
 
 				if (++arg >= argCount)
-					throw ScriptRuntimeException.BadArgument(arg, "format", "no value");
+					throw ScriptRuntimeException.BadArgument(args.NumberInMessage(arg), "format", "no value");
 
 				// Lua 5.2's scanformat: flags, up to two width digits, '.', up to two precision digits.
 				Spec spec = new Spec { Precision = -1 };
@@ -167,7 +167,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 						{
 							double d = CheckNumber(args, arg);
 							if (!(d >= -TwoPow63 && d < TwoPow63))
-								throw ScriptRuntimeException.BadArgument(arg, "format", "not a number in proper range");
+								throw ScriptRuntimeException.BadArgument(args.NumberInMessage(arg), "format", "not a number in proper range");
 							long l = (long)d;
 							AppendInteger(sb, l < 0 ? (ulong)(-(l + 1)) + 1 : (ulong)l, l < 0, ch, spec);
 							break;
@@ -180,7 +180,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 							double d = CheckNumber(args, arg);
 							// (-1, 2^64): what Lua 5.2's cast to an unsigned 64-bit integer keeps within one of the value.
 							if (!(d > -1 && d < TwoPow64))
-								throw ScriptRuntimeException.BadArgument(arg, "format", "not a non-negative number in proper range");
+								throw ScriptRuntimeException.BadArgument(args.NumberInMessage(arg), "format", "not a non-negative number in proper range");
 							ulong u = d < TwoPow63 ? (ulong)(long)d : (ulong)(long)(d - TwoPow63) | 0x8000000000000000UL;
 							AppendInteger(sb, u, false, ch, spec);
 							break;

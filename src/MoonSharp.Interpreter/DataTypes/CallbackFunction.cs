@@ -64,6 +64,8 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal DynValue InvokeFromProcessor(ScriptExecutionContext executionContext, IList<DynValue> args, bool isMethodCall)
 		{
+			bool colonCall = isMethodCall;
+
 			if (isMethodCall)
 			{
 				var colon = executionContext.GetScript().Options.ColonOperatorClrCallbackBehaviour;
@@ -75,7 +77,7 @@ namespace MoonSharp.Interpreter
 			}
 
 			// A callback that returns null means "no value"; the VM would dereference it.
-			return ClrCallback(executionContext, new CallbackArguments(args, isMethodCall)) ?? DynValue.Nil;
+			return ClrCallback(executionContext, new CallbackArguments(args, isMethodCall) { ColonCall = colonCall }) ?? DynValue.Nil;
 		}
 
 		/// <summary>
@@ -130,6 +132,8 @@ namespace MoonSharp.Interpreter
 		internal DynValue InvokeOnStack(ScriptExecutionContext executionContext, CallbackArguments.StackArguments args,
 			Execution.VM.ValueStack stack, int first, int count, bool isMethodCall)
 		{
+			args.ColonCall = isMethodCall;
+
 			if (isMethodCall)
 			{
 				var colon = executionContext.GetScript().Options.ColonOperatorClrCallbackBehaviour;

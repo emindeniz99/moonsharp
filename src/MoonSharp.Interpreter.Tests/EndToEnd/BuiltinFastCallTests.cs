@@ -66,7 +66,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			string[] expected = { "bad argument #1 to 'floor' (number expected, got string)", "bad argument #1 to 'floor' (number expected, got no value)",
 				"bad argument #1 to 'max' (number expected, got no value)", "bad argument #1 to 'sub' (string expected, got no value)",
 				"bad argument #1 to 'len' (string expected, got table)", "bad argument #1 to 'type' (value expected)",
-				"bad argument #1 to 'select' (number expected, got string)", "bad argument #1 to 'table.insert' (table expected, got number)",
+				"bad argument #1 to 'select' (number expected, got string)", "bad argument #1 to 'insert' (table expected, got number)",
 				"wrong number of arguments to 'insert'" };
 
 			for (int k = 0; k < calls.Length; k++)

@@ -240,7 +240,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					repl = args[2];
 					break;
 				default:
-					throw ScriptRuntimeException.BadArgument(2, "gsub", "string/function/table expected");
+					throw ScriptRuntimeException.BadArgument(args.NumberInMessage(2), "gsub", "string/function/table expected");
 			}
 
 			LuaPatterns ms = Rent(executionContext, src, p);
@@ -305,7 +305,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		static string CheckString(CallbackArguments args, int arg, string name)
 		{
 			LuaValue v = args.GetLuaValue(arg);
-			return v.Type == DataType.String ? (string)v.Object : args[arg].CheckType(name, DataType.String, arg, TypeValidationFlags.AutoConvert).String;
+			return v.Type == DataType.String ? (string)v.Object : args.AsType(arg, name, DataType.String).String;
 		}
 
 		static int OptInt(CallbackArguments args, int arg, string name, int defaultValue)
@@ -317,7 +317,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (v.Type == DataType.Nil)
 				return defaultValue;
 
-			DynValue d = args[arg].CheckType(name, DataType.Number, arg, TypeValidationFlags.AllowNil | TypeValidationFlags.AutoConvert);
+			DynValue d = args.AsType(arg, name, DataType.Number, true);
 			return d.IsNil() ? defaultValue : StringRange.ToIndex(d.Number);
 		}
 

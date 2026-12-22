@@ -163,7 +163,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue insert(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue vlist = args.AsType(0, "table.insert", DataType.Table, false);
+			DynValue vlist = args.AsType(0, "insert", DataType.Table, false);
 
 			// Lua 5.2's tinsert: the argument count, not a nil value, picks the form.
 			if (args.Count != 2 && args.Count != 3)
@@ -181,7 +181,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 
 			if (vpos.Type != DataType.Number)
-				throw ScriptRuntimeException.BadArgument(1, "table.insert", DataType.Number, vpos.Type, false);
+				throw ScriptRuntimeException.BadArgument(args.NumberInMessage(1), "insert", DataType.Number, vpos.Type, false);
 
 			int pos = ToInt(vpos.Number);
 
@@ -202,8 +202,8 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue remove(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue vlist = args.AsType(0, "table.remove", DataType.Table, false);
-			DynValue vpos = args.AsType(1, "table.remove", DataType.Number, true);
+			DynValue vlist = args.AsType(0, "remove", DataType.Table, false);
+			DynValue vpos = args.AsType(1, "remove", DataType.Number, true);
 
 			int len = GetTableLength(executionContext, vlist);
 			Table list = vlist.Table;

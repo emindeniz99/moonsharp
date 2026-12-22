@@ -24,3 +24,16 @@ return pcall(tostring, setmetatable({}, {__tostring = function() end}))
 return (pcall(print, setmetatable({}, {__tostring = function() return 1 end})))
 --@@ print of a boolean from __tostring
 return pcall(print, setmetatable({}, {__tostring = function() return true end}))
+--@@ messages name the function as called
+local t = {} local function m(f, ...) return (select(2, pcall(f, ...)):gsub("^[^ ]* ", "")) end
+return m(function() table.insert(nil, 1) end), m(function() table.remove(5) end), m(function() table.insert({}, {}, 1) end)
+--@@ messages of optional arguments
+local function m(f, ...) return (select(2, pcall(f, ...)):gsub("^[^ ]* ", "")) end
+return m(function() table.sort({}, 1) end), m(function() table.concat({}, {}) end), m(function() setmetatable({}, 1) end), m(function() debug.setmetatable({}, 1) end)
+--@@ colon calls do not count the object
+local function m(f, ...) return (select(2, pcall(f, ...)):gsub("^[^ ]* ", "")) end
+local s, t = "x", setmetatable({}, {__index = table})
+return m(function() s:rep({}) end), m(function() s:sub({}) end), m(function() s:sub(1, {}) end), m(function() s:byte({}) end), m(function() s:find({}) end), m(function() s:gsub("a", nil) end), m(function() t:concat({}) end), m(function() t:insert({}, 1) end)
+--@@ colon call of string.format
+local function m(f, ...) return (select(2, pcall(f, ...)):gsub("^[^ ]* ", "")) end
+local d = "%d" return m(function() d:format("x") end), m(function() d:format() end), m(function() d:format(2^70) end), m(function() string.format("%d", "x") end)

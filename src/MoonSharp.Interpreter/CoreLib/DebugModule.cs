@@ -97,7 +97,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue setmetatable(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			DynValue v = args[0];
-			DynValue t = args.AsType(1, "setmetatable", DataType.Table, true);
+			DynValue t = MetaTableModule.MetatableArgument(args);
 			Table m = (t.IsNil()) ? null : t.Table;
 			Script S = executionContext.GetScript();
 

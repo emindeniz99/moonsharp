@@ -192,6 +192,15 @@ namespace MoonSharp.Interpreter
 		/// </returns>
 		public DynValue LoadString(string code, Table globalTable = null, string codeFriendlyName = null)
 		{
+			return LoadString(code, globalTable, codeFriendlyName, null);
+		}
+
+		/// <summary>
+		/// <see cref="LoadString(string, Table, string)"/> with load's mode argument: null for any chunk, else a
+		/// string with a 'b' to accept a dumped chunk and a 't' to accept source text.
+		/// </summary>
+		internal DynValue LoadString(string code, Table globalTable, string codeFriendlyName, string mode)
+		{
 			this.CheckScriptOwnership(globalTable);
 
 			if (code.StartsWith(StringModule.BASE64_DUMP_HEADER))
@@ -199,8 +208,10 @@ namespace MoonSharp.Interpreter
 				code = code.Substring(StringModule.BASE64_DUMP_HEADER.Length);
 				byte[] data = Convert.FromBase64String(code);
 				using (MemoryStream ms = new MemoryStream(data))
-					return LoadStream(ms, globalTable, codeFriendlyName);
+					return LoadStream(ms, globalTable, codeFriendlyName, mode);
 			}
+
+			CheckMode(mode, "text");
 
 			string chunkName = string.Format("{0}", codeFriendlyName ?? "chunk_" + m_Sources.Count.ToString());
 
@@ -229,6 +240,18 @@ namespace MoonSharp.Interpreter
 		/// </returns>
 		public DynValue LoadStream(Stream stream, Table globalTable = null, string codeFriendlyName = null)
 		{
+			return LoadStream(stream, globalTable, codeFriendlyName, null);
+		}
+
+		// Lua 5.2's checkmode (ldo.c).
+		static void CheckMode(string mode, string kind)
+		{
+			if (mode != null && mode.IndexOf(kind[0]) < 0)
+				throw new SyntaxErrorException((Tree.Token)null, "attempt to load a {0} chunk (mode is '{1}')", kind, mode);
+		}
+
+		DynValue LoadStream(Stream stream, Table globalTable, string codeFriendlyName, string mode)
+		{
 			this.CheckScriptOwnership(globalTable);
 
 			Stream codeStream = new UndisposableStream(stream);
@@ -238,11 +261,13 @@ namespace MoonSharp.Interpreter
 				using (StreamReader sr = new StreamReader(codeStream))
 				{
 					string scriptCode = sr.ReadToEnd();
-					return LoadString(scriptCode, globalTable, codeFriendlyName);
+					return LoadString(scriptCode, globalTable, codeFriendlyName, mode);
 				}
 			}
 			else
 			{
+				CheckMode(mode, "binary");
+
 				string chunkName = string.Format("{0}", codeFriendlyName ?? "dump_" + m_Sources.Count.ToString());
 
 				SourceCode source = new SourceCode(codeFriendlyName ?? chunkName,
@@ -327,6 +352,11 @@ namespace MoonSharp.Interpreter
 		/// </returns>
 		public DynValue LoadFile(string filename, Table globalContext = null, string friendlyFilename = null)
 		{
+			return LoadFile(filename, globalContext, friendlyFilename, null);
+		}
+
+		internal DynValue LoadFile(string filename, Table globalContext, string friendlyFilename, string mode)
+		{
 			this.CheckScriptOwnership(globalContext);
 
 #pragma warning disable 618
@@ -337,18 +367,18 @@ namespace MoonSharp.Interpreter
 
 			if (code is string)
 			{
-				return LoadString((string)code, globalContext, friendlyFilename ?? filename);
+				return LoadString((string)code, globalContext, friendlyFilename ?? filename, mode);
 			}
 			else if (code is byte[])
 			{
 				using (MemoryStream ms = new MemoryStream((byte[])code))
-					return LoadStream(ms, globalContext, friendlyFilename ?? filename);
+					return LoadStream(ms, globalContext, friendlyFilename ?? filename, mode);
 			}
 			else if (code is Stream)
 			{
 				try
 				{
-					return LoadStream((Stream)code, globalContext, friendlyFilename ?? filename);
+					return LoadStream((Stream)code, globalContext, friendlyFilename ?? filename, mode);
 				}
 				finally
 				{

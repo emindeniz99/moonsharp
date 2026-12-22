@@ -37,3 +37,11 @@ return m(function() s:rep({}) end), m(function() s:sub({}) end), m(function() s:
 --@@ colon call of string.format
 local function m(f, ...) return (select(2, pcall(f, ...)):gsub("^[^ ]* ", "")) end
 local d = "%d" return m(function() d:format("x") end), m(function() d:format() end), m(function() d:format(2^70) end), m(function() string.format("%d", "x") end)
+--@@ loadfile mode
+local n = os.tmpname() local f = io.open(n, "wb") f:write("return 7") f:close()
+local r = {select("#", loadfile(n, "b")), select(2, loadfile(n, "b")), loadfile(n, "t")(), loadfile(n, "bt")(), loadfile(n)()}
+f = io.open(n, "wb") f:write(string.dump(function() return 8 end)) f:close()
+local bad, e = loadfile(n, "t") r[#r + 1] = e r[#r + 1] = loadfile(n, "b")()
+os.remove(n) return table.unpack(r)
+--@@ loadfile mode of the wrong type
+local ok, e = pcall(function() loadfile("this-file-does-not-exist", {}) end) return (e:gsub("^[^ ]* ", ""))

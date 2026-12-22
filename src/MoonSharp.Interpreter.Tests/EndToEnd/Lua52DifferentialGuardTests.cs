@@ -5,6 +5,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using MoonSharp.Interpreter.Loaders;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -165,6 +166,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				var script = new Script(CoreModules.Preset_Complete);
 				script.Options.InterruptHandler = executed => executed > InstructionLimit;
 				script.Options.DebugPrint = s => { };
+				// Unity's default loader has its own text for a missing file.
+				script.Options.ScriptLoader = new FileSystemScriptLoader();
 
 				// run.lua reads the case file and writes its lines through this io; the cases get the real one through _G.
 				var file = new Table(script);

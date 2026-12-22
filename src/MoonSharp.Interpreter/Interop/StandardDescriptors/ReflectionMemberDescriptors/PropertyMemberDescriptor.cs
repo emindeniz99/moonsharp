@@ -51,6 +51,7 @@ namespace MoonSharp.Interpreter.Interop
 		private MethodInfo m_Getter, m_Setter;
 		Func<object, object> m_OptimizedGetter = null;
 		Action<object, object> m_OptimizedSetter = null;
+		object[] m_SetterArguments;
 
 
 		/// <summary>
@@ -259,9 +260,13 @@ namespace MoonSharp.Interpreter.Interop
 			}
 			else
 			{
+				// The array of the last finished call, unless a setter that sets this property again uses it.
+				object[] args = Interlocked.Exchange(ref m_SetterArguments, null) ?? new object[1];
+				args[0] = value;
+
 				try
 				{
-					m_Setter.Invoke(IsStatic ? null : obj, new object[] { value }); // convoluted workaround for --full-aot Mono execution
+					m_Setter.Invoke(IsStatic ? null : obj, args); // convoluted workaround for --full-aot Mono execution
 				}
 				catch (TargetInvocationException ex)
 				{
@@ -271,6 +276,9 @@ namespace MoonSharp.Interpreter.Interop
 				{
 					throw ScriptRuntimeException.UserDataArgumentTypeMismatch(v.Type, PropertyInfo.PropertyType);
 				}
+
+				args[0] = null;
+				Volatile.Write(ref m_SetterArguments, args);
 			}
 		}
 

@@ -55,6 +55,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string Over(Item a, double b) { return "item double"; }
 			public string Over(Item a, string b) { return "item string"; }
 			public string Over(Item a, int b, string c) { return "three"; }
+
+			public int Depth(int n, string s, Script script)
+			{
+				if (n == 0)
+					return 0;
+
+				script.Globals["depth"] = n - 1;
+				double inner = script.DoString("return sink:Depth(depth, 'inner' .. depth)").Number;
+				return s == (n == 3 ? "outer" : "inner" + n) ? 1 + (int)inner : -100;
+			}
+
+			public string Fails(string s, bool fail) { if (fail) throw new InvalidOperationException(s); return s; }
+			public int Swap(int a, ref int b, out string c) { c = "c" + a; b = b + a; return b; }
+			public object Keep(object a, object b) { return b; }
+
+			Script m_Script;
+			public Script Nested { get { return m_Script; } set { m_Script = value; } }
+			int m_Countdown;
+			public int Countdown
+			{
+				get { return m_Countdown; }
+				set { m_Countdown = value; if (value > 0) m_Script.DoString("sink.Countdown = " + (value - 1)); }
+			}
 		}
 
 		static readonly string[] s_Methods =
@@ -263,6 +286,62 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				// The second round takes the choices the first one cached.
 				for (int i = 0; i < 2; i++)
 					Assert.AreEqual("item,string,item double,item string,three,item string", s.DoString(calls).String);
+			}
+		}
+
+		// The argument array of a finished call serves the next call of the same method.
+		[Test]
+		public void InteropArguments_CallsDoNotShareAnArray()
+		{
+			using (new RegistrySnapshot(s_Types))
+			{
+				Sink sink = new Sink();
+				Script s = NewScript(sink, InteropAccessMode.Reflection);
+
+				Assert.AreEqual(3, s.DoString("return sink:Depth(3, 'outer')").Number, "a method that calls itself");
+				Assert.AreEqual(3, s.DoString("return sink:Depth(3, 'outer')").Number);
+
+				Assert.Throws<InvalidOperationException>(() => s.DoString("sink:Fails('x', true)"));
+				Assert.AreEqual("y", s.DoString("return sink:Fails('y', false)").String, "after a call that threw");
+
+				Assert.AreEqual("5 5 c2 11 11 c1", s.DoString(@"
+					local a, b, c = sink:Swap(2, 3)
+					local d, e, f = sink:Swap(1, 10)
+					return table.concat({ a, b, c, d, e, f }, ' ')").String);
+
+				Assert.AreEqual("a:nil", s.DoString("return sink:Keep(1, 'a') .. ':' .. tostring(sink:Keep(2))").String, "no value stays from the call before");
+
+				sink.Nested = s;
+				s.DoString("sink.Countdown = 3");
+				Assert.AreEqual(0, sink.Countdown, "a setter that sets itself");
+				s.DoString("sink.Nested = nil");
+				Assert.IsNull(sink.Nested);
+			}
+		}
+
+		[Test]
+		public void InteropArguments_CallsOnTwoThreadsDoNotShareAnArray()
+		{
+			using (new RegistrySnapshot(s_Types))
+			{
+				string[] results = new string[4];
+				Script[] scripts = results.Select(_ => NewScript(new Sink(), InteropAccessMode.Reflection)).ToArray();
+
+				var threads = scripts.Select((s, i) => new System.Threading.Thread(() =>
+				{
+					results[i] = s.DoString(@"
+						local me = 'thread " + i + @"'
+						for n = 1, 20000 do
+							if sink:Keep(n, me) ~= me then return 'mixed up' end
+						end
+						return me").String;
+				})).ToArray();
+
+				foreach (var t in threads) t.Start();
+				foreach (var t in threads) t.Join();
+
+				for (int i = 0; i < results.Length; i++)
+					Assert.AreEqual("thread " + i, results[i]);
 			}
 		}
 	}

@@ -34,6 +34,7 @@ namespace MoonSharp.Interpreter.Interop
 		private Action<object, object[]> m_OptimizedAction = null;
 		private bool m_IsAction = false;
 		private bool m_IsArrayCtor = false;
+		private readonly bool m_OwnsArguments;
 
 		/// <summary>
 		/// Initializes a new instance of the <see cref="MethodMemberDescriptor"/> class.
@@ -79,7 +80,7 @@ namespace MoonSharp.Interpreter.Interop
 
 			base.Initialize(methodBase.Name, isStatic, parameters, isExtensionMethod);
 			// A subclass may override Execute and keep the context.
-			ExecuteKeepsNoContext = GetType() == typeof(MethodMemberDescriptor);
+			ExecuteKeepsNoContext = m_OwnsArguments = GetType() == typeof(MethodMemberDescriptor);
 
 			// adjust access mode
 			if (Script.GlobalOptions.Platform.IsRunningOnAOT())
@@ -208,6 +209,11 @@ namespace MoonSharp.Interpreter.Interop
 				{
 					retv = MethodInfo.InvokeUnwrapped(obj, pars);
 				}
+
+				// Reflection and the compiled adapter read the values out of the array. A subclass may have
+				// built one of its own; an out parameter is still to be read from it.
+				if (outParams == null && m_OwnsArguments)
+					ReleaseArguments(pars);
 
 				// One result that is not a DynValue already goes to the processor as a VM value, without a
 				// DynValue around it (40 bytes per call). A call from C#, or of a method that takes the

@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
 using MoonSharp.Interpreter.Interop.Converters;
@@ -157,7 +158,9 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			ParameterDescriptor[] parameters = Parameters;
 
-			object[] pars = new object[parameters.Length];
+			// The array of the last finished call, unless a call is using it: one that calls this member again,
+			// or one on another thread.
+			object[] pars = Interlocked.Exchange(ref m_FreeArguments, null) ?? new object[parameters.Length];
 
 			int j = args.IsMethodCall ? 1 : 0;
 
@@ -238,6 +241,18 @@ namespace MoonSharp.Interpreter.Interop
 			}
 
 			return pars;
+		}
+
+		private object[] m_FreeArguments;
+
+		/// <summary>
+		/// Gives an array from <see cref="BuildArgumentList"/> back for the next call. Only for a caller that
+		/// passed it to code that does not keep it, once the call and its out parameters are done with it.
+		/// </summary>
+		internal void ReleaseArguments(object[] pars)
+		{
+			Array.Clear(pars, 0, pars.Length);
+			Volatile.Write(ref m_FreeArguments, pars);
 		}
 
 		/// <summary>

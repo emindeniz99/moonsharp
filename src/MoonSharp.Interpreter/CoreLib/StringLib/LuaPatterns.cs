@@ -161,7 +161,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					}
 					else
 					{
-						result = ms.GetCaptures(s1, e);
+						result = ms.GetCaptures(executionContext, s1, e);
 					}
 
 					ms.Release();
@@ -196,7 +196,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					{
 						// An empty match moves on by one position.
 						Pos = (e == src) ? e + 1 : e;
-						DynValue result = ms.GetCaptures(src, e);
+						DynValue result = ms.GetCaptures(executionContext, src, e);
 						ms.Release();
 						return result;
 					}
@@ -399,12 +399,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		}
 
 		// Capture i of the current match, or the whole match s..e when the pattern has no captures.
-		DynValue GetCapture(int i, int s, int e)
+		LuaValue Capture(int i, int s, int e)
 		{
 			if (i >= m_Level)
 			{
 				if (i == 0)
-					return DynValue.NewString(m_Src.Substring(s, e - s));
+					return LuaValue.FromString(m_Src.Substring(s, e - s));
 				throw new ScriptRuntimeException("invalid capture index");
 			}
 
@@ -413,15 +413,20 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (l == CapUnfinished)
 				throw new ScriptRuntimeException("unfinished capture");
 			if (l == CapPosition)
-				return DynValue.NewNumber(m_CapInit[i] + 1);
+				return LuaValue.FromNumber(m_CapInit[i] + 1);
 
-			return DynValue.NewString(m_Src.Substring(m_CapInit[i], l));
+			return LuaValue.FromString(m_Src.Substring(m_CapInit[i], l));
 		}
 
-		DynValue GetCaptures(int s, int e)
+		DynValue GetCapture(int i, int s, int e)
+		{
+			return LibraryResults.NewValue(Capture(i, s, e));
+		}
+
+		DynValue GetCaptures(ScriptExecutionContext executionContext, int s, int e)
 		{
 			if (m_Level <= 1)
-				return GetCapture(0, s, e);
+				return executionContext.Result(Capture(0, s, e));
 
 			var values = new DynValue[m_Level];
 			for (int i = 0; i < m_Level; i++)

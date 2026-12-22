@@ -37,6 +37,15 @@ namespace MoonSharp.Interpreter
 		internal bool LentByProcessor;
 
 		/// <summary>
+		/// Whether the processor called one of MoonSharp's own functions with this context. False for the
+		/// context of a host callback, also when that callback passes it on to a library function.
+		/// </summary>
+		internal bool RunsLibraryFunction
+		{
+			get { return LentByProcessor && m_Callback.ReusesContext; }
+		}
+
+		/// <summary>
 		/// What <see cref="Return(double)"/> and <see cref="Return(string)"/> give the processor: the result is
 		/// in <see cref="Processor.CallResult"/>.
 		/// </summary>

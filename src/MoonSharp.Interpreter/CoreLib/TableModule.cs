@@ -252,7 +252,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 
 			if (end < start)
-				return DynValue.NewString(string.Empty);
+				return executionContext.Result(string.Empty);
 
 			StringBuilder sb = new StringBuilder();
 
@@ -276,7 +276,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			}
 
-			return DynValue.NewString(sb.ToString());
+			return executionContext.Result(sb.ToString());
 		}
 
 		//table.maxn (table)
@@ -298,7 +298,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					executionContext.LibraryWork(1024);
 			}
 
-			return DynValue.NewNumber(max);
+			return executionContext.Result(max);
 		}
 
 		private static int GetTableLength(ScriptExecutionContext executionContext, DynValue vlist)

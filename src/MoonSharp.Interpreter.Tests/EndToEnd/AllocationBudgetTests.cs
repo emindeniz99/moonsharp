@@ -38,7 +38,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return (Func<long>)Delegate.CreateDelegate(typeof(Func<long>), mi);
 		}
 
-		static void SkipUnlessMeasurable()
+		internal static void SkipUnlessMeasurable()
 		{
 			bool coreClr64 = Environment.Version.Major >= 8 && IntPtr.Size == 8 && Type.GetType("Mono.Runtime") == null;
 
@@ -85,7 +85,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				workload, measured, budget));
 		}
 
-		static void AssertLuaBudget(string workload, string source, double budget, long n = N)
+		internal static void AssertLuaBudget(string workload, string source, double budget, long n = N)
 		{
 			SkipUnlessMeasurable();
 			AssertBudget(workload, LuaLoop(new Script(), source), n, budget);
@@ -296,8 +296,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// The library reads its arguments in place: no argument array and no DynValue per string or
 			// number argument (368 bytes before), through a context and an argument view the processor
 			// reuses, and the table stores the string itself since it keeps VM values (216 bytes before,
-			// 176 with either change alone). What is left: the result string and its DynValue.
-			AssertLuaBudget("string_format", "local format = string.format\nreturn function(n) local buf, j = {}, 1 for i = 1, n do buf[j] = format('%d:%s', i, 'x') j = j + 1 if j > 64 then j = 1 end end return buf[64] end", 80);
+			// 176 with either change alone), and the result goes onto the value stack without a DynValue (80
+			// before). What is left: the result string.
+			AssertLuaBudget("string_format", "local format = string.format\nreturn function(n) local buf, j = {}, 1 for i = 1, n do buf[j] = format('%d:%s', i, 'x') j = j + 1 if j > 64 then j = 1 end end return buf[64] end", 40);
 		}
 
 		[Test]
@@ -305,8 +306,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// The string_pattern workload: find with two captures, gsub of one character, match at the end.
 			// 48,840 bytes with the KopiLua matcher, 968 with the calls' own contexts and argument views; what
-			// is left is the captures, results and their DynValues, and gsub's result string.
-			AssertLuaBudget("string_pattern", "local s = 'the quick brown fox 123 jumps over the lazy dog 4567'\nreturn function(n) local c = 0 for i = 1, n do local a, b = s:find('(%a+) (%d+)') local r, k = s:gsub('o', '0') c = c + a + k + #s:match('%d+$') end return c end", 680);
+			// is left is the captures, results and their DynValues, and gsub's result string (680 before match returned its
+			// capture without a DynValue).
+			AssertLuaBudget("string_pattern", "local s = 'the quick brown fox 123 jumps over the lazy dog 4567'\nreturn function(n) local c = 0 for i = 1, n do local a, b = s:find('(%a+) (%d+)') local r, k = s:gsub('o', '0') c = c + a + k + #s:match('%d+$') end return c end", 640);
 		}
 
 		[Test]

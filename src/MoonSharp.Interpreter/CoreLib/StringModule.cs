@@ -75,7 +75,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				sb.Append((char)(d));
 			}
 
-			return DynValue.NewString(sb.ToString());
+			return executionContext.Result(sb.ToString());
 		}
 
 
@@ -145,7 +145,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue len(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			DynValue vs = args.AsType(0, "len", DataType.String, false);
-			return DynValue.NewNumber(vs.String.Length);
+			return executionContext.Result(vs.String.Length);
 		}
 
 
@@ -180,14 +180,14 @@ namespace MoonSharp.Interpreter.CoreLib
         public static DynValue lower(ScriptExecutionContext executionContext, CallbackArguments args)
         {
             DynValue arg_s = args.AsType(0, "lower", DataType.String, false);
-            return DynValue.NewString(arg_s.String.ToLowerInvariant());
+            return executionContext.Result(arg_s.String.ToLowerInvariant());
         }
 
         [MoonSharpModuleMethod]
         public static DynValue upper(ScriptExecutionContext executionContext, CallbackArguments args)
         {
             DynValue arg_s = args.AsType(0, "upper", DataType.String, false);
-            return DynValue.NewString(arg_s.String.ToUpperInvariant());
+            return executionContext.Result(arg_s.String.ToUpperInvariant());
         }
 
         // The longest string the CLR allocates (String's own limit on 64-bit runtimes).
@@ -205,7 +205,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			// Not n >= 1 is also NaN; Lua 5.2 gives "" for an infinite count too.
 			if (!(n >= 1) || double.IsInfinity(n))
-				return DynValue.NewString("");
+				return executionContext.Result("");
 
 			// The count truncates as Lua 5.2's luaL_checkint does; the separator goes between the copies, so
 			// rep("", 3, ".") is "..".
@@ -213,7 +213,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			long length = (long)arg_s.String.Length * count + (long)(sep != null ? sep.Length : 0) * (count - 1);
 
 			if (length == 0)
-				return DynValue.NewString("");
+				return executionContext.Result("");
 
 			// Longer than a CLR string can be: an error the script can catch, not an exception that ends the host.
 			if (length > MaxStringLength)
@@ -233,7 +233,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					executionContext.LibraryWork(1024);
             }
 
-            return DynValue.NewString(result.ToString());
+            return executionContext.Result(result.ToString());
         }
 
 		[MoonSharpModuleMethod]
@@ -251,13 +251,13 @@ namespace MoonSharp.Interpreter.CoreLib
 
             if (String.IsNullOrEmpty(arg_s.String))
             {
-                return DynValue.NewString("");
+                return executionContext.Result("");
             }
 
             char[] elements = arg_s.String.ToCharArray();
             Array.Reverse(elements);
 
-            return DynValue.NewString(new String(elements));
+            return executionContext.Result(new String(elements));
         }
 
         [MoonSharpModuleMethod]
@@ -270,7 +270,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			StringRange range = StringRange.FromLuaRange(arg_i, arg_j, -1);
             string s = range.ApplyToString(arg_s.String);
 
-            return DynValue.NewString(s);
+            return executionContext.Result(s);
         }
 
 		[MoonSharpModuleMethod]
@@ -282,7 +282,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (arg_s1.IsNil() || arg_s2.IsNil())
 				return DynValue.False;
 
-			return DynValue.NewBoolean(arg_s1.String.StartsWith(arg_s2.String));
+			return executionContext.Result(arg_s1.String.StartsWith(arg_s2.String));
 		}
 
 		[MoonSharpModuleMethod]
@@ -294,7 +294,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (arg_s1.IsNil() || arg_s2.IsNil())
 				return DynValue.False;
 
-			return DynValue.NewBoolean(arg_s1.String.EndsWith(arg_s2.String));
+			return executionContext.Result(arg_s1.String.EndsWith(arg_s2.String));
 		}
 
 		[MoonSharpModuleMethod]
@@ -306,7 +306,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (arg_s1.IsNil() || arg_s2.IsNil())
 				return DynValue.False;
 
-			return DynValue.NewBoolean(arg_s1.String.Contains(arg_s2.String));
+			return executionContext.Result(arg_s1.String.Contains(arg_s2.String));
 		}
 
 	}

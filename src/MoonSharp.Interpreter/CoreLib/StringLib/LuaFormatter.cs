@@ -69,7 +69,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (sb.Capacity > 4096)
 				t_Builder = null;
 
-			return DynValue.NewString(result);
+			return executionContext.Result(result);
 		}
 
 		// Numbers and strings are read without creating a DynValue; anything else converts or fails as before.

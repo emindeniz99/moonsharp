@@ -82,24 +82,24 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 		/// <summary>Lua 5.2's b_shift: left for a positive count, right for a negative one, 0 from 32 bits on.</summary>
-		static DynValue Shift(uint r, long i)
+		static DynValue Shift(ScriptExecutionContext executionContext, uint r, long i)
 		{
 			if (i < 0)
 				r = -i >= 32 ? 0 : r >> (int)-i;
 			else
 				r = i >= 32 ? 0 : r << (int)i;
 
-			return DynValue.NewNumber(r);
+			return executionContext.Result(r);
 		}
 
-		static DynValue Rotate(uint r, int i)
+		static DynValue Rotate(ScriptExecutionContext executionContext, uint r, int i)
 		{
 			i &= 31;
 
 			if (i != 0)
 				r = (r << i) | (r >> (32 - i));
 
-			return DynValue.NewNumber(r);
+			return executionContext.Result(r);
 		}
 
 
@@ -110,7 +110,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			int width;
 			int f = FieldArgs(args, 1, "extract", out width);
 
-			return DynValue.NewNumber((r >> f) & Mask(width));
+			return executionContext.Result((r >> f) & Mask(width));
 		}
 
 
@@ -123,7 +123,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			int f = FieldArgs(args, 2, "replace", out width);
 			uint m = Mask(width);
 
-			return DynValue.NewNumber((r & ~(m << f)) | ((v & m) << f));
+			return executionContext.Result((r & ~(m << f)) | ((v & m) << f));
 		}
 
 
@@ -134,67 +134,67 @@ namespace MoonSharp.Interpreter.CoreLib
 			int i = CheckInt(args, 1, "arshift");
 
 			if (i < 0 || (r & 0x80000000u) == 0)
-				return Shift(r, -(long)i);
+				return Shift(executionContext, r, -(long)i);
 
 			// The sign bit fills from the left; the result stays an unsigned number, as in Lua 5.2.
-			return DynValue.NewNumber(i >= 32 ? 0xFFFFFFFFu : (r >> i) | ~(0xFFFFFFFFu >> i));
+			return executionContext.Result(i >= 32 ? 0xFFFFFFFFu : (r >> i) | ~(0xFFFFFFFFu >> i));
 		}
 
 
 		[MoonSharpModuleMethod]
 		public static DynValue rshift(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return Shift(CheckUnsigned(args, 0, "rshift"), -(long)CheckInt(args, 1, "rshift"));
+			return Shift(executionContext, CheckUnsigned(args, 0, "rshift"), -(long)CheckInt(args, 1, "rshift"));
 		}
 
 
 		[MoonSharpModuleMethod]
 		public static DynValue lshift(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return Shift(CheckUnsigned(args, 0, "lshift"), CheckInt(args, 1, "lshift"));
+			return Shift(executionContext, CheckUnsigned(args, 0, "lshift"), CheckInt(args, 1, "lshift"));
 		}
 
 		// With no arguments band is all ones and bor and bxor are 0, as in Lua 5.2.
 		[MoonSharpModuleMethod]
 		public static DynValue band(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return DynValue.NewNumber(Fold(args, "band", 0xFFFFFFFFu, (x, y) => x & y));
+			return executionContext.Result(Fold(args, "band", 0xFFFFFFFFu, (x, y) => x & y));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue btest(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return DynValue.NewBoolean(0 != Fold(args, "btest", 0xFFFFFFFFu, (x, y) => x & y));
+			return executionContext.Result(0 != Fold(args, "btest", 0xFFFFFFFFu, (x, y) => x & y));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue bor(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return DynValue.NewNumber(Fold(args, "bor", 0, (x, y) => x | y));
+			return executionContext.Result(Fold(args, "bor", 0, (x, y) => x | y));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue bnot(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return DynValue.NewNumber(~CheckUnsigned(args, 0, "bnot"));
+			return executionContext.Result(~CheckUnsigned(args, 0, "bnot"));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue bxor(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return DynValue.NewNumber(Fold(args, "bxor", 0, (x, y) => x ^ y));
+			return executionContext.Result(Fold(args, "bxor", 0, (x, y) => x ^ y));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue lrotate(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return Rotate(CheckUnsigned(args, 0, "lrotate"), CheckInt(args, 1, "lrotate"));
+			return Rotate(executionContext, CheckUnsigned(args, 0, "lrotate"), CheckInt(args, 1, "lrotate"));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue rrotate(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return Rotate(CheckUnsigned(args, 0, "rrotate"), -CheckInt(args, 1, "rrotate"));
+			return Rotate(executionContext, CheckUnsigned(args, 0, "rrotate"), -CheckInt(args, 1, "rrotate"));
 		}
 
 	}

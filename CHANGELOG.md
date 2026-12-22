@@ -169,6 +169,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - The `io` module works on browser WebAssembly; standard streams set after a
   script is created are used.
 - Binary dumps keep source locations.
+- Dynamic expressions (`dynamic.eval`, watches) compute `^`; it was an error.
 - What a property setter throws reaches the host, also an `ArgumentException`,
   and `new Script()` copies `ColonOperatorClrCallbackBehaviour` from the default
   options.

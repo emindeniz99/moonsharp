@@ -475,9 +475,9 @@ math.log(1, nil)	OK	1	0
 % "7", "3"	OK	1	1
 ^ "7", "3"	OK	1	343
 / "7", "3"	OK	1	5254199565265579p-51
-% 1, nil	ERR	"attempt to perform arithmetic on a nil value"
-^ 1, nil	ERR	"attempt to perform arithmetic on a nil value"
-/ 1, nil	ERR	"attempt to perform arithmetic on a nil value"
+% 1, nil	ERR	"attempt to perform arithmetic on local 'b' (a nil value)"
+^ 1, nil	ERR	"attempt to perform arithmetic on local 'b' (a nil value)"
+/ 1, nil	ERR	"attempt to perform arithmetic on local 'b' (a nil value)"
 max none	ERR	"bad argument #1 to 'max' (number expected, got no value)"
 min none	ERR	"bad argument #1 to 'min' (number expected, got no value)"
 max mixed nan	OK	2	nan nan

@@ -1,7 +1,7 @@
 load string	OK	1	2
 load env	OK	1	5
 load env number	OK	1	5
-load env nil explicit	OK	2	false "=e:(1,0-8): attempt to index a nil value"
+load env nil explicit	OK	2	false "=e:(1,0-8): attempt to index upvalue '_ENV' (a nil value)"
 load mode b on text	OK	2	nil "attempt to load a text chunk (mode is 'b')"
 load mode x	OK	2	nil "attempt to load a text chunk (mode is 'x')"
 load mode t on binary	OK	2	nil "attempt to load a binary chunk (mode is 't')"

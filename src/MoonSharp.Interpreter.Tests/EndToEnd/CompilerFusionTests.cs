@@ -242,7 +242,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local f = assert(load(src, 'cmp', 't', env))
 				local ok, r = pcall(f)
 				if ok then return tostring(r) end
-				return 'error: ' .. (tostring(r):match('%): (.*)$') or tostring(r))
+				-- The name of a local is the only part of the message that depends on the form.
+				local message = tostring(r):match('^.-%d%): (.*)$') or tostring(r)
+				return 'error: ' .. message:gsub('on local .- %(a (%a+) value%)', 'on a %1 value')
 			end
 
 			local mismatches, checked = {}, 0
@@ -410,7 +412,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local f = assert(load(src, 'arith', 't', env))
 				local ok, r = pcall(f)
 				if ok then return type(r) .. ' ' .. tostring(r) end
-				return 'error: ' .. (tostring(r):match('%): (.*)$') or tostring(r))
+				-- The name of a local is the only part of the message that depends on the form.
+				local message = tostring(r):match('^.-%d%): (.*)$') or tostring(r)
+				return 'error: ' .. message:gsub('on local .- %(a (%a+) value%)', 'on a %1 value')
 			end
 
 			local mismatches, checked = {}, 0
@@ -501,7 +505,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			var ex = Assert.Throws<ScriptRuntimeException>(() => new Script().DoString("local x = {}\nlocal y = 0\ny = x + 1", null, "arith.lua"));
 			StringAssert.StartsWith("arith.lua:(3,", ex.DecoratedMessage);
-			StringAssert.Contains("attempt to perform arithmetic on a table value", ex.Message);
+			StringAssert.Contains("attempt to perform arithmetic on local 'x' (a table value)", ex.Message);
 		}
 
 		[Test]

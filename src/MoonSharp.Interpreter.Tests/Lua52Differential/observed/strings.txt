@@ -407,7 +407,7 @@ byte count	OK	1	6
 len zeros	OK	2	4 3
 upper lower	OK	2	"ABC\200XYZ" "abc\232xyz"
 reverse	OK	1	"c\0ba"
-method on number	ERR	"attempt to index a number value"
+method on number	ERR	"attempt to index local 'n' (a number value)"
 method on literal	OK	2	"xxx" 3
 string index	OK	2	function nil
 string index number	OK	1	nil

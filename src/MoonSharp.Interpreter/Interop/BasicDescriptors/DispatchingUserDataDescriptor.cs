@@ -24,6 +24,8 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		// Bumped on every change to the member lists; memoized lookups are valid for one version.
 		private int m_MembersVersion = 0;
 
+		internal int MembersVersion { get { return m_MembersVersion; } }
+
 		// Whether a subclass overrides neither the get (PLAIN_INDEX) nor the set (PLAIN_SET_INDEX) side of
 		// the name lookup, so the lookups below may be memoized without bypassing an override. Found on
 		// first use: descriptors are also built only to be discarded by a repeated registration.
@@ -385,16 +387,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			if (v != null)
 				return v;
 
-			IMemberDescriptor desc;
-
-			if (!m_Members.TryGetValue(name, out desc))
-			{
-				FuzzySymbolMatchingBehavior flags = Script.GlobalOptions.FuzzySymbolMatching;
-				string resolved = (flags != FuzzySymbolMatchingBehavior.None) ? ResolveFuzzyName(name, flags) : null;
-
-				if (resolved == null || !m_Members.TryGetValue(resolved, out desc))
-					desc = null;
-			}
+			IMemberDescriptor desc = FindMemberFuzzy(name);
 
 			// Not a member under any spelling: the slow path also looks for extension methods.
 			if (desc == null)
@@ -411,6 +404,32 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			}
 
 			return v ?? Index(script, ud.Object, index, isDirectIndexing);
+		}
+
+		private IMemberDescriptor FindMemberFuzzy(string name)
+		{
+			IMemberDescriptor desc;
+
+			if (m_Members.TryGetValue(name, out desc))
+				return desc;
+
+			FuzzySymbolMatchingBehavior flags = Script.GlobalOptions.FuzzySymbolMatching;
+			string resolved = (flags != FuzzySymbolMatchingBehavior.None) ? ResolveFuzzyName(name, flags) : null;
+			return (resolved != null) ? m_Members.GetOrDefault(resolved) : null;
+		}
+
+		/// <summary>
+		/// For <c>obj:Method()</c>, which passes the object as the first argument: the callback that serves the
+		/// method for every object, or null when the name is not a method (or an extension method not seen yet).
+		/// </summary>
+		internal CallbackFunction FindMethodForCall(string name)
+		{
+			IMemberDescriptor desc = IsPlain(PLAIN_INDEX) ? FindMemberFuzzy(name) : null;
+
+			if (desc == null || desc.GetType() != typeof(OverloadedMethodMemberDescriptor))
+				return null;
+
+			return ((OverloadedMethodMemberDescriptor)desc).MethodCallback;
 		}
 
 		/// <summary>

@@ -122,5 +122,106 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.Less(conversion, descriptor / 2, conversion + " bytes per conversion, " + descriptor + " per descriptor");
 		}
+
+		public class Node
+		{
+			public string Name = "n";
+			public Node Child;
+			public Node GetChild() { return Child; }
+			public string GetName(string suffix) { return Name + suffix; }
+			public object Data(ScriptExecutionContext context, object set)
+			{
+				object before = context.AdditionalData;
+				context.AdditionalData = set;
+				return before;
+			}
+			public static string Shared(string s) { return "shared " + s; }
+		}
+
+		public class Other
+		{
+			public string GetName(string suffix) { return "other" + suffix; }
+		}
+
+		static Script NewNodeScript()
+		{
+			UserData.RegisterType<Node>();
+			UserData.RegisterType<Other>();
+			Script s = new Script();
+			s.Globals["a"] = new Node { Name = "a", Child = new Node { Name = "b" } };
+			s.Globals["other"] = new Other();
+			s.Globals["Node"] = UserData.CreateStatic<Node>();
+			return s;
+		}
+
+		// obj:Method() calls one callback for every object; anything else that reads the method gets one bound
+		// to its object.
+		[Test]
+		public void Interop_Members_OneCallSiteServesEveryObject()
+		{
+			using (new RegistrySnapshot(typeof(Node), typeof(Other)))
+			{
+				Script s = NewNodeScript();
+				Assert.AreEqual("a1 b1 other1 table1 a1 b2 other2 table2", s.DoString(@"
+					local t = { GetName = function(self, x) return 'table' .. x end }
+					local r = {}
+					local function add(o, x) r[#r + 1] = o:GetName(x) end
+					add(a, 1) add(a:GetChild(), 1) add(other, 1) add(t, 1)
+					r[#r + 1] = a:getName(1)
+					add(a:GetChild(), 2) add(other, 2) add(t, 2)
+					return table.concat(r, ' ')").String);
+
+				// The object is the userdata the table's __index names, and self is the table.
+				Assert.AreEqual("a1", s.DoString("local t = setmetatable({}, { __index = a }) return t:GetName(1)").String);
+				Assert.AreEqual("b1", s.DoString("local f = a:GetChild().GetName return f(1)").String);
+				Assert.AreEqual("shared 1", s.DoString("return Node:Shared(1)").String);
+				Assert.AreEqual("a1", s.DoString("local function f(...) return (...):GetName(1) end return f(a, other)").String);
+				Assert.AreEqual("a1", s.DoString("return coroutine.wrap(function() return a:GetName(1) end)()").String);
+				Assert.Throws<ScriptRuntimeException>(() => s.DoString("return Node:GetName(1)"));
+				Assert.AreEqual("a1", s.DoString("return load(string.dump(function() return a:GetName(1) end))()").String);
+			}
+		}
+
+		[Test]
+		public void Interop_Members_ACallSiteSeesChangedMembersAndFlags()
+		{
+			using (new RegistrySnapshot(typeof(Node), typeof(Other)))
+			{
+				Script s = NewNodeScript();
+				var descriptor = (StandardUserDataDescriptor)UserData.GetDescriptorForType<Node>(false);
+				DynValue call = s.DoString("return function() return a:GetName(1) end");
+				DynValue fuzzy = s.DoString("return function() return a:getName(1) end");
+				Assert.AreEqual("a1", s.Call(call).String);
+				Assert.AreEqual("a1", s.Call(fuzzy).String);
+
+				FuzzySymbolMatchingBehavior before = Script.GlobalOptions.FuzzySymbolMatching;
+				try
+				{
+					Script.GlobalOptions.FuzzySymbolMatching = FuzzySymbolMatchingBehavior.None;
+					Assert.Throws<ScriptRuntimeException>(() => s.Call(fuzzy));
+				}
+				finally
+				{
+					Script.GlobalOptions.FuzzySymbolMatching = before;
+				}
+
+				descriptor.RemoveMember("GetName");
+				Assert.Throws<ScriptRuntimeException>(() => s.Call(call));
+				descriptor.AddDynValue("GetName", s.DoString("return function(self, x) return 'lua' .. x end"));
+				Assert.AreEqual("lua1", s.Call(call).String);
+			}
+		}
+
+		[Test]
+		public void Interop_Members_AdditionalDataStaysWithItsCall()
+		{
+			using (new RegistrySnapshot(typeof(Node), typeof(Other)))
+			{
+				Script s = NewNodeScript();
+				Assert.IsTrue(s.DoString("a:Data('of a') return a:GetChild():Data('of b') == nil").Boolean);
+				// A callback the script keeps also keeps its data.
+				Assert.AreEqual("of a", s.DoString("local f = a.Data f('of a') return f()").String);
+			}
+		}
 	}
 }

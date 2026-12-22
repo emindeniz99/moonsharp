@@ -1,3 +1,5 @@
+using MoonSharp.Interpreter.Interop.BasicDescriptors;
+
 namespace MoonSharp.Interpreter.Execution.VM
 {
 	/// <summary>
@@ -37,6 +39,37 @@ namespace MoonSharp.Interpreter.Execution.VM
 		int m_Depth = -1;
 		// the entry of the key in the holder
 		int m_Entry;
+
+		// For obj:Method() on a userdata: the callback that serves the method for every object, and what the
+		// name was looked up in: the descriptor, the version of its members and the fuzzy matching flags.
+		CallbackFunction m_Method;
+		DispatchingUserDataDescriptor m_MethodDescriptor;
+		int m_MethodVersion;
+		FuzzySymbolMatchingBehavior m_MethodFuzzy;
+
+		/// <summary>
+		/// The callback of the method called on <paramref name="ud"/>, when the last call here was of an object with
+		/// the same descriptor; else null.
+		/// </summary>
+		internal CallbackFunction MethodOf(UserData ud)
+		{
+			DispatchingUserDataDescriptor d = m_MethodDescriptor;
+			return d != null && d == ud.Descriptor && d.MembersVersion == m_MethodVersion
+				&& Script.GlobalOptions.FuzzySymbolMatching == m_MethodFuzzy ? m_Method : null;
+		}
+
+		/// <summary>
+		/// Caches the callback of the method <paramref name="descriptor"/> has under the key, and returns it; null
+		/// when it has none.
+		/// </summary>
+		internal CallbackFunction LookupMethod(DispatchingUserDataDescriptor descriptor)
+		{
+			m_MethodVersion = descriptor.MembersVersion;
+			m_MethodFuzzy = Script.GlobalOptions.FuzzySymbolMatching;
+			m_Method = descriptor.FindMethodForCall(m_Key);
+			m_MethodDescriptor = (m_Method != null) ? descriptor : null;
+			return m_Method;
+		}
 
 		internal FieldCache(string key)
 		{

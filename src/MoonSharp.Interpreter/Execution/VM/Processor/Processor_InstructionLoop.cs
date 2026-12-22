@@ -2146,6 +2146,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return (h.Type == DataType.Table) ? (Table)h.Object : null;
 		}
 
+		/// <summary>
+		/// Whether the field read at <paramref name="address"/> is that of a method call, which
+		/// FunctionCallExpression compiles to Copy, IndexN, Swap, the arguments and ThisCall.
+		/// </summary>
+		private bool IsMethodCall(int address)
+		{
+			var code = m_RootChunk.Code;
+			return address > 0 && code[address - 1].OpCode == OpCode.Copy && code[address + 1].OpCode == OpCode.Swap;
+		}
+
 		private int ExecIndex(Instruction i, int instructionPtr)
 		{
 			// A field read whose cache hits replaces the table on top of the stack with the value.
@@ -2171,6 +2181,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (strings != null && fieldCache.TryGet(strings, out cached))
 					{
 						top = cached;
+						return instructionPtr;
+					}
+				}
+
+				// A method called on a userdata (obj:Method()).
+				if (top.Type == DataType.UserData)
+				{
+					CallbackFunction method = fieldCache.MethodOf((UserData)top.Object);
+
+					if (method != null)
+					{
+						top = LuaValue.FromObject(DataType.ClrFunction, method);
 						return instructionPtr;
 					}
 				}
@@ -2208,6 +2230,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					// an __index the cache does not follow: the general lookup goes on from there
 					obj = LuaValue.FromObject(DataType.Table, table);
+				}
+			}
+
+			// obj:Method() on a userdata itself, not on a table whose __index is one: the call gets obj as its
+			// first argument, so a callback bound to obj is not needed.
+			if (obj.Type == DataType.UserData && isNameIndex && IsMethodCall(instructionPtr - 1))
+			{
+				var descriptor = ((UserData)obj.Object).Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
+				FieldCache cache = i.Cache ?? (i.Cache = new FieldCache((string)idx.Object));
+				CallbackFunction method = descriptor != null ? cache.LookupMethod(descriptor) : null;
+
+				if (method != null)
+				{
+					m_ValueStack.Push(LuaValue.FromObject(DataType.ClrFunction, method));
+					return instructionPtr;
 				}
 			}
 

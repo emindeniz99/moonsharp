@@ -614,6 +614,23 @@ namespace MoonSharp.Interpreter.Interop
 			return new CallbackFunction(GetCallback(script, obj), this.Name) { UsesArgumentsOnlyDuringCall = true, ReusesContext = true };
 		}
 
+		private CallbackFunction m_MethodCallback;
+
+		/// <summary>
+		/// A callback for <c>obj:Method()</c> on any object: it takes the object from the first argument instead
+		/// of being bound to it, so a call needs no callback of its own. Only for the VM, which calls it at
+		/// once with the object it was looked up on; a script never sees it.
+		/// </summary>
+		internal CallbackFunction MethodCallback
+		{
+			get
+			{
+				return m_MethodCallback ?? (m_MethodCallback = new CallbackFunction(
+					(context, args) => PerformOverloadedCall(context.GetScript(), args.UserDataAt(0).Object, context, args), this.Name)
+					{ UsesArgumentsOnlyDuringCall = true, ReusesContext = true, ServesEveryObject = true });
+			}
+		}
+
 		/// <summary>
 		/// Gets a value indicating whether there is at least one static method in the resolution list
 		/// </summary>

@@ -102,7 +102,11 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal ScriptExecutionContext ToKeep()
 		{
-			return LentByProcessor ? new ScriptExecutionContext(m_Processor, m_Callback, CallingLocation, IsDynamicExecution, StackFrameIndex) : this;
+			if (!LentByProcessor)
+				return this;
+
+			CallbackFunction callback = m_Callback.ServesEveryObject ? new CallbackFunction(m_Callback.ClrCallback, m_Callback.Name) : m_Callback;
+			return new ScriptExecutionContext(m_Processor, callback, CallingLocation, IsDynamicExecution, StackFrameIndex);
 		}
 
 		/// <summary>

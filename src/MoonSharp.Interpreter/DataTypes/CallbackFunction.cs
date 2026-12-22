@@ -113,6 +113,13 @@ namespace MoonSharp.Interpreter
 		internal bool ReusesContext;
 
 		/// <summary>
+		/// Whether this is the callback of <c>obj:Method()</c> for every object
+		/// (<see cref="OverloadedMethodMemberDescriptor.MethodCallback"/>). A context that host code may keep then
+		/// gets a callback of its own, so its AdditionalData does not reach calls on other objects.
+		/// </summary>
+		internal bool ServesEveryObject;
+
+		/// <summary>
 		/// A MoonSharp-internal callback as a DynValue, with <see cref="ReusesContext"/> set: the callback must
 		/// not keep its context or hand it to host code (except through <see cref="ScriptExecutionContext.Call"/>,
 		/// which gives the callee a context of its own).

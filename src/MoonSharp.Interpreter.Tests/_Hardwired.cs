@@ -1521,8 +1521,7 @@ namespace MyNamespace
 
 				protected override object Invoke(MoonSharp.Interpreter.Script script, object obj, object[] pars, int argscount)
 				{
-					return new int[] {
-                            ((int)(pars[0]))};
+					return new int[((int)(pars[0]))];
 				}
 			}
 
@@ -7348,9 +7347,7 @@ namespace MyNamespace
 
 				protected override object Invoke(MoonSharp.Interpreter.Script script, object obj, object[] pars, int argscount)
 				{
-					return new int[] {
-                            ((int)(pars[0])),
-                            ((int)(pars[1]))};
+					return new int[((int)(pars[0])), ((int)(pars[1]))];
 				}
 			}
 
@@ -7366,9 +7363,7 @@ namespace MyNamespace
 
 				protected override object Invoke(MoonSharp.Interpreter.Script script, object obj, object[] pars, int argscount)
 				{
-					return new int[] {
-                            ((int)(pars[0])),
-                            ((int)(pars[1]))};
+					return new int[((int)(pars[0])), ((int)(pars[1]))];
 				}
 			}
 

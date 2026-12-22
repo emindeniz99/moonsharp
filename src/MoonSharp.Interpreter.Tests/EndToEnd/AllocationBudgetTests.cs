@@ -72,6 +72,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return n => script.Call(fn, DynValue.NewNumber(n));
 		}
 
+		// A measured call can hold an allocation that is not the loop's: CI failed on "216.0 bytes per iteration,
+		// budget 216.0", less than 200 bytes over in 4000 iterations. One more object per iteration is at least
+		// 24 bytes on 64-bit, so this hides none.
+		const double OneOffAllocations = 1;
+
 		internal static void AssertBudget(string workload, Action<long> run, long n, double budget)
 		{
 			double measured = BytesPerIteration(run, n);
@@ -80,8 +85,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			if (Environment.GetEnvironmentVariable("MOONSHARP_ALLOC_REPORT") != null)
 				Console.WriteLine("ALLOC {0}: {1:0.0} bytes per iteration, budget {2:0.0}", workload, measured, budget);
 
-			Assert.IsTrue(measured <= budget, string.Format(
-				"{0}: {1:0.0} bytes per iteration, budget {2:0.0}. If the increase is intended, raise the budget and say why in the commit.",
+			Assert.IsTrue(measured <= budget + OneOffAllocations, string.Format(
+				"{0}: {1:0.000} bytes per iteration, budget {2:0.0}. If the increase is intended, raise the budget and say why in the commit.",
 				workload, measured, budget));
 		}
 
@@ -120,17 +125,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			double basePerIter = BytesPerIteration(LuaLoop(plain, loop), N);
 			double extraPerIter = BytesPerIteration(LuaLoop(extra, loop), N);
 
-			Assert.AreEqual(IntPtr.Size * 3, extraPerIter - basePerIter, "one System.Object per iteration");
+			Assert.AreEqual(IntPtr.Size * 3, Math.Round(extraPerIter - basePerIter), "one System.Object per iteration");
 			Assert.IsNotNull(keep);
 			Assert.Throws<AssertionException>(() => AssertBudget("lua_to_cs_call1 + object", LuaLoop(extra, loop), N, basePerIter));
+		}
+
+		[Test]
+		public void AllocationBudget_OneOffAllocationIsNotAnOverrun()
+		{
+			// One object in the measured call must pass; the same object in every iteration must still fail.
+			SkipUnlessMeasurable();
+
+			object keep = null;
+			int call = 0;
+			Action<long> oneOff = n => { if (++call == 4) keep = new object(); };
+			Action<long> everyTime = n => { for (long i = 0; i < n; i++) keep = new object(); };
+
+			AssertBudget("one object in the last call", oneOff, N, 0);
+			Assert.AreEqual(4, call);
+			Assert.IsNotNull(keep);
+			Assert.Throws<AssertionException>(() => AssertBudget("one object per iteration", everyTime, N, 0));
 		}
 
 		// ---------------------------------------------------------------------------------------------
 		// Budgets. Lower a row when a change removes allocations from that workload.
 
-		// For loops that allocate nothing per iteration. Not 0: a one-off allocation in the measured
-		// calls (a stack growing, a cache filling) shows as a fraction of a byte; any per-iteration
-		// allocation is at least 24 bytes.
+		// For loops that allocate nothing per iteration; any per-iteration allocation is at least 24 bytes.
 		const double NoAllocation = 1;
 
 		[Test]

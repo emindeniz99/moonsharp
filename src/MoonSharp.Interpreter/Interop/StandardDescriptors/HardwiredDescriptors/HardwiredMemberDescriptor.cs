@@ -1,10 +1,11 @@
 ﻿using System;
+using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
 using MoonSharp.Interpreter.Interop.Converters;
 
 namespace MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors
 {
-	public abstract class HardwiredMemberDescriptor : IMemberDescriptor
+	public abstract class HardwiredMemberDescriptor : IValueMemberDescriptor
 	{
 		public Type MemberType { get; private set; }
 
@@ -28,6 +29,13 @@ namespace MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors
 			this.CheckAccess(MemberDescriptorAccess.CanRead, obj);
 			object result = GetValueImpl(script, obj);
 			return ClrToScriptConversions.ObjectToDynValue(script, result);
+		}
+
+		bool IValueMemberDescriptor.TryGetLuaValue(Script script, object obj, out LuaValue value)
+		{
+			this.CheckAccess(MemberDescriptorAccess.CanRead, obj);
+			value = ClrToScriptConversions.ObjectToLuaValue(script, GetValueImpl(script, obj));
+			return true;
 		}
 
 		public void SetValue(Script script, object obj, DynValue value)

@@ -19,6 +19,7 @@ namespace MoonSharp.Interpreter
 			this.DebugPrint = defaults.DebugPrint;
 
 			this.UseLuaErrorLocations = defaults.UseLuaErrorLocations;
+			this.ColonOperatorClrCallbackBehaviour = defaults.ColonOperatorClrCallbackBehaviour;
 			this.Stdin = defaults.Stdin;
 			this.Stdout = defaults.Stdout;
 			this.Stderr = defaults.Stderr;

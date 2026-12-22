@@ -1,9 +1,11 @@
 ﻿using System;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.Diagnostics;
+using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
 using MoonSharp.Interpreter.Interop.Converters;
 
@@ -12,7 +14,7 @@ namespace MoonSharp.Interpreter.Interop
 	/// <summary>
 	/// Class providing easier marshalling of CLR properties
 	/// </summary>
-	public class PropertyMemberDescriptor : IMemberDescriptor, IOptimizableDescriptor,
+	public class PropertyMemberDescriptor : IValueMemberDescriptor, IOptimizableDescriptor,
 		IWireableDescriptor
 	{
 		/// <summary>
@@ -50,6 +52,7 @@ namespace MoonSharp.Interpreter.Interop
 		private MethodInfo m_Getter, m_Setter;
 		Func<object, object> m_OptimizedGetter = null;
 		Action<object, object> m_OptimizedSetter = null;
+		object[] m_SetterArguments;
 
 
 		/// <summary>
@@ -143,6 +146,18 @@ namespace MoonSharp.Interpreter.Interop
 		/// <returns></returns>
 		public DynValue GetValue(Script script, object obj)
 		{
+			return ClrToScriptConversions.ObjectToDynValue(script, Read(obj));
+		}
+
+		bool IValueMemberDescriptor.TryGetLuaValue(Script script, object obj, out LuaValue value)
+		{
+			bool exact = GetType() == typeof(PropertyMemberDescriptor);
+			value = exact ? ClrToScriptConversions.ObjectToLuaValue(script, Read(obj)) : LuaValue.Nil;
+			return exact;
+		}
+
+		private object Read(object obj)
+		{
 			this.CheckAccess(MemberDescriptorAccess.CanRead, obj);
 
 			if (m_Getter == null)
@@ -151,14 +166,10 @@ namespace MoonSharp.Interpreter.Interop
 			if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedGetter == null)
 				OptimizeGetter();
 
-			object result = null;
-
 			if (m_OptimizedGetter != null)
-				result = m_OptimizedGetter(obj);
+				return m_OptimizedGetter(obj);
 			else
-				result = m_Getter.InvokeUnwrapped(IsStatic ? null : obj, null); // convoluted workaround for --full-aot Mono execution
-
-			return ClrToScriptConversions.ObjectToDynValue(script, result);
+				return m_Getter.InvokeUnwrapped(IsStatic ? null : obj, null); // convoluted workaround for --full-aot Mono execution
 		}
 
 		internal void OptimizeGetter()
@@ -234,33 +245,63 @@ namespace MoonSharp.Interpreter.Interop
 
 			object value = ScriptToClrConversions.DynValueToObjectOfType(v, this.PropertyInfo.PropertyType, null, false);
 
-			try
+			if (value is double)
+				value = NumericConversions.DoubleToType(PropertyInfo.PropertyType, (double)value);
+
+			if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedSetter == null)
+				OptimizeSetter();
+
+			// A value of the wrong type is a script error; what the setter itself throws goes to the host as it
+			// is, also when it is the exception a wrong type gives.
+			if (m_OptimizedSetter != null)
 			{
-				if (value is double)
-					value = NumericConversions.DoubleToType(PropertyInfo.PropertyType, (double)value);
-
-				if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedSetter == null)
-					OptimizeSetter();
-
-				if (m_OptimizedSetter != null)
+				try
 				{
 					m_OptimizedSetter(obj, value);
 				}
-				else
+				catch (InvalidCastException)
 				{
-					m_Setter.InvokeUnwrapped(IsStatic ? null : obj, new object[] { value }); // convoluted workaround for --full-aot Mono execution
+					if (IsPropertyValue(value))
+						throw;
+
+					throw ScriptRuntimeException.UserDataArgumentTypeMismatch(v.Type, PropertyInfo.PropertyType);
 				}
 			}
-			catch (ArgumentException)
+			else
 			{
-				// non-optimized setters fall here
-				throw ScriptRuntimeException.UserDataArgumentTypeMismatch(v.Type, PropertyInfo.PropertyType);
+				// The array of the last finished call, unless a setter that sets this property again uses it.
+				object[] args = Interlocked.Exchange(ref m_SetterArguments, null) ?? new object[1];
+				args[0] = value;
+
+				try
+				{
+					m_Setter.Invoke(IsStatic ? null : obj, args); // convoluted workaround for --full-aot Mono execution
+				}
+				catch (TargetInvocationException ex)
+				{
+					ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+				}
+				catch (ArgumentException)
+				{
+					throw ScriptRuntimeException.UserDataArgumentTypeMismatch(v.Type, PropertyInfo.PropertyType);
+				}
+
+				args[0] = null;
+				Volatile.Write(ref m_SetterArguments, args);
 			}
-			catch (InvalidCastException)
-			{
-				// optimized setters fall here
-				throw ScriptRuntimeException.UserDataArgumentTypeMismatch(v.Type, PropertyInfo.PropertyType);
-			}
+		}
+
+		// Whether the cast in the compiled setter accepts the value. A number converts to the integer type
+		// under an enum, which unboxes as the enum.
+		private bool IsPropertyValue(object value)
+		{
+			Type t = PropertyInfo.PropertyType;
+
+			if (value == null)
+				return !Framework.Do.IsValueType(t) || Nullable.GetUnderlyingType(t) != null;
+
+			return Framework.Do.IsInstanceOfType(t, value)
+				|| (Framework.Do.IsEnum(t) && Enum.GetUnderlyingType(t) == value.GetType());
 		}
 
 

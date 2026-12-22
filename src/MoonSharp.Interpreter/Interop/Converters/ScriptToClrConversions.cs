@@ -1,5 +1,6 @@
 ﻿using System;
 using MoonSharp.Interpreter.Compatibility;
+using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.Interop.Converters
 {
@@ -210,6 +211,57 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				return StringConversions.ConvertString(stringSubType, str, desiredType, value.Type);
 
 			throw ScriptRuntimeException.ConvertObjectFailed(value.Type, desiredType);
+		}
+
+		/// <summary>
+		/// The conversion of <see cref="DynValueToObjectOfNonByRefType"/> of the argument at
+		/// <paramref name="index"/>, without a <see cref="DynValue"/> for it (40 bytes) when it already has the
+		/// type or is a number for a numeric parameter. A custom converter, int64, a Nullable and everything
+		/// else take the general conversion.
+		/// </summary>
+		internal static object ArgumentToObject(CallbackArguments args, int index, Type desiredType, object defaultValue, bool isOptional)
+		{
+			LuaValue value = args.ValueAt(index);
+
+			if (Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(value.Type, desiredType) == null)
+			{
+				switch (value.Type)
+				{
+					case DataType.Number:
+						if (NumericConversions.IsNumericType(desiredType))
+						{
+							object d = NumericConversions.DoubleToType(desiredType, value.Number);
+							if (d.GetType() == desiredType)
+								return d;
+						}
+						else if (desiredType == typeof(object))
+							return value.Number;
+						break;
+					case DataType.String:
+						if (desiredType == typeof(string) || desiredType == typeof(object))
+							return value.Object;
+						break;
+					case DataType.Table:
+						if (desiredType == typeof(Table) || desiredType == typeof(object))
+							return value.Object;
+						break;
+					case DataType.Function:
+						if (desiredType == typeof(Closure) || desiredType == typeof(object))
+							return value.Object;
+						break;
+					case DataType.UserData:
+						{
+							UserData ud = (UserData)value.Object;
+
+							if (ud.Object != null && desiredType != typeof(DynValue) && Nullable.GetUnderlyingType(desiredType) == null
+								&& (desiredType == typeof(object) || ud.Descriptor.IsTypeCompatible(desiredType, ud.Object)))
+								return ud.Object;
+						}
+						break;
+				}
+			}
+
+			return DynValueToObjectOfNonByRefType(args.RawGet(index, false) ?? DynValue.Void, desiredType, defaultValue, isOptional);
 		}
 
 		/// <summary>

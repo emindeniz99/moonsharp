@@ -60,9 +60,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   allocate nothing, and `pcall` and `xpcall` of a Lua function allocate only
   their result tuple. Calls from C# with objects of registered types as arguments
   (`Script.Call` with up to four arguments, typed calls, delegates from
-  `ToDelegate`) allocate about half as much. A registered method called from
-  Lua through reflection gives its result to the VM without a `DynValue`
-  (40 bytes less per call).
+  `ToDelegate`) allocate about half as much. Methods, properties and fields
+  that Lua uses through reflection need no `DynValue` for arguments, results
+  and values read, and no argument array or callback per call: what is left is
+  a box per number and a `UserData` per object from C#.
 - Lua 5.2 semantics where MoonSharp differed: empty result lists, `and`/`or`
   results, operator precedence, multiple assignment, `%` with negative divisors,
   `>` and `>=`, `tonumber`, `math.fmod`/`modf`, `bit32`, `load`, `io.open` modes,
@@ -98,6 +99,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - The `io` module works on browser WebAssembly; standard streams set after a
   script is created are used.
 - Binary dumps keep source locations.
+- What a property setter throws reaches the host, also an `ArgumentException`,
+  and `new Script()` copies `ColonOperatorClrCallbackBehaviour` from the default
+  options.
 
 ### Removed
 

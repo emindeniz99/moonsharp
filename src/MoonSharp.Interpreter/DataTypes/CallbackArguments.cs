@@ -190,7 +190,7 @@ namespace MoonSharp.Interpreter
 		}
 
 		// The argument at index as RawGet(index, false) ?? DynValue.Void gives it, without creating a DynValue.
-		LuaValue ValueAt(int index)
+		internal LuaValue ValueAt(int index)
 		{
 			if (index >= m_Count)
 				return LuaValue.Void;

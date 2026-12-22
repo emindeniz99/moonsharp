@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using MoonSharp.Interpreter.Compatibility;
+using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop.Converters;
 
 namespace MoonSharp.Interpreter.Interop.BasicDescriptors
@@ -23,6 +24,8 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		// Bumped on every change to the member lists; memoized lookups are valid for one version.
 		private int m_MembersVersion = 0;
+
+		internal int MembersVersion { get { return m_MembersVersion; } }
 
 		// Whether a subclass overrides neither the get (PLAIN_INDEX) nor the set (PLAIN_SET_INDEX) side of
 		// the name lookup, so the lookups below may be memoized without bypassing an override. Found on
@@ -370,47 +373,73 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		}
 
 		/// <summary>
-		/// Indexes a userdata by name. A method member read again from the same userdata, as every
-		/// <c>obj:Method()</c> does, returns the bound callback kept on the userdata instead of a new one.
+		/// Indexes a userdata by name; false when it has no such member. A method member read again from the same
+		/// userdata returns the bound callback kept on the userdata instead of a new one, and a field or
+		/// property gives its value without a <see cref="DynValue"/> where it can.
 		/// </summary>
-		internal DynValue IndexUserData(Script script, UserData ud, DynValue index, bool isDirectIndexing)
+		internal bool IndexUserData(Script script, UserData ud, DynValue index, bool isDirectIndexing, out LuaValue result)
 		{
-			if (!isDirectIndexing || index.Type != DataType.String || !IsPlain(PLAIN_INDEX))
-				return Index(script, ud.Object, index, isDirectIndexing);
+			DynValue v = null;
 
-			string name = index.String;
-			int version = m_MembersVersion;
-			DynValue v = ud.FindBoundMember(script, name, version);
-
-			if (v != null)
-				return v;
-
-			IMemberDescriptor desc;
-
-			if (!m_Members.TryGetValue(name, out desc))
+			if (isDirectIndexing && index.Type == DataType.String && IsPlain(PLAIN_INDEX))
 			{
-				FuzzySymbolMatchingBehavior flags = Script.GlobalOptions.FuzzySymbolMatching;
-				string resolved = (flags != FuzzySymbolMatchingBehavior.None) ? ResolveFuzzyName(name, flags) : null;
+				string name = index.String;
+				int version = m_MembersVersion;
+				v = ud.FindBoundMember(script, name, version);
 
-				if (resolved == null || !m_Members.TryGetValue(resolved, out desc))
-					desc = null;
+				if (v == null)
+				{
+					IMemberDescriptor desc = FindMemberFuzzy(name);
+					IValueMemberDescriptor field = desc as IValueMemberDescriptor;
+
+					if (field != null && field.TryGetLuaValue(script, ud.Object, out result))
+						return true;
+
+					if (desc != null)
+						v = desc.GetValue(script, ud.Object);
+
+					// Binding an overload set to an object has no side effect and gives an equivalent callable
+					// every time; overloads and extension methods are resolved when it is called.
+					if (v != null && desc.GetType() == typeof(OverloadedMethodMemberDescriptor))
+					{
+						v = v.AsReadOnly();
+						ud.StoreBoundMember(script, name, version, v);
+					}
+				}
 			}
 
 			// Not a member under any spelling: the slow path also looks for extension methods.
-			if (desc == null)
-				return Index(script, ud.Object, index, isDirectIndexing);
+			if (v == null)
+				v = Index(script, ud.Object, index, isDirectIndexing);
 
-			v = desc.GetValue(script, ud.Object);
+			result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
+			return v != null;
+		}
 
-			// Binding an overload set to an object has no side effect and gives an equivalent callable
-			// every time; overloads and extension methods are resolved when it is called.
-			if (v != null && desc.GetType() == typeof(OverloadedMethodMemberDescriptor))
-			{
-				v = v.AsReadOnly();
-				ud.StoreBoundMember(script, name, version, v);
-			}
+		private IMemberDescriptor FindMemberFuzzy(string name)
+		{
+			IMemberDescriptor desc;
 
-			return v ?? Index(script, ud.Object, index, isDirectIndexing);
+			if (m_Members.TryGetValue(name, out desc))
+				return desc;
+
+			FuzzySymbolMatchingBehavior flags = Script.GlobalOptions.FuzzySymbolMatching;
+			string resolved = (flags != FuzzySymbolMatchingBehavior.None) ? ResolveFuzzyName(name, flags) : null;
+			return (resolved != null) ? m_Members.GetOrDefault(resolved) : null;
+		}
+
+		/// <summary>
+		/// For <c>obj:Method()</c>, which passes the object as the first argument: the callback that serves the
+		/// method for every object, or null when the name is not a method (or an extension method not seen yet).
+		/// </summary>
+		internal CallbackFunction FindMethodForCall(string name)
+		{
+			IMemberDescriptor desc = IsPlain(PLAIN_INDEX) ? FindMemberFuzzy(name) : null;
+
+			if (desc == null || desc.GetType() != typeof(OverloadedMethodMemberDescriptor))
+				return null;
+
+			return ((OverloadedMethodMemberDescriptor)desc).MethodCallback;
 		}
 
 		/// <summary>

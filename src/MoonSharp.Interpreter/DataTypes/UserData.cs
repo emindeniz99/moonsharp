@@ -299,6 +299,15 @@ namespace MoonSharp.Interpreter
 			};
 		}
 
+		// The userdata the script already has for the object, when its options keep one; else a new one.
+		internal static UserData New(object o, IUserDataDescriptor descr, Script script)
+		{
+			if (script == null || script.Options.UserDataCache == UserDataCacheMode.None || o is ValueType)
+				return New(o, descr);
+
+			return script.UserDataCache.Get(o, descr, script.Options.UserDataCache);
+		}
+
 		/// <summary>
 		/// Creates a userdata DynValue from the specified object
 		/// </summary>
@@ -316,7 +325,7 @@ namespace MoonSharp.Interpreter
 		/// that store it as a VM value: a new userdata comes back in <paramref name="created"/> and the result
 		/// is null; a named enum value or a type's static userdata comes back as the result.
 		/// </summary>
-		internal static DynValue Create(object o, out UserData created)
+		internal static DynValue Create(object o, out UserData created, Script script = null)
 		{
 			created = null;
 
@@ -338,7 +347,7 @@ namespace MoonSharp.Interpreter
 					return named;
 			}
 
-			created = New(o, descr);
+			created = New(o, descr, script);
 			return null;
 		}
 

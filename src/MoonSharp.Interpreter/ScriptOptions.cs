@@ -30,6 +30,7 @@ namespace MoonSharp.Interpreter
 			this.CheckThreadAccess = defaults.CheckThreadAccess;
 			this.ExactInt64Interop = defaults.ExactInt64Interop;
 			this.InterruptHandler = defaults.InterruptHandler;
+			this.UserDataCache = defaults.UserDataCache;
 		}
 
 		/// <summary>
@@ -120,6 +121,14 @@ namespace MoonSharp.Interpreter
 		/// 10,000 steps, with the count unchanged: their steps are not instructions.
 		/// </summary>
 		public Func<long, bool> InterruptHandler { get; set; }
+
+		/// <summary>
+		/// PROTOTYPE (docs/research/2026-12-22-userdata-identity-cache.md). Gets or sets whether objects of
+		/// registered classes converted for this script share one userdata per object instead of getting a new
+		/// one per conversion. Defaults to <see cref="UserDataCacheMode.None"/>. Set it before the first
+		/// conversion.
+		/// </summary>
+		public UserDataCacheMode UserDataCache { get; set; }
 
 	}
 }

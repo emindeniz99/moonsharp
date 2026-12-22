@@ -171,13 +171,13 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				IUserDataDescriptor descriptor = TypeDescriptorRegistry.GetDescriptorForType(objType, true, allowAutoRegistration: false);
 				if (descriptor != null)
 				{
-					created = UserData.New(obj, descriptor);
+					created = UserData.New(obj, descriptor, script);
 					return null;
 				}
 			}
 			else
 			{
-				v = UserData.Create(obj, out created);
+				v = UserData.Create(obj, out created, script);
 				if (v != null || created != null) return v;
 			}
 

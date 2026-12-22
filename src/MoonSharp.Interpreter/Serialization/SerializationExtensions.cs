@@ -86,6 +86,10 @@ namespace MoonSharp.Interpreter.Serialization
 				return "nil";
 			else if (dynValue.Type == DataType.Tuple)
 				return (dynValue.Tuple.Any() ? SerializeValue(dynValue.Tuple[0], tabs) : "nil");
+			else if (dynValue.Type == DataType.Number && double.IsNaN(dynValue.Number))
+				return "0/0";
+			else if (dynValue.Type == DataType.Number && double.IsInfinity(dynValue.Number))
+				return dynValue.Number > 0 ? "1/0" : "-1/0";
 			else if (dynValue.Type == DataType.Number)
 				return NumberFormatting.ToShortestString(dynValue.Number).Replace('E', 'e');
 			else if (dynValue.Type == DataType.Boolean)

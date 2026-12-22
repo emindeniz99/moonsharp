@@ -32,6 +32,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			new object[] { 0.1, "0.1" },
 			new object[] { -1.5, "-1.5" },
 			new object[] { 100.0, "100" },
+			new object[] { double.PositiveInfinity, "inf" },
+			new object[] { double.NegativeInfinity, "-inf" },
+			new object[] { double.NaN, "nan" },
+			new object[] { -double.NaN, "nan" },
 		};
 
 		[Test]
@@ -48,6 +52,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(expected, s.DoString("return x .. ''").String, "concatenation");
 				Assert.AreEqual(expected, DynValue.NewNumber((double)c[0]).ToString(), "DynValue.ToString");
 			}
+		}
+
+		// Scripts test for infinity with x == math.huge and start a minimum search from it.
+		[Test]
+		public void MathHuge_IsInfinity()
+		{
+			DynValue res = new Script().DoString(@"
+				return math.huge == 1/0, -math.huge == -1/0, math.huge > 1.7976931348623157e308, tostring(math.huge)");
+
+			Assert.IsTrue(res.Tuple[0].Boolean, "math.huge == 1/0");
+			Assert.IsTrue(res.Tuple[1].Boolean, "-math.huge == -1/0");
+			Assert.IsTrue(res.Tuple[2].Boolean, "above the largest finite number");
+			Assert.AreEqual("inf", res.Tuple[3].String);
+		}
+
+		// "inf" and "nan" are neither Lua numerals nor JSON: the serializers need text that reads back.
+		[Test]
+		public void Serializers_WriteInfinityAndNanAsValidText()
+		{
+			Table t = new Table(null);
+			t.Append(DynValue.NewNumber(double.PositiveInfinity));
+			t.Append(DynValue.NewNumber(double.NegativeInfinity));
+			t.Append(DynValue.NewNumber(double.NaN));
+
+			DynValue back = new Script().DoString(MoonSharp.Interpreter.Serialization.SerializationExtensions.Serialize(t, true));
+
+			Assert.AreEqual(double.PositiveInfinity, back.Table.Get(1).Number);
+			Assert.AreEqual(double.NegativeInfinity, back.Table.Get(2).Number);
+			Assert.IsTrue(double.IsNaN(back.Table.Get(3).Number));
+
+			Assert.AreEqual("[null,null,null]", MoonSharp.Interpreter.Serialization.Json.JsonTableConverter.TableToJson(t));
 		}
 
 		[Test]

@@ -1622,8 +1622,8 @@ value with `DynValue.NewBoolean` instead.
 
 ## `math` edge cases follow Lua 5.2
 
-Conformance entry 23 ([research/lua52-conformance.md](research/lua52-conformance.md)), except
-`math.huge`, which is an owner question.
+Conformance entry 23 ([research/lua52-conformance.md](research/lua52-conformance.md)). `math.huge` has
+[its own section](#mathhuge-is-infinity-and-infinities-print-as-inf).
 
 - `math.frexp(-0.0)` returns `-0, 0` (was `0, 0`); `math.frexp` of an infinity or nan returns it
   with exponent 0 (was a mantissa of magnitude 0.5-0.75 and exponent 1025).
@@ -1746,3 +1746,27 @@ environment". Leave the argument out.
 
 **Affected:** hosts that set that default and whose C# callbacks count on the
 old behaviour. Set the option on the script.
+
+## `math.huge` is infinity, and infinities print as `inf`
+
+| Script | Before | After (as Lua 5.2) |
+|---|---|---|
+| `math.huge == 1/0` | `false` | `true` |
+| `tostring(math.huge)` | `1.7976931348623157E+308` | `inf` |
+| `tostring(1/0)`, `tostring(-1/0)` | `Infinity`, `-Infinity` | `inf`, `-inf` |
+| `tostring(0/0)` | `NaN` | `nan` |
+
+The same text comes out of `..`, `string.format("%s")`, `DynValue.ToString`, `DynValue.CastToString`
+and a number passed to a C# `string` parameter. Lua 5.2 on x86-64 Linux prints `-nan` for `0/0`,
+because the C library shows the sign bit; MoonSharp prints `nan` on every processor. Finite numbers
+keep their shortest round-trip digits, as Lua 5.5 prints them too (`%.15g`, or `%.17g` when that does
+not read back).
+
+The serializers write text that reads back, or valid JSON: `Table.Serialize` writes `1/0`, `-1/0` and
+`0/0` (it wrote `Infinity` and `NaN`, which Lua reads as nil globals), and `json.serialize` writes
+`null` (it wrote `Infinity` and `NaN`, which no JSON parser accepts). A JSON result of a host in
+`src/Hosting` still raises an `output` error for these values, and now for `math.huge` too.
+
+**Affected:** scripts and hosts that compare with the texts `Infinity` or `NaN`, that parse them with
+`double.Parse`, or that serialize `math.huge` as a finite number. Use `1.7976931348623157e308` where
+you need the largest finite number.

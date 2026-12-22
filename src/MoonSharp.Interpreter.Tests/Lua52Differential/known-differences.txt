@@ -278,9 +278,5 @@ tables	sort with nil hole	OK	3	3 nil 1
 tables	sort bad comparator type	ERR	"bad argument #2 to 'sort' (nil or function expected, got number)"
 tables	sort calls per element	OK	3	false 1 100
 tables	sort returns nothing	OK	1	1
-tables	pairs result count	OK	1	2
-tables	pairs __pairs result count	OK	1	5
-tables	pairs non-table	OK	2	function 5
-tables	ipairs non-table	OK	3	function nil 0
 tostring	tostring __tostring table	ERR	"'tostring' must return a string"
 tostring	tostring __tostring nil	OK	0	

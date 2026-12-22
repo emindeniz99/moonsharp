@@ -21,9 +21,8 @@ namespace MoonSharp.Interpreter.CoreLib
 		{
 			DynValue table = args[0];
 
-			DynValue meta = executionContext.GetMetamethodTailCall(table, "__ipairs", args.GetArray());
-
-			return meta ?? DynValue.NewTuple(CallbackFunction.NewInternal(__next_i), table, DynValue.NewNumber(0));
+			return CallMetamethod(executionContext, table, "__ipairs")
+				?? DynValue.NewTuple(CallbackFunction.NewInternal(__next_i), table.CheckType("ipairs", DataType.Table, 0), DynValue.NewNumber(0));
 		}
 
 		// pairs (t)
@@ -38,9 +37,24 @@ namespace MoonSharp.Interpreter.CoreLib
 		{
 			DynValue table = args[0];
 
-			DynValue meta = executionContext.GetMetamethodTailCall(table, "__pairs", args.GetArray());
+			return CallMetamethod(executionContext, table, "__pairs")
+				?? DynValue.NewTuple(CallbackFunction.NewInternal(next), table.CheckType("pairs", DataType.Table, 0), DynValue.Nil);
+		}
 
-			return meta ?? DynValue.NewTuple(CallbackFunction.NewInternal(next), table);
+		static readonly CallbackFunction s_FirstThree = new CallbackFunction(
+			(executionContext, args) => DynValue.NewTuple(args[0], args[1], args[2]), "pairs");
+
+		/// <summary>
+		/// The call of the metamethod with the table, cut or filled to three results, or null without one.
+		/// </summary>
+		private static DynValue CallMetamethod(ScriptExecutionContext executionContext, DynValue table, string metamethod)
+		{
+			DynValue meta = executionContext.GetMetamethod(table, metamethod);
+
+			if (meta == null)
+				return null;
+
+			return DynValue.NewTailCallReq(new TailCallData() { Function = meta, Args = new[] { table }, Continuation = s_FirstThree });
 		}
 
 		// next (table [, index])

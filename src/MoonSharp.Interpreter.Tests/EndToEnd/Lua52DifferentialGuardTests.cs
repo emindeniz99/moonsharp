@@ -22,8 +22,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		static readonly string[] CaseFiles =
 		{
-			"bit32", "coroutines", "errors", "format", "hostcrash", "load", "math", "metamethods", "misc", "select",
-			"strings", "syntax", "tables", "tonumber", "tostring",
+			"bit32", "coroutines", "errors", "format", "hostcrash", "library", "load", "math", "metamethods", "misc",
+			"select", "strings", "syntax", "tables", "tonumber", "tostring",
 		};
 
 		/// <summary>

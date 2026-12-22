@@ -8,6 +8,8 @@ source "$REPO_ROOT/tools/upm/upm-common.sh"
 CORE_SRC_DIR="$REPO_ROOT/src/MoonSharp.Interpreter"
 CORE_OUT_DIR="$REPO_ROOT/.upm-staging/org.moonsharp.moonsharp"
 
+IMPORTER_SRC_DIR="$REPO_ROOT/src/MoonSharp.UnityImporter"
+
 DEBUG_SRC_DIR="$REPO_ROOT/src/MoonSharp.VsCodeDebugger"
 DEBUG_OUT_DIR="$REPO_ROOT/.upm-staging/org.moonsharp.debugger.vscode"
 
@@ -16,6 +18,7 @@ stage_core_package() {
   mkdir -p "$CORE_OUT_DIR/Runtime"
 
   upm_rsync_filtered "$CORE_SRC_DIR" "$CORE_OUT_DIR/Runtime"
+  upm_rsync_filtered "$IMPORTER_SRC_DIR" "$CORE_OUT_DIR/Editor"
 
   # The trimming descriptor embedded in the .NET assembly doubles as Unity's link.xml, so
   # IL2CPP stripping keeps the reflection-registered standard library (one file, no drift).

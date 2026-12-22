@@ -1,0 +1,16 @@
+{
+  "name": "MoonSharp.UnityImporter",
+  "rootNamespace": "MoonSharp.UnityImporter",
+  "references": [],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

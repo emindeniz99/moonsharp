@@ -2285,14 +2285,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					LuaValue v;
 
-					if (cache.TryGet(table, out v) || cache.Lookup(table, out table, out v))
+					if (cache.TryGet(table, out v))
 					{
 						m_ValueStack.Push(v);
 						return instructionPtr;
 					}
-
-					// an __index the cache does not follow: the general lookup goes on from there
-					obj = LuaValue.FromObject(DataType.Table, table);
 				}
 			}
 

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      Runs the .lua importer of the Unity package (src/MoonSharp.UnityImporter) without Unity,
+      against the few Unity types in UnityStub.cs, and loads the result with UnityAssetsScriptLoader.
+      That loader looks its types up by name in the assembly UnityEngine, so this program has that name.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <AssemblyName>UnityEngine</AssemblyName>
+        <RootNamespace>MoonSharp.UnityImporterCheck</RootNamespace>
+        <LangVersion>9.0</LangVersion>
+        <IsPackable>false</IsPackable>
+        <DefineConstants Condition="'$(NoLuaImporter)' == 'true'">$(DefineConstants);MOONSHARP_NO_LUA_IMPORTER</DefineConstants>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="..\..\MoonSharp.UnityImporter\LuaImporter.cs" />
+        <ProjectReference Include="..\..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />
+    </ItemGroup>
+
+</Project>

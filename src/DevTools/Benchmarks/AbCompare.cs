@@ -43,7 +43,7 @@ namespace MoonSharp.Benchmarks
 		{
 			if (args.Length < 2)
 			{
-				Console.Error.WriteLine("usage: ab <A/MoonSharp.Interpreter.dll> <B/MoonSharp.Interpreter.dll> [rounds] [tables|tablemem]");
+				Console.Error.WriteLine("usage: ab <A/MoonSharp.Interpreter.dll> <B/MoonSharp.Interpreter.dll> [rounds] [tables|tablemem|sites]");
 				return 2;
 			}
 
@@ -56,7 +56,9 @@ namespace MoonSharp.Benchmarks
 				return TableWorkloads.RetainedBytes(builds.Select(b => (Func<string, object>)b.Run).ToArray(),
 					builds.Select(b => (Func<object, object[], object>)b.Invoke).ToArray());
 
-			var workloads = (set == "tables") ? TableWorkloads.Cases.Select(c => new Workload
+			var cases = (set == "tables") ? TableWorkloads.Cases : (set == "sites") ? SiteWorkloads.Cases : null;
+
+			var workloads = (cases != null) ? cases.Select(c => new Workload
 			{
 				Name = c.Name,
 				Iterations = 3,
@@ -102,6 +104,8 @@ namespace MoonSharp.Benchmarks
 				CallWorkload("Gmatch", Workloads.Gmatch, 500, 20, 500),
 				CallWorkload("GsubCapture", Workloads.GsubCapture, 400, 50, 400),
 				CallWorkload("CallsVarArgs", Workloads.CallsVarArgs, 2000, 50, 2000),
+				CallWorkload("Random", Workloads.Random, 10000, 20, 10000),
+				CallWorkload("RandomRange", Workloads.RandomRange, 10000, 20, 10000),
 			};
 
 			Console.WriteLine("A: {0}", Path.GetFullPath(args[0]));

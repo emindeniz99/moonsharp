@@ -101,5 +101,14 @@ local function f(a, ...) local b, c = ... return a + b + c end
 local function g(...) return select('#', ...) + math.max(...) end
 local function h(...) return g(...) end
 return function(n) local s = 0 for i = 1, n do s = s + f(i, 2, 3) + h(i, 2, 3) end return s end";
+
+		// One math.random call per iteration.
+		public const string Random = @"
+local random = math.random
+return function(n) local s = 0 for i = 1, n do s = s + random() end return s end";
+
+		public const string RandomRange = @"
+local random = math.random
+return function(n) local s = 0 for i = 1, n do s = s + random(1, 100) end return s end";
 	}
 }

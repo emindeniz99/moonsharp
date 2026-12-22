@@ -88,6 +88,8 @@ namespace DotNetCoreTestRunner
 			// The same for ILLink.Substitutions.xml, and NativeAOT keeps no reflection metadata for the
 			// private methods it checks.
 			"Substitutions_StubOnlyMembersThatExist",
+			// It sets the generator's private state by reflection. The sequence tests beside it run everywhere.
+			"MathRandom_GeneratorMatchesReferenceImplementation",
 
 			//"RegCollGen_List_ExtMeth_Last",
 			//"VInterop_NIntPropertySetter_None",

@@ -58,8 +58,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_Block.Compile(bc);
 
 			bc.PopSourceRef();
-			bc.Emit_Debug("..end");
 			bc.PushSourceRef(m_End);
+			bc.Emit_Debug("..end");
 	
 			bc.Emit_Leave(m_StackFrame);
 			bc.Emit_Jump(OpCode.Jump, start);

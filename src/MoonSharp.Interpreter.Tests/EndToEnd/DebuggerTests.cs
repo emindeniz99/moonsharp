@@ -109,6 +109,22 @@ return a + b"));
 		}
 
 		[Test]
+		public void Debugger_StepOver_NestedBlocksDoNotGoBackToTheOuterLine()
+		{
+			// The jumps that end the inner blocks had the line of the block around them.
+			Assert.AreEqual("1,2,3,4,5,6,7,8,4,5,6,7,8,4,9,10", Lines(DebuggerAction.ActionType.StepOver, ByLine, @"local n = 0
+if n == 0 then
+	n = 1
+	while n < 3 do
+		if n > 0 then
+			n = n + 1
+		end
+	end
+end
+return n"));
+		}
+
+		[Test]
 		public void Debugger_BreakpointIsHitOncePerExecutionOfItsLine()
 		{
 			var debugger = new TestDebugger();
@@ -140,6 +156,25 @@ return a + b"));
 			debugger.Run(script, "local function f()\n\treturn 1\nend\nlocal x = f()\nreturn x", 2);
 			Assert.AreEqual(1, asked);
 			Assert.AreEqual("4,5", string.Join(",", debugger.Lines.Select(l => l.ToString()).ToArray()));
+		}
+
+		[Test]
+		public void Debugger_PausesALoopMadeWithGoto()
+		{
+			int polls = 0;
+			var debugger = new TestDebugger();
+			Script script = ScriptWith(debugger);
+			debugger.PauseRequested = () => ++polls > 100;
+			debugger.OnStop = () =>
+			{
+				if (debugger.Lines.Count > 1)
+					script.Globals["stop"] = true;
+
+				polls = 0;
+				return DebuggerAction.ActionType.Run;
+			};
+			script.DoString("local a = 1\n::again::\nif stop then return end\ngoto again");
+			Assert.Greater(debugger.Lines.Count, 1);
 		}
 
 		[Test]

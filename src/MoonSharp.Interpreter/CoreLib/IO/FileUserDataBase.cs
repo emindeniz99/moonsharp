@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using MoonSharp.Interpreter.Compatibility;
 
@@ -207,7 +206,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 			double d;
 
-			if (double.TryParse(chr, NumberStyles.Float, CultureInfo.InvariantCulture, out d))
+			if (BasicModule.TryParseLuaNumber(chr, out d))
 			{
 				return d;
 			}

@@ -12,95 +12,11 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			string txt = T.Text;
 			double res;
-			if (!double.TryParse(txt, NumberStyles.Float, CultureInfo.InvariantCulture, out res))
+			if (!CoreLib.BasicModule.TryParseLuaNumber(txt, out res))
 				throw new SyntaxErrorException(T, "malformed number near '{0}'", txt);
 
 			return res;
 		}
-
-		public static double ParseHexInteger(Token T)
-		{
-			string txt = T.Text;
-			if ((txt.Length < 2) || (txt[0] != '0' && (char.ToUpper(txt[1]) != 'X')))
-				throw new InternalErrorException("hex numbers must start with '0x' near '{0}'.", txt);
-
-			ulong res;
-
-			if (!ulong.TryParse(txt.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out res))
-				throw new SyntaxErrorException(T, "malformed number near '{0}'", txt);
-
-			return (double)res;
-		}
-
-		public static string ReadHexProgressive(string s, ref double d, out int digits)
-		{
-			digits = 0;
-
-			for (int i = 0; i < s.Length; i++)
-			{
-				char c = s[i];
-
-				if (LexerUtils.CharIsHexDigit(c))
-				{
-					int v = LexerUtils.HexDigit2Value(c);
-					d *= 16.0;
-					d += v;
-					++digits;
-				}
-				else
-				{
-					return s.Substring(i);
-				}
-			}
-
-			return string.Empty;
-		}
-
-		public static double ParseHexFloat(Token T)
-		{
-			string s = T.Text;
-
-			try
-			{
-				if ((s.Length < 2) || (s[0] != '0' && (char.ToUpper(s[1]) != 'X')))
-					throw new InternalErrorException("hex float must start with '0x' near '{0}'", s);
-
-				s = s.Substring(2);
-
-				double value = 0.0;
-				int dummy, exp = 0;
-
-				s = ReadHexProgressive(s, ref value, out dummy);
-
-				if (s.Length > 0 && s[0] == '.')
-				{
-					s = s.Substring(1);
-					s = ReadHexProgressive(s, ref value, out exp);
-				}
-
-				exp *= -4;
-
-				if (s.Length > 0 && char.ToUpper(s[0]) == 'P')
-				{
-					if (s.Length == 1)
-						throw new SyntaxErrorException(T, "invalid hex float format near '{0}'", s);
-
-					s = s.Substring(s[1] == '+' ? 2 : 1);
-
-					int exp1 = int.Parse(s, CultureInfo.InvariantCulture);
-
-					exp += exp1;
-				}
-
-				double result = value * Math.Pow(2, exp);
-				return result;
-			}
-			catch (FormatException)
-			{
-				throw new SyntaxErrorException(T, "malformed number near '{0}'", s);
-			}
-		}
-
 
 		public static int HexDigit2Value(char c)
 		{

@@ -454,6 +454,11 @@ fraction and `p` exponent), an optional sign and surrounding whitespace.
 print(tonumber("0x23"), tonumber("1,000"))   -- before: nil 1000   now: 35 nil
 ```
 
+A numeral that is too large is infinity on every runtime, as a literal too. Unity,
+Mono and .NET Framework gave `nil` for `tonumber("1e999")` and a syntax error for
+the literal `1e999`. **Affected:** a script that reads numbers from outside and
+relied on `nil` for one that is too large should compare it with `math.huge`.
+
 Strings that arithmetic and the library functions turn into numbers
 (`DynValue.CastToNumber`) follow the same rules: `"0x10" + 1` is 17,
 and `"1,000" + 1` is an error where it was 1001. Affected: scripts that

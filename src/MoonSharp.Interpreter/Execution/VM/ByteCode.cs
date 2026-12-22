@@ -136,6 +136,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return c;
 		}
 
+		/// <summary>
+		/// With ScriptOptions.UseLuaErrorLocations, gives an instruction the line that Lua gives it.
+		/// Instructions have the location of their statement, whose first line is not the line of an error in a
+		/// statement over several lines.
+		/// </summary>
+		internal void SetLuaLine(Instruction instruction, int line)
+		{
+			SourceRef statement = instruction.SourceCodeRef;
+
+			if (Script.Options.UseLuaErrorLocations && statement != null && statement.FromLine != line)
+				instruction.SourceCodeRef = new SourceRef(statement.SourceIdx, 0, 0, line, line, false).SetNoBreakPoint();
+		}
+
 		public Instruction Emit_Nop(string comment)
 		{
 			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Nop, Name = comment });

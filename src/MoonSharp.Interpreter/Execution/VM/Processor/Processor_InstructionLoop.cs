@@ -550,10 +550,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (m_CanYield)
 					return yieldRequest;
-				else if (this.State == CoroutineState.Main)
-					throw ScriptRuntimeException.CannotYieldMain();
-				else
-					throw ScriptRuntimeException.CannotYield();
+
+				ScriptRuntimeException cannotYield = this.State == CoroutineState.Main
+					? ScriptRuntimeException.CannotYieldMain() : ScriptRuntimeException.CannotYield();
+
+				// Lua raises it in coroutine.yield, a C function, without a position.
+				cannotYield.DoNotDecorateMessage = m_Script.Options.UseLuaErrorLocations;
+				throw cannotYield;
 
 			}
 			catch (InterpreterException ex)

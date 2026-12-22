@@ -251,5 +251,67 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			LikeLua("nil | c:1: reader function must return a string", "return load(function() return {} end)");
 			Assert.AreEqual("nil | c:(1,0-37): reader function must return a string", Run("return load(function() return {} end)", false));
 		}
+
+		[Test]
+		public void LuaLocations_ChunkNames()
+		{
+			LikeLua("false | name:1: x", "return pcall(load(\"error('x')\", '=name'))");
+			LikeLua("false | dir/f.lua:1: x", "return pcall(load(\"error('x')\", '@dir/f.lua'))");
+			LikeLua("nil | f.lua:2: unexpected symbol near '='", "return load('x =\\n =', '@f.lua')");
+			LikeLua("false | [string \"name\"]:1: x", "return pcall(load(\"error('x')\", 'name'))");
+			LikeLua("false | [string \"error('x')\"]:1: x", "return pcall(load(\"error('x')\"))");
+			LikeLua("nil | [string \"x = = 1...\"]:1: unexpected symbol near '='", "return load('x = = 1\\ny = 2')");
+			LikeLua("nil | [string \"x = = '" + new string('-', 38) + "...\"]:1: unexpected symbol near '='", "return load(\"x = = '\" .. ('-'):rep(38) .. \"'\")");
+			LikeLua("false | (load):1: x", "return pcall(load((function() local n = 0 return function() n = n + 1 return n == 1 and \"error('x')\" or nil end end)()))");
+
+			Assert.AreEqual("false | =name:(1,5-10): x", Run("return pcall(load(\"error('x')\", '=name'))", false));
+			Assert.AreEqual("false | =(load):(1,5-10): x", Run("return pcall(load(\"error('x')\"))", false));
+		}
+
+		[Test]
+		public void LuaLocations_DumpedCodeWithoutAName()
+		{
+			Assert.AreEqual("false | (load):1: x", Run("return pcall(load(string.dump(load(\"error('x')\"))))", true));
+		}
+
+		// A name the host gives is shown as it is.
+		[Test]
+		public void LuaLocations_HostChunkNames()
+		{
+			foreach (string[] name in new[] { new[] { "main.lua", "main.lua" }, new[] { "=main", "main" }, new[] { "@main.lua", "main.lua" } })
+			{
+				var script = new Script(CoreModules.Preset_Complete);
+				script.Options.UseLuaErrorLocations = true;
+				Assert.AreEqual(name[1] + ":2: x", Assert.Throws<ScriptRuntimeException>(() => script.DoString("\nerror('x')", null, name[0])).DecoratedMessage);
+				Assert.AreEqual(name[1] + ":2: unexpected symbol near '='", Assert.Throws<SyntaxErrorException>(() => script.DoString("\nx = =", null, name[0])).DecoratedMessage);
+			}
+		}
+
+		[Test]
+		public void LuaLocations_LineInsideAStatementOverSeveralLines()
+		{
+			LikeLua("false | c:3: x", "return pcall(function() print(\n 1,\n error('x')) end)");
+			LikeLua("false | c:3: attempt to perform arithmetic on a nil value", "return pcall(function() local t = {\n a = 1,\n b = nil + 1 } end)");
+			LikeLua("false | c:3: attempt to perform arithmetic on local 'x' (a nil value)", "return pcall(function() local x\n local y = x\n + 1 end)");
+			LikeLua("false | c:2: attempt to concatenate a table value", "return pcall(function() local x = 'a'\n .. {}\n end)");
+			LikeLua("false | c:3: attempt to index field 'b' (a nil value)", "return pcall(function() local a = {} local x = a\n .b\n .c end)");
+			LikeLua("false | c:4: attempt to index field 'b' (a nil value)", "return pcall(function() local a = {}\n a.b.c = {\n 1\n } end)");
+			LikeLua("false | c:2: attempt to call method 'g' (a nil value)", "return pcall(function() local a = {}\n a:g(\n 1) end)");
+			LikeLua("false | c:3: attempt to get length of a number value", "return pcall(function() return 1,\n 2,\n #5 end)");
+			LikeLua("false | 2", "return false, 1 and\n debug.getinfo(1, 'l').currentline");
+			LikeLua("nil | c:3", "local f, e = load('x = [[a\\n\\n', '=c') return f, e:match('^c:%d+')");
+
+			Assert.AreEqual("false | c:(1,29-3,12): x", Run("return pcall(function() print(\n 1,\n error('x')) end)", false));
+		}
+
+		[Test]
+		public void LuaLocations_ACSharpFunctionHasNoPosition()
+		{
+			LikeLua("false | x", "return pcall(function() error('x', 2) end)");
+			LikeLua("false | x", "return pcall(function() table.sort({ 2, 1 }, function() error('x', 2) end) end)");
+			LikeLua("false | attempt to yield from outside a coroutine", "return pcall(coroutine.yield)");
+
+			Assert.AreEqual("false | [clr]: x", Run("return pcall(function() error('x', 2) end)", false));
+		}
 	}
 }

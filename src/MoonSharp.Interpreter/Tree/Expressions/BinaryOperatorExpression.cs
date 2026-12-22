@@ -37,6 +37,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			public Expression Expr;
 			public Operator Op;
+			public int Line;
 			public Node Prev;
 			public Node Next;
 		}
@@ -73,7 +74,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		public static void AddOperatorToChain(object chain, Token op)
 		{
 			LinkedList list = (LinkedList)chain;
-			Node node = new Node() { Op = ParseBinaryOperator(op) };
+			Node node = new Node() { Op = ParseBinaryOperator(op), Line = op.FromLine };
 			AddNode(list, node);
 		}
 
@@ -82,9 +83,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			return CreateSubTree((LinkedList)chain, lcontext);
 		}
 
-		public static Expression CreatePowerExpression(Expression op1, Expression op2, ScriptLoadingContext lcontext)
+		public static Expression CreatePowerExpression(Expression op1, Expression op2, int line, ScriptLoadingContext lcontext)
 		{
-			return new BinaryOperatorExpression(op1, op2, Operator.Power, lcontext);
+			return new BinaryOperatorExpression(op1, op2, Operator.Power, line, lcontext);
 		}
 
 
@@ -153,7 +154,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				if ((o & operatorsToFind) != 0)
 				{
 					N.Op = Operator.NotAnOperator;
-					N.Expr = new BinaryOperatorExpression(N.Prev.Expr, N.Next.Expr, o, lcontext);
+					N.Expr = new BinaryOperatorExpression(N.Prev.Expr, N.Next.Expr, o, N.Line, lcontext);
 					N.Prev = N.Prev.Prev;
 					N.Next = N.Next.Next;
 
@@ -184,7 +185,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				if ((o & operatorsToFind) != 0)
 				{
 					N.Op = Operator.NotAnOperator;
-					N.Expr = new BinaryOperatorExpression(N.Prev.Expr, N.Next.Expr, o, lcontext);
+					N.Expr = new BinaryOperatorExpression(N.Prev.Expr, N.Next.Expr, o, N.Line, lcontext);
 					N.Prev = N.Prev.Prev;
 					N.Next = N.Next.Next;
 
@@ -246,15 +247,17 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		Expression m_Exp1, m_Exp2;
 		Operator m_Operator;
+		int m_Line;
 
 
 
-		private BinaryOperatorExpression(Expression exp1, Expression exp2, Operator op, ScriptLoadingContext lcontext)
+		private BinaryOperatorExpression(Expression exp1, Expression exp2, Operator op, int line, ScriptLoadingContext lcontext)
 			: base (lcontext)
 		{
 			m_Exp1 = exp1;
 			m_Exp2 = exp2;
 			m_Operator = op;
+			m_Line = line;
 		}
 
 		private static bool ShouldInvertBoolean(Operator op)
@@ -372,11 +375,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (m_Operator == Operator.Greater || m_Operator == Operator.GreaterOrEqual)
 			{
 				bc.Emit_Swap(0, 1);
-				bc.Emit_Operator(m_Operator == Operator.Greater ? OpCode.Less : OpCode.LessEq);
+				bc.SetLuaLine(bc.Emit_Operator(m_Operator == Operator.Greater ? OpCode.Less : OpCode.LessEq), m_Line);
 				return;
 			}
 
-			bc.Emit_Operator(OperatorToOpCode(m_Operator));
+			bc.SetLuaLine(bc.Emit_Operator(OperatorToOpCode(m_Operator)), m_Line);
 
 			if (ShouldInvertBoolean(m_Operator))
 				bc.Emit_Operator(OpCode.Not);

@@ -101,5 +101,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Script.DefaultOptions.ColonOperatorClrCallbackBehaviour = before;
 			}
 		}
+
+		// NativeAOT makes a new MethodInfo on every read of Delegate.Method, so a cache keyed by reference
+		// never hit there and every conversion of the same delegate built a descriptor.
+		[Test]
+		public void Interop_Members_ADelegateConvertedAgainBuildsNoDescriptor()
+		{
+			AllocationBudgetTests.SkipUnlessMeasurable();
+			Script s = new Script();
+			Func<int, int, int> add = (a, b) => a + b;
+
+			double descriptor = AllocationBudgetTests.BytesPerIteration(n =>
+			{
+				for (long i = 0; i < n; i++) new MethodMemberDescriptor(add.Method, InteropAccessMode.Reflection);
+			}, 200);
+			double conversion = AllocationBudgetTests.BytesPerIteration(n =>
+			{
+				for (long i = 0; i < n; i++) CallbackFunction.FromDelegate(s, add, InteropAccessMode.Reflection);
+			}, 200);
+
+			Assert.Less(conversion, descriptor / 2, conversion + " bytes per conversion, " + descriptor + " per descriptor");
+		}
 	}
 }

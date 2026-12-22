@@ -38,7 +38,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return (Func<long>)Delegate.CreateDelegate(typeof(Func<long>), mi);
 		}
 
-		static void SkipUnlessMeasurable()
+		internal static void SkipUnlessMeasurable()
 		{
 			bool coreClr64 = Environment.Version.Major >= 8 && IntPtr.Size == 8 && Type.GetType("Mono.Runtime") == null;
 
@@ -66,13 +66,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return ((c - b) - (b - a)) / (double)n;
 		}
 
-		static Action<long> LuaLoop(Script script, string source)
+		internal static Action<long> LuaLoop(Script script, string source)
 		{
 			DynValue fn = script.DoString(source);
 			return n => script.Call(fn, DynValue.NewNumber(n));
 		}
 
-		static void AssertBudget(string workload, Action<long> run, long n, double budget)
+		internal static void AssertBudget(string workload, Action<long> run, long n, double budget)
 		{
 			double measured = BytesPerIteration(run, n);
 

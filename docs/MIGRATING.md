@@ -2012,3 +2012,24 @@ Where an answer differs from Lua 5.2:
 
 **Affected:** scripts that test `debug.getinfo` before they use it now take that
 path under `Preset_Complete`.
+
+## Hardwired array constructors take a length
+
+**Before:** in code that the hardwire generator wrote, `Ints.__new(4)` returned an
+array of one element that held 4, and `Grid.__new(2, 3)` for `int[,]` returned an
+`int[]` that held 2 and 3. Reflection returned arrays of the sizes asked for.
+
+**After:** both return arrays of the sizes asked for.
+
+**Affected:** hosts with hardwired array types. Generate the code again to get the
+fix; code generated before keeps the old result.
+
+## `debug.setuservalue` stores the table
+
+**Before:** each call with a userdata failed with "bad argument #1 to
+'setuservalue' (table expected, got userdata)".
+
+**After:** the call stores the table, or removes it for nil, and returns the
+userdata.
+
+**Affected:** scripts that caught that error under `CoreModules.Preset_Complete`.

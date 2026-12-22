@@ -105,6 +105,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `UnityAssetsScriptLoader` finds an asset named `util` as `util.lua` too, so `DoFile`
   and `?.lua` module paths work with `.lua` and `.txt` files.
 - Number text, JSON and string case no longer depend on the process culture.
+- `math.random` gives the same numbers for a seed on every runtime, those of
+  Lua 5.4 (xoshiro256**) instead of `System.Random`'s. Every existing seed gives
+  other numbers than before.
 - The Unity package requires Unity 2021.3. NativeAOT counts as an AOT platform,
   and trimmed apps keep the standard library and the members of registered types.
 
@@ -120,6 +123,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `math.frexp` of zero, infinities and nan, `math.ldexp` with a fractional
   exponent, `math.max`/`math.min` with nan and `math.random`'s argument checks
   follow Lua 5.2.
+- `math.random` keeps to bounds past 2^31; it returned numbers outside them.
 - `file:seek()` gives the position after what the script read, not after the
   reader's buffer; `io.open` returns an error number as its third value;
   `file:read("*n")` stops at the white space after a number.

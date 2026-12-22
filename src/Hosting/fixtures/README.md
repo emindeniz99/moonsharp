@@ -23,7 +23,7 @@ check follows quickjs-ng's test262 runner.
 | Suite | What it pins |
 |---|---|
 | `logic` | Synthetic application logic: eligibility rules, A/B bucketing, offer selection, building a JSON document |
-| `numbers` | Number to string conversion (`tostring`, `..`, `string.format`), `tonumber`, modulo, NaN and infinity |
+| `numbers` | Number to string conversion (`tostring`, `..`, `string.format`), `tonumber`, modulo, NaN and infinity, `math.random` sequences for fixed seeds |
 | `strings` | Length and bytes of UTF-16 strings, `string.sub` on surrogate pairs, case mapping, `%q` and `%s` |
 | `patterns` | `find`, `match`, `gmatch` and `gsub` with captures, anchors, classes, frontiers and malformed patterns |
 | `tables` | `pairs` order for mixed keys, after removal and re-insertion, length borders, the table library |

@@ -63,7 +63,7 @@ namespace MoonSharp.Interpreter.Loaders
                     string name = o.name;
                     string text = o.text;
 
-                    m_Resources.Add(name, text);
+                    m_Resources[name] = text;
                 }
             }
             catch (Exception ex)
@@ -96,7 +96,7 @@ namespace MoonSharp.Interpreter.Loaders
 					string name = textAssetNameGet.Invoke(o, null) as string;
 					string text = textAssetTextGet.Invoke(o, null) as string;
 
-					m_Resources.Add(name, text);
+					m_Resources[name] = text;
 				}
 			}
 			catch (Exception ex)

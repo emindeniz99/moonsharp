@@ -2192,3 +2192,15 @@ source, not from a run in an editor:
   Define `MOONSHARP_NO_LUA_IMPORTER` to keep the other one.
 
 **Affected:** Unity projects with `.lua` files.
+
+## `UnityAssetsScriptLoader` loads every script when two have one name
+
+**Before:** when the Resources folder held two scripts with one name (`a/init.txt`
+and `b/init.txt`, or `util.txt` and an imported `util.lua`), the loader wrote an
+error to the console output and left out every script after the second one.
+
+**After:** it loads all names. For a name that two assets have it keeps the last one
+that `Resources.LoadAll` returns, and Unity does not document that order.
+
+**Affected:** projects with two scripts of one name, such as a `.txt` copy next to
+each `.lua` file. Delete the copy.

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using MoonSharp.Interpreter;
 using MoonSharp.Interpreter.Loaders;
@@ -75,6 +76,10 @@ namespace MoonSharp.UnityImporterCheck
 			foreach (string paths in new[] { "?", "?.lua", "scripts/?.lua" })
 				foreach (string file in new[] { "main", "main.lua" })
 					Equal($"DoFile(\"{file}\") that requires with the path {paths}", "game.util", RunFile(file, paths));
+
+			// A project that kept a .txt copy next to its .lua file has two assets with one name.
+			Resources.Assets.Insert(1, new TextAsset("return 'copy'") { name = "main" });
+			Equal("scripts after two with one name", "main,util", string.Join(",", new UnityAssetsScriptLoader().GetLoadedScripts().OrderBy(n => n)));
 		}
 
 		static string RunFile(string file, string paths)

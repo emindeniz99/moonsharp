@@ -89,6 +89,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Runtime errors name the variable with Lua 5.2's text: "attempt to index field
   'x' (a nil value)". Hosts that match on the old text need a change
   ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- `debug.traceback` writes Lua 5.2's text: "in function 'name'", "in function
+  <chunk:line>", "[C]: in", and "..." in the middle of a deep stack.
+- `ScriptOptions.UseLuaErrorLocations` gives the positions of Lua 5.2: chunk names
+  without `=` or `@`, `[string "..."]` for chunks that `load` names, and the line
+  of the operator or call in a statement over several lines. The default format
+  stays `script:(3,5-9): message`.
 - Overload resolution: a fractional number picks a floating-point overload, an
   exact type match beats a custom converter, and derived types expose their base
   classes' static members.
@@ -113,6 +119,13 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `file:read("*n")` stops at the white space after a number.
 - The lexer reads `1e15+0.5` as a sum, not as one malformed number.
 - `f()()` calls the first value when `f` returns several.
+- Errors of `coroutine.resume` and `coroutine.wrap` keep their position; they and
+  `xpcall` message handlers catch compile errors (`require` of a broken module), and
+  `dofile` reports them with their position.
+- `coroutine.yield` outside a coroutine raises an error also after a library
+  function called a Lua function.
+- An `xpcall` message handler sees the line of the operator that failed
+  (`debug.getinfo`, `debug.traceback`).
 - Metamethods and C# recursion stop at 200 levels with an error, and long
   library calls (`gsub`, `string.rep`, `table.sort`) honour the interrupt limits.
 - Keys set to nil are forgotten, and hosts no longer see them.

@@ -31,3 +31,5 @@ sort with __lt	OK	1	"6 5 4 3 2 1"
 sort nan	OK	2	4 0
 insert position text and result	OK	3	0 0 "1 9 2 7"
 insert and sort give no value	OK	4	true false false "bad argument #1 to 'tostring' (value expected)"
+gsub table with an __index chain	OK	2	"1 B c" 3
+log with a base	OK	5	3 3 inf 0 2

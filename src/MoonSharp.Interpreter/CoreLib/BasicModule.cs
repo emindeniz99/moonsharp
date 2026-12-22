@@ -441,7 +441,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			executionContext.GetScript().Options.DebugPrint(sb.ToString());
 
-			return DynValue.Nil;
+			return DynValue.Void;
 		}
 	}
 }

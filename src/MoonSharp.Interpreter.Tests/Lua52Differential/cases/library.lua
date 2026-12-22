@@ -89,3 +89,8 @@ local t = {3, 0/0, 1, 2} table.sort(t) return #t, select("#", table.sort({}))
 local t = {1, 2} local n = select("#", table.insert(t, "2", 9)) local m = select("#", table.insert(t, 7)) return n, m, table.concat(t, " ")
 --@@ insert and sort give no value
 local t = {} return pcall(tostring, (table.insert(t, 1))), pcall(tostring, table.sort(t)), pcall(tostring, table.insert(t, 1))
+--@@ gsub table with an __index chain
+local base = setmetatable({}, {__index = function(t, k) return k ~= "c" and k:upper() end})
+local t = setmetatable({a = "1"}, {__index = base}) return ("a b c"):gsub("%a", t)
+--@@ log with a base
+return math.log(8, 2), math.log(1000, 10), math.log(2, 1), math.log(1, 1/0), math.log(100, "10")

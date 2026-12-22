@@ -262,16 +262,13 @@ errors	xpcall no handler	ERR	"bad argument #2 to 'xpcall' (function expected, go
 load	loadstring chunkname	OK	1	"=name:(1,2-3): unexpected symbol near 'x'"
 load	loadstring is load	OK	1	false
 load	string.dump with upvalues	OK	2	false "function arg has upvalues other than _ENV"
-math	math.log(2, 1/0)	OK	1	nan
 metamethods	__unm	OK	1	"nil"
 metamethods	__unm second operand	OK	1	false
 metamethods	rawequal	OK	4	false true true true
-misc	print returns nothing	OK	1	1
 misc	next is pairs iterator	OK	1	false
 misc	os.date invalid conversion	*
 misc	os.setlocale unknown	OK	1	"n/a"
 misc	os.setlocale query	OK	1	"n/a"
-misc	string.gsub table __index	OK	2	"x y" 2
 syntax	number exponent then plus	OK	2	nil "=(load):(1,7-13): malformed number near '1e15+0'"
 syntax	bitwise operators absent	OK	2	nil "=(load):(1,9): unexpected symbol near '&'"
 tables	unpack global alias	OK	2	false 7

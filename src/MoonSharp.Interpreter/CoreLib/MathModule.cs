@@ -288,23 +288,22 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (args.Count > 2)
 				throw new ScriptRuntimeException("wrong number of arguments");
 
-			DynValue m = args.AsType(0, "random", DataType.Number, true);
-			DynValue n = args.AsType(1, "random", DataType.Number, true);
 			Xoshiro256 random = GetRandom(executionContext.GetScript());
 			double d;
 
-			if (m.IsNil() && n.IsNil())
+			if (args.Count == 0)
 			{
 				d = random.NextDouble();
 			}
 			else
 			{
-				double lower = n.IsNil() ? 1 : m.Number;
-				double upper = n.IsNil() ? m.Number : n.Number;
+				double m = args.AsType(0, "random", DataType.Number).Number;
+				double lower = args.Count == 1 ? 1 : m;
+				double upper = args.Count == 1 ? m : args.AsType(1, "random", DataType.Number).Number;
 
 				// Not lower > upper: a nan bound is an empty interval too.
 				if (!(lower <= upper))
-					throw ScriptRuntimeException.BadArgument(n.IsNil() ? 0 : 1, "random", "interval is empty");
+					throw ScriptRuntimeException.BadArgument(args.Count - 1, "random", "interval is empty");
 
 				d = RandomBetween(random, lower, upper);
 			}

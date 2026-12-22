@@ -18,15 +18,19 @@ namespace MoonSharp.Interpreter
 		/// .NET Core's shortest round-trip text in the invariant culture: the fewest significant digits that
 		/// parse back to <paramref name="d"/>, written without an exponent when the decimal exponent is
 		/// between -5 and 17 (exclusive), otherwise as 1.5E+17. For example 0.30000000000000004,
-		/// 10000000000000000, 1E+17, 1E-05, -0.
+		/// 10000000000000000, 1E+17, 1E-05, -0. Infinities and NaN are "inf", "-inf" and "nan", as in Lua, but
+		/// without C's "-nan", whose sign depends on the processor.
 		/// </summary>
 		internal static string ToShortestString(double d)
 		{
 			if (d == 0)
 				return (1 / d) < 0 ? "-0" : "0";
 
-			if (double.IsNaN(d) || double.IsInfinity(d))
-				return d.ToString(CultureInfo.InvariantCulture);
+			if (double.IsNaN(d))
+				return "nan";
+
+			if (double.IsInfinity(d))
+				return d > 0 ? "inf" : "-inf";
 
 			if (d > -1e15 && d < 1e15 && Math.Floor(d) == d)
 				return ((long)d).ToString(CultureInfo.InvariantCulture);

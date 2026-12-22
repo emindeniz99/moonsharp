@@ -167,5 +167,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.Throws<ScriptInterruptedException>(() => script.DoString("local function stop() while true do end end " + code), code);
 			}
 		}
+
+		[Test]
+		public void Dofile_CompileErrorHasThePositionInTheFile()
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			script.Options.ScriptLoader = new BrokenFileLoader();
+
+			foreach (string call in new[] { "pcall(dofile, 'broken.lua')", "pcall(function() dofile('broken.lua') end)" })
+				Assert.AreEqual(BrokenMessage, script.DoString("return " + call).Tuple[1].String, call);
+		}
+
+		class BrokenFileLoader : Loaders.ScriptLoaderBase
+		{
+			public override bool ScriptFileExists(string name) { return name == "broken.lua"; }
+			public override object LoadFile(string file, Table globalContext) { return "x = = 1"; }
+		}
 	}
 }

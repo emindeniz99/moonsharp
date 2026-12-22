@@ -330,7 +330,8 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (SyntaxErrorException ex)
 			{
-				throw new ScriptRuntimeException(ex);
+				// the position in the file, not that of the call of dofile
+				throw new ScriptRuntimeException(ex) { DecoratedMessage = ex.DecoratedMessage };
 			}
 			catch (Exception ex) when (!(ex is InterpreterException))
 			{

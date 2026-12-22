@@ -821,9 +821,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 				count--;
 			}
 
-			if (count > 0 && m_ValueStack[first + count - 1].Type == DataType.Tuple)
+			LuaValue last = count > 0 ? m_ValueStack.Peek() : LuaValue.Nil;
+			ValueStack varArgs = last.Object as ValueStack;
+
+			if (varArgs != null)
 			{
-				// The last expression is a call or '...': its values extend the list.
+				// The last expression is '...' or table.unpack: its values extend the list, read in place.
+				int extra = ValueStack.VarArgsCount(last.Number);
+				values = new DynValue[count - 1 + extra];
+
+				for (int k = 0; k < count - 1; k++)
+					values[k] = m_ValueStack[first + k].ToScalar().ToDynValue();
+
+				for (int k = 0; k < extra; k++)
+					values[count - 1 + k] = varArgs.VarArg(last.Number, k).ToDynValue();
+			}
+			else if (last.Type == DataType.Tuple)
+			{
+				// The last expression is a call: its values extend the list.
 				DynValue[] items = new DynValue[count];
 
 				for (int k = 0; k < count; k++)
@@ -1575,8 +1590,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				var retval = m_ValueStack.Pop();
 
 				// return ...: the values live in this frame. One value is returned as it is; none or several
-				// as the DynValue the '...' local used to hold.
-				if (retval.Type == DataType.Tuple && retval.Object is ValueStack)
+				// as the DynValue the '...' local used to hold. (The values of table.unpack do not: see there.)
+				if (retval.Object == m_ValueStack)
 				{
 					retval = ValueStack.VarArgsCount(retval.Number) == 1
 						? m_ValueStack.Items[ValueStack.VarArgsStart(retval.Number)]

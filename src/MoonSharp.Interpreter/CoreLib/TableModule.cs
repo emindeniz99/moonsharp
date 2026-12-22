@@ -25,12 +25,12 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue unpack(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue s = args.AsType(0, "unpack", DataType.Table, false);
+			Table t = args.TableAt(0) ?? args.AsType(0, "unpack", DataType.Table, false).Table;
 			DynValue vi = args.AsType(1, "unpack", DataType.Number, true);
 			DynValue vj = args.AsType(2, "unpack", DataType.Number, true);
 
 			int ii = vi.IsNil() ? 1 : ToInt(vi.Number);
-			int ij = vj.IsNil() ? GetTableLength(executionContext, s) : ToInt(vj.Number);
+			int ij = vj.IsNil() ? GetTableLength(executionContext, t) : ToInt(vj.Number);
 
 			if (ii > ij)
 				return DynValue.Void;
@@ -39,15 +39,53 @@ namespace MoonSharp.Interpreter.CoreLib
 			if ((long)ij - ii >= MaxUnpackResults)
 				throw new ScriptRuntimeException("too many results to unpack");
 
-			Table t = s.Table;
+			int count = ij - ii + 1;
 
-			DynValue[] v = new DynValue[ij - ii + 1];
+			if (executionContext != null && executionContext.RunsLibraryFunction)
+			{
+				if (count == 1)
+					return executionContext.Return(t.RawGetValue(ii));
 
-			int tidx = 0;
-			for (int i = ii; i <= ij; i++)
-				v[tidx++] = t.Get(i);
+				if (IsSmallerAsValues(t, ii, count))
+				{
+					// The values as a '...' tuple (ValueStack.VarArgs) over an array of their own.
+					ValueStack values = new ValueStack(count, count);
+
+					for (int i = 0; i < count; i++)
+						values.Push(t.RawGetValue(ii + i));
+
+					return executionContext.Return(values.VarArgs(0, count));
+				}
+			}
+
+			DynValue[] v = new DynValue[count];
+
+			for (int i = 0; i < count; i++)
+				v[i] = t.Get(ii + i);
 
 			return DynValue.NewTuple(v);
+		}
+
+		/// <summary>
+		/// Whether an array of LuaValues (24 bytes each) holds the values in less memory than an array of
+		/// DynValue references (8) and the DynValues (40): nil, booleans and small integers have a shared one.
+		/// </summary>
+		private static bool IsSmallerAsValues(Table t, int first, int count)
+		{
+			if (count > ValueStack.MaxVarArgs)
+				return false;
+
+			int unshared = 0;
+
+			for (int i = 0; i < count; i++)
+			{
+				LuaValue v = t.RawGetValue(first + i);
+
+				if (v.Type != DataType.Nil && v.Type != DataType.Boolean && !(v.Type == DataType.Number && DynValue.IsSharedNumber(v.Number)))
+					unshared++;
+			}
+
+			return 40L * unshared > 16L * count;
 		}
 
 		[MoonSharpModuleMethod]
@@ -73,28 +111,45 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (lt.Type != DataType.Function && lt.Type != DataType.ClrFunction && lt.IsNotNil())
 				args.AsType(1, "sort", DataType.Function, true); // this throws
 
-			int end = GetTableLength(executionContext, vlist);
+			Table list = vlist.Table;
+			int end = GetTableLength(executionContext, list);
+			int capacity = Math.Max(0, Math.Min(end, list.Length));
+			SortComparer comparer = new SortComparer(executionContext, lt);
 
-			List<DynValue> values = new List<DynValue>();
+			if (lt.Type == DataType.ClrFunction)
+			{
+				// A C# comparator takes DynValues: one per element, not one per comparison.
+				List<DynValue> values = new List<DynValue>(capacity);
 
-			for (int i = 1; i <= end; i++)
-				values.Add(vlist.Table.Get(i));
+				for (int i = 1; i <= end; i++)
+					values.Add(list.Get(i));
 
-			// Comparisons are counted for the host's interrupt handler, which can stop a long sort.
-			int comparisons = 0;
+				Sort(values, comparer.Compare);
 
+				for (int i = 0; i < values.Count; i++)
+					list.Set(i + 1, values[i]);
+			}
+			else
+			{
+				List<LuaValue> values = new List<LuaValue>(capacity);
+
+				for (int i = 1; i <= end; i++)
+					values.Add(list.RawGetValue(i));
+
+				Sort(values, comparer.Compare);
+
+				for (int i = 0; i < values.Count; i++)
+					list.SetValue(i + 1, values[i]);
+			}
+
+			return vlist;
+		}
+
+		private static void Sort<T>(List<T> values, Comparison<T> compare)
+		{
 			try
 			{
-				values.Sort((a, b) =>
-				{
-					if (++comparisons == 1024)
-					{
-						comparisons = 0;
-						executionContext.LibraryWork(1024);
-					}
-
-					return SortComparer(executionContext, a, b, lt);
-				});
+				values.Sort(compare);
 			}
 			catch (InvalidOperationException ex)
 			{
@@ -105,50 +160,75 @@ namespace MoonSharp.Interpreter.CoreLib
 
 				throw;
 			}
-
-			for (int i = 0; i < values.Count; i++)
-			{
-				vlist.Table.Set(i + 1, values[i]);
-			}
-
-			return vlist;
 		}
 
-		private static int SortComparer(ScriptExecutionContext executionContext, DynValue a, DynValue b, DynValue lt)
+		private sealed class SortComparer
 		{
-			if (lt == null || lt.IsNil())
+			readonly ScriptExecutionContext m_Context;
+			readonly DynValue m_LessThan;
+			int m_Comparisons;
+
+			public SortComparer(ScriptExecutionContext context, DynValue lessThan)
 			{
-				lt = executionContext.GetBinaryMetamethod(a, b, "__lt");
+				m_Context = context;
+				m_LessThan = lessThan;
+			}
 
-				if (lt == null || lt.IsNil())
+			// Comparisons are counted for the host's interrupt handler, which can stop a long sort.
+			void CountComparison()
+			{
+				if (++m_Comparisons == 1024)
 				{
-					if (a.Type == DataType.Number && b.Type == DataType.Number)
-						return a.Number.CompareTo(b.Number);
-					if (a.Type == DataType.String && b.Type == DataType.String)
-						return string.CompareOrdinal(a.String, b.String);
-
-					throw ScriptRuntimeException.CompareInvalidType(a, b);
-				}
-				else
-				{
-					return LuaComparerToClrComparer(
-						executionContext.GetScript().Call(lt, a, b),
-						executionContext.GetScript().Call(lt, b, a));
+					m_Comparisons = 0;
+					m_Context.LibraryWork(1024);
 				}
 			}
-			else
+
+			public int Compare(DynValue a, DynValue b)
+			{
+				CountComparison();
+				return Call(m_LessThan, a, b);
+			}
+
+			public int Compare(LuaValue a, LuaValue b)
+			{
+				CountComparison();
+
+				if (m_LessThan.Type == DataType.Function)
+					return Call(m_LessThan.Function, a, b);
+
+				LuaValue lt = m_Context.GetLessThanMetamethod(a, b);
+
+				if (lt.Type == DataType.Function)
+					return Call(lt.Function, a, b);
+
+				if (lt.IsNotNil())
+					return Call(lt.ToDynValue(), a.ToDynValue(), b.ToDynValue());
+
+				if (a.Type == DataType.Number && b.Type == DataType.Number)
+					return a.Number.CompareTo(b.Number);
+				if (a.Type == DataType.String && b.Type == DataType.String)
+					return string.CompareOrdinal(a.String, b.String);
+
+				throw ScriptRuntimeException.CompareInvalidType(a.ToDynValue(), b.ToDynValue());
+			}
+
+			int Call(Closure lt, LuaValue a, LuaValue b)
 			{
 				return LuaComparerToClrComparer(
-					executionContext.GetScript().Call(lt, a, b),
-					executionContext.GetScript().Call(lt, b, a));
+					m_Context.CallFunction(lt, 2, a, b).ToScalar().CastToBool(),
+					m_Context.CallFunction(lt, 2, b, a).ToScalar().CastToBool());
+			}
+
+			int Call(DynValue lt, DynValue a, DynValue b)
+			{
+				Script script = m_Context.GetScript();
+				return LuaComparerToClrComparer(script.Call(lt, a, b).CastToBool(), script.Call(lt, b, a).CastToBool());
 			}
 		}
 
-		private static int LuaComparerToClrComparer(DynValue dynValue1, DynValue dynValue2)
+		private static int LuaComparerToClrComparer(bool v1, bool v2)
 		{
-			bool v1 = dynValue1.CastToBool();
-			bool v2 = dynValue2.CastToBool();
-
 			if (v1 && !v2)
 				return -1;
 			if (v2 && !v1)
@@ -299,6 +379,11 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 
 			return executionContext.Result(max);
+		}
+
+		private static int GetTableLength(ScriptExecutionContext executionContext, Table list)
+		{
+			return list.MetaTable == null ? list.Length : GetTableLength(executionContext, DynValue.NewTable(list));
 		}
 
 		private static int GetTableLength(ScriptExecutionContext executionContext, DynValue vlist)

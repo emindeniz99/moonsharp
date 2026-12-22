@@ -42,6 +42,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					for i = 1, select('#', ...) do line[i] = tostring((select(i, ...))) end
 					out[#out + 1] = table.concat(line, ' ')
 				end
+				local function fails(f) local ok, e = pcall(f) log(ok, (tostring(e):gsub('^.-:%(.-%): ', ''))) end
 				" + source + @"
 				return table.concat(out, '|')";
 		}
@@ -144,7 +145,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		const string IterationCases = @"
-				local function fails(f) local ok, e = pcall(f) log(ok, (e:gsub('^.-:%(.-%): ', ''))) end
 				-- three names, one name, a false value, next in the body with another key and another table
 				local t = { 'x', false, k = 'v' }
 				for a, b, c in pairs(t) do log(a, b, c) end
@@ -231,6 +231,122 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual("bc1x bc2y 1a1x 1a2y", v.String);
 			Assert.Greater(yields, 20);
+		}
+
+		// ---------------------------------------------------------------------------------------------
+		// table.unpack and table.sort move LuaValues.
+
+		[Test]
+		public void Unpack_AllocatesOneArray()
+		{
+			// Before: 248 bytes (a tuple, an array and a DynValue per string and for the table), 112, 128 and 208.
+			Budget("unpack_3_strings", "local u, t = table.unpack, { 'a', 'b', 'c' }\nreturn function(n) for i = 1, n do local a, b, c = u(t) end end", 128);
+			Budget("unpack_1_string", "local u, t = table.unpack, { 'a' }\nreturn function(n) for i = 1, n do local a, b, c = u(t) end end", NoAllocation);
+			// Small integers have shared DynValues, so a tuple of them is the smaller one.
+			Budget("unpack_3_small_integers", "local u, t = table.unpack, { 1, 2, 3 }\nreturn function(n) for i = 1, n do local a, b, c = u(t) end end", 88);
+			// return 1, ... shares the code that reads such a tuple.
+			Budget("return_value_and_varargs", "local function f(...) return 1, ... end\nreturn function(n) for i = 1, n do local a, b, c = f(2, 3) end end", 88);
+		}
+
+		[Test]
+		public void Sort_ComparisonsAllocateNothing()
+		{
+			// 64 values, set anew each time. 3,848 bytes before without a comparator, 37,008 with a Lua one and
+			// 53,528 with __lt: a DynValue per value, and an array and a DynValue per call.
+			const string Fill = "local t, u = {}, {} for j = 1, 64 do u[j] = 's' .. ((j * 37) % 64) end\n";
+			const string Loop = "return function(n) for i = 1, n do for j = 1, 64 do t[j] = u[j] end table.sort(t";
+			Budget("sort_64_strings", Fill + Loop + ") end end", 1736);
+			Budget("sort_64_strings_lua_comparator", Fill + "local function lt(a, b) return a < b end\n" + Loop + ", lt) end end", 1776);
+			Budget("sort_64_objects_lt_metamethod", "local mt = { __lt = function(a, b) return a.v < b.v end }\n"
+				+ "local t, u = {}, {} for j = 1, 64 do u[j] = setmetatable({ v = (j * 37) % 64 }, mt) end\n" + Loop + ") end end", 1736);
+		}
+
+		// The logs of the next two tests were recorded with a DynValue per element.
+
+		[Test]
+		public void Unpack_SameValuesOnEveryPath()
+		{
+			AssertLog("a 1.5 false nil table nil nil 6|x||p|2 3|nil nil x|p q r|1 p q r|3 p q r|4 p p q r|4 1 p q r"
+				+ "|3 4 4|true p q r|true p q r|p q r|p q r|p q r|p p -1.5 true 1|p r nil|5 x-x|k|a b|c nil"
+				+ "|3 p z y|false bad argument #1 to 'unpack' (table expected, got number)"
+				+ "|false too many results to unpack",
+				@"
+				-- values and holes, one, none, a range, on every path a result can take
+				local unpack = table.unpack
+				local t = { 'a', 1.5, false, nil, { 1 }, n = 6 }
+				local a, b, c, d, e, f, g = unpack(t, 1, 6)
+				log(a, b, c, d, type(e), f, g, select('#', unpack(t, 1, 6)))
+				log(unpack({ 'x' })) log(unpack({})) log((unpack({ 'p', 'q' }))) log(unpack({ 1, 2, 3, 4 }, 2, 3)) log(unpack({ 'x', 'y' }, -1, 1))
+				local s = { 'p', 'q', 'r' }
+				local function ret() return unpack(s) end
+				local function ret1() return 1, unpack(s) end
+				local function varargs(...) return select('#', ...), ... end
+				log(ret()) log(ret1()) log(varargs(unpack(s))) log(varargs(unpack(s), unpack(s))) log(varargs(ret1()))
+				log(#{ unpack(s) }, #{ unpack(s), unpack(s) }, #{ 1, ret() })
+				log(pcall(unpack, s)) log(pcall(ret)) log(coroutine.wrap(ret)()) log(coroutine.wrap(unpack)(s)) log(coroutine.wrap(function() coroutine.yield(unpack(s)) end)())
+				local x = unpack(s) local y = unpack(s) .. '' local z = setmetatable({}, { __index = unpack }) log(x, y, -unpack({ 1.5, 2 }), unpack(s) == 'p', unpack(s) and 1)
+				local w = {} w[1], w[2], w[3], w[4] = unpack(s) log(w[1], w[3], w[4])
+				w[unpack(s)] = 5 log(w.p, ('x'):rep(unpack({ 2, '-' })))
+				for k in unpack({ next, { k = 1.5 }, nil }, 1, 3) do log(k) end
+				local mt = setmetatable({ 'a', 'b', 'c' }, { __len = function() return 2 end, __index = function() return 'no' end }) log(unpack(mt)) log(unpack(mt, 3, 4))
+				-- one table keeps its values when the other's are read before either is used
+				log(varargs((unpack(s)), unpack({ 'z', 'y' })))
+				fails(function() unpack(5) end) fails(function() unpack({}, 1, 1e7) end)
+				");
+		}
+
+		[Test]
+		public void Sort_SameOrderAndErrors()
+		{
+			AssertLog("-2,0,1.5,3,3,1E+300|,B,a10,a9,b|3,2,1|ccc,bb,a|1,2,3|v1,v2,v3|v1,v2,v3|v1|2,2|2,3| one"
+				+ "|false attempt to compare number with string|false attempt to compare two table values|true nil"
+				+ "|false invalid order function for sorting|false own"
+				+ "|false bad argument #2 to 'sort' (nil or function expected, got number)"
+				+ "|false attempt to compare number with nil|true nil"
+				+ "|false bad argument #2 to 'rep' (number expected, got string)|1,2|false",
+				@"
+				local function sorted(t, lt) table.sort(t, lt) for i = 1, #t do t[i] = tostring(t[i]) end return table.concat(t, ',') end
+				log(sorted({ 3, 1.5, -2, 1e300, 0, 3 })) log(sorted({ 'b', 'B', '', 'a10', 'a9' }))
+				log(sorted({ 3, 1, 2 }, function(a, b) return a > b end))
+				log(sorted({ 'bb', 'a', 'ccc' }, function(a, b) return #a > #b, 'ignored' end))
+				log(sorted({ 3, 1, 2 }, math.max == nil and 1 or function(a, b) if a < b then return 'yes' end end))
+				local mlt = { __lt = function(a, b) return a.v < b.v end, __tostring = function(a) return 'v' .. a.v end }
+				local function V(v) return setmetatable({ v = v }, mlt) end
+				log(sorted({ V(3), V(1), V(2) }))
+				-- a callable table as __lt, and a C# function
+				local called = setmetatable({}, { __call = function(self, a, b) return a.v < b.v end })
+				mlt.__lt = called log(sorted({ V(3), V(1), V(2) }))
+				mlt.__lt = rawequal log(sorted({ V(1) }))
+				log(sorted({ 2, 2 }, rawequal == nil and 1 or function() return false end))
+				log(sorted(setmetatable({ 3, 2, 1 }, { __len = function() return 2 end })))
+				log(sorted({}), sorted({ 'one' }))
+				fails(function() table.sort({ 1, 'a' }) end) fails(function() table.sort({ {}, {} }) end) fails(function() table.sort({ 1, nil, 3 }) end)
+				fails(function() table.sort({ 1, 2, 3 }, function() return true end) end)
+				fails(function() table.sort({ 1, 2, 3 }, function() error('own', 0) end) end)
+				fails(function() table.sort({ 1, 2 }, 5) end) fails(function() table.sort(setmetatable({ 1, 2 }, { __len = function() return 3 end })) end)
+				fails(function() table.sort({ 1, 2, 3 }, rawequal) end) fails(function() table.sort({ 'a', 'b' }, string.rep) end)
+				-- sorting inside a coroutine; the comparator cannot yield
+				log(coroutine.wrap(function() return sorted({ 2, 1 }, function(a, b) return a < b end) end)())
+				log(coroutine.wrap(function() return (pcall(table.sort, { 2, 1 }, function(a, b) coroutine.yield() end)) end)())
+				");
+		}
+
+		[Test]
+		public void Sort_CSharpComparatorAndHostCalls()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.Globals["less"] = DynValue.NewCallback((ctx, args) => DynValue.NewBoolean(args[0].Number < args[1].Number));
+			Assert.AreEqual("1 1.5 2 3", script.DoString("local t = { 3, 1, 2, 1.5 } table.sort(t, less) return table.concat(t, ' ')").String);
+
+			// From C#, unpack gives an ordinary tuple of DynValues, and sort the table it was given.
+			DynValue list = script.DoString("return { 'b', 'a' }");
+			DynValue table = script.Globals.Get("table");
+			Assert.AreSame(list, script.Call(table.Table.Get("sort"), list));
+			DynValue values = script.Call(table.Table.Get("unpack"), list);
+			Assert.AreEqual(DataType.Tuple, values.Type);
+			Assert.AreEqual("a", values.Tuple[0].String);
+			Assert.AreEqual("b", values.Tuple[1].String);
+			Assert.AreEqual("a", script.Call(script.DoString("return function(t) return table.unpack(t) end"), list).Tuple[0].String);
 		}
 	}
 }

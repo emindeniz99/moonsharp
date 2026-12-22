@@ -207,6 +207,25 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// The __lt metamethod for two values, or nil.
+		/// </summary>
+		internal LuaValue GetLessThanMetamethod(LuaValue op1, LuaValue op2)
+		{
+			LuaValue meta;
+			return m_Processor.GetBinaryMetamethod(op1, op2, "__lt", Processor.MetaLt, out meta) ? meta : LuaValue.Nil;
+		}
+
+		/// <summary>
+		/// <see cref="Script.Call(DynValue, DynValue[])"/> of a Lua function with up to four arguments, without
+		/// a DynValue for them or for the result.
+		/// </summary>
+		internal LuaValue CallFunction(Closure function, int argCount, LuaValue a1, LuaValue a2 = default(LuaValue),
+			LuaValue a3 = default(LuaValue), LuaValue a4 = default(LuaValue))
+		{
+			return GetScript().MainProcessor.CallFromHost(function, argCount, a1, a2, a3, a4);
+		}
+
+		/// <summary>
 		/// Gets the script object associated with this request
 		/// </summary>
 		/// <returns></returns>

@@ -29,7 +29,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public void SetByteCode(string[] byteCode) { ++ByteCodeCount; }
 			public bool IsPauseRequested() { return false; }
 			public bool SignalRuntimeException(ScriptRuntimeException ex) { return OnError(); }
-			public void SignalExecutionEnded() { }
+			public int EndedCount;
+			public void SignalExecutionEnded() { ++EndedCount; }
 			public void Update(WatchType watchType, IEnumerable<WatchItem> items, int stackFrameIndex) { }
 			public List<DynamicExpression> GetWatchItems() { return new List<DynamicExpression>(); }
 			public void RefreshBreakpoints(IEnumerable<SourceRef> refs) { }
@@ -70,6 +71,47 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		const DebuggerCaps ByStatement = DebuggerCaps.CanDebugSourceCode;
 		const DebuggerCaps ByLine = DebuggerCaps.CanDebugSourceCode | DebuggerCaps.HasLineBasedBreakpoints;
+
+		[Test]
+		public void Debugger_DebuggerEnabled_TurnsStopsAndErrorsOffForSomeCalls()
+		{
+			int errors = 0;
+			var debugger = new TestDebugger() { OnError = () => { ++errors; return false; } };
+			Script script = ScriptWith(debugger);
+			Assert.IsTrue(script.DebuggerEnabled, "attaching a debugger turns it on");
+			debugger.Run(script, "function f()\n\tlocal x = 1\n\terror('e')\nend", 2);
+
+			Func<string> call = () =>
+			{
+				debugger.Lines.Clear();
+				errors = debugger.EndedCount = 0;
+				Assert.Throws<ScriptRuntimeException>(() => script.Call(script.Globals["f"]));
+				return debugger.Lines.Count + " stops, " + errors + " errors, " + debugger.EndedCount + " ends";
+			};
+
+			Assert.AreEqual("1 stops, 1 errors, 1 ends", call());
+			script.DebuggerEnabled = false;
+			Assert.AreEqual("0 stops, 0 errors, 0 ends", call());
+			script.DebuggerEnabled = true;
+			Assert.AreEqual("1 stops, 1 errors, 1 ends", call());
+
+			script.DetachDebugger();
+			Assert.IsFalse(script.DebuggerEnabled);
+		}
+
+		[Test]
+		public void Debugger_DebuggerEnabled_CanChangeWhileTheScriptRuns()
+		{
+			var debugger = new TestDebugger();
+			Script script = ScriptWith(debugger);
+			script.Globals["enable"] = (Action<bool>)(on => script.DebuggerEnabled = on);
+			debugger.OnStop = () => DebuggerAction.ActionType.StepOver;
+
+			debugger.Run(script, "local x = 1\nenable(false)\nx = 3\nfor i = 1, 3000 do x = i end\nenable(true)\nx = 6\nx = 7", 7);
+
+			// What is left of line 5 is the first thing the debugger sees again, as after attaching it there.
+			Assert.AreEqual("2,5,6,7", string.Join(",", debugger.Lines.Distinct().Select(l => l.ToString()).ToArray()));
+		}
 
 		[Test]
 		public void Debugger_StepIn_EntersAFunctionAtItsFirstStatement()

@@ -129,6 +129,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   its client vanished ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - `IDebugger.SetSourceCode` and `SetByteCode` are called only when
   `GetDebuggerCaps()` asks for them.
+- `Script.DebuggerEnabled = false` turns an attached debugger off, and
+  `IDebugger.SignalExecutionEnded` is called. The VM ignored the property.
 - A `Script` stays usable after a failed call or a stack overflow.
 - Script calls no longer end the host process with a CLR exception (`pcall()`,
   missing files, `table.unpack`, out-of-range `os.time` and `string.rep`, and

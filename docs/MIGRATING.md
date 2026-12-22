@@ -2271,6 +2271,9 @@ the debug server or a host's own `IDebugger`:
 - **`SetSourceCode` and `SetByteCode`** are called only when `GetDebuggerCaps()`
   has `CanDebugSourceCode` or `CanDebugByteCode` (upstream #261). They were always
   called, and each load wrote the whole bytecode out as text.
+- **`Script.DebuggerEnabled`** works: while it is false, no stop and no error reaches
+  the debugger. The VM ignored it, and attaching a debugger set it to false, so
+  `SignalExecutionEnded` was never called. Attaching sets it to true now.
 
 In `MoonSharp.VsCodeDebugger`:
 

@@ -41,7 +41,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// Fused instructions take their unfused path while a debugger is attached, so it sees every
 			// instruction of the sequences they replace (InstructionFusion).
-			bool fuse = debug.DebuggerAttached == null;
+			bool fuse = debug.ActiveDebugger == null;
 
 			repeat_execution:
 
@@ -82,7 +82,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (debug.Countdown <= 0)
 							ExecutionCheckpoint();
 
-						AttachedDebugger attached = debug.DebuggerAttached;
+						AttachedDebugger attached = debug.ActiveDebugger;
 						fuse = attached == null;
 
 						if (!fuse)
@@ -570,7 +570,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				// running (require of a broken module), as in Lua; an interrupt passes them by.
 				if (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 				{
-					AttachedDebugger attached = m_Debug.DebuggerAttached;
+					AttachedDebugger attached = m_Debug.ActiveDebugger;
 
 					if (attached != null && isNew && ex is ScriptRuntimeException
 						&& ex.InstructionPtr >= 0 && ex.InstructionPtr < m_RootChunk.Code.Count
@@ -654,7 +654,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private void ExecutionCheckpoint()
 		{
 			DebugContext debug = m_Debug;
-			debug.Rearm(debug.DebuggerAttached != null ? 1 : INTERRUPT_INTERVAL);
+			debug.Rearm(debug.ActiveDebugger != null ? 1 : INTERRUPT_INTERVAL);
 
 			if (debug.Executed >= debug.NextInterruptCheck)
 			{

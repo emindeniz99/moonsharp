@@ -114,6 +114,14 @@ jobs:
           cmake -S src/Hosting/native -B src/Hosting/native/build -DCMAKE_BUILD_TYPE=Release
           cmake --build src/Hosting/native/build
 
+      # Maven Central answers 429 to busy runner addresses, which failed this job on 2026-12-22.
+      - name: Cache Maven downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('src/Hosting/java/**/pom.xml') }}
+          restore-keys: maven-
+
       - name: Fixtures on Java (worker, in-process CoreCLR and NativeAOT, Spring Boot sample)
         working-directory: src/Hosting/java
         run: |

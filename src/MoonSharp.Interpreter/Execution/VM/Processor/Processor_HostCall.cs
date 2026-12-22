@@ -32,6 +32,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				var stopwatch = this.m_Script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.Execution);
 
+				bool canYield = m_CanYield;
 				m_CanYield = false;
 				bool completed = false;
 
@@ -71,7 +72,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						m_ExecutionStack.CropAtCount(executionStackBase);
 					}
 
-					m_CanYield = true;
+					m_CanYield = canYield;
 
 					if (stopwatch != null)
 						stopwatch.Dispose();

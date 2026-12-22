@@ -183,5 +183,33 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public override bool ScriptFileExists(string name) { return name == "broken.lua"; }
 			public override object LoadFile(string file, Table globalContext) { return "x = = 1"; }
 		}
+
+		// A call from C# into Lua (a comparator, a typed delegate) must not make the calling loop yieldable: the
+		// yield then ended the host's call as if the script had returned.
+		[Test]
+		public void YieldOutsideACoroutine_AfterACallFromCSharp_IsAnError()
+		{
+			const string Message = "attempt to yield from outside a coroutine";
+
+			foreach (string call in new[] { "table.sort({ 2, 1 }, function(a, b) return a < b end)", "typed(function(x) return x end)" })
+			{
+				var script = new Script(CoreModules.Preset_Complete);
+				script.Globals["typed"] = DynValue.NewCallback((ctx, args) => { args[0].Function.Call<double, double>(1.0); return DynValue.Nil; });
+
+				DynValue result = script.DoString(call + " local ok, e = pcall(coroutine.yield, 1) return ok, e, 'ran on'");
+				Assert.AreEqual(false, result.Tuple[0].Boolean, call);
+				Assert.IsTrue(result.Tuple[1].String.Contains(Message), call);
+				Assert.AreEqual("ran on", result.Tuple[2].String, call);
+
+				// and from a nested call, inside a coroutine
+				result = script.DoString(@"
+					local message
+					local ok, e = coroutine.resume(coroutine.create(function()
+						table.sort({ 2, 1 }, function(a, b) " + call + @" local _, m = pcall(coroutine.yield, 1) message = m return a < b end)
+					end))
+					return message or 'no error'");
+				Assert.IsTrue(result.String.Contains("attempt to yield across a CLR-call boundary"), call);
+			}
+		}
 	}
 }

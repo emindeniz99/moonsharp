@@ -147,6 +147,28 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void Xpcall_TakesAnyHandler()
+		{
+			RunsAs("false \"error in error handling\"|false \"error in error handling\"|true 1|false \"error in error handling\"", @"
+				return show(xpcall(raise('x'), 5)) .. '|' .. show(xpcall(error, 'h', 'x')) .. '|' .. show(xpcall(function() return 1 end, {})) .. '|' ..
+					show(xpcall(raise('x'), setmetatable({}, { __call = function() return 'called' end })))");
+		}
+
+		// lua5.2 finds the function's name in package.loaded and says '_G.xpcall'; MoonSharp has no such search.
+		[Test]
+		public void Xpcall_WithoutAHandlerArgument()
+		{
+			RunsAs("false \"bad argument #2 to 'xpcall' (value expected)\"|false \"bad argument #2 to 'xpcall' (value expected)\"",
+				"return show(pcall(xpcall)) .. '|' .. show(pcall(xpcall, print))");
+		}
+
+		[Test]
+		public void Xpcall_OfANonFunctionCallsTheHandler()
+		{
+			RunsAs("false \"h:attempt to call a nil value\"", "return show(xpcall(nil, function(m) return 'h:' .. m end))");
+		}
+
+		[Test]
 		public void Coroutines_PassTheErrorObjectOn()
 		{
 			RunsAs("true true dead|false nil|true|true|true", @"

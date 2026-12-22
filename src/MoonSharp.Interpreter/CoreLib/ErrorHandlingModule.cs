@@ -92,7 +92,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			else if (v.Type != DataType.Function)
 			{
-				return DynValue.NewTupleNested(DynValue.False, DynValue.NewString(ScriptRuntimeException.AttemptToCallNonFunc(v.Type).Message));
+				return ErrorResult(executionContext, handlerBeforeUnwind, ScriptRuntimeException.AttemptToCallNonFunc(v.Type));
 			}
 			else
 			{
@@ -140,6 +140,9 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue xpcall(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			if (args.Count < 2)
+				throw ScriptRuntimeException.BadArgument(1, "xpcall", "value expected");
+
 			List<DynValue> a = new List<DynValue>();
 
 			for (int i = 0; i < args.Count; i++)
@@ -148,26 +151,17 @@ namespace MoonSharp.Interpreter.CoreLib
 					a.Add(args[i]);
 			}
 
-			DynValue handler = null;
-			if (args[1].Type == DataType.Function || args[1].Type == DataType.ClrFunction)
-			{
-				handler = args[1];
-			}
-			else if (args[1].Type == DataType.Nil)
-			{
-				// Lua 5.2 takes nil as the handler; an error then has no handler to call, which is its "error in
-				// error handling".
-				handler = DynValue.NewCallback(xpcall_nilhandler, "xpcall");
-			}
-			else
-			{
-				args.AsType(1, "xpcall", DataType.Function, false);
-			}
+			DynValue handler = args[1];
+
+			// Lua 5.2 takes any value as the handler; an error then has no function to call (a __call metamethod
+			// does not count), which is its "error in error handling".
+			if (handler.Type != DataType.Function && handler.Type != DataType.ClrFunction)
+				handler = DynValue.NewCallback(xpcall_nohandler, "xpcall");
 
 			return SetErrorHandlerStrategy("xpcall", executionContext, new CallbackArguments(a, false), handler);
 		}
 
-		private static DynValue xpcall_nilhandler(ScriptExecutionContext executionContext, CallbackArguments args)
+		private static DynValue xpcall_nohandler(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			return DynValue.NewString("error in error handling");
 		}

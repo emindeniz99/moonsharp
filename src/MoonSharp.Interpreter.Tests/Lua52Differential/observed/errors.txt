@@ -21,7 +21,7 @@ pcall passes args	OK	5	true 3 1 nil 3
 pcall nested	OK	3	true false "x"
 pcall callable table	OK	2	true 42
 xpcall basic	OK	2	false "handled: string"
-xpcall no handler	ERR	"bad argument #2 to 'xpcall' (function expected, got no value)"
+xpcall no handler	ERR	"bad argument #2 to 'xpcall' (value expected)"
 xpcall handler nil	OK	2	false "error in error handling"
 xpcall args	OK	2	true 5
 xpcall handler gets table	OK	2	false true

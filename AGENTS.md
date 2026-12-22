@@ -271,7 +271,7 @@ change locally and say what only CI can prove.
 | `ci.yml` | push to `master`, pull requests to `master` | `docker-ci` (Mono and .NET runners in the `Dockerfile` image), `nativeaot-unit`, `size` (report only), `upm-artifact` (packages, CLI, VS Code extension, embedded runner, Hardwire smoke), `devtools-build` |
 | `hosting.yml` | push to `master`, pull requests | The corpus on .NET (three modes and invariant globalization), both browser builds in three browsers, Java (worker, CoreCLR, NativeAOT), browser load budget (report only) |
 | `luacats.yml` | push to `master`, pull requests | LuaCATS sample definitions up to date and accepted by lua-language-server |
-| `unity.yml` | push to `master`, manual | Unity editor and IL2CPP player matrix; skipped without the Unity secrets |
+| `unity.yml` | manual (push to `master` once the Unity secrets exist) | Unity editor and IL2CPP player matrix; skipped without the Unity secrets |
 | `upm-release.yml` | `v*` tags | NuGet and UPM branch publishing; tags are the owner's |
 
 Documentation-only changes skip CI. Every workflow costs runner minutes; do not

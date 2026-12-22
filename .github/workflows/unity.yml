@@ -4,8 +4,8 @@ name: Unity
 # supports: in the editor (Mono) and in a Linux IL2CPP player. Each run is compared test
 # by test with the same suite on .NET (src/TestRunners/EmbeddedTestRunner), and reports what
 # MoonSharp adds to the size of a Linux IL2CPP player (src/Unity/SizeProbe). It pulls a
-# 4-6 GB editor image and builds an IL2CPP player per version, so it runs on master and by
-# hand, not on pull requests. Without the Unity secrets the matrix is skipped.
+# 4-6 GB editor image and builds an IL2CPP player per version, so it runs by hand (and on
+# master, see below), not on pull requests. Without the Unity secrets the matrix is skipped.
 #
 # Secrets (docs/ROADMAP.md, "Needs the owner"): UNITY_EMAIL and UNITY_PASSWORD, plus
 # UNITY_TOTP_KEY (authenticator-app 2FA, used to exchange a Personal activation file on
@@ -18,13 +18,16 @@ name: Unity
 # test bed and the size probe from that ref too, runs both players in alternating rounds and reports
 # the ratios and the size difference: one machine, so the comparison does not mix in the speed of
 # two runners. Steps: docs/ROADMAP.md, "Needs the owner".
+#
+# The push trigger is off until the Unity secrets exist (owner, 2026-12-22): without them the
+# run skipped its Unity jobs and still showed green. Uncomment it with the secrets.
 on:
-  push:
-    branches:
-      - master
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
+  # push:
+  #   branches:
+  #     - master
+  #   paths-ignore:
+  #     - "docs/**"
+  #     - "**/*.md"
   workflow_dispatch:
     inputs:
       bench:

@@ -105,5 +105,67 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			var ex = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local f = coroutine.wrap(function() error('x') end)\nf()", null, "c"));
 			Assert.AreEqual("c:(2,1-3): c:(1,41-46): x", ex.DecoratedMessage);
 		}
+
+		// broken() raises the SyntaxErrorException of a module that does not compile, as require does.
+		static Script WithBrokenModule()
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			script.Globals["broken"] = DynValue.NewCallback((ctx, args) => ctx.GetScript().LoadString("x = = 1", null, "broken.lua"));
+			return script;
+		}
+
+		const string BrokenMessage = "broken.lua:(1,4-5): unexpected symbol near '='";
+
+		[Test]
+		public void CompileErrorWhileRunning_IsCaughtByCoroutines()
+		{
+			Script script = WithBrokenModule();
+
+			DynValue resumed = script.DoString("return coroutine.resume(coroutine.create(function() broken() end))");
+			Assert.AreEqual(false, resumed.Tuple[0].Boolean);
+			Assert.AreEqual(BrokenMessage, resumed.Tuple[1].String);
+
+			DynValue wrapped = script.DoString("local f = coroutine.wrap(function() broken() end)\nreturn pcall(function() f() end)", null, "c");
+			Assert.AreEqual("c:(2,25-27): " + BrokenMessage, wrapped.Tuple[1].String);
+
+			Assert.AreEqual("suspended,dead", script.DoString(@"
+				local co = coroutine.create(function() broken() end)
+				local before = coroutine.status(co)
+				coroutine.resume(co)
+				return before .. ',' .. coroutine.status(co)").String);
+		}
+
+		[Test]
+		public void CompileErrorInAMessageHandler_IsAnErrorInErrorHandling()
+		{
+			Script script = WithBrokenModule();
+
+			foreach (string call in new[] { "xpcall(function() error('a') end, function() broken() end)", "xpcall(error, function() broken() end, 'a')", "xpcall(error, broken, 'a')" })
+			{
+				DynValue result = script.DoString("return " + call);
+				Assert.AreEqual(false, result.Tuple[0].Boolean, call);
+				Assert.AreEqual("error in error handling", result.Tuple[1].String, call);
+			}
+		}
+
+		[Test]
+		public void InterruptsAndHostExceptions_PassCoroutinesAndMessageHandlers()
+		{
+			foreach (string code in new[]
+			{
+				"coroutine.resume(coroutine.create(function() stop() end))",
+				"coroutine.wrap(function() stop() end)()",
+				"xpcall(function() error('a') end, function() stop() end)",
+			})
+			{
+				var script = new Script(CoreModules.Preset_Complete);
+				script.Globals["stop"] = DynValue.NewCallback((ctx, args) => { throw new System.InvalidOperationException("host"); });
+				Assert.Throws<System.InvalidOperationException>(() => script.DoString(code), code);
+
+				script = new Script(CoreModules.Preset_Complete);
+				script.Options.InterruptHandler = executed => true;
+				Assert.Throws<ScriptInterruptedException>(() => script.DoString("local function stop() while true do end end " + code), code);
+			}
+		}
 	}
 }

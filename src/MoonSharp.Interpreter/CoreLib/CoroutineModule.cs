@@ -33,13 +33,13 @@ namespace MoonSharp.Interpreter.CoreLib
 			// The resumed value goes to the caller through the context, without a DynValue.
 			DynValue c = CallbackFunction.NewInternal((ctx, a) =>
 			{
-				ScriptRuntimeException error;
+				InterpreterException error;
 
 				try
 				{
 					return ctx.Return(v.Coroutine.ResumeValue(a.GetArray()));
 				}
-				catch (ScriptRuntimeException ex)
+				catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 				{
 					error = ex;
 				}
@@ -101,8 +101,9 @@ namespace MoonSharp.Interpreter.CoreLib
 
 				return DynValue.NewTuple(retval.ToArray());
 			}
-			catch (ScriptRuntimeException ex)
+			catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 			{
+				// A compile error raised while running (require of a broken module) is an error like any other.
 				return DynValue.NewTuple(DynValue.False, ex.ErrorValue);
 			}
 		}

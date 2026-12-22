@@ -713,7 +713,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ret = ret.ToScalar();
 				return ret.Type == DataType.Void ? DynValue.Nil : ret;
 			}
-			catch (ScriptRuntimeException)
+			catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 			{
 				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself.
 				return DynValue.NewString("error in error handling");

@@ -12,6 +12,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// not keep it.
 		public DynValue Function;
 		public int CurrentLine;
+		public SourceRef Location; // of CurrentLine, null in C#
 		public string Name;
 		public string NameWhat;
 		public bool IsTailCall;
@@ -24,6 +25,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		public string What;
 		public string Name;
+		public SourceRef Begin;
 		public int FirstLine;
 		public int LastLine;
 	}
@@ -33,17 +35,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		/// <summary>
 		/// The call <paramref name="level"/> levels below the top; false when the stack is not that deep. A C#
-		/// function that waits for the result of a call (pcall) is a level of its own, as in debug.traceback.
+		/// function that waits for the result of a call (pcall) is a level of its own. A running Lua function on
+		/// top, which only a message handler written in C# sees, is at <paramref name="location"/>.
 		/// </summary>
-		internal bool GetCallInfo(int level, out CallInfo info)
+		internal bool GetCallInfo(int level, out CallInfo info, SourceRef location = null)
 		{
 			info = new CallInfo() { Function = DynValue.Nil, CurrentLine = -1, NameWhat = "" };
 
 			if (level < 0)
 				return false;
 
-			SourceRef location = State == CoroutineState.Suspended || State == CoroutineState.ForceSuspended
-				? GetCoroutineSuspendedLocation() : null;
+			if (State == CoroutineState.Suspended || State == CoroutineState.ForceSuspended)
+				location = GetCoroutineSuspendedLocation();
 
 			for (int i = 0; i < m_ExecutionStack.Count; i++)
 			{
@@ -60,6 +63,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					{
 						info.Function = DynValue.NewClosure(c.Function);
 						info.CurrentLine = LineOf(location);
+						info.Location = location;
 					}
 
 					info.IsTailCall = (c.Flags & CallStackItemFlags.TailCall) != 0;
@@ -81,6 +85,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			return false;
+		}
+
+		internal int CountCallLevels()
+		{
+			int levels = 0;
+
+			for (int i = 0; i < m_ExecutionStack.Count; i++)
+				levels += m_ExecutionStack.Peek(i).Continuation != null ? 2 : 1;
+
+			return levels;
 		}
 
 		/// <summary>
@@ -161,6 +175,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				What = main ? "main" : "Lua",
 				Name = begin != null ? m_Script.GetSourceCode(begin.SourceIdx).Name : "=?",
+				Begin = begin,
 				FirstLine = main ? 0 : LineOf(begin),
 				LastLine = main ? 0 : LineOf(end),
 			};

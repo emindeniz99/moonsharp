@@ -245,6 +245,57 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// Each runs in a coroutine, so the levels below the test's code are the same in both.
+		static void Traceback(string expected, string body)
+		{
+			LikeLua("stack traceback:" + expected, "return coroutine.wrap(function() " + body + " end)()");
+		}
+
+		[Test]
+		public void Traceback_NamesFunctionsAsLua()
+		{
+			Traceback("\n\tc:1: in function <c:1>", "return (debug.traceback())");
+			Traceback("\n\tc:1: in function 'f'\n\tc:1: in function <c:1>", "local function f() return (debug.traceback()) end local s = f() return s");
+			Traceback("\n\tc:1: in function 'm'\n\tc:1: in function <c:1>", "local t = { m = function() return (debug.traceback()) end } local s = t:m() return s");
+			Traceback("\n\tc:1: in function '__index'\n\tc:1: in function <c:1>", "local t = setmetatable({}, { __index = function() return (debug.traceback()) end }) local s = t.x return s");
+			Traceback("\n\tc:1: in function 'for iterator'\n\tc:1: in function <c:1>", "for s in function() return (debug.traceback()) end do return s end");
+			Traceback("\n\tc:1: in function <c:1>\n\t[C]: in function 'sort'\n\tc:1: in function <c:1>", "local s table.sort({ 1, 2 }, function(a, b) s = s or debug.traceback() return a < b end) return s");
+			Traceback("\n\t[C]: in function 'traceback'\n\tc:1: in function <c:1>", "local s = debug.traceback(nil, 0) return s");
+			Traceback("\n\t[C]: in function 'pcall'\n\tc:1: in function <c:1>", "local _, s = pcall(debug.traceback) return s");
+			Traceback("", "local s = debug.traceback(nil, 5) return s");
+			LikeLua("m\nstack traceback:\n\tc:1: in main chunk", "local s = debug.traceback('m') return (s:gsub(\"function 'fn'.*\", 'main chunk'))");
+		}
+
+		[Test]
+		public void Traceback_OfAnErrorInAMessageHandler()
+		{
+			Traceback("\n\tc:2: in function <c:1>\n\t[C]: in function 'xpcall'\n\tc:1: in function <c:1>", "local _, s = xpcall(function()\n local x = nil + 1\n end, debug.traceback) return (s:gsub('^.-\\n', ''))");
+			Traceback("\n\t[C]: in function 'error'\n\tc:2: in function <c:1>\n\t[C]: in function 'xpcall'\n\tc:1: in function <c:1>", "local _, s = xpcall(function()\n error('x')\n end, debug.traceback) return (s:gsub('^.-\\n', ''))");
+		}
+
+		[Test]
+		public void Traceback_CutsADeepStackAsLua()
+		{
+			string f = "\n\tc:1: in function 'f'";
+			string last = "\n\tc:1: in function <c:1>";
+			string code = "local function f(n) if n == 0 then return (debug.traceback()) end local s = f(n - 1) return s end local s = f(DEPTH) return s";
+
+			Traceback(Repeat(f, 21) + last, code.Replace("DEPTH", "20"));
+			Traceback(Repeat(f, 10) + "\n\t..." + Repeat(f, 10) + last, code.Replace("DEPTH", "21"));
+			Traceback(Repeat(f, 10) + "\n\t..." + Repeat(f, 10) + last, code.Replace("DEPTH", "5000"));
+		}
+
+		static string Repeat(string s, int times)
+		{
+			return new System.Text.StringBuilder().Insert(0, s, times).ToString();
+		}
+
+		[Test]
+		public void Traceback_HasPositionsInTheFormatOfErrorMessages()
+		{
+			Assert.AreEqual("m\nstack traceback:\n\tc:(1,19-48): in function 'f'\n\tc:(1,53-66): in main chunk", Run("local function f() return (debug.traceback('m')) end local s = f() return s", false));
+		}
+
 		[Test]
 		public void Load_ReaderErrorHasThePositionOfTheCallOfLoad()
 		{

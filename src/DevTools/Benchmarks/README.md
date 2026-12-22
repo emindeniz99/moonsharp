@@ -40,10 +40,14 @@ small difference.
 Add `tables` after the rounds to run the table workloads instead (the table
 cases of `workloads` plus delete/reinsert, an integer-key queue, `pairs` and
 record building, timed per inner iteration), or `tablemem` with 0 rounds for
-the bytes each build retains per small table:
+the bytes each build retains per small table. `sites` runs one method call or
+field read over objects of one to four classes, and arithmetic with constant
+operands. String hashes are seeded per process, so repeat a `tables` or `sites`
+run in several processes before you compare its rows with each other:
 
 ```sh
 dotnet run -c Release --project src/DevTools/Benchmarks -- ab old/MoonSharp.Interpreter.dll new/MoonSharp.Interpreter.dll 21 tables
+dotnet run -c Release --project src/DevTools/Benchmarks -- ab old/MoonSharp.Interpreter.dll new/MoonSharp.Interpreter.dll 21 sites
 dotnet run -c Release --project src/DevTools/Benchmarks -- ab old/MoonSharp.Interpreter.dll new/MoonSharp.Interpreter.dll 0 tablemem
 ```
 

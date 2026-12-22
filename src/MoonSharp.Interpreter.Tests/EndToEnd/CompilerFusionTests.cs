@@ -508,6 +508,104 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.Contains("attempt to perform arithmetic on local 'x' (a table value)", ex.Message);
 		}
 
+		// Instructions per loop iteration (ForLoop included). A number the compiler can compute is an operand
+		// like a literal, so it fuses. The last four stay as they are: '^' and '%' can give another result on
+		// the runtime that loads a dump, the sign of a nan depends on the processor, and strings convert at
+		// run time.
+		static readonly string[,] FoldingCases =
+		{
+			{ "x = x % -3", "2" },
+			{ "x = x * (60 * 60 * 24)", "2" },
+			{ "x = x + (2 + 6) / 2 - 4", "3" },
+			{ "x = x - - -1", "2" },
+			{ "if x == -1 then end", "2" },
+			{ "x = t[-1]", "5" },
+			{ "x = x * (2 ^ 3)", "5" },
+			{ "x = x * (7 % 4)", "5" },
+			{ "x = x * (0 / 0)", "5" },
+			{ "x = x * ('2' * 3)", "7" },
+		};
+
+		[Test]
+		public void Folding_ConstantOperandsAreOneOperand()
+		{
+			for (int k = 0; k < FoldingCases.GetLength(0); k++)
+			{
+				string body = FoldingCases[k, 0];
+				Assert.AreEqual(int.Parse(FoldingCases[k, 1]), InstructionsPerIteration("return function(n) local x, t = 1, { 1, 2 } for i = 1, n do " + body + " end end"), body);
+			}
+		}
+
+		// Every arithmetic operator and unary minus on literals, against the same operation on two call
+		// results, which the VM always computes; from source, and through a dump. "%.17g" shows every bit of
+		// a number, the sign of a zero and of a nan included.
+		const string FoldingDifferential = @"
+			local env = { id = function(x) return x end }
+			local literals = {
+				'0', '1', '3', '2.5', '0.1', '1e308', '5e-324', '(1e308 * 10)', '0x10', '9007199254740993',
+				'""10""', '""a""', 'nil', 'true',
+			}
+
+			local function describe(ok, r)
+				if not ok then
+					-- The forms differ in the column, and only a constant has a name.
+					r = tostring(r):gsub('^.-:%(1,[%d%-]+%)', ''):gsub(""on constant '.-' %(a (%a+) value%)"", 'on a %1 value')
+					return 'error: ' .. r
+				end
+				return type(r) .. ' ' .. (type(r) == 'number' and string.format('%.17g', r) or tostring(r))
+			end
+
+			local mismatches, checked = {}, 0
+
+			local function check(folded, reference)
+				local expected = describe(pcall(load('return ' .. reference, '=c', 't', env)))
+				local f = assert(load('return ' .. folded, '=c', 't', env))
+
+				for _, g in ipairs({ f, load(string.dump(f), '=c', 'b', env) }) do
+					checked = checked + 1
+					local got = describe(pcall(g))
+					if got ~= expected then
+						mismatches[#mismatches + 1] = folded .. ': ' .. expected .. ' / ' .. got
+					end
+				end
+			end
+
+			for _, a in ipairs(literals) do
+				check('-' .. a, '-id(' .. a .. ')')
+				check('- - ' .. a, '-id(-id(' .. a .. '))')
+				check('-(' .. a .. ')', '-id(' .. a .. ')')
+
+				for _, b in ipairs(literals) do
+					for _, op in ipairs({ '+', '-', '*', '/', '%', '^' }) do
+						local ia, ib = 'id(' .. a .. ')', 'id(' .. b .. ')'
+						check(a .. op .. b, ia .. op .. ib)
+						check('(-' .. a .. ')' .. op .. ' -' .. b, 'id(-' .. ia .. ')' .. op .. 'id(-' .. ib .. ')')
+						check(a .. op .. b .. op .. a, op == '^' and ia .. op .. 'id(' .. ib .. op .. ia .. ')'
+							or 'id(' .. ia .. op .. ib .. ')' .. op .. ia)
+					end
+				end
+			end
+
+			return checked, table.concat(mismatches, '\n')";
+
+		[Test]
+		public void Folding_MatchesTheVirtualMachine()
+		{
+			DynValue r = new Script().DoString(FoldingDifferential);
+			Assert.AreEqual("", r.Tuple[1].String);
+			Assert.AreEqual((14 * 3 + 14 * 14 * 6 * 3) * 2, r.Tuple[0].Number);
+		}
+
+		[Test]
+		public void Folding_ErrorsStayAtRunTimeWithTheirLine()
+		{
+			Script s = new Script();
+			DynValue f = s.LoadString("if false then return -{} end\nlocal x = 1 + 2\nreturn 3 * 4 - nil", null, "fold.lua");
+			var ex = Assert.Throws<ScriptRuntimeException>(() => s.Call(f));
+			StringAssert.StartsWith("fold.lua:(3,", ex.DecoratedMessage);
+			StringAssert.Contains("attempt to perform arithmetic on a nil value", ex.Message);
+		}
+
 		[Test]
 		public void BinDump_ForLoopRoundTrips()
 		{

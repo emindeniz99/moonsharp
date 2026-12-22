@@ -582,6 +582,86 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(s.DoString("return get()").IsNil());
 		}
 
+		[Test]
+		public void FieldCache_OneSiteOverObjectsThatFindTheKeyAtEveryDepth()
+		{
+			// Where the cached path does not fit an object, the lookup goes on from the table it reached
+			// (FieldCache.Lookup with the depth): one site reads every pair of objects in turn, before and
+			// after changes to the tables on the way, and must agree with a lookup that has no cache. A chain
+			// longer than the cache follows ends the caching, so it comes last.
+			DynValue r = Run(@"
+				local function class(parent, fields)
+					local c = fields or {}
+					c.__index = c
+					return setmetatable(c, parent)
+				end
+				local Base = class(nil, { k = 'base' })
+				local Mid = class(Base, { other = 1 })
+				local Late = class(Mid, { a = 1, b = 2, k = 'late' })
+				local Empty = class(nil, { other = 1 })
+				local list = {
+					{ k = 'plain' }, { a = 1, b = 2, k = 'third' }, {},
+					setmetatable({ k = 'own' }, Mid), setmetatable({}, Base), setmetatable({ z = 1 }, Mid),
+					setmetatable({}, Late), setmetatable({}, class(Late)), setmetatable({}, Empty),
+					setmetatable({}, { x = 1, __index = Mid }),
+				}
+				local dead = setmetatable({ k = 'dying' }, Late) dead.k = nil
+				list[#list + 1] = dead
+
+				local function find(t)
+					while t do
+						local v = rawget(t, 'k')
+						if v ~= nil then return v end
+						local mt = getmetatable(t)
+						t = mt and rawget(mt, '__index')
+					end
+				end
+				local function get(o) return o.k end
+				local checked, wrong = 0, {}
+				local function check()
+					for i, a in ipairs(list) do
+						for j, b in ipairs(list) do
+							for _, o in ipairs({ a, b, a }) do
+								checked = checked + 1
+								if get(o) ~= find(o) then wrong[#wrong + 1] = i .. '/' .. j .. ' ' .. tostring(get(o)) end
+							end
+						end
+					end
+				end
+
+				check()
+				Mid.k = 'mid' check()
+				Late.k = nil check()
+				rawset(dead, 'k', 'alive') check()
+				Mid.k = nil Base.k = 'base2' check()
+				Late.__index = Empty check()
+				Empty.k = 'empty' check()
+
+				local deep = setmetatable({}, class(class(class(class(class(Base))))))
+				list[#list + 1] = deep
+				check()
+				return checked, table.concat(wrong, ', ')");
+
+			AssertValues(r, 7 * 11 * 11 * 3 + 12 * 12 * 3, "");
+		}
+
+		[Test]
+		public void FieldCache_ChainPastTheLimitFailsOnTheFirstReadToo()
+		{
+			// Lua 5.2 follows 100 values. The first read of an instruction used to count from the table where
+			// the cache gave up, so it passed where the second one failed.
+			DynValue r = Run(@"
+				local function read(n)
+					local t = { k = 'end' }
+					for i = 1, n do t = setmetatable({}, { __index = t }) end
+					local get = load('local t = ... return t.k')
+					return tostring(pcall(get, t)) .. ' ' .. tostring(pcall(get, t))
+				end
+				return read(99), read(100)");
+
+			AssertValues(r, "true true", "false false");
+		}
+
 		// Methods of strings (s:sub()) are read from the table the string metatable's __index names, through
 		// the same cache. A script can change every table on that path.
 

@@ -860,7 +860,9 @@ host can see:
   is now 1; the condition `if i < n then` with locals `i` and `n` was 5 and
   is now 1, and so is `x = x + 1`. While a debugger is attached,
   comparisons and arithmetic run unfused, so it sees the same instructions
-  and stops as before.
+  and stops as before. `-3` and `60 * 60 * 24` are one constant in the
+  bytecode, with or without a debugger: the compiler computes `+`, `-`, `*`,
+  `/` and unary minus on number literals. Results and errors do not change.
 - **Debugger stops in a numeric `for`.** The `for` line is a stop when the
   loop starts; each later iteration stops on the `end` line only. Stepping
   through `for i = 1, 2 do x = x + i end` written on lines 2 to 4 went
@@ -1095,6 +1097,13 @@ A metamethod's result is one value: nil when it returns nothing.
 
 **Affected:** scripts with metamethod recursion deeper than 200 levels, which
 Lua 5.2 rejects too.
+
+## A read stops after 100 `__index` tables the first time too
+
+A read such as `t.k` through 100 or more tables linked by `__index` raises
+"loop in gettable", as in Lua 5.2. The first read of an instruction used to
+follow up to four tables more than later ones, so it could return a value where
+the second read failed. A script with such a chain is affected; no other is.
 
 ## Stack overflow as a chunk starts has a position
 

@@ -2184,6 +2184,8 @@ print(math.random(1, 100), math.random(1, 100), math.random(1, 100))   -- 50 76 
 - A lower bound with a fraction counts from there, as in Lua 5.2: `math.random(1.5, 3.5)` is 1.5, 2.5 or 3.5
   (was 1, 2 or 3). A result is never above the upper bound; Lua 5.2 can go past one with a fraction.
 - A nan bound raises "interval is empty", as in Lua 5.2. It used to give a number.
+- A nil argument raises "number expected, got nil", as in Lua 5.2. `math.random(nil)` counted as `math.random()`,
+  `math.random(5, nil)` as `math.random(5)`, and `math.random(nil, 5)` gave a number from 0 to 5.
 - `math.randomseed` returns no value, as in Lua 5.2. It returned nil.
 
 **Affected:** scripts and tests that expect certain numbers after a seed; saved games or replays that store a

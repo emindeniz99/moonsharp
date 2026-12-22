@@ -4,7 +4,6 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading;
 using MoonSharp.Interpreter.Loaders;
 using NUnit.Framework;
 
@@ -44,18 +43,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Lua52Differential_EveryCaseMatchesLua52OrAKnownDifference()
 		{
-			// lua5.2 ran in the C locale; os.date takes its names from the current culture.
-			CultureInfo culture = Thread.CurrentThread.CurrentCulture;
-			Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
-
-			try
-			{
-				CompareAll();
-			}
-			finally
-			{
-				Thread.CurrentThread.CurrentCulture = culture;
-			}
+			CompareAll();
 		}
 
 		/// <summary>

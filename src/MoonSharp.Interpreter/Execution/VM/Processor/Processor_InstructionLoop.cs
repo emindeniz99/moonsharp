@@ -760,6 +760,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (varArgs != null)
 					return ParameterValue(varArgs.VarArg(v.Number, tupleidx));
 
+				LuaValue[] iteratorState = v.Object as LuaValue[];
+
+				if (iteratorState != null)
+					return tupleidx < 2 ? iteratorState[IteratorKey + tupleidx] : LuaValue.Nil;
+
 				DynValue[] tuple = v.TupleValue.Tuple;
 				DynValue e = (tupleidx < tuple.Length) ? tuple[tupleidx] : null;
 
@@ -852,10 +857,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private void ExecIterUpd(Instruction i)
 		{
-			// stack: iterator state (a LuaValue[3]: f, s, var), new value of var
+			// stack: iterator state (PushIteratorState), new value of var
 			LuaValue v = m_ValueStack.Peek(0);
 			LuaValue[] state = (LuaValue[])m_ValueStack.Peek(1).Object;
-			state[2] = v;
+			state[IteratorKey] = v;
 		}
 
 		private void ExecExpTuple(Instruction i)
@@ -869,7 +874,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (state != null)
 				{
-					for (int idx = 0; idx < state.Length; idx++)
+					for (int idx = 0; idx < IteratorValue; idx++)
 						m_ValueStack.Push(state[idx]);
 				}
 				else if (varArgs != null)
@@ -944,14 +949,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Pushes the generic for's state as a LuaValue[3], which the loop updates in place every iteration
-		/// (IterUpd) without creating a DynValue for the control variable.
+		/// Pushes the generic for's state: a LuaValue[4] with f, s and the control variable, which the loop
+		/// updates in place every iteration (IterUpd) without creating a DynValue for it, and room for the
+		/// second value of a step that runs without a call (<see cref="IteratorStep"/>).
 		/// </summary>
 		private void PushIteratorState(DynValue f, DynValue s, DynValue var)
 		{
-			LuaValue[] state = new LuaValue[] { f.ToLuaValue(), s.ToLuaValue(), var.ToLuaValue() };
+			LuaValue[] state = new LuaValue[] { f.ToLuaValue(), s.ToLuaValue(), var.ToLuaValue(), LuaValue.Nil };
 			m_ValueStack.Push(LuaValue.FromObject(DataType.Tuple, state));
 		}
+
+		// Positions in the iterator state.
+		private const int IteratorKey = 2, IteratorValue = 3;
 
 
 		/// <summary>
@@ -1274,7 +1283,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (entryPoint >= 0)
 						return entryPoint;
 				}
-				else if (callback.BuiltinId != 0 && handlers == null && TryFastCall(callback.BuiltinId, argsCount))
+				else if (callback.BuiltinId != 0 && handlers == null
+					&& (callback.BuiltinId < BuiltinNext
+						? TryFastCall(callback.BuiltinId, argsCount)
+						: debugText == IteratorCallName && IteratorStep(callback.BuiltinId, argsCount)))
 					return instructionPtr;
 
 				DynValue[] args = callback.ReadsArgumentsInPlace ? null : CreateArgsListForFunctionCall(argsCount);

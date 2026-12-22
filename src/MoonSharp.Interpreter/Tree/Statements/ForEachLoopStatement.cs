@@ -90,7 +90,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.Emit_ExpTuple(0);
 
 			// calls f(s, var) - stack : iterator-tuple, iteration result
-			bc.Emit_Call(2, "for..in");
+			bc.Emit_Call(2, Processor.IteratorCallName);
 
 			// perform assignment of iteration result- stack : iterator-tuple, iteration result
 			for (int i = 0; i < m_NameExps.Length; i++)

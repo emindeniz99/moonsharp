@@ -1,6 +1,8 @@
 ﻿// Disable warnings about XML documentation
 #pragma warning disable 1591
 
+using System;
+using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.CoreLib
 {
@@ -10,6 +12,17 @@ namespace MoonSharp.Interpreter.CoreLib
 	[MoonSharpModule]
 	public class TableIteratorsModule
 	{
+		// The iterators of pairs and ipairs. A generic for runs them without a call (Processor.IteratorStep).
+		static readonly DynValue s_Next = Iterator(next, Processor.BuiltinNext);
+		static readonly DynValue s_NextIndex = Iterator(__next_i, Processor.BuiltinNextIndex);
+
+		static DynValue Iterator(Func<ScriptExecutionContext, CallbackArguments, DynValue> function, int builtinId)
+		{
+			DynValue v = CallbackFunction.NewInternal(function);
+			v.Callback.BuiltinId = builtinId;
+			return v.AsReadOnly();
+		}
+
 		// ipairs (t)
 		// -------------------------------------------------------------------------------------------------------------------
 		// If t has a metamethod __ipairs, calls it with t as argument and returns the first three results from the call.
@@ -23,7 +36,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			DynValue meta = executionContext.GetMetamethodTailCall(table, "__ipairs", args.GetArray());
 
-			return meta ?? DynValue.NewTuple(CallbackFunction.NewInternal(__next_i), table, DynValue.NewNumber(0));
+			return meta ?? DynValue.NewTuple(s_NextIndex, table, DynValue.NewNumber(0));
 		}
 
 		// pairs (t)
@@ -40,7 +53,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			DynValue meta = executionContext.GetMetamethodTailCall(table, "__pairs", args.GetArray());
 
-			return meta ?? DynValue.NewTuple(CallbackFunction.NewInternal(next), table);
+			return meta ?? DynValue.NewTuple(s_Next, table);
 		}
 
 		// next (table [, index])

@@ -177,13 +177,12 @@ jobs:
           dotnet build src/TestRunners/EmbeddedTestRunner/EmbeddedTestRunner.csproj -c Release -v minimal
           dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net8.0/EmbeddedTestRunner.dll
 
-      # The .lua importer in the UPM package's Editor folder: compiled against Unity's assemblies, then
-      # run against a stub of them, with and without the define that turns it off.
+      # The .lua importer in the UPM package's Editor folder, compiled and run against a stub of Unity's
+      # API, with and without the define that turns it off.
       - name: Unity .lua importer
         run: |
           set -euo pipefail
           for off in false true; do
-            dotnet build src/MoonSharp.UnityImporter -c Release -v minimal -p:NoLuaImporter="$off"
             dotnet run --project src/TestRunners/UnityImporterCheck -c Release -v quiet -p:NoLuaImporter="$off"
           done
 

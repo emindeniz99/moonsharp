@@ -126,9 +126,9 @@ MoonSharp then claims no extension. You can still choose `LuaImporter` for singl
 in the Importer menu of the Inspector or with `AssetDatabase.SetImporterOverride`
 ([Unity's documentation](https://docs.unity3d.com/2021.3/Documentation/ScriptReference/AssetImporters.ScriptedImporterAttribute-overrideFileExtensions.html)).
 
-The importer has not run in a Unity editor yet. CI compiles it against Unity 2021.1's
-assemblies and runs it against a small stub of Unity's API; the Unity workflow will check
-it on 2021.3, 2022.3 and Unity 6 once it has its licence secrets.
+The importer has not run in a Unity editor yet. CI compiles and runs it against a small
+stub of Unity's API; the Unity workflow will check it on 2021.3, 2022.3 and Unity 6 once
+it has its licence secrets.
 
 **License**
 

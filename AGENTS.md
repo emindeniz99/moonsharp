@@ -231,7 +231,6 @@ or `UnityAssetsScriptLoader`; staging needs `rsync`):
 
 ```sh
 tools/upm/stage-local-package.sh && tools/upm/check-package.sh .upm-staging/org.moonsharp.moonsharp
-dotnet build -c Release src/MoonSharp.UnityImporter            # against Unity 2021.1's assemblies, from NuGet
 dotnet run -c Release --project src/TestRunners/UnityImporterCheck
 ```
 

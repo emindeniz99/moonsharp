@@ -29,7 +29,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - The Unity package imports `.lua` files as `TextAsset`s, so scripts need no `.txt`
   extension. `MOONSHARP_NO_LUA_IMPORTER` turns it off, for projects with another
   importer for `.lua` ([README.md](README.md#lua-files-as-assets)). Not run in a Unity
-  editor yet: compiled against Unity 2021.1's assemblies and run against a stub.
+  editor yet, only against a stub of Unity's API.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
   converted to delegates (`Closure.ToDelegate`), without boxing.
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)

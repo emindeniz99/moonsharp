@@ -1,7 +1,7 @@
 // The parts of Unity's API that the importer and UnityAssetsScriptLoader use, written from the 2021.3
-// Scripting API (https://docs.unity3d.com/2021.3/Documentation/ScriptReference/). The names and
-// signatures are Unity's, as src/MoonSharp.UnityImporter compiles against the real assemblies; the
-// behaviour is only what the documentation says.
+// Scripting API (https://docs.unity3d.com/2021.3/Documentation/ScriptReference/). The importer also
+// compiled against Unity 2021.1's real assemblies on 2026-12-22; the behaviour here is only what the
+// documentation says.
 using System;
 using System.Collections.Generic;
 using System.IO;

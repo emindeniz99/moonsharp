@@ -9,7 +9,7 @@ load binary	OK	1	7
 load reader pieces	OK	1	42
 load reader empty string ends	OK	1	5
 load reader error	OK	2	nil "=c:(1,28-34): rd"
-load reader bad type	OK	2	nil "reader function must return a string"
+load reader bad type	OK	2	nil "=c:(1,0-37): reader function must return a string"
 load reader nil first	OK	2	"function" 0
 load syntax error result count	OK	1	2
 load non string	OK	3	true nil "=(load):(1,0-2): unexpected symbol near '42'"

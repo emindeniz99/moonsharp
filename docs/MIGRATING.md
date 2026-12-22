@@ -1998,11 +1998,9 @@ Where an answer differs from Lua 5.2:
 - A tail call keeps the caller's frame, so the caller is still a level and
   `istailcall` is false. It is true once the VM replaced the frame (deep tail
   recursion) and for a file that `dofile` runs.
-- `currentline` is the line where the statement starts when the instruction has no
-  location of its own, for example a call inside a table constructor.
-- Inside an `xpcall` handler, the function that a failing operator stopped has
-  `currentline` -1; the line is in the message. After `error(...)` the line is
-  known.
+- `currentline` is the line where the statement starts, also for a call inside a
+  table constructor over several lines. With `ScriptOptions.UseLuaErrorLocations`
+  it is Lua's line.
 - The level of `pcall`, `xpcall` or another C# function that waits for the
   function it asked the VM to call has no `func`. A C# function that another C#
   function calls directly has no level: `pcall(debug.getinfo, 1)` describes the
@@ -2033,3 +2031,129 @@ fix; code generated before keeps the old result.
 userdata.
 
 **Affected:** scripts that caught that error under `CoreModules.Preset_Complete`.
+
+## Errors of coroutines have their position
+
+**Before:** `coroutine.resume` returned the message of an error without its
+position, and so did `pcall` of a C# function that ran Lua code: a function made by
+`coroutine.wrap`, `table.sort`, `string.gsub`.
+
+**After:** both return the message with its position. A `wrap`
+function adds the position of its own call in front of the message, as Lua 5.2
+does (`auxwrap` in `lcorolib.c`), so the text has two positions:
+
+```lua
+local co = coroutine.create(function() error("x") end)
+print(coroutine.resume(co))   -- before: false  x    now: false  main:(1,44-49): x
+
+local f = coroutine.wrap(function() error("x") end)
+print(pcall(function() f() end))
+-- before: false  x    now: false  main:(5,24-26): main:(4,41-46): x
+```
+
+An error value that is not a string stays the same object. A number becomes a
+string with the position in front, as in Lua. An error that no Lua code raised
+(`coroutine.create(error)`) has no position. `pcall(error, "x", 2)` gives the
+position of the call of `pcall`; it had none.
+
+**Affected:** scripts and hosts that compare the message of a coroutine's error
+with `==`, or show it with a position they add. Match with `find` or raise with
+level 0 (`error("x", 0)`), or raise a table.
+
+## Compile errors inside a coroutine or a message handler are script errors
+
+**Before:** a compile error raised while a script runs, `require` of a module
+that does not parse, went through `coroutine.resume`, a `wrap` function and an
+`xpcall` message handler to the host as a `SyntaxErrorException`. `dofile` gave the
+message without the position of the mistake.
+
+**After:** `coroutine.resume` returns false and the message, a `wrap` function
+raises it with its position in front, and `xpcall` returns "error in error
+handling" when its handler raises one. `dofile` raises the compiler's message with
+its position.
+
+**Affected:** hosts that waited for the `SyntaxErrorException` outside. A
+`ScriptInterruptedException` and exceptions of the host's own code pass through as
+before.
+
+## `coroutine.yield` outside a coroutine raises every time
+
+**Before:** after a library function had called a Lua function
+(`table.sort(t, f)`), `coroutine.yield()` in the main script ended the host's call
+without an error.
+
+**After:** it raises "attempt to yield from outside a coroutine", as it did
+before such a call.
+
+**Affected:** no script that worked.
+
+## `load` names its call when the reader gives no string
+
+`load(function() return {} end)` returned nil and "reader function must return a
+string"; the message now starts with the position of the call of `load`, as in
+Lua.
+
+## `ScriptOptions.UseLuaErrorLocations` gives Lua's positions
+
+The default format stays: `main.lua:(3,5-9): message`. The option existed and
+wrote `main.lua:3: message`; with it on, positions now equal those of Lua 5.2.4:
+
+| With the option on | Before | Now |
+|---|---|---|
+| chunk named `=main` or `@main.lua` | `=main:1:`, `@main.lua:1:` | `main:1:`, `main.lua:1:` |
+| `load("error('x')")` without a name | `=(load):1:` | `[string "error('x')"]:1:` |
+| `load(s, "name")` | `name:1:` | `[string "name"]:1:` |
+| an error on line 3 of a statement that starts on line 1 | `main.lua:1:` | `main.lua:3:` |
+| syntax error in a string or comment over several lines | its first line | its last line |
+| `error("x", 2)` in a function that C# called | `[clr]: x` | `x` |
+| `coroutine.yield()` outside a coroutine | with a position | without one |
+
+A name that the host gives to `DoString`, `LoadString` or `DoFile` and that does
+not start with `=` or `@` is shown as it is, where Lua's C API writes
+`[string "name"]`. Set the option before you load code: the compiler records the
+line of each operator, call and index then.
+
+Where the option still differs from Lua: a comparison has the line of its
+operator, and the range or the iterator of a `for` the line of `for`, where Lua
+names the last line it had read. A `goto` without its label and a `break` outside a
+loop have their own line, where Lua names the end of the block. Names are not cut
+to 60 characters.
+
+**Affected:** hosts that turned the option on and match on these texts. Nothing
+changes with the option off.
+
+## `debug.traceback` writes Lua 5.2's text
+
+**Before:** functions had the compiler's debug names, library functions were at
+"[clr]", the text ended with a line break, and every frame of a deep stack was
+listed.
+
+**After:** the text is that of `luaL_traceback`; positions stay in the format of
+error messages.
+
+```
+before                                            now
+stack traceback:                                  stack traceback:
+  xp:(75,29-54): in function '<xp:75>'              xp:(75,29-54): in function <xp:75>
+  [clr]: in function 'error'                        [C]: in function 'error'
+  xp:(74,31-40): in function 'failing (local)'      xp:(74,31-40): in function <xp:74>
+  [clr]: in function 'xpcall'                       [C]: in function 'xpcall'
+  xp:(75,4-60): in function '<xp:2>'                xp:(75,4-60): in function <xp:2>
+```
+
+A function has the name it was called by, else the place that defines it. A stack
+of more than 23 levels gives its top and its last 11 levels with "..." between
+them. A line ends with `\n` on Windows too.
+
+In an `xpcall` message handler, the function that a failing operator stopped has
+its position ("[clr]" before), and `debug.getinfo` gives its `currentline` (-1
+before). As the handler itself, `debug.traceback` starts at the function that
+raised the error, as in Lua.
+
+What differs from Lua 5.2 is the levels: those listed under
+[`debug.getinfo` exists](#debuggetinfo-exists).
+
+**Affected:** tools that parse the text. A host that wants the frames reads
+`InterpreterException.CallStack`, which did not change, or
+`Coroutine.GetStackTrace`, which now uses its `entrySourceRef` argument in the main
+script too.

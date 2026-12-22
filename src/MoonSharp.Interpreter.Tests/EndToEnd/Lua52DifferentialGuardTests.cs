@@ -61,6 +61,52 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		/// <summary>
+		/// With ScriptOptions.UseLuaErrorLocations, a case that differs from Lua only by the position in a message
+		/// must equal Lua's output, and every other case must give what it gives without the option.
+		/// </summary>
+		[Test]
+		public void Lua52Differential_LuaErrorLocationsRemoveThePositionDifferences()
+		{
+			Dictionary<string, string> known = ReadKnownDifferences();
+			var problems = new List<string>();
+			int positionOnly = 0;
+
+			foreach (string file in new[] { "coroutines", "errors", "load", "metamethods", "syntax", "tables", "varnames" })
+			{
+				string cases = ReadText("cases/" + file + ".lua");
+				List<string> expected = ResultLines(ReadText("expected/" + file + ".txt"));
+				List<string> observed = Run(cases, expected, true);
+				Assert.AreEqual(expected.Count, observed.Count, file + ": number of result lines");
+
+				for (int i = 0; i < expected.Count; i++)
+				{
+					string listed, line = file + "\t" + observed[i], lua = file + "\t" + expected[i];
+
+					if (!known.TryGetValue(file + "\t" + NameOf(expected[i]), out listed))
+						listed = lua;
+					else if (listed.EndsWith("\t*"))
+						continue;
+
+					bool samePosition = Position.Replace(listed, "\"") == Position.Replace(lua, "\"");
+
+					if (samePosition && listed != lua)
+						positionOnly++;
+
+					if (samePosition ? line != lua : Position.Replace(line, "\"") != Position.Replace(listed, "\""))
+						problems.Add(line + "\n  Lua 5.2: " + lua);
+				}
+			}
+
+			Assert.Greater(positionOnly, 35, "listed cases that differ by the position only");
+
+			if (problems.Count > 0)
+				Assert.Fail(problems.Count + " problems\n" + string.Join("\n", problems.ToArray()));
+		}
+
+		// The position at the start of a message, in MoonSharp's or Lua's format, with the quote in front of it.
+		static readonly Regex Position = new Regex(@"""(=?\w+|=\(load\)|\[string \\34.*?\\34\]):(\d+|\([\d,-]+\)): ");
+
 		static void CompareAll()
 		{
 			Dictionary<string, string> known = ReadKnownDifferences();
@@ -73,7 +119,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				string cases = ReadText("cases/" + file + ".lua");
 				string[] sources = ("\n" + cases).Split(new[] { "\n--@@ " }, StringSplitOptions.None);
 				List<string> expected = ResultLines(ReadText("expected/" + file + ".txt"));
-				List<string> observed = Run(cases, expected);
+				List<string> observed = Run(cases, expected, false);
 
 				Assert.AreEqual(expected.Count, observed.Count, file + ": number of result lines");
 				Assert.AreEqual(expected.Count, sources.Length - 1, file + ": number of cases");
@@ -154,7 +200,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		/// Runs one case file through run.lua and returns its result lines. After a case that ends the run, the next
 		/// run starts behind it, as run_fork.sh does.
 		/// </summary>
-		static List<string> Run(string cases, List<string> expected)
+		static List<string> Run(string cases, List<string> expected, bool luaLocations)
 		{
 			int count = expected.Count;
 			string runner = ReadText("run.lua");
@@ -166,6 +212,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				var script = new Script(CoreModules.Preset_Complete);
 				script.Options.InterruptHandler = executed => executed > InstructionLimit;
 				script.Options.DebugPrint = s => { };
+				script.Options.UseLuaErrorLocations = luaLocations;
 				// Unity's default loader has its own text for a missing file.
 				script.Options.ScriptLoader = new FileSystemScriptLoader();
 

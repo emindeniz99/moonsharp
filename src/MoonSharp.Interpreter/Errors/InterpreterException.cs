@@ -112,7 +112,8 @@ namespace MoonSharp.Interpreter
 		{
 			if (string.IsNullOrEmpty(this.DecoratedMessage))
 			{
-				if (DoNotDecorateMessage)
+				// error with the level of a C# function: Lua adds no position.
+				if (DoNotDecorateMessage || (sref != null && sref.IsClrLocation && script.Options.UseLuaErrorLocations))
 				{
 					this.DecoratedMessage = this.Message;
 					return;

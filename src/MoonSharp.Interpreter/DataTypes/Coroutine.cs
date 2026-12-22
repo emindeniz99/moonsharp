@@ -245,7 +245,7 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public WatchItem[] GetStackTrace(int skip, SourceRef entrySourceRef = null)
 		{
-			if (this.State != CoroutineState.Running)
+			if (this.State != CoroutineState.Running && this.State != CoroutineState.Main)
 			{
 				entrySourceRef = m_Processor.GetCoroutineSuspendedLocation();
 			}

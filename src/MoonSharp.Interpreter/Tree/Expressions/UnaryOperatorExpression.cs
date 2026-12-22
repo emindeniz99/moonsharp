@@ -7,11 +7,13 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 	{
 		Expression m_Exp;
 		string m_OpText;
+		int m_Line;
 
 		public UnaryOperatorExpression(ScriptLoadingContext lcontext, Expression subExpression, Token unaryOpToken)
 			: base(lcontext)
 		{
 			m_OpText = unaryOpToken.Text;
+			m_Line = unaryOpToken.FromLine;
 			m_Exp = subExpression;
 		}
 
@@ -36,7 +38,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					throw new InternalErrorException("Unexpected unary operator '{0}'", m_OpText);
 			}
 
-
+			bc.SetLuaLine(bc.GetLastInstruction(), m_Line);
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

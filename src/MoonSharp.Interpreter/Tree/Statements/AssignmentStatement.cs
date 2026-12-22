@@ -132,6 +132,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 							Math.Max(m_RValues.Count - 1 - i, 0) + scratchOfs, // index of r-value
 							i - Math.Min(i, m_RValues.Count - 1)); // index in last tuple
 
+				bc.SetLuaLine(bc.GetLastInstruction(), m_Ref.ToLine);
+
 				bc.Emit_Pop(m_RValues.Count + scratchOfs);
 			}
 		}
@@ -177,6 +179,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				else
 					m_LValues[i].CompileAssignment(bc, stackofs, tupleidx);
 
+				bc.SetLuaLine(bc.GetLastInstruction(), m_Ref.ToLine);
 				below += slots[i];
 			}
 

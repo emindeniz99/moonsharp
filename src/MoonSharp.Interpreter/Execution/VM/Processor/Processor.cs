@@ -77,10 +77,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		public DynValue Call(DynValue function, DynValue[] args)
 		{
+			return Call(function, args, s_HostCallLocation);
+		}
+
+		/// <param name="location">Where the Lua function below on the stack is, when it did not make the call:
+		/// an operator of it raised the error that a message handler is called for.</param>
+		private DynValue Call(DynValue function, DynValue[] args, SourceRef location)
+		{
 			List<Processor> coroutinesStack = m_Parent != null ? m_Parent.m_CoroutinesStack : this.m_CoroutinesStack;
 
 			if (coroutinesStack.Count > 0 && coroutinesStack[coroutinesStack.Count - 1] != this)
-				return coroutinesStack[coroutinesStack.Count - 1].Call(function, args);
+				return coroutinesStack[coroutinesStack.Count - 1].Call(function, args, location);
 
 			EnterNative();
 			EnterProcessor();
@@ -92,12 +99,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				var stopwatch = this.m_Script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.Execution);
 
+				bool canYield = m_CanYield;
 				m_CanYield = false;
 				bool completed = false;
 
 				try
 				{
 					int entrypoint = PushClrToScriptStackFrame(CallStackItemFlags.CallEntryPoint, function, args);
+					m_ExecutionStack.Peek().CallingSourceRef = location;
 					DynValue result = Processing_Loop(entrypoint);
 					completed = true;
 					return result;
@@ -114,7 +123,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						m_ExecutionStack.CropAtCount(executionStackBase);
 					}
 
-					m_CanYield = true;
+					m_CanYield = canYield;
 
 					if (stopwatch != null)
 						stopwatch.Dispose();

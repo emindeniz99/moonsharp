@@ -550,10 +550,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (m_CanYield)
 					return yieldRequest;
-				else if (this.State == CoroutineState.Main)
-					throw ScriptRuntimeException.CannotYieldMain();
-				else
-					throw ScriptRuntimeException.CannotYield();
+
+				ScriptRuntimeException cannotYield = this.State == CoroutineState.Main
+					? ScriptRuntimeException.CannotYieldMain() : ScriptRuntimeException.CannotYield();
+
+				// Lua raises it in coroutine.yield, a C function, without a position.
+				cannotYield.DoNotDecorateMessage = m_Script.Options.UseLuaErrorLocations;
+				throw cannotYield;
 
 			}
 			catch (InterpreterException ex)
@@ -585,7 +588,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						CallStackItemFlags flags = m_ExecutionStack.Peek(i).Flags;
 
 						if (handlers != null && handlers.ErrorHandlerBeforeUnwind != null)
-							ex.SetErrorValue(PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.ErrorValue, GetCurrentSourceRef(instructionPtr)));
+							ex.SetErrorValue(PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.ErrorValue, GetCurrentSourceRef(ex.InstructionPtr)));
 
 						if ((handlers != null && handlers.ErrorHandler != null) || (flags & CallStackItemFlags.EntryPoint) != 0)
 							break;
@@ -689,16 +692,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// Calls a message handler with an error value and returns the error value it gives, its first result.
+		/// <paramref name="sourceRef"/> is where the error was raised, which is the location of the frame below
+		/// the handler unless that frame is a C# function's.
 		/// </summary>
 		internal DynValue PerformMessageDecorationBeforeUnwind(DynValue messageHandler, DynValue errorValue, SourceRef sourceRef)
 		{
+			if (sourceRef == null || (m_ExecutionStack.Count > 0 && m_ExecutionStack.Peek().ClrFunction != null))
+				sourceRef = s_HostCallLocation;
+
 			try
 			{
 				DynValue ret;
 
 				if (messageHandler.Type == DataType.Function)
 				{
-					ret = this.Call(messageHandler, new DynValue[] { errorValue });
+					ret = this.Call(messageHandler, new DynValue[] { errorValue }, sourceRef);
 				}
 				else if (messageHandler.Type == DataType.ClrFunction)
 				{
@@ -713,7 +721,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ret = ret.ToScalar();
 				return ret.Type == DataType.Void ? DynValue.Nil : ret;
 			}
-			catch (ScriptRuntimeException)
+			catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 			{
 				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself.
 				return DynValue.NewString("error in error handling");

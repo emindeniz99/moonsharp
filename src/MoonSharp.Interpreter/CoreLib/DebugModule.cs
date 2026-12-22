@@ -191,56 +191,74 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 
+		// traceback ([thread,] [message [, level]])
+		// The text of Lua 5.2; positions are in the format of error messages.
 		[MoonSharpModuleMethod]
 		public static DynValue traceback(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			Script script = executionContext.GetScript();
+			Processor running = executionContext.GetCallingCoroutine().Processor;
+			Processor processor = running;
+			int arg = 0;
+
+			if (args[0].Type == DataType.Thread)
+			{
+				processor = args[0].Coroutine.Processor;
+				arg = 1;
+			}
+
+			DynValue message = args[arg];
+
+			if (message.IsNotNil() && message.Type != DataType.String && message.Type != DataType.Number)
+				return message;
+
+			int level = (int)(args[arg + 1].CastToNumber() ?? (processor == running ? 1 : 0));
+
+			// The message handler of xpcall, or called by pcall: there is no frame for level 0.
+			if (processor == running && !executionContext.LentByProcessor)
+				level = Math.Max(0, level - 1);
+
+			SourceRef location = processor == running ? executionContext.CallingLocation : null;
 			StringBuilder sb = new StringBuilder();
 
-			DynValue vmessage = args[0];
-			DynValue vlevel = args[1];
+			if (message.IsNotNil())
+				sb.Append(message.CastToString()).Append('\n');
 
-			double defaultSkip = 1.0;
+			sb.Append("stack traceback:");
 
-			Coroutine cor = executionContext.GetCallingCoroutine();
+			// As in Lua, a stack of more than 23 levels gives the levels up to 10 and the last 11.
+			int last = processor.CountCallLevels() - 1;
+			int cut = last > 22 ? 12 : 0;
+			CallInfo call;
 
-			if (vmessage.Type == DataType.Thread)
+			while (processor.GetCallInfo(level++, out call, location))
 			{
-				cor = vmessage.Coroutine;
-				vmessage = args[1];
-				vlevel = args[2];
-				defaultSkip = 0.0;
-			}
+				if (level == cut)
+				{
+					sb.Append("\n\t...");
+					level = last - 10;
+					continue;
+				}
 
-			if (vmessage.IsNotNil() && vmessage.Type != DataType.String && vmessage.Type != DataType.Number)
-			{
-				return vmessage;
-			}
+				Closure closure = call.Function.Function;
+				FunctionSource source = closure != null ? processor.GetFunctionSource(closure) : new FunctionSource() { What = "C" };
+				string function;
 
-			string message = vmessage.CastToString();
-
-			int skip = (int)((vlevel.CastToNumber()) ?? defaultSkip);
-
-			WatchItem[] stacktrace = cor.GetStackTrace(Math.Max(0, skip));
-
-			if (message != null)
-				sb.AppendLine(message);
-
-			sb.AppendLine("stack traceback:");
-
-			foreach (WatchItem wi in stacktrace)
-			{
-				string name;
-
-				if (wi.Name == null)
-					if (wi.RetAddress < 0)
-						name = "main chunk";
-					else
-						name = "?";
+				if (call.NameWhat.Length > 0)
+					function = "function '" + call.Name + "'";
+				else if (source.What == "main")
+					function = "main chunk";
+				else if (closure == null)
+					function = call.Function.Type == DataType.ClrFunction && call.Function.Callback.Name != null
+						? "function '" + call.Function.Callback.Name + "'" : "?";
 				else
-					name = "function '" + wi.Name + "'";
+					function = source.Begin != null ? "function <" + source.Begin.FormatLocation(script, true) + ">" : "function <?>";
 
-				string loc = wi.Location != null ? wi.Location.FormatLocation(executionContext.GetScript()) : "[clr]";
-				sb.AppendFormat("\t{0}: in {1}\n", loc, name);
+				string position = closure == null ? "[C]" : call.Location != null ? call.Location.FormatLocation(script) : "?";
+				sb.Append("\n\t").Append(position).Append(": in ").Append(function);
+
+				if (call.IsTailCall)
+					sb.Append("\n\t(...tail calls...)");
 			}
 
 			return DynValue.NewString(sb);

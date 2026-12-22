@@ -205,7 +205,7 @@ namespace MoonSharp.Interpreter.CoreLib
 							break;
 
 						if (ret.Type != DataType.String && ret.Type != DataType.Number)
-							return DynValue.NewTuple(DynValue.Nil, DynValue.NewString("reader function must return a string"));
+							return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(executionContext.CallerPosition() + "reader function must return a string"));
 
 						string piece = ret.CastToString();
 

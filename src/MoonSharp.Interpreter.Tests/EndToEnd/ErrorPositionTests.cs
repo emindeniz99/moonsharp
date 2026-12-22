@@ -244,5 +244,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				StringAssert.StartsWith("c:2: in ", frames[error[0] == 'e' ? 2 : 1], error);
 			}
 		}
+
+		[Test]
+		public void Load_ReaderErrorHasThePositionOfTheCallOfLoad()
+		{
+			LikeLua("nil | c:1: reader function must return a string", "return load(function() return {} end)");
+			Assert.AreEqual("nil | c:(1,0-37): reader function must return a string", Run("return load(function() return {} end)", false));
+		}
 	}
 }

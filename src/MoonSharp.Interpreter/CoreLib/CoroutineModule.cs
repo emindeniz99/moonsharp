@@ -2,6 +2,7 @@
 #pragma warning disable 1591
 
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 
 namespace MoonSharp.Interpreter.CoreLib
 {
@@ -30,7 +31,30 @@ namespace MoonSharp.Interpreter.CoreLib
 			// The coroutine lives in the delegate, not in AdditionalData: pcall(f) runs f with pcall's own
 			// context, whose AdditionalData is pcall's.
 			// The resumed value goes to the caller through the context, without a DynValue.
-			DynValue c = CallbackFunction.NewInternal((ctx, a) => ctx.Return(v.Coroutine.ResumeValue(a.GetArray())));
+			DynValue c = CallbackFunction.NewInternal((ctx, a) =>
+			{
+				ScriptRuntimeException error;
+
+				try
+				{
+					return ctx.Return(v.Coroutine.ResumeValue(a.GetArray()));
+				}
+				catch (ScriptRuntimeException ex)
+				{
+					error = ex;
+				}
+
+				// Lua 5.2 puts the position of the call in front of the message, which has the position in
+				// the coroutine already. Any other error value is propagated as it is.
+				DynValue value = error.ErrorValue;
+
+				if (value.Type == DataType.String || value.Type == DataType.Number)
+					error.SetErrorValue(DynValue.NewString(ctx.CallerPosition() + value.CastToString()));
+
+				// after the catch block, as in Processor.Processing_Loop
+				(error.DispatchInfo ?? ExceptionDispatchInfo.Capture(error)).Throw();
+				return null;
+			});
 			// it copies its arguments at once
 			c.Callback.ReadsArgumentsInPlace = true;
 			return c;
@@ -79,9 +103,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (ScriptRuntimeException ex)
 			{
-				return DynValue.NewTuple(
-					DynValue.False,
-					ex.ErrorObject ?? DynValue.NewString(ex.Message));
+				return DynValue.NewTuple(DynValue.False, ex.ErrorValue);
 			}
 		}
 

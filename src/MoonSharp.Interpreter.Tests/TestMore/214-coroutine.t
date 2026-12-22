@@ -169,8 +169,9 @@ error_like(function () coroutine.wrap(true) end,
            "^[^:]+:%d+: bad argument #1 to 'wrap' %(function expected, got boolean%)")
 
 co = coroutine.wrap(function () error"in coro" end)
+-- Lua 5.2 puts the position of the call of co in front (5.1 did not).
 error_like(function () co() end,
-           "^[^:]+:%d+: in coro$")
+           "^[^:]+:%d+: [^:]+:%d+: in coro$")
 
 --[[ ]]
 co = coroutine.create(function ()

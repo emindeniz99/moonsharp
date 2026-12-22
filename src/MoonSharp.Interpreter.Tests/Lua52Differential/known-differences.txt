@@ -133,8 +133,8 @@ tostring	concat left 0.1+0.2	OK	1	"x0.30000000000000004"
 
 # Error positions are chunk:(line,column), also from coroutine.resume and load; the chunk name keeps its "=" and
 # load names a string "=(load)" (entry 13, owner question).
-coroutines	resume error string	OK	2	false "x"
-coroutines	wrap error propagates	OK	2	false "inner"
+coroutines	resume error string	OK	2	false "=c:(1,44-49): x"
+coroutines	wrap error propagates	OK	2	false "=c:(1,41-50): inner"
 coroutines	yield outside	OK	2	false "=c:(1,0-32): attempt to yield from outside a coroutine"
 errors	error number with level	OK	2	"string" "=c:(1,36-40): 42"
 errors	runtime error compare	OK	1	"=c:(1,31-45): attempt to compare two table values"
@@ -194,7 +194,7 @@ tables	sort with nil hole	OK	3	3 nil 1
 hostcrash	string.rep 2^31	OK	1	false
 hostcrash	string.rep huge with separator	OK	1	false
 hostcrash	os.date 2^53	OK	1	nil
-coroutines	yield across table.sort	OK	2	false "attempt to yield across a CLR-call boundary"
+coroutines	yield across table.sort	OK	2	false "=c:(1,91-93): attempt to yield across a CLR-call boundary"
 load	module absent	OK	1	"nil"
 load	_VERSION	*
 metamethods	__gc absent	OK	1	false

@@ -159,6 +159,7 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an 
 | branch `fix/error-positions` | Errors say where they happened, everywhere Lua 5.2 does. The errors of `coroutine.resume` and `coroutine.wrap` keep their position (`wrap` adds that of its call, as `auxwrap` does); a compile error raised while running is caught by `coroutine.resume` and in an `xpcall` handler; a handler sees the line of the operator that failed; `dofile` and a wrong `load` reader have a position; `coroutine.yield` outside a coroutine raises again after a library function called back. `ScriptOptions.UseLuaErrorLocations` gives Lua's positions (decision 2026-12-22): with it on, the 41 differential cases that differ only by the position equal `lua5.2`'s output (`Lua52Differential_LuaErrorLocationsRemoveThePositionDifferences`). `debug.traceback` writes `luaL_traceback`'s text. Unit suite 1288 passed, 0 failed, 2 skipped; embedded 1287 of 1288, 3 skipped; corpus 250 of 250 in three modes (.NET 8). `MoonSharp.Interpreter.dll` (netstandard2.0 Release) 470,016 to 472,064 bytes. Not run: Unity. |
 | branch `perf/constants-and-method-caches` | Two measurements, in [research/2026-12-22-constants-and-method-caches.md](research/2026-12-22-constants-and-method-caches.md). **Constant folding, kept:** the parser computes unary minus and `+ - * /` on number literals, so `x % -3` and `x == -1` fuse. `^`, `%`, nan results and strings are not folded, because a dump must give the results of its source on every runtime. `ab ... sites` (5 processes, .NET 8 x64): `s + i * -3` 0.63, `s + i % -3` 0.68, `i * (60 * 60 * 24)` 0.53, `if i ~= -1` 0.72; `x = 60 * 60` into a local is slower, 19 to 25 ns. **A cache of 2 to 4 entries per site, dropped:** a miss did its work twice and then started again; a lookup now goes on from the table where the cached path stops fitting, which takes method calls over 2 to 4 class layouts to 0.83-0.85, inherited and overridden methods to 0.83-0.89 and field reads to 0.89, with no new state. A second entry on top gave 0.92 to 1.05. One class: 0.97 to 1.02, inside the A/A spread. 0 bytes per iteration in every row. `MoonSharp.Interpreter.dll` 472,064 to 472,576 bytes. Not measured: Mono and IL2CPP times. |
 | branch `feat/unity-lua-importer` | The Unity package imports `.lua` files as `TextAsset`s (upstream [#235](https://github.com/moonsharp-devs/moonsharp/issues/235)): `src/MoonSharp.UnityImporter`, staged as the package's `Editor` folder; `MOONSHARP_NO_LUA_IMPORTER` leaves the extension to another importer. Not run in Unity. Checked without it: on 2026-12-22 the importer compiled against Unity 2021.1's assemblies ([Unity3D.SDK](https://www.nuget.org/packages/Unity3D.SDK) 2021.1.14.1; not a dependency, because its uploader and licence are not confirmed), `src/TestRunners/UnityImporterCheck` runs it against a stub written from the 2021.3 documentation, and `tools/upm/check-package.sh` checks the packed package (`.meta` files, GUIDs, editor-only assembly). The Unity test bed loads an imported script in the editor and the player once the matrix runs. |
+| branch `fix/vscode-debugger` | The Debug Adapter Protocol server checked from end to end and fixed: 47 tests drive it over TCP, 39 of the first 44 failed before. The VM's debugger hooks stop once per execution of a line, step over coroutines, and see locals under `pcall`. New: conditions, hit counts, log points, `setVariable`, exception filters, several scripts at once ([#243](https://github.com/moonsharp-devs/moonsharp/issues/243)), caps respected ([#261](https://github.com/moonsharp-devs/moonsharp/issues/261)). See [debugging.md](debugging.md). |
 
 ## In progress
 
@@ -269,8 +270,6 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   - in-process builds for macOS and Windows, which the default would need.
 - Browser budget ([hosting.md](hosting.md), "Browser budget"): `InvariantTimezone` stays off, so `os.date` keeps the user's local time (owner, 2026-10-29; it would save 67 KB brotli). Still open: which assumption replaces the 5 s target, which the 1.10 MB download alone misses (5.2 s at 1.6 Mbit/s).
 - Browser follow-ups: set the desktop start budgets (1,500 ms for both builds) from CI runners' numbers once the job has run a few times; the interpreter build grew from 1,095,488 to 1,126,768 bytes brotli on `next` (`System.Runtime.Numerics`, 25 KB, arrived with `string.format`'s `BigInteger` rounding in `bbeb262`), 13 KB under its 1,140,000 budget, so the next growth fails CI: decide whether that rounding is worth its download or the budget moves; re-measure `WasmEnableSIMD=false` (-23.5 KB, 4-7% slower string-keyed table work in Firefox) when the Lua workloads change; a cached runtime for repeat visits (service worker), if the owner wants repeat visits counted.
-- From upstream feature requests ([upstream-issues.md](upstream-issues.md)):
-  - send bytecode and source to an attached debugger only when its `GetDebuggerCaps()` asks for them (upstream #261), a two-line check in `Script.cs`.
 - LuaCATS follow-ups:
   - a Unity Editor menu item that runs the generator. The package has an Editor folder with the `.lua` importer (`src/MoonSharp.UnityImporter`); the menu item needs the generator sources in the package too;
   - typed host global functions: a global set from a delegate is declared `fun(...): any`, because a `CallbackFunction` keeps no signature;
@@ -282,7 +281,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   - Event handlers (`obj.Event.add(f)`) still go through `EventMemberDescriptor`'s own subscription list, not `Closure.ToDelegate`.
   - IL2CPP: the delegate factories and typed calls are proven on NativeAOT only; the Unity matrix will show whether IL2CPP needs the factories on 2022.3+ (full generic sharing).
 - The Teal vs TypeScriptToLua trial from the decisions table.
-- A Debug Adapter Protocol server, so any editor can debug scripts.
+- Debugger follow-ups ([debugging.md](debugging.md), "Limits"): source maps (upstream #244); the frames below a coroutine in its call stack; watches that call functions and read members of C# objects; `Script.DebuggerEnabled = false`, which the VM ignores.
 - Save and restore a `Script`'s state.
 - A built-in integer subtype, if the struct-value step makes it cheap (see decisions).
 
@@ -337,10 +336,9 @@ what is left and what "done" means.
    - In place: errors that name the variable, and `debug.getinfo` (`feat/error-variable-names`);
      `debug.traceback` as in Lua 5.2 and the failing line inside an `xpcall` handler
      (`fix/error-positions`).
-   - Left: the frames of a
-     coroutine that died of an error, which are gone when the host looks; the Debug Adapter Protocol
-     server (listed under ideas); a sampling profiler that reports time per Lua function, cheap enough
-     to leave on in a development build.
+   - Left: the frames of a coroutine that died of an error, which are gone when the host looks; a
+     sampling profiler that reports time per Lua function, cheap enough to leave on in a development
+     build.
    - Done when: a runtime error in a nested call logs the function names, chunk names and lines of each
      frame on every host, and the profiler's report matches a script with known hot functions.
 

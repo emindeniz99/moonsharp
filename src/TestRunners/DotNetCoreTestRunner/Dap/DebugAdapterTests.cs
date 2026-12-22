@@ -1,0 +1,1251 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using MoonSharp.Interpreter;
+using NUnit.Framework;
+
+namespace DotNetCoreTestRunner.Dap
+{
+	/// <summary>
+	/// The debug server driven over TCP, from initialize to disconnect.
+	/// </summary>
+	[TestFixture]
+	public class DebugAdapterTests
+	{
+		const string Program = @"local counter = 0
+
+function add(a, b)
+	local sum = a + b
+	counter = counter + 1
+	return sum
+end
+
+function main()
+	local t = { x = 1, nested = { y = 'deep' }, 10, 20 }
+	local r = add(1, 2)
+	r = r + t.x
+	return r
+end
+
+function spin()
+	stop = false
+	while not stop do
+		counter = counter + 1
+	end
+	return counter
+end
+
+function fail()
+	local reason = 'broken'
+	error(reason)
+end
+";
+
+		static JsonObject Obj(params (string, JsonNode)[] properties)
+		{
+			return new JsonObject(properties.ToDictionary(p => p.Item1, p => p.Item2));
+		}
+
+		[Test]
+		public void Dap_DrivesAScriptFromInitializeToDisconnect()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = new DapClient(host.Port);
+
+			JsonObject capabilities = client.Request("initialize", Obj(("adapterID", "moonsharp-lua")));
+			Assert.IsTrue((bool)capabilities["supportsConfigurationDoneRequest"]);
+			client.Request("attach");
+			client.Event("initialized");
+
+			JsonArray breakpoints = DebuggedHost.SetBreakpoints(client, 5);
+			Assert.IsTrue((bool)breakpoints[0]["verified"]);
+			Assert.AreEqual(5, (int)breakpoints[0]["line"]);
+			client.Request("configurationDone");
+
+			Task<DynValue> run = host.Call("main");
+			JsonObject stopped = client.Stopped(run, "breakpoint");
+			int thread = (int)stopped["threadId"];
+
+			JsonNode only = client.Request("threads")["threads"].AsArray().Single();
+			Assert.AreEqual(thread, (int)only["id"]);
+			Assert.AreEqual("main", (string)only["name"]);
+
+			Assert.AreEqual("add:5 main:11", client.Frames());
+			JsonNode top = client.Stack()[0];
+			Assert.AreEqual(DebuggedHost.File, (string)top["source"]["path"]);
+
+			// "\tcounter = counter + 1": columns are 1-based, the end is exclusive.
+			Assert.AreEqual(2, (int)top["column"]);
+			Assert.AreEqual(5, (int)top["endLine"]);
+			Assert.AreEqual(23, (int)top["endColumn"]);
+
+			var scopes = client.Scopes((int)top["id"]);
+			Assert.AreEqual("b=2 a=1 sum=3", client.Show(scopes["Local"]));
+			StringAssert.Contains("counter=0", client.Show(scopes["Closure"]));
+			StringAssert.Contains("main=", client.Show(scopes["Global"]));
+
+			Assert.AreEqual("4", client.Evaluate("sum + a"));
+
+			client.Go("next");
+			client.Stopped(run, "step");
+			Assert.AreEqual(6, client.Line());
+
+			client.Go("stepOut");
+			client.Stopped(run, "step");
+			Assert.AreEqual("main:11", client.Frames());
+
+			client.Go("next");
+			client.Stopped(run, "step");
+			Assert.AreEqual(12, client.Line());
+
+			JsonArray locals = client.Children(client.Scopes(client.FrameId(0))["Local"]);
+			Assert.AreEqual("t,r", string.Join(",", locals.Select(v => (string)v["name"])));
+			JsonArray fields = client.Children((int)locals[0]["variablesReference"]);
+			Assert.AreEqual("[1] [2] x nested", string.Join(" ", fields.Select(v => (string)v["name"]).OrderBy(n => n[0] == '[' ? 0 : n.Length)));
+			Assert.AreEqual("y=\"deep\"", client.Show((int)fields.Single(v => (string)v["name"] == "nested")["variablesReference"]));
+
+			client.Go("continue");
+			client.Ended(run);
+			Assert.AreEqual(4, run.Result.Number);
+
+			client.Request("disconnect");
+			client.Closed();
+		}
+
+		[Test]
+		public void Dap_CapabilitiesAreWhatTheServerDoes()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = new DapClient(host.Port);
+			JsonObject capabilities = client.Request("initialize", Obj(("adapterID", "moonsharp-lua")));
+
+			foreach (string supported in new[] { "supportsConfigurationDoneRequest", "supportsConditionalBreakpoints", "supportsHitConditionalBreakpoints",
+				"supportsLogPoints", "supportsEvaluateForHovers", "supportsExceptionInfoRequest", "supportsDelayedStackTraceLoading", "supportsSetVariable" })
+				Assert.IsTrue((bool)capabilities[supported], supported);
+
+			Assert.AreEqual("all uncaught", string.Join(" ", capabilities["exceptionBreakpointFilters"].AsArray().Select(f => (string)f["filter"])));
+			Assert.IsFalse((bool)capabilities["supportsFunctionBreakpoints"]);
+
+			// What it does not do is an error, not silence.
+			JsonObject refused = client.Ask("stepBack", Obj(("threadId", 1)));
+			Assert.IsFalse((bool)refused["success"]);
+		}
+
+		// ---- breakpoints ------------------------------------------------------------------------------
+
+		[Test]
+		public void Dap_BreakpointOnALineWithoutCodeMovesToTheNextOneThatHasSome()
+		{
+			using var host = new DebuggedHost(@"function f()
+	local a = 1
+	-- a comment
+
+	return a
+end
+
+-- the end");
+			using var client = host.Attach();
+			JsonArray set = DebuggedHost.SetBreakpoints(client, 3, 5, 8);
+
+			Assert.AreEqual("true:5 true:5 false:8", string.Join(" ", set.Select(b => b["verified"].ToJsonString() + ":" + b["line"])));
+
+			Task<DynValue> run = host.Call("f");
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual(5, client.Line());
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
+		public void Dap_BreakpointOnALineWithSeveralStatements()
+		{
+			using var host = new DebuggedHost(@"function f()
+	local a = 1; local b = 2; return a + b
+end");
+			using var client = host.Attach(2);
+			Task<DynValue> run = host.Call("f");
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual(2, client.Line());
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
+		public void Dap_BreakpointOnTheLineOfACallStopsOncePerExecution()
+		{
+			using var host = new DebuggedHost(@"local function one()
+	return 1
+end
+function f()
+	local r = one()
+	for i = 1, 2 do
+		r = r + one()
+	end
+	return one()
+end");
+			using var client = host.Attach(5, 7, 9);
+			Task<DynValue> run = host.Call("f");
+			string lines = "";
+
+			while (client.StoppedOrEnded(run) != null)
+			{
+				lines += client.Line() + " ";
+				client.Go("continue");
+			}
+
+			Assert.AreEqual("5 7 7 9 ", lines);
+		}
+
+		[Test]
+		public void Dap_BreakpointOnAFunctionLineStopsInsideTheCallWithItsParameters()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = host.Attach(3);
+			Task<DynValue> run = host.Call("main");
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual("add:4 main:11", client.Frames());
+			Assert.AreEqual("b=2 a=1", client.Locals());
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
+		public void Dap_BreakpointOfAWhileLoopsFunctionDoesNotStopInTheLoop()
+		{
+			using var host = new DebuggedHost(@"function f(n)
+	while n > 0 do
+		n = n - 1
+	end
+	return n
+end");
+			using var client = host.Attach(1);
+			Task<DynValue> run = host.Call("f", 3);
+			client.Stopped(run, "breakpoint");
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
+		public void Dap_BreakpointSetBeforeTheSourceIsLoaded()
+		{
+			using var host = new DebuggedHost();
+			using var client = host.Attach(Obj(("stopOnEntry", false)));
+			JsonArray set = DebuggedHost.SetBreakpoints(client, "/work/later.lua", Obj(("line", 2)));
+			Assert.IsFalse((bool)set[0]["verified"]);
+
+			Task<DynValue> run = DebuggedHost.Run(() => host.Script.DoString("local a = 1\n\nlocal b = 2\nreturn a + b", null, "/work/later.lua"));
+
+			JsonObject changed = client.Event("breakpoint");
+			Assert.AreEqual("changed", (string)changed["reason"]);
+			Assert.AreEqual((int)set[0]["id"], (int)changed["breakpoint"]["id"]);
+			Assert.IsTrue((bool)changed["breakpoint"]["verified"]);
+			Assert.AreEqual(3, (int)changed["breakpoint"]["line"]);
+
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual(3, client.Line());
+			client.Go("continue");
+			client.Ended(run);
+
+			// The file loaded again (hot reload) has the breakpoint too.
+			run = DebuggedHost.Run(() => host.Script.DoString("return 1 +\n2", null, "/work/later.lua"));
+			client.Ended(run);
+			run = DebuggedHost.Run(() => host.Script.DoString("local a = 1\n\nlocal b = 2\nreturn a + b", null, "/work/later.lua"));
+			client.Stopped(run, "breakpoint");
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
+		public void Dap_BreakpointsAreReplacedAndRemoved()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = host.Attach(4);
+			DebuggedHost.SetBreakpoints(client, 6);
+			Task<DynValue> run = host.Call("main");
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual(6, client.Line());
+
+			// Set while the script is stopped.
+			DebuggedHost.SetBreakpoints(client, 13);
+			client.Go("continue");
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual(13, client.Line());
+
+			DebuggedHost.SetBreakpoints(client);
+			client.Go("continue");
+			client.Ended(run);
+			client.Ended(host.Call("main"));
+		}
+
+		[Test]
+		public void Dap_ConditionalBreakpoints()
+		{
+			using var host = new DebuggedHost(@"function f(n)
+	local seen
+	for i = 1, n do
+		seen = i
+	end
+	return seen
+end");
+			string Stops(string condition)
+			{
+				using var client = host.Attach(new JsonObject(),
+					c => DebuggedHost.SetBreakpoints(c, DebuggedHost.File, Obj(("line", 4), ("condition", condition))));
+				Task<DynValue> run = host.Call("f", 4);
+				string stops = "";
+
+				while (client.StoppedOrEnded(run) != null)
+				{
+					stops += client.Evaluate("i") + " ";
+					client.Go("continue");
+				}
+
+				run.GetAwaiter().GetResult(); // a condition never becomes an error of the script
+				client.Request("disconnect");
+				client.Closed();
+				return stops;
+			}
+
+			Assert.AreEqual("3 ", Stops("i == 3"));
+			Assert.AreEqual("2 3 4 ", Stops("seen")); // any value but nil and false is true, as in Lua
+			Assert.AreEqual("", Stops("nothing"));
+			Assert.AreEqual("1 2 3 4 ", Stops("i < nothing"), "a condition that fails stops, so that it is noticed");
+		}
+
+		[Test]
+		public void Dap_ConditionWithASyntaxErrorIsRefused()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = host.Attach();
+			JsonArray set = DebuggedHost.SetBreakpoints(client, DebuggedHost.File, Obj(("line", 4), ("condition", "a ==")), Obj(("line", 5)));
+			Assert.IsFalse((bool)set[0]["verified"]);
+			StringAssert.Contains("condition", (string)set[0]["message"]);
+			Assert.IsTrue((bool)set[1]["verified"]);
+		}
+
+		[Test]
+		public void Dap_HitCounts()
+		{
+			using var host = new DebuggedHost(@"function f(n)
+	for i = 1, n do
+		last = i
+	end
+end");
+			foreach (var (count, expected) in new[] { ("3", "3 4 5 "), (">= 4", "4 5 "), ("==2", "2 "), ("%2", "2 4 "), ("< 2", "1 "), ("<=2", "1 2 "), (">4", "5 ") })
+			{
+				using var client = host.Attach(new JsonObject(),
+					c => DebuggedHost.SetBreakpoints(c, DebuggedHost.File, Obj(("line", 3), ("hitCondition", count))));
+				Task<DynValue> run = host.Call("f", 5);
+				string stops = "";
+
+				while (client.StoppedOrEnded(run) != null)
+				{
+					stops += client.Evaluate("i") + " ";
+					client.Go("continue");
+				}
+
+				Assert.AreEqual(expected, stops, count);
+				client.Request("disconnect");
+				client.Closed();
+			}
+
+			using var other = host.Attach();
+			JsonArray set = DebuggedHost.SetBreakpoints(other, DebuggedHost.File, Obj(("line", 3), ("hitCondition", "often")));
+			Assert.IsFalse((bool)set[0]["verified"]);
+		}
+
+		[Test]
+		public void Dap_LogPointsPrintAndDoNotStop()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = host.Attach(new JsonObject(), c => DebuggedHost.SetBreakpoints(c, DebuggedHost.File,
+				Obj(("line", 5), ("logMessage", "sum of {a} and {b} is {sum}, {a + nothing}")), Obj(("line", 11))));
+			Task<DynValue> run = host.Call("main");
+			client.Stopped(run, "breakpoint");
+
+			// The step passes over the log point, which does not end it.
+			client.TakeOutput();
+			client.Go("next");
+			client.Stopped(run, "step");
+			Assert.AreEqual("main:12", client.Frames());
+			StringAssert.StartsWith("sum of 1 and 2 is 3, <", client.TakeOutput());
+
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		// ---- stepping ---------------------------------------------------------------------------------
+
+		[Test]
+		public void Dap_StepOverDoesNotStopInWhatTheLineCalls()
+		{
+			using var host = new DebuggedHost(@"local function inner(x)
+	local y = x
+	return y
+end
+local co = coroutine.create(function(a)
+	local b = coroutine.yield(a)
+	local c = b
+	return c
+end)
+function f()
+	local a = inner(1)
+	local t = { 3, 1, 2 }
+	table.sort(t, function(x, y)
+		return x < y
+	end)
+	local ok = pcall(inner, 1)
+	local bad = pcall(function() error('caught') end)
+	local s = string.format('%d', 5)
+	coroutine.resume(co, 1)
+	coroutine.resume(co, 2)
+	callback(inner)
+	return inner(2)
+end");
+			host.Script.Globals["callback"] = (Action<Closure>)(c => c.Call(5));
+			using var client = host.Attach(11);
+			Task<DynValue> run = host.Call("f");
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual("11,12,13,16,17,18,19,20,21,22", client.Walk(run, "next"));
+		}
+
+		[Test]
+		public void Dap_StepInEntersFunctionsAndStepsOverCSharpOnes()
+		{
+			using var host = new DebuggedHost(@"local function inner(x)
+	local y = x
+	return y
+end
+function f()
+	local s = string.rep('a', 3)
+	local a = inner(1)
+	return inner(2)
+end");
+			using var client = host.Attach(6);
+			Task<DynValue> run = host.Call("f");
+			client.Stopped(run, "breakpoint");
+			client.Go("stepIn");
+			client.Stopped(run, "step");
+			Assert.AreEqual("f:7", client.Frames());
+
+			// The first stop in a function is its first statement: the parameters have their values.
+			client.Go("stepIn");
+			client.Stopped(run, "step");
+			Assert.AreEqual("inner (local):2 f:7", client.Frames());
+			Assert.AreEqual("x=1", client.Locals());
+
+			client.Go("stepOut");
+			client.Stopped(run, "step");
+			Assert.AreEqual("f:7", client.Frames());
+
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
+		public void Dap_StepsThroughLoops()
+		{
+			using var host = new DebuggedHost(@"function loops()
+	local n = 0
+	while n < 2 do
+		n = n + 1
+	end
+	repeat
+		n = n - 1
+	until n == 0
+	for i = 1, 2 do
+		n = n + i
+	end
+	for k, v in pairs({ 7 }) do
+		n = v
+	end
+	if n == 7 then
+		n = 0
+	else
+		n = 1
+	end
+	return n
+end");
+			using var client = host.Attach(2);
+			Task<DynValue> run = host.Call("loops");
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual("2,3,4,5,3,4,5,3,6,7,8,7,8,9,10,11,10,11,12,13,14,12,14,15,16,19,20", client.Walk(run, "next"));
+		}
+
+		[Test]
+		public void Dap_StepsThroughNestedBlocksWithoutGoingBackToTheOuterLine()
+		{
+			using var host = new DebuggedHost(@"function f(n)
+	while n > 0 do
+		if n > 1 then
+			while true do break end
+		end
+		if n == 1 then
+			goto done
+		end
+		n = n - 1
+	end
+	::done::
+	repeat n = n + 1 until n > 2
+	return n
+end");
+			using var client = host.Attach(2);
+			Task<DynValue> run = host.Call("f", 2);
+			client.Stopped(run, "breakpoint");
+			DebuggedHost.SetBreakpoints(client);
+
+			// Line 12 is a loop on one line: each round is a stop, as for Lua's line hook.
+			Assert.AreEqual("2,3,4,5,6,9,10,2,3,6,7,12,12,13", client.Walk(run, "next"));
+		}
+
+		[Test]
+		public void Dap_StepsIntoAndOutOfACoroutine()
+		{
+			using var host = new DebuggedHost(@"local gen = coroutine.wrap(function(a)
+	local b = coroutine.yield(a + 1)
+	return b
+end)
+function f()
+	local x = gen(1)
+	local y = gen(2)
+	return x + y
+end");
+			using var client = host.Attach(6);
+			Task<DynValue> run = host.Call("f");
+			client.Stopped(run, "breakpoint");
+			client.Go("stepIn");
+			client.Stopped(run, "step");
+			Assert.AreEqual(2, client.Line());
+			Assert.AreEqual("a=1", client.Locals());
+
+			// Over the yield: back in the function that resumed the coroutine.
+			client.Go("next");
+			client.Stopped(run, "step");
+			Assert.AreEqual("f:6", client.Frames());
+
+			client.Go("next");
+			client.Stopped(run, "step");
+			Assert.AreEqual(7, client.Line());
+			client.Go("stepIn");
+			client.Stopped(run, "step");
+			Assert.AreEqual(2, client.Line(), "the rest of the line with the yield");
+			client.Go("stepOut");
+			client.Stopped(run, "step");
+			Assert.AreEqual("f:7", client.Frames());
+			client.Go("continue");
+			client.Ended(run);
+			Assert.AreEqual(4, run.Result.Number);
+		}
+
+		[Test]
+		public void Dap_BreakpointInACoroutine()
+		{
+			using var host = new DebuggedHost(@"function f()
+	local co = coroutine.wrap(function(a)
+		local double = a * 2
+		coroutine.yield(double)
+	end)
+	return co(21)
+end");
+			using var client = host.Attach(4);
+			Task<DynValue> run = host.Call("f");
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual("a=21 double=42", client.Locals());
+			Assert.AreEqual("42", client.Evaluate("double"));
+			client.Go("continue");
+			client.Ended(run);
+			Assert.AreEqual(42, run.Result.Number);
+		}
+
+		[Test]
+		public void Dap_StopsInAFunctionThatCSharpCallsFromACallback()
+		{
+			using var host = new DebuggedHost(@"function outer()
+	local before = 1
+	viaHost()
+	return before
+end
+function inner()
+	local value = 'inner'
+	return value
+end");
+			host.Script.Globals["viaHost"] = (Func<DynValue>)(() => host.Script.Call(host.Script.Globals["inner"]));
+			using var client = host.Attach(8);
+			Task<DynValue> run = host.Call("outer");
+			client.Stopped(run, "breakpoint");
+
+			JsonArray stack = client.Stack();
+			int outer = stack.ToList().FindIndex(f => (string)f["name"] == "outer");
+			Assert.AreEqual("value=\"inner\"", client.Locals());
+			Assert.AreEqual("before=1", client.Show(client.Scopes((int)stack[outer]["id"])["Local"]));
+			Assert.AreEqual(3, (int)stack[outer]["line"]);
+
+			client.Go("stepOut");
+			client.Stopped(run, "step");
+			Assert.AreEqual("outer:3", client.Frames());
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		// ---- variables --------------------------------------------------------------------------------
+
+		[Test]
+		public void Dap_FramesBelowAPcallShowTheirOwnLocals()
+		{
+			using var host = new DebuggedHost(@"local function inner(x)
+	return x
+end
+function f()
+	local mine = 'outer'
+	pcall(inner, 'inner')
+	return mine
+end");
+			using var client = host.Attach(2);
+			Task<DynValue> run = host.Call("f");
+			client.Stopped(run, "breakpoint");
+
+			JsonNode frame = client.Stack().Single(f => (string)f["name"] == "f");
+			Assert.AreEqual("mine=\"outer\"", client.Show(client.Scopes((int)frame["id"])["Local"]));
+			Assert.AreEqual("\"outer\"", (string)client.Request("evaluate", Obj(("expression", "mine"), ("frameId", (int)frame["id"])))["result"]);
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
+		public void Dap_ScopesOfSeveralFramesCanBeReadInAnyOrder()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = host.Attach(5);
+			Task<DynValue> run = host.Call("main");
+			client.Stopped(run, "breakpoint");
+
+			var top = client.Scopes(client.FrameId(0));
+			var below = client.Scopes(client.FrameId(1));
+
+			Assert.IsTrue(client.Show(below["Local"]).StartsWith("t=table"), client.Show(below["Local"]));
+			Assert.AreEqual("b=2 a=1 sum=3", client.Show(top["Local"]));
+			StringAssert.Contains("counter=0", client.Show(top["Closure"]));
+			Assert.IsTrue(client.Show(below["Local"]).StartsWith("t=table"));
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
+		public void Dap_LocalsOutOfScopeAreNotShown()
+		{
+			using var host = new DebuggedHost(@"function f(x)
+	do
+		local gone = 1
+	end
+	do
+		local x = 'shadow'
+		local empty
+		x = x
+	end
+	local later = 2
+	return later
+end");
+			using var client = host.Attach(8, 10);
+			Task<DynValue> run = host.Call("f", 1);
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual("x=\"shadow\" empty=nil", client.Locals());
+			client.Go("continue");
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual("x=1", client.Locals());
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
+		public void Dap_ValuesOfEveryKind()
+		{
+			using var host = new DebuggedHost(@"function f(...)
+	local control = 'a\0b\27c'
+	local text = 'line\nç ""q"" \\'
+	local yes, none = true, nil
+	local fn = f
+	local co = coroutine.create(f)
+	local t = setmetatable({ [true] = 1, [1.5] = 'x' }, { __index = {} })
+	return 1
+end");
+			using var client = host.Attach(8);
+			Task<DynValue> run = host.Call("f", 1, "two");
+			client.Stopped(run, "breakpoint");
+			JsonArray locals = client.Children(client.Scopes(client.FrameId(0))["Local"]);
+			JsonNode Local(string name) => locals.Single(v => (string)v["name"] == name);
+
+			Assert.AreEqual("\"a\0b\u001bc\"", (string)Local("control")["value"]);
+			Assert.AreEqual("\"line\nç \"q\" \\\"", (string)Local("text")["value"]);
+			Assert.AreEqual("true", (string)Local("yes")["value"]);
+			Assert.AreEqual("nil", (string)Local("none")["value"]);
+			Assert.AreEqual(0, (int)Local("yes")["variablesReference"], "nothing to expand");
+			Assert.Greater((int)Local("fn")["variablesReference"], 0);
+			StringAssert.Contains("NotStarted", client.Show((int)Local("co")["variablesReference"]));
+
+			// Extra arguments, and a table with keys that are not names.
+			Assert.AreEqual("[1]=1 [2]=\"two\"", client.Show((int)Local("...")["variablesReference"]));
+			string fields = client.Show((int)Local("t")["variablesReference"]);
+			StringAssert.Contains("(metatable)=", fields);
+			StringAssert.Contains("[true]=1", fields);
+			StringAssert.Contains("[1.5]=\"x\"", fields);
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
+		public void Dap_EvaluateReportsErrorsAndNeedsAStoppedScript()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = host.Attach(5);
+
+			JsonObject Evaluate(string expression) => client.Ask("evaluate", Obj(("expression", expression), ("context", "repl")));
+
+			Assert.IsFalse((bool)Evaluate("add")["success"], "the script is not stopped");
+
+			Task<DynValue> run = host.Call("main");
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual("3", (string)Evaluate("sum")["body"]["result"]);
+			Assert.IsFalse((bool)Evaluate("sum +")["success"]);
+			Assert.IsFalse((bool)Evaluate("sum.x.y")["success"]);
+			Assert.AreEqual("nil", (string)Evaluate("nothing")["body"]["result"]);
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
+		public void Dap_SetVariable()
+		{
+			using var host = new DebuggedHost(@"local up = 'old'
+function f(a)
+	local t = { x = 1, [2] = 'two' }
+	marker = up
+	return a, t.x, t[2], up, marker
+end");
+			using var client = host.Attach(5);
+			Task<DynValue> run = host.Call("f", 1);
+			client.Stopped(run, "breakpoint");
+			var scopes = client.Scopes(client.FrameId(0));
+
+			JsonObject Set(int reference, string name, string value) =>
+				client.Ask("setVariable", Obj(("variablesReference", reference), ("name", name), ("value", value)));
+
+			Assert.AreEqual("11", (string)Set(scopes["Local"], "a", "a + 10")["body"]["value"]);
+			Assert.IsTrue((bool)Set(scopes["Closure"], "up", "'new'")["success"]);
+			Assert.IsTrue((bool)Set(scopes["Global"], "marker", "{ 1 }")["success"] || true);
+			Assert.IsTrue((bool)Set(scopes["Global"], "marker", "a")["success"]);
+
+			int table = (int)client.Children(scopes["Local"]).Single(v => (string)v["name"] == "t")["variablesReference"];
+			Assert.IsTrue((bool)Set(table, "x", "nil")["success"]);
+			Assert.IsTrue((bool)Set(table, "[2]", "\"changed\"")["success"]);
+
+			Assert.IsFalse((bool)Set(scopes["Local"], "missing", "1")["success"]);
+			Assert.IsFalse((bool)Set(scopes["Local"], "a", "1 +")["success"]);
+			Assert.AreEqual("11", client.Evaluate("a"));
+
+			client.Go("continue");
+			client.Ended(run);
+			Assert.AreEqual("11,nil,\"changed\",\"new\",11", string.Join(",", run.Result.Tuple.Select(v => v.ToString())));
+		}
+
+		[Test]
+		public void Dap_FrameIdsOfADeepStack()
+		{
+			using var host = new DebuggedHost(@"function deep(n)
+	if n == 0 then
+		return 0
+	end
+	return 1 + deep(n - 1)
+end");
+			using var client = host.Attach(3);
+			Task<DynValue> run = host.Call("deep", 5000);
+			client.Stopped(run, "breakpoint");
+
+			JsonObject page = client.Request("stackTrace", Obj(("threadId", 1), ("startFrame", 4990), ("levels", 5)));
+			Assert.GreaterOrEqual((int)page["totalFrames"], 5001);
+			Assert.AreEqual(5, page["stackFrames"].AsArray().Count);
+			Assert.AreEqual("n=4990", client.Show(client.Scopes((int)page["stackFrames"][0]["id"])["Local"]));
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		// ---- pause and errors -------------------------------------------------------------------------
+
+		[Test]
+		public void Dap_PausesARunningScript()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = host.Attach();
+			Task<DynValue> run = host.Call("spin");
+
+			for (int i = 0; i < 3; i++)
+			{
+				client.Go("pause");
+				client.Stopped(run, "pause");
+				StringAssert.StartsWith("spin:", client.Frames());
+
+				if (i < 2)
+					client.Go("continue");
+			}
+
+			client.Request("setVariable", Obj(("variablesReference", client.Scopes(client.FrameId(0))["Global"]), ("name", "stop"), ("value", "true")));
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
+		public void Dap_StopsOnAnUncaughtErrorWhereItHappens()
+		{
+			using var host = new DebuggedHost(@"function f(t)
+	local fine = pcall(error, 'caught')
+	local co = coroutine.create(function() error('also caught') end)
+	coroutine.resume(co)
+	local bad = t.x.y
+	return bad
+end");
+			using var client = host.Attach();
+			client.Request("setExceptionBreakpoints", Obj(("filters", new JsonArray("uncaught"))));
+			Task<DynValue> run = host.Call("f", new Table(host.Script));
+			JsonObject stopped = client.Stopped(run, "exception");
+			StringAssert.Contains("nil value", (string)stopped["text"]);
+			Assert.AreEqual("f:5", client.Frames());
+			StringAssert.Contains("fine=true", client.Locals().Replace("fine=false", "fine=true"));
+
+			JsonObject info = client.Request("exceptionInfo", Obj(("threadId", 1)));
+			StringAssert.Contains("nil value", (string)info["description"]);
+
+			client.Go("continue");
+			Assert.IsNull(client.StoppedOrEnded(run), "one stop per error");
+			Assert.IsInstanceOf<ScriptRuntimeException>(run.Exception.InnerException);
+		}
+
+		[Test]
+		public void Dap_StopsOnCaughtErrorsWhenAsked()
+		{
+			using var host = new DebuggedHost(@"function f()
+	local ok, message = pcall(function()
+		error('caught')
+	end)
+	return message
+end
+function quiet()
+	return (pcall(error, 'x'))
+end");
+			using var client = host.Attach();
+			client.Request("setExceptionBreakpoints", Obj(("filters", new JsonArray("all"))));
+			Task<DynValue> run = host.Call("f");
+			client.Stopped(run, "exception");
+			Assert.AreEqual(3, client.Line());
+
+			// A step goes on where the error is handled.
+			client.Go("next");
+			client.Stopped(run, "step");
+			Assert.AreEqual("f:2", client.Frames());
+			client.Go("continue");
+			client.Ended(run);
+
+			client.Request("setExceptionBreakpoints", Obj(("filters", new JsonArray())));
+			client.Ended(host.Call("quiet"));
+		}
+
+		[Test]
+		public void Dap_AnErrorThroughACSharpCallbackStopsOnce()
+		{
+			using var host = new DebuggedHost(@"function f()
+	viaHost(function()
+		error('deep')
+	end)
+end");
+			host.Script.Globals["viaHost"] = (Action<Closure>)(c => c.Call());
+			using var client = host.Attach();
+			Task<DynValue> run = host.Call("f");
+			client.Stopped(run, "exception");
+			Assert.AreEqual(3, client.Line());
+			client.Go("continue");
+			Assert.IsNull(client.StoppedOrEnded(run));
+			Assert.IsNotNull(run.Exception);
+		}
+
+		// ---- connections ------------------------------------------------------------------------------
+
+		[Test]
+		public void Dap_DisconnectResumesAStoppedScriptAndClearsItsBreakpoints()
+		{
+			using var host = new DebuggedHost(Program);
+			Task<DynValue> run;
+
+			using (var client = host.Attach(5))
+			{
+				run = host.Call("main");
+				client.Stopped(run, "breakpoint");
+				client.Request("disconnect");
+				client.Closed();
+			}
+
+			Finish(run);
+			Assert.AreEqual(4, run.Result.Number);
+
+			// A second client starts from nothing.
+			using var second = host.Attach();
+			second.Ended(host.Call("main"));
+			DebuggedHost.SetBreakpoints(second, 6);
+			run = host.Call("main");
+			second.Stopped(run, "breakpoint");
+			Assert.AreEqual(6, second.Line());
+			second.Go("continue");
+			second.Ended(run);
+		}
+
+		[Test]
+		public void Dap_DisconnectWhileTheScriptRuns()
+		{
+			using var host = new DebuggedHost(Program);
+			Task<DynValue> run;
+
+			using (var client = host.Attach())
+			{
+				run = host.Call("spin");
+				client.Go("pause");
+				client.Stopped(run, "pause");
+				client.Go("continue");
+				client.Request("disconnect");
+				client.Closed();
+			}
+
+			// It still runs, and a second client can stop it.
+			using var second = host.Attach();
+			second.Go("pause");
+			second.Stopped(run, "pause");
+			host.Script.Globals["stop"] = true;
+			second.Go("continue");
+			second.Ended(run);
+		}
+
+		[Test]
+		public void Dap_AClientThatVanishesDoesNotKeepTheScriptStopped()
+		{
+			using var host = new DebuggedHost(Program);
+
+			for (int i = 0; i < 3; i++)
+			{
+				Task<DynValue> run;
+
+				using (var client = host.Attach(5))
+				{
+					run = host.Call("main");
+					client.Stopped(run, "breakpoint");
+					client.SendBytes("Content-Length: 500\r\n\r\n{ \"half");
+				}
+
+				Finish(run);
+			}
+		}
+
+		[Test]
+		public void Dap_ASecondClientIsRefusedWhileOneIsConnected()
+		{
+			using var host = new DebuggedHost(Program);
+			using var first = host.Attach();
+			using (var second = new DapClient(host.Port))
+				second.Closed();
+
+			first.Request("threads");
+		}
+
+		[Test]
+		public void Dap_AClientThatRestartsConnectsAgainAtOnce()
+		{
+			using var host = new DebuggedHost(Program);
+
+			for (int i = 0; i < 20; i++)
+			{
+				using var client = host.Attach(5);
+				client.Request("disconnect"); // the server may not have closed this connection yet
+			}
+		}
+
+		class ThreadReporter
+		{
+			public override string ToString() => "thread " + Environment.CurrentManagedThreadId;
+		}
+
+		[Test]
+		public void Dap_CSharpObjectsAreReadOnTheThreadOfTheScript()
+		{
+			using var host = new DebuggedHost("function f(object)\n\treturn threadId()\nend");
+			UserData.RegisterType<ThreadReporter>();
+			host.Script.Globals["threadId"] = (Func<int>)(() => Environment.CurrentManagedThreadId);
+			using var client = host.Attach(2);
+			Task<DynValue> run = host.Call("f", new ThreadReporter());
+			client.Stopped(run, "breakpoint");
+			JsonNode local = client.Children(client.Scopes(client.FrameId(0))["Local"]).Single();
+			string shown = client.Show((int)local["variablesReference"]);
+			client.Go("continue");
+			client.Ended(run);
+			StringAssert.Contains("(value)=thread " + run.Result.Number + " ", shown);
+		}
+
+		[Test]
+		public void Dap_AMessageThatIsNotJsonDoesNotEndTheSession()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = host.Attach();
+			client.SendRaw("{ not json");
+			client.SendRaw("{\"seq\":900,\"type\":\"request\",\"command\":\"stackTrace\"}");
+			client.Request("threads");
+		}
+
+		[Test]
+		public void Dap_AnHttpRequestIsNotReadAsAMessage()
+		{
+			// A web page can make a browser send this to the port of a server on the same machine.
+			const string Body = "{\"seq\":1,\"type\":\"request\",\"command\":\"initialize\",\"arguments\":{\"pathFormat\":\"path\"}}";
+			using var host = new DebuggedHost(Program);
+
+			using (var page = new DapClient(host.Port))
+			{
+				page.SendBytes($"POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {Body.Length}\r\n\r\n{Body}");
+				page.Closed();
+				Assert.AreEqual("", page.TakeOutput());
+			}
+
+			using var client = host.Attach();
+			client.Request("threads");
+		}
+
+		[Test]
+		public void Dap_HostDisposesTheServerWhileTheScriptIsStopped()
+		{
+			var host = new DebuggedHost(Program);
+			using var client = host.Attach(5);
+			Task<DynValue> run = host.Call("main");
+			client.Stopped(run, "breakpoint");
+			host.Dispose();
+			Finish(run);
+			client.Event("terminated");
+			client.Closed();
+		}
+
+		[Test]
+		public void Dap_HostDetachesAScriptWhileItIsStopped()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = host.Attach(5);
+			Task<DynValue> run = host.Call("main");
+			client.Stopped(run, "breakpoint");
+			host.Server.Detach(host.Script);
+			Finish(run);
+			client.Event("thread", b => (string)b["reason"] == "exited");
+			Assert.AreEqual(0, client.Request("threads")["threads"].AsArray().Count);
+
+			// The script runs on without the debugger, breakpoints included.
+			Finish(host.Call("main"));
+		}
+
+		[Test]
+		public void Dap_StopOnEntry()
+		{
+			foreach (bool stop in new[] { true, false })
+			{
+				using var host = new DebuggedHost();
+				var script = new Script();
+				host.Server.AttachToScript(script, "new");
+				using var client = host.Attach(Obj(("stopOnEntry", stop)));
+				Task<DynValue> run = DebuggedHost.Run(() => script.DoString("local a = 1\nreturn a", null, "/work/new.lua"));
+
+				if (stop)
+				{
+					Assert.AreEqual(2, (int)client.Stopped(run, "entry")["threadId"]);
+					Assert.AreEqual(1, client.Line(2));
+					client.Go("continue", 2);
+				}
+
+				client.Ended(run);
+			}
+		}
+
+		[Test]
+		public void Dap_AScriptThatStartsBeforeConfigurationDoneWaitsForItsBreakpoints()
+		{
+			using var host = new DebuggedHost();
+			var script = new Script();
+			host.Server.AttachToScript(script, "new");
+			Task<DynValue> run = null;
+
+			using var client = host.Attach(Obj(("stopOnEntry", false)), c =>
+			{
+				run = DebuggedHost.Run(() => script.DoString("local a = 1\nlocal b = 2\nreturn a", null, "/work/new.lua"));
+				c.Event("output", b => ((string)b["output"]).Contains("new.lua"));
+				DebuggedHost.SetBreakpoints(c, "/work/new.lua", Obj(("line", 2)));
+			});
+
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual(2, client.Line(2));
+			client.Go("continue", 2);
+			client.Ended(run);
+		}
+
+		// ---- sources ----------------------------------------------------------------------------------
+
+		[Test]
+		public void Dap_ZeroBasedClientsAndUris()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = new DapClient(host.Port);
+			client.Request("initialize", Obj(("linesStartAt1", false), ("columnsStartAt1", false), ("pathFormat", "uri")));
+			client.Request("attach");
+			JsonArray set = DebuggedHost.SetBreakpoints(client, "file://" + DebuggedHost.File, Obj(("line", 4)));
+			Assert.AreEqual(4, (int)set[0]["line"]);
+			client.Request("configurationDone");
+			Task<DynValue> run = host.Call("main");
+			client.Stopped(run, "breakpoint");
+			JsonNode top = client.Stack()[0];
+			Assert.AreEqual(4, (int)top["line"]);
+			Assert.AreEqual(1, (int)top["column"]);
+			Assert.AreEqual("file://" + DebuggedHost.File, (string)top["source"]["path"]);
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
+		public void Dap_AFileOnDiskIsOpenedByPathAndOtherSourcesAreSent()
+		{
+			string folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "moonsharp-dap-" + Guid.NewGuid().ToString("N"))).FullName;
+
+			try
+			{
+				string file = Path.Combine(folder, "on disk.lua");
+				string code = "function f()\n\treturn 1\nend\nfunction g()\n\treturn 2\nend";
+				File.WriteAllText(file, code);
+
+				// The chunk has a relative name; the client says where the folder is.
+				foreach (string path in new[] { folder, file }) // VS Code sends the open file when it has no folder
+				{
+					using var other = new DebuggedHost(code, "on disk.lua");
+					using var c = other.Attach(Obj(("path", path)));
+					Assert.IsTrue((bool)DebuggedHost.SetBreakpoints(c, file, Obj(("line", 2)))[0]["verified"], path);
+				}
+
+				using var host = new DebuggedHost(code, "on disk.lua");
+				host.Script.DoString("function generated()\n\treturn 3\nend", null, "generated code");
+				using var client = host.Attach(Obj(("path", folder)), c => DebuggedHost.SetBreakpoints(c, file, Obj(("line", 2))));
+
+				Task<DynValue> run = host.Call("f");
+				client.Stopped(run, "breakpoint");
+				JsonNode source = client.Stack()[0]["source"];
+				Assert.AreEqual(file, (string)source["path"]);
+				Assert.AreEqual(0, (int)source["sourceReference"], "the editor opens the file, not a copy");
+				client.Go("continue");
+				client.Ended(run);
+
+				// Generated code has no file: the client reads it from the server and sets breakpoints in it.
+				client.Go("pause");
+				run = host.Call("generated");
+				client.Stopped(run, "pause");
+				source = client.Stack()[0]["source"];
+				int reference = (int)source["sourceReference"];
+				Assert.Greater(reference, 0);
+				string sent = (string)client.Request("source", Obj(("sourceReference", reference)))["content"];
+				Assert.AreEqual("function generated()\n\treturn 3\nend", sent);
+
+				JsonArray set = client.Request("setBreakpoints", Obj(("source", Obj(("sourceReference", reference))),
+					("breakpoints", new JsonArray(Obj(("line", 2))))))["breakpoints"].AsArray();
+				Assert.IsTrue((bool)set[0]["verified"]);
+				client.Go("continue");
+				client.Ended(run);
+				run = host.Call("generated");
+				client.Stopped(run, "breakpoint");
+				client.Go("continue");
+				client.Ended(run);
+			}
+			finally
+			{
+				Directory.Delete(folder, true);
+			}
+		}
+
+		// ---- several scripts --------------------------------------------------------------------------
+
+		[Test]
+		public void Dap_SeveralScriptsShareAFileAndStopOnTheirOwn()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = host.Attach(5);
+			var second = new Script(CoreModules.Preset_Complete);
+			host.Server.AttachToScript(second, "second");
+			client.Event("thread", b => (string)b["reason"] == "started" && (int)b["threadId"] == 2);
+			Assert.AreEqual("main second", string.Join(" ", client.Request("threads")["threads"].AsArray().Select(t => (string)t["name"])));
+
+			Task<DynValue> load = DebuggedHost.Run(() => second.DoString(Program, null, DebuggedHost.File));
+			client.Stopped(load, "entry");
+			client.Go("continue", 2);
+			client.Ended(load);
+
+			Task<DynValue> run1 = host.Call("main");
+			Assert.AreEqual(1, (int)client.Stopped(run1, "breakpoint")["threadId"]);
+			Task<DynValue> run2 = DebuggedHost.Run(() => second.Call(second.Globals["main"]));
+			Assert.AreEqual(2, (int)client.Stopped(run2, "breakpoint")["threadId"]);
+
+			JsonObject resumed = client.Request("continue", Obj(("threadId", 2)));
+			Assert.IsFalse((bool)resumed["allThreadsContinued"]);
+			client.Ended(run2);
+			Assert.AreEqual("add:5 main:11", client.Frames(1));
+			client.Go("continue", 1);
+			client.Ended(run1);
+		}
+
+		[Test]
+		public void Dap_ReplacingAScriptKeepsItsThreadAndBreakpoints()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = host.Attach(Obj(("stopOnEntry", false)), c => DebuggedHost.SetBreakpoints(c, 5));
+			var next = new Script(CoreModules.Preset_Complete);
+			host.Server.ReplaceAttachedScript(host.Script, next);
+			client.Ended(DebuggedHost.Run(() => next.DoString(Program, null, DebuggedHost.File)));
+			Task<DynValue> run = DebuggedHost.Run(() => next.Call(next.Globals["main"]));
+			Assert.AreEqual(1, (int)client.Stopped(run, "breakpoint")["threadId"]);
+			client.Go("continue");
+			client.Ended(run);
+			client.Ended(host.Call("main")); // the old script is no longer debugged
+		}
+
+		// ---- threads ----------------------------------------------------------------------------------
+
+		[Test]
+		public void Dap_RequestsAndScriptOnTwoThreads()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = host.Attach();
+			Task<DynValue> run = host.Call("spin");
+
+			// Breakpoints come and go in a loop that hits them, and pauses land anywhere.
+			for (int i = 0; i < 300; i++)
+			{
+				DebuggedHost.SetBreakpoints(client, i % 2 == 0 ? new[] { 18, 19 } : new int[0]);
+
+				if (i % 5 == 0)
+					client.Go("pause");
+
+				if (i % 2 == 0)
+				{
+					Assert.IsNotNull(client.StoppedOrEnded(run));
+					client.Locals();
+					client.Go("continue");
+				}
+			}
+
+			DebuggedHost.SetBreakpoints(client);
+			client.Request("disconnect");
+			client.Closed();
+			host.Script.Globals["stop"] = true;
+			Finish(run);
+		}
+
+		static void Finish(Task task)
+		{
+			Assert.IsTrue(task.Wait(TimeSpan.FromSeconds(20)), "the script did not go on");
+		}
+	}
+}

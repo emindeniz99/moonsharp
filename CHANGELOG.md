@@ -45,6 +45,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `table.maxn` and `math.log10`; `collectgarbage` with Lua 5.2's options.
 - `debug.getinfo` as in Lua 5.2, without `activelines`; like the rest of the
   `debug` module, only in `Preset_Complete`.
+- The debug server (`MoonSharp.VsCodeDebugger`) has breakpoint conditions, hit
+  counts and log points, breakpoints in files that are not loaded yet, changing
+  variables, exception filters, `stopOnEntry`, and one thread per attached script
+  ([docs/debugging.md](docs/debugging.md)). `DebugService` has what it needs for
+  that: `GetBreakpointLines`, `BreakpointFilter`, `GetLocals`, `GetUpvalues`,
+  `SetVariable` and `IsErrorCaught`.
 - Benchmarks in `src/DevTools/Benchmarks` (lifecycle, A/B comparison of two
   builds, workloads shared with native Lua) and size tracking in `tools/size`.
 - CI for NativeAOT, the hosts and the corpus, LuaCATS, and a Unity editor and
@@ -115,6 +121,14 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Fixed
 
+- The debug server works from end to end, with tests that drive it over TCP. It
+  reported every breakpoint as a pause, columns from 0 and invalid JSON for control
+  characters; it refused breakpoints on lines without code, showed no locals under
+  `pcall` and wrong ones out of scope, stepped into coroutines on "step over",
+  stopped on errors that `pcall` catches, and left a script stopped forever when
+  its client vanished ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- `IDebugger.SetSourceCode` and `SetByteCode` are called only when
+  `GetDebuggerCaps()` asks for them.
 - A `Script` stays usable after a failed call or a stack overflow.
 - Script calls no longer end the host process with a CLR exception (`pcall()`,
   missing files, `table.unpack`, out-of-range `os.time` and `string.rep`, and

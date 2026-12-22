@@ -208,7 +208,12 @@ namespace DotNetCoreTestRunner
 				Console.WriteLine();
 				Console.WriteLine();
 
-				T.Test(RESTRICT_TEST, SKIPLIST.ToArray());
+				// The tests of the debug server are in this project: the shared ones also run where it does not exist.
+				Type[] types = typeof(TestRunner).Assembly.GetTypes().Concat(typeof(Program).Assembly.GetTypes())
+					.Where(t => t.IsDefined(typeof(TestFixtureAttribute), true)).ToArray();
+
+				foreach (TestResult result in T.IterateOnTests(RESTRICT_TEST, SKIPLIST.ToArray(), types))
+					Log(result);
 
 				if (Debugger.IsAttached)
 				{

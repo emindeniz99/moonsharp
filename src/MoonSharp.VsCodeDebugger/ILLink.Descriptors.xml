@@ -1,0 +1,9 @@
+<linker>
+  <!--
+    The messages of the Debug Adapter Protocol are written by reading their properties by
+    reflection, so a trimmer removes the properties and the client gets "{}". Embedded in the
+    assembly for the .NET trimmer and NativeAOT, and staged as link.xml in the Unity package
+    (tools/upm), as the interpreter's descriptor is.
+  -->
+  <assembly fullname="MoonSharp.VsCodeDebugger" preserve="all" />
+</linker>

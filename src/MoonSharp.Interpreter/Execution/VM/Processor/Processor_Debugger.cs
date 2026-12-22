@@ -30,21 +30,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal void AttachDebugger(IDebugger debugger)
 		{
-			m_Debug.DebuggerAttached = debugger;
-			m_Debug.LineBasedBreakPoints = (debugger.GetDebuggerCaps() & DebuggerCaps.HasLineBasedBreakpoints) != 0;
+			var service = new DebugService(m_Script, this);
+			m_Debug.DebuggerAttached = new AttachedDebugger(debugger, service);
 			m_Debug.Rearm(0); // a running loop takes the slow path at its next instruction
-			debugger.SetDebugService(new DebugService(m_Script, this));
+			debugger.SetDebugService(service);
 		}
 
 		internal void DetachDebugger()
 		{
-			if (m_Debug.DebuggerAttached != null)
+			AttachedDebugger attached = m_Debug.DebuggerAttached;
+
+			if (attached != null)
 			{
-				m_Debug.DebuggerAttached.SetDebugService(null);
+				attached.Debugger.SetDebugService(null);
 				m_Debug.DebuggerAttached = null;
 			}
-
-			m_Debug.LineBasedBreakPoints = false;
 		}
 
 		internal bool DebuggerEnabled
@@ -54,63 +54,116 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
-		private void ListenDebugger(Instruction instr, int instructionPtr)
+		private void ListenDebugger(AttachedDebugger attached, Instruction instr, int instructionPtr)
 		{
-			bool isOnDifferentRef = false;
+			SourceRef here = instr.SourceCodeRef;
+			ref FrameTrace trace = ref attached.TraceOf(this);
 
-			if (instr.SourceCodeRef != null && m_Debug.LastHlRef != null)
+			if (instr.OpCode == OpCode.Meta || instr.OpCode == OpCode.BeginFn)
+				trace = new FrameTrace() { Header = here, HeaderBreakpoint = here != null && here.Breakpoint };
+
+			// A jump back starts a line again, as for Lua's line hook: a loop on one line.
+			if (instructionPtr <= trace.InstructionPtr)
+				trace.Statement = null;
+
+			trace.InstructionPtr = instructionPtr;
+
+			// The instructions that set a frame up have the function's line; its parameters have no values yet.
+			bool inStatement = here != null && !here.CannotBreakpoint && here != trace.Header;
+			bool isNew = false;
+			SourceRef headerBreakpoint = null;
+
+			if (inStatement)
 			{
-				if (m_Debug.LineBasedBreakPoints)
-				{
-					isOnDifferentRef = instr.SourceCodeRef.SourceIdx != m_Debug.LastHlRef.SourceIdx ||
-						instr.SourceCodeRef.FromLine != m_Debug.LastHlRef.FromLine;
-				}
-				else
-				{
-					isOnDifferentRef = instr.SourceCodeRef != m_Debug.LastHlRef;
-				}
+				isNew = trace.Statement == null || !IsSameStop(attached, trace.Statement, here);
+				trace.Statement = here;
+
+				if (trace.HeaderBreakpoint && !(here.Breakpoint && IsSameStop(attached, trace.Header, here)))
+					headerBreakpoint = trace.Header;
+
+				trace.HeaderBreakpoint = false;
 			}
-			else if (m_Debug.LastHlRef == null)
+
+			// Breakpoints run Lua code: trace may point to an old array after this.
+			bool stop = attached.Debugger.IsPauseRequested() && inStatement;
+
+			if (headerBreakpoint != null)
+				stop |= IsBreakpointHit(attached, headerBreakpoint);
+
+			if (isNew && here.Breakpoint)
+				stop |= IsBreakpointHit(attached, here);
+
+			if (stop || IsStepDone(attached, instructionPtr, inStatement, isNew))
+				BreakInDebugger(attached, instr, instructionPtr);
+		}
+
+		private static bool IsSameStop(AttachedDebugger attached, SourceRef a, SourceRef b)
+		{
+			return attached.LineBased ? a.SourceIdx == b.SourceIdx && a.FromLine == b.FromLine : a == b;
+		}
+
+		private static bool IsBreakpointHit(AttachedDebugger attached, SourceRef breakpoint)
+		{
+			try
 			{
-				isOnDifferentRef = instr.SourceCodeRef != null;
+				Func<SourceRef, bool> filter = attached.Service.BreakpointFilter;
+
+				if (filter != null)
+					return filter(breakpoint);
+
+				return breakpoint.BreakpointCondition == null || breakpoint.BreakpointCondition.Evaluate().CastToBool();
 			}
-
-
-			if (m_Debug.DebuggerAttached.IsPauseRequested() ||
-				(instr.SourceCodeRef != null && instr.SourceCodeRef.Breakpoint && isOnDifferentRef && (
-					instr.SourceCodeRef.BreakpointCondition == null || instr.SourceCodeRef.BreakpointCondition.Evaluate().Boolean)))
+			catch (InterpreterException)
 			{
-				m_Debug.DebuggerCurrentAction = DebuggerAction.ActionType.None;
-				m_Debug.DebuggerCurrentActionTarget = -1;
+				// A condition that fails is not an error of the script. Stop, so that somebody looks at it.
+				return true;
 			}
+		}
 
-			switch (m_Debug.DebuggerCurrentAction)
+		private bool IsStepDone(AttachedDebugger attached, int instructionPtr, bool inStatement, bool isNew)
+		{
+			switch (attached.CurrentAction)
 			{
 				case DebuggerAction.ActionType.Run:
-					if (m_Debug.LineBasedBreakPoints)
-						m_Debug.LastHlRef = instr.SourceCodeRef;
-					return;
+					return false;
+				case DebuggerAction.ActionType.ByteCodeStepIn:
+					return true;
 				case DebuggerAction.ActionType.ByteCodeStepOver:
-					if (m_Debug.DebuggerCurrentActionTarget != instructionPtr) return;
-					break;
+					return attached.ByteCodeTarget == instructionPtr;
 				case DebuggerAction.ActionType.ByteCodeStepOut:
+					return HasStepFrameReturned(attached);
 				case DebuggerAction.ActionType.StepOut:
-					if (m_ExecutionStack.Count >= m_Debug.ExStackDepthAtStep) return;
-					break;
+					return inStatement && HasStepFrameReturned(attached);
 				case DebuggerAction.ActionType.StepIn:
-					if ((m_ExecutionStack.Count >= m_Debug.ExStackDepthAtStep) && (instr.SourceCodeRef == null || instr.SourceCodeRef == m_Debug.LastHlRef)) return;
-					break;
+					return inStatement && (isNew || this != attached.StepProcessor || HasStepFrameReturned(attached));
 				case DebuggerAction.ActionType.StepOver:
-					if (instr.SourceCodeRef == null || instr.SourceCodeRef == m_Debug.LastHlRef || m_ExecutionStack.Count > m_Debug.ExStackDepthAtStep) return;
-					break;
+					return inStatement && (HasStepFrameReturned(attached)
+						|| (isNew && this == attached.StepProcessor && m_ExecutionStack.Count == attached.StepDepth));
+				default:
+					// The first statement after a debugger was attached.
+					return inStatement;
 			}
+		}
 
+		/// <summary>
+		/// True when the frame a step started in has returned, or when its coroutine has yielded or ended.
+		/// </summary>
+		private static bool HasStepFrameReturned(AttachedDebugger attached)
+		{
+			Processor processor = attached.StepProcessor;
 
-			RefreshDebugger(false, instructionPtr);
+			return (processor.m_State != CoroutineState.Main && processor.m_State != CoroutineState.Running)
+				|| processor.m_ExecutionStack.Count < attached.StepDepth;
+		}
+
+		private void BreakInDebugger(AttachedDebugger attached, Instruction instr, int instructionPtr)
+		{
+			attached.CurrentAction = DebuggerAction.ActionType.None;
+			RefreshDebugger(attached, false, instructionPtr);
 
 			while (true)
 			{
-				var action = m_Debug.DebuggerAttached.GetAction(instructionPtr, instr.SourceCodeRef);
+				var action = attached.Debugger.GetAction(instructionPtr, instr.SourceCodeRef);
 
 				switch (action.Action)
 				{
@@ -118,51 +171,46 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case DebuggerAction.ActionType.StepOver:
 					case DebuggerAction.ActionType.StepOut:
 					case DebuggerAction.ActionType.ByteCodeStepOut:
-						m_Debug.DebuggerCurrentAction = action.Action;
-						m_Debug.LastHlRef = instr.SourceCodeRef;
-						m_Debug.ExStackDepthAtStep = m_ExecutionStack.Count;
+						attached.CurrentAction = action.Action;
+						attached.StepProcessor = this;
+						attached.StepDepth = m_ExecutionStack.Count;
 						return;
 					case DebuggerAction.ActionType.ByteCodeStepIn:
-						m_Debug.DebuggerCurrentAction = DebuggerAction.ActionType.ByteCodeStepIn;
-						m_Debug.DebuggerCurrentActionTarget = -1;
+					case DebuggerAction.ActionType.Run:
+						attached.CurrentAction = action.Action;
 						return;
 					case DebuggerAction.ActionType.ByteCodeStepOver:
-						m_Debug.DebuggerCurrentAction = DebuggerAction.ActionType.ByteCodeStepOver;
-						m_Debug.DebuggerCurrentActionTarget = instructionPtr + 1;
-						return;
-					case DebuggerAction.ActionType.Run:
-						m_Debug.DebuggerCurrentAction = DebuggerAction.ActionType.Run;
-						m_Debug.LastHlRef = instr.SourceCodeRef;
-						m_Debug.DebuggerCurrentActionTarget = -1;
+						attached.CurrentAction = action.Action;
+						attached.ByteCodeTarget = instructionPtr + 1;
 						return;
 					case DebuggerAction.ActionType.ToggleBreakpoint:
 						ToggleBreakPoint(action, null);
-						RefreshDebugger(true, instructionPtr);
+						RefreshDebugger(attached, true, instructionPtr);
 						break;
 					case DebuggerAction.ActionType.ResetBreakpoints:
 						ResetBreakPoints(action);
-						RefreshDebugger(true, instructionPtr);
+						RefreshDebugger(attached, true, instructionPtr);
 						break;
 					case DebuggerAction.ActionType.SetBreakpoint:
 						ToggleBreakPoint(action, true);
-						RefreshDebugger(true, instructionPtr);
+						RefreshDebugger(attached, true, instructionPtr);
 						break;
 					case DebuggerAction.ActionType.ClearBreakpoint:
 						ToggleBreakPoint(action, false);
-						RefreshDebugger(true, instructionPtr);
+						RefreshDebugger(attached, true, instructionPtr);
 						break;
 					case DebuggerAction.ActionType.Refresh:
-						RefreshDebugger(false, instructionPtr);
+						RefreshDebugger(attached, false, instructionPtr);
 						break;
 					case DebuggerAction.ActionType.HardRefresh:
-						RefreshDebugger(true, instructionPtr);
+						RefreshDebugger(attached, true, instructionPtr);
 						break;
 					case DebuggerAction.ActionType.ViewFrame:
 						var callStack = Debugger_GetCallStack(instr.SourceCodeRef);
 
 						if (action.StackFrame >= 0 && action.StackFrame < callStack.Count)
 						{
-							RefreshDebugger(false, instructionPtr, action.StackFrame);
+							RefreshDebugger(attached, false, instructionPtr, action.StackFrame);
 						}
 
 						break;
@@ -201,7 +249,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					srf.Breakpoint = true;
 					srf.BreakpointCondition = condition;
 
-					result.Add(srf.FromLine, condition);
+					result[srf.FromLine] = condition; // a line can have several statements
 				}
 				else
 				{
@@ -291,7 +339,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return true;
 		}
 
-		private void RefreshDebugger(bool hard, int instructionPtr, int stackFrameIndex = -1)
+		private void RefreshDebugger(AttachedDebugger attached, bool hard, int instructionPtr, int stackFrameIndex = -1)
 		{
 			if (stackFrameIndex < 0)
 			{
@@ -301,7 +349,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			SourceRef sref = GetCurrentSourceRef(instructionPtr);
 			ScriptExecutionContext context = new ScriptExecutionContext(this, null, sref);
 
-			List<DynamicExpression> watchList = m_Debug.DebuggerAttached.GetWatchItems();
+			List<DynamicExpression> watchList = attached.Debugger.GetWatchItems();
 			List<WatchItem> callStack = Debugger_GetCallStack(sref);
 			List<WatchItem> watches = Debugger_RefreshWatches(context, watchList);
 			List<WatchItem> vstack = Debugger_RefreshVStack();
@@ -309,15 +357,46 @@ namespace MoonSharp.Interpreter.Execution.VM
 			List<WatchItem> closure = Debugger_RefreshClosure(stackFrameIndex);
 			List<WatchItem> threads = Debugger_RefreshThreads(context);
 
-			m_Debug.DebuggerAttached.Update(WatchType.CallStack, callStack, -1);
-			m_Debug.DebuggerAttached.Update(WatchType.Watches, watches, -1);
-			m_Debug.DebuggerAttached.Update(WatchType.VStack, vstack, -1);
-			m_Debug.DebuggerAttached.Update(WatchType.Locals, locals, stackFrameIndex);
-			m_Debug.DebuggerAttached.Update(WatchType.Closure, closure, stackFrameIndex);
-			m_Debug.DebuggerAttached.Update(WatchType.Threads, threads, -1);
+			attached.Debugger.Update(WatchType.CallStack, callStack, -1);
+			attached.Debugger.Update(WatchType.Watches, watches, -1);
+			attached.Debugger.Update(WatchType.VStack, vstack, -1);
+			attached.Debugger.Update(WatchType.Locals, locals, stackFrameIndex);
+			attached.Debugger.Update(WatchType.Closure, closure, stackFrameIndex);
+			attached.Debugger.Update(WatchType.Threads, threads, -1);
 
 			if (hard)
-				m_Debug.DebuggerAttached.RefreshBreakpoints(m_Debug.BreakPoints);
+				attached.Debugger.RefreshBreakpoints(m_Debug.BreakPoints);
+		}
+
+		/// <summary>
+		/// The processor whose code runs: the innermost coroutine, or this one, the main one.
+		/// </summary>
+		internal Processor Debugger_Running
+		{
+			get { return m_CoroutinesStack.Count > 0 ? m_CoroutinesStack[m_CoroutinesStack.Count - 1] : this; }
+		}
+
+		internal bool Debugger_IsErrorCaught()
+		{
+			for (int c = m_CoroutinesStack.Count; c >= 0; c--)
+			{
+				CallStack frames = (c > 0 ? m_CoroutinesStack[c - 1] : this).m_ExecutionStack;
+
+				// This one resumed the coroutine that the error leaves. coroutine.wrap passes the error on.
+				if (c < m_CoroutinesStack.Count && frames.Count > 0 && frames.Peek().ClrFunction?.Name == "resume")
+					return true;
+
+				for (int i = 0; i < frames.Count; i++)
+				{
+					ref CallStackItem frame = ref frames.Peek(i);
+
+					// pcall catches the errors of a C# function itself.
+					if (frame.ErrorHandler != null || frame.ClrFunction?.Name == "pcall" || frame.ClrFunction?.Name == "xpcall")
+						return true;
+				}
+			}
+
+			return false;
 		}
 
 		private List<WatchItem> Debugger_RefreshThreads(ScriptExecutionContext context)
@@ -351,7 +430,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return watchList.Select(w => Debugger_RefreshWatch(context, w)).ToList();
 		}
 
-		private List<WatchItem> Debugger_RefreshLocals(int stackFrameIndex)
+		internal List<WatchItem> Debugger_RefreshLocals(int stackFrameIndex)
 		{
 			List<WatchItem> locals = new List<WatchItem>();
 
@@ -381,7 +460,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return locals;
 		}
 
-		private List<WatchItem> Debugger_RefreshClosure(int stackFrameIndex)
+		internal List<WatchItem> Debugger_RefreshClosure(int stackFrameIndex)
 		{
 			List<WatchItem> variables = new List<WatchItem>();
 
@@ -455,6 +534,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					wis.Add(new WatchItem()
 					{
 						Address = -1,
+						FrameIndex = i,
 						BasePtr = -1,
 						RetAddress = c.ReturnAddress,
 						Location = startingRef,
@@ -466,6 +546,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					wis.Add(new WatchItem()
 					{
 						Address = c.Debug_EntryPoint,
+						FrameIndex = i,
 						BasePtr = c.BasePointer,
 						RetAddress = c.ReturnAddress,
 						Name = callname,
@@ -480,6 +561,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					wis.Add(new WatchItem()
 					{
 						Name = c.Continuation.Name,
+						FrameIndex = -1,
 						Location = SourceRef.GetClrLocation()
 					});
 				}

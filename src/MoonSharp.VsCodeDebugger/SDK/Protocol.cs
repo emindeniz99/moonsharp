@@ -121,23 +121,28 @@ namespace MoonSharp.VsCodeDebugger.SDK
 	{
 		public bool ClientConnected => _outputStream != null;
 
+		/// <summary>True when the client has disconnected or its connection is being ended.</summary>
+		public bool StopRequested => _stopRequested;
+
 		public bool TRACE;
 		public bool TRACE_RESPONSE;
 
 		protected const int BUFFER_SIZE = 4096;
 		protected const string TWO_CRLF = "\r\n\r\n";
-		protected static readonly Regex CONTENT_LENGTH_MATCHER = new Regex(@"Content-Length: (\d+)");
+		protected static readonly Regex CONTENT_LENGTH_MATCHER = new Regex(@"\AContent-Length: (\d+)");
+
+		private static readonly Regex CONTROL_CHARACTERS = new Regex("[\0-\x1f]");
 
 		protected static readonly Encoding Encoding = System.Text.Encoding.UTF8;
 
 		private int _sequenceNumber;
 
-		private Stream _outputStream;
+		private volatile Stream _outputStream;
 
 		private ByteBuffer _rawData;
 		private int _bodyLength;
 
-		private bool _stopRequested;
+		private volatile bool _stopRequested;
 
 
 		public ProtocolServer()
@@ -147,31 +152,55 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			_rawData = new ByteBuffer();
 		}
 
-		public void ProcessLoop(Stream inputStream, Stream outputStream)
+		/// <summary>
+		/// Starts the session of a client: nothing is left from the one before. Call ProcessLoop after this.
+		/// </summary>
+		public void Connect(Stream outputStream)
 		{
-			_outputStream = outputStream;
+			_sequenceNumber = 1;
+			_bodyLength = -1;
+			_rawData = new ByteBuffer();
 			_stopRequested = false;
+			OnConnected();
+			_outputStream = outputStream;
+		}
 
-			byte[] buffer = new byte[BUFFER_SIZE];
-
-			while (!_stopRequested)
+		/// <summary>
+		/// Answers requests until the client disconnects or the connection breaks.
+		/// </summary>
+		public void ProcessLoop(Stream inputStream)
+		{
+			try
 			{
-				var read = inputStream.Read(buffer, 0, buffer.Length);
+				byte[] buffer = new byte[BUFFER_SIZE];
 
-				if (read == 0)
+				while (!_stopRequested)
 				{
-					// end of stream
-					break;
-				}
+					var read = inputStream.Read(buffer, 0, buffer.Length);
 
-				if (read > 0)
-				{
+					if (read == 0)
+					{
+						// end of stream
+						break;
+					}
+
 					_rawData.Append(buffer, read);
 					ProcessData();
 				}
 			}
+			finally
+			{
+				_outputStream = null;
+				OnDisconnected();
+			}
+		}
 
-			_outputStream = null;
+		protected virtual void OnConnected()
+		{
+		}
+
+		protected virtual void OnDisconnected()
+		{
 		}
 
 		public void Stop()
@@ -190,7 +219,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 		private void ProcessData()
 		{
-			while (true)
+			while (!_stopRequested)
 			{
 				if (_bodyLength >= 0)
 				{
@@ -211,15 +240,17 @@ namespace MoonSharp.VsCodeDebugger.SDK
 					var idx = s.IndexOf(TWO_CRLF);
 					if (idx != -1)
 					{
+						// The one header field of the protocol comes first. An HTTP request has it too, further
+						// down: a web page can send one to this port, and its body must not be read as a request.
 						Match m = CONTENT_LENGTH_MATCHER.Match(s);
-						if (m.Success && m.Groups.Count == 2)
-						{
-							_bodyLength = Convert.ToInt32(m.Groups[1].ToString());
+						if (!m.Success)
+							throw new InvalidDataException("the client does not speak the Debug Adapter Protocol");
 
-							_rawData.RemoveFirst(idx + TWO_CRLF.Length);
+						_bodyLength = Convert.ToInt32(m.Groups[1].ToString());
 
-							continue;   // try to handle a complete message
-						}
+						_rawData.RemoveFirst(idx + TWO_CRLF.Length);
+
+						continue;   // try to handle a complete message
 					}
 				}
 				break;
@@ -280,9 +311,16 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 
 
+		// The converter escapes only the control characters that have a short form. All others are in strings,
+		// since it writes no white space.
+		private static string EscapeControlCharacters(string json)
+		{
+			return CONTROL_CHARACTERS.Replace(json, m => "\\u" + ((int)m.Value[0]).ToString("x4"));
+		}
+
 		private static byte[] ConvertToBytes(ProtocolMessage request)
 		{
-			var asJson = JsonTableConverter.ObjectToJson(request);
+			var asJson = EscapeControlCharacters(JsonTableConverter.ObjectToJson(request));
 			byte[] jsonBytes = Encoding.GetBytes(asJson);
 
 			string header = string.Format("Content-Length: {0}{1}", jsonBytes.Length, TWO_CRLF);

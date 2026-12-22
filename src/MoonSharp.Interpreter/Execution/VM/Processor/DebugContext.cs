@@ -1,4 +1,6 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
@@ -9,13 +11,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private class DebugContext
 		{
 			public bool DebuggerEnabled = true;
-			public IDebugger DebuggerAttached = null;
-			public DebuggerAction.ActionType DebuggerCurrentAction = DebuggerAction.ActionType.None;
-			public int DebuggerCurrentActionTarget = -1;
-			public SourceRef LastHlRef = null;
-			public int ExStackDepthAtStep = -1;
+			// Null without a debugger. Another thread can detach it, so read this once per use.
+			public AttachedDebugger DebuggerAttached = null;
 			public List<SourceRef> BreakPoints = new List<SourceRef>();
-			public bool LineBasedBreakPoints = false;
 
 			// The loop decrements Countdown on every instruction and takes the slow path
 			// (ExecutionCheckpoint) when it reaches zero. Armed is what it was last set to, so
@@ -36,6 +34,64 @@ namespace MoonSharp.Interpreter.Execution.VM
 				Executed += Armed - Countdown;
 				Armed = Countdown = countdown;
 			}
+		}
+
+		// What exists only while a debugger is attached.
+		private class AttachedDebugger
+		{
+			public readonly IDebugger Debugger;
+			public readonly DebugService Service;
+			// Breakpoints and steps go by line, not by statement.
+			public readonly bool LineBased;
+
+			public DebuggerAction.ActionType CurrentAction = DebuggerAction.ActionType.None;
+			public int ByteCodeTarget = -1;
+			// The frame a step started in: a processor and its number of frames.
+			public Processor StepProcessor;
+			public int StepDepth;
+
+			readonly ConditionalWeakTable<Processor, FrameTraces> m_Traces = new ConditionalWeakTable<Processor, FrameTraces>();
+			Processor m_TracedProcessor;
+			FrameTraces m_TracedFrames;
+
+			public AttachedDebugger(IDebugger debugger, DebugService service)
+			{
+				Debugger = debugger;
+				Service = service;
+				LineBased = (debugger.GetDebuggerCaps() & DebuggerCaps.HasLineBasedBreakpoints) != 0;
+			}
+
+			public ref FrameTrace TraceOf(Processor processor)
+			{
+				if (processor != m_TracedProcessor)
+				{
+					m_TracedFrames = m_Traces.GetValue(processor, _ => new FrameTraces());
+					m_TracedProcessor = processor;
+				}
+
+				int depth = processor.m_ExecutionStack.Count;
+
+				if (depth >= m_TracedFrames.Items.Length)
+					Array.Resize(ref m_TracedFrames.Items, depth * 2);
+
+				return ref m_TracedFrames.Items[depth];
+			}
+		}
+
+		private class FrameTraces
+		{
+			public FrameTrace[] Items = new FrameTrace[8];
+		}
+
+		// Where one frame was when the debugger last saw it.
+		private struct FrameTrace
+		{
+			public SourceRef Statement;
+			public int InstructionPtr;
+			// The line of the function itself. Only instructions that set the frame up have it.
+			public SourceRef Header;
+			// The header had a breakpoint when the function was called: it is for the first statement.
+			public bool HeaderBreakpoint;
 		}
 	}
 }

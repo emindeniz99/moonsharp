@@ -90,9 +90,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				}
 
 				using (bc.EnterSource(m_End))
+				{
 					bc.Emit_Leave(ifblock.StackFrame);
-
-				endJumps.Add(bc.Emit_Jump(OpCode.Jump, -1));
+					endJumps.Add(bc.Emit_Jump(OpCode.Jump, -1));
+				}
 			}
 
 			lastIfJmp.NumVal = bc.GetJumpPointForNextInstruction();

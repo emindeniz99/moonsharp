@@ -20,6 +20,7 @@ namespace MoonSharp.VsCodeDebugger
 
 		TcpListener m_Listener;
 		ScriptDebugSession m_Session;
+		Socket m_Client;
 
 		/// <summary>
 		/// Initializes a new instance of the <see cref="MoonSharpVsCodeDebugServer" /> class.
@@ -74,24 +75,14 @@ namespace MoonSharp.VsCodeDebugger
 
 				if (m_Session != null)
 				{
-					if (!m_Session.HasScript(previousScript))
+					AsyncDebugger previousDebugger = m_Session.FindDebugger(previousScript);
+					if (previousDebugger == null)
 					{
 						throw new ArgumentException($"Cannot replace script \"{name}\" that is not attached to this debug server.");
 					}
 
-					var selectedName = name ?? "Lua Script";
-					Func<SourceCode, string> selectedSourceFinder = sourceFinder;
-
-					if (selectedSourceFinder == null &&
-						m_Session.TryGetThreadIdForScript(previousScript, out var previousThreadId) &&
-						m_Session.TryGetDebugger(previousThreadId, out var previousDebugger))
-					{
-						selectedSourceFinder = previousDebugger.SourceFinder;
-						selectedName = name ?? previousDebugger.Name;
-					}
-
-					var replacement = new AsyncDebugger(newScript, selectedSourceFinder ?? (s => s.Name), selectedName);
-					m_Session.ReplaceDebugger(previousScript, replacement);
+					var replacement = new AsyncDebugger(newScript, sourceFinder ?? previousDebugger.SourceFinder, name ?? previousDebugger.Name);
+					m_Session.ReplaceDebugger(previousDebugger, replacement);
 				}
 				else
 				{
@@ -102,12 +93,7 @@ namespace MoonSharp.VsCodeDebugger
 					}
 
 					AsyncDebugger previousDebugger = m_PendingDebuggerList[index];
-					previousScript.DetachDebugger();
-					var replacement = new AsyncDebugger(newScript, sourceFinder ?? previousDebugger.SourceFinder, name ?? previousDebugger.Name)
-					{
-						PauseRequested = true
-					};
-					m_PendingDebuggerList[index] = replacement;
+					m_PendingDebuggerList[index] = new AsyncDebugger(newScript, sourceFinder ?? previousDebugger.SourceFinder, name ?? previousDebugger.Name);
 				}
 			}
 		}
@@ -163,13 +149,11 @@ namespace MoonSharp.VsCodeDebugger
 				}
 				else
 				{
-					AsyncDebugger debugger = m_PendingDebuggerList.FirstOrDefault(d => d.Script == script);
-					if (debugger == null)
+					// Without a client there is nobody to pause for.
+					if (!m_PendingDebuggerList.Any(d => d.Script == script))
 					{
 						throw new ArgumentException("Cannot find script associated with debugger.");
 					}
-
-					debugger.PauseRequested = true;
 				}
 			}
 		}
@@ -183,7 +167,7 @@ namespace MoonSharp.VsCodeDebugger
 			{
 				if (m_Session != null)
 				{
-					return m_Session.GetAttachedDebuggersByIdAndName().ToList();
+					return m_Session.GetAttachedDebuggersByIdAndName();
 				}
 
 				int threadId = 1;
@@ -245,6 +229,7 @@ namespace MoonSharp.VsCodeDebugger
 			{
 				m_Session?.Terminate();
 				m_Session = null;
+				CloseClient();
 				m_Listener?.Stop();
 				m_Listener = null;
 				m_PendingDebuggerList.Clear();
@@ -266,7 +251,7 @@ namespace MoonSharp.VsCodeDebugger
 				m_Listener = new TcpListener(IPAddress.Loopback, m_Port);
 				m_Listener.Start();
 				int port = ((IPEndPoint)m_Listener.LocalEndpoint).Port;
-				m_Session = new ScriptDebugSession(port, this);
+				m_Session = new ScriptDebugSession();
 
 				foreach (AsyncDebugger debugger in m_PendingDebuggerList)
 				{
@@ -297,61 +282,54 @@ namespace MoonSharp.VsCodeDebugger
 			}
 
 			int port = ((IPEndPoint)listener.LocalEndpoint).Port;
-			string sessionIdentifier = port.ToString();
+			System.Threading.Thread clientThread = null;
 
 			try
 			{
 				while (true)
 				{
 					Socket clientSocket = listener.AcceptSocket();
-					Log("[{0}] : Accepted connection from client {1}", sessionIdentifier, clientSocket.RemoteEndPoint);
+					Log("[{0}] : Accepted connection from client {1}", port, clientSocket.RemoteEndPoint);
+
+					// A client that restarts connects again as soon as its disconnect request is answered.
+					if (session.StopRequested)
+					{
+						clientThread?.Join();
+					}
 
 					if (session.ClientConnected)
 					{
-						Log("[{0}] : Rejecting connection because a debug client is already connected", sessionIdentifier);
-						try
-						{
-							clientSocket.Shutdown(SocketShutdown.Both);
-						}
-						catch (SocketException)
-						{
-							// ignore
-						}
-						finally
-						{
-							clientSocket.Close();
-						}
+						Log("[{0}] : Rejecting connection because a debug client is already connected", port);
+						Close(clientSocket);
 						continue;
 					}
 
-					SpawnThread("VsCodeDebugSession_" + sessionIdentifier, () =>
+					lock (m_Lock)
 					{
-						using (var networkStream = new NetworkStream(clientSocket))
+						if (m_Session != session)
 						{
-							try
-							{
-								session.ProcessLoop(networkStream, networkStream);
-							}
-							catch (Exception ex)
-							{
-								Log("[{0}] : Error : {1}", sessionIdentifier, ex.Message);
-							}
+							Close(clientSocket);
+							return;
 						}
 
+						m_Client = clientSocket;
+						clientSocket.NoDelay = true; // a response and the event after it are two small packets
+						session.Connect(new NetworkStream(clientSocket));
+					}
+
+					clientThread = SpawnThread("VsCodeDebugSession_" + port, () =>
+					{
 						try
 						{
-							clientSocket.Shutdown(SocketShutdown.Both);
+							session.ProcessLoop(new NetworkStream(clientSocket));
 						}
-						catch (SocketException)
+						catch (Exception ex)
 						{
-							// ignore
-						}
-						finally
-						{
-							clientSocket.Close();
+							Log("[{0}] : Error : {1}", port, ex.Message);
 						}
 
-						Log("[{0}] : Client connection closed", sessionIdentifier);
+						Close(clientSocket);
+						Log("[{0}] : Client connection closed", port);
 					});
 				}
 			}
@@ -374,13 +352,47 @@ namespace MoonSharp.VsCodeDebugger
 			}
 		}
 
-		static void SpawnThread(string name, Action threadProc)
+		// Ends the read that the client's thread waits in; the thread closes the socket.
+		void CloseClient()
 		{
-			new System.Threading.Thread(() => threadProc())
+			try
+			{
+				m_Client?.Shutdown(SocketShutdown.Both);
+			}
+			catch (Exception)
+			{
+				// the client has gone already
+			}
+
+			m_Client = null;
+		}
+
+		static void Close(Socket socket)
+		{
+			try
+			{
+				socket.Shutdown(SocketShutdown.Both);
+			}
+			catch (SocketException)
+			{
+				// ignore
+			}
+			finally
+			{
+				socket.Close();
+			}
+		}
+
+		static System.Threading.Thread SpawnThread(string name, Action threadProc)
+		{
+			var thread = new System.Threading.Thread(() => threadProc())
 			{
 				IsBackground = true,
 				Name = name
-			}.Start();
+			};
+
+			thread.Start();
+			return thread;
 		}
 	}
 }

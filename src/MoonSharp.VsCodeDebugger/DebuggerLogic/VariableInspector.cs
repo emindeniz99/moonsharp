@@ -1,6 +1,8 @@
 ﻿#if (!UNITY_5) || UNITY_STANDALONE
 
+using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using MoonSharp.Interpreter;
 using MoonSharp.VsCodeDebugger.SDK;
 
@@ -8,9 +10,12 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 {
 	internal static class VariableInspector
 	{
-		private static void InspectDynValue(DynValue v, List<Variable> variables, List<object> structuredVariables)
+		private static readonly Regex s_Name = new Regex(@"^[A-Za-z_][A-Za-z0-9_]*$");
+
+		/// <param name="reference">Gives the variablesReference of a value, 0 when it has nothing to show.</param>
+		internal static void InspectVariable(DynValue v, List<Variable> variables, Func<DynValue, int> reference)
 		{
-			if (v.Type != DataType.Table)
+			if (v.Type != DataType.Table && v.Type != DataType.Tuple)
 			{
 				variables.Add(new Variable("(value)", v.ToPrintString(), v.Type.ToLuaDebuggerString()));
 				variables.Add(new Variable("(val #id)", v.ReferenceID.ToString(), null));
@@ -22,7 +27,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 					for (int i = 0; i < v.Tuple.Length; i++)
 					{
 						DynValue value = v.Tuple[i] ?? DynValue.Void;
-						variables.Add(new Variable("[i]", value.ToDebugPrintString(), value.Type.ToLuaDebuggerString()));
+						variables.Add(new Variable("[" + (i + 1) + "]", value.ToDebugPrintString(), value.Type.ToLuaDebuggerString(), reference(value)));
 					}
 					break;
 				case DataType.Function:
@@ -31,7 +36,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 					variables.Add(new Variable("(upvalues type)", v.Function.GetUpvaluesType().ToString(), null));
 					break;
 				case DataType.Table:
-					InspectTable(v.Table, variables, structuredVariables);
+					InspectTable(v.Table, variables, reference);
 					break;
 				case DataType.UserData:
 					if (v.UserData.Descriptor != null)
@@ -65,38 +70,59 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 			}
 		}
 
-		private static void InspectTable(Table table, List<Variable> variables, List<object> structuredVariables)
+		private static void InspectTable(Table table, List<Variable> variables, Func<DynValue, int> reference)
 		{
 			if (table.MetaTable != null)
 			{
-				structuredVariables.Add(table.MetaTable);
-				variables.Add(new Variable("(metatable)", "CLR Table", "Table", structuredVariables.Count));
+				variables.Add(new Variable("(metatable)", "CLR Table", "Table", reference(DynValue.NewTable(table.MetaTable))));
 			}
 
 			foreach (TablePair p in table.Pairs)
 			{
-				var index = p.Value.Type == DataType.Table ? structuredVariables.Count + 1 : 0;
-
-				if (index > 0)
-				{
-					structuredVariables.Add(p.Value);
-				}
-
-				var key = p.Key.Type == DataType.String ? p.Key.ToDebugPrintString() : "[" + p.Key.ToDebugPrintString() + "]";
-				variables.Add(new Variable(key, p.Value.ToDebugPrintString(), p.Value.Type.ToLuaDebuggerString(), index));
+				variables.Add(new Variable(GetFieldName(p.Key), p.Value.ToDebugPrintString(), p.Value.Type.ToLuaDebuggerString(), reference(p.Value)));
 			}
 		}
 
-		internal static void InspectVariable(object v, List<Variable> variables, List<object> structuredVariables)
+		// A key as Lua code writes it: x, ["not a name"], [1], [true].
+		private static string GetFieldName(DynValue key)
 		{
-			if (v is DynValue dynValue)
+			return key.Type == DataType.String && s_Name.IsMatch(key.String) ? key.String : "[" + key.ToDebugPrintString() + "]";
+		}
+
+		internal static bool HasChildren(DynValue v)
+		{
+			switch (v.Type)
 			{
-				InspectDynValue(dynValue, variables, structuredVariables);
+				case DataType.Table:
+				case DataType.Tuple:
+				case DataType.Function:
+				case DataType.ClrFunction:
+				case DataType.UserData:
+				case DataType.Thread:
+					return true;
+				default:
+					return false;
 			}
-			else if (v is Table table)
+		}
+
+		/// <summary>
+		/// Assigns a field of a table that <see cref="InspectVariable"/> showed under this name.
+		/// </summary>
+		internal static void SetField(DynValue owner, string name, DynValue value)
+		{
+			if (owner.Type == DataType.Table)
 			{
-				InspectTable(table, variables, structuredVariables);
+				foreach (TablePair p in owner.Table.Pairs)
+				{
+					if (GetFieldName(p.Key) == name)
+					{
+						owner.Table.Set(p.Key, value);
+						return;
+					}
+				}
 			}
+
+			throw new ArgumentException("cannot assign '" + name + "'");
 		}
 	}
 }

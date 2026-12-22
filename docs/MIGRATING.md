@@ -2247,3 +2247,40 @@ that `Resources.LoadAll` returns, and Unity does not document that order.
 
 **Affected:** projects with two scripts of one name, such as a `.txt` copy next to
 each `.lua` file. Delete the copy.
+
+## Debugger: stops, steps and what a debugger is sent
+
+This changes nothing for a script without a debugger. With one attached, through
+the debug server or a host's own `IDebugger`:
+
+- **Stops follow statements.** A debugger with `HasLineBasedBreakpoints` stops
+  when a line starts, as Lua's line hook does: once per execution of the line, and
+  again when a loop on one line starts over. Before, a line with a call in it
+  stopped again after the call, "step over" went into coroutines and functions
+  written on one line, and "step in" stopped on the function's own line before its
+  parameters had values. After an inner `if` or `while` the step went back to the line of the
+  block around it; it now goes to the `end`. A `goto` is a statement to stop at.
+- **A breakpoint on the line of a function** stops at the first statement of each
+  call. Two statements on one line are one breakpoint; they raised "same key".
+- **Conditions** follow Lua: every value but `nil` and `false` is true. A condition
+  that fails stops the script. Before, it raised an error in the script.
+- **Errors are signalled once**, where they are raised.
+  `SignalRuntimeException` was called again for each C# function that the error
+  passed. `DebugService.IsErrorCaught()` tells whether a `pcall`, `xpcall` or
+  `coroutine.resume` catches it.
+- **`SetSourceCode` and `SetByteCode`** are called only when `GetDebuggerCaps()`
+  has `CanDebugSourceCode` or `CanDebugByteCode` (upstream #261). They were always
+  called, and each load wrote the whole bytecode out as text.
+
+In `MoonSharp.VsCodeDebugger`:
+
+- A client stops on errors that nothing catches; before, on every error. It can ask
+  for all of them.
+- A script that has not run a statement since it was attached stops at its first
+  one, after the client's breakpoints are set. `"stopOnEntry": false` turns that off.
+- `ProtocolServer.ProcessLoop` takes one stream, and `VariablesScopeState` is no
+  longer public.
+
+**Affected:** hosts with their own `IDebugger`, above all one that relied on
+`SetByteCode` without `CanDebugByteCode` in its caps; hosts that derive from
+`DebugSession` or `ProtocolServer`.

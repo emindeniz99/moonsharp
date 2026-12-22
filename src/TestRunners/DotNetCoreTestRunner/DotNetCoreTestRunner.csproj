@@ -24,6 +24,7 @@
     <ItemGroup Condition="'$(NativeAot)' == 'true'">
         <!-- Tests are found by reflection. The interpreter is not rooted: it must survive trimming as an app gets it. -->
         <TrimmerRootAssembly Include="MoonSharp.Interpreter.Tests" />
+        <TrimmerRootAssembly Include="DotNetCoreTestRunner" />
         <TrimmerRootAssembly Include="nunit.framework" />
     </ItemGroup>
 

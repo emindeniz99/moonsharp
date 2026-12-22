@@ -496,6 +496,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					return d1 / d2;
 				case Operator.Mod:
 					return Execution.VM.Processor.Modulo(d1, d2);
+				case Operator.Power:
+					return System.Math.Pow(d1, d2);
 				default:
 					throw new DynamicExpressionException("Unsupported operator {0}", op);
 			}

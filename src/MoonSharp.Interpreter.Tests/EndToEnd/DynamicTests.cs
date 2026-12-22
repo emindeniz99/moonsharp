@@ -12,6 +12,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	public class DynamicTests
 	{
 		[Test]
+		public void DynamicEval_ArithmeticGivesTheResultsOfTheCode()
+		{
+			Script s = new Script();
+			s.DoString("a, b = 7, -2.5");
+
+			foreach (string op in new[] { "+", "-", "*", "/", "%", "^" })
+			{
+				foreach (string e in new[] { "a {0} b", "b {0} a", "a {0} 2 {0} 3", "-2 {0} 2", "'2' {0} 3" })
+				{
+					string expression = string.Format(e, op);
+					Assert.AreEqual(s.DoString("return " + expression).Number, s.CreateDynamicExpression(expression).Evaluate().Number, expression);
+				}
+			}
+
+			Assert.AreEqual(512, s.CreateDynamicExpression("2 ^ 3 ^ 2").Evaluate().Number);
+		}
+
+		[Test]
 		public void DynamicAccessEval()
 		{
 			string script = @"

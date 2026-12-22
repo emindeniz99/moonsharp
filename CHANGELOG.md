@@ -167,10 +167,11 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   library calls (`gsub`, `string.rep`, `table.sort`) honour the interrupt limits.
 - Keys set to nil are forgotten, and hosts no longer see them.
 - `json.parse` reads nested arrays and string escapes; `json.serialize` keeps
-  every key of a mixed table.
+  every key of a mixed table and escapes all control characters.
 - The `io` module works on browser WebAssembly; standard streams set after a
   script is created are used.
 - Binary dumps keep source locations.
+- Dynamic expressions (`dynamic.eval`, watches) compute `^`; it was an error.
 - What a property setter throws reaches the host, also an `ArgumentException`,
   and `new Script()` copies `ColonOperatorClrCallbackBehaviour` from the default
   options.

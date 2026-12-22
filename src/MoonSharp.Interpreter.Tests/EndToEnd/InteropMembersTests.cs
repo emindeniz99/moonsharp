@@ -84,5 +84,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				}
 			});
 		}
+
+		[Test]
+		public void Interop_Members_ColonBehaviourComesFromTheDefaultOptions()
+		{
+			ColonOperatorBehaviour before = Script.DefaultOptions.ColonOperatorClrCallbackBehaviour;
+
+			try
+			{
+				Script.DefaultOptions.ColonOperatorClrCallbackBehaviour = ColonOperatorBehaviour.TreatAsDotOnUserData;
+				Script s = new Script();
+				Assert.AreEqual(ColonOperatorBehaviour.TreatAsDotOnUserData, s.Options.ColonOperatorClrCallbackBehaviour);
+			}
+			finally
+			{
+				Script.DefaultOptions.ColonOperatorClrCallbackBehaviour = before;
+			}
+		}
 	}
 }

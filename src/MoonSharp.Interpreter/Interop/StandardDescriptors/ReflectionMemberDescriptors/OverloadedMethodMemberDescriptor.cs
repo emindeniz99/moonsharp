@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using MoonSharp.Interpreter.Compatibility;
+using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
 using MoonSharp.Interpreter.Interop.Converters;
 
@@ -437,7 +438,7 @@ namespace MoonSharp.Interpreter.Interop
 
 			for (int i = 0; i < args.Count; i++)
 			{
-				DynValue arg = args[i];
+				LuaValue arg = args.GetLuaValue(i); // the type of args[i], without a DynValue
 
 				if (arg.Type != overloadCacheItem.ArgsDataType[i])
 					return false;

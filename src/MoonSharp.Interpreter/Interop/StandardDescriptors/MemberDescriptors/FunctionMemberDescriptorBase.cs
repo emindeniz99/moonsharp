@@ -198,42 +198,31 @@ namespace MoonSharp.Interpreter.Interop
 				}
 				else if (i == parameters.Length - 1 && VarArgsArrayType != null)
 				{
-					List<DynValue> extraArgs = new List<DynValue>();
-
-					while (true)
-					{
-						DynValue arg = args.RawGet(j, false);
-						j += 1;
-						if (arg != null)
-							extraArgs.Add(arg);
-						else
-							break;
-					}
+					int extraArgs = Math.Max(0, args.Count - j);
 
 					// here we have to worry we already have an array.. damn. We only support this for userdata.
 					// remains to be analyzed what's the correct behavior here. For example, let's take a params object[]..
 					// given a single table parameter, should it use it as an array or as an object itself ?
-					if (extraArgs.Count == 1)
+					if (extraArgs == 1)
 					{
-						DynValue arg = extraArgs[0];
+						UserData arg = args.UserDataAt(j);
 
-						if (arg.Type == DataType.UserData && arg.UserData.Object != null)
+						if (arg != null && arg.Object != null)
 						{
-							if (Framework.Do.IsAssignableFrom(VarArgsArrayType, arg.UserData.Object.GetType()))
+							if (Framework.Do.IsAssignableFrom(VarArgsArrayType, arg.Object.GetType()))
 							{
-								pars[i] = arg.UserData.Object;
+								pars[i] = arg.Object;
 								continue;
 							}
 						}
 					}
 
 					// ok let's create an array, and loop
-					Array vararg = Array.CreateInstance(VarArgsElementType, extraArgs.Count);
+					Array vararg = Array.CreateInstance(VarArgsElementType, extraArgs);
 
-					for (int ii = 0; ii < extraArgs.Count; ii++)
+					for (int ii = 0; ii < extraArgs; ii++)
 					{
-						vararg.SetValue(ScriptToClrConversions.DynValueToObjectOfType(extraArgs[ii], VarArgsElementType,
-						null, false), ii);
+						vararg.SetValue(ScriptToClrConversions.ArgumentToObject(args, j + ii, VarArgsElementType, null, false), ii);
 					}
 
 					pars[i] = vararg;
@@ -242,8 +231,7 @@ namespace MoonSharp.Interpreter.Interop
 				// else, convert it
 				else
 				{
-					var arg = args.RawGet(j, false) ?? DynValue.Void;
-					pars[i] = ScriptToClrConversions.DynValueToObjectOfNonByRefType(arg, parameters[i].NonByRefType,
+					pars[i] = ScriptToClrConversions.ArgumentToObject(args, j, parameters[i].NonByRefType,
 						parameters[i].DefaultValue, parameters[i].HasDefaultValue);
 					j += 1;
 				}

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.Diagnostics;
@@ -234,33 +235,56 @@ namespace MoonSharp.Interpreter.Interop
 
 			object value = ScriptToClrConversions.DynValueToObjectOfType(v, this.PropertyInfo.PropertyType, null, false);
 
-			try
+			if (value is double)
+				value = NumericConversions.DoubleToType(PropertyInfo.PropertyType, (double)value);
+
+			if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedSetter == null)
+				OptimizeSetter();
+
+			// A value of the wrong type is a script error; what the setter itself throws goes to the host as it
+			// is, also when it is the exception a wrong type gives.
+			if (m_OptimizedSetter != null)
 			{
-				if (value is double)
-					value = NumericConversions.DoubleToType(PropertyInfo.PropertyType, (double)value);
-
-				if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedSetter == null)
-					OptimizeSetter();
-
-				if (m_OptimizedSetter != null)
+				try
 				{
 					m_OptimizedSetter(obj, value);
 				}
-				else
+				catch (InvalidCastException)
 				{
-					m_Setter.InvokeUnwrapped(IsStatic ? null : obj, new object[] { value }); // convoluted workaround for --full-aot Mono execution
+					if (IsPropertyValue(value))
+						throw;
+
+					throw ScriptRuntimeException.UserDataArgumentTypeMismatch(v.Type, PropertyInfo.PropertyType);
 				}
 			}
-			catch (ArgumentException)
+			else
 			{
-				// non-optimized setters fall here
-				throw ScriptRuntimeException.UserDataArgumentTypeMismatch(v.Type, PropertyInfo.PropertyType);
+				try
+				{
+					m_Setter.Invoke(IsStatic ? null : obj, new object[] { value }); // convoluted workaround for --full-aot Mono execution
+				}
+				catch (TargetInvocationException ex)
+				{
+					ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+				}
+				catch (ArgumentException)
+				{
+					throw ScriptRuntimeException.UserDataArgumentTypeMismatch(v.Type, PropertyInfo.PropertyType);
+				}
 			}
-			catch (InvalidCastException)
-			{
-				// optimized setters fall here
-				throw ScriptRuntimeException.UserDataArgumentTypeMismatch(v.Type, PropertyInfo.PropertyType);
-			}
+		}
+
+		// Whether the cast in the compiled setter accepts the value. A number converts to the integer type
+		// under an enum, which unboxes as the enum.
+		private bool IsPropertyValue(object value)
+		{
+			Type t = PropertyInfo.PropertyType;
+
+			if (value == null)
+				return !Framework.Do.IsValueType(t) || Nullable.GetUnderlyingType(t) != null;
+
+			return Framework.Do.IsInstanceOfType(t, value)
+				|| (Framework.Do.IsEnum(t) && Enum.GetUnderlyingType(t) == value.GetType());
 		}
 
 

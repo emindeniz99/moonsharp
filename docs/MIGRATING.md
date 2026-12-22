@@ -1096,6 +1096,13 @@ A metamethod's result is one value: nil when it returns nothing.
 **Affected:** scripts with metamethod recursion deeper than 200 levels, which
 Lua 5.2 rejects too.
 
+## A read stops after 100 `__index` tables the first time too
+
+A read such as `t.k` through 100 or more tables linked by `__index` raises
+"loop in gettable", as in Lua 5.2. The first read of an instruction used to
+follow up to four tables more than later ones, so it could return a value where
+the second read failed. A script with such a chain is affected; no other is.
+
 ## Stack overflow as a chunk starts has a position
 
 **Before:** an error in the instructions a chunk starts with, the value stack

@@ -119,6 +119,27 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// </summary>
 		internal static LuaValue ObjectToLuaValue(Script script, object obj)
 		{
+			// A number, a string or a boolean goes into the value directly: the same result as below without
+			// the DynValue it would be converted from (40 bytes). A custom converter for the type comes
+			// first, as in TryObjectToSimpleDynValue, and so do the 64-bit integers of ExactInt64Interop.
+			if (obj != null && !(obj is DynValue))
+			{
+				Type t = obj.GetType();
+
+				if (Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(t) == null)
+				{
+					if (t == typeof(string))
+						return LuaValue.FromString((string)obj);
+
+					if (t == typeof(bool))
+						return LuaValue.FromBoolean((bool)obj);
+
+					if (NumericConversions.IsNumericType(t)
+						&& !((t == typeof(long) || t == typeof(ulong)) && script != null && script.Options.ExactInt64Interop))
+						return LuaValue.FromNumber(NumericConversions.TypeToDouble(t, obj));
+				}
+			}
+
 			UserData created;
 			DynValue v = ObjectToValue(script, obj, out created);
 			return created != null ? LuaValue.FromObject(DataType.UserData, created) : v.ToLuaValue();

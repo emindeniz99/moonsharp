@@ -51,6 +51,54 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						tostring(ok3) .. ' ' .. v3 .. '|' .. tostring(ok4) .. ' ' .. e4"));
 		}
 
+		// Entry 11: xpcall with nil as the message handler returned the error's own message, as pcall does. Lua 5.2
+		// manual 6.1: xpcall "sets a new message handler msgh", of any type; 4.8, lua_pcall, has a status for a handler
+		// that cannot do its work, "LUA_ERRERR: error while running the message handler", and lua5.2 gives it the
+		// message "error in error handling".
+		[Test]
+		public void Xpcall_NilHandlerGivesErrorInErrorHandling()
+		{
+			Assert.AreEqual("false error in error handling|true 1 2",
+				RunString(@"
+					local ok1, m1 = xpcall(function() error('e') end, nil)
+					local ok2, a, b = xpcall(function(...) return ... end, nil, 1, 2)
+					return tostring(ok1) .. ' ' .. tostring(m1) .. '|' .. tostring(ok2) .. ' ' .. a .. ' ' .. b"));
+			// The same for a C# function that fails (not one of the differential cases; lua5.2 was not run on it).
+			Assert.AreEqual("false error in error handling", RunString("local ok, m = xpcall(error, nil, 'e') return tostring(ok) .. ' ' .. m"));
+		}
+
+		/// <summary>Serves one chunk under every file name.</summary>
+		sealed class OneChunkLoader : MoonSharp.Interpreter.Loaders.ScriptLoaderBase
+		{
+			readonly string m_Code;
+
+			public OneChunkLoader(string code) { m_Code = code; }
+
+			public override object LoadFile(string file, Table globalContext) { return m_Code; }
+			public override bool ScriptFileExists(string name) { return true; }
+		}
+
+		// Entry 30, for loadfile: env had to be a table, and a nil env meant the globals. Lua 5.2 manual 6.1: loadfile is
+		// "Similar to load, but gets the chunk from file filename", and for load "the first upvalue is set to the value of
+		// env, if that parameter is given, or to the value of the global environment". lua5.2 was not run on this
+		// script (it needs a file); the load cases with the same env values are in the differential cases.
+		[Test]
+		public void Loadfile_EnvCanBeAnyValue()
+		{
+			var s = new Script(CoreModules.Preset_Complete);
+			s.Options.ScriptLoader = new OneChunkLoader("return _ENV");
+
+			Assert.AreEqual("5|nil|true|true|true",
+				s.DoString(@"
+					local t = {}
+					local r1 = loadfile('f.lua', 't', 5)()
+					local r2 = loadfile('f.lua', 't', nil)()
+					local r3 = loadfile('f.lua', 't', t)() == t
+					local r4 = loadfile('f.lua')() == _G
+					local r5 = loadfile('f.lua', 't')() == _G
+					return tostring(r1) .. '|' .. tostring(r2) .. '|' .. tostring(r3) .. '|' .. tostring(r4) .. '|' .. tostring(r5)").String);
+		}
+
 		// Entry 31: dofile and loadfile of a missing file let the loader's FileNotFoundException end the host.
 		[Test]
 		public void DofileAndLoadfile_OfAMissingFile()
@@ -115,6 +163,39 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					local sum, n = 0, 0
 					for k, v in next, { 1, 2, x = 3 } do sum = sum + v n = n + 1 end
 					return sum .. ' ' .. n"));
+		}
+
+		// Entry 27: an index of 2^31 or more wrapped through an int cast, so string.sub("abc", 1, 2^31) was "" and
+		// string.sub("abc", 2^31) was "abc". Lua 5.2 manual 6.4, string.sub: "If j is greater than the string length, it
+		// is corrected to that length. If, after these corrections, i is greater than j, the function returns the empty
+		// string." string.byte: "These indices are corrected following the same rules of function string.sub."
+		[Test]
+		public void StringSubAndByte_TakeIndicesOfTwoToThe31AndMore()
+		{
+			Assert.AreEqual("abc|bc||||3|0",
+				RunString(@"
+					local s = 'abc'
+					return s:sub(1, 2^31) .. '|' .. s:sub(-2, 2^53) .. '|' .. s:sub(2^31) .. '|' .. s:sub(2^53, -1) .. '|' ..
+						s:sub(2^31, 2^31) .. '|' .. select('#', s:byte(1, 2^31)) .. '|' .. select('#', s:byte(2^31, 2^53))"));
+			// Large negative indices count from the end as before. An infinite index is outside the 64-bit integers
+			// lua5.2 reads indices as; it gives the most negative one there (x86-64), so string.sub(s, 1/0) is s.
+			Assert.AreEqual("abc|ab|abc|", RunString("return ('abc'):sub(-2^31) .. '|' .. ('abc'):sub(-2^53, 2) .. '|' .. ('abc'):sub(1/0) .. '|' .. ('abc'):sub(1, -1/0)"));
+		}
+
+		// Entry 27, in the pattern functions: the init of string.find and string.match and the count of string.gsub went
+		// through the same int cast, so string.find("abc", "b", 2^31) found "b" at 2 and gsub with a count of 2^31
+		// replaced nothing. Lua 5.2 manual 6.4, string.find: "A third, optional numerical argument init specifies where
+		// to start the search"; string.gsub: "an optional numerical argument n limits the number of substitutions to
+		// occur". No differential case has these values and lua5.2 was not run on them; lstrlib.c (str_find_aux)
+		// returns nil for an init past the end of the string, as string.find("abc", "b", 5) does here.
+		[Test]
+		public void StringFindMatchAndGsub_TakeNumbersOfTwoToThe31AndMore()
+		{
+			Assert.AreEqual("nil|nil|nil|2|axc 1",
+				RunString(@"
+					local s = 'abc'
+					return tostring(s:find('b', 2^31)) .. '|' .. tostring(s:find('b', 2^53, true)) .. '|' .. tostring(s:match('b', 2^31)) .. '|' ..
+						tostring(s:find('b', -2^31)) .. '|' .. table.concat({ s:gsub('b', 'x', 2^31) }, ' ')"));
 		}
 
 		// os.time with a field out of its usual range (month 13, day 0) threw ArgumentOutOfRangeException from

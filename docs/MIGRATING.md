@@ -1604,8 +1604,9 @@ continuation built the result with a new writable `true`.
 **After:** the VM calls a Lua function for `pcall` itself, and the status of a successful call is
 the shared read-only `DynValue.True`, as other booleans from the VM are. Results and error
 messages, with their positions, are the same: the function ran in a frame of its own before,
-without a frame for `pcall` below it, and still does. `xpcall`, and `pcall` of a C# function or of
-a value with `__call`, work as before.
+without a frame for `pcall` below it, and still does. `xpcall` of a Lua function gets its frame
+from the VM too (branch `perf/xpcall-allocations`) and keeps the new writable `true`. `pcall`
+and `xpcall` of a C# function or of a value with `__call` work as before.
 
 **Affected:** hosts that call `DynValue.Assign` on the first value of a `pcall` result they got
 from a script. That now throws `ScriptRuntimeException` ("Assigning on r-value"); create a new
@@ -1659,3 +1660,54 @@ local r = { next({}) }              -- the same empty table before and now
 or pass them on as trailing arguments (`f(next(t, k))` gives `f` one argument
 at the end, not two). Loops with `pairs` or `next`, and `next(t) == nil`, behave
 as before.
+
+## Numbers of 2^31 or more as string positions
+
+**Before:** `string.sub`, `string.byte`, `string.find`, `string.match` and the
+count of `string.gsub` cut their numbers to 32 bits, so on .NET 8 2^31 became
+-2^31, a position counted from the end.
+
+**After:** a number of 2^31 or more is a position past the end of the string,
+as in Lua 5.2 (manual 6.4).
+
+```lua
+print(("abc"):sub(1, 2^31))            -- before: ""      now: "abc"
+print(("abc"):sub(2^31))               -- before: "abc"   now: ""
+print(("abc"):find("b", 2^31))         -- before: 2 2     now: nil
+print(("abc"):gsub("b", "x", 2^31))    -- before: abc 0   now: axc 1
+```
+
+A number outside the 64-bit integers (`1/0`, `math.huge`) reads as the most
+negative integer, as `lua5.2` does on x86-64: `("abc"):sub(1/0)` is "abc", as
+it was on .NET 8.
+
+**Affected:** scripts that pass a very large number for "to the end", such as
+`s:sub(i, 2^31)` or `s:sub(i, 1e10)`; they now get the rest of the string.
+Positions inside the `int` range behave as before.
+
+## `xpcall` with a nil handler returns "error in error handling"
+
+**Before:** `xpcall(f, nil)` worked as `pcall(f)`: when `f` failed it returned
+false and the error's message.
+
+**After:** it returns false and "error in error handling", as Lua 5.2 does: an
+error under `xpcall` goes to the handler, and nil cannot be called (manual 4.8:
+"LUA_ERRERR: error while running the message handler"). When `f` does not
+fail, the results are the same as before.
+
+**Affected:** scripts that pass a handler variable that may be nil. Use
+`pcall(f)` when there is no handler, or pass `function(m) return m end`.
+
+## `loadfile` takes any value as `env`
+
+**Before:** the third argument of `loadfile` had to be a table or nil, and nil
+meant the globals: `loadfile(name, "t", nil)` loaded the chunk with `_G`.
+
+**After:** as with `load` and in Lua 5.2 (manual 6.1), a given `env` is the
+chunk's `_ENV` whatever its type. `loadfile(name, "t", nil)` loads a chunk
+whose `_ENV` is nil, so its first global access raises "attempt to index a nil
+value". A table, or no third argument, does what it did. `loadfilesafe` reads
+`env` the same way.
+
+**Affected:** scripts that pass nil as the third argument to mean "the default
+environment". Leave the argument out.

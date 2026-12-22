@@ -57,14 +57,18 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   and C's printf with exact digits on every runtime.
 - Fewer allocations per call: C# functions read their arguments on the value
   stack, `...` and coroutine yields copy nothing, generated interop calls
-  allocate nothing, and `pcall` of a Lua function allocates only its result
-  tuple. Calls from C# with objects of registered types as arguments
+  allocate nothing, and `pcall` and `xpcall` of a Lua function allocate only
+  their result tuple. Calls from C# with objects of registered types as arguments
   (`Script.Call` with up to four arguments, typed calls, delegates from
-  `ToDelegate`) allocate about half as much.
+  `ToDelegate`) allocate about half as much. A registered method called from
+  Lua through reflection gives its result to the VM without a `DynValue`
+  (40 bytes less per call).
 - Lua 5.2 semantics where MoonSharp differed: empty result lists, `and`/`or`
   results, operator precedence, multiple assignment, `%` with negative divisors,
   `>` and `>=`, `tonumber`, `math.fmod`/`modf`, `bit32`, `load`, `io.open` modes,
-  the required start index of `string.sub`, one nil from `next` at the end.
+  the required start index of `string.sub`, one nil from `next` at the end,
+  numbers of 2^31 or more as string positions and `gsub` counts, `xpcall` with
+  a nil handler, any value as the `env` of `loadfile`.
 - Overload resolution: a fractional number picks a floating-point overload, an
   exact type match beats a custom converter, and derived types expose their base
   classes' static members.

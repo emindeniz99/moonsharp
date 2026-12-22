@@ -1727,3 +1727,52 @@ value". A table, or no third argument, does what it did. `loadfilesafe` reads
 
 **Affected:** scripts that pass nil as the third argument to mean "the default
 environment". Leave the argument out.
+
+## `error` raises any value
+
+**Before:** `error` took a string or a number. `error(t)` with a table, `error()`
+and `error(nil)` raised "bad argument #1 to 'error' (string expected, got
+table)", and that text is what `pcall` returned. `error(42, 0)` gave the string
+"42".
+
+**After:** as in Lua 5.2 (manual 6.1), the value is the error. `pcall`,
+`coroutine.resume` and `load` with a failing reader function return the same
+object, `xpcall`'s message handler gets it, and it passes through
+`coroutine.wrap` and through C# functions that call back into Lua. `error()` is
+an error with the value nil. Only strings get a position, and numbers with a
+level above 0, which become strings; `error(42, 0)` gives the number 42.
+
+A host that catches `ScriptRuntimeException` reads the value from the new
+`ErrorValue` property (on `InterpreterException`): the table, nil or number, or for
+a string the message with its position, which is what `pcall` returns. `Message`
+and `DecoratedMessage` of an error whose value is not a string are what its
+`__tostring` metamethod gives, else "(error object is a table value)" (the text
+of Lua 5.3's `lua.c`). `__tostring` runs once, when the error leaves the host's
+outermost call into the `Script`; a C# function that catches an error inside a
+running script sees the second text. The JSON contract reports the same message,
+with the chunk and line where the error was raised.
+
+**Affected:** scripts that treat the second result of `pcall` as a string
+without checking its type, when they or their libraries raise tables or nil.
+Hosts see "(error object is a nil value)" where they saw "bad argument #1 to
+'error'". Errors with a string value are as before.
+
+## `xpcall` passes values through and takes any handler
+
+**Before:** the result of the message handler became a string: a handler
+that returned a table gave its address, one that returned nothing gave "void", one
+that returned nil "nil", and two results were joined with a tab. A handler that was neither nil
+nor a function raised "bad argument #2 to 'xpcall'". `xpcall(nil, h)` returned
+the error without calling `h`.
+
+**After:** as in Lua 5.2, `xpcall` returns the handler's first result as it is,
+nil when there is none. Any value is accepted as the handler; if it is not a
+function, a failing call returns false and "error in error handling". A table with
+`__call` counts as not a function, as in 5.2. `xpcall(nil, h)` calls `h` with
+"attempt to call a nil value". A missing handler raises "bad argument #2 to
+'xpcall' (value expected)".
+
+**Affected:** scripts whose handler returns something other than one string.
+C# code that calls `ScriptExecutionContext.PerformMessageDecorationBeforeUnwind`
+finds the handler's result in the exception's `ErrorValue`; `DecoratedMessage`
+is its text.

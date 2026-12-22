@@ -31,6 +31,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)
   with `ScriptExecutionContext.Return` so a C# function can read arguments and
   return values without a `DynValue`.
+- `InterpreterException.ErrorValue`: the value a script raised with `error`, as
+  `pcall` returns it.
 - LuaCATS definitions generated from a configured `Script`
   (`moonsharp-luacats`), and documented explicit type registration
   ([docs/luacats.md](docs/luacats.md), [docs/registration.md](docs/registration.md)).
@@ -69,7 +71,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   the required start index of `string.sub`, one nil from `next` at the end,
   numbers of 2^31 or more as string positions and `gsub` counts, `xpcall` with
   a nil handler or a handler that raises an error ("error in error handling"),
-  any value as the `env` of `loadfile`.
+  any value as the `env` of `loadfile`, any value as the argument of `error`
+  (`pcall`, `xpcall` and `coroutine.resume` pass the same object on) and as the
+  handler of `xpcall`.
 - Overload resolution: a fractional number picks a floating-point overload, an
   exact type match beats a custom converter, and derived types expose their base
   classes' static members.

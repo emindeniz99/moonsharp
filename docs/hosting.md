@@ -53,7 +53,10 @@ Every call takes and returns JSON text. A result is an envelope:
 `kind` is one of:
 
 - `syntax`: the source does not compile.
-- `runtime`: the script raised an error.
+- `runtime`: the script raised an error. When its value is not a string
+  (`error({ code = 7 })`, `error()`), `message` is what the value's `__tostring`
+  gives, else "(error object is a table value)"; `chunk` and `line` say where it
+  was raised. The value itself is not in the envelope.
 - `input`: the arguments are not valid for the contract (bad JSON, an integer beyond 2^53).
 - `output`: the result cannot be expressed as JSON (a function, a cycle, NaN).
 - `host`: an unknown module or function, or an exception from host code.

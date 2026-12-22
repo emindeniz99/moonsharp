@@ -581,5 +581,112 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.Globals.Get("C").Table.Clear();
 			Assert.IsTrue(s.DoString("return get()").IsNil());
 		}
+
+		// Methods of strings (s:sub()) are read from the table the string metatable's __index names, through
+		// the same cache. A script can change every table on that path.
+
+		[Test]
+		public void FieldCache_StringMethodReplacedInTheStringTable()
+		{
+			DynValue r = Run(@"
+				local function up(s) return s:upper() end
+				local a = up('a')
+				local original = string.upper
+				string.upper = function(s) return 'replaced ' .. s end
+				local b = up('b')
+				string.upper = nil
+				local ok = pcall(up, 'c')
+				string.upper = original
+				local d = up('d')
+				function string.twice(s) return s .. s end
+				local function twice(s) return s:twice() end
+				return a, b, tostring(ok), d, twice('e'), twice('f')");
+
+			AssertValues(r, "A", "replaced b", "false", "D", "ee", "ff");
+		}
+
+		[Test]
+		public void FieldCache_StringMetatableIndexReplaced()
+		{
+			DynValue r = Run(@"
+				local function len(s) return s:len() end
+				local a = len('abc')
+				local mt = getmetatable('')
+				local original = mt.__index
+				mt.__index = { len = function(s) return 'other table' end }
+				local b = len('abc')
+				mt.__index = function(s, k) return function() return 'function ' .. k end end
+				local c = len('abc')
+				mt.__index = nil
+				local ok = pcall(len, 'abc')
+				mt.__index = original
+				return a, b, c, tostring(ok), len('abcd'), len('abcde')");
+
+			AssertValues(r, 3, "other table", "function len", "false", 4, 5);
+		}
+
+		[Test]
+		public void FieldCache_StringMetatableReplacedByTheHost()
+		{
+			// The new metatable keeps "__index" in its second entry: the hint of the first one must be
+			// checked for its key (Table.TryGetEntry in Processor.StringIndexTable).
+			Script s = new Script();
+			s.DoString("function len(x) return x:len() end");
+			Assert.AreEqual(3, s.DoString("return len('abc')").Number);
+			Assert.AreEqual(3, s.DoString("return len('abc')").Number);
+
+			s.DoString("mt = { other = { len = function() return 'wrong' end }, __index = { len = function() return 'new' end } }");
+			s.SetTypeMetatable(DataType.String, s.Globals.Get("mt").Table);
+			Assert.AreEqual("new", s.DoString("return len('abc')").String);
+			Assert.AreEqual("new", s.DoString("return len('abc')").String);
+
+			s.SetTypeMetatable(DataType.String, null);
+			Assert.Throws<ScriptRuntimeException>(() => s.DoString("return len('abc')"));
+		}
+
+		[Test]
+		public void FieldCache_StringTableWithItsOwnIndexAndOneSiteForStringsAndTables()
+		{
+			DynValue r = Run(@"
+				local extra = { shout = function(s) return s:upper() .. '!' end }
+				setmetatable(string, { __index = extra })
+				local function shout(x) return x:shout() end
+				local t = { shout = function() return 'table' end }
+				local a, b, c = shout('a'), shout(t), shout('c')
+				extra.shout = function(s) return 'changed' end
+				local d = shout('d')
+				string.shout = function(s) return 'own' end
+				return a, b, c, d, shout('e'), shout(t)");
+
+			AssertValues(r, "A!", "table", "C!", "changed", "own", "table");
+		}
+
+		[Test]
+		public void FieldCache_StringMethodsThroughDumpAndLoad()
+		{
+			// The cache is not part of the dump: a loaded chunk gives the results of the source and sees a
+			// change to the string table.
+			string code = @"
+				local function f(s) return s:sub(2, 3) .. ('x'):rep(3) .. s:len() end
+				local a = f('hello')
+				local sub = string.sub
+				string.sub = function(s) return '<' .. s .. '>' end
+				local b = f('hello')
+				string.sub = sub
+				return a .. ' ' .. b .. ' ' .. f('hello')";
+
+			Script s1 = new Script();
+			string fromSource = s1.DoString(code).String;
+
+			using (System.IO.MemoryStream ms = new System.IO.MemoryStream())
+			{
+				s1.Dump(s1.LoadString(code), ms);
+				ms.Seek(0, System.IO.SeekOrigin.Begin);
+
+				Script s2 = new Script();
+				Assert.AreEqual("elxxx5 <hello>xxx5 elxxx5", fromSource);
+				Assert.AreEqual(fromSource, s2.Call(s2.LoadStream(ms)).String);
+			}
+		}
 	}
 }

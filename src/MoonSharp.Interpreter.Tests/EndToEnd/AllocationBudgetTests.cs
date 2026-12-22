@@ -238,6 +238,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void AllocationBudget_ProtectedCall()
+		{
+			// pcall of a Lua function gets its frame from the VM: no tail call request with its data and
+			// argument array, no callbacks and handlers made per call, and no context, argument list and
+			// status value for the continuation (768 bytes before). Left: the (true, result) tuple, its array
+			// and the result's DynValue, which multiple results still need.
+			AssertLuaBudget("pcall", "local function f(x) return x end\nreturn function(n) local s = 0 for i = 1, n do local ok, v = pcall(f, i + 5000) s = s + v end return s end", 120);
+		}
+
+		[Test]
+		public void AllocationBudget_ProtectedCallNoResult()
+		{
+			// A protected function that returns nothing gives true alone, which is no tuple (680 bytes before).
+			AssertLuaBudget("pcall_no_result", "local t = { v = 0 }\nlocal function f(x) t.v = x end\nreturn function(n) for i = 1, n do pcall(f, i + 5000) end return t.v end", NoAllocation);
+		}
+
+		[Test]
 		public void AllocationBudget_CoroutineSwitch()
 		{
 			// Each coroutine reuses its yield request, a resume with no values pushes nil without a DynValue,
@@ -369,6 +386,78 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				for (long i = 0; i < n; i++)
 					fn.Call<double, double, double, double>(i, 2, 3);
 			}, N, NoAllocation);
+		}
+
+		// The C# -> Lua cases of the xLua-NG comparison (docs/comparison-xlua-ng.md): a Lua function
+		// `function(a, b, c) return a end` called with three class instances or three Vector3-like structs,
+		// the shape of a host handing objects to a script from a Unity Update loop on every frame. The harness
+		// calls it through a delegate from Closure.ToDelegate, which runs the typed calls.
+		public delegate CsToLuaUserDataArgsTests.Payload RetClass3(CsToLuaUserDataArgsTests.Payload a, CsToLuaUserDataArgsTests.Payload b, CsToLuaUserDataArgsTests.Payload c);
+		public delegate CsToLuaUserDataArgsTests.Vec3 RetVec3(CsToLuaUserDataArgsTests.Vec3 a, CsToLuaUserDataArgsTests.Vec3 b, CsToLuaUserDataArgsTests.Vec3 c);
+
+		static void AssertUserDataArgsBudget(string workload, Func<Script, Closure, Action<long>> loop, double budget)
+		{
+			SkipUnlessMeasurable();
+
+			using (new RegistrySnapshot(typeof(CsToLuaUserDataArgsTests.Payload), typeof(CsToLuaUserDataArgsTests.Vec3)))
+			{
+				UserData.RegisterType<CsToLuaUserDataArgsTests.Payload>();
+				UserData.RegisterType<CsToLuaUserDataArgsTests.Vec3>();
+				Script script = new Script();
+				Closure fn = script.DoString("return function(a, b, c) return a end").Function;
+				AssertBudget(workload, loop(script, fn), N, budget);
+			}
+		}
+
+		[Test]
+		public void AllocationBudget_CsToLuaClassArgs3Delegate()
+		{
+			// Left: a UserData per argument (56 bytes). Each went into a DynValue the call threw away, and the
+			// result came back through a DynValue (328 bytes before; 341 on IL2CPP in the comparison).
+			var obj = new CsToLuaUserDataArgsTests.Payload();
+			AssertUserDataArgsBudget("cs_to_lua_class_args3_delegate", (script, fn) =>
+			{
+				RetClass3 f = fn.ToDelegate<RetClass3>();
+				return n => { for (long i = 0; i < n; i++) f(obj, obj, obj); };
+			}, 168);
+		}
+
+		[Test]
+		public void AllocationBudget_CsToLuaStructArgs3Delegate()
+		{
+			// Left: a box (32 bytes) and a UserData (56) per argument (424 bytes before; 433 on IL2CPP).
+			var v = new CsToLuaUserDataArgsTests.Vec3(1, 2, 3);
+			AssertUserDataArgsBudget("cs_to_lua_struct_args3_delegate", (script, fn) =>
+			{
+				RetVec3 f = fn.ToDelegate<RetVec3>();
+				return n => { for (long i = 0; i < n; i++) f(v, v, v); };
+			}, 264);
+		}
+
+		[Test]
+		public void AllocationBudget_CsToLuaClassArgs3ScriptCall()
+		{
+			// Script.Call(fn, object[]) with up to four arguments pushes them without a DynValue array and a
+			// DynValue each (424 bytes before). Left: the caller's params array (48), a UserData per argument
+			// (56) and the result's DynValue (40).
+			var obj = new CsToLuaUserDataArgsTests.Payload();
+			AssertUserDataArgsBudget("cs_to_lua_class_args3_script_call", (script, fn) =>
+			{
+				DynValue f = DynValue.NewClosure(fn);
+				return n => { for (long i = 0; i < n; i++) script.Call(f, obj, obj, obj); };
+			}, 256);
+		}
+
+		[Test]
+		public void AllocationBudget_CsToLuaStructArgs3ScriptCall()
+		{
+			// As above, plus the box of each struct the caller's params array holds (520 bytes before).
+			var v = new CsToLuaUserDataArgsTests.Vec3(1, 2, 3);
+			AssertUserDataArgsBudget("cs_to_lua_struct_args3_script_call", (script, fn) =>
+			{
+				DynValue f = DynValue.NewClosure(fn);
+				return n => { for (long i = 0; i < n; i++) script.Call(f, v, v, v); };
+			}, 352);
 		}
 
 		[Test]

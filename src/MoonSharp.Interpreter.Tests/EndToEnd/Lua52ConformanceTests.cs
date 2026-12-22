@@ -81,6 +81,42 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("..|ab,ab|", RunString("return string.rep('', 3, '.') .. '|' .. string.rep('ab', 2.9, ',') .. '|' .. string.rep('x', 1/0)"));
 		}
 
+		// Entry 27: string.sub took a nil or missing start for 1. Lua 5.2 manual 6.4, "string.sub (s, i [, j])": only j
+		// is optional ("If j is absent, then it is assumed to be equal to -1"), so lua5.2 checks i as a number.
+		[Test]
+		public void StringSub_RequiresTheStartIndex()
+		{
+			Assert.AreEqual("bad argument #2 to 'sub' (number expected, got nil)|" +
+				"bad argument #2 to 'sub' (number expected, got nil)|" +
+				"bad argument #2 to 'sub' (number expected, got no value)",
+				RunString(@"
+					local s = 'abc'
+					return select(2, pcall(string.sub, s, nil)) .. '|' .. select(2, pcall(string.sub, s, nil, 2)) .. '|' ..
+						select(2, pcall(s.sub, s))"));
+			// The optional end and the string forms of a number are unchanged.
+			Assert.AreEqual("bc|bc|b|abc", RunString("return ('abc'):sub(2) .. '|' .. ('abc'):sub('2', nil) .. '|' .. ('abc'):sub(2, 2) .. '|' .. ('abc'):sub(-10)"));
+		}
+
+		// Entry 19: next returned the pair (nil, nil) after the last key. Lua 5.2 manual 6.1, next: "When called with
+		// the last index, or with nil in an empty table, next returns nil.", one value.
+		[Test]
+		public void Next_ReturnsOneNilAtTheEnd()
+		{
+			Assert.AreEqual("1 1 1 2 nil",
+				RunString(@"
+					local function count(...) return select('#', ...) end
+					local t = { a = 1, b = 2 }
+					for k in pairs(t) do t[k] = nil end
+					return table.concat({ count(next({})), count(next({ 10 }, 1)), count(next({ k = 1 }, 'k')), count(next({ 10 })) }, ' ')
+						.. ' ' .. tostring(next(t))"));
+			// A traversal still visits every key and stops.
+			Assert.AreEqual("6 3",
+				RunString(@"
+					local sum, n = 0, 0
+					for k, v in next, { 1, 2, x = 3 } do sum = sum + v n = n + 1 end
+					return sum .. ' ' .. n"));
+		}
+
 		// os.time with a field out of its usual range (month 13, day 0) threw ArgumentOutOfRangeException from
 		// the DateTime constructor; Lua normalises it as C's mktime does.
 		[Test]
@@ -212,6 +248,28 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					local e, f = math.modf(-1/0)
 					return table.concat({ s(math.fmod(7, 4)), s(math.fmod(-7, 4)), s(math.fmod(7, -4)), s(math.fmod(5.5, 2)),
 						s(math.fmod(2^53, 3)), s(math.fmod(-0.0, 1)), s(a), s(b), s(c), s(d), s(e), s(f) }, '|')"));
+		}
+
+		// Entry 23, the parts that need no owner decision (math.huge does): frexp returned 0 for -0 and a
+		// mantissa with exponent 1025 for inf and nan; ldexp used a fractional or infinite exponent as is,
+		// where Lua 5.2 rounds it to an int (x86-64 build: 0.5 -> 0, inf -> 0); max and min used Math.Max/Min,
+		// which return nan as soon as one argument is nan, where Lua 5.2 keeps the first value a '>' or '<'
+		// comparison picks; random accepted an empty interval and extra arguments. Expected values are
+		// lua5.2's (Lua52Differential/expected/math.txt).
+		[Test]
+		public void MathEntry23_FollowsLua52()
+		{
+			Assert.AreEqual("-0 0|inf 0|-inf 0|nan 0|7|2|56|3|nan|1|3|nan|false|false|false|true",
+				RunString(@"
+					local function s(x) if x == 0 then return 1 / x < 0 and '-0' or '0' end
+						if x ~= x then return 'nan' end return string.format('%.14g', x) end
+					local function f(x) local m, e = math.frexp(x) return s(m) .. ' ' .. s(e) end
+					local mx = math.max
+					return table.concat({ f(-0.0), f(1/0), f(-1/0), f(0/0),
+						s(math.ldexp(7, 0.5)), s(math.ldexp(2, 1/0)), s(math.ldexp(7, 3)),
+						s(mx(1, 0/0, 3)), s(mx(0/0, 1)), s(math.min(1, 0/0, 3)), s(select(2, pcall(math.max, 1, 0/0, 3, 2))), s(select(2, pcall(math.min, 0/0, 1))),
+						tostring(pcall(math.random, 2, 1)), tostring(pcall(math.random, 0)), tostring(pcall(math.random, 1, 2, 3)),
+						tostring(pcall(math.random, 1, 1)) }, '|')"));
 		}
 
 		// Entry 24: bit32 as Lua 5.2's lbitlib. Negative numbers went through a (uint) cast of a double, which

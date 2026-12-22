@@ -4,6 +4,7 @@
 using System;
 using System.Text;
 using MoonSharp.Interpreter.Debugging;
+using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.REPL;
 
 namespace MoonSharp.Interpreter.CoreLib
@@ -244,6 +245,85 @@ namespace MoonSharp.Interpreter.CoreLib
 			return DynValue.NewString(sb);
 		}
 
+		// getinfo ([thread,] f [, what])
+		// The fields of Lua 5.2 but activelines (option 'L' adds nothing). Level 0 is getinfo itself.
+		[MoonSharpModuleMethod]
+		public static DynValue getinfo(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			Script script = executionContext.GetScript();
+			Processor processor = executionContext.GetCallingCoroutine().Processor;
+			int arg = 0;
+
+			if (args[0].Type == DataType.Thread)
+			{
+				processor = args[0].Coroutine.Processor;
+				arg = 1;
+			}
+
+			DynValue f = args[arg];
+			string what = args.AsType(arg + 1, "getinfo", DataType.String, true).CastToString() ?? "flnStu";
+			CallInfo call = new CallInfo() { Function = f, CurrentLine = -1, NameWhat = "" };
+
+			if (f.Type != DataType.Function && f.Type != DataType.ClrFunction)
+			{
+				double? level = f.CastToNumber();
+
+				if (!level.HasValue)
+					throw ScriptRuntimeException.BadArgument(arg, "getinfo", "function or level expected");
+
+				if (!processor.GetCallInfo((int)level.Value, out call))
+					return DynValue.Nil;
+			}
+
+			Closure closure = call.Function.Function;
+			Table t = new Table(script);
+
+			foreach (char option in what)
+			{
+				switch (option)
+				{
+					case 'S':
+						FunctionSource source = closure != null ? processor.GetFunctionSource(closure)
+							: new FunctionSource() { What = "C", Name = "=[C]", FirstLine = -1, LastLine = -1 };
+						bool prefixed = source.Name.StartsWith("=", StringComparison.Ordinal) || source.Name.StartsWith("@", StringComparison.Ordinal);
+
+						t.Set("source", DynValue.NewString(source.Name));
+						t.Set("short_src", DynValue.NewString(prefixed ? source.Name.Substring(1) : source.Name));
+						t.Set("what", DynValue.NewString(source.What));
+						t.Set("linedefined", DynValue.NewNumber(source.FirstLine));
+						t.Set("lastlinedefined", DynValue.NewNumber(source.LastLine));
+						break;
+					case 'l':
+						t.Set("currentline", DynValue.NewNumber(call.CurrentLine));
+						break;
+					case 'u':
+						bool isVarArg = true;
+						int parameters = closure != null ? processor.GetParameterCount(closure, out isVarArg) : 0;
+
+						t.Set("nups", DynValue.NewNumber(closure != null ? closure.GetUpvaluesCount() : 0));
+						t.Set("nparams", DynValue.NewNumber(parameters));
+						t.Set("isvararg", DynValue.NewBoolean(isVarArg));
+						break;
+					case 'n':
+						t.Set("name", call.Name != null ? DynValue.NewString(call.Name) : DynValue.Nil);
+						t.Set("namewhat", DynValue.NewString(call.NameWhat));
+						break;
+					case 't':
+						t.Set("istailcall", DynValue.NewBoolean(call.IsTailCall));
+						break;
+					case 'f':
+						t.Set("func", call.Function);
+						break;
+					case 'L':
+						break;
+					default:
+						throw ScriptRuntimeException.BadArgument(arg + 1, "getinfo", "invalid option");
+				}
+			}
+
+			return DynValue.NewTable(t);
+		}
+
 		//[MoonSharpModuleMethod]
 		//public static DynValue getlocal(ScriptExecutionContext executionContext, CallbackArguments args)
 		//{
@@ -292,49 +372,5 @@ namespace MoonSharp.Interpreter.CoreLib
 
 		//	return argbase + 1;
 		//}
-
-
-		//[MoonSharpMethod]
-		//public static DynValue getinfo(ScriptExecutionContext executionContext, CallbackArguments args)
-		//{
-		//	Coroutine cor = executionContext.GetCallingCoroutine();
-		//	int vfArgIdx = 0;
-
-		//	if (args[0].Type == DataType.Thread)
-		//		cor = args[0].Coroutine;
-
-		//	DynValue vf = args[vfArgIdx+0];
-		//	DynValue vwhat = args[vfArgIdx+1];
-
-		//	args.AsType(vfArgIdx + 1, "getinfo", DataType.String, true);
-			
-		//	string what = vwhat.CastToString() ?? "nfSlu";
-
-		//	DynValue vt = DynValue.NewTable(executionContext.GetScript());
-		//	Table t = vt.Table;
-
-		//	if (vf.Type == DataType.Function)
-		//	{
-		//		Closure f = vf.Function;
-		//		executionContext.GetInfoForFunction
-		//	}
-		//	else if (vf.Type == DataType.ClrFunction)
-		//	{
-
-		//	}
-		//	else if (vf.Type == DataType.Number || vf.Type == DataType.String)
-		//	{
-
-		//	}
-		//	else
-		//	{
-		//		args.AsType(vfArgIdx + 0, "getinfo", DataType.Number, true);
-		//	}
-
-		//	return vt;
-
-
-		//}
-
 	}
 }

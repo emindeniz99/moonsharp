@@ -477,6 +477,8 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     `upvaluejoin` does not join (`closure.lua:219-238`); every closure has `_ENV` as upvalue 1, so
     upvalue indices are shifted. M-L (`getinfo` needs the call stack's function, line and names).
     Call path for `getinfo`/`sethook`. Missing feature.
+    **Fixed in part** on `feat/error-variable-names`: `debug.getinfo` exists, without `activelines`;
+    [MIGRATING.md](../MIGRATING.md) lists where it differs from 5.2.
 33. **`string.dump` refuses functions with upvalues other than `_ENV`** (`Script.cs:267`) [C].
     5.2 dumps them with fresh upvalues. M. Missing feature.
 34. **`os.setlocale` returns `"n/a"` for any locale** and `os.date` accepts unknown conversions such as
@@ -545,7 +547,8 @@ Measured 2026-12-22 on that branch, after a merge of `next` with `math.huge` as 
   `b9e2e4aad6789b3b63a056d442f7b39f0ecfca3ae0f1fc0ae4e9614401b69f4b`); it reproduces the 15 older
   `expected/` files byte for byte.
 - After the merge with `fix/error-objects` the same day the file has 220 lines: the 10 `error` values and one
-  `xpcall` message are gone.
+  `xpcall` message are gone. With `feat/error-variable-names` it has 235: 6 fewer for
+  variable names, 21 more from its case files `getinfo` and `varnames`.
 - Not done: `loadstring == load` stays false. An alias would name `load` in the errors of `loadstring`,
   where 5.2 names the function as the script called it. `rawequal` and `__unm` differences are listed as
   open in the known-differences file.

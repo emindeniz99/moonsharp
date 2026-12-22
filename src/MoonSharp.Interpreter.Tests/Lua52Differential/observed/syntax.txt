@@ -3,7 +3,7 @@ unary minus power after and	OK	1	-4
 unary minus power in comparison	OK	2	true true
 not power	OK	2	false false
 unary minus power primary	OK	3	-9 -9 -4503599627370496p-54
-length power	ERR	"attempt to perform arithmetic on a table value"
+length power	ERR	"attempt to perform arithmetic on local 't' (a table value)"
 and truncates call results	OK	1	1
 or truncates call results	OK	1	1
 and/or truncate in assignment	OK	2	1 nil
@@ -56,7 +56,7 @@ for loop does not see outer reassign	OK	1	3
 while with break value	OK	1	4
 repeat scope sees local in until	OK	1	3
 semicolon statements	OK	1	1
-string call syntax	ERR	"attempt to concatenate a table value"
+string call syntax	ERR	"attempt to concatenate local 's' (a table value)"
 method definition self	OK	2	1 1
 nested function name	OK	1	1
 local function recursion	OK	1	55

@@ -41,6 +41,8 @@ namespace MoonSharp.Interpreter
 
 		private Processor m_Processor;
 
+		internal Processor Processor { get { return m_Processor; } }
+
 		internal Coroutine(Processor proc)
 		{
 			Type = CoroutineType.Coroutine;

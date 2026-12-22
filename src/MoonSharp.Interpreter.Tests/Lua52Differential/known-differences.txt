@@ -167,21 +167,13 @@ syntax	integer division operator absent	OK	2	nil "=(load):(1,10-11): unexpected 
 syntax	method call on string literal needs parens	OK	2	nil "=(load):(1,10-11): <eof> expected near ':'"
 tables	unpack too many	OK	2	false "=c:(1,24-68): too many results to unpack"
 tables	nan key	OK	2	false "=c:(1,37-47): table index is NaN"
-
-# Runtime errors do not name the variable (entry 13).
-errors	runtime error call nil global	OK	1	"=c:(1,43-45): attempt to call a nil value"
-errors	runtime error call nil field	OK	1	"=c:(1,47-49): attempt to call a nil value"
-errors	runtime error call nil method	OK	1	"=c:(1,46-49): attempt to call a nil value"
-errors	runtime error index nil local	OK	1	"=c:(1,39-46): attempt to index a nil value"
-errors	runtime error arith nil upvalue	OK	1	"=c:(1,39-51): attempt to perform arithmetic on a nil value"
-errors	runtime error concat nil	OK	1	"=c:(1,39-54): attempt to concatenate a nil value"
-load	load env nil explicit	OK	2	false "=e:(1,0-8): attempt to index a nil value"
-math	% 1, nil	ERR	"attempt to perform arithmetic on a nil value"
-math	^ 1, nil	ERR	"attempt to perform arithmetic on a nil value"
-math	/ 1, nil	ERR	"attempt to perform arithmetic on a nil value"
-strings	method on number	ERR	"attempt to index a number value"
-syntax	length power	ERR	"attempt to perform arithmetic on a table value"
-syntax	string call syntax	ERR	"attempt to concatenate a table value"
+errors	runtime error call nil global	OK	1	"=c:(1,43-45): attempt to call global 'undefined_fn' (a nil value)"
+errors	runtime error call nil field	OK	1	"=c:(1,47-49): attempt to call field 'x' (a nil value)"
+errors	runtime error call nil method	OK	1	"=c:(1,46-49): attempt to call method 'x' (a nil value)"
+errors	runtime error index nil local	OK	1	"=c:(1,39-46): attempt to index local 'a' (a nil value)"
+errors	runtime error arith nil upvalue	OK	1	"=c:(1,39-51): attempt to perform arithmetic on upvalue 'u' (a nil value)"
+errors	runtime error concat nil	OK	1	"=c:(1,39-54): attempt to concatenate local 'x' (a nil value)"
+load	load env nil explicit	OK	2	false "=e:(1,0-8): attempt to index upvalue '_ENV' (a nil value)"
 
 # Owner questions: #t with holes (18), string.char past 255 (27).
 strings	char 256	OK	1	"?"
@@ -241,3 +233,29 @@ misc	os.setlocale unknown	OK	1	"n/a"
 misc	os.setlocale query	OK	1	"n/a"
 syntax	bitwise operators absent	OK	2	nil "=(load):(1,9): unexpected symbol near '&'"
 tables	unpack global alias	OK	2	false 7
+
+# debug.getinfo: no activelines, _ENV counted in nups, the caller's frame kept by a tail call, and C# functions as
+# levels (docs/MIGRATING.md, "debug.getinfo exists").
+getinfo	function no parameters	OK	12	"=c" "c" "Lua" 2 2 -1 nil "" 1 0 false "function"
+getinfo	function two parameters	OK	12	"=c" "c" "Lua" 2 2 -1 nil "" 1 2 false "function"
+getinfo	function varargs	OK	12	"=c" "c" "Lua" 2 2 -1 nil "" 1 1 true "function"
+getinfo	function only varargs	OK	12	"=c" "c" "Lua" 2 2 -1 nil "" 1 0 true "function"
+getinfo	function over lines	OK	12	"=c" "c" "Lua" 2 5 -1 nil "" 1 1 false "function"
+getinfo	function inside one	OK	12	"=c" "c" "Lua" 3 5 -1 nil "" 2 3 false "function"
+getinfo	function method	OK	12	"=c" "c" "Lua" 2 2 -1 nil "" 1 2 false "function"
+getinfo	function upvalues	OK	12	"=c" "c" "Lua" 2 2 -1 nil "" 3 0 false "function"
+getinfo	function in a chunk	OK	12	"=other" "other" "Lua" 3 3 -1 nil "" 1 1 false "function"
+getinfo	level 2	OK	12	"=c" "c" "Lua" 6 9 7 "g" "local" 2 1 false "function"
+getinfo	currentline in a condition	OK	1	0
+getinfo	currentline in a table	OK	2	1 1
+getinfo	pcall of getinfo	OK	4	true nil "" "main"
+getinfo	pcall of getinfo level 2	OK	3	true "C" -1
+getinfo	message handler	OK	2	"Lua" -1
+getinfo	coroutine dead by error	OK	1	""
+getinfo	activelines	OK	1	"nil"
+getinfo	istailcall of a tail call	OK	3	false "f" "upvalue"
+getinfo	caller of a tail call	OK	1	"Lua"
+
+# The iterator of a generic for keeps "near 'for..in'".
+varnames	call iterator nil	ERR	"attempt to call a nil value near 'for..in'"
+varnames	call iterator local	ERR	"attempt to call a nil value near 'for..in'"

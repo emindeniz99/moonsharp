@@ -111,7 +111,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Arithmetic_ErrorsOnNonNumbers()
 		{
-			Assert.AreEqual("attempt to perform arithmetic on a nil value",
+			Assert.AreEqual("attempt to perform arithmetic on local 'x' (a nil value)",
 				Assert.Throws<ScriptRuntimeException>(() => new Script().DoString("local x return x + 1")).Message);
 			Assert.AreEqual("attempt to perform arithmetic on a table value",
 				Assert.Throws<ScriptRuntimeException>(() => new Script().DoString("return 1 % {}")).Message);

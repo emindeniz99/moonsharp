@@ -39,6 +39,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `package.preload`, `package.path`, `package.searchers`, `package.searchpath`,
   `package.cpath` and `package.loadlib` as in Lua 5.2; `loadstring`,
   `table.maxn` and `math.log10`; `collectgarbage` with Lua 5.2's options.
+- `debug.getinfo` as in Lua 5.2, without `activelines`; like the rest of the
+  `debug` module, only in `Preset_Complete`.
 - Benchmarks in `src/DevTools/Benchmarks` (lifecycle, A/B comparison of two
   builds, workloads shared with native Lua) and size tracking in `tools/size`.
 - CI for NativeAOT, the hosts and the corpus, LuaCATS, and a Unity editor and
@@ -84,6 +86,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `print`, `__index` of a table given to `string.gsub`, the function names and
   argument numbers in `bad argument` messages, `math.huge` as infinity, and
   `inf` and `nan` as the text of infinities and NaN.
+- Runtime errors name the variable with Lua 5.2's text: "attempt to index field
+  'x' (a nil value)". Hosts that match on the old text need a change
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - Overload resolution: a fractional number picks a floating-point overload, an
   exact type match beats a custom converter, and derived types expose their base
   classes' static members.
@@ -107,6 +112,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   reader's buffer; `io.open` returns an error number as its third value;
   `file:read("*n")` stops at the white space after a number.
 - The lexer reads `1e15+0.5` as a sum, not as one malformed number.
+- `f()()` calls the first value when `f` returns several.
 - Metamethods and C# recursion stop at 200 levels with an error, and long
   library calls (`gsub`, `string.rep`, `table.sort`) honour the interrupt limits.
 - Keys set to nil are forgotten, and hosts no longer see them.

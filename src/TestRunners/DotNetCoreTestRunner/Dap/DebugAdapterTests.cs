@@ -998,6 +998,24 @@ end");
 		}
 
 		[Test]
+		public void Dap_AnHttpRequestIsNotReadAsAMessage()
+		{
+			// A web page can make a browser send this to the port of a server on the same machine.
+			const string Body = "{\"seq\":1,\"type\":\"request\",\"command\":\"initialize\",\"arguments\":{\"pathFormat\":\"path\"}}";
+			using var host = new DebuggedHost(Program);
+
+			using (var page = new DapClient(host.Port))
+			{
+				page.SendBytes($"POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {Body.Length}\r\n\r\n{Body}");
+				page.Closed();
+				Assert.AreEqual("", page.TakeOutput());
+			}
+
+			using var client = host.Attach();
+			client.Request("threads");
+		}
+
+		[Test]
 		public void Dap_HostDisposesTheServerWhileTheScriptIsStopped()
 		{
 			var host = new DebuggedHost(Program);

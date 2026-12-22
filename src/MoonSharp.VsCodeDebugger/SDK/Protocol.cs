@@ -129,7 +129,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 		protected const int BUFFER_SIZE = 4096;
 		protected const string TWO_CRLF = "\r\n\r\n";
-		protected static readonly Regex CONTENT_LENGTH_MATCHER = new Regex(@"Content-Length: (\d+)");
+		protected static readonly Regex CONTENT_LENGTH_MATCHER = new Regex(@"\AContent-Length: (\d+)");
 
 		private static readonly Regex CONTROL_CHARACTERS = new Regex("[\0-\x1f]");
 
@@ -240,15 +240,17 @@ namespace MoonSharp.VsCodeDebugger.SDK
 					var idx = s.IndexOf(TWO_CRLF);
 					if (idx != -1)
 					{
+						// The one header field of the protocol comes first. An HTTP request has it too, further
+						// down: a web page can send one to this port, and its body must not be read as a request.
 						Match m = CONTENT_LENGTH_MATCHER.Match(s);
-						if (m.Success && m.Groups.Count == 2)
-						{
-							_bodyLength = Convert.ToInt32(m.Groups[1].ToString());
+						if (!m.Success)
+							throw new InvalidDataException("the client does not speak the Debug Adapter Protocol");
 
-							_rawData.RemoveFirst(idx + TWO_CRLF.Length);
+						_bodyLength = Convert.ToInt32(m.Groups[1].ToString());
 
-							continue;   // try to handle a complete message
-						}
+						_rawData.RemoveFirst(idx + TWO_CRLF.Length);
+
+						continue;   // try to handle a complete message
 					}
 				}
 				break;

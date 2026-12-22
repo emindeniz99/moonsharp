@@ -17,6 +17,8 @@ namespace MoonSharp.Benchmarks
 				yield return Loop("neg_const_operand", "s = s + i * -3");
 				yield return Loop("mod_neg_const", "s = s + i % -3");
 				yield return Loop("const_product", "s = s + i * (60 * 60 * 24)");
+				yield return Loop("neg_const_compare", "if i ~= -1 then s = s + i end");
+				yield return Loop("assign_const_product", "x = 60 * 60");
 				yield return Loop("no_constants", "s = s + i * x");
 
 				// One o:get() site over 16 objects of 1 to 4 classes in turn.

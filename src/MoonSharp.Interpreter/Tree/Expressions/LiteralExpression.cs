@@ -52,6 +52,17 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			lcontext.Lexer.Next();
 		}
 
+		/// <summary>
+		/// The number <paramref name="e"/> is a literal of, for constant folding.
+		/// </summary>
+		internal static bool IsNumber(Expression e, out double number)
+		{
+			LiteralExpression literal = e as LiteralExpression;
+			bool isNumber = literal != null && literal.m_Value.Type == DataType.Number;
+			number = isNumber ? literal.m_Value.Number : 0;
+			return isNumber;
+		}
+
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
 			bc.Emit_Literal(m_Value);

@@ -119,6 +119,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// copies it into a DynValue tuple.
 		const double VARARGS_SCALE = 262144; // 2^18, more than the maximum stack size
 
+		public const int MaxVarArgs = (int)VARARGS_SCALE - 1;
+
 		/// <summary>
 		/// A Tuple holding the <paramref name="count"/> values from <paramref name="start"/>.
 		/// </summary>

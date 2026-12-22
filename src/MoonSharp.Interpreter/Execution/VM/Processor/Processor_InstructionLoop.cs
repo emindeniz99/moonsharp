@@ -762,6 +762,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (varArgs != null)
 					return ParameterValue(varArgs.VarArg(v.Number, tupleidx));
 
+				LuaValue[] iteratorState = v.Object as LuaValue[];
+
+				if (iteratorState != null)
+					return tupleidx < 2 ? iteratorState[IteratorKey + tupleidx] : LuaValue.Nil;
+
 				DynValue[] tuple = v.TupleValue.Tuple;
 				DynValue e = (tupleidx < tuple.Length) ? tuple[tupleidx] : null;
 
@@ -818,9 +823,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 				count--;
 			}
 
-			if (count > 0 && m_ValueStack[first + count - 1].Type == DataType.Tuple)
+			LuaValue last = count > 0 ? m_ValueStack.Peek() : LuaValue.Nil;
+			ValueStack varArgs = last.Object as ValueStack;
+
+			if (varArgs != null)
 			{
-				// The last expression is a call or '...': its values extend the list.
+				// The last expression is '...' or table.unpack: its values extend the list, read in place.
+				int extra = ValueStack.VarArgsCount(last.Number);
+				values = new DynValue[count - 1 + extra];
+
+				for (int k = 0; k < count - 1; k++)
+					values[k] = m_ValueStack[first + k].ToScalar().ToDynValue();
+
+				for (int k = 0; k < extra; k++)
+					values[count - 1 + k] = varArgs.VarArg(last.Number, k).ToDynValue();
+			}
+			else if (last.Type == DataType.Tuple)
+			{
+				// The last expression is a call: its values extend the list.
 				DynValue[] items = new DynValue[count];
 
 				for (int k = 0; k < count; k++)
@@ -854,10 +874,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private void ExecIterUpd(Instruction i)
 		{
-			// stack: iterator state (a LuaValue[3]: f, s, var), new value of var
+			// stack: iterator state (PushIteratorState), new value of var
 			LuaValue v = m_ValueStack.Peek(0);
 			LuaValue[] state = (LuaValue[])m_ValueStack.Peek(1).Object;
-			state[2] = v;
+			state[IteratorKey] = v;
 		}
 
 		private void ExecExpTuple(Instruction i)
@@ -871,7 +891,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (state != null)
 				{
-					for (int idx = 0; idx < state.Length; idx++)
+					for (int idx = 0; idx < IteratorValue; idx++)
 						m_ValueStack.Push(state[idx]);
 				}
 				else if (varArgs != null)
@@ -946,14 +966,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Pushes the generic for's state as a LuaValue[3], which the loop updates in place every iteration
-		/// (IterUpd) without creating a DynValue for the control variable.
+		/// Pushes the generic for's state: a LuaValue[4] with f, s and the control variable, which the loop
+		/// updates in place every iteration (IterUpd) without creating a DynValue for it, and room for the
+		/// second value of a step that runs without a call (<see cref="IteratorStep"/>).
 		/// </summary>
 		private void PushIteratorState(DynValue f, DynValue s, DynValue var)
 		{
-			LuaValue[] state = new LuaValue[] { f.ToLuaValue(), s.ToLuaValue(), var.ToLuaValue() };
+			LuaValue[] state = new LuaValue[] { f.ToLuaValue(), s.ToLuaValue(), var.ToLuaValue(), LuaValue.Nil };
 			m_ValueStack.Push(LuaValue.FromObject(DataType.Tuple, state));
 		}
+
+		// Positions in the iterator state.
+		private const int IteratorKey = 2, IteratorValue = 3;
 
 
 		/// <summary>
@@ -1276,7 +1300,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (entryPoint >= 0)
 						return entryPoint;
 				}
-				else if (callback.BuiltinId != 0 && handlers == null && TryFastCall(callback.BuiltinId, argsCount))
+				else if (callback.BuiltinId != 0 && handlers == null
+					&& (callback.BuiltinId < BuiltinNext
+						? TryFastCall(callback.BuiltinId, argsCount)
+						: debugText == IteratorCallName && IteratorStep(callback.BuiltinId, argsCount)))
 					return instructionPtr;
 
 				DynValue[] args = callback.ReadsArgumentsInPlace ? null : CreateArgsListForFunctionCall(argsCount);
@@ -1564,8 +1591,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				var retval = m_ValueStack.Pop();
 
 				// return ...: the values live in this frame. One value is returned as it is; none or several
-				// as the DynValue the '...' local used to hold.
-				if (retval.Type == DataType.Tuple && retval.Object is ValueStack)
+				// as the DynValue the '...' local used to hold. (The values of table.unpack do not: see there.)
+				if (retval.Object == m_ValueStack)
 				{
 					retval = ValueStack.VarArgsCount(retval.Number) == 1
 						? m_ValueStack.Items[ValueStack.VarArgsStart(retval.Number)]

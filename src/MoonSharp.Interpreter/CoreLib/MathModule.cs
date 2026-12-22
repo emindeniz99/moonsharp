@@ -37,26 +37,26 @@ namespace MoonSharp.Interpreter.CoreLib
 
 
 
-		private static DynValue exec1(CallbackArguments args, string funcName, Func<double, double> func)
+		private static DynValue exec1(ScriptExecutionContext executionContext, CallbackArguments args, string funcName, Func<double, double> func)
 		{
 			DynValue arg = args.AsType(0, funcName, DataType.Number, false);
-			return DynValue.NewNumber(func(arg.Number));
+			return executionContext.Result(func(arg.Number));
 		}
 
-		private static DynValue exec2(CallbackArguments args, string funcName, Func<double, double, double> func)
+		private static DynValue exec2(ScriptExecutionContext executionContext, CallbackArguments args, string funcName, Func<double, double, double> func)
 		{
 			DynValue arg = args.AsType(0, funcName, DataType.Number, false);
 			DynValue arg2 = args.AsType(1, funcName, DataType.Number, false);
-			return DynValue.NewNumber(func(arg.Number, arg2.Number));
+			return executionContext.Result(func(arg.Number, arg2.Number));
 		}
-		private static DynValue exec2n(CallbackArguments args, string funcName, double defVal, Func<double, double, double> func)
+		private static DynValue exec2n(ScriptExecutionContext executionContext, CallbackArguments args, string funcName, double defVal, Func<double, double, double> func)
 		{
 			DynValue arg = args.AsType(0, funcName, DataType.Number, false);
 			DynValue arg2 = args.AsType(1, funcName, DataType.Number, true);
 
-			return DynValue.NewNumber(func(arg.Number, arg2.IsNil() ? defVal : arg2.Number));
+			return executionContext.Result(func(arg.Number, arg2.IsNil() ? defVal : arg2.Number));
 		}
-		private static DynValue execaccum(CallbackArguments args, string funcName, Func<double, double, double> func)
+		private static DynValue execaccum(ScriptExecutionContext executionContext, CallbackArguments args, string funcName, Func<double, double, double> func)
 		{
 			double accum = double.NaN;
 
@@ -75,74 +75,74 @@ namespace MoonSharp.Interpreter.CoreLib
 					accum = func(accum, arg.Number);
 			}
 
-			return DynValue.NewNumber(accum);
+			return executionContext.Result(accum);
 		}
 
 
 		[MoonSharpModuleMethod]
 		public static DynValue abs(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(args, "abs", d => Math.Abs(d));
+			return exec1(executionContext, args, "abs", d => Math.Abs(d));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue acos(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(args, "acos", d => Math.Acos(d));
+			return exec1(executionContext, args, "acos", d => Math.Acos(d));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue asin(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(args, "asin", d => Math.Asin(d));
+			return exec1(executionContext, args, "asin", d => Math.Asin(d));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue atan(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(args, "atan", d => Math.Atan(d));
+			return exec1(executionContext, args, "atan", d => Math.Atan(d));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue atan2(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec2(args, "atan2", (d1, d2) => Math.Atan2(d1, d2));
+			return exec2(executionContext, args, "atan2", (d1, d2) => Math.Atan2(d1, d2));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue ceil(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(args, "ceil", d => Math.Ceiling(d));
+			return exec1(executionContext, args, "ceil", d => Math.Ceiling(d));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue cos(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(args, "cos", d => Math.Cos(d));
+			return exec1(executionContext, args, "cos", d => Math.Cos(d));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue cosh(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(args, "cosh", d => Math.Cosh(d));
+			return exec1(executionContext, args, "cosh", d => Math.Cosh(d));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue deg(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(args, "deg", d => d * 180.0 / Math.PI);
+			return exec1(executionContext, args, "deg", d => d * 180.0 / Math.PI);
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue exp(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(args, "exp", d => Math.Exp(d));
+			return exec1(executionContext, args, "exp", d => Math.Exp(d));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue floor(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(args, "floor", d => Math.Floor(d));
+			return exec1(executionContext, args, "floor", d => Math.Floor(d));
 		}
 
 		[MoonSharpModuleMethod]
@@ -150,7 +150,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		{
 			// C's fmod, as Lua 5.2: the remainder of the truncated quotient, with the sign of the dividend. C#'s %
 			// on doubles is fmod; Math.IEEERemainder rounds the quotient to nearest (fmod(7, 4) gave -1, not 3).
-			return exec2(args, "fmod", (d1, d2) => d1 % d2);
+			return exec2(executionContext, args, "fmod", (d1, d2) => d1 % d2);
 		}
 
 		[MoonSharpModuleMethod]
@@ -221,20 +221,20 @@ namespace MoonSharp.Interpreter.CoreLib
 		{
 			// Lua 5.2 reads the exponent with luaL_checkint: rounded to an int (x86-64 build: half to even,
 			// and an infinity or nan becomes 0).
-			return exec2(args, "ldexp", (d1, d2) => d1 * Math.Pow(2, (double.IsInfinity(d2) || double.IsNaN(d2)) ? 0 : Math.Round(d2)));
+			return exec2(executionContext, args, "ldexp", (d1, d2) => d1 * Math.Pow(2, (double.IsInfinity(d2) || double.IsNaN(d2)) ? 0 : Math.Round(d2)));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue log(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec2n(args, "log", Math.E, (x, b) => b == 10 ? Math.Log10(x) : Math.Log(x) / Math.Log(b));
+			return exec2n(executionContext, args, "log", Math.E, (x, b) => b == 10 ? Math.Log10(x) : Math.Log(x) / Math.Log(b));
 		}
 
 		// Lua 5.1's function, which Lua 5.2's default build (LUA_COMPAT_ALL) keeps.
 		[MoonSharpModuleMethod]
 		public static DynValue log10(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(args, "log10", d => Math.Log10(d));
+			return exec1(executionContext, args, "log10", d => Math.Log10(d));
 		}
 
 		[MoonSharpModuleMethod]
@@ -242,13 +242,13 @@ namespace MoonSharp.Interpreter.CoreLib
 		{
 			// Lua 5.2 keeps a value only when '>' picks it, so a nan after the first argument is skipped;
 			// Math.Max returns nan as soon as one argument is nan.
-			return execaccum(args, "max", (d1, d2) => d2 > d1 ? d2 : d1);
+			return execaccum(executionContext, args, "max", (d1, d2) => d2 > d1 ? d2 : d1);
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue min(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return execaccum(args, "min", (d1, d2) => d2 < d1 ? d2 : d1);
+			return execaccum(executionContext, args, "min", (d1, d2) => d2 < d1 ? d2 : d1);
 		}
 
 		[MoonSharpModuleMethod]
@@ -270,13 +270,13 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue pow(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec2(args, "pow", (d1, d2) => Math.Pow(d1, d2));
+			return exec2(executionContext, args, "pow", (d1, d2) => Math.Pow(d1, d2));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue rad(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(args, "rad", d => d * Math.PI / 180.0);
+			return exec1(executionContext, args, "rad", d => d * Math.PI / 180.0);
 		}
 
 		[MoonSharpModuleMethod]
@@ -309,7 +309,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					d = R.Next(b, a + 1);
 			}
 
-			return DynValue.NewNumber(d);
+			return executionContext.Result(d);
 		}
 
 		[MoonSharpModuleMethod]
@@ -324,31 +324,31 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue sin(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(args, "sin", d => Math.Sin(d));
+			return exec1(executionContext, args, "sin", d => Math.Sin(d));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue sinh(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(args, "sinh", d => Math.Sinh(d));
+			return exec1(executionContext, args, "sinh", d => Math.Sinh(d));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue sqrt(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(args, "sqrt", d => Math.Sqrt(d));
+			return exec1(executionContext, args, "sqrt", d => Math.Sqrt(d));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue tan(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(args, "tan", d => Math.Tan(d));
+			return exec1(executionContext, args, "tan", d => Math.Tan(d));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue tanh(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(args, "tanh", d => Math.Tanh(d));
+			return exec1(executionContext, args, "tanh", d => Math.Tanh(d));
 		}
 
 

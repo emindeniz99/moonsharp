@@ -161,7 +161,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					}
 					else
 					{
-						result = ms.GetCaptures(s1, e);
+						result = ms.GetCaptures(executionContext, s1, e);
 					}
 
 					ms.Release();
@@ -196,7 +196,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					{
 						// An empty match moves on by one position.
 						Pos = (e == src) ? e + 1 : e;
-						DynValue result = ms.GetCaptures(src, e);
+						DynValue result = ms.GetCaptures(executionContext, src, e);
 						ms.Release();
 						return result;
 					}
@@ -368,23 +368,31 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 		void AddValue(ScriptExecutionContext executionContext, StringBuilder b, DynValue repl, int s, int e)
 		{
-			DynValue value;
+			LuaValue value;
+			int n = (m_Level == 0) ? 1 : m_Level;
 
 			if (repl.Type == DataType.Table)
 			{
-				value = Index(executionContext, repl, GetCapture(0, s, e));
+				LuaValue key = Capture(0, s, e);
+				value = repl.Table.RawGetValue(ref key);
+
+				if (value.Type == DataType.Nil && repl.Table.MetaTable != null)
+					value = Index(executionContext, repl, key.ToDynValue()).ToLuaValue();
+			}
+			else if (repl.Type == DataType.Function && n <= 4)
+			{
+				value = executionContext.CallFunction(repl.Function, n, Capture(0, s, e),
+					n > 1 ? Capture(1, s, e) : LuaValue.Nil,
+					n > 2 ? Capture(2, s, e) : LuaValue.Nil,
+					n > 3 ? Capture(3, s, e) : LuaValue.Nil).ToScalar();
 			}
 			else
 			{
-				int n = (m_Level == 0) ? 1 : m_Level;
 				var captures = new DynValue[n];
 				for (int i = 0; i < n; i++)
 					captures[i] = GetCapture(i, s, e);
 
-				value = executionContext.Call(repl, captures);
-
-				if (value.Type == DataType.Tuple)
-					value = value.Tuple.Length > 0 ? value.Tuple[0] : DynValue.Nil;
+				value = executionContext.Call(repl, captures).ToLuaValue().ToScalar();
 			}
 
 			if (!value.CastToBool())
@@ -392,7 +400,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			else if (value.Type == DataType.String)
 				b.Append(value.String);
 			else if (value.Type == DataType.Number)
-				b.Append(value.ToPrintString());
+				b.Append(value.CastToString());
 			else
 				throw new ScriptRuntimeException("invalid replacement value (a {0})", value.Type.ToErrorTypeString());
 		}
@@ -430,12 +438,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		}
 
 		// Capture i of the current match, or the whole match s..e when the pattern has no captures.
-		DynValue GetCapture(int i, int s, int e)
+		LuaValue Capture(int i, int s, int e)
 		{
 			if (i >= m_Level)
 			{
 				if (i == 0)
-					return DynValue.NewString(m_Src.Substring(s, e - s));
+					return LuaValue.FromString(m_Src.Substring(s, e - s));
 				throw new ScriptRuntimeException("invalid capture index");
 			}
 
@@ -444,15 +452,20 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (l == CapUnfinished)
 				throw new ScriptRuntimeException("unfinished capture");
 			if (l == CapPosition)
-				return DynValue.NewNumber(m_CapInit[i] + 1);
+				return LuaValue.FromNumber(m_CapInit[i] + 1);
 
-			return DynValue.NewString(m_Src.Substring(m_CapInit[i], l));
+			return LuaValue.FromString(m_Src.Substring(m_CapInit[i], l));
 		}
 
-		DynValue GetCaptures(int s, int e)
+		DynValue GetCapture(int i, int s, int e)
+		{
+			return LibraryResults.NewValue(Capture(i, s, e));
+		}
+
+		DynValue GetCaptures(ScriptExecutionContext executionContext, int s, int e)
 		{
 			if (m_Level <= 1)
-				return GetCapture(0, s, e);
+				return executionContext.Result(Capture(0, s, e));
 
 			var values = new DynValue[m_Level];
 			for (int i = 0; i < m_Level; i++)

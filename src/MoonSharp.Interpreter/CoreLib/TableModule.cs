@@ -24,12 +24,12 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue unpack(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue s = args.AsType(0, "unpack", DataType.Table, false);
+			Table t = args.TableAt(0) ?? args.AsType(0, "unpack", DataType.Table, false).Table;
 			DynValue vi = args.AsType(1, "unpack", DataType.Number, true);
 			DynValue vj = args.AsType(2, "unpack", DataType.Number, true);
 
 			int ii = vi.IsNil() ? 1 : ToInt(vi.Number);
-			int ij = vj.IsNil() ? GetTableLength(executionContext, s) : ToInt(vj.Number);
+			int ij = vj.IsNil() ? GetTableLength(executionContext, t) : ToInt(vj.Number);
 
 			if (ii > ij)
 				return DynValue.Void;
@@ -38,15 +38,53 @@ namespace MoonSharp.Interpreter.CoreLib
 			if ((long)ij - ii >= MaxUnpackResults)
 				throw new ScriptRuntimeException("too many results to unpack");
 
-			Table t = s.Table;
+			int count = ij - ii + 1;
 
-			DynValue[] v = new DynValue[ij - ii + 1];
+			if (executionContext != null && executionContext.RunsLibraryFunction)
+			{
+				if (count == 1)
+					return executionContext.Return(t.RawGetValue(ii));
 
-			int tidx = 0;
-			for (int i = ii; i <= ij; i++)
-				v[tidx++] = t.Get(i);
+				if (IsSmallerAsValues(t, ii, count))
+				{
+					// The values as a '...' tuple (ValueStack.VarArgs) over an array of their own.
+					ValueStack values = new ValueStack(count, count);
+
+					for (int i = 0; i < count; i++)
+						values.Push(t.RawGetValue(ii + i));
+
+					return executionContext.Return(values.VarArgs(0, count));
+				}
+			}
+
+			DynValue[] v = new DynValue[count];
+
+			for (int i = 0; i < count; i++)
+				v[i] = t.Get(ii + i);
 
 			return DynValue.NewTuple(v);
+		}
+
+		/// <summary>
+		/// Whether an array of LuaValues (24 bytes each) holds the values in less memory than an array of
+		/// DynValue references (8) and the DynValues (40): nil, booleans and small integers have a shared one.
+		/// </summary>
+		private static bool IsSmallerAsValues(Table t, int first, int count)
+		{
+			if (count > ValueStack.MaxVarArgs)
+				return false;
+
+			int unshared = 0;
+
+			for (int i = 0; i < count; i++)
+			{
+				LuaValue v = t.RawGetValue(first + i);
+
+				if (v.Type != DataType.Nil && v.Type != DataType.Boolean && !(v.Type == DataType.Number && DynValue.IsSharedNumber(v.Number)))
+					unshared++;
+			}
+
+			return 40L * unshared > 16L * count;
 		}
 
 		[MoonSharpModuleMethod]
@@ -108,11 +146,18 @@ namespace MoonSharp.Interpreter.CoreLib
 					if (a.Type == DataType.String && b.Type == DataType.String)
 						return string.CompareOrdinal(a.String, b.String) < 0;
 
-					lt = Context.GetBinaryMetamethod(a.ToDynValue(), b.ToDynValue(), "__lt");
+					LuaValue meta = Context.GetLessThanMetamethod(a, b);
 
-					if (lt == null || lt.IsNil())
+					if (meta.Type == DataType.Nil)
 						throw ScriptRuntimeException.CompareInvalidType(a.ToDynValue(), b.ToDynValue());
+
+					if (meta.Type == DataType.Function)
+						return Context.CallFunction(meta.Function, 2, a, b).ToScalar().CastToBool();
+
+					lt = meta.ToDynValue();
 				}
+				else if (lt.Type == DataType.Function)
+					return Context.CallFunction(lt.Function, 2, a, b).ToScalar().CastToBool();
 
 				return Context.GetScript().Call(lt, a.ToDynValue(), b.ToDynValue()).CastToBool();
 			}
@@ -292,7 +337,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 
 			if (end < start)
-				return DynValue.NewString(string.Empty);
+				return executionContext.Result(string.Empty);
 
 			StringBuilder sb = new StringBuilder();
 
@@ -316,7 +361,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			}
 
-			return DynValue.NewString(sb.ToString());
+			return executionContext.Result(sb.ToString());
 		}
 
 		//table.maxn (table)
@@ -338,7 +383,12 @@ namespace MoonSharp.Interpreter.CoreLib
 					executionContext.LibraryWork(1024);
 			}
 
-			return DynValue.NewNumber(max);
+			return executionContext.Result(max);
+		}
+
+		private static int GetTableLength(ScriptExecutionContext executionContext, Table list)
+		{
+			return list.MetaTable == null ? list.Length : GetTableLength(executionContext, DynValue.NewTable(list));
 		}
 
 		private static int GetTableLength(ScriptExecutionContext executionContext, DynValue vlist)

@@ -1,0 +1,411 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using MoonSharp.Interpreter.CoreLib;
+using NUnit.Framework;
+
+namespace MoonSharp.Interpreter.Tests.EndToEnd
+{
+	/// <summary>
+	/// The standard library's allocation budgets (measured as in <see cref="AllocationBudgetTests"/>), and the
+	/// behaviour that the paths behind them must keep: what a script and a C# caller get is what they got when
+	/// every result and every element was a DynValue.
+	/// </summary>
+	[TestFixture]
+	public class LibraryAllocationTests
+	{
+		// For loops that allocate nothing per iteration, as in AllocationBudgetTests.
+		const double NoAllocation = 1;
+
+		static void Budget(string workload, string source, double budget)
+		{
+			AllocationBudgetTests.AssertLuaBudget(workload, source, budget);
+		}
+
+		// Lua code that logs lines through log(...); the test compares them joined with "|".
+		static void AssertLog(string expected, string source)
+		{
+			Assert.AreEqual(expected, RunLog(source));
+		}
+
+		static string RunLog(string source)
+		{
+			return new Script(CoreModules.Preset_Complete).DoString(LogSource(source)).String;
+		}
+
+		static string LogSource(string source)
+		{
+			return @"
+				local out = {}
+				function log(...)
+					local line = {}
+					for i = 1, select('#', ...) do line[i] = tostring((select(i, ...))) end
+					out[#out + 1] = table.concat(line, ' ')
+				end
+				local function fails(f) local ok, e = pcall(f) log(ok, (tostring(e):gsub('^.-:%(.-%): ', ''))) end
+				" + source + @"
+				return table.concat(out, '|')";
+		}
+
+		// ---------------------------------------------------------------------------------------------
+		// Results: a number, a string or a boolean goes onto the value stack without a DynValue (40 bytes).
+
+		[Test]
+		public void LibraryResults_NumberAndBooleanResultsAllocateNothing()
+		{
+			// 40 bytes each before.
+			Budget("fmod", "local f = math.fmod\nreturn function(n) for i = 1, n do local x = f(7, 3) end end", NoAllocation);
+			Budget("band", "local f = bit32.band\nreturn function(n) for i = 1, n do local x = f(255, 3) end end", NoAllocation);
+			Budget("os_clock", "local f = os.clock\nreturn function(n) for i = 1, n do local x = f() end end", NoAllocation);
+			Budget("rawequal", "local f = rawequal\nreturn function(n) for i = 1, n do local x = f(1, 2) end end", NoAllocation);
+		}
+
+		[Test]
+		public void LibraryResults_StringResultsAllocateTheString()
+		{
+			// The result string is 32 bytes, a string argument's DynValue 40. 112 bytes before.
+			Budget("upper", "local f = string.upper\nreturn function(n) for i = 1, n do local x = f('abc') end end", 72);
+			// 256 bytes before: the arguments, a StringBuilder and the string are left.
+			Budget("table_concat", "local f, t = table.concat, { 'a', 'b', 'c' }\nreturn function(n) for i = 1, n do local x = f(t, ',') end end", 216);
+			// 144 bytes before.
+			Budget("tostring_number", "return function(n) for i = 1, n do local x = tostring(i + 5000) end end", 104);
+			// 80 bytes before: the argument's DynValue is left.
+			Budget("tonumber_string", "return function(n) for i = 1, n do local x = tonumber('12.5') end end", 40);
+			// One capture; 72 bytes before.
+			Budget("match_one_capture", "local f = string.match\nreturn function(n) for i = 1, n do local x = f('abc 123', '%d+') end end", 32);
+		}
+
+		[Test]
+		public void LibraryResults_SameValuesOnEveryCallPath()
+		{
+			AssertLog("ABC ABC ABC true ABC 3|X Y|3 number|5 1.5|nil 255 true false|k=v|true 6 false|abcabc 2 a-b",
+				@"
+				local upper = string.upper
+				local function tail(s) return upper(s) end
+				local co = coroutine.create(upper)
+				log(upper('abc'), tail('abc'), select(2, pcall(upper, 'abc')), coroutine.resume(co, 'abc'), coroutine.wrap(upper)('abc'), #upper('abc'))
+				log((string.gsub('x y', '%a', upper)))
+				log(setmetatable({}, { __unm = function() return math.fmod(7, 4) end, __index = type }) and math.fmod(7, 4), type(math.fmod(7, 4)))
+				log(-setmetatable({}, { __unm = function() return math.fmod(11, 6) end }), tonumber('1.5'))
+				log(tonumber('zz'), tonumber('ff', 16), rawequal('a', 'a'), bit32.btest(1, 2))
+				for k, v in string.gmatch('k=v', '(%a)=(%a)') do log(k .. '=' .. v) end
+				local ok, v = pcall(math.pow, 6, 1)
+				log(ok, v, (pcall(math.pow, {}, 1)))
+				log(string.rep('abc', 2), bit32.bor(2, 0), table.concat({ 'a', 'b' }, '-'))
+				");
+		}
+
+		[Test]
+		public void LibraryResults_HostCallersGetWritableValues()
+		{
+			// The placeholder that ScriptExecutionContext.Return leaves for the processor must never reach C#
+			// code: not a host callback that passes its own context to a library function, however it calls it,
+			// and not a call without a running script.
+			Script script = new Script();
+			DynValue upper = script.Globals.Get("string").Table.Get("upper");
+			List<DynValue> results = new List<DynValue>();
+
+			script.Globals["host"] = DynValue.NewCallback((ctx, args) =>
+			{
+				results.Add(StringModule.upper(ctx, args));
+				results.Add(upper.Callback.ClrCallback(ctx, args));
+				results.Add(upper.Callback.Invoke(ctx, args.GetArray()));
+				results.Add(ctx.Call(upper, args.GetArray()));
+				results.Add(script.Call(upper, args.GetArray()));
+				return StringModule.lower(ctx, args);
+			});
+
+			DynValue fromLua = script.DoString("return host('aBc')");
+			results.Add(script.Call(upper, "aBc"));
+			results.Add(StringModule.upper(null, new CallbackArguments(new[] { DynValue.NewString("aBc") }, false)));
+
+			Assert.AreEqual("abc", fromLua.String);
+			Assert.AreEqual(7, results.Count);
+
+			foreach (DynValue v in results)
+			{
+				Assert.AreEqual(DataType.String, v.Type);
+				Assert.AreEqual("ABC", v.String);
+				Assert.IsFalse(v.ReadOnly);
+			}
+		}
+
+		// ---------------------------------------------------------------------------------------------
+		// pairs, ipairs and next in a generic for: a step runs without a call and allocates nothing.
+
+		[Test]
+		public void Iteration_StepsAllocateNothing()
+		{
+			// Per loop over 128 entries, 37,936, 25,136 and 32,864 bytes before: what pairs and ipairs return,
+			// the iterator state and ipairs' argument values are left.
+			Budget("pairs_128_string_keys", "local t = {} for i = 1, 128 do t['k' .. i] = i * 0.5 end\nreturn function(n) for i = 1, n do for k, v in pairs(t) do end end end", 312);
+			Budget("pairs_128_integer_keys", "local t = {} for i = 1, 128 do t[i] = i end\nreturn function(n) for i = 1, n do for k, v in pairs(t) do end end end", 312);
+			Budget("ipairs_128", "local t = {} for i = 1, 128 do t[i] = i * 0.5 end\nreturn function(n) for i = 1, n do for k, v in ipairs(t) do end end end", 360);
+			Budget("next_128_string_keys", "local t = {} for i = 1, 128 do t['k' .. i] = i * 0.5 end\nreturn function(n) for i = 1, n do for k, v in next, t do end end end", 280);
+		}
+
+		const string IterationCases = @"
+				-- three names, one name, a false value, next in the body with another key and another table
+				local t = { 'x', false, k = 'v' }
+				for a, b, c in pairs(t) do log(a, b, c) end
+				for a in ipairs(t) do log(a, (next(t, a)), (next({ 7 }))) end
+				-- a call of next as a statement of the body, right above the loop's state on the stack
+				local steps = 0
+				for a in pairs({ 1, 2, 3 }) do steps = steps + 1 if steps > 4 then break end local n, v = next({ 9 }, nil) log(a, n, v) end
+				-- captured loop variables, nested loops over the same table, break
+				local fs = {}
+				for i, v in ipairs({ 'p', 'q' }) do fs[i] = function() return i, v end end
+				log(fs[1]()) log(fs[2]())
+				for k in pairs(t) do for k2, v2 in pairs(t) do if k2 == 2 then break end log(k, k2, v2) end end
+				-- clearing and changing fields during the traversal; assigning to the loop variables
+				local u = {} for i = 1, 5 do u[i] = i u['s' .. i] = i end
+				local sum = 0
+				for k, v in pairs(u) do sum = sum + v u[k] = nil k, v = nil, 'z' end
+				log(sum, next(u))
+				local w = { 1, 2, 3 }
+				for i, v in ipairs(w) do if i == 1 then w[2] = 'new' w[3] = nil end log(i, v) end
+				-- ipairs from an index of its own, next from a key of its own, metamethods do not take part
+				local f, s = ipairs({ 5, 6, 7 }) for i, v in f, s, 1 do log(i, v) end
+				for k, v in next, { 'a', 'b', 'c' }, 2 do log(k, v) end
+				local m = setmetatable({ 1 }, { __index = function() return 0 end }) for i, v in ipairs(m) do log(i, v) end
+				-- coroutines switch inside the loop; the loop's call after pcall and error
+				local co = coroutine.wrap(function() for k, v in pairs({ 1, 2 }) do coroutine.yield(k .. v) end return 'end' end)
+				log(co(), co(), co())
+				fails(function() for k in next, 5 do end end)
+				fails(function() for k in next, {}, 'nokey' do end end)
+				fails(function() for k in ipairs({}), {}, 'nokey' do end end)
+				fails(function() for k in next do end end)
+				-- next passed values other than the loop's
+				local function it(s, k) return next(s, k) end for k, v in it, { 4 } do log(k, v) end
+				";
+
+		// Recorded with next and ipairs' iterator called as C# functions.
+		const string IterationLog = "k v nil|1 x nil|2 false nil|1 2 1|2 nil 1|1 1 9|2 1 9|3 1 9|1 p|2 q|k k v|k 1 x|1 k v|1 1 x|2 k v|2 1 x"
+			+ "|30 nil|1 1|2 new|2 6|3 7|3 c|1 1|11 22 end"
+			+ "|false bad argument #1 to 'next' (table expected, got number)"
+			+ "|false invalid key to 'next'"
+			+ "|false bad argument #2 to '!!next_i!!' (number expected, got string)"
+			+ "|false bad argument #1 to 'next' (table expected, got nil)"
+			+ "|1 4";
+
+		[Test]
+		public void Iteration_SameStepsAndErrorsAsTheLibraryFunctions()
+		{
+			AssertLog(IterationLog, IterationCases);
+		}
+
+		[Test]
+		public void Iteration_FromBytecode()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+
+			using (MemoryStream stream = new MemoryStream())
+			{
+				script.Dump(script.LoadString(LogSource(IterationCases)), stream);
+				stream.Position = 0;
+				Assert.AreEqual(IterationLog, new Script(CoreModules.Preset_Complete).DoStream(stream).String);
+			}
+		}
+
+		[Test]
+		public void Iteration_StopsBetweenAnyTwoInstructions()
+		{
+			// The pair of a step is still in the loop's state when a coroutine yields before the loop
+			// variables have taken it.
+			Script script = new Script(CoreModules.Preset_Complete);
+			DynValue co = script.CreateCoroutine(script.DoString(@"return function()
+				local r = {}
+				for k, v in pairs({ 'a', b = 'c' }) do for i, w in ipairs({ 'x', 'y' }) do r[#r + 1] = k .. v .. i .. w end end
+				return table.concat(r, ' ')
+			end"));
+			co.Coroutine.AutoYieldCounter = 1;
+			DynValue v = co.Coroutine.Resume();
+			int yields = 0;
+
+			for (; co.Coroutine.State == CoroutineState.ForceSuspended; yields++)
+			{
+				// Another loop of the same script runs in between.
+				Assert.AreEqual(3, script.DoString("local s = 0 for k, v in pairs({ 1, 2 }) do s = s + v end return s").Number);
+				v = co.Coroutine.Resume();
+			}
+
+			Assert.AreEqual("bc1x bc2y 1a1x 1a2y", v.String);
+			Assert.Greater(yields, 20);
+		}
+
+		// ---------------------------------------------------------------------------------------------
+		// table.unpack and table.sort move LuaValues.
+
+		[Test]
+		public void Unpack_AllocatesOneArray()
+		{
+			// Before: 248 bytes (a tuple, an array and a DynValue per string and for the table), 112, 128 and 208.
+			Budget("unpack_3_strings", "local u, t = table.unpack, { 'a', 'b', 'c' }\nreturn function(n) for i = 1, n do local a, b, c = u(t) end end", 128);
+			Budget("unpack_1_string", "local u, t = table.unpack, { 'a' }\nreturn function(n) for i = 1, n do local a, b, c = u(t) end end", NoAllocation);
+			// Small integers have shared DynValues, so a tuple of them is the smaller one.
+			Budget("unpack_3_small_integers", "local u, t = table.unpack, { 1, 2, 3 }\nreturn function(n) for i = 1, n do local a, b, c = u(t) end end", 88);
+			// return 1, ... shares the code that reads such a tuple.
+			Budget("return_value_and_varargs", "local function f(...) return 1, ... end\nreturn function(n) for i = 1, n do local a, b, c = f(2, 3) end end", 88);
+		}
+
+		[Test]
+		public void Sort_ComparisonsAllocateNothing()
+		{
+			// 64 values, set anew each time. 3,848 bytes before without a comparator, 37,008 with a Lua one and
+			// 53,528 with __lt: a DynValue per value, and an array and a DynValue per call. The sort
+			// moves the values in the table itself; the 40 bytes are the table as an argument, and 40 more the comparator.
+			const string Fill = "local t, u = {}, {} for j = 1, 64 do u[j] = 's' .. ((j * 37) % 64) end\n";
+			const string Loop = "return function(n) for i = 1, n do for j = 1, 64 do t[j] = u[j] end table.sort(t";
+			Budget("sort_64_strings", Fill + Loop + ") end end", 40);
+			Budget("sort_64_numbers", "local t, u = {}, {} for j = 1, 64 do u[j] = (j * 37) % 64 + 0.5 end\n" + Loop + ") end end", 40);
+			Budget("sort_64_strings_lua_comparator", Fill + "local function lt(a, b) return a < b end\n" + Loop + ", lt) end end", 80);
+			Budget("sort_64_objects_lt_metamethod", "local mt = { __lt = function(a, b) return a.v < b.v end }\n"
+				+ "local t, u = {}, {} for j = 1, 64 do u[j] = setmetatable({ v = (j * 37) % 64 }, mt) end\n" + Loop + ") end end", 40);
+		}
+
+		// The log of the next test was recorded with a DynValue per element.
+
+		[Test]
+		public void Unpack_SameValuesOnEveryPath()
+		{
+			AssertLog("a 1.5 false nil table nil nil 6|x||p|2 3|nil nil x|p q r|1 p q r|3 p q r|4 p p q r|4 1 p q r"
+				+ "|3 4 4|true p q r|true p q r|p q r|p q r|p q r|p p -1.5 true 1|p r nil|5 x-x|k|a b|c nil"
+				+ "|3 p z y|false bad argument #1 to 'unpack' (table expected, got number)"
+				+ "|false too many results to unpack",
+				@"
+				-- values and holes, one, none, a range, on every path a result can take
+				local unpack = table.unpack
+				local t = { 'a', 1.5, false, nil, { 1 }, n = 6 }
+				local a, b, c, d, e, f, g = unpack(t, 1, 6)
+				log(a, b, c, d, type(e), f, g, select('#', unpack(t, 1, 6)))
+				log(unpack({ 'x' })) log(unpack({})) log((unpack({ 'p', 'q' }))) log(unpack({ 1, 2, 3, 4 }, 2, 3)) log(unpack({ 'x', 'y' }, -1, 1))
+				local s = { 'p', 'q', 'r' }
+				local function ret() return unpack(s) end
+				local function ret1() return 1, unpack(s) end
+				local function varargs(...) return select('#', ...), ... end
+				log(ret()) log(ret1()) log(varargs(unpack(s))) log(varargs(unpack(s), unpack(s))) log(varargs(ret1()))
+				log(#{ unpack(s) }, #{ unpack(s), unpack(s) }, #{ 1, ret() })
+				log(pcall(unpack, s)) log(pcall(ret)) log(coroutine.wrap(ret)()) log(coroutine.wrap(unpack)(s)) log(coroutine.wrap(function() coroutine.yield(unpack(s)) end)())
+				local x = unpack(s) local y = unpack(s) .. '' local z = setmetatable({}, { __index = unpack }) log(x, y, -unpack({ 1.5, 2 }), unpack(s) == 'p', unpack(s) and 1)
+				local w = {} w[1], w[2], w[3], w[4] = unpack(s) log(w[1], w[3], w[4])
+				w[unpack(s)] = 5 log(w.p, ('x'):rep(unpack({ 2, '-' })))
+				for k in unpack({ next, { k = 1.5 }, nil }, 1, 3) do log(k) end
+				local mt = setmetatable({ 'a', 'b', 'c' }, { __len = function() return 2 end, __index = function() return 'no' end }) log(unpack(mt)) log(unpack(mt, 3, 4))
+				-- one table keeps its values when the other's are read before either is used
+				log(varargs((unpack(s)), unpack({ 'z', 'y' })))
+				fails(function() unpack(5) end) fails(function() unpack({}, 1, 1e7) end)
+				");
+		}
+
+		[Test]
+		public void Sort_SameOrderAndErrors()
+		{
+			// Lua 5.2.4 gives the same lines but for 1e+300, the table with a hole (#t is 3 there) and 'string.rep'.
+			AssertLog("-2,0,1.5,3,3,1E+300|,B,a10,a9,b|3,2,1|ccc,bb,a|1,2,3|v1,v2,v3|v1,v2,v3|v1|2,2|2,3| one"
+				+ "|false attempt to compare string with number|false attempt to compare two table values|true nil"
+				+ "|true nil|false own"
+				+ "|false bad argument #2 to 'sort' (function expected, got number)"
+				+ "|false attempt to compare nil with number|true nil"
+				+ "|false bad argument #2 to 'rep' (number expected, got string)|1,2|false",
+				@"
+				local function sorted(t, lt) table.sort(t, lt) for i = 1, #t do t[i] = tostring(t[i]) end return table.concat(t, ',') end
+				log(sorted({ 3, 1.5, -2, 1e300, 0, 3 })) log(sorted({ 'b', 'B', '', 'a10', 'a9' }))
+				log(sorted({ 3, 1, 2 }, function(a, b) return a > b end))
+				log(sorted({ 'bb', 'a', 'ccc' }, function(a, b) return #a > #b, 'ignored' end))
+				log(sorted({ 3, 1, 2 }, math.max == nil and 1 or function(a, b) if a < b then return 'yes' end end))
+				local mlt = { __lt = function(a, b) return a.v < b.v end, __tostring = function(a) return 'v' .. a.v end }
+				local function V(v) return setmetatable({ v = v }, mlt) end
+				log(sorted({ V(3), V(1), V(2) }))
+				-- a callable table as __lt, and a C# function
+				local called = setmetatable({}, { __call = function(self, a, b) return a.v < b.v end })
+				mlt.__lt = called log(sorted({ V(3), V(1), V(2) }))
+				mlt.__lt = rawequal log(sorted({ V(1) }))
+				log(sorted({ 2, 2 }, rawequal == nil and 1 or function() return false end))
+				log(sorted(setmetatable({ 3, 2, 1 }, { __len = function() return 2 end })))
+				log(sorted({}), sorted({ 'one' }))
+				fails(function() table.sort({ 1, 'a' }) end) fails(function() table.sort({ {}, {} }) end) fails(function() table.sort({ 1, nil, 3 }) end)
+				fails(function() table.sort({ 1, 2, 3 }, function() return true end) end)
+				fails(function() table.sort({ 1, 2, 3 }, function() error('own', 0) end) end)
+				fails(function() table.sort({ 1, 2 }, 5) end) fails(function() table.sort(setmetatable({ 1, 2 }, { __len = function() return 3 end })) end)
+				fails(function() table.sort({ 1, 2, 3 }, rawequal) end) fails(function() table.sort({ 'a', 'b' }, string.rep) end)
+				-- sorting inside a coroutine; the comparator cannot yield
+				log(coroutine.wrap(function() return sorted({ 2, 1 }, function(a, b) return a < b end) end)())
+				log(coroutine.wrap(function() return (pcall(table.sort, { 2, 1 }, function(a, b) coroutine.yield() end)) end)())
+				");
+		}
+
+		[Test]
+		public void Sort_TypeMetatableWithLessThanIsNotAsked()
+		{
+			// As the < operator (lua_lessthan): two numbers or two strings compare as such, whatever the __lt a
+			// host gave their type.
+			Script script = new Script(CoreModules.Preset_Complete);
+			Table reversed = script.DoString("return { __lt = function(a, b) return string.byte(a) > string.byte(b) end }").Table;
+			script.SetTypeMetatable(DataType.String, reversed);
+			script.SetTypeMetatable(DataType.Number, script.DoString("return { __lt = function(a, b) return 0 - a < 0 - b end }").Table);
+			Assert.AreEqual("abc123true", script.DoString("local t, u = { 'a', 'c', 'b' }, { 1, 3, 2 } table.sort(t) table.sort(u) return table.concat(t) .. table.concat(u) .. tostring('a' < 'b')").String);
+		}
+
+		[Test]
+		public void Sort_CSharpComparatorAndHostCalls()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.Globals["less"] = DynValue.NewCallback((ctx, args) => DynValue.NewBoolean(args[0].Number < args[1].Number));
+			Assert.AreEqual("1 1.5 2 3", script.DoString("local t = { 3, 1, 2, 1.5 } table.sort(t, less) return table.concat(t, ' ')").String);
+
+			// From C#, unpack gives an ordinary tuple of DynValues, and sort no value.
+			DynValue list = script.DoString("return { 'b', 'a' }");
+			DynValue table = script.Globals.Get("table");
+			Assert.IsTrue(script.Call(table.Table.Get("sort"), list).IsVoid());
+			DynValue values = script.Call(table.Table.Get("unpack"), list);
+			Assert.AreEqual(DataType.Tuple, values.Type);
+			Assert.AreEqual("a", values.Tuple[0].String);
+			Assert.AreEqual("b", values.Tuple[1].String);
+			Assert.AreEqual("a", script.Call(script.DoString("return function(t) return table.unpack(t) end"), list).Tuple[0].String);
+		}
+
+		// ---------------------------------------------------------------------------------------------
+		// gsub with a function or a table passes captures and takes results as LuaValues.
+
+		[Test]
+		public void Gsub_FunctionCallsAllocateTheCapturesOnly()
+		{
+			// The capture strings, gsub's arguments, buffer, result and its tuple are left. Before: 536 bytes
+			// (two calls: an array, a DynValue per capture and one for the result), 648 and 424.
+			Budget("gsub_function_1_capture", "local function r(w) return w end\nreturn function(n) for i = 1, n do local s = string.gsub('hello world', '%a+', r) end end", 312);
+			Budget("gsub_function_2_captures", "local function r(k, v) return v end\nreturn function(n) for i = 1, n do local s = string.gsub('a=b c=d', '(%a)=(%a)', r) end end", 328);
+			Budget("gsub_table", "local r = { hello = 'x' }\nreturn function(n) for i = 1, n do local s = string.gsub('hello world', '%a+', r) end end", 304);
+		}
+
+		[Test]
+		public void Gsub_SameReplacementsAndErrors()
+		{
+			// Recorded with a DynValue array per call; Lua 5.2.4 gives the same lines.
+			AssertLog("<hello> <world> 2|1anil 2bnil 2|4abcdef 1|5abcdef 1|1a2b3 3|1.53 2|abc 3"
+				+ "|false invalid replacement value (a boolean)|false invalid replacement value (a table)"
+				+ "|false own|aabb 2|ab 2|AB 2|9798 2|aa.b 2|1 0.5 c 3|xaby 3|no 1"
+				+ "|false invalid replacement value (a table)|p1 q2|a!b! 2|false",
+				@"
+				log(string.gsub('hello world', '%a+', function(w) return '<' .. w .. '>' end))
+				log(string.gsub('a=1 b=2', '(%a)=(%d)', function(k, v, x) return v .. k .. tostring(x) end))
+				log(string.gsub('abcdef', '(a)(b)(c)(d)', function(...) return select('#', ...) .. table.concat({ ... }) end))
+				log(string.gsub('abcdef', '(a)(b)(c)(d)(e)', function(...) return select('#', ...) .. table.concat({ ... }) end))
+				log(string.gsub('ab', '()', function(p) return p end)) log(string.gsub('ab', '()(.)', function(p, c) return p * 1.5, c end))
+				-- nil, false, no value, true, a table; the first of several values
+				log(string.gsub('abc', '.', function(c) if c == 'a' then return nil elseif c == 'b' then return false end end))
+				fails(function() string.gsub('a', '.', function() return true end) end) fails(function() string.gsub('a', '.', function() return {} end) end)
+				fails(function() string.gsub('a', '.', function() error('own', 0) end) end)
+				log(string.gsub('ab', '.', function(c) return c .. c, 'ignored' end)) log(string.gsub('ab', '.', function(...) return ... end))
+				-- library functions, and nested gsub and match calls
+				log(string.gsub('ab', '.', string.upper)) log(string.gsub('ab', '(.)', string.byte)) log(string.gsub('a.b', '%a', function(c) return (c:gsub('a', function() return c:rep(2) end)) end))
+				-- tables: string and position keys, __index
+				log(string.gsub('a b c', '%a', { a = 1, b = 0.5, c = false })) log(string.gsub('ab', '()', { 'x', [3] = 'y' })) log(string.gsub('a', '.', setmetatable({}, { __index = function() return 'no' end })))
+				fails(function() string.gsub('a', '.', { a = {} }) end)
+				-- captures kept by the function stay as they were
+				local kept = {} string.gsub('p1 q2', '(%a)(%d)', function(a, b) kept[#kept + 1] = function() return a .. b end end) log(kept[1](), kept[2]())
+				-- in a coroutine; the function cannot yield
+				log(coroutine.wrap(function() return string.gsub('ab', '.', function(c) return c .. '!' end) end)()) log(coroutine.wrap(function() return (pcall(string.gsub, 'a', '.', function() coroutine.yield() end)) end)())
+				");
+		}
+	}
+}

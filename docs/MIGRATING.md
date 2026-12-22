@@ -1910,3 +1910,18 @@ if the data is not yours. `table.insert(t, "2", v)` takes the text as a number.
 ## A sign after an exponent's digits ends the number
 
 `1e15+0.5` was "malformed number near '1e15+0'". It is now a sum, as in Lua 5.2.
+
+## `pairs` and `ipairs` return the same iterator every time
+
+**Before:** each call of `pairs(t)` or `ipairs(t)` without a metamethod
+returned a new iterator function, so `pairs(a) == pairs(b)` was false.
+
+**After:** every call returns the same function, one for `pairs` and one for
+`ipairs`, as in Lua 5.2. It is shared by all `Script`s of the process, and its
+`DynValue` is read-only. A generic `for` over `pairs`, `ipairs` or `next` reads
+the table without calling the function; the loop's values and error messages
+are the same.
+
+**Affected:** scripts that use the iterator as a table key or compare it, and
+hosts that set `CallbackFunction.AdditionalData` on it or call
+`DynValue.Assign` on the value `pairs` returned to them.

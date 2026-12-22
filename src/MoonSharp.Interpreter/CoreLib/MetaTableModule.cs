@@ -110,7 +110,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue v1 = args[0];
 			DynValue v2 = args[1];
 
-			return DynValue.NewBoolean(v1.Equals(v2)); 
+			return executionContext.Result(v1.Equals(v2)); 
 		}
 
 		//rawlen (v)

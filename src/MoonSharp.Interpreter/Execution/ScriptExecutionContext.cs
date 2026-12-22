@@ -37,6 +37,15 @@ namespace MoonSharp.Interpreter
 		internal bool LentByProcessor;
 
 		/// <summary>
+		/// Whether the processor called one of MoonSharp's own functions with this context. False for the
+		/// context of a host callback, also when that callback passes it on to a library function.
+		/// </summary>
+		internal bool RunsLibraryFunction
+		{
+			get { return LentByProcessor && m_Callback.ReusesContext; }
+		}
+
+		/// <summary>
 		/// What <see cref="Return(double)"/> and <see cref="Return(string)"/> give the processor: the result is
 		/// in <see cref="Processor.CallResult"/>.
 		/// </summary>
@@ -199,6 +208,25 @@ namespace MoonSharp.Interpreter
 		public DynValue GetBinaryMetamethod(DynValue op1, DynValue op2, string eventName)
 		{
 			return m_Processor.GetBinaryMetamethod(op1, op2, eventName);
+		}
+
+		/// <summary>
+		/// The __lt metamethod for two values, or nil.
+		/// </summary>
+		internal LuaValue GetLessThanMetamethod(LuaValue op1, LuaValue op2)
+		{
+			LuaValue meta;
+			return m_Processor.GetBinaryMetamethod(op1, op2, "__lt", Processor.MetaLt, out meta) ? meta : LuaValue.Nil;
+		}
+
+		/// <summary>
+		/// <see cref="Script.Call(DynValue, DynValue[])"/> of a Lua function with up to four arguments, without
+		/// a DynValue for them or for the result.
+		/// </summary>
+		internal LuaValue CallFunction(Closure function, int argCount, LuaValue a1, LuaValue a2 = default(LuaValue),
+			LuaValue a3 = default(LuaValue), LuaValue a4 = default(LuaValue))
+		{
+			return GetScript().MainProcessor.CallFromHost(function, argCount, a1, a2, a3, a4);
 		}
 
 		/// <summary>

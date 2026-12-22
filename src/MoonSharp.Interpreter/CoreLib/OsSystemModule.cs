@@ -64,7 +64,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (val == null)
 				return DynValue.Nil;
 			else
-				return DynValue.NewString(val);
+				return executionContext.Result(val);
 		}
 
 		[MoonSharpModuleMethod]

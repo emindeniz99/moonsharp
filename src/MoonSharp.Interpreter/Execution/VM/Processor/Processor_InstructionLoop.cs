@@ -1348,6 +1348,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return Internal_ExecCall(argsCount + 1, instructionPtr, handler, continuation, false, null, unwindHandler, metamethod, returnsToPending);
 			}
 
+			// f()(): the function is the first value f returned, nil when it returned none.
+			if (fn.Type == DataType.Tuple || fn.Type == DataType.Void)
+			{
+				m_ValueStack.Peek(argsCount) = ParameterValue(fn);
+				return Internal_ExecCall(argsCount, instructionPtr, handler, continuation, thisCall, call, unwindHandler, metamethod, returnsToPending);
+			}
+
 			if (call == null)
 				throw ScriptRuntimeException.AttemptToCallNonFunc(fn.Type);
 

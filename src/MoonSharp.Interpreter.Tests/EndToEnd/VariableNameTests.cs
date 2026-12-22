@@ -169,5 +169,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual("attempt to index field 'b' (a nil value)", r.String);
 		}
+
+		// A call of what a call returned takes its first value.
+		[Test]
+		public void CallOfACallResult_TakesTheFirstValue()
+		{
+			DynValue r = Script.RunString(@"
+				local function two() return function(x, y) return x + y end, 'second' end
+				local function none() end
+				local function message(f) return (select(2, pcall(f)):gsub('^.-: ', '')) end
+				return two()(1, 2) .. '|' .. message(function() none()() end)");
+
+			Assert.AreEqual("3|attempt to call a nil value", r.String);
+		}
 	}
 }

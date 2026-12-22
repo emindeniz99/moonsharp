@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Standalone: not part of any solution. net45 is for Mono. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net8.0;net45</TargetFrameworks>
+    <AssemblyName>udcache</AssemblyName>
+    <Optimize>true</Optimize>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../MoonSharp.Interpreter/MoonSharp.Interpreter.csproj" />
+  </ItemGroup>
+</Project>

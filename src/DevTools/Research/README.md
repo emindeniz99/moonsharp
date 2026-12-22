@@ -16,6 +16,7 @@ has a README with what it measures, the note that cites it, its inputs and the e
 | [Lua52](Lua52/README.md) | Lua 5.2 conformance: the runner, the library fuzzer, format and `bit32` diffs | lua52-conformance.md |
 | [UnityEnhancedPoc](UnityEnhancedPoc/README.md) | Experiment A of the moonsharp-unityenhanced review and its probes | unityenhanced.md |
 | [Browser](Browser/README.md) | Lua speed per browser build and cross-build loading | docs/hosting.md |
+| [UserDataCache](UserDataCache/README.md) | The userdata identity cache prototype: time, bytes, collections and retained memory per mode | 2026-12-22-userdata-identity-cache.md |
 
 Rules for this folder:
 

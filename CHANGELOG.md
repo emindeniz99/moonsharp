@@ -111,6 +111,11 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `file:seek()` gives the position after what the script read, not after the
   reader's buffer; `io.open` returns an error number as its third value;
   `file:read("*n")` stops at the white space after a number.
+- C# methods called through compiled code (`LazyOptimized`, `Preoptimized`) work
+  where only reflection did: a missing optional struct argument, a `ref` return,
+  and the `Get`, `Set` and `Address` methods of arrays, which also stopped
+  `Preoptimized` from registering an array type. Hardwired arrays get the length
+  that `__new` asks for; `Ints.__new(4)` made an array of one element.
 - The lexer reads `1e15+0.5` as a sum, not as one malformed number.
 - `f()()` calls the first value when `f` returns several.
 - Metamethods and C# recursion stop at 200 levels with an error, and long

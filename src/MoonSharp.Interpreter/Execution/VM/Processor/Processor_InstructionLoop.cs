@@ -585,7 +585,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						CallStackItemFlags flags = m_ExecutionStack.Peek(i).Flags;
 
 						if (handlers != null && handlers.ErrorHandlerBeforeUnwind != null)
-							ex.SetErrorValue(PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.ErrorValue, GetCurrentSourceRef(instructionPtr)));
+							ex.SetErrorValue(PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.ErrorValue, GetCurrentSourceRef(ex.InstructionPtr)));
 
 						if ((handlers != null && handlers.ErrorHandler != null) || (flags & CallStackItemFlags.EntryPoint) != 0)
 							break;
@@ -689,16 +689,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// Calls a message handler with an error value and returns the error value it gives, its first result.
+		/// <paramref name="sourceRef"/> is where the error was raised, which is the location of the frame below
+		/// the handler unless that frame is a C# function's.
 		/// </summary>
 		internal DynValue PerformMessageDecorationBeforeUnwind(DynValue messageHandler, DynValue errorValue, SourceRef sourceRef)
 		{
+			if (sourceRef == null || (m_ExecutionStack.Count > 0 && m_ExecutionStack.Peek().ClrFunction != null))
+				sourceRef = s_HostCallLocation;
+
 			try
 			{
 				DynValue ret;
 
 				if (messageHandler.Type == DataType.Function)
 				{
-					ret = this.Call(messageHandler, new DynValue[] { errorValue });
+					ret = this.Call(messageHandler, new DynValue[] { errorValue }, sourceRef);
 				}
 				else if (messageHandler.Type == DataType.ClrFunction)
 				{

@@ -250,7 +250,6 @@ getinfo	currentline in a condition	OK	1	0
 getinfo	currentline in a table	OK	2	1 1
 getinfo	pcall of getinfo	OK	4	true nil "" "main"
 getinfo	pcall of getinfo level 2	OK	3	true "C" -1
-getinfo	message handler	OK	2	"Lua" -1
 getinfo	coroutine dead by error	OK	1	""
 getinfo	activelines	OK	1	"nil"
 getinfo	istailcall of a tail call	OK	3	false "f" "upvalue"

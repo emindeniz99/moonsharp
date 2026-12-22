@@ -211,5 +211,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.IsTrue(result.String.Contains("attempt to yield across a CLR-call boundary"), call);
 			}
 		}
+
+		[Test]
+		public void MessageHandler_SeesTheLineOfTheFailingOperator()
+		{
+			const string Line = "end, function(m) return debug.getinfo(2, 'l').currentline end)";
+
+			LikeLua("false | 2", "return xpcall(function()\n local x = nil + 1 " + Line);
+			LikeLua("false | 3", "return xpcall(function() local x\n\n x() " + Line);
+			LikeLua("false | 2", "return xpcall(function() local x\n x.y = 1 " + Line);
+			LikeLua("false | 2", "return xpcall(function()\n if {} < {} then end " + Line);
+			LikeLua("false | 2", "return xpcall(function()\n for i = 1, 'x' do end " + Line);
+			LikeLua("false | 3", "local f = coroutine.wrap(function() return xpcall(function()\n coroutine.yield()\n local x = nil + 1 " + Line + " end) f() return f()");
+			LikeLua("false | 3,4", "return xpcall(function()\n local t = setmetatable({}, { __index = function(t, k)\n return k + 1 end })\n return t.x end, function() return debug.getinfo(2, 'l').currentline .. ',' .. debug.getinfo(3, 'l').currentline end)");
+			LikeLua("false | c:2: h", "return xpcall(function()\n local x = nil + 1 end, function() local ok, e = pcall(function() error('h', 4) end) return e end)");
+		}
+
+		[Test]
+		public void MessageHandler_BelowACSharpFunctionSeesItWithoutALine()
+		{
+			LikeLua("false | C-1,2", "return xpcall(function()\n error('x') end, function(m) return debug.getinfo(2, 'S').what .. debug.getinfo(2, 'l').currentline .. ',' .. debug.getinfo(3, 'l').currentline end)");
+			LikeLua("false | -1", "return xpcall(string.rep, function(m) return debug.getinfo(2, 'l').currentline end)");
+		}
+
+		[Test]
+		public void Traceback_AsTheMessageHandlerStartsAtTheError()
+		{
+			foreach (string error in new[] { "local x = nil + 1", "error('x')" })
+			{
+				string text = Run("return xpcall(function()\n " + error + " end, debug.traceback)", true);
+				string[] frames = text.Substring(text.IndexOf("stack traceback:")).Split(new[] { "\n\t" }, System.StringSplitOptions.None);
+				StringAssert.StartsWith("c:2: in ", frames[error[0] == 'e' ? 2 : 1], error);
+			}
+		}
 	}
 }

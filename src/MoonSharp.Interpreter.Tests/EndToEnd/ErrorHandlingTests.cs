@@ -715,6 +715,7 @@ end";
 			"",
 			"2:false,tb",
 			"stack traceback:",
+			"\t[clr]: in function 'error'",
 			"\txp:(74,31-40): in function 'failing (local)'",
 			"\t[clr]: in function 'xpcall'",
 			"\txp:(76,4-34): in function '<xp:2>'",

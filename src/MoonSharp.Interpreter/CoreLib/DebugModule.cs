@@ -199,6 +199,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue vlevel = args[1];
 
 			double defaultSkip = 1.0;
+			int ownFrame = 0;
 
 			Coroutine cor = executionContext.GetCallingCoroutine();
 
@@ -208,6 +209,11 @@ namespace MoonSharp.Interpreter.CoreLib
 				vmessage = args[1];
 				vlevel = args[2];
 				defaultSkip = 0.0;
+			}
+			else if (!executionContext.LentByProcessor)
+			{
+				// The message handler of xpcall, or called by pcall: there is no frame for level 0.
+				ownFrame = 1;
 			}
 
 			if (vmessage.IsNotNil() && vmessage.Type != DataType.String && vmessage.Type != DataType.Number)
@@ -219,7 +225,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			int skip = (int)((vlevel.CastToNumber()) ?? defaultSkip);
 
-			WatchItem[] stacktrace = cor.GetStackTrace(Math.Max(0, skip));
+			WatchItem[] stacktrace = cor.GetStackTrace(Math.Max(0, skip - ownFrame), executionContext.CallingLocation);
 
 			if (message != null)
 				sb.AppendLine(message);
@@ -238,7 +244,8 @@ namespace MoonSharp.Interpreter.CoreLib
 				else
 					name = "function '" + wi.Name + "'";
 
-				string loc = wi.Location != null ? wi.Location.FormatLocation(executionContext.GetScript()) : "[clr]";
+				// a C# function's location is the call of it
+				string loc = wi.Location != null && wi.Address >= 0 ? wi.Location.FormatLocation(executionContext.GetScript()) : "[clr]";
 				sb.AppendFormat("\t{0}: in {1}\n", loc, name);
 			}
 

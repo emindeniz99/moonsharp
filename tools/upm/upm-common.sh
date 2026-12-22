@@ -93,9 +93,12 @@ generate_unity_metas_recursive() {
   done < <(find "$root" -type f ! -name '*.meta' | LC_ALL=C sort)
 }
 
+# prefix is the path of root inside the package, such as "Editor/". With it the GUIDs are those of
+# generate_unity_metas_recursive.
 generate_unity_metas_shallow() {
   local root="$1"
   local scope="$2"
+  local prefix="${3:-}"
 
   find "$root" -mindepth 1 -maxdepth 1 -name '*.meta' -delete
 
@@ -107,7 +110,7 @@ generate_unity_metas_shallow() {
       continue
     fi
 
-    rel="${entry#"$root"/}"
+    rel="${prefix}${entry#"$root"/}"
     if [ -d "$entry" ]; then
       write_meta_for_dir "$entry" "$rel" "$scope"
     else

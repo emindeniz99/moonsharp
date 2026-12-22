@@ -2157,3 +2157,50 @@ What differs from Lua 5.2 is the levels: those listed under
 `InterpreterException.CallStack`, which did not change, or
 `Coroutine.GetStackTrace`, which now uses its `entrySourceRef` argument in the main
 script too.
+
+## `UnityAssetsScriptLoader` finds `util.lua` under the asset name `util`
+
+Unity names an asset after its file without the last extension: `util.lua.txt` is
+`util.lua`, and `util.txt`, or `util.lua` imported by the Unity package, is `util`.
+
+**Before:** the loader compared the name of the script only with the whole asset
+name, so `script.DoFile("util.lua")`, or `require 'util'` with the module path
+`?.lua`, did not find `util`.
+
+**After:** when no asset has the exact name, a name that ends with `.lua` is looked
+up again without it. A project that renames `util.lua.txt` to `util.lua` keeps its
+script names and module paths. The error for a missing script says ".lua or .txt
+files" instead of ".txt files".
+
+**Affected:** hosts that rely on `ScriptFileExists("util.lua")` being false, or
+`dofile "util.lua"` failing, while an asset named `util` exists.
+
+## The Unity package imports `.lua` files
+
+**Before:** Unity did not know `.lua` files, so scripts were saved as `.txt`.
+
+**After:** `org.moonsharp.moonsharp` has an editor assembly, `MoonSharp.UnityImporter`,
+that imports every `.lua` file of the project and its packages as a `TextAsset`
+([README](../README.md#lua-files-as-assets)). Nothing of it is in a player build. What
+to expect in a project that already has `.lua` files, from Unity's documentation and
+source, not from a run in an editor:
+
+- Unity imports them again and writes the importer into their `.meta` files; the GUIDs
+  stay.
+- `.lua` files in a `Resources` folder become part of the player, as `.txt` files are.
+- If another package or the project imports `.lua` too, Unity rejects both importers.
+  Define `MOONSHARP_NO_LUA_IMPORTER` to keep the other one.
+
+**Affected:** Unity projects with `.lua` files.
+
+## `UnityAssetsScriptLoader` loads every script when two have one name
+
+**Before:** when the Resources folder held two scripts with one name (`a/init.txt`
+and `b/init.txt`, or `util.txt` and an imported `util.lua`), the loader wrote an
+error to the console output and left out every script after the second one.
+
+**After:** it loads all names. For a name that two assets have it keeps the last one
+that `Resources.LoadAll` returns, and Unity does not document that order.
+
+**Affected:** projects with two scripts of one name, such as a `.txt` copy next to
+each `.lua` file. Delete the copy.

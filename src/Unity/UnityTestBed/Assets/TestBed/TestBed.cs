@@ -57,8 +57,32 @@ namespace MoonSharp.UnityTestBed
 				code |= Check(results, "Unity.PlatformName", platform.StartsWith("limited.unity.") && aot == expectAot, platform);
 				code |= Check(results, "Unity.DefaultScriptLoader", new UnityAssetsScriptLoader().ScriptFileExists("000-sanity.t"),
 					"new UnityAssetsScriptLoader() finds 000-sanity.t");
+				code |= CheckLuaImporter(results);
 				return code;
 			}
+		}
+
+		// The package's importer (src/MoonSharp.UnityImporter): sync.sh writes two .lua files, which are
+		// text assets only when it ran.
+		static int CheckLuaImporter(TextWriter results)
+		{
+			const string expected = "#!/usr/bin/env lua\r\nreturn require(\"lua-importer-module\") .. \" g\u00fcn\"\r\n";
+			TextAsset asset = Resources.Load<TextAsset>(UnityAssetsScriptLoader.DEFAULT_PATH + "/lua-importer");
+			int code = Check(results, "Unity.LuaImporter.Text", asset != null && asset.text == expected,
+				asset == null ? "lua-importer.lua is not a TextAsset" : "lua-importer.lua has the text of the file");
+
+			string result;
+			try
+			{
+				var script = new Script();
+				script.Options.ScriptLoader = new UnityAssetsScriptLoader { ModulePaths = new[] { "?.lua" } };
+				result = script.DoFile("lua-importer.lua").String;
+			}
+			catch (Exception ex)
+			{
+				result = ex.Message.Replace('\n', ' ');
+			}
+			return code | Check(results, "Unity.LuaImporter.Require", result == "imported g\u00fcn", result);
 		}
 
 		/// <summary>

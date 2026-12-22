@@ -15,7 +15,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleConstant]
 		public const double pi = Math.PI;
 		[MoonSharpModuleConstant]
-		public const double huge = double.MaxValue;
+		public const double huge = double.PositiveInfinity;
 
 		private static Random GetRandom(Script s)
 		{

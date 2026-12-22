@@ -134,7 +134,10 @@ namespace MoonSharp.Interpreter.Serialization.Json
 					sb.Append(value.Boolean ? "true" : "false");
 					break;
 				case DataType.Number:
-					sb.Append(NumberFormatting.ToShortestString(value.Number).Replace('E', 'e'));
+					if (double.IsNaN(value.Number) || double.IsInfinity(value.Number))
+						sb.Append("null"); // JSON has no text for them; JSON.stringify writes null too
+					else
+						sb.Append(NumberFormatting.ToShortestString(value.Number).Replace('E', 'e'));
 					break;
 				case DataType.String:
 					sb.Append(EscapeString(value.String ?? ""));

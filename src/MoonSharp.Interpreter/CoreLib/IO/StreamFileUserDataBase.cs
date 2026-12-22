@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using System.Text;
 
 namespace MoonSharp.Interpreter.CoreLib.IO
 {
@@ -100,38 +101,89 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		public override DynValue seek(string whence, long offset = 0)
 		{
 			CheckFileIsNotClosed();
-			if (whence != null)
+
+			SeekOrigin origin;
+
+			if (whence == "set")
+				origin = SeekOrigin.Begin;
+			else if (whence == "cur" || whence == null)
+				origin = SeekOrigin.Current;
+			else if (whence == "end")
+				origin = SeekOrigin.End;
+			else
+				throw ScriptRuntimeException.BadArgument(0, "seek", "invalid option '" + whence + "'");
+
+			if (!m_Stream.CanSeek)
+				return DynValue.NewTuple(DynValue.Nil, DynValue.NewString("Illegal seek"), DynValue.NewNumber(29));
+
+			try
 			{
-				SeekOrigin origin;
+				if (m_Writer != null)
+					m_Writer.Flush();
 
-				if (whence == "set")
-					origin = SeekOrigin.Begin;
-				else if (whence == "cur")
-					origin = SeekOrigin.Current;
-				else if (whence == "end")
-					origin = SeekOrigin.End;
-				else
-					throw ScriptRuntimeException.BadArgument(0, "seek", "invalid option '" + whence + "'");
+				if (origin == SeekOrigin.Current && m_Reader != null)
+					SeekToReadPosition();
 
-				try
-				{
-					if (m_Writer != null)
-						m_Writer.Flush();
+				m_Stream.Seek(offset, origin);
 
-					m_Stream.Seek(offset, origin);
-
-					// The reader holds text read ahead from the old position.
-					if (m_Reader != null)
-						m_Reader.DiscardBufferedData();
-				}
-				catch (IOException)
-				{
-					// Before the start of the file: C's fseek fails with EINVAL, and Lua returns nil and the message.
-					return DynValue.NewTuple(DynValue.Nil, DynValue.NewString("Invalid argument"), DynValue.NewNumber(22));
-				}
+				// The reader holds text read ahead from the old position.
+				if (m_Reader != null)
+					m_Reader.DiscardBufferedData();
+			}
+			catch (IOException)
+			{
+				// Before the start of the file: C's fseek fails with EINVAL, and Lua returns nil and the message.
+				return DynValue.NewTuple(DynValue.Nil, DynValue.NewString("Invalid argument"), DynValue.NewNumber(22));
 			}
 
 			return DynValue.NewNumber(m_Stream.Position);
+		}
+
+		/// <summary>
+		/// Moves the stream from where the reader's buffer ends back to the first character the script has not read.
+		/// With the stream at its end the reader can give only what it holds, and that text's bytes are what it read
+		/// ahead (more than they are when the file is not valid in its encoding: "rb" reads such a file exactly).
+		/// </summary>
+		void SeekToReadPosition()
+		{
+			long position = m_Stream.Position;
+
+			m_Stream.Seek(0, SeekOrigin.End);
+			string ahead = m_Reader.ReadToEnd();
+			m_Reader.DiscardBufferedData();
+
+			if (ahead.Length > 0)
+			{
+				if (m_Reader.CurrentEncoding is UTF8Encoding)
+				{
+					int split = SplitCharacterBytes(position);
+
+					// .NET ends the text with U+FFFD for them, Mono drops them.
+					if (split > 0 && ahead[ahead.Length - 1] == '\uFFFD')
+						ahead = ahead.Substring(0, ahead.Length - 1);
+
+					position -= split;
+				}
+
+				position -= m_Reader.CurrentEncoding.GetByteCount(ahead);
+			}
+
+			m_Stream.Seek(position, SeekOrigin.Begin);
+		}
+
+		// The bytes before position that begin a UTF-8 character whose other bytes come after it.
+		int SplitCharacterBytes(long position)
+		{
+			for (int count = 1; count <= 3 && count <= position; count++)
+			{
+				m_Stream.Seek(position - count, SeekOrigin.Begin);
+				int b = m_Stream.ReadByte();
+
+				if ((b & 0xC0) != 0x80)
+					return (b >= 0xF0 ? 4 : b >= 0xE0 ? 3 : b >= 0xC0 ? 2 : 1) > count ? count : 0;
+			}
+
+			return 0;
 		}
 
 		public override bool setvbuf(string mode)

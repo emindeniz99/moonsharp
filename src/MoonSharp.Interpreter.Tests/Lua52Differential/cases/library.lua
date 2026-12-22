@@ -45,3 +45,21 @@ local bad, e = loadfile(n, "t") r[#r + 1] = e r[#r + 1] = loadfile(n, "b")()
 os.remove(n) return table.unpack(r)
 --@@ loadfile mode of the wrong type
 local ok, e = pcall(function() loadfile("this-file-does-not-exist", {}) end) return (e:gsub("^[^ ]* ", ""))
+--@@ io.open failure
+local a, b, c = io.open("this-file-does-not-exist") local d, e, f = io.open("/this-dir-does-not-exist/x", "w") return a, b, c, d, e, f
+--@@ file:seek reports what was read
+local n = os.tmpname() local f = io.open(n, "w") for i = 1, 500 do f:write("line " .. i .. "\n") end
+local w = f:seek() f:close() f = io.open(n)
+local r = {w, f:seek()} f:read() r[#r + 1] = f:seek() f:read(3) r[#r + 1] = f:seek("cur") r[#r + 1] = f:read()
+for i = 1, 200 do f:read() end r[#r + 1] = f:seek() r[#r + 1] = f:seek("cur", -4) r[#r + 1] = f:read() r[#r + 1] = f:seek("cur", 9) r[#r + 1] = f:read()
+r[#r + 1] = f:seek("end", -4) r[#r + 1] = f:read("*n") r[#r + 1] = f:seek() f:close() os.remove(n) return table.unpack(r)
+--@@ file:seek relative and before the start
+local n = os.tmpname() local f = io.open(n, "wb") f:write("abc\n\200\255def") f:close() f = io.open(n, "rb")
+local r = {f:read(2)} local a, b, c = f:seek("cur", -3) r[#r + 1] = b r[#r + 1] = c r[#r + 1] = f:read(1) r[#r + 1] = f:read() f:read(1) r[#r + 1] = f:seek() r[#r + 1] = f:read(1) == "\255"
+f:close() os.remove(n) return table.unpack(r)
+--@@ file:seek past characters of several bytes
+local n = os.tmpname() local f = io.open(n, "wb") f:write("a" .. ("\195\169"):rep(3000) .. "\nend") f:close() f = io.open(n) f:read(1)
+local r = {f:seek()} f:read() r[2] = f:seek() r[3] = f:read() r[4] = f:seek() f:close() os.remove(n) return table.unpack(r)
+--@@ file:read *n stops behind the number
+local n = os.tmpname() local f = io.open(n, "w") f:write(" 12 34\n5 x") f:close() f = io.open(n)
+local a, b, c, d = f:read("*n"), f:read("*n"), f:read("*n"), f:read(1) f:close() os.remove(n) return a, b, c, d

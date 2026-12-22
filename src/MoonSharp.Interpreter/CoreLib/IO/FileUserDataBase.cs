@@ -193,7 +193,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			while (!Eof())
 			{
 				char c = Peek();
-				if (char.IsWhiteSpace(c))
+				if (chr.Length == 0 && char.IsWhiteSpace(c))
 				{
 					ReadBuffer(1);
 				}

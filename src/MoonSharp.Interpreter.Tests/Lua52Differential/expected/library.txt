@@ -18,3 +18,8 @@ colon calls do not count the object	OK	8	"bad argument #1 to 'rep' (number expec
 colon call of string.format	OK	4	"bad argument #1 to 'format' (number expected, got string)" "bad argument #1 to 'format' (no value)" "bad argument #1 to 'format' (not a number in proper range)" "bad argument #2 to 'format' (number expected, got string)"
 loadfile mode	OK	7	2 "attempt to load a text chunk (mode is 'b')" 7 7 7 "attempt to load a binary chunk (mode is 't')" 8
 loadfile mode of the wrong type	OK	1	"bad argument #2 to 'loadfile' (string expected, got table)"
+io.open failure	OK	6	nil "this-file-does-not-exist: No such file or directory" 2 nil "/this-dir-does-not-exist/x: No such file or directory" 2
+file:seek reports what was read	OK	13	4392 0 7 10 "e 2" 1710 1706 "202" 1719 "line 204" 4388 500 4391
+file:seek relative and before the start	OK	7	"ab" "Invalid argument" 22 "c" "" 5 true
+file:seek past characters of several bytes	OK	4	1 6002 "end" 6005
+file:read *n stops behind the number	OK	4	12 34 5 " "

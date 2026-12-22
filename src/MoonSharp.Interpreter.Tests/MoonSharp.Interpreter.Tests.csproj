@@ -166,7 +166,7 @@
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
         <!-- Read by Lua52DifferentialGuardTests. -->
-        <None Include="Lua52Differential\cases\*.lua">
+        <None Include="Lua52Differential\run.lua;Lua52Differential\known-differences.txt;Lua52Differential\cases\*.lua;Lua52Differential\expected\*.txt">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </None>
     </ItemGroup>

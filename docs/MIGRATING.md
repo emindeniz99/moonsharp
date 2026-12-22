@@ -1409,7 +1409,8 @@ values read from tables by reference, or that test `RawGet` against
   `pos` even when the value is nil, two appends, anything else raises "wrong
   number of arguments to 'insert'".
 
-`table.insert` still returns the table, where Lua 5.2 returns nothing.
+`table.insert` returned the table then; it returns nothing since the change in
+"`table.sort`, `table.insert` and `print` follow Lua 5.2" below.
 
 **Affected:** scripts that relied on the old errors or on `table.insert(t, pos, nil)`
 appending.
@@ -1751,3 +1752,94 @@ The serializers write text that reads back, or valid JSON: `Table.Serialize` wri
 **Affected:** scripts and hosts that compare with the texts `Infinity` or `NaN`, that parse them with
 `double.Parse`, or that serialize `math.huge` as a finite number. Use `1.7976931348623157e308` where
 you need the largest finite number.
+
+## `pairs` returns three values and checks its argument
+
+**Before:** `pairs(t)` returned two values and passed on every value a `__pairs`
+metamethod returned. `pairs(5)` and `ipairs(nil)` returned, and the loop then
+failed inside `next` or `!!next_i!!`.
+
+**Now:** as in Lua 5.2, `pairs(t)` returns `next`, `t` and nil, the results of
+`__pairs` are cut or filled to three, and both functions raise "bad argument #1
+to 'pairs' (table expected, got number)" at the call.
+
+**Affected:** code that counts the results of `pairs`, or matches the old error text.
+
+## `tostring` returns what `__tostring` returned
+
+**Before:** a `__tostring` that returned a table or a boolean raised
+"'tostring' must return a string".
+
+**Now:** `tostring` returns the first result of `__tostring`, whatever it is, as
+Lua 5.2.4 does. `print` still raises the error for a result that is neither a
+string nor a number.
+
+**Affected:** code that assumes `type(tostring(x)) == "string"` for objects with
+such a `__tostring`.
+
+## `bad argument` messages use Lua 5.2's names and numbers
+
+| Call | Before | Now |
+|---|---|---|
+| `("x"):rep("y")` | bad argument #2 to 'rep' (...) | bad argument #1 to 'rep' (...) |
+| `table.insert(1, 2)` | ... to 'table.insert' ... | ... to 'insert' ... |
+| `setmetatable({}, 1)` | nil or table expected, got number | nil or table expected |
+| an optional argument of a wrong type | nil or number expected, got table | number expected, got table |
+| `string.dump(print)` | function expected, got function | unable to dump given function |
+
+A method call does not count its `self`, as in Lua 5.2: `("x"):rep("y")` is wrong
+in its first argument.
+
+**Affected:** tests and tools that match the text of these errors.
+
+## `loadfile` checks `mode`
+
+**Before:** `loadfile(name, "b")` compiled a text file and `loadfile(name, "t")`
+loaded a dumped one.
+
+**Now:** they return nil and "attempt to load a text chunk (mode is 'b')", or
+"a binary chunk (mode is 't')", as `load` does and Lua 5.2 does.
+
+**Affected:** calls with a `mode` that does not fit the file.
+
+## `file:seek()` gives the script's position
+
+**Before:** after a read, `file:seek()` and `file:seek("cur", n)` counted from the
+end of the reader's buffer, often the end of the file. `file:read("*n")` read
+"12 34" as 1234.
+
+**Now:** they count from the first byte the script has not read, and `"*n"` stops at
+the white space after a number. `io.open` returns an error number as its third value:
+2 (no such file), 13 (permission denied) or 5 (anything else).
+
+A file with invalid UTF-8 opened in text mode still gives a wrong position. Open it
+with "rb".
+
+## `table.sort`, `table.insert` and `print` follow Lua 5.2
+
+**Before:** `table.insert` and `table.sort` returned the table and `print` returned
+nil. `table.sort` called its comparator twice per comparison, ordered equal elements
+differently from Lua 5.2, and left the table as it was when the comparator raised an
+error.
+
+**Now:** the three return no value. `table.sort` runs Lua 5.2's algorithm on the table
+itself: the comparator gets the same calls in the same order, equal elements end where
+Lua 5.2 leaves them, and an error leaves the table partly sorted. "invalid order
+function for sorting" comes up for the inputs that raise it in Lua 5.2, so
+`table.sort({3, 1, 2}, function() return true end)` sorts. Like Lua 5.2's, the
+algorithm needs quadratic time for an input built against it; set an interrupt handler
+if the data is not yours. `table.insert(t, "2", v)` takes the text as a number.
+
+**Affected:** code that uses the result of `table.insert` or `table.sort`
+(`return table.sort(t)`), depends on the order of equal elements, or passes
+`f(print(x))`.
+
+## `gsub` tables use `__index`, and `math.log` divides
+
+`string.gsub(s, p, t)` reads `t` with its `__index` metamethod; it read the table raw.
+`math.log(x, b)` is `log(x) / log(b)`, and `log10(x)` for base 10, so
+`math.log(2, 1/0)` is 0 (it was nan). Both are as in Lua 5.2.
+
+## A sign after an exponent's digits ends the number
+
+`1e15+0.5` was "malformed number near '1e15+0'". It is now a sum, as in Lua 5.2.

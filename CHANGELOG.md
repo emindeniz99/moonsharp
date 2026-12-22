@@ -69,7 +69,11 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   the required start index of `string.sub`, one nil from `next` at the end,
   numbers of 2^31 or more as string positions and `gsub` counts, `xpcall` with
   a nil handler or a handler that raises an error ("error in error handling"),
-  any value as the `env` of `loadfile`, `math.huge` as infinity, and `inf` and
+  any value as the `env` of `loadfile` and its `mode`, three values from
+  `pairs` and its argument check, any result of `__tostring` from `tostring`,
+  5.2's sort algorithm and errors in `table.sort`, no result from `table.insert`,
+  `table.sort` and `print`, `__index` of a table given to `string.gsub`, the
+  function names and argument numbers in `bad argument` messages, `math.huge` as infinity, and `inf` and
   `nan` as the text of infinities and NaN.
 - Overload resolution: a fractional number picks a floating-point overload, an
   exact type match beats a custom converter, and derived types expose their base
@@ -90,6 +94,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `math.frexp` of zero, infinities and nan, `math.ldexp` with a fractional
   exponent, `math.max`/`math.min` with nan and `math.random`'s argument checks
   follow Lua 5.2.
+- `file:seek()` gives the position after what the script read, not after the
+  reader's buffer; `io.open` returns an error number as its third value;
+  `file:read("*n")` stops at the white space after a number.
+- The lexer reads `1e15+0.5` as a sum, not as one malformed number.
 - Metamethods and C# recursion stop at 200 levels with an error, and long
   library calls (`gsub`, `string.rep`, `table.sort`) honour the interrupt limits.
 - Keys set to nil are forgotten, and hosts no longer see them.

@@ -2174,3 +2174,21 @@ files" instead of ".txt files".
 
 **Affected:** hosts that rely on `ScriptFileExists("util.lua")` being false, or
 `dofile "util.lua"` failing, while an asset named `util` exists.
+
+## The Unity package imports `.lua` files
+
+**Before:** Unity did not know `.lua` files, so scripts were saved as `.txt`.
+
+**After:** `org.moonsharp.moonsharp` has an editor assembly, `MoonSharp.UnityImporter`,
+that imports every `.lua` file of the project and its packages as a `TextAsset`
+([README](../README.md#lua-files-as-assets)). Nothing of it is in a player build. What
+to expect in a project that already has `.lua` files, from Unity's documentation and
+source, not from a run in an editor:
+
+- Unity imports them again and writes the importer into their `.meta` files; the GUIDs
+  stay.
+- `.lua` files in a `Resources` folder become part of the player, as `.txt` files are.
+- If another package or the project imports `.lua` too, Unity rejects both importers.
+  Define `MOONSHARP_NO_LUA_IMPORTER` to keep the other one.
+
+**Affected:** Unity projects with `.lua` files.

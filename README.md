@@ -89,6 +89,47 @@ Install from version branch:
 Beta branches are available with names like `upm/beta/v3.0`
 </p></blockquote>
 
+### Lua files as assets
+
+With the package installed, Unity imports `.lua` files as `TextAsset`s. Scripts no
+longer need the extension `.txt`: `Resources.Load<TextAsset>`, `TextAsset` fields in
+the Inspector and `UnityAssetsScriptLoader` work as they do for `.txt` files.
+
+```csharp
+// Assets/Resources/MoonSharp/Scripts/main.lua and util.lua
+var script = new Script();
+script.Options.ScriptLoader = new UnityAssetsScriptLoader { ModulePaths = new[] { "?.lua" } };
+script.DoFile("main.lua");   // main.lua may call require 'util'
+```
+
+- `UnityAssetsScriptLoader` knows a script by its file name, not by its folder, so give
+  each script under the Resources folder its own name. `util.txt` next to `util.lua`
+  counts as the same name: delete the copy.
+- `require` finds a file only when `ModulePaths`, the `LUA_PATH` global or `package.path`
+  is set. All three are empty at first.
+- The script gets the file's text as it is, line endings and a `#!` line included, without
+  a byte order mark. Save scripts as UTF-8.
+- When you rename a script from `.txt` to `.lua`, rename its `.meta` file with it, and
+  assign the `TextAsset` fields that point to it again: Unity is expected to give the
+  imported script another ID inside the file (not checked in an editor).
+- Unity copies files in [`StreamingAssets`](https://docs.unity3d.com/2021.3/Documentation/Manual/StreamingAssets.html)
+  as they are. A `.lua` file there is not a `TextAsset`; read it with `File` or, on Android
+  and WebGL, with `UnityWebRequest`.
+
+**Another importer for `.lua`.** When two packages claim an extension, Unity uses neither
+and logs "Multiple scripted importers are targeting the extension 'lua' and have all been
+rejected", with their names
+([Unity's source](https://github.com/Unity-Technologies/UnityCsReference/blob/2021.3/Modules/AssetPipelineEditor/Public/ScriptedImporter.cs)).
+To keep the other importer, or to turn this one off, add `MOONSHARP_NO_LUA_IMPORTER` to
+Project Settings > Player > Scripting Define Symbols, for every build target you use.
+MoonSharp then claims no extension. You can still choose `LuaImporter` for single files,
+in the Importer menu of the Inspector or with `AssetDatabase.SetImporterOverride`
+([Unity's documentation](https://docs.unity3d.com/2021.3/Documentation/ScriptReference/AssetImporters.ScriptedImporterAttribute-overrideFileExtensions.html)).
+
+The importer has not run in a Unity editor yet. CI compiles it against Unity 2021.1's
+assemblies and runs it against a small stub of Unity's API; the Unity workflow will check
+it on 2021.3, 2022.3 and Unity 6 once it has its licence secrets.
+
 **License**
 
 The program and libraries are released under a 3-clause BSD license - see the license section.

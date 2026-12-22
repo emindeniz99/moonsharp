@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      Compiles the Editor part of the Unity package against Unity's own assemblies, without an
+      editor. Nothing uses the output: tools/upm copies the sources into the package. 2021.1.14 is
+      the newest UnityEditor.dll found on NuGet (2026-12), so what compiles here also has no API newer than 2021.3,
+      the oldest supported editor.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net472</TargetFramework>
+        <LangVersion>9.0</LangVersion>
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+        <IsPackable>false</IsPackable>
+        <DefineConstants Condition="'$(NoLuaImporter)' == 'true'">$(DefineConstants);MOONSHARP_NO_LUA_IMPORTER</DefineConstants>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Unity3D.SDK" Version="2021.1.14.1" PrivateAssets="All" />
+    </ItemGroup>
+
+</Project>

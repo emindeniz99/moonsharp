@@ -26,6 +26,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   ([docs/int64.md](docs/int64.md)).
 - A Roslyn source generator that writes userdata descriptors at compile time,
   shipped in the Unity package ([docs/source-generator.md](docs/source-generator.md)).
+- The Unity package imports `.lua` files as `TextAsset`s, so scripts need no `.txt`
+  extension. `MOONSHARP_NO_LUA_IMPORTER` turns it off, for projects with another
+  importer for `.lua` ([README.md](README.md#lua-files-as-assets)). Not run in a Unity
+  editor yet: compiled against Unity 2021.1's assemblies and run against a stub.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
   converted to delegates (`Closure.ToDelegate`), without boxing.
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)

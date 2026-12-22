@@ -1,0 +1,88 @@
+# Debugging scripts
+
+`MoonSharp.VsCodeDebugger` is a debug server for the scripts of a host application. It speaks the
+[Debug Adapter Protocol](https://microsoft.github.io/debug-adapter-protocol/) over TCP on
+127.0.0.1, so Visual Studio Code and any other client of the protocol can attach to it.
+
+## In the host
+
+Reference the `MoonSharp.VsCodeDebugger` project, or in Unity the package
+`org.moonsharp.debugger.vscode`:
+
+```csharp
+using MoonSharp.Interpreter;
+using MoonSharp.VsCodeDebugger;
+
+var server = new MoonSharpVsCodeDebugServer(41912).Start();
+
+var script = new Script();
+server.AttachToScript(script, "game logic"); // the name that the client shows
+script.DoFile("scripts/main.lua");
+
+server.Dispose(); // when the host ends; a stopped script goes on
+```
+
+- Attach a script before it loads its files. Each attached script is a thread of its own in the
+  client: it stops and runs on its own.
+- The client finds a file by the name its chunk was loaded with. When that name is not a path, pass
+  a third argument that gives the path: `AttachToScript(script, name, source => path)`.
+- A stopped script blocks the thread that called it. In Unity that is the main thread, so the editor
+  or player does not respond until the script goes on. A time limit in `InterruptHandler` keeps counting.
+- `ReplaceAttachedScript(old, new)` keeps the thread for a new `Script`, for example after a
+  hot reload. `Detach(script)` ends debugging and lets the script go on.
+- An attached script runs slower even when no client is connected, since the debugger looks at every
+  instruction. The server lets anyone on the machine read and change the scripts. Leave it out of
+  the builds you ship.
+
+## In Visual Studio Code
+
+Build the extension in `src/moonsharp-vscode-debug` (`npm install`, `npm run package:vsix`), install
+the `.vsix` file and add this to `.vscode/launch.json`:
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Attach to MoonSharp",
+      "type": "moonsharp-lua",
+      "request": "attach",
+      "debugServer": 41912,
+      "path": "${workspaceFolder}",
+      "stopOnEntry": false
+    }
+  ]
+}
+```
+
+| Setting | Meaning |
+|---|---|
+| `debugServer` | The port of the server |
+| `path` | The folder that relative chunk names start from. Without it, the host's current folder |
+| `stopOnEntry` | `true` (the default) stops a script that has not run since it was attached at its first statement |
+
+## Other clients
+
+Connect to the port with TCP and send `initialize`, then `attach` with `path` and `stopOnEntry` as
+arguments. There is no program to start: `launch` does the same as `attach`. One client can be
+connected at a time. When it leaves, or its connection breaks, its breakpoints are gone and
+stopped scripts go on.
+
+## What works
+
+- Breakpoints by line, with a condition, a hit count (`5` means from the fifth time on; `==`, `>`,
+  `<`, `>=`, `<=` and `%` work too) or a log message with `{expressions}`. One on a line without code
+  moves to the next line that has some. One in a file that is not loaded yet waits for it. One on the
+  line of a function stops at the first statement of each call, and where the function is created.
+- Stops on errors: those that no `pcall`, `xpcall` or `coroutine.resume` catches, or all.
+- Step over, into and out, also across coroutines; pause.
+- Locals, upvalues, globals and table fields, which can be changed while the script is stopped.
+
+## Limits
+
+- Watches, conditions and new values are expressions that call no functions, run no metamethods and
+  read no members of C# objects.
+- In a coroutine the call stack shows the frames of that coroutine only.
+- "All errors" does not see an error that a C# function raises directly under `pcall`, as in
+  `pcall(error, "x")`.
+- Source maps are not supported.

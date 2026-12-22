@@ -10,7 +10,7 @@ Features:
 * 99% compatible with Lua 5.2 (with the only unsupported feature being weak tables support)
 * Support for metalua style anonymous functions (lambda-style)
 * Easy to use API
-* **Debugger** support via Debug Adapter Protocol e.g. Visual Studio Code
+* **Debugger** support via Debug Adapter Protocol e.g. Visual Studio Code ([docs/debugging.md](docs/debugging.md))
 * Runs on .NET 4.5, .NET Platform (formerly Core), Mono, Xamarin and Unity
 * Runs on Ahead-of-time platforms like iOS
 * Runs on IL2CPP converted code

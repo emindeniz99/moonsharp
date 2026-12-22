@@ -43,7 +43,7 @@ namespace MoonSharp.Benchmarks
 		{
 			if (args.Length < 2)
 			{
-				Console.Error.WriteLine("usage: ab <A/MoonSharp.Interpreter.dll> <B/MoonSharp.Interpreter.dll> [rounds] [tables|tablemem]");
+				Console.Error.WriteLine("usage: ab <A/MoonSharp.Interpreter.dll> <B/MoonSharp.Interpreter.dll> [rounds] [tables|tablemem|sites]");
 				return 2;
 			}
 
@@ -56,7 +56,9 @@ namespace MoonSharp.Benchmarks
 				return TableWorkloads.RetainedBytes(builds.Select(b => (Func<string, object>)b.Run).ToArray(),
 					builds.Select(b => (Func<object, object[], object>)b.Invoke).ToArray());
 
-			var workloads = (set == "tables") ? TableWorkloads.Cases.Select(c => new Workload
+			var cases = (set == "tables") ? TableWorkloads.Cases : (set == "sites") ? SiteWorkloads.Cases : null;
+
+			var workloads = (cases != null) ? cases.Select(c => new Workload
 			{
 				Name = c.Name,
 				Iterations = 3,

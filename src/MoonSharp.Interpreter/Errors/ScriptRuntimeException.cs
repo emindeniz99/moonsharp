@@ -29,6 +29,16 @@ namespace MoonSharp.Interpreter
 		{
 			this.DecoratedMessage = Message;
 			this.DoNotDecorateMessage = true;
+			this.ErrorObject = ex.ErrorObject;
+		}
+
+		/// <summary>
+		/// An error whose value is not a string: error called with a table, nil, ...
+		/// </summary>
+		internal ScriptRuntimeException(DynValue errorValue)
+			: base(ErrorValueText(errorValue))
+		{
+			SetErrorValue(errorValue);
 		}
 
 		/// <summary>

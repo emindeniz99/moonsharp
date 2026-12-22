@@ -5,13 +5,13 @@ error level 3	OK	1	true
 error level 1 position	OK	1	"boom"
 error number value	OK	3	false "string" "42"
 error number with level	OK	2	"string" "=c:(1,36-40): 42"
-error table value	OK	2	false false
-error table from function	OK	2	"string" false
-error nil	OK	2	false "bad argument #1 to 'error' (string expected, got no value)"
-error explicit nil	OK	2	false "bad argument #1 to 'error' (string expected, got nil)"
-error boolean	OK	2	false "bad argument #1 to 'error' (string expected, got boolean)"
-error with __tostring object	OK	1	"string"
-error rethrow keeps object	OK	1	false
+error table value	OK	2	false true
+error table from function	OK	2	"table" 7
+error nil	OK	2	false nil
+error explicit nil	OK	2	false nil
+error boolean	OK	2	false false
+error with __tostring object	OK	1	"table"
+error rethrow keeps object	OK	1	true
 error string coerced number keeps type	OK	1	"string"
 pcall nil	OK	2	false "attempt to call a nil value"
 pcall no args	ERR	"bad argument #1 to 'pcall' (value expected)"
@@ -21,10 +21,10 @@ pcall passes args	OK	5	true 3 1 nil 3
 pcall nested	OK	3	true false "x"
 pcall callable table	OK	2	true 42
 xpcall basic	OK	2	false "handled: string"
-xpcall no handler	ERR	"bad argument #2 to 'xpcall' (function expected, got no value)"
+xpcall no handler	ERR	"bad argument #2 to 'xpcall' (value expected)"
 xpcall handler nil	OK	2	false "error in error handling"
 xpcall args	OK	2	true 5
-xpcall handler gets table	OK	2	false "false"
+xpcall handler gets table	OK	2	false true
 xpcall handler error	OK	2	false "error in error handling"
 xpcall handler result count	OK	1	2
 xpcall traceback handler	OK	3	false "string" true

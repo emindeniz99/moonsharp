@@ -361,7 +361,7 @@ if jit then
 else
     is(xpcall(assert, nil), false, "function xpcall")
     error_like(function () xpcall(assert) end,
-               "^[^:]+:%d+: bad argument #2 to 'xpcall' %(function expected, got no value%)",
+               "^[^:]+:%d+: bad argument #2 to 'xpcall' %(value expected%)",
                "function xpcall (no arg)")
 end
 

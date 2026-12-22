@@ -81,7 +81,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				return DynValue.NewTuple(
 					DynValue.False,
-					DynValue.NewString(ex.Message));
+					ex.ErrorObject ?? DynValue.NewString(ex.Message));
 			}
 		}
 

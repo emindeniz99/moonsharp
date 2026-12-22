@@ -110,8 +110,15 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue error(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue message = args.AsType(0, "error", DataType.String, false);
+			DynValue value = args[0];
 			DynValue level = args.AsType(1, "error", DataType.Number, true);
+
+			// As in Lua 5.2, only a string gets a position, and a number with a level above 0, which becomes a
+			// string. Every other value is the error value as it is.
+			if (value.Type != DataType.String && (value.Type != DataType.Number || (level.IsNotNil() && level.Number <= 0)))
+				throw new ScriptRuntimeException(value.Type == DataType.Void ? DynValue.Nil : value);
+
+			DynValue message = args.AsType(0, "error", DataType.String, false);
 
 			Coroutine cor = executionContext.GetCallingCoroutine();
 

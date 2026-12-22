@@ -585,7 +585,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						CallStackItemFlags flags = m_ExecutionStack.Peek(i).Flags;
 
 						if (handlers != null && handlers.ErrorHandlerBeforeUnwind != null)
-							ex.DecoratedMessage = PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.DecoratedMessage, GetCurrentSourceRef(instructionPtr));
+							ex.SetErrorValue(PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.ErrorValue, GetCurrentSourceRef(instructionPtr)));
 
 						if ((handlers != null && handlers.ErrorHandler != null) || (flags & CallStackItemFlags.EntryPoint) != 0)
 							break;
@@ -602,7 +602,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							instructionPtr = csi.ReturnAddress;
 
-							var cbargs = new DynValue[] { DynValue.NewString(ex.DecoratedMessage) };
+							var cbargs = new DynValue[] { ex.ErrorValue };
 
 							DynValue handled = csi.ErrorHandler.Invoke(new ScriptExecutionContext(this, csi.ErrorHandler, GetCurrentSourceRef(instructionPtr)), cbargs);
 
@@ -619,6 +619,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 							break;
 						}
 					}
+
+					if (ex.ErrorObject != null)
+						DescribeErrorObject(ex);
 				}
 			}
 
@@ -684,38 +687,37 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw new ScriptInterruptedException(executed);
 		}
 
-		internal string PerformMessageDecorationBeforeUnwind(DynValue messageHandler, string decoratedMessage, SourceRef sourceRef)
+		/// <summary>
+		/// Calls a message handler with an error value and returns the error value it gives, its first result.
+		/// </summary>
+		internal DynValue PerformMessageDecorationBeforeUnwind(DynValue messageHandler, DynValue errorValue, SourceRef sourceRef)
 		{
 			try
 			{
-				DynValue[] args = new DynValue[] { DynValue.NewString(decoratedMessage) };
-				DynValue ret = DynValue.Nil;
+				DynValue ret;
 
 				if (messageHandler.Type == DataType.Function)
 				{
-					ret = this.Call(messageHandler, args);
+					ret = this.Call(messageHandler, new DynValue[] { errorValue });
 				}
 				else if (messageHandler.Type == DataType.ClrFunction)
 				{
-					ScriptExecutionContext ctx = new ScriptExecutionContext(this, messageHandler.Callback, sourceRef);
-					ret = messageHandler.Callback.Invoke(ctx, args);
+					// Call, not Callback.Invoke: tostring as the handler returns a tail call to __tostring.
+					ret = new ScriptExecutionContext(this, messageHandler.Callback, sourceRef).Call(messageHandler, errorValue);
 				}
 				else
 				{
 					throw new ScriptRuntimeException("error handler not set to a function");
 				}
 
-				string newmsg = ret.ToPrintString();
-				if (newmsg != null)
-					return newmsg;
+				ret = ret.ToScalar();
+				return ret.Type == DataType.Void ? DynValue.Nil : ret;
 			}
 			catch (ScriptRuntimeException)
 			{
 				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself.
-				return "error in error handling";
+				return DynValue.NewString("error in error handling");
 			}
-
-			return decoratedMessage;
 		}
 
 

@@ -247,6 +247,9 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
    (`AsType(0, "error", DataType.String)`); the exception carries only a message. M-L: the exception
    needs a `DynValue` payload that `pcall`, `xpcall`, `coroutine.resume`/`wrap` and hosts pass on.
    Call path. Compatibility question: hosts read `ScriptRuntimeException.Message`.
+   **Fixed** on `fix/error-objects` (2026-12-22): the exception carries the value and hosts read it from
+   `InterpreterException.ErrorValue`. The 8 cases of `errors.lua` that raise a table, nil or a boolean and
+   the 2 of `coroutines.lua` match [C].
 8. **`pcall()` with no arguments ends the process** with `OverflowException` [C]:
    `new DynValue[args.Count - firstArg]` with a count of 0 (`CoreLib/ErrorHandlingModule.cs:40`). Lua
    5.2: "bad argument #1 to 'pcall' (value expected)". S. Call path (`pcall`). Plain bug.
@@ -283,9 +286,10 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     handler's message and the original one, for the VM's `xpcall` of a Lua function and for the library's
     `xpcall`. The expected line of "xpcall handler error" is `false "error in error handling"`
     (`Lua52Differential/expected/errors.txt:28`) and two unit tests check it [C]. The differential runner
-    was not run after the fix, so `observed/errors.txt:28` keeps the old output [U]. "xpcall no
-    handler" keeps its message ("function expected, got no value"; 5.2: "value expected"), which
-    `TestMore/301-basic.t` expects.
+    was not run after the fix, so `observed/errors.txt:28` keeps the old output [U].
+    **Fixed** on `fix/error-objects` (2026-12-22): any value as the handler, the handler's first result
+    returned as it is, and "value expected" for a missing handler; "xpcall no handler" matches, so all
+    `xpcall` cases of `errors.lua` do [C].
 12. **`print` returns one value, `tostring` of a `__tostring` returning `nil` returns none, `__unm` gets
     one operand, `rawequal(1)` returns false instead of raising** [C]. S each. Low.
 13. **Error messages** (message-only, 142 cases plus `errors.lua`) [C]:

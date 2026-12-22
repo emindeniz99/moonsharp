@@ -305,8 +305,9 @@ namespace MoonSharp.Hosting
 					foreach (var frame in interpreterEx.CallStack)
 						stack.Add((frame.Name ?? "?") + " " + (frame.Location != null ? frame.Location.FormatLocation(m_Script) : "[clr]"));
 
-				// The interruption message has no position; report where the script was stopped.
-				if (ex is ScriptInterruptedException && interpreterEx.CallStack != null && interpreterEx.CallStack.Count > 0)
+				// The interruption message has no position; report where the script was stopped. Neither has an
+				// error object (error with a table or nil); report where it was raised.
+				if ((ex is ScriptInterruptedException || (chunk == null && interpreterEx.ErrorValue.Type != DataType.String)) && interpreterEx.CallStack != null && interpreterEx.CallStack.Count > 0)
 				{
 					SourceRef at = interpreterEx.CallStack[0].Location;
 

@@ -8,10 +8,11 @@ namespace MoonSharp.Interpreter.Loaders
 {
 	/// <summary>
 	/// A script loader which can load scripts from assets in Unity3D.
-	/// Scripts should be saved as .txt files in a subdirectory of Assets/Resources.
+	/// Scripts should be saved as .lua files (imported by the Unity package) or .txt files in a
+	/// subdirectory of Assets/Resources.
 	///
 	/// When MoonSharp is activated on Unity3D and the default script loader is used,
-	/// scripts should be saved as .txt files in Assets/Resources/MoonSharp/Scripts.
+	/// scripts should be saved in Assets/Resources/MoonSharp/Scripts.
 	/// </summary>
 	public class UnityAssetsScriptLoader : ScriptLoaderBase
 	{
@@ -113,6 +114,16 @@ namespace MoonSharp.Interpreter.Loaders
 			if (b > 0)
 				filename = filename.Substring(b + 1);
 
+			// Unity names an asset after its file without the last extension: util.lua.txt is "util.lua",
+			// an imported util.lua is "util".
+			if (!m_Resources.ContainsKey(filename) && filename.EndsWith(".lua", StringComparison.Ordinal))
+			{
+				string name = filename.Substring(0, filename.Length - 4);
+
+				if (m_Resources.ContainsKey(name))
+					return name;
+			}
+
 			return filename;
 		}
 
@@ -137,7 +148,7 @@ namespace MoonSharp.Interpreter.Loaders
 			else
 			{
 				var error = string.Format(
-@"Cannot load script '{0}'. By default, scripts should be .txt files placed under a Assets/Resources/{1} directory.
+@"Cannot load script '{0}'. By default, scripts should be .lua or .txt files placed under a Assets/Resources/{1} directory.
 If you want scripts to be put in another directory or another way, use a custom instance of UnityAssetsScriptLoader or implement
 your own IScriptLoader (possibly extending ScriptLoaderBase).", file, DEFAULT_PATH);
 

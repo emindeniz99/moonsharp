@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using MoonSharp.Interpreter.Loaders;
 using NUnit.Framework;
@@ -282,6 +283,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(false, r.Tuple[0].Boolean, "the default loader has no paths");
 			Assert.AreEqual("util", r.Tuple[1].String);
 			Assert.AreEqual("game", r.Tuple[2].String);
+		}
+
+		// Unity names an asset after its file without the last extension: "util" is util.lua as the Unity
+		// package imports it, "main.lua" is main.lua.txt.
+		[Test]
+		public void UnityAssetsLoader_LuaExtension()
+		{
+			var scripts = new Dictionary<string, string>
+			{
+				{ "util", "return 'util.lua'" }, { "main.lua", "return 'main.lua.txt'" }, { "main", "return 'main.lua'" }
+			};
+			var loader = new UnityAssetsScriptLoader(scripts) { ModulePaths = new[] { "scripts/?.lua" } };
+			Script s = NewScript(loader);
+
+			Assert.AreEqual("util.lua", s.DoString("return require('game.util')").String);
+			Assert.AreEqual("util.lua", s.DoFile("scripts/util.lua").String);
+			Assert.AreEqual("main.lua.txt", s.DoFile("main.lua").String, "the exact name comes first");
+			Assert.IsFalse(loader.ScriptFileExists("other.lua"));
+			StringAssert.Contains("'other.lua'", Assert.Throws<Exception>(() => s.DoFile("other.lua")).Message);
 		}
 	}
 }

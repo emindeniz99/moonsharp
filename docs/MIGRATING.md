@@ -2157,3 +2157,20 @@ What differs from Lua 5.2 is the levels: those listed under
 `InterpreterException.CallStack`, which did not change, or
 `Coroutine.GetStackTrace`, which now uses its `entrySourceRef` argument in the main
 script too.
+
+## `UnityAssetsScriptLoader` finds `util.lua` under the asset name `util`
+
+Unity names an asset after its file without the last extension: `util.lua.txt` is
+`util.lua`, and `util.txt`, or `util.lua` imported by the Unity package, is `util`.
+
+**Before:** the loader compared the name of the script only with the whole asset
+name, so `script.DoFile("util.lua")`, or `require 'util'` with the module path
+`?.lua`, did not find `util`.
+
+**After:** when no asset has the exact name, a name that ends with `.lua` is looked
+up again without it. A project that renames `util.lua.txt` to `util.lua` keeps its
+script names and module paths. The error for a missing script says ".lua or .txt
+files" instead of ".txt files".
+
+**Affected:** hosts that rely on `ScriptFileExists("util.lua")` being false, or
+`dofile "util.lua"` failing, while an asset named `util` exists.

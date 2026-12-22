@@ -98,6 +98,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Overload resolution: a fractional number picks a floating-point overload, an
   exact type match beats a custom converter, and derived types expose their base
   classes' static members.
+- `UnityAssetsScriptLoader` finds an asset named `util` as `util.lua` too, so `DoFile`
+  and `?.lua` module paths work with `.lua` and `.txt` files.
 - Number text, JSON and string case no longer depend on the process culture.
 - The Unity package requires Unity 2021.3. NativeAOT counts as an AOT platform,
   and trimmed apps keep the standard library and the members of registered types.

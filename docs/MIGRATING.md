@@ -82,6 +82,12 @@ Affected: scripts that compared method values, and hosts that set
 `CallbackFunction.AdditionalData` on a callback read from a userdata
 (the object is now shared by later reads).
 
+`obj:Method()` on a userdata reads no bound callback: one callback serves
+the method for every object. A C# method that takes the
+`ScriptExecutionContext` still gets a callback of its own there, so
+`AdditionalData` it sets is gone at the next `obj:Method()`, as it was when
+each read built a callback.
+
 ## Named enum values pushed from the CLR share one userdata
 
 A CLR enum value with a name in a registered enum, returned by a method or
@@ -317,9 +323,11 @@ compiled. The original exception is now rethrown on every path, with its
 stack trace. Affected: hosts on IL2CPP or iOS, or using `Reflection`, that
 caught `TargetInvocationException` and read `InnerException`.
 
-The same holds for property getters and setters called through reflection.
-A setter that throws `ArgumentException` itself is now reported as a type
-mismatch (`ScriptRuntimeException`), as the compiled setter already did.
+The same holds for property getters and setters. An `ArgumentException` or
+`InvalidCastException` that a setter throws itself also reaches the host as
+it is, in every access mode; the compiled setter reported it as a type
+mismatch (`ScriptRuntimeException`). A value the property cannot take is
+still a type mismatch.
 
 ## The Unity package requires Unity 2021.3
 
@@ -1727,3 +1735,14 @@ value". A table, or no third argument, does what it did. `loadfilesafe` reads
 
 **Affected:** scripts that pass nil as the third argument to mean "the default
 environment". Leave the argument out.
+
+## New scripts take the colon behaviour of the default options
+
+**Before:** `new Script()` ignored
+`Script.DefaultOptions.ColonOperatorClrCallbackBehaviour` and started with
+`TreatAsDot`.
+
+**After:** it copies the value, as it does the other default options.
+
+**Affected:** hosts that set that default and whose C# callbacks count on the
+old behaviour. Set the option on the script.

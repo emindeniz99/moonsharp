@@ -29,7 +29,7 @@ label visible in nested function rejected	OK	2	nil "=(load):(1,25-29): no visibl
 break outside loop	OK	2	nil "=(load):(1,0-5): <break> at line 1 not inside a loop"
 return not last	OK	2	nil "=(load):(1,9-14): <eof> expected near 'print'"
 return with semicolons	OK	1	function
-vararg outside vararg function	OK	2	nil "=(load):(1,20-23): cannot use '...' outside a vararg function"
+vararg outside vararg function	OK	2	nil "=(load):(1,20-23): cannot use '...' outside a vararg function near '...'"
 two varargs	OK	1	function
 long string levels	OK	1	"a]]b]=]c"
 long string leading newline	OK	1	"x"
@@ -40,7 +40,7 @@ escape unknown	OK	2	nil "=(load):(1,7-11): invalid escape sequence near '\92q'"
 unicode escape	OK	1	function
 number literal forms	OK	6	16 5910974510923776p-49 100 4503599627370496p-53 3 4503599627370496p-56
 number followed by letters	OK	2	nil "=(load):(1,8-9): <eof> expected near 'x'"
-number exponent then plus	OK	2	nil "=(load):(1,7-13): malformed number near '1e15+0'"
+number exponent then plus	OK	1	function
 identifier with high byte	OK	1	function
 integer division operator absent	OK	2	nil "=(load):(1,10-11): unexpected symbol near '/'"
 bitwise operators absent	OK	2	nil "=(load):(1,9): unexpected symbol near '&'"

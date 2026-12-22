@@ -456,6 +456,8 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     `upvaluejoin` does not join (`closure.lua:219-238`); every closure has `_ENV` as upvalue 1, so
     upvalue indices are shifted. M-L (`getinfo` needs the call stack's function, line and names).
     Call path for `getinfo`/`sethook`. Missing feature.
+    **Fixed in part** on `feat/error-variable-names`: `debug.getinfo` exists, without `activelines`;
+    [MIGRATING.md](../MIGRATING.md) lists where it differs from 5.2.
 33. **`string.dump` refuses functions with upvalues other than `_ENV`** (`Script.cs:267`) [C].
     5.2 dumps them with fresh upvalues. M. Missing feature.
 34. **`os.setlocale` returns `"n/a"` for any locale** and `os.date` accepts unknown conversions such as

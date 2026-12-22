@@ -37,6 +37,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `package.preload`, `package.path`, `package.searchers`, `package.searchpath`,
   `package.cpath` and `package.loadlib` as in Lua 5.2; `loadstring`,
   `table.maxn` and `math.log10`; `collectgarbage` with Lua 5.2's options.
+- `debug.getinfo` as in Lua 5.2, without `activelines`; like the rest of the
+  `debug` module, only in `Preset_Complete`.
 - Benchmarks in `src/DevTools/Benchmarks` (lifecycle, A/B comparison of two
   builds, workloads shared with native Lua) and size tracking in `tools/size`.
 - CI for NativeAOT, the hosts and the corpus, LuaCATS, and a Unity editor and
@@ -70,6 +72,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   numbers of 2^31 or more as string positions and `gsub` counts, `xpcall` with
   a nil handler or a handler that raises an error ("error in error handling"),
   any value as the `env` of `loadfile`.
+- Runtime errors name the variable with Lua 5.2's text: "attempt to index field
+  'x' (a nil value)". Hosts that match on the old text need a change
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - Overload resolution: a fractional number picks a floating-point overload, an
   exact type match beats a custom converter, and derived types expose their base
   classes' static members.
@@ -89,6 +94,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `math.frexp` of zero, infinities and nan, `math.ldexp` with a fractional
   exponent, `math.max`/`math.min` with nan and `math.random`'s argument checks
   follow Lua 5.2.
+- `f()()` calls the first value when `f` returns several.
 - Metamethods and C# recursion stop at 200 levels with an error, and long
   library calls (`gsub`, `string.rep`, `table.sort`) honour the interrupt limits.
 - Keys set to nil are forgotten, and hosts no longer see them.

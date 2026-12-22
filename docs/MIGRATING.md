@@ -1721,9 +1721,96 @@ meant the globals: `loadfile(name, "t", nil)` loaded the chunk with `_G`.
 
 **After:** as with `load` and in Lua 5.2 (manual 6.1), a given `env` is the
 chunk's `_ENV` whatever its type. `loadfile(name, "t", nil)` loads a chunk
-whose `_ENV` is nil, so its first global access raises "attempt to index a nil
-value". A table, or no third argument, does what it did. `loadfilesafe` reads
+whose `_ENV` is nil, so its first global access raises "attempt to index upvalue
+'_ENV' (a nil value)". A table, or no third argument, does what it did. `loadfilesafe` reads
 `env` the same way.
 
 **Affected:** scripts that pass nil as the third argument to mean "the default
 environment". Leave the argument out.
+
+## Runtime errors name the variable, as Lua 5.2 does
+
+**Before:** an error about a value of the wrong type gave only its type:
+"attempt to index a nil value".
+
+**After:** it names the variable that held the value, with the text of Lua
+5.2.4 (`luaG_typeerror` in `ldebug.c`): the operation, the kind of variable, its
+name, and the type in parentheses.
+
+| Script | Before | Now |
+|---|---|---|
+| `foo()` | `attempt to call a nil value` | `attempt to call global 'foo' (a nil value)` |
+| `local x; x.y = 1` | `attempt to index a nil value` | `attempt to index local 'x' (a nil value)` |
+| `t.a.b` with no `t.a` | `attempt to index a nil value` | `attempt to index field 'a' (a nil value)` |
+| `t:m()` with no `t.m` | `attempt to call a nil value` | `attempt to call method 'm' (a nil value)` |
+| `u + 1`, `u` a local of an outer function | `attempt to perform arithmetic on a nil value` | `attempt to perform arithmetic on upvalue 'u' (a nil value)` |
+| `s .. t.x` | `attempt to concatenate a nil value` | `attempt to concatenate field 'x' (a nil value)` |
+| `#n` | `attempt to get length of a number value` | `attempt to get length of local 'n' (a number value)` |
+| `t[i].x` | `attempt to index a nil value` | `attempt to index field '?' (a nil value)` |
+
+The old text stays where no single variable gave the value (`f()()`,
+`(a or b)()`, a value that came from a metatable) and for the iterator of a
+generic `for` ("attempt to call a nil value near 'for..in'"). Comparison errors
+name no variable in Lua either. The position in front of the message is the
+same.
+
+Arithmetic now blames the operand Lua blames, the first one that does not
+convert to a number: `"abc" + {}` names the string, where it named the table.
+
+**Affected:** hosts and scripts that match on the message. The words "attempt to
+index a nil value" no longer follow each other when the variable is known. Match
+on `attempt to index` and on `a nil value` instead; both are in the old and the
+new text:
+
+```lua
+if m:find("attempt to index", 1, true) and m:find("a nil value", 1, true) then
+```
+
+Tools that group errors by message now get one group per variable name.
+
+## A call of a call takes the first value
+
+**Before:** `f()()` raised "attempt to call a internal&lt;tuple&gt; value" when `f`
+returned two values or more, and "attempt to call a no value value" when it
+returned none.
+
+**After:** it calls the first value `f` returned, as Lua does (manual 3.4: a call
+inside a larger expression gives one value); with none it raises "attempt to
+call a nil value".
+
+**Affected:** no script that worked.
+
+## `debug.getinfo` exists
+
+**Before:** `debug.getinfo` was nil.
+
+**After:** `debug.getinfo([thread,] f [, what])` returns the table of Lua 5.2
+(manual 6.10) for a level or a function: `source`, `short_src`, `what`,
+`linedefined`, `lastlinedefined`, `currentline`, `name`, `namewhat`, `nups`,
+`nparams`, `isvararg`, `istailcall` and `func`. It is part of the `debug` module,
+which only `CoreModules.Preset_Complete` includes.
+
+Where an answer differs from Lua 5.2:
+
+- `source` is the name the host or `load` gave the chunk, without the `@` Lua puts
+  in front of a file name. `short_src` is the same name without a leading `=` or
+  `@`, not cut to 60 characters.
+- Option `L` is accepted and adds no `activelines`.
+- `nups` counts `_ENV` for every function, as `debug.getupvalue` does.
+- A tail call keeps the caller's frame, so the caller is still a level and
+  `istailcall` is false. It is true once the VM replaced the frame (deep tail
+  recursion) and for a file that `dofile` runs.
+- `currentline` is the line where the statement starts when the instruction has no
+  location of its own, for example a call inside a table constructor.
+- Inside an `xpcall` handler, the function that a failing operator stopped has
+  `currentline` -1; the line is in the message. After `error(...)` the line is
+  known.
+- The level of `pcall`, `xpcall` or another C# function that waits for the
+  function it asked the VM to call has no `func`. A C# function that another C#
+  function calls directly has no level: `pcall(debug.getinfo, 1)` describes the
+  caller of `pcall`.
+- A suspended coroutine has no level for `coroutine.yield`, and one that died of an
+  error has no levels.
+
+**Affected:** scripts that test `debug.getinfo` before they use it now take that
+path under `Preset_Complete`.

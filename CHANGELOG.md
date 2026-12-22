@@ -26,6 +26,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   ([docs/int64.md](docs/int64.md)).
 - A Roslyn source generator that writes userdata descriptors at compile time,
   shipped in the Unity package ([docs/source-generator.md](docs/source-generator.md)).
+- The Unity package imports `.lua` files as `TextAsset`s, so scripts need no `.txt`
+  extension. `MOONSHARP_NO_LUA_IMPORTER` turns it off, for projects with another
+  importer for `.lua` ([README.md](README.md#lua-files-as-assets)). Not run in a Unity
+  editor yet, only against a stub of Unity's API.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
   converted to delegates (`Closure.ToDelegate`), without boxing.
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)
@@ -100,7 +104,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Overload resolution: a fractional number picks a floating-point overload, an
   exact type match beats a custom converter, and derived types expose their base
   classes' static members.
+- `UnityAssetsScriptLoader` finds an asset named `util` as `util.lua` too, so `DoFile`
+  and `?.lua` module paths work with `.lua` and `.txt` files.
 - Number text, JSON and string case no longer depend on the process culture.
+- `math.random` gives the same numbers for a seed on every runtime, those of
+  Lua 5.4 (xoshiro256**) instead of `System.Random`'s. Every existing seed gives
+  other numbers than before.
 - The Unity package requires Unity 2021.3. NativeAOT counts as an AOT platform,
   and trimmed apps keep the standard library and the members of registered types.
 
@@ -116,6 +125,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `math.frexp` of zero, infinities and nan, `math.ldexp` with a fractional
   exponent, `math.max`/`math.min` with nan and `math.random`'s argument checks
   follow Lua 5.2.
+- `math.random` keeps to bounds past 2^31; it returned numbers outside them.
 - `file:seek()` gives the position after what the script read, not after the
   reader's buffer; `io.open` returns an error number as its third value;
   `file:read("*n")` stops at the white space after a number.
@@ -126,6 +136,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   and the `Get`, `Set` and `Address` methods of arrays, which also stopped
   `Preoptimized` from registering an array type. Hardwired arrays get the length
   that `__new` asks for; `Ints.__new(4)` made an array of one element.
+- `UnityAssetsScriptLoader` loads every script when two have one name; it stopped at
+  the second and left out the scripts after it.
 - The lexer reads `1e15+0.5` as a sum, not as one malformed number.
 - `f()()` calls the first value when `f` returns several.
 - Errors of `coroutine.resume` and `coroutine.wrap` keep their position; they and

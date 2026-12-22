@@ -17,22 +17,24 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleConstant]
 		public const double huge = double.PositiveInfinity;
 
-		private static Random GetRandom(Script s)
-		{
-			DynValue rr = s.Registry.Get("F61E3AA7247D4D1EB7A45430B0C8C9BB_MATH_RANDOM");
-			return (rr.UserData.Object as AnonWrapper<Random>).Value;
-		}
+		private const string RANDOM_KEY = "F61E3AA7247D4D1EB7A45430B0C8C9BB_MATH_RANDOM";
 
-		private static void SetRandom(Script s, Random random)
+		private static Xoshiro256 GetRandom(Script s)
 		{
-			DynValue rr = UserData.Create(new AnonWrapper<Random>(random));
-			s.Registry.Set("F61E3AA7247D4D1EB7A45430B0C8C9BB_MATH_RANDOM", rr);
+			// Table.Get would create a DynValue per call.
+			UserData ud = (UserData)s.Registry.RawGetValue(RANDOM_KEY).Object;
+			return ((AnonWrapper<Xoshiro256>)ud.Object).Value;
 		}
 
 
 		public static void MoonSharpInit(Table globalTable, Table ioTable)
 		{
-			SetRandom(globalTable.OwnerScript, new Random());
+			// Without math.randomseed every script gets its own sequence.
+			byte[] entropy = Guid.NewGuid().ToByteArray();
+			Xoshiro256 random = new Xoshiro256();
+			random.Seed(BitConverter.ToUInt64(entropy, 0), BitConverter.ToUInt64(entropy, 8));
+
+			globalTable.OwnerScript.Registry.Set(RANDOM_KEY, UserData.Create(new AnonWrapper<Xoshiro256>(random)));
 		}
 
 
@@ -288,37 +290,74 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			DynValue m = args.AsType(0, "random", DataType.Number, true);
 			DynValue n = args.AsType(1, "random", DataType.Number, true);
-			Random R = GetRandom(executionContext.GetScript());
+			Xoshiro256 random = GetRandom(executionContext.GetScript());
 			double d;
 
 			if (m.IsNil() && n.IsNil())
 			{
-				d = R.NextDouble();
+				d = random.NextDouble();
 			}
 			else
 			{
-				if (n.IsNil() ? m.Number < 1 : m.Number > n.Number)
+				double lower = n.IsNil() ? 1 : m.Number;
+				double upper = n.IsNil() ? m.Number : n.Number;
+
+				// Not lower > upper: a nan bound is an empty interval too.
+				if (!(lower <= upper))
 					throw ScriptRuntimeException.BadArgument(n.IsNil() ? 0 : 1, "random", "interval is empty");
 
-				int a = n.IsNil() ? 1 : (int)n.Number;
-				int b = (int)m.Number;
-
-				if (a < b)
-					d = R.Next(a, b + 1);
-				else
-					d = R.Next(b, a + 1);
+				d = RandomBetween(random, lower, upper);
 			}
 
 			return executionContext.Result(d);
+		}
+
+		// lower, lower + 1, ... up to the last one that is not above upper, each with the same probability. An
+		// interval of more than 2^53 has numbers in it that a double cannot count to: it is halved until it fits,
+		// which leaves every second, fourth, ... number. Halving and doubling are exact, so runtimes agree.
+		private static double RandomBetween(Xoshiro256 random, double lower, double upper)
+		{
+			if (double.IsInfinity(lower))
+				return lower;
+
+			if (double.IsInfinity(upper))
+				return upper;
+
+			double from = lower, to = upper, step = 1;
+
+			while (to - from > 9007199254740992.0)
+			{
+				from /= 2;
+				to /= 2;
+				step *= 2;
+			}
+
+			double d = (from + random.NextUpTo((ulong)(to - from))) * step;
+
+			// to - from and the sum are rounded, which can take a bound with a fraction or a huge one past the end.
+			return d < lower ? lower : d > upper ? upper : d;
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue randomseed(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			DynValue arg = args.AsType(0, "randomseed", DataType.Number, false);
-			var script = executionContext.GetScript();
-			SetRandom(script, new Random((int)arg.Number));
-			return DynValue.Nil;
+			GetRandom(executionContext.GetScript()).Seed(SeedOf(arg.Number), 0);
+			return DynValue.Void;
+		}
+
+		// A whole number that fits a 64-bit integer is the seed that Lua 5.4 makes of it. Any other number, which
+		// Lua 5.4 refuses, gives the bits of the double. A cast would be different on each processor.
+		private static ulong SeedOf(double number)
+		{
+			if (number >= -9223372036854775808.0 && number < 9223372036854775808.0 && Math.Floor(number) == number)
+				return (ulong)(long)number;
+
+			// The sign and payload of a nan depend on the processor.
+			if (double.IsNaN(number))
+				return 0x7ff8000000000000;
+
+			return (ulong)BitConverter.DoubleToInt64Bits(number);
 		}
 
 		[MoonSharpModuleMethod]

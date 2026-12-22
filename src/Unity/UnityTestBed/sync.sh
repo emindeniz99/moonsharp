@@ -25,6 +25,12 @@ for f in "${TESTS}"/TestMore/*.t "${TESTS}"/TestMore/Modules/Test/*.lua \
   cp "${f}" "${SCRIPTS_DEST}/$(basename "${f}").txt"
 done
 
+# Two .lua files for the package's importer, written here because git may change line endings:
+# TestBed.cs compares the text of the first one (a byte order mark, "#!", CRLF, a letter outside ASCII).
+printf '\xef\xbb\xbf#!/usr/bin/env lua\r\nreturn require("lua-importer-module") .. " g\xc3\xbcn"\r\n' \
+  > "${SCRIPTS_DEST}/lua-importer.lua"
+printf 'return "imported"\n' > "${SCRIPTS_DEST}/lua-importer-module.lua"
+
 # The workloads and their runner for -moonsharpBench, compiled into Assembly-CSharp. The rest of
 # the benchmark project needs BenchmarkDotNet and .NET-only APIs.
 rm -rf "${BENCH_DEST}"

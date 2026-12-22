@@ -1644,8 +1644,8 @@ Conformance entry 23 ([research/lua52-conformance.md](research/lua52-conformance
   argument #2 when `m > n`, and "wrong number of arguments" for more than two arguments. It used to
   swap the bounds, return numbers below 1 and ignore extra arguments.
 
-**Affected:** scripts that relied on the old results; random sequences for valid arguments are
-unchanged.
+**Affected:** scripts that relied on the old results. The numbers changed later:
+[`math.random` gives the same numbers on every runtime](#mathrandom-gives-the-same-numbers-on-every-runtime).
 
 ## `string.sub` requires its start index
 
@@ -2166,3 +2166,82 @@ What differs from Lua 5.2 is the levels: those listed under
 `InterpreterException.CallStack`, which did not change, or
 `Coroutine.GetStackTrace`, which now uses its `entrySourceRef` argument in the main
 script too.
+
+## `math.random` gives the same numbers on every runtime
+
+**Before:** `math.random` drew from `System.Random`, whose sequence for a seed is not promised to stay the
+same between .NET versions or class libraries. Seeds and bounds went through a cast to a 32-bit integer.
+
+**After:** MoonSharp has its own generator, xoshiro256** as Lua 5.4 uses it. After `math.randomseed(n)` a
+script gets the same numbers on every runtime. For whole seeds in the 64-bit range and whole bounds within
++-2^53 they are the numbers of Lua 5.4.
+
+```lua
+math.randomseed(42)
+print(math.random(1, 100), math.random(1, 100), math.random(1, 100))   -- 50 76 86
+```
+
+- **Every seed gives other numbers than before.** A script without `math.randomseed` still gets a different
+  sequence in each `Script`.
+- Every seed has a defined sequence. A whole number from -2^63 up to, but not including, 2^63 is used as that
+  integer. Any other number (a fraction, an infinity, nan, a larger number) is used by its bits, so 0.5 and
+  0.25 are two seeds. Before, a fraction was cut off, and on x64 with .NET 8 every seed past 2^31, nan and the
+  infinities were one seed.
+- Bounds past 2^31 work. `math.random(1, 2^40)` returned negative numbers on x64 with .NET 8.
+- A range of more than 2^53 gives every second, fourth, ... number, evenly spread. A range with an infinite
+  bound gives that bound, the lower one first.
+- A lower bound with a fraction counts from there, as in Lua 5.2: `math.random(1.5, 3.5)` is 1.5, 2.5 or 3.5
+  (was 1, 2 or 3). A result is never above the upper bound; Lua 5.2 can go past one with a fraction.
+- A nan bound raises "interval is empty", as in Lua 5.2. It used to give a number.
+- `math.randomseed` returns no value, as in Lua 5.2. It returned nil.
+
+**Affected:** scripts and tests that expect certain numbers after a seed; saved games or replays that store a
+seed and draw from it again; scripts that pass a lower bound with a fraction and use the result as an index
+(write `math.random(math.floor(a), b)`).
+
+## `UnityAssetsScriptLoader` finds `util.lua` under the asset name `util`
+
+Unity names an asset after its file without the last extension: `util.lua.txt` is
+`util.lua`, and `util.txt`, or `util.lua` imported by the Unity package, is `util`.
+
+**Before:** the loader compared the name of the script only with the whole asset
+name, so `script.DoFile("util.lua")`, or `require 'util'` with the module path
+`?.lua`, did not find `util`.
+
+**After:** when no asset has the exact name, a name that ends with `.lua` is looked
+up again without it. A project that renames `util.lua.txt` to `util.lua` keeps its
+script names and module paths. The error for a missing script says ".lua or .txt
+files" instead of ".txt files".
+
+**Affected:** hosts that rely on `ScriptFileExists("util.lua")` being false, or
+`dofile "util.lua"` failing, while an asset named `util` exists.
+
+## The Unity package imports `.lua` files
+
+**Before:** Unity did not know `.lua` files, so scripts were saved as `.txt`.
+
+**After:** `org.moonsharp.moonsharp` has an editor assembly, `MoonSharp.UnityImporter`,
+that imports every `.lua` file of the project and its packages as a `TextAsset`
+([README](../README.md#lua-files-as-assets)). Nothing of it is in a player build. What
+to expect in a project that already has `.lua` files, from Unity's documentation and
+source, not from a run in an editor:
+
+- Unity imports them again and writes the importer into their `.meta` files; the GUIDs
+  stay.
+- `.lua` files in a `Resources` folder become part of the player, as `.txt` files are.
+- If another package or the project imports `.lua` too, Unity rejects both importers.
+  Define `MOONSHARP_NO_LUA_IMPORTER` to keep the other one.
+
+**Affected:** Unity projects with `.lua` files.
+
+## `UnityAssetsScriptLoader` loads every script when two have one name
+
+**Before:** when the Resources folder held two scripts with one name (`a/init.txt`
+and `b/init.txt`, or `util.txt` and an imported `util.lua`), the loader wrote an
+error to the console output and left out every script after the second one.
+
+**After:** it loads all names. For a name that two assets have it keeps the last one
+that `Resources.LoadAll` returns, and Unity does not document that order.
+
+**Affected:** projects with two scripts of one name, such as a `.txt` copy next to
+each `.lua` file. Delete the copy.

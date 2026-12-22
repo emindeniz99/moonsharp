@@ -118,6 +118,13 @@ jobs:
           cd .upm-staging/org.moonsharp.moonsharp
           npm pack
 
+      - name: Check UPM tarball
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d)"
+          tar -xzf .upm-staging/org.moonsharp.moonsharp/*.tgz -C "$dir"
+          tools/upm/check-package.sh "$dir/package"
+
       - name: Pack VSCode debugger UPM tarball
         run: |
           cd .upm-staging/org.moonsharp.debugger.vscode
@@ -169,6 +176,15 @@ jobs:
           set -euo pipefail
           dotnet build src/TestRunners/EmbeddedTestRunner/EmbeddedTestRunner.csproj -c Release -v minimal
           dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net8.0/EmbeddedTestRunner.dll
+
+      # The .lua importer in the UPM package's Editor folder, compiled and run against a stub of Unity's
+      # API, with and without the define that turns it off.
+      - name: Unity .lua importer
+        run: |
+          set -euo pipefail
+          for off in false true; do
+            dotnet run --project src/TestRunners/UnityImporterCheck -c Release -v quiet -p:NoLuaImporter="$off"
+          done
 
       - name: Smoke test MoonSharp CLI from stdin
         run: |

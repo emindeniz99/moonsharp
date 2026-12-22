@@ -269,6 +269,5 @@ misc	next is pairs iterator	OK	1	false
 misc	os.date invalid conversion	*
 misc	os.setlocale unknown	OK	1	"n/a"
 misc	os.setlocale query	OK	1	"n/a"
-syntax	number exponent then plus	OK	2	nil "=(load):(1,7-13): malformed number near '1e15+0'"
 syntax	bitwise operators absent	OK	2	nil "=(load):(1,9): unexpected symbol near '&'"
 tables	unpack global alias	OK	2	false 7

@@ -33,3 +33,5 @@ insert position text and result	OK	3	0 0 "1 9 2 7"
 insert and sort give no value	OK	3	0 0 1
 gsub table with an __index chain	OK	2	"1 B c" 3
 log with a base	OK	5	3 3 inf 0 2
+number with an exponent then a sign	OK	8	8000000000000004p-3 99 101 0 6 17 0 15
+number with an exponent and no digits	OK	5	true true true true true

@@ -94,3 +94,7 @@ local base = setmetatable({}, {__index = function(t, k) return k ~= "c" and k:up
 local t = setmetatable({a = "1"}, {__index = base}) return ("a b c"):gsub("%a", t)
 --@@ log with a base
 return math.log(8, 2), math.log(1000, 10), math.log(2, 1), math.log(1, 1/0), math.log(100, "10")
+--@@ number with an exponent then a sign
+return 1e15+0.5, 1e2-1, 1E+2+1, 1e-2-.01, .5e1+1, 0x1p4+1, 0x.8p1-1, 0xe+1
+--@@ number with an exponent and no digits
+return load("return 1e+") == nil, load("return 1e") == nil, load("return 1e+-1") == nil, load("return 1e5e5") == nil, load("return 0x1p-") == nil

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using MoonSharp.Interpreter.Interop;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
+using MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -345,6 +346,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Script s = new Script();
 				s.Globals["o"] = new Values();
 				Assert.AreEqual(140000, s.DoString("return o.Doubled").Number);
+			}
+		}
+
+		sealed class HardwiredInt : HardwiredMemberDescriptor
+		{
+			public HardwiredInt(string name, MemberDescriptorAccess access) : base(typeof(int), name, false, access) { }
+
+			protected override object GetValueImpl(Script script, object obj) { return ((Values)obj).Int; }
+			protected override void SetValueImpl(Script script, object obj, object value) { ((Values)obj).Int = (int)value; }
+		}
+
+		[Test]
+		public void Interop_Members_HardwiredMembersReadTheirValue()
+		{
+			using (new RegistrySnapshot(typeof(Values)))
+			{
+				UserData.RegisterType<Values>();
+				var descriptor = (StandardUserDataDescriptor)UserData.GetDescriptorForType<Values>(false);
+				descriptor.AddMember("Wired", new HardwiredInt("Wired", MemberDescriptorAccess.CanRead | MemberDescriptorAccess.CanWrite));
+				descriptor.AddMember("WiredWriteOnly", new HardwiredInt("WiredWriteOnly", MemberDescriptorAccess.CanWrite));
+				Script s = new Script();
+				s.Globals["o"] = new Values();
+				Assert.AreEqual(70001, s.DoString("o.Wired = o.Wired + 1 return o.Wired").Number);
+				Assert.Throws<ScriptRuntimeException>(() => s.DoString("return o.WiredWriteOnly"));
 			}
 		}
 	}

@@ -294,16 +294,15 @@ what is left and what "done" means.
    on .NET, the Java hosts, the browser, Unity Mono and Unity IL2CPP.
    - In place: shortest round-trip number text on every runtime (`NumberFormatting`), insertion-order
      `pairs` (decision Q2), a culture-independent interpreter (the corpus runs under tr-TR), exact
-     `string.format` digits (`fix/lua52-batch1`).
-   - Left: `math.random` draws from `System.Random` (`CoreLib/MathModule.cs:20-35`). Microsoft does
-     not promise the same sequence for a seed across .NET versions [S], and Unity's class library is
-     Mono's [U]; a seeded generator of our own (for example xoshiro256**) would fix the sequence.
-     `math.sin`, `exp`, `pow` and the other functions come from each runtime's math library, which
+     `string.format` digits (`fix/lua52-batch1`), the `math.random` sequence of a seed
+     (`feat/portable-random`: xoshiro256** seeded and scaled as in Lua 5.4, checked by the `numbers`
+     suite of the corpus).
+   - Left: `math.sin`, `exp`, `pow` and the other functions come from each runtime's math library, which
      may differ in the last bit between CoreCLR, Mono, IL2CPP and WebAssembly [U, not measured].
      `os.time` and `os.date` follow the host's clock and time zone by design.
-   - Done when: a CI job runs the corpus plus a determinism suite (random sequences for fixed seeds,
-     the math functions over a fixed input set, number formatting) on every host and compares the
-     outputs byte for byte, with intended differences in a known-differences file.
+   - Done when: a CI job runs the corpus plus a determinism suite (the math functions over a fixed
+     input set, number formatting) on every host and compares the outputs byte for byte, with intended
+     differences in a known-differences file.
 
 2. **Sandbox and memory limit.** A script gets only what the host grants and cannot hurt the host or
    later scripts.

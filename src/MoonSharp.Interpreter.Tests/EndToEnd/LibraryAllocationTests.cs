@@ -58,6 +58,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Budget("band", "local f = bit32.band\nreturn function(n) for i = 1, n do local x = f(255, 3) end end", NoAllocation);
 			Budget("os_clock", "local f = os.clock\nreturn function(n) for i = 1, n do local x = f() end end", NoAllocation);
 			Budget("rawequal", "local f = rawequal\nreturn function(n) for i = 1, n do local x = f(1, 2) end end", NoAllocation);
+			Budget("random", "local f = math.random\nreturn function(n) for i = 1, n do local x = f() end end", NoAllocation);
+			Budget("random_range", "local f = math.random\nreturn function(n) for i = 1, n do local x = f(1, 100) end end", NoAllocation);
+			// A new System.Random with its wrapper and userdata, 424 bytes, before.
+			Budget("randomseed", "local f = math.randomseed\nreturn function(n) for i = 1, n do f(1) end end", NoAllocation);
 		}
 
 		[Test]

@@ -82,15 +82,12 @@ namespace MoonSharp.Interpreter.CoreLib
 				}
 				catch (ScriptRuntimeException ex)
 				{
-					executionContext.PerformMessageDecorationBeforeUnwind(handlerBeforeUnwind, ex);
-					return DynValue.NewTupleNested(DynValue.False, DynValue.NewString(ex.DecoratedMessage));
+					return ErrorResult(executionContext, handlerBeforeUnwind, ex);
 				}
 				catch (SyntaxErrorException ex)
 				{
 					// A compile error raised while running (require of a broken module) is an error like any other.
-					var rex = new ScriptRuntimeException(ex.DecoratedMessage ?? ex.Message);
-					executionContext.PerformMessageDecorationBeforeUnwind(handlerBeforeUnwind, rex);
-					return DynValue.NewTupleNested(DynValue.False, DynValue.NewString(rex.DecoratedMessage));
+					return ErrorResult(executionContext, handlerBeforeUnwind, new ScriptRuntimeException(ex.DecoratedMessage ?? ex.Message));
 				}
 			}
 			else if (v.Type != DataType.Function)
@@ -108,6 +105,12 @@ namespace MoonSharp.Interpreter.CoreLib
 					ErrorHandlerBeforeUnwind = handlerBeforeUnwind
 				});
 			}
+		}
+
+		private static DynValue ErrorResult(ScriptExecutionContext executionContext, DynValue messageHandler, ScriptRuntimeException ex)
+		{
+			executionContext.PerformMessageDecorationBeforeUnwind(messageHandler, ex);
+			return DynValue.NewTupleNested(DynValue.False, ex.ErrorValue);
 		}
 
 		private static DynValue MakeReturnTuple(bool retstatus, CallbackArguments args)

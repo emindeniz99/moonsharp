@@ -197,7 +197,7 @@ namespace MoonSharp.Interpreter.CoreLib
 						}
 						catch (ScriptRuntimeException ex)
 						{
-							return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(ex.DecoratedMessage ?? ex.Message));
+							return DynValue.NewTuple(DynValue.Nil, ex.ErrorValue);
 						}
 
 						if (ret.IsNil())

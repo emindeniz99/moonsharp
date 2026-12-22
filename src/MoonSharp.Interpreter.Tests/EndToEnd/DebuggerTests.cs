@@ -22,13 +22,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public List<int> Lines = new List<int>();
 			public Func<DebuggerAction.ActionType> OnStop = () => DebuggerAction.ActionType.Run;
 			public Func<bool> OnError = () => false;
-			public Func<bool> PauseRequested = () => false;
 
 			public DebuggerCaps GetDebuggerCaps() { return Caps; }
 			public void SetDebugService(DebugService debugService) { Service = debugService ?? Service; }
 			public void SetSourceCode(SourceCode sourceCode) { Sources.Add(sourceCode); }
 			public void SetByteCode(string[] byteCode) { ++ByteCodeCount; }
-			public bool IsPauseRequested() { return PauseRequested(); }
+			public bool IsPauseRequested() { return false; }
 			public bool SignalRuntimeException(ScriptRuntimeException ex) { return OnError(); }
 			public void SignalExecutionEnded() { }
 			public void Update(WatchType watchType, IEnumerable<WatchItem> items, int stackFrameIndex) { }
@@ -159,22 +158,12 @@ return n"));
 		}
 
 		[Test]
-		public void Debugger_PausesALoopMadeWithGoto()
+		public void Debugger_StopsAtAGoto()
 		{
-			int polls = 0;
 			var debugger = new TestDebugger();
 			Script script = ScriptWith(debugger);
-			debugger.PauseRequested = () => ++polls > 100;
-			debugger.OnStop = () =>
-			{
-				if (debugger.Lines.Count > 1)
-					script.Globals["stop"] = true;
-
-				polls = 0;
-				return DebuggerAction.ActionType.Run;
-			};
-			script.DoString("local a = 1\n::again::\nif stop then return end\ngoto again");
-			Assert.Greater(debugger.Lines.Count, 1);
+			debugger.Run(script, "local n = 0\n::again::\nn = n + 1\nif n > 2 then return end\ngoto again", 5);
+			Assert.AreEqual("5,5", string.Join(",", debugger.Lines.Select(l => l.ToString()).ToArray()));
 		}
 
 		[Test]

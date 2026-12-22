@@ -278,8 +278,12 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     (or "b\n...: a") instead of "error in error handling". S. Call path.
     **Partly fixed** on `fix/lua52-conformance-batch-2` (2026-12-18): `xpcall(f, nil)` returns "error in
     error handling" when `f` fails (manual 4.8: "LUA_ERRERR: error while running the message handler"), so
-    "xpcall handler nil" of `errors.lua` matches (25 to 26 of 56) [C]. A handler that raises an error still
-    gives "b\n...: a": that text is built in `Processor.PerformMessageDecorationBeforeUnwind`. "xpcall no
+    "xpcall handler nil" of `errors.lua` matches (25 to 26 of 56) [C]. **Fixed** on `fix/xpcall-handler-error` (2026-12-18) for a handler that raises an error:
+    `Processor.PerformMessageDecorationBeforeUnwind` returns "error in error handling" where it joined the
+    handler's message and the original one, for the VM's `xpcall` of a Lua function and for the library's
+    `xpcall`. The expected line of "xpcall handler error" is `false "error in error handling"`
+    (`Lua52Differential/expected/errors.txt:28`) and two unit tests check it [C]. The differential runner
+    was not run after the fix, so `observed/errors.txt:28` keeps the old output [U]. "xpcall no
     handler" keeps its message ("function expected, got no value"; 5.2: "value expected"), which
     `TestMore/301-basic.t` expects.
 12. **`print` returns one value, `tostring` of a `__tostring` returning `nil` returns none, `__unm` gets

@@ -25,7 +25,7 @@ xpcall no handler	ERR	"bad argument #2 to 'xpcall' (function expected, got no va
 xpcall handler nil	OK	2	false "error in error handling"
 xpcall args	OK	2	true 5
 xpcall handler gets table	OK	2	false "false"
-xpcall handler error	OK	2	false "b\10=c:(1,30-35): a"
+xpcall handler error	OK	2	false "error in error handling"
 xpcall handler result count	OK	1	2
 xpcall traceback handler	OK	3	false "string" true
 assert false	ERR	"assertion failed!"

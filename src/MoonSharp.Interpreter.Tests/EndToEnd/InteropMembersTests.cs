@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using MoonSharp.Interpreter.Interop;
+using MoonSharp.Interpreter.Interop.BasicDescriptors;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -221,6 +223,128 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.IsTrue(s.DoString("a:Data('of a') return a:GetChild():Data('of b') == nil").Boolean);
 				// A callback the script keeps also keeps its data.
 				Assert.AreEqual("of a", s.DoString("local f = a.Data f('of a') return f()").String);
+			}
+		}
+
+		public enum Size { Small, Big }
+
+		public class Values
+		{
+			public const int Const = 12;
+			public static string Static = "static";
+			public int Int = 70000;
+			public long Long = long.MaxValue;
+			public ulong ULong = ulong.MaxValue;
+			public string Text = "text";
+			public string NoText = null;
+			public bool Flag = true;
+			public char Letter = 'x';
+			public int? Something = 5;
+			public int? NothingAtAll = null;
+			public Size Size = Size.Big;
+			public object Boxed = 1.5;
+			public DynValue Dyn = DynValue.NewString("dyn");
+			public DynValue NoDyn = null;
+			public Node Node = new Node();
+			public List<int> List = new List<int> { 1, 2 };
+			public Type Type = typeof(Values);
+			public Func<int, int> Function = x => x + 1;
+			public int IntProperty { get { return Int; } }
+			public string TextProperty { get { return Text; } }
+			public Node NodeProperty { get { return Node; } }
+			public int Failing { get { throw new InvalidOperationException("getter"); } }
+			public int WriteOnly { set { } }
+		}
+
+		static string DescribeRead(Func<DynValue> read)
+		{
+			try
+			{
+				DynValue v = read();
+				return v.Type + " " + (v.Type == DataType.UserData ? v.UserData.Object + " " + v.UserData.Descriptor.Name : v.Type == DataType.ClrFunction || v.Type == DataType.Table ? "" : v.ToString());
+			}
+			catch (Exception ex)
+			{
+				return ex.GetType().Name + " " + ex.Message;
+			}
+		}
+
+		static void CompareReadsWithGetValue(Script s, Values values)
+		{
+			var descriptor = (StandardUserDataDescriptor)UserData.GetDescriptorForType<Values>(false);
+			int compared = 0;
+
+			foreach (var member in typeof(Values).GetMembers())
+			{
+				if (!(member is System.Reflection.FieldInfo) && !(member is System.Reflection.PropertyInfo))
+					continue;
+
+				string name = member.Name;
+				string general = DescribeRead(() => descriptor.FindMember(name).GetValue(s, values));
+				Assert.AreEqual(general, DescribeRead(() => s.DoString("return o." + name)), name);
+				compared++;
+			}
+
+			Assert.AreEqual(24, compared);
+		}
+
+		// A field or property read in Lua does not go through IMemberDescriptor.GetValue, but gives its value.
+		[Test]
+		public void Interop_Members_ReadsGiveWhatGetValueGives()
+		{
+			Type[] types = { typeof(Values), typeof(Node), typeof(Size) };
+
+			foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized })
+			{
+				using (new RegistrySnapshot(types))
+				{
+					UserData.RegisterType<Values>(mode);
+					UserData.RegisterType<Node>(mode);
+					UserData.RegisterType<Size>(mode);
+
+					Script s = new Script();
+					Values values = new Values();
+					s.Globals["o"] = values;
+					CompareReadsWithGetValue(s, values);
+					s.Options.ExactInt64Interop = true;
+					CompareReadsWithGetValue(s, values);
+
+					Script.GlobalOptions.CustomConverters.SetClrToScriptCustomConversion<string>((_, v) => DynValue.NewString("custom " + v));
+					Script.GlobalOptions.CustomConverters.SetClrToScriptCustomConversion<int>((_, v) => DynValue.NewString("int " + v));
+					try
+					{
+						CompareReadsWithGetValue(s, values);
+						Assert.AreEqual("custom text", s.DoString("return o.Text").String);
+					}
+					finally
+					{
+						Script.GlobalOptions.CustomConverters.SetClrToScriptCustomConversion(typeof(string), (Func<Script, object, DynValue>)null);
+						Script.GlobalOptions.CustomConverters.SetClrToScriptCustomConversion(typeof(int), (Func<Script, object, DynValue>)null);
+					}
+				}
+			}
+		}
+
+		sealed class DoublingProperty : PropertyMemberDescriptor, IMemberDescriptor
+		{
+			public DoublingProperty() : base(typeof(Values).GetProperty("IntProperty"), InteropAccessMode.Reflection) { }
+
+			DynValue IMemberDescriptor.GetValue(Script script, object obj)
+			{
+				return DynValue.NewNumber(base.GetValue(script, obj).Number * 2);
+			}
+		}
+
+		[Test]
+		public void Interop_Members_ASubclassKeepsItsOwnGetValue()
+		{
+			using (new RegistrySnapshot(typeof(Values)))
+			{
+				UserData.RegisterType<Values>();
+				((StandardUserDataDescriptor)UserData.GetDescriptorForType<Values>(false)).AddMember("Doubled", new DoublingProperty());
+				Script s = new Script();
+				s.Globals["o"] = new Values();
+				Assert.AreEqual(140000, s.DoString("return o.Doubled").Number);
 			}
 		}
 	}

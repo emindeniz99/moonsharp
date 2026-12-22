@@ -5,6 +5,7 @@ using System.Runtime.ExceptionServices;
 using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.Diagnostics;
+using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
 using MoonSharp.Interpreter.Interop.Converters;
 
@@ -13,7 +14,7 @@ namespace MoonSharp.Interpreter.Interop
 	/// <summary>
 	/// Class providing easier marshalling of CLR properties
 	/// </summary>
-	public class PropertyMemberDescriptor : IMemberDescriptor, IOptimizableDescriptor,
+	public class PropertyMemberDescriptor : IValueMemberDescriptor, IOptimizableDescriptor,
 		IWireableDescriptor
 	{
 		/// <summary>
@@ -145,6 +146,18 @@ namespace MoonSharp.Interpreter.Interop
 		/// <returns></returns>
 		public DynValue GetValue(Script script, object obj)
 		{
+			return ClrToScriptConversions.ObjectToDynValue(script, Read(obj));
+		}
+
+		bool IValueMemberDescriptor.TryGetLuaValue(Script script, object obj, out LuaValue value)
+		{
+			bool exact = GetType() == typeof(PropertyMemberDescriptor);
+			value = exact ? ClrToScriptConversions.ObjectToLuaValue(script, Read(obj)) : LuaValue.Nil;
+			return exact;
+		}
+
+		private object Read(object obj)
+		{
 			this.CheckAccess(MemberDescriptorAccess.CanRead, obj);
 
 			if (m_Getter == null)
@@ -153,14 +166,10 @@ namespace MoonSharp.Interpreter.Interop
 			if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedGetter == null)
 				OptimizeGetter();
 
-			object result = null;
-
 			if (m_OptimizedGetter != null)
-				result = m_OptimizedGetter(obj);
+				return m_OptimizedGetter(obj);
 			else
-				result = m_Getter.InvokeUnwrapped(IsStatic ? null : obj, null); // convoluted workaround for --full-aot Mono execution
-
-			return ClrToScriptConversions.ObjectToDynValue(script, result);
+				return m_Getter.InvokeUnwrapped(IsStatic ? null : obj, null); // convoluted workaround for --full-aot Mono execution
 		}
 
 		internal void OptimizeGetter()

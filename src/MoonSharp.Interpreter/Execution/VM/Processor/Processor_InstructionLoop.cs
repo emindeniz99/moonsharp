@@ -2279,11 +2279,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 					DynValue index = i.Value ?? originalIdx.ToDynValue();
 
 					var dispatching = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
-					var v = (dispatching != null)
-						? dispatching.IndexUserData(this.GetScript(), ud, index, isNameIndex)
-						: ud.Descriptor.Index(this.GetScript(), ud.Object, index, isNameIndex);
+					LuaValue v = default(LuaValue);
+					bool found;
 
-					if (v == null)
+					if (dispatching != null)
+					{
+						found = dispatching.IndexUserData(this.GetScript(), ud, index, isNameIndex, out v);
+					}
+					else
+					{
+						DynValue d = ud.Descriptor.Index(this.GetScript(), ud.Object, index, isNameIndex);
+						found = d != null;
+
+						if (found)
+							v = d.ToLuaValue();
+					}
+
+					if (!found)
 					{
 						throw ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String);
 					}

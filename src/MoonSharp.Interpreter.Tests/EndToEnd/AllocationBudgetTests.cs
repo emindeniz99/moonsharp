@@ -580,10 +580,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Script script = new Script();
 				script.Globals["obj"] = new Calc();
 				// Userdata methods read their arguments in place through a reused context and view (424 bytes
-				// before): no argument array, argument object or DynValue for obj. Left: reflection's boxes
-				// and the DynValue of the property read. The method's result goes to the VM without
-				// one (256 before), and i to the method (216 before).
-				AssertBudget("clr_interop_reflection", LuaLoop(script, "return function(n) local s = 0 for i = 1, n do s = s + obj:Add(i, 2) + obj.Value end return s end"), N, 136);
+				// before): no argument array, argument object or DynValue for obj. Left: reflection's boxes.
+				// Neither the method's result nor i nor the property read needs a DynValue (256 before).
+				AssertBudget("clr_interop_reflection", LuaLoop(script, "return function(n) local s = 0 for i = 1, n do s = s + obj:Add(i, 2) + obj.Value end return s end"), N, 96);
 			}
 			finally
 			{

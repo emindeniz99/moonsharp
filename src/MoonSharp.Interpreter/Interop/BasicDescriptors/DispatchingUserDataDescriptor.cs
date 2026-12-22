@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using MoonSharp.Interpreter.Compatibility;
+using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop.Converters;
 
 namespace MoonSharp.Interpreter.Interop.BasicDescriptors
@@ -372,38 +373,47 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		}
 
 		/// <summary>
-		/// Indexes a userdata by name. A method member read again from the same userdata, as every
-		/// <c>obj:Method()</c> does, returns the bound callback kept on the userdata instead of a new one.
+		/// Indexes a userdata by name; false when it has no such member. A method member read again from the same
+		/// userdata returns the bound callback kept on the userdata instead of a new one, and a field or
+		/// property gives its value without a <see cref="DynValue"/> where it can.
 		/// </summary>
-		internal DynValue IndexUserData(Script script, UserData ud, DynValue index, bool isDirectIndexing)
+		internal bool IndexUserData(Script script, UserData ud, DynValue index, bool isDirectIndexing, out LuaValue result)
 		{
-			if (!isDirectIndexing || index.Type != DataType.String || !IsPlain(PLAIN_INDEX))
-				return Index(script, ud.Object, index, isDirectIndexing);
+			DynValue v = null;
 
-			string name = index.String;
-			int version = m_MembersVersion;
-			DynValue v = ud.FindBoundMember(script, name, version);
-
-			if (v != null)
-				return v;
-
-			IMemberDescriptor desc = FindMemberFuzzy(name);
-
-			// Not a member under any spelling: the slow path also looks for extension methods.
-			if (desc == null)
-				return Index(script, ud.Object, index, isDirectIndexing);
-
-			v = desc.GetValue(script, ud.Object);
-
-			// Binding an overload set to an object has no side effect and gives an equivalent callable
-			// every time; overloads and extension methods are resolved when it is called.
-			if (v != null && desc.GetType() == typeof(OverloadedMethodMemberDescriptor))
+			if (isDirectIndexing && index.Type == DataType.String && IsPlain(PLAIN_INDEX))
 			{
-				v = v.AsReadOnly();
-				ud.StoreBoundMember(script, name, version, v);
+				string name = index.String;
+				int version = m_MembersVersion;
+				v = ud.FindBoundMember(script, name, version);
+
+				if (v == null)
+				{
+					IMemberDescriptor desc = FindMemberFuzzy(name);
+					IValueMemberDescriptor field = desc as IValueMemberDescriptor;
+
+					if (field != null && field.TryGetLuaValue(script, ud.Object, out result))
+						return true;
+
+					if (desc != null)
+						v = desc.GetValue(script, ud.Object);
+
+					// Binding an overload set to an object has no side effect and gives an equivalent callable
+					// every time; overloads and extension methods are resolved when it is called.
+					if (v != null && desc.GetType() == typeof(OverloadedMethodMemberDescriptor))
+					{
+						v = v.AsReadOnly();
+						ud.StoreBoundMember(script, name, version, v);
+					}
+				}
 			}
 
-			return v ?? Index(script, ud.Object, index, isDirectIndexing);
+			// Not a member under any spelling: the slow path also looks for extension methods.
+			if (v == null)
+				v = Index(script, ud.Object, index, isDirectIndexing);
+
+			result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
+			return v != null;
 		}
 
 		private IMemberDescriptor FindMemberFuzzy(string name)

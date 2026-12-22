@@ -76,6 +76,7 @@ stage_vscode_debugger_package() {
   mkdir -p "$DEBUG_OUT_DIR/Runtime"
 
   upm_rsync_filtered "$DEBUG_SRC_DIR" "$DEBUG_OUT_DIR/Runtime"
+  cp "$DEBUG_SRC_DIR/ILLink.Descriptors.xml" "$DEBUG_OUT_DIR/Runtime/link.xml"
 
   cat > "$DEBUG_OUT_DIR/package.json" <<JSON
 {

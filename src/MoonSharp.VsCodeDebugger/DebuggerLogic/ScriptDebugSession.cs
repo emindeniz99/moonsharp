@@ -4,300 +4,254 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using MoonSharp.Interpreter;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.VsCodeDebugger.SDK;
+using Thread = MoonSharp.VsCodeDebugger.SDK.Thread;
 
 namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 {
+	/// <summary>
+	/// Answers the requests of a client. A thread of the protocol is a script: each stops and runs on its own.
+	/// </summary>
 	internal class ScriptDebugSession : DebugSession
 	{
-		const int SCOPE_GLOBAL = 0;
-		const int SCOPE_SELF = 1;
-		const int SCOPE_LOCAL = 2;
-		const int SCOPE_CLOSURE = 3;
-
-		const int SOURCE_REFERENCE_SOURCE_MASK = 0xFFFF;
-		const int SOURCE_REFERENCE_THREAD_OFFSET = 16;
-		const int SOURCE_REFERENCE_THREAD_MASK = 0x7FFF0000;
-
-		const int STACK_FRAME_LEVEL_MASK = 0xFFF;
-		const int STACK_FRAME_THREAD_OFFSET = 12;
-		const int STACK_FRAME_THREAD_MASK = 0x7FFFF000;
-
-		const int STOP_REASON_PAUSED = 0;
-		const int STOP_REASON_STEP = 1;
-		const int STOP_REASON_BREAKPOINT = 2;
-		const int STOP_REASON_EXCEPTION = 3;
-
-		readonly object m_Lock = new object();
-		readonly object m_SendLock = new object();
-		readonly Dictionary<int, ThreadState> m_ThreadsById = new Dictionary<int, ThreadState>();
-		readonly Dictionary<Script, int> m_ThreadIdByScript = new Dictionary<Script, int>();
-		readonly Dictionary<int, VariableReferenceState> m_VariableReferencesById = new Dictionary<int, VariableReferenceState>();
-
-		string m_ClientBasePath;
+		readonly Dictionary<int, AsyncDebugger> m_Debuggers = new Dictionary<int, AsyncDebugger>();
 		int m_NextThreadId = 1;
-		int m_NextVariableReferenceId = 1;
-		int m_SelectedThreadId = -1;
+
+		// What follows belongs to the connected client: OnConnected resets it.
+		readonly Dictionary<string, List<SourceBreakpoint>> m_Breakpoints = new Dictionary<string, List<SourceBreakpoint>>();
+		readonly Dictionary<int, Reference> m_References = new Dictionary<int, Reference>();
+		readonly List<LoadedSource> m_SentSources = new List<LoadedSource>();
+		bool m_Attached;
+		string m_ClientBasePath;
+		int m_NextId = 1;
+		int m_SelectedThreadId;
 		bool m_NotifyExecutionEnd;
 
-		public string Name => "Multi-Script";
+		/// <summary>
+		/// The one lock of the session and its debuggers. Held while a request is answered; a thread that waits
+		/// for another one waits with Monitor.Wait, which releases it.
+		/// </summary>
+		public object Sync { get; } = new object();
 
-		internal ScriptDebugSession(int port, MoonSharpVsCodeDebugServer server)
-		{
-			_ = port;
-			_ = server;
-		}
+		/// <summary>True after configurationDone: the client has sent its breakpoints.</summary>
+		public bool IsConfigured { get; private set; }
+		public bool StopOnEntry { get; private set; }
+		public bool StopOnAllErrors { get; private set; }
+		public bool StopOnUncaughtErrors { get; private set; }
 
-		protected override void SendMessage(ProtocolMessage message)
-		{
-			lock (m_SendLock)
-			{
-				base.SendMessage(message);
-			}
-		}
-
-		void SendTerminateEvent(bool restart)
-		{
-			SendEvent(new TerminatedEvent(restart ? new {} : null));
-		}
-
-		public int? SelectedDebuggerId
-		{
-			get
-			{
-				lock (m_Lock)
-				{
-					return m_SelectedThreadId > 0 ? m_SelectedThreadId : (int?) null;
-				}
-			}
-		}
-
-		public Script SelectedScript
-		{
-			get
-			{
-				lock (m_Lock)
-				{
-					return m_ThreadsById.TryGetValue(m_SelectedThreadId, out var threadState) ? threadState.Debugger?.Script : null;
-				}
-			}
-		}
+		// ---- called by the host --------------------------------------------------------------------------
 
 		public bool HasScript(Script script)
 		{
-			lock (m_Lock)
-			{
-				return script != null && m_ThreadIdByScript.ContainsKey(script);
-			}
+			lock (Sync)
+				return FindDebugger(script) != null;
 		}
 
-		public IEnumerable<KeyValuePair<int, string>> GetAttachedDebuggersByIdAndName()
+		public List<KeyValuePair<int, string>> GetAttachedDebuggersByIdAndName()
 		{
-			lock (m_Lock)
-			{
-				return m_ThreadsById
-					.OrderBy(p => p.Key)
-					.Select(p => new KeyValuePair<int, string>(p.Key, p.Value.Debugger?.Name ?? p.Value.Name))
-					.ToList();
-			}
+			lock (Sync)
+				return DebuggersInOrder().Select(d => new KeyValuePair<int, string>(d.ThreadId, d.Name)).ToList();
 		}
 
-		public bool SelectDebugger(int? threadId)
+		public AsyncDebugger FindDebugger(Script script)
 		{
-			lock (m_Lock)
-			{
-				if (threadId == null)
-				{
-					m_SelectedThreadId = m_ThreadsById.Keys.OrderBy(id => id).FirstOrDefault();
-					return true;
-				}
-
-				if (!m_ThreadsById.ContainsKey(threadId.Value))
-				{
-					return false;
-				}
-
-				m_SelectedThreadId = threadId.Value;
-				return true;
-			}
+			lock (Sync)
+				return m_Debuggers.Values.FirstOrDefault(d => d.Script == script);
 		}
 
-		public bool TryGetThreadIdForScript(Script script, out int threadId)
+		public void AddDebugger(AsyncDebugger debugger)
 		{
-			lock (m_Lock)
+			lock (Sync)
 			{
-				return m_ThreadIdByScript.TryGetValue(script, out threadId);
-			}
-		}
-
-		public bool TryGetDebugger(int threadId, out AsyncDebugger debugger)
-		{
-			lock (m_Lock)
-			{
-				if (m_ThreadsById.TryGetValue(threadId, out var state))
-				{
-					debugger = state.Debugger;
-					return debugger != null;
-				}
-			}
-
-			debugger = null;
-			return false;
-		}
-
-		public int AddDebugger(AsyncDebugger debugger)
-		{
-			if (debugger == null || debugger.Script == null)
-			{
-				throw new ArgumentException("Cannot attach null debugger or script.");
-			}
-
-			lock (m_Lock)
-			{
-				if (m_ThreadIdByScript.ContainsKey(debugger.Script))
-				{
-					throw new ArgumentException("Script already attached to this debug server.");
-				}
-
 				int threadId = m_NextThreadId++;
-				var state = new ThreadState(threadId, debugger, new DebuggerClientProxy(this, threadId));
-				m_ThreadsById[threadId] = state;
-				m_ThreadIdByScript[debugger.Script] = threadId;
+				AddDebugger(debugger, threadId);
 
-				if (m_SelectedThreadId <= 0)
-				{
-					m_SelectedThreadId = threadId;
-				}
-
-				debugger.Script.AttachDebugger(debugger);
-				if (ClientConnected)
-				{
-					debugger.PauseRequested = true;
-					debugger.Client = state.ClientProxy;
+				if (m_Attached)
 					SendEvent(new ThreadEvent("started", threadId));
-				}
-
-				return threadId;
 			}
 		}
 
-		public bool ReplaceDebugger(Script previousScript, AsyncDebugger debugger)
+		public void ReplaceDebugger(AsyncDebugger previous, AsyncDebugger debugger)
 		{
-			if (previousScript == null)
+			lock (Sync)
 			{
-				return false;
-			}
-
-			lock (m_Lock)
-			{
-				if (!m_ThreadIdByScript.TryGetValue(previousScript, out var threadId) || !m_ThreadsById.TryGetValue(threadId, out var state))
-				{
-					return false;
-				}
-
-				state.Debugger?.Script?.DetachDebugger();
-				state.Debugger.Client = null;
-				m_ThreadIdByScript.Remove(previousScript);
-				ClearVariableReferencesForThread(state);
-
-				if (debugger == null || debugger.Script == null)
-				{
-					m_ThreadsById.Remove(threadId);
-					if (m_SelectedThreadId == threadId)
-					{
-						m_SelectedThreadId = m_ThreadsById.Keys.OrderBy(id => id).FirstOrDefault();
-					}
-
-					SendEvent(new ThreadEvent("exited", threadId));
-					return true;
-				}
-
-				if (m_ThreadIdByScript.ContainsKey(debugger.Script))
-				{
+				if (FindDebugger(debugger.Script) != null)
 					throw new ArgumentException("Replacement script already attached to this debug server.");
-				}
 
-				state.Debugger = debugger;
-				state.Name = debugger.Name;
-				state.RuntimeException = null;
-				state.StopReason = STOP_REASON_PAUSED;
-				state.PendingStackFrame = -1;
-				state.CurrentStackFrame = -1;
-				state.CurrentCallStack.Clear();
-				state.LocalScope.Reset();
-				state.ClosureScope.Reset();
-
-				m_ThreadIdByScript[debugger.Script] = threadId;
-
-				debugger.Script.AttachDebugger(debugger);
-				if (ClientConnected)
-				{
-					debugger.PauseRequested = true;
-					debugger.Client = state.ClientProxy;
-				}
-
-				return true;
+				RemoveDebugger(previous);
+				AddDebugger(debugger, previous.ThreadId);
 			}
 		}
 
 		public bool RemoveDebugger(Script script)
 		{
-			lock (m_Lock)
+			lock (Sync)
 			{
-				if (!m_ThreadIdByScript.TryGetValue(script, out var threadId) || !m_ThreadsById.TryGetValue(threadId, out var state))
-				{
+				AsyncDebugger debugger = FindDebugger(script);
+
+				if (debugger == null)
 					return false;
-				}
 
-				state.Debugger.Client = null;
-				state.Debugger.Script.DetachDebugger();
-				ClearVariableReferencesForThread(state);
-				m_ThreadIdByScript.Remove(script);
-				m_ThreadsById.Remove(threadId);
-
-				if (m_SelectedThreadId == threadId)
-				{
-					m_SelectedThreadId = m_ThreadsById.Keys.OrderBy(id => id).FirstOrDefault();
-				}
-
-				SendEvent(new ThreadEvent("exited", threadId));
+				RemoveDebugger(debugger);
+				SendEvent(new ThreadEvent("exited", debugger.ThreadId));
 				return true;
 			}
 		}
 
 		public bool RequestPause(Script script)
 		{
-			if (script == null)
+			lock (Sync)
 			{
-				return false;
+				AsyncDebugger debugger = FindDebugger(script);
+				debugger?.RequestPause();
+				return debugger != null;
 			}
+		}
 
-			lock (m_Lock)
+		public void Terminate()
+		{
+			lock (Sync)
 			{
-				if (!m_ThreadIdByScript.TryGetValue(script, out var threadId) || !m_ThreadsById.TryGetValue(threadId, out var state))
+				foreach (AsyncDebugger debugger in m_Debuggers.Values.ToList())
+					RemoveDebugger(debugger);
+
+				SendEvent(new TerminatedEvent());
+				Stop();
+			}
+		}
+
+		void AddDebugger(AsyncDebugger debugger, int threadId)
+		{
+			m_Debuggers[threadId] = debugger;
+
+			if (m_Attached)
+				debugger.Connect();
+
+			debugger.Attach(this, threadId);
+		}
+
+		void RemoveDebugger(AsyncDebugger debugger)
+		{
+			debugger.Detach();
+			ClearReferences(debugger);
+			m_Debuggers.Remove(debugger.ThreadId);
+
+			foreach (SourceBreakpoint breakpoint in m_Breakpoints.Values.SelectMany(b => b))
+				breakpoint.RemovePlaces(debugger);
+		}
+
+		// ---- called on the threads of the scripts, with the lock held ------------------------------------
+
+		public void OnStopped(AsyncDebugger debugger, string reason)
+		{
+			string description = reason == "exception" ? "Paused on exception" : reason == "breakpoint" ? "Paused on breakpoint" : "Paused";
+			m_SelectedThreadId = debugger.ThreadId;
+			SendEvent(new StoppedEvent(debugger.ThreadId, reason, description, debugger.Error?.Message));
+		}
+
+		public bool IsBreakpointHit(AsyncDebugger debugger, SourceRef line)
+		{
+			bool hit = false;
+
+			foreach (SourceBreakpoint breakpoint in m_Breakpoints.Values.SelectMany(b => b))
+				hit |= breakpoint.IsHit(debugger, line.SourceIdx, line.FromLine, Print);
+
+			return hit;
+		}
+
+		public void OnSourceLoaded(AsyncDebugger debugger, LoadedSource source)
+		{
+			source.Resolve(m_ClientBasePath);
+
+			if (source.Name != source.Code.Name)
+				SendText("[{0}] Loaded source '{1}' -> '{2}'", debugger.Name, source.Code.Name, source.Name);
+			else
+				SendText("[{0}] Loaded source '{1}'", debugger.Name, source.Name);
+
+			foreach (List<SourceBreakpoint> breakpoints in m_Breakpoints.Where(b => source.HasPath(b.Key)).Select(b => b.Value))
+			{
+				List<Breakpoint> before = breakpoints.Select(Describe).ToList();
+				PlaceBreakpoints(debugger, source, breakpoints);
+
+				for (int i = 0; i < before.Count; i++)
 				{
-					return false;
-				}
+					Breakpoint now = Describe(breakpoints[i]);
 
-				state.StopReason = STOP_REASON_PAUSED;
-				state.Debugger.PauseRequested = true;
-				return true;
+					if (now.verified != before[i].verified || now.line != before[i].line || now.message != before[i].message)
+						SendEvent(new BreakpointEvent("changed", now));
+				}
 			}
+		}
+
+		public void OnExecutionEnded(AsyncDebugger debugger)
+		{
+			if (m_NotifyExecutionEnd)
+				SendText("[{0}] Execution ended.", debugger.Name);
+		}
+
+		// ---- the connection ------------------------------------------------------------------------------
+
+		protected override void OnConnected()
+		{
+			base.OnConnected();
+
+			lock (Sync)
+			{
+				m_ClientBasePath = null;
+				m_SelectedThreadId = 0;
+				m_NotifyExecutionEnd = false;
+				IsConfigured = false;
+				StopOnEntry = true;
+				StopOnAllErrors = false;
+				StopOnUncaughtErrors = true;
+			}
+		}
+
+		// Also when the client vanishes without a disconnect request.
+		protected override void OnDisconnected()
+		{
+			lock (Sync)
+				ReleaseScripts();
+		}
+
+		void ReleaseScripts()
+		{
+			m_Attached = false;
+			m_Breakpoints.Clear();
+			m_References.Clear();
+			m_SentSources.Clear();
+
+			foreach (AsyncDebugger debugger in m_Debuggers.Values)
+				debugger.Disconnect();
+		}
+
+		protected override void DispatchRequest(string command, Table args, Response response)
+		{
+			lock (Sync)
+				base.DispatchRequest(command, args, response);
 		}
 
 		public override void Initialize(Response response, Table args)
 		{
 			SendResponse(response, new Capabilities(
-				true,
-				false,
-				true,
-				true,
-				new object[0],
-				true,
-				true,
-				true
+				supportsConfigurationDoneRequest: true,
+				supportsFunctionBreakpoints: false,
+				supportsConditionalBreakpoints: true,
+				supportsEvaluateForHovers: true,
+				exceptionBreakpointFilters: new object[]
+				{
+					new { filter = "all", label = "All errors", @default = false },
+					new { filter = "uncaught", label = "Uncaught errors", @default = true },
+				},
+				supportsExceptionInfoRequest: true,
+				supportsDelayedStackTraceLoading: true,
+				supportsSourceRequest: true,
+				supportsHitConditionalBreakpoints: true,
+				supportsLogPoints: true,
+				supportsSetVariable: true
 			));
 
 #if DOTNET_CORE
@@ -315,759 +269,372 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 			SendText("Debugging multiple Lua scripts via DAP threads.");
 			SendText("Type '!help' in the Debug Console for available commands.");
 
-			lock (m_Lock)
+		}
+
+		public override void Launch(Response response, Table arguments)
+		{
+			Attach(response, arguments);
+		}
+
+		public override void Attach(Response response, Table arguments)
+		{
+			m_ClientBasePath = ConvertClientPathToDebugger(getString(arguments, "path"));
+
+			// VS Code sends the open file when it has no folder.
+			if (File.Exists(m_ClientBasePath))
+				m_ClientBasePath = Path.GetDirectoryName(m_ClientBasePath);
+
+			StopOnEntry = arguments.Get("stopOnEntry").Type != DataType.Boolean || arguments.Get("stopOnEntry").Boolean;
+			m_Attached = true;
+			SendResponse(response);
+
+			foreach (AsyncDebugger debugger in DebuggersInOrder())
 			{
-				foreach (var state in m_ThreadsById.Values)
-				{
-					state.Debugger.Client = state.ClientProxy;
-				}
+				debugger.Connect();
+
+				foreach (LoadedSource source in debugger.Sources)
+					OnSourceLoaded(debugger, source);
 			}
 
 			SendEvent(new InitializedEvent());
 		}
 
-		public override void Launch(Response response, Table arguments)
-		{
-			SendResponse(response);
-		}
-
-		public override void Attach(Response response, Table arguments)
-		{
-			m_ClientBasePath = arguments?["path"]?.ToString();
-			SendResponse(response);
-		}
-
 		public override void Disconnect(Response response, Table arguments)
 		{
-			lock (m_Lock)
-			{
-				foreach (var state in m_ThreadsById.Values)
-				{
-					state.Debugger.Client = null;
-					ClearVariableReferencesForThread(state);
-				}
-			}
-
+			ReleaseScripts();
+			Stop(); // before the response: the client may connect again as soon as it has it
 			SendResponse(response);
 		}
 
 		public override void ConfigurationDone(Response response, Table arguments)
 		{
-			lock (m_Lock)
-			{
-				foreach (var state in m_ThreadsById.Values)
-				{
-					state.Debugger.QueueAction(new DebuggerAction { Action = DebuggerAction.ActionType.Run });
-				}
-			}
-
+			IsConfigured = true;
+			Monitor.PulseAll(Sync);
 			SendResponse(response);
 		}
 
+		// ---- running -------------------------------------------------------------------------------------
+
 		public override void Continue(Response response, Table arguments)
 		{
-			int requestedThreadId = getInt(arguments, "threadId", 0);
-
-			lock (m_Lock)
+			if (getInt(arguments, "threadId", 0) > 0)
 			{
-				if (requestedThreadId > 0)
-				{
-					if (!m_ThreadsById.TryGetValue(requestedThreadId, out var state))
-					{
-						SendErrorResponse(response, 1, "Unknown thread");
-						return;
-					}
-
-					ClearVariableReferencesForThread(state);
-					state.StopReason = STOP_REASON_BREAKPOINT;
-					state.Debugger.QueueAction(new DebuggerAction { Action = DebuggerAction.ActionType.Run });
-				}
-				else
-				{
-					foreach (var state in m_ThreadsById.Values)
-					{
-						ClearVariableReferencesForThread(state);
-						state.StopReason = STOP_REASON_BREAKPOINT;
-						state.Debugger.QueueAction(new DebuggerAction { Action = DebuggerAction.ActionType.Run });
-					}
-				}
+				Resume(response, arguments, DebuggerAction.ActionType.Run, new ContinueResponseBody(false));
+				return;
 			}
 
-			SendResponse(response);
+			foreach (AsyncDebugger debugger in m_Debuggers.Values.Where(d => d.IsStopped))
+				Resume(debugger, DebuggerAction.ActionType.Run);
+
+			SendResponse(response, new ContinueResponseBody(true));
 		}
 
 		public override void Next(Response response, Table arguments)
 		{
-			if (!TryGetThreadState(arguments, out var state))
-			{
-				SendErrorResponse(response, 1, "Unknown thread");
-				return;
-			}
-
-			ClearVariableReferencesForThread(state);
-			state.StopReason = STOP_REASON_STEP;
-			state.Debugger.QueueAction(new DebuggerAction { Action = DebuggerAction.ActionType.StepOver });
-			SendResponse(response);
+			Resume(response, arguments, DebuggerAction.ActionType.StepOver);
 		}
 
 		public override void StepIn(Response response, Table arguments)
 		{
-			if (!TryGetThreadState(arguments, out var state))
-			{
-				SendErrorResponse(response, 1, "Unknown thread");
-				return;
-			}
-
-			ClearVariableReferencesForThread(state);
-			state.StopReason = STOP_REASON_STEP;
-			state.Debugger.QueueAction(new DebuggerAction { Action = DebuggerAction.ActionType.StepIn });
-			SendResponse(response);
+			Resume(response, arguments, DebuggerAction.ActionType.StepIn);
 		}
 
 		public override void StepOut(Response response, Table arguments)
 		{
-			if (!TryGetThreadState(arguments, out var state))
-			{
-				SendErrorResponse(response, 1, "Unknown thread");
-				return;
-			}
+			Resume(response, arguments, DebuggerAction.ActionType.StepOut);
+		}
 
-			ClearVariableReferencesForThread(state);
-			state.StopReason = STOP_REASON_STEP;
-			state.Debugger.QueueAction(new DebuggerAction { Action = DebuggerAction.ActionType.StepOut });
-			SendResponse(response);
+		void Resume(Response response, Table arguments, DebuggerAction.ActionType action, ResponseBody body = null)
+		{
+			Resume(GetStoppedDebugger(arguments), action);
+			// The script goes on when the lock is released, so the client gets this before the next stop.
+			SendResponse(response, body);
+		}
+
+		void Resume(AsyncDebugger debugger, DebuggerAction.ActionType action)
+		{
+			ClearReferences(debugger);
+			debugger.Resume(action);
 		}
 
 		public override void Pause(Response response, Table arguments)
 		{
-			int requestedThreadId = getInt(arguments, "threadId", 0);
-
-			lock (m_Lock)
+			if (getInt(arguments, "threadId", 0) > 0)
 			{
-				if (requestedThreadId > 0)
-				{
-					if (!m_ThreadsById.TryGetValue(requestedThreadId, out var state))
-					{
-						SendErrorResponse(response, 1, "Unknown thread");
-						return;
-					}
-
-					state.StopReason = STOP_REASON_PAUSED;
-					state.Debugger.PauseRequested = true;
-				}
-				else
-				{
-					foreach (var state in m_ThreadsById.Values)
-					{
-						state.StopReason = STOP_REASON_PAUSED;
-						state.Debugger.PauseRequested = true;
-					}
-				}
+				GetDebugger(arguments).RequestPause();
+			}
+			else
+			{
+				foreach (AsyncDebugger debugger in m_Debuggers.Values)
+					debugger.RequestPause();
 			}
 
 			SendResponse(response);
 			SendText("Pause pending -- will pause at first script statement.");
 		}
 
-		public override void Source(Response response, Table arguments)
-		{
-			int sourceReference = getInt(arguments, "sourceReference", 0);
-
-			if (sourceReference <= 0)
-			{
-				var sourceArgs = arguments.Get("source").Table;
-
-				if (sourceArgs != null)
-				{
-					sourceReference = getInt(sourceArgs, "sourceReference", 0);
-				}
-			}
-
-			if (sourceReference <= 0)
-			{
-				SendErrorResponse(response, 3010, "source: property 'sourceReference' is empty or malformed", null, false, true);
-				return;
-			}
-
-			DecodeSourceReference(sourceReference, out var threadId, out var sourceId);
-
-			ThreadState state;
-
-			lock (m_Lock)
-			{
-				m_ThreadsById.TryGetValue(threadId, out state);
-			}
-
-			SourceCode source = state?.Debugger?.GetSource(sourceId);
-
-			if (source == null)
-			{
-				SendErrorResponse(response, 1020, "No source available");
-				return;
-			}
-
-			SendResponse(response, new SourceResponseBody(source.Code ?? string.Empty, "text/x-lua"));
-		}
-
 		public override void Threads(Response response, Table arguments)
 		{
-			var threads = new List<Thread>();
+			SendResponse(response, new ThreadsResponseBody(DebuggersInOrder().Select(d => new Thread(d.ThreadId, d.Name)).ToList()));
+		}
 
-			lock (m_Lock)
+		// ---- breakpoints ---------------------------------------------------------------------------------
+
+		public override void SetExceptionBreakpoints(Response response, Table arguments)
+		{
+			List<string> filters = arguments.Get("filters").Table?.Values.Select(v => v.String).ToList() ?? new List<string>();
+			StopOnAllErrors = filters.Contains("all");
+			StopOnUncaughtErrors = filters.Contains("uncaught");
+			SendResponse(response);
+		}
+
+		public override void SetBreakpoints(Response response, Table args)
+		{
+			Table source = args.Get("source").Table ?? new Table(null);
+			string path = GetSentSource(source)?.Path ?? ConvertClientPathToDebugger(getString(source, "path"));
+
+			if (path == null)
+				throw new ArgumentException("the source has no path");
+
+			// All breakpoints of a file come in one request.
+			foreach (string known in m_Breakpoints.Keys.Where(k => LoadedSource.IsSamePath(k, path)).ToList())
+				m_Breakpoints.Remove(known);
+
+			var breakpoints = new List<SourceBreakpoint>();
+			m_Breakpoints[path] = breakpoints;
+
+			foreach (DynValue requested in args.Get("breakpoints").Table?.Values ?? Enumerable.Empty<DynValue>())
 			{
-				foreach (var pair in m_ThreadsById.OrderBy(p => p.Key))
-				{
-					threads.Add(new Thread(pair.Key, pair.Value.Debugger?.Name ?? pair.Value.Name));
-				}
+				breakpoints.Add(new SourceBreakpoint(m_NextId++, ConvertClientLineToDebugger(getInt(requested.Table, "line", 0)),
+					getString(requested.Table, "condition"), getString(requested.Table, "hitCondition"), getString(requested.Table, "logMessage")));
 			}
 
-			SendResponse(response, new ThreadsResponseBody(threads));
+			foreach (AsyncDebugger debugger in m_Debuggers.Values)
+			{
+				foreach (LoadedSource loaded in debugger.Sources.Where(s => s.HasPath(path)))
+					PlaceBreakpoints(debugger, loaded, breakpoints);
+			}
+
+			SendResponse(response, new SetBreakpointsResponseBody(breakpoints.Select(Describe).ToList()));
 		}
+
+		static void PlaceBreakpoints(AsyncDebugger debugger, LoadedSource source, List<SourceBreakpoint> breakpoints)
+		{
+			List<int> lines = debugger.DebugService.GetBreakpointLines(source.Code);
+
+			foreach (SourceBreakpoint breakpoint in breakpoints)
+				breakpoint.AddPlace(debugger, source.Code.SourceID, lines);
+
+			debugger.SetBreakpointLines(source, breakpoints.SelectMany(b => b.LinesIn(debugger, source.Code.SourceID)));
+		}
+
+		Breakpoint Describe(SourceBreakpoint breakpoint)
+		{
+			return new Breakpoint(breakpoint.Id, breakpoint.Verified, ConvertDebuggerLineToClient(breakpoint.Line), breakpoint.Message);
+		}
+
+		// ---- the stopped script --------------------------------------------------------------------------
 
 		public override void StackTrace(Response response, Table args)
 		{
-			if (!TryGetThreadState(args, out var state))
-			{
-				SendResponse(response, new StackTraceResponseBody(new List<StackFrame>(), 0));
-				return;
-			}
-
-			var stack = state.Debugger.GetWatches(WatchType.CallStack);
-			var coroutine = state.Debugger.GetWatches(WatchType.Threads).LastOrDefault();
-
+			AsyncDebugger debugger = GetStoppedDebugger(args);
+			List<WatchItem> stack = debugger.CallStack;
+			WatchItem coroutine = debugger.Coroutines.LastOrDefault();
 			int startFrame = getInt(args, "startFrame", 0);
-			int maxLevels = getInt(args, "levels", stack.Count + 2);
+			int levels = getInt(args, "levels", 0);
+			int total = stack.Count + 2;
+			int end = levels > 0 ? Math.Min(startFrame + levels, total) : total;
+			var frames = new List<StackFrame>();
 
-			var stackFrames = new List<StackFrame>();
-			int stackMax = Math.Min(startFrame + maxLevels, stack.Count);
-
-			for (int level = startFrame; level < stackMax; level++)
+			for (int level = startFrame; level < end; level++)
 			{
-				WatchItem frame = stack[level];
-				SourceRef sourceRef = frame.Location ?? DefaultSourceRef;
-				int sourceIdx = sourceRef.SourceIdx;
-				string sourceFile = state.Debugger.GetSourceFile(sourceIdx);
-
-				// If the source path is relative and the client provided a base path, combine them
-				if (sourceFile != null && m_ClientBasePath != null && !Path.IsPathRooted(sourceFile))
+				if (level < stack.Count)
 				{
-					sourceFile = Path.Combine(m_ClientBasePath, sourceFile);
-				}
-
-				SourceCode sourceCode = state.Debugger.GetSource(sourceIdx);
-				bool sourceAvailable = !sourceRef.IsClrLocation && sourceCode != null;
-				int sourceReference = sourceAvailable ? EncodeSourceReference(state.ThreadId, sourceIdx) : 0;
-				string sourcePath = sourceRef.IsClrLocation ? "(native)" : (sourceFile != null ? ConvertDebuggerPathToClient(sourceFile) : null);
-				string sourceName = sourceRef.IsClrLocation
-					? sourcePath
-					: (!string.IsNullOrEmpty(sourcePath) ? Path.GetFileName(sourcePath) : sourceCode?.Name ?? "(source)");
-				string sourceHint = sourceRef.IsClrLocation ? SDK.Source.HINT_DEEMPHASIZE : (level == 0 ? SDK.Source.HINT_EMPHASIZE : SDK.Source.HINT_NORMAL);
-				var source = sourceAvailable ? new Source(sourceName, sourcePath, sourceReference, sourceHint) : null;
-				int frameId = EncodeStackFrameId(state.ThreadId, level);
-				string stackHint = sourceRef.IsClrLocation ? StackFrame.HINT_LABEL : (sourceFile != null ? StackFrame.HINT_NORMAL : StackFrame.HINT_SUBTLE);
-
-				stackFrames.Add(new StackFrame(frameId, frame.Name, source,
-					ConvertDebuggerLineToClient(sourceRef.FromLine), sourceRef.FromChar,
-					ConvertDebuggerLineToClient(sourceRef.ToLine), sourceRef.ToChar,
-					stackHint));
-			}
-
-			if (stackFrames.Count < maxLevels)
-			{
-				if (coroutine != null)
-				{
-					stackFrames.Add(new StackFrame(EncodeStackFrameId(state.ThreadId, stack.Count), "(" + coroutine.Name + ")", null, 0, 0, 0, 0, SDK.Source.HINT_DEEMPHASIZE));
+					frames.Add(DescribeFrame(debugger, stack[level]));
 				}
 				else
 				{
-					stackFrames.Add(new StackFrame(EncodeStackFrameId(state.ThreadId, stack.Count), "(main coroutine)", null, 0, 0, 0, 0, SDK.Source.HINT_DEEMPHASIZE));
-				}
-
-				if (stackFrames.Count < maxLevels)
-				{
-					stackFrames.Add(new StackFrame(EncodeStackFrameId(state.ThreadId, stack.Count + 1), "(native)", null, 0, 0, 0, 0, SDK.Source.HINT_DEEMPHASIZE));
+					string name = level > stack.Count ? "(native)" : coroutine != null ? "(" + coroutine.Name + ")" : "(main coroutine)";
+					frames.Add(new StackFrame(CreateReference(debugger, ReferenceKind.Frame, NO_FRAME), name, null, 0, 0, hint: StackFrame.HINT_LABEL));
 				}
 			}
 
-			SendResponse(response, new StackTraceResponseBody(stackFrames, stack.Count + 2));
+			SendResponse(response, new StackTraceResponseBody(frames, total));
+		}
+
+		StackFrame DescribeFrame(AsyncDebugger debugger, WatchItem frame)
+		{
+			int id = CreateReference(debugger, ReferenceKind.Frame, frame.FrameIndex < 0 ? NO_FRAME : frame.FrameIndex);
+			SourceRef location = frame.Location;
+			LoadedSource loaded = location == null || location.IsClrLocation ? null : debugger.GetSource(location.SourceIdx);
+
+			if (loaded == null)
+				return new StackFrame(id, frame.Name ?? "?", null, 0, 0, hint: StackFrame.HINT_LABEL);
+
+			// Characters count from zero, and the range ends before ToChar.
+			return new StackFrame(id, frame.Name ?? "?", DescribeSource(loaded),
+				ConvertDebuggerLineToClient(location.FromLine), ConvertDebuggerColumnToClient(location.FromChar),
+				ConvertDebuggerLineToClient(location.ToLine), ConvertDebuggerColumnToClient(location.ToChar), StackFrame.HINT_NORMAL);
+		}
+
+		Source DescribeSource(LoadedSource source)
+		{
+			int reference = 0;
+
+			if (!source.IsOnDisk)
+			{
+				if (!m_SentSources.Contains(source))
+					m_SentSources.Add(source);
+
+				reference = m_SentSources.IndexOf(source) + 1;
+			}
+
+			string path = ConvertDebuggerPathToClient(source.Path) ?? source.Path;
+			return new Source(path.Substring(path.LastIndexOfAny(new[] { '/', '\\' }) + 1), path, reference);
+		}
+
+		LoadedSource GetSentSource(Table source)
+		{
+			int reference = getInt(source, "sourceReference", 0);
+			return reference > 0 && reference <= m_SentSources.Count ? m_SentSources[reference - 1] : null;
+		}
+
+		public override void Source(Response response, Table arguments)
+		{
+			LoadedSource source = GetSentSource(arguments) ?? GetSentSource(arguments.Get("source").Table ?? new Table(null));
+
+			if (source == null)
+				throw new ArgumentException("unknown sourceReference");
+
+			SendResponse(response, new SourceResponseBody(source.Code.Code, "text/x-lua"));
 		}
 
 		public override void Scopes(Response response, Table arguments)
 		{
-			int frameId = getInt(arguments, "frameId", 0);
-			DecodeStackFrameId(frameId, out var threadId, out var stackFrameIndex);
-
+			Reference frame = GetReference(getInt(arguments, "frameId", 0));
+			AsyncDebugger debugger = frame.Debugger;
 			var scopes = new List<Scope>();
 
-			lock (m_Lock)
+			debugger.Invoke(() =>
 			{
-				if (threadId > 0 && stackFrameIndex >= 0 && TryGetThreadState(threadId, out var state))
+				if (frame.Frame != NO_FRAME)
 				{
-					if (stackFrameIndex < state.Debugger.GetWatches(WatchType.CallStack).Count)
-					{
-						scopes.Add(new Scope("Local", CreateScopeReference(state, SCOPE_LOCAL, stackFrameIndex)));
-						scopes.Add(new Scope("Closure", CreateScopeReference(state, SCOPE_CLOSURE, stackFrameIndex)));
-						scopes.Add(new Scope("Global", CreateScopeReference(state, SCOPE_GLOBAL, stackFrameIndex), true));
-						scopes.Add(new Scope("Self", CreateScopeReference(state, SCOPE_SELF, stackFrameIndex)));
-					}
+					scopes.Add(new Scope("Local", CreateReference(debugger, ReferenceKind.Locals, frame.Frame)));
+					scopes.Add(new Scope("Closure", CreateReference(debugger, ReferenceKind.Upvalues, frame.Frame)));
 				}
-			}
+
+				scopes.Add(new Scope("Global", CreateReference(debugger, ReferenceKind.Value, frame.Frame, debugger.Evaluate("_G", frame.Frame)), true));
+
+				DynValue self = debugger.Evaluate("self", frame.Frame);
+
+				if (self.Type != DataType.Nil)
+					scopes.Add(new Scope("Self", CreateReference(debugger, ReferenceKind.Value, frame.Frame, self)));
+			});
 
 			SendResponse(response, new ScopesResponseBody(scopes));
 		}
 
 		public override void Variables(Response response, Table arguments)
 		{
-			int variablesReference = getInt(arguments, "variablesReference", 0);
-
-			if (variablesReference <= 0)
-			{
-				SendResponse(response, new VariablesResponseBody(new List<Variable>()));
-				return;
-			}
-
-			lock (m_Lock)
-			{
-				if (!TryGetVariableReference(variablesReference, out var reference, out var state))
-				{
-					SendResponse(response, new VariablesResponseBody(new List<Variable>()));
-					return;
-				}
-
-				if (reference.Kind == VariableReferenceKind.Object)
-				{
-					SendResponse(response, new VariablesResponseBody(InspectVariableWithReferences(state, reference.Value)));
-					return;
-				}
-
-				int scope = reference.Scope;
-				int frameId = reference.FrameId;
-
-				if (scope == SCOPE_LOCAL || scope == SCOPE_CLOSURE)
-				{
-					VariablesScopeState scopeState = scope == SCOPE_LOCAL ? state.LocalScope : state.ClosureScope;
-
-					if (frameId != scopeState.CurrentStackFrame)
-					{
-						if (scopeState.PendingResponse != null)
-						{
-							SendErrorResponse(scopeState.PendingResponse, 1200, $"pending {scopeState.Name} (Variables) request cancelled");
-							scopeState.PendingResponse = null;
-						}
-
-						scopeState.PendingResponse = response;
-
-						if (state.PendingStackFrame != frameId)
-						{
-							VariablesScopeState otherScopeState = scope == SCOPE_LOCAL ? state.ClosureScope : state.LocalScope;
-							if (otherScopeState.PendingResponse != null)
-							{
-								SendErrorResponse(otherScopeState.PendingResponse, 1200, $"pending {otherScopeState.Name} (Variables) request cancelled");
-								otherScopeState.PendingResponse = null;
-							}
-
-							state.PendingStackFrame = frameId;
-
-							if (frameId < state.Debugger.GetWatches(WatchType.CallStack).Count)
-							{
-								state.Debugger.QueueAction(new DebuggerAction { Action = DebuggerAction.ActionType.ViewFrame, StackFrame = frameId });
-							}
-							else
-							{
-								SendResponse(response, new VariablesResponseBody(new List<Variable>()));
-							}
-						}
-
-						return;
-					}
-
-					SendScopeVariablesResponse(state, frameId, scope == SCOPE_LOCAL ? WatchType.Locals : WatchType.Closure, response);
-					return;
-				}
-
-				if (scope == SCOPE_SELF)
-				{
-					var self = state.Debugger.Evaluate("self", state.CurrentStackFrame);
-					SendResponse(response, new VariablesResponseBody(InspectVariableWithReferences(state, self)));
-				}
-				else if (scope == SCOPE_GLOBAL)
-				{
-					var global = state.Debugger.Evaluate("_G", state.CurrentStackFrame);
-					SendResponse(response, new VariablesResponseBody(InspectVariableWithReferences(state, global)));
-				}
-				else
-				{
-					SendResponse(response, new VariablesResponseBody(new List<Variable>()));
-				}
-			}
-		}
-
-		public override void Evaluate(Response response, Table args)
-		{
-			string expression = getString(args, "expression");
-			string context = getString(args, "context") ?? "hover";
-			int frameId = getInt(args, "frameId", 0);
-
-			if (context == "repl" && expression.StartsWith("!"))
-			{
-				ExecuteRepl(expression.Substring(1));
-				SendResponse(response);
-				return;
-			}
-
-			lock (m_Lock)
-			{
-				if (!TryGetThreadStateByFrame(frameId, out var state, out var stackFrame))
-				{
-					SendErrorResponse(response, 1, "No active threads");
-					return;
-				}
-
-				try
-				{
-					DynValue result = state.Debugger.Evaluate(expression, stackFrame) ?? DynValue.Nil;
-					int resultReference = CreateObjectReference(state, result);
-					SendResponse(response, new EvaluateResponseBody(result.ToDebugPrintString(), resultReference)
-					{
-						type = result.Type.ToLuaDebuggerString()
-					});
-				}
-				catch (Exception e)
-				{
-					SendErrorResponse(response, 1105, $"error while evaluating '{expression}' (exception: {e.Message})");
-				}
-			}
-		}
-
-		public override void ExceptionInfo(Response response, Table arguments)
-		{
-			ThreadState state;
-			lock (m_Lock)
-			{
-				if (!TryGetThreadState(arguments, out state))
-				{
-					SendResponse(response);
-					return;
-				}
-			}
-
-			if (IsRuntimeExceptionCurrent(state))
-			{
-				SendResponse(response, new ExceptionInfoResponseBody("runtime", state.RuntimeException.Message, "always", ExceptionDetails(state.RuntimeException)));
-			}
-			else
-			{
-				SendResponse(response);
-			}
-		}
-
-		public override void SetBreakpoints(Response response, Table args)
-		{
-			SourceCode source = null;
-			ThreadState state = null;
-			Table argsSource = args["source"] as Table;
-			string path = null;
-
-			if (argsSource != null)
-			{
-				int sourceReference = getInt(argsSource, "sourceReference", 0);
-				if (sourceReference > 0)
-				{
-					DecodeSourceReference(sourceReference, out var threadId, out var sourceId);
-					lock (m_Lock)
-					{
-						if (TryGetThreadState(threadId, out state))
-						{
-							source = state.Debugger.GetSource(sourceId);
-						}
-					}
-				}
-
-				string p = argsSource["path"].ToString();
-				if (!string.IsNullOrWhiteSpace(p))
-				{
-					path = ConvertClientPathToDebugger(p);
-				}
-			}
-
-			lock (m_Lock)
-			{
-				if (source == null && !string.IsNullOrEmpty(path))
-				{
-					foreach (var threadState in m_ThreadsById.Values)
-					{
-						SourceCode threadSource = threadState.Debugger.FindSourceByName(path);
-
-						// If no match and client provided a base path, try matching with the relative path
-						if (threadSource == null && m_ClientBasePath != null
-							&& path.StartsWith(m_ClientBasePath, StringComparison.Ordinal))
-						{
-							string relativePath = path.Substring(m_ClientBasePath.Length).TrimStart('/', '\\');
-							threadSource = threadState.Debugger.FindSourceByName(relativePath);
-						}
-
-						if (threadSource != null)
-						{
-							source = threadSource;
-							state = threadState;
-							break;
-						}
-					}
-				}
-			}
-
-			if (source == null || state == null)
-			{
-				SendResponse(response, new SetBreakpointsResponseBody());
-				return;
-			}
-
-			Table requestedBreakpoints = args.Get("breakpoints").Table ?? new Table(null);
-			var pendingBreakpoints = new Dictionary<int, DynamicExpression>();
-			var breakpointFailures = new Dictionary<int, Breakpoint>();
-
-			foreach (var requestedBreakpoint in requestedBreakpoints.Values)
-			{
-				Table breakpointTable = requestedBreakpoint.ToObject<Table>();
-				int line = breakpointTable.Get("line").ToObject<int>();
-				DynValue condition = breakpointTable.Get("condition");
-
-				try
-				{
-					DynamicExpression conditionExpression = condition.IsNil()
-						? null
-						: source.OwnerScript.CreateDynamicExpression(condition.ToObject<string>());
-					pendingBreakpoints.Add(line, conditionExpression);
-				}
-				catch (Exception)
-				{
-					breakpointFailures[line] = new Breakpoint("Invalid breakpoint expression");
-				}
-			}
-
-			Dictionary<int, DynamicExpression> confirmedBreakpoints = state.Debugger.DebugService.ResetBreakPoints(source, pendingBreakpoints);
-			var breakpointResults = new List<Breakpoint>();
-
-			foreach (var requestedBreakpoint in requestedBreakpoints.Values)
-			{
-				Table breakpointTable = requestedBreakpoint.ToObject<Table>();
-				int line = breakpointTable.Get("line").ToObject<int>();
-
-				if (confirmedBreakpoints.ContainsKey(line))
-				{
-					breakpointResults.Add(new Breakpoint(line));
-				}
-				else if (breakpointFailures.TryGetValue(line, out var failure))
-				{
-					breakpointResults.Add(failure);
-				}
-				else
-				{
-					breakpointResults.Add(new Breakpoint("Unable to set breakpoint at this location"));
-				}
-			}
-
-			SendResponse(response, new SetBreakpointsResponseBody(breakpointResults));
-		}
-
-		public void Terminate(bool restart = false)
-		{
-			lock (m_Lock)
-			{
-				foreach (var state in m_ThreadsById.Values)
-				{
-					state.Debugger.Client = null;
-					ClearVariableReferencesForThread(state);
-				}
-			}
-
-			SendTerminateEvent(restart);
-			Stop();
-		}
-
-		void OnSendStopEvent(int threadId)
-		{
-			lock (m_Lock)
-			{
-				if (!m_ThreadsById.TryGetValue(threadId, out var state))
-				{
-					return;
-				}
-
-				m_SelectedThreadId = threadId;
-				switch (state.StopReason)
-				{
-					case STOP_REASON_PAUSED:
-						SendEvent(new StoppedEvent(threadId, "pause", "Paused by debugger"));
-						break;
-					case STOP_REASON_STEP:
-						SendEvent(new StoppedEvent(threadId, "step", "Paused after stepping"));
-						break;
-					case STOP_REASON_BREAKPOINT:
-						SendEvent(new StoppedEvent(threadId, "breakpoint", "Paused on breakpoint"));
-						break;
-					case STOP_REASON_EXCEPTION:
-						SendEvent(new StoppedEvent(threadId, "exception", "Paused on exception", state.RuntimeException?.Message));
-						break;
-					default:
-						SendEvent(new StoppedEvent(threadId, "unknown", "Paused for an unknown reason"));
-						break;
-				}
-			}
-		}
-
-		void OnWatchesUpdated(int threadId, WatchType watchType, int stackFrameIndex)
-		{
-			lock (m_Lock)
-			{
-				if (!m_ThreadsById.TryGetValue(threadId, out var state))
-				{
-					return;
-				}
-
-				if (stackFrameIndex >= 0 && state.CurrentStackFrame != stackFrameIndex)
-				{
-					state.CurrentStackFrame = stackFrameIndex;
-				}
-
-				if (watchType == WatchType.CallStack)
-				{
-					state.CurrentCallStack = state.Debugger.GetWatches(WatchType.CallStack);
-					ClearVariableReferencesForThread(state);
-				}
-
-				if (watchType == WatchType.Locals || watchType == WatchType.Closure)
-				{
-					VariablesScopeState scopeState = watchType == WatchType.Locals ? state.LocalScope : state.ClosureScope;
-					scopeState.CurrentStackFrame = state.CurrentStackFrame;
-
-					if (state.CurrentStackFrame == state.PendingStackFrame && scopeState.PendingResponse != null)
-					{
-						SendScopeVariablesResponse(state, state.CurrentStackFrame, watchType, scopeState.PendingResponse);
-						scopeState.PendingResponse = null;
-					}
-				}
-			}
-		}
-
-		void OnSourceCodeChanged(int threadId, int sourceId)
-		{
-			lock (m_Lock)
-			{
-				if (!m_ThreadsById.TryGetValue(threadId, out var state))
-				{
-					return;
-				}
-
-				if (state.Debugger.IsSourceOverride(sourceId))
-				{
-					SendText("[{0}] Loaded source '{1}' -> '{2}'", state.Debugger.Name, state.Debugger.GetSource(sourceId).Name, state.Debugger.GetSourceFile(sourceId));
-				}
-				else
-				{
-					SendText("[{0}] Loaded source '{1}'", state.Debugger.Name, state.Debugger.GetSource(sourceId).Name);
-				}
-			}
-		}
-
-		void OnExecutionEnded(int threadId)
-		{
-			lock (m_Lock)
-			{
-				if (m_NotifyExecutionEnd && m_ThreadsById.TryGetValue(threadId, out var state))
-				{
-					SendText("[{0}] Execution ended.", state.Debugger?.Name ?? state.Name);
-				}
-			}
-		}
-
-		void OnException(int threadId, ScriptRuntimeException ex)
-		{
-			lock (m_Lock)
-			{
-				if (!m_ThreadsById.TryGetValue(threadId, out var state))
-				{
-					return;
-				}
-
-				if (state.Debugger.ErrorRegex.IsMatch(ex.Message))
-				{
-					state.StopReason = STOP_REASON_EXCEPTION;
-					state.RuntimeException = ex;
-				}
-			}
-		}
-
-		void OnUnbind(int threadId)
-		{
-			lock (m_Lock)
-			{
-				if (!m_ThreadsById.TryGetValue(threadId, out var state))
-				{
-					return;
-				}
-
-				if (state.Debugger.Client != state.ClientProxy)
-				{
-					return;
-				}
-
-				state.Debugger.Client = null;
-			}
-		}
-
-		void SendScopeVariablesResponse(ThreadState state, int frameId, WatchType watchType, Response response)
-		{
+			Reference reference = GetReference(getInt(arguments, "variablesReference", 0));
 			var variables = new List<Variable>();
 
-			foreach (WatchItem watch in state.Debugger.GetWatches(watchType))
+			reference.Debugger.Invoke(() =>
 			{
-				DynValue value = watch.Value ?? DynValue.Void;
-				int reference = CreateObjectReference(state, value);
-				variables.Add(new Variable(watch.Name, value.ToDebugPrintString(), value.Type.ToLuaDebuggerString(), reference));
-			}
+				if (reference.Kind == ReferenceKind.Value)
+				{
+					VariableInspector.InspectVariable(reference.Value, variables, v => CreateValueReference(reference, v));
+					return;
+				}
+
+				foreach (WatchItem item in GetVariablesInScope(reference))
+					variables.Add(new Variable(item.Name, item.Value.ToDebugPrintString(), item.Value.Type.ToLuaDebuggerString(), CreateValueReference(reference, item.Value)));
+			});
 
 			SendResponse(response, new VariablesResponseBody(variables));
 		}
 
-		ExceptionDetails ExceptionDetails(ScriptRuntimeException ex)
+		/// <summary>
+		/// The locals or the upvalues that the code of a frame sees: those that have a value, the innermost of each name.
+		/// </summary>
+		static List<WatchItem> GetVariablesInScope(Reference reference)
 		{
-			return new ExceptionDetails(
-				ex.Message,
-				null,
-				null,
-				null,
-				null,
-				null
-			);
+			DebugService service = reference.Debugger.DebugService;
+			List<WatchItem> items = reference.Kind == ReferenceKind.Locals ? service.GetLocals(reference.Frame) : service.GetUpvalues(reference.Frame);
+			items.RemoveAll(i => i.Value == null);
+			return items.Where((item, index) => items.FindLastIndex(i => i.Name == item.Name) == index).ToList();
 		}
 
-		bool IsRuntimeExceptionCurrent(ThreadState state)
+		public override void SetVariable(Response response, Table arguments)
 		{
-			if (state.RuntimeException == null)
-			{
-				return false;
-			}
+			Reference reference = GetReference(getInt(arguments, "variablesReference", 0));
+			AsyncDebugger debugger = reference.Debugger;
+			string name = getString(arguments, "name");
+			DynValue value = null;
+			int valueReference = 0;
 
-			IList<WatchItem> exceptionCallStack = state.RuntimeException.CallStack;
-			IList<WatchItem> debuggerCallStack = state.Debugger.GetWatches(WatchType.CallStack);
-
-			if (exceptionCallStack.Count != debuggerCallStack.Count)
+			debugger.Invoke(() =>
 			{
-				return false;
-			}
+				value = debugger.Evaluate(getString(arguments, "value"), reference.Frame);
 
-			for (int i = 0; i < exceptionCallStack.Count; i++)
-			{
-				WatchItem a = exceptionCallStack[i];
-				WatchItem b = debuggerCallStack[i];
-				if (a.Address != b.Address || a.BasePtr != b.BasePtr || a.RetAddress != b.RetAddress)
+				if (reference.Kind == ReferenceKind.Value)
 				{
-					return false;
+					VariableInspector.SetField(reference.Value, name, value);
 				}
+				else
+				{
+					WatchItem item = GetVariablesInScope(reference).Find(i => i.Name == name);
+
+					if (item == null || item.Value.Type == DataType.Tuple)
+						throw new ArgumentException("cannot assign '" + name + "'");
+
+					debugger.DebugService.SetVariable(item.LValue, value, reference.Frame);
+				}
+
+				valueReference = CreateValueReference(reference, value);
+			});
+
+			SendResponse(response, new SetVariableResponseBody(value.ToDebugPrintString(), value.Type.ToLuaDebuggerString(), valueReference));
+		}
+
+		public override void Evaluate(Response response, Table args)
+		{
+			string expression = getString(args, "expression") ?? "";
+			int frameId = getInt(args, "frameId", 0);
+
+			if (getString(args, "context") == "repl" && expression.StartsWith("!"))
+			{
+				SendResponse(response, new EvaluateResponseBody(""));
+				ExecuteRepl(expression.Substring(1));
+				return;
 			}
 
-			return true;
+			// Without a frame: the innermost one of the script that stopped last.
+			Reference frame = frameId > 0 ? GetReference(frameId) : new Reference(GetStoppedDebugger(args), ReferenceKind.Frame, -1, null);
+			DynValue value = null;
+			int valueReference = 0;
+
+			frame.Debugger.Invoke(() =>
+			{
+				value = frame.Debugger.Evaluate(expression, frame.Frame);
+				valueReference = CreateValueReference(frame, value);
+			});
+
+			SendResponse(response, new EvaluateResponseBody(value.ToDebugPrintString(), valueReference)
+			{
+				type = value.Type.ToLuaDebuggerString()
+			});
+		}
+
+		public override void ExceptionInfo(Response response, Table arguments)
+		{
+			ScriptRuntimeException error = GetStoppedDebugger(arguments).Error;
+
+			if (error == null)
+				throw new InvalidOperationException("the script did not stop at an error");
+
+			SendResponse(response, new ExceptionInfoResponseBody("runtime", error.Message, StopOnAllErrors ? "always" : "unhandled",
+				new ExceptionDetails(error.DecoratedMessage ?? error.Message, null, null, null, null, null)));
 		}
 
 		void ExecuteRepl(string cmd)
@@ -1114,292 +681,108 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 
 		void SendText(string msg, params object[] args)
 		{
-			SendEvent(new OutputEvent("console", string.Format(msg, args) + "\n"));
+			Print(string.Format(msg, args));
 		}
 
-		bool TryGetThreadState(Table args, out ThreadState state)
+		void Print(string text)
 		{
-			int threadId = getInt(args, "threadId", 0);
-			if (threadId <= 0)
+			SendEvent(new OutputEvent("console", text + "\n"));
+		}
+
+		// ---- lookups -------------------------------------------------------------------------------------
+
+		IEnumerable<AsyncDebugger> DebuggersInOrder()
+		{
+			return m_Debuggers.Values.OrderBy(d => d.ThreadId);
+		}
+
+		/// <summary>
+		/// The script of a request, or the one that stopped last when the request names none.
+		/// </summary>
+		AsyncDebugger GetDebugger(Table args)
+		{
+			if (!m_Debuggers.TryGetValue(getInt(args, "threadId", m_SelectedThreadId), out AsyncDebugger debugger))
+				throw new ArgumentException("unknown thread");
+
+			return debugger;
+		}
+
+		AsyncDebugger GetStoppedDebugger(Table args)
+		{
+			AsyncDebugger debugger = GetDebugger(args);
+
+			if (!debugger.IsStopped)
+				throw new InvalidOperationException("the script is not stopped");
+
+			return debugger;
+		}
+
+		// The frame index of what has no frame of a script function: only globals are visible there.
+		const int NO_FRAME = int.MaxValue;
+
+		enum ReferenceKind
+		{
+			Frame,
+			Locals,
+			Upvalues,
+			Value,
+		}
+
+		/// <summary>
+		/// What an id given to the client stands for, until the script goes on.
+		/// </summary>
+		sealed class Reference
+		{
+			public readonly AsyncDebugger Debugger;
+			public readonly ReferenceKind Kind;
+			public readonly int Frame;
+			public readonly DynValue Value;
+
+			public Reference(AsyncDebugger debugger, ReferenceKind kind, int frame, DynValue value)
 			{
-				threadId = m_SelectedThreadId;
-			}
-
-			if (threadId <= 0)
-			{
-				threadId = m_ThreadsById.Keys.OrderBy(id => id).FirstOrDefault();
-			}
-
-			return TryGetThreadState(threadId, out state);
-		}
-
-		bool TryGetThreadState(int threadId, out ThreadState state)
-		{
-			if (threadId > 0 && m_ThreadsById.TryGetValue(threadId, out state))
-			{
-				m_SelectedThreadId = threadId;
-				return true;
-			}
-
-			state = null;
-			return false;
-		}
-
-		bool TryGetThreadStateByFrame(int frameId, out ThreadState state, out int stackFrame)
-		{
-			if (frameId > 0)
-			{
-				DecodeStackFrameId(frameId, out var threadId, out stackFrame);
-				return TryGetThreadState(threadId, out state);
-			}
-
-			stackFrame = 0;
-			return TryGetThreadState(m_SelectedThreadId, out state) || TryGetThreadState(m_ThreadsById.Keys.OrderBy(id => id).FirstOrDefault(), out state);
-		}
-
-		int CreateScopeReference(ThreadState state, int scope, int frameId)
-		{
-			return CreateVariableReference(state, VariableReferenceKind.ScopeRoot, frameId, scope, null);
-		}
-
-		int CreateObjectReference(ThreadState state, object value)
-		{
-			return CreateVariableReference(state, VariableReferenceKind.Object, 0, 0, value);
-		}
-
-		int CreateVariableReference(ThreadState state, VariableReferenceKind kind, int frameId, int scope, object value)
-		{
-			int id = m_NextVariableReferenceId++;
-			var reference = new VariableReferenceState(state.ThreadId, state.VariableGeneration, kind, frameId, scope, value);
-			m_VariableReferencesById[id] = reference;
-			state.ActiveVariableReferenceIds.Add(id);
-			return id;
-		}
-
-		void ClearVariableReferencesForThread(ThreadState state)
-		{
-			foreach (int id in state.ActiveVariableReferenceIds)
-			{
-				m_VariableReferencesById.Remove(id);
-			}
-
-			state.ActiveVariableReferenceIds.Clear();
-			state.VariableGeneration++;
-		}
-
-		bool TryGetVariableReference(int id, out VariableReferenceState reference, out ThreadState state)
-		{
-			if (!m_VariableReferencesById.TryGetValue(id, out reference))
-			{
-				state = null;
-				return false;
-			}
-
-			if (!m_ThreadsById.TryGetValue(reference.ThreadId, out state))
-			{
-				m_VariableReferencesById.Remove(id);
-				reference = null;
-				return false;
-			}
-
-			if (reference.Generation != state.VariableGeneration)
-			{
-				m_VariableReferencesById.Remove(id);
-				state.ActiveVariableReferenceIds.Remove(id);
-				reference = null;
-				state = null;
-				return false;
-			}
-
-			return true;
-		}
-
-		List<Variable> InspectVariableWithReferences(ThreadState state, object value)
-		{
-			var variables = new List<Variable>();
-			var structuredVariables = new List<object>();
-
-			VariableInspector.InspectVariable(value, variables, structuredVariables);
-
-			if (variables.Count == 0)
-			{
-				return variables;
-			}
-
-			var rewrittenVariables = new List<Variable>(variables.Count);
-
-			foreach (Variable variable in variables)
-			{
-				if (variable.variablesReference > 0 && variable.variablesReference <= structuredVariables.Count)
-				{
-					int objectReference = CreateObjectReference(state, structuredVariables[variable.variablesReference - 1]);
-					rewrittenVariables.Add(new Variable(variable.name, variable.value, variable.type, objectReference));
-				}
-				else
-				{
-					rewrittenVariables.Add(new Variable(variable.name, variable.value, variable.type));
-				}
-			}
-
-			return rewrittenVariables;
-		}
-
-		int EncodeSourceReference(int threadId, int sourceId)
-		{
-			return ((threadId & 0x7FFF) << SOURCE_REFERENCE_THREAD_OFFSET) | ((sourceId + 1) & SOURCE_REFERENCE_SOURCE_MASK);
-		}
-
-		void DecodeSourceReference(int sourceReference, out int threadId, out int sourceId)
-		{
-			threadId = (sourceReference & SOURCE_REFERENCE_THREAD_MASK) >> SOURCE_REFERENCE_THREAD_OFFSET;
-			sourceId = (sourceReference & SOURCE_REFERENCE_SOURCE_MASK) - 1;
-		}
-
-		int EncodeStackFrameId(int threadId, int level)
-		{
-			return (threadId << STACK_FRAME_THREAD_OFFSET) | (level & STACK_FRAME_LEVEL_MASK);
-		}
-
-		void DecodeStackFrameId(int frameId, out int threadId, out int level)
-		{
-			threadId = (frameId & STACK_FRAME_THREAD_MASK) >> STACK_FRAME_THREAD_OFFSET;
-			level = frameId & STACK_FRAME_LEVEL_MASK;
-		}
-
-		string getString(Table args, string property, string dflt = null)
-		{
-			string s = (string) args[property];
-
-			if (s == null)
-			{
-				return dflt;
-			}
-
-			s = s.Trim();
-			return s.Length == 0 ? dflt : s;
-		}
-
-		int getInt(Table args, string propName, int defaultValue)
-		{
-			DynValue value = args.Get(propName);
-			return value.Type == DataType.Number ? value.ToObject<int>() : defaultValue;
-		}
-
-		readonly SourceRef DefaultSourceRef = new SourceRef(-1, 0, 0, 0, 0, false);
-
-		enum VariableReferenceKind
-		{
-			ScopeRoot,
-			Object
-		}
-
-		class VariableReferenceState
-		{
-			public int ThreadId { get; }
-			public int Generation { get; }
-			public VariableReferenceKind Kind { get; }
-			public int FrameId { get; }
-			public int Scope { get; }
-			public object Value { get; }
-
-			public VariableReferenceState(int threadId, int generation, VariableReferenceKind kind, int frameId, int scope, object value)
-			{
-				ThreadId = threadId;
-				Generation = generation;
+				Debugger = debugger;
 				Kind = kind;
-				FrameId = frameId;
-				Scope = scope;
+				Frame = frame;
 				Value = value;
 			}
 		}
 
-		/**
-		 * Thread refers to Debug Adapter Protocol's concept of a thread. We map this concept to a Script / isolated VM.
-		 */
-		class ThreadState
+		int CreateReference(AsyncDebugger debugger, ReferenceKind kind, int frame, DynValue value = null)
 		{
-			public int ThreadId { get; }
-			public AsyncDebugger Debugger { get; set; }
-			public DebuggerClientProxy ClientProxy { get; }
-			public string Name { get; set; }
-			public List<WatchItem> CurrentCallStack { get; set; } = new List<WatchItem>();
-			public int CurrentStackFrame { get; set; } = -1;
-			public int PendingStackFrame { get; set; } = -1;
-			public VariablesScopeState LocalScope { get; } = new VariablesScopeState("Local");
-			public VariablesScopeState ClosureScope { get; } = new VariablesScopeState("Closure");
-			public int StopReason { get; set; } = STOP_REASON_PAUSED;
-			public ScriptRuntimeException RuntimeException { get; set; }
-			public int VariableGeneration { get; set; } = 1;
-			public HashSet<int> ActiveVariableReferenceIds { get; } = new HashSet<int>();
-
-			public ThreadState(int threadId, AsyncDebugger debugger, DebuggerClientProxy clientProxy)
-			{
-				ThreadId = threadId;
-				Debugger = debugger;
-				ClientProxy = clientProxy;
-				Name = debugger?.Name ?? $"Script {threadId}";
-			}
+			m_References[m_NextId] = new Reference(debugger, kind, frame, value);
+			return m_NextId++;
 		}
 
-		class DebuggerClientProxy : IAsyncDebuggerClient
+		/// <summary>A reference for a value that was found through another one, or 0 when it has nothing to show.</summary>
+		int CreateValueReference(Reference parent, DynValue value)
 		{
-			readonly ScriptDebugSession m_Session;
-			readonly int m_ThreadId;
-
-			public DebuggerClientProxy(ScriptDebugSession session, int threadId)
-			{
-				m_Session = session;
-				m_ThreadId = threadId;
-			}
-
-			public void SendStopEvent()
-			{
-				m_Session.OnSendStopEvent(m_ThreadId);
-			}
-
-			public void OnWatchesUpdated(WatchType watchType, int stackFrameIndex)
-			{
-				m_Session.OnWatchesUpdated(m_ThreadId, watchType, stackFrameIndex);
-			}
-
-			public void OnSourceCodeChanged(int sourceID)
-			{
-				m_Session.OnSourceCodeChanged(m_ThreadId, sourceID);
-			}
-
-			public void OnExecutionEnded()
-			{
-				m_Session.OnExecutionEnded(m_ThreadId);
-			}
-
-			public void OnException(ScriptRuntimeException ex)
-			{
-				m_Session.OnException(m_ThreadId, ex);
-			}
-
-			public void Unbind()
-			{
-				m_Session.OnUnbind(m_ThreadId);
-			}
-		}
-	}
-
-	public class VariablesScopeState
-	{
-		public string Name { get; }
-
-		public int CurrentStackFrame { get; set; } = -1;
-		public Response PendingResponse { get; set; }
-
-		public VariablesScopeState(string name)
-		{
-			Name = name;
+			return VariableInspector.HasChildren(value) ? CreateReference(parent.Debugger, ReferenceKind.Value, parent.Frame, value) : 0;
 		}
 
-		public void Reset()
+		Reference GetReference(int id)
 		{
-			CurrentStackFrame = -1;
-			PendingResponse = null;
+			if (!m_References.TryGetValue(id, out Reference reference))
+				throw new ArgumentException("unknown reference: the script has gone on");
+
+			return reference;
+		}
+
+		void ClearReferences(AsyncDebugger debugger)
+		{
+			foreach (int id in m_References.Where(r => r.Value.Debugger == debugger).Select(r => r.Key).ToList())
+				m_References.Remove(id);
+		}
+
+		static string getString(Table args, string property)
+		{
+			string s = args.Get(property).CastToString()?.Trim();
+			return string.IsNullOrEmpty(s) ? null : s;
+		}
+
+		static int getInt(Table args, string propName, int defaultValue)
+		{
+			DynValue value = args.Get(propName);
+			return value.Type == DataType.Number ? value.ToObject<int>() : defaultValue;
 		}
 	}
 }

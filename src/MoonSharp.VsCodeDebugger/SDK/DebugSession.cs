@@ -158,6 +158,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 	public class Breakpoint
 	{
+		public int? id { get; }
 		public bool verified { get; }
 		public int line { get; }
 		public string message { get; }
@@ -167,6 +168,14 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		{
 			this.verified = true;
 			this.line = line;
+		}
+
+		public Breakpoint(int id, bool verified, int line, string message)
+		{
+			this.id = id;
+			this.verified = verified;
+			this.line = line;
+			this.message = message;
 		}
 
 		public Breakpoint(string failureMessage)
@@ -242,6 +251,18 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
+	public class BreakpointEvent : Event
+	{
+		public BreakpointEvent(string reasn, Breakpoint bpt)
+			: base("breakpoint", new
+			{
+				reason = reasn,
+				breakpoint = bpt
+			})
+		{
+		}
+	}
+
 	public class OutputEvent : Event
 	{
 		public OutputEvent(string cat, string outpt)
@@ -266,8 +287,12 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		public bool supportsExceptionInfoRequest { get; }
 		public bool supportsDelayedStackTraceLoading { get; }
 		public bool supportsSourceRequest { get; }
+		public bool supportsHitConditionalBreakpoints { get; }
+		public bool supportsLogPoints { get; }
+		public bool supportsSetVariable { get; }
 
-		public Capabilities(bool supportsConfigurationDoneRequest, bool supportsFunctionBreakpoints, bool supportsConditionalBreakpoints, bool supportsEvaluateForHovers, object[] exceptionBreakpointFilters, bool supportsExceptionInfoRequest, bool supportsDelayedStackTraceLoading, bool supportsSourceRequest = false)
+		public Capabilities(bool supportsConfigurationDoneRequest, bool supportsFunctionBreakpoints, bool supportsConditionalBreakpoints, bool supportsEvaluateForHovers, object[] exceptionBreakpointFilters, bool supportsExceptionInfoRequest, bool supportsDelayedStackTraceLoading, bool supportsSourceRequest = false,
+			bool supportsHitConditionalBreakpoints = false, bool supportsLogPoints = false, bool supportsSetVariable = false)
 		{
 			this.supportsConfigurationDoneRequest = supportsConfigurationDoneRequest;
 			this.supportsFunctionBreakpoints = supportsFunctionBreakpoints;
@@ -277,6 +302,9 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			this.supportsExceptionInfoRequest = supportsExceptionInfoRequest;
 			this.supportsDelayedStackTraceLoading = supportsDelayedStackTraceLoading;
 			this.supportsSourceRequest = supportsSourceRequest;
+			this.supportsHitConditionalBreakpoints = supportsHitConditionalBreakpoints;
+			this.supportsLogPoints = supportsLogPoints;
+			this.supportsSetVariable = supportsSetVariable;
 		}
 	}
 
@@ -345,6 +373,30 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
+	public class ContinueResponseBody : ResponseBody
+	{
+		public bool allThreadsContinued { get; }
+
+		public ContinueResponseBody(bool allThreadsContinued)
+		{
+			this.allThreadsContinued = allThreadsContinued;
+		}
+	}
+
+	public class SetVariableResponseBody : ResponseBody
+	{
+		public string value { get; }
+		public string type { get; }
+		public int variablesReference { get; }
+
+		public SetVariableResponseBody(string value, string type, int variablesReference)
+		{
+			this.value = value;
+			this.type = type;
+			this.variablesReference = variablesReference;
+		}
+	}
+
 	public class SourceResponseBody : ResponseBody
 	{
 		public string content { get; }
@@ -410,13 +462,22 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 	public abstract class DebugSession : ProtocolServer
 	{
-		private bool _clientLinesStartAt1 = true;
-		private bool _clientPathsAreURI = false;
+		private bool _clientLinesStartAt1;
+		private bool _clientColumnsStartAt1;
+		private bool _clientPathsAreURI;
 
-		private bool _initialized = false;
+		private bool _initialized;
 
 		public DebugSession()
 		{
+		}
+
+		protected override void OnConnected()
+		{
+			_clientLinesStartAt1 = true;
+			_clientColumnsStartAt1 = true;
+			_clientPathsAreURI = false;
+			_initialized = false;
 		}
 
 		public void SendResponse(Response response, ResponseBody body = null)
@@ -470,6 +531,11 @@ namespace MoonSharp.VsCodeDebugger.SDK
 						if (args["linesStartAt1"] != null)
 						{
 							_clientLinesStartAt1 = args.Get("linesStartAt1").ToObject<bool>();
+						}
+
+						if (args["columnsStartAt1"] != null)
+						{
+							_clientColumnsStartAt1 = args.Get("columnsStartAt1").ToObject<bool>();
 						}
 
 						var pathFormat = args.Get("pathFormat").ToObject<string>();
@@ -560,6 +626,10 @@ namespace MoonSharp.VsCodeDebugger.SDK
 						SetExceptionBreakpoints(response, args);
 						break;
 
+					case "setVariable":
+						SetVariable(response, args);
+						break;
+
 					case "evaluate":
 						Evaluate(response, args);
 						break;
@@ -622,6 +692,8 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 		public abstract void Variables(Response response, Table arguments);
 
+		public abstract void SetVariable(Response response, Table arguments);
+
 		public abstract void Source(Response response, Table arguments);
 
 		public abstract void Threads(Response response, Table arguments);
@@ -635,6 +707,12 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		protected int ConvertDebuggerLineToClient(int line)
 		{
 			return _clientLinesStartAt1 ? line : line - 1;
+		}
+
+		/// <param name="column">A character position that counts from zero, as in SourceRef.</param>
+		protected int ConvertDebuggerColumnToClient(int column)
+		{
+			return _clientColumnsStartAt1 ? column + 1 : column;
 		}
 
 		protected int ConvertClientLineToDebugger(int line)

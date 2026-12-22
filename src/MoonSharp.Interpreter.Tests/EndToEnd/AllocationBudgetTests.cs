@@ -453,6 +453,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// Left: a box (32 bytes) and a UserData (56) per argument (424 bytes before; 433 on IL2CPP).
 			var v = new CsToLuaUserDataArgsTests.Vec3(1, 2, 3);
+			// The factory the source generator writes. Without one, NativeAOT has no code for a delegate over
+			// structs, and ToDelegate says so.
+			UserData.RegisterDelegateType<RetVec3>(f => new RetVec3(f.Call<CsToLuaUserDataArgsTests.Vec3, CsToLuaUserDataArgsTests.Vec3, CsToLuaUserDataArgsTests.Vec3, CsToLuaUserDataArgsTests.Vec3>));
 			AssertUserDataArgsBudget("cs_to_lua_struct_args3_delegate", (script, fn) =>
 			{
 				RetVec3 f = fn.ToDelegate<RetVec3>();

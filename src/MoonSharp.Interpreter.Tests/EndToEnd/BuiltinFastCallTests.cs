@@ -82,15 +82,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			DynValue r = Run(@"
 				local t = setmetatable({}, { __len = function() return 4 end })
 				local u = {}
-				local same = table.insert(u, 'a') == u
+				local results = select('#', table.insert(u, 'a'))
 				table.insert(u, 'b')
 				table.insert(t, 'x')
 				table.insert(u, 1, 'z')
-				return rawget(t, 5), table.concat(u, ','), same");
+				return rawget(t, 5), table.concat(u, ','), results");
 
 			Assert.AreEqual("x", r.Tuple[0].String);
 			Assert.AreEqual("z,a,b", r.Tuple[1].String);
-			Assert.AreEqual(true, r.Tuple[2].Boolean);
+			Assert.AreEqual(0, r.Tuple[2].Number);
 		}
 	}
 }

@@ -223,6 +223,7 @@ tables	length holes constructor	OK	5	0 1 2 0 0
 tables	length holes assignment	OK	1	2
 tables	length after nil middle	OK	1	1
 tables	length varargs with nil	OK	2	1 3
+tables	sort with nil hole	OK	3	3 nil 1
 
 # By design: the version, no module(), no weak tables and no __gc (37), "CLR" for "C" in a message, wider
 # limits and more syntax accepted (5), CLR limits on strings and dates, upper and
@@ -273,10 +274,4 @@ misc	os.setlocale query	OK	1	"n/a"
 misc	string.gsub table __index	OK	2	"x y" 2
 syntax	number exponent then plus	OK	2	nil "=(load):(1,7-13): malformed number near '1e15+0'"
 syntax	bitwise operators absent	OK	2	nil "=(load):(1,9): unexpected symbol near '&'"
-tables	insert pos string	ERR	"bad argument #2 to 'insert' (number expected, got string)"
-tables	insert returns nothing	OK	1	1
 tables	unpack global alias	OK	2	false 7
-tables	sort mixed types	ERR	"attempt to compare number with string"
-tables	sort with nil hole	OK	3	3 nil 1
-tables	sort calls per element	OK	3	false 1 100
-tables	sort returns nothing	OK	1	1

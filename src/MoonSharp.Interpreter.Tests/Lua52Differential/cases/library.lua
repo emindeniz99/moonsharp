@@ -63,3 +63,29 @@ local r = {f:seek()} f:read() r[2] = f:seek() r[3] = f:read() r[4] = f:seek() f:
 --@@ file:read *n stops behind the number
 local n = os.tmpname() local f = io.open(n, "w") f:write(" 12 34\n5 x") f:close() f = io.open(n)
 local a, b, c, d = f:read("*n"), f:read("*n"), f:read("*n"), f:read(1) f:close() os.remove(n) return a, b, c, d
+--@@ sort makes the same comparisons
+local r = {}
+for _, n in ipairs{0, 1, 2, 3, 4, 10, 33} do
+  local t, calls = {}, 0
+  for i = 1, n do t[i] = {(i * 7) % 5, i} end
+  local h = 0
+  table.sort(t, function(a, b) calls = calls + 1 h = (h * 31 + a[2] * 40 + b[2]) % 1000003 return a[1] < b[1] end)
+  local s = {} for i = 1, n do s[i] = t[i][2] end
+  r[#r + 1] = calls .. ":" .. h .. ":" .. table.concat(s, " ")
+end
+return table.concat(r, "\n")
+--@@ sort with an inconsistent function
+local function try(f, n) local t = {} for i = 1, n do t[i] = i end local ok, e = pcall(table.sort, t, f) return ok, (tostring(e):gsub("^[^ ]* ", "")), table.concat(t, " ") end
+local a, b, c = try(function() return true end, 5) local d, e, f = try(function(x, y) return x <= y end, 12) return a, b, c, d, e, f
+--@@ sort stops at an error with what it has done
+local t, n = {5, 4, 3, 2, 1}, 0 local ok, e = pcall(table.sort, t, function(a, b) n = n + 1 if n == 3 then error("stop", 0) end return a < b end) return ok, e, table.concat(t, " ")
+--@@ sort sees the table the comparator changes
+local t = {3, 1, 2} table.sort(t, function(a, b) t[4] = "x" return a < b end) return table.unpack(t)
+--@@ sort with __lt
+local mt = {__lt = function(a, b) return a.v > b.v end} local t = {} for i = 1, 6 do t[i] = setmetatable({v = i * 5 % 7}, mt) end table.sort(t) local r = {} for i = 1, 6 do r[i] = t[i].v end return table.concat(r, " ")
+--@@ sort nan
+local t = {3, 0/0, 1, 2} table.sort(t) return #t, select("#", table.sort({}))
+--@@ insert position text and result
+local t = {1, 2} local n = select("#", table.insert(t, "2", 9)) local m = select("#", table.insert(t, 7)) return n, m, table.concat(t, " ")
+--@@ insert and sort give no value
+local t = {} return pcall(tostring, (table.insert(t, 1))), pcall(tostring, table.sort(t)), pcall(tostring, table.insert(t, 1))

@@ -200,7 +200,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return FastResult(argc, LuaValue.FromString(st[first].Type.ToLuaTypeString()));
 				case BuiltinInsert:
 					{
-						// table.insert(t, v): v goes after the border; the library returns t.
+						// table.insert(t, v): v goes after the border; the library returns nothing.
 						if (argc != 2 || st[first].Type != DataType.Table || st[first + 1].Type == DataType.Nil)
 							return false;
 
@@ -210,7 +210,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							return false;
 
 						t.SetValue(t.Length + 1, st[first + 1]);
-						return FastResult(argc, st[first]);
+						return FastResult(argc, LuaValue.Void);
 					}
 				default:
 					return false;

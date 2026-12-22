@@ -2,7 +2,6 @@
 #pragma warning disable 1591
 
 using System;
-using System.Collections.Generic;
 using System.Text;
 using MoonSharp.Interpreter.Execution.VM;
 
@@ -73,91 +72,131 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (lt.Type != DataType.Function && lt.Type != DataType.ClrFunction && lt.IsNotNil())
 				args.AsType(1, "sort", DataType.Function, true); // this throws
 
-			int end = GetTableLength(executionContext, vlist);
+			new Sorter { Context = executionContext, List = vlist.Table, Comparer = lt }
+				.Sort(1, GetTableLength(executionContext, vlist));
 
-			List<DynValue> values = new List<DynValue>();
+			return DynValue.Void;
+		}
 
-			for (int i = 1; i <= end; i++)
-				values.Add(vlist.Table.Get(i));
+		/// <summary>
+		/// Lua 5.2's auxsort (ltablib.c): the same comparisons in the same order, on the table itself, so equal
+		/// elements end in the same order and a comparator sees the same calls.
+		/// </summary>
+		private struct Sorter
+		{
+			public ScriptExecutionContext Context;
+			public Table List;
+			public DynValue Comparer;
 
 			// Comparisons are counted for the host's interrupt handler, which can stop a long sort.
-			int comparisons = 0;
+			int m_Comparisons;
 
-			try
+			bool LessThan(LuaValue a, LuaValue b)
 			{
-				values.Sort((a, b) =>
+				if (++m_Comparisons == 1024)
 				{
-					if (++comparisons == 1024)
-					{
-						comparisons = 0;
-						executionContext.LibraryWork(1024);
-					}
+					m_Comparisons = 0;
+					Context.LibraryWork(1024);
+				}
 
-					return SortComparer(executionContext, a, b, lt);
-				});
-			}
-			catch (InvalidOperationException ex)
-			{
-				// List.Sort wraps what the comparer throws. A script error and an interruption go on as
-				// themselves; anything else as it came, rather than leaving the table half sorted.
-				if (ex.InnerException is InterpreterException)
-					throw ex.InnerException;
+				DynValue lt = Comparer;
 
-				throw;
-			}
-
-			for (int i = 0; i < values.Count; i++)
-			{
-				vlist.Table.Set(i + 1, values[i]);
-			}
-
-			return vlist;
-		}
-
-		private static int SortComparer(ScriptExecutionContext executionContext, DynValue a, DynValue b, DynValue lt)
-		{
-			if (lt == null || lt.IsNil())
-			{
-				lt = executionContext.GetBinaryMetamethod(a, b, "__lt");
-
-				if (lt == null || lt.IsNil())
+				if (lt.IsNil())
 				{
 					if (a.Type == DataType.Number && b.Type == DataType.Number)
-						return a.Number.CompareTo(b.Number);
+						return a.Number < b.Number;
 					if (a.Type == DataType.String && b.Type == DataType.String)
-						return string.CompareOrdinal(a.String, b.String);
+						return string.CompareOrdinal(a.String, b.String) < 0;
 
-					throw ScriptRuntimeException.CompareInvalidType(a, b);
+					lt = Context.GetBinaryMetamethod(a.ToDynValue(), b.ToDynValue(), "__lt");
+
+					if (lt == null || lt.IsNil())
+						throw ScriptRuntimeException.CompareInvalidType(a.ToDynValue(), b.ToDynValue());
 				}
-				else
-				{
-					return LuaComparerToClrComparer(
-						executionContext.GetScript().Call(lt, a, b),
-						executionContext.GetScript().Call(lt, b, a));
-				}
+
+				return Context.GetScript().Call(lt, a.ToDynValue(), b.ToDynValue()).CastToBool();
 			}
-			else
+
+			void Set(int i, LuaValue vi, int j, LuaValue vj)
 			{
-				return LuaComparerToClrComparer(
-					executionContext.GetScript().Call(lt, a, b),
-					executionContext.GetScript().Call(lt, b, a));
+				List.SetValue(i, vi);
+				List.SetValue(j, vj);
 			}
-		}
 
-		private static int LuaComparerToClrComparer(DynValue dynValue1, DynValue dynValue2)
-		{
-			bool v1 = dynValue1.CastToBool();
-			bool v2 = dynValue2.CastToBool();
+			public void Sort(int l, int u)
+			{
+				while (l < u)
+				{
+					LuaValue vl = List.RawGetValue(l), vu = List.RawGetValue(u);
 
-			if (v1 && !v2)
-				return -1;
-			if (v2 && !v1)
-				return 1;
+					if (LessThan(vu, vl))
+						Set(l, vu, u, vl);
 
-			if (v1 || v2)
-				throw new ScriptRuntimeException("invalid order function for sorting");
+					if (u - l == 1)
+						break;
 
-			return 0;
+					int i = (int)(((long)l + u) / 2);
+					LuaValue pivot = List.RawGetValue(i);
+					vl = List.RawGetValue(l);
+
+					if (LessThan(pivot, vl))
+						Set(i, vl, l, pivot);
+					else
+					{
+						vu = List.RawGetValue(u);
+
+						if (LessThan(vu, pivot))
+							Set(i, vu, u, pivot);
+					}
+
+					if (u - l == 2)
+						break;
+
+					pivot = List.RawGetValue(i);
+					Set(i, List.RawGetValue(u - 1), u - 1, pivot);
+
+					// a[l] <= pivot == a[u - 1] <= a[u]: only l + 1 to u - 2 are left to sort.
+					i = l;
+					int j = u - 1;
+
+					while (true)
+					{
+						LuaValue vi, vj;
+
+						while (LessThan(vi = List.RawGetValue(++i), pivot))
+						{
+							if (i >= u)
+								throw new ScriptRuntimeException("invalid order function for sorting");
+						}
+
+						while (LessThan(pivot, vj = List.RawGetValue(--j)))
+						{
+							if (j <= l)
+								throw new ScriptRuntimeException("invalid order function for sorting");
+						}
+
+						if (j < i)
+							break;
+
+						Set(i, vj, j, vi);
+					}
+
+					Set(u - 1, List.RawGetValue(i), i, List.RawGetValue(u - 1));
+
+					// The smaller part goes to a recursive call and the loop goes on with the larger one, which
+					// keeps the depth under log2(n).
+					if (i - l < u - i)
+					{
+						Sort(l, i - 1);
+						l = i + 1;
+					}
+					else
+					{
+						Sort(i + 1, u);
+						u = i - 1;
+					}
+				}
+			}
 		}
 
 		[MoonSharpModuleMethod]
@@ -179,9 +218,10 @@ namespace MoonSharp.Interpreter.CoreLib
 				vvalue = vpos;
 				vpos = DynValue.NewNumber(len + 1);
 			}
-
-			if (vpos.Type != DataType.Number)
-				throw ScriptRuntimeException.BadArgument(args.NumberInMessage(1), "insert", DataType.Number, vpos.Type, false);
+			else
+			{
+				vpos = args.AsType(1, "insert", DataType.Number, false);
+			}
 
 			int pos = ToInt(vpos.Number);
 
@@ -195,7 +235,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			list.Set(pos, vvalue);
 
-			return vlist;
+			return DynValue.Void;
 		}
 
 

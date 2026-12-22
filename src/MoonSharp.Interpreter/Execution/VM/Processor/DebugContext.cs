@@ -13,6 +13,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public bool DebuggerEnabled = true;
 			// Null without a debugger. Another thread can detach it, so read this once per use.
 			public AttachedDebugger DebuggerAttached = null;
+			// The attached debugger, or null while Script.DebuggerEnabled is false.
+			public AttachedDebugger ActiveDebugger { get { return DebuggerEnabled ? DebuggerAttached : null; } }
 			public List<SourceRef> BreakPoints = new List<SourceRef>();
 
 			// The loop decrements Countdown on every instruction and takes the slow path
@@ -50,7 +52,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public Processor StepProcessor;
 			public int StepDepth;
 
-			readonly ConditionalWeakTable<Processor, FrameTraces> m_Traces = new ConditionalWeakTable<Processor, FrameTraces>();
+			ConditionalWeakTable<Processor, FrameTraces> m_Traces = new ConditionalWeakTable<Processor, FrameTraces>();
 			Processor m_TracedProcessor;
 			FrameTraces m_TracedFrames;
 
@@ -59,6 +61,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				Debugger = debugger;
 				Service = service;
 				LineBased = (debugger.GetDebuggerCaps() & DebuggerCaps.HasLineBasedBreakpoints) != 0;
+			}
+
+			// After a while without the debugger, a frame can be another one than the one traced at its depth.
+			public void ForgetTraces()
+			{
+				m_Traces = new ConditionalWeakTable<Processor, FrameTraces>();
+				m_TracedProcessor = null;
 			}
 
 			public ref FrameTrace TraceOf(Processor processor)

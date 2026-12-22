@@ -731,8 +731,6 @@ namespace MoonSharp.Interpreter
 		/// <param name="debugger">The debugger object.</param>
 		public void AttachDebugger(IDebugger debugger)
 		{
-			DebuggerEnabled = true;
-
 			if (debugger != m_Debugger)
 			{
 				DetachDebugger();
@@ -745,6 +743,8 @@ namespace MoonSharp.Interpreter
 
 				SignalByteCodeChange();
 			}
+
+			DebuggerEnabled = true; // detaching the one before turned it off
 		}
 
 		/// <summary>

@@ -175,9 +175,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_Parent.m_CoroutinesStack.RemoveAt(m_Parent.m_CoroutinesStack.Count - 1);
 			}
 
-			if (m_ExecutionNesting == 0 && m_Debug != null && m_Debug.DebuggerEnabled)
+			if (m_ExecutionNesting == 0 && m_Debug != null)
 			{
-				AttachedDebugger attached = m_Debug.DebuggerAttached;
+				AttachedDebugger attached = m_Debug.ActiveDebugger;
 
 				if (attached != null)
 					attached.Debugger.SignalExecutionEnded();

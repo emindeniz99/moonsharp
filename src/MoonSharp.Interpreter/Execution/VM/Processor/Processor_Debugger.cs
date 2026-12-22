@@ -50,7 +50,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal bool DebuggerEnabled
 		{
 			get { return m_Debug.DebuggerEnabled; }
-			set { m_Debug.DebuggerEnabled = value; }
+			set
+			{
+				if (value && !m_Debug.DebuggerEnabled && m_Debug.DebuggerAttached != null)
+				{
+					m_Debug.DebuggerAttached.ForgetTraces();
+					m_Debug.Rearm(0); // as when a debugger is attached
+				}
+
+				m_Debug.DebuggerEnabled = value;
+			}
 		}
 
 

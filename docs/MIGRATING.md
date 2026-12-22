@@ -1727,3 +1727,18 @@ value". A table, or no third argument, does what it did. `loadfilesafe` reads
 
 **Affected:** scripts that pass nil as the third argument to mean "the default
 environment". Leave the argument out.
+
+## `pairs` and `ipairs` return the same iterator every time
+
+**Before:** each call of `pairs(t)` or `ipairs(t)` without a metamethod
+returned a new iterator function, so `pairs(a) == pairs(b)` was false.
+
+**After:** every call returns the same function, one for `pairs` and one for
+`ipairs`, as in Lua 5.2. It is shared by all `Script`s of the process, and its
+`DynValue` is read-only. A generic `for` over `pairs`, `ipairs` or `next` reads
+the table without calling the function; the loop's values and error messages
+are the same.
+
+**Affected:** scripts that use the iterator as a table key or compare it, and
+hosts that set `CallbackFunction.AdditionalData` on it or call
+`DynValue.Assign` on the value `pairs` returned to them.

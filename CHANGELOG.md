@@ -63,6 +63,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `ToDelegate`) allocate about half as much. A registered method called from
   Lua through reflection gives its result to the VM without a `DynValue`
   (40 bytes less per call).
+- Fewer allocations in the standard library: loops over `pairs`, `ipairs` and
+  `next` allocate nothing per step, library functions return numbers and strings
+  without a `DynValue`, and `table.sort`, `table.unpack` and `string.gsub` with a
+  Lua function make none per element, comparison or capture.
 - Lua 5.2 semantics where MoonSharp differed: empty result lists, `and`/`or`
   results, operator precedence, multiple assignment, `%` with negative divisors,
   `>` and `>=`, `tonumber`, `math.fmod`/`modf`, `bit32`, `load`, `io.open` modes,

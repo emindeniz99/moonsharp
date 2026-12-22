@@ -131,18 +131,18 @@ namespace MoonSharp.Interpreter.CoreLib
 				level = DynValue.NewNumber(1); // Default
 			}
 
-			if (level.Number > 0 && level.Number < stacktrace.Length)
-			{
-				// Lua allows levels up to max. value of a double, while this has to be cast to int
-				// Probably never will be a problem, just leaving this note here
-				WatchItem wi = stacktrace[(int)level.Number];
+			// The frame of the level. pcall calls error without a frame, so level 1, the caller, is on top then.
+			double frame = level.Number - (executionContext.LentByProcessor ? 0 : 1);
 
+			// Lua allows levels up to max. value of a double, while this has to be cast to int
+			// Probably never will be a problem, just leaving this note here
+			WatchItem wi = level.Number > 0 && frame < stacktrace.Length ? stacktrace[(int)frame] : null;
+
+			// The location of a C# function (address -1) is the call of it, which is not where the error is.
+			if (wi != null && wi.Location != null && (wi.Address >= 0 || wi.Location.IsClrLocation))
 				e.DecorateMessage(executionContext.GetScript(), wi.Location);
-			}
 			else
-			{
 				e.DoNotDecorateMessage = true;
-			}
 
 			throw e;
 		}

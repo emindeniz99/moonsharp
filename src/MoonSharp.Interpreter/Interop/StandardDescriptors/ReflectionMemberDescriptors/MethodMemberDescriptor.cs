@@ -33,7 +33,6 @@ namespace MoonSharp.Interpreter.Interop
 		private Func<object, object[], object> m_OptimizedFunc = null;
 		private Action<object, object[]> m_OptimizedAction = null;
 		private bool m_IsAction = false;
-		private bool m_IsArrayCtor = false;
 		private readonly bool m_OwnsArguments;
 
 		/// <summary>
@@ -59,10 +58,8 @@ namespace MoonSharp.Interpreter.Interop
 			ParameterInfo[] reflectionParams = methodBase.GetParameters();
 			ParameterDescriptor[] parameters;
 			
-			if (this.MethodInfo.DeclaringType.IsArray)
+			if (IsConstructor && this.MethodInfo.DeclaringType.IsArray)
 			{
-				m_IsArrayCtor = true;
-
 				int rank = this.MethodInfo.DeclaringType.GetArrayRank();
 
 				parameters = new ParameterDescriptor[rank];
@@ -92,7 +89,8 @@ namespace MoonSharp.Interpreter.Interop
 			if (accessMode == InteropAccessMode.HideMembers)
 				throw new ArgumentException("Invalid accessMode");
 
-			if (parameters.Any(p => p.Type.IsByRef))
+			// A compiled call takes no ref parameter and cannot return a ref (an array's Address).
+			if (parameters.Any(p => p.Type.IsByRef) || (!IsConstructor && ((MethodInfo)methodBase).ReturnType.IsByRef))
 				accessMode = InteropAccessMode.Reflection;
 
 			this.AccessMode = accessMode;
@@ -266,7 +264,12 @@ namespace MoonSharp.Interpreter.Interop
 					else
 					{
 						var x = Expression.ArrayIndex(ep, Expression.Constant(i));
-						args[i] = Expression.Convert(x, parameters[i].OriginalType);
+						Type type = parameters[i].OriginalType;
+						args[i] = Expression.Convert(x, type);
+
+						// Reflection gives null as the default value of 'S s = default(S)' for a struct S.
+						if (parameters[i].HasDefaultValue && parameters[i].DefaultValue == null && Framework.Do.IsValueType(type) && Nullable.GetUnderlyingType(type) == null)
+							args[i] = Expression.Condition(Expression.Equal(x, Expression.Constant(null)), Expression.Default(type), args[i]);
 					}
 				}
 
@@ -315,7 +318,7 @@ namespace MoonSharp.Interpreter.Interop
 			else
 				t.Set("ret", DynValue.NewString(((MethodInfo)this.MethodInfo).ReturnType.FullName));
 
-			if (m_IsArrayCtor)
+			if (this.MethodInfo.DeclaringType.IsArray)
 			{
 				t.Set("arraytype", DynValue.NewString(this.MethodInfo.DeclaringType.GetElementType().FullName));
 			}

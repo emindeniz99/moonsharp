@@ -53,7 +53,13 @@ namespace MoonSharp.Interpreter
 		{
 			if (Token != null)
 			{
-				DecorateMessage(script, Token.GetSourceRef(false));
+				SourceRef sref = Token.GetSourceRef(false);
+
+				// Lua's line is the one its lexer has read to, the last of a string over several lines.
+				if (script.Options.UseLuaErrorLocations)
+					sref = new SourceRef(sref.SourceIdx, 0, 0, sref.ToLine, sref.ToLine, false);
+
+				DecorateMessage(script, sref);
 			}
 		}
 

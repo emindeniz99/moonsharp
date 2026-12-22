@@ -46,6 +46,16 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// Lua's luaL_where(L, 1): "position: " of the call in the Lua code that called the running function,
+		/// "" when C# called it (pcall, table.sort, the host).
+		/// </summary>
+		internal string CallerPosition()
+		{
+			return LentByProcessor && CallingLocation != null && !CallingLocation.IsClrLocation
+				? CallingLocation.FormatLocation(GetScript()) + ": " : "";
+		}
+
+		/// <summary>
 		/// What <see cref="Return(double)"/> and <see cref="Return(string)"/> give the processor: the result is
 		/// in <see cref="Processor.CallResult"/>.
 		/// </summary>
@@ -401,9 +411,9 @@ namespace MoonSharp.Interpreter
 		public void PerformMessageDecorationBeforeUnwind(DynValue messageHandler, ScriptRuntimeException exception)
 		{
 			if (messageHandler != null)
-				exception.SetErrorValue(m_Processor.PerformMessageDecorationBeforeUnwind(messageHandler, exception.ErrorObject ?? DynValue.NewString(exception.Message), CallingLocation));
+				exception.SetErrorValue(m_Processor.PerformMessageDecorationBeforeUnwind(messageHandler, exception.ErrorValue, CallingLocation));
 			else
-				exception.DecoratedMessage = exception.Message;
+				exception.DecoratedMessage = exception.DecoratedMessage ?? exception.Message;
 		}
 
 

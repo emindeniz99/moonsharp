@@ -205,7 +205,7 @@ namespace MoonSharp.Interpreter.CoreLib
 							break;
 
 						if (ret.Type != DataType.String && ret.Type != DataType.Number)
-							return DynValue.NewTuple(DynValue.Nil, DynValue.NewString("reader function must return a string"));
+							return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(executionContext.CallerPosition() + "reader function must return a string"));
 
 						string piece = ret.CastToString();
 
@@ -234,9 +234,15 @@ namespace MoonSharp.Interpreter.CoreLib
 				bool hasEnv = args.Count > 3;
 				DynValue env = args[3];
 
+				string chunkName = !source.IsNil() ? source.String : "=(load)";
+
+				// Dumped code does not have the name of its source.
+				if (S.Options.UseLuaErrorLocations && !script.StartsWith(StringModule.BASE64_DUMP_HEADER, StringComparison.Ordinal))
+					chunkName = LuaChunkName(source.IsNil() && (ld.Type == DataType.String || ld.Type == DataType.Number) ? script : chunkName);
+
 				DynValue fn = S.LoadString(script,
 					hasEnv && env.Type == DataType.Table ? env.Table : defaultEnv,
-					!source.IsNil() ? source.String : "=(load)", mode.String);
+					chunkName, mode.String);
 
 				if (hasEnv && env.Type != DataType.Table)
 					fn.Function.SetUpvalue(0, env);
@@ -247,6 +253,21 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(ex.DecoratedMessage ?? ex.Message));
 			}
+		}
+
+		// Lua's name for a chunk whose name does not start with '=' or '@' (a string without a name is its own
+		// name): =[string "its first line"], cut to 45 characters (luaO_chunkid).
+		private static string LuaChunkName(string name)
+		{
+			if (name.StartsWith("=", StringComparison.Ordinal) || name.StartsWith("@", StringComparison.Ordinal))
+				return name;
+
+			int end = name.IndexOf('\n');
+
+			if (end < 0 && name.Length < 45)
+				return "=[string \"" + name + "\"]";
+
+			return "=[string \"" + name.Substring(0, Math.Min(end < 0 ? name.Length : end, 45)) + "...\"]";
 		}
 
 		// loadfile ([filename [, mode [, env]]])
@@ -330,7 +351,8 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (SyntaxErrorException ex)
 			{
-				throw new ScriptRuntimeException(ex);
+				// the position in the file, not that of the call of dofile
+				throw new ScriptRuntimeException(ex) { DecoratedMessage = ex.DecoratedMessage };
 			}
 			catch (Exception ex) when (!(ex is InterpreterException))
 			{

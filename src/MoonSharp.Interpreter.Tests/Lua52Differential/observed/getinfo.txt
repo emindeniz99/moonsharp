@@ -85,7 +85,7 @@ gsub level	OK	3	"gsub" "method" "C"
 below gsub	OK	2	"main" 2
 called by sort	OK	3	"sort" "field" "C"
 called by tostring	OK	4	"tostring" "global" "C" ""
-message handler	OK	2	"Lua" -1
+message handler	OK	2	"Lua" 3
 message handler of error()	OK	3	"error" "global" "C"
 message handler below error()	OK	2	"Lua" 3
 coroutine own levels	OK	2	"Lua" nil

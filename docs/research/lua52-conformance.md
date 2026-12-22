@@ -312,6 +312,14 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     type, and `getmetatable`, `setmetatable`, `string.dump`, `...` outside a vararg function and the `load`
     messages have 5.2's text. Left: the position format, variable names, the errors of `coroutine.resume`
     and `f()()`, and the qualified name ('string.rep') 5.2 gives a function that `pcall` calls itself.
+    `feat/error-variable-names` did the variable names and `f()()`.
+    **Decided** 2026-12-22 (owner): MoonSharp's position format stays the default, and
+    `ScriptOptions.UseLuaErrorLocations` switches to Lua's. `fix/error-positions` made the option follow
+    5.2.4 (chunk names without `=` or `@`, `[string "..."]` for `load`, the line inside a statement over
+    several lines) and gave the errors of `coroutine.resume` and `coroutine.wrap` their position. With the
+    option on, the 41 listed cases of `coroutines`, `errors`, `load`, `metamethods`, `syntax`, `tables` and
+    `varnames` that differ only by the position equal the recorded `lua5.2` output, which
+    `Lua52DifferentialGuardTests` checks [C]. The qualified name is left.
 
 ### Tables and iteration
 
@@ -548,7 +556,8 @@ Measured 2026-12-22 on that branch, after a merge of `next` with `math.huge` as 
   `expected/` files byte for byte.
 - After the merge with `fix/error-objects` the same day the file has 220 lines: the 10 `error` values and one
   `xpcall` message are gone. With `feat/error-variable-names` it has 235: 6 fewer for
-  variable names, 21 more from its case files `getinfo` and `varnames`.
+  variable names, 21 more from its case files `getinfo` and `varnames`. `fix/error-positions` leaves 234: a
+  message handler sees the line of a failing operator.
 - Not done: `loadstring == load` stays false. An alias would name `load` in the errors of `loadstring`,
   where 5.2 names the function as the script called it. `rawequal` and `__unm` differences are listed as
   open in the known-differences file.

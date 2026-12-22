@@ -252,10 +252,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void Sort_ComparisonsAllocateNothing()
 		{
 			// 64 values, set anew each time. 3,848 bytes before without a comparator, 37,008 with a Lua one and
-			// 53,528 with __lt: a DynValue per value, and an array and a DynValue per call.
+			// 53,528 with __lt: a DynValue per value, and an array and a DynValue per call. Strings and numbers
+			// without a comparator take 8 bytes a value, the others 24.
 			const string Fill = "local t, u = {}, {} for j = 1, 64 do u[j] = 's' .. ((j * 37) % 64) end\n";
 			const string Loop = "return function(n) for i = 1, n do for j = 1, 64 do t[j] = u[j] end table.sort(t";
-			Budget("sort_64_strings", Fill + Loop + ") end end", 1736);
+			Budget("sort_64_strings", Fill + Loop + ") end end", 776);
+			Budget("sort_64_numbers", "local t, u = {}, {} for j = 1, 64 do u[j] = (j * 37) % 64 + 0.5 end\n" + Loop + ") end end", 776);
 			Budget("sort_64_strings_lua_comparator", Fill + "local function lt(a, b) return a < b end\n" + Loop + ", lt) end end", 1776);
 			Budget("sort_64_objects_lt_metamethod", "local mt = { __lt = function(a, b) return a.v < b.v end }\n"
 				+ "local t, u = {}, {} for j = 1, 64 do u[j] = setmetatable({ v = (j * 37) % 64 }, mt) end\n" + Loop + ") end end", 1736);
@@ -329,6 +331,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				log(coroutine.wrap(function() return sorted({ 2, 1 }, function(a, b) return a < b end) end)())
 				log(coroutine.wrap(function() return (pcall(table.sort, { 2, 1 }, function(a, b) coroutine.yield() end)) end)())
 				");
+		}
+
+		[Test]
+		public void Sort_TypeMetatableWithLessThan()
+		{
+			// Numbers and strings sort without looking up __lt per comparison, so it is looked up before.
+			Script script = new Script(CoreModules.Preset_Complete);
+			Table reversed = script.DoString("return { __lt = function(a, b) return string.byte(a) > string.byte(b) end }").Table;
+			script.SetTypeMetatable(DataType.String, reversed);
+			script.SetTypeMetatable(DataType.Number, script.DoString("return { __lt = function(a, b) return 0 - a < 0 - b end }").Table);
+			Assert.AreEqual("cba321", script.DoString("local t, u = { 'a', 'c', 'b' }, { 1, 3, 2 } table.sort(t) table.sort(u) return table.concat(t) .. table.concat(u)").String);
 		}
 
 		[Test]

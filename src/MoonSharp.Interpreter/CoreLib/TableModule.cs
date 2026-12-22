@@ -113,40 +113,53 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			Table list = vlist.Table;
 			int end = GetTableLength(executionContext, list);
-			int capacity = Math.Max(0, Math.Min(end, list.Length));
 			SortComparer comparer = new SortComparer(executionContext, lt);
 
-			if (lt.Type == DataType.ClrFunction)
-			{
+			// Numbers and strings without a comparator sort as such: 8 bytes each and no metamethod to look up.
+			DataType type = lt.IsNil() ? CommonType(executionContext, list, end) : DataType.Nil;
+
+			if (type == DataType.Number)
+				Sort(list, end, v => v.Number, LuaValue.FromNumber, comparer.Compare);
+			else if (type == DataType.String)
+				Sort(list, end, v => v.String, LuaValue.FromString, comparer.Compare);
+			else if (lt.Type == DataType.ClrFunction)
 				// A C# comparator takes DynValues: one per element, not one per comparison.
-				List<DynValue> values = new List<DynValue>(capacity);
-
-				for (int i = 1; i <= end; i++)
-					values.Add(list.Get(i));
-
-				Sort(values, comparer.Compare);
-
-				for (int i = 0; i < values.Count; i++)
-					list.Set(i + 1, values[i]);
-			}
+				Sort(list, end, v => v.ToDynValue(), v => v.ToLuaValue(), comparer.Compare);
 			else
-			{
-				List<LuaValue> values = new List<LuaValue>(capacity);
-
-				for (int i = 1; i <= end; i++)
-					values.Add(list.RawGetValue(i));
-
-				Sort(values, comparer.Compare);
-
-				for (int i = 0; i < values.Count; i++)
-					list.SetValue(i + 1, values[i]);
-			}
+				Sort<LuaValue>(list, end, v => v, v => v, comparer.Compare);
 
 			return vlist;
 		}
 
-		private static void Sort<T>(List<T> values, Comparison<T> compare)
+		/// <summary>
+		/// Number or String when all values are of that type and it has no __lt metamethod, otherwise Nil.
+		/// </summary>
+		private static DataType CommonType(ScriptExecutionContext executionContext, Table list, int end)
 		{
+			DataType type = list.RawGetValue(1).Type;
+
+			if (type != DataType.Number && type != DataType.String)
+				return DataType.Nil;
+
+			Table metatable = executionContext.GetScript().GetTypeMetatable(type);
+
+			if (metatable != null && metatable.RawGetValue("__lt").Type != DataType.Nil)
+				return DataType.Nil;
+
+			for (int i = 2; i <= end; i++)
+				if (list.RawGetValue(i).Type != type)
+					return DataType.Nil;
+
+			return type;
+		}
+
+		private static void Sort<T>(Table list, int end, Func<LuaValue, T> read, Func<T, LuaValue> write, Comparison<T> compare)
+		{
+			List<T> values = new List<T>(Math.Max(0, Math.Min(end, list.Length)));
+
+			for (int i = 1; i <= end; i++)
+				values.Add(read(list.RawGetValue(i)));
+
 			try
 			{
 				values.Sort(compare);
@@ -160,6 +173,9 @@ namespace MoonSharp.Interpreter.CoreLib
 
 				throw;
 			}
+
+			for (int i = 0; i < values.Count; i++)
+				list.SetValue(i + 1, write(values[i]));
 		}
 
 		private sealed class SortComparer
@@ -182,6 +198,18 @@ namespace MoonSharp.Interpreter.CoreLib
 					m_Comparisons = 0;
 					m_Context.LibraryWork(1024);
 				}
+			}
+
+			public int Compare(double a, double b)
+			{
+				CountComparison();
+				return a.CompareTo(b);
+			}
+
+			public int Compare(string a, string b)
+			{
+				CountComparison();
+				return string.CompareOrdinal(a, b);
 			}
 
 			public int Compare(DynValue a, DynValue b)

@@ -111,6 +111,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `file:seek()` gives the position after what the script read, not after the
   reader's buffer; `io.open` returns an error number as its third value;
   `file:read("*n")` stops at the white space after a number.
+- `debug.setuservalue` works; it read its table from argument 1 and refused
+  every userdata.
 - C# methods called through compiled code (`LazyOptimized`, `Preoptimized`) work
   where only reflection did: a missing optional struct argument, a `ref` return,
   and the `Get`, `Set` and `Address` methods of arrays, which also stopped

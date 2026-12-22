@@ -802,23 +802,19 @@ end";
 		}
 
 		[Test]
-		public void Errors_XpcallStatusStaysWritableForHosts()
+		public void Errors_HostCannotChangeTheSharedStatusOfProtectedCalls()
 		{
-			// The library's continuation builds xpcall's result with a new writable status value, and a
-			// host that receives the tuple may assign to it. The VM path keeps that (pcall's status became
-			// the shared read-only value on its own branch, see docs/MIGRATING.md).
+			// A successful pcall or xpcall of a Lua function returns the shared true. A host that assigns to
+			// it must get an error: a write would change true for every script in the process.
 			Script S = new Script();
-			S.Globals["libxpcall"] = new CallbackFunction(MoonSharp.Interpreter.CoreLib.ErrorHandlingModule.xpcall, "xpcall") { UsesArgumentsOnlyDuringCall = true };
 
-			foreach (string name in new string[] { "libxpcall", "xpcall" })
+			foreach (string call in new string[] { "pcall(f, 5)", "xpcall(f, function(m) return m end, 5)" })
 			{
-				DynValue res = S.DoString("return " + name + "(function(x) return x end, function(m) return m end, 5)");
+				DynValue res = S.DoString("local function f(x) return x end return " + call);
 
-				Assert.IsTrue(res.Tuple[0].Boolean, name);
-				Assert.IsFalse(res.Tuple[0].ReadOnly, name);
-				res.Tuple[0].Assign(DynValue.False);
-				Assert.IsFalse(res.Tuple[0].Boolean, name);
-				Assert.IsTrue(DynValue.True.Boolean, name);
+				Assert.IsTrue(res.Tuple[0].Boolean, call);
+				Assert.Throws<ScriptRuntimeException>(() => res.Tuple[0].Assign(DynValue.False), call);
+				Assert.IsTrue(DynValue.True.Boolean, call);
 			}
 		}
 

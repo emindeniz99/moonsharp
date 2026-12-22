@@ -260,9 +260,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// xpcall of a Lua function with a function as message handler gets its frame from the VM, as
 			// pcall does. The frame's handlers carry the message handler, so the VM keeps the ones it made
 			// for the handler of the last xpcall: a loop that passes the same handler allocates the
-			// (true, result) tuple, as pcall does, and the status value, which stays a new writable value
-			// for hosts here (968 bytes before).
-			AssertLuaBudget("xpcall", "local function f(x) return x end\nlocal function h(m) return m end\nreturn function(n) local s = 0 for i = 1, n do local ok, v = xpcall(f, h, i + 5000) s = s + v end return s end", 160);
+			// (true, result) tuple, as pcall does (968 bytes before).
+			AssertLuaBudget("xpcall", "local function f(x) return x end\nlocal function h(m) return m end\nreturn function(n) local s = 0 for i = 1, n do local ok, v = xpcall(f, h, i + 5000) s = s + v end return s end", 120);
 		}
 
 		[Test]

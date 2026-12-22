@@ -1427,10 +1427,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// The function of <see cref="ProtectedCallOfLuaFunction"/> returned: its result on top of the value
 		/// stack becomes (true, results), the tuple the continuation of pcall and xpcall builds
 		/// (ErrorHandlingModule.pcall_continuation), without the continuation's context, argument list and
-		/// status value. xpcall's status stays a new writable value, as the library's continuation makes
-		/// it (<paramref name="newStatus"/>); pcall's is the shared read-only one (docs/MIGRATING.md).
+		/// status value: the status is the shared read-only one (docs/MIGRATING.md).
 		/// </summary>
-		private void ProtectedCallReturned(bool newStatus)
+		private void ProtectedCallReturned()
 		{
 			ref LuaValue top = ref m_ValueStack.Peek();
 			DynValue result = top.ToDynValue();
@@ -1464,7 +1463,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				values[1] = result;
 			}
 
-			values[0] = newStatus ? DynValue.NewBoolean(true) : DynValue.True;
+			values[0] = DynValue.True;
 			top = DynValue.NewTuple(values).ToLuaValue();
 		}
 
@@ -1515,7 +1514,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private void ApplyReturnHandlers(CallStackItemHandlers handlers, SourceRef sourceRef)
 		{
 			if (handlers.ProtectedLuaCall)
-				ProtectedCallReturned(handlers.ErrorHandlerBeforeUnwind != null);
+				ProtectedCallReturned();
 			else if (handlers.Continuation != null)
 				m_ValueStack.Push(handlers.Continuation.Invoke(new ScriptExecutionContext(this, handlers.Continuation, sourceRef),
 					new DynValue[1] { m_ValueStack.Pop().ToDynValue() }));

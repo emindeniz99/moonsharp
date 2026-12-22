@@ -184,10 +184,8 @@ namespace MoonSharp.Hardwire.Generators
 			{
 				if (arrayCtorType != null)
 				{
-					var exp = generator.TargetLanguage.CreateMultidimensionalArray(arrayCtorType,
+					retVal = generator.TargetLanguage.CreateMultidimensionalArray(arrayCtorType,
 						arguments);
-
-					retVal = new CodeArrayCreateExpression(arrayCtorType, arguments);
 				}
 				else
 				{

@@ -8,6 +8,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		Expression m_BaseExp;
 		Expression m_IndexExp;
 		string m_Name;
+		int m_Line; // of the key's last token, the line of the access in Lua
 
 
 		public IndexExpression(Expression baseExp, Expression indexExp, ScriptLoadingContext lcontext)
@@ -15,6 +16,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			m_BaseExp = baseExp;
 			m_IndexExp = indexExp;
+			m_Line = lcontext.Lexer.Current.PrevLine;
 		}
 
 		public IndexExpression(Expression baseExp, string name, ScriptLoadingContext lcontext)
@@ -22,6 +24,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			m_BaseExp = baseExp;
 			m_Name = name;
+			m_Line = lcontext.Lexer.Current.PrevLine;
 		}
 
 
@@ -52,6 +55,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				m_IndexExp.Compile(bc);
 				bc.Emit_Index(isExpList: (m_IndexExp is ExprListExpression));
 			}
+
+			bc.SetLuaLine(bc.GetLastInstruction(), m_Line);
 		}
 
 		public void CompileAssignment(ByteCode bc, int stackofs, int tupleidx)

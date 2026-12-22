@@ -384,6 +384,7 @@ namespace MoonSharp.Interpreter.Tree
 				}
 				else if (LexerUtils.CharIsDigit(c))
 				{
+					exponentSignAllowed = false;
 					text.Append(c);
 				}
 				else if (c == '.' && !dotAdded)

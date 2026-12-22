@@ -25,7 +25,7 @@ collectgarbage results count	OK	4	1 1 1 1
 type no arg	OK	1	false
 type values	OK	7	"nil" "number" "string" "table" "function" "function" "thread"
 
-print returns nothing	OK	1	1
+print returns nothing	OK	1	0
 select and varargs in main chunk	OK	1	0
 rawlen non table	OK	1	false
 next is pairs iterator	OK	1	false
@@ -47,7 +47,7 @@ string.find plain special	OK	3	2 2 2
 string.find init negative	OK	3	5 2 2
 string.gsub repl count	OK	2	"bbaa" 2
 string.gsub repl percent	OK	3	"a%c" false "invalid capture index"
-string.gsub table __index	OK	2	"x y" 2
+string.gsub table __index	OK	2	"X Y" 2
 string.gmatch anchor	OK	1	0
 tostring integer float	OK	3	true true nil
 number keys 2^53	OK	1	1

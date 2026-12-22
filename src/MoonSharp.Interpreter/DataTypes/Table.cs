@@ -1428,7 +1428,7 @@ namespace MoonSharp.Interpreter
 
 		// Finds the first live key at a position >= pos. Positions [0, m_Prefix) are the prefix keys, the
 		// rest are entries.
-		bool Advance(ref int pos, out TablePair pair)
+		bool Advance(ref int pos, out LuaValue key, out LuaValue value)
 		{
 			int head = m_Prefix;
 			LuaValue[] arr = m_Array;
@@ -1437,7 +1437,8 @@ namespace MoonSharp.Interpreter
 			{
 				if (arr[pos].Type != DataType.Nil)
 				{
-					pair = new TablePair(DynValue.FromNumber(pos + 1), arr[pos].ToDynValue());
+					key = LuaValue.FromNumber(pos + 1);
+					value = arr[pos];
 					pos++;
 					return true;
 				}
@@ -1459,24 +1460,27 @@ namespace MoonSharp.Interpreter
 					if (arr[k - 1].Type == DataType.Nil)
 						continue;
 
-					pair = new TablePair(DynValue.FromNumber(k), arr[k - 1].ToDynValue());
+					key = LuaValue.FromNumber(k);
+					value = arr[k - 1];
 				}
 				else
 				{
-					pair = new TablePair(entries[i].Key.ToDynValue(), entries[i].Value.ToDynValue());
+					key = entries[i].Key;
+					value = entries[i].Value;
 				}
 
 				pos = head + i + 1;
 				return true;
 			}
 
-			pair = TablePair.Nil;
+			key = LuaValue.Nil;
+			value = LuaValue.Nil;
 			pos = int.MaxValue;
 			return false;
 		}
 
 		// The position of a key for next(), or -1 when the key is not in the table.
-		int PositionOf(DynValue key)
+		int PositionOf(ref LuaValue key)
 		{
 			if (key.Type == DataType.Number && m_Array != null)
 			{
@@ -1492,9 +1496,33 @@ namespace MoonSharp.Interpreter
 				}
 			}
 
-			LuaValue k = key.ToLuaValue();
-			int i = FindKey(ref k);
+			int i = FindKey(ref key);
 			return (i >= 0) ? m_Prefix + i : -1;
+		}
+
+		/// <summary>
+		/// The pair after <paramref name="key"/> (the first pair for nil); a nil <paramref name="nextKey"/> at
+		/// the end of the table. False when the key is not in the table.
+		/// </summary>
+		internal bool Next(LuaValue key, out LuaValue nextKey, out LuaValue value)
+		{
+			int pos = 0;
+
+			if (key.Type != DataType.Nil && key.Type != DataType.Void)
+			{
+				pos = PositionOf(ref key);
+
+				if (pos < 0)
+				{
+					nextKey = value = LuaValue.Nil;
+					return false;
+				}
+
+				pos++;
+			}
+
+			Advance(ref pos, out nextKey, out value);
+			return true;
 		}
 
 		/// <summary>
@@ -1502,30 +1530,21 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public TablePair? NextKey(DynValue v)
 		{
-			int pos = 0;
+			LuaValue key, value;
 
-			if (!v.IsNil())
-			{
-				pos = PositionOf(v);
+			if (!Next(v.ToLuaValue(), out key, out value))
+				return null;
 
-				if (pos < 0)
-					return null;
-
-				pos++;
-			}
-
-			TablePair pair;
-			Advance(ref pos, out pair);
-			return pair;
+			return key.Type == DataType.Nil ? TablePair.Nil : new TablePair(key.ToDynValue(), value.ToDynValue());
 		}
 
 		IEnumerable<TablePair> EnumeratePairs()
 		{
 			int pos = 0;
-			TablePair pair;
+			LuaValue key, value;
 
-			while (Advance(ref pos, out pair))
-				yield return pair;
+			while (Advance(ref pos, out key, out value))
+				yield return new TablePair(key.ToDynValue(), value.ToDynValue());
 		}
 
 		#endregion

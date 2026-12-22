@@ -7,17 +7,17 @@ resume non coroutine	ERR	"bad argument #1 to 'resume' (coroutine expected, got n
 resume self	OK	3	true false "cannot resume non-suspended coroutine"
 resume passes values	OK	4	true 3 true 12
 resume result count	OK	1	1
-resume error value	OK	2	false "string"
-resume error string	OK	2	false "x"
+resume error value	OK	2	false "table"
+resume error string	OK	2	false "=c:(1,44-49): x"
 wrap multiple values	OK	3	1 2 3
-wrap error propagates	OK	2	false "inner"
-wrap error table	OK	1	false
+wrap error propagates	OK	2	false "=c:(1,41-50): inner"
+wrap error table	OK	1	true
 wrap dead	OK	2	false "cannot resume dead coroutine"
 wrap type	OK	1	"function"
 yield outside	OK	2	false "=c:(1,0-32): attempt to yield from outside a coroutine"
 yield across pcall	OK	3	"in" true "out"
 yield across metamethod	OK	2	"foo" "bar"
-yield across table.sort	OK	2	false "attempt to yield across a CLR-call boundary"
+yield across table.sort	OK	2	false "=c:(1,91-93): attempt to yield across a CLR-call boundary"
 yield in iterator	OK	1	6
 isyieldable absent	OK	1	nil
 create non function	OK	2	false "bad argument #1 to 'create' (function expected, got number)"

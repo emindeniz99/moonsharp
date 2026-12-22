@@ -141,7 +141,8 @@ namespace MoonSharp.Interpreter.CoreLib
 		// information (see §4.9). When absent, it defaults to ld, if ld is a string,
 		// or to "=(load)" otherwise.
 		//
-		// The string mode is ignored, and assumed to be "t";
+		// The string mode controls whether the chunk can be text or binary: "b" (only binary chunks), "t" (only
+		// text chunks) or "bt" (both, the default).
 		[MoonSharpModuleMethod]
 		public static DynValue load(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
@@ -197,14 +198,14 @@ namespace MoonSharp.Interpreter.CoreLib
 						}
 						catch (ScriptRuntimeException ex)
 						{
-							return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(ex.DecoratedMessage ?? ex.Message));
+							return DynValue.NewTuple(DynValue.Nil, ex.ErrorValue);
 						}
 
 						if (ret.IsNil())
 							break;
 
 						if (ret.Type != DataType.String && ret.Type != DataType.Number)
-							return DynValue.NewTuple(DynValue.Nil, DynValue.NewString("reader function must return a string"));
+							return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(executionContext.CallerPosition() + "reader function must return a string"));
 
 						string piece = ret.CastToString();
 
@@ -229,18 +230,19 @@ namespace MoonSharp.Interpreter.CoreLib
 				DynValue source = args.AsType(1, funcName, DataType.String, true);
 				DynValue mode = args.AsType(2, funcName, DataType.String, true);
 
-				// Lua 5.2's checkmode: "b" binary only, "t" text only, "bt" (the default) both.
-				string kind = script.StartsWith(StringModule.BASE64_DUMP_HEADER) ? "binary" : "text";
-				if (!mode.IsNil() && mode.String.IndexOf(kind[0]) < 0)
-					return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(string.Format("attempt to load a {0} chunk (mode is '{1}')", kind, mode.String)));
-
 				// env can be any value, nil included when it is given: it becomes the chunk's _ENV.
 				bool hasEnv = args.Count > 3;
 				DynValue env = args[3];
 
+				string chunkName = !source.IsNil() ? source.String : "=(load)";
+
+				// Dumped code does not have the name of its source.
+				if (S.Options.UseLuaErrorLocations && !script.StartsWith(StringModule.BASE64_DUMP_HEADER, StringComparison.Ordinal))
+					chunkName = LuaChunkName(source.IsNil() && (ld.Type == DataType.String || ld.Type == DataType.Number) ? script : chunkName);
+
 				DynValue fn = S.LoadString(script,
 					hasEnv && env.Type == DataType.Table ? env.Table : defaultEnv,
-					!source.IsNil() ? source.String : "=(load)");
+					chunkName, mode.String);
 
 				if (hasEnv && env.Type != DataType.Table)
 					fn.Function.SetUpvalue(0, env);
@@ -253,10 +255,25 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 		}
 
+		// Lua's name for a chunk whose name does not start with '=' or '@' (a string without a name is its own
+		// name): =[string "its first line"], cut to 45 characters (luaO_chunkid).
+		private static string LuaChunkName(string name)
+		{
+			if (name.StartsWith("=", StringComparison.Ordinal) || name.StartsWith("@", StringComparison.Ordinal))
+				return name;
+
+			int end = name.IndexOf('\n');
+
+			if (end < 0 && name.Length < 45)
+				return "=[string \"" + name + "\"]";
+
+			return "=[string \"" + name.Substring(0, Math.Min(end < 0 ? name.Length : end, 45)) + "...\"]";
+		}
+
 		// loadfile ([filename [, mode [, env]]])
 		// ----------------------------------------------------------------
 		// Similar to load, but gets the chunk from file filename or from the standard input,
-		// if no file name is given. INCOMPAT: stdin not supported, mode ignored
+		// if no file name is given. INCOMPAT: stdin not supported
 		[MoonSharpModuleMethod]
 		public static DynValue loadfile(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
@@ -281,9 +298,16 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				Script S = executionContext.GetScript();
 				DynValue filename = args.AsType(0, "loadfile", DataType.String, false);
-				DynValue env = args.AsType(2, "loadfile", DataType.Table, true);
+				DynValue mode = args.AsType(1, "loadfile", DataType.String, true);
 
-				DynValue fn = S.LoadFile(filename.String, env.IsNil() ? defaultEnv : env.Table);
+				// As in load: env can be any value, nil included when it is given, and becomes the chunk's _ENV.
+				bool hasEnv = args.Count > 2;
+				DynValue env = args[2];
+
+				DynValue fn = S.LoadFile(filename.String, hasEnv && env.Type == DataType.Table ? env.Table : defaultEnv, null, mode.String);
+
+				if (hasEnv && env.Type != DataType.Table)
+					fn.Function.SetUpvalue(0, env);
 
 				return fn;
 			}
@@ -327,7 +351,8 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (SyntaxErrorException ex)
 			{
-				throw new ScriptRuntimeException(ex);
+				// the position in the file, not that of the call of dofile
+				throw new ScriptRuntimeException(ex) { DecoratedMessage = ex.DecoratedMessage };
 			}
 			catch (Exception ex) when (!(ex is InterpreterException))
 			{

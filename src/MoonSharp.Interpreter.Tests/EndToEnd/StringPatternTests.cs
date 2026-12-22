@@ -113,7 +113,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				{ "('a'):gsub('a', '%2')", "invalid capture index" },
 				{ "('a'):gsub('a', '%')", "invalid use of '%' in replacement string" },
 				{ "('a'):gsub('a', {a = {}})", "invalid replacement value (a table)" },
-				{ "('a'):gsub('a', true)", "bad argument #3 to 'gsub' (string/function/table expected)" },
+				{ "('a'):gsub('a', true)", "bad argument #2 to 'gsub' (string/function/table expected)" },
 				{ "('a'):find(string.rep('()', 33))", "too many captures" },
 			};
 

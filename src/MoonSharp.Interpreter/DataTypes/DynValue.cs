@@ -167,17 +167,21 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// Whether <see cref="FromNumber"/> returns a shared instance for <paramref name="num"/>.
+		/// </summary>
+		internal static bool IsSharedNumber(double num)
+		{
+			return num >= SMALL_INT_MIN && num <= SMALL_INT_MAX && (int)num == num
+				&& (num != 0 || BitConverter.DoubleToInt64Bits(num) == 0);
+		}
+
+		/// <summary>
 		/// A read-only number value, shared for small integers (not for -0, which must stay -0).
 		/// </summary>
 		internal static DynValue FromNumber(double num)
 		{
-			if (num >= SMALL_INT_MIN && num <= SMALL_INT_MAX)
-			{
-				int i = (int)num;
-
-				if (i == num && (i != 0 || BitConverter.DoubleToInt64Bits(num) == 0))
-					return s_SmallInts[i - SMALL_INT_MIN];
-			}
+			if (IsSharedNumber(num))
+				return s_SmallInts[(int)num - SMALL_INT_MIN];
 
 			return new DynValue() { m_Number = num, m_Type = DataType.Number, m_ReadOnly = true };
 		}
@@ -1072,7 +1076,7 @@ namespace MoonSharp.Interpreter
 			if (this.IsVoid())
 				throw ScriptRuntimeException.BadArgumentNoValue(argNum, funcName, desiredType);
 
-			throw ScriptRuntimeException.BadArgument(argNum, funcName, desiredType, this.Type, allowNil);
+			throw ScriptRuntimeException.BadArgument(argNum, funcName, desiredType, this.Type, false);
 		}
 
 		/// <summary>

@@ -303,7 +303,7 @@ math.modf("3.7")	OK	2	3 6305039478318696p-53
 math.modf("x")	ERR	"bad argument #1 to 'modf' (number expected, got string)"
 math.modf(nil)	ERR	"bad argument #1 to 'modf' (number expected, got nil)"
 math.frexp(0)	OK	2	0 0
-math.frexp(-0.0)	OK	2	0 0
+math.frexp(-0.0)	OK	2	-0 0
 math.frexp(1)	OK	2	4503599627370496p-53 1
 math.frexp(-1)	OK	2	-4503599627370496p-53 1
 math.frexp(2.5)	OK	2	5629499534213120p-53 2
@@ -311,9 +311,9 @@ math.frexp(-2.5)	OK	2	-5629499534213120p-53 2
 math.frexp(0.5)	OK	2	4503599627370496p-53 0
 math.frexp(-0.5)	OK	2	-4503599627370496p-53 0
 math.frexp(1e300)	OK	2	6724873095247260p-53 997
-math.frexp(1/0)	OK	2	4503599627370496p-53 1025
-math.frexp(-1/0)	OK	2	-4503599627370496p-53 1025
-math.frexp(0/0)	OK	2	-6755399441055744p-53 1025
+math.frexp(1/0)	OK	2	inf 0
+math.frexp(-1/0)	OK	2	-inf 0
+math.frexp(0/0)	OK	2	nan 0
 math.frexp(2^53)	OK	2	4503599627370496p-53 54
 math.frexp("3.7")	OK	2	8331659310635418p-53 2
 math.frexp("x")	ERR	"bad argument #1 to 'frexp' (number expected, got string)"
@@ -376,9 +376,9 @@ math.ldexp(1, 0)	OK	1	1
 math.ldexp(0, 0)	OK	1	0
 math.ldexp(-1, 0)	OK	1	-1
 math.ldexp(1/0, 2)	OK	1	inf
-math.ldexp(2, 1/0)	OK	1	inf
+math.ldexp(2, 1/0)	OK	1	2
 math.ldexp(0/0, 1)	OK	1	nan
-math.ldexp(7, 0.5)	OK	1	5572920213460051p-49
+math.ldexp(7, 0.5)	OK	1	7
 math.ldexp(2^53, 3)	OK	1	4503599627370496p4
 math.ldexp("7", "3")	OK	1	56
 math.ldexp(1, nil)	ERR	"bad argument #2 to 'ldexp' (number expected, got nil)"
@@ -424,7 +424,7 @@ math.log(1, 0)	OK	1	-0
 math.log(0, 0)	OK	1	nan
 math.log(-1, 0)	OK	1	nan
 math.log(1/0, 2)	OK	1	inf
-math.log(2, 1/0)	OK	1	nan
+math.log(2, 1/0)	OK	1	0
 math.log(0/0, 1)	OK	1	nan
 math.log(7, 0.5)	OK	1	-6321601290437677p-51
 math.log(2^53, 3)	OK	1	4706159848853526p-47
@@ -475,20 +475,20 @@ math.log(1, nil)	OK	1	0
 % "7", "3"	OK	1	1
 ^ "7", "3"	OK	1	343
 / "7", "3"	OK	1	5254199565265579p-51
-% 1, nil	ERR	"attempt to perform arithmetic on a nil value"
-^ 1, nil	ERR	"attempt to perform arithmetic on a nil value"
-/ 1, nil	ERR	"attempt to perform arithmetic on a nil value"
+% 1, nil	ERR	"attempt to perform arithmetic on local 'b' (a nil value)"
+^ 1, nil	ERR	"attempt to perform arithmetic on local 'b' (a nil value)"
+/ 1, nil	ERR	"attempt to perform arithmetic on local 'b' (a nil value)"
 max none	ERR	"bad argument #1 to 'max' (number expected, got no value)"
 min none	ERR	"bad argument #1 to 'min' (number expected, got no value)"
-max mixed nan	OK	2	nan nan
+max mixed nan	OK	2	3 nan
 min one	OK	1	4
 max many	OK	1	5348024557502464p-49
-huge	OK	4	9007199254740991p971 -9007199254740991p971 false true
+huge	OK	4	inf -inf true true
 pi	OK	1	7074237752028440p-51
-random range bad	OK	1	true
-random zero	OK	1	true
+random range bad	OK	1	false
+random zero	OK	1	false
 random float arg	OK	1	true
-random too many	OK	1	true
+random too many	OK	1	false
 random unit	OK	1	true
 randomseed none	ERR	"bad argument #1 to 'randomseed' (number expected, got no value)"
 tointeger absent	OK	4	nil nil nil nil

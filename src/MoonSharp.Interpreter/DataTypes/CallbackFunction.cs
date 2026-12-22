@@ -21,6 +21,12 @@ namespace MoonSharp.Interpreter
 		private static readonly ConditionalWeakTable<MethodInfo, MethodMemberDescriptor[]>.CreateValueCallback s_NewDescriptorSlots =
 			mi => new MethodMemberDescriptor[(int)InteropAccessMode.Default + 1];
 
+		// NativeAOT returns a new MethodInfo on every read of Delegate.Method, so a key kept by reference is
+		// never found again. There the descriptors are kept by equality instead (null elsewhere). Strong keys
+		// leak nothing there: such a runtime cannot load or emit code, so its methods are never unloaded.
+		private static readonly Dictionary<MethodInfo, MethodMemberDescriptor[]> s_DescriptorsByEqualMethod =
+			ReferenceEquals(TryGetMethod(s_NewDescriptorSlots), TryGetMethod(s_NewDescriptorSlots)) ? null : new Dictionary<MethodInfo, MethodMemberDescriptor[]>();
+
 		/// <summary>
 		/// Gets the name of the function
 		/// </summary>
@@ -64,6 +70,8 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal DynValue InvokeFromProcessor(ScriptExecutionContext executionContext, IList<DynValue> args, bool isMethodCall)
 		{
+			bool colonCall = isMethodCall;
+
 			if (isMethodCall)
 			{
 				var colon = executionContext.GetScript().Options.ColonOperatorClrCallbackBehaviour;
@@ -75,7 +83,7 @@ namespace MoonSharp.Interpreter
 			}
 
 			// A callback that returns null means "no value"; the VM would dereference it.
-			return ClrCallback(executionContext, new CallbackArguments(args, isMethodCall)) ?? DynValue.Nil;
+			return ClrCallback(executionContext, new CallbackArguments(args, isMethodCall) { ColonCall = colonCall }) ?? DynValue.Nil;
 		}
 
 		/// <summary>
@@ -107,6 +115,13 @@ namespace MoonSharp.Interpreter
 		internal bool ReusesContext;
 
 		/// <summary>
+		/// Whether this is the callback of <c>obj:Method()</c> for every object
+		/// (<see cref="OverloadedMethodMemberDescriptor.MethodCallback"/>). A context that host code may keep then
+		/// gets a callback of its own, so its AdditionalData does not reach calls on other objects.
+		/// </summary>
+		internal bool ServesEveryObject;
+
+		/// <summary>
 		/// A MoonSharp-internal callback as a DynValue, with <see cref="ReusesContext"/> set: the callback must
 		/// not keep its context or hand it to host code (except through <see cref="ScriptExecutionContext.Call"/>,
 		/// which gives the callee a context of its own).
@@ -130,6 +145,8 @@ namespace MoonSharp.Interpreter
 		internal DynValue InvokeOnStack(ScriptExecutionContext executionContext, CallbackArguments.StackArguments args,
 			Execution.VM.ValueStack stack, int first, int count, bool isMethodCall)
 		{
+			args.ColonCall = isMethodCall;
+
 			if (isMethodCall)
 			{
 				var colon = executionContext.GetScript().Options.ColonOperatorClrCallbackBehaviour;
@@ -203,7 +220,21 @@ namespace MoonSharp.Interpreter
 
 		private static MethodMemberDescriptor GetMethodDescriptor(MethodInfo mi, InteropAccessMode accessMode)
 		{
-			MethodMemberDescriptor[] slots = s_DescriptorsByMethod.GetValue(mi, s_NewDescriptorSlots);
+			MethodMemberDescriptor[] slots;
+
+			if (s_DescriptorsByEqualMethod == null)
+			{
+				slots = s_DescriptorsByMethod.GetValue(mi, s_NewDescriptorSlots);
+			}
+			else
+			{
+				lock (s_DescriptorsByEqualMethod)
+				{
+					if (!s_DescriptorsByEqualMethod.TryGetValue(mi, out slots))
+						s_DescriptorsByEqualMethod[mi] = slots = s_NewDescriptorSlots(mi);
+				}
+			}
+
 			int slot = (int)accessMode;
 
 			if (slot < 0 || slot >= slots.Length)

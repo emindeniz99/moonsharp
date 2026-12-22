@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using MoonSharp.Interpreter.Compatibility;
+using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
 using MoonSharp.Interpreter.Interop.Converters;
 
@@ -437,7 +438,7 @@ namespace MoonSharp.Interpreter.Interop
 
 			for (int i = 0; i < args.Count; i++)
 			{
-				DynValue arg = args[i];
+				LuaValue arg = args.GetLuaValue(i); // the type of args[i], without a DynValue
 
 				if (arg.Type != overloadCacheItem.ArgsDataType[i])
 					return false;
@@ -611,6 +612,23 @@ namespace MoonSharp.Interpreter.Interop
 			// a copy (CallbackArguments.SkipMethodCall).
 			// The overload that runs gets a context of its own if it may keep it (see Execute).
 			return new CallbackFunction(GetCallback(script, obj), this.Name) { UsesArgumentsOnlyDuringCall = true, ReusesContext = true };
+		}
+
+		private CallbackFunction m_MethodCallback;
+
+		/// <summary>
+		/// A callback for <c>obj:Method()</c> on any object: it takes the object from the first argument instead
+		/// of being bound to it, so a call needs no callback of its own. Only for the VM, which calls it at
+		/// once with the object it was looked up on; a script never sees it.
+		/// </summary>
+		internal CallbackFunction MethodCallback
+		{
+			get
+			{
+				return m_MethodCallback ?? (m_MethodCallback = new CallbackFunction(
+					(context, args) => PerformOverloadedCall(context.GetScript(), args.UserDataAt(0).Object, context, args), this.Name)
+					{ UsesArgumentsOnlyDuringCall = true, ReusesContext = true, ServesEveryObject = true });
+			}
 		}
 
 		/// <summary>

@@ -19,6 +19,7 @@ namespace MoonSharp.Interpreter
 			this.DebugPrint = defaults.DebugPrint;
 
 			this.UseLuaErrorLocations = defaults.UseLuaErrorLocations;
+			this.ColonOperatorClrCallbackBehaviour = defaults.ColonOperatorClrCallbackBehaviour;
 			this.Stdin = defaults.Stdin;
 			this.Stdout = defaults.Stdout;
 			this.Stderr = defaults.Stderr;
@@ -49,6 +50,10 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Gets or sets a value indicating whether error messages will use Lua error locations instead of MoonSharp 
 		/// improved ones. Use this for compatibility with legacy Lua code which parses error messages.
+		/// With it, <c>main.lua:(3,5-9): message</c> reads <c>main.lua:3: message</c>, a chunk name loses the '=' or
+		/// '@' it starts with, and load names a chunk without a name <c>[string "its first line"]</c>. Set it before
+		/// loading code: the line of an operator, call or index in a statement over several lines is recorded
+		/// when the statement is compiled.
 		/// </summary>
 		public bool UseLuaErrorLocations { get; set; }
 

@@ -70,6 +70,37 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public string DecoratedMessage { get; internal set; }
 
+		// The error value when it is not a string, else null: the message is the value then.
+		internal DynValue ErrorObject;
+
+		/// <summary>
+		/// Gets the error value, which is what a script's pcall returns for this error: the value the script gave
+		/// to error (a table, nil, ...), or the message as a string.
+		/// </summary>
+		public DynValue ErrorValue
+		{
+			get { return ErrorObject ?? DynValue.NewString(DecoratedMessage ?? Message); }
+		}
+
+		/// <summary>
+		/// Gets the message that describes the error. For an error value that is not a string, the text its
+		/// __tostring gave when the error left the script for the host, else "(error object is a table value)".
+		/// </summary>
+		public override string Message
+		{
+			get { return ErrorObject != null ? DecoratedMessage : base.Message; }
+		}
+
+		internal void SetErrorValue(DynValue value)
+		{
+			ErrorObject = value.Type == DataType.String ? null : value;
+			DecoratedMessage = ErrorValueText(value);
+		}
+
+		internal static string ErrorValueText(DynValue value)
+		{
+			return value.CastToString() ?? "(error object is a " + value.Type.ToLuaTypeString() + " value)";
+		}
 
 		/// <summary>
 		/// Gets or sets a value indicating whether the message should not be decorated
@@ -81,7 +112,8 @@ namespace MoonSharp.Interpreter
 		{
 			if (string.IsNullOrEmpty(this.DecoratedMessage))
 			{
-				if (DoNotDecorateMessage)
+				// error with the level of a C# function: Lua adds no position.
+				if (DoNotDecorateMessage || (sref != null && sref.IsClrLocation && script.Options.UseLuaErrorLocations))
 				{
 					this.DecoratedMessage = this.Message;
 					return;

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Reflection;
 using System.Text;
+using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop.RegistrationPolicies;
 using MoonSharp.Interpreter.Interop.UserDataRegistries;
 
@@ -106,6 +107,50 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// </summary>
 		internal static DynValue ObjectToDynValue(Script script, object obj)
 		{
+			UserData created;
+			DynValue v = ObjectToValue(script, obj, out created);
+			return created != null ? DynValue.NewUserData(created) : v;
+		}
+
+		/// <summary>
+		/// <see cref="ObjectToDynValue"/> as a VM value. A new userdata, what an object of a registered type
+		/// becomes, goes into the value without a <see cref="DynValue"/> around it (40 bytes per argument of a
+		/// call from C#).
+		/// </summary>
+		internal static LuaValue ObjectToLuaValue(Script script, object obj)
+		{
+			// A number, a string or a boolean goes into the value directly: the same result as below without
+			// the DynValue it would be converted from (40 bytes). A custom converter for the type comes
+			// first, as in TryObjectToSimpleDynValue, and so do the 64-bit integers of ExactInt64Interop.
+			if (obj != null && !(obj is DynValue))
+			{
+				Type t = obj.GetType();
+
+				if (Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(t) == null)
+				{
+					if (t == typeof(string))
+						return LuaValue.FromString((string)obj);
+
+					if (t == typeof(bool))
+						return LuaValue.FromBoolean((bool)obj);
+
+					if (NumericConversions.IsNumericType(t)
+						&& !((t == typeof(long) || t == typeof(ulong)) && script != null && script.Options.ExactInt64Interop))
+						return LuaValue.FromNumber(NumericConversions.TypeToDouble(t, obj));
+				}
+			}
+
+			UserData created;
+			DynValue v = ObjectToValue(script, obj, out created);
+			return created != null ? LuaValue.FromObject(DataType.UserData, created) : v.ToLuaValue();
+		}
+
+		// The conversion itself: a new userdata comes back in created and the result is null, anything else
+		// as the result.
+		static DynValue ObjectToValue(Script script, object obj, out UserData created)
+		{
+			created = null;
+
 			DynValue v = TryObjectToSimpleDynValue(script, obj);
 
 			if (v != null) return v;
@@ -124,12 +169,16 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				&& (obj is System.Collections.IList || obj is System.Collections.IDictionary))
 			{
 				IUserDataDescriptor descriptor = TypeDescriptorRegistry.GetDescriptorForType(objType, true, allowAutoRegistration: false);
-				if (descriptor != null) return UserData.Create(obj, descriptor);
+				if (descriptor != null)
+				{
+					created = UserData.New(obj, descriptor);
+					return null;
+				}
 			}
 			else
 			{
-				v = UserData.Create(obj);
-				if (v != null) return v;
+				v = UserData.Create(obj, out created);
+				if (v != null || created != null) return v;
 			}
 
 			if (obj is Type)

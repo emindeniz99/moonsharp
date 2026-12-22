@@ -41,6 +41,8 @@ namespace MoonSharp.Interpreter
 
 		private Processor m_Processor;
 
+		internal Processor Processor { get { return m_Processor; } }
+
 		internal Coroutine(Processor proc)
 		{
 			Type = CoroutineType.Coroutine;
@@ -243,7 +245,7 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public WatchItem[] GetStackTrace(int skip, SourceRef entrySourceRef = null)
 		{
-			if (this.State != CoroutineState.Running)
+			if (this.State != CoroutineState.Running && this.State != CoroutineState.Main)
 			{
 				entrySourceRef = m_Processor.GetCoroutineSuspendedLocation();
 			}

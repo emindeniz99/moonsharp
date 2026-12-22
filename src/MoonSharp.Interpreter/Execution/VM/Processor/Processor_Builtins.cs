@@ -19,6 +19,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 			BuiltinCos = 6, BuiltinExp = 7, BuiltinMax = 8, BuiltinMin = 9, BuiltinLen = 10, BuiltinSub = 11,
 			BuiltinByte = 12, BuiltinType = 13, BuiltinSelect = 14, BuiltinInsert = 15;
 
+		// next, and the iterator of ipairs: fast only as the call of a generic for (IteratorStep).
+		internal const int BuiltinNext = 16, BuiltinNextIndex = 17;
+
+		/// <summary>
+		/// The name of a generic for's call of its iterator, in its Call instruction and in messages. No
+		/// expression of a script has it, so it tells this call from every other call of next.
+		/// </summary>
+		internal const string IteratorCallName = "for..in";
+
+		// pcall and xpcall are not fast calls: the VM gives a Lua function it protects a frame of its own
+		// (ProtectedCallOfLuaFunction). They share the guard, the identity of the registered function.
+		internal const int BuiltinProtectedCall = 18, BuiltinProtectedCallWithMessageHandler = 19;
+
 		/// <summary>
 		/// The fast-call id of library function <paramref name="name"/> of module <paramref name="module"/>,
 		/// or 0.
@@ -60,6 +73,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else if (module == typeof(TableModule) && name == "insert")
 			{
 				return BuiltinInsert;
+			}
+			else if (module == typeof(TableIteratorsModule) && name == "next")
+			{
+				return BuiltinNext;
+			}
+			else if (module == typeof(ErrorHandlingModule))
+			{
+				switch (name)
+				{
+					case "pcall": return BuiltinProtectedCall;
+					case "xpcall": return BuiltinProtectedCallWithMessageHandler;
+				}
 			}
 
 			return 0;
@@ -133,7 +158,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 						double acc = st[first].Number;
 
 						for (int k = 1; k < argc; k++)
-							acc = (id == BuiltinMax) ? Math.Max(acc, st[first + k].Number) : Math.Min(acc, st[first + k].Number);
+						{
+							// As MathModule.max/min: Lua 5.2's '>' and '<', so a nan after the first value is skipped.
+							double v = st[first + k].Number;
+
+							if (id == BuiltinMax ? v > acc : v < acc)
+								acc = v;
+						}
 
 						return FastResult(argc, LuaValue.FromNumber(acc));
 					}
@@ -148,8 +179,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 							|| (argc == 3 && st[first + 2].Type != DataType.Number))
 							return false;
 
-						int i = (int)st[first + 1].Number;
-						int j = (argc == 3) ? (int)st[first + 2].Number : -1;
+						int i = StringRange.ToIndex(st[first + 1].Number);
+						int j = (argc == 3) ? StringRange.ToIndex(st[first + 2].Number) : -1;
 						return FastResult(argc, LuaValue.FromString(StringRange.Apply((string)st[first].Object, i, j)));
 					}
 				case BuiltinByte:
@@ -161,8 +192,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						// StringRange.Apply's rules, without the substring
 						string s = (string)st[first].Object;
-						int i = (argc >= 2) ? (int)st[first + 1].Number : 1;
-						int j = (argc == 3) ? (int)st[first + 2].Number : i;
+						int i = (argc >= 2) ? StringRange.ToIndex(st[first + 1].Number) : 1;
+						int j = (argc == 3) ? StringRange.ToIndex(st[first + 2].Number) : i;
 
 						if (i < 0) i += s.Length + 1;
 						if (j < 0) j += s.Length + 1;
@@ -182,7 +213,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return FastResult(argc, LuaValue.FromString(st[first].Type.ToLuaTypeString()));
 				case BuiltinInsert:
 					{
-						// table.insert(t, v): v goes after the border; the library returns t.
+						// table.insert(t, v): v goes after the border; the library returns nothing.
 						if (argc != 2 || st[first].Type != DataType.Table || st[first + 1].Type == DataType.Nil)
 							return false;
 
@@ -192,11 +223,56 @@ namespace MoonSharp.Interpreter.Execution.VM
 							return false;
 
 						t.SetValue(t.Length + 1, st[first + 1]);
-						return FastResult(argc, st[first]);
+						return FastResult(argc, LuaValue.Void);
 					}
 				default:
 					return false;
 			}
+		}
+
+		/// <summary>
+		/// One step of a generic for over next (<c>pairs</c>) or over the iterator of <c>ipairs</c>. The pair
+		/// goes into the loop's own iterator state, which stands below the function: the key where IterUpd
+		/// puts it, the value behind it. The result on the stack is a tuple that holds this state
+		/// (<see cref="GetStoreValue"/> reads the loop variables from it), so a step allocates nothing. False,
+		/// with nothing changed, for what the library reports: not a table, or a key that is not in it.
+		/// </summary>
+		private bool IteratorStep(int id, int argc)
+		{
+			if (argc != 2)
+				return false;
+
+			LuaValue[] st = m_ValueStack.Items;
+			int first = m_ValueStack.Count - argc;
+			LuaValue[] state = st[first - 2].Object as LuaValue[];
+
+			if (state == null || st[first].Type != DataType.Table)
+				return false;
+
+			Table table = (Table)st[first].Object;
+			LuaValue key, value;
+
+			if (id == BuiltinNext)
+			{
+				if (!table.Next(st[first + 1], out key, out value))
+					return false;
+			}
+			else
+			{
+				if (st[first + 1].Type != DataType.Number)
+					return false;
+
+				int index = (int)st[first + 1].Number + 1;
+				value = table.RawGetValue(index);
+				key = value.Type == DataType.Nil ? LuaValue.Nil : LuaValue.FromNumber(index);
+			}
+
+			if (key.Type == DataType.Nil)
+				return FastResult(argc, LuaValue.Nil);
+
+			state[IteratorKey] = key;
+			state[IteratorValue] = value;
+			return FastResult(argc, LuaValue.FromObject(DataType.Tuple, state));
 		}
 
 		private bool FastResult(int argc, LuaValue result)

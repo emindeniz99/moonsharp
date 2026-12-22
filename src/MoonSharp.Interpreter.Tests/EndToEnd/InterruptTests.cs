@@ -133,8 +133,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		// List.Sort wraps what a comparer throws; table.sort passed on script errors only and dropped an
-		// interruption raised inside a Lua comparator, so the script went on with a half-sorted table.
+		// table.sort once dropped an interruption raised inside a Lua comparator (List.Sort wrapped it), so the
+		// script went on with a half-sorted table.
 		[Test]
 		public void Interrupt_StopsSortComparators()
 		{

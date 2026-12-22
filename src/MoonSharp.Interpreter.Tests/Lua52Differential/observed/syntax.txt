@@ -3,7 +3,7 @@ unary minus power after and	OK	1	-4
 unary minus power in comparison	OK	2	true true
 not power	OK	2	false false
 unary minus power primary	OK	3	-9 -9 -4503599627370496p-54
-length power	ERR	"attempt to perform arithmetic on a table value"
+length power	ERR	"attempt to perform arithmetic on local 't' (a table value)"
 and truncates call results	OK	1	1
 or truncates call results	OK	1	1
 and/or truncate in assignment	OK	2	1 nil
@@ -29,7 +29,7 @@ label visible in nested function rejected	OK	2	nil "=(load):(1,25-29): no visibl
 break outside loop	OK	2	nil "=(load):(1,0-5): <break> at line 1 not inside a loop"
 return not last	OK	2	nil "=(load):(1,9-14): <eof> expected near 'print'"
 return with semicolons	OK	1	function
-vararg outside vararg function	OK	2	nil "=(load):(1,20-23): cannot use '...' outside a vararg function"
+vararg outside vararg function	OK	2	nil "=(load):(1,20-23): cannot use '...' outside a vararg function near '...'"
 two varargs	OK	1	function
 long string levels	OK	1	"a]]b]=]c"
 long string leading newline	OK	1	"x"
@@ -40,7 +40,7 @@ escape unknown	OK	2	nil "=(load):(1,7-11): invalid escape sequence near '\92q'"
 unicode escape	OK	1	function
 number literal forms	OK	6	16 5910974510923776p-49 100 4503599627370496p-53 3 4503599627370496p-56
 number followed by letters	OK	2	nil "=(load):(1,8-9): <eof> expected near 'x'"
-number exponent then plus	OK	2	nil "=(load):(1,7-13): malformed number near '1e15+0'"
+number exponent then plus	OK	1	function
 identifier with high byte	OK	1	function
 integer division operator absent	OK	2	nil "=(load):(1,10-11): unexpected symbol near '/'"
 bitwise operators absent	OK	2	nil "=(load):(1,9): unexpected symbol near '&'"
@@ -56,7 +56,7 @@ for loop does not see outer reassign	OK	1	3
 while with break value	OK	1	4
 repeat scope sees local in until	OK	1	3
 semicolon statements	OK	1	1
-string call syntax	ERR	"attempt to concatenate a table value"
+string call syntax	ERR	"attempt to concatenate local 's' (a table value)"
 method definition self	OK	2	1 1
 nested function name	OK	1	1
 local function recursion	OK	1	55

@@ -4,6 +4,7 @@
 using System;
 using System.Text;
 using MoonSharp.Interpreter.Debugging;
+using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.REPL;
 
 namespace MoonSharp.Interpreter.CoreLib
@@ -65,9 +66,10 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue setuservalue(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			DynValue v = args.AsType(0, "setuservalue", DataType.UserData, false);
-			DynValue t = args.AsType(0, "setuservalue", DataType.Table, true);
+			DynValue t = args.AsType(1, "setuservalue", DataType.Table, true);
 
-			return v.UserData.UserValue = t;
+			v.UserData.UserValue = t.IsNil() ? null : t;
+			return v;
 		}
 
 		[MoonSharpModuleMethod]
@@ -97,7 +99,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue setmetatable(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			DynValue v = args[0];
-			DynValue t = args.AsType(1, "setmetatable", DataType.Table, true);
+			DynValue t = MetaTableModule.MetatableArgument(args);
 			Table m = (t.IsNil()) ? null : t.Table;
 			Script S = executionContext.GetScript();
 
@@ -189,59 +191,156 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 
+		// traceback ([thread,] [message [, level]])
+		// The text of Lua 5.2; positions are in the format of error messages.
 		[MoonSharpModuleMethod]
 		public static DynValue traceback(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			Script script = executionContext.GetScript();
+			Processor running = executionContext.GetCallingCoroutine().Processor;
+			Processor processor = running;
+			int arg = 0;
+
+			if (args[0].Type == DataType.Thread)
+			{
+				processor = args[0].Coroutine.Processor;
+				arg = 1;
+			}
+
+			DynValue message = args[arg];
+
+			if (message.IsNotNil() && message.Type != DataType.String && message.Type != DataType.Number)
+				return message;
+
+			int level = (int)(args[arg + 1].CastToNumber() ?? (processor == running ? 1 : 0));
+
+			// The message handler of xpcall, or called by pcall: there is no frame for level 0.
+			if (processor == running && !executionContext.LentByProcessor)
+				level = Math.Max(0, level - 1);
+
+			SourceRef location = processor == running ? executionContext.CallingLocation : null;
 			StringBuilder sb = new StringBuilder();
 
-			DynValue vmessage = args[0];
-			DynValue vlevel = args[1];
+			if (message.IsNotNil())
+				sb.Append(message.CastToString()).Append('\n');
 
-			double defaultSkip = 1.0;
+			sb.Append("stack traceback:");
 
-			Coroutine cor = executionContext.GetCallingCoroutine();
+			// As in Lua, a stack of more than 23 levels gives the levels up to 10 and the last 11.
+			int last = processor.CountCallLevels() - 1;
+			int cut = last > 22 ? 12 : 0;
+			CallInfo call;
 
-			if (vmessage.Type == DataType.Thread)
+			while (processor.GetCallInfo(level++, out call, location))
 			{
-				cor = vmessage.Coroutine;
-				vmessage = args[1];
-				vlevel = args[2];
-				defaultSkip = 0.0;
-			}
+				if (level == cut)
+				{
+					sb.Append("\n\t...");
+					level = last - 10;
+					continue;
+				}
 
-			if (vmessage.IsNotNil() && vmessage.Type != DataType.String && vmessage.Type != DataType.Number)
-			{
-				return vmessage;
-			}
+				Closure closure = call.Function.Function;
+				FunctionSource source = closure != null ? processor.GetFunctionSource(closure) : new FunctionSource() { What = "C" };
+				string function;
 
-			string message = vmessage.CastToString();
-
-			int skip = (int)((vlevel.CastToNumber()) ?? defaultSkip);
-
-			WatchItem[] stacktrace = cor.GetStackTrace(Math.Max(0, skip));
-
-			if (message != null)
-				sb.AppendLine(message);
-
-			sb.AppendLine("stack traceback:");
-
-			foreach (WatchItem wi in stacktrace)
-			{
-				string name;
-
-				if (wi.Name == null)
-					if (wi.RetAddress < 0)
-						name = "main chunk";
-					else
-						name = "?";
+				if (call.NameWhat.Length > 0)
+					function = "function '" + call.Name + "'";
+				else if (source.What == "main")
+					function = "main chunk";
+				else if (closure == null)
+					function = call.Function.Type == DataType.ClrFunction && call.Function.Callback.Name != null
+						? "function '" + call.Function.Callback.Name + "'" : "?";
 				else
-					name = "function '" + wi.Name + "'";
+					function = source.Begin != null ? "function <" + source.Begin.FormatLocation(script, true) + ">" : "function <?>";
 
-				string loc = wi.Location != null ? wi.Location.FormatLocation(executionContext.GetScript()) : "[clr]";
-				sb.AppendFormat("\t{0}: in {1}\n", loc, name);
+				string position = closure == null ? "[C]" : call.Location != null ? call.Location.FormatLocation(script) : "?";
+				sb.Append("\n\t").Append(position).Append(": in ").Append(function);
+
+				if (call.IsTailCall)
+					sb.Append("\n\t(...tail calls...)");
 			}
 
 			return DynValue.NewString(sb);
+		}
+
+		// getinfo ([thread,] f [, what])
+		// The fields of Lua 5.2 but activelines (option 'L' adds nothing). Level 0 is getinfo itself.
+		[MoonSharpModuleMethod]
+		public static DynValue getinfo(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			Script script = executionContext.GetScript();
+			Processor processor = executionContext.GetCallingCoroutine().Processor;
+			int arg = 0;
+
+			if (args[0].Type == DataType.Thread)
+			{
+				processor = args[0].Coroutine.Processor;
+				arg = 1;
+			}
+
+			DynValue f = args[arg];
+			string what = args.AsType(arg + 1, "getinfo", DataType.String, true).CastToString() ?? "flnStu";
+			CallInfo call = new CallInfo() { Function = f, CurrentLine = -1, NameWhat = "" };
+
+			if (f.Type != DataType.Function && f.Type != DataType.ClrFunction)
+			{
+				double? level = f.CastToNumber();
+
+				if (!level.HasValue)
+					throw ScriptRuntimeException.BadArgument(arg, "getinfo", "function or level expected");
+
+				if (!processor.GetCallInfo((int)level.Value, out call))
+					return DynValue.Nil;
+			}
+
+			Closure closure = call.Function.Function;
+			Table t = new Table(script);
+
+			foreach (char option in what)
+			{
+				switch (option)
+				{
+					case 'S':
+						FunctionSource source = closure != null ? processor.GetFunctionSource(closure)
+							: new FunctionSource() { What = "C", Name = "=[C]", FirstLine = -1, LastLine = -1 };
+						bool prefixed = source.Name.StartsWith("=", StringComparison.Ordinal) || source.Name.StartsWith("@", StringComparison.Ordinal);
+
+						t.Set("source", DynValue.NewString(source.Name));
+						t.Set("short_src", DynValue.NewString(prefixed ? source.Name.Substring(1) : source.Name));
+						t.Set("what", DynValue.NewString(source.What));
+						t.Set("linedefined", DynValue.NewNumber(source.FirstLine));
+						t.Set("lastlinedefined", DynValue.NewNumber(source.LastLine));
+						break;
+					case 'l':
+						t.Set("currentline", DynValue.NewNumber(call.CurrentLine));
+						break;
+					case 'u':
+						bool isVarArg = true;
+						int parameters = closure != null ? processor.GetParameterCount(closure, out isVarArg) : 0;
+
+						t.Set("nups", DynValue.NewNumber(closure != null ? closure.GetUpvaluesCount() : 0));
+						t.Set("nparams", DynValue.NewNumber(parameters));
+						t.Set("isvararg", DynValue.NewBoolean(isVarArg));
+						break;
+					case 'n':
+						t.Set("name", call.Name != null ? DynValue.NewString(call.Name) : DynValue.Nil);
+						t.Set("namewhat", DynValue.NewString(call.NameWhat));
+						break;
+					case 't':
+						t.Set("istailcall", DynValue.NewBoolean(call.IsTailCall));
+						break;
+					case 'f':
+						t.Set("func", call.Function);
+						break;
+					case 'L':
+						break;
+					default:
+						throw ScriptRuntimeException.BadArgument(arg + 1, "getinfo", "invalid option");
+				}
+			}
+
+			return DynValue.NewTable(t);
 		}
 
 		//[MoonSharpModuleMethod]
@@ -292,49 +391,5 @@ namespace MoonSharp.Interpreter.CoreLib
 
 		//	return argbase + 1;
 		//}
-
-
-		//[MoonSharpMethod]
-		//public static DynValue getinfo(ScriptExecutionContext executionContext, CallbackArguments args)
-		//{
-		//	Coroutine cor = executionContext.GetCallingCoroutine();
-		//	int vfArgIdx = 0;
-
-		//	if (args[0].Type == DataType.Thread)
-		//		cor = args[0].Coroutine;
-
-		//	DynValue vf = args[vfArgIdx+0];
-		//	DynValue vwhat = args[vfArgIdx+1];
-
-		//	args.AsType(vfArgIdx + 1, "getinfo", DataType.String, true);
-			
-		//	string what = vwhat.CastToString() ?? "nfSlu";
-
-		//	DynValue vt = DynValue.NewTable(executionContext.GetScript());
-		//	Table t = vt.Table;
-
-		//	if (vf.Type == DataType.Function)
-		//	{
-		//		Closure f = vf.Function;
-		//		executionContext.GetInfoForFunction
-		//	}
-		//	else if (vf.Type == DataType.ClrFunction)
-		//	{
-
-		//	}
-		//	else if (vf.Type == DataType.Number || vf.Type == DataType.String)
-		//	{
-
-		//	}
-		//	else
-		//	{
-		//		args.AsType(vfArgIdx + 0, "getinfo", DataType.Number, true);
-		//	}
-
-		//	return vt;
-
-
-		//}
-
 	}
 }

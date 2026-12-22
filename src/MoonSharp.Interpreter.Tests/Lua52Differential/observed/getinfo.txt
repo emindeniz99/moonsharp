@@ -1,0 +1,119 @@
+function no parameters	OK	12	"=c" "c" "Lua" 2 2 -1 nil "" 1 0 false "function"
+function two parameters	OK	12	"=c" "c" "Lua" 2 2 -1 nil "" 1 2 false "function"
+function varargs	OK	12	"=c" "c" "Lua" 2 2 -1 nil "" 1 1 true "function"
+function only varargs	OK	12	"=c" "c" "Lua" 2 2 -1 nil "" 1 0 true "function"
+function over lines	OK	12	"=c" "c" "Lua" 2 5 -1 nil "" 1 1 false "function"
+function inside one	OK	12	"=c" "c" "Lua" 3 5 -1 nil "" 2 3 false "function"
+function method	OK	12	"=c" "c" "Lua" 2 2 -1 nil "" 1 2 false "function"
+function upvalues	OK	12	"=c" "c" "Lua" 2 2 -1 nil "" 3 0 false "function"
+function global access	OK	12	"=c" "c" "Lua" 2 2 -1 nil "" 1 0 false "function"
+function C	OK	12	"=[C]" "[C]" "C" -1 -1 -1 nil "" 0 0 true "function"
+function C itself	OK	12	"=[C]" "[C]" "C" -1 -1 -1 nil "" 0 0 true "function"
+function chunk	OK	12	"=other" "other" "main" 0 0 -1 nil "" 1 0 true "function"
+function chunk of a file name	OK	12	"@dir/file.lua" "dir/file.lua" "main" 0 0 -1 nil "" 1 0 true "function"
+function in a chunk	OK	12	"=other" "other" "Lua" 3 3 -1 nil "" 1 1 false "function"
+func is the function	OK	3	true true true
+func of a level	OK	2	true false
+func of level 0	OK	1	true
+level 0	OK	12	"=[C]" "[C]" "C" -1 -1 -1 "getinfo" "field" 0 0 true "function"
+level 1 main	OK	12	"=c" "c" "main" 0 0 2 nil "" 1 0 true "function"
+level 1 local	OK	12	"=c" "c" "Lua" 2 2 2 "f" "local" 1 1 false "function"
+level 1 global	OK	12	"=c" "c" "Lua" 2 2 2 "g" "global" 1 1 false "function"
+level 1 field	OK	12	"=c" "c" "Lua" 2 2 2 "x" "field" 1 1 false "function"
+level 1 field of a field	OK	12	"=c" "c" "Lua" 2 2 2 "x" "field" 1 1 false "function"
+level 1 computed field	OK	12	"=c" "c" "Lua" 2 2 2 "?" "field" 1 1 false "function"
+level 1 method	OK	12	"=c" "c" "Lua" 2 2 2 "x" "method" 1 2 false "function"
+level 1 upvalue	OK	12	"=c" "c" "Lua" 2 2 2 "f" "upvalue" 1 0 false "function"
+level 1 function expression	OK	12	"=c" "c" "Lua" 2 2 2 nil "" 1 0 false "function"
+level 1 call of a call	OK	12	"=c" "c" "Lua" 2 2 2 nil "" 1 0 false "function"
+level 1 and or	OK	12	"=c" "c" "Lua" 2 2 2 nil "" 1 0 false "function"
+level 1 with call arguments	OK	12	"=c" "c" "Lua" 2 2 2 "f" "local" 1 0 false "function"
+level 2	OK	12	"=c" "c" "Lua" 6 9 7 "g" "local" 2 1 false "function"
+level 3 main	OK	12	"=c" "c" "main" 0 0 10 nil "" 1 0 true "function"
+the level below the chunk is pcall	OK	7	"C" "[C]" -1 0 0 true -1
+level past the end	OK	1	nil
+negative level	OK	1	nil
+numeric string level	OK	1	1
+currentline	OK	3	1 2 4
+currentline in a condition	OK	1	0
+currentline in a loop	OK	1	9
+currentline in a table	OK	2	1 1
+currentline of a call over lines	OK	1	2
+currentline of a function argument	OK	1	-1
+traceback with getinfo	OK	2	"c:2" "c:3"
+metamethod index	OK	2	"__index" "metamethod"
+metamethod index computed	OK	2	"__index" "metamethod"
+metamethod index method	OK	2	"__index" "metamethod"
+metamethod newindex	OK	2	"__newindex" "metamethod"
+metamethod newindex computed	OK	2	"__newindex" "metamethod"
+metamethod eq	OK	2	"__eq" "metamethod"
+metamethod ne	OK	2	"__eq" "metamethod"
+metamethod lt	OK	2	"__lt" "metamethod"
+metamethod gt	OK	2	"__lt" "metamethod"
+metamethod le	OK	2	"__le" "metamethod"
+metamethod ge	OK	2	"__le" "metamethod"
+metamethod if lt	OK	2	"__lt" "metamethod"
+metamethod if eq	OK	2	"__eq" "metamethod"
+metamethod if ne	OK	2	"__eq" "metamethod"
+metamethod if gt	OK	2	"__lt" "metamethod"
+metamethod if le	OK	2	"__le" "metamethod"
+metamethod if ge field	OK	2	"__le" "metamethod"
+metamethod add	OK	2	"__add" "metamethod"
+metamethod add local	OK	2	"__add" "metamethod"
+metamethod add assigned	OK	2	"__add" "metamethod"
+metamethod sub	OK	2	"__sub" "metamethod"
+metamethod mul	OK	2	"__mul" "metamethod"
+metamethod div	OK	2	"__div" "metamethod"
+metamethod mod	OK	2	"__mod" "metamethod"
+metamethod pow	OK	2	"__pow" "metamethod"
+metamethod unm	OK	2	"__unm" "metamethod"
+metamethod len	OK	2	"__len" "metamethod"
+metamethod concat	OK	2	"__concat" "metamethod"
+metamethod concat right	OK	2	"__concat" "metamethod"
+metamethod call	OK	2	"o" "local"
+metamethod call field	OK	2	"o" "field"
+for iterator	OK	2	"for iterator" "for iterator"
+for iterator second level	OK	2	"for iterator" "for iterator"
+called by pcall	OK	2	nil ""
+pcall level	OK	4	"pcall" "global" "C" -1
+below pcall	OK	2	"main" 2
+xpcall level	OK	3	"xpcall" "global" "C"
+pcall of getinfo	OK	4	true nil "" "main"
+pcall of getinfo level 2	OK	3	true "C" -1
+called by gsub	OK	2	nil ""
+gsub level	OK	3	"gsub" "method" "C"
+below gsub	OK	2	"main" 2
+called by sort	OK	3	"sort" "field" "C"
+called by tostring	OK	4	"tostring" "global" "C" ""
+message handler	OK	2	"Lua" 3
+message handler of error()	OK	3	"error" "global" "C"
+message handler below error()	OK	2	"Lua" 3
+coroutine own levels	OK	2	"Lua" nil
+coroutine body has no name	OK	2	"" nil
+coroutine not started	OK	1	nil
+coroutine finished	OK	1	nil
+coroutine suspended levels	OK	1	"Lua4glocal Lua6-"
+coroutine dead by error	OK	1	""
+coroutine that resumed this one	OK	3	"C" "Lua" 2
+coroutine and a function	OK	2	2 false
+what S	OK	1	"lastlinedefined linedefined short_src source what"
+what l	OK	1	"currentline"
+what n	OK	1	"name namewhat"
+what u	OK	1	"isvararg nparams nups"
+what t	OK	1	"istailcall"
+what f	OK	1	"func"
+what default	OK	1	"currentline func istailcall isvararg lastlinedefined linedefined name namewhat nparams nups short_src source what"
+what empty	OK	1	nil
+activelines	OK	1	"nil"
+istailcall	OK	1	false
+istailcall of a tail call	OK	3	false "f" "upvalue"
+caller of a tail call	OK	1	"Lua"
+bad option	ERR	"bad argument #2 to 'getinfo' (invalid option)"
+bad option after good ones	ERR	"bad argument #2 to 'getinfo' (invalid option)"
+bad option with a thread	ERR	"bad argument #3 to 'getinfo' (invalid option)"
+no argument	ERR	"bad argument #1 to 'getinfo' (function or level expected)"
+bad level nil	ERR	"bad argument #1 to 'getinfo' (function or level expected)"
+bad level string	ERR	"bad argument #1 to 'getinfo' (function or level expected)"
+bad level table	ERR	"bad argument #1 to 'getinfo' (function or level expected)"
+bad level with a thread	ERR	"bad argument #2 to 'getinfo' (function or level expected)"
+bad what	ERR	"bad argument #2 to 'getinfo' (string expected, got table)"

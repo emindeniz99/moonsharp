@@ -7,9 +7,8 @@ on:
     paths-ignore:
       - "docs/**"
       - "**/*.md"
+  # Every base: work collects on `next` and reaches `master` in batches.
   pull_request:
-    branches:
-      - master
     paths-ignore:
       - "docs/**"
       - "**/*.md"
@@ -169,7 +168,7 @@ jobs:
         run: |
           set -euo pipefail
           dotnet build src/TestRunners/EmbeddedTestRunner/EmbeddedTestRunner.csproj -c Release -v minimal
-          dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net8.0/EmbeddedTestRunner.dll | tail -n 3
+          dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net8.0/EmbeddedTestRunner.dll
 
       - name: Smoke test MoonSharp CLI from stdin
         run: |

@@ -10,8 +10,8 @@ sub i=0 j=10	OK	1	"abc"
 byte i=0 j=10	OK	3	97 98 99
 sub i=0 j=-10	OK	1	""
 byte i=0 j=-10	OK	0	
-sub i=0 j=2^31	OK	1	""
-byte i=0 j=2^31	OK	0	
+sub i=0 j=2^31	OK	1	"abc"
+byte i=0 j=2^31	OK	3	97 98 99
 sub i=0 j=1.5	OK	1	"a"
 byte i=0 j=1.5	OK	1	97
 sub i=0 j=nil	OK	1	"abc"
@@ -28,8 +28,8 @@ sub i=1 j=10	OK	1	"abc"
 byte i=1 j=10	OK	3	97 98 99
 sub i=1 j=-10	OK	1	""
 byte i=1 j=-10	OK	0	
-sub i=1 j=2^31	OK	1	""
-byte i=1 j=2^31	OK	0	
+sub i=1 j=2^31	OK	1	"abc"
+byte i=1 j=2^31	OK	3	97 98 99
 sub i=1 j=1.5	OK	1	"a"
 byte i=1 j=1.5	OK	1	97
 sub i=1 j=nil	OK	1	"abc"
@@ -46,8 +46,8 @@ sub i=2 j=10	OK	1	"bc"
 byte i=2 j=10	OK	2	98 99
 sub i=2 j=-10	OK	1	""
 byte i=2 j=-10	OK	0	
-sub i=2 j=2^31	OK	1	""
-byte i=2 j=2^31	OK	0	
+sub i=2 j=2^31	OK	1	"bc"
+byte i=2 j=2^31	OK	2	98 99
 sub i=2 j=1.5	OK	1	""
 byte i=2 j=1.5	OK	0	
 sub i=2 j=nil	OK	1	"bc"
@@ -64,8 +64,8 @@ sub i=-1 j=10	OK	1	"c"
 byte i=-1 j=10	OK	1	99
 sub i=-1 j=-10	OK	1	""
 byte i=-1 j=-10	OK	0	
-sub i=-1 j=2^31	OK	1	""
-byte i=-1 j=2^31	OK	0	
+sub i=-1 j=2^31	OK	1	"c"
+byte i=-1 j=2^31	OK	1	99
 sub i=-1 j=1.5	OK	1	""
 byte i=-1 j=1.5	OK	0	
 sub i=-1 j=nil	OK	1	"c"
@@ -82,8 +82,8 @@ sub i=-2 j=10	OK	1	"bc"
 byte i=-2 j=10	OK	2	98 99
 sub i=-2 j=-10	OK	1	""
 byte i=-2 j=-10	OK	0	
-sub i=-2 j=2^31	OK	1	""
-byte i=-2 j=2^31	OK	0	
+sub i=-2 j=2^31	OK	1	"bc"
+byte i=-2 j=2^31	OK	2	98 99
 sub i=-2 j=1.5	OK	1	""
 byte i=-2 j=1.5	OK	0	
 sub i=-2 j=nil	OK	1	"bc"
@@ -100,8 +100,8 @@ sub i=-3 j=10	OK	1	"abc"
 byte i=-3 j=10	OK	3	97 98 99
 sub i=-3 j=-10	OK	1	""
 byte i=-3 j=-10	OK	0	
-sub i=-3 j=2^31	OK	1	""
-byte i=-3 j=2^31	OK	0	
+sub i=-3 j=2^31	OK	1	"abc"
+byte i=-3 j=2^31	OK	3	97 98 99
 sub i=-3 j=1.5	OK	1	"a"
 byte i=-3 j=1.5	OK	1	97
 sub i=-3 j=nil	OK	1	"abc"
@@ -118,8 +118,8 @@ sub i=3 j=10	OK	1	"c"
 byte i=3 j=10	OK	1	99
 sub i=3 j=-10	OK	1	""
 byte i=3 j=-10	OK	0	
-sub i=3 j=2^31	OK	1	""
-byte i=3 j=2^31	OK	0	
+sub i=3 j=2^31	OK	1	"c"
+byte i=3 j=2^31	OK	1	99
 sub i=3 j=1.5	OK	1	""
 byte i=3 j=1.5	OK	0	
 sub i=3 j=nil	OK	1	"c"
@@ -172,8 +172,8 @@ sub i=-10 j=10	OK	1	"abc"
 byte i=-10 j=10	OK	3	97 98 99
 sub i=-10 j=-10	OK	1	""
 byte i=-10 j=-10	OK	0	
-sub i=-10 j=2^31	OK	1	""
-byte i=-10 j=2^31	OK	0	
+sub i=-10 j=2^31	OK	1	"abc"
+byte i=-10 j=2^31	OK	3	97 98 99
 sub i=-10 j=1.5	OK	1	"a"
 byte i=-10 j=1.5	OK	1	97
 sub i=-10 j=nil	OK	1	"abc"
@@ -190,8 +190,8 @@ sub i=2.7 j=10	OK	1	"bc"
 byte i=2.7 j=10	OK	2	98 99
 sub i=2.7 j=-10	OK	1	""
 byte i=2.7 j=-10	OK	0	
-sub i=2.7 j=2^31	OK	1	""
-byte i=2.7 j=2^31	OK	0	
+sub i=2.7 j=2^31	OK	1	"bc"
+byte i=2.7 j=2^31	OK	2	98 99
 sub i=2.7 j=1.5	OK	1	""
 byte i=2.7 j=1.5	OK	0	
 sub i=2.7 j=nil	OK	1	"bc"
@@ -208,29 +208,29 @@ sub i=-1.5 j=10	OK	1	"c"
 byte i=-1.5 j=10	OK	1	99
 sub i=-1.5 j=-10	OK	1	""
 byte i=-1.5 j=-10	OK	0	
-sub i=-1.5 j=2^31	OK	1	""
-byte i=-1.5 j=2^31	OK	0	
+sub i=-1.5 j=2^31	OK	1	"c"
+byte i=-1.5 j=2^31	OK	1	99
 sub i=-1.5 j=1.5	OK	1	""
 byte i=-1.5 j=1.5	OK	0	
 sub i=-1.5 j=nil	OK	1	"c"
 byte i=-1.5 j=nil	OK	1	99
-sub i=2^31	OK	1	"abc"
+sub i=2^31	OK	1	""
 byte i=2^31	OK	0	
-sub i=2^31 j=-1	OK	1	"abc"
-byte i=2^31 j=-1	OK	3	97 98 99
-sub i=2^31 j=2	OK	1	"ab"
-byte i=2^31 j=2	OK	2	97 98
+sub i=2^31 j=-1	OK	1	""
+byte i=2^31 j=-1	OK	0	
+sub i=2^31 j=2	OK	1	""
+byte i=2^31 j=2	OK	0	
 sub i=2^31 j=0	OK	1	""
 byte i=2^31 j=0	OK	0	
-sub i=2^31 j=10	OK	1	"abc"
-byte i=2^31 j=10	OK	3	97 98 99
+sub i=2^31 j=10	OK	1	""
+byte i=2^31 j=10	OK	0	
 sub i=2^31 j=-10	OK	1	""
 byte i=2^31 j=-10	OK	0	
 sub i=2^31 j=2^31	OK	1	""
 byte i=2^31 j=2^31	OK	0	
-sub i=2^31 j=1.5	OK	1	"a"
-byte i=2^31 j=1.5	OK	1	97
-sub i=2^31 j=nil	OK	1	"abc"
+sub i=2^31 j=1.5	OK	1	""
+byte i=2^31 j=1.5	OK	0	
+sub i=2^31 j=nil	OK	1	""
 byte i=2^31 j=nil	OK	0	
 sub i=-2^31	OK	1	"abc"
 byte i=-2^31	OK	0	
@@ -244,29 +244,29 @@ sub i=-2^31 j=10	OK	1	"abc"
 byte i=-2^31 j=10	OK	3	97 98 99
 sub i=-2^31 j=-10	OK	1	""
 byte i=-2^31 j=-10	OK	0	
-sub i=-2^31 j=2^31	OK	1	""
-byte i=-2^31 j=2^31	OK	0	
+sub i=-2^31 j=2^31	OK	1	"abc"
+byte i=-2^31 j=2^31	OK	3	97 98 99
 sub i=-2^31 j=1.5	OK	1	"a"
 byte i=-2^31 j=1.5	OK	1	97
 sub i=-2^31 j=nil	OK	1	"abc"
 byte i=-2^31 j=nil	OK	0	
-sub i=2^53	OK	1	"abc"
+sub i=2^53	OK	1	""
 byte i=2^53	OK	0	
-sub i=2^53 j=-1	OK	1	"abc"
-byte i=2^53 j=-1	OK	3	97 98 99
-sub i=2^53 j=2	OK	1	"ab"
-byte i=2^53 j=2	OK	2	97 98
+sub i=2^53 j=-1	OK	1	""
+byte i=2^53 j=-1	OK	0	
+sub i=2^53 j=2	OK	1	""
+byte i=2^53 j=2	OK	0	
 sub i=2^53 j=0	OK	1	""
 byte i=2^53 j=0	OK	0	
-sub i=2^53 j=10	OK	1	"abc"
-byte i=2^53 j=10	OK	3	97 98 99
+sub i=2^53 j=10	OK	1	""
+byte i=2^53 j=10	OK	0	
 sub i=2^53 j=-10	OK	1	""
 byte i=2^53 j=-10	OK	0	
 sub i=2^53 j=2^31	OK	1	""
 byte i=2^53 j=2^31	OK	0	
-sub i=2^53 j=1.5	OK	1	"a"
-byte i=2^53 j=1.5	OK	1	97
-sub i=2^53 j=nil	OK	1	"abc"
+sub i=2^53 j=1.5	OK	1	""
+byte i=2^53 j=1.5	OK	0	
+sub i=2^53 j=nil	OK	1	""
 byte i=2^53 j=nil	OK	0	
 sub i=1/0	OK	1	"abc"
 byte i=1/0	OK	0	
@@ -280,8 +280,8 @@ sub i=1/0 j=10	OK	1	"abc"
 byte i=1/0 j=10	OK	3	97 98 99
 sub i=1/0 j=-10	OK	1	""
 byte i=1/0 j=-10	OK	0	
-sub i=1/0 j=2^31	OK	1	""
-byte i=1/0 j=2^31	OK	0	
+sub i=1/0 j=2^31	OK	1	"abc"
+byte i=1/0 j=2^31	OK	3	97 98 99
 sub i=1/0 j=1.5	OK	1	"a"
 byte i=1/0 j=1.5	OK	1	97
 sub i=1/0 j=nil	OK	1	"abc"
@@ -298,8 +298,8 @@ sub i=-1/0 j=10	OK	1	"abc"
 byte i=-1/0 j=10	OK	3	97 98 99
 sub i=-1/0 j=-10	OK	1	""
 byte i=-1/0 j=-10	OK	0	
-sub i=-1/0 j=2^31	OK	1	""
-byte i=-1/0 j=2^31	OK	0	
+sub i=-1/0 j=2^31	OK	1	"abc"
+byte i=-1/0 j=2^31	OK	3	97 98 99
 sub i=-1/0 j=1.5	OK	1	"a"
 byte i=-1/0 j=1.5	OK	1	97
 sub i=-1/0 j=nil	OK	1	"abc"
@@ -316,8 +316,8 @@ sub i=0/0 j=10	OK	1	"abc"
 byte i=0/0 j=10	OK	3	97 98 99
 sub i=0/0 j=-10	OK	1	""
 byte i=0/0 j=-10	OK	0	
-sub i=0/0 j=2^31	OK	1	""
-byte i=0/0 j=2^31	OK	0	
+sub i=0/0 j=2^31	OK	1	"abc"
+byte i=0/0 j=2^31	OK	3	97 98 99
 sub i=0/0 j=1.5	OK	1	"a"
 byte i=0/0 j=1.5	OK	1	97
 sub i=0/0 j=nil	OK	1	"abc"
@@ -334,29 +334,29 @@ sub i="2" j=10	OK	1	"bc"
 byte i="2" j=10	OK	2	98 99
 sub i="2" j=-10	OK	1	""
 byte i="2" j=-10	OK	0	
-sub i="2" j=2^31	OK	1	""
-byte i="2" j=2^31	OK	0	
+sub i="2" j=2^31	OK	1	"bc"
+byte i="2" j=2^31	OK	2	98 99
 sub i="2" j=1.5	OK	1	""
 byte i="2" j=1.5	OK	0	
 sub i="2" j=nil	OK	1	"bc"
 byte i="2" j=nil	OK	1	98
-sub i=nil	OK	1	"abc"
+sub i=nil	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
 byte i=nil	OK	1	97
-sub i=nil j=-1	OK	1	"abc"
+sub i=nil j=-1	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
 byte i=nil j=-1	OK	3	97 98 99
-sub i=nil j=2	OK	1	"ab"
+sub i=nil j=2	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
 byte i=nil j=2	OK	2	97 98
-sub i=nil j=0	OK	1	""
+sub i=nil j=0	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
 byte i=nil j=0	OK	0	
-sub i=nil j=10	OK	1	"abc"
+sub i=nil j=10	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
 byte i=nil j=10	OK	3	97 98 99
-sub i=nil j=-10	OK	1	""
+sub i=nil j=-10	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
 byte i=nil j=-10	OK	0	
-sub i=nil j=2^31	OK	1	""
-byte i=nil j=2^31	OK	0	
-sub i=nil j=1.5	OK	1	"a"
+sub i=nil j=2^31	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
+byte i=nil j=2^31	OK	3	97 98 99
+sub i=nil j=1.5	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
 byte i=nil j=1.5	OK	1	97
-sub i=nil j=nil	OK	1	"abc"
+sub i=nil j=nil	ERR	"bad argument #2 to 'sub' (number expected, got nil)"
 byte i=nil j=nil	OK	1	97
 rep n=0	OK	1	""
 rep sep n=0	OK	1	""
@@ -407,7 +407,7 @@ byte count	OK	1	6
 len zeros	OK	2	4 3
 upper lower	OK	2	"ABC\200XYZ" "abc\232xyz"
 reverse	OK	1	"c\0ba"
-method on number	ERR	"attempt to index a number value"
+method on number	ERR	"attempt to index local 'n' (a number value)"
 method on literal	OK	2	"xxx" 3
 string index	OK	2	function nil
 string index number	OK	1	nil

@@ -43,6 +43,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ex.CallStack = Debugger_GetCallStack(sref);
 		}
 
+		/// <summary>
+		/// When an error leaves the host's outermost call into the Script, gives it the text of its value's
+		/// __tostring as its message, as lua.c does. Not before: no script code may run for an error that a
+		/// pcall further out catches.
+		/// </summary>
+		private void DescribeErrorObject(InterpreterException ex)
+		{
+			if (m_Debug.EntryDepth != 1)
+				return;
+
+			DynValue toString = GetMetamethod(ex.ErrorObject, "__tostring");
+
+			if (toString != null)
+				ex.DecoratedMessage = PerformMessageDecorationBeforeUnwind(toString, ex.ErrorObject, null).CastToString() ?? ex.DecoratedMessage;
+		}
+
 
 	}
 }

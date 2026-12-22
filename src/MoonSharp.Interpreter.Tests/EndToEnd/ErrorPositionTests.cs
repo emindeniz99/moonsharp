@@ -1,0 +1,368 @@
+using NUnit.Framework;
+
+namespace MoonSharp.Interpreter.Tests.EndToEnd
+{
+	/// <summary>
+	/// Where errors say they happened. The expected values of the LikeLua tests are the output of Lua 5.2.4, built
+	/// from lua.org's source, for the same script loaded under the name "=c".
+	/// </summary>
+	[TestFixture]
+	public class ErrorPositionTests
+	{
+		static string Run(string code, bool luaLocations)
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			script.Options.UseLuaErrorLocations = luaLocations;
+			DynValue result = script.DoString(code, null, "c");
+			DynValue[] values = result.Type == DataType.Tuple ? result.Tuple : new[] { result };
+			return string.Join(" | ", System.Array.ConvertAll(values, v => v.ToPrintString()));
+		}
+
+		static void LikeLua(string expected, string code)
+		{
+			Assert.AreEqual(expected, Run(code, true), code);
+		}
+
+		[Test]
+		public void CoroutineResume_ErrorHasThePositionInTheCoroutine()
+		{
+			LikeLua("false | c:2: x", "return coroutine.resume(coroutine.create(function()\n error('x') end))");
+			LikeLua("false | c:2: x", "return coroutine.resume(coroutine.create(function() local function g() error('x', 2) end\n g() end))");
+			LikeLua("false | x", "return coroutine.resume(coroutine.create(function() error('x', 0) end))");
+			LikeLua("false | c:2: attempt to perform arithmetic on a nil value", "return coroutine.resume(coroutine.create(function()\n local x = nil + 1 end))");
+			LikeLua("false | c:1: bad argument #1 to 'len' (string expected, got table)", "return coroutine.resume(coroutine.create(function() string.len({}) end))");
+			LikeLua("false | c:2: y", "local co = coroutine.create(function() coroutine.yield(1)\n error('y') end) coroutine.resume(co) return coroutine.resume(co)");
+			LikeLua("false | c:1: 42 | string", "local a, b = coroutine.resume(coroutine.create(function() error(42) end)) return a, b, type(b)");
+
+			Assert.AreEqual("false | c:(1,57-62): x", Run("return coroutine.resume(coroutine.create(function() error('x') end))", false));
+		}
+
+		[Test]
+		public void CoroutineResume_ErrorWithoutLuaCodeHasNoPosition()
+		{
+			LikeLua("false | msg", "return coroutine.resume(coroutine.create(error), 'msg')");
+			LikeLua("true | false | x", "return coroutine.resume(coroutine.create(pcall), error, 'x')");
+			LikeLua("false | cannot resume dead coroutine", "local co = coroutine.create(function() end) coroutine.resume(co) return coroutine.resume(co)");
+			LikeLua("false | cannot resume non-suspended coroutine", "return coroutine.resume(coroutine.running())");
+		}
+
+		[Test]
+		public void CoroutineWrap_AddsThePositionOfEachCallOnce()
+		{
+			LikeLua("false | c:2: c:1: x", "local f = coroutine.wrap(function() error('x') end) return pcall(function()\n f() end)");
+			LikeLua("false | c:4: c:2: c:1: x", "local f = coroutine.wrap(function() local g = coroutine.wrap(function() error('x') end)\n g() end) return pcall(function()\n\n f() end)");
+			LikeLua("false | c:2: c:1: x", "local co = coroutine.create(function() local g = coroutine.wrap(function() error('x') end)\n g() end) return coroutine.resume(co)");
+			LikeLua("false | c:2: c:1: gen", "local f = coroutine.wrap(function() coroutine.yield(1) error('gen') end) return pcall(function()\n for x in f do end end)");
+			LikeLua("false | c:1: x", "local f = coroutine.wrap(function() error('x', 0) end) return pcall(function() f() end)");
+			LikeLua("false | c:1: 42 | string", "local f = coroutine.wrap(function() error(42, 0) end) local ok, m = pcall(function() f() end) return ok, m, type(m)");
+			LikeLua("false | c:1: cannot resume dead coroutine", "local f = coroutine.wrap(function() end) f() return pcall(function() f() end)");
+			LikeLua("false | Hc:1: c:1: x", "local f = coroutine.wrap(function() error('x') end) return xpcall(function() f() end, function(m) return 'H' .. m end)");
+		}
+
+		// C# code calls the function: there is no call in Lua code to name.
+		[Test]
+		public void CoroutineWrap_CalledFromCSharpKeepsThePositionInTheCoroutine()
+		{
+			LikeLua("false | c:1: x", "return pcall(coroutine.wrap(function() error('x') end))");
+			LikeLua("true | false | c:2: c:1: x", "local f = coroutine.wrap(function() local g = coroutine.wrap(function() error('x') end)\n g() end) return pcall(pcall, f)");
+			LikeLua("false | Hc:1: x", "return xpcall(coroutine.wrap(function() error('x') end), function(m) return 'H' .. m end)");
+			LikeLua("false | c:1: x", "local f = coroutine.wrap(function() error('x') end) return pcall(function()\n table.sort({ 3, 2, 1 }, f) end)");
+			LikeLua("false | c:1: x", "local f = coroutine.wrap(function() error('x') end) return pcall(function()\n string.gsub('abc', '.', f) end)");
+			LikeLua("false | cannot resume dead coroutine", "local f = coroutine.wrap(function() end) f() return pcall(f)");
+			LikeLua("false | m", "return pcall(coroutine.wrap(error), 'm')");
+		}
+
+		[Test]
+		public void Coroutines_PassErrorValuesThatAreNotStringsByIdentity()
+		{
+			LikeLua("false | true", "local t = {} local ok, e = coroutine.resume(coroutine.create(function() error(t) end)) return ok, e == t");
+			LikeLua("false | true", "local t = {} local f = coroutine.wrap(function() coroutine.wrap(function() error(t) end)() end) local ok, e = pcall(function() f() end) return ok, e == t");
+			LikeLua("false | nil", "local f = coroutine.wrap(function() error() end) return pcall(function() f() end)");
+		}
+
+		// The error comes from Lua code below the C# function that pcall calls.
+		[Test]
+		public void Pcall_OfACSharpFunctionKeepsThePosition()
+		{
+			LikeLua("false | c:1: x", "return pcall(table.sort, { 3, 2, 1 }, function() error('x') end)");
+			LikeLua("false | c:1: x", "return pcall(string.gsub, 'abc', '.', function() error('x') end)");
+			LikeLua("false | wrong number of arguments to 'insert'", "return pcall(table.insert, {})");
+		}
+
+		[Test]
+		public void Pcall_OfErrorCountsPcallAsALevel()
+		{
+			LikeLua("false | x", "return pcall(error, 'x')");
+			LikeLua("false | x", "return pcall(error, 'x', 1)");
+			LikeLua("false | c:2: x", "return pcall(function()\n local ok, e = pcall(error, 'x', 2) error(e, 0) end)");
+			LikeLua("true | false | c:1: x", "return pcall(function() return xpcall(error, function(m) return m end, 'x', 2) end)");
+		}
+
+		[Test]
+		public void HostSeesThePositionsOfAWrappedCoroutinesError()
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			var ex = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local f = coroutine.wrap(function() error('x') end)\nf()", null, "c"));
+			Assert.AreEqual("c:(2,1-3): c:(1,41-46): x", ex.DecoratedMessage);
+		}
+
+		// broken() raises the SyntaxErrorException of a module that does not compile, as require does.
+		static Script WithBrokenModule()
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			script.Globals["broken"] = DynValue.NewCallback((ctx, args) => ctx.GetScript().LoadString("x = = 1", null, "broken.lua"));
+			return script;
+		}
+
+		const string BrokenMessage = "broken.lua:(1,4-5): unexpected symbol near '='";
+
+		[Test]
+		public void CompileErrorWhileRunning_IsCaughtByCoroutines()
+		{
+			Script script = WithBrokenModule();
+
+			DynValue resumed = script.DoString("return coroutine.resume(coroutine.create(function() broken() end))");
+			Assert.AreEqual(false, resumed.Tuple[0].Boolean);
+			Assert.AreEqual(BrokenMessage, resumed.Tuple[1].String);
+
+			DynValue wrapped = script.DoString("local f = coroutine.wrap(function() broken() end)\nreturn pcall(function() f() end)", null, "c");
+			Assert.AreEqual("c:(2,25-27): " + BrokenMessage, wrapped.Tuple[1].String);
+
+			Assert.AreEqual("suspended,dead", script.DoString(@"
+				local co = coroutine.create(function() broken() end)
+				local before = coroutine.status(co)
+				coroutine.resume(co)
+				return before .. ',' .. coroutine.status(co)").String);
+		}
+
+		[Test]
+		public void CompileErrorInAMessageHandler_IsAnErrorInErrorHandling()
+		{
+			Script script = WithBrokenModule();
+
+			foreach (string call in new[] { "xpcall(function() error('a') end, function() broken() end)", "xpcall(error, function() broken() end, 'a')", "xpcall(error, broken, 'a')" })
+			{
+				DynValue result = script.DoString("return " + call);
+				Assert.AreEqual(false, result.Tuple[0].Boolean, call);
+				Assert.AreEqual("error in error handling", result.Tuple[1].String, call);
+			}
+		}
+
+		[Test]
+		public void InterruptsAndHostExceptions_PassCoroutinesAndMessageHandlers()
+		{
+			foreach (string code in new[]
+			{
+				"coroutine.resume(coroutine.create(function() stop() end))",
+				"coroutine.wrap(function() stop() end)()",
+				"xpcall(function() error('a') end, function() stop() end)",
+			})
+			{
+				var script = new Script(CoreModules.Preset_Complete);
+				script.Globals["stop"] = DynValue.NewCallback((ctx, args) => { throw new System.InvalidOperationException("host"); });
+				Assert.Throws<System.InvalidOperationException>(() => script.DoString(code), code);
+
+				script = new Script(CoreModules.Preset_Complete);
+				script.Options.InterruptHandler = executed => true;
+				Assert.Throws<ScriptInterruptedException>(() => script.DoString("local function stop() while true do end end " + code), code);
+			}
+		}
+
+		[Test]
+		public void Dofile_CompileErrorHasThePositionInTheFile()
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			script.Options.ScriptLoader = new BrokenFileLoader();
+
+			foreach (string call in new[] { "pcall(dofile, 'broken.lua')", "pcall(function() dofile('broken.lua') end)" })
+				Assert.AreEqual(BrokenMessage, script.DoString("return " + call).Tuple[1].String, call);
+		}
+
+		class BrokenFileLoader : Loaders.ScriptLoaderBase
+		{
+			public override bool ScriptFileExists(string name) { return name == "broken.lua"; }
+			public override object LoadFile(string file, Table globalContext) { return "x = = 1"; }
+		}
+
+		// A call from C# into Lua (a comparator, a typed delegate) must not make the calling loop yieldable: the
+		// yield then ended the host's call as if the script had returned.
+		[Test]
+		public void YieldOutsideACoroutine_AfterACallFromCSharp_IsAnError()
+		{
+			const string Message = "attempt to yield from outside a coroutine";
+
+			foreach (string call in new[] { "table.sort({ 2, 1 }, function(a, b) return a < b end)", "typed(function(x) return x end)" })
+			{
+				var script = new Script(CoreModules.Preset_Complete);
+				script.Globals["typed"] = DynValue.NewCallback((ctx, args) => { args[0].Function.Call<double, double>(1.0); return DynValue.Nil; });
+
+				DynValue result = script.DoString(call + " local ok, e = pcall(coroutine.yield, 1) return ok, e, 'ran on'");
+				Assert.AreEqual(false, result.Tuple[0].Boolean, call);
+				Assert.IsTrue(result.Tuple[1].String.Contains(Message), call);
+				Assert.AreEqual("ran on", result.Tuple[2].String, call);
+
+				// and from a nested call, inside a coroutine
+				result = script.DoString(@"
+					local message
+					local ok, e = coroutine.resume(coroutine.create(function()
+						table.sort({ 2, 1 }, function(a, b) " + call + @" local _, m = pcall(coroutine.yield, 1) message = m return a < b end)
+					end))
+					return message or 'no error'");
+				Assert.IsTrue(result.String.Contains("attempt to yield across a CLR-call boundary"), call);
+			}
+		}
+
+		[Test]
+		public void MessageHandler_SeesTheLineOfTheFailingOperator()
+		{
+			const string Line = "end, function(m) return debug.getinfo(2, 'l').currentline end)";
+
+			LikeLua("false | 2", "return xpcall(function()\n local x = nil + 1 " + Line);
+			LikeLua("false | 3", "return xpcall(function() local x\n\n x() " + Line);
+			LikeLua("false | 2", "return xpcall(function() local x\n x.y = 1 " + Line);
+			LikeLua("false | 2", "return xpcall(function()\n if {} < {} then end " + Line);
+			LikeLua("false | 2", "return xpcall(function()\n for i = 1, 'x' do end " + Line);
+			LikeLua("false | 3", "local f = coroutine.wrap(function() return xpcall(function()\n coroutine.yield()\n local x = nil + 1 " + Line + " end) f() return f()");
+			LikeLua("false | 3,4", "return xpcall(function()\n local t = setmetatable({}, { __index = function(t, k)\n return k + 1 end })\n return t.x end, function() return debug.getinfo(2, 'l').currentline .. ',' .. debug.getinfo(3, 'l').currentline end)");
+			LikeLua("false | c:2: h", "return xpcall(function()\n local x = nil + 1 end, function() local ok, e = pcall(function() error('h', 4) end) return e end)");
+		}
+
+		[Test]
+		public void MessageHandler_BelowACSharpFunctionSeesItWithoutALine()
+		{
+			LikeLua("false | C-1,2", "return xpcall(function()\n error('x') end, function(m) return debug.getinfo(2, 'S').what .. debug.getinfo(2, 'l').currentline .. ',' .. debug.getinfo(3, 'l').currentline end)");
+			LikeLua("false | -1", "return xpcall(string.rep, function(m) return debug.getinfo(2, 'l').currentline end)");
+		}
+
+		[Test]
+		public void Traceback_AsTheMessageHandlerStartsAtTheError()
+		{
+			foreach (string error in new[] { "local x = nil + 1", "error('x')" })
+			{
+				string text = Run("return xpcall(function()\n " + error + " end, debug.traceback)", true);
+				string[] frames = text.Substring(text.IndexOf("stack traceback:")).Split(new[] { "\n\t" }, System.StringSplitOptions.None);
+				StringAssert.StartsWith("c:2: in ", frames[error[0] == 'e' ? 2 : 1], error);
+			}
+		}
+
+		// Each runs in a coroutine, so the levels below the test's code are the same in both.
+		static void Traceback(string expected, string body)
+		{
+			LikeLua("stack traceback:" + expected, "return coroutine.wrap(function() " + body + " end)()");
+		}
+
+		[Test]
+		public void Traceback_NamesFunctionsAsLua()
+		{
+			Traceback("\n\tc:1: in function <c:1>", "return (debug.traceback())");
+			Traceback("\n\tc:1: in function 'f'\n\tc:1: in function <c:1>", "local function f() return (debug.traceback()) end local s = f() return s");
+			Traceback("\n\tc:1: in function 'm'\n\tc:1: in function <c:1>", "local t = { m = function() return (debug.traceback()) end } local s = t:m() return s");
+			Traceback("\n\tc:1: in function '__index'\n\tc:1: in function <c:1>", "local t = setmetatable({}, { __index = function() return (debug.traceback()) end }) local s = t.x return s");
+			Traceback("\n\tc:1: in function 'for iterator'\n\tc:1: in function <c:1>", "for s in function() return (debug.traceback()) end do return s end");
+			Traceback("\n\tc:1: in function <c:1>\n\t[C]: in function 'sort'\n\tc:1: in function <c:1>", "local s table.sort({ 1, 2 }, function(a, b) s = s or debug.traceback() return a < b end) return s");
+			Traceback("\n\t[C]: in function 'traceback'\n\tc:1: in function <c:1>", "local s = debug.traceback(nil, 0) return s");
+			Traceback("\n\t[C]: in function 'pcall'\n\tc:1: in function <c:1>", "local _, s = pcall(debug.traceback) return s");
+			Traceback("", "local s = debug.traceback(nil, 5) return s");
+			LikeLua("m\nstack traceback:\n\tc:1: in main chunk", "local s = debug.traceback('m') return (s:gsub(\"function 'fn'.*\", 'main chunk'))");
+		}
+
+		[Test]
+		public void Traceback_OfAnErrorInAMessageHandler()
+		{
+			Traceback("\n\tc:2: in function <c:1>\n\t[C]: in function 'xpcall'\n\tc:1: in function <c:1>", "local _, s = xpcall(function()\n local x = nil + 1\n end, debug.traceback) return (s:gsub('^.-\\n', ''))");
+			Traceback("\n\t[C]: in function 'error'\n\tc:2: in function <c:1>\n\t[C]: in function 'xpcall'\n\tc:1: in function <c:1>", "local _, s = xpcall(function()\n error('x')\n end, debug.traceback) return (s:gsub('^.-\\n', ''))");
+		}
+
+		[Test]
+		public void Traceback_CutsADeepStackAsLua()
+		{
+			string f = "\n\tc:1: in function 'f'";
+			string last = "\n\tc:1: in function <c:1>";
+			string code = "local function f(n) if n == 0 then return (debug.traceback()) end local s = f(n - 1) return s end local s = f(DEPTH) return s";
+
+			Traceback(Repeat(f, 21) + last, code.Replace("DEPTH", "20"));
+			Traceback(Repeat(f, 10) + "\n\t..." + Repeat(f, 10) + last, code.Replace("DEPTH", "21"));
+			Traceback(Repeat(f, 10) + "\n\t..." + Repeat(f, 10) + last, code.Replace("DEPTH", "5000"));
+		}
+
+		static string Repeat(string s, int times)
+		{
+			return new System.Text.StringBuilder().Insert(0, s, times).ToString();
+		}
+
+		[Test]
+		public void Traceback_HasPositionsInTheFormatOfErrorMessages()
+		{
+			Assert.AreEqual("m\nstack traceback:\n\tc:(1,19-48): in function 'f'\n\tc:(1,53-66): in main chunk", Run("local function f() return (debug.traceback('m')) end local s = f() return s", false));
+		}
+
+		[Test]
+		public void Load_ReaderErrorHasThePositionOfTheCallOfLoad()
+		{
+			LikeLua("nil | c:1: reader function must return a string", "return load(function() return {} end)");
+			Assert.AreEqual("nil | c:(1,0-37): reader function must return a string", Run("return load(function() return {} end)", false));
+		}
+
+		[Test]
+		public void LuaLocations_ChunkNames()
+		{
+			LikeLua("false | name:1: x", "return pcall(load(\"error('x')\", '=name'))");
+			LikeLua("false | dir/f.lua:1: x", "return pcall(load(\"error('x')\", '@dir/f.lua'))");
+			LikeLua("nil | f.lua:2: unexpected symbol near '='", "return load('x =\\n =', '@f.lua')");
+			LikeLua("false | [string \"name\"]:1: x", "return pcall(load(\"error('x')\", 'name'))");
+			LikeLua("false | [string \"error('x')\"]:1: x", "return pcall(load(\"error('x')\"))");
+			LikeLua("nil | [string \"x = = 1...\"]:1: unexpected symbol near '='", "return load('x = = 1\\ny = 2')");
+			LikeLua("nil | [string \"x = = '" + new string('-', 38) + "...\"]:1: unexpected symbol near '='", "return load(\"x = = '\" .. ('-'):rep(38) .. \"'\")");
+			LikeLua("false | (load):1: x", "return pcall(load((function() local n = 0 return function() n = n + 1 return n == 1 and \"error('x')\" or nil end end)()))");
+
+			Assert.AreEqual("false | =name:(1,5-10): x", Run("return pcall(load(\"error('x')\", '=name'))", false));
+			Assert.AreEqual("false | =(load):(1,5-10): x", Run("return pcall(load(\"error('x')\"))", false));
+		}
+
+		[Test]
+		public void LuaLocations_DumpedCodeWithoutAName()
+		{
+			Assert.AreEqual("false | (load):1: x", Run("return pcall(load(string.dump(load(\"error('x')\"))))", true));
+		}
+
+		// A name the host gives is shown as it is.
+		[Test]
+		public void LuaLocations_HostChunkNames()
+		{
+			foreach (string[] name in new[] { new[] { "main.lua", "main.lua" }, new[] { "=main", "main" }, new[] { "@main.lua", "main.lua" } })
+			{
+				var script = new Script(CoreModules.Preset_Complete);
+				script.Options.UseLuaErrorLocations = true;
+				Assert.AreEqual(name[1] + ":2: x", Assert.Throws<ScriptRuntimeException>(() => script.DoString("\nerror('x')", null, name[0])).DecoratedMessage);
+				Assert.AreEqual(name[1] + ":2: unexpected symbol near '='", Assert.Throws<SyntaxErrorException>(() => script.DoString("\nx = =", null, name[0])).DecoratedMessage);
+			}
+		}
+
+		[Test]
+		public void LuaLocations_LineInsideAStatementOverSeveralLines()
+		{
+			LikeLua("false | c:3: x", "return pcall(function() print(\n 1,\n error('x')) end)");
+			LikeLua("false | c:3: attempt to perform arithmetic on a nil value", "return pcall(function() local t = {\n a = 1,\n b = nil + 1 } end)");
+			LikeLua("false | c:3: attempt to perform arithmetic on local 'x' (a nil value)", "return pcall(function() local x\n local y = x\n + 1 end)");
+			LikeLua("false | c:2: attempt to concatenate a table value", "return pcall(function() local x = 'a'\n .. {}\n end)");
+			LikeLua("false | c:3: attempt to index field 'b' (a nil value)", "return pcall(function() local a = {} local x = a\n .b\n .c end)");
+			LikeLua("false | c:4: attempt to index field 'b' (a nil value)", "return pcall(function() local a = {}\n a.b.c = {\n 1\n } end)");
+			LikeLua("false | c:2: attempt to call method 'g' (a nil value)", "return pcall(function() local a = {}\n a:g(\n 1) end)");
+			LikeLua("false | c:3: attempt to get length of a number value", "return pcall(function() return 1,\n 2,\n #5 end)");
+			LikeLua("false | 2", "return false, 1 and\n debug.getinfo(1, 'l').currentline");
+			LikeLua("nil | c:3", "local f, e = load('x = [[a\\n\\n', '=c') return f, e:match('^c:%d+')");
+
+			Assert.AreEqual("false | c:(1,29-3,12): x", Run("return pcall(function() print(\n 1,\n error('x')) end)", false));
+		}
+
+		[Test]
+		public void LuaLocations_ACSharpFunctionHasNoPosition()
+		{
+			LikeLua("false | x", "return pcall(function() error('x', 2) end)");
+			LikeLua("false | x", "return pcall(function() table.sort({ 2, 1 }, function() error('x', 2) end) end)");
+			LikeLua("false | attempt to yield from outside a coroutine", "return pcall(coroutine.yield)");
+
+			Assert.AreEqual("false | [clr]: x", Run("return pcall(function() error('x', 2) end)", false));
+		}
+	}
+}

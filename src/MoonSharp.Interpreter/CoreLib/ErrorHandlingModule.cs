@@ -82,20 +82,17 @@ namespace MoonSharp.Interpreter.CoreLib
 				}
 				catch (ScriptRuntimeException ex)
 				{
-					executionContext.PerformMessageDecorationBeforeUnwind(handlerBeforeUnwind, ex);
-					return DynValue.NewTupleNested(DynValue.False, DynValue.NewString(ex.DecoratedMessage));
+					return ErrorResult(executionContext, handlerBeforeUnwind, ex);
 				}
 				catch (SyntaxErrorException ex)
 				{
 					// A compile error raised while running (require of a broken module) is an error like any other.
-					var rex = new ScriptRuntimeException(ex.DecoratedMessage ?? ex.Message);
-					executionContext.PerformMessageDecorationBeforeUnwind(handlerBeforeUnwind, rex);
-					return DynValue.NewTupleNested(DynValue.False, DynValue.NewString(rex.DecoratedMessage));
+					return ErrorResult(executionContext, handlerBeforeUnwind, new ScriptRuntimeException(ex.DecoratedMessage ?? ex.Message));
 				}
 			}
 			else if (v.Type != DataType.Function)
 			{
-				return DynValue.NewTupleNested(DynValue.False, DynValue.NewString(ScriptRuntimeException.AttemptToCallNonFunc(v.Type).Message));
+				return ErrorResult(executionContext, handlerBeforeUnwind, ScriptRuntimeException.AttemptToCallNonFunc(v.Type));
 			}
 			else
 			{
@@ -108,6 +105,12 @@ namespace MoonSharp.Interpreter.CoreLib
 					ErrorHandlerBeforeUnwind = handlerBeforeUnwind
 				});
 			}
+		}
+
+		private static DynValue ErrorResult(ScriptExecutionContext executionContext, DynValue messageHandler, ScriptRuntimeException ex)
+		{
+			executionContext.PerformMessageDecorationBeforeUnwind(messageHandler, ex);
+			return DynValue.NewTupleNested(DynValue.False, ex.ErrorValue);
 		}
 
 		private static DynValue MakeReturnTuple(bool retstatus, CallbackArguments args)
@@ -137,6 +140,9 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue xpcall(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			if (args.Count < 2)
+				throw ScriptRuntimeException.BadArgument(1, "xpcall", "value expected");
+
 			List<DynValue> a = new List<DynValue>();
 
 			for (int i = 0; i < args.Count; i++)
@@ -145,17 +151,19 @@ namespace MoonSharp.Interpreter.CoreLib
 					a.Add(args[i]);
 			}
 
-			DynValue handler = null;
-			if (args[1].Type == DataType.Function || args[1].Type == DataType.ClrFunction)
-			{
-				handler = args[1];
-			}
-			else if (args[1].Type != DataType.Nil)
-			{
-				args.AsType(1, "xpcall", DataType.Function, false);
-			}
+			DynValue handler = args[1];
+
+			// Lua 5.2 takes any value as the handler; an error then has no function to call (a __call metamethod
+			// does not count), which is its "error in error handling".
+			if (handler.Type != DataType.Function && handler.Type != DataType.ClrFunction)
+				handler = DynValue.NewCallback(xpcall_nohandler, "xpcall");
 
 			return SetErrorHandlerStrategy("xpcall", executionContext, new CallbackArguments(a, false), handler);
+		}
+
+		private static DynValue xpcall_nohandler(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			return DynValue.NewString("error in error handling");
 		}
 
 	}

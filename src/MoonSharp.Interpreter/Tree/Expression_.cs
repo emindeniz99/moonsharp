@@ -120,6 +120,7 @@ namespace MoonSharp.Interpreter.Tree
 
 				if (T.Type == TokenType.Op_Pwr)
 				{
+					int line = T.FromLine;
 					List<Expression> powerChain = new List<Expression>();
 					powerChain.Add(e);
 
@@ -134,7 +135,7 @@ namespace MoonSharp.Interpreter.Tree
 
 					for (int i = powerChain.Count - 2; i >= 0; i--)
 					{
-						e = BinaryOperatorExpression.CreatePowerExpression(powerChain[i], e, lcontext);
+						e = BinaryOperatorExpression.CreatePowerExpression(powerChain[i], e, line, lcontext);
 					}
 				}
 
@@ -207,6 +208,7 @@ namespace MoonSharp.Interpreter.Tree
 		/// <returns></returns>
 		internal static Expression PrimaryExp(ScriptLoadingContext lcontext)
 		{
+			int line = lcontext.Lexer.Current.FromLine;
 			Expression e = PrefixExp(lcontext);
 
 			while (true)
@@ -249,7 +251,7 @@ namespace MoonSharp.Interpreter.Tree
 					case TokenType.String_Long:
 					case TokenType.Brk_Open_Curly:
 					case TokenType.Brk_Open_Curly_Shared:
-						e = new FunctionCallExpression(lcontext, e, thisCallName);
+						e = new FunctionCallExpression(lcontext, e, thisCallName, line);
 						break;
 					default:
 						return e;

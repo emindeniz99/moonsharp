@@ -37,6 +37,25 @@ namespace MoonSharp.Interpreter
 		internal bool LentByProcessor;
 
 		/// <summary>
+		/// Whether the processor called one of MoonSharp's own functions with this context. False for the
+		/// context of a host callback, also when that callback passes it on to a library function.
+		/// </summary>
+		internal bool RunsLibraryFunction
+		{
+			get { return LentByProcessor && m_Callback.ReusesContext; }
+		}
+
+		/// <summary>
+		/// Lua's luaL_where(L, 1): "position: " of the call in the Lua code that called the running function,
+		/// "" when C# called it (pcall, table.sort, the host).
+		/// </summary>
+		internal string CallerPosition()
+		{
+			return LentByProcessor && CallingLocation != null && !CallingLocation.IsClrLocation
+				? CallingLocation.FormatLocation(GetScript()) + ": " : "";
+		}
+
+		/// <summary>
 		/// What <see cref="Return(double)"/> and <see cref="Return(string)"/> give the processor: the result is
 		/// in <see cref="Processor.CallResult"/>.
 		/// </summary>
@@ -102,7 +121,11 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal ScriptExecutionContext ToKeep()
 		{
-			return LentByProcessor ? new ScriptExecutionContext(m_Processor, m_Callback, CallingLocation, IsDynamicExecution, StackFrameIndex) : this;
+			if (!LentByProcessor)
+				return this;
+
+			CallbackFunction callback = m_Callback.ServesEveryObject ? new CallbackFunction(m_Callback.ClrCallback, m_Callback.Name) : m_Callback;
+			return new ScriptExecutionContext(m_Processor, callback, CallingLocation, IsDynamicExecution, StackFrameIndex);
 		}
 
 		/// <summary>
@@ -198,6 +221,25 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// The __lt metamethod for two values, or nil.
+		/// </summary>
+		internal LuaValue GetLessThanMetamethod(LuaValue op1, LuaValue op2)
+		{
+			LuaValue meta;
+			return m_Processor.GetBinaryMetamethod(op1, op2, "__lt", Processor.MetaLt, out meta) ? meta : LuaValue.Nil;
+		}
+
+		/// <summary>
+		/// <see cref="Script.Call(DynValue, DynValue[])"/> of a Lua function with up to four arguments, without
+		/// a DynValue for them or for the result.
+		/// </summary>
+		internal LuaValue CallFunction(Closure function, int argCount, LuaValue a1, LuaValue a2 = default(LuaValue),
+			LuaValue a3 = default(LuaValue), LuaValue a4 = default(LuaValue))
+		{
+			return GetScript().MainProcessor.CallFromHost(function, argCount, a1, a2, a3, a4);
+		}
+
+		/// <summary>
 		/// Gets the script object associated with this request
 		/// </summary>
 		/// <returns></returns>
@@ -280,7 +322,7 @@ namespace MoonSharp.Interpreter
 
 						if (tail.Continuation != null || tail.ErrorHandler != null)
 						{
-							throw new ScriptRuntimeException("the function passed cannot be called directly. wrap in a script function instead.");
+							return this.GetScript().FinishTailCall(ret);
 						}
 						else
 						{
@@ -369,9 +411,9 @@ namespace MoonSharp.Interpreter
 		public void PerformMessageDecorationBeforeUnwind(DynValue messageHandler, ScriptRuntimeException exception)
 		{
 			if (messageHandler != null)
-				exception.DecoratedMessage = m_Processor.PerformMessageDecorationBeforeUnwind(messageHandler, exception.Message, CallingLocation);
+				exception.SetErrorValue(m_Processor.PerformMessageDecorationBeforeUnwind(messageHandler, exception.ErrorValue, CallingLocation));
 			else
-				exception.DecoratedMessage = exception.Message;
+				exception.DecoratedMessage = exception.DecoratedMessage ?? exception.Message;
 		}
 
 

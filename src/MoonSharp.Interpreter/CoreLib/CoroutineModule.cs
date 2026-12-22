@@ -2,6 +2,7 @@
 #pragma warning disable 1591
 
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 
 namespace MoonSharp.Interpreter.CoreLib
 {
@@ -30,7 +31,30 @@ namespace MoonSharp.Interpreter.CoreLib
 			// The coroutine lives in the delegate, not in AdditionalData: pcall(f) runs f with pcall's own
 			// context, whose AdditionalData is pcall's.
 			// The resumed value goes to the caller through the context, without a DynValue.
-			DynValue c = CallbackFunction.NewInternal((ctx, a) => ctx.Return(v.Coroutine.ResumeValue(a.GetArray())));
+			DynValue c = CallbackFunction.NewInternal((ctx, a) =>
+			{
+				InterpreterException error;
+
+				try
+				{
+					return ctx.Return(v.Coroutine.ResumeValue(a.GetArray()));
+				}
+				catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
+				{
+					error = ex;
+				}
+
+				// Lua 5.2 puts the position of the call in front of the message, which has the position in
+				// the coroutine already. Any other error value is propagated as it is.
+				DynValue value = error.ErrorValue;
+
+				if (value.Type == DataType.String || value.Type == DataType.Number)
+					error.SetErrorValue(DynValue.NewString(ctx.CallerPosition() + value.CastToString()));
+
+				// after the catch block, as in Processor.Processing_Loop
+				(error.DispatchInfo ?? ExceptionDispatchInfo.Capture(error)).Throw();
+				return null;
+			});
 			// it copies its arguments at once
 			c.Callback.ReadsArgumentsInPlace = true;
 			return c;
@@ -77,11 +101,10 @@ namespace MoonSharp.Interpreter.CoreLib
 
 				return DynValue.NewTuple(retval.ToArray());
 			}
-			catch (ScriptRuntimeException ex)
+			catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 			{
-				return DynValue.NewTuple(
-					DynValue.False,
-					DynValue.NewString(ex.Message));
+				// A compile error raised while running (require of a broken module) is an error like any other.
+				return DynValue.NewTuple(DynValue.False, ex.ErrorValue);
 			}
 		}
 
@@ -112,14 +135,14 @@ namespace MoonSharp.Interpreter.CoreLib
 				case CoroutineState.Main:
 				case CoroutineState.Running:
 					return (handle.Coroutine == running) ?
-						DynValue.NewString("running") :
-						DynValue.NewString("normal");
+						executionContext.Result("running") :
+						executionContext.Result("normal");
 				case CoroutineState.NotStarted:
 				case CoroutineState.Suspended:
 				case CoroutineState.ForceSuspended:
-					return DynValue.NewString("suspended");
+					return executionContext.Result("suspended");
 				case CoroutineState.Dead:
-					return DynValue.NewString("dead");
+					return executionContext.Result("dead");
 				default:
 					throw new InternalErrorException("Unexpected coroutine state {0}", cs);
 			}

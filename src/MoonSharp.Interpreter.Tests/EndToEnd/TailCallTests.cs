@@ -144,6 +144,49 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("loaded", res.String);
 		}
 
+		// pcall, xpcall and tostring (with __tostring) end with a tail call that carries a continuation or an
+		// error handler. Script.Call handed that internal request to the host as the result, and
+		// ScriptExecutionContext.Call refused it ("cannot be called directly"), so a host could not call
+		// these library functions at all. Both now finish the call as a Lua caller would.
+		[Test]
+		public void ClrFunctionTailCall_WithHandlersFinishedForHostCall()
+		{
+			Script s = new Script();
+			s.DoString(@"
+				obj = setmetatable({}, { __tostring = function() return 'obj' end })
+				bad = setmetatable({}, { __tostring = function() error('bad') end })
+				function two(a) return a, a + 1 end
+				function fail() error('boom', 0) end");
+
+			DynValue ok = s.Call(s.Globals.Get("pcall"), s.Globals.Get("two"), 1);
+			Assert.AreEqual(DataType.Tuple, ok.Type);
+			Assert.AreEqual(3, ok.Tuple.Length);
+			Assert.AreEqual(true, ok.Tuple[0].Boolean);
+			Assert.AreEqual(1, ok.Tuple[1].Number);
+			Assert.AreEqual(2, ok.Tuple[2].Number);
+
+			DynValue failed = s.Call(s.Globals.Get("pcall"), s.Globals.Get("fail"));
+			Assert.AreEqual(false, failed.Tuple[0].Boolean);
+			Assert.AreEqual("boom", failed.Tuple[1].String);
+
+			DynValue str = s.Call(s.Globals.Get("tostring"), s.Globals.Get("obj"));
+			Assert.AreEqual(DataType.String, str.Type);
+			Assert.AreEqual("obj", str.String);
+
+			// An error of the metamethod reaches the host as a script error.
+			Assert.Throws<ScriptRuntimeException>(() => s.Call(s.Globals.Get("tostring"), s.Globals.Get("bad")));
+
+			// The same from inside a host callback.
+			s.Globals["viactx"] = DynValue.NewCallback((ctx, args) => ctx.Call(args[0], args.GetArray(1)), "viactx");
+			DynValue r = s.DoString(@"
+				local a, b, c = viactx(pcall, two, 5)
+				return a, b, c, viactx(tostring, obj)");
+			Assert.AreEqual(true, r.Tuple[0].Boolean);
+			Assert.AreEqual(5, r.Tuple[1].Number);
+			Assert.AreEqual(6, r.Tuple[2].Number);
+			Assert.AreEqual("obj", r.Tuple[3].String);
+		}
+
 		// A C# function that ends with a tail call can ask for a continuation: a C# function that receives
 		// the callee's results (tostring checks what __tostring returned, pcall adds true). The VM ran it
 		// when the callee was a Lua function and dropped it when the callee was a C# function, so the
@@ -240,9 +283,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			DynValue r = s.DoString(@"
 				local o = setmetatable({}, { __tostring = function() return 'obj' end })
-				local bad = setmetatable({}, { __tostring = function() return {} end })
+				local num = setmetatable({}, { __tostring = function() return 7, 8 end })
 				local a = { pcall(tostring, o) }
-				local b = { pcall(tostring, bad) }
+				local b = { pcall(tostring, num) }
 				local c = { pcall(pcall, error, 'e') }
 				local d = { pcall(tail, clrvalues, 1) }
 				local co = coroutine.wrap(function()
@@ -250,13 +293,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					return #y, y[1], y[2]
 				end)
 				co()
-				return a[1], a[2], b[1], b[2], c[1], c[2], c[3], d[1], d[2], d[3], co('r')");
+				return a[1], a[2], #b, b[2], c[1], c[2], c[3], d[1], d[2], d[3], co('r')");
 
 			Assert.AreEqual(true, r.Tuple[0].Boolean);
 			Assert.AreEqual("obj", r.Tuple[1].String);
-			// The check of tostring's continuation is an error that pcall catches.
-			Assert.AreEqual(false, r.Tuple[2].Boolean);
-			StringAssert.EndsWith("'tostring' must return a string", r.Tuple[3].String);
+			// tostring's continuation cuts the results to one and gives a number as a string.
+			Assert.AreEqual(2, r.Tuple[2].Number);
+			Assert.AreEqual("7", r.Tuple[3].String);
 			Assert.AreEqual(true, r.Tuple[4].Boolean);
 			Assert.AreEqual(false, r.Tuple[5].Boolean);
 			Assert.AreEqual("e", r.Tuple[6].String);
@@ -268,10 +311,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("r", r.Tuple[12].String);
 		}
 
-		// A C# __tostring went through tostring's check once the continuation ran for C# callees; Lua 5.2
-		// takes a number from __tostring (lua_isstring), so the check takes one too.
+		// A C# __tostring goes through tostring's continuation too: a number becomes a string, as in Lua 5.2
+		// (luaL_tolstring), and any other value is returned as it is.
 		[Test]
-		public void ToString_CSharpMetamethodResultIsChecked()
+		public void ToString_CSharpMetamethodResult()
 		{
 			Script s = new Script();
 			s.Globals["clrnumber"] = DynValue.NewCallback((ctx, args) => DynValue.NewNumber(7), "clrnumber");
@@ -279,13 +322,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			DynValue r = s.DoString(@"
 				local n = tostring(setmetatable({}, { __tostring = clrnumber }))
-				local ok, e = pcall(function() return tostring(setmetatable({}, { __tostring = clrtable })) end)
-				return type(n), n, ok, e");
+				return type(n), n, tostring(setmetatable({}, { __tostring = clrtable }))");
 
 			Assert.AreEqual("string", r.Tuple[0].String);
 			Assert.AreEqual("7", r.Tuple[1].String);
-			Assert.AreEqual(false, r.Tuple[2].Boolean);
-			StringAssert.EndsWith("'tostring' must return a string", r.Tuple[3].String);
+			Assert.AreEqual(DataType.Table, r.Tuple[2].Type);
 		}
 	}
 }

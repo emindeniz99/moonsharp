@@ -38,7 +38,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return (Func<long>)Delegate.CreateDelegate(typeof(Func<long>), mi);
 		}
 
-		static void SkipUnlessMeasurable()
+		internal static void SkipUnlessMeasurable()
 		{
 			bool coreClr64 = Environment.Version.Major >= 8 && IntPtr.Size == 8 && Type.GetType("Mono.Runtime") == null;
 
@@ -66,13 +66,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return ((c - b) - (b - a)) / (double)n;
 		}
 
-		static Action<long> LuaLoop(Script script, string source)
+		internal static Action<long> LuaLoop(Script script, string source)
 		{
 			DynValue fn = script.DoString(source);
 			return n => script.Call(fn, DynValue.NewNumber(n));
 		}
 
-		static void AssertBudget(string workload, Action<long> run, long n, double budget)
+		// A measured call can hold an allocation that is not the loop's: CI failed on "216.0 bytes per iteration,
+		// budget 216.0", less than 200 bytes over in 4000 iterations. One more object per iteration is at least
+		// 24 bytes on 64-bit, so this hides none.
+		const double OneOffAllocations = 1;
+
+		internal static void AssertBudget(string workload, Action<long> run, long n, double budget)
 		{
 			double measured = BytesPerIteration(run, n);
 
@@ -80,12 +85,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			if (Environment.GetEnvironmentVariable("MOONSHARP_ALLOC_REPORT") != null)
 				Console.WriteLine("ALLOC {0}: {1:0.0} bytes per iteration, budget {2:0.0}", workload, measured, budget);
 
-			Assert.IsTrue(measured <= budget, string.Format(
-				"{0}: {1:0.0} bytes per iteration, budget {2:0.0}. If the increase is intended, raise the budget and say why in the commit.",
+			Assert.IsTrue(measured <= budget + OneOffAllocations, string.Format(
+				"{0}: {1:0.000} bytes per iteration, budget {2:0.0}. If the increase is intended, raise the budget and say why in the commit.",
 				workload, measured, budget));
 		}
 
-		static void AssertLuaBudget(string workload, string source, double budget, long n = N)
+		internal static void AssertLuaBudget(string workload, string source, double budget, long n = N)
 		{
 			SkipUnlessMeasurable();
 			AssertBudget(workload, LuaLoop(new Script(), source), n, budget);
@@ -120,17 +125,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			double basePerIter = BytesPerIteration(LuaLoop(plain, loop), N);
 			double extraPerIter = BytesPerIteration(LuaLoop(extra, loop), N);
 
-			Assert.AreEqual(IntPtr.Size * 3, extraPerIter - basePerIter, "one System.Object per iteration");
+			Assert.AreEqual(IntPtr.Size * 3, Math.Round(extraPerIter - basePerIter), "one System.Object per iteration");
 			Assert.IsNotNull(keep);
 			Assert.Throws<AssertionException>(() => AssertBudget("lua_to_cs_call1 + object", LuaLoop(extra, loop), N, basePerIter));
+		}
+
+		[Test]
+		public void AllocationBudget_OneOffAllocationIsNotAnOverrun()
+		{
+			// One object in the measured call must pass; the same object in every iteration must still fail.
+			SkipUnlessMeasurable();
+
+			object keep = null;
+			int call = 0;
+			Action<long> oneOff = n => { if (++call == 4) keep = new object(); };
+			Action<long> everyTime = n => { for (long i = 0; i < n; i++) keep = new object(); };
+
+			AssertBudget("one object in the last call", oneOff, N, 0);
+			Assert.AreEqual(4, call);
+			Assert.IsNotNull(keep);
+			Assert.Throws<AssertionException>(() => AssertBudget("one object per iteration", everyTime, N, 0));
 		}
 
 		// ---------------------------------------------------------------------------------------------
 		// Budgets. Lower a row when a change removes allocations from that workload.
 
-		// For loops that allocate nothing per iteration. Not 0: a one-off allocation in the measured
-		// calls (a stack growing, a cache filling) shows as a fraction of a byte; any per-iteration
-		// allocation is at least 24 bytes.
+		// For loops that allocate nothing per iteration; any per-iteration allocation is at least 24 bytes.
 		const double NoAllocation = 1;
 
 		[Test]
@@ -238,6 +258,48 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void AllocationBudget_ProtectedCall()
+		{
+			// pcall of a Lua function gets its frame from the VM: no tail call request with its data and
+			// argument array, no callbacks and handlers made per call, and no context, argument list and
+			// status value for the continuation (768 bytes before). Left: the (true, result) tuple, its array
+			// and the result's DynValue, which multiple results still need.
+			AssertLuaBudget("pcall", "local function f(x) return x end\nreturn function(n) local s = 0 for i = 1, n do local ok, v = pcall(f, i + 5000) s = s + v end return s end", 120);
+		}
+
+		[Test]
+		public void AllocationBudget_ProtectedCallNoResult()
+		{
+			// A protected function that returns nothing gives true alone, which is no tuple (680 bytes before).
+			AssertLuaBudget("pcall_no_result", "local t = { v = 0 }\nlocal function f(x) t.v = x end\nreturn function(n) for i = 1, n do pcall(f, i + 5000) end return t.v end", NoAllocation);
+		}
+
+		[Test]
+		public void AllocationBudget_ProtectedCallWithMessageHandler()
+		{
+			// xpcall of a Lua function with a function as message handler gets its frame from the VM, as
+			// pcall does. The frame's handlers carry the message handler, so the VM keeps the ones it made
+			// for the handler of the last xpcall: a loop that passes the same handler allocates the
+			// (true, result) tuple, as pcall does (968 bytes before).
+			AssertLuaBudget("xpcall", "local function f(x) return x end\nlocal function h(m) return m end\nreturn function(n) local s = 0 for i = 1, n do local ok, v = xpcall(f, h, i + 5000) s = s + v end return s end", 120);
+		}
+
+		[Test]
+		public void AllocationBudget_ProtectedCallWithMessageHandlerNoResult()
+		{
+			// No result gives true alone (920 bytes before); tostring as the handler, a C# function.
+			AssertLuaBudget("xpcall_no_result", "local t = { v = 0 }\nlocal function f(x) t.v = x end\nlocal h = tostring\nreturn function(n) for i = 1, n do xpcall(f, h, i + 5000) end return t.v end", NoAllocation);
+		}
+
+		[Test]
+		public void AllocationBudget_ProtectedCallWithNewMessageHandler()
+		{
+			// A handler made per call: its closure, new handlers for the frame and the handler's DynValue
+			// (960 bytes before).
+			AssertLuaBudget("xpcall_new_handler", "local t = { v = 0 }\nlocal function f(x) t.v = x end\nreturn function(n) for i = 1, n do xpcall(f, function(m) return m end, i + 5000) end return t.v end", 168);
+		}
+
+		[Test]
 		public void AllocationBudget_CoroutineSwitch()
 		{
 			// Each coroutine reuses its yield request, a resume with no values pushes nil without a DynValue,
@@ -253,8 +315,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// The library reads its arguments in place: no argument array and no DynValue per string or
 			// number argument (368 bytes before), through a context and an argument view the processor
 			// reuses, and the table stores the string itself since it keeps VM values (216 bytes before,
-			// 176 with either change alone). What is left: the result string and its DynValue.
-			AssertLuaBudget("string_format", "local format = string.format\nreturn function(n) local buf, j = {}, 1 for i = 1, n do buf[j] = format('%d:%s', i, 'x') j = j + 1 if j > 64 then j = 1 end end return buf[64] end", 80);
+			// 176 with either change alone), and the result goes onto the value stack without a DynValue (80
+			// before). What is left: the result string.
+			AssertLuaBudget("string_format", "local format = string.format\nreturn function(n) local buf, j = {}, 1 for i = 1, n do buf[j] = format('%d:%s', i, 'x') j = j + 1 if j > 64 then j = 1 end end return buf[64] end", 40);
 		}
 
 		[Test]
@@ -262,8 +325,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// The string_pattern workload: find with two captures, gsub of one character, match at the end.
 			// 48,840 bytes with the KopiLua matcher, 968 with the calls' own contexts and argument views; what
-			// is left is the captures, results and their DynValues, and gsub's result string.
-			AssertLuaBudget("string_pattern", "local s = 'the quick brown fox 123 jumps over the lazy dog 4567'\nreturn function(n) local c = 0 for i = 1, n do local a, b = s:find('(%a+) (%d+)') local r, k = s:gsub('o', '0') c = c + a + k + #s:match('%d+$') end return c end", 680);
+			// is left is the captures, results and their DynValues, and gsub's result string (680 before match returned its
+			// capture without a DynValue).
+			AssertLuaBudget("string_pattern", "local s = 'the quick brown fox 123 jumps over the lazy dog 4567'\nreturn function(n) local c = 0 for i = 1, n do local a, b = s:find('(%a+) (%d+)') local r, k = s:gsub('o', '0') c = c + a + k + #s:match('%d+$') end return c end", 640);
 		}
 
 		[Test]
@@ -371,6 +435,81 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}, N, NoAllocation);
 		}
 
+		// The C# -> Lua cases of the xLua-NG comparison (docs/comparison-xlua-ng.md): a Lua function
+		// `function(a, b, c) return a end` called with three class instances or three Vector3-like structs,
+		// the shape of a host handing objects to a script from a Unity Update loop on every frame. The harness
+		// calls it through a delegate from Closure.ToDelegate, which runs the typed calls.
+		public delegate CsToLuaUserDataArgsTests.Payload RetClass3(CsToLuaUserDataArgsTests.Payload a, CsToLuaUserDataArgsTests.Payload b, CsToLuaUserDataArgsTests.Payload c);
+		public delegate CsToLuaUserDataArgsTests.Vec3 RetVec3(CsToLuaUserDataArgsTests.Vec3 a, CsToLuaUserDataArgsTests.Vec3 b, CsToLuaUserDataArgsTests.Vec3 c);
+
+		static void AssertUserDataArgsBudget(string workload, Func<Script, Closure, Action<long>> loop, double budget)
+		{
+			SkipUnlessMeasurable();
+
+			using (new RegistrySnapshot(typeof(CsToLuaUserDataArgsTests.Payload), typeof(CsToLuaUserDataArgsTests.Vec3)))
+			{
+				UserData.RegisterType<CsToLuaUserDataArgsTests.Payload>();
+				UserData.RegisterType<CsToLuaUserDataArgsTests.Vec3>();
+				Script script = new Script();
+				Closure fn = script.DoString("return function(a, b, c) return a end").Function;
+				AssertBudget(workload, loop(script, fn), N, budget);
+			}
+		}
+
+		[Test]
+		public void AllocationBudget_CsToLuaClassArgs3Delegate()
+		{
+			// Left: a UserData per argument (56 bytes). Each went into a DynValue the call threw away, and the
+			// result came back through a DynValue (328 bytes before; 341 on IL2CPP in the comparison).
+			var obj = new CsToLuaUserDataArgsTests.Payload();
+			AssertUserDataArgsBudget("cs_to_lua_class_args3_delegate", (script, fn) =>
+			{
+				RetClass3 f = fn.ToDelegate<RetClass3>();
+				return n => { for (long i = 0; i < n; i++) f(obj, obj, obj); };
+			}, 168);
+		}
+
+		[Test]
+		public void AllocationBudget_CsToLuaStructArgs3Delegate()
+		{
+			// Left: a box (32 bytes) and a UserData (56) per argument (424 bytes before; 433 on IL2CPP).
+			var v = new CsToLuaUserDataArgsTests.Vec3(1, 2, 3);
+			// The factory the source generator writes. Without one, NativeAOT has no code for a delegate over
+			// structs, and ToDelegate says so.
+			UserData.RegisterDelegateType<RetVec3>(f => new RetVec3(f.Call<CsToLuaUserDataArgsTests.Vec3, CsToLuaUserDataArgsTests.Vec3, CsToLuaUserDataArgsTests.Vec3, CsToLuaUserDataArgsTests.Vec3>));
+			AssertUserDataArgsBudget("cs_to_lua_struct_args3_delegate", (script, fn) =>
+			{
+				RetVec3 f = fn.ToDelegate<RetVec3>();
+				return n => { for (long i = 0; i < n; i++) f(v, v, v); };
+			}, 264);
+		}
+
+		[Test]
+		public void AllocationBudget_CsToLuaClassArgs3ScriptCall()
+		{
+			// Script.Call(fn, object[]) with up to four arguments pushes them without a DynValue array and a
+			// DynValue each (424 bytes before). Left: the caller's params array (48), a UserData per argument
+			// (56) and the result's DynValue (40).
+			var obj = new CsToLuaUserDataArgsTests.Payload();
+			AssertUserDataArgsBudget("cs_to_lua_class_args3_script_call", (script, fn) =>
+			{
+				DynValue f = DynValue.NewClosure(fn);
+				return n => { for (long i = 0; i < n; i++) script.Call(f, obj, obj, obj); };
+			}, 256);
+		}
+
+		[Test]
+		public void AllocationBudget_CsToLuaStructArgs3ScriptCall()
+		{
+			// As above, plus the box of each struct the caller's params array holds (520 bytes before).
+			var v = new CsToLuaUserDataArgsTests.Vec3(1, 2, 3);
+			AssertUserDataArgsBudget("cs_to_lua_struct_args3_script_call", (script, fn) =>
+			{
+				DynValue f = DynValue.NewClosure(fn);
+				return n => { for (long i = 0; i < n; i++) script.Call(f, v, v, v); };
+			}, 352);
+		}
+
 		[Test]
 		public void AllocationBudget_ClrInteropGenerated()
 		{
@@ -389,6 +528,70 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		public class Results
+		{
+			CsToLuaUserDataArgsTests.Payload m_Payload = new CsToLuaUserDataArgsTests.Payload();
+			public int RetInt3(int a, int b, int c) { return a; }
+			public string RetString3(string a, string b, string c) { return a; }
+			public CsToLuaUserDataArgsTests.Payload RetClass3(CsToLuaUserDataArgsTests.Payload a, CsToLuaUserDataArgsTests.Payload b, CsToLuaUserDataArgsTests.Payload c) { return a; }
+			public CsToLuaUserDataArgsTests.Payload RetClass0() { return m_Payload; }
+			public CsToLuaUserDataArgsTests.Vec3 RetStruct0() { return new CsToLuaUserDataArgsTests.Vec3(1, 2, 3); }
+		}
+
+		// A reflected method (the path without the source generator, also on IL2CPP) gives its result to
+		// the VM without a DynValue: 40 bytes less per call than before. Left: a box per number argument
+		// (24); reflection's object[] (24 plus 8 per parameter) serves every call after the first.
+		static void AssertMethodResultBudget(string workload, string call, double budget)
+		{
+			SkipUnlessMeasurable();
+
+			using (new RegistrySnapshot(typeof(Results), typeof(CsToLuaUserDataArgsTests.Payload), typeof(CsToLuaUserDataArgsTests.Vec3)))
+			{
+				UserData.RegisterType<Results>(InteropAccessMode.Reflection);
+				UserData.RegisterType<CsToLuaUserDataArgsTests.Payload>(InteropAccessMode.Reflection);
+				UserData.RegisterType<CsToLuaUserDataArgsTests.Vec3>(InteropAccessMode.Reflection);
+				Script script = new Script();
+				script.Globals["o"] = new Results();
+				script.Globals["c"] = new CsToLuaUserDataArgsTests.Payload();
+				AssertBudget(workload, LuaLoop(script, "local o, c = o, c\nreturn function(n) local x for i = 1, n do x = " + call + " end return x end"), N, budget);
+			}
+		}
+
+		[Test]
+		public void AllocationBudget_LuaToCsMethodRetInt3()
+		{
+			// Three boxed arguments (72) and the box of the result (24); 184 before.
+			AssertMethodResultBudget("lua_to_cs_method_ret_int3", "o:RetInt3(1, 2, 3)", 96);
+		}
+
+		[Test]
+		public void AllocationBudget_LuaToCsMethodRetString3()
+		{
+			// A string that goes to a string parameter needs no DynValue (208 before).
+			AssertMethodResultBudget("lua_to_cs_method_ret_string3", "o:RetString3('a', 'b', 'c')", NoAllocation);
+		}
+
+		[Test]
+		public void AllocationBudget_LuaToCsMethodRetClass3()
+		{
+			// As the strings, plus the UserData of the result (56); 264 before.
+			AssertMethodResultBudget("lua_to_cs_method_ret_class3", "o:RetClass3(c, c, c)", 56);
+		}
+
+		[Test]
+		public void AllocationBudget_LuaToCsMethodRetClass0()
+		{
+			// The UserData of the result (56); 120 before.
+			AssertMethodResultBudget("lua_to_cs_method_ret_class0", "o:RetClass0()", 56);
+		}
+
+		[Test]
+		public void AllocationBudget_LuaToCsMethodRetStruct0()
+		{
+			// As the class, plus the box of the struct (32); 152 before.
+			AssertMethodResultBudget("lua_to_cs_method_ret_struct0", "o:RetStruct0()", 88);
+		}
+
 		[Test]
 		public void AllocationBudget_ClrInteropReflection()
 		{
@@ -401,9 +604,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Script script = new Script();
 				script.Globals["obj"] = new Calc();
 				// Userdata methods read their arguments in place through a reused context and view (424 bytes
-				// before): no argument array, argument object or DynValue for obj. Left: reflection's object[]
-				// and boxes, the DynValue of i, and the DynValues of the two results.
-				AssertBudget("clr_interop_reflection", LuaLoop(script, "return function(n) local s = 0 for i = 1, n do s = s + obj:Add(i, 2) + obj.Value end return s end"), N, 256);
+				// before): no argument array, argument object or DynValue for obj. Left: reflection's boxes.
+				// Neither the method's result nor i nor the property read needs a DynValue (256 before).
+				AssertBudget("clr_interop_reflection", LuaLoop(script, "return function(n) local s = 0 for i = 1, n do s = s + obj:Add(i, 2) + obj.Value end return s end"), N, 96);
 			}
 			finally
 			{

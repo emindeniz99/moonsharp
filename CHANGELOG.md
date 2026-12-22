@@ -31,12 +31,16 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)
   with `ScriptExecutionContext.Return` so a C# function can read arguments and
   return values without a `DynValue`.
+- `InterpreterException.ErrorValue`: the value a script raised with `error`, as
+  `pcall` returns it.
 - LuaCATS definitions generated from a configured `Script`
   (`moonsharp-luacats`), and documented explicit type registration
   ([docs/luacats.md](docs/luacats.md), [docs/registration.md](docs/registration.md)).
 - `package.preload`, `package.path`, `package.searchers`, `package.searchpath`,
   `package.cpath` and `package.loadlib` as in Lua 5.2; `loadstring`,
   `table.maxn` and `math.log10`; `collectgarbage` with Lua 5.2's options.
+- `debug.getinfo` as in Lua 5.2, without `activelines`; like the rest of the
+  `debug` module, only in `Preset_Complete`.
 - Benchmarks in `src/DevTools/Benchmarks` (lifecycle, A/B comparison of two
   builds, workloads shared with native Lua) and size tracking in `tools/size`.
 - CI for NativeAOT, the hosts and the corpus, LuaCATS, and a Unity editor and
@@ -50,17 +54,47 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `Closure.GetUpvalue` returns a read-only copy.
 - Tables have an array part, store values without a `DynValue` per entry, and
   keep insertion order for `pairs` and JSON.
-- Fused instructions, inline caches for fields, globals and metamethods, and
-  library functions called without a call frame. The dump format is now 0x154;
-  0x152 and 0x151 dumps still load.
+- Fused instructions, inline caches for fields, globals, metamethods and methods
+  of strings (`s:sub()`), and library functions called without a call frame. The
+  dump format is now 0x154; 0x152 and 0x151 dumps still load.
 - Lua patterns run a port of Lua 5.2.4's matcher; `string.format` follows Lua 5.2
   and C's printf with exact digits on every runtime.
 - Fewer allocations per call: C# functions read their arguments on the value
-  stack, `...` and coroutine yields copy nothing, and generated interop calls
-  allocate nothing.
+  stack, `...` and coroutine yields copy nothing, generated interop calls
+  allocate nothing, and `pcall` and `xpcall` of a Lua function allocate only
+  their result tuple. Calls from C# with objects of registered types as arguments
+  (`Script.Call` with up to four arguments, typed calls, delegates from
+  `ToDelegate`) allocate about half as much. Methods, properties and fields
+  that Lua uses through reflection need no `DynValue` for arguments, results
+  and values read, and no argument array or callback per call: what is left is
+  a box per number and a `UserData` per object from C#.
+- Fewer allocations in the standard library: loops over `pairs`, `ipairs` and
+  `next` allocate nothing per step, library functions return numbers and strings
+  without a `DynValue`, and `table.sort`, `table.unpack` and `string.gsub` with a
+  Lua function make none per element, comparison or capture.
 - Lua 5.2 semantics where MoonSharp differed: empty result lists, `and`/`or`
   results, operator precedence, multiple assignment, `%` with negative divisors,
-  `>` and `>=`, `tonumber`, `math.fmod`/`modf`, `bit32`, `load`, `io.open` modes.
+  `>` and `>=`, `tonumber`, `math.fmod`/`modf`, `bit32`, `load`, `io.open` modes,
+  the required start index of `string.sub`, one nil from `next` at the end,
+  numbers of 2^31 or more as string positions and `gsub` counts, `xpcall` with
+  a nil handler or a handler that raises an error ("error in error handling"),
+  any value as the `env` of `loadfile` and its `mode`, any value as the argument
+  of `error` (`pcall`, `xpcall` and `coroutine.resume` pass the same object on)
+  and as the handler of `xpcall`, three values from `pairs` and its argument
+  check, any result of `__tostring` from `tostring`, 5.2's sort algorithm and
+  errors in `table.sort`, no result from `table.insert`, `table.sort` and
+  `print`, `__index` of a table given to `string.gsub`, the function names and
+  argument numbers in `bad argument` messages, `math.huge` as infinity, and
+  `inf` and `nan` as the text of infinities and NaN.
+- Runtime errors name the variable with Lua 5.2's text: "attempt to index field
+  'x' (a nil value)". Hosts that match on the old text need a change
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- `debug.traceback` writes Lua 5.2's text: "in function 'name'", "in function
+  <chunk:line>", "[C]: in", and "..." in the middle of a deep stack.
+- `ScriptOptions.UseLuaErrorLocations` gives the positions of Lua 5.2: chunk names
+  without `=` or `@`, `[string "..."]` for chunks that `load` names, and the line
+  of the operator or call in a statement over several lines. The default format
+  stays `script:(3,5-9): message`.
 - Overload resolution: a fractional number picks a floating-point overload, an
   exact type match beats a custom converter, and derived types expose their base
   classes' static members.
@@ -74,6 +108,31 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Script calls no longer end the host process with a CLR exception (`pcall()`,
   missing files, `table.unpack`, out-of-range `os.time` and `string.rep`, and
   others); they raise Lua errors.
+- `Script.Call` and `ScriptExecutionContext.Call` run `pcall`, `xpcall` and
+  `tostring` with `__tostring`; they returned an internal tail-call request or
+  raised "cannot be called directly".
+- `math.frexp` of zero, infinities and nan, `math.ldexp` with a fractional
+  exponent, `math.max`/`math.min` with nan and `math.random`'s argument checks
+  follow Lua 5.2.
+- `file:seek()` gives the position after what the script read, not after the
+  reader's buffer; `io.open` returns an error number as its third value;
+  `file:read("*n")` stops at the white space after a number.
+- `debug.setuservalue` works; it read its table from argument 1 and refused
+  every userdata.
+- C# methods called through compiled code (`LazyOptimized`, `Preoptimized`) work
+  where only reflection did: a missing optional struct argument, a `ref` return,
+  and the `Get`, `Set` and `Address` methods of arrays, which also stopped
+  `Preoptimized` from registering an array type. Hardwired arrays get the length
+  that `__new` asks for; `Ints.__new(4)` made an array of one element.
+- The lexer reads `1e15+0.5` as a sum, not as one malformed number.
+- `f()()` calls the first value when `f` returns several.
+- Errors of `coroutine.resume` and `coroutine.wrap` keep their position; they and
+  `xpcall` message handlers catch compile errors (`require` of a broken module), and
+  `dofile` reports them with their position.
+- `coroutine.yield` outside a coroutine raises an error also after a library
+  function called a Lua function.
+- An `xpcall` message handler sees the line of the operator that failed
+  (`debug.getinfo`, `debug.traceback`).
 - Metamethods and C# recursion stop at 200 levels with an error, and long
   library calls (`gsub`, `string.rep`, `table.sort`) honour the interrupt limits.
 - Keys set to nil are forgotten, and hosts no longer see them.
@@ -82,6 +141,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - The `io` module works on browser WebAssembly; standard streams set after a
   script is created are used.
 - Binary dumps keep source locations.
+- What a property setter throws reaches the host, also an `ArgumentException`,
+  and `new Script()` copies `ColonOperatorClrCallbackBehaviour` from the default
+  options.
 
 ### Removed
 

@@ -120,6 +120,21 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public bool IsMethodCall { get; private set; }
 
+		/// <summary>
+		/// Whether the script wrote <c>obj:f(...)</c>, whatever <see cref="ScriptOptions.ColonOperatorClrCallbackBehaviour"/>
+		/// makes of it.
+		/// </summary>
+		internal bool ColonCall;
+
+		/// <summary>
+		/// The argument number an error message gives: a colon call does not count the object before the colon
+		/// (luaL_argerror).
+		/// </summary>
+		internal int NumberInMessage(int argNum)
+		{
+			return ColonCall && argNum > 0 ? argNum - 1 : argNum;
+		}
+
 
 		/// <summary>
 		/// Gets the <see cref="DynValue"/> at the specified index, or Void if not found 
@@ -190,7 +205,7 @@ namespace MoonSharp.Interpreter
 		}
 
 		// The argument at index as RawGet(index, false) ?? DynValue.Void gives it, without creating a DynValue.
-		LuaValue ValueAt(int index)
+		internal LuaValue ValueAt(int index)
 		{
 			if (index >= m_Count)
 				return LuaValue.Void;
@@ -288,7 +303,7 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public DynValue AsType(int argNum, string funcName, DataType type, bool allowNil = false)
 		{
-			return this[argNum].CheckType(funcName, type, argNum, allowNil ? TypeValidationFlags.AllowNil | TypeValidationFlags.AutoConvert : TypeValidationFlags.AutoConvert);
+			return this[argNum].CheckType(funcName, type, NumberInMessage(argNum), allowNil ? TypeValidationFlags.AllowNil | TypeValidationFlags.AutoConvert : TypeValidationFlags.AutoConvert);
 		}
 
 		/// <summary>
@@ -302,7 +317,7 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public T AsUserData<T>(int argNum, string funcName, bool allowNil = false)
 		{
-			return this[argNum].CheckUserDataType<T>(funcName, argNum, allowNil ? TypeValidationFlags.AllowNil : TypeValidationFlags.None);
+			return this[argNum].CheckUserDataType<T>(funcName, NumberInMessage(argNum), allowNil ? TypeValidationFlags.AllowNil : TypeValidationFlags.None);
 		}
 
 		/// <summary>
@@ -348,7 +363,7 @@ namespace MoonSharp.Interpreter
 			{
 				var v = executionContext.GetScript().Call(this[argNum].Table.MetaTable.RawGet("__tostring"), this[argNum]);
 
-				if (v.Type != DataType.String)
+				if (v.Type != DataType.String && v.Type != DataType.Number)
 					throw new ScriptRuntimeException("'tostring' must return a string to '{0}'", funcName);
 
 				return v.ToPrintString();

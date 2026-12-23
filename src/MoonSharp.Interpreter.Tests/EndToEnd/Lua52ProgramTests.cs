@@ -169,5 +169,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(count((function(...) return two(), none(), ... end)()))
 				put(count((function() return 1, two(), (two()) end)()))");
 		}
+
+		// #{ nil, 2, f() }: a last f() that returns nothing is not one more element.
+		[Test]
+		public void TableConstructor_LastCallWithoutValues_AddsNothingToTheLength()
+		{
+			Check("2|0|2|nil 2", @"
+				local function none() end
+				local function va(...) return { nil, 2, ... } end
+				put(#{ nil, 2, none() }) put(#{ none() }) put(#va())
+				put(table.unpack({ nil, 2, none() }))");
+		}
 	}
 }

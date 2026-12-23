@@ -2058,7 +2058,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				for (int k = 0; k < ValueStack.VarArgsCount(val.Number); k++)
 					((Table)tbl.Object).InitNextArrayKeys(varArgs.VarArg(val.Number, k), true);
 			}
-			else
+			else if (i.NumVal == 0 || val.Type != DataType.Void) // a last f() that returned nothing adds nothing
 			{
 				((Table)tbl.Object).InitNextArrayKeys(val, i.NumVal != 0);
 			}

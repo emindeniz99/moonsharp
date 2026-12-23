@@ -9,7 +9,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 {
 	sealed partial class Processor
 	{
+		// What an instruction returns instead of the next address: the function it called yields, or the
+		// instruction raised m_RaisedError.
 		const int YIELD_SPECIAL_TRAP = -99;
+		const int ERROR_TRAP = -100;
+
+		// The error an instruction raised, on its way from there to Processing_LoopValue. It is thrown only
+		// when no pcall of that loop catches it: an exception costs .NET about 10 µs.
+		InterpreterException m_RaisedError;
+
+		internal int Raise(InterpreterException error)
+		{
+			m_RaisedError = error;
+			return ERROR_TRAP;
+		}
+
+		internal InterpreterException TakeRaisedError()
+		{
+			InterpreterException error = m_RaisedError;
+			m_RaisedError = null;
+			return error;
+		}
 
 		// Set when the loop must first return the value on top of the stack into the pending C# frame on
 		// top of the call stack (see ClrCallWithHandlersReturned).
@@ -116,7 +136,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
 							if (instructionPtr != next)
 							{
-								if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
 								basePointer = CurrentBasePointer();
 							}
 						}
@@ -129,7 +149,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
 							if (instructionPtr != next)
 							{
-								if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
 								basePointer = CurrentBasePointer();
 							}
 						}
@@ -142,7 +162,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
 							if (instructionPtr != next)
 							{
-								if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
 								basePointer = CurrentBasePointer();
 							}
 						}
@@ -155,7 +175,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
 							if (instructionPtr != next)
 							{
-								if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
 								basePointer = CurrentBasePointer();
 							}
 						}
@@ -168,7 +188,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
 							if (instructionPtr != next)
 							{
-								if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
 								basePointer = CurrentBasePointer();
 							}
 						}
@@ -181,7 +201,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
 							if (instructionPtr != next)
 							{
-								if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
 								basePointer = CurrentBasePointer();
 							}
 						}
@@ -194,7 +214,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
 							if (instructionPtr != next)
 							{
-								if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
 								basePointer = CurrentBasePointer();
 							}
 						}
@@ -202,7 +222,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Call:
 					case OpCode.ThisCall:
 						instructionPtr = Internal_ExecCall(i.NumVal, instructionPtr, null, null, i.OpCode == OpCode.ThisCall, i);
-						if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+						if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
 						basePointer = CurrentBasePointer();
 						break;
 					case OpCode.Scalar:
@@ -226,7 +246,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.JfOrPop:
 					case OpCode.JtOrPop:
 						instructionPtr = ExecShortCircuitingOperator(i, instructionPtr);
-						if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
 						break;
 					case OpCode.JNil:
 						{
@@ -235,15 +254,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (v.Type == DataType.Nil || v.Type == DataType.Void)
 								instructionPtr = i.NumVal;
 						}
-						if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
 						break;
 					case OpCode.Jf:
 						instructionPtr = JumpBool(i, false, instructionPtr);
-						if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
 						break;
 					case OpCode.Jump:
 						instructionPtr = i.NumVal;
-						if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
 						break;
 					case OpCode.MkTuple:
 						ExecMkTuple(i);
@@ -268,7 +284,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						break;
 					case OpCode.Ret:
 						instructionPtr = ExecRet(i);
-						if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+						if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
 						if (instructionPtr < 0)
 							goto return_to_native_code;
 						basePointer = CurrentBasePointer();
@@ -281,7 +297,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 						break;
 					case OpCode.JFor:
 						instructionPtr = ExecJFor(i, instructionPtr);
-						if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
 						break;
 					case OpCode.JLt:
 					case OpCode.JLe:
@@ -337,7 +352,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								// A metamethod written in Lua runs in a new frame: start it with its base pointer.
 								if (instructionPtr != next)
 								{
-									if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+									if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
 									basePointer = CurrentBasePointer();
 								}
 							}
@@ -427,7 +442,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								// A metamethod written in Lua runs in a new frame: start it with its base pointer.
 								if (instructionPtr != next)
 								{
-									if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+									if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
 									basePointer = CurrentBasePointer();
 								}
 							}
@@ -520,7 +535,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
 							if (instructionPtr != next)
 							{
-								if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
 								basePointer = CurrentBasePointer();
 							}
 						}
@@ -535,7 +550,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
 							if (instructionPtr != next)
 							{
-								if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
 								basePointer = CurrentBasePointer();
 							}
 						}
@@ -547,7 +562,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 			}
 
-		yield_to_calling_coroutine:
+		trap:
+
+			if (instructionPtr == ERROR_TRAP)
+				return default(LuaValue);
 
 			LuaValue yieldRequest = m_ValueStack.Pop().ToScalar();
 
@@ -560,7 +578,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// Lua raises it in coroutine.yield, a C function, without a position.
 			cannotYield.DoNotDecorateMessage = m_Script.Options.UseLuaErrorLocations;
 			errorPtr = YIELD_SPECIAL_TRAP;
-			throw cannotYield;
+			Raise(cannotYield);
+			return default(LuaValue);
 
 		return_to_native_code:
 			return m_ValueStack.Pop();
@@ -571,7 +590,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private LuaValue Processing_LoopValue(int instructionPtr)
 		{
 			long executedInstructions = 0;
-			InterpreterException unhandled = null;
+			InterpreterException ex;
 
 			repeat_execution:
 
@@ -588,87 +607,93 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (instructionPtr < 0)
 					return m_ValueStack.Pop();
 
-				return ExecuteInstructions(ref instructionPtr, ref executedInstructions);
+				LuaValue result = ExecuteInstructions(ref instructionPtr, ref executedInstructions);
+
+				if (m_RaisedError == null)
+					return result;
+
+				ex = TakeRaisedError();
 			}
-			catch (InterpreterException ex)
+			catch (InterpreterException thrown)
 			{
-				bool isNew = ex.CallStack == null; // not from a nested loop, which has shown it to the debugger
-				FillDebugData(ex, instructionPtr);
-				unhandled = ex;
-
-				// Script error handlers (pcall, xpcall) see runtime errors and compile errors raised while
-				// running (require of a broken module), as in Lua; an interrupt passes them by.
-				if (ex is ScriptRuntimeException || ex is SyntaxErrorException)
-				{
-					AttachedDebugger attached = m_Debug.ActiveDebugger;
-
-					if (attached != null && isNew && ex is ScriptRuntimeException
-						&& ex.InstructionPtr >= 0 && ex.InstructionPtr < m_RootChunk.Code.Count
-						&& attached.Debugger.SignalRuntimeException((ScriptRuntimeException)ex))
-					{
-						BreakInDebugger(attached, m_RootChunk.Code[ex.InstructionPtr], ex.InstructionPtr);
-					}
-
-					// Message handlers (xpcall) of the frames this error unwinds: down to the frame that
-					// handles it or to this loop's entry point, not past them.
-					for (int i = 0; i < m_ExecutionStack.Count; i++)
-					{
-						// Copies, not a ref: the message handler runs script code, which can move the frames.
-						CallStackItemHandlers handlers = m_ExecutionStack.Peek(i).Handlers;
-						CallStackItemFlags flags = m_ExecutionStack.Peek(i).Flags;
-
-						if (handlers != null && handlers.ErrorHandlerBeforeUnwind != null)
-							ex.SetErrorValue(PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.ErrorValue, GetCurrentSourceRef(ex.InstructionPtr)));
-
-						if ((handlers != null && handlers.ErrorHandler != null) || (flags & CallStackItemFlags.EntryPoint) != 0)
-							break;
-					}
-
-					while (m_ExecutionStack.Count > 0)
-					{
-						// Each frame takes its function and arguments with it (a pending C# frame has none
-						// left), so the value stack ends where the handling frame's result goes.
-						CallStackItem csi = PopToBasePointer();
-						m_ValueStack.RemoveLast(csi.ArgCount + 1);
-
-						if (csi.ErrorHandler != null)
-						{
-							instructionPtr = csi.ReturnAddress;
-
-							var cbargs = new DynValue[] { ex.ErrorValue };
-
-							DynValue handled = csi.ErrorHandler.Invoke(new ScriptExecutionContext(this, csi.ErrorHandler, GetCurrentSourceRef(instructionPtr)), cbargs);
-
-							m_ValueStack.Push(handled);
-
-							// The handled frame returned into a pending C# frame: that frame returns next,
-							// inside the try block, so its own handlers see errors of its continuation.
-							m_ReturnToPending = csi.Handlers.ReturnsToPending;
-
-							goto repeat_execution;
-						}
-						else if ((csi.Flags & CallStackItemFlags.EntryPoint) != 0)
-						{
-							break;
-						}
-					}
-
-					if (ex.ErrorObject != null)
-						DescribeErrorObject(ex);
-				}
+				ex = thrown;
 			}
 
-			// Rethrow after the catch block, not inside it. A throw inside it starts a nested dispatch while
-			// the frames it would unwind are still on the stack; through N nested loops (C# callbacks that
-			// call back into Lua) CoreCLR then spends O(N^2) unwinding, minutes for a few thousand levels.
-			// Capture the stack trace once, at the innermost loop: capturing it again at every level copies
-			// a trace that grows with the depth, which is O(N^2) as well.
-			unhandled.Rethrow();
+			bool isNew = ex.CallStack == null; // not from a nested loop, which has shown it to the debugger
+			FillDebugData(ex, instructionPtr);
 
-			if (unhandled.DispatchInfo == null)
-				unhandled.DispatchInfo = ExceptionDispatchInfo.Capture(unhandled);
+			// Script error handlers (pcall, xpcall) see runtime errors and compile errors raised while
+			// running (require of a broken module), as in Lua; an interrupt passes them by.
+			if (ex is ScriptRuntimeException || ex is SyntaxErrorException)
+			{
+				AttachedDebugger attached = m_Debug.ActiveDebugger;
 
-			unhandled.DispatchInfo.Throw();
+				if (attached != null && isNew && ex is ScriptRuntimeException
+					&& ex.InstructionPtr >= 0 && ex.InstructionPtr < m_RootChunk.Code.Count
+					&& attached.Debugger.SignalRuntimeException((ScriptRuntimeException)ex))
+				{
+					BreakInDebugger(attached, m_RootChunk.Code[ex.InstructionPtr], ex.InstructionPtr);
+				}
+
+				// Message handlers (xpcall) of the frames this error unwinds: down to the frame that
+				// handles it or to this loop's entry point, not past them.
+				for (int i = 0; i < m_ExecutionStack.Count; i++)
+				{
+					// Copies, not a ref: the message handler runs script code, which can move the frames.
+					CallStackItemHandlers handlers = m_ExecutionStack.Peek(i).Handlers;
+					CallStackItemFlags flags = m_ExecutionStack.Peek(i).Flags;
+
+					if (handlers != null && handlers.ErrorHandlerBeforeUnwind != null)
+						ex.SetErrorValue(PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.ErrorValue, GetCurrentSourceRef(ex.InstructionPtr)));
+
+					if ((handlers != null && handlers.ErrorHandler != null) || (flags & CallStackItemFlags.EntryPoint) != 0)
+						break;
+				}
+
+				while (m_ExecutionStack.Count > 0)
+				{
+					// Each frame takes its function and arguments with it (a pending C# frame has none
+					// left), so the value stack ends where the handling frame's result goes.
+					CallStackItem csi = PopToBasePointer();
+					m_ValueStack.RemoveLast(csi.ArgCount + 1);
+
+					if (csi.ErrorHandler != null)
+					{
+						instructionPtr = csi.ReturnAddress;
+
+						var cbargs = new DynValue[] { ex.ErrorValue };
+
+						DynValue handled = csi.ErrorHandler.Invoke(new ScriptExecutionContext(this, csi.ErrorHandler, GetCurrentSourceRef(instructionPtr)), cbargs);
+
+						m_ValueStack.Push(handled);
+
+						// The handled frame returned into a pending C# frame: that frame returns next,
+						// inside the try block, so its own handlers see errors of its continuation.
+						m_ReturnToPending = csi.Handlers.ReturnsToPending;
+
+						goto repeat_execution;
+					}
+					else if ((csi.Flags & CallStackItemFlags.EntryPoint) != 0)
+					{
+						break;
+					}
+				}
+
+				if (ex.ErrorObject != null)
+					DescribeErrorObject(ex);
+			}
+
+			// The code above runs after the catch block, not inside it. A throw inside it starts a nested
+			// dispatch while the frames it would unwind are still on the stack; through N nested loops (C#
+			// callbacks that call back into Lua) CoreCLR then spends O(N^2) unwinding, minutes for a few
+			// thousand levels. Capture the stack trace once, at the innermost loop: capturing it again at every
+			// level copies a trace that grows with the depth, which is O(N^2) as well.
+			ex.Rethrow();
+
+			if (ex.DispatchInfo == null)
+				ex.DispatchInfo = ExceptionDispatchInfo.Capture(ex);
+
+			ex.DispatchInfo.Throw();
 			return default(LuaValue);
 		}
 
@@ -1376,6 +1401,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 				var ret = args == null
 					? callback.InvokeOnStack(ctx, CallArguments(depth), m_ValueStack, m_ValueStack.Count - argsCount, argsCount, thisCall)
 					: callback.InvokeFromProcessor(ctx, args, thisCall);
+
+				if (ReferenceEquals(ret, ScriptExecutionContext.ErrorInContext))
+				{
+					// Only the loop's own call instruction can go on with the address of no instruction.
+					if (call != null)
+						return ERROR_TRAP;
+
+					throw TakeRaisedError();
+				}
+
 				m_ValueStack.RemoveLast(argsCount + 1);
 
 				if (ReferenceEquals(ret, ScriptExecutionContext.ResultInContext))
@@ -1434,8 +1469,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (call == null)
 				throw ScriptRuntimeException.AttemptToCallNonFunc(fn.Type);
 
-			throw NamedTypeError("call", fn.Type, instructionPtr - 1, call.NumVal)
-				?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, string.IsNullOrEmpty(call.Name) ? null : call.Name);
+			return Raise(NamedTypeError("call", fn.Type, instructionPtr - 1, call.NumVal)
+				?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, string.IsNullOrEmpty(call.Name) ? null : call.Name));
 		}
 
 		/// <summary>
@@ -1794,8 +1829,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					// Lua blames the first operand that does not convert to a number.
 					LuaValue wrong = lc.HasValue ? rs : ls;
-					throw NamedTypeError(ArithmeticOperation, wrong.Type, instructionPtr - 1, lc.HasValue ? 0 : 1)
-						?? ScriptRuntimeException.ArithmeticOnNonNumber(wrong.ToDynValue());
+					return Raise(NamedTypeError(ArithmeticOperation, wrong.Type, instructionPtr - 1, lc.HasValue ? 0 : 1)
+						?? ScriptRuntimeException.ArithmeticOnNonNumber(wrong.ToDynValue()));
 				}
 
 				ln = lc.Value;
@@ -1903,8 +1938,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				int ip = Internal_InvokeUnaryMetaMethod(r, "__unm", MetaUnm, instructionPtr);
 				if (ip >= 0) return ip;
-				else throw NamedTypeError(ArithmeticOperation, r.Type, instructionPtr - 1, 0)
-					?? ScriptRuntimeException.ArithmeticOnNonNumber(r.ToDynValue());
+				else return Raise(NamedTypeError(ArithmeticOperation, r.Type, instructionPtr - 1, 0)
+					?? ScriptRuntimeException.ArithmeticOnNonNumber(r.ToDynValue()));
 			}
 		}
 
@@ -2006,7 +2041,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(ls, rs, "__lt", MetaLt, instructionPtr);
 				if (ip < 0)
-					throw ScriptRuntimeException.CompareInvalidType(ls.ToDynValue(), rs.ToDynValue());
+					return Raise(ScriptRuntimeException.CompareInvalidType(ls.ToDynValue(), rs.ToDynValue()));
 				else
 					return ip;
 			}
@@ -2037,7 +2072,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					ip = Internal_InvokeBinaryMetaMethod(r, l, "__lt", MetaLt, instructionPtr, LuaValue.True);
 
 					if (ip < 0)
-						throw ScriptRuntimeException.CompareInvalidType(l.ToDynValue(), r.ToDynValue());
+						return Raise(ScriptRuntimeException.CompareInvalidType(l.ToDynValue(), r.ToDynValue()));
 					else
 						return ip;
 				}
@@ -2062,8 +2097,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else if (r.Type == DataType.Table)
 					m_ValueStack.Push(LuaValue.FromNumber(((Table)r.Object).Length));
 
-				else throw NamedTypeError("get length of", r.Type, instructionPtr - 1, 0)
-					?? ScriptRuntimeException.LenOnInvalidType(r.ToDynValue());
+				else return Raise(NamedTypeError("get length of", r.Type, instructionPtr - 1, 0)
+					?? ScriptRuntimeException.LenOnInvalidType(r.ToDynValue()));
 			}
 
 			return instructionPtr;
@@ -2087,8 +2122,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(l, r, "__concat", MetaConcat, instructionPtr);
 				if (ip >= 0) return ip;
-				else throw NamedTypeError("concatenate", ls == null ? l.Type : r.Type, instructionPtr - 1, ls == null ? 1 : 0)
-					?? ScriptRuntimeException.ConcatOnNonString(l.ToDynValue(), r.ToDynValue());
+				else return Raise(NamedTypeError("concatenate", ls == null ? l.Type : r.Type, instructionPtr - 1, ls == null ? 1 : 0)
+					?? ScriptRuntimeException.ConcatOnNonString(l.ToDynValue(), r.ToDynValue()));
 			}
 
 		}
@@ -2257,7 +2292,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (!ud.Descriptor.SetIndex(this.GetScript(), ud.Object, i.Value ?? originalIdx.ToDynValue(), value.ToDynValue(), isNameIndex))
 					{
-						throw ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String);
+						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String));
 					}
 
 					return instructionPtr;
@@ -2265,7 +2300,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else
 				{
 					if (!GetMetamethodRaw(obj, "__newindex", MetaNewIndex, out h))
-						throw IndexError(i, obj, instructionPtr - 1, nestedMetaOps);
+						return Raise(IndexError(i, obj, instructionPtr - 1, nestedMetaOps));
 				}
 
 				if (h.Type == DataType.Function || h.Type == DataType.ClrFunction)
@@ -2284,7 +2319,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					obj = h;
 				}
 			}
-			throw ScriptRuntimeException.LoopInNewIndex();
+			return Raise(ScriptRuntimeException.LoopInNewIndex());
 		}
 
 		/// <summary>
@@ -2468,7 +2503,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (!found)
 					{
-						throw ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String);
+						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String));
 					}
 
 					m_ValueStack.Push(v);
@@ -2477,7 +2512,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else
 				{
 					if (!GetMetamethodRaw(obj, "__index", MetaIndex, out h))
-						throw IndexError(i, obj, instructionPtr - 1, nestedMetaOps);
+						return Raise(IndexError(i, obj, instructionPtr - 1, nestedMetaOps));
 				}
 
 				if (h.Type == DataType.Function || h.Type == DataType.ClrFunction)
@@ -2494,7 +2529,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 			}
 
-			throw ScriptRuntimeException.LoopInIndex();
+			return Raise(ScriptRuntimeException.LoopInIndex());
 		}
 	}
 }

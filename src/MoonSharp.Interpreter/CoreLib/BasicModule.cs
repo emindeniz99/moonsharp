@@ -44,9 +44,9 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (!v.CastToBool())
 			{
 				if (message.IsNil())
-					throw new ScriptRuntimeException("assertion failed!"); // { DoNotDecorateMessage = true };
+					return executionContext.Raise(new ScriptRuntimeException("assertion failed!")); // { DoNotDecorateMessage = true };
 				else
-					throw new ScriptRuntimeException(message.ToPrintString()); // { DoNotDecorateMessage = true };
+					return executionContext.Raise(new ScriptRuntimeException(message.ToPrintString())); // { DoNotDecorateMessage = true };
 			}
 
 			return DynValue.NewTupleNested(args.GetArray());
@@ -116,7 +116,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			// As in Lua 5.2, only a string gets a position, and a number with a level above 0, which becomes a
 			// string. Every other value is the error value as it is.
 			if (value.Type != DataType.String && (value.Type != DataType.Number || (level.IsNotNil() && level.Number <= 0)))
-				throw new ScriptRuntimeException(value.Type == DataType.Void ? DynValue.Nil : value);
+				return executionContext.Raise(new ScriptRuntimeException(value.Type == DataType.Void ? DynValue.Nil : value));
 
 			DynValue message = args.AsType(0, "error", DataType.String, false);
 
@@ -144,7 +144,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			else
 				e.DoNotDecorateMessage = true;
 
-			throw e;
+			return executionContext.Raise(e);
 		}
 
 

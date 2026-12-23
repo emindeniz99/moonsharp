@@ -133,7 +133,8 @@ The first change alone gives 0.939 in instructions on Mono and 0.954 on .NET 8; 
 - Instructions come from callgrind and do not depend on load. .NET runs under it without tiered
   compilation, so without PGO.
 - Bytes per operation are the same in every row on .NET 8 (`GC.GetAllocatedBytesForCurrentThread`).
-- **Not run: Unity's Mono, IL2CPP, NativeAOT, ARM.** The changes save struct copies, which C++ compilers remove
+- The unit suite passes on NativeAOT; nobody measured speed there.
+- **Not run: Unity's Mono, IL2CPP, ARM.** The changes save struct copies, which C++ compilers remove
   in part, so expect less on IL2CPP.
 
 Two things that counts alone would have got wrong:

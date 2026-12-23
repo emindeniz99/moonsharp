@@ -2392,3 +2392,12 @@ first, then the positional ones.
 
 **Affected:** scripts that mix both kinds of fields in one constructor and call functions with side effects in
 them, such as a reader of a stream or a counter.
+
+## A numeric `for` evaluates its start, limit and step in that order
+
+**Before:** `for i = f(), g(), h() do` called `g`, `h` and then `f`.
+
+**After:** `f`, `g`, `h`, as in Lua.
+
+**Affected:** loops with calls in two of the values, or a call and a variable the call changes:
+`for i = next_id(), last_id do`.

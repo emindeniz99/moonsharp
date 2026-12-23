@@ -131,5 +131,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				for k in pairs(t) do keys[#keys + 1] = tostring(k) end
 				put(table.concat(keys, ' '), '#' .. #t)");
 		}
+
+		// A numeric for evaluated its limit and step before its start.
+		[Test]
+		public void NumericFor_EvaluatesStartLimitStep()
+		{
+			Check("a|b|c|1 3|1 2 3|d|e|'for' initial value must be a number", @"
+				local r = {} for i = L('a', 1), L('b', 4), L('c', 2) do r[#r + 1] = i end put(table.concat(r, ' '))
+				local n = 0 local function nxt() n = n + 1 return n end
+				r = {} for i = nxt(), n + 2 do r[#r + 1] = i end put(table.concat(r, ' '))
+				put((select(2, pcall(function() for i = L('d', 'x'), L('e', {}) do end end)):gsub('^.-: ', '')))", true);
+		}
 	}
 }

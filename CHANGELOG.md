@@ -173,6 +173,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   code of the package now passes it to the build.
 - `array:Get`, `array:Set` and `array:Address` of a registered array type work in IL2CPP
   players. A call ended the player with a segmentation fault.
+- Odd whole numbers from 2^52 on reach `long` and `ulong` parameters unchanged on IL2CPP; they
+  came as the even number next to them, `9007199254740991` as `9007199254740992`. The same
+  for the arguments of `bit32`.
 - `UnityAssetsScriptLoader` loads every script when two have one name; it stopped at
   the second and left out the scripts after it.
 - The lexer reads `1e15+0.5` as a sum, not as one malformed number.

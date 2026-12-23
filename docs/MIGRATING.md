@@ -2381,3 +2381,14 @@ print(fs[1](), fs[2](), fs[3]())   -- before: 6 6 6    now: 2 4 6
 
 **Affected:** scripts that jump back to a label and capture a local declared after it. `for`, `while` and `repeat`
 loops always gave each round its own locals.
+
+## A table constructor calls its functions in the order they are written
+
+**Before:** all `name = value` and `[key] = value` fields were evaluated before the positional ones, so in
+`{ read(), size = read() }` the second `read()` ran first.
+
+**After:** the calls run as they are written, as in Lua. The order that `pairs` gives does not change: named fields
+first, then the positional ones.
+
+**Affected:** scripts that mix both kinds of fields in one constructor and call functions with side effects in
+them, such as a reader of a stream or a counter.

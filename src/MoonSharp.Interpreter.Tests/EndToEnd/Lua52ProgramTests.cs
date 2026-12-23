@@ -106,5 +106,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local function text(...) return '[' .. select(2, ...) .. ']' end
 				put(text(pcall(function() error('', 2) end))) put(text(pcall(function() error('') end)))", true);
 		}
+
+		// The named fields of a constructor were evaluated before all the positional ones.
+		[Test]
+		public void TableConstructor_EvaluatesFieldsAsWritten()
+		{
+			Check("a|b|1 2|c|k|v|d|3 5 4|1 2 3|e|f|3 4", @"
+				local t = { L('a', 1), x = L('b', 2) } put(t[1], t.x)
+				t = { L('c', 3), [L('k', 'key')] = L('v', 4), L('d', 5) } put(t[1], t[2], t.key)
+				local n = 0
+				local function nxt() n = n + 1 return n end
+				t = { nxt(), x = nxt(), nxt() } put(t[1], t.x, t[2])
+				t = { x = L('e', 3), L('f', 4) } put(t.x, t[1])");
+		}
+
+		// pairs of a constructor's table gives the named fields first, whichever way it is compiled.
+		[Test]
+		public void TableConstructor_WithCalls_KeepsTheOrderOfPairs()
+		{
+			Check("x b 1 2 3 #3", @"
+				local keys = {}
+				local t = { L('', 1), x = L('', 2), 2, b = 3, L('', 4) }
+				out = {}
+				for k in pairs(t) do keys[#keys + 1] = tostring(k) end
+				put(table.concat(keys, ' '), '#' .. #t)");
+		}
 	}
 }

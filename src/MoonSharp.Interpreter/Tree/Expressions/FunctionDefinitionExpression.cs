@@ -63,6 +63,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			// A goto cannot leave the function, so its loops count from zero.
 			int loopStackValues = lcontext.LoopStackValues;
 			lcontext.LoopStackValues = 0;
+			int callCount = lcontext.CallCount;
 
 			if(isLambda)
 				m_Statement = CreateLambdaBody(lcontext);
@@ -70,6 +71,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				m_Statement = CreateBody(lcontext);
 
 			lcontext.LoopStackValues = loopStackValues;
+			lcontext.CallCount = callCount;
 
 			m_StackFrame = lcontext.Scope.PopFunction();
 

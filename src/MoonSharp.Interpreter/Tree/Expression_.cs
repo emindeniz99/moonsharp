@@ -18,6 +18,14 @@ namespace MoonSharp.Interpreter.Tree
 		public abstract DynValue Eval(ScriptExecutionContext context);
 
 		/// <summary>
+		/// Whether the value is the same before and after any call: a literal or a function body.
+		/// </summary>
+		internal bool IsConstant
+		{
+			get { return this is LiteralExpression || this is FunctionDefinitionExpression; }
+		}
+
+		/// <summary>
 		/// The expression a suffix (a.b, a[i], f(), o:m()) applies to; null for other expressions.
 		/// </summary>
 		internal virtual Expression SuffixBase

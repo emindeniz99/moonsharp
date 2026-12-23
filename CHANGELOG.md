@@ -171,6 +171,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - IL2CPP players built with Managed Stripping Level Medium or High keep the standard library
   and the debug server's messages. Unity does not read a `link.xml` inside a package; editor
   code of the package now passes it to the build.
+- `array:Get`, `array:Set` and `array:Address` of a registered array type work in IL2CPP
+  players. A call ended the player with a segmentation fault.
 - `UnityAssetsScriptLoader` loads every script when two have one name; it stopped at
   the second and left out the scripts after it.
 - The lexer reads `1e15+0.5` as a sum, not as one malformed number.

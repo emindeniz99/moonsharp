@@ -203,10 +203,20 @@ namespace MoonSharp.Interpreter
 		{
 			this.CheckScriptOwnership(globalTable);
 
-			if (code.StartsWith(StringModule.BASE64_DUMP_HEADER))
+			if (code.StartsWith(StringModule.BASE64_DUMP_HEADER, StringComparison.Ordinal))
 			{
 				code = code.Substring(StringModule.BASE64_DUMP_HEADER.Length);
-				byte[] data = Convert.FromBase64String(code);
+				byte[] data;
+
+				try
+				{
+					data = Convert.FromBase64String(code);
+				}
+				catch (FormatException ex)
+				{
+					throw BadBinaryFormat(ex);
+				}
+
 				using (MemoryStream ms = new MemoryStream(data))
 					return LoadStream(ms, globalTable, codeFriendlyName, mode);
 			}
@@ -250,6 +260,11 @@ namespace MoonSharp.Interpreter
 				throw new SyntaxErrorException((Tree.Token)null, "attempt to load a {0} chunk (mode is '{1}')", kind, mode);
 		}
 
+		static SyntaxErrorException BadBinaryFormat(Exception reason)
+		{
+			return new SyntaxErrorException((Tree.Token)null, "bad binary format ({0})", reason.Message);
+		}
+
 		DynValue LoadStream(Stream stream, Table globalTable, string codeFriendlyName, string mode)
 		{
 			this.CheckScriptOwnership(globalTable);
@@ -277,7 +292,18 @@ namespace MoonSharp.Interpreter
 				m_Sources.Add(source);
 
 				bool hasUpvalues;
-				int address = m_MainProcessor.Undump(codeStream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, out hasUpvalues);
+				int address = m_ByteCode.Code.Count;
+
+				try
+				{
+					m_MainProcessor.Undump(codeStream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, out hasUpvalues);
+				}
+				catch (Exception ex) when (!(ex is InterpreterException))
+				{
+					// A dump that is cut, corrupt or of another version: the reader fails in many ways.
+					m_ByteCode.Code.RemoveRange(address, m_ByteCode.Code.Count - address);
+					throw BadBinaryFormat(ex);
+				}
 
 				SignalSourceCodeChange(source);
 				SignalByteCodeChange();

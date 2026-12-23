@@ -2551,3 +2551,15 @@ instead of 1 and 2. The same happened with `pairs` and `ipairs` and a wrong `__p
 **After:** 1, 2, `false` and the message.
 
 **Affected:** scripts that got wrong values.
+
+## `load` of a damaged binary chunk returns nil and a message
+
+**Before:** text that starts with `MoonSharp_dump_b64::` and is not a dump raised a `FormatException`,
+`ArgumentException`, `EndOfStreamException` or others, which `pcall` does not catch. So did `Script.LoadString` and
+`Script.LoadStream`.
+
+**After:** a `SyntaxErrorException` "bad binary format (...)", which `load` returns as `nil` and the message, as it
+does for source with an error. MoonSharp still does not verify the code of a dump that it can read
+([hosting.md](hosting.md)).
+
+**Affected:** hosts that catch the old exceptions, "Invalid version" for example.

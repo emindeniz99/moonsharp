@@ -459,6 +459,15 @@ Mono and .NET Framework gave `nil` for `tonumber("1e999")` and a syntax error fo
 the literal `1e999`. **Affected:** a script that reads numbers from outside and
 relied on `nil` for one that is too large should compare it with `math.huge`.
 
+Three more numerals changed with it:
+
+- A hexadecimal literal of more than 64 bits, such as `0x10000000000000000`, is a
+  number, as `tonumber` read it already. It was a syntax error.
+- A literal with a huge binary exponent, such as `0x1p99999999999`, is infinity (or 0
+  with a negative one). It raised an `OverflowException` in the host, also through
+  `load` and `pcall`.
+- `tonumber("-0")` is -0 on Unity, Mono and .NET Framework too. It was 0 there.
+
 Strings that arithmetic and the library functions turn into numbers
 (`DynValue.CastToNumber`) follow the same rules: `"0x10" + 1` is 17,
 and `"1,000" + 1` is an error where it was 1001. Affected: scripts that
@@ -2285,6 +2294,9 @@ the debug server or a host's own `IDebugger`:
 - **`Script.DebuggerEnabled`** works: while it is false, no stop and no error reaches
   the debugger. The VM ignored it, and attaching a debugger set it to false, so
   `SignalExecutionEnded` was never called. Attaching sets it to true now.
+- **`SignalExecutionEnded`** is called when a call from the host returns, with or
+  without an error, and when a coroutine that the host resumes is dead. A yield, a
+  callback or the end of a coroutine that Lua resumed is not the end.
 
 In `MoonSharp.VsCodeDebugger`:
 
@@ -2293,7 +2305,12 @@ In `MoonSharp.VsCodeDebugger`:
 - A script that has not run a statement since it was attached stops at its first
   one, after the client's breakpoints are set. `"stopOnEntry": false` turns that off.
 - `ProtocolServer.ProcessLoop` takes one stream, and `VariablesScopeState` is no
-  longer public.
+  longer public. Call `Connect` with the client's stream before `ProcessLoop`:
+  without it, no answer is sent.
+- `DebugSession.SetVariable` is a new abstract method, for the request `setVariable`.
+  A class that derives from `DebugSession` does not compile without it.
+- A client that reads nothing for 10 seconds is dropped. Before, a script that sent it
+  a message waited until the client went on.
 
 **Affected:** hosts with their own `IDebugger`, above all one that relied on
 `SetByteCode` without `CanDebugByteCode` in its caps; hosts that derive from
@@ -2392,3 +2409,20 @@ f:read("*n", "*l") -- before: nil, "x"   now: nil, and "x" is still in the file
 ```
 
 **Affected:** scripts that give several formats and use a value after a nil, or count the results.
+
+## Dynamic expressions compute `^`
+
+`dynamic.eval("2 ^ 3")`, `Script.CreateDynamicExpression` and the watches and
+conditions of a debugger raised "Unsupported operator Power". They now give the
+number, as the operator does in a script. **Affected:** nobody who did not catch
+that error.
+
+## The platform name is the same under a Turkish or Azerbaijani culture
+
+**Before:** in Unity on a device set to one of these languages, a capital I in the
+platform's name became a dotless ı: `_MOONSHARP.platform` and
+`GetPlatformName()` said `unity.ıos` for iOS and `unity.wın` for Windows.
+
+**After:** they say `unity.ios` and `unity.win` everywhere.
+
+**Affected:** hosts and scripts that worked around the other spelling.

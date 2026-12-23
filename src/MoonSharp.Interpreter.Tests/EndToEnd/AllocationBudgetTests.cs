@@ -209,6 +209,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void AllocationBudget_TableConstructors()
+		{
+			// A constructor sizes both parts of its table for the fields it lists: 920 and 440 bytes before,
+			// when the parts grew from four entries.
+			AssertLuaBudget("constructor_6_fields", "return function(n) local t for i = 1, n do t = { a = 1, b = 2, c = 3, d = 4, e = 5, f = 6 } end return t.a end", 632);
+			AssertLuaBudget("constructor_6_items", "return function(n) local t for i = 1, n do t = { 1, 2, 3, 4, 5, 6 } end return t[1] end", 320);
+			AssertLuaBudget("constructor_varargs", "local function f(...) return { ... } end\nreturn function(n) local t for i = 1, n do t = f(1, 2, 3, 4, 5, 6) end return t[1] end", 320);
+		}
+
+		[Test]
 		public void AllocationBudget_IntMath()
 		{
 			AssertLuaBudget("int_math", "return function(n) local x = 1 for i = 1, n do x = (x * 31 + i) % 1000003 end return x end", NoAllocation);

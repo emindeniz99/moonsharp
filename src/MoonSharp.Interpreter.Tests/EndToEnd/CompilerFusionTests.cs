@@ -691,6 +691,70 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("", r.Tuple[1].String);
 		}
 
+		// Constructors of every size, with a last value that gives several, against the fields they list: the order
+		// of pairs (named fields first), the length, and the same after more fields have gone in and out.
+		const string ConstructorSizes = @"
+			local checked, wrong = 0, {}
+			local function check(src, names, count, ...)
+			  for _, dumped in ipairs({ false, true }) do
+			    local f = assert(load(src))
+			    if dumped then f = assert(load(string.dump(f))) end
+			    local t = f(...)
+			    local expected = {}
+			    for i = 1, names do expected[#expected + 1] = 'k' .. i end
+			    for i = 1, count do expected[#expected + 1] = i end
+			    local function same(when)
+			      local n = 0
+			      for k, v in pairs(t) do
+			        n = n + 1
+			        if k ~= expected[n] or v ~= 'v' .. k then wrong[#wrong + 1] = when .. ' ' .. src .. ': ' .. tostring(k) .. ' ' .. tostring(v) end
+			      end
+			      if n ~= #expected or #t ~= count then wrong[#wrong + 1] = when .. ' ' .. src .. ': ' .. n .. ' fields, length ' .. #t end
+			      checked = checked + 1
+			    end
+			    same('new')
+			    for i = count + 1, count + 3 do t[i] = 'v' .. i expected[#expected + 1] = i end
+			    t.last = 'vlast' expected[#expected + 1] = 'last'
+			    count = count + 3 same('grown')
+			    for i = count, count - 2, -1 do t[i] = nil end
+			    expected = { unpack(expected, 1, names + count - 3) } expected[#expected + 1] = 'last'
+			    count = count - 3 same('cut')
+			  end
+			end
+			local values = {} for i = 1, 5000 do values[i] = 'v' .. i end
+			for _, names in ipairs({ 0, 1, 2, 4, 5, 8, 9, 17 }) do for _, listed in ipairs({ 0, 1, 3, 4, 5, 6, 8, 9, 20 }) do for _, more in ipairs({ 0, 1, 4, 5, 30 }) do
+			  local fields = {}
+			  for i = 1, names do fields[i] = 'k' .. i .. ' = ""vk' .. i .. '""' end
+			  for i = 1, listed do fields[#fields + 1] = '""v' .. i .. '""' end
+			  if more > 0 then
+			    fields[#fields + 1] = '...'
+			    check('return { ' .. table.concat(fields, ', ') .. ' }', names, listed + more, unpack(values, listed + 1, listed + more))
+			    fields[#fields] = '(function(...) return ... end)(...)'
+			    check('return { ' .. table.concat(fields, ', ') .. ' }', names, listed + more, unpack(values, listed + 1, listed + more))
+			  else
+			    check('return { ' .. table.concat(fields, ', ') .. ' }', names, listed)
+			  end
+			end end end
+			-- More than NewTable counts.
+			local many = {} for i = 1, 5000 do many[i] = '""v' .. i .. '""' end
+			check('return { ' .. table.concat(many, ', ') .. ' }', 0, 5000)
+			for i = 1, 5000 do many[i] = 'k' .. i .. ' = ""vk' .. i .. '""' end
+			check('return { ' .. table.concat(many, ', ') .. ' }', 5000, 0)
+			-- An element that is stored before the others are counted.
+			for _, key in ipairs({ 3, 6, 9 }) do
+			  local t = load('return { [' .. key .. '] = ""first"", ... }')(unpack(values, 1, 8))
+			  if #t ~= (key == 9 and 9 or 8) or t[key] ~= (key == 9 and 'first' or 'v' .. key) then wrong[#wrong + 1] = 'key ' .. key end
+			end
+			return checked, table.concat(wrong, '\n')";
+
+		[Test]
+		public void Constructors_OfEverySizeListTheirFieldsInOrder()
+		{
+			DynValue r = new Script().DoString(ConstructorSizes);
+			Assert.Greater(r.Tuple[0].Number, 1000);
+			Assert.AreEqual("", r.Tuple[1].String);
+		}
+
 		[Test]
 		public void Arithmetic_ModuloFollowsLua52()
 		{

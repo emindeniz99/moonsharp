@@ -249,9 +249,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.ForLoop, Symbol = loopVar, NumVal = bodyStart, NumVal2 = runtimeScopeBlock.From, NumVal3 = runtimeScopeBlock.To });
 		}
 
-		public Instruction Emit_NewTable(bool shared)
+		/// <summary>
+		/// A table, prime if <paramref name="shared"/>, for the number of fields that its constructor lists. They
+		/// share NumVal with the flag and stop at 4095, which also limits what a damaged dump can ask for.
+		/// </summary>
+		public Instruction Emit_NewTable(bool shared, int named, int positional)
 		{
-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.NewTable, NumVal = shared ? 1 : 0 });
+			int fields = Math.Min(named, 4095) << 1 | Math.Min(positional, 4095) << 13;
+			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.NewTable, NumVal = fields | (shared ? 1 : 0) });
 		}
 
 		public Instruction Emit_IterPrep()

@@ -591,7 +591,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 						break;
 					case OpCode.NewTable:
 						errorPtr = instructionPtr;
-						stack.Push(LuaValue.FromObject(DataType.Table, new Table(i.NumVal == 0 ? this.m_Script : null)));
+						{
+							Table table = new Table((i.NumVal & 1) == 0 ? this.m_Script : null);
+
+							if (i.NumVal > 1)
+								table.ReserveFields((i.NumVal >> 1) & 4095, (i.NumVal >> 13) & 4095);
+
+							stack.Push(LuaValue.FromObject(DataType.Table, table));
+						}
 						break;
 					case OpCode.IterPrep:
 						errorPtr = instructionPtr;
@@ -2565,6 +2572,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (varArgs != null && val.Type == DataType.Tuple && i.NumVal != 0)
 			{
 				// {...}: the values in place, without a tuple.
+				((Table)tbl.Object).ReserveArray(ValueStack.VarArgsCount(val.Number));
+
 				for (int k = 0; k < ValueStack.VarArgsCount(val.Number); k++)
 					((Table)tbl.Object).InitNextArrayKeys(varArgs.VarArg(val.Number, k), true);
 			}

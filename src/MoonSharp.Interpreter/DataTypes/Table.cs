@@ -256,6 +256,27 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// Sizes a new table for what its constructor lists. The named fields are stored first, so that each
+		/// positional value also has an entry in the hash part, for its place in the order.
+		/// </summary>
+		internal void ReserveFields(int named, int positional)
+		{
+			ReserveArray(positional);
+
+			if (named > 0)
+				ReserveHash(named + positional);
+		}
+
+		/// <summary>
+		/// Sizes the array part of a table for <paramref name="count"/> values, if it has no part yet.
+		/// </summary>
+		internal void ReserveArray(int count)
+		{
+			if (m_Array == null && m_Entries == null && count > MinCapacity)
+				m_Array = new LuaValue[count];
+		}
+
+		/// <summary>
 		/// Initializes a new instance of the <see cref="Table"/> class.
 		/// </summary>
 		/// <param name="owner">The owner script.</param>
@@ -1625,6 +1646,8 @@ namespace MoonSharp.Interpreter
 
 				if (tuple != null)
 				{
+					ReserveArray(tuple.Tuple.Length);
+
 					foreach (DynValue v in tuple.Tuple)
 						InitNextArrayKeys(v.ToLuaValue(), true);
 

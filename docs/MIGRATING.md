@@ -2533,3 +2533,12 @@ cannot be called raises "attempt to call a number value" as a `ScriptRuntimeExce
   message, as in Lua. It was a position alone, `"t:1: "`.
 - `a, (b) = 1` and `(a) = 1` report `unexpected symbol near '=' - not a l-value`. The message had the debug text of
   the token: `near 'Op_Assignment     - 1:7-1:8    - '=''`.
+
+## `string.format` in a `__tostring`
+
+**Before:** `string.format("%s: %s", name, t)`, where `t`'s `__tostring` calls `string.format` itself, lost the text
+before `t`.
+
+**After:** the whole text, as in Lua.
+
+**Affected:** scripts that got the cut text.

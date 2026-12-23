@@ -82,6 +82,76 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// What Lua 5.2.4 with glibc returns for the content before the bar: the number, or nil, and the rest of the file.
+		// The words with i and n are different on purpose: scanf reads infinity, nan or a part of the word.
+		static readonly string[] s_NumbersInFiles =
+		{
+			"5|5|", "+5 6|5| 6", "-5|-5|", " \t\n\v\f\r5\n6|5|\n6", ".5|0.5|", "5.x|5|x", "1.5.6|1.5|.6", "1-2|1|-2", "1,5|1|,5", "12abc|12|abc",
+			"1e2|100|", "1E+2|100|", "1e-2,3|0.01|,3", "1e2.5|100|.5", "1e|1|", "1ex|1|x", "1e+|1|", "1e-x|1|x", "1e999|Infinity|",
+			"0x10 5|16| 5", "-0XfFg|-255|g", "0x1.8p1 9|3| 9", "0x.8|0.5|", "0x1p|1|", "0x1p+x|1|x", "0x1e+5|30|+5", "0x1p4p|16|p", "1p4|1|p4",
+			"inf|nil|inf", "-INF|nil|INF", " nan|nil|nan", "item 5|nil|item 5", "nil 5|nil|nil 5",
+			"-|nil|", "- 5|nil| 5", "+-5|nil|-5", ".|nil|", ".e5|nil|e5", "0x|nil|", "0xg|nil|g", "e5|nil|e5", "x|nil|x",
+			"\u0661\u0662|nil|\u0661\u0662", "1\u0662|1|\u0662", "\u00a05|nil|\u00a05",
+		};
+
+		[Test]
+		public void Read_Number_ReadsWhatLua52Reads()
+		{
+			foreach (string line in s_NumbersInFiles)
+			{
+				string[] parts = line.Split('|');
+
+				foreach (string read in new[] { "f:read('*n'), f:read('*a')", "(function() io.input(f) return io.read('*n') end)(), io.read('*a')" })
+				{
+					DynValue r = ReadFromFile(parts[0], read);
+					string number = r.Tuple[0].IsNil() ? "nil" : r.Tuple[0].Number.ToString(CultureInfo.InvariantCulture);
+
+					Assert.AreEqual(parts[1] + "|" + parts[2], number + "|" + r.Tuple[1].String, "'" + parts[0] + "' with " + read);
+				}
+			}
+		}
+
+		// What Lua 5.2.4 returns: the content, the formats, each result with a ";" after it, and the rest of the file.
+		static readonly string[] s_ReadsWithSeveralFormats =
+		{
+			"line\n|'*l', 5|line;nil;|", "ab|1, 1, 1, 1|a;b;nil;|", "ab|5, 0, '*a'|ab;nil;|", "|0, '*a'|nil;|", "|'*a', '*l', '*a'|;nil;|",
+			"x\ny|'*n', '*l'|nil;|x\ny", "1 x 2|'*n', '*n', '*n'|1;nil;|x 2", "1 2\n3|'*n', '*n', '*l', '*l'|1;2;;3;|",
+			"a\n\nb\n|'*l', '*l', '*L', '*l'|a;;b\n;nil;|", "a\nb|0, 1, '*l', 0, '*l', 0|;a;;;b;nil;|", "a|'*a', '*a'|a;;|",
+		};
+
+		[Test]
+		public void Read_SeveralFormats_EndAtTheFirstThatFails()
+		{
+			foreach (string line in s_ReadsWithSeveralFormats)
+			{
+				string[] parts = line.Split('|');
+
+				foreach (string read in new[] { "f:read(@)", "(function() io.input(f) return io.read(@) end)()" })
+				{
+					DynValue r = ReadFromFile(parts[0], @"(function(...)
+						local r = ''
+						for i = 1, select('#', ...) do r = r .. tostring((select(i, ...))) .. ';' end
+						return r
+					end)(" + read.Replace("@", parts[1]) + "), f:read('*a')");
+
+					Assert.AreEqual(parts[2] + "|" + parts[3], r.Tuple[0].String + "|" + r.Tuple[1].String, "'" + parts[0] + "' with " + parts[1]);
+				}
+			}
+		}
+
+		[Test]
+		public void Lines_WithSeveralFormats_KeepsTheLastPart()
+		{
+			// Three characters and a count at the end of the file: the last round has only the first value.
+			DynValue r = ReadFromFile("abcde", @"(function()
+				local r = ''
+				for a, b in f:lines(2, 1) do r = r .. a .. '-' .. tostring(b) .. ';' end
+				return r
+			end)(), 0");
+
+			Assert.AreEqual("ab-c;de-nil;", r.Tuple[0].String);
+		}
+
 		/// <summary>
 		/// A platform like browser WebAssembly: asking for stdin throws PlatformNotSupportedException.
 		/// </summary>

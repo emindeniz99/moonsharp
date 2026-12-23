@@ -268,11 +268,33 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("module 'e' not found:\n\tno field package.preload['e']\n\tno file 'host/e.lua'", r.Tuple[1].String);
 		}
 
-		// The Unity loader keeps only the file name of a path, so its modules are found with "?".
+		// A script in Resources requires another one without any setup by the host. The loader keeps
+		// only the file name of a path, so "game.data" is the script "data".
+		[Test]
+		public void UnityAssetsLoader_RequireWithoutSetup()
+		{
+			var scripts = new Dictionary<string, string>
+			{
+				{ "util", "return 'util.lua'" }, { "data.lua", "return 'data.lua.txt'" }, { "main", "return require 'util', require 'game.data'" }
+			};
+			Script s = NewScript(new UnityAssetsScriptLoader(scripts));
+
+			DynValue r = s.DoFile("main.lua");
+
+			Assert.AreEqual("util.lua", r.Tuple[0].String);
+			Assert.AreEqual("data.lua.txt", r.Tuple[1].String);
+
+			string error = Assert.Throws<ScriptRuntimeException>(() => s.DoString("require 'other'")).Message;
+			StringAssert.Contains("no file 'other'", error);
+			StringAssert.Contains("no file 'other.lua'", error);
+		}
+
+		// The paths that a host sets replace the default ones, so nothing changes for it.
 		[Test]
 		public void UnityAssetsLoader_PathAndPreload()
 		{
-			Script s = NewScript(new UnityAssetsScriptLoader(new Dictionary<string, string> { { "util", "return 'util'" } }));
+			var scripts = new Dictionary<string, string> { { "util", "return 'util'" } };
+			Script s = NewScript(new UnityAssetsScriptLoader(scripts) { ModulePaths = new[] { "lib_?" } });
 
 			DynValue r = s.DoString(@"
 				package.preload.game = function() return 'game' end
@@ -280,7 +302,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				package.path = '?'
 				return ok, require('util'), require('game')");
 
-			Assert.AreEqual(false, r.Tuple[0].Boolean, "the default loader has no paths");
+			Assert.AreEqual(false, r.Tuple[0].Boolean, "the host's paths do not name this script");
 			Assert.AreEqual("util", r.Tuple[1].String);
 			Assert.AreEqual("game", r.Tuple[2].String);
 		}

@@ -48,7 +48,8 @@ namespace MoonSharp.Interpreter.Debugging
 		/// <returns>T</returns>
 		DebuggerAction GetAction(int ip, SourceRef sourceref);
 		/// <summary>
-		/// Called by the script engine when the execution ends.
+		/// Called by the script engine when a call from the host ends, with or without an error. A coroutine that
+		/// yields to the host has not ended.
 		/// </summary>
 		void SignalExecutionEnded();
 		/// <summary>

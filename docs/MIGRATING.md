@@ -459,6 +459,15 @@ Mono and .NET Framework gave `nil` for `tonumber("1e999")` and a syntax error fo
 the literal `1e999`. **Affected:** a script that reads numbers from outside and
 relied on `nil` for one that is too large should compare it with `math.huge`.
 
+Three more numerals changed with it:
+
+- A hexadecimal literal of more than 64 bits, such as `0x10000000000000000`, is a
+  number, as `tonumber` read it already. It was a syntax error.
+- A literal with a huge binary exponent, such as `0x1p99999999999`, is infinity (or 0
+  with a negative one). It raised an `OverflowException` in the host, also through
+  `load` and `pcall`.
+- `tonumber("-0")` is -0 on Unity, Mono and .NET Framework too. It was 0 there.
+
 Strings that arithmetic and the library functions turn into numbers
 (`DynValue.CastToNumber`) follow the same rules: `"0x10" + 1` is 17,
 and `"1,000" + 1` is an error where it was 1001. Affected: scripts that
@@ -2285,6 +2294,9 @@ the debug server or a host's own `IDebugger`:
 - **`Script.DebuggerEnabled`** works: while it is false, no stop and no error reaches
   the debugger. The VM ignored it, and attaching a debugger set it to false, so
   `SignalExecutionEnded` was never called. Attaching sets it to true now.
+- **`SignalExecutionEnded`** is called when a call from the host returns, with or
+  without an error, and when a coroutine that the host resumes is dead. A yield, a
+  callback or the end of a coroutine that Lua resumed is not the end.
 
 In `MoonSharp.VsCodeDebugger`:
 
@@ -2293,7 +2305,12 @@ In `MoonSharp.VsCodeDebugger`:
 - A script that has not run a statement since it was attached stops at its first
   one, after the client's breakpoints are set. `"stopOnEntry": false` turns that off.
 - `ProtocolServer.ProcessLoop` takes one stream, and `VariablesScopeState` is no
-  longer public.
+  longer public. Call `Connect` with the client's stream before `ProcessLoop`:
+  without it, no answer is sent.
+- `DebugSession.SetVariable` is a new abstract method, for the request `setVariable`.
+  A class that derives from `DebugSession` does not compile without it.
+- A client that reads nothing for 10 seconds is dropped. Before, a script that sent it
+  a message waited until the client went on.
 
 **Affected:** hosts with their own `IDebugger`, above all one that relied on
 `SetByteCode` without `CanDebugByteCode` in its caps; hosts that derive from
@@ -2353,6 +2370,74 @@ Affected:
 - `Table.Length` in C#: `Get(i)` can be nil for an `i` below it.
 
 `json.serialize` writes such a table as an object, as before.
+
+## `file:read("*n")` reads the numbers that Lua 5.2 reads
+
+**Before:** `file:read("*n")` and `io.read("*n")` knew only digits, one `-`, one `.` and one `e`.
+They read digits of other scripts, such as `٥`, and then returned nil.
+
+**After:** they read what Lua 5.2 reads with C's `scanf`, and stop at the same character:
+
+| Text in the file | Before | Now |
+|---|---|---|
+| `+5` | nil, `+5` is left | 5 |
+| `1e-2` | nil, `-2` is left | 0.01 |
+| `0x1F` | 0, `x1F` is left | 31 |
+| `1e` | nil | 1 |
+| `1-2` | 1, `-2` is left | the same |
+
+As in Lua, characters that begin a number stay read when no number follows: after `-x`, `x` is left.
+
+Two differences from Lua 5.2 stay on purpose. `inf`, `nan` and other words that begin with `i` or `n`
+give nil and stay unread, as before; `scanf` reads infinity, nan or the first letters of the word.
+`tonumber` refuses them too, and Lua 5.3 and later do not read them. And `0x.` without a digit gives
+nil, as `tonumber` does, where Lua 5.2 on Linux gives 0.
+
+**Affected:** scripts that read files with such numbers.
+
+## `file:read` with several formats ends at the first that fails
+
+**Before:** `file:read`, `io.read`, `file:lines` and `io.lines` went on after a format that failed,
+and a count at the end of the file dropped the values read before it.
+
+**After:** as in Lua 5.2, they return the values before the failure and one nil, and read no more:
+
+```lua
+-- a file with the one line "x"
+f:read("*l", 5)    -- before: nil        now: "x", nil
+f:read("*n", "*l") -- before: nil, "x"   now: nil, and "x" is still in the file
+```
+
+**Affected:** scripts that give several formats and use a value after a nil, or count the results.
+
+## Dynamic expressions compute `^`
+
+`dynamic.eval("2 ^ 3")`, `Script.CreateDynamicExpression` and the watches and
+conditions of a debugger raised "Unsupported operator Power". They now give the
+number, as the operator does in a script. **Affected:** nobody who did not catch
+that error.
+
+## The platform name is the same under a Turkish or Azerbaijani culture
+
+**Before:** in Unity on a device set to one of these languages, a capital I in the
+platform's name became a dotless ı: `_MOONSHARP.platform` and
+`GetPlatformName()` said `unity.ıos` for iOS and `unity.wın` for Windows.
+
+**After:** they say `unity.ios` and `unity.win` everywhere.
+
+**Affected:** hosts and scripts that worked around the other spelling.
+
+## `require` finds scripts in Unity without setup
+
+**Before:** `UnityAssetsScriptLoader`, the default loader in Unity, had no search paths.
+`require 'util'` failed with "module 'util' not found" until the host set `ModulePaths`, the
+`LUA_PATH` global or `package.path`.
+
+**After:** its `ModulePaths` starts as `?` and `?.lua`, so `require 'util'` finds `util.lua` and
+`util.txt` in the Resources folder. Paths that the host sets replace these.
+
+**Affected:** scripts that expect `require` of an existing script to fail, and hosts that test
+whether the loader's `ModulePaths` is null.
 
 ## `function t.f() end` inside a loop
 

@@ -26,6 +26,7 @@ namespace DotNetCoreTestRunner.Dap
 		readonly List<JsonObject> m_Responses = new List<JsonObject>();
 		readonly List<JsonObject> m_Events = new List<JsonObject>();
 		string m_ReadError;
+		volatile bool m_Frozen;
 		int m_Seq;
 
 		public DapClient(int port)
@@ -64,6 +65,9 @@ namespace DotNetCoreTestRunner.Dap
 						((string)message["type"] == "response" ? m_Responses : m_Events).Add(message);
 						Monitor.PulseAll(m_Lock);
 					}
+
+					if (m_Frozen)
+						return;
 				}
 			}
 			catch (Exception ex)
@@ -232,6 +236,12 @@ namespace DotNetCoreTestRunner.Dap
 		JsonObject TakeStopped()
 		{
 			return Take(m_Events, m => (string)m["event"] == "stopped");
+		}
+
+		/// <summary>Reads nothing after the next message, as an editor that hangs.</summary>
+		public void Freeze()
+		{
+			m_Frozen = true;
 		}
 
 		/// <summary>Closes the connection without a disconnect request, as an editor that crashes does.</summary>

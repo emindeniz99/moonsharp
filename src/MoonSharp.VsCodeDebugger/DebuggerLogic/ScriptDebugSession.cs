@@ -111,15 +111,27 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 			}
 		}
 
-		public void Terminate()
+		/// <summary>
+		/// Detaches all scripts and ends the session. False when a thread still held the lock after this many
+		/// milliseconds: nothing has been done then.
+		/// </summary>
+		public bool Terminate(int timeout)
 		{
-			lock (Sync)
+			if (!Monitor.TryEnter(Sync, timeout))
+				return false;
+
+			try
 			{
 				foreach (AsyncDebugger debugger in m_Debuggers.Values.ToList())
 					RemoveDebugger(debugger);
 
 				SendEvent(new TerminatedEvent());
 				Stop();
+				return true;
+			}
+			finally
+			{
+				Monitor.Exit(Sync);
 			}
 		}
 

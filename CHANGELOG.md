@@ -110,6 +110,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Overload resolution: a fractional number picks a floating-point overload, an
   exact type match beats a custom converter, and derived types expose their base
   classes' static members.
+- `require` finds scripts in Unity without setup: the `ModulePaths` of
+  `UnityAssetsScriptLoader` starts as `?` and `?.lua` instead of empty.
 - `UnityAssetsScriptLoader` finds an asset named `util` as `util.lua` too, so `DoFile`
   and `?.lua` module paths work with `.lua` and `.txt` files.
 - Number text, JSON and string case no longer depend on the process culture.
@@ -151,6 +153,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `file:seek()` gives the position after what the script read, not after the
   reader's buffer; `io.open` returns an error number as its third value;
   `file:read("*n")` stops at the white space after a number.
+- `file:read("*n")` and `io.read("*n")` read `+5`, `1e-2`, hexadecimal numbers and
+  the rest of what Lua 5.2 reads, and stop where it stops.
+- `file:read`, `io.read` and `lines` with several formats return the values before
+  the first one that fails, and one nil. `f:read("*l", 5)` lost the last line.
 - `debug.setuservalue` works; it read its table from argument 1 and refused
   every userdata.
 - C# methods called through compiled code (`LazyOptimized`, `Preoptimized`) work

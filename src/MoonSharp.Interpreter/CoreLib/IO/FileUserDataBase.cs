@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using MoonSharp.Interpreter.Compatibility;
+using System.Text;
 
 namespace MoonSharp.Interpreter.CoreLib.IO
 {
@@ -79,13 +79,17 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 					if (args[i].Type == DataType.Number)
 					{
 						if (Eof())
-							return DynValue.Nil;
+						{
+							v = DynValue.Nil;
+						}
+						else
+						{
+							double howmany = args[i].Number;
 
-						double howmany = args[i].Number;
-
-						// Lua 5.2 reads up to (size_t)n characters: a negative count reads the rest of the file.
-						string str = howmany >= 0 && howmany <= int.MaxValue ? ReadBuffer((int)howmany) : ReadToEnd();
-						v = DynValue.NewString(str);
+							// Lua 5.2 reads up to (size_t)n characters: a negative count reads the rest of the file.
+							string str = howmany >= 0 && howmany <= int.MaxValue ? ReadBuffer((int)howmany) : ReadToEnd();
+							v = DynValue.NewString(str);
+						}
 					}
 					else 
 					{
@@ -131,6 +135,10 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 					}
 
 					rets.Add(v);
+
+					// As in Lua, a format that fails ends the read: its nil comes after the values before it.
+					if (v.IsNil())
+						break;
 				}
 
 				return DynValue.NewTuple(rets.ToArray());
@@ -185,52 +193,59 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		}
 
 
+		/// <summary>
+		/// Reads a number as Lua 5.2 does, with C's scanf("%lf"): the characters that can still become a numeral,
+		/// one after the other. What it has read stays read when they do not make one ("-x" leaves "x").
+		/// Unlike scanf it does not read "inf" and "nan": tonumber and later Lua versions refuse them, and it would
+		/// take the first letters of other words.
+		/// </summary>
 		double? ReadNumber()
 		{
-			string chr = "";
+			while (!Eof() && BasicModule.IsLuaSpace(Peek()))
+				ReadBuffer(1);
 
-			while (!Eof())
+			var text = new StringBuilder();
+			Accept("+-", text);
+
+			bool hasDigits = Accept("0", text);
+			bool hex = hasDigits && Accept("xX", text);
+			string digits = hex ? "0123456789abcdefABCDEF" : "0123456789";
+
+			if (hex)
+				hasDigits = false;
+
+			while (Accept(digits, text))
+				hasDigits = true;
+
+			if (Accept(".", text))
 			{
-				char c = Peek();
-				if (chr.Length == 0 && char.IsWhiteSpace(c))
-				{
-					ReadBuffer(1);
-				}
-				else if (IsNumericChar(c, chr))
-				{
-					ReadBuffer(1);
-					chr += c;
-				}
-				else break;
+				while (Accept(digits, text))
+					hasDigits = true;
+			}
+
+			// An exponent without digits is read, but does not count: "1e+" is 1.
+			int length = text.Length;
+
+			if (hasDigits && Accept(hex ? "pP" : "eE", text))
+			{
+				Accept("+-", text);
+
+				while (Accept("0123456789", text))
+					length = text.Length;
 			}
 
 			double d;
-
-			if (BasicModule.TryParseLuaNumber(chr, out d))
-			{
-				return d;
-			}
-			else
-			{
-				return null;
-			}
+			return BasicModule.TryParseLuaNumber(text.ToString(0, length), out d) ? d : (double?)null;
 		}
 
-		private bool IsNumericChar(char c, string numAsFar)
+		/// <summary>Moves the next character to <paramref name="text"/> if it is one of these.</summary>
+		bool Accept(string chars, StringBuilder text)
 		{
-			if (char.IsDigit(c))
-				return true;
+			if (Eof() || chars.IndexOf(Peek()) < 0)
+				return false;
 
-			if (c == '-')
-				return numAsFar.Length == 0;
-
-			if (c == '.')
-				return !Framework.Do.StringContainsChar(numAsFar, '.');
-
-			if (c == 'E' || c == 'e')
-				return !(Framework.Do.StringContainsChar(numAsFar, 'E') || Framework.Do.StringContainsChar(numAsFar, 'e'));
-
-			return false;
+			text.Append(ReadBuffer(1));
+			return true;
 		}
 
 		protected abstract bool Eof();

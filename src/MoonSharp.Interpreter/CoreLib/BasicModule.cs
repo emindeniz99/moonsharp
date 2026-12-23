@@ -394,7 +394,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 		// isspace in the C locale, which Lua uses
-		private static bool IsLuaSpace(char c)
+		internal static bool IsLuaSpace(char c)
 		{
 			return c == ' ' || (c >= '\t' && c <= '\r');
 		}

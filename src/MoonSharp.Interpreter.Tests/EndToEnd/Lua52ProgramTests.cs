@@ -97,5 +97,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				end
 				put(ids[1](), ids[2]())");
 		}
+
+		// C# calls the function, so level 2 has no position: the message stays the empty string.
+		[Test]
+		public void Error_WithAnEmptyMessageAndNoPosition_StaysEmpty()
+		{
+			Check("[]|[t:11: ]", @"
+				local function text(...) return '[' .. select(2, ...) .. ']' end
+				put(text(pcall(function() error('', 2) end))) put(text(pcall(function() error('') end)))", true);
+		}
 	}
 }

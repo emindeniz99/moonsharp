@@ -142,5 +142,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				r = {} for i = nxt(), n + 2 do r[#r + 1] = i end put(table.concat(r, ' '))
 				put((select(2, pcall(function() for i = L('d', 'x'), L('e', {}) do end end)):gsub('^.-: ', '')))", true);
 		}
+
+		// A last call that returned nothing took the value before it as the last one.
+		[Test]
+		public void Arguments_BeforeACallWithoutValues()
+		{
+			Check("1 nil|1 5|2 1|1 1", @"
+				local function none() end
+				local function two() return 5, 6 end
+				local function count(...) return select('#', ...), (...) end
+				put(count(none(), none())) put(count(two(), none()))
+				put(count(1, none(), none()))
+				local o = {} function o:m(...) return count(...) end
+				put(o:m(1, none()))");
+		}
 	}
 }

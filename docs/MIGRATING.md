@@ -2401,3 +2401,16 @@ them, such as a reader of a stream or a counter.
 
 **Affected:** loops with calls in two of the values, or a call and a variable the call changes:
 `for i = next_id(), last_id do`.
+
+## The value before a call that returns nothing
+
+With `none()` returning nothing and `two()` returning 5 and 6:
+
+| Script | Before | Now, as in Lua |
+|---|---|---|
+| `select("#", none(), none())` | 0 | 1 |
+| `select("#", two(), none())` | 2 | 1 |
+| `return two(), none()` | `5, 6` | `5` |
+| `return none(), ...` with an empty `...` | nothing | `nil` |
+
+**Affected:** calls and `return` lists that end with a call without a result, after another call.

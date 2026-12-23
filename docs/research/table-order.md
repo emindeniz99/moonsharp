@@ -148,7 +148,8 @@ Branch `spike/table-order` on github.com/emindeniz99/moonsharp, based on `ed9641
   needs more than half of the new size to be live (Lua's `computesizes` rule), checked only when growing
   and skipped for `capacity` inserts after a refusal. Without it an integer-key queue kept 1M slots for
   32 live entries (section 3.3).
-- `#t` keeps master's semantics exactly: the *first* border (smallest `n` with `t[n+1] == nil`), kept in
+- (Since 2026-12-23 a constructor that lists a nil gives Lua 5.2's border instead: `Table.EndArrayKeys`.)
+  `#t` keeps master's semantics exactly: the *first* border (smallest `n` with `t[n+1] == nil`), kept in
   a field and updated on every write: a nil at `k <= n` sets `n = k - 1`; a value at `n + 1` extends
   `n` by scanning forward (array, then hash). No `-1` "unknown" state, no rescans.
 - Hash part: struct entries `{ DynValue Key; DynValue Value; int Hash; int Next; }` (24 bytes on x64),

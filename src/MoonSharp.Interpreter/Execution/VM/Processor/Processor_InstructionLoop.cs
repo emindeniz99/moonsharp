@@ -2053,11 +2053,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				// {...}: the values in place, without a tuple.
 				for (int k = 0; k < ValueStack.VarArgsCount(val.Number); k++)
 					((Table)tbl.Object).InitNextArrayKeys(varArgs.VarArg(val.Number, k), true);
-
-				return;
+			}
+			else
+			{
+				((Table)tbl.Object).InitNextArrayKeys(val, i.NumVal != 0);
 			}
 
-			((Table)tbl.Object).InitNextArrayKeys(val, i.NumVal != 0);
+			if (i.NumVal != 0)
+				((Table)tbl.Object).EndArrayKeys();
 		}
 
 		private void ExecTblInitN(Instruction i)

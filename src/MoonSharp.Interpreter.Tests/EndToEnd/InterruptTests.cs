@@ -155,5 +155,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Script s = new Script();
 			Assert.AreEqual(2584, s.DoString("local function fib(n) if n < 2 then return n end return fib(n - 1) + fib(n - 2) end return fib(18)").Number);
 		}
+
+		// Both built their text one character or name at a time: about 20 seconds for each.
+		[Test]
+		public void Load_LongBracketsAndLongNamesTakeLinearTime()
+		{
+			string equals = new string('=', 1000000);
+			string names = string.Concat(System.Linq.Enumerable.Repeat(".a", 200000));
+			var clock = System.Diagnostics.Stopwatch.StartNew();
+
+			Assert.AreEqual("x", new Script().DoString("return [" + equals + "[x]" + equals + "]").String);
+			new Script().LoadString("function a" + names + "() end");
+
+			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
+		}
 	}
 }

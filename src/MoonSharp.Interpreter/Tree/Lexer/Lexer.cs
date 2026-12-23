@@ -277,10 +277,12 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			// here we are at the first '=' or second '['
 			StringBuilder text = new StringBuilder(1024);
-			string end_pattern = "]";
+			string end_pattern;
 
 			if (startpattern == null)
 			{
+				int start = m_Cursor;
+
 				for (char c = CursorChar(); ; c = CursorCharNext())
 				{
 					if (c == '\0' || !CursorNotEof())
@@ -289,14 +291,14 @@ namespace MoonSharp.Interpreter.Tree
 							CreateToken(TokenType.Invalid, fromLine, fromCol),
 							"unfinished long {0} near '<eof>'", subtypeforerrors) { IsPrematureStreamTermination = true };
 					}
-					else if (c == '=')
-					{
-						end_pattern += "=";
-					}
 					else if (c == '[')
 					{
-						end_pattern += "]";
+						end_pattern = "]" + new string('=', m_Cursor - start) + "]";
 						break;
+					}
+					else if (c == '=')
+					{
+						continue;
 					}
 					else
 					{

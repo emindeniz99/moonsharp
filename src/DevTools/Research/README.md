@@ -16,6 +16,7 @@ has a README with what it measures, the note that cites it, its inputs and the e
 | [Lua52](Lua52/README.md) | Lua 5.2 conformance: the runner, the library fuzzer, format and `bit32` diffs | lua52-conformance.md |
 | [UnityEnhancedPoc](UnityEnhancedPoc/README.md) | Experiment A of the moonsharp-unityenhanced review and its probes | unityenhanced.md |
 | [Browser](Browser/README.md) | Lua speed per browser build and cross-build loading | docs/hosting.md |
+| [VmLoops](VmLoops/README.md) | 82 small loops of common operations against Lua 5.2 and between two builds, in time and in instructions, on .NET 8 and Mono | 2026-12-23-values-in-place.md |
 
 Rules for this folder:
 

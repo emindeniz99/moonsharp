@@ -2371,6 +2371,45 @@ Affected:
 
 `json.serialize` writes such a table as an object, as before.
 
+## `file:read("*n")` reads the numbers that Lua 5.2 reads
+
+**Before:** `file:read("*n")` and `io.read("*n")` knew only digits, one `-`, one `.` and one `e`.
+They read digits of other scripts, such as `٥`, and then returned nil.
+
+**After:** they read what Lua 5.2 reads with C's `scanf`, and stop at the same character:
+
+| Text in the file | Before | Now |
+|---|---|---|
+| `+5` | nil, `+5` is left | 5 |
+| `1e-2` | nil, `-2` is left | 0.01 |
+| `0x1F` | 0, `x1F` is left | 31 |
+| `1e` | nil | 1 |
+| `1-2` | 1, `-2` is left | the same |
+
+As in Lua, characters that begin a number stay read when no number follows: after `-x`, `x` is left.
+
+Two differences from Lua 5.2 stay on purpose. `inf`, `nan` and other words that begin with `i` or `n`
+give nil and stay unread, as before; `scanf` reads infinity, nan or the first letters of the word.
+`tonumber` refuses them too, and Lua 5.3 and later do not read them. And `0x.` without a digit gives
+nil, as `tonumber` does, where Lua 5.2 on Linux gives 0.
+
+**Affected:** scripts that read files with such numbers.
+
+## `file:read` with several formats ends at the first that fails
+
+**Before:** `file:read`, `io.read`, `file:lines` and `io.lines` went on after a format that failed,
+and a count at the end of the file dropped the values read before it.
+
+**After:** as in Lua 5.2, they return the values before the failure and one nil, and read no more:
+
+```lua
+-- a file with the one line "x"
+f:read("*l", 5)    -- before: nil        now: "x", nil
+f:read("*n", "*l") -- before: nil, "x"   now: nil, and "x" is still in the file
+```
+
+**Affected:** scripts that give several formats and use a value after a nil, or count the results.
+
 ## Dynamic expressions compute `^`
 
 `dynamic.eval("2 ^ 3")`, `Script.CreateDynamicExpression` and the watches and

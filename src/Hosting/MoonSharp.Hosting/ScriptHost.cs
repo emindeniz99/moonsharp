@@ -59,7 +59,7 @@ namespace MoonSharp.Hosting
 			m_Script.Options.ScriptLoader = m_Loader;
 			m_Script.Options.DebugPrint = s => m_Output.Append(s).Append('\n');
 			m_Script.Options.InterruptHandler = CheckLimits;
-			m_Json = new LuaJson(m_Script);
+			m_Json = new LuaJson(m_Script) { CheckTime = CheckTime };
 		}
 
 		/// <summary>
@@ -241,6 +241,12 @@ namespace MoonSharp.Hosting
 				m_Interruption = string.Format(CultureInfo.InvariantCulture, "time limit of {0} ms exceeded", TimeLimitMs);
 
 			return m_Interruption != null;
+		}
+
+		void CheckTime()
+		{
+			if (m_Deadline != 0 && CheckLimits(0))
+				throw new HostException("interrupted", m_Interruption);
 		}
 
 		string Execute(Func<DynValue> action, bool compileOnly)

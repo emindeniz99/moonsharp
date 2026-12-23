@@ -266,7 +266,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - The JSON contract for int64 results (the decision above): today a context with int64 returns them as an `output` error.
 - Publish per-host corpus results over time, as JsonLogic's compat tables do.
 - Hosting limits follow-ups ([hosting.md](hosting.md), "Limits"):
-  - steps inside library calls are not instructions, so an instruction limit alone does not stop one long `gsub` or `sort` (a time limit does since `fix/vm-correctness`). Other library loops that can run long on one call (`string.format` with huge widths, `string.reverse`/`upper` of huge strings, `json.serialize`) do not report their steps;
+  - steps inside library calls are not instructions, so an instruction limit alone does not stop one long `gsub` or `sort` (a time limit does since `fix/vm-correctness`, and what goes over a long string or table counts since `fix/hostile-scripts`). Two operations still count as one instruction whatever their length: a comparison of two long strings, and `next` on a table that held many more keys before;
   - no memory limit per context: in process one capped .NET heap serves every context;
   - cancelling a running call from another thread (for example a Java `Future.cancel` reaching the context), on top of the time limit;
   - in-process builds for macOS and Windows, which the default would need.

@@ -359,6 +359,8 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (((i - start) & 1023) == 1023)
 					executionContext.LibraryWork(1024);
 
+				if (i == int.MaxValue)
+					break;
 			}
 
 			return executionContext.Result(sb.ToString());

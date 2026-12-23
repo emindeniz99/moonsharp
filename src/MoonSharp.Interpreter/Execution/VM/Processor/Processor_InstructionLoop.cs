@@ -37,6 +37,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal long AutoYieldCounter = 0;
 
+		// Whether this resume of the coroutine ends after AutoYieldCounter instructions, and how many ran.
+		bool m_AutoYields;
+		long m_AutoYieldExecuted;
+
 		private DynValue Processing_Loop(int instructionPtr)
 		{
 			return Processing_LoopValue(instructionPtr).ToDynValue();
@@ -44,66 +48,55 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		// The loop itself, without a try block: Mono keeps every variable of a method that is live in a try
 		// block in memory, never in a register. errorPtr is where Processing_LoopValue reads the address of
-		// a failure: the one after the failing instruction, or YIELD_SPECIAL_TRAP.
-		private LuaValue ExecuteInstructions(ref int errorPtr, ref long executedInstructions)
+		// a failure, the one after the failing instruction or YIELD_SPECIAL_TRAP: every instruction that can
+		// throw writes it first, and one that pushes a value can (stack overflow).
+		private LuaValue ExecuteInstructions(ref int errorPtr)
 		{
 			// This is the main loop of the processor, has a weird control flow and needs to be as fast as possible.
 			// This sentence is just a convoluted way to say "don't complain about gotos".
 
 			int instructionPtr = errorPtr;
-			bool canAutoYield = (AutoYieldCounter > 0) && m_CanYield && (this.State != CoroutineState.Main);
+			int basePointer;
+			Instruction[] code;
+			ValueStack stack = m_ValueStack;
 			DebugContext debug = m_Debug;
-
-			// Fetch from an array rather than through List<Instruction>. Code is only appended (load(),
-			// string.dump), so this array stays valid; a null slot or an address past its end means code
-			// was added after it was taken, and GetCodeArray returns one that holds it.
-			Instruction[] code = m_RootChunk.GetCodeArray();
 
 			// Fused instructions take their unfused path while a debugger is attached, so it sees every
 			// instruction of the sequences they replace (InstructionFusion).
 			bool fuse = debug.ActiveDebugger == null;
 
-			// The running frame's base pointer, where its locals start. Ops that enter or leave a script
-			// function refresh it.
-			int basePointer = CurrentBasePointer();
+			// Instructions that enter or leave a script function, or that end in a trap, come back here.
+			frame_changed:
+
+			if (instructionPtr <= YIELD_SPECIAL_TRAP)
+				goto trap;
+
+			// The running frame's base pointer, where its locals start.
+			basePointer = CurrentBasePointer();
+
+			// Fetch from an array rather than through List<Instruction>. Code is only appended (load(),
+			// string.dump), a function at a time, so this array holds all of the running function.
+			code = m_RootChunk.GetCodeArray();
 
 			while (true)
 			{
-				Instruction i;
+				Instruction i = code[instructionPtr];
 
-				if ((uint)instructionPtr >= (uint)code.Length || (i = code[instructionPtr]) == null)
-				{
-					code = m_RootChunk.GetCodeArray();
-					i = code[instructionPtr];
-				}
-
-				// One countdown, shared by every loop of this Script, drives the slow path: the
-				// interrupt handler every INTERRUPT_INTERVAL instructions, and the debugger on every
-				// instruction while one is attached (attaching sets the countdown to zero, so it
-				// stops at the next instruction). Auto-yield counts per loop, as before.
-				if ((--debug.Countdown <= 0) | canAutoYield)
+				// One countdown, shared by every loop of this Script, drives the slow path: the interrupt
+				// handler every INTERRUPT_INTERVAL instructions, and on every instruction the debugger while
+				// one is attached (attaching sets the countdown to zero, so it stops at the next instruction)
+				// and the count of a coroutine that yields by itself.
+				if (--debug.Countdown <= 0)
 				{
 					errorPtr = instructionPtr;
 
-					if (debug.Countdown <= 0)
-						ExecutionCheckpoint();
-
-					AttachedDebugger attached = debug.ActiveDebugger;
-					fuse = attached == null;
-
-					if (!fuse)
-					{
-						ListenDebugger(attached, i, instructionPtr);
-					}
-
-					if (canAutoYield && ++executedInstructions > AutoYieldCounter)
-					{
-						m_SavedInstructionPtr = instructionPtr;
+					if (ExecutionCheckpoint(i, instructionPtr))
 						return DynValue.NewForcedYieldReq().ToLuaValue();
-					}
+
+					fuse = debug.ActiveDebugger == null;
 				}
 
-				errorPtr = ++instructionPtr;
+				++instructionPtr;
 
 				switch (i.OpCode)
 				{
@@ -112,16 +105,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Meta:
 						break;
 					case OpCode.Pop:
-						m_ValueStack.RemoveLast(i.NumVal);
+						stack.RemoveLast(i.NumVal);
 						break;
 					case OpCode.Copy:
-						m_ValueStack.Push(m_ValueStack.Peek(i.NumVal));
+						errorPtr = instructionPtr;
+						stack.Push(stack.Peek(i.NumVal));
 						break;
 					case OpCode.Swap:
 						ExecSwap(i);
 						break;
 					case OpCode.Literal:
-						m_ValueStack.PushSlot() = i.Value.ToLuaValue();
+						errorPtr = instructionPtr;
+						stack.PushSlot() = i.Value.ToLuaValue();
 						break;
 					case OpCode.Add:
 					case OpCode.Sub:
@@ -130,104 +125,89 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Mod:
 					case OpCode.Power:
 						{
+							errorPtr = instructionPtr;
 							int next = instructionPtr;
 							instructionPtr = ExecArithmetic(i.OpCode, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
+							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
-							{
-								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
-								basePointer = CurrentBasePointer();
-							}
+								goto frame_changed;
 						}
 						break;
 					case OpCode.Concat:
 						{
+							errorPtr = instructionPtr;
 							int next = instructionPtr;
 							instructionPtr = ExecConcat(i, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
+							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
-							{
-								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
-								basePointer = CurrentBasePointer();
-							}
+								goto frame_changed;
 						}
 						break;
 					case OpCode.Neg:
 						{
+							errorPtr = instructionPtr;
 							int next = instructionPtr;
 							instructionPtr = ExecNeg(i, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
+							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
-							{
-								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
-								basePointer = CurrentBasePointer();
-							}
+								goto frame_changed;
 						}
 						break;
 					case OpCode.Eq:
 						{
+							errorPtr = instructionPtr;
 							int next = instructionPtr;
 							instructionPtr = ExecEq(i, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
+							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
-							{
-								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
-								basePointer = CurrentBasePointer();
-							}
+								goto frame_changed;
 						}
 						break;
 					case OpCode.LessEq:
 						{
+							errorPtr = instructionPtr;
 							int next = instructionPtr;
 							instructionPtr = ExecLessEq(i, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
+							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
-							{
-								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
-								basePointer = CurrentBasePointer();
-							}
+								goto frame_changed;
 						}
 						break;
 					case OpCode.Less:
 						{
+							errorPtr = instructionPtr;
 							int next = instructionPtr;
 							instructionPtr = ExecLess(i, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
+							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
-							{
-								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
-								basePointer = CurrentBasePointer();
-							}
+								goto frame_changed;
 						}
 						break;
 					case OpCode.Len:
 						{
+							errorPtr = instructionPtr;
 							int next = instructionPtr;
 							instructionPtr = ExecLen(i, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
+							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
-							{
-								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
-								basePointer = CurrentBasePointer();
-							}
+								goto frame_changed;
 						}
 						break;
 					case OpCode.Call:
 					case OpCode.ThisCall:
+						errorPtr = instructionPtr;
 						instructionPtr = Internal_ExecCall(i.NumVal, instructionPtr, null, null, i.OpCode == OpCode.ThisCall, i);
-						if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
-						basePointer = CurrentBasePointer();
-						break;
+						goto frame_changed;
 					case OpCode.Scalar:
 						{
-							ref LuaValue top = ref m_ValueStack.Peek();
+							ref LuaValue top = ref stack.Peek();
 
 							if (top.Type == DataType.Tuple)
 								top = top.ToScalar();
@@ -249,7 +229,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						break;
 					case OpCode.JNil:
 						{
-							LuaValue v = m_ValueStack.Pop().ToScalar();
+							LuaValue v = stack.Pop().ToScalar();
 
 							if (v.Type == DataType.Nil || v.Type == DataType.Void)
 								instructionPtr = i.NumVal;
@@ -262,37 +242,41 @@ namespace MoonSharp.Interpreter.Execution.VM
 						instructionPtr = i.NumVal;
 						break;
 					case OpCode.MkTuple:
+						errorPtr = instructionPtr;
 						ExecMkTuple(i);
 						break;
 					case OpCode.Clean:
 						ClearBlockData(i, basePointer);
 						break;
 					case OpCode.Closure:
+						errorPtr = instructionPtr;
 						ExecClosure(i);
 						break;
 					case OpCode.BeginFn:
+						errorPtr = instructionPtr;
 						ExecBeginFn(i);
 						break;
 					case OpCode.ToBool:
 						{
-							ref LuaValue top = ref m_ValueStack.Peek();
+							ref LuaValue top = ref stack.Peek();
 							top = LuaValue.FromBoolean(top.ToScalar().CastToBool());
 						}
 						break;
 					case OpCode.Args:
+						errorPtr = instructionPtr;
 						ExecArgs(i);
 						break;
 					case OpCode.Ret:
+						errorPtr = instructionPtr;
 						instructionPtr = ExecRet(i);
-						if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
-						if (instructionPtr < 0)
+						if (instructionPtr < 0 && instructionPtr > YIELD_SPECIAL_TRAP)
 							goto return_to_native_code;
-						basePointer = CurrentBasePointer();
-						break;
+						goto frame_changed;
 					case OpCode.Incr:
 						ExecIncr(i);
 						break;
 					case OpCode.ToNum:
+						errorPtr = instructionPtr;
 						ExecToNum(i);
 						break;
 					case OpCode.JFor:
@@ -305,8 +289,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.JEq:
 					case OpCode.JNe:
 						{
-							LuaValue[] items = m_ValueStack.Items;
-							int top = m_ValueStack.Count;
+							LuaValue[] items = stack.Items;
+							int top = stack.Count;
 							int mode = i.NumVal2;
 							LuaValue l, r;
 							int pop;
@@ -327,7 +311,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								for (int k = 0; k < pop; k++)
 									items[--top] = default(LuaValue);
 
-								m_ValueStack.Count = top;
+								stack.Count = top;
 
 								// Branch as the Jf at the end of the sequence would.
 								int jf = instructionPtr - 1 + i.NumVal;
@@ -336,6 +320,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							else if (mode == InstructionFusion.RightOnStack)
 							{
 								int next = instructionPtr;
+								errorPtr = instructionPtr;
 
 								if (i.OpCode == OpCode.JGt || i.OpCode == OpCode.JGe)
 								{
@@ -349,17 +334,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 								else
 									instructionPtr = ExecEq(i, instructionPtr);
 
-								// A metamethod written in Lua runs in a new frame: start it with its base pointer.
+								// A metamethod written in Lua runs in a new frame.
 								if (instructionPtr != next)
-								{
-									if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
-									basePointer = CurrentBasePointer();
-								}
+									goto frame_changed;
 							}
 							else
 							{
 								// Run the replaced Literal or Local: push the operand it pushed.
-								m_ValueStack.Push(mode <= InstructionFusion.RightLocal ? r : l);
+								errorPtr = instructionPtr;
+								stack.Push(mode <= InstructionFusion.RightLocal ? r : l);
 							}
 						}
 						break;
@@ -370,8 +353,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.ModF:
 					case OpCode.PowF:
 						{
-							LuaValue[] items = m_ValueStack.Items;
-							int top = m_ValueStack.Count;
+							LuaValue[] items = stack.Items;
+							int top = stack.Count;
 							int mode = i.NumVal2;
 							bool numbers;
 							double l, r;
@@ -419,17 +402,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 								// The popped operands are numbers: their slots hold no object to clear.
 								if (store >= 0)
 								{
-									m_ValueStack.Count = top - pop;
+									stack.Count = top - pop;
 									items[basePointer + store].SetNumber(result);
 								}
 								else if (pop > 0)
 								{
 									items[top - pop].SetNumber(result);
-									m_ValueStack.Count = top - pop + 1;
+									stack.Count = top - pop + 1;
 								}
 								else
 								{
-									m_ValueStack.PushSlot().SetNumber(result);
+									errorPtr = instructionPtr;
+									stack.PushSlot().SetNumber(result);
 								}
 
 								instructionPtr += InstructionFusion.ArithmeticLength(mode, store >= 0) - 1;
@@ -437,26 +421,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 							else if ((mode & InstructionFusion.ModeMask) == InstructionFusion.RightOnStack)
 							{
 								int next = instructionPtr;
+								errorPtr = instructionPtr;
 								instructionPtr = ExecArithmetic(UnfusedArithmetic(i.OpCode), instructionPtr);
 
-								// A metamethod written in Lua runs in a new frame: start it with its base pointer.
+								// A metamethod written in Lua runs in a new frame.
 								if (instructionPtr != next)
-								{
-									if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
-									basePointer = CurrentBasePointer();
-								}
+									goto frame_changed;
 							}
 							else
 							{
 								// Run the replaced Literal or Local: push the operand it pushed.
-								m_ValueStack.Push((mode & InstructionFusion.ModeMask) == InstructionFusion.RightConst ? i.Value.ToLuaValue() : items[basePointer + i.Symbol.i_Index]);
+								errorPtr = instructionPtr;
+								stack.Push((mode & InstructionFusion.ModeMask) == InstructionFusion.RightConst ? i.Value.ToLuaValue() : items[basePointer + i.Symbol.i_Index]);
 							}
 						}
 						break;
 					case OpCode.ForLoop:
 						{
 							// stack: limit, step, counter (numbers, checked by ToNum before the loop)
-							LuaValue[] items = m_ValueStack.Items;
+							LuaValue[] items = stack.Items;
 							int from = i.NumVal2;
 
 							// Leave the iteration's block, as Clean does: closures that captured its
@@ -467,7 +450,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							for (int k = from; k <= i.NumVal3; k++)
 								items[basePointer + k].SetUndeclared();
 
-							int top = m_ValueStack.Count;
+							int top = stack.Count;
 							double step = items[top - 2].Number;
 							double counter = items[top - 1].Number + step;
 							items[top - 1].Number = counter;
@@ -480,27 +463,32 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						break;
 					case OpCode.NewTable:
-						m_ValueStack.Push(LuaValue.FromObject(DataType.Table, new Table(i.NumVal == 0 ? this.m_Script : null)));
+						errorPtr = instructionPtr;
+						stack.Push(LuaValue.FromObject(DataType.Table, new Table(i.NumVal == 0 ? this.m_Script : null)));
 						break;
 					case OpCode.IterPrep:
+						errorPtr = instructionPtr;
 						ExecIterPrep(i);
 						break;
 					case OpCode.IterUpd:
 						ExecIterUpd(i);
 						break;
 					case OpCode.ExpTuple:
+						errorPtr = instructionPtr;
 						ExecExpTuple(i);
 						break;
 					case OpCode.Local:
 						{
-							ref LuaValue slot = ref m_ValueStack.PushSlot();
-							ref LuaValue local = ref m_ValueStack.Items[basePointer + i.Symbol.i_Index];
+							errorPtr = instructionPtr;
+							ref LuaValue slot = ref stack.PushSlot();
+							ref LuaValue local = ref stack.Items[basePointer + i.Symbol.i_Index];
 							slot = local;
 						}
 						break;
 					case OpCode.Upvalue:
 						{
-							ref LuaValue slot = ref m_ValueStack.PushSlot();
+							errorPtr = instructionPtr;
+							ref LuaValue slot = ref stack.PushSlot();
 							ref LuaValue variable = ref m_ExecutionStack.Peek().Upvalues[i.Symbol.i_Index].Slot;
 							slot = variable;
 						}
@@ -510,8 +498,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						break;
 					case OpCode.StoreLcl:
 						{
-							ref LuaValue v = ref m_ValueStack.Peek(i.NumVal);
-							ref LuaValue local = ref m_ValueStack.Items[basePointer + i.Symbol.i_Index];
+							ref LuaValue v = ref stack.Peek(i.NumVal);
+							ref LuaValue local = ref stack.Items[basePointer + i.Symbol.i_Index];
 
 							if (i.NumVal2 == 0 && v.IsSingle)
 								local = v;
@@ -520,39 +508,37 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						break;
 					case OpCode.TblInitN:
+						errorPtr = instructionPtr;
 						ExecTblInitN(i);
 						break;
 					case OpCode.TblInitI:
+						errorPtr = instructionPtr;
 						ExecTblInitI(i);
 						break;
 					case OpCode.Index:
 					case OpCode.IndexN:
 					case OpCode.IndexL:
 						{
+							errorPtr = instructionPtr;
 							int next = instructionPtr;
 							instructionPtr = ExecIndex(i, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
+							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
-							{
-								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
-								basePointer = CurrentBasePointer();
-							}
+								goto frame_changed;
 						}
 						break;
 					case OpCode.IndexSet:
 					case OpCode.IndexSetN:
 					case OpCode.IndexSetL:
 						{
+							errorPtr = instructionPtr;
 							int next = instructionPtr;
 							instructionPtr = ExecIndexSet(i, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame: start it with its base pointer.
+							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
-							{
-								if (instructionPtr <= YIELD_SPECIAL_TRAP) goto trap;
-								basePointer = CurrentBasePointer();
-							}
+								goto frame_changed;
 						}
 						break;
 					case OpCode.Invalid:
@@ -589,7 +575,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// typed call from C# reads it without a DynValue (Processor_HostCall.cs).
 		private LuaValue Processing_LoopValue(int instructionPtr)
 		{
-			long executedInstructions = 0;
 			InterpreterException ex;
 
 			repeat_execution:
@@ -607,7 +592,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (instructionPtr < 0)
 					return m_ValueStack.Pop();
 
-				LuaValue result = ExecuteInstructions(ref instructionPtr, ref executedInstructions);
+				LuaValue result = ExecuteInstructions(ref instructionPtr);
 
 				if (m_RaisedError == null)
 					return result;
@@ -700,10 +685,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Instructions between two calls of ScriptOptions.InterruptHandler (QuickJS polls as often).
 		const int INTERRUPT_INTERVAL = 10000;
 
-		private void ExecutionCheckpoint()
+		/// <summary>
+		/// The slow path of the instruction loop, before the instruction at <paramref name="instructionPtr"/> runs.
+		/// True when the coroutine yields here because it ran <see cref="AutoYieldCounter"/> instructions.
+		/// </summary>
+		private bool ExecutionCheckpoint(Instruction instruction, int instructionPtr)
 		{
 			DebugContext debug = m_Debug;
-			debug.Rearm(debug.ActiveDebugger != null ? 1 : INTERRUPT_INTERVAL);
+			debug.Rearm(1);
 
 			if (debug.Executed >= debug.NextInterruptCheck)
 			{
@@ -714,6 +703,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (handler != null && handler(debug.Executed))
 					throw new ScriptInterruptedException(debug.Executed);
 			}
+
+			AttachedDebugger attached = debug.ActiveDebugger;
+
+			if (attached != null)
+				ListenDebugger(attached, instruction, instructionPtr);
+			else if (debug.AutoYielding == 0)
+				debug.Rearm((int)(debug.NextInterruptCheck - debug.Executed));
+
+			if (m_AutoYields && m_CanYield && ++m_AutoYieldExecuted > AutoYieldCounter)
+			{
+				m_SavedInstructionPtr = instructionPtr;
+				return true;
+			}
+
+			return false;
 		}
 
 		/// <summary>

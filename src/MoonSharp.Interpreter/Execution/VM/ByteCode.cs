@@ -83,36 +83,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Returns the instructions as an array, so the processor fetches without going through List&lt;T&gt;.
 		/// Code is only ever appended, so an array handed out earlier stays valid for every address it holds.
-		/// Slots past the last instruction are null; a caller that meets a null slot or runs past the end
-		/// calls this again. New instructions fill the current array before a larger one replaces it, so a
-		/// replaced array is always complete.
+		/// The processor calls this again whenever it enters or returns to a function.
 		/// </summary>
 		internal Instruction[] GetCodeArray()
 		{
+			return m_CodeArrayCount == Code.Count ? m_CodeArray : ExtendCodeArray();
+		}
+
+		private Instruction[] ExtendCodeArray()
+		{
 			int count = Code.Count;
 
-			if (m_CodeArrayCount != count)
-			{
-				Instruction[] array = m_CodeArray;
-				int i = m_CodeArrayCount;
+			if (count > m_CodeArray.Length)
+				Array.Resize(ref m_CodeArray, Math.Max(count, m_CodeArray.Length * 2));
 
-				for (; i < count && i < array.Length; i++)
-					array[i] = Code[i];
+			for (int i = m_CodeArrayCount; i < count; i++)
+				m_CodeArray[i] = Code[i];
 
-				if (i < count)
-				{
-					Instruction[] larger = new Instruction[Math.Max(count, array.Length * 2)];
-					Array.Copy(array, larger, array.Length);
-
-					for (; i < count; i++)
-						larger[i] = Code[i];
-
-					m_CodeArray = larger;
-				}
-
-				m_CodeArrayCount = count;
-			}
-
+			m_CodeArrayCount = count;
 			return m_CodeArray;
 		}
 

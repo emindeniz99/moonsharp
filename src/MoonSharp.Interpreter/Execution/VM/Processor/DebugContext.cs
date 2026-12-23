@@ -26,6 +26,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// interrupt handler is due next.
 			public long Executed;
 			public long NextInterruptCheck;
+			// Coroutines with an AutoYieldCounter that run now: every instruction takes the slow path.
+			public int AutoYielding;
 			// Calls into the Script that have not returned yet (host calls, callbacks, resumes).
 			public int EntryDepth;
 			// Steps of library loops since the interrupt handler last ran for them (Processor.LibraryWork).

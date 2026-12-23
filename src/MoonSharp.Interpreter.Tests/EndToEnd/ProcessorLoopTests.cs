@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System;
 using System.Reflection;
 using System.Runtime.Serialization;
 using MoonSharp.Interpreter.Debugging;
@@ -136,6 +137,55 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(5071, AutoYieldCycles(1));
 			Assert.AreEqual(724, AutoYieldCycles(7));
 			Assert.AreEqual(50, AutoYieldCycles(100));
+		}
+
+		[Test]
+		public void ProcessorLoop_AutoYieldCountsAfterAnInnerLoop()
+		{
+			// The comparator runs in a loop of its own, which counts no yields and shares the countdown of the
+			// script. Every instruction of the coroutine after it still counts.
+			Func<int, int> yields = n =>
+			{
+				Script s = new Script();
+				DynValue co = s.CreateCoroutine(s.DoString(@"return function(n)
+					local t = { 3, 1, 2 }
+					table.sort(t, function(a, b) return a < b end)
+					local s = 0
+					for i = 1, n do s = s + t[1] end
+					return s
+				end"));
+				co.Coroutine.AutoYieldCounter = 1;
+
+				int count = 0;
+
+				for (DynValue r = co.Coroutine.Resume(n); r.Type == DataType.YieldRequest; r = co.Coroutine.Resume())
+					count++;
+
+				return count;
+			};
+
+			int hundredIterations = yields(101) - yields(1);
+			Assert.IsTrue(hundredIterations >= 100);
+			Assert.AreEqual(hundredIterations, yields(201) - yields(101));
+		}
+
+		[Test]
+		public void ProcessorLoop_InterruptsComeWhenAutoYieldingCoroutinesRun()
+		{
+			// The handler is called every 10,000 instructions of the script, however they are divided between
+			// a coroutine that yields by itself and the code that resumes it.
+			Script s = new Script();
+			var seen = new List<long>();
+			s.Options.InterruptHandler = n => { seen.Add(n); return false; };
+			DynValue co = s.CreateCoroutine(s.DoString("return function() while true do end end"));
+			co.Coroutine.AutoYieldCounter = 100;
+			s.Globals["step"] = DynValue.NewCallback((ctx, args) => { co.Coroutine.Resume(); return DynValue.Nil; });
+			s.DoString("for i = 1, 1000 do step() end");
+
+			Assert.Greater(seen.Count, 9);
+
+			for (int i = 1; i < seen.Count; i++)
+				Assert.AreEqual(10000, seen[i] - seen[i - 1]);
 		}
 
 		[Test]

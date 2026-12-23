@@ -33,25 +33,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public static readonly LuaValue True = new LuaValue() { Type = DataType.Boolean, Number = 1 };
 		public static readonly LuaValue False = new LuaValue() { Type = DataType.Boolean, Number = 0 };
 
-		// The value of a local slot whose variable is not declared yet or went out of scope. It reads as nil;
-		// only the debugger and symbol lookup tell it apart, to skip locals that are not in scope.
-		static readonly object s_UndeclaredMarker = new object();
-		public static readonly LuaValue Undeclared = new LuaValue() { Object = s_UndeclaredMarker };
-
 		/// <summary>
-		/// Makes this slot <see cref="Undeclared"/>.
+		/// Makes this slot the value of a local whose variable is not declared yet or went out of scope: a nil
+		/// whose number is 1. Only the debugger and symbol lookup tell it from nil, to skip locals that are
+		/// not in scope. Every call and every block writes it, and a null object needs no GC write barrier.
 		/// </summary>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public void SetUndeclared()
 		{
-			Object = s_UndeclaredMarker;
-			Number = 0;
+			Object = null;
+			Number = 1;
 			Type = DataType.Nil;
 		}
 
 		public bool IsUndeclared
 		{
-			get { return Type == DataType.Nil && Object == s_UndeclaredMarker; }
+			get { return Type == DataType.Nil && Number == 1; }
 		}
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]

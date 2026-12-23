@@ -47,6 +47,11 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			}
 		}
 
+		internal bool IsCompiled
+		{
+			get { return m_Jump != null; }
+		}
+
 		internal void SetLabelLoopStackValues(int labelLoopStackValues)
 		{
 			m_LabelLoopStackValues = labelLoopStackValues;

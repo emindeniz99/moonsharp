@@ -2366,3 +2366,18 @@ for i = 1, 3 do function t.f() end print(i) end   -- before: 1    now: 1 2 3
 **After:** the loop runs as in Lua. `t.f = function() end` always worked.
 
 **Affected:** scripts with `function t.f() end` or `function t:m() end` in a loop, which now runs all its rounds.
+
+## Closures in a loop made with `goto` have their own locals
+
+```lua
+local n, fs = 0, {}
+::top::
+n = n + 1
+local z = n * 2
+fs[n] = function() return z end
+if n < 3 then goto top end
+print(fs[1](), fs[2](), fs[3]())   -- before: 6 6 6    now: 2 4 6
+```
+
+**Affected:** scripts that jump back to a label and capture a local declared after it. `for`, `while` and `repeat`
+loops always gave each round its own locals.

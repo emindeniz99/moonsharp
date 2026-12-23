@@ -63,5 +63,39 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				for i = 1, 3 do function log.f() end end
 				put(s)");
 		}
+
+		// A block entered again by a goto back to a label kept the captured locals of the last round, so every
+		// closure saw the last value.
+		[Test]
+		public void Goto_BackToALabel_GivesClosuresFreshLocals()
+		{
+			Check("2 4 6|11 11 12|1 1", @"
+				local n, fs = 0, {}
+				::top::
+				n = n + 1
+				local z = n * 2
+				fs[n] = function() return z end
+				if n < 3 then goto top end
+				put(fs[1](), fs[2](), fs[3]())
+				do
+					local i, gs = 0, {}
+					local shared = 10
+					::again::
+					i = i + 1
+					local own = shared
+					gs[i] = function(d) shared = shared + d own = own + d return own end
+					if i < 2 then goto again end
+					put(gs[1](1), gs[2](1), shared)
+				end
+				local i = 0
+				local ids = {}
+				::loop:: do
+					i = i + 1
+					local v
+					ids[i] = function() v = (v or 0) + 1 return v end
+					if i < 2 then goto loop end
+				end
+				put(ids[1](), ids[2]())");
+		}
 	}
 }

@@ -2438,3 +2438,98 @@ platform's name became a dotless ı: `_MOONSHARP.platform` and
 
 **Affected:** scripts that expect `require` of an existing script to fail, and hosts that test
 whether the loader's `ModulePaths` is null.
+
+## `function t.f() end` inside a loop
+
+**Before:** the statement left a value on the VM's stack. A `for` loop around it ended after one round or
+raised "stack overflow", and so did a long `while` loop:
+
+```lua
+for i = 1, 3 do function t.f() end print(i) end   -- before: 1    now: 1 2 3
+```
+
+**After:** the loop runs as in Lua. `t.f = function() end` always worked.
+
+**Affected:** scripts with `function t.f() end` or `function t:m() end` in a loop, which now runs all its rounds.
+
+## Closures in a loop made with `goto` have their own locals
+
+```lua
+local n, fs = 0, {}
+::top::
+n = n + 1
+local z = n * 2
+fs[n] = function() return z end
+if n < 3 then goto top end
+print(fs[1](), fs[2](), fs[3]())   -- before: 6 6 6    now: 2 4 6
+```
+
+**Affected:** scripts that jump back to a label and capture a local declared after it. `for`, `while` and `repeat`
+loops always gave each round its own locals.
+
+## A table constructor calls its functions in the order they are written
+
+**Before:** all `name = value` and `[key] = value` fields were evaluated before the positional ones, so in
+`{ read(), size = read() }` the second `read()` ran first.
+
+**After:** the calls run as they are written, as in Lua. The order that `pairs` gives does not change: named fields
+first, then the positional ones.
+
+**Affected:** scripts that mix both kinds of fields in one constructor and call functions with side effects in
+them, such as a reader of a stream or a counter.
+
+## A numeric `for` evaluates its start, limit and step in that order
+
+**Before:** `for i = f(), g(), h() do` called `g`, `h` and then `f`.
+
+**After:** `f`, `g`, `h`, as in Lua.
+
+**Affected:** loops with calls in two of the values, or a call and a variable the call changes:
+`for i = next_id(), last_id do`.
+
+## The value before a call that returns nothing
+
+With `none()` returning nothing and `two()` returning 5 and 6:
+
+| Script | Before | Now, as in Lua |
+|---|---|---|
+| `select("#", none(), none())` | 0 | 1 |
+| `select("#", two(), none())` | 2 | 1 |
+| `return two(), none()` | `5, 6` | `5` |
+| `return none(), ...` with an empty `...` | nothing | `nil` |
+
+**Affected:** calls and `return` lists that end with a call without a result, after another call.
+
+## `{ [f()] = v }` uses the first value of `f()`
+
+**Before:** when `f` returned two or more values, the key was an internal value that no script can write, so the
+field could not be read and `next` failed on the table.
+
+**After:** the key is the first value, as in Lua and as in `t[f()] = v`.
+
+**Affected:** scripts that write such a field. They could not read it before.
+
+## A `__call` that leads back to itself is an error
+
+**Before:** `setmetatable(a, { __call = a }) a()` ended the host process with a stack overflow in C#.
+
+**After:** it raises "attempt to call a table value", as in Lua. A `__call` that is a table with a `__call` of its
+own still works when a function is at the end; Lua 5.2 does not allow that.
+
+## `ScriptExecutionContext.Call` passes the called value to `__call`
+
+**Before:** when a C# function called a table or userdata with a `__call` metamethod, the metamethod did not get
+that value as its first argument. A value without `__call` raised a `NullReferenceException`.
+
+**After:** the value comes first, then the arguments, as in a call from Lua and in `Script.Call`. A value that
+cannot be called raises "attempt to call a number value" as a `ScriptRuntimeException`.
+
+**Affected:** hosts whose C# functions call script values with `ScriptExecutionContext.Call`, and scripts whose
+`__tostring` is a table with `__call`: a `__call` written for the old arguments sees them one place later.
+
+## Two error messages
+
+- With `UseLuaErrorLocations`, `error("", 2)` in a function that C# called (also through `pcall`) keeps the empty
+  message, as in Lua. It was a position alone, `"t:1: "`.
+- `a, (b) = 1` and `(a) = 1` report `unexpected symbol near '=' - not a l-value`. The message had the debug text of
+  the token: `near 'Op_Assignment     - 1:7-1:8    - '=''`.

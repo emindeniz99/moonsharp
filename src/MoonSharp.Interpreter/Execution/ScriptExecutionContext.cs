@@ -338,17 +338,21 @@ namespace MoonSharp.Interpreter
 			}
 			else
 			{
-				int maxloops = 10;
-
-				while (maxloops > 0)
+				for (int maxloops = 10; maxloops > 0; maxloops--)
 				{
 					DynValue v = this.GetMetamethod(func, "__call");
 
-					if (v == null && v.IsNil())
+					if (v == null || v.IsNil())
 					{
 						throw ScriptRuntimeException.AttemptToCallNonFunc(func.Type);
 					}
 
+					// __call receives the called value before the arguments.
+					DynValue[] metaargs = new DynValue[args.Length + 1];
+					metaargs[0] = func;
+					Array.Copy(args, 0, metaargs, 1, args.Length);
+
+					args = metaargs;
 					func = v;
 
 					if (func.Type == DataType.Function || func.Type == DataType.ClrFunction)

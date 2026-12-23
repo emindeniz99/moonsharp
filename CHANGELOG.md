@@ -133,6 +133,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `GetDebuggerCaps()` asks for them.
 - `Script.DebuggerEnabled = false` turns an attached debugger off, and
   `IDebugger.SignalExecutionEnded` is called. The VM ignored the property.
+- Wrong results that random programs showed against Lua 5.2.4: `function t.f() end`
+  in a loop ended the loop, closures made in a `goto` loop shared their locals,
+  a table constructor and a numeric `for` called their functions out of order, a
+  call without a result changed how many values the call before it gave, and a
+  `__call` that leads back to itself ended the host process
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - A `Script` stays usable after a failed call or a stack overflow.
 - Script calls no longer end the host process with a CLR exception (`pcall()`,
   missing files, `table.unpack`, out-of-range `os.time` and `string.rep`, and

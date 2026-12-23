@@ -44,6 +44,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 
+		// Returns -1 when there is no such metamethod. Other negative values are results of the call
+		// (YIELD_SPECIAL_TRAP).
 		private int Internal_InvokeUnaryMetaMethod(LuaValue op1, string eventName, int bit, int instructionPtr)
 		{
 			LuaValue m = default(LuaValue);

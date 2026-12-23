@@ -483,5 +483,35 @@ checkresume(6, false, 'cannot resume dead coroutine');
 				put(big())
 				return table.concat(out, '\n')").String);
 		}
+
+		// Results of Lua 5.2.4, where __len gets its operand twice. The yield was taken for "no such metamethod":
+		// an error for arithmetic, and for # and == a value on top of the yield's, which broke the value stack.
+		[Test]
+		public void Coroutine_MetamethodThatIsYield()
+		{
+			DynValue r = new Script().DoString(@"
+				local out = {}
+				for event, f in pairs {
+					__add = function(a, b) return a + b end, __pow = function(a, b) return a ^ b end, __unm = function(a) return -a end,
+					__concat = function(a, b) return a .. b end, __len = function(a) return #a end, __eq = function(a, b) return a == b end,
+					__lt = function(a, b) return a < b end, __le = function(a, b) return a <= b end, __index = function(a) return a.x end,
+				} do
+					local mt = { [event] = coroutine.yield }
+					local a, b = setmetatable({}, mt), setmetatable({}, mt)
+					local ok, e = pcall(f, a, b)
+					local co = coroutine.wrap(f)
+					local first = co(a, b)
+					out[#out + 1] = event .. ' ' .. tostring(ok) .. ' ' .. e:match('attempt.*') .. ' ' .. tostring(rawequal(first, a)) .. ' ' .. tostring(co(5))
+				end
+				table.sort(out)
+				return table.concat(out, '\n')");
+
+			string expected = "";
+
+			foreach (string line in new[] { "__add 5", "__concat 5", "__eq true", "__index 5", "__le true", "__len 5", "__lt true", "__pow 5", "__unm 5" })
+				expected += (expected == "" ? "" : "\n") + line.Replace(" ", " false attempt to yield from outside a coroutine true ");
+
+			Assert.AreEqual(expected, r.String);
+		}
 	}
 }

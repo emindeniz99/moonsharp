@@ -2659,3 +2659,14 @@ first, earlier in the same way on every host.
 **After:** "string length overflow", Lua 5.2's message.
 
 **Affected:** nobody.
+
+## A metamethod that is `coroutine.yield`
+
+**Before:** `__add`, `__concat`, `__unm` and the other arithmetic events with `coroutine.yield`, or a C# function that
+returns a yield request, raised "attempt to perform arithmetic on a table value", and `__lt` and `__le` "attempt to
+compare two table values". `__len` and `__eq` damaged the
+stack of the VM, and an `IndexOutOfRangeException` reached the host.
+
+**After:** they yield, as in Lua 5.2, and the value of the next `resume` is the result of the operation.
+
+**Affected:** scripts that got the error.

@@ -1857,7 +1857,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					m_ValueStack.RemoveLast(2);
 					int ip = Internal_InvokeBinaryMetaMethod(ls, rs, ArithmeticEvent(op), ArithmeticBit(op), instructionPtr);
-					if (ip >= 0) return ip;
+					if (ip != -1) return ip;
 
 					// Lua blames the first operand that does not convert to a number.
 					LuaValue wrong = lc.HasValue ? rs : ls;
@@ -1970,7 +1970,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else
 			{
 				int ip = Internal_InvokeUnaryMetaMethod(r, "__unm", MetaUnm, instructionPtr);
-				if (ip >= 0) return ip;
+				if (ip != -1) return ip;
 				else throw NamedTypeError(ArithmeticOperation, r.Type, instructionPtr - 1, 0)
 					?? ScriptRuntimeException.ArithmeticOnNonNumber(r.ToDynValue());
 			}
@@ -2000,7 +2000,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (l.Type == DataType.UserData || r.Type == DataType.UserData)
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(l, r, "__eq", MetaEq, instructionPtr);
-				if (ip >= 0) return ip;
+				if (ip != -1) return ip;
 			}
 
 			// then if types are different, ret false
@@ -2024,7 +2024,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (mr != null && (ml == mr || SameEqHandler(ml, mr)))
 				{
 					int ip = Internal_InvokeBinaryMetaMethod(l, r, "__eq", MetaEq, instructionPtr);
-					if (ip >= 0) return ip;
+					if (ip != -1) return ip;
 				}
 			}
 
@@ -2073,7 +2073,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(ls, rs, "__lt", MetaLt, instructionPtr);
-				if (ip < 0)
+				if (ip == -1)
 					throw ScriptRuntimeException.CompareInvalidType(ls.ToDynValue(), rs.ToDynValue());
 				else
 					return ip;
@@ -2100,11 +2100,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(l, r, "__le", MetaLe, instructionPtr, LuaValue.False);
-				if (ip < 0)
+				if (ip == -1)
 				{
 					ip = Internal_InvokeBinaryMetaMethod(r, l, "__lt", MetaLt, instructionPtr, LuaValue.True);
 
-					if (ip < 0)
+					if (ip == -1)
 						throw ScriptRuntimeException.CompareInvalidType(l.ToDynValue(), r.ToDynValue());
 					else
 						return ip;
@@ -2125,7 +2125,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else
 			{
 				int ip = Internal_InvokeUnaryMetaMethod(r, "__len", MetaLen, instructionPtr);
-				if (ip >= 0)
+				if (ip != -1)
 					return ip;
 				else if (r.Type == DataType.Table)
 					m_ValueStack.Push(LuaValue.FromNumber(((Table)r.Object).Length));
@@ -2155,7 +2155,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(l, r, "__concat", MetaConcat, instructionPtr);
-				if (ip >= 0) return ip;
+				if (ip != -1) return ip;
 				else throw NamedTypeError("concatenate", ls == null ? l.Type : r.Type, instructionPtr - 1, ls == null ? 1 : 0)
 					?? ScriptRuntimeException.ConcatOnNonString(l.ToDynValue(), r.ToDynValue());
 			}

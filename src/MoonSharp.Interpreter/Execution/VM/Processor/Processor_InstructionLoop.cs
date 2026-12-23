@@ -61,10 +61,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ValueStack stack = m_ValueStack;
 			DebugContext debug = m_Debug;
 
-			// Fused instructions take their unfused path while a debugger is attached, so it sees every
-			// instruction of the sequences they replace (InstructionFusion).
-			bool fuse = debug.ActiveDebugger == null;
-
 			// Instructions that enter or leave a script function, or that end in a trap, come back here.
 			frame_changed:
 
@@ -93,12 +89,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (ExecutionCheckpoint(i, instructionPtr))
 						return DynValue.NewForcedYieldReq().ToLuaValue();
 
-					fuse = debug.ActiveDebugger == null;
+					// The debugger sees every instruction that a fused one replaces.
+					if (debug.ActiveDebugger != null)
+						i = i.Unfused();
 				}
 
 				++instructionPtr;
 
-				switch (i.OpCode)
+				switch (i.FusedOpCode)
 				{
 					case OpCode.Nop:
 					case OpCode.Debug:
@@ -115,6 +113,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						ExecSwap(i);
 						break;
 					case OpCode.Literal:
+					literal:
 						errorPtr = instructionPtr;
 						stack.PushSlot() = i.Value.ToLuaValue();
 						break;
@@ -124,6 +123,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Div:
 					case OpCode.Mod:
 					case OpCode.Power:
+					arithmetic:
 						{
 							errorPtr = instructionPtr;
 							int next = instructionPtr;
@@ -157,6 +157,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						break;
 					case OpCode.Eq:
+					eq:
 						{
 							errorPtr = instructionPtr;
 							int next = instructionPtr;
@@ -168,6 +169,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						break;
 					case OpCode.LessEq:
+					less_eq:
 						{
 							errorPtr = instructionPtr;
 							int next = instructionPtr;
@@ -179,6 +181,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						break;
 					case OpCode.Less:
+					less:
 						{
 							errorPtr = instructionPtr;
 							int next = instructionPtr;
@@ -284,68 +287,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						break;
 					case OpCode.JLt:
 					case OpCode.JLe:
-					case OpCode.JGt:
-					case OpCode.JGe:
 					case OpCode.JEq:
-					case OpCode.JNe:
-						{
-							LuaValue[] items = stack.Items;
-							int top = stack.Count;
-							int mode = i.NumVal2;
-							LuaValue l, r;
-							int pop;
-
-							switch (mode)
-							{
-								case InstructionFusion.RightOnStack: l = items[top - 2]; r = items[top - 1]; pop = 2; break;
-								case InstructionFusion.RightConst: l = items[top - 1]; r = i.Value.ToLuaValue(); pop = 1; break;
-								case InstructionFusion.RightLocal: l = items[top - 1]; r = items[basePointer + i.Symbol.i_Index]; pop = 1; break;
-								case InstructionFusion.LeftLocalConst: l = items[basePointer + i.Symbol.i_Index]; r = i.Value.ToLuaValue(); pop = 0; break;
-								default: l = items[basePointer + i.Symbol.i_Index]; r = items[basePointer + i.NumVal3]; pop = 0; break;
-							}
-
-							int result = fuse ? FusedCompare(i.OpCode, ref l, ref r) : -1;
-
-							if (result >= 0)
-							{
-								for (int k = 0; k < pop; k++)
-									items[--top] = default(LuaValue);
-
-								stack.Count = top;
-
-								// Branch as the Jf at the end of the sequence would.
-								int jf = instructionPtr - 1 + i.NumVal;
-								instructionPtr = result != 0 ? jf + 1 : code[jf].NumVal;
-							}
-							else if (mode == InstructionFusion.RightOnStack)
-							{
-								int next = instructionPtr;
-								errorPtr = instructionPtr;
-
-								if (i.OpCode == OpCode.JGt || i.OpCode == OpCode.JGe)
-								{
-									items[top - 2] = r;
-									items[top - 1] = l;
-								}
-								else if (i.OpCode == OpCode.JLt)
-									instructionPtr = ExecLess(i, instructionPtr);
-								else if (i.OpCode == OpCode.JLe)
-									instructionPtr = ExecLessEq(i, instructionPtr);
-								else
-									instructionPtr = ExecEq(i, instructionPtr);
-
-								// A metamethod written in Lua runs in a new frame.
-								if (instructionPtr != next)
-									goto frame_changed;
-							}
-							else
-							{
-								// Run the replaced Literal or Local: push the operand it pushed.
-								errorPtr = instructionPtr;
-								stack.Push(mode <= InstructionFusion.RightLocal ? r : l);
-							}
-						}
-						break;
 					case OpCode.AddF:
 					case OpCode.SubF:
 					case OpCode.MulF:
@@ -355,87 +297,98 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							LuaValue[] items = stack.Items;
 							int top = stack.Count;
-							int mode = i.NumVal2;
-							bool numbers;
+							int flags = i.NumVal3;
 							double l, r;
-							int pop;
 
-							switch (mode & InstructionFusion.ModeMask)
+							if ((flags & InstructionFusion.OtherConst) != 0)
+								goto not_numbers;
+
+							if ((flags & InstructionFusion.LeftConst) != 0)
 							{
-								case InstructionFusion.RightOnStack:
-									numbers = items[top - 2].Type == DataType.Number && items[top - 1].Type == DataType.Number;
-									l = items[top - 2].Number; r = items[top - 1].Number; pop = 2;
-									break;
-								case InstructionFusion.RightConst:
-									numbers = items[top - 1].Type == DataType.Number;
-									l = items[top - 1].Number; r = i.Value.Number; pop = 1;
-									break;
-								case InstructionFusion.RightLocal:
-									{
-										ref LuaValue b = ref items[basePointer + i.Symbol.i_Index];
-										numbers = items[top - 1].Type == DataType.Number && b.Type == DataType.Number;
-										l = items[top - 1].Number; r = b.Number; pop = 1;
-									}
-									break;
-								case InstructionFusion.LeftLocalConst:
-									{
-										ref LuaValue a = ref items[basePointer + i.Symbol.i_Index];
-										numbers = a.Type == DataType.Number;
-										l = a.Number; r = i.Value.Number; pop = 0;
-									}
-									break;
-								default:
-									{
-										ref LuaValue a = ref items[basePointer + i.Symbol.i_Index];
-										ref LuaValue b = ref items[basePointer + i.NumVal];
-										numbers = a.Type == DataType.Number && b.Type == DataType.Number;
-										l = a.Number; r = b.Number; pop = 0;
-									}
-									break;
-							}
-
-							if (numbers && fuse)
-							{
-								double result = FusedArithmetic(i.OpCode, l, r);
-								int store = i.NumVal3;
-
-								// The popped operands are numbers: their slots hold no object to clear.
-								if (store >= 0)
-								{
-									stack.Count = top - pop;
-									items[basePointer + store].SetNumber(result);
-								}
-								else if (pop > 0)
-								{
-									items[top - pop].SetNumber(result);
-									stack.Count = top - pop + 1;
-								}
-								else
-								{
-									errorPtr = instructionPtr;
-									stack.PushSlot().SetNumber(result);
-								}
-
-								instructionPtr += InstructionFusion.ArithmeticLength(mode, store >= 0) - 1;
-							}
-							else if ((mode & InstructionFusion.ModeMask) == InstructionFusion.RightOnStack)
-							{
-								int next = instructionPtr;
-								errorPtr = instructionPtr;
-								instructionPtr = ExecArithmetic(UnfusedArithmetic(i.OpCode), instructionPtr);
-
-								// A metamethod written in Lua runs in a new frame.
-								if (instructionPtr != next)
-									goto frame_changed;
+								l = i.Value.Number;
 							}
 							else
 							{
-								// Run the replaced Literal or Local: push the operand it pushed.
-								errorPtr = instructionPtr;
-								stack.Push((mode & InstructionFusion.ModeMask) == InstructionFusion.RightConst ? i.Value.ToLuaValue() : items[basePointer + i.Symbol.i_Index]);
+								ref LuaValue a = ref items[((flags & InstructionFusion.LeftLocal) != 0 ? basePointer : top) + i.NumVal];
+
+								if (a.Type != DataType.Number)
+									goto not_numbers;
+
+								l = a.Number;
 							}
+
+							if ((flags & InstructionFusion.RightConst) != 0)
+							{
+								r = i.Value.Number;
+							}
+							else
+							{
+								ref LuaValue b = ref items[((flags & InstructionFusion.RightLocal) != 0 ? basePointer : top) + i.NumVal2];
+
+								if (b.Type != DataType.Number)
+									goto not_numbers;
+
+								r = b.Number;
+							}
+
+							// The operands on the stack are numbers: their slots hold no object to clear.
+							top -= flags >> InstructionFusion.PopShift;
+
+							switch (i.FusedOpCode)
+							{
+								case OpCode.JLt: stack.Count = top; instructionPtr = l < r ? i.Next : i.Target; continue;
+								case OpCode.JLe: stack.Count = top; instructionPtr = l <= r ? i.Next : i.Target; continue;
+								case OpCode.JEq: stack.Count = top; instructionPtr = l == r ? i.Next : i.Target; continue;
+								case OpCode.AddF: l += r; break;
+								case OpCode.SubF: l -= r; break;
+								case OpCode.MulF: l *= r; break;
+								case OpCode.DivF: l /= r; break;
+								case OpCode.ModF: l = Modulo(l, r); break;
+								default: l = Math.Pow(l, r); break;
+							}
+
+							if (i.Target >= 0)
+							{
+								stack.Count = top;
+								items[basePointer + i.Target].SetNumber(l);
+							}
+							else
+							{
+								errorPtr = instructionPtr;
+								stack.Count = top;
+								stack.PushSlot().SetNumber(l);
+							}
+
+							instructionPtr = i.Next;
+							break;
+
+						not_numbers:
+
+							if (i.FusedOpCode == OpCode.JEq)
+							{
+								int equal = FusedEquals(i, basePointer);
+
+								if (equal >= 0)
+								{
+									instructionPtr = equal != 0 ? i.Next : i.Target;
+									break;
+								}
+							}
+
+							goto unfused;
 						}
-						break;
+
+					// A fused opcode whose operands are not what it handles changed nothing: the opcode it replaces runs.
+					unfused:
+						switch (i.OpCode)
+						{
+							case OpCode.Local: goto local;
+							case OpCode.Literal: goto literal;
+							case OpCode.Eq: goto eq;
+							case OpCode.Less: goto less;
+							case OpCode.LessEq: goto less_eq;
+							default: goto arithmetic;
+						}
 					case OpCode.ForLoop:
 						{
 							// stack: limit, step, counter (numbers, checked by ToNum before the loop)
@@ -478,6 +431,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						ExecExpTuple(i);
 						break;
 					case OpCode.Local:
+					local:
 						{
 							errorPtr = instructionPtr;
 							ref LuaValue slot = ref stack.PushSlot();
@@ -1046,66 +1000,50 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 		/// <summary>
-		/// The result of a fused compare (1 true, 0 false) for operands that need no conversion or
-		/// metamethod; -1 otherwise. Follows ExecLess, ExecLessEq and ExecEq: numbers compare as doubles
-		/// (false with NaN), strings by ordinal; == is raw equality unless a table, a userdata or a tuple
-		/// is involved.
+		/// The result of a fused == (1 true, 0 false), with its operands popped, or -1 with nothing changed when
+		/// a metamethod could decide it: when a table, a userdata or several values are involved.
 		/// </summary>
-		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		private static int FusedCompare(OpCode op, ref LuaValue l, ref LuaValue r)
+		private int FusedEquals(Instruction i, int basePointer)
 		{
-			if (op == OpCode.JEq || op == OpCode.JNe)
+			ValueStack stack = m_ValueStack;
+			LuaValue[] items = stack.Items;
+			int top = stack.Count;
+			int flags = i.NumVal3;
+			bool constant = (flags & (InstructionFusion.LeftConst | InstructionFusion.RightConst)) != 0;
+
+			// One operand is a constant (its slot number is not used) or none.
+			ref LuaValue l = ref items[(flags & InstructionFusion.LeftConst) != 0
+				? ((flags & InstructionFusion.RightLocal) != 0 ? basePointer : top) + i.NumVal2
+				: ((flags & InstructionFusion.LeftLocal) != 0 ? basePointer : top) + i.NumVal];
+
+			bool equal;
+
+			if (constant)
 			{
-				bool eq;
+				DataType type = i.Value.Type;
 
-				if (l.Type == r.Type)
-				{
-					if (l.Type == DataType.Table || l.Type == DataType.UserData || l.Type == DataType.Tuple)
-						return -1;
-
-					eq = LuaValue.RawEquals(ref l, ref r);
-				}
+				if (l.Type == DataType.Tuple || l.Type == DataType.UserData)
+					return -1;
+				else if (l.Type != type)
+					equal = type == DataType.Nil && l.Type == DataType.Void;
+				else if (type == DataType.String)
+					equal = (string)l.Object == i.Value.String;
 				else
-				{
-					if (l.Type == DataType.UserData || r.Type == DataType.UserData || l.Type == DataType.Tuple || r.Type == DataType.Tuple)
-						return -1;
-
-					eq = (l.Type == DataType.Nil && r.Type == DataType.Void) || (l.Type == DataType.Void && r.Type == DataType.Nil);
-				}
-
-				return (eq == (op == OpCode.JEq)) ? 1 : 0;
-			}
-
-			int c;
-
-			if (l.Type == DataType.Number && r.Type == DataType.Number)
-			{
-				double a = l.Number, b = r.Number;
-
-				switch (op)
-				{
-					case OpCode.JLt: return a < b ? 1 : 0;
-					case OpCode.JLe: return a <= b ? 1 : 0;
-					case OpCode.JGt: return b < a ? 1 : 0;
-					default: return b <= a ? 1 : 0;
-				}
-			}
-			else if (l.Type == DataType.String && r.Type == DataType.String)
-			{
-				c = string.CompareOrdinal((string)l.Object, (string)r.Object);
+					equal = type == DataType.Nil || l.Number == i.Value.Number;
 			}
 			else
 			{
-				return -1;
+				ref LuaValue r = ref items[((flags & InstructionFusion.RightLocal) != 0 ? basePointer : top) + i.NumVal2];
+
+				if (l.Type == DataType.Tuple || r.Type == DataType.Tuple || l.Type == DataType.UserData || r.Type == DataType.UserData
+					|| (l.Type == DataType.Table && r.Type == DataType.Table))
+					return -1;
+
+				equal = LuaValue.RawEquals(ref l, ref r);
 			}
 
-			switch (op)
-			{
-				case OpCode.JLt: return c < 0 ? 1 : 0;
-				case OpCode.JLe: return c <= 0 ? 1 : 0;
-				case OpCode.JGt: return c > 0 ? 1 : 0;
-				default: return c >= 0 ? 1 : 0;
-			}
+			stack.RemoveLast(flags >> InstructionFusion.PopShift);
+			return equal ? 1 : 0;
 		}
 
 		private int CurrentBasePointer()
@@ -1857,33 +1795,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			l.SetNumber(result);
 			m_ValueStack.Count = top - 1;
 			return instructionPtr;
-		}
-
-		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		private static double FusedArithmetic(OpCode op, double a, double b)
-		{
-			switch (op)
-			{
-				case OpCode.AddF: return a + b;
-				case OpCode.SubF: return a - b;
-				case OpCode.MulF: return a * b;
-				case OpCode.DivF: return a / b;
-				case OpCode.ModF: return Modulo(a, b);
-				default: return Math.Pow(a, b);
-			}
-		}
-
-		private static OpCode UnfusedArithmetic(OpCode op)
-		{
-			switch (op)
-			{
-				case OpCode.AddF: return OpCode.Add;
-				case OpCode.SubF: return OpCode.Sub;
-				case OpCode.MulF: return OpCode.Mul;
-				case OpCode.DivF: return OpCode.Div;
-				case OpCode.ModF: return OpCode.Mod;
-				default: return OpCode.Power;
-			}
 		}
 
 		private static string ArithmeticEvent(OpCode op)

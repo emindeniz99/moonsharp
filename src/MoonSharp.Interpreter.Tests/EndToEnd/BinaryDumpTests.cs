@@ -370,7 +370,7 @@ return y;
 		}
 
 		// A dump without locations, for size-sensitive assets, is the dump with locations without the
-		// location table at its end, under its own version (0x153; 0x154 has locations).
+		// location table at its end, under its own version (0x155; 0x156 has locations).
 		[Test]
 		public void BinDump_WithoutLocationsLeavesOutTheLocationTable()
 		{
@@ -387,8 +387,8 @@ return y;
 				byte[] wo = without.ToArray();
 
 				// The version follows the 8-byte magic as a marker byte (0x7F) and a 16-bit value.
-				Assert.AreEqual(0x154, (int)BitConverter.ToInt16(w, 9));
-				Assert.AreEqual(0x153, (int)BitConverter.ToInt16(wo, 9));
+				Assert.AreEqual(0x156, (int)BitConverter.ToInt16(w, 9));
+				Assert.AreEqual(0x155, (int)BitConverter.ToInt16(wo, 9));
 				Assert.Greater(w.Length, wo.Length);
 
 				for (int i = 11; i < wo.Length; i++)
@@ -410,6 +410,24 @@ return y;
 				var ex = Assert.Throws<ScriptRuntimeException>(() => divide.Function.Call(1, 0));
 				StringAssert.StartsWith("old.lua:(0,", ex.DecoratedMessage);
 			}
+		}
+
+		// DivideSource dumped in format 0x154 by 8a3cd0a: it holds fused opcodes, whose numbers changed.
+		const string DivideDump0x154 = "HU1PT04jDRp/VAEBFAMAAAABYgABAQFhAQACBF9FTlb///8VFAEDCzw9KGxvYWQpOjE+ABYCAQIAARcCAQA8BAMAAQMAAAAAAAAAAAA8AwEAAQMAAAAAAAAAAP88AgAAAP8zHBAUAgENAg8BBAQFZXJyb3IFAQQFEGRpdmlzaW9uIGJ5IHplcm8YAQYAAgEUAgEbEEEABP8AAUEAAv8AACgaARoABgEADwYBAQYBAAIOAQEBAQEGAQAJFAEBAQEGAQACAwEGAQACDAEBAQYBAAAD";
+
+		[Test]
+		public void BinDump_RefusesTheFormatWithFusedOpcodes()
+		{
+			byte[] dump = Convert.FromBase64String(DivideDump0x154);
+			var ex = Assert.Throws<ArgumentException>(() => new Script().LoadStream(new MemoryStream(dump)));
+			Assert.AreEqual("Invalid version", ex.Message);
+
+			dump[9] = 0x53; // the same without locations
+			Assert.Throws<ArgumentException>(() => new Script().LoadStream(new MemoryStream(dump)));
+
+			// A dump of the current version with such an opcode is damaged, not run.
+			dump[9] = 0x56;
+			Assert.Throws<NotImplementedException>(() => new Script().LoadStream(new MemoryStream(dump)));
 		}
 	}
 }

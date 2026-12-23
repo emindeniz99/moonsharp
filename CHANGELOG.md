@@ -66,7 +66,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   keep insertion order for `pairs` and JSON.
 - Fused instructions, inline caches for fields, globals, metamethods and methods
   of strings (`s:sub()`), and library functions called without a call frame. The
-  dump format is now 0x154; 0x152 and 0x151 dumps still load. Arithmetic on
+  dump format is now 0x156; 0x152 and 0x151 dumps still load. Arithmetic on
   number literals (`-3`, `60 * 60`) is done by the compiler, and one field read
   or method call over objects of several classes misses its cache less.
 - Lua patterns run a port of Lua 5.2.4's matcher; `string.format` follows Lua 5.2

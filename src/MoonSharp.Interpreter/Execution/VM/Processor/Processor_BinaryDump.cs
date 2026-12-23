@@ -11,17 +11,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 	sealed partial class Processor
 	{
 		const ulong DUMP_CHUNK_MAGIC = 0x1A0D234E4F4F4D1D;
-		// 0x153 and 0x154 add the fused opcodes (OpCode values after IterUpd), which older readers do not
-		// know. 0x154 carries source locations, 0x153 does not.
-		const int DUMP_CHUNK_VERSION = 0x154;
-		const int DUMP_CHUNK_VERSION_NO_LOCATIONS = 0x153;
+		// 0x156 carries source locations, 0x155 does not. 0x153 and 0x154, which no release wrote, held fused
+		// opcodes and do not load.
+		const int DUMP_CHUNK_VERSION = 0x156;
+		const int DUMP_CHUNK_VERSION_NO_LOCATIONS = 0x155;
 
 		// The previous formats still load: they hold only opcodes that kept their values. 0x151 dumps
 		// carry no source locations and load with every location at line 0.
 		const int DUMP_CHUNK_VERSION_0x152 = 0x152;
 		const int DUMP_CHUNK_VERSION_0x151 = 0x151;
 
-		// Per-instruction source location markers (formats 0x152 and 0x154). A new location is
+		// Per-instruction source location markers (formats 0x152 and 0x156). A new location is
 		// DUMP_SOURCEREF_NEW plus flag bits, then: line delta from the previous new location,
 		// end line minus start line, start column, end column minus start column.
 		const byte DUMP_SOURCEREF_NONE = 0;
@@ -239,9 +239,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (hasLocations)
 					ReadSourceRefs(br, m_RootChunk.Code, baseAddress, len, sourceID);
 
-				// Code from a previous format has no fused instructions: fuse it as freshly compiled code.
-				if (version == DUMP_CHUNK_VERSION_0x152 || version == DUMP_CHUNK_VERSION_0x151)
-					InstructionFusion.Fuse(m_RootChunk.Code, baseAddress);
+				InstructionFusion.Fuse(m_RootChunk.Code, baseAddress);
 
 				return baseAddress;
 			}

@@ -871,15 +871,18 @@ function object, not its name: a script that assigns `math.floor = f` calls
 The compiler emits fewer, larger instructions. Results do not change; what a
 host can see:
 
-- **Binary dumps** (`Script.Dump`, `string.dump`) are format 0x154, or
-  0x153 without source locations. Older MoonSharp versions reject them with
-  "Invalid version". Dumps in the previous formats (0x152, 0x151) still load.
+- **Binary dumps** (`Script.Dump`, `string.dump`) are format 0x156, or
+  0x155 without source locations. Older MoonSharp versions reject them with
+  "Invalid version". Dumps in the formats 0x152 and 0x151 still load. Dumps in
+  0x154 and 0x153, which only development builds of this fork wrote, do not:
+  compile the script again. A dump holds no fused instructions any more; they
+  are found when it is loaded.
 - **Instruction counts** are lower, so `AutoYieldCounter` yields and
   `ScriptOptions.InterruptHandler` calls come after more script work than
   before. A numeric `for` iteration with an empty body was 5 instructions and
   is now 1; the condition `if i < n then` with locals `i` and `n` was 5 and
   is now 1, and so is `x = x + 1`. While a debugger is attached,
-  comparisons and arithmetic run unfused, so it sees the same instructions
+  every instruction runs unfused, so it sees the same instructions
   and stops as before. `-3` and `60 * 60 * 24` are one constant in the
   bytecode, with or without a debugger: the compiler computes `+`, `-`, `*`,
   `/` and unary minus on number literals. Results and errors do not change.

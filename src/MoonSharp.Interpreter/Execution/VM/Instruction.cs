@@ -8,7 +8,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 {
 	internal class Instruction
 	{
-		internal OpCode OpCode;
+		OpCode m_OpCode;
+		// Runtime only, never saved: what the instruction loop runs (InstructionFusion), the opcode itself unless
+		// the instruction starts a fused sequence.
+		internal OpCode FusedOpCode;
 		internal SymbolRef Symbol;
 		internal SymbolRef[] SymbolList;
 		internal string Name;
@@ -16,6 +19,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal int NumVal;
 		internal int NumVal2;
 		internal int NumVal3;
+		// Of a fused opcode: the address after the sequence, and a second address or a local slot.
+		internal int Next;
+		internal int Target;
 		internal SourceRef SourceCodeRef;
 		// Runtime only, never saved: the inline cache of a field or global access with a constant key.
 		internal FieldCache Cache;
@@ -23,6 +29,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal Instruction(SourceRef sourceref)
 		{
 			SourceCodeRef = sourceref;
+		}
+
+		internal OpCode OpCode
+		{
+			get { return m_OpCode; }
+			set { m_OpCode = FusedOpCode = value; }
+		}
+
+		/// <summary>
+		/// The instruction without its fused opcode, for the debugger.
+		/// </summary>
+		internal Instruction Unfused()
+		{
+			if (FusedOpCode == m_OpCode)
+				return this;
+
+			Instruction i = (Instruction)MemberwiseClone();
+			i.FusedOpCode = m_OpCode;
+			return i;
 		}
 
 		public override string ToString()

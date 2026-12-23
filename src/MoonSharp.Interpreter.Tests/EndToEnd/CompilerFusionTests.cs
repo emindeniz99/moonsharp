@@ -192,7 +192,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{ "if i > n then c = 1 end", "2" },
 			{ "if i == nil then c = 1 end", "2" },
 			{ "if i ~= i then c = 1 end", "2" },
-			{ "if 0 >= i then c = 1 end", "3" },
+			{ "if 0 >= i then c = 1 end", "2" },
 			{ "if (i < 0) then c = 1 end", "2" },
 			{ "if not (i == i) then c = 1 end", "2" },
 			{ "if -i <= -n then c = 1 end", "6" },
@@ -375,7 +375,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{ "x = x + 1", "2" },
 			{ "x = (x * 31 + i) % 1000003", "4" },
 			{ "local y = x - i", "2" },
-			{ "x = 2 ^ i", "3" },
+			{ "x = 2 ^ i", "2" },
 			{ "x = t[1] + t[2]", "6" },
 			{ "x = x .. ''", "6" },
 		};

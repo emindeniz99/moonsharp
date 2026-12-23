@@ -2589,3 +2589,15 @@ that returned one value, the iterator, raised a `NullReferenceException`. So did
 the iterator alone.
 
 **Affected:** hosts that caught these exceptions.
+
+## A thread with a small stack stops earlier on Mono
+
+**Before:** Mono's stack check checks nothing. 200 levels of `string.gsub` calling itself take about 1 MB there, so
+on a thread with 1 MB or less the host got a `StackOverflowException`, or the process ended.
+
+**After:** from the eighth level on, MoonSharp makes sure that 128 KB are left and raises "C stack overflow" when
+they are not: after about 120 levels on a thread with 1 MB, 55 with 512 KB. The compiler ("chunk has too many
+syntax levels") and `json` ("json nesting exceeds 200 levels") ask the same question on .NET and Mono. IL2CPP is as
+before.
+
+**Affected:** nobody who did not come near the end of the stack.

@@ -36,7 +36,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 		private static void TableToJson(StringBuilder sb, Table table, int depth)
 		{
 			// Deep or cyclic tables would otherwise recurse until the process dies.
-			if (depth > Execution.VM.Processor.MAX_NATIVE_NESTING)
+			if (depth > Execution.VM.Processor.MAX_NATIVE_NESTING || !Execution.VM.Processor.HasStackLeft(depth))
 				throw new ScriptRuntimeException("json nesting exceeds {0} levels", Execution.VM.Processor.MAX_NATIVE_NESTING);
 
 			bool first = true;
@@ -238,7 +238,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 		// Deeply nested input would otherwise recurse until the process dies.
 		private static void CheckDepth(Lexer L, int depth)
 		{
-			if (depth > Execution.VM.Processor.MAX_NATIVE_NESTING)
+			if (depth > Execution.VM.Processor.MAX_NATIVE_NESTING || !Execution.VM.Processor.HasStackLeft(depth))
 				throw new SyntaxErrorException(L.Current, "json nesting exceeds {0} levels", Execution.VM.Processor.MAX_NATIVE_NESTING);
 		}
 

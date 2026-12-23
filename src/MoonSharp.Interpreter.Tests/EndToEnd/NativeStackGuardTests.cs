@@ -114,6 +114,58 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Throws<ScriptRuntimeException>(() => new Script().DoString("error(setmetatable({}, { __tostring = tostring }))"));
 		}
 
+		// A thread with a small stack: secondary threads have 512 KB on iOS, and Mono takes about 5 KB for a
+		// level, so 200 levels do not fit in 1 MB there. Mono's own stack check checks nothing, and running out
+		// of stack in native code ended the process.
+		[Test]
+		public void NativeStack_SmallThreadStackIsAScriptError()
+		{
+			string[] chunks =
+			{
+				"local function f(s) return (string.gsub(s, '.', f)) end return f('a')",
+				"local t = { 3, 2, 1 } local function f(a, b) table.sort(t, f) return a < b end return f(1, 2)",
+				"local function f() return (coroutine.wrap(f)()) end return f()",
+				"local function f() return call(f) end return f()",
+				"local function f(m) json.parse(json.serialize(deep)) return (string.gsub(m, '.', f)) end return f('a')",
+				"local function f(m) assert(load(nested)) return (string.gsub(m, '.', f)) end return f('a')",
+			};
+			string failure = null;
+
+			var thread = new System.Threading.Thread(() =>
+			{
+				try
+				{
+					Script s = new Script(CoreModules.Preset_Complete);
+					s.Globals["call"] = (System.Func<Closure, object>)(f => f.Call().ToObject());
+					s.Globals["nested"] = "return " + Nest("{ f(", "1", ") }", 60);
+					s.DoString("deep = {} for i = 1, 150 do deep = { deep } end");
+
+					foreach (string chunk in chunks)
+					{
+						try
+						{
+							s.DoString(chunk);
+							failure = failure ?? "no error from " + chunk;
+						}
+						catch (InterpreterException)
+						{
+						}
+
+						if (s.DoString("return 1 + 2").Number != 3)
+							failure = failure ?? "broken after " + chunk;
+					}
+				}
+				catch (System.Exception ex)
+				{
+					failure = ex.ToString();
+				}
+			}, 512 * 1024);
+
+			thread.Start();
+			thread.Join();
+			Assert.IsNull(failure, failure);
+		}
+
 		static void AssertTooDeep(string code)
 		{
 			SyntaxErrorException ex = Assert.Throws<SyntaxErrorException>(() => new Script().LoadString(code));

@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Debugging;
+using MoonSharp.Interpreter.Platforms;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -223,28 +224,78 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[ThreadStatic]
 		static int t_NativeNesting;
 
+		// The level that had no stack left, since the thread last came through level 8; 0 when none had. To
+		// find it out takes Mono 25 to 100 ms, so a recursion that goes on after the error asks only once.
+		[ThreadStatic]
+		static int t_NativeEnd;
+
 		// Lua calls do not nest on the native stack, but a CLR function that calls back into Lua does
 		// (string.gsub with a function replacement, table.sort with a comparator, a C# __index): each level
 		// runs its own Processing_Loop. Raise a script error while there is still stack to unwind and run
 		// error handlers, instead of letting the runtime end the process with a StackOverflowException.
-		// The stack probe covers hosts that run scripts on a thread with a small stack.
+		// HasStackLeft covers hosts that run scripts on a thread with a small stack.
 		// A C# function that runs another C# function (pcall(pcall, ...), a __tostring that is tostring) nests
 		// too, without a loop of its own, so those calls pass here as well.
 		internal static void EnterNative()
 		{
-			if (t_NativeNesting >= MAX_NATIVE_NESTING)
+			int nesting = t_NativeNesting;
+
+			if (nesting >= MAX_NATIVE_NESTING || !(nesting < 8 ? HasStackLeft(nesting) : DeepLevelHasStackLeft(nesting)))
 				throw new ScriptRuntimeException("C stack overflow");
 
+			t_NativeNesting = nesting + 1;
+		}
+
+		private static bool DeepLevelHasStackLeft(int nesting)
+		{
+			if (nesting == 8)
+				t_NativeEnd = 0;
+			else if (t_NativeEnd != 0 && nesting >= t_NativeEnd)
+				return false;
+
+			if (HasStackLeft(nesting))
+				return true;
+
+			t_NativeEnd = nesting;
+			return false;
+		}
+
+		/// <summary>
+		/// Whether the thread has the stack for more recursion, in code that is <paramref name="depth"/> levels
+		/// deep: 128 KB on 64-bit .NET. Mono's EnsureSufficientExecutionStack checks nothing, but Mono raises an
+		/// exception when managed code runs out of stack (native code that does ends the process), and lets a
+		/// frame at least 64 KB above catch it. So there a method uses 128 KB, less than 0.1 ms, at every
+		/// fourth level from the eighth on: four levels take less than the 64 KB between. IL2CPP has neither.
+		/// </summary>
+		internal static bool HasStackLeft(int depth)
+		{
 			try
 			{
 				RuntimeHelpers.EnsureSufficientExecutionStack();
 			}
 			catch (InsufficientExecutionStackException)
 			{
-				throw new ScriptRuntimeException("C stack overflow");
+				return false;
 			}
 
-			t_NativeNesting++;
+			if (depth < 8 || (depth & 3) != 0 || !PlatformAutoDetector.IsRunningOnMono || PlatformAutoDetector.IsRunningOnAOT)
+				return true;
+
+			try
+			{
+				return StackProbe(2048, 0, 0, 0) >= 0;
+			}
+			catch (StackOverflowException)
+			{
+				return false;
+			}
+		}
+
+		// At least 64 bytes of stack a level.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		private static long StackProbe(int levels, long a, long b, long c)
+		{
+			return levels == 0 ? 0 : (StackProbe(levels - 1, b + 1, c + 1, a + 1) + a + b + c) & long.MaxValue;
 		}
 
 		internal static void LeaveNative()

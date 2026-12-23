@@ -188,6 +188,8 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		/// <summary>
 		/// Reads a number as Lua 5.2 does, with C's scanf("%lf"): the characters that can still become a numeral,
 		/// one after the other. What it has read stays read when they do not make one ("-x" leaves "x").
+		/// Unlike scanf it does not read "inf" and "nan": tonumber and later Lua versions refuse them, and it would
+		/// take the first letters of other words.
 		/// </summary>
 		double? ReadNumber()
 		{
@@ -196,17 +198,6 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 			var text = new StringBuilder();
 			Accept("+-", text);
-
-			if (Accept("nN", text))
-				return ReadWord("an") ? double.NaN : (double?)null;
-
-			if (Accept("iI", text))
-			{
-				if (!ReadWord("nf") || (Accept("iI", text) && !ReadWord("nity")))
-					return null;
-
-				return text[0] == '-' ? double.NegativeInfinity : double.PositiveInfinity;
-			}
 
 			bool hasDigits = Accept("0", text);
 			bool hex = hasDigits && Accept("xX", text);
@@ -246,18 +237,6 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 				return false;
 
 			text.Append(ReadBuffer(1));
-			return true;
-		}
-
-		/// <summary>Reads the rest of "nan" or "infinity", in any case. As in glibc, a wrong letter stays read.</summary>
-		bool ReadWord(string letters)
-		{
-			foreach (char letter in letters)
-			{
-				if (Eof() || (ReadBuffer(1)[0] | 0x20) != letter)
-					return false;
-			}
-
 			return true;
 		}
 

@@ -2368,10 +2368,12 @@ They read digits of other scripts, such as `٥`, and then returned nil.
 | `0x1F` | 0, `x1F` is left | 31 |
 | `1e` | nil | 1 |
 | `1-2` | 1, `-2` is left | the same |
-| `inf`, `nan` | nil, all of it is left | infinity, not a number |
 
 As in Lua, characters that begin a number stay read when no number follows: after `-x`, `x` is left.
-One difference remains: `0x.` without a digit gives nil, as `tonumber` does, and 0 in Lua on Linux.
 
-**Affected:** scripts that read files with such numbers, and scripts that got nil for a word that
-begins with `i` or `n` and then read that word: read it with `"*l"` instead.
+Two differences from Lua 5.2 stay on purpose. `inf`, `nan` and other words that begin with `i` or `n`
+give nil and stay unread, as before; `scanf` reads infinity, nan or the first letters of the word.
+`tonumber` refuses them too, and Lua 5.3 and later do not read them. And `0x.` without a digit gives
+nil, as `tonumber` does, where Lua 5.2 on Linux gives 0.
+
+**Affected:** scripts that read files with such numbers.

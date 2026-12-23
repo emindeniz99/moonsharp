@@ -35,7 +35,7 @@ namespace MoonSharp.Interpreter.Loaders
 		{
 			ModulePaths = UnpackStringPaths("?.lua;?");
 			assetsPath = assetsPath ?? DEFAULT_PATH;
-#if UNITY_5
+#if UNITY_5_3_OR_NEWER
             LoadResourcesUnityNative(assetsPath);
 #else
 			LoadResourcesWithReflection(assetsPath);
@@ -53,7 +53,7 @@ namespace MoonSharp.Interpreter.Loaders
 			m_Resources = scriptToCodeMap;
 		}
 
-#if UNITY_5
+#if UNITY_5_3_OR_NEWER
         void LoadResourcesUnityNative(string assetsPath)
         {
             try

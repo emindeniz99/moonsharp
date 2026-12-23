@@ -178,12 +178,12 @@ jobs:
           dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net8.0/EmbeddedTestRunner.dll
 
       # The .lua importer in the UPM package's Editor folder, compiled and run against a stub of Unity's
-      # API, with and without the define that turns it off.
+      # API, with and without the define that turns it off, and with the interpreter compiled as Unity does.
       - name: Unity .lua importer
         run: |
           set -euo pipefail
-          for off in false true; do
-            dotnet run --project src/TestRunners/UnityImporterCheck -c Release -v quiet -p:NoLuaImporter="$off"
+          for option in NoLuaImporter=false NoLuaImporter=true UnitySources=true; do
+            dotnet run --project src/TestRunners/UnityImporterCheck -c Release -v quiet -p:"$option"
           done
 
       - name: Smoke test MoonSharp CLI from stdin

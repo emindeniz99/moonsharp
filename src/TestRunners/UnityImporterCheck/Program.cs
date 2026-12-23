@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using MoonSharp.Interpreter;
 using MoonSharp.Interpreter.Loaders;
+using MoonSharp.Interpreter.Platforms;
 using MoonSharp.UnityImporter;
 using UnityEditor.AssetImporters;
 using UnityEngine;
@@ -71,6 +72,10 @@ namespace MoonSharp.UnityImporterCheck
 
 			// What the user gets without choosing a loader: MoonSharp finds Unity's types and reads Resources.
 			var loader = Script.DefaultOptions.ScriptLoader as UnityAssetsScriptLoader;
+#if UNITY_5_3_OR_NEWER
+			// The package calls Unity's API itself: stripping removes what only reflection uses.
+			Equal("compiled in Unity", true.ToString(), PlatformAutoDetector.IsUnityNative.ToString());
+#endif
 			Equal("default loader", "main,util", loader == null ? "not UnityAssetsScriptLoader" : string.Join(",", loader.GetLoadedScripts()));
 
 			foreach (string paths in new[] { "?", "?.lua", "scripts/?.lua" })

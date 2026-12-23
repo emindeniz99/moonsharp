@@ -232,6 +232,7 @@ or `UnityAssetsScriptLoader`; staging needs `rsync`):
 ```sh
 tools/upm/stage-local-package.sh && tools/upm/check-package.sh .upm-staging/org.moonsharp.moonsharp
 dotnet run -c Release --project src/TestRunners/UnityImporterCheck
+dotnet run -c Release --project src/TestRunners/UnityImporterCheck -p:UnitySources=true   # compiled as Unity does
 ```
 
 **Size:** `tools/size/size.sh` (add `--nativeaot` for the NativeAOT numbers).

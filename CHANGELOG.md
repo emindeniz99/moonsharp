@@ -164,6 +164,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   and the `Get`, `Set` and `Address` methods of arrays, which also stopped
   `Preoptimized` from registering an array type. Hardwired arrays get the length
   that `__new` asks for; `Ints.__new(4)` made an array of one element.
+- The default script loader finds scripts in IL2CPP players. It looked up Unity's `Resources` by
+  name, which stripping removes at every level, so `DoFile` and `require` failed with "Cannot
+  load script". The Unity package calls Unity's API itself now
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - `UnityAssetsScriptLoader` loads every script when two have one name; it stopped at
   the second and left out the scripts after it.
 - The lexer reads `1e15+0.5` as a sum, not as one malformed number.

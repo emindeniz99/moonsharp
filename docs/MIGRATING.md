@@ -2533,3 +2533,23 @@ cannot be called raises "attempt to call a number value" as a `ScriptRuntimeExce
   message, as in Lua. It was a position alone, `"t:1: "`.
 - `a, (b) = 1` and `(a) = 1` report `unexpected symbol near '=' - not a l-value`. The message had the debug text of
   the token: `near 'Op_Assignment     - 1:7-1:8    - '=''`.
+
+## The Unity package calls Unity's API itself
+
+**Before:** the package tested the define `UNITY_5`, which Unity 2017 and later do not set, so it looked up
+`Resources.LoadAll` by name at run time. Managed code stripping removes that method unless the game calls it too,
+and IL2CPP players always strip Unity's assemblies. The default loader then had no scripts: `DoFile` and `require`
+raised "Cannot load script". The reason went to `Console.WriteLine`, which Unity does not show.
+
+**After:** the package tests `UNITY_5_3_OR_NEWER` and calls `Resources.LoadAll` directly.
+
+- When reading the scripts fails, the Unity console shows it. One cause is `new Script()` in a field of a
+  `MonoBehaviour` or on another thread, where Unity does not allow `Resources.LoadAll`. It failed without a word before.
+- `Script.GlobalOptions.Platform.GetPlatformName()` and `_MOONSHARP.platform` name the device and the runtime, for example
+  `limited.unity.android.il2cpp.clr4.aot`. They said `limited.unity.dll.mono` or `limited.unity.dll.unknown` there.
+  `PlatformAutoDetector.IsUnityNative` is true, and `IsUnityIL2CPP` is true on IL2CPP.
+- MoonSharp no longer reads the names of all types of all assemblies once to find out that it runs in Unity.
+
+**Affected:** Unity projects that use the package. A project that uses `MoonSharp.Interpreter.dll` still goes through
+reflection. On IL2CPP it needs its own `link.xml` with `UnityEngine.Resources` and `UnityEngine.TextAsset` of the
+assembly `UnityEngine.CoreModule`.

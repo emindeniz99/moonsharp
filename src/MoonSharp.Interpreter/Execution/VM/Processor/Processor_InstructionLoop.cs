@@ -106,6 +106,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						stack.RemoveLast(i.NumVal);
 						break;
 					case OpCode.Copy:
+					copy:
 						errorPtr = instructionPtr;
 						stack.Push(stack.Peek(i.NumVal));
 						break;
@@ -383,6 +384,119 @@ namespace MoonSharp.Interpreter.Execution.VM
 							goto unfused;
 						}
 
+					case OpCode.MoveF:
+						{
+							ref LuaValue value = ref stack.Items[(i.NumVal3 & InstructionFusion.TableLocal) != 0 ? basePointer + i.NumVal : stack.Count - 1];
+							ref LuaValue local = ref stack.Items[basePointer + i.Target];
+
+							if ((i.NumVal3 & InstructionFusion.TableLocal) != 0)
+							{
+								local = value;
+							}
+							else
+							{
+								if (value.IsSingle)
+									local = value;
+								else
+									local = GetStoreValue(i);
+
+								value.Object = null;
+								stack.Count--;
+							}
+
+							instructionPtr = i.Next;
+						}
+						break;
+					case OpCode.ConstF:
+						stack.Items[basePointer + i.Target] = i.Value.ToLuaValue();
+						instructionPtr = i.Next;
+						break;
+					case OpCode.JumpF:
+						instructionPtr = i.Next;
+						break;
+					case OpCode.CleanF:
+						ClearBlockData(i, basePointer);
+						instructionPtr = i.Next;
+						break;
+					case OpCode.TestF:
+						{
+							bool value;
+
+							if ((i.NumVal3 & InstructionFusion.TableLocal) != 0)
+							{
+								value = stack.Items[basePointer + i.NumVal].CastToBool();
+							}
+							else
+							{
+								value = stack.Peek().ToScalar().CastToBool();
+								stack.RemoveLast();
+							}
+
+							instructionPtr = value ? i.Next : i.Target;
+						}
+						break;
+					case OpCode.AndOrF:
+						{
+							ref LuaValue value = ref stack.Items[basePointer + i.NumVal];
+
+							if (value.CastToBool() == (i.NumVal2 != 0))
+							{
+								errorPtr = instructionPtr;
+								stack.Push(value);
+								instructionPtr = i.Target;
+							}
+							else
+							{
+								instructionPtr = i.Next;
+							}
+						}
+						break;
+					case OpCode.GetFieldF:
+					case OpCode.GetIndexF:
+					case OpCode.SelfF:
+						{
+							errorPtr = instructionPtr;
+							int next;
+
+							if (i.FusedOpCode == OpCode.SelfF)
+								next = FusedSelf(i, basePointer);
+							else if ((i.NumVal3 & InstructionFusion.ToBranch) != 0)
+								next = FusedTest(i, basePointer);
+							else if (i.FusedOpCode == OpCode.GetFieldF)
+								next = FusedGetField(i, basePointer);
+							else
+								next = FusedGetElement(i, basePointer);
+
+							if (next < 0)
+								goto unfused;
+
+							instructionPtr = next;
+						}
+						break;
+					case OpCode.SetFieldF:
+					case OpCode.SetIndexF:
+						errorPtr = i.Next - 1;
+
+						if (!FusedSet(i, basePointer))
+							goto unfused;
+
+						instructionPtr = i.Next;
+						break;
+					case OpCode.SetPopF:
+						{
+							errorPtr = instructionPtr;
+							int next = instructionPtr;
+							instructionPtr = ExecIndexSet(i, instructionPtr);
+
+							// A metamethod written in Lua runs in a new frame.
+							if (instructionPtr != next)
+								goto frame_changed;
+
+							stack.RemoveLast(2);
+							instructionPtr = i.Next;
+						}
+						break;
+
 					// A fused opcode whose operands are not what it handles changed nothing: the opcode it replaces runs.
 					unfused:
 						switch (i.OpCode)
@@ -392,6 +506,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 							case OpCode.Eq: goto eq;
 							case OpCode.Less: goto less;
 							case OpCode.LessEq: goto less_eq;
+							case OpCode.Upvalue: goto upvalue;
+							case OpCode.Copy: goto copy;
+							case OpCode.Index:
+							case OpCode.IndexN: goto index;
 							default: goto arithmetic;
 						}
 					case OpCode.ForLoop:
@@ -402,7 +520,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							// Leave the iteration's block, as Clean does: closures that captured its
 							// locals keep this iteration's values.
-							if (m_OpenUpvalues != null)
+							if (m_OpenUpvalues != null && m_OpenUpvalues.Index >= basePointer + from)
 								CloseUpvalues(basePointer + from);
 
 							for (int k = from; k <= i.NumVal3; k++)
@@ -445,6 +563,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						break;
 					case OpCode.Upvalue:
+					upvalue:
 						{
 							errorPtr = instructionPtr;
 							ref LuaValue slot = ref stack.PushSlot();
@@ -477,6 +596,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Index:
 					case OpCode.IndexN:
 					case OpCode.IndexL:
+					index:
 						{
 							errorPtr = instructionPtr;
 							int next = instructionPtr;
@@ -2373,6 +2493,265 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			var code = m_RootChunk.Code;
 			return address > 0 && code[address - 1].OpCode == OpCode.Copy && code[address + 1].OpCode == OpCode.Swap;
+		}
+
+		/// <summary>
+		/// The table (or object) of a fused access: a local, an upvalue or the top of the stack.
+		/// </summary>
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		private ref LuaValue FusedTable(Instruction i, int flags, int basePointer)
+		{
+			if ((flags & InstructionFusion.TableLocal) != 0)
+				return ref m_ValueStack.Items[basePointer + i.NumVal];
+
+			if ((flags & InstructionFusion.TableUpvalue) != 0)
+				return ref m_ExecutionStack.Peek().Upvalues[i.NumVal].Slot;
+
+			return ref m_ValueStack.Peek();
+		}
+
+		/// <summary>
+		/// t.x with the load of t, and the store into a local when that takes the value. Returns the next address, or
+		/// -1 with nothing changed when t is no table or a metamethod is involved.
+		/// </summary>
+		private int FusedGetField(Instruction i, int basePointer)
+		{
+			ValueStack stack = m_ValueStack;
+			ref LuaValue source = ref FusedTable(i, i.NumVal3, basePointer);
+
+			if (source.Type != DataType.Table)
+				return -1;
+
+			Table table = (Table)source.Object;
+			FieldCache cache = i.Cache ?? (i.Cache = new FieldCache(i.Name));
+
+			if (i.Target >= 0)
+			{
+				if (!cache.TryGet(table, ref stack.Items[basePointer + i.Target]))
+					return -1;
+
+				if ((i.NumVal3 & (InstructionFusion.TableLocal | InstructionFusion.TableUpvalue)) == 0)
+					stack.RemoveLast();
+			}
+			else if (!cache.TryGet(table, ref stack.PushSlot()))
+			{
+				stack.Count--;
+				return -1;
+			}
+
+			return i.Next;
+		}
+
+		/// <summary>
+		/// t[k] as <see cref="FusedGetField"/> runs t.x; t can also be on the stack, and the element then takes its
+		/// place.
+		/// </summary>
+		private int FusedGetElement(Instruction i, int basePointer)
+		{
+			ValueStack stack = m_ValueStack;
+			ref LuaValue source = ref FusedTable(i, i.NumVal3, basePointer);
+
+			if (source.Type != DataType.Table)
+				return -1;
+
+			Table table = (Table)source.Object;
+			bool popsTable = (i.NumVal3 & (InstructionFusion.TableLocal | InstructionFusion.TableUpvalue)) == 0;
+
+			if (i.Target >= 0)
+			{
+				if (!FusedReadElement(i, table, basePointer, ref stack.Items[basePointer + i.Target]))
+					return -1;
+
+				if (popsTable)
+					stack.RemoveLast();
+			}
+			else if (popsTable)
+			{
+				if (!FusedReadElement(i, table, basePointer, ref source))
+					return -1;
+			}
+			else if (!FusedReadElement(i, table, basePointer, ref stack.PushSlot()))
+			{
+				stack.Count--;
+				return -1;
+			}
+
+			return i.Next;
+		}
+
+		/// <summary>
+		/// t.x or t[k] in a condition, with its operands. Returns the address it goes on at, or -1 as
+		/// <see cref="FusedGetField"/> does.
+		/// </summary>
+		private int FusedTest(Instruction i, int basePointer)
+		{
+			ref LuaValue source = ref FusedTable(i, i.NumVal3, basePointer);
+
+			if (source.Type != DataType.Table)
+				return -1;
+
+			Table table = (Table)source.Object;
+			LuaValue condition = default(LuaValue);
+
+			if (!(i.FusedOpCode == OpCode.GetFieldF ? (i.Cache ?? (i.Cache = new FieldCache(i.Name))).TryGet(table, ref condition)
+				: FusedReadElement(i, table, basePointer, ref condition)))
+				return -1;
+
+			if ((i.NumVal3 & (InstructionFusion.TableLocal | InstructionFusion.TableUpvalue)) == 0)
+				m_ValueStack.RemoveLast();
+
+			return condition.CastToBool() ? i.Next : i.Target;
+		}
+
+		/// <summary>
+		/// Reads the element of a fused access into <paramref name="value"/>; false, with it unchanged, when a
+		/// metamethod could give the value.
+		/// </summary>
+		private bool FusedReadElement(Instruction i, Table table, int basePointer, ref LuaValue value)
+		{
+			LuaValue element;
+
+			if ((i.NumVal3 & InstructionFusion.KeyConst) != 0)
+			{
+				if (table.TryGetArrayValue(i.NumVal2, ref value))
+					return true;
+
+				element = table.RawGetValue(i.NumVal2);
+			}
+			else
+			{
+				ref LuaValue key = ref m_ValueStack.Items[basePointer + i.NumVal2];
+
+				if (key.Type == DataType.Number && table.TryGetArrayValue(key.Number, ref value))
+					return true;
+
+				element = table.RawGetValue(ref key);
+			}
+
+			if (element.Type == DataType.Nil)
+			{
+				if (table.MetaTable != null)
+					return false;
+
+				element = LuaValue.Nil;
+			}
+
+			value = element;
+			return true;
+		}
+
+		/// <summary>
+		/// o:m: pushes the method and the object. Returns the next address, or -1 with nothing changed when the
+		/// field caches do not cover the lookup.
+		/// </summary>
+		private int FusedSelf(Instruction i, int basePointer)
+		{
+			ref LuaValue source = ref FusedTable(i, i.NumVal3, basePointer);
+			FieldCache cache = i.Cache ?? (i.Cache = new FieldCache(i.Name));
+			LuaValue method = default(LuaValue);
+
+			if (source.Type == DataType.UserData)
+			{
+				UserData ud = (UserData)source.Object;
+				CallbackFunction callback = cache.MethodOf(ud);
+
+				if (callback == null)
+				{
+					var descriptor = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
+					callback = descriptor != null ? cache.LookupMethod(descriptor) : null;
+				}
+
+				if (callback == null)
+					return -1;
+
+				method = LuaValue.FromObject(DataType.ClrFunction, callback);
+			}
+			else
+			{
+				Table table = source.Type == DataType.Table ? (Table)source.Object
+					: source.Type == DataType.String ? StringIndexTable() : null;
+
+				if (table == null || cache.Disabled || !cache.TryGet(table, ref method))
+					return -1;
+			}
+
+			LuaValue self = source;
+
+			if ((i.NumVal3 & (InstructionFusion.TableLocal | InstructionFusion.TableUpvalue)) != 0)
+				m_ValueStack.Push(method);
+			else
+				source = method;
+
+			m_ValueStack.Push(self);
+			return i.Next;
+		}
+
+		/// <summary>
+		/// The assignment t.x = v or t[k] = v with its operands; false, with nothing changed, when t is no table, v is
+		/// not one value or a metamethod could take the assignment.
+		/// </summary>
+		private bool FusedSet(Instruction i, int basePointer)
+		{
+			ValueStack stack = m_ValueStack;
+			int flags = i.NumVal3;
+			ref LuaValue source = ref FusedTable(i, flags, basePointer);
+
+			if (source.Type != DataType.Table)
+				return false;
+
+			Table table = (Table)source.Object;
+			LuaValue constant = (flags & InstructionFusion.ValueConst) != 0 ? i.Value.ToLuaValue() : default(LuaValue);
+			ref LuaValue value = ref constant;
+
+			if ((flags & InstructionFusion.ValueConst) == 0)
+				value = ref stack.Items[(flags & InstructionFusion.ValueLocal) != 0 ? basePointer + i.Target : stack.Count - 1];
+
+			if (!value.IsSingle)
+				return false;
+
+			bool noMetatable = table.MetaTable == null;
+
+			if (i.FusedOpCode == OpCode.SetFieldF)
+			{
+				FieldCache cache = i.Cache ?? (i.Cache = new FieldCache(i.Name));
+
+				if (value.Type == DataType.Nil)
+				{
+					if (!noMetatable)
+						return false;
+
+					cache.Add(table, LuaValue.Nil);
+				}
+				else if (!cache.TrySetCached(table, ref value) && !cache.TrySet(table, ref value))
+				{
+					if (!noMetatable)
+						return false;
+
+					cache.Add(table, value);
+				}
+			}
+			else
+			{
+				LuaValue number = LuaValue.FromNumber(i.NumVal2);
+				ref LuaValue key = ref number;
+
+				if ((flags & InstructionFusion.KeyConst) == 0)
+					key = ref stack.Items[basePointer + i.NumVal2];
+
+				if (key.Type != DataType.Number || value.Type == DataType.Nil || !table.TrySetArrayValue(key.Number, ref value))
+				{
+					// Without a metatable there is no __newindex to find for a key without a value.
+					if (!noMetatable)
+						return false;
+
+					table.SetValue(ref key, value);
+				}
+			}
+
+			if ((flags & (InstructionFusion.ValueLocal | InstructionFusion.ValueConst)) == 0)
+				stack.RemoveLast();
+
+			return true;
 		}
 
 		private int ExecIndex(Instruction i, int instructionPtr)

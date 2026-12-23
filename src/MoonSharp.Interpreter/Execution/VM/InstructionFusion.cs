@@ -30,6 +30,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal const int OtherConst = 16;  // with one of the two above: Value is no number (JEq only)
 		internal const int PopShift = 5;     // the number of operands on the stack
 
+		// Where the operands of the other fused instructions are. A table, a key or a value without a flag is on
+		// the stack.
+		internal const int TableLocal = 1;
+		internal const int TableUpvalue = 2;
+		internal const int KeyLocal = 4;
+		internal const int KeyConst = 8;     // the key itself, an integer
+		internal const int ValueLocal = 16;
+		internal const int ValueConst = 32;  // Value
+		internal const int ToBranch = 64;    // a condition takes the result
+
 		/// <summary>
 		/// Fuses the instructions in [from, code.Count).
 		/// </summary>
@@ -37,11 +47,277 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			for (int p = from; p < code.Count; p++)
 			{
-				if (code[p].OpCode == OpCode.Meta)
-					FuseFunctionStart(code, p);
-				else
-					FuseBinary(code, p);
+				switch (code[p].OpCode)
+				{
+					case OpCode.Meta:
+						FuseFunctionStart(code, p);
+						break;
+					case OpCode.Nop:
+					case OpCode.Debug:
+					case OpCode.Clean:
+					case OpCode.Jump:
+						FuseJump(code, p);
+						break;
+					case OpCode.StoreLcl:
+						if (StoreAt(code, p) >= 0)
+							Fuse(code, p, OpCode.MoveF, 0, p + 2, StoreAt(code, p));
+						break;
+					case OpCode.Not:
+						if (Branch(code, p, true) >= 0 && Branch(code, p, false) >= 0)
+							Fuse(code, p, OpCode.TestF, ToBranch, Branch(code, p, true), Branch(code, p, false));
+						break;
+					case OpCode.IndexSet:
+					case OpCode.IndexSetN:
+					case OpCode.IndexSetL:
+						if (OpAt(code, p + 1) == OpCode.Pop && code[p + 1].NumVal == 2)
+							Fuse(code, p, OpCode.SetPopF, 0, p + 2, 0);
+						break;
+					default:
+						if (!FuseTableAccess(code, p) && !FuseBinary(code, p))
+							FuseLoad(code, p);
+						break;
+				}
 			}
+		}
+
+		static void Fuse(List<Instruction> code, int p, OpCode op, int flags, int next, int target)
+		{
+			Instruction i = code[p];
+			i.FusedOpCode = op;
+			i.NumVal3 = flags;
+			i.Next = Follow(code, next);
+			i.Target = target;
+		}
+
+		/// <summary>
+		/// The instruction that execution reaches from <paramref name="q"/>, past jumps and instructions that do
+		/// nothing.
+		/// </summary>
+		static int Follow(List<Instruction> code, int q)
+		{
+			// A loop without a body jumps to itself.
+			for (int steps = 0; steps < 16; steps++)
+			{
+				if (OpAt(code, q) == OpCode.Jump)
+					q = code[q].NumVal;
+				else if (OpAt(code, q) == OpCode.Nop || OpAt(code, q) == OpCode.Debug || (OpAt(code, q) == OpCode.Clean && !ClearsLocals(code[q])))
+					q++;
+				else
+					break;
+			}
+
+			return q;
+		}
+
+		static bool ClearsLocals(Instruction clean)
+		{
+			return clean.NumVal >= 0 && clean.NumVal2 >= clean.NumVal;
+		}
+
+		static void FuseJump(List<Instruction> code, int p)
+		{
+			bool clears = code[p].OpCode == OpCode.Clean && ClearsLocals(code[p]);
+			int next = Follow(code, clears ? p + 1 : p);
+
+			if (next < code.Count && next != p && (!clears || next != p + 1))
+			{
+				code[p].FusedOpCode = clears ? OpCode.CleanF : OpCode.JumpF;
+				code[p].Next = next;
+			}
+		}
+
+		/// <summary>
+		/// Fuses instruction <paramref name="p"/> with what consumes its value at <paramref name="q"/>: a condition,
+		/// an assignment to a local, or nothing that can be fused.
+		/// </summary>
+		static void FuseResult(List<Instruction> code, int p, OpCode op, int flags, int q)
+		{
+			int whenTrue = Branch(code, q, true);
+			int whenFalse = Branch(code, q, false);
+			int store = StoreAt(code, q);
+
+			if (whenTrue >= 0 && whenFalse >= 0)
+				Fuse(code, p, op, flags | ToBranch, whenTrue, Follow(code, whenFalse));
+			else
+				Fuse(code, p, op, flags, store >= 0 ? q + 2 : q, store);
+		}
+
+		/// <summary>
+		/// A local or a constant with what consumes it.
+		/// </summary>
+		static void FuseLoad(List<Instruction> code, int p)
+		{
+			Instruction i = code[p];
+			int store = StoreAt(code, p + 1);
+			OpCode next = OpAt(code, p + 1);
+
+			if (i.OpCode == OpCode.Literal)
+			{
+				int branch = Branch(code, p + 1, i.Value.CastToBool());
+
+				if (store >= 0)
+					Fuse(code, p, OpCode.ConstF, 0, p + 3, store);
+				else if (branch >= 0)
+					Fuse(code, p, OpCode.JumpF, 0, branch, 0);
+			}
+			else if (IsSingleLocal(i))
+			{
+				if (store >= 0)
+					Fuse(code, p, OpCode.MoveF, TableLocal, p + 3, store);
+				else if (Branch(code, p + 1, true) >= 0 && Branch(code, p + 1, false) >= 0)
+					FuseResult(code, p, OpCode.TestF, TableLocal, p + 1);
+				else if (next == OpCode.JtOrPop || next == OpCode.JfOrPop)
+				{
+					Fuse(code, p, OpCode.AndOrF, 0, p + 2, code[p + 1].NumVal);
+					i.NumVal2 = next == OpCode.JtOrPop ? 1 : 0;
+				}
+				else
+					return;
+
+				i.NumVal = i.Symbol.i_Index;
+			}
+		}
+
+		/// <summary>
+		/// t.x, t[k] and o:m() with the loads of t and k, and assignments to t.x and t[k] with those of the value.
+		/// </summary>
+		static bool FuseTableAccess(List<Instruction> code, int p)
+		{
+			Instruction i = code[p];
+			int q = p;
+			int flags = 0;
+			int value = 0;
+
+			// t.x = v and t[k] = v: v, a nil (AssignmentStatement's scratch slot), t, k, the assignment and Pop 2.
+			if (IsSingleLocal(i) && IsNil(code, p + 1))
+			{
+				flags = ValueLocal;
+				value = i.Symbol.i_Index;
+				q++;
+			}
+			else if (i.OpCode == OpCode.Literal && IsNil(code, p + 1))
+			{
+				flags = ValueConst;
+				q++;
+			}
+
+			bool stores = IsNil(code, q);
+
+			if (stores)
+				q++;
+
+			int table = Table(code, ref q, ref flags);
+
+			if (stores && table < 0)
+				return false;
+
+			OpCode op = OpAt(code, q);
+			OpCode fused = OpCode.Invalid;
+			int key = 0;
+
+			if (IsFieldName(code, q))
+			{
+				if (stores ? op == OpCode.IndexSet || op == OpCode.IndexSetN : op == OpCode.Index || op == OpCode.IndexN)
+					fused = stores ? OpCode.SetFieldF : OpCode.GetFieldF;
+			}
+			else if (!stores && op == OpCode.Copy && code[q].NumVal == 0 && OpAt(code, q + 1) == OpCode.IndexN && IsFieldName(code, q + 1)
+				&& OpAt(code, q + 2) == OpCode.Swap)
+			{
+				Fuse(code, p, OpCode.SelfF, flags, q + 3, 0);
+				i.Name = code[q + 1].Value.String;
+
+				if (table >= 0)
+					i.NumVal = table;
+
+				return true;
+			}
+			else
+			{
+				if (op == OpCode.Local && IsSingleLocal(code[q]))
+				{
+					flags |= KeyLocal;
+					key = code[q++].Symbol.i_Index;
+				}
+
+				op = OpAt(code, q);
+
+				if (op == (stores ? OpCode.IndexSet : OpCode.Index))
+				{
+					DynValue constant = code[q].Value;
+
+					if (constant == null && (flags & KeyLocal) != 0)
+					{
+						fused = stores ? OpCode.SetIndexF : OpCode.GetIndexF;
+					}
+					else if (constant != null && (flags & KeyLocal) == 0 && constant.Type == DataType.Number && constant.Number == (int)constant.Number)
+					{
+						fused = stores ? OpCode.SetIndexF : OpCode.GetIndexF;
+						flags |= KeyConst;
+						key = (int)constant.Number;
+					}
+				}
+			}
+
+			if (fused == OpCode.Invalid)
+				return false;
+
+			if (stores)
+			{
+				if (code[q].NumVal != 1 || code[q].NumVal2 != 0 || OpAt(code, q + 1) != OpCode.Pop || code[q + 1].NumVal != 2)
+					return false;
+
+				Fuse(code, p, fused, flags, q + 2, value);
+				i.Next = q + 2; // the address before it is where an error of the assignment is
+			}
+			else
+			{
+				// A field or an element of a table on the stack, alone, is one instruction already.
+				if (p == q && StoreAt(code, q + 1) < 0 && (Branch(code, q + 1, true) < 0 || Branch(code, q + 1, false) < 0))
+					return false;
+
+				FuseResult(code, p, fused, flags, q + 1);
+			}
+
+			if (table >= 0)
+				i.NumVal = table;
+
+			i.NumVal2 = key;
+
+			if (fused == OpCode.GetFieldF || fused == OpCode.SetFieldF)
+				i.Name = code[q].Value.String;
+
+			return true;
+		}
+
+		/// <summary>
+		/// The local slot or the upvalue that <paramref name="q"/> loads, which it then goes past; -1 for anything
+		/// else.
+		/// </summary>
+		static int Table(List<Instruction> code, ref int q, ref int flags)
+		{
+			OpCode op = OpAt(code, q);
+
+			if (op == OpCode.Upvalue || (op == OpCode.Local && IsSingleLocal(code[q])))
+			{
+				// A local before an Index is the key, of a table on the stack.
+				if (op == OpCode.Local && OpAt(code, q + 1) == OpCode.Index && code[q + 1].Value == null)
+					return -1;
+
+				flags |= op == OpCode.Local ? TableLocal : TableUpvalue;
+				return code[q++].Symbol.i_Index;
+			}
+
+			return -1;
+		}
+
+		static bool IsNil(List<Instruction> code, int q)
+		{
+			return OpAt(code, q) == OpCode.Literal && code[q].Value.Type == DataType.Nil;
+		}
+
+		static bool IsFieldName(List<Instruction> code, int q)
+		{
+			return q < code.Count && code[q].Value != null && code[q].Value.Type == DataType.String && code[q].OpCode != OpCode.Literal;
 		}
 
 		static void FuseFunctionStart(List<Instruction> code, int p)
@@ -82,7 +358,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// A comparison that a condition consumes, or arithmetic, with the instructions that load its operands.
 		/// </summary>
-		static void FuseBinary(List<Instruction> code, int p)
+		static bool FuseBinary(List<Instruction> code, int p)
 		{
 			// The operator is up to two loads away. A sequence with more loads replaces more instructions.
 			int loads = 0;
@@ -94,14 +370,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				// Two constants, which the compiler folds, or a constant and a local: 5 - x, 'a' == s.
 				if (code[p + 1].OpCode == OpCode.Literal)
-					return;
+					return false;
 			}
 
 			for (; loads >= 0; loads--)
 			{
 				if (FuseBinary(code, p, loads))
-					return;
+					return true;
 			}
+
+			return false;
 		}
 
 		static bool FuseBinary(List<Instruction> code, int p, int loads)
@@ -183,12 +461,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (constant != null)
 				i.Value = constant.Value;
 
-			i.FusedOpCode = op;
+			Fuse(code, p, op, flags | (isNumber ? 0 : OtherConst) | (stack << PopShift), next, op <= OpCode.JEq ? Follow(code, target) : target);
 			i.NumVal = leftAt;
 			i.NumVal2 = rightAt;
-			i.NumVal3 = flags | (isNumber ? 0 : OtherConst) | (stack << PopShift);
-			i.Next = next;
-			i.Target = target;
 			return true;
 		}
 
@@ -224,6 +499,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 						break;
 					case OpCode.Jf:
 						return value ? q + 1 : code[q].NumVal;
+					case OpCode.JfOrPop: // 'and': a false value stays, and jumps to where the whole condition is consumed
+					case OpCode.JtOrPop:
+						if (value != (code[q].OpCode == OpCode.JtOrPop))
+							return q + 1;
+						q = code[q].NumVal;
+						break;
 					default:
 						return -1;
 				}
@@ -246,6 +527,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		static bool IsLocal(Instruction i)
 		{
 			return i.OpCode == OpCode.Local && i.Symbol.Type == SymbolRefType.Local;
+		}
+
+		/// <summary>
+		/// A local that holds one value: not '...'.
+		/// </summary>
+		static bool IsSingleLocal(Instruction i)
+		{
+			return IsLocal(i) && i.Symbol.i_Name != WellKnownSymbols.VARARGS;
 		}
 
 		static OpCode OpAt(List<Instruction> code, int q)

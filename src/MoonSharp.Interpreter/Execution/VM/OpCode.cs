@@ -85,6 +85,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Fused arithmetic. Target is the local an assignment stores the result in, or -1.
 		AddF, SubF, MulF, DivF, ModF, PowF,
 
+		// Values that a local, a constant or a table gives, with what consumes them. NumVal3 says where the
+		// operands are and whether a condition takes the result (Next when it is true, Target when not); else
+		// Target is the local it is stored in, or -1 for the stack.
+		MoveF,		// local = local (NumVal), or the value on top of the stack
+		ConstF,		// local = Value
+		TestF,		// the condition on local NumVal, or on the top of the stack
+		AndOrF,		// local NumVal in 'and' or 'or': goes to Target with it on the stack when it decides the result
+		GetFieldF,	// table NumVal, field Name
+		GetIndexF,	// table NumVal, key NumVal2
+		SelfF,		// the method Name of object NumVal and the object itself, for a ThisCall
+		SetFieldF,	// table NumVal, field Name, value Target; and the pop of the statement
+		SetIndexF,	// table NumVal, key NumVal2, value Target; and the pop of the statement
+		SetPopF,	// IndexSet, IndexSetN or IndexSetL and the pop of the statement
+
+		// Instructions that do nothing (Nop, Debug, a Clean of no local) and jumps, up to Next.
+		JumpF,
+		CleanF,		// Clean, then a jump to Next
+
 		// Fused Meta, BeginFn and Args: the start of a function that takes no '...'. NumVal3 parameters, Target
 		// locals in all.
 		FunctionF,

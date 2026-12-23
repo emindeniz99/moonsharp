@@ -2430,3 +2430,14 @@ field could not be read and `next` failed on the table.
 
 **After:** it raises "attempt to call a table value", as in Lua. A `__call` that is a table with a `__call` of its
 own still works when a function is at the end; Lua 5.2 does not allow that.
+
+## `ScriptExecutionContext.Call` passes the called value to `__call`
+
+**Before:** when a C# function called a table or userdata with a `__call` metamethod, the metamethod did not get
+that value as its first argument. A value without `__call` raised a `NullReferenceException`.
+
+**After:** the value comes first, then the arguments, as in a call from Lua and in `Script.Call`. A value that
+cannot be called raises "attempt to call a number value" as a `ScriptRuntimeException`.
+
+**Affected:** hosts whose C# functions call script values with `ScriptExecutionContext.Call`, and scripts whose
+`__tostring` is a table with `__call`: a `__call` written for the old arguments sees them one place later.

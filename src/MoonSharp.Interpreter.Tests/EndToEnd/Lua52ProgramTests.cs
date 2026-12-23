@@ -202,5 +202,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local b, c = {}, {} setmetatable(b, { __call = c }) setmetatable(c, { __call = b })
 				put(pcall(function() a() end)) put(pcall(b)) put((pcall(function() return b(1) + 1 end)))", true);
 		}
+
+		// The library's calls of a value with __call looped forever or raised a NullReferenceException.
+		[Test]
+		public void LibraryCall_OfAValueWithCallMetamethod()
+		{
+			Check("called 7|false|false", @"
+				local called = setmetatable({}, { __call = function(self, v) return 'called ' .. v.n end })
+				put(string.format('%s', setmetatable({ n = 7 }, { __tostring = called })))
+				put((pcall(string.format, '%s', setmetatable({}, { __tostring = 5 }))))
+				local loop = {} setmetatable(loop, { __call = loop })
+				put((pcall(string.format, '%s', setmetatable({}, { __tostring = loop }))))");
+		}
 	}
 }

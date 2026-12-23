@@ -157,11 +157,8 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 			{
 				if (m_LastAction == DebuggerAction.ActionType.None && m_StopReason == null)
 				{
-					// The first statement of a script: the client may still be sending its breakpoints.
-					while (m_Connected && !m_Session.IsConfigured)
-						Monitor.Wait(Sync);
-
-					if (m_Connected && !m_Session.StopOnEntry && sourceRef != null && sourceRef.Breakpoint && m_Session.IsBreakpointHit(this, sourceRef))
+					// Without a wait the VM has asked for this breakpoint already, and asking counts as a hit.
+					if (WaitForConfiguration() && m_Connected && !m_Session.StopOnEntry && sourceRef != null && sourceRef.Breakpoint && m_Session.IsBreakpointHit(this, sourceRef))
 						m_StopReason = "breakpoint";
 				}
 
@@ -184,6 +181,22 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 				Error = null;
 				return new DebuggerAction { Action = m_LastAction };
 			}
+		}
+
+		/// <summary>
+		/// Before the first statement of a script: the client may still be sending its breakpoints. True when it was.
+		/// </summary>
+		bool WaitForConfiguration()
+		{
+			bool waited = false;
+
+			while (m_Connected && !m_Session.IsConfigured)
+			{
+				waited = true;
+				Monitor.Wait(Sync);
+			}
+
+			return waited;
 		}
 
 		DebuggerAction.ActionType WaitForResume(string reason)
@@ -245,6 +258,9 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 		{
 			lock (Sync)
 			{
+				if (m_LastAction == DebuggerAction.ActionType.None)
+					WaitForConfiguration();
+
 				if (!m_Connected || !m_Session.IsBreakpointHit(this, sourceRef))
 					return false;
 

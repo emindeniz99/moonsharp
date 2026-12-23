@@ -1112,6 +1112,28 @@ end");
 			client.Ended(run);
 		}
 
+		[Test]
+		public void Dap_ABreakpointOnTheFirstStatementCountsOnce()
+		{
+			// The VM asked for it, and the debugger again to see whether this first stop is one.
+			using var host = new DebuggedHost();
+			using var client = host.Attach(Obj(("stopOnEntry", false)));
+			int thread = 1;
+
+			foreach (JsonObject breakpoint in new[] { Obj(("line", 1), ("logMessage", "logged")), Obj(("line", 1), ("hitCondition", "2")) })
+			{
+				string file = "/work/first" + ++thread + ".lua";
+				DebuggedHost.SetBreakpoints(client, file, breakpoint);
+				var script = new Script();
+				host.Server.AttachToScript(script, "new");
+				client.TakeOutput();
+				client.Ended(DebuggedHost.Run(() => script.DoString("local a = 1\nreturn a", null, file)));
+
+				if (breakpoint["logMessage"] != null)
+					Assert.AreEqual(2, client.TakeOutput().Split("logged").Length, "logged once");
+			}
+		}
+
 		// ---- sources ----------------------------------------------------------------------------------
 
 		[Test]

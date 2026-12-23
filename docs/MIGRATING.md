@@ -2553,3 +2553,14 @@ raised "Cannot load script". The reason went to `Console.WriteLine`, which Unity
 **Affected:** Unity projects that use the package. A project that uses `MoonSharp.Interpreter.dll` still goes through
 reflection. On IL2CPP it needs its own `link.xml` with `UnityEngine.Resources` and `UnityEngine.TextAsset` of the
 assembly `UnityEngine.CoreModule`.
+
+## Unity's Medium and High stripping keep the standard library
+
+**Before:** an IL2CPP player built with Managed Stripping Level Medium or High had empty `string`, `table`, `math` and
+the other library tables, unless the project had its own `link.xml` for MoonSharp. The one in the package was never
+read: Unity looks for `link.xml` under `Assets` only. The default level, Minimal, does not strip the package.
+
+**After:** editor code in the package gives its `link.xml`, and that of the VS Code debugger package, to every build.
+
+**Affected:** projects that build at Medium or High. The player grows by what was missing. The debugger package, when it
+is installed, stays in such a player whole, also when no code uses it: remove the package for a release build.

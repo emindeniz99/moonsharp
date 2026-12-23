@@ -130,6 +130,13 @@ jobs:
           cd .upm-staging/org.moonsharp.debugger.vscode
           npm pack
 
+      - name: Check VSCode debugger UPM tarball
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d)"
+          tar -xzf .upm-staging/org.moonsharp.debugger.vscode/*.tgz -C "$dir"
+          tools/upm/check-package.sh "$dir/package"
+
       - name: Upload UPM tarball artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

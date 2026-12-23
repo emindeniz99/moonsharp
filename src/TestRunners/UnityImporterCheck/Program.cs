@@ -7,12 +7,15 @@ using MoonSharp.Interpreter.Loaders;
 using MoonSharp.Interpreter.Platforms;
 using MoonSharp.UnityImporter;
 using UnityEditor.AssetImporters;
+using UnityEditor.Build;
 using UnityEngine;
+using PackageInfo = UnityEditor.PackageManager.PackageInfo;
 
 namespace MoonSharp.UnityImporterCheck
 {
 	/// <summary>
-	/// Imports .lua files from disk and loads them as a game does. The exit code is the number of failed checks.
+	/// Imports .lua files from disk and loads them as a game does, and asks for the link.xml files as a build
+	/// does. The exit code is the number of failed checks.
 	/// </summary>
 	static class Program
 	{
@@ -26,6 +29,8 @@ namespace MoonSharp.UnityImporterCheck
 				Claims();
 				Loader(dir);
 				Text(dir);
+				LinkXml(new InterpreterLinkXml(), "org.moonsharp.moonsharp", dir);
+				LinkXml(new DebuggerLinkXml(), "org.moonsharp.debugger.vscode", dir);
 			}
 			finally
 			{
@@ -85,6 +90,16 @@ namespace MoonSharp.UnityImporterCheck
 			// A project that kept a .txt copy next to its .lua file has two assets with one name.
 			Resources.Assets.Insert(1, new TextAsset("return 'copy'") { name = "main" });
 			Equal("scripts after two with one name", "main,util", string.Join(",", new UnityAssetsScriptLoader().GetLoadedScripts().OrderBy(n => n)));
+		}
+
+		// Unity passes this path to its linker, which keeps the standard library because of it. Null is skipped.
+		static void LinkXml(IUnityLinkerProcessor processor, string package, string folder)
+		{
+			Equal("link.xml without the package " + package, null, processor.GenerateAdditionalLinkXmlFile(null, null));
+
+			PackageInfo.Installed.Add(package, folder);
+			Equal("link.xml of " + package, Path.Combine(folder, "Runtime", "link.xml"), processor.GenerateAdditionalLinkXmlFile(null, null));
+			PackageInfo.Installed.Clear();
 		}
 
 		static string RunFile(string file, string paths)

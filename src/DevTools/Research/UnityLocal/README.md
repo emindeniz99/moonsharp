@@ -1,17 +1,19 @@
-# Unity's compiler and Unity's Mono without a Unity licence
+# Unity's compiler, linker and Mono without a Unity licence
 
-Two local checks from [register-vm-spike.md](../../../../docs/research/register-vm-spike.md), "How to
+Local checks from [register-vm-spike.md](../../../../docs/research/register-vm-spike.md), "How to
 measure on IL2CPP" ("Checked without Unity"):
 
 | File | What it does |
 |---|---|
 | `unity-compile.sh` | Compiles the Unity test bed (`src/Unity/UnityTestBed`) as Unity does: Unity's own Roslyn (`DotNetSdkRoslyn/csc.dll`), C# 9, `netstandard` 2.1 with Unity's shims, Unity's engine assemblies, editor or player defines, the source generator as an analyzer. Output: `MoonSharp.Interpreter.dll`, `MoonSharp.Interpreter.Tests.dll`, `Assembly-CSharp.dll` (and `Assembly-CSharp-Editor.dll` in editor mode) |
+| `unity-link.sh` | Strips the package with Unity's own linker (`il2cpp/build/deploy/UnityLinker`) at one stripping level and says whether the members that only reflection reaches are left |
 | `mono/` | `bench.exe`: the `workloads-tsv` runner of `src/DevTools/Benchmarks` (the same three files the test bed compiles) as a net48 executable, to run on Unity's Mono |
 | `rounds.sh` | Interleaved rounds of `workloads-tsv` on .NET and Unity's Mono for two builds plus an A/A copy; `src/Unity/UnityTestBed/bench-summary.sh` summarizes the files |
 | `registry-manifest.sh` | Prints a `unityci/editor` image manifest from Docker Hub, to find the layers when no Docker daemon is available |
 
 This does not replace the Unity workflow: it shows the code compiles with each editor's compiler and
-references, and runs on Unity's Mono. It says nothing about IL2CPP code generation, stripping or players.
+references, what stripping removes, and that the code runs on Unity's Mono. It says nothing about IL2CPP code
+generation or players.
 The project is standalone: no solution, test runner or Dockerfile builds it.
 
 ## Inputs
@@ -33,6 +35,12 @@ The project is standalone: no solution, test runner or Dockerfile builds it.
   `curl ... | tar -xz -C /tmp/unity-2021.3 opt/unity/Editor/Data/Managed opt/unity/Editor/Data/NetStandard opt/unity/Editor/Data/DotNetSdkRoslyn`.
   Each version's three folders take about 100 MB; the layer download is several GB. 2022.3 was not
   extracted for the note.
+  `unity-link.sh` needs three more folders of the same layer: `il2cpp`, `MonoBleedingEdge/lib/mono/unityaot-linux` and
+  `PlaybackEngines/LinuxStandaloneSupport`. The linker of 6000.0 runs as it is. The one of 2021.3 carries .NET 5, which
+  needs OpenSSL 1.1. To run it on .NET 8, copy `il2cpp/build/deploy` to `il2cpp/build/deploy8`, delete there every
+  file that the shared framework has too, `*.deps.json`, `libcoreclr.so` and `libhost*.so`, name
+  `Microsoft.NETCore.App` 8.0.0 as the `framework` in `UnityLinker.runtimeconfig.json`, and set
+  `LINKER="dotnet <deploy8>/UnityLinker.dll"`.
 - The staged package and the synced test bed: `tools/upm/stage-local-package.sh` (writes `.upm-staging/`)
   and `src/Unity/UnityTestBed/sync.sh`.
 - Unity's Mono for `bench.exe`: `unity-mono-linux-2026-02-24.3.tar.gz` from

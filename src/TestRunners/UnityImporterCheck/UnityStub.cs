@@ -44,6 +44,50 @@ namespace UnityEngine
 	}
 }
 
+namespace UnityEditor.Build
+{
+	public interface IOrderedCallback
+	{
+		int callbackOrder { get; }
+	}
+
+	public interface IUnityLinkerProcessor : IOrderedCallback
+	{
+		string GenerateAdditionalLinkXmlFile(Reporting.BuildReport report, UnityLinker.UnityLinkerBuildPipelineData data);
+	}
+}
+
+namespace UnityEditor.Build.Reporting
+{
+	public class BuildReport
+	{
+	}
+}
+
+namespace UnityEditor.UnityLinker
+{
+	public class UnityLinkerBuildPipelineData
+	{
+	}
+}
+
+namespace UnityEditor.PackageManager
+{
+	public class PackageInfo
+	{
+		/// <summary>The folders of the installed packages, by name.</summary>
+		public static readonly Dictionary<string, string> Installed = new Dictionary<string, string>();
+
+		public string resolvedPath { get; private set; }
+
+		public static PackageInfo FindForAssetPath(string assetPath)
+		{
+			string[] parts = assetPath.Split('/');
+			return parts[0] == "Packages" && Installed.TryGetValue(parts[1], out string folder) ? new PackageInfo { resolvedPath = folder } : null;
+		}
+	}
+}
+
 namespace UnityEditor.AssetImporters
 {
 	public class AssetImportContext

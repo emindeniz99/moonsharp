@@ -79,13 +79,17 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 					if (args[i].Type == DataType.Number)
 					{
 						if (Eof())
-							return DynValue.Nil;
+						{
+							v = DynValue.Nil;
+						}
+						else
+						{
+							double howmany = args[i].Number;
 
-						double howmany = args[i].Number;
-
-						// Lua 5.2 reads up to (size_t)n characters: a negative count reads the rest of the file.
-						string str = howmany >= 0 && howmany <= int.MaxValue ? ReadBuffer((int)howmany) : ReadToEnd();
-						v = DynValue.NewString(str);
+							// Lua 5.2 reads up to (size_t)n characters: a negative count reads the rest of the file.
+							string str = howmany >= 0 && howmany <= int.MaxValue ? ReadBuffer((int)howmany) : ReadToEnd();
+							v = DynValue.NewString(str);
+						}
 					}
 					else 
 					{
@@ -131,6 +135,10 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 					}
 
 					rets.Add(v);
+
+					// As in Lua, a format that fails ends the read: its nil comes after the values before it.
+					if (v.IsNil())
+						break;
 				}
 
 				return DynValue.NewTuple(rets.ToArray());

@@ -111,6 +111,47 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// What Lua 5.2.4 returns: the content, the formats, each result with a ";" after it, and the rest of the file.
+		static readonly string[] s_ReadsWithSeveralFormats =
+		{
+			"line\n|'*l', 5|line;nil;|", "ab|1, 1, 1, 1|a;b;nil;|", "ab|5, 0, '*a'|ab;nil;|", "|0, '*a'|nil;|", "|'*a', '*l', '*a'|;nil;|",
+			"x\ny|'*n', '*l'|nil;|x\ny", "1 x 2|'*n', '*n', '*n'|1;nil;|x 2", "1 2\n3|'*n', '*n', '*l', '*l'|1;2;;3;|",
+			"a\n\nb\n|'*l', '*l', '*L', '*l'|a;;b\n;nil;|", "a\nb|0, 1, '*l', 0, '*l', 0|;a;;;b;nil;|", "a|'*a', '*a'|a;;|",
+		};
+
+		[Test]
+		public void Read_SeveralFormats_EndAtTheFirstThatFails()
+		{
+			foreach (string line in s_ReadsWithSeveralFormats)
+			{
+				string[] parts = line.Split('|');
+
+				foreach (string read in new[] { "f:read(@)", "(function() io.input(f) return io.read(@) end)()" })
+				{
+					DynValue r = ReadFromFile(parts[0], @"(function(...)
+						local r = ''
+						for i = 1, select('#', ...) do r = r .. tostring((select(i, ...))) .. ';' end
+						return r
+					end)(" + read.Replace("@", parts[1]) + "), f:read('*a')");
+
+					Assert.AreEqual(parts[2] + "|" + parts[3], r.Tuple[0].String + "|" + r.Tuple[1].String, "'" + parts[0] + "' with " + parts[1]);
+				}
+			}
+		}
+
+		[Test]
+		public void Lines_WithSeveralFormats_KeepsTheLastPart()
+		{
+			// Three characters and a count at the end of the file: the last round has only the first value.
+			DynValue r = ReadFromFile("abcde", @"(function()
+				local r = ''
+				for a, b in f:lines(2, 1) do r = r .. a .. '-' .. tostring(b) .. ';' end
+				return r
+			end)(), 0");
+
+			Assert.AreEqual("ab-c;de-nil;", r.Tuple[0].String);
+		}
+
 		/// <summary>
 		/// A platform like browser WebAssembly: asking for stdin throws PlatformNotSupportedException.
 		/// </summary>

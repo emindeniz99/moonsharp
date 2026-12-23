@@ -2377,3 +2377,18 @@ give nil and stay unread, as before; `scanf` reads infinity, nan or the first le
 nil, as `tonumber` does, where Lua 5.2 on Linux gives 0.
 
 **Affected:** scripts that read files with such numbers.
+
+## `file:read` with several formats ends at the first that fails
+
+**Before:** `file:read`, `io.read`, `file:lines` and `io.lines` went on after a format that failed,
+and a count at the end of the file dropped the values read before it.
+
+**After:** as in Lua 5.2, they return the values before the failure and one nil, and read no more:
+
+```lua
+-- a file with the one line "x"
+f:read("*l", 5)    -- before: nil        now: "x", nil
+f:read("*n", "*l") -- before: nil, "x"   now: nil, and "x" is still in the file
+```
+
+**Affected:** scripts that give several formats and use a value after a nil, or count the results.

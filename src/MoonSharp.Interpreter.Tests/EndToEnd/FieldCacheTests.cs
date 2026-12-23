@@ -768,5 +768,125 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(fromSource, s2.Call(s2.LoadStream(ms)).String);
 			}
 		}
+
+		[Test]
+		public void FieldCache_IndexInstructionsAgreeWithRawAccess()
+		{
+			// t[k], t.x and their stores read and replace a live value without the general path, and rawget and
+			// rawset always take it. Every key and value here must give what those give, or go to the
+			// metamethod when the key has no value.
+			string code = @"
+				local log
+				local mt = {
+					__index = function(t, k) return 'index ' .. tostring(k) end,
+					__newindex = function(t, k, v) log = tostring(k) .. '=' .. tostring(v) end }
+				local function new()
+					local t = { 10, 20, nil, 40, 50, x = 'x', y = false }
+					t[5] = nil
+					t[1.5] = 'float' t[-1] = 'minus' t[0] = 'zero' t[2^31] = 'big' t[2^32 + 1] = 'wraps to 1' t['1'] = 'string'
+					t[true] = 'bool'
+					return t
+				end
+				local keys = { 1, 2, 3, 4, 5, 6, 100, 0, -0.0, -1, -2, 1.5, 2.5, 1 + 2^-40, 2^31, -2^31, 2^32 + 1, 2^32 + 2, 2^53,
+					1/0, -1/0, '1', '2', 'x', 'y', 'z', true, false }
+				local values = { 7, 's', false, true, {}, print }
+
+				local function read(t, k, what)
+					local v, raw = t[k], rawget(t, k)
+					if raw == nil and getmetatable(t) then raw = 'index ' .. tostring(k) end
+					if v ~= raw or type(v) ~= type(raw) then error('read ' .. tostring(k) .. ' ' .. what) end
+				end
+				local function write(k, v, meta)
+					local t, u = new(), new()
+					if meta then setmetatable(t, mt) end
+					local had = rawget(t, k) ~= nil
+					log = nil
+					t[k] = v
+					if had or not meta then
+						rawset(u, k, v)
+						if log then error('__newindex for ' .. tostring(k)) end
+					elseif log ~= tostring(k) .. '=' .. tostring(v) then
+						error('no __newindex for ' .. tostring(k))
+					end
+					if #t ~= #u then error('length after ' .. tostring(k)) end
+					local a, b = next(t), next(u)
+					while a ~= nil or b ~= nil do
+						if a ~= b or rawget(t, a) ~= rawget(u, b) then error('order after ' .. tostring(k)) end
+						a, b = next(t, a), next(u, b)
+					end
+				end
+
+				local n = 0
+				for _, meta in ipairs { false, true } do
+					local t = new()
+					if meta then setmetatable(t, mt) end
+					for i = 1, #keys do
+						read(t, keys[i], tostring(meta))
+						for j = 1, #values + 1 do
+							write(keys[i], values[j], meta)
+							n = n + 1
+						end
+					end
+				end
+				if new()[0/0] ~= nil then error('nan') end
+				return n";
+
+			Assert.AreEqual(2 * 28 * 7, Run(code).Number);
+		}
+
+		[Test]
+		public void FieldCache_AStoreTakesOneValueOfACall()
+		{
+			// Only one value is stored in place: of several results the first or the one that belongs to the
+			// assignment's target, and none or nil removes the key.
+			DynValue r = Run(@"
+				local function none() end
+				local function two() return 'a', 'b' end
+				local out = {}
+				local i, j, k = 1, 2, 3
+				-- a stored list of values would count as several, and a stored 'no value' as none
+				local function counts(t)
+					out[#out + 1] = select('#', t[i]) .. select('#', t[j]) .. select('#', t[k])
+						.. select('#', t.x) .. select('#', t.y) .. select('#', t.z)
+				end
+				for round = 1, 2 do
+					local t = { 1, 2, 3, x = 1, y = 2, z = 3 }
+					t[i] = two()
+					t[j], t[k] = two()
+					t.x = two()
+					t.y, t.z = two()
+					out[#out + 1] = t[i] .. t[j] .. t[k] .. t.x .. t.y .. t.z
+					counts(t)
+					t[k] = none()
+					t.x = none()
+					t[j], t[i] = 'c'
+					t.y, t.z = 'd'
+					out[#out + 1] = tostring(t[i]) .. t[j] .. tostring(t[k]) .. tostring(t.x) .. t.y .. tostring(t.z)
+					counts(t)
+					local keys = 0
+					for _ in pairs(t) do keys = keys + 1 end
+					out[#out + 1] = keys
+				end
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual("aabaab 111111 nilcnilnildnil 111111 2 aabaab 111111 nilcnilnildnil 111111 2", r.String);
+		}
+
+		[Test]
+		public void FieldCache_AStoreOverAValueChecksTheOwner()
+		{
+			// A table without an owner is shared between scripts, so it may not get a table of one of them.
+			Script s = new Script();
+			s.Globals["t"] = DynValue.NewPrimeTable();
+			s.DoString("k = 1 t.x = 1 t[k] = 1 function field(v) t.x = v end function element(v) t[k] = v end field(2) element(2)");
+
+			foreach (string f in new[] { "field", "element" })
+			{
+				ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString(f + "({})"));
+				Assert.AreEqual("Attempt to perform operations with a script private resource on a shared resource.", ex.Message);
+			}
+
+			AssertValues(s.DoString("return t.x, t[1]"), 2, 2);
+		}
 	}
 }

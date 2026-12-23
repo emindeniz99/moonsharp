@@ -37,15 +37,30 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Count = head + 1;
 		}
 
+		/// <summary>
+		/// Adds a slot and returns it. It holds the remains of a popped value: the caller writes all of it.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public ref LuaValue PushSlot()
+		{
+			int head = Count;
+
+			if (head == Items.Length)
+				Grow(head + 1);
+
+			Count = head + 1;
+			return ref Items[head];
+		}
+
 		public void Push(DynValue item)
 		{
 			Push(item.ToLuaValue());
 		}
 
 		/// <summary>
-		/// Adds <paramref name="size"/> slots holding <paramref name="value"/>.
+		/// Adds <paramref name="size"/> undeclared slots, the locals of a function.
 		/// </summary>
-		public void Expand(int size, LuaValue value)
+		public void PushUndeclared(int size)
 		{
 			int head = Count;
 
@@ -55,7 +70,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			LuaValue[] items = Items;
 
 			for (int i = head; i < head + size; i++)
-				items[i] = value;
+				items[i].SetUndeclared();
 
 			Count = head + size;
 		}
@@ -81,9 +96,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public LuaValue Pop()
 		{
-			int top = --Count;
-			LuaValue v = Items[top];
-			Items[top] = default(LuaValue);
+			ref LuaValue slot = ref Items[--Count];
+			LuaValue v = slot;
+			slot.Object = null;
 			return v;
 		}
 
@@ -92,9 +107,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int oldTop = Count;
 			int newTop = oldTop - cnt;
 
+			LuaValue[] items = Items;
+
 			// Cleared so the stack does not keep popped objects alive.
 			for (int i = newTop; i < oldTop; i++)
-				Items[i] = default(LuaValue);
+				items[i].Object = null;
 
 			Count = newTop;
 		}

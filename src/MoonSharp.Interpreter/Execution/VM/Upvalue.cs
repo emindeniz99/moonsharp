@@ -53,6 +53,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 			get { return m_Index; }
 		}
 
+		/// <summary>
+		/// The variable itself: valid until the next push on the value stack.
+		/// </summary>
+		internal ref LuaValue Slot
+		{
+			get
+			{
+				if (m_Stack != null)
+					return ref m_Stack.Items[m_Index];
+
+				return ref m_Value;
+			}
+		}
+
 		internal LuaValue Get()
 		{
 			return m_Stack != null ? m_Stack.Items[m_Index] : m_Value;

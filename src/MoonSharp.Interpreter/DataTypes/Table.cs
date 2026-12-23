@@ -140,34 +140,79 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// The value of entry <paramref name="entry"/>: nil when its key is dead or was removed.
 		/// </summary>
-		internal LuaValue EntryValue(int entry)
+		internal ref LuaValue EntryValue(int entry)
 		{
-			return m_Entries[entry].Value;
+			return ref m_Entries[entry].Value;
 		}
 
 		/// <summary>
-		/// True when entry <paramref name="entry"/> exists and holds string key <paramref name="key"/>, live or
-		/// dead; <paramref name="value"/> is its value then (nil when dead). An entry index found in one table
-		/// can be tried on any other: tables that got the same keys in the same order agree on it.
+		/// Reads entry <paramref name="entry"/> into <paramref name="value"/> when it exists and holds string key
+		/// <paramref name="key"/> with a value (not nil); else false, with <paramref name="value"/> unchanged.
+		/// An entry index found in one table can be tried on any other: tables that got the same keys in the same
+		/// order agree on it.
 		/// </summary>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
-		internal bool TryGetEntry(int entry, string key, out LuaValue value)
+		internal bool TryGetEntry(int entry, string key, ref LuaValue value)
 		{
 			Entry[] entries = m_Entries;
 
-			if (entries != null && (uint)entry < (uint)entries.Length)
-			{
-				object k = entries[entry].Key.Object;
+			if (entries == null || (uint)entry >= (uint)entries.Length)
+				return false;
 
-				if (object.ReferenceEquals(k, key) || (entries[entry].Key.Type == DataType.String && string.Equals((string)k, key)))
-				{
-					value = entries[entry].Value;
-					return true;
-				}
-			}
+			ref Entry e = ref entries[entry];
 
-			value = default(LuaValue);
-			return false;
+			if (e.Value.Type == DataType.Nil || !(object.ReferenceEquals(e.Key.Object, key)
+				|| (e.Key.Type == DataType.String && string.Equals((string)e.Key.Object, key))))
+				return false;
+
+			// Field by field: assigning the struct makes t.x 5 to 13% slower on .NET 8.
+			value.Object = e.Value.Object;
+			value.Number = e.Value.Number;
+			value.Type = e.Value.Type;
+			return true;
+		}
+
+		/// <summary>
+		/// Reads the value of number key <paramref name="key"/> into <paramref name="value"/> when it is in the array
+		/// part and not nil; else false, with <paramref name="value"/> unchanged.
+		/// </summary>
+		internal bool TryGetArrayValue(double key, ref LuaValue value)
+		{
+			LuaValue[] arr = m_Array;
+			int k = (int)key;
+
+			if (arr == null || k != key || (uint)(k - 1) >= (uint)arr.Length)
+				return false;
+
+			ref LuaValue slot = ref arr[k - 1];
+
+			if (slot.Type == DataType.Nil)
+				return false;
+
+			value = slot;
+			return true;
+		}
+
+		/// <summary>
+		/// Replaces the value of number key <paramref name="key"/> with <paramref name="value"/> (not nil) when it is in
+		/// the array part and not nil; else false.
+		/// </summary>
+		internal bool TrySetArrayValue(double key, ref LuaValue value)
+		{
+			LuaValue[] arr = m_Array;
+			int k = (int)key;
+
+			if (arr == null || k != key || (uint)(k - 1) >= (uint)arr.Length)
+				return false;
+
+			ref LuaValue slot = ref arr[k - 1];
+
+			if (slot.Type == DataType.Nil)
+				return false;
+
+			CheckOwnership(ref value);
+			slot = value;
+			return true;
 		}
 
 		/// <summary>
@@ -179,19 +224,18 @@ namespace MoonSharp.Interpreter
 		{
 			Entry[] entries = m_Entries;
 
-			if (entries != null && (uint)entry < (uint)entries.Length && entries[entry].Value.Type != DataType.Nil)
-			{
-				object k = entries[entry].Key.Object;
+			if (entries == null || (uint)entry >= (uint)entries.Length)
+				return false;
 
-				if (object.ReferenceEquals(k, key) || (entries[entry].Key.Type == DataType.String && string.Equals((string)k, key)))
-				{
-					CheckOwnership(ref value);
-					entries[entry].Value = value;
-					return true;
-				}
-			}
+			ref Entry e = ref entries[entry];
 
-			return false;
+			if (e.Value.Type == DataType.Nil || !(object.ReferenceEquals(e.Key.Object, key)
+				|| (e.Key.Type == DataType.String && string.Equals((string)e.Key.Object, key))))
+				return false;
+
+			CheckOwnership(ref value);
+			e.Value = value;
+			return true;
 		}
 
 		/// <summary>

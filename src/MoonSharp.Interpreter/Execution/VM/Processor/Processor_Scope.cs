@@ -17,8 +17,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (m_OpenUpvalues != null)
 					CloseUpvalues(basePointer + from);
 
+				LuaValue[] items = m_ValueStack.Items;
+
 				for (int k = from; k <= to; k++)
-					m_ValueStack[basePointer + k] = LuaValue.Undeclared;
+					items[basePointer + k].SetUndeclared();
 			}
 		}
 

@@ -1,4 +1,6 @@
 ﻿using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.Serialization;
 using MoonSharp.Interpreter.Debugging;
 using NUnit.Framework;
 
@@ -134,6 +136,124 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(5071, AutoYieldCycles(1));
 			Assert.AreEqual(724, AutoYieldCycles(7));
 			Assert.AreEqual(50, AutoYieldCycles(100));
+		}
+
+		[Test]
+		public void ProcessorLoop_OneValueIsTakenFromTheResultsOfACall()
+		{
+			// A single value is copied as it is; no result is nil, and of several results the first counts.
+			DynValue r = new Script().DoString(@"
+				local function none() end
+				local function two() return 'a', 'b' end
+				local function falseFirst() return false, true end
+				local function kind(x) return type(x) end
+				local function count(x) return select('#', x) end
+				local function truth(f) if f() then return 'yes' end return 'no' end
+
+				local a, b = none(), two()
+				local c = none()
+				local out = { type(a), b, type(c) }
+				a = two() b = none()
+				out[#out + 1] = a
+				out[#out + 1] = type(b)
+				out[#out + 1] = kind(none())
+				out[#out + 1] = kind(two())
+				out[#out + 1] = count(none()) .. count(none(), 1) .. count(two(), 1) .. count(two())
+				out[#out + 1] = truth(none) .. truth(two) .. truth(falseFirst)
+				out[#out + 1] = tostring(not none()) .. tostring(not two()) .. tostring(not falseFirst())
+				out[#out + 1] = tostring(none() or 'or') .. tostring(two() and 'and') .. tostring(falseFirst() or 'or')
+				while falseFirst() do error('a list of results is not its first one') end
+				repeat until two()
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual("nil a nil a nil nil string 1111 noyesno truefalsetrue orandor", r.String);
+		}
+
+		[Test]
+		public void ProcessorLoop_LeavesNoObjectInAFreeSlot()
+		{
+			// A slot is not always wiped when its value goes, so the object in it must be: the stack would keep
+			// it alive. The same holds for a slot that changes from an object to a number.
+			Script s = new Script();
+			int checks = 0;
+
+			s.Globals["check"] = (System.Action)(() =>
+			{
+				checks++;
+				CheckValueStack(s);
+			});
+
+			s.DoString(@"
+				local function deep(n, t) if n == 0 then check() return t end return (deep(n - 1, { t })) end
+				local t = { x = {}, 'a', {} }
+				for i = 1, 3 do
+					local v = { i }
+					v = i
+					v = v + 1
+					local w, u = t.x, t[2]
+					w = 'a' .. i < 'b'
+					u = not u
+					t.x = { deep(i * 20, v) }
+					t[2] = { v }
+					if t.x and t[1] == 'a' then check() end
+				end
+				pcall(function() local e = {} error(e) end)
+				check()");
+
+			CheckValueStack(s);
+			Assert.AreEqual(7, checks);
+		}
+
+		static void CheckValueStack(Script script)
+		{
+			object stack = Field(Field(script, "m_MainProcessor"), "m_ValueStack");
+			System.Array items = (System.Array)Field(stack, "Items");
+			int count = (int)Field(stack, "Count");
+
+			for (int i = 0; i < items.Length; i++)
+			{
+				object item = items.GetValue(i);
+
+				if (i >= count || (DataType)Field(item, "Type") == DataType.Number)
+					Assert.IsNull(Field(item, "Object"), "slot " + i + " of " + count);
+			}
+		}
+
+		static object Field(object o, string name)
+		{
+			return o.GetType().GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).GetValue(o);
+		}
+
+		[Test]
+		public void ProcessorLoop_ClearResetsEveryFieldOfACallFrame()
+		{
+			// CallStackItem.Clear lists the fields, so a field added later must be added there too.
+			System.Type type = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.CallStackItem", true);
+			object frame = System.Activator.CreateInstance(type);
+			FieldInfo[] fields = type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+			Assert.IsTrue(fields.Length > 0);
+
+			foreach (FieldInfo f in fields)
+			{
+				object value;
+
+				if (f.FieldType.IsEnum)
+					value = System.Enum.ToObject(f.FieldType, 1);
+				else if (f.FieldType.IsValueType)
+					value = System.Convert.ChangeType(1, f.FieldType);
+				else if (f.FieldType.IsArray)
+					value = System.Array.CreateInstance(f.FieldType.GetElementType(), 1);
+				else
+					value = FormatterServices.GetUninitializedObject(f.FieldType);
+
+				f.SetValue(frame, value);
+			}
+
+			type.GetMethod("Clear").Invoke(frame, null);
+			object fresh = System.Activator.CreateInstance(type);
+
+			foreach (FieldInfo f in fields)
+				Assert.AreEqual(f.GetValue(fresh), f.GetValue(frame), f.Name);
 		}
 	}
 }

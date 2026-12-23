@@ -69,7 +69,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		public void RemoveLast()
 		{
-			m_Items[--m_Count] = default(CallStackItem);
+			m_Items[--m_Count].Clear();
 		}
 
 		public void CropAtCount(int count)

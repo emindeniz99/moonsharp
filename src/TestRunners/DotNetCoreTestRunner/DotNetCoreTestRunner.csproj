@@ -26,6 +26,8 @@
         <TrimmerRootAssembly Include="MoonSharp.Interpreter.Tests" />
         <TrimmerRootAssembly Include="DotNetCoreTestRunner" />
         <TrimmerRootAssembly Include="nunit.framework" />
+        <!-- The private fields that two tests read by name. -->
+        <TrimmerRootDescriptor Include="nativeaot-descriptors.xml" />
     </ItemGroup>
 
     <ItemGroup>

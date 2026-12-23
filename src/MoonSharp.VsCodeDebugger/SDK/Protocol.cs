@@ -237,7 +237,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 				else
 				{
 					string s = _rawData.GetString(Encoding);
-					var idx = s.IndexOf(TWO_CRLF);
+					var idx = s.IndexOf(TWO_CRLF, StringComparison.Ordinal);
 					if (idx != -1)
 					{
 						// The one header field of the protocol comes first. An HTTP request has it too, further

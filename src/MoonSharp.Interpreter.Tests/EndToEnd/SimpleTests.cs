@@ -171,6 +171,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 
 		[Test]
+		public void UnicodeEscape_BadCodePointIsASyntaxError()
+		{
+			// These reached the host as a FormatException or an ArgumentOutOfRangeException.
+			foreach (string codePoint in new[] { "", "zz", " 41", "110000", "ffffffff" })
+			{
+				SyntaxErrorException ex = Assert.Throws<SyntaxErrorException>(() => new Script().DoString("return '\\u{" + codePoint + "}'"));
+				StringAssert.Contains("invalid unicode code point near '\\u{" + codePoint + "}'", ex.Message);
+			}
+
+			// Without the closing brace the digits were read as a decimal escape.
+			foreach (string code in new[] { "return '\\u{41'", "return '\\u{ 4'", "return '\\u{'", "return '\\u'" })
+				StringAssert.Contains("unfinished string", Assert.Throws<SyntaxErrorException>(() => new Script().DoString(code)).Message);
+		}
+
+		[Test]
+		public void UnicodeEscape_SurrogatesAndTheLastCodePoint()
+		{
+			Assert.AreEqual("\ud83d\ude00\U0010ffff\ud800", new Script().DoString("return '\\u{d83d}\\u{de00}\\u{10ffff}\\u{d800}'").String);
+		}
+
+		[Test]
 		public void UnicodeEscapeLua53Style()
 		{
 			string script = @"

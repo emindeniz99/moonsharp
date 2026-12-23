@@ -2601,3 +2601,14 @@ syntax levels") and `json` ("json nesting exceeds 200 levels") ask the same ques
 before.
 
 **Affected:** nobody who did not come near the end of the stack.
+
+## A `\u{...}` escape without a code point
+
+**Before:** `"\u{}"`, `"\u{zz}"`, `"\u{110000}"` and `"\u{d800}"` raised a `FormatException` or an
+`ArgumentOutOfRangeException`, also in `load`, and `"\u{41"` without the brace was the character with the decimal
+number 41.
+
+**After:** syntax errors, except the surrogates `\u{d800}` to `\u{dfff}`, which give that UTF-16 character as in
+`json.parse`.
+
+**Affected:** nobody whose script compiled, apart from a string that ended inside such an escape.

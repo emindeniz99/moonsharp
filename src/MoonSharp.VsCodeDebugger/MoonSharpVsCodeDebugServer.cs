@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -14,6 +15,9 @@ namespace MoonSharp.VsCodeDebugger
 	/// </summary>
 	public class MoonSharpVsCodeDebugServer : IDisposable
 	{
+		// A client that reads nothing for this long is dropped: until then, a script that sends it something waits.
+		const int SEND_TIMEOUT = 10000;
+
 		readonly int m_Port;
 		readonly object m_Lock = new object();
 		readonly List<AsyncDebugger> m_PendingDebuggerList = new List<AsyncDebugger>();
@@ -227,7 +231,13 @@ namespace MoonSharp.VsCodeDebugger
 		{
 			lock (m_Lock)
 			{
-				m_Session?.Terminate();
+				if (m_Session?.Terminate(1000) == false)
+				{
+					// A script waits for a client that does not read. Without the client it goes on.
+					CloseClient();
+					m_Session.Terminate(System.Threading.Timeout.Infinite);
+				}
+
 				m_Session = null;
 				CloseClient();
 				m_Listener?.Stop();
@@ -289,48 +299,61 @@ namespace MoonSharp.VsCodeDebugger
 				while (true)
 				{
 					Socket clientSocket = listener.AcceptSocket();
-					Log("[{0}] : Accepted connection from client {1}", port, clientSocket.RemoteEndPoint);
 
-					// A client that restarts connects again as soon as its disconnect request is answered.
-					if (session.StopRequested)
+					try
 					{
-						clientThread?.Join();
-					}
+						Log("[{0}] : Accepted connection from client {1}", port, clientSocket.RemoteEndPoint);
 
-					if (session.ClientConnected)
-					{
-						Log("[{0}] : Rejecting connection because a debug client is already connected", port);
-						Close(clientSocket);
-						continue;
-					}
-
-					lock (m_Lock)
-					{
-						if (m_Session != session)
+						// A client that restarts connects again as soon as its disconnect request is answered.
+						if (session.StopRequested)
 						{
+							clientThread?.Join();
+						}
+
+						if (session.ClientConnected)
+						{
+							Log("[{0}] : Rejecting connection because a debug client is already connected", port);
 							Close(clientSocket);
-							return;
+							continue;
 						}
 
-						m_Client = clientSocket;
-						clientSocket.NoDelay = true; // a response and the event after it are two small packets
-						session.Connect(new NetworkStream(clientSocket));
+						var stream = new NetworkStream(clientSocket, true);
+
+						lock (m_Lock)
+						{
+							if (m_Session != session)
+							{
+								Close(clientSocket);
+								return;
+							}
+
+							m_Client = clientSocket;
+							clientSocket.NoDelay = true; // a response and the event after it are two small packets
+							clientSocket.SendTimeout = SEND_TIMEOUT;
+							session.Connect(stream);
+						}
+
+						clientThread = SpawnThread("VsCodeDebugSession_" + port, () =>
+						{
+							try
+							{
+								session.ProcessLoop(stream);
+							}
+							catch (Exception ex)
+							{
+								Log("[{0}] : Error : {1}", port, ex.Message);
+							}
+
+							Close(clientSocket);
+							Log("[{0}] : Client connection closed", port);
+						});
 					}
-
-					clientThread = SpawnThread("VsCodeDebugSession_" + port, () =>
+					catch (Exception ex) when (ex is SocketException || ex is IOException)
 					{
-						try
-						{
-							session.ProcessLoop(new NetworkStream(clientSocket));
-						}
-						catch (Exception ex)
-						{
-							Log("[{0}] : Error : {1}", port, ex.Message);
-						}
-
+						// This client has gone already: Mono raises for the address of its socket.
+						Log("[{0}] : Client connection failed : {1}", port, ex.Message);
 						Close(clientSocket);
-						Log("[{0}] : Client connection closed", port);
-					});
+					}
 				}
 			}
 			catch (SocketException)
@@ -376,6 +399,10 @@ namespace MoonSharp.VsCodeDebugger
 			catch (SocketException)
 			{
 				// ignore
+			}
+			catch (ObjectDisposedException)
+			{
+				// closed when a message could not be sent
 			}
 			finally
 			{

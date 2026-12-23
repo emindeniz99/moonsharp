@@ -1,0 +1,120 @@
+diff --git a/src/MoonSharp.Interpreter/Tree/Expressions/IndexExpression.cs b/src/MoonSharp.Interpreter/Tree/Expressions/IndexExpression.cs
+index 35fffd9..e75207b 100644
+--- a/src/MoonSharp.Interpreter/Tree/Expressions/IndexExpression.cs
++++ b/src/MoonSharp.Interpreter/Tree/Expressions/IndexExpression.cs
+@@ -59,6 +59,21 @@ namespace MoonSharp.Interpreter.Tree.Expressions
+ 			bc.SetLuaLine(bc.GetLastInstruction(), m_Line);
+ 		}
+ 
++		/// <summary>
++		/// Whether the table and the key are locals or constants. Lua reads a local in its register, when the
++		/// value is stored, not before.
++		/// </summary>
++		internal bool IsTargetOfLocals
++		{
++			get { return IsLocal(m_BaseExp) && (m_Name != null || m_IndexExp.IsConstant || IsLocal(m_IndexExp)); }
++		}
++
++		private static bool IsLocal(Expression e)
++		{
++			SymbolRefExpression symbol = e as SymbolRefExpression;
++			return symbol != null && symbol.IsLocal;
++		}
++
+ 		public void CompileAssignment(ByteCode bc, int stackofs, int tupleidx)
+ 		{
+ 			CompileTarget(bc);
+diff --git a/src/MoonSharp.Interpreter/Tree/Expressions/SymbolRefExpression.cs b/src/MoonSharp.Interpreter/Tree/Expressions/SymbolRefExpression.cs
+index d03a267..0eb791e 100644
+--- a/src/MoonSharp.Interpreter/Tree/Expressions/SymbolRefExpression.cs
++++ b/src/MoonSharp.Interpreter/Tree/Expressions/SymbolRefExpression.cs
+@@ -46,6 +46,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
+ 		/// <summary>True for '...', which gives every vararg.</summary>
+ 		internal bool IsVarArgs { get; private set; }
+ 
++		internal bool IsLocal
++		{
++			get { return m_Ref != null && m_Ref.Type == SymbolRefType.Local; }
++		}
++
+ 		public override void Compile(Execution.VM.ByteCode bc)
+ 		{
+ 			bc.Emit_Load(m_Ref);
+diff --git a/src/MoonSharp.Interpreter/Tree/Statement.cs b/src/MoonSharp.Interpreter/Tree/Statement.cs
+index 1ccadec..aa73ff9 100644
+--- a/src/MoonSharp.Interpreter/Tree/Statement.cs
++++ b/src/MoonSharp.Interpreter/Tree/Statement.cs
+@@ -53,13 +53,14 @@ namespace MoonSharp.Interpreter.Tree
+ 				default:
+ 					{
+ 						Token l = lcontext.Lexer.Current;
++						int callsBefore = lcontext.CallCount;
+ 						Expression exp = Expression.PrimaryExp(lcontext);
+ 						FunctionCallExpression fnexp = exp as FunctionCallExpression;
+ 
+ 						if (fnexp != null)
+ 							return new FunctionCallStatement(lcontext, fnexp);
+ 						else
+-							return new AssignmentStatement(lcontext, exp, l);
++							return new AssignmentStatement(lcontext, exp, l, callsBefore);
+ 					}
+ 			}
+ 		}
+diff --git a/src/MoonSharp.Interpreter/Tree/Statements/AssignmentStatement.cs b/src/MoonSharp.Interpreter/Tree/Statements/AssignmentStatement.cs
+index d54b7a3..c2e5557 100644
+--- a/src/MoonSharp.Interpreter/Tree/Statements/AssignmentStatement.cs
++++ b/src/MoonSharp.Interpreter/Tree/Statements/AssignmentStatement.cs
+@@ -13,6 +13,11 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 		List<Expression> m_RValues;
+ 		SourceRef m_Ref;
+ 
++		// One indexed target whose table or key a call could change or see (t[n] = f(), f().x = g()): it is
++		// evaluated before the value, as in Lua. The other single assignments evaluate the value first, which
++		// takes fewer instructions and gives the same result.
++		bool m_TargetFirst;
++
+ 
+ 		public AssignmentStatement(ScriptLoadingContext lcontext, Token startToken)
+ 			: base(lcontext)
+@@ -58,7 +63,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 		}
+ 
+ 
+-		public AssignmentStatement(ScriptLoadingContext lcontext, Expression firstExpression, Token first)
++		public AssignmentStatement(ScriptLoadingContext lcontext, Expression firstExpression, Token first, int callsBefore)
+ 			: base(lcontext)
+ 		{
+ 			m_LValues.Add(CheckVar(lcontext, firstExpression));
+@@ -72,8 +77,14 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 
+ 			CheckTokenType(lcontext, TokenType.Op_Assignment);
+ 
++			int callsBeforeValues = lcontext.CallCount;
+ 			m_RValues = Expression.ExprList(lcontext);
+ 
++			IndexExpression target = m_LValues.Count == 1 ? m_LValues[0] as IndexExpression : null;
++			m_TargetFirst = target != null
++				&& ((callsBeforeValues != callsBefore && !m_RValues[0].IsConstant)
++					|| (lcontext.CallCount != callsBeforeValues && !target.IsTargetOfLocals));
++
+ 			Token last = lcontext.Lexer.Current;
+ 			m_Ref = first.GetSourceRefUpTo(last);
+ 			lcontext.Source.Refs.Add(m_Ref);
+@@ -95,7 +106,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 		{
+ 			using (bc.EnterSource(m_Ref))
+ 			{
+-				if (m_LValues.Count > 1)
++				if (m_LValues.Count > 1 || m_TargetFirst)
+ 				{
+ 					CompileMultiple(bc);
+ 					return;
+@@ -139,7 +150,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 		}
+ 
+ 		/// <summary>
+-		/// Several targets. Lua 5.2 (3.3.3): "The assignment statement first evaluates all its expressions and only
++		/// Several targets, or one with m_TargetFirst. Lua 5.2 (3.3.3): "The assignment statement first evaluates all its expressions and only
+ 		/// then are the assignments performed", so in i, t[i] = i + 1, v the key is the old i. As in reference Lua,
+ 		/// the tables and keys of the targets are evaluated first, left to right, then the values, and the stores
+ 		/// run from the last target to the first (a, a = 1, 2 leaves 1).

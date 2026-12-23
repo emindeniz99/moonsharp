@@ -840,11 +840,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int first = m_ValueStack.Count - count;
 			DynValue[] values;
 
-			// The last expression is a call that returned nothing (return 1, f()): it adds no value.
+			// The last expression is a call that returned nothing (return 1, f()): it adds no value, and the
+			// expression before it still gives one (return g(), f()).
 			if (count > 0 && m_ValueStack[first + count - 1].Type == DataType.Void)
 			{
 				m_ValueStack.RemoveLast();
 				count--;
+
+				if (count > 0)
+					m_ValueStack.Peek() = ParameterValue(m_ValueStack.Peek());
 			}
 
 			LuaValue last = count > 0 ? m_ValueStack.Peek() : LuaValue.Nil;
@@ -857,7 +861,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				values = new DynValue[count - 1 + extra];
 
 				for (int k = 0; k < count - 1; k++)
-					values[k] = m_ValueStack[first + k].ToScalar().ToDynValue();
+					values[k] = ParameterValue(m_ValueStack[first + k]).ToDynValue();
 
 				for (int k = 0; k < extra; k++)
 					values[count - 1 + k] = varArgs.VarArg(last.Number, k).ToDynValue();
@@ -868,7 +872,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				DynValue[] items = new DynValue[count];
 
 				for (int k = 0; k < count; k++)
-					items[k] = m_ValueStack[first + k].ToDynValue();
+					items[k] = (k < count - 1 ? ParameterValue(m_ValueStack[first + k]) : last).ToDynValue();
 
 				values = Internal_AdjustTuple(items);
 			}
@@ -877,7 +881,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				values = new DynValue[count];
 
 				for (int k = 0; k < count; k++)
-					values[k] = m_ValueStack[first + k].ToScalar().ToDynValue();
+					values[k] = ParameterValue(m_ValueStack[first + k]).ToDynValue();
 			}
 
 			m_ValueStack.RemoveLast(count);
@@ -1398,7 +1402,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// fallback to __call metamethod
 			var m = GetMetamethod(fn, "__call", MetaCall);
 
-			if (m != null && m.IsNotNil())
+			if (m != null && m.IsNotNil() && !IsCallLoop(m))
 			{
 				LuaValue[] tmp = new LuaValue[argsCount + 1];
 				for (int i = 0; i < argsCount + 1; i++)
@@ -1424,6 +1428,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			throw NamedTypeError("call", fn.Type, instructionPtr - 1, call.NumVal)
 				?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, string.IsNullOrEmpty(call.Name) ? null : call.Name);
+		}
+
+		/// <summary>
+		/// Whether a __call metamethod leads to no function because the __call of its tables is a loop.
+		/// </summary>
+		private bool IsCallLoop(DynValue metamethod)
+		{
+			for (int i = 0; i < MaxIndexLoop; i++)
+			{
+				if (metamethod == null || metamethod.Type == DataType.Function || metamethod.Type == DataType.ClrFunction)
+					return false;
+
+				metamethod = GetMetamethod(metamethod, "__call");
+			}
+
+			return true;
 		}
 
 		// The handlers of the frame that xpcall last protected on this processor, and the message handler
@@ -2083,7 +2103,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				for (int k = 0; k < ValueStack.VarArgsCount(val.Number); k++)
 					((Table)tbl.Object).InitNextArrayKeys(varArgs.VarArg(val.Number, k), true);
 			}
-			else
+			else if (i.NumVal == 0 || val.Type != DataType.Void) // a last f() that returned nothing adds nothing
 			{
 				((Table)tbl.Object).InitNextArrayKeys(val, i.NumVal != 0);
 			}
@@ -2096,7 +2116,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			// stack: tbl - key - val
 			LuaValue val = m_ValueStack.Pop();
-			LuaValue key = m_ValueStack.Pop();
+			LuaValue key = m_ValueStack.Pop().ToScalar(); // [f()] is the first value f returned
 			LuaValue tbl = m_ValueStack.Peek();
 
 			if (tbl.Type != DataType.Table)
@@ -2316,7 +2336,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (strings != null && fieldCache.TryGet(strings, ref top))
 						return instructionPtr;
-					}
+				}
 
 				// A method called on a userdata (obj:Method()).
 				if (top.Type == DataType.UserData)

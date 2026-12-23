@@ -21,6 +21,9 @@ namespace MoonSharp.Interpreter.Execution
 		// that leaves loops pops the difference (GotoStatement).
 		public int LoopStackValues;
 
+		// Calls parsed so far, without those in the bodies of functions already parsed (TableConstructor).
+		public int CallCount;
+
 		public void EnterSyntaxLevel()
 		{
 			if (++SyntaxDepth > VM.Processor.MAX_NATIVE_NESTING)

@@ -224,9 +224,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Clean, NumVal = runtimeScopeBlock.From, NumVal2 = runtimeScopeBlock.ToInclusive });
 		}
 
-		public Instruction Emit_Clean(RuntimeScopeBlock runtimeScopeBlock)
+		/// <summary>
+		/// Clears the slots of a block from <paramref name="firstSlot"/> on, with those of its nested blocks.
+		/// </summary>
+		public Instruction Emit_Clean(RuntimeScopeBlock runtimeScopeBlock, int firstSlot)
 		{
-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Clean, NumVal = runtimeScopeBlock.To + 1, NumVal2 = runtimeScopeBlock.ToInclusive });
+			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Clean, NumVal = firstSlot, NumVal2 = runtimeScopeBlock.ToInclusive });
 		}
 
 		public Instruction Emit_Closure(SymbolRef[] symbols, int jmpnum)

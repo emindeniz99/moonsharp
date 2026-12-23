@@ -162,11 +162,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 		int m_OwningThreadID = -1;
-		int m_ExecutionNesting = 0;
 
 		private void LeaveProcessor()
 		{
-			m_ExecutionNesting -= 1;
 			m_Debug.EntryDepth -= 1;
 			m_OwningThreadID = -1;
 
@@ -175,7 +173,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_Parent.m_CoroutinesStack.RemoveAt(m_Parent.m_CoroutinesStack.Count - 1);
 			}
 
-			if (m_ExecutionNesting == 0 && m_Debug != null)
+			// The host's call returns: not a callback or a coroutine to Lua code, and not a coroutine that yields to the host.
+			if (m_Debug.EntryDepth == 0 && m_State != CoroutineState.Suspended && m_State != CoroutineState.ForceSuspended)
 			{
 				AttachedDebugger attached = m_Debug.ActiveDebugger;
 
@@ -200,8 +199,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			m_OwningThreadID = threadID;
-
-			m_ExecutionNesting += 1;
 
 			// The host's outermost call into this Script starts a new instruction count; the countdown
 			// at zero makes the first instruction read the interrupt handler and the debugger state.

@@ -23,6 +23,10 @@ rows were 2% slower in one run (`pairs20`, `coro_create`, `tconcat100`), which i
 
 The DLL grows from 476,672 to 478,208 bytes.
 
+After the merge with `next` at `cd94aaa` the rows still need 10% less time on Mono (4 rounds, none slower by more
+than 2%), and the DLL grows from 478,720 to 480,256 bytes. 15,000 random programs of
+[Lua52/programs](../../src/DevTools/Research/Lua52/README.md) print the same as on `next`.
+
 ## Ranking
 
 Time per operation divided by the time of Lua 5.2.4, before and after. The rows are ordered by the ratio on

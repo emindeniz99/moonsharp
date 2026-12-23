@@ -21,6 +21,7 @@ clones are named by repository and commit, not by a local path.
 | [table-order.md](table-order.md) | Table array part and `pairs` order, measured |
 | [register-vm-spike.md](register-vm-spike.md) | Register VM prototype (branch `spike/register-vm`): gain over fusion and Lua-CSharp, coverage, what a rewrite needs |
 | [lua52-conformance.md](lua52-conformance.md) | Where the fork differs from Lua 5.2.4: the official test suite and 5,710 differential cases, with causes, fix sizes and a top 10 |
+| [2026-12-23-lua52-random-programs.md](2026-12-23-lua52-random-programs.md) | Random programs compared with Lua 5.2.4: the bugs found, two owner questions (patch: [2026-12-23-single-assignment.patch](2026-12-23-single-assignment.patch)) and what stays different |
 | [2026-12-22-constants-and-method-caches.md](2026-12-22-constants-and-method-caches.md) | Constant folding, and one call or field site over objects of several classes: measurements, what was kept and a polymorphic cache that was not |
 | [2026-12-22-userdata-identity-cache.md](2026-12-22-userdata-identity-cache.md) | One userdata per C# object: a prototype, its cost and why it was not adopted |
 | [2026-12-23-values-in-place.md](2026-12-23-values-in-place.md) | 82 common operations against Lua 5.2.4, ranked; numbers, booleans and table values written in place; the instruction loop without a try block, which was not kept |

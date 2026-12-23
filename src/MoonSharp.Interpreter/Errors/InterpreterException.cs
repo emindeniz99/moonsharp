@@ -110,7 +110,7 @@ namespace MoonSharp.Interpreter
 
 		internal void DecorateMessage(Script script, SourceRef sref, int ip = -1)
 		{
-			if (string.IsNullOrEmpty(this.DecoratedMessage))
+			if (this.DecoratedMessage == null) // "" is the message of error("", 2) in a function that C# called
 			{
 				// error with the level of a C# function: Lua adds no position.
 				if (DoNotDecorateMessage || (sref != null && sref.IsClrLocation && script.Options.UseLuaErrorLocations))

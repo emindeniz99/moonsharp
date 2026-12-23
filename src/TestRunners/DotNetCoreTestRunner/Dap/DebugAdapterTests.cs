@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net.Sockets;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -1012,6 +1013,47 @@ end");
 			StringAssert.Contains("(value)=thread " + run.Result.Number + " ", shown);
 		}
 
+		class LuaReporter
+		{
+			public Script Script;
+			public int Calls;
+
+			public override string ToString()
+			{
+				++Calls;
+				return Script.Call(Script.Globals["describe"]).String;
+			}
+		}
+
+		[Test]
+		public void Dap_LuaCodeThatAnInspectedObjectRunsIsNotDebugged()
+		{
+			// ToString() reached the breakpoint, the nested stop asked for the same variables again, and so on.
+			using var host = new DebuggedHost(@"function describe()
+	pcall(error)
+	pcall(function() error('e') end)
+	return 'described'
+end
+function f(object)
+	error('broken')
+end");
+			UserData.RegisterType<LuaReporter>();
+			using var client = host.Attach(2);
+			client.Request("setExceptionBreakpoints", Obj(("filters", new JsonArray("all"))));
+			var reporter = new LuaReporter { Script = host.Script };
+			Task<DynValue> run = host.Call("f", reporter);
+			client.Stopped(run, "exception");
+			JsonNode local = client.Children(client.Scopes(client.FrameId(1))["Local"]).Single();
+			StringAssert.Contains("(value)=described ", client.Show((int)local["variablesReference"]));
+			Assert.AreEqual(1, reporter.Calls);
+
+			// The script is still stopped where it was.
+			Assert.AreEqual("error:7 f:7", client.Frames());
+			StringAssert.Contains("broken", (string)client.Request("exceptionInfo", Obj(("threadId", 1)))["description"]);
+			client.Go("continue");
+			Assert.IsNull(client.StoppedOrEnded(run));
+		}
+
 		[Test]
 		public void Dap_AMessageThatIsNotJsonDoesNotEndTheSession()
 		{
@@ -1019,6 +1061,25 @@ end");
 			using var client = host.Attach();
 			client.SendRaw("{ not json");
 			client.SendRaw("{\"seq\":900,\"type\":\"request\",\"command\":\"stackTrace\"}");
+			client.Request("threads");
+		}
+
+		[Test]
+		public void Dap_AClientThatIsGoneBeforeItIsServedDoesNotEndTheServer()
+		{
+			// On Mono the server raises this itself when it logs the address of such a client. .NET does not.
+			using var host = new DebuggedHost(Program);
+			int accepted = 0;
+			host.Server.Logger = text =>
+			{
+				if (text.Contains("Accepted") && ++accepted == 1)
+					throw new SocketException((int)SocketError.NotConnected);
+			};
+
+			using (var gone = new DapClient(host.Port))
+				gone.Closed();
+
+			using var client = host.Attach();
 			client.Request("threads");
 		}
 
@@ -1051,6 +1112,41 @@ end");
 			Finish(run);
 			client.Event("terminated");
 			client.Closed();
+		}
+
+		// The client hangs while a loop sends it more than the buffers of the connection hold.
+		static Task<DynValue> RunWithAClientThatHangs(DebuggedHost host, DapClient client)
+		{
+			DebuggedHost.SetBreakpoints(client, DebuggedHost.File, Obj(("line", 3), ("logMessage", new string('x', 100000))));
+			client.Freeze();
+			return host.Call("f");
+		}
+
+		const string LogsALot = "function f()\n\tfor i = 1, 1000 do\n\t\tlast = i\n\tend\n\treturn last\nend";
+
+		[Test]
+		public void Dap_HostDisposesTheServerWhileAClientHangs()
+		{
+			var host = new DebuggedHost(LogsALot);
+			using var client = host.Attach();
+			Task<DynValue> run = RunWithAClientThatHangs(host, client);
+			Assert.IsFalse(run.Wait(500), "the script waits for the client");
+			Finish(Task.Run(host.Dispose));
+			Finish(run);
+			Assert.AreEqual(1000, run.Result.Number);
+		}
+
+		[Test]
+		public void Dap_AClientThatHangsIsDropped()
+		{
+			using var host = new DebuggedHost(LogsALot);
+			using var client = host.Attach();
+			Task<DynValue> run = RunWithAClientThatHangs(host, client);
+			Finish(run);
+			Assert.AreEqual(1000, run.Result.Number);
+
+			using var second = host.Attach();
+			second.Ended(host.Call("f"));
 		}
 
 		[Test]
@@ -1110,6 +1206,28 @@ end");
 			Assert.AreEqual(2, client.Line(2));
 			client.Go("continue", 2);
 			client.Ended(run);
+		}
+
+		[Test]
+		public void Dap_ABreakpointOnTheFirstStatementCountsOnce()
+		{
+			// The VM asked for it, and the debugger again to see whether this first stop is one.
+			using var host = new DebuggedHost();
+			using var client = host.Attach(Obj(("stopOnEntry", false)));
+			int thread = 1;
+
+			foreach (JsonObject breakpoint in new[] { Obj(("line", 1), ("logMessage", "logged")), Obj(("line", 1), ("hitCondition", "2")) })
+			{
+				string file = "/work/first" + ++thread + ".lua";
+				DebuggedHost.SetBreakpoints(client, file, breakpoint);
+				var script = new Script();
+				host.Server.AttachToScript(script, "new");
+				client.TakeOutput();
+				client.Ended(DebuggedHost.Run(() => script.DoString("local a = 1\nreturn a", null, file)));
+
+				if (breakpoint["logMessage"] != null)
+					Assert.AreEqual(2, client.TakeOutput().Split("logged").Length, "logged once");
+			}
 		}
 
 		// ---- sources ----------------------------------------------------------------------------------
@@ -1270,7 +1388,7 @@ end");
 
 		static void Finish(Task task)
 		{
-			Assert.IsTrue(task.Wait(TimeSpan.FromSeconds(20)), "the script did not go on");
+			Assert.IsTrue(task.Wait(TimeSpan.FromSeconds(20)), "not done in time");
 		}
 	}
 }

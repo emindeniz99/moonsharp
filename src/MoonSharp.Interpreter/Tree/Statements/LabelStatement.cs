@@ -48,7 +48,11 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
-			bc.Emit_Clean(m_StackFrame);
+			// A goto that is not compiled yet jumps back here. The locals of the block after the label start again,
+			// so a closure that captured one keeps it (lparser.c, movegotosout: a pending close at the label's level).
+			bool jumpedBackTo = m_Gotos.Exists(g => !g.IsCompiled);
+
+			bc.Emit_Clean(m_StackFrame, jumpedBackTo ? m_StackFrame.From + DefinedVarsCount : m_StackFrame.To + 1);
 
 			Address = bc.GetJumpPointForLastInstruction();
 

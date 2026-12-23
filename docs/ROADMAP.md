@@ -284,6 +284,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   - IL2CPP: the delegate factories and typed calls are proven on NativeAOT only; the Unity matrix will show whether IL2CPP needs the factories on 2022.3+ (full generic sharing).
 - The Teal vs TypeScriptToLua trial from the decisions table.
 - Debugger follow-ups ([debugging.md](debugging.md), "Limits"): source maps (upstream #244); the frames below a coroutine in its call stack; watches that call functions and read members of C# objects.
+- Needs a Unity build to check: whether `link.xml` of the debugger package (`preserve="all"`) keeps the debug server in every IL2CPP player of a project that has the package, also when no code uses it, and whether `ignoreIfUnreferenced="1"` avoids that.
 - Save and restore a `Script`'s state.
 - A built-in integer subtype, if the struct-value step makes it cheap (see decisions).
 

@@ -156,5 +156,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local o = {} function o:m(...) return count(...) end
 				put(o:m(1, none()))");
 		}
+
+		[Test]
+		public void Return_BeforeACallWithoutValues()
+		{
+			Check("1 5|1 nil|2 5 nil|3 1 5 5", @"
+				local function none() end
+				local function two() return 5, 6 end
+				local function count(...) return select('#', ...), ... end
+				put(count((function() return two(), none() end)()))
+				put(count((function(...) return none(), ... end)()))
+				put(count((function(...) return two(), none(), ... end)()))
+				put(count((function() return 1, two(), (two()) end)()))");
+		}
 	}
 }

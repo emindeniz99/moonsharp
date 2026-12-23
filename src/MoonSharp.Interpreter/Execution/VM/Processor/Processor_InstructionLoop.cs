@@ -824,11 +824,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int first = m_ValueStack.Count - count;
 			DynValue[] values;
 
-			// The last expression is a call that returned nothing (return 1, f()): it adds no value.
+			// The last expression is a call that returned nothing (return 1, f()): it adds no value, and the
+			// expression before it still gives one (return g(), f()).
 			if (count > 0 && m_ValueStack[first + count - 1].Type == DataType.Void)
 			{
 				m_ValueStack.RemoveLast();
 				count--;
+
+				if (count > 0)
+					m_ValueStack.Peek() = ParameterValue(m_ValueStack.Peek());
 			}
 
 			LuaValue last = count > 0 ? m_ValueStack.Peek() : LuaValue.Nil;
@@ -841,7 +845,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				values = new DynValue[count - 1 + extra];
 
 				for (int k = 0; k < count - 1; k++)
-					values[k] = m_ValueStack[first + k].ToScalar().ToDynValue();
+					values[k] = ParameterValue(m_ValueStack[first + k]).ToDynValue();
 
 				for (int k = 0; k < extra; k++)
 					values[count - 1 + k] = varArgs.VarArg(last.Number, k).ToDynValue();
@@ -852,7 +856,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				DynValue[] items = new DynValue[count];
 
 				for (int k = 0; k < count; k++)
-					items[k] = m_ValueStack[first + k].ToDynValue();
+					items[k] = (k < count - 1 ? ParameterValue(m_ValueStack[first + k]) : last).ToDynValue();
 
 				values = Internal_AdjustTuple(items);
 			}
@@ -861,7 +865,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				values = new DynValue[count];
 
 				for (int k = 0; k < count; k++)
-					values[k] = m_ValueStack[first + k].ToScalar().ToDynValue();
+					values[k] = ParameterValue(m_ValueStack[first + k]).ToDynValue();
 			}
 
 			m_ValueStack.RemoveLast(count);

@@ -115,7 +115,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							ExecSwap(i);
 							break;
 						case OpCode.Literal:
-							m_ValueStack.Push(i.Value.ToLuaValue());
+							m_ValueStack.PushSlot() = i.Value.ToLuaValue();
 							break;
 						case OpCode.Add:
 						case OpCode.Sub:
@@ -412,23 +412,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								if (numbers && fuse)
 								{
-									LuaValue result = LuaValue.FromNumber(FusedArithmetic(i.OpCode, l, r));
+									double result = FusedArithmetic(i.OpCode, l, r);
 									int store = i.NumVal3;
 
 									// The popped operands are numbers: their slots hold no object to clear.
 									if (store >= 0)
 									{
 										m_ValueStack.Count = top - pop;
-										items[basePointer + store] = result;
+										items[basePointer + store].SetNumber(result);
 									}
 									else if (pop > 0)
 									{
-										items[top - pop] = result;
+										items[top - pop].SetNumber(result);
 										m_ValueStack.Count = top - pop + 1;
 									}
 									else
 									{
-										m_ValueStack.Push(result);
+										m_ValueStack.PushSlot().SetNumber(result);
 									}
 
 									instructionPtr += InstructionFusion.ArithmeticLength(mode, store >= 0) - 1;
@@ -464,7 +464,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 									CloseUpvalues(basePointer + from);
 
 								for (int k = from; k <= i.NumVal3; k++)
-									items[basePointer + k] = LuaValue.Undeclared;
+									items[basePointer + k].SetUndeclared();
 
 								int top = m_ValueStack.Count;
 								double step = items[top - 2].Number;
@@ -473,7 +473,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								if (step > 0 ? counter <= items[top - 3].Number : counter >= items[top - 3].Number)
 								{
-									items[basePointer + i.Symbol.i_Index] = LuaValue.FromNumber(counter);
+									items[basePointer + i.Symbol.i_Index].SetNumber(counter);
 									instructionPtr = i.NumVal;
 								}
 							}
@@ -491,16 +491,32 @@ namespace MoonSharp.Interpreter.Execution.VM
 							ExecExpTuple(i);
 							break;
 						case OpCode.Local:
-							m_ValueStack.Push(m_ValueStack.Items[basePointer + i.Symbol.i_Index]);
+							{
+								ref LuaValue slot = ref m_ValueStack.PushSlot();
+								ref LuaValue local = ref m_ValueStack.Items[basePointer + i.Symbol.i_Index];
+								slot = local;
+							}
 							break;
 						case OpCode.Upvalue:
-							m_ValueStack.Push(m_ExecutionStack.Peek().Upvalues[i.Symbol.i_Index].Get());
+							{
+								ref LuaValue slot = ref m_ValueStack.PushSlot();
+								ref LuaValue variable = ref m_ExecutionStack.Peek().Upvalues[i.Symbol.i_Index].Slot;
+								slot = variable;
+							}
 							break;
 						case OpCode.StoreUpv:
 							ExecStoreUpv(i);
 							break;
 						case OpCode.StoreLcl:
-							m_ValueStack.Items[basePointer + i.Symbol.i_Index] = GetStoreValue(i);
+							{
+								ref LuaValue v = ref m_ValueStack.Peek(i.NumVal);
+								ref LuaValue local = ref m_ValueStack.Items[basePointer + i.Symbol.i_Index];
+
+								if (i.NumVal2 == 0 && v.IsSingle)
+									local = v;
+								else
+									local = GetStoreValue(i);
+							}
 							break;
 						case OpCode.TblInitN:
 							ExecTblInitN(i);
@@ -1096,7 +1112,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private void ExecNot(Instruction i)
 		{
 			ref LuaValue top = ref m_ValueStack.Peek();
-			top = LuaValue.FromBoolean(!top.ToScalar().CastToBool());
+			top.SetBoolean(!top.ToScalar().CastToBool());
 		}
 
 		private void ExecBeginFn(Instruction i)
@@ -1107,7 +1123,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// The locals live on the value stack at the base pointer, one slot per local symbol, each
 			// undeclared until its declaration runs.
-			m_ValueStack.Expand(i.NumVal, LuaValue.Undeclared);
+			m_ValueStack.PushUndeclared(i.NumVal);
 		}
 
 		private CallStackItem PopToBasePointer()
@@ -1193,9 +1209,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// Copy the arguments, read in place, into the parameters' slots.
 			for (int i = 0; i < fixedCount; i++)
 			{
-				m_ValueStack[basePointer + symbols[i].i_Index] = (i < numargs)
-					? ParameterValue(m_ValueStack[argsBase + i])
-					: LuaValue.Nil;
+				ref LuaValue parameter = ref m_ValueStack[basePointer + symbols[i].i_Index];
+
+				if (i >= numargs)
+				{
+					parameter = LuaValue.Nil;
+					continue;
+				}
+
+				ref LuaValue argument = ref m_ValueStack[argsBase + i];
+
+				if (argument.IsSingle)
+					parameter = argument;
+				else
+					parameter = ParameterValue(argument);
 			}
 
 			if (!hasVarArgs)
@@ -1681,9 +1708,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private int JumpBool(Instruction i, bool expectedValueForJump, int instructionPtr)
 		{
-			LuaValue op = m_ValueStack.Pop().ToScalar();
+			ref LuaValue op = ref m_ValueStack.Peek();
+			bool value = op.IsSingle ? op.CastToBool() : op.ToScalar().CastToBool();
+			m_ValueStack.RemoveLast();
 
-			if (op.CastToBool() == expectedValueForJump)
+			if (value == expectedValueForJump)
 				return i.NumVal;
 
 			return instructionPtr;
@@ -1758,7 +1787,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				default: result = Math.Pow(ln, rn); break;
 			}
 
-			l = LuaValue.FromNumber(result);
+			l.SetNumber(result);
 			m_ValueStack.Count = top - 1;
 			return instructionPtr;
 		}
@@ -1929,7 +1958,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (l.Type == DataType.Number && r.Type == DataType.Number)
 			{
-				l = LuaValue.FromBoolean(l.Number < r.Number);
+				l.SetBoolean(l.Number < r.Number);
 				m_ValueStack.Count = top - 1;
 				return instructionPtr;
 			}

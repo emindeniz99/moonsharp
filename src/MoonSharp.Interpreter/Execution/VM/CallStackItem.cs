@@ -35,6 +35,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public Closure Function;
 		public Upvalue[] Upvalues;
 
+		/// <summary>
+		/// Resets every field, one by one: assigning default(CallStackItem) goes through a temporary on Mono.
+		/// </summary>
+		public void Clear()
+		{
+			Debug_EntryPoint = 0;
+			Debug_Symbols = null;
+			CallingSourceRef = null;
+			ClrFunction = null;
+			Handlers = null;
+			BasePointer = 0;
+			ReturnAddress = 0;
+			ArgCount = 0;
+			Flags = CallStackItemFlags.None;
+			CCalls = 0;
+			Function = null;
+			Upvalues = null;
+		}
+
 		public CallbackFunction Continuation { get { return Handlers != null ? Handlers.Continuation : null; } }
 		public CallbackFunction ErrorHandler { get { return Handlers != null ? Handlers.ErrorHandler : null; } }
 		public DynValue ErrorHandlerBeforeUnwind { get { return Handlers != null ? Handlers.ErrorHandlerBeforeUnwind : null; } }

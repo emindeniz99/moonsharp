@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -132,6 +133,30 @@ end
 			// What it does not do is an error, not silence.
 			JsonObject refused = client.Ask("stepBack", Obj(("threadId", 1)));
 			Assert.IsFalse((bool)refused["success"]);
+		}
+
+		// Under the Thai culture, a search for "\r\n\r\n" that is not ordinal finds nothing, so the server never saw the
+		// end of a header and no client could connect.
+		[Test]
+		public void Dap_ConnectsUnderEveryCulture()
+		{
+			CultureInfo saved = CultureInfo.CurrentCulture;
+
+			try
+			{
+				foreach (string culture in new[] { "th-TH", "tr-TR", "ar-SA" })
+				{
+					CultureInfo.CurrentCulture = new CultureInfo(culture); // the threads of the server get it too
+
+					using var host = new DebuggedHost(Program);
+					using var client = new DapClient(host.Port);
+					client.Request("initialize", Obj(("adapterID", "moonsharp-lua")));
+				}
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = saved;
+			}
 		}
 
 		// ---- breakpoints ------------------------------------------------------------------------------

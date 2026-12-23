@@ -214,5 +214,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local loop = {} setmetatable(loop, { __call = loop })
 				put((pcall(string.format, '%s', setmetatable({}, { __tostring = loop }))))");
 		}
+
+		// The message had the debug text of the token: near 'Op_Assignment     - 1:7-1:8    - '=''. Lua says
+		// "syntax error near '='".
+		[Test]
+		public void SyntaxError_OfAValueThatIsNoTarget_NamesTheToken()
+		{
+			Check("t:1: unexpected symbol near '=' - not a l-value|t:1: unexpected symbol near 'end' - not a l-value", @"
+				put((select(2, load('a, (b) = 1', '=t')))) put((select(2, load('do (a) end', '=t'))))", true);
+		}
 	}
 }

@@ -556,6 +556,65 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("", r.Tuple[1].String);
 		}
 
+		// Generic loops over next and the iterator of ipairs, which the VM steps itself, against the same loops over
+		// a script function that calls them. Lua 5.2.4 finds no mismatch either.
+		const string IterationDifferential = @"
+			local step = ipairs({})
+			local function nextCall(t, k) return next(t, k) end
+			local function stepCall(t, k) return step(t, k) end
+			local tables = {
+			  '{}', '{ 1 }', '{ 1, 2, nil, 4 }', '{ x = 1, y = 2 }', '{ 1, 2, x = 3, [1.5] = 4, [true] = 5 }',
+			  'setmetatable({ 1, 2 }, { __index = { 7, 7, 7 }, __newindex = error })', '{ {}, { 1 } }', '{ false, false }',
+			}
+			-- @ is the iterator, its table and its first key.
+			local loops = {
+			  'for k in @ do P(k) end',
+			  'for k, v in @ do P(k, v) end',
+			  'for k, v, w in @ do P(k, v, w) end',
+			  'for k, v in @ do P(k, v) k = nil v = nil end',
+			  'for k, v in @ do P(k, v) if k == 1 then break end end',
+			  'for k, v in @ do if v == 1 then t[k] = nil elseif v == 2 then t[k] = 9 end P(k, v) end',
+			  'local fs = {} for k, v in @ do fs[#fs + 1] = function() v = show(v) .. 1 return k, v end end for i = 1, #fs do P(fs[i]()) P(fs[i]()) end',
+			  'local function f() for k, v in @ do return k, v end return 0 end P(f())',
+			  'for k, v in @ do for l, w in @ do P(k, v, l, w) end end',
+			  'local c = coroutine.wrap(function() for k, v in @ do coroutine.yield(k, v) end return 0 end) P(c()) P(c())',
+			}
+			local firsts = { { 'next', 'nil' }, { 'next', '1' }, { 'next', '""none""' }, { 'next', '0/0' }, { 'step', '0' }, { 'step', '1' }, { 'step', '-5' }, { 'step', '0.5' }, { 'step', 'nil' }, { 'step', '{}' } }
+			local out, count = {}, 0
+			local function show(v) return type(v) == 'table' and 'T' or tostring(v) end
+			local function run(iterator, src)
+			  local log = {}
+			  local function P(...) local r = { ... } for i = 1, select('#', ...) do r[i] = show(r[i]) end log[#log + 1] = table.concat(r, ' ') end
+			  local f = assert(load(src, 'c', 't', { P = P, show = show, iterator = iterator, setmetatable = setmetatable, coroutine = coroutine, error = error }))
+			  local ok = pcall(f)
+			  return tostring(ok) .. ' ' .. table.concat(log, ',')
+			end
+			for _, t in ipairs(tables) do for _, loop in ipairs(loops) do for _, first in ipairs(firsts) do
+			  local src = 'local t = ' .. t .. ' ' .. loop:gsub('@', function() return 'iterator, t, ' .. first[2] end)
+			  local fused, called = run(first[1] == 'next' and next or step, src), run(first[1] == 'next' and nextCall or stepCall, src)
+			  count = count + 1
+			  if fused ~= called then out[#out + 1] = first[1] .. ' ' .. src .. ': ' .. fused .. ' / ' .. called end
+			end end end
+			return count, table.concat(out, '\n')";
+
+		[Test]
+		public void Loops_FusedIterationsMatchCalledOnes()
+		{
+			DynValue r = new Script().DoString(IterationDifferential);
+			Assert.AreEqual(800, r.Tuple[0].Number);
+			Assert.AreEqual("", r.Tuple[1].String);
+		}
+
+		[Test]
+		public void Loops_AnIterationWithoutABodyIsTwoInstructions()
+		{
+			// The step, and the jump back that clears the variables.
+			string loop = "local t = {{}} for i = 1, {0} do t[i] = i end return function(n) for i = 1, n do for k, v in {1} do end end end";
+
+			foreach (string iterator in new[] { "pairs(t)", "ipairs(t)", "next, t" })
+				Assert.AreEqual(20, InstructionsPerIteration(string.Format(loop, 20, iterator)) - InstructionsPerIteration(string.Format(loop, 10, iterator)), iterator);
+		}
+
 		[Test]
 		public void Arithmetic_ModuloFollowsLua52()
 		{

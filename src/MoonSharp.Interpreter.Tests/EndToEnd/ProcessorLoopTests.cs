@@ -135,10 +135,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// ends an iteration in one instruction instead of five; 6133 since `n < 2` and its branch are one
 			// fused instruction instead of five; 5071 since `n - 1` and `n - 2` are one instruction each;
 			// 3477 since a call starts the function it calls; 3208 since jumps go to the instruction that runs
-			// next.
-			Assert.AreEqual(3208, AutoYieldCycles(1));
-			Assert.AreEqual(458, AutoYieldCycles(7));
-			Assert.AreEqual(32, AutoYieldCycles(100));
+			// next; 2937 since `return n` is one instruction.
+			Assert.AreEqual(2937, AutoYieldCycles(1));
+			Assert.AreEqual(419, AutoYieldCycles(7));
+			Assert.AreEqual(29, AutoYieldCycles(100));
 		}
 
 		[Test]

@@ -98,6 +98,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		SetFieldF,	// table NumVal, field Name, value Target; and the pop of the statement
 		SetIndexF,	// table NumVal, key NumVal2, value Target; and the pop of the statement
 		SetPopF,	// IndexSet, IndexSetN or IndexSetL and the pop of the statement
+		ReturnF,	// return local NumVal, or return Value
+		ForEachF,	// a step of a generic for over next or the iterator of ipairs: the key into local NumVal2, the
+					// value into local NumVal3 (-1: none), and to Target at the end
 
 		// Instructions that do nothing (Nop, Debug, a Clean of no local) and jumps, up to Next.
 		JumpF,

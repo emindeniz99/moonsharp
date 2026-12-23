@@ -496,6 +496,32 @@ namespace MoonSharp.Interpreter.Execution.VM
 							instructionPtr = i.Next;
 						}
 						break;
+					case OpCode.ReturnF:
+						{
+							if (m_ExecutionStack.Peek().Handlers != null)
+								goto unfused;
+
+							LuaValue constant = default(LuaValue);
+
+							if (i.NumVal3 == InstructionFusion.ValueConst)
+								constant = i.Value.ToLuaValue();
+
+							instructionPtr = ReturnValue(ref (i.NumVal3 == InstructionFusion.ValueConst ? ref constant : ref stack.Items[basePointer + i.NumVal]));
+
+							if (instructionPtr < 0)
+								goto return_to_native_code;
+						}
+						goto frame_changed;
+					case OpCode.ForEachF:
+						{
+							int next = FusedIteratorStep(i, basePointer);
+
+							if (next < 0)
+								goto unfused;
+
+							instructionPtr = next;
+						}
+						break;
 
 					// A fused opcode whose operands are not what it handles changed nothing: the opcode it replaces runs.
 					unfused:
@@ -508,6 +534,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							case OpCode.LessEq: goto less_eq;
 							case OpCode.Upvalue: goto upvalue;
 							case OpCode.Copy: goto copy;
+							case OpCode.ExpTuple: goto exp_tuple;
 							case OpCode.Index:
 							case OpCode.IndexN: goto index;
 							default: goto arithmetic;
@@ -550,6 +577,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						ExecIterUpd(i);
 						break;
 					case OpCode.ExpTuple:
+					exp_tuple:
 						errorPtr = instructionPtr;
 						ExecExpTuple(i);
 						break;
@@ -1056,6 +1084,58 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_ValueStack.Push(t);
 			}
 
+		}
+
+		/// <summary>
+		/// A step of a generic for whose iterator is next or the one of ipairs, with no call and no tuple. Returns
+		/// the address of the body or of the loop's end, or -1 with nothing changed for any other iterator and for
+		/// what the library reports: not a table, or a key that is not in it.
+		/// </summary>
+		private int FusedIteratorStep(Instruction i, int basePointer)
+		{
+			LuaValue[] state = m_ValueStack.Peek().Object as LuaValue[];
+
+			if (state == null || state[0].Type != DataType.ClrFunction || state[1].Type != DataType.Table)
+				return -1;
+
+			int id = ((CallbackFunction)state[0].Object).BuiltinId;
+			Table table = (Table)state[1].Object;
+			LuaValue[] items = m_ValueStack.Items;
+			ref LuaValue key = ref state[IteratorKey];
+			LuaValue value;
+
+			if (id == BuiltinNext)
+			{
+				LuaValue next;
+
+				if (!table.Next(key, out next, out value))
+					return -1;
+
+				if (next.Type == DataType.Nil)
+					return i.Target;
+
+				key = next;
+				items[basePointer + i.NumVal2] = next;
+			}
+			else
+			{
+				if (id != BuiltinNextIndex || key.Type != DataType.Number)
+					return -1;
+
+				int index = (int)key.Number + 1;
+				value = table.RawGetValue(index);
+
+				if (value.Type == DataType.Nil)
+					return i.Target;
+
+				key.SetNumber(index);
+				items[basePointer + i.NumVal2].SetNumber(index);
+			}
+
+			if (i.NumVal3 >= 0)
+				items[basePointer + i.NumVal3] = value;
+
+			return i.Next;
 		}
 
 		private void ExecIterPrep(Instruction i)
@@ -1831,28 +1911,41 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 
+		/// <summary>
+		/// Leaves a function whose frame has no handlers: <paramref name="result"/>, one value or void, replaces the
+		/// function on the value stack. Returns the address the caller goes on at.
+		/// </summary>
+		private int ReturnValue(ref LuaValue result)
+		{
+			ref CallStackItem frame = ref m_ExecutionStack.Peek();
+			int basePointer = frame.BasePointer;
+			int function = basePointer - frame.ArgCount - 1;
+			int returnAddress = frame.ReturnAddress;
+
+			if (m_OpenUpvalues != null)
+				CloseUpvalues(basePointer);
+
+			m_ExecutionStack.RemoveLast();
+			m_ValueStack.Items[function] = result;
+			m_ValueStack.RemoveLast(m_ValueStack.Count - function - 1);
+			return returnAddress;
+		}
+
 		private int ExecRet(Instruction i)
 		{
 			CallStackItemHandlers handlers;
 			int retpoint = 0;
-			ValueStack stack = m_ValueStack;
-			ref LuaValue result = ref stack.Peek();
+			ref LuaValue result = ref m_ValueStack.Peek();
 
-			// The usual return of one value or none: the result replaces the function, and the frame goes.
-			if (m_ExecutionStack.Peek().Handlers == null && (i.NumVal == 0 || (result.IsSingle && result.Type <= DataType.ClrFunction)))
+			// The usual return of one value or none.
+			if (m_ExecutionStack.Peek().Handlers == null)
 			{
-				ref CallStackItem frame = ref m_ExecutionStack.Peek();
-				int basePointer = frame.BasePointer;
-				int function = basePointer - frame.ArgCount - 1;
-				retpoint = frame.ReturnAddress;
+				LuaValue none = LuaValue.Void;
 
-				if (m_OpenUpvalues != null)
-					CloseUpvalues(basePointer);
-
-				m_ExecutionStack.RemoveLast();
-				stack.Items[function] = i.NumVal == 0 ? LuaValue.Void : result;
-				stack.RemoveLast(stack.Count - function - 1);
-				return retpoint;
+				if (i.NumVal == 0)
+					return ReturnValue(ref none);
+				else if (result.IsSingle && result.Type <= DataType.ClrFunction)
+					return ReturnValue(ref result);
 			}
 
 			if (i.NumVal == 0)

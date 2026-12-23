@@ -72,6 +72,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (OpAt(code, p + 1) == OpCode.Pop && code[p + 1].NumVal == 2)
 							Fuse(code, p, OpCode.SetPopF, 0, p + 2, 0);
 						break;
+					case OpCode.ExpTuple:
+						FuseForEach(code, p);
+						break;
 					default:
 						if (!FuseTableAccess(code, p) && !FuseBinary(code, p))
 							FuseLoad(code, p);
@@ -155,14 +158,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				int branch = Branch(code, p + 1, i.Value.CastToBool());
 
-				if (store >= 0)
+				if (next == OpCode.Ret && code[p + 1].NumVal == 1)
+					Fuse(code, p, OpCode.ReturnF, ValueConst, p + 1, 0);
+				else if (store >= 0)
 					Fuse(code, p, OpCode.ConstF, 0, p + 3, store);
 				else if (branch >= 0)
 					Fuse(code, p, OpCode.JumpF, 0, branch, 0);
 			}
 			else if (IsSingleLocal(i))
 			{
-				if (store >= 0)
+				if (next == OpCode.Ret && code[p + 1].NumVal == 1)
+					Fuse(code, p, OpCode.ReturnF, ValueLocal, p + 1, 0);
+				else if (store >= 0)
 					Fuse(code, p, OpCode.MoveF, TableLocal, p + 3, store);
 				else if (Branch(code, p + 1, true) >= 0 && Branch(code, p + 1, false) >= 0)
 					FuseResult(code, p, OpCode.TestF, TableLocal, p + 1);
@@ -176,6 +183,30 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				i.NumVal = i.Symbol.i_Index;
 			}
+		}
+
+		/// <summary>
+		/// The start of an iteration as ForEachLoopStatement compiles it, with one or two variables: ExpTuple, Call,
+		/// a StoreLcl for each variable, Pop, Local, IterUpd and JNil.
+		/// </summary>
+		static void FuseForEach(List<Instruction> code, int p)
+		{
+			int q = p + 2;
+
+			if (OpAt(code, p + 1) != OpCode.Call || code[p + 1].Name != Processor.IteratorCallName)
+				return;
+
+			while (OpAt(code, q) == OpCode.StoreLcl)
+				q++;
+
+			int variables = q - p - 2;
+
+			if (variables < 1 || variables > 2 || OpAt(code, q + 3) != OpCode.JNil)
+				return;
+
+			Fuse(code, p, OpCode.ForEachF, 0, q + 4, code[q + 3].NumVal);
+			code[p].NumVal2 = code[p + 2].Symbol.i_Index;
+			code[p].NumVal3 = variables == 2 ? code[p + 3].Symbol.i_Index : -1;
 		}
 
 		/// <summary>

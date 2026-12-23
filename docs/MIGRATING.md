@@ -2441,3 +2441,10 @@ cannot be called raises "attempt to call a number value" as a `ScriptRuntimeExce
 
 **Affected:** hosts whose C# functions call script values with `ScriptExecutionContext.Call`, and scripts whose
 `__tostring` is a table with `__call`: a `__call` written for the old arguments sees them one place later.
+
+## Two error messages
+
+- With `UseLuaErrorLocations`, `error("", 2)` in a function that C# called (also through `pcall`) keeps the empty
+  message, as in Lua. It was a position alone, `"t:1: "`.
+- `a, (b) = 1` and `(a) = 1` report `unexpected symbol near '=' - not a l-value`. The message had the debug text of
+  the token: `near 'Op_Assignment     - 1:7-1:8    - '=''`.

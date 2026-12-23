@@ -14,6 +14,7 @@ static class P
         }
         Script.DefaultOptions.ScriptLoader = new FileSystemScriptLoader();
         var s = new Script(CoreModules.Preset_Complete);
+        s.Options.UseLuaErrorLocations = Environment.GetEnvironmentVariable("LUA_LOCATIONS") == "1";
         var argt = new Table(s);
         argt[0] = args[0];
         for (int i = 1; i < args.Length; i++) argt[i] = args[i];

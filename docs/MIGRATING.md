@@ -2624,3 +2624,12 @@ catch these, so a script could end a host that did not expect them.
 `List<T>` for a wrong index, reaches the host as itself, as before.
 
 **Affected:** hosts that caught the CLR exceptions.
+
+## `Serialize` of a prime table that holds itself
+
+**Before:** `Table.Serialize` of a table without an owner that holds itself (`local t = ${ } t.x = t`) recursed until
+the process ended.
+
+**After:** a `ScriptRuntimeException`, "table nesting exceeds 200 levels", also for a table that is nested that deep.
+
+**Affected:** hosts that serialize prime tables deeper than 200 levels.

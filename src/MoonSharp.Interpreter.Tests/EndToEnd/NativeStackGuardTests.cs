@@ -114,6 +114,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Throws<ScriptRuntimeException>(() => new Script().DoString("error(setmetatable({}, { __tostring = tostring }))"));
 		}
 
+		[Test]
+		public void NativeStack_SerializeOfACyclicPrimeTableIsAScriptError()
+		{
+			Table cycle = new Script().DoString("local t = ${ } t.self = t return t").Table;
+
+			ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() => Serialization.SerializationExtensions.Serialize(cycle));
+			Assert.AreEqual("table nesting exceeds 200 levels", ex.Message);
+		}
+
 		// A thread with a small stack: secondary threads have 512 KB on iOS, and Mono takes about 5 KB for a
 		// level, so 200 levels do not fit in 1 MB there. Mono's own stack check checks nothing, and running out
 		// of stack in native code ended the process.

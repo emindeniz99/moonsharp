@@ -17,7 +17,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// Instructions a coroutine runs for fn(n): with AutoYieldCounter = 1 it yields after every one.
 		static int InstructionsFor(string chunk, int n)
 		{
-			Script s = new Script(CoreModules.None);
+			Script s = new Script(CoreModules.TableIterators);
 			DynValue fn = s.DoString(chunk);
 			DynValue co = s.CreateCoroutine(fn);
 			co.Coroutine.AutoYieldCounter = 1;
@@ -613,6 +613,82 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			foreach (string iterator in new[] { "pairs(t)", "ipairs(t)", "next, t" })
 				Assert.AreEqual(20, InstructionsPerIteration(string.Format(loop, 20, iterator)) - InstructionsPerIteration(string.Format(loop, 10, iterator)), iterator);
+		}
+
+		// Functions that return several values, in every place that takes them, against a C# function that returns
+		// the same ones. Lua 5.2.4 finds no mismatch either.
+		const string ReturnDifferential = @"
+			local unpack = table.unpack
+			local id, none = function(...) return ... end, function() end
+			local probe = function(...) return select('#', ...), ... end
+			-- Each makes f, a function that returns the values after it.
+			local producers = {
+			  { 'local function f() return 1, 2 end', 2, 1, 2 },
+			  { 'local function f() return nil, 2 end', 2, nil, 2 },
+			  { 'local function f() return 1, nil end', 2, 1 },
+			  { 'local function f() return nil, nil end', 2 },
+			  { 'local function f() return 1, 2, 3, 4, 5 end', 5, 1, 2, 3, 4, 5 },
+			  { 'local function f() return 1, none() end', 1, 1 },
+			  { 'local function f() return none(), none() end', 1 },
+			  { 'local function f() return id(1, 2), none() end', 1, 1 },
+			  { 'local function f() return id(1, 2), id(3, 4) end', 3, 1, 3, 4 },
+			  { 'local function f() return 1, unpack({ 2, 3 }) end', 3, 1, 2, 3 },
+			  { 'local function f() return 1, unpack({}, 1, 40) end', 41, 1 },
+			  { 'local function f() return 1, unpack({}, 1, 400) end', 401, 1 },
+			  { 'local function f() local function g(...) return 1, ... end return g(2, nil) end', 3, 1, 2 },
+			  { 'local function f() local a, b = 1, 2 local g = function() a = a + 1 end g() return a, b end', 2, 2, 2 },
+			  { 'local function g() return 1, 2 end local function f() return g() end', 2, 1, 2 },
+			  { 'local function r(n) if n == 0 then return 1, 2 end return r(n - 1) end local function f() return r(5) end', 2, 1, 2 },
+			  { 'local a = 5 local function g() local b = 6 local h = function() return a, b end b = 7 return h() end local function f() local c = 1 local k = function() return c end return g() end', 2, 5, 7 },
+			  { 'local function g(n) if n == 0 then return 1, 2 end return (g(n - 1)), 3 end local function f() return g(2) end', 2, 1, 3 },
+			  { 'local g = setmetatable({}, { __call = function() return 1, 2 end }) local function f() return g() end', 2, 1, 2 },
+			  { 'local function f() return probe, 6 end', 2, probe, 6 },
+			  { 'local function f() return false, ""message"" end', 2, false, 'message' },
+			}
+			local consumers = {
+			  'f() return 0', 'return f()', 'return (f())', 'return 5, f()', 'return f(), 5', 'return f(), f()',
+			  'local a = f() return a', 'local a, b = f() return a, b', 'local a, b, c = f() return a, b, c', 'local z, a, b = 0, f() return z, a, b',
+			  'local a a = f() return a', 'local a, b a, b = f() return a, b', 'local a, b, c = 7, 7, 7 a, b, c = f() return a, b, c',
+			  'local a, b b, a = f() return a, b', 'local a, b local g = function() a, b = f() end g() return a, b',
+			  'local a, b local g = function() return a, b end a, b = f() return g()',
+			  'local t = {} t.x, t.y = f() return t.x, t.y', 'local t = {} t.x = f() return t.x', 'local t = {} t[1], t[2] = f() return t[1], t[2]',
+			  'return id(f())', 'return id(9, f())', 'return id(f(), 9)', 'return id(f(), f())', 'return id(none(), f())', 'return id((f()))', 'id(f()) return id(9, f())',
+			  'local g = function(a, b) return b, a end return g(f())', 'local g = function(a, b) return b, a end return g(9, f())', 'local g = function(...) return select(""#"", ...), ... end return g(f())',
+			  'local g = function() return 8, 9 end return g(f())', 'local o = { m = function(self, a, b) return type(self), a, b end } return o:m(f())', 'local o = { m = function(self, ...) return ... end } return o:m(9, f())',
+			  'local t = { f() } return #t, t[1], t[2]', 'local t = { 9, f() } return #t, t[1], t[2], t[3]', 'local t = { f(), 9 } return #t, t[1], t[2]', 'local t = { f(), x = 1 } return t.x, t[1], t[2]', 'local t = { x = f() } return t.x',
+			  'return select(""#"", f())', 'return select(""#"", 1, f())', 'return pcall(f)', 'local a, b, c = pcall(f) return a, b, c', 'local a = pcall(f) return a', 'pcall(f) return 0', 'local t = { pcall(f) } return #t, t[1], t[2], t[3]', 'return id(pcall(f))', 'return id(9, pcall(id, f()))', 'return id(xpcall(f, show))', 'local a, b = pcall(pcall, f) return a, b', 'local a, b, c = pcall(f) return id(a, b, c, pcall(none))', 'return pcall(id, f())', 'return pcall(error, f())', 'return pcall(function() return f(), missing.x end)',
+			  'if f() then return 1 end return 0', 'if not f() then return 1 end return 0', 'return f() == 1', 'return f() and 5', 'return f() or 5', 'local n = 0 while f() do n = n + 1 if n == 3 then break end end return n',
+			  'return pcall(function() return f() + 1 end)', 'return pcall(function() return f() .. ""!"" end)', 'return pcall(function() return missing(f()) end)', 'return pcall(function() local m = {} m(f()) end)',
+			  'return type(f()())', 'return pcall(function() return f()() end)', 'return pcall(function() return f()(4) end)', 'return pcall(function() f()(f()) end)',
+			  'local c = coroutine.wrap(function() return f() end) return c()', 'local c = coroutine.wrap(f) return c()', 'local c = coroutine.wrap(function() local a, b = coroutine.yield(f()) return b, a end) id(c()) return c(f())', 'local c = coroutine.wrap(function() coroutine.yield(9, f()) end) return c()',
+			  'local t = setmetatable({}, { __index = function() return f() end }) return t.x', 'local t = setmetatable({}, { __index = function() return f() end }) local a, b = t.x return a, b', 'local t = setmetatable({}, { __index = function() return f() end }) return id(t.x)',
+			  'local t = setmetatable({}, { __newindex = function() return f() end }) t.x = 1 return 6', 'local t = setmetatable({}, { __add = function() return f() end }) local a, b = t + 1 return a, b', 'local t = setmetatable({}, { __lt = function() return f() end }) return t < t',
+			  'local n = 0 for a, b in function() n = n + 1 if n < 3 then return f() end end do id(a, b) end return n', 'for a, b in f do return a, b end return ""none""',
+			  'return tostring(f())', 'return math.max(9, 9, (tonumber((f())) or 0))', 'local s = """" for i = 1, 3 do local a, b = f() s = s .. show(a) .. show(b) end return s',
+			  'do return f() end', 'local a, b = f() local g = function() return a, b end a = 4 return g()',
+			}
+			local out, count = {}, 0
+			local function show(v) return (type(v) == 'function' or type(v) == 'table') and type(v) or tostring(v) end
+			local function result(...) local r = { ... } for i = 1, select('#', ...) do r[i] = show(r[i]) end return table.concat(r, ' ') end
+			local function run(src, reference)
+			  local env = { id = id, none = none, show = show, probe = probe, reference = reference, unpack = unpack, select = select, type = type, tostring = tostring, tonumber = tonumber, pcall = pcall, error = error, coroutine = coroutine, math = math, setmetatable = setmetatable }
+			  local function outcome(ok, ...) if ok then return result(...) end return 'error ' .. tostring((...)) end
+			  return outcome(pcall(assert(load(src, 'c', 't', env))))
+			end
+			for _, p in ipairs(producers) do for _, consumer in ipairs(consumers) do
+			  local returned = run(p[1] .. '\n' .. consumer)
+			  local reference = run('local f = reference\n' .. consumer, function() return unpack(p, 3, p[2] + 2) end)
+			  count = count + 1
+			  if returned ~= reference then out[#out + 1] = p[1] .. ' ' .. consumer .. ': ' .. returned .. ' / ' .. reference end
+			end end
+			return count, table.concat(out, '\n')";
+
+		[Test]
+		public void Calls_SeveralResultsMatchThoseOfACSharpFunction()
+		{
+			DynValue r = new Script().DoString(ReturnDifferential);
+			Assert.Greater(r.Tuple[0].Number, 1400);
+			Assert.AreEqual("", r.Tuple[1].String);
 		}
 
 		[Test]

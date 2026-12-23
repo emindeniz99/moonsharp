@@ -13,6 +13,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// instruction raised m_RaisedError.
 		const int YIELD_SPECIAL_TRAP = -99;
 		const int ERROR_TRAP = -100;
+		const int NOT_FUSED = int.MinValue;
 
 		// The error an instruction raised, on its way from there to Processing_LoopValue. It is thrown only
 		// when no pcall of that loop catches it: an exception costs .NET about 10 µs.
@@ -246,6 +247,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						instructionPtr = i.NumVal;
 						break;
 					case OpCode.MkTuple:
+					make_tuple:
 						errorPtr = instructionPtr;
 						ExecMkTuple(i);
 						break;
@@ -277,7 +279,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						break;
 					case OpCode.Ret:
 						errorPtr = instructionPtr;
-						instructionPtr = ExecRet(i);
+						instructionPtr = ExecRet(i, code, ref errorPtr);
 						if (instructionPtr < 0 && instructionPtr > YIELD_SPECIAL_TRAP)
 							goto return_to_native_code;
 						goto frame_changed;
@@ -496,6 +498,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 							instructionPtr = i.Next;
 						}
 						break;
+					case OpCode.StoreManyF:
+						for (int k = 0; k < i.NumVal3; k++)
+						{
+							Instruction store = code[instructionPtr - 1 + k];
+							stack.Items[basePointer + store.Symbol.i_Index] = GetStoreValue(store);
+						}
+
+						stack.RemoveLast();
+						instructionPtr = i.Next;
+						break;
+					case OpCode.ReturnManyF:
+						{
+							errorPtr = instructionPtr;
+							int next = FusedReturnMany(i, code, ref errorPtr);
+
+							if (next == NOT_FUSED)
+								goto unfused;
+
+							instructionPtr = next;
+						}
+						goto frame_changed;
 					case OpCode.ReturnF:
 						{
 							if (m_ExecutionStack.Peek().Handlers != null)
@@ -535,6 +558,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							case OpCode.Upvalue: goto upvalue;
 							case OpCode.Copy: goto copy;
 							case OpCode.ExpTuple: goto exp_tuple;
+							case OpCode.MkTuple: goto make_tuple;
 							case OpCode.Index:
 							case OpCode.IndexN: goto index;
 							default: goto arithmetic;
@@ -1931,7 +1955,161 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return returnAddress;
 		}
 
-		private int ExecRet(Instruction i)
+		/// <summary>
+		/// return a, b: leaves the function, and every caller that returns this call's results, and gives the values
+		/// to the instruction that takes them. Returns the address after it, or NOT_FUSED with nothing changed when the
+		/// results go to C#, to a frame with handlers or to an instruction that needs them as a tuple.
+		/// </summary>
+		private int FusedReturnMany(Instruction i, Instruction[] code, ref int errorPtr)
+		{
+			int depth = 0;
+
+			while (true)
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek(depth);
+
+				if (frame.Handlers != null || frame.ReturnAddress < 0)
+					return NOT_FUSED;
+
+				Instruction user = code[frame.ReturnAddress];
+
+				if (user.OpCode != OpCode.Ret)
+				{
+					if (!TakesResults(user))
+						return NOT_FUSED;
+
+					break;
+				}
+
+				depth++;
+			}
+
+			ValueStack stack = m_ValueStack;
+			int count = i.NumVal;
+
+			if (IsLongList(ref stack.Peek()))
+				return NOT_FUSED;
+
+			if (!stack.Peek().IsSingle)
+				count = ExpandLastArgument(count);
+
+			int first = stack.Count - count;
+			int function = 0;
+			int returnAddress = 0;
+
+			for (; depth >= 0; depth--)
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek();
+				function = frame.BasePointer - frame.ArgCount - 1;
+				returnAddress = frame.ReturnAddress;
+
+				if (m_OpenUpvalues != null)
+					CloseUpvalues(frame.BasePointer);
+
+				m_ExecutionStack.RemoveLast();
+			}
+
+			return GiveResults(function, first, count, returnAddress, code, ref errorPtr);
+		}
+
+		/// <summary>
+		/// Whether a value stands for so many values, of table.unpack for example, that they stay off the value stack.
+		/// </summary>
+		private static bool IsLongList(ref LuaValue v)
+		{
+			if (v.Type != DataType.Tuple)
+				return false;
+
+			return (v.Object is ValueStack ? ValueStack.VarArgsCount(v.Number) : v.TupleValue.Tuple.Length) > 250;
+		}
+
+		/// <summary>
+		/// Whether <see cref="GiveResults"/> knows what an instruction does with the results of a call.
+		/// </summary>
+		private static bool TakesResults(Instruction user)
+		{
+			switch (user.FusedOpCode)
+			{
+				case OpCode.StoreManyF:
+					return true;
+				case OpCode.Call:
+				case OpCode.ThisCall:
+					return user.NumVal > 0; // f()() calls the first result
+				case OpCode.MoveF:
+					return (user.NumVal3 & InstructionFusion.TableLocal) == 0;
+				case OpCode.Pop:
+				case OpCode.TblInitI:
+					return user.NumVal == 1;
+				default:
+					return false;
+			}
+		}
+
+		/// <summary>
+		/// Runs the instruction at <paramref name="address"/>, which takes the results of a call that has returned:
+		/// <paramref name="count"/> values on the value stack from <paramref name="first"/>, above the slot of the
+		/// function that was called. Each counts as one value. Returns the address after it.
+		/// </summary>
+		private int GiveResults(int function, int first, int count, int address, Instruction[] code, ref int errorPtr)
+		{
+			ValueStack stack = m_ValueStack;
+			LuaValue[] items = stack.Items;
+			int basePointer = CurrentBasePointer();
+			Instruction user = code[address];
+
+			for (int k = first; k < first + count; k++)
+			{
+				if (!items[k].IsSingle)
+					items[k] = ParameterValue(items[k]);
+			}
+
+			switch (user.FusedOpCode)
+			{
+				case OpCode.StoreManyF:
+					for (int p = address; p < address + user.NumVal3; p++)
+						items[basePointer + code[p].Symbol.i_Index] = code[p].NumVal2 < count ? items[first + code[p].NumVal2] : LuaValue.Nil;
+
+					stack.CropAtCount(function);
+					return user.Next;
+				case OpCode.MoveF:
+					items[basePointer + user.Target] = count > 0 ? items[first] : LuaValue.Nil;
+					stack.CropAtCount(function);
+					return user.Next;
+				case OpCode.Pop:
+					stack.CropAtCount(function);
+					return address + 1;
+			}
+
+			errorPtr = address + 1;
+
+			if (user.OpCode == OpCode.TblInitI)
+			{
+				// {f()}: the table is below the function.
+				Table table = (Table)items[function - 1].Object;
+
+				for (int k = first; k < first + count; k++)
+					table.InitNextArrayKeys(items[k], true);
+
+				table.EndArrayKeys();
+				stack.CropAtCount(function);
+				return address + 1;
+			}
+
+			// g(x, f()): the results are the last arguments. Without any, the argument before them is the last one,
+			// and still passes one value.
+			for (int k = 0; k < count; k++)
+				items[function + k] = items[first + k];
+
+			stack.CropAtCount(function + count);
+			int argCount = user.NumVal - 1 + count;
+
+			if (count == 0 && argCount > 0)
+				stack.Peek() = ParameterValue(stack.Peek());
+
+			return Internal_ExecCall(argCount, address + 1, null, null, user.OpCode == OpCode.ThisCall, user);
+		}
+
+		private int ExecRet(Instruction i, Instruction[] code, ref int errorPtr)
 		{
 			CallStackItemHandlers handlers;
 			int retpoint = 0;
@@ -1977,6 +2155,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (handlers != null)
 			{
+				if (handlers.ProtectedLuaCall && retpoint >= 0 && TakesResults(code[retpoint]) && !IsLongList(ref m_ValueStack.Peek()))
+				{
+					// pcall: true and the results.
+					LuaValue returned = m_ValueStack.Pop();
+					int count = 2;
+					m_ValueStack.Push(LuaValue.True);
+					m_ValueStack.Push(returned);
+
+					if (!returned.IsSingle)
+						count = ExpandLastArgument(count);
+
+					int function = m_ValueStack.Count - count;
+					return GiveResults(function, function, count, retpoint, code, ref errorPtr);
+				}
+
 				ApplyReturnHandlers(handlers, i.SourceCodeRef);
 
 				if (handlers.ReturnsToPending)

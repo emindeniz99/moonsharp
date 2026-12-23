@@ -61,6 +61,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.StoreLcl:
 						if (StoreAt(code, p) >= 0)
 							Fuse(code, p, OpCode.MoveF, 0, p + 2, StoreAt(code, p));
+						else
+							FuseStores(code, p);
+						break;
+					case OpCode.MkTuple:
+						if (OpAt(code, p + 1) == OpCode.Ret && code[p + 1].NumVal == 1)
+							Fuse(code, p, OpCode.ReturnManyF, 0, p + 1, 0);
 						break;
 					case OpCode.Not:
 						if (Branch(code, p, true) >= 0 && Branch(code, p, false) >= 0)
@@ -183,6 +189,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				i.NumVal = i.Symbol.i_Index;
 			}
+		}
+
+		/// <summary>
+		/// a, b = f() with locals: a StoreLcl of one of the results for each, and Pop.
+		/// </summary>
+		static void FuseStores(List<Instruction> code, int p)
+		{
+			int q = p;
+
+			while (OpAt(code, q) == OpCode.StoreLcl && code[q].NumVal == 0 && code[q].Symbol.Type == SymbolRefType.Local)
+				q++;
+
+			if (q > p + 1 && OpAt(code, q) == OpCode.Pop && code[q].NumVal == 1)
+				Fuse(code, p, OpCode.StoreManyF, q - p, q + 1, 0);
 		}
 
 		/// <summary>

@@ -66,7 +66,8 @@ the `.vsix` file and add this to `.vscode/launch.json`:
 Connect to the port with TCP and send `initialize`, then `attach` with `path` and `stopOnEntry` as
 arguments. There is no program to start: `launch` does the same as `attach`. One client can be
 connected at a time. When it leaves, or its connection breaks, its breakpoints are gone and
-stopped scripts go on.
+stopped scripts go on. A client that hangs is dropped when it has read nothing for 10 seconds;
+until then a script that sends it something, such as a log message, waits.
 
 ## What works
 

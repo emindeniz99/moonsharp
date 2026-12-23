@@ -145,6 +145,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `file:seek()` gives the position after what the script read, not after the
   reader's buffer; `io.open` returns an error number as its third value;
   `file:read("*n")` stops at the white space after a number.
+- `file:read("*n")` and `io.read("*n")` read `+5`, `1e-2`, hexadecimal numbers and
+  the rest of what Lua 5.2 reads, and stop where it stops.
 - `debug.setuservalue` works; it read its table from argument 1 and refused
   every userdata.
 - C# methods called through compiled code (`LazyOptimized`, `Preoptimized`) work

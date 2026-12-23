@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using MoonSharp.Interpreter.Compatibility;
+using System.Text;
 
 namespace MoonSharp.Interpreter.CoreLib.IO
 {
@@ -185,52 +185,80 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		}
 
 
+		/// <summary>
+		/// Reads a number as Lua 5.2 does, with C's scanf("%lf"): the characters that can still become a numeral,
+		/// one after the other. What it has read stays read when they do not make one ("-x" leaves "x").
+		/// </summary>
 		double? ReadNumber()
 		{
-			string chr = "";
+			while (!Eof() && BasicModule.IsLuaSpace(Peek()))
+				ReadBuffer(1);
 
-			while (!Eof())
+			var text = new StringBuilder();
+			Accept("+-", text);
+
+			if (Accept("nN", text))
+				return ReadWord("an") ? double.NaN : (double?)null;
+
+			if (Accept("iI", text))
 			{
-				char c = Peek();
-				if (chr.Length == 0 && char.IsWhiteSpace(c))
-				{
-					ReadBuffer(1);
-				}
-				else if (IsNumericChar(c, chr))
-				{
-					ReadBuffer(1);
-					chr += c;
-				}
-				else break;
+				if (!ReadWord("nf") || (Accept("iI", text) && !ReadWord("nity")))
+					return null;
+
+				return text[0] == '-' ? double.NegativeInfinity : double.PositiveInfinity;
+			}
+
+			bool hasDigits = Accept("0", text);
+			bool hex = hasDigits && Accept("xX", text);
+			string digits = hex ? "0123456789abcdefABCDEF" : "0123456789";
+
+			if (hex)
+				hasDigits = false;
+
+			while (Accept(digits, text))
+				hasDigits = true;
+
+			if (Accept(".", text))
+			{
+				while (Accept(digits, text))
+					hasDigits = true;
+			}
+
+			// An exponent without digits is read, but does not count: "1e+" is 1.
+			int length = text.Length;
+
+			if (hasDigits && Accept(hex ? "pP" : "eE", text))
+			{
+				Accept("+-", text);
+
+				while (Accept("0123456789", text))
+					length = text.Length;
 			}
 
 			double d;
-
-			if (BasicModule.TryParseLuaNumber(chr, out d))
-			{
-				return d;
-			}
-			else
-			{
-				return null;
-			}
+			return BasicModule.TryParseLuaNumber(text.ToString(0, length), out d) ? d : (double?)null;
 		}
 
-		private bool IsNumericChar(char c, string numAsFar)
+		/// <summary>Moves the next character to <paramref name="text"/> if it is one of these.</summary>
+		bool Accept(string chars, StringBuilder text)
 		{
-			if (char.IsDigit(c))
-				return true;
+			if (Eof() || chars.IndexOf(Peek()) < 0)
+				return false;
 
-			if (c == '-')
-				return numAsFar.Length == 0;
+			text.Append(ReadBuffer(1));
+			return true;
+		}
 
-			if (c == '.')
-				return !Framework.Do.StringContainsChar(numAsFar, '.');
+		/// <summary>Reads the rest of "nan" or "infinity", in any case. As in glibc, a wrong letter stays read.</summary>
+		bool ReadWord(string letters)
+		{
+			foreach (char letter in letters)
+			{
+				if (Eof() || (ReadBuffer(1)[0] | 0x20) != letter)
+					return false;
+			}
 
-			if (c == 'E' || c == 'e')
-				return !(Framework.Do.StringContainsChar(numAsFar, 'E') || Framework.Do.StringContainsChar(numAsFar, 'e'));
-
-			return false;
+			return true;
 		}
 
 		protected abstract bool Eof();

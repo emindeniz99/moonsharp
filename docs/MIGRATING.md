@@ -2323,3 +2323,25 @@ not have these names.
 **Affected:** scripts that show `os.date` text to players in the language of the device, scripts that
 read back `%c`, `%x`, `%r`, `%z` or `%Z`, and saved keys built from a date on a device with another
 calendar. For text in the player's language, format the date in C#.
+
+## `file:read("*n")` reads the numbers that Lua 5.2 reads
+
+**Before:** `file:read("*n")` and `io.read("*n")` knew only digits, one `-`, one `.` and one `e`.
+They read digits of other scripts, such as `٥`, and then returned nil.
+
+**After:** they read what Lua 5.2 reads with C's `scanf`, and stop at the same character:
+
+| Text in the file | Before | Now |
+|---|---|---|
+| `+5` | nil, `+5` is left | 5 |
+| `1e-2` | nil, `-2` is left | 0.01 |
+| `0x1F` | 0, `x1F` is left | 31 |
+| `1e` | nil | 1 |
+| `1-2` | 1, `-2` is left | the same |
+| `inf`, `nan` | nil, all of it is left | infinity, not a number |
+
+As in Lua, characters that begin a number stay read when no number follows: after `-x`, `x` is left.
+One difference remains: `0x.` without a digit gives nil, as `tonumber` does, and 0 in Lua on Linux.
+
+**Affected:** scripts that read files with such numbers, and scripts that got nil for a word that
+begins with `i` or `n` and then read that word: read it with `"*l"` instead.

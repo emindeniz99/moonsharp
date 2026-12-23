@@ -82,6 +82,34 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// What Lua 5.2.4 with glibc returns for the content before the bar: the number, or nil, and the rest of the file.
+		static readonly string[] s_NumbersInFiles =
+		{
+			"5|5|", "+5 6|5| 6", "-5|-5|", " \t\n\v\f\r5\n6|5|\n6", ".5|0.5|", "5.x|5|x", "1.5.6|1.5|.6", "1-2|1|-2", "1,5|1|,5", "12abc|12|abc",
+			"1e2|100|", "1E+2|100|", "1e-2,3|0.01|,3", "1e2.5|100|.5", "1e|1|", "1ex|1|x", "1e+|1|", "1e-x|1|x", "1e999|Infinity|",
+			"0x10 5|16| 5", "-0XfFg|-255|g", "0x1.8p1 9|3| 9", "0x.8|0.5|", "0x1p|1|", "0x1p+x|1|x", "0x1e+5|30|+5", "0x1p4p|16|p", "1p4|1|p4",
+			"inf|Infinity|", "-INFx|-Infinity|x", "Infinity 1|Infinity| 1", "infix|nil|", "infi|nil|", "nan(1)|NaN|(1)",
+			"-|nil|", "- 5|nil| 5", "+-5|nil|-5", ".|nil|", ".e5|nil|e5", "0x|nil|", "0xg|nil|g", "e5|nil|e5", "x|nil|x", "nil 5|nil|l 5",
+			"\u0661\u0662|nil|\u0661\u0662", "1\u0662|1|\u0662", "\u00a05|nil|\u00a05",
+		};
+
+		[Test]
+		public void Read_Number_ReadsWhatLua52Reads()
+		{
+			foreach (string line in s_NumbersInFiles)
+			{
+				string[] parts = line.Split('|');
+
+				foreach (string read in new[] { "f:read('*n'), f:read('*a')", "(function() io.input(f) return io.read('*n') end)(), io.read('*a')" })
+				{
+					DynValue r = ReadFromFile(parts[0], read);
+					string number = r.Tuple[0].IsNil() ? "nil" : r.Tuple[0].Number.ToString(CultureInfo.InvariantCulture);
+
+					Assert.AreEqual(parts[1] + "|" + parts[2], number + "|" + r.Tuple[1].String, "'" + parts[0] + "' with " + read);
+				}
+			}
+		}
+
 		/// <summary>
 		/// A platform like browser WebAssembly: asking for stdin throws PlatformNotSupportedException.
 		/// </summary>

@@ -100,6 +100,39 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void Debugger_ExecutionEndsOncePerCallOfTheHost()
+		{
+			var debugger = new TestDebugger();
+			Script script = ScriptWith(debugger);
+			script.DoString(@"
+				function body(n) for i = 1, n do coroutine.yield(i) end end
+				function loop() for i = 1, 100 do last = i end end
+				local step = coroutine.wrap(body)
+				step(3) step() step()
+				table.sort({ 3, 1, 2 }, function(a, b) return a < b end)
+				pcall(error)");
+			Assert.AreEqual(1, debugger.EndedCount, "yields, callbacks and caught errors go back to Lua");
+
+			// A coroutine that the host resumes ends when it is dead.
+			Coroutine coroutine = script.CreateCoroutine(script.Globals["body"]).Coroutine;
+			coroutine.Resume(1);
+			Assert.AreEqual(1, debugger.EndedCount);
+			coroutine.Resume();
+			Assert.AreEqual(2, debugger.EndedCount);
+
+			coroutine = script.CreateCoroutine(script.Globals["loop"]).Coroutine;
+			coroutine.AutoYieldCounter = 10;
+			coroutine.Resume();
+			Assert.AreEqual(CoroutineState.ForceSuspended, coroutine.State);
+			Assert.AreEqual(2, debugger.EndedCount);
+
+			while (coroutine.State != CoroutineState.Dead)
+				coroutine.Resume();
+
+			Assert.AreEqual(3, debugger.EndedCount);
+		}
+
+		[Test]
 		public void Debugger_DebuggerEnabled_CanChangeWhileTheScriptRuns()
 		{
 			var debugger = new TestDebugger();

@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net.Sockets;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -1060,6 +1061,25 @@ end");
 			using var client = host.Attach();
 			client.SendRaw("{ not json");
 			client.SendRaw("{\"seq\":900,\"type\":\"request\",\"command\":\"stackTrace\"}");
+			client.Request("threads");
+		}
+
+		[Test]
+		public void Dap_AClientThatIsGoneBeforeItIsServedDoesNotEndTheServer()
+		{
+			// On Mono the server raises this itself when it logs the address of such a client. .NET does not.
+			using var host = new DebuggedHost(Program);
+			int accepted = 0;
+			host.Server.Logger = text =>
+			{
+				if (text.Contains("Accepted") && ++accepted == 1)
+					throw new SocketException((int)SocketError.NotConnected);
+			};
+
+			using (var gone = new DapClient(host.Port))
+				gone.Closed();
+
+			using var client = host.Attach();
 			client.Request("threads");
 		}
 

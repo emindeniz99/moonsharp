@@ -1138,6 +1138,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 				CloseUpvalues(csi.BasePointer);
 				m_ValueStack.CropAtCount(csi.BasePointer);
 			}
+			else if (csi.BasePointer < -1)
+			{
+				// A pending C# frame. An error before the call it asked for had a frame, such as "attempt to
+				// call a table value", leaves the function and arguments of that call here.
+				m_ValueStack.CropAtCount(-2 - csi.BasePointer);
+			}
 			return csi;
 		}
 
@@ -1576,7 +1582,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (type == DataType.TailCallRequest || type == DataType.YieldRequest)
 			{
-				m_ExecutionStack.Peek().ArgCount = -1;
+				ref CallStackItem frame = ref m_ExecutionStack.Peek();
+				frame.ArgCount = -1;
+				frame.BasePointer = -1 - m_ValueStack.Count; // the request is still on the stack
 				return Internal_CheckForTailRequests(null, instructionPtr, true);
 			}
 

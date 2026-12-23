@@ -2542,3 +2542,12 @@ before `t`.
 **After:** the whole text, as in Lua.
 
 **Affected:** scripts that got the cut text.
+
+## A failed `__tostring` in `pcall` no longer changes the values before it
+
+**Before:** `f(1, 2, pcall(tostring, t))`, where `t`'s `__tostring` is nothing that can be called, passed two tables
+instead of 1 and 2. The same happened with `pairs` and `ipairs` and a wrong `__pairs` or `__ipairs`.
+
+**After:** 1, 2, `false` and the message.
+
+**Affected:** scripts that got wrong values.

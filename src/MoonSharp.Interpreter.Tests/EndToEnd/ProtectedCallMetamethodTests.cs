@@ -26,6 +26,26 @@ check(table.pack(xpcall(t, function() error('unexpected handler') end, 4, nil, 6
 ");
 		}
 
+		// tostring asks the VM to call __tostring. When that is nothing it can call, the function and its argument
+		// stayed on the value stack below pcall's result, and the values around the call were those: this gave
+		// table, table, false, message.
+		[Test]
+		public void ProtectedCall_ErrorBeforeATailCallLeavesNothingBehind()
+		{
+			DynValue r = new Script().DoString(@"
+				local t = setmetatable({}, { __tostring = {} })
+				local a, b, ok, message = 1, 2, pcall(tostring, t)
+				local packed = { pcall(tostring, t) }
+				return a, b, ok, message, #packed, (select(3, 'x', 'y', pcall(tostring, t)))");
+
+			Assert.AreEqual(1, r.Tuple[0].Number);
+			Assert.AreEqual(2, r.Tuple[1].Number);
+			Assert.IsFalse(r.Tuple[2].Boolean);
+			StringAssert.Contains("attempt to call a table value", r.Tuple[3].String);
+			Assert.AreEqual(2, r.Tuple[4].Number);
+			Assert.IsFalse(r.Tuple[5].Boolean);
+		}
+
 		[Test]
 		public void ProtectedCall_TableErrorAndHandler()
 		{

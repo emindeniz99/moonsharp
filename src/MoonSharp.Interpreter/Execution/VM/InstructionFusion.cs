@@ -36,7 +36,47 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal static void Fuse(List<Instruction> code, int from)
 		{
 			for (int p = from; p < code.Count; p++)
-				FuseBinary(code, p);
+			{
+				if (code[p].OpCode == OpCode.Meta)
+					FuseFunctionStart(code, p);
+				else
+					FuseBinary(code, p);
+			}
+		}
+
+		static void FuseFunctionStart(List<Instruction> code, int p)
+		{
+			if (OpAt(code, p + 1) != OpCode.BeginFn)
+				return;
+
+			int next = p + 2;
+			int parameters = 0;
+
+			// A function that Script.LoadFunction compiled loads _ENV before Args.
+			if (OpAt(code, p + 5) == OpCode.Args)
+				return;
+
+			if (OpAt(code, next) == OpCode.Args)
+			{
+				SymbolRef[] symbols = code[next++].SymbolList;
+				parameters = symbols.Length;
+
+				if (symbols[parameters - 1].i_Name == WellKnownSymbols.VARARGS)
+					return;
+
+				for (int k = 0; k < parameters; k++)
+				{
+					if (symbols[k].i_Index != k)
+						return;
+				}
+			}
+
+			Instruction i = code[p];
+			i.FusedOpCode = OpCode.FunctionF;
+			i.SymbolList = code[p + 1].SymbolList;
+			i.NumVal3 = parameters;
+			i.Target = code[p + 1].NumVal;
+			i.Next = next;
 		}
 
 		/// <summary>

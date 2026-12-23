@@ -85,7 +85,7 @@ end
 			Assert.AreEqual(23, (int)top["endColumn"]);
 
 			var scopes = client.Scopes((int)top["id"]);
-			Assert.AreEqual("b=2 a=1 sum=3", client.Show(scopes["Local"]));
+			Assert.AreEqual("a=1 b=2 sum=3", client.Show(scopes["Local"]));
 			StringAssert.Contains("counter=0", client.Show(scopes["Closure"]));
 			StringAssert.Contains("main=", client.Show(scopes["Global"]));
 
@@ -233,7 +233,7 @@ end");
 			Task<DynValue> run = host.Call("main");
 			client.Stopped(run, "breakpoint");
 			Assert.AreEqual("add:4 main:11", client.Frames());
-			Assert.AreEqual("b=2 a=1", client.Locals());
+			Assert.AreEqual("a=1 b=2", client.Locals());
 			client.Go("continue");
 			client.Ended(run);
 		}
@@ -652,7 +652,7 @@ end");
 			var below = client.Scopes(client.FrameId(1));
 
 			Assert.IsTrue(client.Show(below["Local"]).StartsWith("t=table"), client.Show(below["Local"]));
-			Assert.AreEqual("b=2 a=1 sum=3", client.Show(top["Local"]));
+			Assert.AreEqual("a=1 b=2 sum=3", client.Show(top["Local"]));
 			StringAssert.Contains("counter=0", client.Show(top["Closure"]));
 			Assert.IsTrue(client.Show(below["Local"]).StartsWith("t=table"));
 			client.Go("continue");

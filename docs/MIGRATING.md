@@ -2300,6 +2300,8 @@ the debug server or a host's own `IDebugger`:
 - **`SignalExecutionEnded`** is called when a call from the host returns, with or
   without an error, and when a coroutine that the host resumes is dead. A yield, a
   callback or the end of a coroutine that Lua resumed is not the end.
+- **The locals of a frame** list a function's parameters in the order they are written. The last
+  one came first.
 
 In `MoonSharp.VsCodeDebugger`:
 

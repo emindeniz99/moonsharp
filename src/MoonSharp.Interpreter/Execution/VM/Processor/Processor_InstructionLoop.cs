@@ -206,7 +206,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Call:
 					case OpCode.ThisCall:
 						errorPtr = instructionPtr;
-						instructionPtr = Internal_ExecCall(i.NumVal, instructionPtr, null, null, i.OpCode == OpCode.ThisCall, i);
+						instructionPtr = ExecCall(i, instructionPtr, code);
 						goto frame_changed;
 					case OpCode.Scalar:
 						{
@@ -254,6 +254,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Closure:
 						errorPtr = instructionPtr;
 						ExecClosure(i);
+						break;
+					case OpCode.FunctionF:
+						errorPtr = instructionPtr;
+						basePointer = StartFunction(i, ref m_ExecutionStack.Peek());
+						instructionPtr = i.Next;
 						break;
 					case OpCode.BeginFn:
 						errorPtr = instructionPtr;
@@ -1094,6 +1099,43 @@ namespace MoonSharp.Interpreter.Execution.VM
 			top.SetBoolean(!top.ToScalar().CastToBool());
 		}
 
+		/// <summary>
+		/// Gives the function of <paramref name="frame"/>, which a call has just entered, its locals: Meta, BeginFn and
+		/// Args in one step. The parameters are the first locals, so the arguments stay where the caller pushed
+		/// them and the frame begins there. Returns its base pointer.
+		/// </summary>
+		private int StartFunction(Instruction i, ref CallStackItem frame)
+		{
+			ValueStack stack = m_ValueStack;
+			int args = frame.ArgCount;
+			int basePointer = frame.BasePointer - args;
+			int parameters = i.NumVal3;
+			int locals = i.Target;
+
+			// Arguments without a parameter go, those a parameter has no argument for are nil.
+			stack.Resize(basePointer + locals);
+			LuaValue[] items = stack.Items;
+			int k = 0;
+
+			for (; k < parameters; k++)
+			{
+				ref LuaValue parameter = ref items[basePointer + k];
+
+				if (k >= args)
+					parameter = LuaValue.Nil;
+				else if (!parameter.IsSingle)
+					parameter = ParameterValue(parameter);
+			}
+
+			for (; k < locals; k++)
+				items[basePointer + k].SetUndeclared();
+
+			frame.Debug_Symbols = i.SymbolList;
+			frame.BasePointer = basePointer;
+			frame.ArgCount = 0;
+			return basePointer;
+		}
+
 		private void ExecBeginFn(Instruction i)
 		{
 			ref CallStackItem cur = ref m_ExecutionStack.Peek();
@@ -1238,6 +1280,46 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 
+
+		/// <summary>
+		/// Runs a Call or ThisCall. The usual one, of a Lua function with one value per argument, needs none of what
+		/// <see cref="Internal_ExecCall"/> looks at.
+		/// </summary>
+		private int ExecCall(Instruction i, int instructionPtr, Instruction[] code)
+		{
+			LuaValue[] items = m_ValueStack.Items;
+			int top = m_ValueStack.Count;
+			int argCount = i.NumVal;
+			int depth = m_ExecutionStack.Count;
+			ref LuaValue function = ref items[top - argCount - 1];
+			int threshold = m_Script.Options.TailCallOptimizationThreshold;
+
+			if (function.Type != DataType.Function || (argCount > 0 && !items[top - 1].IsSingle) || depth > threshold || top > threshold)
+				return Internal_ExecCall(argCount, instructionPtr, null, null, i.OpCode == OpCode.ThisCall, i);
+
+			Closure closure = (Closure)function.Object;
+			int entryPoint = closure.EntryPointByteCodeLocation;
+			ref CallStackItem frame = ref m_ExecutionStack.Push();
+			frame.BasePointer = top;
+			frame.ArgCount = argCount;
+			frame.ReturnAddress = instructionPtr;
+			frame.Debug_EntryPoint = entryPoint;
+			frame.CallingSourceRef = i.SourceCodeRef;
+			frame.Function = closure;
+			frame.Upvalues = closure.Upvalues;
+			frame.Flags = i.OpCode == OpCode.ThisCall ? CallStackItemFlags.MethodCall : CallStackItemFlags.None;
+			frame.CCalls = m_ExecutionStack.Peek(1).CCalls;
+
+			// Start it here too, unless a debugger has to see it or its code is newer than the array.
+			if ((uint)entryPoint < (uint)code.Length && code[entryPoint] != null && code[entryPoint].FusedOpCode == OpCode.FunctionF
+				&& m_Debug.ActiveDebugger == null)
+			{
+				StartFunction(code[entryPoint], ref frame);
+				return code[entryPoint].Next;
+			}
+
+			return entryPoint;
+		}
 
 		/// <summary>
 		/// Calls the function below the top <paramref name="argsCount"/> values. A Lua function gets a frame
@@ -1633,6 +1715,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			CallStackItemHandlers handlers;
 			int retpoint = 0;
+			ValueStack stack = m_ValueStack;
+			ref LuaValue result = ref stack.Peek();
+
+			// The usual return of one value or none: the result replaces the function, and the frame goes.
+			if (m_ExecutionStack.Peek().Handlers == null && (i.NumVal == 0 || (result.IsSingle && result.Type <= DataType.ClrFunction)))
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek();
+				int basePointer = frame.BasePointer;
+				int function = basePointer - frame.ArgCount - 1;
+				retpoint = frame.ReturnAddress;
+
+				if (m_OpenUpvalues != null)
+					CloseUpvalues(basePointer);
+
+				m_ExecutionStack.RemoveLast();
+				stack.Items[function] = i.NumVal == 0 ? LuaValue.Void : result;
+				stack.RemoveLast(stack.Count - function - 1);
+				return retpoint;
+			}
 
 			if (i.NumVal == 0)
 			{

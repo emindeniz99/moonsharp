@@ -85,6 +85,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Fused arithmetic. Target is the local an assignment stores the result in, or -1.
 		AddF, SubF, MulF, DivF, ModF, PowF,
 
+		// Fused Meta, BeginFn and Args: the start of a function that takes no '...'. NumVal3 parameters, Target
+		// locals in all.
+		FunctionF,
+
 		// Meta
 		Invalid,	// Crashes the executor with an unrecoverable NotImplementedException. This MUST always be the last opcode in enum
 	}

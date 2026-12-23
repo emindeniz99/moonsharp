@@ -75,6 +75,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Count = head + size;
 		}
 
+		/// <summary>
+		/// Makes <paramref name="count"/> the number of values. New slots hold the remains of popped values: the
+		/// caller writes all of them.
+		/// </summary>
+		public void Resize(int count)
+		{
+			if (count < Count)
+				RemoveLast(Count - count);
+			else if (count > Items.Length)
+				Grow(count);
+
+			Count = count;
+		}
+
 		private void Grow(int requiredCapacity)
 		{
 			if (requiredCapacity > m_MaxCapacity)

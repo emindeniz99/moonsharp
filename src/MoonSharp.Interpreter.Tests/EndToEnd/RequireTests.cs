@@ -289,6 +289,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.Contains("no file 'other.lua'", error);
 		}
 
+		// The script gets the name of its file, util.lua: a debugger finds the file by it, and errors show it.
+		[Test]
+		public void UnityAssetsLoader_RequireNamesTheScriptAfterItsFile()
+		{
+			var scripts = new Dictionary<string, string> { { "util", "return function() error('here') end" } };
+			Script s = NewScript(new UnityAssetsScriptLoader(scripts));
+
+			string error = Assert.Throws<ScriptRuntimeException>(() => s.DoString("require 'util' ()")).DecoratedMessage;
+			StringAssert.StartsWith("util.lua:", error);
+		}
+
 		// The paths that a host sets replace the default ones, so nothing changes for it.
 		[Test]
 		public void UnityAssetsLoader_PathAndPreload()

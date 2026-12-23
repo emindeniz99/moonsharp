@@ -33,7 +33,7 @@ namespace MoonSharp.Interpreter.Loaders
 		/// pass the value "Scripts". If null, "MoonSharp/Scripts" is used. </param>
 		public UnityAssetsScriptLoader(string assetsPath = null)
 		{
-			ModulePaths = UnpackStringPaths("?;?.lua");
+			ModulePaths = UnpackStringPaths("?.lua;?");
 			assetsPath = assetsPath ?? DEFAULT_PATH;
 #if UNITY_5
             LoadResourcesUnityNative(assetsPath);
@@ -49,7 +49,7 @@ namespace MoonSharp.Interpreter.Loaders
 		/// <param name="scriptToCodeMap">A dictionary mapping filenames to the proper Lua script code.</param>
 		public UnityAssetsScriptLoader(Dictionary<string, string> scriptToCodeMap)
 		{
-			ModulePaths = UnpackStringPaths("?;?.lua");
+			ModulePaths = UnpackStringPaths("?.lua;?");
 			m_Resources = scriptToCodeMap;
 		}
 

@@ -2433,7 +2433,7 @@ platform's name became a dotless ı: `_MOONSHARP.platform` and
 `require 'util'` failed with "module 'util' not found" until the host set `ModulePaths`, the
 `LUA_PATH` global or `package.path`.
 
-**After:** its `ModulePaths` starts as `?` and `?.lua`, so `require 'util'` finds `util.lua` and
+**After:** its `ModulePaths` starts as `?.lua` and `?`, so `require 'util'` finds `util.lua` and
 `util.txt` in the Resources folder. Paths that the host sets replace these.
 
 **Affected:** scripts that expect `require` of an existing script to fail, and hosts that test

@@ -201,7 +201,77 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(steps, 10 * 2000, "entries visited by length scans and dead-key sweeps");
 		}
 
-		// ---- Border semantics: #t is the first border from 1 (the smallest n with t[n] ~= nil and t[n+1] == nil) ----
+		// ---- Border semantics: #t is the first border from 1 (the smallest n with t[n] ~= nil and t[n+1] == nil),
+		// but for a constructor that lists a nil, which gives the border that Lua 5.2 gives ----
+
+		// Lua 5.2.4 prints the same lines.
+		[Test]
+		public void LengthOfAConstructorWithNilsIsLuas()
+		{
+			string res = Script.RunString(@"
+				local r = {}
+				local function P(...) r[#r + 1] = table.concat({ ... }, ' ') end
+				local function open() return nil, 'no such file' end
+				local function pack(...) return { ... } end
+				P(#{ open() }, select(2, table.unpack({ open() })))
+				P(#pack(open()), #pack(nil), #pack(nil, nil, 3), #pack(1, nil, 3), #pack(1, nil, 3, nil))
+				P(#{ nil, 2 }, #{ 1, nil, 3 }, #{ nil, 2, nil }, #{ 1, nil, 3, nil, 5 }, #{ nil, nil, 3, nil })
+				P(#{ x = 1, nil, 2 }, #{ nil, 2, [3] = 3 }, #{ (open()) }, #{ 0, open() }, #{ open(), 1 })
+				local t = { nil, 2, 3 }
+				t[#t + 1] = 4 P(#t)
+				t[#t] = nil P(#t)
+				t[#t] = nil P(#t)
+				t[#t] = nil P(#t)
+				t = { nil, nil, 3 } t[#t] = nil P(#t)
+				return table.concat(r, '|')").String;
+
+			Assert.AreEqual("2 no such file|2 0 3 3 1|2 3 0 5 0|2 3 0 3 2|4|3|2|0|0", res);
+		}
+
+		// Every mix of nil and a value, up to 9 of them, through the C# methods that remove a key: the length
+		// stays a border.
+		[Test]
+		public void LengthStaysABorderAfterAConstructorWithNils()
+		{
+			var script = new Script();
+			var pack = script.DoString("return function(...) return { ... } end");
+
+			for (int bits = 0; bits < 1 << 9; bits++)
+			{
+				var args = new DynValue[9];
+
+				for (int i = 0; i < 9; i++)
+					args[i] = (bits >> i & 1) != 0 ? DynValue.NewNumber(i + 1) : DynValue.Nil;
+
+				for (int way = 0; way < 3; way++)
+				{
+					Table t = script.Call(pack, args).Table;
+
+					for (int step = 0; step < 12; step++)
+					{
+						int n = t.Length, k = 1 + (bits + step * 5) % 10;
+
+						Assert.IsTrue(n == 0 || !t.Get(n).IsNil(), "t[#t] of " + bits + " after step " + step);
+						Assert.IsTrue(t.Get(n + 1).IsNil(), "t[#t + 1] of " + bits + " after step " + step);
+
+						if (way == 0) t.Set(k, DynValue.Nil);
+						else if (way == 1) t.Remove(k);
+						else if (step % 2 == 0) t.Append(DynValue.True);
+						else t.Set(DynValue.NewNumber(t.Length), DynValue.Nil);
+					}
+				}
+			}
+		}
+
+		[Test]
+		public void AConstructorWithNilsIsNoJsonList()
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+
+			Assert.AreEqual("{\"x\":1,\"2\":2}", script.DoString("return json.serialize({ nil, 2, x = 1 })").String);
+			Assert.AreEqual("{\"1\":1,\"3\":3}", script.DoString("return json.serialize({ 1, nil, 3 })").String);
+			Assert.AreEqual("[1,2]", script.DoString("return json.serialize({ 1, 2, nil })").String);
+		}
 
 		[Test]
 		public void LengthWithHolesIsTheFirstBorder()
@@ -209,8 +279,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			string res = Script.RunString(@"
 				local r = {}
 				local function L(t) r[#r + 1] = #t end
-				local t = { 1, 2, nil, 4 }; L(t)
-				t = { nil, 2 }; L(t)
+				local t = { 1, 2 }; t[4] = 4; L(t)
+				t = {}; t[2] = 2; L(t)
 				t = { n = 1 }; L(t)
 				t = {}; t[1] = 1; t[2] = 2; t[4] = 4; L(t)
 				t[3] = 3; L(t)                   -- filling the hole joins the run after it

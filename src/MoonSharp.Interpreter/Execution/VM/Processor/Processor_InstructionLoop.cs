@@ -60,6 +60,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					basePointer = CurrentBasePointer();
 				}
 
+				if (debug.LibraryWork >= INTERRUPT_INTERVAL)
+					LibraryWork(0);
+
 				if (instructionPtr < 0)
 					goto return_to_native_code;
 
@@ -707,6 +710,41 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Reports an operation that goes over a string once: a step for 16 characters. Without it a script
+		/// could copy a string of a million characters 10,000 times, seconds of work, between two looks at the
+		/// interrupt handler.
+		/// </summary>
+		internal void StringWork(int length)
+		{
+			if (length < 1024)
+				return;
+
+			// Longer than a CLR string can be ('..' of two long strings): not an OutOfMemoryException.
+			if (length > CoreLib.StringModule.MaxStringLength)
+				throw new ScriptRuntimeException("string length overflow");
+
+			LibraryWork(length >> 4);
+		}
+
+		/// <summary>
+		/// <see cref="LibraryWork"/> for what a host can also call while no script runs, the compiler and JSON:
+		/// the limits of the last call do not apply to that.
+		/// </summary>
+		internal void WorkInCall(int units)
+		{
+			if (m_Debug.EntryDepth > 0)
+				LibraryWork(units);
+		}
+
+		private void StringWork(ref LuaValue value)
+		{
+			string s = value.Object as string;
+
+			if (s != null)
+				StringWork(s.Length);
+		}
+
+		/// <summary>
 		/// Calls a message handler with an error value and returns the error value it gives, its first result.
 		/// <paramref name="sourceRef"/> is where the error was raised, which is the location of the frame below
 		/// the handler unless that frame is a C# function's.
@@ -891,6 +929,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private void ExecToNum(Instruction i)
 		{
 			ref LuaValue top = ref m_ValueStack.Peek();
+			StringWork(ref top);
 			double? v = top.ToScalar().CastToNumber();
 
 			if (v.HasValue)
@@ -1295,6 +1334,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					argsCount = ExpandLastArgument(argsCount);
 			}
 
+			// Every callee goes over its arguments.
+			if (argsCount >= 64)
+				LibraryWork(argsCount >> 2);
+
 			LuaValue fn = m_ValueStack.Peek(argsCount);
 			CallStackItemFlags flags = (thisCall ? CallStackItemFlags.MethodCall : CallStackItemFlags.None);
 
@@ -1356,6 +1399,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 						: call != null && call.Name == IteratorCallName && IteratorStep(callback.BuiltinId, argsCount)))
 					return instructionPtr;
 
+				// Most functions over a string go over their first argument or the result once.
+				if (argsCount > 0)
+					StringWork(ref m_ValueStack.Peek(argsCount - 1));
+
 				DynValue[] args = callback.ReadsArgumentsInPlace ? null : CreateArgsListForFunctionCall(argsCount);
 
 				// instructionPtr - 1: instructionPtr already points to the next instruction at this moment
@@ -1383,6 +1430,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					m_ValueStack.Push(ctx.TakeResult());
 				else
 					m_ValueStack.Push(ret);
+
+				StringWork(ref m_ValueStack.Peek());
 
 				if (handlers != null)
 					return ClrCallWithHandlersReturned(instructionPtr);
@@ -1543,6 +1592,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				// Each result is one value, as the continuation reads it (CallbackArguments.RawGet).
 				DynValue[] results = result.Tuple;
+				LibraryWork(results.Length >> 2);
 				values = new DynValue[results.Length + 1];
 
 				for (int k = 0; k < results.Length; k++)
@@ -1798,6 +1848,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				LuaValue ls = l.ToScalar();
 				LuaValue rs = r.ToScalar();
+				StringWork(ref ls);
+				StringWork(ref rs);
 				double? lc = ls.CastToNumber();
 				double? rc = rs.CastToNumber();
 
@@ -1907,6 +1959,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			LuaValue r = m_ValueStack.Pop().ToScalar();
+			StringWork(ref r);
 			double? rn = r.CastToNumber();
 
 			if (rn.HasValue)
@@ -2095,6 +2148,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (rs != null && ls != null)
 			{
+				StringWork(ls.Length + rs.Length);
 				m_ValueStack.Push(LuaValue.FromString(ls + rs));
 				return instructionPtr;
 			}
@@ -2123,6 +2177,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (varArgs != null && val.Type == DataType.Tuple && i.NumVal != 0)
 			{
 				// {...}: the values in place, without a tuple.
+				LibraryWork(ValueStack.VarArgsCount(val.Number) >> 2);
+
 				for (int k = 0; k < ValueStack.VarArgsCount(val.Number); k++)
 					((Table)tbl.Object).InitNextArrayKeys(varArgs.VarArg(val.Number, k), true);
 			}
@@ -2222,6 +2278,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			LuaValue obj = m_ValueStack.Pop().ToScalar();
 			LuaValue value = GetStoreValue(i);
 			LuaValue h;
+
+			if (i.Value == null)
+				StringWork(ref idx);
 
 			// A constant string key stored into a table: write the cached entry in place, or find it and
 			// cache it. A new key goes straight in when there is no metatable, else the general path runs.
@@ -2399,6 +2458,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			LuaValue obj = m_ValueStack.Pop().ToScalar();
 
 			LuaValue h;
+
+			if (i.Value == null)
+				StringWork(ref idx); // the table hashes the key
 
 			// A constant string key read from a table: the cached path, or a lookup through __index tables
 			// that caches it. A string is read as the table its metatable's __index names, when it names one.

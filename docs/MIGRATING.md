@@ -2633,3 +2633,29 @@ the process ended.
 **After:** a `ScriptRuntimeException`, "table nesting exceeds 200 levels", also for a table that is nested that deep.
 
 **Affected:** hosts that serialize prime tables deeper than 200 levels.
+
+## The interrupt handler runs during more library work
+
+**Before:** `ScriptOptions.InterruptHandler`, and with it the time limit of the hosts, ran every 10,000 instructions
+and during the longest library loops. An operation on a long string or table counted as one instruction:
+`while true do s:upper() end` with a million characters ran for more than two seconds after its time was over, and
+`load` of a reader that never ends or `json.serialize` of a table that holds itself twice at 60 levels (2^60 values)
+could not be stopped at all.
+
+**After:** what an operation goes over counts too: 16 characters of a string that is copied or hashed, a token that
+`load` or `json.parse` reads, a table that `json.serialize` writes, an argument of a call with 64 or more, an
+element that `table.insert` or `table.remove` moves. An error counts as 1,000, and a frame in its stack trace as one. `collectgarbage()` always
+asks. Not counted: comparing two long strings, and `next` on a table that had many more keys before. The hosts also
+stop writing a result when the time is over (error kind `interrupted`). The instruction count that the handler
+receives does not change, so an instruction limit stops at the same place as before or, when such work comes
+first, earlier in the same way on every host.
+
+**Affected:** hosts whose handler counts its own calls.
+
+## `..` of strings that are too long
+
+**Before:** a result of more than 1,073,741,791 characters raised an `OutOfMemoryException`.
+
+**After:** "string length overflow", Lua 5.2's message.
+
+**Affected:** nobody.

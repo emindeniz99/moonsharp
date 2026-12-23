@@ -39,6 +39,11 @@ namespace MoonSharp.Interpreter.Serialization.Json
 			if (depth > Execution.VM.Processor.MAX_NATIVE_NESTING || !Execution.VM.Processor.HasStackLeft(depth))
 				throw new ScriptRuntimeException("json nesting exceeds {0} levels", Execution.VM.Processor.MAX_NATIVE_NESTING);
 
+			// A small table that holds itself twice at each of 60 levels is 2^60 values: let the interrupt handler
+			// of the script that is running stop it.
+			if (table.OwnerScript != null)
+				table.OwnerScript.MainProcessor.WorkInCall(4 + table.Length);
+
 			bool first = true;
 
 			if (!IsSequence(table))
@@ -220,7 +225,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 		/// <returns>A table containing the representation of the given json.</returns>
 		public static DynValue ParseString(string json, Script script, bool emptyArrays, JsonBigIntegerMode bigIntegers)
 		{
-			Lexer L = Lexer.ForJson(json);
+			Lexer L = Lexer.ForJson(json, script != null ? script.MainProcessor : null);
 
 			if (L.Current.Type == TokenType.Brk_Open_Curly)
 				return ParseJsonObject(L, script, emptyArrays, bigIntegers, 1);

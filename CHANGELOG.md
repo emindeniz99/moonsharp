@@ -181,6 +181,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   (`debug.getinfo`, `debug.traceback`).
 - Metamethods and C# recursion stop at 200 levels with an error, and long
   library calls (`gsub`, `string.rep`, `table.sort`) honour the interrupt limits.
+- Scripts could still end or hang the host: library functions that call each other
+  (`__tostring = tostring`, `pcall(pcall, ...)`), recursion on a thread with a small
+  stack under Mono, damaged binary chunks, and loops over long strings, `load` and
+  `json` under a time limit ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- `pcall(tostring, t)` with a `__tostring` that cannot be called keeps the values
+  before it, and `string.format` works in a `__tostring` that `string.format` calls.
 - Keys set to nil are forgotten, and hosts no longer see them.
 - `json.parse` reads nested arrays and string escapes; `json.serialize` keeps
   every key of a mixed table and escapes all control characters.

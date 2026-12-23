@@ -40,6 +40,9 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			int count = ij - ii + 1;
 
+			if (executionContext != null)
+				executionContext.LibraryWork(count / 4);
+
 			if (executionContext != null && executionContext.RunsLibraryFunction)
 			{
 				if (count == 1)
@@ -276,6 +279,9 @@ namespace MoonSharp.Interpreter.CoreLib
 			for (int i = len; i >= pos; i--)
 			{
 				list.SetValue(i + 1, list.RawGetValue(i));
+
+				if ((i & 1023) == 0)
+					executionContext.LibraryWork(1024);
 			}
 
 			list.Set(pos, vvalue);
@@ -303,7 +309,12 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue ret = list.Get(pos);
 
 			for (; pos < len; pos++)
+			{
 				list.SetValue(pos, list.RawGetValue(pos + 1));
+
+				if ((pos & 1023) == 0)
+					executionContext.LibraryWork(1024);
+			}
 
 			list.SetValue(pos, LuaValue.Nil);
 			return ret;

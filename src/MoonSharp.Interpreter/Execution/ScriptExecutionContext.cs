@@ -268,6 +268,16 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="LibraryWork"/> for an operation that goes over <paramref name="length"/> characters once.
+		/// The VM counts the first argument and the result of every library function.
+		/// </summary>
+		internal void StringWork(int length)
+		{
+			if (m_Processor != null)
+				m_Processor.StringWork(length);
+		}
+
+		/// <summary>
 		/// Gets the coroutine which is performing the call
 		/// </summary>
 		public Coroutine GetCallingCoroutine()

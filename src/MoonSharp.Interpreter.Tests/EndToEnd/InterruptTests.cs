@@ -133,6 +133,98 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// An operation on a long string or a long table takes long too, and between two looks at the handler
+		// there are 10,000 instructions: upper() of a megabyte, 3,000 times, ran for seconds after a time limit.
+		// Each of these loops must ask the handler long before it has run 10,000 instructions.
+		[Test]
+		public void Interrupt_CountsTheLengthOfWhatACallGoesOver()
+		{
+			string[] chunks =
+			{
+				"s:upper()", "s:lower()", "s:reverse()", "s:sub(2)", "s:rep(1)", "s:byte(1, 2)", "local x = s .. 'x'", "local x = u[s]", "u[s] = 1",
+				"tonumber(n)", "local x = n + 1", "local x = -n", "string.format('%s', s)", "string.format('%q', s)", "s:match('^%a*')", "s:find('x', 1, true)",
+				"b:match('%b()')", "b:find(('a?'):rep(50000))", "('a'):rep(100):gsub('a', p)", "table.insert(t, 1, 1)", "table.remove(t, 1)", "table.unpack(t, 1, 50000)",
+				"select(1, table.unpack(t, 1, 50000))", "local x = { table.unpack(t, 1, 50000) }", "json.serialize(t)", "json.parse(j)", "load(l)", "load('return [' .. b)",
+				"load(os.date)", "load(os.time)", "dynamic.eval(d)", "collectgarbage()", "pcall(function() error(s) end)",
+			};
+
+			foreach (string chunk in chunks)
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				bool armed = false;
+				s.Options.InterruptHandler = n => armed;
+				s.DoString(@"
+					s, n, b, p, u = ('aB'):rep(100000), ('1'):rep(100000), ('('):rep(100000), ('%0'):rep(5000), {}
+					t = {} for i = 1, 100000 do t[i] = i end
+					j, l, d = json.serialize(t), ('x = 1 '):rep(20000), '1' .. ('+1'):rep(20000)");
+				s.Globals["arm"] = (System.Action)(() => armed = true);
+
+				DynValue loop = s.LoadString("arm() while true do " + chunk + " end");
+				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.Call(loop), chunk);
+				Assert.Less(ex.Instructions, 5000, chunk);
+
+				armed = false;
+				Assert.AreEqual(3, s.DoString("return 1 + 2").Number, chunk);
+			}
+		}
+
+		// Errors caught deep in a recursion cost a stack trace each: a second of them fits between two looks.
+		[Test]
+		public void Interrupt_CountsTheStackTracesOfCaughtErrors()
+		{
+			Script s = new Script();
+			bool armed = false;
+			s.Options.InterruptHandler = n => armed;
+			s.Globals["arm"] = (System.Action)(() => armed = true);
+
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString(@"
+				local function deep(n)
+					if n > 0 then return (deep(n - 1)) end
+					arm()
+					errors = 0
+					while true do errors = errors + 1 pcall(function() return nil + 1 end) end
+				end
+				deep(20000)"));
+
+			Assert.Less(s.Globals.Get("errors").Number, 5);
+		}
+
+		// An exception takes as long as a thousand instructions, more on Mono near the end of a small stack: a
+		// recursion that catches one at every level ran for minutes between two calls of the handler.
+		[Test]
+		public void Interrupt_CountsCaughtErrors()
+		{
+			foreach (string call in new[] { "pcall(error, 'x')", "pcall(function() error('x') end)" })
+			{
+				Script s = new Script();
+				int calls = 0;
+				s.Options.InterruptHandler = n => { calls++; return false; };
+				s.DoString("for i = 1, 1000 do " + call + " end");
+				Assert.Greater(calls, 89, call);
+			}
+		}
+
+		// Two tables per level, 60 levels: 2^60 values from 61 tables.
+		[Test]
+		public void Interrupt_StopsJsonOfATableThatHoldsItselfTwice()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			int calls = 0;
+			s.Options.InterruptHandler = n => ++calls >= 3;
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString("local t = { 1 } for i = 1, 60 do t = { t, t } end return json.serialize(t)"));
+		}
+
+		// A chunk that the host compiles while no script runs is not part of the last call.
+		[Test]
+		public void Interrupt_DoesNotStopAHostThatCompiles()
+		{
+			Script s = WithBudget(Budget);
+			AssertInterrupted(s, "while true do end");
+
+			DynValue f = s.LoadString(string.Concat(System.Linq.Enumerable.Repeat("x = 1 ", 20000)) + "return x");
+			Assert.AreEqual(1, s.Call(f).Number);
+		}
+
 		// table.sort once dropped an interruption raised inside a Lua comparator (List.Sort wrapped it), so the
 		// script went on with a half-sorted table.
 		[Test]

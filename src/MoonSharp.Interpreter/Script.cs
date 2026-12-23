@@ -838,6 +838,35 @@ namespace MoonSharp.Interpreter
 				throw new ArgumentException("Specified type not supported : " + type.ToString());
 		}
 
+		/// <summary>
+		/// Makes the tables that global variables hold read-only (<see cref="Table.ReadOnly"/>), with their
+		/// metatables and the type metatables, so that a script cannot replace string.format or change what
+		/// ("x"):format() calls. These are the standard library's tables and any table the host put into
+		/// <see cref="Globals"/>: call this after the host has set those up. <see cref="Globals"/> itself stays
+		/// writable, so scripts still define their global variables, and one can give the name "string" or
+		/// "print" another value for the scripts that share the table; docs/hosting.md shows how to give a chunk
+		/// globals of its own. Tables inside these tables (package.loaded) stay writable too.
+		/// </summary>
+		public void MakeLibrariesReadOnly()
+		{
+			foreach (TablePair pair in m_GlobalTable.Pairs)
+			{
+				if (pair.Value.Type != DataType.Table || pair.Value.Table == m_GlobalTable)
+					continue;
+
+				pair.Value.Table.ReadOnly = true;
+
+				if (pair.Value.Table.MetaTable != null)
+					pair.Value.Table.MetaTable.ReadOnly = true;
+			}
+
+			foreach (Table metatable in m_TypeMetatables)
+			{
+				if (metatable != null)
+					metatable.ReadOnly = true;
+			}
+		}
+
 
 		/// <summary>
 		/// Warms up the parser/lexer structures so that MoonSharp operations start faster.

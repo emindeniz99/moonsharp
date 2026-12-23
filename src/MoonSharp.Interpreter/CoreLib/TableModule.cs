@@ -110,6 +110,10 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (lt.Type != DataType.Function && lt.Type != DataType.ClrFunction && lt.IsNotNil())
 				args.AsType(1, "sort", DataType.Function, true); // this throws
 
+			// Not at the first exchange: whether sorting a read-only table fails must not depend on its order.
+			if (vlist.Table.ReadOnly)
+				throw ScriptRuntimeException.ReadOnlyTable();
+
 			new Sorter { Context = executionContext, List = vlist.Table, Comparer = lt }
 				.Sort(1, GetTableLength(executionContext, vlist));
 

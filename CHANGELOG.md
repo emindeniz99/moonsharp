@@ -37,6 +37,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   return values without a `DynValue`.
 - `InterpreterException.ErrorValue`: the value a script raised with `error`, as
   `pcall` returns it.
+- Read-only tables: `Table.ReadOnly`, and `Script.MakeLibrariesReadOnly()`, after
+  which a script cannot replace `string.format` or any other library function
+  for the scripts that run after it
+  ([docs/hosting.md](docs/hosting.md#read-only-libraries)).
 - LuaCATS definitions generated from a configured `Script`
   (`moonsharp-luacats`), and documented explicit type registration
   ([docs/luacats.md](docs/luacats.md), [docs/registration.md](docs/registration.md)).

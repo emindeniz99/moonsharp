@@ -529,6 +529,64 @@ equivalent: creating the `io` module opens stdin, which throws
 a script from passing on the server and failing in the browser. A .NET host can
 still pass `CoreModules.Preset_Complete` to the `ScriptHost` constructor.
 
+## Read-only libraries
+
+A script can replace `string.format` for every script that runs after it in the
+same `Script`. A .NET or Unity host prevents that with one call:
+
+```csharp
+var script = new Script(CoreModules.Preset_SoftSandbox);
+script.Globals["game"] = gameApi;      // a Table with the host's functions
+script.MakeLibrariesReadOnly();        // after the host has set up its globals
+
+script.DoString("string.format = nil");  // error: attempt to modify a read-only table
+```
+
+`MakeLibrariesReadOnly` sets `Table.ReadOnly` on every table that a global
+holds (`string`, `math`, `game` above), on their metatables and on the
+metatable of strings, so `getmetatable("").__index` is protected too. It is
+Luau's `luaL_sandbox` for these tables. A host can set the property on any
+other table.
+
+Every write to a read-only table raises the error, and `pcall` catches it: an
+assignment, `rawset`, `table.insert`, `table.remove`, `table.sort`,
+`setmetatable`. Writes from C# (`Set`, the indexers, `Remove`, `Clear`,
+`MetaTable`) raise the same `ScriptRuntimeException`, because C# functions that
+a script calls write through them. The host sets `ReadOnly` to false, writes,
+and sets it back; a script has no way to do that. What stays writable:
+
+- The tables inside a read-only table. `package.loaded` and `package.preload`
+  are two of them, since `require` writes there.
+- `script.Globals`, so that scripts can define global functions. A script can
+  therefore still give the global `string` or `print` another value, and the
+  next script that uses the same globals sees it.
+
+To protect the names as well, make `Globals` read-only and give each chunk a
+globals table of its own that falls back to it (Luau's `luaL_sandboxthread`):
+
+```csharp
+script.MakeLibrariesReadOnly();
+script.Globals.ReadOnly = true;
+
+Table NewGlobals()
+{
+    var meta = new Table(script);
+    meta["__index"] = script.Globals;
+    var globals = new Table(script) { MetaTable = meta };
+    globals["_G"] = globals;
+    return globals;
+}
+
+script.DoString(code, NewGlobals());
+```
+
+`load` compiles a chunk for `script.Globals`, not for the globals of its
+caller. With `CoreModules.LoadMethods`, which the sandbox presets leave out, set
+`globals["load"] = script.Globals["loadsafe"]`, which uses the caller's.
+
+Do not give untrusted scripts the `debug` module: `debug.setupvalue` and
+`debug.getregistry` change state that no read-only table protects.
+
 ## Reloading scripts
 
 `load` with an existing id replaces the module, and the next `invoke` uses the

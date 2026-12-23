@@ -2533,3 +2533,12 @@ cannot be called raises "attempt to call a number value" as a `ScriptRuntimeExce
   message, as in Lua. It was a position alone, `"t:1: "`.
 - `a, (b) = 1` and `(a) = 1` report `unexpected symbol near '=' - not a l-value`. The message had the debug text of
   the token: `near 'Op_Assignment     - 1:7-1:8    - '=''`.
+
+## Tables can be read-only
+
+`Table.ReadOnly` and `Script.MakeLibrariesReadOnly()` are new ([hosting.md](hosting.md#read-only-libraries)). Both
+are off unless a host uses them, and a `Script` that does not behaves as before.
+
+**After a host sets it:** every write to the table, from a script or from C#, raises "attempt to modify a read-only
+table" as a `ScriptRuntimeException`. That includes `table.sort` of a table that is sorted already, and
+`debug.setmetatable` of a type whose metatable is read-only.

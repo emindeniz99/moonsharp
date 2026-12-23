@@ -2071,7 +2071,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			// stack: tbl - key - val
 			LuaValue val = m_ValueStack.Pop();
-			LuaValue key = m_ValueStack.Pop();
+			LuaValue key = m_ValueStack.Pop().ToScalar(); // [f()] is the first value f returned
 			LuaValue tbl = m_ValueStack.Peek();
 
 			if (tbl.Type != DataType.Table)

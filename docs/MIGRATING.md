@@ -2414,3 +2414,12 @@ With `none()` returning nothing and `two()` returning 5 and 6:
 | `return none(), ...` with an empty `...` | nothing | `nil` |
 
 **Affected:** calls and `return` lists that end with a call without a result, after another call.
+
+## `{ [f()] = v }` uses the first value of `f()`
+
+**Before:** when `f` returned two or more values, the key was an internal value that no script can write, so the
+field could not be read and `next` failed on the table.
+
+**After:** the key is the first value, as in Lua and as in `t[f()] = v`.
+
+**Affected:** scripts that write such a field. They could not read it before.

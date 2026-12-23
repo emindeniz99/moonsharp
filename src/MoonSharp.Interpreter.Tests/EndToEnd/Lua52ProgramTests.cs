@@ -180,5 +180,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(#{ nil, 2, none() }) put(#{ none() }) put(#va())
 				put(table.unpack({ nil, 2, none() }))");
 		}
+
+		// [f()] = v with an f that returns two values made the pair itself the key.
+		[Test]
+		public void TableConstructor_KeyIsTheFirstValueOfACall()
+		{
+			Check("v string|false t:14: table index is nil", @"
+				local function two() return 'k', 2 end
+				local function none() end
+				local t = { [two()] = 'v' }
+				put(t.k, type((next(t))))
+				put(pcall(function() return { [none()] = 1 } end))", true);
+		}
 	}
 }

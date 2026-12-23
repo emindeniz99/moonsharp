@@ -94,8 +94,15 @@ namespace MoonSharp.Interpreter.Serialization.Json
 
 			foreach (TablePair pair in table.Pairs)
 			{
-				if (!pair.Value.IsNil())
-					++keys;
+				if (pair.Value.IsNil())
+					continue;
+
+				double key = pair.Key.Type == DataType.Number ? pair.Key.Number : 0;
+
+				if (key < 1 || key > length || key != Math.Floor(key))
+					return false;
+
+				++keys;
 			}
 
 			return keys == length;

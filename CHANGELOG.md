@@ -111,7 +111,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   exact type match beats a custom converter, and derived types expose their base
   classes' static members.
 - `require` finds scripts in Unity without setup: the `ModulePaths` of
-  `UnityAssetsScriptLoader` starts as `?` and `?.lua` instead of empty.
+  `UnityAssetsScriptLoader` starts as `?.lua` and `?` instead of empty.
 - `UnityAssetsScriptLoader` finds an asset named `util` as `util.lua` too, so `DoFile`
   and `?.lua` module paths work with `.lua` and `.txt` files.
 - Number text, JSON and string case no longer depend on the process culture.

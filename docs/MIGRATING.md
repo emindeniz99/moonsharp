@@ -2612,3 +2612,15 @@ number 41.
 `json.parse`.
 
 **Affected:** nobody whose script compiled, apart from a string that ended inside such an escape.
+
+## A wrong index of a C# array, and a comparison with another type
+
+**Before:** `array[99]` on a C# array of 3 raised an `IndexOutOfRangeException`, a wrong number of indices an
+`ArgumentException`, and so did `date < 1` for an object whose `CompareTo` takes only its own type. `pcall` does not
+catch these, so a script could end a host that did not expect them.
+
+**After:** Lua errors: "array index out of range (99)", "wrong number of indices for an array (2 expected, got 1)",
+"attempt to compare userdata with number". An exception that a member of the host's own object raises, such as
+`List<T>` for a wrong index, reaches the host as itself, as before.
+
+**Affected:** hosts that caught the CLR exceptions.

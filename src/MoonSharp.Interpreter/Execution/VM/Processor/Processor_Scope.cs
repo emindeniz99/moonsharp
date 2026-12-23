@@ -50,7 +50,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private DynValue GetGlobalSymbol(DynValue dynValue, string name)
 		{
 			if (dynValue.Type != DataType.Table)
-				throw new InvalidOperationException(string.Format("_ENV is not a table but a {0}", dynValue.Type));
+				throw ScriptRuntimeException.IndexType(dynValue); // local _ENV = 1 and dynamic.eval("x")
 
 			return dynValue.Table.Get(name);
 		}

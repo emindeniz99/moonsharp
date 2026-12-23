@@ -1094,6 +1094,41 @@ end");
 			client.Closed();
 		}
 
+		// The client hangs while a loop sends it more than the buffers of the connection hold.
+		static Task<DynValue> RunWithAClientThatHangs(DebuggedHost host, DapClient client)
+		{
+			DebuggedHost.SetBreakpoints(client, DebuggedHost.File, Obj(("line", 3), ("logMessage", new string('x', 100000))));
+			client.Freeze();
+			return host.Call("f");
+		}
+
+		const string LogsALot = "function f()\n\tfor i = 1, 1000 do\n\t\tlast = i\n\tend\n\treturn last\nend";
+
+		[Test]
+		public void Dap_HostDisposesTheServerWhileAClientHangs()
+		{
+			var host = new DebuggedHost(LogsALot);
+			using var client = host.Attach();
+			Task<DynValue> run = RunWithAClientThatHangs(host, client);
+			Assert.IsFalse(run.Wait(500), "the script waits for the client");
+			Finish(Task.Run(host.Dispose));
+			Finish(run);
+			Assert.AreEqual(1000, run.Result.Number);
+		}
+
+		[Test]
+		public void Dap_AClientThatHangsIsDropped()
+		{
+			using var host = new DebuggedHost(LogsALot);
+			using var client = host.Attach();
+			Task<DynValue> run = RunWithAClientThatHangs(host, client);
+			Finish(run);
+			Assert.AreEqual(1000, run.Result.Number);
+
+			using var second = host.Attach();
+			second.Ended(host.Call("f"));
+		}
+
 		[Test]
 		public void Dap_HostDetachesAScriptWhileItIsStopped()
 		{
@@ -1333,7 +1368,7 @@ end");
 
 		static void Finish(Task task)
 		{
-			Assert.IsTrue(task.Wait(TimeSpan.FromSeconds(20)), "the script did not go on");
+			Assert.IsTrue(task.Wait(TimeSpan.FromSeconds(20)), "not done in time");
 		}
 	}
 }

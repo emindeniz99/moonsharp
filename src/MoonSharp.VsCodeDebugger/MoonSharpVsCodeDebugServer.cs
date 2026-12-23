@@ -14,6 +14,9 @@ namespace MoonSharp.VsCodeDebugger
 	/// </summary>
 	public class MoonSharpVsCodeDebugServer : IDisposable
 	{
+		// A client that reads nothing for this long is dropped: until then, a script that sends it something waits.
+		const int SEND_TIMEOUT = 10000;
+
 		readonly int m_Port;
 		readonly object m_Lock = new object();
 		readonly List<AsyncDebugger> m_PendingDebuggerList = new List<AsyncDebugger>();
@@ -227,7 +230,13 @@ namespace MoonSharp.VsCodeDebugger
 		{
 			lock (m_Lock)
 			{
-				m_Session?.Terminate();
+				if (m_Session?.Terminate(1000) == false)
+				{
+					// A script waits for a client that does not read. Without the client it goes on.
+					CloseClient();
+					m_Session.Terminate(System.Threading.Timeout.Infinite);
+				}
+
 				m_Session = null;
 				CloseClient();
 				m_Listener?.Stop();
@@ -314,7 +323,8 @@ namespace MoonSharp.VsCodeDebugger
 
 						m_Client = clientSocket;
 						clientSocket.NoDelay = true; // a response and the event after it are two small packets
-						session.Connect(new NetworkStream(clientSocket));
+						clientSocket.SendTimeout = SEND_TIMEOUT;
+						session.Connect(new NetworkStream(clientSocket, true));
 					}
 
 					clientThread = SpawnThread("VsCodeDebugSession_" + port, () =>
@@ -376,6 +386,10 @@ namespace MoonSharp.VsCodeDebugger
 			catch (SocketException)
 			{
 				// ignore
+			}
+			catch (ObjectDisposedException)
+			{
+				// closed when a message could not be sent
 			}
 			finally
 			{

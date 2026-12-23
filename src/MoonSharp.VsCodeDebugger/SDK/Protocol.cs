@@ -154,6 +154,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 		/// <summary>
 		/// Starts the session of a client: nothing is left from the one before. Call ProcessLoop after this.
+		/// The stream is closed when a message cannot be written to it.
 		/// </summary>
 		public void Connect(Stream outputStream)
 		{
@@ -306,7 +307,10 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			}
 			catch (Exception)
 			{
-				// ignore
+				// The client has gone, or does not read: with a part of a message sent it cannot go on either way.
+				// This also ends the read that ProcessLoop waits in.
+				Stop();
+				outputStream.Dispose();
 			}
 		}
 

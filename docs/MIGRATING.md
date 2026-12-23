@@ -2423,3 +2423,10 @@ field could not be read and `next` failed on the table.
 **After:** the key is the first value, as in Lua and as in `t[f()] = v`.
 
 **Affected:** scripts that write such a field. They could not read it before.
+
+## A `__call` that leads back to itself is an error
+
+**Before:** `setmetatable(a, { __call = a }) a()` ended the host process with a stack overflow in C#.
+
+**After:** it raises "attempt to call a table value", as in Lua. A `__call` that is a table with a `__call` of its
+own still works when a function is at the end; Lua 5.2 does not allow that.

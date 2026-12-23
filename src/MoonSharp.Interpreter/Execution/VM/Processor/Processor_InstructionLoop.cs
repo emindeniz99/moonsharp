@@ -1375,7 +1375,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// fallback to __call metamethod
 			var m = GetMetamethod(fn, "__call", MetaCall);
 
-			if (m != null && m.IsNotNil())
+			if (m != null && m.IsNotNil() && !IsCallLoop(m))
 			{
 				LuaValue[] tmp = new LuaValue[argsCount + 1];
 				for (int i = 0; i < argsCount + 1; i++)
@@ -1401,6 +1401,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			throw NamedTypeError("call", fn.Type, instructionPtr - 1, call.NumVal)
 				?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, string.IsNullOrEmpty(call.Name) ? null : call.Name);
+		}
+
+		/// <summary>
+		/// Whether a __call metamethod leads to no function because the __call of its tables is a loop.
+		/// </summary>
+		private bool IsCallLoop(DynValue metamethod)
+		{
+			for (int i = 0; i < MaxIndexLoop; i++)
+			{
+				if (metamethod == null || metamethod.Type == DataType.Function || metamethod.Type == DataType.ClrFunction)
+					return false;
+
+				metamethod = GetMetamethod(metamethod, "__call");
+			}
+
+			return true;
 		}
 
 		// The handlers of the frame that xpcall last protected on this processor, and the message handler

@@ -192,5 +192,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(t.k, type((next(t))))
 				put(pcall(function() return { [none()] = 1 } end))", true);
 		}
+
+		// __call = the table itself recursed on the C# stack until the process ended.
+		[Test]
+		public void Call_OfATableWhoseCallMetamethodIsItself_IsAnError()
+		{
+			Check("false t:12: attempt to call upvalue 'a' (a table value)|false attempt to call a table value|false", @"
+				local a = {} setmetatable(a, { __call = a })
+				local b, c = {}, {} setmetatable(b, { __call = c }) setmetatable(c, { __call = b })
+				put(pcall(function() a() end)) put(pcall(b)) put((pcall(function() return b(1) + 1 end)))", true);
+		}
 	}
 }

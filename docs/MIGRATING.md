@@ -2298,3 +2298,28 @@ In `MoonSharp.VsCodeDebugger`:
 **Affected:** hosts with their own `IDebugger`, above all one that relied on
 `SetByteCode` without `CanDebugByteCode` in its caps; hosts that derive from
 `DebugSession` or `ProtocolServer`.
+
+## `os.date` gives the same text on every device, as in Lua
+
+**Before:** `os.date` used the language and calendar of the device. `os.date("%Y-%m-%d")` gave the
+year 2543 on a Thai phone and 1420 on a Saudi one, for a day in 2000. Only `os.date("*t")` was right.
+
+**After:** the text is Lua 5.2's, with English names and the Gregorian calendar. Only the time and
+the time zone come from the device. For midnight UTC on 1 January 2021:
+
+| Format | Before, on an English device | Now |
+|---|---|---|
+| `%c`, and `os.date()` | `Friday, 01 January 2021 00:00` | `Fri Jan  1 00:00:00 2021` |
+| `%x` | `01/01/2021` | `01/01/21` |
+| `%r` at 05:05:06 | `5:05:06 AM` | `05:05:06 AM` |
+| `%U`, `%W`, `%V` (week numbers) | `??` | `00`, `00`, `53` |
+| `%G`, `%g` (the year of the ISO week) | `2021`, `21` | `2020`, `20` |
+| `%z` | `+00:00` | `+0000` |
+| `%Z` with `!` | `+00:00` | `GMT` |
+
+`%Z` without `!` gives the offset, such as `+0300`, where Lua gives a name such as `EET`: .NET does
+not have these names.
+
+**Affected:** scripts that show `os.date` text to players in the language of the device, scripts that
+read back `%c`, `%x`, `%r`, `%z` or `%Z`, and saved keys built from a date on a device with another
+calendar. For text in the player's language, format the date in C#.

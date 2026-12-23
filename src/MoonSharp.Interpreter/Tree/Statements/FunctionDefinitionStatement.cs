@@ -121,8 +121,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			}
 
 			bc.Emit_IndexSet(0, 0, DynValue.NewString(m_MethodName), true);
+			bc.Emit_Pop();
 
-			return 1 + cnt;
+			return 2 + cnt;
 		}
 
 		private int SetFunction(Execution.VM.ByteCode bc, int numPop)

@@ -2353,3 +2353,16 @@ Affected:
 - `Table.Length` in C#: `Get(i)` can be nil for an `i` below it.
 
 `json.serialize` writes such a table as an object, as before.
+
+## `function t.f() end` inside a loop
+
+**Before:** the statement left a value on the VM's stack. A `for` loop around it ended after one round or
+raised "stack overflow", and so did a long `while` loop:
+
+```lua
+for i = 1, 3 do function t.f() end print(i) end   -- before: 1    now: 1 2 3
+```
+
+**After:** the loop runs as in Lua. `t.f = function() end` always worked.
+
+**Affected:** scripts with `function t.f() end` or `function t:m() end` in a loop, which now runs all its rounds.

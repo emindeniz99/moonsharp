@@ -159,7 +159,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				else if (lt.Type == DataType.Function)
 					return Context.CallFunction(lt.Function, 2, a, b).ToScalar().CastToBool();
 
-				return Context.GetScript().Call(lt, a.ToDynValue(), b.ToDynValue()).CastToBool();
+				return Context.Call(lt, a.ToDynValue(), b.ToDynValue()).CastToBool();
 			}
 
 			void Set(int i, LuaValue vi, int j, LuaValue vj)
@@ -397,7 +397,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			if (__len != null)
 			{
-				DynValue lenv = executionContext.GetScript().Call(__len, vlist);
+				DynValue lenv = executionContext.Call(__len, vlist);
 
 				double? len = lenv.CastToNumber();
 

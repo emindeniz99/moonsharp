@@ -966,9 +966,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (meta != null && !meta.IsNil())
 				{
 					if (meta.Type != DataType.Tuple)
-						v = this.GetScript().Call(meta, f, s, var);
+						v = new ScriptExecutionContext(this, null, s_HostCallLocation).Call(meta, f, s, var);
 					else
 						v = meta;
+
+					if (v.Type != DataType.Tuple)
+						v = DynValue.NewTuple(v, DynValue.Nil, DynValue.Nil);
 
 					f = v.Tuple.Length >= 1 ? v.Tuple[0] : DynValue.Nil;
 					s = v.Tuple.Length >= 2 ? v.Tuple[1] : DynValue.Nil;

@@ -2576,3 +2576,16 @@ of a C# function that calls back into Lua counts as two levels, as in Lua 5.2, s
 `local function f(s) return pcall(string.gsub, s, ".", f) end` stops after 100 calls of `f`, not 200.
 
 **Affected:** scripts and hosts that nest more than 200 such calls. They were close to the end of the stack.
+
+## Metamethods that cannot be called
+
+**Before:** `__len`, `__lt`, `__tostring` and `__iterator` with a value that cannot be called, used by a function of
+the `table` library, by `print` or by a generic `for`, raised an `ArgumentException` for the host. An `__iterator`
+that returned one value, the iterator, raised a `NullReferenceException`. So did `package.searchers = { dofile }`.
+`dynamic.eval` of `...` and of a function definition raised an `InvalidOperationException` and an
+`InternalErrorException`, and of a global where `_ENV` is not a table an `InvalidOperationException`.
+
+**After:** each is a Lua error that `pcall` catches ("attempt to call a number value"), and an `__iterator` can return
+the iterator alone.
+
+**Affected:** hosts that caught these exceptions.

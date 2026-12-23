@@ -27,8 +27,9 @@ namespace MoonSharp.Interpreter
 	/// <item>Assigning nil keeps the key, dead, so <c>next</c> keeps working while a loop clears fields. Dead
 	/// keys are forgotten when the next new key is stored (or by <see cref="CollectDeadKeys"/>), so a key that
 	/// gets a value again after that goes to the end of the order.</item>
-	/// <item><see cref="Length"/> is the first border: the smallest n with t[n + 1] == nil, kept up to date on
-	/// every store.</item>
+	/// <item><see cref="Length"/> is a border, kept up to date on every store: the first one (the smallest n
+	/// with t[n + 1] == nil), except in a table whose constructor listed a nil, which starts with the border
+	/// Lua finds (<see cref="EndArrayKeys"/>).</item>
 	/// </list>
 	/// </remarks>
 	public class Table : RefIdObject, IScriptPrivateResource
@@ -66,7 +67,7 @@ namespace MoonSharp.Interpreter
 		// entries used, dead and removed ones included
 		int m_Count;
 		int m_Shift;
-		// the first border: the smallest n >= 0 with t[n + 1] == nil
+		// a border: 0 or a key with a value, and t[m_Length + 1] == nil
 		int m_Length;
 		// Keys that died since the last insert, collected by the next one: an entry index (>= 0), or ~key
 		// for an array key.
@@ -605,7 +606,7 @@ namespace MoonSharp.Interpreter
 					m_Entries[i].Value = LuaValue.Nil;
 
 					if (intKey > 0 && intKey <= m_Length)
-						m_Length = intKey - 1;
+						CutLength(intKey);
 
 					AddPending(i);
 				}
@@ -850,7 +851,7 @@ namespace MoonSharp.Interpreter
 					slot = s_DeadSlot;
 
 					if (key <= m_Length)
-						m_Length = key - 1;
+						CutLength(key);
 
 					AddPending(~key);
 				}
@@ -882,6 +883,21 @@ namespace MoonSharp.Interpreter
 
 				AfterInsert();
 			}
+		}
+
+		// Key key <= m_Length lost its value: the border moves to the last value before it, which is at key - 1
+		// unless the constructor left a nil there.
+		void CutLength(int key)
+		{
+			int n = key - 1;
+
+			while (n > 0 && RawGetValue(n).Type == DataType.Nil)
+			{
+				n--;
+				s_ScanSteps++;
+			}
+
+			m_Length = n;
 		}
 
 		// Key m_Length + 1 got a value: move the border past the run that starts there.
@@ -1319,7 +1335,7 @@ namespace MoonSharp.Interpreter
 			Unlink(i);
 
 			if (wasLive && intKey > 0 && intKey <= m_Length)
-				m_Length = intKey - 1;
+				CutLength(intKey);
 
 			return wasLive;
 		}
@@ -1363,7 +1379,7 @@ namespace MoonSharp.Interpreter
 			}
 
 			if (wasLive && key <= m_Length)
-				m_Length = key - 1;
+				CutLength(key);
 
 			return wasLive;
 		}
@@ -1573,6 +1589,38 @@ namespace MoonSharp.Interpreter
 			}
 
 			SetValue(++m_InitArray, val.ToScalar());
+		}
+
+		/// <summary>
+		/// Ends the positional values of a constructor. When one of them is nil, the length is the one Lua 5.2
+		/// gives (luaH_getn on an array of that size): all of them if the last one has a value, else a border
+		/// found by binary search. So #{f()} counts the values of an f that returns nil and a message.
+		/// </summary>
+		internal void EndArrayKeys()
+		{
+			if (m_Length >= m_InitArray)
+				return;
+
+			int i = 0, j = m_InitArray;
+
+			if (RawGetValue(j).Type != DataType.Nil)
+			{
+				m_Length = j;
+				ExtendLength();
+				return;
+			}
+
+			while (j - i > 1)
+			{
+				int m = (i + j) / 2;
+
+				if (RawGetValue(m).Type == DataType.Nil)
+					j = m;
+				else
+					i = m;
+			}
+
+			m_Length = i;
 		}
 
 		/// <summary>

@@ -2341,6 +2341,36 @@ not have these names.
 read back `%c`, `%x`, `%r`, `%z` or `%Z`, and saved keys built from a date on a device with another
 calendar. For text in the player's language, format the date in C#.
 
+## `#t` of a table built with nils follows Lua 5.2
+
+`#t` stopped at the first nil. A constructor that lists a nil now gives the
+length that Lua 5.2 gives: all the values when the last one is not nil. So a
+table built from the results of a call keeps the error message:
+
+```lua
+local r = { io.open("missing.txt") }   -- nil, "missing.txt: ...", 2
+print(#r)                              -- before: 0         now: 3
+print(table.unpack(r))                 -- before: nothing   now: all three
+print(#{ 1, nil, 3 })                  -- before: 1         now: 3
+```
+
+Tables without a nil in the constructor do not change, and storing nil later
+(`t[2] = nil`) still cuts the length at that key. `ipairs` still stops at the
+first nil.
+
+Affected:
+
+- `table.sort` and `table.concat` on such a table raise Lua's error for the
+  nil. They used to work on the values before it.
+- A C# method or `ToObject` that takes the table as an array or a list gets
+  the values after the nil too: `{ 1, nil, 3 }` as a `List<string>` has three
+  elements, the second one null. An element type without null, such as
+  `int[]`, raises "cannot convert a nil to a clr type System.Int32", where
+  the values from the nil on were lost without an error.
+- `Table.Length` in C#: `Get(i)` can be nil for an `i` below it.
+
+`json.serialize` writes such a table as an object, as before.
+
 ## Dynamic expressions compute `^`
 
 `dynamic.eval("2 ^ 3")`, `Script.CreateDynamicExpression` and the watches and

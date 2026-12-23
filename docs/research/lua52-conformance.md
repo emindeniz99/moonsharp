@@ -358,6 +358,9 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     Checked for `fix/lua52-batch1`: Lua 5.2 3.4.6 defines the length only for a sequence ("the length of a
     table t is only defined if the table is a sequence"), so both results are allowed; nothing changed.
     Scripts that need the count of `...` with nils should use `select('#', ...)` or `table.pack(...).n`.
+    Constructors give 5.2's length since `feat/table-length-holes` (owner's decision, 2026-12-23): 24,000
+    random constructors with up to 15 values, `...` and calls among them, print the same `#t`. A nil stored
+    later still cuts the length at its key.
 19. **`next` returns two values at the end, `pairs` returns two, `__pairs` results are not cut to
     three** (already in ROADMAP) [C]. `pairs(5)` and `ipairs(nil)` are accepted and the loop fails at its
     first step, naming `next` or the internal `!!next_i!!` instead of `pairs`/`ipairs`

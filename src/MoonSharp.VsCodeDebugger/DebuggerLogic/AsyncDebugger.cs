@@ -13,7 +13,8 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 	/// Debugs one script for a session. The script's thread calls the IDebugger methods, the session's thread the
 	/// others. The session's one lock guards everything here, so the two cannot wait for each other in a circle.
 	/// While the script is stopped its thread waits in GetAction, and also does the session's work on the script
-	/// (see <see cref="Invoke"/>): C# objects see the thread they always see.
+	/// (see <see cref="Invoke"/>): C# objects see the thread they always see. When such an object runs Lua code, the
+	/// VM calls the IDebugger methods again, while m_IsStopped is true: that code is not debugged.
 	/// </summary>
 	internal sealed class AsyncDebugger : IDebugger
 	{
@@ -155,6 +156,9 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 		{
 			lock (Sync)
 			{
+				if (m_IsStopped)
+					return new DebuggerAction { Action = DebuggerAction.ActionType.Run };
+
 				if (m_LastAction == DebuggerAction.ActionType.None && m_StopReason == null)
 				{
 					// Without a wait the VM has asked for this breakpoint already, and asking counts as a hit.
@@ -261,7 +265,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 				if (m_LastAction == DebuggerAction.ActionType.None)
 					WaitForConfiguration();
 
-				if (!m_Connected || !m_Session.IsBreakpointHit(this, sourceRef))
+				if (m_IsStopped || !m_Connected || !m_Session.IsBreakpointHit(this, sourceRef))
 					return false;
 
 				m_StopReason = "breakpoint";
@@ -273,7 +277,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 		{
 			lock (Sync)
 			{
-				if (!m_Connected || !(m_Session.StopOnAllErrors || (m_Session.StopOnUncaughtErrors && !DebugService.IsErrorCaught())))
+				if (m_IsStopped || !m_Connected || !(m_Session.StopOnAllErrors || (m_Session.StopOnUncaughtErrors && !DebugService.IsErrorCaught())))
 					return false;
 
 				m_StopReason = "exception";
@@ -307,6 +311,9 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 
 		void IDebugger.Update(WatchType watchType, IEnumerable<WatchItem> items, int stackFrameIndex)
 		{
+			if (m_IsStopped)
+				return;
+
 			if (watchType == WatchType.CallStack)
 				CallStack = new List<WatchItem>(items);
 			else if (watchType == WatchType.Threads)

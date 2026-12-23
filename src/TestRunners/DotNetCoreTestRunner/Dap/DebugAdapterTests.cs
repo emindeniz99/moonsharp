@@ -1012,6 +1012,47 @@ end");
 			StringAssert.Contains("(value)=thread " + run.Result.Number + " ", shown);
 		}
 
+		class LuaReporter
+		{
+			public Script Script;
+			public int Calls;
+
+			public override string ToString()
+			{
+				++Calls;
+				return Script.Call(Script.Globals["describe"]).String;
+			}
+		}
+
+		[Test]
+		public void Dap_LuaCodeThatAnInspectedObjectRunsIsNotDebugged()
+		{
+			// ToString() reached the breakpoint, the nested stop asked for the same variables again, and so on.
+			using var host = new DebuggedHost(@"function describe()
+	pcall(error)
+	pcall(function() error('e') end)
+	return 'described'
+end
+function f(object)
+	error('broken')
+end");
+			UserData.RegisterType<LuaReporter>();
+			using var client = host.Attach(2);
+			client.Request("setExceptionBreakpoints", Obj(("filters", new JsonArray("all"))));
+			var reporter = new LuaReporter { Script = host.Script };
+			Task<DynValue> run = host.Call("f", reporter);
+			client.Stopped(run, "exception");
+			JsonNode local = client.Children(client.Scopes(client.FrameId(1))["Local"]).Single();
+			StringAssert.Contains("(value)=described ", client.Show((int)local["variablesReference"]));
+			Assert.AreEqual(1, reporter.Calls);
+
+			// The script is still stopped where it was.
+			Assert.AreEqual("error:7 f:7", client.Frames());
+			StringAssert.Contains("broken", (string)client.Request("exceptionInfo", Obj(("threadId", 1)))["description"]);
+			client.Go("continue");
+			Assert.IsNull(client.StoppedOrEnded(run));
+		}
+
 		[Test]
 		public void Dap_AMessageThatIsNotJsonDoesNotEndTheSession()
 		{

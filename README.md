@@ -98,15 +98,14 @@ the Inspector and `UnityAssetsScriptLoader` work as they do for `.txt` files.
 ```csharp
 // Assets/Resources/MoonSharp/Scripts/main.lua and util.lua
 var script = new Script();
-script.Options.ScriptLoader = new UnityAssetsScriptLoader { ModulePaths = new[] { "?.lua" } };
 script.DoFile("main.lua");   // main.lua may call require 'util'
 ```
 
 - `UnityAssetsScriptLoader` knows a script by its file name, not by its folder, so give
   each script under the Resources folder its own name. `util.txt` next to `util.lua`
   counts as the same name, and which of the two runs is not defined: delete the copy.
-- `require` finds a file only when `ModulePaths`, the `LUA_PATH` global or `package.path`
-  is set. All three are empty at first.
+- `require 'util'` finds `util.lua` and `util.txt`. To search other names, give the loader
+  your own `ModulePaths`, or set `package.path` in Lua, which `require` tries first.
 - The script gets the file's text as it is, line endings and a `#!` line included, without
   a byte order mark. Save scripts as UTF-8.
 - When you rename a script from `.txt` to `.lua`, rename its `.meta` file with it, and

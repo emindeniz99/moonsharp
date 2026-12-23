@@ -2426,3 +2426,15 @@ platform's name became a dotless ı: `_MOONSHARP.platform` and
 **After:** they say `unity.ios` and `unity.win` everywhere.
 
 **Affected:** hosts and scripts that worked around the other spelling.
+
+## `require` finds scripts in Unity without setup
+
+**Before:** `UnityAssetsScriptLoader`, the default loader in Unity, had no search paths.
+`require 'util'` failed with "module 'util' not found" until the host set `ModulePaths`, the
+`LUA_PATH` global or `package.path`.
+
+**After:** its `ModulePaths` starts as `?` and `?.lua`, so `require 'util'` finds `util.lua` and
+`util.txt` in the Resources folder. Paths that the host sets replace these.
+
+**Affected:** scripts that expect `require` of an existing script to fail, and hosts that test
+whether the loader's `ModulePaths` is null.

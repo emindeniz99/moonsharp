@@ -187,6 +187,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `json` under a time limit ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - `pcall(tostring, t)` with a `__tostring` that cannot be called keeps the values
   before it, and `string.format` works in a `__tostring` that `string.format` calls.
+- `pcall` and `load` now catch what were exceptions for the host: a bad `\u{...}`
+  escape, a wrong index of a C# array, a comparison of a host object with another
+  type, metamethods that cannot be called, `...` in `dynamic.eval`.
+- A metamethod that is `coroutine.yield` yields, as in Lua, instead of an error.
 - Keys set to nil are forgotten, and hosts no longer see them.
 - `json.parse` reads nested arrays and string escapes; `json.serialize` keeps
   every key of a mixed table and escapes all control characters.

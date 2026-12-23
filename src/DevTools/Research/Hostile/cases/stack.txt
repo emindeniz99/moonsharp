@@ -1,0 +1,55 @@
+local R=string.rep local U=table.unpack
+--- gsub
+local d=0 local function f(m) d=d+1 return (string.gsub(m,'.',f)) end local ok,e=pcall(f,'a') return d,e
+--- sort
+local d=0 local t={3,2,1} local function f(a,b) d=d+1 table.sort(t,f) return a<b end local ok,e=pcall(f,1,2) return d,e
+--- wrap
+local d=0 local function f() d=d+1 return (coroutine.wrap(f)()) end local ok,e=pcall(f) return d,e
+--- resume
+local d=0 local function f() d=d+1 local ok,e=coroutine.resume(coroutine.create(f)) if not ok then error(e,0) end end local ok,e=pcall(f) return d,e
+--- load
+local d=0 local function f() d=d+1 local ok,e=load(f) if not ok then error(e,0) end return ok end local ok,e=pcall(f) return d,e
+--- tostring in format
+local d=0 local t t=setmetatable({},{__tostring=function() d=d+1 return string.format('%s',t) end}) local ok,e=pcall(tostring,t) return d,e
+--- format sort wrap mix
+local d=0 local t local function f() d=d+1 local x={3,2,1} table.sort(x,function(a,b) string.gsub('a','.',function() coroutine.wrap(f)() end) return a<b end) end local ok,e=pcall(f) return d,e
+--- require
+local d=0 local function f(n) d=d+1 return require(n..'x') end package.searchers={function() return f end} local ok,e=pcall(f,'a') return d,#e
+--- dofile
+package.loaded.d=0 local ok,e=pcall(dofile,'m') return package.loaded.d,e
+--@file m
+package.loaded.d=package.loaded.d+1 local x=dofile 'm' return x
+--- len
+local d=0 local t t=setmetatable({},{__len=function(x) d=d+1 return (table.unpack(x)) end}) local ok,e=pcall(table.unpack,t) return d,e
+--- lt sort
+local d=0 local m={} local function f() d=d+1 table.sort{setmetatable({},m),setmetatable({},m)} return true end m.__lt=f local ok,e=pcall(f) return d,e
+--- host CallBack
+local d=0 local function f() d=d+1 return (Host.CallBack(f)) end local ok,e=pcall(f) return d,e
+--- host delegate
+local d=0 local function f() d=d+1 return (Host.CallBackD(f)) end local ok,e=pcall(f) return d,e
+--- host tostring
+local d=0 local t t=setmetatable({},{__tostring=function() d=d+1 return Host.TS(t) end}) local ok,e=pcall(tostring,t) return d,e
+--- xpcall handler
+local d=0 local function h(e) d=d+1 local a,b=xpcall(error,h,e) return b end local ok,e=xpcall(error,h,1) return d,e
+--- parens
+local f,e=load('return '..R('(',199)..'1'..R(')',199)) if not f then f,e=load('return '..R('(',198)..'1'..R(')',198)) end return f and 'loaded',e
+--- functions
+local f,e for i=199,50,-1 do f,e=load(R('return function() ',i)..R(' end ',i)) if f then return i end end return e
+--- tables
+local f,e for i=199,50,-1 do f,e=load('return '..R('{f(',i)..R(')}',i)) if f then return i end end return e
+--- function args mixed
+local f,e for i=199,50,-1 do f,e=load('return '..R('f(function() return ',i)..' 1 '..R(' end)',i)) if f then return i end end return e
+--- if blocks
+local f,e for i=199,50,-1 do f,e=load(R('if a then ',i)..R(' end ',i)) if f then return i end end return e
+--- while blocks
+local f,e for i=199,50,-1 do f,e=load(R('while a do local x ',i)..R(' end ',i)) if f then return i end end return e
+--- unary
+local f,e for i=199,50,-1 do f,e=load('return '..R('- ',i)..'1') if f then return i end end return e
+--- json parse
+local ok,e=pcall(json.parse,R('[ ',200)..R(']',200),false) return ok,e
+--- json serialize
+local t={} for i=1,199 do t={t} end return pcall(json.serialize,t)
+--- deep load inside deep gsub
+local d=0 local src='return '..R('f(function() return ',90)..' 1 '..R(' end)',90) local function f(m) d=d+1 local ok,e=load(src) if not ok then error('LOAD '..e,0) end return (string.gsub(m,'.',f)) end local ok,e=pcall(f,'a') return d,e
+--- deep json inside deep gsub
+local d=0 local t={} for i=1,199 do t={t} end local function f(m) d=d+1 json.parse(json.serialize(t),false) return (string.gsub(m,'.',f)) end local ok,e=pcall(f,'a') return d,e

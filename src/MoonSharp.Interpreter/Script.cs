@@ -564,36 +564,35 @@ namespace MoonSharp.Interpreter
 			{
 				DynValue metafunction = m_MainProcessor.GetMetamethod(function, "__call");
 
-				if (metafunction != null)
-				{
-					DynValue[] metaargs = new DynValue[args.Length + 1];
-					metaargs[0] = function;
-					for (int i = 0; i < args.Length; i++)
-						metaargs[i + 1] = args[i];
-
-					function = metafunction;
-					args = metaargs;
-				}
-				else
-				{
+				if (metafunction == null)
 					throw new ArgumentException("function is not a function and has no __call metamethod.");
-				}
+
+				return this.CreateDynamicExecutionContext().Call(function, args);
 			}
 			else if (function.Type == DataType.ClrFunction)
 			{
-				DynValue ret = function.Callback.ClrCallback(this.CreateDynamicExecutionContext(function.Callback), new CallbackArguments(args, false));
+				Processor.EnterNative();
 
-				// A C# function can end with a plain tail call (dofile, require): finish it rather than
-				// handing the request to the host.
-				if (ret.Type == DataType.TailCallRequest)
+				try
 				{
-					if (ret.TailCallData.Continuation == null && ret.TailCallData.ErrorHandler == null)
-						return Call(ret.TailCallData.Function, ret.TailCallData.Args);
+					DynValue ret = function.Callback.Invoke(this.CreateDynamicExecutionContext(function.Callback), args);
 
-					return FinishTailCall(ret);
+					// A C# function can end with a plain tail call (dofile, require): finish it rather than
+					// handing the request to the host.
+					if (ret.Type == DataType.TailCallRequest)
+					{
+						if (ret.TailCallData.Continuation == null && ret.TailCallData.ErrorHandler == null)
+							return Call(ret.TailCallData.Function, ret.TailCallData.Args);
+
+						return FinishTailCall(ret);
+					}
+
+					return ret;
 				}
-
-				return ret;
+				finally
+				{
+					Processor.LeaveNative();
+				}
 			}
 
 			return m_MainProcessor.Call(function, args);

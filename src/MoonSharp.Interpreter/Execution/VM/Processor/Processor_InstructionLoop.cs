@@ -1713,8 +1713,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 					m_ValueStack.Push(tcd.Args[ii]);
 
 				int depth = m_ExecutionStack.Count;
-				int next = Internal_ExecCall(tcd.Args.Length, instructionPtr, tcd.ErrorHandler, tcd.Continuation, false, null, tcd.ErrorHandlerBeforeUnwind,
-					false, returnsToPending);
+				int next;
+
+				// A C# function that ends in a tail call of a C# function recurses here.
+				EnterNative();
+
+				try
+				{
+					next = Internal_ExecCall(tcd.Args.Length, instructionPtr, tcd.ErrorHandler, tcd.Continuation, false, null, tcd.ErrorHandlerBeforeUnwind,
+						false, returnsToPending);
+				}
+				finally
+				{
+					LeaveNative();
+				}
 
 				// The C# function is gone, so the call instruction does not name this callee (debug.getinfo).
 				if (tcd.Continuation == null && m_ExecutionStack.Count > depth)

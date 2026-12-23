@@ -308,32 +308,27 @@ namespace MoonSharp.Interpreter
 			}
 			else if (func.Type == DataType.ClrFunction)
 			{
-				while (true)
+				Processor.EnterNative();
+
+				try
 				{
 					DynValue ret = func.Callback.Invoke(For(func.Callback), args, false);
 
 					if (ret.Type == DataType.YieldRequest)
-					{
 						throw ScriptRuntimeException.CannotYield();
-					}
-					else if (ret.Type == DataType.TailCallRequest)
-					{
-						var tail = ret.TailCallData;
 
-						if (tail.Continuation != null || tail.ErrorHandler != null)
-						{
-							return this.GetScript().FinishTailCall(ret);
-						}
-						else
-						{
-							args = tail.Args;
-							func = tail.Function;
-						}
-					}
-					else
-					{
+					if (ret.Type != DataType.TailCallRequest)
 						return ret;
-					}
+
+					TailCallData tail = ret.TailCallData;
+
+					return tail.Continuation != null || tail.ErrorHandler != null
+						? this.GetScript().FinishTailCall(ret)
+						: Call(tail.Function, tail.Args);
+				}
+				finally
+				{
+					Processor.LeaveNative();
 				}
 			}
 			else

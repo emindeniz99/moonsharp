@@ -2563,3 +2563,16 @@ does for source with an error. MoonSharp still does not verify the code of a dum
 ([hosting.md](hosting.md)).
 
 **Affected:** hosts that catch the old exceptions, "Invalid version" for example.
+
+## Library functions that call each other are limited to 200 levels too
+
+**Before:** the limit of 200 native levels counted calls into Lua code only. C# functions that call each other
+without Lua code between them recursed until the process ended: `tostring(t)` or `print(t)` with
+`__tostring = tostring`, `table.unpack(t)` with `__len = table.unpack`, `a()` with `__call = pcall`,
+`pcall(pcall, pcall, ...)` with 20,000 arguments, `package.searchers = { require }`.
+
+**After:** they raise "C stack overflow", or give it as the result of the innermost `pcall`, as in Lua 5.2. A `pcall`
+of a C# function that calls back into Lua counts as two levels, as in Lua 5.2, so
+`local function f(s) return pcall(string.gsub, s, ".", f) end` stops after 100 calls of `f`, not 200.
+
+**Affected:** scripts and hosts that nest more than 200 such calls. They were close to the end of the stack.

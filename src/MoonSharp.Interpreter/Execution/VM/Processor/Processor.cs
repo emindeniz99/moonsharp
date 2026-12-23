@@ -228,7 +228,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// runs its own Processing_Loop. Raise a script error while there is still stack to unwind and run
 		// error handlers, instead of letting the runtime end the process with a StackOverflowException.
 		// The stack probe covers hosts that run scripts on a thread with a small stack.
-		private static void EnterNative()
+		// A C# function that runs another C# function (pcall(pcall, ...), a __tostring that is tostring) nests
+		// too, without a loop of its own, so those calls pass here as well.
+		internal static void EnterNative()
 		{
 			if (t_NativeNesting >= MAX_NATIVE_NESTING)
 				throw new ScriptRuntimeException("C stack overflow");
@@ -243,6 +245,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			t_NativeNesting++;
+		}
+
+		internal static void LeaveNative()
+		{
+			t_NativeNesting--;
 		}
 
 		/// <summary>

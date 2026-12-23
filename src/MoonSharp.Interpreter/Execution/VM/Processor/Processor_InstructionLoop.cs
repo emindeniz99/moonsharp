@@ -2126,6 +2126,51 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int nestedMetaOps = MaxIndexLoop; // sanity check, to avoid potential infinite loop here
 
 			// stack: vals.. - base - index
+			// One value for a field or an array element that has a value already: it is replaced in place.
+			FieldCache fieldCache = i.Cache;
+
+			if (i.NumVal2 == 0 && (fieldCache != null || (i.Value == null && i.OpCode != OpCode.IndexSetL)))
+			{
+				int popped = (fieldCache != null) ? 1 : 2;
+				ref LuaValue stored = ref m_ValueStack.Peek(i.NumVal + popped);
+				ref LuaValue table = ref m_ValueStack.Peek(popped - 1);
+
+				if (table.Type == DataType.Table && stored.IsSingle && stored.Type != DataType.Nil)
+				{
+					if (fieldCache != null)
+					{
+						if (fieldCache.TrySetCached((Table)table.Object, ref stored))
+						{
+							m_ValueStack.RemoveLast();
+							return instructionPtr;
+						}
+					}
+					else
+					{
+						ref LuaValue key = ref m_ValueStack.Peek();
+						Table array = (Table)table.Object;
+
+						if (key.Type == DataType.Number)
+						{
+							bool done = array.TrySetArrayValue(key.Number, ref stored);
+
+							// Without a metatable there is no __newindex to find for a key without a value.
+							if (!done && array.MetaTable == null)
+							{
+								array.SetValue(ref key, stored);
+								done = true;
+							}
+
+							if (done)
+							{
+								m_ValueStack.RemoveLast(2);
+								return instructionPtr;
+							}
+						}
+					}
+				}
+			}
+
 			bool isNameIndex = i.OpCode == OpCode.IndexSetN;
 			bool isMultiIndex = (i.OpCode == OpCode.IndexSetL);
 
@@ -2222,12 +2267,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Table StringIndexTable()
 		{
 			Table m = m_Script.GetTypeMetatable(DataType.String);
-			LuaValue h;
+			LuaValue h = default(LuaValue);
 
 			if (m == null)
 				return null;
 
-			if (!m.TryGetEntry(m_Script.StringIndexEntry, "__index", out h))
+			if (!m.TryGetEntry(m_Script.StringIndexEntry, "__index", ref h))
 			{
 				int e = m.FindStringEntry("__index");
 
@@ -2259,13 +2304,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (fieldCache != null)
 			{
 				ref LuaValue top = ref m_ValueStack.Peek();
-				LuaValue cached;
 
-				if (top.Type == DataType.Table && fieldCache.TryGet((Table)top.Object, out cached))
-				{
-					top = cached;
+				if (top.Type == DataType.Table && fieldCache.TryGet((Table)top.Object, ref top))
 					return instructionPtr;
-				}
 
 				// A method of a string (s:sub()): the same cached path, from the table the string metatable's
 				// __index names.
@@ -2273,12 +2314,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					Table strings = StringIndexTable();
 
-					if (strings != null && fieldCache.TryGet(strings, out cached))
-					{
-						top = cached;
+					if (strings != null && fieldCache.TryGet(strings, ref top))
 						return instructionPtr;
 					}
-				}
 
 				// A method called on a userdata (obj:Method()).
 				if (top.Type == DataType.UserData)
@@ -2290,6 +2328,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 						top = LuaValue.FromObject(DataType.ClrFunction, method);
 						return instructionPtr;
 					}
+				}
+			}
+			else if (i.Value == null && i.OpCode != OpCode.IndexL)
+			{
+				// An array element read replaces the table below the index.
+				ref LuaValue key = ref m_ValueStack.Peek();
+				ref LuaValue table = ref m_ValueStack.Peek(1);
+
+				if (key.Type == DataType.Number && table.Type == DataType.Table
+					&& ((Table)table.Object).TryGetArrayValue(key.Number, ref table))
+				{
+					m_ValueStack.Count--;
+					return instructionPtr;
 				}
 			}
 
@@ -2315,9 +2366,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (cache != null && !cache.Disabled)
 				{
-					LuaValue v;
+					LuaValue v = default(LuaValue);
 
-					if (cache.TryGet(table, out v))
+					if (cache.TryGet(table, ref v))
 					{
 						m_ValueStack.Push(v);
 						return instructionPtr;

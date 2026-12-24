@@ -74,6 +74,19 @@ namespace MoonSharp.Interpreter.IO
 			}
 			else
 			{
+				// UTF-8 has no form for half of a surrogate pair: the writer would put U+FFFD there, and the
+				// function would run with another string from the dump than from its source.
+				for (int i = 0; i < value.Length; i++)
+				{
+					if (char.IsSurrogate(value[i]))
+					{
+						if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+							i++;
+						else
+							throw new System.ArgumentException("unable to dump a string with an unpaired surrogate (U+" + ((int)value[i]).ToString("X4") + ")");
+					}
+				}
+
 				pos = m_StringMap.Count;
 				m_StringMap[value] = pos;
 

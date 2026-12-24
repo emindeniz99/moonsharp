@@ -3506,3 +3506,16 @@ string"; and every line after the first was reported as line 1.
 
 **Affected:** sources with lone carriage returns. A long string that held a `\n\r` pair is unchanged (one `\n`); one
 that held `\r\r\n` now has two line breaks where it had one.
+
+## A function with an unpaired surrogate in a string cannot be dumped
+
+`string.dump(f)` raises "unable to dump a string with an unpaired surrogate (U+D800)" and `Script.Dump` throws
+`ArgumentException` with that message, when a string constant or a name of the function holds half of a surrogate
+pair, as `"\u{D800}"` writes one. Whole pairs (`"\u{1F44B}"`) dump as before. The dump format is unchanged, and so
+is loading.
+
+**Before,** the dump was written with U+FFFD in the place of the half: `"a\u{D800}b"` came back as `"a\u{FFFD}b"`,
+and a table constructor with the keys `"k\u{D800}"` and `"k\u{D801}"` had one key when run from the dump.
+
+**Affected:** builds that ship bytecode of scripts with such literals: the dump step fails where it wrote changed
+data. Build the string at run time (`string.char(0xD800)`) or ship that script as source.

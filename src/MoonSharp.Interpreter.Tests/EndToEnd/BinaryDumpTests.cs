@@ -619,5 +619,29 @@ return y;
 			Assert.Greater(ran, 100);
 			Assert.Greater(failed, 100);
 		}
+
+		// A dump stores strings as UTF-8, which cannot hold half of a surrogate pair: "a\u{D800}b" came back as
+		// "a\u{FFFD}b", and two keys that differed only there became one. Such a function is refused instead.
+		[Test]
+		public void BinaryDump_RefusesAStringItCannotStore()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+
+			DynValue r = script.DoString(@"
+				local function lone() return 'a\u{D800}b' end
+				local function keys() return { ['k\u{DC00}'] = 1, ['k\u{DC01}'] = 2 } end
+				local function pair() return '\u{1F44B}' .. '\u{D83D}\u{DC4B}' end
+				local ok1, m1 = pcall(string.dump, lone)
+				local ok2, m2 = pcall(string.dump, keys)
+				return ok1, m1, ok2, m2, load(string.dump(pair))() == pair()");
+
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("unable to dump a string with an unpaired surrogate (U+D800)", r.Tuple[1].String);
+			Assert.AreEqual(false, r.Tuple[2].Boolean);
+			StringAssert.Contains("unpaired surrogate (U+DC0", r.Tuple[3].String);
+			Assert.AreEqual(true, r.Tuple[4].Boolean);
+
+			Assert.Throws<ArgumentException>(() => script.Dump(script.LoadString("return '\\u{DFFF}'"), new MemoryStream()));
+		}
 	}
 }

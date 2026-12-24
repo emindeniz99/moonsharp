@@ -367,6 +367,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A carriage return alone is a line break, as in Lua: a line comment ends at it (it ran on over
   the code after it), a long string keeps it as `\n`, a backslash before it is a `\n`, and
   lines are counted at it.
+- `string.dump` and `Script.Dump` refuse a function that holds a string with an unpaired
+  surrogate (`"\u{D800}"`). The dump stored U+FFFD in its place, so the function ran with
+  another string from bytecode than from source.
 
 ### Removed
 

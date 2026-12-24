@@ -33,6 +33,8 @@ namespace MoonSharp.Hosting
 		readonly Dictionary<string, Dictionary<string, DynValue>> m_FunctionCache = new Dictionary<string, Dictionary<string, DynValue>>();
 		// What the scripts printed, as it stands in the JSON of the envelope.
 		StringBuilder m_Output = new StringBuilder();
+		// The require of the library, taken before a script runs: a script can give the global another value.
+		readonly DynValue m_Require;
 		long m_Deadline;
 		string m_Interruption;
 		// Calls that run. More than one when a function of the host, called by a script, calls this host again.
@@ -75,6 +77,7 @@ namespace MoonSharp.Hosting
 			m_Script.Options.InterruptHandler = CheckLimits;
 			m_Script.Options.BinaryChunks = BinaryChunks.Refused;
 			m_Json = new LuaJson(m_Script) { CheckTime = CheckTime };
+			m_Require = m_Script.Globals.Get("require");
 		}
 
 		/// <summary>
@@ -261,12 +264,10 @@ namespace MoonSharp.Hosting
 
 		DynValue Require(string moduleId)
 		{
-			DynValue require = m_Script.Globals.Get("require");
-
-			if (require.Type != DataType.Function && require.Type != DataType.ClrFunction)
+			if (m_Require.Type != DataType.Function && m_Require.Type != DataType.ClrFunction)
 				throw new HostException("host", "require is not available: enable CoreModules.LoadMethods");
 
-			return m_Script.Call(require, DynValue.NewString(moduleId));
+			return m_Script.Call(m_Require, DynValue.NewString(moduleId));
 		}
 
 		Table PackageLoaded()

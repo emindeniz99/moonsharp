@@ -249,7 +249,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 					if (IsTypeBlacklisted(type))
 						return null;
 
-					if (Framework.Do.GetInterfaces(type).Any(ii => ii == typeof(IUserDataType)))
+					if (Array.Exists(Framework.Do.GetInterfaces(type), ii => ii == typeof(IUserDataType)))
 					{
 						AutoDescribingUserDataDescriptor audd = new AutoDescribingUserDataDescriptor(type, friendlyName);
 						return PerformRegistration(type, audd, oldDescriptor);
@@ -332,8 +332,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		{
 			if (accessMode == InteropAccessMode.Default)
 			{
-				MoonSharpUserDataAttribute attr = Framework.Do.GetCustomAttributes(type, true).OfType<MoonSharpUserDataAttribute>()
-					.SingleOrDefault();
+				MoonSharpUserDataAttribute attr = Framework.Do.GetCustomAttributes(type, true).Only<MoonSharpUserDataAttribute>();
 
 				if (attr != null)
 					accessMode = attr.AccessMode;

@@ -76,11 +76,11 @@ namespace MoonSharp.Interpreter.Interop
 			}
 			else
 			{
-				parameters = reflectionParams.Select(pi => new ParameterDescriptor(pi)).ToArray();
+				parameters = Array.ConvertAll(reflectionParams, pi => new ParameterDescriptor(pi));
 			}
 		
 			
-			bool isExtensionMethod = (methodBase.IsStatic && parameters.Length > 0 && methodBase.GetCustomAttributes(typeof(ExtensionAttribute), false).Any());
+			bool isExtensionMethod = (methodBase.IsStatic && parameters.Length > 0 && methodBase.IsDefined(typeof(ExtensionAttribute), false));
 
 			base.Initialize(methodBase.Name, isStatic, parameters, isExtensionMethod);
 			// A subclass may override Execute and keep the context.
@@ -98,7 +98,7 @@ namespace MoonSharp.Interpreter.Interop
 
 			// A compiled call takes no ref parameter and no __arglist (Mono fails for string's), and cannot return a ref
 			// (an array's Address) or a new ref struct.
-			if (accessMode != InteropAccessMode.Reflection && (parameters.Any(p => p.Type.IsByRef) || (methodBase.CallingConvention & CallingConventions.VarArgs) == CallingConventions.VarArgs || !CanBeObject(IsConstructor ? methodBase.DeclaringType : ((MethodInfo)methodBase).ReturnType)))
+			if (accessMode != InteropAccessMode.Reflection && (Array.Exists(parameters, p => p.Type.IsByRef) || (methodBase.CallingConvention & CallingConventions.VarArgs) == CallingConventions.VarArgs || !CanBeObject(IsConstructor ? methodBase.DeclaringType : ((MethodInfo)methodBase).ReturnType)))
 				accessMode = InteropAccessMode.Reflection;
 
 			this.AccessMode = accessMode;
@@ -164,7 +164,7 @@ namespace MoonSharp.Interpreter.Interop
 				return false;
 			}
 
-			if (methodBase.GetParameters().Any(p => p.ParameterType.IsPointer))
+			if (Array.Exists(methodBase.GetParameters(), p => p.ParameterType.IsPointer))
 			{
 				if (throwException) throw new ArgumentException("Method cannot contain pointer parameters");
 				return false;

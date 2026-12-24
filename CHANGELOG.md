@@ -223,6 +223,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A second loop over the enumerator of a C# iterator method ends instead of throwing
   `NotSupportedException`.
 - Comparisons work with a `CompareTo` that returns `int.MinValue`.
+- A script call of a delegate with several targets runs them all.
 
 ### Removed
 

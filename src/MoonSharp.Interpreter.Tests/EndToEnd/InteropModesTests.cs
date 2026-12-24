@@ -71,9 +71,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string Open(Crate c) { return "crate"; }
 			public string Open(Chest c) { return "chest"; }
 		}
+
 		[MoonSharpUserData]
 		public class Sources
 		{
+			public Func<int> Several;
+			public List<string> Log = new List<string>();
+
+			public Sources()
+			{
+				Several = () => { Log.Add("first"); return 1; };
+				Several += () => { Log.Add("second"); return 2; };
+			}
+
 			public IEnumerable<int> Iterate() { yield return 1; yield return 2; }
 		}
 
@@ -427,6 +437,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 
 			Assert.AreEqual("", string.Join("\n", failures.ToArray()));
+		}
+
+		[Test]
+		public void InteropModes_ADelegateWithSeveralTargetsCallsThemAll()
+		{
+			Check(typeof(Sources), new[] { typeof(List<string>) }, "(function() o.Log:Clear() local r = o.Several() return r, o.Log.Count, o.Log[0], o.Log[1] end)()", "2 2 first second");
 		}
 
 		[Test]

@@ -2673,3 +2673,8 @@ second loop ends at once. Enumerators that can start again still do.
 
 When the object was on the right side (`5 > obj`), a `CompareTo` that returned `int.MinValue` was read as greater,
 because -int.MinValue is int.MinValue. `IComparable` promises only the sign, and only the sign is used now.
+
+## A delegate with several targets calls them all
+
+`DynValue.FromObject` and `CallbackFunction.FromDelegate` of a combined delegate (`a += b`) called only the last
+target on .NET and failed on Mono. A script call runs every target now, and gets the result of the last one, as in C#.

@@ -328,6 +328,8 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   - Owner decisions: `params` overloads against overloads that drop arguments, and equal scores (`F(object)` or `F(string)`). Questions 5 to 10 of the note, from `fuzz/interop`: left out arguments and lossy numbers in overloads, comparison of proxied types, numbers in the flags functions, optional parameters of delegates. Points 11 to 15, from `fuzz/clr-calls`: `F()` against `F(int)` with too many arguments, and small limits of `Preoptimized`, converters, Hardwire and a first use through `StandardUserDataDescriptor`.
   - Owner decision: whether a registered interface shows the members of the interfaces it extends. `feat/base-interface-members` has it ready; it would show scripts more than before.
   - Hardwire: a write to a struct does nothing and members that are not public are left out; it warns about both.
+- From `research/weak-tables` ([research/2026-12-24-weak-tables.md](research/2026-12-24-weak-tables.md)), nothing built:
+  - Owner decision: weak tables (`__mode`) that let entries go only in `collectgarbage()` and in a new call for the host. Tables without `__mode` pay nothing, and `collectgarbage()` would then block the game for a full collection.
 - From `test/planted-faults` ([research/2026-12-24-planted-faults.md](research/2026-12-24-planted-faults.md)):
   - Decide whether `tools/controls/check.py` runs in CI: about two minutes with the SDK's setup, best only when `src/MoonSharp.Interpreter`, `src/Hosting` or a test changes.
   - Nothing measures that a coroutine with `AutoYieldCounter` gives the fast path of the VM back when it ends.

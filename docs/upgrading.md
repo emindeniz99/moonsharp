@@ -79,6 +79,8 @@ Messages that changed, old first:
 | `cannot access field Speed of userdata<Hero>` | the same and `: it has no public member of that name` |
 | `function is not a function and has no __call metamethod.` (`ArgumentException` of `script.Call`) | `a nil value is not a function and has no __call metamethod: does the script define the function that you call, and did the script load?` |
 | an empty `Message` when a dead coroutine is resumed | `cannot resume dead coroutine` |
+| `unexpected symbol near '='` for `if x = 1 then`, `unexpected symbol near '<eof>'` for a block without its `end` | Lua's texts: `'then' expected near '='`, `'end' expected (to close 'if' at line 1) near <eof>` |
+| `table: 0000002A` from `tostring(t)` or `print(t)`, the same for functions, coroutines and userdata; `file (0000002A)` | `table: 0x0000002a`, `file (0x0000002a)`, as Lua writes an address |
 
 `Script.VERSION` is "3.0.0.0" and `_VERSION` in a script is "MoonSharp 3.0.0.0"; `Script.LUA_VERSION` is "5.5" whatever
 the script runs: ask `script.Options.LanguageVersion`.

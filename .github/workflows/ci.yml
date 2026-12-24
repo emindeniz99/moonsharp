@@ -12,6 +12,9 @@ on:
     paths-ignore:
       - "docs/**"
       - "**/*.md"
+  # For the commit of a release, which changes only CHANGELOG.md: upm-release.yml takes the artifacts of this
+  # workflow for the tagged commit (docs/release-readiness.md).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -188,6 +191,10 @@ jobs:
       - name: Phone test without a phone
         run: python3 src/TestRunners/PhoneCheck/check.py
 
+      # Adds, plays, clicks and edits the samples of the Unity package (src/Unity/Samples) on a stub of Unity.
+      - name: Samples of the Unity package
+        run: dotnet run -c Release --project src/TestRunners/UnitySamplesCheck
+
       # What Unity 7 changes for a library (docs/unity7.md), on the .NET 10 runtime of the SDK: the same
       # suite, because casts and the base library differ from .NET 8, then code reload through a
       # collectible AssemblyLoadContext and play mode twice, with a game compiled as C# 14.
@@ -248,6 +255,13 @@ jobs:
       # documentation does not run this workflow: run it locally (AGENTS.md, "Documentation samples").
       - name: Documentation samples compile and run
         run: dotnet run --project src/TestRunners/DocSamples -c Release -v quiet
+
+      - name: Source generator and library in different versions
+        run: dotnet run --project src/TestRunners/GeneratorCheck -c Release -v quiet
+
+      # Packs, installs into projects outside the checkout and builds with every SDK of the runner, then NativeAOT.
+      - name: NuGet package with the source generator
+        run: tools/sourcegen/check-nuget.sh
 
       - name: Compile and run hardwired descriptors
         working-directory: src/TestRunners/HardwireCheck
@@ -334,5 +348,17 @@ jobs:
       - name: Run DevTools PerformanceComparison (MoonSharp vs NLua)
         run: dotnet run --project src/DevTools/PerformanceComparison/PerformanceComparison.csproj -c Release
 
+      # The .NET runners reference an interpreter that has more than the Unity package.
+      - name: Compile the test sources as Unity does
+        run: dotnet build src/TestRunners/UnityTestSources -c Release -clp:ErrorsOnly
+
       - name: Build DevTools VsCodeDebugger_Testbed
         run: dotnet build src/DevTools/VsCodeDebugger_Testbed/VsCodeDebugger_Testbed.csproj -c Release -v minimal
+
+      # A short run of a program for hours: src/DevTools/Soak/README.md.
+      - name: Run DevTools Soak
+        timeout-minutes: 5
+        run: |
+          dotnet build src/DevTools/Soak/Soak.csproj -c Release -v minimal
+          dotnet src/DevTools/Soak/bin/Release/net8.0/Soak.dll 100000 5000
+          mono src/DevTools/Soak/bin/Release/net45/Soak.exe 100000 5000

@@ -1,11 +1,11 @@
-﻿using System.Collections.Generic;
+﻿using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace MoonSharp.Interpreter.Tree
 {
 	class Lexer
 	{
-		Token m_Current = null;
+		Token m_Current;
 		string m_Code;
 		int m_PrevLineTo = 0;
 		int m_PrevColTo = 1;
@@ -16,15 +16,20 @@ namespace MoonSharp.Interpreter.Tree
 		bool m_AutoSkipComments = false;
 		bool m_Json = false;
 		// One string per identifier (Script.CompiledNames); null for JSON.
-		Dictionary<string, string> m_Names;
+		NameTable m_Names;
 		// Takes the steps of the lexer, so that load and json.parse of a long text can be interrupted; or null.
 		Execution.VM.Processor m_Processor;
 		LuauFeatures m_Luau;
 		// Tokens, their characters and work that the Script has not counted yet.
 		int m_Tokens, m_Work;
+
+		/// <summary>
+		/// The tokens that <see cref="CountTokens"/> has counted.
+		/// </summary>
+		internal int AllTokens;
 		long m_TextLength;
 
-		public Lexer(int sourceID, string scriptContent, bool autoSkipComments, Dictionary<string, string> names = null,
+		public Lexer(int sourceID, string scriptContent, bool autoSkipComments, NameTable names = null,
 			Execution.VM.Processor processor = null, LuauFeatures luau = LuauFeatures.None)
 		{
 			m_Luau = luau;
@@ -57,37 +62,33 @@ namespace MoonSharp.Interpreter.Tree
 			return (m_Luau & feature) == feature;
 		}
 
-		public Token Current
+		// By reference: reading the type of the current token does not copy it.
+		public ref readonly Token Current
 		{
 			get
 			{
-				if (m_Current == null)
+				if (!m_Current.HasValue)
 					Next();
 
-				return m_Current;
+				return ref m_Current;
 			}
 		}
 
-		private Token FetchNewToken()
-		{
-			while (true)
-			{
-				Token T = ReadToken();
-
-				if (m_Luau != LuauFeatures.None)
-					T = ReadLuauOperator(T);
-
-				//System.Diagnostics.Debug.WriteLine("LEXER : " + T.ToString());
-
-				if ((T.Type != TokenType.Comment && T.Type != TokenType.HashBang) || (!m_AutoSkipComments))
-					return T;
-			}
-		}
-
+		// The functions that read a token leave it in m_Current, so that a token is written once and not handed
+		// from function to function. What they return has no meaning: it lets them end with "return Read...".
 		public void Next()
 		{
 			int start = m_Cursor;
-			m_Current = FetchNewToken();
+
+			do
+			{
+				ReadToken();
+
+				if (m_Luau != LuauFeatures.None)
+					ReadLuauOperator();
+			}
+			while (m_AutoSkipComments && (m_Current.Type == TokenType.Comment || m_Current.Type == TokenType.HashBang));
+
 			CountWork(start);
 		}
 
@@ -117,6 +118,7 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			int tokens = m_Tokens, work = m_Work;
 			long textLength = m_TextLength;
+			AllTokens += tokens;
 			m_Tokens = m_Work = 0;
 			m_TextLength = 0;
 
@@ -130,7 +132,7 @@ namespace MoonSharp.Interpreter.Tree
 		internal Token NextInterpolatedText()
 		{
 			int start = m_Cursor;
-			m_Current = ReadSimpleStringToken(m_Line, m_Col, '`');
+			ReadSimpleStringToken(m_Line, m_Col, '`');
 			CountWork(start);
 			return m_Current;
 		}
@@ -182,6 +184,9 @@ namespace MoonSharp.Interpreter.Tree
 			return next;
 		}
 
+		private static readonly char[] s_LineBreaks = { '\n', '\r' };
+
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		private void CursorNext()
 		{
 			if (CursorNotEof())
@@ -203,6 +208,7 @@ namespace MoonSharp.Interpreter.Tree
 			}
 		}
 
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		private char CursorChar()
 		{
 			if (m_Cursor < m_Code.Length)
@@ -211,6 +217,7 @@ namespace MoonSharp.Interpreter.Tree
 				return '\0'; //  sentinel
 		}
 
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		private char CursorCharNext()
 		{
 			CursorNext();
@@ -231,25 +238,46 @@ namespace MoonSharp.Interpreter.Tree
 			return true;
 		}
 
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		private bool CursorNotEof()
 		{
 			return m_Cursor < m_Code.Length;
 		}
 
-		private bool IsWhiteSpace(char c)
-		{
-			return char.IsWhiteSpace(c);
-		}
-
 		private void SkipWhiteSpace()
 		{
-			for (; CursorNotEof() && IsWhiteSpace(CursorChar()); CursorNext())
+			string code = m_Code;
+			int cursor = m_Cursor;
+
+			for (; cursor < code.Length; cursor++)
 			{
+				char c = code[cursor];
+
+				if (c == ' ' || c == '\t')
+				{
+					m_Col += 1;
+				}
+				else if (c == '\n' || (c == '\r' && !(cursor + 1 < code.Length && code[cursor + 1] == '\n')))
+				{
+					// as CursorNext counts: a carriage return alone is a line break
+					m_Col = 0;
+					m_Line += 1;
+				}
+				else if (c == '\r' || ((c < '!' || c > '~') && char.IsWhiteSpace(c)))
+				{
+					m_Col += 1;
+				}
+				else
+				{
+					break;
+				}
 			}
+
+			m_Cursor = cursor;
 		}
 
 
-		private Token ReadToken()
+		private bool ReadToken()
 		{
 			SkipWhiteSpace();
 
@@ -270,15 +298,15 @@ namespace MoonSharp.Interpreter.Tree
 					CursorCharNext();
 					return CreateToken(TokenType.SemiColon, fromLine, fromCol, ";");
 				case '=':
-					return PotentiallyDoubleCharOperator('=', TokenType.Op_Assignment, TokenType.Op_Equal, fromLine, fromCol);
+					return PotentiallyDoubleCharOperator('=', TokenType.Op_Assignment, TokenType.Op_Equal, fromLine, fromCol, "=", "==");
 				case '<':
-					return PotentiallyDoubleCharOperator('=', TokenType.Op_LessThan, TokenType.Op_LessThanEqual, fromLine, fromCol);
+					return PotentiallyDoubleCharOperator('=', TokenType.Op_LessThan, TokenType.Op_LessThanEqual, fromLine, fromCol, "<", "<=");
 				case '>':
-					return PotentiallyDoubleCharOperator('=', TokenType.Op_GreaterThan, TokenType.Op_GreaterThanEqual, fromLine, fromCol);
+					return PotentiallyDoubleCharOperator('=', TokenType.Op_GreaterThan, TokenType.Op_GreaterThanEqual, fromLine, fromCol, ">", ">=");
 				case '~':
 				case '!':
 					if (CursorCharNext() != '=')
-						throw new SyntaxErrorException(CreateToken(TokenType.Invalid, fromLine, fromCol), "unexpected symbol near '{0}'", c);
+						throw new SyntaxErrorException(InvalidToken(fromLine, fromCol), "unexpected symbol near '{0}'", c);
 
 					CursorCharNext();
 					return CreateToken(TokenType.Op_NotEqual, fromLine, fromCol, "~=");
@@ -286,14 +314,15 @@ namespace MoonSharp.Interpreter.Tree
 					{
 						char next = CursorCharNext();
 						if (next == '.')
-							return PotentiallyDoubleCharOperator('.', TokenType.Op_Concat, TokenType.VarArgs, fromLine, fromCol);
+							// the texts have one dot less than the operators, and messages show them so
+							return PotentiallyDoubleCharOperator('.', TokenType.Op_Concat, TokenType.VarArgs, fromLine, fromCol, ".", "..");
 						else if (LexerUtils.CharIsDigit(next))
 							return ReadNumberToken(fromLine, fromCol, true);
 						else
 							return CreateToken(TokenType.Dot, fromLine, fromCol, ".");
 					}
 				case '+':
-					return CreateSingleCharToken(TokenType.Op_Add, fromLine, fromCol);
+					return CreateSingleCharToken(TokenType.Op_Add, fromLine, fromCol, "+");
 				case '-':
 					{
 						char next = CursorCharNext();
@@ -307,59 +336,58 @@ namespace MoonSharp.Interpreter.Tree
 						}
 					}
 				case '*':
-					return CreateSingleCharToken(TokenType.Op_Mul, fromLine, fromCol);
+					return CreateSingleCharToken(TokenType.Op_Mul, fromLine, fromCol, "*");
 				case '/':
-					return CreateSingleCharToken(TokenType.Op_Div, fromLine, fromCol);
+					return CreateSingleCharToken(TokenType.Op_Div, fromLine, fromCol, "/");
 				case '%':
-					return CreateSingleCharToken(TokenType.Op_Mod, fromLine, fromCol);
+					return CreateSingleCharToken(TokenType.Op_Mod, fromLine, fromCol, "%");
 				case '^':
-					return CreateSingleCharToken(TokenType.Op_Pwr, fromLine, fromCol);
+					return CreateSingleCharToken(TokenType.Op_Pwr, fromLine, fromCol, "^");
 				case '$':
-					return PotentiallyDoubleCharOperator('{', TokenType.Op_Dollar, TokenType.Brk_Open_Curly_Shared, fromLine, fromCol);
+					return PotentiallyDoubleCharOperator('{', TokenType.Op_Dollar, TokenType.Brk_Open_Curly_Shared, fromLine, fromCol, "$", "${");
 				case '#':
 					if (m_Cursor == 0 && m_Code.Length > 1 && m_Code[1] == '!')
 						return ReadHashBang(fromLine, fromCol);
 
-					return CreateSingleCharToken(TokenType.Op_Len, fromLine, fromCol);
+					return CreateSingleCharToken(TokenType.Op_Len, fromLine, fromCol, "#");
 				case '[':
 					{
 						char next = CursorCharNext();
 						if (!m_Json && (next == '=' || next == '['))
 						{
-							string str = ReadLongString(fromLine, fromCol, null, "string");
+							string str = ReadLongString(fromLine, fromCol, -1, "string");
 							return CreateToken(TokenType.String_Long, fromLine, fromCol, str);
 						}
 						return CreateToken(TokenType.Brk_Open_Square, fromLine, fromCol, "[");
 					}
 				case ']':
-					return CreateSingleCharToken(TokenType.Brk_Close_Square, fromLine, fromCol);
+					return CreateSingleCharToken(TokenType.Brk_Close_Square, fromLine, fromCol, "]");
 				case '(':
-					return CreateSingleCharToken(TokenType.Brk_Open_Round, fromLine, fromCol);
+					return CreateSingleCharToken(TokenType.Brk_Open_Round, fromLine, fromCol, "(");
 				case ')':
-					return CreateSingleCharToken(TokenType.Brk_Close_Round, fromLine, fromCol);
+					return CreateSingleCharToken(TokenType.Brk_Close_Round, fromLine, fromCol, ")");
 				case '{':
-					return CreateSingleCharToken(TokenType.Brk_Open_Curly, fromLine, fromCol);
+					return CreateSingleCharToken(TokenType.Brk_Open_Curly, fromLine, fromCol, "{");
 				case '}':
-					return CreateSingleCharToken(TokenType.Brk_Close_Curly, fromLine, fromCol);
+					return CreateSingleCharToken(TokenType.Brk_Close_Curly, fromLine, fromCol, "}");
 				case ',':
-					return CreateSingleCharToken(TokenType.Comma, fromLine, fromCol);
+					return CreateSingleCharToken(TokenType.Comma, fromLine, fromCol, ",");
 				case ':':
-					return PotentiallyDoubleCharOperator(':', TokenType.Colon, TokenType.DoubleColon, fromLine, fromCol);
+					return PotentiallyDoubleCharOperator(':', TokenType.Colon, TokenType.DoubleColon, fromLine, fromCol, ":", "::");
 				case '"':
 				case '\'':
 					CursorCharNext();
 					return ReadSimpleStringToken(fromLine, fromCol, c);
 				case '\0':
-					throw new SyntaxErrorException(CreateToken(TokenType.Invalid, fromLine, fromCol), "unexpected symbol near '{0}'", CursorChar())
+					throw new SyntaxErrorException(InvalidToken(fromLine, fromCol), "unexpected symbol near '{0}'", CursorChar())
 					{
 						IsPrematureStreamTermination = true
 					};
 				default:
 					{
-						if (char.IsLetter(c) || c == '_')
+						if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || (c > '~' && char.IsLetter(c)))
 						{
-							string name = ReadNameToken();
-							return CreateNameToken(name, fromLine, fromCol);
+							return ReadNameToken(fromLine, fromCol);
 						}
 						else if (LexerUtils.CharIsDigit(c))
 						{
@@ -372,21 +400,21 @@ namespace MoonSharp.Interpreter.Tree
 						}
 						else if ((c == '?' || c == '&') && Has(LuauFeatures.TypeAnnotations))
 						{
-							return CreateSingleCharToken(c == '?' ? TokenType.Op_Question : TokenType.Op_Ampersand, fromLine, fromCol);
+							return c == '?' ? CreateSingleCharToken(TokenType.Op_Question, fromLine, fromCol, "?") : CreateSingleCharToken(TokenType.Op_Ampersand, fromLine, fromCol, "&");
 						}
 					}
 
-					throw new SyntaxErrorException(CreateToken(TokenType.Invalid, fromLine, fromCol), "unexpected symbol near '{0}'", CursorChar());
+					throw new SyntaxErrorException(InvalidToken(fromLine, fromCol), "unexpected symbol near '{0}'", CursorChar());
 			}
 		}
 
-		private string ReadLongString(int fromLine, int fromCol, string startpattern, string subtypeforerrors)
+		// A long string, with level -1: the cursor is at the first '=' or at the second '['. Or a long comment that
+		// opened with so many '=': the cursor is at the second '['.
+		private string ReadLongString(int fromLine, int fromCol, int level, string subtypeforerrors)
 		{
-			// here we are at the first '=' or second '['
-			StringBuilder text = new StringBuilder(1024);
-			string end_pattern;
+			bool comment = level >= 0;
 
-			if (startpattern == null)
+			if (!comment)
 			{
 				int start = m_Cursor;
 
@@ -395,12 +423,12 @@ namespace MoonSharp.Interpreter.Tree
 					if (!CursorNotEof())
 					{
 						throw new SyntaxErrorException(
-							CreateToken(TokenType.Invalid, fromLine, fromCol),
+							InvalidToken(fromLine, fromCol),
 							"unfinished long {0} near '<eof>'", subtypeforerrors) { IsPrematureStreamTermination = true };
 					}
 					else if (c == '[')
 					{
-						end_pattern = "]" + new string('=', m_Cursor - start) + "]";
+						level = m_Cursor - start;
 						break;
 					}
 					else if (c == '=')
@@ -410,53 +438,95 @@ namespace MoonSharp.Interpreter.Tree
 					else
 					{
 						throw new SyntaxErrorException(
-							CreateToken(TokenType.Invalid, fromLine, fromCol),
+							InvalidToken(fromLine, fromCol),
 							"invalid long {0} delimiter near '{1}'", subtypeforerrors, c) { IsPrematureStreamTermination = true };
 					}
 				}
 			}
-			else
-			{
-				end_pattern = startpattern.Replace('[', ']');
-			}
 
+			string end_pattern = level == 0 ? "]]" : "]" + new string('=', level) + "]";
+
+			// The text is the source from here to the closing bracket; LongText looks at its line breaks when it has carriage returns.
+			int textStart = m_Cursor + 1;
+			bool carriageReturns = false;
 
 			for (char c = CursorCharNext(); ; c = CursorCharNext())
 			{
-				// A line break in any of its four forms (\n, \r, \r\n, \n\r) is one "\n", as in llex.c.
-				if (c == '\r' || c == '\n')
+				if (c == '\r')
 				{
-					char second = m_Cursor + 1 < m_Code.Length ? m_Code[m_Cursor + 1] : '\0';
-
-					if ((second == '\r' || second == '\n') && second != c)
-						CursorNext();
-
-					text.Append('\n');
+					carriageReturns = true;
 					continue;
 				}
 
 				if (!CursorNotEof())
 				{
 					throw new SyntaxErrorException(
-							CreateToken(TokenType.Invalid, fromLine, fromCol),
-							"unfinished long {0} near '{1}'", subtypeforerrors, text.ToString()) { IsPrematureStreamTermination = true };
+							InvalidToken(fromLine, fromCol),
+							"unfinished long {0} near '{1}'", subtypeforerrors, LongText(textStart, carriageReturns)) { IsPrematureStreamTermination = true };
 				}
 				else if (c == ']' && CursorMatches(end_pattern))
 				{
+					// nobody reads the text of a comment that is skipped
+					string text = comment && m_AutoSkipComments ? "" : LongText(textStart, carriageReturns);
+
 					for (int i = 0; i < end_pattern.Length; i++)
 						CursorCharNext();
 
-					return LexerUtils.AdjustLuaLongString(text.ToString());
-				}
-				else
-				{
-					text.Append(c);
+					return LexerUtils.AdjustLuaLongString(text);
 				}
 			}
 		}
 
-		private Token ReadNumberToken(int fromLine, int fromCol, bool leadingDot)
+		private string LongText(int start, bool carriageReturns)
 		{
+			if (!carriageReturns)
+				return m_Code.Substring(start, m_Cursor - start);
+
+			// A line break in any of its four forms (\n, \r, \r\n, \n\r) is one "\n", as in llex.c.
+			StringBuilder text = new StringBuilder(m_Cursor - start);
+
+			for (int i = start; i < m_Cursor; i++)
+			{
+				char c = m_Code[i];
+
+				if (c == '\r' || c == '\n')
+				{
+					char second = i + 1 < m_Cursor ? m_Code[i + 1] : '\0';
+
+					if ((second == '\r' || second == '\n') && second != c)
+						i++;
+
+					c = '\n';
+				}
+
+				text.Append(c);
+			}
+
+			return text.ToString();
+		}
+
+		private bool ReadNumberToken(int fromLine, int fromCol, bool leadingDot)
+		{
+			if (!leadingDot)
+			{
+				// Digits and nothing else that a numeral can go on with: the text is that of the source.
+				string code = m_Code;
+				int start = m_Cursor, end = start + 1;
+
+				while (end < code.Length && LexerUtils.CharIsDigit(code[end]))
+					end++;
+
+				char next = end < code.Length ? code[end] : '\0';
+
+				if (next != '.' && next != 'e' && next != 'E' && next != '_'
+					&& !(end - start == 1 && code[start] == '0' && (next == 'x' || next == 'X' || next == 'b' || next == 'B')))
+				{
+					m_Col += end - start;
+					m_Cursor = end;
+					return CreateToken(TokenType.Number, fromLine, fromCol, code.Substring(start, end - start));
+				}
+			}
+
 			StringBuilder text = new StringBuilder(32);
 
 			//INT : Digit+
@@ -547,14 +617,13 @@ namespace MoonSharp.Interpreter.Tree
 			return CreateToken(numberType, fromLine, fromCol, tokenStr);
 		}
 
-		private Token CreateSingleCharToken(TokenType tokenType, int fromLine, int fromCol)
+		private bool CreateSingleCharToken(TokenType tokenType, int fromLine, int fromCol, string text)
 		{
-			char c = CursorChar();
 			CursorCharNext();
-			return CreateToken(tokenType, fromLine, fromCol, c.ToString());
+			return CreateToken(tokenType, fromLine, fromCol, text);
 		}
 
-		private Token ReadHashBang(int fromLine, int fromCol)
+		private bool ReadHashBang(int fromLine, int fromCol)
 		{
 			StringBuilder text = new StringBuilder(32);
 
@@ -575,8 +644,48 @@ namespace MoonSharp.Interpreter.Tree
 		}
 
 
-		private Token ReadComment(int fromLine, int fromCol)
+		private bool ReadComment(int fromLine, int fromCol)
 		{
+			// The cursor is at the second '-'. Nobody reads the text of a comment that is skipped, so none is made.
+			if (m_AutoSkipComments)
+			{
+				string code = m_Code;
+				int first = m_Cursor + 1, open = first;
+
+				if (open < code.Length && code[open] == '[')
+				{
+					open++;
+
+					while (open < code.Length && code[open] == '=')
+						open++;
+				}
+
+				char stop = open < code.Length ? code[open] : '\0';
+
+				if (open > first && stop == '[')
+				{
+					m_Col += open - m_Cursor;
+					m_Cursor = open;
+					ReadLongString(fromLine, fromCol, open - first - 1, "comment");
+					return CreateToken(TokenType.Comment, fromLine, fromCol, "");
+				}
+
+				// a carriage return in an opening bracket is skipped below, where a text is made
+				if (stop != '\r')
+				{
+					int end = m_Code.IndexOfAny(s_LineBreaks, first);
+
+					if (end < 0)
+						end = m_Code.Length;
+
+					// The \n of a \r\n is white space for the next token.
+					m_Col += end - m_Cursor;
+					m_Cursor = end;
+					CursorNext();
+					return CreateToken(TokenType.Comment, fromLine, fromCol, "");
+				}
+			}
+
 			StringBuilder text = new StringBuilder(32);
 
 			bool extraneousFound = false;
@@ -587,7 +696,7 @@ namespace MoonSharp.Interpreter.Tree
 				{
 					text.Append('[');
 					//CursorCharNext();
-					string comment = ReadLongString(fromLine, fromCol, text.ToString(), "comment");
+					string comment = ReadLongString(fromLine, fromCol, text.Length - 2, "comment");
 					return CreateToken(TokenType.Comment, fromLine, fromCol, comment);
 				}
 				else if (c == '\n' || c == '\r')
@@ -609,10 +718,32 @@ namespace MoonSharp.Interpreter.Tree
 		}
 
 		// Reads up to the separator, or to the first expression in a string between backticks.
-		private Token ReadSimpleStringToken(int fromLine, int fromCol, char separator)
+		private bool ReadSimpleStringToken(int fromLine, int fromCol, char separator)
 		{
-			StringBuilder text = new StringBuilder(32);
 			bool interpolated = separator == '`';
+
+			// Without an escape, a line break or an expression, the text is that of the source.
+			{
+				string code = m_Code;
+				int start = m_Cursor, end = start;
+
+				for (; end < code.Length; end++)
+				{
+					char c = code[end];
+
+					if (c == separator || c == '\\' || c == '\n' || c == '\r' || (c == '{' && interpolated))
+						break;
+				}
+
+				if (end < code.Length && code[end] == separator)
+				{
+					m_Col += end + 1 - start;
+					m_Cursor = end + 1;
+					return CreateToken(interpolated ? TokenType.String_Interpolated : TokenType.String, fromLine, fromCol, code.Substring(start, end - start));
+				}
+			}
+
+			StringBuilder text = new StringBuilder(32);
 
 			for (char c = CursorChar(); CursorNotEof(); c = CursorCharNext())
 			{
@@ -667,26 +798,26 @@ namespace MoonSharp.Interpreter.Tree
 				else if (c == '\n' || c == '\r')
 				{
 					throw new SyntaxErrorException(
-						CreateToken(TokenType.Invalid, fromLine, fromCol),
+						InvalidToken(fromLine, fromCol),
 						"unfinished string near '{0}'", text.ToString());
 				}
 				else if (c == separator)
 				{
 					CursorCharNext();
-					Token t = CreateToken(interpolated ? TokenType.String_Interpolated : TokenType.String, fromLine, fromCol);
-					t.Text = m_Json ? LexerUtils.UnescapeJsonString(t, text.ToString()) : LexerUtils.UnescapeLuaString(t, text.ToString());
-					return t;
+					Token t = NewToken(interpolated ? TokenType.String_Interpolated : TokenType.String, fromLine, fromCol, null);
+					m_Current = WithText(t, m_Json ? LexerUtils.UnescapeJsonString(t, text.ToString()) : LexerUtils.UnescapeLuaString(t, text.ToString()));
+					return true;
 				}
 				else if (c == '{' && interpolated)
 				{
 					c = CursorCharNext();
-					Token t = CreateToken(TokenType.String_InterpolatedPart, fromLine, fromCol);
+					Token t = NewToken(TokenType.String_InterpolatedPart, fromLine, fromCol, null);
 
 					if (c == '{')
 						throw new SyntaxErrorException(t, "'{{' in an interpolated string, use '\\{' for a brace");
 
-					t.Text = LexerUtils.UnescapeLuaString(t, text.ToString());
-					return t;
+					m_Current = WithText(t, LexerUtils.UnescapeLuaString(t, text.ToString()));
+					return true;
 				}
 				else
 				{
@@ -695,24 +826,24 @@ namespace MoonSharp.Interpreter.Tree
 			}
 
 			throw new SyntaxErrorException(
-				CreateToken(TokenType.Invalid, fromLine, fromCol),
+				InvalidToken(fromLine, fromCol),
 				"unfinished string near '{0}'", text.ToString()) { IsPrematureStreamTermination = true };
 		}
 
 
-		private Token PotentiallyDoubleCharOperator(char expectedSecondChar, TokenType singleCharToken, TokenType doubleCharToken, int fromLine, int fromCol)
+		// The texts are those of the one and of the two characters: no string is made for an operator.
+		private bool PotentiallyDoubleCharOperator(char expectedSecondChar, TokenType singleCharToken, TokenType doubleCharToken, int fromLine, int fromCol,
+			string singleText, string doubleText)
 		{
-			string op = CursorChar().ToString();
-
 			CursorCharNext();
 
 			if (CursorChar() == expectedSecondChar)
 			{
 				CursorCharNext();
-				return CreateToken(doubleCharToken, fromLine, fromCol, op + expectedSecondChar);
+				return CreateToken(doubleCharToken, fromLine, fromCol, doubleText);
 			}
 			else
-				return CreateToken(singleCharToken, fromLine, fromCol, op);
+				return CreateToken(singleCharToken, fromLine, fromCol, singleText);
 		}
 
 
@@ -720,10 +851,10 @@ namespace MoonSharp.Interpreter.Tree
 		/// <summary>
 		/// The operator of Luau that starts with the operator <paramref name="t"/>, the token just read, or that token.
 		/// </summary>
-		private Token ReadLuauOperator(Token t)
+		private void ReadLuauOperator()
 		{
-			TokenType type = t.Type;
-			string text = t.Text;
+			TokenType type = m_Current.Type;
+			string text = m_Current.Text;
 
 			switch (type)
 			{
@@ -756,61 +887,75 @@ namespace MoonSharp.Interpreter.Tree
 					break;
 			}
 
-			if (type == t.Type)
-				return t;
+			if (type == m_Current.Type)
+				return;
 
 			m_PrevLineTo = m_Line;
 			m_PrevColTo = m_Col;
-			return new Token(type, m_SourceId, t.FromLine, t.FromCol, m_Line, m_Col, t.PrevLine, t.PrevCol) { Text = text };
-		}
-
-		private Token CreateNameToken(string name, int fromLine, int fromCol)
-		{
-			TokenType? reservedType = Token.GetReservedTokenType(name);
-
-			if (reservedType.HasValue)
-			{
-				return CreateToken(reservedType.Value, fromLine, fromCol, name);
-			}
-			else
-			{
-				if (m_Names != null)
-				{
-					string known;
-
-					if (m_Names.TryGetValue(name, out known))
-						name = known;
-					else
-						m_Names.Add(name, name);
-				}
-
-				return CreateToken(TokenType.Name, fromLine, fromCol, name);
-			}
+			m_Current = new Token(type, m_SourceId, m_Current.FromLine, m_Current.FromCol, m_Line, m_Col, m_Current.PrevLine, m_Current.PrevCol, text);
 		}
 
 
-		private Token CreateToken(TokenType tokenType, int fromLine, int fromCol, string text = null)
+		// The token that ends at the cursor becomes the current one.
+		private bool CreateToken(TokenType tokenType, int fromLine, int fromCol, string text)
 		{
-			Token t = new Token(tokenType, m_SourceId, fromLine, fromCol, m_Line, m_Col, m_PrevLineTo, m_PrevColTo)
-			{
-				Text = text
-			};
+			m_Current = new Token(tokenType, m_SourceId, fromLine, fromCol, m_Line, m_Col, m_PrevLineTo, m_PrevColTo, text);
+			m_PrevLineTo = m_Line;
+			m_PrevColTo = m_Col;
+			return true;
+		}
+
+		private Token NewToken(TokenType tokenType, int fromLine, int fromCol, string text)
+		{
+			Token t = new Token(tokenType, m_SourceId, fromLine, fromCol, m_Line, m_Col, m_PrevLineTo, m_PrevColTo, text);
 			m_PrevLineTo = m_Line;
 			m_PrevColTo = m_Col;
 			return t;
 		}
 
-		private string ReadNameToken()
+		// The place of an error.
+		private Token InvalidToken(int fromLine, int fromCol)
 		{
-			int start = m_Cursor;
+			return NewToken(TokenType.Invalid, fromLine, fromCol, null);
+		}
 
-			for (char c = CursorChar(); CursorNotEof(); c = CursorCharNext())
+		private static Token WithText(in Token t, string text)
+		{
+			return new Token(t.Type, t.SourceId, t.FromLine, t.FromCol, t.ToLine, t.ToCol, t.PrevLine, t.PrevCol, text);
+		}
+
+		// A name or a reserved word. With a table of names, the text is taken from the source only the first time.
+		private bool ReadNameToken(int fromLine, int fromCol)
+		{
+			string code = m_Code;
+			int start = m_Cursor, cursor = start;
+
+			for (; cursor < code.Length; cursor++)
 			{
-				if (!char.IsLetterOrDigit(c) && c != '_')
+				char c = code[cursor];
+
+				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+					|| (c > '~' && char.IsLetterOrDigit(c))))
 					break;
 			}
 
-			return m_Code.Substring(start, m_Cursor - start);
+			m_Cursor = cursor;
+			m_Col += cursor - start; // a name has no line break
+
+			TokenType type;
+			string name;
+
+			if (m_Names != null)
+			{
+				name = m_Names.Get(code, start, cursor - start, out type);
+			}
+			else
+			{
+				name = code.Substring(start, cursor - start);
+				type = Token.GetReservedTokenType(name) ?? TokenType.Name;
+			}
+
+			return CreateToken(type, fromLine, fromCol, name);
 		}
 
 

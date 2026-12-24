@@ -95,10 +95,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (coroutinesStack.Count > 0 && coroutinesStack[coroutinesStack.Count - 1] != this)
 				return coroutinesStack[coroutinesStack.Count - 1].Call(function, args, location);
 
-			EnterProcessor();
+			NativeThread thread = EnterProcessor();
 
 			int valueStackBase = m_ValueStack.Count;
 			int executionStackBase = m_ExecutionStack.Count;
+
+			// A callback that made its result with ScriptExecutionContext.Return and calls Lua before it returns:
+			// the functions of that call leave their results in the same place.
+			LuaValue pending = CallResult;
 
 			try
 			{
@@ -134,7 +138,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			finally
 			{
-				LeaveProcessor();
+				CallResult = pending;
+				LeaveProcessor(thread);
 			}
 		}
 
@@ -160,7 +165,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else
 				m_ValueStack.Push(function);  // func val
 
-			if (function.Function.OwnerScript != m_Script)
+			Closure closure = function.Function;
+
+			if (closure.OwnerScript != m_Script)
 				throw FunctionOfAnotherScript();
 
 			int argCount = PushHostArguments(args);
@@ -168,14 +175,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ref CallStackItem frame = ref m_ExecutionStack.Push();
 			frame.BasePointer = m_ValueStack.Count;
 			frame.ArgCount = argCount;
-			frame.Debug_EntryPoint = function.Function.EntryPointByteCodeLocation;
+			frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
 			frame.ReturnAddress = -1;
-			frame.Function = function.Function;
-			frame.Upvalues = function.Function.Upvalues;
+			frame.Function = closure;
+			frame.Upvalues = closure.Upvalues;
 			frame.CallingSourceRef = s_HostCallLocation;
 			frame.Flags = flags;
 
-			return function.Function.EntryPointByteCodeLocation;
+			return closure.EntryPointByteCodeLocation;
 		}
 
 
@@ -189,10 +196,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return new ScriptRuntimeException("attempt to call a function owned by another script");
 		}
 
-		private void LeaveProcessor()
+		private void LeaveProcessor(NativeThread thread)
 		{
 			m_Debug.EntryDepth -= 1;
-			t_NativeNesting--;
+			thread.Nesting--;
 
 			if (m_Parent != null)
 			{
@@ -227,17 +234,46 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ChargedStack = m_ValueStack.Items.Length;
 		}
 
-		int GetThreadId()
+		static InvalidOperationException TwoThreads(int owner, int threadID)
 		{
-			return Thread.CurrentThread.ManagedThreadId;
+			return new InvalidOperationException(string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}. Use one Script for each thread, or a lock", owner, threadID));
 		}
 
-		private void EnterProcessor()
+		/// <summary>
+		/// Refuses a thread that brings code while another thread is inside the Script, as <see cref="EnterProcessor"/>
+		/// refuses its call: a load changes the code and the sources that the other thread reads. It does not
+		/// enter, so a load is free on any thread while no call runs, and inside a call on the call's thread.
+		/// </summary>
+		internal void CheckLoadingThread()
 		{
-			int threadID = GetThreadId();
+			int owner = Volatile.Read(ref m_Debug.OwningThread);
+
+			if (owner != 0 && m_Script.Options.CheckThreadAccess && owner != CurrentThread().Id)
+				throw TwoThreads(owner, CurrentThread().Id);
+		}
+
+		/// <summary>
+		/// True while a call runs on another thread than the caller's.
+		/// </summary>
+		internal bool IsAnotherThreadInside
+		{
+			get
+			{
+				int owner = Volatile.Read(ref m_Debug.OwningThread);
+				return owner != 0 && owner != CurrentThread().Id;
+			}
+		}
+
+		/// <summary>
+		/// Begins a call, a callback's call or a resume; the result is for <see cref="LeaveProcessor"/>.
+		/// </summary>
+		private NativeThread EnterProcessor()
+		{
+			NativeThread thread = CurrentThread();
+			int threadID = thread.Id;
 
 			// Before the thread is written down, so that a refusal here leaves nothing behind.
-			EnterNative();
+			EnterNative(thread);
 
 			// One thread at a time is inside a Script, in whichever of its coroutines. The thread of the
 			// outermost call owns it until that call returns: a callback that calls Lua again, or a coroutine
@@ -251,24 +287,30 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (owner != 0)
 				{
-					LeaveNative();
-					string msg = string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}. Use one Script for each thread, or a lock", owner, threadID);
-					throw new InvalidOperationException(msg);
+					thread.Nesting--;
+					throw TwoThreads(owner, threadID);
 				}
 			}
 
-			// The host's outermost call into this Script starts a new instruction count; the countdown
-			// at zero makes the first instruction read the interrupt handler and the debugger state.
+			// The host's outermost call into this Script starts a new instruction count. The countdown ends when the
+			// interrupt handler is due. A debugger sees the first instruction too; it is asked for last, because one that
+			// is attached from now on sets the countdown itself.
 			if (m_Debug.EntryDepth++ == 0)
 			{
-				m_Debug.Executed = m_Debug.Armed = m_Debug.Countdown = 0;
-				m_Debug.NextInterruptCheck = INTERRUPT_INTERVAL + 1; // after the instruction that reads them
+				m_Debug.Executed = 0;
+				m_Debug.NextInterruptCheck = INTERRUPT_INTERVAL + 1;
+				m_Debug.Armed = m_Debug.Countdown = INTERRUPT_INTERVAL + 1;
+
+				if (m_Debug.ActiveDebugger != null)
+					m_Debug.Armed = m_Debug.Countdown = 0;
 			}
 
 			if (m_Parent != null)
 			{
 				m_Parent.m_CoroutinesStack.Add(this);
 			}
+
+			return thread;
 		}
 
 		/// <summary>
@@ -277,13 +319,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal const int MAX_NATIVE_NESTING = 200;
 
-		[ThreadStatic]
-		static int t_NativeNesting;
+		/// <summary>
+		/// What the VM keeps for a thread. One object, because every use of a thread static is a lookup (about 70
+		/// instructions on IL2CPP), and so is the id of the current thread.
+		/// </summary>
+		private sealed class NativeThread
+		{
+			public readonly int Id = Thread.CurrentThread.ManagedThreadId;
+			public int Nesting;
 
-		// The level that had no stack left, since the thread last came through level 8; 0 when none had. To
-		// find it out takes Mono 25 to 100 ms, so a recursion that goes on after the error asks only once.
+			// The level that had no stack left, since the thread last came through level 8; 0 when none had. To
+			// find it out takes Mono 25 to 100 ms, so a recursion that goes on after the error asks only once.
+			public int End;
+		}
+
 		[ThreadStatic]
-		static int t_NativeEnd;
+		static NativeThread t_Thread;
+
+		private static NativeThread CurrentThread()
+		{
+			return t_Thread ?? (t_Thread = new NativeThread());
+		}
 
 		// Lua calls do not nest on the native stack, but a CLR function that calls back into Lua does
 		// (string.gsub with a function replacement, table.sort with a comparator, a C# __index): each level
@@ -294,25 +350,32 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// too, without a loop of its own, so those calls pass here as well.
 		internal static void EnterNative()
 		{
-			int nesting = t_NativeNesting;
-
-			if (nesting >= MAX_NATIVE_NESTING || !(nesting < 8 ? HasStackLeft(nesting) : DeepLevelHasStackLeft(nesting)))
-				throw new ScriptRuntimeException("C stack overflow").WithoutLuaPosition();
-
-			t_NativeNesting = nesting + 1;
+			EnterNative(CurrentThread());
 		}
 
-		private static bool DeepLevelHasStackLeft(int nesting)
+		private static void EnterNative(NativeThread thread)
 		{
+			int nesting = thread.Nesting;
+
+			if (nesting >= MAX_NATIVE_NESTING || !(nesting < 8 ? HasStackLeft(nesting) : DeepLevelHasStackLeft(thread)))
+				throw new ScriptRuntimeException("C stack overflow").WithoutLuaPosition();
+
+			thread.Nesting = nesting + 1;
+		}
+
+		private static bool DeepLevelHasStackLeft(NativeThread thread)
+		{
+			int nesting = thread.Nesting;
+
 			if (nesting == 8)
-				t_NativeEnd = 0;
-			else if (t_NativeEnd != 0 && nesting >= t_NativeEnd)
+				thread.End = 0;
+			else if (thread.End != 0 && nesting >= thread.End)
 				return false;
 
 			if (HasStackLeft(nesting))
 				return true;
 
-			t_NativeEnd = nesting;
+			thread.End = nesting;
 			return false;
 		}
 
@@ -364,7 +427,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal static void LeaveNative()
 		{
-			t_NativeNesting--;
+			t_Thread.Nesting--;
 		}
 
 		/// <summary>

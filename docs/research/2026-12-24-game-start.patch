@@ -1,0 +1,225 @@
+diff --git a/src/MoonSharp.Interpreter/Debugging/SourceCode.cs b/src/MoonSharp.Interpreter/Debugging/SourceCode.cs
+index c22bf05e..bbdc9b39 100644
+--- a/src/MoonSharp.Interpreter/Debugging/SourceCode.cs
++++ b/src/MoonSharp.Interpreter/Debugging/SourceCode.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.Collections.Generic;
+ using System.Text;
+ 
+@@ -20,7 +20,11 @@ namespace MoonSharp.Interpreter.Debugging
+ 		/// <summary>
+ 		/// Gets the source code lines.
+ 		/// </summary>
+-		public string[] Lines { get; private set; }
++		public string[] Lines
++		{
++			get { return m_Lines ?? (m_Lines = (string.Format("-- Begin of chunk : {0} ", Name) + "\n" + Code).Split('\n')); }
++		}
++		string[] m_Lines;
+ 		/// <summary>
+ 		/// Gets the script owning this resource.
+ 		/// </summary>
+@@ -47,17 +51,9 @@ namespace MoonSharp.Interpreter.Debugging
+ 		{
+ 			Refs = new List<SourceRef>();
+ 
+-			List<string> lines = new List<string>();
+-
+ 			Name = name;
+ 			Code = code;
+ 
+-			lines.Add(string.Format("-- Begin of chunk : {0} ", name));
+-
+-			lines.AddRange(Code.Split('\n'));
+-
+-			Lines = lines.ToArray();
+-
+ 			OwnerScript = ownerScript;
+ 			SourceID = sourceID;
+ 		}
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
+index bf27cac7..84e43498 100755
+--- a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
+@@ -1,4 +1,4 @@
+-﻿#define EMIT_DEBUG_OPS
++#define EMIT_DEBUG_OPS
+ 
+ using System;
+ using System.Collections.Generic;
+@@ -11,12 +11,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ {
+ 	internal class ByteCode : RefIdObject
+ 	{
+-		public List<Instruction> Code = new List<Instruction>();
++		public CodeList Code = new CodeList();
+ 		public Script Script { get; private set; }
+ 
+ 		// The instructions as a plain array for the processor's fetch (see GetCodeArray).
+-		Instruction[] m_CodeArray = new Instruction[0];
+-		int m_CodeArrayCount = 0;
++		
++		
+ 		private List<SourceRef> m_SourceRefStack = new List<SourceRef>();
+ 		private SourceRef m_CurrentSourceRef = null;
+ 
+@@ -87,21 +87,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// </summary>
+ 		internal Instruction[] GetCodeArray()
+ 		{
+-			return m_CodeArrayCount == Code.Count ? m_CodeArray : ExtendCodeArray();
++			return Code.Items;
+ 		}
+ 
+ 		private Instruction[] ExtendCodeArray()
+ 		{
+-			int count = Code.Count;
+-
+-			if (count > m_CodeArray.Length)
+-				Array.Resize(ref m_CodeArray, Math.Max(count, m_CodeArray.Length * 2));
+-
+-			for (int i = m_CodeArrayCount; i < count; i++)
+-				m_CodeArray[i] = Code[i];
+-
+-			m_CodeArrayCount = count;
+-			return m_CodeArray;
++			return Code.Items;
+ 		}
+ 
+ 		/// <summary>
+@@ -110,12 +101,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		internal void RemoveFrom(int address)
+ 		{
+ 			Code.RemoveRange(address, Code.Count - address);
+-
+-			if (m_CodeArrayCount > address)
+-			{
+-				Array.Clear(m_CodeArray, address, m_CodeArrayCount - address);
+-				m_CodeArrayCount = address;
+-			}
+ 		}
+ 
+ 		public int GetJumpPointForNextInstruction()
+@@ -439,4 +424,16 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		}
+ 
+ 	}
++
++	internal sealed class CodeList : IEnumerable<Instruction>
++	{
++		public Instruction[] Items = new Instruction[16];
++		public int Count;
++		public IEnumerator<Instruction> GetEnumerator() { for (int i = 0; i < Count; i++) yield return Items[i]; }
++		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() { return GetEnumerator(); }
++		public Instruction this[int i] { get { if (i >= Count) throw new ArgumentOutOfRangeException(); return Items[i]; } }
++		public void Add(Instruction i) { if (Count == Items.Length) Reserve(1); Items[Count++] = i; }
++		public void Reserve(int more) { if (Count + more > Items.Length) Array.Resize(ref Items, Math.Max(Count + more, Items.Length * 3 / 2)); }
++		public void RemoveRange(int from, int n) { Array.Clear(Items, from, n); Count = from; }
++	}
+ }
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
+index af713497..8b0adaeb 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.Collections.Generic;
+ using System.IO;
+ using System.Linq;
+@@ -167,7 +167,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				&& a.IsStepStop == b.IsStepStop && a.CannotBreakpoint == b.CannotBreakpoint;
+ 		}
+ 
+-		private static void ReadSourceRefs(BinaryReader br, List<Instruction> code, int baseAddress, int count, int sourceID)
++		private static void ReadSourceRefs(BinaryReader br, CodeList code, int baseAddress, int count, int sourceID)
+ 		{
+ 			SourceRef previous = null;
+ 			int previousLine = 0;
+@@ -248,6 +248,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				for (int i = 0; i < numSymbs; i++)
+ 					allSymbs[i].ReadBinaryEnv(br, allSymbs);
+ 
++				if (len > 0 && len < stream.Length) m_RootChunk.Code.Reserve(len + 1);
++
+ 				for (int i = 0; i <= len; i++)
+ 				{
+ 					Instruction I = Instruction.ReadBinary(sourceRef, br, baseAddress, envTable, allSymbs);
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CallInfo.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CallInfo.cs
+index 860e2703..337eaece 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CallInfo.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CallInfo.cs
+@@ -103,7 +103,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// </summary>
+ 		private string CalleeName(int address, int entryPoint, ref string kind)
+ 		{
+-			List<Instruction> code = m_RootChunk.Code;
++			CodeList code = m_RootChunk.Code;
+ 			string metamethod;
+ 
+ 			switch (code[address].OpCode)
+@@ -165,7 +165,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 		internal FunctionSource GetFunctionSource(Closure closure)
+ 		{
+-			List<Instruction> code = m_RootChunk.Code;
++			CodeList code = m_RootChunk.Code;
+ 			int first = MetaAddress(closure);
+ 			int last = first + code[first].NumVal;
+ 			bool main = code[first].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint;
+@@ -194,7 +194,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 		internal int GetParameterCount(Closure closure, out bool isVarArg)
+ 		{
+-			List<Instruction> code = m_RootChunk.Code;
++			CodeList code = m_RootChunk.Code;
+ 			int meta = MetaAddress(closure);
+ 			isVarArg = false;
+ 
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_VariableNames.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_VariableNames.cs
+index 7ae4b017..7f6696c5 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_VariableNames.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_VariableNames.cs
+@@ -33,7 +33,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// </summary>
+ 		private string VariableName(int address, int depth, int entryPoint, out string kind)
+ 		{
+-			List<Instruction> code = m_RootChunk.Code;
++			CodeList code = m_RootChunk.Code;
+ 			int p = FindProducer(address, depth, entryPoint);
+ 
+ 			kind = null;
+@@ -118,7 +118,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// </summary>
+ 		private int FindProducer(int address, int depth, int entryPoint)
+ 		{
+-			List<Instruction> code = m_RootChunk.Code;
++			CodeList code = m_RootChunk.Code;
+ 			int p = address;
+ 
+ 			while (true)
+diff --git a/src/MoonSharp.Interpreter/Interop/BasicDescriptors/DispatchingUserDataDescriptor.cs b/src/MoonSharp.Interpreter/Interop/BasicDescriptors/DispatchingUserDataDescriptor.cs
+index d2c1e655..62bccc51 100644
+--- a/src/MoonSharp.Interpreter/Interop/BasicDescriptors/DispatchingUserDataDescriptor.cs
++++ b/src/MoonSharp.Interpreter/Interop/BasicDescriptors/DispatchingUserDataDescriptor.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.Collections.Generic;
+ using System.Diagnostics.CodeAnalysis;
+ using System.Linq;
+@@ -97,6 +97,12 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
+ 		{
+ 			int plain = PLAIN_KNOWN;
+ 
++			if (GetType().DeclaringType != null && GetType().DeclaringType.Name == "GeneratedUserData")
++			{
++				m_Plain = PLAIN_KNOWN | PLAIN_INDEX | PLAIN_SET_INDEX | PLAIN_INDEXER | PLAIN_META;
++				return;
++			}
++
+ 			if (IsDeclaredHere("Index", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(bool))
+ 				&& IsDeclaredHere("TryIndex", BindingFlags.NonPublic, typeof(Script), typeof(object), typeof(string)))
+ 				plain |= PLAIN_INDEX;

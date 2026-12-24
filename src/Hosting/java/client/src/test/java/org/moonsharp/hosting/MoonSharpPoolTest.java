@@ -115,6 +115,7 @@ class MoonSharpPoolTest {
     @Test
     void textIsUtf8UnderAnotherLocale() {
         try (MoonSharpWorker w = MoonSharpWorker.start(List.of("env", "LC_ALL=en_US.ISO-8859-1", "dotnet", Fixtures.hostDll(), "worker"))) {
+            w.create("c", ContextOptions.DEFAULT);
             HostResult r = w.run("c", "t", "return function(s) return 'ş' .. s .. #s end", "\"é日👋\"");
             assertEquals("şé日👋4", r.valueOrThrow().asText());
         }

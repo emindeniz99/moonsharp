@@ -92,6 +92,12 @@ namespace DotNetCoreTestRunner
 			"Substitutions_StubOnlyMembersThatExist",
 			// It sets the generator's private state by reflection. The sequence tests beside it run everywhere.
 			"MathRandom_GeneratorMatchesReferenceImplementation",
+			// They read or call private members of the interpreter by reflection.
+			"FirstUse_DescriptorsOverrideWhatTheySayTheyDo",
+			"SourceLines_AreSplitWhenSomebodyAsks",
+			"Interop_Event_DroppedSendersLeaveNoEntries",
+			// It builds assemblies at run time.
+			"PlatformDetection_AsksForTheNamesOfAssembliesOnly",
 
 			//"RegCollGen_List_ExtMeth_Last",
 			//"VInterop_NIntPropertySetter_None",
@@ -232,16 +238,19 @@ namespace DotNetCoreTestRunner
 				Console.WriteLine();
 
 				// The tests of the debug server are in this project: the shared ones also run where it does not exist.
-				Type[] types = typeof(TestRunner).Assembly.GetTypes().Concat(typeof(Program).Assembly.GetTypes())
-					.Where(t => t.IsDefined(typeof(TestFixtureAttribute), true)).ToArray();
+				System.Reflection.Assembly[] assemblies = { typeof(TestRunner).Assembly, typeof(Program).Assembly };
+				Type[] types = null; // all fixtures of both, and a failure for a test outside a fixture
 
 				// /test:Fixture.Name runs one test (tools/controls).
 				string one = args.Where(a => a.StartsWith("/test:", StringComparison.OrdinalIgnoreCase)).Select(a => a.Substring(6)).FirstOrDefault();
 
 				if (one != null)
-					types = types.Where(t => one.StartsWith(t.Name + ".", StringComparison.Ordinal)).ToArray();
+				{
+					types = assemblies.SelectMany(a => a.GetTypes()).Where(t => t.IsDefined(typeof(TestFixtureAttribute), true)
+						&& one.StartsWith(t.Name + ".", StringComparison.Ordinal)).ToArray();
+				}
 
-				foreach (TestResult result in T.IterateOnTests(one != null ? one.Substring(one.IndexOf('.') + 1) : RESTRICT_TEST, SKIPLIST.ToArray(), types))
+				foreach (TestResult result in T.IterateOnTests(one != null ? one.Substring(one.IndexOf('.') + 1) : RESTRICT_TEST, SKIPLIST.ToArray(), types, assemblies))
 					Log(result);
 
 				if (Debugger.IsAttached)

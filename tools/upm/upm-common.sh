@@ -62,6 +62,21 @@ AssemblyDefinitionImporter:
   assetBundleVariant:
 META
       ;;
+    lua)
+      # What Unity writes for a file that Editor/LuaImporter.cs imports, with the GUID of that file.
+      cat > "${abs_path}.meta" <<META
+fileFormatVersion: 2
+guid: ${guid}
+ScriptedImporter:
+  internalIDToNameTable: []
+  externalObjects: {}
+  serializedVersion: 2
+  userData:
+  assetBundleName:
+  assetBundleVariant:
+  script: {fileID: 11500000, guid: feebf2c81a46cd9946ec832429bd7412, type: 3}
+META
+      ;;
     *)
       cat > "${abs_path}.meta" <<META
 fileFormatVersion: 2
@@ -82,7 +97,8 @@ generate_unity_metas_recursive() {
   find "$root" -name '*.meta' -delete
 
   while IFS= read -r dir; do
-    [ "$dir" = "$root" ] && continue
+    # Unity does not import a folder that ends in ~ and warns about a .meta file of it.
+    [ "$dir" = "$root" ] || [[ "$dir" == *~ ]] && continue
     local rel="${dir#"$root"/}"
     write_meta_for_dir "$dir" "$rel" "$scope"
   done < <(find "$root" -type d | LC_ALL=C sort)
@@ -106,7 +122,7 @@ generate_unity_metas_shallow() {
   for entry in "$root"/*; do
     local name rel
     name="$(basename "$entry")"
-    if [[ "$name" == *.meta ]]; then
+    if [[ "$name" == *.meta || "$name" == *~ ]]; then
       continue
     fi
 
@@ -120,6 +136,46 @@ generate_unity_metas_shallow() {
   shopt -u dotglob nullglob
 }
 
+# The "samples" of package.json: Package Manager shows an Import button for each. The folders are those of
+# src/Unity/Samples (check-package.sh compares the two).
+upm_samples_json() {
+  cat <<'JSON'
+[
+    {
+      "displayName": "First script",
+      "description": "Add FirstScript to a cube and press Play: a .lua file turns it, called in every frame without garbage.",
+      "path": "Samples~/FirstScript"
+    },
+    {
+      "displayName": "Game rules in Lua",
+      "description": "Enemies as Lua tables, a C# event with a Lua handler, rules that change while the game plays in the Editor, and mistakes that show their line.",
+      "path": "Samples~/GameRules"
+    },
+    {
+      "displayName": "Scripts from players",
+      "description": "Runs a script that somebody else wrote, with limits on time, instructions and memory, and shows what the player sees at each.",
+      "path": "Samples~/PlayerScripts"
+    }
+  ]
+JSON
+}
+
+REPO_URL="https://github.com/emindeniz99/moonsharp"
+
+# What Package Manager shows as links. upm-release.yml puts the tag of the release in place of master.
+upm_links_json() {
+  cat <<JSON
+  "documentationUrl": "$REPO_URL/blob/master/README.md#unity-package",
+  "changelogUrl": "$REPO_URL/blob/master/CHANGELOG.md",
+  "licensesUrl": "$REPO_URL/blob/master/LICENSE",
+JSON
+}
+
+# CHANGELOG.md with links that work outside the repository.
+upm_changelog() {
+  sed -E "s#\]\(((docs|src|tools)/[^)]*|README\.md[^)]*)\)#](${REPO_URL}/blob/master/\1)#g" "$REPO_ROOT/CHANGELOG.md"
+}
+
 upm_should_exclude_name() {
   local name="$1"
   local base_no_meta="$name"
@@ -129,13 +185,13 @@ upm_should_exclude_name() {
   fi
 
   case "$name" in
-    *.meta|bin|obj|_Projects|*.csproj|*.sln|*.snk|ILLink.Descriptors.xml|ILLink.Substitutions.xml)
+    *.meta|bin|obj|_Projects|*.csproj|*.sln|*.snk|nuget-readme.md|ILLink.Descriptors.xml|ILLink.Substitutions.xml)
       return 0
       ;;
   esac
 
   case "$base_no_meta" in
-    bin|obj|_Projects|*.csproj|*.sln|*.snk|ILLink.Descriptors.xml|ILLink.Substitutions.xml)
+    bin|obj|_Projects|*.csproj|*.sln|*.snk|nuget-readme.md|ILLink.Descriptors.xml|ILLink.Substitutions.xml)
       return 0
       ;;
     *)
@@ -155,6 +211,7 @@ upm_rsync_filtered() {
     --exclude '*.csproj' \
     --exclude '*.sln' \
     --exclude '*.snk' \
+    --exclude 'nuget-readme.md' \
     --exclude 'ILLink.Descriptors.xml' \
     --exclude 'ILLink.Substitutions.xml' \
     "$src_dir/" \

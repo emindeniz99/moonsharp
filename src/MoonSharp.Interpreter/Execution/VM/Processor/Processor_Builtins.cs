@@ -33,6 +33,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal const int BuiltinProtectedCall = 19, BuiltinProtectedCallWithMessageHandler = 20;
 
 		/// <summary>
+		/// <see cref="CallbackFunction.MovesValues"/> of library function <paramref name="name"/> of module
+		/// <paramref name="module"/>.
+		/// </summary>
+		internal static bool MovesValues(Type module, string name)
+		{
+			switch (name)
+			{
+				case "next": return module == typeof(TableIteratorsModule);
+				case "unpack":
+				case "remove": return module == typeof(TableModule);
+				case "assert":
+				case "select": return module == typeof(BasicModule);
+				case "rawget":
+				case "rawset":
+				case "getmetatable":
+				case "setmetatable": return module == typeof(MetaTableModule);
+				default: return false;
+			}
+		}
+
+		/// <summary>
 		/// The fast-call id of library function <paramref name="name"/> of module <paramref name="module"/>,
 		/// or 0.
 		/// </summary>
@@ -181,8 +202,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						int i = StringRange.ToIndex(st[first + 1].Number);
 						int j = (argc == 3) ? StringRange.ToIndex(st[first + 2].Number) : -1;
-						string s = StringRange.Apply((string)st[first].Object, i, j);
-						NewString(s.Length);
+						string whole = (string)st[first].Object;
+						string s = StringRange.Apply(whole, i, j);
+
+						if (ReferenceEquals(s, whole))
+							StringWork(s.Length);
+						else
+							NewString(s.Length);
+
 						return FastResult(argc, LuaValue.FromString(s));
 					}
 				case BuiltinByte:

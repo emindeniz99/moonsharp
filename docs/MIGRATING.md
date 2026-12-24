@@ -2359,8 +2359,12 @@ calendar. For text in the player's language, format the date in C#.
 ## `#t` of a table built with nils follows Lua 5.2
 
 `#t` stopped at the first nil. A constructor that lists a nil now gives the
-length that Lua 5.2 gives: all the values when the last one is not nil. So a
-table built from the results of a call keeps the error message:
+length that Lua 5.2 gives for up to 16 values: all the values when the last
+one is not nil, else a border found by binary search. From 17 values on Lua
+5.2 rounds the size of the array up, so it can give another border
+(`#{nil, nil, ..., 17}` with 17 values is 0 there and 17 here); the rule here
+stays the same for every size. So a table built from the results of a call
+keeps the error message:
 
 ```lua
 local r = { io.open("missing.txt") }   -- nil, "missing.txt: ...", 2
@@ -2742,13 +2746,138 @@ the code of a dump, so such a script could end the process.
 **After:** the same by default. `script.Options.BinaryChunks` limits the dumps that `load`, `loadstring`, `loadsafe`,
 `loadfile`, `loadfilesafe`, `dofile` and `require` take: `Allowed`, `FromScriptLoader` (only the files that the script
 loader returns) or `Refused`. A refused dump gives the error of `load`'s mode argument, "attempt to load a binary
-chunk (mode is 't')". What the host loads itself with `LoadString`, `LoadStream` and `LoadFile` is not limited.
+chunk (mode is 't')". What the host loads itself with `LoadStream` and `LoadFile` is not limited.
 
-`ScriptHost` uses `FromScriptLoader`. Modules that the host passes to `Load` can still be dumps, as can the source of
-`Run` and `Validate`.
+`ScriptHost` uses `Refused`, and `FromScriptLoader` when the context was created with `allowBytecode` (see "A
+`ScriptHost` takes a dump only with `allowBytecode`").
 
 **Affected:** scripts in a `ScriptHost` that call `load` with a dump. A host that wants it back sets
 `host.Script.Options.BinaryChunks = BinaryChunks.Allowed`.
+
+## `debug.setupvalue` and `debug.upvaluejoin` leave the functions of another `Script` alone
+
+**Before:** a script that got a function of another `Script` from a C# function of the host could set its upvalues
+or join them with its own. The other script then held a value of this one, or shared a variable with it.
+
+**After:** both raise "attempt to change an upvalue of a function owned by another script", as a call of such a
+function is refused. `debug.getupvalue` still reads.
+
+**Affected:** hosts that pass functions between scripts and give those scripts the `debug` module.
+
+## `DynValue.NewString(null)` is the empty string
+
+**Before:** `DynValue.NewString((string)null)` gave a value of type string whose `String` was null. A script that
+used it as a table key (`{[k] = 1}`, `t[k] = 1`, `rawset`), took its length or passed it to most of the library
+ended with a `NullReferenceException` in the host; `k == ''` was false.
+
+**After:** it is the empty string: `String` is `""`, `k == ''` is true, and every use works. A null that should be
+nil in the script is `DynValue.Nil`, or `DynValue.FromObject`, which gives nil for a null reference.
+
+**Affected:** hosts that read `String` back from such a value and compare it with null.
+
+## A text from the host is a dump only where dumps are allowed
+
+**Before:** `Script.LoadString` and `DoString` (and `LoadStringAsync`, `DoStringAsync`) ran a compiled chunk when the
+text started with `MoonSharp_dump_b64::`, whatever `Options.BinaryChunks` said. A host that gave a player's text to
+`DoString` ran the player's bytecode, which nothing checks.
+
+**After:** with `BinaryChunks.Allowed`, the default, the same. With `FromScriptLoader` or `Refused` such a text is
+refused with the error of `load`, a `SyntaxErrorException` "attempt to load a binary chunk (mode is 't')". Source is
+compiled as before. `LoadStream`, `DoStream`, `LoadFile` and `DoFile` take every dump, as bytes or as text: they are
+the way for a dump the host made itself.
+
+```csharp
+script.Options.BinaryChunks = BinaryChunks.FromScriptLoader;
+script.DoString(textFromAPlayer);                 // source only
+script.DoStream(new MemoryStream(myOwnDump));     // the host's dump
+```
+
+## A `load` of the hosts that fails leaves no module
+
+**Before:** when `load` of a host (`ScriptHost.Load`, the worker, the browser, Java) answered with an error, the
+source stayed registered under the id. The next `invoke` or a `require` of another script ran it again: a module
+whose load was interrupted by the time limit, or whose list of functions could not be written as JSON, answered
+calls although the host had been told that the load failed, and a module that raises an error ran once more with
+every `invoke`.
+
+**After:** the id is not loaded: `invoke` answers with the `host` error "module '...' is not loaded" and `require`
+does not find it. As before, the older version of that id is gone too.
+
+**Affected:** hosts that call `invoke` after a failed `load` and read the module's own error from it.
+
+## The hosts refuse a negative limit, an unknown option bit and a repeated field
+
+**Before:** `InstructionLimit`, `TimeLimitMs` and `MemoryLimit` of a `ScriptHost` below 0 meant no limit, as 0
+does, in .NET, in the worker's `create`, in `moonsharp_context_create` and in the browser's `createContext`; Java's
+`ContextOptions` refused them. `moonsharp_context_create` ignored option bits it does not know. The worker read
+the last of two fields with the same name in a request.
+
+**After:** a negative limit is an `ArgumentOutOfRangeException` in .NET and the browser, a `host` error from the
+worker, and no context (0) from the native library, which also returns 0 for an unknown option bit. The worker
+answers a request with a repeated field with a `host` error.
+
+**Affected:** hosts that passed -1 for "no limit": pass 0.
+
+## The worker and `InProcessMoonSharp` have a context only after `create`
+
+**Before:** a request of the worker, or a call of `InProcessMoonSharp`, that named a context nobody had created
+made one, with the default options and no limits. So did a request that came after `dispose`, and one with a
+mistake in the name: it ran without the limits that the host had given the context it meant. A request without
+`context` used a context with the name `default`. `MoonSharpHost.validate(chunk, source)` used one with the name
+`__validate`.
+
+**After:** such a request gets an error of the kind `host`: "script context 'c9' does not exist". A request without
+`context`, in Java the name `null`, goes to the default context, which is made at its first use, without limits,
+or by a `create` without a name; it has no name, so `"context":"default"` is a context like any other.
+`validate(chunk, source)` uses the default context. `unload` of a context that does not exist is `false` in Java.
+
+**Affected:** clients that never called `create`: call it once for each context, or name none.
+
+## `chunk` and `line` of a host's error come from the interpreter
+
+**Before:** the hosts read `chunk` and `line` of an error envelope from the text of the message, up to the first
+`:(line,`. A script writes that text: `error("other.lua:(99,1): x", 0)` gave `"chunk":"other.lua","line":99`, and so
+did a chunk name of that form. An error that left `coroutine.wrap` had the line of the call of the wrapped
+function.
+
+**After:** they are the position that the interpreter put in front of the message
+(`InterpreterException.ChunkName` and `Line`, new). An error with level 0 has `null` for both, also a message
+with a position that a script caught and raises again with `error(m, 0)`; the message is unchanged. An error in
+a wrapped coroutine has the line where it was raised.
+
+**Affected:** hosts that show `line` for errors that scripts raise again with level 0: the position is still in
+`message`.
+
+## `validate` of a host keeps nothing
+
+**Before:** a `Script` keeps every chunk that it loads, and `validate` loaded one. A source of 24 KB counted 1.6 MB
+of the memory limit for good, so a context with 8 MB answered the sixth `validate` of it with the `runtime` error
+"not enough memory", and every call after it too.
+
+**After:** `validate` compiles with `Script.CheckString` or `Script.CheckStream` (new), which take back the
+source, the code and what they counted. The chunk names of later chunks without a name (`chunk_3`) count on from
+where they were.
+
+**Affected:** nobody who did not rely on the limit being reached.
+
+## A `ScriptHost` takes a dump only with `allowBytecode`
+
+**Before:** `validate`, `load` and `run` of every host (the .NET `ScriptHost`, the worker, the browser package, the
+Java client) took a dump as text, `MoonSharp_dump_b64::...`, wherever they took source. A host that passed on a
+text from somebody else ran that person's bytecode, which nothing checks.
+
+**After:** they refuse it with the syntax error "attempt to load a binary chunk (mode is 't')", unless the context
+was created with the new option: `ScriptHost.Create(int64, luau, allowBytecode: true)` or `host.AllowBytecode = true`,
+`"allowBytecode": true` in the worker's `create`, `ContextOptions.withAllowBytecode(true)` in Java (the record has a
+third component; the constructor with five arguments still exists), `createContext({ allowBytecode: true })` in the
+browser, option bit 4 of `moonsharp_context_create`. The browser's `CreateContext` export has a third parameter.
+`moonsharp-host run file.luac` and `moonsharp-host test --bytecode` set the option themselves.
+
+**Affected:** hosts that load precompiled scripts through a `ScriptHost`: set the option on those contexts, and
+give them only your own files.
+
+**Affected:** hosts that set `BinaryChunks` and pass their own dump as text to `LoadString` or `DoString`. Use
+`LoadStream` or `LoadFile`.
 
 ## "not enough memory" is a Lua error
 
@@ -3423,6 +3552,12 @@ refused entry cost that thread one of its 200 levels of nesting into the VM for 
 `Script` on the thread, new ones too, failed with `C stack overflow`. Two threads that entered at the same moment
 could both get in.
 
+Loading code is covered too: `LoadString`, `LoadStream`, `LoadFile`, `LoadFunction` and the compile step of
+`DoString` on a second thread are refused while another thread is inside. **Before,** `DoString` compiled its text
+into the script first and was refused at the call, so the thread inside could fail with a
+`NullReferenceException`. While no call runs, any thread may load, and a callback may load on the thread of its
+call.
+
 **Affected:** hosts that use one `Script` from two threads at the same time. That was never safe; they now get the
 exception every time. A thread may still use a script after another thread has left it.
 
@@ -3856,7 +3991,19 @@ by `pcall` itself and went on to the next one.
 
 **After:** that `pcall` returns false and the message.
 
-**Affected:** scripts under a memory limit.
+Two more things changed with it, since the VM runs the C# function in the frame of `pcall`:
+
+- A `pcall` or `xpcall` of a C# function is one instruction less. A host that gives a script an exact number of
+  instructions (`InterruptHandler` with `n => n >= limit`) sees such a script get a little further.
+- Several results of the function are written on the value stack above the arguments before they move down. A
+  script at the very edge of the value stack can get "stack overflow" from such a `pcall` where the results fitted
+  before.
+
+The first argument and a single string result of the function count as work for the interrupt handler, as in a call
+without `pcall` (they did not while the VM ran it; a loop over `pcall(string.upper, long)` kept the handler waiting
+twelve times as long).
+
+**Affected:** scripts under a memory limit; hosts with exact instruction budgets.
 
 ## A static field of a type whose static constructor throws
 
@@ -3882,6 +4029,44 @@ while the interrupt handler runs inside another load".
 **Affected:** scripts that call `load` under an instruction limit or a memory limit that only just sufficed, hosts that compare exact
 instruction counts, and interrupt handlers that compile Lua code.
 
+## Compiled code counts as the memory it holds
+
+**Before:** `Script.MemoryLimit` and `Script.MeasureMemory` counted 116 bytes for each instruction, 70 to 99% of what the code held.
+
+**After:** code holds about half of that memory, and its arrays are counted by their size: 36 bytes per instruction, 88 for each access with
+a constant key (its inline cache included, which it gets when it runs), and the constants, names, locals and source positions. A chunk of
+172 functions counts 490 KB where it counted 806 KB, besides its text.
+
+**Affected:** nobody whose limit held before. `MeasureMemory` returns less, and a script fits more code under its limit.
+
+## Dumps with a wrong instruction count, and streams that cannot seek
+
+**Before:** a damaged dump whose number of instructions was too small, zero or negative loaded, and the call of the function or `Script.Dump`
+raised `IndexOutOfRangeException`. `Script.LoadStream` raised `NotSupportedException` for a stream that cannot seek.
+
+**After:** the dump is refused with "bad binary format (Invalid instruction count)". A stream that cannot seek is read to its end and loaded.
+
+**Affected:** nobody who loads whole dumps from files or memory.
+
+## When the interrupt handler runs during pattern matching
+
+**Before:** the steps of a match that were not reported yet went to the next match on the same thread, in any `Script`. So when
+`ScriptOptions.InterruptHandler` ran depended on what other scripts had matched.
+
+**After:** they stay with their `Script`, and the same script calls the handler at the same places every time.
+
+**Affected:** hosts that compare where the handler was called. Instruction counts do not change.
+
+## A few more or fewer instructions counted at a field access
+
+**Before:** a field access such as `t.x` had two inline caches, one for its fused form and one for the plain instruction it falls back to.
+
+**After:** it has one. An access that meets different kinds of objects finds its field in the cache at other moments, and each time
+it does not, one more instruction counts. 18 of 5,000 random programs count differently, by 1 in 25,572 and 9 in 323,628 in two of them.
+
+**Affected:** hosts that expect an exact number from `ScriptOptions.InterruptHandler`, or a forced yield (`AutoYieldCounter`) at an exact
+instruction. An instruction limit moves by as little.
+
 ## A script cannot resume a coroutine of another `Script`
 
 `coroutine.resume(co)` returns `false, "attempt to resume a coroutine owned by another script"` and a function from
@@ -3894,3 +4079,164 @@ one, and its errors and yields crossed both.
 
 **Affected:** hosts that pass coroutines between scripts for the scripts to resume. Resume them from C#
 (`Coroutine.Resume`), which is unchanged, or keep each coroutine in the script that made it.
+
+## The memory limit counts a string once
+
+**Before:** under `Script.MemoryLimit` a string that a library or C# function returned counted as new, also one that the script held
+already: with 2.4 of 4 MB held in one string, `rawget`, `tostring(s)`, `s:sub(1)` or `s .. ''` raised "not enough memory". Some new
+strings did not count: those inside the tables of `json.parse`, the text of an error that `pcall` or `xpcall` caught, and the `short_src` of
+`debug.getinfo`. A script could keep any number of them.
+
+**After:** a string that the script can reach costs nothing, and every new one counts. When the text of a caught error does not fit, `pcall`
+and `xpcall` return "not enough memory" as the message. The name of a chunk counts with its text.
+
+**Affected:** scripts under a memory limit that handle long strings.
+
+## Unity: a warning for types bound by reflection
+
+**Before:** `UserData.RegisterType<T>()` without a generated descriptor said nothing.
+
+**After:** in a development build with IL2CPP, and in play mode of a project that builds with IL2CPP, the first such type gives one
+warning in the Console, with what to add: in an IL2CPP player generated bindings are about three times faster, up to six
+([source-generator.md](source-generator.md)). Release builds and projects that build with Mono say nothing.
+
+**Affected:** Unity projects that register types by reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns the
+warning off.
+
+## Unity is recognised by the names of assemblies
+
+**Before:** a program that uses the DLL of the interpreter ran as in Unity (`PlatformAutoDetector.IsRunningOnUnity`,
+`_MOONSHARP.is_unity`, the loader of `Resources`) when any loaded assembly had a type `UnityEngine.X`. To find out, the first `Script`
+read the names of all types.
+
+**After:** it does when an assembly named `UnityEngine` or `UnityEngine.X` is loaded. The first `new Script` of a NativeAOT program takes
+less than half the time.
+
+**Affected:** programs with such a type in an assembly of another name, a stub of Unity for example. Set
+`Script.GlobalOptions.Platform` and `Script.DefaultOptions.ScriptLoader` there. The Unity package is compiled for Unity and does not look.
+
+## The memory limit counts the text of a chunk once
+
+**Before:** a `Script` kept the text of each chunk twice, as a string and as an array of lines, and `Script.MemoryLimit` counted both.
+
+**After:** the lines are made when `SourceCode.Lines` or `GetCodeSnippet` is called for the first time, on any thread, and the limit counts
+the text once. A script under a limit can load more text.
+
+**Affected:** hosts that rely on the exact size at which a chunk is refused.
+
+## Generated descriptors have a class of their own
+
+**Before:** the source generator derived descriptors from `DispatchingUserDataDescriptor`.
+
+**After:** from `GeneratedUserDataDescriptor`, which derives from it. The interpreter does not look for overridden methods there, which
+took most of the first use of a type.
+
+**Affected:** nobody who does not write such classes. Code from an older generator compiles and works; it does not get the gain.
+
+## A load that fails leaves no source behind
+
+**Before:** `Script.LoadString`, `LoadStream`, `LoadFunction` and Lua's `load` registered the source before they compiled it, and
+kept it when the chunk did not compile: `SourceCodeCount` went up, the default chunk names (`chunk_3`) skipped a number, and the text stayed in
+memory, and in the count of `Script.MemoryLimit`, for as long as the `Script` lived. Under a limit of 64 MB about 1,100 failed loads of
+30 KB each used it up; every allocation failed from then on.
+
+**After:** the source of a load that fails is removed again, with what it counted. The next chunk takes its number, so
+`SourceCodeCount` and the default chunk names count the chunks that compiled. `GetSourceCode` no longer returns the text of a chunk that
+failed. The message and the stack trace of the `SyntaxErrorException` are unchanged.
+
+**Affected:** hosts that read the text of a failed chunk from `Script.GetSourceCode` after the error, or that rely on the number in a
+default chunk name. Keep the text you passed in.
+
+## The memory limit counts source lines when they are read
+
+**Before:** under `Script.MemoryLimit` a chunk counted its text twice, once for `SourceCode.Lines`. Since `Lines` is made on its first
+read, that was memory nobody held; when it was read, the lines of a text with short lines took several times more than was counted (24
+bytes for each string and 8 in the array).
+
+**After:** a chunk counts its text once. The first read of `SourceCode.Lines` counts the array and every line before it makes them, and
+throws a `ScriptRuntimeException` "not enough memory" when they do not fit. `GetCodeSnippet` reads `Lines`. Without a limit nothing changes.
+
+**Affected:** hosts and debuggers that read `SourceCode.Lines` or `GetCodeSnippet` of a script under a memory limit: the read can throw,
+and the lines are part of `MeasureMemory` afterwards. A chunk between half the limit and the limit loads now.
+
+## The memory limit counts functions and userdata from C#
+
+**Before:** under `Script.MemoryLimit` a function or a userdata that a C# function returned counted only where the script stored it,
+24 bytes in a table. A table of iterators from `string.gmatch`, of `json.null()` or of the userdata of a host's callback held several
+times the limit before the next measurement (437 MB under 64 MB).
+
+**After:** each such result counts what a measurement counts for it: 72 bytes for a function, 128 for an iterator of `gmatch`, 56 for a
+userdata. Whether the object is new is not known, so a function that returns the same userdata every time uses up room until the next
+measurement, as a string does.
+
+**Affected:** scripts under a memory limit that call C# functions returning userdata or functions: a measurement can come earlier. The
+C# object behind a userdata is still not counted.
+
+## Long string keys count as work in more places
+
+`rawget`, `rawset`, `next`, a generic `for` over `next` or `pairs`, and a table constructor with a computed key report the length of a
+string key of 1,024 characters or more to the interrupt handler, a step for 16 characters, as `t[k]` does. The instruction count that the
+handler gets is unchanged.
+
+**Before,** these did the hashing without reporting it: 200 of them with a key of a megabyte took 0.2 s between two calls of the handler.
+
+**Affected:** interrupt handlers of scripts with very long keys are called more often. Nothing else.
+
+## The delegate on an event holds the script's handlers
+
+**Before:** the handlers that scripts add to an object's event (`obj.Event.add(f)`) were in a `ConditionalWeakTable`, which kept them as
+long as the object. On Mono and IL2CPP that table grew with every object that ever had a handler, and every collection read all of it.
+
+**After:** the delegate that MoonSharp adds to the event holds them, as with a handler written in C#. The table that finds them again for
+`add` and `remove` follows the number of objects with handlers. For an object that keeps its delegates nothing changes.
+
+**Affected:** an event whose own `add` keeps only a weak reference to the delegate: the script's handlers now end with the next collection, as
+a C# lambda there does. And an object whose C# code clears the event (`Died = null`): the script's old handlers are gone, as before, but an
+`add` after a collection now works again. Before, it never did until the script had removed every old handler.
+
+## `Script.Call` with up to four arguments is generic
+
+`Script.Call(function, a)` to `Script.Call(function, a, b, c, d)` have overloads with type parameters, and a host that is compiled again uses
+them. They pass the same values to the function, without the array, the boxes and the `DynValue` that `params object[]` needs. A `string[]`, or
+an array of any other class, that is the only argument is the list of the arguments, as C# made it before.
+
+**Before,** all of these calls went to `Call(DynValue, params object[])` or `Call(object, params object[])`. Both are still there, and code
+that is not compiled again calls them.
+
+**Affected:** a generic method of the host that passes a value of its own type parameter `T`, alone, where `T` is an array of a class: the
+array was one argument and is the list now. Pass `(object)value`. IL2CPP compiles one method for each combination of argument types that the
+host uses.
+
+## Several results through `ScriptExecutionContext.Return`
+
+A callback can `return context.Return(x, y, z);`, with two to five values, and a script reads them with `local x, y, z = f()`. Nothing is
+allocated for them. Code from the source generator does this for methods with `ref` and `out` parameters, so a generator of this version needs a
+library of this version: with an older one the build stops with error MSUD004.
+
+**Before,** these methods returned a tuple, 216 bytes for three numbers. Bindings that an older generator wrote still do.
+
+**Affected:** no script. The values are those of `DynValue.FromObject`, as before.
+
+`Return` is the last thing a callback does (`return context.Return(...);`). A callback that does it differently gets no error and no surprise in the
+script: one that calls `Return` and then returns another value gives that other value, one that calls `Return` twice gives the values of the
+second, and a result made with `Return` is still there after the callback called Lua (`Script.Call`, `Closure.Call`) before it returned. The one
+thing that does not work is to call another callback's delegate (`CallbackFunction.ClrCallback`) and to put what it returns into a table or a
+tuple: that value can be the placeholder. `CallbackFunction.Invoke` gives the real value.
+
+## Tables with four or eight fields take less room
+
+A table constructor makes room for the fields it names. **Before,** it made room for one more, so `{ a = 1, b = 2, c = 3, d = 4 }` took the
+memory of eight fields.
+
+**Affected:** `Script.MeasureMemory` and the memory limit count less for these tables, and more once for one that then gets a fifth field.
+
+## The NuGet package brings the source generator
+
+A .NET project that references the package gets generated bindings for its types with `[MoonSharpUserData]`, as Unity projects do. They are
+used once the project calls `MoonSharp.Generated.GeneratedUserData.RegisterAll()`
+([source-generator.md](source-generator.md#in-the-nuget-package)).
+
+**Before,** the package had the library alone, and the generator needed the source.
+
+**Affected:** a project with such types compiles more code, and gets warning MSUD001 for a member that only reflection can call. With warnings
+as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageReference` leaves the generator out.

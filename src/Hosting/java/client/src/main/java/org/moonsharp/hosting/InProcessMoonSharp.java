@@ -1,6 +1,7 @@
 package org.moonsharp.hosting;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -25,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class InProcessMoonSharp implements MoonSharpHost {
     private final ConcurrentHashMap<String, Long> contexts = new ConcurrentHashMap<>();
+    private long defaultContext; // of the calls with the name null; 0 before the first one
 
     private InProcessMoonSharp() { }
 
@@ -62,6 +64,13 @@ public final class InProcessMoonSharp implements MoonSharpHost {
 
     @Override
     public void create(String context, ContextOptions options) {
+        if (context == null) {
+            synchronized (this) {
+                if (defaultContext != 0) NativeBridge.contextDispose(defaultContext);
+                defaultContext = newContext(options);
+            }
+            return;
+        }
         contexts.compute(context, (n, old) -> {
             if (old != null) NativeBridge.contextDispose(old);
             return newContext(options);
@@ -70,12 +79,13 @@ public final class InProcessMoonSharp implements MoonSharpHost {
 
     @Override
     public HostResult load(String context, String moduleId, String source) {
-        return call(context(context), NativeBridge.OP_LOAD, utf8(moduleId), utf8(source), null);
+        return on(context, NativeBridge.OP_LOAD, utf8(moduleId), utf8(source), null);
     }
 
     @Override
     public boolean unload(String context, String moduleId) {
-        return call(context(context), NativeBridge.OP_UNLOAD, utf8(moduleId), null, null).value().asBoolean();
+        HostResult r = on(context, NativeBridge.OP_UNLOAD, utf8(moduleId), null, null);
+        return r.ok() && r.value().asBoolean();
     }
 
     @Override
@@ -86,46 +96,76 @@ public final class InProcessMoonSharp implements MoonSharpHost {
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("arguments cannot be written as JSON", e);
         }
-        return call(context(context), NativeBridge.OP_INVOKE, utf8(moduleId), utf8(function), argsJson);
+        return on(context, NativeBridge.OP_INVOKE, utf8(moduleId), utf8(function), argsJson);
     }
 
     @Override
     public HostResult invokeJson(String context, String moduleId, String function, String argsJson) {
-        return call(context(context), NativeBridge.OP_INVOKE, utf8(moduleId), utf8(function), utf8(argsJson));
+        return on(context, NativeBridge.OP_INVOKE, utf8(moduleId), utf8(function), utf8(argsJson));
     }
 
     @Override
     public HostResult run(String context, String chunk, String source, String inputJson) {
-        return call(context(context), NativeBridge.OP_RUN, utf8(chunk), utf8(source), utf8(inputJson));
+        return on(context, NativeBridge.OP_RUN, utf8(chunk), utf8(source), utf8(inputJson));
     }
 
     @Override
     public HostResult validate(String context, String chunk, String source) {
-        return call(context(context), NativeBridge.OP_VALIDATE, utf8(chunk), utf8(source), null);
+        return on(context, NativeBridge.OP_VALIDATE, utf8(chunk), utf8(source), null);
     }
 
     @Override
     public boolean dispose(String context) {
-        Long id = contexts.remove(context);
+        Long id;
+        if (context == null) {
+            synchronized (this) {
+                id = defaultContext == 0 ? null : defaultContext;
+                defaultContext = 0;
+            }
+        } else {
+            id = contexts.remove(context);
+        }
         return id != null && NativeBridge.contextDispose(id);
     }
 
     @Override
     public void close() {
+        dispose(null);
         for (String name : contexts.keySet())
             dispose(name);
     }
 
-    /** The native id of a context, created on first use. Package-private for the benchmark. */
+    /**
+     * The native id of a context: for null the default context, made at its first use, else the one that
+     * {@link #create} made under the name, or 0. Package-private for the benchmark.
+     */
     long context(String name) {
-        return contexts.computeIfAbsent(name, n -> newContext(ContextOptions.DEFAULT));
+        if (name == null) {
+            synchronized (this) {
+                if (defaultContext == 0) defaultContext = newContext(ContextOptions.DEFAULT);
+                return defaultContext;
+            }
+        }
+        return contexts.getOrDefault(name, 0L);
     }
 
     private static long newContext(ContextOptions options) {
-        long id = NativeBridge.contextCreate((options.int64() ? NativeBridge.CONTEXT_INT64 : 0) | (options.luau() ? NativeBridge.CONTEXT_LUAU : 0),
+        long id = NativeBridge.contextCreate((options.int64() ? NativeBridge.CONTEXT_INT64 : 0) | (options.luau() ? NativeBridge.CONTEXT_LUAU : 0)
+            | (options.allowBytecode() ? NativeBridge.CONTEXT_ALLOW_BYTECODE : 0),
             options.instructionLimit(), options.timeLimitMs(), options.memoryLimit());
         if (id == 0) throw new IllegalStateException("MoonSharp could not create a script context");
         return id;
+    }
+
+    // A call on a named context. A name that no create made is a mistake or a call after dispose: a context
+    // made for it here would have none of the limits that the caller gave the one it meant.
+    private HostResult on(String name, int op, byte[] a, byte[] b, byte[] c) {
+        long id = context(name);
+        if (id != 0) return call(id, op, a, b, c);
+        ObjectNode envelope = Json.MAPPER.createObjectNode().put("ok", false).put("output", "");
+        envelope.putObject("error").put("kind", "host").put("message", "script context '" + name + "' does not exist: create makes it")
+            .putNull("chunk").putNull("line").putArray("stack");
+        return HostResult.from(envelope);
     }
 
     private static HostResult call(long context, int op, byte[] a, byte[] b, byte[] c) {

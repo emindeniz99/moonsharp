@@ -2,6 +2,7 @@
 # count.sh <build> <core|mono> [filter] [scale]: x86-64 instructions per operation, counted by callgrind,
 # which a busy machine does not change. .NET runs without tiered compilation, so without PGO. Prints the
 # name, the instructions and the dump of each case; profile.py reads a dump of Mono.
+# On .NET 8 the counts are too high: under valgrind the JIT gives up its optimized code for most methods (../ClrCalls/README.md).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; bin="${WORK:?}/$1/$2"; D="$WORK/count/$1-$2-$$"; mkdir -p "$D"
 export LD_LIBRARY_PATH="$bin" DOTNET_TieredCompilation=0 DOTNET_EnableWriteXorExecute=0 DOTNET_gcConcurrent=0

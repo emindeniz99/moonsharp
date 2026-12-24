@@ -241,6 +241,34 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void AKeyThatIsGoneHasNoNextKey()
+		{
+			// Its place is still there: a hole in the ordered prefix, or a place in the run after a field. A loop that
+			// went on from it would hide that its key is no longer valid.
+			foreach (string code in new[] { "return { 1, 2, 3, 4, 5 }", "return { x = 1, 1, 2, 3, 4, 5 }" })
+			{
+				Table t = new Script().DoString(code).Table;
+				Assert.IsTrue(t.Remove(3));
+				Assert.IsNull(t.NextKey(DynValue.NewNumber(3)), code);
+				Assert.AreEqual(4, t.NextKey(DynValue.NewNumber(2)).Value.Key.Number, code);
+
+				// Set to nil, it stays until the table gets a new key.
+				t.Set(4, DynValue.Nil);
+				Assert.AreEqual(5, t.NextKey(DynValue.NewNumber(4)).Value.Key.Number, code);
+				t.Set("new", DynValue.True);
+				Assert.IsNull(t.NextKey(DynValue.NewNumber(4)), code);
+			}
+		}
+
+		[Test]
+		public void VarArgsInAConstructorRefuseAValueOfAnotherScript()
+		{
+			Script s = new Script();
+			s.Globals["f"] = DynValue.NewCallback((c, a) => DynValue.NewTable(new Table(new Script())));
+			Assert.Throws<ScriptRuntimeException>(() => s.DoString("local function g(...) return { ... } end return g(f())"));
+		}
+
+		[Test]
 		public void KeysThatComeBackFromTheEndDoLinearWork()
 		{
 			// A forgotten key that gets a value again takes the keys after it out of the ordered prefix. At
@@ -1109,12 +1137,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return q end");
 			script.Call(fill, 10);
 
-			long before = GC.GetTotalMemory(true);
-			DynValue q = script.Call(fill, 200000);
-			long retained = GC.GetTotalMemory(true) - before;
-			GC.KeepAlive(q);
+			// A measurement can hold memory that is not the queue's: Mono scans the stack conservatively and
+			// kept 199,688 bytes once in six runs. What the queue keeps is in every measurement, so the
+			// lowest of three hides none of it (as AllocationBudgetTests.AssertBudget).
+			long retained = long.MaxValue;
 
-			Assert.AreEqual(32, q.Table.Pairs.Count());
+			for (int again = 0; again < 3 && retained >= 64 * 1024; again++)
+			{
+				long before = GC.GetTotalMemory(true);
+				DynValue q = script.Call(fill, 200000);
+				retained = Math.Min(retained, GC.GetTotalMemory(true) - before);
+				GC.KeepAlive(q);
+
+				Assert.AreEqual(32, q.Table.Pairs.Count());
+			}
+
 			Assert.Less(retained, 64 * 1024, "bytes retained by a queue with 32 live entries after 200k push/pop pairs");
 		}
 
@@ -1276,6 +1313,52 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return sum");
 			Assert.AreEqual(100000, r.Number);
 			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
+		}
+
+		[Test]
+		public void AKeyThatCannotComeBackForMemoryChangesNothing()
+		{
+			// A forgotten key of the ordered prefix that gets a value again moves the keys after it into
+			// entries. When the memory limit refuses those entries, the table is as it was.
+			var script = new Script();
+			var t = new Table(script);
+			DynValue tv = DynValue.NewTable(t);
+			DynValue pairsToString = script.DoString(PairsToString);
+			DynValue set = script.DoString("return function(t, k, v) t[k] = v end");
+
+			for (int k = 1; k <= 5000; k++)
+				t.Set(k, DynValue.NewNumber(k));
+
+			t.Set(2, DynValue.Nil);
+			t.Set("x", DynValue.True);
+
+			string before = script.Call(pairsToString, tv).String;
+			script.MemoryLimit = script.MeasureMemory() + 1024;
+
+			var e = Assert.Throws<ScriptRuntimeException>(() => script.Call(set, tv, DynValue.NewNumber(2), DynValue.NewNumber(2)));
+			StringAssert.Contains("not enough memory", e.Message);
+
+			script.MemoryLimit = 0;
+			Assert.AreEqual(before, script.Call(pairsToString, tv).String);
+			Assert.AreEqual(1, t.Length);
+			Assert.IsTrue(t.Get(2).IsNil());
+
+			script.Call(set, tv, DynValue.NewNumber(2), DynValue.NewNumber(2));
+			string after = script.Call(pairsToString, tv).String;
+			Assert.IsTrue(after.StartsWith("1=1,3=3,") && after.EndsWith(",5000=5000,x=true,2=2"), after.Substring(after.Length - 40));
+			Assert.AreEqual(5000, t.Length);
+		}
+
+		[Test]
+		public void LengthOfALongConstructorWithNilsKeepsTheRule()
+		{
+			// Lua 5.2 rounds the array of a constructor up from 17 values on, so it gives 0 and 8 here. The
+			// rule of the shorter ones holds for every size: all the values when the last one is not nil.
+			var script = new Script();
+
+			Assert.AreEqual(17, script.DoString("return #{nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 17}").Number);
+			Assert.AreEqual(17, script.DoString("return #{1, 2, 3, 4, 5, 6, 7, 8, nil, 10, 11, 12, 13, 14, 15, 16, 17}").Number);
+			Assert.AreEqual(16, script.DoString("return #{nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 16}").Number);
 		}
 	}
 }

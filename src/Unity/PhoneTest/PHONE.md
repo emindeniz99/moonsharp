@@ -60,7 +60,7 @@ On a Mac, in this repository, with your iPhone and your Android phone.
    on top at the end. It works when the command prints, for each app:
 
    ```text
-   MOONSHARP_PHONE_RESULT PASS 29 passed, 0 failed, stripping High, <phone>, build <id>
+   MOONSHARP_PHONE_RESULT PASS 31 passed, 0 failed, stripping High, <phone>, build <id>
    ```
 
 5. **Send** the four files that the commands name at the end (in

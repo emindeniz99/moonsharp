@@ -2,8 +2,10 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Text;
 using MoonSharp.Interpreter;
+using MoonSharp.Interpreter.CoreLib;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Hosting
@@ -30,9 +32,13 @@ namespace MoonSharp.Hosting
 		// By module, then by function.
 		readonly Dictionary<string, Dictionary<string, DynValue>> m_FunctionCache = new Dictionary<string, Dictionary<string, DynValue>>();
 		// What the scripts printed, as it stands in the JSON of the envelope.
-		readonly StringBuilder m_Output = new StringBuilder();
+		StringBuilder m_Output = new StringBuilder();
+		// The require of the library, taken before a script runs: a script can give the global another value.
+		readonly DynValue m_Require;
 		long m_Deadline;
 		string m_Interruption;
+		// Calls that run. More than one when a function of the host, called by a script, calls this host again.
+		int m_Depth;
 
 		/// <summary>
 		/// The modules every host supports: everything except io, os system calls and debug, which have
@@ -48,12 +54,14 @@ namespace MoonSharp.Hosting
 
 		/// <summary>
 		/// A context with <see cref="PortableModules"/>, plus the int64 and uint64 modules when int64 is true
-		/// (see docs/int64.md). With luau, scripts can use Luau's syntax (docs/lua-differences.md). Every transport
+		/// (see docs/int64.md). With luau, scripts can use Luau's syntax (docs/lua-differences.md). With
+		/// allowBytecode, <see cref="AllowBytecode"/> is set. Every transport
 		/// creates contexts through this method, so they offer the same choice.
 		/// </summary>
-		public static ScriptHost Create(bool int64, bool luau = false)
+		public static ScriptHost Create(bool int64, bool luau = false, bool allowBytecode = false)
 		{
 			var host = new ScriptHost(int64 ? PortableModules | CoreModules.Int64 : PortableModules);
+			host.AllowBytecode = allowBytecode;
 
 			if (luau)
 				host.Script.Options.LuauFeatures = LuauFeatures.All;
@@ -67,9 +75,22 @@ namespace MoonSharp.Hosting
 			m_Script.Options.ScriptLoader = m_Loader;
 			m_Script.Options.DebugPrint = Print;
 			m_Script.Options.InterruptHandler = CheckLimits;
-			// The loader holds only what the host passed to Load, which can be a dump.
-			m_Script.Options.BinaryChunks = BinaryChunks.FromScriptLoader;
+			m_Script.Options.BinaryChunks = BinaryChunks.Refused;
 			m_Json = new LuaJson(m_Script) { CheckTime = CheckTime };
+			m_Require = m_Script.Globals.Get("require");
+		}
+
+		/// <summary>
+		/// Whether validate, load and run take a dump as text (docs/hosting.md, "Precompiled scripts") in place of
+		/// source. False by default: nothing checks the code of a dump, and a changed one can end the process, so
+		/// a host that passes on text from other people must not set it. A script's own load refuses dumps
+		/// either way.
+		/// </summary>
+		public bool AllowBytecode
+		{
+			// The loader holds only what the host passed to Load.
+			get { return m_Script.Options.BinaryChunks == BinaryChunks.FromScriptLoader; }
+			set { m_Script.Options.BinaryChunks = value ? BinaryChunks.FromScriptLoader : BinaryChunks.Refused; }
 		}
 
 		/// <summary>
@@ -78,14 +99,34 @@ namespace MoonSharp.Hosting
 		/// returns. A script over the limit stops with error kind "interrupted"; pcall cannot catch it, and the
 		/// context stays usable. The VM checks every 10,000 instructions, and the count is the same on every host.
 		/// </summary>
-		public long InstructionLimit { get; set; }
+		public long InstructionLimit
+		{
+			get { return m_InstructionLimit; }
+			set { m_InstructionLimit = Limit(value); }
+		}
 
 		/// <summary>
 		/// Milliseconds one operation may run Lua, or 0 for no limit. Checked with the instruction limit, every
 		/// 10,000 instructions, and every 10,000 steps of a long library call (pattern matching, string.rep,
 		/// table.concat, table.sort).
 		/// </summary>
-		public int TimeLimitMs { get; set; }
+		public int TimeLimitMs
+		{
+			get { return m_TimeLimitMs; }
+			set { m_TimeLimitMs = (int)Limit(value); }
+		}
+
+		long m_InstructionLimit;
+		int m_TimeLimitMs;
+
+		// A negative limit is a mistake of the host, such as a budget that ran out, and must not mean "no limit".
+		static long Limit(long value)
+		{
+			if (value < 0)
+				throw new ArgumentOutOfRangeException("value", "a limit is 0 (none) or positive");
+
+			return value;
+		}
 
 		/// <summary>
 		/// Bytes the values of the context may take, or 0 for no limit: <see cref="Interpreter.Script.MemoryLimit"/>.
@@ -95,7 +136,7 @@ namespace MoonSharp.Hosting
 		public long MemoryLimit
 		{
 			get { return m_Script.MemoryLimit; }
-			set { m_Script.MemoryLimit = value; }
+			set { m_Script.MemoryLimit = Limit(value); }
 		}
 
 		/// <summary>The underlying script, for hosts that also expose CLR objects or call functions directly.</summary>
@@ -106,12 +147,31 @@ namespace MoonSharp.Hosting
 			get { return string.Format(CultureInfo.InvariantCulture, "moonsharp {0} (lua {1}, contract {2})", Script.VERSION, Script.LUA_VERSION, ContractVersion); }
 		}
 
-		/// <summary>Compiles source without running it. Use it to reject scripts with syntax errors before publishing.</summary>
+		// Source, or with AllowBytecode a dump as text (docs/hosting.md, "Precompiled scripts"). That dump is the
+		// host's own, so it goes the way of the host's dumps; Script.LoadString refuses every dump here.
+		DynValue LoadChunk(string source, string chunkName)
+		{
+			if (!AllowBytecode || !source.StartsWith(StringModule.BASE64_DUMP_HEADER, StringComparison.Ordinal))
+				return m_Script.LoadString(source, null, chunkName);
+
+			using (var stream = new MemoryStream(Encoding.ASCII.GetBytes(source)))
+				return m_Script.LoadStream(stream, null, chunkName);
+		}
+
+		/// <summary>
+		/// Compiles source without running it. Use it to reject scripts with syntax errors before publishing. The
+		/// context keeps nothing of it, so it can check any number of scripts under a memory limit.
+		/// </summary>
 		public string Validate(string chunkName, string source)
 		{
 			return Execute(() =>
 			{
-				m_Script.LoadString(source, null, chunkName);
+				if (!AllowBytecode || !source.StartsWith(StringModule.BASE64_DUMP_HEADER, StringComparison.Ordinal))
+					m_Script.CheckString(source, chunkName);
+				else
+					using (var stream = new MemoryStream(Encoding.ASCII.GetBytes(source)))
+						m_Script.CheckStream(stream, chunkName);
+
 				return null;
 			}, true);
 		}
@@ -123,12 +183,14 @@ namespace MoonSharp.Hosting
 		/// </summary>
 		public string Load(string moduleId, string source)
 		{
+			// A load that fails leaves no module: its source would run again with the next invoke or require, and
+			// a module that the host was told is not there could answer.
 			return Execute(() =>
 			{
 				Unload(moduleId);
 				m_Loader.Set(moduleId, source);
 				return Describe(moduleId, Require(moduleId));
-			}, false);
+			}, false, () => Unload(moduleId));
 		}
 
 		DynValue Describe(string moduleId, DynValue module)
@@ -187,7 +249,7 @@ namespace MoonSharp.Hosting
 		{
 			return Execute(() =>
 			{
-				DynValue chunk = m_Script.LoadString(source, null, chunkName);
+				DynValue chunk = LoadChunk(source, chunkName);
 				DynValue result = m_Script.Call(chunk);
 
 				if (result.Type == DataType.Function || result.Type == DataType.ClrFunction)
@@ -202,12 +264,10 @@ namespace MoonSharp.Hosting
 
 		DynValue Require(string moduleId)
 		{
-			DynValue require = m_Script.Globals.Get("require");
-
-			if (require.Type != DataType.Function && require.Type != DataType.ClrFunction)
+			if (m_Require.Type != DataType.Function && m_Require.Type != DataType.ClrFunction)
 				throw new HostException("host", "require is not available: enable CoreModules.LoadMethods");
 
-			return m_Script.Call(require, DynValue.NewString(moduleId));
+			return m_Script.Call(m_Require, DynValue.NewString(moduleId));
 		}
 
 		Table PackageLoaded()
@@ -285,14 +345,20 @@ namespace MoonSharp.Hosting
 			}
 		}
 
-		string Execute(Func<DynValue> action, bool compileOnly)
+		string Execute(Func<DynValue> action, bool compileOnly, Action failed = null)
 		{
-			m_Output.Length = 0;
-			m_Interruption = null;
-			m_Json.MaxLength = MaxText;
 			var sb = new StringBuilder();
 			long start = Stopwatch.GetTimestamp();
-			m_Deadline = TimeLimitMs > 0 ? start + TimeLimitMs * Stopwatch.Frequency / 1000 : 0;
+			int printed = m_Output.Length;
+
+			// A call inside a call leaves the outer one its output and its limits: a script that reaches such a
+			// function of the host would otherwise get a new time limit with every call of it.
+			if (m_Depth++ == 0)
+			{
+				m_Interruption = null;
+				m_Json.MaxLength = MaxText;
+				m_Deadline = TimeLimitMs > 0 ? start + TimeLimitMs * Stopwatch.Frequency / 1000 : 0;
+			}
 
 			try
 			{
@@ -303,25 +369,40 @@ namespace MoonSharp.Hosting
 				string valueJson = value == null ? "null" : m_Json.Serialize(value);
 
 				sb.Append("{\"ok\":true,\"value\":").Append(valueJson);
-				AppendOutput(sb);
+				AppendOutput(sb, printed);
 				sb.Append(",\"timing\":{\"").Append(compileOnly ? "compileMs" : "runMs").Append("\":")
 					.Append(elapsedMs.ToString("0.###", CultureInfo.InvariantCulture)).Append("}}");
 			}
 			catch (Exception ex)
 			{
+				if (failed != null)
+					failed();
+
 				sb.Length = 0;
-				AppendError(sb, ex);
+				AppendError(sb, ex, printed);
+			}
+			finally
+			{
+				m_Depth--;
+
+				// A StringBuilder keeps its capacity when its length goes back: without a new one, the context
+				// would hold the longest output of all its calls for good, next to what its memory limit counts.
+				if (printed == 0 && m_Output.Capacity > 4096)
+					m_Output = new StringBuilder();
+				else
+					m_Output.Length = printed;
 			}
 
 			return sb.ToString();
 		}
 
-		void AppendOutput(StringBuilder sb)
+		// What the call printed: the text from the given position on.
+		void AppendOutput(StringBuilder sb, int from)
 		{
-			sb.Append(",\"output\":\"").Append(m_Output.ToString()).Append('"');
+			sb.Append(",\"output\":\"").Append(m_Output.ToString(from, m_Output.Length - from)).Append('"');
 		}
 
-		void AppendError(StringBuilder sb, Exception ex)
+		void AppendError(StringBuilder sb, Exception ex, int printed)
 		{
 			string kind;
 			string message = ex.Message;
@@ -343,7 +424,13 @@ namespace MoonSharp.Hosting
 				kind = ex is SyntaxErrorException ? "syntax" : ex is ScriptInterruptedException ? "interrupted" : "runtime";
 				message = (ex is ScriptInterruptedException ? m_Interruption : interpreterEx.DecoratedMessage) ?? ex.Message;
 
-				ParseLocation(message, out chunk, out line);
+				// The position that the interpreter put in front of the message. The text of a message is the
+				// script's: error("other.lua:(99,1): ...", 0) has no position.
+				if (interpreterEx.ChunkName != null)
+				{
+					chunk = interpreterEx.ChunkName;
+					line = interpreterEx.Line;
+				}
 
 				if (interpreterEx.CallStack != null)
 				{
@@ -405,35 +492,8 @@ namespace MoonSharp.Hosting
 			}
 
 			sb.Append("]}");
-			AppendOutput(sb);
+			AppendOutput(sb, printed);
 			sb.Append('}');
-		}
-
-		/// <summary>
-		/// Reads the position MoonSharp puts in front of a message, "chunk:(line,from-to): text": the chunk is
-		/// everything before the first ":(" that is followed by digits and a comma. Plain code rather than a
-		/// Regex keeps System.Text.RegularExpressions (94 KB brotli) out of the browser download.
-		/// </summary>
-		static void ParseLocation(string message, out string chunk, out int line)
-		{
-			for (int at = message.IndexOf(":(", StringComparison.Ordinal); at >= 0; at = message.IndexOf(":(", at + 1, StringComparison.Ordinal))
-			{
-				int end = at + 2;
-				int value = 0;
-
-				while (end < message.Length && message[end] >= '0' && message[end] <= '9' && end - at < 11)
-					value = value * 10 + (message[end++] - '0');
-
-				if (end > at + 2 && end < message.Length && message[end] == ',')
-				{
-					chunk = message.Substring(0, at);
-					line = value;
-					return;
-				}
-			}
-
-			chunk = null;
-			line = -1;
 		}
 
 		static double ElapsedMs(long start)

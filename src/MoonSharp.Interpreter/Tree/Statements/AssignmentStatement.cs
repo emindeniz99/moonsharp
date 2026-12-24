@@ -128,10 +128,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 					return;
 				}
 
-				if (m_CompoundOperator != null)
+				if (m_CompoundOperator.HasValue)
 				{
 					int values = m_LValues[0].CompileCompoundAssignment(bc, CompoundOpCode(m_CompoundOperator.Text), m_RValues[0], m_CompoundOperator.FromLine);
-					bc.SetLuaLine(bc.GetLastInstruction(), m_Ref.ToLine);
+					bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Ref.ToLine);
 					bc.Emit_Pop(values);
 					return;
 				}
@@ -167,7 +167,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 							Math.Max(m_RValues.Count - 1 - i, 0) + scratchOfs, // index of r-value
 							i - Math.Min(i, m_RValues.Count - 1)); // index in last tuple
 
-				bc.SetLuaLine(bc.GetLastInstruction(), m_Ref.ToLine);
+				bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Ref.ToLine);
 
 				bc.Emit_Pop(m_RValues.Count + scratchOfs);
 			}
@@ -214,7 +214,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				else
 					m_LValues[i].CompileAssignment(bc, stackofs, tupleidx);
 
-				bc.SetLuaLine(bc.GetLastInstruction(), m_Ref.ToLine);
+				bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Ref.ToLine);
 				below += slots[i];
 			}
 

@@ -31,11 +31,12 @@ check follows quickjs-ng's test262 runner.
 | `json` | The host's JSON boundary (2^53, null, `json.emptyarray()`, nesting up to the 128 limit, unpaired surrogates) and the `json` module |
 | `int64` | The `int64` and `uint64` modules and `json.parse`'s `"int64"` and `"string"` modes |
 | `luau` | Luau's syntax in a context with the option; that it is off elsewhere |
+| `bytecode`, `no-bytecode` | A dump as text reaches the reader only in a context with `allowBytecode`; without it, the default, it is refused. A script's own `load` refuses dumps in both |
 | `limits` | The per-call instruction limit (`interrupted` errors that `pcall` cannot catch, a usable context afterwards) and the stack guard for recursion through CLR callbacks |
 | `time-limit` | The per-call time limit |
 | `memory-limit` | The memory limit of a context, and of the texts the host makes for it |
 | `hostile` | The attacks of [safe-scripts.md](../../../docs/safe-scripts.md) in one context that sets every limit |
-| `host` | What a context keeps between calls: modules loaded again, printed output, no files or processes for scripts |
+| `host` | What a context keeps between calls: modules loaded again, printed output, no files or processes for scripts, no module after a load that failed |
 
 The expectations are what MoonSharp does today on every host. Where that differs
 from reference Lua 5.2, the case has a `note` saying what Lua 5.2 does; some of
@@ -49,7 +50,7 @@ owner decided for the table rewrite (docs/ROADMAP.md).
 {
   "suite": "logic",
   "description": "...",
-  "context": { "int64": true, "luau": true, "instructionLimit": 1000000, "timeLimitMs": 100, "memoryLimit": 16777216 },
+  "context": { "int64": true, "luau": true, "allowBytecode": true, "instructionLimit": 1000000, "timeLimitMs": 100, "memoryLimit": 16777216 },
   "modules": { "offers": "scripts/offers.lua" },
   "cases": [
     { "name": "...", "module": "offers", "function": "select_offers", "args": [ ... ], "expect": ... },
@@ -65,7 +66,9 @@ owner decided for the table rewrite (docs/ROADMAP.md).
 
 - Each suite gets one fresh script context. `context.int64` creates it with the
   int64 and uint64 modules (`ScriptHost.Create(true)`); without it the context has
-  `ScriptHost.PortableModules`. `context.luau` lets its scripts use Luau's syntax. `context.instructionLimit`,
+  `ScriptHost.PortableModules`. `context.luau` lets its scripts use Luau's syntax, `context.allowBytecode` lets
+  `validate`, `load` and `run` take a dump as text (the bytecode run sets it for every suite that does not say
+  `false`). `context.instructionLimit`,
   `context.timeLimitMs` and `context.memoryLimit` set the context's limits
   (docs/hosting.md, "Limits").
 - `modules` (optional) maps module ids to files, relative to the suite. Every

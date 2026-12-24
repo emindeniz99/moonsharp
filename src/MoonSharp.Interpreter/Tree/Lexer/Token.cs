@@ -2,17 +2,29 @@
 
 namespace MoonSharp.Interpreter.Tree
 {
-	class Token
+	/// <summary>
+	/// A token of the lexer: a value, so reading a source makes no object per token. The default value stands
+	/// for "no token" (<see cref="HasValue"/>).
+	/// </summary>
+	readonly struct Token
 	{
 		public readonly int SourceId;
 		public readonly int FromCol, ToCol, FromLine, ToLine, PrevCol, PrevLine;
 		public readonly TokenType Type;
+		public readonly string Text;
 
-		public string Text { get; set; }
+		/// <summary>
+		/// Whether this is a token that a lexer gave: its lines start at 1.
+		/// </summary>
+		public bool HasValue
+		{
+			get { return FromLine != 0; }
+		}
 
-		public Token(TokenType type, int sourceId, int fromLine, int fromCol, int toLine, int toCol, int prevLine, int prevCol)
+		public Token(TokenType type, int sourceId, int fromLine, int fromCol, int toLine, int toCol, int prevLine, int prevCol, string text)
 		{
 			Type = type;
+			Text = text;
 
 			SourceId = sourceId;
 			FromLine = fromLine;
@@ -149,12 +161,12 @@ namespace MoonSharp.Interpreter.Tree
 			return new Debugging.SourceRef(this.SourceId, this.FromCol, this.ToCol, this.FromLine, this.ToLine, isStepStop);
 		}
 
-		internal Debugging.SourceRef GetSourceRef(Token to, bool isStepStop = true)
+		internal Debugging.SourceRef GetSourceRef(in Token to, bool isStepStop = true)
 		{
 			return new Debugging.SourceRef(this.SourceId, this.FromCol, to.ToCol, this.FromLine, to.ToLine, isStepStop);
 		}
 
-		internal Debugging.SourceRef GetSourceRefUpTo(Token to, bool isStepStop = true)
+		internal Debugging.SourceRef GetSourceRefUpTo(in Token to, bool isStepStop = true)
 		{
 			return new Debugging.SourceRef(this.SourceId, this.FromCol, to.PrevCol, this.FromLine, to.PrevLine, isStepStop);
 		}

@@ -105,6 +105,9 @@ namespace MoonSharp.Interpreter
 		internal Script StackScript;
 		internal SourceRef StackLocation;
 
+		// The line of StackLocation, for an error in a chunk that did not compile: the Script forgets its source.
+		internal string StackFirstLine;
+
 		/// <summary>
 		/// Gets the stack trace: the calls of the script, one a line as "  at name () (at chunk:line)", then those of C#.
 		/// Unity's console, test runners and crash reports show it, so the position in the script is there although
@@ -125,8 +128,9 @@ namespace MoonSharp.Interpreter
 				return null;
 
 			// A syntax error is in a chunk that did not run: its line comes before the calls that loaded it.
-			SourceRef first = CallStack == null || this is SyntaxErrorException ? StackLocation : null;
-			return ScriptStackTrace.Format(StackScript, first, CallStack);
+			SourceRef first = StackFirstLine == null && (CallStack == null || this is SyntaxErrorException) ? StackLocation : null;
+			string calls = ScriptStackTrace.Format(StackScript, first, CallStack);
+			return StackFirstLine == null ? calls : StackFirstLine + calls;
 		}
 
 		/// <summary>
@@ -165,6 +169,19 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// The name of the chunk whose position the interpreter put in front of the message, or null when it put
+		/// none: an error with level 0, such as a message that a script caught and raises again, or an error that
+		/// a host's C# code raised. A host reads the position here, not from the text of the message, which a
+		/// script writes.
+		/// </summary>
+		public string ChunkName { get; internal set; }
+
+		/// <summary>
+		/// The line in <see cref="ChunkName"/>, from 1, or 0 without one.
+		/// </summary>
+		public int Line { get; internal set; }
+
+		/// <summary>
 		/// Gets or sets a value indicating whether the message should not be decorated
 		/// </summary>
 		public bool DoNotDecorateMessage { get; set; }
@@ -187,6 +204,12 @@ namespace MoonSharp.Interpreter
 				else if (sref != null)
 				{
 					this.DecoratedMessage = string.Format("{0}: {1}", sref.FormatLocation(script), this.Message);
+
+					if (sref.SourceIdx >= 0 && !sref.IsClrLocation)
+					{
+						ChunkName = script.GetSourceCode(sref.SourceIdx).Name;
+						Line = sref.FromLine;
+					}
 				}
 				else
 				{

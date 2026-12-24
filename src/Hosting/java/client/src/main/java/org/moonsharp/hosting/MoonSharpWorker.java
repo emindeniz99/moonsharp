@@ -55,7 +55,7 @@ public final class MoonSharpWorker implements MoonSharpHost {
     }
 
     public void create(String context, ContextOptions options) {
-        HostResult r = request(op("create", context).put("int64", options.int64()).put("luau", options.luau())
+        HostResult r = request(op("create", context).put("int64", options.int64()).put("luau", options.luau()).put("allowBytecode", options.allowBytecode())
             .put("instructionLimit", options.instructionLimit()).put("timeLimitMs", options.timeLimitMs())
             .put("memoryLimit", options.memoryLimit()));
         if (!r.ok()) throw new WorkerException("MoonSharp worker could not create context " + context + ": " + r.error(), null);
@@ -66,7 +66,8 @@ public final class MoonSharpWorker implements MoonSharpHost {
     }
 
     public boolean unload(String context, String moduleId) {
-        return request(op("unload", context).put("module", moduleId)).value().asBoolean();
+        HostResult r = request(op("unload", context).put("module", moduleId));
+        return r.ok() && r.value().asBoolean();
     }
 
     /** Calls a module function. Arguments are serialized with {@link Json#MAPPER}; BigInteger and BigDecimal stay exact. */

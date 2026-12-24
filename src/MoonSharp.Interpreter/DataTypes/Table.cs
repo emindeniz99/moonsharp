@@ -282,7 +282,7 @@ namespace MoonSharp.Interpreter
 			ReserveArray(positional);
 
 			if (named > 0)
-				ReserveHash(named + 1);
+				ReserveHash(positional > 0 ? named + 1 : named);
 		}
 
 		/// <summary>
@@ -558,7 +558,7 @@ namespace MoonSharp.Interpreter
 		// Marvin's block (github.com/dotnet/runtime, Marvin.cs, MIT licence): eight operations for two
 		// characters.
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
-		static void Mix(ref uint p0, ref uint p1)
+		internal static void Mix(ref uint p0, ref uint p1)
 		{
 			p1 ^= p0;
 			p0 = (p0 << 20 | p0 >> 12) + p1;
@@ -574,6 +574,12 @@ namespace MoonSharp.Interpreter
 		// of 2^32 / phi, which spreads consecutive integers evenly.
 		static readonly uint s_BucketMultiplier = 2654435769u & 0xFFFF0000u | (uint)Guid.NewGuid().GetHashCode() & 0xFFFFu | 1;
 		static readonly ulong s_NumberSeed = ((ulong)(uint)Guid.NewGuid().GetHashCode() << 32 | (uint)Guid.NewGuid().GetHashCode()) | 1;
+
+		// For the other hashes of text that a script chooses (Tree.NameTable).
+		internal static ulong HashSeed
+		{
+			get { return s_NumberSeed; }
+		}
 
 		static int HashNumber(double d)
 		{
@@ -1814,9 +1820,21 @@ namespace MoonSharp.Interpreter
 			return false;
 		}
 
-		// The position of a key for next(), or -1 when the key is not in the table.
-		int PositionOf(ref LuaValue key)
+		// The position of a key for next(), or -1 when the key is not in the table. A long string adds what its
+		// hash costs to steps: a place for 16 characters, as Processor.StringWork counts.
+		int PositionOf(ref LuaValue key, ref int steps)
 		{
+			if (key.Type == DataType.String)
+			{
+				string s = (string)key.Object;
+
+				if (s.Length >= 1024)
+					steps = s.Length >> 4;
+
+				int entry = FindString(s, HashString(s));
+				return (entry >= 0) ? m_Prefix + entry : -1;
+			}
+
 			if (key.Type == DataType.Number && m_Array != null)
 			{
 				int idx = GetIntegralKey(key.Number);
@@ -1855,7 +1873,7 @@ namespace MoonSharp.Interpreter
 
 			if (key.Type != DataType.Nil && key.Type != DataType.Void)
 			{
-				pos = PositionOf(ref key);
+				pos = PositionOf(ref key, ref steps);
 
 				if (pos < 0)
 				{
@@ -1868,7 +1886,13 @@ namespace MoonSharp.Interpreter
 
 			int start = pos;
 			Advance(ref pos, out nextKey, out value);
+			steps += Steps(start, pos);
+			return true;
+		}
 
+		// How many places Advance looked at.
+		int Steps(int start, int pos)
+		{
 			if (pos == int.MaxValue)
 			{
 				// the end: every place that was left
@@ -1878,8 +1902,7 @@ namespace MoonSharp.Interpreter
 					pos += m_Entries[m_Count - 1].Next - m_Entries[m_Count - 1].Hash;
 			}
 
-			steps = pos - start;
-			return true;
+			return pos - start;
 		}
 
 		/// <summary>
@@ -1907,7 +1930,7 @@ namespace MoonSharp.Interpreter
 			}
 			else
 			{
-				pos = PositionOf(ref key) + 1;
+				pos = PositionOf(ref key, ref steps) + 1;
 
 				if (pos == 0)
 				{
@@ -1923,7 +1946,7 @@ namespace MoonSharp.Interpreter
 			{
 			}
 
-			steps = Math.Min(pos, m_Prefix + m_Count) - start;
+			steps += Steps(start, pos);
 			return true;
 		}
 
@@ -2013,7 +2036,8 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Ends the positional values of a constructor. When one of them is nil, the length is the one Lua 5.2
 		/// gives (luaH_getn on an array of that size): all of them if the last one has a value, else a border
-		/// found by binary search. So #{f()} counts the values of an f that returns nil and a message.
+		/// found by binary search. So #{f()} counts the values of an f that returns nil and a message. Lua
+		/// rounds the size up from 17 values on and can then give another border; the rule here does not.
 		/// </summary>
 		internal void EndArrayKeys()
 		{

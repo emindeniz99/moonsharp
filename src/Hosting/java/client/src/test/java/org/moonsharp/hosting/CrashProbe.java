@@ -118,6 +118,7 @@ public final class CrashProbe {
 
     static void child(String variant, String probe) throws Exception {
         MoonSharpHost host = HostBenchmark.open(variant);
+        host.create("c", ContextOptions.DEFAULT);
         host.load("c", "ok", "return { ping = function() return 'pong' end }").valueOrThrow();
 
         switch (probe) {

@@ -19,13 +19,31 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		private static Dictionary<Type, IUserDataDescriptor> s_TypeRegistry = new Dictionary<Type, IUserDataDescriptor>();
 		private static Dictionary<Type, IUserDataDescriptor> s_TypeRegistryHistory = new Dictionary<Type, IUserDataDescriptor>();
 		private static InteropAccessMode s_DefaultAccessMode;
-		private static IRegistrationPolicy s_RegistrationPolicy;
+		private static IRegistrationPolicy s_RegistrationPolicy = InteropRegistrationPolicy.Default;
 
 		// Descriptors resolved through base types or interfaces for types that are not registered
 		// themselves, including negative (null) results, keyed by searchInterfaces. Cleared whenever a
 		// registration or the policy changes; read and written under s_Lock like the registry.
 		private static Dictionary<Type, IUserDataDescriptor> s_ResolvedWithInterfaces = new Dictionary<Type, IUserDataDescriptor>();
 		private static Dictionary<Type, IUserDataDescriptor> s_ResolvedWithoutInterfaces = new Dictionary<Type, IUserDataDescriptor>();
+
+		// The types that objects had when they went to a script last, read without the lock: C# passes objects of the same
+		// few types at every call. Each registration change starts a new array, and a type has one entry, so a program
+		// that uses more types than there are places allocates nothing.
+		internal sealed class ObjectType
+		{
+			public Type Type;
+			public IUserDataDescriptor Descriptor;
+
+			/// <summary>
+			/// Whether every object of the type becomes a new userdata: no other conversion takes it.
+			/// </summary>
+			public bool BecomesUserData;
+		}
+
+		private static ObjectType[] s_Recent = new ObjectType[8];
+		private static int s_NextRecent;
+		private static readonly Dictionary<Type, ObjectType> s_ObjectTypes = new Dictionary<Type, ObjectType>();
 
 		/// <summary>
 		/// Registers all types marked with a MoonSharpUserDataAttribute that ar contained in an assembly.
@@ -177,6 +195,9 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 					}
 					else
 					{
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !MOONSHARP_NO_REFLECTION_WARNING
+						ReflectionWarning.Registered(type, accessMode);
+#endif
 						StandardUserDataDescriptor udd = new StandardUserDataDescriptor(type, accessMode, friendlyName);
 
 						if (accessMode == InteropAccessMode.BackgroundOptimized)
@@ -255,6 +276,50 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		}
 
 
+		/// <summary>
+		/// What is known about the objects of a type, or null when it is not one of the last.
+		/// </summary>
+		internal static ObjectType RecentObjectType(Type type)
+		{
+			foreach (ObjectType recent in s_Recent)
+			{
+				if (recent != null && (object)recent.Type == type)
+					return recent;
+			}
+
+			return null;
+		}
+
+		/// <summary>
+		/// The descriptor for an object of the given type: <see cref="GetDescriptorForType"/> with its interfaces.
+		/// </summary>
+		internal static IUserDataDescriptor GetDescriptorForObjectType(Type type)
+		{
+			ObjectType recent = RecentObjectType(type);
+
+			if (recent != null)
+				return recent.Descriptor;
+
+			lock (s_Lock)
+			{
+				ObjectType known;
+
+				if (!s_ObjectTypes.TryGetValue(type, out known))
+				{
+					IUserDataDescriptor descriptor = GetDescriptorForType(type, true);
+
+					// Another policy may answer differently next time, and so may a generator.
+					if (!KeepsFirstDescriptor(RegistrationPolicy) || !(s_TypeRegistry.ContainsKey(type) || s_ResolvedWithInterfaces.ContainsKey(type)))
+						return descriptor;
+
+					known = new ObjectType() { Type = type, Descriptor = descriptor };
+					s_ObjectTypes.Add(type, known);
+				}
+
+				Volatile.Write(ref s_Recent[s_NextRecent++ & 7], known);
+				return known.Descriptor;
+			}
+		}
 
 		/// <summary>
 		/// Gets the best possible type descriptor for a specified CLR type.
@@ -318,6 +383,12 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		{
 			s_ResolvedWithInterfaces.Clear();
 			s_ResolvedWithoutInterfaces.Clear();
+
+			if (s_ObjectTypes.Count > 0)
+			{
+				s_ObjectTypes.Clear();
+				Volatile.Write(ref s_Recent, new ObjectType[8]);
+			}
 		}
 
 		private static IUserDataDescriptor ResolveDescriptorForUnregisteredType(Type type, bool searchInterfaces, out bool usedGenerator)

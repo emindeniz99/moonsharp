@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text;
 using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop.RegistrationPolicies;
+using MoonSharp.Interpreter.Interop.StandardDescriptors;
 using MoonSharp.Interpreter.Interop.UserDataRegistries;
 
 namespace MoonSharp.Interpreter.Interop.Converters
@@ -22,16 +23,16 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if (obj is DynValue)
 				return (DynValue)obj;
 
-			Type t = obj.GetType();
-
 			if (obj is bool)
 				return DynValue.NewBoolean((bool)obj);
 
 			if (obj is string || obj is StringBuilder || obj is char)
 				return DynValue.NewString(obj.ToString());
 
-			if (NumericConversions.IsNumericType(t))
-				return DynValue.NewNumber(NumericConversions.TypeToDouble(t, obj));
+			double number;
+
+			if (NumericConversions.TryToDouble(obj, out number))
+				return DynValue.NewNumber(number);
 
 			if (obj is Table)
 				return DynValue.NewTable((Table)obj);
@@ -52,8 +53,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if (obj is DynValue)
 				return (DynValue)obj;
 
-
-			var converter = Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(obj.GetType());
+			var converter = Script.GlobalOptions.CustomConverters.GetClrToScriptOf(obj);
 			if (converter != null)
 			{
 				var v = converter(script, obj);
@@ -61,32 +61,44 @@ namespace MoonSharp.Interpreter.Interop.Converters
 					return v;
 			}
 
-			Type t = obj.GetType();
-
 			if (obj is bool)
 				return DynValue.NewBoolean((bool)obj);
 
-			if (obj is string || obj is StringBuilder || obj is char)
-				return DynValue.NewString(obj.ToString());
+			if (obj is string)
+				return DynValue.NewString((string)obj);
 
 			if (obj is Closure)
 				return DynValue.NewClosure((Closure)obj);
 
-			if (NumericConversions.IsNumericType(t))
-			{
-				if (script != null && script.Options.ExactInt64Interop)
-				{
-					if (t == typeof(long))
-						return LuaInt64.NewDynValue((long)obj);
-					if (t == typeof(ulong))
-						return LuaUInt64.NewDynValue((ulong)obj);
-				}
-
-				return DynValue.NewNumber(NumericConversions.TypeToDouble(t, obj));
-			}
-
 			if (obj is Table)
 				return DynValue.NewTable((Table)obj);
+
+			double number;
+
+			if (IsLuaNumber(script, obj, out number))
+				return DynValue.NewNumber(number);
+
+			return TryOtherToSimpleDynValue(script, obj);
+		}
+
+		// Whether a C# value is a Lua number: a long or ulong is not one with ExactInt64Interop.
+		static bool IsLuaNumber(Script script, object obj, out double number)
+		{
+			return NumericConversions.TryToDouble(obj, out number)
+				&& !((obj is long || obj is ulong) && script != null && script.Options.ExactInt64Interop);
+		}
+
+		// The rest of TryObjectToSimpleDynValue, after the types that ObjectToLuaValue converts by itself.
+		static DynValue TryOtherToSimpleDynValue(Script script, object obj)
+		{
+			if (obj is StringBuilder || obj is char)
+				return DynValue.NewString(obj.ToString());
+
+			// With ExactInt64Interop: IsLuaNumber.
+			if (obj is long)
+				return LuaInt64.NewDynValue((long)obj);
+			if (obj is ulong)
+				return LuaUInt64.NewDynValue((ulong)obj);
 
 			if (obj is CallbackFunction)
 				return DynValue.NewCallback((CallbackFunction)obj);
@@ -94,7 +106,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			// A type check, not d.Method: reading Method throws on NativeAOT and IL2CPP for a delegate
 			// compiled from an expression tree, and the old signature check cast any other delegate
 			// type with the same signature, which threw InvalidCastException.
-			var callback = obj as Func<ScriptExecutionContext, CallbackArguments, DynValue>;
+			var callback = obj is Delegate ? obj as Func<ScriptExecutionContext, CallbackArguments, DynValue> : null;
 			if (callback != null)
 				return DynValue.NewCallback(callback);
 
@@ -107,8 +119,11 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// </summary>
 		internal static DynValue ObjectToDynValue(Script script, object obj)
 		{
+			DynValue v = TryObjectToSimpleDynValue(script, obj);
+			if (v != null) return v;
+
 			UserData created;
-			DynValue v = ObjectToValue(script, obj, out created);
+			v = ObjectToValue(script, obj, out created);
 			return created != null ? DynValue.NewUserData(created) : v;
 		}
 
@@ -119,41 +134,65 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// </summary>
 		internal static LuaValue ObjectToLuaValue(Script script, object obj)
 		{
-			// A number, a string or a boolean goes into the value directly: the same result as below without
-			// the DynValue it would be converted from (40 bytes). A custom converter for the type comes
-			// first, as in TryObjectToSimpleDynValue, and so do the 64-bit integers of ExactInt64Interop.
-			if (obj != null && !(obj is DynValue))
-			{
-				Type t = obj.GetType();
+			if (obj == null)
+				return LuaValue.Nil;
 
-				if (Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(t) == null)
+			DynValue v = obj as DynValue;
+
+			if (v == null)
+			{
+				// "is", not GetType and typeof: on IL2CPP each of those is a lookup under a lock.
+				if (Script.GlobalOptions.CustomConverters.GetClrToScriptOf(obj) != null)
 				{
-					if (t == typeof(string))
+					v = TryObjectToSimpleDynValue(script, obj);
+				}
+				else
+				{
+					// These go into the value directly, without the DynValue that it would be converted from (40 bytes).
+					if (obj is string)
 						return LuaValue.FromString((string)obj);
 
-					if (t == typeof(bool))
+					if (obj is bool)
 						return LuaValue.FromBoolean((bool)obj);
 
-					if (NumericConversions.IsNumericType(t)
-						&& !((t == typeof(long) || t == typeof(ulong)) && script != null && script.Options.ExactInt64Interop))
-						return LuaValue.FromNumber(NumericConversions.TypeToDouble(t, obj));
+					double number;
+
+					if (IsLuaNumber(script, obj, out number))
+						return LuaValue.FromNumber(number);
+
+					if (obj is Table)
+						return LuaValue.FromObject(DataType.Table, obj);
+
+					if (obj is Closure)
+						return LuaValue.FromObject(DataType.Function, obj);
+
+					TypeDescriptorRegistry.ObjectType known = TypeDescriptorRegistry.RecentObjectType(obj.GetType());
+
+					if (known != null && known.BecomesUserData)
+						return LuaValue.FromObject(DataType.UserData, UserData.New(obj, known.Descriptor));
+
+					v = TryOtherToSimpleDynValue(script, obj);
+				}
+
+				if (v == null)
+				{
+					UserData created;
+					v = ObjectToValue(script, obj, out created);
+
+					if (created != null)
+						return LuaValue.FromObject(DataType.UserData, created);
 				}
 			}
 
-			UserData created;
-			DynValue v = ObjectToValue(script, obj, out created);
-			return created != null ? LuaValue.FromObject(DataType.UserData, created) : v.ToLuaValue();
+			return v.ToLuaValue();
 		}
 
-		// The conversion itself: a new userdata comes back in created and the result is null, anything else
-		// as the result.
+		// The conversion of an object that is not simple: a new userdata comes back in created and the result is null,
+		// anything else as the result.
 		static DynValue ObjectToValue(Script script, object obj, out UserData created)
 		{
 			created = null;
-
-			DynValue v = TryObjectToSimpleDynValue(script, obj);
-
-			if (v != null) return v;
+			DynValue v = null;
 
 			// int64 and uint64 carry their own descriptor and need no registration.
 			if (obj is LuaInt64)
@@ -177,7 +216,17 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			}
 			else
 			{
-				v = UserData.Create(obj, out created);
+				v = UserData.Create(obj, objType, out created);
+
+				if (created != null)
+				{
+					// The next object of this type skips all that. Not an enum, whose named values share one userdata.
+					TypeDescriptorRegistry.ObjectType known = TypeDescriptorRegistry.RecentObjectType(objType);
+
+					if (known != null && known.Descriptor == created.Descriptor && !(created.Descriptor is StandardEnumUserDataDescriptor))
+						known.BecomesUserData = true;
+				}
+
 				if (v != null || created != null) return v;
 			}
 

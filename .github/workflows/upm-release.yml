@@ -1,15 +1,28 @@
 name: UPM Release
 
+# A v* tag publishes. "Run workflow" is a dry run: it makes the same files for the commit it runs on, checks them
+# and keeps them as artifacts, and publishes nothing (docs/release-readiness.md).
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Dry run: the version to build, such as 0.1.0"
+        required: true
 
 # Each job declares what it needs.
 permissions: {}
 
+env:
+  # The tag, or the one that a dry run stands for.
+  RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || format('v{0}', inputs.version) }}
+
 jobs:
+  # Last, because a version on NuGet can never be replaced.
   publish-nuget:
+    needs: publish-upm-branches
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -28,7 +41,6 @@ jobs:
           fi
 
       - name: Checkout
-        if: steps.nuget-creds.outputs.should_run == 'true'
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
@@ -37,7 +49,6 @@ jobs:
       # The .NET SDK pinned in mise.toml. No cache: a restored cache would
       # become part of the published packages.
       - name: Setup .NET from mise.toml
-        if: steps.nuget-creds.outputs.should_run == 'true'
         uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
         with:
           # A mise release older than seven days.
@@ -46,14 +57,17 @@ jobs:
           cache: false
 
       - name: Pack
-        if: steps.nuget-creds.outputs.should_run == 'true'
         run: |
           set -euo pipefail
+          EXPECTED_VERSION="${RELEASE_TAG#v}"
+          # MinVer derives the version from the checked-out tag, which a dry run does not have.
+          if [ "${GITHUB_EVENT_NAME}" != push ]; then
+            export MinVerVersionOverride="${EXPECTED_VERSION}"
+          fi
           dotnet pack src/MoonSharp.Interpreter/MoonSharp.Interpreter.csproj -c Release -o .artifacts/nuget
           dotnet pack src/MoonSharp.VsCodeDebugger/MoonSharp.VsCodeDebugger.csproj -c Release -o .artifacts/nuget
 
-          # MinVer derives the version from the checked-out tag; fail loudly if it disagrees.
-          EXPECTED_VERSION="${GITHUB_REF_NAME#v}"
+          # Fail loudly if MinVer disagrees with the tag.
           for PKG in MoonSharp MoonSharp.Debugger.VsCode; do
             if [ ! -f ".artifacts/nuget/${PKG}.${EXPECTED_VERSION}.nupkg" ]; then
               echo "Expected .artifacts/nuget/${PKG}.${EXPECTED_VERSION}.nupkg but found:"
@@ -62,8 +76,15 @@ jobs:
             fi
           done
 
+      - name: Keep the NuGet packages of a dry run
+        if: github.event_name != 'push'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dry-run-nuget
+          path: .artifacts/nuget/*.nupkg
+
       - name: Push to NuGet
-        if: steps.nuget-creds.outputs.should_run == 'true'
+        if: github.event_name == 'push' && steps.nuget-creds.outputs.should_run == 'true'
         env:
           NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         run: |
@@ -80,7 +101,7 @@ jobs:
       contents: write
     steps:
       # Keeps the token in the git config on purpose: a later step pushes the upm/* branches
-      # with `git push`. The job uploads no artifacts.
+      # with `git push`. The artifacts of a dry run are named files, without .git.
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -89,7 +110,7 @@ jobs:
       - name: Parse tag and resolve target metadata
         run: |
           set -euo pipefail
-          TAG="${GITHUB_REF_NAME}"
+          TAG="${RELEASE_TAG}"
           TAG_SHA="${GITHUB_SHA}"
 
           # SemVer 2.0 (no build metadata): vX.Y.Z with optional -prerelease of
@@ -123,6 +144,25 @@ jobs:
             BRANCH_PREFIX="upm/${CHANNEL}"
             RELEASE_NAME="v${PACKAGE_VERSION}"
             RELEASE_PRERELEASE="true"
+          fi
+
+          # The release notes: the section "## 0.1.0 (<date>)" of CHANGELOG.md. A dry run takes "## Unreleased".
+          section() {
+            awk -v name="$1" '/^## /{on = ($2 == name); next} on' CHANGELOG.md
+          }
+          section "${PACKAGE_VERSION}" > /tmp/release-notes.md
+          if [ ! -s /tmp/release-notes.md ]; then
+            if [ "${GITHUB_EVENT_NAME}" = push ]; then
+              echo "CHANGELOG.md has no section '## ${PACKAGE_VERSION} (<date>)'."
+              exit 1
+            fi
+            section Unreleased > /tmp/release-notes.md
+          fi
+          LINKS="https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}"
+          sed -i -E "s#\\]\\(((docs|src|tools)/[^)]*|README\\.md[^)]*)\\)#](${LINKS}/\\1)#g" /tmp/release-notes.md
+          # GitHub refuses a longer text.
+          if [ "$(wc -m < /tmp/release-notes.md)" -gt 120000 ]; then
+            printf 'The changes are in [CHANGELOG.md](%s/CHANGELOG.md).\n' "${LINKS}" > /tmp/release-notes.md
           fi
 
           echo "TAG=${TAG}" >> "${GITHUB_ENV}"
@@ -201,6 +241,7 @@ jobs:
             mkdir -p "${out_dir}"
             gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" > "${out_dir}/artifact.zip"
             unzip -q -j "${out_dir}/artifact.zip" -d "${out_dir}" >/dev/null
+            rm "${out_dir}/artifact.zip" # not to be found as the '*.zip' of the Windows program
             find "${out_dir}" -maxdepth 1 -name '*.tgz' | head -n1
           }
 
@@ -210,6 +251,7 @@ jobs:
             mkdir -p "${out_dir}"
             gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" > "${out_dir}/artifact.zip"
             unzip -q -j "${out_dir}/artifact.zip" -d "${out_dir}" >/dev/null
+            rm "${out_dir}/artifact.zip" # not to be found as the '*.zip' of the Windows program
             find "${out_dir}" -maxdepth 1 -name '*.vsix' | head -n1
           }
 
@@ -220,6 +262,7 @@ jobs:
             mkdir -p "${out_dir}"
             gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" > "${out_dir}/artifact.zip"
             unzip -q -j "${out_dir}/artifact.zip" -d "${out_dir}" >/dev/null
+            rm "${out_dir}/artifact.zip" # not to be found as the '*.zip' of the Windows program
             find "${out_dir}" -maxdepth 1 -name "${pattern}" | head -n1
           }
 
@@ -248,6 +291,11 @@ jobs:
                 "${package_json}" > "${package_json}.tmp"
               mv "${package_json}.tmp" "${package_json}"
             fi
+
+            # Links of a released package stay with its version; master moves on.
+            sed -i "s#/${GITHUB_REPOSITORY}/blob/master/#/${GITHUB_REPOSITORY}/blob/${TAG}/#g" \
+              "${package_json}" "${repack_dir}/package/README.md" "${repack_dir}/package/CHANGELOG.md"
+            tools/upm/check-package.sh "${repack_dir}/package"
 
             (
               cd "${repack_dir}"
@@ -280,7 +328,24 @@ jobs:
           echo "MOONSHARP_CLI_OSX_PATH=${MOONSHARP_CLI_OSX_FILE}" >> "${GITHUB_ENV}"
           echo "MOONSHARP_CLI_WIN_PATH=${MOONSHARP_CLI_WIN_FILE}" >> "${GITHUB_ENV}"
 
+      - name: Collect the files of a dry run
+        if: github.event_name != 'push'
+        run: |
+          set -euo pipefail
+          mkdir -p .artifacts/release
+          cp "${CORE_TARBALL_PATH}" "${DEBUG_TARBALL_PATH}" "${VSCODE_VSIX_PATH}" "${MOONSHARP_CLI_LINUX_PATH}" \
+            "${MOONSHARP_CLI_OSX_PATH}" "${MOONSHARP_CLI_WIN_PATH}" /tmp/release-notes.md .artifacts/release/
+          (cd .artifacts/release && sha256sum -- *) | tee -a "${GITHUB_STEP_SUMMARY}"
+
+      - name: Keep the files of a dry run
+        if: github.event_name != 'push'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dry-run-release
+          path: .artifacts/release/*
+
       - name: Publish package to version branches
+        if: github.event_name == 'push'
         run: |
           set -euo pipefail
 
@@ -337,6 +402,7 @@ jobs:
           publish_branch "${BRANCH_PREFIX}/v${MAJOR}.${MINOR}"
 
       - name: Create or update GitHub release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -353,12 +419,12 @@ jobs:
               gh release create "${TAG}" "${CORE_TARBALL_PATH}" "${DEBUG_TARBALL_PATH}" "${VSCODE_VSIX_PATH}" "${MOONSHARP_CLI_LINUX_PATH}" "${MOONSHARP_CLI_OSX_PATH}" "${MOONSHARP_CLI_WIN_PATH}" \
                 --target "${TAG_SHA}" \
                 --title "${RELEASE_NAME}" \
-                --notes "Automated UPM release for ${TAG}." \
+                --notes-file /tmp/release-notes.md \
                 --prerelease
             else
               gh release create "${TAG}" "${CORE_TARBALL_PATH}" "${DEBUG_TARBALL_PATH}" "${VSCODE_VSIX_PATH}" "${MOONSHARP_CLI_LINUX_PATH}" "${MOONSHARP_CLI_OSX_PATH}" "${MOONSHARP_CLI_WIN_PATH}" \
                 --target "${TAG_SHA}" \
                 --title "${RELEASE_NAME}" \
-                --notes "Automated UPM release for ${TAG}."
+                --notes-file /tmp/release-notes.md
             fi
           fi

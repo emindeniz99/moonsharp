@@ -15,12 +15,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		// An object with its header and fields, and one element of an array of structs.
 		internal const int TableBytes = 104, ClosureBytes = 72, UpvalueBytes = 64, CoroutineBytes = 800, UserDataBytes = 56,
-			TupleItemBytes = 48, ArrayBytes = 24, ValueBytes = 24, FrameBytes = 72, EntryBytes = 60, InstructionBytes = 116,
+			TupleItemBytes = 48, ArrayBytes = 24, ValueBytes = 24, FrameBytes = 72, EntryBytes = 60, InstructionBytes = 36,
+			FieldSiteBytes = 88, SymbolBytes = 56, SourceRefBytes = 64,
 			TokenBytes = 128; // of the syntax tree while a chunk is compiled, measured: 100 to 170
 
 		internal static long StringBytes(int length)
 		{
 			return 24 + 2L * length;
+		}
+
+		/// <summary>
+		/// What <see cref="Visit"/> counts for a function of C# or a userdata by itself: what a script is charged
+		/// when a C# function returns one. Whether it is new is not known, as for a string (Script.ChargeString).
+		/// </summary>
+		internal static long ObjectBytes(DataType type, object o)
+		{
+			if (type == DataType.UserData)
+				return UserDataBytes + DynamicModule.BytesOf(o as UserData);
+
+			return ClosureBytes + LuaPatterns.IteratorBytes(o as CallbackFunction);
 		}
 
 		// The measurement's number, 1 to 65535: a table keeps the last one that counted it, which is faster than a
@@ -115,6 +128,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				Add(ref values[i]);
 		}
 
+		/// <summary>
+		/// Whether the script can reach <paramref name="s"/>, after <see cref="Run"/>.
+		/// </summary>
+		internal bool Has(string s)
+		{
+			return !IsNew(s);
+		}
+
 		bool IsNew(object o)
 		{
 			object[] seen = m_Seen;
@@ -192,12 +213,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 					Add(value);
 					break;
 				case CallbackFunction callback:
-					Bytes += ClosureBytes;
+					Bytes += ObjectBytes(DataType.ClrFunction, callback);
 					Add(callback.AdditionalData as DynValue);
 					LuaPatterns.MeasureIterator(callback, this);
 					break;
 				case UserData userData:
-					Bytes += UserDataBytes + DynamicModule.BytesOf(userData);
+					Bytes += ObjectBytes(DataType.UserData, userData);
 					Add(userData.UserValue);
 					break;
 			}

@@ -214,6 +214,47 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// A table hashes a string key over its whole length, each time: 20,000 stores under a key of a megabyte
+		// took 13.7 s, in 40,018 instructions and so four looks at the handler. Every way to use a long key counts
+		// its length as work: a megabyte is more than the 10,000 steps between two looks.
+		[Test]
+		public void Interrupt_CountsTheLengthOfAStringKey()
+		{
+			var missed = new List<string>();
+
+			foreach (string use in new[] {
+				"t[big] = i", "local x = t[big]", "t[big] = nil", "t[big] = t[big]", "T[BIG] = i", "local x = T[BIG]", "T[big] = i", "t[BIG] = i",
+				"up[upbig] = i", "local x = up[upbig]", "rawset(t, big, i)", "local x = rawget(t, big)", "local x = { [i % 2 == 0 and big or other] = i }",
+				"next(t, big)", "local x = t[big] or i", "if t[big] then end", "t[big], t[i] = i, i", "t[big] = t",
+				"setmetatable(t, nil)[big] = i", "local x = #t + (t[big] or 0)", "m[big] = i", "local x = m[big]",
+				"for k, v in next, t, big do break end", "for k, v in pairs(long) do end",
+			})
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				int looks = 0;
+				s.Options.InterruptHandler = n => { looks++; return false; };
+				s.Globals["BIG"] = new string('k', 1 << 20);
+				s.Globals["OTHER"] = new string('o', 1 << 20);
+				s.DoString(@"
+					T = { [BIG] = 1 }
+					local up, upbig = { [BIG] = 1 }, BIG
+					function run()
+						local t, big, other = { [BIG] = 1 }, BIG, OTHER
+						local m = setmetatable({}, { __index = function() end, __newindex = function() end })
+						local long = { [BIG] = 1, [OTHER] = 2, x = 3 }
+						for i = 1, 200 do " + use + @" end
+					end");
+				looks = 0;
+				s.Call(s.Globals.Get("run"));
+
+				// the constructor hashes every other key: it remembers the first one
+				if (looks < (use.Contains("other") ? 100 : 200))
+					missed.Add(use + ": " + looks);
+			}
+
+			Assert.AreEqual(0, missed.Count, string.Join("; ", missed.ToArray()));
+		}
+
 		// Errors caught deep in a recursion cost a stack trace each: a second of them fits between two looks.
 		[Test]
 		public void Interrupt_CountsTheStackTracesOfCaughtErrors()
@@ -349,6 +390,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Script s = new Script();
 				int calls = 0;
 				s.DoString("a = ('x'):rep(160000) .. '1' b = ('x'):rep(160000) .. '1' t = {} for i = 1, 10000 do t['k' .. i] = 1 end for i = 1, 9999 do t['k' .. i] = nil end");
+				s.Options.InterruptHandler = n => { calls++; return false; };
+				s.DoString(code);
+				Assert.Greater(calls, 300, code);
+			}
+		}
+
+		// The keys 1 to n of a table that got a field first are one run in its order. A look for the next value goes
+		// over all of them, also when it finds none. Luau's loop gives 1 before the field and then looks at the run.
+		[Test]
+		public void Interrupt_CountsRemovedKeysOfARun()
+		{
+			foreach (string code in new[]
+			{
+				"for i = 1, 1000 do local x = next(t, 1) end",
+				"for i = 1, 1000 do for k in pairs(t) do end end",
+				"for i = 1, 1000 do for k in t do end end",
+				"t[9999] = 1 for i = 1, 1000 do local x = next(t, 1) end",
+				"t[9999] = 1 for i = 1, 1000 do for k in t do end end",
+			})
+			{
+				Script s = new Script();
+				s.Options.LuauFeatures = LuauFeatures.GeneralizedIteration;
+				int calls = 0;
+				s.DoString("t = { x = 1 } for i = 1, 10000 do t[i] = 1 end for i = 2, 10000 do t[i] = nil end");
 				s.Options.InterruptHandler = n => { calls++; return false; };
 				s.DoString(code);
 				Assert.Greater(calls, 300, code);
@@ -517,6 +582,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.Globals["s"] = new string('(', 20000);
 			Assert.IsTrue(s.DoString("return s:match('%b()')").IsNil());
 			Assert.Greater(calls, 500);
+		}
+
+		// The matcher is kept for the next match on the thread, in any Script. It kept the steps it had not reported.
+		[Test]
+		public void Interrupt_StepsOfAMatchStayWithTheirScript()
+		{
+			List<int> alone = HandlerCallsWhileMatching(0);
+			Assert.Greater(alone.Count, 20);
+
+			foreach (int before in new[] { 100, 500, 900 })
+				CollectionAssert.AreEqual(alone, HandlerCallsWhileMatching(before), "after " + before);
+		}
+
+		static List<int> HandlerCallsWhileMatching(int lengthInAnotherScript)
+		{
+			new Script().DoString("return ('" + new string('a', lengthInAnotherScript) + "'):find('a-b')");
+
+			Script s = new Script();
+			List<int> calls = new List<int>();
+			int round = 0;
+			s.Globals["round"] = (System.Action<int>)(n => round = n);
+			s.Options.InterruptHandler = n => { calls.Add(round); return false; };
+			s.DoString("local t = ('a'):rep(50) for i = 1, 3000 do round(i) t:find('a-b') end");
+			return calls;
 		}
 	}
 }

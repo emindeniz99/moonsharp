@@ -100,8 +100,11 @@ error costs 2.6 µs instead of 9.5, a call with three results 74 ns instead of 3
   registers.
 - **Three loops were slower** in the best and the middle round: `str_upper` 4%, `str_format_d` 5% and `tinsert_front` 5%.
   Callgrind counts fewer instructions for the last two. It counts 6% more for `str_upper` in one run and 0.7% fewer in a
-  shorter one: such counts depend on the garbage collections that fall into them. The cause of the lost time was not
-  found.
+  shorter one: such counts depend on the garbage collections that fall into them. The cause is probably the order of the
+  functions in the program: it alone moves single loops by more than that
+  ([UnityLocal](../../src/DevTools/Research/UnityLocal/README.md#comparing-two-builds)). For the same reason the rows of
+  the table at 0.90 and above (`new_xyz`, `object_new`, `coro_switch`, `concat2`, `str_sub`, `str_gsub`, `str_format_s`,
+  `game_parse`) do not prove a gain on IL2CPP.
 - **More stack.** 200 nested calls through C# take up to 637 KB of stack instead of 605, because the loop is two C++
   functions now:
 
@@ -117,6 +120,12 @@ error costs 2.6 µs instead of 9.5, a call with three results 74 ns instead of 3
 
 `pcall(f)` and metamethods written in Lua do not nest in C#. The program without recursion needs 87 to 111 KB of that, and
 the search is exact to 4 KB. A thread of 1 MB is enough, one of 512 KB is not.
+
+**The next batch**, `batch/2026-12-24-c` at `6c16c00` against `batch/2026-12-24-b` at `6339e3b`, best of 40 runs: 0.96
+over the 91 loops and 0.98 over the nine game programs. Both means are within what the order of the functions alone can
+do. Clear gains are single loops: `unpack3` 0.50, `vararg_select` 0.57, `str_find_plain` 0.59, `next_while20` 0.62,
+`str_match` 0.75, `str_find_pat` 0.81, `str_gsub` 0.86 and `new_arr3` 0.88. The loops that were slower, by up to 8%
+(`vararg_pass`, `while_loop`, `call_ret3`), are within it.
 
 ## Allocations
 

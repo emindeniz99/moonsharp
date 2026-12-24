@@ -538,6 +538,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}, 168);
 		}
 
+		public class OfType<T> { }
+
+		[Test]
+		public void AllocationBudget_CsToLuaObjectsOfManyTypes()
+		{
+			// The registry remembers the last eight types of objects outside its lock. An object of a ninth type
+			// must not cost an entry of its own at every call. Left: the UserData (56 bytes).
+			SkipUnlessMeasurable();
+
+			object[] objects =
+			{
+				new OfType<int>(), new OfType<uint>(), new OfType<long>(), new OfType<ulong>(), new OfType<short>(),
+				new OfType<ushort>(), new OfType<byte>(), new OfType<sbyte>(), new OfType<float>(), new OfType<double>(),
+			};
+			Type[] types = Array.ConvertAll(objects, o => o.GetType());
+
+			using (new RegistrySnapshot(types))
+			{
+				foreach (Type t in types)
+					UserData.RegisterType(t);
+
+				Closure fn = new Script().DoString("return function(o) return 1 end").Function;
+
+				AssertBudget("cs_to_lua_objects_of_many_types", n =>
+				{
+					for (long i = 0; i < n; i++)
+						fn.Call<object, int>(objects[i % objects.Length]);
+				}, N, 56);
+			}
+		}
+
 		[Test]
 		public void AllocationBudget_CsToLuaStructArgs3Delegate()
 		{
@@ -681,6 +712,45 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{
 				UserData.UnregisterType<Calc>();
 			}
+		}
+
+		// ---------------------------------------------------------------------------------------------
+		// Loading: bytes per line of source. A load is every player's first seconds.
+
+		// Loads a source of n lines; the sources are made in the warm-up.
+		static Action<long> LoadOf(string line)
+		{
+			var sources = new System.Collections.Generic.Dictionary<long, string>();
+
+			return n =>
+			{
+				string source;
+
+				if (!sources.TryGetValue(n, out source))
+					sources[n] = source = new System.Text.StringBuilder().Insert(0, line, (int)n).ToString();
+
+				new Script(CoreModules.None).LoadString(source);
+			};
+		}
+
+		[Test]
+		public void AllocationBudget_LoadSkipsACommentWithoutItsText()
+		{
+			SkipUnlessMeasurable();
+			// 576 bytes per line before: a StringBuilder and a string per comment, and a string per line of the source.
+			AssertBudget("load_comment_lines", LoadOf("-- a comment of some words that nobody reads\n"), N, NoAllocation);
+			AssertBudget("load_long_comments", LoadOf("--[[ a comment\nof two lines ]]\n"), N, NoAllocation);
+		}
+
+		[Test]
+		public void AllocationBudget_LoadMakesNoObjectPerToken()
+		{
+			SkipUnlessMeasurable();
+			// 4,071 bytes before: an object of 56 bytes for each of the ten tokens, a string for each name and
+			// operator, and a StringBuilder for the numeral and for the string. 2,816 with an object per instruction,
+			// 2,778 with a code array that grew from one element. What is left is the tree and the code; whoever
+			// makes those smaller lowers this.
+			AssertBudget("load_statement", LoadOf("v = f.g(v, 12, 'text')\n"), N, 2321);
 		}
 	}
 }

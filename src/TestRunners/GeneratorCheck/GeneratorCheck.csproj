@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      The source generator and the library in different versions: what the previous generator wrote works with this
+      library, and this generator says so when the library is older than it.
+          dotnet run -c Release
+      When the generated code changes in a way that a user can notice, write Previous.txt with the generator before the
+      change, from a checkout of it:
+          dotnet run -c Release write Previous.txt
+    -->
+    <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <LangVersion>9.0</LangVersion>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- The version that the source generator is built for. -->
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="[3.8.0]" />
+        <ProjectReference Include="..\..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />
+        <ProjectReference Include="..\..\MoonSharp.SourceGenerator\MoonSharp.SourceGenerator.csproj" />
+        <None Update="*.txt" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
+</Project>

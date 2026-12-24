@@ -11,6 +11,7 @@ or set `DOTNET_ROLL_FORWARD=Major` to run them on .NET 10.
 | Folder | Measures | Cited by |
 |---|---|---|
 | [LuaCSharp](LuaCSharp/README.md) | MoonSharp against Lua-CSharp on the fork's workloads, Lua-CSharp versions against each other, Lua-CSharp's own BenchmarkDotNet suites | lua-csharp-measured.md, lua-csharp-own-bench.md, wattlescript-measured.md, PLAN.md |
+| [Rivals](Rivals/README.md) | MoonSharp with both engines, Lua-CSharp, Lunil and NovaSharp in one program, as IL2CPP code and on .NET | its README |
 | [CompileBisect](CompileBisect/README.md) | `Script.LoadString` time and GCs per build; the bisect to `a700bca` | lua-csharp-own-bench.md |
 | [OtherEngines](OtherEngines/README.md) | MoonSharp fork and upstream builds against WattleScript and its history | wattlescript-measured.md, other-managed.md |
 | [RegisterVm](RegisterVm/README.md) | The register VM spike on .NET, NativeAOT and Unity's Mono; instruction counts and coverage | register-vm-spike.md |

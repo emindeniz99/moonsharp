@@ -166,7 +166,20 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			return v.Type == LuaValue.IntegerType ? v.Integer : v.Number;
 		}
 
+		// No script code runs in it, so a block that does not fit is this function's error.
 		static DynValue pack(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			try
+			{
+				return Pack(executionContext, args);
+			}
+			catch (OutOfMemoryException)
+			{
+				throw LongText.NotEnoughMemory();
+			}
+		}
+
+		static DynValue Pack(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			Format format = new Format(Library55.String(args, 0, "pack"));
 			StringBuilder sb = new StringBuilder();
@@ -372,7 +385,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 						results.Add(DynValue.NewNumber(BitConverter.ToDouble(ReadBytes(data, pos, 8, format.Little), 0)));
 						break;
 					case Kind.Char:
-						results.Add(DynValue.NewString(data.Substring(pos, (int)size)));
+						results.Add(DynValue.NewString(LongText.Substring(data, pos, (int)size)));
 						break;
 					case Kind.String:
 					{
@@ -381,7 +394,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 						if (length > (ulong)(data.Length - pos - size))
 							throw ScriptRuntimeException.BadArgument(1, "unpack", "data string too short");
 
-						results.Add(DynValue.NewString(data.Substring(pos + (int)size, (int)length)));
+						results.Add(DynValue.NewString(LongText.Substring(data, pos + (int)size, (int)length)));
 						pos += (int)length;
 						break;
 					}
@@ -392,7 +405,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 						if (end < 0)
 							throw ScriptRuntimeException.BadArgument(1, "unpack", "unfinished string for format 'z'");
 
-						results.Add(DynValue.NewString(data.Substring(pos, end - pos)));
+						results.Add(DynValue.NewString(LongText.Substring(data, pos, end - pos)));
 						pos = end + 1;
 						break;
 					}

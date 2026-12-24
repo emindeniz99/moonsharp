@@ -35,6 +35,11 @@ printf '%s\n' "fields 60" "library 60" "results 60" "yields 60" "gotos 60" "clos
 python3 luau_pairs.py "$seed" 60 > "$out/pairs.txt"
 LUAU=1 dotnet modes/bin/Release/net8.0/modes.dll harness.lua "$out/pairs.txt" "$out/pairs.ms" 3 "$seed" || touch "$out/failed"
 grep -m3 -E 'DIFFERENT|^SYNTAX' "$out/pairs.ms" && touch "$out/failed"
+for version in 5.2 5.5; do
+	export LUA_VERSION=$version; python3 border.py "$seed" 60 > "$out/border.txt"
+	dotnet modes/bin/Release/net8.0/modes.dll harness.lua "$out/border.txt" "$out/border.ms" 3 "$seed" || touch "$out/failed"
+done
+unset LUA_VERSION
 cat "$out"/{gotos,errors,results}.txt > "$out/damage.txt"
 dotnet build -v q -nologo -clp:ErrorsOnly -c Release scripts >> "$out/build.log"
 dotnet scripts/bin/Release/net8.0/scripts.dll "$seed" 100 || touch "$out/failed"

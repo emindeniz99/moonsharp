@@ -19,7 +19,7 @@ namespace MoonSharp.Interpreter
 	/// Class exposing C# objects as Lua userdata.
 	/// For efficiency, a global registry of types is maintained, instead of a per-script one.
 	/// </summary>
-	public class UserData : RefIdObject
+	public sealed class UserData : RefIdObject
 	{
 		private UserData()
 		{

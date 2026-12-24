@@ -111,6 +111,18 @@ source have the one of the game programs: 2026-12-24, one machine, the best of 2
 | Limits for scripts you do not trust | time, instructions, memory, and which libraries, in the same `Script` that reaches your C# types ([M](safe-scripts.md)) | none in `LuaEnv`, which reaches C#. `LuaScript` (preview; Lua 5.4, 5.5) has time, instruction and memory limits and reaches only functions you register ([X](https://github.com/emindeniz99/xlua-ng/blob/main/Assets/XLua/Doc/LuaScript.md)) |
 | Debugger | a server for VS Code ([M](debugging.md)) | none included |
 
+## Other Lua engines in C#
+
+The same nine game programs as IL2CPP code on Linux x64 with Unity's default collector, 2026-12-24; time as a multiple of MoonSharp's at noon of
+that day, lower is faster. No phone was measured.
+
+| MoonSharp | Lua-CSharp 0.5.8 | NovaSharp 3.0.0 | Lunil 0.22.2 |
+|---:|---:|---:|---:|
+| 1 | 1.77 | 4.45 | 8.8 |
+
+Lua-CSharp loads a script of 5 KB in 0.6 of MoonSharp's time and writes a float as text in a third. On .NET 10 it needs 1.18 times MoonSharp's time
+for the nine programs. Calls, garbage, sizes and correctness: [the report](../src/DevTools/Research/Rivals/README.md).
+
 ## What each cannot do
 
 **MoonSharp**

@@ -154,21 +154,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 			result = 0;
 			int i = 0, n = s.Length;
 
-			while (i < n && CoreLib.BasicModule.IsLuaSpace(s[i])) i++;
+			// c is the character at i, or 0 at the end, and is read once: il2cpp calls a method for it.
+			char c = n > 0 ? s[0] : '\0';
 
-			bool neg = false;
+			while (CoreLib.BasicModule.IsLuaSpace(c)) c = ++i < n ? s[i] : '\0';
 
-			if (i < n && (s[i] == '-' || s[i] == '+'))
-				neg = s[i++] == '-';
+			bool neg = c == '-';
+
+			if (neg || c == '+')
+				c = ++i < n ? s[i] : '\0';
 
 			ulong a = 0;
 			bool any = false;
+			char x = c == '0' && i + 1 < n ? s[i + 1] : '\0';
 
-			if (i + 1 < n && s[i] == '0' && (s[i + 1] == 'x' || s[i + 1] == 'X'))
+			if (x == 'x' || x == 'X')
 			{
-				for (i += 2; i < n; i++)
+				for (i += 2; ; i++)
 				{
-					char c = s[i];
+					c = i < n ? s[i] : '\0';
 					int digit;
 
 					if (c >= '0' && c <= '9') digit = c - '0';
@@ -182,9 +186,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			else
 			{
-				for (; i < n && s[i] >= '0' && s[i] <= '9'; i++)
+				for (; c >= '0' && c <= '9'; c = ++i < n ? s[i] : '\0')
 				{
-					ulong digit = (ulong)(s[i] - '0');
+					ulong digit = (ulong)(c - '0');
 
 					// More than 2^63 (or 2^63 itself without a minus sign) is not an integer: the numeral is a float.
 					if (a > (ulong)long.MaxValue / 10 || (a == (ulong)long.MaxValue / 10 && digit > (ulong)(long.MaxValue % 10) + (neg ? 1UL : 0UL)))
@@ -195,7 +199,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 			}
 
-			while (i < n && CoreLib.BasicModule.IsLuaSpace(s[i])) i++;
+			while (CoreLib.BasicModule.IsLuaSpace(c)) c = ++i < n ? s[i] : '\0';
 
 			if (!any || i != n)
 				return false;

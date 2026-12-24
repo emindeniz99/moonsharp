@@ -50,7 +50,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			for (int i = 0; i < m_ExecutionStack.Count; i++)
 			{
-				ref CallStackItem c = ref m_ExecutionStack.Peek(i);
+				ref CallStackItem c = ref CompleteFrame(i);
 				bool caller = c.Continuation != null;
 
 				if (level == 0)
@@ -74,7 +74,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (!info.IsTailCall && c.ReturnAddress > 0 && i + 1 < m_ExecutionStack.Count && m_ExecutionStack.Peek(i + 1).ClrFunction == null)
 					{
 						ref CallStackItem callerFrame = ref m_ExecutionStack.Peek(i + 1);
-						info.Name = CalleeName(callerFrame.Function.Chunk, c.ReturnAddress - 1, callerFrame.Debug_EntryPoint, ref info.NameWhat);
+						info.Name = CalleeName(callerFrame.Function.Chunk, StackAddress(c.ReturnAddress - 1, i + 1), callerFrame.Debug_EntryPoint, ref info.NameWhat);
 					}
 
 					return true;

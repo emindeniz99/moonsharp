@@ -107,6 +107,46 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(N, Left(NewScript(), "t = weak('k') for i = 1, N do t[i] = {} end"), "weak keys, values in a list");
 		}
 
+		// What a function still uses stays, and what it is done with goes, in register code (dead registers are not cleared until a
+		// measurement) as in stack code. A hundred frames, because one word on the stack may keep one object.
+		[Test]
+		public void Weak_LocalsAndTemporariesOfRunningFunctions()
+		{
+			foreach (bool registers in new[] { true, false })
+			{
+				foreach (string[] test in new[]
+				{
+					new[] { "local o = {} t[o] = n local r = next_(n) return r, o", "live" },
+					new[] { "local o = {} t[o] = n local r = next_(n) if n < 0 then return o end return r", "live" },
+					new[] { "for _, o in ipairs({ {} }) do t[o] = n return (next_(n)), o end", "live" },
+					new[] { "return second(keep({}), next_(n))", "live" },
+					new[] { "local o = { v = keep({}), next_(n) } return o[1]", "live" },
+					new[] { "local up = {} t[up] = n local function f() return up end local r = next_(n) return r, f()", "live" },
+					new[] { "do local o = {} t[o] = n end local r = next_(n) return r", "gone" },
+					new[] { "for i = 1, 1 do local o = {} t[o] = i end local r = next_(n) return r", "gone" },
+					new[] { "local function make() local o = {} t[o] = n end make() local r = next_(n) return r", "gone" },
+				})
+				{
+					Script s = NewScript();
+					s.Options.RegisterVm = registers;
+					int left = -1;
+					Elsewhere(() => left = (int)s.DoString(@"
+						t = weak('k')
+						local deep
+						local function next_(n) if n == 100 then collectgarbage() return count(t) end return (deep(n + 1)) end
+						local function keep(o) t[o] = 1 return o end
+						local function second(a, b) return b end
+						function deep(n) " + test[0] + @" end
+						return (deep(1))").Number);
+
+					if (test[1] == "live")
+						Assert.AreEqual(100, left, registers + ": " + test[0]);
+					else
+						Assert.LessOrEqual(left, Few, registers + ": " + test[0]);
+				}
+			}
+		}
+
 		// Values in Lua, which a script can make again at any time.
 		[Test]
 		public void Weak_StringsNumbersAndValuesOfCSharpStay()

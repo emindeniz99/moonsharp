@@ -30,6 +30,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw FunctionOfAnotherScript();
 
 			NativeThread thread = EnterProcessor();
+			int registers = m_RegisterTop;
 
 			int valueStackBase = m_ValueStack.Count;
 			int executionStackBase = m_ExecutionStack.Count;
@@ -97,6 +98,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				CallResult.Set(pending);
 				LeaveProcessor(thread);
+
+				if (m_RegisterTop == 0)
+					m_RegisterTop = registers;
 			}
 		}
 

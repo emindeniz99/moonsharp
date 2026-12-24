@@ -336,20 +336,27 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (s == null)
 				return false;
 
-			int i = 0;
+			int i = 0, n = s.Length;
 
-			while (i < s.Length && IsLuaSpace(s[i]))
-				i++;
+			// c is the character at i, or 0 at the end, and is read once: il2cpp calls a method for it.
+			char c = n > 0 ? s[0] : '\0';
 
-			bool neg = (i < s.Length && s[i] == '-');
+			while (IsLuaSpace(c))
+				c = ++i < n ? s[i] : '\0';
 
-			if (i < s.Length && (s[i] == '-' || s[i] == '+'))
-				i++;
+			bool neg = c == '-';
 
-			bool hex = i + 1 < s.Length && s[i] == '0' && (s[i + 1] == 'x' || s[i + 1] == 'X');
+			if (neg || c == '+')
+				c = ++i < n ? s[i] : '\0';
+
+			char x = c == '0' && i + 1 < n ? s[i + 1] : '\0';
+			bool hex = x == 'x' || x == 'X';
 
 			if (hex)
+			{
 				i += 2;
+				c = i < n ? s[i] : '\0';
+			}
 
 			// The value of a hexadecimal numeral is mantissa * 2^exponent. The mantissa has room for at
 			// least 15 significant digits, 7 bits more than a double. A digit after them only sets the
@@ -360,15 +367,15 @@ namespace MoonSharp.Interpreter.CoreLib
 			bool fraction = false;
 			int start = i;
 
-			for (; i < s.Length; i++)
+			for (; i < n; c = ++i < n ? s[i] : '\0')
 			{
-				if (s[i] == '.' && !fraction)
+				if (c == '.' && !fraction)
 				{
 					fraction = true;
 					continue;
 				}
 
-				if (hex ? !LexerUtils.CharIsHexDigit(s[i]) : !LexerUtils.CharIsDigit(s[i]))
+				if (hex ? !LexerUtils.CharIsHexDigit(c) : !LexerUtils.CharIsDigit(c))
 					break;
 
 				digits++;
@@ -376,7 +383,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (!hex)
 					continue;
 
-				int digit = LexerUtils.HexDigit2Value(s[i]);
+				int digit = LexerUtils.HexDigit2Value(c);
 
 				if (mantissa < 1L << 59)
 				{
@@ -395,29 +402,29 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			int end = i;
 
-			if (i < s.Length && (hex ? s[i] == 'p' || s[i] == 'P' : s[i] == 'e' || s[i] == 'E'))
+			if (hex ? c == 'p' || c == 'P' : c == 'e' || c == 'E')
 			{
-				i++;
-				bool expNeg = (i < s.Length && s[i] == '-');
+				c = ++i < n ? s[i] : '\0';
+				bool expNeg = c == '-';
 
-				if (i < s.Length && (s[i] == '-' || s[i] == '+'))
-					i++;
+				if (expNeg || c == '+')
+					c = ++i < n ? s[i] : '\0';
 
-				if (i >= s.Length || !LexerUtils.CharIsDigit(s[i]))
+				if (!LexerUtils.CharIsDigit(c))
 					return false;
 
 				int exp = 0;
 
-				for (; i < s.Length && LexerUtils.CharIsDigit(s[i]); i++)
-					exp = Math.Min(exp * 10 + (s[i] - '0'), 100000000);
+				for (; LexerUtils.CharIsDigit(c); c = ++i < n ? s[i] : '\0')
+					exp = Math.Min(exp * 10 + (c - '0'), 100000000);
 
 				exponent += expNeg ? -exp : exp;
 			}
 
-			while (i < s.Length && IsLuaSpace(s[i]))
-				i++;
+			while (IsLuaSpace(c))
+				c = ++i < n ? s[i] : '\0';
 
-			if (i != s.Length)
+			if (i != n)
 				return false;
 
 			if (hex)

@@ -20,7 +20,7 @@ using DynamicExpression = MoonSharp.Interpreter.DynamicExpression;
 ///   handler     with an interrupt handler that runs Lua and makes the stack grow, before every instruction and wherever
 ///               a library function reports its work
 ///   yieldN      in a coroutine that AutoYieldCounter interrupts every N instructions, against one that it does not
-///   tight       with the stacks cut to what they hold before every instruction, so everything that pushes moves them:
+///   tight       with the stacks cut to what they hold before every few instructions, so everything that pushes moves them:
 ///               a reference into one that is kept over a push shows
 ///   poison      with every free slot of the value stack filled with a wrong value: one that is read shows
 ///   coyield     as yieldN, with a counter on the coroutines of the program too
@@ -46,6 +46,7 @@ static class Modes
 		readonly Action<int> m_CutStacks;
 		readonly int m_Slack;
 		readonly Random m_Toggle;
+		readonly Random m_Gap = new Random(1);
 		readonly DynValue m_Handler;
 		readonly FieldInfo m_Work;
 		bool m_InHandler;
@@ -74,6 +75,7 @@ static class Modes
 				Script.Globals["COUNTER"] = DynValue.NewCallback((c, a) => { a[0].Coroutine.AutoYieldCounter = counters.Next(1, 20); return DynValue.Void; });
 
 			Script.Globals["HOST"] = (Action)Arm;
+			Script.Globals["ENVIRONMENT"] = (Action<Table>)Border.AddTo;
 			Table functions = Script.DoString(harness, null, "harness.lua").Table;
 			m_Run = functions.Get("run");
 			m_Partial = functions.Get("partial");
@@ -116,8 +118,10 @@ static class Modes
 			{
 				m_CutStacks(m_Slack);
 
+				// Not before every instruction: the check itself makes a loop fetch the stack again, which hides an
+				// instruction that goes on with the old one.
 				if (s_Copied < MaxCopied)
-					m_Next.SetValue(m_Debug, 0L);
+					m_Next.SetValue(m_Debug, executed + m_Gap.Next(1, 4));
 			}
 
 			if (m_Handler != null && !m_InHandler && s_Copied++ < MaxSwitches)
@@ -147,13 +151,44 @@ static class Modes
 		static T[] Cut<T>(T[] items, int count, int slack, T filler)
 		{
 			var cut = new T[Math.Max(1, count + slack)];
-			Array.Copy(items, cut, count);
+			Array.Copy(items, cut, Math.Min(count, items.Length));
 			s_Copied += cut.Length;
 
 			for (int k = count; k < cut.Length; k++)
 				cut[k] = filler;
 
 			return cut;
+		}
+
+		static FieldInfo s_Base, s_Function, s_Register, s_FrameSize;
+
+		// With register code the registers of a caller can go on above the frame that runs.
+		static int Used(int count, Array frames, int depth)
+		{
+			if (!Script.DefaultOptions.RegisterVm)
+				return count;
+
+			const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+
+			if (s_Base == null)
+			{
+				Type frame = frames.GetType().GetElementType();
+				s_Base = frame.GetField("BasePointer", any);
+				s_Function = frame.GetField("Function", any);
+				s_Register = typeof(Closure).GetField("Register", any);
+				s_FrameSize = s_Register.FieldType.GetField("FrameSize", any);
+			}
+
+			for (int k = 0; k < depth; k++)
+			{
+				object frame = frames.GetValue(k), function = s_Function.GetValue(frame);
+				object register = function == null ? null : s_Register.GetValue(function);
+
+				if (register != null)
+					count = Math.Max(count, (int)s_Base.GetValue(frame) + (int)s_FrameSize.GetValue(register));
+			}
+
+			return count;
 		}
 
 		// Compiled, because it runs before every instruction.
@@ -167,8 +202,10 @@ static class Modes
 			MethodInfo cut = typeof(Host).GetMethod("Cut", BindingFlags.Static | BindingFlags.NonPublic);
 			Type value = items.Type.GetElementType(), frame = frameItems.Type.GetElementType();
 			Expression filler = Expression.Call(value.GetMethod("FromString", BindingFlags.Static | any), Expression.Constant("FREE SLOT"));
+			Expression used = Expression.Call(typeof(Host).GetMethod("Used", BindingFlags.Static | BindingFlags.NonPublic),
+				Expression.Field(values, values.Type.GetField("Count", any)), Expression.Convert(frameItems, typeof(Array)), Expression.Field(frames, frames.Type.GetField("m_Count", any)));
 			Delegate run = Expression.Lambda(Expression.Block(
-				Expression.Assign(items, Expression.Call(cut.MakeGenericMethod(value), items, Expression.Field(values, values.Type.GetField("Count", any)), slack, filler)),
+				Expression.Assign(items, Expression.Call(cut.MakeGenericMethod(value), items, used, slack, filler)),
 				Expression.Assign(frameItems, Expression.Call(cut.MakeGenericMethod(frame), frameItems, Expression.Field(frames, frames.Type.GetField("m_Count", any)), Expression.Constant(0), Expression.Default(frame))),
 				Expression.Empty()),
 				p, slack).Compile();
@@ -274,8 +311,13 @@ static class Modes
 
 	static int Main(string[] args)
 	{
+		MoonSharp.Interpreter.Script.DefaultOptions.RegisterVm = System.Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
+
 		// These programs are compared with the real Lua 5.2.4.
-		Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
+		Script.DefaultOptions.LanguageVersion = Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52;
+		UserData.RegisterType<Border>(Environment.GetEnvironmentVariable("REFLECTION") == "1" ? InteropAccessMode.Reflection : InteropAccessMode.LazyOptimized);
+		UserData.RegisterType<List<int>>();
+
 		if (args.Length < 3)
 		{
 			Console.Error.WriteLine("usage: modes harness.lua programs.txt output.txt [differences to show] [seed]");
@@ -326,7 +368,9 @@ static class Modes
 				string program = programs[n] + "\n";
 				Action<string, string, string> check = (mode, expected, actual) =>
 				{
-					if (expected != actual)
+					// An endless recursion through C# ends at another depth when a mode adds calls of its own, and register
+					// code (REGISTER_VM=1) comes further than bytecode, which has none, before the budget is used up.
+					if (expected != actual && !expected.Contains("C stack overflow") && !(actual.Contains("HOOKTIME") && Environment.GetEnvironmentVariable("REGISTER_VM") == "1"))
 						differences.Add(Tuple.Create(n, mode, expected, actual));
 				};
 

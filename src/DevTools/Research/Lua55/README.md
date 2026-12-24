@@ -7,7 +7,7 @@ published there.
 | File | What it does |
 |---|---|
 | `number-cases.txt` | One chunk per line, grouped by `# title` lines: integers and operators, conversions, comparisons, `for` loops, table keys |
-| `library-cases.txt` | The same for the library: `string`, `utf8`, `table`, the basic functions, `math`, `coroutine`, `os`. Only chunks whose result is the same here and in Lua 5.5.1; the note lists what was left out and why |
+| `library-cases.txt` | The same for the library: `string`, `utf8`, `table`, the basic functions, `math`, `coroutine`, `os`. Only chunks whose result is the same here and in Lua 5.5.1; the note lists what was left out and why. `utf8` only on ASCII: the fork reads text where Lua reads bytes, and `Lua55_Utf8ReadsText` in `Lua55HostTests.cs` has the rest |
 | `close-cases.txt` | The same for `<const>`, `<close>`, `coroutine.close` and the read-only loop variables |
 | `syntax-cases.txt` | The same for `global`, named varargs, the label rule and the metamethod rules of 5.3 and 5.4 |
 | `official-suite.md` | The official test suite of Lua 5.5.1 file by file: what passes, where the others stop and why, and how it was run |
@@ -38,6 +38,10 @@ lua harness.lua /tmp/n.txt > /tmp/n.lua
 dotnet run -c Release -f net8.0 --project run -- harness.lua /tmp/n.txt /tmp/n.ms
 python3 compare.py /tmp/n.lua /tmp/n.ms /tmp/n.txt
 ```
+
+`programs/against-lua.sh [SEED] [COUNT] [KINDS]` does the same from nothing: it downloads the source of Lua 5.5.1,
+checks its hash, compiles it and compares. CI runs it with seed 1 (`devtools-build` in `ci.yml`), with the kinds
+in which the fork and Lua agree on every program; the head of the script says what the other kinds meet.
 
 ```sh
 cd src/DevTools/Research/Lua55/programs

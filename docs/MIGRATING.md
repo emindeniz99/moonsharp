@@ -3944,6 +3944,7 @@ code does.
 | Mistake | Before | Now |
 |---|---|---|
 | An object of a type that is not registered | cannot convert clr type Player | cannot convert clr type Player: it is not registered, call UserData.RegisterType for it first |
+| The same, when the type has `[MoonSharpUserData]` | the same | cannot convert clr type Player: it has [MoonSharpUserData] but is not registered, call MoonSharp.Generated.GeneratedUserData.RegisterAll() once at the start, or UserData.RegisterType for it |
 | `typeof(Player)` of such a type | cannot convert clr type System.RuntimeType | the same as for an object |
 | A C# function that returns a task | cannot convert clr type System.Runtime.CompilerServices.AsyncTaskMethodBuilder... | cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function, return the result instead of the task |
 | A missing argument | cannot convert a void to a clr type System.Int32 | cannot convert a void to a clr type System.Int32 (is an argument missing?) |
@@ -3952,6 +3953,8 @@ code does.
 
 Wrong arguments for a method without overloads gave the last error too, in the first call after
 `UserData.RegisterExtensionType`. They give the one about the argument now, as in every other call.
+
+The missing argument has another text since: [an argument names its parameter](#an-argument-that-a-c-method-cannot-take-names-its-parameter).
 
 **Affected:** scripts and hosts that compare the whole text.
 
@@ -4350,8 +4353,9 @@ Affected: hosts on 32-bit targets (memory) and hosts that turn the new mode on. 
   uses `__index` and `__newindex` like the other table functions, and they all want an integer from `__len`
   ("object length is not an integer");
 - `string.pack` writes one byte into each char, with the sizes of a 64-bit C compiler and little-endian as the
-  native order on every platform; `"!"` without a number aligns to 16. `utf8` reads a char below 256 as a byte of UTF-8 and a char from 256 on as one
-  code point, because a string here is UTF-16 text ([lua-differences.md](lua-differences.md#lua-55-mode)).
+  native order on every platform; `"!"` without a number aligns to 16. `utf8` works on text, because a string here is UTF-16: a code point is one char or a
+  surrogate pair, `utf8.char(233)` is `"é"`, and positions count chars. UTF-8 bytes that a script holds itself are not
+  decoded; the host hands over text ([lua-differences.md](lua-differences.md#lua-55-mode)).
 
 ## The delegate on an event holds the script's handlers
 
@@ -4412,6 +4416,31 @@ used once the project calls `MoonSharp.Generated.GeneratedUserData.RegisterAll()
 **Affected:** a project with such types compiles more code, and gets warning MSUD001 for a member that only reflection can call. With warnings
 as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageReference` leaves the generator out.
 
+## Register code, off unless a host asks for it
+
+`ScriptOptions.RegisterVm = true`, set before a chunk is loaded, gives its functions register code next to their stack code. Results,
+errors and their positions are those of the stack code. A debugger that is attached, chunks from bytecode and functions with something
+that register code does not have run as before ([register-code.md](register-code.md) lists them).
+
+**Affected:** nobody who leaves it off. With it on:
+
+- Fewer instructions run, about half in a loop, so `InterruptHandler`, `Coroutine.AutoYieldCounter` and an instruction limit see fewer.
+- A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with
+  nil and 1. In stack code a C# function gets a value of type `Void` there.
+- The code of a chunk holds more memory, which the memory limit counts.
+- An error in the `Continuation` of a `TailCallData` names the statement that called the C# function. Stack code names the last line of the
+  function that ran before the continuation.
+- A debugger that attaches while a script runs stops at the beginning of the next statement, not in the rest of the one that runs. Before
+  that the functions on the call stack show their locals as they are.
+- The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it.
+
+## `setmetatable` runs without a call frame
+
+`setmetatable(t, mt)` with two tables is now one of the library functions that run without a call frame, as `math.floor` does. A
+`nil` metatable, a read-only table and one whose metatable has `__metatable` take the ordinary path, with the same errors.
+
+**Affected:** nothing a script can see. A constructor `setmetatable({ x = x, y = y }, Class)` takes a fifth less work.
+
 ## C# and the integers of Lua 5.5
 
 **Before,** the border between a Lua 5.5 script and C# knew doubles only: `Globals["hp"] = 100` printed `100.0`, a `long` lost digits both ways
@@ -4435,7 +4464,7 @@ In a Lua 5.5 script:
 | an integer, for `object`, or `value.ToObject()` | a `long` |
 | an integer, for `string` or `decimal` | all its digits |
 | a float with the value of an integer (`3.0`), for an integral type | that number |
-| a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' (number has no integer representation)` |
+| a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' (number 2.5 has no integer representation: use // or math.floor)` |
 | any number, for `double` or `float` | the nearest one |
 
 - **Overloads.** An integer takes the smallest integral type that holds it, and `double`, `decimal`, `float` and `object`, in this order, only
@@ -4813,6 +4842,16 @@ run as before. `ScriptHost.Create` is gone ([members that go](#the-public-api-be
 
 **Affected:** hosts that ask for int64 in the other ways. Ask for Lua 5.2 too, or leave the option out and use plain integers.
 
+## `Table`, `Closure`, `Coroutine` and `UserData` are sealed
+
+**Before:** a C# class could derive from them.
+
+**After:** it cannot (CS0509). None has a member that a subclass could override, so such a class only added its own.
+
+**Who is affected:** a host with a class that derives from one of them. Keep the table in a field of your class, or the other
+way round, your object in the table. The reason is speed: il2cpp compares one pointer in a cast to a sealed class and searches
+the class hierarchy for any other.
+
 ## Upvalues have the order of Lua, and `debug.upvaluejoin` changes its first function
 
 **Before:** `_ENV` was upvalue 1 of every function. `debug.setupvalue(g, 1, v)` replaced the environment of `g`, not its first captured
@@ -4831,8 +4870,6 @@ name. A chunk from `load` still has `_ENV` as upvalue 1.
 **Before:** a time in the first day of year 1 or the last of year 9999 gave nil, and years below 1000 had zeros in front ("0001").
 
 **After:** both days work, unless the time zone leads out of them, and `%Y`, `%F`, `%G` and `%c` write the year as C does ("1").
-
-**Affected:** hosts that create contexts with int64. Ask for Lua 5.2 too, or leave the option out and use plain integers.
 
 ## What of the public API of MoonSharp 2.0.0 is gone or different
 
@@ -4883,6 +4920,55 @@ generated again.
 **A cancellation token beside `script.Globals["main"]`.** `script.CallAsync(script.Globals["main"], token)` gave the token to the Lua function
 as an argument, which was the error "cannot convert clr type System.Threading.CancellationToken", because the indexer returns an `object`. There is
 an overload for it now, and one for `coroutine.ResumeAsync(token, 1, "a")` with arguments that are not `DynValue`s.
+
+## `pcall` of a library function names its library in a wrong argument
+
+**Before:** `pcall(string.rep)` gave "bad argument #1 to 'rep' (string expected, got no value)". Lua 5.2 and 5.5 say `'string.rep'` there:
+a function that `pcall` calls itself has no name at the call, so Lua looks it up in the libraries.
+
+**After:** `'string.rep'`, `'math.floor'`, `'io.open'` and so on, in both language versions, for `pcall` and `xpcall` of a function that is
+a field of a library table in the globals. A function that a script calls by its name keeps the short one (`string.rep()` inside a function
+under `pcall` says `'rep'`), as in Lua, and so do the functions without a library (`setmetatable`) and the functions of a host.
+
+**Affected:** scripts and tests that compare the whole text of such a message.
+
+## `string.byte` refuses a million results
+
+**Before:** `string.byte(s, 1, -1)` made a value for each character of any text. With 50 million characters on a small heap the host got an
+`OutOfMemoryException`, which `pcall` does not catch. `os.date` with a format of millions of conversions ended the same way.
+
+**After:** more than 1,000,000 results are refused before they are made, with Lua's text, "stack overflow (string slice too long)", in both
+language versions; `utf8.codepoint` has the same text now (it said "string slice too long"). `os.date` raises "not enough memory" when its
+result does not fit.
+
+**Affected:** scripts that read a text of more than a million characters with one `string.byte`. Read it in pieces: `s:byte(i, i + 999)`.
+
+## An argument that a C# method cannot take names its parameter
+
+**Before:** a call of a C# method with an argument missing, or with a string, a table or an object where a number belongs, gave
+"cannot convert a void to a clr type System.Int32 (is an argument missing?)" or "cannot convert a string to a clr type System.Int32".
+
+**After:** "bad argument #2 'health' (int expected, got no value)", "... (int expected, got string)", "... (Enemy expected, got Tower)": the
+number of the argument, the name of the parameter, its type as C# code writes it, and what the script gave, with reflection, generated and
+Hardwire bindings alike. It is the form that a fraction for an `int` parameter already had. The position of the call is in front, as before.
+A number that does not fit its type keeps its text, and so do a value for a property or a field (`tower.Reload = "fast"`), an element inside
+a table that is converted, and a method with overloads ("function call doesn't match any overload of Pick"). A reference type or a
+`Nullable` still takes a missing argument as null.
+
+`script.Call` of nil is still an `ArgumentException`, as three tests and the remarks of `Script.Call` have it; its text now ends with
+": does the script define the function that you call, and did the script load?".
+
+**Affected:** scripts and tests that compare the text of these errors.
+
+## Async calls with a token and no arguments have overloads of their own
+
+**Before:** `closure.CallAsync(token)`, `script.CallAsync(function, token)` and `coroutine.ResumeAsync(token)` were calls of the overloads
+with `params DynValue[]` and `params object[]`. The compiler of the .NET SDK takes the first; the C# compilers of Unity 2021.3 to 6000.0
+(Roslyn up to 4.8) refuse the call as ambiguous, CS0121.
+
+**After:** three overloads that end with the token. Code compiled before still finds the methods it was compiled against.
+
+**Affected:** nobody has to change code; a game in Unity can drop the `new DynValue[0]` it had to pass.
 
 ## Weak tables
 

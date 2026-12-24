@@ -13,6 +13,7 @@ clones are named by repository and commit, not by a local path.
 | [PLAN.md](PLAN.md) | Ranked optimisation plan (Group A done, Group B in progress) |
 | [lua-csharp.md](lua-csharp.md), [lua-csharp-measured.md](lua-csharp-measured.md) | Lua-CSharp's design, unsafe inventory, measured comparison |
 | [lua-csharp-own-bench.md](lua-csharp-own-bench.md) | Lua-CSharp's own benchmark suite with the fork added (patch: [lua-csharp-own-bench.patch](lua-csharp-own-bench.patch)), the control-flow compile result, Lua-CSharp main against 0.5.8 |
+| [Rivals](../../src/DevTools/Research/Rivals/README.md) | Four Lua engines in C#, one program, 2026-12-24: MoonSharp, Lua-CSharp, Lunil and NovaSharp as IL2CPP code and on .NET 10: speed, garbage, size, correctness, and where a rival is faster |
 | [luau.md](luau.md), [jint.md](jint.md), [xlua.md](xlua.md) | Techniques from Luau, Jint, xLua and xlua-ng |
 | [other-managed.md](other-managed.md), [unityenhanced.md](unityenhanced.md) | WattleScript, SolarSharp, UniLua, NeoLua, moonsharp-unityenhanced |
 | [wattlescript-measured.md](wattlescript-measured.md) | WattleScript measured against the fork and Lua-CSharp, plus its history checkpoints |
@@ -40,6 +41,7 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-24-il2cpp-arm64.md](2026-12-24-il2cpp-arm64.md) | The test suite as IL2CPP code for ARM64 under an emulator: 2,001 tests passed, 6 failed, and why each of them did; what that does not say about a phone |
 | [2026-12-23-il2cpp-without-unity.md](2026-12-23-il2cpp-without-unity.md) | The package through Unity's own linker and il2cpp, without the engine: what stripping removes, the test suite, the debug server and the native stack as IL2CPP code, and the five faults this found |
 | [2026-12-24-clr-calls.md](2026-12-24-clr-calls.md) | What 85 kinds of call between Lua and C# cost per binding mode, in instructions and bytes, and what was removed: callbacks per indexer and operator, boxes, `DynValue`s |
+| [2026-12-24-string-scan.md](2026-12-24-string-scan.md) | Characters that IL2CPP code reads with one call each: where they were (the pattern of a match, numerals, the hash of a key that `next`, a metamethod or `math.random` asks for), what was cut, what is left and why `fixed` is not proposed |
 | [2026-12-24-host-calls.md](2026-12-24-host-calls.md) | What a call from C# into Lua costs, part by part, on IL2CPP, .NET and Mono: `typeof` is a lookup under a lock on IL2CPP, and why callgrind's counts for .NET were wrong |
 | [2026-12-24-vm-instructions.md](2026-12-24-vm-instructions.md) | Fewer and shorter VM instructions: the loop without a try block, errors without exceptions, fused table accesses and loops, several results without a tuple |
 | [2026-12-24-load-and-results.md](2026-12-24-load-and-results.md) | A cheaper stack check in `load` on Mono, constructor fields in one instruction, library functions with several results without a tuple |
@@ -57,6 +59,8 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-24-first-phone-build.md](2026-12-24-first-phone-build.md) | From nothing to a phone build in Unity by the README: what stopped a newcomer, what Unity blocks, and what only an editor can show |
 | [2026-12-24-planted-faults.md](2026-12-24-planted-faults.md) | 545 faults planted in the engine one at a time: what the tests noticed, the 78 holes and the tests that close them, three bugs, dead code |
 | [2026-12-24-algorithms.md](2026-12-24-algorithms.md) | The cost of each operation as its input doubles, against Lua 5.2: what was quadratic or one long instruction (holes in tables, keys built to collide, plain find and reverse on Mono), what was fixed, and the table designs that were tried |
+| [2026-12-24-register-vm-2.md](2026-12-24-register-vm-2.md) | All of Lua as register code against the stack VM (branch `spike/register-vm-2`): time, size, memory, and what a full move takes |
+| [2026-12-24-register-engine-plan.md](2026-12-24-register-engine-plan.md) | The plan for the register VM as the engine: six steps on top of struct code, what a host notices in each, where there is no way back |
 | [2026-12-24-struct-code.md](2026-12-24-struct-code.md) | Instructions as structs without references: half the memory per chunk, short collections, what each loop pays for it, and what the memory limit counts |
 | [2026-12-24-parser.md](2026-12-24-parser.md) | What a load costs per KB of source, by phase, in instructions and bytes, on .NET 8 and Mono against Lua 5.2; the lexer's share cut (a load on Mono: 5.5 to 3.6 times Lua's time), with the same dumps and errors for 53,934 whole and damaged sources |
 | [2026-12-24-lua-5.5.md](2026-12-24-lua-5.5.md) | Lua 5.5 as a choice per script: every difference from 5.2 with how and how large, integers in the eight bytes of the double, what a 5.2 script pays (measured), what the 5.5 mode costs today, NovaSharp and Lunil compared |

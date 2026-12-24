@@ -25,9 +25,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// Each script needs far more than the limit, in one way.
-		static void AssertStopped(string code, bool frees = true)
+		static void AssertStopped(string code, bool frees = true, bool stackCode = false)
 		{
 			Script s = Limited();
+
+			if (stackCode)
+				s.Options.RegisterVm = false;
+
 			DynValue r = s.DoString("return pcall(function() " + code + " end)");
 			Assert.IsFalse(r.Tuple[0].Boolean, code + " did not fail");
 			StringAssert.EndsWith("not enough memory", r.Tuple[1].String, code);
@@ -190,15 +194,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					named = load('return 1', '@' .. s)
 					f = function(m) error(m, 0) end
 					t = {} for i = 1, 100000 do t[i] = true end");
-				DynValue loop = s.LoadString("return pcall(function() for i = 1, 100000 do t[i] = " + maker.Value + " end end)");
+				// A caught message is "not enough memory" when it does not fit, and the loop goes on: 100 times, because
+				// each time measures all that the script holds.
+				DynValue loop = s.LoadString(@"
+					local caught = 0
+					return pcall(function()
+						for i = 1, 100000 do
+							t[i] = " + maker.Value + @"
+							if t[i] == 'not enough memory' then
+								caught = caught + 1
+								if caught == 100 then return t[i] end
+							end
+						end
+						return 'not stopped'
+					end)");
 				s.MemoryLimit = s.MeasureMemory() + MB;
-				DynValue r = s.Call(loop);
 
-				// A caught message is "not enough memory" when it does not fit, and the loop goes on.
-				if (r.Type == DataType.Tuple)
-					StringAssert.EndsWith("not enough memory", r.Tuple[1].String, maker.Key);
-				else
-					Assert.IsTrue(s.DoString("return t[100000] == 'not enough memory'").Boolean, maker.Key + " was not stopped");
+				StringAssert.EndsWith("not enough memory", s.Call(loop).Tuple[1].String, maker.Key);
 
 				Assert.Less(s.MeasureMemory(), s.MemoryLimit + s.MemoryLimit / 4, maker.Key);
 			}
@@ -399,10 +411,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// the values of an argument list wait on the stack while its next argument runs
 			AssertStopped(@"local t = {} held = t for i = 1, 1000 do t[i] = i + 0.5 end
 				local function v(...) return ... end
-				local function f(n) if n > 0 then v(v(table.unpack(t)), f(n - 1)) end end f(5000)");
+				local function f(n) if n > 0 then v(v(table.unpack(t)), f(n - 1)) end end f(5000)", stackCode: true); // register code keeps one value of the first call
 			AssertStopped(@"local s = ('x'):rep(10000)
 				local function v() end
-				local function f(n) if n > 0 then v(s:byte(1, -1), f(n - 1)) end end f(5000)");
+				local function f(n) if n > 0 then v(s:byte(1, -1), f(n - 1)) end end f(5000)", stackCode: true); // register code keeps one value of the first call
 		}
 
 		// The stacks of a Script grew and never shrank: after one deep recursion they alone took more than the limit,
@@ -546,6 +558,39 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return alive()").Number;
 			// 60 texts of 200 KB under a limit of 4 MB
 			Assert.Less(alive, 30);
+		}
+
+		// The same for the context that pcall of a C# function uses again: each coroutine has one, so a script held as many
+		// texts as it had coroutines. The second is a coroutine that is dead: nothing measures it and lets go of its contexts.
+		[Test]
+		public void MemoryLimit_AProtectedCallThatIsDoneKeepsNoText()
+		{
+			foreach (string body in new[]
+			{
+				"pcall(text:gmatch('y'))",
+				"local iterator = text:gmatch('y') pcall(coroutine.wrap(function() pcall(iterator) error('x', 0) end)) iterator = nil"
+			})
+			{
+				Script s = Limited();
+				var texts = new List<WeakReference>();
+				s.Globals["seen"] = DynValue.NewCallback((c, a) => { texts.Add(new WeakReference(a[0].String)); return DynValue.Void; });
+				s.Globals["alive"] = (Func<double>)(() => { s.MeasureMemory(); GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return texts.FindAll(t => t.IsAlive).Count; });
+				double alive = s.DoString(@"
+					keep = {}
+					for i = 1, 60 do
+						keep[i] = coroutine.create(function()
+							local text = ('x'):rep(100000) .. i
+							seen(text)
+							" + body + @"
+							text = nil
+							coroutine.yield()
+						end)
+						assert(coroutine.resume(keep[i]))
+					end
+					return alive()").Number;
+				// 60 texts of 200 KB under a limit of 4 MB
+				Assert.Less(alive, 10, body);
+			}
 		}
 
 		[Test]
@@ -790,6 +835,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				text.Append(statement);
 
 			Script s = new Script(CoreModules.Preset_Complete);
+			s.Options.RegisterVm = false; // the stack code alone
 			long before = s.MeasureMemory();
 			s.Globals["held"] = s.LoadString(text.ToString());
 			double measured = (double)(s.MeasureMemory() - before) / count - 2 * statement.Length;
@@ -811,8 +857,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertAbout(MegaString, "held = setmetatable({}, { " + big + " })");
 			AssertAbout(MegaString, "debug.getregistry().held = " + big);
 			AssertAbout(MegaString, "held = coroutine.create(function() local s = " + big + " coroutine.yield() return s end) coroutine.resume(held)");
-			// the 1,001 arguments of the yield, on the stack and in the buffer the coroutine keeps, and 7 KB for the rest
-			AssertAbout(2 * 1024 * 24 + 7000, "held = coroutine.create(function() coroutine.yield(('x'):byte(1), table.unpack(ones)) end) ones = {} for i = 1, 1000 do ones[i] = 0.5 end coroutine.resume(held) ones = nil");
+			// the 1,001 arguments of the yield, on the stack and in the buffer the coroutine keeps, and 8 KB for the rest, 1 KB more with register code
+			AssertAbout(2 * 1024 * 24 + 8500, "held = coroutine.create(function() coroutine.yield(('x'):byte(1), table.unpack(ones)) end) ones = {} for i = 1, 1000 do ones[i] = 0.5 end coroutine.resume(held) ones = nil");
 			AssertAbout(MegaString, "held = coroutine.create(function(...) coroutine.yield() return ... end) coroutine.resume(held, " + big + ", 1)");
 		}
 

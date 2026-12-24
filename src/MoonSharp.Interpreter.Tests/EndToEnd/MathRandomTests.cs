@@ -127,11 +127,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void MathRandom_ArgumentsAndResultsAreThoseOfLua52()
 		{
-			Assert.AreEqual("bad argument #1 to 'random' (interval is empty)|bad argument #1 to 'random' (interval is empty)"
-				+ "|bad argument #2 to 'random' (interval is empty)|bad argument #2 to 'random' (interval is empty)"
-				+ "|bad argument #2 to 'random' (interval is empty)|wrong number of arguments|0"
-				+ "|bad argument #1 to 'random' (number expected, got nil)|bad argument #1 to 'random' (number expected, got nil)"
-				+ "|bad argument #2 to 'random' (number expected, got nil)", Run(@"
+			Assert.AreEqual("bad argument #1 to 'math.random' (interval is empty)|bad argument #1 to 'math.random' (interval is empty)"
+				+ "|bad argument #2 to 'math.random' (interval is empty)|bad argument #2 to 'math.random' (interval is empty)"
+				+ "|bad argument #2 to 'math.random' (interval is empty)|wrong number of arguments|0"
+				+ "|bad argument #1 to 'math.random' (number expected, got nil)|bad argument #1 to 'math.random' (number expected, got nil)"
+				+ "|bad argument #2 to 'math.random' (number expected, got nil)", Run(@"
 				local function err(...) return (select(2, pcall(math.random, ...))) end
 				return table.concat({ err(0), err(0/0), err(2, 1), err(0/0, 1), err(1, 0/0), err(1, 2, 3), select('#', math.randomseed(1)),
 					err(nil), err(nil, 5), err(5, nil) }, '|')"));

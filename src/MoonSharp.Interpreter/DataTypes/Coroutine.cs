@@ -9,7 +9,7 @@ namespace MoonSharp.Interpreter
 	/// <summary>
 	/// A class representing a script coroutine
 	/// </summary>
-	public class Coroutine : RefIdObject, IScriptPrivateResource
+	public sealed class Coroutine : RefIdObject, IScriptPrivateResource
 	{
 		/// <summary>
 		/// Possible types of coroutine
@@ -160,18 +160,29 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		/// <param name="script">The script that resumes. A coroutine runs on the stacks of its own script: one
 		/// that another script was handed is refused, as a function of another script is.</param>
-		internal Execution.VM.LuaValue ResumeFromScript(Script script, DynValue[] args, Execution.VM.LuaValue single = default(Execution.VM.LuaValue))
+		/// <param name="canWait">Whether the script that resumes can wait for C# work with this coroutine. When it
+		/// cannot (it runs in a plain call of the host), a wait is an error in the coroutine, in the line that waits.</param>
+		internal Execution.VM.LuaValue ResumeFromScript(Script script, bool canWait, DynValue[] args, Execution.VM.LuaValue single = default(Execution.VM.LuaValue))
 		{
 			if (script != OwnerScript)
 				throw new ScriptRuntimeException("attempt to resume a coroutine owned by another script");
 
-			Execution.VM.LuaValue result = ResumeValue(State == CoroutineState.ForceSuspended ? DynValue.NoValues : args, single);
+			m_Processor.ResumerCannotWait = !canWait;
 
-			// A coroutine that waits for C# work is no busy loop: the request goes to the caller, which waits too.
-			while (result.Type == DataType.YieldRequest && Awaited == null)
-				result = ResumeValue(DynValue.NoValues);
+			try
+			{
+				Execution.VM.LuaValue result = ResumeValue(State == CoroutineState.ForceSuspended ? DynValue.NoValues : args, single);
 
-			return result;
+				// A coroutine that waits for C# work is no busy loop: the request goes to the caller, which waits too.
+				while (result.Type == DataType.YieldRequest && Awaited == null)
+					result = ResumeValue(DynValue.NoValues);
+
+				return result;
+			}
+			finally
+			{
+				m_Processor.ResumerCannotWait = false; // the host can: it sees Awaited
+			}
 		}
 
 		/// <summary>

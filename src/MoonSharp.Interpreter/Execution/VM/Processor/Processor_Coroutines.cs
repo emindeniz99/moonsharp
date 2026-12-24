@@ -130,6 +130,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		// The request of the C# work that this coroutine waits for, or null.
 		DynValue m_AwaitRequest;
+
+		// The script that resumed this coroutine runs where nobody can wait: see Coroutine.ResumeFromScript.
+		internal bool ResumerCannotWait;
+
+		/// <summary>Whether a wait for C# work can leave the code that runs here.</summary>
+		internal bool CanWait { get { return m_CanYield && !ResumerCannotWait; } }
 		// What the interrupt handler's count was when the host's outermost resume ended in a wait, and how many
 		// instructions were left until the handler's next call: none, or less, when steps of the compiler or of a memory
 		// measurement went over it, which count between two instructions. 0 executed for a wait inside coroutine.resume.
@@ -251,6 +257,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			// A stop does not unwind the frames. Closures that are left see the last values of their upvalues.
 			CloseUpvalues(0);
+
+			if (m_RegisterTop != 0)
+				ClearRegisters();
+
+			m_RegisterTop = 0;
 			m_ValueStack.ClearUsed();
 
 			// A C# function that is the body fails outside of any loop: nothing was kept, and its frame is still there.

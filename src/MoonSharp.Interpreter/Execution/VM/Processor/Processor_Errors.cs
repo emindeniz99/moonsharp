@@ -6,6 +6,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		private SourceRef GetCurrentSourceRef(int instructionPtr)
 		{
+			instructionPtr = StackAddress(instructionPtr);
+
 			if (m_RunningChunk != null && instructionPtr >= 0 && instructionPtr < m_RunningChunk.Count)
 			{
 				return m_RunningChunk.SourceOf(instructionPtr);
@@ -19,7 +21,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private SourceRef CallLocation(ref CallStackItem frame, int below)
 		{
-			return frame.CallingSourceRef ?? ReturnPoint(frame.ReturnAddress - 1, below).Source;
+			return frame.CallingSourceRef ?? ReturnPoint(StackAddress(frame.ReturnAddress - 1, below), below).Source;
 		}
 
 		/// <summary>
@@ -42,7 +44,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			Closure caller = m_ExecutionStack.Peek().Function;
 			ByteCode chunk = caller != null ? caller.Chunk : ChunkAt(1);
-			return chunk != null && returnAddress <= chunk.Count ? chunk.SourceOf(returnAddress - 1) : null;
+			return chunk != null && returnAddress <= chunk.Count ? chunk.SourceOf(StackAddress(returnAddress - 1)) : null;
 		}
 
 		/// <summary>
@@ -72,6 +74,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else
 				ip -= 1;
 
+			ip = StackAddress(ip);
 			ex.InstructionPtr = ip;
 
 			SourceRef sref = GetCurrentSourceRef(ip);

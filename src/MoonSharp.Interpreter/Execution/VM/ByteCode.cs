@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Threading;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
@@ -26,14 +27,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 		static readonly CodeInstruction[] s_NoCode = new CodeInstruction[0];
 		static readonly int[] s_NoSources = new int[0];
 
-		internal CodeInstruction[] Code = s_NoCode;
+		// The arrays that a load fills, before Seal makes copies of the exact length. They are kept for the next load of the
+		// process, which takes them: a load meanwhile, inside this one or on another thread, finds none. Longer ones go.
+		static CodeInstruction[] s_SpareCode;
+		static int[] s_SpareSources;
+		const int MaxSpare = 3500; // 126 KB and 14 KB
+
+		internal CodeInstruction[] Code = Interlocked.Exchange(ref s_SpareCode, null) ?? s_NoCode;
 		internal LuaValue[] Constants = new LuaValue[4];
 		internal FieldSite[] Fields = new FieldSite[4];
 		internal SymbolRef[] Symbols = new SymbolRef[4];
 		internal SymbolRef[][] SymbolLists = new SymbolRef[4][];
 		string[] m_Names = new string[4];
 		SourceRef[] m_Sources = new SourceRef[4];
-		int[] m_SourceOf = s_NoSources;
+		int[] m_SourceOf = Interlocked.Exchange(ref s_SpareSources, null) ?? s_NoSources;
 		int m_ConstantCount, m_FieldCount, m_SymbolCount, m_SymbolListCount, m_NameCount, m_SourceCount;
 
 		/// <summary>
@@ -58,9 +65,64 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal LoopTracker LoopTracker = new LoopTracker();
 
+		// The functions of the running load, for RegisterCompiler.CompileAll.
+		internal List<Tree.RegisterCandidate> RegisterCandidates = new List<Tree.RegisterCandidate>();
+		// The register code of the chunk's functions.
+		internal RegisterProto[] Registers = new RegisterProto[0];
+		int m_RegisterCount;
+		long m_RegisterBytes;
+
+		// Every chunk starts with the places where the stack code goes on in register code, also a chunk that has none:
+		// so these addresses mean nothing else in any chunk. The Nop before each is what "the instruction before the return
+		// address" finds (Processor.StackAddress).
+		internal const int RegisterReturns = 6;
+		// A call that register code makes returns here (RegResume), a tail call here (Ret), and a coroutine that yielded by
+		// itself goes on here (RegCont).
+		internal const int RegisterResume = 1, RegisterTailReturn = 3, RegisterContinue = 5;
+
+		void EmitRegisterReturns()
+		{
+			Reserve(RegisterReturns);
+			Emit(OpCode.Nop);
+			Emit(OpCode.RegResume);
+			Emit(OpCode.Nop);
+			Emit_Ret(1);
+			Emit(OpCode.Nop);
+			Emit(OpCode.RegCont);
+		}
+
+		/// <summary>
+		/// Gives the function whose Meta is at <paramref name="meta"/> its register code.
+		/// </summary>
+		internal void AddRegisterCode(int meta, RegisterProto code)
+		{
+			Append(ref Registers, ref m_RegisterCount, code);
+			m_RegisterBytes += code.Bytes;
+			Code[meta].FusedOpCode = OpCode.RegEnter;
+			Code[meta].NumVal3 = m_RegisterCount - 1;
+		}
+
+		/// <summary>
+		/// Ends what <see cref="Tree.RegisterCompiler.CompileAll"/> did.
+		/// </summary>
+		internal void SealRegisters()
+		{
+			RegisterCandidates = null;
+			Trim(ref Registers, m_RegisterCount);
+		}
+
+		/// <summary>
+		/// The register code of the function that starts at <paramref name="address"/>, or null.
+		/// </summary>
+		internal RegisterProto RegisterCodeAt(int address)
+		{
+			return Code[address].FusedOpCode == OpCode.RegEnter ? Registers[Code[address].NumVal3] : null;
+		}
+
 		public ByteCode(Script script)
 		{
 			Script = script;
+			EmitRegisterReturns();
 		}
 
 
@@ -117,7 +179,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 	#endif
 
 		/// <summary>
-		/// Ends a chunk: its instructions become code, fused from <paramref name="fuseFrom"/> on.
+		/// Ends a chunk: its instructions become code, fused from <paramref name="fuseFrom"/> on. With register code the
+		/// RegisterCompiler follows, and fuses the functions that stay stack code.
 		/// </summary>
 		internal void Seal(int fuseFrom)
 		{
@@ -132,8 +195,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 			Reserve(ref Code, Count + 1);
-			Trim(ref Code, Count + 1);
-			Trim(ref m_SourceOf, Count);
+			CopyOut(ref Code, Count + 1, ref s_SpareCode);
+			CopyOut(ref m_SourceOf, Count, ref s_SpareSources);
 			Trim(ref Constants, m_ConstantCount);
 			Trim(ref Fields, m_FieldCount);
 			Trim(ref Symbols, m_SymbolCount);
@@ -142,7 +205,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Trim(ref m_Sources, m_SourceCount);
 			Code[Count].OpCode = OpCode.Invalid; // where fusion stops looking
 
-			InstructionFusion.Fuse(this, fuseFrom);
+			if (RegisterCandidates.Count == 0)
+				InstructionFusion.Fuse(this, fuseFrom, Count);
 		}
 
 		int Emit(OpCode opcode, int numVal = 0, int numVal2 = 0, int numVal3 = 0, int slot = -1, int reference = -1)
@@ -362,6 +426,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 				Array.Resize(ref items, Math.Max(count, items.Length < 64 ? items.Length * 2 : items.Length + (items.Length >> 1)));
 		}
 
+		static void CopyOut<T>(ref T[] items, int count, ref T[] spare)
+		{
+			T[] filled = items;
+			items = new T[count];
+			Array.Copy(filled, items, count);
+
+			if (filled.Length <= MaxSpare)
+			{
+				Array.Clear(filled, 0, count);
+				Interlocked.Exchange(ref spare, filled);
+			}
+		}
+
 		// Nothing is added after a chunk is complete, and it can stay as long as the game: the copy is worth the room.
 		static void Trim<T>(ref T[] items, int count)
 		{
@@ -444,7 +521,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				return (long)MemoryMeter.InstructionBytes * Count + (long)MemoryMeter.ValueBytes * m_ConstantCount
 					+ (long)MemoryMeter.FieldSiteBytes * m_FieldCount + (long)MemoryMeter.SymbolBytes * (m_SymbolCount + m_SymbolListCount)
-					+ (long)MemoryMeter.SourceRefBytes * m_SourceCount + 8L * m_NameCount + m_StringBytes + MemoryMeter.ChunkBytes + 8L * Names.Count;
+					+ (long)MemoryMeter.SourceRefBytes * m_SourceCount + 8L * m_NameCount + m_RegisterBytes + m_StringBytes + MemoryMeter.ChunkBytes + 8L * Names.Count;
 			}
 		}
 
@@ -578,7 +655,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public void Emit_CloseBlock(RuntimeScopeBlock runtimeScopeBlock)
 		{
 			if (runtimeScopeBlock.HasToBeClosed)
-				Emit_Close(2 * runtimeScopeBlock.From + 1);
+				runtimeScopeBlock.CloseAddress = Emit_Close(2 * runtimeScopeBlock.From + 1);
 		}
 
 		public int Emit_Close(int fromKey)

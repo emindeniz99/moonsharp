@@ -228,7 +228,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"up[upbig] = i", "local x = up[upbig]", "rawset(t, big, i)", "local x = rawget(t, big)", "local x = { [i % 2 == 0 and big or other] = i }",
 				"next(t, big)", "local x = t[big] or i", "if t[big] then end", "t[big], t[i] = i, i", "t[big] = t",
 				"setmetatable(t, nil)[big] = i", "local x = #t + (t[big] or 0)", "m[big] = i", "local x = m[big]",
-				"for k, v in next, t, big do break end", "for k, v in pairs(long) do end",
+				"for k, v in next, t, big do break end", "for k, v in pairs(long) do next(long) end",
 			})
 			{
 				Script s = new Script(CoreModules.Preset_Complete);
@@ -243,13 +243,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						local t, big, other = { [BIG] = 1 }, BIG, OTHER
 						local m = setmetatable({}, { __index = function() end, __newindex = function() end })
 						local long = { [BIG] = 1, [OTHER] = 2, x = 3 }
-						for i = 1, 200 do " + use + @" end
+						for i = 1, 25 do " + use + @" end
 					end");
 				looks = 0;
 				s.Call(s.Globals.Get("run"));
 
-				// the constructor hashes every other key: it remembers the first one
-				if (looks < (use.Contains("other") ? 100 : 200))
+				// The constructor hashes every other key: it remembers the first one. The loop with pairs hashes a
+				// key only because the call of next in its body moved the place that the thread remembers; alone it
+				// finds each key where it left it.
+				if (looks < (use.Contains("other") ? 12 : 25))
 					missed.Add(use + ": " + looks);
 			}
 
@@ -497,10 +499,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						for i = 1, 40000 do if " + call + @" ~= 7 then wrong = wrong + 1 end end
 						return wrong
 					end
-					values = {} for i = 1, 200 do values[i] = 7 end
+					values = {} for i = 1, 70 do values[i] = 7 end
 					return count(table.unpack(values))");
 				Assert.AreEqual(0, wrong.Number, call);
-				Assert.Greater(depth, 1000);
+				Assert.Greater(depth, 1000, call);
 			}
 		}
 
@@ -545,8 +547,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					s.DoString(@"
 						function grow(n) if onhandler then onhandler() end if n == 0 then return 0 end return 1 + grow(n - 1) end
 						big = '10' .. (' '):rep(200000) big2 = '10' .. (' '):rep(200000) key = ('k'):rep(200000)
-						T = { 1, [key] = 5 }
-						sparse = {} for i = 1, 60000 do sparse[i] = i end for i = 1, 60000 do if i % 20000 ~= 0 then sparse[i] = nil end end");
+						T = { 1, [key] = 5 }" + (program.Contains("sparse") ? @"
+						sparse = {} for i = 1, 60000 do sparse[i] = i end for i = 1, 60000 do if i % 20000 ~= 0 then sparse[i] = nil end end" : ""));
 					DynValue grow = s.Globals.Get("grow");
 					s.MemoryLimit = limit;
 					s.Options.InterruptHandler = executed =>

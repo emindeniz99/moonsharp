@@ -275,6 +275,14 @@ namespace MoonSharp.Interpreter
 			return collected;
 		}
 
+		// Kept for the next load, with the room of its lists.
+		internal Tree.RegisterCompiler RegisterCompiler;
+
+		internal void AllowRegisters()
+		{
+			m_MainProcessor.AllowRegisters();
+		}
+
 		MemoryMeter Measure()
 		{
 			MemoryMeter meter = NewMeter();
@@ -439,7 +447,7 @@ namespace MoonSharp.Interpreter
 			MemoryLeft = bytes > left ? Math.Max(left, 0) : Math.Max(left, m_MemoryLimit / 4);
 
 			// A script that catches the error in a loop is measured every time, so the time counts.
-			m_MainProcessor.CountInstructions(meter.Steps);
+			m_MainProcessor.CountMeasurement(meter.Steps);
 
 			if (bytes > left)
 				throw CoreLib.StringLib.LongText.NotEnoughMemory();
@@ -1107,7 +1115,8 @@ namespace MoonSharp.Interpreter
 
 				if (metafunction == null)
 					throw new ArgumentException("a " + function.Type.ToLuaTypeString() + " value is not a function and has no __call metamethod"
-						+ (function.Type == DataType.Thread ? ", call Coroutine.Resume" : ""), "function");
+						+ (function.Type == DataType.Thread ? ", call Coroutine.Resume"
+							: function.Type == DataType.Nil || function.Type == DataType.Void ? ": does the script define the function that you call, and did the script load?" : ""), "function");
 
 				return this.CreateDynamicExecutionContext().Call(function, args);
 			}

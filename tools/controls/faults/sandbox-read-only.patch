@@ -2,7 +2,6 @@ Fault: a new string key goes into a read-only table, so a script can replace a l
 Test: unit ReadOnlyTableTests.ReadOnly_NewField
 
 diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
-index b3c08a83..b17f5c92 100644
 --- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
 +++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
 @@ -1464,7 +1464,6 @@ namespace MoonSharp.Interpreter

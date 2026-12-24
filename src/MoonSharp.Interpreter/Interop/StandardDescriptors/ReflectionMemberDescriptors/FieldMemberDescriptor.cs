@@ -44,6 +44,9 @@ namespace MoonSharp.Interpreter.Interop
 		object m_ConstValue = null;
 
 		Func<object, object> m_OptimizedGetter = null;
+		Func<Script, object, LuaValue> m_UnboxedGetter = null; // instead, for the types of CompiledAccess
+		Func<object, LuaValue, bool> m_UnboxedSetter = null;
+		Action<object, object> m_OptimizedSetter = null; // for the other types
 
 
 		/// <summary>
@@ -90,6 +93,7 @@ namespace MoonSharp.Interpreter.Interop
 			if (AccessMode == InteropAccessMode.Preoptimized)
 			{
 				this.OptimizeGetter();
+				this.OptimizeSetter();
 			}
 		}
 
@@ -102,14 +106,41 @@ namespace MoonSharp.Interpreter.Interop
 		/// <returns></returns>
 		public DynValue GetValue(Script script, object obj)
 		{
-			return ClrToScriptConversions.ObjectToDynValue(script, Read(obj));
+			LuaValue value;
+			return ReadUnboxed(script, obj, out value) ? CompiledAccess.NewDynValue(value) : ClrToScriptConversions.ObjectToDynValue(script, Read(obj));
 		}
 
 		bool IValueMemberDescriptor.TryGetLuaValue(Script script, object obj, out LuaValue value)
 		{
-			bool exact = GetType() == typeof(FieldMemberDescriptor);
-			value = exact ? ClrToScriptConversions.ObjectToLuaValue(script, Read(obj)) : LuaValue.Nil;
-			return exact;
+			value = LuaValue.Nil;
+
+			if (GetType() != typeof(FieldMemberDescriptor))
+				return false;
+
+			if (!ReadUnboxed(script, obj, out value))
+				value = ClrToScriptConversions.ObjectToLuaValue(script, Read(obj));
+
+			return true;
+		}
+
+		private bool ReadUnboxed(Script script, object obj, out LuaValue value)
+		{
+			value = LuaValue.Nil;
+
+			if (m_UnboxedGetter == null)
+			{
+				if (AccessMode != InteropAccessMode.LazyOptimized || m_OptimizedGetter != null || !CompiledAccess.IsUnboxed(FieldInfo.FieldType))
+					return false;
+
+				if (IsConst)
+					return false;
+
+				OptimizeGetter();
+			}
+
+			this.CheckAccess(MemberDescriptorAccess.CanRead, obj);
+			value = m_UnboxedGetter(script, obj);
+			return true;
 		}
 
 		private object Read(object obj)
@@ -136,7 +167,11 @@ namespace MoonSharp.Interpreter.Interop
 
 			using (PerformanceStatistics.StartGlobalStopwatch(PerformanceCounter.AdaptersCompilation))
 			{
-				if (IsStatic)
+				if (CompiledAccess.IsUnboxed(FieldInfo.FieldType))
+				{
+					Interlocked.Exchange(ref m_UnboxedGetter, CompiledAccess.CompileGetter(obj => Access(Expression.Convert(obj, FieldInfo.DeclaringType))));
+				}
+				else if (IsStatic)
 				{
 					var paramExp = Expression.Parameter(typeof(object), "dummy");
 					var propAccess = Expression.Field(null, FieldInfo);
@@ -156,6 +191,31 @@ namespace MoonSharp.Interpreter.Interop
 			}
 		}
 
+		private Expression Access(Expression instance)
+		{
+			return Expression.Field(IsStatic ? null : instance, FieldInfo);
+		}
+
+		internal void OptimizeSetter()
+		{
+			if (IsConst || IsReadonly)
+				return;
+
+			if (CompiledAccess.IsUnboxed(FieldInfo.FieldType))
+			{
+				OptimizeUnboxedSetter();
+				return;
+			}
+
+			using (PerformanceStatistics.StartGlobalStopwatch(PerformanceCounter.AdaptersCompilation))
+			{
+				var obj = Expression.Parameter(typeof(object), "obj");
+				var val = Expression.Parameter(typeof(object), "val");
+				var store = Expression.Assign(Access(CompiledAccess.Instance(obj, FieldInfo.DeclaringType)), Expression.Convert(val, FieldInfo.FieldType));
+				Interlocked.Exchange(ref m_OptimizedSetter, Expression.Lambda<Action<object, object>>(store, obj, val).Compile());
+			}
+		}
+
 		/// <summary>
 		/// Sets the value of the property
 		/// </summary>
@@ -165,7 +225,9 @@ namespace MoonSharp.Interpreter.Interop
 		public void SetValue(Script script, object obj, DynValue v)
 		{
 			CheckWrite(obj);
-			Write(obj, ScriptToClrConversions.DynValueToObjectOfType(v, this.FieldInfo.FieldType, null, false), v.Type);
+
+			if (!WriteUnboxed(obj, v.ToLuaValue()))
+				Write(obj, ScriptToClrConversions.DynValueToObjectOfType(v, this.FieldInfo.FieldType, null, false), v.Type);
 		}
 
 		bool IValueMemberDescriptor.TrySetLuaValue(Script script, object obj, LuaValue v)
@@ -174,8 +236,31 @@ namespace MoonSharp.Interpreter.Interop
 				return false;
 
 			CheckWrite(obj);
-			Write(obj, ScriptToClrConversions.LuaValueToObjectOfType(v, this.FieldInfo.FieldType), v.Type);
+
+			if (!WriteUnboxed(obj, v))
+				Write(obj, ScriptToClrConversions.LuaValueToObjectOfType(v, this.FieldInfo.FieldType), v.Type);
+
 			return true;
+		}
+
+		private bool WriteUnboxed(object obj, LuaValue v)
+		{
+			if (m_UnboxedSetter == null)
+			{
+				if (AccessMode != InteropAccessMode.LazyOptimized || !CompiledAccess.IsUnboxed(FieldInfo.FieldType))
+					return false;
+
+				OptimizeUnboxedSetter();
+			}
+
+			return m_UnboxedSetter(obj, v);
+		}
+
+		private void OptimizeUnboxedSetter()
+		{
+			using (PerformanceStatistics.StartGlobalStopwatch(PerformanceCounter.AdaptersCompilation))
+				Interlocked.Exchange(ref m_UnboxedSetter, CompiledAccess.CompileSetter(FieldInfo.FieldType,
+					(obj, x) => Expression.Assign(Access(CompiledAccess.Instance(obj, FieldInfo.DeclaringType)), x)));
 		}
 
 		private void CheckWrite(object obj)
@@ -193,7 +278,14 @@ namespace MoonSharp.Interpreter.Interop
 				if (value is double)
 					value = NumericConversions.DoubleToType(FieldInfo.FieldType, (double)value);
 
-				FieldInfo.SetValue(IsStatic ? null : obj, value);
+				if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedSetter == null && !CompiledAccess.IsUnboxed(FieldInfo.FieldType))
+					OptimizeSetter();
+
+				// Reflection also takes a value that it can widen to the type, which a custom converter can give.
+				if (m_OptimizedSetter != null && Framework.Do.IsInstanceOfType(FieldInfo.FieldType, value))
+					m_OptimizedSetter(obj, value);
+				else
+					FieldInfo.SetValue(IsStatic ? null : obj, value);
 			}
 			catch (ArgumentException)
 			{
@@ -228,8 +320,11 @@ namespace MoonSharp.Interpreter.Interop
 
 		void IOptimizableDescriptor.Optimize()
 		{
-			if (m_OptimizedGetter == null)
-				this.OptimizeGetter();
+			if (AccessMode == InteropAccessMode.Reflection)
+				return;
+
+			this.OptimizeGetter();
+			this.OptimizeSetter();
 		}
 
 		/// <summary>

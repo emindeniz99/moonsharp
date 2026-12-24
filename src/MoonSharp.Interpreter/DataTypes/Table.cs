@@ -528,13 +528,47 @@ namespace MoonSharp.Interpreter
 
 		#region Hash part
 
+		// String.GetHashCode has a seed that is new in each process only where the core library is
+		// System.Private.CoreLib (.NET 5 and later, NativeAOT). Mono's is the same in every process (6.8:
+		// Marvin with a seed written in mscorlib) and the .NET Framework's has none, so a script can hold
+		// strings with one hash, worked out elsewhere, and every store of such a key walks all the others.
+		// There the table hashes strings itself, with Marvin's mixing and its own seed.
+		static readonly bool s_OwnStringHash = typeof(object).Assembly.GetName().Name != "System.Private.CoreLib";
+
 		static int HashString(string s)
 		{
-			// the same value as DynValue.GetHashCode() for a string
-			return (((int)DataType.String) << 27) ^ s.GetHashCode();
+			if (!s_OwnStringHash)
+				return (((int)DataType.String) << 27) ^ s.GetHashCode();
+
+			uint p0 = (uint)s_NumberSeed, p1 = (uint)(s_NumberSeed >> 32);
+			int last = s.Length - 1, i = 0;
+
+			for (; i < last; i += 2)
+			{
+				p0 += s[i] | (uint)s[i + 1] << 16;
+				Mix(ref p0, ref p1);
+			}
+
+			p0 += (i == last) ? 0x800000u | s[i] : 0x80u;
+			Mix(ref p0, ref p1);
+			Mix(ref p0, ref p1);
+			return (int)(p0 ^ p1);
 		}
 
-		// Chosen when the process starts. The bucket of a number depends on them, so a script cannot work out
+		// Marvin's block (github.com/dotnet/runtime, Marvin.cs, MIT licence): eight operations for two
+		// characters.
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		static void Mix(ref uint p0, ref uint p1)
+		{
+			p1 ^= p0;
+			p0 = (p0 << 20 | p0 >> 12) + p1;
+			p1 = (p1 << 9 | p1 >> 23) ^ p0;
+			p0 = (p0 << 27 | p0 >> 5) + p1;
+			p1 = p1 << 19 | p1 >> 13;
+		}
+
+		// Chosen when the process starts. The bucket of a number depends on them (and the hash of a string,
+		// where the table makes it), so a script cannot work out
 		// numbers that all share one bucket, which makes every store walk all the others. They do not
 		// show in the order of pairs, which is the order of insertion. The multiplier keeps the high half
 		// of 2^32 / phi, which spreads consecutive integers evenly.

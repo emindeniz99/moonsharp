@@ -1226,7 +1226,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (toString == null || toString.IsNil())
 				{
-					m_ValueStack.Push(LuaValue.FromString(value.ToDynValue().ToPrintString()));
+					string printed = value.ToDynValue().ToPrintString();
+					NewString(printed.Length);
+					m_ValueStack.Push(LuaValue.FromString(printed));
 					return instructionPtr;
 				}
 
@@ -1236,6 +1238,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			long length = 0;
+			bool isNew = parts > 1 || m_ValueStack.Peek().Type != DataType.String; // `{s}` is s
 
 			for (int below = parts - 1; below >= 0; below--)
 			{
@@ -1249,9 +1252,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				length += text.Length;
 			}
 
+			if (isNew)
+				NewString((int)Math.Min(length, int.MaxValue));
+
 			if (parts > 1)
 			{
-				NewString((int)Math.Min(length, int.MaxValue));
 				string[] texts = new string[parts];
 
 				for (int k = 0; k < parts; k++)

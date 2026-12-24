@@ -119,14 +119,97 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.EndsWith("Use one Script for each thread, or a lock", error.Message);
 		}
 
-		// What .NET prints for an exception that nothing catches.
+		static Exception Caught(Script script, string code)
+		{
+			try
+			{
+				script.DoString(code, null, "main.lua");
+				return null;
+			}
+			catch (Exception e)
+			{
+				return e;
+			}
+		}
+
+		// The first lines of what .NET prints for an exception that nothing catches, and Unity below the message.
+		static void HasTrace(string[] lines, string trace)
+		{
+			StringAssert.StartsWith(string.Join("\n", lines) + "\n", trace);
+		}
+
+		[Test]
+		public void FirstError_StackTraceHasTheCallsOfTheScript()
+		{
+			Exception error = Caught(new Script(), @"local t = {}
+				function t.go(n) error('no') end
+				local function f(n)
+					t.go(n)
+				end
+				table.sort({ 2, 1 }, function() f(1) end)");
+
+			Assert.AreEqual("no", error.Message);
+			HasTrace(new string[] {
+				"  at error ()",
+				"  at t.go () (at main.lua:2)",
+				"  at f () (at main.lua:4)",
+				"  at <main.lua:6> () (at main.lua:6)",
+				"  at sort ()",
+				"  at main chunk () (at main.lua:6)" }, error.StackTrace);
+			StringAssert.Contains("Processor", error.StackTrace); // the calls of C# follow
+		}
+
 		[Test]
 		public void FirstError_TextOfTheExceptionHasThePosition()
 		{
-			var error = Assert.Throws<ScriptRuntimeException>(() => new Script().DoString("local t\nprint(t.x)", null, "main"));
+			string text = Caught(new Script(), "local t\nprint(t.x)").ToString();
 
-			Assert.AreEqual("attempt to index local 't' (a nil value)", error.Message);
-			StringAssert.StartsWith("MoonSharp.Interpreter.ScriptRuntimeException: main:(2,5-10): attempt to index local 't' (a nil value)", error.ToString());
+			StringAssert.StartsWith("MoonSharp.Interpreter.ScriptRuntimeException: main.lua:(2,5-10): attempt to index local 't' (a nil value)", text);
+			Assert.AreEqual(2, text.Split(new string[] { "  at main chunk () (at main.lua:2)\n" }, StringSplitOptions.None).Length, text);
+		}
+
+		[Test]
+		public void FirstError_StackTraceOfASyntaxErrorStartsAtTheError()
+		{
+			HasTrace(new string[] { "  at main chunk () (at main.lua:2)" }, Caught(new Script(), "local x\nlocal = 1").StackTrace);
+
+			Script s = new Script();
+			s.Globals["compile"] = (Action)(() => s.LoadString("\n\nlocal = 1", null, "util.lua"));
+			HasTrace(new string[] { "  at main chunk () (at util.lua:3)" }, Caught(s, "compile()").StackTrace);
+		}
+
+		[Test]
+		public void FirstError_StackTraceOfADeepRecursionIsShort()
+		{
+			string trace = Caught(new Script(), "local function f(n) return 1 + f(n + 1) end\nf(1)").StackTrace;
+
+			StringAssert.Contains(" more\n", trace);
+			StringAssert.Contains("  at main chunk () (at main.lua:2)\n", trace);
+			Assert.IsTrue(trace.Length < 20000, trace.Length.ToString());
+		}
+
+		[Test]
+		public void FirstError_ExceptionThatWasNotThrownHasNoStackTrace()
+		{
+			var error = new ScriptRuntimeException("never thrown");
+
+			Assert.IsNull(error.StackTrace);
+			Assert.AreEqual("MoonSharp.Interpreter.ScriptRuntimeException: never thrown", error.ToString());
+		}
+
+		// The exception of a C# function reaches the host as it is, with the calls of the script in its Data.
+		[Test]
+		public void FirstError_ExceptionOfTheHostKnowsTheScript()
+		{
+			var thrown = new InvalidOperationException("db down");
+			Script s = new Script();
+			s.Globals["query"] = DynValue.NewCallback((context, args) => { throw thrown; }, "query");
+
+			Exception caught = Caught(s, "local function load_all()\n  query()\nend\ntable.sort({ 2, 1 }, function() load_all() end)");
+
+			Assert.IsTrue(ReferenceEquals(thrown, caught));
+			Assert.AreEqual("  at query ()\n  at load_all () (at main.lua:2)\n  at <main.lua:4> () (at main.lua:4)\n  at sort ()\n  at main chunk () (at main.lua:4)\n",
+				caught.Data[InterpreterException.ScriptStackTraceKey]);
 		}
 	}
 }

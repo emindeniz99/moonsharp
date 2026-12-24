@@ -100,7 +100,7 @@ namespace Fz
 			if (d != null) return "{" + string.Join(";", d.Keys.Cast<object>().Select(k => S(k, depth + 1) + ":" + S(d[k], depth + 1)).OrderBy(x => x, StringComparer.Ordinal).ToArray()) + "}";
 			var l = o as IList;
 			if (l != null) return N(t) + "[" + string.Join(";", l.Cast<object>().Select(x => S(x, depth + 1)).ToArray()) + "]";
-			if (t.Namespace != "Fz" && t != typeof(SPair)) return "<" + N(t) + ">";
+			if (t.Namespace != "Fz" && t.Namespace != "Calls" && t != typeof(SPair)) return "<" + N(t) + ">";
 			var sb = new StringBuilder(t.Name).Append('{');
 			for (Type b = t; b != null && b != typeof(object) && b != typeof(ValueType); b = b.BaseType)
 				foreach (FieldInfo f in b.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly).OrderBy(x => x.Name, StringComparer.Ordinal))

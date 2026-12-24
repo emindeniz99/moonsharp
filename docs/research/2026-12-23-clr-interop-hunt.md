@@ -114,3 +114,33 @@ More owner questions, all decided as before by the present rules:
 Left as they are: Hardwire does not compile types with `[Obsolete("...", true)]` members. An extension method that no script
 has used yet is "cannot access field" in an assignment, and "cannot be assigned to" afterwards. Mono's reflection does not
 give back a nullable `ref` or `out` argument of a constructor; generated code does.
+
+## Third hunt: calls without boxes
+
+Measured on 2026-12-24 on the batch with the compiled calls and the shared indexer arguments [C]
+(ROADMAP, "Done"): the same tool with `Calls.cs` and `calls.py`, against the tree before those changes (`8d448b7`)
+as a second answer, and every public type of the base class library registered in each mode, with its values
+compared.
+
+Indexers, conversions and operators that run scripts which use them again gave the same results as before, four levels
+deep, with errors and coroutines at each level. So did objects that keep or change their arguments, arrays, custom
+converters, operators on two types, and exceptions from members. What was found is next to the calls:
+
+| Harm | What happened |
+|---|---|
+| Wrong call | `o[f()]` passed the first result of `f` to an indexer with several indices, `o[f()] = v` all of them. Results that stay on the value stack had brought it, not the calls |
+| Type cannot be registered | Under `Preoptimized`: types with a pointer property, a nested ref struct with a constructor and, on Mono, `string` and `Console` (`__arglist`) |
+| Build of the application fails | Source generator: an operator that both operand types declare |
+
+Left as they are, with the owner to decide where it matters:
+
+11. **`new StandardUserDataDescriptor(type, mode)` as the first use of MoonSharp fails** with a `NullReferenceException`
+    when the type has public nested types: `UserData` sets the registration policy, and nothing has touched it yet.
+12. **A custom converter that gives another numeric type than the one asked for** (an `int` for a `long`) works under
+    `Reflection`, which widens it, and is an `InvalidCastException` in compiled and generated calls.
+13. **Hardwire writes an operator that both operand types declare**, which C# refuses.
+14. **A member with a function pointer** (`delegate*`) still stops the registration of its type under `Preoptimized`.
+15. **`F()` wins over `F(int)` when a script passes too many arguments.** With both, `o:F(1, 2)` calls `F()` and drops the
+    1 too, because an exact match of no arguments weighs more than a number as `int`. `F(string)` wins over `F()`. Since
+    `double` beats `decimal`, `F(decimal)` loses to `F()` as well. Counting the dropped arguments first would be better,
+    but it changes calls that work today.

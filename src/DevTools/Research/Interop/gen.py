@@ -133,7 +133,7 @@ def make(ci):
             L.append('%spublic %s%s%s %s%s;' % ('[ThreadStatic] ' if mod == 'static ' else '', hide, mod, t, nm, '' if c.struct and not s else ' = ' + cs(t))); c.m.append(('p', nm, s, t))
     c.iface = False; c.ix = []; c.iter = False; c.ev = False; c.ops = []
     if R.random() < .5:
-        for ks in {tuple(R.choice(['int', 'string', 'EI', 'double', 'KA', 'object', 'long']) for _ in range(R.choice([1, 1, 2]))) for _ in range(R.choice([1, 2]))}:
+        for ks in sorted({tuple(R.choice(['int', 'string', 'EI', 'double', 'KA', 'object', 'long']) for _ in range(R.choice([1, 1, 2]))) for _ in range(R.choice([1, 2]))}):
             t = R.choice(['int', 'string', 'SP', 'object', 'double?'])
             L.append('public %s%s this[%s] { get { G.Log("%s.get", %s); return %s; } set { G.Log("%s.set", %s, value); } }' % (hide, t, ', '.join('%s k%d' % (k, j) for j, k in enumerate(ks)), c.n, ', '.join('k%d' % j for j in range(len(ks))), cs(t), c.n, ', '.join('k%d' % j for j in range(len(ks)))))
             c.ix.append((ks, t))

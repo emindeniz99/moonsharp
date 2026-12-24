@@ -16,6 +16,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	{
 		static void Check(Action<Type> register)
 		{
+			// Elsewhere the delegates that MoonSharp makes itself are checked too.
+			if (Script.GlobalOptions.Platform.IsRunningOnAOT())
+				GeneratedUserData.RegisterDelegateTypes();
+
 			using (new RegistrySnapshot(NumberTargets.Types))
 			{
 				foreach (Type t in NumberTargets.Types)

@@ -22,10 +22,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			Token until = CheckTokenType(lcontext, TokenType.Until);
 
-			var outerUntilBlock = lcontext.Scope.UntilBlock;
-			lcontext.Scope.UntilBlock = block;
+			lcontext.Scope.UntilBlocks.Add(block);
 			m_Condition = Expression.Expr(lcontext);
-			lcontext.Scope.UntilBlock = outerUntilBlock;
+			lcontext.Scope.UntilBlocks.Remove(block);
 
 			m_Until = until.GetSourceRefUpTo(lcontext.Lexer.Current);
 

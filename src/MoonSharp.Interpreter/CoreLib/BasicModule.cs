@@ -290,6 +290,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			else
 			{
 				DynValue ee;
+				long bb = executionContext.Lua55 ? Lua55.Library55.Integer(args, 1, "tonumber") : (int)b.Number;
 
 				if (args[0].Type != DataType.Number)
 					ee = args.AsType(0, "tonumber", DataType.String, false);
@@ -298,12 +299,10 @@ namespace MoonSharp.Interpreter.CoreLib
 				else
 					ee = DynValue.NewString(NumberFormatting.ToShortestString(args[0].Number));
 
-				int bb = Interop.Converters.NumericConversions.TruncateToInt32(b.Number);
-
 				if (bb < 2 || bb > 36)
 					throw new ScriptRuntimeException("bad argument #2 to 'tonumber' (base out of range)");
 
-				return StringToNumberInBase(executionContext, ee.String, bb);
+				return StringToNumberInBase(executionContext, ee.String, (int)bb);
 			}
 		}
 

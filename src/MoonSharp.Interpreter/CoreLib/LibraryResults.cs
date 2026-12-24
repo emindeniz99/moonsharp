@@ -149,7 +149,8 @@ namespace MoonSharp.Interpreter.CoreLib
 				case DataType.Number: return DynValue.NewNumber(value.Number);
 				case LuaValue.IntegerType: return DynValue.NewInteger(value.Integer);
 				case DataType.Boolean: return DynValue.NewBoolean(value.Number != 0);
-				default: return DynValue.NewString(value.String);
+				case DataType.String: return DynValue.NewString(value.String);
+				default: return value.ToDynValue();
 			}
 		}
 	}

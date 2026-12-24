@@ -451,7 +451,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (by == 0)
 					return Raise(new ScriptRuntimeException("'for' step is zero"));
 
-				run = by > 0 ? start <= to : to <= start;
+				run = !(by > 0 ? to < start : start < to); // as in Lua, NaN does not skip the loop
 				limit.SetNumber(to);
 				step.SetNumber(by);
 				init.SetNumber(start);

@@ -179,8 +179,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		internal static DynValue Find(ScriptExecutionContext executionContext, CallbackArguments args, bool find)
 		{
 			string name = find ? "find" : "match";
-			string s = CheckString(args, 0, name);
-			string p = CheckString(args, 1, name);
+			string s = CheckString(executionContext, args, 0, name);
+			string p = CheckString(executionContext, args, 1, name);
 			int ls = s.Length;
 
 			int init = OptInt(executionContext, args, 2, name, 1);
@@ -244,6 +244,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return DynValue.Nil;
 		}
 
+		const int NoLast = -2;
+
 		// The iterator's state lives in its delegate, not in CallbackFunction.AdditionalData: a call through
 		// pcall or another C# function runs with that function's execution context.
 		sealed class GMatchState
@@ -251,10 +253,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			public string Src;
 			public string Pat;
 			public int Pos;
-
-			// Lua 5.4: the end of the last match, where a match cannot end again ("a b" with " *" matches
-			// before 'a', the space, and at the end: not the empty string after the space). -2 in Lua 5.2.
-			public int LastMatch = -2;
+			// The end of the last match: Lua 5.4 and later give no empty match there. NoLast in Lua 5.2.
+			public int Last;
 
 			public DynValue Step(ScriptExecutionContext executionContext, CallbackArguments args)
 			{
@@ -266,12 +266,13 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					ms.m_Depth = MaxCalls;
 					int e = ms.Match(src, 0);
 
-					if (e >= 0 && e != LastMatch)
+					if (e >= 0 && e != Last)
 					{
-						if (LastMatch != -2)
-							Pos = LastMatch = e;
-						else
-							Pos = (e == src) ? e + 1 : e; // an empty match moves on by one position
+						// An empty match moves on by one position.
+						Pos = (e == src && Last == NoLast) ? e + 1 : e;
+
+						if (Last != NoLast)
+							Last = e;
 
 						DynValue result = ms.GetCaptures(executionContext, src, e);
 						ms.Release();
@@ -286,18 +287,19 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 		internal static DynValue GMatch(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			string s = CheckString(args, 0, "gmatch");
-			string p = CheckString(args, 1, "gmatch");
-			int start = 0;
+			string s = CheckString(executionContext, args, 0, "gmatch");
+			string p = CheckString(executionContext, args, 1, "gmatch");
+			int start = 0, last = NoLast;
 
 			// Lua 5.4 added the position to start at.
 			if (executionContext != null && executionContext.Lua55)
 			{
 				int init = OptInt(executionContext, args, 2, "gmatch", 1);
-				start = init > 0 ? Math.Min(init - 1, s.Length + 1) : init == 0 || -init > s.Length ? 0 : s.Length + init;
+				last = -1;
+				start = init > 0 ? Math.Min(init - 1, s.Length + 1) : init == 0 || init < -s.Length ? 0 : s.Length + init;
 			}
 
-			var state = new GMatchState { Src = s, Pat = p, Pos = start, LastMatch = executionContext != null && executionContext.Lua55 ? -1 : -2 };
+			var state = new GMatchState { Src = s, Pat = p, Pos = start, Last = last };
 			return CallbackFunction.NewInternal(state.Step, "gmatch");
 		}
 
@@ -325,8 +327,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 		internal static DynValue GSub(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			string src = CheckString(args, 0, "gsub");
-			string p = CheckString(args, 1, "gsub");
+			string src = CheckString(executionContext, args, 0, "gsub");
+			string p = CheckString(executionContext, args, 1, "gsub");
 			DataType replType = args.TypeAt(2);
 			int maxN = OptInt(executionContext, args, 3, "gsub", src.Length + 1);
 
@@ -343,7 +345,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			{
 				case DataType.Number:
 				case DataType.String:
-					replString = CheckString(args, 2, "gsub");
+					replString = CheckString(executionContext, args, 2, "gsub");
 					break;
 				case DataType.Table:
 				case DataType.Function:
@@ -359,8 +361,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			bool anchor = p.Length > 0 && p[0] == '^';
 			int pstart = anchor ? 1 : 0;
 			int s = 0, n = 0;
-			bool lua55 = executionContext != null && executionContext.Lua55;
-			int lastMatch = -2;
+			// The end of the last match, where Lua 5.4 and later take no empty one; NoLast in Lua 5.2.
+			int last = executionContext != null && executionContext.Lua55 ? -1 : NoLast;
 			// src[copied..s) has not been written to the buffer yet: text between matches is copied in
 			// one piece, and a subject without matches is returned as it is.
 			int copied = 0;
@@ -370,10 +372,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				ms.m_Level = 0;
 				ms.m_Depth = MaxCalls;
 				int e = ms.Match(s, pstart);
+				bool matched = e >= 0 && e != last;
 
-				// Lua 5.4: a match cannot end where the last one did (see GMatchState.LastMatch); the position
-				// then moves on as after no match, since that end is never after it.
-				if (e >= 0 && e != lastMatch)
+				if (matched)
 				{
 					n++;
 					b.Append(src, copied, s - copied);
@@ -396,23 +397,11 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 					ms.Step((b.Length - before) >> 4);
 					LongText.CheckLength(b.Length);
-
-					if (lua55)
-					{
-						lastMatch = e;
-
-						// An empty match: the next one is looked for from the same place.
-						if (e == s)
-						{
-							if (anchor)
-								break;
-
-							continue;
-						}
-					}
 				}
 
-				if (e > s)
+				if (last != NoLast && matched)
+					s = last = e;
+				else if (e > s && last == NoLast)
 					s = e;
 				else if (s < ms.m_SrcEnd)
 					s++;
@@ -444,9 +433,14 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		}
 
 		// Strings and numbers are read without creating a DynValue; anything else converts or fails as before.
-		internal static string CheckString(CallbackArguments args, int arg, string name)
+		internal static string CheckString(ScriptExecutionContext executionContext, CallbackArguments args, int arg, string name)
 		{
 			LuaValue v = args.GetLuaValue(arg);
+
+			// "2.0", which is "2" in Lua 5.2
+			if (v.Type == DataType.Number && executionContext != null && executionContext.Lua55)
+				return NumberFormatting.ToLua55String(v.Number);
+
 			return v.Type == DataType.String ? (string)v.Object : args.AsType(arg, name, DataType.String).String;
 		}
 

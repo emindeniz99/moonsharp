@@ -130,6 +130,26 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 		/// <summary>
+		/// a &lt; b as the operator gives it, for values that are not two floats or two strings.
+		/// </summary>
+		internal static bool LessThanOther(ScriptExecutionContext context, LuaValue a, LuaValue b)
+		{
+			// Integers, among themselves or with floats.
+			if (Processor.IsNumber(a.Type) && Processor.IsNumber(b.Type))
+				return Processor.NumberLess(ref a, ref b);
+
+			LuaValue meta = context.GetLessThanMetamethod(a, b);
+
+			if (meta.Type == DataType.Nil)
+				throw ScriptRuntimeException.CompareInvalidType(a.ToDynValue(), b.ToDynValue()).WithoutLuaPosition();
+
+			if (meta.Type == DataType.Function)
+				return context.CallFunction(meta.Function, 2, a, b).ToScalar().CastToBool();
+
+			return context.Call(meta.ToDynValue(), a.ToDynValue(), b.ToDynValue()).CastToBool();
+		}
+
+		/// <summary>
 		/// Lua 5.2's auxsort (ltablib.c): the same comparisons in the same order, on the table itself, so equal
 		/// elements end in the same order and a comparator sees the same calls.
 		/// </summary>
@@ -166,19 +186,7 @@ namespace MoonSharp.Interpreter.CoreLib
 						return string.CompareOrdinal(x, y) < 0;
 					}
 
-					// Integers, among themselves or with floats.
-					if (Processor.IsNumber(a.Type) && Processor.IsNumber(b.Type))
-						return Processor.NumberLess(ref a, ref b);
-
-					LuaValue meta = Context.GetLessThanMetamethod(a, b);
-
-					if (meta.Type == DataType.Nil)
-						throw ScriptRuntimeException.CompareInvalidType(a.ToDynValue(), b.ToDynValue()).WithoutLuaPosition();
-
-					if (meta.Type == DataType.Function)
-						return Context.CallFunction(meta.Function, 2, a, b).ToScalar().CastToBool();
-
-					lt = meta.ToDynValue();
+					return LessThanOther(Context, a, b);
 				}
 				else if (lt.Type == DataType.Function)
 					return Context.CallFunction(lt.Function, 2, a, b).ToScalar().CastToBool();
@@ -356,7 +364,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue vend = args.AsType(3, "concat", DataType.Number, true);
 
 			Table list = vlist.Table;
-			string sep = vsep.IsNil() ? "" : vsep.String;
+			string sep = vsep.IsNil() ? "" : StringLib.LuaPatterns.CheckString(executionContext, args, 1, "concat");
 			int start = vstart.IsNil() ? 1 : Bit32Module.ToInt(vstart.Number);
 			int end = vend.IsNil() ? GetTableLength(executionContext, vlist) : Bit32Module.ToInt(vend.Number);
 

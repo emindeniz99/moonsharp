@@ -333,5 +333,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_ErrorsIn__closeUnderXpcall()
+		{
+			Check(new string[]
+			{
+				@"local s = """" local function C(n, how) return setmetatable({}, {__close = function(_, e) s = s .. n .. "":"" .. tostring(e) .. "" "" if how then error(how, 0) end end}) end local ok, m = xpcall(function() local a <close> = C(""a"") local b <close> = C(""b"", ""two"") error(""one"", 0) end, function(m) return ""<"" .. m .. "">"" end) return s, ok, m",
+				@"b:<one> a:<two>  false <two>",
+				@"local function C(how) return setmetatable({}, {__close = function() error(how, 0) end}) end return xpcall(function() local a <close> = C(""3"") local b <close> = C(""2"") local c <close> = C(""1"") error(""0"", 0) end, function(m) return ""<"" .. m .. "">"" end)",
+				@"false <3>",
+			});
+		}
+
+		[Test]
+		public void Lua55_ClosingAfterARefusedResume()
+		{
+			Check(new string[]
+			{
+				@"local co = coroutine.create(function() return 1 end) coroutine.resume(co) coroutine.resume(co) return coroutine.close(co)",
+				@"true",
+				@"local co = coroutine.create(function() error(""x"", 0) end) coroutine.resume(co) coroutine.resume(co) local a, b = coroutine.close(co) coroutine.resume(co) return a, b, coroutine.close(co)",
+				@"false x true",
+				@"local co co = coroutine.wrap(function() return 1 end) co() local ok = pcall(co) local co2 = coroutine.create(function() coroutine.yield() end) coroutine.resume(co2) coroutine.close(co2) coroutine.resume(co2) return ok, coroutine.close(co2)",
+				@"false true",
+			});
+		}
+
 	}
 }

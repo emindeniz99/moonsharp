@@ -541,5 +541,95 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_ValuesThatAreNoNumbersInMaxAndMin()
+		{
+			Check(new string[]
+			{
+				@"return type(math.max({})), type(math.min(print)), math.max(true), select(""#"", pcall(math.max, {}))",
+				@"table function true 2",
+				@"local t = setmetatable({}, {__lt = function(a, b) return select(""#"", a, b, 1, 2, 3) == 5 end}) return math.max(t, 1), math.min(t, 1), rawequal(math.max(1, t), t), rawequal(math.max(1, 2, 3, t), t)",
+				@"1 1 true true",
+				@"return math.max(1, {})",
+				@"error: attempt to compare number with table",
+				@"return math.min({}, {})",
+				@"error: attempt to compare two table values",
+			});
+		}
+
+		[Test]
+		public void Lua55_IntegerArgumentsAndIndicesPastTheEnd()
+		{
+			Check(new string[]
+			{
+				@"return select(4, ""a"", ""b""), select(""#"", select(3, ""a"", ""b"")), select(""#"", select(2^62, ""a"")), select(""#"", select(math.maxinteger, ""a"")), select(-1, ""a"", ""b""), select(""0xffffffffffffffff"", ""a"", ""b""), (select(2, ""a"", ""b"", ""c""))",
+				@"nil 0 0 0 b b b",
+				@"return select(-3, ""a"", ""b"")",
+				@"error: bad argument #1 to 'select' (index out of range)",
+				@"return select(math.mininteger, ""a"")",
+				@"error: bad argument #1 to 'select' (index out of range)",
+				@"return select(0)",
+				@"error: bad argument #1 to 'select' (index out of range)",
+				@"return tonumber(""10"", 16.0), tonumber(""10"", ""16""), tonumber(""7"", 2)",
+				@"16 16 nil",
+				@"return tonumber(""10"", 2.5)",
+				@"error: bad argument #2 to 'tonumber' (number has no integer representation)",
+				@"return tonumber(""10"", 2^31)",
+				@"error: bad argument #2 to 'tonumber' (base out of range)",
+				@"return tonumber(""10"", 4294967298)",
+				@"error: bad argument #2 to 'tonumber' (base out of range)",
+				@"return tonumber(10, 2.5)",
+				@"error: bad argument #2 to 'tonumber' (number has no integer representation)",
+				@"return string.format(""%c%c"", 65, 66.0), string.format(""%c"", ""67"")",
+				@"AB C",
+				@"return string.format(""%c"", 65.5)",
+				@"error: bad argument #2 to 'format' (number has no integer representation)",
+			});
+		}
+
+		[Test]
+		public void Lua55_GmatchFromAPositionBeforeTheText()
+		{
+			Check(new string[]
+			{
+				@"local n = 0 for m in (""hello""):gmatch(""%a+"", math.mininteger) do n = n + #m end for m in (""hello""):gmatch(""%a"", -2^40) do n = n + 1 end for m in (""hello""):gmatch(""%a"", math.maxinteger) do n = n + 100 end return n",
+				@"10",
+			});
+		}
+
+		[Test]
+		public void Lua55_FloatsAsTextInTheStringFunctions()
+		{
+			Check(new string[]
+			{
+				@"return string.len(2.0), string.upper(1e100), string.lower(2.0), string.reverse(2.5), string.rep(2.0, 2), (""x""):rep(3, 1.0), string.format(2.0), table.concat({1.0, 2}, 1.0), string.format(""%q"", 2.0)",
+				@"3 1E+100 2.0 5.2 2.02.0 x1.0x1.0x 2.0 1.01.02 0x1p+1",
+				@"return (""abc""):gsub(""b"", 2.0), (""a1.0""):find(1.0, 1, true), string.match(10.0, ""%.%d""), string.gsub(2.0, ""%."", ""-""), string.len(2), string.upper(10), select(""#"", string.byte(2.0, 1, -1))",
+				@"a2.0c 2 .0 2-0 1 10 3",
+				@"local s = """" for d in string.gmatch(1.5, ""."") do s = s .. ""["" .. d .. ""]"" end return s",
+				@"[1][.][5]",
+			});
+		}
+
+		[Test]
+		public void Lua55_EmptyMatchesAfterAMatchAndPositionsBeforeTheStart()
+		{
+			Check(new string[]
+			{
+				@"local s = """" for a in (""hello, x""):gmatch(""[^,]*"") do s = s .. ""["" .. a .. ""]"" end for a in ("",a,,b""):gmatch(""[^,]*"") do s = s .. ""<"" .. a .. "">"" end return s",
+				@"[hello][ x]<><a><><b>",
+				@"return (""hello world""):gsub(""%w*"", ""<%0>"")",
+				@"<hello> <world> 2",
+				@"return (""abc""):gsub(""b*"", ""-""), ((""abc""):gsub("""", ""-"")), ((""a,b""):gsub(""[^,]*"", ""%0%0"")), (""abc""):gsub(""b*"", ""-"", 2), ((""  a  ""):gsub(""^%s*"", """")), (""x""):gsub(""x*$"", ""y"")",
+				@"-a-c- -a-b-c- aa,bb -a-c a   y 1",
+				@"local s = """" for p, m in (""abbc""):gmatch(""()(b*)"") do s = s .. p .. m .. "" "" end return s",
+				@"1 2bb 5 ",
+				@"local s = """" for m in (""a b c""):gmatch(""%a*"", 3) do s = s .. ""["" .. m .. ""]"" end return s",
+				@"[b][c]",
+				@"return select(""#"", string.byte(""hello"", -10)), select(""#"", string.byte(""hello"", 0)), string.byte(""hello"", -5), select(""#"", string.byte(""hello"", -10, 2)), select(""#"", string.byte(""hello"", math.mininteger))",
+				@"0 0 104 2 0",
+			});
+		}
+
 	}
 }

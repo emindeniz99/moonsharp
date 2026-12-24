@@ -6,12 +6,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 	// and the check of 'global name = value'.
 	sealed partial class Processor
 	{
-		private void ExecDeclaration55(Instruction i)
+		private void ExecDeclaration55(ref CodeInstruction i)
 		{
 			if (i.OpCode == OpCode.GlobalDef)
 			{
 				if (m_ValueStack.Pop().ToScalar().Type != DataType.Nil)
-					throw new ScriptRuntimeException("global '{0}' already defined", i.Name);
+					throw new ScriptRuntimeException("global '{0}' already defined", m_RootChunk.NameOf(ref i));
 			}
 			else if (i.NumVal != 0)
 			{

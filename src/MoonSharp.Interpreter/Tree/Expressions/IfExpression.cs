@@ -35,21 +35,21 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		public override void Compile(ByteCode bc)
 		{
-			var endJumps = new List<Instruction>();
+			var endJumps = new List<int>();
 
 			for (int i = 0; i + 1 < m_Parts.Count; i += 2)
 			{
 				m_Parts[i].Compile(bc);
-				Instruction otherwise = bc.Emit_Jump(OpCode.Jf, -1);
+				int otherwise = bc.Emit_Jump(OpCode.Jf, -1);
 				m_Parts[i + 1].CompileScalar(bc);
 				endJumps.Add(bc.Emit_Jump(OpCode.Jump, -1));
-				otherwise.NumVal = bc.GetJumpPointForNextInstruction();
+				bc.SetNumVal(otherwise, bc.GetJumpPointForNextInstruction());
 			}
 
 			m_Parts[m_Parts.Count - 1].CompileScalar(bc);
 
-			foreach (Instruction jump in endJumps)
-				jump.NumVal = bc.GetJumpPointForNextInstruction();
+			foreach (int jump in endJumps)
+				bc.SetNumVal(jump, bc.GetJumpPointForNextInstruction());
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

@@ -64,8 +64,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			int exitpoint = bc.GetJumpPointForNextInstruction();
 
-			foreach (Instruction i in L.BreakJumps)
-				i.NumVal = exitpoint;
+			foreach (int jump in L.BreakJumps)
+				bc.SetNumVal(jump, exitpoint);
 
 			bc.PopSourceRef();
 		}

@@ -68,7 +68,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				bc.Emit_Index(isExpList: (m_IndexExp is ExprListExpression));
 			}
 
-			bc.SetLuaLine(bc.GetLastInstruction(), m_Line);
+			bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Line);
 		}
 
 		public void CompileAssignment(ByteCode bc, int stackofs, int tupleidx)

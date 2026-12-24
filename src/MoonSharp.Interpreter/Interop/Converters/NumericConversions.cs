@@ -130,6 +130,32 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		}
 
 		/// <summary>
+		/// The number in a box of one of the CLR numeric types, as <see cref="TypeToDouble"/> converts it; false for
+		/// every other object, an enum too. A test of a sealed type is a comparison of pointers.
+		/// </summary>
+		internal static bool TryToDouble(object o, out double number)
+		{
+			if (o is double) number = (double)o;
+			else if (o is int) number = (int)o;
+			else if (o is float) number = (float)o;
+			else if (o is long) number = (long)o;
+			else if (o is uint) number = (uint)o;
+			else if (o is short) number = (short)o;
+			else if (o is ushort) number = (ushort)o;
+			else if (o is byte) number = (byte)o;
+			else if (o is sbyte) number = (sbyte)o;
+			else if (o is ulong) number = (ulong)o;
+			else if (o is decimal) number = (double)(decimal)o;
+			else
+			{
+				number = 0;
+				return false;
+			}
+
+			return true;
+		}
+
+		/// <summary>
 		/// Converts a type to double
 		/// </summary>
 		internal static double TypeToDouble(Type type, object d)

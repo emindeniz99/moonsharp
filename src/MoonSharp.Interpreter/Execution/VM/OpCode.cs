@@ -109,18 +109,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// operands are and whether a condition takes the result (Next when it is true, Target when not); else
 		// Target is the local it is stored in, or -1 for the stack.
 		MoveF,		// local = local (NumVal), or the value on top of the stack
-		ConstF,		// local = Value
+		ConstF,		// local = a constant (Ref)
 		TestF,		// the condition on local NumVal, or on the top of the stack
 		AndOrF,		// local NumVal in 'and' or 'or': goes to Target with it on the stack when it decides the result
-		GetFieldF,	// table NumVal, field Name
+		GetFieldF,	// table NumVal, field site NumVal2
 		GetIndexF,	// table NumVal, key NumVal2
-		SelfF,		// the method Name of object NumVal and the object itself, for a ThisCall
-		SetFieldF,	// table NumVal, field Name, value Target; and the pop of the statement
+		SelfF,		// the method of field site NumVal2, of object NumVal and the object itself, for a ThisCall
+		SetFieldF,	// table NumVal, field site NumVal2, value Target; and the pop of the statement
 		SetIndexF,	// table NumVal, key NumVal2, value Target; and the pop of the statement
 		SetPopF,	// IndexSet, IndexSetN or IndexSetL and the pop of the statement
 		InitFieldF,	// Name = value in a constructor: the key, a local (NumVal) or a constant, and TblInitN
 		StoreManyF,	// NumVal3 StoreLcl of the results of one call, and Pop
-		ReturnF,	// return local NumVal, or return Value
+		ReturnF,	// return local NumVal, or a constant (Ref)
 		ReturnManyF,	// MkTuple and Ret: return of several values
 		ForEachF,	// a step of a generic for over next or the iterator of ipairs: the key into local NumVal2, the
 					// value into local NumVal3 (-1: none), and to Target at the end

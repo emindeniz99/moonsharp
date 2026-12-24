@@ -1,7 +1,8 @@
 # The garbage of a frame
 
 Date: 2026-12-24. Interpreter: `batch/2026-12-24-g` 26538255. A survey with prototypes
-([patch](2026-12-24-frame-garbage.patch)): nothing here is implemented.
+([patch](2026-12-24-frame-garbage.patch)). Of the proposals, `perf/frame-garbage` implements 1 and 3, the library part of 2 and the
+constructor: see [Implemented](#implemented). The rest of this note is the state before.
 
 Marks: [C] read in the code, [S] measured here, [U] an estimate or an assumption. IL2CPP means Unity 6000.0.85f1's own
 linker, il2cpp and libil2cpp in a console program on Linux x64, without the engine. **No phone was measured.** Harness:
@@ -114,6 +115,46 @@ not measured beyond the usual frame above; Mono, NativeAOT and the corpus were n
 
 Smaller: a constructor with 4 fields makes room for 8 (`ReserveHash(named + 1)`, one entry that only values by position need) [C].
 Room for 4 saves 255 bytes. Room for 2 for tables with 2 fields saves 125, but costs 212 more when a third field comes, so the smallest should stay 4.
+
+## Implemented
+
+Branch `perf/frame-garbage`, on `batch/2026-12-24-h` 739dab5f [S]. Bytes in a frame of the normal script, IL2CPP, before and after:
+
+| Calls | Move | Near | Events | Text | Coroutines | Timers | Bullets | All |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8,595 to 0 | 11,776 to 11,783 | 21,361 | 3,185 to 3,192 | 208 to 205 | 4,041 to 41 | 51 | 222 to 212 | 49,842 to 37,151 |
+
+The careful script: 1,266 to 1,154. By line: `script.Call(update, self, dt)` 95 to 0, with `script.Globals["update"]` 188 to 45,
+`coroutine.resume(co, i)` 419 to 0, `coroutine.status(co)` 45 to 0, `thing:GetPosition()` 270 to 0, a constructor with four fields 719 to 464,
+one with two 464 as before.
+
+Differences to the prototype, each with a test:
+
+- **Which array is the argument list** is decided by the declared type, as C# decides it. The prototype looked at the value, so a `string[]`
+  in a variable of type `IEnumerable<string>` would have been spread.
+- **Several results** are one call, `context.Return(a, b, c)`, for two to five values of any type, with the conversions and custom
+  converters of `DynValue.FromObject`. The prototype had three methods that belong together, and skipped the converters.
+- **A constructor** keeps room for four fields at least: room for two costs more when a third one comes.
+
+Old code: the test suite compiled against the library before this branch, generated bindings included, ran on the new DLL: 2,159 of 2,161, and
+the other two are the budgets that need the new overloads and bindings [S].
+
+Time on .NET 8, the best of nine rounds in three processes, ns, before and after [S]: `script.Call` with two arguments 263 to 150, `resume` 466 to
+320, three `out` results 191 to 194, a constructor with four fields 220 to 198, with a fifth field added later 412 to 381. `new Script()` and
+`CreateCoroutine` are unchanged (50.4 and 50.3 µs, 410 and 416 ns); the machine is noisy, up to 1.3 between two runs of the same DLL.
+
+### What the loops need
+
+`pairs` and `ipairs` still make 304 to 352 bytes for each loop: a tuple of three values and the state of the loop. The patch has a version that
+makes none. It waits for `perf/struct-code`, because it changes the same places:
+
+1. `pairs` and `ipairs` of a table without a metatable give three results on the value stack (`LibraryResults.Results` for three).
+2. `IterPrep` is one of the instructions that take results from there (`TakesResults`, `GiveResults`), and builds the state of the loop from them.
+   With a debugger, and for a first value that is no function (`__iterator`, `__call`), it needs the one value that it gets today.
+3. The state, an array of four, goes back to the processor when the loop comes to its end, for the next loop. Each coroutine has its own
+   processor, so a loop that yields keeps its state. `break`, `return`, `goto` and an error leave it to the collector. The state of `pairs`
+   in order has five values and is not reused.
+4. A step must have read the state before it is given back: the last step clears it.
 
 ## Tried or looked at, and not proposed
 

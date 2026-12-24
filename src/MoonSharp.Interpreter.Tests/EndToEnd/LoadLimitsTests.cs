@@ -159,6 +159,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void LoadLimits_AFailedLoadLeavesNoRoomBehind()
+		{
+			AllocationBudgetTests.SkipUnlessMeasurable();
+
+			// The emitter finds the mistake, after it reserved room for the instructions (12 MB for the first text) or
+			// filled the arrays of constants and of fields. No measurement counts room that is empty.
+			foreach (string text in new[] { Repeat(";", 350000), Repeat("x=1.5 x=2.5 x=3.5 x=4.5 x=5.5 x=6.5 x=7.5 x=8.5 x=9.5 ", 5000) })
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				Assert.Throws<SyntaxErrorException>(() => s.LoadString("break"));
+				long measured = s.MeasureMemory();
+				long before = GC.GetTotalMemory(true);
+				Assert.Throws<SyntaxErrorException>(() => s.LoadString(text + " break"));
+				Assert.Less(GC.GetTotalMemory(true) - before, 200000);
+				Assert.Less(s.MeasureMemory() - measured, 1000);
+				Assert.AreEqual(3, s.DoString("local t = { a = 1 } return t.a + 2").Number);
+			}
+		}
+
+		[Test]
 		public void LoadLimits_ADumpIsCountedWhileItIsRead()
 		{
 			Script s = new Script(CoreModules.Preset_Complete);

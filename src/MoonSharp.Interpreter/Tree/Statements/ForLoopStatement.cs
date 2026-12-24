@@ -122,10 +122,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			int exitpoint = bc.GetJumpPointForNextInstruction();
 
-			foreach (Instruction i in L.BreakJumps)
-				i.NumVal = exitpoint;
+			foreach (int jump in L.BreakJumps)
+				bc.SetNumVal(jump, exitpoint);
 
-			jumpend.NumVal = exitpoint;
+			bc.SetNumVal(jumpend, exitpoint);
 			bc.Emit_Pop(3);
 
 			bc.PopSourceRef();
@@ -152,16 +152,16 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.PushSourceRef(m_RefEnd);
 
 			bc.Emit_CloseBlock(m_StackFrame);
-			bc.Emit_ForLoop(m_VarName, m_StackFrame, start).OpCode = OpCode.ForLoop55;
+			bc.Emit_ForLoop(m_VarName, m_StackFrame, start, OpCode.ForLoop55);
 
 			bc.LoopTracker.Loops.Pop();
 
 			int exitpoint = bc.GetJumpPointForNextInstruction();
 
-			foreach (Instruction i in L.BreakJumps)
-				i.NumVal = exitpoint;
+			foreach (int jump in L.BreakJumps)
+				bc.SetNumVal(jump, exitpoint);
 
-			jumpend.NumVal = exitpoint;
+			bc.SetNumVal(jumpend, exitpoint);
 			bc.Emit_Pop(3);
 
 			bc.PopSourceRef();

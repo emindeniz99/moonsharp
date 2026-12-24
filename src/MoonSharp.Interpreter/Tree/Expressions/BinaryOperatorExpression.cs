@@ -379,7 +379,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			public BinaryOperatorExpression Node;
 			public bool LeftDone;
-			public Instruction Jump;
+			public int Jump;
 			public DynValue Left;
 		}
 
@@ -427,15 +427,15 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 		}
 
-		private void EmitOperator(Execution.VM.ByteCode bc, Instruction jump)
+		private void EmitOperator(Execution.VM.ByteCode bc, int jump)
 		{
-			if (jump != null)
+			if (m_Operator == Operator.Or || m_Operator == Operator.And)
 			{
 				// x or f() keeps one result of f too, and nil when f returns none.
 				if (m_Exp2.IsMultiValue)
 					bc.Emit_Scalar();
 
-				jump.NumVal = bc.GetJumpPointForNextInstruction();
+				bc.SetNumVal(jump, bc.GetJumpPointForNextInstruction());
 				return;
 			}
 

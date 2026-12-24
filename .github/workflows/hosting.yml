@@ -44,6 +44,9 @@ jobs:
       - name: Build host CLI
         run: dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli
 
+      - name: Host checks that need C#
+        run: dotnet run -c Release -v quiet --project src/TestRunners/HostCheck
+
       - name: Validate fixture scripts
         run: dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll validate src/Hosting/fixtures/scripts/*.lua
 

@@ -60,7 +60,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			Address = bc.GetJumpPointForLastInstruction();
 
 			foreach (var gotostat in m_Gotos)
-				gotostat.SetAddress(this.Address);
+				gotostat.SetAddress(bc, this.Address);
 		}
 
 		internal void SetScope(RuntimeScopeBlock runtimeScopeBlock)

@@ -22,7 +22,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// The error a coroutine died of, until coroutine.close takes it.
 		DynValue m_DeathError;
 
-		private void ExecToClose(Instruction i, int basePointer)
+		private void ExecToClose(ref CodeInstruction i, int basePointer)
 		{
 			LuaValue value;
 
@@ -47,7 +47,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return;
 
 			if (GetMetamethod(value, "__close") == null)
-				throw new ScriptRuntimeException("variable '{0}' got a non-closable value", i.Name);
+				throw new ScriptRuntimeException("variable '{0}' got a non-closable value", m_RootChunk.NameOf(ref i));
 
 			if (m_PendingCloses == null)
 				m_PendingCloses = new PendingClose[4];

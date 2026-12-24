@@ -841,7 +841,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				// Message handlers (xpcall) of the frames this error unwinds: down to the frame that
 				// handles it or to this loop's entry point, not past them.
-				for (int i = 0; i < m_ExecutionStack.Count; i++)
+				bool isCaught = false;
+
+				for (int i = 0; i < m_ExecutionStack.Count && !isCaught; i++)
 				{
 					// Copies, not a ref: the message handler runs script code, which can move the frames.
 					CallStackItemHandlers handlers = m_ExecutionStack.Peek(i).Handlers;
@@ -850,9 +852,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (handlers != null && handlers.ErrorHandlerBeforeUnwind != null)
 						ex.SetErrorValue(PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.ErrorValue, GetCurrentSourceRef(ex.InstructionPtr)));
 
-					if ((handlers != null && handlers.ErrorHandler != null) || (flags & CallStackItemFlags.EntryPoint) != 0)
+					isCaught = handlers != null && handlers.ErrorHandler != null;
+
+					if ((flags & CallStackItemFlags.EntryPoint) != 0)
 						break;
 				}
+
+				if (isCaught)
+					ForgetErrorStack();
+				else
+					KeepStack(ex, ex.InstructionPtr);
 
 				while (m_ExecutionStack.Count > 0)
 				{
@@ -886,6 +895,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (ex.ErrorObject != null)
 					DescribeErrorObject(ex);
+			}
+			else
+			{
+				KeepStack(ex, ex.InstructionPtr);
 			}
 
 			// The code above runs after the catch block, not inside it. A throw inside it starts a nested

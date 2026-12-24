@@ -45,7 +45,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (level < 0)
 				return false;
 
-			if (State == CoroutineState.Suspended || State == CoroutineState.ForceSuspended)
+			if (State == CoroutineState.Suspended || State == CoroutineState.ForceSuspended || State == CoroutineState.Dead)
 				location = GetCoroutineSuspendedLocation();
 
 			for (int i = 0; i < m_ExecutionStack.Count; i++)

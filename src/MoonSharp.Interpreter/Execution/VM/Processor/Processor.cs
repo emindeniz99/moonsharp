@@ -500,6 +500,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ExecutionStack.Measure(meter);
 			MeasureCallObjects(meter);
 
+			if (m_ErrorStack != null)
+				m_ErrorStack.Measure(meter);
+
 			if (m_YieldValues != null)
 				meter.Bytes += (long)MemoryMeter.ValueBytes * m_YieldValues.Length; // empty between two yields
 
@@ -510,7 +513,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal SourceRef GetCoroutineSuspendedLocation()
 		{
-			return ReturnPoint(m_SavedInstructionPtr).Source;
+			return m_State == CoroutineState.Dead ? m_ErrorLocation : ReturnPoint(m_SavedInstructionPtr).Source;
 		}
 	}
 }

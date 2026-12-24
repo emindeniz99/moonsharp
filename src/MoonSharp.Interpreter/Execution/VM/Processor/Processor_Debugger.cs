@@ -386,6 +386,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private bool ShowClrException(Exception thrown, int instructionPtr)
 		{
+			if (!(thrown is InterpreterException))
+				KeepStack(thrown, instructionPtr - 1);
+
 			// The innermost loop is asked first and sees all frames.
 			if (!(thrown is InterpreterException) && !thrown.Data.IsReadOnly && !thrown.Data.Contains(InterpreterException.ScriptStackTraceKey))
 				thrown.Data[InterpreterException.ScriptStackTraceKey] = ScriptStackTrace.Format(m_Script, null, Debugger_GetCallStack(GetCurrentSourceRef(instructionPtr - 1)));

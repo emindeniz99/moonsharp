@@ -405,36 +405,121 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				}
 		}
 
-		// A coroutine that is over holds nothing of its chunk, whichever way it ended.
+		// A coroutine that returned holds nothing of its chunk. One that an error ended keeps its frames, as in Lua, until
+		// the host takes it for another function.
 		[Test]
 		public void Chunk_GoesWithTheEndOfItsCoroutine()
 		{
-			foreach (string body in new[] { "return 1", "error(1)", "local t = nil return t.x", "coroutine.yield() error({})", "(function() error(1) end)()", "return coroutine.wrap(function() error(1) end)()", "return string.rep()", "local function f() return f() + 1 end return f()" })
+			foreach (string body in new[] { "return 1", "coroutine.yield() return 2", "pcall(error, 1)", "pcall(function() error(1) end) return 1", "return string.rep('a', 2)" })
 				AssertFreed(body, s => s.DoString("keep = coroutine.create(load([==[" + body + "]==], 'x')) coroutine.resume(keep) coroutine.resume(keep) assert(coroutine.status(keep) == 'dead') string.upper('a')"));
-			AssertFreed("stopped", s =>
+
+			foreach (string body in new[] { "error(1)", "local t = nil return t.x", "coroutine.yield() error({})", "(function() error(1) end)()", "return coroutine.wrap(function() error(1) end)()", "return string.rep()", "local function f() return f() + 1 end return f()", "while true do end" })
 			{
-				s.DoString("keep = coroutine.create(load('while true do end', 'x'))");
-				s.Options.InterruptHandler = executed => true;
-				Assert.Throws<ScriptInterruptedException>(() => s.DoString("coroutine.resume(keep)"));
-				s.Options.InterruptHandler = null;
-				s.DoString("string.upper('a')");
-			});
+				Script s = new Script(CoreModules.Preset_Complete);
+				OnAnotherThread(() =>
+				{
+					s.DoString("keep = coroutine.create(load([==[" + body + "]==], 'x'))");
+
+					if (body.StartsWith("while"))
+					{
+						s.Options.InterruptHandler = executed => true;
+						Assert.Throws<ScriptInterruptedException>(() => s.DoString("coroutine.resume(keep)"));
+						s.Options.InterruptHandler = null;
+					}
+
+					s.DoString("coroutine.resume(keep) coroutine.resume(keep) assert(coroutine.status(keep) == 'dead') string.upper('a')");
+				});
+				s.MeasureMemory();
+				Assert.IsFalse(IsFreed(Named(s, "x")), body);
+				OnAnotherThread(() => s.RecycleCoroutine(s.Globals.Get("keep").Coroutine, s.DoString("return function() end")));
+				Assert.IsTrue(IsFreed(Named(s, "x")), body + ", recycled");
+			}
 		}
 
+		// What a script prints for an error in a coroutine. The lines are Lua 5.2.4's.
+		[Test]
+		public void Chunk_ADeadCoroutineHasTheTracebackOfItsError()
+		{
+			const string helpers = "local function inner(t) return t.x.y end\nlocal function outer(t) local v = inner(t) return v end\n";
+
+			foreach (string[] test in new[]
+			{
+				new[] { "outer({})", "c:1: in function 'inner'|c:2: in function 'outer'|c:3: in function <c:3>" },
+				new[] { "coroutine.yield() outer({})", "c:1: in function 'inner'|c:2: in function 'outer'|c:3: in function <c:3>" },
+				new[] { "pcall(outer, {}) error('boom')", "[C]: in function 'error'|c:3: in function <c:3>" },
+				new[] { "string.rep()", "[C]: in function 'rep'|c:3: in function <c:3>" },
+				// loops within loops: the innermost is gone when the coroutine dies
+				new[] { "table.sort({ 1, 2 }, function(a) return a.x.y end)", "c:3: in function <c:3>|[C]: in function 'sort'|c:3: in function <c:3>" },
+				new[] { "pcall(table.sort, { 1, 2 }, inner) local t = nil t.x = 1", "c:3: in function <c:3>" },
+				new[] { "pcall(function() table.sort({ 1, 2 }, inner) end) local t = nil t.x = 1", "c:3: in function <c:3>" },
+				new[] { "return 1", "" },
+				new[] { "pcall(outer, {}) return 1", "" },
+				new[] { "pcall(function() table.sort({ 1, 2 }, inner) end)", "" },
+			})
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.Options.UseLuaErrorLocations = true;
+				DynValue r = s.DoString(helpers + "local co = coroutine.create(function() " + test[0] + " end) coroutine.resume(co)\n"
+					+ "local ok, err = coroutine.resume(co) collectgarbage() return debug.traceback(co, 'm'), co", null, "c");
+				string expected = "m\nstack traceback:" + (test[1] == "" ? "" : "\n\t" + test[1].Replace("|", "\n\t"));
+				Assert.AreEqual(expected, r.Tuple[0].String, test[0]);
+				Assert.AreEqual(test[1] == "" ? 0 : test[1].Split('|').Length, r.Tuple[1].Coroutine.GetStackTrace(0).Length, test[0]);
+			}
+		}
+
+		// The host stops it, or a C# function throws something that no script can catch.
+		[Test]
+		public void Chunk_AStoppedCoroutineHasItsTraceback()
+		{
+			foreach (string body in new[] { "while true do end", "table.sort({ 1, 2 }, function() while true do end end)", "fail()" })
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.Globals["fail"] = (Action)(() => { throw new InvalidOperationException("host"); });
+				s.Options.InterruptHandler = executed => true;
+				DynValue co = s.DoString("local function work() " + body + " end\nreturn coroutine.create(function() work() end)", null, "c");
+				Exception ended = null;
+
+				try { co.Coroutine.Resume(); }
+				catch (Exception ex) { ended = ex; }
+
+				Assert.IsNotNull(ended, body);
+				s.Options.InterruptHandler = null;
+				string trace = s.Call(s.DoString("return debug.traceback"), co).String;
+				Assert.IsTrue(trace.Contains("in function 'work'"), body + ": " + trace);
+				Assert.IsTrue(trace.Contains("in function <c:2>"), body + ": " + trace);
+			}
+		}
+
+		// 1.3 GB under a limit of 16 MB, once: the limit did not see the chunks of dead coroutines.
 		[Test]
 		public void Chunk_DeadCoroutinesDoNotGetAroundTheMemoryLimit()
 		{
-			Script s = new Script(CoreModules.Preset_Complete);
-			s.MemoryLimit = 16 << 20;
-			long before = GC.GetTotalMemory(true);
-			OnAnotherThread(() => Assert.AreEqual(300, s.DoString(@"
-				local body = {} for k = 1, 3000 do body[k] = 'G = G + ' .. k end
-				body = 'error(1)\n' .. table.concat(body, '\n')
-				KEEP = {}
-				for i = 1, 300 do KEEP[i] = coroutine.create(load('--' .. i .. '\n' .. body)) coroutine.resume(KEEP[i]) end
-				return #KEEP").Number));
-			Assert.Less(GC.GetTotalMemory(true) - before, 40000000); // 390 MB with the chunks
-			GC.KeepAlive(s);
+			foreach (string end in new[] { "do return end", "error(1)", "table.sort({ 1, 2 }, function() error(1) end)" })
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.MemoryLimit = 16 << 20;
+				long before = GC.GetTotalMemory(true);
+				OnAnotherThread(() =>
+				{
+					DynValue r = s.DoString(@"
+						local body = {} for k = 1, 3000 do body[k] = 'G = G + ' .. k end
+						body = [[" + end + @"]] .. '\n' .. table.concat(body, '\n')
+						KEEP = {}
+						return pcall(function()
+							for i = 1, 300 do KEEP[i] = coroutine.create(load('--' .. i .. '\n' .. body)) coroutine.resume(KEEP[i]) end
+							return #KEEP
+						end)");
+
+					// Those that returned hold nothing; those that failed hold their chunks, and the limit counts them.
+					if (end == "do return end")
+						Assert.AreEqual(300, r.Tuple[1].Number);
+					else
+						StringAssert.Contains("not enough memory", r.Tuple[1].String);
+				});
+				Assert.Less(GC.GetTotalMemory(true) - before, 40000000, end); // 390 MB with all the chunks
+				OnAnotherThread(() => s.DoString("KEEP = nil for i = 1, 50 do load(('x = 1 '):rep(3000)) end"));
+				GC.KeepAlive(s);
+			}
 		}
 
 		// require is compiled when it is called first, so until then only the Script has its text.

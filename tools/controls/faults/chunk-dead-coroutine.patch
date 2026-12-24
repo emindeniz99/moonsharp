@@ -2,15 +2,15 @@ Fault: a coroutine that died with an error keeps its chunk, which the memory lim
 Test: unit ChunkCodeTests.Chunk_DeadCoroutinesDoNotGetAroundTheMemoryLimit
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
-index 6f6190b1..3d37ed28 100644
+index 9e74344f..ad66577e 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
-@@ -252,7 +252,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -296,7 +296,7 @@ namespace MoonSharp.Interpreter.Execution.VM
  				if (!completed)
  					m_State = CoroutineState.Dead;
  
 -				if (m_State == CoroutineState.Dead)
 +				if (completed && m_State == CoroutineState.Dead)
- 					LetGo();
+ 					LetGo(!completed);
  
  				if (m_AutoYields)

@@ -1,4 +1,5 @@
 ﻿using System;
+using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -112,16 +113,58 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public CoroutineState State { get { return m_State; } }
 		public Coroutine AssociatedCoroutine { get; set; }
 
+		// The frames of the last error that no pcall on this coroutine's stack was there for, as it found them, and where it
+		// was: unwinding takes the frames away before it is known whether the coroutine dies.
+		CallStack m_ErrorStack;
+		SourceRef m_ErrorLocation;
+		Exception m_Error;
+
 		/// <summary>
-		/// The one place where a coroutine ends, whichever way. A script can hold it for long, and the memory limit does not
-		/// look for what a dead one refers to.
+		/// Keeps the frames for debug.traceback, in case <paramref name="error"/> ends this coroutine. The innermost loop that
+		/// it leaves sees all of them.
 		/// </summary>
-		private void LetGo()
+		private void KeepStack(Exception error, int address)
+		{
+			if (m_Parent == null || ReferenceEquals(error, m_Error))
+				return;
+
+			m_Error = error;
+			m_ErrorLocation = GetCurrentSourceRef(address);
+			m_ErrorStack = m_ExecutionStack.Copy();
+		}
+
+		private void ForgetErrorStack()
+		{
+			if (m_Error != null)
+			{
+				m_Error = null;
+				m_ErrorStack = null;
+				m_ErrorLocation = null;
+			}
+		}
+
+		/// <summary>
+		/// The one place where a coroutine ends, whichever way. A script can hold it for long. After an error or a stop the
+		/// frames stay, as in Lua, and with them their functions, which the memory limit counts.
+		/// </summary>
+		private void LetGo(bool failed)
 		{
 			// A stop does not unwind the frames. Closures that are left see the last values of their upvalues.
 			CloseUpvalues(0);
 			m_ValueStack.ClearUsed();
 			m_ExecutionStack.ClearUsed();
+
+			if (failed && m_ErrorStack != null)
+			{
+				m_ExecutionStack = m_ErrorStack;
+				m_ErrorStack = null;
+				m_Error = null;
+			}
+			else
+			{
+				ForgetErrorStack();
+			}
+
 			// Most have only some of these: see WriteBarrier.
 			if (m_RunningChunk != null) m_RunningChunk = null;
 			if (m_CallContexts != null) m_CallContexts = null;
@@ -254,7 +297,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					m_State = CoroutineState.Dead;
 
 				if (m_State == CoroutineState.Dead)
-					LetGo();
+					LetGo(!completed);
 
 				if (m_AutoYields)
 					m_Debug.AutoYielding--;

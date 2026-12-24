@@ -23,6 +23,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// A stack with the same frames and no room for more.
+		/// </summary>
+		public CallStack Copy()
+		{
+			var copy = new CallStack(m_Count, m_MaxCapacity, m_Script) { m_Count = m_Count };
+			Array.Copy(m_Items, copy.m_Items, m_Count);
+			return copy;
+		}
+
+		/// <summary>
 		/// The number of frames past which a call is a "stack overflow"; see <see cref="ValueStack.Limit"/>.
 		/// </summary>
 		public int Limit

@@ -256,7 +256,8 @@ An earlier run of 2 rounds gave 0.67 and 0.65. The program grows from 13,101,816
 12,468 bytes.
 
 So NativeAOT (0.70 and 0.60) was a fair stand-in. One row was not: `game_vectors` gains nothing (1.00, against 0.77 on Mono and 0.79 as a NativeAOT program).
-The reason is open and should be looked for in the C++ of the loop. It was not measured with the struct code, on ARM or in an engine.
+The lead's instruction counts say why: without the marking of Unity's collector registers take 0.81 of its instructions, and the marking grew by 54%
+([2026-12-24-register-engine-plan.md](2026-12-24-register-engine-plan.md)). It was not measured with the struct code, on ARM or in an engine.
 
 To run it again:
 

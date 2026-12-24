@@ -1,0 +1,132 @@
+# A plan: the register VM as the engine
+
+Date: 2026-12-24. Branch `spike/register-vm-2`. A plan for a decision that is the owner's; nothing in it is started. It builds on the
+measurements of [2026-12-24-register-vm-2.md](2026-12-24-register-vm-2.md) and on the plan for code per chunk
+(`2026-12-24-chunk-code-plan.md` on `batch/2026-12-24-d`).
+
+Marks: [S] measured, [C] read in the code or tested, [U] an estimate or an assumption.
+
+## Answer
+
+1. Build it on **struct code** ("B" in the lead's list, 2026-12-24-struct-code.patch), not on instruction objects. B halves the memory of loaded code, and a
+   collector that marks less is part of the speed on phones [S].
+2. Six steps. Each one passes all suites and can be the last one. The first four can be turned off with one option.
+3. **The point of no return is step 5**, when dumps hold register code. Until then a host that finds a fault sets `RegisterVm = false`.
+4. A host sees four changes in all: fewer counted instructions, other addresses in `IDebugger`, one new dump format, and nil in the place of
+   "nothing" for a middle argument.
+5. Lua 5.5 comes after step 6 and is written once, in register code. If it has to come earlier, it goes into the stack code and its chunks
+   fall back.
+6. Size at the end: a DLL of about today's (24 KB of IL in, 24 KB out) and less than half of today's memory per chunk [U]. In between: up to +61 KB [S].
+
+## The shape
+
+**One object per function, reached from the closure.** Today's prototype has it: `Closure.Register` is a `RegisterProto` with the instructions, the
+constants, the statement table and the scopes of that function [C]. So the register engine frees code from the first day: when the last closure and the last
+frame of a chunk are gone, nothing points to its functions. `Script` must not list them. The source text needs step 3 of the plan for code per chunk.
+
+| Array of a function | Element | Holds references |
+|---|---|---|
+| Instructions | 8 bytes: opcode, a small number, three operands of 16 bits | no |
+| Position of each instruction | 4 bytes | no |
+| Constants | 24 bytes, `LuaValue` | yes |
+| Field sites | key and inline cache | yes |
+| Statements, scopes | numbers | no |
+| Inner functions, names | references | yes |
+
+Two lessons of B go in at once: a field site is reached by a small inlined method with the allocation in another one (2 to 3% on field-heavy
+programs), and whatever only an error or the debugger needs is found when they ask, not stored at each call (3 to 13% on calls) [S].
+
+Addresses count from 0 in each function. An address alone then means nothing: `InterpreterException.InstructionPtr`, a frame's return address and
+the debugger's `ByteCodeTarget` need their function beside them [C].
+
+**Room for integers.** An instruction has a byte for the opcode and about 80 are used [C]. Lua 5.5's branch gives an integer a type of its own that shares
+the eight bytes of the double, so the test for two floats fails on it and nothing gets slower [C]. Register code keeps that rule: `AddRR` tests for
+two floats, everything else goes to the shared slow path. Three kinds fit later without a new layout: float (today), integer (`AddRRInt`, chosen by the
+compiler from literals and loops, or written over the first one at run time), and unknown. What must not happen is a second test in the shared slow path:
+the 5.5 branch lost 1.2 to 1.7% on every row on Mono through two conditional expressions there (the lead's report).
+
+## The steps
+
+| # | Step | What a host can notice | What tells us that it is safe | Way back | Work [U] |
+|---|---|---|---|---|---|
+| 0 | B on the batch branch | Nothing | All suites; dumps byte for byte the same; random programs against the old build | revert | in work elsewhere |
+| 1 | Register code beside it, **off** by default. Everything the batch gained since `a14a943` has register code or falls back as a whole function | Nothing, but a larger DLL | All suites in both settings; the memory limit's tests; the share of functions that fall back, printed by a test that fails when it grows | the option | 1 to 2 weeks |
+| 2 | The three costs below | Nothing | `count.sh` rows not above 1.02 of the stack code | the option | days |
+| 3 | **On** by default | Fewer counted instructions (`InterruptHandler`, `AutoYieldCounter`, host limits); nil in `f(none(), 1)` | The corpus's limits suite with new numbers; one release with the option in it; a run in a Unity player and on an ARM64 device | the option | days |
+| 4 | The debugger on register code | `IDebugger` addresses count register instructions; the instruction listing is another text | The debug adapter's tests and the "every program with a debugger attached" run, in both settings | the option | 1 to 2 weeks |
+| 5 | Dumps hold register code | Dumps of earlier versions: refused with a clear message, or translated | Corpus in the bytecode mode; damaged dumps (`Hostile`); a dump of each format in the tests | **none**: new dumps do not run on the stack code | 1 week |
+| 6 | The stack code goes: its loop, fusion, `Compile` methods, old dump format | `RegisterVm` does nothing any more | All suites; size | none | 1 week |
+
+The order is not free. The debugger has to come before dumps, because a chunk that comes from a dump has no stack code to leave to. Step 6 must not wait long
+after 5: from step 1 to step 6 each change of the language is made twice. **That is the main cost of the whole plan**, more than the lines.
+
+What to compile when both exist (steps 1 to 4): only register code, and stack code when somebody needs it (a debugger attaches, `string.dump`, a
+fallback). Today the prototype compiles both at once, which is most of its +11% of load time and +18% of memory [S]. Compiling again
+from the text costs a parse at that moment. The text is there as long as the chunk is [C]. Not tried [U].
+
+## Three costs to fix (step 2)
+
+Instructions per operation on Mono [S]:
+
+| | Stack | Register | Where the difference is |
+|---|---:|---:|---|
+| `coro_switch` | 5,341 | 5,811 (+470) | `RegisterFinish` 210, `StackAddress` 128, `ClearRegisters` 69, less what the stack loop does |
+| `meta_call` | 3,249 | 3,579 (+330) | `RegisterStart` 171, `RegisterFinish` 154, `StackAddress` 92 |
+
+- **`RegisterFinish`** looks up the instruction that waited for a call and stores its result. A `Call` into one variable, the common one, can
+  be finished where the callee returns, as a call between two register functions does already.
+- **`StackAddress`** turns a register address into the stack address that error positions use. It goes away with addresses of its own (step 4), and
+  before that a C# call can ask for it only when it raises an error, as B does with the location of a call.
+- **`RegisterStart`** is the general way into a function. `__call` moves the arguments up by one and can then use the way of a normal call.
+- **A register keeps its last object** until it is used again; all are cleared when the call from C# returns [C]. Inside one long call an object can
+  live longer than today. The compiler knows where the scope of a local ends and already closes captured ones there. Clearing at each end of a
+  scope costs an instruction per block and iteration, which is what the stack VM pays [U]. Cheaper: clear only registers that hold no number for certain, at the end of a
+  loop and not of each iteration; clear what lies above the running frame when a coroutine suspends. Then an object lives at most until its loop ends.
+  To decide by measuring both.
+
+`f(none(), 1)`, with `none` returning nothing, gives a C# function nil. That is Lua's behaviour. It stays and goes into MIGRATING with step 3.
+
+## The collector is part of the speed
+
+`game_vectors` gained nothing as IL2CPP code (1.00). The lead's instruction counts there say why: without the collector's marking (`GC_mark_from`) registers
+take 0.81 of the instructions, close to Mono (0.77) and NativeAOT (0.79). The marking itself grew by 54%.
+
+On Mono the program's work splits so [S]: of 22,100 instructions per operation 11,000 are the same in both VMs (tables, their entries, field caches,
+`setmetatable`), the stack VM's own part is 11,100 and the register VM's 6,100. About 3,800 of the shared part are allocation, clearing memory, hashing and
+`setmetatable`.
+
+Open: whether each collection marks more or there are more of them. `src/DevTools/Research/VmLoops/vectors.lua` holds this program alone, so that the code of
+the other 145 functions is not there to be marked. **The Mono and .NET collectors do not show this effect**, so every step above needs one run as IL2CPP
+code, with the collections counted, before it is called faster on phones.
+
+One gain is known for programs of this kind: a constructor such as `{x = 1, y = 2}` hashes the text of each field name every time, 473 of the
+instructions above, four hashes per operation [S]. The batch branch has ended that for the stack VM (`InitFieldF` adds the field through its inline cache,
+which knows the hash) [C]. `InitField` of register code needs the same in step 1.
+
+## How to know that both are equal
+
+What found faults in the prototype and in B, in order of worth:
+
+1. Random programs with register code on and off, compared to the byte with error texts, names and positions. One fault, in the order of evaluation.
+2. The unit suite with the option in both settings.
+3. Dumps against the build before, byte for byte (step 0 to 4).
+4. The corpus, limits included, in three modes.
+5. A debugger attached at a random instruction.
+
+Missing and needed before step 1 is done: random programs that load their functions one by one, in chunks of their own (results cross chunks), programs with
+Luau's syntax, and programs under a memory limit.
+
+## When to stop
+
+- After step 1: more than 5% of the functions of real scripts fall back, or a suite needs an exception that a script could see.
+- After step 3: the game programs are above 0.8 on an ARM64 device. Then B stays and the register code goes, which costs one revert.
+- Before step 5: any open fault that only the option hides.
+
+## For the owner
+
+1. Whether to build it at all. The lead has decided for it, off by default; ROADMAP still has the decision of 2026-10-29 to wait for a real player. The IL2CPP
+   run had no engine and no ARM processor.
+2. Dumps of earlier versions at step 5: refuse them (nothing to write) or translate them (about 500 lines [U]).
+3. Whether GitHub's ARM64 machines may be used for the run that `arm64-bench.yml` describes.
+
+Not known to this plan: how the memory limit's accounting and Luau's loops look in register code. They are not in the prototype's base.

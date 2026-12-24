@@ -2542,3 +2542,13 @@ are off unless a host uses them, and a `Script` that does not behaves as before.
 **After a host sets it:** every write to the table, from a script or from C#, raises "attempt to modify a read-only
 table" as a `ScriptRuntimeException`. That includes `table.sort` of a table that is sorted already, and
 `debug.setmetatable` of a type whose metatable is read-only.
+
+## A script can have a memory limit
+
+`Script.MemoryLimit` and `Script.MeasureMemory()` are new ([hosting.md](hosting.md#memory-limit)). The limit is off (0)
+unless a host sets it.
+
+**After a host sets it:** an allocation that does not fit raises "not enough memory" as a `ScriptRuntimeException`,
+also in C# code that fills one of the script's tables. The memory that is measured counts as instructions for
+`ScriptOptions.InterruptHandler`, one for each table, string or function. A prime table that the script creates
+(`${ }`) belongs to that `Script`, so another one cannot use it.

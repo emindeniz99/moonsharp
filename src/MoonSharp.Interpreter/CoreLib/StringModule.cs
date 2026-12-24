@@ -222,6 +222,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (length > MaxStringLength)
 				throw new ScriptRuntimeException("resulting string too large");
 
+            executionContext.CheckBuffer((int)length);
             StringBuilder result = new StringBuilder((int)length);
 
             for (int i = 0; i < count; ++i)

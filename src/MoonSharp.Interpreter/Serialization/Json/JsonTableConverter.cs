@@ -46,6 +46,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 				sb.Append("{");
 				foreach (TablePair pair in table.Pairs)
 				{
+					CheckBuffer(table, sb);
 					string key = ObjectKey(pair.Key);
 
 					if (key != null && IsValueJsonCompatible(pair.Value))
@@ -67,6 +68,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 				sb.Append("[");
 				for (int i = 1; i <= table.Length; i++)
 				{
+					CheckBuffer(table, sb);
 					DynValue value = table.Get(i);
 					if (IsValueJsonCompatible(value))
 					{
@@ -80,6 +82,13 @@ namespace MoonSharp.Interpreter.Serialization.Json
 				}
 				sb.Append("]");
 			}
+		}
+
+		// Tables that appear many times make a text much larger than they are.
+		private static void CheckBuffer(Table table, StringBuilder sb)
+		{
+			if (table.OwnerScript != null)
+				table.OwnerScript.CheckBuffer(sb.Length);
 		}
 
 		// A table is a JSON array when its keys are exactly 1..n; other keys make it an object.
@@ -222,12 +231,44 @@ namespace MoonSharp.Interpreter.Serialization.Json
 		{
 			Lexer L = Lexer.ForJson(json);
 
-			if (L.Current.Type == TokenType.Brk_Open_Curly)
-				return ParseJsonObject(L, script, emptyArrays, bigIntegers, 1);
-			else if (L.Current.Type == TokenType.Brk_Open_Square)
-				return ParseJsonArray(L, script, emptyArrays, bigIntegers, 1);
-			else
-				throw new SyntaxErrorException(L.Current, "Unexpected token : '{0}'", L.Current.Text);
+			if (script != null && script.MemoryLimit != 0)
+				script.Unfinished = new List<Table>();
+
+			try
+			{
+				if (L.Current.Type == TokenType.Brk_Open_Curly)
+					return ParseJsonObject(L, script, emptyArrays, bigIntegers, 1);
+				else if (L.Current.Type == TokenType.Brk_Open_Square)
+					return ParseJsonArray(L, script, emptyArrays, bigIntegers, 1);
+				else
+					throw new SyntaxErrorException(L.Current, "Unexpected token : '{0}'", L.Current.Text);
+			}
+			finally
+			{
+				if (script != null)
+					script.Unfinished = null;
+			}
+		}
+
+		// The memory limit counts a table from its first value on, before the one that will hold it does.
+		private static Table NewUnfinishedTable(Script script)
+		{
+			Table t = new Table(script);
+
+			if (script != null && script.Unfinished != null)
+				script.Unfinished.Add(t);
+
+			return t;
+		}
+
+		private static DynValue Finished(Table t)
+		{
+			Script script = t.OwnerScript;
+
+			if (script != null && script.Unfinished != null)
+				script.Unfinished.RemoveAt(script.Unfinished.Count - 1);
+
+			return DynValue.NewTable(t);
 		}
 
 		private static void AssertToken(Lexer L, TokenType type)
@@ -245,7 +286,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 		private static DynValue ParseJsonArray(Lexer L, Script script, bool emptyArray, JsonBigIntegerMode bigIntegers, int depth)
 		{
 			CheckDepth(L, depth);
-			Table t = new Table(script);
+			Table t = NewUnfinishedTable(script);
 
 			L.Next();
 
@@ -259,13 +300,14 @@ namespace MoonSharp.Interpreter.Serialization.Json
 					L.Next();
 			}
 
-			return emptyArray && t.Length == 0 ? JsonEmptyArray.Create() : DynValue.NewTable(t);
+			DynValue array = Finished(t);
+			return emptyArray && t.Length == 0 ? JsonEmptyArray.Create() : array;
 		}
 
 		private static DynValue ParseJsonObject(Lexer L, Script script, bool emptyArray, JsonBigIntegerMode bigIntegers, int depth)
 		{
 			CheckDepth(L, depth);
-			Table t = new Table(script);
+			Table t = NewUnfinishedTable(script);
 
 			L.Next();
 
@@ -284,7 +326,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 					L.Next();
 			}
 
-			return DynValue.NewTable(t);
+			return Finished(t);
 		}
 
 		private static DynValue ParseJsonValue(Lexer L, Script script, bool emptyArray, JsonBigIntegerMode bigIntegers, int depth)

@@ -41,6 +41,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   which a script cannot replace `string.format` or any other library function
   for the scripts that run after it
   ([docs/hosting.md](docs/hosting.md#read-only-libraries)).
+- A memory limit per `Script`: `Script.MemoryLimit` raises "not enough memory" in a
+  script whose tables, strings, functions and coroutines take more, and does not
+  count garbage. `Script.MeasureMemory()` says how much a script holds
+  ([docs/hosting.md](docs/hosting.md#memory-limit)).
 - LuaCATS definitions generated from a configured `Script`
   (`moonsharp-luacats`), and documented explicit type registration
   ([docs/luacats.md](docs/luacats.md), [docs/registration.md](docs/registration.md)).

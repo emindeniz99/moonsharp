@@ -462,6 +462,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					sb.Append('\t');
 
 				sb.Append(args.AsStringUsingMeta(executionContext, i, "print"));
+				executionContext.CheckBuffer(sb.Length);
 			}
 
 			executionContext.GetScript().Options.DebugPrint(sb.ToString());

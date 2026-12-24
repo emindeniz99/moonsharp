@@ -57,6 +57,8 @@ namespace MoonSharp.Interpreter.CoreLib
 			});
 			// it copies its arguments at once
 			c.Callback.ReadsArgumentsInPlace = true;
+			// only for MemoryMeter, which cannot look into the delegate
+			c.Callback.AdditionalData = v;
 			return c;
 		}
 

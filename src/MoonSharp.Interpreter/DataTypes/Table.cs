@@ -69,6 +69,8 @@ namespace MoonSharp.Interpreter
 		// a byte, so that it and m_ReadOnly take the four bytes of one int and a table does not grow
 		byte m_Shift;
 		bool m_ReadOnly;
+		// the last measurement that counted this table (MemoryMeter)
+		ushort m_Measured;
 		// a border: 0 or a key with a value, and t[m_Length + 1] == nil
 		int m_Length;
 		// Keys that died since the last insert, collected by the next one: an entry index (>= 0), or ~key
@@ -265,6 +267,54 @@ namespace MoonSharp.Interpreter
 		public Table(Script owner)
 		{
 			m_Owner = owner;
+
+			if (owner != null)
+				owner.Charge(MemoryMeter.TableBytes);
+		}
+
+		// Before anything changes: it can raise "not enough memory".
+		void Charge(long bytes)
+		{
+			if (m_Owner != null)
+				m_Owner.Charge(bytes);
+		}
+
+		/// <summary>
+		/// Adds the table's own memory to <paramref name="meter"/>, and what its keys and values refer to.
+		/// </summary>
+		internal void Measure(MemoryMeter meter)
+		{
+			meter.Bytes += MemoryMeter.TableBytes;
+			meter.Add(m_MetaTable);
+
+			if (m_Array != null)
+			{
+				meter.Bytes += MemoryMeter.ArrayBytes + (long)MemoryMeter.ValueBytes * m_Array.Length;
+				meter.Add(m_Array, m_Array.Length);
+			}
+
+			if (m_Entries != null)
+			{
+				meter.Bytes += 2 * MemoryMeter.ArrayBytes + (long)MemoryMeter.EntryBytes * m_Entries.Length;
+
+				for (int i = 0; i < m_Count; i++)
+				{
+					meter.AddKey(ref m_Entries[i].Key, i);
+					meter.Add(ref m_Entries[i].Value);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Whether measurement <paramref name="number"/> has not counted this table yet; it has then.
+		/// </summary>
+		internal bool IsNewTo(ushort number)
+		{
+			if (m_Measured == number)
+				return false;
+
+			m_Measured = number;
+			return true;
 		}
 
 		/// <summary>
@@ -601,7 +651,10 @@ namespace MoonSharp.Interpreter
 			Shape++;
 
 			if (m_Entries == null)
+			{
+				Charge(MemoryMeter.EntryBytes * MinCapacity);
 				Allocate(MinCapacity);
+			}
 			else if (m_Count == m_Entries.Length)
 				Rebuild(1);
 
@@ -631,6 +684,7 @@ namespace MoonSharp.Interpreter
 			while (capacity < live + extra)
 				capacity *= 2;
 
+			Charge((long)MemoryMeter.EntryBytes * capacity);
 			Allocate(capacity);
 
 			for (int i = 0; i < oldCount; i++)
@@ -806,6 +860,10 @@ namespace MoonSharp.Interpreter
 			while (capacity < 2 * (moved + oldCount))
 				capacity *= 2;
 
+			// The table has changed already, so this cannot fail: the next allocation does.
+			if (m_Owner != null)
+				m_Owner.MemoryLeft -= (long)MemoryMeter.EntryBytes * capacity;
+
 			Allocate(capacity);
 
 			for (int j = k + 1; j <= oldPrefix; j++)
@@ -885,6 +943,7 @@ namespace MoonSharp.Interpreter
 				}
 			}
 
+			Charge((long)MemoryMeter.ValueBytes * newLen);
 			LuaValue[] grown = new LuaValue[newLen];
 
 			if (len > 0)

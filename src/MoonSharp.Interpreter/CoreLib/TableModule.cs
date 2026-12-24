@@ -344,6 +344,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				return executionContext.Result(string.Empty);
 
 			StringBuilder sb = new StringBuilder();
+			int longValue = 1024 - sep.Length;
 
 			for (int i = start; i <= end; i++)
 			{
@@ -359,9 +360,15 @@ namespace MoonSharp.Interpreter.CoreLib
 				
 				sb.Append(s);
 
+				if (s.Length > longValue)
+					executionContext.CheckBuffer(sb.Length);
+
 				// Lets the host's interrupt handler stop a concatenation of millions of values.
 				if (((i - start) & 1023) == 1023)
+				{
 					executionContext.LibraryWork(1024);
+					executionContext.CheckBuffer(sb.Length);
+				}
 
 			}
 

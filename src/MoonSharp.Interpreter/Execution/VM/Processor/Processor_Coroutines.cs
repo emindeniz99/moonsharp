@@ -9,6 +9,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		public DynValue Coroutine_Create(DynValue function)
 		{
+			m_Script.Charge(MemoryMeter.CoroutineBytes + MemoryMeter.ValueBytes * INITIAL_VALUE_STACK_SIZE
+				+ MemoryMeter.FrameBytes * INITIAL_EXECUTION_STACK_SIZE);
+
 			// create a processor instance
 			Processor P = new Processor(this);
 

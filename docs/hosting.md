@@ -112,7 +112,9 @@ Long library calls are checked too: the pattern functions, `string.rep`,
 `string.rep('a', 2e7):gsub('a', 'b')`, which runs for 0.6–2.6 s in one call,
 stops after 103 ms under a 100 ms time limit (.NET 8, measured with the
 interpreter alone). These steps do not add to the instruction count, so an
-instruction limit alone does not stop such a call. Memory is not limited.
+instruction limit alone does not stop such a call. The contract has no memory
+limit yet; a .NET or Unity host that uses `Script` itself can set one
+([Memory limit](#memory-limit)).
 
 Which limit to choose: an instruction limit is deterministic, so a script
 that passes in tests passes in production on any machine, but the count per
@@ -586,6 +588,60 @@ caller. With `CoreModules.LoadMethods`, which the sandbox presets leave out, set
 
 Do not give untrusted scripts the `debug` module: `debug.setupvalue` and
 `debug.getregistry` change state that no read-only table protects.
+
+## Memory limit
+
+`Script.MemoryLimit` bounds the memory that the values of one script take, in
+bytes. It is off (0) by default.
+
+```csharp
+var script = new Script(CoreModules.Preset_SoftSandbox);
+script.MemoryLimit = 64 * 1024 * 1024;
+script.Options.InterruptHandler = instructions => instructions >= 10_000_000;
+
+try { script.DoString(code); }
+catch (ScriptRuntimeException e) { Log(e.DecoratedMessage); }  // rules:(12,4-20): not enough memory
+
+long now = script.MeasureMemory();     // what it holds, for choosing a limit
+```
+
+A script that needs more gets the error "not enough memory" where it allocates,
+as in Lua. `pcall` catches it, so set an instruction or time limit too: it stops
+a script that catches the error and tries again.
+
+**What counts.** Tables, strings, functions, coroutines and their stacks, and
+compiled code, by their size on 64-bit .NET. These sizes are constants, so a
+script counts almost the same on every runtime. Memory that the script no longer
+refers to does not count. When a script has allocated as
+much as its limit leaves, MoonSharp walks over everything the script can reach,
+adds it up, and lets the script go on if that fits. A long-running script that
+only makes garbage is never stopped.
+
+**What it costs.** Without a limit, less than two builds of the same code differ
+by. With one, the walk: 0.1 to 1 ms per MB that the script holds on .NET 8, up to
+2 ms on Mono (desktop, not measured on a phone), in one piece, each time the
+script has allocated the rest of its limit. A game loop needed 0 to 2% more time
+while it held up to half of its limit; a loop that does nothing but make tables
+needed 10 to 30% more at a quarter. So set the limit to at least four times what
+the script normally holds (`MeasureMemory`). The measurements are in
+[research/2026-12-23-memory-limit.md](research/2026-12-23-memory-limit.md).
+
+**What it misses:**
+
+- C# objects behind userdata, and script values that only C# code refers to.
+- Memory that is used only while a function runs: the compiler's syntax trees, a
+  text that `string.gsub` builds next to its result. A script can use a few times
+  its limit for that moment.
+- Between two walks a script close to its limit can go up to a quarter over it.
+- Garbage: the .NET heap holds it until the collector runs.
+
+So the limit does not replace a cap on the process. It says which script used the
+memory and stops that one.
+
+A script that is over its limit cannot run new code that allocates. To go on with
+the same `Script`, clear the globals that hold the memory from C#, or raise the
+limit. Every chunk that a script compiles counts for good, since a `Script` keeps
+it.
 
 ## Reloading scripts
 

@@ -216,6 +216,21 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return CallbackFunction.NewInternal(state.Step, "gmatch");
 		}
 
+		/// <summary>
+		/// The strings that the iterator of gmatch holds: MemoryMeter cannot look into its delegate.
+		/// </summary>
+		internal static void MeasureIterator(CallbackFunction callback, MemoryMeter meter)
+		{
+			GMatchState state = callback.ClrCallback.Target as GMatchState;
+
+			if (state != null)
+			{
+				meter.Bytes += 56; // the state and the delegate
+				meter.Add(state.Src);
+				meter.Add(state.Pat);
+			}
+		}
+
 		internal static DynValue GSub(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			string src = CheckString(args, 0, "gsub");
@@ -268,6 +283,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 						ms.AddString(b, replString, s, e);
 					else
 						ms.AddValue(executionContext, b, repl, s, e);
+
+					executionContext.CheckBuffer(b.Length);
 				}
 
 				if (e > s)
@@ -328,6 +345,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 			while (i < l)
 			{
+				m_Context.CheckBuffer(b.Length);
 				int esc = news.IndexOf(Esc, i);
 
 				if (esc < 0)

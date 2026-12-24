@@ -213,6 +213,7 @@ namespace MoonSharp.Interpreter.CoreLib
 							break;
 
 						pieces.Append(piece);
+						executionContext.CheckBuffer(pieces.Length);
 					}
 
 					script = pieces.ToString();

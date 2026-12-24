@@ -6,9 +6,11 @@ local scale = tonumber(arg and arg[3]) or 1
 local clock = os.clock
 local function sel(n) for w in filter:gmatch("[^,]+") do if n:find(w) then return true end end end
 local cases = {}
--- The host gives the count as a float; a program of Lua 5.3 or later counts with an integer.
+-- The host gives the count as a float; a program of Lua 5.3 or later counts with an integer. The function
+-- around the case is there in Lua 5.2 too: a frame more makes the call stack of each error longer, which
+-- showed as 14% on pcall_error between the versions.
 local toint = math.tointeger
-local function case(name, n, f) cases[#cases+1] = {name, n, toint and function(n) return f(toint(n) or n) end or f} end
+local function case(name, n, f) cases[#cases+1] = {name, n, function(n) return f(toint and toint(n) or n) end} end
 
 case("empty_for", 300000, function(n) for i=1,n do end end)
 case("add_mul_local", 100000, function(n) local s=0 for i=1,n do s = s + i*2 end return s end)

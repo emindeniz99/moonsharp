@@ -74,12 +74,45 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// <see cref="Push(LuaValue)"/> for a caller that must not hold a copy (Processor.RegisterLoop). The value can
-		/// be one of this stack.
+		/// be one of this stack: it is read before the stack grows, which clears the old array.
 		/// </summary>
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		public void PushCopy(ref LuaValue item)
 		{
-			PushSlot().Set(ref item);
+			int head = Count;
+
+			if (head < Items.Length)
+			{
+				Items[head].Set(ref item);
+				Count = head + 1;
+			}
+			else
+			{
+				LuaValue copy = item;
+				Push(copy);
+			}
+		}
+
+		/// <summary>
+		/// <see cref="PushCopy"/> for two values. After the first push a reference to the second would be into the old array.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		public void PushCopies(ref LuaValue first, ref LuaValue second)
+		{
+			int head = Count;
+
+			if (head + 1 < Items.Length)
+			{
+				Items[head].Set(ref first);
+				Items[head + 1].Set(ref second);
+				Count = head + 2;
+			}
+			else
+			{
+				LuaValue copy1 = first, copy2 = second;
+				Push(copy1);
+				Push(copy2);
+			}
 		}
 
 		/// <summary>
@@ -136,7 +169,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw new ScriptRuntimeException("stack overflow");
 
 			int newCapacity = Math.Max(requiredCapacity, Math.Min(Items.Length * 2, m_MaxCapacity));
-			Array.Resize(ref Items, newCapacity);
+			LuaValue[] old = Items;
+			LuaValue[] items = new LuaValue[newCapacity];
+			Array.Copy(old, items, old.Length);
+			Items = items;
+
+			// Nobody reads it any more (src/DevTools/Research/StackStress), but a reference to it can be left in a frame of the
+			// processor's native stack, and the collectors of Mono and IL2CPP keep all that they find there.
+			Array.Clear(old, 0, old.Length);
 		}
 
 		/// <summary>

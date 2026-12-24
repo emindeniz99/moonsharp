@@ -142,6 +142,13 @@ an error, a yield, an endless loop that the host stops, a memory limit and a deb
 scratch copy, the 1,974 runs of `AwaitHarness` are the same on both engines, also mixed (four seeds) and with waits 200 calls deep. One difference: the position of an error in
 the continuation of a C# tail call ([MIGRATING.md](../MIGRATING.md#register-code-off-unless-a-host-asks-for-it)).
 
+**The stack that grows in the middle of an instruction** [S]. The loop holds the array of the value stack in a variable. A push can replace the array, and
+the loop then has to fetch it again. `src/DevTools/Research/StackStress` makes every push that adds a slot do that and looks for reads and writes of
+the old array. It found one lost write: after `global x = v` (Lua 5.5) the loop went on with the old array, so the next writes to locals were
+lost until the next call. All other uses were reads directly after the growth, of values that nobody had changed yet: a second operand after the push of the first. Both
+operands go up together now. The stack engine showed nothing. The growing also clears the old array: a reference to it that is left in a
+native frame kept 20 tables alive in an IL2CPP player.
+
 **What Lua 5.5 costs a 5.2 script on the stack engine** [S], 105 loops counted against the version before it. NativeAOT: 3.4% more
 instructions. 2.6 of these points come from the layout of `LuaValue`: `Integer` and `Number` share their bytes, and .NET does not keep the
 fields of such a struct in registers, so every copy goes through memory. The form without that, `MOONSHARP_COMPACT_VALUES`, takes 0.7% more.

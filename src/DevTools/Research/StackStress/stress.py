@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""stress.py ROOT: changes the interpreter of a copy of the repository into a test build.
+
+Every push that adds a slot moves the value stack of a processor to a new array, which in earnest happens only when the
+array is full. The old array gets values that nothing else has, so code that reads it gives other results, and before each
+instruction the last old arrays are looked at: a write there is a write that the script loses."""
+import re, sys
+root = sys.argv[1] + "/src/MoonSharp.Interpreter/"
+
+def edit(path, *pairs):
+    text = open(root + path, encoding="utf-8", newline="").read()
+    end = "\r\n" if "\r\n" in text else "\n"
+    for old, new, count in pairs:
+        old, new = old.replace("\n", end), new.replace("\n", end)
+        if text.count(old) != count:
+            sys.exit("%s has another form now, found %d times and not %d:\n%s" % (path, text.count(old), count, old))
+        text = text.replace(old, new)
+    open(root + path, "w", encoding="utf-8", newline="").write(text)
+
+edit("Execution/VM/ValueStack.cs",
+("""			m_MaxCapacity = maxCapacity;
+		}
+""", """			m_MaxCapacity = maxCapacity;
+		}
+
+		static readonly object s_Poison = new object();
+		const DataType POISON = (DataType)77;
+		internal bool Stress;
+		readonly LuaValue[][] m_Old = new LuaValue[32][];
+		int m_Moves, m_High, m_Look;
+		string m_Last, m_Before;
+
+		// A push makes the stack count slots high for the first time in this instruction.
+		bool MustMove(int count)
+		{
+			if (!Stress || count <= m_High || Items.Length > 4096) // not in a deep recursion, where it would copy for hours
+				return false;
+
+			m_High = count;
+			return true;
+		}
+
+		void Move(int capacity)
+		{
+			LuaValue[] old = Items;
+			Items = new LuaValue[Math.Max(capacity, old.Length)];
+			Array.Copy(old, Items, old.Length);
+
+			for (int k = 0; k < old.Length; k++)
+				old[k] = new LuaValue() { Object = s_Poison, Number = 7.7e77, Type = POISON };
+
+			m_Old[m_Moves++ & 31] = old;
+		}
+
+		internal void NextInstruction(string name)
+		{
+			m_Before = m_Last;
+			m_Last = name;
+			m_High = Count;
+
+			if (Items.Length > 4096)
+				return;
+
+			Check(m_Moves - 1 & 31);
+			Check(m_Moves - 2 & 31);
+			Check(m_Look++ & 31);
+		}
+
+		void Check(int index)
+		{
+			LuaValue[] old = m_Old[index];
+
+			for (int k = 0; old != null && k < old.Length; k++)
+			{
+				if (old[k].Type != POISON || old[k].Object != s_Poison || old[k].Number != 7.7e77)
+				{
+					m_Old[index] = null;
+					string text = "STACK STRESS: a write into an old array, slot " + k + ": " + old[k].Type + " " + old[k].Number + ", after " + m_Before + ", before " + m_Last;
+					Console.Error.WriteLine(text);
+					throw new InvalidOperationException(text);
+				}
+			}
+		}
+""", 1),
+("if (head == Items.Length)", "if (head == Items.Length || MustMove(head + 1))", 2),
+("if (head < Items.Length)", "if (!Stress && head < Items.Length)", 1),
+("if (head + 1 < Items.Length)", "if (!Stress && head + 1 < Items.Length)", 1),
+("if (size > Items.Length - head)", "if (size > Items.Length - head || MustMove(head + size))", 1),
+("else if (count > Items.Length)", "else if (count > Items.Length || MustMove(count))", 1),
+("			LuaValue[] old = Items;\n			LuaValue[] items = new LuaValue[newCapacity];", """			if (Stress)
+			{
+				Move(requiredCapacity > Items.Length ? newCapacity : Items.Length);
+				return;
+			}
+
+			LuaValue[] old = Items;
+			LuaValue[] items = new LuaValue[newCapacity];""", 1),
+("		public void MoveBack(LuaValue[] items)\n		{\n", """		public void MoveBack(LuaValue[] items)
+		{
+			for (int k = 0; k < m_Old.Length; k++)
+				if (m_Old[k] == items)
+					m_Old[k] = null;
+
+""", 1))
+edit("Execution/VM/Processor/Processor.cs",
+("			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE);\n", "			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE) { Stress = true };\n", 1),
+("			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit);\n", "			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit) { Stress = true };\n", 1))
+edit("Execution/VM/Processor/Processor_InstructionLoop.cs",
+("			while (true)\n			{\n				// One countdown, shared", "			while (true)\n			{\n				stack.NextInstruction(s_OpNames[(int)i.OpCode]);\n\n				// One countdown, shared", 1),
+("		// Instructions between two calls of ScriptOptions.InterruptHandler", "		static readonly string[] s_OpNames = Enum.GetNames(typeof(OpCode)), s_RegisterOpNames = Enum.GetNames(typeof(ROp));\n\n		// Instructions between two calls of ScriptOptions.InterruptHandler", 1))
+edit("Execution/VM/Processor/Processor_Registers.cs",
+("			while (true)\n			{\n				if (--debug.Countdown <= 0)\n				{\n					address = RegisterCheckpoint", "			while (true)\n			{\n				m_ValueStack.NextInstruction(s_RegisterOpNames[(int)code[pc].Op]);\n\n				if (--debug.Countdown <= 0)\n				{\n					address = RegisterCheckpoint", 1))

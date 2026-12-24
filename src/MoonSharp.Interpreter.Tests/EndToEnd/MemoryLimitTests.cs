@@ -81,6 +81,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertStopped("local s = ('x'):rep(1e5) local t = {} held = t for i = 1, 1000 do t[i] = s end return json.serialize(t)");
 			AssertStopped("return json.parse('[' .. ('{},'):rep(2e5) .. '1]')");
 			AssertStopped("return json.parse('[[' .. ('{},'):rep(2e5) .. '1]]')");
+			// 8 MB of arrays that only the unfinished one around them holds
+			AssertStopped("return json.parse('[[' .. ('[' .. ('1,'):rep(63) .. '1],'):rep(5000) .. '1]]')");
 		}
 
 		[Test]
@@ -310,6 +312,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertAbout(MegaString, "held = ('x'):gmatch(" + big + ")");
 			AssertAbout(MegaString, "held = dynamic.prepare('1') debug.setuservalue(held, { " + big + " })");
 			AssertAbout(MegaString, "local s = " + big + " held = function() return s end");
+			AssertAbout(MegaString, "debug.setmetatable(1, { " + big + " })");
+			AssertAbout(MegaString, "debug.getregistry().held = " + big);
 			AssertAbout(MegaString, "held = coroutine.create(function() local s = " + big + " coroutine.yield() return s end) coroutine.resume(held)");
 			// the 1,001 arguments of the yield, on the stack and in the buffer the coroutine keeps, and 10 KB for the rest
 			AssertAbout(2 * 1024 * 24 + 10000, "held = coroutine.create(function() coroutine.yield(('x'):byte(1), table.unpack(ones)) end) ones = {} for i = 1, 1000 do ones[i] = 0.5 end coroutine.resume(held) ones = nil");

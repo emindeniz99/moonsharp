@@ -395,7 +395,9 @@ For app or game logic that a server sends and every client runs. The owner wante
   7. A dump keeps its own mark, and the manifest its line: a file in a download that says something else is refused by 2.
   8. Cost: half a day with tests and the LuaCATS and Luau sides [U].
   9. Can it wait? Yes: until then the line is a comment, so a later version adds a refusal only for files that carry it. What cannot be repaired later is a mod of today without a line.
-  10. Advice: name the line in the documentation of the first release, so that mods carry it from day one, and build the check when a game has mods. For scripts that ship with a game or its updates it adds nothing.
+  10. Until it does something, the documentation for users does not name it.
+- **Twenty names to take out of the promise or to change now** ([list](research/2026-12-24-promised-api-regrets.md)). Ten are new since
+  MoonSharp 2.0.0 and are free to change only until the first release.
 - **What `new Script()` contains on .NET**: files and processes are in `Preset_Default`. A named safe preset beside it, or another default?
   Unity leaves them out already ([verdict, part 4](research/2026-12-24-next-engine-verdict.md)).
 - **Bytecode from scripts:** `BinaryChunks` starts as `Allowed`. Should it start as `FromScriptLoader`, or stay once dumps are checked?

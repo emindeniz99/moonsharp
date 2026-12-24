@@ -200,6 +200,15 @@ namespace MoonSharp.Interpreter
 				CheckMemory(MemoryMeter.StringBytes(length));
 		}
 
+		/// <summary>
+		/// Reports <paramref name="steps"/> places that one operation on a table looked at, so that the interrupt
+		/// handler can stop a script that makes a table do that again and again.
+		/// </summary>
+		internal void TableWork(int steps)
+		{
+			m_MainProcessor.WorkInCall(steps);
+		}
+
 		void CheckMemory(long bytes)
 		{
 			MemoryMeter meter = Measure();

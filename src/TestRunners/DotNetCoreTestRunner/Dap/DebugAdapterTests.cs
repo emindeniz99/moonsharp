@@ -1352,6 +1352,19 @@ end");
 		// ---- several scripts --------------------------------------------------------------------------
 
 		[Test]
+		public void Dap_TheNameOfAFileCanStartWithAnAt()
+		{
+			// As luaL_loadfile and load(code, "@file") name a chunk.
+			using var host = new DebuggedHost("function f()\n\treturn 1\nend", "@" + DebuggedHost.File);
+			using var client = host.Attach(2);
+			Task<DynValue> run = host.Call("f");
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual(DebuggedHost.File, (string)client.Stack()[0]["source"]["path"]);
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
 		public void Dap_SeveralScriptsShareAFileAndStopOnTheirOwn()
 		{
 			using var host = new DebuggedHost(Program);

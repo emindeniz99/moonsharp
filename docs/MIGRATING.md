@@ -4333,3 +4333,13 @@ used once the project calls `MoonSharp.Generated.GeneratedUserData.RegisterAll()
 
 **Affected:** a project with such types compiles more code, and gets warning MSUD001 for a member that only reflection can call. With warnings
 as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageReference` leaves the generator out.
+
+## `assert`, `select` and `io.type` check their arguments as Lua 5.2 does
+
+**Before:** `assert(false, {})` raised the text of the table ("table: 0000A1"), `select('#x')` failed, and `io.type()` returned nil.
+
+**After:** the message of `assert` has to be a string or a number: "bad argument #2 to 'assert' (string expected, got table)". `select` counts
+its arguments when the first one starts with `#`. `io.type()` without an argument is an error. In Lua 5.5 mode `assert` raises any value as
+it is, so `pcall(assert, false, t)` gives `t`.
+
+**Affected:** scripts that pass a table or a boolean as the message of `assert`: the assertion still fails, with another text.

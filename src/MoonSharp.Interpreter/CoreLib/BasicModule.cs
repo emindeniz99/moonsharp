@@ -47,7 +47,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (message.IsNil())
 					return executionContext.Raise(new ScriptRuntimeException("assertion failed!")); // { DoNotDecorateMessage = true };
 				else
-					return executionContext.Raise(new ScriptRuntimeException(message.ToPrintString())); // { DoNotDecorateMessage = true };
+					return executionContext.Raise(new ScriptRuntimeException(args.AsType(1, "assert", DataType.String, false).String)); // { DoNotDecorateMessage = true };
 			}
 
 			return DynValue.NewTupleNested(args.GetArray());
@@ -193,7 +193,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue select(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			if (args[0].Type == DataType.String && args[0].String == "#")
+			if (args[0].Type == DataType.String && args[0].String.StartsWith("#", StringComparison.Ordinal))
 			{
 				if (args[args.Count - 1].Type == DataType.Tuple)
 				{

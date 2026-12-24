@@ -1,7 +1,7 @@
 {
   "suite": "lua55",
   "description": "A context that runs Lua 5.5 (`\"lua\": \"5.5\"`): the integer subtype in the script and at the host's JSON boundary, the library and the syntax of 5.5, and the refusal of a chunk compiled for Lua 5.2.",
-  "context": {"lua": "5.5"},
+  "context": {"lua": "5.5", "allowBytecode": true},
   "cases": [
     {"name": "numbers have an integer subtype", "op": "run", "chunk": "lua55.lua", "source": "return { math.type(1), math.type(1.0), tostring(7 // 2), tostring(7 / 2), tostring(1 << 62), math.maxinteger + 1 == math.mininteger, tostring(3 | 4), tostring(2^53) }", "expect": ["integer", "float", "3", "3.5", "4611686018427387904", true, "7", "9007199254740992.0"]},
     {"name": "integers and floats print as Lua 5.5 prints them", "op": "run", "chunk": "lua55.lua", "source": "return { tostring(3), tostring(3.0), tostring(-0.0), 10 // 3 .. '', 1e15 .. '', 2^63 .. '', math.tointeger(8.0) .. '' }", "expect": ["3", "3.0", "-0.0", "3", "1e+15", "9.2233720368547758e+18", "8"]},

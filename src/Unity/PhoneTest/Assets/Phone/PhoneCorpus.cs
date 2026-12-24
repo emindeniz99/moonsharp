@@ -17,7 +17,7 @@ namespace MoonSharp.PhoneTest
 		{
 			PhoneJson suite = PhoneJson.Parse(read(file));
 			PhoneJson context = suite["context"] ?? new PhoneJson();
-			ScriptHost host = ScriptHost.Create(context.True("int64"), context.True("luau"), ScriptHost.ParseLuaVersion(context.Str("lua")));
+			ScriptHost host = ScriptHost.Create(context.True("int64"), context.True("luau"), ScriptHost.ParseLuaVersion(context.Str("lua")), context.True("allowBytecode"));
 			host.InstructionLimit = context.Long("instructionLimit");
 			host.TimeLimitMs = (int)context.Long("timeLimitMs");
 			host.MemoryLimit = context.Long("memoryLimit");

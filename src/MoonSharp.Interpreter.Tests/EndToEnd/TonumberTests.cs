@@ -141,5 +141,28 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			");
 			Assert.IsTrue(v.Boolean);
 		}
+
+		// DynValue.NewString(null) made a string value without a string: a key of a constructor, t[k], rawset,
+		// # and others ended with a NullReferenceException in the host. It is the empty string now.
+		[Test]
+		public void NullBackedString_IsTheEmptyString()
+		{
+			DynValue k = DynValue.NewString((string)null);
+			Assert.AreEqual("", k.String);
+
+			Script s = new Script(CoreModules.Preset_Complete);
+
+			DynValue r = s.Call(s.LoadString(@"
+				local k = ...
+				local c = {[k] = 1, x = 2}
+				local t = {}
+				t[k] = 3
+				local u = {}
+				rawset(u, k, 4)
+				return c[''], t[k], next(u), #k, k == '', k .. 'a', type(k), tostring(k), string.len(k), k < 'a'"), k);
+
+			Assert.AreEqual("1|3||0|true|a|string||0|true",
+				string.Join("|", System.Linq.Enumerable.Select(r.Tuple, v => v.ToPrintString())));
+		}
 	}
 }

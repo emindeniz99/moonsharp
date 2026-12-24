@@ -9,6 +9,8 @@
 #     (README.md); default the programs in UNITY_DATA_DIR
 #   JOBS (optional): compilers at once, default 2. The first build takes about 25 minutes with 2, a build
 #     after a change of the package a few minutes.
+#   INCREMENTAL (optional): the time slice in ms of the incremental collector, which Unity's projects turn on by default;
+#     without it the collector does its work at once. Not with ARCH. Use another OUT for it: all is compiled again
 #   ARCH (optional): x64 or arm64. Then il2cpp/build.py compiles instead of Unity's driver: the same flags, one more
 #     architecture, and with ccache libil2cpp is compiled once. arm64 needs CROSS_ROOT and RUN, see README.md
 #   RUN (optional): the command that runs the program, such as qemu for arm64
@@ -89,7 +91,7 @@ else
   tool il2cpp --convert-to-cpp --compile-cpp --libil2cpp-static --directory="$OUT/linked" \
     --generatedcppdir="$OUT/cpp" --data-folder="$OUT/build/Data" --outputpath="$OUT/build/app" --cachedirectory="$OUT/cache" \
     --dotnetprofile=unityaot-linux --platform=Linux --architecture=x64 --configuration=Release \
-    --emit-null-checks --enable-array-bounds-check --jobs="${JOBS:-2}" > "$OUT/build.log" 2>&1 ||
+    --emit-null-checks --enable-array-bounds-check ${INCREMENTAL:+"--incremental-g-c-time-slice=$INCREMENTAL"} --jobs="${JOBS:-2}" > "$OUT/build.log" 2>&1 ||
     { grep -m 5 -A 3 'error:' "$OUT/build.log"; exit 1; }
 fi
 

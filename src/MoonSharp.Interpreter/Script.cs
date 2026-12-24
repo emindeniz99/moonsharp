@@ -309,14 +309,53 @@ namespace MoonSharp.Interpreter
 
 		SourceCode AddSource(string name, string code)
 		{
-			// The text, and the name with the two instructions that hold it.
-			long bytes = MemoryMeter.StringBytes(code.Length) + 3 * MemoryMeter.StringBytes(name.Length);
-			Charge(bytes);
-			m_SourceBytes += bytes;
+			// Every load comes through here before it changes anything. Not yet there while the constructor
+			// registers the modules.
+			if (m_MainProcessor != null)
+				m_MainProcessor.CheckLoadingThread();
 
+			// The text, and the name with the two instructions that hold it. The lines are counted when they are made.
+			long bytes = MemoryMeter.StringBytes(code.Length) + 3 * MemoryMeter.StringBytes(name.Length);
 			SourceCode source = new SourceCode(name, code, m_Sources.Count, this);
+			ChargeSource(source, bytes);
 			m_Sources.Add(source);
 			return source;
+		}
+
+		/// <summary>
+		/// Counts <paramref name="bytes"/> bytes that <paramref name="source"/> is about to hold for as long as the
+		/// Script has it, or raises "not enough memory".
+		/// </summary>
+		internal void ChargeSource(SourceCode source, long bytes)
+		{
+			Charge(bytes);
+			m_SourceBytes += bytes;
+			source.ChargedBytes += bytes;
+		}
+
+		/// <summary>
+		/// <see cref="ChargeSource"/> for the lines of a source. A debugger that asks for them on its own thread while a
+		/// script runs is not counted: a measurement there would read tables that the script changes.
+		/// </summary>
+		internal void ChargeLines(SourceCode source, long bytes)
+		{
+			if (!m_MainProcessor.IsAnotherThreadInside)
+				ChargeSource(source, bytes);
+		}
+
+		/// <summary>
+		/// Forgets the source of a load that failed, the last one added, with what it was charged: a script can
+		/// fail to load as many chunks as it likes. The next chunk takes its number.
+		/// </summary>
+		void DropSource(SourceCode source)
+		{
+			if (m_Sources.Count > 0 && m_Sources[m_Sources.Count - 1] == source)
+			{
+				m_Sources.RemoveAt(m_Sources.Count - 1);
+				m_SourceBytes -= source.ChargedBytes;
+				MemoryLeft += source.ChargedBytes;
+				source.ChargedBytes = 0;
+			}
 		}
 
 		/// <summary>
@@ -375,7 +414,17 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal DynValue CompileFunctionSource(SourceCode source, Table globalTable)
 		{
-			int address = Loader_Fast.LoadFunction(this, source, m_ByteCode, globalTable != null || m_GlobalTable != null);
+			int address = -1;
+
+			try
+			{
+				address = Loader_Fast.LoadFunction(this, source, m_ByteCode, globalTable != null || m_GlobalTable != null);
+			}
+			finally
+			{
+				if (address < 0)
+					DropSource(source);
+			}
 
 			SignalSourceCodeChange(source);
 			SignalByteCodeChange();
@@ -401,7 +450,9 @@ namespace MoonSharp.Interpreter
 
 
 		/// <summary>
-		/// Loads a string containing a Lua/MoonSharp script.
+		/// Loads a string containing a Lua/MoonSharp script. A dump as text (string.dump's result) is loaded only
+		/// while <see cref="ScriptOptions.BinaryChunks"/> is <see cref="BinaryChunks.Allowed"/>: a text can come
+		/// from a player, and nothing checks the code of a dump.
 		/// </summary>
 		/// <param name="code">The code.</param>
 		/// <param name="globalTable">The global table to bind to this chunk.</param>
@@ -411,7 +462,7 @@ namespace MoonSharp.Interpreter
 		/// </returns>
 		public DynValue LoadString(string code, Table globalTable = null, string codeFriendlyName = null)
 		{
-			return LoadString(code, globalTable, codeFriendlyName, null);
+			return LoadString(code, globalTable, codeFriendlyName, Options.BinaryChunks == BinaryChunks.Allowed ? null : "t");
 		}
 
 		/// <summary>
@@ -446,9 +497,19 @@ namespace MoonSharp.Interpreter
 
 			SourceCode source = AddSource(codeFriendlyName ?? chunkName, code);
 
-			int address = Loader_Fast.LoadChunk(this,
-				source,
-				m_ByteCode);
+			int address = -1;
+
+			try
+			{
+				address = Loader_Fast.LoadChunk(this,
+					source,
+					m_ByteCode);
+			}
+			finally
+			{
+				if (address < 0)
+					DropSource(source);
+			}
 
 			SignalSourceCodeChange(source);
 			SignalByteCodeChange();
@@ -524,6 +585,9 @@ namespace MoonSharp.Interpreter
 				finally
 				{
 					m_ByteCode.EndLoad(address, loaded);
+
+					if (!loaded)
+						DropSource(source);
 				}
 
 				// The places that can have a breakpoint. For source code, the compiler registers them.

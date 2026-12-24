@@ -375,6 +375,15 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="StringWork(int)"/> for a key that a table is about to hash, when it is a string.
+		/// </summary>
+		internal void KeyWork(DynValue key)
+		{
+			if (key.Type == DataType.String && key.String.Length >= 1024)
+				StringWork(key.String.Length);
+		}
+
+		/// <summary>
 		/// Gets the coroutine which is performing the call
 		/// </summary>
 		public Coroutine GetCallingCoroutine()

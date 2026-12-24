@@ -236,6 +236,36 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return Thread.CurrentThread.ManagedThreadId;
 		}
 
+		static InvalidOperationException TwoThreads(int owner, int threadID)
+		{
+			return new InvalidOperationException(string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}. Use one Script for each thread, or a lock", owner, threadID));
+		}
+
+		/// <summary>
+		/// Refuses a thread that brings code while another thread is inside the Script, as <see cref="EnterProcessor"/>
+		/// refuses its call: a load changes the code and the sources that the other thread reads. It does not
+		/// enter, so a load is free on any thread while no call runs, and inside a call on the call's thread.
+		/// </summary>
+		internal void CheckLoadingThread()
+		{
+			int owner = Volatile.Read(ref m_Debug.OwningThread);
+
+			if (owner != 0 && m_Script.Options.CheckThreadAccess && owner != GetThreadId())
+				throw TwoThreads(owner, GetThreadId());
+		}
+
+		/// <summary>
+		/// True while a call runs on another thread than the caller's.
+		/// </summary>
+		internal bool IsAnotherThreadInside
+		{
+			get
+			{
+				int owner = Volatile.Read(ref m_Debug.OwningThread);
+				return owner != 0 && owner != GetThreadId();
+			}
+		}
+
 		private void EnterProcessor()
 		{
 			int threadID = GetThreadId();
@@ -256,8 +286,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (owner != 0)
 				{
 					LeaveNative();
-					string msg = string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}. Use one Script for each thread, or a lock", owner, threadID);
-					throw new InvalidOperationException(msg);
+					throw TwoThreads(owner, threadID);
 				}
 			}
 

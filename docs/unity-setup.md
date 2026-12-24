@@ -1,0 +1,74 @@
+# MoonSharp in a Unity project
+
+What the first steps in [README.md](../README.md#unity-package-upm) leave out.
+
+## When scripts are read
+
+The default loader, `UnityAssetsScriptLoader`, reads `Resources`, which Unity does not allow in the initialiser of a field:
+create a `Script` in `Start` or `Awake`. It reads them once in each play session, the first time a script is loaded. A
+script you change while the game plays is read in the next session, also when Domain Reload is turned off or does not exist
+(Unity 7); `script.Options.ScriptLoader = new UnityAssetsScriptLoader()` reads at once.
+
+## Generated bindings and reflection
+
+In an IL2CPP player (every iOS game, every 64-bit Android game) a type registered with `UserData.RegisterType<T>()` instead
+of `[MoonSharpUserData]` is reached through reflection. Generated bindings are about three times faster, up to six. As
+IL2CPP code on Linux x64, not on a phone, in nanoseconds
+([measured](research/2026-12-24-clr-calls.md#as-il2cpp-code)):
+
+| Lua | Generated | Reflection |
+|---|---:|---:|
+| a static method | 166 | 840 |
+| a method with two `int`s | 282 | 1,616 |
+| set an `int` property | 203 | 899 |
+
+In a development build, and in play mode when the project builds with IL2CPP, the Console names the first type that goes
+through reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns that off. The rest is in
+[docs/source-generator.md](source-generator.md).
+
+## Managed code stripping
+
+The packages keep the standard library and the debugger at every Managed Stripping Level, and the public members of the
+types you name in `UserData.RegisterType<T>()` or `UserData.RegisterType(typeof(T))` (measured with Unity's linker, not in
+a player). At Low, Medium and High, a type that scripts get in another way, such as `RegistrationPolicy.Automatic`, needs
+`[Preserve]` on its members or your own `link.xml` under `Assets`.
+
+## Lua files as assets
+
+With the package installed, Unity imports `.lua` files as `TextAsset`s. Scripts no
+longer need the extension `.txt`: `Resources.Load<TextAsset>`, `TextAsset` fields in
+the Inspector and `UnityAssetsScriptLoader` work as they do for `.txt` files.
+
+```csharp
+// Assets/Resources/MoonSharp/Scripts/main.lua and util.lua
+var script = new Script();
+script.DoFile("main.lua");   // main.lua may call require 'util'
+```
+
+- `UnityAssetsScriptLoader` knows a script by its file name, not by its folder, so give
+  each script under the Resources folder its own name. `util.txt` next to `util.lua`
+  counts as the same name, and which of the two runs is not defined: delete the copy.
+- `require 'util'` finds `util.lua` and `util.txt`. To search other names, give the loader
+  your own `ModulePaths`, or set `package.path` in Lua, which `require` tries first.
+- The script gets the file's text as it is, line endings and a `#!` line included, without
+  a byte order mark. Save scripts as UTF-8.
+- When you rename a script from `.txt` to `.lua`, rename its `.meta` file with it, and
+  assign the `TextAsset` fields that point to it again: Unity is expected to give the
+  imported script another ID inside the file (not checked in an editor).
+- Unity copies files in [`StreamingAssets`](https://docs.unity3d.com/2021.3/Documentation/Manual/StreamingAssets.html)
+  as they are. A `.lua` file there is not a `TextAsset`; read it with `File` or, on Android
+  and WebGL, with `UnityWebRequest`.
+
+**Another importer for `.lua`.** When two packages claim an extension, Unity uses neither
+and logs "Multiple scripted importers are targeting the extension 'lua' and have all been
+rejected", with their names
+([Unity's source](https://github.com/Unity-Technologies/UnityCsReference/blob/2021.3/Modules/AssetPipelineEditor/Public/ScriptedImporter.cs)).
+To keep the other importer, or to turn this one off, add `MOONSHARP_NO_LUA_IMPORTER` to
+Project Settings > Player > Scripting Define Symbols, for every build target you use.
+MoonSharp then claims no extension. You can still choose `LuaImporter` for single files,
+in the Importer menu of the Inspector or with `AssetDatabase.SetImporterOverride`
+([Unity's documentation](https://docs.unity3d.com/2021.3/Documentation/ScriptReference/AssetImporters.ScriptedImporterAttribute-overrideFileExtensions.html)).
+
+The importer has not run in a Unity editor yet. It compiles against the assemblies of Unity
+2021.3 and Unity 6, and CI runs it against a small stub of Unity's API; the Unity workflow
+will check it on 2021.3, 2022.3 and Unity 6 once it has its licence secrets.

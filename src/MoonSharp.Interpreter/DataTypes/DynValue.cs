@@ -303,13 +303,14 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// Creates a new writable value initialized to the specified string.
+		/// Creates a new writable value initialized to the specified string. A null reference gives the empty
+		/// string: a string value without a string failed wherever the VM, a table or the library read it.
 		/// </summary>
 		public static DynValue NewString(string str)
 		{
 			return new DynValue()
 			{
-				m_Object = str,
+				m_Object = str ?? string.Empty,
 				m_Type = DataType.String,
 			};
 		}

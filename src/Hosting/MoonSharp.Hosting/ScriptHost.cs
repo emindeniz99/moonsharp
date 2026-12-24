@@ -2,8 +2,10 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Text;
 using MoonSharp.Interpreter;
+using MoonSharp.Interpreter.CoreLib;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Hosting
@@ -48,18 +50,20 @@ namespace MoonSharp.Hosting
 
 		/// <summary>
 		/// A context with <see cref="PortableModules"/>, plus the int64 and uint64 modules when int64 is true
-		/// (see docs/int64.md). With luau, scripts can use Luau's syntax (docs/lua-differences.md). Every transport
+		/// (see docs/int64.md). With luau, scripts can use Luau's syntax (docs/lua-differences.md). With
+		/// allowBytecode, <see cref="AllowBytecode"/> is set. Every transport
 		/// creates contexts through this method, so they offer the same choice.
 		/// </summary>
-		public static ScriptHost Create(bool int64, bool luau = false)
+		public static ScriptHost Create(bool int64, bool luau = false, bool allowBytecode = false)
 		{
-			return Create(int64, luau, LuaVersion.Lua52);
+			return Create(int64, luau, LuaVersion.Lua52, allowBytecode);
 		}
 
-		/// <summary><see cref="Create(bool, bool)"/> with the version of the language the context runs.</summary>
-		public static ScriptHost Create(bool int64, bool luau, LuaVersion languageVersion)
+		/// <summary><see cref="Create(bool, bool, bool)"/> with the version of the language the context runs.</summary>
+		public static ScriptHost Create(bool int64, bool luau, LuaVersion languageVersion, bool allowBytecode = false)
 		{
 			var host = new ScriptHost(int64 ? PortableModules | CoreModules.Int64 : PortableModules, languageVersion);
+			host.AllowBytecode = allowBytecode;
 
 			if (luau)
 				host.Script.Options.LuauFeatures = LuauFeatures.All;
@@ -93,9 +97,21 @@ namespace MoonSharp.Hosting
 			m_Script.Options.ScriptLoader = m_Loader;
 			m_Script.Options.DebugPrint = Print;
 			m_Script.Options.InterruptHandler = CheckLimits;
-			// The loader holds only what the host passed to Load, which can be a dump.
-			m_Script.Options.BinaryChunks = BinaryChunks.FromScriptLoader;
+			m_Script.Options.BinaryChunks = BinaryChunks.Refused;
 			m_Json = new LuaJson(m_Script) { CheckTime = CheckTime };
+		}
+
+		/// <summary>
+		/// Whether validate, load and run take a dump as text (docs/hosting.md, "Precompiled scripts") in place of
+		/// source. False by default: nothing checks the code of a dump, and a changed one can end the process, so
+		/// a host that passes on text from other people must not set it. A script's own load refuses dumps
+		/// either way.
+		/// </summary>
+		public bool AllowBytecode
+		{
+			// The loader holds only what the host passed to Load.
+			get { return m_Script.Options.BinaryChunks == BinaryChunks.FromScriptLoader; }
+			set { m_Script.Options.BinaryChunks = value ? BinaryChunks.FromScriptLoader : BinaryChunks.Refused; }
 		}
 
 		/// <summary>
@@ -132,12 +148,23 @@ namespace MoonSharp.Hosting
 			get { return string.Format(CultureInfo.InvariantCulture, "moonsharp {0} (lua {1}, contract {2})", Script.VERSION, Script.LUA_VERSION, ContractVersion); }
 		}
 
+		// Source, or with AllowBytecode a dump as text (docs/hosting.md, "Precompiled scripts"). That dump is the
+		// host's own, so it goes the way of the host's dumps; Script.LoadString refuses every dump here.
+		DynValue LoadChunk(string source, string chunkName)
+		{
+			if (!AllowBytecode || !source.StartsWith(StringModule.BASE64_DUMP_HEADER, StringComparison.Ordinal))
+				return m_Script.LoadString(source, null, chunkName);
+
+			using (var stream = new MemoryStream(Encoding.ASCII.GetBytes(source)))
+				return m_Script.LoadStream(stream, null, chunkName);
+		}
+
 		/// <summary>Compiles source without running it. Use it to reject scripts with syntax errors before publishing.</summary>
 		public string Validate(string chunkName, string source)
 		{
 			return Execute(() =>
 			{
-				m_Script.LoadString(source, null, chunkName);
+				LoadChunk(source, chunkName);
 				return null;
 			}, true);
 		}
@@ -213,7 +240,7 @@ namespace MoonSharp.Hosting
 		{
 			return Execute(() =>
 			{
-				DynValue chunk = m_Script.LoadString(source, null, chunkName);
+				DynValue chunk = LoadChunk(source, chunkName);
 				DynValue result = m_Script.Call(chunk);
 
 				if (result.Type == DataType.Function || result.Type == DataType.ClrFunction)

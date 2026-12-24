@@ -55,7 +55,7 @@ public final class MoonSharpWorker implements MoonSharpHost {
     }
 
     public void create(String context, ContextOptions options) {
-        HostResult r = request(op("create", context).put("int64", options.int64()).put("luau", options.luau())
+        HostResult r = request(op("create", context).put("int64", options.int64()).put("luau", options.luau()).put("allowBytecode", options.allowBytecode())
             .put("lua", options.lua55() ? "5.5" : "5.2")
             .put("instructionLimit", options.instructionLimit()).put("timeLimitMs", options.timeLimitMs())
             .put("memoryLimit", options.memoryLimit()));

@@ -1876,9 +1876,20 @@ namespace MoonSharp.Interpreter
 			return false;
 		}
 
-		// The position of a key for next(), or -1 when the key is not in the table.
-		int PositionOf(ref LuaValue key)
+		// The position of a key for next(), or -1 when the key is not in the table. A long string adds what its
+		// hash costs to steps: a place for 16 characters, as Processor.StringWork counts.
+		int PositionOf(ref LuaValue key, ref int steps)
 		{
+			if (key.Type == DataType.String)
+			{
+				string s = (string)key.Object;
+
+				if (s.Length >= 1024)
+					steps = s.Length >> 4;
+
+				int entry = FindString(s, HashString(s));
+				return (entry >= 0) ? m_Prefix + entry : -1;
+			}
 			LuaValue floatKey;
 
 			if (key.Type == LuaValue.IntegerType && FloatKey(ref key, out floatKey))
@@ -1922,7 +1933,7 @@ namespace MoonSharp.Interpreter
 
 			if (key.Type != DataType.Nil && key.Type != DataType.Void)
 			{
-				pos = PositionOf(ref key);
+				pos = PositionOf(ref key, ref steps);
 
 				if (pos < 0)
 				{
@@ -1935,7 +1946,7 @@ namespace MoonSharp.Interpreter
 
 			int start = pos;
 			Advance(ref pos, out nextKey, out value);
-			steps = Steps(start, pos);
+			steps += Steps(start, pos);
 			return true;
 		}
 
@@ -1979,7 +1990,7 @@ namespace MoonSharp.Interpreter
 			}
 			else
 			{
-				pos = PositionOf(ref key) + 1;
+				pos = PositionOf(ref key, ref steps) + 1;
 
 				if (pos == 0)
 				{
@@ -1995,7 +2006,7 @@ namespace MoonSharp.Interpreter
 			{
 			}
 
-			steps = Steps(start, pos);
+			steps += Steps(start, pos);
 			return true;
 		}
 

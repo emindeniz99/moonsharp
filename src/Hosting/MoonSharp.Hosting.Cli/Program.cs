@@ -173,7 +173,8 @@ run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> 
 			}
 
 			string input = args.Length == 2 ? File.ReadAllText(args[1]) : null;
-			ScriptHost host = ScriptHost.Create(false, luau, s_Version);
+			// The file is the caller's own, so it may be one that compile wrote.
+			ScriptHost host = ScriptHost.Create(false, luau, s_Version, true);
 			host.MemoryLimit = limits["--memory-limit"];
 			host.TimeLimitMs = (int)limits["--time-limit"];
 			host.InstructionLimit = limits["--instruction-limit"];

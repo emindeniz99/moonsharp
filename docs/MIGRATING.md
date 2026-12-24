@@ -1,11 +1,405 @@
 # Migrating
 
-Changes in this fork that a script or a host can observe, newest last. Each
-entry says what changed, what it was before and who is affected. The one change
-that every host meets comes first.
+**Coming from MoonSharp 2.0.0? Read [upgrading.md](upgrading.md) and not this page**: one page of what a game meets, with the symptom and
+the remedy of each. Come here for the details of one change.
 
-Coming from MoonSharp 2.0.0? [upgrading.md](upgrading.md) has one page of what a game meets first, with the symptom and
-the remedy of each.
+This page has every change of the fork that a script or a host can observe. Each entry says what changed, what it was
+before and who is affected. The one that every host meets comes first; the others are in the order in which they were
+made, so a later entry can change what an earlier one says.
+
+## Index by topic
+
+A script sorts the entries by the words in their headings. If you do not find one here, search the page.
+
+<!-- index: python3 tools/check-docs.py --index -->
+<details><summary><b>Unity, IL2CPP and other platforms</b> (26)</summary>
+
+- [The Unity package requires Unity 2021.3](#the-unity-package-requires-unity-20213)
+- [NativeAOT counts as an AOT platform](#nativeaot-counts-as-an-aot-platform)
+- [The browser package runs without dynamic code](#the-browser-package-runs-without-dynamic-code)
+- [Generic extension overloads that AOT cannot instantiate are skipped](#generic-extension-overloads-that-aot-cannot-instantiate-are-skipped)
+- [Trimmed apps keep the members of registered types](#trimmed-apps-keep-the-members-of-registered-types)
+- [Delegates compiled from expression trees work on AOT runtimes](#delegates-compiled-from-expression-trees-work-on-aot-runtimes)
+- [The browser package has an AOT build in its own folder](#the-browser-package-has-an-aot-build-in-its-own-folder)
+- [`UnityAssetsScriptLoader` finds `util.lua` under the asset name `util`](#unityassetsscriptloader-finds-utillua-under-the-asset-name-util)
+- [The Unity package imports `.lua` files](#the-unity-package-imports-lua-files)
+- [`UnityAssetsScriptLoader` loads every script when two have one name](#unityassetsscriptloader-loads-every-script-when-two-have-one-name)
+- [The platform name is the same under a Turkish or Azerbaijani culture](#the-platform-name-is-the-same-under-a-turkish-or-azerbaijani-culture)
+- [`require` finds scripts in Unity without setup](#require-finds-scripts-in-unity-without-setup)
+- [The Unity package calls Unity's API itself](#the-unity-package-calls-unitys-api-itself)
+- [Unity's Medium and High stripping keep the standard library](#unitys-medium-and-high-stripping-keep-the-standard-library)
+- [Arrays, large whole numbers, events and private setters on IL2CPP](#arrays-large-whole-numbers-events-and-private-setters-on-il2cpp)
+- [`print` writes to the Unity console](#print-writes-to-the-unity-console)
+- [`UnityAssetsScriptLoader` reads again in every play session](#unityassetsscriptloader-reads-again-in-every-play-session)
+- [Unity: a warning for types bound by reflection](#unity-a-warning-for-types-bound-by-reflection)
+- [Unity is recognised by the names of assemblies](#unity-is-recognised-by-the-names-of-assemblies)
+- [IL2CPP before Unity 6: errors in place of wrong values and exceptions of the runtime](#il2cpp-before-unity-6-errors-in-place-of-wrong-values-and-exceptions-of-the-runtime)
+- [The hosts run on .NET 10](#the-hosts-run-on-net-10)
+- [Numbers as `decimal` on .NET 11](#numbers-as-decimal-on-net-11)
+- [What of the public API of MoonSharp 2.0.0 is gone or different](#what-of-the-public-api-of-moonsharp-200-is-gone-or-different)
+- [The public API before the first release: members that go](#the-public-api-before-the-first-release-members-that-go)
+- [Scripts do not see what Unity's classes call by name](#scripts-do-not-see-what-unitys-classes-call-by-name)
+- [What the original changed between 2.0.0 and the base of this fork](#what-the-original-changed-between-200-and-the-base-of-this-fork)
+
+</details>
+<details><summary><b>JSON hosts, command line, browser and Java</b> (19)</summary>
+
+- [Host JSON output skips fields set to nil](#host-json-output-skips-fields-set-to-nil)
+- [Host JSON output rejects unpaired surrogates](#host-json-output-rejects-unpaired-surrogates)
+- [Host contexts can be created with the int64 modules](#host-contexts-can-be-created-with-the-int64-modules)
+- [Host contexts can limit each call](#host-contexts-can-limit-each-call)
+- [`moonsharp-host test` checks known failures](#moonsharp-host-test-checks-known-failures)
+- [Hosts choose the version of a context, and a dump names its version](#hosts-choose-the-version-of-a-context-and-a-dump-names-its-version)
+- [A `load` of the hosts that fails leaves no module](#a-load-of-the-hosts-that-fails-leaves-no-module)
+- [The hosts refuse a negative limit, an unknown option bit and a repeated field](#the-hosts-refuse-a-negative-limit-an-unknown-option-bit-and-a-repeated-field)
+- [The worker and `InProcessMoonSharp` have a context only after `create`](#the-worker-and-inprocessmoonsharp-have-a-context-only-after-create)
+- [`chunk` and `line` of a host's error come from the interpreter](#chunk-and-line-of-a-hosts-error-come-from-the-interpreter)
+- [`validate` of a host keeps nothing](#validate-of-a-host-keeps-nothing)
+- [A `ScriptHost` takes a dump only with `allowBytecode`](#a-scripthost-takes-a-dump-only-with-allowbytecode)
+- [The `moonsharp` command line tool ends with an error code](#the-moonsharp-command-line-tool-ends-with-an-error-code)
+- [JSON hosts: stricter input, UTF-8 and lost workers](#json-hosts-stricter-input-utf-8-and-lost-workers)
+- [Host contexts can limit their memory](#host-contexts-can-limit-their-memory)
+- [Hosts refuse options they do not know](#hosts-refuse-options-they-do-not-know)
+- [The command line gives a script its arguments](#the-command-line-gives-a-script-its-arguments)
+- [The shell prints values as `print` does and names its version](#the-shell-prints-values-as-print-does-and-names-its-version)
+- [A Lua 5.5 host context refuses `int64`](#a-lua-55-host-context-refuses-int64)
+
+</details>
+<details><summary><b>Bytecode and register code</b> (9)</summary>
+
+- [Fused instructions: dump format, instruction counts, debugger stops](#fused-instructions-dump-format-instruction-counts-debugger-stops)
+- [`load` of a damaged binary chunk returns nil and a message](#load-of-a-damaged-binary-chunk-returns-nil-and-a-message)
+- [A host can refuse the dumps that its scripts load](#a-host-can-refuse-the-dumps-that-its-scripts-load)
+- [A text from the host is a dump only where dumps are allowed](#a-text-from-the-host-is-a-dump-only-where-dumps-are-allowed)
+- [A function with an unpaired surrogate in a string cannot be dumped](#a-function-with-an-unpaired-surrogate-in-a-string-cannot-be-dumped)
+- [Dumps with a wrong instruction count, and streams that cannot seek](#dumps-with-a-wrong-instruction-count-and-streams-that-cannot-seek)
+- [Scripts run as register code](#scripts-run-as-register-code)
+- [A generic `for` keeps three values on the stack; dump format 0x15E](#a-generic-for-keeps-three-values-on-the-stack-dump-format-0x15e)
+- [`BinaryChunks.Refused` holds for the host too](#binarychunksrefused-holds-for-the-host-too)
+
+</details>
+<details><summary><b>Debuggers</b> (3)</summary>
+
+- [Debugger: stops, steps and what a debugger is sent](#debugger-stops-steps-and-what-a-debugger-is-sent)
+- [Debugger: files, large values and the older debugger](#debugger-files-large-values-and-the-older-debugger)
+- [A debugger hears of C# exceptions](#a-debugger-hears-of-c-exceptions)
+
+</details>
+<details><summary><b>Limits, memory and threads</b> (33)</summary>
+
+- [Native recursion is limited to 200 levels and fails with an error](#native-recursion-is-limited-to-200-levels-and-fails-with-an-error)
+- [Metamethods nest 200 levels deep and return one value](#metamethods-nest-200-levels-deep-and-return-one-value)
+- [Long library calls can be interrupted](#long-library-calls-can-be-interrupted)
+- [Library functions that call each other are limited to 200 levels too](#library-functions-that-call-each-other-are-limited-to-200-levels-too)
+- [A thread with a small stack stops earlier on Mono](#a-thread-with-a-small-stack-stops-earlier-on-mono)
+- [The interrupt handler runs during more library work](#the-interrupt-handler-runs-during-more-library-work)
+- [The interrupt handler runs during a long `#t` and a long plain find](#the-interrupt-handler-runs-during-a-long-t-and-a-long-plain-find)
+- [Tables charge less memory for integer keys in a row](#tables-charge-less-memory-for-integer-keys-in-a-row)
+- ["not enough memory" is a Lua error](#not-enough-memory-is-a-lua-error)
+- [Overloaded methods are safe to call from several threads](#overloaded-methods-are-safe-to-call-from-several-threads)
+- [`Script.WarmUp` prepares the whole library](#scriptwarmup-prepares-the-whole-library)
+- [Custom converters can change while scripts run on other threads](#custom-converters-can-change-while-scripts-run-on-other-threads)
+- [`pcall` and `xpcall` nest up to 200 levels](#pcall-and-xpcall-nest-up-to-200-levels)
+- [`dofile` and `require` nest up to 200 levels](#dofile-and-require-nest-up-to-200-levels)
+- [Tables can be read-only](#tables-can-be-read-only)
+- [A script can have a memory limit](#a-script-can-have-a-memory-limit)
+- [One thread at a time in a `Script`, in all of its coroutines](#one-thread-at-a-time-in-a-script-in-all-of-its-coroutines)
+- [An interrupt handler that calls Lua](#an-interrupt-handler-that-calls-lua)
+- [`select` over `...` counts less work](#select-over--counts-less-work)
+- [`pcall` of a C# function catches the memory limit of its result](#pcall-of-a-c-function-catches-the-memory-limit-of-its-result)
+- [The limits hold while a chunk is compiled](#the-limits-hold-while-a-chunk-is-compiled)
+- [Compiled code counts as the memory it holds](#compiled-code-counts-as-the-memory-it-holds)
+- [When the interrupt handler runs during pattern matching](#when-the-interrupt-handler-runs-during-pattern-matching)
+- [A few more or fewer instructions counted at a field access](#a-few-more-or-fewer-instructions-counted-at-a-field-access)
+- [The memory limit counts a string once](#the-memory-limit-counts-a-string-once)
+- [The memory limit counts the text of a chunk once](#the-memory-limit-counts-the-text-of-a-chunk-once)
+- [A load that fails leaves no source behind](#a-load-that-fails-leaves-no-source-behind)
+- [The memory limit counts source lines when they are read](#the-memory-limit-counts-source-lines-when-they-are-read)
+- [The memory limit counts functions and userdata from C#](#the-memory-limit-counts-functions-and-userdata-from-c)
+- [Long string keys count as work in more places](#long-string-keys-count-as-work-in-more-places)
+- [The memory limit counts all strings from C# and what a chunk keeps](#the-memory-limit-counts-all-strings-from-c-and-what-a-chunk-keeps)
+- [Failed loads, empty matches and long JSON strings count as work](#failed-loads-empty-matches-and-long-json-strings-count-as-work)
+- [`json.serialize` asks the interrupt handler between values](#jsonserialize-asks-the-interrupt-handler-between-values)
+
+</details>
+<details><summary><b>Modules: load and require</b> (9)</summary>
+
+- [`require` is a C# function](#require-is-a-c-function)
+- [`require` follows Lua 5.2: `package.preload`, `package.path` and `package.searchers`](#require-follows-lua-52-packagepreload-packagepath-and-packagesearchers)
+- [`load` readers, `mode` and `env`, and `package`](#load-readers-mode-and-env-and-package)
+- [`loadfile` takes any value as `env`](#loadfile-takes-any-value-as-env)
+- [`loadfile` checks `mode`](#loadfile-checks-mode)
+- [`load` names its call when the reader gives no string](#load-names-its-call-when-the-reader-gives-no-string)
+- [`package.path` that is not a string](#packagepath-that-is-not-a-string)
+- [`require` of a file that cannot be read is a Lua error](#require-of-a-file-that-cannot-be-read-is-a-lua-error)
+- [A wrong argument of `require` is reported at its caller](#a-wrong-argument-of-require-is-reported-at-its-caller)
+
+</details>
+<details><summary><b>C# API: Script, DynValue, Table, exceptions</b> (33)</summary>
+
+- [string.format: the C sprintf port is gone from LuaBase](#stringformat-the-c-sprintf-port-is-gone-from-luabase)
+- [Script.Call finishes a tail call returned by a C# function](#scriptcall-finishes-a-tail-call-returned-by-a-c-function)
+- [Exceptions from C# methods called through reflection](#exceptions-from-c-methods-called-through-reflection)
+- [Comparison and `not` results are read-only](#comparison-and-not-results-are-read-only)
+- [`InterpreterException.CallStack` keeps the innermost frames](#interpreterexceptioncallstack-keeps-the-innermost-frames)
+- [Values from the VM are read-only copies](#values-from-the-vm-are-read-only-copies)
+- [Keys set to nil are gone for hosts, and every one of them is forgotten](#keys-set-to-nil-are-gone-for-hosts-and-every-one-of-them-is-forgotten)
+- [`Table.Set` with a null value, multi-key errors and `TablePair.Value`](#tableset-with-a-null-value-multi-key-errors-and-tablepairvalue)
+- [LuaBase, CharPtr and LuaLBuffer are gone](#luabase-charptr-and-lualbuffer-are-gone)
+- [Typed calls from C# to Lua](#typed-calls-from-c-to-lua)
+- [Tail calls from C# functions keep their continuation](#tail-calls-from-c-functions-keep-their-continuation)
+- [Tables keep values, not `DynValue` objects](#tables-keep-values-not-dynvalue-objects)
+- [C# function calls reuse their argument object; host callbacks get their own context](#c-function-calls-reuse-their-argument-object-host-callbacks-get-their-own-context)
+- [C# functions can read arguments and return numbers without a DynValue](#c-functions-can-read-arguments-and-return-numbers-without-a-dynvalue)
+- [Tail call optimization keeps the frame C# called](#tail-call-optimization-keeps-the-frame-c-called)
+- [C# functions called by `pcall` or `ScriptExecutionContext.Call` get their own context](#c-functions-called-by-pcall-or-scriptexecutioncontextcall-get-their-own-context)
+- [New scripts take the colon behaviour of the default options](#new-scripts-take-the-colon-behaviour-of-the-default-options)
+- [`ScriptExecutionContext.Call` passes the called value to `__call`](#scriptexecutioncontextcall-passes-the-called-value-to-__call)
+- [The C# stack trace of a script error starts in the instruction loop](#the-c-stack-trace-of-a-script-error-starts-in-the-instruction-loop)
+- [`Serialize` of a prime table that holds itself](#serialize-of-a-prime-table-that-holds-itself)
+- [`debug.setupvalue` and `debug.upvaluejoin` leave the functions of another `Script` alone](#debugsetupvalue-and-debugupvaluejoin-leave-the-functions-of-another-script-alone)
+- [`DynValue.NewString(null)` is the empty string](#dynvaluenewstringnull-is-the-empty-string)
+- [`Closure.GetDelegate<T>` takes the first result](#closuregetdelegatet-takes-the-first-result)
+- [`ObjectToJson` of an object that leads back to itself is an error](#objecttojson-of-an-object-that-leads-back-to-itself-is-an-error)
+- [A Lua function is refused in every script but its own](#a-lua-function-is-refused-in-every-script-but-its-own)
+- [An exception's stack trace has the calls of the script](#an-exceptions-stack-trace-has-the-calls-of-the-script)
+- [`pcall` catches a tail call of a value that is no function](#pcall-catches-a-tail-call-of-a-value-that-is-no-function)
+- [`Script.Call` with up to four arguments is generic](#scriptcall-with-up-to-four-arguments-is-generic)
+- [Several results through `ScriptExecutionContext.Return`](#several-results-through-scriptexecutioncontextreturn)
+- [A continuation or an error handler of a tail call cannot yield](#a-continuation-or-an-error-handler-of-a-tail-call-cannot-yield)
+- [`DecoratedMessage` is never null, and a foreign function is named](#decoratedmessage-is-never-null-and-a-foreign-function-is-named)
+- [A metatable of another script is refused](#a-metatable-of-another-script-is-refused)
+- [`Table`, `Closure`, `Coroutine` and `UserData` are sealed](#table-closure-coroutine-and-userdata-are-sealed)
+
+</details>
+<details><summary><b>Coroutines and tasks</b> (12)</summary>
+
+- [Userdata and coroutines no longer share one hash code](#userdata-and-coroutines-no-longer-share-one-hash-code)
+- [Coroutines can run C# functions](#coroutines-can-run-c-functions)
+- [`coroutine.wrap` functions keep their coroutine in the delegate](#coroutinewrap-functions-keep-their-coroutine-in-the-delegate)
+- [Errors of coroutines have their position](#errors-of-coroutines-have-their-position)
+- [Compile errors inside a coroutine or a message handler are script errors](#compile-errors-inside-a-coroutine-or-a-message-handler-are-script-errors)
+- [`coroutine.yield` outside a coroutine raises every time](#coroutineyield-outside-a-coroutine-raises-every-time)
+- [A metamethod that is `coroutine.yield`](#a-metamethod-that-is-coroutineyield)
+- [A refused `coroutine.resume` leaves the coroutine as it was](#a-refused-coroutineresume-leaves-the-coroutine-as-it-was)
+- [A script that resumes a coroutine does not see `AutoYieldCounter`](#a-script-that-resumes-a-coroutine-does-not-see-autoyieldcounter)
+- [A script cannot resume a coroutine of another `Script`](#a-script-cannot-resume-a-coroutine-of-another-script)
+- [A script waits for a C# method that returns a task](#a-script-waits-for-a-c-method-that-returns-a-task)
+- [Async calls with a token and no arguments have overloads of their own](#async-calls-with-a-token-and-no-arguments-have-overloads-of-their-own)
+
+</details>
+<details><summary><b>C# types in scripts: members, overloads, conversions</b> (61)</summary>
+
+- [One descriptor per CLR type resolved through interfaces](#one-descriptor-per-clr-type-resolved-through-interfaces)
+- [Overloaded methods called with many userdata signatures](#overloaded-methods-called-with-many-userdata-signatures)
+- [Methods on structs mutate the userdata in every access mode](#methods-on-structs-mutate-the-userdata-in-every-access-mode)
+- [Reading a method from a userdata returns the same callback](#reading-a-method-from-a-userdata-returns-the-same-callback)
+- [Named enum values pushed from the CLR share one userdata](#named-enum-values-pushed-from-the-clr-share-one-userdata)
+- [Flags functions return enum values](#flags-functions-return-enum-values)
+- [Objects with script event handlers can be collected](#objects-with-script-event-handlers-can-be-collected)
+- [Background optimization no longer ends the process](#background-optimization-no-longer-ends-the-process)
+- [Custom converter lookups accept every DataType](#custom-converter-lookups-accept-every-datatype)
+- [Extension methods from every registered class are found](#extension-methods-from-every-registered-class-are-found)
+- [Types that hide inherited members with `new` can be registered](#types-that-hide-inherited-members-with-new-can-be-registered)
+- [Delegates compiled at run time can be passed to scripts](#delegates-compiled-at-run-time-can-be-passed-to-scripts)
+- [A CLR callback that returns null gives the script nil](#a-clr-callback-that-returns-null-gives-the-script-nil)
+- [A fractional number picks a floating-point overload](#a-fractional-number-picks-a-floating-point-overload)
+- [An exact type match beats a custom converter](#an-exact-type-match-beats-a-custom-converter)
+- [Static members of base classes are visible through derived types](#static-members-of-base-classes-are-visible-through-derived-types)
+- [Lists and dictionaries become tables under automatic registration](#lists-and-dictionaries-become-tables-under-automatic-registration)
+- [Lua functions convert to delegate parameters](#lua-functions-convert-to-delegate-parameters)
+- [Overload choices follow custom converters added later](#overload-choices-follow-custom-converters-added-later)
+- [Hardwired array constructors take a length](#hardwired-array-constructors-take-a-length)
+- [A wrong index of a C# array, and a comparison with another type](#a-wrong-index-of-a-c-array-and-a-comparison-with-another-type)
+- [A property override with one accessor keeps the other](#a-property-override-with-one-accessor-keeps-the-other)
+- [A property, field or event that hides an inherited method with `new`, and the reverse](#a-property-field-or-event-that-hides-an-inherited-method-with-new-and-the-reverse)
+- [Overrides of a hidden property stay hidden](#overrides-of-a-hidden-property-stay-hidden)
+- [The source generator accepts more types](#the-source-generator-accepts-more-types)
+- [Numbers convert to enums wherever C# takes one](#numbers-convert-to-enums-wherever-c-takes-one)
+- [`char?` takes the values that `char` takes](#char-takes-the-values-that-char-takes)
+- [Omitted arguments get the default that C# passes](#omitted-arguments-get-the-default-that-c-passes)
+- [An array marked `[Out]` is an argument](#an-array-marked-out-is-an-argument)
+- [Overload choices are remembered for the same kind of call](#overload-choices-are-remembered-for-the-same-kind-of-call)
+- [A delegate factory registered after a call counts for the next](#a-delegate-factory-registered-after-a-call-counts-for-the-next)
+- [Overloads count the arguments that a script passes](#overloads-count-the-arguments-that-a-script-passes)
+- [Types with a property that returns a reference can be registered](#types-with-a-property-that-returns-a-reference-can-be-registered)
+- [Two table keys that convert to one dictionary key](#two-table-keys-that-convert-to-one-dictionary-key)
+- [Generic extension methods that cannot apply are skipped](#generic-extension-methods-that-cannot-apply-are-skipped)
+- [A custom converter set to null is removed](#a-custom-converter-set-to-null-is-removed)
+- [A second loop over a C# iterator method ends](#a-second-loop-over-a-c-iterator-method-ends)
+- [`CompareTo` results count by their sign](#compareto-results-count-by-their-sign)
+- [A delegate with several targets calls them all](#a-delegate-with-several-targets-calls-them-all)
+- [Event handlers get the event's own arguments](#event-handlers-get-the-events-own-arguments)
+- [An event accessor that throws](#an-event-accessor-that-throws)
+- [`PropertyTableAssigner` errors](#propertytableassigner-errors)
+- [Hardwired methods get the default values](#hardwired-methods-get-the-default-values)
+- [A C# list or dictionary that contains itself](#a-c-list-or-dictionary-that-contains-itself)
+- [The source generator leaves inherited private setters alone](#the-source-generator-leaves-inherited-private-setters-alone)
+- [Hardwired code registers enums](#hardwired-code-registers-enums)
+- [A registered interface has the members of the interfaces it extends](#a-registered-interface-has-the-members-of-the-interfaces-it-extends)
+- [An extension method registered late keeps its calls](#an-extension-method-registered-late-keeps-its-calls)
+- [Overloads: `double` beats `decimal`](#overloads-double-beats-decimal)
+- [Hardwired code calls the override the script chose](#hardwired-code-calls-the-override-the-script-chose)
+- [Errors of C# interop say what to do](#errors-of-c-interop-say-what-to-do)
+- [A number is not converted to a `char`](#a-number-is-not-converted-to-a-char)
+- [A static field of a type whose static constructor throws](#a-static-field-of-a-type-whose-static-constructor-throws)
+- [Generated descriptors have a class of their own](#generated-descriptors-have-a-class-of-their-own)
+- [The delegate on an event holds the script's handlers](#the-delegate-on-an-event-holds-the-scripts-handlers)
+- [The NuGet package brings the source generator](#the-nuget-package-brings-the-source-generator)
+- [C# and the integers of Lua 5.5](#c-and-the-integers-of-lua-55)
+- [Events with numbers, enums and structs](#events-with-numbers-enums-and-structs)
+- [Script handlers are on the event like C# handlers](#script-handlers-are-on-the-event-like-c-handlers)
+- [An overload that drops arguments comes last](#an-overload-that-drops-arguments-comes-last)
+- [An argument that a C# method cannot take names its parameter](#an-argument-that-a-c-method-cannot-take-names-its-parameter)
+
+</details>
+<details><summary><b>Files, os and io</b> (22)</summary>
+
+- [Standard streams set after a script is created are used](#standard-streams-set-after-a-script-is-created-are-used)
+- [`io.write` to the standard streams is not buffered](#iowrite-to-the-standard-streams-is-not-buffered)
+- [`io.lines` and `file:lines` return functions that read as they go](#iolines-and-filelines-return-functions-that-read-as-they-go)
+- [`io.open` modes follow C's `fopen`](#ioopen-modes-follow-cs-fopen)
+- [`file:seek()` gives the script's position](#fileseek-gives-the-scripts-position)
+- [`os.date` gives the same text on every device, as in Lua](#osdate-gives-the-same-text-on-every-device-as-in-lua)
+- [`file:read("*n")` reads the numbers that Lua 5.2 reads](#filereadn-reads-the-numbers-that-lua-52-reads)
+- [`file:read` with several formats ends at the first that fails](#fileread-with-several-formats-ends-at-the-first-that-fails)
+- [`os.date` with a wrong conversion](#osdate-with-a-wrong-conversion)
+- [File functions take the file as the first argument](#file-functions-take-the-file-as-the-first-argument)
+- [Files: lines, binary mode, append mode and `io.tmpfile`](#files-lines-binary-mode-append-mode-and-iotmpfile)
+- [`os.rename`, `os.remove`, `os.execute` and `os.exit` follow Lua 5.2](#osrename-osremove-osexecute-and-osexit-follow-lua-52)
+- [Arguments of `file:seek`](#arguments-of-fileseek)
+- [`file:setvbuf` refuses an unknown mode](#filesetvbuf-refuses-an-unknown-mode)
+- [`file:read` refuses a wrong format at the end of the file](#fileread-refuses-a-wrong-format-at-the-end-of-the-file)
+- [`io.close(nil)` is an error](#ioclosenil-is-an-error)
+- [A closed file is refused at once](#a-closed-file-is-refused-at-once)
+- [`os.rename` names no file in its message](#osrename-names-no-file-in-its-message)
+- [`io.open` takes one `b` in its mode](#ioopen-takes-one-b-in-its-mode)
+- [`os.time` reads a date table as local time](#ostime-reads-a-date-table-as-local-time)
+- [`assert`, `select` and `io.type` check their arguments as Lua 5.2 does](#assert-select-and-iotype-check-their-arguments-as-lua-52-does)
+- [`os.date` reaches the first and the last day that .NET has](#osdate-reaches-the-first-and-the-last-day-that-net-has)
+
+</details>
+<details><summary><b>Strings, patterns, numbers and JSON</b> (38)</summary>
+
+- [Numbers print the same text on every runtime](#numbers-print-the-same-text-on-every-runtime)
+- [`json.parse` reads nested arrays](#jsonparse-reads-nested-arrays)
+- [`tonumber` reads Lua numerals](#tonumber-reads-lua-numerals)
+- [`json.parse` reads JSON string escapes](#jsonparse-reads-json-string-escapes)
+- [`json.serialize` escapes all control characters](#jsonserialize-escapes-all-control-characters)
+- [`json.serialize` writes mixed tables as objects](#jsonserialize-writes-mixed-tables-as-objects)
+- [`%` follows Lua 5.2 for negative divisors](#-follows-lua-52-for-negative-divisors)
+- [Lua patterns follow Lua 5.2](#lua-patterns-follow-lua-52)
+- [`string.rep` keeps the separators of an empty string](#stringrep-keeps-the-separators-of-an-empty-string)
+- [`string.format` follows Lua 5.2 and C's printf](#stringformat-follows-lua-52-and-cs-printf)
+- [`math.fmod` and `math.modf` follow C](#mathfmod-and-mathmodf-follow-c)
+- [`bit32` follows Lua 5.2](#bit32-follows-lua-52)
+- [`loadstring`, `table.maxn` and `math.log10` exist](#loadstring-tablemaxn-and-mathlog10-exist)
+- [`math` edge cases follow Lua 5.2](#math-edge-cases-follow-lua-52)
+- [`string.sub` requires its start index](#stringsub-requires-its-start-index)
+- [Numbers of 2^31 or more as string positions](#numbers-of-231-or-more-as-string-positions)
+- [`math.huge` is infinity, and infinities print as `inf`](#mathhuge-is-infinity-and-infinities-print-as-inf)
+- [`tostring` returns what `__tostring` returned](#tostring-returns-what-__tostring-returned)
+- [`bad argument` messages use Lua 5.2's names and numbers](#bad-argument-messages-use-lua-52s-names-and-numbers)
+- [`gsub` tables use `__index`, and `math.log` divides](#gsub-tables-use-__index-and-mathlog-divides)
+- [A sign after an exponent's digits ends the number](#a-sign-after-an-exponents-digits-ends-the-number)
+- [`math.random` gives the same numbers on every runtime](#mathrandom-gives-the-same-numbers-on-every-runtime)
+- [`string.format` in a `__tostring`](#stringformat-in-a-__tostring)
+- [A failed `__tostring` in `pcall` no longer changes the values before it](#a-failed-__tostring-in-pcall-no-longer-changes-the-values-before-it)
+- [A `\u{...}` escape without a code point](#a-u-escape-without-a-code-point)
+- [`\z` skips the whitespace right after it only](#z-skips-the-whitespace-right-after-it-only)
+- [`..` of strings that are too long](#-of-strings-that-are-too-long)
+- [`string.startsWith`, `string.endsWith` and long strings compare characters](#stringstartswith-stringendswith-and-long-strings-compare-characters)
+- [A number past the integer range means the same on every runtime](#a-number-past-the-integer-range-means-the-same-on-every-runtime)
+- [Long numerals with a large exponent](#long-numerals-with-a-large-exponent)
+- [Hexadecimal numerals below 2^-1022](#hexadecimal-numerals-below-2-1022)
+- [`tonumber(s, base)` and Unicode spaces](#tonumbers-base-and-unicode-spaces)
+- [Spaces after `\z` and another escape](#spaces-after-z-and-another-escape)
+- [NUL characters in long strings and comments](#nul-characters-in-long-strings-and-comments)
+- [`math.ldexp` cuts its exponent](#mathldexp-cuts-its-exponent)
+- [`string.gsub` with a count of `math.huge`](#stringgsub-with-a-count-of-mathhuge)
+- [Numbers with an exponent have a small e](#numbers-with-an-exponent-have-a-small-e)
+- [`string.byte` refuses a million results](#stringbyte-refuses-a-million-results)
+
+</details>
+<details><summary><b>Tables, pairs and sort</b> (20)</summary>
+
+- [`table.remove` on an empty table follows Lua 5.2](#tableremove-on-an-empty-table-follows-lua-52)
+- [`debug.getmetatable` returns nil for values without a metatable](#debuggetmetatable-returns-nil-for-values-without-a-metatable)
+- [Tables have an array part](#tables-have-an-array-part)
+- [A read stops after 100 `__index` tables the first time too](#a-read-stops-after-100-__index-tables-the-first-time-too)
+- [`__eq` runs for two metatables with the same handler](#__eq-runs-for-two-metatables-with-the-same-handler)
+- [`table.unpack`, `table.insert` and `table.remove` follow Lua 5.2's argument rules](#tableunpack-tableinsert-and-tableremove-follow-lua-52s-argument-rules)
+- [`next` returns one nil at the end](#next-returns-one-nil-at-the-end)
+- [`pairs` returns three values and checks its argument](#pairs-returns-three-values-and-checks-its-argument)
+- [`table.sort`, `table.insert` and `print` follow Lua 5.2](#tablesort-tableinsert-and-print-follow-lua-52)
+- [`pairs` and `ipairs` return the same iterator every time](#pairs-and-ipairs-return-the-same-iterator-every-time)
+- [`debug.setuservalue` stores the table](#debugsetuservalue-stores-the-table)
+- [`#t` of a table built with nils follows Lua 5.2](#t-of-a-table-built-with-nils-follows-lua-52)
+- [A table constructor calls its functions in the order they are written](#a-table-constructor-calls-its-functions-in-the-order-they-are-written)
+- [`__len` and `__unm` get their operand twice](#__len-and-__unm-get-their-operand-twice)
+- [`UseLuaErrorLocations`: the line of a table field and of a `..` chain](#useluaerrorlocations-the-line-of-a-table-field-and-of-a--chain)
+- [Positions of `table.concat` beyond 32 bits](#positions-of-tableconcat-beyond-32-bits)
+- [`table.insert(t, v)` with a negative `__len`](#tableinsertt-v-with-a-negative-__len)
+- [Missing arguments of `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable`](#missing-arguments-of-rawequal-rawget-rawset-getmetatable-and-setmetatable)
+- [Tables with four or eight fields take less room](#tables-with-four-or-eight-fields-take-less-room)
+- [`setmetatable` runs without a call frame](#setmetatable-runs-without-a-call-frame)
+
+</details>
+<details><summary><b>Errors, messages and the debug library</b> (21)</summary>
+
+- [`xpcall` message handlers only see errors that reach them](#xpcall-message-handlers-only-see-errors-that-reach-them)
+- [`pcall` catches compile errors raised while a script runs](#pcall-catches-compile-errors-raised-while-a-script-runs)
+- [Stack overflow as a chunk starts has a position](#stack-overflow-as-a-chunk-starts-has-a-position)
+- [Library calls raise Lua errors instead of ending the host](#library-calls-raise-lua-errors-instead-of-ending-the-host)
+- [`pcall` and `xpcall` of a Lua function return the shared `true`](#pcall-and-xpcall-of-a-lua-function-return-the-shared-true)
+- [`xpcall` with a nil handler returns "error in error handling"](#xpcall-with-a-nil-handler-returns-error-in-error-handling)
+- [An `xpcall` handler that raises an error gives "error in error handling"](#an-xpcall-handler-that-raises-an-error-gives-error-in-error-handling)
+- [`error` raises any value](#error-raises-any-value)
+- [`xpcall` passes values through and takes any handler](#xpcall-passes-values-through-and-takes-any-handler)
+- [Runtime errors name the variable, as Lua 5.2 does](#runtime-errors-name-the-variable-as-lua-52-does)
+- [`debug.getinfo` exists](#debuggetinfo-exists)
+- [`ScriptOptions.UseLuaErrorLocations` gives Lua's positions](#scriptoptionsuseluaerrorlocations-gives-luas-positions)
+- [`debug.traceback` writes Lua 5.2's text](#debugtraceback-writes-lua-52s-text)
+- [A `__call` that leads back to itself is an error](#a-__call-that-leads-back-to-itself-is-an-error)
+- [Two error messages](#two-error-messages)
+- [`debug.debug` ends with its input](#debugdebug-ends-with-its-input)
+- [`UseLuaErrorLocations`: errors that have no position in Lua](#useluaerrorlocations-errors-that-have-no-position-in-lua)
+- [A call through a `__call` that is no function blames the value the script calls](#a-call-through-a-__call-that-is-no-function-blames-the-value-the-script-calls)
+- [`error` cuts the fraction of its level](#error-cuts-the-fraction-of-its-level)
+- [Upvalues have the order of Lua, and `debug.upvaluejoin` changes its first function](#upvalues-have-the-order-of-lua-and-debugupvaluejoin-changes-its-first-function)
+- [`pcall` of a library function names its library in a wrong argument](#pcall-of-a-library-function-names-its-library-in-a-wrong-argument)
+
+</details>
+<details><summary><b>The language</b> (25)</summary>
+
+- [Lua 5.5 is the default](#lua-55-is-the-default)
+- [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
+- [Variables given no value hold nil](#variables-given-no-value-hold-nil)
+- [Parameters and `...` receive what Lua 5.2 passes](#parameters-and--receive-what-lua-52-passes)
+- [Some library functions run without a call frame](#some-library-functions-run-without-a-call-frame)
+- [`goto` out of a `for` loop](#goto-out-of-a-for-loop)
+- [Empty result lists are no values](#empty-result-lists-are-no-values)
+- [`and` and `or` give one value](#and-and-or-give-one-value)
+- [`^` binds tighter than a unary operator inside an expression](#-binds-tighter-than-a-unary-operator-inside-an-expression)
+- [Multiple assignment evaluates every target first](#multiple-assignment-evaluates-every-target-first)
+- [`goto` may jump to a label at the end of a block](#goto-may-jump-to-a-label-at-the-end-of-a-block)
+- [`collectgarbage` follows Lua 5.2's options and results](#collectgarbage-follows-lua-52s-options-and-results)
+- [A call of a call takes the first value](#a-call-of-a-call-takes-the-first-value)
+- [Dynamic expressions compute `^`](#dynamic-expressions-compute-)
+- [`function t.f() end` inside a loop](#function-tf-end-inside-a-loop)
+- [Closures in a loop made with `goto` have their own locals](#closures-in-a-loop-made-with-goto-have-their-own-locals)
+- [A numeric `for` evaluates its start, limit and step in that order](#a-numeric-for-evaluates-its-start-limit-and-step-in-that-order)
+- [The value before a call that returns nothing](#the-value-before-a-call-that-returns-nothing)
+- [`{ [f()] = v }` uses the first value of `f()`](#-f--v--uses-the-first-value-of-f)
+- [Metamethods that cannot be called](#metamethods-that-cannot-be-called)
+- [A dynamic expression is a whole expression](#a-dynamic-expression-is-a-whole-expression)
+- [A comment that starts with `--=[` ends with its line](#a-comment-that-starts-with----ends-with-its-line)
+- [Luau's syntax can be turned on](#luaus-syntax-can-be-turned-on)
+- [A carriage return alone is a line break in source code](#a-carriage-return-alone-is-a-line-break-in-source-code)
+- [A script can run Lua 5.5](#a-script-can-run-lua-55)
+
+</details>
+<!-- end of the index -->
 
 ## Lua 5.5 is the default
 
@@ -4288,19 +4682,20 @@ handler gets is unchanged.
 
 `new Script(CoreModules, LuaVersion.Lua55)`, or `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua55` for the
 scripts made after it, gives a script the language of Lua 5.5: numbers are 64-bit integers or floats, with the
-operators `//`, `&`, `|`, `~`, `<<` and `>>`. The work is in progress on its branch; the research note
+operators `//`, `&`, `|`, `~`, `<<` and `>>`. The research note
 [2026-12-24-lua-5.5.md](research/2026-12-24-lua-5.5.md) lists what is there. A script keeps the version it was made
 with: setting another one on its `Options` throws `InvalidOperationException`.
 
-Before: every script ran Lua 5.2. Now: the same, unless the host asks. For a Lua 5.2 script and its host nothing
+Before: every script ran Lua 5.2. When this came, Lua 5.5 was a choice; since then it is
+[the default](#lua-55-is-the-default), and Lua 5.2 is the choice. For a Lua 5.2 script and its host nothing
 changes, with these exceptions:
 
 - `DynValue` has `IsInteger`, `Integer` and `NewInteger(long)`. `IsInteger` is false for every value that a Lua
   5.2 script makes. An integer has `Type == DataType.Number`, and `Number` gives it as a double. `Integer` of a
   float gives its value when that is an integer (`3.0`) and throws `InvalidOperationException` otherwise.
 - `DynValue.ToPrintString(Script)` and `CastToString(Script)` give the text that a script of that version
-  shows: `1.0` for a float in a Lua 5.5 script. Without the argument they give the text of Lua 5.2 (`1`), as
-  before, because a value does not know which script made it.
+  shows: `1.0` for a float in a Lua 5.5 script. Without the argument they give the text of the default version,
+  because a value does not know which script made it.
 - The VM's value and `DynValue` place their fields explicitly, so that an integer shares the eight bytes of the
   double. On a 32-bit runtime a value in a table or on the stack takes 24 bytes, where it took 16. A build from
   source with the scripting define `MOONSHARP_COMPACT_VALUES` keeps the 16 bytes: it has no explicit layout and

@@ -93,6 +93,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 			ClosureDelegates.Forget(unloading);
 			UserData.ForgetReferenceEquality(unloading);
 			ModuleRegister.Forget(unloading);
+			EngineMembers.Forget();
 			Script.GlobalOptions.CustomConverters.Forget(unloading);
 		}
 

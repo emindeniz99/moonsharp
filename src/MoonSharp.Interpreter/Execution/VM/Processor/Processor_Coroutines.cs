@@ -109,24 +109,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return m_ExecutionStack.Count > 0 && m_ExecutionStack.Peek().ClrFunction != null;
 		}
 
-		// False. The error of the work has no position when a C# function called the one that waited, as in pcall(wait),
-		// and not the script or a metamethod: as without the wait. A filter: see HasNoLuaPosition.
-		private bool HasNoPosition(ScriptRuntimeException ex)
-		{
-			if (!PendingFrameOnTop() || ex.DecoratedMessage != null)
-				return false;
-
-			CallStackItemHandlers handlers = m_ExecutionStack.Peek().Handlers;
-
-			// pcall gives the message as it is, with columns in the positions too
-			if (handlers != null && handlers.ErrorHandler != null)
-				ex.DoNotDecorateMessage = true;
-			else if (handlers == null || !handlers.Metamethod)
-				ex.NoLuaPosition = true;
-
-			return false;
-		}
-
 		// The request of the C# work that this coroutine waits for, or null.
 		DynValue m_AwaitRequest;
 		// What the interrupt handler's count was when the host's outermost resume ended in a wait, and how many
@@ -177,16 +159,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ScriptAwaitable awaited = m_AwaitRequest.YieldRequest.Awaited;
 			m_AwaitRequest = null;
 
-			DynValue result;
-
-			try
-			{
-				result = ScriptAwaitable.Result(m_Script, awaited);
-			}
-			catch (ScriptRuntimeException ex) when (HasNoPosition(ex))
-			{
-				throw; // not reached: the filter only looks
-			}
+			DynValue result = ScriptAwaitable.Result(m_Script, awaited);
 
 			if (m_Script.MemoryLimit != 0 && result.Type == DataType.String)
 				m_Script.ChargeString(result.String);

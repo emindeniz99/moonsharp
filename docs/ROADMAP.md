@@ -235,7 +235,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   - A cyclic `require` reports its "stack overflow" at the module's first statement or, depending on which stack fills first, inside `require`'s own Lua code (`libfunc_require:(7,1-30)`); Lua 5.2 reports "C stack overflow" at the `require` call. Counting `require` against the 200-level limit would match it.
 - From `fix/hostile-scripts` ([research/2026-12-23-hostile-scripts.md](research/2026-12-23-hostile-scripts.md)):
   - A damaged dump can still end the process. `ScriptOptions.BinaryChunks` lets a host refuse the dumps of its scripts, and `ScriptHost` does (`fix/binary-chunks`); a verifier would let scripts load their own again.
-  - On IL2CPP only the count of 200 levels protects a small stack. The 200 need up to 601 KB on Linux x64 ([measured](research/2026-12-23-il2cpp-without-unity.md#native-stack)), so a thread of 512 KB is too small. Lower the count there, or document the thread size a host needs. ARM64 is not measured.
+  - On IL2CPP only the count of 200 levels protects a small stack. The 200 need up to 637 KB on Linux x64 ([measured](research/2026-12-24-vm-instructions.md#il2cpp)), so a thread of 512 KB is too small. Lower the count there, or document the thread size a host needs. ARM64 is not measured.
 - From `fix/clr-interop-hunt` ([research/2026-12-23-clr-interop-hunt.md](research/2026-12-23-clr-interop-hunt.md)):
   - Owner decisions: `params` overloads against overloads that drop arguments, and equal scores (`F(object)` or `F(string)`).
   - Owner decision: whether a registered interface shows the members of the interfaces it extends. `feat/base-interface-members` has it ready; it would show scripts more than before.

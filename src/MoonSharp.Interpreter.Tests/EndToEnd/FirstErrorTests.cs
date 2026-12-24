@@ -105,7 +105,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("bad argument #1 'n' (int expected, got Host)", MessageOf(() => s.DoString("host:OneNumber(host)")));
 
 			// A number that does not fit says what is wrong with the number.
-			StringAssert.Contains("out of range", MessageOf(() => s.DoString("host:OneNumber(1 << 40)")));
+			StringAssert.Contains(s.Options.LanguageVersion == LuaVersion.Lua55 ? "out of range" : "cannot convert a number to a clr type System.Int32", MessageOf(() => s.DoString("host:OneNumber(1099511627776)")));
 		}
 
 		[Test]

@@ -773,7 +773,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 
 				if (m_Debug.LibraryWork >= INTERRUPT_INTERVAL)
+				{
+					EnterTopChunk(); // for the position of an error: the loop has not begun
 					LibraryWork(0);
+				}
 
 				if (instructionPtr < 0)
 					return m_ValueStack.Pop();

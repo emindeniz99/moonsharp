@@ -324,6 +324,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The work of errors that C# caught, here coroutine.resume, is reported to the interrupt handler when the next
+		// function is entered, before its first instruction. That function is the running one then, for the position.
+		[Test]
+		public void Chunk_IsTheRunningOneBeforeItsFirstInstruction()
+		{
+			for (int stopAt = 1; stopAt < 20; stopAt++)
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.DoString("\n\nfunction fails() error('e') end", null, "one");
+				int left = stopAt;
+				s.Options.InterruptHandler = executed => --left == 0;
+				var ex = Assert.Throws<ScriptInterruptedException>(() => s.DoString("while true do coroutine.resume(coroutine.create(fails)) end", null, "two"));
+				Assert.IsTrue(ex.CallStack.Count > 0);
+			}
+		}
+
 		// What a C# function does with the results of a function runs after that has returned to another chunk. An error of
 		// it is at the return, as in one chunk.
 		[Test]

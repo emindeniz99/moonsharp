@@ -3072,6 +3072,12 @@ With the option, these have no position now, as in Lua 5.2. Without it nothing c
 
 **Affected:** hosts that set the option and read the line out of such a message.
 
+## A wrong argument of `require` is reported at its caller
+
+**Before:** `require({})` failed with a position inside MoonSharp: `libfunc_require:(3,31-55): bad argument #1 ...`.
+
+**After:** the position of the call, with and without `UseLuaErrorLocations`. `pcall(require, {})` has none.
+
 ## A debugger hears of C# exceptions
 
 **Before:** an exception of a C# function that is not a `ScriptRuntimeException` passed an attached debugger by.

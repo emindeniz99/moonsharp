@@ -406,5 +406,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("false | c:(1,35-55): bad argument #1 to 'sin' (number expected, got string)",
 				Run("return pcall(function() string.gsub('a', 'a', math.sin) end)", false));
 		}
+
+		[Test]
+		public void Require_BadArgumentHasThePositionOfItsCaller()
+		{
+			LikeLua("false | c:2: bad argument #1 to 'require' (string expected, got table)", "return pcall(function()\n require({}) end)");
+			LikeLua("false | bad argument #1 to 'require' (string expected, got table)", "return pcall(require, {})");
+			Assert.AreEqual("false | c:(1,31-35): bad argument #1 to 'require' (string expected, got table)", Run("return pcall(function() require({}) end)", false));
+		}
 	}
 }

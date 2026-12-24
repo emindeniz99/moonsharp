@@ -122,7 +122,7 @@ namespace MoonSharp.Interpreter
 		/// different places of the code are the same string and the VM's field caches compare them by
 		/// reference. Created by the first compile.
 		/// </summary>
-		internal Dictionary<string, string> CompiledNames;
+		internal Tree.NameTable CompiledNames;
 
 		/// <summary>
 		/// Gets the default global table for this script. Unless a different table is intentionally passed (or setfenv has been used)
@@ -294,8 +294,8 @@ namespace MoonSharp.Interpreter
 
 		SourceCode AddSource(string name, string code)
 		{
-			// The text, and its lines once more, and the name with the two instructions that hold it.
-			long bytes = 2 * MemoryMeter.StringBytes(code.Length) + 3 * MemoryMeter.StringBytes(name.Length);
+			// The text, and the name with the two instructions that hold it.
+			long bytes = MemoryMeter.StringBytes(code.Length) + 3 * MemoryMeter.StringBytes(name.Length);
 			Charge(bytes);
 			m_SourceBytes += bytes;
 
@@ -459,12 +459,12 @@ namespace MoonSharp.Interpreter
 		static void CheckMode(string mode, string kind)
 		{
 			if (mode != null && mode.IndexOf(kind[0]) < 0)
-				throw new SyntaxErrorException((Tree.Token)null, "attempt to load a {0} chunk (mode is '{1}')", kind, mode);
+				throw new SyntaxErrorException(default(Tree.Token), "attempt to load a {0} chunk (mode is '{1}')", kind, mode);
 		}
 
 		static SyntaxErrorException BadBinaryFormat(Exception reason)
 		{
-			return new SyntaxErrorException((Tree.Token)null, "bad binary format ({0})", reason.Message);
+			return new SyntaxErrorException(default(Tree.Token), "bad binary format ({0})", reason.Message);
 		}
 
 		DynValue LoadStream(Stream stream, Table globalTable, string codeFriendlyName, string mode)
@@ -854,6 +854,11 @@ namespace MoonSharp.Interpreter
 		/// The arguments of the last finished indexer call, for the next one; null while one runs.
 		/// </summary>
 		internal CallbackArguments.StackArguments FreeIndexerArguments;
+
+		/// <summary>
+		/// The same for a property or field that is written (<see cref="CallbackArguments.StackArguments.ForValue"/>).
+		/// </summary>
+		internal CallbackArguments.StackArguments FreeValueArguments;
 
 		/// <summary>
 		/// Calls the specified function.

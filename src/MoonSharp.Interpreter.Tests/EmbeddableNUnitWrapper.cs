@@ -13,6 +13,32 @@ namespace NUnit.Framework
 	public class TestAttribute : Attribute
 	{ }
 
+	[AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
+	public class TestCaseAttribute : Attribute
+	{
+		object m_ExpectedResult;
+
+		public TestCaseAttribute(params object[] arguments) { Arguments = arguments ?? new object[] { null }; }
+
+		public TestCaseAttribute(object arg) { Arguments = new object[] { arg }; }
+
+		public TestCaseAttribute(object arg1, object arg2) { Arguments = new object[] { arg1, arg2 }; }
+
+		public TestCaseAttribute(object arg1, object arg2, object arg3) { Arguments = new object[] { arg1, arg2, arg3 }; }
+
+		public object[] Arguments { get; private set; }
+
+		public string TestName { get; set; }
+
+		public bool HasExpectedResult { get; private set; }
+
+		public object ExpectedResult
+		{
+			get { return m_ExpectedResult; }
+			set { m_ExpectedResult = value; HasExpectedResult = true; }
+		}
+	}
+
 	public class IgnoreAttribute : Attribute
 	{
 		public IgnoreAttribute() { }

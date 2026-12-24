@@ -41,6 +41,11 @@ commands for each. The Unity editor and IL2CPP runs happen in CI only.
 - One reason per branch. Branch from `next`; finished work collects there and
   lands on `master` in batches.
 - A bug fix comes with a test that fails without the fix.
+- The suite has a runner of its own (`src/MoonSharp.Interpreter.Tests/TestRunner.cs`), not NUnit's, so that
+  the same tests run on .NET, Mono, NativeAOT and inside Unity. It knows `[TestFixture]`, `[Test]`,
+  `[TestCase]` (with `ExpectedResult` and `TestName`), `[Ignore]` and `[ExpectedException]`. Any other
+  NUnit attribute or setting (`[SetUp]`, `[TestCaseSource]`, `[Category]`, `[Values]`), and a test in a
+  class without `[TestFixture]`, fails the run instead of being skipped in silence.
 - A performance change comes with before and after numbers from
   `src/DevTools/Benchmarks` (its `ab` mode compares two builds in one process).
 - Report the size of `MoonSharp.Interpreter.dll` (`tools/size/size.sh`) when you

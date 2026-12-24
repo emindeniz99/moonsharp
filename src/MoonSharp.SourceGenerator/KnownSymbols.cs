@@ -11,6 +11,12 @@ namespace MoonSharp.SourceGenerator
 		public INamedTypeSymbol DynValue, Script, ScriptExecutionContext, CallbackArguments, Table, Closure;
 		public INamedTypeSymbol Object, ValueType, Delegate, ExtensionAttribute;
 
+		/// <summary>
+		/// Whether the library has the members that generated properties and fields override; one from before the
+		/// source generator used them does not.
+		/// </summary>
+		public bool MembersTakeContext;
+
 		public static KnownSymbols Create(Compilation c)
 		{
 			var k = new KnownSymbols
@@ -33,6 +39,9 @@ namespace MoonSharp.SourceGenerator
 				Delegate = c.GetSpecialType(SpecialType.System_Delegate),
 				ExtensionAttribute = c.GetTypeByMetadataName("System.Runtime.CompilerServices.ExtensionAttribute"),
 			};
+
+			INamedTypeSymbol member = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.HardwiredMemberDescriptor");
+			k.MembersTakeContext = member != null && member.GetMembers("GetValueImpl").OfType<IMethodSymbol>().Any(m => m.Parameters.Length == 3);
 
 			// Without the interpreter (or with one that lacks these types) there is nothing to generate
 			// against. MoonSharpUserDataTypesAttribute is optional: older interpreters do not have it.

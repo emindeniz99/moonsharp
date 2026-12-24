@@ -164,12 +164,16 @@ namespace MoonSharp.SourceGenerator
 		}
 
 		/// <summary>
-		/// CLR -> script for the result of a method: <see cref="FromClr"/>, except that numbers and strings go
-		/// back through ScriptExecutionContext.Return (the generated code's <c>context</c>), which hands them to
+		/// CLR -> script for the result of a method or the value of a member: <see cref="FromClr"/>, except that it
+		/// goes back through ScriptExecutionContext.Return (the generated code's <c>context</c>), which hands it to
 		/// the VM without a DynValue when the VM made the call.
 		/// </summary>
 		public string FromClrResult(ITypeSymbol t, string x, string prefix)
 		{
+			// Without the cast C# would bind the conversion at run time.
+			if (t.TypeKind == TypeKind.Dynamic)
+				x = "(object)" + x;
+
 			string ctx = "context, script, " + x;
 
 			switch (t.SpecialType)
@@ -183,9 +187,24 @@ namespace MoonSharp.SourceGenerator
 				case SpecialType.System_UInt16: return Use(prefix, "ReturnUInt16", ctx, ReturnHelper("ushort", "ReturnUInt16", "x"));
 				case SpecialType.System_SByte: return Use(prefix, "ReturnSByte", ctx, ReturnHelper("sbyte", "ReturnSByte", "x"));
 				case SpecialType.System_Byte: return Use(prefix, "ReturnByte", ctx, ReturnHelper("byte", "ReturnByte", "x"));
+				case SpecialType.System_Decimal: return Use(prefix, "ReturnDecimal", ctx, ReturnHelper("decimal", "ReturnDecimal", "(double)x"));
+				case SpecialType.System_Int64: return Use(prefix, "ReturnInt64", ctx, ReturnHelper("long", "ReturnInt64", "(double)x", exact: "LuaInt64"));
+				case SpecialType.System_UInt64: return Use(prefix, "ReturnUInt64", ctx, ReturnHelper("ulong", "ReturnUInt64", "(double)x", exact: "LuaUInt64"));
+				case SpecialType.System_Char: return Use(prefix, "ReturnChar", ctx, ReturnHelper("char", "ReturnChar", "x.ToString()", make: "NewString"));
+				case SpecialType.System_Boolean: return FromClr(t, x, prefix);
 			}
 
-			return FromClr(t, x, prefix);
+			if (KnownSymbols.Is(t, m_Known.DynValue))
+				return FromClr(t, x, prefix);
+
+			// Of its own per enum: C# has no conversion from a generic enum to long.
+			if (t.TypeKind == TypeKind.Enum && !KnownSymbols.IsObsoleteError(t))
+			{
+				string name = EnumHelperName(t).Replace("ToEnum", "ReturnEnum");
+				return Use(prefix, name, ctx, ReturnEnumHelper(Names.Of(t), name));
+			}
+
+			return Use(prefix, "ReturnObject", ctx, ReturnObjectHelper());
 		}
 
 		/// <summary>
@@ -341,7 +360,7 @@ body +
 "		}\n";
 		}
 
-		static string ReturnHelper(string type, string name, string number)
+		static string ReturnHelper(string type, string name, string value, string make = "NewNumber", string exact = null)
 		{
 			// As FromHelper: a custom converter for the CLR type wins.
 			return
@@ -353,7 +372,26 @@ body +
 "				var r = conv(script, x);\n" +
 "				if (r != null) return r;\n" +
 "			}\n" +
-"			return context != null ? context.Return(" + number + ") : global::MoonSharp.Interpreter.DynValue.NewNumber(" + number + ");\n" +
+(exact != null ? "			if (script != null && script.Options.ExactInt64Interop) return global::MoonSharp.Interpreter." + exact + ".NewDynValue(x);\n" : "") +
+"			return context != null ? context.Return(" + value + ") : global::MoonSharp.Interpreter.DynValue." + make + "(" + value + ");\n" +
+"		}\n";
+		}
+
+		static string ReturnObjectHelper()
+		{
+			return
+"		internal static global::MoonSharp.Interpreter.DynValue ReturnObject(global::MoonSharp.Interpreter.ScriptExecutionContext context, global::MoonSharp.Interpreter.Script script, object x)\n" +
+"		{\n" +
+"			return context != null ? context.Return(x) : global::MoonSharp.Interpreter.DynValue.FromObject(script, x);\n" +
+"		}\n";
+		}
+
+		static string ReturnEnumHelper(string type, string name)
+		{
+			return
+"		internal static global::MoonSharp.Interpreter.DynValue " + name + "(global::MoonSharp.Interpreter.ScriptExecutionContext context, global::MoonSharp.Interpreter.Script script, " + type + " x)\n" +
+"		{\n" +
+"			return context != null ? context.Return(typeof(" + type + "), unchecked((long)x)) : global::MoonSharp.Interpreter.DynValue.FromObject(script, x);\n" +
 "		}\n";
 		}
 

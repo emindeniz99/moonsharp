@@ -457,7 +457,15 @@ namespace MoonSharp.Interpreter.Interop
 
 		internal static bool IsInitOnly(MethodInfo setter)
 		{
-			return setter != null && setter.ReturnParameter.GetRequiredCustomModifiers().Any(m => m.FullName == "System.Runtime.CompilerServices.IsExternalInit");
+			try
+			{
+				return setter != null && setter.ReturnParameter.GetRequiredCustomModifiers().Any(m => m.FullName == "System.Runtime.CompilerServices.IsExternalInit");
+			}
+			catch (NotSupportedException)
+			{
+				// IL2CPP cannot read them, for any property. A dump made in a player lists init-only properties as writable.
+				return false;
+			}
 		}
 
 		private static bool IsInParameter(ParameterInfo p)

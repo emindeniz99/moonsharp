@@ -1,7 +1,7 @@
 # What a phone pays when a game starts
 
-Date: 2026-12-24. Interpreter: `batch/2026-12-24-e` 8f153d10. A survey: nothing here is implemented, but the improvements
-were tried ([patch](2026-12-24-game-start.patch)).
+Date: 2026-12-24. Interpreter: `batch/2026-12-24-e` 8f153d10. A survey: the improvements were tried in a prototype
+([patch](2026-12-24-game-start.patch)). Since then 1, 3 and the search for Unity are done (branch `perf/game-start`, last section).
 
 Marks: [C] read in the code, [S] measured here, [U] an estimate or an assumption. **No phone was measured.** IL2CPP means
 Unity 6000.0.85f1's own linker, il2cpp and libil2cpp in a console program on Linux x64, without the engine
@@ -132,3 +132,51 @@ made up (`inputs.py`): functions, tables of settings, method calls. Another text
 files, `require`, and a load in parts over several frames.
 
 Commands: [GameStart](../../src/DevTools/Research/GameStart/README.md).
+
+## After the change
+
+`perf/game-start` against its base 80ca9662 and a copy of the base, as IL2CPP code, 9 rounds in turn, medians [S]:
+
+| Step | Base | Copy | Changed |
+|---|---:|---:|---:|
+| first use of 50 types, generated: ms, KB kept, KB of heap | 2.84, 268, 612 | 2.88, 268, 612 | 0.84, 24, 0 |
+| first use of 50 types, reflection: the same | 2.58, 32, 768 | 2.53, 32, 768 | 1.20, 16, 24 |
+| 204 KB of source: ms, KB kept | 51.6, 14,924 | 53.5, 14,936 | 54.3, 14,228 |
+| bytecode: ms, KB kept | 15.3, 9,060 | 15.3, 9,060 | 15.8, 9,056 |
+
+The other steps differ by less than the noise, up to 9% here.
+
+What a game can do without a change of the library, on the changed build [S]:
+
+| | Time, ms |
+|---|---:|
+| bytecode as base64 text through `LoadString` | 15.5 |
+| ten chunks of 20 KB, bytecode: the longest, all | 4.5, 18.4 |
+| ten chunks of 20 KB, source: the longest, all | 7.9, 47.4 |
+| bytecode on another thread: the longest pause of a thread that only reads the clock, all | 3.1, 20.2 |
+| source on another thread: the same | 5.4, 57.2 |
+
+The pauses are the collector's [U]. Unity's incremental collector was not there.
+
+## Again, with the new parser
+
+`batch/2026-12-24-g` 26538255 against 80ca9662 and a copy of it, as IL2CPP code. It adds the parser without token objects
+([2026-12-24-parser.md](2026-12-24-parser.md)) and new generated members to the changes above. 25 rounds in turn on one core;
+medians, in brackets the fastest [S]:
+
+| Step, first time | 80ca9662, ms | Copy | 26538255 | KB kept, old, new | Heap grown by, KB, old, new |
+|---|---:|---:|---:|---:|---:|
+| `new Script`, soft sandbox | 7.6 (6.5) | 8.0 (6.8) | 8.5 (6.6) | 544, 544 | 516, 516 |
+| 50 types registered, generated | 3.8 (3.4) | 4.1 (3.4) | 4.9 (3.4) | 912, 912 | 804, 804 |
+| first use, generated | 2.9 (2.8) | 2.9 (2.7) | 1.0 (0.7) | 268, 28 | 612, 0 |
+| 50 types registered, reflection | 15.0 (12.7) | 15.9 (13.0) | 15.8 (13.2) | 1,624, 1,624 | 2,248, 2,248 |
+| first use, reflection | 2.7 (2.5) | 2.8 (2.5) | 1.2 (1.1) | 32, 20 | 768, 32 |
+| 204 KB of source | 52.1 (46.5) | 53.7 (47.4) | 45.2 (36.9) | 14,924, 12,632 | 20,648, 15,176 |
+| the same from bytecode | 16.1 (13.8) | 16.8 (14.3) | 18.0 (14.7) | 9,060, 9,056 | 10,432, 10,432 |
+
+- A load of source is 13% faster in the medians, 21% in the fastest runs, allocates a third less (25,780 KB to 17,168) and takes 26%
+  less heap. The parser's own numbers, 36% of the instructions on Mono, are not the time of a whole load as IL2CPP code.
+- The other steps show no gain. Bytecode is 7 to 12% slower in the medians and 3 to 6% in the fastest runs, where the two copies differ
+  by 5 and 3%: at the edge of the noise, not explained.
+- Source is still the largest cost, 2.5 to 2.8 times the time of bytecode and 1.5 times its heap (3.2 and 2 times before).
+- Ten chunks of 20 KB, the longest: source 10.5 to 5.7 ms, bytecode 4.6 and 4.8 (9 rounds, a noisy hour).

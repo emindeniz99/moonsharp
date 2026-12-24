@@ -149,13 +149,16 @@ namespace DocSamples
 			Compilation compilation = CSharpCompilation.Create("Sample", new[] { CSharpSyntaxTree.ParseText(source, options) }, references,
 				new CSharpCompilationOptions(OutputKind.ConsoleApplication));
 			CSharpGeneratorDriver.Create(new ISourceGenerator[] { new MoonSharp.SourceGenerator.UserDataGenerator() }, parseOptions: options)
-				.RunGeneratorsAndUpdateCompilation(compilation, out compilation, out _);
+				.RunGeneratorsAndUpdateCompilation(compilation, out compilation, out var warnings);
 
 			string path = Path.Combine(work, "Sample.dll");
 			var result = compilation.Emit(path);
 
 			if (!result.Success)
 				return string.Join("\n", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Take(5)) + "\n" + source;
+
+			if (context.Warning != null && (warnings.Length != 1 || !warnings[0].GetMessage().Contains(context.Warning)))
+				return "expected one warning, \"" + context.Warning + "\", got " + warnings.Length + ":\n" + string.Join("\n", warnings);
 
 			return Execute("--run-cs", path, context, work, null);
 		}

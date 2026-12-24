@@ -27,6 +27,14 @@ dotnet $WORK/old/core/calls.dll time calls.lua LazyOptimized "" 5 1         # na
 mono $WORK/old/mono/calls.exe time calls.lua Reflection prop_ 5 1           # the bytes are 0 on Mono
 ```
 
+On Unity's IL2CPP, with [UnityLocal](../UnityLocal/README.md). It takes a program of one file:
+
+```sh
+cd src/DevTools/Research/ClrCalls
+{ grep -h ^using Types.cs Program.cs | sort -u; grep -h "^\[assembly" Types.cs; grep -hv "^using\|^\[assembly" Types.cs Program.cs; } > $WORK/main.cs
+../UnityLocal/unity-il2cpp.sh DATA $WORK/il $WORK/main.cs time $PWD/calls.lua Generated "" 5 1
+```
+
 `count.sh` needs gcc, valgrind and its headers. It counts .NET without tiered compilation, so without PGO:
 compare two builds with it, not .NET with Mono. The number of operations is in the times and counts of a case,
 the loop around them is too (`empty_loop`).

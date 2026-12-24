@@ -12,6 +12,20 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			string txt = T.Text;
 			double res;
+
+			// up to 15 decimal digits are a whole number that a double holds exactly
+			if (T.Type == TokenType.Number && txt.Length <= 15)
+			{
+				long whole = 0;
+				int i = 0;
+
+				for (; i < txt.Length && txt[i] >= '0' && txt[i] <= '9'; i++)
+					whole = whole * 10 + (txt[i] - '0');
+
+				if (i == txt.Length && i > 0)
+					return whole;
+			}
+
 			if (!CoreLib.BasicModule.TryParseLuaNumber(txt, out res) && !TryParseBinary(txt, out res))
 				throw new SyntaxErrorException(T, "malformed number near '{0}'", txt);
 

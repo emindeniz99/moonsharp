@@ -1,0 +1,42 @@
+// The code of a user, whose binding Previous.txt is.
+using MoonSharp.Interpreter;
+
+namespace Game
+{
+	public enum Mood { Calm, Angry }
+
+	[MoonSharpUserData]
+	public class Item
+	{
+		public string Name { get; set; }
+	}
+
+	[MoonSharpUserData]
+	public partial struct Vec
+	{
+		public float X;
+		public float Y { get; set; }
+		public Vec(float x, float y) { X = x; Y = y; }
+		public float Dot(Vec other) { return X * other.X + Y * other.Y; }
+		public static Vec operator +(Vec a, Vec b) { return new Vec(a.X + b.X, a.Y + b.Y); }
+	}
+
+	[MoonSharpUserData]
+	public class Monster
+	{
+		public static int Count { get; set; }
+		public int Hp { get; set; } = 10;
+		public string Name = "orc";
+		public bool Alive { get; set; }
+		public Mood Mood { get; set; }
+		public long Score { get; set; }
+		public Item Weapon { get; set; }
+		public Vec Position { get; set; }
+		public double this[int i] { get { return i * 2; } set { Hp = (int)value; } }
+		public int Hit(int damage, int times = 1) { return Hp -= damage * times; }
+		public Item Drop() { return Weapon; }
+		public Mood Annoy() { return Mood = Mood.Angry; }
+		public bool TryGet(string key, out int value) { value = key.Length; return key != ""; }
+		public string Join(params object[] parts) { return string.Join(" ", parts); }
+	}
+}

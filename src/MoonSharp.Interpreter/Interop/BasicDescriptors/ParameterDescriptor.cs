@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using MoonSharp.Interpreter.Compatibility;
@@ -134,10 +135,23 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			Name = pi.Name;
 			Type = pi.ParameterType;
 			HasDefaultValue = !(Framework.Do.IsDbNull(pi.DefaultValue));
-			DefaultValue = pi.DefaultValue;
-			IsOut = pi.IsOut;
+			DefaultValue = GetDefaultValue(pi);
+			IsOut = pi.IsOut && pi.ParameterType.IsByRef; // [Out] on an array only tells P/Invoke to copy it back
 			IsRef = pi.ParameterType.IsByRef;
 			IsVarArgs = (pi.ParameterType.IsArray && pi.GetCustomAttributes(typeof(ParamArrayAttribute), true).Any());
+		}
+
+		// The value C# passes. Reflection gives the default of a nullable enum as a number, and Missing for
+		// [Optional] without a value; a call takes neither.
+		private static object GetDefaultValue(ParameterInfo pi)
+		{
+			object value = pi.DefaultValue;
+			Type t = Nullable.GetUnderlyingType(pi.ParameterType);
+
+			if (value == System.Type.Missing)
+				return null;
+
+			return value != null && t != null && Framework.Do.IsEnum(t) && !Framework.Do.IsDbNull(value) ? Enum.ToObject(t, value) : value;
 		}
 
 
@@ -196,10 +210,34 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 				table.Set("origtype", DynValue.NewString(OriginalType.FullName));
 
 			table.Set("default", DynValue.NewBoolean(HasDefaultValue));
+
+			if (HasDefaultValue)
+				PrepareDefaultForWiring(table);
+
 			table.Set("out", DynValue.NewBoolean(IsOut));
 			table.Set("ref", DynValue.NewBoolean(IsRef));
 			table.Set("varargs", DynValue.NewBoolean(IsVarArgs));
 			table.Set("restricted", DynValue.NewBoolean(HasBeenRestricted));
+		}
+
+		// The default as its type and its text, for the generated code to pass. A default that is not a
+		// constant of a C# type code (a DateTime) is left out.
+		private void PrepareDefaultForWiring(Table table)
+		{
+			TypeCode code = Convert.GetTypeCode(DefaultValue); // of an enum: its underlying type
+
+			if (code == TypeCode.Object || code == TypeCode.DateTime)
+				return;
+
+			table.Set("defaultcode", DynValue.NewString(code.ToString()));
+
+			if (code == TypeCode.Empty)
+				return;
+
+			object value = Convert.ChangeType(DefaultValue, code, CultureInfo.InvariantCulture);
+			bool floating = code == TypeCode.Double || code == TypeCode.Single;
+			table.Set("defaulttype", DynValue.NewString(DefaultValue.GetType().FullName));
+			table.Set("defaultvalue", DynValue.NewString(floating ? ((IFormattable)value).ToString("R", CultureInfo.InvariantCulture) : Convert.ToString(value, CultureInfo.InvariantCulture)));
 		}
 	}
 }

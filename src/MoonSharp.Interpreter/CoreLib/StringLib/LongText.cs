@@ -1,0 +1,96 @@
+using System;
+using System.Text;
+
+namespace MoonSharp.Interpreter.CoreLib.StringLib
+{
+	/// <summary>
+	/// The string operations that allocate one block as large as a script asks for. When the runtime has no such
+	/// block they raise Lua's "not enough memory", which pcall catches, instead of an OutOfMemoryException.
+	/// Nothing else is caught: after a failure in the middle of other work the state of the Script is unknown.
+	/// </summary>
+	internal static class LongText
+	{
+		// For a shorter string the operation is as before: a block of 64 KB fails only when little else works.
+		public const int Long = 1 << 15;
+
+		internal static ScriptRuntimeException NotEnoughMemory()
+		{
+			return new ScriptRuntimeException("not enough memory");
+		}
+
+		public static string Concat(string a, string b)
+		{
+			return a.Length + b.Length < Long ? a + b : ConcatLong(a, b);
+		}
+
+		static string ConcatLong(string a, string b)
+		{
+			try
+			{
+				return a + b;
+			}
+			catch (OutOfMemoryException)
+			{
+				throw NotEnoughMemory();
+			}
+		}
+
+		public static string Substring(string s, int start, int length)
+		{
+			return length < Long ? s.Substring(start, length) : SubstringLong(s, start, length);
+		}
+
+		static string SubstringLong(string s, int start, int length)
+		{
+			try
+			{
+				return s.Substring(start, length);
+			}
+			catch (OutOfMemoryException)
+			{
+				throw NotEnoughMemory();
+			}
+		}
+
+		public static void Append(StringBuilder sb, string s)
+		{
+			if (s == null || s.Length < Long)
+				sb.Append(s);
+			else
+				AppendLong(sb, s);
+		}
+
+		static void AppendLong(StringBuilder sb, string s)
+		{
+			CheckLength(sb.Length + (long)s.Length);
+
+			try
+			{
+				sb.Append(s);
+			}
+			catch (OutOfMemoryException)
+			{
+				throw NotEnoughMemory();
+			}
+		}
+
+		// A text longer than a string can be: ToString would fail, and at 2^31 characters StringBuilder does.
+		public static void CheckLength(long length)
+		{
+			if (length > StringModule.MaxStringLength)
+				throw NotEnoughMemory();
+		}
+
+		public static string ToString(StringBuilder sb)
+		{
+			try
+			{
+				return sb.ToString();
+			}
+			catch (OutOfMemoryException)
+			{
+				throw NotEnoughMemory();
+			}
+		}
+	}
+}

@@ -64,8 +64,8 @@ namespace MoonSharp.Interpreter.Interop
 		/// <returns>A new StandardUserDataPropertyDescriptor or null.</returns>
 		public static PropertyMemberDescriptor TryCreateIfVisible(PropertyInfo pi, InteropAccessMode accessMode)
 		{
-			MethodInfo getter = Framework.Do.GetGetMethod(pi);
-			MethodInfo setter = Framework.Do.GetSetMethod(pi);
+			MethodInfo getter = GetAccessor(pi, false);
+			MethodInfo setter = GetAccessor(pi, true);
 
 			bool? pvisible = pi.GetVisibilityFromAttributes();
 			bool? gvisible = getter.GetVisibilityFromAttributes();
@@ -102,8 +102,20 @@ namespace MoonSharp.Interpreter.Interop
 		/// <param name="pi">The pi.</param>
 		/// <param name="accessMode">The access mode.</param>
 		public PropertyMemberDescriptor(PropertyInfo pi, InteropAccessMode accessMode)
-			: this(pi, accessMode, Framework.Do.GetGetMethod(pi), Framework.Do.GetSetMethod(pi))
+			: this(pi, accessMode, GetAccessor(pi, false), GetAccessor(pi, true))
 		{
+		}
+
+		/// <summary>
+		/// The getter or setter of a property, or null. An override may declare only one of them; the other is
+		/// the one of the property it overrides, where C# finds it.
+		/// </summary>
+		private static MethodInfo GetAccessor(PropertyInfo pi, bool setter)
+		{
+			MethodInfo accessor = setter ? Framework.Do.GetSetMethod(pi) : Framework.Do.GetGetMethod(pi);
+			PropertyInfo overridden = accessor != null ? null : pi.GetOverriddenProperty();
+
+			return overridden != null ? GetAccessor(overridden, setter) : accessor;
 		}
 
 		/// <summary>
@@ -118,7 +130,8 @@ namespace MoonSharp.Interpreter.Interop
 			if (getter == null && setter == null)
 				throw new ArgumentNullException("getter and setter cannot both be null");
 
-			if (Script.GlobalOptions.Platform.IsRunningOnAOT())
+			// An expression tree cannot read a property that returns a reference.
+			if (Script.GlobalOptions.Platform.IsRunningOnAOT() || pi.PropertyType.IsByRef)
 				accessMode = InteropAccessMode.Reflection;
 
 			this.PropertyInfo = pi;
@@ -181,7 +194,7 @@ namespace MoonSharp.Interpreter.Interop
 					if (IsStatic)
 					{
 						var paramExp = Expression.Parameter(typeof(object), "dummy");
-						var propAccess = Expression.Property(null, PropertyInfo);
+						var propAccess = Expression.Call(m_Getter);
 						var castPropAccess = Expression.Convert(propAccess, typeof(object));
 						var lambda = Expression.Lambda<Func<object, object>>(castPropAccess, paramExp);
 						Interlocked.Exchange(ref m_OptimizedGetter, lambda.Compile());
@@ -189,8 +202,8 @@ namespace MoonSharp.Interpreter.Interop
 					else
 					{
 						var paramExp = Expression.Parameter(typeof(object), "obj");
-						var castParamExp = Expression.Convert(paramExp, this.PropertyInfo.DeclaringType);
-						var propAccess = Expression.Property(castParamExp, PropertyInfo);
+						var castParamExp = Expression.Convert(paramExp, m_Getter.DeclaringType); // an override's can be more derived than the property
+						var propAccess = Expression.Call(castParamExp, m_Getter);
 						var castPropAccess = Expression.Convert(propAccess, typeof(object));
 						var lambda = Expression.Lambda<Func<object, object>>(castPropAccess, paramExp);
 						Interlocked.Exchange(ref m_OptimizedGetter, lambda.Compile());
@@ -205,14 +218,12 @@ namespace MoonSharp.Interpreter.Interop
 			{
 				if (m_Setter != null && !(Framework.Do.IsValueType(PropertyInfo.DeclaringType)))
 				{
-					MethodInfo setterMethod = Framework.Do.GetSetMethod(PropertyInfo);
-
 					if (IsStatic)
 					{
 						var paramExp = Expression.Parameter(typeof(object), "dummy");
 						var paramValExp = Expression.Parameter(typeof(object), "val");
 						var castParamValExp = Expression.Convert(paramValExp, this.PropertyInfo.PropertyType);
-						var callExpression = Expression.Call(setterMethod, castParamValExp);
+						var callExpression = Expression.Call(m_Setter, castParamValExp);
 						var lambda = Expression.Lambda<Action<object, object>>(callExpression, paramExp, paramValExp);
 						Interlocked.Exchange(ref m_OptimizedSetter, lambda.Compile());
 					}
@@ -220,9 +231,9 @@ namespace MoonSharp.Interpreter.Interop
 					{
 						var paramExp = Expression.Parameter(typeof(object), "obj");
 						var paramValExp = Expression.Parameter(typeof(object), "val");
-						var castParamExp = Expression.Convert(paramExp, this.PropertyInfo.DeclaringType);
+						var castParamExp = Expression.Convert(paramExp, m_Setter.DeclaringType);
 						var castParamValExp = Expression.Convert(paramValExp, this.PropertyInfo.PropertyType);
-						var callExpression = Expression.Call(castParamExp, setterMethod, castParamValExp);
+						var callExpression = Expression.Call(castParamExp, m_Setter, castParamValExp);
 						var lambda = Expression.Lambda<Action<object, object>>(callExpression, paramExp, paramValExp);
 						Interlocked.Exchange(ref m_OptimizedSetter, lambda.Compile());
 					}
@@ -291,8 +302,8 @@ namespace MoonSharp.Interpreter.Interop
 			}
 		}
 
-		// Whether the cast in the compiled setter accepts the value. A number converts to the integer type
-		// under an enum, which unboxes as the enum.
+		// Whether the cast in the compiled setter accepts the value. A custom converter can give the integer
+		// type under an enum, which unboxes as the enum.
 		private bool IsPropertyValue(object value)
 		{
 			Type t = PropertyInfo.PropertyType;
@@ -326,6 +337,9 @@ namespace MoonSharp.Interpreter.Interop
 		/// </summary>
 		void IOptimizableDescriptor.Optimize()
 		{
+			if (AccessMode == InteropAccessMode.Reflection)
+				return;
+
 			this.OptimizeGetter();
 			this.OptimizeSetter();
 		}
@@ -345,7 +359,8 @@ namespace MoonSharp.Interpreter.Interop
 			t.Set("write", DynValue.NewBoolean(this.CanWrite));
 			t.Set("decltype", DynValue.NewString(this.PropertyInfo.DeclaringType.FullName));
 			t.Set("declvtype", DynValue.NewBoolean(Framework.Do.IsValueType(this.PropertyInfo.DeclaringType)));
-			t.Set("type", DynValue.NewString(this.PropertyInfo.PropertyType.FullName));
+			Type type = this.PropertyInfo.PropertyType;
+			t.Set("type", DynValue.NewString((type.IsByRef ? type.GetElementType() : type).FullName));
 		}
 	}
 }

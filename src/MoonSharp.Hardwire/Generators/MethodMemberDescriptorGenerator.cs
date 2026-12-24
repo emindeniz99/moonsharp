@@ -58,7 +58,10 @@ namespace MoonSharp.Hardwire.Generators
 			List<HardwireParameterDescriptor> paramDescs = HardwireParameterDescriptor.LoadDescriptorsFromTable(table.Get("params").Table);
 
 			int paramNum = paramDescs.Count;
-			int optionalNum = paramDescs.Where(p => p.HasDefaultValue).Count();
+
+			// The arguments include the defaults, so one call with all of them does; a shorter call could also
+			// be ambiguous, or be to another overload. Only a default that is not known needs shorter calls.
+			int optionalNum = paramDescs.All(p => !p.HasDefaultValue || p.IsDefaultValueKnown) ? 0 : paramDescs.Where(p => p.HasDefaultValue).Count();
 
 			// Add initialize call to ctor
 			List<CodeExpression> initParams = new List<CodeExpression>();
@@ -272,14 +275,14 @@ namespace MoonSharp.Hardwire.Generators
 					break;
 				case ReflectionSpecialNameType.ImplicitCast:
 				case ReflectionSpecialNameType.ExplicitCast:
-					exp = paramThis;
+					exp = new CodeCastExpression(table.Get("ret").String, arguments[0]);
 					break;
 				case ReflectionSpecialNameType.OperatorTrue:
-					GenerateBooleanOperator(paramThis, coll, true);
+					GenerateBooleanOperator(arguments[0], coll, true);
 					break;
 				case ReflectionSpecialNameType.OperatorFalse:
 					generator.Minor("'false' operator is implemented in terms of 'true' operator.");
-					GenerateBooleanOperator(paramThis, coll, false);
+					GenerateBooleanOperator(arguments[0], coll, false);
 					break;
 				case ReflectionSpecialNameType.PropertyGetter:
 					exp = new CodePropertyReferenceExpression(paramThis, special.Argument);
@@ -313,7 +316,7 @@ namespace MoonSharp.Hardwire.Generators
 					exp = BinaryOperator(CodeBinaryOperatorType.BitwiseOr, paramThis, arguments);
 					break;
 				case ReflectionSpecialNameType.OperatorDec:
-					exp = generator.TargetLanguage.UnaryDecrement(arguments[0]);
+					exp = generator.TargetLanguage.UnaryDecrement(Variable(arguments[0], declaringType, coll));
 					if (exp == null) EmitInvalid(generator, coll, string.Format("Language {0} does not support decrement operators.", generator.TargetLanguage.Name));
 					break;
 				case ReflectionSpecialNameType.OperatorDiv:
@@ -333,7 +336,7 @@ namespace MoonSharp.Hardwire.Generators
 					exp = BinaryOperator(CodeBinaryOperatorType.GreaterThanOrEqual, paramThis, arguments);
 					break;
 				case ReflectionSpecialNameType.OperatorInc:
-					exp = generator.TargetLanguage.UnaryIncrement(arguments[0]);
+					exp = generator.TargetLanguage.UnaryIncrement(Variable(arguments[0], declaringType, coll));
 					if (exp == null) EmitInvalid(generator, coll, string.Format("Language {0} does not support increment operators.", generator.TargetLanguage.Name));
 					break;
 				case ReflectionSpecialNameType.OperatorNeq:
@@ -388,14 +391,21 @@ namespace MoonSharp.Hardwire.Generators
 				coll.Add(new CodeMethodReturnStatement(exp));
 		}
 
+		// ++ and -- need a variable, not the cast of an argument.
+		private CodeExpression Variable(CodeExpression value, string type, CodeStatementCollection coll)
+		{
+			coll.Add(new CodeVariableDeclarationStatement(type, "tmp", value));
+			return new CodeVariableReferenceExpression("tmp");
+		}
+
 		private CodeExpression BinaryOperator(CodeBinaryOperatorType codeBinaryOperatorType, CodeExpression paramThis, CodeExpression[] arguments)
 		{
 			return new CodeBinaryOperatorExpression(arguments[0], codeBinaryOperatorType, arguments[1]);
 		}
 
-		private void GenerateBooleanOperator(CodeExpression paramThis, CodeStatementCollection coll, bool boolOp)
+		private void GenerateBooleanOperator(CodeExpression operand, CodeStatementCollection coll, bool boolOp)
 		{
-			coll.Add(new CodeConditionStatement(paramThis,
+			coll.Add(new CodeConditionStatement(operand,
 				new CodeStatement[] { new CodeMethodReturnStatement(new CodePrimitiveExpression(boolOp)) },
 				new CodeStatement[] { new CodeMethodReturnStatement(new CodePrimitiveExpression(!boolOp)) }));
 		}

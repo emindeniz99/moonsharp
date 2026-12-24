@@ -1,3 +1,4 @@
+using System.Linq;
 using Microsoft.CodeAnalysis;
 
 namespace MoonSharp.SourceGenerator
@@ -43,6 +44,16 @@ namespace MoonSharp.SourceGenerator
 					return null;
 
 			return k;
+		}
+
+		/// <summary>
+		/// Whether using the symbol is a compile error ([Obsolete("...", true)]). Generated descriptors may use it,
+		/// as they are marked obsolete; the helpers they share are not.
+		/// </summary>
+		public static bool IsObsoleteError(ISymbol s)
+		{
+			return s.GetAttributes().Any(a => a.AttributeClass != null && a.AttributeClass.ToDisplayString() == "System.ObsoleteAttribute"
+				&& a.ConstructorArguments.Length == 2 && true.Equals(a.ConstructorArguments[1].Value));
 		}
 
 		public static bool Is(ITypeSymbol a, ITypeSymbol b)

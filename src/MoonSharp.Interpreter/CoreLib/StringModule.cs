@@ -183,14 +183,30 @@ namespace MoonSharp.Interpreter.CoreLib
         public static DynValue lower(ScriptExecutionContext executionContext, CallbackArguments args)
         {
             DynValue arg_s = args.AsType(0, "lower", DataType.String, false);
-            return executionContext.Result(arg_s.String.ToLowerInvariant());
+
+			try
+			{
+				return executionContext.Result(arg_s.String.ToLowerInvariant());
+			}
+			catch (OutOfMemoryException)
+			{
+				throw LongText.NotEnoughMemory();
+			}
         }
 
         [MoonSharpModuleMethod]
         public static DynValue upper(ScriptExecutionContext executionContext, CallbackArguments args)
         {
             DynValue arg_s = args.AsType(0, "upper", DataType.String, false);
-            return executionContext.Result(arg_s.String.ToUpperInvariant());
+
+			try
+			{
+				return executionContext.Result(arg_s.String.ToUpperInvariant());
+			}
+			catch (OutOfMemoryException)
+			{
+				throw LongText.NotEnoughMemory();
+			}
         }
 
         // The longest string the CLR allocates (String's own limit on 64-bit runtimes).
@@ -222,22 +238,30 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (length > MaxStringLength)
 				throw new ScriptRuntimeException("resulting string too large");
 
-            executionContext.CheckBuffer((int)length);
-            StringBuilder result = new StringBuilder((int)length);
+			executionContext.CheckBuffer((int)length);
 
-            for (int i = 0; i < count; ++i)
-            {
-				if (i != 0 && sep != null)
-					result.Append(sep);
+			try
+			{
+				StringBuilder result = new StringBuilder((int)length);
 
-                result.Append(arg_s.String);
+				for (int i = 0; i < count; ++i)
+				{
+					if (i != 0 && sep != null)
+						result.Append(sep);
 
-				// Lets the host's interrupt handler stop string.rep('x', 1e9).
-				if ((i & 1023) == 1023)
-					executionContext.LibraryWork(1024);
-            }
+					result.Append(arg_s.String);
 
-            return executionContext.Result(result.ToString());
+					// Lets the host's interrupt handler stop string.rep('x', 1e9).
+					if ((i & 1023) == 1023)
+						executionContext.LibraryWork(1024);
+				}
+
+				return executionContext.Result(result.ToString());
+			}
+			catch (OutOfMemoryException)
+			{
+				throw LongText.NotEnoughMemory();
+			}
         }
 
 		[MoonSharpModuleMethod]
@@ -258,10 +282,17 @@ namespace MoonSharp.Interpreter.CoreLib
                 return executionContext.Result("");
             }
 
-            char[] elements = arg_s.String.ToCharArray();
-            Array.Reverse(elements);
+			try
+			{
+				char[] elements = arg_s.String.ToCharArray();
+				Array.Reverse(elements);
 
-            return executionContext.Result(new String(elements));
+				return executionContext.Result(new String(elements));
+			}
+			catch (OutOfMemoryException)
+			{
+				throw LongText.NotEnoughMemory();
+			}
         }
 
         [MoonSharpModuleMethod]
@@ -286,7 +317,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (arg_s1.IsNil() || arg_s2.IsNil())
 				return DynValue.False;
 
-			return executionContext.Result(arg_s1.String.StartsWith(arg_s2.String));
+			return executionContext.Result(arg_s1.String.StartsWith(arg_s2.String, StringComparison.Ordinal));
 		}
 
 		[MoonSharpModuleMethod]
@@ -298,7 +329,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (arg_s1.IsNil() || arg_s2.IsNil())
 				return DynValue.False;
 
-			return executionContext.Result(arg_s1.String.EndsWith(arg_s2.String));
+			return executionContext.Result(arg_s1.String.EndsWith(arg_s2.String, StringComparison.Ordinal));
 		}
 
 		[MoonSharpModuleMethod]

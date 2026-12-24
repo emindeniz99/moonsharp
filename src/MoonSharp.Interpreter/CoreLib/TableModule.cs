@@ -3,6 +3,7 @@
 
 using System;
 using System.Text;
+using MoonSharp.Interpreter.CoreLib.StringLib;
 using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.CoreLib
@@ -151,7 +152,14 @@ namespace MoonSharp.Interpreter.CoreLib
 					if (a.Type == DataType.Number && b.Type == DataType.Number)
 						return a.Number < b.Number;
 					if (a.Type == DataType.String && b.Type == DataType.String)
-						return string.CompareOrdinal(a.String, b.String) < 0;
+					{
+						string x = a.String, y = b.String;
+
+						if (x != null && y != null && x.Length >= 1024 && y.Length >= 1024)
+							Context.StringWork(Math.Min(x.Length, y.Length));
+
+						return string.CompareOrdinal(x, y) < 0;
+					}
 
 					LuaValue meta = Context.GetLessThanMetamethod(a, b);
 
@@ -357,35 +365,46 @@ namespace MoonSharp.Interpreter.CoreLib
 			StringBuilder sb = new StringBuilder();
 			int longValue = 1024 - sep.Length;
 
-			for (int i = start; i <= end; i++)
+			try
 			{
-				LuaValue v = list.RawGetValue(i);
-
-				if (v.Type != DataType.Number && v.Type != DataType.String)
-					throw new ScriptRuntimeException("invalid value ({1}) at index {0} in table for 'concat'", i, v.Type.ToLuaTypeString());
-
-				string s = v.CastToString();
-
-				if (i != start)
-					sb.Append(sep);
-				
-				sb.Append(s);
-
-				if (s.Length > longValue)
-					executionContext.CheckBuffer(sb.Length);
-
-				// Lets the host's interrupt handler stop a concatenation of millions of values.
-				if (((i - start) & 1023) == 1023)
+				for (int i = start; i <= end; i++)
 				{
-					executionContext.LibraryWork(1024);
-					executionContext.CheckBuffer(sb.Length);
-				}
+					LuaValue v = list.RawGetValue(i);
 
-				if (i == int.MaxValue)
-					break;
+					if (v.Type != DataType.Number && v.Type != DataType.String)
+						throw new ScriptRuntimeException("invalid value ({1}) at index {0} in table for 'concat'", i, v.Type.ToLuaTypeString());
+
+					string s = v.CastToString();
+
+					if (s != null && s.Length + sep.Length >= LongText.Long)
+						LongText.CheckLength(sb.Length + (long)s.Length + sep.Length);
+
+					if (i != start)
+						sb.Append(sep);
+
+					sb.Append(s);
+
+					if (s != null && s.Length > longValue)
+						executionContext.CheckBuffer(sb.Length);
+
+					// Lets the host's interrupt handler stop a concatenation of millions of values.
+					if (((i - start) & 1023) == 1023)
+					{
+						executionContext.LibraryWork(1024);
+						LongText.CheckLength(sb.Length);
+						executionContext.CheckBuffer(sb.Length);
+					}
+
+					if (i == int.MaxValue)
+						break;
+				}
+			}
+			catch (OutOfMemoryException)
+			{
+				throw LongText.NotEnoughMemory();
 			}
 
-			return executionContext.Result(sb.ToString());
+			return executionContext.Result(LongText.ToString(sb));
 		}
 
 		//table.maxn (table)

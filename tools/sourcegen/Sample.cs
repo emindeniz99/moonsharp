@@ -20,6 +20,12 @@ namespace Sample
 		public void Bump() { X++; }
 	}
 
+	[MoonSharpUserData]
+	public record Note
+	{
+		public string Text = "";
+	}
+
 	public struct ThirdPartyVector
 	{
 		public float x, y;

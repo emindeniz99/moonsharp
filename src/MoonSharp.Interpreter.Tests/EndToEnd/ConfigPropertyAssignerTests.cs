@@ -101,5 +101,47 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		}
 
+		private class Strict
+		{
+			[MoonSharpProperty]
+			public int Throws { get { return 0; } set { throw new InvalidOperationException("set"); } }
+
+			[MoonSharpProperty]
+			public int ReadOnly { get { return 0; } }
+
+			[MoonSharpProperty]
+			public MySubclass Sub { get; set; }
+		}
+
+		private static void AssignStrict(PropertyTableAssigner<Strict> assigner, string tableDef)
+		{
+			assigner.AssignObject(new Strict(), new Script(CoreModules.None).DoString("return " + tableDef).Table);
+		}
+
+		[Test]
+		public void ConfigProp_WhatASetterThrowsReachesTheHost()
+		{
+			var ex = Assert.Throws<InvalidOperationException>(() => AssignStrict(new PropertyTableAssigner<Strict>(), "{ throws = 1 }"));
+			Assert.AreEqual("set", ex.Message);
+		}
+
+		[Test]
+		public void ConfigProp_APropertyWithoutASetterIsAScriptError()
+		{
+			var ex = Assert.Throws<ScriptRuntimeException>(() => AssignStrict(new PropertyTableAssigner<Strict>(), "{ readOnly = 1 }"));
+			StringAssert.Contains("ReadOnly", ex.Message);
+		}
+
+		[Test]
+		public void ConfigProp_ANullSubassignerIsRemoved()
+		{
+			var assigner = new PropertyTableAssigner<Strict>();
+			assigner.SetSubassigner(new PropertyTableAssigner<MySubclass>());
+			AssignStrict(assigner, "{ sub = { number = 1 } }");
+
+			// Without one a table does not convert to the class.
+			assigner.SetSubassignerForType(typeof(MySubclass), null);
+			Assert.Throws<ScriptRuntimeException>(() => AssignStrict(assigner, "{ sub = { number = 1 } }"));
+		}
 	}
 }

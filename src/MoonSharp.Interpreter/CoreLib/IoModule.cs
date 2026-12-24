@@ -151,7 +151,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue flush(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			FileUserDataBase outp = args.AsUserData<FileUserDataBase>(0, "close", true) ?? GetDefaultFile(executionContext, StandardFileType.StdOut);
-			outp.flush();
+			outp.Flush();
 			return DynValue.True;
 		}
 
@@ -341,14 +341,14 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue read(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			FileUserDataBase file = GetDefaultFile(executionContext, StandardFileType.StdIn);
-			return file.read(executionContext, args);
+			return file.ReadFormats(args);
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue write(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			FileUserDataBase file = GetDefaultFile(executionContext, StandardFileType.StdOut);
-			return file.write(executionContext, args);
+			return file.WriteAll(args);
 		}
 
 		[MoonSharpModuleMethod]

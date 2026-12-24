@@ -118,7 +118,9 @@ instruction limit alone does not stop such a call. The time limit also stops the
 conversion of a result to JSON. It does not stop the compiler while it reads the
 source that `load`, `run` or `validate` brings, whose time grows with the length
 of the source. The contract has no memory limit yet; a .NET or Unity host that uses
-`Script` itself can set one ([Memory limit](#memory-limit)).
+`Script` itself can set one ([Memory limit](#memory-limit)). A function that builds one long text, such
+as `string.rep`, raises "not enough memory" when there is none, which `pcall`
+catches; other allocations that fail end the call with a `host` error.
 
 Which limit to choose: an instruction limit is deterministic, so a script
 that passes in tests passes in production on any machine, but the count per
@@ -593,6 +595,10 @@ caller. With `CoreModules.LoadMethods`, which the sandbox presets leave out, set
 Do not give untrusted scripts the `debug` module: `debug.setupvalue` and
 `debug.getregistry` change state that no read-only table protects.
 
+When they have `load`, also set `script.Options.BinaryChunks` to
+`BinaryChunks.FromScriptLoader` or `Refused`: MoonSharp does not check the code
+of a dump, and one that a script changed can end the process.
+
 ## Memory limit
 
 `Script.MemoryLimit` bounds the memory that the values of one script take, in
@@ -671,7 +677,10 @@ source (`validate`, `load`, `run`) also takes a dump as text:
 `moonsharp-host test --bytecode` runs the whole corpus this way, so CI shows
 that compiled and source chunks give the same results, error lines included.
 Load only dumps you built: MoonSharp does not verify bytecode, and the format
-changes with the MoonSharp version.
+changes with the MoonSharp version. One that somebody changed on purpose can end
+the process. So a script in a `ScriptHost` cannot `load` a dump
+(`Script.Options.BinaryChunks` is `FromScriptLoader`); only the host can bring
+one, through the operations above.
 
 ## Browser notes
 

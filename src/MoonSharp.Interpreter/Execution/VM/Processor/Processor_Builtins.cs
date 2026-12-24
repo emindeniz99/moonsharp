@@ -256,8 +256,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (id == BuiltinNext)
 			{
-				if (!table.Next(st[first + 1], out key, out value))
+				int steps;
+
+				if (!table.Next(st[first + 1], out key, out value, out steps))
 					return false;
+
+				if (steps >= 64)
+					LibraryWork(steps);
 			}
 			else
 			{

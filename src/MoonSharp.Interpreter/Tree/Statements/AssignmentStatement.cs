@@ -109,7 +109,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				? Targets(lcontext, firstExpression)
 				: new IVariable[] { CheckVar(lcontext, firstExpression) };
 
-			if (lcontext.Lexer.Current.Type == TokenType.Op_CompoundAssignment)
+			// A compound assignment has one target: after several, its operator is the error that "=" was expected.
+			if (m_LValues.Length == 1 && lcontext.Lexer.Current.Type == TokenType.Op_CompoundAssignment)
 			{
 				m_CompoundOperator = lcontext.Lexer.Current;
 				lcontext.Lexer.Next();

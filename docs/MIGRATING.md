@@ -4325,6 +4325,7 @@ hosts whose limit was there to stop scripts that load forever: use an instructio
 line printed no place but that of the error:
 
 ```lua
+local co = coroutine.create(function() error("lost") end)
 local ok, err = coroutine.resume(co)
 if not ok then print(debug.traceback(co, err)) end
 ```

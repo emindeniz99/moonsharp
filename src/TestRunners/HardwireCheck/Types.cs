@@ -23,6 +23,12 @@ namespace MoonSharp.HardwireCheck
 		public string Span(string s) { return s; }
 		public enum Unit { Gram, Kilo = 1000 }
 		public Unit Weigh(Unit u) { return u; }
+		// A script waits for these; the ones that are done need no wait.
+		public System.Threading.Tasks.Task<string> Later(string s) { return System.Threading.Tasks.Task.FromResult(s + "!"); }
+		public System.Threading.Tasks.Task<int> Soon() { return System.Threading.Tasks.Task.FromResult(7); }
+		public System.Threading.Tasks.Task Nothing() { return System.Threading.Tasks.Task.FromResult(0); }
+		public System.Threading.Tasks.TaskCompletionSource<string> Pending = new System.Threading.Tasks.TaskCompletionSource<string>();
+		public System.Threading.Tasks.Task<string> Wait() { return Pending.Task; }
 	}
 
 	public class Shape

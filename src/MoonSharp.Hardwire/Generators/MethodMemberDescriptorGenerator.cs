@@ -212,6 +212,13 @@ namespace MoonSharp.Hardwire.Generators
 			else
 			{
 				retVal = new CodeMethodInvokeExpression(paramThis, table.Get("name").String, arguments);
+
+				// A task or another awaitable: the script waits for it, as with the other ways of binding.
+				if (table.Get("awaits").CastToBool() && refparCount == 0)
+				{
+					retVal = new CodeMethodInvokeExpression(new CodeTypeReferenceExpression("MoonSharp.Interpreter.ScriptAwaitable"), "Wait",
+						new CodeVariableReferenceExpression("script"), retVal, new CodeTypeOfExpression(table.Get("ret").String));
+				}
 			}
 
 			if (retVal != null)

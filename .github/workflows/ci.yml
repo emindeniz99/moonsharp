@@ -231,6 +231,9 @@ jobs:
           grep "not enough memory" endless.log
           ! $moonsharp --time-limit 200 endless.lua 2> endless.log
           grep "time limit of 200 ms exceeded" endless.log
+          # The shell says its version, and prints what a script of that version prints.
+          echo "10 / 2" | $moonsharp | grep -x "lua 5.5> 5.0"
+          echo "=10 / 2" | $moonsharp --lua 5.2 | grep -x "lua 5.2> 5"
 
       # In a process of its own with a heap of 300 MB: a limit set inside the test suite depended on what other
       # tests had left in memory.

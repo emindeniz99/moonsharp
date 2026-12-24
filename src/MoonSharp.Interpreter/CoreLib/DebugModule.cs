@@ -42,7 +42,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					DynValue result = interpreter.Evaluate(s);
 
 					if (result != null && result.Type != DataType.Void)
-						script.Options.DebugPrint(string.Format("{0}", result));
+						script.Options.DebugPrint(script.Lua55 ? result.ToPrintString(script) : result.ToString());
 				}
 				catch (InterpreterException ex) when (!(ex is ScriptInterruptedException))
 				{

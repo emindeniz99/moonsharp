@@ -1,9 +1,11 @@
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Closure function): public static Task<DynValue>
+MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Closure function, CancellationToken cancellationToken): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Closure function, CancellationToken cancellationToken, params DynValue[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Closure function, CancellationToken cancellationToken, params object[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Closure function, params DynValue[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Closure function, params object[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Script script, DynValue function): public static Task<DynValue>
+MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Script script, DynValue function, CancellationToken cancellationToken): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Script script, DynValue function, CancellationToken cancellationToken, params DynValue[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Script script, DynValue function, CancellationToken cancellationToken, params object[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Script script, DynValue function, params DynValue[] args): public static Task<DynValue>
@@ -22,6 +24,7 @@ MoonSharp.Interpreter.AsyncExtensions.LoadFunctionAsync(this Script script, stri
 MoonSharp.Interpreter.AsyncExtensions.LoadStreamAsync(this Script script, Stream stream, Table globalTable = null, string codeFriendlyName = null): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.LoadStringAsync(this Script script, string code, Table globalTable = null, string codeFriendlyName = null): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.ResumeAsync(this Coroutine cor): public static Task<DynValue>
+MoonSharp.Interpreter.AsyncExtensions.ResumeAsync(this Coroutine cor, CancellationToken cancellationToken): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.ResumeAsync(this Coroutine cor, CancellationToken cancellationToken, params DynValue[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.ResumeAsync(this Coroutine cor, CancellationToken cancellationToken, params object[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.ResumeAsync(this Coroutine cor, ScriptExecutionContext context): public static Task<DynValue>

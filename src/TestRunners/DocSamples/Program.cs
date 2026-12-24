@@ -146,6 +146,14 @@ namespace DocSamples
 
 			string source = usings + context.Usings + "\n" + attributes + statements + "\n" + context.After + "\n;\n" + types + "\n" + context.Types;
 
+			if (context.Port != null)
+			{
+				if (!source.Contains("(" + context.Port + ")"))
+					return "does not open port " + context.Port;
+
+				source = source.Replace("(" + context.Port + ")", "(0)");
+			}
+
 			var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator)
 				.Where(p => !p.Contains("CodeAnalysis")).Select(p => MetadataReference.CreateFromFile(p));
 			Compilation compilation = CSharpCompilation.Create("Sample", new[] { CSharpSyntaxTree.ParseText(source, options) }, references,

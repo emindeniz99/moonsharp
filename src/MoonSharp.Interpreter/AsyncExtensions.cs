@@ -105,6 +105,15 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="CallAsync(Closure, CancellationToken, DynValue[])"/> without arguments. An overload of its own: the C# compilers of Unity 2021.3 to
+		/// 6000.0 call a call with a token and nothing else ambiguous between the two that take params.
+		/// </summary>
+		public static Task<DynValue> CallAsync(this Closure function, CancellationToken cancellationToken)
+		{
+			return Start(function.OwnerScript, DynValue.NewClosure(function), DynValue.NoValues, cancellationToken);
+		}
+
+		/// <summary>
 		/// <see cref="CallAsync(Closure, CancellationToken, DynValue[])"/> with arguments that are converted.
 		/// </summary>
 		public static Task<DynValue> CallAsync(this Closure function, CancellationToken cancellationToken, params object[] args)
@@ -181,6 +190,15 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="CallAsync(Script, DynValue, CancellationToken, DynValue[])"/> without arguments. An overload of its own: the C# compilers of Unity 2021.3 to
+		/// 6000.0 call a call with a token and nothing else ambiguous between the two that take params.
+		/// </summary>
+		public static Task<DynValue> CallAsync(this Script script, DynValue function, CancellationToken cancellationToken)
+		{
+			return Start(script, function, DynValue.NoValues, cancellationToken);
+		}
+
+		/// <summary>
 		/// <see cref="CallAsync(Script, DynValue, CancellationToken, DynValue[])"/> with arguments that are converted.
 		/// </summary>
 		public static Task<DynValue> CallAsync(this Script script, DynValue function, CancellationToken cancellationToken, params object[] args)
@@ -229,6 +247,15 @@ namespace MoonSharp.Interpreter
 		public static Task<DynValue> ResumeAsync(this Coroutine cor, CancellationToken cancellationToken, params DynValue[] args)
 		{
 			return AsyncCall.Start(cor, args, true, cancellationToken);
+		}
+
+		/// <summary>
+		/// <see cref="ResumeAsync(Coroutine, CancellationToken, DynValue[])"/> without arguments. An overload of its own: the C# compilers of Unity 2021.3 to
+		/// 6000.0 call a call with a token and nothing else ambiguous between the two that take params.
+		/// </summary>
+		public static Task<DynValue> ResumeAsync(this Coroutine cor, CancellationToken cancellationToken)
+		{
+			return AsyncCall.Start(cor, DynValue.NoValues, true, cancellationToken);
 		}
 
 		/// <summary>

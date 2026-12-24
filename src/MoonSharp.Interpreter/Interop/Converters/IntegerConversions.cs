@@ -114,7 +114,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 				if (strict && code <= TypeCode.UInt64 && Math.Floor(d) != d && !double.IsNaN(d))
 				{
-					error = NO_INTEGER;
+					error = NoInteger(d);
 					return null;
 				}
 
@@ -162,7 +162,16 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			}
 		}
 
+		// Lua's text for its library.
 		internal const string NO_INTEGER = "number has no integer representation";
+
+		/// <summary>
+		/// For a C# type, whose rule a script cannot see: with the number and what to do. Only Lua 5.5 scripts get it.
+		/// </summary>
+		internal static string NoInteger(double number)
+		{
+			return "number " + ExactInteger.FormatNumber(number) + " has no integer representation: use // or math.floor";
+		}
 
 		internal static string OutOfRange(long integer, long min, long max)
 		{

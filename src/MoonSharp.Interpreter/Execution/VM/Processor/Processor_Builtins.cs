@@ -309,7 +309,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				int steps;
 
-				if (!table.Next(st[first + 1], ref key, ref value, out steps))
+				if (!table.Next(st[first + 1], ref key, ref value, out steps, ref NextPosition))
 					return NOT_FUSED;
 
 				if (steps >= 64)
@@ -364,7 +364,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int steps;
 			int sequence = (int)items[state].Number;
 
-			if (!((Table)items[state + 1].Object).NextInOrder(items[state + 2], ref sequence, ref key, ref value, out steps))
+			if (!((Table)items[state + 1].Object).NextInOrder(items[state + 2], ref sequence, ref key, ref value, out steps, ref NextPosition))
 				return false;
 
 			// Once the keys 1, 2, ... are done the rest is next's, which needs no number.

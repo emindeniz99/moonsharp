@@ -14,7 +14,7 @@ def one():
     return c([
         (300,'{x = i, y = 2}'),(200,'{}'),(100+24*q,f'table.pack(some({q}))'),(24*q,f'{{some({q})}}'),(100+60*q,f'hashed({q}, i)'),
         (100,'function() return i end'),(250,'function() local j = i return function() i = j return keep end end'),
-        (400,'string.gmatch("text" .. i, "%a")'),(150+2*n,f'string.gmatch(("t"):rep({n}) .. i, "%a")'),(150,'("abc"):gmatch("%a")'),
+        (400,'string.gmatch("text" .. i, "%a")'),(150+2*n,f'string.gmatch(("t"):rep({n}) .. i, "%a")'),(2600,f'(function() local co = coroutine.wrap(function() local t = ("t"):rep({n}) .. i pcall(t:gmatch("y")) t = nil coroutine.yield() end) co() return co end)()'),(150,'("abc"):gmatch("%a")'),
         (1600,'coroutine.create(function() return i end)'),(1700,'coroutine.wrap(function() return i end)'),
         (2600,'suspended(i, 1)'),(3000+q*150,f'suspended(i, {q})'),
         (2*n,f'("x"):rep({n}) .. i'),(2*n,f'("x{{}}"):rep({n//3+1} + i % 3)'),(2*n,f'("a"):rep({n}, i % 10)'),(60,'"s" .. i'),(60,'tostring(i + 0.5)'),(50,'string.char(65 + i % 26, 66)'),

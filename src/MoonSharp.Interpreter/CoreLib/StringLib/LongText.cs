@@ -50,8 +50,23 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 		}
 
+		// The strings of one character below 256, each made when it is first asked for. A script that goes over a
+		// text with sub(i, i), byte and char or a pattern of one character gets them without an allocation.
+		static readonly string[] s_OneCharacter = new string[256];
+
+		public static string OneCharacter(char c)
+		{
+			if (c >= 256)
+				return c.ToString();
+
+			return s_OneCharacter[c] ?? (s_OneCharacter[c] = c.ToString());
+		}
+
 		public static string Substring(string s, int start, int length)
 		{
+			if (length == 1)
+				return OneCharacter(s[start]);
+
 			return length < Long ? s.Substring(start, length) : SubstringLong(s, start, length);
 		}
 
@@ -69,7 +84,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 		public static void Append(StringBuilder sb, string s)
 		{
-			if (s == null || s.Length < Long)
+			// A long builder grows by blocks, so a short text can be the one that does not fit.
+			if (s == null || (s.Length < Long && sb.Length < Long))
 				sb.Append(s);
 			else
 				AppendLong(sb, s);

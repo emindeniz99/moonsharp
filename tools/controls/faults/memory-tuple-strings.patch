@@ -1,0 +1,18 @@
+Fault: the memory limit does not see the strings of a C# function that returns several values
+Test: unit MemoryLimitTests.MemoryLimit_StringsOfAHostFunctionWithSeveralResults
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+index b85366ea..25adbe17 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -2657,9 +2657,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 				foreach (DynValue v in values)
+ 				{
+-					if (v.Type == DataType.String && !callback.MovesValues)
+-						m_Script.ChargeString(v.String);
+-					else if (v.Type == DataType.ClrFunction || v.Type == DataType.UserData)
++					if (v.Type == DataType.ClrFunction || v.Type == DataType.UserData)
+ 						m_Script.Charge(MemoryMeter.ObjectBytes(v.Type, v.ToLuaValue().Object));
+ 				}
+ 			}

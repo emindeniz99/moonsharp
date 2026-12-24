@@ -304,7 +304,20 @@ namespace MoonSharp.Interpreter.CoreLib
 				return DynValue.NewTable(t);
 			}
 
-			else return executionContext.Result(StrFTime(format, reference));
+			else return executionContext.Result(format.Length < 1024 ? StrFTime(format, reference) : LongDate(format, reference));
+		}
+
+		// The result is up to 24 times as long as the format, and nothing but text is made on the way.
+		private static string LongDate(string format, DateTime d)
+		{
+			try
+			{
+				return StrFTime(format, d);
+			}
+			catch (OutOfMemoryException)
+			{
+				throw StringLib.LongText.NotEnoughMemory();
+			}
 		}
 
 		private static string StrFTime(string format, DateTime d)

@@ -101,7 +101,7 @@ namespace Sample
 	[Flags]
 	public enum Abilities { None = 0, Jump = 1, Swim = 2, Fly = 4 }
 
-	/// <summary>Not registered: scripts see its values as integers.</summary>
+	/// <summary>Not registered: scripts see its values as integers, or numbers in Lua 5.2.</summary>
 	public enum Mood { Calm, Angry }
 
 	/// <summary>Not registered: scripts can pass a Player where one is expected.</summary>

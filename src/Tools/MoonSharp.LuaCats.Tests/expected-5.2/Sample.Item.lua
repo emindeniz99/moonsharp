@@ -3,14 +3,14 @@
 
 ---@class Sample.Item
 ---@field Name string
----@field Quantity integer
+---@field Quantity number
 local Sample_Item = {}
 
 ---@param obj any
 ---@return boolean
 function Sample_Item:Equals(obj) end
 
----@return integer
+---@return number
 function Sample_Item:GetHashCode() end
 
 ---@return any

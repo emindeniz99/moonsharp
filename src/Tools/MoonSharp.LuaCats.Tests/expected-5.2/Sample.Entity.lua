@@ -14,7 +14,7 @@ function Sample_Entity:Describe() end
 ---@return boolean
 function Sample_Entity:Equals(obj) end
 
----@return integer
+---@return number
 function Sample_Entity:GetHashCode() end
 
 ---@return any

@@ -83,10 +83,14 @@ namespace MoonSharp.LuaCats
 
 		internal readonly bool Lua55;
 
+		// What a whole number is: Lua 5.2 has one kind of number.
+		readonly string m_Integer;
+
 		public Emitter(Script script)
 		{
 			m_Script = script;
 			Lua55 = script.Options.LanguageVersion == LuaVersion.Lua55;
+			m_Integer = Lua55 ? "integer" : "number";
 			Int64 = !Lua55 && (script.Globals.Get("int64").IsNotNil() || script.Options.ExactInt64Interop);
 		}
 
@@ -452,7 +456,7 @@ namespace MoonSharp.LuaCats
 
 		string EnumFunction(ClassInfo c, string self, string name)
 		{
-			string value = c.Name + "|integer";
+			string value = c.Name + "|" + m_Integer;
 
 			switch (name)
 			{
@@ -707,7 +711,7 @@ namespace MoonSharp.LuaCats
 				return "uint64";
 			// Lua 5.5 gets a ulong above long.MaxValue as a float.
 			if (s_Integral.Contains(t))
-				return t == typeof(ulong) ? "number" : "integer";
+				return t == typeof(ulong) ? "number" : m_Integer;
 			if (s_Numeric.Contains(t))
 				return "number";
 			if (t == typeof(Table))
@@ -727,7 +731,7 @@ namespace MoonSharp.LuaCats
 				return ClassOf(d).Name;
 
 			if (t.IsEnum)
-				return "integer";
+				return m_Integer;
 			if (typeof(Delegate).IsAssignableFrom(t))
 				return Function(t, false);
 			if (typeof(IList).IsAssignableFrom(t) || IsGeneric(t, typeof(IList<>), typeof(IReadOnlyList<>)))
@@ -765,9 +769,9 @@ namespace MoonSharp.LuaCats
 			if (t == typeof(string) || t == typeof(char) || t == typeof(StringBuilder))
 				return "string";
 			if ((t == typeof(long) || t == typeof(ulong)) && Int64)
-				return "integer|int64|uint64";
+				return "number|int64|uint64";
 			if (s_Integral.Contains(t))
-				return "integer";
+				return m_Integer;
 			if (s_Numeric.Contains(t))
 				return "number";
 			if (t == typeof(Table))
@@ -783,7 +787,7 @@ namespace MoonSharp.LuaCats
 			string userdata = (d != null) ? ClassOf(d).Name : null;
 
 			if (t.IsEnum)
-				return (userdata != null) ? userdata + "|integer" : "integer";
+				return (userdata != null) ? userdata + "|" + m_Integer : m_Integer;
 
 			string table = TableType(t);
 			if (table != null)

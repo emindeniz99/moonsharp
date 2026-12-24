@@ -14,7 +14,7 @@ local Sample_Vector2 = {}
 ---@return boolean
 function Sample_Vector2:Equals(obj) end
 
----@return integer
+---@return number
 function Sample_Vector2:GetHashCode() end
 
 ---@return any

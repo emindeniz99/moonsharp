@@ -63,7 +63,11 @@ script does not have. For Lua 5.5 it also sets `type.castNumberToInteger` to
 `false`: a C# `int` refuses `2.5` there, so LuaLS then reports a number that can
 have a fraction, such as a `double` field, where an integer is expected
 (`math.floor(x)` and `x // 1 | 0` give one). Remove that line if you do not want
-the reports. Merge it into an existing `.luarc.json` if the workspace has
+the reports.
+
+LuaLS 3.19.1, the version that the tests pin, knows Lua 5.5: `//` and the bitwise
+operators, `<const>`, `<close>`, named varargs (`...t`), and `global`: after such
+a declaration it reports every global that the file does not declare, as Lua 5.5 does. Merge it into an existing `.luarc.json` if the workspace has
 one.
 
 ## Example
@@ -111,13 +115,13 @@ and properties use what it gives back.
 |---|---|---|
 | `bool` | `boolean` | `boolean` |
 | `string`, `char`, `StringBuilder` | `string` | `string` |
-| `int`, `long`, `byte` and the other whole types | `integer` | `integer`; `ulong` is `number`, because a value above `long.MaxValue` is a float |
+| `int`, `long`, `byte` and the other whole types | `integer`; in Lua 5.2 `number` | the same; `ulong` is `number`, because a value above `long.MaxValue` is a float |
 | `float`, `double`, `decimal` | `number` | `number` |
-| `long`, `ulong` in a Lua 5.2 script that has int64 values (the `int64` module or `ExactInt64Interop`) | `integer\|int64\|uint64` | `int64`/`uint64` with `ExactInt64Interop` |
+| `long`, `ulong` in a Lua 5.2 script that has int64 values (the `int64` module or `ExactInt64Interop`) | `number\|int64\|uint64` | `int64`/`uint64` with `ExactInt64Interop` |
 | `T?` (`Nullable<T>`) | `T?` | `T?` |
 | registered class, struct or interface | its class | its class |
-| registered enum | `Enum\|integer` | `Enum` |
-| unregistered enum | `integer` | `integer` |
+| registered enum | `Enum\|integer`; in Lua 5.2 `Enum\|number` | `Enum` |
+| unregistered enum | `integer`; in Lua 5.2 `number` | the same |
 | `List<T>`, `IList<T>`, `IEnumerable<T>`, `T[]` | `T[]` (the table is converted) | `T[]` (a copy) unless the type is registered |
 | `Dictionary<K,V>`, `IDictionary<K,V>` | `table<K, V>` | `table<K, V>` unless registered |
 | other `IEnumerable` | | `fun(): T`, an iterator for `for ... in` |

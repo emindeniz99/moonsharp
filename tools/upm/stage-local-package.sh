@@ -40,6 +40,9 @@ stage_core_package() {
   },
   "license": "BSD-3-Clause",
 $(upm_links_json)
+  "dependencies": {
+    "com.unity.modules.jsonserialize": "1.0.0"
+  },
   "samples": $(upm_samples_json)
 }
 JSON

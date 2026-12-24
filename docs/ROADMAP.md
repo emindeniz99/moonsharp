@@ -341,6 +341,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 
 ## Later, and ideas
 
+- **Compile Scripts at Build** ([game-start.md](game-start.md)) has not run in an editor: check there that a refresh inside `OnPreprocessBuild` reaches the player of the same build, and that the source is back after a build that failed. When Lua 5.5 is in, its settings file needs the language version of the game's `Script`.
 - The sample for script updates ([script-updates.md](script-updates.md)) has not run on a phone, in a browser or in the Unity editor, and `UnityWebRequest` was a stand-in: one evening with a small server and two devices.
 - Luau's syntax: an error in `a.b.c(if x then 1 else 2)` does not name `c`, since the search for the name stops at a branch.
 

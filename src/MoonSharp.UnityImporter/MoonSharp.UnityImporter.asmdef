@@ -1,7 +1,9 @@
 {
   "name": "MoonSharp.UnityImporter",
   "rootNamespace": "MoonSharp.UnityImporter",
-  "references": [],
+  "references": [
+    "MoonSharp.Interpreter"
+  ],
   "includePlatforms": [
     "Editor"
   ],

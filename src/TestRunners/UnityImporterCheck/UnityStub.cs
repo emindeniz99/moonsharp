@@ -78,6 +78,39 @@ namespace UnityEngine
 		}
 	}
 
+	public struct Hash128
+	{
+		string m_Text;
+
+		public static Hash128 Compute(string data)
+		{
+			return new Hash128 { m_Text = data };
+		}
+	}
+
+	public static class JsonUtility
+	{
+		static readonly System.Text.Json.JsonSerializerOptions s_Fields = new System.Text.Json.JsonSerializerOptions { IncludeFields = true, WriteIndented = true };
+
+		public static string ToJson(object obj, bool prettyPrint = false)
+		{
+			return System.Text.Json.JsonSerializer.Serialize(obj, s_Fields);
+		}
+
+		// As Unity: a missing field keeps the value of the constructor, and text that is not JSON is an ArgumentException.
+		public static T FromJson<T>(string json)
+		{
+			try
+			{
+				return System.Text.Json.JsonSerializer.Deserialize<T>(json, s_Fields);
+			}
+			catch (System.Text.Json.JsonException)
+			{
+				throw new ArgumentException("JSON parse error");
+			}
+		}
+	}
+
 	public static class Debug
 	{
 		/// <summary>The lines of the console.</summary>
@@ -110,7 +143,142 @@ namespace UnityEditor
 			menuItem = itemName;
 		}
 
+		public MenuItem(string itemName, bool isValidateFunction) : this(itemName)
+		{
+			validate = isValidateFunction;
+		}
+
 		public string menuItem;
+		public bool validate;
+	}
+
+	public static class Menu
+	{
+		public static readonly HashSet<string> Checked = new HashSet<string>();
+
+		public static void SetChecked(string menuPath, bool isChecked)
+		{
+			if (isChecked)
+				Checked.Add(menuPath);
+			else
+				Checked.Remove(menuPath);
+		}
+	}
+
+	[AttributeUsage(AttributeTargets.Method)]
+	public class InitializeOnLoadMethodAttribute : Attribute
+	{
+	}
+
+	public static class EditorApplication
+	{
+		public delegate void CallbackFunction();
+
+		public static CallbackFunction delayCall;
+
+		/// <summary>The next frame of the editor.</summary>
+		public static void Frame()
+		{
+			CallbackFunction calls = delayCall;
+			delayCall = null;
+			calls?.Invoke();
+		}
+	}
+
+	public static class BuildPipeline
+	{
+		public static bool isBuildingPlayer;
+	}
+
+	public static class FileUtil
+	{
+		public static string GetPhysicalPath(string logicalPath)
+		{
+			return logicalPath;
+		}
+	}
+
+	public class AssetImporter
+	{
+		public static AssetImporter GetAtPath(string path)
+		{
+			return path.EndsWith(".lua", StringComparison.OrdinalIgnoreCase) && AssetDatabase.LuaFilesHaveAnImporter ? new MoonSharp.UnityImporter.LuaImporter() : null;
+		}
+	}
+
+	/// <summary>
+	/// The .lua files under Assets of the current folder. As Unity documents it, an asset is imported again when its file
+	/// has changed, or a custom dependency that its importer named.
+	/// </summary>
+	public static class AssetDatabase
+	{
+		class Asset
+		{
+			public string Source, Dependency;
+			public UnityEngine.Hash128 Hash;
+			public UnityEngine.TextAsset Text;
+		}
+
+		static readonly Dictionary<string, Asset> s_Assets = new Dictionary<string, Asset>();
+		static readonly Dictionary<string, UnityEngine.Hash128> s_Dependencies = new Dictionary<string, UnityEngine.Hash128>();
+		static bool s_Importing;
+
+		public static bool LuaFilesHaveAnImporter = true;
+		public static int Imports;
+
+		public static string TextOf(string path)
+		{
+			return s_Assets[path].Text.text;
+		}
+
+		public static bool IsAssetImportWorkerProcess()
+		{
+			return false;
+		}
+
+		public static string[] GetAllAssetPaths()
+		{
+			return Directory.GetFiles("Assets", "*", SearchOption.AllDirectories).Select(p => p.Replace('\\', '/')).OrderBy(p => p, StringComparer.Ordinal).ToArray();
+		}
+
+		public static void RegisterCustomDependency(string dependency, UnityEngine.Hash128 hashOfValue)
+		{
+			if (s_Importing)
+				throw new InvalidOperationException("RegisterCustomDependency during an import");
+
+			s_Dependencies[dependency] = hashOfValue;
+		}
+
+		public static void Refresh()
+		{
+			string[] files = GetAllAssetPaths().Where(p => AssetImporter.GetAtPath(p) != null).ToArray();
+
+			foreach (string gone in s_Assets.Keys.Except(files).ToArray())
+				s_Assets.Remove(gone);
+
+			foreach (string file in files)
+			{
+				string source = File.ReadAllText(file);
+
+				if (s_Assets.TryGetValue(file, out Asset asset) && asset.Source == source && asset.Hash.Equals(HashOf(asset.Dependency)))
+					continue;
+
+				var ctx = new AssetImporters.AssetImportContext(file);
+				s_Importing = true;
+				new MoonSharp.UnityImporter.LuaImporter().OnImportAsset(ctx);
+				s_Importing = false;
+				Imports++;
+				s_Assets[file] = new Asset { Source = source, Dependency = ctx.CustomDependency, Hash = HashOf(ctx.CustomDependency), Text = (UnityEngine.TextAsset)ctx.mainObject };
+			}
+
+			UnityEngine.Resources.Assets.Clear();
+			UnityEngine.Resources.Assets.AddRange(s_Assets.Where(a => a.Key.Contains("/Resources/MoonSharp/Scripts/")).Select(a => a.Value.Text));
+		}
+
+		static UnityEngine.Hash128 HashOf(string dependency)
+		{
+			return dependency != null && s_Dependencies.TryGetValue(dependency, out UnityEngine.Hash128 hash) ? hash : new UnityEngine.Hash128();
+		}
 	}
 
 	public static class TypeCache
@@ -131,6 +299,22 @@ namespace UnityEditor.Build
 	public interface IOrderedCallback
 	{
 		int callbackOrder { get; }
+	}
+
+	public interface IPreprocessBuildWithReport : IOrderedCallback
+	{
+		void OnPreprocessBuild(Reporting.BuildReport report);
+	}
+
+	public class BuildFailedException : Exception
+	{
+		public BuildFailedException(string message) : base(message)
+		{
+		}
+
+		public BuildFailedException(Exception innerException) : base("", innerException)
+		{
+		}
 	}
 
 	public interface IUnityLinkerProcessor : IOrderedCallback
@@ -185,6 +369,13 @@ namespace UnityEditor.AssetImporters
 
 		public UnityEngine.Object mainObject { get; private set; }
 
+		public string CustomDependency { get; private set; }
+
+		public void DependsOnCustomDependency(string dependency)
+		{
+			CustomDependency = dependency;
+		}
+
 		public void AddObjectToAsset(string identifier, UnityEngine.Object obj)
 		{
 			m_Objects.Add(identifier, obj);
@@ -201,7 +392,7 @@ namespace UnityEditor.AssetImporters
 		}
 	}
 
-	public abstract class ScriptedImporter
+	public abstract class ScriptedImporter : AssetImporter
 	{
 		public abstract void OnImportAsset(AssetImportContext ctx);
 	}

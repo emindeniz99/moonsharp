@@ -23,75 +23,62 @@ How it was measured, and what the memory is made of: [research/2026-12-24-game-s
 
 ## Compile the scripts when you build
 
-Keep the sources outside `Resources`, so that the player does not get them as well: here in `Assets/Lua`. Put this file into a
-folder named `Editor`. It writes the bytecode to where `DoFile` and `require` look for scripts.
+**Turn on MoonSharp > Compile Scripts at Build.** From then on, while Unity builds a player, every `.lua` file of the project is
+imported as bytecode in place of its source. `script.DoFile("main.lua")`, `require 'util'` and `TextAsset` fields work as before.
 
-```csharp
-using System;
-using System.IO;
-using System.Linq;
-using MoonSharp.Interpreter;
-using UnityEditor;
-using UnityEditor.Build;
-using UnityEditor.Build.Reporting;
-using UnityEngine;
+- **The player gets no source** of these files, and errors still name the file and the line.
+- **The editor and play mode have the source,** so breakpoints work. Unity imports the files again after the build.
+- **Nothing is written into the project,** so nothing old can stay there after you change, rename or delete a script.
+- **A script with an error stops the build,** and the message has the file and the line of each. Files in folders called `Editor` do not count:
+  they are not in a player.
+- Unity imports the `.lua` files twice for that, once before and once after the build.
 
-public class CompileLua : AssetPostprocessor, IPreprocessBuildWithReport
+The setting is in `ProjectSettings/MoonSharpBytecode.json`. Commit it, and a build machine compiles too:
+
+```json
 {
-	const string From = "Assets/Lua", To = "Assets/Resources/MoonSharp/Scripts";
-
-	public int callbackOrder { get { return 0; } }
-
-	// Before a build: all files, with the MoonSharp that goes into it. An error stops the build.
-	public void OnPreprocessBuild(BuildReport report)
-	{
-		try { CompileAll(); }
-		catch (InterpreterException e) { throw new BuildFailedException(e.DecoratedMessage); }
-	}
-
-	// When a file under Assets/Lua was saved, so that play mode runs what you wrote.
-	static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
-	{
-		if (!imported.Concat(moved).Any(p => p.StartsWith(From + "/") && p.EndsWith(".lua"))) return;
-
-		try { CompileAll(); }
-		catch (InterpreterException e) { Debug.LogError(e.DecoratedMessage); }
-	}
-
-	static void CompileAll()
-	{
-		Directory.CreateDirectory(To);
-
-		foreach (string file in Directory.GetFiles(From, "*.lua"))
-		{
-			var script = new Script(CoreModules.None);
-			var dump = new MemoryStream();
-			script.Dump(script.LoadString(File.ReadAllText(file), null, Path.GetFileName(file)), dump);
-
-			// DoFile and require know this form. The file is text, because the loader reads TextAsset.text.
-			File.WriteAllText(To + "/" + Path.GetFileNameWithoutExtension(file) + ".txt",
-				"MoonSharp_dump_b64::" + Convert.ToBase64String(dump.ToArray()));
-		}
-
-		AssetDatabase.Refresh();
-	}
+	"compileAtBuild": true,
+	"lineNumbers": true,
+	"luauFeatures": "None",
+	"useLuaErrorLocations": false
 }
 ```
 
-`script.DoFile("main.lua")` and `require 'util'` work as before. Errors still name the file and the line. The bytecode is
-written as text, because the default loader reads `TextAsset.text`; that costs no measurable time.
+With `"lineNumbers": false` the bytecode is smaller, and errors say `main.lua:(0,0)`. The last two are for games that set these
+[options](#what-must-match).
 
-- The files under `To` are made by the script: leave them out of version control, and delete the one of a script that you delete.
-- Only the files directly in `Assets/Lua` are compiled. The loader knows a script by its file name, not by its folder.
+**When it is not enough:**
 
-This compiles against the assemblies of Unity 6000.0 and its files load on .NET. Nobody has run it in an editor yet.
+- **Asset bundles and Addressables** are not builds of a player. Run them inside `ForBuild`, in editor code that refers to the assembly
+  `MoonSharp.UnityImporter`:
+
+  ```csharp
+  MoonSharp.UnityImporter.CompiledScripts.ForBuild(() =>
+  	BuildPipeline.BuildAssetBundles("Bundles", BuildAssetBundleOptions.None, EditorUserBuildSettings.activeBuildTarget));
+  ```
+- **`.txt` files, files in `StreamingAssets`, and `.lua` files that another package imports** stay as they are. Rename `.txt` to `.lua`
+  ([unity-setup.md](unity-setup.md#lua-files-as-assets)), or write the bytecode yourself:
+
+  ```csharp
+  static string Compile(string source, string name)
+  {
+  	var script = new Script(CoreModules.None);
+  	var dump = new MemoryStream();
+  	script.Dump(script.LoadString(source, null, name), dump);
+  	return "MoonSharp_dump_b64::" + Convert.ToBase64String(dump.ToArray());   // what DoFile, DoString and require know
+  }
+  ```
+- **A `Script` that refuses bytecode** (`Options.BinaryChunks`) refuses this too. `FromScriptLoader` takes it with `DoFile` and `require`, but not
+  with `DoString(asset.text)`.
+
+This compiles against the assemblies of Unity 2021.3 and 6000.0 and ran on a stub of the editor. Nobody has run it in an editor yet.
 
 ### What must match
 
-- **The version of MoonSharp.** Compile again after each update of the package; a build does. An older version may refuse the
-  bytecode of a newer one.
-- **Options that change how code is compiled:** `ScriptOptions.LuauFeatures` and `UseLuaErrorLocations`. Set them on the
-  `Script` that compiles as on the one that runs.
+- **The version of MoonSharp.** The menu item always compiles with the one that goes into the build. Compile your own bytecode again
+  after each update of the package: an older version may refuse the bytecode of a newer one.
+- **Options that change how code is compiled:** `ScriptOptions.LuauFeatures` and `UseLuaErrorLocations`. Give the settings file the values that your
+  game sets, such as `"luauFeatures": "CompoundAssignment, ContinueStatement"` or `"All"`.
 
 ### Bytecode from a server
 

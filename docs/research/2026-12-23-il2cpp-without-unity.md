@@ -106,8 +106,8 @@ The program without recursion needs 87 KB of that. The parser and JSON at their 
 `tostring`, `xpcall` and `require` of a Lua function do not nest in C#.
 
 So a thread of 1 MB has room for the 200 levels, and a thread of 512 KB does not: there a script can end the player. A
-host that runs scripts on its own threads should ask for 1 MB (`new Thread(start, 1024 * 1024)`). ARM64, and builds with
-other compiler settings, were not measured. A script that a C# method of the game calls deep in its own stack has less.
+host that runs scripts on its own threads should ask for 1 MB (`new Thread(start, 1024 * 1024)`). ARM64 needs up to
+705 KB ([measured](2026-12-24-il2cpp-arm64.md#native-stack)). Builds with other compiler settings were not measured. A script that a C# method of the game calls deep in its own stack has less.
 
 `return pcall(f)` in `f` runs forever, as on .NET; Lua 5.2 ends it with an error.
 

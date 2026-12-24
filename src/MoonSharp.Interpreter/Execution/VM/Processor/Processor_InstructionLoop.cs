@@ -4044,6 +4044,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 			LuaValue r = m_ValueStack.Pop().ToScalar();
 			LuaValue l = m_ValueStack.Pop().ToScalar();
 
+			// 'score ' .. n: the characters of both in one buffer, so that the text of the number is no garbage.
+			string joined = null;
+
+			if (l.Type == DataType.String)
+			{
+				if (r.Type != DataType.String)
+					joined = NumberFormatting.Concat(m_Script.JoinBuffer(), (string)l.Object, ref r, false, m_Lua55);
+			}
+			else if (r.Type == DataType.String)
+			{
+				joined = NumberFormatting.Concat(m_Script.JoinBuffer(), (string)r.Object, ref l, true, m_Lua55);
+			}
+
+			if (joined != null)
+			{
+				NewString(joined.Length);
+				m_ValueStack.PushObject(DataType.String, joined);
+				return instructionPtr;
+			}
+
 			string rs = r.CastToString();
 			string ls = l.CastToString();
 

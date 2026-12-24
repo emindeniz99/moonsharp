@@ -281,7 +281,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`os.setlocale` answers "C" or nil](#ossetlocale-answers-c-or-nil)
 
 </details>
-<details><summary><b>Strings, patterns, numbers and JSON</b> (39)</summary>
+<details><summary><b>Strings, patterns, numbers and JSON</b> (41)</summary>
 
 - [Numbers print the same text on every runtime](#numbers-print-the-same-text-on-every-runtime)
 - [`json.parse` reads nested arrays](#jsonparse-reads-nested-arrays)
@@ -322,6 +322,8 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Numbers with an exponent have a small e](#numbers-with-an-exponent-have-a-small-e)
 - [`string.byte` refuses a million results](#stringbyte-refuses-a-million-results)
 - [`tostring` writes an address with `0x`](#tostring-writes-an-address-with-0x)
+- [A Lua 5.2 script writes a number with 14 digits, as Lua 5.2 does](#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)
+- [On Mono a number has the digits that .NET writes](#on-mono-a-number-has-the-digits-that-net-writes)
 
 </details>
 <details><summary><b>Tables, pairs and sort</b> (20)</summary>
@@ -757,6 +759,9 @@ that read back as the same number, in the invariant culture. Output on .NET is u
 - Negative zero prints `-0` everywhere (Mono printed `0`).
 
 Who is affected: scripts and hosts that compare printed numbers as text, mostly on Unity.
+
+Since then a Lua 5.2 script writes a number that is not whole with 14 digits, as Lua 5.2 does
+([below](#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)); JSON and `DynValue.ToString` keep the digits that read back.
 
 ## Exceptions from C# methods called through reflection
 
@@ -1726,7 +1731,8 @@ to even, so the text is the same on every runtime: before, .NET Framework,
 Mono and Unity printed `%.2f` of 1.005 as `1.01` and `%.0f` of 2.5 as `3`,
 where Lua and .NET Core print `1.00` and `2`.
 
-Kept on purpose: `%s` and `%q` of a number use MoonSharp's `tostring` text; `%c` of 256 to 65535
+Kept on purpose: `%s` and `%q` of a number use MoonSharp's `tostring` text
+(Lua's 14 digits since [the section below](#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)); `%c` of 256 to 65535
 gives that UTF-16 character, where Lua gives the low byte (other values give
 the low byte, as in Lua: `%c` of -1 is `"\255"`); `%#g` keeps its zeros
 after a rounding carry ("1.00000e+06" for 999999.5), as C specifies, where
@@ -2268,8 +2274,9 @@ old behaviour. Set the option on the script.
 The same text comes out of `..`, `string.format("%s")`, `DynValue.ToString`, `DynValue.CastToString`
 and a number passed to a C# `string` parameter. Lua 5.2 on x86-64 Linux prints `-nan` for `0/0`,
 because the C library shows the sign bit; MoonSharp prints `nan` on every processor. Finite numbers
-keep their shortest round-trip digits, as Lua 5.5 prints them too (`%.15g`, or `%.17g` when that does
-not read back).
+kept their shortest round-trip digits then; a Lua 5.2 script now writes 14 digits
+([below](#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)), and a Lua 5.5 script `%.15g`, or `%.17g` when
+that does not read back.
 
 The serializers write text that reads back, or valid JSON: `Table.Serialize` writes `1/0`, `-1/0` and
 `0/0` (it wrote `Infinity` and `NaN`, which Lua reads as nil globals), and `json.serialize` writes
@@ -5333,22 +5340,31 @@ with `params DynValue[]` and `params object[]`. The compiler of the .NET SDK tak
 `hero:Invoke("Secret", 0)` and `hero:StartCoroutine("Secret")` ran any method of the object with that name, also a private one, in every
 sandbox. `Hero.Destroy(x)` and the other static members of `UnityEngine.Object` came with each component too.
 
-**After:** a type that derives from a class of Unity does not show what it inherits from there and what
+**After:** a class of Unity that you register, and a type that derives from one, does not show what comes from Unity and
 
 - reaches C# by a name in text: `SendMessage`, `SendMessageUpwards`, `BroadcastMessage`, `Invoke`, `InvokeRepeating`,
-  `StartCoroutine(string)`. For Godot: `Call`, `Callv`, `CallDeferred`, `Get`, `Set`, `EmitSignal`, `Rpc` and their relatives;
-- is static, but for operators: `Destroy`, `Instantiate`, `FindObjectsOfType`, `DontDestroyOnLoad`.
+  `StartCoroutine(string)`. For Godot 3 and 4: `Call`, `Callv`, `CallDeferred`, `Get`, `Set`, `Connect`, `EmitSignal`,
+  `Rpc`, `RpcId`, `Rset`, `PropagateCall`, `CallGroup` of the scene tree and their relatives;
+- is static and inherited, but for operators: `Destroy`, `Instantiate`, `FindObjectsOfType`, `DontDestroyOnLoad`.
 
 `name`, `transform`, `enabled`, `gameObject`, `GetComponent`, `CancelInvoke` and the rest stay. The error names the reason and the way back.
 All ways to bind do the same: reflection, generated bindings, Hardwire. LuaCATS lists the same members.
 
-To show one, write `[MoonSharpShowMember("SendMessage")]` on the class, or a public method of your own that sends what scripts may send.
-A class of the engine that you register itself shows what it declares: `UnityEngine.Object` its `Destroy`, and **`GameObject` its
-`SendMessage`**. Take that away with
-`((DispatchingUserDataDescriptor)UserData.RegisterType<GameObject>()).RemoveMember("SendMessage")`, and the same for `SendMessageUpwards`
-and `BroadcastMessage`.
+`GameObject` hides its `SendMessage` too: through it a script would reach every private method of every component on the object. Its own
+static members, such as `GameObject.Find`, stay, and `UnityEngine.Object` shows its `Destroy` when you register it.
 
-**Affected:** scripts that call these methods on a component. Bindings that were generated or hardwired before have to be made again.
+What it does not know: a class of another package that calls by a name, such as `PhotonView.RPC`, shows it; use `[MoonSharpHideMember]` or do
+not register it. Godot's list is from its documentation, tested with stand-ins only.
+
+To show one, take what fits, best first:
+
+- a public method of your own that sends what scripts may send;
+- `[MoonSharpShowMember("SendMessage")]` on your class;
+- `[assembly: MoonSharpShowMember(typeof(GameObject), "SendMessage")]` for a class that you cannot edit. It holds for derived classes too.
+  With generated bindings it has to be in the assembly they are generated in;
+- `UserData.ShowMember(typeof(GameObject), "SendMessage")` in code, after the registration.
+
+**Affected:** scripts, also those of 2.0.0, that call these methods on a component or a `GameObject`. Bindings that were generated or hardwired before have to be made again.
 
 ## Library calls that worked for seconds now ask the limits
 
@@ -5438,3 +5454,46 @@ the original changed in between. Found by running one host on both ([upgrading.m
 | strings compared by the rules of the device's culture: `"Z" < "a"` was false, and a sorted list was `_x a A b B` | by their characters, as Lua does in the C locale: true, and `A B _x a b` |
 
 **Affected:** scripts that give fractions to integers of C#, and scripts that sort or compare text.
+## A Lua 5.2 script writes a number with 14 digits, as Lua 5.2 does
+
+**Before:** a number that is not whole became text with the fewest digits that read back as the same number: `100 * 1.1` was
+`110.00000000000001`, `0.1 + 0.2` was `0.30000000000000004` and `1 / 3` was `0.3333333333333333`. MoonSharp 2.0.0 on Unity's Mono
+printed `110` (15 digits at most), so a game that came from it saw new digits in its score lines and labels.
+
+**After:** in a Lua 5.2 script such a number is written as Lua 5.2 writes it, with C's `%.14g`: `110`, `0.3`, `0.33333333333333`,
+`2.5e-05`. That is the text of `tostring`, `..`, `print`, `string.format("%s")` and `%q`, `table.concat`, `io.write`, the number that
+`tonumber(n, base)` reads, `DynValue.CastToString` and `ToPrintString`, and a number that a C# `string` parameter takes. The digits are made
+from the exact value of the number and rounded half to even, so they are the same on .NET, Mono, IL2CPP and in a browser.
+
+| | Lua 5.2.4 | Before | After |
+|---|---|---|---|
+| `100 * 1.1` | `110` | `110.00000000000001` | `110` |
+| `1 / 3` | `0.33333333333333` | `0.3333333333333333` | `0.33333333333333` |
+| `2^53`, `1e15`, `123456789012345` | `9.007199254741e+15`, `1e+15`, `1.2345678901234e+14` | all digits | all digits |
+| `2^53 + 2`, `1e16` | `9.007199254741e+15`, `1e+16` | `9007199254740994`, `10000000000000000` | `9.007199254741e+15`, `1e+16` |
+| `2^63` | `9.2233720368548e+18` | `9.223372036854776e+18` | `9.2233720368548e+18` |
+| `5e-324` | `4.9406564584125e-324` | `5e-324` | `4.9406564584125e-324` |
+
+What stays: a whole number up to 2^53 keeps all its digits, where Lua 5.2 goes to an exponent from `1e+15` on, so an id or an amount
+that a double holds exactly is never cut. `json.serialize`, `Table.Serialize`, `DynValue.ToString` and the debuggers keep the digits that
+read back (`110.00000000000001`). `string.format("%.17g", x)` gives every digit to a script that wants them. A Lua 5.5 script writes what
+Lua 5.5.1 writes, as before (`110.00000000000001`, `0.1`, `1e+15`).
+
+**Affected:** Lua 5.2 scripts and hosts that compare or store the text of a number that is not whole, and scripts that turn such a text
+back into a number: `tonumber(tostring(x))` is no longer always `x` (it is not in Lua 5.2 either). Send a number as a number, as JSON, or
+with `%.17g`. Whole numbers above 2^53, which a double holds only in steps, show 14 digits and an exponent.
+
+## On Mono a number has the digits that .NET writes
+
+**Before:** the digits of a float in a Lua 5.5 script, and the shortest digits of `DynValue.ToString`, `json.serialize` and the hosts'
+JSON, came from the runtime's formatter and were checked with its parser. Mono rounds a tie at the seventeenth digit away from zero and
+misreads numbers below 2.2e-308, so on Mono and in Unity about one number in a hundred of a wide sample had other digits than on .NET:
+`-1207630610.6445313` for `-1207630610.6445312` in a Lua 5.5 script, `5.000000000000002e+103` for `5.0000000000000016e+103` and
+`4.99999999e-315` for `4.999999987e-315` as JSON. Some of those texts read back as another number.
+
+**After:** the digits come from the exact value of the number by integer arithmetic, and whether a text reads back is decided the same
+way. Every runtime writes what .NET wrote, and a Lua 5.5 script what Lua 5.5.1 writes
+([research](research/2026-12-24-number-text.md#mono-wrote-other-digits)).
+
+**Affected:** a host on Mono or Unity that stored or compared such a text with one made before; on .NET nothing changes.
+

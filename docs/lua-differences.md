@@ -16,7 +16,7 @@ Each row of the first table was run on Lua 5.2.4 and on this interpreter on 2026
 | `out[#out + 1] = f()`, where `f` appends to `out` too | the index is computed before the call, so the value of `f` overwrites what `f` appended | the index is computed after the call, so both stay |
 | `{o.x, k = u.x}`, where `__index` can tell which is read first | as written | `u.x` first, then `o.x`: named fields come first, but function calls run as written |
 | `{[k] = 1, {f()}, ["n" .. k] = 2}`, where `k` is nil | "table index is nil", and `f` does not run: each field is stored before the next is read | `f` runs, and the error is the one of `"n" .. k`: with a call between the values, all are computed before they are stored |
-| `tostring(0.1 + 0.2)`, `tostring(1e15)` | `0.3`, `1e+15` (14 digits) | `0.30000000000000004`, `1000000000000000` (enough digits to read the number back) |
+| `tostring(1e15)`, `tostring(2^53)` | `1e+15`, `9.007199254741e+15` (14 digits) | `1000000000000000`, `9007199254740992`: a whole number has all its digits up to 2^53. Other numbers have Lua's 14 digits (`0.1 + 0.2` is `0.3`) |
 | `#"é"`, `string.byte("é")` | `2` and `195`: strings are bytes | `1` and `233`: strings are UTF-16 characters. A library that encodes bytes gives another result for text outside ASCII: one test of basexx and the test of base64 |
 | `string.char(256)` | error, "value out of range" | the character U+0100. One test of vstruct expects the error |
 | `("aaa"):gsub("a", "b", -1)` | `bbb`; Lua 5.1, 5.3 and later: `aaa` | `aaa` |

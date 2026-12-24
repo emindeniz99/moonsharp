@@ -26,9 +26,9 @@ types that have a descriptor. With the default registration policy
   `RemoveMember`) before scripts on other threads use it.
 - `obj:GetType()` returns the registered type's static userdata, not a
   `System.Type` a script could reflect on.
-- A type that derives from a class of Unity or Godot does not show what it inherits from there and what reaches C# by a name in
-  text (`SendMessage`, `Invoke`, `StartCoroutine(string)`) or is static (`Destroy`). `[MoonSharpShowMember("SendMessage")]` on the
-  class shows one. A class of the engine that you register itself, such as `GameObject`, shows what it declares
+- A class of Unity or Godot, and a type that derives from one, does not show the engine's methods that reach C# by a name in text
+  (`SendMessage`, `Invoke`, `StartCoroutine(string)`), nor static members that it inherits (`Destroy`).
+  `[MoonSharpShowMember("SendMessage")]` on your class, the same attribute on the assembly, or `UserData.ShowMember` shows one
   ([details](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
 - A type that is not registered but derives from a registered type, or
   implements a registered interface, is seen through that type's members
@@ -36,7 +36,7 @@ types that have a descriptor. With the default registration policy
 
 `InteropRegistrationPolicy.Automatic` registers every type a script meets,
 except lists and dictionaries, which still become tables, and delegates.
-Do not use it in a host that runs downloaded scripts.
+Do not use it in a host that runs downloaded scripts: through `System.Type` they reach every method, private ones too.
 
 `ExplicitRegistrationTests` in the unit tests checks each point above.
 
@@ -143,7 +143,7 @@ function and object in the globals and each member of each registered type:
 Game.Player.Heal(Double amount): Void
 Game.Player.Run(String methodName): Void [name]
 Game.Tools.Make(Type kind): Game.Player [type] [static]
-UnityEngine.GameObject.SendMessage(String methodName): Void [name] [engine]
+UnityEngine.GameObject.CompareTag(String tag): Boolean [engine]
 global game.find(String name, Boolean create): Game.Player [static]
 ```
 

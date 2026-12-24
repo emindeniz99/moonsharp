@@ -174,7 +174,11 @@ the days, the risk, and the cheapest experiment that could stop it.
 3. **One unit for limits**: counted for each block and weighted, so that a budget means the same in both engines and in later versions.
 4. **The call from register code into C#** without the way through the stack engine.
 5. **Lua calls**: a short case for a fixed number of arguments.
-6. **Known floats and integers**: instructions that do not test the type again.
+6. **Floats and integers together**, in work: a comparison of the two leaves register code and takes about nine times the instructions, and 45%
+   of the comparisons in the nine games are such. Instructions for numbers whose kind is known would win 1% at most, so they are not built.
+7. **`self.pos.x` as one instruction**, so that the table between the two reads needs no write barrier. A guess: 150 to 250 of the 465
+   barriers of `game_entities` ([ARM64 note](research/2026-12-24-arm64-frame.md)). The same note finds five places of the stack engine
+   where clang computes the next address with a `csel`; the register engine has none.
 
 Not done, with the reasons there: C# from Lua in the build, a value of 16 bytes, a heap of our own, lists of numbers as `double[]`, fused
 pairs, Lua functions inlined into Lua functions.
@@ -281,6 +285,8 @@ is in [lua-differences.md](lua-differences.md#lua-55-mode).
   less, because generated code cannot see the VM's own value type.
 - **Public API before the first release** ([note](research/2026-12-24-public-api.md)): the remote debugger shows its web server;
   `IoModule.CloseFiles(script)` is where nobody looks for it.
+- **Numbers as text** ([what is left](research/2026-12-24-number-text.md#left)): `string.format` builds in a `StringBuilder`, whose calls are 30%
+  of `format('%d', i)` on Mono; `tostring(x)` is two thirds call and one third digits; `print` of one number leaves 273 bytes.
 
 **Scripts that wait** ([await.md](await.md)): the debuggers do not show "waiting". A host function of the JSON hosts cannot return a task; a
 browser's `fetch` is the obvious use. A wait makes 80 bytes, and one request kept for each coroutine would make it none. A scheduler in Lua

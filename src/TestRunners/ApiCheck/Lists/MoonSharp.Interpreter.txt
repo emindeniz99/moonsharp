@@ -1200,8 +1200,10 @@ MoonSharp.Interpreter.MoonSharpPropertyAttribute..ctor(): public constructor
 MoonSharp.Interpreter.MoonSharpPropertyAttribute..ctor(string name): public constructor
 MoonSharp.Interpreter.MoonSharpPropertyAttribute.Name: public string { get; }
 MoonSharp.Interpreter.MoonSharpPropertyAttribute: sealed class : Attribute
+MoonSharp.Interpreter.MoonSharpShowMemberAttribute..ctor(Type type, string memberName): public constructor
 MoonSharp.Interpreter.MoonSharpShowMemberAttribute..ctor(string memberName): public constructor
 MoonSharp.Interpreter.MoonSharpShowMemberAttribute.MemberName: public string { get; }
+MoonSharp.Interpreter.MoonSharpShowMemberAttribute.Type: public Type { get; }
 MoonSharp.Interpreter.MoonSharpShowMemberAttribute: sealed class : Attribute
 MoonSharp.Interpreter.MoonSharpUserDataAttribute..ctor(): public constructor
 MoonSharp.Interpreter.MoonSharpUserDataAttribute.AccessMode: public InteropAccessMode { get; set; }
@@ -1608,6 +1610,7 @@ MoonSharp.Interpreter.UserData.RegisterType(Type type, InteropAccessMode accessM
 MoonSharp.Interpreter.UserData.RegisterType<T>(IUserDataDescriptor customDescriptor): public static IUserDataDescriptor
 MoonSharp.Interpreter.UserData.RegisterType<T>(InteropAccessMode accessMode = 7, string friendlyName = null): public static IUserDataDescriptor
 MoonSharp.Interpreter.UserData.RegistrationPolicy: public static IRegistrationPolicy { get; set; }
+MoonSharp.Interpreter.UserData.ShowMember(Type type, string memberName): public static void
 MoonSharp.Interpreter.UserData.UnregisterType(Type t): public static void
 MoonSharp.Interpreter.UserData.UnregisterType<T>(): public static void
 MoonSharp.Interpreter.UserData.UserValue: public DynValue { get; set; }

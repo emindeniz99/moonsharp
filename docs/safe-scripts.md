@@ -61,10 +61,10 @@ slots, jumps to anywhere) and not as a Lua error.
 under Linux and macOS: it returns nil. On the .NET Framework and on Mono under Windows it runs the command with `cmd.exe`.
 
 **The types you register are the other half.** A script calls every public member of a registered type, with any argument. Unity's
-components do not show it the methods that call C# by a name in text ([which](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)),
-but a `GameObject` that you register shows its own `SendMessage`. Do not register `System.Type`, `MethodInfo` or another class of
-`System.Reflection`: `Type.InvokeMember` and `MethodInfo.Invoke` call anything. A command and a menu item write
-[a list of everything that a script can reach](registration.md#a-list-of-what-a-script-can-reach), with such members marked; keep it in version control.
+classes do not show it the methods that call C# by a name in text ([which](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
+Do not register `System.Type`, `MethodInfo` or another class of `System.Reflection`: `Type.InvokeMember` and `MethodInfo.Invoke` call
+anything. A command and a menu item write [a list of everything that a script can reach](registration.md#a-list-of-what-a-script-can-reach),
+with such members marked; keep it in version control.
 
 The JSON hosts (command line worker, browser, Java) take `timeLimitMs`, `instructionLimit` and `memoryLimit` when they
 create a context ([hosting.md](hosting.md#limits)). They have `load`, refuse dumps in it and from the host (unless the context was created with `allowBytecode`), and read modules only

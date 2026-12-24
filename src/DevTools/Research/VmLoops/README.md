@@ -55,6 +55,9 @@ TOP=10 src/DevTools/Research/VmLoops/barriers.sh UNITY_DATA_DIR OUT pairs,meta_ 
 
 `barrier-cost.c` measures what one costs on a processor: `cc -O2 -o cost barrier-cost.c && ./cost`.
 
+`next_address.py PROGRAM` reads the ARM64 assembly of the instruction loops, from IL2CPP or NativeAOT, and fails when a conditional
+select computes the address of the next instruction of the script; clang does that on ARM64 only, and the processor cannot predict it.
+
 [tools/arm64/speed.py](../../../../tools/arm64/README.md) builds two commits, runs these loops and the calls of ClrCalls as NativeAOT
 code and on Mono, and prints one table.
 

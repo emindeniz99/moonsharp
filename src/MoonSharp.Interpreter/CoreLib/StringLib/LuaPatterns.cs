@@ -191,6 +191,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			else if (init > ls + 1)
 				return DynValue.Nil;
 
+			if (find)
+				executionContext.StringWork(p.Length); // for the look at every character below
+
 			if (find && (args.GetLuaValue(3).CastToBool() || p.IndexOfAny(s_Specials) < 0))
 			{
 				int at = IndexOfPlain(executionContext, s, p, init - 1);

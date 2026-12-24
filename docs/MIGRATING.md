@@ -2641,6 +2641,15 @@ number 41.
 
 **Affected:** nobody whose script compiled, apart from a string that ended inside such an escape.
 
+## `\z` skips the whitespace right after it only
+
+**Before:** the blanks after a later escape were lost too: `"a\z  \n   b"` gave `a`, a line break and `b`, without the
+three spaces.
+
+**After:** as in Lua 5.2, `\z` skips the whitespace that follows it, up to the next character that is none.
+
+**Affected:** a script whose string has `\z`, then an escape such as `\n` or `\t`, then blanks.
+
 ## A wrong index of a C# array, and a comparison with another type
 
 **Before:** `array[99]` on a C# array of 3 raised an `IndexOutOfRangeException`, a wrong number of indices an
@@ -2891,6 +2900,15 @@ by `o:Feed(dog)` failed with "cannot convert a userdata to a clr type Cat". `o:P
 call the static method.
 
 **After:** each of them makes a different entry, and a call gets the same overload whatever was called before it.
+
+## A delegate factory registered after a call counts for the next
+
+**Before:** a method with overloads that a script had called with a Lua function kept its choice when
+`UserData.RegisterDelegateType` added a factory for the delegate that another overload takes.
+
+**After:** the next call chooses again, as after a new custom converter.
+
+**Affected:** a host on an AOT platform that registers factories after its first scripts ran.
 
 ## Overloads count the arguments that a script passes
 

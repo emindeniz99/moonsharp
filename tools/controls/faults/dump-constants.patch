@@ -1,0 +1,15 @@
+Fault: a dump with a constant of an unknown type loads, with nil in its place
+Test: unit BinaryDumpTests.BinDump_EachCheckOfTheReaderRefusesItsDamage
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Instruction.cs b/src/MoonSharp.Interpreter/Execution/VM/Instruction.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/Instruction.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Instruction.cs
+@@ -209,7 +209,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				case DataType.Table :
+ 					return DynValue.NewTable(envTable);
+ 				default:
+-					throw new NotSupportedException(string.Format("Unsupported type in chunk dump : {0}", dt));
++					return DynValue.NewNil();
+ 			}
+ 		}
+ 

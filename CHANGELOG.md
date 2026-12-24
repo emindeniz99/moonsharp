@@ -392,6 +392,11 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A generated descriptor of a closed generic type shows no nested types, as reflection does not.
 - `Type.Method()` for a method that needs an object always says so; after a call on an object that
   has an extension method of that name it said that no overload matches.
+- `\z` in a string skips the whitespace right after it only, not the blanks after a
+  later escape such as `\n`.
+- `string.find` with a long pattern without special characters counts towards a time limit.
+- `UserData.RegisterDelegateType` after a script has called an overloaded method changes the
+  overload that the next call chooses.
 
 ### Removed
 

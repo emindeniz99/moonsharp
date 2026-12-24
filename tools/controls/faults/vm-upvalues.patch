@@ -1,0 +1,15 @@
+Fault: a return does not close the upvalues of the function, so a closure sees values of a later call
+Test: unit ClosureTests.ClosuresShareAnUpvalue
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -2188,8 +2188,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				function = frame.BasePointer - frame.ArgCount - 1;
+ 				returnAddress = frame.ReturnAddress;
+ 
+-				if (m_OpenUpvalues != null)
+-					CloseUpvalues(frame.BasePointer);
+ 
+ 				m_ExecutionStack.RemoveLast();
+ 			}

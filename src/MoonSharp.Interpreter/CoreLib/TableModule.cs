@@ -431,7 +431,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			if (__len != null)
 			{
-				DynValue lenv = executionContext.Call(__len, vlist);
+				DynValue lenv = executionContext.Call(__len, vlist, vlist);
 
 				double? len = lenv.CastToNumber();
 

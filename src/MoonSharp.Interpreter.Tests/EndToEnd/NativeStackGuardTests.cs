@@ -79,10 +79,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"return string.format('%s', setmetatable({}, { __tostring = tostring }))",
 				"return pairs(setmetatable({}, { __pairs = pairs }))",
 				"return ipairs(setmetatable({}, { __ipairs = ipairs }))",
-				"return table.unpack(setmetatable({}, { __len = table.unpack }))",
-				"return table.concat(setmetatable({}, { __len = table.concat }))",
-				"return table.remove(setmetatable({}, { __len = table.remove }))",
-				"return table.sort(setmetatable({}, { __len = table.sort }))",
+				"return table.unpack(setmetatable({}, { __len = function(t) return table.unpack(t) end }))",
+				"return table.concat(setmetatable({}, { __len = function(t) return table.concat(t) end }))",
+				"return table.remove(setmetatable({}, { __len = function(t) return table.remove(t) end }))",
+				"return table.sort(setmetatable({}, { __len = function(t) return table.sort(t) end }))",
 				"package.searchers = { require } return require('m')",
 			};
 

@@ -283,6 +283,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Hardwired code registers enums, nested ones included.
 - Recursion through `pcall` or `xpcall` ends with "C stack overflow" at 200 levels, as in Lua 5.2;
   `local function f() return pcall(f) end f()` did not end.
+- `__len` and `__unm` get their operand twice, as in Lua 5.2.
 - `ScriptOptions.UseLuaErrorLocations` leaves out the position where Lua 5.2 has none: `next`,
   `rawset`, comparisons in `table.sort`, C# functions called by C# functions, and others.
 - A wrong argument of `require` is reported at the call of `require`, not inside it.

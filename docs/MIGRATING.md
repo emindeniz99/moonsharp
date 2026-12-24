@@ -3069,6 +3069,16 @@ Calls of metamethods count towards the same 200, as they do in Lua.
 **Affected:** scripts that recurse through `pcall` more than about 190 levels deep. They fail in Lua 5.2 too.
 `pcall` around a deep recursion of plain calls is as before.
 
+## `__len` and `__unm` get their operand twice
+
+**Before:** the metamethods of `#t` and `-t` got one argument.
+
+**After:** two, both the operand, as in Lua 5.2. This holds for C# functions as well, and for the `__len` that
+`table.concat`, `table.sort` and the other table functions call.
+
+**Affected:** metamethods that count their arguments (`...`, `CallbackArguments.Count`) or give a second parameter a
+meaning of its own: `__len = function(t, raw)` saw nil and now sees the table.
+
 ## `UseLuaErrorLocations`: errors that have no position in Lua
 
 With the option, these have no position now, as in Lua 5.2. Without it nothing changes.

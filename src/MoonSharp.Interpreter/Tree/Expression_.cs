@@ -174,7 +174,7 @@ namespace MoonSharp.Interpreter.Tree
 				e = BinaryOperatorExpression.CommitOperatorChain(chain, lcontext);
 			}
 
-			lcontext.SyntaxDepth--;
+			lcontext.LeaveSyntaxLevel();
 			return e;
 		}
 

@@ -196,8 +196,9 @@ namespace MoonSharp.Interpreter
 			// reflection cannot call as the delegate does: on .NET it has no declaring type, on Mono
 			// it is a static method whose first parameter is bound to the delegate's target (the
 			// closure); on NativeAOT and IL2CPP the expression is interpreted and reading Method throws.
-			// Call such delegates through their own Invoke method instead.
-			MethodInfo method = TryGetMethod(del);
+			// A delegate with several targets (a += b) has only the last one's method. Call such delegates
+			// through their own Invoke method instead.
+			MethodInfo method = del.GetInvocationList().Length > 1 ? null : TryGetMethod(del);
 
 			if (method == null || method.DeclaringType == null || (method.IsStatic && del.Target != null))
 				return GetMethodDescriptor(del.GetType().GetMethod("Invoke"), accessMode).GetCallbackFunction(script, del);

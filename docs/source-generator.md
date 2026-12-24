@@ -138,7 +138,7 @@ more than four parameters, or one by reference, gets warning MSUD002.
 A struct userdata holds a boxed value, and reflection changes that box in
 place (`v.x = 1`, `v:Normalize()`). Safe C# cannot write into a box, so:
 
-- a `partial` struct (and partial containing types) gets a generated
+- a `partial` struct (and partial containing types), unless it is generic, gets a generated
   interface implementation, and the descriptor calls its members through the
   box: in place, typed;
 - reads (fields, property getters) and `readonly` members work on a copy;
@@ -157,7 +157,10 @@ A member C# cannot call from generated code keeps a reflection descriptor,
 and the build reports why (MSUD001): methods returning by reference, ref
 struct parameters, init-only setters, members that are not accessible from
 the generated code (for example `[MoonSharpVisible(true)]` on a private
-member), operators C# cannot write (`op_True`, `op_Increment`) and events.
+member), operators C# cannot write (`op_True`, `op_Increment`, checked operators), events,
+`[Conditional]` methods (C# would leave the call out) and the constructors of a type with
+`required` members. A member marked `[Obsolete("...", true)]` is generated: the descriptor is
+marked obsolete itself, which is where C# allows the call.
 On IL2CPP or a trimmed NativeAOT app those members must survive stripping
 (`link.xml` or a trimming descriptor).
 
@@ -203,7 +206,7 @@ compiler packages). Generated code is C# 7.3.
   generator cannot extend, a readonly struct, `ref`/`out` parameters,
   `params`, optional parameters, overloads and C# exceptions.
 - `GeneratedDescriptorTests`:
-  - for 52 test types, the generated descriptor lists the same members as
+  - for 62 test types, the generated descriptor lists the same members as
     `StandardUserDataDescriptor`, with the same kind, access, static-ness and
     overload signatures;
   - a probe over BCL types (`List<int>`, `Dictionary<string, int>`,

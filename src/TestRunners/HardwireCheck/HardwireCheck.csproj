@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      Generates Hardwire descriptors for the types in Types.cs, compiles them and compares what scripts get
+      through them with what they get through reflection. Hardwire has no other test that compiles its output.
+          dotnet run -c Release -p:Generate=true     writes obj/Hardwired.cs
+          dotnet run -c Release                      compiles it and runs the calls
+    -->
+    <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <LangVersion>9.0</LangVersion>
+        <IsPackable>false</IsPackable>
+        <DefineConstants Condition="'$(Generate)' == 'true'">$(DefineConstants);GENERATE</DefineConstants>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="obj/Hardwired.cs" Condition="'$(Generate)' != 'true'" />
+        <ProjectReference Include="..\..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />
+        <ProjectReference Include="..\..\MoonSharp.Hardwire\MoonSharp.Hardwire.csproj" />
+    </ItemGroup>
+
+</Project>

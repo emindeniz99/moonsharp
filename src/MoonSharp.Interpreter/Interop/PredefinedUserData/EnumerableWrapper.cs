@@ -1,4 +1,5 @@
-﻿using System.Collections;
+﻿using System;
+using System.Collections;
 using MoonSharp.Interpreter.Interop.Converters;
 
 namespace MoonSharp.Interpreter.Interop
@@ -30,7 +31,11 @@ namespace MoonSharp.Interpreter.Interop
 		private DynValue GetNext(DynValue prev)
 		{
 			if (prev.IsNil())
-				Reset();
+			{
+				// The enumerator of a C# iterator method cannot start again: a second loop finds its end.
+				try { Reset(); }
+				catch (NotSupportedException) { }
+			}
 
 			while (m_Enumerator.MoveNext())
 			{

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
@@ -15,33 +16,24 @@ namespace MoonSharp.Interpreter.Interop
 	/// </summary>
 	public class OverloadedMethodMemberDescriptor : IOptimizableDescriptor, IMemberDescriptor, IWireableDescriptor
 	{
-		/// <summary>
-		/// Comparer class for IOverloadableMemberDescriptor
-		/// </summary>
-		private class OverloadableMemberDescriptorComparer : IComparer<IOverloadableMemberDescriptor>
-		{
-			public int Compare(IOverloadableMemberDescriptor x, IOverloadableMemberDescriptor y)
-			{
-				return x.SortDiscriminant.CompareTo(y.SortDiscriminant);
-			}
-		}
-
-
 		const int CACHE_SIZE = 5;
 
+		// Not changed once it is in the cache, except for the last hit: scripts on other threads may read it.
 		private class OverloadCacheItem
 		{
 			public bool HasObject;
+			public bool IsMethodCall;
 			public IOverloadableMemberDescriptor Method;
-			public List<DataType> ArgsDataType;
-			public List<Type> ArgsUserDataType;
-			public List<bool> ArgsFractional;
+			public DataType[] ArgsDataType;
+			public Type[] ArgsUserDataType;
+			public bool[] ArgsFractional;
 			public int HitIndexAtLastHit;
 		}
 
 		private List<IOverloadableMemberDescriptor> m_Overloads = new List<IOverloadableMemberDescriptor>();
 		private List<IOverloadableMemberDescriptor> m_ExtOverloads = new List<IOverloadableMemberDescriptor>();
 		private bool m_Unsorted = true;
+		private readonly object m_SortLock = new object();
 		private OverloadCacheItem[] m_Cache = new OverloadCacheItem[CACHE_SIZE];
 		private int m_CacheHits = 0;
 		private int m_ExtensionMethodVersion = 0;
@@ -159,7 +151,7 @@ namespace MoonSharp.Interpreter.Interop
 		/// <exception cref="ScriptRuntimeException">function call doesn't match any overload</exception>
 		private DynValue PerformOverloadedCall(Script script, object obj, ScriptExecutionContext context, CallbackArguments args)
 		{
-			bool extMethodCacheNotExpired = IgnoreExtensionMethods || (obj == null) || m_ExtensionMethodVersion == UserData.GetExtensionMethodsChangeVersion();
+			bool extMethodCacheNotExpired = IgnoreExtensionMethods || (obj == null) || Volatile.Read(ref m_ExtensionMethodVersion) == UserData.GetExtensionMethodsChangeVersion();
 
 			// common case, let's optimize for it
 			if (m_Overloads.Count == 1 && m_ExtOverloads.Count == 0 && extMethodCacheNotExpired)
@@ -205,12 +197,6 @@ namespace MoonSharp.Interpreter.Interop
 		/// </summary>
 		private IOverloadableMemberDescriptor Resolve(object obj, ScriptExecutionContext context, CallbackArguments args, bool extMethodCacheNotExpired)
 		{
-			if (m_Unsorted)
-			{
-				m_Overloads.Sort(new OverloadableMemberDescriptorComparer());
-				m_Unsorted = false;
-			}
-
 			// Custom converters change the weights, so a choice made under other converters is stale.
 			int convertersVersion = Script.GlobalOptions.CustomConverters.ScriptToClrVersion;
 
@@ -223,14 +209,18 @@ namespace MoonSharp.Interpreter.Interop
 
 			if (extMethodCacheNotExpired)
 			{
-				for (int i = 0; i < m_Cache.Length; i++)
+				OverloadCacheItem[] cache = m_Cache;
+
+				for (int i = 0; i < cache.Length; i++)
 				{
-					if (m_Cache[i] != null && CheckMatch(obj != null, args, m_Cache[i]))
+					OverloadCacheItem item = cache[i];
+
+					if (item != null && CheckMatch(obj != null, args, item))
 					{
 #if DEBUG_OVERLOAD_RESOLVER
 						System.Diagnostics.Debug.WriteLine(string.Format("[OVERLOAD] : CACHED! slot {0}, hits: {1}", i, m_CacheHits));
 #endif
-						return m_Cache[i].Method;
+						return item.Method;
 					}
 				}
 			}
@@ -238,17 +228,18 @@ namespace MoonSharp.Interpreter.Interop
 			// resolve on overloads first
 			int maxScore = 0;
 			IOverloadableMemberDescriptor bestOverload = null;
+			List<IOverloadableMemberDescriptor> overloads = GetSortedOverloads();
 
-			for (int i = 0; i < m_Overloads.Count; i++)
+			for (int i = 0; i < overloads.Count; i++)
 			{
-				if (obj != null || m_Overloads[i].IsStatic)
+				if (obj != null || overloads[i].IsStatic)
 				{
-					int score = CalcScoreForOverload(context, args, m_Overloads[i], false);
+					int score = CalcScoreForOverload(context, args, overloads[i], false);
 
 					if (score > maxScore)
 					{
 						maxScore = score;
-						bestOverload = m_Overloads[i];
+						bestOverload = overloads[i];
 					}
 				}
 			}
@@ -257,18 +248,22 @@ namespace MoonSharp.Interpreter.Interop
 			{
 				if (!extMethodCacheNotExpired)
 				{
-					m_ExtensionMethodVersion = UserData.GetExtensionMethodsChangeVersion();
+					// The list first: a call on another thread that sees the version uses the list.
+					int version = UserData.GetExtensionMethodsChangeVersion();
 					m_ExtOverloads = UserData.GetExtensionMethodsByNameAndType(this.Name, this.DeclaringType);
+					Volatile.Write(ref m_ExtensionMethodVersion, version);
 				}
 
-				for (int i = 0; i < m_ExtOverloads.Count; i++)
+				overloads = m_ExtOverloads;
+
+				for (int i = 0; i < overloads.Count; i++)
 				{
-					int score = CalcScoreForOverload(context, args, m_ExtOverloads[i], true);
+					int score = CalcScoreForOverload(context, args, overloads[i], true);
 
 					if (score > maxScore)
 					{
 						maxScore = score;
-						bestOverload = m_ExtOverloads[i];
+						bestOverload = overloads[i];
 					}
 				}
 			}
@@ -281,6 +276,22 @@ namespace MoonSharp.Interpreter.Interop
 			}
 
 			throw new ScriptRuntimeException("function call doesn't match any overload");
+		}
+
+		// The overloads in the order that breaks a tie: the first of equal scores wins. Every script that calls
+		// the method shares this object, on any thread, so the list is replaced and not sorted in place.
+		private List<IOverloadableMemberDescriptor> GetSortedOverloads()
+		{
+			lock (m_SortLock)
+			{
+				if (m_Unsorted)
+				{
+					m_Overloads = m_Overloads.OrderBy(o => o.SortDiscriminant, StringComparer.InvariantCulture).ToList();
+					m_Unsorted = false;
+				}
+
+				return m_Overloads;
+			}
 		}
 
 		// The argument signatures seen, with the overload each one chose. A signature packs, per scored
@@ -379,61 +390,59 @@ namespace MoonSharp.Interpreter.Interop
 
 		private void Cache(bool hasObject, CallbackArguments args, IOverloadableMemberDescriptor bestOverload)
 		{
-			int lowestHits = int.MaxValue;
-			OverloadCacheItem found = null;
-			for (int i = 0; i < m_Cache.Length; i++)
+			int count = args.Count;
+			OverloadCacheItem item = new OverloadCacheItem()
 			{
-				if (m_Cache[i] == null)
+				HasObject = hasObject,
+				IsMethodCall = args.IsMethodCall,
+				Method = bestOverload,
+				ArgsDataType = new DataType[count],
+				ArgsUserDataType = new Type[count],
+				ArgsFractional = new bool[count],
+				HitIndexAtLastHit = ++m_CacheHits,
+			};
+
+			for (int i = 0; i < count; i++)
+			{
+				LuaValue arg = args.GetLuaValue(i); // args[i], without a DynValue
+				item.ArgsDataType[i] = arg.Type;
+				item.ArgsFractional[i] = arg.Type == DataType.Number && ScriptToClrConversions.IsFractional(arg.Number);
+				item.ArgsUserDataType[i] = arg.Type == DataType.UserData ? TypeOfObject(arg.UserData) : null;
+			}
+
+			// An empty slot, or the one whose last hit is oldest.
+			OverloadCacheItem[] cache = m_Cache;
+			int slot = 0;
+			int oldest = int.MaxValue;
+
+			for (int i = 0; i < cache.Length && oldest != -1; i++)
+			{
+				OverloadCacheItem other = cache[i];
+				int hit = other == null ? -1 : other.HitIndexAtLastHit;
+
+				if (hit < oldest)
 				{
-					found = new OverloadCacheItem() { ArgsDataType = new List<DataType>(), ArgsUserDataType = new List<Type>(), ArgsFractional = new List<bool>() };
-					m_Cache[i] = found;
-					break;
-				}
-				else if (m_Cache[i].HitIndexAtLastHit < lowestHits)
-				{
-					lowestHits = m_Cache[i].HitIndexAtLastHit;
-					found = m_Cache[i];
+					oldest = hit;
+					slot = i;
 				}
 			}
 
-			if (found == null)
-			{
-				// overflow..
-				m_Cache = new OverloadCacheItem[CACHE_SIZE];
-				found = new OverloadCacheItem() { ArgsDataType = new List<DataType>(), ArgsUserDataType = new List<Type>(), ArgsFractional = new List<bool>() };
-				m_Cache[0] = found;
-				m_CacheHits = 0;
-			}
+			cache[slot] = item;
+		}
 
-			found.Method = bestOverload;
-			found.HitIndexAtLastHit = ++m_CacheHits;
-			found.ArgsDataType.Clear();
-			found.ArgsUserDataType.Clear();
-			found.ArgsFractional.Clear();
-			found.HasObject = hasObject;
-
-			for (int i = 0; i < args.Count; i++)
-			{
-				found.ArgsDataType.Add(args[i].Type);
-				found.ArgsFractional.Add(args[i].Type == DataType.Number && ScriptToClrConversions.IsFractional(args[i].Number));
-
-				if (args[i].Type == DataType.UserData)
-				{
-					found.ArgsUserDataType.Add(args[i].UserData.Descriptor.Type);
-				}
-				else
-				{
-					found.ArgsUserDataType.Add(null);
-				}
-			}
+		// What a userdata converts to follows the type of its object, not the descriptor's: the descriptor of a
+		// registered base class serves every type derived from it. Null for a type (static) userdata.
+		private static Type TypeOfObject(UserData ud)
+		{
+			return ud.Object == null ? null : ud.Object.GetType();
 		}
 
 		private bool CheckMatch(bool hasObject, CallbackArguments args, OverloadCacheItem overloadCacheItem)
 		{
-			if (overloadCacheItem.HasObject && !hasObject)
+			if (overloadCacheItem.HasObject != hasObject || overloadCacheItem.IsMethodCall != args.IsMethodCall)
 				return false;
 
-			if (args.Count != overloadCacheItem.ArgsDataType.Count)
+			if (args.Count != overloadCacheItem.ArgsDataType.Length)
 				return false;
 
 			for (int i = 0; i < args.Count; i++)
@@ -450,7 +459,7 @@ namespace MoonSharp.Interpreter.Interop
 				}
 				else if (arg.Type == DataType.UserData)
 				{
-					if (arg.UserData.Descriptor.Type != overloadCacheItem.ArgsUserDataType[i])
+					if (TypeOfObject(arg.UserData) != overloadCacheItem.ArgsUserDataType[i])
 						return false;
 				}
 			}
@@ -474,19 +483,33 @@ namespace MoonSharp.Interpreter.Interop
 			int argsBase = args.IsMethodCall ? 1 : 0;
 			int argsCnt = argsBase;
 			bool varArgsUsed = false;
-
+			// The parameters a script passes: not the object of an extension method, an out
+			// parameter, nor what MoonSharp fills in.
+			int scriptParams = method.Parameters.Length;
 
 			for (int i = 0; i < method.Parameters.Length; i++)
 			{
 				if (isExtMethod && i == 0)
+				{
+					scriptParams--;
 					continue;
+				}
 
 				if (method.Parameters[i].IsOut)
+				{
+					scriptParams--;
 					continue;
+				}
 
 				Type parameterType = method.Parameters[i].Type;
 
-				if ((parameterType == typeof(Script)) || (parameterType == typeof(ScriptExecutionContext)) || (parameterType == typeof(CallbackArguments)))
+				if (parameterType == typeof(Script) || parameterType == typeof(ScriptExecutionContext))
+				{
+					scriptParams--;
+					continue;
+				}
+
+				if (parameterType == typeof(CallbackArguments))
 					continue;
 
 				if (i == method.Parameters.Length - 1 && method.VarArgsArrayType != null)
@@ -544,7 +567,7 @@ namespace MoonSharp.Interpreter.Interop
 
 			if (totalScore > 0)
 			{
-				if ((args.Count - argsBase) <= method.Parameters.Length)
+				if ((args.Count - argsBase) <= scriptParams)
 				{
 					totalScore += ScriptToClrConversions.WEIGHT_NO_EXTRA_PARAMS_BONUS;
 					totalScore *= 1000;
@@ -557,7 +580,7 @@ namespace MoonSharp.Interpreter.Interop
 				else
 				{
 					totalScore *= 1000;
-					totalScore -= ScriptToClrConversions.WEIGHT_EXTRA_PARAMS_MALUS * ((args.Count - argsBase) - method.Parameters.Length);
+					totalScore -= ScriptToClrConversions.WEIGHT_EXTRA_PARAMS_MALUS * ((args.Count - argsBase) - scriptParams);
 					totalScore = Math.Max(1, totalScore);
 				}
 			}

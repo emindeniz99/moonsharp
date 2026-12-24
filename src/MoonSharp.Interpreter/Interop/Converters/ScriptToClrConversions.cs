@@ -26,6 +26,21 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		internal const int WEIGHT_NUMBER_TO_DECIMAL = 100;
 		internal const int WEIGHT_NUMBER_DOWNCAST = 99;
 		internal const int WEIGHT_FRACTION_TO_INTEGER = 98;
+		// An integer of a Lua 5.5 script: the smallest integral type that holds it, below a custom converter and above
+		// everything else; then double, if it holds the integer, and decimal, which holds every one. (1, 1.0) is
+		// (double, double), as in C#, and not (int, int).
+		internal const int WEIGHT_INTEGER_TO_1_BYTE = 99;
+		internal const int WEIGHT_INTEGER_TO_2_BYTES = 98;
+		internal const int WEIGHT_INTEGER_TO_4_BYTES = 97;
+		internal const int WEIGHT_INTEGER_TO_8_BYTES = 96;
+		internal const int WEIGHT_INTEGER_TO_DOUBLE = 95;
+		internal const int WEIGHT_INTEGER_TO_DECIMAL = 94;
+		internal const int WEIGHT_INTEGER_TO_FLOAT = 93;
+		internal const int WEIGHT_INTEGER_TO_OBJECT = 92;
+		internal const int WEIGHT_WHOLE_FLOAT_TO_INTEGER = 91;
+		internal const int WEIGHT_INTEGER_ROUNDED = 85;
+		// Above string: the error says what is wrong with the number, where its text would hide it.
+		internal const int WEIGHT_NO_INTEGER = 60;
 		// A Lua function as a delegate (upstream #186): below Closure and ScriptFunctionDelegate.
 		internal const int WEIGHT_FUNCTION_TO_DELEGATE = 90;
 		internal const int WEIGHT_NO_MATCH = 0;
@@ -56,7 +71,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				case DataType.Boolean:
 					return value.Boolean;
 				case DataType.Number:
-					return value.Number;
+					return value.IsInteger ? value.Integer : (object)value.Number;
 				case DataType.String:
 					return value.String;
 				case DataType.Function:
@@ -83,12 +98,14 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// <summary>
 		/// Converts a DynValue to a CLR object of a specific type
 		/// </summary>
-		internal static object DynValueToObjectOfType(DynValue value, Type desiredType, object defaultValue, bool isOptional)
+		/// <param name="strict">Whether the value is from a Lua 5.5 script: a float with a fraction is then no integer, and a
+		/// float has the text of Lua 5.5. <see cref="DynValue.ToObject(Type)"/> does not know, and rounds.</param>
+		internal static object DynValueToObjectOfType(DynValue value, Type desiredType, object defaultValue, bool isOptional, bool strict = false)
 		{
 			if (desiredType.IsByRef)
 				desiredType = desiredType.GetElementType();
 
-			return DynValueToObjectOfNonByRefType(value, desiredType, defaultValue, isOptional);
+			return DynValueToObjectOfNonByRefType(value, desiredType, defaultValue, isOptional, strict);
 		}
 
 		/// <summary>
@@ -136,7 +153,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// <summary>
 		/// <see cref="DynValueToObjectOfType"/> for a type already known not to be by-reference.
 		/// </summary>
-		internal static object DynValueToObjectOfNonByRefType(DynValue value, Type desiredType, object defaultValue, bool isOptional)
+		internal static object DynValueToObjectOfNonByRefType(DynValue value, Type desiredType, object defaultValue, bool isOptional, bool strict)
 		{
 			var converter = Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(value.Type, desiredType);
 			if (converter != null)
@@ -193,24 +210,23 @@ namespace MoonSharp.Interpreter.Interop.Converters
 						str = value.Boolean.ToString();
 					break;
 				case DataType.Number:
-					if (Framework.Do.IsEnum(desiredType))
-					{	// number to enum conv
-						Type underType = Enum.GetUnderlyingType(desiredType);
-						object n = NumericConversions.DoubleToType(underType, value.Number);
-						if (n.GetType() == underType)
-							return Enum.ToObject(desiredType, n);
-						break;
-					}
-					if (NumericConversions.IsNumericType(desiredType))
 					{
-						object d = NumericConversions.DoubleToType(desiredType, value.Number);
-						if (!(d is double) || desiredType == TypeOf<double>.Value) // a double is what does not fit
-							return d;
-						break;
+						LuaValue number = value.ToLuaValue();
+						string error;
+						object converted = IntegerConversions.ToClr(ref number, desiredType, IntegerConversions.CodeOf(desiredType), strict, out error);
+
+						if (converted == null && error == null)
+							converted = IntegerConversions.ToEnum(ref number, desiredType, strict, out error);
+
+						if (converted != null)
+							return converted;
+
+						if (error != null)
+							throw new ScriptRuntimeException(error);
 					}
 					// Not for a char: the first digit of the number's text is no answer.
 					if (stringSubType != StringConversions.StringSubtype.None && stringSubType != StringConversions.StringSubtype.Char)
-						str = NumberFormatting.ToShortestString(value.Number);
+						str = value.IsInteger ? LuaInteger.ToString(value.Integer) : strict ? NumberFormatting.ToLua55String(value.Number) : NumberFormatting.ToShortestString(value.Number);
 					break;
 				case DataType.String:
 					if (stringSubType != StringConversions.StringSubtype.None)
@@ -266,28 +282,43 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// The conversion of <see cref="DynValueToObjectOfNonByRefType"/> of the argument at
 		/// <paramref name="index"/>, without a <see cref="DynValue"/> for it (40 bytes) when it already has the
 		/// type or is a number for a numeric parameter. A custom converter, int64, a Nullable and everything
-		/// else take the general conversion.
+		/// else take the general conversion. <paramref name="name"/> is that of the parameter, for an error.
 		/// </summary>
-		internal static object ArgumentToObject(CallbackArguments args, int index, Type desiredType, object defaultValue, bool isOptional)
+		internal static object ArgumentToObject(CallbackArguments args, int index, Type desiredType, string name, object defaultValue, bool isOptional)
 		{
-			return ConvertInPlace(args.ValueAt(index), desiredType)
-				?? DynValueToObjectOfNonByRefType(args.RawGet(index, false) ?? DynValue.Void, desiredType, defaultValue, isOptional);
+			string error;
+			object o = ConvertInPlace(args.ValueAt(index), desiredType, args.Lua55, out error);
+
+			if (error != null)
+				throw IntegerConversions.BadArgument(args, index, name, error);
+
+			return o ?? DynValueToObjectOfNonByRefType(args.RawGet(index, false) ?? DynValue.Void, desiredType, defaultValue, isOptional, args.Lua55);
 		}
 
 		/// <summary>
 		/// <see cref="DynValueToObjectOfType"/> of a VM value, with the same fast path as
 		/// <see cref="ArgumentToObject"/>.
 		/// </summary>
-		internal static object LuaValueToObjectOfType(LuaValue value, Type desiredType)
+		/// <param name="name">The property or field that is written, for an error.</param>
+		internal static object LuaValueToObjectOfType(Script script, LuaValue value, Type desiredType, string name)
 		{
-			return ConvertInPlace(value, desiredType) ?? DynValueToObjectOfType(value.ToDynValue(), desiredType, null, false);
+			bool lua55 = script != null && script.Lua55;
+			string error;
+			object o = ConvertInPlace(value, desiredType, lua55, out error);
+
+			if (error != null)
+				throw IntegerConversions.BadValue(name, error);
+
+			return o ?? DynValueToObjectOfType(value.ToDynValue(), desiredType, null, false, lua55);
 		}
 
 		// Null for a value that needs the general conversion. A number or bool gets a box of its own at every call:
 		// C# code that receives it as an object can lock it, compare it by reference or write into it.
-		private static object ConvertInPlace(LuaValue value, Type desiredType)
+		private static object ConvertInPlace(LuaValue value, Type desiredType, bool lua55, out string error)
 		{
-			if (Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(value.Type, desiredType) != null)
+			error = null;
+
+			if (Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion((DataType)((int)value.Type & LuaValue.TypeMask), desiredType) != null)
 				return null;
 
 			switch (value.Type)
@@ -297,14 +328,24 @@ namespace MoonSharp.Interpreter.Interop.Converters
 						return value.Number != 0;
 					break;
 				case DataType.Number:
-					if (NumericConversions.IsNumericType(desiredType))
+				case LuaValue.IntegerType:
 					{
-						object d = NumericConversions.DoubleToType(desiredType, value.Number);
-						if (!(d is double) || desiredType == TypeOf<double>.Value) // a double is what does not fit
-							return d;
+						TypeCode code = IntegerConversions.CodeOf(desiredType);
+
+						if (code != TypeCode.Empty)
+							return IntegerConversions.ToClr(ref value, desiredType, code, lua55, out error);
+
+						if (desiredType == TypeOf<object>.Value)
+							return value.Type == LuaValue.IntegerType ? value.Integer : (object)value.Number;
+
+						if (lua55)
+						{
+							// The general conversion takes these too; here an error can name the parameter.
+							Type type = Nullable.GetUnderlyingType(desiredType) ?? desiredType;
+							return IntegerConversions.ToClr(ref value, type, IntegerConversions.CodeOf(type), true, out error)
+								?? (error == null ? IntegerConversions.ToEnum(ref value, type, true, out error) : null);
+						}
 					}
-					else if (desiredType == TypeOf<object>.Value)
-						return value.Number;
 					break;
 				case DataType.String:
 					if (desiredType == TypeOf<string>.Value || desiredType == TypeOf<object>.Value)
@@ -337,7 +378,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// Implementation must follow that of DynValueToObjectOfType.. it's not very DRY in that sense.
 		/// However here we are in perf-sensitive path.. TODO : double-check the gain and see if a DRY impl is better.
 		/// </summary>
-		internal static int DynValueToObjectOfTypeWeight(DynValue value, Type desiredType, bool isOptional)
+		internal static int DynValueToObjectOfTypeWeight(DynValue value, Type desiredType, bool isOptional, bool lua55)
 		{
 			if (desiredType.IsByRef)
 				desiredType = desiredType.GetElementType();
@@ -350,7 +391,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				return WEIGHT_EXACT_MATCH;
 
 			if (desiredType == TypeOf<object>.Value)
-				return WEIGHT_EXACT_MATCH;
+				return value.IsInteger ? WEIGHT_INTEGER_TO_OBJECT : WEIGHT_EXACT_MATCH;
 
 			Type nt = Nullable.GetUnderlyingType(desiredType);
 			Type nullableType = null;
@@ -397,7 +438,8 @@ namespace MoonSharp.Interpreter.Interop.Converters
 						return WEIGHT_NUMBER_TO_ENUM;
 					}
 					if (NumericConversions.IsNumericType(desiredType))
-						return GetNumericTypeWeight(desiredType, value.Number);
+						return value.IsInteger ? GetIntegerWeight(IntegerConversions.CodeOf(desiredType), value.Integer)
+							: GetNumericTypeWeight(desiredType, value.Number, lua55);
 					if (stringSubType != StringConversions.StringSubtype.None && stringSubType != StringConversions.StringSubtype.Char)
 						return WEIGHT_NUMBER_TO_STRING;
 					break;
@@ -460,16 +502,38 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// A fractional number weighs less for an integral type than for float, so F(1.5) does not
 		/// pick F(int) over F(float) and lose the fraction (upstream #293).
 		/// </summary>
-		private static int GetNumericTypeWeight(Type desiredType, double number)
+		private static int GetNumericTypeWeight(Type desiredType, double number, bool lua55)
 		{
 			if (desiredType == TypeOf<double>.Value)
 				return WEIGHT_EXACT_MATCH;
 			else if (desiredType == TypeOf<decimal>.Value)
 				return WEIGHT_NUMBER_TO_DECIMAL;
-			else if (desiredType == TypeOf<float>.Value || !IsFractional(number))
+			else if (desiredType == TypeOf<float>.Value)
 				return WEIGHT_NUMBER_DOWNCAST;
+			else if (lua55)
+				return IsFractional(number) ? WEIGHT_NO_INTEGER : WEIGHT_WHOLE_FLOAT_TO_INTEGER;
 			else
-				return WEIGHT_FRACTION_TO_INTEGER;
+				return IsFractional(number) ? WEIGHT_FRACTION_TO_INTEGER : WEIGHT_NUMBER_DOWNCAST;
+		}
+
+		private static int GetIntegerWeight(TypeCode type, long integer)
+		{
+			switch (type)
+			{
+				case TypeCode.Double:
+					return LuaInteger.FitsDouble(integer) ? WEIGHT_INTEGER_TO_DOUBLE : WEIGHT_INTEGER_ROUNDED;
+				case TypeCode.Decimal:
+					return WEIGHT_INTEGER_TO_DECIMAL;
+				case TypeCode.Single:
+					return (long)(float)integer == integer && LuaInteger.FitsDouble(integer) ? WEIGHT_INTEGER_TO_FLOAT : WEIGHT_INTEGER_ROUNDED - 1;
+			}
+
+			if (!IntegerConversions.Fits(integer, type))
+				return WEIGHT_NO_INTEGER;
+
+			return type <= TypeCode.Byte ? WEIGHT_INTEGER_TO_1_BYTE
+				: type <= TypeCode.UInt16 ? WEIGHT_INTEGER_TO_2_BYTES
+				: type <= TypeCode.UInt32 ? WEIGHT_INTEGER_TO_4_BYTES : WEIGHT_INTEGER_TO_8_BYTES;
 		}
 
 		/// <summary>

@@ -425,7 +425,7 @@ namespace MoonSharp.Interpreter
 		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 		public object ToObject(int index, System.Type type, string parameter)
 		{
-			return Interop.Converters.ScriptToClrConversions.ArgumentToObject(this, index, type, null, false);
+			return Interop.Converters.ScriptToClrConversions.ArgumentToObject(this, index, type, parameter, null, false);
 		}
 
 		/// <summary>

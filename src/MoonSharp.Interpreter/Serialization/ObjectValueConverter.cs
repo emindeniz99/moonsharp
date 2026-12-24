@@ -20,10 +20,10 @@ namespace MoonSharp.Interpreter.Serialization
 			if (o == null)
 				return valueForNulls ?? DynValue.Nil;
 
-			long integer;
+			Execution.VM.LuaValue number;
 
-			if (integers && IntegerConversions.TryFromClr(o, out integer))
-				return DynValue.NewInteger(integer);
+			if (integers && IntegerConversions.TryToNumber(true, o, out number))
+				return CompiledAccess.NewDynValue(number);
 
 			DynValue v = ClrToScriptConversions.TryObjectToTrivialDynValue(script, o);
 
@@ -31,7 +31,7 @@ namespace MoonSharp.Interpreter.Serialization
 				return v;
 
 			if (o is Enum)
-				return DynValue.NewNumber(System.Convert.ToDouble(o));
+				return CompiledAccess.NewDynValue(IntegerConversions.EnumToNumber(integers, o));
 
 			// An object that leads back to itself, or a property that makes a new one each time, such as
 			// Vector3.normalized, would otherwise recurse until the process dies.

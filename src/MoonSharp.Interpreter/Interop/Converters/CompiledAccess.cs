@@ -71,23 +71,35 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			return v.Type == type && Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(type, to) == null;
 		}
 
+		static bool IsPlainNumber(LuaValue v, Type to)
+		{
+			return (v.Type == DataType.Number || v.Type == LuaValue.IntegerType)
+				&& Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(DataType.Number, to) == null;
+		}
+
 		public static bool TryGet(LuaValue v, out double x)
 		{
-			x = v.Number;
-			return IsPlain(v, DataType.Number, typeof(double));
+			x = v.Type == LuaValue.IntegerType ? v.Integer : v.Number;
+			return IsPlainNumber(v, typeof(double));
 		}
 
 		public static bool TryGet(LuaValue v, out float x)
 		{
-			x = (float)v.Number;
-			return IsPlain(v, DataType.Number, typeof(float));
+			x = (float)(v.Type == LuaValue.IntegerType ? v.Integer : v.Number);
+			return IsPlainNumber(v, typeof(float));
 		}
 
 		public static bool TryGet(LuaValue v, out int x)
 		{
-			bool fits = v.Number >= int.MinValue && v.Number <= int.MaxValue;
-			x = fits ? Convert.ToInt32(v.Number) : 0;
-			return fits && IsPlain(v, DataType.Number, typeof(int));
+			if (v.Type == LuaValue.IntegerType)
+			{
+				x = unchecked((int)v.Integer);
+				return x == v.Integer && IsPlainNumber(v, typeof(int));
+			}
+
+			// A number with a fraction takes the general conversion, which knows the version of the script.
+			x = v.Number >= int.MinValue && v.Number <= int.MaxValue ? (int)v.Number : 0;
+			return x == v.Number && IsPlainNumber(v, typeof(int));
 		}
 
 		public static bool TryGet(LuaValue v, out bool x)
@@ -113,7 +125,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 		public static LuaValue Value(Script script, int x)
 		{
-			return IsPlain(typeof(int)) ? LuaValue.FromNumber(x) : ClrToScriptConversions.ObjectToLuaValue(script, x);
+			return IsPlain(typeof(int)) ? (script != null && script.Lua55 ? LuaValue.FromInteger(x) : LuaValue.FromNumber(x)) : ClrToScriptConversions.ObjectToLuaValue(script, x);
 		}
 
 		public static LuaValue Value(Script script, bool x)
@@ -124,7 +136,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// <summary>An argument of any other type, or one that <c>TryGet</c> does not take.</summary>
 		public static object Argument(CallbackArguments args, int index, ParameterDescriptor parameter)
 		{
-			return ScriptToClrConversions.ArgumentToObject(args, index, parameter.NonByRefType, parameter.DefaultValue, parameter.HasDefaultValue);
+			return ScriptToClrConversions.ArgumentToObject(args, index, parameter.NonByRefType, parameter.Name, parameter.DefaultValue, parameter.HasDefaultValue);
 		}
 
 		/// <summary>The result of a method, by <see cref="Value(Script, double)"/>.</summary>
@@ -139,6 +151,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		public static DynValue NewDynValue(LuaValue value)
 		{
 			return value.Type == DataType.Number ? DynValue.NewNumber(value.Number)
+				: value.Type == LuaValue.IntegerType ? DynValue.NewInteger(value.Integer)
 				: value.Type == DataType.Boolean ? DynValue.NewBoolean(value.Number != 0)
 				: value.ToDynValue();
 		}

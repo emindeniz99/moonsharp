@@ -29,10 +29,10 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if (obj is string || obj is StringBuilder || obj is char)
 				return DynValue.NewString(obj.ToString());
 
-			double number;
+			LuaValue number;
 
-			if (NumericConversions.TryToDouble(obj, out number))
-				return DynValue.NewNumber(number);
+			if (IntegerConversions.TryToNumber(script != null && script.Lua55, obj, out number))
+				return CompiledAccess.NewDynValue(number);
 
 			if (obj is Table)
 				return DynValue.NewTable((Table)obj);
@@ -73,18 +73,18 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if (obj is Table)
 				return DynValue.NewTable((Table)obj);
 
-			double number;
+			LuaValue number;
 
 			if (IsLuaNumber(script, obj, out number))
-				return DynValue.NewNumber(number);
+				return CompiledAccess.NewDynValue(number);
 
 			return TryOtherToSimpleDynValue(script, obj);
 		}
 
 		// Whether a C# value is a Lua number: a long or ulong is not one with ExactInt64Interop.
-		static bool IsLuaNumber(Script script, object obj, out double number)
+		static bool IsLuaNumber(Script script, object obj, out LuaValue number)
 		{
-			return NumericConversions.TryToDouble(obj, out number)
+			return IntegerConversions.TryToNumber(script != null && script.Lua55, obj, out number)
 				&& !((obj is long || obj is ulong) && script != null && script.Options.ExactInt64Interop);
 		}
 
@@ -155,10 +155,10 @@ namespace MoonSharp.Interpreter.Interop.Converters
 					if (obj is bool)
 						return LuaValue.FromBoolean((bool)obj);
 
-					double number;
+					LuaValue number;
 
 					if (IsLuaNumber(script, obj, out number))
-						return LuaValue.FromNumber(number);
+						return number;
 
 					if (obj is Table)
 						return LuaValue.FromObject(DataType.Table, obj);
@@ -235,7 +235,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 			// unregistered enums go as integers
 			if (obj is Enum)
-				return DynValue.NewNumber(Convert.ToDouble(obj));
+				return CompiledAccess.NewDynValue(IntegerConversions.EnumToNumber(script != null && script.Lua55, obj));
 
 			if (v != null) return v;
 

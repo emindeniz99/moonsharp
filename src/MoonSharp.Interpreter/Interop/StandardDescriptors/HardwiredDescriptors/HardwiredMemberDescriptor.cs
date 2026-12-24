@@ -86,7 +86,7 @@ namespace MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors
 		/// </summary>
 		protected virtual void SetValueImpl(Script script, object obj, CallbackArguments value)
 		{
-			SetValueImpl(script, obj, ScriptToClrConversions.LuaValueToObjectOfType(value.ValueAt(0), MemberType));
+			SetValueImpl(script, obj, ScriptToClrConversions.LuaValueToObjectOfType(script, value.ValueAt(0), MemberType, Name));
 		}
 
 		protected virtual object GetValueImpl(Script script, object obj)

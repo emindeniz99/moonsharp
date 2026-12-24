@@ -58,6 +58,7 @@ static class UpdatesCheck
 		BadScripts();
 		Disk();
 		Versions();
+		DamagedFolder();
 		if (more != null)
 			more();
 
@@ -263,6 +264,35 @@ static class UpdatesCheck
 		Publish(2, s_Main, s_Text);
 		Start("a disk that takes nothing", FromApp, "warning: Scripts: ");
 		File.Delete(Folder);
+	}
+
+	static void DamagedFolder()
+	{
+		// The last good version lost a file on the disk. An old manifest, with its right signature, is still old.
+		Clean();
+		Publish(5, s_Main, s_Text);
+		byte[] old = s_Files["/1/manifest.txt"];
+		Start("version 5", "Scripts: version 5, new");
+		Publish(6, s_Main.Replace("10 * 3", "9"), s_Text);
+		Start("version 6", "Scripts: version 6, new");
+		File.WriteAllText(Path.Combine(Folder, Hash(s_Text)), "return {}");
+		s_Files["/1/manifest.txt"] = old;
+		Start("a damaged file, and an old manifest", FromApp, "warning: Scripts: a file is not what the manifest says: ");
+		Start("the old manifest is not taken at the next start", FromApp, "warning: Scripts: a file is not what the manifest says: ");
+
+		// The same version again repairs the file.
+		Publish(6, s_Main.Replace("10 * 3", "9"), s_Text);
+		Start("version 6 comes again", "Scripts: version 6, new", "warning: Scripts: a file is not what the manifest says: ");
+
+		// The mark "it is being tried" cannot be written: a version that ends the app would end it at every start.
+		Clean();
+		Publish(2, s_Main, s_Text);
+		Start("version 2", "Scripts: version 2, new");
+		Publish(3, s_Main.Replace("10 * 3", "6"), s_Text);
+		Directory.CreateDirectory(Path.Combine(Folder, "failed"));
+		Start("no mark, so version 3 is not tried", "Scripts: version 2, downloaded before", "warning: Scripts: ");
+		Directory.Delete(Path.Combine(Folder, "failed"));
+		Start("with the mark it is", "Scripts: version 3, new");
 	}
 
 	static void Versions()

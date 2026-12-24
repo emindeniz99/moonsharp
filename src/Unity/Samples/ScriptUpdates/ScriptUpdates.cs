@@ -74,11 +74,10 @@ namespace MoonSharp.Samples
 		{
 			Release fresh = Load("new"), good = Load("good");
 
-			if (fresh != null && fresh.Version > ownVersion && fresh.Version != FailedVersion())
+			// The mark stays when the app ends here, so no version can end it twice. Without the mark it is not tried.
+			if (fresh != null && fresh.Version > ownVersion && fresh.Version != FailedVersion()
+				&& Write("failed", Encoding.UTF8.GetBytes(fresh.Version.ToString())))
 			{
-				// It stays when the app ends here, so no version can end it twice.
-				Write("failed", Encoding.UTF8.GetBytes(fresh.Version.ToString()));
-
 				if (Run(fresh.Texts, false, fresh.Version + ", new"))
 				{
 					Delete("failed");
@@ -175,9 +174,16 @@ namespace MoonSharp.Samples
 		// An old manifest has a right signature too, so the version may only go up.
 		bool IsNew(Release release)
 		{
-			Release fresh = Load("new"), good = Load("good");
-			return release.Version > ownVersion && (fresh == null || release.Version > fresh.Version)
-				&& (good == null || release.Version > good.Version) && release.Version != FailedVersion();
+			return release.Version > ownVersion && IsNewer(release, "new") && IsNewer(release, "good")
+				&& release.Version != FailedVersion();
+		}
+
+		// A stored manifest counts when one of its files is damaged too: the same version may come again, an older one not.
+		bool IsNewer(Release release, string name)
+		{
+			byte[] stored = ReadFile(name);
+			Release known = stored != null ? Read(stored) : null;
+			return known == null || release.Version > known.Version || (release.Version == known.Version && Load(name) == null);
 		}
 
 		static IEnumerator Get(string address, Action<byte[]> result)

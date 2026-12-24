@@ -119,7 +119,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (v.Type != DataType.Nil)
 					{
-						value = v;
+						value.Set(ref v);
 						SetHolder(k, e);
 						return true;
 					}
@@ -204,7 +204,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (v.Type != DataType.Nil)
 					{
-						value = v;
+						value.Set(ref v);
 						SetHolder(depth, e);
 						return true;
 					}
@@ -217,7 +217,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (h.Type == DataType.Nil)
 				{
 					m_Depth = -1;
-					value = LuaValue.Nil;
+					value.SetNil();
 					return true;
 				}
 

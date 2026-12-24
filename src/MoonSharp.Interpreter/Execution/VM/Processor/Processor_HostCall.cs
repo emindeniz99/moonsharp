@@ -49,7 +49,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				try
 				{
 					ref LuaValue slot = ref m_ValueStack.PushSlot();
-					slot.Object = function;
+					slot.StoreObject(function);
 					slot.Number = 0;
 					slot.Type = DataType.Function;
 
@@ -66,8 +66,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					frame.ArgCount = pushed;
 					frame.Debug_EntryPoint = function.EntryPointByteCodeLocation;
 					frame.ReturnAddress = -1;
-					frame.Function = function;
-					frame.Upvalues = function.Upvalues;
+					frame.SetFunction(function);
 					frame.CallingSourceRef = s_HostCallLocation;
 					frame.Flags = CallStackItemFlags.CallEntryPoint;
 
@@ -91,7 +90,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			finally
 			{
-				CallResult = pending;
+				CallResult.Set(pending);
 				LeaveProcessor(thread);
 			}
 		}
@@ -106,7 +105,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			if (value.Type != DataType.Tuple)
 			{
-				m_ValueStack.PushSlot() = value;
+				m_ValueStack.PushSlot().Set(ref value);
 				return 1;
 			}
 

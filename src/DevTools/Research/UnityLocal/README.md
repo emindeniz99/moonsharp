@@ -10,6 +10,7 @@ measure on IL2CPP" ("Checked without Unity"):
 | `unity-il2cpp.sh`, `il2cpp/` | Builds a console program from the package with Unity's own linker, il2cpp and libil2cpp, and runs it: the test suite, or a `main.cs` of yours. `il2cpp/EngineStub.cs` stands in for the engine types the package uses |
 | `il2cpp/build.py`, `il2cpp/Baselib.cpp` | With `ARCH=x64` or `ARCH=arm64`, `unity-il2cpp.sh` compiles il2cpp's C++ with these instead of Unity's build driver |
 | `il2cpp/Samples.cs` | Plays the samples of the package as a player does: `STUB=src/TestRunners/PhoneCheck/UnityStub.cs unity-il2cpp.sh DATA OUT @FILES src/Unity/Samples`, where `FILES` lists this file and `src/Unity/Samples/*/*.cs` with full paths |
+| `il2cpp/barriers.py` | With `COUNT_BARRIERS=1`, `unity-il2cpp.sh` builds a program that counts its write barriers; [VmLoops](../VmLoops/README.md) uses it |
 | `il2cpp/EventTable.cs` | What event handlers of scripts, or a plain `ConditionalWeakTable`, leave behind after millions of objects ([soak.md](../../../../docs/research/2026-12-24-soak.md)) |
 | `stack.sh`, `il2cpp/Stack.cs` | The native stack that nested calls into C# take, on a program that `unity-il2cpp.sh DATA OUT il2cpp/Stack.cs gsub 90` built (`OUT/build/app`) |
 | `mono/` | `bench.exe`: the `workloads-tsv` runner of `src/DevTools/Benchmarks` (the same three files the test bed compiles) as a net48 executable, to run on Unity's Mono |

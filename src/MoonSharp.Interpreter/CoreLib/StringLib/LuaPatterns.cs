@@ -192,7 +192,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 			if (find && (args.GetLuaValue(3).CastToBool() || p.IndexOfAny(s_Specials) < 0))
 			{
-				int at = IndexOfPlain(executionContext, s, p, init - 1);
+				// nearly every search is short: no call for those
+				int at = ((long)s.Length * p.Length <= MaxPlainWork)
+					? s.IndexOf(p, init - 1, StringComparison.Ordinal)
+					: IndexOfPlain(executionContext, s, p, init - 1);
 				if (at < 0)
 					return DynValue.Nil;
 				return DynValue.NewTuple(DynValue.NewNumber(at + 1), DynValue.NewNumber(at + p.Length));

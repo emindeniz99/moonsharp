@@ -318,6 +318,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `coroutine.resume` of a coroutine that runs or waits is refused and changes nothing. It marked the
   coroutine dead while it ran, and `Script.RecycleCoroutine` then took the stacks of a running
   coroutine.
+- `coroutine.resume` and `coroutine.wrap` of a coroutine with an `AutoYieldCounter` run it to its
+  next yield or its end. The script got an internal `YieldRequest` value, and the host an
+  `IndexOutOfRangeException` or `ArgumentException` later.
 
 ### Removed
 

@@ -597,5 +597,96 @@ checkresume(6, false, 'cannot resume dead coroutine');
 			Assert.Throws<ScriptRuntimeException>(() => co.Coroutine.Resume());
 			Assert.AreEqual(CoroutineState.Dead, co.Coroutine.State);
 		}
+
+		// A coroutine with an AutoYieldCounter that a script resumes: the forced yields are the host's, the
+		// script sees what it sees without a counter.
+		static Script ScriptWithBudget()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.Globals["budget"] = (Action<DynValue, int>)((co, n) => co.Coroutine.AutoYieldCounter = n);
+			script.DoString(@"
+				function sum(a)
+					local n = a or 0
+					for i = 1, 1000 do n = n + i end
+					local got = coroutine.yield(n)
+					for i = 1, 1000 do n = n + i end
+					return n, got
+				end");
+			return script;
+		}
+
+		[Test]
+		public void Coroutine_AScriptThatResumesDoesNotSeeForcedYields()
+		{
+			DynValue r = ScriptWithBudget().DoString(@"
+				local co = coroutine.create(sum)
+				budget(co, 50)
+				local ok1, n1 = coroutine.resume(co, 1)
+				local s = coroutine.status(co)
+				local ok2, n2, got = coroutine.resume(co, 'x')
+				local w = coroutine.wrap(sum)
+				return ok1, n1, s, ok2, n2, got, coroutine.status(co), w(1), select(2, w('y'))");
+
+			Assert.AreEqual("True 500501 suspended True 1001001 x dead 500501 y",
+				string.Join(" ", System.Linq.Enumerable.Select(r.Tuple, v => v.ToPrintString().Replace("true", "True"))));
+
+			DynValue viaWrap = ScriptWithBudget().DoString(@"
+				local co
+				local w = coroutine.wrap(function(a) co = coroutine.running() return sum(a) end)
+				local first = w(1)
+				budget(co, 50)
+				return first, w('z')");
+
+			Assert.AreEqual(500501.0, viaWrap.Tuple[0].Number);
+			Assert.AreEqual(1001001.0, viaWrap.Tuple[1].Number);
+			Assert.AreEqual("z", viaWrap.Tuple[2].String);
+		}
+
+		[Test]
+		public void Coroutine_AScriptResumesACoroutineTheHostLeftInAForcedYield()
+		{
+			Script script = ScriptWithBudget();
+			DynValue co = script.CreateCoroutine(script.Globals.Get("sum"));
+			co.Coroutine.AutoYieldCounter = 50;
+			script.Globals["co"] = co;
+
+			Assert.AreEqual(DataType.YieldRequest, co.Coroutine.Resume(DynValue.NewNumber(1)).Type);
+			Assert.AreEqual(CoroutineState.ForceSuspended, co.Coroutine.State);
+
+			// It is not inside coroutine.yield, so the value has no place to go; pcall sees no CLR exception.
+			DynValue r = script.DoString("return pcall(coroutine.resume, co, 'dropped')");
+			Assert.AreEqual(true, r.Tuple[0].Boolean);
+			Assert.AreEqual(true, r.Tuple[1].Boolean);
+			Assert.AreEqual(500501.0, r.Tuple[2].Number);
+			Assert.AreEqual(CoroutineState.Suspended, co.Coroutine.State);
+
+			// The host drives it again, in slices.
+			DynValue last = co.Coroutine.Resume(DynValue.NewString("x"));
+			int slices = 0;
+
+			for (; last.Type == DataType.YieldRequest; last = co.Coroutine.Resume())
+				slices++;
+
+			Assert.IsTrue(slices > 10);
+			Assert.AreEqual(1001001.0, last.Tuple[0].Number);
+			Assert.AreEqual("x", last.Tuple[1].String);
+		}
+
+		[Test]
+		public void Coroutine_AHostDrivenCoroutineResumesOneWithACounter()
+		{
+			Script script = ScriptWithBudget();
+			DynValue outer = script.CreateCoroutine(script.DoString(@"return function()
+				local co = coroutine.create(sum)
+				budget(co, 50)
+				local ok, v = coroutine.resume(co, 1)
+				coroutine.yield('first')
+				return v
+			end"));
+
+			Assert.AreEqual("first", outer.Coroutine.Resume().String);
+			Assert.AreEqual(500501.0, outer.Coroutine.Resume().Number);
+			Assert.AreEqual(CoroutineState.Dead, outer.Coroutine.State);
+		}
 	}
 }

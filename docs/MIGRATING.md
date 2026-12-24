@@ -3251,3 +3251,20 @@ running coroutine and cleared its stacks, which ended in an `IndexOutOfRangeExce
 
 **Affected:** nobody whose program relied on the status. A program that resumed the running coroutine by mistake now
 sees the same answer every time.
+
+## A script that resumes a coroutine does not see `AutoYieldCounter`
+
+`Coroutine.AutoYieldCounter` makes a coroutine stop after a number of instructions, so that the host that drives it
+with `Coroutine.Resume` gets control back. When a script resumes such a coroutine with `coroutine.resume` or through
+`coroutine.wrap`, there is no host to hand the forced yield to: the coroutine goes on until it yields or ends, and the
+script gets the same results as without a counter. A coroutine that the host left in a forced yield and a script then
+resumes goes on from where it stopped; the values of that `coroutine.resume` are dropped, because the coroutine is not
+inside a call of `coroutine.yield`. The host's own `Resume` slices as before.
+
+**Before,** `coroutine.resume` returned `true` and an internal value of type `YieldRequest`. Using it raised
+`Unexpected LuaType YieldRequest`; returning it from a coroutine of the host marked that one as force-suspended, and
+its next `Resume` threw `IndexOutOfRangeException`; `coroutine.resume(co, value)` on the coroutine threw an
+`ArgumentException` that `pcall` did not catch.
+
+**Affected:** hosts that set `AutoYieldCounter` on coroutines that scripts resume. The counter does not limit those
+runs; `ScriptOptions.InterruptHandler` does, for every coroutine.

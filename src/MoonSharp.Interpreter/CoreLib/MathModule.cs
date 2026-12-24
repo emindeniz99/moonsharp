@@ -2,6 +2,7 @@
 #pragma warning disable 1591
 
 using System;
+using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop;
 
 namespace MoonSharp.Interpreter.CoreLib
@@ -174,7 +175,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			// C's frexp: zero (with its sign), infinities and nan come back as they are, with exponent 0.
 			if (d == 0 || double.IsInfinity(d) || double.IsNaN(d))
-				return executionContext.Results(d, 0);
+				return executionContext.Results(LuaValue.FromNumber(d), LibraryResults.Integer(executionContext, 0));
 
 			// Translate the double into sign, exponent and mantissa.
 			long bits = BitConverter.DoubleToInt64Bits(d);
@@ -214,16 +215,15 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 
 			double m = (double)mantissa;
-			double e = (double)exponent;
 			while( m >= 1 )
 			{
 				m /= 2.0;
-				e += 1.0;
+				exponent++;
 			}
 
 			if( negative ) m = -m;
 
-			return executionContext.Results(m, e);
+			return executionContext.Results(LuaValue.FromNumber(m), LibraryResults.Integer(executionContext, exponent));
 		}
 
 		[MoonSharpModuleMethod]

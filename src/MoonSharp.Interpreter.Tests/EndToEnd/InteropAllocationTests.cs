@@ -153,7 +153,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			CheckBudgets(InteropAccessMode.Reflection, 1);
 		}
 
-		[Lua52]
 		[Test]
 		public void AllocationBudget_InteropMembersDefault()
 		{

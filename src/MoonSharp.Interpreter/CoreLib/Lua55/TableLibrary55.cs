@@ -31,6 +31,14 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			return t.Type == DataType.Table ? t : args.AsType(index, function, DataType.Table, false);
 		}
 
+		// The argument when it is a table without a metatable, which the functions of TableModule take as it is: read without
+		// a DynValue. Null for anything else.
+		static Table Plain(CallbackArguments args)
+		{
+			Table t = args.TableAt(0);
+			return t != null && t.MetaTable == null ? t : null;
+		}
+
 		// #t as the library asks for it (luaL_len): what __len gives has to be an integer.
 		static long Length(ScriptExecutionContext executionContext, DynValue t)
 		{
@@ -54,12 +62,13 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		// As Lua 5.2 sorts, but a table with a metatable is read and written through __index and __newindex.
 		static DynValue sort(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue t = args[0];
+			Table table = args.TableAt(0);
 
 			// A read-only table is refused before anything is compared, as in Lua 5.2, also when it is in order.
-			if (t.Type != DataType.Table || t.Table.MetaTable == null || t.Table.ReadOnly)
+			if (table == null || table.MetaTable == null || table.ReadOnly)
 				return TableModule.sort(executionContext, args);
 
+			DynValue t = args[0];
 			long length = Length(executionContext, t);
 			DynValue order = args[1];
 
@@ -301,15 +310,15 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue unpack(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue t = args[0];
-			bool plain = t.Type == DataType.Table && t.Table.MetaTable == null;
+			Table plain = Plain(args);
+			DynValue t = plain != null ? null : Checked(args, 0, "unpack");
 			// Lua asks for the length before it reads the range, also when the range has an end.
-			long length = Length(executionContext, plain ? t : Checked(args, 0, "unpack"));
+			long length = plain != null ? plain.Length : Length(executionContext, t);
 			long first = Optional(args, 1, "unpack", 1);
 			long last = Optional(args, 2, "unpack", length);
 
 			// The range of a plain table that fits its positions is what Lua 5.2 unpacks too.
-			if (plain && first >= int.MinValue && last <= int.MaxValue)
+			if (plain != null && first >= int.MinValue && last <= int.MaxValue)
 				return TableModule.unpack(executionContext, args);
 
 			if (first > last)
@@ -318,6 +327,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			if ((ulong)last - (ulong)first >= TableModule.MaxUnpackResults)
 				throw new ScriptRuntimeException("too many results to unpack");
 
+			t = t ?? args[0];
 			DynValue[] values = new DynValue[last - first + 1];
 			executionContext.LibraryWork(values.Length / 4);
 
@@ -329,15 +339,18 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue concat(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue t = Checked(args, 0, "concat");
+			Table plain = Plain(args);
+			DynValue t = plain != null ? null : Checked(args, 0, "concat");
 			// In the order of Lua: the length, the separator, the range.
-			long length = Length(executionContext, t);
+			long length = plain != null ? plain.Length : Length(executionContext, t);
 			string separator = args.Count > 1 && args.TypeAt(1) != DataType.Nil ? Library55.String(args, 1, "concat") : "";
 			long first = Optional(args, 2, "concat", 1);
 			long last = Optional(args, 3, "concat", length);
 
-			if (t.Table.MetaTable == null && first >= int.MinValue && last <= int.MaxValue)
+			if (plain != null && first >= int.MinValue && last <= int.MaxValue)
 				return TableModule.concat(executionContext, args);
+
+			t = t ?? args[0];
 
 			StringBuilder text = new StringBuilder();
 

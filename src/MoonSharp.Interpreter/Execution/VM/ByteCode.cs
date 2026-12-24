@@ -137,6 +137,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Makes room for the instructions of a dump, whose number it gives, unless they would break the memory limit:
+		/// a damaged dump can give any number.
+		/// </summary>
+		internal void Reserve(int count)
+		{
+			if ((long)MemoryMeter.InstructionBytes * count <= Script.MemoryLeft)
+			{
+				Reserve(ref Code, Count + count + 1);
+				Reserve(ref m_SourceOf, Count + count);
+			}
+		}
+
+		/// <summary>
 		/// Appends an instruction of a dump. <see cref="SetSource"/> can give it a better position.
 		/// </summary>
 		internal void Add(Instruction i)

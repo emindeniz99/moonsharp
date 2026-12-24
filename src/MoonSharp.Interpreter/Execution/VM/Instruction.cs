@@ -9,7 +9,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 	/// <summary>
 	/// An instruction as a dump holds it, and as text. What the VM runs is a <see cref="CodeInstruction"/>.
 	/// </summary>
-	internal class Instruction
+	internal struct Instruction
 	{
 		internal OpCode OpCode;
 		internal SymbolRef Symbol;
@@ -21,7 +21,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal int NumVal3;
 		internal SourceRef SourceCodeRef;
 
-		internal Instruction(SourceRef sourceref)
+		internal Instruction(SourceRef sourceref) : this()
 		{
 			SourceCodeRef = sourceref;
 		}

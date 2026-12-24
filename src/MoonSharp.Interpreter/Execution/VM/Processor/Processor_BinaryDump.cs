@@ -247,6 +247,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				for (int i = 0; i < numSymbs; i++)
 					allSymbs[i].ReadBinaryEnv(br, allSymbs);
 
+				// An instruction takes a byte or more.
+				if (len > 0 && len < stream.Length - stream.Position)
+					m_RootChunk.Reserve(len + 1);
+
 				for (int i = 0; i <= len; i++)
 					m_RootChunk.Add(Instruction.ReadBinary(sourceRef, br, baseAddress, envTable, allSymbs));
 

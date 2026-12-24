@@ -292,7 +292,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			else if (id == BuiltinInOrder)
 			{
-				if (!StepInOrder(st, first - 4, out key, out value))
+				// The loop's own slot of the iterator holds where the walk stands: three below the copy that is called.
+				// Code from a damaged binary chunk can call it from anywhere.
+				if (first < 4 || st[first - 4].Object != st[first - 1].Object || !StepInOrder(st, first - 4, out key, out value))
 					return NOT_FUSED;
 			}
 			else

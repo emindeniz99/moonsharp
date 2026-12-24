@@ -646,10 +646,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.IterUpd:
 						ExecIterUpd(ref i);
 						break;
-					case OpCode.ExpTuple:
-						errorPtr = instructionPtr;
-						ExecExpTuple(ref i);
-						break;
 					case OpCode.Local:
 					local:
 						{
@@ -1292,34 +1288,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			// stack: f, s, var and the new value of var
 			m_ValueStack.Peek(1) = m_ValueStack.Peek(0);
-		}
-
-		private void ExecExpTuple(ref CodeInstruction i)
-		{
-			LuaValue t = m_ValueStack.Peek(i.NumVal);
-
-			if (t.Type == DataType.Tuple)
-			{
-				ValueStack varArgs = t.Object as ValueStack;
-
-				if (varArgs != null)
-				{
-					for (int idx = 0; idx < ValueStack.VarArgsCount(t.Number); idx++)
-						m_ValueStack.Push(varArgs.VarArg(t.Number, idx));
-				}
-				else
-				{
-					DynValue[] tuple = t.TupleValue.Tuple;
-
-					for (int idx = 0; idx < tuple.Length; idx++)
-						m_ValueStack.Push(tuple[idx].ToLuaValue());
-				}
-			}
-			else
-			{
-				m_ValueStack.Push(t);
-			}
-
 		}
 
 		/// <summary>

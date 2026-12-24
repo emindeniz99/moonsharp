@@ -99,8 +99,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void Number_ShortestTextMatchesDotNetCoreOnRandomDoubles()
 		{
 			// .NET Core 3.0+ prints the shortest round-trip text; older runtimes are what the fix is for,
-			// so they cannot serve as the reference. (Assert.Ignore counts as a failure in this repo's
-			// own runner, so return instead.)
+			// so they cannot serve as the reference.
 			if (Environment.Version.Major < 5)
 				return;
 

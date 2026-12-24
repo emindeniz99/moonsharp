@@ -14,15 +14,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	[TestFixture]
 	public class TableStorageTests
 	{
-		// GC.GetAllocatedBytesForCurrentThread exists on .NET Core 3.0+ only; look it up at run time so
-		// this project still builds for netstandard2.0 / net45 and the tests skip elsewhere.
-		static readonly Func<long> s_AllocatedBytes = CreateAllocatedBytesReader();
-
-		static Func<long> CreateAllocatedBytesReader()
-		{
-			MethodInfo mi = typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
-			return mi == null ? null : (Func<long>)Delegate.CreateDelegate(typeof(Func<long>), mi);
-		}
+		static readonly Func<long> s_AllocatedBytes = AllocationBudgetTests.FindAllocatedBytesCounter();
 
 		static long AllocatedBytes(Action action)
 		{

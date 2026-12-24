@@ -32,12 +32,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return new ScriptExecutionContext(this, callback, sourceRef) { LentByProcessor = true };
 
 			if (m_CallContexts == null || depth >= m_CallContexts.Length)
-				Array.Resize(ref m_CallContexts, Math.Max(8, (depth + 1) * 2));
+				Grow(ref m_CallContexts, depth);
 
 			ScriptExecutionContext ctx = m_CallContexts[depth];
 
 			if (ctx == null)
+			{
+				m_Script.Charge(CallContextBytes);
 				m_CallContexts[depth] = ctx = new ScriptExecutionContext(this, callback, sourceRef) { LentByProcessor = true };
+			}
 			else
 				ctx.Reuse(callback, sourceRef);
 
@@ -51,14 +54,51 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private CallbackArguments.StackArguments CallArguments(int depth)
 		{
 			if (m_CallArguments == null || depth >= m_CallArguments.Length)
-				Array.Resize(ref m_CallArguments, Math.Max(8, (depth + 1) * 2));
+				Grow(ref m_CallArguments, depth);
 
 			CallbackArguments.StackArguments args = m_CallArguments[depth];
 
 			if (args == null)
+			{
+				m_Script.Charge(CallArgumentsBytes);
 				m_CallArguments[depth] = args = new CallbackArguments.StackArguments(m_ValueStack, 0, 0, false);
+			}
 
 			return args;
+		}
+
+		const int CallContextBytes = 56, CallArgumentsBytes = 48;
+
+		private void Grow<T>(ref T[] items, int depth)
+		{
+			int length = Math.Max(8, (depth + 1) * 2);
+			m_Script.Charge(8L * length);
+			Array.Resize(ref items, length);
+		}
+
+		/// <summary>
+		/// Counts the contexts and argument views of the calls that run, and lets go of the others: each context refers
+		/// to the last function it was lent to, and an iterator of gmatch holds its text.
+		/// </summary>
+		private void MeasureCallObjects(MemoryMeter meter)
+		{
+			meter.Bytes += MeasureCallObjects(m_CallContexts, CallContextBytes) + MeasureCallObjects(m_CallArguments, CallArgumentsBytes);
+		}
+
+		private long MeasureCallObjects<T>(T[] items, int size) where T : class
+		{
+			if (items == null)
+				return 0;
+
+			int running = Math.Min(m_ExecutionStack.Count, items.Length);
+			Array.Clear(items, running, items.Length - running);
+			long bytes = 8L * items.Length;
+
+			for (int i = 0; i < running; i++)
+				if (items[i] != null)
+					bytes += size;
+
+			return bytes;
 		}
 	}
 }

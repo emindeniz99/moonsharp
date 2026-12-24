@@ -26,7 +26,7 @@ namespace MoonSharp.Interpreter.Serialization
 				return v;
 
 			if (o is Enum)
-				return DynValue.NewNumber(NumericConversions.TypeToDouble(Enum.GetUnderlyingType(o.GetType()), o));
+				return DynValue.NewNumber(System.Convert.ToDouble(o));
 
 			// An object that leads back to itself, or a property that makes a new one each time, such as
 			// Vector3.normalized, would otherwise recurse until the process dies.

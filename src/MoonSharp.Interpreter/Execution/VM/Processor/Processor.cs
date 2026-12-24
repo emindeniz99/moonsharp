@@ -20,6 +20,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// What a message handler (xpcall) may use past STACK_SIZE while it handles a stack overflow.
 		const int HANDLER_VALUE_RESERVE = 256;
 		const int HANDLER_FRAME_RESERVE = 64;
+		// Handlers in handlers each add to the limit, 200 at most (C stack overflow). Does not compile when the number is negative.
+		const uint STACKS_FIT = ValueStack.MaxSize - REGISTER_STACK_SIZE - 200 * HANDLER_VALUE_RESERVE;
 		const int INITIAL_VALUE_STACK_SIZE = 64;
 		const int INITIAL_EXECUTION_STACK_SIZE = 8;
 

@@ -100,6 +100,7 @@ loop variables, `function f<T, U...>(x: T)`, `type A<T = string> = {T}`, `export
 | Optional, union, intersection | `string?`, `"a" \| "b" \| nil`, `A & B`. `\|` or `?` with `&` needs parentheses |
 | Tables | `{number}`, `{x: number, [string]: any}`, `{read x: number}` |
 | Functions | `(number, name: string, ...any) -> (boolean, string)`, `<T>(T) -> T` |
+| Before `=` | `local x: Array<number> = t`. As in Luau, `>` and `=` need a space between them: `>=` is an operator |
 | Of an expression | `typeof(x)`; the expression does not run |
 
 Not supported:

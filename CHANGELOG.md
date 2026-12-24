@@ -342,6 +342,19 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `string.gsub` with a count of `math.huge` replaces every match; it replaced nothing.
 - `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable` refuse a missing
   argument.
+- A number goes to the `double` overload of a method that also has one for `decimal`, as in C#:
+  with `System.Math` registered, `Math.Abs(1e300)` failed and `Math.Max(0.1 + 0.2, 0)` lost digits.
+- Hardwired code runs an override of `F(int)`, not a method `F(long)` of the same class, when a
+  script calls the first.
+- Hardwired code compiles for types with `in` parameters, operators included, and for records.
+- "cannot access field ... of userdata" names a key that is not a string, such as `o[1]`.
+- The source generator accepts operators with `in` parameters; the code it wrote for them did not
+  compile.
+- Types with a method or property that returns a ref struct (`Span<T>`), such as `string` and
+  `Memory<T>`, can be registered with `Preoptimized`, which threw `InvalidProgramException`.
+- A generated descriptor of a closed generic type shows no nested types, as reflection does not.
+- `Type.Method()` for a method that needs an object always says so; after a call on an object that
+  has an extension method of that name it said that no overload matches.
 
 ### Removed
 

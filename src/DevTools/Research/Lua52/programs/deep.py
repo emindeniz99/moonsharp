@@ -145,7 +145,8 @@ for i = 1, #fs do P(fs[i]()) end'''
 def gotos():
     lab=[0]
     def L(): lab[0]+=1; return f'L{lab[0]}'
-    def block(d,vs,conts,outs):
+    # goto the end of the innermost loop has a comment, for luau.py
+    def block(d,vs,conts,outs,inner=None):
         o=[]
         vs=list(vs)
         for _ in range(ri(1,4 if d<3 else 2)):
@@ -154,20 +155,20 @@ def gotos():
             elif q<.42: a,b=c(vs),c(vs); o.append(f'S(function(v) if v then {a} = v end return {a}, {b} end)')
             elif q<.5: o.append(f'{c(vs)} = {c(vs)} + 1')
             elif q<.58: o.append(f'P({c(vs)}, {c(vs)})')
-            elif q<.72 and conts: o.append(f'if {c(vs)} % {ri(2,4)} == {ri(0,2)} then goto {c(conts)} end')
+            elif q<.72 and conts: o.append(f'if {c(vs)} % {ri(2,4)} == {ri(0,2)} then goto {(x:=c(conts))}{" --[[c]]" if x==inner else ""} end')
             elif q<.76 and outs: o.append(f'if {c(vs)} > {ri(2,6)} then break end')
             elif q<.80: o.append(f'if {c(vs)} > {ri(5,15)} then return {c(vs)} end')
-            elif d<4: o.append(loop(d+1,vs,conts))
+            elif d<4: o.append(loop(d+1,vs,conts,inner))
         return o,vs
-    def loop(d,vs,conts):
+    def loop(d,vs,conts,around=None):
         k=ri(0,6); l=L(); i=c('ijk'); outs=True
         if k==5: # backward goto as the loop
-            o,_=block(d,vs+['n'],conts+[l+'e'],False)
+            o,_=block(d,vs+['n'],conts+[l+'e'],False,around)
             return f'do local n = 0 ::{l}:: B() n = n + 1 do '+'\n'.join(o)+f' end ::{l}e:: if n < {ri(2,3)} then goto {l} end end'
         if k==6:
-            o,_=block(d,vs,conts+[l],False); return 'do '+'\n'.join(o)+f' ::{l}:: end'
+            o,_=block(d,vs,conts+[l],False,around); return 'do '+'\n'.join(o)+f' ::{l}:: end'
         rep=k==4
-        o,v2=block(d,vs+[i] if k<3 else vs+['w'] ,conts+[l],True)
+        o,v2=block(d,vs+[i] if k<3 else vs+['w'] ,conts+[l],True,l if k<4 else None)
         inner='B() do '+'\n'.join(o)+f' end ::{l}::'
         after=L()
         if k==0: s=f'for {i} = 1, {ri(2,4)} do {inner} end'

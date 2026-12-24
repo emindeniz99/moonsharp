@@ -220,7 +220,8 @@ namespace MoonSharp.Interpreter.CoreLib
         {
 			string s = LuaPatterns.CheckString(executionContext, args, 0, "rep");
 			LuaValue arg_n = args.GetLuaValue(1);
-			double n = arg_n.Type == DataType.Number ? arg_n.Number : args.AsType(1, "rep", DataType.Number, false).Number;
+			double n = arg_n.Type == DataType.Number ? arg_n.Number
+				: arg_n.Type == LuaValue.IntegerType ? arg_n.Integer : args.AsType(1, "rep", DataType.Number, false).Number;
 			string sep = args.GetLuaValue(2).Type != DataType.Nil ? LuaPatterns.CheckString(executionContext, args, 2, "rep") : null;
 
 			// Not n >= 1 is also NaN; Lua 5.2 gives "" for an infinite count too.

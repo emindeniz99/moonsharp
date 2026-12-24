@@ -176,5 +176,50 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual(round + " " + round + " " + round, got);
 		}
+
+		[Test]
+		public void Lua55_LibraryFunctionsOnTheirShortWay()
+		{
+			string got = Run(@"
+				local r = {}
+				local function put(...)
+					local p = table.pack(...)
+					for k = 1, p.n do p[k] = math.type(p[k]) and math.type(p[k]) .. ':' .. tostring(p[k]) or tostring(p[k]) end
+					r[#r + 1] = table.concat(p, ',')
+				end
+				local function list(t) return table.concat(t, ',') end
+
+				-- A plain table, and one whose metatable sees what the function does.
+				local t = { 1, 2, 3 }
+				table.insert(t, 4) table.insert(t, 1, 0) table.insert(t, 6, 5) table.insert(t, 3, 9)
+				put(list(t)) put(table.remove(t)) put(table.remove(t, 1)) put(list(t)) put(table.unpack(t))
+				put(table.unpack(t, 2)) put(table.unpack(t, 2, 3)) put(table.unpack({})) put(table.remove({})) put(#t)
+				put(pcall(table.insert, t, 0, 1)) put(pcall(table.insert, t, 7, 1)) put(pcall(table.insert, t, 1.5, 1))
+				put(pcall(table.insert, t, '2', 7)) put(list(t)) put(pcall(table.insert, t)) put(pcall(table.insert, 1, 2))
+				table.insert(t, 2.0, 8) put(list(t))
+
+				local log = {}
+				local p = setmetatable({}, { __index = function(_, k) log[#log + 1] = 'get' .. k return nil end,
+					__newindex = function(s, k, v) log[#log + 1] = 'set' .. k rawset(s, k, v) end,
+					__len = function(s) return rawlen(s) end })
+				table.insert(p, 'a') table.insert(p, 1, 'b') put(table.remove(p)) put(table.unpack(p)) put(list(log))
+
+				put(('ab'):rep(3)) put(('ab'):rep(2, '-')) put(('ab'):rep(0)) put(('ab'):rep(-1)) put(('x'):rep(3.0))
+				put(pcall(string.rep, 'x', 1.5)) put(('x'):rep('2')) put(pcall(string.rep, 'x'))
+				put(('hello'):byte(1, 4)) put(('hello'):byte(2)) put(('hello'):byte(-2, -1)) put(('hello'):byte(4, 2))
+				put(('hello'):byte(10)) put(select('#', ('hello'):byte(1, -1)))
+				put(pcall(function() local a, b, c = ('xyz'):byte(1, 3) return a + b + c end))
+				return table.concat(r, ' ')");
+
+			Assert.AreEqual("0,1,9,2,3,4,5 integer:5 integer:0 1,9,2,3,4 integer:1,integer:9,integer:2,integer:3,integer:4 "
+				+ "integer:9,integer:2,integer:3,integer:4 integer:9,integer:2  nil integer:5 false,bad argument #2 to "
+				+ "'insert' (position out of bounds) false,bad argument #2 to 'insert' (position out of bounds) "
+				+ "false,bad argument #2 to 'insert' (number has no integer representation) true 1,7,9,2,3,4 "
+				+ "false,wrong number of arguments to 'insert' false,bad argument #1 to 'insert' (table expected, got "
+				+ "number) 1,8,7,9,2,3,4 a b set1,set2 ababab ab-ab   xxx false,bad argument #2 to 'rep' (number has no "
+				+ "integer representation) xx false,bad argument #2 to 'rep' (number expected, got no value) "
+				+ "integer:104,integer:101,integer:108,integer:108 integer:101 integer:108,integer:111   integer:5 "
+				+ "true,integer:363", got);
+		}
 	}
 }

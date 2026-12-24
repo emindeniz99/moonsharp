@@ -81,4 +81,33 @@ class MoonSharpPoolTest {
         assertFalse(started.get(0).isAlive());
     }
 
+    // A worker is replaced when it is lost, not for a value that is wrong or large.
+    @Test
+    void valuesDoNotCostAWorker() {
+        try (MoonSharpPool pool = new MoonSharpPool(1, this::start)) {
+            pool.load("m", "return { echo = function(x) return x end, long = function() return ('x'):rep(3e7) end }");
+            assertEquals(30_000_000, pool.invoke("m", "long").valueOrThrow().asText().length());
+
+            // Deeper than the 128 levels that the contract allows, and than Java's and .NET's JSON readers expect.
+            for (int depth : new int[] { 100, 200, 900 }) {
+                HostResult r = pool.invoke("m", "echo", nested(depth));
+                assertEquals(depth < 128, r.ok(), depth + ": " + r.error());
+                if (!r.ok()) assertEquals("input", r.error().kind());
+            }
+
+            assertThrows(IllegalArgumentException.class, () -> pool.invoke("m", "echo", nested(1500)));
+            assertThrows(IllegalArgumentException.class, () -> pool.invoke("m", "echo", new Object()));
+            assertEquals(1, started.size());
+        }
+    }
+
+    private static Object nested(int depth) {
+        Object v = 1;
+        for (int i = 0; i < depth; i++) {
+            List<Object> l = new ArrayList<>();
+            l.add(v);
+            v = l;
+        }
+        return v;
+    }
 }

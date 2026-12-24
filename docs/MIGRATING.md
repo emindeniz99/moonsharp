@@ -3156,5 +3156,9 @@ These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
   and left the other workers with the old module.
 - After `MoonSharpPool.close()`, calls throw a `WorkerException`. **Before,** a call that was running, or a later one,
   started a new worker process that nobody ended.
+- `MoonSharpWorker.invoke` with a value that JSON cannot hold throws an `IllegalArgumentException`, as
+  `InProcessMoonSharp` does. A `WorkerException` now always means that the worker is lost.
+- The Java clients read a string of more than 20 million characters in a result. **Before,** Jackson refused it, and
+  the pool replaced the worker.
 
 **Affected:** callers that sent such JSON, or that caught the old exceptions.

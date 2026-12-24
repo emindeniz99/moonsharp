@@ -135,6 +135,15 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `pcall` and wrong ones out of scope, stepped into coroutines on "step over",
   stopped on errors that `pcall` catches, and left a script stopped forever when
   its client vanished ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- The debug server takes breakpoints in files with a lambda (loading one could
+  raise an error in the host), in chunks from bytecode and in chunks named
+  `@file`. It cuts off huge strings and tables, and a pause stops between
+  statements.
+- The older `MoonSharp.RemoteDebugger` no longer ends the application on a
+  message that is not XML or leaves a script stopped forever after `Dispose`, and
+  it can attach more than one script.
+- `dynamic.eval` and the debugger's watches and conditions refuse text after the
+  expression: `a = 5` was read as `a`.
 - `IDebugger.SetSourceCode` and `SetByteCode` are called only when
   `GetDebuggerCaps()` asks for them.
 - `Script.DebuggerEnabled = false` turns an attached debugger off, and

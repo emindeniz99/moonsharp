@@ -22,6 +22,10 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.AstCreation))
 					exp = Expression.Expr(lcontext);
 
+				// "x = 5" is not the expression "x".
+				if (lcontext.Lexer.Current.Type != TokenType.Eof)
+					throw new SyntaxErrorException(lcontext.Lexer.Current, "<eof> expected near '{0}'", lcontext.Lexer.Current.Text);
+
 				return new DynamicExprExpression(exp, lcontext);
 			}
 			catch (SyntaxErrorException ex)

@@ -94,7 +94,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			// Breakpoints run Lua code: trace may point to an old array after this.
-			bool stop = attached.Debugger.IsPauseRequested() && inStatement;
+			// A pause waits for the next statement: in the middle of one, the values that it works on have been read, and
+			// one that the user changes there would be lost. Every loop starts a statement again and again.
+			bool stop = attached.Debugger.IsPauseRequested() && isNew;
 
 			if (headerBreakpoint != null)
 				stop |= IsBreakpointHit(attached, headerBreakpoint);

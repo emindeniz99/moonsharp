@@ -305,6 +305,15 @@ namespace MoonSharp.Interpreter
 					throw BadBinaryFormat(ex);
 				}
 
+				// The places that can have a breakpoint. For source code, the compiler registers them.
+				for (int i = address; i < m_ByteCode.Code.Count; i++)
+				{
+					SourceRef sref = m_ByteCode.Code[i].SourceCodeRef;
+
+					if (sref != null && (source.Refs.Count == 0 || source.Refs[source.Refs.Count - 1] != sref))
+						source.Refs.Add(sref);
+				}
+
 				SignalSourceCodeChange(source);
 				SignalByteCodeChange();
 

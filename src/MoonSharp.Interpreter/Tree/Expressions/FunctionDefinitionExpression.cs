@@ -82,7 +82,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			m_StackFrame = lcontext.Scope.PopFunction();
 
 			lcontext.Source.Refs.Add(m_Begin);
-			lcontext.Source.Refs.Add(m_End);
+
+			if (m_End != null) // |x| x has no end
+				lcontext.Source.Refs.Add(m_End);
 
 		}
 

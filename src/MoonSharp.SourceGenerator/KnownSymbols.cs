@@ -51,6 +51,7 @@ namespace MoonSharp.SourceGenerator
 
 			INamedTypeSymbol events = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.EventMemberDescriptor");
 			k.LibraryIsNewEnough &= events != null && events.Constructors.Any(m => m.Parameters.Length == 6);
+			k.LibraryIsNewEnough &= k.ScriptExecutionContext != null && k.ScriptExecutionContext.GetMembers("ReturnEnum").Length > 0;
 
 			// Without the interpreter (or with one that lacks these types) there is nothing to generate
 			// against. MoonSharpUserDataTypesAttribute is optional: older interpreters do not have it.

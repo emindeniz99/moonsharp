@@ -205,6 +205,15 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="CallAsync(Script, DynValue, CancellationToken, DynValue[])"/> for a function as an object, such as
+		/// <c>script.Globals["main"]</c>, with arguments that are converted.
+		/// </summary>
+		public static Task<DynValue> CallAsync(this Script script, object function, CancellationToken cancellationToken, params object[] args)
+		{
+			return CallAsync(script, DynValue.FromObject(script, function), cancellationToken, args);
+		}
+
+		/// <summary>
 		/// Resumes the coroutine. The task is done when the coroutine yields or ends; when it waits for C# work, it
 		/// is resumed again by itself (see <see cref="AsyncExtensions"/>).
 		/// </summary>
@@ -220,6 +229,14 @@ namespace MoonSharp.Interpreter
 		public static Task<DynValue> ResumeAsync(this Coroutine cor, CancellationToken cancellationToken, params DynValue[] args)
 		{
 			return AsyncCall.Start(cor, args, true, cancellationToken);
+		}
+
+		/// <summary>
+		/// <see cref="ResumeAsync(Coroutine, CancellationToken, DynValue[])"/> with arguments that are converted.
+		/// </summary>
+		public static Task<DynValue> ResumeAsync(this Coroutine cor, CancellationToken cancellationToken, params object[] args)
+		{
+			return AsyncCall.Start(cor, Convert(cor.OwnerScript, args), true, cancellationToken);
 		}
 
 		/// <summary>

@@ -21,7 +21,7 @@ only in the version that compiled it. [lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)
 has the table of what an old script and a C# host see and what to write
 instead. Affected: every host and every script, until the line above is there.
 
-The hosting contract follows: `ScriptHost.Create`, a worker's `create` without
+The hosting contract follows: `new ScriptHost()`, a worker's `create` without
 `"lua"`, `moonsharp_context_create` without a version bit, Java's
 `ContextOptions.DEFAULT`, the browser's `createContext()` and `moonsharp-host`
 all make Lua 5.5 contexts. Each can ask for Lua 5.2
@@ -294,7 +294,7 @@ return whole characters, or the code units from `string.unicode`.
 ## Host contexts can be created with the int64 modules
 
 Every transport can now create a context with `CoreModules.Int64`:
-`ScriptHost.Create(true)`, the worker's `create` request, `create(context,
+`new ScriptHost(new ScriptHostOptions { Int64 = true })`, the worker's `create` request, `create(context,
 int64)` on the Java `MoonSharpHost`, and `createContext({ int64: true })`
 in TypeScript. Two signatures changed for it:
 
@@ -2937,7 +2937,7 @@ Java client) took a dump as text, `MoonSharp_dump_b64::...`, wherever they took 
 text from somebody else ran that person's bytecode, which nothing checks.
 
 **After:** they refuse it with the syntax error "attempt to load a binary chunk (mode is 't')", unless the context
-was created with the new option: `ScriptHost.Create(int64, luau, allowBytecode: true)` or `host.AllowBytecode = true`,
+was created with the new option: `new ScriptHost(new ScriptHostOptions { AllowBytecode = true })`,
 `"allowBytecode": true` in the worker's `create`, `ContextOptions.withAllowBytecode(true)` in Java (the record has a
 third component; the constructor with five arguments still exists), `createContext({ allowBytecode: true })` in the
 browser, option bit 4 of `moonsharp_context_create`. The browser's `CreateContext` export has a third parameter.
@@ -3812,7 +3812,7 @@ keys and values, as in Luau: a script that relies on the first needs `for _, v i
 
 **In the hosts** the option is `luau`, off by default; the version of the contract stays 1. Signatures that changed:
 
-- .NET: `ScriptHost.Create(int64, luau)`, the second optional.
+- .NET: `new ScriptHost(new ScriptHostOptions { Int64 = true, Luau = true })`.
 - C: `moonsharp_context_create` takes `MOONSHARP_CONTEXT_LUAU` (2) in its options.
 - Java: the record `ContextOptions` has the component `luau` after `int64`. `MoonSharpHost` has
   `validate(context, chunk, source)`, which a class outside this repository that implements the interface must add;
@@ -4759,8 +4759,8 @@ do not exist: the script's first `int64.new` failed.
 out". It is an `ArgumentException` in .NET, an error of the kind `host` from the worker, an `IllegalArgumentException` in process in Java, a
 `TypeError` in the browser and 0 from the C function.
 
-`ScriptHost.Create(true)` and `create(context, true)` in Java, which name no version, make a Lua 5.2 context: scripts that use the modules
-were written for it, and run as before.
+`create(context, true)` in Java, which names no version, makes a Lua 5.2 context: scripts that use the modules were written for it, and
+run as before. `ScriptHost.Create` is gone ([members that go](#the-public-api-before-the-first-release-members-that-go)).
 
 **Affected:** hosts that ask for int64 in the other ways. Ask for Lua 5.2 too, or leave the option out and use plain integers.
 
@@ -4782,3 +4782,55 @@ name. A chunk from `load` still has `_ENV` as upvalue 1.
 **Before:** a time in the first day of year 1 or the last of year 9999 gave nil, and years below 1000 had zeros in front ("0001").
 
 **After:** both days work, unless the time zone leads out of them, and `%Y`, `%F`, `%G` and `%c` write the year as C does ("1").
+
+**Affected:** hosts that create contexts with int64. Ask for Lua 5.2 too, or leave the option out and use plain integers.
+
+## What of the public API of MoonSharp 2.0.0 is gone or different
+
+`src/TestRunners/ApiCheck` compares the public members with those of MoonSharp 2.0.0. This is what it finds beside the entries above. The
+original made most of these changes itself in 3.0.0-beta.1; whoever comes from there has them already.
+
+| 2.0.0 | Now |
+|---|---|
+| `JsonTableConverter.JsonToTable(json, script)` | still there, with a warning of the compiler: `JsonTableConverter.ParseString(json, script).Table` |
+| `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` | one more optional parameter, `valueForEmptyEnumerable`: compile again |
+| `Script.Dump(function, stream)` | one more optional parameter, `includeSourceLocations`: compile again |
+| `DoStringAsync`, `DoStreamAsync`, `DoFileAsync` | one more optional parameter, `cancellationToken`: compile again |
+| `Script.LUA_VERSION` is "5.2" | "5.5", the version of a new `Script`. That of one script is `script.Options.LanguageVersion` |
+| `IDebugger.Update(watchType, items)` | `Update(watchType, items, stackFrameIndex)` |
+| `DebugService.ResetBreakPoints(source, HashSet<int>)` | `ResetBreakPoints(source, Dictionary<int, DynamicExpression>)`: a condition for each line, or null |
+| `WatchType.Threads` and `MaxValue`, `DebuggerAction.ActionType.None` | the same names with a number that is 1 higher: compile again |
+| `PlatformAutoDetector.IsPortableFramework` | gone with the portable build |
+| `new MoonSharpVsCodeDebugServer(script, port, sourceFinder)`, `GetDebugger()` | `new MoonSharpVsCodeDebugServer(port)` and `AttachToScript(script, name, sourceFinder)` |
+| `MoonSharpVsCodeDebugServer.Current` and `CurrentId` | gone: a client sees every attached script |
+| `MoonSharp.VsCodeDebugger.SDK` | not public, see below |
+
+**Affected:** C# code that uses one of these.
+
+## The public API before the first release: members that go
+
+A name of a release stays, so what was public without a reason went before the first one.
+
+| Before | Now |
+|---|---|
+| `MoonSharp.VsCodeDebugger.SDK` (`DebugSession`, `ProtocolServer`, the messages, 35 types) and `DebuggerLogic.VariablesScopeState` | internal. They change with each addition to the protocol. The debugger is `MoonSharpVsCodeDebugServer` |
+| `MoonSharpVsCodeDebugServer.GetSessionsByPortAndName()` and `GetListenersByPortAndDebuggerName()` | `Port`: the port on which the server listens, 0 while it does not |
+| `JsonTableConverter.ParseString(json, script, emptyArrays)` and `(json, script, emptyArrays, bigIntegers)` | one method, `bigIntegers` is optional. Sources compile as they are |
+| `ScriptExecutionContext.Return(Type enumType, long value)`, for generated code | `ReturnEnum`. `context.Return(type, 5L)` now returns two results, as every other call with two values does |
+| `LuaInt64.ToDynValue()`, `LuaUInt64.ToDynValue()` | `LuaInt64.NewDynValue(value)`, `LuaUInt64.NewDynValue(value)` |
+| `SourceRef.BreakpointCondition` | internal: `DebugService.ResetBreakPoints` sets it |
+| `AutoDescribingUserDataDescriptor` | internal: `UserData.RegisterType` makes one for a type that implements `IUserDataType` |
+| `Interop.IUserDataMemberDescriptor`, `Interop.UserDataMemberType` | gone: nothing used them. `IMemberDescriptor` is the interface of members |
+| `ScriptHost.Create(int64, luau, languageVersion, allowBytecode)`, `new ScriptHost(modules, languageVersion)`, `ScriptHost.AllowBytecode` | `new ScriptHost(new ScriptHostOptions { LanguageVersion = LuaVersion.Lua52, AllowBytecode = true })`, each option by its name |
+| `Hosting.InMemoryScriptLoader`, `Hosting.LuaJson` but for `WriteString` | internal: they are how `ScriptHost` keeps its modules and speaks JSON |
+| `ScriptAwaitable.Wait(...)` | `Return`, for generated code: it never waited, unlike `Task.Wait`. A callback writes `context.Await(task)` |
+| `YieldRequest.Awaited` | internal: `Coroutine.Awaited` says the same |
+| `ScriptRuntimeException.AwaiterStripped`, `CannotWait` | internal: only MoonSharp raises these errors |
+
+**Affected:** C# code that uses one of these; no script. A library with `ReturnEnum` and `ScriptAwaitable.Return` needs the source generator
+of the same version for bindings that return an enum or a task, which the packages have. Hardwire code of a method that returns a task must be
+generated again.
+
+**A cancellation token beside `script.Globals["main"]`.** `script.CallAsync(script.Globals["main"], token)` gave the token to the Lua function
+as an argument, which was the error "cannot convert clr type System.Threading.CancellationToken", because the indexer returns an `object`. There is
+an overload for it now, and one for `coroutine.ResumeAsync(token, 1, "a")` with arguments that are not `DynValue`s.

@@ -45,7 +45,7 @@ namespace MoonSharp.Interpreter.Debugging
 		/// <summary>
 		/// Gets a condition that must be met for execution to be halted at this breakpoint
 		/// </summary>
-		public DynamicExpression BreakpointCondition;
+		internal DynamicExpression BreakpointCondition;
 
 		/// <summary>
 		/// Gets a value indicating whether this instance cannot be set as a breakpoint

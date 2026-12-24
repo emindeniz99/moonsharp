@@ -1,0 +1,158 @@
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer..ctor(Script script, int port, Func<SourceCode, string> sourceFinder = null): [Obsolete] public constructor
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer..ctor(int port = 41912): public constructor
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.AttachToScript(Script script, string name, Func<SourceCode, string> sourceFinder = null): public void
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.Current: public Script { get; set; }
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.CurrentId: public int? { get; set; }
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.Detach(Script script): public void
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.Dispose(): public void
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.GetAttachedDebuggersByIdAndName(): public IEnumerable<KeyValuePair<int, string>>
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.GetDebugger(): [Obsolete] public IDebugger
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.Logger: public Action<string> { get; set; }
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.Start(): public MoonSharpVsCodeDebugServer
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer: class : IDisposable
+MoonSharp.VsCodeDebugger.SDK.Breakpoint..ctor(bool verified, int line): public constructor
+MoonSharp.VsCodeDebugger.SDK.Breakpoint.line: public int { get; }
+MoonSharp.VsCodeDebugger.SDK.Breakpoint.verified: public bool { get; }
+MoonSharp.VsCodeDebugger.SDK.Breakpoint: class
+MoonSharp.VsCodeDebugger.SDK.Capabilities..ctor(): public constructor
+MoonSharp.VsCodeDebugger.SDK.Capabilities.exceptionBreakpointFilters: public field object[]
+MoonSharp.VsCodeDebugger.SDK.Capabilities.supportsConditionalBreakpoints: public field bool
+MoonSharp.VsCodeDebugger.SDK.Capabilities.supportsConfigurationDoneRequest: public field bool
+MoonSharp.VsCodeDebugger.SDK.Capabilities.supportsEvaluateForHovers: public field bool
+MoonSharp.VsCodeDebugger.SDK.Capabilities.supportsFunctionBreakpoints: public field bool
+MoonSharp.VsCodeDebugger.SDK.Capabilities: class : ResponseBody
+MoonSharp.VsCodeDebugger.SDK.DebugSession..ctor(bool debuggerLinesStartAt1, bool debuggerPathsAreURI = false): public constructor
+MoonSharp.VsCodeDebugger.SDK.DebugSession.Attach(Response response, Table arguments): public abstract void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.Continue(Response response, Table arguments): public abstract void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.ConvertClientLineToDebugger(int line): protected int
+MoonSharp.VsCodeDebugger.SDK.DebugSession.ConvertClientPathToDebugger(string clientPath): protected string
+MoonSharp.VsCodeDebugger.SDK.DebugSession.ConvertDebuggerLineToClient(int line): protected int
+MoonSharp.VsCodeDebugger.SDK.DebugSession.ConvertDebuggerPathToClient(string path): protected string
+MoonSharp.VsCodeDebugger.SDK.DebugSession.Disconnect(Response response, Table arguments): public abstract void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.DispatchRequest(string command, Table args, Response response): protected override void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.Evaluate(Response response, Table arguments): public abstract void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.Initialize(Response response, Table args): public abstract void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.Launch(Response response, Table arguments): public abstract void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.Next(Response response, Table arguments): public abstract void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.Pause(Response response, Table arguments): public abstract void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.Scopes(Response response, Table arguments): public abstract void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.SendErrorResponse(Response response, int id, string format, object arguments = null, bool user = true, bool telemetry = false): public void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.SendResponse(Response response, ResponseBody body = null): public void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.SetBreakpoints(Response response, Table arguments): public abstract void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.SetExceptionBreakpoints(Response response, Table arguments): public virtual void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.SetFunctionBreakpoints(Response response, Table arguments): public virtual void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.Source(Response response, Table arguments): public virtual void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.StackTrace(Response response, Table arguments): public abstract void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.StepIn(Response response, Table arguments): public abstract void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.StepOut(Response response, Table arguments): public abstract void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.Threads(Response response, Table arguments): public abstract void
+MoonSharp.VsCodeDebugger.SDK.DebugSession.Variables(Response response, Table arguments): public abstract void
+MoonSharp.VsCodeDebugger.SDK.DebugSession: abstract class : ProtocolServer
+MoonSharp.VsCodeDebugger.SDK.ErrorResponseBody..ctor(Message error): public constructor
+MoonSharp.VsCodeDebugger.SDK.ErrorResponseBody.error: public Message { get; }
+MoonSharp.VsCodeDebugger.SDK.ErrorResponseBody: class : ResponseBody
+MoonSharp.VsCodeDebugger.SDK.EvaluateResponseBody..ctor(string value, int reff = 0): public constructor
+MoonSharp.VsCodeDebugger.SDK.EvaluateResponseBody.result: public string { get; }
+MoonSharp.VsCodeDebugger.SDK.EvaluateResponseBody.type: public string { get; set; }
+MoonSharp.VsCodeDebugger.SDK.EvaluateResponseBody.variablesReference: public int { get; }
+MoonSharp.VsCodeDebugger.SDK.EvaluateResponseBody: class : ResponseBody
+MoonSharp.VsCodeDebugger.SDK.Event..ctor(string type, object bdy = null): public constructor
+MoonSharp.VsCodeDebugger.SDK.Event.body: public object { get; }
+MoonSharp.VsCodeDebugger.SDK.Event.event: public string { get; }
+MoonSharp.VsCodeDebugger.SDK.Event: class : ProtocolMessage
+MoonSharp.VsCodeDebugger.SDK.ExitedEvent..ctor(int exCode): public constructor
+MoonSharp.VsCodeDebugger.SDK.ExitedEvent: class : Event
+MoonSharp.VsCodeDebugger.SDK.InitializedEvent..ctor(): public constructor
+MoonSharp.VsCodeDebugger.SDK.InitializedEvent: class : Event
+MoonSharp.VsCodeDebugger.SDK.Message..ctor(int id, string format, object variables = null, bool user = true, bool telemetry = false): public constructor
+MoonSharp.VsCodeDebugger.SDK.Message.format: public string { get; }
+MoonSharp.VsCodeDebugger.SDK.Message.id: public int { get; }
+MoonSharp.VsCodeDebugger.SDK.Message.sendTelemetry: public object { get; }
+MoonSharp.VsCodeDebugger.SDK.Message.showUser: public object { get; }
+MoonSharp.VsCodeDebugger.SDK.Message.variables: public object { get; }
+MoonSharp.VsCodeDebugger.SDK.Message: class
+MoonSharp.VsCodeDebugger.SDK.OutputEvent..ctor(string cat, string outpt): public constructor
+MoonSharp.VsCodeDebugger.SDK.OutputEvent: class : Event
+MoonSharp.VsCodeDebugger.SDK.ProtocolMessage..ctor(string typ): public constructor
+MoonSharp.VsCodeDebugger.SDK.ProtocolMessage..ctor(string typ, int sq): public constructor
+MoonSharp.VsCodeDebugger.SDK.ProtocolMessage.seq: public field int
+MoonSharp.VsCodeDebugger.SDK.ProtocolMessage.type: public string { get; }
+MoonSharp.VsCodeDebugger.SDK.ProtocolMessage: class
+MoonSharp.VsCodeDebugger.SDK.ProtocolServer..ctor(): public constructor
+MoonSharp.VsCodeDebugger.SDK.ProtocolServer.BUFFER_SIZE: protected const field int = 4096
+MoonSharp.VsCodeDebugger.SDK.ProtocolServer.CONTENT_LENGTH_MATCHER: protected static readonly field Regex
+MoonSharp.VsCodeDebugger.SDK.ProtocolServer.DispatchRequest(string command, Table args, Response response): protected abstract void
+MoonSharp.VsCodeDebugger.SDK.ProtocolServer.Encoding: protected static readonly field Encoding
+MoonSharp.VsCodeDebugger.SDK.ProtocolServer.ProcessLoop(Stream inputStream, Stream outputStream): public void
+MoonSharp.VsCodeDebugger.SDK.ProtocolServer.SendEvent(Event e): public void
+MoonSharp.VsCodeDebugger.SDK.ProtocolServer.SendMessage(ProtocolMessage message): protected void
+MoonSharp.VsCodeDebugger.SDK.ProtocolServer.Stop(): public void
+MoonSharp.VsCodeDebugger.SDK.ProtocolServer.TRACE: public field bool
+MoonSharp.VsCodeDebugger.SDK.ProtocolServer.TRACE_RESPONSE: public field bool
+MoonSharp.VsCodeDebugger.SDK.ProtocolServer.TWO_CRLF: protected const field string = "\r\n\r\n"
+MoonSharp.VsCodeDebugger.SDK.ProtocolServer: abstract class
+MoonSharp.VsCodeDebugger.SDK.Request..ctor(int id, string cmd, Table arg): public constructor
+MoonSharp.VsCodeDebugger.SDK.Request.arguments: public field Table
+MoonSharp.VsCodeDebugger.SDK.Request.command: public field string
+MoonSharp.VsCodeDebugger.SDK.Request: class : ProtocolMessage
+MoonSharp.VsCodeDebugger.SDK.Response..ctor(Table req): public constructor
+MoonSharp.VsCodeDebugger.SDK.Response.SetBody(ResponseBody bdy): public void
+MoonSharp.VsCodeDebugger.SDK.Response.SetErrorBody(string msg, ResponseBody bdy = null): public void
+MoonSharp.VsCodeDebugger.SDK.Response.body: public ResponseBody { get; }
+MoonSharp.VsCodeDebugger.SDK.Response.command: public string { get; }
+MoonSharp.VsCodeDebugger.SDK.Response.message: public string { get; }
+MoonSharp.VsCodeDebugger.SDK.Response.request_seq: public int { get; }
+MoonSharp.VsCodeDebugger.SDK.Response.success: public bool { get; }
+MoonSharp.VsCodeDebugger.SDK.Response: class : ProtocolMessage
+MoonSharp.VsCodeDebugger.SDK.ResponseBody..ctor(): public constructor
+MoonSharp.VsCodeDebugger.SDK.ResponseBody: class
+MoonSharp.VsCodeDebugger.SDK.Scope..ctor(string name, int variablesReference, bool expensive = false): public constructor
+MoonSharp.VsCodeDebugger.SDK.Scope.expensive: public bool { get; }
+MoonSharp.VsCodeDebugger.SDK.Scope.name: public string { get; }
+MoonSharp.VsCodeDebugger.SDK.Scope.variablesReference: public int { get; }
+MoonSharp.VsCodeDebugger.SDK.Scope: class
+MoonSharp.VsCodeDebugger.SDK.ScopesResponseBody..ctor(List<Scope> scps = null): public constructor
+MoonSharp.VsCodeDebugger.SDK.ScopesResponseBody.scopes: public Scope[] { get; }
+MoonSharp.VsCodeDebugger.SDK.ScopesResponseBody: class : ResponseBody
+MoonSharp.VsCodeDebugger.SDK.SetBreakpointsResponseBody..ctor(List<Breakpoint> bpts = null): public constructor
+MoonSharp.VsCodeDebugger.SDK.SetBreakpointsResponseBody.breakpoints: public Breakpoint[] { get; }
+MoonSharp.VsCodeDebugger.SDK.SetBreakpointsResponseBody: class : ResponseBody
+MoonSharp.VsCodeDebugger.SDK.Source..ctor(string name, string path, int sourceReference = 0): public constructor
+MoonSharp.VsCodeDebugger.SDK.Source..ctor(string path, int sourceReference = 0): public constructor
+MoonSharp.VsCodeDebugger.SDK.Source.name: public string { get; }
+MoonSharp.VsCodeDebugger.SDK.Source.path: public string { get; }
+MoonSharp.VsCodeDebugger.SDK.Source.sourceReference: public int { get; }
+MoonSharp.VsCodeDebugger.SDK.Source: class
+MoonSharp.VsCodeDebugger.SDK.StackFrame..ctor(int id, string name, Source source, int line, int column = 0, int? endLine = null, int? endColumn = null): public constructor
+MoonSharp.VsCodeDebugger.SDK.StackFrame.column: public int { get; }
+MoonSharp.VsCodeDebugger.SDK.StackFrame.endColumn: public int? { get; }
+MoonSharp.VsCodeDebugger.SDK.StackFrame.endLine: public int? { get; }
+MoonSharp.VsCodeDebugger.SDK.StackFrame.id: public int { get; }
+MoonSharp.VsCodeDebugger.SDK.StackFrame.line: public int { get; }
+MoonSharp.VsCodeDebugger.SDK.StackFrame.name: public string { get; }
+MoonSharp.VsCodeDebugger.SDK.StackFrame.source: public Source { get; }
+MoonSharp.VsCodeDebugger.SDK.StackFrame: class
+MoonSharp.VsCodeDebugger.SDK.StackTraceResponseBody..ctor(List<StackFrame> frames = null): public constructor
+MoonSharp.VsCodeDebugger.SDK.StackTraceResponseBody.stackFrames: public StackFrame[] { get; }
+MoonSharp.VsCodeDebugger.SDK.StackTraceResponseBody: class : ResponseBody
+MoonSharp.VsCodeDebugger.SDK.StoppedEvent..ctor(int tid, string reasn, string txt = null): public constructor
+MoonSharp.VsCodeDebugger.SDK.StoppedEvent: class : Event
+MoonSharp.VsCodeDebugger.SDK.TerminatedEvent..ctor(): public constructor
+MoonSharp.VsCodeDebugger.SDK.TerminatedEvent: class : Event
+MoonSharp.VsCodeDebugger.SDK.Thread..ctor(int id, string name): public constructor
+MoonSharp.VsCodeDebugger.SDK.Thread.id: public int { get; }
+MoonSharp.VsCodeDebugger.SDK.Thread.name: public string { get; }
+MoonSharp.VsCodeDebugger.SDK.Thread: class
+MoonSharp.VsCodeDebugger.SDK.ThreadEvent..ctor(string reasn, int tid): public constructor
+MoonSharp.VsCodeDebugger.SDK.ThreadEvent: class : Event
+MoonSharp.VsCodeDebugger.SDK.ThreadsResponseBody..ctor(List<Thread> vars = null): public constructor
+MoonSharp.VsCodeDebugger.SDK.ThreadsResponseBody.threads: public Thread[] { get; }
+MoonSharp.VsCodeDebugger.SDK.ThreadsResponseBody: class : ResponseBody
+MoonSharp.VsCodeDebugger.SDK.Variable..ctor(string name, string value, int variablesReference = 0): public constructor
+MoonSharp.VsCodeDebugger.SDK.Variable.name: public string { get; }
+MoonSharp.VsCodeDebugger.SDK.Variable.value: public string { get; }
+MoonSharp.VsCodeDebugger.SDK.Variable.variablesReference: public int { get; }
+MoonSharp.VsCodeDebugger.SDK.Variable: class
+MoonSharp.VsCodeDebugger.SDK.VariablesResponseBody..ctor(List<Variable> vars = null): public constructor
+MoonSharp.VsCodeDebugger.SDK.VariablesResponseBody.variables: public Variable[] { get; }
+MoonSharp.VsCodeDebugger.SDK.VariablesResponseBody: class : ResponseBody

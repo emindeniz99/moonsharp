@@ -54,7 +54,7 @@ namespace MoonSharp.Generated
 						case 2:
 						{
 							int i0 = j++;
-							string a0 = ToStringValue(args, i0);
+							string a0 = ToStringValue(args, i0, "value");
 							((global::Game.Item)obj).Name = a0;
 							return global::MoonSharp.Interpreter.DynValue.Void;
 						}
@@ -71,7 +71,7 @@ namespace MoonSharp.Generated
 						case 5:
 						{
 							int i0 = j++;
-							object a0 = ToObjectValue(args, i0);
+							object a0 = ToObjectValue(args, i0, "obj");
 							var r = ((object)obj).Equals(a0);
 							return FromBoolean(script, r);
 						}
@@ -120,7 +120,7 @@ namespace MoonSharp.Generated
 					switch (m_Id)
 					{
 						case 0:
-							((global::Game.Item)obj).Name = ToStringValue(args, 0);
+							((global::Game.Item)obj).Name = ToStringValue(args, 0, "Name");
 							return;
 					}
 
@@ -167,10 +167,11 @@ namespace MoonSharp.Generated
 				AddMember("Annoy", new M(19, "Annoy", false, new global::MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor[0], false));
 				AddMember("TryGet", new M(20, "TryGet", false, new global::MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor[] { new global::MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor("key", typeof(string), false, null, false, false, false), new global::MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor("value", typeof(int).MakeByRefType(), false, null, true, true, false) }, false));
 				AddMember("Join", new M(21, "Join", false, new global::MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor[] { new global::MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor("parts", typeof(object[]), false, null, false, false, true) }, false));
-				AddMember("GetType", new M(22, "GetType", false, new global::MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor[0], false));
-				AddMember("ToString", new M(23, "ToString", false, new global::MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor[0], false));
-				AddMember("Equals", new M(24, "Equals", false, new global::MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor[] { new global::MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor("obj", typeof(object), false, null, false, false, false) }, false));
-				AddMember("GetHashCode", new M(25, "GetHashCode", false, new global::MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor[0], false));
+				AddMember("Later", new M(22, "Later", false, new global::MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor[0], false));
+				AddMember("GetType", new M(23, "GetType", false, new global::MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor[0], false));
+				AddMember("ToString", new M(24, "ToString", false, new global::MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor[0], false));
+				AddMember("Equals", new M(25, "Equals", false, new global::MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor[] { new global::MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor("obj", typeof(object), false, null, false, false, false) }, false));
+				AddMember("GetHashCode", new M(26, "GetHashCode", false, new global::MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor[0], false));
 				AddMember("Count", new V(0, typeof(int), "Count", true, global::MoonSharp.Interpreter.Interop.BasicDescriptors.MemberDescriptorAccess.CanRead | global::MoonSharp.Interpreter.Interop.BasicDescriptors.MemberDescriptorAccess.CanWrite, null));
 				AddMember("Hp", new V(1, typeof(int), "Hp", false, global::MoonSharp.Interpreter.Interop.BasicDescriptors.MemberDescriptorAccess.CanRead | global::MoonSharp.Interpreter.Interop.BasicDescriptors.MemberDescriptorAccess.CanWrite, null));
 				AddMember("Alive", new V(2, typeof(bool), "Alive", false, global::MoonSharp.Interpreter.Interop.BasicDescriptors.MemberDescriptorAccess.CanRead | global::MoonSharp.Interpreter.Interop.BasicDescriptors.MemberDescriptorAccess.CanWrite, null));
@@ -213,7 +214,7 @@ namespace MoonSharp.Generated
 						case 2:
 						{
 							int i0 = j++;
-							int a0 = ToInt32(args, i0);
+							int a0 = ToInt32(args, i0, "value");
 							global::Game.Monster.Count = a0;
 							return global::MoonSharp.Interpreter.DynValue.Void;
 						}
@@ -225,7 +226,7 @@ namespace MoonSharp.Generated
 						case 4:
 						{
 							int i0 = j++;
-							int a0 = ToInt32(args, i0);
+							int a0 = ToInt32(args, i0, "value");
 							((global::Game.Monster)obj).Hp = a0;
 							return global::MoonSharp.Interpreter.DynValue.Void;
 						}
@@ -237,7 +238,7 @@ namespace MoonSharp.Generated
 						case 6:
 						{
 							int i0 = j++;
-							bool a0 = ToBoolean(args, i0);
+							bool a0 = ToBoolean(args, i0, "value");
 							((global::Game.Monster)obj).Alive = a0;
 							return global::MoonSharp.Interpreter.DynValue.Void;
 						}
@@ -249,7 +250,7 @@ namespace MoonSharp.Generated
 						case 8:
 						{
 							int i0 = j++;
-							global::Game.Mood a0 = ToEnum0_Mood(args, i0);
+							global::Game.Mood a0 = ToEnum0_Mood(args, i0, "value");
 							((global::Game.Monster)obj).Mood = a0;
 							return global::MoonSharp.Interpreter.DynValue.Void;
 						}
@@ -261,7 +262,7 @@ namespace MoonSharp.Generated
 						case 10:
 						{
 							int i0 = j++;
-							long a0 = ToInt64(args, i0);
+							long a0 = ToInt64(args, i0, "value");
 							((global::Game.Monster)obj).Score = a0;
 							return global::MoonSharp.Interpreter.DynValue.Void;
 						}
@@ -273,7 +274,7 @@ namespace MoonSharp.Generated
 						case 12:
 						{
 							int i0 = j++;
-							global::Game.Item a0 = ToUserData<global::Game.Item>(args, i0);
+							global::Game.Item a0 = ToUserData<global::Game.Item>(args, i0, "value");
 							((global::Game.Monster)obj).Weapon = a0;
 							return global::MoonSharp.Interpreter.DynValue.Void;
 						}
@@ -285,32 +286,32 @@ namespace MoonSharp.Generated
 						case 14:
 						{
 							int i0 = j++;
-							global::Game.Vec a0 = ToUserDataValue<global::Game.Vec>(args, i0);
+							global::Game.Vec a0 = ToUserDataValue<global::Game.Vec>(args, i0, "value");
 							((global::Game.Monster)obj).Position = a0;
 							return global::MoonSharp.Interpreter.DynValue.Void;
 						}
 						case 15:
 						{
 							int i0 = j++;
-							int a0 = ToInt32(args, i0);
+							int a0 = ToInt32(args, i0, "i");
 							var r = ((global::Game.Monster)obj)[a0];
 							return ReturnDouble(context, script, r);
 						}
 						case 16:
 						{
 							int i0 = j++;
-							int a0 = ToInt32(args, i0);
+							int a0 = ToInt32(args, i0, "i");
 							int i1 = j++;
-							double a1 = ToDouble(args, i1);
+							double a1 = ToDouble(args, i1, "value");
 							((global::Game.Monster)obj)[a0] = a1;
 							return global::MoonSharp.Interpreter.DynValue.Void;
 						}
 						case 17:
 						{
 							int i0 = j++;
-							int a0 = ToInt32(args, i0);
+							int a0 = ToInt32(args, i0, "damage");
 							int i1 = j++;
-							int a1 = ((args.TypeAt(i1) == global::MoonSharp.Interpreter.DataType.Void || args.TypeAt(i1) == global::MoonSharp.Interpreter.DataType.Nil) && NoConv(args.TypeAt(i1), typeof(int))) ? (int)(1) : ToInt32(args, i1);
+							int a1 = ((args.TypeAt(i1) == global::MoonSharp.Interpreter.DataType.Void || args.TypeAt(i1) == global::MoonSharp.Interpreter.DataType.Nil) && NoConv(args.TypeAt(i1), TypeOf<int>.Value)) ? (int)(1) : ToInt32(args, i1, "times");
 							var r = ((global::Game.Monster)obj).Hit(a0, a1);
 							return ReturnInt32(context, script, r);
 						}
@@ -327,10 +328,10 @@ namespace MoonSharp.Generated
 						case 20:
 						{
 							int i0 = j++;
-							string a0 = ToStringValue(args, i0);
+							string a0 = ToStringValue(args, i0, "key");
 							int a1;
 							var r = ((global::Game.Monster)obj).TryGet(a0, out a1);
-							return global::MoonSharp.Interpreter.DynValue.NewTuple(FromBoolean(script, r), FromInt32(script, a1));
+							return Return2(context, script, r, a1);
 						}
 						case 21:
 						{
@@ -343,7 +344,7 @@ namespace MoonSharp.Generated
 							{
 								a0 = new object[n0];
 								for (int k = 0; k < n0; k++)
-									a0[k] = ToObjectValue(args, j + k);
+									a0[k] = ToObjectValue(args, j + k, "parts");
 							}
 							j += n0;
 							var r = ((global::Game.Monster)obj).Join(a0);
@@ -351,22 +352,43 @@ namespace MoonSharp.Generated
 						}
 						case 22:
 						{
+							var r = ((global::Game.Monster)obj).Later();
+							if (r == null) return global::MoonSharp.Interpreter.DynValue.Nil;
+							var w = r.GetAwaiter();
+							if (!w.IsCompleted)
+							{
+								var c = w;
+								return global::MoonSharp.Interpreter.ScriptAwaitable.Return(script, global::MoonSharp.Interpreter.ScriptAwaitable.Create(() => c.IsCompleted, k => c.UnsafeOnCompleted(k), () => FromInt32(script, c.GetResult())));
+							}
+							global::System.Exception e;
+							try
+							{
+								return ReturnInt32(context, script, w.GetResult());
+							}
+							catch (global::System.Exception x) when (!(x is global::MoonSharp.Interpreter.InterpreterException))
+							{
+								e = x;
+							}
+							throw new global::MoonSharp.Interpreter.ScriptRuntimeException(e);
+						}
+						case 23:
+						{
 							var r = ((object)obj).GetType();
 							return ReturnObject(context, script, r);
 						}
-						case 23:
+						case 24:
 						{
 							var r = ((object)obj).ToString();
 							return ReturnString(context, script, r);
 						}
-						case 24:
+						case 25:
 						{
 							int i0 = j++;
-							object a0 = ToObjectValue(args, i0);
+							object a0 = ToObjectValue(args, i0, "obj");
 							var r = ((object)obj).Equals(a0);
 							return FromBoolean(script, r);
 						}
-						case 25:
+						case 26:
 						{
 							var r = ((object)obj).GetHashCode();
 							return ReturnInt32(context, script, r);
@@ -425,28 +447,28 @@ namespace MoonSharp.Generated
 					switch (m_Id)
 					{
 						case 0:
-							global::Game.Monster.Count = ToInt32(args, 0);
+							global::Game.Monster.Count = ToInt32(args, 0, "Count");
 							return;
 						case 1:
-							((global::Game.Monster)obj).Hp = ToInt32(args, 0);
+							((global::Game.Monster)obj).Hp = ToInt32(args, 0, "Hp");
 							return;
 						case 2:
-							((global::Game.Monster)obj).Alive = ToBoolean(args, 0);
+							((global::Game.Monster)obj).Alive = ToBoolean(args, 0, "Alive");
 							return;
 						case 3:
-							((global::Game.Monster)obj).Mood = ToEnum0_Mood(args, 0);
+							((global::Game.Monster)obj).Mood = ToEnum0_Mood(args, 0, "Mood");
 							return;
 						case 4:
-							((global::Game.Monster)obj).Score = ToInt64(args, 0);
+							((global::Game.Monster)obj).Score = ToInt64(args, 0, "Score");
 							return;
 						case 5:
-							((global::Game.Monster)obj).Weapon = ToUserData<global::Game.Item>(args, 0);
+							((global::Game.Monster)obj).Weapon = ToUserData<global::Game.Item>(args, 0, "Weapon");
 							return;
 						case 6:
-							((global::Game.Monster)obj).Position = ToUserDataValue<global::Game.Vec>(args, 0);
+							((global::Game.Monster)obj).Position = ToUserDataValue<global::Game.Vec>(args, 0, "Position");
 							return;
 						case 7:
-							((global::Game.Monster)obj).Name = ToStringValue(args, 0);
+							((global::Game.Monster)obj).Name = ToStringValue(args, 0, "Name");
 							return;
 					}
 
@@ -507,9 +529,9 @@ namespace MoonSharp.Generated
 						case 0:
 						{
 							int i0 = j++;
-							float a0 = ToSingle(args, i0);
+							float a0 = ToSingle(args, i0, "x");
 							int i1 = j++;
-							float a1 = ToSingle(args, i1);
+							float a1 = ToSingle(args, i1, "y");
 							var r = new global::Game.Vec(a0, a1);
 							return ReturnObject(context, script, r);
 						}
@@ -528,16 +550,16 @@ namespace MoonSharp.Generated
 						case 4:
 						{
 							int i0 = j++;
-							global::Game.Vec a0 = ToUserDataValue<global::Game.Vec>(args, i0);
+							global::Game.Vec a0 = ToUserDataValue<global::Game.Vec>(args, i0, "a");
 							int i1 = j++;
-							global::Game.Vec a1 = ToUserDataValue<global::Game.Vec>(args, i1);
+							global::Game.Vec a1 = ToUserDataValue<global::Game.Vec>(args, i1, "b");
 							var r = (a0 + a1);
 							return ReturnObject(context, script, r);
 						}
 						case 5:
 						{
 							int i0 = j++;
-							object a0 = ToObjectValue(args, i0);
+							object a0 = ToObjectValue(args, i0, "obj");
 							var r = ((object)obj).Equals(a0);
 							return FromBoolean(script, r);
 						}
@@ -633,14 +655,14 @@ namespace Game
 				case 1:
 				{
 					int i0 = j++;
-					float a0 = global::MoonSharp.Generated.GeneratedUserData.ToSingle(args, i0);
+					float a0 = global::MoonSharp.Generated.GeneratedUserData.ToSingle(args, i0, "value");
 					this.Y = a0;
 					return global::MoonSharp.Interpreter.DynValue.Void;
 				}
 				case 2:
 				{
 					int i0 = j++;
-					global::Game.Vec a0 = global::MoonSharp.Generated.GeneratedUserData.ToUserDataValue<global::Game.Vec>(args, i0);
+					global::Game.Vec a0 = global::MoonSharp.Generated.GeneratedUserData.ToUserDataValue<global::Game.Vec>(args, i0, "other");
 					var r = this.Dot(a0);
 					return global::MoonSharp.Generated.GeneratedUserData.ReturnSingle(context, script, r);
 				}
@@ -662,8 +684,8 @@ namespace Game
 		{
 			switch (id)
 			{
-				case 1: this.Y = global::MoonSharp.Generated.GeneratedUserData.ToSingle(args, 0); return;
-				case 3: this.X = global::MoonSharp.Generated.GeneratedUserData.ToSingle(args, 0); return;
+				case 1: this.Y = global::MoonSharp.Generated.GeneratedUserData.ToSingle(args, 0, "Y"); return;
+				case 3: this.X = global::MoonSharp.Generated.GeneratedUserData.ToSingle(args, 0, "X"); return;
 			}
 			throw new global::System.InvalidOperationException("no generated member " + id);
 		}
@@ -690,6 +712,16 @@ namespace MoonSharp.Generated
 			global::MoonSharp.Interpreter.UserData.RegisterType(new D0_Item());
 			global::MoonSharp.Interpreter.UserData.RegisterType(new D1_Monster());
 			global::MoonSharp.Interpreter.UserData.RegisterType(new D2_Vec());
+			RegisterDelegateTypes();
+		}
+
+		/// <summary>
+		/// Registers how Lua functions become delegates of the types this assembly's generated members take
+		/// and of the delegate types listed with MoonSharpUserDataTypes, without reflection (RegisterAll
+		/// calls it; call it once when you register with CreateDescriptor). Empty when there are none.
+		/// </summary>
+		public static void RegisterDelegateTypes()
+		{
 		}
 
 		/// <summary>A new generated descriptor for the type, or null when none was generated.</summary>
@@ -709,9 +741,15 @@ namespace MoonSharp.Generated
 			void Set(int id, global::MoonSharp.Interpreter.Script script, global::MoonSharp.Interpreter.CallbackArguments args);
 		}
 
+		// typeof(T) once: on IL2CPP the operator is a search in a hash table under a lock.
+		internal static class TypeOf<T>
+		{
+			public static readonly global::System.Type Value = typeof(T);
+		}
+
 		internal static global::MoonSharp.Interpreter.DynValue FromBoolean(global::MoonSharp.Interpreter.Script script, bool x)
 		{
-			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(typeof(bool));
+			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(TypeOf<bool>.Value);
 			if (conv != null)
 			{
 				var r = conv(script, x);
@@ -722,7 +760,7 @@ namespace MoonSharp.Generated
 
 		internal static global::MoonSharp.Interpreter.DynValue FromInt32(global::MoonSharp.Interpreter.Script script, int x)
 		{
-			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(typeof(int));
+			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(TypeOf<int>.Value);
 			if (conv != null)
 			{
 				var r = conv(script, x);
@@ -737,9 +775,15 @@ namespace MoonSharp.Generated
 			return global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(from, to) == null;
 		}
 
+		internal static global::MoonSharp.Interpreter.DynValue Return2<T1, T2>(global::MoonSharp.Interpreter.ScriptExecutionContext context, global::MoonSharp.Interpreter.Script script, T1 x1, T2 x2)
+		{
+			if (context != null) return context.Return(x1, x2);
+			return global::MoonSharp.Interpreter.DynValue.NewTuple(global::MoonSharp.Interpreter.DynValue.FromObject(script, x1), global::MoonSharp.Interpreter.DynValue.FromObject(script, x2));
+		}
+
 		internal static global::MoonSharp.Interpreter.DynValue ReturnDouble(global::MoonSharp.Interpreter.ScriptExecutionContext context, global::MoonSharp.Interpreter.Script script, double x)
 		{
-			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(typeof(double));
+			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(TypeOf<double>.Value);
 			if (conv != null)
 			{
 				var r = conv(script, x);
@@ -750,12 +794,12 @@ namespace MoonSharp.Generated
 
 		internal static global::MoonSharp.Interpreter.DynValue ReturnEnum0_Mood(global::MoonSharp.Interpreter.ScriptExecutionContext context, global::MoonSharp.Interpreter.Script script, global::Game.Mood x)
 		{
-			return context != null ? context.Return(typeof(global::Game.Mood), unchecked((long)x)) : global::MoonSharp.Interpreter.DynValue.FromObject(script, x);
+			return context != null ? context.ReturnEnum(TypeOf<global::Game.Mood>.Value, unchecked((long)x)) : global::MoonSharp.Interpreter.DynValue.FromObject(script, x);
 		}
 
 		internal static global::MoonSharp.Interpreter.DynValue ReturnInt32(global::MoonSharp.Interpreter.ScriptExecutionContext context, global::MoonSharp.Interpreter.Script script, int x)
 		{
-			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(typeof(int));
+			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(TypeOf<int>.Value);
 			if (conv != null)
 			{
 				var r = conv(script, x);
@@ -766,14 +810,14 @@ namespace MoonSharp.Generated
 
 		internal static global::MoonSharp.Interpreter.DynValue ReturnInt64(global::MoonSharp.Interpreter.ScriptExecutionContext context, global::MoonSharp.Interpreter.Script script, long x)
 		{
-			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(typeof(long));
+			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(TypeOf<long>.Value);
 			if (conv != null)
 			{
 				var r = conv(script, x);
 				if (r != null) return r;
 			}
 			if (script != null && script.Options.ExactInt64Interop) return global::MoonSharp.Interpreter.LuaInt64.NewDynValue(x);
-			return context != null ? context.Return((double)x) : global::MoonSharp.Interpreter.DynValue.NewNumber((double)x);
+			return context != null ? context.Return(x) : global::MoonSharp.Interpreter.DynValue.NewNumber(x);
 		}
 
 		internal static global::MoonSharp.Interpreter.DynValue ReturnObject(global::MoonSharp.Interpreter.ScriptExecutionContext context, global::MoonSharp.Interpreter.Script script, object x)
@@ -783,7 +827,7 @@ namespace MoonSharp.Generated
 
 		internal static global::MoonSharp.Interpreter.DynValue ReturnSingle(global::MoonSharp.Interpreter.ScriptExecutionContext context, global::MoonSharp.Interpreter.Script script, float x)
 		{
-			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(typeof(float));
+			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(TypeOf<float>.Value);
 			if (conv != null)
 			{
 				var r = conv(script, x);
@@ -795,7 +839,7 @@ namespace MoonSharp.Generated
 		internal static global::MoonSharp.Interpreter.DynValue ReturnString(global::MoonSharp.Interpreter.ScriptExecutionContext context, global::MoonSharp.Interpreter.Script script, string x)
 		{
 			if (x == null) return global::MoonSharp.Interpreter.DynValue.Nil;
-			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(typeof(string));
+			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(TypeOf<string>.Value);
 			if (conv != null)
 			{
 				var r = conv(script, x);
@@ -804,109 +848,122 @@ namespace MoonSharp.Generated
 			return context != null ? context.Return(x) : global::MoonSharp.Interpreter.DynValue.NewString(x);
 		}
 
-		internal static bool ToBoolean(global::MoonSharp.Interpreter.CallbackArguments args, int i)
+		internal static bool ToBoolean(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)
 		{
-			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Boolean && NoConv(global::MoonSharp.Interpreter.DataType.Boolean, typeof(bool)))
+			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Boolean && NoConv(global::MoonSharp.Interpreter.DataType.Boolean, TypeOf<bool>.Value))
 				return args.BooleanAt(i);
-			return (bool)(args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void).ToObject(typeof(bool));
+			return (bool)args.ToObject(i, TypeOf<bool>.Value, name);
 		}
 
-		internal static double ToDouble(global::MoonSharp.Interpreter.CallbackArguments args, int i)
+		internal static double ToDouble(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)
 		{
-			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, typeof(double)))
+			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, TypeOf<double>.Value))
 			{
 				double d = args.NumberAt(i);
 				return d;
 			}
-			return (double)(args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void).ToObject(typeof(double));
+			return (double)args.ToObject(i, TypeOf<double>.Value, name);
 		}
 
-		internal static global::Game.Mood ToEnum0_Mood(global::MoonSharp.Interpreter.CallbackArguments args, int i)
+		internal static global::Game.Mood ToEnum0_Mood(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)
 		{
-			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, typeof(global::Game.Mood)))
+			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, TypeOf<global::Game.Mood>.Value))
 			{
 				double d = args.NumberAt(i);
+				int whole = unchecked((int)d);
+				if (whole == d) return (global::Game.Mood)whole;
+				long n;
+				if (args.MayHaveIntegers && args.TryGetIntegral(i, int.MinValue, int.MaxValue, name, out n)) return unchecked((global::Game.Mood)n);
 				if (d >= -2147483648.0 && d <= 2147483647.0)
 					return (global::Game.Mood)global::System.Convert.ToInt32(d);
 			}
 			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData)
-				return ToUserDataValue<global::Game.Mood>(args, i);
-			return (global::Game.Mood)(args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void).ToObject(typeof(global::Game.Mood));
+				return ToUserDataValue<global::Game.Mood>(args, i, name);
+			return (global::Game.Mood)args.ToObject(i, TypeOf<global::Game.Mood>.Value, name);
 		}
 
-		internal static int ToInt32(global::MoonSharp.Interpreter.CallbackArguments args, int i)
+		internal static int ToInt32(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)
 		{
-			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, typeof(int)))
+			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, TypeOf<int>.Value))
 			{
 				double d = args.NumberAt(i);
+				int whole = unchecked((int)d);
+				if (whole == d) return whole;
+				long n;
+				if (args.MayHaveIntegers && args.TryGetIntegral(i, int.MinValue, int.MaxValue, name, out n)) return unchecked((int)n);
 				if (d >= -2147483648.0 && d <= 2147483647.0)
 					return global::System.Convert.ToInt32(d);
 			}
-			return (int)(args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void).ToObject(typeof(int));
+			return (int)args.ToObject(i, TypeOf<int>.Value, name);
 		}
 
-		internal static long ToInt64(global::MoonSharp.Interpreter.CallbackArguments args, int i)
+		internal static long ToInt64(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)
 		{
-			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, typeof(long)))
+			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, TypeOf<long>.Value))
 			{
 				double d = args.NumberAt(i);
+				long whole = unchecked((long)d);
+				if (whole == d && d < 9007199254740992.0 && d > -9007199254740992.0) return whole;
+				long n;
+				if (args.MayHaveIntegers && args.TryGetIntegral(i, long.MinValue, long.MaxValue, name, out n)) return unchecked((long)n);
 				if (d >= -9223372036854775808.0 && d < 9223372036854775808.0)
 					return (long)(global::System.Math.Abs(d) < 4503599627370496.0 ? global::System.Math.Round(d) : d);
 			}
-			return (long)(args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void).ToObject(typeof(long));
+			return (long)args.ToObject(i, TypeOf<long>.Value, name);
 		}
 
-		internal static object ToObjectValue(global::MoonSharp.Interpreter.CallbackArguments args, int i)
+		internal static object ToObjectValue(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)
 		{
 			global::MoonSharp.Interpreter.DataType type = args.TypeAt(i);
-			if (NoConv(type, typeof(object)))
+			if (NoConv(type, TypeOf<object>.Value))
 			{
-				if (type == global::MoonSharp.Interpreter.DataType.Number) return args.NumberAt(i);
+				long n;
+				if (type == global::MoonSharp.Interpreter.DataType.Number) return args.MayHaveIntegers && args.TryGetInteger(i, out n) ? n : (object)args.NumberAt(i);
 				if (type == global::MoonSharp.Interpreter.DataType.String) return args.StringAt(i);
 				if (type == global::MoonSharp.Interpreter.DataType.UserData && args.UserDataAt(i).Object != null) return args.UserDataAt(i).Object;
 			}
-			return (args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void).ToObject(typeof(object));
+			return args.ToObject(i, TypeOf<object>.Value, name);
 		}
 
-		internal static float ToSingle(global::MoonSharp.Interpreter.CallbackArguments args, int i)
+		internal static float ToSingle(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)
 		{
-			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, typeof(float)))
+			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, TypeOf<float>.Value))
 			{
 				double d = args.NumberAt(i);
 				return (float)d;
 			}
-			return (float)(args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void).ToObject(typeof(float));
+			return (float)args.ToObject(i, TypeOf<float>.Value, name);
 		}
 
-		internal static string ToStringValue(global::MoonSharp.Interpreter.CallbackArguments args, int i)
+		internal static string ToStringValue(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)
 		{
-			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.String && NoConv(global::MoonSharp.Interpreter.DataType.String, typeof(string)))
+			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.String && NoConv(global::MoonSharp.Interpreter.DataType.String, TypeOf<string>.Value))
 				return args.StringAt(i);
-			return (string)(args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void).ToObject(typeof(string));
+			return (string)args.ToObject(i, TypeOf<string>.Value, name);
 		}
 
-		internal static T ToUserData<T>(global::MoonSharp.Interpreter.CallbackArguments args, int i) where T : class
+		internal static T ToUserData<T>(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name) where T : class
 		{
-			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData && NoConv(global::MoonSharp.Interpreter.DataType.UserData, typeof(T)))
+			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData && NoConv(global::MoonSharp.Interpreter.DataType.UserData, TypeOf<T>.Value))
 			{
 				global::MoonSharp.Interpreter.UserData ud = args.UserDataAt(i);
 				object o = ud.Object;
-				if (o is T && ud.Descriptor.IsTypeCompatible(typeof(T), o))
+				if (o is T && ud.Descriptor.IsTypeCompatible(TypeOf<T>.Value, o))
 					return (T)o;
 			}
-			return (T)(args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void).ToObject(typeof(T));
+			return (T)args.ToObject(i, TypeOf<T>.Value, name);
 		}
 
-		internal static T ToUserDataValue<T>(global::MoonSharp.Interpreter.CallbackArguments args, int i) where T : struct
+		internal static T ToUserDataValue<T>(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name) where T : struct
 		{
-			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData && NoConv(global::MoonSharp.Interpreter.DataType.UserData, typeof(T)))
+			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData && NoConv(global::MoonSharp.Interpreter.DataType.UserData, TypeOf<T>.Value))
 			{
 				global::MoonSharp.Interpreter.UserData ud = args.UserDataAt(i);
 				object o = ud.Object;
-				if (o is T && ud.Descriptor.IsTypeCompatible(typeof(T), o))
+				if (o is T && ud.Descriptor.IsTypeCompatible(TypeOf<T>.Value, o))
 					return (T)o;
 			}
-			return (T)(args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void).ToObject(typeof(T));
+			return (T)args.ToObject(i, TypeOf<T>.Value, name);
 		}
 	}
 }

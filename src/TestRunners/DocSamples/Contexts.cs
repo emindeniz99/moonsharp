@@ -223,11 +223,12 @@ namespace DocSamples
 			["registration.md csharp 2"] = new Context
 			{
 				With = "registration.md csharp 1",
-				After = "Console.WriteLine(ScriptApi.CreateScript().DoString(\"return Player.Create():Greet()\").String);",
-				Types = "public class Inventory { } public class Team { }"
-					+ "public class Player { public static Player Create() { return new Player(); } }"
+				After = "Console.WriteLine(ScriptApi.CreateScript().DoString(\"return Player.Create():Greet()\").String + \" \""
+					+ " + UserData.GetDescriptorForType<Player>(false).GetType().BaseType.Name + \" \" + UserData.IsTypeRegistered<Hidden>());",
+				Types = "public class Inventory { } public class Team { } [MoonSharpUserData] public class Hidden { }"
+					+ "[MoonSharpUserData] public class Player { public static Player Create() { return new Player(); } }"
 					+ "public static class PlayerExtensions { public static string Greet(this Player p) { return \"hi\"; } }",
-				Output = "hi",
+				Output = "hi GeneratedUserDataDescriptor False",
 			},
 		};
 	}

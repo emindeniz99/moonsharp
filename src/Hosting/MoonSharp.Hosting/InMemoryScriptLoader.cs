@@ -8,7 +8,7 @@ namespace MoonSharp.Hosting
 	/// Resolves require(name) against module sources registered with the host, so scripts run the
 	/// same way without a file system (browser) or with one (server).
 	/// </summary>
-	public sealed class InMemoryScriptLoader : IScriptLoader
+	internal sealed class InMemoryScriptLoader : IScriptLoader
 	{
 		readonly Dictionary<string, string> m_Sources = new Dictionary<string, string>();
 

@@ -651,3 +651,5 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 - The public `LuaBase`, `CharPtr` and `LuaLBuffer` classes (KopiLua's string
   helpers).
+- Public names that no host needs: the protocol classes of the VS Code debugger, two methods that `MoonSharpVsCodeDebugServer.Port`
+  replaces, and a few of the interpreter ([docs/MIGRATING.md](docs/MIGRATING.md#the-public-api-before-the-first-release-members-that-go)).

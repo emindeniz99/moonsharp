@@ -128,8 +128,13 @@ namespace MoonSharp.Hosting.Cli
 			string baseDir = Path.GetDirectoryName(Path.GetFullPath(suitePath));
 			JsonNode context = suite["context"];
 			// In bytecode mode the host gets the dumps this runner compiles, unless the suite is about refusing them.
-			var host = ScriptHost.Create((bool?)context?["int64"] ?? false, (bool?)context?["luau"] ?? false,
-				ScriptHost.ParseLuaVersion(lua), (bool?)context?["allowBytecode"] ?? bytecode);
+			var host = new ScriptHost(new ScriptHostOptions
+			{
+				Int64 = (bool?)context?["int64"] ?? false,
+				Luau = (bool?)context?["luau"] ?? false,
+				LanguageVersion = ScriptHost.ParseLuaVersion(lua),
+				AllowBytecode = (bool?)context?["allowBytecode"] ?? bytecode,
+			});
 			host.InstructionLimit = (long?)context?["instructionLimit"] ?? 0;
 			host.TimeLimitMs = (int?)context?["timeLimitMs"] ?? 0;
 			host.MemoryLimit = (long?)context?["memoryLimit"] ?? 0;

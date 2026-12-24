@@ -267,7 +267,7 @@ Give the version another number each time you pack: NuGet keeps the first packag
 - **Generated bindings**, about three times faster than reflection in an IL2CPP player
   ([docs/source-generator.md](docs/source-generator.md)).
 - **Limits** on time, instructions and memory for scripts you do not trust ([docs/safe-scripts.md](docs/safe-scripts.md)).
-- **Bytecode**, which loads 200 KB of Lua in 15 ms in place of 52 ([docs/game-start.md](docs/game-start.md)).
+- **Bytecode**, which loads 200 KB of Lua in 16 ms in place of 45 ([docs/game-start.md](docs/game-start.md)).
 - **A debugger** for Visual Studio Code ([docs/debugging.md](docs/debugging.md)).
 
 The whole list is in [docs/features.md](docs/features.md).

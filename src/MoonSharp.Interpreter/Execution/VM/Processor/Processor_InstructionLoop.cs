@@ -1665,7 +1665,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (toString == null || toString.IsNil())
 				{
-					string printed = value.ToDynValue().ToPrintStringPlain();
+					string printed = value.ToDynValue().ToPrintStringPlain(m_Script);
 					NewString(printed.Length);
 					m_ValueStack.PushObject(DataType.String, printed);
 					return instructionPtr;

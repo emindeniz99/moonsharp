@@ -4945,6 +4945,20 @@ against and not the one it runs with.
 **Affected:** source code that needs a constant there: an argument of an attribute, a `case`, another `const`, a default value of a parameter
 (`CS0182`, `CS0133` and the like). Write the text there, or a `static readonly` field. No use in this repository needed one.
 
+## The number in `table: 0000001A` is counted by each script
+
+**Before:** every table, function, coroutine and C# object took a number of the whole process when it was made. `tostring({})` depended on
+everything that had run before, in any script. `%p` of a string was another number in every process, and `%p` of a C# object the last word
+of its `ToString`.
+
+**After:** an object takes the next number of its script when it is first shown: `table: 00000001`. Two equal runs print the same, also in one
+process. `%p` of a string is made from its characters alone, and `%p` of a C# object is its number.
+`ReferenceID` in C# is that number, given when first read. An object that belongs to no script (`new Table(null)`, a C# function or object
+that C# asks about first) has a number of the process, and a script that shows it later gives it one of its own.
+
+**Affected:** hosts that use `ReferenceID` as a key for the objects of several scripts: two objects of two scripts can have the same number.
+Use the object as the key.
+
 ## What the original changed between 2.0.0 and the base of this fork
 
 The entries above start at the fork's base, the original's `master` of 2020. A game that comes from the release 2.0.0 of 2016 also meets what

@@ -63,6 +63,19 @@ namespace MoonSharp.Interpreter
 		internal List<Table> Unfinished;
 		// Where the VM last found "__index" in the string metatable: a hint, checked on every use.
 		internal int StringIndexEntry;
+		// The numbers of the objects that the script shows (RefIdObject): the last one given, and which script counted.
+		internal int LastObjectNumber;
+		internal readonly int Number = System.Threading.Interlocked.Increment(ref s_Scripts);
+		static int s_Scripts;
+		// The numbers here of objects that have one from elsewhere.
+		ConditionalWeakTable<RefIdObject, object> m_SharedNumbers;
+
+		internal int NumberOfShared(RefIdObject o)
+		{
+			m_SharedNumbers = m_SharedNumbers ?? new ConditionalWeakTable<RefIdObject, object>();
+			return (int)m_SharedNumbers.GetValue(o, shared => ++LastObjectNumber);
+		}
+
 		// Whether the script runs Lua 5.5 (ScriptOptions.LanguageVersion): numbers have the integer subtype.
 		internal readonly bool Lua55;
 

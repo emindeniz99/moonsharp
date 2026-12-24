@@ -93,7 +93,8 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | `pairs(nil)` | `pairs` returns and `next` fails | "table expected" at the call |
 | `table.concat("x")`, `table.unpack(1)`, `table.move` and the others of `table` on a value that is no table | a string has an `__index` and is read; a number fails later | "table expected" at the call |
 | `os.time`, `os.date` with a year before 1 or after 9999 | works | an error, "time result cannot be represented in this installation": the limit of .NET's `DateTime` |
-| `string.format("%p", "text")` | the address of the string | a number made from its characters, the same for equal strings |
+| `string.format("%p", "text")` | the address of the string | a number made from its characters, the same for equal strings and in every run |
+| `tostring({})`, `%p` of a table, a function, a coroutine or a C# object | an address | a number that the script counts: 1 for the first object that it shows. Two equal runs print the same |
 | `math.log(3, 2)`, the last digit | as the C library's `log2` gives it | can differ by one in the last place; powers of two are exact |
 | `global _ENV` | accepted; an error at the next global name | "_ENV is global when accessing variable '_ENV'" at the declaration |
 | `__close` that yields | the coroutine yields and closes the rest when it is resumed | "attempt to yield across a CLR-call boundary": `__close` is called as the other metamethods are. The one gap of `<close>`: a closer that has to wait (a coroutine-driven scheduler) cannot |

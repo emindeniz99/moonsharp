@@ -181,7 +181,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue tail = executionContext.GetMetamethodTailCall(v, "__tostring", v);
 
 			if (tail == null || tail.IsNil())
-				return executionContext.Result(v.ToPrintStringPlain());
+				return executionContext.Result(v.ToPrintStringPlain(executionContext.GetScript()));
 
 			tail.TailCallData.Continuation = s_FirstResult;
 

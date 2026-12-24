@@ -21,6 +21,8 @@ namespace MoonSharp.HardwireCheck
 		public int Out(out int o, int a = 4) { o = a; return a + 1; }
 		public string Span(ReadOnlySpan<char> s) { return "span"; }
 		public string Span(string s) { return s; }
+		public enum Unit { Gram, Kilo = 1000 }
+		public Unit Weigh(Unit u) { return u; }
 	}
 
 	public struct Money

@@ -32,7 +32,8 @@ check follows quickjs-ng's test262 runner.
 | `int64` | The `int64` and `uint64` modules and `json.parse`'s `"int64"` and `"string"` modes |
 | `limits` | The per-call instruction limit (`interrupted` errors that `pcall` cannot catch, a usable context afterwards) and the stack guard for recursion through CLR callbacks |
 | `time-limit` | The per-call time limit |
-| `memory-limit` | The memory limit of a context |
+| `memory-limit` | The memory limit of a context, and of the texts the host makes for it |
+| `hostile` | The attacks of [safe-scripts.md](../../../docs/safe-scripts.md) in one context that sets every limit |
 
 The expectations are what MoonSharp does today on every host. Where that differs
 from reference Lua 5.2, the case has a `note` saying what Lua 5.2 does; some of

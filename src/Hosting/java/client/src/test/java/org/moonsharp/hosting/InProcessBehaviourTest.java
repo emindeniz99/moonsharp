@@ -134,6 +134,23 @@ abstract class InProcessBehaviourTest {
         assertTrue(System.nanoTime() - t0 < 5_000_000_000L, "stopped within 5 s");
     }
 
+    // A script that fills its context stops itself: the other contexts of the process go on, and create gives it a
+    // new one.
+    @Test
+    void aContextOverItsMemoryLimitDoesNotTouchTheOthers() {
+        ContextOptions options = ContextOptions.DEFAULT.withMemoryLimit(4L << 20).withInstructionLimit(10_000_000);
+        host.create("full", options);
+        host.create("other", options);
+        for (int i = 0; i < 2; i++) {
+            HostResult r = host.run("full", "fill.lua", "held = held or {} while true do held[#held + 1] = {} end", null);
+            assertEquals("runtime", r.error().kind());
+            assertTrue(r.error().message().endsWith("not enough memory"), r.error().message());
+            assertEquals(1000, host.run("other", "small.lua", "local t = {} for i = 1, 1000 do t[i] = {} end return #t", null).valueOrThrow().asInt());
+        }
+        host.create("full", options);
+        assertEquals(2, host.run("full", "after", "return 1 + 1", null).valueOrThrow().asInt());
+    }
+
     // Recursion through a CLR callback used to overflow the .NET stack, which ended the JVM. The stack guard
     // must turn it into a Lua error even on a Java thread with a small stack (in-process calls run on the
     // caller's stack; the default is 1 MB).

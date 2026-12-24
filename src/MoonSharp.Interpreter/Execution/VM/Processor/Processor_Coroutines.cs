@@ -112,6 +112,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public CoroutineState State { get { return m_State; } }
 		public Coroutine AssociatedCoroutine { get; set; }
 
+		/// <summary>
+		/// The one place where a coroutine ends, whichever way. A script can hold it for long, and the memory limit does not
+		/// look for what a dead one refers to.
+		/// </summary>
+		private void LetGo()
+		{
+			// A stop does not unwind the frames. Closures that are left see the last values of their upvalues.
+			CloseUpvalues(0);
+			m_ValueStack.ClearUsed();
+			m_ExecutionStack.ClearUsed();
+			m_RunningChunk = null;
+			m_CallContexts = null;
+			m_CallArguments = null;
+			m_YieldRequest = null;
+			m_YieldValues = null;
+			m_YieldCount = -1;
+		}
+
 		public DynValue Coroutine_Resume(DynValue[] args)
 		{
 			return Coroutine_ResumeValue(args).ToDynValue();
@@ -224,7 +242,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else
 				{
 					m_State = CoroutineState.Dead;
-					m_RunningChunk = null; // nothing of it runs here again
 					return retVal;
 				}
 			}
@@ -234,6 +251,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				// see Processing_Loop.
 				if (!completed)
 					m_State = CoroutineState.Dead;
+
+				if (m_State == CoroutineState.Dead)
+					LetGo();
 
 				if (m_AutoYields)
 					m_Debug.AutoYielding--;

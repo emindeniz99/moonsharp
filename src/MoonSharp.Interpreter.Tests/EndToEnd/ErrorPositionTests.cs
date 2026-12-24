@@ -397,6 +397,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void LuaLocations_ADynamicExpressionHasNoSourceOfItsOwn()
+		{
+			// Looking for its source ended the host with an ArgumentOutOfRangeException.
+			LikeLua("false | unexpected symbol near '<eof>'", "return pcall(dynamic.eval, '1 +')");
+		}
+
+		[Test]
 		public void LuaLocations_ACFunctionThatACFunctionCalledHasNoPosition()
 		{
 			LikeLua("false | bad argument #1 to 'sin' (number expected, got string)", "return pcall(function() string.gsub('a', 'a', math.sin) end)");

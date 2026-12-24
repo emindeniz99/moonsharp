@@ -67,6 +67,10 @@ same table key.
 | `string.gsub("abc", "%w*", "-")` | `--`, 2: an empty match right after a match | `-`, 1 |
 | `collectgarbage` | the options of 5.2 | the options of 5.5; an unknown one is an error |
 
+Where a Lua 5.5 script here differs from the reference Lua 5.5 is in [lua-differences.md](lua-differences.md#lua-55-mode).
+The one that a design can depend on: a `__close` handler cannot yield ("attempt to yield across a CLR-call
+boundary"), so a closer must not wait for a coroutine scheduler.
+
 New in a Lua 5.5 script: integers and `//`, the bitwise operators, `math.type`, `math.tointeger`, `math.ult`, `utf8`,
 `string.pack` and `unpack`, `table.move`, `coroutine.close`, `warn`, `local x <const>`, `local f <close>`, `global`
 declarations and `goto continue`-free loops with `<close>` values.

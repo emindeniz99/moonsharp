@@ -82,13 +82,12 @@ static class Program
 
 	static void Main(string[] args)
 	{
-		// LUA_VERSION=5.2 or 5.5 instead of the default of the build, if it has ScriptOptions.LanguageVersion.
+		// The loops run as Lua 5.2 unless LUA_VERSION=5.5, also in a build whose default is Lua 5.5, so that the
+		// numbers of two builds compare. A build before ScriptOptions.LanguageVersion runs Lua 5.2 anyway.
 		var version = typeof(ScriptOptions).GetProperty("LanguageVersion");
-		string lua = Environment.GetEnvironmentVariable("LUA_VERSION");
 
-		if (lua != null && version != null)
-			version.SetValue(Script.DefaultOptions, Enum.ToObject(version.PropertyType, int.Parse(lua.Replace(".", ""))));
-
+		if (version != null)
+			version.SetValue(Script.DefaultOptions, Enum.ToObject(version.PropertyType, Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? 55 : 52));
 		for (int i = int.Parse(Environment.GetEnvironmentVariable("BALLAST") ?? "0"); i > 0; i--)
 			s_Ballast = new object[] { s_Ballast, s_Ballast };
 

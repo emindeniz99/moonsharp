@@ -67,8 +67,11 @@ owner decided for the table rewrite (docs/ROADMAP.md).
 
 - Each suite gets one fresh script context. `context.int64` creates it with the
   int64 and uint64 modules (`ScriptHost.Create(true)`); without it the context has
-  `ScriptHost.PortableModules`. `context.lua` is the version of the language, `"5.5"` when it is missing; every suite that was written for Lua 5.2
-  says `"lua": "5.2"`. `context.luau` lets its scripts use Luau's syntax, `context.allowBytecode` lets
+  `ScriptHost.PortableModules`. `context.lua` is the version of the language, `"5.5"` when it is missing; a suite that was written for Lua 5.2
+  says `"lua": "5.2"`. A list, `"lua": ["5.2", "5.5"]`, is for a suite whose answers are the same in each version:
+  every host runs it once per version, and reports the runs after the first under the suite's name with `@` and the
+  version (`limits@5.5`), which is also their name in a known-failures file. The suites about limits and the sandbox
+  (`hostile`, `limits`, `memory-limit`, `time-limit`, `no-bytecode`) and `tables` run in both. `context.luau` lets its scripts use Luau's syntax, `context.allowBytecode` lets
   `validate`, `load` and `run` take a dump as text (the bytecode run sets it for every suite that does not say
   `false`). `context.instructionLimit`,
   `context.timeLimitMs` and `context.memoryLimit` set the context's limits

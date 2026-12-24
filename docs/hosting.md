@@ -98,8 +98,8 @@ Lua 5.2 asks for it when it creates the context:
 |---|---|
 | .NET | `ScriptHost.Create(int64, luau, LuaVersion.Lua52)` or `new ScriptHost(modules, LuaVersion.Lua52)` |
 | Worker (JSON lines) | `"lua": "5.2"` in the `create` request; any other text than `"5.2"` and `"5.5"` is a `host` error |
-| Java | `ContextOptions.DEFAULT.withLua55(false)`; `validate(context, chunk, source)` compiles in that context's version |
-| C (`moonsharp_native.h`) | `MOONSHARP_CONTEXT_LUA52` (16) in the options of `moonsharp_context_create`; `MOONSHARP_CONTEXT_LUA55` (8) is still read and changes nothing, both together make no context |
+| Java | `ContextOptions.DEFAULT.withLua52(true)`; `validate(context, chunk, source)` compiles in that context's version |
+| C (`moonsharp_native.h`) | `MOONSHARP_CONTEXT_LUA52` in the options of `moonsharp_context_create` |
 | Browser | `runtime.createContext({ lua: "5.2" })` |
 | `moonsharp-host` | `--lua 5.2` after `validate`, `compile` or `run`; a fixture suite names it in its `context` |
 

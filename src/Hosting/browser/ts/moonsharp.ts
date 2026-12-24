@@ -47,7 +47,7 @@ export type Args = unknown[] | { json: string };
 
 interface Exports {
   Version(): string;
-  CreateContext(int64: boolean, luau: boolean, allowBytecode: boolean, instructionLimit: number, timeLimitMs: number, memoryLimit: number, lua55: boolean): number;
+  CreateContext(int64: boolean, luau: boolean, allowBytecode: boolean, instructionLimit: number, timeLimitMs: number, memoryLimit: number, lua52: boolean): number;
   DisposeContext(context: number): boolean;
   Validate(context: number, chunk: string, source: string): string;
   Load(context: number, moduleId: string, source: string): string;
@@ -137,7 +137,7 @@ export class MoonSharpRuntime {
     const lua = options.lua ?? "5.5";
     if (lua !== "5.2" && lua !== "5.5") throw new TypeError(`unknown Lua version '${lua}' (5.2 or 5.5)`);
     const id = this.exports.CreateContext(options.int64 ?? false, options.luau ?? false, options.allowBytecode ?? false, options.instructionLimit ?? 0,
-      options.timeLimitMs ?? 0, options.memoryLimit ?? 0, lua === "5.5");
+      options.timeLimitMs ?? 0, options.memoryLimit ?? 0, lua === "5.2");
     return new ScriptContext(this.exports, id);
   }
 }

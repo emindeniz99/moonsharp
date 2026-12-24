@@ -76,16 +76,27 @@ abstract class FixtureConformanceTest {
             suiteFiles = files.filter(p -> p.getFileName().toString().endsWith(".suite.json")).sorted().toList();
         }
 
+        // "lua" in a suite's context is one version or a list of them: the suite then runs once in each, and from
+        // the second on its name ends in "@" and the version.
+        record Run(Path path, String lua, boolean first) { }
+        List<Run> runs = new java.util.ArrayList<>();
         for (Path suitePath : suiteFiles) {
+            JsonNode lua = Json.MAPPER.readTree(Files.readString(suitePath)).path("context").path("lua");
+            if (lua.isArray()) for (JsonNode version : lua) runs.add(new Run(suitePath, version.asText(), runs.isEmpty() || !runs.get(runs.size() - 1).path().equals(suitePath)));
+            else runs.add(new Run(suitePath, lua.asText("5.5"), true));
+        }
+
+        for (Run run : runs) {
+            Path suitePath = run.path();
             JsonNode suite = Json.MAPPER.readTree(Files.readString(suitePath));
-            String name = suite.get("suite").asText();
+            String name = suite.get("suite").asText() + (run.first() ? "" : "@" + run.lua());
             suites.add(name);
 
             if (skip == null) {
                 JsonNode context = suite.path("context");
                 host.create(name, new ContextOptions(context.path("int64").asBoolean(false), context.path("luau").asBoolean(false), context.path("allowBytecode").asBoolean(false),
                     context.path("instructionLimit").asLong(0), context.path("timeLimitMs").asInt(0),
-                    context.path("memoryLimit").asLong(0), "5.5".equals(context.path("lua").asText("5.2"))));
+                    context.path("memoryLimit").asLong(0), "5.2".equals(run.lua())));
                 for (Iterator<Map.Entry<String, JsonNode>> it = suite.path("modules").fields(); it.hasNext(); ) {
                     Map.Entry<String, JsonNode> m = it.next();
                     String source = Files.readString(suitePath.getParent().resolve(m.getValue().asText()));

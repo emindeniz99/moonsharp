@@ -17,9 +17,27 @@ namespace MoonSharp.Interpreter.Execution
 			m_Frames.Add(new BuildTimeScopeFrame(hasVarArgs));
 		}
 
+		// The block of a 'repeat' while its condition is parsed.
+		internal BuildTimeScopeBlock UntilBlock;
+
 		public void PushBlock()
 		{
 			m_Frames.Last().PushBlock();
+		}
+
+		/// <summary>
+		/// Pushes the block of a loop, which 'continue' ends an iteration of.
+		/// </summary>
+		public BuildTimeScopeBlock PushLoopBlock()
+		{
+			BuildTimeScopeBlock block = m_Frames.Last().PushBlock();
+			block.IsLoop = true;
+			return block;
+		}
+
+		public bool RegisterContinue(Tree.Token token)
+		{
+			return m_Frames.Last().RegisterContinue(token);
 		}
 
 		public RuntimeScopeBlock PopBlock()
@@ -44,7 +62,12 @@ namespace MoonSharp.Interpreter.Execution
 			SymbolRef local = m_Frames.Last().Find(name);
 
 			if (local != null)
+			{
+				if (UntilBlock != null)
+					UntilBlock.CheckContinue(local);
+
 				return local;
+			}
 
 			for (int i = m_Frames.Count - 2; i >= 0; i--)
 			{

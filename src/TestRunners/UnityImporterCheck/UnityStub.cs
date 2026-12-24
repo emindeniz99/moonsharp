@@ -35,8 +35,59 @@ namespace UnityEngine
 		}
 	}
 
+	public enum RuntimeInitializeLoadType
+	{
+		AfterSceneLoad,
+		BeforeSceneLoad,
+		AfterAssembliesLoaded,
+		BeforeSplashScreen,
+		SubsystemRegistration
+	}
+
+	[AttributeUsage(AttributeTargets.Method)]
+	public class RuntimeInitializeOnLoadMethodAttribute : Attribute
+	{
+		public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType loadType)
+		{
+			this.loadType = loadType;
+		}
+
+		public RuntimeInitializeLoadType loadType { get; }
+
+		/// <summary>Calls the methods of a load type, as Unity does when play mode starts.</summary>
+		public static int Run(System.Reflection.Assembly assembly, RuntimeInitializeLoadType loadType)
+		{
+			int count = 0;
+			const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+
+			foreach (Type type in assembly.GetTypes())
+			{
+				foreach (System.Reflection.MethodInfo method in type.GetMethods(all))
+				{
+					var attribute = (RuntimeInitializeOnLoadMethodAttribute)GetCustomAttribute(method, typeof(RuntimeInitializeOnLoadMethodAttribute));
+
+					if (attribute != null && attribute.loadType == loadType)
+					{
+						method.Invoke(null, null);
+						count++;
+					}
+				}
+			}
+
+			return count;
+		}
+	}
+
 	public static class Debug
 	{
+		/// <summary>The lines of the console.</summary>
+		public static readonly List<object> Logged = new List<object>();
+
+		public static void Log(object message)
+		{
+			Logged.Add(message);
+		}
+
 		public static void LogErrorFormat(string format, params object[] args)
 		{
 			Console.WriteLine("LogError: " + format, args);

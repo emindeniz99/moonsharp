@@ -70,6 +70,10 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public string DecoratedMessage { get; internal set; }
 
+		// Raised while a C# function runs, by what Lua calls from C without a position: luaG_runerror (a comparison
+		// in table.sort, a key that next does not find) or a C function that another one called.
+		internal bool NoLuaPosition;
+
 		// The error value when it is not a string, else null: the message is the value then.
 		internal DynValue ErrorObject;
 
@@ -113,7 +117,8 @@ namespace MoonSharp.Interpreter
 			if (this.DecoratedMessage == null) // "" is the message of error("", 2) in a function that C# called
 			{
 				// error with the level of a C# function: Lua adds no position.
-				if (DoNotDecorateMessage || (sref != null && sref.IsClrLocation && script.Options.UseLuaErrorLocations))
+				if (DoNotDecorateMessage || (script.Options.UseLuaErrorLocations && (NoLuaPosition || (sref != null
+					&& (sref.IsClrLocation || (sref.SourceIdx >= 0 && script.GetSourceCode(sref.SourceIdx).IsLibraryCode)))))) // -1: a dynamic expression
 				{
 					this.DecoratedMessage = this.Message;
 					return;

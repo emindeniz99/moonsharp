@@ -69,6 +69,24 @@ named `main` is no file to VS Code. Dispose the server when play mode ends (`OnD
 Domain Reload is turned off. On a phone, forward the port first, for example `adb forward tcp:41912 tcp:41912`. Nobody has
 run this in Unity yet.
 
+### Scripts with Luau's syntax
+
+When the host turns on [Luau's syntax](lua-differences.md#luaus-syntax-as-an-option), VS Code's Lua mode marks `+=`,
+`continue` and types as errors, and so does lua-language-server. Install an extension that knows the language `luau`, such
+as [Luau Language Server](https://marketplace.visualstudio.com/items?itemName=JohnnyMorganz.luau-lsp), and give the
+scripts that mode in `.vscode/settings.json`:
+
+```json
+{
+  "files.associations": { "**/scripts/**/*.lua": "luau" },
+  "luau-lsp.platform.type": "standard"
+}
+```
+
+Files that end in `.luau` have it already. Breakpoints work in both modes, with an extension built from this version. Watches
+and conditions can use the syntax too, for example `` `{x // 2}` ``. That extension's own check knows Luau's library, not the
+functions of your host. Nobody has run this in VS Code yet.
+
 ## Other clients
 
 Connect to the port with TCP and send `initialize`, then `attach` with `path` and `stopOnEntry` as
@@ -84,7 +102,9 @@ until then a script that sends it something, such as a log message, waits.
   moves to the next line that has some. One in a file that is not loaded yet waits for it. One on the
   line of a function stops at the first statement of each call, and where the function is created.
   A chunk loaded from bytecode can have breakpoints too, unless it was dumped without source locations.
-- Stops on errors: those that no `pcall`, `xpcall` or `coroutine.resume` catches, or all.
+- Stops on errors: those that no `pcall`, `xpcall` or `coroutine.resume` catches, or all. An exception that a C#
+  function throws, a `NullReferenceException` for example, is one that nothing in the script catches: the stop is at
+  the line that called the function, and the exception then goes on to the host.
 - Step over, into and out, also across coroutines; pause.
 - Locals, upvalues, globals and table fields, which can be changed while the script is stopped.
 
@@ -97,5 +117,4 @@ until then a script that sends it something, such as a log message, waits.
   `pcall(error, "x")`.
 - The client gets the first 10,000 characters of a value, 1,000 when it is a field of an opened table, and the first
   10,000 fields. `#t` and `t[15000]` in a watch still see all of it.
-- An exception of a C# function that is not a `ScriptRuntimeException` ends the script without a stop.
 - Source maps are not supported.

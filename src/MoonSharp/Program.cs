@@ -26,6 +26,13 @@ namespace MoonSharp
 
 			Script.DefaultOptions.ScriptLoader = new ReplInterpreterScriptLoader();
 
+			// For every script that the shell creates, those of its commands too.
+			if (args.Contains("--luau"))
+			{
+				Script.DefaultOptions.LuauFeatures = LuauFeatures.All;
+				args = args.Where(a => a != "--luau").ToArray();
+			}
+
 			Script script = new Script(CoreModules.Preset_Complete);
 
 			script.Globals["makestatic"] = (Func<string, DynValue>)(MakeStatic);
@@ -73,14 +80,14 @@ namespace MoonSharp
 				return false;
 			}
 
-			if (!interpreter.HasPendingCommand && s.StartsWith("!"))
-			{
-				ExecuteCommand(shellContext, s.Substring(1));
-				return true;
-			}
-
 			try
 			{
+				if (!interpreter.HasPendingCommand && s.StartsWith("!"))
+				{
+					ExecuteCommand(shellContext, s.Substring(1));
+					return true;
+				}
+
 				DynValue result = interpreter.Evaluate(s);
 
 				if (result != null && result.Type != DataType.Void)
@@ -112,13 +119,11 @@ namespace MoonSharp
 			if (args.Length == 0)
 				return false;
 
-			if (args.Length == 1 && args[0].Length > 0 && args[0][0] != '-')
+			if (args.Length == 1 && args[0].Length > 0 && args[0][0] != '-' && args[0] != "/?")
 			{
-				Script script = new Script();
-				script.DoFile(args[0]);
+				Run(() => new Script().DoFile(args[0]));
 			}
-
-			if (args[0] == "-H" || args[0] == "--help" || args[0] == "/?" || args[0] == "-?")
+			else if (args[0] == "-H" || args[0] == "--help" || args[0] == "/?" || args[0] == "-?")
 			{
 				ShowCmdLineHelpBig();
 			}
@@ -126,12 +131,11 @@ namespace MoonSharp
 			{
 				if (args.Length == 2)
 				{
-					ExecuteCommand(shellContext, args[1]);
+					Run(() => ExecuteCommand(shellContext, args[1]));
 				}
 				else
 				{
-					Console.WriteLine("Wrong syntax.");
-					ShowCmdLineHelp();
+					WrongSyntax();
 				}
 			}
 			else if (args[0] == "-W")
@@ -166,31 +170,55 @@ namespace MoonSharp
 
 				if (fail)
 				{
-					Console.WriteLine("Wrong syntax.");
-					ShowCmdLineHelp();
+					WrongSyntax();
 				}
 				else
 				{
 					HardWireCommand.Generate(useVb ? "vb" : "cs", dumpfile, destfile, internals, classname, namespacename);
 				}
 			}
+			else
+			{
+				WrongSyntax();
+			}
 
 			return true;
 		}
 
+		private static void WrongSyntax()
+		{
+			Console.WriteLine("Wrong syntax.");
+			ShowCmdLineHelp();
+			Environment.ExitCode = 1;
+		}
+
+		private static void Run(Action action)
+		{
+			try
+			{
+				action();
+			}
+			catch (Exception ex)
+			{
+				Console.Error.WriteLine("{0}", (ex as InterpreterException)?.DecoratedMessage ?? ex.Message);
+				Environment.ExitCode = 1;
+			}
+		}
+
 		private static void ShowCmdLineHelpBig()
 		{
-			Console.WriteLine("usage: moonsharp [-H | --help | -X \"command\" | -W <dumpfile> <destfile> [--internals] [--vb] [--class:<name>] [--namespace:<name>] | <script>]");
+			Console.WriteLine("usage: moonsharp [--luau] [-H | --help | -X \"command\" | -W <dumpfile> <destfile> [--internals] [--vb] [--class:<name>] [--namespace:<name>] | <script>]");
 			Console.WriteLine();
 			Console.WriteLine("-H : shows this help");
 			Console.WriteLine("-X : executes the specified command");
 			Console.WriteLine("-W : creates hardwire descriptors");
+			Console.WriteLine("--luau : accepts Luau's syntax (ScriptOptions.LuauFeatures), with any of the others");
 			Console.WriteLine();
 		}
 
 		private static void ShowCmdLineHelp()
 		{
-			Console.WriteLine("usage: moonsharp [-H | --help | -X \"command\" | -W <dumpfile> <destfile> [--internals] [--vb] | <script>]");
+			Console.WriteLine("usage: moonsharp [--luau] [-H | --help | -X \"command\" | -W <dumpfile> <destfile> [--internals] [--vb] | <script>]");
 		}
 
 		private static void ExecuteCommand(ShellContext shellContext, string cmdline)

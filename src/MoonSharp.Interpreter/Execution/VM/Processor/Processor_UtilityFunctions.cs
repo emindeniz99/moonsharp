@@ -75,7 +75,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				m_ValueStack.Push(m);
 				m_ValueStack.Push(op1);
-				return Internal_ExecCall(1, instructionPtr, metamethod: true);
+				m_ValueStack.Push(op1); // Lua passes the operand of a unary operator twice
+				return Internal_ExecCall(2, instructionPtr, metamethod: true);
 			}
 			else
 			{

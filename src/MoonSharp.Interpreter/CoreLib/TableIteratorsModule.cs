@@ -91,7 +91,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			int steps;
 
 			if (!table.Table.Next(index.ToLuaValue(), out key, out value, out steps))
-				throw new ScriptRuntimeException("invalid key to 'next'");
+				throw new ScriptRuntimeException("invalid key to 'next'").WithoutLuaPosition();
 
 			executionContext.LibraryWork(steps);
 			return key.Type == DataType.Nil ? DynValue.Nil : executionContext.Results(key, value);
@@ -105,7 +105,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue table = args.AsType(0, "!!next_i!!", DataType.Table);
 			DynValue index = args.AsType(1, "!!next_i!!", DataType.Number);
 
-			int idx = ((int)index.Number) + 1;
+			int idx = Interop.Converters.NumericConversions.TruncateToInt32(index.Number) + 1;
 			DynValue val = table.Table.Get(idx);
 			
 			if (val.Type != DataType.Nil)

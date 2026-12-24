@@ -33,6 +33,23 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// What a debugger gets for an exception that is not an <see cref="InterpreterException"/>.
+		/// </summary>
+		internal ScriptRuntimeException(Exception ex, string message)
+			: base(ex, message)
+		{
+		}
+
+		/// <summary>
+		/// Marks an error that Lua raises in a C function without a position (<see cref="InterpreterException.NoLuaPosition"/>).
+		/// </summary>
+		internal ScriptRuntimeException WithoutLuaPosition()
+		{
+			NoLuaPosition = true;
+			return this;
+		}
+
+		/// <summary>
 		/// An error whose value is not a string: error called with a table, nil, ...
 		/// </summary>
 		internal ScriptRuntimeException(DynValue errorValue)
@@ -333,6 +350,18 @@ namespace MoonSharp.Interpreter
 		public static ScriptRuntimeException TableIndexIsNaN()
 		{
 			return new ScriptRuntimeException("table index is NaN");
+		}
+
+		/// <summary>
+		/// Creates a ScriptRuntimeException with a predefined error message specifying that
+		/// something was written to a table that is read-only (<see cref="Table.ReadOnly"/>).
+		/// </summary>
+		/// <returns>
+		/// The exception to be raised.
+		/// </returns>
+		public static ScriptRuntimeException ReadOnlyTable()
+		{
+			return new ScriptRuntimeException("attempt to modify a read-only table");
 		}
 
 		/// <summary>

@@ -38,51 +38,85 @@ One commit each, in this order:
 
 Time per operation, the best round, and its ratio. Mono 6.8, 4 rounds. .NET 8, 6 rounds.
 
-| Operation | Mono ns | Mono | .NET 8 ns | .NET 8 |
-|---|---:|---:|---:|---:|
-| `empty_for` | 18.2 to 8.7 | 0.47 | 10.0 to 5.0 | 0.50 |
-| `add_mul_local` | 57.2 to 30.4 | 0.53 | 36.2 to 20.3 | 0.56 |
-| `compare_if` | 97.8 to 30.2 | 0.31 | 53.9 to 17.6 | 0.33 |
-| `and_or_not` | 97.7 to 37.5 | 0.38 | 61.6 to 30.3 | 0.49 |
-| `call_0` | 91.5 to 66.2 | 0.72 | 68.5 to 41.3 | 0.60 |
-| `call_2_ret1` | 170.4 to 93.2 | 0.55 | 126.6 to 68.8 | 0.54 |
-| `call_ret3` | 324.2 to 118.9 | 0.37 | 272.2 to 85.8 | 0.32 |
-| `fib18` | 1,292,389 to 717,935 | 0.56 | 911,043 to 534,564 | 0.59 |
-| `vararg_pass` | 315.8 to 234.0 | 0.74 | 242.3 to 173.3 | 0.71 |
-| `field_get` | 136.9 to 83.5 | 0.61 | 93.1 to 50.6 | 0.54 |
-| `field_set` | 128.4 to 49.3 | 0.38 | 82.8 to 28.4 | 0.34 |
-| `field_add` | 107.9 to 54.8 | 0.51 | 70.5 to 31.4 | 0.45 |
-| `global_rw` | 101.1 to 67.7 | 0.67 | 63.7 to 38.9 | 0.61 |
-| `upvalue_rw` | 62.9 to 38.9 | 0.62 | 38.8 to 26.3 | 0.68 |
-| `dyn_key_get` | 180.6 to 125.8 | 0.70 | 107.3 to 93.8 | 0.87 |
-| `array_read` | 103.7 to 62.0 | 0.60 | 68.0 to 49.1 | 0.72 |
-| `array_write` | 115.8 to 68.5 | 0.59 | 73.6 to 53.9 | 0.73 |
-| `method_get` | 205.5 to 121.7 | 0.59 | 151.4 to 87.0 | 0.57 |
-| `method_inherit` | 213.6 to 126.7 | 0.59 | 155.3 to 92.1 | 0.59 |
-| `new_xyz` | 329.4 to 279.8 | 0.85 | 343.5 to 333.0 | 0.97 |
-| `object_new` | 557.5 to 472.9 | 0.85 | 555.6 to 489.1 | 0.88 |
-| `ipairs100` | 17,896 to 3,931 | 0.22 | 11,888 to 2,870 | 0.24 |
-| `pairs20` | 4,837 to 1,926 | 0.40 | 3,288 to 1,367 | 0.42 |
-| `closure_iter` | 24,928 to 19,211 | 0.77 | 19,516 to 15,533 | 0.80 |
-| `meta_call` | 287.3 to 225.7 | 0.79 | 246.7 to 202.7 | 0.82 |
-| `pcall_ok` | 301.2 to 192.9 | 0.64 | 255.3 to 133.3 | 0.52 |
-| `pcall_err` | 5,527 to 2,203 | 0.40 | 14,092 to 2,729 | 0.19 |
-| `coro_switch` | 477.6 to 434.5 | 0.91 | 291.6 to 236.3 | 0.81 |
-| `concat2` | 169.5 to 143.6 | 0.85 | 76.9 to 62.3 | 0.81 |
-| `str_sub` | 238.2 to 204.1 | 0.86 | 135.5 to 97.8 | 0.72 |
-| `str_gsub` | 820.0 to 772.8 | 0.94 | 424.8 to 373.3 | 0.88 |
-| `str_format_s` | 742.6 to 729.1 | 0.98 | 270.8 to 244.6 | 0.90 |
-| `type_check` | 155.8 to 117.4 | 0.75 | 101.2 to 68.1 | 0.67 |
-| `tsort_cmp100` | 232,098 to 165,544 | 0.71 | 153,220 to 129,425 | 0.84 |
-| `game_entities` | 26,235 to 17,679 | 0.67 | 20,636 to 13,716 | 0.67 |
-| `game_vectors` | 2,210 to 1,716 | 0.78 | 1,541 to 1,149 | 0.74 |
-| `game_particles` | 24,510 to 11,561 | 0.47 | 20,026 to 9,745 | 0.49 |
-| `game_path` | 675,988 to 281,203 | 0.42 | 441,707 to 225,295 | 0.51 |
-| `game_events` | 2,192 to 1,479 | 0.67 | 1,547 to 949.3 | 0.61 |
-| `game_inventory` | 24,661 to 17,919 | 0.73 | 12,868 to 8,832 | 0.69 |
-| `game_results` | 952.0 to 437.6 | 0.46 | 678.5 to 284.3 | 0.42 |
-| `game_behaviour` | 1,984 to 1,171 | 0.59 | 1,352 to 767.8 | 0.57 |
-| `game_parse` | 6,055 to 5,521 | 0.91 | 3,526 to 3,136 | 0.89 |
+| Operation | Mono ns | Mono | .NET 8 ns | .NET 8 | IL2CPP ns | IL2CPP |
+|---|---:|---:|---:|---:|---:|---:|
+| `empty_for` | 18.2 to 8.7 | 0.47 | 10.0 to 5.0 | 0.50 | 7.2 to 5.5 | 0.77 |
+| `add_mul_local` | 57.2 to 30.4 | 0.53 | 36.2 to 20.3 | 0.56 | 31.4 to 20.0 | 0.64 |
+| `compare_if` | 97.8 to 30.2 | 0.31 | 53.9 to 17.6 | 0.33 | 50.7 to 35.0 | 0.69 |
+| `and_or_not` | 97.7 to 37.5 | 0.38 | 61.6 to 30.3 | 0.49 | 66.3 to 26.8 | 0.40 |
+| `call_0` | 91.5 to 66.2 | 0.72 | 68.5 to 41.3 | 0.60 | 52.6 to 43.9 | 0.84 |
+| `call_2_ret1` | 170.4 to 93.2 | 0.55 | 126.6 to 68.8 | 0.54 | 103.5 to 62.4 | 0.60 |
+| `call_ret3` | 324.2 to 118.9 | 0.37 | 272.2 to 85.8 | 0.32 | 368.3 to 73.5 | 0.20 |
+| `fib18` | 1,292,389 to 717,935 | 0.56 | 911,043 to 534,564 | 0.59 | 810,363 to 521,769 | 0.64 |
+| `vararg_pass` | 315.8 to 234.0 | 0.74 | 242.3 to 173.3 | 0.71 | 191.5 to 154.7 | 0.81 |
+| `field_get` | 136.9 to 83.5 | 0.61 | 93.1 to 50.6 | 0.54 | 77.0 to 54.5 | 0.71 |
+| `field_set` | 128.4 to 49.3 | 0.38 | 82.8 to 28.4 | 0.34 | 67.5 to 33.7 | 0.50 |
+| `field_add` | 107.9 to 54.8 | 0.51 | 70.5 to 31.4 | 0.45 | 56.2 to 36.0 | 0.64 |
+| `global_rw` | 101.1 to 67.7 | 0.67 | 63.7 to 38.9 | 0.61 | 58.6 to 45.4 | 0.77 |
+| `upvalue_rw` | 62.9 to 38.9 | 0.62 | 38.8 to 26.3 | 0.68 | 34.9 to 25.4 | 0.73 |
+| `dyn_key_get` | 180.6 to 125.8 | 0.70 | 107.3 to 93.8 | 0.87 | 128.7 to 105.1 | 0.82 |
+| `array_read` | 103.7 to 62.0 | 0.60 | 68.0 to 49.1 | 0.72 | 62.2 to 42.9 | 0.69 |
+| `array_write` | 115.8 to 68.5 | 0.59 | 73.6 to 53.9 | 0.73 | 66.7 to 47.3 | 0.71 |
+| `method_get` | 205.5 to 121.7 | 0.59 | 151.4 to 87.0 | 0.57 | 121.9 to 85.0 | 0.70 |
+| `method_inherit` | 213.6 to 126.7 | 0.59 | 155.3 to 92.1 | 0.59 | 128.2 to 90.1 | 0.70 |
+| `new_xyz` | 329.4 to 279.8 | 0.85 | 343.5 to 333.0 | 0.97 | 347.5 to 343.1 | 0.99 |
+| `object_new` | 557.5 to 472.9 | 0.85 | 555.6 to 489.1 | 0.88 | 593.5 to 547.7 | 0.92 |
+| `ipairs100` | 17,896 to 3,931 | 0.22 | 11,888 to 2,870 | 0.24 | 11,831 to 2,864 | 0.24 |
+| `pairs20` | 4,837 to 1,926 | 0.40 | 3,288 to 1,367 | 0.42 | 3,331 to 1,191 | 0.36 |
+| `closure_iter` | 24,928 to 19,211 | 0.77 | 19,516 to 15,533 | 0.80 | 17,700 to 14,589 | 0.82 |
+| `meta_call` | 287.3 to 225.7 | 0.79 | 246.7 to 202.7 | 0.82 | 253.6 to 212.0 | 0.84 |
+| `pcall_ok` | 301.2 to 192.9 | 0.64 | 255.3 to 133.3 | 0.52 | 323.4 to 143.8 | 0.44 |
+| `pcall_err` | 5,527 to 2,203 | 0.40 | 14,092 to 2,729 | 0.19 | 9,487 to 2,613 | 0.28 |
+| `coro_switch` | 477.6 to 434.5 | 0.91 | 291.6 to 236.3 | 0.81 | 335.6 to 320.2 | 0.95 |
+| `concat2` | 169.5 to 143.6 | 0.85 | 76.9 to 62.3 | 0.81 | 78.4 to 73.9 | 0.94 |
+| `str_sub` | 238.2 to 204.1 | 0.86 | 135.5 to 97.8 | 0.72 | 145.9 to 131.5 | 0.90 |
+| `str_gsub` | 820.0 to 772.8 | 0.94 | 424.8 to 373.3 | 0.88 | 696.7 to 681.3 | 0.98 |
+| `str_format_s` | 742.6 to 729.1 | 0.98 | 270.8 to 244.6 | 0.90 | 468.8 to 468.6 | 1.00 |
+| `type_check` | 155.8 to 117.4 | 0.75 | 101.2 to 68.1 | 0.67 | 115.6 to 97.0 | 0.84 |
+| `tsort_cmp100` | 232,098 to 165,544 | 0.71 | 153,220 to 129,425 | 0.84 | 165,245 to 136,346 | 0.83 |
+| `game_entities` | 26,235 to 17,679 | 0.67 | 20,636 to 13,716 | 0.67 | 15,957 to 11,540 | 0.72 |
+| `game_vectors` | 2,210 to 1,716 | 0.78 | 1,541 to 1,149 | 0.74 | 1,887 to 1,613 | 0.85 |
+| `game_particles` | 24,510 to 11,561 | 0.47 | 20,026 to 9,745 | 0.49 | 15,774 to 7,773 | 0.49 |
+| `game_path` | 675,988 to 281,203 | 0.42 | 441,707 to 225,295 | 0.51 | 454,119 to 213,178 | 0.47 |
+| `game_events` | 2,192 to 1,479 | 0.67 | 1,547 to 949.3 | 0.61 | 1,403 to 983.5 | 0.70 |
+| `game_inventory` | 24,661 to 17,919 | 0.73 | 12,868 to 8,832 | 0.69 | 21,186 to 16,965 | 0.80 |
+| `game_results` | 952.0 to 437.6 | 0.46 | 678.5 to 284.3 | 0.42 | 812.7 to 308.9 | 0.38 |
+| `game_behaviour` | 1,984 to 1,171 | 0.59 | 1,352 to 767.8 | 0.57 | 1,282 to 813.4 | 0.63 |
+| `game_parse` | 6,055 to 5,521 | 0.91 | 3,526 to 3,136 | 0.89 | 5,194 to 4,924 | 0.95 |
+
+## IL2CPP
+
+Measured afterwards, `next` at `10ec04e` against `bb3eb9b`, the merge before it, with Unity 6000.0.85f1's il2cpp and
+libil2cpp in a Release build for Linux x64, without the engine
+([2026-12-23-il2cpp-without-unity.md](2026-12-23-il2cpp-without-unity.md)). The columns above are the best of 48 runs of
+each build, in alternating processes on a machine without other jobs. Two halves of the runs of one build differ by 0.1%
+on average.
+
+**The gain holds, a little smaller: 0.78 of the time over the 91 loops, 0.64 over the nine game programs.** A caught
+error costs 2.6 µs instead of 9.5, a call with three results 74 ns instead of 368.
+
+- **The loop without a `try` block and the big `switch` do no harm.** The loop is 8,044 bytes of machine code after 14,147
+  with one jump table for all instructions. The instruction pointer, the code array and the current instruction are in
+  registers.
+- **Three loops were slower** in the best and the middle round: `str_upper` 4%, `str_format_d` 5% and `tinsert_front` 5%.
+  Callgrind counts fewer instructions for the last two. It counts 6% more for `str_upper` in one run and 0.7% fewer in a
+  shorter one: such counts depend on the garbage collections that fall into them. The cause of the lost time was not
+  found.
+- **More stack.** 200 nested calls through C# take up to 637 KB of stack instead of 605, because the loop is two C++
+  functions now:
+
+| A Lua function that calls itself through | Before | After |
+|---|---:|---:|
+| a C# delegate with a delegate parameter | 605 KB | 637 KB |
+| `string.gsub` | 518 KB | 549 KB |
+| `table.sort` | 518 KB | 545 KB |
+| a method of a registered class | 422 KB | 454 KB |
+| `coroutine.wrap` | 342 KB | 366 KB |
+| `ScriptExecutionContext.Call` | 294 KB | 322 KB |
+| `pcall(string.gsub, ...)`, two levels each | 298 KB | 302 KB |
+
+`pcall(f)` and metamethods written in Lua do not nest in C#. The program without recursion needs 87 to 111 KB of that, and
+the search is exact to 4 KB. A thread of 1 MB is enough, one of 512 KB is not.
 
 ## Allocations
 
@@ -213,5 +247,4 @@ from is filled during the load now, not at the first call.
 Intel Xeon 2.10 GHz, 4 cores shared with other jobs, Linux x64. Old and new builds alternate, and other jobs waited
 during these runs. Instructions come from callgrind.
 
-**Not run: Unity's Mono, IL2CPP, ARM.** Less struct copying and fewer dispatches should help IL2CPP as well, but
-nobody has measured it.
+**Not run: Unity's Mono, ARM.**

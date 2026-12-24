@@ -966,6 +966,116 @@ coroutine true yafter".Replace("\r", ""), res.String);
 			Assert.Throws<ScriptRuntimeException>(() => S.Globals.Get("error").Callback.Invoke(S.CreateDynamicExecutionContext(), new DynValue[] { DynValue.NewString("m") }));
 		}
 
+		[Test]
+		public void PCall_RecursionThroughProtectedCallsEnds()
+		{
+			// Every pcall catches the error of the next one, so without a limit of its own the recursion went on
+			// to the end of the stack, 65,000 frames, and each level then copied a longer result or call stack.
+			foreach (string f in new[]
+			{
+				"return pcall(f)",
+				"local a, b = pcall(f) return a, b",
+				"pcall(f) error('e')",
+				"return xpcall(f, function(m) return m end)",
+				"return xpcall(f, debug.traceback)",
+				"return pcall(pcall, f)",
+				"return pcall(setmetatable({}, { __call = f }))",
+				"return pcall(string.gsub, 'a', 'a', f)",
+				"return pcall(coroutine.wrap(f))",
+				"return coroutine.wrap(f)()",
+				"return coroutine.resume(coroutine.create(f))",
+				"return pcall(tostring, setmetatable({}, { __tostring = f }))",
+			})
+			{
+				var script = new Script(CoreModules.Preset_Complete);
+				script.Options.InterruptHandler = executed => executed > 3000000;
+				DynValue calls = script.DoString("local n = 0 local function f() n = n + 1 " + f + " end pcall(f) return n");
+				Assert.IsTrue(calls.Number > 20 && calls.Number < 1000, f + ": " + calls.Number);
+			}
+
+			// The handler runs in a C# frame of its own with 200 levels of its own.
+			Assert.IsTrue(new Script(CoreModules.Preset_Complete).DoString("local n = 0 local function f() n = n + 1 return xpcall(f, f) end f() return n").Number <= 200 * 200);
+		}
+
+		[Test]
+		public void PCall_TooDeepIsAnErrorOfTheInnermostPCall()
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			script.Options.UseLuaErrorLocations = true;
+
+			// Lua 5.2.4 gives the same with 199 and 198: lua.c itself takes two of the levels.
+			Assert.AreEqual("201 true false C stack overflow 200", script.DoString(@"
+				local n = 0
+				local function f() n = n + 1 return pcall(f) end
+				local r = table.pack(f())
+				return table.concat({ r.n, tostring(r[1]), tostring(r[r.n - 1]), r[r.n], n }, ' ')").String);
+			Assert.AreEqual("201 true false <C stack overflow> 200", script.DoString(@"
+				local n = 0
+				local function f() n = n + 1 return xpcall(f, function(m) return '<' .. m .. '>' end) end
+				local r = table.pack(f())
+				return table.concat({ r.n, tostring(r[1]), tostring(r[r.n - 1]), r[r.n], n }, ' ')").String);
+			Assert.AreEqual("done", script.DoString(@"
+				local function f(n) if n == 0 then return 'done' end return select(2, pcall(f, n - 1)) end
+				return f(190)").String);
+		}
+
+		[Test]
+		public void DoFileAndRequire_RecursionThroughThemEnds()
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			script.Options.ScriptLoader = new MoonSharp.Interpreter.Loaders.UnityAssetsScriptLoader(new Dictionary<string, string>
+			{
+				// The tail call kept the stack from growing, and each round left its source in memory.
+				{ "self", "n = n + 1 return dofile('self')" },
+				{ "deep", "n = n + 1 local r = dofile('deep') return r" },
+				{ "a", "n = n + 1 return require('b')" },
+				{ "b", "n = n + 1 return { require('a') }" },
+				{ "down", "n = n - 1 return n > 0 and dofile('down') or 'done'" },
+			});
+			script.Options.InterruptHandler = executed => executed > 1000000;
+
+			foreach (string call in new[] { "dofile, 'self'", "dofile, 'deep'", "require, 'a'" })
+			{
+				DynValue r = script.DoString("n = 0 local ok, message = pcall(" + call + ") return ok, message, n");
+				Assert.IsFalse(r.Tuple[0].Boolean, call);
+				StringAssert.EndsWith("C stack overflow", r.Tuple[1].String, call);
+				Assert.IsTrue(r.Tuple[2].Number > 150 && r.Tuple[2].Number <= 200, call + ": " + r.Tuple[2].Number);
+			}
+
+			Assert.AreEqual("done", script.DoString("n = 150 return dofile('down')").String);
+		}
+
+		// debug.debug reads until the end of the input or "cont". Unity has no console: its input is null at once,
+		// and debug.debug asked for it forever. An interrupt must end it too, not be printed as an error.
+		[Test]
+		public void DebugDebug_EndsWithTheInputWithContAndWithAnInterrupt()
+		{
+			Assert.AreEqual("x = 1|done", DebugConsole("x = 1", "print('x = ' .. x)"));
+			Assert.AreEqual("stdin:1: oops|2|done", DebugConsole("error('oops')", "= 1 +", "1", "cont", "print('not read')"));
+
+			var script = new Script(CoreModules.Preset_Complete);
+			bool stop = false;
+			script.Options.InterruptHandler = executed => stop;
+			script.Options.DebugInput = prompt => { Assert.IsFalse(stop, "asked again after the interrupt"); stop = true; return "while true do end"; };
+			Assert.Throws<ScriptInterruptedException>(() => script.DoString("debug.debug()"));
+		}
+
+		private static string DebugConsole(params string[] lines)
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			var printed = new List<string>();
+			int next = 0;
+			script.Options.UseLuaErrorLocations = true;
+			script.Options.DebugPrint = printed.Add;
+			script.Options.DebugInput = prompt =>
+			{
+				Assert.IsTrue(next <= lines.Length, "asked again after the end of the input");
+				return next++ < lines.Length ? lines[next - 1] : null;
+			};
+			script.DoString("debug.debug() print('done')");
+			return string.Join("|", printed.ToArray());
+		}
+
 		private static void AssertOriginalExceptionFrame(Exception exception, Type declaringType)
 		{
 			var frames = new StackTrace(exception).GetFrames();

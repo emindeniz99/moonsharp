@@ -117,7 +117,8 @@ the interpreter alone). An operation that goes over a string once, such as
 instruction limit alone does not stop such a call. The time limit also stops the
 conversion of a result to JSON. It does not stop the compiler while it reads the
 source that `load`, `run` or `validate` brings, whose time grows with the length
-of the source. Memory is not limited. A function that builds one long text, such
+of the source. The contract has no memory limit yet; a .NET or Unity host that uses
+`Script` itself can set one ([Memory limit](#memory-limit)). A function that builds one long text, such
 as `string.rep`, raises "not enough memory" when there is none, which `pcall`
 catches; other allocations that fail end the call with a `host` error.
 
@@ -152,7 +153,8 @@ in Lua 5.2. The `limits` suite in the corpus checks both on every host.
 
 Lua tables with keys 1..n and nothing else become arrays. An empty table becomes
 `{}`. Return `json.emptyarray()` (built into MoonSharp) for `[]`. Fields set to
-nil do not count, so a table emptied with `table.remove` is still an array.
+nil do not count, so a table emptied with `table.remove` is still an array. A table with both
+`1` and `"1"` as keys is an `output` error, because an object would have the same key twice.
 
 A string with an unpaired surrogate (half of a character outside the BMP, as
 `('👋'):sub(1, 1)` gives) is an `output` error. UTF-8 cannot encode it, and
@@ -537,6 +539,125 @@ equivalent: creating the `io` module opens stdin, which throws
 `PlatformNotSupportedException` on WebAssembly. One module set everywhere keeps
 a script from passing on the server and failing in the browser. A .NET host can
 still pass `CoreModules.Preset_Complete` to the `ScriptHost` constructor.
+
+## Read-only libraries
+
+A script can replace `string.format` for every script that runs after it in the
+same `Script`. A .NET or Unity host prevents that with one call:
+
+```csharp
+var script = new Script(CoreModules.Preset_SoftSandbox);
+script.Globals["game"] = gameApi;      // a Table with the host's functions
+script.MakeLibrariesReadOnly();        // after the host has set up its globals
+
+script.DoString("string.format = nil");  // error: attempt to modify a read-only table
+```
+
+`MakeLibrariesReadOnly` sets `Table.ReadOnly` on every table that a global
+holds (`string`, `math`, `game` above), on their metatables and on the
+metatable of strings, so `getmetatable("").__index` is protected too. It is
+Luau's `luaL_sandbox` for these tables. A host can set the property on any
+other table.
+
+Every write to a read-only table raises the error, and `pcall` catches it: an
+assignment, `rawset`, `table.insert`, `table.remove`, `table.sort`,
+`setmetatable`. Writes from C# (`Set`, the indexers, `Remove`, `Clear`,
+`MetaTable`) raise the same `ScriptRuntimeException`, because C# functions that
+a script calls write through them. The host sets `ReadOnly` to false, writes,
+and sets it back; a script has no way to do that. What stays writable:
+
+- The tables inside a read-only table. `package.loaded` and `package.preload`
+  are two of them, since `require` writes there.
+- `script.Globals`, so that scripts can define global functions. A script can
+  therefore still give the global `string` or `print` another value, and the
+  next script that uses the same globals sees it.
+
+To protect the names as well, make `Globals` read-only and give each chunk a
+globals table of its own that falls back to it (Luau's `luaL_sandboxthread`):
+
+```csharp
+script.MakeLibrariesReadOnly();
+script.Globals.ReadOnly = true;
+
+Table NewGlobals()
+{
+    var meta = new Table(script);
+    meta["__index"] = script.Globals;
+    var globals = new Table(script) { MetaTable = meta };
+    globals["_G"] = globals;
+    return globals;
+}
+
+script.DoString(code, NewGlobals());
+```
+
+`load` compiles a chunk for `script.Globals`, not for the globals of its
+caller. With `CoreModules.LoadMethods`, which the sandbox presets leave out, set
+`globals["load"] = script.Globals["loadsafe"]`, which uses the caller's.
+
+Do not give untrusted scripts the `debug` module: `debug.setupvalue` and
+`debug.getregistry` change state that no read-only table protects.
+
+When they have `load`, also set `script.Options.BinaryChunks` to
+`BinaryChunks.FromScriptLoader` or `Refused`: MoonSharp does not check the code
+of a dump, and one that a script changed can end the process.
+
+## Memory limit
+
+`Script.MemoryLimit` bounds the memory that the values of one script take, in
+bytes. It is off (0) by default.
+
+```csharp
+var script = new Script(CoreModules.Preset_SoftSandbox);
+script.MemoryLimit = 64 * 1024 * 1024;
+script.Options.InterruptHandler = instructions => instructions >= 10_000_000;
+
+try { script.DoString(code); }
+catch (ScriptRuntimeException e) { Log(e.DecoratedMessage); }  // rules:(12,4-20): not enough memory
+
+long now = script.MeasureMemory();     // what it holds, for choosing a limit
+```
+
+A script that needs more gets the error "not enough memory" where it allocates,
+as in Lua. `pcall` catches it, so set an instruction or time limit too: it stops
+a script that catches the error and tries again.
+
+**What counts.** Tables, strings, functions, coroutines and their stacks, and
+compiled code, by their size on 64-bit .NET. These sizes are constants, so a
+script counts almost the same on every runtime. Memory that the script no longer
+refers to does not count. When a script has allocated as
+much as its limit leaves, MoonSharp walks over everything the script can reach,
+adds it up, and lets the script go on if that fits. A long-running script that
+only makes garbage is never stopped.
+
+**What it costs.** Without a limit, 2 to 4% more instructions for a new small
+table or a short `..`, 1 to 3% for a new function and for library functions that
+make a string or move elements (`string.sub`, `table.concat`, `table.sort`), and
+at most 1.2% for calls, reads, writes and arithmetic. With one, the walk as
+well: 0.1 to 1 ms per MB that the script holds on .NET 8, up to 2 ms on Mono
+(desktop, not measured on a phone), in one piece, each time the script has
+allocated the rest of its limit. A game loop needed 0 to 2% more time while it
+held up to half of its limit; a loop that does nothing but make tables needed 10
+to 30% more at a quarter. So set the limit to at least four times what the
+script normally holds (`MeasureMemory`). The measurements are in
+[research/2026-12-23-memory-limit.md](research/2026-12-23-memory-limit.md).
+
+**What it misses:**
+
+- C# objects behind userdata, and script values that only C# code refers to.
+- Memory that is used only while a function runs: the compiler's syntax trees, a
+  text that `string.gsub` builds next to its result. A script can use a few times
+  its limit for that moment.
+- Between two walks a script close to its limit can go up to a quarter over it.
+- Garbage: the .NET heap holds it until the collector runs.
+
+So the limit does not replace a cap on the process. It says which script used the
+memory and stops that one.
+
+A script that is over its limit cannot run new code that allocates. To go on with
+the same `Script`, clear the globals that hold the memory from C#, or raise the
+limit. Every chunk that a script compiles counts for good, since a `Script` keeps
+it.
 
 ## Reloading scripts
 

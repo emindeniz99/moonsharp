@@ -68,6 +68,7 @@ chat or a pull request.
 | Java in-process (hostfxr or NativeAOT) | Supported option, Linux x64, with per-call limits and a capped .NET heap: fixtures pass with CoreCLR and NativeAOT, and recursion through callbacks and endless loops come back as errors instead of ending or holding the JVM. The worker stays the default ([hosting.md](hosting.md), "Java: in process"). |
 | NativeAOT (.NET 8), as a stand-in for IL2CPP | The unit suite runs in CI (`nativeaot-unit` in `ci.yml`): all tests pass, none on the known-failures list. How well it predicts IL2CPP is unmeasured ([hosting.md](hosting.md), "The unit suite under NativeAOT"). |
 | Unity 2021.3 / 2022.3 / 6 LTS, Mono and IL2CPP | **Not run in an editor or a player yet.** `.github/workflows/unity.yml` does that on 2021.3.45f2, 2022.3.62f3 and 6000.0.85f1 once the licence secrets exist. Without the engine, on Linux x64: the suite runs as IL2CPP code built with Unity's own linker, il2cpp and libil2cpp of 2021.3.45f2 (1317 passed, 3 failed) and 6000.0.85f1 (1353 passed, 3 failed); the failures come from the runtime or the test ([note](research/2026-12-23-il2cpp-without-unity.md)). |
+| Unity 7 (CoreCLR editor and desktop players, .NET 10, C# 14) | **Not run in an editor.** Code reload, play mode without a reset of static fields and C# 14 are checked on plain .NET 10 in CI ([unity7.md](unity7.md)). |
 
 What Unity 2021.3 support means for the code:
 
@@ -165,6 +166,8 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an 
 | branch `fix/unity-package` | The Unity package checked with Unity's own compiler, linker and il2cpp ([research/2026-12-23-il2cpp-without-unity.md](research/2026-12-23-il2cpp-without-unity.md)) and fixed: the default script loader found nothing in IL2CPP players; the packages' `link.xml` was never read, so Medium and High stripping removed the standard library; `array:Set` ended the player; odd numbers above 2^52 reached `long` parameters as the number next to them; events failed at High. The README installs this fork from a tarball. Not run in Unity. |
 | branch `perf/vm-instructions` | Fewer and shorter instructions, in [research/2026-12-24-vm-instructions.md](research/2026-12-24-vm-instructions.md): the loop outside its try block, script errors without a C# exception, arguments in place, fused conditions, table accesses and `pairs` steps, several results without a tuple, constructors that size their table. Dump format 0x156, with the original instructions only, so later fusions need no new one. 91 small loops need 0.71 of the time on Mono and 0.70 on .NET 8, nine game-style programs 0.61 on both. |
 | branch `perf/load-and-results` | Three costs, in [research/2026-12-24-load-and-results.md](research/2026-12-24-load-and-results.md): on Mono, `load` probes the stack once instead of at every fourth level of syntax (a 5 KB source: 0.65 of the instructions); a constructor field whose value is a local or a constant is one instruction (`{ x = i, y = i, z = i }`: 0.73 on Mono, 0.67 on .NET 8); library functions with several results write them to the value stack (128 to 280 bytes less per call). |
+| branch `fix/unity7-coreclr` | What Unity 7 (CoreCLR, .NET 10, C# 14) changes for the library, checked on plain .NET 10 ([unity7.md](unity7.md)): the registries let go of types whose `AssemblyLoadContext` unloads, `UnityAssetsScriptLoader` reads again in every play session, and numbers past the integer range give one result on every runtime (.NET 9 and later saturate the cast). `src/TestRunners/CoreClrReloadCheck` reloads the library and a game compiled as C# 14, and CI runs it and the embedded suite on the .NET 10 runtime. Not run in an editor. |
+| branch `feat/luau-syntax` | Luau's syntax behind `ScriptOptions.LuauFeatures`, off by default, ported from the original project's `luau` branch: compound assignment, `continue`, string interpolation, if expressions, `//`, binary literals, digit separators and ignored type annotations ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)). Two opcodes (`ToStr`, `FloorDiv`); dumps without them keep their format. Off: 2,528 loads give the same dumps or errors as before, and the 91 loops of [VmLoops](../src/DevTools/Research/VmLoops/README.md) run 0.9997 (Mono) and 0.9991 (.NET 8) of the instructions; `load` of a small script runs 1.006 and 1.012. On: 6,000 random programs print the same as `luau`. `MoonSharp.Interpreter.dll` (netstandard2.0 Release) 533,504 to 544,768 bytes. |
 
 ## In progress
 
@@ -223,6 +226,8 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 
 ## Next: correctness and diagnostics
 
+- **Open bugs from the independent review** ([research/2026-12-24-independent-review.md](research/2026-12-24-independent-review.md), each with a program, the cause and the smallest fix; none is fixed yet). B1: a function of one `Script` called in another runs the other script's code. B2: a refused `coroutine.resume` marks a running coroutine dead. B3: `pcall` misses a tail call request to a value that cannot be called. B4: a forced yield reaches Lua as a value. B5: the two-thread guard is off after a nested call, and a refused entry leaks a native nesting level. B6: `os.time(table)` ignores the time zone. B7: a stale overload after an extension type is registered late. B8: a Lua `xpcall` handler does not run on stack overflow. B9 to B15: `\z`, `math.ldexp`, the count of `string.gsub`, files, arrays of rank 2, `char` parameters and smaller ones. Its design section also lists test gaps (no run with fusion off, no fuzzer in CI) and stale lines of this roadmap.
+
 - Lua 5.2 conformance, from [research/lua52-conformance.md](research/lua52-conformance.md) (entry numbers there; `fix/lua52-batch1` fixed 1-4, 8, 9, 20-22, 24-26, 30, 31, 35 and part of 27, `fix/stdlib-compat` 10 and 29, `fix/lua52-conformance-batch` one part each of 19 and 27, `fix/lua52-conformance-batch-2` the numbers of 2^31 or more of 27, the nil handler of 11 and `loadfile`'s `env` of 30, `fix/xpcall-handler-error` the handler of 11 that raises an error, `fix/lua52-conformance-batch-3` 16, 17, 19, the rest of 30 and 31, part of 6 and 13, `fix/error-objects` 7 and the rest of 11):
   - `perf/table-layout` fixed the last host crash, `table.unpack({}, 2)` (15; `KnownCrashes` is empty), and `table.remove`/`table.insert` positions (14, 16). `fix/error-objects` did `error` with any value (7) and the rest of `xpcall` (11). An `xpcall` handler that raises an error gives "error in error handling" since `fix/xpcall-handler-error`, and a nil handler since `fix/lua52-conformance-batch-2` (11).
   - Left of the messages (13): a function that `pcall` calls itself is `'rep'`, not `'string.rep'`; errors that Lua raises inside a C function without a position have one here (`next` with an invalid key, a comparison in `table.sort`); `require` does not put "error loading module" in front of a compile error; `error("x", 2)` below a tail call names the function that made the tail call, whose frame the VM keeps. A message handler in Lua does not run for a stack overflow ("error in error handling"), where Lua runs it.
@@ -236,7 +241,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   - A cyclic `require` reports its "stack overflow" at the module's first statement or, depending on which stack fills first, inside `require`'s own Lua code (`libfunc_require:(7,1-30)`); Lua 5.2 reports "C stack overflow" at the `require` call. Counting `require` against the 200-level limit would match it.
 - From `fix/hostile-scripts` ([research/2026-12-23-hostile-scripts.md](research/2026-12-23-hostile-scripts.md)):
   - A damaged dump can still end the process. `ScriptOptions.BinaryChunks` lets a host refuse the dumps of its scripts, and `ScriptHost` does (`fix/binary-chunks`); a verifier would let scripts load their own again.
-  - On IL2CPP only the count of 200 levels protects a small stack. The 200 need up to 601 KB on Linux x64 ([measured](research/2026-12-23-il2cpp-without-unity.md#native-stack)), so a thread of 512 KB is too small. Lower the count there, or document the thread size a host needs. ARM64 is not measured.
+  - On IL2CPP only the count of 200 levels protects a small stack. The 200 need up to 637 KB on Linux x64 ([measured](research/2026-12-24-vm-instructions.md#il2cpp)), so a thread of 512 KB is too small. Lower the count there, or document the thread size a host needs. ARM64 is not measured.
 - From `fix/clr-interop-hunt` ([research/2026-12-23-clr-interop-hunt.md](research/2026-12-23-clr-interop-hunt.md)):
   - Owner decisions: `params` overloads against overloads that drop arguments, and equal scores (`F(object)` or `F(string)`).
   - Owner decision: whether a registered interface shows the members of the interfaces it extends. `feat/base-interface-members` has it ready; it would show scripts more than before.
@@ -246,6 +251,8 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   - `tostring` writes shortest round-trip digits where Lua 5.2 writes `%.14g`. Decided 2026-12-22: the digits stay, as Lua 5.5 and Luau print enough digits to read back too, and `string.char` keeps taking code points above 255.
 
 ## Later, and ideas
+
+- Luau's syntax: the hosting contract, the browser and the Java client have no way to turn it on; `for k, v in t do` over a table gives the values, an old extension of MoonSharp, where Luau gives keys and values, and `__iter` is ignored; an error in `a.b.c(if x then 1 else 2)` does not name `c`, since the search for the name stops at a branch.
 
 - Pattern follow-ups: a `gsub` whose function is a C# function, or takes more than four captures, still builds a `DynValue[]` and a `DynValue` per capture for each call of it.
 
@@ -290,7 +297,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   - Event handlers (`obj.Event.add(f)`) still go through `EventMemberDescriptor`'s own subscription list, not `Closure.ToDelegate`.
   - IL2CPP: the delegate factories and typed calls are proven on NativeAOT only; the Unity matrix will show whether IL2CPP needs the factories on 2022.3+ (full generic sharing).
 - The Teal vs TypeScriptToLua trial from the decisions table.
-- Debugger follow-ups ([debugging.md](debugging.md), "Limits"): source maps (upstream #244); a stop on exceptions of C# functions; parameters in the order they are declared; the frames below a coroutine in its call stack; watches that call functions and read members of C# objects.
+- Debugger follow-ups ([debugging.md](debugging.md), "Limits"): source maps (upstream #244); parameters in the order they are declared; the frames below a coroutine in its call stack; watches that call functions and read members of C# objects.
 - The debugger package's `link.xml` (`preserve="all"`) keeps the debug server in every IL2CPP player of a project that has the package, also when no code uses it (75 KB of IL). `ignoreIfUnreferenced="1"` changes nothing, because Unity makes every assembly of the project a root (measured with the linker of Unity 2021.3.45f2, `src/DevTools/Research/UnityLocal/unity-link.sh`). At Medium and High without it, an unused server is removed and a used one loses the properties of its messages. An entry per message type that applies only when the type is used would give both.
 - Save and restore a `Script`'s state.
 - A built-in integer subtype, if the struct-value step makes it cheap (see decisions).
@@ -319,12 +326,11 @@ what is left and what "done" means.
    later scripts.
    - In place: `CoreModules` presets choose the modules; time and instruction limits on every host;
      the 200-level guard against C-stack recursion.
-   - Left: the standard library tables are writable, so one chunk can replace `string.format` for every
-     later chunk of the same `Script`. Luau makes its built-in tables read-only for this reason [S];
-     a read-only flag on `Table`, set on the library tables, would do it here. There is no memory
-     limit per context: .NET cannot measure one object graph, so a budget would count what the
-     interpreter allocates (strings, tables, closures, coroutines) where it allocates it. Measure the
-     counting cost; the paths that allocate nothing today must stay at 0 B.
+     Read-only tables (`Table.ReadOnly`, `Script.MakeLibrariesReadOnly()`) and a memory limit per `Script`
+     (`Script.MemoryLimit`; [research/2026-12-23-memory-limit.md](research/2026-12-23-memory-limit.md)), both
+     `feat/script-sandbox` and both off by default.
+   - Left: the hosting contract has no option for either, so the CLI worker, the browser and the Java hosts
+     cannot use them. The cost of a memory measurement on a phone (IL2CPP) is not measured [U].
    - Done when: a suite of hostile scripts (replace library functions, grow a table forever, build a
      huge string, recurse deeply, loop forever) ends each with a catchable error and leaves the host and
      its other contexts working, on every host.
@@ -372,9 +378,12 @@ what is left and what "done" means.
   4. The job is expected to be red in the test steps: on the spike, `ProcessorLoop_DebuggerAttachedMidRunStopsAtTheNextInstruction` fails on .NET too (a known gap of the prototype, [register-vm-spike.md](research/register-vm-spike.md#correctness)). The benchmark and size steps run anyway; they fail only on a wrong check value or a missing result.
   5. Record the numbers in [register-vm-spike.md](research/register-vm-spike.md#how-to-measure-on-il2cpp) and decide.
 - Android and iOS devices for IL2CPP player runs.
+- Unity 7: one session in a Unity 7 editor with the package, for the list "What only an editor can show" in [unity7.md](unity7.md). And two choices left open there: should the package dispose debug servers by itself when a play session starts or code unloads (today the game must), and should `UserData` get a public call that forgets the types of an assembly, for hosts that unload code in another way than a collectible `AssemblyLoadContext`?
+- The questions at the end of [research/2026-12-24-independent-review.md](research/2026-12-24-independent-review.md): what a function of another script should do, binary chunks from scripts off by default, a safe preset or a safe default for `new Script()`, `os.time` in local time, what to delete (remote debugger, dead folders, Hardwire), and the package ids and version.
 - A public interface that generated descriptors implement so a property or field read needs no `DynValue` ("Next: CLR interop"): a number read of a generated descriptor would go from 40 bytes to 0. Worth a public type?
 - Table memory after `perf/table-layout`: tables of fractional numbers, strings and tables are 30% smaller, tables of small integers up to 1.9x larger (a 16-item integer array 295 to 551 bytes). Accept, or try 16-byte slots (follow-up under "Later")?
 - Renovate: install the [Renovate GitHub app](https://github.com/apps/renovate) on this repository (Only select repositories). It reads `.github/renovate.json`: pull requests against `next`, a seven-day wait for new releases, majors and 0.x minors only after approval on the Dependency Dashboard issue, actions pinned to SHAs. Pull requests to `next` do not run `ci.yml` (it runs on pull requests to `master`), so the local checks in AGENTS.md apply before merging them. Nothing updates the pinned action SHAs until it runs.
 - Private vulnerability reporting (Settings, Code security), which [SECURITY.md](../SECURITY.md) points reporters to.
+- `os.time(table)` as local time, times before 1970, `string.char` out of range and `assert` with a message that is not a string: follow Lua 5.2? ([2026-12-24-lua52-library-calls.md](research/2026-12-24-lua52-library-calls.md#left-as-they-are))
 - Approval before any upstream pull request.
 - Per-script type registries (#181), postponed; details in [upstream-issues.md](upstream-issues.md#decisions-for-the-owner).

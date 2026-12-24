@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Runtime.CompilerServices;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop.LuaStateInterop;
@@ -300,6 +301,17 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// Raises "not enough memory" when the text a library function builds is too long for the memory limit
+		/// (<see cref="Script.MemoryLimit"/>). A short one is counted when the function returns it.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		internal void CheckBuffer(int length)
+		{
+			if (length > 4096 && m_Processor != null)
+				m_Processor.GetScript().CheckBuffer(length);
+		}
+
+		/// <summary>
 		/// <see cref="LibraryWork"/> for an operation that goes over <paramref name="length"/> characters once.
 		/// The VM counts the first argument and the result of every library function.
 		/// </summary>
@@ -354,10 +366,10 @@ namespace MoonSharp.Interpreter
 
 				try
 				{
-					DynValue ret = func.Callback.Invoke(For(func.Callback), args, false);
+					DynValue ret = InvokeFromClr(func.Callback, args);
 
 					if (ret.Type == DataType.YieldRequest)
-						throw ScriptRuntimeException.CannotYield();
+						throw ScriptRuntimeException.CannotYield().WithoutLuaPosition();
 
 					if (ret.Type != DataType.TailCallRequest)
 						return ret;
@@ -381,7 +393,7 @@ namespace MoonSharp.Interpreter
 
 					if (v == null || v.IsNil())
 					{
-						throw ScriptRuntimeException.AttemptToCallNonFunc(func.Type);
+						throw ScriptRuntimeException.AttemptToCallNonFunc(func.Type).WithoutLuaPosition();
 					}
 
 					// __call receives the called value before the arguments.
@@ -398,7 +410,22 @@ namespace MoonSharp.Interpreter
 					}
 				}
 
-				throw ScriptRuntimeException.LoopInCall();
+				throw ScriptRuntimeException.LoopInCall().WithoutLuaPosition();
+			}
+		}
+
+		// Lua gives an error the position of the Lua code that called the C function which raised it. A C#
+		// function that another C# function called (table.sort(t, math.max)) has no such position.
+		private DynValue InvokeFromClr(CallbackFunction callback, DynValue[] args)
+		{
+			try
+			{
+				return callback.Invoke(For(callback), args, false);
+			}
+			catch (ScriptRuntimeException ex) when (ex.DecoratedMessage == null && GetScript().Options.UseLuaErrorLocations)
+			{
+				ex.NoLuaPosition = true;
+				throw;
 			}
 		}
 

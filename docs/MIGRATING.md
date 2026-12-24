@@ -1663,6 +1663,7 @@ Conformance entry 23 ([research/lua52-conformance.md](research/lua52-conformance
   with exponent 0 (was a mantissa of magnitude 0.5-0.75 and exponent 1025).
 - `math.ldexp` rounds its exponent to an integer, and an infinite or nan exponent counts as 0:
   `math.ldexp(7, 0.5)` is 7 (was 9.899...), `math.ldexp(2, 1/0)` is 2 (was inf).
+  Later changed: [the fraction is cut](#mathldexp-cuts-its-exponent).
 - `math.max` and `math.min` keep a value only when `>` or `<` picks it, as Lua 5.2 does:
   `math.max(1, 0/0, 3)` is 3 (was nan); a nan first argument still gives nan.
 - `math.random` raises "bad argument #1 to 'random' (interval is empty)" for `m < 1`, the same for
@@ -2149,7 +2150,8 @@ line of each operator, call and index then.
 
 Where the option still differs from Lua: a comparison has the line of its
 operator, and the range or the iterator of a `for` the line of `for`, where Lua
-names the last line it had read. A `goto` without its label and a `break` outside a
+names the last line it had read. An index at the end of a line (`t.x` before `or`, `,` or `)` on the next) has the line
+of the index, where Lua names that of the next token. A `goto` without its label and a `break` outside a
 loop have their own line, where Lua names the end of the block. Names are not cut
 to 60 characters.
 
@@ -2578,7 +2580,8 @@ instead of 1 and 2. The same happened with `pairs` and `ipairs` and a wrong `__p
 `Script.LoadStream`.
 
 **After:** a `SyntaxErrorException` "bad binary format (...)", which `load` returns as `nil` and the message, as it
-does for source with an error. MoonSharp still does not verify the code of a dump that it can read
+does for source with an error. (Until 2026-12-24 a wrong value in the byte that says whether the chunk has upvalues was still
+a `NullReferenceException`.) MoonSharp still does not verify the code of a dump that it can read
 ([hosting.md](hosting.md)).
 
 **Affected:** hosts that catch the old exceptions, "Invalid version" for example.
@@ -3045,15 +3048,347 @@ read: Unity looks for `link.xml` under `Assets` only. The default level, Minimal
 **Affected:** projects that build at Medium or High. The player grows by what was missing. The debugger package, when it
 is installed, stays in such a player whole, also when no code uses it: remove the package for a release build.
 
-## Arrays, large whole numbers and events on IL2CPP
+## Arrays, large whole numbers, events and private setters on IL2CPP
 
 **Before:** in an IL2CPP player,
 
 - `array:Get(i)`, `array:Set(i, v)` and `array:Address(i)` of a registered array type ended the player;
 - odd whole numbers from 2^52 to 2^53 reached `long` and `ulong` parameters as the number next to them, and 2^63 did not
   raise an error for a `long`;
-- `obj.Event.add(f)` raised `MissingMethodException` when the player was built with Managed Stripping Level High.
+- `obj.Event.add(f)` raised `MissingMethodException` when the player was built with Managed Stripping Level High;
+- a script could set `[MoonSharpVisible(true)] int P { get; private set; }` through a class derived from the one that
+  declares it.
 
 **After:** as on .NET and Mono.
 
 **Affected:** Unity projects that build for IL2CPP. .NET and Mono do what they did.
+
+## `pcall` and `xpcall` nest up to 200 levels
+
+**Before:** a function that called itself through `pcall` or `xpcall` went on to the end of the stack, 65,000 levels.
+Each level then caught an error and copied a result one value longer than the level below, or its call stack, so
+`local function f() return pcall(f) end f()` did not end in a time that anybody waits for.
+
+**After:** Lua 5.2's limit: the 200th nested call is the error "C stack overflow", which the innermost `pcall` returns.
+Calls of metamethods count towards the same 200, as they do in Lua.
+
+**Affected:** scripts that recurse through `pcall` more than about 190 levels deep. They fail in Lua 5.2 too.
+`pcall` around a deep recursion of plain calls is as before.
+
+## `dofile` and `require` nest up to 200 levels
+
+**Before:** a file that ends in `return dofile(itself)` ran until the memory was gone, because each round leaves its source
+behind. Modules that require each other loaded their files 15,000 times and more before "stack overflow".
+
+**After:** Lua 5.2's limit, shared with `pcall` and the metamethods: "C stack overflow" after 200 levels.
+
+**Affected:** a program that restarts itself with `return dofile(...)` more than 200 times. A loop around `dofile` works, in
+Lua as well.
+
+## `debug.debug` ends with its input
+
+**Before:** `debug.debug()` asked for the next line for ever. In Unity, where `ScriptOptions.DebugInput` gives null at
+once, that froze the game. It also printed the interrupt of `InterruptHandler` as an error and went on.
+
+**After:** null from `DebugInput` ends it, and so does the line `cont`, as in Lua. An interrupt ends the script.
+
+**Affected:** nobody that reads from a console, except for a script variable called `cont`: `= cont` still prints it.
+
+## The `moonsharp` command line tool ends with an error code
+
+**Before:** `moonsharp script.lua` ended with an unhandled .NET exception when the script failed, `!run missing.lua` ended
+the prompt, unknown arguments did nothing with exit code 0, and `-W` had exit code 0 when it failed. `!hardwire`
+asked its questions for ever at the end of the input.
+
+**After:** the message goes to standard error and the exit code is 1. The prompt prints the error and goes on.
+
+**Affected:** build scripts that go on after a failure they did not see.
+
+## `__len` and `__unm` get their operand twice
+
+**Before:** the metamethods of `#t` and `-t` got one argument.
+
+**After:** two, both the operand, as in Lua 5.2. This holds for C# functions as well, and for the `__len` that
+`table.concat`, `table.sort` and the other table functions call.
+
+**Affected:** metamethods that count their arguments (`...`, `CallbackArguments.Count`) or give a second parameter a
+meaning of its own: `__len = function(t, raw)` saw nil and now sees the table.
+
+## `UseLuaErrorLocations`: errors that have no position in Lua
+
+With the option, these have no position now, as in Lua 5.2. Without it nothing changes.
+
+- What the VM reports while a library function runs: `invalid key to 'next'`, `table index is nil` of `rawset`, a
+  comparison in `table.sort`, a `__tostring`, `__pairs`, `__ipairs` or `__len` that cannot be called, a wrong
+  `__index` in `string.gsub`, and "C stack overflow" in a library function.
+- An error of a C# function that another C# function called: `string.gsub("a", "a", math.sin)`, or a host callback
+  that calls a second one with `ScriptExecutionContext.Call`.
+- `dofile` of a file that cannot be opened.
+
+`assert(false, "m")` keeps its position: `c:1: m` is what Lua 5.2 gives. The plain "m" came with Lua 5.3.
+
+**Affected:** hosts that set the option and read the line out of such a message.
+
+## A wrong argument of `require` is reported at its caller
+
+**Before:** `require({})` failed with a position inside MoonSharp: `libfunc_require:(3,31-55): bad argument #1 ...`.
+
+**After:** the position of the call, with and without `UseLuaErrorLocations`. `pcall(require, {})` has none.
+
+## `UseLuaErrorLocations`: the line of a table field and of a `..` chain
+
+With the option, `table index is nil` (or NaN) of a constructor had the line where the statement starts. It has the line of
+the field now, as in Lua 5.2. An error in a chain of `..` over several lines had the line of the first operator, and has
+that of the last. Without the option nothing changes.
+
+**Affected:** hosts that set the option and read the line out of such a message.
+
+## A comment that starts with `--=[` ends with its line
+
+**Before:** `--=[ section ]=--` was taken for the start of a long comment, and the script failed to load with "unfinished
+long comment", or lost the lines up to the next `]=]`.
+
+**After:** a line comment, as in Lua 5.2. Only `--[`, any number of `=` and `[` start a long comment.
+
+**Affected:** no script that Lua 5.2 loads.
+
+## A call through a `__call` that is no function blames the value the script calls
+
+**Before:** after `a = setmetatable({}, {__call = 5})`, `a()` failed with "attempt to call a number value". With
+`UseLuaErrorLocations` the message had no position.
+
+**After:** "attempt to call local 'a' (a table value)" at the call, as in Lua 5.2. A `__call` that is a table with a
+`__call` function of its own still works.
+
+**Affected:** scripts that match on the text.
+
+## A debugger hears of C# exceptions
+
+**Before:** an exception of a C# function that is not a `ScriptRuntimeException` passed an attached debugger by.
+
+**After:** `IDebugger.SignalRuntimeException` gets it, once, as the `InnerException` of a `ScriptRuntimeException` with
+the type and the message, while the script's frames are still there. The VS Code debugger stops at the calling line
+when "Uncaught errors" or "All errors" is on; no `pcall` catches such an exception, so it is always an uncaught one. The
+exception then goes on to the host as before: the same object, with its own stack trace. Without a debugger nothing
+changes.
+
+**Affected:** hosts with an `IDebugger` of their own.
+
+## Tables can be read-only
+
+`Table.ReadOnly` and `Script.MakeLibrariesReadOnly()` are new ([hosting.md](hosting.md#read-only-libraries)). Both
+are off unless a host uses them, and a `Script` that does not behaves as before.
+
+**After a host sets it:** every write to the table, from a script or from C#, raises "attempt to modify a read-only
+table" as a `ScriptRuntimeException`. That includes `table.sort` of a table that is sorted already, and
+`debug.setmetatable` of a type whose metatable is read-only.
+
+## A script can have a memory limit
+
+`Script.MemoryLimit` and `Script.MeasureMemory()` are new ([hosting.md](hosting.md#memory-limit)). The limit is off (0)
+unless a host sets it.
+
+**After a host sets it:** an allocation that does not fit raises "not enough memory" as a `ScriptRuntimeException`,
+also in C# code that fills one of the script's tables. The memory that is measured counts as instructions for
+`ScriptOptions.InterruptHandler`, one for each table, string or function. A prime table that the script creates
+(`${ }`) belongs to that `Script`, so another one cannot use it.
+
+## A registered interface has the members of the interfaces it extends
+
+**Before:** a type registered as `interface IBag : INamed` showed only what `IBag` declares itself. `Count` was missing
+from a registered `IList<int>`, because `ICollection<int>` declares it.
+
+**After:** the members of the extended interfaces are there too, by reflection and with the source generator. A property
+or event is left out when two extended interfaces have the name and neither extends the other, as C# cannot tell
+them apart either.
+
+**Affected:** hosts that registered an interface to hide the members of its base interfaces, `Dispose` for example. Put
+`[MoonSharpHideMember("Dispose")]` on the interface to keep one hidden.
+
+## `print` writes to the Unity console
+
+**Before:** in a Unity project that compiles the package, `print` and the output of `debug.debug` went to
+`System.Diagnostics.Debug`, which shows them nowhere, until the host set `ScriptOptions.DebugPrint`.
+
+**After:** they go to `UnityEngine.Debug.Log`. A `DebugPrint` that the host sets wins, as before.
+
+**Affected:** games whose scripts print often. `Debug.Log` collects a stack trace for each line, also in a release
+player. Set `script.Options.DebugPrint = s => { }`, or give the lines to a log of your own.
+
+## `ObjectToJson` of an object that leads back to itself is an error
+
+**Before:** `JsonTableConverter.ObjectToJson` and `ObjectValueConverter.SerializeObjectToDynValue` ended the process with a
+stack overflow for an object that holds itself, and for a type with a property of its own type that makes a new value,
+such as Unity's `Vector3.normalized`. A write-only property or an indexer gave a `NullReferenceException` or a
+`TargetParameterCountException`.
+
+**After:** a `ScriptRuntimeException`, "object nesting exceeds 200 levels". Write-only properties and indexers are left out.
+
+**Affected:** nobody whose program worked, unless it relied on more than 200 levels.
+
+## JSON hosts: stricter input, UTF-8 and lost workers
+
+These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
+
+- The worker reads and writes UTF-8 under every locale. **Before,** it used the encoding of the locale (or of the
+  Windows console), so text outside ASCII arrived changed under `LC_ALL=en_US.ISO-8859-1`.
+- The worker takes arguments up to the contract's 128 levels. **Before,** `args` with 63 levels or more were answered
+  without the request's id, and the Java pool replaced the worker.
+- `moonsharp-host run` writes its JSON in UTF-8 too. A file that is not there gives a message and exit code 2, not an
+  unhandled exception.
+- `01`, `1.` and `"\u 41 "` in the arguments are `input` errors, as in every other JSON reader.
+- A result with the keys `1` and `"1"` in one table is an `output` error. **Before,** the object had the key twice, and
+  the reader kept one of the values.
+- The TypeScript API sends a `bigint` as a number, as documented. **Before,** Lua got the string
+  `"\0bigint:123"`.
+- `WorkerClient` rejects the calls that wait when the worker is terminated or its script does not load, and every later
+  call. **Before,** those promises never settled.
+- `MoonSharpPool.load` replaces a dead worker and still reaches the others. **Before,** it threw a `WorkerException`
+  and left the other workers with the old module.
+- After `MoonSharpPool.close()`, calls throw a `WorkerException`. **Before,** a call that was running, or a later one,
+  started a new worker process that nobody ended.
+- `MoonSharpWorker.invoke` with a value that JSON cannot hold throws an `IllegalArgumentException`, as
+  `InProcessMoonSharp` does. A `WorkerException` now always means that the worker is lost.
+- The Java clients read a string of more than 20 million characters in a result. **Before,** Jackson refused it, and
+  the pool replaced the worker.
+
+**Affected:** callers that sent such JSON, or that caught the old exceptions.
+
+## A number past the integer range means the same on every runtime
+
+**Before:** where a library function wants an integer, a number outside the range of an `int` (or infinity, or nan)
+went through a C# cast, and that cast differs: x64 gave the lowest integer up to .NET 8 and on Mono, while .NET 9
+and later saturate, as ARM64 always did. On .NET 10, which Unity 7 uses, `select(2^31, ...)` returned nothing instead
+of failing, `string.char(2^31)` gave another character, `table.unpack(t, 1/0, 3)` returned one more `nil`, and
+`table.concat(t, ",", 2^31, 3)` returned `""` instead of failing.
+
+**After:** every runtime gives what x64 gave on .NET 8: such a number counts as the lowest integer. This covers
+`select`, `string.char`, `string.byte` and `string.sub` positions, `table.unpack`, `table.concat`, `table.insert`,
+`table.remove`, the base of `tonumber`, the level of `error`, `debug.traceback` and `debug.getinfo`, upvalue numbers,
+`os.exit`, and `CallbackArguments.AsInt` and `AsLong`.
+
+**Affected:** scripts that pass such numbers on ARM64 (phones, Apple Silicon) or on .NET 9 and later. Nothing changes
+on x64 with Mono or .NET 8.
+
+## `UnityAssetsScriptLoader` reads again in every play session
+
+**Before:** a loader read `Resources` once, when it was created. The loader of `Script.DefaultOptions` is in a
+static field, so in an editor that keeps static fields when play mode starts (Domain Reload turned off; always in
+Unity 7) a changed script ran with its old text until the code was compiled again.
+
+**After:** a loader made from a path reads `Resources` again the first time it is used in a later play session. A
+loader made from a dictionary keeps its dictionary. In a player, and in an editor that reloads the domain, a
+loader lives through one session only and nothing changes. The package does this with
+`[RuntimeInitializeOnLoadMethod(SubsystemRegistration)]`; a prebuilt `MoonSharp.Interpreter.dll` has no reference to
+Unity and behaves as before.
+
+**Affected:** editor code that kept a loader across play sessions and counted on the old text. Not checked in an
+editor: the check runs against a stub of Unity's API (`src/TestRunners/UnityImporterCheck`).
+
+## `error` cuts the fraction of its level
+
+**Before:** a level between 0 and 1 counted as 1, and `pcall(error, "m", 5e-324)` ended the host with an
+`IndexOutOfRangeException`.
+
+**After:** as in Lua 5.2, `error("m", 0.5)` is `error("m", 0)`: no position, and a number stays a number. A level
+that no integer holds (`1/0`) is 0 too.
+
+**Affected:** hosts that run untrusted scripts; scripts that pass a level with a fraction.
+
+## Long numerals with a large exponent
+
+**Before:** a numeral with an exponent beyond 1000 was 0 or infinity, also when its digits bring it back:
+`tonumber("1" .. ("0"):rep(2000) .. "e-2000")` was 0. Beyond 9999 it could be a wrong number.
+
+**After:** 1, as in Lua 5.2. The same for literals, arithmetic on strings and `file:read("*n")`.
+
+**Affected:** scripts that read numerals with hundreds of digits.
+
+## Hexadecimal numerals below 2^-1022
+
+**Before:** a hexadecimal numeral of more than 13 digits below 2^-1022 could be one unit in the last place off.
+
+**After:** the nearest double, as in Lua 5.2.
+
+**Affected:** scripts that write such numbers.
+
+## `tonumber(s, base)` and Unicode spaces
+
+**Before:** `tonumber("7\160", 10)` was 7: every Unicode space around the digits was skipped.
+
+**After:** nil, as `tonumber("7\160")` was already. Only space, `\t`, `\n`, `\v`, `\f` and `\r` are skipped, as in Lua.
+
+**Affected:** scripts that pass text with a no-break space, for example copied from a web page.
+
+## Spaces after `\z` and another escape
+
+**Before:** `"\z\n  b"` was a line end and `b`: the spaces after `\n` were lost, because `\z` still skipped.
+
+**After:** they stay, as in Lua. `\z` skips only the spaces that come right after it.
+
+**Affected:** scripts with `\z` before `\b`, `\f`, `\n`, `\r`, `\t` or `\v` and then a space.
+
+## NUL characters in long strings and comments
+
+**Before:** `load("return [[a\0b]]")` failed with "unfinished long string near 'a'".
+
+**After:** a string of three characters, as in Lua and as with `"a\0b"`.
+
+**Affected:** scripts that generate code with binary data in it.
+
+## `math.ldexp` cuts its exponent
+
+**Before:** `math.ldexp(1, 2.9)` was 8: the exponent was rounded. `math.ldexp(0, 1731)` was nan and
+`math.ldexp(2^1000, -1080)` was 0, because `2^exponent` was computed first.
+
+**After:** 4, 0 and `8.27e-25`, as in Lua 5.2.4. The fraction of the exponent is cut, and the result is infinite or 0
+only when the number itself is.
+
+**Affected:** scripts that pass an exponent with a fraction of .5 or more, or far beyond 1000.
+
+## Positions of `table.concat` beyond 32 bits
+
+**Before:** `table.concat(t, ",", 1e16)` failed with "invalid value (nil) at index -2147483648", and a nan position
+counted as a missing one. On ARM64 and .NET 9 the result could be another one.
+
+**After:** as `table.insert`, `remove` and `unpack`, and as Lua 5.2 on x86-64: the low 32 bits of the number count,
+and an infinity or nan is 0. The same for the length that `__len` returns.
+
+**Affected:** scripts that pass such a number.
+
+## `table.insert(t, v)` with a negative `__len`
+
+**Before:** "bad argument #2 to 'insert' (position out of bounds)", although the script gave no position.
+
+**After:** `v` is stored at `#t + 1`, as in Lua 5.2. `table.insert(t, pos, v)` still checks `pos`.
+
+**Affected:** tables whose `__len` gives a number below 0.
+
+## `string.gsub` with a count of `math.huge`
+
+**Before:** `("aaa"):gsub("a", "b", math.huge)` replaced nothing, as any count from 2^63 on.
+
+**After:** it replaces every match, as in Lua 5.2. A negative count still replaces nothing.
+
+**Affected:** scripts that write `math.huge` for "no limit".
+
+## Missing arguments of `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable`
+
+**Before:** a missing argument was nil: `rawequal(1)` was false and `setmetatable(t)` removed the metatable.
+
+**After:** Lua 5.2's errors: "bad argument #2 to 'rawequal' (value expected)", and "(nil or table expected)" for
+`setmetatable`. A nil that the script passes is still allowed. This holds for `debug.setmetatable` too.
+
+**Affected:** scripts that leave out such an argument. `setmetatable(t, f())` passes none when `f` returns nothing.
+
+## Luau's syntax can be turned on
+
+`ScriptOptions.LuauFeatures` is new ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)): compound
+assignment, `continue`, string interpolation, if expressions, `//`, binary literals, digit separators and type annotations. It is
+`None` unless a host sets it, and then the same code loads, with the same errors and the same bytecode as before.
+
+**After a host sets it:** some texts that were syntax errors are code. Code of Lua 5.2 keeps its meaning. A dump of code with
+`//` or an interpolated string that has an expression is format 0x158, or 0x157 without source locations; versions
+without the feature reject it with "Invalid version". Every other dump stays 0x156 or 0x155.
+
+**Affected:** nobody who does not set the option. The command line has `--luau`.

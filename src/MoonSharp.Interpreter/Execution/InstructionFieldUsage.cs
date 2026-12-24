@@ -35,6 +35,7 @@ namespace MoonSharp.Interpreter.Execution
 				case OpCode.Sub:
 				case OpCode.Mul:
 				case OpCode.Div:
+				case OpCode.FloorDiv:
 				case OpCode.Mod:
 				case OpCode.Not:
 				case OpCode.Len:
@@ -50,6 +51,7 @@ namespace MoonSharp.Interpreter.Execution
 				case OpCode.ExpTuple:
 				case OpCode.Incr:
 				case OpCode.ToNum:
+				case OpCode.ToStr:
 				case OpCode.Ret:
 				case OpCode.MkTuple:
 					return InstructionFieldUsage.NumVal;

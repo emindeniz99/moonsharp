@@ -218,12 +218,31 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return CallbackFunction.NewInternal(state.Step, "gmatch");
 		}
 
+		/// <summary>
+		/// The strings that the iterator of gmatch holds: MemoryMeter cannot look into its delegate.
+		/// </summary>
+		internal static void MeasureIterator(CallbackFunction callback, MemoryMeter meter)
+		{
+			GMatchState state = callback.ClrCallback.Target as GMatchState;
+
+			if (state != null)
+			{
+				meter.Bytes += 56; // the state and the delegate
+				meter.Add(state.Src);
+				meter.Add(state.Pat);
+			}
+		}
+
 		internal static DynValue GSub(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			string src = CheckString(args, 0, "gsub");
 			string p = CheckString(args, 1, "gsub");
 			DataType replType = args.GetLuaValue(2).Type;
 			int maxN = OptInt(args, 3, "gsub", src.Length + 1);
+
+			// OptInt gives the most negative int for infinity and anything else past 2^63.
+			if (maxN == int.MinValue && args[3].CastToNumber() > 0)
+				maxN = int.MaxValue;
 
 			// Everything is read from args before the first callback runs: the arguments may be a view
 			// of the VM's stack, which a callback reuses.
@@ -343,6 +362,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 			while (i < l)
 			{
+				m_Context.CheckBuffer(b.Length);
 				int esc = news.IndexOf(Esc, i);
 
 				if (esc < 0)
@@ -438,7 +458,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				if (h == null || h.IsNil())
 				{
 					if (obj.Type != DataType.Table)
-						throw ScriptRuntimeException.IndexType(obj);
+						throw ScriptRuntimeException.IndexType(obj).WithoutLuaPosition();
 
 					return DynValue.Nil;
 				}
@@ -449,7 +469,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				obj = h;
 			}
 
-			throw ScriptRuntimeException.LoopInIndex();
+			throw ScriptRuntimeException.LoopInIndex().WithoutLuaPosition();
 		}
 
 		// Capture i of the current match, or the whole match s..e when the pattern has no captures.
@@ -636,6 +656,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			int steps = StepBatch - m_Steps;
 			m_Steps = StepBatch;
 			m_Context.LibraryWork(steps);
+			m_Context.CheckBuffer(m_Buffer.Length);
 		}
 
 		int ClassEnd(int p)

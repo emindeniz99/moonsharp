@@ -46,8 +46,9 @@ interface Exports {
  * a bigint reaches the host unrounded (the host then rejects it if it exceeds 2^53).
  */
 export function toJson(value: unknown): string {
-  const marker = "\u0000bigint:";
-  const text = JSON.stringify(value, (_key, v) => (typeof v === "bigint" ? marker + v.toString() : v));
+  // Random, so that no string in the value can look like a bigint, and plain, so that JSON escapes nothing in it.
+  const marker = `bigint:${Math.random()}:`;
+  const text = JSON.stringify(value, (_key, v) => (typeof v === "bigint" ? marker + v.toString() : v)) ?? "null";
   return text.replace(new RegExp(`"${marker}(-?\\d+)"`, "g"), "$1");
 }
 

@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      What Unity 7 does to a library, on plain .NET 10: code reload through a collectible
+      AssemblyLoadContext, play mode entered twice without a reset of static fields, assemblies
+      loaded from bytes (Assembly.Location is empty), and C# 14 (Game/ is compiled with it).
+          dotnet run -c Release
+      Program.cs says what each check does; docs/unity7.md says what only an editor can show.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <LangVersion>14.0</LangVersion>
+        <Nullable>disable</Nullable>
+        <IsPackable>false</IsPackable>
+        <!-- A concurrent collection could finish after the check asks whether a context is gone. -->
+        <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+        <TieredPGO>false</TieredPGO>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Remove="Game\**" />
+        <!-- Built with this program, never loaded by it at start: Program.cs loads the DLLs from bytes. -->
+        <ProjectReference Include="Game\Game.csproj" ReferenceOutputAssembly="false" Private="false" />
+    </ItemGroup>
+
+    <Target Name="CopyGame" AfterTargets="Build">
+        <ItemGroup>
+            <GameFiles Include="Game\bin\$(Configuration)\net10.0\*.dll" />
+        </ItemGroup>
+        <Copy SourceFiles="@(GameFiles)" DestinationFolder="$(OutDir)game" SkipUnchangedFiles="true" />
+    </Target>
+
+</Project>

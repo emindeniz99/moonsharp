@@ -59,6 +59,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			LikeLua("false | Hc:1: c:1: x", "local f = coroutine.wrap(function() error('x') end) return xpcall(function() f() end, function(m) return 'H' .. m end)");
 		}
 
+		// The line was that of the statement's start, or of the first '..'.
+		[Test]
+		public void ConstructorAndConcat_OverSeveralLines()
+		{
+			LikeLua("false | c:3: table index is nil", "return pcall(function() local t = {\n a = 1,\n [nil] = 2,\n b = 3\n} end)");
+			LikeLua("false | c:4: table index is nil", "return pcall(function() local f = function() end local t = {\n a = 1, f(),\n [nil] =\n f(),\n b = 3\n} end)");
+			LikeLua("false | c:3: attempt to concatenate local 'a' (a table value)", "return pcall(function() local a = {} return a .. 'x' ..\n 'z'\n .. 'y' end)");
+			LikeLua("false | c:2: attempt to concatenate field 'b' (a nil value)", "return pcall(function() local a = {} return 'x' .. a.b\n .. 'x' end)");
+		}
+
 		// C# code calls the function: there is no call in Lua code to name.
 		[Test]
 		public void CoroutineWrap_CalledFromCSharpKeepsThePositionInTheCoroutine()
@@ -363,6 +373,66 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			LikeLua("false | attempt to yield from outside a coroutine", "return pcall(coroutine.yield)");
 
 			Assert.AreEqual("false | [clr]: x", Run("return pcall(function() error('x', 2) end)", false));
+		}
+
+		[Test]
+		public void LuaLocations_AssertHasThePositionOfItsCall()
+		{
+			// Lua 5.2, unlike 5.3, adds it: luaB_assert calls luaL_error.
+			LikeLua("false | c:1: m", "return pcall(function() assert(false, 'm') end)");
+			LikeLua("false | m", "return pcall(assert, false, 'm')");
+		}
+
+		[Test]
+		public void LuaLocations_ErrorsOfTheVmInACFunctionHaveNoPosition()
+		{
+			LikeLua("false | invalid key to 'next'", "return pcall(function() next({}, 1) end)");
+			LikeLua("false | invalid key to 'next'", "return pcall(function() for k in next, {}, 1 do end end)");
+			LikeLua("false | table index is nil", "return pcall(function() rawset({}, nil, 1) end)");
+			LikeLua("false | table index is NaN", "return pcall(function() rawset({}, 0/0, 1) end)");
+			LikeLua("false | attempt to compare table with number", "return pcall(function() table.sort({ 1, {} }) end)");
+
+			LikeLua("false | attempt to call a number value", "return pcall(function() tostring(setmetatable({}, { __tostring = 5 })) end)");
+			LikeLua("false | attempt to call a number value", "return pcall(function() table.concat(setmetatable({}, { __len = 5 })) end)");
+			LikeLua("false | attempt to index a number value", "return pcall(function() string.gsub('a', 'a', setmetatable({}, { __index = 5 })) end)");
+			LikeLua("false | loop in gettable", "return pcall(function() local t = {} setmetatable(t, { __index = t }) string.gsub('a', 'a', t) end)");
+			LikeLua("false | C stack overflow", "return pcall(function() local function f() return string.gsub('a', 'a', f) end f() end)");
+			LikeLua("false | c:1: attempt to yield across a CLR-call boundary", "return pcall(function() coroutine.wrap(function() table.sort({ 1, 2 }, coroutine.yield) end)() end)");
+			LikeLua("false | true", "local ok, m = pcall(function() dofile('/no/such/file.lua') end) return ok, m:find('^cannot open /no') ~= nil");
+			// A metamethod that the VM calls for an operator keeps the position.
+			LikeLua("false | c:1: attempt to call a number value", "return pcall(function() return setmetatable({}, { __add = 5 }) + 1 end)");
+
+			Assert.AreEqual("false | c:(1,28-35): invalid key to 'next'", Run("return pcall(function() next({}, 1) end)", false));
+			Assert.AreEqual("false | c:(1,30-42): table index is nil", Run("return pcall(function() rawset({}, nil, 1) end)", false));
+		}
+
+		[Test]
+		public void LuaLocations_ADynamicExpressionHasNoSourceOfItsOwn()
+		{
+			// Looking for its source ended the host with an ArgumentOutOfRangeException.
+			LikeLua("false | unexpected symbol near '<eof>'", "return pcall(dynamic.eval, '1 +')");
+		}
+
+		[Test]
+		public void LuaLocations_ACFunctionThatACFunctionCalledHasNoPosition()
+		{
+			LikeLua("false | bad argument #1 to 'sin' (number expected, got string)", "return pcall(function() string.gsub('a', 'a', math.sin) end)");
+			LikeLua("false | bad argument #1 to 'sin' (number expected, got table)", "return pcall(function() tostring(setmetatable({}, { __tostring = math.sin })) end)");
+			LikeLua("false | bad argument #1 to 'sin' (number expected, got table)", "return pcall(function() pairs(setmetatable({}, { __pairs = math.sin })) end)");
+			LikeLua("false | bad argument #1 to 'sin' (number expected, got string)", "package.preload.m = math.sin return pcall(function() require('m') end)");
+			LikeLua("false | m", "return pcall(function() table.sort({ 'm', 'm' }, function(a) error(a, 0) end) end)");
+			LikeLua("false | c:1: m", "return pcall(function() string.gsub('a', 'a', function() assert(false, 'm') end) end)");
+
+			Assert.AreEqual("false | c:(1,35-55): bad argument #1 to 'sin' (number expected, got string)",
+				Run("return pcall(function() string.gsub('a', 'a', math.sin) end)", false));
+		}
+
+		[Test]
+		public void Require_BadArgumentHasThePositionOfItsCaller()
+		{
+			LikeLua("false | c:2: bad argument #1 to 'require' (string expected, got table)", "return pcall(function()\n require({}) end)");
+			LikeLua("false | bad argument #1 to 'require' (string expected, got table)", "return pcall(require, {})");
+			Assert.AreEqual("false | c:(1,31-35): bad argument #1 to 'require' (string expected, got table)", Run("return pcall(function() require({}) end)", false));
 		}
 	}
 }

@@ -219,7 +219,7 @@ Where a load with register code goes on Mono, joined (`phases.py`, which has a p
 | Syntax tree | 15.2% | plus the lists that wait for their arrays (`WaitingList`), 3.9% |
 | Scopes | 7.5% | `BuildTimeScopeBlock.IndexOf` 1.7% |
 | Stack code | 21.1% | plus the growth of its arrays, 2.9%; `AddField` and `AddConstant`, which look a name up in a dictionary, 4.1% of it |
-| Register code | 10.7% | plus what it calls in the class library: `Dictionary<string, int>` for the string constants of each function 2.1%, four `List.ToArray` 2.1%, clearing its dictionaries 0.3% |
+| Register code | 10.7% | plus what it calls in the class library: four `List.ToArray` 2.1%, its dictionaries of constants 0.5%, clearing them 0.3% |
 | The name of each function | 2.0% | `SourceRef.FormatLocation` and a join for `<file:(line,from-to)>`, made at load for a name that only an error or a debugger reads |
 | Other | 11% | the stack probe of the recursive descent 1.2%, `DynValue.NewString` 0.8% |
 
@@ -256,8 +256,12 @@ the first error, dump or debugger. Not built; the lead decides.
 
 ## Left
 
-0. [C] With register code (above): a dictionary of string constants per function in the register compiler (2.1%) and four
-   `ToArray` per function (2.1%). The name of a function without one of its own is made when it is asked for since
+0. [C] With register code (above): four `ToArray` per function (2.1%), an allocation and a copy each that only one array
+   per chunk instead of one per function would end. Tried and not kept: the constants of a function found by a scan
+   instead of the register compiler's three dictionaries, 635,927 to 632,993 instructions per KB on Mono (0.5%) and
+   694,827 to 695,574 on .NET 8, for 60 lines. The `Dictionary<string, int>` that a profile shows at 2.1% is mostly
+   `ByteCode.AddField` of the stack compiler (2.5% with what it calls), which ends with the stack code.
+   The name of a function without one of its own is made when it is asked for since
    `perf/load-speed` (`Emit_FunctionEntry`, `ByteCode.NameOf`): 649,506 to 635,927 instructions per KB on Mono (2.1%),
    702,076 to 694,827 on .NET 8, 64,484 to 63,278 bytes; the dumps and the errors of every source in 40 damaged forms each
    are the same bytes (`loads texts`).

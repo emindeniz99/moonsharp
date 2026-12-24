@@ -4656,3 +4656,15 @@ give a table without an owner (`new Table(null)`) a metatable of its own, and ot
 takes only one without an owner. The errors are the ones that a field gives.
 
 **Affected:** scripts that call `setmetatable` on a shared table. Set its metatable from C#, a `new Table(null)` as well.
+
+## A Lua 5.5 host context refuses `int64`
+
+**Before:** `ScriptHost.Create(true)`, `"int64": true` of the worker, `create(context, true)` in Java, `MOONSHARP_CONTEXT_INT64` and
+`createContext({ int64: true })` made a context with the `int64` and `uint64` modules. In a Lua 5.5 context, the default now, those modules
+do not exist: the script's first `int64.new` failed.
+
+**After:** they are refused when the context is created: "int64 is for lua: '5.2'; Lua 5.5 has 64-bit integers of its own, leave the option
+out". It is an `ArgumentException` in .NET, an error of the kind `host` from the worker, an `IllegalArgumentException` in process in Java, a
+`TypeError` in the browser and 0 from the C function.
+
+**Affected:** hosts that create contexts with int64. Ask for Lua 5.2 too, or leave the option out and use plain integers.

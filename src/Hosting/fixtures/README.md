@@ -66,7 +66,7 @@ owner decided for the table rewrite (docs/ROADMAP.md).
 ```
 
 - Each suite gets one fresh script context. `context.int64` creates it with the
-  int64 and uint64 modules (`ScriptHost.Create(true)`); without it the context has
+  int64 and uint64 modules, which need `"lua": "5.2"`; without it the context has
   `ScriptHost.PortableModules`. `context.lua` is the version of the language, `"5.5"` when it is missing; a suite that was written for Lua 5.2
   says `"lua": "5.2"`. A list, `"lua": ["5.2", "5.5"]`, is for a suite whose answers are the same in each version:
   every host runs it once per version, and reports the runs after the first under the suite's name with `@` and the

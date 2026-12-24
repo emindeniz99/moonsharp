@@ -79,7 +79,7 @@ Every call takes and returns JSON text. A result is an envelope:
 | `invoke(moduleId, function, argsJson)` | Call a function of a loaded module. The compiled function is cached. |
 | `run(chunk, source, inputJson)` | Compile and run once. If the chunk returns a function, call it with the input. |
 | `unload(moduleId)`, `dispose(context)` | Free a module or a whole context. |
-| `create(context, options)` | Create a context, replacing one of that name. A call that names a context that was not created, or was disposed, is an error of the kind `host` ("script context 'c9' does not exist"). With `int64` the context has the `int64` and `uint64` modules ([int64.md](int64.md)); with `luau` its scripts can use Luau's syntax ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)); `lua` names the version of the language, `"5.2"` (the default) or `"5.5"` (see "Lua 5.5 contexts"); with `allowBytecode` its `validate`, `load` and `run` take a dump as text (see "Precompiled scripts"; never for text that other people wrote); `instructionLimit` and `timeLimitMs` limit each call, `memoryLimit` limits what the scripts hold (see "Limits"). |
+| `create(context, options)` | Create a context, replacing one of that name. A call that names a context that was not created, or was disposed, is an error of the kind `host` ("script context 'c9' does not exist"). With `int64` a Lua 5.2 context has the `int64` and `uint64` modules ([int64.md](int64.md)); with Lua 5.5, also when that is only the default, the option is refused; with `luau` its scripts can use Luau's syntax ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)); `lua` names the version of the language, `"5.5"` (the default) or `"5.2"` (see "Lua 5.5 contexts"); with `allowBytecode` its `validate`, `load` and `run` take a dump as text (see "Precompiled scripts"; never for text that other people wrote); `instructionLimit` and `timeLimitMs` limit each call, `memoryLimit` limits what the scripts hold (see "Limits"). |
 
 A context is one `Script` (one Lua state). Globals and modules are per context.
 Every transport creates it through `ScriptHost.Create(int64, luau, languageVersion, allowBytecode)`, with
@@ -300,7 +300,7 @@ the name `null`.
 `args` may also be sent as text in `argsJson`, and `input` (for `run`) as
 `inputJson`. A field that an operation does not have is an error of the kind `host`,
 and so is a field that is there twice and a limit below 0.
-`{"id":4,"op":"create","context":"c2","int64":true,"luau":true,"lua":"5.5","allowBytecode":true,"instructionLimit":1000000,"timeLimitMs":100,"memoryLimit":67108864}`
+`{"id":4,"op":"create","context":"c2","int64":true,"luau":true,"lua":"5.2","allowBytecode":true,"instructionLimit":1000000,"timeLimitMs":100,"memoryLimit":67108864}`
 creates a context with options. Run several workers for parallel
 calls: `MoonSharpPool` keeps a fixed set, loads every module into each of them,
 and replaces a worker that dies.
@@ -884,7 +884,7 @@ operations above.
   `onmessage` never runs.
 - Pass 64-bit IDs as strings. For raw JSON text use `invoke(module, fn, { json })`
   and `runJson(chunk, source, inputJson)`.
-- `runtime.createContext({ int64: true })` creates a context with the int64 and
+- `runtime.createContext({ lua: "5.2", int64: true })` creates a context with the int64 and
   uint64 modules, `{ luau: true }` one with Luau's syntax, `{ lua: "5.5" }` a Lua 5.5 context, `{ allowBytecode: true }` one that takes dumps as text; `instructionLimit`, `timeLimitMs` and `memoryLimit` set the limits. A script
   on the page's main thread blocks the page until it returns, so set a limit
   there, or run it in the Web Worker (`WorkerClient.createContext(options)`).

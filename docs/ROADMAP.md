@@ -428,6 +428,9 @@ what is left and what "done" means.
 
 ## Needs the owner
 
+What a first release needs is on a page of its own, with the steps: [release-readiness.md](release-readiness.md).
+
+
 - Unity account secrets for `.github/workflows/unity.yml`. Checklist:
   1. On the Unity account (a Personal licence is enough), turn on two-factor sign-in with an authenticator app, not email. Keep the setup key (the base32 text behind the QR code); that is `UNITY_TOTP_KEY`, not a six-digit code.
   2. Add repository secrets `UNITY_EMAIL`, `UNITY_PASSWORD` and `UNITY_TOTP_KEY` (Settings, Secrets and variables, Actions).
@@ -441,7 +444,7 @@ what is left and what "done" means.
   4. The job is expected to be red in the test steps: on the spike, `ProcessorLoop_DebuggerAttachedMidRunStopsAtTheNextInstruction` fails on .NET too (a known gap of the prototype, [register-vm-spike.md](research/register-vm-spike.md#correctness)). The benchmark and size steps run anyway; they fail only on a wrong check value or a missing result.
   5. Record the numbers in [register-vm-spike.md](research/register-vm-spike.md#how-to-measure-on-il2cpp) and decide.
 - The phone test on an iPhone and an Android phone: [PHONE.md](../src/Unity/PhoneTest/PHONE.md), four commands on a Mac; the first, `phone.py doctor`, says what is missing. Nobody has run it on a Mac or a phone yet; here the app passes on .NET and Mono with a stub of Unity.
-- How Unity users get the package after a release: from 6.7 on Unity blocks a tarball without a signature by default. Signing needs a Unity organization; a git URL on an `upm/...` branch, which `upm-release.yml` makes for a tag, is not in the list of what Unity checks. Until then the README copies the folder into `Packages` ([research/2026-12-24-first-phone-build.md](research/2026-12-24-first-phone-build.md)).
+- How Unity users get the package after a release: from 6.7 on Unity blocks by default every tarball and registry package that is not signed by Unity, the Asset Store or the user's own organization, so a signature of ours would not help. A git URL on an `upm/...` branch, which `upm-release.yml` makes for a tag, and a folder in `Packages` are not in the list of what Unity checks ([research/2026-12-24-first-phone-build.md](research/2026-12-24-first-phone-build.md)).
 - Unity 7: one session in a Unity 7 editor with the package, for the list "What only an editor can show" in [unity7.md](unity7.md). And two choices left open there: should the package dispose debug servers by itself when a play session starts or code unloads (today the game must), and should `UserData` get a public call that forgets the types of an assembly, for hosts that unload code in another way than a collectible `AssemblyLoadContext`?
 - The questions at the end of [research/2026-12-24-independent-review.md](research/2026-12-24-independent-review.md): binary chunks from scripts off by default, a safe preset or a safe default for `new Script()`, what to delete (remote debugger, dead folders, Hardwire), and the package ids and version.
 - Table memory after `perf/table-layout`: tables of fractional numbers, strings and tables are 30% smaller, tables of small integers up to 1.9x larger (a 16-item integer array 295 to 551 bytes). Accept, or try 16-byte slots (follow-up under "Later")?

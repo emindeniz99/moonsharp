@@ -729,6 +729,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"(T.__toInt32(T.__new(4)))", "4");
 		}
 
+		public class Named { public string Name(int n) { return "n" + n; } }
+
+		[Test]
+		public void InteropModes_AnExtensionMethodDoesNotChangeTheErrorOfAStaticCall()
+		{
+			UserData.RegisterType<Named>();
+			UserData.RegisterExtensionType(typeof(InteropModesNamedExtensions));
+			Script s = new Script();
+			s.Globals["o"] = new Named();
+			s.Globals["T"] = typeof(Named);
+
+			// The first call of the method on an object looks for its extension methods.
+			for (int i = 0; i < 2; i++)
+			{
+				var ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString("return T.Name(1)"));
+				Assert.AreEqual("attempt to access instance member Name from a static userdata", ex.Message);
+				Assert.AreEqual("n1 ext", Run(s, "o:Name(1), o:Name('x')"));
+			}
+		}
+
 		static Script SignalsScript(Signals signals)
 		{
 			Script s = new Script();
@@ -808,6 +828,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	{
 		public static string Greet(this InteropModesTests.Overloads o) { return "nobody"; }
 		public static string Greet(this InteropModesTests.Overloads o, int n) { return "n" + n; }
+	}
+
+	public static class InteropModesNamedExtensions
+	{
+		public static string Name(this InteropModesTests.Named o, string s) { return "ext"; }
 	}
 
 	public static class InteropModesGenericExtensions

@@ -154,7 +154,7 @@ namespace MoonSharp.Interpreter.Interop
 			bool extMethodCacheNotExpired = IgnoreExtensionMethods || (obj == null) || Volatile.Read(ref m_ExtensionMethodVersion) == UserData.GetExtensionMethodsChangeVersion();
 
 			// common case, let's optimize for it
-			if (m_Overloads.Count == 1 && m_ExtOverloads.Count == 0 && extMethodCacheNotExpired)
+			if (m_Overloads.Count == 1 && (m_ExtOverloads.Count == 0 || obj == null) && extMethodCacheNotExpired)
 				return Execute(m_Overloads[0], script, obj, context, args);
 
 			// Arguments whose weights depend only on their type (and, for numbers, on having a fraction)

@@ -345,6 +345,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		static void RunsFromItsDump(string source, LuaVersion version, bool luau)
+		{
+			string expected = RegisterScript(version, luau).DoString(source).ToPrintString();
+			Dump dump = Dump.WithRegisterCode(source, version, luau);
+			Script script = RegisterScript(version, luau);
+			Assert.AreEqual(expected, script.Call(script.LoadStream(new MemoryStream(dump.Write()))).ToPrintString(), source);
+		}
+
 		[Test]
 		public void CheckedRegisters_CodeOfTheCompilerKeepsTheRules()
 		{
@@ -354,16 +362,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				// 'continue' goes past a local that the condition has in scope.
 				"local n = 0 repeat n += 1 local stop = n >= 4 if not stop then continue end local unused = 1 until stop return n",
 				"local n, s = 0, '' repeat n += 1 if n % 2 == 0 then continue end local a, b = n, n * 2 s = s .. a .. b until n > 5 return s",
+				// 'goto' goes past a local to a label at the end of the block.
+				"local out = {} for i = 2, 5 do if i % 2 == 0 then goto continue end local x = i * 10 out[#out + 1] = x ::continue:: end return table.concat(out, ',')",
+				"local function f(n) do goto done end local a, b = n, n + 1 n = a + b ::done:: end return n, f(3)",
 				// The values that wait are closed between a call and the return of all its values.
 				"local log = {} local function f(...) local x <close> = setmetatable({}, { __close = function() log[#log + 1] = 'closed' end }) return ... end return select('#', f(1, nil, 3)), #log",
 				"local t = { 5 } for k in pairs(t) do return k, math.type(k) end",
 			})
-			{
-				string expected = RegisterScript(LuaVersion.Lua55, true).DoString(source).ToPrintString();
-				Dump dump = Dump.WithRegisterCode(source, LuaVersion.Lua55, true);
-				Script script = RegisterScript(LuaVersion.Lua55, true);
-				Assert.AreEqual(expected, script.Call(script.LoadStream(new MemoryStream(dump.Write()))).ToPrintString(), source);
-			}
+				RunsFromItsDump(source, LuaVersion.Lua55, true);
+
 		}
 
 		[Test]

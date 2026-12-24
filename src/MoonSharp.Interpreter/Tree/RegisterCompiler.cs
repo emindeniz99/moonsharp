@@ -1163,6 +1163,28 @@ namespace MoonSharp.Interpreter.Tree
 
 		void Label(LabelStatement s)
 		{
+			// A label that ends its block is outside the locals of the block: a goto may come past their declarations.
+			// Their registers then hold what an earlier call left, so they are no variables at the label.
+			if (s.DefinedVarsCount == 0)
+			{
+				int first = int.MaxValue;
+
+				foreach (GotoStatement jump in s.m_Gotos)
+					if (jump.RegisterJump >= 0)
+						first = Math.Min(first, jump.RegisterJump);
+
+				for (int k = 0; k < m_Scopes.Count; k++)
+				{
+					RScope scope = m_Scopes[k];
+
+					if (scope.To == int.MaxValue && scope.Written > first)
+					{
+						scope.To = Here;
+						m_Scopes[k] = scope;
+					}
+				}
+			}
+
 			foreach (GotoStatement jump in s.m_Gotos)
 			{
 				if (jump.RegisterJump >= 0)

@@ -116,14 +116,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 			while (m_PendingCloseCount > 0 && m_PendingCloses[m_PendingCloseCount - 1].Depth >= depth)
 			{
 				LuaValue value = TakePendingClose();
+				InterpreterException raised = null;
 
 				try
 				{
 					CallClose(value, error.ErrorValue);
 				}
-				catch (InterpreterException raised) when (raised is ScriptRuntimeException || raised is SyntaxErrorException)
+				catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
+				{
+					raised = ex;
+				}
+
+				if (raised != null)
 				{
 					error = raised;
+					RunMessageHandlers(error);
 				}
 			}
 

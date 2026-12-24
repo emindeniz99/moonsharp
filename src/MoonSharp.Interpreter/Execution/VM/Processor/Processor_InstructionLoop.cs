@@ -938,20 +938,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					BreakInDebugger(attached, m_RootChunk.Code[ex.InstructionPtr], ex.InstructionPtr);
 				}
 
-				// Message handlers (xpcall) of the frames this error unwinds: down to the frame that
-				// handles it or to this loop's entry point, not past them.
-				for (int i = 0; i < m_ExecutionStack.Count; i++)
-				{
-					// Copies, not a ref: the message handler runs script code, which can move the frames.
-					CallStackItemHandlers handlers = m_ExecutionStack.Peek(i).Handlers;
-					CallStackItemFlags flags = m_ExecutionStack.Peek(i).Flags;
-
-					if (handlers != null && handlers.ErrorHandlerBeforeUnwind != null)
-						ex.SetErrorValue(PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.ErrorValue, GetCurrentSourceRef(ex.InstructionPtr)));
-
-					if ((handlers != null && handlers.ErrorHandler != null) || (flags & CallStackItemFlags.EntryPoint) != 0)
-						break;
-				}
+				RunMessageHandlers(ex);
 
 				while (m_ExecutionStack.Count > 0)
 				{
@@ -1001,6 +988,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			ex.DispatchInfo.Throw();
 			return default(LuaValue);
+		}
+
+		// Message handlers (xpcall) of the frames this error unwinds: down to the frame that
+		// handles it or to this loop's entry point, not past them.
+		private void RunMessageHandlers(InterpreterException ex)
+		{
+			for (int i = 0; i < m_ExecutionStack.Count; i++)
+			{
+				// Copies, not a ref: the message handler runs script code, which can move the frames.
+				CallStackItemHandlers handlers = m_ExecutionStack.Peek(i).Handlers;
+				CallStackItemFlags flags = m_ExecutionStack.Peek(i).Flags;
+
+				if (handlers != null && handlers.ErrorHandlerBeforeUnwind != null)
+					ex.SetErrorValue(PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.ErrorValue, GetCurrentSourceRef(ex.InstructionPtr)));
+
+				if ((handlers != null && handlers.ErrorHandler != null) || (flags & CallStackItemFlags.EntryPoint) != 0)
+					break;
+			}
 		}
 
 		// Instructions between two calls of ScriptOptions.InterruptHandler (QuickJS polls as often).

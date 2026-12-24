@@ -222,6 +222,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `SetClrToScriptCustomConversion<T>(null)` removes the converter, as documented.
 - A second loop over the enumerator of a C# iterator method ends instead of throwing
   `NotSupportedException`.
+- Comparisons work with a `CompareTo` that returns `int.MinValue`.
 
 ### Removed
 

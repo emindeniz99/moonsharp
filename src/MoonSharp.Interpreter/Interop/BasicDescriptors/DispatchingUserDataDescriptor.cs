@@ -769,7 +769,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 				if (object.ReferenceEquals(obj, p1))
 					return comp.CompareTo(p2);
 				else if (object.ReferenceEquals(obj, p2))
-					return -comp.CompareTo(p1);
+					return -Math.Sign(comp.CompareTo(p1)); // int.MinValue has no opposite
 			}
 
 			throw new InternalErrorException("unexpected case");

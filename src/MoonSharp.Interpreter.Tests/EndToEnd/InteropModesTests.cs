@@ -78,6 +78,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[MoonSharpUserData]
+		public class Below : IComparable
+		{
+			// A sign is all that IComparable promises.
+			public int CompareTo(object other) { return int.MinValue; }
+		}
+
+		[MoonSharpUserData]
 		public class Shape
 		{
 			public int Tag = 1;
@@ -426,6 +433,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void InteropModes_AnIteratorMethodEndsOnce()
 		{
 			Check(typeof(Sources), new Type[0], "(function() local n, it = 0, o:Iterate() for x in it do n = n + x end for x in it do n = n + x end return n end)()", "3");
+		}
+
+		[Test]
+		public void InteropModes_ComparisonsUseOnlyTheSignOfCompareTo()
+		{
+			// The object is below 5 whichever side it is on.
+			Check(typeof(Below), new Type[0], "o < 5, 5 > o, 5 < o, o >= 5", "true true false false");
 		}
 
 		[Test]

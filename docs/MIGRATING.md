@@ -2668,3 +2668,8 @@ threw `NullReferenceException` when it was used. They remove the converter, as d
 
 Looping twice over the same enumerator from a C# method with `yield` threw `NotSupportedException` to the host. The
 second loop ends at once. Enumerators that can start again still do.
+
+## `CompareTo` results count by their sign
+
+When the object was on the right side (`5 > obj`), a `CompareTo` that returned `int.MinValue` was read as greater,
+because -int.MinValue is int.MinValue. `IComparable` promises only the sign, and only the sign is used now.

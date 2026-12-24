@@ -881,8 +881,9 @@ host can see:
   `ScriptOptions.InterruptHandler` calls come after more script work than
   before. A numeric `for` iteration with an empty body was 5 instructions and
   is now 1; the condition `if i < n then` with locals `i` and `n` was 5 and
-  is now 1, and so are `x = x + 1`, `if x then`, `x = t.y`, `t.y = x` and the
-  step of a `pairs` or `ipairs` loop. While a debugger is attached,
+  is now 1, and so are `x = x + 1`, `if x then`, `x = t.y`, `t.y = x`, the
+  step of a `pairs` or `ipairs` loop and a field of a constructor whose value is
+  a local or a constant (`{ x = v, y = 1 }`). While a debugger is attached,
   every instruction runs unfused, so it sees the same instructions
   and stops as before. `-3` and `60 * 60 * 24` are one constant in the
   bytecode, with or without a debugger: the compiler computes `+`, `-`, `*`,

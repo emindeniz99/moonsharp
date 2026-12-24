@@ -756,6 +756,50 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void Constructors_FieldOfALocalOrAConstantIsOneInstruction()
+		{
+			// Before InitFieldF: the key, the value and TblInitN. The others are ForLoop, NewTable and the store.
+			Assert.AreEqual(3 + 2, InstructionsPerIteration("return function(n) for i = 1, n do local t = { x = i, y = 'a' } end end"));
+		}
+
+		[Test]
+		public void Constructors_FieldsAreStoredAsAssignmentsStoreThem()
+		{
+			// The instructions of a constructor remember the hash of their key: a key that changes, one that comes
+			// twice and a nil value must do what t[k] = v does.
+			DynValue r = new Script().DoString(@"
+				local function id(...) return ... end
+				local function make(k, v)
+					local a, b = 1, nil
+					return { x = v, y = a, z = b, x = a, [k] = v, w = id(v, 2), n = nil, [id(k)] = id(k), s = 'text', t = true, u = v, [k .. 'x'] = a }
+				end
+				local function same(k, v)
+					local a, b = 1, nil
+					local t = {}
+					t.x = v t.y = a t.z = b t.x = a t[k] = v t.w = id((v)) t.n = nil t[id(k)] = id(k) t.s = 'text' t.t = true t.u = v t[k .. 'x'] = a
+					return t
+				end
+				local out = {}
+				for round = 1, 2 do for _, k in ipairs({ 'x', 'k', 'n', 's', '' }) do for _, v in ipairs({ 'v', 5, false }) do
+					local a, b = make(k, v), same(k, v)
+					local n = 0
+					for name, value in pairs(a) do n = n + 1 if b[name] ~= value then out[#out + 1] = k .. ' ' .. tostring(v) .. ': ' .. name end end
+					for name in pairs(b) do n = n - 1 end
+					if n ~= 0 then out[#out + 1] = k .. ' ' .. tostring(v) .. ' has other fields' end
+				end end end
+				return table.concat(out, '; '), make('k').u, (pcall(make))");
+
+			Assert.AreEqual("\tnil\tfalse", r.ToPrintString());
+
+			// A value of another script fails at the constructor.
+			Table foreign = new Table(new Script());
+			Script s = new Script();
+			s.Globals["foreign"] = DynValue.NewCallback((ctx, args) => DynValue.NewTable(foreign));
+			r = s.DoString("local v = foreign()\nreturn pcall(function() return {\ny = 1,\nx = v } end)", null, "init.lua");
+			Assert.AreEqual("init.lua:(2,24-4,7): Attempt to perform operations with resources owned by different scripts.", r.Tuple[1].String);
+		}
+
+		[Test]
 		public void Arithmetic_ModuloFollowsLua52()
 		{
 			DynValue r = new Script().DoString(@"

@@ -499,6 +499,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 							instructionPtr = i.Next;
 						}
 						break;
+					case OpCode.InitFieldF:
+						{
+							// Its two loads cannot fail: the value that belongs to another script fails at TblInitN.
+							errorPtr = instructionPtr + 2;
+							LuaValue constant = default(LuaValue);
+
+							if (i.NumVal3 == InstructionFusion.ValueConst)
+								constant = code[instructionPtr].Value.ToLuaValue();
+
+							(i.Cache ?? (i.Cache = new FieldCache(i.Name))).Add((Table)stack.Peek().Object,
+								i.NumVal3 == InstructionFusion.ValueConst ? constant : stack.Items[basePointer + i.NumVal]);
+							instructionPtr = i.Next;
+						}
+						break;
 					case OpCode.StoreManyF:
 						for (int k = 0; k < i.NumVal3; k++)
 						{
@@ -2709,6 +2723,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (tbl.Type != DataType.Table)
 				throw new InternalErrorException("Unexpected type in table ctor : {0}", tbl);
+
+			// { x = v } has the same key object every time.
+			if (key.Type == DataType.String)
+			{
+				FieldCache cache = i.Cache ?? (i.Cache = new FieldCache((string)key.Object));
+
+				if (cache.IsFor(key.Object))
+				{
+					cache.Add((Table)tbl.Object, val.ToScalar());
+					return;
+				}
+			}
 
 			TableSet((Table)tbl.Object, ref key, val.ToScalar());
 		}

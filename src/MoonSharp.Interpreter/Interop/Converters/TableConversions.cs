@@ -147,6 +147,9 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				object key = ScriptToClrConversions.DynValueToObjectOfType(kvp.Key, keyType, null, false);
 				object val = ScriptToClrConversions.DynValueToObjectOfType(kvp.Value, valueType, null, false);
 
+				if (dic.Contains(key))
+					throw new ScriptRuntimeException("two keys of the table convert to the same {0}, {1}", keyType.Name, key);
+
 				dic.Add(key, val);
 			}
 

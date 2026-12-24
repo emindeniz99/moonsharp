@@ -365,6 +365,15 @@ namespace MoonSharp.Interpreter.Interop
 				pars.Table.Set(++i, pt);
 				p.PrepareForWiring(pt.Table);
 			}
+
+			// Arguments and results pass as objects, which a Span cannot be.
+			if (this.MethodInfo.GetParameters().Any(p => IsByRefLike(p.ParameterType)) || (!this.IsConstructor && IsByRefLike(((MethodInfo)this.MethodInfo).ReturnType)))
+				t.Set("error", DynValue.NewString("a ref struct cannot pass between a script and C#"));
+		}
+
+		private static bool IsByRefLike(Type type)
+		{
+			return type.GetCustomAttributesData().Any(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.IsByRefLikeAttribute");
 		}
 	}
 }

@@ -218,6 +218,13 @@ jobs:
           grep -q "StringBuilder" .artifacts/hardwire/testdump.lua
           grep -q "StringBuilder" .artifacts/hardwire/HardwiredTypesSmoke.cs
 
+      - name: Compile and run hardwired descriptors
+        working-directory: src/TestRunners/HardwireCheck
+        run: |
+          set -euo pipefail
+          dotnet run -c Release -v quiet -p:Generate=true
+          dotnet run -c Release -v quiet
+
       - name: Publish MoonSharp CLI (self-contained linux-x64)
         run: |
           set -euo pipefail

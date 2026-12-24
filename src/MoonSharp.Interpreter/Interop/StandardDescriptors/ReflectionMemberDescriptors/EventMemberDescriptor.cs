@@ -191,7 +191,17 @@ namespace MoonSharp.Interpreter.Interop
 				subscription.Closures.Add(closure);
 
 				if (subscription.Handler == null)
-					RegisterCallback(o, subscription);
+				{
+					try
+					{
+						RegisterCallback(o, subscription);
+					}
+					catch
+					{
+						m_Subscriptions.Remove(o);
+						throw;
+					}
+				}
 
 				return DynValue.Void;
 			}
@@ -212,8 +222,10 @@ namespace MoonSharp.Interpreter.Interop
 
 					if (subscription.Closures.Count == 0)
 					{
+						// In this order: when the event's remove throws, the handler is still attached and a
+						// later add uses it.
+						m_Remove.InvokeUnwrapped(o, new object[] { subscription.Handler });
 						m_Subscriptions.Remove(o);
-						m_Remove.Invoke(o, new object[] { subscription.Handler });
 					}
 				}
 
@@ -225,7 +237,7 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			Delegate d = CreateDelegate(o);
 			Delegate handler = Delegate.CreateDelegate(EventInfo.EventHandlerType, d.Target, d.Method);
-			m_Add.Invoke(o, new object[] { handler });
+			m_Add.InvokeUnwrapped(o, new object[] { handler });
 			subscription.Handler = handler;
 		}
 
@@ -273,11 +285,7 @@ namespace MoonSharp.Interpreter.Interop
 			}
 		}
 
-		private void DispatchEvent(object sender,
-			object o01 = null, object o02 = null, object o03 = null, object o04 = null,
-			object o05 = null, object o06 = null, object o07 = null, object o08 = null,
-			object o09 = null, object o10 = null, object o11 = null, object o12 = null,
-			object o13 = null, object o14 = null, object o15 = null, object o16 = null)
+		private void DispatchEvent(object sender, params object[] args)
 		{
 			Closure[] closures = null;
 			lock (m_Lock)
@@ -292,7 +300,7 @@ namespace MoonSharp.Interpreter.Interop
 
 			foreach (Closure c in closures)
 			{
-				c.Call(o01, o02, o03, o04, o05, o06, o07, o08, o09, o10, o11, o12, o13, o14, o15, o16);
+				c.Call(args);
 			}
 		}
 

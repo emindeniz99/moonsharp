@@ -158,9 +158,14 @@ namespace MoonSharp.Interpreter.Interop
 				{
 					object o;
 
-					if (value.Type == DataType.Table && m_SubAssigners.ContainsKey(pi.PropertyType))
+					IPropertyTableAssigner subassigner;
+					MethodInfo setter = Framework.Do.GetSetMethod(pi);
+
+					if (setter == null)
+						throw new ScriptRuntimeException("property '{0}.{1}' cannot be written to.", pi.DeclaringType.Name, pi.Name);
+
+					if (value.Type == DataType.Table && m_SubAssigners.TryGetValue(pi.PropertyType, out subassigner) && subassigner != null)
 					{
-						var subassigner = m_SubAssigners[pi.PropertyType];
 						o = Activator.CreateInstance(pi.PropertyType);
 						subassigner.AssignObjectUnchecked(o, value.Table);
 					}
@@ -170,7 +175,7 @@ namespace MoonSharp.Interpreter.Interop
 							pi.PropertyType, null, false);
 					}
 
-					Framework.Do.GetSetMethod(pi).Invoke(obj, new object[] { o });
+					setter.InvokeUnwrapped(obj, new object[] { o });
 				}
 
 				return true;

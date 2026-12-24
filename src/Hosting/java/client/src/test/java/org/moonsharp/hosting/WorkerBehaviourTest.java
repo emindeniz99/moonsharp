@@ -37,6 +37,17 @@ class WorkerBehaviourTest {
         }
     }
 
+    // The host remembers the functions it has found: "b\nc" of module a is not c of module "a\nb".
+    @Test
+    void moduleAndFunctionNamesStaySeparate() {
+        try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
+            w.load("c", "a\nb", "return { c = function() return 'first' end }");
+            w.load("c", "a", "return { ['b\\nc'] = function() return 'second' end }");
+            assertEquals("first", w.invoke("c", "a\nb", "c").valueOrThrow().asText());
+            assertEquals("second", w.invoke("c", "a", "b\nc").valueOrThrow().asText());
+        }
+    }
+
     // Java BigInteger arguments travel as exact JSON integers, so the host can reject what a double would round.
     @Test
     void bigIntegerBeyond2pow53IsRejectedNotRounded() {

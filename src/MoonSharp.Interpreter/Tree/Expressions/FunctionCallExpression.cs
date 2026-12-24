@@ -62,7 +62,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					}
 					break;
 				default:
-					throw new SyntaxErrorException(lcontext.Lexer.Current, "function arguments expected")
+					throw new SyntaxErrorException(lcontext.Lexer.Current, "function arguments expected near {0}", Near(lcontext.Lexer.Current))
 					{
 						IsPrematureStreamTermination = (lcontext.Lexer.Current.Type == TokenType.Eof)
 					};

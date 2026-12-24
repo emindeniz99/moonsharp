@@ -4885,3 +4885,18 @@ with `params DynValue[]` and `params object[]`. The compiler of the .NET SDK tak
 **After:** three overloads that end with the token. Code compiled before still finds the methods it was compiled against.
 
 **Affected:** nobody has to change code; a game in Unity can drop the `new DynValue[0]` it had to pass.
+
+## Syntax errors name what is missing, as Lua does
+
+**Before:** most syntax errors said "unexpected symbol near" the token: `if x = 1 then end` gave "unexpected symbol near '='", a block
+without its `end` gave "unexpected symbol near '<eof>'". A closing bracket named its opening one on the same line too
+("')' expected (to close '(' at line 1)"), and `function f(a,) end` loaded.
+
+**After:** the texts of Lua 5.2.4 and 5.5.1, which are the same: "'then' expected near '='", "'do' expected", "<name> expected",
+"'=' or 'in' expected", "function arguments expected near '='", "syntax error near 'x'" for an expression that is no statement,
+"'end' expected (to close 'if' at line 1) near <eof>" for a block (the opening keyword is named when it is on another line, and the end
+of the chunk is `<eof>` without quotes), and "<name> or '...' expected near ')'" for the comma. `SyntaxErrorException` and its
+`IsPrematureStreamTermination` are as before. A template library that passes the message of `load` on to its user (etlua does) now
+passes Lua's.
+
+**Affected:** scripts, tests and tools that compare the text of a syntax error; a chunk with a comma before the `)` of its parameters.

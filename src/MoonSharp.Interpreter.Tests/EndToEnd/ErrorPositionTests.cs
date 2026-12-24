@@ -414,7 +414,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void LuaLocations_ADynamicExpressionHasNoSourceOfItsOwn()
 		{
 			// Looking for its source ended the host with an ArgumentOutOfRangeException.
-			LikeLua("false | unexpected symbol near '<eof>'", "return pcall(dynamic.eval, '1 +')");
+			LikeLua("false | unexpected symbol near <eof>", "return pcall(dynamic.eval, '1 +')");
 		}
 
 		[Test]
@@ -437,6 +437,77 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			LikeLua("false | c:2: bad argument #1 to 'require' (string expected, got table)", "return pcall(function()\n require({}) end)");
 			LikeLua("false | bad argument #1 to 'require' (string expected, got table)", "return pcall(require, {})");
 			Assert.AreEqual("false | c:(1,31-35): bad argument #1 to 'require' (string expected, got table)", Run("return pcall(function() require({}) end)", false));
+		}
+		// The messages of Lua 5.2.4 and 5.5.1, which are the same for these chunks. The fork said "unexpected symbol"
+		// for most of them, and took a comma before the ')' of a parameter list.
+		[EveryLuaVersion]
+		[Test]
+		public void SyntaxErrors_NameWhatIsMissing()
+		{
+			string[] cases =
+			{
+				"if x = 1 then end", "'then' expected near '='",
+				"while x = 1 do end", "'do' expected near '='",
+				"for i = 1 x do end", "',' expected near 'x'",
+				"local t = { 1, 2", "'}' expected near <eof>",
+				"f(", "unexpected symbol near <eof>",
+				"x = = 2", "unexpected symbol near '='",
+				"for i in x y end", "'do' expected near 'y'",
+				"repeat x = 1 untl x", "syntax error near 'x'",
+				"local function f() return 1", "'end' expected near <eof>",
+				"if x then else elseif y then end", "'end' expected near 'elseif'",
+				"x = }", "unexpected symbol near '}'",
+				"local 1 = 2", "<name> expected near '1'",
+				"goto 1", "<name> expected near '1'",
+				"x = function() end end", "<eof> expected near 'end'",
+				"a.b:c = 1", "function arguments expected near '='",
+				"x = 1 +", "unexpected symbol near <eof>",
+				"return return", "unexpected symbol near 'return'",
+				"for 1 = 1, 2 do end", "<name> expected near '1'",
+				"t = { a = }", "unexpected symbol near '}'",
+				"x = (1", "')' expected near <eof>",
+				"x = a[1", "']' expected near <eof>",
+				"function f(a,) end", "<name> or '...' expected near ')'",
+				"if true then\n  return 1\n", "'end' expected (to close 'if' at line 1) near <eof>",
+				"while true do\n x = 1\n", "'end' expected (to close 'while' at line 1) near <eof>",
+				"for i = 1, 2 do\n x = 1\n", "'end' expected (to close 'for' at line 1) near <eof>",
+				"for k in pairs(t) do\n x = 1\n", "'end' expected (to close 'for' at line 1) near <eof>",
+				"function f()\n x = 1\n", "'end' expected (to close 'function' at line 1) near <eof>",
+				"local function f()\n x = 1\n", "'end' expected (to close 'function' at line 1) near <eof>",
+				"local f = function()\n x = 1\n", "'end' expected (to close 'function' at line 1) near <eof>",
+				"do\n x = 1\n", "'end' expected (to close 'do' at line 1) near <eof>",
+				"repeat\n x = 1\n", "'until' expected (to close 'repeat' at line 1) near <eof>",
+				"if x then\n elseif y then\n else\n", "'end' expected (to close 'if' at line 1) near <eof>",
+				"x = {\n 1,\n", "unexpected symbol near <eof>",
+				"f(\n 1\n", "')' expected (to close '(' at line 1) near <eof>",
+				"x = t[\n 1\n", "']' expected near <eof>",
+				"if x then end end", "<eof> expected near 'end'",
+				"x", "syntax error near <eof>",
+				"x.y", "syntax error near <eof>",
+				"x, y", "'=' expected near <eof>",
+				"x = 1 y", "syntax error near <eof>",
+				"::a", "'::' expected near <eof>",
+				"for i do end", "'=' or 'in' expected near 'do'",
+				"for i, j = 1, 2 do end", "'in' expected near '='",
+				"x = function(a b) end", "')' expected near 'b'",
+				"f{1, 2", "'}' expected near <eof>",
+				"return 1,", "unexpected symbol near <eof>",
+				"local function 1() end", "<name> expected near '1'",
+				"x = a.", "<name> expected near <eof>",
+				"x = a:b", "function arguments expected near <eof>",
+				"local t = {a b}", "'}' expected near 'b'",
+			};
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				Script script = new Script(version);
+
+				for (int i = 0; i < cases.Length; i += 2)
+				{
+					SyntaxErrorException e = Assert.Throws<SyntaxErrorException>(() => script.LoadString(cases[i]), cases[i]);
+					Assert.AreEqual(cases[i + 1], e.Message, version + ": " + cases[i]);
+				}
+			}
 		}
 	}
 }

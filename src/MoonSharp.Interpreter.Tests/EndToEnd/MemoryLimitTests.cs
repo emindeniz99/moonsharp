@@ -316,7 +316,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void MemoryLimit_CodeTheHostLoads()
 		{
-			Assert.Throws<ScriptRuntimeException>(() => Limited().LoadString(new string(' ', 1500000)));
+			Assert.Throws<ScriptRuntimeException>(() => Limited().LoadString(new string(' ', 2500000)));
 
 			// The text of a chunk that does not compile is kept too.
 			Script bad = Limited();

@@ -66,7 +66,7 @@ declarations do not change either.
 
 ## What is generated
 
-For each type, one class derived from `DispatchingUserDataDescriptor`, with
+For each type, one class derived from `GeneratedUserDataDescriptor`, with
 one nested class for all its methods and one for all its fields and
 properties (a `HardwiredMemberDescriptor`). Each nested class picks the member with a `switch` on a member
 number, so a type costs three classes however many members it has. xlua-ng

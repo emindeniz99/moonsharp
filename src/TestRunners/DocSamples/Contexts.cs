@@ -36,6 +36,30 @@ namespace DocSamples
 				Files = { ["main.lua"] = "print(require 'util')", ["util.lua"] = "return 'from util'" },
 				Output = "from util",
 			},
+			// The build step on a stub of the editor, and what it wrote through the loader that a player has.
+			["game-start.md csharp 1"] = new Context
+			{
+				Types = "namespace UnityEngine { public static class Debug { public static void LogError(object m) { System.Console.WriteLine(m); } } }"
+					+ "namespace UnityEditor { public class AssetPostprocessor { } public static class AssetDatabase { public static void Refresh() { } } }"
+					+ "namespace UnityEditor.Build { public interface IPreprocessBuildWithReport { int callbackOrder { get; } void OnPreprocessBuild(Reporting.BuildReport report); }"
+					+ " public class BuildFailedException : System.Exception { public BuildFailedException(string m) : base(m) { } } }"
+					+ "namespace UnityEditor.Build.Reporting { public class BuildReport { } }",
+				After = "new CompileLua().OnPreprocessBuild(null); var made = new Dictionary<string, string>();"
+					+ "foreach (string f in Directory.GetFiles(\"Assets/Resources/MoonSharp/Scripts\")) made[Path.GetFileNameWithoutExtension(f)] = File.ReadAllText(f);"
+					+ "Script.DefaultOptions.DebugPrint = Console.WriteLine;"
+					+ "var script = new Script(); script.Options.ScriptLoader = new MoonSharp.Interpreter.Loaders.UnityAssetsScriptLoader(made);"
+					+ "try { script.DoFile(\"main.lua\"); } catch (InterpreterException e) { Console.WriteLine(e.DecoratedMessage); }"
+					+ "File.WriteAllText(\"Assets/Lua/main.lua\", \"x =\"); try { new CompileLua().OnPreprocessBuild(null); } catch (UnityEditor.Build.BuildFailedException e) { Console.WriteLine(e.Message); }",
+				Files = { ["Assets/Lua/main.lua"] = "print(require 'util')\nlocal t\nt.x = 1", ["Assets/Lua/util.lua"] = "return 'from util'" },
+				Output = "from util\nmain.lua:(3,0-7): attempt to index local 't' (a nil value)\nmain.lua:(1,3): unexpected symbol",
+			},
+			["game-start.md csharp 2"] = new Context
+			{
+				Types = "public class TextAsset { public string text = \"print('loaded')\"; } public static class Resources { public static T Load<T>(string path) where T : new() { return new T(); } }",
+				Usings = "using System.Threading.Tasks;",
+				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;",
+				Output = "loaded",
+			},
 			["README.md csharp 5"] = new Context { After = "Console.WriteLine(MoonSharpFactorial());", Output = "120" },
 			["MIGRATING.md lua 1"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
 			["MIGRATING.md lua 2"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },

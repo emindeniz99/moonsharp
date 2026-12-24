@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
 
 namespace MoonSharp.Interpreter.Debugging
 {
@@ -18,26 +19,14 @@ namespace MoonSharp.Interpreter.Debugging
 		/// </summary>
 		public string Code { get; private set; }
 		/// <summary>
-		/// Gets the source code lines.
+		/// Gets the source code lines. The first one names the chunk, so that the others stand at their line number.
 		/// </summary>
 		public string[] Lines
 		{
-			get
-			{
-				// Split when someone asks: a debugger or a message with a snippet. A load does not.
-				if (m_Lines == null)
-				{
-					List<string> lines = new List<string>();
-					lines.Add(string.Format("-- Begin of chunk : {0} ", Name));
-					lines.AddRange(Code.Split('\n'));
-					m_Lines = lines.ToArray();
-				}
-
-				return m_Lines;
-			}
+			// Only debuggers ask, so the text is split when one does. That can be on a thread of its own.
+			get { return LazyInitializer.EnsureInitialized(ref m_Lines, SplitLines); }
 		}
-
-		string[] m_Lines;
+		private string[] m_Lines;
 		/// <summary>
 		/// Gets the script owning this resource.
 		/// </summary>
@@ -66,9 +55,16 @@ namespace MoonSharp.Interpreter.Debugging
 
 			Name = name;
 			Code = code;
-
 			OwnerScript = ownerScript;
 			SourceID = sourceID;
+		}
+
+		private string[] SplitLines()
+		{
+			List<string> lines = new List<string>();
+			lines.Add(string.Format("-- Begin of chunk : {0} ", Name));
+			lines.AddRange(Code.Split('\n'));
+			return lines.ToArray();
 		}
 
 		/// <summary>

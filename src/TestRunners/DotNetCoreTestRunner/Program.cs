@@ -92,6 +92,11 @@ namespace DotNetCoreTestRunner
 			"Substitutions_StubOnlyMembersThatExist",
 			// It sets the generator's private state by reflection. The sequence tests beside it run everywhere.
 			"MathRandom_GeneratorMatchesReferenceImplementation",
+			// They read or call private members of the interpreter by reflection.
+			"FirstUse_DescriptorsOverrideWhatTheySayTheyDo",
+			"SourceLines_AreSplitWhenSomebodyAsks",
+			// It builds assemblies at run time.
+			"PlatformDetection_AsksForTheNamesOfAssembliesOnly",
 
 			//"RegCollGen_List_ExtMeth_Last",
 			//"VInterop_NIntPropertySetter_None",

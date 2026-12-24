@@ -210,6 +210,12 @@ MoonSharp.Generated.GeneratedUserData.RegisterAll();
 and in play mode when the project builds with IL2CPP, the Console names the first type that goes through reflection. The
 scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns that off.
 
+### Ship bytecode
+
+Loading the source of its scripts is the largest part of a game's start. As bytecode, 200 KB of Lua load in 15 ms instead of
+52 and take half the memory (IL2CPP code on Linux x64, not on a phone). [docs/game-start.md](docs/game-start.md) has the build
+step that compiles the scripts, what to know before a game downloads bytecode, and how to load without a pause.
+
 ### Install in Unity
 
 1. Remove another copy of MoonSharp from the project first, such as the one from the Asset Store: Unity does not accept

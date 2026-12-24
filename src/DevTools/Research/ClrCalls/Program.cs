@@ -13,15 +13,12 @@ static class Program
 	struct TimeSpec { public long Seconds, Nanoseconds; }
 
 #if ENABLE_IL2CPP
-	const string Libc = "__Internal";
 	[DllImport("__Internal")] static extern void il2cpp_gc_disable();
 	[DllImport("__Internal")] static extern void il2cpp_gc_enable();
 	[DllImport("__Internal")] static extern long il2cpp_gc_get_used_size();
-#else
-	const string Libc = "libc";
 #endif
 
-	[DllImport(Libc)] static extern int clock_gettime(int clock, out TimeSpec time);
+	[DllImport("libc.so.6")] static extern int clock_gettime(int clock, out TimeSpec time);
 	[DllImport("cg")] static extern void cg_zero();
 	[DllImport("cg")] static extern void cg_dump(string label);
 

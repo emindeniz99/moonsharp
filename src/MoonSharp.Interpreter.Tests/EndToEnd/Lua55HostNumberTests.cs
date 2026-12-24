@@ -125,10 +125,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			foreach (long i in new long[] { 0, 9007199254740993, long.MaxValue, long.MinValue, -5 })
 			{
-				Table t = new Table(null);
-				t.Set("v", DynValue.NewInteger(i));
-				t.Set(DynValue.NewInteger(i), DynValue.True);
-				DynValue back = Lua55().DoString(t.Serialize(true).Replace("${", "{")); // ${ } makes a table without a script
+				Script script = Lua55(); // ${ } makes a table without a script, the only kind that Serialize takes
+				Table t = script.Call(script.LoadString("local i = ...; return ${ v = i, [i] = true }"), DynValue.NewInteger(i)).Table;
+				DynValue back = script.DoString(t.Serialize(true).Replace("${", "{"));
 
 				Assert.AreEqual(i, back.Table.Get("v").Integer, i.ToString());
 				Assert.IsTrue(back.Table.Get("v").IsInteger, i.ToString());

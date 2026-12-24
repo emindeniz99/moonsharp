@@ -100,16 +100,16 @@ namespace MoonSharp.SourceGenerator
 				case SpecialType.System_Double: return Use(prefix, "FromDouble", "script, " + x, FromHelper("double", "FromDouble", "global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
 				case SpecialType.System_Single: return Use(prefix, "FromSingle", "script, " + x, FromHelper("float", "FromSingle", "global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
 				case SpecialType.System_Decimal: return Use(prefix, "FromDecimal", "script, " + x, FromHelper("decimal", "FromDecimal", "global::MoonSharp.Interpreter.DynValue.NewNumber((double)x)"));
-				case SpecialType.System_Int32: return Use(prefix, "FromInt32", "script, " + x, FromHelper("int", "FromInt32", "global::MoonSharp.Interpreter.DynValue.NewNumber(script, x)"));
-				case SpecialType.System_UInt32: return Use(prefix, "FromUInt32", "script, " + x, FromHelper("uint", "FromUInt32", "global::MoonSharp.Interpreter.DynValue.NewNumber(script, x)"));
-				case SpecialType.System_Int16: return Use(prefix, "FromInt16", "script, " + x, FromHelper("short", "FromInt16", "global::MoonSharp.Interpreter.DynValue.NewNumber(script, x)"));
-				case SpecialType.System_UInt16: return Use(prefix, "FromUInt16", "script, " + x, FromHelper("ushort", "FromUInt16", "global::MoonSharp.Interpreter.DynValue.NewNumber(script, x)"));
-				case SpecialType.System_SByte: return Use(prefix, "FromSByte", "script, " + x, FromHelper("sbyte", "FromSByte", "global::MoonSharp.Interpreter.DynValue.NewNumber(script, x)"));
-				case SpecialType.System_Byte: return Use(prefix, "FromByte", "script, " + x, FromHelper("byte", "FromByte", "global::MoonSharp.Interpreter.DynValue.NewNumber(script, x)"));
+				case SpecialType.System_Int32: return Use(prefix, "FromInt32", "script, " + x, FromHelper("int", "FromInt32", "global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
+				case SpecialType.System_UInt32: return Use(prefix, "FromUInt32", "script, " + x, FromHelper("uint", "FromUInt32", "global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
+				case SpecialType.System_Int16: return Use(prefix, "FromInt16", "script, " + x, FromHelper("short", "FromInt16", "global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
+				case SpecialType.System_UInt16: return Use(prefix, "FromUInt16", "script, " + x, FromHelper("ushort", "FromUInt16", "global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
+				case SpecialType.System_SByte: return Use(prefix, "FromSByte", "script, " + x, FromHelper("sbyte", "FromSByte", "global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
+				case SpecialType.System_Byte: return Use(prefix, "FromByte", "script, " + x, FromHelper("byte", "FromByte", "global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
 				case SpecialType.System_Int64: return Use(prefix, "FromInt64", "script, " + x, FromHelper("long", "FromInt64",
-					"(script != null && script.Options.ExactInt64Interop) ? global::MoonSharp.Interpreter.LuaInt64.NewDynValue(x) : global::MoonSharp.Interpreter.DynValue.NewNumber(script, x)"));
+					"(script != null && script.Options.ExactInt64Interop) ? global::MoonSharp.Interpreter.LuaInt64.NewDynValue(x) : global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
 				case SpecialType.System_UInt64: return Use(prefix, "FromUInt64", "script, " + x, FromHelper("ulong", "FromUInt64",
-					"(script != null && script.Options.ExactInt64Interop) ? global::MoonSharp.Interpreter.LuaUInt64.NewDynValue(x) : x <= long.MaxValue ? global::MoonSharp.Interpreter.DynValue.NewNumber(script, (long)x) : global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
+					"(script != null && script.Options.ExactInt64Interop) ? global::MoonSharp.Interpreter.LuaUInt64.NewDynValue(x) : x <= long.MaxValue ? global::MoonSharp.Interpreter.DynValue.NewNumber((long)x) : global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
 			}
 
 			if (KnownSymbols.Is(t, m_Known.DynValue))
@@ -136,15 +136,15 @@ namespace MoonSharp.SourceGenerator
 				case SpecialType.System_String: return Use(prefix, "ReturnString", ctx, ReturnStringHelper());
 				case SpecialType.System_Double: return Use(prefix, "ReturnDouble", ctx, ReturnHelper("double", "ReturnDouble", "x"));
 				case SpecialType.System_Single: return Use(prefix, "ReturnSingle", ctx, ReturnHelper("float", "ReturnSingle", "x"));
-				case SpecialType.System_Int32: return Use(prefix, "ReturnInt32", ctx, ReturnHelper("int", "ReturnInt32", "x", make: "NewNumber(script, "));
-				case SpecialType.System_UInt32: return Use(prefix, "ReturnUInt32", ctx, ReturnHelper("uint", "ReturnUInt32", "x", make: "NewNumber(script, "));
-				case SpecialType.System_Int16: return Use(prefix, "ReturnInt16", ctx, ReturnHelper("short", "ReturnInt16", "x", make: "NewNumber(script, "));
-				case SpecialType.System_UInt16: return Use(prefix, "ReturnUInt16", ctx, ReturnHelper("ushort", "ReturnUInt16", "x", make: "NewNumber(script, "));
-				case SpecialType.System_SByte: return Use(prefix, "ReturnSByte", ctx, ReturnHelper("sbyte", "ReturnSByte", "x", make: "NewNumber(script, "));
-				case SpecialType.System_Byte: return Use(prefix, "ReturnByte", ctx, ReturnHelper("byte", "ReturnByte", "x", make: "NewNumber(script, "));
+				case SpecialType.System_Int32: return Use(prefix, "ReturnInt32", ctx, ReturnHelper("int", "ReturnInt32", "x", make: "NewNumber("));
+				case SpecialType.System_UInt32: return Use(prefix, "ReturnUInt32", ctx, ReturnHelper("uint", "ReturnUInt32", "x", make: "NewNumber("));
+				case SpecialType.System_Int16: return Use(prefix, "ReturnInt16", ctx, ReturnHelper("short", "ReturnInt16", "x", make: "NewNumber("));
+				case SpecialType.System_UInt16: return Use(prefix, "ReturnUInt16", ctx, ReturnHelper("ushort", "ReturnUInt16", "x", make: "NewNumber("));
+				case SpecialType.System_SByte: return Use(prefix, "ReturnSByte", ctx, ReturnHelper("sbyte", "ReturnSByte", "x", make: "NewNumber("));
+				case SpecialType.System_Byte: return Use(prefix, "ReturnByte", ctx, ReturnHelper("byte", "ReturnByte", "x", make: "NewNumber("));
 				case SpecialType.System_Decimal: return Use(prefix, "ReturnDecimal", ctx, ReturnHelper("decimal", "ReturnDecimal", "(double)x"));
-				case SpecialType.System_Int64: return Use(prefix, "ReturnInt64", ctx, ReturnHelper("long", "ReturnInt64", "x", make: "NewNumber(script, ", exact: "LuaInt64"));
-				case SpecialType.System_UInt64: return Use(prefix, "ReturnUInt64", ctx, ReturnHelper("ulong", "ReturnUInt64", "(double)x", exact: "LuaUInt64", first: "			if (x <= long.MaxValue) return context != null ? context.Return((long)x) : global::MoonSharp.Interpreter.DynValue.NewNumber(script, (long)x);\n"));
+				case SpecialType.System_Int64: return Use(prefix, "ReturnInt64", ctx, ReturnHelper("long", "ReturnInt64", "x", make: "NewNumber(", exact: "LuaInt64"));
+				case SpecialType.System_UInt64: return Use(prefix, "ReturnUInt64", ctx, ReturnHelper("ulong", "ReturnUInt64", "(double)x", exact: "LuaUInt64", first: "			if (x <= long.MaxValue) return context != null ? context.Return((long)x) : global::MoonSharp.Interpreter.DynValue.NewNumber((long)x);\n"));
 				case SpecialType.System_Char: return Use(prefix, "ReturnChar", ctx, ReturnHelper("char", "ReturnChar", "x.ToString()", make: "NewString("));
 				case SpecialType.System_Boolean: return FromClr(t, x, prefix);
 			}

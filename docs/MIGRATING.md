@@ -4332,6 +4332,10 @@ as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageRefer
 **Before,** the border between a Lua 5.5 script and C# knew doubles only: `Globals["hp"] = 100` printed `100.0`, a `long` lost digits both ways
 and `math.maxinteger` could not reach a `long` at all. **Now** both sides keep integers. For a Lua 5.2 script nothing changes.
 
+**You meet this first:** `(double)value.ToObject()` and `(double)script.Globals["hp"]` throw `InvalidCastException` when the value is an integer, because the object
+is a `long`. Write `value.Number` or `value.ToObject<double>()`. The same holds for a value that C# makes with `DynValue.NewNumber(5)` and reads itself, whatever the
+version.
+
 In a Lua 5.5 script:
 
 | C# | The script gets |
@@ -4348,16 +4352,25 @@ In a Lua 5.5 script:
 | a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' (number has no integer representation)` |
 | any number, for `double` or `float` | the nearest one |
 
-- **Overloads.** An integer takes the smallest integral type that holds it, and `double` only where there is none. A float takes `double`.
+- **Overloads.** An integer takes the smallest integral type that holds it, and `double`, `decimal`, `float` and `object`, in this order, only
+  where there is none. `F(int)` beside `F(double)` with 9007199254740993 takes `double` and rounds it, as C# does with a `long`. A float
+  takes `double`. When no numeric overload fits (`F(byte)` beside `F(string)` for 300), the
+  script gets the error about the number, not the overload for its text.
+- **`ulong`** above `long.MaxValue` has no exact number in Lua: it is rounded to a float, as before.
 - **`ExactInt64Interop`** is always false, and `CoreModules.Int64` registers nothing: the language has these integers itself. `json.parse(text,
   false, "int64")` is the same as without the mode.
 - **JSON** has integers with all their digits. The float `1.0` is written as `1`, as the hosting layer writes it, and parsing that text gives an integer.
 - **`CallbackArguments.AsInt` and `AsLong`** are exact, and an error for a fraction; for a Lua 5.2 script they cut it off.
+- **`DynValue.NewNumber(5)`** makes an integer: C# takes the new overload for an `int`, a `long` and what is smaller, and `return
+  DynValue.NewNumber(count);` prints `5`. `NewNumber(5.0)` makes a float and prints `5.0`. A Lua 5.2 script turns the integer into the
+  number it always had where it gets it, so one callback serves both versions.
+- **A table without a script** (`new Table(null)`, a prime table) and `DynValue.FromObject(null, 5)` keep integers when
+  `Script.DefaultOptions.LanguageVersion` is Lua 5.5. To mix versions, make the table with its script.
+- **`value.ToObject<int>()`** on a value that C# holds knows no script either: 2.5 is an error when the default options say Lua 5.5, and 2 as
+  before when they say Lua 5.2. `Table.Serialize` writes the float `1.0` as `1.0` in the first case and as `1` in the second.
 
-**New for callbacks:** `context.Return(long)` and `DynValue.NewNumber(script, long)` give what the version of the script has.
-`DynValue.NewNumber(5)` is a float, and prints `5.0`. `args.TryGetInteger(i, out n)` reads an integer without a `DynValue`.
+**New for callbacks:** `context.Return(long)`, and `args.TryGetInteger(i, out n)`, which reads an integer without a `DynValue`.
 
-**Affected:** hosts that turn Lua 5.5 on. `(double)value.ToObject()` throws `InvalidCastException` for an integer: use `value.Number`. Bindings that
-an older source generator wrote still pass doubles: compile them again. Hosts of Lua 5.2 scripts: `JsonTableConverter.ObjectToJson` writes a
-`long` above 2^53 with all its digits, where it rounded, and a table with two keys that a custom converter makes the same is a
+**Affected:** hosts that turn Lua 5.5 on. Bindings that an older source generator wrote still pass doubles: compile them again. Hosts of Lua 5.2 scripts: `JsonTableConverter.ObjectToJson` writes a
+`long` above 2^53 with all its digits, where it rounded, `Table.Serialize` does so for an integer that the host made, and a table with two keys that a custom converter makes the same is a
 `ScriptRuntimeException` for `Dictionary<object, object>` too, where it was an `ArgumentException`.

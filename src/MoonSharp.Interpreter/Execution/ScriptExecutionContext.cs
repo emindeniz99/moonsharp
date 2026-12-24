@@ -90,12 +90,12 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// As <see cref="Return(double)"/>, for an integer: a Lua 5.5 script gets an integer, a Lua 5.2 script a number
-		/// (<see cref="DynValue.NewNumber(Script, long)"/>).
+		/// (<see cref="DynValue.NewNumber(long)"/>).
 		/// </summary>
 		public DynValue Return(long number)
 		{
 			if (!IsLent)
-				return DynValue.NewNumber(GetScript(), number);
+				return DynValue.NewNumber(number);
 
 			m_Processor.CallResult = m_Processor.Lua55 ? LuaValue.FromInteger(number) : LuaValue.FromNumber(number);
 			return ResultInContext;

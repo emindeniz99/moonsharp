@@ -293,7 +293,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (args.Count == 2)
 			{
 				vvalue = vpos;
-				vpos = DynValue.NewNumber(len + 1);
+				vpos = executionContext.Whole(len + 1L);
 			}
 			else
 			{

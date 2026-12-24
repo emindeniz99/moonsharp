@@ -45,7 +45,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue table = args[0];
 
 			return CallMetamethod(executionContext, table, "__ipairs")
-				?? DynValue.NewTuple(s_NextIndex, table.CheckType("ipairs", DataType.Table, 0), executionContext.Lua55 ? DynValue.NewInteger(0) : DynValue.NewNumber(0));
+				?? DynValue.NewTuple(s_NextIndex, table.CheckType("ipairs", DataType.Table, 0), executionContext.Whole(0));
 		}
 
 		// pairs (t)
@@ -139,7 +139,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			
 			if (val.IsNotNil())
 			{
-				return DynValue.NewTuple(index.IsInteger ? DynValue.NewInteger(idx) : DynValue.NewNumber(idx), val);
+				return DynValue.NewTuple(index.IsInteger ? DynValue.NewInteger(idx) : DynValue.NewNumber((double)idx), val);
 			}
 			else
 			{

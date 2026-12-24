@@ -200,7 +200,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			LuaValue v = Operand(args, 0, "modf");
 
 			if (v.Type == LuaValue.IntegerType)
-				return DynValue.NewTuple(DynValue.NewInteger(v.Integer), DynValue.NewNumber(0));
+				return DynValue.NewTuple(DynValue.NewInteger(v.Integer), DynValue.NewNumber(0.0));
 
 			double d = v.Number;
 			double whole = d < 0 ? Math.Ceiling(d) : Math.Floor(d);

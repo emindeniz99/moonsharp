@@ -96,7 +96,7 @@ namespace MoonSharp.Interpreter
 		// The table of a Lua 5.5 script: next and pairs give a key with an integer value as an integer. The
 		// table itself keeps such a key as before, as an array index or as a float; only an integer that no
 		// double holds exactly (beyond 2^53) is a key of its own type.
-		bool m_IntegerKeys { get { return m_Owner != null && m_Owner.Lua55; } }
+		bool m_IntegerKeys { get { return Script.HasIntegers(m_Owner); } }
 
 		int m_InitArray = 0;
 
@@ -512,9 +512,14 @@ namespace MoonSharp.Interpreter
 		}
 
 		// The value a DynValue argument stands for: null is nil.
-		static LuaValue In(DynValue value)
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		LuaValue In(DynValue value)
 		{
-			return (value == null) ? LuaValue.Nil : value.ToLuaValue();
+			if (value == null)
+				return LuaValue.Nil;
+
+			// As DynValue.ToLuaValue(Script), which costs a script's table.insert a call.
+			return value.IsInteger && !m_IntegerKeys ? LuaValue.FromNumber(value.Integer) : value.ToLuaValue();
 		}
 
 		// A stored value for the public API: null when absent or nil.
@@ -1438,7 +1443,7 @@ namespace MoonSharp.Interpreter
 		/// <param name="value">The value; null is the same as nil.</param>
 		public void Set(DynValue key, DynValue value)
 		{
-			LuaValue k = key.ToLuaValue();
+			LuaValue k = key.ToLuaValue(m_Owner);
 			SetValue(ref k, In(value));
 		}
 
@@ -1638,7 +1643,7 @@ namespace MoonSharp.Interpreter
 		/// <param name="key">The key.</param>
 		public DynValue RawGet(DynValue key)
 		{
-			LuaValue k = key.ToLuaValue();
+			LuaValue k = key.ToLuaValue(m_Owner);
 			LuaValue v = RawGetValue(ref k);
 			return Out(ref v);
 		}
@@ -1765,7 +1770,7 @@ namespace MoonSharp.Interpreter
 				return Remove(key.String);
 
 			CheckWritable();
-			LuaValue lk = key.ToLuaValue();
+			LuaValue lk = key.ToLuaValue(m_Owner);
 			return RemoveEntry(FindKey(ref lk), 0);
 		}
 
@@ -2018,7 +2023,7 @@ namespace MoonSharp.Interpreter
 			LuaValue key, value;
 			int steps;
 
-			if (!Next(v.ToLuaValue(), out key, out value, out steps))
+			if (!Next(v.ToLuaValue(m_Owner), out key, out value, out steps))
 				return null;
 
 			if (m_IntegerKeys)

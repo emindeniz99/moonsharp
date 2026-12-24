@@ -315,7 +315,7 @@ namespace MoonSharp.Interpreter
 		/// <param name="value">The new value.</param>
 		public void SetUpvalue(int idx, DynValue value)
 		{
-			Upvalues[idx].Set(value.ToLuaValue());
+			Upvalues[idx].Set(value.ToLuaValue(OwnerScript));
 		}
 
 		/// <summary>

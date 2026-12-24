@@ -402,7 +402,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 				throw new SyntaxErrorException(L.Current, "Unexpected token : '{0}'", L.Current.Text);
 			}
 			// In a Lua 5.5 script an integer is one, whatever the mode; what 64 bits do not hold is a float.
-			bool lua55 = script != null && script.Lua55;
+			bool lua55 = Script.HasIntegers(script);
 			long integer;
 
 			if (lua55 && IsDigits(L.Current.Text) && Execution.VM.LuaInteger.TryParse(negative ? "-" + L.Current.Text : L.Current.Text, out integer))

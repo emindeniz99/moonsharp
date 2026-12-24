@@ -301,17 +301,22 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// Creates a new writable value initialized to the specified integer, as the language of <paramref name="script"/>
-		/// has it.
+		/// Creates a new writable value initialized to the specified integer: a number of the integer subtype
+		/// of Lua 5.3 and later, exact over all 64 bits. A Lua 5.2 script, which has no such subtype, gets the
+		/// number as a double.
 		/// </summary>
-		public static DynValue NewNumber(Script script, long num)
+		public static DynValue NewNumber(int num)
 		{
-			return script != null && script.Lua55 ? NewInteger(num) : NewNumber((double)num);
+			return NewInteger(num);
 		}
 
-		/// <summary>
-		/// Creates a new writable value initialized to the specified integer.
-		/// </summary>
+		/// <inheritdoc cref="NewNumber(int)"/>
+		public static DynValue NewNumber(long num)
+		{
+			return NewInteger(num);
+		}
+
+		/// <inheritdoc cref="NewNumber(int)"/>
 		public static DynValue NewInteger(long num)
 		{
 			return new DynValue()

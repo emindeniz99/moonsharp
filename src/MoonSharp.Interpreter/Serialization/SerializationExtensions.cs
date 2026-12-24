@@ -91,14 +91,16 @@ namespace MoonSharp.Interpreter.Serialization
 			else if (dynValue.Type == DataType.Tuple)
 				return (dynValue.Tuple.Any() ? SerializeValue(dynValue.Tuple[0], tabs) : "nil");
 			else if (dynValue.IsInteger)
-				// The digits of the least integer are a float to Lua, with the minus sign before it.
-				return dynValue.Integer == long.MinValue ? "0x8000000000000000" : dynValue.ToPrintString();
+				// The digits of the least integer are a float to Lua, with the minus sign before it. Lua 5.2 reads this too.
+				return dynValue.Integer == long.MinValue ? "(-9223372036854775807-1)" : dynValue.ToPrintString();
 			else if (dynValue.Type == DataType.Number && double.IsNaN(dynValue.Number))
 				return "0/0";
 			else if (dynValue.Type == DataType.Number && double.IsInfinity(dynValue.Number))
 				return dynValue.Number > 0 ? "1/0" : "-1/0";
 			else if (dynValue.Type == DataType.Number)
-				return NumberFormatting.ToShortestString(dynValue.Number).Replace('E', 'e');
+				// 1.0 and not 1 where 1 is an integer: the version is that of the default options, as for the table itself.
+				return Script.HasIntegers(null) ? NumberFormatting.ToLua55String(dynValue.Number)
+					: NumberFormatting.ToShortestString(dynValue.Number).Replace('E', 'e');
 			else if (dynValue.Type == DataType.Boolean)
 				return dynValue.Boolean ? "true" : "false";
 			else if (dynValue.Type == DataType.String)

@@ -114,7 +114,7 @@ namespace MoonSharp
 
 			if (args.Length == 1 && args[0].Length > 0 && args[0][0] != '-' && args[0] != "/?")
 			{
-				RunScript(args[0]);
+				Run(() => new Script().DoFile(args[0]));
 			}
 			else if (args[0] == "-H" || args[0] == "--help" || args[0] == "/?" || args[0] == "-?")
 			{
@@ -124,12 +124,11 @@ namespace MoonSharp
 			{
 				if (args.Length == 2)
 				{
-					ExecuteCommand(shellContext, args[1]);
+					Run(() => ExecuteCommand(shellContext, args[1]));
 				}
 				else
 				{
-					Console.WriteLine("Wrong syntax.");
-					ShowCmdLineHelp();
+					WrongSyntax();
 				}
 			}
 			else if (args[0] == "-W")
@@ -164,8 +163,7 @@ namespace MoonSharp
 
 				if (fail)
 				{
-					Console.WriteLine("Wrong syntax.");
-					ShowCmdLineHelp();
+					WrongSyntax();
 				}
 				else
 				{
@@ -174,19 +172,24 @@ namespace MoonSharp
 			}
 			else
 			{
-				Console.WriteLine("Wrong syntax.");
-				ShowCmdLineHelp();
-				Environment.ExitCode = 1;
+				WrongSyntax();
 			}
 
 			return true;
 		}
 
-		private static void RunScript(string file)
+		private static void WrongSyntax()
+		{
+			Console.WriteLine("Wrong syntax.");
+			ShowCmdLineHelp();
+			Environment.ExitCode = 1;
+		}
+
+		private static void Run(Action action)
 		{
 			try
 			{
-				new Script().DoFile(file);
+				action();
 			}
 			catch (Exception ex)
 			{

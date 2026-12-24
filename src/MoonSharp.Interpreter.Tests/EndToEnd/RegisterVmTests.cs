@@ -1138,6 +1138,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"a = call(change)", "call(change)", "a = call(change) + call(change)", "hold = change a = obj.Value", "hold = change a = obj.Value + obj.Value", "hold = change obj.Value = 3",
 				"hold = change a = obj:Run(1)", "hold = change a = obj[2]", "a = obj.Plain", "a = obj.Plain b = obj.Text", "a = call(change, 1, 2, 3, 4, 5, 6, 7, 8, 9)", "a = short(1, 2, 3, 4, 5, 6, 7, 8, 9) big(change)",
 				"hold = change a = 1 + obj.Value",
+				// an iterator that is no function, and a return of more values than the stack takes one by one
+				"for k in setmetatable({}, { __call = function(_, s, c) return not c and z or nil end }) do a = k end", "a = { hundreds() } b = #a",
 			};
 
 			var source = new StringBuilder(@"
@@ -1145,6 +1147,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local function deep(n) local a, b, c, d, e, f = 1, 2, 3, 4, 5, 6 if n == 0 then return 0 end return deep(n - 1) + a end
 				local function big(change) deep(40) change() return 6, 7, 8 end
 				local function many() local t = {} for i = 1, 90 do t[i] = i end return table.unpack(t) end
+				local function hundreds() local t = {} for i = 1, 300 do t[i] = i end return table.unpack(t) end
 				local function none() end
 				local function short(p) return p end
 				local function named(change, ...rest) big(change) return rest.n, ... end

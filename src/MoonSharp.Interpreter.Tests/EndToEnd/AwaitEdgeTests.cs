@@ -318,6 +318,104 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		/// <summary>
+		/// A number that a wait gives is the one that the same function gives without a wait: an integer in Lua 5.5, and
+		/// never one in Lua 5.2, where the product below would wrap around.
+		/// </summary>
+		[Test]
+		public void AwaitEdge_AnIntegerFromAWaitIsTheVersionsNumber()
+		{
+			Func<object>[] makes = { () => DynValue.NewNumber(4000000000L), () => DynValue.NewTuple(DynValue.NewNumber(4000000000L), DynValue.NewNumber(1L)), () => 4000000000L };
+			string[] codes =
+			{
+				"local x = get()",
+				"local ok, x = pcall(get)",
+				"local x = coroutine.wrap(function() return (get()) end)()",
+				"local x = coroutine.wrap(get)()",
+				"local ok, x = coroutine.resume(coroutine.create(get))",
+				"local x = setmetatable({}, { __index = get }).x"
+			};
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				string expected = version == LuaVersion.Lua52 ? "6.4e+28 4000000000 nil" : "-855667187417874432 4000000000 integer";
+
+				foreach (Func<object> make in makes)
+				{
+					foreach (string code in codes)
+					{
+						Script script = new Script(CoreModules.Preset_Complete, version);
+						TaskCompletionSource<DynValue> values = null;
+						TaskCompletionSource<long> longs = null;
+						bool wait = false;
+						script.Globals["get"] = DynValue.NewCallback((ctx, args) =>
+						{
+							object value = make();
+
+							if (!wait)
+								return DynValue.FromObject(ctx.GetScript(), value);
+
+							if (value is long)
+							{
+								longs = new TaskCompletionSource<long>();
+								return ctx.Await(longs.Task);
+							}
+
+							values = new TaskCompletionSource<DynValue>();
+							return ctx.Await(values.Task);
+						});
+						string text = code + " return tostring(x * x * x) .. ' ' .. tostring(x) .. ' ' .. tostring(math.type and math.type(x))";
+						Assert.AreEqual(expected, script.DoString(text).String, version + " without a wait: " + code);
+
+						wait = true;
+						Task<DynValue> run = script.DoStringAsync(text);
+						Assert.IsFalse(run.IsCompleted);
+
+						if (longs != null)
+							longs.SetResult((long)make());
+						else
+							values.SetResult((DynValue)make());
+
+						Assert.AreEqual(expected, run.Result.String, version + " with a wait: " + code);
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// The same for a host that resumes a coroutine whose body is the C# function: no Lua code takes the value.
+		/// </summary>
+		[Test]
+		public void AwaitEdge_AnIntegerFromACSharpBodyThatWaits()
+		{
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				foreach (bool wait in new[] { false, true })
+				{
+					foreach (bool tuple in new[] { false, true })
+					{
+						Script script = new Script(CoreModules.Preset_Complete, version);
+						DynValue number = DynValue.NewNumber(4000000000L), value = tuple ? DynValue.NewTuple(number, number) : number;
+						var source = new TaskCompletionSource<DynValue>();
+						Coroutine body = script.CreateCoroutine(DynValue.NewCallback((ctx, args) => wait ? ctx.Await(source.Task) : value)).Coroutine;
+						DynValue result = body.Resume();
+
+						if (wait)
+						{
+							source.SetResult(value);
+							result = body.Resume();
+						}
+
+						foreach (DynValue x in tuple ? result.Tuple : new[] { result })
+						{
+							Assert.AreEqual(4000000000d, x.Number);
+							Assert.AreEqual(version == LuaVersion.Lua55, x.IsInteger, version + (wait ? " with" : " without") + " a wait");
+						}
+					}
+				}
+			}
+		}
+
+		/// <summary>
 		/// The coroutines that the cancelled script resumed end with it. Taking the late result of the work resumed them,
 		/// and their Lua code ran after the cancel.
 		/// </summary>

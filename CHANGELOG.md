@@ -290,6 +290,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - The VS Code debugger stops where a C# function throws an exception that is not a script error.
 - A binary chunk with a wrong value where it says whether it has upvalues is a load error; it ended the host with a
   `NullReferenceException`.
+- `ScriptOptions.UseLuaErrorLocations` gives a wrong key in a table constructor the line of its field.
 - `--=[ text ]=--` is a line comment, not the start of a long one.
 - A call through a `__call` that is no function names the value the script calls, at the call, as in Lua 5.2.
 - `pcall(error, "m", 5e-324)` ended the host; `error` cuts the fraction of its level.

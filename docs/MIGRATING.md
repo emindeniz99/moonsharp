@@ -3103,6 +3103,14 @@ With the option, these have no position now, as in Lua 5.2. Without it nothing c
 
 **After:** the position of the call, with and without `UseLuaErrorLocations`. `pcall(require, {})` has none.
 
+## `UseLuaErrorLocations`: the line of a table field and of a `..` chain
+
+With the option, `table index is nil` (or NaN) of a constructor had the line where the statement starts. It has the line of
+the field now, as in Lua 5.2. An error in a chain of `..` over several lines had the line of the first operator, and has
+that of the last. Without the option nothing changes.
+
+**Affected:** hosts that set the option and read the line out of such a message.
+
 ## A comment that starts with `--=[` ends with its line
 
 **Before:** `--=[ section ]=--` was taken for the start of a long comment, and the script failed to load with "unfinished

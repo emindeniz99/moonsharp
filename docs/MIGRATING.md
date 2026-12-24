@@ -42,7 +42,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [What the original changed between 2.0.0 and the base of this fork](#what-the-original-changed-between-200-and-the-base-of-this-fork)
 
 </details>
-<details><summary><b>JSON hosts, command line, browser and Java</b> (19)</summary>
+<details><summary><b>JSON hosts, command line, browser and Java</b> (20)</summary>
 
 - [Host JSON output skips fields set to nil](#host-json-output-skips-fields-set-to-nil)
 - [Host JSON output rejects unpaired surrogates](#host-json-output-rejects-unpaired-surrogates)
@@ -63,6 +63,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The command line gives a script its arguments](#the-command-line-gives-a-script-its-arguments)
 - [The shell prints values as `print` does and names its version](#the-shell-prints-values-as-print-does-and-names-its-version)
 - [A Lua 5.5 host context refuses `int64`](#a-lua-55-host-context-refuses-int64)
+- [`ScriptHost.ContractVersion` and `PortableModules` are fields, not constants](#scripthostcontractversion-and-portablemodules-are-fields-not-constants)
 
 </details>
 <details><summary><b>Bytecode and register code</b> (9)</summary>
@@ -5497,6 +5498,15 @@ that it is still "value out of range". `string.unicode` gives integers. **A Lua 
 
 **Affected:** Lua 5.5 scripts that wrote text outside Latin-1 into a binary file and got a file that nobody could read back. Open it as text
 (`"w"`), which writes UTF-8.
+
+## `ScriptHost.ContractVersion` and `PortableModules` are fields, not constants
+
+**Before:** `const`, so the compiler copied both into the DLL of the host, which kept the old ones beside a new library.
+
+**After:** `static readonly` with the same values, as [`Script.VERSION`](#scriptversion-and-scriptlua_version-are-fields-not-constants).
+
+**Affected:** hosts that use one where C# needs a constant (an attribute, a `case`, another `const`), and any host that was compiled before:
+compile it again.
 
 ## What the original changed between 2.0.0 and the base of this fork
 

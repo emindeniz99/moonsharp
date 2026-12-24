@@ -41,6 +41,8 @@ static class Scripts
 
 	static int Main(string[] args)
 	{
+		// These programs are compared with the real Lua 5.2.4.
+		Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
 		if (args.Length < 2)
 		{
 			Console.Error.WriteLine("usage: scripts seed programs [show each, to find one that hangs]");

@@ -20,9 +20,18 @@ and `moonsharp --lua 5.2` on the command line. Bytecode from `Script.Dump` loads
 only in the version that compiled it. [lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)
 has the table of what an old script and a C# host see and what to write
 instead. Affected: every host and every script, until the line above is there.
-The hosting contract (`ScriptHost`, the worker, the native library, Java, the
-browser) still creates Lua 5.2 contexts unless asked for 5.5; it follows in a
-change of its own.
+
+The hosting contract follows: `ScriptHost.Create`, a worker's `create` without
+`"lua"`, `moonsharp_context_create` without a version bit, Java's
+`ContextOptions.DEFAULT`, the browser's `createContext()` and `moonsharp-host`
+all make Lua 5.5 contexts. Each can ask for Lua 5.2
+([hosting.md](hosting.md#lua-55-and-lua-52-contexts)). Each transport has one option, and it
+asks for Lua 5.2: `MOONSHARP_CONTEXT_LUA52` in C, `withLua52(true)` in Java,
+`lua: "5.2"` in the worker and the browser. The options that asked for Lua 5.5
+while that was the choice were never in a release and are gone. What a
+host notices first: an integer beyond 2^53 in the JSON of a call is no longer
+an `input` error but arrives exactly, and numbers that a script computed with
+`/` leave as JSON floats (`5.0`).
 
 ## One descriptor per CLR type resolved through interfaces
 
@@ -446,15 +455,16 @@ receive `nil`. Affected: hosts that relied on the exception to detect
 such callbacks
 ([upstream #307](https://github.com/moonsharp-devs/moonsharp/issues/307)).
 
-## Hosts can create Lua 5.5 contexts, and a dump names its version
+## Hosts choose the version of a context, and a dump names its version
 
-New and optional; a host that does not ask gets Lua 5.2 as before
-([hosting.md](hosting.md), "Lua 5.5 contexts"). What can be noticed:
+A context runs Lua 5.5 unless the host asks for Lua 5.2 (the first entry of
+this file; [hosting.md](hosting.md), "Lua 5.5 and Lua 5.2 contexts"). What
+can be noticed besides the default:
 
-- Java: the record `ContextOptions` has a seventh component, `lua55`. The
+- Java: the record `ContextOptions` has a seventh component, `lua52`. The
   constructors with five and six arguments stay; code that deconstructs the
   record in a pattern needs the seventh component.
-- C: `moonsharp_context_create` takes `MOONSHARP_CONTEXT_LUA55` (8) in its
+- C: `moonsharp_context_create` takes `MOONSHARP_CONTEXT_LUA52` (8) in its
   options.
 - Browser: the export `CreateContext` takes a seventh argument. The package's
   own `moonsharp.js` passes it; only code that called the export directly is

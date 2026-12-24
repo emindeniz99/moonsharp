@@ -18,6 +18,8 @@ static class P
 
     static int Main(string[] args)
     {
+        // These programs are compared with the real Lua 5.2.4.
+        Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
         string only = args.Length > 0 ? args[0] : null;
         Script.DefaultOptions.ScriptLoader = new FileSystemScriptLoader();
         var names = new List<string>();

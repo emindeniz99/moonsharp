@@ -209,6 +209,16 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// True for a type without the pattern whose name says that it had one: ValueTask, Awaitable, UniTask.
+		/// Asked once, when a method is registered.
+		/// </summary>
+		public static bool LooksStripped(Type type)
+		{
+			return (type.IsClass || (type.IsValueType && !type.IsPrimitive && !type.IsEnum))
+				&& (type.Name.Contains("Task") || type.Name.Contains("Awaitable")) && For(type) == null;
+		}
+
+		/// <summary>
 		/// What a function returns for <paramref name="awaitable"/>: its result when the work is done, a request to
 		/// wait otherwise.
 		/// </summary>

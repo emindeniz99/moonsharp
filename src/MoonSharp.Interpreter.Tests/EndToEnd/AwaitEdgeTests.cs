@@ -208,6 +208,45 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(plain, before, "a new call that waits");
 		}
 
+		// What a stripped player leaves of UniTask: the name, and no GetAwaiter.
+		public struct UniTaskLeftover
+		{
+		}
+
+		public class Stripped
+		{
+			public UniTaskLeftover Load() { return new UniTaskLeftover(); }
+		}
+
+		[Test]
+		public void AwaitEdge_AnAwaitableWithoutGetAwaiterSaysWhatToDo()
+		{
+			foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized })
+			{
+				UserData.RegisterType<Stripped>(mode);
+
+				try
+				{
+					Script script = new Script();
+					script.Globals["game"] = new Stripped();
+
+					var error = Assert.Throws<ScriptRuntimeException>(() => script.DoString("return game:Load()"));
+					StringAssert.Contains("Stripped.Load returns ", error.Message);
+					StringAssert.Contains("UniTaskLeftover, whose GetAwaiter was removed by code stripping: use generated bindings "
+						+ "([MoonSharpUserData] with the source generator), return a Task, or keep the type in link.xml", error.Message);
+
+					// a registered type of such a name is a value like any other
+					UserData.RegisterType<UniTaskLeftover>(mode);
+					Assert.AreEqual(DataType.UserData, script.DoString("return game:Load()").Type);
+				}
+				finally
+				{
+					UserData.UnregisterType<Stripped>();
+					UserData.UnregisterType<UniTaskLeftover>();
+				}
+			}
+		}
+
 		public class Item
 		{
 			public string Name { get; set; }

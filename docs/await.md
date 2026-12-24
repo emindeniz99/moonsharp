@@ -139,9 +139,11 @@ it and counts down, with `Awaitable` from Unity 2023.1 on and a task before that
 Use the source generator in a player ([unity-setup.md](unity-setup.md)): it compiles `GetAwaiter()`, `IsCompleted` and
 `GetResult()` ahead of time for the type that your method returns. By reflection `Task` and `Task<T>` work as they are.
 Another awaitable (`ValueTask<int>`, `Awaitable`, UniTask) is found by reflection only when its `GetAwaiter` survived
-stripping, which it does when some C# code of the game awaits that same type. When it did not, the method does not
-wait: the script gets "cannot convert clr type ...ValueTask`1[System.Int32]: it is not registered". This is measured
-with NativeAOT (`ValueTaskTests`), not in a player. By reflection each call also boxes the awaiter. A `GetAwaiter` that
+code stripping. When it did not, the call is the error "Loader.Get returns ...ValueTask`1[System.Int32], whose
+GetAwaiter was removed by code stripping: use generated bindings ([MoonSharpUserData] with the source generator),
+return a Task, or keep the type in link.xml". Measured with NativeAOT, which removes it even when C# code of the
+program awaits the same type (`ValueTaskTests`; there `[DynamicDependency]` on one `ValueTask<T>` keeps it for all); not measured in an IL2CPP
+player. By reflection each call also boxes the awaiter. A `GetAwaiter` that
 is an extension method (Unity's `AsyncOperation`) is not found, by reflection or by the generator: return a task or an
 `Awaitable` from a method of your own.
 

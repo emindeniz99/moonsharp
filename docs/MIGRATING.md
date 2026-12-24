@@ -4364,6 +4364,9 @@ of the task" otherwise. **After:** the script waits and gets the result; a task 
 `script.Call` or `DoString` a task that is not done is the error "attempt to wait for a task in a call that cannot wait
 (use CallAsync or a coroutine)". A task as a value, in a property or a table, still gives the first error, which now ends with
 "a script waits for a task that a method returns, not for one that is a value". Hardwire code must be generated again.
+A method whose return type has "Task" or "Awaitable" in its name, has no `GetAwaiter` that reflection finds and is not
+registered gave "cannot convert clr type ...: it is not registered". It now says that code stripping removed the awaiter,
+and what to do.
 
 **In a function that `CallAsync` or `DoStringAsync` runs,** `coroutine.running()` names a coroutine and not the main one.
 `coroutine.yield` there is an error as before, "attempt to yield from outside a coroutine", with what to do after it:

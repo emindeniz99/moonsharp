@@ -112,6 +112,10 @@ namespace MoonSharp.Interpreter.Interop
 			{
 				this.AccessMode = InteropAccessMode.Reflection;
 				m_OptimizedCall = WaitingCall;
+			}			else if (!IsConstructor && AwaitPattern.LooksStripped(((MethodInfo)methodBase).ReturnType))
+			{
+				this.AccessMode = InteropAccessMode.Reflection;
+				m_OptimizedCall = StrippedCall;
 			}
 
 			if (AccessMode == InteropAccessMode.Preoptimized)
@@ -257,6 +261,26 @@ namespace MoonSharp.Interpreter.Interop
 				ReleaseArguments(pars);
 
 			return m_Await.Return(context, script, awaitable);
+		}
+
+		/// <summary>
+		/// The call of a method whose result has the name of something to wait for and no GetAwaiter: a player
+		/// whose code was stripped. Who meets this on a phone has only the text of the error.
+		/// </summary>
+		private DynValue StrippedCall(Script script, object obj, ScriptExecutionContext context, CallbackArguments args, int first)
+		{
+			List<int> outParams;
+			object[] pars = base.BuildArgumentList(script, obj, context, args, out outParams);
+			object result = MethodInfo.InvokeUnwrapped(obj, pars);
+
+			if (outParams == null && m_OwnsArguments)
+				ReleaseArguments(pars);
+
+			// A registered type of such a name is a value like any other.
+			if (result != null && UserData.GetDescriptorForObject(result) == null)
+				throw ScriptRuntimeException.AwaiterStripped(MethodInfo.DeclaringType.Name + "." + Name, ((MethodInfo)MethodInfo).ReturnType);
+
+			return CompiledAccess.Return(context, script, result);
 		}
 
 		/// <summary>

@@ -251,6 +251,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   ended the process with a stack overflow.
 - A generated descriptor no longer lets a script use the private setter of an inherited property
   that `[MoonSharpVisible(true)]` shows.
+- Hardwired code registers enums, nested ones included.
 
 ### Removed
 

@@ -236,8 +236,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   - On IL2CPP only the count of 200 levels protects a small stack. Measure the stack a level takes in a player, then lower the count or document the thread size a host needs.
 - From `fix/clr-interop-hunt` ([research/2026-12-23-clr-interop-hunt.md](research/2026-12-23-clr-interop-hunt.md)):
   - Owner decisions: `params` overloads against overloads that drop arguments, and equal scores (`F(object)` or `F(string)`).
-  - Hardwire: nested enums are not registered with their type, so a script gets a number where reflection gives the enum. A write to a struct does nothing and members that are not public are left out; Hardwire warns about both.
-  - A type registered by a derived interface does not show the members of the interfaces it extends.
+  - Hardwire: a write to a struct does nothing and members that are not public are left out; it warns about both.
 - `PlatformAutoDetector` and `UnityAssetsScriptLoader` test `UNITY_5`, which Unity 2017 and later no longer define, so the package always takes the reflection path (`IsUnityNative` is false). The Unity test bed checks the default loader; replace the checks with `UNITY_5_3_OR_NEWER` if it fails or once the matrix is green.
 - Upstream bugs that reproduce in `string.format`, the VM core and the compiler: each has an ignored test in `UpstreamIssueTests.cs` that fails without the `Ignore` (list in [upstream-issues.md](upstream-issues.md)). Remove the `Ignore` with the fix.
 - Found by the conformance corpus; each is a case with a `note`, so a fix updates its expectation. The owner decides which are bugs to fix (in `legacy` too) and which stay as documented differences:

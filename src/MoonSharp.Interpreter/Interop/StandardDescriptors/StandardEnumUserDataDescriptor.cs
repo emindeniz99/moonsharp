@@ -8,7 +8,7 @@ namespace MoonSharp.Interpreter.Interop
 	/// <summary>
 	/// Standard descriptor for Enum values
 	/// </summary>
-	public class StandardEnumUserDataDescriptor : DispatchingUserDataDescriptor
+	public class StandardEnumUserDataDescriptor : DispatchingUserDataDescriptor, IWireableDescriptor
 	{
 		/// <summary>
 		/// Gets the underlying type of the enum.
@@ -355,6 +355,21 @@ namespace MoonSharp.Interpreter.Interop
 				return CallbackFunction.NewInternal(Callback_Or);
 
 			return null;
+		}
+
+		/// <summary>
+		/// Prepares the descriptor for hard-wiring.
+		/// </summary>
+		public void PrepareForWiring(Table t)
+		{
+			if (Framework.Do.GetAssembly(Type) == Framework.Do.GetAssembly(typeof(Script)))
+			{
+				t.Set("skip", DynValue.NewBoolean(true));
+				return;
+			}
+
+			t.Set("visibility", DynValue.NewString(Type.GetClrVisibility()));
+			t.Set("class", DynValue.NewString(GetType().FullName));
 		}
 	}
 }

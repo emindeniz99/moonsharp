@@ -25,6 +25,7 @@ namespace MoonSharp.HardwireCheck
 			"o:Out()", "5 4",
 			"o:Out(6)", "7 6",
 			"o:Span('s')", "s",
+			"o:Weigh(1000), o:Weigh(Defaults.Unit.Gram)", "Kilo Gram", // nested types come with their type
 			"Money.__toInt32(m)", "12",
 			"Money.__toString(m)", "12c",
 			"(m + m).Cents, (-m).Cents", "24 -12",
@@ -58,19 +59,20 @@ namespace MoonSharp.HardwireCheck
 
 			foreach (string mode in new[] { "reflection", "hardwired" })
 			{
-				foreach (Type t in Types)
+				foreach (Type t in UserData.GetRegisteredTypes().Where(t => t.Assembly == typeof(Program).Assembly).ToList())
 					UserData.UnregisterType(t);
 
 				if (mode == "hardwired")
 					Hardwired.Initialize();
-
-				foreach (Type t in Types.Where(t => !UserData.IsTypeRegistered(t)))
-					UserData.RegisterType(t, InteropAccessMode.Reflection);
+				else
+					foreach (Type t in Types)
+						UserData.RegisterType(t, InteropAccessMode.Reflection);
 
 				Script s = new Script();
 				s.Globals["o"] = new Defaults();
 				s.Globals["m"] = new Money(12);
 				s.Globals["Money"] = typeof(Money);
+				s.Globals["Defaults"] = typeof(Defaults);
 
 				for (int i = 0; i < Calls.Length; i += 2)
 				{

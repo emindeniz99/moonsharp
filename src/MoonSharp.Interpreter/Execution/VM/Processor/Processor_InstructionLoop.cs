@@ -942,10 +942,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 			debug.LibraryWork = 0;
 
 			Func<long, bool> handler = m_Script.Options.InterruptHandler;
-			long executed = debug.Executed + debug.Armed - debug.Countdown;
 
-			if (handler != null && handler(executed))
+			if (handler == null)
+				return;
+
+			long executed = debug.Executed + debug.Armed - debug.Countdown;
+			LuaValue[] items = m_ValueStack.Items;
+
+			if (handler(executed))
 				throw new ScriptInterruptedException(executed);
+
+			// The handler can call Lua, and the stack moves when it grows. The instruction that runs may hold the array
+			// or a ref into it.
+			if (m_ValueStack.Items != items)
+			{
+				m_ValueStack.MoveBack(items);
+				m_ChargedStack = items.Length;
+			}
 		}
 
 		internal void AddLibraryWork(int units)

@@ -43,6 +43,10 @@ namespace MoonSharp.PhoneTest
 				new PhoneCheck("Deep recursion", DeepRecursion),
 				new PhoneCheck("Coroutines", Coroutines),
 				new PhoneCheck("Two scripts", TwoScripts),
+				new PhoneCheck("Threads: a planted fault", PhoneThreads.Planted),
+				new PhoneCheck("Threads: plain stores", PhoneThreads.PlainStores),
+				new PhoneCheck("Threads: first calls, 1", PhoneThreads.FirstCalls), // twice, so that the screen moves in between
+				new PhoneCheck("Threads: first calls, 2", PhoneThreads.FirstCalls),
 				new PhoneCheck("Memory limit", MemoryLimit),
 				new PhoneCheck("Bytecode", Bytecode),
 				new PhoneCheck("Game programs", GamePrograms),

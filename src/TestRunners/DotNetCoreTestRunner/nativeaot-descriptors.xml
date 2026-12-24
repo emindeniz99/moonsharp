@@ -11,6 +11,9 @@
     <!-- TableStorageTests.LongestChain -->
     <type fullname="MoonSharp.Interpreter.Table"><field name="m_Buckets" /><field name="m_Entries" /></type>
     <type fullname="MoonSharp.Interpreter.Table/Entry" preserve="fields" />
+    <!-- Interop_Members_WhatADescriptorRemembersIsBounded -->
+    <type fullname="MoonSharp.Interpreter.Interop.BasicDescriptors.DispatchingUserDataDescriptor"><field name="m_FuzzyNames" /></type>
+    <type fullname="MoonSharp.Interpreter.Interop.OverloadedMethodMemberDescriptor"><field name="m_Signatures" /></type>
   </assembly>
   <!-- ErrorHandlingTests.WithLittleMemory -->
   <assembly fullname="System.Private.CoreLib">

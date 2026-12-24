@@ -3088,6 +3088,25 @@ threads, 356 of 848 rounds showed one of them.
 Overloads with equal scores are now chosen in the same order under every culture. The order was that of the current
 culture, so `null` for `Open(Chest)` and `Open(Crate)` chose another method under a Czech culture.
 
+## `Script.WarmUp` prepares the whole library
+
+**Before:** it made a `Script` with the basic module and compiled `return 1`.
+
+**After:** it runs the static constructors of the library, makes a `Script` with every module and runs a script that uses what is cached
+on first use. Call it once, on Unity's main thread, before threads of your own run scripts.
+
+**Affected:** hosts that call it. It takes longer, about 110 ms instead of 25 on .NET 8, x64 (11 ms as IL2CPP code on x64, stripping High); the first `Script` after it is faster. It registers only the types of the `io` and `dynamic` modules,
+as every `Script` with these modules does.
+
+## Custom converters can change while scripts run on other threads
+
+**Before:** `Script.GlobalOptions.CustomConverters` changed dictionaries that a script on another thread might be reading, which .NET does
+not allow: such a read can fail or miss an entry.
+
+**After:** a change makes a copy and replaces the old one. A call that is running uses the old converters or the new ones.
+
+**Affected:** no script. Setting many converters copies the ones set so far each time; set them once, at the start.
+
 ## Types with a property that returns a reference can be registered
 
 `ref T Prop { get; }` made `Preoptimized` fail to register its type, and `LazyOptimized`, the default, threw
@@ -3735,7 +3754,11 @@ keys and values, as in Luau: a script that relies on the first needs `for _, v i
 **Before:** when `ScriptOptions.InterruptHandler` called a function of the same `Script`, a call that was just giving 64
 results or more could lose them: the caller got another value, for example the function it had called.
 
-**After:** the results arrive.
+When its call grew the value stack, the instruction that it interrupted could also give a wrong value or end in a
+`NullReferenceException`: `big + 1` gave `big`, `t[k]` gave nil, and a `pairs` loop had no value for a key. It happened with a
+string of 1,024 characters or more in the instruction, or a table with many removed keys.
+
+**After:** the results arrive, and the interrupted instruction goes on with its own values.
 
 **Affected:** hosts whose interrupt handler runs Lua code.
 

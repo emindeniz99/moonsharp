@@ -347,8 +347,11 @@ cd src/Hosting/java && mvn test -Dmoonsharp.inprocess.required=true
 
 **ARM64 Linux needs .NET 10 for the NativeAOT library.** In .NET 8 and 9 a method there can lose a `double` when something it
 calls catches an exception ([why](research/2026-12-24-nativeaot-arm64-doubles.md)). With `-r linux-arm64` the project takes
-.NET 10 by itself, and the library is in `bin/Release/net10.0`. On ARM64 macOS .NET 10 has a fault with the same effect, which
-waits for [dotnet/runtime 135616](https://github.com/dotnet/runtime/issues/135616). The CoreCLR component is not affected.
+.NET 10 by itself, and the library is in `bin/Release/net10.0`.
+
+**Do not use the NativeAOT library on ARM64 macOS.** There a method can lose a `double` after a caught error with every .NET that we
+ran, 8.0.32 and 10.0.13, and the fix waits in [dotnet/runtime 135616](https://github.com/dotnet/runtime/issues/135616). Use the
+CoreCLR component, which is compiled by the JIT and not affected. Publishing the library for `osx-arm64` gives a warning.
 
 Without `-Dmoonsharp.inprocess.required=true`, the in-process tests are skipped
 when the native files are missing, so `mvn test` still works with only the

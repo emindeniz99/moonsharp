@@ -63,6 +63,7 @@ namespace MoonSharp.RemoteDebugger
 			lock (m_Lock)
 			{
 				DebugServer d = new DebugServer(scriptName, S, m_RpcPortMax, m_Options.NetworkOptions, freeRunAfterAttach);
+				++m_RpcPortMax; // each script has a port of its own
 				S.AttachDebugger(d);
 				m_DebugServers.Add(d);
 			}

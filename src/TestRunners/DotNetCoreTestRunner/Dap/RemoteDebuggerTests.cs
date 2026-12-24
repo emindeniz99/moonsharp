@@ -152,6 +152,19 @@ namespace DotNetCoreTestRunner.Dap
 		}
 
 		[Test]
+		public void Remote_EachScriptHasAPortOfItsOwn()
+		{
+			using RemoteDebuggerService service = Attach(out int port, new Script(), new Script());
+
+			for (int i = 0; i < 2; i++)
+			{
+				using var client = new Client(port + i);
+				client.Send(Handshake);
+				client.ReadUntil("<welcome");
+			}
+		}
+
+		[Test]
 		public void Remote_CharactersThatXmlDoesNotHave()
 		{
 			var script = new Script(CoreModules.Preset_Complete);

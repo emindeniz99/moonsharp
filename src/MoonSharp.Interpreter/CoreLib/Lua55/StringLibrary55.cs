@@ -1,3 +1,4 @@
+using System;
 using System.Text;
 using MoonSharp.Interpreter.CoreLib.StringLib;
 using MoonSharp.Interpreter.Execution.VM;
@@ -45,15 +46,23 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				return s;
 
 			executionContext.StringWork(s.Length);
-			char[] chars = s.ToCharArray();
 
-			for (; i < chars.Length; i++)
+			try
 			{
-				if ((uint)(chars[i] - from) <= 25)
-					chars[i] = (char)(chars[i] ^ 0x20);
-			}
+				char[] chars = s.ToCharArray();
 
-			return new string(chars);
+				for (; i < chars.Length; i++)
+				{
+					if ((uint)(chars[i] - from) <= 25)
+						chars[i] = (char)(chars[i] ^ 0x20);
+				}
+
+				return new string(chars);
+			}
+			catch (OutOfMemoryException)
+			{
+				throw LongText.NotEnoughMemory();
+			}
 		}
 
 		// The start of a range in a string of the given length (posrelatI in lstrlib.c).
@@ -86,7 +95,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				return executionContext.Result("");
 
 			executionContext.StringWork((int)(j - i + 1));
-			return executionContext.Result(s.Substring((int)i - 1, (int)(j - i + 1)));
+			return executionContext.Result(LongText.Substring(s, (int)i - 1, (int)(j - i + 1)));
 		}
 
 		static DynValue @byte(ScriptExecutionContext executionContext, CallbackArguments args)

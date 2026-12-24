@@ -10,11 +10,16 @@ Each fault is a patch file with a few header lines before the diff (see README.m
     Fault: what is broken, and what that lets happen
     Test: unit InterruptTests.Interrupt_StopsEndlessLoops
     Test: corpus limits.suite.json
+    Test: unit ClosureTests.ClosuresShareAnUpvalue REGISTER_VM=0 MOONSHARP_TEST_LUA=5.2
+
+A name can be followed by environment variables for that run: the engine (REGISTER_VM) and the Lua version of the tests
+that name none (MOONSHARP_TEST_LUA).
 
 The script copies the working tree, builds it, and checks that every named test passes there. Then it plants one fault
 at a time, builds the project it is in, and runs the tests that the fault names: each has to fail. A run that ends the
 process or takes longer than --timeout counts as noticed. The script fails (exit 1) when a fault is not noticed, when a
-patch no longer applies, when a fault does not compile, or when a named test does not exist or fails without a fault.
+patch no longer applies, when a fault does not compile, or when a named test does not exist or fails without a fault. It
+goes on with the other faults then, and lists all that went wrong at the end.
 """
 import argparse
 import os
@@ -33,10 +38,10 @@ RUNNER = "src/TestRunners/DotNetCoreTestRunner"
 HOST = "src/Hosting/MoonSharp.Hosting.Cli"
 
 
-def run(command, cwd, timeout):
+def run(command, cwd, timeout, env=()):
     """(exit code, output); the exit code is None after a timeout, when the whole process group is killed."""
     process = subprocess.Popen([str(c) for c in command], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               text=True, errors="replace", start_new_session=True)
+                               text=True, errors="replace", start_new_session=True, env={**os.environ, **dict(env)})
     try:
         output, _ = process.communicate(timeout=timeout)
         return process.returncode, output
@@ -46,16 +51,23 @@ def run(command, cwd, timeout):
         return None, output
 
 
+class Test:
+    def __init__(self, line):
+        self.line = line
+        self.kind, self.name, *variables = line.split()
+        self.env = [v.split("=", 1) for v in variables]
+
+
 class Fault:
     def __init__(self, path):
         self.path = path
         text = path.read_text(encoding="utf-8")
         header = text.split("\ndiff --git ", 1)[0]
         self.what = " ".join(re.findall(r"^Fault: (.+)$", header, re.M))
-        self.tests = [tuple(t.split(" ", 1)) for t in re.findall(r"^Test: (.+)$", header, re.M)]
+        self.tests = [Test(t) for t in re.findall(r"^Test: (.+)$", header, re.M)]
         self.files = re.findall(r"^\+\+\+ b/(\S+)", text, re.M)
 
-        if not self.what or not self.tests or not self.files or any(t[0] not in ("unit", "corpus") for t in self.tests):
+        if not self.what or not self.tests or not self.files or any(t.kind not in ("unit", "corpus") for t in self.tests):
             sys.exit(f"{path}: needs 'Fault:', 'Test: unit Fixture.Name' or 'Test: corpus file', and a diff")
 
 
@@ -88,11 +100,10 @@ def deploy(tree, project, originals):
 
 def run_test(tree, test, timeout):
     """'pass', 'fail', 'hang', 'crash' or 'missing'."""
-    kind, name = test
-
-    if kind == "corpus":
+    if test.kind == "corpus":
         folder = tree / HOST / "bin/Release/net10.0"
-        code, output = run(["dotnet", "moonsharp-host.dll", "test", tree / "src/Hosting/fixtures" / name], folder, timeout)
+        code, output = run(["dotnet", "moonsharp-host.dll", "test", tree / "src/Hosting/fixtures" / test.name],
+                           folder, timeout, test.env)
         if code is None:
             return "hang"
         if code == 0:
@@ -100,7 +111,7 @@ def run_test(tree, test, timeout):
         return "fail" if re.search(r"\d+ cases, ", output) else "crash"
 
     folder = tree / RUNNER / "bin/Release/net10.0"
-    code, output = run(["dotnet", "DotNetCoreTestRunner.dll", "/unit", "/test:" + name], folder, timeout)
+    code, output = run(["dotnet", "DotNetCoreTestRunner.dll", "/unit", "/test:" + test.name], folder, timeout, test.env)
     if code is None:
         return "hang"
     done = re.search(r"^OK : (\d+)/\d+, Failed (\d+)/", output, re.M)
@@ -140,10 +151,13 @@ def main():
             if code != 0:
                 sys.exit(f"the copy does not build:\n{output[-3000:]}")
 
-        for test in sorted({t for f in faults for t in f.tests}):
+        broken = set()
+
+        for line, test in sorted({t.line: t for f in faults for t in f.tests}.items()):
             result = run_test(tree, test, a.timeout)
             if result != "pass":
-                problems.append(f"without a fault, {' '.join(test)}: {result}")
+                broken.add(line)
+                problems.append(f"without a fault, {line}: {result}")
 
         print(f"built, {time.time() - start:.0f} s", flush=True)
 
@@ -151,7 +165,11 @@ def main():
         # costs nothing when they notice; 1.5 seconds were too few once on a busy machine.
         os.environ.setdefault("MOONSHARP_THREAD_SECONDS", "15")
 
-        for fault in faults if not problems else []:
+        for fault in faults:
+            if any(t.line in broken for t in fault.tests):
+                print(f"NOT PLANTED {fault.path.name}: its test does not pass without it", flush=True)
+                continue
+
             began = time.time()
             saved = {f: (tree / f).read_bytes() for f in fault.files if (tree / f).exists()}
             # git apply ignores a patch for files outside the repository it finds, so it must find none.
@@ -177,7 +195,7 @@ def main():
                     result = run_test(tree, test, a.timeout)
                     verdicts.append(result)
                     if result == "pass":
-                        problems.append(f"{fault.path.name} is NOT noticed by {' '.join(test)}: {fault.what}")
+                        problems.append(f"{fault.path.name} is NOT noticed by {test.line}: {fault.what}")
 
             missed = "pass" in verdicts or "does not compile" in verdicts
             print(f"{'NOT NOTICED' if missed else 'noticed    '} {fault.path.name} ({', '.join(verdicts)}, "

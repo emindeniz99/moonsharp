@@ -1,5 +1,5 @@
 Fault: a goto out of a generic for pops one value where the loop keeps three on the stack
-Test: unit GenericForTests.GenericFor_LeavesTheStackAsItFoundIt
+Test: unit GenericForTests.GenericFor_LeavesTheStackAsItFoundIt REGISTER_VM=0
 
 diff --git a/src/MoonSharp.Interpreter/Tree/Statements/ForEachLoopStatement.cs b/src/MoonSharp.Interpreter/Tree/Statements/ForEachLoopStatement.cs
 index 54c3eea..819d427 100644

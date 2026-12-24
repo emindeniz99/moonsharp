@@ -75,10 +75,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			new[] { "FloatDouble(1)", "double 1" },
 			new[] { "FloatDouble(1.5)", "double 1.5" },
 			new[] { "DecimalDouble(1)", "double 1" },
-			new[] { "DecimalDouble(9007199254740993)", "double", "decimal 9007199254740993" },
+			new[] { "DecimalDouble(9007199254740993)", "double" },
 			new[] { "LongObject(1)", "object 1", "long 1" },
 			new[] { "LongObject(1.5)", "object 1.5" },
 			new[] { "DoubleObject(1)", "double 1" },
+			new[] { "DoubleObject(9007199254740993)", "double" }, // by the type, not by the size of the number
+			new[] { "IntDouble(9007199254740993)", "double" },
 			new[] { "LongString(1)", "long 1" },
 			new[] { "LongString(1.5)", "long 2", "bad argument #1 'x' (number has no integer representation)" },
 			new[] { "EnumInt(1)", "int 1" },

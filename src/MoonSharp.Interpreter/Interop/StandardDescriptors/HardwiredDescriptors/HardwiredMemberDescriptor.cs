@@ -40,7 +40,7 @@ namespace MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors
 			this.CheckAccess(MemberDescriptorAccess.CanRead, obj);
 			ScriptExecutionContext context = script.MemberContext;
 			DynValue result = GetValueImpl(script, obj, context);
-			value = ReferenceEquals(result, ScriptExecutionContext.ResultInContext) ? context.TakeResult() : result.ToLuaValue();
+			value = ReferenceEquals(result, ScriptExecutionContext.ResultInContext) ? context.TakeResult() : result.ToLuaValue(script);
 			return true;
 		}
 

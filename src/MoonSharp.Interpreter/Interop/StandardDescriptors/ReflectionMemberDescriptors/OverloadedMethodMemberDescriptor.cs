@@ -321,7 +321,7 @@ namespace MoonSharp.Interpreter.Interop
 		// function, C# function), then the argument count and whether there is an object and a method call.
 		// Tables, userdata and other kinds weigh by their contents or runtime type and are not packed.
 		// A Lua 5.5 script has integers, which weigh by the types that hold them: 5 bits for its kinds, and a bit that
-		// says so, because its floats weigh otherwise too and scripts of both versions share this object.
+		// says so, because its floats weigh otherwise too and scripts of both versions share this object (TryGetSignature55).
 		const int MAX_SIGNATURE_ARGS = 16;
 		const int MAX_SIGNATURE_ARGS_55 = 11;
 		const long SIGNATURE_55 = 1L << 62;
@@ -339,16 +339,16 @@ namespace MoonSharp.Interpreter.Interop
 		// function match a delegate parameter it did not match before.
 		int m_SignaturesDelegateVersion;
 
-		// One integer of each range that some integral type, or double, holds and another does not.
-		static readonly long[] s_IntegerRanges = { 0, 128, 256, 32768, 65536, 2147483648, 4294967296, 9007199254740993, -1, -129, -32769, -2147483649, -9007199254740993 };
+		// One integer of each range that some integral type holds and another does not.
+		static readonly long[] s_IntegerRanges = { 0, 128, 256, 32768, 65536, 2147483648, 4294967296, -1, -129, -32769, -2147483649 };
 
 		static int IntegerRange(long i)
 		{
 			if (i >= 0)
 				return i <= sbyte.MaxValue ? 0 : i <= byte.MaxValue ? 1 : i <= short.MaxValue ? 2 : i <= ushort.MaxValue ? 3
-					: i <= int.MaxValue ? 4 : i <= uint.MaxValue ? 5 : LuaInteger.FitsDouble(i) ? 6 : 7;
+					: i <= int.MaxValue ? 4 : i <= uint.MaxValue ? 5 : 6;
 
-			return i >= sbyte.MinValue ? 8 : i >= short.MinValue ? 9 : i >= int.MinValue ? 10 : LuaInteger.FitsDouble(i) ? 11 : 12;
+			return i >= sbyte.MinValue ? 7 : i >= short.MinValue ? 8 : i >= int.MinValue ? 9 : 10;
 		}
 
 		// For each range the first one that weighs the same for the parameters of these overloads: with F(int) and
@@ -377,8 +377,7 @@ namespace MoonSharp.Interpreter.Interop
 
 		static bool WeighsTheSame(long a, long b, TypeCode type)
 		{
-			return type >= TypeCode.SByte && type <= TypeCode.UInt64 ? IntegerConversions.Fits(a, type) == IntegerConversions.Fits(b, type)
-				: type == TypeCode.Double || type == TypeCode.Single ? LuaInteger.FitsDouble(a) == LuaInteger.FitsDouble(b) : true;
+			return IntegerConversions.Fits(a, type) == IntegerConversions.Fits(b, type);
 		}
 
 		private bool TryGetSignature(bool hasObject, CallbackArguments args, out long signature)
@@ -387,9 +386,11 @@ namespace MoonSharp.Interpreter.Interop
 			int count = args.Count - first;
 			long key = 0;
 			signature = 0;
-			bool lua55 = args.Lua55;
 
-			if (count > (lua55 ? MAX_SIGNATURE_ARGS_55 : MAX_SIGNATURE_ARGS))
+			if (args.Lua55)
+				return TryGetSignature55(hasObject, args, out signature);
+
+			if (count > MAX_SIGNATURE_ARGS)
 				return false;
 
 			for (int i = 0; i < count; i++)
@@ -402,24 +403,52 @@ namespace MoonSharp.Interpreter.Interop
 					case DataType.Nil: kind = 0; break;
 					case DataType.Void: kind = 1; break;
 					case DataType.Boolean: kind = 2; break;
-					case DataType.Number:
-						long integer;
-
-						if (lua55 && args.TryGetInteger(first + i, out integer))
-							kind = 8 + (m_IntegerKinds ?? GetIntegerKinds())[IntegerRange(integer)];
-						else
-							kind = ScriptToClrConversions.IsFractional(args.NumberAt(first + i)) ? 4 : 3;
-						break;
+					case DataType.Number: kind = ScriptToClrConversions.IsFractional(args.NumberAt(first + i)) ? 4 : 3; break;
 					case DataType.String: kind = 5; break;
 					case DataType.Function: kind = 6; break;
 					case DataType.ClrFunction: kind = 7; break;
 					default: return false;
 				}
 
-				key = (key << (lua55 ? 5 : 3)) | (long)kind;
+				key = (key << 3) | (long)kind;
 			}
 
-			signature = (((key << 5) | (long)count) << 2) | (hasObject ? 2L : 0L) | (args.IsMethodCall ? 1L : 0L) | (lua55 ? SIGNATURE_55 : 0L);
+			signature = (((key << 5) | (long)count) << 2) | (hasObject ? 2L : 0L) | (args.IsMethodCall ? 1L : 0L);
+			return true;
+		}
+
+		private bool TryGetSignature55(bool hasObject, CallbackArguments args, out long signature)
+		{
+			int first = args.IsMethodCall ? 1 : 0;
+			int count = args.Count - first;
+			long key = 0;
+			signature = 0;
+
+			if (count > MAX_SIGNATURE_ARGS_55)
+				return false;
+
+			for (int i = 0; i < count; i++)
+			{
+				LuaValue v = args.ValueAt(first + i);
+				int kind;
+
+				switch (v.Type)
+				{
+					case DataType.Nil: kind = 0; break;
+					case DataType.Void: kind = 1; break;
+					case DataType.Boolean: kind = 2; break;
+					case DataType.Number: kind = ScriptToClrConversions.IsFractional(v.Number) ? 4 : 3; break;
+					case DataType.String: kind = 5; break;
+					case DataType.Function: kind = 6; break;
+					case DataType.ClrFunction: kind = 7; break;
+					case LuaValue.IntegerType: kind = 8 + (m_IntegerKinds ?? GetIntegerKinds())[IntegerRange(v.Integer)]; break;
+					default: return false;
+				}
+
+				key = (key << 5) | (long)kind;
+			}
+
+			signature = (((key << 5) | (long)count) << 2) | (hasObject ? 2L : 0L) | (args.IsMethodCall ? 1L : 0L) | SIGNATURE_55;
 			return true;
 		}
 
@@ -535,14 +564,19 @@ namespace MoonSharp.Interpreter.Interop
 				if (arg.Type != overloadCacheItem.ArgsDataType[i])
 					return false;
 
-				if (arg.Type == DataType.Number || arg.Type == LuaValue.IntegerType)
+				if (arg.Type == DataType.Number)
 				{
-					if (NumberKind(ref arg) != overloadCacheItem.ArgsNumber[i])
+					if (ScriptToClrConversions.IsFractional(arg.Number) != (overloadCacheItem.ArgsNumber[i] == 1))
 						return false;
 				}
 				else if (arg.Type == DataType.UserData)
 				{
 					if (TypeOfObject(arg.UserData) != overloadCacheItem.ArgsUserDataType[i])
+						return false;
+				}
+				else if (arg.Type == LuaValue.IntegerType)
+				{
+					if (NumberKind(ref arg) != overloadCacheItem.ArgsNumber[i])
 						return false;
 				}
 			}

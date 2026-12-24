@@ -101,12 +101,12 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 		static LuaValue FromDouble(Script script, double x) { return LuaValue.FromNumber(x); }
 		static LuaValue FromSingle(Script script, float x) { return LuaValue.FromNumber(x); }
-		static LuaValue FromInt32(Script script, int x) { return script != null && script.Lua55 ? LuaValue.FromInteger(x) : LuaValue.FromNumber(x); }
+		static LuaValue FromInt32(Script script, int x) { return Script.HasIntegers(script) ? LuaValue.FromInteger(x) : LuaValue.FromNumber(x); }
 		static LuaValue FromBoolean(Script script, bool x) { return LuaValue.FromBoolean(x); }
 
 		static LuaValue FromInt64(Script script, long x)
 		{
-			if (script != null && script.Lua55)
+			if (Script.HasIntegers(script))
 				return LuaValue.FromInteger(x);
 
 			if (script != null && script.Options.ExactInt64Interop)
@@ -125,7 +125,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if (x == null)
 				return LuaValue.Nil;
 
-			LuaValue v = x.ToLuaValue();
+			LuaValue v = x.ToLuaValue(script);
 			CheckOwnership(script, ref v);
 			return v;
 		}
@@ -200,10 +200,10 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 		static int ToInt32(LuaValue v, bool lua55)
 		{
-			if (v.Type == LuaValue.IntegerType && v.Integer == (int)v.Integer && NoConv<int>(DataType.Number))
-				return (int)v.Integer;
 			if (v.Type == DataType.Number && !lua55 && NoConv<int>(DataType.Number) && v.Number >= -2147483648.0 && v.Number <= 2147483647.0)
 				return System.Convert.ToInt32(v.Number);
+			if (v.Type == LuaValue.IntegerType && v.Integer == (int)v.Integer && NoConv<int>(DataType.Number))
+				return (int)v.Integer;
 			return ScriptToClr<int>.ToObject(v, lua55);
 		}
 

@@ -125,7 +125,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 		public static LuaValue Value(Script script, int x)
 		{
-			return IsPlain(typeof(int)) ? (script != null && script.Lua55 ? LuaValue.FromInteger(x) : LuaValue.FromNumber(x)) : ClrToScriptConversions.ObjectToLuaValue(script, x);
+			return IsPlain(typeof(int)) ? (Script.HasIntegers(script) ? LuaValue.FromInteger(x) : LuaValue.FromNumber(x)) : ClrToScriptConversions.ObjectToLuaValue(script, x);
 		}
 
 		public static LuaValue Value(Script script, bool x)

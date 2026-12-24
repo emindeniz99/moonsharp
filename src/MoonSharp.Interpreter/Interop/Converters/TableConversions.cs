@@ -175,8 +175,8 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 			foreach (var kvp in table.Pairs)
 			{
-				object key = ScriptToClrConversions.DynValueToObjectOfType(kvp.Key, keyType, null, false, IsLua55(table));
-				object val = ScriptToClrConversions.DynValueToObjectOfType(kvp.Value, valueType, null, false, IsLua55(table));
+				object key = ScriptToClrConversions.DynValueToObjectOfType(kvp.Key, keyType, null, false, Script.HasIntegers(table.OwnerScript));
+				object val = ScriptToClrConversions.DynValueToObjectOfType(kvp.Value, valueType, null, false, Script.HasIntegers(table.OwnerScript));
 
 				if (dic.Contains(key))
 					throw SameKey(keyType, key);
@@ -197,7 +197,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			for (int i = 1, l = table.Length; i <= l; i++)
 			{
 				DynValue v = table.Get(i);
-				object o = ScriptToClrConversions.DynValueToObjectOfType(v, itemType, null, false, IsLua55(table));
+				object o = ScriptToClrConversions.DynValueToObjectOfType(v, itemType, null, false, Script.HasIntegers(table.OwnerScript));
 				lst.Add(o);
 			}
 
@@ -227,7 +227,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			for (int i = 1, l = table.Length; i <= l; i++)
 			{
 				DynValue v = table.Get(i);
-				object o = ScriptToClrConversions.DynValueToObjectOfType(v, itemType, null, false, IsLua55(table));
+				object o = ScriptToClrConversions.DynValueToObjectOfType(v, itemType, null, false, Script.HasIntegers(table.OwnerScript));
 				lst.Add(o);
 			}
 
@@ -249,12 +249,6 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			}
 
 			return lst;
-		}
-
-		// Not known for a table without a script: its fractions are rounded as in a Lua 5.2 script.
-		private static bool IsLua55(Table table)
-		{
-			return table.OwnerScript != null && table.OwnerScript.Lua55;
 		}
 
 		private static ScriptRuntimeException SameKey(Type keyType, object key)

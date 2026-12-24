@@ -91,8 +91,8 @@ namespace MoonSharp.Interpreter.Interop
 		private static int ArrayIndex(Array array, CallbackArguments args, int i)
 		{
 			// Without a DynValue for the usual index.
-			long integer;
-			int index = args.TryGetIntegral(i, int.MinValue, int.MaxValue, "index", out integer) ? (int)integer
+			long integer = 0;
+			int index = args.Lua55 && args.TryGetIntegral(i, int.MinValue, int.MaxValue, "index", out integer) ? (int)integer
 				: args.TypeAt(i) == DataType.Number ? NumericConversions.TruncateToInt32(args.NumberAt(i)) : args.AsInt(i, "userdata_array_indexer");
 
 			if (index < array.GetLowerBound(i) || index > array.GetUpperBound(i))

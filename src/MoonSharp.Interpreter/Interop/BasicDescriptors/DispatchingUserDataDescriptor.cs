@@ -425,7 +425,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			if (v == null)
 				v = Index(script, ud.Object, index, true);
 
-			result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
+			result = (v != null) ? v.ToLuaValue(script) : LuaValue.Nil;
 			return v != null;
 		}
 
@@ -449,13 +449,13 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 						return true;
 					}
 
-					result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
+					result = (v != null) ? v.ToLuaValue(script) : LuaValue.Nil;
 					return v != null;
 				}
 			}
 
 			v = Index(script, ud.Object, constant ?? index.ToDynValue(), false);
-			result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
+			result = (v != null) ? v.ToLuaValue(script) : LuaValue.Nil;
 			return v != null;
 		}
 

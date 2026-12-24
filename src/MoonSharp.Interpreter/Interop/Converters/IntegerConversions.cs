@@ -15,18 +15,19 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// </summary>
 		internal static bool TryToNumber(bool lua55, object o, out LuaValue number)
 		{
-			long i;
 			double d;
-
-			if (lua55 && TryToInteger(o, out i))
-			{
-				number = LuaValue.FromInteger(i);
-				return true;
-			}
-
 			bool isNumber = NumericConversions.TryToDouble(o, out d);
-			number = LuaValue.FromNumber(d);
+			number = isNumber ? ToNumber(lua55, o, d) : LuaValue.Nil;
 			return isNumber;
+		}
+
+		/// <summary>
+		/// As <see cref="TryToNumber"/>, for a number that is known as a double already.
+		/// </summary>
+		internal static LuaValue ToNumber(bool lua55, object o, double d)
+		{
+			long i;
+			return lua55 && TryToInteger(o, out i) ? LuaValue.FromInteger(i) : LuaValue.FromNumber(d);
 		}
 
 		// A test of a sealed type is a comparison of pointers (NumericConversions.TryToDouble).

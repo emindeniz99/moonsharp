@@ -217,7 +217,7 @@ namespace MoonSharp.Interpreter.Interop
 					throw new ScriptRuntimeException("Invalid property of type {0}", pair.Key.Type.ToErrorTypeString());
 				}
 
-				AssignProperty(obj, pair.Key.String, pair.Value, data.OwnerScript != null && data.OwnerScript.Lua55);
+				AssignProperty(obj, pair.Key.String, pair.Value, Script.HasIntegers(data.OwnerScript));
 			}
 		}
 

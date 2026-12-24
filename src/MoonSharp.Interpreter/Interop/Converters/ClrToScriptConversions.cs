@@ -29,10 +29,10 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if (obj is string || obj is StringBuilder || obj is char)
 				return DynValue.NewString(obj.ToString());
 
-			LuaValue number;
+			double number;
 
-			if (IntegerConversions.TryToNumber(script != null && script.Lua55, obj, out number))
-				return CompiledAccess.NewDynValue(number);
+			if (NumericConversions.TryToDouble(obj, out number))
+				return NewNumber(script, obj, number);
 
 			if (obj is Table)
 				return DynValue.NewTable((Table)obj);
@@ -73,18 +73,23 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if (obj is Table)
 				return DynValue.NewTable((Table)obj);
 
-			LuaValue number;
+			double number;
 
 			if (IsLuaNumber(script, obj, out number))
-				return CompiledAccess.NewDynValue(number);
+				return NewNumber(script, obj, number);
 
 			return TryOtherToSimpleDynValue(script, obj);
 		}
 
-		// Whether a C# value is a Lua number: a long or ulong is not one with ExactInt64Interop.
-		static bool IsLuaNumber(Script script, object obj, out LuaValue number)
+		static DynValue NewNumber(Script script, object obj, double number)
 		{
-			return IntegerConversions.TryToNumber(script != null && script.Lua55, obj, out number)
+			return Script.HasIntegers(script) ? CompiledAccess.NewDynValue(IntegerConversions.ToNumber(true, obj, number)) : DynValue.NewNumber(number);
+		}
+
+		// Whether a C# value is a Lua number: a long or ulong is not one with ExactInt64Interop.
+		static bool IsLuaNumber(Script script, object obj, out double number)
+		{
+			return NumericConversions.TryToDouble(obj, out number)
 				&& !((obj is long || obj is ulong) && script != null && script.Options.ExactInt64Interop);
 		}
 
@@ -155,10 +160,10 @@ namespace MoonSharp.Interpreter.Interop.Converters
 					if (obj is bool)
 						return LuaValue.FromBoolean((bool)obj);
 
-					LuaValue number;
+					double number;
 
 					if (IsLuaNumber(script, obj, out number))
-						return number;
+						return Script.HasIntegers(script) ? IntegerConversions.ToNumber(true, obj, number) : LuaValue.FromNumber(number);
 
 					if (obj is Table)
 						return LuaValue.FromObject(DataType.Table, obj);
@@ -184,7 +189,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				}
 			}
 
-			return v.ToLuaValue();
+			return v.ToLuaValue(script);
 		}
 
 		// The conversion of an object that is not simple: a new userdata comes back in created and the result is null,
@@ -235,7 +240,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 			// unregistered enums go as integers
 			if (obj is Enum)
-				return CompiledAccess.NewDynValue(IntegerConversions.EnumToNumber(script != null && script.Lua55, obj));
+				return CompiledAccess.NewDynValue(IntegerConversions.EnumToNumber(Script.HasIntegers(script), obj));
 
 			if (v != null) return v;
 

@@ -27,7 +27,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		internal const int WEIGHT_NUMBER_DOWNCAST = 99;
 		internal const int WEIGHT_FRACTION_TO_INTEGER = 98;
 		// An integer of a Lua 5.5 script: the smallest integral type that holds it, below a custom converter and above
-		// everything else; then double, if it holds the integer, and decimal, which holds every one. (1, 1.0) is
+		// everything else; then double, whatever its size, as C# takes long to double before it boxes it. (1, 1.0) is
 		// (double, double), as in C#, and not (int, int).
 		internal const int WEIGHT_INTEGER_TO_1_BYTE = 99;
 		internal const int WEIGHT_INTEGER_TO_2_BYTES = 98;
@@ -38,7 +38,6 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		internal const int WEIGHT_INTEGER_TO_FLOAT = 93;
 		internal const int WEIGHT_INTEGER_TO_OBJECT = 92;
 		internal const int WEIGHT_WHOLE_FLOAT_TO_INTEGER = 91;
-		internal const int WEIGHT_INTEGER_ROUNDED = 85;
 		// Above string: the error says what is wrong with the number, where its text would hide it.
 		internal const int WEIGHT_NO_INTEGER = 60;
 		// A Lua function as a delegate (upstream #186): below Closure and ScriptFunctionDelegate.
@@ -289,10 +288,13 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			string error;
 			object o = ConvertInPlace(args.ValueAt(index), desiredType, args.Lua55, out error);
 
+			if (o != null)
+				return o;
+
 			if (error != null)
 				throw IntegerConversions.BadArgument(args, index, name, error);
 
-			return o ?? DynValueToObjectOfNonByRefType(args.RawGet(index, false) ?? DynValue.Void, desiredType, defaultValue, isOptional, args.Lua55);
+			return DynValueToObjectOfNonByRefType(args.RawGet(index, false) ?? DynValue.Void, desiredType, defaultValue, isOptional, args.Lua55);
 		}
 
 		/// <summary>
@@ -328,25 +330,33 @@ namespace MoonSharp.Interpreter.Interop.Converters
 						return value.Number != 0;
 					break;
 				case DataType.Number:
+					if (lua55)
+						goto case LuaValue.IntegerType;
+
+					if (NumericConversions.IsNumericType(desiredType))
+					{
+						object d = NumericConversions.DoubleToType(desiredType, value.Number);
+						if (!(d is double) || desiredType == TypeOf<double>.Value) // a double is what does not fit
+							return d;
+					}
+					else if (desiredType == TypeOf<object>.Value)
+						return value.Number;
+					break;
 				case LuaValue.IntegerType:
 					{
 						TypeCode code = IntegerConversions.CodeOf(desiredType);
 
 						if (code != TypeCode.Empty)
-							return IntegerConversions.ToClr(ref value, desiredType, code, lua55, out error);
+							return IntegerConversions.ToClr(ref value, desiredType, code, true, out error);
 
 						if (desiredType == TypeOf<object>.Value)
 							return value.Type == LuaValue.IntegerType ? value.Integer : (object)value.Number;
 
-						if (lua55)
-						{
-							// The general conversion takes these too; here an error can name the parameter.
-							Type type = Nullable.GetUnderlyingType(desiredType) ?? desiredType;
-							return IntegerConversions.ToClr(ref value, type, IntegerConversions.CodeOf(type), true, out error)
-								?? (error == null ? IntegerConversions.ToEnum(ref value, type, true, out error) : null);
-						}
+						// The general conversion takes these too; here an error can name the parameter.
+						Type type = Nullable.GetUnderlyingType(desiredType) ?? desiredType;
+						return IntegerConversions.ToClr(ref value, type, IntegerConversions.CodeOf(type), true, out error)
+							?? (error == null ? IntegerConversions.ToEnum(ref value, type, true, out error) : null);
 					}
-					break;
 				case DataType.String:
 					if (desiredType == TypeOf<string>.Value || desiredType == TypeOf<object>.Value)
 						return value.Object;
@@ -521,11 +531,11 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			switch (type)
 			{
 				case TypeCode.Double:
-					return LuaInteger.FitsDouble(integer) ? WEIGHT_INTEGER_TO_DOUBLE : WEIGHT_INTEGER_ROUNDED;
+					return WEIGHT_INTEGER_TO_DOUBLE;
 				case TypeCode.Decimal:
 					return WEIGHT_INTEGER_TO_DECIMAL;
 				case TypeCode.Single:
-					return (long)(float)integer == integer && LuaInteger.FitsDouble(integer) ? WEIGHT_INTEGER_TO_FLOAT : WEIGHT_INTEGER_ROUNDED - 1;
+					return WEIGHT_INTEGER_TO_FLOAT;
 			}
 
 			if (!IntegerConversions.Fits(integer, type))

@@ -38,6 +38,9 @@ namespace MoonSharp.Interpreter.Debugging
 		}
 
 		string[] m_Lines;
+
+		// What the Script counts for this source (Script.MemoryLimit).
+		internal long ChargedBytes;
 		/// <summary>
 		/// Gets the script owning this resource.
 		/// </summary>

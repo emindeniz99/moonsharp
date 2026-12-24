@@ -281,6 +281,48 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("", string.Join("; ", over.ToArray()));
 		}
 
+		// A load that failed kept its text and what it was charged for it, for as long as the Script lived: after
+		// enough of them the Script refused everything.
+		[Test]
+		public void MemoryLimit_ALoadThatFailsKeepsNothing()
+		{
+			Script s = Limited();
+			string bad = "return '" + new string('x', 100000) + "' +"; // 200 KB as text
+			string name = new string('n', 50000);
+			var dump = new System.IO.MemoryStream();
+			Script other = new Script();
+			other.Dump(other.LoadString("return 1"), dump);
+			byte[] notADump = new byte[dump.Length / 2]; // cut off
+			Array.Copy(dump.ToArray(), notADump, notADump.Length);
+			s.Globals["bad"] = bad;
+			s.Globals["name"] = name;
+			int sources = s.SourceCodeCount;
+			long before = s.MeasureMemory();
+
+			// 100 times the limit in all
+			for (int i = 0; i < 1000; i++)
+			{
+				Assert.Throws<SyntaxErrorException>(() => s.LoadString(bad, null, name), "load " + i);
+				Assert.Throws<SyntaxErrorException>(() => s.LoadFunction("function() " + bad + " end", null, name), "function " + i);
+				Assert.Throws<SyntaxErrorException>(() => s.LoadStream(new System.IO.MemoryStream(notADump), null, name), "dump " + i);
+			}
+
+			Assert.AreEqual(1000, s.DoString("local n = 0 for i = 1, 1000 do if not load(bad, name) then n = n + 1 end end return n").Number);
+			Assert.AreEqual(sources + 1, s.SourceCodeCount);
+			// the chunk above stays, and each failed load would be 200 KB
+			Assert.IsTrue(s.MeasureMemory() < before + 16384, "holds " + (s.MeasureMemory() - before) + " bytes more");
+
+			// loads that the limit stops: each chunk is 2.4 MB and counts twice, with its lines
+			s.Globals["big"] = new string(' ', 1200000);
+			DynValue r = s.DoString("local t, m = {} for i = 1, 5 do local ok, f, e = pcall(load, big) if ok and f then t[#t + 1] = f else m = e or f end end return #t, m");
+			Assert.AreEqual(0, r.Tuple[0].Number);
+			StringAssert.Contains("not enough memory", r.Tuple[1].String);
+			s.Globals["big"] = DynValue.Nil;
+			long more = s.MeasureMemory() - before;
+			Assert.IsTrue(more < 65536, "holds " + more + " bytes more");
+			Assert.AreEqual(1000, s.DoString("local t = {} for i = 1, 1000 do t[i] = {} end return #t").Number);
+		}
+
 		[Test]
 		public void MemoryLimit_Coroutines()
 		{
@@ -335,9 +377,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void MemoryLimit_CompiledCode()
 		{
-			// a Script keeps every chunk it compiles
+			// a Script keeps every chunk it compiles (and none that it could not: MemoryLimit_ALoadThatFailsKeepsNothing)
 			AssertStopped("for i = 1, 1e6 do load('return ' .. i) end", false);
-			AssertStopped("for i = 1, 1e6 do load('this is not Lua ' .. i) end", false);
 			AssertStopped("local d = string.dump(function() local t = {} t.a = 1 t.b = 2 t.c = 3 return t end) for i = 1, 1e6 do load(d) end", false);
 			AssertStopped("local s = ('x'):rep(1000) load(function() return s end)");
 		}
@@ -346,17 +387,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void MemoryLimit_CodeTheHostLoads()
 		{
 			Assert.Throws<ScriptRuntimeException>(() => Limited().LoadString(new string(' ', 1500000)));
-
-			// The text of a chunk that does not compile is kept too.
-			Script bad = Limited();
-			Assert.Throws<ScriptRuntimeException>(() =>
-			{
-				for (int i = 0; i < 100; i++)
-				{
-					try { bad.LoadString(new string(' ', 100000) + "x"); }
-					catch (SyntaxErrorException) { }
-				}
-			});
 
 			Script s = Limited();
 			Assert.Throws<ScriptRuntimeException>(() =>

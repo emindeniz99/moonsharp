@@ -162,7 +162,8 @@ namespace MoonSharp.RemoteDebugger
 
 								if (wi.Value != null)
 								{
-									xw.Attribute("value", wi.Value.ToString());
+									// A float of a Lua 5.5 script as the script prints it: 5.0.
+									xw.Attribute("value", wi.Value.Type == DataType.Number ? wi.Value.ToPrintString(m_Script) : wi.Value.ToString());
 									xw.Attribute("type",
 										wi.IsError ? "error" :
 										wi.Value.Type.ToLuaDebuggerString());

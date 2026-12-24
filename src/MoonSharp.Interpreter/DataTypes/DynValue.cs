@@ -739,7 +739,19 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public string ToPrintString(Script script)
 		{
+			if (m_TypeCode == (byte)DataType.Tuple)
+				return string.Join("\t", Tuple.Select(t => t.ToPrintString(script)).ToArray());
+
 			return IsLua55Float(script) ? NumberFormatting.ToLua55String(m_Number) : ToPrintString();
+		}
+
+		/// <summary>
+		/// <see cref="ToDebugPrintString()"/> with the numbers as a script of <paramref name="script"/>'s version of Lua
+		/// writes them.
+		/// </summary>
+		public string ToDebugPrintString(Script script)
+		{
+			return IsLua55Float(script) || m_TypeCode == (byte)DataType.Tuple ? ToPrintString(script) : ToDebugPrintString();
 		}
 
 		/// <summary>

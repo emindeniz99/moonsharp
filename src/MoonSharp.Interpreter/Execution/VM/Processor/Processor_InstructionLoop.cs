@@ -806,7 +806,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						errorPtr = instructionPtr;
 
 						if (m_PendingCloseCount > 0)
-							ExecClose(i.NumVal);
+							ExecClose(i.NumVal, instructionPtr - 1);
 
 						break;
 					case OpCode.VarArgTbl:

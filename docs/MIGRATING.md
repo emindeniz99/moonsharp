@@ -4422,6 +4422,24 @@ In a Lua 5.5 script:
 
 **New for callbacks:** `context.Return(long)`, and `args.TryGetInteger(i, out n)`, which reads an integer without a `DynValue`.
 
+**Dynamic expressions** (`dynamic.eval`, `Script.CreateDynamicExpression`, the watches and conditions of the debuggers) compute
+as a script of that version does. In a Lua 5.5 script `//` and the bitwise operators failed there, `math.maxinteger + 1` was a
+float and `7 % 0` gave `nan`. `DynValue.ToPrintString(script)` writes each value of a tuple that way too, and
+`ToDebugPrintString(script)` is new.
+
+**A `__close` handler** is called from the line that ends the scope: `error("late", 2)` in it names that line, as in Lua.
+
 **Affected:** hosts that turn Lua 5.5 on. Bindings that an older source generator wrote still pass doubles: compile them again. Hosts of Lua 5.2 scripts: `JsonTableConverter.ObjectToJson` writes a
 `long` above 2^53 with all its digits, where it rounded, and a table with two keys that a custom converter makes the same is a
 `ScriptRuntimeException` for `Dictionary<object, object>` too, where it was an `ArgumentException`.
+
+## The shell prints values as `print` does and names its version
+
+**Before:** the shell of `moonsharp` had the prompt `>` and wrote the values of `="a", 10 / 2` as `"a", 5`, in both versions of Lua.
+
+**After:** the prompt is `lua 5.5>` or `lua 5.2>`, and the values go through the script's `print`: `a` and `5.0` with a tab between
+them, with `__tostring`. In Lua 5.5 an expression needs no `=` before it, as in the `lua` command since 5.3; `ReplInterpreter` does
+that for every host that sets `HandleClassicExprsSyntax`, and so `debug.debug()`.
+
+**Affected:** programs that read the output of the shell, and hosts with a console built on `ReplInterpreter` whose scripts run
+Lua 5.5.

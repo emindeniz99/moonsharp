@@ -240,6 +240,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Fixed
 
+- The message of `assert` has to be a string or a number in Lua 5.2 mode, as in Lua 5.2.4 (a table became the text
+  "table: 0000A1"), `select('#x')` counts as `select('#')` does, and `io.type()` without an argument is an error
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - Event handlers of scripts (`obj.Event.add(f)`) leave nothing behind when their object is gone. On Mono and IL2CPP a table grew with
   every such object, and every collection read all of it: after three million objects a small collection on Mono took 9 ms instead of 0.3
   ([docs/research/2026-12-24-soak.md](docs/research/2026-12-24-soak.md)).

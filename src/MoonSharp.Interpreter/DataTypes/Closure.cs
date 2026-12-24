@@ -41,7 +41,14 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Gets the script owning this function
 		/// </summary>
-		public Script OwnerScript { get; private set; }
+		public Script OwnerScript
+		{
+			// IL2CPP inlines the getter of a field, and this one only when it is told to.
+			[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+			get { return Chunk.Script; }
+		}
+
+		internal readonly ByteCode Chunk;
 
 
 		static readonly Upvalue[] s_NoUpvalues = new Upvalue[0];
@@ -78,9 +85,9 @@ namespace MoonSharp.Interpreter
 		/// <param name="idx">The index.</param>
 		/// <param name="symbols">The symbols.</param>
 		/// <param name="resolvedLocals">The resolved locals.</param>
-		internal Closure(Script script, int idx, SymbolRef[] symbols, IEnumerable<DynValue> resolvedLocals)
+		internal Closure(ByteCode chunk, int idx, SymbolRef[] symbols, IEnumerable<DynValue> resolvedLocals)
 		{
-			OwnerScript = script;
+			Chunk = chunk;
 
 			EntryPointByteCodeLocation = idx;
 
@@ -97,9 +104,9 @@ namespace MoonSharp.Interpreter
 		/// Initializes a new instance of the <see cref="Closure"/> class over captured upvalues, one per
 		/// symbol.
 		/// </summary>
-		internal Closure(Script script, int idx, SymbolRef[] symbols, Upvalue[] upvalues)
+		internal Closure(ByteCode chunk, int idx, SymbolRef[] symbols, Upvalue[] upvalues)
 		{
-			OwnerScript = script;
+			Chunk = chunk;
 			EntryPointByteCodeLocation = idx;
 			Upvalues = upvalues ?? s_NoUpvalues;
 			m_SymbolsOrDelegates = symbols ?? s_NoSymbols;

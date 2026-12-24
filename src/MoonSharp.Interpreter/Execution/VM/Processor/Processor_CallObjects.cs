@@ -82,6 +82,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private void MeasureCallObjects(MemoryMeter meter)
 		{
+			m_ProtectedContext = null;
 			meter.Bytes += MeasureCallObjects(m_CallContexts, CallContextBytes) + MeasureCallObjects(m_CallArguments, CallArgumentsBytes);
 		}
 

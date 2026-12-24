@@ -45,7 +45,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (level < 0)
 				return false;
 
-			if (State == CoroutineState.Suspended || State == CoroutineState.ForceSuspended)
+			if (State == CoroutineState.Suspended || State == CoroutineState.ForceSuspended || State == CoroutineState.Dead)
 				location = GetCoroutineSuspendedLocation();
 
 			for (int i = 0; i < m_ExecutionStack.Count; i++)
@@ -72,7 +72,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (level == (caller ? 1 : 0))
 				{
 					if (!info.IsTailCall && c.ReturnAddress > 0 && i + 1 < m_ExecutionStack.Count && m_ExecutionStack.Peek(i + 1).ClrFunction == null)
-						info.Name = CalleeName(c.ReturnAddress - 1, m_ExecutionStack.Peek(i + 1).Debug_EntryPoint, ref info.NameWhat);
+					{
+						ref CallStackItem callerFrame = ref m_ExecutionStack.Peek(i + 1);
+						info.Name = CalleeName(callerFrame.Function.Chunk, c.ReturnAddress - 1, callerFrame.Debug_EntryPoint, ref info.NameWhat);
+					}
 
 					return true;
 				}
@@ -81,7 +84,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return true;
 
 				level -= caller ? 2 : 1;
-				location = CallLocation(ref c);
+				location = CallLocation(ref c, i + 1);
 			}
 
 			return false;
@@ -98,23 +101,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// The name of the function that the instruction at <paramref name="address"/> called, or null; Lua's
+		/// The name of the function that the instruction at <paramref name="address"/> of <paramref name="chunk"/> called, or null; Lua's
 		/// getfuncname.
 		/// </summary>
-		private string CalleeName(int address, int entryPoint, ref string kind)
+		private string CalleeName(ByteCode chunk, int address, int entryPoint, ref string kind)
 		{
-			CodeInstruction[] code = m_RootChunk.Code;
+			CodeInstruction[] code = chunk.Code;
 			string metamethod;
 
 			switch (code[address].OpCode)
 			{
 				case OpCode.Call:
 				case OpCode.ThisCall:
-					if (m_RootChunk.NameOf(ref code[address]) == IteratorCallName)
+					if (chunk.NameOf(ref code[address]) == IteratorCallName)
 						return kind = "for iterator";
 
 					string nameKind;
-					string name = VariableName(address, code[address].NumVal, entryPoint, out nameKind);
+					string name = VariableName(chunk, address, code[address].NumVal, entryPoint, out nameKind);
 
 					if (name != null)
 						kind = nameKind;
@@ -165,21 +168,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw FunctionOfAnotherScript();
 
 			int address = closure.EntryPointByteCodeLocation;
-			return FindMeta(ref address) ? address : address - 1;
+			return closure.Chunk.FindMeta(ref address) ? address : address - 1;
 		}
 
 		internal FunctionSource GetFunctionSource(Closure closure)
 		{
-			CodeInstruction[] code = m_RootChunk.Code;
+			ByteCode chunk = closure.Chunk;
+			CodeInstruction[] code = chunk.Code;
 			int first = MetaAddress(closure);
 			int last = first + code[first].NumVal;
 			bool main = code[first].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint;
-			SourceRef begin = m_RootChunk.SourceOf(first);
-			SourceRef end = m_RootChunk.SourceOf(last);
+			SourceRef begin = chunk.SourceOf(first);
+			SourceRef end = chunk.SourceOf(last);
 
 			// A chunk's own instructions have no location, those of its statements do.
 			for (int i = first; begin == null && i < last; i++)
-				begin = m_RootChunk.SourceOf(i);
+				begin = chunk.SourceOf(i);
 
 			return new FunctionSource()
 			{
@@ -199,7 +203,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal int GetParameterCount(Closure closure, out bool isVarArg)
 		{
-			CodeInstruction[] code = m_RootChunk.Code;
+			ByteCode chunk = closure.Chunk;
+			CodeInstruction[] code = chunk.Code;
 			int meta = MetaAddress(closure);
 			isVarArg = false;
 
@@ -209,7 +214,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				if (code[i].OpCode == OpCode.Args)
 				{
-					SymbolRef[] symbols = m_RootChunk.SymbolLists[code[i].Ref];
+					SymbolRef[] symbols = chunk.SymbolLists[code[i].Ref];
 					isVarArg = symbols[symbols.Length - 1].i_Name == WellKnownSymbols.VARARGS;
 					return isVarArg ? symbols.Length - 1 : symbols.Length;
 				}

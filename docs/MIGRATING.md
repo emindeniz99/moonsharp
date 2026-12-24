@@ -2920,7 +2920,7 @@ a wrapped coroutine has the line where it was raised.
 
 ## `validate` of a host keeps nothing
 
-**Before:** a `Script` keeps every chunk that it loads, and `validate` loaded one. A source of 24 KB counted 1.6 MB
+**Before:** a `Script` kept every chunk that it loaded, and `validate` loaded one. A source of 24 KB counted 1.6 MB
 of the memory limit for good, so a context with 8 MB answered the sixth `validate` of it with the `runtime` error
 "not enough memory", and every call after it too.
 
@@ -4120,11 +4120,9 @@ while its instructions were written, and got no higher count.
 
 **After:** both are counted in steps of 1,024. The syntax tree counts until the load ends. Inside a call, each token and each
 instruction of a `load` counts as an executed instruction. A load that fails leaves neither instructions nor positions behind.
-When the handler runs in the middle of a load, Lua code that it calls cannot load a chunk itself: that raises "cannot load a chunk
-while the interrupt handler runs inside another load".
 
-**Affected:** scripts that call `load` under an instruction limit or a memory limit that only just sufficed, hosts that compare exact
-instruction counts, and interrupt handlers that compile Lua code.
+**Affected:** scripts that call `load` under an instruction limit or a memory limit that only just sufficed, and hosts that compare exact
+instruction counts.
 
 ## Compiled code counts as the memory it holds
 
@@ -4513,6 +4511,57 @@ after `in`, `__pairs`, `__ipairs`, `__iterator`, `__call`, Luau's `for k, v in t
   `AutoYieldCounter` and instruction limits see that.
 - **Debuggers.** The value stack shows the three values of a running loop where it showed one tuple.
 
+## A chunk goes with its last function
+
+**Before:** a `Script` kept every chunk that it loaded, code and text, until the `Script` itself was gone. A host that reloaded a module and ran a
+line kept 8 KB more each time.
+
+**After:** the functions of a chunk hold it, and so do the calls and coroutines that run them. When none is left, the collector frees the code, the
+positions and the text. An idle `Script` keeps the code of the chunk that ran last, until it runs or loads another one; `Script.MeasureMemory` lets it
+go. The `Script` keeps the name of each chunk, about 85 bytes with it, so that an error raised earlier still says where. While a debugger is attached the
+`Script` holds every chunk that there is, because the breakpoints are in its text.
+
+What a host can see:
+
+- **`Script.GetSourceCode`** of a chunk that is gone gives an object with its name and an empty `Code`. Its `Lines` are the line with the name and an
+  empty one, and `GetCodeSnippet` gives "". `SourceCodeCount` and the numbers stay as they were.
+- **`Script.MemoryLimit` and `MeasureMemory`** count a chunk while something that the script can reach holds one of its functions. A script that calls
+  `load` in a loop and keeps nothing does not reach the limit with the code any more, only with the names, after far more loads. A chunk that only a C#
+  variable holds does not count, as with a table there.
+- **`IDebugger.SetSourceCode`** is not called for a chunk that was gone before the debugger attached. **`SetByteCode`** gets the code of one
+  chunk: of the one that was loaded, and of each chunk there is when the debugger attaches. It got the code of all chunks.
+- **Breakpoints** of a chunk that is gone are gone when a debugger attaches again.
+- **Addresses** count from 0 in each chunk, so they repeat: `Closure.EntryPointByteCodeLocation`, `InterpreterException.InstructionPtr`, the text
+  `(Function 0000002A)`. The address that `IDebugger.GetAction` gets belongs to the chunk of its `sourceref`; for the few instructions without
+  one a debugger cannot tell.
+- **An interrupt** while a function gives 64 or more results to a caller in another chunk has the position of the call, not of the `return`.
+- **Instruction counts** of a load no longer depend on the loads before it, so two loads of one text count the same, and the interrupt handler is
+  called at other counts than before.
+- **An assignment that reaches a C# `__newindex`** counts one instruction more: 713 instead of 613 for a loop of 100. A coroutine with
+  `AutoYieldCounter` 1 yields once more there.
+- **The interrupt handler can load a chunk** while it runs inside another load. That raised "cannot load a chunk while the interrupt handler runs
+  inside another load".
+
+**Affected:** hosts that show source text from `GetSourceCode` some time after an error: hold the function, or keep the text that you passed in. And
+hosts whose limit was there to stop scripts that load forever: use an instruction limit as well.
+
+## A coroutine that an error ended keeps its stack
+
+**Before:** `debug.traceback(co)`, `debug.getinfo(co, level)` and `Coroutine.GetStackTrace` of a coroutine that died of an error found nothing, so this usual
+line gave no place but that of the error:
+
+```lua
+local co = coroutine.create(function() error("lost") end)
+local ok, err = coroutine.resume(co)
+local text = ok or debug.traceback(co, err)   -- the error and its calls, for the log
+```
+
+**After:** they give the calls as they were when the error was raised, as in Lua 5.2. The same for a coroutine that the interrupt handler or
+an exception of a C# function ended. The locals are gone, and a coroutine that returned has no stack, as before.
+
+**Affected:** a script that keeps coroutines that failed: each holds the functions that it was in and their chunks, and the memory limit counts them. Drop
+the coroutine, call `coroutine.close(co)` (Lua 5.5), which leaves no stack as in Lua, or give it to `Script.RecycleCoroutine`.
+
 ## The memory limit counts all strings from C# and what a chunk keeps
 
 **Before:** under `Script.MemoryLimit` these were in memory without being counted, or were counted only at the next measurement:
@@ -4527,7 +4576,7 @@ after `in`, `__pairs`, `__ipairs`, `__iterator`, `__call`, Luau's `for k, v in t
 `Table.Append` or an indexer of `Table` counts when it is stored, while a script runs; string keys only from 64 characters on. These
 calls can throw a `ScriptRuntimeException` "not enough memory" inside a C# function, as a new or growing table could before. Between two
 calls the host can store what it wants; the next measurement counts it. A failed load leaves no names. A chunk counts its constants, its
-names and 500 bytes for itself.
+names and 500 bytes for itself, while something holds it; a name that several chunks use counts once.
 
 **Affected:** scripts under a memory limit close to what they need: they can reach it earlier. The arrays and lists behind a userdata are
 still not counted. Without a limit nothing changes.

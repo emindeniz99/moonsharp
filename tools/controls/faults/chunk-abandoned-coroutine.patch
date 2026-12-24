@@ -1,0 +1,16 @@
+Fault: Coroutine.Abandon keeps the frames, and with them the code
+Test: unit ChunkCodeTests.Chunk_GoesWithAClosedOrAbandonedCoroutine
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
+index efe0d6be..9f404b9a 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
+@@ -212,8 +212,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					m_Leaving = new OperationCanceledException();
+ 					CloseForLeaving(-1);
+ 				}
+-
+-				LetGo(false);
+ 			}
+ 		}
+ 

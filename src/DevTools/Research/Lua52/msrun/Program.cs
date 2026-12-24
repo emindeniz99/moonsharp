@@ -18,6 +18,9 @@ static class P
         var s = new Script(CoreModules.Preset_Complete,
             Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52);
         s.Options.UseLuaErrorLocations = Environment.GetEnvironmentVariable("LUA_LOCATIONS") == "1";
+        int tailCalls;
+        if (int.TryParse(Environment.GetEnvironmentVariable("TAIL_CALLS"), out tailCalls))
+            s.Options.TailCallOptimizationThreshold = tailCalls;
         var argt = new Table(s);
         argt[0] = args[0];
         for (int i = 1; i < args.Length; i++) argt[i] = args[i];

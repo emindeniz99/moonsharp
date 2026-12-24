@@ -6,6 +6,8 @@ implemented.
 
 Marks: [C] read in the code, [S] measured, [U] an estimate or an assumption.
 
+Newer: [2026-12-24-chunk-code-structs.md](2026-12-24-chunk-code-structs.md) has a prototype on struct code that frees chunks.
+
 ## Answer
 
 Yes, at less than 1%: a prototype on today's loop needs **fewer** instructions, 0.982 on Mono and 0.991 on .NET 8 [S].

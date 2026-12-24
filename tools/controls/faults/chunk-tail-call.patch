@@ -1,0 +1,15 @@
+Fault: a tail call makes the chunk of the caller the running one while the instruction still runs
+Test: unit ChunkCodeTests.Chunk_ATailCallOfACSharpFunctionToAnotherChunk
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+index c7738520..12577dac 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -2671,6 +2671,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			CallStackItem csi = PopToBasePointer();
+ 			int retpoint = csi.ReturnAddress;
+ 			m_ValueStack.RemoveLast(csi.ArgCount + 1);
++			EnterTopChunk();
+ 
+ 			// The function that left is still the one that runs, for the call instruction and the position of an error.
+ 			// The address it returned to is in the chunk of the frame that is on top now (ReturnPoint).

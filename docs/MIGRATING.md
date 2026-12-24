@@ -1662,6 +1662,7 @@ Conformance entry 23 ([research/lua52-conformance.md](research/lua52-conformance
   with exponent 0 (was a mantissa of magnitude 0.5-0.75 and exponent 1025).
 - `math.ldexp` rounds its exponent to an integer, and an infinite or nan exponent counts as 0:
   `math.ldexp(7, 0.5)` is 7 (was 9.899...), `math.ldexp(2, 1/0)` is 2 (was inf).
+  Later changed: [the fraction is cut](#mathldexp-cuts-its-exponent).
 - `math.max` and `math.min` keep a value only when `>` or `<` picks it, as Lua 5.2 does:
   `math.max(1, 0/0, 3)` is 3 (was nan); a nan first argument still gives nan.
 - `math.random` raises "bad argument #1 to 'random' (interval is empty)" for `m < 1`, the same for

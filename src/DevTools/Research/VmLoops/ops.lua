@@ -274,6 +274,13 @@ case("game_behaviour", 2000, function(n)
   return world.t
 end)
 
+-- A text of 5 KB and a tiny one.
+case("load_5kb", 20, function(n)
+  local text = ("local function f%d(a, b) local t = { x = a, y = b, 1, 2 } for i = 1, #t do t.x = t.x + t[i] * i end if t.x > 10 and b then return t.x, 'big' else return -t.y end end "):gsub('%%d', '')
+  text = text:rep(30)
+  for i = 1, n do assert(load(text)) end
+end)
+case("load_tiny", 500, function(n) for i = 1, n do assert(load("local t = {} for i = 1, 10 do t[i] = i * 2 end return t")) end end)
 -- Parse "key=value;" lines with string functions.
 case("game_parse", 1000, function(n)
   local text = "hp=10;name=bob;speed=2.5"

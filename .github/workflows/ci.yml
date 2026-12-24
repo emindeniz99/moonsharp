@@ -188,6 +188,10 @@ jobs:
       - name: Phone test without a phone
         run: python3 src/TestRunners/PhoneCheck/check.py
 
+      # Adds, plays, clicks and edits the samples of the Unity package (src/Unity/Samples) on a stub of Unity.
+      - name: Samples of the Unity package
+        run: dotnet run -c Release --project src/TestRunners/UnitySamplesCheck
+
       # What Unity 7 changes for a library (docs/unity7.md), on the .NET 10 runtime of the SDK: the same
       # suite, because casts and the base library differ from .NET 8, then code reload through a
       # collectible AssemblyLoadContext and play mode twice, with a game compiled as C# 14.
@@ -213,6 +217,17 @@ jobs:
           grep -q "24" moonsharp-cli-smoke.log
           # The script did not close this file; the end of the process does.
           grep -q "not closed" moonsharp-cli-smoke.txt
+
+      - name: MoonSharp CLI gives a script its arguments and limits
+        run: |
+          set -euo pipefail
+          moonsharp="dotnet src/MoonSharp/bin/Release/net8.0/MoonSharp.dll"
+          $moonsharp src/MoonSharp/ci-args.lua a "b c" --time-limit | grep -x "arguments: ok"
+          echo "local t = {} while true do t[#t + 1] = {} end" > endless.lua
+          ! $moonsharp --memory-limit 1000000 endless.lua 2> endless.log
+          grep "not enough memory" endless.log
+          ! $moonsharp --time-limit 200 endless.lua 2> endless.log
+          grep "time limit of 200 ms exceeded" endless.log
 
       # In a process of its own with a heap of 300 MB: a limit set inside the test suite depended on what other
       # tests had left in memory.

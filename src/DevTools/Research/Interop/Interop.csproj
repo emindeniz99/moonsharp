@@ -12,7 +12,7 @@
     <DefineConstants Condition="Exists('Hw.$(TargetFramework).cs')">$(DefineConstants);HW</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Gen.cs;Support.cs;Conversions.cs;Shapes.cs;Runner.cs" />
+    <Compile Include="Gen.cs;Support.cs;Conversions.cs;Shapes.cs;Calls.cs;Runner.cs" />
     <Compile Include="Hw.$(TargetFramework).cs" Condition="Exists('Hw.$(TargetFramework).cs')" />
     <ProjectReference Include="$(Src)/MoonSharp.Interpreter/MoonSharp.Interpreter.csproj" />
     <ProjectReference Include="$(Src)/MoonSharp.Hardwire/MoonSharp.Hardwire.csproj" />

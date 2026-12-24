@@ -137,7 +137,8 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		public AppendFileStream(string filename, FileAccess access)
 			: base(filename, FileMode.OpenOrCreate, access, FileShare.ReadWrite | FileShare.Delete, 1)
 		{
-			SeekToEnd();
+			if (access == FileAccess.Write) // "a+" reads from the beginning, as C does on Linux
+				SeekToEnd();
 		}
 
 		// A pipe or a terminal has no end, and every write goes behind the last one.

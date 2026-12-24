@@ -17,8 +17,15 @@ namespace MoonSharp.Interpreter.Execution
 			m_Frames.Add(new BuildTimeScopeFrame(hasVarArgs));
 		}
 
-		// The block of a 'repeat' while its condition is parsed.
-		internal BuildTimeScopeBlock UntilBlock;
+		// The blocks of the 'repeat' statements whose conditions are being parsed: more than one when a function in
+		// a condition has a 'repeat' of its own.
+		internal readonly List<BuildTimeScopeBlock> UntilBlocks = new List<BuildTimeScopeBlock>();
+
+		private void CheckContinue(SymbolRef local)
+		{
+			foreach (BuildTimeScopeBlock block in UntilBlocks)
+				block.CheckContinue(local);
+		}
 
 		public void PushBlock()
 		{
@@ -63,9 +70,7 @@ namespace MoonSharp.Interpreter.Execution
 
 			if (local != null)
 			{
-				if (UntilBlock != null)
-					UntilBlock.CheckContinue(local);
-
+				CheckContinue(local);
 				return local;
 			}
 
@@ -75,6 +80,7 @@ namespace MoonSharp.Interpreter.Execution
 
 				if (symb != null)
 				{
+					CheckContinue(symb);
 					symb = CreateUpValue(this, symb, i, m_Frames.Count - 2);
 						
 					if (symb != null)

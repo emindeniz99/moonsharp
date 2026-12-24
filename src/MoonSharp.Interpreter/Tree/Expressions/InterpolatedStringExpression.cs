@@ -108,7 +108,16 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			var text = new StringBuilder();
 
 			foreach (Expression part in m_Parts)
-				text.Append(part.Eval(context).ToScalar().ToPrintString());
+			{
+				DynValue value = part.Eval(context).ToScalar();
+
+				DynValue toString = value.Type != DataType.String && value.Type != DataType.Number ? context.GetMetamethod(value, "__tostring") : null;
+
+				if (toString != null && !toString.IsNil())
+					throw new DynamicExpressionException("Dynamic Expressions cannot call __tostring.");
+
+				text.Append(value.ToPrintString());
+			}
 
 			return DynValue.NewString(text.ToString());
 		}

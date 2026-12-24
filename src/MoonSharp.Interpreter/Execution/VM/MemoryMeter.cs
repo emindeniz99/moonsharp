@@ -15,7 +15,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		// An object with its header and fields, and one element of an array of structs.
 		internal const int TableBytes = 104, ClosureBytes = 72, UpvalueBytes = 64, CoroutineBytes = 800, UserDataBytes = 56,
-			TupleItemBytes = 48, ArrayBytes = 24, ValueBytes = 24, FrameBytes = 72, EntryBytes = 60, InstructionBytes = 116;
+			TupleItemBytes = 48, ArrayBytes = 24, ValueBytes = 24, FrameBytes = 72, EntryBytes = 60, InstructionBytes = 116,
+			TokenBytes = 128; // of the syntax tree while a chunk is compiled, measured: 100 to 170
 
 		internal static long StringBytes(int length)
 		{
@@ -112,6 +113,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			for (int i = 0; i < count; i++)
 				Add(ref values[i]);
+		}
+
+		/// <summary>
+		/// Whether the script can reach <paramref name="s"/>, after <see cref="Run"/>.
+		/// </summary>
+		internal bool Has(string s)
+		{
+			return !IsNew(s);
 		}
 
 		bool IsNew(object o)

@@ -12,7 +12,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		CallStackItem[] m_Items;
 		int m_Count;
-		readonly int m_MaxCapacity;
+		int m_MaxCapacity;
 		readonly Script m_Script;
 
 		public CallStack(int initialCapacity, int maxCapacity, Script script)
@@ -20,6 +20,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_Script = script;
 			m_Items = new CallStackItem[initialCapacity];
 			m_MaxCapacity = maxCapacity;
+		}
+
+		/// <summary>
+		/// The number of frames past which a call is a "stack overflow"; see <see cref="ValueStack.Limit"/>.
+		/// </summary>
+		public int Limit
+		{
+			get { return m_MaxCapacity; }
+			set
+			{
+				m_MaxCapacity = value;
+
+				if (m_Items.Length > value && m_Count <= value)
+					Array.Resize(ref m_Items, value);
+			}
 		}
 
 		public int Count

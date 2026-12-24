@@ -104,5 +104,42 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("ran in the owner", f.Function.Call().String, "a closure calls its own script");
 			Assert.AreEqual(0.0, other.Globals.Get("ran").Number);
 		}
+
+		// A coroutine runs on the stacks of the Script that made it. One handed to another Script was resumed
+		// there: its function ran inside the other script's call, and its errors and yields went through both.
+		[Test]
+		public void ForeignCoroutine_IsRefusedWhereAScriptResumesIt()
+		{
+			Script owner = new Script(CoreModules.Preset_Complete);
+			owner.DoString(@"
+				ran = 0
+				co = coroutine.create(function() ran = ran + 1 coroutine.yield('from the owner') ran = ran + 1 end)
+				wrapped = coroutine.wrap(function() ran = ran + 1 coroutine.yield('from the owner') ran = ran + 1 end)");
+
+			Script other = new Script(CoreModules.Preset_Complete);
+			// A table of the other script refuses the values; a C# function returns what it likes.
+			DynValue co = owner.Globals.Get("co"), wrapped = owner.Globals.Get("wrapped");
+			other.Globals["getco"] = (Func<DynValue>)(() => co);
+			other.Globals["getwrapped"] = (Func<DynValue>)(() => wrapped);
+
+			DynValue r = other.DoString(@"
+				local co, wrapped = getco(), getwrapped()
+				local ok1, m1 = coroutine.resume(co)
+				local ok2, m2 = pcall(wrapped)
+				return ok1, m1, ok2, m2, coroutine.status(co)");
+
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("attempt to resume a coroutine owned by another script", r.Tuple[1].String);
+			Assert.AreEqual(false, r.Tuple[2].Boolean);
+			StringAssert.Contains("attempt to resume a coroutine owned by another script", r.Tuple[3].String);
+			Assert.AreEqual("suspended", r.Tuple[4].String);
+			Assert.AreEqual(0.0, owner.Globals.Get("ran").Number);
+
+			// Its own script and the host resume it as before.
+			Assert.AreEqual("from the owner", owner.DoString("return select(2, coroutine.resume(co))").String);
+			Assert.AreEqual("from the owner", owner.DoString("return wrapped()").String);
+			owner.Globals.Get("co").Coroutine.Resume();
+			Assert.AreEqual(3.0, owner.Globals.Get("ran").Number);
+		}
 	}
 }

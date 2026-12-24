@@ -27,6 +27,8 @@ Features:
 * REPL interpreter, plus facilities to easily implement your own REPL in few lines of code
 * Complete XML help, and walkthroughs on http://www.moonsharp.org
 
+To choose between MoonSharp and xLua-NG, which runs Lua in C, see [docs/choosing.md](docs/choosing.md).
+
 For the differences between this fork and standard Lua, see [docs/lua-differences.md](docs/lua-differences.md). A host can
 also turn on [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option): `+=`, `continue`, `` `{x}` ``, `//` and types.
 
@@ -110,14 +112,15 @@ have the [source generator](docs/source-generator.md), which needs the source.
 
 ```bash
 dotnet build -c Release src/MoonSharp
-dotnet src/MoonSharp/bin/Release/net8.0/MoonSharp.dll script.lua            # runs a script; without one, a prompt
+dotnet src/MoonSharp/bin/Release/net8.0/MoonSharp.dll script.lua one two    # runs a script; without one, a prompt
 dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli
 dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll run script.lua \
   --memory-limit 67108864 --time-limit 1000
 ```
 
-`moonsharp` has files and processes, for your own scripts. `moonsharp-host` has neither, takes limits and answers in JSON
-([docs/hosting.md](docs/hosting.md)). Both take `--luau`.
+`moonsharp` has files and processes, for your own scripts, and gives them their arguments in `...` and `arg`, as `lua`
+does. `moonsharp-host` has neither and answers in JSON ([docs/hosting.md](docs/hosting.md)). Both take `--luau` and the
+three limits; for `moonsharp` they stand before the script.
 
 ## Building from source
 
@@ -194,7 +197,12 @@ folders.
 3. The debugger, if you want it, in the same way and after the interpreter. It names the interpreter as a dependency,
    and Unity finds it only in the project.
 
-Then write `Assets/Resources/MoonSharp/Scripts/main.lua`, and put this component on an object of the scene:
+The package has three samples, under Samples in Window > Package Manager > MoonSharp: a first script, game rules in Lua
+that change while the game plays, and scripts from players with limits. Import one and add its component to an object
+([source](src/Unity/Samples)).
+
+For a script of your own, write `Assets/Resources/MoonSharp/Scripts/main.lua`, and put this component on an object of the
+scene:
 
 ```csharp
 using MoonSharp.Interpreter;
@@ -212,7 +220,8 @@ public class Main : MonoBehaviour
 }
 ```
 
-- `print` writes to the Console. Without the `try`, Unity logs an error of the script without the line of the script.
+- `print` writes to the Console. Without the `try`, Unity logs the error too, with the lines of the script in the
+  stack trace.
 - Code in an assembly definition of its own must list `MoonSharp.Interpreter` under Assembly Definition References, and
   `MoonSharp.VsCodeDebugger` for the debugger. Without one, scripts under `Assets` see both.
 - With `using UnityEngine` and `using MoonSharp.Interpreter` in one file, write `UnityEngine.Coroutine` in full: both have

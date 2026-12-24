@@ -1,4 +1,4 @@
-// The engine types the package uses, so that it runs in an IL2CPP program without the engine.
+// The four engine types the package uses, so that it runs in an IL2CPP program without the engine.
 // Resources are the .lua files of the folder MOONSHARP_SCRIPTS.
 using System;
 using System.IO;
@@ -44,17 +44,12 @@ namespace UnityEngine
 		}
 	}
 
-	public enum RuntimeInitializeLoadType
-	{
-		SubsystemRegistration = 4
-	}
+	public enum RuntimeInitializeLoadType { AfterSceneLoad, BeforeSceneLoad, AfterAssembliesLoaded, BeforeSplashScreen, SubsystemRegistration }
 
-	// The engine calls these methods when play mode or the player starts; nothing calls them here.
-	[AttributeUsage(AttributeTargets.Method)]
-	public class RuntimeInitializeOnLoadMethodAttribute : Attribute
+	// The engine calls these methods; here nothing does.
+	[System.AttributeUsage(System.AttributeTargets.Method)]
+	public class RuntimeInitializeOnLoadMethodAttribute : System.Attribute
 	{
-		public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType loadType)
-		{
-		}
+		public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType loadType) { }
 	}
 }

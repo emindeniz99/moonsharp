@@ -15,6 +15,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Slots are 24-byte structs (values) and frames are structs too, so the initial arrays stay small:
 		// 64 values and 8 frames are 1.5 KB and about 0.6 KB, as much as 256 and 64 references were.
 		const int STACK_SIZE = 131072;
+		// What a message handler (xpcall) may use past STACK_SIZE while it handles a stack overflow.
+		const int HANDLER_VALUE_RESERVE = 256;
+		const int HANDLER_FRAME_RESERVE = 64;
 		const int INITIAL_VALUE_STACK_SIZE = 64;
 		const int INITIAL_EXECUTION_STACK_SIZE = 8;
 
@@ -207,6 +210,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (m_Script.MemoryLimit != 0)
 					ShrinkStacks();
 			}
+
+			// Last: from here on another thread may be inside.
+			if (m_Debug.EntryDepth == 0)
+				Volatile.Write(ref m_Debug.OwningThread, 0);
 		}
 
 		/// <summary>
@@ -229,19 +236,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			int threadID = GetThreadId();
 
-			// One thread at a time is inside a Script, in whichever of its coroutines. The thread of the
-			// outermost call owns it until that call returns: a callback that calls Lua again, or a coroutine
-			// that ends, does not open it for another thread.
-			if (m_Debug.EntryDepth > 0 && m_Debug.OwningThread != threadID && m_Script.Options.CheckThreadAccess)
-			{
-				string msg = string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}. Use one Script for each thread, or a lock", m_Debug.OwningThread, threadID);
-				throw new InvalidOperationException(msg);
-			}
-
-			// After the check, and before anything is written: a refused entry leaves no level behind.
+			// Before the thread is written down, so that a refusal here leaves nothing behind.
 			EnterNative();
 
-			m_Debug.OwningThread = threadID;
+			// One thread at a time is inside a Script, in whichever of its coroutines. The thread of the
+			// outermost call owns it until that call returns: a callback that calls Lua again, or a coroutine
+			// that ends, does not open it for another thread. Taken in one step, because two threads can come
+			// at the same time, and only the owner may touch EntryDepth.
+			if (!m_Script.Options.CheckThreadAccess)
+				m_Debug.OwningThread = threadID;
+			else if (m_Debug.OwningThread != threadID)
+			{
+				int owner = Interlocked.CompareExchange(ref m_Debug.OwningThread, threadID, 0);
+
+				if (owner != 0)
+				{
+					LeaveNative();
+					string msg = string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}. Use one Script for each thread, or a lock", owner, threadID);
+					throw new InvalidOperationException(msg);
+				}
+			}
 
 			// The host's outermost call into this Script starts a new instruction count; the countdown
 			// at zero makes the first instruction read the interrupt handler and the debugger state.

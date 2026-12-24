@@ -49,6 +49,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			for (int p = from; p < count; p++)
 			{
+				if ((p & 4095) == 4095)
+					byteCode.Script.MainProcessor.CountLoadWork(1024);
+
 				switch (code[p].OpCode)
 				{
 					case OpCode.Meta:

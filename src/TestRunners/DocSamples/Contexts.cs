@@ -7,6 +7,7 @@ namespace DocSamples
 	{
 		public string Usings, Before, After, Types; // code of the sample's language
 		public string With; // an earlier sample that this one goes on from
+		public string WithText; // an earlier sample that this one gets as the string "text"
 		public string Output; // text that it must print
 		public string Skip; // the reason why it is not run
 		public bool Luau; // Lua: ScriptOptions.LuauFeatures
@@ -51,6 +52,14 @@ namespace DocSamples
 			["MIGRATING.md lua 16"] = new Context { Before = "local f = io.open('x.txt') ", Files = { ["x.txt"] = "x\n" }, Unchecked = true },
 			["MIGRATING.md lua 17"] = new Context { Before = "t = {} ", Unchecked = true },
 			["debugging.md csharp 1"] = new Context { Files = { ["scripts/main.lua"] = "print('ran')" }, Output = "ran" },
+			// One Lua file for both C# samples; the second needs xlua-ng, whose doc_samples.py compiles and runs it.
+			["choosing.md lua 1"] = new Context
+			{
+				After = " start(3) while shoot({ Shots = 10, Fire = function() return 7 end }) do end",
+				Unchecked = true, Output = "10 shots, 15 coins",
+			},
+			["choosing.md csharp 1"] = new Context { WithText = "choosing.md lua 1", After = "Level.Play(text);", Output = "10 shots, 15 coins" },
+			["choosing.md csharp 2"] = new Context { Skip = "needs xlua-ng, whose Test/Native/doc_samples.py runs the same sample from its docs/EXAMPLES.md" },
 			["hosting.md csharp 1"] = new Context
 			{
 				Before = "var gameApi = new Table(null); try {",

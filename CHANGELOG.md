@@ -91,8 +91,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - Four samples in the Unity package, imported from the Package Manager window: a first script, game rules in Lua that
   change while the game plays, scripts from players with limits, and a script that waits for C# while it loads
   ([src/Unity/Samples](src/Unity/Samples)). Not run in a Unity editor yet.
-- `ScriptOptions.RegisterVm` compiles scripts to register code as well, which runs game programs in about 0.7 of the
-  time, for more code and time to load. It is new and off by default ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- A new engine runs scripts as register code: game programs take about 0.7 of the time as IL2CPP code. A chunk takes more
+  memory for its code. `ScriptOptions.RegisterVm = false` turns it off ([docs/register-code.md](docs/register-code.md)).
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
   converted to delegates (`Closure.ToDelegate`), without boxing.
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)

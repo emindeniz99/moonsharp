@@ -66,7 +66,8 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Compiles functions to register code as well, which runs scripts faster, for more code and time to load. A
 		/// function with something in it that register code does not have runs as before. Read when a chunk is loaded.
-		/// Off by default: this engine is new. The option exists as long as it is, and can go in a later 0.x version.
+		/// On by default. False runs the scripts on the stack engine, as before: set it here before the first chunk is loaded,
+		/// or for all scripts in <see cref="Script.DefaultOptions"/>. The option can go in a later 0.x version.
 		/// </summary>
 		public bool RegisterVm { get; set; }
 

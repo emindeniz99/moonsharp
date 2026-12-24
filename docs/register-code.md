@@ -1,15 +1,21 @@
 # The register engine
 
-`ScriptOptions.RegisterVm` compiles each function to a second form of bytecode, register code. It runs game programs in about 0.7 of the
-instructions of the stack engine, with the same results, errors and error positions. It is off by default.
+MoonSharp compiles each function to a second form of bytecode, register code, and runs that. Nine game programs take about 0.7 of the time
+that they take on the stack engine (IL2CPP, x64), with the same results, errors and error positions.
+
+One option turns it off, if a script behaves differently or its code must take less memory:
 
 ```csharp
 var script = new Script();
-script.Options.RegisterVm = true; // before the first chunk is loaded
+script.Options.RegisterVm = false; // before the first chunk is loaded
+
+Script.DefaultOptions.RegisterVm = false; // or for every script created from now on
 ```
 
+Please report a script that needs this.
+
 The stack code stays beside it, so a script needs more memory for its code, and the memory limit counts it.
-What a host can notice is in [MIGRATING.md](MIGRATING.md#register-code-off-unless-a-host-asks-for-it).
+What a host can notice is in [MIGRATING.md](MIGRATING.md#scripts-run-as-register-code).
 
 ## What still runs as stack code
 

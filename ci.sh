@@ -20,6 +20,8 @@ mono ConsoleTestRunner.exe
 # after the end of its support
 cd ../../../../DotNetCoreTestRunner/bin/Release/net10.0
 dotnet DotNetCoreTestRunner.dll /unit
+# and without register code: bytecode, debugged scripts and some functions run as stack code
+REGISTER_VM=0 dotnet DotNetCoreTestRunner.dll /unit
 DOTNET_ROOT=/opt/dotnet-11 DOTNET_ROLL_FORWARD=Major /opt/dotnet-11/dotnet DotNetCoreTestRunner.dll /unit
 cd ../net8.0
 dotnet DotNetCoreTestRunner.dll /unit

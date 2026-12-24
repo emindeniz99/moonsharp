@@ -92,7 +92,8 @@ This compiles against the assemblies of Unity 6000.0 and its files load on .NET.
   bytecode of a newer one.
 - **Options that change how code is compiled:** `ScriptOptions.LuauFeatures` and `UseLuaErrorLocations`. Set them on the
   `Script` that compiles as on the one that runs.
-- Bytecode holds stack code only. A chunk loaded from it runs on the stack engine, also with `ScriptOptions.RegisterVm` on.
+- Bytecode holds stack code only, so a chunk loaded from it does not run on the faster [register engine](register-code.md) yet. A script that
+  computes much can be worth more as source.
 
 ### Bytecode from a server
 

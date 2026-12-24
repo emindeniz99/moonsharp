@@ -140,7 +140,7 @@ functions of random programs. 1,900 such programs give the same on both engines:
 after a stop by the host (Lua 5.5), and with a debugger midway (43,000 stops). The unit test `RegisterVm_BothKindsOfCodeCallEachOther` goes 200 calls deep, alternating, with
 an error, a yield, an endless loop that the host stops, a memory limit and a debugger that leaves after 1 to 200 stops. With `feat/await` joined in a
 scratch copy, the 1,974 runs of `AwaitHarness` are the same on both engines, also mixed (four seeds) and with waits 200 calls deep. One difference: the position of an error in
-the continuation of a C# tail call ([MIGRATING.md](../MIGRATING.md#register-code-off-unless-a-host-asks-for-it)).
+the continuation of a C# tail call ([MIGRATING.md](../MIGRATING.md#scripts-run-as-register-code)).
 
 **What Lua 5.5 costs a 5.2 script on the stack engine** [S], 105 loops counted against the version before it. NativeAOT: 3.4% more
 instructions. 2.6 of these points come from the layout of `LuaValue`: `Integer` and `Number` share their bytes, and .NET does not keep the

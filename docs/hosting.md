@@ -170,7 +170,7 @@ own timeout.
 
 Which limit to choose: an instruction limit is deterministic, so a script
 that passes in tests passes in production on any machine, but the count per
-statement changes when the compiler does: a numeric `for` loop that adds to a
+statement changes when the compiler does (the [register engine](register-code.md) counts fewer than the stack engine did): a numeric `for` loop that adds to a
 local costs 2 instructions per iteration since the fused loop opcode (10
 before). 1,000,000 instructions of that loop take 7.5 ms on the machine in
 "Status" (warm worker, median of 30); library calls cost more time per

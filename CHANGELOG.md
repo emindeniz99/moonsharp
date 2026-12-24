@@ -36,6 +36,12 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Added
 
+- A script waits for C# work ([docs/await.md](docs/await.md)): a call of a registered method, a delegate or a generated
+  binding that returns a `Task`, a `Task<T>`, a `ValueTask`, Unity's `Awaitable`, UniTask or anything else with `GetAwaiter`
+  stops the script in that line, without blocking and without a thread, and goes on with the result; the task's exception is
+  a script error there, which `pcall` catches. A callback writes `return context.Await(task)`. The host runs such a script
+  with `DoStringAsync` or `CallAsync`, now with a `CancellationToken`, or resumes a coroutine itself (`Coroutine.Awaited`,
+  `Coroutine.Abandon`). No garbage for a task that is done already, 80 bytes for a wait. Not run in Unity yet.
 - Hosting ([docs/hosting.md](docs/hosting.md)): a JSON host contract with a .NET
   CLI worker, a browser package (.NET WebAssembly, TypeScript API, Web Worker) in
   an interpreter build and an AOT build, a Java client with a worker process and
@@ -118,6 +124,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Changed
 
+- `DoStringAsync`, `DoFileAsync`, `DoStreamAsync`, `CallAsync` and `ResumeAsync` start the script on the caller's thread and
+  no longer on the thread pool, and the Unity package has them too. A method that returns a task makes the script wait
+  instead of giving it the task object ([docs/MIGRATING.md](docs/MIGRATING.md#a-script-waits-for-a-c-method-that-returns-a-task)).
 - The hosting worker, the command lines and the CoreCLR component for Java need the .NET 10 runtime instead of .NET 8, which gets
   no security fixes any more. The library itself is unchanged.
 - Loading a script is faster and makes less garbage: the lexer makes no object

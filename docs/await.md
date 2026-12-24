@@ -1,0 +1,144 @@
+# A script that waits for C#
+
+A C# function that returns a task is a call like any other for a script. The script stops in that line, the game's frame
+goes on, and the script continues with the result when the task is done. Nothing blocks and no thread is added.
+
+```lua
+local text = web:Get("https://example.com/news")   -- waits here
+show(text)
+```
+
+The design, with the reasons, is in [research/2026-12-24-await.md](research/2026-12-24-await.md).
+
+## C#: a method that returns a task
+
+Register the type as any other ([registration.md](registration.md)). A method whose declared return type is `Task`,
+`Task<T>`, `ValueTask`, `ValueTask<T>`, Unity's `Awaitable`, UniTask or any other type that C# can `await` waits. The
+interpreter has no reference to these types: it looks for `GetAwaiter()`, once, when the type is registered. The
+[source generator](source-generator.md) writes the same as typed C#, without reflection.
+
+```csharp
+using System.Threading.Tasks;
+
+UserData.RegisterType<Web>();
+
+var script = new Script();
+script.Globals["web"] = new Web();
+
+DynValue length = await script.DoStringAsync(@"
+    local text = web:Get('https://example.com/news')
+    return #text");
+
+Console.WriteLine(length.Number);   // 32
+
+public class Web
+{
+    public async Task<string> Get(string url)
+    {
+        await Task.Delay(50);       // a request, a file, an asset bundle
+        return "news of " + url;
+    }
+}
+```
+
+A callback asks for the wait itself, with `context.Await`:
+
+```csharp
+using System.Threading.Tasks;
+
+var script = new Script();
+
+script.Globals["wait"] = DynValue.NewCallback((context, args) =>
+    context.Await(Task.Delay((int)(args[0].Number * 1000))));
+
+await script.DoStringAsync("wait(0.05) print('later')");
+```
+
+`context.Await` takes a `Task`, a `Task<T>` or a `ScriptAwaitable`. `ScriptAwaitable.Create(isCompleted, onCompleted,
+getResult)` makes one from three delegates, for work that is no task.
+
+- **A task that is done already** is no wait: the call returns its result like any call, in the same frame and without
+  garbage.
+- **A task that fails** is an error of the script in that line, with the message of the exception. `pcall` catches it.
+- **A task as a value** (in a property, in a table, as an argument) is not waited for. Only what a call returns is.
+
+## The host: three ways to run a script that waits
+
+```csharp
+using System.Threading;
+using System.Threading.Tasks;
+
+var script = new Script();
+script.Globals["wait"] = DynValue.NewCallback((context, args) => context.Await(Task.Delay(20)));
+DynValue function = script.DoString("return function(n) wait() return n * 2 end");
+var stop = new CancellationTokenSource();
+
+// 1. A whole file or text.
+await script.DoStringAsync("wait()", null, "start.lua", stop.Token);
+
+// 2. One function.
+DynValue six = await function.Function.CallAsync(stop.Token, 3);
+
+// 3. A coroutine that the game's own loop resumes, without tasks on the host's side.
+Coroutine coroutine = script.CreateCoroutine(function).Coroutine;
+DynValue result = coroutine.Resume(4);
+
+while (coroutine.Awaited != null)       // in a game: once in each frame
+{
+    if (coroutine.Awaited.IsCompleted)
+        result = coroutine.Resume();
+    else
+        Thread.Sleep(1);
+}
+
+Console.WriteLine(six.Number + " " + result.Number);   // 6 8
+```
+
+- **Where it runs.** `DoStringAsync` and `CallAsync` start the script on the thread that calls them and run it to its
+  first wait before they return. With a `SynchronizationContext` (Unity's main thread has one) the script continues on
+  that thread: in the same frame when the task completes there, as `Awaitable` and UniTask do, and in the next update
+  when it completes on another thread. Without one (a console program, a server) it continues where the task completed,
+  as `await` does in C#. Until the task of the call is done, nothing else may use the `Script`.
+- **Stopping.** Cancelling the token while the script waits ends the call at once with an `OperationCanceledException`.
+  No Lua code runs after that, also no `pcall` handler. The C# work is not stopped: give it the same token. Without a
+  driver, `coroutine.Abandon()` does the same.
+- **Limits.** A wait runs no instruction. The instruction count that `ScriptOptions.InterruptHandler` gets goes on after a
+  wait, so one budget covers the whole call. A handler that stops a script by the clock must not count the time of a wait.
+- **A plain `script.Call` or `DoString` cannot wait.** A function that would wait there gives "attempt to wait for a
+  task in a call that cannot wait (use CallAsync or a coroutine)".
+
+## Where a script cannot wait
+
+Where C# code is between the script and the function that waits, the error is "attempt to wait for a task across a
+CLR-call boundary": in the comparison function of `table.sort`, in the function of `string.gsub`, in a function that a
+C# callback calls with `script.Call`, in a Lua function called as a C# delegate. `pcall`, metamethods, `tostring`,
+iterators of `for` and `require` can wait.
+
+A coroutine that waits inside `coroutine.resume` or a function of `coroutine.wrap` makes the resuming script wait too,
+and `resume` returns what it would have returned without the wait. So a scheduler written in Lua stands still while one
+of its coroutines waits. To let scripts wait side by side, start each with its own `CallAsync`.
+
+`coroutine.yield` directly in a function that `CallAsync` runs has nobody to yield to and is an error; inside a
+coroutine that the script made it works as always. `ResumeAsync` returns what a coroutine yields.
+
+## Unity and IL2CPP
+
+Everything runs on the main thread. The sample "A script that waits" of the package loads a text in the background, shows
+it and counts down, with `Awaitable` from Unity 2023.1 on and a task before that.
+
+Use the source generator in a player ([unity-setup.md](unity-setup.md)): it compiles `GetAwaiter()`, `IsCompleted` and
+`GetResult()` ahead of time for the type that your method returns. By reflection `Task` and `Task<T>` work as they are;
+for another awaitable the awaiter's members must survive stripping, and each call boxes the awaiter.
+
+## Cost
+
+| | Garbage (64-bit .NET) |
+|---|---|
+| A call that does not return a task | as before; a method that cannot wait runs the code it ran before |
+| A task that is done already | none beyond the task itself (the result of `Task<T>` with a number, string or bool; boxed for another `T` by reflection) |
+| A wait | 80 bytes for the request, and whatever the task itself needs |
+| `CallAsync` that never waits | a finished task |
+| `CallAsync` that waits | one driver and one task for the call, however often it waits |
+
+The instruction loop has no new instruction and no new check per instruction. Measured with
+`AwaitInteropTests.ATaskThatIsDoneMakesNoGarbage` and `AWaitMakesOneRequest`.

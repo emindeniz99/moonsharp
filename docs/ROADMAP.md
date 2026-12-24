@@ -110,6 +110,7 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an 
 
 | PR | Change |
 |---|---|
+| branch `feat/await` | A script waits for C# work ([await.md](await.md), design in [research/2026-12-24-await.md](research/2026-12-24-await.md)): a method, delegate, callback or generated binding that returns `Task`, `Task<T>` or anything with `GetAwaiter` (`ValueTask`, Unity's `Awaitable`, UniTask, found by pattern, no reference) stops the script at the call and goes on with the result; `DoStringAsync` and `CallAsync` run it on the caller's thread with a `CancellationToken`, or the game's loop resumes the coroutine. A wait is a forced yield, so the instruction loop has no new instruction and no new check. No garbage for a task that is done, 80 bytes for a wait; the DLL grew by 8,192 bytes to 619,008. Tests on .NET 10, Mono, NativeAOT and the embedded runner, Hardwire and the source generator; a fourth sample in the Unity package on a stub with `Awaitable`. Breaking: the `...Async` methods no longer use the thread pool. Not run in Unity or on IL2CPP |
 | [#1](https://github.com/emindeniz99/moonsharp/pull/1) | A `Script` stays usable after a failed call or a stack overflow. |
 | [#2](https://github.com/emindeniz99/moonsharp/pull/2) | Benchmarks: lifecycle, hot calls, A/B builds, native-Lua workloads. |
 | [#3](https://github.com/emindeniz99/moonsharp/pull/3) | VM stacks grow on demand: `new Script()` 2.32 MB to 182 KB, a coroutine 2 MB to 2.9 KB. |
@@ -392,6 +393,20 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - The debugger package's `link.xml` (`preserve="all"`) keeps the debug server in every IL2CPP player of a project that has the package, also when no code uses it (75 KB of IL). `ignoreIfUnreferenced="1"` changes nothing, because Unity makes every assembly of the project a root (measured with the linker of Unity 2021.3.45f2, `src/DevTools/Research/UnityLocal/unity-link.sh`). At Medium and High without it, an unused server is removed and a used one loses the properties of its messages. An entry per message type that applies only when the type is used would give both.
 - Save and restore a `Script`'s state.
 - A built-in integer subtype, if the struct-value step makes it cheap (see decisions).
+
+### After `feat/await`
+
+- **Run it in Unity**: the sample and the tests in an editor and an IL2CPP player, with `Awaitable` (2023.1 and later) and with
+  UniTask through the source generator and through reflection (stripping of an awaiter's members).
+- **The debuggers do not show "waiting"**: a paused session sees the coroutine as suspended.
+- **JSON hosts** (`ScriptHost`, worker, browser, Java) run scripts with plain calls: a host function that returns a task is an
+  error there. A browser `fetch` is the obvious use.
+- **A wait makes 80 bytes** (a `DynValue` and a `YieldRequest`). Keeping one request per coroutine makes it none.
+- **A scheduler written in Lua stands still** while one of its coroutines waits (`coroutine.resume` passes the wait on). A
+  `coroutine.resume` that returns a third kind of result would need a decision about what scripts see.
+- **A result that arrives after a cancel is not taken**: a task that fails then has an exception that nobody observes.
+- **After the merges of `feat/register-vm` and `feat/lua-5.5`**: the error position of a failed task in register code, and that
+  abandoning a waiting coroutine runs no close handler (section 6 of the note).
 
 ## Later: features for scripts that a backend delivers
 

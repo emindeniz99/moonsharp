@@ -61,3 +61,4 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-24-nativeaot-arm64-report.md](2026-12-24-nativeaot-arm64-report.md) | The text of a report of that to dotnet/runtime, not sent |
 | [landscape/LANDSCAPE.md](landscape/LANDSCAPE.md) | Every way to run server-delivered logic on Unity, browsers and the JVM, compared |
 | [2026-12-24-loops-without-tuples.md](2026-12-24-loops-without-tuples.md) | A generic `for` with its three values on the stack: 248 to 288 bytes a loop to 0, the instructions of seven loops on .NET 8 and Mono, what is left |
+| [2026-12-24-await.md](2026-12-24-await.md) | A script that waits for a C# task: the design (a wait is a forced yield that carries the work), where a script cannot wait, limits and cancellation, IL2CPP and threads, and what was built and measured |

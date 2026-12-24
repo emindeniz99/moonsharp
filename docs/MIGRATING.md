@@ -4346,3 +4346,31 @@ a random number: libil2cpp reads memory it did not write. **After:** the call is
 **A generic extension method whose constraints the type does not meet** (`where T : struct` on a `List<string>`), every version. **Before:**
 the script saw the method, and the call ended with an `ExecutionEngineException`, `MethodAccessException` or `MissingMethodException`, which
 `pcall` does not catch. **After:** the method does not exist for that type, as on every other platform.
+
+## A script waits for a C# method that returns a task
+
+[await.md](await.md) has the whole of it. What a host or a script that exists can notice:
+
+**`DoStringAsync`, `DoStreamAsync`, `DoFileAsync`, `CallAsync` and `ResumeAsync`.** **Before:** they ran the whole call on a thread
+of the pool, and the Unity package did not have them. **After:** they start the script on the thread that calls them, run it to
+its first wait before they return, and are in every build. A script that never waits is finished when they return. Each has an
+overload with a `CancellationToken`. A host that wants the pool writes `Task.Run(() => script.DoString(code))`.
+`LoadStringAsync` and the other loading methods are unchanged.
+
+**A registered method, a delegate or a generated binding whose return type can be awaited** (`Task`, `Task<T>`, `ValueTask`,
+anything with `GetAwaiter`). **Before:** the script got the task as a userdata when its type was registered, and the error
+"cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function, return the result instead
+of the task" otherwise. **After:** the script waits and gets the result; a task that is done gives it at once. In a plain
+`script.Call` or `DoString` a task that is not done is the error "attempt to wait for a task in a call that cannot wait
+(use CallAsync or a coroutine)". A task as a value, in a property or a table, still gives the first error, which now ends with
+"a script waits for a task that a method returns, not for one that is a value". Hardwire code must be generated again.
+
+**In a function that `CallAsync` or `DoStringAsync` runs,** `coroutine.running()` names a coroutine and not the main one.
+`coroutine.yield` there is the error "attempt to yield from outside a coroutine", as before.
+
+**`CoroutineState.ForceSuspended`** was the state of a coroutine stopped by `AutoYieldCounter` only. A coroutine that waits has
+it too, and `Coroutine.Awaited` tells them apart. `Resume()` before the work is done runs nothing and returns the same
+request, so a loop that resumes until the state changes still ends, but it spins meanwhile.
+
+**Affected:** hosts that relied on the pool thread of the `...Async` methods, for example to keep a long script off the main
+thread; hosts that gave scripts task objects on purpose (wrap the task in a type of your own); code that compares the error text.

@@ -139,6 +139,12 @@ namespace MoonSharp.Interpreter
 		internal int BuiltinId;
 
 		/// <summary>
+		/// Whether this library function only gives strings that it got or found in a table, so that the memory limit
+		/// need not count them.
+		/// </summary>
+		internal bool MovesValues;
+
+		/// <summary>
 		/// <see cref="Invoke"/> with the arguments read in place from the value stack, through
 		/// <paramref name="args"/>: the top <paramref name="count"/> values from <paramref name="first"/>.
 		/// </summary>

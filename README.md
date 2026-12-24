@@ -197,7 +197,12 @@ folders.
 3. The debugger, if you want it, in the same way and after the interpreter. It names the interpreter as a dependency,
    and Unity finds it only in the project.
 
-Then write `Assets/Resources/MoonSharp/Scripts/main.lua`, and put this component on an object of the scene:
+The package has three samples, under Samples in Window > Package Manager > MoonSharp: a first script, game rules in Lua
+that change while the game plays, and scripts from players with limits. Import one and add its component to an object
+([source](src/Unity/Samples)).
+
+For a script of your own, write `Assets/Resources/MoonSharp/Scripts/main.lua`, and put this component on an object of the
+scene:
 
 ```csharp
 using MoonSharp.Interpreter;

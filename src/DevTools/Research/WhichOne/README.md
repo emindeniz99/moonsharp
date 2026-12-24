@@ -57,11 +57,14 @@ Calls, against Lua 5.5.1:
 | `write_property` | 142 | 56.5 | 26 | 0 |
 | `call_string` | 158 | 129 | 0 | 64 |
 | `call_struct` | 648 | 146 | 109 | 0 |
-| `csharp_calls_numbers` | 309 | 37.6 | 0 | 0 |
-| `csharp_calls_object` | 904 | 66.2 | 44 | 0 |
-| `csharp_calls_string` | 209 | 93.9 | 0 | 64 |
+| `csharp_calls_numbers` | 243 | 37.6 | 0 | 0 |
+| `csharp_calls_object` | 892 | 66.2 | 44 | 0 |
+| `csharp_calls_string` | 195 | 93.9 | 0 | 64 |
 | `csharp_reads_field` | 21.0 | 48.7 | 0 | 0 |
 
+- MoonSharp's three `csharp_calls_*` rows are from a second run of 25, with `2464ffe`. In the first one `Bench.cs` did not
+  list its delegate types, so they had no generated bindings: 309, 904 and 209 ns. xLua-NG's calls differed by at most 3%
+  between the two runs, although the machine compiled something else during part of the second.
 - `write_property` in MoonSharp allocates a `DynValue` for the number (.NET 8 counts 32 bytes), except for small whole numbers,
   which are cached. A benchmark that writes a constant shows 0.
 - xLua-NG makes a C# string for each Lua string that reaches C#. Structs and objects stay in Lua's own memory, which the

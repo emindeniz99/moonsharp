@@ -159,6 +159,12 @@ misses and what it costs). A script that needs more gets a `runtime` error:
 Unlike `interrupted`, `pcall` catches it, as in Lua, so set a time or
 instruction limit too.
 
+In .NET a function that the host gave to its scripts may call the same
+`ScriptHost` again (`host.Invoke` from a callback). That call has its own
+output, and the limits of the outermost call go on: it gets no time of its own.
+When it is interrupted, its envelope says so, and the call around it stops at
+its next check.
+
 The texts that the host makes are not values of the script, so they have limits
 of their own:
 

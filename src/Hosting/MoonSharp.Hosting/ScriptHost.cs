@@ -35,6 +35,8 @@ namespace MoonSharp.Hosting
 		readonly StringBuilder m_Output = new StringBuilder();
 		long m_Deadline;
 		string m_Interruption;
+		// Calls that run. More than one when a function of the host, called by a script, calls this host again.
+		int m_Depth;
 
 		/// <summary>
 		/// The modules every host supports: everything except io, os system calls and debug, which have
@@ -314,12 +316,18 @@ namespace MoonSharp.Hosting
 
 		string Execute(Func<DynValue> action, bool compileOnly)
 		{
-			m_Output.Length = 0;
-			m_Interruption = null;
-			m_Json.MaxLength = MaxText;
 			var sb = new StringBuilder();
 			long start = Stopwatch.GetTimestamp();
-			m_Deadline = TimeLimitMs > 0 ? start + TimeLimitMs * Stopwatch.Frequency / 1000 : 0;
+			int printed = m_Output.Length;
+
+			// A call inside a call leaves the outer one its output and its limits: a script that reaches such a
+			// function of the host would otherwise get a new time limit with every call of it.
+			if (m_Depth++ == 0)
+			{
+				m_Interruption = null;
+				m_Json.MaxLength = MaxText;
+				m_Deadline = TimeLimitMs > 0 ? start + TimeLimitMs * Stopwatch.Frequency / 1000 : 0;
+			}
 
 			try
 			{
@@ -330,25 +338,31 @@ namespace MoonSharp.Hosting
 				string valueJson = value == null ? "null" : m_Json.Serialize(value);
 
 				sb.Append("{\"ok\":true,\"value\":").Append(valueJson);
-				AppendOutput(sb);
+				AppendOutput(sb, printed);
 				sb.Append(",\"timing\":{\"").Append(compileOnly ? "compileMs" : "runMs").Append("\":")
 					.Append(elapsedMs.ToString("0.###", CultureInfo.InvariantCulture)).Append("}}");
 			}
 			catch (Exception ex)
 			{
 				sb.Length = 0;
-				AppendError(sb, ex);
+				AppendError(sb, ex, printed);
+			}
+			finally
+			{
+				m_Depth--;
+				m_Output.Length = printed;
 			}
 
 			return sb.ToString();
 		}
 
-		void AppendOutput(StringBuilder sb)
+		// What the call printed: the text from the given position on.
+		void AppendOutput(StringBuilder sb, int from)
 		{
-			sb.Append(",\"output\":\"").Append(m_Output.ToString()).Append('"');
+			sb.Append(",\"output\":\"").Append(m_Output.ToString(from, m_Output.Length - from)).Append('"');
 		}
 
-		void AppendError(StringBuilder sb, Exception ex)
+		void AppendError(StringBuilder sb, Exception ex, int printed)
 		{
 			string kind;
 			string message = ex.Message;
@@ -432,7 +446,7 @@ namespace MoonSharp.Hosting
 			}
 
 			sb.Append("]}");
-			AppendOutput(sb);
+			AppendOutput(sb, printed);
 			sb.Append('}');
 		}
 

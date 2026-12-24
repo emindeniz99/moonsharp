@@ -1,0 +1,62 @@
+using System;
+using System.Diagnostics;
+using MoonSharp.Hosting;
+
+namespace MoonSharp.HostCheck
+{
+	/// <summary>
+	/// The exit code is the number of failed checks.
+	/// </summary>
+	static class Program
+	{
+		static int s_Failures;
+
+		static int Main()
+		{
+			CallsInsideACall();
+
+			Console.WriteLine(s_Failures == 0 ? "host check: all passed" : "host check: " + s_Failures + " failed");
+			return s_Failures;
+		}
+
+		static void Check(string what, bool ok, string got = null)
+		{
+			if (ok)
+				return;
+
+			s_Failures++;
+			Console.WriteLine("FAILED: " + what + (got != null ? "\n  got " + got : ""));
+		}
+
+		// A function of the host that a script calls can call the host again. That call must not take the
+		// output or the limits of the call around it.
+		static void CallsInsideACall()
+		{
+			ScriptHost host = ScriptHost.Create(false);
+			host.Script.Globals["invoke"] = (Func<string, string>)(function => host.Invoke("m", function, "[]"));
+			host.Load("m", @"return {
+				say = function() print('inside') return 5 end,
+				one = function() return 1 end,
+				outer = function() print('deeper 1') invoke('say') print('deeper 2') return 6 end }");
+
+			string r = host.Run("c", "print('before') local inner = invoke('say') print('after') return inner", null);
+			Check("the outer call keeps what it printed before and after", r.Contains("\"output\":\"before\\nafter\\n\""), r);
+			Check("the inner call has its own output", r.Contains("\\\"value\\\":5,\\\"output\\\":\\\"inside\\\\n\\\""), r);
+
+			r = host.Run("c", "print('a') local inner = invoke('outer') print('b') return inner", null);
+			Check("three levels keep their outputs apart", r.Contains("\"output\":\"a\\nb\\n\"") && r.Contains("deeper 1\\\\ndeeper 2\\\\n"), r);
+
+			r = host.Run("c", "print('only this')", null);
+			Check("the next call starts with no output", r.Contains("\"output\":\"only this\\n\""), r);
+
+			host.TimeLimitMs = 200;
+			var watch = Stopwatch.StartNew();
+			r = host.Run("c", "local t = os.clock() while os.clock() - t < 3 do invoke('one') end return 'three seconds'", null);
+			Check("calls inside a call do not start the time limit again", r.Contains("time limit of 200 ms exceeded") && watch.ElapsedMilliseconds < 2000,
+				watch.ElapsedMilliseconds + " ms, " + r);
+
+			r = host.Run("c", "return 1 + 1", null);
+			Check("the context works after it", r.Contains("\"value\":2"), r);
+		}
+	}
+}

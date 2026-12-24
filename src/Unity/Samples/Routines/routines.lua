@@ -23,6 +23,7 @@ local idle, idle_count = {}, 0     -- coroutines whose function has ended
 local next_function, next_owner    -- for the coroutine that a start resumes
 local finished = idle              -- what a coroutine yields when its function has ended
 local close = rawget(coroutine, "close") -- Lua 5.5; nil in Lua 5.2
+local stepping = false             -- true while a routine runs: only there a wait has a meaning
 
 --- Called with the message when a routine or a condition fails. The routine has ended then; the others go on.
 routines.on_error = print
@@ -45,7 +46,10 @@ end
 -- Runs routine i to its next wait.
 local function step(i)
 	local thread = threads[i]
+	local before = stepping -- a routine may start another one
+	stepping = true
 	local ok, wait = coroutine.resume(thread)
+	stepping = before
 
 	if threads[i] ~= thread then
 		-- stopped by itself or by a routine that it started: see routines.stop
@@ -68,6 +72,7 @@ end
 
 --- Starts f(owner) and runs it to its first wait. The owner is what routines.stop takes; it may be nil.
 function routines.start(f, owner)
+	if type(f) ~= "function" then error("routines.start needs a function and got a " .. type(f), 2) end
 	local thread
 
 	if idle_count > 0 then
@@ -141,17 +146,23 @@ end
 
 --- Waits for a number of seconds, or without one for the next frame.
 function wait(seconds)
+	if not stepping then error("wait outside of a function that routines.start runs", 2) end
 	coroutine.yield(seconds)
 end
 
 --- Waits until condition(owner) returns true. It is asked once in each frame, in routines.update.
 function wait_until(condition)
+	if not stepping then error("wait_until outside of a function that routines.start runs", 2) end
+	if type(condition) ~= "function" then
+		error("wait_until needs a function, as in wait_until(function() return door.Open end), and got a " .. type(condition), 2)
+	end
 	coroutine.yield(condition)
 end
 
 --- Waits for work of C#, or of anything else that says when it is done: begin(done) starts the work, and the work
 --- calls done(result) once, in any frame. Returns the result.
 function wait_for(begin)
+	if not stepping then error("wait_for outside of a function that routines.start runs", 2) end
 	local finished, result = false, nil
 	begin(function(value) finished, result = true, value end)
 	if not finished then wait_until(function() return finished end) end

@@ -391,10 +391,12 @@ internally; the trimmer matches them by name.
 
 What NativeAOT does not prove about IL2CPP: IL2CPP keeps reflection data for
 every method it keeps and, from Unity 2022.1, shares generic code across value
-types, so the constructor and member failures above may never occur there,
-while UnityLinker's handling of the annotations at higher stripping levels is
-unmeasured. The enum, exception and allocation fixes do not depend on the
-runtime. Only a Unity player run can confirm either.
+types, so the constructor and member failures above may never occur there.
+The enum, exception and allocation fixes do not depend on the runtime.
+UnityLinker keeps the members that the annotations name, at every stripping
+level. That, and the suite as IL2CPP code without the engine, are in
+[research/2026-12-23-il2cpp-without-unity.md](research/2026-12-23-il2cpp-without-unity.md).
+A Unity player has not run.
 
 ### Measurements
 

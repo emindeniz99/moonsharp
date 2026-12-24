@@ -42,6 +42,9 @@ The project is standalone: no solution, test runner or Dockerfile builds it.
   file that the shared framework has too, `*.deps.json`, `libcoreclr.so` and `libhost*.so`, name
   `Microsoft.NETCore.App` 8.0.0 as the `framework` in the `.runtimeconfig.json` of `UnityLinker` and `il2cpp`, and set
   `LINKER="dotnet <deploy8>/UnityLinker.dll"` for `unity-link.sh`, `TOOLS=<deploy8>` for `unity-il2cpp.sh`.
+  There il2cpp wrote the program and then did not end, in both full builds (its `bee_backend` waits), and a build after a
+  change did not start. End it and run `OUT/build/app` yourself, for the suite with `OUT/scripts results.tsv`. Delete
+  `OUT/cache` before the next build.
 - The staged package and the synced test bed: `tools/upm/stage-local-package.sh` (writes `.upm-staging/`)
   and `src/Unity/UnityTestBed/sync.sh`.
 - Unity's Mono for `bench.exe`: `unity-mono-linux-2026-02-24.3.tar.gz` from

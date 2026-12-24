@@ -236,8 +236,8 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   - On IL2CPP only the count of 200 levels protects a small stack. The 200 need up to 601 KB on Linux x64 ([measured](research/2026-12-23-il2cpp-without-unity.md#native-stack)), so a thread of 512 KB is too small. Lower the count there, or document the thread size a host needs. ARM64 is not measured.
 - From `fix/clr-interop-hunt` ([research/2026-12-23-clr-interop-hunt.md](research/2026-12-23-clr-interop-hunt.md)):
   - Owner decisions: `params` overloads against overloads that drop arguments, and equal scores (`F(object)` or `F(string)`).
-  - Hardwire: nested enums are not registered with their type, so a script gets a number where reflection gives the enum. A write to a struct does nothing and members that are not public are left out; Hardwire warns about both.
-  - A type registered by a derived interface does not show the members of the interfaces it extends.
+  - Owner decision: whether a registered interface shows the members of the interfaces it extends. `feat/base-interface-members` has it ready; it would show scripts more than before.
+  - Hardwire: a write to a struct does nothing and members that are not public are left out; it warns about both.
 - Upstream bugs that reproduce in `string.format`, the VM core and the compiler: each has an ignored test in `UpstreamIssueTests.cs` that fails without the `Ignore` (list in [upstream-issues.md](upstream-issues.md)). Remove the `Ignore` with the fix.
 - Found by the conformance corpus; each is a case with a `note`, so a fix updates its expectation. The owner decides which are bugs to fix (in `legacy` too) and which stay as documented differences:
   - `tostring` writes shortest round-trip digits where Lua 5.2 writes `%.14g`. Decided 2026-12-22: the digits stay, as Lua 5.5 and Luau print enough digits to read back too, and `string.char` keeps taking code points above 255.

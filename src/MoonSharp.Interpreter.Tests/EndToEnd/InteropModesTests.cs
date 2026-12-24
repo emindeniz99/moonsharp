@@ -135,6 +135,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public virtual int Opened { get { return 1; } }
 			[MoonSharpHidden]
 			public virtual int Open() { return 1; }
+			[MoonSharpVisible(true)]
+			protected int Sealed { get; private set; }
 		}
 
 		[MoonSharpUserData]
@@ -528,7 +530,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void InteropModes_HiddenAndVisibleAttributesAreInherited()
 		{
 			Check(typeof(Vault), new Type[0],
+				// Only Safe itself can set it.
+				"o.Sealed", "0", "(pcall(function() o.Sealed = 1 end))", "false",
 				"o.Secret", "ScriptRuntimeException", "o:Spy()", "ScriptRuntimeException", "o.Shown", "4", "o.Opened, o:Open()", "5 6");
+		}
+
+		[Test]
+		public void InteropModes_AListThatContainsItselfIsAScriptError()
+		{
+			// As a registered type a list stays an object.
+			using (new RegistrySnapshot(RegistrySnapshot.UserTypes()))
+			{
+				var list = new List<object> { 1 };
+				list.Add(new Dictionary<string, object> { { "list", list } });
+				Script s = new Script();
+
+				StringAssert.Contains("200 levels", Assert.Throws<ScriptRuntimeException>(() => DynValue.FromObject(s, list)).Message);
+
+				// Nesting is counted per conversion, and as deep as the limit allows.
+				object nested = 1;
+				for (int i = 0; i < 200; i++)
+					nested = new List<object> { nested };
+
+				for (int i = 0; i < 2; i++)
+					Assert.AreEqual(DataType.Table, DynValue.FromObject(s, nested).Type);
+			}
 		}
 
 		[Test]

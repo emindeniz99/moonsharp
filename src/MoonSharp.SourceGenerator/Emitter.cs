@@ -78,10 +78,10 @@ namespace MoonSharp.SourceGenerator
 			}
 
 			foreach (ValuePlan v in plan.Properties)
-				w.Append("\t\t\t\tAddMember(").Append(Names.Literal(v.Name)).Append(", ").Append(ValueDescriptor(v, true)).Append(");\n");
+				w.Append("\t\t\t\tAddMember(").Append(Names.Literal(v.Name)).Append(", ").Append(ValueDescriptor(plan, v, true)).Append(");\n");
 
 			foreach (ValuePlan v in plan.Fields)
-				w.Append("\t\t\t\tAddMember(").Append(Names.Literal(v.Name)).Append(", ").Append(ValueDescriptor(v, false)).Append(");\n");
+				w.Append("\t\t\t\tAddMember(").Append(Names.Literal(v.Name)).Append(", ").Append(ValueDescriptor(plan, v, false)).Append(");\n");
 
 			foreach (IEventSymbol e in plan.Events)
 			{
@@ -140,22 +140,36 @@ namespace MoonSharp.SourceGenerator
 			return !m.IsConstructor && m.Symbol.IsExtensionMethod;
 		}
 
-		static string ValueDescriptor(ValuePlan v, bool property)
+		static string ValueDescriptor(TypePlan plan, ValuePlan v, bool property)
 		{
 			if (v.Fallback != null)
-				return ReflectionValue(v, property);
+				return ReflectionValue(plan, v, property);
 
 			string access = MSB + "MemberDescriptorAccess." + (v.CanRead && v.CanWrite ? "CanRead | " + MSB + "MemberDescriptorAccess.CanWrite" : v.CanRead ? "CanRead" : "CanWrite");
-			string setFallback = v.SetFallback != null ? ReflectionValue(v, property) : "null";
+			string setFallback = v.SetFallback != null ? ReflectionValue(plan, v, property) : "null";
 			return "new V(" + v.Id + ", " + Names.Literal(v.Name) + ", " + Bool(v.IsStatic) + ", " + access + ", " + setFallback + ")";
 		}
 
-		static string ReflectionValue(ValuePlan v, bool property)
+		static string ReflectionValue(TypePlan plan, ValuePlan v, bool property)
 		{
 			string declaring = Names.Of(v.Symbol.ContainingType);
+			var pi = v.Symbol as IPropertySymbol;
+
+			// Through a derived class, reflection does not see a private accessor.
+			if (pi != null && !SymbolEqualityComparer.Default.Equals(pi.ContainingType, plan.Type) && (IsPrivate(pi.GetMethod) || IsPrivate(pi.SetMethod)))
+			{
+				string info = "typeof(" + declaring + ").GetProperty(" + Names.Literal(v.Name) + ", " + Flags + ")";
+				return "new " + MSI + "PropertyMemberDescriptor(" + info + ", " + Mode + ", " + (v.CanRead ? info + ".GetGetMethod(true)" : "null") + ", " + (v.CanWrite ? info + ".GetSetMethod(true)" : "null") + ")";
+			}
+
 			return property
 				? MSI + "PropertyMemberDescriptor.TryCreateIfVisible(typeof(" + declaring + ").GetProperty(" + Names.Literal(v.Name) + ", " + Flags + "), " + Mode + ")"
 				: MSI + "FieldMemberDescriptor.TryCreateIfVisible(typeof(" + declaring + ").GetField(" + Names.Literal(v.Name) + ", " + Flags + "), " + Mode + ")";
+		}
+
+		static bool IsPrivate(IMethodSymbol accessor)
+		{
+			return accessor != null && accessor.DeclaredAccessibility == Accessibility.Private;
 		}
 
 		static string ParameterType(IParameterSymbol p)

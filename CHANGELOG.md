@@ -261,6 +261,11 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   script error, and `SetSubassignerForType(type, null)` removes the subassigner.
 - Hardwired code gets the default values of optional parameters, and compiles for conversion,
   `++`, `--`, `true` and `false` operators and for types with `Span` methods.
+- A C# list or dictionary that contains itself is an error when it is converted to a table; it
+  ended the process with a stack overflow.
+- A generated descriptor no longer lets a script use the private setter of an inherited property
+  that `[MoonSharpVisible(true)]` shows.
+- Hardwired code registers enums, nested ones included.
 
 ### Removed
 

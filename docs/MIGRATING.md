@@ -2928,6 +2928,29 @@ struct parameter or result are left out with a message.
 
 **Affected:** nobody until the code is generated again. Dumps written before still work, as they did.
 
+## A C# list or dictionary that contains itself
+
+**Before:** converting one to a table ended the process with a stack overflow.
+
+**After:** a `ScriptRuntimeException`, "collection nesting exceeds 200 levels", also for lists nested that deep.
+
+**Affected:** hosts that pass lists or dictionaries of unregistered types, nested deeper than 200 levels.
+
+## The source generator leaves inherited private setters alone
+
+A protected property with `[MoonSharpVisible(true)]` and a private setter could be written through a derived class when
+the descriptor was generated. It is read-only there now, as with reflection.
+
+## Hardwired code registers enums
+
+**Before:** registered enums were not in the dump. After `Initialize()` the values of an enum nested in a hardwired type
+were numbers for a script, and `Player.Weapon` was missing.
+
+**After:** the generated code registers every enum that was registered when the dump was written.
+
+**Affected:** nobody until the code is generated again. Then a host need not register these enums itself, and scripts
+that compared such a value with a number need the enum's value.
+
 ## The Unity package calls Unity's API itself
 
 **Before:** the package tested the define `UNITY_5`, which Unity 2017 and later do not set, so it looked up

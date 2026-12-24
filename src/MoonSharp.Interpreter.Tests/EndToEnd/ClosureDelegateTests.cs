@@ -169,5 +169,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(1010, f.ToDelegate<Registered>()(5));
 			Assert.AreEqual(1, created);
 		}
+
+		public delegate void Late(ref int x);
+
+		public class LateHost
+		{
+			public string Take(Late f) { return "delegate"; }
+			public string Take() { return "none"; }
+		}
+
+		[Test]
+		public void Delegate_AFactoryRegisteredAfterACallIsSeenByTheNext()
+		{
+			// The generated code can register its factories after the first scripts ran. Until then no Lua function
+			// fits the delegate, and the overload that ignores the argument is called.
+			using (new RegistrySnapshot(typeof(LateHost)))
+			{
+				UserData.RegisterType<LateHost>();
+				Script s = new Script();
+				s.Globals["host"] = new LateHost();
+				DynValue call = s.DoString("return function() return host:Take(function() end) end");
+				Assert.AreEqual("none", s.Call(call).String);
+				UserData.RegisterDelegateType<Late>(c => (ref int x) => { });
+				Assert.AreEqual("delegate", s.Call(call).String);
+			}
+		}
 	}
 }

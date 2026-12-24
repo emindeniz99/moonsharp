@@ -38,6 +38,7 @@ namespace MoonSharp.Interpreter.Interop
 		private int m_CacheHits = 0;
 		private int m_ExtensionMethodVersion = 0;
 		private int m_CacheConvertersVersion = 0;
+		private int m_CacheDelegateVersion = 0;
 
 		/// <summary>
 		/// Gets or sets a value indicating whether this instance ignores extension methods.
@@ -197,14 +198,17 @@ namespace MoonSharp.Interpreter.Interop
 		/// </summary>
 		private IOverloadableMemberDescriptor Resolve(object obj, ScriptExecutionContext context, CallbackArguments args, bool extMethodCacheNotExpired)
 		{
-			// Custom converters change the weights, so a choice made under other converters is stale.
+			// Custom converters and delegate factories change the weights, so a choice made under others is stale.
 			int convertersVersion = Script.GlobalOptions.CustomConverters.ScriptToClrVersion;
 
-			if (m_CacheConvertersVersion != convertersVersion)
+			int delegateVersion = ClosureDelegates.Version;
+
+			if (m_CacheConvertersVersion != convertersVersion || m_CacheDelegateVersion != delegateVersion)
 			{
 				m_Cache = new OverloadCacheItem[CACHE_SIZE];
 				m_CacheHits = 0;
 				m_CacheConvertersVersion = convertersVersion;
+				m_CacheDelegateVersion = delegateVersion;
 			}
 
 			if (extMethodCacheNotExpired)

@@ -314,6 +314,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   the keys `1` and `"1"` in one table.
 - `\z` in a string skips the whitespace right after it only, not the blanks after a
   later escape such as `\n`.
+- `string.find` with a long pattern without special characters counts towards a time limit.
+- `UserData.RegisterDelegateType` after a script has called an overloaded method changes the
+  overload that the next call chooses.
 
 ### Removed
 

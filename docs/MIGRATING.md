@@ -2891,6 +2891,15 @@ call the static method.
 
 **After:** each of them makes a different entry, and a call gets the same overload whatever was called before it.
 
+## A delegate factory registered after a call counts for the next
+
+**Before:** a method with overloads that a script had called with a Lua function kept its choice when
+`UserData.RegisterDelegateType` added a factory for the delegate that another overload takes.
+
+**After:** the next call chooses again, as after a new custom converter.
+
+**Affected:** a host on an AOT platform that registers factories after its first scripts ran.
+
 ## Overloads count the arguments that a script passes
 
 **Before:** an overload lost points for arguments it has no parameter for, but the object of an extension method,

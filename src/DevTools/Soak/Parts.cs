@@ -309,7 +309,7 @@ namespace MoonSharp.Soak
 			DynValue result = Lua.Call(m_Work, frame, m_Data, new List<int> { frame }, (Func<int, int>)(n => n + add));
 			var back = result.Tuple[1].Table.Get(2).ToObject<Dictionary<string, object>>();
 
-			if ((double)back["frame"] != frame)
+			if (Convert.ToInt32(back["frame"]) != frame) // a long in Lua 5.5, a double in 5.2
 				throw new InvalidOperationException("wrong value");
 		}
 	}

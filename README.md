@@ -212,7 +212,8 @@ public class Main : MonoBehaviour
 }
 ```
 
-- `print` writes to the Console. Without the `try`, Unity logs an error of the script without the line of the script.
+- `print` writes to the Console. Without the `try`, Unity logs the error too, with the lines of the script in the
+  stack trace.
 - Code in an assembly definition of its own must list `MoonSharp.Interpreter` under Assembly Definition References, and
   `MoonSharp.VsCodeDebugger` for the debugger. Without one, scripts under `Assets` see both.
 - With `using UnityEngine` and `using MoonSharp.Interpreter` in one file, write `UnityEngine.Coroutine` in full: both have

@@ -95,16 +95,45 @@ namespace MoonSharp.Interpreter
 			get { return ErrorObject != null ? DecoratedMessage : base.Message; }
 		}
 
+		// For StackTrace: the script of CallStack, and the first place the error was given.
+		internal Script StackScript;
+		internal SourceRef StackLocation;
+
 		/// <summary>
-		/// The text of the exception as .NET writes it, for example when nothing catches it, with
-		/// <see cref="DecoratedMessage"/> in the place of the message: it says where in the script the error is.
+		/// Gets the stack trace: the calls of the script, one a line as "  at name () (at chunk:line)", then those of C#.
+		/// Unity's console, test runners and crash reports show it, so the position in the script is there although
+		/// <see cref="Message"/> does not have it. Null for an exception that was not thrown.
+		/// </summary>
+		public override string StackTrace
+		{
+			get
+			{
+				string script = GetScriptStackTrace();
+				return script == null ? base.StackTrace : script + base.StackTrace;
+			}
+		}
+
+		private string GetScriptStackTrace()
+		{
+			if (StackScript == null)
+				return null;
+
+			// A syntax error is in a chunk that did not run: its line comes before the calls that loaded it.
+			SourceRef first = CallStack == null || this is SyntaxErrorException ? StackLocation : null;
+			return ScriptStackTrace.Format(StackScript, first, CallStack);
+		}
+
+		/// <summary>
+		/// The text of the exception, for example when nothing catches it. It says where in the script the error is: in
+		/// the stack trace, or with <see cref="DecoratedMessage"/> on runtimes that leave <see cref="StackTrace"/> out.
 		/// </summary>
 		public override string ToString()
 		{
 			string text = base.ToString();
 			string head = GetType() + ": " + Message;
+			string script = GetScriptStackTrace();
 
-			return DecoratedMessage != null && text.StartsWith(head, StringComparison.Ordinal)
+			return DecoratedMessage != null && text.StartsWith(head, StringComparison.Ordinal) && (script == null || !text.Contains(script))
 				? GetType() + ": " + DecoratedMessage + text.Substring(head.Length)
 				: text;
 		}
@@ -128,6 +157,9 @@ namespace MoonSharp.Interpreter
 
 		internal void DecorateMessage(Script script, SourceRef sref, int ip = -1)
 		{
+			StackScript = script;
+			StackLocation = StackLocation ?? sref;
+
 			if (this.DecoratedMessage == null) // "" is the message of error("", 2) in a function that C# called
 			{
 				// error with the level of a C# function: Lua adds no position.

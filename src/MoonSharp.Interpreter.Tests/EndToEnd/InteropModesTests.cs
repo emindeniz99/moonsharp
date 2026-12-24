@@ -255,6 +255,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			public Slice First { get { return new Slice(); } }
 			public Slice Read(int from) { return new Slice(); }
+			public ref struct Reader { public Reader(int from) { } }
 			public int Plain { get { return 3; } }
 		}
 
@@ -731,6 +732,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						Assert.AreNotEqual("InvalidProgramException", Run(s, code), mode + ": " + code);
 				}
 			}
+		}
+
+		[Test]
+		public void InteropModes_AMemberThatCannotBeCompiledDoesNotStopItsType()
+		{
+			// A property that is a pointer, and on Mono Concat(object, object, object, object, __arglist).
+			foreach (Type t in new[] { typeof(System.IO.UnmanagedMemoryStream), typeof(string) })
+				foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized })
+					using (new RegistrySnapshot(t))
+						Assert.IsNotNull(UserData.RegisterType(t, mode), t + " " + mode);
 		}
 
 		[Test]

@@ -585,6 +585,35 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The view of the value stack also shows registers that calls have used. A '...' in one of them names slots that hold anything
+		// by now: nothing, or that '...' itself, which had no end. (Found by Debugger/midway with programs of RegisterVm/open.py.)
+		[Test]
+		public void RegisterVm_TheViewOfTheStackShowsWhatCallsLeft()
+		{
+			const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+			Script s = new Script();
+			object processor = typeof(Script).GetField("m_MainProcessor", any).GetValue(s);
+			object stack = processor.GetType().GetField("m_ValueStack", any).GetValue(processor);
+			Array items = (Array)stack.GetType().GetField("Items", any).GetValue(stack);
+			Func<int, int, object> varArgs = (start, count) => stack.GetType().GetMethod("VarArgs", any).Invoke(stack, new object[] { start, count });
+			object nothing = Activator.CreateInstance(items.GetType().GetElementType());
+			nothing.GetType().GetField("Type", any).SetValue(nothing, DataType.String);
+
+			items.SetValue(nothing, 0);
+			items.SetValue(varArgs(0, 2), 1); // of nothing and itself
+			items.SetValue(varArgs(3, 2), 2); // of two values
+			nothing.GetType().GetField("Number", any).SetValue(nothing, 7.0);
+			nothing.GetType().GetField("Type", any).SetValue(nothing, DataType.Number);
+			items.SetValue(nothing, 3);
+			nothing.GetType().GetField("Type", any).SetValue(nothing, DataType.Boolean);
+			items.SetValue(nothing, 4);
+			items.SetValue(varArgs(4, 100), 5); // up to a place above the stack
+			stack.GetType().GetField("Count", any).SetValue(stack, 6);
+
+			var view = (List<WatchItem>)processor.GetType().GetMethod("Debugger_RefreshVStack", any).Invoke(processor, null);
+			Assert.AreEqual("nil true 7.0 7.0,true nil nil", string.Join(" ", view.Select(i => i.Value.Type == DataType.Tuple ? string.Join(",", i.Value.Tuple.Select(v => v.ToPrintString()).ToArray()) : i.Value.ToPrintString()).ToArray()));
+		}
+
 		// The call stack has entries that are no frame, with the index -1. To ask for their variables left a position where the next
 		// call has its frame, and that call then seemed to come from there.
 		[Test]
@@ -1596,6 +1625,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		// A checkpoint in a small function clears what is above it, and forgot that the registers of its caller reach further: what the
+		// caller put there afterwards stayed when it had returned.
+		[Test]
+		public void RegisterVm_LetsGoOfTheRegistersOfTheCallerToo()
+		{
+			Script s = new Script();
+			s.Options.RegisterVm = true;
+			s.DoString("function small() for i = 1, 30000 do end end function big() local a = 1 do local p, q, r, s, t, u, v small() p, q, r, s, t, u, v = {}, {}, {}, {}, {}, {}, {} end return a end function run() return big() + 1 end");
+			Assert.AreEqual(2, s.Call(s.Globals["run"]).Number);
+			AssertNoObjects(s);
+		}
+
 		[Test]
 		public void RegisterVm_LetsGoOfObjectsWhileTheCallRuns()
 		{
@@ -1618,6 +1659,44 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				// The registers of the caller that the first of the calls used.
 				Assert.LessOrEqual(s.Call(s.Globals["run"]).Number, 2, wait);
 			}
+		}
+
+		// The variables of a block that has ended: a coroutine that yields for the rest of the game, or a loop without an end, must
+		// not keep what they held. Stack code clears them at the end of the block.
+		[Test]
+		public void RegisterVm_LetsGoOfWhatBlocksHeld()
+		{
+			string[] programs = {
+				"do local t = new() use(t) end WAIT", "use(new(), new()) WAIT", "for i = 1, 3 do local t = new() use(t) end WAIT", "for k, v in pairs({ new(), new() }) do use(v) end WAIT",
+				"do local t = new() keep = function() return t end end keep = nil WAIT", "if new() then local a, b = new(), new() use(a, b) end WAIT",
+				"local function late() WAIT end do local t = new() end late()", "local function middle() do local t = new() end WAIT end middle()", "local t = new() t = nil local n = #{ new(), x = new() } WAIT",
+				"local function deep(n) local t = new() if n > 0 then deep(n - 1) end end deep(20) local a, b, c = 1 WAIT",
+				"repeat local t = new() local f = function() return t end until f() WAIT",
+			};
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+				foreach (string program in programs)
+					foreach (string wait in new[] { "coroutine.yield()", "for i = 1, 30000 do end look()", "measure() look()" })
+					{
+						Script s = new Script(CoreModules.Preset_Complete, version);
+						s.Options.RegisterVm = true;
+						var made = new List<Table>();
+						Coroutine co = null;
+						int held = -1;
+						Action look = () => held = ObjectsInSlots(co).FindAll(o => o is Table && made.Contains((Table)o)).Count;
+						s.Globals["new"] = (Func<Table>)(() => { var t = new Table(s); made.Add(t); return t; });
+						s.Globals["use"] = DynValue.NewCallback((c, a) => DynValue.Nil);
+						s.Globals["measure"] = (Action)(() => s.MeasureMemory());
+						s.Globals["look"] = look;
+						co = s.CreateCoroutine(s.LoadString(program.Replace("WAIT", wait))).Coroutine;
+						co.Resume();
+
+						if (co.State == CoroutineState.Suspended)
+							look();
+
+						Assert.Greater(made.Count, 0);
+						Assert.AreEqual(0, held, program.Replace("WAIT", wait) + ", " + version);
+					}
 		}
 
 		[Test]
@@ -1703,10 +1782,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(0, ObjectsInSlots(s).Count);
 		}
 
-		private static System.Collections.Generic.List<object> ObjectsInSlots(Script s)
+		private static System.Collections.Generic.List<object> ObjectsInSlots(object owner)
 		{
 			var fields = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
-			object processor = typeof(Script).GetField("m_MainProcessor", fields).GetValue(s);
+			object processor = owner.GetType().GetField(owner is Script ? "m_MainProcessor" : "m_Processor", fields).GetValue(owner); // or of a coroutine
 			object stack = processor.GetType().GetField("m_ValueStack", fields).GetValue(processor);
 			Array items = (Array)stack.GetType().GetField("Items", fields).GetValue(stack);
 

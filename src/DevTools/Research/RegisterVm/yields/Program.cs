@@ -2,13 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using MoonSharp.Interpreter;
 
 /// <summary>
 /// Runs each program on the stack engine, then on register code: as usual, and in a coroutine that yields after every k
 /// instructions, k from 1 to 13. While it waits its memory is measured now and then, which drops what the engine takes for dead.
-/// All have to print the same.
+/// All have to print the same. With "held" both engines run it in a coroutine that yields at each line it prints: register code must not
+/// hold more tables and functions in the value stack there than the stack engine, whose blocks clear their variables when they end.
+/// (Not for programs that yield in a metamethod, or in a statement whose registers it has not written yet: there it can.)
 /// </summary>
 static class Yields
 {
@@ -72,11 +75,52 @@ static class Yields
 		};
 	}
 
+	const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+
+	// The tables and functions that the value stack of a coroutine that waits refers to.
+	static int Held(Coroutine co)
+	{
+		object processor = typeof(Coroutine).GetField("m_Processor", Any).GetValue(co);
+		object stack = processor.GetType().GetField("m_ValueStack", Any).GetValue(processor);
+		var items = (Array)stack.GetType().GetField("Items", Any).GetValue(stack);
+		FieldInfo field = items.GetType().GetElementType().GetField("Object", Any);
+		var objects = new HashSet<object>();
+
+		foreach (object item in items)
+			if (field.GetValue(item) is object o && (o is Table || o is Closure))
+				objects.Add(o);
+
+		return objects.Count;
+	}
+
+	static List<int> HeldAtEachYield(string harness, LuaVersion version, bool register, string source)
+	{
+		var script = new Script(CoreModules.Preset_Complete, version);
+		script.Options.RegisterVm = register;
+		script.Globals["HOST"] = (Action)(() => { });
+		script.DoString("local pcall, yield = pcall, coroutine.yield function HOOK() pcall(yield) end");
+		string changed = harness.Replace("  if #out", "  HOOK() if #out").Replace("local HOST=HOST", "local HOOK=HOOK local HOST=HOST");
+
+		if (!changed.Contains("HOOK()"))
+			throw new InvalidOperationException("the harness has another form: no place to yield");
+
+		DynValue run = script.DoString(changed, null, "harness.lua");
+		Coroutine co = script.CreateCoroutine(run.Type == DataType.Table ? run.Table.Get("run") : run).Coroutine;
+		var held = new List<int>();
+
+		for (co.Resume(source); co.State == CoroutineState.Suspended && held.Count < 1000; co.Resume())
+			held.Add(Held(co));
+
+		return held;
+	}
+
 	static int Main(string[] args)
 	{
-		if (args.Length != 3)
+		bool held = args.Length == 4 && args[3] == "held";
+
+		if (args.Length != 3 && !held)
 		{
-			Console.Error.WriteLine("usage: yields 5.2|5.5 harness.lua programs.txt");
+			Console.Error.WriteLine("usage: yields 5.2|5.5 harness.lua programs.txt [held]");
 			return 64;
 		}
 
@@ -85,7 +129,7 @@ static class Yields
 		string[] programs = File.ReadAllText(args[2], Bytes).TrimEnd('\n').Split(new[] { "\n--@@@" }, StringSplitOptions.RemoveEmptyEntries);
 		var random = new Random(1);
 		Func<string, int, string> stack = Host(harness, version, false, random), register = Host(harness, version, true, random);
-		int differences = 0, failed = 0;
+		int differences = 0, failed = 0, looked = 0, more = 0;
 
 		for (int n = 0; n < programs.Length; n++)
 		{
@@ -104,7 +148,25 @@ static class Yields
 			}
 		}
 
-		Console.WriteLine("{0} programs as Lua {1}, {2} do not compile, {3} yields, {4} measurements, {5} differences", programs.Length, args[0], failed, s_Yields, s_Measured, differences);
-		return differences == 0 ? 0 : 1;
+		for (int n = 0; held && n < programs.Length; n += 4)
+		{
+			List<int> a = HeldAtEachYield(harness, version, false, programs[n]), b = HeldAtEachYield(harness, version, true, programs[n]);
+			looked += b.Count;
+
+			for (int k = 0; k < a.Count && k < b.Count; k++)
+			{
+				if (b[k] > a[k] && ++more <= 3)
+				{
+					Console.WriteLine("--- #{0}, the yield {1}: register code holds {3} tables and functions, the stack engine {2}\n{4}", n + 1, k + 1, a[k], b[k], programs[n]);
+					break;
+				}
+			}
+
+			if (a.Count != b.Count)
+				differences++;
+		}
+
+		Console.WriteLine("{0} programs as Lua {1}, {2} do not compile, {3} yields, {4} measurements, {5} differences; at {6} yields {7} times too much held", programs.Length, args[0], failed, s_Yields, s_Measured, differences, looked, more);
+		return differences == 0 && more == 0 ? 0 : 1;
 	}
 }

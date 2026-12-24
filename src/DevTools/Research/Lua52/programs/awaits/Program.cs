@@ -106,6 +106,9 @@ static class Awaits
 		// The wait to cancel at, and what to call then.
 		public int CancelAt = -1;
 		public CancellationTokenSource Cancel;
+		// Wait also where a script cannot: the call is an error, and its work stays open.
+		public bool Anywhere;
+		public List<WeakReference> Coroutines;
 		public Random Random = new Random(0);
 
 		public string Printed() { return Partial.Function.Call().String; }
@@ -123,6 +126,7 @@ static class Awaits
 		readonly FieldInfo m_Next, m_CanYield;
 		readonly MethodInfo m_Rearm;
 		readonly System.Collections.IList m_Running;
+		readonly FieldInfo m_Executed;
 
 		public Host(string harness, int wrapSeed, Loop loop)
 		{
@@ -131,6 +135,7 @@ static class Awaits
 			object processor = typeof(Script).GetField("m_MainProcessor", Any).GetValue(Script);
 			m_Debug = processor.GetType().GetField("m_Debug", Any).GetValue(processor);
 			m_Next = m_Debug.GetType().GetField("NextInterruptCheck", Any);
+			m_Executed = m_Debug.GetType().GetField("Executed", Any);
 			m_Rearm = m_Debug.GetType().GetMethod("Rearm", Any);
 			m_Running = (System.Collections.IList)processor.GetType().GetField("m_CoroutinesStack", Any).GetValue(processor);
 			m_CanYield = processor.GetType().GetField("m_CanYield", Any);
@@ -150,6 +155,28 @@ static class Awaits
 			// Each program has its own count of instructions, but the handler does not know whose it is told: the same
 			// limit for both. Called between two instructions, where Arm asked for it, or for the steps of a library function.
 			Script.Options.InterruptHandler = executed => executed >= MaxInstructions || Programs[0].StopAt < MaxInstructions && executed >= Programs[0].StopAt && (long)m_Next.GetValue(m_Debug) == executed + 10000;
+		}
+
+		/// <summary>Every entry into the Script starts a new count of instructions: any Lua code clears the mark.</summary>
+		public void Mark() { m_Executed.SetValue(m_Debug, MARK); }
+		public bool IsMarked { get { return (long)m_Executed.GetValue(m_Debug) == MARK && m_Running.Count == 0; } }
+		const long MARK = -987654321;
+
+		/// <summary>What the Script holds without the code it loaded, which it keeps.</summary>
+		public long Held()
+		{
+			// The long literals of the code are in a list of their own.
+			object code = typeof(Script).GetField("m_ByteCode", Any).GetValue(Script);
+			var literals = (List<string>)code.GetType().GetField("LongStrings", Any).GetValue(code);
+			string[] all = literals.ToArray();
+			literals.Clear();
+			long bytes = Script.MeasureMemory();
+			literals.AddRange(all);
+
+			foreach (string field in new[] { "m_SourceBytes", "m_LoadBytes", "m_CodeBytes" })
+				bytes -= Convert.ToInt64(typeof(Script).GetField(field, Any).GetValue(Script));
+
+			return bytes;
 		}
 
 		void Arm(Program_ program)
@@ -226,7 +253,7 @@ static class Awaits
 
 				Random random = program.Random;
 
-				if (program.WaitChance == 0 || random.NextDouble() >= program.WaitChance || !CanWait())
+				if (program.WaitChance == 0 || random.NextDouble() >= program.WaitChance || !program.Anywhere && !CanWait())
 				{
 					if (error != null)
 						throw error;
@@ -234,8 +261,16 @@ static class Awaits
 					return result;
 				}
 
+				if (program.Coroutines != null)
+					program.Coroutines.Add(new WeakReference(context.GetCallingCoroutine()));
+
 				if (++program.Waits == program.CancelAt)
-					m_Loop.Work.Add(program.Cancel.Cancel);
+				{
+					if (program.Anywhere && random.Next(4) == 0)
+						program.Cancel.Cancel(); // while the script runs
+					else
+						m_Loop.Work.Add(program.Cancel.Cancel);
+				}
 
 				return Wait(context, random, result, error);
 			});
@@ -373,6 +408,74 @@ static class Awaits
 		}
 	}
 
+	/// <summary>The host drives the coroutine for a while and then gives it up.</summary>
+	static string Abandon(Host host, Program_ p, Loop loop, Random random, string program)
+	{
+		try
+		{
+			Coroutine coroutine = host.Script.CreateCoroutine(p.Run).Coroutine;
+			DynValue result = coroutine.Resume(program, false);
+
+			for (int k = random.Next(1, 30); coroutine.State == CoroutineState.ForceSuspended && k > 0; k--)
+			{
+				if (coroutine.Awaited.IsCompleted)
+					coroutine.Resume();
+				else if (random.Next(4) == 0)
+					coroutine.Awaited.OnCompleted(() => { });
+				else
+					loop.Step(random);
+			}
+
+			if (coroutine.State == CoroutineState.ForceSuspended)
+				coroutine.Abandon();
+
+			return "";
+		}
+		catch (Exception e)
+		{
+			return Text(e);
+		}
+	}
+
+	const string Use = @"
+		local co, main = coroutine.running()
+		local t = {}
+		for i = 1, 20 do t[i] = coroutine.wrap(function(x) local y = coroutine.yield(x) return y end)(i) end
+		return tostring(main) .. #t .. tostring(pcall(error, 'x')) .. select(2, pcall(string.rep))";
+
+	/// <summary>
+	/// After a run has ended, however it ended: the works that are still open end late, in any order. No Lua code runs
+	/// then, and the Script can be used before, between and after them.
+	/// </summary>
+	static string Late(Host host, Program_ p, Loop loop, Random random, string use)
+	{
+		string printed = p.Printed();
+		int calls = p.Calls;
+
+		for (bool more = true; more;)
+		{
+			if (random.Next(3) == 0)
+			{
+				string used = host.Script.DoString(Use).String;
+
+				if (used != use)
+					return "THE SCRIPT IS " + used;
+			}
+
+			host.Mark();
+			more = loop.Step(random);
+
+			if (!host.IsMarked)
+				return "LUA CODE RAN";
+		}
+
+		if (p.Calls != calls || p.Printed() != printed)
+			return "CODE RAN: " + p.Printed();
+
+		string last = host.Script.DoString(Use).String;
+		return last == use ? "" : "THE SCRIPT IS " + last;
+	}
+
 	static int Main(string[] args)
 	{
 		if (args.Length < 2)
@@ -395,6 +498,7 @@ static class Awaits
 		int seed = args.Length > 2 ? int.Parse(args[2]) : 1, show = args.Length > 3 ? int.Parse(args[3]) : 3, only = args.Length > 4 ? int.Parse(args[4]) - 1 : -1;
 		UserData.RegisterType<Methods>(InteropAccessMode.Reflection);
 		Script.DefaultOptions.UseLuaErrorLocations = false;
+		Script.DefaultOptions.LanguageVersion = Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52;
 		var loop = new Loop();
 		SynchronizationContext.SetSynchronizationContext(loop);
 		var findings = new SortedDictionary<string, List<Tuple<int, string, string>>>();
@@ -402,6 +506,9 @@ static class Awaits
 		Host plain = null, other = null;
 		string previous = null, previousFree = null;
 		Host refusing = null;
+		var coroutines = new List<WeakReference>();
+		long late = 0, grown = 0, left = 0, seen = 0;
+		var ends = new int[5];
 		AppDomain.CurrentDomain.FirstChanceException += (s, e) =>
 		{
 			if (refusing != null && refusing.Refused < 0 && e.Exception is ScriptRuntimeException && e.Exception.Message == "not enough memory")
@@ -434,6 +541,8 @@ static class Awaits
 				x.FailEvery = fail;
 				x.Calls = x.Waits = 0;
 				x.CancelAt = -1;
+				x.Anywhere = false;
+				x.Coroutines = null;
 				x.Random = random;
 				host.Programs[0].StopAt = MaxInstructions;
 			};
@@ -601,6 +710,93 @@ static class Awaits
 				}
 			}
 
+			// what happens after the end
+			for (int way = 0; way < 5; way++)
+			{
+				string how = "8 after " + new[] { "the end", "a cancel", "a stop", "a refused allocation", "Abandon" }[way];
+				Host host = other;
+				Program_ p = host.Programs[0];
+				Func<long> settled = () =>
+				{
+					set(host, 0, false);
+					start(host, 0, "P(1)\n", CancellationToken.None);
+					return host.Held();
+				};
+				string use = host.Script.DoString(Use).String;
+				long before = settled();
+				set(host, 0, true);
+				p.Anywhere = true;
+				p.Coroutines = coroutines;
+				p.Cancel = new CancellationTokenSource();
+
+				if (way == 1)
+					p.CancelAt = random.Next(1, Math.Max(1, total) + 1);
+				else if (way == 2)
+					p.StopAt = random.Next(1, 1 << random.Next(8, 13));
+				else if (way == 3)
+					host.Script.MemoryLimit = host.Script.MeasureMemory() + (long)Math.Exp(Math.Log(3000) + random.NextDouble() * Math.Log(100));
+
+				string end;
+
+				if (way == 4)
+				{
+					end = Abandon(host, p, loop, random, program);
+					runs++;
+				}
+				else
+				{
+					task = start(host, 0, program, p.Cancel.Token);
+					end = Stuck(loop, random, () => task.IsCompleted) ?? Text(task);
+				}
+
+				if (way == 3)
+					host.Script.MemoryLimit = 0;
+
+				p.StopAt = MaxInstructions;
+				late += loop.Work.Count;
+				ends[way] += loop.Work.Count > 0 ? 1 : 0;
+				check(how, "", end == "STUCK" ? end : Late(host, p, loop, random, use));
+				task = null;
+				long after = settled();
+				grown = Math.Max(grown, after - before);
+
+				if (after > before + 2000)
+					check(how + ", memory", "", (after - before) + " bytes more, " + end);
+			}
+
+			// one is cancelled while the other goes on
+			if (previous != null && total > 0)
+			{
+				set(other, 0, true);
+				set(other, 1, true);
+				Program_ p = other.Programs[0];
+				p.Anywhere = true;
+				p.CancelAt = random.Next(1, total + 1);
+				p.Cancel = new CancellationTokenSource();
+				Task<DynValue> ends1 = start(other, 0, program, p.Cancel.Token), goesOn = start(other, 1, previous, CancellationToken.None);
+				string stuck = Stuck(loop, random, () => ends1.IsCompleted);
+				string printed = p.Printed();
+				int calls = p.Calls;
+				stuck = stuck ?? Stuck(loop, random, () => goesOn.IsCompleted);
+				Drain(loop, random);
+				check("8 beside another", calls + "\n" + printed, p.Calls + "\n" + p.Printed());
+
+				set(plain, 1, false);
+				check("8 the other", Text(start(plain, 1, previous, CancellationToken.None)), stuck ?? Text(goesOn));
+			}
+
+			if (n % 40 == 39 || n == programs.Length - 1)
+			{
+				GC.Collect();
+				GC.WaitForPendingFinalizers();
+				GC.Collect();
+				int alive = coroutines.Count(x => x.IsAlive);
+				seen += coroutines.Count;
+				left = Math.Max(left, alive);
+				check("9 coroutines that nobody frees", "", alive > 20 ? alive + " of " + coroutines.Count : "");
+				coroutines.Clear();
+			}
+
 			previous = program;
 			previousFree = free;
 
@@ -610,6 +806,8 @@ static class Awaits
 		}
 
 		Console.WriteLine("{0} programs, {1} runs, {2} waits, {3} stopped, {4} cancelled, {5} out of memory, {6} findings", programs.Length, runs, waits, stopped, cancelled, refused, findings.Sum(x => x.Value.Count));
+
+		Console.WriteLine("after the end: {0} works ended late, runs with such work: {1}; at most {2} bytes more, {3} of {4} coroutines left", late, string.Join(" ", ends), grown, left, seen);
 
 		foreach (var kind in findings)
 		{

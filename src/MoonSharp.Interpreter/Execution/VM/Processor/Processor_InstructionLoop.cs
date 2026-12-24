@@ -1339,6 +1339,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				debug.NextInterruptCheck = debug.Executed + INTERRUPT_INTERVAL;
 
+				if (m_RegisterTop != 0)
+					ForgetDeadLocals(LET_GO_LEVELS);
+
 				Func<long, bool> handler = m_Script.Options.InterruptHandler;
 
 				if (handler != null && handler(debug.Executed))
@@ -1796,7 +1799,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				LuaValue next = default(LuaValue);
 				int steps;
 
-				if (!table.Next(key, ref next, ref value, out steps))
+				if (!table.Next(key, ref next, ref value, out steps, ref NextPosition))
 					return -1;
 
 				if (steps >= 64)
@@ -2924,6 +2927,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			catch (ScriptRuntimeException ex)
 			{
 				error = ex;
+				CoreLib.ErrorHandlingModule.NameTheLibrary(m_Script, callback, ex);
 			}
 			catch (SyntaxErrorException ex)
 			{

@@ -487,11 +487,17 @@ namespace MoonSharp.Interpreter.Tree
 			if (s is AssignmentStatement)
 			{
 				AssignmentStatement assignment = (AssignmentStatement)s;
-				int[] written = new int[assignment.m_IsLocal ? assignment.m_LValues.Count : 0];
-				Assignment(assignment, written);
+				int start = Here;
+				Assignment(assignment);
 
-				for (int k = 0; k < written.Length; k++)
-					Declare(((SymbolRefExpression)assignment.m_LValues[k]).m_Ref.i_Index, written[k]);
+				if (assignment.m_IsLocal)
+				{
+					foreach (IVariable v in assignment.m_LValues)
+					{
+						int local = ((SymbolRefExpression)v).m_Ref.i_Index;
+						Declare(local, FirstWrite(start, local));
+					}
+				}
 
 				if (assignment.ToCloseAddress >= 0)
 				{
@@ -541,10 +547,7 @@ namespace MoonSharp.Interpreter.Tree
 			m_Next = save;
 		}
 
-		/// <summary>
-		/// <paramref name="written"/> is for the new variables: the instruction from which on each has its value or a part of it.
-		/// </summary>
-		void Assignment(AssignmentStatement s, int[] written)
+		void Assignment(AssignmentStatement s)
 		{
 			List<IVariable> targets = s.m_LValues;
 			List<Expression> values = s.m_RValues;
@@ -573,18 +576,10 @@ namespace MoonSharp.Interpreter.Tree
 						else if (k == values.Count - 1 && k < targets.Count - 1 && IsMulti(values[k]))
 						{
 							Multi(values[k], first + k, targets.Count - k);
-
-							for (; k < targets.Count; k++)
-								written[k] = Here;
-
 							return;
 						}
 						else
-						{
-							int start = Here;
 							Expr(values[k], first + k, true);
-							written[k] = FirstWrite(start, first + k);
-						}
 					}
 
 					for (int k = values.Count; k < targets.Count; k++)

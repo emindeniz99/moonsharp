@@ -39,6 +39,10 @@ dotnet run -c Release -f net8.0 --project run -- harness.lua /tmp/n.txt /tmp/n.m
 python3 compare.py /tmp/n.lua /tmp/n.ms /tmp/n.txt
 ```
 
+`programs/against-lua.sh [SEED] [COUNT] [KINDS]` does the same from nothing: it downloads the source of Lua 5.5.1,
+checks its hash, compiles it and compares. CI runs it with seed 1 (`devtools-build` in `ci.yml`), with the kinds
+in which the fork and Lua agree on every program; the head of the script says what the other kinds meet.
+
 ```sh
 cd src/DevTools/Research/Lua55/programs
 python3 library.py 1 10000 > /tmp/l.txt

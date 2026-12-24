@@ -352,7 +352,8 @@ nothing that anybody reads. A review of 2026-12-24 found a case where that was w
 | `local ok = a == b`, `local n = (a + b) * f()` | A new local also holds the parts of its value, or gets it on two ways. It counted as unwritten until the end of the statement, and a measurement in between dropped it: nil | It counts from the first instruction that writes it (`RegisterCompiler.FirstWrite`) |
 | `for x in iterator` | IterCall writes the variables and IterTest reads the first. They counted from the body on, so a measurement between the two ended the loop | They count from the IterCall on |
 
-A measurement comes from a memory limit or from `Script.MeasureMemory` in a handler, so the last two need one of them.
+A measurement comes from a memory limit or from `Script.MeasureMemory` in a handler, so the last two need one of them. No odd host is needed: with an `InterruptHandler` that
+measures, 427 of 3,000 loops over an iterator ended early [S, the reviewer's run].
 
 **The rule:** between two instructions the count is the end of the frame, or the end of the open values when an instruction has left some (`open`), and only the
 instruction that takes them lowers it. These are all the places in `Processor_Registers.cs` that lower the count or read above it. The question for each: can a checkpoint, a
@@ -375,9 +376,35 @@ yield, a growth, a measurement, a debugger or a call of C# come before the last 
 | `RegisterReturn` of a `pcall` | nothing: the results are already down | no |
 | `RegisterCheckpoint` for a debugger | temporaries | only at the start of a statement, where none is in use and no list is open |
 
-**What looks for it now:** `StackStress` does at every instruction what a checkpoint may do (the unit suite, random programs); `RegisterVm/yields.sh` yields
+**Who asks what is in use** (`RegisterProto.Scopes`: `From` to `To` is where a name means the local, `Written` the first instruction that writes it):
+
+| Who | What it asks | What it does with the rest |
+|---|---|---|
+| A measurement of the memory (`ForgetDeadRegisters`) | locals from `Written` to `To` | drops them; free temporaries of the running instruction are not counted, and stay |
+| Letting go, for the collector (`ForgetDeadLocals`): at each yield, and at a checkpoint every 10,000 instructions, in the last 16 calls | the same | drops them. A closure that shares one gets the value for itself first |
+| `ClearRegisters`: at a yield, a checkpoint, a return to C# | what is above the count | clears it |
+| The debugger's list of locals and `dynamic.eval` (`IsDeclared`) | locals from `From` to `To` | shows them without a value, changes nothing |
+| A debugger that attaches (`RegisterCheckpoint`) | the same, at the start of a statement | marks them, as stack code finds them there |
+| An error that unwinds with `<close>` variables, and `coroutine.close` | nothing: the values that wait are in a list of their own (`m_PendingCloses`) | |
+| A coroutine that is thrown away | nothing: it goes with its stack | |
+
+Until this review a value could also stay too long. Stack code clears the variables of a block at its end, register code only when a function returned: a coroutine that
+did `do local level = load() ... end` and then yielded once in a frame kept the level for good, without a memory limit. It lets go at the yield now. It costs nothing that could
+be measured: 266 ns for a yield and a resume before, 266 to 270 after. What can still stay longer than in stack code: what a
+free temporary of a running statement holds, while a metamethod or a getter that it called waits, and the variables of a frame deeper than 16 calls, until they are used
+again, the function returns or the memory is measured.
+
+**Where the registers end** (`m_RegisterTop`). Above the count of the stack nobody looks, so `ClearRegisters` clears what calls have left there, up to the highest place that they
+used. It then took the end of the innermost function as the new one. That was too low in two cases: the registers of a caller can end after those of the function
+it called, and values with an open end lie after all of them. *Could a live value be cleared, or not be counted?* No: only what is above the count is cleared, and the registers of a caller
+above its call are free. *Could one stay too long?* Yes: what the caller put there afterwards stayed in the idle `Script` when it had returned, until another call used the
+slot. It takes the highest end of the last 64 calls and of the open values now. `StackStress` checks at each instruction, and when a call from C# has returned, that nothing lies above
+the place that is said to be the end.
+
+**What looks for it now:** `StackStress` does in random bursts, at every instruction, what a checkpoint may do (the unit suite, random programs); `RegisterVm/yields.sh` yields
 after every 1 to 13 instructions and measures there, in CI. With the three faults put back one at a time it prints 41, 1,231 and 46 differences in 2,450 programs. Twelve seeds,
-29,400 programs and 30 million yields, print none now.
+29,400 programs and 30 million yields, print none now. It also compares at each line that a program prints how many tables and functions the value stack refers to: register
+code may not hold more than stack code. Without the letting go that failed at 1,840 of 3,121 places, now at none of 19,812 (six seeds).
 
 ## Repeating it
 

@@ -13,6 +13,8 @@
         <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_STANDALONE;ENABLE_IL2CPP</DefineConstants>
     </PropertyGroup>
 
+    <Import Project="..\UnityCompiler.props" />
+
     <ItemGroup>
         <Compile Include="..\..\MoonSharp.Interpreter\**\*.cs" Exclude="..\..\MoonSharp.Interpreter\bin\**;..\..\MoonSharp.Interpreter\obj\**" LinkBase="Interpreter" />
         <Compile Include="..\..\MoonSharp.Interpreter.Tests\**\*.cs" Exclude="..\..\MoonSharp.Interpreter.Tests\bin\**;..\..\MoonSharp.Interpreter.Tests\obj\**" LinkBase="Tests" />

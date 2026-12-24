@@ -262,7 +262,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return error.StartsWith("cannot convert a number to a clr type");
 
 			return error.Contains(n.IsInteger ? "integer " + n.Integer.ToString(CultureInfo.InvariantCulture) + " is out of range for "
-				: Math.Floor(n.Number) != n.Number && !double.IsNaN(n.Number) ? "number has no integer representation" : "cannot convert a number to a clr type");
+				: Math.Floor(n.Number) != n.Number && !double.IsNaN(n.Number) ? " has no integer representation: use // or math.floor" : "cannot convert a number to a clr type");
 		}
 
 		// A list is a table, or a userdata that counts from 0 where another test registered its type.

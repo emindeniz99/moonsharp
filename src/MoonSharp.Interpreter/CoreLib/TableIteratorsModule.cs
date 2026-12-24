@@ -139,7 +139,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			LuaValue key = default(LuaValue), value = default(LuaValue);
 			int steps;
 
-			if (!table.Table.Next(index.ToLuaValue(), ref key, ref value, out steps))
+			if (!executionContext.Next(table.Table, index.ToLuaValue(), ref key, ref value, out steps))
 				throw new ScriptRuntimeException("invalid key to 'next'").WithoutLuaPosition();
 
 			executionContext.LibraryWork(steps);

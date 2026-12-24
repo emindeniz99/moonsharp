@@ -2110,16 +2110,23 @@ namespace MoonSharp.Interpreter
 
 		// The position of a key for next(), or -1 when the key is not in the table. A long string adds what its
 		// hash costs to steps: a place for 16 characters, as Processor.StringWork counts.
-		int PositionOf(ref LuaValue key, ref int steps)
+		// position is where Next said its caller is. A string that is the same object as the key there needs no hash
+		// and no search; an entry that was removed or that moved, or of another table, holds another key.
+		int PositionOf(ref LuaValue key, ref int steps, int position)
 		{
 			if (key.Type == DataType.String)
 			{
 				string s = (string)key.Object;
+				int entry = position - 1 - m_Prefix;
 
-				if (s.Length >= 1024)
-					steps = s.Length >> 4;
+				if ((uint)entry >= (uint)m_Count || !ReferenceEquals(m_Entries[entry].Key.Object, s))
+				{
+					if (s.Length >= 1024)
+						steps = s.Length >> 4;
 
-				int entry = FindString(s, HashString(s));
+					entry = FindString(s, HashString(s));
+				}
+
 				return (entry >= 0) ? m_Prefix + entry : -1;
 			}
 			LuaValue floatKey;
@@ -2156,16 +2163,17 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// The pair after <paramref name="key"/> (the first pair for nil); a nil <paramref name="nextKey"/> at
 		/// the end of the table. False when the key is not in the table. <paramref name="steps"/> is how many
-		/// places it looked at: many where a table held keys that are gone.
+		/// places it looked at: many where a table held keys that are gone. <paramref name="position"/> is the
+		/// caller's, of any table and 0 at first: where the last call was, which is where a loop goes on.
 		/// </summary>
-		internal bool Next(LuaValue key, ref LuaValue nextKey, ref LuaValue value, out int steps)
+		internal bool Next(LuaValue key, ref LuaValue nextKey, ref LuaValue value, out int steps, ref int position)
 		{
 			int pos = 0;
 			steps = 0;
 
 			if (key.Type != DataType.Nil && key.Type != DataType.Void)
 			{
-				pos = PositionOf(ref key, ref steps);
+				pos = PositionOf(ref key, ref steps, position);
 
 				if (pos < 0)
 				{
@@ -2179,6 +2187,7 @@ namespace MoonSharp.Interpreter
 
 			int start = pos;
 			Advance(ref pos, ref nextKey, ref value);
+			position = pos;
 			steps += Steps(start, pos);
 			return true;
 		}
@@ -2203,7 +2212,7 @@ namespace MoonSharp.Interpreter
 		/// this table's order. <paramref name="sequence"/> is the loop's: 0 at the start, then how many keys of the
 		/// first kind it had, complemented once those are done; ~0 when <see cref="Next"/> gives none of them again.
 		/// </summary>
-		internal bool NextInOrder(LuaValue key, ref int sequence, ref LuaValue nextKey, ref LuaValue value, out int steps)
+		internal bool NextInOrder(LuaValue key, ref int sequence, ref LuaValue nextKey, ref LuaValue value, out int steps, ref int position)
 		{
 			int pos;
 			steps = 0;
@@ -2223,7 +2232,7 @@ namespace MoonSharp.Interpreter
 			}
 			else
 			{
-				pos = PositionOf(ref key, ref steps) + 1;
+				pos = PositionOf(ref key, ref steps, position) + 1;
 
 				if (pos == 0)
 				{
@@ -2240,6 +2249,7 @@ namespace MoonSharp.Interpreter
 			{
 			}
 
+			position = pos;
 			steps += Steps(start, pos);
 			return true;
 		}
@@ -2250,9 +2260,9 @@ namespace MoonSharp.Interpreter
 		public TablePair? NextKey(DynValue v)
 		{
 			LuaValue key = default(LuaValue), value = default(LuaValue);
-			int steps;
+			int steps, position = 0;
 
-			if (!Next(v.ToLuaValue(m_Owner), ref key, ref value, out steps))
+			if (!Next(v.ToLuaValue(m_Owner), ref key, ref value, out steps, ref position))
 				return null;
 
 			if (m_IntegerKeys)

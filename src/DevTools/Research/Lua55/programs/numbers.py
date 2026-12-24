@@ -49,8 +49,10 @@ def loops():
     s=Vars(); o=[]
     for _ in range(ri(1,3)):
         a,b=(c([small(),val(True)]) for _ in 'ab'); st=c([small(),small(),val(True),val()])
+        # Lua 5.5 runs a loop with a NaN as its start or limit once (docs/lua-differences.md); the fork does not run it.
+        a,b,st=('1.5' if '0/0' in x else x for x in (a,b,st))
         k=c(['P(i)','P(i, i + 1)','S = S + i','P(i * 2, i % 3)','if i == 2 then P("two") end P(i)','t[i] = i','P(t[i])'])
-        o.append(f'do local S, t, n = {c(["0","0.0"])}, {{5, 6, 7}}, 0 for i = {s.put(a)}, {s.put(b)}{"" if p(.4) else ", "+s.put(st)} do n = n + 1 if n > 6 then break end {k} end P(S, n, #t < 9) end')
+        o.append(f'do local S, t, n = {c(["0","0.0"])}, {{5, 6, 7}}, 0 for i = {s.put(a)}, {s.put(b)}{"" if p(.4) else ", "+s.put(st)} do n = n + 1 if n > 6 then break end {k} end P(S, n, t[9] == nil) end')
         if p(.4): o.append(f'local i, n = {s.put(val(True))}, 0 while i {c(["<","<=",">","~="])} {s.put(val(True))} do i = i {c("+-*")} {small()} n = n + 1 if n > 5 then break end end P(i, n)')
     return program('\n'.join(o),s)
 def keys():

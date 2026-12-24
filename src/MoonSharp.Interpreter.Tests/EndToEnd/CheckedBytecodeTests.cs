@@ -396,17 +396,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
-		public void Checked_WhatIsKnownByItsNameOrPlaceIsWhereTheCompilerPutsIt()
+		public void Checked_WhatIsKnownByItsMarkOrPlaceIsWhereTheCompilerPutsIt()
 		{
-			// '...' is known by its name: a number with that name would be read as a part of the stack.
-			Refused("the name '...' on another local", d => d.Symbols[d.SymbolNamed("a")].Name = "...");
+			// '...' is known by a mark on its symbol (a bit beside the type). Without it, the part of the stack that
+			// '...' names would be read as one value.
+			Refused("LOCAL: '...' without its mark", d =>
+			{
+				Ins load = d.Code.Find(i => i.Op == Dump.Op("Local") && d.Symbols[i.Symbol].Name == "...");
+				load.Symbol = d.AddSymbol(SymbolRefType.Local, d.Symbols[load.Symbol].Index, "...");
+			});
+			Refused("Invalid symbol", d => d.Symbols.Find(s => s.Type == (byte)SymbolRefType.Upvalue).Type |= 0x80);
 			Refused("ARGS: a parameter in the place of '...'", d => d.Symbols[d.SymbolNamed("x")].Index = d.Symbols[d.SymbolNamed("...")].Index);
 			Refused("STORELCL: a store into '...'", d => d.First("StoreLcl", 1).Symbol = d.First("Args").Symbols[0]);
 
-			// The call of an iterator is known by its name.
-			Refused("CALL: the call of an iterator outside its loop", d => d.First("Call").Name = "for..in");
-			Refused("CALL: the call of an iterator outside its loop", d => d.Code[d.Code.FindIndex(i => i.Name == "for..in") - 1].N1 = 1);
-			Refused("CALL: the call of an iterator outside its loop", d => d.Code[d.Code.FindIndex(i => i.Name == "for..in") + 1].N2 = 1);
+			// The call of an iterator is an instruction of its own.
+			Refused("ITERCALL: the call of an iterator outside its loop", d => d.Replace(d.At("Call"), "IterCall", i => i.N1 = d.First("Call").N1));
+			Refused("ITERCALL: the call of an iterator outside its loop", d => d.First("IterCall").N1 = 1);
+			Refused("ITERCALL: the call of an iterator outside its loop", d => d.Code[d.At("IterCall") - 1].N1 = 1);
+			Refused("ITERCALL: the call of an iterator outside its loop", d => d.Code[d.At("IterCall") + 1].N2 = 1);
 
 			// The instructions of a function's start run once.
 			Refused("ARGS: not at the start of the function", d => d.Code[d.At("Clean")] = d.First("Args").Clone());
@@ -419,6 +426,44 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			// The method of a call.
 			Refused("SWAP: not the one of a method call", d => d.Code[d.At("ThisCall") - 1].N2 = 2);
+		}
+
+		// A name is for people: messages and a debugger show it, and nothing runs differently for it. The two names
+		// that had a meaning before the marks, on a call and on a local that are neither, change nothing; so does the
+		// mark of '...' on a local that holds one value, which only keeps the fusion pass away from it.
+		[Test]
+		public void Checked_NamesHaveNoMeaning()
+		{
+			string expected = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).DoString(Program).ToPrintString();
+
+			foreach (Action<Dump> change in new Action<Dump>[]
+			{
+				d => { },
+				d => { foreach (Ins i in d.Code) if (i.Op == Dump.Op("Call")) i.Name = "for..in"; },
+				d => { foreach (Symbol s in d.Symbols) if (s.Type == (byte)SymbolRefType.Local && s.Name != "...") s.Name = "..."; },
+				d => { foreach (Symbol s in d.Symbols) s.Name = s.Name == "..." ? "x" : "..."; },
+				d => { foreach (Symbol s in d.Symbols) if (s.Type == (byte)SymbolRefType.Local) s.Type |= 0x80; },
+			})
+			{
+				Dump dump = new Dump(Program);
+				change(dump);
+
+				Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+				Assert.AreEqual(expected, script.Call(script.LoadStream(new MemoryStream(dump.Write()))).ToPrintString());
+			}
+		}
+
+		// Lua 5.2 here lets parameters follow '...', which is one value then. The dump of such a function loads.
+		[Test]
+		public void Checked_AParameterAfterVarArgs()
+		{
+			const string code = "local function f(..., a) return ..., a end local function g(a, ..., b) return select('#', ...), ..., b end return f(1, 2, 3), g(4, 5, 6, 7)";
+			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			string expected = script.DoString(code).ToPrintString();
+			MemoryStream ms = new MemoryStream();
+			script.Dump(script.LoadString(code), ms);
+			ms.Position = 0;
+			Assert.AreEqual(expected, script.Call(script.LoadStream(ms)).ToPrintString());
 		}
 
 		[Test]

@@ -30,7 +30,7 @@ never bytecode, and with the default `Allowed` a text that starts with `MoonShar
 and to `require`, `dofile` and `loadfile` of a script.
 **Dumps are checked.** The code of a dump is checked when it is loaded, whoever loads it, before any of it runs: every
 local, upvalue, constant and jump exists in its function, the value stack has the same depth on every way to an
-instruction, and what the interpreter knows by a name or a place (`...`, the call of a `for ... in`) is where the
+instruction, and what the interpreter knows by a mark or a place (`...`, the call of a `for ... in`) is where the
 compiler puts it. A dump that does not prove this is refused with the syntax error `bad binary format (...)`; nothing
 is repaired. A dump that passes runs under the same sandbox table, limits and error kinds as source: eight million
 changed dumps (one million with random bytes, seven million changed by a tool that knows the format) were refused, ran

@@ -530,6 +530,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Emit(OpCode.Call, argCount, reference: AddName(debugName));
 		}
 
+		/// <summary>
+		/// The call of a generic for's iterator with its state and its control value. An instruction of its own, so
+		/// that nothing has to know this call by a name.
+		/// </summary>
+		public void Emit_IterCall()
+		{
+			Emit(OpCode.IterCall, 2);
+		}
+
 		public void Emit_ThisCall(int argCount, string debugName)
 		{
 			Emit(OpCode.ThisCall, argCount, reference: AddName(debugName));

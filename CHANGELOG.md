@@ -653,6 +653,9 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
   Lua 5.5). A dump of any other version is refused with "bad binary format (the chunk was made by
   another version of MoonSharp: compile it again)"; before, the formats of earlier versions loaded
   unless they held a generic `for` ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- A `for ... in` over a value that cannot be called says "attempt to call a nil value", as Lua 5.2
+  does; it said "attempt to call a nil value near 'for..in'". The interpreter knows that call and
+  `...` by marks of the compiler now, never by a name.
 - The code of a dump is checked when it is loaded. One that was changed so that the compiler could
   not have written it is refused with "bad binary format (...)"; before, it could fail with any .NET
   exception, end the process or write into its caller's locals. Dumps that `Script.Dump` wrote load

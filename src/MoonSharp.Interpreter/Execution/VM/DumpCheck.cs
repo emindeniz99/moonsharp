@@ -210,14 +210,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (s == null || s.i_Type != SymbolRefType.Local || (uint)s.i_Index >= (uint)fn.Locals)
 						throw Bad(args, "a parameter that is no local of the function", OpCode.Args);
 
-					if (s.i_Name == WellKnownSymbols.VARARGS)
-					{
-						if (k != parameters.Length - 1)
-							throw Bad(args, "'...' before the last parameter", OpCode.Args);
-
-						fn.VarArgs = s.i_Index;
-					}
 				}
+
+				// Only the last parameter takes the arguments that are left. A '...' before it (Lua 5.2 here lets
+				// parameters follow it) is a parameter like any other.
+				if (parameters.Length > 0 && parameters[parameters.Length - 1].i_VarArgs)
+					fn.VarArgs = parameters[parameters.Length - 1].i_Index;
 
 				// A parameter in the slot of '...' would be read as '...'.
 				for (int k = 0; k < parameters.Length - 1; k++)
@@ -342,8 +340,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (i.NumVal < 0)
 							throw Bad(p, "a negative count", op);
 
-						if (op == OpCode.Call && m_ByteCode.NameOf(ref i) == Processor.IteratorCallName)
-							CheckForEach(ref fn, p);
+						break;
+					case OpCode.IterCall:
+						CheckForEach(ref fn, p);
 						break;
 					case OpCode.Swap:
 						if (i.NumVal < 0 || i.NumVal2 < 0)
@@ -472,8 +471,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return p > fn.Start + 1 && p <= fn.End ? m_Code[p].OpCode : OpCode.Invalid;
 		}
 
-		// The call of an iterator is known by its name, and the fusion pass reads the instructions around it as the
-		// compiler writes them: three copies, the call, a store for each variable, and the test of the first one.
+		// The call of an iterator has its own instruction, and the fusion pass and the short way to next read the
+		// instructions around it as the compiler writes them: three copies, the call, a store for each variable, and the test of the first one.
 		void CheckForEach(ref Function fn, int call)
 		{
 			bool ok = m_Code[call].NumVal == 2;
@@ -493,7 +492,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				&& Op(ref fn, q + 3) == OpCode.JNil;
 
 			if (!ok)
-				throw Bad(call, "the call of an iterator outside its loop", OpCode.Call);
+				throw Bad(call, "the call of an iterator outside its loop", OpCode.IterCall);
 		}
 
 		// The last instruction of the function directly inside f that holds p.
@@ -517,9 +516,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (stores && i.Slot == fn.VarArgs)
 				throw Bad(p, "a store into '...'", i.OpCode);
 
-			// The fusion pass and the debugger know '...' by its name.
-			if ((s.i_Name == WellKnownSymbols.VARARGS) != (i.Slot == fn.VarArgs))
-				throw Bad(p, "the name '...' on another local", i.OpCode);
+			// The fusion pass takes a local without the mark of '...' for one value.
+			if (i.Slot == fn.VarArgs && !s.i_VarArgs)
+				throw Bad(p, "'...' without its mark", i.OpCode);
 		}
 
 		// The locals that an instruction ends: none when the range ends before it starts. Clean looks at the range
@@ -814,6 +813,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 					break;
 				case OpCode.Call:
+				case OpCode.IterCall:
 				case OpCode.ThisCall:
 					// the arguments and the function
 					s = Push(Below(Below(s, i.NumVal, p), 1, p), Any);

@@ -514,6 +514,25 @@ own (0x15D to 0x164), and the formats of earlier versions (0x151, 0x152,
 - The code that read the old formats is gone, with the two instructions that
   only they used; the library is 512 bytes smaller.
 
+## No name has a meaning for the interpreter
+
+The call of a generic `for`'s iterator was a call instruction with the name
+"for..in", and `...` was the local with the name "...". The fusion pass, the
+short way to `next`, the debugger and the check of dumps knew both by those
+names. Source cannot write either name, but a dump can, and so can whatever
+else builds symbols. Now the call is an instruction of its own (`IterCall`)
+and the `...` of a function has a mark on its symbol (in a dump, the high bit
+of the symbol's type). Names are for messages and the debugger only.
+
+- **The message of a `for ... in` over a value that cannot be called** lost
+  its tail. Before: "attempt to call a nil value near 'for..in'". After:
+  "attempt to call a nil value", which is the text of Lua 5.2. The position
+  in front and the traceback ("in function 'for iterator'") are the same.
+- **A dump of a function with a parameter after `...`** (`function(..., a)`,
+  which Lua 5.2 mode accepts and where `...` is then one value) loads. The
+  check of dumps refused it by the name of that parameter.
+- Dumps: part of the one new format (see below); nothing else to do.
+
 ## The code of a dump is checked when it is loaded
 
 Every dump is checked before any of it runs, by `load`, `LoadStream`,

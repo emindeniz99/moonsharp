@@ -293,7 +293,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			int q = p + 4;
 
-			if (OpAt(code, p + 3) != OpCode.Call || bc.NameOf(ref code[p + 3]) != Processor.IteratorCallName)
+			if (OpAt(code, p + 3) != OpCode.IterCall)
 				return false;
 
 			while (OpAt(code, q) == OpCode.StoreLcl)
@@ -483,7 +483,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						return;
 				}
 
-				if (symbols[parameters - 1].i_Name == WellKnownSymbols.VARARGS)
+				if (symbols[parameters - 1].i_VarArgs)
 				{
 					hasVarArgs = true;
 					parameters--;
@@ -698,7 +698,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		static bool IsSingleLocal(ByteCode bc, ref CodeInstruction i)
 		{
-			return IsLocal(bc, ref i) && bc.Symbols[i.Ref].i_Name != WellKnownSymbols.VARARGS;
+			return IsLocal(bc, ref i) && !bc.Symbols[i.Ref].i_VarArgs;
 		}
 
 		static OpCode OpAt(CodeInstruction[] code, int q)

@@ -25,12 +25,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// next, the iterator of ipairs and that of a loop over a table in Luau: fast only as the call of a generic for (IteratorStep).
 		internal const int BuiltinNext = 16, BuiltinNextIndex = 17, BuiltinInOrder = 18;
 
-		/// <summary>
-		/// The name of a generic for's call of its iterator, in its Call instruction and in messages. No
-		/// expression of a script has it, so it tells this call from every other call of next.
-		/// </summary>
-		internal const string IteratorCallName = "for..in";
-
 		// pcall and xpcall are not fast calls: the VM gives a Lua function it protects a frame of its own
 		// (ProtectedCallOfLuaFunction). They share the guard, the identity of the registered function.
 		internal const int BuiltinProtectedCall = 19, BuiltinProtectedCallWithMessageHandler = 20;

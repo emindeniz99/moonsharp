@@ -16,6 +16,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			lcontext.Scope.PushFunction(this, true);
 			m_Env = lcontext.Scope.DefineLocal(WellKnownSymbols.ENV);
 			m_VarArgs = lcontext.Scope.DefineLocal(WellKnownSymbols.VARARGS);
+			m_VarArgs.i_VarArgs = true;
 
 			m_Block = new CompositeStatement(lcontext);
 

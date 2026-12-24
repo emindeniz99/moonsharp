@@ -57,6 +57,7 @@ namespace MoonSharp.Interpreter.Execution
 				case OpCode.TblInitI:
 				case OpCode.IterPrep:
 				case OpCode.IterPrepLuau:
+				case OpCode.IterCall:
 				case OpCode.ToNum:
 				case OpCode.ToStr:
 				case OpCode.Ret:

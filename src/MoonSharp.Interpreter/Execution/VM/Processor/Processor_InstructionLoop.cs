@@ -216,6 +216,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						break;
 					case OpCode.Call:
+					case OpCode.IterCall:
 					case OpCode.ThisCall:
 						errorPtr = instructionPtr;
 						instructionPtr = ExecCall(ref i, i.NumVal, instructionPtr, code);
@@ -2260,7 +2261,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int argsBase = basePointer - numargs;
 			SymbolRef[] symbols = m_RootChunk.SymbolLists[I.Ref];
 			int fixedCount = symbols.Length;
-			bool hasVarArgs = fixedCount > 0 && symbols[fixedCount - 1].i_Name == WellKnownSymbols.VARARGS;
+			bool hasVarArgs = fixedCount > 0 && symbols[fixedCount - 1].i_VarArgs;
 
 			if (hasVarArgs)
 				fixedCount--;
@@ -2464,7 +2465,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (m_Lua55 && callback.BuiltinId < BuiltinType ? TryFastCall55(callback.BuiltinId, argsCount) : TryFastCall(callback.BuiltinId, argsCount))
 							return instructionPtr;
 					}
-					else if (call != NO_CALL && m_RootChunk.NameOf(ref m_RootChunk.Code[call]) == IteratorCallName)
+					else if (call != NO_CALL && m_RootChunk.Code[call].OpCode == OpCode.IterCall)
 					{
 						int next = IteratorStep(callback.BuiltinId, argsCount, instructionPtr);
 
@@ -3257,6 +3258,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.StoreManyF:
 					return true;
 				case OpCode.Call:
+				case OpCode.IterCall:
 				case OpCode.ThisCall:
 					return user.NumVal > 0; // f()() calls the first result
 				case OpCode.MoveF:
@@ -3390,6 +3392,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return address;
 				case OpCode.TblInitI:
 				case OpCode.Call:
+				case OpCode.IterCall:
 				case OpCode.ThisCall:
 					break;
 				default:

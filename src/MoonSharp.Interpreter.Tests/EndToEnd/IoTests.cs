@@ -564,7 +564,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// The text of a write waits in a buffer, so flush, seek and close are what fails on a full disk. Their
 		// exceptions, and those of a read, went through pcall and ended the host.
-		[Lua52]
 		[Test]
 		public void AFullDisk_IsNilAndAMessage()
 		{
@@ -665,7 +664,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// os.execute gave nil for a command that worked, and os.exit did not take a boolean.
-		[Lua52]
 		[Test]
 		public void OsExecuteAndExit_FollowLua52()
 		{
@@ -752,7 +750,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The offset went through the conversions of CLR calls: "2" failed and 1.5 was 2.
-		[Lua52]
 		[Test]
 		public void Seek_ReadsItsArgumentsAsLua()
 		{
@@ -826,7 +823,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				fail(function() io.read() end) fail(function() io.lines() end)");
 		}
 
-		[Lua52]
 		[Test]
 		public void Write_OfNothingSucceedsOnAFileOpenForReading()
 		{
@@ -848,7 +844,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local f = io.open(path) put(f:read('*a')) f:close()");
 		}
 
-		[Lua52]
 		[Test]
 		public void Rename_NamesNoFileInItsMessage()
 		{
@@ -866,7 +861,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				fail(function() io.open(path, 'rb+') end)");
 		}
 
-		[Lua52]
 		[Test]
 		public void AFullDisk_HasTheMessageAndNumberOfC()
 		{
@@ -901,7 +895,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// A host's stream can fail with any exception; only an IOException was caught here.
-		[Lua52]
 		[Test]
 		public void Seek_OfAStreamThatFailsIsNilAndAMessage()
 		{

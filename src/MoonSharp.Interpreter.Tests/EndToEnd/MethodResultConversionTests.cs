@@ -148,7 +148,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			EveryResultIsWhatFromObjectGives(true);
 		}
 
-		[Lua52]
 		[Test]
 		public void MethodResults_HaveTheExpectedValues()
 		{
@@ -202,7 +201,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		[Lua52]
 		[Test]
 		public void MethodResults_ACustomConverterStillWins()
 		{
@@ -264,7 +262,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		[Lua52]
 		[Test]
 		public void MethodResults_SurviveNestedCallsAndCoroutines()
 		{

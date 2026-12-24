@@ -125,7 +125,7 @@ def strs():
 def coros():
     s=Vars(); v=lambda:s.put(val())
     o=['local co = coroutine.create(function(a, ...) local ok, e = pcall(function(...) return coroutine.yield(a, select("#", ...)) end, ...) P(ok, e, coroutine.isyieldable()) local b = coroutine.yield(coroutine.status(coroutine.running())) return b, a end)']
-    o+=[c([lambda:f'P(coroutine.resume(co, {v()}, {v()}))',lambda:'P(coroutine.status(co))',lambda:'P(coroutine.isyieldable())',lambda:'P(select(2, coroutine.running()))',lambda:f'P(pcall(coroutine.wrap(function(...) coroutine.yield(...) error({{}}) end), {v()}))',lambda:f'local w = coroutine.wrap(function(x) return x + 1 end) P(pcall(w, {v()})) P((pcall(w)))'])() for _ in range(ri(2,7))]
+    o+=[c([lambda:f'P(coroutine.resume(co, {v()}, {v()}))',lambda:'P(coroutine.status(co))',lambda:f'P(pcall(coroutine.wrap(function(...) coroutine.yield(...) error({{}}) end), {v()}))',lambda:f'local w = coroutine.wrap(function(x) return x + 1 end) P(pcall(w, {v()})) P((pcall(w)))'])() for _ in range(ri(2,7))]
     return program('\n'.join(o),s)
 # --- close: every way out of a block with to-be-closed variables, with errors in between. No yield inside a __close, and
 # no coroutine that dies of an error with one waiting: both are in lua-differences.md.

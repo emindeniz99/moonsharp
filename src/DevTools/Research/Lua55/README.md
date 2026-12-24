@@ -11,9 +11,9 @@ published there.
 | `close-cases.txt` | The same for `<const>`, `<close>`, `coroutine.close` and the read-only loop variables |
 | `syntax-cases.txt` | The same for `global`, named varargs, the label rule and the metamethod rules of 5.3 and 5.4 |
 | `expected.lua` | Run by Lua 5.5.1 on the cases: the results of each chunk as `tostring` gives them, or its error |
-| `programs/numbers.py SEED COUNT [kind,...]` | Random programs around the limits of integers and floats: `expr`, `cond`, `loops`, `keys`, `maths`, `texts`, `steps`. The same value is a constant, a local, an upvalue, a field or an argument |
-| `programs/run/`, `programs/harness.lua` | Run the programs in Lua 5.5 mode: as usual, without fused instructions, and in a coroutine that yields every seven instructions. `lua harness.lua FILE` runs them on Lua 5.5.1 |
-| `programs/compare.py` | Compares the two outputs and groups the differences. `texts` shows what the library does not do yet; `#t` of a table with holes is another border |
+| `programs/numbers.py SEED COUNT [kind,...]` | Random programs around the limits of integers and floats: `expr`, `cond`, `loops`, `keys`, `maths`, `texts`, `steps`; the library: `pack`, `utf`, `tables`, `strs`, `coros`; the syntax: `close`, `names`. The same value is a constant, a local, an upvalue, a field or an argument |
+| `programs/run/`, `programs/harness.lua` | Run the programs in Lua 5.5 mode: as usual, without fused instructions, in a coroutine that yields every seven instructions, and after the host stopped the same program in the middle. `lua harness.lua FILE` runs them on Lua 5.5.1 |
+| `programs/compare.py` | Compares the two outputs and groups the differences. What is left are the differences of docs/lua-differences.md; `#t` of a table with holes is another border |
 | `number-tests.py` | Writes a test class (`Lua55NumberTests.cs`, `Lua55LibraryTests.cs`, `Lua55CloseTests.cs`, `Lua55SyntaxTests.cs` in `src/MoonSharp.Interpreter.Tests/EndToEnd`) from a case file and its expected lines: one test per group |
 
 ```sh

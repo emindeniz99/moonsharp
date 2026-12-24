@@ -64,9 +64,10 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.Compilation))
 				using (bytecode.EnterSource(null))
 				{
+					// Scripts have 0.9 to 1.2 instructions per token.
+					bytecode.Reserve(lcontext.Lexer.AllTokens + lcontext.Lexer.AllTokens / 8);
 					int beginIp = compile();
-					script.CountCode();
-					InstructionFusion.Fuse(bytecode, beginIp);
+					bytecode.Seal(beginIp);
 					succeeded = true;
 					return beginIp;
 				}

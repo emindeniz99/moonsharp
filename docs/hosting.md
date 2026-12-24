@@ -715,16 +715,17 @@ A script that needs more gets the error "not enough memory" where it allocates,
 as in Lua. `pcall` catches it, so set an instruction or time limit too: it stops
 a script that catches the error and tries again.
 
-**What counts.** Tables, strings, functions, coroutines and their stacks, userdata
-(56 bytes each, not the C# object behind it) and compiled code with its text, by
-their size on 64-bit .NET. The text of a chunk that does not compile is not kept.
-The lines of a source (`SourceCode.Lines`) count from the first time a debugger or
-the host reads them. These sizes are constants, so a
-script counts almost the same on every runtime. Memory that the script no longer
-refers to does not count. When a script has allocated as
-much as its limit leaves, MoonSharp walks over everything the script can reach,
-adds it up, and lets the script go on if that fits. A long-running script that
-only makes garbage is never stopped.
+**What counts.** Tables, strings, functions, coroutines and their stacks,
+userdata (56 bytes each, not the C# object behind it) and compiled code with its
+text, by their size on 64-bit .NET. The text of a chunk that does not compile is
+not kept. The lines of a source (`SourceCode.Lines`) count from the first time a
+debugger or the host reads them. These sizes are constants, so a script counts
+almost the same on every runtime. Compiled code counts 36 bytes per instruction
+and what the instructions refer to: about 350 bytes for `a = 1`, 3 KB for an
+average function. Memory that the script no longer refers to does not count.
+When a script has allocated as much as its limit leaves, MoonSharp walks over
+everything the script can reach, adds it up, and lets the script go on if that
+fits. A long-running script that only makes garbage is never stopped.
 
 **What it costs.** Without a limit, 2 to 4% more instructions for a new small
 table or a short `..`, 1 to 3% for a new function and for library functions that

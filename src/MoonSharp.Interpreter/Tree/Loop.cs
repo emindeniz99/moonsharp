@@ -7,8 +7,8 @@ namespace MoonSharp.Interpreter.Tree
 	internal class Loop : ILoop
 	{
 		public RuntimeScopeBlock Scope;
-		public List<Instruction> BreakJumps = new List<Instruction>();
-		List<Instruction> m_ContinueJumps;
+		public List<int> BreakJumps = new List<int>();
+		List<int> m_ContinueJumps;
 
 		public void CompileBreak(ByteCode bc)
 		{
@@ -22,7 +22,7 @@ namespace MoonSharp.Interpreter.Tree
 			bc.Emit_Clean(Scope, Scope.To + 1);
 
 			if (m_ContinueJumps == null)
-				m_ContinueJumps = new List<Instruction>();
+				m_ContinueJumps = new List<int>();
 
 			m_ContinueJumps.Add(bc.Emit_Jump(OpCode.Jump, -1));
 		}
@@ -34,8 +34,8 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			if (m_ContinueJumps != null)
 			{
-				foreach (Instruction i in m_ContinueJumps)
-					i.NumVal = bc.GetJumpPointForNextInstruction();
+				foreach (int i in m_ContinueJumps)
+					bc.SetNumVal(i, bc.GetJumpPointForNextInstruction());
 			}
 		}
 

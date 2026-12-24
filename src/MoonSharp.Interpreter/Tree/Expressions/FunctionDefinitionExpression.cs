@@ -18,7 +18,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		// a function with 50,000 upvalues.
 		Dictionary<string, int> m_ClosureIndex;
 		bool m_HasVarArgs = false;
-		Instruction m_ClosureInstruction = null;
 
 		bool m_UsesGlobalEnv;
 		SymbolRef m_Env;
@@ -219,13 +218,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				}
 			}
 
+			// The parser finds every variable, so Compile, which reads the list, comes later.
 			m_Closure.Add(symbol);
-
-			if (m_ClosureInstruction != null)
-			{
-				m_ClosureInstruction.SymbolList = m_Closure.ToArray();
-			}
-
 			return SymbolRef.Upvalue(symbol.i_Name, m_Closure.Count - 1);
 		}
 
@@ -240,10 +234,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			bc.PushSourceRef(m_Begin);
 
-			Instruction I = bc.Emit_Jump(OpCode.Jump, -1);
+			int jump = bc.Emit_Jump(OpCode.Jump, -1);
 
-			Instruction meta = bc.Emit_Meta(funcName, OpCodeMetadataType.FunctionEntrypoint);
-			int metaip = bc.GetJumpPointForLastInstruction();
+			int meta = bc.Emit_Meta(funcName, OpCodeMetadataType.FunctionEntrypoint);
 
 			bc.Emit_BeginFn(m_StackFrame);
 
@@ -270,8 +263,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			bc.LoopTracker.Loops.Pop();
 
-			I.NumVal = bc.GetJumpPointForNextInstruction();
-			meta.NumVal = bc.GetJumpPointForLastInstruction() - metaip;
+			bc.SetNumVal(jump, bc.GetJumpPointForNextInstruction());
+			bc.SetNumVal(meta, bc.GetJumpPointForLastInstruction() - meta);
 
 			bc.PopSourceRef();
 
@@ -286,10 +279,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					//.Select((s, idx) => s.CloneLocalAndSetFrame(m_ClosureFrames[idx]))
 					.ToArray();
 
-				m_ClosureInstruction = bc.Emit_Closure(symbs, bc.GetJumpPointForNextInstruction());
+				int closure = bc.Emit_Closure(symbs, bc.GetJumpPointForNextInstruction());
 				int ops = afterDecl();
 
-				m_ClosureInstruction.NumVal += 2 + ops;
+				bc.SetNumVal(closure, closure + 2 + ops);
 			}
 
 			return CompileBody(bc, friendlyName);

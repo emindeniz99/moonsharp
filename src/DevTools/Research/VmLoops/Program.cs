@@ -6,6 +6,9 @@ using MoonSharp.Interpreter;
 
 // ops time <ops.lua> <filter> <repetitions> <scale>   times every case
 // ops count <ops.lua> <filter> <scale>                under callgrind: one dump of counts per case
+// ops collect <ops.lua> <copies>                      a full collection while a Script holds that many loaded copies
+// ops load <ops.lua> <repetitions>                    the time to load the file from source and from bytecode
+// BALLAST=n: n more objects live in the heap (48 bytes each on IL2CPP), as the objects of a game do.
 static class Program
 {
 	struct TimeSpec { public long Seconds, Nanoseconds; }
@@ -16,8 +19,68 @@ static class Program
 
 	static readonly bool s_Mono = Type.GetType("Mono.Runtime") != null;
 
+	static object[] s_Ballast;
+
+	static double Now()
+	{
+		TimeSpec t;
+		clock_gettime(3, out t);
+		return t.Seconds + t.Nanoseconds * 1e-9;
+	}
+
+	static void Collect(string text, int copies)
+	{
+		Script script = new Script(CoreModules.Preset_Complete);
+		DynValue[] chunks = new DynValue[copies];
+
+		for (int i = 0; i < copies; i++)
+			chunks[i] = script.LoadString(text);
+
+		double best = double.MaxValue;
+
+		for (int i = 0; i < 40; i++)
+		{
+			double start = Now();
+			GC.Collect();
+			best = Math.Min(best, Now() - start);
+		}
+
+		Console.WriteLine("collection\t{0:F2} ms\t{1} KB live", best * 1e3, GC.GetTotalMemory(false) / 1024);
+		GC.KeepAlive(chunks);
+	}
+
+	static void Load(string text, int repetitions)
+	{
+		MemoryStream dump = new MemoryStream();
+		Script first = new Script(CoreModules.Preset_Complete);
+		first.Dump(first.LoadString(text), dump);
+		double source = double.MaxValue, bytecode = double.MaxValue;
+
+		for (int i = 0; i < repetitions; i++)
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			double start = Now();
+			script.LoadString(text);
+			source = Math.Min(source, Now() - start);
+
+			script = new Script(CoreModules.Preset_Complete);
+			dump.Position = 0;
+			start = Now();
+			script.LoadStream(dump);
+			bytecode = Math.Min(bytecode, Now() - start);
+		}
+
+		Console.WriteLine("source\t{0:F3} ms\nbytecode\t{1:F3} ms", source * 1e3, bytecode * 1e3);
+	}
+
 	static void Main(string[] args)
 	{
+		for (int i = int.Parse(Environment.GetEnvironmentVariable("BALLAST") ?? "0"); i > 0; i--)
+			s_Ballast = new object[] { s_Ballast, s_Ballast };
+
+		if (args[0] == "collect") { Collect(File.ReadAllText(args[1]), int.Parse(args[2])); return; }
+		if (args[0] == "load") { Load(File.ReadAllText(args[1]), int.Parse(args[2])); return; }
+
 		Script script = new Script(CoreModules.Preset_Complete);
 		Table arg = new Table(script);
 		script.Globals["arg"] = arg;
@@ -47,12 +110,7 @@ static class Program
 			arg[3] = args[4];
 
 			// The CPU time of this thread: other programs on the machine disturb it less than the wall clock.
-			((Table)script.Globals["os"])["clock"] = (Func<double>)(() =>
-			{
-				TimeSpec t;
-				clock_gettime(3, out t);
-				return t.Seconds + t.Nanoseconds * 1e-9;
-			});
+			((Table)script.Globals["os"])["clock"] = (Func<double>)Now;
 
 			script.Globals["WARM"] = (Action<Closure, double>)((f, n) =>
 			{

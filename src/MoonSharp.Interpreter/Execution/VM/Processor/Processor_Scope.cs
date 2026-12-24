@@ -4,7 +4,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 {
 	sealed partial class Processor
 	{
-		private void ClearBlockData(Instruction I, int basePointer)
+		private void ClearBlockData(ref CodeInstruction I, int basePointer)
 		{
 			int from = I.NumVal;
 			int to = I.NumVal2;
@@ -131,11 +131,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					ref CallStackItem stackframe = ref m_ExecutionStack.Peek(frameIndex);
 
-					if (stackframe.Debug_Symbols != null)
+					if (stackframe.Debug_Symbols > 0)
 					{
-						for (int i = stackframe.Debug_Symbols.Length - 1; i >= 0; i--)
+						SymbolRef[] symbols = m_RootChunk.SymbolLists[stackframe.Debug_Symbols - 1];
+
+						for (int i = symbols.Length - 1; i >= 0; i--)
 						{
-							var l = stackframe.Debug_Symbols[i];
+							var l = symbols[i];
 
 							if (l.i_Name == name && !m_ValueStack[stackframe.BasePointer + i].IsUndeclared)
 								return l;

@@ -175,6 +175,9 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal Tree.NameTable CompiledNames;
 
+		// The generator of math.random and math.randomseed. Null without the math module.
+		internal CoreLib.Xoshiro256 Random;
+
 		// The exception with which the host is stopping this script, while the C# __close functions of what it
 		// leaves run: a call into the script is refused then.
 		internal Exception Stopping;

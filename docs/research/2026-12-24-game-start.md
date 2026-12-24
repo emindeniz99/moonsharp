@@ -180,3 +180,42 @@ medians, in brackets the fastest [S]:
   by 5 and 3%: at the edge of the noise, not explained.
 - Source is still the largest cost, 2.5 to 2.8 times the time of bytecode and 1.5 times its heap (3.2 and 2 times before).
 - Ten chunks of 20 KB, the longest: source 10.5 to 5.7 ms, bytecode 4.6 and 4.8 (9 rounds, a noisy hour).
+
+## The first Script
+
+[C] From `7c7e5774`, Linux x64, .NET 8 and Mono 6.8, a process for each run, medians of 21 (NativeAOT) and 7 (Mono). Two thirds of the first
+`new Script` read the attributes of the 19 modules of the library and their 161 functions by reflection. Microseconds of one NativeAOT
+run by part, of 3,676:
+
+| | us |
+|---|---:|
+| Reflection over the modules | 2,420 |
+| The type of a file, for `io` | 458 |
+| `UserData` and the types it registers, for the random numbers of `math` | 381 |
+| Which platform is this | 163 |
+| The type of a prepared expression, for `dynamic` | 110 |
+| Everything else | 144 |
+
+What changed:
+
+- The functions of the library are a list in the code (`ModuleRegister_Library.cs`). A test compares it with the attributes. Modules of a
+  host are read by reflection as before.
+- The types of files and of prepared expressions are registered with the first object of them, and the standard files are made on first use.
+- The random numbers are a field of the `Script` and not a userdata in its registry, so a `Script` alone does not start `UserData`.
+
+| Microseconds, before -> after | NativeAOT | Mono |
+|---|---:|---:|
+| the first `new Script`, default modules | 3,879 -> 417 | 47,900 -> 24,800 |
+| the first `new Script`, hard sandbox | 2,577 -> 417 | 45,500 -> 23,100 |
+| the second one | 78 -> 42 | 181 -> 128 |
+| the first `RegisterType` by reflection after it | 1,635 -> 2,269 | 2,980 -> 20,590 |
+| KB allocated by the first, default modules | 2,039 -> 338 | |
+
+**The last row but one is the price:** what `UserData` needs once came with the first `Script` and comes with the first C# type now. A game
+that registers types saves 2.8 of 5.5 ms on NativeAOT and 5.5 of 50.8 ms on Mono, where most of the time is the JIT.
+
+The library is 6 KB larger (708,096 bytes).
+
+**Not measured: IL2CPP.** There one sort of all generic methods inside libil2cpp was 30 of the 50 million instructions of the first
+`Script` (see "Looked at and not recommended first"). Whether the first `Script` still needs it, or the first C# type or something else
+does, is open. Unity's platform has no `io` module, so that part gains nothing there.

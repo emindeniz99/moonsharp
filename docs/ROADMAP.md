@@ -388,7 +388,6 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - Source generator follow-ups ([source-generator.md](source-generator.md#follow-ups)): run it in the Unity matrix (needs the secrets); a typed call convention for generated members once the VM has one; a `link.xml` fragment for the members it binds by reflection; `void` delegate factories that discard the result without a `DynValue`.
 - Typed calls follow-ups (branch `feat/typed-calls`):
   - `Script.Call<TResult>` for a `DynValue` that may be a C# function or a table with `__call`; today the typed calls are on `Closure` only.
-  - Events with a number, an enum or a struct go through `Closure.ToDelegate`: 66 ns and no bytes for a raised `Action<int>`. Those with objects only (`EventHandler`, `Action<string>`) still have their own subscription list: 103 to 109 ns and 72 to 104 bytes. Moving them changes which one `remove` takes when a function was added twice with another between, and needs the instantiations on IL2CPP.
   - IL2CPP: the delegate factories and typed calls are proven on NativeAOT only; the Unity matrix will show whether IL2CPP needs the factories on 2022.3+ (full generic sharing).
 - The Teal vs TypeScriptToLua trial from the decisions table.
 - Debugger follow-ups ([debugging.md](debugging.md), "Limits"): source maps (upstream #244); parameters in the order they are declared; the frames below a coroutine in its call stack; watches that call functions and read members of C# objects.

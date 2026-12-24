@@ -12,7 +12,7 @@ file adds what an agent needs on top of it.
 |---|---|
 | Interpreter (`netstandard2.0` and `net45`) | `src/MoonSharp.Interpreter`: `Tree/` (parser and compiler), `Execution/` (bytecode and VM), `DataTypes/` (values, `Table`), `CoreLib/` (standard library), `Interop/` (CLR userdata), `ILLink.*.xml` (trimming) |
 | Unit tests | `src/MoonSharp.Interpreter.Tests` (`EndToEnd/`, `Units/`, `TestMore/`), Lua 5.2 differential cases in `Lua52Differential/` |
-| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityImporterCheck` (the `.lua` importer against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `HardwireCheck` (compiles and runs what Hardwire generates), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `DocSamples` (compiles and runs the samples of the documentation) |
+| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityImporterCheck` (the `.lua` importer against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `HardwireCheck` (compiles and runs what Hardwire generates), `HostCheck` (what `ScriptHost` and the worker do that only C# can ask), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `UnitySamplesCheck` (plays the samples of the Unity package, `src/Unity/Samples`, on the same stub), `DocSamples` (compiles and runs the samples of the documentation) |
 | Source generator | `src/MoonSharp.SourceGenerator` ([docs/source-generator.md](docs/source-generator.md)) |
 | Hardwire generator, REPL and CLI | `src/MoonSharp.Hardwire`, `src/MoonSharp` |
 | Debuggers | `src/MoonSharp.RemoteDebugger`, `src/MoonSharp.VsCodeDebugger`, `src/moonsharp-vscode-debug` (VS Code extension) |
@@ -21,7 +21,7 @@ file adds what an agent needs on top of it.
 | LuaCATS generator | `src/Tools/MoonSharp.LuaCats*`, `tools/luals` ([docs/luacats.md](docs/luacats.md)) |
 | Unity test bed, size probe, package | `src/Unity`, `tools/upm` (`check-package.sh` checks the staged package) |
 | Unity importer for `.lua` files (editor code of the package) | `src/MoonSharp.UnityImporter` ([README](README.md#lua-files-as-assets)) |
-| Benchmarks and other developer tools | `src/DevTools` ([Benchmarks README](src/DevTools/Benchmarks/README.md)) |
+| Benchmarks and other developer tools | `src/DevTools` ([Benchmarks README](src/DevTools/Benchmarks/README.md)); memory over 1,000,000 frames of a made-up game: `Soak` ([README](src/DevTools/Soak/README.md)) |
 | Size tracking | `tools/size` (ROADMAP, "Size tracking") |
 | Standing controls: planted faults that a test must notice | `tools/controls` ([README](tools/controls/README.md)) |
 | Plans, decisions, open work, "Needs the owner" | [docs/ROADMAP.md](docs/ROADMAP.md) |
@@ -183,6 +183,10 @@ LANG=tr_TR.UTF-8 timeout 600 dotnet $host test --host dotnet-tr-TR src/Hosting/f
 timeout 600 dotnet $host test --bytecode src/Hosting/fixtures
 ```
 
+`dotnet run -c Release --project src/TestRunners/HostCheck` checks what the corpus
+cannot ask: a `ScriptHost` whose scripts call back into it, and what a context
+keeps between calls.
+
 Pass one suite file, such as `src/Hosting/fixtures/logic.suite.json`, to run only
 that suite. Each run fails on a new, changed or fixed failure against
 `src/Hosting/fixtures/known-failures/`.
@@ -252,10 +256,25 @@ timeout 600 dotnet run -c Release --project src/TestRunners/CoreClrReloadCheck
 python3 src/TestRunners/PhoneCheck/check.py --mono
 ```
 
+**Samples of the Unity package** (changes to `src/Unity/Samples`, delegates, generated bindings or the limits), in
+`src/TestRunners/UnitySamplesCheck`; `-p:UnityEngineDir=FOLDER` with `dotnet build` compiles them against real
+`UnityEngine*.dll`. A new sample also needs its entry in `upm_samples_json` (`tools/upm/upm-common.sh`):
+
+```sh
+dotnet run -c Release
+```
+
 **Hardwire** (changes to `src/MoonSharp.Hardwire` or a `PrepareForWiring`), in `src/TestRunners/HardwireCheck`:
 
 ```sh
 dotnet run -c Release -p:Generate=true && dotnet run -c Release
+```
+
+**Source generator with another version of the library** (changes to `src/MoonSharp.SourceGenerator`, or to a public
+member that generated code calls):
+
+```sh
+dotnet run -c Release --project src/TestRunners/GeneratorCheck
 ```
 
 **Standing controls** (when you rewrite a test, move a check or add a fast path around one): plants known faults in a

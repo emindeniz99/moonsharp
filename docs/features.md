@@ -1,0 +1,47 @@
+# Features
+
+The list of the original project, brought up to date for this fork.
+
+* Lua 5.2, without weak tables and finalizers; the known differences are in [lua-differences.md](lua-differences.md)
+* Support for metalua style anonymous functions (lambda-style)
+* **Debugger** support via Debug Adapter Protocol e.g. Visual Studio Code ([docs/debugging.md](debugging.md))
+* Runs on .NET 4.5, .NET Platform (formerly Core), Mono, Xamarin and Unity
+* Runs on Ahead-of-time platforms like iOS
+* Runs on IL2CPP converted code
+* No external dependencies, implemented in as few targets as possible
+* Interop with CLR objects, with code generated at run time where the platform allows it, and at compile time by the [source generator](source-generator.md)
+* Interop with methods, extension methods, overloads, fields, properties and indexers supported
+* Support for the complete Lua standard library with very few exceptions (mostly located on the 'debug' module) and a few extensions (in the string library, mostly)
+* C# can wait for a script without blocking (`DoStringAsync` and others, in .NET, not in the Unity package); a script cannot wait for a C# `Task`
+* Supports dumping/loading bytecode for obfuscation and quicker parsing at runtime
+* An embedded JSON parser (with no dependencies) to convert between JSON and Lua tables
+* Opt-out of Lua standard library modules to sandbox what scripts can access
+* Script errors are exceptions; `DecoratedMessage` starts with `script:(3,5-9):`, or with Lua's `script:3:` when `script.Options.UseLuaErrorLocations` is true
+* Support for coroutines, including invocation of coroutines as C# iterators
+* REPL interpreter, plus classes to write your own
+* XML help for the API; http://www.moonsharp.org has the walkthroughs of the original
+
+## The shortest program
+
+```C#
+double MoonSharpFactorial()
+{
+	string script = @"    
+		-- defines a factorial function
+		function fact (n)
+			if (n == 0) then
+				return 1
+			else
+				return n*fact(n - 1)
+			end
+		end
+
+	return fact(5)";
+
+	DynValue res = Script.RunString(script);
+	return res.Number;
+}
+```
+
+The [getting started pages](http://www.moonsharp.org/getting_started.html) of the original go on from here. For how to get this
+fork into a project, see [README.md](../README.md).

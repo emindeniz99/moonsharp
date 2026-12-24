@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using MoonSharp.Interpreter.Interop;
+using MoonSharp.Interpreter.Interop.BasicDescriptors;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -304,6 +306,209 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			finally
 			{
 				UserData.UnregisterType<EventSender>();
+			}
+		}
+
+		// Gives count senders a handler and drops them: every second one without a remove.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		static void SubscribeAndDrop(Script s, int count)
+		{
+			DynValue visit = s.Globals.Get("visit");
+
+			for (int i = 0; i < count; i++)
+				s.Call(visit, new EventSender(), i % 2 == 0);
+		}
+
+		const string VisitSenders = "hits = 0 function h() hits = hits + 1 end " +
+			"function visit(sender, remove) sender.Fired.add(h) if remove then sender.Fired.remove(h) end end";
+
+		[Test]
+		public void Interop_Event_LiveSendersKeepTheirHandlersAmongManyDropped()
+		{
+			try
+			{
+				UserData.RegisterType<EventSender>();
+				Script s = new Script();
+				s.DoString(VisitSenders);
+				DynValue visit = s.Globals.Get("visit");
+				var live = new List<EventSender>();
+
+				for (int i = 0; i < 100; i++)
+				{
+					live.Add(new EventSender());
+					s.Call(visit, live[i], false);
+					SubscribeAndDrop(s, 50);
+
+					if (i % 10 == 0)
+						GC.Collect();
+				}
+
+				foreach (EventSender sender in live)
+					sender.Fire();
+
+				Assert.AreEqual(100, s.Globals.Get("hits").Number);
+
+				// add and remove still find what the senders have: a second add and one remove leave one handler.
+				foreach (EventSender sender in live)
+				{
+					s.Call(visit, sender, true);
+					sender.Fire();
+				}
+
+				Assert.AreEqual(200, s.Globals.Get("hits").Number);
+				s.DoString("function drop(sender) sender.Fired.remove(h) end");
+
+				foreach (EventSender sender in live)
+				{
+					s.Call(s.Globals.Get("drop"), sender);
+					sender.Fire();
+				}
+
+				Assert.AreEqual(200, s.Globals.Get("hits").Number);
+			}
+			finally
+			{
+				UserData.UnregisterType<EventSender>();
+			}
+		}
+
+		// One descriptor serves every Script, so its table is shared by threads that have a Script each.
+		[Test]
+		public void Interop_Event_ScriptsOnSeveralThreadsShareTheTable()
+		{
+			try
+			{
+				UserData.RegisterType<EventSender>();
+				var errors = new List<string>();
+				var threads = new List<System.Threading.Thread>();
+
+				for (int t = 0; t < 4; t++)
+				{
+					threads.Add(new System.Threading.Thread(() =>
+					{
+						try
+						{
+							Script s = new Script();
+							s.DoString(VisitSenders);
+							DynValue visit = s.Globals.Get("visit");
+
+							for (int i = 0; i < 5000; i++)
+							{
+								var sender = new EventSender();
+								s.Call(visit, sender, false);
+								sender.Fire();
+								s.Call(visit, sender, i % 2 == 0);
+							}
+
+							if (s.Globals.Get("hits").Number != 5000)
+								throw new InvalidOperationException(s.Globals.Get("hits").Number + " hits");
+						}
+						catch (Exception ex)
+						{
+							lock (errors)
+								errors.Add(ex.ToString());
+						}
+					}));
+				}
+
+				foreach (var thread in threads)
+					thread.Start();
+
+				foreach (var thread in threads)
+					thread.Join();
+
+				Assert.AreEqual("", string.Join("\n", errors.ToArray()));
+			}
+			finally
+			{
+				UserData.UnregisterType<EventSender>();
+			}
+		}
+
+		// The table behind the handlers was a ConditionalWeakTable. Mono's grows with every key it ever had, to
+		// 1.4 million slots, and every collection reads all of them.
+		[Test]
+		public void Interop_Event_DroppedSendersLeaveNoEntries()
+		{
+			try
+			{
+				var descriptor = (DispatchingUserDataDescriptor)UserData.RegisterType<EventSender>();
+				Script s = new Script();
+				s.DoString(VisitSenders);
+
+				for (int i = 0; i < 40; i++)
+				{
+					SubscribeAndDrop(s, 500);
+					GC.Collect();
+				}
+
+				object fired = descriptor.Members.Single(m => m.Key == "Fired").Value;
+				var table = (System.Collections.IDictionary)typeof(EventMemberDescriptor)
+					.GetField("m_Subscriptions", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(fired);
+				Assert.Less(table.Count, 2000, "entries after 20,000 senders, 10,000 of them without a remove");
+			}
+			finally
+			{
+				UserData.UnregisterType<EventSender>();
+			}
+		}
+
+		public class CharAndGrid
+		{
+			public char Field;
+			public DateTime[,] Grid = new DateTime[2, 2]; // int[,] is a userdata in other fixtures
+			public int[] Row = { 1, 2 };
+			public string C(char c) { return c + "=" + (int)c; }
+			public string Pick(char c) { return "char"; }
+			public string Pick(double d) { return "number"; }
+		}
+
+		// A number for a char was the first character of the number's text: 65 arrived as '6', -1 as '-'.
+		[Test]
+		public void Interop_ANumberIsNoChar()
+		{
+			UserData.RegisterType<CharAndGrid>();
+			Script s = new Script();
+			s.Globals["o"] = new CharAndGrid();
+
+			foreach (string call in new[] { "o:C(65)", "o:C(-1)", "o:C(0.5)", "(function() o.Field = 65 end)()" })
+			{
+				DynValue r = s.DoString("return pcall(function() return " + call + " end)");
+				Assert.AreEqual(false, r.Tuple[0].Boolean, call);
+				// The first call of a method finds no overload; a cached one fails in the conversion.
+				string message = r.Tuple[1].String;
+				Assert.IsTrue(message.Contains("cannot convert a number to a clr type System.Char")
+					|| message.Contains("function call doesn't match any overload"), call + ": " + message);
+			}
+
+			Assert.AreEqual("A=65", s.DoString("return o:C('A')").String);
+			Assert.AreEqual("A=65", s.DoString("return o:C(string.char(65))").String);
+			Assert.AreEqual("number", s.DoString("return o:Pick(65)").String);
+			Assert.AreEqual("char", s.DoString("return o:Pick('x')").String);
+			Assert.AreEqual("x", s.DoString("o.Field = 'x' return o.Field").String);
+		}
+
+		// Every array is an IList, but the indexer of one with two dimensions throws ArgumentException.
+		[Test]
+		public void Interop_AnArrayOfRankTwoIsAScriptError()
+		{
+			UserData.RegisterType<CharAndGrid>();
+			Script s = new Script();
+			s.Globals["o"] = new CharAndGrid();
+
+			// Where another fixture of the run left System.Array registered (the hardwired descriptors of the
+			// Mono runner), or automatic registration on, an array is a userdata and nothing is converted.
+			if (UserData.GetDescriptorForObject(new DateTime[1, 1]) == null
+				&& !UserData.RegistrationPolicy.AllowTypeAutoRegistration(typeof(DateTime[,])))
+			{
+				DynValue r = s.DoString("return pcall(function() return o.Grid end)");
+				Assert.AreEqual(false, r.Tuple[0].Boolean);
+				StringAssert.Contains("cannot convert clr type System.DateTime[,]", r.Tuple[1].String);
+
+				Assert.Throws<ScriptRuntimeException>(() => DynValue.FromObject(s, new DateTime[1, 1]));
+
+				Assert.AreEqual(2.0, s.DoString("return #o.Row").Number);
+				Assert.AreEqual(2.0, DynValue.FromObject(s, new[] { new[] { 1 }, new[] { 2 } }).Table.Length);
 			}
 		}
 

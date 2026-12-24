@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 
 namespace MoonSharp.Hosting.Cli
 {
@@ -13,7 +14,7 @@ namespace MoonSharp.Hosting.Cli
 	/// Each request is one line of JSON:
 	///   { "id": 1, "op": "load", "context": "c1", "module": "offers", "source": "..." }
 	///   { "id": 2, "op": "invoke", "context": "c1", "module": "offers", "function": "select", "args": [ ... ] }
-	///   { "id": 3, "op": "create", "context": "c2", "int64": true, "luau": true, "instructionLimit": 1000000, "timeLimitMs": 100,
+	///   { "id": 3, "op": "create", "context": "c2", "int64": true, "luau": true, "allowBytecode": true, "instructionLimit": 1000000, "timeLimitMs": 100,
 	///     "memoryLimit": 67108864 }
 	///   ops: create, load, invoke, run, validate, unload, dispose, version
 	/// A context is created on first use; "create" makes a new one (replacing any context of that name),
@@ -21,12 +22,15 @@ namespace MoonSharp.Hosting.Cli
 	/// and MemoryLimit).
 	/// Each response is one line: { "id": 1, "result": { ...ScriptHost envelope... } }
 	/// The worker answers requests in order. Run several workers for parallelism.
+	/// It ends when its input ends, also when a script runs on after that (Watch).
 	/// </summary>
 	public sealed class Worker
 	{
 		readonly TextReader m_In;
 		readonly TextWriter m_Out;
 		readonly Dictionary<string, ScriptHost> m_Contexts = new Dictionary<string, ScriptHost>();
+		readonly Queue<string> m_Ahead = new Queue<string>(); // what Watch has read; under the lock of m_In, as every read
+		volatile int m_Step; // odd while a request is handled
 
 		public Worker(TextReader input, TextWriter output)
 		{
@@ -36,19 +40,65 @@ namespace MoonSharp.Hosting.Cli
 
 		public int Serve()
 		{
+			new Thread(Watch) { IsBackground = true }.Start();
 			string line;
 
-			while ((line = m_In.ReadLine()) != null)
+			while ((line = NextLine()) != null)
 			{
 				if (line.Length == 0)
 					continue;
 
-				m_Out.Write(Handle(line));
+				m_Step++;
+				string reply = Handle(line);
+				m_Step++;
+				m_Out.Write(reply);
 				m_Out.Write('\n');
 				m_Out.Flush();
 			}
 
 			return 0;
+		}
+
+		string NextLine()
+		{
+			lock (m_In)
+				return m_Ahead.Count > 0 ? m_Ahead.Dequeue() : m_In.ReadLine();
+		}
+
+		// A killed JVM closes the input, which Serve sees after the call that runs; an endless script used a processor
+		// for ever. So while one call runs, this thread reads on. A call that goes on for 5 s after the end of the input
+		// ends the process. Serve reads for itself otherwise: handing every line to another thread costs time.
+		void Watch()
+		{
+			bool ended = false;
+			int last = 0;
+
+			while (true)
+			{
+				Thread.Sleep(5000);
+				int step = m_Step;
+
+				if (step % 2 == 0)
+					continue;
+
+				if (ended && step == last)
+				{
+					Console.Error.WriteLine("the input ended, and a call did not end in the 5 seconds after that");
+					Environment.Exit(1);
+				}
+
+				last = step;
+
+				lock (m_In)
+				{
+					while (!ended && m_Step == step)
+					{
+						string line = m_In.ReadLine();
+						ended = line == null;
+						m_Ahead.Enqueue(line);
+					}
+				}
+			}
 		}
 
 		public string Handle(string line)
@@ -95,6 +145,11 @@ namespace MoonSharp.Hosting.Cli
 				int start = (int)reader.TokenStartIndex;
 				bool isNull = reader.TokenType == JsonTokenType.Null;
 				reader.Skip();
+
+				// Two programs that read the same line must not see two requests in it.
+				if (fields.ContainsKey(name))
+					throw new InvalidDataException("the field '" + name + "' is there twice");
+
 				fields[name] = isNull ? null : Encoding.UTF8.GetString(utf8, start, (int)reader.BytesConsumed - start);
 			}
 
@@ -128,7 +183,7 @@ namespace MoonSharp.Hosting.Cli
 		static readonly Dictionary<string, string[]> s_Fields = new Dictionary<string, string[]>
 		{
 			["version"] = Array.Empty<string>(),
-			["create"] = new[] { "int64", "luau", "instructionLimit", "timeLimitMs", "memoryLimit" },
+			["create"] = new[] { "int64", "luau", "allowBytecode", "instructionLimit", "timeLimitMs", "memoryLimit" },
 			["dispose"] = Array.Empty<string>(),
 			["unload"] = new[] { "module" },
 			["load"] = new[] { "module", "source" },
@@ -165,7 +220,7 @@ namespace MoonSharp.Hosting.Cli
 				case "version":
 					return Ok("\"" + ScriptHost.EngineVersion + "\"");
 				case "create":
-					var host = ScriptHost.Create(Flag(r, "int64"), Flag(r, "luau"));
+					var host = ScriptHost.Create(Flag(r, "int64"), Flag(r, "luau"), Flag(r, "allowBytecode"));
 					host.InstructionLimit = Integer(r, "instructionLimit");
 					host.TimeLimitMs = checked((int)Integer(r, "timeLimitMs"));
 					host.MemoryLimit = Integer(r, "memoryLimit");

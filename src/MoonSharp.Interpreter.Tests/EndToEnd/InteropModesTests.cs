@@ -285,6 +285,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public static explicit operator TwinB(TwinA a) { return new TwinB(); }
 		}
 
+		[MoonSharpUserData]
+		public class Widened
+		{
+			public long Field;
+			public long Property { get; set; }
+			public string Long(long x) { return "long " + x; }
+			public string Double(double x) { return "double " + x; }
+			public string Enum(Fruit x) { return "enum " + x; }
+			public string Nullable(long? x) { return "nullable " + x; }
+			public string Array(long[] x) { return "array " + x[0]; }
+			public string Short(short x) { return "short " + x; }
+		}
+
 		public class Signals
 		{
 			public event Action None;
@@ -781,6 +794,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Check(typeof(TwinA), new[] { typeof(TwinB) },
 				"T.__new() + TwinB.__new()", "A",
 				"T.__new() - TwinB.__new()", "-");
+		}
+
+		[Test]
+		public void InteropModes_AConverterMayGiveATypeThatWidens()
+		{
+			// Reflection widens the int, or char, or base type of the enum; compiled and generated code cast it.
+			CustomConvertersCollection converters = Script.GlobalOptions.CustomConverters;
+
+			try
+			{
+				converters.SetScriptToClrCustomConversion(DataType.Number, typeof(long), v => (int)v.Number + 1);
+				converters.SetScriptToClrCustomConversion(DataType.Number, typeof(double), v => 'b');
+				converters.SetScriptToClrCustomConversion(DataType.Number, typeof(Fruit), v => (byte)v.Number);
+				converters.SetScriptToClrCustomConversion(DataType.Number, typeof(long?), v => (int)v.Number + 2);
+				converters.SetScriptToClrCustomConversion(DataType.Number, typeof(short), v => (short)v.Number);
+
+				Check(typeof(Widened), new[] { typeof(Fruit) },
+					"o:Long(1)", "long 2",
+					"o:Double(1)", "double 98",
+					"o:Enum(5)", "enum Plum",
+					"o:Array({1})", "array 2",
+					"o:Short(1)", "short 1",
+					"(function() o.Field = 1 o.Property = 2 return o.Field, o.Property end)()", "2 3");
+
+				// Reflection itself refuses an int for a long?; it gets a long now.
+				Check(typeof(Widened), new Type[0], "o:Nullable(1)", "nullable 3");
+			}
+			finally
+			{
+				foreach (Type t in new[] { typeof(long), typeof(double), typeof(Fruit), typeof(long?), typeof(short) })
+					converters.SetScriptToClrCustomConversion(DataType.Number, t, null);
+			}
 		}
 
 		static Script SignalsScript(Signals signals)

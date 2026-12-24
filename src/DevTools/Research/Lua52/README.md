@@ -100,7 +100,6 @@ It leaves out these known differences:
 
 - text mode reads UTF-8 and `"\r\n"` as one line end, so contents with `"\r"` or bytes above 127 are read in binary mode;
 - Lua 5.2 cuts a line at a NUL, so a case has NULs or reads lines;
-- `"a+"` starts to read at the end of the file, glibc at the start: a `seek` follows the opening;
 - C wants a `seek` between a read and a write, so there is one;
 - `"*n"` does not read `inf` and `nan`;
 - `os.execute` runs nothing on Linux and macOS, nor on .NET Core anywhere: `os.execute()` is true and

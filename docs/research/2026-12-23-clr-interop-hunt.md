@@ -134,10 +134,10 @@ converters, operators on two types, and exceptions from members. What was found 
 
 Left as they are, with the owner to decide where it matters:
 
-11. **`new StandardUserDataDescriptor(type, mode)` as the first use of MoonSharp fails** with a `NullReferenceException`
-    when the type has public nested types: `UserData` sets the registration policy, and nothing has touched it yet.
-12. **A custom converter that gives another numeric type than the one asked for** (an `int` for a `long`) works under
-    `Reflection`, which widens it, and is an `InvalidCastException` in compiled and generated calls.
+11. Fixed since: `new StandardUserDataDescriptor(type, mode)` as the first use of MoonSharp threw a `NullReferenceException`
+    when the type has public nested types.
+12. Fixed since: a custom converter that gives another numeric type than the one asked for (an `int` for a `long`) worked
+    under `Reflection`, which widens it, and was an `InvalidCastException` in compiled and generated calls.
 13. **Hardwire writes an operator that both operand types declare**, which C# refuses.
 14. **A member with a function pointer** (`delegate*`) still stops the registration of its type under `Preoptimized`.
 15. **`F()` wins over `F(int)` when a script passes too many arguments.** With both, `o:F(1, 2)` calls `F()` and drops the

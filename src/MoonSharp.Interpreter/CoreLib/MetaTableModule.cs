@@ -90,6 +90,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue table = args.AsType(0, "rawget", DataType.Table);
 			CheckAny(args, 1, "rawget");
 			DynValue index = args[1];
+			executionContext.KeyWork(index);
 
 			return table.Table.Get(index);
 		}
@@ -113,6 +114,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (index.Type == DataType.Number && double.IsNaN(index.Number))
 				throw ScriptRuntimeException.TableIndexIsNaN().WithoutLuaPosition();
 
+			executionContext.KeyWork(index);
 			table.Table.Set(index, args[2]);
 
 			return table;

@@ -1,0 +1,10 @@
+---- interp-num-single
+local pad = ("x"):rep(40) head = nil local n = 0 print(pcall(function() while true do n = n + 1 head = `{n + 0.123456789012}` .. "" == "" or {`{n + 0.123456789012}`, `{n + 1.123456789012}`, `{n + 2.123456789012}`, `{n + 3.123456789012}`, `{n + 4.123456789012}`, `{n + 5.123456789012}`, `{n + 6.123456789012}`, `{n + 7.123456789012}`, head} end end)) print(n)
+---- tostring-num
+head = nil local n = 0 print(pcall(function() while true do n = n + 1 head = {tostring(n + 0.123456789012), tostring(n + 1.123456789012), tostring(n + 2.123456789012), tostring(n + 3.123456789012), tostring(n + 4.123456789012), tostring(n + 5.123456789012), tostring(n + 6.123456789012), tostring(n + 7.123456789012), head} end end)) print(n)
+---- interp-table
+head = nil local n = 0 local u = {} print(pcall(function() while true do n = n + 1 head = {`{u}`, `{u}`, `{u}`, `{u}`, `{u}`, `{u}`, `{u}`, `{u}`, head} end end)) print(n)
+---- tostring-table
+head = nil local n = 0 local u = {} print(pcall(function() while true do n = n + 1 head = {tostring(u), tostring(u), tostring(u), tostring(u), tostring(u), tostring(u), tostring(u), tostring(u), head} end end)) print(n)
+---- concat-num
+head = nil local n = 0 print(pcall(function() while true do n = n + 1 local v = n + 0.123456789012 head = {v .. "", v .. "", v .. "", v .. "", v .. "", v .. "", v .. "", v .. "", head} end end)) print(n)

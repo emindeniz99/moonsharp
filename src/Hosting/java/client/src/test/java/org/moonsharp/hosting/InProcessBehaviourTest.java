@@ -105,6 +105,20 @@ abstract class InProcessBehaviourTest {
         assertTrue(r.error().message().contains("not loaded"), r.error().message());
     }
 
+    // The library makes no context from what it cannot read: a negative limit would be no limit, and an option
+    // bit that it does not know an option that is not set.
+    @Test
+    void aNegativeLimitOrAnUnknownOptionMakesNoContext() {
+        assertEquals(0, NativeBridge.contextCreate(0, -1, 0, 0));
+        assertEquals(0, NativeBridge.contextCreate(0, 0, -1, 0));
+        assertEquals(0, NativeBridge.contextCreate(0, 0, 0, -1));
+        assertEquals(0, NativeBridge.contextCreate(8, 0, 0, 0));
+        assertEquals(0, NativeBridge.contextCreate(-1, 0, 0, 0));
+        long id = NativeBridge.contextCreate(NativeBridge.CONTEXT_INT64 | NativeBridge.CONTEXT_LUAU | NativeBridge.CONTEXT_ALLOW_BYTECODE, 1, 1, 1);
+        assertTrue(id != 0);
+        assertTrue(NativeBridge.contextDispose(id));
+    }
+
     // Luau's syntax is a choice of the context, for validate too; without a context it is Lua 5.2.
     @Test
     void luauSyntaxIsAChoiceOfTheContext() {

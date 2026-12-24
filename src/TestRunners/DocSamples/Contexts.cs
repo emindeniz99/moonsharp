@@ -9,6 +9,7 @@ namespace DocSamples
 		public string With; // an earlier sample that this one goes on from
 		public string WithText; // an earlier sample that this one gets as the string "text"
 		public string Output; // text that it must print
+		public string Warning; // text of the only warning that the source generator must give
 		public string Skip; // the reason why it is not run
 		public bool Luau; // Lua: ScriptOptions.LuauFeatures
 		public bool Unchecked; // Lua: the comments do not name what it prints
@@ -19,23 +20,69 @@ namespace DocSamples
 	{
 		public static readonly Dictionary<string, Context> All = new Dictionary<string, Context>
 		{
-			["README.md csharp 1"] = new Context { Output = "Ann\t6\n1\n" },
-			["README.md csharp 2"] = new Context
+			["README.md csharp 2"] = new Context { Output = "Ann\t6\n1\n" },
+			["README.md lua 1"] = new Context { Before = "player = { Gold = 0 } ", Unchecked = true, Output = "gold: 5" },
+			["README.md csharp 1"] = new Context
 			{
 				Types = "namespace UnityEngine { public class MonoBehaviour { } public static class Debug { public static void LogError(object m, object o) { System.Console.WriteLine(m); } } }",
 				Before = "Script.DefaultOptions.ScriptLoader = new MoonSharp.Interpreter.Loaders.FileSystemScriptLoader(); Script.DefaultOptions.DebugPrint = Console.WriteLine;",
 				After = "typeof(Main).GetMethod(\"Start\", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(new Main(), null);",
-				Files = { ["main.lua"] = "print('hello')" },
-				Output = "hello",
+				Files = { ["main.lua"] = "player.Gold = player.Gold + 5 print('gold: ' .. player.Gold)" },
+				Output = "gold: 5",
 			},
-			["README.md csharp 3"] = new Context
+			["unity-setup.md csharp 1"] = new Context
 			{
 				// As in Unity, where the loader finds a module by its name.
 				Before = "Script.DefaultOptions.ScriptLoader = new MoonSharp.Interpreter.Loaders.FileSystemScriptLoader { ModulePaths = new[] { \"?.lua\" } };",
 				Files = { ["main.lua"] = "print(require 'util')", ["util.lua"] = "return 'from util'" },
 				Output = "from util",
 			},
-			["README.md csharp 4"] = new Context { After = "Console.WriteLine(MoonSharpFactorial());", Output = "120" },
+			// The build step on a stub of the editor, and what it wrote through the loader that a player has.
+			["game-start.md csharp 1"] = new Context
+			{
+				Types = "namespace UnityEngine { public static class Debug { public static void LogError(object m) { System.Console.WriteLine(m); } } }"
+					+ "namespace UnityEditor { public class AssetPostprocessor { } public static class AssetDatabase { public static void Refresh() { } } }"
+					+ "namespace UnityEditor.Build { public interface IPreprocessBuildWithReport { int callbackOrder { get; } void OnPreprocessBuild(Reporting.BuildReport report); }"
+					+ " public class BuildFailedException : System.Exception { public BuildFailedException(string m) : base(m) { } } }"
+					+ "namespace UnityEditor.Build.Reporting { public class BuildReport { } }",
+				After = "new CompileLua().OnPreprocessBuild(null); var made = new Dictionary<string, string>();"
+					+ "foreach (string f in Directory.GetFiles(\"Assets/Resources/MoonSharp/Scripts\")) made[Path.GetFileNameWithoutExtension(f)] = File.ReadAllText(f);"
+					+ "Script.DefaultOptions.DebugPrint = Console.WriteLine;"
+					+ "var script = new Script(); script.Options.ScriptLoader = new MoonSharp.Interpreter.Loaders.UnityAssetsScriptLoader(made);"
+					+ "try { script.DoFile(\"main.lua\"); } catch (InterpreterException e) { Console.WriteLine(e.DecoratedMessage); }"
+					+ "File.WriteAllText(\"Assets/Lua/main.lua\", \"x =\"); try { new CompileLua().OnPreprocessBuild(null); } catch (UnityEditor.Build.BuildFailedException e) { Console.WriteLine(e.Message); }",
+				Files = { ["Assets/Lua/main.lua"] = "print(require 'util')\nlocal t\nt.x = 1", ["Assets/Lua/util.lua"] = "return 'from util'" },
+				Output = "from util\nmain.lua:(3,0-7): attempt to index local 't' (a nil value)\nmain.lua:(1,3): unexpected symbol",
+			},
+			["game-start.md csharp 2"] = new Context
+			{
+				Types = "public class TextAsset { public string text = \"print('loaded')\"; } public static class Resources { public static T Load<T>(string path) where T : new() { return new T(); } }",
+				Usings = "using System.Threading.Tasks;",
+				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;",
+				Output = "loaded",
+			},
+			["features.md csharp 1"] = new Context { After = "Console.WriteLine(MoonSharpFactorial());", Output = "120" },
+			["frame-garbage.md lua 1"] = new Context
+			{
+				Before = "local at = setmetatable({ Length = 1 }, { __sub = function(a, b) return a end }) local near, player = 0, { Position = at }"
+					+ " local enemy = { Position = at, DistanceTo = function() return 1 end } ",
+				After = " print(near)", Unchecked = true, Output = "2",
+			},
+			["frame-garbage.md lua 2"] = new Context
+			{
+				After = " start(function() wait(0.5) print('half') wait(1) print('done') error('oops', 0) end) for i = 1, 20 do update_coroutines(0.1) end print(#running, #wake)",
+				Unchecked = true, Output = "half\ndone\noops\n0\t0",
+			},
+			["frame-garbage.md lua 3"] = new Context
+			{
+				After = " shoot(1, 2) shoot(3, 4) update_bullets(0.5) update_bullets(0.6) print(#bullets, #free) shoot(5, 6) print(#bullets, #free, bullets[1].x)",
+				Unchecked = true, Output = "0\t2\n1\t1\t5",
+			},
+			["frame-garbage.md csharp 1"] = new Context
+			{
+				After = "var script = new Script(); script.Options.DebugPrint = Console.WriteLine; script.DoString(\"function update(dt) print(dt) end\"); var game = new Game(); game.Start(script); game.Update(0.5f);",
+				Output = "0.5",
+			},
 			["MIGRATING.md lua 1"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
 			["MIGRATING.md lua 2"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
 			["MIGRATING.md lua 3"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
@@ -46,6 +93,13 @@ namespace DocSamples
 			["MIGRATING.md csharp 1"] = new Context { Before = "var script = new Script();", After = "Console.WriteLine(a);", Output = "13.5" },
 			["MIGRATING.md csharp 2"] = new Context { Before = "var script = new Script();", After = "Console.WriteLine(script.DoString(\"return add(2, 3)\"));", Output = "5" },
 			["MIGRATING.md csharp 3"] = new Context { Before = "var script = new Script();", After = "Console.WriteLine(script.DoString(\"return add(2, 3)\"));", Output = "5" },
+			["MIGRATING.md csharp 4"] = new Context
+			{
+				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine; var script = new Script(); string textFromAPlayer = \"print('source')\";"
+					+ "var dump = new MemoryStream(); script.Dump(script.LoadString(\"print('dump')\"), dump); byte[] myOwnDump = dump.ToArray();",
+				After = "try { script.DoString(\"MoonSharp_dump_b64::\" + Convert.ToBase64String(myOwnDump)); } catch (SyntaxErrorException e) { Console.WriteLine(e.Message); }",
+				Output = "source\ndump\nattempt to load a binary chunk (mode is 't')",
+			},
 			["MIGRATING.md lua 12"] = new Context { Before = "local _, m = pcall(function() return nil .. x.y end) ", After = "print('found') end", Unchecked = true },
 			["MIGRATING.md lua 14"] = new Context { Unchecked = true, Output = "50\t76\t86" },
 			["MIGRATING.md lua 15"] = new Context { Unchecked = true },
@@ -93,7 +147,12 @@ namespace DocSamples
 			},
 			["luacats.md lua 1"] = new Context { Unchecked = true },
 			["luacats.md lua 2"] = new Context { Unchecked = true },
-			["source-generator.md csharp 1"] = new Context { Types = "public struct Vector2 { }" },
+			["source-generator.md csharp 1"] = new Context
+			{
+				// One warning for a struct of another assembly, not one for each member that is written.
+				Usings = "using Vector2 = System.Numerics.Vector2;",
+				Warning = "Scripts can use all of System.Numerics.Vector2, but these members only through reflection, which is slower on IL2CPP: ",
+			},
 			["source-generator.md csharp 2"] = new Context
 			{
 				Types = "[MoonSharpUserData] public class Player { public int Twice(int n) { return 2 * n; } }",

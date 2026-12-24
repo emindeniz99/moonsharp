@@ -295,10 +295,17 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 			if (state != null)
 			{
-				meter.Bytes += 56; // the state and the delegate
 				meter.Add(state.Src);
 				meter.Add(state.Pat);
 			}
+		}
+
+		/// <summary>
+		/// The state and the delegate of an iterator of gmatch, or 0 for another function.
+		/// </summary>
+		internal static long IteratorBytes(CallbackFunction callback)
+		{
+			return callback != null && callback.ClrCallback.Target is GMatchState ? 56 : 0;
 		}
 
 		internal static DynValue GSub(ScriptExecutionContext executionContext, CallbackArguments args)

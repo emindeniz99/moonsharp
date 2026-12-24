@@ -9,6 +9,7 @@ CORE_SRC_DIR="$REPO_ROOT/src/MoonSharp.Interpreter"
 CORE_OUT_DIR="$REPO_ROOT/.upm-staging/org.moonsharp.moonsharp"
 
 IMPORTER_SRC_DIR="$REPO_ROOT/src/MoonSharp.UnityImporter"
+SAMPLES_SRC_DIR="$REPO_ROOT/src/Unity/Samples"
 
 DEBUG_SRC_DIR="$REPO_ROOT/src/MoonSharp.VsCodeDebugger"
 DEBUG_OUT_DIR="$REPO_ROOT/.upm-staging/org.moonsharp.debugger.vscode"
@@ -19,6 +20,7 @@ stage_core_package() {
 
   upm_rsync_filtered "$CORE_SRC_DIR" "$CORE_OUT_DIR/Runtime"
   upm_rsync_filtered "$IMPORTER_SRC_DIR" "$CORE_OUT_DIR/Editor"
+  upm_rsync_filtered "$SAMPLES_SRC_DIR" "$CORE_OUT_DIR/Samples~"
 
   # The trimming descriptor embedded in the .NET assembly doubles as Unity's link.xml, so
   # IL2CPP stripping keeps the reflection-registered standard library (one file, no drift).
@@ -34,7 +36,8 @@ stage_core_package() {
   "author": {
     "name": "MoonSharp Contributors"
   },
-  "license": "BSD-3-Clause"
+  "license": "BSD-3-Clause",
+  "samples": $(upm_samples_json)
 }
 JSON
 
@@ -60,12 +63,15 @@ JSON
   cat > "$CORE_OUT_DIR/README.md" <<README
 # MoonSharp Unity Package
 
-Install options:
+To install, put this folder into \`Packages\` of your project as \`Packages/org.moonsharp.moonsharp\`. Unity finds it there by itself.
+As a tarball ("Add package from tarball...") it works up to Unity 6.6: it has no signature, and Unity 6.7 blocks such
+tarballs by default.
 
-1. A copy of this folder in the project, in \`Packages/manifest.json\` with a path relative to \`Packages\`:
-   \`"org.moonsharp.moonsharp": "file:../LocalPackages/org.moonsharp.moonsharp"\`
-2. Tarball via Unity Package Manager:
-   Use "Add package from tarball..." and select a release \`.tgz\` asset.
+In IL2CPP players, bind your types with generated code: put \`[MoonSharpUserData]\` on them and call
+\`MoonSharp.Generated.GeneratedUserData.RegisterAll()\` once at the start. That is about three times faster than
+\`UserData.RegisterType<T>()\` alone, up to six.
+
+Three samples, in Window > Package Manager > MoonSharp > Samples: a first script, game rules in Lua, scripts from players.
 README
 
   generate_unity_metas_recursive "$CORE_OUT_DIR" "org.moonsharp.moonsharp"
@@ -122,12 +128,10 @@ JSON
   cat > "$DEBUG_OUT_DIR/README.md" <<README
 # MoonSharp VSCode Debugger Unity Package
 
-Install options:
-
-1. A copy of this folder in the project, in \`Packages/manifest.json\` with a path relative to \`Packages\`:
-   \`"org.moonsharp.debugger.vscode": "file:../LocalPackages/org.moonsharp.debugger.vscode"\`
-2. Tarball via Unity Package Manager:
-   Use "Add package from tarball..." and select a release \`.tgz\` asset.
+To install, put this folder into \`Packages\` of your project as \`Packages/org.moonsharp.debugger.vscode\`. Unity finds it there by itself. It needs
+\`org.moonsharp.moonsharp\` next to it.
+As a tarball ("Add package from tarball...") it works up to Unity 6.6: it has no signature, and Unity 6.7 blocks such
+tarballs by default.
 README
 
   generate_unity_metas_recursive "$DEBUG_OUT_DIR" "org.moonsharp.debugger.vscode"

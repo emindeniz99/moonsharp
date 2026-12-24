@@ -105,5 +105,80 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("ran in the owner", f.Function.Call().String, "a closure calls its own script");
 			Assert.AreEqual(0.0, other.Globals.Get("ran").Number);
 		}
+
+		// A coroutine runs on the stacks of the Script that made it. One handed to another Script was resumed
+		// there: its function ran inside the other script's call, and its errors and yields went through both.
+		[Test]
+		public void ForeignCoroutine_IsRefusedWhereAScriptResumesIt()
+		{
+			Script owner = new Script(CoreModules.Preset_Complete);
+			owner.DoString(@"
+				ran = 0
+				co = coroutine.create(function() ran = ran + 1 coroutine.yield('from the owner') ran = ran + 1 end)
+				wrapped = coroutine.wrap(function() ran = ran + 1 coroutine.yield('from the owner') ran = ran + 1 end)");
+
+			Script other = new Script(CoreModules.Preset_Complete);
+			// A table of the other script refuses the values; a C# function returns what it likes.
+			DynValue co = owner.Globals.Get("co"), wrapped = owner.Globals.Get("wrapped");
+			other.Globals["getco"] = (Func<DynValue>)(() => co);
+			other.Globals["getwrapped"] = (Func<DynValue>)(() => wrapped);
+
+			DynValue r = other.DoString(@"
+				local co, wrapped = getco(), getwrapped()
+				local ok1, m1 = coroutine.resume(co)
+				local ok2, m2 = pcall(wrapped)
+				return ok1, m1, ok2, m2, coroutine.status(co)");
+
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("attempt to resume a coroutine owned by another script", r.Tuple[1].String);
+			Assert.AreEqual(false, r.Tuple[2].Boolean);
+			StringAssert.Contains("attempt to resume a coroutine owned by another script", r.Tuple[3].String);
+			Assert.AreEqual("suspended", r.Tuple[4].String);
+			Assert.AreEqual(0.0, owner.Globals.Get("ran").Number);
+
+			// Its own script and the host resume it as before.
+			Assert.AreEqual("from the owner", owner.DoString("return select(2, coroutine.resume(co))").String);
+			Assert.AreEqual("from the owner", owner.DoString("return wrapped()").String);
+			owner.Globals.Get("co").Coroutine.Resume();
+			Assert.AreEqual(3.0, owner.Globals.Get("ran").Number);
+		}
+
+		// debug.setupvalue and debug.upvaluejoin change a function. One of another Script got a value of this
+		// script as its upvalue, or shared an upvalue with a function here.
+		[Test]
+		public void ForeignFunction_UpvaluesAreNotChangedByAnotherScript()
+		{
+			Script owner = new Script(CoreModules.Preset_Complete);
+			owner.DoString("local secret = 'of the owner' function get() return secret end");
+
+			Script other = new Script(CoreModules.Preset_Complete);
+			DynValue get = owner.Globals.Get("get");
+			other.Globals["foreign"] = (Func<DynValue>)(() => get);
+
+			DynValue r = other.DoString(@"
+				local f = foreign()
+				local mine = {}
+				local function own() return mine end
+				local ok1, m1 = pcall(debug.setupvalue, f, 1, mine)
+				local ok2, m2 = pcall(debug.upvaluejoin, f, 1, own, 1)
+				local ok3, m3 = pcall(debug.upvaluejoin, own, 1, f, 1)
+				-- its own functions as before
+				local n = 1
+				while debug.getupvalue(own, n) ~= 'mine' do n = n + 1 end
+				local name = debug.setupvalue(own, n, 'changed')
+				return ok1, m1, ok2, m2, ok3, m3, name, own()");
+
+			const string Refused = "attempt to change an upvalue of a function owned by another script";
+
+			for (int i = 0; i < 6; i += 2)
+			{
+				Assert.AreEqual(false, r.Tuple[i].Boolean, "call " + (i / 2 + 1));
+				StringAssert.Contains(Refused, r.Tuple[i + 1].String);
+			}
+
+			Assert.AreEqual("mine", r.Tuple[6].String);
+			Assert.AreEqual("changed", r.Tuple[7].String);
+			Assert.AreEqual("of the owner", owner.Call(get).String);
+		}
 	}
 }

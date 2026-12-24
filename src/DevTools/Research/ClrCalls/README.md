@@ -29,6 +29,14 @@ dotnet $WORK/old/core/calls.dll time calls.lua LazyOptimized "" 5 1         # na
 mono $WORK/old/mono/calls.exe time calls.lua Reflection prop_ 5 1           # the bytes are 0 on Mono
 ```
 
+On Unity's IL2CPP, with [UnityLocal](../UnityLocal/README.md). It takes a program of one file:
+
+```sh
+cd src/DevTools/Research/ClrCalls
+{ grep -h ^using Types.cs Program.cs | sort -u; grep -h "^\[assembly" Types.cs; grep -hv "^using\|^\[assembly" Types.cs Program.cs; } > $WORK/main.cs
+../UnityLocal/unity-il2cpp.sh DATA $WORK/il $WORK/main.cs time $PWD/calls.lua Generated "" 5 1
+```
+
 `count.sh` needs gcc, valgrind and its headers. Use it for Mono. Under valgrind the JIT of .NET 8.0.33 starts the
 optimized code of a method, fails at a call instruction and falls back to `MinOpts`: 565 of 997 methods here
 (`DOTNET_JitStdOutFile=<file> DOTNET_JitDisasmSummary=1` lists them). An `Action()` counted 3,509 instructions that way and
@@ -47,8 +55,7 @@ src/DevTools/Research/ClrCalls/steps.sh old core Reflection host_             # 
 python3 src/DevTools/Research/ClrCalls/steps.py $WORK/steps/old-core-1234 host_action1 20   # parts of 20 and more
 ```
 
-For IL2CPP join `Types.cs` and `Program.cs` into one file (the `using` lines and the assembly attribute first), build it with
-[UnityLocal](../UnityLocal/README.md)'s `unity-il2cpp.sh`, and copy its `build` folder to `$WORK/<name>/il2cpp`:
+For IL2CPP build `main.cs` as above and copy its `build` folder to `$WORK/<name>/il2cpp`:
 
 ```sh
 src/DevTools/Research/ClrCalls/steps.sh old il2cpp Generated host_

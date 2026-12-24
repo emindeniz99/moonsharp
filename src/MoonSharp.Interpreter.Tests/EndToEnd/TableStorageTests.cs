@@ -241,6 +241,34 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void AKeyThatIsGoneHasNoNextKey()
+		{
+			// Its place is still there: a hole in the ordered prefix, or a place in the run after a field. A loop that
+			// went on from it would hide that its key is no longer valid.
+			foreach (string code in new[] { "return { 1, 2, 3, 4, 5 }", "return { x = 1, 1, 2, 3, 4, 5 }" })
+			{
+				Table t = new Script().DoString(code).Table;
+				Assert.IsTrue(t.Remove(3));
+				Assert.IsNull(t.NextKey(DynValue.NewNumber(3)), code);
+				Assert.AreEqual(4, t.NextKey(DynValue.NewNumber(2)).Value.Key.Number, code);
+
+				// Set to nil, it stays until the table gets a new key.
+				t.Set(4, DynValue.Nil);
+				Assert.AreEqual(5, t.NextKey(DynValue.NewNumber(4)).Value.Key.Number, code);
+				t.Set("new", DynValue.True);
+				Assert.IsNull(t.NextKey(DynValue.NewNumber(4)), code);
+			}
+		}
+
+		[Test]
+		public void VarArgsInAConstructorRefuseAValueOfAnotherScript()
+		{
+			Script s = new Script();
+			s.Globals["f"] = DynValue.NewCallback((c, a) => DynValue.NewTable(new Table(new Script())));
+			Assert.Throws<ScriptRuntimeException>(() => s.DoString("local function g(...) return { ... } end return g(f())"));
+		}
+
+		[Test]
 		public void KeysThatComeBackFromTheEndDoLinearWork()
 		{
 			// A forgotten key that gets a value again takes the keys after it out of the ordered prefix. At
@@ -459,6 +487,46 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 
 			return longest;
+		}
+
+		// 4,096 strings that Mono 6.8 gives one hash: its String.GetHashCode is Marvin with a seed written
+		// in mscorlib (12874512). Each row is four characters in two forms that leave Marvin's state the
+		// same. The table must not put them into one chain. (Ordinary strings where the runtime's hash has
+		// a seed of its own, as on .NET 8.)
+		[Test]
+		public void StringKeysWithOneHashOnMonoAreSpread()
+		{
+			int[,] stages =
+			{
+				{ 26590, 49959, 7032, 46326, 38930, 22161, 65, 65 },
+				{ 12553, 38730, 23328, 615, 50259, 42862, 65, 65 },
+				{ 32767, 1088, 49544, 24836, 52198, 35341, 65, 65 },
+				{ 53780, 38202, 1172, 38259, 44237, 52233, 65, 65 },
+				{ 45696, 1969, 36474, 48912, 46941, 29586, 65, 65 },
+				{ 12110, 23377, 45873, 38371, 18941, 25575, 65, 65 },
+				{ 51321, 13080, 42416, 43938, 48624, 7266, 65, 65 },
+				{ 17826, 53271, 21753, 11890, 23126, 19194, 65, 65 },
+				{ 37595, 49687, 34061, 15870, 51856, 1587, 65, 65 },
+				{ 26730, 47527, 54345, 19317, 1578, 12378, 65, 65 },
+				{ 44387, 49799, 29992, 31006, 34453, 18945, 65, 65 },
+				{ 34438, 37820, 6751, 8675, 10220, 29155, 65, 65 }
+			};
+
+			Table table = new Table(new Script());
+
+			for (int i = 0; i < 4096; i++)
+			{
+				char[] key = new char[48];
+
+				for (int stage = 0; stage < 12; stage++)
+					for (int c = 0; c < 4; c++)
+						key[stage * 4 + c] = (char)stages[stage, (i >> stage & 1) * 4 + c];
+
+				table.Set(new string(key), DynValue.True);
+			}
+
+			Assert.AreEqual(4096, table.Pairs.Count());
+			Assert.IsTrue(LongestChain(table) <= 16, "longest chain: " + LongestChain(table));
 		}
 
 		[Test]
@@ -1069,12 +1137,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return q end");
 			script.Call(fill, 10);
 
-			long before = GC.GetTotalMemory(true);
-			DynValue q = script.Call(fill, 200000);
-			long retained = GC.GetTotalMemory(true) - before;
-			GC.KeepAlive(q);
+			// A measurement can hold memory that is not the queue's: Mono scans the stack conservatively and
+			// kept 199,688 bytes once in six runs. What the queue keeps is in every measurement, so the
+			// lowest of three hides none of it (as AllocationBudgetTests.AssertBudget).
+			long retained = long.MaxValue;
 
-			Assert.AreEqual(32, q.Table.Pairs.Count());
+			for (int again = 0; again < 3 && retained >= 64 * 1024; again++)
+			{
+				long before = GC.GetTotalMemory(true);
+				DynValue q = script.Call(fill, 200000);
+				retained = Math.Min(retained, GC.GetTotalMemory(true) - before);
+				GC.KeepAlive(q);
+
+				Assert.AreEqual(32, q.Table.Pairs.Count());
+			}
+
 			Assert.Less(retained, 64 * 1024, "bytes retained by a queue with 32 live entries after 200k push/pop pairs");
 		}
 
@@ -1236,6 +1313,52 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return sum");
 			Assert.AreEqual(100000, r.Number);
 			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
+		}
+
+		[Test]
+		public void AKeyThatCannotComeBackForMemoryChangesNothing()
+		{
+			// A forgotten key of the ordered prefix that gets a value again moves the keys after it into
+			// entries. When the memory limit refuses those entries, the table is as it was.
+			var script = new Script();
+			var t = new Table(script);
+			DynValue tv = DynValue.NewTable(t);
+			DynValue pairsToString = script.DoString(PairsToString);
+			DynValue set = script.DoString("return function(t, k, v) t[k] = v end");
+
+			for (int k = 1; k <= 5000; k++)
+				t.Set(k, DynValue.NewNumber(k));
+
+			t.Set(2, DynValue.Nil);
+			t.Set("x", DynValue.True);
+
+			string before = script.Call(pairsToString, tv).String;
+			script.MemoryLimit = script.MeasureMemory() + 1024;
+
+			var e = Assert.Throws<ScriptRuntimeException>(() => script.Call(set, tv, DynValue.NewNumber(2), DynValue.NewNumber(2)));
+			StringAssert.Contains("not enough memory", e.Message);
+
+			script.MemoryLimit = 0;
+			Assert.AreEqual(before, script.Call(pairsToString, tv).String);
+			Assert.AreEqual(1, t.Length);
+			Assert.IsTrue(t.Get(2).IsNil());
+
+			script.Call(set, tv, DynValue.NewNumber(2), DynValue.NewNumber(2));
+			string after = script.Call(pairsToString, tv).String;
+			Assert.IsTrue(after.StartsWith("1=1,3=3,") && after.EndsWith(",5000=5000,x=true,2=2"), after.Substring(after.Length - 40));
+			Assert.AreEqual(5000, t.Length);
+		}
+
+		[Test]
+		public void LengthOfALongConstructorWithNilsKeepsTheRule()
+		{
+			// Lua 5.2 rounds the array of a constructor up from 17 values on, so it gives 0 and 8 here. The
+			// rule of the shorter ones holds for every size: all the values when the last one is not nil.
+			var script = new Script();
+
+			Assert.AreEqual(17, script.DoString("return #{nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 17}").Number);
+			Assert.AreEqual(17, script.DoString("return #{1, 2, 3, 4, 5, 6, 7, 8, nil, 10, 11, 12, 13, 14, 15, 16, 17}").Number);
+			Assert.AreEqual(16, script.DoString("return #{nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 16}").Number);
 		}
 	}
 }

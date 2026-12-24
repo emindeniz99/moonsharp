@@ -10,21 +10,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 	// Same reason for the "sealed" declaration.
 	sealed partial class Processor
 	{
-		internal Instruction FindMeta(ref int baseAddress)
+		/// <summary>
+		/// Moves <paramref name="address"/> past the Nops there to the Meta of a function; false when it is not one's.
+		/// </summary>
+		internal bool FindMeta(ref int address)
 		{
-			Instruction meta = m_RootChunk.Code[baseAddress];
+			while (m_RootChunk.Code[address].OpCode == OpCode.Nop)
+				address++;
 
-			// skip nops
-			while (meta.OpCode == OpCode.Nop)
-			{
-				baseAddress++;
-				meta = m_RootChunk.Code[baseAddress];
-			}
-
-			if (meta.OpCode != OpCode.Meta)
-				return null;
-
-			return meta;
+			return m_RootChunk.Code[address].OpCode == OpCode.Meta;
 		}
 
 
@@ -63,12 +57,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
-		private void ListenDebugger(AttachedDebugger attached, Instruction instr, int instructionPtr)
+		private void ListenDebugger(AttachedDebugger attached, int instructionPtr)
 		{
-			SourceRef here = instr.SourceCodeRef;
+			SourceRef here = m_RootChunk.SourceOf(instructionPtr);
+			OpCode opcode = m_RootChunk.Code[instructionPtr].OpCode;
 			ref FrameTrace trace = ref attached.TraceOf(this);
 
-			if (instr.OpCode == OpCode.Meta || instr.OpCode == OpCode.BeginFn)
+			if (opcode == OpCode.Meta || opcode == OpCode.BeginFn)
 				trace = new FrameTrace() { Header = here, HeaderBreakpoint = here != null && here.Breakpoint };
 
 			// A jump back starts a line again, as for Lua's line hook: a loop on one line.
@@ -105,7 +100,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				stop |= IsBreakpointHit(attached, here);
 
 			if (stop || IsStepDone(attached, instructionPtr, inStatement, isNew))
-				BreakInDebugger(attached, instr, instructionPtr);
+				BreakInDebugger(attached, instructionPtr);
 		}
 
 		private static bool IsSameStop(AttachedDebugger attached, SourceRef a, SourceRef b)
@@ -167,14 +162,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				|| processor.m_ExecutionStack.Count < attached.StepDepth;
 		}
 
-		private void BreakInDebugger(AttachedDebugger attached, Instruction instr, int instructionPtr)
+		private void BreakInDebugger(AttachedDebugger attached, int instructionPtr)
 		{
 			attached.CurrentAction = DebuggerAction.ActionType.None;
 			RefreshDebugger(attached, false, instructionPtr);
 
 			while (true)
 			{
-				var action = attached.Debugger.GetAction(instructionPtr, instr.SourceCodeRef);
+				var action = attached.Debugger.GetAction(instructionPtr, m_RootChunk.SourceOf(instructionPtr));
 
 				switch (action.Action)
 				{
@@ -217,7 +212,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						RefreshDebugger(attached, true, instructionPtr);
 						break;
 					case DebuggerAction.ActionType.ViewFrame:
-						var callStack = Debugger_GetCallStack(instr.SourceCodeRef);
+						var callStack = Debugger_GetCallStack(m_RootChunk.SourceOf(instructionPtr));
 
 						if (action.StackFrame >= 0 && action.StackFrame < callStack.Count)
 						{
@@ -409,7 +404,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			var ex = new ScriptRuntimeException(thrown, thrown.GetType().Name + ": " + thrown.Message);
 			FillDebugData(ex, instructionPtr);
 
-			if (ex.InstructionPtr < 0 || ex.InstructionPtr >= m_RootChunk.Code.Count)
+			if (ex.InstructionPtr < 0 || ex.InstructionPtr >= m_RootChunk.Count)
 				return false;
 
 			bool stop;
@@ -425,7 +420,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			if (stop)
-				BreakInDebugger(attached, m_RootChunk.Code[ex.InstructionPtr], ex.InstructionPtr);
+				BreakInDebugger(attached, ex.InstructionPtr);
 
 			return false;
 		}
@@ -496,9 +491,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			ref CallStackItem frame = ref m_ExecutionStack.Peek(stackFrameIndex);
 
-			if (frame.Debug_Symbols != null && frame.BasePointer >= 0)
+			if (frame.Debug_Symbols > 0 && frame.BasePointer >= 0)
 			{
-				int len = Math.Min(frame.Debug_Symbols.Length, m_ValueStack.Count - frame.BasePointer);
+				SymbolRef[] symbols = m_RootChunk.SymbolLists[frame.Debug_Symbols - 1];
+				int len = Math.Min(symbols.Length, m_ValueStack.Count - frame.BasePointer);
 
 				for (int i = 0; i < len; i++)
 				{
@@ -507,9 +503,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					locals.Add(new WatchItem()
 					{
 						IsError = false,
-						LValue = frame.Debug_Symbols[i],
+						LValue = symbols[i],
 						Value = v.IsUndeclared ? null : v.ToDynValue(),
-						Name = frame.Debug_Symbols[i].i_Name
+						Name = symbols[i].i_Name
 					});
 				}
 			}
@@ -582,9 +578,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				ref CallStackItem c = ref m_ExecutionStack.Peek(i);
 
-				var I = m_RootChunk.Code[c.Debug_EntryPoint];
+				ref CodeInstruction I = ref m_RootChunk.Code[c.Debug_EntryPoint];
 
-				string callname = I.OpCode == OpCode.Meta ? I.Name : null;
+				string callname = I.OpCode == OpCode.Meta ? m_RootChunk.NameOf(ref I) : null;
 
 				if (c.ClrFunction != null)
 				{
@@ -611,7 +607,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					});
 				}
 
-				startingRef = c.CallingSourceRef;
+				startingRef = CallLocation(ref c);
 
 				if (c.Continuation != null)
 				{

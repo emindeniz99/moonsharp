@@ -81,7 +81,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return true;
 
 				level -= caller ? 2 : 1;
-				location = c.CallingSourceRef;
+				location = CallLocation(ref c);
 			}
 
 			return false;
@@ -103,7 +103,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private string CalleeName(int address, int entryPoint, ref string kind)
 		{
-			List<Instruction> code = m_RootChunk.Code;
+			CodeInstruction[] code = m_RootChunk.Code;
 			string metamethod;
 
 			switch (code[address].OpCode)
@@ -160,21 +160,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw FunctionOfAnotherScript();
 
 			int address = closure.EntryPointByteCodeLocation;
-			return FindMeta(ref address) != null ? address : address - 1;
+			return FindMeta(ref address) ? address : address - 1;
 		}
 
 		internal FunctionSource GetFunctionSource(Closure closure)
 		{
-			List<Instruction> code = m_RootChunk.Code;
+			CodeInstruction[] code = m_RootChunk.Code;
 			int first = MetaAddress(closure);
 			int last = first + code[first].NumVal;
 			bool main = code[first].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint;
-			SourceRef begin = code[first].SourceCodeRef;
-			SourceRef end = code[last].SourceCodeRef;
+			SourceRef begin = m_RootChunk.SourceOf(first);
+			SourceRef end = m_RootChunk.SourceOf(last);
 
 			// A chunk's own instructions have no location, those of its statements do.
 			for (int i = first; begin == null && i < last; i++)
-				begin = code[i].SourceCodeRef;
+				begin = m_RootChunk.SourceOf(i);
 
 			return new FunctionSource()
 			{
@@ -194,7 +194,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal int GetParameterCount(Closure closure, out bool isVarArg)
 		{
-			List<Instruction> code = m_RootChunk.Code;
+			CodeInstruction[] code = m_RootChunk.Code;
 			int meta = MetaAddress(closure);
 			isVarArg = false;
 
@@ -204,7 +204,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				if (code[i].OpCode == OpCode.Args)
 				{
-					SymbolRef[] symbols = code[i].SymbolList;
+					SymbolRef[] symbols = m_RootChunk.SymbolLists[code[i].Ref];
 					isVarArg = symbols[symbols.Length - 1].i_Name == WellKnownSymbols.VARARGS;
 					return isVarArg ? symbols.Length - 1 : symbols.Length;
 				}

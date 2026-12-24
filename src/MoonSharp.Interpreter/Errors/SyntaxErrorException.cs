@@ -51,7 +51,7 @@ namespace MoonSharp.Interpreter
 
 		internal void DecorateMessage(Script script)
 		{
-			if (Token != null)
+			if (Token.HasValue)
 			{
 				SourceRef sref = Token.GetSourceRef(false);
 
@@ -61,6 +61,10 @@ namespace MoonSharp.Interpreter
 
 				DecorateMessage(script, sref);
 			}
+
+			// now: the Script drops the source of a chunk that did not compile (Script.DropSource)
+			if (StackLocation != null)
+				StackFirstLine = ScriptStackTrace.Format(script, StackLocation, null);
 		}
 
 		/// <summary>

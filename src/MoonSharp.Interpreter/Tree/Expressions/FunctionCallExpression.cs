@@ -18,9 +18,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		public FunctionCallExpression(ScriptLoadingContext lcontext, Expression function, Token thisCallName, int line)
 			: base(lcontext)
 		{
-			Token callToken = thisCallName ?? lcontext.Lexer.Current;
+			Token callToken = thisCallName.HasValue ? thisCallName : lcontext.Lexer.Current;
 
-			m_Name = thisCallName != null ? thisCallName.Text : null;
+			m_Name = thisCallName.HasValue ? thisCallName.Text : null;
 			m_DebugErr = function.GetFriendlyDebugName();
 			m_Function = function;
 			m_Line = line;
@@ -88,7 +88,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			{
 				bc.Emit_Copy(0);
 				bc.Emit_Index(DynValue.NewString(m_Name), true);
-				bc.SetLuaLine(bc.GetLastInstruction(), SourceRef.FromLine);
+				bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), SourceRef.FromLine);
 				bc.Emit_Swap(0, 1);
 				++argslen;
 			}
@@ -105,7 +105,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				bc.Emit_Call(argslen, m_DebugErr);
 			}
 
-			bc.SetLuaLine(bc.GetLastInstruction(), m_Line);
+			bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Line);
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

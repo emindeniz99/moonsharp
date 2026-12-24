@@ -57,14 +57,32 @@ Calls, against Lua 5.5.1:
 | `write_property` | 142 | 56.5 | 26 | 0 |
 | `call_string` | 158 | 129 | 0 | 64 |
 | `call_struct` | 648 | 146 | 109 | 0 |
-| `csharp_calls_numbers` | 309 | 37.6 | 0 | 0 |
-| `csharp_calls_object` | 904 | 66.2 | 44 | 0 |
-| `csharp_calls_string` | 209 | 93.9 | 0 | 64 |
+| `csharp_calls_numbers` | 243 | 37.6 | 0 | 0 |
+| `csharp_calls_object` | 892 | 66.2 | 44 | 0 |
+| `csharp_calls_string` | 195 | 93.9 | 0 | 64 |
 | `csharp_reads_field` | 21.0 | 48.7 | 0 | 0 |
 
+- MoonSharp's three `csharp_calls_*` rows are from a second run of 25, with `2464ffe`. In the first one `Bench.cs` did not
+  list its delegate types, so they had no generated bindings: 309, 904 and 209 ns. xLua-NG's calls differed by at most 3%
+  between the two runs, although the machine compiled something else during part of the second.
 - `write_property` in MoonSharp allocates a `DynValue` for the number (.NET 8 counts 32 bytes), except for small whole numbers,
   which are cached. A benchmark that writes a constant shows 0.
 - xLua-NG makes a C# string for each Lua string that reaches C#. Structs and objects stay in Lua's own memory, which the
   byte columns do not count.
+
+## Generated bindings against reflection
+
+[Bindings.cs](Bindings.cs), built and run in the same way (name it in place of `Bench.cs`), calls the same members of a type
+with generated bindings and of one without. 25 runs of each library in turn, the median, nanoseconds:
+
+| Step | MoonSharp, generated | reflection | ratio | xLua-NG, generated | reflection | ratio |
+|---|---:|---:|---:|---:|---:|---:|
+| `static_method` | 113 | 604 | 5.3 | 19.5 | 216 | 11.1 |
+| `two_ints` | 211 | 1,342 | 6.4 | 63.0 | 718 | 11.4 |
+| `string_method` | 161 | 511 | 3.2 | 122 | 665 | 5.5 |
+| `read_property` | 209 | 712 | 3.4 | 70.5 | 604 | 8.6 |
+| `write_property` | 161 | 644 | 4.0 | 59.2 | 614 | 10.4 |
+
+MoonSharp `759adf3`, xLua-NG as in "Result".
 
 **Not measured:** ARM, phones, Windows, macOS, Unity's Mono, LuaJIT on ARM, reflection bindings, Lua's own garbage collector.

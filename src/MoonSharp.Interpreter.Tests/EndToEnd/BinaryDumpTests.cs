@@ -586,11 +586,53 @@ return y;
 					+ "loadfile" + file + "loadfilesafe" + file + "dofile" + file + "require" + file + "text 8",
 					s.Call(s.LoadString(code), dump).String);
 
-				// The host's own calls load dumps in any case.
+				// The host's own streams and files load dumps in any case.
 				byte[] bytes = Convert.FromBase64String(dump.Substring("MoonSharp_dump_b64::".Length));
-				Assert.AreEqual(7, s.Call(s.LoadString(dump)).Number);
 				Assert.AreEqual(7, s.Call(s.LoadStream(new MemoryStream(bytes))).Number);
+				Assert.AreEqual(7, s.Call(s.LoadStream(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(dump)))).Number);
+				Assert.AreEqual(7, s.DoStream(new MemoryStream(bytes)).Number);
 				Assert.AreEqual(7, s.Call(s.LoadFile("f")).Number);
+				Assert.AreEqual(7, s.DoFile("f").Number);
+			}
+		}
+
+		// A text that the host gives to DoString can be a player's: it is source, never bytecode, unless the host
+		// allows the dumps of scripts too.
+		[Test]
+		public void BinDump_ATextFromTheHostIsADumpOnlyWhereDumpsAreAllowed()
+		{
+			string dump = new Script().DoString("return string.dump(load('return 7'))").String;
+			const string Refused = "attempt to load a binary chunk (mode is 't')";
+
+			foreach (BinaryChunks option in new[] { BinaryChunks.Allowed, BinaryChunks.FromScriptLoader, BinaryChunks.Refused })
+			{
+				Script s = new Script();
+				s.Options.BinaryChunks = option;
+
+				var ways = new Dictionary<string, Func<DynValue>>
+				{
+					{ "LoadString", () => s.Call(s.LoadString(dump)) },
+					{ "DoString", () => s.DoString(dump) },
+					{ "LoadStringAsync", () => s.Call(s.LoadStringAsync(dump).GetAwaiter().GetResult()) },
+					{ "DoStringAsync", () => s.DoStringAsync(dump).GetAwaiter().GetResult() },
+				};
+
+				foreach (var way in ways)
+				{
+					if (option == BinaryChunks.Allowed)
+					{
+						Assert.AreEqual(7, way.Value().Number, way.Key);
+					}
+					else
+					{
+						var e = Assert.Throws<SyntaxErrorException>(() => way.Value(), way.Key + " with " + option);
+						StringAssert.Contains(Refused, e.Message);
+					}
+				}
+
+				// Source is source under every value, also when it is what the base64 text holds.
+				Assert.AreEqual(8, s.DoString("return 8").Number);
+				Assert.AreEqual(9, s.DoString("MoonSharp_dump_b64::" + Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes("return 9"))).Number);
 			}
 		}
 
@@ -764,6 +806,30 @@ return y;
 
 			Assert.Greater(ran, 100);
 			Assert.Greater(failed, 100);
+		}
+
+		// A dump stores strings as UTF-8, which cannot hold half of a surrogate pair: "a\u{D800}b" came back as
+		// "a\u{FFFD}b", and two keys that differed only there became one. Such a function is refused instead.
+		[Test]
+		public void BinaryDump_RefusesAStringItCannotStore()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+
+			DynValue r = script.DoString(@"
+				local function lone() return 'a\u{D800}b' end
+				local function keys() return { ['k\u{DC00}'] = 1, ['k\u{DC01}'] = 2 } end
+				local function pair() return '\u{1F44B}' .. '\u{D83D}\u{DC4B}' end
+				local ok1, m1 = pcall(string.dump, lone)
+				local ok2, m2 = pcall(string.dump, keys)
+				return ok1, m1, ok2, m2, load(string.dump(pair))() == pair()");
+
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("unable to dump a string with an unpaired surrogate (U+D800)", r.Tuple[1].String);
+			Assert.AreEqual(false, r.Tuple[2].Boolean);
+			StringAssert.Contains("unpaired surrogate (U+DC0", r.Tuple[3].String);
+			Assert.AreEqual(true, r.Tuple[4].Boolean);
+
+			Assert.Throws<ArgumentException>(() => script.Dump(script.LoadString("return '\\u{DFFF}'"), new MemoryStream()));
 		}
 	}
 }

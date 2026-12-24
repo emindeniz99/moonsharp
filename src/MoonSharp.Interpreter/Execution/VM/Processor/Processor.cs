@@ -15,6 +15,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Slots are 24-byte structs (values) and frames are structs too, so the initial arrays stay small:
 		// 64 values and 8 frames are 1.5 KB and about 0.6 KB, as much as 256 and 64 references were.
 		const int STACK_SIZE = 131072;
+		// What a message handler (xpcall) may use past STACK_SIZE while it handles a stack overflow.
+		const int HANDLER_VALUE_RESERVE = 256;
+		const int HANDLER_FRAME_RESERVE = 64;
 		const int INITIAL_VALUE_STACK_SIZE = 64;
 		const int INITIAL_EXECUTION_STACK_SIZE = 8;
 
@@ -226,6 +229,36 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ChargedStack = m_ValueStack.Items.Length;
 		}
 
+		static InvalidOperationException TwoThreads(int owner, int threadID)
+		{
+			return new InvalidOperationException(string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}. Use one Script for each thread, or a lock", owner, threadID));
+		}
+
+		/// <summary>
+		/// Refuses a thread that brings code while another thread is inside the Script, as <see cref="EnterProcessor"/>
+		/// refuses its call: a load changes the code and the sources that the other thread reads. It does not
+		/// enter, so a load is free on any thread while no call runs, and inside a call on the call's thread.
+		/// </summary>
+		internal void CheckLoadingThread()
+		{
+			int owner = Volatile.Read(ref m_Debug.OwningThread);
+
+			if (owner != 0 && m_Script.Options.CheckThreadAccess && owner != CurrentThread().Id)
+				throw TwoThreads(owner, CurrentThread().Id);
+		}
+
+		/// <summary>
+		/// True while a call runs on another thread than the caller's.
+		/// </summary>
+		internal bool IsAnotherThreadInside
+		{
+			get
+			{
+				int owner = Volatile.Read(ref m_Debug.OwningThread);
+				return owner != 0 && owner != CurrentThread().Id;
+			}
+		}
+
 		/// <summary>
 		/// Begins a call, a callback's call or a resume; the result is for <see cref="LeaveProcessor"/>.
 		/// </summary>
@@ -250,8 +283,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (owner != 0)
 				{
 					thread.Nesting--;
-					string msg = string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}. Use one Script for each thread, or a lock", owner, threadID);
-					throw new InvalidOperationException(msg);
+					throw TwoThreads(owner, threadID);
 				}
 			}
 

@@ -103,6 +103,32 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// As <see cref="Return(double)"/>, for any C# object, converted as <see cref="DynValue.FromObject"/> does.
+		/// </summary>
+		public DynValue Return(object value)
+		{
+			if (!LentByProcessor || value is DynValue)
+				return Interop.Converters.ClrToScriptConversions.ObjectToDynValue(GetScript(), value);
+
+			m_Processor.CallResult = Interop.Converters.ClrToScriptConversions.ObjectToLuaValue(GetScript(), value);
+			return ResultInContext;
+		}
+
+		/// <summary>
+		/// As <see cref="Return(object)"/>, for a value of an enum, without a box when the value has a name. Called by
+		/// the code that the source generator writes.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public DynValue Return(System.Type enumType, long value)
+		{
+			var descriptor = Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(enumType) == null
+				? UserData.GetDescriptorForType(enumType, true) as Interop.StandardEnumUserDataDescriptor
+				: null;
+
+			return (descriptor != null ? descriptor.FindNamedValue(value) : null) ?? Return(System.Enum.ToObject(enumType, value));
+		}
+
+		/// <summary>
 		/// <see cref="Return(double)"/> for any VM value.
 		/// </summary>
 		internal DynValue Return(LuaValue value)
@@ -122,8 +148,8 @@ namespace MoonSharp.Interpreter
 		{
 			Script script = m_Processor.GetScript();
 
-			if (script.MemoryLimit != 0 && value.Type == DataType.String)
-				script.Charge(MemoryMeter.StringBytes(((string)value.Object).Length));
+			if (script.MemoryLimit != 0 && value.Type == DataType.String && !m_Callback.MovesValues)
+				script.ChargeString((string)value.Object);
 		}
 
 		/// <summary>
@@ -340,6 +366,15 @@ namespace MoonSharp.Interpreter
 		{
 			if (m_Processor != null)
 				m_Processor.StringWork(length);
+		}
+
+		/// <summary>
+		/// <see cref="StringWork(int)"/> for a key that a table is about to hash, when it is a string.
+		/// </summary>
+		internal void KeyWork(DynValue key)
+		{
+			if (key.Type == DataType.String && key.String.Length >= 1024)
+				StringWork(key.String.Length);
 		}
 
 		/// <summary>

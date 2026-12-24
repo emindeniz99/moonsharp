@@ -26,7 +26,6 @@ for case = 1, count do
     out(pcall(function() for x, y in io.lines(name, unpack(fmts)) do out(x, y) n = n + 1 if n > 20 then break end end end))
   else
     f = io.open(name, mode .. b)
-    if mode == 'a+' then f:seek('set') end -- where it starts is up to the C library
     local last
     for i = 1, rnd(8) do
       local op = pick { 'read', 'read', 'read', 'write', 'seek', 'lines', 'pos', 'flush', 'vbuf' }

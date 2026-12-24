@@ -187,6 +187,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Fixed
 
+- Event handlers of scripts (`obj.Event.add(f)`) leave nothing behind when their object is gone. On Mono and IL2CPP a table grew with
+  every such object, and every collection read all of it: after three million objects a small collection on Mono took 9 ms instead of 0.3
+  ([docs/research/2026-12-24-soak.md](docs/research/2026-12-24-soak.md)).
 - Four holes in the limits ([docs/MIGRATING.md](docs/MIGRATING.md)). The memory limit
   counts a function or a userdata that a C# function returns (a table of `gmatch`
   iterators reached 437 MB under 64 MB). A load that fails keeps neither its text nor

@@ -347,4 +347,7 @@ jobs:
       # A short run of a program for hours: src/DevTools/Soak/README.md.
       - name: Run DevTools Soak
         timeout-minutes: 5
-        run: dotnet run --project src/DevTools/Soak/Soak.csproj -c Release -f net8.0 -- 100000 5000
+        run: |
+          dotnet build src/DevTools/Soak/Soak.csproj -c Release -v minimal
+          dotnet src/DevTools/Soak/bin/Release/net8.0/Soak.dll 100000 5000
+          mono src/DevTools/Soak/bin/Release/net45/Soak.exe 100000 5000

@@ -27,4 +27,4 @@ The time per frame is printed for a reader and fails nothing.
 
 When it grows: run the parts one by one, then make the smallest program of the part.
 
-The results of 2026-12-24 are in [docs/research/2026-12-24-soak.md](../../../docs/research/2026-12-24-soak.md).
+CI runs 100,000 frames on .NET and on Mono (`devtools-build`). The results of 2026-12-24 are in [docs/research/2026-12-24-soak.md](../../../docs/research/2026-12-24-soak.md).

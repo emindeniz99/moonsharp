@@ -61,15 +61,10 @@ namespace MoonSharp.Interpreter.Interop
 			return GetFactory(delegateType, out error) != null;
 		}
 
-		internal static Delegate Create(Closure closure, Type delegateType)
+		internal static Delegate Create(Closure closure, Type delegateType, out string error)
 		{
-			string error;
 			Func<Closure, Delegate> factory = GetFactory(delegateType, out error);
-
-			if (factory == null)
-				throw new ScriptRuntimeException(error);
-
-			return factory(closure);
+			return factory != null ? factory(closure) : null;
 		}
 
 		static Func<Closure, Delegate> GetFactory(Type delegateType, out string error)
@@ -101,7 +96,7 @@ namespace MoonSharp.Interpreter.Interop
 
 			if (parameters == null || parameters.Length > MAX_PARAMETERS || invoke.ReturnType.IsByRef || Array.Exists(parameters, p => p.ParameterType.IsByRef || p.ParameterType.IsPointer))
 			{
-				error = string.Format("cannot convert a Lua function to delegate type {0}: only delegates with up to {1} parameters, none by reference, are supported", delegateType, MAX_PARAMETERS);
+				error = string.Format("cannot convert a Lua function to delegate type {0}: only delegates with up to {1} parameters, none by reference, are supported (one object can carry more values)", delegateType, MAX_PARAMETERS);
 				return null;
 			}
 

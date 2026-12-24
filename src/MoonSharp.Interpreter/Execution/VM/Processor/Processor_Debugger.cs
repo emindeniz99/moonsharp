@@ -467,10 +467,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			List<WatchItem> lwi = new List<WatchItem>();
 			for (int i = 0; i < Math.Min(32, m_ValueStack.Count); i++)
 			{
+				LuaValue v = m_ValueStack.Peek(i);
+
+				// A register that is not in use can have the type of what was in it.
+				bool isEmpty = v.Object == null && v.Type != DataType.Void && v.Type != DataType.Boolean && ((int)v.Type & LuaValue.TypeMask) != (int)DataType.Number;
+
 				lwi.Add(new WatchItem()
 				{
 					Address = i,
-					Value = m_ValueStack.Peek(i).ToDynValue()
+					Value = isEmpty ? DynValue.Nil : v.ToDynValue()
 				});
 			}
 

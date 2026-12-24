@@ -16,7 +16,7 @@ export type HostResult<T = unknown> =
   | { ok: false; error: HostError; output: string };
 
 export interface ContextOptions {
-  /** Adds the int64 and uint64 modules (exact 64-bit integers). */
+  /** Adds the int64 and uint64 modules (exact 64-bit integers). Only with lua: "5.2": Lua 5.5 has integers of its own. */
   int64?: boolean;
   /** Scripts can use Luau's syntax (docs/lua-differences.md). */
   luau?: boolean;
@@ -124,7 +124,7 @@ export class MoonSharpRuntime {
   }
 
   /**
-   * A new Lua state. With int64: true it has the int64 and uint64 modules (docs/int64.md), with
+   * A new Lua state. With int64: true and lua: "5.2" it has the int64 and uint64 modules (docs/int64.md), with
    * luau: true scripts can use Luau's syntax (docs/lua-differences.md), with lua: "5.2" it runs Lua 5.2 and not 5.5, with
    * allowBytecode: true validate, load and run take a dump as text; instructionLimit and timeLimitMs stop a call
    * that runs too long, memoryLimit one that takes too much (docs/hosting.md, "Limits").
@@ -136,6 +136,7 @@ export class MoonSharpRuntime {
       if (!known.includes(name)) throw new TypeError(`createContext has no option ${name}, its options are ${known.join(", ")}`);
     const lua = options.lua ?? "5.5";
     if (lua !== "5.2" && lua !== "5.5") throw new TypeError(`unknown Lua version '${lua}' (5.2 or 5.5)`);
+    if (options.int64 && lua === "5.5") throw new TypeError("int64 is for lua: '5.2'; Lua 5.5 has 64-bit integers of its own, leave the option out");
     const id = this.exports.CreateContext(options.int64 ?? false, options.luau ?? false, options.allowBytecode ?? false, options.instructionLimit ?? 0,
       options.timeLimitMs ?? 0, options.memoryLimit ?? 0, lua === "5.2");
     return new ScriptContext(this.exports, id);

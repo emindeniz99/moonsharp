@@ -54,7 +54,8 @@ namespace MoonSharp.Hosting
 
 		/// <summary>
 		/// A context with <see cref="PortableModules"/>, plus the int64 and uint64 modules when int64 is true
-		/// (see docs/int64.md). With luau, scripts can use Luau's syntax (docs/lua-differences.md). With
+		/// (see docs/int64.md), which only a Lua 5.2 context has: with Lua 5.5, the default, int64 is an
+		/// <see cref="ArgumentException"/>. With luau, scripts can use Luau's syntax (docs/lua-differences.md). With
 		/// allowBytecode, <see cref="AllowBytecode"/> is set. Every transport
 		/// creates contexts through this method, so they offer the same choice.
 		/// </summary>
@@ -66,6 +67,10 @@ namespace MoonSharp.Hosting
 		/// <summary><see cref="Create(bool, bool, bool)"/> with the version of the language the context runs.</summary>
 		public static ScriptHost Create(bool int64, bool luau, LuaVersion languageVersion, bool allowBytecode = false)
 		{
+			// The modules would not be there, and the script's first int64.new would say so only then.
+			if (int64 && languageVersion == LuaVersion.Lua55)
+				throw new ArgumentException("int64 is for lua: '5.2'; Lua 5.5 has 64-bit integers of its own, leave the option out");
+
 			var host = new ScriptHost(int64 ? PortableModules | CoreModules.Int64 : PortableModules, languageVersion);
 			host.AllowBytecode = allowBytecode;
 

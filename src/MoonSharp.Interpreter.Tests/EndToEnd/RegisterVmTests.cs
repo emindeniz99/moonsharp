@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using MoonSharp.Interpreter.Debugging;
+using System.Linq;
 using System.Text;
 using NUnit.Framework;
 
@@ -495,6 +497,325 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual(results[0], results[1]);
 			StringAssert.StartsWith("0,b=1,a=x,e=1 4,x=1,1=x,2=1,3=1,4=2 ", results[1]);
+		}
+
+		// Steps from statement to statement and notes the locals of the function.
+		private sealed class Watcher : IDebugger
+		{
+			public readonly System.Text.StringBuilder Text = new System.Text.StringBuilder();
+			DebugService m_Service;
+			int m_Line;
+
+			public DebuggerCaps GetDebuggerCaps() { return DebuggerCaps.CanDebugSourceCode; }
+			public void SetDebugService(DebugService debugService) { m_Service = debugService; }
+			public void SetSourceCode(SourceCode sourceCode) { }
+			public void SetByteCode(string[] byteCode) { }
+			public bool IsPauseRequested() { return false; }
+			public bool SignalRuntimeException(ScriptRuntimeException ex) { Text.Append("error " + ex.Message); return false; }
+			public void SignalExecutionEnded() { }
+			public void Update(WatchType watchType, IEnumerable<WatchItem> items, int stackFrameIndex) { }
+			public List<DynamicExpression> GetWatchItems() { return new List<DynamicExpression>(); }
+			public void RefreshBreakpoints(IEnumerable<SourceRef> refs) { }
+
+			public DebuggerAction GetAction(int ip, SourceRef sourceref)
+			{
+				if (sourceref.FromLine != m_Line)
+				{
+					m_Line = sourceref.FromLine;
+					Text.Append("\n" + m_Line + ":");
+
+					foreach (WatchItem item in m_Service.GetLocals(0))
+						Text.Append(" " + item.Name + "=" + (item.Value == null ? "?" : item.Value.Type == DataType.Function ? "f" : item.Value.ToString()));
+				}
+
+				return new DebuggerAction { Action = DebuggerAction.ActionType.StepIn };
+			}
+		}
+
+		[Test]
+		public void RegisterVm_ADebuggerThatAttachesShowsTheLocals()
+		{
+			string[] sources = {
+				// the end of an iteration, which still has the locals of the body; a local of a block that ended, with a closure
+				"function f(...)\nlocal fs = 0\nfor i = 1, 3 do\nlocal a = i\ndo local b = a fs = function() return b end\nend\nattach()\nend\nreturn fs() + ...\nend",
+				"function f(...)\nlocal n = 0\nwhile n < 3 do\nn = n + 1\nlocal a = n\nattach()\nend\nlocal z = 1\nreturn n\nend",
+				"function f(...)\nlocal n = 0\nrepeat\nlocal a = n\nn = n + 1\nattach()\nuntil n >= 3\nreturn n\nend",
+				"function f(...)\nlocal n = 0\nrepeat\nn = n + 1\nif n == 1 then attach() end\nuntil n >= 3\nreturn n\nend",
+				"function f(...)\nlocal t = { 4, 5 }\nfor k, v in ipairs(t) do\nlocal a = v\nattach()\nend\nreturn ...\nend",
+				// registers that calls have used: the view of the value stack reads them
+				"function g(...) return ... end\nfunction h()\nattach()\nlocal a = 1\nreturn a\nend\nfunction f(...)\nlocal x = select('#', g(1, 2, 3)) + #{ g(4, ...) }\nlocal y = h()\nreturn x + y\nend",
+			};
+
+			foreach (string source in sources)
+			{
+				string[] results = new string[2];
+
+				for (int k = 0; k < 2; k++)
+				{
+					Script s = new Script();
+					s.Options.RegisterVm = k == 1;
+					var watcher = new Watcher();
+					bool attached = false;
+					s.Globals["attach"] = (Action)(() =>
+					{
+						if (!attached)
+							s.AttachDebugger(watcher);
+
+						attached = true;
+					});
+					s.DoString(source);
+					string result = s.Call(s.Globals["f"], 7).ToString();
+					string text = watcher.Text.ToString();
+
+					// The stack engine stops first in what is left of the line that attached.
+					results[k] = result + (k == 0 ? text.Substring(text.IndexOf('\n', 1)) : text);
+				}
+
+				// A function that ran when the debugger came goes on to its next statement, line 10: the stack engine stops in the
+				// rest of line 9 too.
+				Assert.AreEqual(results[0].Replace("\n9: ...=7 x=5 y=?", ""), results[1], source);
+			}
+		}
+
+		private static Dictionary<string, int> Fallbacks(Action compile)
+		{
+			var all = (Dictionary<string, int>)typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Tree.RegisterCompiler")
+				.GetField("s_Fallbacks", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
+			var before = new Dictionary<string, int>(all);
+			compile();
+			var added = new Dictionary<string, int>();
+
+			foreach (KeyValuePair<string, int> reason in all)
+			{
+				int count;
+				before.TryGetValue(reason.Key, out count);
+
+				if (reason.Value != count)
+					added.Add(reason.Key, reason.Value - count);
+			}
+
+			return added;
+		}
+
+		// The list in docs/register-code.md. Who adds a construct that has no register code adds it to both.
+		[Test]
+		public void RegisterVm_TheFunctionsThatStayStackCode()
+		{
+			string arguments = string.Join(", ", new string[130].Select((x, k) => k.ToString()).ToArray());
+			string names = string.Join(", ", new string[101].Select((x, k) => "v" + k).ToArray());
+			var ifs = new StringBuilder();
+
+			for (int k = 0; k < 110; k++)
+				ifs.Append("if x then ");
+
+			var cases = new[] {
+				new[] { "call before a named field", "local function two() return 1, 2 end local t = { two(), x = two() } return t[1], t[2], t.x" },
+				new[] { "t[f()] among several targets", "local function one() return 1 end local t, a = {} a, t[one()] = 5, 6 return a, t[1]" },
+				new[] { "multi-index", "local x = false if x then x[1, 2] = 3 end return 4" },
+				new[] { "call with many arguments", "return select('#', " + arguments + ")" },
+				new[] { "for with many variables", "for " + names + " in pairs({ 7 }) do return v0, v1, v100 end" },
+				new[] { "nesting depth", "local x = true " + ifs + " x = 8 " + ifs.ToString().Replace("if x then", "end") + " return x" },
+				new[] { "too long", "local x = 0 " + new StringBuilder().Insert(0, "x = x + 1 ", 33000) + " return x" },
+			};
+
+			foreach (string[] c in cases)
+			{
+				string[] results = new string[2];
+
+				for (int k = 0; k < 2; k++)
+				{
+					Script s = new Script();
+					s.Options.RegisterVm = k == 1;
+					var fallbacks = Fallbacks(() => results[k] = Show(s.DoString(c[1])));
+
+					if (k == 1)
+						Assert.AreEqual(c[0] + " 1", string.Join(", ", fallbacks.Select(f => f.Key + " " + f.Value).ToArray()));
+				}
+
+				Assert.AreEqual(results[0], results[1], c[0]);
+			}
+
+			// An environment of its own.
+			Script env = new Script();
+			Table globals = new Table(env);
+			globals["b"] = 1;
+			env.Options.RegisterVm = true;
+			var loaded = Fallbacks(() => Assert.AreEqual(3, env.Call(env.LoadFunction("function(a) return a + b end", globals), 2).Number));
+			Assert.AreEqual("LoadFunction", string.Join(", ", loaded.Keys.ToArray()));
+
+			// Nothing else in the programs of the test suite.
+			if (System.IO.Directory.Exists("TestMore"))
+			{
+				var rest = Fallbacks(() =>
+				{
+					foreach (string file in System.IO.Directory.GetFiles("TestMore", "*.t", System.IO.SearchOption.AllDirectories))
+					{
+						Script s = new Script();
+						s.Options.RegisterVm = true;
+
+						try
+						{
+							s.LoadString(System.IO.File.ReadAllText(file));
+						}
+						catch (SyntaxErrorException)
+						{
+						}
+					}
+				});
+
+				foreach (string reason in rest.Keys)
+					Assert.IsTrue(cases.Any(c => c[0] == reason), reason);
+			}
+		}
+
+		// Detaches at its n-th stop.
+		private sealed class Leaver : IDebugger
+		{
+			public Script Script;
+			public int Stops;
+
+			public DebuggerCaps GetDebuggerCaps() { return DebuggerCaps.CanDebugSourceCode; }
+			public void SetDebugService(DebugService debugService) { }
+			public void SetSourceCode(SourceCode sourceCode) { }
+			public void SetByteCode(string[] byteCode) { }
+			public bool IsPauseRequested() { return false; }
+			public bool SignalRuntimeException(ScriptRuntimeException ex) { return false; }
+			public void SignalExecutionEnded() { }
+			public void Update(WatchType watchType, IEnumerable<WatchItem> items, int stackFrameIndex) { }
+			public List<DynamicExpression> GetWatchItems() { return new List<DynamicExpression>(); }
+			public void RefreshBreakpoints(IEnumerable<SourceRef> refs) { }
+
+			public DebuggerAction GetAction(int ip, SourceRef sourceref)
+			{
+				if (--Stops <= 0)
+				{
+					Script.DetachDebugger();
+					return new DebuggerAction { Action = DebuggerAction.ActionType.Run };
+				}
+
+				return new DebuggerAction { Action = DebuggerAction.ActionType.StepIn };
+			}
+		}
+
+		[Test]
+		public void RegisterVm_BothKindsOfCodeCallEachOther()
+		{
+			// even has no register code (docs/register-code.md), odd has. 200 calls deep, with something of each frame still
+			// to do after its call: arguments, results, varargs and locals of both have to survive what happens at the bottom.
+			const string src = @"
+				local even, odd
+				local function none() end
+				local steps = 0
+				local up = 0
+				function even(n, bottom, ...)
+					if n < 0 then local _ = { none(), x = none() } end
+					local a, b = n * 2, ...
+					if n == 0 then return bottom(...) end
+					local function add() up = up + a end
+					local x, y, z = odd(n - 1, bottom, b, n, ...)
+					steps = steps + 1 add()
+					return x, (y or 0) + a, z, select('#', ...)
+				end
+				function odd(n, bottom, ...)
+					local a, b = n * 3, ...
+					if n == 0 then return bottom(...) end
+					local t = { even(n - 1, bottom, b, ...) }
+					steps = steps + 1
+					if n % 7 == 0 then return (table.unpack(t)), t[2] + a, #t end
+					return t[1], (t[2] or 0) + a, ...
+				end
+				local function show(...)
+					local o = {} for i = 1, math.min(select('#', ...), 12) do o[i] = tostring((select(i, ...))) end
+					return select('#', ...) .. ':' .. table.concat(o, ',') .. ' steps ' .. steps .. ' up ' .. up
+				end
+				function run(how, n)
+					if how == 'plain' then return show(even(n, function(...) return ... end, 'p', nil, 'q')) end
+					if how == 'error' then return show(pcall(even, n, function(...) error('bottom') end, 1)) end
+					if how == 'type' then return show(pcall(even, n, function(...) return nil + 1 end, 1)) end
+					if how == 'handler' then return show(xpcall(even, debug.traceback, n, function(...) error('bottom') end, 1)) end
+					if how == 'caught' then
+						return show(even(n, function(...) return select(2, pcall(even, n, function() error({}, 0) end)) and 5, 6 end, 1)) end
+					if how == 'host' then return show(even(n, function(...) return host(function(x) return (even(20, function(y) return y end, x)) end, 9) end, 1)) end
+					if how == 'yield' then
+						local co = coroutine.create(even)
+						local out = { show(coroutine.resume(co, n, function(...) local r = 0 for i = 1, 3 do r = r + coroutine.yield(i, r) end return r end, 1)) }
+						for i = 1, 4 do out[#out + 1] = show(coroutine.resume(co, i * 10)) end
+						return table.concat(out, ';') .. coroutine.status(co)
+					end
+					if how == 'yielderror' then
+						local co = coroutine.wrap(function() return pcall(even, n, function(...) error(coroutine.yield('y'), 0) end, 1) end)
+						return show(co()) .. show(co('late'))
+					end
+					if how == 'endless' then return show(even(n, function(...) while true do end end)) end
+					if how == 'debug' then return show(even(n, function(...) debugit() local s = 0 for i = 1, 5 do s = s + i end return s, ... end, 1)) end
+					if how == 'debugout' then return show(even(n, function(...) return even(5, function() debugit() return 1, 2 end) end, 1)) end
+					if how == 'memory' then return show(pcall(even, n, function(...) local t = {} while true do t[#t + 1] = { ... } end end, 1)) end
+				end";
+
+			var runs = new List<string[]>();
+
+			foreach (string how in new[] { "plain", "error", "type", "handler", "caught", "host", "yield", "yielderror", "endless", "memory" })
+				foreach (int depth in new[] { 1, 2, 199, 200 })
+					runs.Add(new[] { how, depth.ToString(), "0" });
+
+			foreach (string how in new[] { "debug", "debugout" })
+				foreach (int stops in new[] { 1, 2, 5, 9, 14, 30, 200, 100000 })
+					runs.Add(new[] { how, "200", stops.ToString() });
+
+			foreach (string[] run in runs)
+			{
+				string[] results = new string[4];
+
+				// Engine off and on, then both with a yield every few instructions. Each Resume by the host counts anew, so
+				// no limit ends the endless loop there.
+				for (int k = 0; k < (run[0] == "endless" ? 2 : 4); k++)
+				{
+					Script s = new Script(CoreModules.Preset_Complete);
+					s.Options.RegisterVm = k % 2 == 1;
+					s.Options.UseLuaErrorLocations = true;
+					bool stop = run[0] == "endless";
+					s.Options.InterruptHandler = n => stop && n > 100000;
+					s.Globals["host"] = (Func<Closure, double, DynValue>)((f, x) => f.Call(x));
+					s.Globals["debugit"] = (Action)(() => s.AttachDebugger(new Leaver { Script = s, Stops = int.Parse(run[2]) }));
+					s.DoString(src);
+
+					if (run[0] == "memory")
+						s.MemoryLimit = s.MeasureMemory() + 2000000;
+
+					for (int twice = 0; twice < 2; twice++)
+					{
+						try
+						{
+							if (k < 2)
+								results[k] += s.Call(s.Globals["run"], run[0], int.Parse(run[1])).String + "\n";
+							else
+							{
+								Coroutine co = s.CreateCoroutine(s.Globals.Get("run")).Coroutine;
+								co.AutoYieldCounter = 7;
+								DynValue result = co.Resume(DynValue.NewString(run[0]), DynValue.NewNumber(int.Parse(run[1])));
+
+								while (co.State == CoroutineState.ForceSuspended)
+									result = co.Resume();
+
+								results[k] += result.String + "\n";
+							}
+						}
+						catch (Exception ex) when (ex is ScriptInterruptedException || ex is ScriptRuntimeException)
+						{
+							results[k] += ex.GetType().Name + "\n";
+						}
+
+						// Nothing is left behind.
+						stop = false;
+						results[k] += s.DoString("return 1 + 1").Number + "\n";
+						stop = run[0] == "endless";
+					}
+				}
+
+				string name = string.Join(" ", run);
+				Assert.AreEqual(results[0], results[1], name);
+				Assert.AreEqual(results[2], results[3], name + " with yields");
+			}
 		}
 
 		[Test]

@@ -167,10 +167,31 @@ namespace MoonSharp.Interpreter
 
 			Execution.VM.LuaValue result = ResumeValue(State == CoroutineState.ForceSuspended ? DynValue.NoValues : args, single);
 
-			while (result.Type == DataType.YieldRequest)
+			// A coroutine that waits for C# work is no busy loop: the request goes to the caller, which waits too.
+			while (result.Type == DataType.YieldRequest && Awaited == null)
 				result = ResumeValue(DynValue.NoValues);
 
 			return result;
+		}
+
+		/// <summary>
+		/// The work of C# code that this coroutine waits for (<see cref="ScriptExecutionContext.Await(ScriptAwaitable)"/>),
+		/// or null. The state is <see cref="CoroutineState.ForceSuspended"/> meanwhile. <c>CallAsync</c> resumes the
+		/// coroutine by itself; a host that drives it with its own loop calls <see cref="Resume()"/> when
+		/// <see cref="ScriptAwaitable.IsCompleted"/> is true, or simply in every frame: a resume before that runs nothing.
+		/// </summary>
+		public ScriptAwaitable Awaited
+		{
+			get { return m_Processor.Awaited; }
+		}
+
+		/// <summary>
+		/// Ends a coroutine that is suspended or has not started: it is dead from now on, and none of its code runs
+		/// any more, no error handler either. Work that it waits for is not stopped.
+		/// </summary>
+		public void Abandon()
+		{
+			m_Processor.Coroutine_Abandon();
 		}
 
 		/// <summary>

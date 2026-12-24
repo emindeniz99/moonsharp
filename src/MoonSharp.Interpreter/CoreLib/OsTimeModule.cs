@@ -223,9 +223,9 @@ namespace MoonSharp.Interpreter.CoreLib
 		{
 			try
 			{
-				DateTime local = TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneInfo.Local);
-				isDst = local.IsDaylightSavingTime();
-				return local;
+				// Asked with the UTC time: in the hour that comes twice the local time does not tell on .NET 11.
+				isDst = TimeZoneInfo.Local.IsDaylightSavingTime(utc);
+				return TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneInfo.Local);
 			}
 			catch (TimeZoneNotFoundException)
 			{

@@ -2815,7 +2815,8 @@ the code of a dump, so such a script could end the process.
 **After:** the same by default. `script.Options.BinaryChunks` limits the dumps that `load`, `loadstring`, `loadsafe`,
 `loadfile`, `loadfilesafe`, `dofile` and `require` take: `Allowed`, `FromScriptLoader` (only the files that the script
 loader returns) or `Refused`. A refused dump gives the error of `load`'s mode argument, "attempt to load a binary
-chunk (mode is 't')". What the host loads itself with `LoadStream` and `LoadFile` is not limited.
+chunk (mode is 't')". What the host loads itself with `LoadStream` and `LoadFile` is limited by `Refused` only (see
+"`BinaryChunks.Refused` holds for the host too").
 
 `ScriptHost` uses `Refused`, and `FromScriptLoader` when the context was created with `allowBytecode` (see "A
 `ScriptHost` takes a dump only with `allowBytecode`").
@@ -2852,8 +2853,8 @@ text started with `MoonSharp_dump_b64::`, whatever `Options.BinaryChunks` said. 
 
 **After:** with `BinaryChunks.Allowed`, the default, the same. With `FromScriptLoader` or `Refused` such a text is
 refused with the error of `load`, a `SyntaxErrorException` "attempt to load a binary chunk (mode is 't')". Source is
-compiled as before. `LoadStream`, `DoStream`, `LoadFile` and `DoFile` take every dump, as bytes or as text: they are
-the way for a dump the host made itself.
+compiled as before. Unless the value is `Refused`, `LoadStream`, `DoStream`, `LoadFile` and `DoFile` take every dump, as
+bytes or as text: they are the way for a dump the host made itself.
 
 ```csharp
 script.Options.BinaryChunks = BinaryChunks.FromScriptLoader;
@@ -4417,7 +4418,7 @@ as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageRefer
 
 `ScriptOptions.RegisterVm = true`, set before a chunk is loaded, gives its functions register code next to their stack code. Results,
 errors and their positions are those of the stack code. A debugger that is attached, chunks from bytecode and functions with something
-that register code does not have run as before.
+that register code does not have run as before ([register-code.md](register-code.md) lists them).
 
 **Affected:** nobody who leaves it off. With it on:
 
@@ -4425,6 +4426,10 @@ that register code does not have run as before.
 - A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with
   nil and 1. In stack code a C# function gets a value of type `Void` there.
 - The code of a chunk holds more memory, which the memory limit counts.
+- An error in the `Continuation` of a `TailCallData` names the statement that called the C# function. Stack code names the last line of the
+  function that ran before the continuation.
+- A debugger that attaches while a script runs stops at the beginning of the next statement, not in the rest of the one that runs. Before
+  that the functions on the call stack show their locals as they are.
 - The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it.
 
 ## `setmetatable` runs without a call frame
@@ -4494,6 +4499,22 @@ float and `7 % 0` gave `nan`. `DynValue.ToPrintString(script)` writes each value
 `long` above 2^53 with all its digits, where it rounded, and a table with two keys that a custom converter makes the same is a
 `ScriptRuntimeException` for `Dictionary<object, object>` too, where it was an `ArgumentException`.
 
+
+## IL2CPP before Unity 6: errors in place of wrong values and exceptions of the runtime
+
+All three are about types without generated bindings, in a player.
+
+**A Lua function as a delegate over value types** (`Action<int>`), Unity 2021.3. **Before:** the script could pass the function, and the
+player threw an `ExecutionEngineException` when the game called the delegate. **After:** passing it is a script error that names the fix,
+as on NativeAOT: list the delegate type in `[assembly: MoonSharpUserDataTypes]`, or register a factory with `UserData.RegisterDelegateType`.
+
+**A nullable enum parameter with a default** (`Fruit? f = Fruit.Plum`), Unity 2021.3 and 2022.3. **Before:** a call that left it out passed
+a random number: libil2cpp reads memory it did not write. **After:** the call is a script error that names the parameter.
+
+**A generic extension method whose constraints the type does not meet** (`where T : struct` on a `List<string>`), every version. **Before:**
+the script saw the method, and the call ended with an `ExecutionEngineException`, `MethodAccessException` or `MissingMethodException`, which
+`pcall` does not catch. **After:** the method does not exist for that type, as on every other platform.
+
 ## A generic `for` keeps three values on the stack; dump format 0x15E
 
 **Before:** `for k, v in pairs(t) do` made 248 bytes of garbage each time it started, on 64-bit .NET (288 with `ipairs`, 280 with
@@ -4562,13 +4583,16 @@ the SDK is not needed) and change paths that contain `net8.0`. A machine with bo
 library, which needs no .NET on the machine, and the interpreter itself, which stays `netstandard2.0` and `net45` and is still
 tested on .NET 8.
 
-## IL2CPP before Unity 6: errors in place of wrong values and exceptions of the runtime
+## Numbers with an exponent have a small e
 
-All three are about types without generated bindings, in a player.
+`tostring(1e21)` and `1e21 .. ""` gave `1E+21`, .NET's way. Lua writes `1e+21`, as `string.format` and `json.serialize` did here already.
+Now every text of a number has the small e: `tostring`, `..`, `print`, `table.concat`, a number for a `string` parameter of C#,
+`DynValue.ToString`, `ToPrintString` and `CastToString`, the JSON of the hosting contract. The digits are as before.
 
-**A Lua function as a delegate over value types** (`Action<int>`), Unity 2021.3. **Before:** the script could pass the function, and the
-player threw an `ExecutionEngineException` when the game called the delegate. **After:** passing it is a script error that names the fix,
-as on NativeAOT: list the delegate type in `[assembly: MoonSharpUserDataTypes]`, or register a factory with `UserData.RegisterDelegateType`.
+**Affected:** numbers of 1e17 and more, or below 0.0001, that a script or a host turns into text and compares with stored text.
+`tonumber` and `double.Parse` read both.
+
+
 
 **A nullable enum parameter with a default** (`Fruit? f = Fruit.Plum`), Unity 2021.3 and 2022.3. **Before:** a call that left it out passed
 a random number: libil2cpp reads memory it did not write. **After:** the call is a script error that names the parameter.
@@ -4585,6 +4609,121 @@ its arguments when the first one starts with `#`. `io.type()` without an argumen
 it is, so `pcall(assert, false, t)` gives `t`.
 
 **Affected:** scripts that pass a table or a boolean as the message of `assert`: the assertion still fails, with another text.
+
+## A script waits for a C# method that returns a task
+
+[await.md](await.md) has the whole of it. What a host or a script that exists can notice:
+
+**`DoStringAsync`, `DoStreamAsync`, `DoFileAsync`, `CallAsync` and `ResumeAsync`.** **Before:** they ran the whole call on a thread
+of the pool, and the Unity package did not have them. **After:** they start the script on the thread that calls them, run it to
+its first wait before they return, and are in every build. A script that never waits is finished when they return. Each has an
+overload with a `CancellationToken`. A host that wants the pool writes `Task.Run(() => script.DoString(code))`.
+`LoadStringAsync` and the other loading methods are unchanged.
+
+**A registered method, a delegate or a generated binding whose return type can be awaited** (`Task`, `Task<T>`, `ValueTask`,
+anything with `GetAwaiter`). **Before:** the script got the task as a userdata when its type was registered, and the error
+"cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function, return the result instead
+of the task" otherwise. **After:** the script waits and gets the result; a task that is done gives it at once. In a plain
+`script.Call` or `DoString` a task that is not done is the error "attempt to wait for a task in a call that cannot wait
+(use CallAsync or a coroutine)". A task as a value, in a property or a table, still gives the first error, which now ends with
+"a script waits for a task that a method returns, not for one that is a value". Hardwire code must be generated again.
+A method whose return type has "Task" or "Awaitable" in its name, has no `GetAwaiter` that reflection finds and is not
+registered gave "cannot convert clr type ...: it is not registered". It now says that code stripping removed the awaiter,
+and what to do.
+
+**In a function that `CallAsync` or `DoStringAsync` runs,** `coroutine.running()` names a coroutine and not the main one.
+`coroutine.yield` there is an error as before, "attempt to yield from outside a coroutine", with what to do after it:
+"(a function that CallAsync runs has nobody to yield to: use coroutine.wrap, or ResumeAsync)".
+
+**`CoroutineState.ForceSuspended`** was the state of a coroutine stopped by `AutoYieldCounter` only. A coroutine that waits has
+it too, and `Coroutine.Awaited` tells them apart. `Resume()` before the work is done runs nothing and returns the same
+request, so a loop that resumes until the state changes still ends, but it spins meanwhile.
+
+**Affected:** hosts that relied on the pool thread of the `...Async` methods, for example to keep a long script off the main
+thread; hosts that gave scripts task objects on purpose (wrap the task in a type of your own); code that compares the error text.
+
+## A continuation or an error handler of a tail call cannot yield
+
+**Before:** when the `Continuation` or the `ErrorHandler` of a callback's `TailCallData` returned a `YieldRequest`, the script
+got the request as a value ("Unexpected LuaType YieldRequest" when it used it), or the call ended without running the code
+after a `pcall`. Only as the last call of a chunk did it yield.
+
+**After:** it is the error "attempt to yield across a CLR-call boundary" ("attempt to wait for a task across a CLR-call
+boundary" for `context.Await`), which `pcall` catches, in every position.
+
+**Affected:** hosts whose own callbacks return such a request from a continuation, also those for which it worked:
+`return callback(f)` as the last call of a chunk, with a continuation that returns `DynValue.NewYieldReq`, suspended the
+coroutine and went on with the resume value, and is an error now. One rule for every position. Nothing in the standard
+library returns a request from a continuation.
+
+## Numbers as `decimal` on .NET 11
+
+.NET 11 changed its conversion from `double` to `decimal`: it is exact, so `(decimal)0.1` is 0.1000000000000000055511151231. MoonSharp keeps
+the 15 digits of the other runtimes: 0.1 in a script is 0.1 in a `decimal` parameter, field or property on every one of them.
+
+**Affected:** nobody who used MoonSharp on .NET 10 or older, on Mono or on IL2CPP. C# code of your own that casts a `double` from a script
+to `decimal` gets .NET 11's digits there.
+
+## Events with numbers, enums and structs
+
+**Before:** an event such as `event Action<int> ScoreChanged` was not registered: `obj.ScoreChanged` was an unknown member, and nothing said
+why. The same for an event whose handler returns a value or has a `ref` parameter.
+
+**After:** `obj.ScoreChanged.add(f)` and `remove(f)` work, for handlers with up to four parameters, with a result too: the last handler's goes
+to the C# code that raises the event. Each Lua function is on the event as a delegate of its own, as with `+=` in C#. Raising it makes no
+garbage, but for a struct or enum that becomes userdata. The rules are those of other events: a function added twice runs twice, `remove`
+takes one and does nothing for a function that is not there, and an error in a handler reaches the C# code that raised the event.
+
+Where a Lua function cannot be such a handler, `add` is a script error that names the event and the reason: more than four parameters, a `ref`
+or `out` parameter, or, on IL2CPP and NativeAOT, a type without generated bindings whose delegate has no compiled code. For the last,
+list the delegate type in `[assembly: MoonSharpUserDataTypes(typeof(...))]` and call `GeneratedUserData.RegisterAll()`.
+
+With generated bindings, `add` and `remove` of every accessible event are compiled code, and warning MSUD001 is gone for them.
+
+**Affected:** a script that asks whether such an event exists (`obj.ScoreChanged` was an error), and code that calls
+`EventMemberDescriptor.CheckEventIsCompatible` to find such events: it accepts them now. Generated bindings need this version of the
+interpreter; those made by an older generator still work.
+
+## Script handlers are on the event like C# handlers
+
+**Before:** MoonSharp put one delegate on an event for all the script handlers of an object, and kept a list of them.
+
+**After:** each Lua function is on the event as a delegate of its own, as with `+=` in C#. Raising an `Action<string>` takes 62 ns and makes no
+garbage; it was 106 ns and 104 bytes. An `EventHandler` takes 109 ns instead of 168, and 112 bytes instead of 224, for the two objects that
+Lua gets. What a script or a host can notice:
+
+- A function that was added twice with another one between: `remove` takes the last of the two, as in C#. It took the first.
+- C# and Lua handlers run in the order in which they were added. All Lua handlers ran where the first of them was.
+- An event with its own `add` and `remove` gets a call for each Lua function, also a `remove` for one that was never added. It got one `add`
+  for the first handler and one `remove` for the last.
+- When such a `remove` throws, the function is still on the event, and adding it again makes two.
+
+An event whose handler has 5 to 16 parameters works as before, but for the first point, and so does one on a platform that cannot make the delegate.
+
+**Affected:** scripts that rely on that order, and events with accessors that count their calls.
+
+## `json.serialize` asks the interrupt handler between values
+
+**Before:** a table counted as work once, before its values were written, and only by its numbered part. 200,000 fractions took 0.15 s, and as
+many short texts 0.08 s, without a call of the interrupt handler (x64, .NET 10). A key that is not in the numbered part, and a text of less
+than 16,384 characters, did not count at all.
+
+**After:** each value counts as a step, a number as four, and each text by its length. The handler runs at least every 4 ms or so for the
+same tables. The end, where the finished text is copied once, is still one step: about 10 ms for 20 MB.
+
+**Affected:** interrupt handlers, which are called more often during `json.serialize`. The JSON text and the instruction count are the same.
+
+## `BinaryChunks.Refused` holds for the host too
+
+**Before:** with `script.Options.BinaryChunks = BinaryChunks.Refused`, a script could load no dump, but the host's own `DoFile`,
+`LoadFile`, `RequireModule`, `LoadStream`, `DoStream` and `CheckStream` still took one. A game that downloads scripts and
+starts them with `DoFile` ran bytecode, which nothing checks, in spite of the setting.
+
+**After:** they raise a `SyntaxErrorException`, "attempt to load a binary chunk (ScriptOptions.BinaryChunks is Refused)". Source
+loads as before, and so does everything with `Allowed`, the default, and with `FromScriptLoader`.
+
+**Affected:** hosts that set `Refused` and load their own bytecode from C#. Set `FromScriptLoader`: it takes what the host and
+its script loader load, and still refuses `load` with a dump and a dump as text for `DoString`.
 
 ## The shell prints values as `print` does and names its version
 
@@ -4629,3 +4768,25 @@ script"; tables and other values of another script keep the old one.
 **Who is affected:** a host with a class that derives from one of them. Keep the table in a field of your class, or the other
 way round, your object in the table. The reason is speed: il2cpp compares one pointer in a cast to a sealed class and searches
 the class hierarchy for any other.
+
+## A metatable of another script is refused
+
+**Before:** `Table.MetaTable` and `setmetatable` checked the owner of the metatable that a table had, not of the one it got. A script could
+give a table without an owner (`new Table(null)`) a metatable of its own, and other scripts then got its values and functions by it.
+
+**After:** the same rule as for a field: a table takes a metatable of its own script or one without an owner, and a table without an owner
+takes only one without an owner. The errors are the ones that a field gives.
+
+**Affected:** scripts that call `setmetatable` on a shared table. Set its metatable from C#, a `new Table(null)` as well.
+
+## A Lua 5.5 host context refuses `int64`
+
+**Before:** `ScriptHost.Create(true)`, `"int64": true` of the worker, `create(context, true)` in Java, `MOONSHARP_CONTEXT_INT64` and
+`createContext({ int64: true })` made a context with the `int64` and `uint64` modules. In a Lua 5.5 context, the default now, those modules
+do not exist: the script's first `int64.new` failed.
+
+**After:** they are refused when the context is created: "int64 is for lua: '5.2'; Lua 5.5 has 64-bit integers of its own, leave the option
+out". It is an `ArgumentException` in .NET, an error of the kind `host` from the worker, an `IllegalArgumentException` in process in Java, a
+`TypeError` in the browser and 0 from the C function.
+
+**Affected:** hosts that create contexts with int64. Ask for Lua 5.2 too, or leave the option out and use plain integers.

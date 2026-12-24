@@ -148,7 +148,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public static LuaValue FromNumber(double number)
 		{
-			LuaValue v = default(LuaValue); // not v.Object = null: il2cpp marks that store
+#if ENABLE_IL2CPP
+			// il2cpp marks v.Object = null too. Mono makes a detour for default(LuaValue).
+			LuaValue v = default(LuaValue);
+#else
+			LuaValue v;
+			v.Object = null;
+#if !MOONSHARP_COMPACT_VALUES
+			v.Integer = 0; // the same eight bytes as Number: the compiler wants every field assigned
+#endif
+#endif
 			v.Number = number;
 			v.Type = DataType.Number;
 			return v;
@@ -184,7 +193,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public static LuaValue FromInteger(long number)
 		{
+#if ENABLE_IL2CPP
 			LuaValue v = default(LuaValue);
+#else
+			LuaValue v;
+			v.Object = null;
+			v.Number = 0; // the same eight bytes as Integer: the compiler wants every field assigned
+			v.Type = IntegerType;
+#endif
 			v.Integer = number;
 			v.Type = IntegerType;
 			return v;

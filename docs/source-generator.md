@@ -8,7 +8,7 @@ the type's members directly instead of through reflection.
 faster, up to five:** 208 ns instead of 804 for a method with two `int`s, 145
 instead of 580 for setting an `int` property
 ([measured](research/2026-12-24-clr-calls.md#third-part-no-search-for-a-type) on Linux x64, not
-on a phone). Extension methods, C# arrays, delegates and events gain nothing. A development build says once, in the Console, that a type goes
+on a phone). Extension methods, C# arrays, and delegates gain nothing. A development build says once, in the Console, that a type goes
 through reflection.
 
 MoonSharp cannot compile its fast paths at run time on IL2CPP, NativeAOT and
@@ -67,8 +67,8 @@ overloads as the reflection one, and the same rules apply: overload
 resolution, extension methods, fuzzy names, metamethods, `__new`, nested
 types, `[MoonSharpHidden]`/`[MoonSharpVisible]`, `[MoonSharpHideMember]`,
 custom converters and `ExactInt64Interop`. The LuaCATS generator
-([luacats.md](luacats.md)) reads the registered descriptor, so its
-declarations do not change either.
+([luacats.md](luacats.md)) reads the registered descriptor and, for results, the
+C# method behind it, so its declarations do not change either.
 
 ### In the NuGet package
 
@@ -205,7 +205,7 @@ and the build reports why (MSUD001): methods returning by reference, ref
 struct parameters, init-only setters, members that are not accessible from
 the generated code (for example `[MoonSharpVisible(true)]` on a private
 member), operators C# cannot write (`op_True`, `op_Increment`, checked operators, one that both operand types
-declare), events,
+declare), events that are not accessible,
 `[Conditional]` methods (C# would leave the call out) and the constructors of a type with
 `required` members. A member marked `[Obsolete("...", true)]` is generated: the descriptor is
 marked obsolete itself, which is where C# allows the call.

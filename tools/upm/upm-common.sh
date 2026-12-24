@@ -155,6 +155,16 @@ upm_samples_json() {
       "displayName": "Scripts from players",
       "description": "Runs a script that somebody else wrote, with limits on time, instructions and memory, and shows what the player sees at each.",
       "path": "Samples~/PlayerScripts"
+    },
+    {
+      "displayName": "Script updates",
+      "description": "Downloads newer scripts at the start, checks their signature, and goes back to the last ones that work. Without a URL it runs the scripts of the app.",
+      "path": "Samples~/ScriptUpdates"
+    },
+    {
+      "displayName": "A script that waits",
+      "description": "A script that calls C# methods which return a task: it loads a text in the background, shows it and counts down, while the frames go on.",
+      "path": "Samples~/Loading"
     }
   ]
 JSON

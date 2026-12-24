@@ -29,6 +29,7 @@ namespace MoonSharp.LuaCats.Tests
 		static readonly string[] ExpectedWarnings =
 		{
 			"Sample.Player.GetSecret: Sample.Secret is not registered: a script that reads one gets an error (\"cannot convert clr type\"); declared as any",
+			"Sample.Quest.Before: a script cannot handle this event: with a number, an enum or a struct a handler has up to 4 parameters, and none by reference",
 		};
 
 		// CoreModules.Preset_Complete with Debug, in both versions (docs/luacats.md).

@@ -38,6 +38,14 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Added
 
+- A sample for Unity that brings new scripts to an app in the store: signed, never a part of a version, and back to the last one that works
+  ([docs/script-updates.md](docs/script-updates.md)).
+- A script waits for C# work ([docs/await.md](docs/await.md)): a call of a registered method, a delegate or a generated
+  binding that returns a `Task`, a `Task<T>`, a `ValueTask`, Unity's `Awaitable`, UniTask or anything else with `GetAwaiter`
+  stops the script in that line, without blocking and without a thread, and goes on with the result; the task's exception is
+  a script error there, which `pcall` catches. A callback writes `return context.Await(task)`. The host runs such a script
+  with `DoStringAsync` or `CallAsync`, now with a `CancellationToken`, or resumes a coroutine itself (`Coroutine.Awaited`,
+  `Coroutine.Abandon`). No garbage for a task that is done already, 80 bytes for a wait. Not run in Unity yet.
 - Lua 5.5, and it is what a new `Script` runs; Lua 5.2 is a choice per script (`new Script(modules, LuaVersion.Lua52)`)
   or for all of them (`Script.DefaultOptions.LanguageVersion`). [docs/lua-5.2-to-5.5.md](docs/lua-5.2-to-5.5.md) says
   what an old script and a C# host see. In it: 64-bit integers as a number subtype (`DynValue.IsInteger`, `Integer`,
@@ -53,6 +61,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - Integers between C# and Lua 5.5 scripts: `sbyte` to `long` arrive as integers and come back exactly, a number that the C# type does not
   hold is a script error that names the parameter, and `DynValue.NewNumber(int)` and `NewNumber(long)` make integers, which a Lua 5.2 script
   gets as the number it always had. `ScriptExecutionContext.Return(long)` and `CallbackArguments.TryGetInteger`.
+- Typed Lua in Unity: **MoonSharp > Generate LuaCATS Definitions** writes what your scripts can use for lua-language-server, for completion
+  and a check of all scripts ([docs/luacats.md](docs/luacats.md#in-unity)). Global functions made from delegates have their types now, and
+  `string?` of C# is `string?` in Lua.
 - The tools follow the version of the script: LuaCATS definitions with `integer` and the library of Lua 5.5, `5` and `5.0` apart in the
   debuggers, watches and conditions with `//` and the bitwise operators, and a shell that names its version and prints as `print` does.
 - Hosting ([docs/hosting.md](docs/hosting.md)): a JSON host contract with a .NET
@@ -77,9 +88,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - In Unity, a development build with IL2CPP, and play mode of a project that builds with IL2CPP, write one warning to the
   Console for the first type that scripts reach through reflection: generated bindings are about three
   times faster there, up to six. `MOONSHARP_NO_REFLECTION_WARNING` turns it off.
-- Three samples in the Unity package, imported from the Package Manager window: a first script, game rules in Lua that
-  change while the game plays, and scripts from players with limits ([src/Unity/Samples](src/Unity/Samples)). Not run in
-  a Unity editor yet.
+- Four samples in the Unity package, imported from the Package Manager window: a first script, game rules in Lua that
+  change while the game plays, scripts from players with limits, and a script that waits for C# while it loads
+  ([src/Unity/Samples](src/Unity/Samples)). Not run in a Unity editor yet.
 - `ScriptOptions.RegisterVm` compiles scripts to register code as well, which runs game programs in about 0.7 of the
   time, for more code and time to load. It is new and off by default ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
@@ -141,6 +152,13 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 - `Table`, `Closure`, `Coroutine` and `UserData` are sealed, which makes casts to them faster in IL2CPP players
   ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- C# events hold each Lua function as a delegate of its own, as with `+=` in C#: raising `Action<string>` makes no garbage (it was 104 bytes) and
+  takes 62 ns instead of 106, an `EventHandler` half of its 224 bytes. When a function was added twice, `remove` takes the last one.
+- `BinaryChunks.Refused` refuses bytecode in the host's own `DoFile`, `LoadFile`, `RequireModule` and `LoadStream` too, not only in
+  what a script loads. Who ships bytecode uses `FromScriptLoader`.
+- `DoStringAsync`, `DoFileAsync`, `DoStreamAsync`, `CallAsync` and `ResumeAsync` start the script on the caller's thread and
+  no longer on the thread pool, and the Unity package has them too. A method that returns a task makes the script wait
+  instead of giving it the task object ([docs/MIGRATING.md](docs/MIGRATING.md#a-script-waits-for-a-c-method-that-returns-a-task)).
 - The hosting worker, the command lines and the CoreCLR component for Java need the .NET 10 runtime instead of .NET 8, which gets
   no security fixes any more. The library itself is unchanged.
 - An overload that takes all the arguments of a call comes before one that drops some, in both versions of Lua: `F(string)` beside
@@ -258,9 +276,23 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Fixed
 
+- `json.serialize` of a large table lets the interrupt handler run between values, so a time limit stops it. 200,000 fractions took 0.15 s in
+  one piece.
+- Scripts can handle events with numbers, enums and structs, such as `event Action<int> ScoreChanged`: `game.ScoreChanged.add(f)`. They were
+  missing without a word. Raising one makes no garbage.
+- `tostring(1e21)` is `1e+21`, as in Lua, not `1E+21`; the same for `..`, `print` and every other text of a number.
+- On .NET 11 a number of a script gave a C# `decimal` too many digits (0.1 was 0.1000000000000000055511151231, as .NET 11's own cast
+  gives), and `os.date("*t")` had `isdst = false` in the first of the two hours when summer time ends. Both are as on .NET 10.
+- With a memory limit, a long string that C# hands to a script again and again counts once until the next measurement. A property of
+  1.5 million characters used up the room of 8 MB at every second read, and each time everything the script holds was measured.
+- `table.unpack` of many values under a memory limit fails before it makes the list of the results: 900,000 nils were 7 MB under any
+  limit.
 - On .NET 9 and later a script could end the process: a `__tostring` that is `tostring` (or `print`, `string.format`) on a thread with up to
   1.5 MB of stack, .NET's default for all but the main thread. So could C# that calls itself through `ScriptExecutionContext.Call`: a
   callback, a registered method, a userdata with `__call`. They give the error "C stack overflow" again, as on .NET 8.
+- Three things on IL2CPP, for types without generated bindings ([docs/MIGRATING.md](docs/MIGRATING.md)). A Lua function passed as `Action<int>` on Unity
+  2021.3 is refused at once with the fix in the message, not when the game calls it. A left out `Fruit? f = Fruit.Plum` was a random
+  number before Unity 6 and is an error now. A generic extension method that does not fit the type is not offered.
 - More holes in the limits, found by random programs under random limits
   ([docs/MIGRATING.md](docs/MIGRATING.md)). The memory limit counts strings from C#
   properties and in tables that C# fills (600 MB went under a limit of 8 MB), the

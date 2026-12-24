@@ -170,8 +170,9 @@ namespace MoonSharp.Interpreter.Tree
 				Declare(c.VarArgTable.i_Index);
 			}
 
+			// The scopes stay open: a __close at the end still sees the locals, in a debugger.
 			if (c.Body is CompositeStatement)
-				Block(c.Body);
+				Block(c.Body, false);
 			else
 				Statement(c.Body); // |x| x
 
@@ -496,8 +497,7 @@ namespace MoonSharp.Interpreter.Tree
 				Repeat((RepeatStatement)s);
 			else if (s is ScopeBlockStatement)
 			{
-				Block(((ScopeBlockStatement)s).m_Block);
-				CloseBlock(((ScopeBlockStatement)s).m_StackFrame);
+				BlockAndClose(((ScopeBlockStatement)s).m_Block, ((ScopeBlockStatement)s).m_StackFrame);
 			}
 			else if (s is GlobalStatement)
 				Global((GlobalStatement)s);
@@ -839,8 +839,7 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				int otherwise = -1;
 				Condition(s.m_Ifs[k].Exp, false, ref otherwise);
-				Block(s.m_Ifs[k].Block);
-				CloseBlock(s.m_Ifs[k].StackFrame);
+				BlockAndClose(s.m_Ifs[k].Block, s.m_Ifs[k].StackFrame);
 
 				if (k < s.m_Ifs.Count - 1 || s.m_Else != null)
 					Jump(ref ends, ROp.Jmp, 0, 0);
@@ -850,11 +849,18 @@ namespace MoonSharp.Interpreter.Tree
 
 			if (s.m_Else != null)
 			{
-				Block(s.m_Else.Block);
-				CloseBlock(s.m_Else.StackFrame);
+				BlockAndClose(s.m_Else.Block, s.m_Else.StackFrame);
 			}
 
 			Patch(ends, Here);
+		}
+
+		void BlockAndClose(Statement s, RuntimeScopeBlock scope)
+		{
+			int scopes = m_Scopes.Count;
+			Block(s, false);
+			CloseBlock(scope); // the __close still sees the locals, in a debugger
+			EndScopes(scopes);
 		}
 
 		/// <summary>
@@ -909,7 +915,8 @@ namespace MoonSharp.Interpreter.Tree
 		}
 
 		/// <summary>
-		/// The end of an iteration, where 'continue' goes.
+		/// The end of an iteration, where 'continue' goes. A debugger stops there, and the locals of the body still have
+		/// their values: their scopes end after the jump back.
 		/// </summary>
 		void EndIteration(int address)
 		{
@@ -939,11 +946,13 @@ namespace MoonSharp.Interpreter.Tree
 			Condition(s.m_Condition, false, ref end);
 
 			LoopJumps save = EnterLoop(s.m_StackFrame);
-			Block(s.m_Block);
+			int scopes = m_Scopes.Count;
+			Block(s.m_Block, false);
 
 			EndIteration(s.EndAddress);
 			Close(s.m_StackFrame);
 			Emit(ROp.Jmp, 0, 0, start);
+			EndScopes(scopes);
 			LeaveLoop(save, s.m_StackFrame);
 			Patch(end, Here);
 		}
@@ -952,6 +961,9 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			int start = Here;
 			LoopJumps save = EnterLoop(s.m_StackFrame);
+
+			// The loop comes back to where it began. A debugger that attaches there is in the body, not before the loop.
+			m_Statements.RemoveAll(m => m.Pc == start);
 
 			// The condition sees the locals of the block.
 			int scopes = m_Scopes.Count;
@@ -1011,12 +1023,12 @@ namespace MoonSharp.Interpreter.Tree
 			LoopJumps save = EnterLoop(s.m_StackFrame);
 			int scopes = m_Scopes.Count;
 			Declare(s.m_VarName.i_Index);
-			Block(s.m_InnerBlock);
-			EndScopes(scopes);
+			Block(s.m_InnerBlock, false);
 
 			EndIteration(s.EndAddress);
 			Close(s.m_StackFrame);
 			Emit(m_Lua55 ? ROp.ForLoopI : ROp.ForLoop, b, s.m_VarName.i_Index, body);
+			EndScopes(scopes);
 			LeaveLoop(save, s.m_StackFrame);
 			Patch(end, Here);
 		}
@@ -1075,12 +1087,12 @@ namespace MoonSharp.Interpreter.Tree
 			foreach (SymbolRef name in s.m_Names)
 				Declare(name.i_Index);
 
-			Block(s.m_Block);
-			EndScopes(scopes);
+			Block(s.m_Block, false);
 
 			EndIteration(s.EndAddress);
 			Close(s.m_StackFrame);
 			Emit(ROp.Jmp, 0, 0, start);
+			EndScopes(scopes);
 			LeaveLoop(save, s.m_StackFrame);
 			Patch(end, Here);
 

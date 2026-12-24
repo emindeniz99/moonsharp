@@ -76,8 +76,8 @@ and bytecode come before the switch.
 | 2 | Each number written to a register is a write barrier in Unity's default mode (incremental collector) | `numeric_loop` and `float_math` as IL2CPP code with barriers, near their times without | waits for `perf/write-barriers` |
 | 3 | Loading took 15 to 24% longer, because both forms are compiled | `load_tiny` and `load_5kb` not above 1.02, in instructions and as IL2CPP code | instructions below; IL2CPP not run |
 | 4 | Lua 5.5 | Its suites and random programs, engine on against off | done, all of it |
-| 5 | Chunks from bytecode run as stack code | The corpus in bytecode mode on register code; damaged dumps give script errors only | open: the dump holds register code, or the load makes it |
-| 6 | Functions stay stack code and nobody is told | A list in the documentation with the reasons, a way to ask, and a test that fails when the list grows | open |
+| 5 | Chunks from bytecode run as stack code | Corpus in bytecode mode on register code; damaged dumps give script errors only | not a condition, the lead decided; built on the branch `feat/register-vm-dumps`, for after the switch |
+| 6 | Functions stay stack code and nobody is told | A list in the documentation with the reasons, and a test that fails when the list grows | done: [register-code.md](../register-code.md). No way to ask at run time: nobody needs one yet |
 | 7 | The review, and all suites on every runner, engine on and off | The counts in the report | each time |
 
 **Point 1.** `RegisterLoop` passed or held a `LuaValue` by value in some 45 places. .NET and Mono give each a place in the method's frame and clear all
@@ -114,6 +114,20 @@ all are cleared at each entry: with the instructions of Lua 5.5 there were about
 cases, `Call` and `Ret1` among them, had become calls. The slow paths save their position with a method that is not inlined, and all of
 those are inlined again. Both together took the 105 loops as NativeAOT code from 0.797 to 0.775 of the stack engine (Lua 5.2 mode) and from 0.788
 to 0.772 (5.5 mode). To look: `DOTNET_JitDisasm=RegisterLoop` with `DOTNET_TieredCompilation=0`, and search it for calls of these methods.
+
+**A debugger that attaches in the middle of a run** [S]. `src/DevTools/Research/Debugger/midway` attaches at a random `print` of a random program, steps,
+notes the call stack and the variables of six frames, assigns locals and detaches, on both engines. It found one crash (the view of the value
+stack read registers that calls had used) and four places where register code said too early or too late that a local is in scope: the end of an
+iteration, a closure's local after its block, the closing of a block and of a function. After the fixes 3,750 programs with about 107,000 stops
+are equal but for one, where the stack engine shows a local that `goto` has left. **Running a debugger on register code itself (step 4) brings
+the user nothing while the stack code exists.** It is needed before the stack code can go, not before the switch.
+
+**The seams between both kinds of code** [S]. `src/DevTools/Research/RegisterVm/mix.py` puts a construct without register code into a random half of the
+functions of random programs. 1,900 such programs give the same on both engines: as they are, with a yield every seven instructions and
+after a stop by the host (Lua 5.5), and with a debugger midway (43,000 stops). The unit test `RegisterVm_BothKindsOfCodeCallEachOther` goes 200 calls deep, alternating, with
+an error, a yield, an endless loop that the host stops, a memory limit and a debugger that leaves after 1 to 200 stops. With `feat/await` joined in a
+scratch copy, the 1,974 runs of `AwaitHarness` are the same on both engines, also mixed (four seeds) and with waits 200 calls deep. One difference: the position of an error in
+the continuation of a C# tail call ([MIGRATING.md](../MIGRATING.md#register-code-off-unless-a-host-asks-for-it)).
 
 **What Lua 5.5 costs a 5.2 script on the stack engine** [S], 105 loops counted against the version before it. NativeAOT: 3.4% more
 instructions. 2.6 of these points come from the layout of `LuaValue`: `Integer` and `Number` share their bytes, and .NET does not keep the

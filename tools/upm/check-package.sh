@@ -67,6 +67,7 @@ done <<'GUIDS'
 org.moonsharp.moonsharp b853308904cd452e2d727af5319566ce Runtime/MoonSharp.Interpreter.asmdef
 org.moonsharp.moonsharp 2919d037465f7823d5d15e59afdb0f2f Editor/MoonSharp.UnityImporter.asmdef
 org.moonsharp.moonsharp feebf2c81a46cd9946ec832429bd7412 Editor/LuaImporter.cs
+org.moonsharp.moonsharp d594b9ff17544a16104aecec6b721c88 Editor/LuaCats/MoonSharp.LuaCats.asmdef
 org.moonsharp.debugger.vscode 9b15041abfbc787cccbe1fb0aa1c24b9 Runtime/MoonSharp.VsCodeDebugger.asmdef
 GUIDS
 
@@ -76,8 +77,10 @@ if [ "${name}" = org.moonsharp.moonsharp ]; then
     fail "the source generator is missing"
   [ -f Editor/PackageLinkXml.cs ] || fail "Editor/PackageLinkXml.cs is missing: stripping would not see link.xml"
   # UnityEditor does not exist in a player.
-  [ "$(jq -c .includePlatforms Editor/MoonSharp.UnityImporter.asmdef)" = '["Editor"]' ] ||
-    fail "the importer assembly is not limited to the editor"
+  for assembly in MoonSharp.UnityImporter LuaCats/MoonSharp.LuaCats; do
+    [ "$(jq -c .includePlatforms "Editor/${assembly}.asmdef")" = '["Editor"]' ] ||
+      fail "Editor/${assembly}.asmdef is not limited to the editor"
+  done
 
   # npm pack leaves out some names, and Package Manager shows an Import button for what package.json lists.
   listed="$(jq -r '.samples[].path' package.json | sort)"

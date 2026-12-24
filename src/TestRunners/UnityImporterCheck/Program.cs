@@ -33,6 +33,7 @@ namespace MoonSharp.UnityImporterCheck
 #if UNITY_5_3_OR_NEWER
 				Print();
 #endif
+				Definitions(dir);
 				LinkXml(new InterpreterLinkXml(), "org.moonsharp.moonsharp", dir);
 				LinkXml(new DebuggerLinkXml(), "org.moonsharp.debugger.vscode", dir);
 			}
@@ -124,6 +125,83 @@ namespace MoonSharp.UnityImporterCheck
 			// A project that kept a .txt copy next to its .lua file has two assets with one name.
 			Resources.Assets.Insert(1, new TextAsset("return 'copy'") { name = "main" });
 			Equal("scripts after two with one name", "main,util", string.Join(",", new UnityAssetsScriptLoader().GetLoadedScripts().OrderBy(n => n)));
+		}
+
+		static class NoScript { }
+		static class TwoScripts
+		{
+			[MoonSharp.LuaCats.LuaCatsScript] static Script A() { return null; }
+			[MoonSharp.LuaCats.LuaCatsScript] static Script B() { return null; }
+		}
+		class WrongScript { [MoonSharp.LuaCats.LuaCatsScript] Script Create() { return null; } }
+		static class FailingScript { [MoonSharp.LuaCats.LuaCatsScript] static Script Create() { throw new Exception("no scene"); } }
+		static class GameScript
+		{
+			[MoonSharp.LuaCats.LuaCatsScript]
+			static Script Create()
+			{
+				var script = new Script(CoreModules.Preset_SoftSandbox);
+				script.Globals["heal"] = (Func<string, int, bool>)((who, amount) => true);
+				return script;
+			}
+		}
+
+		// The menu item that writes the LuaCATS definitions, in a project folder.
+		static void Definitions(string dir)
+		{
+			var item = (UnityEditor.MenuItem)Attribute.GetCustomAttribute(typeof(MoonSharp.LuaCats.UnityMenu).GetMethod("Generate"), typeof(UnityEditor.MenuItem));
+			Equal("menu item", "MoonSharp/Generate LuaCATS Definitions", item.menuItem);
+
+			string before = Directory.GetCurrentDirectory(), project = Path.Combine(dir, "project");
+			Directory.CreateDirectory(project);
+			Directory.SetCurrentDirectory(project);
+
+			try
+			{
+				Equal("no script", "Which script? Put [LuaCatsScript]", Generate(typeof(NoScript)).Substring(0, 33));
+				Equal("two scripts", true.ToString(), Generate(typeof(TwoScripts)).Contains("there are 2: ").ToString());
+				Equal("a method of an object", true.ToString(), Generate(typeof(WrongScript)).EndsWith("must be static, without parameters, and return a Script").ToString());
+				Equal("a script that fails", true.ToString(), Generate(typeof(FailingScript)).EndsWith("FailingScript.Create failed: no scene").ToString());
+				Equal("files after errors", "", string.Join(",", Directory.GetFileSystemEntries(project)));
+
+				Equal("definitions", "Wrote 2 files to " + Path.GetFullPath("LuaTypes"), Generate(typeof(GameScript)));
+				Equal("a global function", true.ToString(), File.ReadAllText("LuaTypes/_globals.lua").Replace("integer", "number") // integer in Lua 5.5
+					.Contains("---@param who string\n---@param amount number\n---@return boolean\nfunction heal(who, amount) end").ToString());
+				Equal("settings", true.ToString(), File.ReadAllText(".luarc.json").Contains("\"LuaTypes\"").ToString());
+
+				File.WriteAllText("LuaTypes/mine.lua", "---@meta\n");
+				Equal("a second time", "Wrote 2 files to " + Path.GetFullPath("LuaTypes"), Generate(typeof(GameScript)));
+				Equal("a file of the user stays", true.ToString(), File.Exists("LuaTypes/mine.lua").ToString());
+
+				File.WriteAllText(".luarc.json", "{}");
+				Equal("settings of the user", "warning: .luarc.json is not changed", Generate(typeof(GameScript)).Substring(0, 35));
+				Equal("settings of the user stay", "{}", File.ReadAllText(".luarc.json"));
+			}
+			finally
+			{
+				Directory.SetCurrentDirectory(before);
+			}
+		}
+
+		// What the console shows, or the message of the exception.
+		static string Generate(Type project)
+		{
+			UnityEditor.TypeCache.Project = project;
+			Debug.Logged.Clear();
+
+			try
+			{
+				MoonSharp.LuaCats.UnityMenu.Generate();
+				return string.Join("\n", Debug.Logged);
+			}
+			catch (InvalidOperationException ex)
+			{
+				return ex.Message;
+			}
+			finally
+			{
+				Debug.Logged.Clear();
+			}
 		}
 
 		// Unity passes this path to its linker, which keeps the standard library because of it. Null is skipped.

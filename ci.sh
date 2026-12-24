@@ -16,8 +16,10 @@ mono ConsoleTestRunner.exe
 #  - sudo ./aotregen.sh
 #  - sudo ./aottest.sh
 
-# .NET Tests: what the repository uses, and .NET 8, which servers of games run for a while after the end of its support
+# .NET Tests: what the repository uses, the same build on .NET 11, and .NET 8, which servers of games run for a while
+# after the end of its support
 cd ../../../../DotNetCoreTestRunner/bin/Release/net10.0
 dotnet DotNetCoreTestRunner.dll /unit
+DOTNET_ROOT=/opt/dotnet-11 DOTNET_ROLL_FORWARD=Major /opt/dotnet-11/dotnet DotNetCoreTestRunner.dll /unit
 cd ../net8.0
 dotnet DotNetCoreTestRunner.dll /unit

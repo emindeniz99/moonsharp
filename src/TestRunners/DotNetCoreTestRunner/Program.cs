@@ -100,6 +100,7 @@ namespace DotNetCoreTestRunner
 			"RegisterVm_LetsGoOfObjectsWhileTheCallRuns",
 			"RegisterVm_CompilesEveryConstruct",
 			"RegisterVm_CompilesLua55",
+			"RegisterVm_TheFunctionsThatStayStackCode",
 			"MemoryLimit_PairsAndIpairsCountNoFunction",
 			// It builds assemblies at run time.
 			"PlatformDetection_AsksForTheNamesOfAssembliesOnly",

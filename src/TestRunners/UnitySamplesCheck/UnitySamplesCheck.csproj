@@ -26,6 +26,8 @@
         <WarningsAsErrors>MSUD001;MSUD002</WarningsAsErrors>
     </PropertyGroup>
 
+    <Import Project="..\UnityCompiler.props" />
+
     <ItemGroup>
         <Compile Condition="'$(UnityEngineDir)' != ''" Remove="*.cs" />
         <Compile Condition="'$(UnityEngineDir)' == ''" Include="..\PhoneCheck\UnityStub.cs" />

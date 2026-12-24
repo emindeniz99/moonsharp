@@ -411,7 +411,12 @@ namespace MoonSharp.Interpreter
 				return new ScriptRuntimeException("cannot convert clr type {0}: a script waits for a task that a method returns, not for one that is a value",
 					typeof(System.Threading.Tasks.Task));
 
-			return new ScriptRuntimeException("cannot convert clr type {0}: it is not registered, call UserData.RegisterType for it first", obj as Type ?? obj.GetType());
+			Type type = obj as Type ?? obj.GetType();
+
+			return new ScriptRuntimeException(type.IsDefined(typeof(MoonSharpUserDataAttribute), false)
+				? "cannot convert clr type {0}: it has [MoonSharpUserData] but is not registered, call MoonSharp.Generated.GeneratedUserData.RegisterAll() "
+					+ "once at the start, or UserData.RegisterType for it"
+				: "cannot convert clr type {0}: it is not registered, call UserData.RegisterType for it first", type);
 		}
 
 		/// <summary>
@@ -439,8 +444,13 @@ namespace MoonSharp.Interpreter
 		public static ScriptRuntimeException ConvertObjectFailed(DataType t, Type t2)
 		{
 			return new ScriptRuntimeException("cannot convert a {0} to a clr type {1}{2}", t.ToString().ToLowerInvariant(), t2.FullName,
-				t == DataType.Void ? " (is an argument missing?)" : "");
+				t == DataType.Void ? " (is an argument missing?)" : "") { ConversionFrom = t, ConversionTo = t2 };
 		}
+
+		// Of ConvertObjectFailed(DataType, Type): what could not become what. The conversion of an argument makes
+		// an error with the parameter's name of it.
+		internal DataType ConversionFrom;
+		internal Type ConversionTo;
 
 		/// <summary>
 		/// Creates a ScriptRuntimeException with a predefined error message specifying that
@@ -524,7 +534,7 @@ namespace MoonSharp.Interpreter
 		/// The error of a function that would wait for C# work in a coroutine that a script resumed where that script
 		/// cannot wait: in a plain call of the host, or behind a C# function.
 		/// </summary>
-		public static ScriptRuntimeException CannotWaitResumed()
+		internal static ScriptRuntimeException CannotWaitResumed()
 		{
 			return new ScriptRuntimeException("attempt to wait for a task in a coroutine that was resumed in a call that cannot wait (use CallAsync for that call)");
 		}

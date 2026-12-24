@@ -408,7 +408,7 @@ namespace MoonSharp.Interpreter
 				{
 					// Infinities, NaN and floats beyond 64 bits have no fraction.
 					if (System.Math.Floor(d) != d && !double.IsNaN(d))
-						throw Interop.Converters.IntegerConversions.BadArgument(this, index, parameter, Interop.Converters.IntegerConversions.NO_INTEGER);
+						throw Interop.Converters.IntegerConversions.BadArgument(this, index, parameter, Interop.Converters.IntegerConversions.NoInteger(d));
 
 					return false;
 				}

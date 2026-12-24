@@ -1,0 +1,17 @@
+Fault: the memory limit does not see the text that a wait for C# work gives
+Test: unit AwaitTests.Await_TheTextOfAWaitCountsForTheMemoryLimit
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
+index c7926bfe..d9e65376 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
+@@ -194,9 +194,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				throw; // not reached: the filter only looks
+ 			}
+ 
+-			if (m_Script.MemoryLimit != 0 && result.Type == DataType.String)
+-				m_Script.ChargeString(result.String);
+-
+ 			return result;
+ 		}
+ 

@@ -75,6 +75,21 @@ edit("Execution/VM/ValueStack.cs",
 				Items[k] = new LuaValue() { Object = s_Poison, Number = 7.7e77, Type = POISON };
 		}
 
+		// Nobody clears what is above this: the registers that calls have used end before it.
+		internal void CheckRest(int from)
+		{
+			for (int k = from; k < Items.Length; k++)
+			{
+				if (Items[k].Object != null && Items[k].Object != s_Poison)
+				{
+					string text = "STACK STRESS: nobody clears slot " + k + ": " + Items[k].Type + ", the registers end at " + from + ", after " + m_Before + ", before " + m_Last;
+					Items[k].Object = null;
+					Console.Error.WriteLine(text);
+					throw new InvalidOperationException(text);
+				}
+			}
+		}
+
 		void Check(int index)
 		{
 			LuaValue[] old = m_Old[index];
@@ -121,9 +136,21 @@ edit("Execution/VM/Processor/Processor_Registers.cs",
 ("			while (true)\n			{\n				if (--debug.Countdown <= 0)\n				{\n					address = RegisterCheckpoint", "			while (true)\n			{\n				m_ValueStack.NextInstruction(s_RegisterOpNames[(int)code[pc].Op]);\n				RegisterStress(pc, open);\n\n				if (--debug.Countdown <= 0)\n				{\n					address = RegisterCheckpoint", 1),
 ("		private int RegisterCheckpoint(RegisterProto p, int pc, int open)\n", """		// What a checkpoint, a yield or a measurement of memory before this instruction may do with the stack: it drops the locals that
 		// are not in use, and what is above the count is gone.
+		readonly Random m_Bursts = new Random(1);
+		int m_Burst;
+
 		private void RegisterStress(int pc, int open)
 		{
 			if (m_ExecutionStack.Count > 40 || m_ValueStack.Items.Length > 4096)
+				return;
+
+			// In bursts: what a checkpoint in one function leaves for another to clear shows only when none comes there.
+			if (--m_Burst == 0)
+				m_Burst = -m_Bursts.Next(1, 60);
+			else if (m_Burst < 0 && (m_Burst += 2) >= 0)
+				m_Burst = m_Bursts.Next(2, 60);
+
+			if (m_Burst < 0)
 				return;
 
 			ref CallStackItem frame = ref m_ExecutionStack.Peek();
@@ -132,7 +159,15 @@ edit("Execution/VM/Processor/Processor_Registers.cs",
 			ForgetDeadRegisters();
 			m_ExecutionStack.Peek().Results = 0;
 			m_ValueStack.PoisonFree();
+			m_ValueStack.CheckRest(Math.Max(m_RegisterTop, m_ValueStack.Count));
 		}
 
 		private int RegisterCheckpoint(RegisterProto p, int pc, int open)
+""", 1))
+edit("Execution/VM/Processor/Processor.cs",
+("			// Last: from here on another thread may be inside.\n", """			// The script rests: nothing is left of the calls.
+			if (m_Debug.EntryDepth == 0 && m_ExecutionStack.Count == 0)
+				m_ValueStack.CheckRest(m_ValueStack.Count);
+
+			// Last: from here on another thread may be inside.
 """, 1))

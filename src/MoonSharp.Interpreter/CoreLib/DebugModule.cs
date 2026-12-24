@@ -327,7 +327,6 @@ namespace MoonSharp.Interpreter.CoreLib
 						bool prefixed = source.Name.StartsWith("=", StringComparison.Ordinal) || source.Name.StartsWith("@", StringComparison.Ordinal);
 
 						string shortName = prefixed ? source.Name.Substring(1) : source.Name;
-						script.ChargeString(shortName);
 
 						t.Set("source", DynValue.NewString(source.Name));
 						t.Set("short_src", DynValue.NewString(shortName));

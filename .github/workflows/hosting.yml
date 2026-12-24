@@ -79,6 +79,11 @@ jobs:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
         run: dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll test src/Hosting/fixtures
 
+      - name: Fixtures on .NET, stack engine
+        env:
+          REGISTER_VM: "0"
+        run: dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll test src/Hosting/fixtures
+
       # A culture with a decimal comma; known-failures/dotnet-tr-TR.json lists what still depends on it.
       - name: Fixtures on .NET, Turkish culture
         env:

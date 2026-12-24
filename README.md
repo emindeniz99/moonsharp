@@ -277,6 +277,8 @@ Give the version another number each time you pack: NuGet keeps the first packag
   and [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option) is an option.
 - **C# from Lua and Lua from C#.** Scripts reach the types that you name and nothing else
   ([docs/registration.md](docs/registration.md)).
+- **Register code**, a second form of bytecode that the scripts run as: about 0.7 of the time of the engine before it.
+  One option turns it off ([docs/register-code.md](docs/register-code.md)).
 - **Generated bindings**, about three times faster than reflection in an IL2CPP player
   ([docs/source-generator.md](docs/source-generator.md)).
 - **A sandbox in one line** for scripts you do not trust, a mod or a level from a player: `Script.CreateSandboxed()` has no files, no

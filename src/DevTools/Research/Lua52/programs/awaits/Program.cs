@@ -508,13 +508,11 @@ static class Awaits
 		int seed = args.Length > 2 ? int.Parse(args[2]) : 1, show = args.Length > 3 ? int.Parse(args[3]) : 3, only = args.Length > 4 ? int.Parse(args[4]) - 1 : -1;
 		UserData.RegisterType<Methods>(InteropAccessMode.Reflection);
 		Script.DefaultOptions.UseLuaErrorLocations = false;
-		// REGISTER_VM=1 runs register code and 0 stack code, where this interpreter has that option. A wait in "return f()" counts two
-		// instructions more there: a budget ends earlier with waits.
+		// REGISTER_VM=1 or 0: with register code or without, where this interpreter has that option; unset is its default. A wait
+		// in "return f()" counts two instructions more with it: a budget ends earlier with waits.
 		PropertyInfo registers = typeof(ScriptOptions).GetProperty("RegisterVm");
 
-		string engine = Environment.GetEnvironmentVariable("REGISTER_VM");
-
-		if (registers != null && engine != null)
+		if (registers != null && Environment.GetEnvironmentVariable("REGISTER_VM") is string engine)
 			registers.SetValue(Script.DefaultOptions, engine == "1", null);
 
 		if (registers != null && (bool)registers.GetValue(Script.DefaultOptions, null))

@@ -46,21 +46,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 			}
 
-			m_RegisterTop = 0;
+			// The functions that still run go on with their registers, and nothing says so again. Those of an outer one can end after those
+			// of all that it called: the search ends where not even the largest frame would. Values with an open end lie below the count.
+			int top = count;
 
-			// The functions that still run go on with their registers. Those of an outer one can end after those of the function that it
-			// called, and nothing says so again when it goes on. One that is 64 calls away would need more than all between them have.
-			for (int level = Math.Min(64, m_ExecutionStack.Count) - 1; level >= 0; level--)
+			for (int level = 0; level < m_ExecutionStack.Count; level++)
 			{
 				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
 
 				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
-					m_RegisterTop = Math.Max(m_RegisterTop, frame.BasePointer + frame.Function.Register.FrameSize);
+					top = Math.Max(top, frame.BasePointer + frame.Function.Register.FrameSize);
+
+				// -1 and less: a C# function
+				if (frame.BasePointer >= 0 && frame.BasePointer + m_RootChunk.LargestFrame <= top)
+					break;
 			}
 
-			// Values with an open end can lie after all of them.
-			if (m_RegisterTop != 0)
-				m_RegisterTop = Math.Max(m_RegisterTop, count);
+			m_RegisterTop = m_ExecutionStack.Count == 0 ? 0 : top;
 		}
 
 		/// <summary>
@@ -2634,7 +2636,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					int function = bp - frame.ArgCount - 1;
 
-					// As stack code counts them (ExecMkTuple).
+					// As ExecRet: return n, f(n - 1) copies all of them again at every level.
 					if (count >= 64)
 						RegisterWork(count >> 2);
 

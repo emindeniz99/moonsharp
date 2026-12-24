@@ -602,7 +602,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			items.SetValue(nothing, 0);
 			items.SetValue(varArgs(0, 2), 1); // of nothing and itself
 			items.SetValue(varArgs(3, 2), 2); // of two values
-			nothing.GetType().GetField("Number", any).SetValue(nothing, 7.0);
+			nothing.GetType().GetField("Number", any).SetValue(nothing, 7.5);
 			nothing.GetType().GetField("Type", any).SetValue(nothing, DataType.Number);
 			items.SetValue(nothing, 3);
 			nothing.GetType().GetField("Type", any).SetValue(nothing, DataType.Boolean);
@@ -611,7 +611,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			stack.GetType().GetField("Count", any).SetValue(stack, 6);
 
 			var view = (List<WatchItem>)processor.GetType().GetMethod("Debugger_RefreshVStack", any).Invoke(processor, null);
-			Assert.AreEqual("nil true 7.0 7.0,true nil nil", string.Join(" ", view.Select(i => i.Value.Type == DataType.Tuple ? string.Join(",", i.Value.Tuple.Select(v => v.ToPrintString()).ToArray()) : i.Value.ToPrintString()).ToArray()));
+			Assert.AreEqual("nil true 7.5 7.5,true nil nil", string.Join(" ", view.Select(i => i.Value.Type == DataType.Tuple ? string.Join(",", i.Value.Tuple.Select(v => v.ToPrintString()).ToArray()) : i.Value.ToPrintString()).ToArray()));
 		}
 
 		// The call stack has entries that are no frame, with the index -1. To ask for their variables left a position where the next
@@ -829,7 +829,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					for (int at = 0; at <= calls; at++)
 						for (int k = at == 0 ? 0 : 1; k < 2; k++)
 						{
-							Script s = new Script();
+							Script s = new Script(CoreModules.Preset_Default, LuaVersion.Lua55);
 							s.Options.RegisterVm = k == 1;
 							int count = 0;
 							s.Globals["attach"] = (Func<bool>)(() =>
@@ -1402,6 +1402,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.DoString("function small() for i = 1, 30000 do end end function big() local a = 1 do local p, q, r, s, t, u, v small() p, q, r, s, t, u, v = {}, {}, {}, {}, {}, {}, {} end return a end function run() return big() + 1 end");
 			Assert.AreEqual(2, s.Call(s.Globals["run"]).Number);
 			AssertNoObjects(s);
+		}
+
+		// The same for a caller with more registers than all the calls between it and the checkpoint together. The place where they end was
+		// looked for in the last 64 calls: at a depth of 66 the script kept 64 tables, which no measurement counted.
+		[Test]
+		public void RegisterVm_LetsGoOfTheRegistersOfACallerFarAway()
+		{
+			string tables = string.Join(", ", System.Linq.Enumerable.Repeat("{}", 100));
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			foreach (int depth in new[] { 1, 30, 62, 64, 66, 70, 90, 97, 100, 150, 1000 })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, version);
+				s.Options.RegisterVm = true;
+				int above = -1;
+				s.Globals["measured"] = (Action)(() =>
+				{
+					s.MeasureMemory();
+					above = ObjectsInSlots(s).FindAll(o => o is Table t && t.Length == 0 && t.MetaTable == null && t != s.Globals).Count;
+				});
+
+				Assert.AreEqual(1, s.DoString(@"
+					local sort = table.sort
+					local function r(n) if n > 0 then r(n - 1) else sort({ 2, 1 }, function(a, b) return a < b end) end end
+					local function f() end
+					local function big() r(" + depth + ") f({}, " + tables + ", f({}, " + tables + @")) end
+					big()
+					measured()
+					return 1").Number);
+				Assert.AreEqual(0, above, version + ", after a measurement, at a depth of " + depth);
+				AssertNoObjects(s);
+			}
 		}
 
 		[Test]

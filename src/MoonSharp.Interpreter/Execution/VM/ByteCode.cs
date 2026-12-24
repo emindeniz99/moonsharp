@@ -47,6 +47,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal LoopTracker LoopTracker = new LoopTracker();
 
+		// No function has more registers (Processor.ClearRegisters).
+		internal int LargestFrame;
+
 		// The functions of the running load, for RegisterCompiler.CompileAll, and all register code.
 		internal List<Tree.RegisterCandidate> RegisterCandidates = new List<Tree.RegisterCandidate>();
 		// Kept for the next load, with the room of its lists.
@@ -82,6 +85,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal void AddRegisterCode(int meta, RegisterProto code)
 		{
+			LargestFrame = Math.Max(LargestFrame, code.FrameSize);
 			Append(ref Registers, ref m_RegisterCount, code);
 			m_RegisterBytes += code.Bytes;
 			Code[meta].FusedOpCode = OpCode.RegEnter;

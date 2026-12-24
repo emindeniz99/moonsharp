@@ -14,6 +14,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Whether the script runs Lua 5.5 (Script.Lua55).
 		readonly bool m_Lua55;
 
+		internal bool Lua55
+		{
+			get { return m_Lua55; }
+		}
+
 		void LengthToInteger()
 		{
 			ref LuaValue top = ref m_ValueStack.Peek();

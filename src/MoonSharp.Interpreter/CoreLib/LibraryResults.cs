@@ -44,7 +44,15 @@ namespace MoonSharp.Interpreter.CoreLib
 		/// </summary>
 		public static LuaValue Integer(ScriptExecutionContext executionContext, long integer)
 		{
-			return executionContext != null && executionContext.GetScript().Lua55 ? LuaValue.FromInteger(integer) : LuaValue.FromNumber(integer);
+			return executionContext != null && executionContext.Lua55 ? LuaValue.FromInteger(integer) : LuaValue.FromNumber(integer);
+		}
+
+		/// <summary>
+		/// <see cref="Integer"/> as a new value, for a result among several.
+		/// </summary>
+		public static DynValue Whole(this ScriptExecutionContext executionContext, long integer)
+		{
+			return executionContext != null && executionContext.Lua55 ? DynValue.NewInteger(integer) : DynValue.NewNumber(integer);
 		}
 
 		/// <summary>
@@ -52,7 +60,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		/// </summary>
 		public static string ToPrintString(this ScriptExecutionContext executionContext, DynValue value)
 		{
-			if (value.Type == DataType.Number && !value.IsInteger && executionContext.GetScript().Lua55)
+			if (value.Type == DataType.Number && !value.IsInteger && executionContext.Lua55)
 				return NumberFormatting.ToLua55String(value.Number);
 
 			return value.ToPrintString();

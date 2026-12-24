@@ -120,7 +120,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			string p = CheckString(args, 1, name);
 			int ls = s.Length;
 
-			int init = OptInt(args, 2, name, 1);
+			int init = OptInt(executionContext, args, 2, name, 1);
 			if (init < 0)
 				init = (-init > ls) ? 0 : ls + init + 1;
 			if (init < 1)
@@ -133,6 +133,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				int at = s.IndexOf(p, init - 1, StringComparison.Ordinal);
 				if (at < 0)
 					return DynValue.Nil;
+				if (executionContext != null && executionContext.Lua55)
+					return DynValue.NewTuple(DynValue.NewInteger(at + 1), DynValue.NewInteger(at + p.Length));
+
 				return DynValue.NewTuple(DynValue.NewNumber(at + 1), DynValue.NewNumber(at + p.Length));
 			}
 
@@ -154,8 +157,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					if (find)
 					{
 						var values = new DynValue[ms.m_Level + 2];
-						values[0] = DynValue.NewNumber(s1 + 1);
-						values[1] = DynValue.NewNumber(e);
+						values[0] = executionContext.Whole(s1 + 1);
+						values[1] = executionContext.Whole(e);
 						for (int i = 0; i < ms.m_Level; i++)
 							values[i + 2] = ms.GetCapture(i, -1, -1);
 						result = DynValue.NewTuple(values);
@@ -208,12 +211,20 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 		}
 
-		internal static DynValue GMatch(CallbackArguments args)
+		internal static DynValue GMatch(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			string s = CheckString(args, 0, "gmatch");
 			string p = CheckString(args, 1, "gmatch");
+			int start = 0;
 
-			var state = new GMatchState { Src = s, Pat = p };
+			// Lua 5.4 added the position to start at.
+			if (executionContext != null && executionContext.Lua55)
+			{
+				int init = OptInt(executionContext, args, 2, "gmatch", 1);
+				start = init > 0 ? Math.Min(init - 1, s.Length + 1) : init == 0 || -init > s.Length ? 0 : s.Length + init;
+			}
+
+			var state = new GMatchState { Src = s, Pat = p, Pos = start };
 			return CallbackFunction.NewInternal(state.Step, "gmatch");
 		}
 
@@ -236,8 +247,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		{
 			string src = CheckString(args, 0, "gsub");
 			string p = CheckString(args, 1, "gsub");
-			DataType replType = args.GetLuaValue(2).Type;
-			int maxN = OptInt(args, 3, "gsub", src.Length + 1);
+			DataType replType = args.TypeAt(2);
+			int maxN = OptInt(executionContext, args, 3, "gsub", src.Length + 1);
 
 			// Everything is read from args before the first callback runs: the arguments may be a view
 			// of the VM's stack, which a callback reuses.
@@ -327,7 +338,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				b.Capacity = 256;
 
 			ms.Release();
-			return DynValue.NewTuple(DynValue.NewString(result), DynValue.NewNumber(n));
+			return DynValue.NewTuple(DynValue.NewString(result), executionContext.Whole(n));
 		}
 
 		// Strings and numbers are read without creating a DynValue; anything else converts or fails as before.
@@ -337,12 +348,19 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return v.Type == DataType.String ? (string)v.Object : args.AsType(arg, name, DataType.String).String;
 		}
 
-		static int OptInt(CallbackArguments args, int arg, string name, int defaultValue)
+		static int OptInt(ScriptExecutionContext executionContext, CallbackArguments args, int arg, string name, int defaultValue)
 		{
 			LuaValue v = args.GetLuaValue(arg);
 
 			if (v.Type == DataType.Number)
-				return StringRange.ToIndex(v.Number);
+			{
+				// A whole number is its index in every version; anything else is rare and the version decides.
+				int index = StringRange.ToIndex(v.Number);
+				return index == v.Number ? index : StringRange.ToIndex(executionContext, args, arg, name, ref v);
+			}
+
+			if (v.Type == LuaValue.IntegerType)
+				return StringRange.ToIndex(executionContext, args, arg, name, ref v);
 			if (v.Type == DataType.Nil)
 				return defaultValue;
 
@@ -429,14 +447,14 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				b.Append(m_Src, s, e - s);
 			else if (value.Type == DataType.String)
 				LongText.Append(b, value.String);
-			else if (value.Type == DataType.Number)
-				b.Append(value.CastToString());
+			else if (Processor.IsNumber(value.Type))
+				b.Append(value.Type == DataType.Number && m_Context.Lua55 ? NumberFormatting.ToLua55String(value.Number) : value.CastToString());
 			else
 				throw new ScriptRuntimeException("invalid replacement value (a {0})", value.Type.ToErrorTypeString());
 		}
 
 		// obj[key] with the __index metamethod, as Lua 5.2's lua_gettable.
-		static DynValue Index(ScriptExecutionContext executionContext, DynValue obj, DynValue key)
+		internal static DynValue Index(ScriptExecutionContext executionContext, DynValue obj, DynValue key)
 		{
 			for (int loop = 0; loop < 100; loop++)
 			{
@@ -482,7 +500,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (l == CapUnfinished)
 				throw new ScriptRuntimeException("unfinished capture");
 			if (l == CapPosition)
-				return LuaValue.FromNumber(m_CapInit[i] + 1);
+				return LibraryResults.Integer(m_Context, m_CapInit[i] + 1);
 
 			return LuaValue.FromString(LongText.Substring(m_Src, m_CapInit[i], l));
 		}

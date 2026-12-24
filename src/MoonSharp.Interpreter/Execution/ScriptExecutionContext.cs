@@ -272,6 +272,12 @@ namespace MoonSharp.Interpreter
 			return m_Processor.GetScript();
 		}
 
+		/// <summary>Whether the script runs Lua 5.5.</summary>
+		internal bool Lua55
+		{
+			get { return m_Processor.Lua55; }
+		}
+
 		/// <summary>
 		/// A request to yield the values of <paramref name="args"/> from the running coroutine (reused for every
 		/// yield, and the values copied into a buffer the coroutine keeps).

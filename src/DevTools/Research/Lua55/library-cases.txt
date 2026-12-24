@@ -1,0 +1,194 @@
+# string library
+return ("hello"):sub(2, 3), ("hello"):sub(2.0, 3), ("hello"):sub(-3), ("x"):byte(5), ("abc"):byte(-1), ("abc"):byte(1, 2), ("abc"):byte(1, -1)
+return ("hello"):sub(1.5)
+return ("hello"):sub("2", "3"), ("hello"):sub(2, "x")
+return ("hello"):byte(1.5)
+return math.type(("abc"):byte(1, 3)), select("#", ("abc"):byte(1, 3)), select("#", ("abc"):byte(3, 1))
+return string.char(72, 105), string.char(72.0), string.char()
+return string.char(72.5)
+return string.char(256)
+return string.char(-1)
+return ("ab"):rep(3), ("ab"):rep(3, "-"), ("ab"):rep(0), ("ab"):rep(-1), ("ab"):rep(2.0), ("ab"):rep(1, "x")
+return ("ab"):rep(1.5)
+return ("ab"):len(), math.type(("ab"):len()), #"", math.type(#"")
+return ("hello"):find("l"), ("hello"):find("l", 4), ("hello"):find("xyz"), ("hello"):find("l", 1, true), ("hello"):find("", 10), ("hello"):find("", 6)
+local a, b = ("hello"):find("l") return math.type(a), math.type(b)
+return ("hello"):find("l", 2.0), ("hello"):find("()ll()")
+local a, b, c, d = ("hello"):find("()ll()") return math.type(c), math.type(d)
+return ("hello"):find("l", 1.5)
+return ("hello world"):match("(%a+) (%a+)"), ("abc"):match("()b()"), ("key = 12"):match("(%w+)%s*=%s*(%d+)")
+return math.type(("abc"):match("()")), ("abc"):match(".", 2), ("abc"):match(".", -1), ("abc"):match(".", 10)
+return ("hello"):gsub("l", "L"), ("hello"):gsub("l", "L", 1), ("hello"):gsub("", "-"), ("abc"):gsub("%w", "%0%0"), ("abc"):gsub("b", {b = 1}), ("abc"):gsub("b", {b = 1.5}), ("abc"):gsub("b", function() return 2 end)
+local s, n = ("hello"):gsub("l", "L") return math.type(n)
+return ("abc"):gsub("b", "x", 1.5)
+return ("abc"):gsub("b", "%")
+local t = {} for k, v in ("a=1, b=2"):gmatch("(%w+)=(%w+)") do t[#t + 1] = k .. v end return table.concat(t, ";")
+local t = {} for p in ("abc"):gmatch("()") do t[#t + 1] = math.type(p) .. p end return table.concat(t, " ")
+local t = {} for w in ("one two three"):gmatch("%a+", 5) do t[#t + 1] = w end return table.concat(t, ",")
+return ("Hello"):upper(), ("Hello"):lower(), ("abc"):reverse(), ("  x "):len()
+return ("x"):format(), ("%5d|%-5d|%05d"):format(3, 3, 3), ("%s %s"):format(1, 1.0), ("%d"):format(3.0), ("%.3f"):format(1), ("%5.1f"):format(3.14159), ("%x %X %o"):format(255, 255, 8), ("%c"):format(65), ("%q"):format("a\tb\0c\"")
+return ("%d"):format(3.5)
+return ("%d"):format("3"), ("%s"):format(nil), ("%s"):format(true), ("%10s|%-10s|"):format("a", "b"), ("%.2s"):format("abc"), ("%%"):format()
+return ("%i"):format(42), ("%u"):format(42), ("%e"):format(12345.678), ("%g"):format(0.1), ("%g"):format(1e20), ("%g"):format(100), ("%a"):format(1)
+return ("%q"):format(1), ("%q"):format(1.5), ("%q"):format(math.mininteger), ("%q"):format(1/0), ("%q"):format(-1/0), ("%q"):format(2^53)
+return ("%d"):format(2^63)
+return ("%s"):format()
+return ("%5.2s|"):format("abc"), ("%+d %+d"):format(5, -5), ("% d"):format(5), ("%#x"):format(255), ("%#o"):format(8), ("%.0f"):format(0.5), ("%.0f"):format(1.5), ("%5.3d"):format(7)
+return tostring(12):rep(2), ("x"):rep(3, ""), #("x"):rep(100)
+return string.len("a\0b"), ("a\0b"):byte(2), ("\65\066\x41\u{48}\z   x"), #"\u{48}"
+return "10" + 1, "0x10" + 0, "1e1" + 0, " 10 " + 0, "10" * "2", math.type("10" + 1), math.type("10.0" + 1), -"2", math.type(-"2"), "3" // 1, "7" % "4"
+return "abc" + 1
+return "10" | 1
+return "10" < "9", "a" < "b", "a" < "B", "" < "a", "a" <= "a", "Z" < "a", "abc" < "abd"
+return "10" < 9
+return 1 .. 2, 1.0 .. "", 2^63 .. "", -0.0 .. "", 1e100 .. "", math.mininteger .. ""
+return tostring(1e15), tostring(-1e15), tostring(1e16), tostring(123456789012345678), tostring(0.1), tostring(1/3), tostring(100.0), tostring(2^53), tostring(2^63), tostring(-2^63), tostring(1e-5), tostring(123.456e10)
+return tonumber("10"), tonumber("10.0"), tonumber("0x10"), tonumber("1e1"), tonumber("  10  "), tonumber("10a"), tonumber(""), tonumber("0x"), tonumber("1 2"), tonumber("0x1p4"), tonumber(".5"), tonumber("5."), tonumber("0x.8")
+return tonumber("10", 2), tonumber("ff", 16), tonumber("zz", 36), tonumber("8", 8), tonumber("-ff", 16), tonumber(" 11 ", 2), tonumber("1.0", 10), math.type(tonumber("10", 10))
+return tonumber(10, 10)
+return tonumber("10", 1)
+return tonumber("10", 37)
+return tonumber(nil)
+return tonumber()
+return tonumber("9223372036854775807"), tonumber("9223372036854775808"), tonumber("-9223372036854775808"), tonumber("0xffffffffffffffff"), tonumber("0x10000000000000000"), tonumber("1e400"), tonumber("inf"), tonumber("nan")
+return tonumber(true), tonumber({}), tonumber(12), tonumber(1.5), math.type(tonumber(3.0))
+return string.pack and #string.pack("i4", 100), string.pack and string.unpack("i4", string.pack("i4", -2))
+return string.pack("<i2 >i2 b B", 1, 1, -1, 255) == "\1\0\0\1\255\255", string.pack("z", "hi") == "hi\0", string.pack("s1", "hi") == "\2hi", string.packsize("i4 i8 d"), string.packsize("<i3")
+return string.unpack("<i2", "\1\0"), string.unpack(">I2", "\1\0"), string.unpack("z", "hi\0rest"), string.unpack("s1", "\2hix"), string.unpack("<d", string.pack("<d", 1.5)), string.unpack("<f", string.pack("<f", 0.5)), string.unpack("<n j", string.pack("<n j", 2.5, -7))
+return string.unpack("<i8", string.pack("<i8", math.mininteger)), string.unpack("<I8", string.pack("<I8", -1)), string.unpack("<i16", string.pack("<i16", -2)), string.unpack("b", "\200"), string.unpack("B", "\200"), string.unpack("<i3", "\255\255\255"), string.unpack("<I3", "\255\255\255")
+return string.unpack("<i4", "abc")
+return string.pack("i1", 200)
+return string.pack("i17", 1)
+return string.unpack("<i4", "\1\0\0\0\2\0\0\0", 5), string.unpack("c3", "abcdef"), string.unpack("<!4 b i4", "\1\0\0\0\2\0\0\0"), string.pack("<!4 b i4", 1, 2) == "\1\0\0\0\2\0\0\0", string.pack(">!2 b xX i2 b", 1, 2) , string.packsize("!8 b d")
+return string.pack("<I16", 1) == "\1" .. ("\0"):rep(15), string.unpack("<I16", "\1" .. ("\0"):rep(15)), pcall(string.unpack, "<I16", ("\1"):rep(16))
+return string.pack("<i4", 2^31)
+return string.pack("d", "x")
+# utf8
+return utf8.char(72, 228, 8364, 0x10FFFF):byte(1, -1)
+return utf8.char(), utf8.charpattern:byte(1, -1)
+return #utf8.char(0x7FFFFFFF), utf8.char(0x7FFFFFFF):byte(1, -1)
+return utf8.len("h\xC3\xA4l\xE2\x82\xAC"), utf8.len(""), utf8.len("\xff"), utf8.len("abc", 2), utf8.len("abc", 4), utf8.len("h\xC3\xA4l", -1), utf8.len("abc", 1, 2), math.type(utf8.len("abc"))
+return utf8.len("abc", 5)
+return utf8.codepoint("h\xC3\xA4l\xE2\x82\xAC", 1, -1)
+return utf8.codepoint("abc", 4)
+return utf8.codepoint("\xff")
+return utf8.offset("h\xC3\xA4l\xE2\x82\xAC", 3), utf8.offset("h\xC3\xA4l\xE2\x82\xAC", -1), utf8.offset("h\xC3\xA4l\xE2\x82\xAC", 0, 3), utf8.offset("abc", 5), utf8.offset("abc", 4), utf8.offset("abc", 1, 4)
+return utf8.offset("h\xC3\xA4", 1, 3)
+local t = {} for p, c in utf8.codes("h\xC3\xA4\xE2\x82\xAC") do t[#t + 1] = p .. ":" .. c end return table.concat(t, " ")
+for p, c in utf8.codes("a\xffb") do end
+return utf8.len("\xed\xa0\x80", 1, -1, true), utf8.len("\xed\xa0\x80"), utf8.codepoint(utf8.char(0x7FFFFFFF), 1, 1, true), pcall(utf8.codepoint, utf8.char(0x7FFFFFFF))
+return ("x"):rep(3):len(), utf8.char(228):byte(1, -1)
+# table library
+local t = {1, 2, 3} table.insert(t, 4) table.insert(t, 1, 0) table.insert(t, 6, 5) return table.concat(t, ","), #t
+local t = {1, 2, 3} table.insert(t, 5, 0)
+local t = {1, 2, 3} table.insert(t, 0, 0)
+local t = {1, 2, 3} table.insert(t, 1.5, 0)
+local t = {1, 2, 3} table.insert(t, 1, 2, 3)
+local t = {1, 2, 3} return table.remove(t), table.remove(t, 1), #t, table.remove(t, 2), table.remove({}), table.remove({}, 0), #t, table.remove(t, #t + 1)
+local t = {1, 2, 3} return table.remove(t, 5)
+local t = {1, 2, 3} return table.remove(t, 2.0), table.concat(t, ",")
+return table.concat({1, 2, 3}), table.concat({1, 2.5, "x"}, "-"), table.concat({}, "x"), table.concat({1, 2, 3}, ",", 2), table.concat({1, 2, 3}, ",", 2, 3), table.concat({1, 2, 3}, ",", 3, 2), table.concat({1.0, 2^53}, " ")
+return table.concat({1, {}, 3})
+return table.concat({1, 2, 3}, ",", 1, 5)
+return table.unpack({1, 2, 3}), table.unpack({1, 2, 3}, 2), table.unpack({1, 2, 3}, 2, 3), table.unpack({}, 1, 2), select("#", table.unpack({}, 1, 0)), table.unpack({1, 2}, 2.0, 2)
+return table.unpack({}, 1, 1e7)
+return table.unpack({1, 2}, 1.5)
+local p = table.pack(1, nil, 3) return p.n, math.type(p.n), #p == 3 or #p == 1, table.pack().n
+local t = {3, 1, 2} table.sort(t) local u = {3, 1, 2} table.sort(u, function(a, b) return a > b end) local m = {2.5, 1, 2, 1.5} table.sort(m) return table.concat(t, ","), table.concat(u, ","), table.concat(m, ",")
+local t = {3, "a", 1} table.sort(t)
+local t = {1, 2, 3} table.sort(t, function(a, b) return true end) return #t
+return table.move({1, 2, 3}, 1, 3, 2)[3], table.concat(table.move({1, 2, 3}, 1, 3, 3), ","), table.concat(table.move({1, 2, 3}, 2, 3, 1), ","), table.concat(table.move({1, 2, 3}, 1, 3, 1, {}), ","), #table.move({1, 2, 3}, 1, 0, 1, {})
+return table.move({1, 2, 3}, 1, 3, 1.5)
+return table.move({}, 1, math.maxinteger, 2)
+local t = setmetatable({}, {__index = function(t, k) return k * 2 end, __len = function() return 3 end}) return table.concat(t, ","), table.unpack(t), #t
+local log = {} local t = setmetatable({}, {__newindex = function(t, k, v) log[#log + 1] = k .. "=" .. tostring(v) rawset(t, k, v) end}) table.insert(t, "a") table.insert(t, "b") return table.concat(log, " ")
+local t = table.create and table.create(10, 5) return type(t), t and #t
+return table.create(-1)
+return #table.create(0), next(table.create(3))
+return select("#", table.unpack({n = 3})), table.unpack({1, 2, 3}, -1, 1)
+return next({}), next({10}), next({10}, 1), type(next), rawlen({1, 2}), rawlen("abc"), math.type(rawlen({})), rawget({5}, 1.0), rawequal("a", "a"), rawequal({}, {})
+return next({}, 1)
+return rawlen(5)
+return rawset({}, 1.0, "x")[1], rawset({}, 2^53, "x")[2^53 | 0]
+local t = {10, 20, 30, nil, 50} local n = 0 for i, v in ipairs(t) do n = n + i end return n
+local t = setmetatable({}, {__index = function(t, i) if i <= 3 then return i * 10 end end}) local s = 0 for i, v in ipairs(t) do s = s + v end return s
+local t = setmetatable({}, {__pairs = function(t) return function(_, k) if not k then return 1, "x" end end, t, nil end}) for k, v in pairs(t) do return k, v end
+# basic library
+return select("#"), select("#", nil, nil), select(2, "a", "b", "c"), select(-1, "a", "b", "c"), select(-2, "a", "b", "c"), select(2.0, "a", "b"), select("2", "a", "b")
+return select(0, "a")
+return select(-5, "a")
+return select(1.5, "a")
+return type(1), type(1.5), type("x"), type(nil), type({}), type(print), type(true), math.type(1), math.type(1.0), math.type("1"), math.type(nil)
+return type()
+return math.type()
+return tostring(nil), tostring(true), tostring(12), tostring(12.0), tostring("x"), tostring(-0.0), tostring(1e100), tostring(0/0) == tostring(0/0), tostring(1/0), tostring(-1/0)
+return tostring()
+return tostring(setmetatable({}, {__tostring = function() return "T" end})), tostring(setmetatable({}, {__name = "MyType"})):match("^MyType: ") ~= nil
+return tostring(setmetatable({}, {__tostring = function() return 1 end}))
+return assert()
+return pcall(error), pcall(error, nil), pcall(error, "x", 0), pcall(error, {code = 1}), select("#", pcall(error))
+return pcall(error, "x")
+return pcall(pcall), pcall(1), xpcall(error, function(m) return "h:" .. tostring(m) end, "e"), xpcall(function(...) return ... end, print, 1, 2)
+return rawequal(1, 1.0), rawequal(0.0, -0.0), rawequal("1", 1), 1 == 1.0, math.maxinteger + 0.0 == math.maxinteger, math.maxinteger + 0.0 == 2^63, math.mininteger + 0.0 == math.mininteger, 2^53 == 2^53 | 0
+return getmetatable("").__index == string, getmetatable(1), getmetatable({}), getmetatable(setmetatable({}, {__metatable = "locked"})), pcall(setmetatable, setmetatable({}, {__metatable = 1}), {})
+return setmetatable({}, nil) ~= nil, pcall(setmetatable, 1, {}), pcall(setmetatable, {})
+local parts = {"return ", "1", " + 2"} local i = 0 return load(function() i = i + 1 return parts[i] end)()
+return collectgarbage("bogus")
+return math.type(collectgarbage("count")), collectgarbage("incremental"), collectgarbage("generational"), collectgarbage("incremental")
+return type(warn), warn("@off"), select("#", warn("@on"))
+return warn()
+warn("@off") return warn(1)
+return print == print, type(dofile), type(loadfile), type(require), type(package), type(os), type(debug), type(coroutine), type(utf8), type(string), type(table), type(math)
+return bit32, unpack, loadstring, setfenv, getfenv, math.pow, math.atan2, math.ldexp ~= nil, math.frexp ~= nil, math.cosh, math.log10, table.getn, table.maxn, string.gfind, module
+# math library
+return math.pi, math.huge, -math.huge, math.maxinteger, math.mininteger, math.maxinteger + 1 == math.mininteger, math.type(math.pi), math.type(math.huge)
+return math.abs(-5), math.abs(-5.5), math.abs(math.mininteger), math.abs("-3"), math.abs(-0.0), math.ceil(1.5), math.ceil(-1.5), math.ceil(2), math.ceil(2^60), math.ceil(1e100), math.floor(1.5), math.floor(-1.5), math.floor(-0.0), math.floor("2.5")
+return math.ceil(0/0) ~= math.ceil(0/0), math.floor(1/0), math.ceil(-1/0), math.type(math.floor(1/0)), math.type(math.floor(2^62)), math.type(math.floor(2^63)), math.floor(2^63) == 2^63
+return math.sqrt(16), math.sqrt(2), math.sqrt(-1) ~= math.sqrt(-1), math.exp(0), math.exp(1), math.log(1), math.log(8, 2), math.log(100, 10), math.log(27, 3), math.log(0), math.log(-1) ~= math.log(-1), math.log(2, 0), math.log(1024, 2), math.log(5, 16)
+return math.sin(0), math.cos(0), math.tan(0), math.asin(1), math.acos(1), math.atan(1), math.atan(1, 1), math.atan(1, -1), math.atan(0, -1), math.atan(-0.0, -1), math.atan(1, 0), math.atan(0, 0), math.deg(math.pi), math.rad(180)
+return math.fmod(7, 3), math.fmod(-7, 3), math.fmod(7, -3), math.fmod(7.5, 2), math.fmod(-7.5, 2), math.fmod(7, 3.0), math.fmod(1, math.huge), math.fmod(math.mininteger, -1), math.type(math.fmod(7, 3)), math.fmod(7, math.maxinteger), math.fmod(math.mininteger, math.mininteger)
+return math.fmod(1, 0)
+return math.fmod(1, 0.0) ~= math.fmod(1, 0.0), math.fmod(1.0, 0) ~= math.fmod(1.0, 0)
+return math.modf(3.7), math.modf(-3.7), math.modf(5), math.modf(1/0), math.modf(-1/0), math.modf(2^63), math.modf(-0.0), math.modf(0/0) ~= math.modf(0/0)
+return math.tointeger(3.0), math.tointeger(3.5), math.tointeger("8"), math.tointeger("x"), math.tointeger(2^63), math.tointeger(-2^63), math.tointeger({}), math.tointeger(1/0), math.tointeger("0x10"), math.tointeger(" 3.0 ")
+return math.tointeger()
+return math.ult(1, 2), math.ult(-1, 2), math.ult(2, -1), math.ult(0, 0), math.ult(math.maxinteger, math.mininteger)
+return math.ult(1.5, 2)
+return math.max(1), math.max(1, 2), math.max(2, 1.5), math.max(1, 2.0), math.max(2.0, 2), math.min(1, 2), math.min(1.0, 1), math.min(1, 1.0), math.max(-0.0, 0.0), math.max(math.maxinteger, 2^63), math.min(math.mininteger, -2^63), math.max("1", 2)
+return math.max()
+return math.min()
+return math.max(1, "x")
+math.randomseed(42) local a = math.random(1, 100) math.randomseed(42) local b = math.random(1, 100) local x = math.random() return a == b, x >= 0 and x < 1, math.type(a), math.type(x), math.type(math.random(5)), math.random(3, 3), math.type(math.random(0))
+return math.random(2, 1)
+return math.random(1, 2, 3)
+return math.random(1.5)
+return math.random(0) ~= nil, math.random(math.mininteger, math.maxinteger) ~= nil, pcall(math.random, 0, 0), select("#", math.randomseed(1)), select("#", math.randomseed())
+return math.ldexp(1, 4), math.ldexp(0.5, 1), math.frexp(8), math.frexp(0), math.frexp(-3), math.type(select(2, math.frexp(8)))
+return 7 // 2, -7 // 2, 7 // -2, 7.0 // 2, -7 // 2.0, 7 % -3, -7 % 3, 7.5 % 2, -7.5 % 2, 5 // 0.0, -5 // 0.0, 0/0 ~= 0/0, 2^2, 2^0.5, 2^-1, (-8)^(1/3) ~= (-8)^(1/3), 1 // 1, 1.0 // 1
+return 3 & 5, 3 | 5, 3 ~ 5, ~0, 1 << 62, 1 << 63, 1 << 64, 1 >> 1, -1 >> 1, -1 >> 63, -1 >> 64, 1 << -1, 2 >> -1, 3.0 & 5, "3" & 5, 0xff ~ 0xf, ~5.0
+return 1.5 & 1
+return 1 & {}
+return 2^53 | 0, 2^63 | 0
+return 1 < 1.5, 1 <= 1.0, 2^53 < 2^53 + 1, math.maxinteger < 2^63, math.maxinteger + 0.0 < math.maxinteger, math.mininteger <= -2^63, 1 < 0/0, 0/0 < 1, 1 == 0/0, math.maxinteger // 1 == math.maxinteger, -0.0 == 0, 1/0 > math.maxinteger, -1/0 < math.mininteger
+return 9007199254740993 < 9007199254740992.0, 9007199254740993 > 9007199254740992.0, 9007199254740993 == 9007199254740992.0, 9007199254740993 <= 9007199254740994.0, math.maxinteger > 9223372036854775807.0, math.maxinteger >= 9223372036854775807.0
+return 1e308 * 10, -1e308 * 10, 5 // 0.0, 0.0 / 0.0 ~= 0.0 / 0.0, math.maxinteger * 2.0, 1 / 3, 3 / 1, math.type(3 / 1), 10 // 3, 10.0 // 3, 2^63 // 1, math.mininteger // -1, math.mininteger % -1
+return 0x7fffffffffffffff, 0xffffffffffffffff, 0x10000000000000000, 9223372036854775807, 9223372036854775808, -9223372036854775808, math.type(-9223372036854775808), 1e2, 0x.1, 0xA.8p0, 0x1p-2, 3e0, math.type(3e0), 0xep1
+# coroutine library
+local co = coroutine.create(function(a, b) local c = coroutine.yield(a + b) local d, e = coroutine.yield(c * 2) return d + e end) return coroutine.resume(co, 1, 2), coroutine.resume(co, 10), coroutine.resume(co, 3, 4), coroutine.resume(co), coroutine.status(co)
+local co = coroutine.wrap(function() for i = 1, 3 do coroutine.yield(i) end end) return co(), co(), co(), select("#", co()), pcall(co)
+local co = coroutine.create(function() error({code = 5}) end) local ok, e = coroutine.resume(co) return ok, type(e), e.code
+local co = coroutine.wrap(function() return pcall(coroutine.yield, 1) end) return co(), co("r")
+local co = coroutine.create(function() return coroutine.isyieldable(), coroutine.running() ~= nil, select(2, coroutine.running()) end) return coroutine.resume(co)
+return coroutine.wrap(1)
+return coroutine.yield(1)
+local function gen(n) return coroutine.wrap(function() for i = 1, n do coroutine.yield(i) end end) end local s = 0 for v in gen(5) do s = s + v end return s, math.type(s)
+# os and io
+return type(os.time()), math.type(os.time()), math.type(os.clock()), type(os.date()), os.date("!%Y-%m-%d %H:%M:%S", 0), os.date("!%Y", 86400 * 366), math.type(os.time({year = 2020, month = 1, day = 1, hour = 12})), os.time({year = 2020, month = 1, day = 1, hour = 12}) - os.time({year = 2020, month = 1, day = 1, hour = 11})
+local t = os.date("!*t", 0) return t.year, t.month, t.day, t.hour, t.min, t.sec, t.wday, t.yday, t.isdst, math.type(t.year)
+return os.date("!%d/%m/%y %j %a %b %p %%", 0), os.date("!%H", 3600.0)
+return os.date("!%Y", 1.5)
+return os.date("%Ez", 0)
+return os.time({year = 2020})
+return os.time({year = 2020, month = 1.5, day = 1})
+return math.type(os.difftime(10, 5)), os.difftime(10, 5), os.difftime(10), type(os.getenv("HOME_NOT_SET_XYZ")), type(os.tmpname) 
+return os.time({year = 2020, month = 14, day = 35, hour = 12}) == os.time({year = 2021, month = 3, day = 7, hour = 12})

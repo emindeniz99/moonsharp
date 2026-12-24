@@ -163,7 +163,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue gmatch(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return LuaPatterns.GMatch(args);
+			return LuaPatterns.GMatch(executionContext, args);
 		}
 
 		[MoonSharpModuleMethod]

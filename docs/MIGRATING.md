@@ -3241,7 +3241,24 @@ changes, with these exceptions:
 - A dump (`Script.Dump`) of a chunk compiled by a Lua 5.5 script does not yet say so, and loses integer constants.
   Do not ship dumps of Lua 5.5 scripts until the dump names its version.
 
-Affected: hosts on 32-bit targets (memory), and hosts that turn the new mode on. In the new mode the fork's
-`|x| expr` lambda is not available, `bit32` and the mathematical functions that Lua 5.3 removed are gone, and a
-float prints as Lua 5.5 prints it (`1.0`, not `1`).
+- `ScriptOptions.WarningHandler` receives the warnings of `warn` in a Lua 5.5 script; when it is null they go to
+  `DebugPrint`, each as "Lua warning: " and the message. Warnings are off until the script calls `warn("@on")`.
+- `file:read`, `io.read` and `io.lines` take a format without its `*` (`"n"`, `"l"`, `"L"`, `"a"`), as Lua 5.3 and
+  later write it, in a Lua 5.2 script too. Before: `bad argument #1 to 'read' (invalid option)`.
+
+Affected: hosts on 32-bit targets (memory), scripts that relied on the error of a read format without `*`, and
+hosts that turn the new mode on. In the new mode:
+
+- the fork's `|x| expr` lambda is not available, and a float prints as Lua 5.5 prints it (`1.0`, not `1`);
+- the library is that of Lua 5.5: `bit32`, `unpack`, `loadstring`, `table.maxn`, `math.pow`, `math.atan2`,
+  `math.cosh`, `math.sinh`, `math.tanh` and `math.log10` are gone; `utf8`, `string.pack`, `string.unpack`,
+  `string.packsize`, `table.move`, `table.create`, `math.type`, `math.tointeger`, `math.ult`, `warn` and
+  `coroutine.isyieldable` are there; lengths, counts, positions, `os.time` and the fields of `os.date("*t")` are
+  integers; a position or a count has to be an integer or a float with the value of one
+  (`("x"):rep(1.5)` is an error); `table.insert`, `table.remove`, `table.concat`, `table.unpack` and `ipairs`
+  use `__index` and `__newindex`; `os.difftime` needs both times; `collectgarbage` has the options of Lua 5.5;
+  `io.lines` returns the file as a fourth value;
+- `string.pack` writes one byte into each char, with the sizes of a 64-bit C compiler and little-endian as the
+  native order on every platform. `utf8` reads a char below 256 as a byte of UTF-8 and a char from 256 on as one
+  code point, because a string here is UTF-16 text ([lua-differences.md](lua-differences.md#lua-55-mode)).
 

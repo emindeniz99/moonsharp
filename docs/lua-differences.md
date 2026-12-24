@@ -36,6 +36,25 @@ out[#out + 1] = value
 A position reads `script:(3,5-9): message`, with columns. With `ScriptOptions.UseLuaErrorLocations` it reads
 `script:3: message`, as in Lua.
 
+## Lua 5.5 mode
+
+A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5.5 so far as
+[research/2026-12-24-lua-5.5.md](research/2026-12-24-lua-5.5.md) lists them. The rows above hold there too, except
+`loadstring` and the text of a float, which are as in Lua 5.5. What differs from Lua 5.5.1 on top of them
+(run on 2026-12-24):
+
+| Script | Lua 5.5 | Here |
+|---|---|---|
+| `utf8.len("é")`, the literal typed into the source | `1`: the source is UTF-8 bytes | `nil 1`: the literal is the one char 233, which is no UTF-8 |
+| `utf8.len(s)`, `utf8.codepoint(s, 1, -1)`, `utf8.codes(s)`, `s` a text from C# | the same when the host gives UTF-8 bytes | a char from 256 on is one code point, a surrogate pair is one; a char below 256 is a byte of UTF-8 |
+| `utf8.char(8364)`, `string.pack("<i2", 1)` | three bytes, two bytes | three chars, two chars: one byte in each char, so `#` and `string.byte` agree with Lua |
+| `"\u{20AC}"` | the three bytes of its UTF-8 | the one char U+20AC; a code above `10FFFF` is a syntax error |
+| `string.pack("j", 1)` on a big-endian or 32-bit machine | the machine's order and sizes | always little-endian, with the sizes of a 64-bit C compiler |
+| `pairs(nil)`, `ipairs()` | `pairs` returns and `next` fails; "value expected" | "table expected" at the call |
+| `coroutine.close`, `<const>`, `<close>`, `global` | there | not yet |
+| `_VERSION` | `Lua 5.5` | `MoonSharp` and its version |
+| `load("\27Lua", "b", "t")` | "attempt to load a binary chunk (mode is 't')" | a syntax error: `mode` is not looked at |
+
 ## Only here
 
 These work here and fail in real Lua 5.2, so leave them out of a script that has to run in both:

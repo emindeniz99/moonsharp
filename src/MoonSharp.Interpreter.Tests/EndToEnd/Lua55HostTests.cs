@@ -160,5 +160,80 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsFalse(r.Tuple[0].Boolean);
 			StringAssert.EndsWith("not enough memory", r.Tuple[1].String);
 		}
+
+		[Test]
+		public void Lua55_Lua52ScriptHasNoLua55Library()
+		{
+			Script script = new Script();
+
+			Assert.AreEqual("nil nil nil nil nil nil function function function",
+				script.DoString("return table.concat({ tostring(utf8), tostring(warn), tostring(string.pack), tostring(math.type), tostring(table.move), tostring(coroutine.isyieldable), type(unpack), type(loadstring), type(table.maxn) }, ' ')").String);
+			Assert.AreEqual(DataType.Table, script.Globals.Get("bit32").Type);
+		}
+
+		[Test]
+		public void Lua55_SandboxPresetsKeepTheirShape()
+		{
+			// The Lua 5.5 library replaces what a preset holds and adds utf8 next to string; it adds no module.
+			Script script = new Script(CoreModules.Preset_HardSandbox, LuaVersion.Lua55);
+
+			Assert.AreEqual("table nil nil nil nil nil function",
+				script.DoString("return table.concat({ type(utf8), type(os), type(io), type(load), type(coroutine), type(bit32), type(string.pack) }, ' ')").String);
+
+			Script bare = new Script(CoreModules.None, LuaVersion.Lua55);
+			Assert.AreEqual(DataType.Nil, bare.Globals.Get("utf8").Type);
+			Assert.AreEqual(DataType.Nil, bare.Globals.Get("warn").Type);
+			Assert.AreEqual(3, bare.DoString("return 7 // 2").Integer);
+		}
+
+		[Test]
+		public void Lua55_WarningsGoToTheHost()
+		{
+			Script script = Lua55();
+			string printed = "", warned = "";
+			script.Options.DebugPrint = s => printed += s + "|";
+
+			script.DoString("warn('off by default') warn('@on') warn('a', 'b', 1) warn('@unknown') warn('@off') warn('c')");
+			Assert.AreEqual("Lua warning: ab1|", printed);
+
+			script.Options.WarningHandler = s => warned += s + "|";
+			script.DoString("warn('@on') warn('to the handler')");
+			Assert.AreEqual("Lua warning: to the handler|", warned);
+			Assert.AreEqual("Lua warning: ab1|", printed);
+		}
+
+		[Test]
+		public void Lua55_Utf8ReadsBytesAndText()
+		{
+			Script script = Lua55();
+
+			// What utf8.char writes is UTF-8, one byte in each char.
+			Assert.AreEqual("\u00E2\u0082\u00AC", script.DoString("return utf8.char(0x20AC)").String);
+			Assert.AreEqual(3, script.DoString("return #utf8.char(0x20AC)").Integer);
+
+			// Text from the host and from a literal is UTF-16: a char from 256 on is one code point, a
+			// surrogate pair is one, and a char below 256 is a byte.
+			script.Globals["text"] = "a\u20AC\U0001F600";
+			Assert.AreEqual("3 97 8364 128512", script.DoString("return utf8.len(text) .. ' ' .. table.concat({ utf8.codepoint(text, 1, -1) }, ' ')").String);
+			Assert.AreEqual("1:97 2:8364 3:128512 ", script.DoString("local r = '' for p, c in utf8.codes(text) do r = r .. p .. ':' .. c .. ' ' end return r").String);
+			Assert.AreEqual(DataType.Nil, script.DoString("return utf8.len('\u00E9')").Tuple[0].Type);
+			Assert.AreEqual(1, script.DoString(@"return utf8.len('\u{20AC}')").Integer);
+		}
+
+		[Test]
+		public void Lua55_LibraryWorkCountsForTheLimits()
+		{
+			foreach (string code in new string[] {
+				"local s = ('a'):rep(100000) while true do utf8.len(s) end",
+				"local s = ('a'):rep(100000) while true do string.unpack(('b'):rep(1000), s) end",
+				"local t = setmetatable({}, { __index = function(t, i) return i end }) for i, v in ipairs(t) do end",
+				"local t = {} while true do table.move({1, 2, 3}, 1, 3, 1, t) end" })
+			{
+				Script script = Lua55();
+				script.Options.InterruptHandler = n => n >= 100000;
+
+				Assert.Throws<ScriptInterruptedException>(() => script.DoString(code), code);
+			}
+		}
 	}
 }

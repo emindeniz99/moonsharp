@@ -1413,12 +1413,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (id != BuiltinNextIndex || key.Type != LuaValue.IntegerType)
 					return -1;
 
-				// The index of ipairs in a Lua 5.5 script.
+				// The index of ipairs in a Lua 5.5 script, which looks for a missing element with __index.
 				int index = (int)key.Integer + 1;
 				value = table.RawGetValue(index);
 
 				if (value.Type == DataType.Nil)
+				{
+					if (table.MetaTable != null)
+						return -1;
+
 					return i.Target;
+				}
 
 				key.SetInteger(index);
 				items[basePointer + i.NumVal2].SetInteger(index);

@@ -15,14 +15,43 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			if (globals.RawGetValue("tostring").Type != DataType.Nil)
 				Add(globals, "tostring", tostring);
 
+			BasicLibrary55.Install(globals);
+
 			Table math = globals.RawGetValue("math").Object as Table;
 
 			if (math != null)
 				MathLibrary55.Install(math);
 
-			// bit32 left the language with Lua 5.4: the operators replace it.
-			if (globals.RawGetValue("bit32").Type != DataType.Nil)
-				globals.Set("bit32", DynValue.Nil);
+			Table strings = globals.RawGetValue("string").Object as Table;
+
+			if (strings != null)
+			{
+				StringLibrary55.Install(strings);
+				Utf8Library55.Install(globals);
+			}
+
+			Table table = globals.RawGetValue("table").Object as Table;
+
+			if (table != null)
+				TableLibrary55.Install(table);
+
+			Table coroutine = globals.RawGetValue("coroutine").Object as Table;
+
+			if (coroutine != null)
+				Add(coroutine, "isyieldable", isyieldable);
+
+			// bit32 left the language with Lua 5.4, where the operators replace it; unpack and loadstring left
+			// with 5.2 and table.maxn with 5.3, and this interpreter kept them in its Lua 5.2.
+			foreach (string gone in new string[] { "bit32", "unpack", "loadstring" })
+			{
+				if (globals.RawGetValue(gone).Type != DataType.Nil)
+					globals.Set(gone, DynValue.Nil);
+			}
+		}
+
+		static DynValue isyieldable(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			return DynValue.NewBoolean(executionContext.GetCallingCoroutine().State != CoroutineState.Main);
 		}
 
 		// A float as Lua 5.5 writes it; everything else as before.
@@ -40,12 +69,30 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 					return executionContext.Result(NumberFormatting.ToLua55String(v.Number));
 			}
 
+			// A table or a userdata whose metatable has a string __name is called by it (luaL_tolstring).
+			if (v.Type == DataType.Table || v.Type == DataType.UserData)
+			{
+				DynValue value = args[0];
+				Table meta = executionContext.GetMetatable(value);
+				string name = meta != null ? meta.RawGetValue("__name").Object as string : null;
+
+				if (name != null && meta.RawGetValue("__tostring").Type == DataType.Nil)
+				{
+					string text = value.ToPrintString();
+					return executionContext.Result(name + text.Substring(text.IndexOf(':')));
+				}
+			}
+
 			return BasicModule.tostring(executionContext, args);
 		}
 
 		public static void Add(Table table, string name, Func<ScriptExecutionContext, CallbackArguments, DynValue> function)
 		{
 			DynValue callback = DynValue.NewCallback(function, name);
+
+			// As the module's own functions (ModuleRegister): no copy of the arguments, results in the context.
+			callback.Callback.ReadsArgumentsInPlace = true;
+			callback.Callback.ReusesContext = true;
 			CallbackFunction replaced = table.RawGetValue(name).Object as CallbackFunction;
 
 			// The processor calls some library functions itself; the function that replaces one is called that way too.
@@ -70,9 +117,9 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				return number;
 
 			if (index >= args.Count)
-				throw ScriptRuntimeException.BadArgumentNoValue(index, function, DataType.Number);
+				throw ScriptRuntimeException.BadArgumentNoValue(args.NumberInMessage(index), function, DataType.Number);
 
-			throw ScriptRuntimeException.BadArgument(index, function, DataType.Number, args[index].Type, false);
+			throw ScriptRuntimeException.BadArgument(args.NumberInMessage(index), function, DataType.Number, args[index].Type, false);
 		}
 
 		/// <summary>
@@ -84,7 +131,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			long i;
 
 			if (!TryInteger(ref v, out i))
-				throw ScriptRuntimeException.BadArgument(index, function, "number has no integer representation");
+				throw ScriptRuntimeException.BadArgument(args.NumberInMessage(index), function, "number has no integer representation");
 
 			return i;
 		}
@@ -92,6 +139,28 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		public static bool TryInteger(ref LuaValue v, out long i)
 		{
 			return Processor.ToInteger(ref v, out i);
+		}
+
+		/// <summary>
+		/// An argument that has to be a string: the string, or the text of a number.
+		/// </summary>
+		public static string String(CallbackArguments args, int index, string function)
+		{
+			LuaValue v = args.GetLuaValue(index);
+
+			if (v.Type == DataType.String)
+				return (string)v.Object;
+
+			if (v.Type == DataType.Number)
+				return NumberFormatting.ToLua55String(v.Number);
+
+			if (v.Type == LuaValue.IntegerType)
+				return LuaInteger.ToString(v.Integer);
+
+			if (index >= args.Count)
+				throw ScriptRuntimeException.BadArgumentNoValue(args.NumberInMessage(index), function, DataType.String);
+
+			throw ScriptRuntimeException.BadArgument(args.NumberInMessage(index), function, DataType.String, args[index].Type, false);
 		}
 
 		public static double Float(ref LuaValue v)

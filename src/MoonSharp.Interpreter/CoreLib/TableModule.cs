@@ -14,7 +14,7 @@ namespace MoonSharp.Interpreter.CoreLib
 	[MoonSharpModule(Namespace = "table")]
 	public class TableModule
 	{
-		const int MaxUnpackResults = 1000000;
+		internal const int MaxUnpackResults = 1000000;
 
 		// A number as luaL_optint reads it: through a 64-bit integer, keeping the low 32 bits.
 		static int ToInt(double d)
@@ -100,7 +100,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			for (int i = 0; i < args.Count; i++)
 				t.Set(i + 1, args[i]);
 
-			t.Set("n", DynValue.NewNumber(args.Count));
+			t.Set("n", executionContext.Whole(args.Count));
 
 			return v;
 		}
@@ -368,7 +368,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			StringBuilder sb = new StringBuilder();
 			int longValue = 1024 - sep.Length;
-			bool lua55 = executionContext.GetScript().Lua55;
+			bool lua55 = executionContext.Lua55;
 
 			try
 			{
@@ -441,7 +441,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			return list.MetaTable == null ? list.Length : GetTableLength(executionContext, DynValue.NewTable(list));
 		}
 
-		private static int GetTableLength(ScriptExecutionContext executionContext, DynValue vlist)
+		internal static int GetTableLength(ScriptExecutionContext executionContext, DynValue vlist)
 		{
 			DynValue __len = executionContext.GetMetamethod(vlist, "__len");
 

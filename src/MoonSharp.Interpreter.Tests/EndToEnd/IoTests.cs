@@ -237,6 +237,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		/// <summary>Runs <paramref name="code"/> with a full platform and the global "dir", a new empty directory.</summary>
 		private static DynValue InTempDirectory(string code)
 		{
+			return InTempDirectory(code, LuaVersion.Lua52);
+		}
+
+		private static DynValue InTempDirectory(string code, LuaVersion version)
+		{
 			string dir = Path.Combine(Path.GetTempPath(), "moonsharp-io-" + Guid.NewGuid().ToString("N"));
 			Directory.CreateDirectory(dir);
 
@@ -246,7 +251,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				WithPlatform(new StandardPlatformAccessor(), () =>
 				{
-					Script script = new Script(CoreModules.Preset_Complete);
+					Script script = new Script(CoreModules.Preset_Complete, version);
 					script.Globals.Set("dir", DynValue.NewString(dir + Path.DirectorySeparatorChar));
 					result = script.DoString(code);
 				});
@@ -394,6 +399,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(r.Tuple[3].Boolean);
 			Assert.IsFalse(r.Tuple[4].Boolean);
 			Assert.AreEqual("bad argument #2 to 'open' (invalid mode)", r.Tuple[5].String);
+		}
+
+		// Lua 5.3 dropped the '*' of a read format; both spellings read in both versions.
+		[Test]
+		public void Read_FormatsWithoutTheStar()
+		{
+			const string code = @"
+				local f = io.open(dir .. 'n', 'w') f:write('12 0x10 3.5\nline2\nline3\n', 7, ' ', 7.0, '\n') f:close()
+				f = io.open(dir .. 'n')
+				local a, b, c = f:read('n', '*n', 'n')
+				local l1, l2, l3, rest = f:read('l', 'l', 'L', 'a')
+				local position = f:seek('set', 2)
+				f:close()
+				local count, fourth = select('#', io.lines(dir .. 'n')), select(4, io.lines(dir .. 'n'))
+				return table.concat({ tostring(a), tostring(b), tostring(c), l1, l2, l3, rest, tostring(position), tostring(count), io.type(fourth) or 'nil' }, '|')";
+
+			Assert.AreEqual("12|16|3.5||line2|line3\n|7 7\n|2|1|nil", InTempDirectory(code).String);
+
+			// Lua 5.5: integers stay integers, a float is written as one, io.lines gives the file as a fourth value.
+			Assert.AreEqual("12|16|3.5||line2|line3\n|7 7.0\n|2|4|file", InTempDirectory(code, LuaVersion.Lua55).String);
+			Assert.AreEqual("integer", InTempDirectory(@"
+				local f = io.open(dir .. 'n', 'w') f:write('12') f:close()
+				f = io.open(dir .. 'n') local n = f:read('n') f:close()
+				return math.type(n)", LuaVersion.Lua55).String);
 		}
 	}
 }

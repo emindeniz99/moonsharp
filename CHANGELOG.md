@@ -15,8 +15,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 - Lua 5.5 as a choice per script, in progress: `new Script(modules, LuaVersion.Lua55)` or
   `ScriptOptions.LanguageVersion`. So far 64-bit integers as a number subtype (`DynValue.IsInteger`, `Integer`,
-  `NewInteger`), the operators `//`, `&`, `|`, `~`, `<<`, `>>`, the integer `for` loop, table keys, the math library
-  and `string.format` of Lua 5.5, checked against Lua 5.5.1. Lua 5.2 stays the default and behaves as before
+  `NewInteger`), the operators `//`, `&`, `|`, `~`, `<<`, `>>`, the integer `for` loop, table keys and the
+  library of Lua 5.5 (`utf8`, `string.pack`, `table.move`, `warn` with `ScriptOptions.WarningHandler`, integers
+  in every result that is a count or a position), checked against Lua 5.5.1. Lua 5.2 stays the default and
+  behaves as before
   ([docs/research/2026-12-24-lua-5.5.md](docs/research/2026-12-24-lua-5.5.md)).
 - Hosting ([docs/hosting.md](docs/hosting.md)): a JSON host contract with a .NET
   CLI worker, a browser package (.NET WebAssembly, TypeScript API, Web Worker) in
@@ -71,6 +73,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Changed
 
+- `file:read`, `io.read` and `io.lines` take a read format without its `*` (`"n"`, `"l"`, `"L"`, `"a"`), as Lua 5.3
+  and later write it.
 - Values live in the VM as structs, with struct call frames, Lua-style upvalues
   and stacks that grow on demand: `new Script()` dropped from 2.32 MB to under
   200 KB. Every `DynValue` the VM hands out is read-only, and

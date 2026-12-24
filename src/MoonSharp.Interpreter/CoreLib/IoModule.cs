@@ -204,10 +204,17 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue lines(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			if (args.Count == 0 || args[0].IsNil())
-				return GetDefaultFile(executionContext, StandardFileType.StdIn).LinesIterator(args, 1, false);
+				return GetDefaultFile(executionContext, StandardFileType.StdIn).LinesIterator(args, 1, false, executionContext.Lua55);
 
 			string filename = args.AsType(0, "lines", DataType.String, false).String;
-			return OpenOrRaise(executionContext, filename, "r").LinesIterator(args, 1, true);
+			FileUserDataBase file = OpenOrRaise(executionContext, filename, "r");
+			DynValue iterator = file.LinesIterator(args, 1, true, executionContext.Lua55);
+
+			// Since Lua 5.4 the file is the fourth value, the one a generic for closes.
+			if (executionContext.Lua55)
+				return DynValue.NewTuple(iterator, DynValue.Nil, DynValue.Nil, UserData.Create(file));
+
+			return iterator;
 		}
 
 		// What io.input, io.output and io.lines raise when a file does not open, as Lua 5.2's opencheckfile.
@@ -341,14 +348,14 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue read(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			FileUserDataBase file = GetDefaultFile(executionContext, StandardFileType.StdIn);
-			return file.ReadFormats(args);
+			return file.ReadFormats(args, executionContext.Lua55);
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue write(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			FileUserDataBase file = GetDefaultFile(executionContext, StandardFileType.StdOut);
-			return file.WriteAll(args);
+			return file.WriteAll(args, executionContext.Lua55);
 		}
 
 		[MoonSharpModuleMethod]

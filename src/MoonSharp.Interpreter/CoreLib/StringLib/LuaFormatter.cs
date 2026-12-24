@@ -153,7 +153,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			int i = 0;
 			int arg = 0;
 			int argCount = args.Count;
-			bool lua55 = executionContext.GetScript().Lua55;
+			bool lua55 = executionContext.Lua55;
 
 			while (i < n)
 			{

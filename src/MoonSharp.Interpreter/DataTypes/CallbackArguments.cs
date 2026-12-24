@@ -226,7 +226,8 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public DataType TypeAt(int index)
 		{
-			return ValueAt(index).Type;
+			// An integer of a Lua 5.5 script is a number.
+			return (DataType)((int)ValueAt(index).Type & LuaValue.TypeMask);
 		}
 
 		/// <summary>
@@ -235,7 +236,8 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public double NumberAt(int index)
 		{
-			return ValueAt(index).Number;
+			LuaValue v = ValueAt(index);
+			return v.Type == LuaValue.IntegerType ? v.Integer : v.Number;
 		}
 
 		/// <summary>

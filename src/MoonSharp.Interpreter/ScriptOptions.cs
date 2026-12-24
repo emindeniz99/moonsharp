@@ -17,6 +17,7 @@ namespace MoonSharp.Interpreter
 		{
 			this.DebugInput = defaults.DebugInput;
 			this.DebugPrint = defaults.DebugPrint;
+			this.WarningHandler = defaults.WarningHandler;
 
 			this.UseLuaErrorLocations = defaults.UseLuaErrorLocations;
 			this.ColonOperatorClrCallbackBehaviour = defaults.ColonOperatorClrCallbackBehaviour;
@@ -68,6 +69,13 @@ namespace MoonSharp.Interpreter
 		/// Gets or sets the debug print handler
 		/// </summary>
 		public Action<string> DebugPrint { get; set; }
+
+		/// <summary>
+		/// Gets or sets what receives the warnings of <c>warn</c> in a Lua 5.5 script, each as one line that
+		/// starts with "Lua warning: ". Null, the default, sends them to <see cref="DebugPrint"/>. Warnings are
+		/// off until the script calls <c>warn("@on")</c>.
+		/// </summary>
+		public Action<string> WarningHandler { get; set; }
 
 		/// <summary>
 		/// Gets or sets the debug input handler (takes a prompt as an input, for interactive interpreters, like debug.debug).

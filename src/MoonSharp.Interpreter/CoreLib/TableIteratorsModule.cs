@@ -35,7 +35,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue table = args[0];
 
 			return CallMetamethod(executionContext, table, "__ipairs")
-				?? DynValue.NewTuple(s_NextIndex, table.CheckType("ipairs", DataType.Table, 0), executionContext.GetScript().Lua55 ? DynValue.NewInteger(0) : DynValue.NewNumber(0));
+				?? DynValue.NewTuple(s_NextIndex, table.CheckType("ipairs", DataType.Table, 0), executionContext.Lua55 ? DynValue.NewInteger(0) : DynValue.NewNumber(0));
 		}
 
 		// pairs (t)
@@ -95,7 +95,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			executionContext.LibraryWork(steps);
 
-			if (executionContext.GetScript().Lua55)
+			if (executionContext.Lua55)
 				Table.ToIntegerKey(ref key);
 
 			return key.Type == DataType.Nil ? DynValue.Nil : DynValue.NewTuple(key.ToDynValue(), value.ToDynValue());
@@ -111,8 +111,12 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			int idx = ((int)index.Number) + 1;
 			DynValue val = table.Table.Get(idx);
+
+			// Lua 5.3 and later look for a missing element with __index.
+			if (val.Type == DataType.Nil && index.IsInteger && table.Table.MetaTable != null)
+				val = StringLib.LuaPatterns.Index(executionContext, table, DynValue.NewInteger(idx));
 			
-			if (val.Type != DataType.Nil)
+			if (val.IsNotNil())
 			{
 				return DynValue.NewTuple(index.IsInteger ? DynValue.NewInteger(idx) : DynValue.NewNumber(idx), val);
 			}

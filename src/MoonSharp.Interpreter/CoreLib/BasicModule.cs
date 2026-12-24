@@ -261,7 +261,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (e.Type != DataType.String)
 					return DynValue.Nil;
 
-				if (executionContext.GetScript().Lua55)
+				if (executionContext.Lua55)
 				{
 					Execution.VM.LuaValue number;
 					return Execution.VM.LuaInteger.TryParseNumber(e.String, out number) ? executionContext.Result(number) : DynValue.Nil;
@@ -280,6 +280,8 @@ namespace MoonSharp.Interpreter.CoreLib
 
 				if (args[0].Type != DataType.Number)
 					ee = args.AsType(0, "tonumber", DataType.String, false);
+				else if (executionContext.Lua55)
+					throw ScriptRuntimeException.BadArgument(0, "tonumber", DataType.String, DataType.Number, false);
 				else
 					ee = DynValue.NewString(NumberFormatting.ToShortestString(args[0].Number));
 
@@ -456,7 +458,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 
 			// Lua 5.3 and later give an integer, which wraps around.
-			if (executionContext.GetScript().Lua55)
+			if (executionContext.Lua55)
 				return executionContext.Result(Execution.VM.LuaValue.FromInteger(neg ? unchecked(-integer) : integer));
 
 			return executionContext.Result(neg ? -value : value);

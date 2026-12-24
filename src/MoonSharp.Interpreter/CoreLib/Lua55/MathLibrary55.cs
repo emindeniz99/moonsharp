@@ -29,6 +29,10 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			Library55.Add(math, "modf", modf);
 			Library55.Add(math, "atan", atan);
 			Library55.Add(math, "random", random);
+			Library55.Add(math, "randomseed", randomseed);
+
+			if (math.RawGetValue("frexp").Type != DataType.Nil)
+				Library55.Add(math, "frexp", frexp);
 		}
 
 		static DynValue type(ScriptExecutionContext executionContext, CallbackArguments args)
@@ -65,7 +69,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue abs(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			LuaValue v = Library55.Number(args, 0, "abs");
+			LuaValue v = Operand(args, 0, "abs");
 
 			if (v.Type == LuaValue.IntegerType)
 				return executionContext.Result(LuaValue.FromInteger(v.Integer < 0 ? unchecked(-v.Integer) : v.Integer));
@@ -86,50 +90,100 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue floor(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			LuaValue v = Library55.Number(args, 0, "floor");
+			LuaValue v = Operand(args, 0, "floor");
 			return Rounded(executionContext, v, Math.Floor(v.Number));
 		}
 
 		static DynValue ceil(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			LuaValue v = Library55.Number(args, 0, "ceil");
+			LuaValue v = Operand(args, 0, "ceil");
 			return Rounded(executionContext, v, Math.Ceiling(v.Number));
+		}
+
+		// max and min compare their arguments as '<' does, whatever they are (lua_compare); numbers and
+		// strings are compared here, anything else is an error.
+		static DynValue Extreme(ScriptExecutionContext executionContext, CallbackArguments args, bool max)
+		{
+			string name = max ? "max" : "min";
+
+			if (args.Count == 0)
+				throw ScriptRuntimeException.BadArgumentValueExpected(0, name);
+
+			LuaValue best = args.GetLuaValue(0);
+
+			for (int i = 1; i < args.Count; i++)
+			{
+				LuaValue v = args.GetLuaValue(i);
+				LuaValue l = max ? best : v, r = max ? v : best;
+				bool less;
+
+				if (Processor.IsNumber(l.Type) && Processor.IsNumber(r.Type))
+					less = Library55.Less(ref l, ref r);
+				else if (l.Type == DataType.String && r.Type == DataType.String)
+					less = string.CompareOrdinal((string)l.Object, (string)r.Object) < 0;
+				else
+					throw ScriptRuntimeException.CompareInvalidType(l.ToDynValue(), r.ToDynValue());
+
+				if (less)
+					best = v;
+			}
+
+			return executionContext.Result(best);
 		}
 
 		static DynValue max(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			LuaValue best = Library55.Number(args, 0, "max");
-
-			for (int i = 1; i < args.Count; i++)
-			{
-				LuaValue v = Library55.Number(args, i, "max");
-
-				if (Library55.Less(ref best, ref v))
-					best = v;
-			}
-
-			return executionContext.Result(best);
+			return Extreme(executionContext, args, true);
 		}
 
 		static DynValue min(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			LuaValue best = Library55.Number(args, 0, "min");
+			return Extreme(executionContext, args, false);
+		}
 
-			for (int i = 1; i < args.Count; i++)
+		// The exponent is an integer.
+		static DynValue frexp(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			DynValue[] parts = MathModule.frexp(executionContext, args).Tuple;
+			return DynValue.NewTuple(parts[0], DynValue.NewInteger((long)parts[1].Number));
+		}
+
+		// randomseed([n1 [, n2]]): integers, or a seed of the moment; gives back the two parts of the seed.
+		static DynValue randomseed(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			Xoshiro256 random = MathModule.GetRandom(executionContext.GetScript());
+			long n1, n2;
+
+			if (args.Count == 0)
 			{
-				LuaValue v = Library55.Number(args, i, "min");
-
-				if (Library55.Less(ref v, ref best))
-					best = v;
+				n1 = DateTime.UtcNow.Ticks;
+				n2 = (long)random.Next();
+			}
+			else
+			{
+				n1 = Library55.Integer(args, 0, "randomseed");
+				n2 = args.Count > 1 && args.TypeAt(1) != DataType.Nil ? Library55.Integer(args, 1, "randomseed") : 0;
 			}
 
-			return executionContext.Result(best);
+			random.Seed((ulong)n1, (ulong)n2);
+			return DynValue.NewTuple(DynValue.NewInteger(n1), DynValue.NewInteger(n2));
+		}
+
+		// A number for a function that keeps integers: a string is read as a float (lua_isinteger is false for it).
+		static LuaValue Operand(CallbackArguments args, int index, string function)
+		{
+			LuaValue v = Library55.Number(args, index, function);
+
+			if (v.Type == LuaValue.IntegerType && args.TypeAt(index) == DataType.String)
+				v = LuaValue.FromNumber(v.Integer);
+
+			return v;
 		}
 
 		static DynValue fmod(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			LuaValue a = Library55.Number(args, 0, "fmod");
-			LuaValue b = Library55.Number(args, 1, "fmod");
+			LuaValue a = Operand(args, 0, "fmod");
+			LuaValue b = Operand(args, 1, "fmod");
 
 			if (a.Type == LuaValue.IntegerType && b.Type == LuaValue.IntegerType)
 			{
@@ -145,7 +199,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue modf(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			LuaValue v = Library55.Number(args, 0, "modf");
+			LuaValue v = Operand(args, 0, "modf");
 
 			if (v.Type == LuaValue.IntegerType)
 				return DynValue.NewTuple(DynValue.NewInteger(v.Integer), DynValue.NewNumber(0));
@@ -193,7 +247,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			}
 
 			if (low > high)
-				throw ScriptRuntimeException.BadArgument(args.Count - 1, "random", "interval is empty");
+				throw ScriptRuntimeException.BadArgument(0, "random", "interval is empty");
 
 			return executionContext.Result(LuaValue.FromInteger(unchecked(low + (long)random.NextUpTo((ulong)high - (ulong)low))));
 		}

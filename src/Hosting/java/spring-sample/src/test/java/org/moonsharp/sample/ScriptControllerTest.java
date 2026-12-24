@@ -61,8 +61,10 @@ class ScriptControllerTest {
     }
 
     @Test
-    void integerBeyond2pow53IsRejected() throws Exception {
-        JsonNode r = post("/scripts/config/echo", "[9007199254740993]", 422);
-        assertEquals("input", r.at("/error/kind").asText());
+    void integerBeyond2pow53StaysExact() throws Exception {
+        // The sample's context runs Lua 5.5, whose integers have 64 bits. A Lua 5.2 context answers 422 and
+        // the kind "input" (InProcessBehaviourTest, WorkerBehaviourTest).
+        JsonNode r = post("/scripts/config/echo", "[9007199254740993]", 200);
+        assertEquals("9007199254740993", r.at("/value").asText());
     }
 }

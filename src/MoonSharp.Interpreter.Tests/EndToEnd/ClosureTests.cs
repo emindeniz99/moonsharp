@@ -26,6 +26,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(5, res.Number);
 		}
 
+		[Lua52]
 		[Test]
 		public void LambdaFunctions()
 		{
@@ -42,6 +43,7 @@ return g(|x,y|f(x,y,1), 2)
 
 
 
+		[Lua52]
 		[Test]
 		public void ClosureOnParamLambda()
 		{

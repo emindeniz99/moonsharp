@@ -333,6 +333,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		/// AOT build the reflection side cannot run (the BCL members it would call are trimmed away),
 		/// while the generated descriptor keeps what it calls.
 		/// </summary>
+		[Lua52]
 		[Test]
 		public void Generated_BclTypesBehaveAsReflection()
 		{
@@ -401,6 +402,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			"Interop_SEvent_DetachAndDeregister",
 		};
 
+		[Lua52]
 		[Test]
 		public void Generated_InteropSuites()
 		{

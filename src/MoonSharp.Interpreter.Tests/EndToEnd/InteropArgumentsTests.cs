@@ -13,6 +13,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// arrives, or fails, as <see cref="DynValue.ToObject(Type)"/> converts it.
 	/// </summary>
 	[TestFixture]
+	[Lua52]
 	public class InteropArgumentsTests
 	{
 		public class Item { public int A = 7; }
@@ -290,6 +291,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The argument array of a finished call serves the next call of the same method.
+		[Lua52]
 		[Test]
 		public void InteropArguments_CallsDoNotShareAnArray()
 		{

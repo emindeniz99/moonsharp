@@ -2,8 +2,8 @@
 
 The list of the original project, brought up to date for this fork.
 
-* Lua 5.2, without weak tables and finalizers; the known differences are in [lua-differences.md](lua-differences.md)
-* Support for metalua style anonymous functions (lambda-style)
+* Lua 5.5, or Lua 5.2 by choice for each script ([lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)), without weak tables and finalizers; the known differences are in [lua-differences.md](lua-differences.md)
+* Support for metalua style anonymous functions (lambda-style), in Lua 5.2
 * **Debugger** support via Debug Adapter Protocol e.g. Visual Studio Code ([docs/debugging.md](debugging.md))
 * Runs on .NET 4.5, .NET Platform (formerly Core), Mono, Xamarin and Unity
 * Runs on Ahead-of-time platforms like iOS

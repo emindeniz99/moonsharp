@@ -7,6 +7,7 @@ using NUnit.Framework;
 namespace MoonSharp.Interpreter.Tests
 {
 	[TestFixture]
+	[Lua52]
 	public class TestMoreTests
 	{
 		[Test]

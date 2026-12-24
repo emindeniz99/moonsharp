@@ -58,11 +58,18 @@ abstract class InProcessBehaviourTest {
 
     @Test
     void bigIntegerBeyond2pow53IsRejectedNotRounded() {
-        host.create("big", ContextOptions.DEFAULT);
+        // In a Lua 5.2 context, where every number is a double.
+        host.create("big", ContextOptions.DEFAULT.withLua52(true));
         host.load("big", "m", "return { echo = function(x) return x end }");
         HostResult r = host.invoke("big", "m", "echo", new BigInteger("9007199254740993"));
         assertFalse(r.ok());
         assertEquals("input", r.error().kind());
+
+        // The default context runs Lua 5.5 and keeps the integer.
+        host.create("exact", ContextOptions.DEFAULT);
+        host.load("exact", "m", "return { echo = function(x) return x end }");
+        assertEquals(new BigInteger("9007199254740993"),
+            host.invoke("exact", "m", "echo", new BigInteger("9007199254740993")).valueOrThrow().bigIntegerValue());
     }
 
     // JNI's own string functions use modified UTF-8, which encodes characters outside the BMP differently
@@ -143,9 +150,10 @@ abstract class InProcessBehaviourTest {
         assertEquals(0, NativeBridge.contextCreate(0, -1, 0, 0));
         assertEquals(0, NativeBridge.contextCreate(0, 0, -1, 0));
         assertEquals(0, NativeBridge.contextCreate(0, 0, 0, -1));
-        assertEquals(0, NativeBridge.contextCreate(8, 0, 0, 0));
+        assertEquals(0, NativeBridge.contextCreate(16, 0, 0, 0));
         assertEquals(0, NativeBridge.contextCreate(-1, 0, 0, 0));
-        long id = NativeBridge.contextCreate(NativeBridge.CONTEXT_INT64 | NativeBridge.CONTEXT_LUAU | NativeBridge.CONTEXT_ALLOW_BYTECODE, 1, 1, 1);
+        assertEquals(0, NativeBridge.contextCreate(NativeBridge.CONTEXT_INT64, 0, 0, 0));
+        long id = NativeBridge.contextCreate(NativeBridge.CONTEXT_INT64 | NativeBridge.CONTEXT_LUA52 | NativeBridge.CONTEXT_LUAU | NativeBridge.CONTEXT_ALLOW_BYTECODE, 1, 1, 1);
         assertTrue(id != 0);
         assertTrue(NativeBridge.contextDispose(id));
     }
@@ -167,11 +175,18 @@ abstract class InProcessBehaviourTest {
     void createReplacesTheContextWithTheChosenModules() {
         host.create("opts", ContextOptions.DEFAULT);
         host.load("opts", "m", "return { f = function() return 1 end }");
-        host.create("opts", true);
+        host.create("opts", ContextOptions.DEFAULT.withInt64(true).withLua52(true));
         assertEquals("host", host.invoke("opts", "m", "f").error().kind());
         assertEquals("9223372036854775807", host.run("opts", "max", "return tostring(int64.max)", null).valueOrThrow().asText());
         host.create("opts", false);
         assertEquals("runtime", host.run("opts", "max", "return tostring(int64.max)", null).error().kind());
+    }
+
+    // The modules are for Lua 5.2. Without the refusal the context had none, and the first script that used them failed.
+    @Test
+    void int64IsRefusedInALua55Context() {
+        var error = assertThrows(IllegalArgumentException.class, () -> host.create("int64", true));
+        assertTrue(error.getMessage().startsWith("int64 is for lua: '5.2'"), error.getMessage());
     }
 
     // In process, a script that never returns would hold the Java thread forever: Thread.interrupt() does not

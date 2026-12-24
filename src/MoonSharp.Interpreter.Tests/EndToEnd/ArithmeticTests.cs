@@ -28,6 +28,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(expected[i], r.Tuple[i].Number, "result " + (i + 1));
 		}
 
+		[Lua52]
 		[Test]
 		public void Arithmetic_ModuloSpecialValues()
 		{
@@ -108,6 +109,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(expected[i], r.Tuple[i].String);
 		}
 
+		[Lua52]
 		[Test]
 		public void Arithmetic_ErrorsOnNonNumbers()
 		{

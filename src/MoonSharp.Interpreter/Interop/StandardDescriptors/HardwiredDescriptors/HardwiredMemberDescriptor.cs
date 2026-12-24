@@ -40,7 +40,7 @@ namespace MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors
 			this.CheckAccess(MemberDescriptorAccess.CanRead, obj);
 			ScriptExecutionContext context = script.MemberContext;
 			DynValue result = GetValueImpl(script, obj, context);
-			value = ReferenceEquals(result, ScriptExecutionContext.ResultInContext) ? context.TakeResult() : result.ToLuaValue();
+			value = ReferenceEquals(result, ScriptExecutionContext.ResultInContext) ? context.TakeResult() : result.ToLuaValue(script);
 			return true;
 		}
 
@@ -49,7 +49,7 @@ namespace MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors
 			this.CheckAccess(MemberDescriptorAccess.CanWrite, obj);
 
 			// A setter that runs a script may get here again: that call finds null and makes its own.
-			CallbackArguments.StackArguments args = script.FreeValueArguments ?? CallbackArguments.StackArguments.ForValue();
+			CallbackArguments.StackArguments args = script.FreeValueArguments ?? CallbackArguments.StackArguments.ForValue(script);
 			script.FreeValueArguments = null;
 			args.SetValue(value);
 
@@ -68,7 +68,7 @@ namespace MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors
 			if (value.Type == DataType.Tuple)
 				throw ScriptRuntimeException.ConvertObjectFailed(value.Type, MemberType);
 
-			SetValueImpl(script, obj, new CallbackArguments(new[] { value, DynValue.Nil }, false));
+			SetValueImpl(script, obj, new CallbackArguments(new[] { value, DynValue.Nil }, false) { Lua55 = script != null && script.Lua55, IsValue = true });
 		}
 
 		/// <summary>
@@ -86,7 +86,7 @@ namespace MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors
 		/// </summary>
 		protected virtual void SetValueImpl(Script script, object obj, CallbackArguments value)
 		{
-			SetValueImpl(script, obj, ScriptToClrConversions.LuaValueToObjectOfType(value.ValueAt(0), MemberType));
+			SetValueImpl(script, obj, ScriptToClrConversions.LuaValueToObjectOfType(script, value.ValueAt(0), MemberType, Name));
 		}
 
 		protected virtual object GetValueImpl(Script script, object obj)

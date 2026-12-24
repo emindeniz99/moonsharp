@@ -246,15 +246,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void Interop_Cache_OverloadSignaturesChooseAsScoringDoes()
 		{
 			// Overloaded calls look their overload up by the argument signature (one entry per signature,
 			// more than the five recent ones the old cache kept). Every call must pick what MoonSharp's
 			// weights pick (#293: a whole number weighs most for double, a fraction never picks int), in any
-			// order and however many signatures alternate. (F(1, 2, 3) takes F(double) and ignores two arguments:
-			// an unused argument costs less than the params malus.)
+			// order and however many signatures alternate. (F(1, 2, 3) takes F(params int[]): F(double) would lose
+			// two arguments.)
 			string[] calls = { "o:F(1)", "o:F(1.5)", "o:F('x')", "o:F(true)", "o:F(function() end)", "o:F(1, 'x')", "o:F()", "o:F(1, 2, 3)", "o:G(2)", "o:G('2')", "P.S(1)", "P.S('1')" };
-			string[] expected = { "double", "double", "string", "bool", "closure", "int,string", "params", "double", "int", "string", "static int", "static string" };
+			string[] expected = { "double", "double", "string", "bool", "closure", "int,string", "params", "params", "int", "string", "static int", "static string" };
 
 			foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized })
 			{
@@ -355,6 +356,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void Interop_Cache_EveryNumericTypeRoundTrips()
 		{
 			foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized })

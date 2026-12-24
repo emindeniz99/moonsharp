@@ -39,6 +39,49 @@ out[#out + 1] = value
 A position reads `script:(3,5-9): message`, with columns. With `ScriptOptions.UseLuaErrorLocations` it reads
 `script:3: message`, as in Lua.
 
+The name before the position is the chunk name as it was given, in Lua 5.2 and in Lua 5.5 scripts:
+`load(code, "=p")` reports `=p:(1,5-10): x` and `load(code, "p")` reports `p:(1,5-10): x`, where Lua writes `p:1: x`
+and `[string "p"]:1: x`. With `UseLuaErrorLocations` a name that starts with `=` or `@` is shown without that
+character, as Lua shows it.
+
+## Lua 5.5 mode
+
+A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5.5 so far as
+[research/2026-12-24-lua-5.5.md](research/2026-12-24-lua-5.5.md) lists them. The rows above hold there too, except
+`loadstring` and the text of a float, which are as in Lua 5.5. What differs from Lua 5.5.1 on top of them
+(run on 2026-12-24):
+
+| Script | Lua 5.5 | Here |
+|---|---|---|
+| `utf8.len("é")`, the literal typed into the source | `1`: the source is UTF-8 bytes | `nil 1`: the literal is the one char 233, which is no UTF-8 |
+| `utf8.len(s)`, `utf8.codepoint(s, 1, -1)`, `utf8.codes(s)`, `s` a text from C# | the same when the host gives UTF-8 bytes | a char from 256 on is one code point, a surrogate pair is one; a char below 256 is a byte of UTF-8 |
+| `utf8.char(8364)`, `string.pack("<i2", 1)` | three bytes, two bytes | three chars, two chars: one byte in each char, so `#` and `string.byte` agree with Lua |
+| `"\u{20AC}"` | the three bytes of its UTF-8 | the one char U+20AC; a code above `10FFFF` is a syntax error |
+| `string.pack("j", 1)` on a big-endian or 32-bit machine | the machine's order and sizes | always little-endian, with the sizes of a 64-bit C compiler |
+| `string.pack("!i16", 1)`, `"!"` without a number | the alignment of the platform's C compiler, 8 or 16 | 16 on every platform, as on Linux x64, macOS and Android ARM64 |
+| `("é"):upper()`, `%a`, `%l`, `%u`, `%s`, `%p`, `%c` with a char above 127 | what the C locale says, nothing in the "C" locale | only the letters and classes of ASCII, as in the "C" locale |
+| `tostring(-(0/0))`, `string.format("%f", 0/0)` | `-nan` or `nan`, as the processor made it | `nan` on .NET, the sign as the runtime gives it elsewhere |
+| `-0.0 - 0`, as text | `-0.0` | `0.0` where the compiler folds the subtraction |
+| `#t` of a table with holes | one border, by the layout of the table in C | another border, by the layout here; both are allowed |
+| `for i = 1, 0/0, -1 do`, `for i = 1.0, 0/0 do` | 5.5.1 as released: counts toward the smallest integer, runs once | the loop does not run when its limit, start or step is not a number, as in Lua's repository after the release |
+| `getmetatable("").__add` and the other arithmetic metamethods of strings | functions that convert the string; a script can replace them | not there: `"10" + 1` converts in the operator, and nothing can replace that |
+| `coroutine.status(co)` inside a `__close` that `coroutine.close(co)` runs | `running` | `normal`; `coroutine.resume(co)` is refused in both |
+| `local x: T<const> = v` with Luau's type annotations | no such syntax | `<const>` and `<close>` after a type are the attribute of the local |
+| `pairs(nil)` | `pairs` returns and `next` fails | "table expected" at the call |
+| `table.concat("x")`, `table.unpack(1)`, `table.move` and the others of `table` on a value that is no table | a string has an `__index` and is read; a number fails later | "table expected" at the call |
+| `os.time`, `os.date` with a year before 1 or after 9999 | works | an error, "time result cannot be represented in this installation": the limit of .NET's `DateTime` |
+| `string.format("%p", "text")` | the address of the string | a number made from its characters, the same for equal strings |
+| `math.log(3, 2)`, the last digit | as the C library's `log2` gives it | can differ by one in the last place; powers of two are exact |
+| `global _ENV` | accepted; an error at the next global name | "_ENV is global when accessing variable '_ENV'" at the declaration |
+| `__close` that yields | the coroutine yields and closes the rest when it is resumed | "attempt to yield across a CLR-call boundary": `__close` is called as the other metamethods are. The one gap of `<close>`: a closer that has to wait (a coroutine-driven scheduler) cannot |
+| `coroutine.close()` or `coroutine.close(coroutine.running())` inside a coroutine | closes the coroutine, which ends there | "cannot close a running coroutine" |
+| A coroutine dies of an error while a `<close>` variable waits | `__close` runs when `coroutine.close` is called on it, or never | `__close` runs when the error leaves the coroutine, so a script that forgets `coroutine.close` still gives its things back; `coroutine.close` still returns `false` and the error |
+| `x - 0` where `x` is `-0.0` | `0.0` | `-0.0`, as IEEE 754 subtracts |
+| The host's interrupt or a C# exception that is no script error passes a `<close>` variable | does not exist | The host has stopped the script, and no Lua code runs any more: a `__close` that is a Lua function is not called. One that is a C# function is called once with the exception's message; what it throws is dropped, a call into the script from it is refused, and the host gets its own exception |
+| Many `<close>` variables in nested calls whose handlers all raise an error | linear in the depth | each handler's error is unwound through the frames above it, so the time grows with the square of the depth; the instruction limit and the interrupt handler count all of it |
+| `for v in next, nil do end` | "bad argument #1 to 'for iterator'" | "bad argument #1 to 'next'" |
+| `load("\27Lua", "b", "t")` | "attempt to load a binary chunk (mode is 't')" | a syntax error: `mode` is not looked at |
+
 ## Only here
 
 These work here and fail in real Lua 5.2, so leave them out of a script that has to run in both:

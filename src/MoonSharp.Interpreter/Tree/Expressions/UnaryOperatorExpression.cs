@@ -19,6 +19,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (unaryOpToken.Type == TokenType.Op_MinusOrSub && LiteralExpression.IsNumber(subExpression, out number))
 				return new LiteralExpression(lcontext, DynValue.NewNumber(-number).AsReadOnly());
 
+			LiteralExpression literal = subExpression as LiteralExpression;
+
+			if (unaryOpToken.Type == TokenType.Op_MinusOrSub && literal != null && literal.Value.IsInteger)
+				return new LiteralExpression(lcontext, DynValue.FromInteger(unchecked(-literal.Value.Integer)));
+
 			return new UnaryOperatorExpression(lcontext, subExpression, unaryOpToken);
 		}
 
@@ -47,6 +52,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				case "-":
 					bc.Emit_Operator(OpCode.Neg);
 					break;
+				case "~":
+					bc.Emit_Operator(OpCode.BNot);
+					break;
 				default:
 					throw new InternalErrorException("Unexpected unary operator '{0}'", m_OpText);
 			}
@@ -57,21 +65,36 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		public override DynValue Eval(ScriptExecutionContext context)
 		{
 			DynValue v = m_Exp.Eval(context).ToScalar();
+			Execution.VM.LuaValue n;
 
 			switch (m_OpText)
 			{
 				case "not":
 					return DynValue.NewBoolean(!v.CastToBool());
 				case "#":
-					return v.GetLength();
+					return DynValue.Whole((long)v.GetLength().Number, context != null ? context.GetScript() : null);
 				case "-":
 					{
+						if (context.GetScript().Lua55 && BinaryOperatorExpression.TryGetNumber55(v, true, out n) && n.Type == Execution.VM.LuaValue.IntegerType)
+							return DynValue.NewInteger(unchecked(-n.Integer));
+
 						double? d = v.CastToNumber();
 
 						if (d.HasValue)
 							return DynValue.NewNumber(-d.Value);
 
 						throw new DynamicExpressionException("Attempt to perform arithmetic on non-numbers.");
+					}
+				case "~":
+					{
+						long i;
+
+						if (!BinaryOperatorExpression.TryGetNumber55(v, false, out n))
+							throw new DynamicExpressionException("Attempt to perform arithmetic on non-numbers.");
+						if (!Execution.VM.Processor.ToInteger(ref n, out i))
+							throw new DynamicExpressionException("number has no integer representation");
+
+						return DynValue.NewInteger(~i);
 					}
 				default:
 					throw new DynamicExpressionException("Unexpected unary operator '{0}'", m_OpText);

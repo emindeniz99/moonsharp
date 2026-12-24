@@ -55,7 +55,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 		internal static DynValue Format(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			string fmt = CheckString(args, 0);
+			string fmt = LuaPatterns.CheckString(executionContext, args, 0, "format");
 
 			StringBuilder sb = t_Builder;
 			if (sb == null)
@@ -90,15 +90,145 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return v.Type == DataType.Number ? v.Number : args.AsType(arg, "format", DataType.Number).Number;
 		}
 
-		static string CheckString(CallbackArguments args, int arg)
+		static double CheckFloat(ScriptExecutionContext executionContext, CallbackArguments args, int arg)
+		{
+			if (!executionContext.Lua55)
+				return CheckNumber(args, arg);
+
+			LuaValue v = Lua55.Library55.Number(args, arg, "format");
+			return Lua55.Library55.Float(ref v);
+		}
+
+		// %p: the address in the text of the value (or one made of a string's characters), or "(null)" for a value
+		// without one.
+		static string Address(CallbackArguments args, int arg)
+		{
+			DynValue v = args[arg];
+
+			switch (v.Type)
+			{
+				case DataType.String:
+					return "0x" + ((uint)v.String.GetHashCode()).ToString("x12", CultureInfo.InvariantCulture);
+				case DataType.Table:
+				case DataType.Function:
+				case DataType.ClrFunction:
+				case DataType.Thread:
+				case DataType.UserData:
+					string text = v.ToPrintStringPlain();
+					return text.Substring(text.LastIndexOf(' ') + 1);
+				default:
+					return "(null)";
+			}
+		}
+
+		// Lua 5.3 and later: an integer, or a float or a numeral with the value of one.
+		static long CheckInteger(CallbackArguments args, int arg)
+		{
+			LuaValue v = Lua55.Library55.Number(args, arg, "format");
+			long i;
+
+			if (!Lua55.Library55.TryInteger(ref v, out i))
+				throw ScriptRuntimeException.BadArgument(args.NumberInMessage(arg), "format", "number has no integer representation");
+
+			return i;
+		}
+
+		// %q of a value that is no string, in Lua 5.4 and later: text that reads back as the same value.
+		static void AppendLiteral(StringBuilder sb, CallbackArguments args, int arg)
 		{
 			LuaValue v = args.GetLuaValue(arg);
-			return v.Type == DataType.String ? (string)v.Object : args.AsType(arg, "format", DataType.String).String;
+
+			switch (v.Type)
+			{
+				case LuaValue.IntegerType:
+					sb.Append(v.Integer == long.MinValue ? "0x8000000000000000" : LuaInteger.ToString(v.Integer));
+					break;
+				case DataType.Number:
+					if (double.IsNaN(v.Number))
+						sb.Append("(0/0)");
+					else if (double.IsInfinity(v.Number))
+						sb.Append(v.Number > 0 ? "1e9999" : "-1e9999");
+					else
+						AppendFloat(sb, v.Number, 'a', new Spec { Precision = -1 });
+					break;
+				case DataType.Nil:
+				case DataType.Void:
+					sb.Append("nil");
+					break;
+				case DataType.Boolean:
+					sb.Append(v.Number != 0 ? "true" : "false");
+					break;
+				default:
+					throw ScriptRuntimeException.BadArgument(args.NumberInMessage(arg), "format", "value has no literal form");
+			}
 		}
 
 		static bool IsDigit(char c)
 		{
 			return c >= '0' && c <= '9';
+		}
+
+		// Lua 5.4's checkformat: each conversion takes the flags that C defines for it, a width of two digits
+		// that does not start with '0', and a precision where it means something. i is after the '%'.
+		static void CheckSpec55(string fmt, int i, CallbackArguments args, int arg)
+		{
+			int end = i;
+
+			while (end < fmt.Length && (IsDigit(fmt[end]) || "-+ #0.".IndexOf(fmt[end]) >= 0))
+				end++;
+
+			if (end - i >= 22)
+				throw new ScriptRuntimeException("invalid format string to 'format'");
+
+			char conversion = end < fmt.Length ? fmt[end] : '\0';
+			string flags;
+			bool precision = true;
+
+			switch (conversion)
+			{
+				case 'c': case 'p': flags = "-"; precision = false; break;
+				case 's': flags = "-"; break;
+				case 'd': case 'i': flags = "-+0 "; break;
+				case 'u': flags = "-0"; break;
+				case 'o': case 'x': case 'X': flags = "-#0"; break;
+				case 'a': case 'A': case 'e': case 'E': case 'f': case 'g': case 'G': flags = "-+ #0"; break;
+				case 'q':
+					if (end != i)
+						throw new ScriptRuntimeException("specifier '%q' cannot have modifiers");
+					return;
+				default:
+					throw new ScriptRuntimeException("invalid conversion '%{0}' to 'format'", fmt.Substring(i, Math.Min(end + 1, fmt.Length) - i));
+			}
+
+			int p = i;
+
+			while (flags.IndexOf(fmt[p]) >= 0)
+				p++;
+
+			if (fmt[p] != '0')
+			{
+				for (int d = 0; d < 2 && IsDigit(fmt[p]); d++)
+					p++;
+
+				if (fmt[p] == '.' && precision)
+				{
+					p++;
+
+					for (int d = 0; d < 2 && IsDigit(fmt[p]); d++)
+						p++;
+				}
+			}
+
+			if (p != end)
+			{
+				// Lua reads the number of most conversions before it looks at the flags.
+				if ("diouxX".IndexOf(conversion) >= 0)
+					CheckInteger(args, arg);
+				else if ("feEgG".IndexOf(conversion) >= 0)
+					Lua55.Library55.Number(args, arg, "format");
+
+				throw new ScriptRuntimeException("invalid conversion specification: '%{0}'", fmt.Substring(i, end + 1 - i));
+			}
 		}
 
 		static void FormatInto(ScriptExecutionContext executionContext, StringBuilder sb, string fmt, CallbackArguments args)
@@ -107,6 +237,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			int i = 0;
 			int arg = 0;
 			int argCount = args.Count;
+			bool lua55 = executionContext.Lua55;
 
 			while (i < n)
 			{
@@ -132,6 +263,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 				if (++arg >= argCount)
 					throw ScriptRuntimeException.BadArgument(args.NumberInMessage(arg), "format", "no value");
+
+				if (lua55)
+					CheckSpec55(fmt, i, args, arg);
 
 				// Lua 5.2's scanformat: flags, up to two width digits, '.', up to two precision digits.
 				Spec spec = new Spec { Precision = -1 };
@@ -172,11 +306,19 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				switch (ch)
 				{
 					case 'c':
-						AppendPadded(sb, ToChar(CheckNumber(args, arg)), spec);
+						// Lua 5.3 and later take an integer, or a float that is one.
+						AppendPadded(sb, lua55 ? ToChar(CheckInteger(args, arg)) : ToChar(CheckNumber(args, arg)), spec);
 						break;
 					case 'd':
 					case 'i':
 						{
+							if (lua55)
+							{
+								long integer = CheckInteger(args, arg);
+								AppendInteger(sb, integer < 0 ? (ulong)(-(integer + 1)) + 1 : (ulong)integer, integer < 0, ch, spec);
+								break;
+							}
+
 							double d = CheckNumber(args, arg);
 							if (!(d >= -TwoPow63 && d < TwoPow63))
 								throw ScriptRuntimeException.BadArgument(args.NumberInMessage(arg), "format", "not a number in proper range");
@@ -189,6 +331,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					case 'x':
 					case 'X':
 						{
+							if (lua55)
+							{
+								AppendInteger(sb, (ulong)CheckInteger(args, arg), false, ch, spec);
+								break;
+							}
+
 							double d = CheckNumber(args, arg);
 							// (-1, 2^64): what Lua 5.2's cast to an unsigned 64-bit integer keeps within one of the value.
 							if (!(d > -1 && d < TwoPow64))
@@ -204,13 +352,34 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					case 'G':
 					case 'a':
 					case 'A':
-						AppendFloat(sb, CheckNumber(args, arg), ch, spec);
+						AppendFloat(sb, CheckFloat(executionContext, args, arg), ch, spec);
+						break;
+					case 'p' when lua55:
+						AppendStringArg(sb, Address(args, arg), spec);
 						break;
 					case 'q':
-						AppendQuoted(sb, CheckString(args, arg));
+						if (lua55 && args.GetLuaValue(arg).Type != DataType.String)
+						{
+							AppendLiteral(sb, args, arg);
+							break;
+						}
+
+						AppendQuoted(sb, LuaPatterns.CheckString(executionContext, args, arg, "format"));
 						break;
 					case 's':
-						AppendStringArg(sb, ToLuaString(executionContext, args, arg), spec);
+						string text = ToLuaString(executionContext, args, arg);
+
+						// Without a modifier Lua 5.3 and later take the whole string, zeros too.
+						if (lua55 && fmt[i - 2] == '%')
+						{
+							LongText.Append(sb, text);
+							break;
+						}
+
+						if (lua55 && text.IndexOf('\0') >= 0)
+							throw ScriptRuntimeException.BadArgument(args.NumberInMessage(arg), "format", "string contains zeros");
+
+						AppendStringArg(sb, text, spec);
 						break;
 					default:
 						throw new ScriptRuntimeException("invalid option '%" + ch + "' to 'format'");
@@ -225,7 +394,11 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		/// </summary>
 		static char ToChar(double d)
 		{
-			long l = d >= -TwoPow63 && d < TwoPow63 ? (long)d : 0;
+			return ToChar(d >= -TwoPow63 && d < TwoPow63 ? (long)d : 0);
+		}
+
+		static char ToChar(long l)
+		{
 			return l >= 0 && l <= 0xFFFF ? (char)l : (char)(l & 0xFF);
 		}
 
@@ -740,7 +913,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			DynValue meta = executionContext.GetMetamethod(value, "__tostring");
 
 			if (meta == null || meta.IsNil())
-				return value.ToPrintString();
+				return executionContext.ToPrintString(value);
 
 			// It may call string.format, which must not clear the text written so far.
 			t_Builder = null;
@@ -749,7 +922,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (r.Type != DataType.String && r.Type != DataType.Number)
 				throw new ScriptRuntimeException("'__tostring' must return a string");
 
-			return r.ToPrintString();
+			return executionContext.ToPrintString(r);
 		}
 
 		/// <summary>

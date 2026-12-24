@@ -38,6 +38,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			new object[] { -double.NaN, "nan" },
 		};
 
+		[Lua52]
 		[Test]
 		public void Number_PrintsTheSameTextOnEveryRuntime()
 		{
@@ -128,6 +129,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("1.5 2.25", res);
 		}
 
+		[Lua52]
 		[Test]
 		public void Number_ShortestTextMatchesDotNetCoreOnRandomDoubles()
 		{

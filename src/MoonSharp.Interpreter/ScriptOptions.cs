@@ -17,6 +17,7 @@ namespace MoonSharp.Interpreter
 		{
 			this.DebugInput = defaults.DebugInput;
 			this.DebugPrint = defaults.DebugPrint;
+			this.WarningHandler = defaults.WarningHandler;
 
 			this.UseLuaErrorLocations = defaults.UseLuaErrorLocations;
 			this.ColonOperatorClrCallbackBehaviour = defaults.ColonOperatorClrCallbackBehaviour;
@@ -28,10 +29,37 @@ namespace MoonSharp.Interpreter
 			this.ScriptLoader = defaults.ScriptLoader;
 
 			this.CheckThreadAccess = defaults.CheckThreadAccess;
-			this.ExactInt64Interop = defaults.ExactInt64Interop;
+			this.m_ExactInt64Interop = defaults.m_ExactInt64Interop;
 			this.InterruptHandler = defaults.InterruptHandler;
 			this.BinaryChunks = defaults.BinaryChunks;
 			this.LuauFeatures = defaults.LuauFeatures;
+			this.m_LanguageVersion = defaults.m_LanguageVersion;
+		}
+
+		LuaVersion m_LanguageVersion = LuaVersion.Lua55;
+		internal bool VersionFixed;
+
+		/// <summary>
+		/// Gets or sets the version of the Lua language. A script takes it when it is created, from
+		/// <see cref="Script.DefaultOptions"/> or from its constructor, and keeps it: its libraries, its
+		/// compiled chunks and its values follow that version, so setting another one on the options of an
+		/// existing script throws <see cref="InvalidOperationException"/>. Defaults to
+		/// <see cref="LuaVersion.Lua55"/>; a host whose scripts were written for Lua 5.2 sets
+		/// <c>Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52</c> once, before it creates a script.
+		/// </summary>
+		public LuaVersion LanguageVersion
+		{
+			get { return m_LanguageVersion; }
+			set
+			{
+				if (value != LuaVersion.Lua52 && value != LuaVersion.Lua55)
+					throw new ArgumentOutOfRangeException("value");
+
+				if (VersionFixed && value != m_LanguageVersion)
+					throw new InvalidOperationException("A script keeps the version of Lua it was created with. Create it with new Script(LuaVersion.Lua52), or set Script.DefaultOptions.LanguageVersion before the first script is created.");
+
+				m_LanguageVersion = value;
+			}
 		}
 
 		/// <summary>
@@ -43,6 +71,13 @@ namespace MoonSharp.Interpreter
 		/// Gets or sets the debug print handler
 		/// </summary>
 		public Action<string> DebugPrint { get; set; }
+
+		/// <summary>
+		/// Gets or sets what receives the warnings of <c>warn</c> in a Lua 5.5 script, each as one line that
+		/// starts with "Lua warning: ". Null, the default, sends them to <see cref="DebugPrint"/>. Warnings are
+		/// off until the script calls <c>warn("@on")</c>.
+		/// </summary>
+		public Action<string> WarningHandler { get; set; }
 
 		/// <summary>
 		/// Gets or sets the debug input handler (takes a prompt as an input, for interactive interpreters, like debug.debug).
@@ -112,8 +147,15 @@ namespace MoonSharp.Interpreter
 		/// script: method results and out parameters, properties, fields, arguments of Script.Call and
 		/// values stored through Table indexers. Defaults to false, which keeps the number behaviour.
 		/// Passing int64 and uint64 values to CLR parameters works either way.
+		/// A Lua 5.5 script has integers of its own, so there the option has no effect and is always false.
 		/// </summary>
-		public bool ExactInt64Interop { get; set; }
+		public bool ExactInt64Interop
+		{
+			get { return m_ExactInt64Interop && m_LanguageVersion != LuaVersion.Lua55; }
+			set { m_ExactInt64Interop = value; }
+		}
+
+		bool m_ExactInt64Interop;
 
 		/// <summary>
 		/// Gets or sets a handler the VM calls every 10,000 instructions with the number of instructions

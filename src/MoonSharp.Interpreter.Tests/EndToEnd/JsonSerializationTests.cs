@@ -283,6 +283,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void JsonSerialization_KeysThatAreNoExactIntegersAreLeftOut()
 		{
 			// From 2^53 on a double stands for several integers, so its digits would name a key nobody wrote.

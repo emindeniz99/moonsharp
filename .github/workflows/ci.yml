@@ -238,7 +238,7 @@ jobs:
       - name: Not enough memory is a Lua error
         run: |
           set -euo pipefail
-          for run in "5.5 21" "5.2 16"; do
+          for run in "5.5 22" "5.2 17"; do
             read -r version cases <<< "$run"
             DOTNET_GCHeapHardLimit=12000000 dotnet src/MoonSharp/bin/Release/net10.0/MoonSharp.dll --lua "$version" src/MoonSharp/ci-little-memory.lua > moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
             grep "not enough memory: $cases cases caught" moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }

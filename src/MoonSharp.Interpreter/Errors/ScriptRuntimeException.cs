@@ -444,8 +444,13 @@ namespace MoonSharp.Interpreter
 		public static ScriptRuntimeException ConvertObjectFailed(DataType t, Type t2)
 		{
 			return new ScriptRuntimeException("cannot convert a {0} to a clr type {1}{2}", t.ToString().ToLowerInvariant(), t2.FullName,
-				t == DataType.Void ? " (is an argument missing?)" : "");
+				t == DataType.Void ? " (is an argument missing?)" : "") { ConversionFrom = t, ConversionTo = t2 };
 		}
+
+		// Of ConvertObjectFailed(DataType, Type): what could not become what. The conversion of an argument makes
+		// an error with the parameter's name of it.
+		internal DataType ConversionFrom;
+		internal Type ConversionTo;
 
 		/// <summary>
 		/// Creates a ScriptRuntimeException with a predefined error message specifying that

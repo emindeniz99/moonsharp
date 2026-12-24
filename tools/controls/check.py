@@ -147,6 +147,10 @@ def main():
 
         print(f"built, {time.time() - start:.0f} s", flush=True)
 
+        # A race between threads shows by chance. The tests that look for one stop at the first failure, so more time
+        # costs nothing when they notice; 1.5 seconds were too few once on a busy machine.
+        os.environ.setdefault("MOONSHARP_THREAD_SECONDS", "15")
+
         for fault in faults if not problems else []:
             began = time.time()
             saved = {f: (tree / f).read_bytes() for f in fault.files if (tree / f).exists()}

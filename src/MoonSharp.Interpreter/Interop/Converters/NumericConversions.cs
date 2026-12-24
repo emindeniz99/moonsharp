@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace MoonSharp.Interpreter.Interop.Converters
 {
@@ -91,7 +92,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				if (type == TypeOf<long>.Value) return ToInt64(d);
 				if (type == TypeOf<ulong>.Value) return ToUInt64(d);
 				if (type == TypeOf<float>.Value) return Convert.ToSingle(d);
-				if (type == TypeOf<decimal>.Value) return Convert.ToDecimal(d);
+				if (type == TypeOf<decimal>.Value) return ToDecimal(d);
 			}
 			catch (Exception)
 			{
@@ -117,6 +118,54 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				throw new OverflowException();
 
 			return (long)Round(d);
+		}
+
+		// .NET 11 converts exactly: 0.1 is 0.1000000000000000055511151231. Before, and on Mono and IL2CPP, a decimal gets 15
+		// digits, so that a price of 0.1 in a script is 0.1.
+		static readonly bool s_DecimalNeedsRounding = Convert.ToDecimal(0.1) != 0.1m;
+
+		static decimal ToDecimal(double d)
+		{
+			return s_DecimalNeedsRounding ? ToDecimalOf15Digits(d) : Convert.ToDecimal(d);
+		}
+
+		// The conversion of .NET 10 and older (VarDecFromR8 in dotnet/runtime, MIT licence): the number as a whole number of
+		// 15 digits and a power of ten.
+		private static decimal ToDecimalOf15Digits(double d)
+		{
+			double a = Math.Abs(d);
+
+			if (!(a < 7.9228162514264344E+28))
+				throw new OverflowException();
+
+			int exponent = (int)(BitConverter.DoubleToInt64Bits(a) >> 52) - 1022;
+			int scale = Math.Min(14 - ((exponent * 19728) >> 16), 28); // 19728 / 65536 is log10(2)
+
+			if (scale == -1 && a < 1E15)
+				scale = 0;
+
+			if (scale > 0) // Math.Pow is not exact from 10^23 on
+				a *= scale > 22 ? double.Parse("1E" + scale, CultureInfo.InvariantCulture) : Math.Pow(10, scale);
+			else
+				a /= Math.Pow(10, -scale);
+
+			if (a < 1E14 && scale < 28)
+			{
+				a *= 10;
+				scale++;
+			}
+
+			long digits = (long)a;
+			double rest = a - digits;
+
+			if (rest > 0.5 || (rest == 0.5 && (digits & 1) != 0))
+				digits++;
+
+			for (; scale > 0 && digits % 10 == 0 && digits != 0; scale--)
+				digits /= 10;
+
+			decimal result = digits == 0 ? 0 : new decimal((int)digits, (int)(digits >> 32), 0, d < 0, (byte)Math.Max(scale, 0));
+			return scale < 0 ? result * (decimal)Math.Pow(10, -scale) : result;
 		}
 
 		static ulong ToUInt64(double d)

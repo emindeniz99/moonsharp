@@ -157,6 +157,10 @@ little below 4% and one row little below 10% ([why](../../src/DevTools/Research/
 | 3 calls and `fib18` | 1.00 | 2.98 | 1.31 | **0.44** |
 | loading 5 KB of source | 1.00 | 1.63 | 1.66 | 1.02 |
 
+A second build on another machine, against 27d64749, the mean of four link orders [S]: with the incremental collector nine games 0.689 (`game_results` 0.53,
+`game_inventory` and `game_parse` 0.88), 96 small loops 0.697; without it 0.979, where the old code against itself gave 1.031, so no price that
+can be measured. One round there had `pcall_error` at 1.32; 12 runs here gave 0.92 for the smallest and 1.16 for the median, so it is noise or close to it.
+
 Barriers per operation, counted in the generated C++ (`barriers.sh`) [S]:
 
 | | Old | New |

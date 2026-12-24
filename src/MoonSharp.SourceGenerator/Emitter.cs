@@ -84,8 +84,20 @@ namespace MoonSharp.SourceGenerator
 			foreach (ValuePlan v in plan.Fields)
 				w.Append("\t\t\t\tAddMember(").Append(Names.Literal(v.Name)).Append(", ").Append(ValueDescriptor(plan, v, false)).Append(");\n");
 
-			foreach (IEventSymbol e in plan.Events)
+			foreach (EventPlan ep in plan.Events)
 			{
+				IEventSymbol e = ep.Symbol;
+
+				if (ep.Fallback == null)
+				{
+					string owner = Names.Of(e.ContainingType), member = (e.IsStatic ? owner : "((" + owner + ")o)") + "." + Names.Escape(e.Name);
+					string handler = "(" + Names.Of(e.Type) + ")h";
+					w.Append("\t\t\t\tAddMember(").Append(Names.Literal(e.MetadataName)).Append(", new ").Append(MSI).Append("EventMemberDescriptor(typeof(").Append(owner).Append("), ")
+						.Append(Names.Literal(e.MetadataName)).Append(", typeof(").Append(Names.Of(e.Type)).Append("), ").Append(e.IsStatic ? "true" : "false")
+						.Append(", (o, h) => ").Append(member).Append(" += ").Append(handler).Append(", (o, h) => ").Append(member).Append(" -= ").Append(handler).Append("));\n");
+					continue;
+				}
+
 				w.Append("\t\t\t\tAddMember(").Append(Names.Literal(e.MetadataName)).Append(", ").Append(MSI).Append("EventMemberDescriptor.TryCreateIfVisible(typeof(")
 					.Append(Names.Of(e.ContainingType)).Append(").GetEvent(").Append(Names.Literal(e.MetadataName)).Append(", ").Append(Flags).Append("), ").Append(Mode).Append("));\n");
 			}
@@ -300,6 +312,14 @@ namespace MoonSharp.SourceGenerator
 
 			ITypeSymbol resultType = m.IsConstructor ? s.ContainingType : returnsValue ? s.ReturnType : null;
 
+			IMethodSymbol getResult = returnsValue && byRef.Count == 0 && s.MethodKind == MethodKind.Ordinary ? known.AwaiterResult(s.ReturnType) : null;
+
+			if (getResult != null)
+			{
+				EmitWait(w, s.ReturnType, getResult, helpers, known, prefix, indent);
+				return;
+			}
+
 			if (byRef.Count == 0)
 			{
 				// A plain result goes through the context, without a DynValue where it can.
@@ -322,6 +342,42 @@ namespace MoonSharp.SourceGenerator
 				parts.Add(helpers.FromClr(s.Parameters[i].Type, "a" + i, prefix));
 
 			w.Append(indent).Append("return ").Append(MS).Append("DynValue.NewTuple(").Append(string.Join(", ", parts)).Append(");\n");
+		}
+
+		/// <summary>
+		/// The result <c>r</c> of a method is a task or another type with the awaiter pattern: the script waits for it
+		/// (ScriptAwaitable). The awaiter is called as C# code calls it, without reflection and without a box, and
+		/// moves into a closure only when the work is not done; work that is done makes no object.
+		/// </summary>
+		static void EmitWait(StringBuilder w, ITypeSymbol awaitable, IMethodSymbol getResult, Helpers helpers, KnownSymbols known, string prefix, string indent)
+		{
+			bool critical = getResult.ContainingType.AllInterfaces.Any(i => KnownSymbols.Is(i, known.CriticalNotifyCompletion));
+			string onCompleted = critical ? "UnsafeOnCompleted" : "OnCompleted";
+			string late = getResult.ReturnsVoid ? "{ c.GetResult(); return " + MS + "DynValue.Void; }" : helpers.FromClr(getResult.ReturnType, "c.GetResult()", prefix);
+
+			if (awaitable.IsReferenceType)
+				w.Append(indent).Append("if (r == null) return ").Append(MS).Append("DynValue.Nil;\n");
+
+			w.Append(indent).Append("var w = r.GetAwaiter();\n");
+			w.Append(indent).Append("if (!w.IsCompleted)\n").Append(indent).Append("{\n");
+			w.Append(indent).Append("\tvar c = w;\n");
+			w.Append(indent).Append("\treturn ").Append(MS).Append("ScriptAwaitable.Wait(script, ").Append(MS).Append("ScriptAwaitable.Create(() => c.IsCompleted, k => c.")
+				.Append(onCompleted).Append("(k), () => ").Append(late).Append("));\n");
+			w.Append(indent).Append("}\n");
+
+			// An exception of the work is an error of the script, as after a wait.
+			w.Append(indent).Append("global::System.Exception e;\n");
+			w.Append(indent).Append("try\n").Append(indent).Append("{\n");
+
+			if (getResult.ReturnsVoid)
+				w.Append(indent).Append("\tw.GetResult();\n").Append(indent).Append("\treturn ").Append(MS).Append("DynValue.Void;\n");
+			else
+				w.Append(indent).Append("\treturn ").Append(helpers.FromClrResult(getResult.ReturnType, "w.GetResult()", prefix)).Append(";\n");
+
+			w.Append(indent).Append("}\n");
+			w.Append(indent).Append("catch (global::System.Exception x) when (!(x is ").Append(MS).Append("InterpreterException))\n").Append(indent).Append("{\n");
+			w.Append(indent).Append("\te = x;\n").Append(indent).Append("}\n");
+			w.Append(indent).Append("throw new ").Append(MS).Append("ScriptRuntimeException(e);\n");
 		}
 
 		static void EmitArgument(StringBuilder w, IParameterSymbol p, string local, Helpers helpers, string prefix, string indent, bool declare)

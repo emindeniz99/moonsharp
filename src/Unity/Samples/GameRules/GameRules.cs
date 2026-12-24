@@ -33,8 +33,7 @@ namespace MoonSharp.Samples
 		// The new rules replace the old ones only when all of them load. The state of the game is in C#, so it stays.
 		void Load(string code)
 		{
-			var script = new Script();
-			script.Globals["game"] = game;
+			Script script = CreateScript(game);
 
 			try
 			{
@@ -53,6 +52,14 @@ namespace MoonSharp.Samples
 			{
 				Show(e);
 			}
+		}
+
+		/// <summary>A script with all that it can use. The definitions for lua-language-server are made from it too.</summary>
+		public static Script CreateScript(Game game)
+		{
+			var script = new Script();
+			script.Globals["game"] = game;
+			return script;
 		}
 
 		static T Find<T>(Script script, string name) where T : Delegate

@@ -227,8 +227,21 @@ namespace MoonSharp.Interpreter
 
 		internal Delegate ToDelegate(Type delegateType)
 		{
+			string error;
+			Delegate d = TryToDelegate(delegateType, out error);
+
+			if (d == null)
+				throw new ScriptRuntimeException(error);
+
+			return d;
+		}
+
+		/// <summary>Null, with the reason, when a Lua function cannot be such a delegate.</summary>
+		internal Delegate TryToDelegate(Type delegateType, out string error)
+		{
 			DelegateCache cache = m_SymbolsOrDelegates as DelegateCache;
 			Delegate d;
+			error = null;
 
 			if (cache != null)
 			{
@@ -239,7 +252,10 @@ namespace MoonSharp.Interpreter
 					return d;
 			}
 
-			d = ClosureDelegates.Create(this, delegateType);
+			d = ClosureDelegates.Create(this, delegateType, out error);
+
+			if (d == null)
+				return null;
 
 			if (cache == null)
 			{

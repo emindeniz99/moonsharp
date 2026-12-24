@@ -919,7 +919,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			foreach (string[] c in new string[][] {
 				new[] { "1.0", "1", "1.0" }, new[] { "10 / 2", "5", "5.0" }, new[] { "-0.0", "-0", "-0.0" },
-				new[] { "1e100", "1E+100", "1e+100" }, new[] { "2^53", "9007199254740992", "9007199254740992.0" }, new[] { "7", "7", "7" },
+				new[] { "1e100", "1e+100", "1e+100" }, new[] { "2^53", "9007199254740992", "9007199254740992.0" }, new[] { "7", "7", "7" },
 				new[] { "0.1", "0.1", "0.1" }, new[] { "'x'", "x", "x" } })
 			{
 				DynValue a = old.DoString("return " + c[0]), b = now.DoString("return " + c[0]);

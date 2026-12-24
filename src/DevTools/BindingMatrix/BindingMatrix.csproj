@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        The same calls between Lua and C# through reflection, through the descriptors MoonSharp.SourceGenerator
+        writes and through Hardwire's, to compare what a script gets. See README.md; run.sh does all of it.
+            -p:Mode=generated    descriptors from the source generator
+            -p:Mode=generate     writes obj/Hardwired.cs
+            -p:Mode=hardwired    compiles obj/Hardwired.cs and uses it
+            -p:Aot=true          with dotnet publish: NativeAOT (a global PublishAot would also reach the netstandard2.0 references)
+    -->
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <LangVersion>9.0</LangVersion>
+        <IsPackable>false</IsPackable>
+        <PublishAot Condition="'$(Aot)' == 'true'">true</PublishAot>
+        <DefineConstants Condition="'$(Mode)' == 'generated'">$(DefineConstants);GENERATED</DefineConstants>
+        <DefineConstants Condition="'$(Mode)' == 'generate'">$(DefineConstants);GENERATE</DefineConstants>
+        <DefineConstants Condition="'$(Mode)' == 'hardwired'">$(DefineConstants);HARDWIRED</DefineConstants>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />
+        <ProjectReference Include="..\..\MoonSharp.SourceGenerator\MoonSharp.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" Condition="'$(Mode)' == 'generated'" />
+        <ProjectReference Include="..\..\MoonSharp.Hardwire\MoonSharp.Hardwire.csproj" Condition="'$(Mode)' == 'generate'" />
+        <Compile Include="obj/Hardwired.cs" Condition="'$(Mode)' == 'hardwired'" />
+        <!-- The program finds its cases by reflection over the sample type. -->
+        <TrimmerRootAssembly Include="BindingMatrix" />
+    </ItemGroup>
+
+</Project>

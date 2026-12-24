@@ -179,12 +179,13 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// Gets or sets which dumps the functions of a script (load, loadfile, dofile, require and their variants)
-		/// load. A script gets the error of load's mode argument for a refused one, "attempt to load a binary chunk
+		/// and the host load. A script gets the error of load's mode argument for a refused one, "attempt to load a binary chunk
 		/// (mode is 't')". So does the host for a dump as text that it gives to
 		/// <see cref="Script.LoadString(string, Table, string)"/> or <see cref="Script.DoString(string, Table, string)"/>
 		/// while the value is not <see cref="BinaryChunks.Allowed"/>: such a text can be a player's. The host's own
-		/// calls of <see cref="Script.LoadStream(Stream, Table, string)"/> and
-		/// <see cref="Script.LoadFile(string, Table, string)"/> take every dump.
+		/// calls of <see cref="Script.LoadStream(Stream, Table, string)"/>, <see cref="Script.LoadFile(string, Table, string)"/>
+		/// and what uses them (DoStream, DoFile, RequireModule, CheckStream) take every dump, but none while the value is
+		/// <see cref="BinaryChunks.Refused"/>.
 		/// </summary>
 		public BinaryChunks BinaryChunks { get; set; }
 

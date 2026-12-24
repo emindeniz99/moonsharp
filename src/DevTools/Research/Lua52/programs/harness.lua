@@ -1,7 +1,7 @@
 -- usage: harness.lua cases.txt [bc|source] [first case]   cases separated by lines "--@@@"
 -- With HOST set, a function to call before a program starts, it returns its functions instead (modes/Program.cs).
 local BC=not HOST and arg[2]=="bc"
-local HOST=HOST
+local HOST,ENVIRONMENT=HOST,ENVIRONMENT
 local sfmt,pcall,type,tostring,concat,next,error,select,rawget,floor=string.format,pcall,type,tostring,table.concat,next,error,select,rawget,math.floor
 local real_tostring=tostring
 local sort,getmt,rawlen=table.sort,debug.getmetatable,rawlen
@@ -47,6 +47,7 @@ local function newenv()
   e.debug={traceback=debug.traceback,getinfo=debug.getinfo}
   e.tostring=function(v) local t=type(v) if (t=="table" and not (getmt(v) and getmt(v).__tostring)) or t=="function" or t=="thread" then return "<"..t..">" end return real_tostring(v) end
   e._G=e
+  if ENVIRONMENT then ENVIRONMENT(e) end
   e.loadbc=function(s,n,m,...) local f,er=load(s,n,m,...) if not f then return f,er end if BC then return load(string.dump(f),n,nil,...) end return f end
   return e
 end

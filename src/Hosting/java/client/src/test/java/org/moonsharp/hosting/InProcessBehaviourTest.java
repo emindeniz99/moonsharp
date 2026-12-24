@@ -152,7 +152,8 @@ abstract class InProcessBehaviourTest {
         assertEquals(0, NativeBridge.contextCreate(0, 0, 0, -1));
         assertEquals(0, NativeBridge.contextCreate(16, 0, 0, 0));
         assertEquals(0, NativeBridge.contextCreate(-1, 0, 0, 0));
-        long id = NativeBridge.contextCreate(NativeBridge.CONTEXT_INT64 | NativeBridge.CONTEXT_LUAU | NativeBridge.CONTEXT_ALLOW_BYTECODE, 1, 1, 1);
+        assertEquals(0, NativeBridge.contextCreate(NativeBridge.CONTEXT_INT64, 0, 0, 0));
+        long id = NativeBridge.contextCreate(NativeBridge.CONTEXT_INT64 | NativeBridge.CONTEXT_LUA52 | NativeBridge.CONTEXT_LUAU | NativeBridge.CONTEXT_ALLOW_BYTECODE, 1, 1, 1);
         assertTrue(id != 0);
         assertTrue(NativeBridge.contextDispose(id));
     }
@@ -174,11 +175,18 @@ abstract class InProcessBehaviourTest {
     void createReplacesTheContextWithTheChosenModules() {
         host.create("opts", ContextOptions.DEFAULT);
         host.load("opts", "m", "return { f = function() return 1 end }");
-        host.create("opts", true);
+        host.create("opts", ContextOptions.DEFAULT.withInt64(true).withLua52(true));
         assertEquals("host", host.invoke("opts", "m", "f").error().kind());
         assertEquals("9223372036854775807", host.run("opts", "max", "return tostring(int64.max)", null).valueOrThrow().asText());
         host.create("opts", false);
         assertEquals("runtime", host.run("opts", "max", "return tostring(int64.max)", null).error().kind());
+    }
+
+    // The modules are for Lua 5.2. Without the refusal the context had none, and the first script that used them failed.
+    @Test
+    void int64IsRefusedInALua55Context() {
+        var error = assertThrows(IllegalArgumentException.class, () -> host.create("int64", true));
+        assertTrue(error.getMessage().startsWith("int64 is for lua: '5.2'"), error.getMessage());
     }
 
     // In process, a script that never returns would hold the Java thread forever: Thread.interrupt() does not

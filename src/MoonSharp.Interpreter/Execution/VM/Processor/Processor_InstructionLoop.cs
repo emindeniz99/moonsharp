@@ -2682,6 +2682,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			catch (ScriptRuntimeException ex)
 			{
 				error = ex;
+				CoreLib.ErrorHandlingModule.NameTheLibrary(m_Script, callback, ex);
 			}
 			catch (SyntaxErrorException ex)
 			{

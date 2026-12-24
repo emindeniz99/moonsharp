@@ -84,8 +84,14 @@ namespace MoonSharp.RemoteDebugger
 
         public void Dispose()
         {
-            m_HttpServer.Dispose();
-            m_DebugServers.ForEach(s => s.Dispose());
+            if (m_HttpServer != null)
+                m_HttpServer.Dispose();
+
+            lock (m_Lock)
+            {
+                m_DebugServers.ForEach(s => s.Dispose());
+                m_DebugServers.Clear();
+            }
         }
 
         public string HttpUrlStringLocalHost

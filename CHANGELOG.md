@@ -426,6 +426,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `string.dump` and `Script.Dump` refuse a function that holds a string with an unpaired
   surrogate (`"\u{D800}"`). The dump stored U+FFFD in its place, so the function ran with
   another string from bytecode than from source.
+- `coroutine.resume` and a `coroutine.wrap` function refuse a coroutine of another `Script`
+  ("attempt to resume a coroutine owned by another script"); it ran inside the other script's
+  call. The host's `Coroutine.Resume` is unchanged.
 
 ### Removed
 

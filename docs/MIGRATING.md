@@ -3809,3 +3809,16 @@ by `pcall` itself and went on to the next one.
 inside, in every binding mode, as C# throws it.
 
 **Affected:** hosts that catch the exception around a script and look at its type.
+
+## A script cannot resume a coroutine of another `Script`
+
+`coroutine.resume(co)` returns `false, "attempt to resume a coroutine owned by another script"` and a function from
+`coroutine.wrap` raises that error, when the coroutine was made by another `Script` (a C# function handed it over; a
+table of the other script already refuses such a value). The coroutine is left as it was. This is the rule for
+functions of another script ("A Lua function is refused in every script but its own", above), applied to coroutines.
+
+**Before,** the coroutine was resumed: its function ran on the stacks of its own script inside the call of the other
+one, and its errors and yields crossed both.
+
+**Affected:** hosts that pass coroutines between scripts for the scripts to resume. Resume them from C#
+(`Coroutine.Resume`), which is unchanged, or keep each coroutine in the script that made it.

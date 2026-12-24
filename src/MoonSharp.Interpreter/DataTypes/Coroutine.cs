@@ -153,8 +153,13 @@ namespace MoonSharp.Interpreter
 		/// until it yields or ends, as without a counter. One that the host left in a forced yield is not inside
 		/// a call of coroutine.yield: it goes on as it is, and the values are dropped.
 		/// </summary>
-		internal Execution.VM.LuaValue ResumeFromScript(DynValue[] args)
+		/// <param name="script">The script that resumes. A coroutine runs on the stacks of its own script: one
+		/// that another script was handed is refused, as a function of another script is.</param>
+		internal Execution.VM.LuaValue ResumeFromScript(Script script, DynValue[] args)
 		{
+			if (script != OwnerScript)
+				throw new ScriptRuntimeException("attempt to resume a coroutine owned by another script");
+
 			Execution.VM.LuaValue result = ResumeValue(State == CoroutineState.ForceSuspended ? DynValue.NoValues : args);
 
 			while (result.Type == DataType.YieldRequest)

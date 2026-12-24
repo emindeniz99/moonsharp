@@ -1,0 +1,3785 @@
+perf(vm): keep code as structs without references
+
+The code of a chunk is an array of 32-byte structs. Constants, field
+accesses, names, symbols and source locations are in arrays beside it,
+and the compiler writes the structs without an object per instruction.
+
+A loaded chunk of 147 functions keeps 471 KB instead of 879 KB on .NET 8,
+and a full collection with 200 of them loaded takes 13 ms instead of
+125 ms. The nine game programs take 0.96 of the time on Mono and 0.99 as
+NativeAOT code, with noise of 1.00. DLL 501,248 to 503,808 bytes.
+
+Dumps are byte for byte the same. Unit suite 1515 on .NET 8 and 1510 as
+NativeAOT code, no failure on Mono and in the embedded runner, corpus 259
+in three modes, 72,000 random programs as before.
+
+Against a14a943: git apply docs/research/2026-12-24-struct-code.patch
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index fdf7b0fa..f21a2801 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -74,6 +74,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
+   catches throws no C# exception. Small loops and game-style programs need about
+   0.7 of the time on Mono and .NET 8
+   ([measurements](docs/research/2026-12-24-vm-instructions.md)).
++- Loaded code takes about half the memory, 471 KB instead of 879 KB for a chunk of
++  147 functions on .NET 8, and its instructions hold no references for a garbage
++  collector to follow: with 200 such chunks loaded a full collection takes 13 ms
++  instead of 125 ms.
+ - Lua patterns run a port of Lua 5.2.4's matcher; `string.format` follows Lua 5.2
+   and C's printf with exact digits on every runtime.
+ - Fewer allocations per call: C# functions read their arguments on the value
+diff --git a/docs/ROADMAP.md b/docs/ROADMAP.md
+index 7dfa449c..0837c4c2 100644
+--- a/docs/ROADMAP.md
++++ b/docs/ROADMAP.md
+@@ -164,6 +164,7 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an
+ | branch `fix/debugger-hunt` | The debuggers under odd use, in [research/2026-12-24-debuggers.md](research/2026-12-24-debuggers.md). Fixed, among others: breakpoints in files with a lambda and in chunks from bytecode, `a = 5` as a condition, huge values, and a remote debugger that ended the application on a message that is not XML. The unit suite, the corpus and 1,650 random programs run the same with a debugger attached, apart from instruction and allocation counts. Not run: Unity, VS Code itself. |
+ | branch `fix/unity-package` | The Unity package checked with Unity's own compiler, linker and il2cpp ([research/2026-12-23-il2cpp-without-unity.md](research/2026-12-23-il2cpp-without-unity.md)) and fixed: the default script loader found nothing in IL2CPP players; the packages' `link.xml` was never read, so Medium and High stripping removed the standard library; `array:Set` ended the player; odd numbers above 2^52 reached `long` parameters as the number next to them; events failed at High. The README installs this fork from a tarball. Not run in Unity. |
+ | branch `perf/vm-instructions` | Fewer and shorter instructions, in [research/2026-12-24-vm-instructions.md](research/2026-12-24-vm-instructions.md): the loop outside its try block, script errors without a C# exception, arguments in place, fused conditions, table accesses and `pairs` steps, several results without a tuple, constructors that size their table. Dump format 0x156, with the original instructions only, so later fusions need no new one. 91 small loops need 0.71 of the time on Mono and 0.70 on .NET 8, nine game-style programs 0.61 on both. |
++| branch `perf/struct-instructions` | The code of a chunk is an array of 32-byte structs without references (`CodeInstruction`); constants, field accesses, names, symbols and source locations are in arrays of the `ByteCode`. The compiler writes the structs; `Instruction` objects are left for dumps and the text of the code. A frame finds its call location and the names of its locals when somebody asks. Memory that a loaded chunk of 147 functions keeps: 879 to 471 KB on .NET 8, 944 to 496 KB on Mono; a full collection with 200 of them loaded: 125 to 13 ms and 97 to 15 ms. Time of the nine game programs: 0.96 on Mono, 0.99 as NativeAOT code (noise 1.00); a call 0.97 and 0.87. x86 instructions of the game programs: 0.98 on Mono, 1.00 as NativeAOT code. `load` as before on .NET, 6% slower on Mono for the large chunk. DLL 501,248 to 503,808 bytes, MoonSharp's NativeAOT share 2,905,000 to 2,930,456. Dumps are byte for byte the same. Nothing changes for a script or a host. Not run: Unity, ARM. |
+ 
+ ## In progress
+ 
+diff --git a/src/MoonSharp.Interpreter/DataTypes/SymbolRef.cs b/src/MoonSharp.Interpreter/DataTypes/SymbolRef.cs
+index 8ff6648e..fe1c91bb 100644
+--- a/src/MoonSharp.Interpreter/DataTypes/SymbolRef.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/SymbolRef.cs
+@@ -14,6 +14,8 @@ namespace MoonSharp.Interpreter
+ 		internal SymbolRefType i_Type;
+ 		internal SymbolRef i_Env;
+ 		internal int i_Index;
++		// Where ByteCode.Symbols has it, when it does.
++		internal int i_CodeIndex;
+ 		internal string i_Name;
+ 
+ 		/// <summary>
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
+index 5957cb38..cf75e949 100755
+--- a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
+@@ -11,12 +11,31 @@ namespace MoonSharp.Interpreter.Execution.VM
+ {
+ 	internal class ByteCode : RefIdObject
+ 	{
+-		public List<Instruction> Code = new List<Instruction>();
+ 		public Script Script { get; private set; }
+ 
+-		// The instructions as a plain array for the processor's fetch (see GetCodeArray).
+-		Instruction[] m_CodeArray = new Instruction[0];
+-		int m_CodeArrayCount = 0;
++		// The code of every chunk of the Script, one after the other, and what its instructions refer to. They are
++		// only appended to: an array that the processor read earlier stays valid for every address it holds.
++		internal CodeInstruction[] Code = new CodeInstruction[0];
++		internal LuaValue[] Constants = new LuaValue[0];
++		internal FieldSite[] Fields = new FieldSite[0];
++		internal SymbolRef[] Symbols = new SymbolRef[0];
++		internal SymbolRef[][] SymbolLists = new SymbolRef[0][];
++		string[] m_Names = new string[0];
++		SourceRef[] m_Sources = new SourceRef[0];
++		int[] m_SourceOf = new int[0];
++		int m_ConstantCount, m_FieldCount, m_SymbolCount, m_SymbolListCount, m_NameCount, m_SourceCount;
++
++		/// <summary>
++		/// The number of instructions in <see cref="Code"/>, which can be longer.
++		/// </summary>
++		internal int Count { get; private set; }
++
++		// The code of the chunk that is being compiled or read, which goes to the end of Code when it is complete.
++		CodeInstruction[] m_New = new CodeInstruction[0];
++		int[] m_NewSourceOf = new int[0];
++		int m_NewCount;
++		int m_FirstConstant;
++		Dictionary<string, DynValue> m_Keys;
+ 		private List<SourceRef> m_SourceRefStack = new List<SourceRef>();
+ 		private SourceRef m_CurrentSourceRef = null;
+ 
+@@ -68,12 +87,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		{
+ 			StringBuilder sb = new StringBuilder();
+ 
+-			for (int i = 0; i < Code.Count; i++)
++			for (int i = 0; i < Count; i++)
+ 			{
+ 				if (Code[i].OpCode == OpCode.Debug)
+-					sb.AppendFormat("    {0}\n", Code[i]);
++					sb.AppendFormat("    {0}\n", GetInstruction(i));
+ 				else
+-					sb.AppendFormat("{0:X8}  {1}\n", i, Code[i]);
++					sb.AppendFormat("{0:X8}  {1}\n", i, GetInstruction(i));
+ 			}
+ 
+ 			File.WriteAllText(file, sb.ToString());
+@@ -81,61 +100,268 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 	#endif
+ 
+ 		/// <summary>
+-		/// Returns the instructions as an array, so the processor fetches without going through List&lt;T&gt;.
+-		/// Code is only ever appended, so an array handed out earlier stays valid for every address it holds.
+-		/// The processor calls this again whenever it enters or returns to a function.
++		/// Starts a chunk. One that did not compile leaves its instructions behind.
+ 		/// </summary>
+-		internal Instruction[] GetCodeArray()
++		internal void Begin()
+ 		{
+-			return m_CodeArrayCount == Code.Count ? m_CodeArray : ExtendCodeArray();
++			m_NewCount = 0;
++			m_FirstConstant = m_ConstantCount;
++			m_Keys = new Dictionary<string, DynValue>();
+ 		}
+ 
+-		private Instruction[] ExtendCodeArray()
++		/// <summary>
++		/// Ends a chunk: its instructions become code, fused from <paramref name="fuseFrom"/> on.
++		/// </summary>
++		internal void Seal(int fuseFrom)
+ 		{
+-			int count = Code.Count;
++			int count = Count + m_NewCount;
++			Reserve(ref Code, count + 1);
++			Reserve(ref m_SourceOf, count);
++			Array.Copy(m_New, 0, Code, Count, m_NewCount);
++			Array.Copy(m_NewSourceOf, 0, m_SourceOf, Count, m_NewCount);
++			Code[count].OpCode = OpCode.Invalid; // where fusion stops looking
++			Count = count;
++			m_NewCount = 0;
++			m_New = new CodeInstruction[0];
++			m_NewSourceOf = new int[0];
++			m_Keys = null;
+ 
+-			if (count > m_CodeArray.Length)
+-				Array.Resize(ref m_CodeArray, Math.Max(count, m_CodeArray.Length * 2));
++			InstructionFusion.Fuse(this, fuseFrom);
++		}
+ 
+-			for (int i = m_CodeArrayCount; i < count; i++)
+-				m_CodeArray[i] = Code[i];
++		int Emit(OpCode opcode, int numVal = 0, int numVal2 = 0, int numVal3 = 0, int slot = -1, int reference = -1)
++		{
++			if (m_NewCount == m_New.Length)
++			{
++				Array.Resize(ref m_New, Math.Max(64, m_NewCount * 2));
++				Array.Resize(ref m_NewSourceOf, m_New.Length);
++			}
+ 
+-			m_CodeArrayCount = count;
+-			return m_CodeArray;
++			ref CodeInstruction i = ref m_New[m_NewCount];
++			i.OpCode = i.FusedOpCode = opcode;
++			i.NumVal = numVal;
++			i.NumVal2 = numVal2;
++			i.NumVal3 = numVal3;
++			i.Slot = slot;
++			i.Ref = reference;
++			m_NewSourceOf[m_NewCount++] = AddSource(m_CurrentSourceRef);
++			return GetJumpPointForLastInstruction();
+ 		}
+ 
+ 		/// <summary>
+-		/// Removes the instructions of a dump that turned out to be damaged.
++		/// Appends an instruction of a dump.
+ 		/// </summary>
+-		internal void RemoveFrom(int address)
++		internal void Add(Instruction i)
+ 		{
+-			Code.RemoveRange(address, Code.Count - address);
++			int slot = -1, reference = -1;
+ 
+-			if (m_CodeArrayCount > address)
++			switch (i.OpCode)
+ 			{
+-				Array.Clear(m_CodeArray, address, m_CodeArrayCount - address);
+-				m_CodeArrayCount = address;
++				case OpCode.Literal:
++					reference = AddConstant(i.Value);
++					break;
++				case OpCode.Index:
++				case OpCode.IndexN:
++				case OpCode.IndexL:
++				case OpCode.IndexSet:
++				case OpCode.IndexSetN:
++				case OpCode.IndexSetL:
++					reference = AddField(i.Value);
++					slot = i.Symbol != null ? AddSymbol(i.Symbol) : -1;
++					break;
++				case OpCode.Local:
++				case OpCode.Upvalue:
++				case OpCode.StoreLcl:
++				case OpCode.StoreUpv:
++				case OpCode.ForLoop:
++					slot = i.Symbol.i_Index;
++					reference = AddSymbol(i.Symbol);
++					break;
++				case OpCode.BeginFn:
++				case OpCode.Args:
++				case OpCode.Closure:
++					reference = AddSymbolList(i.SymbolList);
++					break;
++				case OpCode.Meta:
++					slot = i.Value != null ? AddConstant(i.Value) : -1;
++					reference = AddName(i.Name);
++					break;
++				case OpCode.Call:
++				case OpCode.ThisCall:
++				case OpCode.Nop:
++				case OpCode.Debug:
++				case OpCode.Invalid:
++					reference = AddName(i.Name);
++					break;
+ 			}
++
++			m_CurrentSourceRef = i.SourceCodeRef;
++			Emit(i.OpCode, i.NumVal, i.NumVal2, i.NumVal3, slot, reference);
++			m_CurrentSourceRef = null;
+ 		}
+ 
+-		public int GetJumpPointForNextInstruction()
++		int AddSource(SourceRef source)
+ 		{
+-			return Code.Count;
++			if (m_SourceCount == 0 || m_Sources[m_SourceCount - 1] != source)
++				Append(ref m_Sources, ref m_SourceCount, source);
++
++			return m_SourceCount - 1;
+ 		}
+-		public int GetJumpPointForLastInstruction()
++
++		int AddName(string name)
++		{
++			if (name == null)
++				return -1;
++
++			Append(ref m_Names, ref m_NameCount, name);
++			return m_NameCount - 1;
++		}
++
++		int AddSymbolList(SymbolRef[] symbols)
++		{
++			Append(ref SymbolLists, ref m_SymbolListCount, symbols);
++			return m_SymbolListCount - 1;
++		}
++
++		int AddConstant(DynValue constant)
++		{
++			LuaValue value = constant.ToLuaValue();
++
++			// The same few constants follow each other: nil, 0, 1. The constants of another chunk are not looked at,
++			// so that a chunk is on its own.
++			for (int k = m_ConstantCount - 1; k >= m_FirstConstant && k >= m_ConstantCount - 8; k--)
++			{
++				if (Constants[k].Type == value.Type && Constants[k].Object == value.Object
++					&& BitConverter.DoubleToInt64Bits(Constants[k].Number) == BitConverter.DoubleToInt64Bits(value.Number))
++					return k;
++			}
++
++			Append(ref Constants, ref m_ConstantCount, value);
++			return m_ConstantCount - 1;
++		}
++
++		int AddField(DynValue key)
++		{
++			if (key == null)
++				return -1;
++
++			if (key.Type == DataType.String)
++			{
++				DynValue same;
++
++				if (m_Keys.TryGetValue(key.String, out same))
++					key = same;
++				else
++					m_Keys.Add(key.String, key);
++			}
++
++			Append(ref Fields, ref m_FieldCount, new FieldSite() { Key = key });
++			return m_FieldCount - 1;
++		}
++
++		int AddSymbol(SymbolRef symbol)
+ 		{
+-			return Code.Count - 1;
++			int index = symbol.i_CodeIndex;
++
++			if (index >= m_SymbolCount || Symbols[index] != symbol)
++			{
++				symbol.i_CodeIndex = index = m_SymbolCount;
++				Append(ref Symbols, ref m_SymbolCount, symbol);
++			}
++
++			return index;
+ 		}
+ 
+-		public Instruction GetLastInstruction()
++		static void Append<T>(ref T[] items, ref int count, T item)
+ 		{
+-			return Code[Code.Count - 1];
++			Reserve(ref items, count + 1);
++			items[count++] = item;
+ 		}
+ 
+-		private Instruction AppendInstruction(Instruction c)
++		static void Reserve<T>(ref T[] items, int count)
+ 		{
+-			Code.Add(c);
+-			return c;
++			if (count > items.Length)
++				Array.Resize(ref items, Math.Max(count, items.Length + (items.Length >> 1)));
++		}
++
++		/// <summary>
++		/// The instruction at <paramref name="address"/> as it was compiled, for dumps and for the text of the code.
++		/// </summary>
++		internal Instruction GetInstruction(int address)
++		{
++			ref CodeInstruction code = ref Code[address];
++			int usage = (int)code.OpCode.GetFieldUsage();
++			Instruction i = new Instruction(SourceOf(address))
++			{
++				OpCode = code.OpCode, NumVal = code.NumVal, NumVal2 = code.NumVal2, NumVal3 = code.NumVal3,
++			};
++
++			if ((usage & (int)InstructionFieldUsage.SymbolList) != 0)
++				i.SymbolList = SymbolLists[code.Ref];
++			else if ((usage & (int)InstructionFieldUsage.Name) != 0)
++				i.Name = NameOf(ref code);
++			else if ((usage & (int)InstructionFieldUsage.Value) == 0 && (usage & (int)InstructionFieldUsage.Symbol) != 0)
++				i.Symbol = Symbols[code.Ref];
++
++			if (code.OpCode == OpCode.Literal)
++				i.Value = Constants[code.Ref].ToDynValue();
++			else if (code.OpCode == OpCode.Meta)
++				i.Value = MetaValue(address);
++			else if ((usage & (int)InstructionFieldUsage.Value) != 0)
++			{
++				i.Value = code.Ref >= 0 ? Fields[code.Ref].Key : null;
++				i.Symbol = code.Slot >= 0 ? Symbols[code.Slot] : null;
++			}
++
++			return i;
++		}
++
++		/// <summary>
++		/// The value of the Meta instruction at <paramref name="address"/>, or null.
++		/// </summary>
++		internal DynValue MetaValue(int address)
++		{
++			int constant = Code[address].Slot;
++			return constant >= 0 ? Constants[constant].ToDynValue() : null;
++		}
++
++		/// <summary>
++		/// The name that a Meta, a call or a comment holds, or null.
++		/// </summary>
++		internal string NameOf(ref CodeInstruction i)
++		{
++			return i.Ref >= 0 ? m_Names[i.Ref] : null;
++		}
++
++		internal SourceRef SourceOf(int address)
++		{
++			return m_Sources[m_SourceOf[address]];
++		}
++
++		/// <summary>
++		/// Removes the instructions of a dump that turned out to be damaged.
++		/// </summary>
++		internal void RemoveFrom(int address)
++		{
++			Array.Clear(Code, address, Code.Length - address);
++			Count = address;
++		}
++
++		public int GetJumpPointForNextInstruction()
++		{
++			return Count + m_NewCount;
++		}
++		public int GetJumpPointForLastInstruction()
++		{
++			return Count + m_NewCount - 1;
++		}
++
++		/// <summary>
++		/// Gives a jump of the chunk that is being compiled its target, or a Meta the length of its function.
++		/// </summary>
++		internal void SetNumVal(int address, int value)
++		{
++			m_New[address - Count].NumVal = value;
+ 		}
+ 
+ 		/// <summary>
+@@ -143,63 +369,63 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// Instructions have the location of their statement, whose first line is not the line of an error in a
+ 		/// statement over several lines.
+ 		/// </summary>
+-		internal void SetLuaLine(Instruction instruction, int line)
++		internal void SetLuaLine(int address, int line)
+ 		{
+-			SourceRef statement = instruction.SourceCodeRef;
++			SourceRef statement = m_Sources[m_NewSourceOf[address - Count]];
+ 
+ 			if (Script.Options.UseLuaErrorLocations && statement != null && statement.FromLine != line)
+-				instruction.SourceCodeRef = new SourceRef(statement.SourceIdx, 0, 0, line, line, false).SetNoBreakPoint();
++				m_NewSourceOf[address - Count] = AddSource(new SourceRef(statement.SourceIdx, 0, 0, line, line, false).SetNoBreakPoint());
+ 		}
+ 
+-		public Instruction Emit_Nop(string comment)
++		public int Emit_Nop(string comment)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Nop, Name = comment });
++			return Emit(OpCode.Nop, reference: AddName(comment));
+ 		}
+ 
+-		public Instruction Emit_Invalid(string type)
++		public int Emit_Invalid(string type)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Invalid, Name = type });
++			return Emit(OpCode.Invalid, reference: AddName(type));
+ 		}
+ 
+-		public Instruction Emit_Pop(int num = 1)
++		public int Emit_Pop(int num = 1)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Pop, NumVal = num });
++			return Emit(OpCode.Pop, num);
+ 		}
+ 
+ 		public void Emit_Call(int argCount, string debugName)
+ 		{
+-			AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Call, NumVal = argCount, Name = debugName });
++			Emit(OpCode.Call, argCount, reference: AddName(debugName));
+ 		}
+ 
+ 		public void Emit_ThisCall(int argCount, string debugName)
+ 		{
+-			AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.ThisCall, NumVal = argCount, Name = debugName });
++			Emit(OpCode.ThisCall, argCount, reference: AddName(debugName));
+ 		}
+ 
+-		public Instruction Emit_Literal(DynValue value)
++		public int Emit_Literal(DynValue value)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Literal, Value = value });
++			return Emit(OpCode.Literal, reference: AddConstant(value));
+ 		}
+ 
+-		public Instruction Emit_Jump(OpCode jumpOpCode, int idx, int optPar = 0)
++		public int Emit_Jump(OpCode jumpOpCode, int idx, int optPar = 0)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = jumpOpCode, NumVal = idx, NumVal2 = optPar });
++			return Emit(jumpOpCode, idx, optPar);
+ 		}
+ 
+-		public Instruction Emit_MkTuple(int cnt)
++		public int Emit_MkTuple(int cnt)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.MkTuple, NumVal = cnt });
++			return Emit(OpCode.MkTuple, cnt);
+ 		}
+ 
+-		public Instruction Emit_Operator(OpCode opcode)
++		public int Emit_Operator(OpCode opcode)
+ 		{
+-			var i = AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = opcode });
++			var i = Emit(opcode);
+ 
+ 			if (opcode == OpCode.LessEq)
+-				AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.CNot });
++				Emit(OpCode.CNot);
+ 
+ 			if (opcode == OpCode.Eq || opcode == OpCode.Less)
+-				AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.ToBool });
++				Emit(OpCode.ToBool);
+ 
+ 			return i;
+ 		}
+@@ -208,112 +434,100 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		[Conditional("EMIT_DEBUG_OPS")]
+ 		public void Emit_Debug(string str)
+ 		{
+-			AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Debug, Name = str.Substring(0, Math.Min(32, str.Length)) });
++			Emit(OpCode.Debug, reference: AddName(str.Substring(0, Math.Min(32, str.Length))));
+ 		}
+ 
+-		public Instruction Emit_Enter(RuntimeScopeBlock runtimeScopeBlock)
++		public int Emit_Enter(RuntimeScopeBlock runtimeScopeBlock)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Clean, NumVal = runtimeScopeBlock.From, NumVal2 = runtimeScopeBlock.ToInclusive });
++			return Emit(OpCode.Clean, runtimeScopeBlock.From, runtimeScopeBlock.ToInclusive);
+ 		}
+ 
+-		public Instruction Emit_Leave(RuntimeScopeBlock runtimeScopeBlock)
++		public int Emit_Leave(RuntimeScopeBlock runtimeScopeBlock)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Clean, NumVal = runtimeScopeBlock.From, NumVal2 = runtimeScopeBlock.To });
++			return Emit(OpCode.Clean, runtimeScopeBlock.From, runtimeScopeBlock.To);
+ 		}
+ 
+-		public Instruction Emit_Exit(RuntimeScopeBlock runtimeScopeBlock)
++		public int Emit_Exit(RuntimeScopeBlock runtimeScopeBlock)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Clean, NumVal = runtimeScopeBlock.From, NumVal2 = runtimeScopeBlock.ToInclusive });
++			return Emit(OpCode.Clean, runtimeScopeBlock.From, runtimeScopeBlock.ToInclusive);
+ 		}
+ 
+ 		/// <summary>
+ 		/// Clears the slots of a block from <paramref name="firstSlot"/> on, with those of its nested blocks.
+ 		/// </summary>
+-		public Instruction Emit_Clean(RuntimeScopeBlock runtimeScopeBlock, int firstSlot)
++		public int Emit_Clean(RuntimeScopeBlock runtimeScopeBlock, int firstSlot)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Clean, NumVal = firstSlot, NumVal2 = runtimeScopeBlock.ToInclusive });
++			return Emit(OpCode.Clean, firstSlot, runtimeScopeBlock.ToInclusive);
+ 		}
+ 
+-		public Instruction Emit_Closure(SymbolRef[] symbols, int jmpnum)
++		public int Emit_Closure(SymbolRef[] symbols, int jmpnum)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Closure, SymbolList = symbols, NumVal = jmpnum });
++			return Emit(OpCode.Closure, jmpnum, reference: AddSymbolList(symbols));
+ 		}
+ 
+-		public Instruction Emit_Args(params SymbolRef[] symbols)
++		public int Emit_Args(params SymbolRef[] symbols)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Args, SymbolList = symbols });
++			return Emit(OpCode.Args, reference: AddSymbolList(symbols));
+ 		}
+ 
+-		public Instruction Emit_Ret(int retvals)
++		public int Emit_Ret(int retvals)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Ret, NumVal = retvals });
++			return Emit(OpCode.Ret, retvals);
+ 		}
+ 
+-		public Instruction Emit_ToNum(int stage = 0)
++		public int Emit_ToNum(int stage = 0)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.ToNum, NumVal = stage });
++			return Emit(OpCode.ToNum, stage);
+ 		}
+ 
+ 		/// <summary>
+ 		/// The end of a numeric for's iteration: leaves the loop's block (as Emit_Leave), steps the counter
+ 		/// and, while it is in range, stores it in <paramref name="loopVar"/> and jumps to <paramref name="bodyStart"/>.
+ 		/// </summary>
+-		public Instruction Emit_ForLoop(SymbolRef loopVar, RuntimeScopeBlock runtimeScopeBlock, int bodyStart)
++		public int Emit_ForLoop(SymbolRef loopVar, RuntimeScopeBlock runtimeScopeBlock, int bodyStart)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.ForLoop, Symbol = loopVar, NumVal = bodyStart, NumVal2 = runtimeScopeBlock.From, NumVal3 = runtimeScopeBlock.To });
++			return Emit(OpCode.ForLoop, bodyStart, runtimeScopeBlock.From, runtimeScopeBlock.To, slot: loopVar.i_Index, reference: AddSymbol(loopVar));
+ 		}
+ 
+ 		/// <summary>
+ 		/// A table, prime if <paramref name="shared"/>, for the number of fields that its constructor lists. They
+ 		/// share NumVal with the flag and stop at 4095, which also limits what a damaged dump can ask for.
+ 		/// </summary>
+-		public Instruction Emit_NewTable(bool shared, int named, int positional)
++		public int Emit_NewTable(bool shared, int named, int positional)
+ 		{
+ 			int fields = Math.Min(named, 4095) << 1 | Math.Min(positional, 4095) << 13;
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.NewTable, NumVal = fields | (shared ? 1 : 0) });
++			return Emit(OpCode.NewTable, fields | (shared ? 1 : 0));
+ 		}
+ 
+-		public Instruction Emit_IterPrep()
++		public int Emit_IterPrep()
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.IterPrep });
++			return Emit(OpCode.IterPrep);
+ 		}
+ 
+-		public Instruction Emit_ExpTuple(int stackOffset)
++		public int Emit_ExpTuple(int stackOffset)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.ExpTuple, NumVal = stackOffset });
++			return Emit(OpCode.ExpTuple, stackOffset);
+ 		}
+ 
+-		public Instruction Emit_IterUpd()
++		public int Emit_IterUpd()
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.IterUpd });
++			return Emit(OpCode.IterUpd);
+ 		}
+ 
+-		public Instruction Emit_Meta(string funcName, OpCodeMetadataType metaType, DynValue value = null)
++		public int Emit_Meta(string funcName, OpCodeMetadataType metaType, DynValue value = null)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef)
+-			{
+-				OpCode = OpCode.Meta,
+-				Name = funcName,
+-				NumVal2 = (int)metaType,
+-				Value = value
+-			});
++			return Emit(OpCode.Meta, numVal2: (int)metaType, reference: AddName(funcName), slot: value != null ? AddConstant(value) : -1);
+ 		}
+ 
+ 
+-		public Instruction Emit_BeginFn(RuntimeScopeFrame stackFrame)
++		public int Emit_BeginFn(RuntimeScopeFrame stackFrame)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef)
+-			{
+-				OpCode = OpCode.BeginFn,
+-				SymbolList = stackFrame.DebugSymbols.ToArray(),
+-				NumVal = stackFrame.Count,
+-				NumVal2 = stackFrame.ToFirstBlock,
+-			});
++			return Emit(OpCode.BeginFn, stackFrame.Count, stackFrame.ToFirstBlock, reference: AddSymbolList(stackFrame.DebugSymbols.ToArray()));
+ 		}
+ 
+-		public Instruction Emit_Scalar()
++		public int Emit_Scalar()
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Scalar });
++			return Emit(OpCode.Scalar);
+ 		}
+ 
+ 		public int Emit_Load(SymbolRef sym)
+@@ -322,13 +536,13 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			{
+ 				case SymbolRefType.Global:
+ 					Emit_Load(sym.i_Env);
+-					AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Index, Value = DynValue.NewString(sym.i_Name) });
++					Emit(OpCode.Index, reference: AddField(DynValue.NewString(sym.i_Name)));
+ 					return 2;
+ 				case SymbolRefType.Local:
+-					AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Local, Symbol = sym });
++					Emit(OpCode.Local, slot: sym.i_Index, reference: AddSymbol(sym));
+ 					return 1;
+ 				case SymbolRefType.Upvalue:
+-					AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Upvalue, Symbol = sym });
++					Emit(OpCode.Upvalue, slot: sym.i_Index, reference: AddSymbol(sym));
+ 					return 1;
+ 				default:
+ 					throw new InternalErrorException("Unexpected symbol type : {0}", sym);
+@@ -341,57 +555,57 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			{
+ 				case SymbolRefType.Global:
+ 					Emit_Load(sym.i_Env);
+-					AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.IndexSet, Symbol = sym, NumVal = stackofs, NumVal2 = tupleidx, Value = DynValue.NewString(sym.i_Name) });
++					Emit(OpCode.IndexSet, stackofs, tupleidx, slot: AddSymbol(sym), reference: AddField(DynValue.NewString(sym.i_Name)));
+ 					return 2;
+ 				case SymbolRefType.Local:
+-					AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.StoreLcl, Symbol = sym, NumVal = stackofs, NumVal2 = tupleidx });
++					Emit(OpCode.StoreLcl, stackofs, tupleidx, slot: sym.i_Index, reference: AddSymbol(sym));
+ 					return 1;
+ 				case SymbolRefType.Upvalue:
+-					AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.StoreUpv, Symbol = sym, NumVal = stackofs, NumVal2 = tupleidx });
++					Emit(OpCode.StoreUpv, stackofs, tupleidx, slot: sym.i_Index, reference: AddSymbol(sym));
+ 					return 1;
+ 				default:
+ 					throw new InternalErrorException("Unexpected symbol type : {0}", sym);
+ 			}
+ 		}
+ 
+-		public Instruction Emit_TblInitN()
++		public int Emit_TblInitN()
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.TblInitN });
++			return Emit(OpCode.TblInitN);
+ 		}
+ 
+-		public Instruction Emit_TblInitI(bool lastpos)
++		public int Emit_TblInitI(bool lastpos)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.TblInitI, NumVal = lastpos ? 1 : 0 });
++			return Emit(OpCode.TblInitI, lastpos ? 1 : 0);
+ 		}
+ 
+-		public Instruction Emit_Index(DynValue index = null, bool isNameIndex = false, bool isExpList = false)
++		public int Emit_Index(DynValue index = null, bool isNameIndex = false, bool isExpList = false)
+ 		{
+ 			OpCode o;
+ 			if (isNameIndex) o = OpCode.IndexN;
+ 			else if (isExpList) o = OpCode.IndexL;
+ 			else o = OpCode.Index;
+ 
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = o, Value = index });
++			return Emit(o, reference: AddField(index));
+ 		}
+ 
+-		public Instruction Emit_IndexSet(int stackofs, int tupleidx, DynValue index = null, bool isNameIndex = false, bool isExpList = false)
++		public int Emit_IndexSet(int stackofs, int tupleidx, DynValue index = null, bool isNameIndex = false, bool isExpList = false)
+ 		{
+ 			OpCode o;
+ 			if (isNameIndex) o = OpCode.IndexSetN;
+ 			else if (isExpList) o = OpCode.IndexSetL;
+ 			else o = OpCode.IndexSet;
+ 
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = o, NumVal = stackofs, NumVal2 = tupleidx, Value = index });
++			return Emit(o, stackofs, tupleidx, reference: AddField(index));
+ 		}
+ 
+-		public Instruction Emit_Copy(int numval)
++		public int Emit_Copy(int numval)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Copy, NumVal = numval });
++			return Emit(OpCode.Copy, numval);
+ 		}
+ 
+-		public Instruction Emit_Swap(int p1, int p2)
++		public int Emit_Swap(int p1, int p2)
+ 		{
+-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Swap, NumVal = p1, NumVal2 = p2 });
++			return Emit(OpCode.Swap, p1, p2);
+ 		}
+ 
+ 	}
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/CallStackItem.cs b/src/MoonSharp.Interpreter/Execution/VM/CallStackItem.cs
+index c27e5f5b..bff9c76f 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/CallStackItem.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/CallStackItem.cs
+@@ -10,8 +10,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 	internal struct CallStackItem
+ 	{
+ 		public int Debug_EntryPoint;
+-		public SymbolRef[] Debug_Symbols;
++		// The names of the locals: 1 + their place in ByteCode.SymbolLists, 0 before the function has its locals.
++		public int Debug_Symbols;
+ 
++		// Where the call is, of a call from C# or of a C# function; for others Processor.CallLocation finds it.
+ 		public SourceRef CallingSourceRef;
+ 
+ 		public CallbackFunction ClrFunction;
+@@ -42,7 +44,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		public void Clear()
+ 		{
+ 			Debug_EntryPoint = 0;
+-			Debug_Symbols = null;
++			Debug_Symbols = 0;
+ 			CallingSourceRef = null;
+ 			ClrFunction = null;
+ 			Handlers = null;
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/CodeInstruction.cs b/src/MoonSharp.Interpreter/Execution/VM/CodeInstruction.cs
+new file mode 100644
+index 00000000..dc6c04ae
+--- /dev/null
++++ b/src/MoonSharp.Interpreter/Execution/VM/CodeInstruction.cs
+@@ -0,0 +1,36 @@
++namespace MoonSharp.Interpreter.Execution.VM
++{
++	/// <summary>
++	/// An instruction as the VM runs it. It holds no reference, so a garbage collector has nothing to look at in
++	/// the code of a chunk; what an instruction refers to is in the arrays of its <see cref="ByteCode"/>, and its
++	/// source location in <see cref="ByteCode.SourceOf"/>.
++	/// </summary>
++	internal struct CodeInstruction
++	{
++		internal OpCode OpCode;
++		// What the instruction loop runs (InstructionFusion): the opcode itself, unless the instruction starts a
++		// fused sequence.
++		internal OpCode FusedOpCode;
++		internal int NumVal;
++		internal int NumVal2;
++		internal int NumVal3;
++		// Of a fused opcode: the address after the sequence, and a second address or a local slot.
++		internal int Next;
++		internal int Target;
++		// The slot of the local or upvalue that the instruction names. Of IndexSet, IndexSetN and IndexSetL, its
++		// symbol, and of Meta, its constant; -1 for none.
++		internal int Slot;
++		// What the instruction refers to, -1 for nothing: a constant (Literal), a field site (Index.., IndexSet..),
++		// a list of symbols (BeginFn, Args, Closure), a symbol (Local, Upvalue, StoreLcl, StoreUpv, ForLoop) or a name.
++		internal int Ref;
++	}
++
++	/// <summary>
++	/// An access with a constant key: the key, and the inline cache when it is a string. The cache is never saved.
++	/// </summary>
++	internal struct FieldSite
++	{
++		internal DynValue Key;
++		internal FieldCache Cache;
++	}
++}
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Instruction.cs b/src/MoonSharp.Interpreter/Execution/VM/Instruction.cs
+index 2e43cae1..d349cd9f 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Instruction.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Instruction.cs
+@@ -6,12 +6,12 @@ using MoonSharp.Interpreter.Debugging;
+ 
+ namespace MoonSharp.Interpreter.Execution.VM
+ {
++	/// <summary>
++	/// An instruction as a dump holds it, and as text. What the VM runs is a <see cref="CodeInstruction"/>.
++	/// </summary>
+ 	internal class Instruction
+ 	{
+-		OpCode m_OpCode;
+-		// Runtime only, never saved: what the instruction loop runs (InstructionFusion), the opcode itself unless
+-		// the instruction starts a fused sequence.
+-		internal OpCode FusedOpCode;
++		internal OpCode OpCode;
+ 		internal SymbolRef Symbol;
+ 		internal SymbolRef[] SymbolList;
+ 		internal string Name;
+@@ -19,37 +19,13 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		internal int NumVal;
+ 		internal int NumVal2;
+ 		internal int NumVal3;
+-		// Of a fused opcode: the address after the sequence, and a second address or a local slot.
+-		internal int Next;
+-		internal int Target;
+ 		internal SourceRef SourceCodeRef;
+-		// Runtime only, never saved: the inline cache of a field or global access with a constant key.
+-		internal FieldCache Cache;
+ 
+ 		internal Instruction(SourceRef sourceref)
+ 		{
+ 			SourceCodeRef = sourceref;
+ 		}
+ 
+-		internal OpCode OpCode
+-		{
+-			get { return m_OpCode; }
+-			set { m_OpCode = FusedOpCode = value; }
+-		}
+-
+-		/// <summary>
+-		/// The instruction without its fused opcode, for the debugger.
+-		/// </summary>
+-		internal Instruction Unfused()
+-		{
+-			if (FusedOpCode == m_OpCode)
+-				return this;
+-
+-			Instruction i = (Instruction)MemberwiseClone();
+-			i.FusedOpCode = m_OpCode;
+-			return i;
+-		}
+-
+ 		public override string ToString()
+ 		{
+ 			string append = this.OpCode.ToString().ToUpperInvariant();
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/InstructionFusion.cs b/src/MoonSharp.Interpreter/Execution/VM/InstructionFusion.cs
+index a813c189..925cb229 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/InstructionFusion.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/InstructionFusion.cs
+@@ -3,7 +3,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ {
+ 	/// <summary>
+ 	/// Finds common instruction sequences after a chunk is compiled or a dump is loaded, and gives the FIRST
+-	/// instruction of each a fused opcode (<see cref="Instruction.FusedOpCode"/>). Nothing else changes: the
++	/// instruction of each a fused opcode (<see cref="CodeInstruction.FusedOpCode"/>). Nothing else changes: the
+ 	/// first instruction keeps its own opcode and fields, and the others stay where they are, so no address
+ 	/// moves and every jump into the middle of a sequence still lands on the original instructions. When its
+ 	/// operands are what it expects, plain numbers for most, the fused opcode does the work of the whole
+@@ -24,10 +24,11 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		// operand is on the stack.
+ 		internal const int LeftLocal = 1;
+ 		internal const int RightLocal = 2;
+-		internal const int LeftConst = 4;    // Value, a number
++		internal const int LeftConst = 4;    // a constant: NumVal or NumVal2 itself, an integer, or its place in ByteCode.Constants
+ 		internal const int RightConst = 8;
+-		internal const int OtherConst = 16;  // with one of the two above: Value is no number (JEq only)
+-		internal const int PopShift = 5;     // the number of operands on the stack
++		internal const int OtherConst = 16;  // with one of the two above: the constant is no number (JEq only)
++		internal const int NoInteger = 32;   // with one of the two above: the constant is in ByteCode.Constants
++		internal const int PopShift = 6;     // the number of operands on the stack
+ 
+ 		// Where the operands of the other fused instructions are. A table, a key or a value without a flag is on
+ 		// the stack.
+@@ -36,23 +37,23 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		internal const int KeyLocal = 4;
+ 		internal const int KeyConst = 8;     // the key itself, an integer
+ 		internal const int ValueLocal = 16;
+-		internal const int ValueConst = 32;  // Value
++		internal const int ValueConst = 32;  // a constant (Target; Ref of ReturnF)
+ 		internal const int ToBranch = 64;    // a condition takes the result
+ 
+ 		/// <summary>
+ 		/// Fuses the instructions from <paramref name="from"/> on.
+ 		/// </summary>
+-		internal static void Fuse(ByteCode byteCode, int from)
++		internal static void Fuse(ByteCode bc, int from)
+ 		{
+-			Instruction[] code = byteCode.GetCodeArray();
+-			int count = byteCode.Code.Count;
++			CodeInstruction[] code = bc.Code;
++			int count = bc.Count;
+ 
+ 			for (int p = from; p < count; p++)
+ 			{
+ 				switch (code[p].OpCode)
+ 				{
+ 					case OpCode.Meta:
+-						FuseFunctionStart(code, p);
++						FuseFunctionStart(bc, code, p);
+ 						break;
+ 					case OpCode.Nop:
+ 					case OpCode.Debug:
+@@ -81,18 +82,18 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 							Fuse(code, p, OpCode.SetPopF, 0, p + 2, 0);
+ 						break;
+ 					case OpCode.ExpTuple:
+-						FuseForEach(code, p);
++						FuseForEach(bc, code, p);
+ 						break;
+ 					case OpCode.Local:
+ 					case OpCode.Literal:
+-						if (!FuseTableAccess(code, p) && !FuseBinary(code, p))
+-							FuseLoad(code, p);
++						if (!FuseTableAccess(bc, code, p) && !FuseBinary(bc, code, p))
++							FuseLoad(bc, code, p);
+ 						break;
+ 					case OpCode.Upvalue:
+ 					case OpCode.Copy:
+ 					case OpCode.Index:
+ 					case OpCode.IndexN:
+-						FuseTableAccess(code, p);
++						FuseTableAccess(bc, code, p);
+ 						break;
+ 					case OpCode.Less:
+ 					case OpCode.LessEq:
+@@ -103,15 +104,15 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					case OpCode.Div:
+ 					case OpCode.Mod:
+ 					case OpCode.Power:
+-						FuseBinary(code, p, 0);
++						FuseBinary(bc, code, p, 0);
+ 						break;
+ 				}
+ 			}
+ 		}
+ 
+-		static void Fuse(Instruction[] code, int p, OpCode op, int flags, int next, int target)
++		static void Fuse(CodeInstruction[] code, int p, OpCode op, int flags, int next, int target)
+ 		{
+-			Instruction i = code[p];
++			ref CodeInstruction i = ref code[p];
+ 			i.FusedOpCode = op;
+ 			i.NumVal3 = flags;
+ 			i.Next = Follow(code, next);
+@@ -122,7 +123,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// The instruction that execution reaches from <paramref name="q"/>, past jumps and instructions that do
+ 		/// nothing.
+ 		/// </summary>
+-		static int Follow(Instruction[] code, int q)
++		static int Follow(CodeInstruction[] code, int q)
+ 		{
+ 			// A loop without a body jumps to itself.
+ 			for (int steps = 0; steps < 16; steps++)
+@@ -138,12 +139,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			return q;
+ 		}
+ 
+-		static bool ClearsLocals(Instruction clean)
++		static bool ClearsLocals(CodeInstruction clean)
+ 		{
+ 			return clean.NumVal >= 0 && clean.NumVal2 >= clean.NumVal;
+ 		}
+ 
+-		static void FuseJump(Instruction[] code, int p)
++		static void FuseJump(CodeInstruction[] code, int p)
+ 		{
+ 			bool clears = code[p].OpCode == OpCode.Clean && ClearsLocals(code[p]);
+ 			int next = Follow(code, clears ? p + 1 : p);
+@@ -159,7 +160,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// Fuses instruction <paramref name="p"/> with what consumes its value at <paramref name="q"/>: a condition,
+ 		/// an assignment to a local, or nothing that can be fused.
+ 		/// </summary>
+-		static void FuseResult(Instruction[] code, int p, OpCode op, int flags, int q)
++		static void FuseResult(CodeInstruction[] code, int p, OpCode op, int flags, int q)
+ 		{
+ 			int whenTrue = Branch(code, q, true);
+ 			int whenFalse = Branch(code, q, false);
+@@ -174,15 +175,15 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// <summary>
+ 		/// A local or a constant with what consumes it.
+ 		/// </summary>
+-		static void FuseLoad(Instruction[] code, int p)
++		static void FuseLoad(ByteCode bc, CodeInstruction[] code, int p)
+ 		{
+-			Instruction i = code[p];
++			ref CodeInstruction i = ref code[p];
+ 			int store = StoreAt(code, p + 1);
+ 			OpCode next = OpAt(code, p + 1);
+ 
+ 			if (i.OpCode == OpCode.Literal)
+ 			{
+-				int branch = Branch(code, p + 1, i.Value.CastToBool());
++				int branch = Branch(code, p + 1, bc.Constants[i.Ref].CastToBool());
+ 
+ 				if (next == OpCode.Ret && code[p + 1].NumVal == 1)
+ 					Fuse(code, p, OpCode.ReturnF, ValueConst, p + 1, 0);
+@@ -191,7 +192,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				else if (branch >= 0)
+ 					Fuse(code, p, OpCode.JumpF, 0, branch, 0);
+ 			}
+-			else if (IsSingleLocal(i))
++			else if (IsSingleLocal(bc, ref i))
+ 			{
+ 				if (next == OpCode.Ret && code[p + 1].NumVal == 1)
+ 					Fuse(code, p, OpCode.ReturnF, ValueLocal, p + 1, 0);
+@@ -207,18 +208,18 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				else
+ 					return;
+ 
+-				i.NumVal = i.Symbol.i_Index;
++				i.NumVal = i.Slot;
+ 			}
+ 		}
+ 
+ 		/// <summary>
+ 		/// a, b = f() with locals: a StoreLcl of one of the results for each, and Pop.
+ 		/// </summary>
+-		static void FuseStores(Instruction[] code, int p)
++		static void FuseStores(CodeInstruction[] code, int p)
+ 		{
+ 			int q = p;
+ 
+-			while (OpAt(code, q) == OpCode.StoreLcl && code[q].NumVal == 0 && code[q].Symbol.Type == SymbolRefType.Local)
++			while (OpAt(code, q) == OpCode.StoreLcl && code[q].NumVal == 0)
+ 				q++;
+ 
+ 			if (q > p + 1 && OpAt(code, q) == OpCode.Pop && code[q].NumVal == 1)
+@@ -229,11 +230,11 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// The start of an iteration as ForEachLoopStatement compiles it, with one or two variables: ExpTuple, Call,
+ 		/// a StoreLcl for each variable, Pop, Local, IterUpd and JNil.
+ 		/// </summary>
+-		static void FuseForEach(Instruction[] code, int p)
++		static void FuseForEach(ByteCode bc, CodeInstruction[] code, int p)
+ 		{
+ 			int q = p + 2;
+ 
+-			if (OpAt(code, p + 1) != OpCode.Call || code[p + 1].Name != Processor.IteratorCallName)
++			if (OpAt(code, p + 1) != OpCode.Call || bc.NameOf(ref code[p + 1]) != Processor.IteratorCallName)
+ 				return;
+ 
+ 			while (OpAt(code, q) == OpCode.StoreLcl)
+@@ -245,39 +246,40 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				return;
+ 
+ 			Fuse(code, p, OpCode.ForEachF, 0, q + 4, code[q + 3].NumVal);
+-			code[p].NumVal2 = code[p + 2].Symbol.i_Index;
+-			code[p].NumVal3 = variables == 2 ? code[p + 3].Symbol.i_Index : -1;
++			code[p].NumVal2 = code[p + 2].Slot;
++			code[p].NumVal3 = variables == 2 ? code[p + 3].Slot : -1;
+ 		}
+ 
+ 		/// <summary>
+ 		/// t.x, t[k] and o:m() with the loads of t and k, and assignments to t.x and t[k] with those of the value.
+ 		/// </summary>
+-		static bool FuseTableAccess(Instruction[] code, int p)
++		static bool FuseTableAccess(ByteCode bc, CodeInstruction[] code, int p)
+ 		{
+-			Instruction i = code[p];
++			ref CodeInstruction i = ref code[p];
+ 			int q = p;
+ 			int flags = 0;
+ 			int value = 0;
+ 
+ 			// t.x = v and t[k] = v: v, a nil (AssignmentStatement's scratch slot), t, k, the assignment and Pop 2.
+-			if (IsSingleLocal(i) && IsNil(code, p + 1))
++			if (IsSingleLocal(bc, ref i) && IsNil(bc, code, p + 1))
+ 			{
+ 				flags = ValueLocal;
+-				value = i.Symbol.i_Index;
++				value = i.Slot;
+ 				q++;
+ 			}
+-			else if (i.OpCode == OpCode.Literal && IsNil(code, p + 1))
++			else if (i.OpCode == OpCode.Literal && IsNil(bc, code, p + 1))
+ 			{
+ 				flags = ValueConst;
++				value = i.Ref;
+ 				q++;
+ 			}
+ 
+-			bool stores = IsNil(code, q);
++			bool stores = IsNil(bc, code, q);
+ 
+ 			if (stores)
+ 				q++;
+ 
+-			int table = Table(code, ref q, ref flags);
++			int table = Table(bc, code, ref q, ref flags);
+ 
+ 			if (stores && table < 0)
+ 				return false;
+@@ -286,16 +288,16 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			OpCode fused = OpCode.Invalid;
+ 			int key = 0;
+ 
+-			if (IsFieldName(code, q))
++			if (IsFieldName(bc, code, q))
+ 			{
+ 				if (stores ? op == OpCode.IndexSet || op == OpCode.IndexSetN : op == OpCode.Index || op == OpCode.IndexN)
+ 					fused = stores ? OpCode.SetFieldF : OpCode.GetFieldF;
+ 			}
+-			else if (!stores && op == OpCode.Copy && code[q].NumVal == 0 && OpAt(code, q + 1) == OpCode.IndexN && IsFieldName(code, q + 1)
++			else if (!stores && op == OpCode.Copy && code[q].NumVal == 0 && OpAt(code, q + 1) == OpCode.IndexN && IsFieldName(bc, code, q + 1)
+ 				&& OpAt(code, q + 2) == OpCode.Swap)
+ 			{
+ 				Fuse(code, p, OpCode.SelfF, flags, q + 3, 0);
+-				i.Name = code[q + 1].Value.String;
++				i.NumVal2 = code[q + 1].Ref;
+ 
+ 				if (table >= 0)
+ 					i.NumVal = table;
+@@ -304,17 +306,17 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			}
+ 			else
+ 			{
+-				if (op == OpCode.Local && IsSingleLocal(code[q]))
++				if (op == OpCode.Local && IsSingleLocal(bc, ref code[q]))
+ 				{
+ 					flags |= KeyLocal;
+-					key = code[q++].Symbol.i_Index;
++					key = code[q++].Slot;
+ 				}
+ 
+ 				op = OpAt(code, q);
+ 
+ 				if (op == (stores ? OpCode.IndexSet : OpCode.Index))
+ 				{
+-					DynValue constant = code[q].Value;
++					DynValue constant = code[q].Ref >= 0 ? bc.Fields[code[q].Ref].Key : null;
+ 
+ 					if (constant == null && (flags & KeyLocal) != 0)
+ 					{
+@@ -352,10 +354,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			if (table >= 0)
+ 				i.NumVal = table;
+ 
+-			i.NumVal2 = key;
+-
+-			if (fused == OpCode.GetFieldF || fused == OpCode.SetFieldF)
+-				i.Name = code[q].Value.String;
++			i.NumVal2 = fused == OpCode.GetFieldF || fused == OpCode.SetFieldF ? code[q].Ref : key;
+ 
+ 			return true;
+ 		}
+@@ -364,34 +363,43 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// The local slot or the upvalue that <paramref name="q"/> loads, which it then goes past; -1 for anything
+ 		/// else.
+ 		/// </summary>
+-		static int Table(Instruction[] code, ref int q, ref int flags)
++		static int Table(ByteCode bc, CodeInstruction[] code, ref int q, ref int flags)
+ 		{
+ 			OpCode op = OpAt(code, q);
+ 
+-			if (op == OpCode.Upvalue || (op == OpCode.Local && IsSingleLocal(code[q])))
++			if (op == OpCode.Upvalue || (op == OpCode.Local && IsSingleLocal(bc, ref code[q])))
+ 			{
+ 				// A local before an Index is the key, of a table on the stack.
+-				if (op == OpCode.Local && OpAt(code, q + 1) == OpCode.Index && code[q + 1].Value == null)
++				if (op == OpCode.Local && OpAt(code, q + 1) == OpCode.Index && code[q + 1].Ref < 0)
+ 					return -1;
+ 
+ 				flags |= op == OpCode.Local ? TableLocal : TableUpvalue;
+-				return code[q++].Symbol.i_Index;
++				return code[q++].Slot;
+ 			}
+ 
+ 			return -1;
+ 		}
+ 
+-		static bool IsNil(Instruction[] code, int q)
++		static bool IsNil(ByteCode bc, CodeInstruction[] code, int q)
+ 		{
+-			return OpAt(code, q) == OpCode.Literal && code[q].Value.Type == DataType.Nil;
++			return OpAt(code, q) == OpCode.Literal && bc.Constants[code[q].Ref].Type == DataType.Nil;
+ 		}
+ 
+-		static bool IsFieldName(Instruction[] code, int q)
++		static bool IsFieldName(ByteCode bc, CodeInstruction[] code, int q)
+ 		{
+-			return OpAt(code, q) != OpCode.Invalid && code[q].Value != null && code[q].Value.Type == DataType.String && code[q].OpCode != OpCode.Literal;
++			switch (OpAt(code, q))
++			{
++				case OpCode.Index:
++				case OpCode.IndexN:
++				case OpCode.IndexSet:
++				case OpCode.IndexSetN:
++					return code[q].Ref >= 0 && bc.Fields[code[q].Ref].Key.Type == DataType.String;
++				default:
++					return false;
++			}
+ 		}
+ 
+-		static void FuseFunctionStart(Instruction[] code, int p)
++		static void FuseFunctionStart(ByteCode bc, CodeInstruction[] code, int p)
+ 		{
+ 			if (OpAt(code, p + 1) != OpCode.BeginFn)
+ 				return;
+@@ -405,7 +413,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			if (OpAt(code, next) == OpCode.Args)
+ 			{
+-				SymbolRef[] symbols = code[next++].SymbolList;
++				SymbolRef[] symbols = bc.SymbolLists[code[next++].Ref];
+ 				parameters = symbols.Length;
+ 
+ 				if (symbols[parameters - 1].i_Name == WellKnownSymbols.VARARGS)
+@@ -418,9 +426,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				}
+ 			}
+ 
+-			Instruction i = code[p];
++			ref CodeInstruction i = ref code[p];
+ 			i.FusedOpCode = OpCode.FunctionF;
+-			i.SymbolList = code[p + 1].SymbolList;
+ 			i.NumVal3 = parameters;
+ 			i.Target = code[p + 1].NumVal;
+ 			i.Next = next;
+@@ -429,12 +436,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// <summary>
+ 		/// A comparison that a condition consumes, or arithmetic, with the instructions that load its operands.
+ 		/// </summary>
+-		static bool FuseBinary(Instruction[] code, int p)
++		static bool FuseBinary(ByteCode bc, CodeInstruction[] code, int p)
+ 		{
+ 			// The operator is up to two loads away. A sequence with more loads replaces more instructions.
+ 			int loads = 0;
+ 
+-			while (loads < 2 && OpAt(code, p + loads) != OpCode.Invalid && (IsLocal(code[p + loads]) || code[p + loads].OpCode == OpCode.Literal))
++			while (loads < 2 && OpAt(code, p + loads) != OpCode.Invalid && (IsLocal(bc, ref code[p + loads]) || code[p + loads].OpCode == OpCode.Literal))
+ 				loads++;
+ 
+ 			if (loads == 2 && code[p].OpCode == OpCode.Literal)
+@@ -446,23 +453,22 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			for (; loads >= 0; loads--)
+ 			{
+-				if (FuseBinary(code, p, loads))
++				if (FuseBinary(bc, code, p, loads))
+ 					return true;
+ 			}
+ 
+ 			return false;
+ 		}
+ 
+-		static bool FuseBinary(Instruction[] code, int p, int loads)
++		static bool FuseBinary(ByteCode bc, CodeInstruction[] code, int p, int loads)
+ 		{
+ 			int q = p + loads;
+ 
+ 			if (OpAt(code, q) == OpCode.Invalid)
+ 				return false;
+ 
+-			Instruction i = code[p];
+-			Instruction left = loads == 2 ? i : null;
+-			Instruction right = loads > 0 ? code[q - 1] : null;
++			int left = loads == 2 ? p : -1;
++			int right = loads > 0 ? q - 1 : -1;
+ 			int next, target;
+ 			OpCode op;
+ 			bool swapped = false; // a > b is b < a
+@@ -487,9 +493,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				default: return false;
+ 			}
+ 
+-			Instruction constant = left != null && left.OpCode == OpCode.Literal ? left
+-				: right != null && right.OpCode == OpCode.Literal ? right : null;
+-			bool isNumber = constant == null || constant.Value.Type == DataType.Number;
++			int constant = left >= 0 && code[left].OpCode == OpCode.Literal ? left
++				: right >= 0 && code[right].OpCode == OpCode.Literal ? right : -1;
++			bool isNumber = constant < 0 || bc.Constants[code[constant].Ref].Type == DataType.Number;
+ 
+ 			if (op <= OpCode.JEq)
+ 			{
+@@ -518,44 +524,55 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			int flags = 0;
+ 			int stack = 0;
+-			int rightAt = Operand(right, RightLocal, RightConst, ref flags, ref stack);
+-			int leftAt = Operand(left, LeftLocal, LeftConst, ref flags, ref stack);
++
++			if (constant >= 0 && !IsInteger(ref bc.Constants[code[constant].Ref]))
++				flags |= NoInteger;
++
++			int rightAt = Operand(bc, code, right, RightLocal, RightConst, ref flags, ref stack);
++			int leftAt = Operand(bc, code, left, LeftLocal, LeftConst, ref flags, ref stack);
+ 
+ 			if (swapped)
+ 			{
+ 				int at = leftAt;
+ 				leftAt = rightAt;
+ 				rightAt = at;
+-				flags = ((flags & (LeftLocal | LeftConst)) << 1) | ((flags & (RightLocal | RightConst)) >> 1);
++				flags = (flags & NoInteger) | ((flags & (LeftLocal | LeftConst)) << 1) | ((flags & (RightLocal | RightConst)) >> 1);
+ 			}
+ 
+-			if (constant != null)
+-				i.Value = constant.Value;
+-
+ 			Fuse(code, p, op, flags | (isNumber ? 0 : OtherConst) | (stack << PopShift), next, op <= OpCode.JEq ? Follow(code, target) : target);
+-			i.NumVal = leftAt;
+-			i.NumVal2 = rightAt;
++			code[p].NumVal = leftAt;
++			code[p].NumVal2 = rightAt;
+ 			return true;
+ 		}
+ 
+ 		/// <summary>
+-		/// The slot of an operand that <paramref name="load"/> pushes, or its distance from the top of the stack
++		/// The slot or the constant of an operand that <paramref name="load"/> pushes, or its distance from the top of the stack
+ 		/// when no load does.
+ 		/// </summary>
+-		static int Operand(Instruction load, int localFlag, int constFlag, ref int flags, ref int stack)
++		static int Operand(ByteCode bc, CodeInstruction[] code, int load, int localFlag, int constFlag, ref int flags, ref int stack)
+ 		{
+-			if (load == null)
++			if (load < 0)
+ 				return -(++stack);
+ 
+-			flags |= load.OpCode == OpCode.Local ? localFlag : constFlag;
+-			return load.OpCode == OpCode.Local ? load.Symbol.i_Index : 0;
++			flags |= code[load].OpCode == OpCode.Local ? localFlag : constFlag;
++
++			if (code[load].OpCode == OpCode.Local)
++				return code[load].Slot;
++
++			return (flags & NoInteger) == 0 ? (int)bc.Constants[code[load].Ref].Number : code[load].Ref;
++		}
++
++		// -0 is not one: it is no int.
++		static bool IsInteger(ref LuaValue v)
++		{
++			return v.Type == DataType.Number && System.BitConverter.DoubleToInt64Bits(v.Number) == System.BitConverter.DoubleToInt64Bits((int)v.Number);
+ 		}
+ 
+ 		/// <summary>
+ 		/// Where execution goes on when <paramref name="value"/> is on top of the stack at <paramref name="q"/> and a
+ 		/// condition consumes it, or -1 when something else does.
+ 		/// </summary>
+-		static int Branch(Instruction[] code, int q, bool value)
++		static int Branch(CodeInstruction[] code, int q, bool value)
+ 		{
+ 			// Each part of a long chain of 'and's looks at the rest of it, and a damaged dump can go round.
+ 			for (int steps = 0; steps < 32; steps++)
+@@ -589,32 +606,31 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// The local slot that `local = value` stores the value at the top of the stack in (StoreLcl of the
+ 		/// top, then Pop 1, as AssignmentStatement emits a single assignment), or -1.
+ 		/// </summary>
+-		static int StoreAt(Instruction[] code, int q)
++		static int StoreAt(CodeInstruction[] code, int q)
+ 		{
+-			if (OpAt(code, q) == OpCode.StoreLcl && code[q].Symbol.Type == SymbolRefType.Local
+-				&& code[q].NumVal == 0 && code[q].NumVal2 == 0 && OpAt(code, q + 1) == OpCode.Pop && code[q + 1].NumVal == 1)
+-				return code[q].Symbol.i_Index;
++			if (OpAt(code, q) == OpCode.StoreLcl && code[q].NumVal == 0 && code[q].NumVal2 == 0 && OpAt(code, q + 1) == OpCode.Pop && code[q + 1].NumVal == 1)
++				return code[q].Slot;
+ 
+ 			return -1;
+ 		}
+ 
+-		static bool IsLocal(Instruction i)
++		static bool IsLocal(ByteCode bc, ref CodeInstruction i)
+ 		{
+-			return i.OpCode == OpCode.Local && i.Symbol.Type == SymbolRefType.Local;
++			return i.OpCode == OpCode.Local && bc.Symbols[i.Ref].Type == SymbolRefType.Local;
+ 		}
+ 
+ 		/// <summary>
+ 		/// A local that holds one value: not '...'.
+ 		/// </summary>
+-		static bool IsSingleLocal(Instruction i)
++		static bool IsSingleLocal(ByteCode bc, ref CodeInstruction i)
+ 		{
+-			return IsLocal(i) && i.Symbol.i_Name != WellKnownSymbols.VARARGS;
++			return IsLocal(bc, ref i) && bc.Symbols[i.Ref].i_Name != WellKnownSymbols.VARARGS;
+ 		}
+ 
+-		static OpCode OpAt(Instruction[] code, int q)
++		static OpCode OpAt(CodeInstruction[] code, int q)
+ 		{
+-			// The array can be longer than the code.
+-			return q < code.Length && code[q] != null ? code[q].OpCode : OpCode.Invalid;
++			// The array can be longer than the code, which an Invalid ends.
++			return q < code.Length ? code[q].OpCode : OpCode.Invalid;
+ 		}
+ 	}
+ }
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/OpCode.cs b/src/MoonSharp.Interpreter/Execution/VM/OpCode.cs
+index 2ebb563c..d84edc2f 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/OpCode.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/OpCode.cs
+@@ -89,17 +89,17 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		// operands are and whether a condition takes the result (Next when it is true, Target when not); else
+ 		// Target is the local it is stored in, or -1 for the stack.
+ 		MoveF,		// local = local (NumVal), or the value on top of the stack
+-		ConstF,		// local = Value
++		ConstF,		// local = a constant (Ref)
+ 		TestF,		// the condition on local NumVal, or on the top of the stack
+ 		AndOrF,		// local NumVal in 'and' or 'or': goes to Target with it on the stack when it decides the result
+-		GetFieldF,	// table NumVal, field Name
++		GetFieldF,	// table NumVal, field site NumVal2
+ 		GetIndexF,	// table NumVal, key NumVal2
+-		SelfF,		// the method Name of object NumVal and the object itself, for a ThisCall
+-		SetFieldF,	// table NumVal, field Name, value Target; and the pop of the statement
++		SelfF,		// the method of field site NumVal2, of object NumVal and the object itself, for a ThisCall
++		SetFieldF,	// table NumVal, field site NumVal2, value Target; and the pop of the statement
+ 		SetIndexF,	// table NumVal, key NumVal2, value Target; and the pop of the statement
+ 		SetPopF,	// IndexSet, IndexSetN or IndexSetL and the pop of the statement
+ 		StoreManyF,	// NumVal3 StoreLcl of the results of one call, and Pop
+-		ReturnF,	// return local NumVal, or return Value
++		ReturnF,	// return local NumVal, or a constant (Ref)
+ 		ReturnManyF,	// MkTuple and Ret: return of several values
+ 		ForEachF,	// a step of a generic for over next or the iterator of ipairs: the key into local NumVal2, the
+ 					// value into local NumVal3 (-1: none), and to Target at the end
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
+index 92be3046..7e795b89 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
+@@ -50,22 +50,22 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			{
+ 				Dictionary<SymbolRef, int> symbolMap = new Dictionary<SymbolRef, int>();
+ 
+-				Instruction meta = FindMeta(ref baseAddress);
+-
+-				if (meta == null)
++				if (!FindMeta(ref baseAddress))
+ 					throw new ArgumentException("baseAddress");
+ 
++				int length = m_RootChunk.Code[baseAddress].NumVal;
++
+ 				bw.Write(DUMP_CHUNK_MAGIC);
+ 				bw.Write(includeSourceLocations ? DUMP_CHUNK_VERSION : DUMP_CHUNK_VERSION_NO_LOCATIONS);
+ 				bw.Write(hasUpvalues);
+-				bw.Write(meta.NumVal);
++				bw.Write(length);
+ 
+-				for (int i = 0; i <= meta.NumVal; i++)
++				for (int i = 0; i <= length; i++)
+ 				{
+ 					SymbolRef[] symbolList;
+ 					SymbolRef symbol;
+ 
+-					m_RootChunk.Code[baseAddress + i].GetSymbolReferences(out symbolList, out symbol);
++					m_RootChunk.GetInstruction(baseAddress + i).GetSymbolReferences(out symbolList, out symbol);
+ 
+ 					if (symbol != null)
+ 						AddSymbolToMap(symbolMap, symbol);
+@@ -96,13 +96,13 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				foreach (SymbolRef sym in allSymbols)
+ 					sym.WriteBinaryEnv(bw, symbolMap);
+ 
+-				for (int i = 0; i <= meta.NumVal; i++)
+-					m_RootChunk.Code[baseAddress + i].WriteBinary(bw, baseAddress, symbolMap);
++				for (int i = 0; i <= length; i++)
++					m_RootChunk.GetInstruction(baseAddress + i).WriteBinary(bw, baseAddress, symbolMap);
+ 
+ 				if (includeSourceLocations)
+-					WriteSourceRefs(bw, baseAddress, meta.NumVal);
++					WriteSourceRefs(bw, baseAddress, length);
+ 
+-				return meta.NumVal + baseAddress + 1;
++				return length + baseAddress + 1;
+ 			}
+ 		}
+ 
+@@ -115,7 +115,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			for (int i = 0; i <= count; i++)
+ 			{
+-				SourceRef sref = m_RootChunk.Code[baseAddress + i].SourceCodeRef;
++				SourceRef sref = m_RootChunk.SourceOf(baseAddress + i);
+ 
+ 				if (sref == null)
+ 				{
+@@ -152,7 +152,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				&& a.IsStepStop == b.IsStepStop && a.CannotBreakpoint == b.CannotBreakpoint;
+ 		}
+ 
+-		private static void ReadSourceRefs(BinaryReader br, List<Instruction> code, int baseAddress, int count, int sourceID)
++		private static void ReadSourceRefs(BinaryReader br, List<Instruction> code, int count, int sourceID)
+ 		{
+ 			SourceRef previous = null;
+ 			int previousLine = 0;
+@@ -163,11 +163,11 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 				if (marker == DUMP_SOURCEREF_NONE)
+ 				{
+-					code[baseAddress + i].SourceCodeRef = null;
++					code[i].SourceCodeRef = null;
+ 				}
+ 				else if (marker == DUMP_SOURCEREF_SAME && previous != null)
+ 				{
+-					code[baseAddress + i].SourceCodeRef = previous;
++					code[i].SourceCodeRef = previous;
+ 				}
+ 				else if ((marker & DUMP_SOURCEREF_NEW) != 0)
+ 				{
+@@ -183,7 +183,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 					previousLine = fromLine;
+ 
+-					code[baseAddress + i].SourceCodeRef = previous;
++					code[i].SourceCodeRef = previous;
+ 				}
+ 				else
+ 				{
+@@ -200,7 +200,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 		internal int Undump(Stream stream, int sourceID, Table envTable, out bool hasUpvalues)
+ 		{
+-			int baseAddress = m_RootChunk.Code.Count;
++			int baseAddress = m_RootChunk.Count;
++			m_RootChunk.Begin();
+ 			SourceRef sourceRef = new SourceRef(sourceID, 0, 0, 0, 0, false);
+ 
+ 			using (BinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8))
+@@ -230,16 +231,18 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				for (int i = 0; i < numSymbs; i++)
+ 					allSymbs[i].ReadBinaryEnv(br, allSymbs);
+ 
++				List<Instruction> code = new List<Instruction>();
++
+ 				for (int i = 0; i <= len; i++)
+-				{
+-					Instruction I = Instruction.ReadBinary(sourceRef, br, baseAddress, envTable, allSymbs);
+-					m_RootChunk.Code.Add(I);
+-				}
++					code.Add(Instruction.ReadBinary(sourceRef, br, baseAddress, envTable, allSymbs));
+ 
+ 				if (hasLocations)
+-					ReadSourceRefs(br, m_RootChunk.Code, baseAddress, len, sourceID);
++					ReadSourceRefs(br, code, len, sourceID);
++
++				foreach (Instruction i in code)
++					m_RootChunk.Add(i);
+ 
+-				InstructionFusion.Fuse(m_RootChunk, baseAddress);
++				m_RootChunk.Seal(baseAddress);
+ 
+ 				return baseAddress;
+ 			}
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CallInfo.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CallInfo.cs
+index 4b7ba329..ef5ebaff 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CallInfo.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CallInfo.cs
+@@ -81,7 +81,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					return true;
+ 
+ 				level -= caller ? 2 : 1;
+-				location = c.CallingSourceRef;
++				location = CallLocation(ref c);
+ 			}
+ 
+ 			return false;
+@@ -103,7 +103,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// </summary>
+ 		private string CalleeName(int address, int entryPoint, ref string kind)
+ 		{
+-			List<Instruction> code = m_RootChunk.Code;
++			CodeInstruction[] code = m_RootChunk.Code;
+ 			string metamethod;
+ 
+ 			switch (code[address].OpCode)
+@@ -155,21 +155,21 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		private int MetaAddress(Closure closure)
+ 		{
+ 			int address = closure.EntryPointByteCodeLocation;
+-			return FindMeta(ref address) != null ? address : address - 1;
++			return FindMeta(ref address) ? address : address - 1;
+ 		}
+ 
+ 		internal FunctionSource GetFunctionSource(Closure closure)
+ 		{
+-			List<Instruction> code = m_RootChunk.Code;
++			CodeInstruction[] code = m_RootChunk.Code;
+ 			int first = MetaAddress(closure);
+ 			int last = first + code[first].NumVal;
+ 			bool main = code[first].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint;
+-			SourceRef begin = code[first].SourceCodeRef;
+-			SourceRef end = code[last].SourceCodeRef;
++			SourceRef begin = m_RootChunk.SourceOf(first);
++			SourceRef end = m_RootChunk.SourceOf(last);
+ 
+ 			// A chunk's own instructions have no location, those of its statements do.
+ 			for (int i = first; begin == null && i < last; i++)
+-				begin = code[i].SourceCodeRef;
++				begin = m_RootChunk.SourceOf(i);
+ 
+ 			return new FunctionSource()
+ 			{
+@@ -189,7 +189,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 		internal int GetParameterCount(Closure closure, out bool isVarArg)
+ 		{
+-			List<Instruction> code = m_RootChunk.Code;
++			CodeInstruction[] code = m_RootChunk.Code;
+ 			int meta = MetaAddress(closure);
+ 			isVarArg = false;
+ 
+@@ -199,7 +199,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			{
+ 				if (code[i].OpCode == OpCode.Args)
+ 				{
+-					SymbolRef[] symbols = code[i].SymbolList;
++					SymbolRef[] symbols = m_RootChunk.SymbolLists[code[i].Ref];
+ 					isVarArg = symbols[symbols.Length - 1].i_Name == WellKnownSymbols.VARARGS;
+ 					return isVarArg ? symbols.Length - 1 : symbols.Length;
+ 				}
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs
+index 32322440..e1f2bb80 100755
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs
+@@ -10,21 +10,15 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 	// Same reason for the "sealed" declaration.
+ 	sealed partial class Processor
+ 	{
+-		internal Instruction FindMeta(ref int baseAddress)
++		/// <summary>
++		/// Moves <paramref name="address"/> past the Nops there to the Meta of a function; false when it is not one's.
++		/// </summary>
++		internal bool FindMeta(ref int address)
+ 		{
+-			Instruction meta = m_RootChunk.Code[baseAddress];
+-
+-			// skip nops
+-			while (meta.OpCode == OpCode.Nop)
+-			{
+-				baseAddress++;
+-				meta = m_RootChunk.Code[baseAddress];
+-			}
+-
+-			if (meta.OpCode != OpCode.Meta)
+-				return null;
++			while (m_RootChunk.Code[address].OpCode == OpCode.Nop)
++				address++;
+ 
+-			return meta;
++			return m_RootChunk.Code[address].OpCode == OpCode.Meta;
+ 		}
+ 
+ 
+@@ -63,12 +57,13 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		}
+ 
+ 
+-		private void ListenDebugger(AttachedDebugger attached, Instruction instr, int instructionPtr)
++		private void ListenDebugger(AttachedDebugger attached, int instructionPtr)
+ 		{
+-			SourceRef here = instr.SourceCodeRef;
++			SourceRef here = m_RootChunk.SourceOf(instructionPtr);
++			OpCode opcode = m_RootChunk.Code[instructionPtr].OpCode;
+ 			ref FrameTrace trace = ref attached.TraceOf(this);
+ 
+-			if (instr.OpCode == OpCode.Meta || instr.OpCode == OpCode.BeginFn)
++			if (opcode == OpCode.Meta || opcode == OpCode.BeginFn)
+ 				trace = new FrameTrace() { Header = here, HeaderBreakpoint = here != null && here.Breakpoint };
+ 
+ 			// A jump back starts a line again, as for Lua's line hook: a loop on one line.
+@@ -105,7 +100,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				stop |= IsBreakpointHit(attached, here);
+ 
+ 			if (stop || IsStepDone(attached, instructionPtr, inStatement, isNew))
+-				BreakInDebugger(attached, instr, instructionPtr);
++				BreakInDebugger(attached, instructionPtr);
+ 		}
+ 
+ 		private static bool IsSameStop(AttachedDebugger attached, SourceRef a, SourceRef b)
+@@ -167,14 +162,14 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				|| processor.m_ExecutionStack.Count < attached.StepDepth;
+ 		}
+ 
+-		private void BreakInDebugger(AttachedDebugger attached, Instruction instr, int instructionPtr)
++		private void BreakInDebugger(AttachedDebugger attached, int instructionPtr)
+ 		{
+ 			attached.CurrentAction = DebuggerAction.ActionType.None;
+ 			RefreshDebugger(attached, false, instructionPtr);
+ 
+ 			while (true)
+ 			{
+-				var action = attached.Debugger.GetAction(instructionPtr, instr.SourceCodeRef);
++				var action = attached.Debugger.GetAction(instructionPtr, m_RootChunk.SourceOf(instructionPtr));
+ 
+ 				switch (action.Action)
+ 				{
+@@ -217,7 +212,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						RefreshDebugger(attached, true, instructionPtr);
+ 						break;
+ 					case DebuggerAction.ActionType.ViewFrame:
+-						var callStack = Debugger_GetCallStack(instr.SourceCodeRef);
++						var callStack = Debugger_GetCallStack(m_RootChunk.SourceOf(instructionPtr));
+ 
+ 						if (action.StackFrame >= 0 && action.StackFrame < callStack.Count)
+ 						{
+@@ -405,7 +400,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			var ex = new ScriptRuntimeException(thrown, thrown.GetType().Name + ": " + thrown.Message);
+ 			FillDebugData(ex, instructionPtr);
+ 
+-			if (ex.InstructionPtr < 0 || ex.InstructionPtr >= m_RootChunk.Code.Count)
++			if (ex.InstructionPtr < 0 || ex.InstructionPtr >= m_RootChunk.Count)
+ 				return false;
+ 
+ 			bool stop;
+@@ -421,7 +416,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			}
+ 
+ 			if (stop)
+-				BreakInDebugger(attached, m_RootChunk.Code[ex.InstructionPtr], ex.InstructionPtr);
++				BreakInDebugger(attached, ex.InstructionPtr);
+ 
+ 			return false;
+ 		}
+@@ -492,9 +487,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			ref CallStackItem frame = ref m_ExecutionStack.Peek(stackFrameIndex);
+ 
+-			if (frame.Debug_Symbols != null && frame.BasePointer >= 0)
++			if (frame.Debug_Symbols > 0 && frame.BasePointer >= 0)
+ 			{
+-				int len = Math.Min(frame.Debug_Symbols.Length, m_ValueStack.Count - frame.BasePointer);
++				SymbolRef[] symbols = m_RootChunk.SymbolLists[frame.Debug_Symbols - 1];
++				int len = Math.Min(symbols.Length, m_ValueStack.Count - frame.BasePointer);
+ 
+ 				for (int i = 0; i < len; i++)
+ 				{
+@@ -503,9 +499,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					locals.Add(new WatchItem()
+ 					{
+ 						IsError = false,
+-						LValue = frame.Debug_Symbols[i],
++						LValue = symbols[i],
+ 						Value = v.IsUndeclared ? null : v.ToDynValue(),
+-						Name = frame.Debug_Symbols[i].i_Name
++						Name = symbols[i].i_Name
+ 					});
+ 				}
+ 			}
+@@ -578,9 +574,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			{
+ 				ref CallStackItem c = ref m_ExecutionStack.Peek(i);
+ 
+-				var I = m_RootChunk.Code[c.Debug_EntryPoint];
++				ref CodeInstruction I = ref m_RootChunk.Code[c.Debug_EntryPoint];
+ 
+-				string callname = I.OpCode == OpCode.Meta ? I.Name : null;
++				string callname = I.OpCode == OpCode.Meta ? m_RootChunk.NameOf(ref I) : null;
+ 
+ 				if (c.ClrFunction != null)
+ 				{
+@@ -607,7 +603,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					});
+ 				}
+ 
+-				startingRef = c.CallingSourceRef;
++				startingRef = CallLocation(ref c);
+ 
+ 				if (c.Continuation != null)
+ 				{
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Errors.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Errors.cs
+index d2964ee9..d0f86d5f 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Errors.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Errors.cs
+@@ -6,14 +6,22 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 	{
+ 		private SourceRef GetCurrentSourceRef(int instructionPtr)
+ 		{
+-			if (instructionPtr >= 0 && instructionPtr < m_RootChunk.Code.Count)
++			if (instructionPtr >= 0 && instructionPtr < m_RootChunk.Count)
+ 			{
+-				return m_RootChunk.Code[instructionPtr].SourceCodeRef;
++				return m_RootChunk.SourceOf(instructionPtr);
+ 			}
+ 			return null;
+ 		}
+ 
+ 
++		/// <summary>
++		/// Where the function of a frame was called.
++		/// </summary>
++		private SourceRef CallLocation(ref CallStackItem frame)
++		{
++			return frame.CallingSourceRef ?? GetCurrentSourceRef(frame.ReturnAddress - 1);
++		}
++
+ 		private void FillDebugData(InterpreterException ex, int ip)
+ 		{
+ 			// adjust IP
+@@ -29,10 +37,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			// A chunk starts with instructions that have no position (BeginFn, then _ENV set up). An error
+ 			// there, the value stack overflowing as a chunk starts (a cyclic require), is reported at the
+ 			// chunk's first statement instead of as "bytecode:<n>".
+-			if (sref == null && ip >= 0 && ip < m_RootChunk.Code.Count && m_RootChunk.Code[ip].OpCode == OpCode.BeginFn)
++			if (sref == null && ip >= 0 && ip < m_RootChunk.Count && m_RootChunk.Code[ip].OpCode == OpCode.BeginFn)
+ 			{
+-				for (int i = ip + 1; sref == null && i < m_RootChunk.Code.Count && m_RootChunk.Code[i].OpCode != OpCode.Ret; i++)
+-					sref = m_RootChunk.Code[i].SourceCodeRef;
++				for (int i = ip + 1; sref == null && i < m_RootChunk.Count && m_RootChunk.Code[i].OpCode != OpCode.Ret; i++)
++					sref = m_RootChunk.SourceOf(i);
+ 			}
+ 
+ 			ex.DecorateMessage(m_Script, sref, ip);
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+index 8dcd2c80..8204fda1 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -14,6 +14,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		const int YIELD_SPECIAL_TRAP = -99;
+ 		const int ERROR_TRAP = -100;
+ 		const int NOT_FUSED = int.MinValue;
++		const int NO_CALL = -1;
+ 
+ 		// The error an instruction raised, on its way from there to Processing_LoopValue. It is thrown only
+ 		// when no pcall of that loop catches it: an exception costs .NET about 10 µs.
+@@ -58,7 +59,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			int instructionPtr = errorPtr;
+ 			int basePointer;
+-			Instruction[] code;
++			CodeInstruction[] code;
+ 			ValueStack stack = m_ValueStack;
+ 			DebugContext debug = m_Debug;
+ 
+@@ -71,13 +72,13 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			// The running frame's base pointer, where its locals start.
+ 			basePointer = CurrentBasePointer();
+ 
+-			// Fetch from an array rather than through List<Instruction>. Code is only appended (load(),
+-			// string.dump), a function at a time, so this array holds all of the running function.
+-			code = m_RootChunk.GetCodeArray();
++			// Code is only appended (load(), string.dump), a chunk at a time, so these arrays hold all of the
++			// running function.
++			code = m_RootChunk.Code;
+ 
+ 			while (true)
+ 			{
+-				Instruction i = code[instructionPtr];
++				ref CodeInstruction i = ref code[instructionPtr];
+ 
+ 				// One countdown, shared by every loop of this Script, drives the slow path: the interrupt
+ 				// handler every INTERRUPT_INTERVAL instructions, and on every instruction the debugger while
+@@ -87,12 +88,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				{
+ 					errorPtr = instructionPtr;
+ 
+-					if (ExecutionCheckpoint(i, instructionPtr))
++					if (ExecutionCheckpoint(instructionPtr))
+ 						return DynValue.NewForcedYieldReq().ToLuaValue();
+ 
+ 					// The debugger sees every instruction that a fused one replaces.
+ 					if (debug.ActiveDebugger != null)
+-						i = i.Unfused();
++						i = ref Unfused(ref i);
+ 				}
+ 
+ 				++instructionPtr;
+@@ -112,12 +113,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						stack.Push(stack.Peek(i.NumVal));
+ 						break;
+ 					case OpCode.Swap:
+-						ExecSwap(i);
++						ExecSwap(ref i);
+ 						break;
+ 					case OpCode.Literal:
+ 					literal:
+ 						errorPtr = instructionPtr;
+-						stack.PushSlot() = i.Value.ToLuaValue();
++						stack.PushSlot() = m_RootChunk.Constants[i.Ref];
+ 						break;
+ 					case OpCode.Add:
+ 					case OpCode.Sub:
+@@ -140,7 +141,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecConcat(i, instructionPtr);
++							instructionPtr = ExecConcat(ref i, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -151,7 +152,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecNeg(i, instructionPtr);
++							instructionPtr = ExecNeg(ref i, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -163,7 +164,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecEq(i, instructionPtr);
++							instructionPtr = ExecEq(ref i, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -175,7 +176,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecLessEq(i, instructionPtr);
++							instructionPtr = ExecLessEq(ref i, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -187,7 +188,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecLess(i, instructionPtr);
++							instructionPtr = ExecLess(ref i, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -198,7 +199,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecLen(i, instructionPtr);
++							instructionPtr = ExecLen(ref i, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -208,7 +209,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					case OpCode.Call:
+ 					case OpCode.ThisCall:
+ 						errorPtr = instructionPtr;
+-						instructionPtr = ExecCall(i, instructionPtr, code);
++						instructionPtr = ExecCall(ref i, instructionPtr, code);
+ 						goto frame_changed;
+ 					case OpCode.Scalar:
+ 						{
+@@ -223,14 +224,14 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						}
+ 						break;
+ 					case OpCode.Not:
+-						ExecNot(i);
++						ExecNot(ref i);
+ 						break;
+ 					case OpCode.CNot:
+-						ExecCNot(i);
++						ExecCNot(ref i);
+ 						break;
+ 					case OpCode.JfOrPop:
+ 					case OpCode.JtOrPop:
+-						instructionPtr = ExecShortCircuitingOperator(i, instructionPtr);
++						instructionPtr = ExecShortCircuitingOperator(ref i, instructionPtr);
+ 						break;
+ 					case OpCode.JNil:
+ 						{
+@@ -241,7 +242,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						}
+ 						break;
+ 					case OpCode.Jf:
+-						instructionPtr = JumpBool(i, false, instructionPtr);
++						instructionPtr = JumpBool(ref i, false, instructionPtr);
+ 						break;
+ 					case OpCode.Jump:
+ 						instructionPtr = i.NumVal;
+@@ -249,23 +250,23 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					case OpCode.MkTuple:
+ 					make_tuple:
+ 						errorPtr = instructionPtr;
+-						ExecMkTuple(i);
++						ExecMkTuple(ref i);
+ 						break;
+ 					case OpCode.Clean:
+-						ClearBlockData(i, basePointer);
++						ClearBlockData(ref i, basePointer);
+ 						break;
+ 					case OpCode.Closure:
+ 						errorPtr = instructionPtr;
+-						ExecClosure(i);
++						ExecClosure(ref i);
+ 						break;
+ 					case OpCode.FunctionF:
+ 						errorPtr = instructionPtr;
+-						basePointer = StartFunction(i, ref m_ExecutionStack.Peek());
++						basePointer = StartFunction(ref i, code[instructionPtr].Ref, ref m_ExecutionStack.Peek());
+ 						instructionPtr = i.Next;
+ 						break;
+ 					case OpCode.BeginFn:
+ 						errorPtr = instructionPtr;
+-						ExecBeginFn(i);
++						ExecBeginFn(ref i);
+ 						break;
+ 					case OpCode.ToBool:
+ 						{
+@@ -275,23 +276,23 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						break;
+ 					case OpCode.Args:
+ 						errorPtr = instructionPtr;
+-						ExecArgs(i);
++						ExecArgs(ref i);
+ 						break;
+ 					case OpCode.Ret:
+ 						errorPtr = instructionPtr;
+-						instructionPtr = ExecRet(i, code, ref errorPtr);
++						instructionPtr = ExecRet(ref i, instructionPtr - 1, code, ref errorPtr);
+ 						if (instructionPtr < 0 && instructionPtr > YIELD_SPECIAL_TRAP)
+ 							goto return_to_native_code;
+ 						goto frame_changed;
+ 					case OpCode.Incr:
+-						ExecIncr(i);
++						ExecIncr(ref i);
+ 						break;
+ 					case OpCode.ToNum:
+ 						errorPtr = instructionPtr;
+-						ExecToNum(i);
++						ExecToNum(ref i);
+ 						break;
+ 					case OpCode.JFor:
+-						instructionPtr = ExecJFor(i, instructionPtr);
++						instructionPtr = ExecJFor(ref i, instructionPtr);
+ 						break;
+ 					case OpCode.JLt:
+ 					case OpCode.JLe:
+@@ -313,7 +314,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 							if ((flags & InstructionFusion.LeftConst) != 0)
+ 							{
+-								l = i.Value.Number;
++								l = (flags & InstructionFusion.NoInteger) == 0 ? i.NumVal : m_RootChunk.Constants[i.NumVal].Number;
+ 							}
+ 							else
+ 							{
+@@ -327,7 +328,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 							if ((flags & InstructionFusion.RightConst) != 0)
+ 							{
+-								r = i.Value.Number;
++								r = (flags & InstructionFusion.NoInteger) == 0 ? i.NumVal2 : m_RootChunk.Constants[i.NumVal2].Number;
+ 							}
+ 							else
+ 							{
+@@ -375,7 +376,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 							if (i.FusedOpCode == OpCode.JEq)
+ 							{
+ 								errorPtr = instructionPtr;
+-								int equal = FusedEquals(i, basePointer);
++								int equal = FusedEquals(ref i, basePointer);
+ 
+ 								if (equal >= 0)
+ 								{
+@@ -401,7 +402,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 								if (value.IsSingle)
+ 									local = value;
+ 								else
+-									local = GetStoreValue(i);
++									local = GetStoreValue(ref i);
+ 
+ 								value.Object = null;
+ 								stack.Count--;
+@@ -411,14 +412,14 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						}
+ 						break;
+ 					case OpCode.ConstF:
+-						stack.Items[basePointer + i.Target] = i.Value.ToLuaValue();
++						stack.Items[basePointer + i.Target] = m_RootChunk.Constants[i.Ref];
+ 						instructionPtr = i.Next;
+ 						break;
+ 					case OpCode.JumpF:
+ 						instructionPtr = i.Next;
+ 						break;
+ 					case OpCode.CleanF:
+-						ClearBlockData(i, basePointer);
++						ClearBlockData(ref i, basePointer);
+ 						instructionPtr = i.Next;
+ 						break;
+ 					case OpCode.TestF:
+@@ -462,13 +463,13 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 							int next;
+ 
+ 							if (i.FusedOpCode == OpCode.SelfF)
+-								next = FusedSelf(i, basePointer);
++								next = FusedSelf(ref i, basePointer);
+ 							else if ((i.NumVal3 & InstructionFusion.ToBranch) != 0)
+-								next = FusedTest(i, basePointer);
++								next = FusedTest(ref i, basePointer);
+ 							else if (i.FusedOpCode == OpCode.GetFieldF)
+-								next = FusedGetField(i, basePointer);
++								next = FusedGetField(ref i, basePointer);
+ 							else
+-								next = FusedGetElement(i, basePointer);
++								next = FusedGetElement(ref i, basePointer);
+ 
+ 							if (next < 0)
+ 								goto unfused;
+@@ -480,7 +481,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					case OpCode.SetIndexF:
+ 						errorPtr = i.Next - 1;
+ 
+-						if (!FusedSet(i, basePointer))
++						if (!FusedSet(ref i, basePointer))
+ 							goto unfused;
+ 
+ 						instructionPtr = i.Next;
+@@ -489,7 +490,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecIndexSet(i, instructionPtr);
++							instructionPtr = ExecIndexSet(ref i, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -502,8 +503,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					case OpCode.StoreManyF:
+ 						for (int k = 0; k < i.NumVal3; k++)
+ 						{
+-							Instruction store = code[instructionPtr - 1 + k];
+-							stack.Items[basePointer + store.Symbol.i_Index] = GetStoreValue(store);
++							ref CodeInstruction store = ref code[instructionPtr - 1 + k];
++							stack.Items[basePointer + store.Slot] = GetStoreValue(ref store);
+ 						}
+ 
+ 						stack.RemoveLast();
+@@ -512,7 +513,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					case OpCode.ReturnManyF:
+ 						{
+ 							errorPtr = instructionPtr;
+-							int next = FusedReturnMany(i, code, ref errorPtr);
++							int next = FusedReturnMany(ref i, code, ref errorPtr);
+ 
+ 							if (next == NOT_FUSED)
+ 								goto unfused;
+@@ -528,7 +529,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 							LuaValue constant = default(LuaValue);
+ 
+ 							if (i.NumVal3 == InstructionFusion.ValueConst)
+-								constant = i.Value.ToLuaValue();
++								constant = m_RootChunk.Constants[i.Ref];
+ 
+ 							instructionPtr = ReturnValue(ref (i.NumVal3 == InstructionFusion.ValueConst ? ref constant : ref stack.Items[basePointer + i.NumVal]));
+ 
+@@ -539,7 +540,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					case OpCode.ForEachF:
+ 						{
+ 							errorPtr = instructionPtr;
+-							int next = FusedIteratorStep(i, basePointer);
++							int next = FusedIteratorStep(ref i, basePointer);
+ 
+ 							if (next < 0)
+ 								goto unfused;
+@@ -586,7 +587,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 							if (step > 0 ? counter <= items[top - 3].Number : counter >= items[top - 3].Number)
+ 							{
+-								items[basePointer + i.Symbol.i_Index].SetNumber(counter);
++								items[basePointer + i.Slot].SetNumber(counter);
+ 								instructionPtr = i.NumVal;
+ 							}
+ 						}
+@@ -604,22 +605,22 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						break;
+ 					case OpCode.IterPrep:
+ 						errorPtr = instructionPtr;
+-						ExecIterPrep(i);
++						ExecIterPrep(ref i);
+ 						break;
+ 					case OpCode.IterUpd:
+-						ExecIterUpd(i);
++						ExecIterUpd(ref i);
+ 						break;
+ 					case OpCode.ExpTuple:
+ 					exp_tuple:
+ 						errorPtr = instructionPtr;
+-						ExecExpTuple(i);
++						ExecExpTuple(ref i);
+ 						break;
+ 					case OpCode.Local:
+ 					local:
+ 						{
+ 							errorPtr = instructionPtr;
+ 							ref LuaValue slot = ref stack.PushSlot();
+-							ref LuaValue local = ref stack.Items[basePointer + i.Symbol.i_Index];
++							ref LuaValue local = ref stack.Items[basePointer + i.Slot];
+ 							slot = local;
+ 						}
+ 						break;
+@@ -628,31 +629,31 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							ref LuaValue slot = ref stack.PushSlot();
+-							ref LuaValue variable = ref m_ExecutionStack.Peek().Upvalues[i.Symbol.i_Index].Slot;
++							ref LuaValue variable = ref m_ExecutionStack.Peek().Upvalues[i.Slot].Slot;
+ 							slot = variable;
+ 						}
+ 						break;
+ 					case OpCode.StoreUpv:
+-						ExecStoreUpv(i);
++						ExecStoreUpv(ref i);
+ 						break;
+ 					case OpCode.StoreLcl:
+ 						{
+ 							ref LuaValue v = ref stack.Peek(i.NumVal);
+-							ref LuaValue local = ref stack.Items[basePointer + i.Symbol.i_Index];
++							ref LuaValue local = ref stack.Items[basePointer + i.Slot];
+ 
+ 							if (i.NumVal2 == 0 && v.IsSingle)
+ 								local = v;
+ 							else
+-								local = GetStoreValue(i);
++								local = GetStoreValue(ref i);
+ 						}
+ 						break;
+ 					case OpCode.TblInitN:
+ 						errorPtr = instructionPtr;
+-						ExecTblInitN(i);
++						ExecTblInitN(ref i);
+ 						break;
+ 					case OpCode.TblInitI:
+ 						errorPtr = instructionPtr;
+-						ExecTblInitI(i);
++						ExecTblInitI(ref i);
+ 						break;
+ 					case OpCode.Index:
+ 					case OpCode.IndexN:
+@@ -661,7 +662,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecIndex(i, instructionPtr);
++							instructionPtr = ExecIndex(ref i, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -674,7 +675,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecIndexSet(i, instructionPtr);
++							instructionPtr = ExecIndexSet(ref i, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -682,7 +683,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						}
+ 						break;
+ 					case OpCode.Invalid:
+-						throw new NotImplementedException(string.Format("Invalid opcode : {0}", i.Name));
++						throw new NotImplementedException(string.Format("Invalid opcode : {0}", m_RootChunk.NameOf(ref i)));
+ 					default:
+ 						throw new NotImplementedException(string.Format("Execution for {0} not implented yet!", i.OpCode));
+ 				}
+@@ -761,10 +762,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				AttachedDebugger attached = m_Debug.ActiveDebugger;
+ 
+ 				if (attached != null && isNew && ex is ScriptRuntimeException
+-					&& ex.InstructionPtr >= 0 && ex.InstructionPtr < m_RootChunk.Code.Count
++					&& ex.InstructionPtr >= 0 && ex.InstructionPtr < m_RootChunk.Count
+ 					&& attached.Debugger.SignalRuntimeException((ScriptRuntimeException)ex))
+ 				{
+-					BreakInDebugger(attached, m_RootChunk.Code[ex.InstructionPtr], ex.InstructionPtr);
++					BreakInDebugger(attached, ex.InstructionPtr);
+ 				}
+ 
+ 				// Message handlers (xpcall) of the frames this error unwinds: down to the frame that
+@@ -832,11 +833,21 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		// Instructions between two calls of ScriptOptions.InterruptHandler (QuickJS polls as often).
+ 		const int INTERRUPT_INTERVAL = 10000;
+ 
++		/// <summary>
++		/// A copy of an instruction without its fused opcode, for the debugger.
++		/// </summary>
++		private static ref CodeInstruction Unfused(ref CodeInstruction i)
++		{
++			CodeInstruction[] copy = { i };
++			copy[0].FusedOpCode = i.OpCode;
++			return ref copy[0];
++		}
++
+ 		/// <summary>
+ 		/// The slow path of the instruction loop, before the instruction at <paramref name="instructionPtr"/> runs.
+ 		/// True when the coroutine yields here because it ran <see cref="AutoYieldCounter"/> instructions.
+ 		/// </summary>
+-		private bool ExecutionCheckpoint(Instruction instruction, int instructionPtr)
++		private bool ExecutionCheckpoint(int instructionPtr)
+ 		{
+ 			DebugContext debug = m_Debug;
+ 			debug.Rearm(1);
+@@ -854,7 +865,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			AttachedDebugger attached = debug.ActiveDebugger;
+ 
+ 			if (attached != null)
+-				ListenDebugger(attached, instruction, instructionPtr);
++				ListenDebugger(attached, instructionPtr);
+ 			else if (debug.AutoYielding == 0)
+ 				debug.Rearm((int)(debug.NextInterruptCheck - debug.Executed));
+ 
+@@ -995,13 +1006,13 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			m_ValueStack[m_ExecutionStack.Peek().BasePointer + symref.i_Index] = value;
+ 		}
+ 
+-		private void ExecStoreUpv(Instruction i)
++		private void ExecStoreUpv(ref CodeInstruction i)
+ 		{
+-			LuaValue value = GetStoreValue(i);
+-			m_ExecutionStack.Peek().Upvalues[i.Symbol.i_Index].Set(value);
++			LuaValue value = GetStoreValue(ref i);
++			m_ExecutionStack.Peek().Upvalues[i.Slot].Set(value);
+ 		}
+ 
+-		private void ExecSwap(Instruction i)
++		private void ExecSwap(ref CodeInstruction i)
+ 		{
+ 			ref LuaValue v1 = ref m_ValueStack.Peek(i.NumVal);
+ 			ref LuaValue v2 = ref m_ValueStack.Peek(i.NumVal2);
+@@ -1012,7 +1023,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		}
+ 
+ 
+-		private LuaValue GetStoreValue(Instruction i)
++		private LuaValue GetStoreValue(ref CodeInstruction i)
+ 		{
+ 			int stackofs = i.NumVal;
+ 			int tupleidx = i.NumVal2;
+@@ -1044,10 +1055,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			return v;
+ 		}
+ 
+-		private void ExecClosure(Instruction i)
++		private void ExecClosure(ref CodeInstruction i)
+ 		{
+ 			// Fill the upvalue list directly: no LINQ iterator, no intermediate list, no per-closure name array.
+-			SymbolRef[] symbols = i.SymbolList;
++			SymbolRef[] symbols = m_RootChunk.SymbolLists[i.Ref];
+ 			Upvalue[] upvalues = null;
+ 
+ 			if (symbols.Length > 0)
+@@ -1074,7 +1085,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			m_ValueStack.Push(LuaValue.FromObject(DataType.Function, new Closure(this.m_Script, i.NumVal, symbols, upvalues)));
+ 		}
+ 
+-		private void ExecMkTuple(Instruction i)
++		private void ExecMkTuple(ref CodeInstruction i)
+ 		{
+ 			int count = i.NumVal;
+ 			int first = m_ValueStack.Count - count;
+@@ -1128,7 +1139,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			m_ValueStack.Push(DynValue.NewTuple(values).ToLuaValue());
+ 		}
+ 
+-		private void ExecToNum(Instruction i)
++		private void ExecToNum(ref CodeInstruction i)
+ 		{
+ 			ref LuaValue top = ref m_ValueStack.Peek();
+ 			StringWork(ref top);
+@@ -1141,7 +1152,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		}
+ 
+ 
+-		private void ExecIterUpd(Instruction i)
++		private void ExecIterUpd(ref CodeInstruction i)
+ 		{
+ 			// stack: iterator state (PushIteratorState), new value of var
+ 			LuaValue v = m_ValueStack.Peek(0);
+@@ -1149,7 +1160,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			state[IteratorKey] = v;
+ 		}
+ 
+-		private void ExecExpTuple(Instruction i)
++		private void ExecExpTuple(ref CodeInstruction i)
+ 		{
+ 			LuaValue t = m_ValueStack.Peek(i.NumVal);
+ 
+@@ -1188,7 +1199,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// the address of the body or of the loop's end, or -1 with nothing changed for any other iterator and for
+ 		/// what the library reports: not a table, or a key that is not in it.
+ 		/// </summary>
+-		private int FusedIteratorStep(Instruction i, int basePointer)
++		private int FusedIteratorStep(ref CodeInstruction i, int basePointer)
+ 		{
+ 			LuaValue[] state = m_ValueStack.Peek().Object as LuaValue[];
+ 
+@@ -1239,7 +1250,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			return i.Next;
+ 		}
+ 
+-		private void ExecIterPrep(Instruction i)
++		private void ExecIterPrep(ref CodeInstruction i)
+ 		{
+ 			DynValue v = m_ValueStack.Pop().ToDynValue();
+ 
+@@ -1312,7 +1323,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// The result of a fused == (1 true, 0 false), with its operands popped, or -1 with nothing changed when
+ 		/// a metamethod could decide it: when a table, a userdata or several values are involved.
+ 		/// </summary>
+-		private int FusedEquals(Instruction i, int basePointer)
++		private int FusedEquals(ref CodeInstruction i, int basePointer)
+ 		{
+ 			ValueStack stack = m_ValueStack;
+ 			LuaValue[] items = stack.Items;
+@@ -1329,16 +1340,18 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			if (constant)
+ 			{
+-				DataType type = i.Value.Type;
++				int at = (flags & InstructionFusion.LeftConst) != 0 ? i.NumVal : i.NumVal2;
++				LuaValue c = (flags & InstructionFusion.NoInteger) == 0 ? LuaValue.FromNumber(at) : m_RootChunk.Constants[at];
++				DataType type = c.Type;
+ 
+ 				if (l.Type == DataType.Tuple || l.Type == DataType.UserData)
+ 					return -1;
+ 				else if (l.Type != type)
+ 					equal = type == DataType.Nil && l.Type == DataType.Void;
+ 				else if (type == DataType.String)
+-					equal = StringEquals((string)l.Object, i.Value.String);
++					equal = StringEquals((string)l.Object, (string)c.Object);
+ 				else
+-					equal = type == DataType.Nil || l.Number == i.Value.Number;
++					equal = type == DataType.Nil || l.Number == c.Number;
+ 			}
+ 			else
+ 			{
+@@ -1362,7 +1375,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			return m_ExecutionStack.Count > 0 ? m_ExecutionStack.Peek().BasePointer : -1;
+ 		}
+ 
+-		private int ExecJFor(Instruction i, int instructionPtr)
++		private int ExecJFor(ref CodeInstruction i, int instructionPtr)
+ 		{
+ 			double val = m_ValueStack.Peek(0).Number;
+ 			double step = m_ValueStack.Peek(1).Number;
+@@ -1378,14 +1391,14 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 
+ 
+-		private void ExecIncr(Instruction i)
++		private void ExecIncr(ref CodeInstruction i)
+ 		{
+ 			// The counter is a stack slot of its own (the loop variable gets a copy), so it changes in place.
+ 			m_ValueStack.Peek(0).Number += m_ValueStack.Peek(i.NumVal).Number;
+ 		}
+ 
+ 
+-		private void ExecCNot(Instruction i)
++		private void ExecCNot(ref CodeInstruction i)
+ 		{
+ 			LuaValue v = m_ValueStack.Pop().ToScalar();
+ 			LuaValue not = m_ValueStack.Pop().ToScalar();
+@@ -1399,7 +1412,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				m_ValueStack.Push(LuaValue.FromBoolean(v.CastToBool()));
+ 		}
+ 
+-		private void ExecNot(Instruction i)
++		private void ExecNot(ref CodeInstruction i)
+ 		{
+ 			ref LuaValue top = ref m_ValueStack.Peek();
+ 			top.SetBoolean(!top.ToScalar().CastToBool());
+@@ -1408,9 +1421,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// <summary>
+ 		/// Gives the function of <paramref name="frame"/>, which a call has just entered, its locals: Meta, BeginFn and
+ 		/// Args in one step. The parameters are the first locals, so the arguments stay where the caller pushed
+-		/// them and the frame begins there. Returns its base pointer.
++		/// them and the frame begins there. <paramref name="symbols"/> is the Ref of BeginFn. Returns its base pointer.
+ 		/// </summary>
+-		private int StartFunction(Instruction i, ref CallStackItem frame)
++		private int StartFunction(ref CodeInstruction i, int symbols, ref CallStackItem frame)
+ 		{
+ 			ValueStack stack = m_ValueStack;
+ 			int args = frame.ArgCount;
+@@ -1436,17 +1449,17 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			for (; k < locals; k++)
+ 				items[basePointer + k].SetUndeclared();
+ 
+-			frame.Debug_Symbols = i.SymbolList;
++			frame.Debug_Symbols = symbols + 1;
+ 			frame.BasePointer = basePointer;
+ 			frame.ArgCount = 0;
+ 			return basePointer;
+ 		}
+ 
+-		private void ExecBeginFn(Instruction i)
++		private void ExecBeginFn(ref CodeInstruction i)
+ 		{
+ 			ref CallStackItem cur = ref m_ExecutionStack.Peek();
+ 
+-			cur.Debug_Symbols = i.SymbolList;
++			cur.Debug_Symbols = i.Ref + 1;
+ 
+ 			// The locals live on the value stack at the base pointer, one slot per local symbol, each
+ 			// undeclared until its declaration runs.
+@@ -1523,7 +1536,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		}
+ 
+ 
+-		private void ExecArgs(Instruction I)
++		private void ExecArgs(ref CodeInstruction I)
+ 		{
+ 			// The arguments sit right below the frame's base pointer; the count is in the frame. The caller
+ 			// expanded a last argument holding several values (Internal_ExecCall, PushHostArguments), so only
+@@ -1532,7 +1545,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			int numargs = frame.ArgCount;
+ 			int basePointer = frame.BasePointer;
+ 			int argsBase = basePointer - numargs;
+-			SymbolRef[] symbols = I.SymbolList;
++			SymbolRef[] symbols = m_RootChunk.SymbolLists[I.Ref];
+ 			int fixedCount = symbols.Length;
+ 			bool hasVarArgs = fixedCount > 0 && symbols[fixedCount - 1].i_Name == WellKnownSymbols.VARARGS;
+ 
+@@ -1597,7 +1610,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// Runs a Call or ThisCall. The usual one, of a Lua function with one value per argument, needs none of what
+ 		/// <see cref="Internal_ExecCall"/> looks at.
+ 		/// </summary>
+-		private int ExecCall(Instruction i, int instructionPtr, Instruction[] code)
++		private int ExecCall(ref CodeInstruction i, int instructionPtr, CodeInstruction[] code)
+ 		{
+ 			LuaValue[] items = m_ValueStack.Items;
+ 			int top = m_ValueStack.Count;
+@@ -1607,7 +1620,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			int threshold = m_Script.Options.TailCallOptimizationThreshold;
+ 
+ 			if (function.Type != DataType.Function || (argCount > 0 && !items[top - 1].IsSingle) || depth > threshold || top > threshold)
+-				return Internal_ExecCall(argCount, instructionPtr, null, null, i.OpCode == OpCode.ThisCall, i);
++				return Internal_ExecCall(argCount, instructionPtr, null, null, i.OpCode == OpCode.ThisCall, instructionPtr - 1);
+ 
+ 			Closure closure = (Closure)function.Object;
+ 			int entryPoint = closure.EntryPointByteCodeLocation;
+@@ -1616,17 +1629,16 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			frame.ArgCount = argCount;
+ 			frame.ReturnAddress = instructionPtr;
+ 			frame.Debug_EntryPoint = entryPoint;
+-			frame.CallingSourceRef = i.SourceCodeRef;
+ 			frame.Function = closure;
+ 			frame.Upvalues = closure.Upvalues;
+ 			frame.Flags = i.OpCode == OpCode.ThisCall ? CallStackItemFlags.MethodCall : CallStackItemFlags.None;
+ 			frame.CCalls = m_ExecutionStack.Peek(1).CCalls;
+ 
+ 			// Start it here too, unless a debugger has to see it or its code is newer than the array.
+-			if ((uint)entryPoint < (uint)code.Length && code[entryPoint] != null && code[entryPoint].FusedOpCode == OpCode.FunctionF
++			if ((uint)entryPoint < (uint)code.Length && code[entryPoint].FusedOpCode == OpCode.FunctionF
+ 				&& m_Debug.ActiveDebugger == null)
+ 			{
+-				StartFunction(code[entryPoint], ref frame);
++				StartFunction(ref code[entryPoint], code[entryPoint + 1].Ref, ref frame);
+ 				return code[entryPoint].Next;
+ 			}
+ 
+@@ -1637,12 +1649,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// Calls the function below the top <paramref name="argsCount"/> values. A Lua function gets a frame
+ 		/// and the returned address is its entry point; a C# function runs here. <paramref name="metamethod"/>
+ 		/// counts the call against the nesting limit and adjusts its result to one value;
+-		/// <paramref name="call"/> is the call instruction, null for a call that is not one of the script's;
++		/// <paramref name="call"/> is the address of the call instruction, NO_CALL for a call that is not one of the script's;
+ 		/// <paramref name="returnsToPending"/> says that the frame below is a pending C# frame that takes the
+ 		/// result (see <see cref="ClrCallWithHandlersReturned"/>).
+ 		/// </summary>
+ 		private int Internal_ExecCall(int argsCount, int instructionPtr, CallbackFunction handler = null,
+-			CallbackFunction continuation = null, bool thisCall = false, Instruction call = null, DynValue unwindHandler = null,
++			CallbackFunction continuation = null, bool thisCall = false, int call = NO_CALL, DynValue unwindHandler = null,
+ 			bool metamethod = false, bool returnsToPending = false)
+ 		{
+ 			// A last argument holding several values (a call's results, '...') passes them all, and a call
+@@ -1675,9 +1687,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				|| (m_ValueStack.Count > this.m_Script.Options.TailCallOptimizationThreshold && m_ValueStack.Count > 1))
+ 			{
+ 				// and the "will-be" return address is valid (we don't want to crash here)
+-				if (instructionPtr >= 0 && instructionPtr < this.m_RootChunk.Code.Count)
++				if (instructionPtr >= 0 && instructionPtr < this.m_RootChunk.Count)
+ 				{
+-					Instruction I = this.m_RootChunk.Code[instructionPtr];
++					ref CodeInstruction I = ref this.m_RootChunk.Code[instructionPtr];
+ 
+ 					// and we are followed *exactly* by a RET 1
+ 					if (I.OpCode == OpCode.Ret && I.NumVal == 1)
+@@ -1717,7 +1729,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				else if (callback.BuiltinId != 0 && handlers == null
+ 					&& (callback.BuiltinId < BuiltinNext
+ 						? TryFastCall(callback.BuiltinId, argsCount)
+-						: call != null && call.Name == IteratorCallName && IteratorStep(callback.BuiltinId, argsCount)))
++						: call != NO_CALL && m_RootChunk.NameOf(ref m_RootChunk.Code[call]) == IteratorCallName && IteratorStep(callback.BuiltinId, argsCount)))
+ 					return instructionPtr;
+ 
+ 				// Most functions over a string go over their first argument or the result once.
+@@ -1752,7 +1764,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				if (ReferenceEquals(ret, ScriptExecutionContext.ErrorInContext))
+ 				{
+ 					// Only the loop's own call instruction can go on with the address of no instruction.
+-					if (call != null)
++					if (call != NO_CALL)
+ 						return ERROR_TRAP;
+ 
+ 					throw TakeRaisedError();
+@@ -1772,7 +1784,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 				m_ExecutionStack.RemoveLast();
+ 
+-				return Internal_CheckForTailRequests(null, instructionPtr);
++				return Internal_CheckForTailRequests(instructionPtr);
+ 			}
+ 			else if (fn.Type == DataType.Function)
+ 			{
+@@ -1782,7 +1794,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				frame.ArgCount = argsCount;
+ 				frame.ReturnAddress = instructionPtr;
+ 				frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
+-				frame.CallingSourceRef = GetCurrentSourceRef(instructionPtr - 1); // See right above in GetCurrentSourceRef(instructionPtr - 1)
+ 				frame.Function = closure;
+ 				frame.Upvalues = closure.Upvalues;
+ 				frame.Handlers = CallStackItemHandlers.Create(continuation, handler, unwindHandler, metamethod, returnsToPending);
+@@ -1809,7 +1820,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				for (int i = argsCount; i >= 0; i--)
+ 					m_ValueStack.Push(tmp[i]);
+ 
+-				return Internal_ExecCall(argsCount + 1, instructionPtr, handler, continuation, false, null, unwindHandler, metamethod, returnsToPending);
++				return Internal_ExecCall(argsCount + 1, instructionPtr, handler, continuation, false, NO_CALL, unwindHandler, metamethod, returnsToPending);
+ 			}
+ 
+ 			// f()(): the function is the first value f returned, nil when it returned none.
+@@ -1819,14 +1830,16 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				return Internal_ExecCall(argsCount, instructionPtr, handler, continuation, thisCall, call, unwindHandler, metamethod, returnsToPending);
+ 			}
+ 
+-			if (call == null)
++			if (call == NO_CALL)
+ 			{
+ 				ScriptRuntimeException error = ScriptRuntimeException.AttemptToCallNonFunc(fn.Type);
+ 				throw metamethod ? error : error.WithoutLuaPosition(); // a C# function asked for the call
+ 			}
+ 
+-			return Raise(NamedTypeError("call", fn.Type, instructionPtr - 1, call.NumVal)
+-				?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, string.IsNullOrEmpty(call.Name) ? null : call.Name));
++			string name = m_RootChunk.NameOf(ref m_RootChunk.Code[call]);
++
++			return Raise(NamedTypeError("call", fn.Type, instructionPtr - 1, m_RootChunk.Code[call].NumVal)
++				?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, string.IsNullOrEmpty(name) ? null : name));
+ 		}
+ 
+ 		/// <summary>
+@@ -1908,7 +1921,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			frame.ArgCount = argsCount - skip;
+ 			frame.ReturnAddress = instructionPtr;
+ 			frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
+-			frame.CallingSourceRef = GetCurrentSourceRef(instructionPtr - 1);
+ 			frame.Function = closure;
+ 			frame.Upvalues = closure.Upvalues;
+ 			frame.Handlers = handlers;
+@@ -1992,7 +2004,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				ref CallStackItem frame = ref m_ExecutionStack.Peek();
+ 				frame.ArgCount = -1;
+ 				frame.BasePointer = -1 - m_ValueStack.Count; // the request is still on the stack
+-				return Internal_CheckForTailRequests(null, instructionPtr, true);
++				return Internal_CheckForTailRequests(instructionPtr, true);
+ 			}
+ 
+ 			ReturnToPendingFrames();
+@@ -2012,7 +2024,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			{
+ 				CallStackItem csi = m_ExecutionStack.Pop();
+ 				handlers = csi.Handlers;
+-				ApplyReturnHandlers(handlers, csi.CallingSourceRef);
++				ApplyReturnHandlers(handlers, CallLocation(ref csi));
+ 			}
+ 			while (handlers.ReturnsToPending);
+ 		}
+@@ -2084,7 +2096,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// to the instruction that takes them. Returns the address after it, or NOT_FUSED with nothing changed when the
+ 		/// results go to C#, to a frame with handlers or to an instruction that needs them as a tuple.
+ 		/// </summary>
+-		private int FusedReturnMany(Instruction i, Instruction[] code, ref int errorPtr)
++		private int FusedReturnMany(ref CodeInstruction i, CodeInstruction[] code, ref int errorPtr)
+ 		{
+ 			int depth = 0;
+ 
+@@ -2095,11 +2107,11 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				if (frame.Handlers != null || frame.ReturnAddress < 0)
+ 					return NOT_FUSED;
+ 
+-				Instruction user = code[frame.ReturnAddress];
++				ref CodeInstruction user = ref code[frame.ReturnAddress];
+ 
+ 				if (user.OpCode != OpCode.Ret)
+ 				{
+-					if (!TakesResults(user))
++					if (!TakesResults(ref user))
+ 						return NOT_FUSED;
+ 
+ 					break;
+@@ -2150,7 +2162,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// <summary>
+ 		/// Whether <see cref="GiveResults"/> knows what an instruction does with the results of a call.
+ 		/// </summary>
+-		private static bool TakesResults(Instruction user)
++		private static bool TakesResults(ref CodeInstruction user)
+ 		{
+ 			switch (user.FusedOpCode)
+ 			{
+@@ -2174,12 +2186,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// <paramref name="count"/> values on the value stack from <paramref name="first"/>, above the slot of the
+ 		/// function that was called. Each counts as one value. Returns the address after it.
+ 		/// </summary>
+-		private int GiveResults(int function, int first, int count, int address, Instruction[] code, ref int errorPtr)
++		private int GiveResults(int function, int first, int count, int address, CodeInstruction[] code, ref int errorPtr)
+ 		{
+ 			ValueStack stack = m_ValueStack;
+ 			LuaValue[] items = stack.Items;
+ 			int basePointer = CurrentBasePointer();
+-			Instruction user = code[address];
++			ref CodeInstruction user = ref code[address];
+ 
+ 			// Every result is copied, as the arguments of a call are.
+ 			if (count >= 64)
+@@ -2195,7 +2207,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			{
+ 				case OpCode.StoreManyF:
+ 					for (int p = address; p < address + user.NumVal3; p++)
+-						items[basePointer + code[p].Symbol.i_Index] = code[p].NumVal2 < count ? items[first + code[p].NumVal2] : LuaValue.Nil;
++						items[basePointer + code[p].Slot] = code[p].NumVal2 < count ? items[first + code[p].NumVal2] : LuaValue.Nil;
+ 
+ 					stack.CropAtCount(function);
+ 					return user.Next;
+@@ -2234,10 +2246,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			if (count == 0 && argCount > 0)
+ 				stack.Peek() = ParameterValue(stack.Peek());
+ 
+-			return Internal_ExecCall(argCount, address + 1, null, null, user.OpCode == OpCode.ThisCall, user);
++			return Internal_ExecCall(argCount, address + 1, null, null, user.OpCode == OpCode.ThisCall, address);
+ 		}
+ 
+-		private int ExecRet(Instruction i, Instruction[] code, ref int errorPtr)
++		private int ExecRet(ref CodeInstruction i, int address, CodeInstruction[] code, ref int errorPtr)
+ 		{
+ 			CallStackItemHandlers handlers;
+ 			int retpoint = 0;
+@@ -2274,7 +2286,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 				retpoint = PopScriptFrame(out handlers);
+ 				m_ValueStack.Push(retval);
+-				retpoint = Internal_CheckForTailRequests(i, retpoint);
++				retpoint = Internal_CheckForTailRequests(retpoint);
+ 			}
+ 			else
+ 			{
+@@ -2283,7 +2295,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			if (handlers != null)
+ 			{
+-				if (handlers.ProtectedLuaCall && retpoint >= 0 && TakesResults(code[retpoint]) && !IsLongList(ref m_ValueStack.Peek()))
++				if (handlers.ProtectedLuaCall && retpoint >= 0 && TakesResults(ref code[retpoint]) && !IsLongList(ref m_ValueStack.Peek()))
+ 				{
+ 					// pcall: true and the results.
+ 					LuaValue returned = m_ValueStack.Pop();
+@@ -2298,7 +2310,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					return GiveResults(function, function, count, retpoint, code, ref errorPtr);
+ 				}
+ 
+-				ApplyReturnHandlers(handlers, i.SourceCodeRef);
++				ApplyReturnHandlers(handlers, m_RootChunk.SourceOf(address));
+ 
+ 				if (handlers.ReturnsToPending)
+ 					ReturnToPendingFrames();
+@@ -2309,7 +2321,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 
+ 
+-		private int Internal_CheckForTailRequests(Instruction i, int instructionPtr, bool returnsToPending = false)
++		private int Internal_CheckForTailRequests(int instructionPtr, bool returnsToPending = false)
+ 		{
+ 			ref LuaValue tail = ref m_ValueStack.Peek(0);
+ 
+@@ -2332,7 +2344,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 				try
+ 				{
+-					next = Internal_ExecCall(tcd.Args.Length, instructionPtr, tcd.ErrorHandler, tcd.Continuation, false, null, tcd.ErrorHandlerBeforeUnwind,
++					next = Internal_ExecCall(tcd.Args.Length, instructionPtr, tcd.ErrorHandler, tcd.Continuation, false, NO_CALL, tcd.ErrorHandlerBeforeUnwind,
+ 						false, returnsToPending);
+ 				}
+ 				finally
+@@ -2358,7 +2370,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 
+ 
+-		private int JumpBool(Instruction i, bool expectedValueForJump, int instructionPtr)
++		private int JumpBool(ref CodeInstruction i, bool expectedValueForJump, int instructionPtr)
+ 		{
+ 			ref LuaValue op = ref m_ValueStack.Peek();
+ 			bool value = op.IsSingle ? op.CastToBool() : op.ToScalar().CastToBool();
+@@ -2370,7 +2382,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			return instructionPtr;
+ 		}
+ 
+-		private int ExecShortCircuitingOperator(Instruction i, int instructionPtr)
++		private int ExecShortCircuitingOperator(ref CodeInstruction i, int instructionPtr)
+ 		{
+ 			bool expectedValToShortCircuit = i.OpCode == OpCode.JtOrPop;
+ 
+@@ -2480,7 +2492,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			return a - Math.Floor(a / b) * b;
+ 		}
+ 
+-		private int ExecNeg(Instruction i, int instructionPtr)
++		private int ExecNeg(ref CodeInstruction i, int instructionPtr)
+ 		{
+ 			ref LuaValue top = ref m_ValueStack.Peek();
+ 
+@@ -2509,7 +2521,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		}
+ 
+ 
+-		private int ExecEq(Instruction i, int instructionPtr)
++		private int ExecEq(ref CodeInstruction i, int instructionPtr)
+ 		{
+ 			LuaValue r = m_ValueStack.Pop().ToScalar();
+ 			LuaValue l = m_ValueStack.Pop().ToScalar();
+@@ -2579,7 +2591,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			return LuaValue.RawEquals(ref la, ref lb);
+ 		}
+ 
+-		private int ExecLess(Instruction i, int instructionPtr)
++		private int ExecLess(ref CodeInstruction i, int instructionPtr)
+ 		{
+ 			LuaValue[] items = m_ValueStack.Items;
+ 			int top = m_ValueStack.Count;
+@@ -2617,7 +2629,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			return instructionPtr;
+ 		}
+ 
+-		private int ExecLessEq(Instruction i, int instructionPtr)
++		private int ExecLessEq(ref CodeInstruction i, int instructionPtr)
+ 		{
+ 			LuaValue r = m_ValueStack.Pop().ToScalar();
+ 			LuaValue l = m_ValueStack.Pop().ToScalar();
+@@ -2652,7 +2664,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			return instructionPtr;
+ 		}
+ 
+-		private int ExecLen(Instruction i, int instructionPtr)
++		private int ExecLen(ref CodeInstruction i, int instructionPtr)
+ 		{
+ 			LuaValue r = m_ValueStack.Pop().ToScalar();
+ 
+@@ -2674,7 +2686,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		}
+ 
+ 
+-		private int ExecConcat(Instruction i, int instructionPtr)
++		private int ExecConcat(ref CodeInstruction i, int instructionPtr)
+ 		{
+ 			LuaValue r = m_ValueStack.Pop().ToScalar();
+ 			LuaValue l = m_ValueStack.Pop().ToScalar();
+@@ -2699,7 +2711,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		}
+ 
+ 
+-		private void ExecTblInitI(Instruction i)
++		private void ExecTblInitI(ref CodeInstruction i)
+ 		{
+ 			// stack: tbl - val
+ 			LuaValue val = m_ValueStack.Pop();
+@@ -2727,7 +2739,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				((Table)tbl.Object).EndArrayKeys();
+ 		}
+ 
+-		private void ExecTblInitN(Instruction i)
++		private void ExecTblInitN(ref CodeInstruction i)
+ 		{
+ 			// stack: tbl - key - val
+ 			LuaValue val = m_ValueStack.Pop();
+@@ -2756,15 +2768,30 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			t.SetValue(ref key, value);
+ 		}
+ 
+-		private int ExecIndexSet(Instruction i, int instructionPtr)
++		/// <summary>
++		/// The inline cache of the field site <paramref name="site"/>, whose key is a string.
++		/// </summary>
++		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
++		private FieldCache CacheOf(int site)
++		{
++			ref FieldSite field = ref m_RootChunk.Fields[site];
++			return field.Cache ?? NewCache(ref field);
++		}
++
++		private static FieldCache NewCache(ref FieldSite field)
++		{
++			return field.Cache = new FieldCache(field.Key.String);
++		}
++
++		private int ExecIndexSet(ref CodeInstruction i, int instructionPtr)
+ 		{
+ 			int nestedMetaOps = MaxIndexLoop; // sanity check, to avoid potential infinite loop here
+ 
+ 			// stack: vals.. - base - index
+ 			// One value for a field or an array element that has a value already: it is replaced in place.
+-			FieldCache fieldCache = i.Cache;
++			FieldCache fieldCache = i.Ref >= 0 ? m_RootChunk.Fields[i.Ref].Cache : null;
+ 
+-			if (i.NumVal2 == 0 && (fieldCache != null || (i.Value == null && i.OpCode != OpCode.IndexSetL)))
++			if (i.NumVal2 == 0 && (fieldCache != null || (i.Ref < 0 && i.OpCode != OpCode.IndexSetL)))
+ 			{
+ 				int popped = (fieldCache != null) ? 1 : 2;
+ 				ref LuaValue stored = ref m_ValueStack.Peek(i.NumVal + popped);
+@@ -2809,21 +2836,22 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			bool isNameIndex = i.OpCode == OpCode.IndexSetN;
+ 			bool isMultiIndex = (i.OpCode == OpCode.IndexSetL);
+ 
+-			LuaValue originalIdx = i.Value != null ? i.Value.ToLuaValue() : m_ValueStack.Pop();
++			DynValue constantKey = i.Ref >= 0 ? m_RootChunk.Fields[i.Ref].Key : null;
++			LuaValue originalIdx = constantKey != null ? constantKey.ToLuaValue() : m_ValueStack.Pop();
+ 			LuaValue idx = originalIdx.ToScalar();
+ 			LuaValue obj = m_ValueStack.Pop().ToScalar();
+-			LuaValue value = GetStoreValue(i);
++			LuaValue value = GetStoreValue(ref i);
+ 			LuaValue h;
+ 
+-			if (i.Value == null)
++			if (constantKey == null)
+ 				StringWork(ref idx);
+ 
+ 			// A constant string key stored into a table: write the cached entry in place, or find it and
+ 			// cache it. A new key goes straight in when there is no metatable, else the general path runs.
+-			if (obj.Type == DataType.Table && idx.Type == DataType.String && i.Value != null && !isMultiIndex && value.IsNotNil())
++			if (obj.Type == DataType.Table && idx.Type == DataType.String && constantKey != null && !isMultiIndex && value.IsNotNil())
+ 			{
+ 				Table table = (Table)obj.Object;
+-				FieldCache cache = i.Cache ?? (i.Cache = new FieldCache((string)idx.Object));
++				FieldCache cache = CacheOf(i.Ref);
+ 
+ 				if (cache.TrySet(table, ref value))
+ 					return instructionPtr;
+@@ -2865,7 +2893,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				{
+ 					UserData ud = (UserData)obj.Object;
+ 
+-					if (!ud.Descriptor.SetIndex(this.GetScript(), ud.Object, i.Value ?? originalIdx.ToDynValue(), value.ToDynValue(), isNameIndex))
++					if (!ud.Descriptor.SetIndex(this.GetScript(), ud.Object, constantKey ?? originalIdx.ToDynValue(), value.ToDynValue(), isNameIndex))
+ 					{
+ 						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String));
+ 					}
+@@ -2875,7 +2903,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				else
+ 				{
+ 					if (!GetMetamethodRaw(obj, "__newindex", MetaNewIndex, out h))
+-						return Raise(IndexError(i, obj, instructionPtr - 1, nestedMetaOps));
++						return Raise(IndexError(ref i, obj, instructionPtr - 1, nestedMetaOps));
+ 				}
+ 
+ 				if (h.Type == DataType.Function || h.Type == DataType.ClrFunction)
+@@ -2938,7 +2966,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// The table (or object) of a fused access: a local, an upvalue or the top of the stack.
+ 		/// </summary>
+ 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+-		private ref LuaValue FusedTable(Instruction i, int flags, int basePointer)
++		private ref LuaValue FusedTable(ref CodeInstruction i, int flags, int basePointer)
+ 		{
+ 			if ((flags & InstructionFusion.TableLocal) != 0)
+ 				return ref m_ValueStack.Items[basePointer + i.NumVal];
+@@ -2953,16 +2981,16 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// t.x with the load of t, and the store into a local when that takes the value. Returns the next address, or
+ 		/// -1 with nothing changed when t is no table or a metamethod is involved.
+ 		/// </summary>
+-		private int FusedGetField(Instruction i, int basePointer)
++		private int FusedGetField(ref CodeInstruction i, int basePointer)
+ 		{
+ 			ValueStack stack = m_ValueStack;
+-			ref LuaValue source = ref FusedTable(i, i.NumVal3, basePointer);
++			ref LuaValue source = ref FusedTable(ref i, i.NumVal3, basePointer);
+ 
+ 			if (source.Type != DataType.Table)
+ 				return -1;
+ 
+ 			Table table = (Table)source.Object;
+-			FieldCache cache = i.Cache ?? (i.Cache = new FieldCache(i.Name));
++			FieldCache cache = CacheOf(i.NumVal2);
+ 
+ 			if (i.Target >= 0)
+ 			{
+@@ -2985,10 +3013,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// t[k] as <see cref="FusedGetField"/> runs t.x; t can also be on the stack, and the element then takes its
+ 		/// place.
+ 		/// </summary>
+-		private int FusedGetElement(Instruction i, int basePointer)
++		private int FusedGetElement(ref CodeInstruction i, int basePointer)
+ 		{
+ 			ValueStack stack = m_ValueStack;
+-			ref LuaValue source = ref FusedTable(i, i.NumVal3, basePointer);
++			ref LuaValue source = ref FusedTable(ref i, i.NumVal3, basePointer);
+ 
+ 			if (source.Type != DataType.Table)
+ 				return -1;
+@@ -2998,7 +3026,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			if (i.Target >= 0)
+ 			{
+-				if (!FusedReadElement(i, table, basePointer, ref stack.Items[basePointer + i.Target]))
++				if (!FusedReadElement(ref i, table, basePointer, ref stack.Items[basePointer + i.Target]))
+ 					return -1;
+ 
+ 				if (popsTable)
+@@ -3006,10 +3034,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			}
+ 			else if (popsTable)
+ 			{
+-				if (!FusedReadElement(i, table, basePointer, ref source))
++				if (!FusedReadElement(ref i, table, basePointer, ref source))
+ 					return -1;
+ 			}
+-			else if (!FusedReadElement(i, table, basePointer, ref stack.PushSlot()))
++			else if (!FusedReadElement(ref i, table, basePointer, ref stack.PushSlot()))
+ 			{
+ 				stack.Count--;
+ 				return -1;
+@@ -3022,9 +3050,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// t.x or t[k] in a condition, with its operands. Returns the address it goes on at, or -1 as
+ 		/// <see cref="FusedGetField"/> does.
+ 		/// </summary>
+-		private int FusedTest(Instruction i, int basePointer)
++		private int FusedTest(ref CodeInstruction i, int basePointer)
+ 		{
+-			ref LuaValue source = ref FusedTable(i, i.NumVal3, basePointer);
++			ref LuaValue source = ref FusedTable(ref i, i.NumVal3, basePointer);
+ 
+ 			if (source.Type != DataType.Table)
+ 				return -1;
+@@ -3032,8 +3060,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			Table table = (Table)source.Object;
+ 			LuaValue condition = default(LuaValue);
+ 
+-			if (!(i.FusedOpCode == OpCode.GetFieldF ? (i.Cache ?? (i.Cache = new FieldCache(i.Name))).TryGet(table, ref condition)
+-				: FusedReadElement(i, table, basePointer, ref condition)))
++			if (!(i.FusedOpCode == OpCode.GetFieldF ? CacheOf(i.NumVal2).TryGet(table, ref condition)
++				: FusedReadElement(ref i, table, basePointer, ref condition)))
+ 				return -1;
+ 
+ 			if ((i.NumVal3 & (InstructionFusion.TableLocal | InstructionFusion.TableUpvalue)) == 0)
+@@ -3046,7 +3074,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// Reads the element of a fused access into <paramref name="value"/>; false, with it unchanged, when a
+ 		/// metamethod could give the value.
+ 		/// </summary>
+-		private bool FusedReadElement(Instruction i, Table table, int basePointer, ref LuaValue value)
++		private bool FusedReadElement(ref CodeInstruction i, Table table, int basePointer, ref LuaValue value)
+ 		{
+ 			LuaValue element;
+ 
+@@ -3084,10 +3112,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// o:m: pushes the method and the object. Returns the next address, or -1 with nothing changed when the
+ 		/// field caches do not cover the lookup.
+ 		/// </summary>
+-		private int FusedSelf(Instruction i, int basePointer)
++		private int FusedSelf(ref CodeInstruction i, int basePointer)
+ 		{
+-			ref LuaValue source = ref FusedTable(i, i.NumVal3, basePointer);
+-			FieldCache cache = i.Cache ?? (i.Cache = new FieldCache(i.Name));
++			ref LuaValue source = ref FusedTable(ref i, i.NumVal3, basePointer);
++			FieldCache cache = CacheOf(i.NumVal2);
+ 			LuaValue method = default(LuaValue);
+ 
+ 			if (source.Type == DataType.UserData)
+@@ -3130,17 +3158,17 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// The assignment t.x = v or t[k] = v with its operands; false, with nothing changed, when t is no table, v is
+ 		/// not one value or a metamethod could take the assignment.
+ 		/// </summary>
+-		private bool FusedSet(Instruction i, int basePointer)
++		private bool FusedSet(ref CodeInstruction i, int basePointer)
+ 		{
+ 			ValueStack stack = m_ValueStack;
+ 			int flags = i.NumVal3;
+-			ref LuaValue source = ref FusedTable(i, flags, basePointer);
++			ref LuaValue source = ref FusedTable(ref i, flags, basePointer);
+ 
+ 			if (source.Type != DataType.Table)
+ 				return false;
+ 
+ 			Table table = (Table)source.Object;
+-			LuaValue constant = (flags & InstructionFusion.ValueConst) != 0 ? i.Value.ToLuaValue() : default(LuaValue);
++			LuaValue constant = (flags & InstructionFusion.ValueConst) != 0 ? m_RootChunk.Constants[i.Target] : default(LuaValue);
+ 			ref LuaValue value = ref constant;
+ 
+ 			if ((flags & InstructionFusion.ValueConst) == 0)
+@@ -3153,7 +3181,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			if (i.FusedOpCode == OpCode.SetFieldF)
+ 			{
+-				FieldCache cache = i.Cache ?? (i.Cache = new FieldCache(i.Name));
++				FieldCache cache = CacheOf(i.NumVal2);
+ 
+ 				if (value.Type == DataType.Nil)
+ 				{
+@@ -3195,10 +3223,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			return true;
+ 		}
+ 
+-		private int ExecIndex(Instruction i, int instructionPtr)
++		private int ExecIndex(ref CodeInstruction i, int instructionPtr)
+ 		{
+ 			// A field read whose cache hits replaces the table on top of the stack with the value.
+-			FieldCache fieldCache = i.Cache;
++			FieldCache fieldCache = i.Ref >= 0 ? m_RootChunk.Fields[i.Ref].Cache : null;
+ 
+ 			if (fieldCache != null)
+ 			{
+@@ -3229,7 +3257,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					}
+ 				}
+ 			}
+-			else if (i.Value == null && i.OpCode != OpCode.IndexL)
++			else if (i.Ref < 0 && i.OpCode != OpCode.IndexL)
+ 			{
+ 				// An array element read replaces the table below the index.
+ 				ref LuaValue key = ref m_ValueStack.Peek();
+@@ -3250,21 +3278,22 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			bool isMultiIndex = (i.OpCode == OpCode.IndexL);
+ 
+-			LuaValue originalIdx = i.Value != null ? i.Value.ToLuaValue() : m_ValueStack.Pop();
++			DynValue constantKey = i.Ref >= 0 ? m_RootChunk.Fields[i.Ref].Key : null;
++			LuaValue originalIdx = constantKey != null ? constantKey.ToLuaValue() : m_ValueStack.Pop();
+ 			LuaValue idx = originalIdx.ToScalar();
+ 			LuaValue obj = m_ValueStack.Pop().ToScalar();
+ 
+ 			LuaValue h;
+ 
+-			if (i.Value == null)
++			if (constantKey == null)
+ 				StringWork(ref idx); // the table hashes the key
+ 
+ 			// A constant string key read from a table: the cached path, or a lookup through __index tables
+ 			// that caches it. A string is read as the table its metatable's __index names, when it names one.
+-			if ((obj.Type == DataType.Table || obj.Type == DataType.String) && idx.Type == DataType.String && i.Value != null && !isMultiIndex)
++			if ((obj.Type == DataType.Table || obj.Type == DataType.String) && idx.Type == DataType.String && constantKey != null && !isMultiIndex)
+ 			{
+ 				Table table = (obj.Type == DataType.Table) ? (Table)obj.Object : StringIndexTable();
+-				FieldCache cache = (table == null) ? null : i.Cache ?? (i.Cache = new FieldCache((string)idx.Object));
++				FieldCache cache = (table == null) ? null : CacheOf(i.Ref);
+ 
+ 				if (cache != null && !cache.Disabled)
+ 				{
+@@ -3283,7 +3312,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			if (obj.Type == DataType.UserData && isNameIndex && IsMethodCall(instructionPtr - 1))
+ 			{
+ 				var descriptor = ((UserData)obj.Object).Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
+-				FieldCache cache = i.Cache ?? (i.Cache = new FieldCache((string)idx.Object));
++				FieldCache cache = CacheOf(i.Ref);
+ 				CallbackFunction method = descriptor != null ? cache.LookupMethod(descriptor) : null;
+ 
+ 				if (method != null)
+@@ -3321,7 +3350,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				else if (obj.Type == DataType.UserData)
+ 				{
+ 					UserData ud = (UserData)obj.Object;
+-					DynValue index = i.Value ?? originalIdx.ToDynValue();
++					DynValue index = constantKey ?? originalIdx.ToDynValue();
+ 
+ 					var dispatching = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
+ 					LuaValue v = default(LuaValue);
+@@ -3351,7 +3380,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				else
+ 				{
+ 					if (!GetMetamethodRaw(obj, "__index", MetaIndex, out h))
+-						return Raise(IndexError(i, obj, instructionPtr - 1, nestedMetaOps));
++						return Raise(IndexError(ref i, obj, instructionPtr - 1, nestedMetaOps));
+ 				}
+ 
+ 				if (h.Type == DataType.Function || h.Type == DataType.ClrFunction)
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Scope.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Scope.cs
+index d70cfdb6..eaf76d42 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Scope.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Scope.cs
+@@ -4,7 +4,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ {
+ 	sealed partial class Processor
+ 	{
+-		private void ClearBlockData(Instruction I, int basePointer)
++		private void ClearBlockData(ref CodeInstruction I, int basePointer)
+ 		{
+ 			int from = I.NumVal;
+ 			int to = I.NumVal2;
+@@ -131,11 +131,13 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				{
+ 					ref CallStackItem stackframe = ref m_ExecutionStack.Peek(frameIndex);
+ 
+-					if (stackframe.Debug_Symbols != null)
++					if (stackframe.Debug_Symbols > 0)
+ 					{
+-						for (int i = stackframe.Debug_Symbols.Length - 1; i >= 0; i--)
++						SymbolRef[] symbols = m_RootChunk.SymbolLists[stackframe.Debug_Symbols - 1];
++
++						for (int i = symbols.Length - 1; i >= 0; i--)
+ 						{
+-							var l = stackframe.Debug_Symbols[i];
++							var l = symbols[i];
+ 
+ 							if (l.i_Name == name && !m_ValueStack[stackframe.BasePointer + i].IsUndeclared)
+ 								return l;
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_VariableNames.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_VariableNames.cs
+index 817f35b1..e27fff54 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_VariableNames.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_VariableNames.cs
+@@ -1,5 +1,3 @@
+-using System.Collections.Generic;
+-
+ namespace MoonSharp.Interpreter.Execution.VM
+ {
+ 	// The variable a runtime error blames, as Lua 5.2 names it (ldebug.c: getobjname, luaG_typeerror). The
+@@ -32,7 +30,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// </summary>
+ 		private string VariableName(int address, int depth, int entryPoint, out string kind)
+ 		{
+-			List<Instruction> code = m_RootChunk.Code;
++			CodeInstruction[] code = m_RootChunk.Code;
+ 			int p = FindProducer(address, depth, entryPoint);
+ 
+ 			kind = null;
+@@ -40,43 +38,43 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			if (p < 0)
+ 				return null;
+ 
+-			Instruction i = code[p];
++			ref CodeInstruction i = ref code[p];
+ 			string name;
+ 
+ 			switch (i.OpCode)
+ 			{
+ 				case OpCode.Local:
+-					name = i.Symbol.i_Name;
++					name = m_RootChunk.Symbols[i.Ref].i_Name;
+ 
+ 					if (name == WellKnownSymbols.VARARGS)
+ 						return null;
+ 
+ 					// A chunk copies its _ENV upvalue to its first local (ChunkStatement).
+-					kind = (name == WellKnownSymbols.ENV && i.Symbol.i_Index == 0
++					kind = (name == WellKnownSymbols.ENV && i.Slot == 0
+ 						&& code[entryPoint].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint) ? "upvalue" : "local";
+ 					break;
+ 				case OpCode.Upvalue:
+-					name = i.Symbol.i_Name;
++					name = m_RootChunk.Symbols[i.Ref].i_Name;
+ 					kind = "upvalue";
+ 					break;
+ 				case OpCode.Literal:
+-					name = StringConstant(i);
++					name = StringConstant(ref i);
+ 					kind = "constant";
+ 					break;
+ 				case OpCode.Index:
+ 				case OpCode.IndexN:
+-					bool constantKey = i.Value != null;
++					bool constantKey = i.Ref >= 0;
+ 					int table = FindProducer(p, constantKey ? 0 : 1, entryPoint);
+ 					OpCode op = table < 0 ? OpCode.Invalid : code[table].OpCode;
+ 
+ 					int key = constantKey ? p : FindProducer(p, 0, entryPoint);
+ 
+ 					// Lua names a key it knows, a string constant, and writes '?' for any other.
+-					name = (key >= 0 && (constantKey || code[key].OpCode == OpCode.Literal) ? StringConstant(code[key]) : null) ?? "?";
++					name = (key >= 0 && (constantKey || code[key].OpCode == OpCode.Literal) ? StringConstant(ref code[key]) : null) ?? "?";
+ 
+ 					if (code[address].OpCode == OpCode.ThisCall)
+ 						kind = "method";
+-					else if ((op == OpCode.Local || op == OpCode.Upvalue) && code[table].Symbol.i_Name == WellKnownSymbols.ENV)
++					else if ((op == OpCode.Local || op == OpCode.Upvalue) && m_RootChunk.Symbols[code[table].Ref].i_Name == WellKnownSymbols.ENV)
+ 						kind = "global";
+ 					else
+ 						kind = "field";
+@@ -95,19 +93,24 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// The error of an Index or IndexSet that met a value it cannot index. Only the first value of the
+ 		/// loop is the instruction's operand; the ones after it come from metatables and have no name.
+ 		/// </summary>
+-		private ScriptRuntimeException IndexError(Instruction i, LuaValue obj, int address, int loopsLeft)
++		private ScriptRuntimeException IndexError(ref CodeInstruction i, LuaValue obj, int address, int loopsLeft)
+ 		{
+ 			ScriptRuntimeException named = loopsLeft == MaxIndexLoop - 1
+-				? NamedTypeError("index", obj.Type, address, i.Value != null ? 0 : 1) : null;
++				? NamedTypeError("index", obj.Type, address, i.Ref >= 0 ? 0 : 1) : null;
+ 
+ 			return named ?? ScriptRuntimeException.IndexType(obj.ToDynValue());
+ 		}
+ 
+ 		const string ArithmeticOperation = "perform arithmetic on";
+ 
+-		private static string StringConstant(Instruction i)
++		// Of a Literal or of the key of an Index.
++		private string StringConstant(ref CodeInstruction i)
+ 		{
+-			return i.Value != null && i.Value.Type == DataType.String ? i.Value.String : null;
++			if (i.OpCode == OpCode.Literal)
++				return m_RootChunk.Constants[i.Ref].Object as string;
++
++			DynValue key = m_RootChunk.Fields[i.Ref].Key;
++			return key.Type == DataType.String ? key.String : null;
+ 		}
+ 
+ 		/// <summary>
+@@ -117,12 +120,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// </summary>
+ 		private int FindProducer(int address, int depth, int entryPoint)
+ 		{
+-			List<Instruction> code = m_RootChunk.Code;
++			CodeInstruction[] code = m_RootChunk.Code;
+ 			int p = address;
+ 
+ 			while (true)
+ 			{
+-				Instruction i = code[--p];
++				ref CodeInstruction i = ref code[--p];
+ 				int pops = 0;
+ 				int pushes = 0;
+ 
+@@ -160,13 +163,13 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					case OpCode.Index:
+ 					case OpCode.IndexN:
+ 					case OpCode.IndexL:
+-						pops = i.Value != null ? 1 : 2;
++						pops = i.Ref >= 0 ? 1 : 2;
+ 						pushes = 1;
+ 						break;
+ 					case OpCode.IndexSet:
+ 					case OpCode.IndexSetN:
+ 					case OpCode.IndexSetL:
+-						pops = i.Value != null ? 1 : 2;
++						pops = i.Ref >= 0 ? 1 : 2;
+ 						break;
+ 					case OpCode.Call:
+ 					case OpCode.ThisCall:
+diff --git a/src/MoonSharp.Interpreter/Script.cs b/src/MoonSharp.Interpreter/Script.cs
+index 78eb65d7..dcd8b068 100755
+--- a/src/MoonSharp.Interpreter/Script.cs
++++ b/src/MoonSharp.Interpreter/Script.cs
+@@ -168,7 +168,7 @@ namespace MoonSharp.Interpreter
+ 		{
+ 			if (m_Debugger != null && (m_Debugger.GetDebuggerCaps() & DebuggerCaps.CanDebugByteCode) != 0)
+ 			{
+-				m_Debugger.SetByteCode(m_ByteCode.Code.Select(s => s.ToString()).ToArray());
++				m_Debugger.SetByteCode(Enumerable.Range(0, m_ByteCode.Count).Select(i => m_ByteCode.GetInstruction(i).ToString()).ToArray());
+ 			}
+ 		}
+ 
+@@ -292,7 +292,7 @@ namespace MoonSharp.Interpreter
+ 				m_Sources.Add(source);
+ 
+ 				bool hasUpvalues;
+-				int address = m_ByteCode.Code.Count;
++				int address = m_ByteCode.Count;
+ 
+ 				try
+ 				{
+@@ -306,9 +306,9 @@ namespace MoonSharp.Interpreter
+ 				}
+ 
+ 				// The places that can have a breakpoint. For source code, the compiler registers them.
+-				for (int i = address; i < m_ByteCode.Code.Count; i++)
++				for (int i = address; i < m_ByteCode.Count; i++)
+ 				{
+-					SourceRef sref = m_ByteCode.Code[i].SourceCodeRef;
++					SourceRef sref = m_ByteCode.SourceOf(i);
+ 
+ 					if (sref != null && (source.Refs.Count == 0 || source.Refs[source.Refs.Count - 1] != sref))
+ 						source.Refs.Add(sref);
+@@ -512,14 +512,12 @@ namespace MoonSharp.Interpreter
+ 
+ 			if (envTable == null)
+ 			{
+-				Instruction meta = m_MainProcessor.FindMeta(ref address);
+-
+ 				// if we find the meta for a new chunk, we use the value in the meta for the _ENV upvalue
+-				if ((meta != null) && (meta.NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint))
++				if (m_MainProcessor.FindMeta(ref address) && m_ByteCode.Code[address].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint)
+ 				{
+ 					c = new Closure(this, address,
+ 						new SymbolRef[] { SymbolRef.Upvalue(WellKnownSymbols.ENV, 0) },
+-						new DynValue[] { meta.Value });
++						new DynValue[] { m_ByteCode.MetaValue(address) });
+ 				}
+ 				else
+ 				{
+diff --git a/src/MoonSharp.Interpreter/Tree/Expressions/BinaryOperatorExpression.cs b/src/MoonSharp.Interpreter/Tree/Expressions/BinaryOperatorExpression.cs
+index 999a6de3..44048f28 100755
+--- a/src/MoonSharp.Interpreter/Tree/Expressions/BinaryOperatorExpression.cs
++++ b/src/MoonSharp.Interpreter/Tree/Expressions/BinaryOperatorExpression.cs
+@@ -329,7 +329,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
+ 		{
+ 			public BinaryOperatorExpression Node;
+ 			public bool LeftDone;
+-			public Instruction Jump;
++			public int Jump;
+ 			public DynValue Left;
+ 		}
+ 
+@@ -377,15 +377,15 @@ namespace MoonSharp.Interpreter.Tree.Expressions
+ 			}
+ 		}
+ 
+-		private void EmitOperator(Execution.VM.ByteCode bc, Instruction jump)
++		private void EmitOperator(Execution.VM.ByteCode bc, int jump)
+ 		{
+-			if (jump != null)
++			if (m_Operator == Operator.Or || m_Operator == Operator.And)
+ 			{
+ 				// x or f() keeps one result of f too, and nil when f returns none.
+ 				if (IsMultiValue(m_Exp2))
+ 					bc.Emit_Scalar();
+ 
+-				jump.NumVal = bc.GetJumpPointForNextInstruction();
++				bc.SetNumVal(jump, bc.GetJumpPointForNextInstruction());
+ 				return;
+ 			}
+ 
+diff --git a/src/MoonSharp.Interpreter/Tree/Expressions/FunctionCallExpression.cs b/src/MoonSharp.Interpreter/Tree/Expressions/FunctionCallExpression.cs
+index 19c4a47d..de2c5907 100644
+--- a/src/MoonSharp.Interpreter/Tree/Expressions/FunctionCallExpression.cs
++++ b/src/MoonSharp.Interpreter/Tree/Expressions/FunctionCallExpression.cs
+@@ -88,7 +88,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
+ 			{
+ 				bc.Emit_Copy(0);
+ 				bc.Emit_Index(DynValue.NewString(m_Name), true);
+-				bc.SetLuaLine(bc.GetLastInstruction(), SourceRef.FromLine);
++				bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), SourceRef.FromLine);
+ 				bc.Emit_Swap(0, 1);
+ 				++argslen;
+ 			}
+@@ -105,7 +105,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
+ 				bc.Emit_Call(argslen, m_DebugErr);
+ 			}
+ 
+-			bc.SetLuaLine(bc.GetLastInstruction(), m_Line);
++			bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Line);
+ 		}
+ 
+ 		public override DynValue Eval(ScriptExecutionContext context)
+diff --git a/src/MoonSharp.Interpreter/Tree/Expressions/FunctionDefinitionExpression.cs b/src/MoonSharp.Interpreter/Tree/Expressions/FunctionDefinitionExpression.cs
+index 44e0bbec..c6a345f7 100644
+--- a/src/MoonSharp.Interpreter/Tree/Expressions/FunctionDefinitionExpression.cs
++++ b/src/MoonSharp.Interpreter/Tree/Expressions/FunctionDefinitionExpression.cs
+@@ -18,7 +18,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
+ 		// a function with 50,000 upvalues.
+ 		Dictionary<string, int> m_ClosureIndex;
+ 		bool m_HasVarArgs = false;
+-		Instruction m_ClosureInstruction = null;
+ 
+ 		bool m_UsesGlobalEnv;
+ 		SymbolRef m_Env;
+@@ -210,13 +209,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
+ 				}
+ 			}
+ 
++			// The parser finds every variable, so Compile, which reads the list, comes later.
+ 			m_Closure.Add(symbol);
+-
+-			if (m_ClosureInstruction != null)
+-			{
+-				m_ClosureInstruction.SymbolList = m_Closure.ToArray();
+-			}
+-
+ 			return SymbolRef.Upvalue(symbol.i_Name, m_Closure.Count - 1);
+ 		}
+ 
+@@ -231,10 +225,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
+ 
+ 			bc.PushSourceRef(m_Begin);
+ 
+-			Instruction I = bc.Emit_Jump(OpCode.Jump, -1);
++			int jump = bc.Emit_Jump(OpCode.Jump, -1);
+ 
+-			Instruction meta = bc.Emit_Meta(funcName, OpCodeMetadataType.FunctionEntrypoint);
+-			int metaip = bc.GetJumpPointForLastInstruction();
++			int meta = bc.Emit_Meta(funcName, OpCodeMetadataType.FunctionEntrypoint);
+ 
+ 			bc.Emit_BeginFn(m_StackFrame);
+ 
+@@ -261,8 +254,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
+ 
+ 			bc.LoopTracker.Loops.Pop();
+ 
+-			I.NumVal = bc.GetJumpPointForNextInstruction();
+-			meta.NumVal = bc.GetJumpPointForLastInstruction() - metaip;
++			bc.SetNumVal(jump, bc.GetJumpPointForNextInstruction());
++			bc.SetNumVal(meta, bc.GetJumpPointForLastInstruction() - meta);
+ 
+ 			bc.PopSourceRef();
+ 
+@@ -277,10 +270,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
+ 					//.Select((s, idx) => s.CloneLocalAndSetFrame(m_ClosureFrames[idx]))
+ 					.ToArray();
+ 
+-				m_ClosureInstruction = bc.Emit_Closure(symbs, bc.GetJumpPointForNextInstruction());
++				int closure = bc.Emit_Closure(symbs, bc.GetJumpPointForNextInstruction());
+ 				int ops = afterDecl();
+ 
+-				m_ClosureInstruction.NumVal += 2 + ops;
++				bc.SetNumVal(closure, closure + 2 + ops);
+ 			}
+ 
+ 			return CompileBody(bc, friendlyName);
+diff --git a/src/MoonSharp.Interpreter/Tree/Expressions/IndexExpression.cs b/src/MoonSharp.Interpreter/Tree/Expressions/IndexExpression.cs
+index 35fffd9d..09a51c08 100644
+--- a/src/MoonSharp.Interpreter/Tree/Expressions/IndexExpression.cs
++++ b/src/MoonSharp.Interpreter/Tree/Expressions/IndexExpression.cs
+@@ -56,7 +56,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
+ 				bc.Emit_Index(isExpList: (m_IndexExp is ExprListExpression));
+ 			}
+ 
+-			bc.SetLuaLine(bc.GetLastInstruction(), m_Line);
++			bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Line);
+ 		}
+ 
+ 		public void CompileAssignment(ByteCode bc, int stackofs, int tupleidx)
+diff --git a/src/MoonSharp.Interpreter/Tree/Expressions/UnaryOperatorExpression.cs b/src/MoonSharp.Interpreter/Tree/Expressions/UnaryOperatorExpression.cs
+index ce03df2d..87d34bba 100644
+--- a/src/MoonSharp.Interpreter/Tree/Expressions/UnaryOperatorExpression.cs
++++ b/src/MoonSharp.Interpreter/Tree/Expressions/UnaryOperatorExpression.cs
+@@ -51,7 +51,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
+ 					throw new InternalErrorException("Unexpected unary operator '{0}'", m_OpText);
+ 			}
+ 
+-			bc.SetLuaLine(bc.GetLastInstruction(), m_Line);
++			bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Line);
+ 		}
+ 
+ 		public override DynValue Eval(ScriptExecutionContext context)
+diff --git a/src/MoonSharp.Interpreter/Tree/Fast_Interface/Loader_Fast.cs b/src/MoonSharp.Interpreter/Tree/Fast_Interface/Loader_Fast.cs
+index ab4cfc0e..1810c742 100644
+--- a/src/MoonSharp.Interpreter/Tree/Fast_Interface/Loader_Fast.cs
++++ b/src/MoonSharp.Interpreter/Tree/Fast_Interface/Loader_Fast.cs
+@@ -63,11 +63,12 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
+ 				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.Compilation))
+ 				using (bytecode.EnterSource(null))
+ 				{
++					bytecode.Begin();
+ 					bytecode.Emit_Nop(string.Format("Begin chunk {0}", source.Name));
+ 					beginIp = bytecode.GetJumpPointForLastInstruction();
+ 					stat.Compile(bytecode);
+ 					bytecode.Emit_Nop(string.Format("End chunk {0}", source.Name));
+-					InstructionFusion.Fuse(bytecode, beginIp);
++					bytecode.Seal(beginIp);
+ 				}
+ 
+ 				//Debug_DumpByteCode(bytecode, source.SourceID);
+@@ -100,10 +101,11 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
+ 				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.Compilation))
+ 				using (bytecode.EnterSource(null))
+ 				{
++					bytecode.Begin();
+ 					bytecode.Emit_Nop(string.Format("Begin function {0}", source.Name));
+ 					beginIp = fnx.CompileBody(bytecode, source.Name);
+ 					bytecode.Emit_Nop(string.Format("End function {0}", source.Name));
+-					InstructionFusion.Fuse(bytecode, beginIp);
++					bytecode.Seal(beginIp);
+ 				}
+ 
+ 				//Debug_DumpByteCode(bytecode, source.SourceID);
+diff --git a/src/MoonSharp.Interpreter/Tree/Loop.cs b/src/MoonSharp.Interpreter/Tree/Loop.cs
+index 2a4f1bee..d2349ee2 100644
+--- a/src/MoonSharp.Interpreter/Tree/Loop.cs
++++ b/src/MoonSharp.Interpreter/Tree/Loop.cs
+@@ -7,7 +7,7 @@ namespace MoonSharp.Interpreter.Tree
+ 	internal class Loop : ILoop
+ 	{
+ 		public RuntimeScopeBlock Scope;
+-		public List<Instruction> BreakJumps = new List<Instruction>();
++		public List<int> BreakJumps = new List<int>();
+ 
+ 		public void CompileBreak(ByteCode bc)
+ 		{
+diff --git a/src/MoonSharp.Interpreter/Tree/Statements/AssignmentStatement.cs b/src/MoonSharp.Interpreter/Tree/Statements/AssignmentStatement.cs
+index f8bcf7f3..b643e909 100644
+--- a/src/MoonSharp.Interpreter/Tree/Statements/AssignmentStatement.cs
++++ b/src/MoonSharp.Interpreter/Tree/Statements/AssignmentStatement.cs
+@@ -132,7 +132,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 							Math.Max(m_RValues.Count - 1 - i, 0) + scratchOfs, // index of r-value
+ 							i - Math.Min(i, m_RValues.Count - 1)); // index in last tuple
+ 
+-				bc.SetLuaLine(bc.GetLastInstruction(), m_Ref.ToLine);
++				bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Ref.ToLine);
+ 
+ 				bc.Emit_Pop(m_RValues.Count + scratchOfs);
+ 			}
+@@ -179,7 +179,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 				else
+ 					m_LValues[i].CompileAssignment(bc, stackofs, tupleidx);
+ 
+-				bc.SetLuaLine(bc.GetLastInstruction(), m_Ref.ToLine);
++				bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Ref.ToLine);
+ 				below += slots[i];
+ 			}
+ 
+diff --git a/src/MoonSharp.Interpreter/Tree/Statements/ChunkStatement.cs b/src/MoonSharp.Interpreter/Tree/Statements/ChunkStatement.cs
+index b9968b0f..62409fe8 100644
+--- a/src/MoonSharp.Interpreter/Tree/Statements/ChunkStatement.cs
++++ b/src/MoonSharp.Interpreter/Tree/Statements/ChunkStatement.cs
+@@ -28,8 +28,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 
+ 		public override void Compile(Execution.VM.ByteCode bc)
+ 		{
+-			Instruction meta = bc.Emit_Meta("<chunk-root>", OpCodeMetadataType.ChunkEntrypoint);
+-			int metaip = bc.GetJumpPointForLastInstruction();
++			int meta = bc.Emit_Meta("<chunk-root>", OpCodeMetadataType.ChunkEntrypoint);
+ 
+ 			bc.Emit_BeginFn(m_StackFrame);
+ 			bc.Emit_Args(m_VarArgs);
+@@ -41,7 +40,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 			m_Block.Compile(bc);
+ 			bc.Emit_Ret(0);
+ 
+-			meta.NumVal = bc.GetJumpPointForLastInstruction() - metaip;
++			bc.SetNumVal(meta, bc.GetJumpPointForLastInstruction() - meta);
+ 		}
+ 
+ 		public SymbolRef CreateUpvalue(BuildTimeScope scope, SymbolRef symbol)
+diff --git a/src/MoonSharp.Interpreter/Tree/Statements/ForEachLoopStatement.cs b/src/MoonSharp.Interpreter/Tree/Statements/ForEachLoopStatement.cs
+index d5888ddb..7a0461eb 100644
+--- a/src/MoonSharp.Interpreter/Tree/Statements/ForEachLoopStatement.cs
++++ b/src/MoonSharp.Interpreter/Tree/Statements/ForEachLoopStatement.cs
+@@ -127,10 +127,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 
+ 			bc.Emit_Pop();
+ 
+-			foreach (Instruction i in L.BreakJumps)
+-				i.NumVal = exitpointBreaks;
++			foreach (int jump in L.BreakJumps)
++				bc.SetNumVal(jump, exitpointBreaks);
+ 
+-			endjump.NumVal = exitpointLoopExit;
++			bc.SetNumVal(endjump, exitpointLoopExit);
+ 
+ 			bc.PopSourceRef();
+ 		}
+diff --git a/src/MoonSharp.Interpreter/Tree/Statements/ForLoopStatement.cs b/src/MoonSharp.Interpreter/Tree/Statements/ForLoopStatement.cs
+index 9dda4817..b0459418 100644
+--- a/src/MoonSharp.Interpreter/Tree/Statements/ForLoopStatement.cs
++++ b/src/MoonSharp.Interpreter/Tree/Statements/ForLoopStatement.cs
+@@ -110,10 +110,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 
+ 			int exitpoint = bc.GetJumpPointForNextInstruction();
+ 
+-			foreach (Instruction i in L.BreakJumps)
+-				i.NumVal = exitpoint;
++			foreach (int jump in L.BreakJumps)
++				bc.SetNumVal(jump, exitpoint);
+ 
+-			jumpend.NumVal = exitpoint;
++			bc.SetNumVal(jumpend, exitpoint);
+ 			bc.Emit_Pop(3);
+ 
+ 			bc.PopSourceRef();
+diff --git a/src/MoonSharp.Interpreter/Tree/Statements/GotoStatement.cs b/src/MoonSharp.Interpreter/Tree/Statements/GotoStatement.cs
+index 9865fd04..540a888d 100644
+--- a/src/MoonSharp.Interpreter/Tree/Statements/GotoStatement.cs
++++ b/src/MoonSharp.Interpreter/Tree/Statements/GotoStatement.cs
+@@ -13,7 +13,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 		internal int DefinedVarsCount { get; private set; }
+ 		internal string LastDefinedVarName { get; private set; }
+ 
+-		Instruction m_Jump;
++		int m_Jump = -1;
+ 		int m_LabelAddress = -1;
+ 
+ 		// Values that the loops this goto leaves keep on the value stack: the loops around the goto hold
+@@ -49,7 +49,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 
+ 		internal bool IsCompiled
+ 		{
+-			get { return m_Jump != null; }
++			get { return m_Jump >= 0; }
+ 		}
+ 
+ 		internal void SetLabelLoopStackValues(int labelLoopStackValues)
+@@ -64,12 +64,12 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 		}
+ 
+ 
+-		internal void SetAddress(int labelAddress)
++		internal void SetAddress(ByteCode bc, int labelAddress)
+ 		{
+ 			m_LabelAddress = labelAddress;
+ 
+-			if (m_Jump != null)
+-				m_Jump.NumVal = labelAddress;
++			if (m_Jump >= 0)
++				bc.SetNumVal(m_Jump, labelAddress);
+ 		}
+ 
+ 	}
+diff --git a/src/MoonSharp.Interpreter/Tree/Statements/IfStatement.cs b/src/MoonSharp.Interpreter/Tree/Statements/IfStatement.cs
+index 2b7048c3..d611ce4d 100644
+--- a/src/MoonSharp.Interpreter/Tree/Statements/IfStatement.cs
++++ b/src/MoonSharp.Interpreter/Tree/Statements/IfStatement.cs
+@@ -72,16 +72,16 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 
+ 		public override void Compile(Execution.VM.ByteCode bc)
+ 		{
+-			List<Instruction> endJumps = new List<Instruction>();
++			List<int> endJumps = new List<int>();
+ 
+-			Instruction lastIfJmp = null;
++			int lastIfJmp = -1;
+ 
+ 			foreach (var ifblock in m_Ifs)
+ 			{
+ 				using (bc.EnterSource(ifblock.Source))
+ 				{
+-					if (lastIfJmp != null)
+-						lastIfJmp.NumVal = bc.GetJumpPointForNextInstruction();
++					if (lastIfJmp >= 0)
++						bc.SetNumVal(lastIfJmp, bc.GetJumpPointForNextInstruction());
+ 
+ 					ifblock.Exp.Compile(bc);
+ 					lastIfJmp = bc.Emit_Jump(OpCode.Jf, -1);
+@@ -96,7 +96,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 				}
+ 			}
+ 
+-			lastIfJmp.NumVal = bc.GetJumpPointForNextInstruction();
++			bc.SetNumVal(lastIfJmp, bc.GetJumpPointForNextInstruction());
+ 
+ 			if (m_Else != null)
+ 			{
+@@ -111,7 +111,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 			}
+ 
+ 			foreach(var endjmp in endJumps)
+-				endjmp.NumVal = bc.GetJumpPointForNextInstruction();
++				bc.SetNumVal(endjmp, bc.GetJumpPointForNextInstruction());
+ 		}
+ 
+ 
+diff --git a/src/MoonSharp.Interpreter/Tree/Statements/LabelStatement.cs b/src/MoonSharp.Interpreter/Tree/Statements/LabelStatement.cs
+index aa1931de..ef13ed90 100644
+--- a/src/MoonSharp.Interpreter/Tree/Statements/LabelStatement.cs
++++ b/src/MoonSharp.Interpreter/Tree/Statements/LabelStatement.cs
+@@ -57,7 +57,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 			Address = bc.GetJumpPointForLastInstruction();
+ 
+ 			foreach (var gotostat in m_Gotos)
+-				gotostat.SetAddress(this.Address);
++				gotostat.SetAddress(bc, this.Address);
+ 		}
+ 
+ 		internal void SetScope(RuntimeScopeBlock runtimeScopeBlock)
+diff --git a/src/MoonSharp.Interpreter/Tree/Statements/RepeatStatement.cs b/src/MoonSharp.Interpreter/Tree/Statements/RepeatStatement.cs
+index a27a4422..fea833ba 100644
+--- a/src/MoonSharp.Interpreter/Tree/Statements/RepeatStatement.cs
++++ b/src/MoonSharp.Interpreter/Tree/Statements/RepeatStatement.cs
+@@ -61,8 +61,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 
+ 			int exitpoint = bc.GetJumpPointForNextInstruction();
+ 
+-			foreach (Instruction i in L.BreakJumps)
+-				i.NumVal = exitpoint;
++			foreach (int jump in L.BreakJumps)
++				bc.SetNumVal(jump, exitpoint);
+ 
+ 			bc.PopSourceRef();
+ 		}
+diff --git a/src/MoonSharp.Interpreter/Tree/Statements/WhileStatement.cs b/src/MoonSharp.Interpreter/Tree/Statements/WhileStatement.cs
+index e9cab046..6a402b13 100644
+--- a/src/MoonSharp.Interpreter/Tree/Statements/WhileStatement.cs
++++ b/src/MoonSharp.Interpreter/Tree/Statements/WhileStatement.cs
+@@ -68,10 +68,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
+ 
+ 			int exitpoint = bc.GetJumpPointForNextInstruction();
+ 
+-			foreach (Instruction i in L.BreakJumps)
+-				i.NumVal = exitpoint;
++			foreach (int jump in L.BreakJumps)
++				bc.SetNumVal(jump, exitpoint);
+ 
+-			jumpend.NumVal = exitpoint;
++			bc.SetNumVal(jumpend, exitpoint);
+ 
+ 			bc.PopSourceRef();
+ 		}
+diff --git a/tools/size/interpreter-dll.baseline b/tools/size/interpreter-dll.baseline
+index 6a2e258c..d2a732a5 100644
+--- a/tools/size/interpreter-dll.baseline
++++ b/tools/size/interpreter-dll.baseline
+@@ -3,4 +3,4 @@
+ # 512 bytes larger or smaller than this number; size never fails CI.
+ #
+ # Update the number when the size moves, so the next change is measured from there.
+-501248
++503808

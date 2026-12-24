@@ -18,10 +18,12 @@ Every statement was measured or tested here unless it says otherwise.
    kinds of code exist.
 6. **Finished,** with the stack code gone, the DLL would be about as large as today, and a chunk would keep about 43% of the memory (computed).
 7. What is left is mostly the debugger and the dump format: roughly 1,500 lines, beside the 3,100 that exist.
-8. **There is no cheap half of it.** An array of struct instructions with constants inside gains nothing on the stack VM. One opcode for each
-   combination of operands gains 3% on game programs on Mono, nothing on .NET, for 38 KB.
-9. Two things decide it: a run as IL2CPP code (the script is ready), and whether the project wants to keep two kinds of code for the months between.
-10. Recommendation: run the script. If the game programs stay below about 0.8 there, build it. If not, leave the stack VM as it is: it is near its end.
+8. **There is a cheap step before it, for memory and not for speed:** the stack VM with its code in 32-byte structs without references. A chunk keeps
+   half of the memory, a full garbage collection with 200 large chunks loaded takes a tenth of the time, speed is that of today or a
+   little better, and the DLL grows by 2.5 KB. It is finished and tested: [2026-12-24-struct-code.patch](2026-12-24-struct-code.patch).
+9. Against that step registers still take 0.64 of the time of the game programs on Mono and 0.70 as a NativeAOT program.
+10. Recommendation: take the struct code now. Then run the IL2CPP script: if the game programs stay below about 0.8 there, build the register VM on
+    top of it. A run on ARM64 processors is prepared too (`arm64-bench.yml`) and has not been started.
 
 ## Speed
 
@@ -73,6 +75,46 @@ either runtime:
 | `pcall_err` | 1.06 | 1.03 | The error is made by the stack code's method |
 | `str_len`, `str_byte_char` | 1.04, 1.05 | 0.97, 0.94 | A result of a library function is stored a second time |
 
+## Struct code on the stack VM
+
+The missing control: the same opcodes and the same stack, with only the storage of the code changed. An instruction is 32 bytes: two
+opcodes, five integers, a slot, and an index into an array of constants, field accesses, symbols or names. The source location is an
+integer in an array beside it. Nothing in it is a reference. The compiler writes these structs; there is no object per instruction any more.
+
+| | Today | Struct code | Register VM |
+|---|---:|---:|---:|
+| Game programs, time on Mono (12 rounds) | 1 | 0.96 | 0.62 |
+| The same as a NativeAOT program (14 rounds) | 1 | 0.99 | 0.70 |
+| Numeric loops, time on Mono (8 rounds) | 1 | 1.00 | 0.58 |
+| The same as a NativeAOT program (12 rounds) | 1 | 0.97 | 0.59 |
+| Game programs, x86 instructions, Mono, NativeAOT, .NET 8 | 1 | 0.98, 1.00, 0.99 | 0.67, not counted, 0.66 |
+| `ops.lua`, 147 functions: memory it keeps, .NET 8 | 879 KB | 471 KB | 1,034 KB |
+| The same, Mono | 944 KB | 496 KB | 1,067 KB |
+| Memory per function (that divided by 147), .NET 8 | 6.0 KB | 3.2 KB | 7.0 KB |
+| Full collection with 200 copies loaded, .NET 8 | 125 ms | 13 ms | 152 ms |
+| The same, Mono | 97 ms | 15 ms | 106 ms |
+| `load` of `ops.lua`, .NET 8 | 1,646 µs | 1,645 µs | 1,941 µs |
+| The same, Mono | 3,308 µs | 3,507 µs | 3,844 µs |
+| DLL | 501,248 | 503,808 | 562,688 |
+| MoonSharp's share of a NativeAOT program | 2,905,000 | 2,930,456 | 3,012,792 |
+
+(Best time over the best time of the base. A second process of the base gives 1.00 in each of the four rows, single loops 0.97 to 1.04. The middle of the
+ratios of each round is within 0.02 of these. .NET times were too noisy that hour. The collectors are .NET's without the concurrent mode and Mono's SGen.
+Unity has the Boehm collector, which was not measured; it also has to visit every object.)
+
+**Garbage per operation is the same in all three** for every game program, from 0.2 to 99,390 bytes, except `game_parse`: 2,136 bytes,
+2,008 with registers.
+
+It passes everything that today's VM passes: the unit suite on .NET 8 (1515), as a NativeAOT program (1510), on Mono and in the embedded runner without a
+failure, the corpus in its three modes, 72,000 random programs with the output of today's VM. Dumps of 21 files are the same byte for byte.
+
+What it took to be as fast: the first version ran 4% more instructions than today as a NativeAOT program. Three changes removed them: integer constants
+in the instruction itself, one local variable less in the loop, and a frame that no longer stores the location of its call and the names of its
+locals, which only errors and the debugger ask for. Calls are 3% (Mono) to 13% (NativeAOT) faster for it.
+
+The register VM of this note has the instruction objects of today's VM behind it. On top of struct code it would keep less, about 0.6 MB for
+`ops.lua` (computed), until the stack code goes.
+
 ## Where the gain comes from
 
 October's note guessed: cheaper operands, because an instruction is a struct with integers and constants stand in an array.
@@ -88,7 +130,9 @@ the first one, 1515 of 1515, and was not run with the second):
 
 (Best of 8 rounds on Mono, 4 on .NET 8. The struct array runs 2 to 3% more x86 instructions on Mono and as many as before on .NET.)
 
-So the layout of an instruction is worth nothing. One opcode per combination helps arithmetic only. What is left is what
+(These two kept the instruction objects beside the structs, so they say nothing about memory.)
+
+So the layout of an instruction is worth nothing for speed. One opcode per combination helps arithmetic only. What is left is what
 registers are: every operand has a fixed place, so no instruction asks where its operands are, moves the top of the stack
 or clears a slot, and a value goes from a call, a table or an operation straight to its variable. Doing that on the stack VM
 takes the stack depth at compile time, which is register code by another name.
@@ -198,7 +242,8 @@ Unity's tools was not run. The programs run the same Lua sources as the tables a
 ## Lessons
 
 - **Measure the reason, not only the result.** October's reason (cheap operands) would have led to a struct array on the stack VM. It took an
-  hour to build and gains nothing.
+  hour to build and gains no speed.
+- **Ask what else a change is good for.** The first struct array kept the old objects and looked useless. Without them it halves the memory.
 - **Store numbers in place.** `slot = LuaValue.FromNumber(x)` makes a loop on Mono 1.3 to 1.4 times slower than setting the three fields,
   with fewer instructions. The October prototype lost to today's stack VM on Mono for that reason alone.
 - This machine had slow phases of minutes, 1.8 times slower, also with nothing else running here. A pair of runs in one of them
@@ -214,8 +259,9 @@ Unity's tools was not run. The programs run the same Lua sources as the tables a
 export WORK=/tmp/regvm V=src/DevTools/Research/VmLoops
 git worktree add --detach /tmp/base a14a943 && cp $V/*.sh $V/numeric.lua /tmp/base/$V/ && cp -r $V/aot /tmp/base/$V/
 (cd /tmp/base && AOT=1 $V/build.sh base); AOT=1 $V/build.sh reg
-$V/aba.sh base reg 14 mono game_                                  # or aot, or core
-OPS=$PWD/$V/numeric.lua $V/aba.sh base reg 14 mono                # the seven loops of October
+(cd /tmp/base && git apply $OLDPWD/docs/research/2026-12-24-struct-code.patch && AOT=1 $V/build.sh struct)
+$V/aba.sh base struct,reg 14 mono game_                               # or aot, or core
+OPS=$PWD/$V/numeric.lua $V/aba.sh base struct,reg 14 mono                # the seven loops of October
 $V/count.sh base mono game_ 0.3; $V/count.sh reg mono game_ 0.3   # x86 instructions; numeric.lua with scale 1
 
 # load time and memory: load/ with -p:MoonSharpDll=..., then "load [off] files"
@@ -224,5 +270,8 @@ $V/count.sh base mono game_ 0.3; $V/count.sh reg mono game_ 0.3   # x86 instruct
 ```
 
 Intel Xeon at 2.1 GHz, 4 cores, Linux x64, a virtual machine of its own. .NET SDK 10.0.402 with the 8.0.32 runtime, Mono 6.8, valgrind 3.22.
+
+**ARM64:** `src/DevTools/Research/RegisterVm/arm64-bench.yml` runs the three builds as NativeAOT programs on `ubuntu-24.04-arm` and `macos-15`. It lies
+outside `.github/workflows`, so it does not run, and it has never run. Checked here: its patch applies and its commands work on Linux x64.
 
 **Not run:** Unity, IL2CPP, Unity's Mono, ARM, Windows, macOS, the browser and Java hosts.

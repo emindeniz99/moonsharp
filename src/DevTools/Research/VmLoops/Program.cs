@@ -16,6 +16,9 @@ static class Program
 
 	static readonly bool s_Mono = Type.GetType("Mono.Runtime") != null;
 
+	// CLOCK_THREAD_CPUTIME_ID
+	static readonly int s_ThreadClock = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? 16 : 3;
+
 	static void Main(string[] args)
 	{
 		Script script = new Script(CoreModules.Preset_Complete);
@@ -50,7 +53,7 @@ static class Program
 			((Table)script.Globals["os"])["clock"] = (Func<double>)(() =>
 			{
 				TimeSpec t;
-				clock_gettime(3, out t);
+				clock_gettime(s_ThreadClock, out t);
 				return t.Seconds + t.Nanoseconds * 1e-9;
 			});
 

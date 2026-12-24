@@ -21,7 +21,7 @@ AOT=1 src/DevTools/Research/VmLoops/build.sh new  # also the NativeAOT program (
 
 src/DevTools/Research/VmLoops/ab.sh old new 12 mono                      # all cases, 12 rounds
 src/DevTools/Research/VmLoops/ab.sh old new 12 core method_,field_ 5     # some cases, 5 repetitions
-src/DevTools/Research/VmLoops/aba.sh old new 12 mono game_               # with a second process of the old build
+src/DevTools/Research/VmLoops/aba.sh old new,other 12 mono game_         # several builds, and the old one twice
 src/DevTools/Research/VmLoops/count.sh old mono                          # instructions per operation
 src/DevTools/Research/VmLoops/count.sh old core array_
 python3 src/DevTools/Research/VmLoops/profile.py $WORK/count/old-mono-1234/o.7 $WORK/count/old-mono-1234/map 25 2000

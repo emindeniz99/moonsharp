@@ -9,7 +9,9 @@ namespace MoonSharp.Interpreter
 	/// <summary>
 	/// A class representing a value in a Lua/MoonSharp script.
 	/// </summary>
+#if !MOONSHARP_COMPACT_VALUES
 	[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit)]
+#endif
 	public sealed class DynValue
 	{
 		static int s_RefIDCounter = 0;
@@ -20,12 +22,26 @@ namespace MoonSharp.Interpreter
 		// An integer (Lua 5.5 scripts only) shares the eight bytes of the number and has its own type code,
 		// which Type reports as Number. The fields overlap, as in LuaValue, so that an integer never passes
 		// through a floating-point register.
+#if MOONSHARP_COMPACT_VALUES
+		private object m_Object;
+		private double m_Number;
+		private int m_RefID;
+		private byte m_TypeCode;
+		private bool m_ReadOnly;
+
+		private long m_Integer
+		{
+			get { return BitConverter.DoubleToInt64Bits(m_Number); }
+			set { m_Number = BitConverter.Int64BitsToDouble(value); }
+		}
+#else
 		[System.Runtime.InteropServices.FieldOffset(0)] private object m_Object;
 		[System.Runtime.InteropServices.FieldOffset(8)] private double m_Number;
 		[System.Runtime.InteropServices.FieldOffset(8)] private long m_Integer;
 		[System.Runtime.InteropServices.FieldOffset(16)] private int m_RefID;
 		[System.Runtime.InteropServices.FieldOffset(20)] private byte m_TypeCode;
 		[System.Runtime.InteropServices.FieldOffset(21)] private bool m_ReadOnly;
+#endif
 
 		private DataType m_Type
 		{

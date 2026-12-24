@@ -453,6 +453,55 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(2, r.Tuple[2].Number);
 		}
 
+		// An integer lives in the bits of the value's double. Bits that are a NaN as a double, signaling ones too,
+		// have to come back unchanged from every place a value passes: a runtime that moved them through a
+		// floating-point register which quiets a NaN would change the integer.
+		[Test]
+		public void Lua55_IntegersWithTheBitsOfANaNKeepThem()
+		{
+			Script script = Lua55();
+
+			const string code = @"
+				local x = ...
+				local t = { x, [x] = x }
+				local function id(...) return ... end
+				local viaCoroutine = coroutine.wrap(function(v) local w = coroutine.yield(v) return w end)
+				local a = viaCoroutine(x)
+				local b = viaCoroutine(a)
+				local up = x
+				local function closure() return up end
+				local packed = string.unpack('j', string.pack('j', x))
+				return x, t[1], t[x], id(x), a, b, closure(), packed, x + 0, x | 0, x ~ 0, -(-x), math.tointeger(x),
+					select(2, pcall(error, x)), table.unpack({ x }), tonumber(tostring(x)), load('return ' .. string.format('0x%x', x))(),
+					next({ [x] = true }), math.max(x, x), (x << 1) >> 1 == x & math.maxinteger";
+
+			foreach (long bits in new long[] { 0x7FF0000000000001, 0x7FF4000000000000, 0x7FF8000000000000, 0x7FFFFFFFFFFFFFFF,
+				unchecked((long)0xFFF0000000000001UL), unchecked((long)0xFFF8000000000001UL), unchecked((long)0xFFFFFFFFFFFFFFFFUL) })
+			{
+				DynValue given = DynValue.NewInteger(bits);
+				Assert.AreEqual(bits, given.Integer);
+				Assert.AreEqual(bits, given.Clone().Integer);
+
+				DynValue[] results = script.Call(script.LoadString(code), given).Tuple;
+
+				for (int i = 0; i < results.Length - 1; i++)
+				{
+					Assert.IsTrue(results[i].IsInteger, "result {0} of {1:X}", i, bits);
+					Assert.AreEqual(bits, results[i].Integer, "result {0} of {1:X}", i, bits);
+				}
+
+				Assert.IsTrue(results[results.Length - 1].Boolean);
+				Assert.AreEqual(19, results.Length - 1);
+
+				// From a dump: the constant is written as an integer.
+				string constant = "return " + (bits < 0 ? "-" : "") + "0x" + (bits < 0 ? unchecked((ulong)(-bits)) : (ulong)bits).ToString("x");
+				var dump = new System.IO.MemoryStream();
+				script.Dump(script.LoadString(constant), dump);
+				dump.Position = 0;
+				Assert.AreEqual(bits, script.Call(script.LoadStream(dump)).Integer);
+			}
+		}
+
 		// The memory limit counts what a Lua 5.5 script makes: integers in a table, and the texts of the
 		// functions that only this version has.
 		[Test]

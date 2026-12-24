@@ -4113,7 +4113,11 @@ changes, with these exceptions:
 - `DynValue` has `IsInteger`, `Integer` and `NewInteger(long)`. `IsInteger` is false for every value that a Lua
   5.2 script makes. An integer has `Type == DataType.Number`, and `Number` gives it as a double.
 - The VM's value and `DynValue` place their fields explicitly, so that an integer shares the eight bytes of the
-  double. On a 32-bit runtime a value in a table or on the stack takes 24 bytes, where it took 16.
+  double. On a 32-bit runtime a value in a table or on the stack takes 24 bytes, where it took 16. A build from
+  source with the scripting define `MOONSHARP_COMPACT_VALUES` keeps the 16 bytes: it has no explicit layout and
+  keeps an integer in the bits of the double. Meant for Unity players that include ARMv7; the same build runs on
+  64-bit targets, where a value takes 24 bytes either way. Not for 32-bit x86, whose x87 registers can change
+  such bits. The NuGet package is built without it.
 - `ScriptOptions.WarningHandler` receives the warnings of `warn` in a Lua 5.5 script; when it is null they go to
   `DebugPrint`, each as "Lua warning: " and the message. Warnings are off until the script calls `warn("@on")`.
 

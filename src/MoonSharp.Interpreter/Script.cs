@@ -552,7 +552,7 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Loads a string containing a Lua/MoonSharp script. A dump as text (string.dump's result) is loaded only
 		/// while <see cref="ScriptOptions.BinaryChunks"/> is <see cref="BinaryChunks.Allowed"/>: a text can come
-		/// from a player, and nothing checks the code of a dump.
+		/// from a player, and a host decides whether players may send bytecode.
 		/// </summary>
 		/// <param name="code">The code.</param>
 		/// <param name="globalTable">The global table to bind to this chunk.</param>

@@ -35,11 +35,11 @@ compiler puts it. A dump that does not prove this is refused with the syntax err
 is repaired. A dump that passes runs under the same sandbox table, limits and error kinds as source: eight million
 changed dumps (one million with random bytes, seven million changed by a tool that knows the format) were refused, ran
 or failed as a script fails, with no other exception, no call left on the stacks and no value from outside their
-table ([research/2026-12-24-checked-bytecode.md](research/2026-12-24-checked-bytecode.md)). Three things a dump can
+table ([research/2026-12-24-checked-bytecode.md](research/2026-12-24-checked-bytecode.md)). Two things a dump can
 still do that its source could not: carry names and line numbers that are not those of any file (they show in error
-messages and in the debugger); hold instructions in an order that no source compiles to, such as a jump into a loop,
-which runs as the instructions say; and be of an older format, which is held to the same rules and refused where it
-does not keep them. The check is new: keep `Refused` where scripts need no dumps.
+messages and in the debugger, and nothing runs differently for them); and hold instructions in an order that no source
+compiles to, such as a jump into a loop, which runs as the instructions say. A dump of another version of MoonSharp
+is refused whole. The check is new: keep `Refused` where scripts need no dumps.
 The same module has `dofile`, `loadfile` and `require`, which read through `script.Options.ScriptLoader`: set a
 loader that knows only your scripts.
 

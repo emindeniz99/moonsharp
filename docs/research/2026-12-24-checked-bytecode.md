@@ -19,7 +19,7 @@ What a changed dump can do today, each read in the code and none of them possibl
 | Take values from below its own frame: `Pop`, `Swap`, `Copy`, `StoreLcl` count from the top of the same stack | `:115`, `ExecSwap`, `:118` [C] |
 | Make a reference to any place of the stack. `...` is a value that names a start and a count in the stack (`ValueStack.VarArgs`); `Incr` and `ForLoop` add to the number of whatever is on top without looking at its type | `:1804`, `:625`, `ValueStack.cs:233` [C] |
 | Keep `...` after its function returned, through a closure that names the `...` local as an upvalue (source refuses that) | `ExecClosure`, `:1336` [C] |
-| Leave a sandbox: a symbol of type `DefaultEnv` is the globals of the script, whatever table `load` was given | `Processor_Scope.cs:38` [C] |
+| Leave a sandbox: the index of a local is not checked, so a negative one reads and writes the frame of the caller, its `_ENV` (ten places below) included. One changed byte does it (test `Checked_OneChangedByteDoesNotLeaveTheSandbox`). An earlier version of this row named the symbol type `DefaultEnv`; that was wrong: only the debugger and dynamic expressions read that type, and the instruction loop gains nothing from it | `Processor_InstructionLoop.cs` (`Local`, `StoreLcl`), `Processor_Scope.cs:38` [C] |
 | Jump anywhere in the code of the whole script, into other chunks too: a target is an index into one array | `:256` [C] |
 | Use an upvalue the function does not have, a symbol that is not in the dump, a symbol that is null | `:833`, `Instruction.cs:123`, `ByteCode.cs:195` [C] |
 | Be taken for compiler output by the fusion pass, which recognises a generic `for` by the *name* of a call ("for..in") and `...` by the *name* of a symbol, and then runs its own short form of what the compiler would have written there | `InstructionFusion.cs:286`, `Processor_InstructionLoop.cs:2048`, `:1926` [C] |
@@ -140,8 +140,16 @@ are counted against `64 * length + 4096` steps, and a dump that needs more is re
   ends closes what it opened, as for source. [C]
 - Constants are nil, booleans, numbers, strings and, in Lua 5.5, integers; the one `Table` constant is the
   `Meta` of the main chunk. A chunk without `_ENV` is refused unless it is a function of its own. [C]
-- Old formats (0x151 to 0x158) go through the same rules, with `Incr` allowed as their numeric `for` used it. Every
-  old dump in the unit suite loads. [C]
+- Old formats do not go through the checker: they are not read. There is one format, 0x170, with a byte of
+  flags (source locations, Luau's instructions, Lua 5.5, one more block with its length in front that this
+  version passes over: the place of register code), and every other number is refused with "made by another
+  version of MoonSharp: compile it again". The reading code of 0x151 to 0x158 and the instructions `Incr` and
+  `ExpTuple` are gone. [C]
+- Point 6 is marks, not names. The call of a generic `for` is the instruction `IterCall`, and the `...` of a
+  function has a flag on its symbol (the high bit of the type byte in a dump). The checker's rule about names is
+  gone; what stays is about places: `...` is loaded through a symbol with the flag, the flag stands on locals
+  only, and `IterCall` stands in the instructions of a generic `for`. The rule about names also refused a dump
+  that the compiler writes: `function(..., a)`, which Lua 5.2 mode accepts, where `...` is one value. [C]
 - Three faults outside the checker were found by running changed dumps and are fixed where they are: a symbol
   count and a symbol list length were believed before the bytes were there (`Processor_BinaryDump.cs`,
   `Instruction.cs`), and `VarArgTbl 0` on a value that is no table was a `NullReferenceException`

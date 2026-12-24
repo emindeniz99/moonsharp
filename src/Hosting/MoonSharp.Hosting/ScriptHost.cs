@@ -27,7 +27,8 @@ namespace MoonSharp.Hosting
 		readonly Script m_Script;
 		readonly LuaJson m_Json;
 		readonly InMemoryScriptLoader m_Loader = new InMemoryScriptLoader();
-		readonly Dictionary<string, DynValue> m_FunctionCache = new Dictionary<string, DynValue>();
+		// By module, then by function.
+		readonly Dictionary<string, Dictionary<string, DynValue>> m_FunctionCache = new Dictionary<string, Dictionary<string, DynValue>>();
 		readonly StringBuilder m_Output = new StringBuilder();
 		long m_Deadline;
 		string m_Interruption;
@@ -142,15 +143,7 @@ namespace MoonSharp.Hosting
 			if (loaded != null)
 				loaded.Set(moduleId, DynValue.Nil);
 
-			var stale = new List<string>();
-
-			foreach (string key in m_FunctionCache.Keys)
-				if (key.StartsWith(moduleId + "\n", StringComparison.Ordinal))
-					stale.Add(key);
-
-			foreach (string key in stale)
-				m_FunctionCache.Remove(key);
-
+			m_FunctionCache.Remove(moduleId);
 			return m_Loader.Remove(moduleId);
 		}
 
@@ -212,10 +205,10 @@ namespace MoonSharp.Hosting
 
 		DynValue ResolveFunction(string moduleId, string functionName)
 		{
-			string key = moduleId + "\n" + functionName;
+			Dictionary<string, DynValue> functions;
 			DynValue cached;
 
-			if (m_FunctionCache.TryGetValue(key, out cached))
+			if (m_FunctionCache.TryGetValue(moduleId, out functions) && functions.TryGetValue(functionName ?? "", out cached))
 				return cached;
 
 			if (!m_Loader.Contains(moduleId))
@@ -231,7 +224,10 @@ namespace MoonSharp.Hosting
 					? "module '" + moduleId + "' did not return a function"
 					: "module '" + moduleId + "' has no function '" + functionName + "'");
 
-			m_FunctionCache[key] = function;
+			if (functions == null)
+				m_FunctionCache[moduleId] = functions = new Dictionary<string, DynValue>();
+
+			functions[functionName ?? ""] = function;
 			return function;
 		}
 

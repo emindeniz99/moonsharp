@@ -28,7 +28,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public void SetSourceCode(SourceCode sourceCode) { Sources.Add(sourceCode); }
 			public void SetByteCode(string[] byteCode) { ++ByteCodeCount; }
 			public bool IsPauseRequested() { return false; }
-			public bool SignalRuntimeException(ScriptRuntimeException ex) { return OnError(); }
+			public Action<ScriptRuntimeException> OnException = ex => { };
+			public bool SignalRuntimeException(ScriptRuntimeException ex) { OnException(ex); return OnError(); }
 			public int EndedCount;
 			public void SignalExecutionEnded() { ++EndedCount; }
 			public void Update(WatchType watchType, IEnumerable<WatchItem> items, int stackFrameIndex) { }
@@ -334,6 +335,41 @@ end)(10)", 4);
 				script.LoadString("return 1");
 				Assert.AreEqual(caps == DebuggerCaps.CanDebugSourceCode ? 1 : 0, debugger.Sources.Count - sources);
 				Assert.AreEqual(caps == DebuggerCaps.CanDebugByteCode ? 1 : 0, debugger.ByteCodeCount - byteCodes);
+			}
+		}
+
+		[Test]
+		public void Debugger_SeesAnExceptionOfACSharpFunctionAndTheHostGetsItAsBefore()
+		{
+			foreach (string code in new[]
+			{
+				"local x = 1\nboom()",
+				"local x = 1\nlocal ok = pcall(boom)",
+				"local x = 1\nlocal ok = pcall(function() boom() end)",
+				"table.sort({ 1, 2 },\nfunction() boom() end)", // through two loops of the VM
+				"local co = coroutine.create(\nfunction() boom() end)\ncoroutine.resume(co)",
+				"local t = setmetatable({}, { __index = function() again() end })\nreturn t.x",
+			})
+			{
+				var thrown = new NullReferenceException("nothing there");
+				var seen = new List<ScriptRuntimeException>();
+				bool caught = true;
+				var debugger = new TestDebugger() { OnException = seen.Add };
+				debugger.OnError = () => { caught = debugger.Service.IsErrorCaught(); return true; };
+				Script script = ScriptWith(debugger);
+				script.Globals["boom"] = (Action)(() => { throw thrown; });
+				script.Globals["again"] = (Action)(() => { try { script.DoString("boom()"); } catch (NullReferenceException) { throw; } });
+				debugger.OnStop = () => DebuggerAction.ActionType.Run;
+
+				Assert.AreSame(thrown, Assert.Throws<NullReferenceException>(() => script.DoString(code)), code);
+				Assert.AreEqual(1, seen.Count, "one signal, however many loops it passes: " + code);
+				Assert.AreSame(thrown, seen[0].InnerException);
+				Assert.AreEqual("NullReferenceException: nothing there", seen[0].Message);
+				Assert.IsFalse(caught, "no pcall catches it: " + code);
+				Assert.IsTrue(debugger.Lines.Last() == (code.Contains("again") ? 1 : 2), code + ": " + debugger.Lines.Last());
+
+				// The script goes on as after any other exception.
+				Assert.AreEqual(3, script.DoString("return 1 + 2").Number);
 			}
 		}
 	}

@@ -139,6 +139,7 @@ namespace MoonSharp.Commands.Implementations
 			catch (Exception ex)
 			{
 				Console.WriteLine("Internal error : {0}", ex.Message);
+				Environment.ExitCode = 1;
 			}
 
 			Console.WriteLine();
@@ -152,7 +153,7 @@ namespace MoonSharp.Commands.Implementations
 				Console.Write(prompt);
 				string inp = Console.ReadLine();
 
-				if (inp == "#quit") return null;
+				if (inp == null || inp == "#quit") return null; // null: the end of the input
 
 				if (inp == "")
 					inp = defval;

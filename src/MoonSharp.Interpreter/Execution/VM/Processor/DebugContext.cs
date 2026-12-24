@@ -54,6 +54,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public Processor StepProcessor;
 			public int StepDepth;
 
+			// The last exception of C# code that is not an InterpreterException, and whether the debugger is
+			// being told about it now. No pcall catches such an exception.
+			public Exception ClrException;
+			public bool InClrException;
+
 			ConditionalWeakTable<Processor, FrameTraces> m_Traces = new ConditionalWeakTable<Processor, FrameTraces>();
 			Processor m_TracedProcessor;
 			FrameTraces m_TracedFrames;

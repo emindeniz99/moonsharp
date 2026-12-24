@@ -335,7 +335,7 @@ namespace MoonSharp.Interpreter
 		{
 			DynValue v = AsType(argNum, funcName, DataType.Number, false);
 			double d = v.Number;
-			return (int)d;
+			return Interop.Converters.NumericConversions.TruncateToInt32(d);
 		}
 
 		/// <summary>
@@ -348,7 +348,7 @@ namespace MoonSharp.Interpreter
 		{
 			DynValue v = AsType(argNum, funcName, DataType.Number, false);
 			double d = v.Number;
-			return (long)d;
+			return Interop.Converters.NumericConversions.TruncateToInt64(d);
 		}
 
 

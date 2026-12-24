@@ -26,7 +26,7 @@ dotnet build "$here" -c Release -nologo > "$out/build.log" 2>&1 || { tail -n 50 
 dotnet publish "$here" -c Release -r linux-x64 -p:NativeAot=true -o "$out" -nologo > "$out/publish.log" 2>&1 || { tail -n 50 "$out/publish.log"; exit 1; }
 
 # The runner reads TestMore/ relative to the working directory. Its exit code is the number of
-# failed tests (999 when it crashes).
+# failed tests, at most 100; 1 when no test passed; not 0 when it crashes.
 set +e
 (cd "$here/bin/Release/net8.0" && timeout 600 dotnet DotNetCoreTestRunner.dll /unit) > "$out/jit.log" 2>&1
 jit_status=$?

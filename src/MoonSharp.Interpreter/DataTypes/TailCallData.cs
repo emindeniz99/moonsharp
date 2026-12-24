@@ -27,5 +27,9 @@ namespace MoonSharp.Interpreter
 		/// Gets or sets the error handler to be called before stack unwinding
 		/// </summary>
 		public DynValue ErrorHandlerBeforeUnwind { get; set; }
+		/// <summary>
+		/// Lua makes this call from C (dofile, require), so it counts towards the 200 nested calls that it allows.
+		/// </summary>
+		internal bool CountsAsNativeCall;
 	}
 }

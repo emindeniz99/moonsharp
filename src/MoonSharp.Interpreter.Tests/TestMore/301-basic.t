@@ -259,7 +259,7 @@ is(rawset(t, 'a', 'letter a'), t, "function rawset")
 is(t.a, 'letter a')
 
 error_like(function () t = {}; rawset(t, nil, 42) end,
-           "^[^:]+:%d+: table index is nil",   -- changed this for MoonSharp, but we stay as it is!
+           "^table index is nil",
            "function rawset (table index is nil)")
 
 is(select('#'), 0, "function select")

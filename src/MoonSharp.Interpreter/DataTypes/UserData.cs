@@ -113,11 +113,18 @@ namespace MoonSharp.Interpreter
 				{
 					MethodInfo equals = Framework.Do.GetMethod(t, "Equals", new Type[] { typeof(object) });
 					result = equals != null && equals.DeclaringType == typeof(object);
+					UnloadableTypes.Watch(t);
 					s_ReferenceEqualityTypes[t] = result;
 				}
 
 				return result;
 			}
+		}
+
+		internal static void ForgetReferenceEquality(Func<Type, bool> unloading)
+		{
+			lock (s_ReferenceEqualityTypes)
+				UnloadableTypes.Forget(s_ReferenceEqualityTypes, unloading);
 		}
 
 		static UserData()

@@ -12,6 +12,11 @@ namespace MoonSharp.Interpreter.Serialization
 	{
 		public static DynValue SerializeObjectToDynValue(Script script, object o, DynValue valueForNulls = null, DynValue valueForEmptyEnumerable = null)
 		{
+			return Convert(script, o, valueForNulls, valueForEmptyEnumerable, 1);
+		}
+
+		private static DynValue Convert(Script script, object o, DynValue valueForNulls, DynValue valueForEmptyEnumerable, int depth)
+		{
 			if (o == null)
 				return valueForNulls ?? DynValue.Nil;
 
@@ -23,6 +28,11 @@ namespace MoonSharp.Interpreter.Serialization
 			if (o is Enum)
 				return DynValue.NewNumber(NumericConversions.TypeToDouble(Enum.GetUnderlyingType(o.GetType()), o));
 
+			// An object that leads back to itself, or a property that makes a new one each time, such as
+			// Vector3.normalized, would otherwise recurse until the process dies.
+			if (depth > Execution.VM.Processor.MAX_NATIVE_NESTING || !Execution.VM.Processor.HasStackLeft(depth))
+				throw new ScriptRuntimeException("object nesting exceeds {0} levels", Execution.VM.Processor.MAX_NATIVE_NESTING);
+
 			Table t = new Table(script);
 
 			System.Collections.IEnumerable ienum = o as System.Collections.IEnumerable;
@@ -31,7 +41,7 @@ namespace MoonSharp.Interpreter.Serialization
 			{
 				foreach (object obj in ienum)
 				{
-					t.Append(SerializeObjectToDynValue(script, obj, valueForNulls, valueForEmptyEnumerable));
+					t.Append(Convert(script, obj, valueForNulls, valueForEmptyEnumerable, depth + 1));
 				}
 
 				if (valueForEmptyEnumerable != null && t.Length == 0)
@@ -46,10 +56,14 @@ namespace MoonSharp.Interpreter.Serialization
 				foreach (PropertyInfo pi in Framework.Do.GetProperties(type))
 				{
 					var getter = Framework.Do.GetGetMethod(pi);
+
+					if (getter == null || getter.GetParameters().Length > 0)
+						continue; // write-only, or an indexer
+
 					var isStatic = getter.IsStatic;
 					var obj = getter.Invoke(isStatic ? null : o, null); // convoluted workaround for --full-aot Mono execution
 
-					t.Set(pi.Name, SerializeObjectToDynValue(script, obj, valueForNulls, valueForEmptyEnumerable));
+					t.Set(pi.Name, Convert(script, obj, valueForNulls, valueForEmptyEnumerable, depth + 1));
 				}
 			}
 

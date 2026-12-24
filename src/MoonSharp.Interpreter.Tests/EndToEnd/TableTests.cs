@@ -608,6 +608,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				Assert.Throws<ScriptRuntimeException>(() => new Table(s).Set(k, foreign), k + " from the host");
 			}
+
+			// The key itself can be the other script's, too.
+			Script own = new Script();
+			own.Globals["foreign"] = DynValue.NewCallback((ctx, args) => foreign);
+			Assert.Throws<ScriptRuntimeException>(() => own.DoString("t = {} t[foreign()] = 1"));
+			Assert.Throws<ScriptRuntimeException>(() => own.DoString("t = { [foreign()] = 1 }"));
+			Assert.Throws<ScriptRuntimeException>(() => own.DoString("rawset({}, foreign(), 1)"));
 		}
 	}
 }

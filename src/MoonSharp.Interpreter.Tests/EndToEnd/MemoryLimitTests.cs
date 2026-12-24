@@ -313,6 +313,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertAbout(MegaString, "held = dynamic.prepare('1') debug.setuservalue(held, { " + big + " })");
 			AssertAbout(MegaString, "local s = " + big + " held = function() return s end");
 			AssertAbout(MegaString, "debug.setmetatable(1, { " + big + " })");
+			AssertAbout(MegaString, "held = setmetatable({}, { " + big + " })");
 			AssertAbout(MegaString, "debug.getregistry().held = " + big);
 			AssertAbout(MegaString, "held = coroutine.create(function() local s = " + big + " coroutine.yield() return s end) coroutine.resume(held)");
 			// the 1,001 arguments of the yield, on the stack and in the buffer the coroutine keeps, and 10 KB for the rest
@@ -326,7 +327,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.Globals["measure"] = (Func<double>)(() => s.MeasureMemory());
 			double before = s.MeasureMemory();
 			DynValue co = s.CreateCoroutine(s.LoadString(code));
-			double measured = co.Coroutine.Resume().Number - before;
+			double measured = co.Coroutine.Resume().ToScalar().Number - before;
 			Assert.IsTrue(Math.Abs(measured - expected) <= 0.05 * expected, code + ": " + measured + " bytes, expected about " + expected);
 		}
 
@@ -335,6 +336,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// Only the host refers to the running coroutine.
 			AssertMeasuredInside(2000000, "local s = ('x'):rep(1000000) return measure()");
+			// upvalues of the functions that run
+			AssertMeasuredInside(2000000, "return (function(s) return function() return measure(), #s end end)(('x'):rep(1000000))()");
+			AssertMeasuredInside(2000000, "local f = (function(s) return function() local m = measure() return m, #s end end)(('x'):rep(1000000)) return f()");
 			// the state of a loop, and a result that waits for the next argument
 			AssertMeasuredInside(2000000, "for k, v in next, { [('x'):rep(1000000)] = 1 } do k = nil return measure() end");
 			AssertMeasuredInside(2000000, "local function two() return ('x'):rep(1000000), 1 end local function second(a, b) return b end return second(two(), measure())");

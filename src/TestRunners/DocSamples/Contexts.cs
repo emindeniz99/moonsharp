@@ -15,6 +15,7 @@ namespace DocSamples
 		public string Skip; // the reason why it is not run
 		public bool Luau; // Lua: ScriptOptions.LuauFeatures
 		public bool Unchecked; // Lua: the comments do not name what it prints
+		public string Port; // C#: a port that the sample opens; another program may have it, so 0 stands for it here
 		public Dictionary<string, string> Files = new Dictionary<string, string>();
 	}
 
@@ -235,7 +236,7 @@ namespace DocSamples
 			["MIGRATING.md lua 15"] = new Context { Unchecked = true },
 			["MIGRATING.md lua 16"] = new Context { Before = "local f = io.open('x.txt') ", Files = { ["x.txt"] = "x\n" }, Unchecked = true },
 			["MIGRATING.md lua 17"] = new Context { Before = "t = {} ", Unchecked = true },
-			["debugging.md csharp 1"] = new Context { Files = { ["scripts/main.lua"] = "print('ran')" }, Output = "ran" },
+			["debugging.md csharp 1"] = new Context { Port = "41912", Files = { ["scripts/main.lua"] = "print('ran')" }, Output = "ran" },
 			// One Lua file for both C# samples; the second needs xlua-ng, whose doc_samples.py compiles and runs it.
 			["choosing.md lua 1"] = new Context
 			{

@@ -31,6 +31,19 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			return t.Type == DataType.Table ? t : args.AsType(index, function, DataType.Table, false);
 		}
 
+		// The first argument when it is a table without a metatable, read without a DynValue for it.
+		static Table PlainTable(CallbackArguments args)
+		{
+			Table t = args.TableAt(0);
+			return t != null && t.MetaTable == null ? t : null;
+		}
+
+		// Whether a position is an integer from 1 to last.
+		static bool InRange(LuaValue position, long last)
+		{
+			return position.Type == LuaValue.IntegerType && position.Integer >= 1 && position.Integer <= last;
+		}
+
 		// #t as the library asks for it (luaL_len): what __len gives has to be an integer.
 		static long Length(ScriptExecutionContext executionContext, DynValue t)
 		{
@@ -237,6 +250,12 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue insert(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			Table plain = PlainTable(args);
+
+			// The usual calls first: nothing to check that Lua 5.2's function does not check.
+			if (plain != null && (args.Count == 2 || (args.Count == 3 && InRange(args.GetLuaValue(1), plain.Length + 1))))
+				return TableModule.insert(executionContext, args);
+
 			DynValue t = Checked(args, 0, "insert");
 			long end = Length(executionContext, t) + 1;
 			long position = end;
@@ -273,6 +292,11 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue remove(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			Table plain = PlainTable(args);
+
+			if (plain != null && args.Count == 1 && plain.Length >= 1)
+				return TableModule.remove(executionContext, args);
+
 			DynValue t = Checked(args, 0, "remove");
 			long size = Length(executionContext, t);
 			long position = Optional(args, 1, "remove", size);
@@ -300,6 +324,9 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue unpack(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			if (args.Count == 1 && PlainTable(args) != null)
+				return TableModule.unpack(executionContext, args);
+
 			DynValue t = args[0];
 			bool plain = t.Type == DataType.Table && t.Table.MetaTable == null;
 			// Lua asks for the length before it reads the range, also when the range has an end.

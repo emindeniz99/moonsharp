@@ -247,7 +247,8 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				char c = code[cursor];
 
-				if (c == '\n')
+				// as in CursorNext
+				if (c == '\n' || (c == '\r' && !(cursor + 1 < code.Length && code[cursor + 1] == '\n')))
 				{
 					m_Col = 0;
 					m_Line += 1;

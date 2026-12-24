@@ -704,6 +704,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// Lines are counted the same way: Lua says "c:3: x".
 			ScriptRuntimeException error = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local a = 1\rlocal b = 2\rerror('x')", null, "c"));
 			StringAssert.StartsWith("c:(3,", error.DecoratedMessage);
+			error = Assert.Throws<ScriptRuntimeException>(() => script.DoString(" \r\r\n--a\r\r--b\r\n\terror('x')", null, "c"));
+			StringAssert.StartsWith("c:(6,", error.DecoratedMessage);
 
 			Assert.Throws<SyntaxErrorException>(() => script.LoadString("return 'a\rb'"));
 		}

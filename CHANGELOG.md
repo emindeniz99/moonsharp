@@ -85,7 +85,7 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   shipped in the Unity and the NuGet package ([docs/source-generator.md](docs/source-generator.md)).
 - The Unity package imports `.lua` files as `TextAsset`s, so scripts need no `.txt`
   extension. `MOONSHARP_NO_LUA_IMPORTER` turns it off, for projects with another
-  importer for `.lua` ([README.md](README.md#lua-files-as-assets)). Not run in a Unity
+  importer for `.lua` ([docs/unity-setup.md](docs/unity-setup.md#lua-files-as-assets)). Not run in a Unity
   editor yet, only against a stub of Unity's API.
 - The source generator gives one warning (MSUD003) for a type of another assembly, such as `Vector3`, whose members it cannot
   all bind, in place of one for each member (MSUD001) with advice that only the author of the type can follow.

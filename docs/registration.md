@@ -1,5 +1,7 @@
 # Registering only the types scripts may use
 
+How a script uses a type once it is registered: [csharp-types.md](csharp-types.md).
+
 Mobile hosts expose only the C# types they choose (roadmap decision): a
 script downloaded at run time must not reach other native APIs. This page
 says what MoonSharp guarantees today, how a host locks registration to one

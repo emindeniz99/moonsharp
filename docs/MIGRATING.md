@@ -2723,7 +2723,7 @@ files" instead of ".txt files".
 
 **After:** `org.moonsharp.moonsharp` has an editor assembly, `MoonSharp.UnityImporter`,
 that imports every `.lua` file of the project and its packages as a `TextAsset`
-([README](../README.md#lua-files-as-assets)). Nothing of it is in a player build. What
+([unity-setup.md](unity-setup.md#lua-files-as-assets)). Nothing of it is in a player build. What
 to expect in a project that already has `.lua` files, from Unity's documentation and
 source, not from a run in an editor:
 

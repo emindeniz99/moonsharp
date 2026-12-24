@@ -57,6 +57,7 @@ Console.WriteLine(hp.ToObject().GetType().Name + " " + b + " " + c);
 | A level made from a stored seed is another level: after `math.randomseed(42)`, `math.random(1, 100)` gave 67, 15, 13 and gives 50, 76, 86 | games that keep a seed and not its result | none: make the levels again, or keep what the seed made |
 | `5 % -3` is -1, it was -4; `os.time{year = 2020, month = 1, day = 1, hour = 0}` reads local time, it read UTC; `("hello"):sub()` is an error | scripts that use these | as in Lua 5.2 |
 | `#{1, 2, nil, 4}` is 4, it was 2 | scripts that list a nil and count on the stop | as in Lua 5.2; do not put nil into a list |
+| `')' expected near ','` when a file is loaded | scripts with `function(..., a)`, a parameter after `...` | `...` was one argument there: `function(x, a)`, or `function(a, ...)` if the others were meant |
 | Code that looks into the text of an error finds another text | scripts and hosts that match messages | below |
 | `pcall(error, {code = 7})` gives the table; it gave `bad argument #1 to 'error' (string expected, got table)` | scripts with their own error objects | read `e.code` |
 | A script takes another way after `pcall` | scripts that tried what 2.0.0 refused: a Lua function for an `Action` or `Func` of C#, `hero.Hurt.add(f)` on an `event Action<int>`, `for item in hero:Items()` on an `IEnumerable<string>`, `string.format("%s", nil)` | these work now |

@@ -156,7 +156,7 @@ metamethods	__mode weak keys	OK	1	false
 metamethods	__mode weak values	OK	1	false
 strings	upper lower	OK	2	"ABC\200XYZ" "abc\232xyz"
 syntax	return with semicolons	OK	1	function
-syntax	two varargs	OK	1	function
+syntax	two varargs	OK	2	nil "=(load):(1,14-15): ')' expected near ','"
 syntax	unicode escape	OK	1	function
 syntax	identifier with high byte	OK	1	function
 syntax	shebang in load	OK	1	function

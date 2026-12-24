@@ -170,8 +170,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 				if (t.Type == TokenType.Comma)
 				{
-					// The fork's Lua 5.2 lets parameters follow '...'; Lua 5.5 mode does not.
-					if (m_HasVarArgs && lcontext.Script.Lua55)
+					if (m_HasVarArgs)
 						throw new SyntaxErrorException(t, "')' expected near ','");
 
 					lcontext.Lexer.Next();

@@ -30,7 +30,7 @@ break outside loop	OK	2	nil "=(load):(1,0-5): <break> at line 1 not inside a loo
 return not last	OK	2	nil "=(load):(1,9-14): <eof> expected near 'print'"
 return with semicolons	OK	1	function
 vararg outside vararg function	OK	2	nil "=(load):(1,20-23): cannot use '...' outside a vararg function near '...'"
-two varargs	OK	1	function
+two varargs	OK	2	nil "=(load):(1,14-15): ')' expected near ','"
 long string levels	OK	1	"a]]b]=]c"
 long string leading newline	OK	1	"x"
 long string CRLF	OK	1	"x\10y"

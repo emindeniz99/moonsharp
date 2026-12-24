@@ -368,7 +368,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Interrupt_AHandlerThatCallsLuaKeepsTheResultsOfACall()
 		{
-			foreach (string call in new[] { "(select(2, ...))", "(f(...))", "second(pcall(g, ...))", "(select(2, pcall(h, ...)))", "p(...)" })
+			foreach (string call in new[] { "(select(2, ...))", "(table.unpack(values))", "(f(...))", "second(pcall(g, ...))", "(select(2, pcall(h, ...)))", "p(...)" })
 			foreach (long limit in new[] { 0L, 16L << 20 })
 			{
 				Script s = new Script();
@@ -397,11 +397,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					local function p(...) global = pcall(g, ...) return global == true and 7 end
 					local function count(...)
 						local wrong = 0
-						for i = 1, 20000 do if " + call + @" ~= 7 then wrong = wrong + 1 end end
+						for i = 1, 40000 do if " + call + @" ~= 7 then wrong = wrong + 1 end end
 						return wrong
 					end
-					local t = {} for i = 1, 200 do t[i] = 7 end
-					return count(table.unpack(t))");
+					values = {} for i = 1, 200 do values[i] = 7 end
+					return count(table.unpack(values))");
 				Assert.AreEqual(0, wrong.Number, call);
 				Assert.Greater(depth, 1000);
 			}

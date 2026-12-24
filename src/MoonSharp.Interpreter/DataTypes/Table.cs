@@ -1826,6 +1826,36 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="InitNextArrayKeys"/> for the last positional values of a constructor, <paramref name="count"/> of
+		/// them from <paramref name="first"/> on.
+		/// </summary>
+		internal void InitLastArrayKeys(LuaValue[] values, int first, int count)
+		{
+			ReserveArray(count);
+			int k = 0;
+
+			// Into a table without any: {...}.
+			if (m_InitArray == 0 && m_Entries == null && m_Prefix == 0 && count > 0 && values[first].Type != DataType.Nil
+				&& (m_Array != null || TryGrowArrayFor(1)) && m_Array.Length >= count)
+			{
+				LuaValue[] array = m_Array;
+
+				for (; k < count && values[first + k].Type != DataType.Nil && values[first + k].IsSingle; k++)
+				{
+					if (values[first + k].Object != null)
+						CheckOwnership(ref values[first + k]);
+
+					array[k] = values[first + k];
+				}
+
+				m_InitArray = m_Prefix = m_Length = k;
+			}
+
+			for (; k < count; k++)
+				InitNextArrayKeys(values[first + k], true);
+		}
+
+		/// <summary>
 		/// Ends the positional values of a constructor. When one of them is nil, the length is the one Lua 5.2
 		/// gives (luaH_getn on an array of that size): all of them if the last one has a value, else a border
 		/// found by binary search. So #{f()} counts the values of an f that returns nil and a message.

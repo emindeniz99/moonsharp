@@ -315,6 +315,38 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return true;
 		}
 
+		/// <summary>
+		/// select(n, ...) with a number or '#' and the '...' of the running function, the top two values: the result is a
+		/// part of '...', where it is. False with nothing changed for any other function, and for what the library
+		/// reports or gives no value for.
+		/// </summary>
+		private bool SelectVarArgs()
+		{
+			if (((CallbackFunction)m_ValueStack.Peek(2).Object).BuiltinId != BuiltinSelect)
+				return false;
+
+			ref LuaValue selector = ref m_ValueStack.Peek(1);
+			double packed = m_ValueStack.Peek().Number;
+			int count = ValueStack.VarArgsCount(packed);
+
+			if (selector.Type == DataType.String && (string)selector.Object == "#")
+				return FastResult(2, LuaValue.FromNumber(count));
+
+			if (selector.Type != DataType.Number)
+				return false;
+
+			int n = Interop.Converters.NumericConversions.TruncateToInt32(selector.Number);
+
+			if (n < 0)
+				n += count + 1;
+
+			if (n < 1 || n > count)
+				return false;
+
+			int first = ValueStack.VarArgsStart(packed) + n - 1;
+			return FastResult(2, n == count ? m_ValueStack[first] : m_ValueStack.VarArgs(first, count - n + 1));
+		}
+
 		private bool FastResult(int argc, LuaValue result)
 		{
 			m_ValueStack.RemoveLast(argc);

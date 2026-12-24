@@ -2149,7 +2149,8 @@ line of each operator, call and index then.
 
 Where the option still differs from Lua: a comparison has the line of its
 operator, and the range or the iterator of a `for` the line of `for`, where Lua
-names the last line it had read. A `goto` without its label and a `break` outside a
+names the last line it had read. An index at the end of a line (`t.x` before `or`, `,` or `)` on the next) has the line
+of the index, where Lua names that of the next token. A `goto` without its label and a `break` outside a
 loop have their own line, where Lua names the end of the block. Names are not cut
 to 60 characters.
 

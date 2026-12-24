@@ -13,7 +13,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	public class InteropAllocationTests
 	{
 		public class Item { public int A = 1; }
-		public struct Point { public float X, Y, Z; }
+		public struct Point
+		{
+			public float X, Y, Z;
+			public static Point operator +(Point a, Point b) { a.X += b.X; return a; }
+		}
 		public enum Color { Red, Green }
 
 		public class Host
@@ -73,6 +77,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			new object[] { "x = g[1, 2]", 128, 128 },
 			new object[] { "x = l[1]", 48, 48 },
 			new object[] { "x = a[1]", 56, 56 },
+			new object[] { "x = #l", 24, 24 },
+			new object[] { "x = p + p", 88, 88 },
+			new object[] { "x = c == d", 0, 0 },
 			new object[] { "x = o.Nothing", 0, 0 },
 			new object[] { "o.PropInt = i", 24, 24 },
 			new object[] { "o[1] = 'a'", 64, 64 },
@@ -114,6 +121,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Script script = new Script();
 				script.Globals["o"] = new Host();
 				script.Globals["c"] = new Item();
+				script.Globals["d"] = new Item();
 				script.Globals["p"] = new Point();
 				script.Globals["t"] = new Table(script);
 				script.Globals["g"] = new Grid();
@@ -123,7 +131,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				foreach (object[] row in s_Rows)
 				{
 					Action<long> loop = AllocationBudgetTests.LuaLoop(script,
-						"local o, c, p, t, g, l, a = o, c, p, t, g, l, a\nreturn function(n) local x for i = 1000, n + 999 do " + row[0] + " end return x end");
+						"local o, c, d, p, t, g, l, a = o, c, d, p, t, g, l, a\nreturn function(n) local x for i = 1000, n + 999 do " + row[0] + " end return x end");
 					AllocationBudgetTests.AssertBudget(mode + " " + row[0], loop, 1000, (int)row[column]);
 				}
 			}

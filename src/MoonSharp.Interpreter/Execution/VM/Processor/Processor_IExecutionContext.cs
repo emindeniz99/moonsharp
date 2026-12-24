@@ -59,6 +59,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return true;
 		}
 
+		/// <summary>
+		/// The metamethod of a userdata. With a <paramref name="bit"/> the caller calls it at once on the operands,
+		/// so it need not be bound to the object.
+		/// </summary>
+		private DynValue UserDataMetamethod(UserData ud, string eventName, int bit)
+		{
+			var dispatching = bit != 0 ? ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor : null;
+			return dispatching != null ? dispatching.OperandMetamethod(m_Script, ud.Object, eventName) : ud.Descriptor.MetaIndex(m_Script, ud.Object, eventName);
+		}
+
 		internal bool GetBinaryMetamethod(LuaValue op1, LuaValue op2, string eventName, int bit, out LuaValue meta)
 		{
 			var op1_MetaTable = GetMetatable(op1);
@@ -71,8 +81,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (op1.Type == DataType.UserData)
 			{
-				UserData ud = (UserData)op1.Object;
-				DynValue m = ud.Descriptor.MetaIndex(this.m_Script, ud.Object, eventName);
+				DynValue m = UserDataMetamethod((UserData)op1.Object, eventName, bit);
 
 				if (m != null)
 				{
@@ -83,8 +92,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (op2.Type == DataType.UserData)
 			{
-				UserData ud = (UserData)op2.Object;
-				DynValue m = ud.Descriptor.MetaIndex(this.m_Script, ud.Object, eventName);
+				DynValue m = UserDataMetamethod((UserData)op2.Object, eventName, bit);
 
 				if (m != null)
 				{

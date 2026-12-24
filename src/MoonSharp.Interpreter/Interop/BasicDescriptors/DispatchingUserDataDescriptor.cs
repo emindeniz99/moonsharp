@@ -30,8 +30,8 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		// Whether a subclass overrides neither the get (PLAIN_INDEX) nor the set (PLAIN_SET_INDEX) side of
 		// the name lookup, so the lookups below may be memoized without bypassing an override, nor the way
 		// an indexer is called (PLAIN_INDEXER). Found on first use: descriptors are also built only to be
-		// discarded by a repeated registration.
-		private const int PLAIN_KNOWN = 1, PLAIN_INDEX = 2, PLAIN_SET_INDEX = 4, PLAIN_INDEXER = 8;
+		// discarded by a repeated registration. PLAIN_META: MetaIndex.
+		private const int PLAIN_KNOWN = 1, PLAIN_INDEX = 2, PLAIN_SET_INDEX = 4, PLAIN_INDEXER = 8, PLAIN_META = 16;
 		private int m_Plain;
 
 		// Fuzzy lookups: requested name -> member name it resolves to, or null for no match.
@@ -104,6 +104,9 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 				if (IsDeclaredHere("Index", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(bool))
 					&& IsDeclaredHere("ExecuteIndexer", BindingFlags.NonPublic, typeof(IMemberDescriptor), typeof(Script), typeof(object), typeof(DynValue), typeof(DynValue)))
 					plain |= PLAIN_INDEXER;
+
+				if (IsDeclaredHere("MetaIndex", BindingFlags.Public, typeof(Script), typeof(object), typeof(string)))
+					plain |= PLAIN_META;
 
 				m_Plain = plain;
 			}
@@ -776,17 +779,12 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			switch (metaname)
 			{
 				case "__add":
-					return DispatchMetaOnMethod(script, obj, "op_Addition");
 				case "__sub":
-					return DispatchMetaOnMethod(script, obj, "op_Subtraction");
 				case "__mul":
-					return DispatchMetaOnMethod(script, obj, "op_Multiply");
 				case "__div":
-					return DispatchMetaOnMethod(script, obj, "op_Division");
 				case "__mod":
-					return DispatchMetaOnMethod(script, obj, "op_Modulus");
 				case "__unm":
-					return DispatchMetaOnMethod(script, obj, "op_UnaryNegation");
+					return DispatchMetaOnMethod(script, obj, OperatorMethod(metaname));
 				case "__eq":
 					return MultiDispatchEqual(script, obj);
 				case "__lt":
@@ -806,14 +804,135 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			}
 		}
 
+		private static string OperatorMethod(string metaname)
+		{
+			switch (metaname)
+			{
+				case "__add": return "op_Addition";
+				case "__sub": return "op_Subtraction";
+				case "__mul": return "op_Multiply";
+				case "__div": return "op_Division";
+				case "__mod": return "op_Modulus";
+				case "__unm": return "op_UnaryNegation";
+				default: return null;
+			}
+		}
+
+		// Per metamethod, the callback of OperandMetamethod, for one version of the member lists. Replaced, never
+		// changed in place, so a reader on another thread sees a whole table.
+		private sealed class OperandCallbacks
+		{
+			public int Version;
+			public Dictionary<string, DynValue> ByName;
+		}
+
+		private OperandCallbacks m_OperandCallbacks;
+
+		/// <summary>
+		/// <see cref="MetaIndex"/> for the VM, which calls the result at once on the operands: one callback serves
+		/// every object of this type, because it finds the object among the operands.
+		/// </summary>
+		internal DynValue OperandMetamethod(Script script, object obj, string metaname)
+		{
+			if (obj == null || !IsPlain(PLAIN_META))
+				return MetaIndex(script, obj, metaname);
+
+			OperandCallbacks known = m_OperandCallbacks;
+			DynValue callback;
+
+			if (known == null || known.Version != m_MembersVersion || !known.ByName.TryGetValue(metaname, out callback))
+				callback = AddOperandCallback(metaname);
+
+			if ((metaname == "__lt" || metaname == "__le") && !(obj is IComparable) && !m_MetaMembers.ContainsKey(metaname))
+				return null;
+
+			return callback ?? MetaIndex(script, obj, metaname);
+		}
+
+		private DynValue AddOperandCallback(string metaname)
+		{
+			int version = m_MembersVersion;
+			OperandCallbacks known = m_OperandCallbacks;
+			DynValue callback = NewOperandCallback(metaname);
+			var byName = known != null && known.Version == version ? new Dictionary<string, DynValue>(known.ByName) : new Dictionary<string, DynValue>();
+			byName[metaname] = callback;
+			m_OperandCallbacks = new OperandCallbacks { Version = version, ByName = byName };
+			return callback;
+		}
+
+		// Null for what only MetaIndex answers.
+		private DynValue NewOperandCallback(string metaname)
+		{
+			IMemberDescriptor desc = m_MetaMembers.GetOrDefault(metaname);
+
+			if (desc == null)
+			{
+				switch (metaname)
+				{
+					case "__eq":
+						return ForEveryObject((context, args) => context.Return(LuaValue.FromBoolean(CheckEquality(OperandObject(args), Operand(args, 0), Operand(args, 1)))));
+					case "__lt":
+						return ForEveryObject((context, args) => context.Return(LuaValue.FromBoolean(PerformComparison(OperandObject(args, true), args) < 0)));
+					case "__le":
+						return ForEveryObject((context, args) => context.Return(LuaValue.FromBoolean(PerformComparison(OperandObject(args, true), args) <= 0)));
+					case "__len":
+						return FindLength() == null ? null : ForEveryObject((context, args) => ReadLength(context, args.UserDataAt(0).Object));
+				}
+
+				string name = OperatorMethod(metaname);
+				desc = name != null ? m_Members.GetOrDefault(name) : null;
+			}
+
+			OverloadedMethodMemberDescriptor method = AsMethod(desc);
+
+			return method == null ? null : ForEveryObject(
+				(context, args) => method.PerformOverloadedCall(context.GetScript(), OperandObject(args), context, args), method.Name);
+		}
+
+		private static DynValue ForEveryObject(Func<ScriptExecutionContext, CallbackArguments, DynValue> callback, string name = null)
+		{
+			return DynValue.NewCallback(new CallbackFunction(callback, name)
+				{ UsesArgumentsOnlyDuringCall = true, ReusesContext = true, ServesEveryObject = true }).AsReadOnly();
+		}
+
+		// The object whose metamethod the VM calls: the first operand that this descriptor describes.
+		private object OperandObject(CallbackArguments args, bool comparable = false)
+		{
+			UserData first = args.UserDataAt(0);
+
+			if (first != null && first.Descriptor == this && (comparable ? first.Object is IComparable : first.Object != null))
+				return first.Object;
+
+			return args.UserDataAt(1).Object;
+		}
+
+		// DynValue.ToObject of an operand, without a DynValue for the usual one.
+		private static object Operand(CallbackArguments args, int index)
+		{
+			UserData ud = args.UserDataAt(index);
+
+			return ud != null && ud.Object != null && Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(DataType.UserData, typeof(object)) == null
+				? ud.Object
+				: args[index].ToObject();
+		}
+
+		private DynValue ReadLength(ScriptExecutionContext context, object obj)
+		{
+			IMemberDescriptor desc = FindLength();
+			IValueMemberDescriptor value = desc as IValueMemberDescriptor;
+			LuaValue length;
+
+			return value != null && value.TryGetLuaValue(context.GetScript(), obj, out length) ? context.Return(length) : desc.GetValue(context.GetScript(), obj);
+		}
+
 		#region MetaMethodsDispatching
 
 
 		private int PerformComparison(object obj, CallbackArguments args)
 		{
 			IComparable comp = (IComparable)obj;
-			object p1 = args[0].ToObject();
-			object p2 = args[1].ToObject();
+			object p1 = Operand(args, 0);
+			object p2 = Operand(args, 1);
 
 			if (comp != null)
 			{
@@ -865,11 +984,17 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		{
 			if (obj == null) return null;
 
+			IMemberDescriptor length = FindLength();
+			return length != null ? length.GetGetterCallbackAsDynValue(script, obj) : null;
+		}
+
+		private IMemberDescriptor FindLength()
+		{
 			var lenprop = m_Members.GetOrDefault("Length");
-			if (lenprop != null && lenprop.CanRead() && !lenprop.CanExecute()) return lenprop.GetGetterCallbackAsDynValue(script, obj);
+			if (lenprop != null && lenprop.CanRead() && !lenprop.CanExecute()) return lenprop;
 
 			var countprop = m_Members.GetOrDefault("Count");
-			if (countprop != null && countprop.CanRead() && !countprop.CanExecute()) return countprop.GetGetterCallbackAsDynValue(script, obj);
+			if (countprop != null && countprop.CanRead() && !countprop.CanExecute()) return countprop;
 
 			return null;
 		}

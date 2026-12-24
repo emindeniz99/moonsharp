@@ -2678,3 +2678,8 @@ because -int.MinValue is int.MinValue. `IComparable` promises only the sign, and
 
 `DynValue.FromObject` and `CallbackFunction.FromDelegate` of a combined delegate (`a += b`) called only the last
 target on .NET and failed on Mono. A script call runs every target now, and gets the result of the last one, as in C#.
+
+## `Closure.GetDelegate<T>` takes the first result
+
+When the Lua function returned several values, the delegate threw "cannot convert a tuple to a clr type ...". It
+converts the first one, as the typed calls do. With `DynValue` or `object` as `T` it still gives all of them.

@@ -550,6 +550,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				converters.Clear();
 			}
 		}
+
+		[Test]
+		public void InteropModes_ATypedDelegateTakesTheFirstResult()
+		{
+			Closure f = new Script().DoString("return function(a) return a, 'second' end").Function;
+			Assert.AreEqual(3, f.GetDelegate<int>()(3));
+			Assert.AreEqual(DataType.Tuple, f.GetDelegate<DynValue>()(3).Type);
+			Assert.AreEqual(2, ((DynValue[])f.GetDelegate<object>()(3)).Length);
+		}
 	}
 
 	public static class InteropModesOverloadsExtensions

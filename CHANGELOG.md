@@ -224,6 +224,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `NotSupportedException`.
 - Comparisons work with a `CompareTo` that returns `int.MinValue`.
 - A script call of a delegate with several targets runs them all.
+- `Closure.GetDelegate<T>` converts the first of several results.
 
 ### Removed
 

@@ -4291,7 +4291,7 @@ after `in`, `__pairs`, `__ipairs`, `__iterator`, `__call`, Luau's `for k, v in t
 line kept 8 KB more each time.
 
 **After:** the functions of a chunk hold it, and so do the calls and coroutines that run them. When none is left, the collector frees the code, the
-positions and the text. The `Script` keeps the name of each chunk, about 85 bytes with it, so that an error raised earlier still says where. While a
+positions and the text. The chunk that ran last stays until the `Script` runs or loads another one. The `Script` keeps the name of each chunk, about 85 bytes with it, so that an error raised earlier still says where. While a
 debugger is attached the `Script` holds every chunk that there is, because the breakpoints are in its text.
 
 What a host can see:

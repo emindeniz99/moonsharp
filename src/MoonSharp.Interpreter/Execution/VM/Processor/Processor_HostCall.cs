@@ -85,7 +85,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					m_CanYield = canYield;
 
-					if (m_RunningChunk != running)
+					if (executionStackBase > 0 && m_RunningChunk != running)
 						m_RunningChunk = running;
 
 					if (stopwatch != null)

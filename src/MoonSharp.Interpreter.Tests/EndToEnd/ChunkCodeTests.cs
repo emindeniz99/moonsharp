@@ -49,6 +49,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			Script s = new Script(CoreModules.Preset_Complete);
 			OnAnotherThread(() => run(s));
+			s.MeasureMemory(); // forgets the chunk that ran last
 			Assert.IsTrue(IsFreed(Named(s, "x")), what);
 			Assert.AreEqual(3, s.DoString("return 1 + 2").Number);
 		}
@@ -94,6 +95,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.DetachDebugger();
 				s.DoString("return 1"); // detaching leaves the texts to the next load: it can come from another thread
 			});
+		}
+
+		// The Script knows the chunk that ran last, until it runs or loads another one.
+		[Test]
+		public void Chunk_OnlyTheLastOneStaysUntilTheNextRunsOrLoads()
+		{
+			foreach (string next in new[] { "call", "typed call", "load" })
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				DynValue other = s.DoString("return function() return 1 end", null, "other");
+				OnAnotherThread(() => s.DoString("return 1", null, "x"));
+				OnAnotherThread(() =>
+				{
+					if (next == "call") s.Call(other, new DynValue[0]);
+					else if (next == "typed call") other.Function.Call<double>();
+					else s.LoadString("return 2");
+				});
+				Assert.IsTrue(IsFreed(Named(s, "x")), next);
+				GC.KeepAlive(other);
+			}
 		}
 
 		[Test]
@@ -606,6 +627,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			SourceCode source = Named(s, "x");
 			SourceRef at = ex.CallStack.Last(f => f.Location != null && f.Location.SourceIdx == source.SourceID).Location;
 			Assert.AreEqual("('e')", source.GetCodeSnippet(at));
+			s.MeasureMemory(); // forgets the chunk that ran last
 			Assert.IsTrue(IsFreed(source));
 
 			Assert.AreSame(source, s.GetSourceCode(source.SourceID));

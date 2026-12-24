@@ -169,6 +169,7 @@ namespace MoonSharp.Interpreter
 		MemoryMeter Measure()
 		{
 			LetGoOfTexts();
+			m_MainProcessor.ForgetLastChunk();
 			MemoryMeter meter = new MemoryMeter(m_SeenByMeter);
 			meter.Bytes = m_SourceBytes + m_LoadBytes;
 
@@ -466,6 +467,7 @@ namespace MoonSharp.Interpreter
 		DynValue Load(SourceCode source, Func<ByteCode, DynValue> load, bool checkOnly = false)
 		{
 			LetGoOfTexts();
+			m_MainProcessor.ForgetLastChunk();
 
 			if (CompiledNames.IsFull)
 				DropUnusedNames();

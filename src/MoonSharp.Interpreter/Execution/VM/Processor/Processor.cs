@@ -21,6 +21,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int INITIAL_VALUE_STACK_SIZE = 64;
 		const int INITIAL_EXECUTION_STACK_SIZE = 8;
 
+		// The chunk of the function that runs. Without a frame it means nothing and is that of the last one (ForgetLastChunk):
+		// to clear it after every call from C# costs a write barrier under Unity's incremental collector, and so does the
+		// next call that sets it again.
 		ByteCode m_RunningChunk;
 
 		ValueStack m_ValueStack;
@@ -130,7 +133,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					m_CanYield = canYield;
 
-					if (m_RunningChunk != running)
+					if (executionStackBase > 0 && m_RunningChunk != running)
 						m_RunningChunk = running;
 
 					if (stopwatch != null)
@@ -481,6 +484,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Adds this processor's stacks to <paramref name="meter"/>, and on the main one those of the running coroutines.
 		/// </summary>
+		/// <summary>
+		/// Lets go of the chunk that ran last when nothing runs: before a load and a measurement, so that no more than one
+		/// chunk stays without a function.
+		/// </summary>
+		internal void ForgetLastChunk()
+		{
+			if (m_ExecutionStack.Count == 0)
+				m_RunningChunk = null;
+		}
+
 		internal void Measure(MemoryMeter meter)
 		{
 			meter.Add(m_ValueStack);

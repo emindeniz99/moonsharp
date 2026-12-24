@@ -122,11 +122,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			CloseUpvalues(0);
 			m_ValueStack.ClearUsed();
 			m_ExecutionStack.ClearUsed();
-			m_RunningChunk = null;
-			m_CallContexts = null;
-			m_CallArguments = null;
-			m_YieldRequest = null;
-			m_YieldValues = null;
+			// Most have only some of these: see WriteBarrier.
+			if (m_RunningChunk != null) m_RunningChunk = null;
+			if (m_CallContexts != null) m_CallContexts = null;
+			if (m_CallArguments != null) m_CallArguments = null;
+			if (m_YieldRequest != null) m_YieldRequest = null;
+			if (m_YieldValues != null) m_YieldValues = null;
 			m_YieldCount = -1;
 		}
 

@@ -389,7 +389,7 @@ change locally and say what only CI can prove.
 
 | Workflow | Runs | What |
 |---|---|---|
-| `ci.yml` | push to `master`, pull requests to `master` | `docker-ci` (Mono and .NET runners in the `Dockerfile` image), `nativeaot-unit`, `size` (report only), `upm-artifact` (packages, CLI, VS Code extension, embedded runner, Hardwire smoke and check), `devtools-build` |
+| `ci.yml` | push to `master`, pull requests to `master` | `docker-ci` (the unit suite on Mono, .NET 11 and .NET 8 in the `Dockerfile` image), `nativeaot-unit` (the same on .NET 10 and NativeAOT), `size` (report only), `upm-artifact` (packages, CLI, VS Code extension, embedded runner, Hardwire smoke and check), `devtools-build` |
 | `hosting.yml` | push to `master`, pull requests | The corpus on .NET (three modes and invariant globalization), both browser builds in three browsers, Java (worker, CoreCLR, NativeAOT), browser load budget (report only) |
 | `luacats.yml` | push to `master`, pull requests | LuaCATS sample definitions up to date and accepted by lua-language-server |
 | `arm64.yml` | manual | On ARM64 Linux and Apple silicon: the unit suite (.NET, NativeAOT, Mono) and the corpus, or the speed of two commits ([tools/arm64](tools/arm64/README.md)) |

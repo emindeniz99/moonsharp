@@ -209,8 +209,7 @@ namespace MoonSharp.Interpreter.Execution
 			if (Interlocked.CompareExchange(ref m_State, Done, Waiting) != Waiting)
 				return;
 
-			ScriptAwaitable late = m_Coroutine.Awaited;
-			m_Coroutine.Abandon();
+			ScriptAwaitable late = m_Coroutine.AbandonWork();
 			m_Registration.Dispose();
 			m_Task.TrySetCanceled();
 

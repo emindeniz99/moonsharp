@@ -8,7 +8,7 @@ local sort,getmt,rawlen=table.sort,debug.getmetatable,rawlen
 local out,fuel,seen
 local function show(v,d)
   local t=type(v)
-  if t=="number" then if v~=v then return "nan" end return sfmt("%.14g",v)
+  if t=="number" then if v~=v then return "nan" end if HOST and math.type then return tostring(v) end return sfmt("%.14g",v)
   elseif t=="string" then if #v>200 then v=v:sub(1,200).."<cut>" end v=v:gsub("(%a+): 0?x?%x%x%x%x%x%x%x%x+","%1: ADDR") return '"'..v:gsub("[%c\\]",function(x) return "\\"..x:byte().."," end)..'"'
   elseif t=="table" then
     if d>2 or seen[v] then return "{..}" end
@@ -37,7 +37,7 @@ local function newenv()
   local e={P=P,B=B}
   if WRAP then e.P,e.B=WRAP(P),WRAP(B) end
   for _,n in ipairs{"assert","error","getmetatable","ipairs","load","next","pairs","pcall","rawequal","rawget","rawlen","rawset","select","setmetatable","tonumber","type","xpcall"} do e[n]=base[n] end
-  for _,n in ipairs{"string","table","math","coroutine","bit32"} do e[n]=copy(base[n]) end
+  for _,n in ipairs{"string","table","math","coroutine","bit32","utf8"} do if base[n] then e[n]=copy(base[n]) end end
   if COUNTER then
     -- Every coroutine of the program gets an AutoYieldCounter, which it must not notice.
     local create,wrap,running=e.coroutine.create,e.coroutine.wrap,coroutine.running

@@ -398,13 +398,13 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		}
 
 		// Strings and numbers are read without creating a DynValue; anything else converts or fails as before.
-		static string CheckString(CallbackArguments args, int arg, string name)
+		internal static string CheckString(CallbackArguments args, int arg, string name)
 		{
 			LuaValue v = args.GetLuaValue(arg);
 			return v.Type == DataType.String ? (string)v.Object : args.AsType(arg, name, DataType.String).String;
 		}
 
-		static int OptInt(CallbackArguments args, int arg, string name, int defaultValue)
+		internal static int OptInt(CallbackArguments args, int arg, string name, int defaultValue)
 		{
 			LuaValue v = args.GetLuaValue(arg);
 

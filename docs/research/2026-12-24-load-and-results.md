@@ -89,8 +89,8 @@ Bytes per call on 64-bit .NET 8, checked by `AllocationBudgetTests`:
 
 ## Not done
 
-- A string argument of `upper`, `lower`, `byte`, `rep`, `reverse` and `len` still takes a `DynValue` of 40 bytes
-  (`CallbackArguments.AsType`). The matcher functions read it in place already.
+- A string argument of `reverse` still takes a `DynValue` of 40 bytes, as do the number of `string.char` and the
+  arguments of `next` and `math.modf` (`CallbackArguments.AsType`).
 - Upvalue operands of arithmetic (`count = count + 1` in a closure): 5.6% of the instructions of `game_events`, none
   in the other game programs.
 - `pcall` of a C# function still goes through a tail call request.
@@ -153,6 +153,13 @@ The predictions were too good for `f(...)` (0.75, measured 0.95), an unused `...
 start of the function was a smaller part than thought. For the loops they were too low (0.5 and 0.25, measured 0.46 and 0.16).
 
 A test runs `select(k, ...)` and `...` in 36 kinds of places, 5,125 checks, against a `select` over a table. Lua 5.2.4 agrees.
+
+## Arguments of string functions
+
+`upper`, `lower`, `len`, `rep`, `byte` and `unicode` read their arguments as the pattern functions do, without a `DynValue` of
+40 bytes for each. `byte` and `unicode` also write several results to the value stack. Instructions on Mono and .NET 8: `s:upper()` 0.94 and
+0.93, `s:rep(10)` 0.82 and 0.85, `s:byte(1, 4)` 0.77 and 0.72 (predicted 0.4). The error texts are the same: 82,691 lines of calls with
+odd arguments, 37,707 of them errors, match the build before. `reverse` is left out, because another branch rewrites it.
 
 ## Checked
 

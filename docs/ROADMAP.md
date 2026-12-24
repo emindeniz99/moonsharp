@@ -382,14 +382,13 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - Browser budget ([hosting.md](hosting.md), "Browser budget"): `InvariantTimezone` stays off, so `os.date` keeps the user's local time (owner, 2026-10-29; it would save 67 KB brotli). Still open: which assumption replaces the 5 s target, which the 1.10 MB download alone misses (5.2 s at 1.6 Mbit/s).
 - Browser follow-ups: set the desktop start budgets (1,500 ms for both builds) from CI runners' numbers once the job has run a few times; the interpreter build grew from 1,095,488 to 1,126,768 bytes brotli on `next` (`System.Runtime.Numerics`, 25 KB, arrived with `string.format`'s `BigInteger` rounding in `bbeb262`), 13 KB under its 1,140,000 budget, so the next growth fails CI: decide whether that rounding is worth its download or the budget moves; re-measure `WasmEnableSIMD=false` (-23.5 KB, 4-7% slower string-keyed table work in Firefox) when the Lua workloads change; a cached runtime for repeat visits (service worker), if the owner wants repeat visits counted.
 - LuaCATS follow-ups:
-  - run the menu item (`src/Tools/MoonSharp.LuaCats/UnityMenu.cs`) in a Unity editor: it ran against a stub and compiled against the DLLs of 2021.3;
+  - run the menu item (`src/Tools/MoonSharp.LuaCats/UnityMenu.cs`) in a Unity editor: it ran against a stub and compiled against the DLLs of Unity 6.0;
   - nullable marks inside a type (`List<string?>`), if somebody needs them;
-  - an event whose handler has a number, an enum or a struct (`Action<int>`) is not registered, without a word at run time; the generator warns. The handler of `EventMemberDescriptor` takes objects only;
   - move the lua-language-server pin to 3.19.2 once its release digests have been read.
 - Source generator follow-ups ([source-generator.md](source-generator.md#follow-ups)): run it in the Unity matrix (needs the secrets); a typed call convention for generated members once the VM has one; a `link.xml` fragment for the members it binds by reflection; `void` delegate factories that discard the result without a `DynValue`.
 - Typed calls follow-ups (branch `feat/typed-calls`):
   - `Script.Call<TResult>` for a `DynValue` that may be a C# function or a table with `__call`; today the typed calls are on `Closure` only.
-  - Event handlers (`obj.Event.add(f)`) still go through `EventMemberDescriptor`'s own subscription list, not `Closure.ToDelegate`.
+  - Events with a number, an enum or a struct go through `Closure.ToDelegate`: 66 ns and no bytes for a raised `Action<int>`. Those with objects only (`EventHandler`, `Action<string>`) still have their own subscription list: 103 to 109 ns and 72 to 104 bytes. Moving them changes which one `remove` takes when a function was added twice with another between, and needs the instantiations on IL2CPP.
   - IL2CPP: the delegate factories and typed calls are proven on NativeAOT only; the Unity matrix will show whether IL2CPP needs the factories on 2022.3+ (full generic sharing).
 - The Teal vs TypeScriptToLua trial from the decisions table.
 - Debugger follow-ups ([debugging.md](debugging.md), "Limits"): source maps (upstream #244); parameters in the order they are declared; the frames below a coroutine in its call stack; watches that call functions and read members of C# objects.

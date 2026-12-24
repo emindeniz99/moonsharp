@@ -316,7 +316,7 @@ namespace MoonSharp.LuaCats
 
 			foreach (EventInfo e in d.Type.GetEvents())
 				if (!EventMemberDescriptor.CheckEventIsCompatible(e, false) && !e.IsDefined(typeof(MoonSharpHiddenAttribute), true))
-					Warn(string.Format("scripts do not find event {0}: its handler has a value type or by-reference parameter, or a result", e.Name));
+					Warn(string.Format("scripts do not find event {0}: MoonSharp cannot bind it", e.Name));
 
 			functions.AddRange(ExtensionMethods(c, self, dispatching));
 			m_Context = "";
@@ -371,6 +371,12 @@ namespace MoonSharp.LuaCats
 			if (ev != null)
 			{
 				string handler = Function(ev.EventInfo.EventHandlerType, true);
+				ParameterInfo[] ps = ev.EventInfo.EventHandlerType.GetMethod("Invoke").GetParameters();
+
+				// MoonSharp converts a function to a delegate for such an event, and otherwise passes up to 16 objects.
+				if (ps.Any(p => p.ParameterType.IsByRef) || (ps.Length > 4 && (ps.Length > EventMemberDescriptor.MAX_ARGS_IN_DELEGATE || ps.Any(p => p.ParameterType.IsValueType))))
+					Warn("a script cannot handle this event: with a number, an enum or a struct a handler has up to 4 parameters, and none by reference");
+
 				return string.Format("{{ add: fun(handler: {0}), remove: fun(handler: {0}) }}", handler);
 			}
 

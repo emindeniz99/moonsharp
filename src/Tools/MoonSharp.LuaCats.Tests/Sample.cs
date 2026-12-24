@@ -115,10 +115,14 @@ namespace Sample
 		public Player? Owner { get; set; }
 		public Namer Name { get; set; } = (player, title) => title ?? player.Name;
 
-		/// <summary>Scripts do not find it, for its number; the generator reports it.</summary>
+		public delegate void Changing(ref int progress);
+
 		public event Action<int>? Progress;
 
-		public void Give(Player? owner, int progress) { Owner = owner; Progress?.Invoke(progress); }
+		/// <summary>A script cannot handle it, for its reference; the generator reports it.</summary>
+		public event Changing? Before;
+
+		public void Give(Player? owner, int progress) { Owner = owner; Before?.Invoke(ref progress); Progress?.Invoke(progress); }
 		public string? Reward(string kind, string? currency = null) { return currency == null ? null : kind + " in " + currency; }
 		public static Player? Find(string name, bool create) { return create ? new Player(name) : null; }
 	}

@@ -13,7 +13,7 @@ namespace MoonSharp.SourceGenerator
 
 		/// <summary>
 		/// Whether the library has what generated code uses: the members that generated properties and fields override,
-		/// and <c>ScriptExecutionContext.Return</c> for several results, the last that was added.
+		/// <c>ScriptExecutionContext.Return</c> for several results, and the constructor of events, the last that was added.
 		/// </summary>
 		public bool LibraryIsNewEnough;
 
@@ -43,6 +43,9 @@ namespace MoonSharp.SourceGenerator
 			INamedTypeSymbol member = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.HardwiredMemberDescriptor");
 			k.LibraryIsNewEnough = member != null && member.GetMembers("GetValueImpl").OfType<IMethodSymbol>().Any(m => m.Parameters.Length == 3)
 				&& k.ScriptExecutionContext != null && k.ScriptExecutionContext.GetMembers("Return").OfType<IMethodSymbol>().Any(m => m.TypeParameters.Length == 5);
+
+			INamedTypeSymbol events = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.EventMemberDescriptor");
+			k.LibraryIsNewEnough &= events != null && events.Constructors.Any(m => m.Parameters.Length == 6);
 
 			// Without the interpreter (or with one that lacks these types) there is nothing to generate
 			// against. MoonSharpUserDataTypesAttribute is optional: older interpreters do not have it.

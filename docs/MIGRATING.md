@@ -4617,6 +4617,11 @@ request, so a loop that resumes until the state changes still ends, but it spins
 **Affected:** hosts that relied on the pool thread of the `...Async` methods, for example to keep a long script off the main
 thread; hosts that gave scripts task objects on purpose (wrap the task in a type of your own); code that compares the error text.
 
+In a Lua 5.5 script, a variable to be closed stays open while the script waits and is closed when its scope ends, as
+across a yield. A cancel and `Coroutine.Abandon` run no Lua code: of the variables that wait, those whose `__close` is a
+C# function are closed, with the text of an `OperationCanceledException`, and the others count as closed. A `__close`
+cannot wait ([await.md](await.md#variables-to-be-closed-lua-55)).
+
 ## A continuation or an error handler of a tail call cannot yield
 
 **Before:** when the `Continuation` or the `ErrorHandler` of a callback's `TailCallData` returned a `YieldRequest`, the script

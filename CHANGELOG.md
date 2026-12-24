@@ -45,7 +45,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   stops the script in that line, without blocking and without a thread, and goes on with the result; the task's exception is
   a script error there, which `pcall` catches. A callback writes `return context.Await(task)`. The host runs such a script
   with `DoStringAsync` or `CallAsync`, now with a `CancellationToken`, or resumes a coroutine itself (`Coroutine.Awaited`,
-  `Coroutine.Abandon`). No garbage for a task that is done already, 80 bytes for a wait. Not run in Unity yet.
+  `Coroutine.Abandon`). No garbage for a task that is done already, 80 bytes for a wait. A `<close>` variable of Lua 5.5
+  stays open across a wait; a cancel closes those whose `__close` is a C# function. Not run in Unity yet.
 - Lua 5.5, and it is what a new `Script` runs; Lua 5.2 is a choice per script (`new Script(modules, LuaVersion.Lua52)`)
   or for all of them (`Script.DefaultOptions.LanguageVersion`). [docs/lua-5.2-to-5.5.md](docs/lua-5.2-to-5.5.md) says
   what an old script and a C# host see. In it: 64-bit integers as a number subtype (`DynValue.IsInteger`, `Integer`,

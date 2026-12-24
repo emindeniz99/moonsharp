@@ -24,6 +24,24 @@ namespace MoonSharp
 		{
 			CommandManager.Initialize();
 
+			// --lua:5.5 in front of everything else: the scripts of this run are Lua 5.5.
+			if (args.Length > 0 && args[0].StartsWith("--lua:"))
+			{
+				string version = args[0].Substring("--lua:".Length);
+
+				if (version != "5.2" && version != "5.5")
+				{
+					Console.Error.WriteLine("unknown Lua version '{0}' (5.2 or 5.5)", version);
+					Environment.ExitCode = 1;
+					return;
+				}
+
+				Script.DefaultOptions.LanguageVersion = version == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52;
+				string[] rest = new string[args.Length - 1];
+				Array.Copy(args, 1, rest, 0, rest.Length);
+				args = rest;
+			}
+
 			Script.DefaultOptions.ScriptLoader = new ReplInterpreterScriptLoader();
 
 			Script script = new Script(CoreModules.Preset_Complete);
@@ -200,8 +218,9 @@ namespace MoonSharp
 
 		private static void ShowCmdLineHelpBig()
 		{
-			Console.WriteLine("usage: moonsharp [-H | --help | -X \"command\" | -W <dumpfile> <destfile> [--internals] [--vb] [--class:<name>] [--namespace:<name>] | <script>]");
+			Console.WriteLine("usage: moonsharp [--lua:5.5] [-H | --help | -X \"command\" | -W <dumpfile> <destfile> [--internals] [--vb] [--class:<name>] [--namespace:<name>] | <script>]");
 			Console.WriteLine();
+			Console.WriteLine("--lua:<version> : the version of the language, 5.2 (the default) or 5.5");
 			Console.WriteLine("-H : shows this help");
 			Console.WriteLine("-X : executes the specified command");
 			Console.WriteLine("-W : creates hardwire descriptors");

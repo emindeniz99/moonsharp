@@ -1367,7 +1367,7 @@ MoonSharp.Interpreter.Script.GetSourceCode(int sourceCodeID): public SourceCode
 MoonSharp.Interpreter.Script.GetTypeMetatable(DataType type): public Table
 MoonSharp.Interpreter.Script.GlobalOptions: public static ScriptGlobalOptions { get; }
 MoonSharp.Interpreter.Script.Globals: public Table { get; }
-MoonSharp.Interpreter.Script.LUA_VERSION: public const field string = "5.5"
+MoonSharp.Interpreter.Script.LUA_VERSION: public static readonly field string
 MoonSharp.Interpreter.Script.LoadFile(string filename, Table globalContext = null, string friendlyFilename = null): public DynValue
 MoonSharp.Interpreter.Script.LoadFunction(string code, Table globalTable = null, string funcFriendlyName = null): public DynValue
 MoonSharp.Interpreter.Script.LoadStream(Stream stream, Table globalTable = null, string codeFriendlyName = null): public DynValue
@@ -1384,7 +1384,7 @@ MoonSharp.Interpreter.Script.RunFile(string filename): public static DynValue
 MoonSharp.Interpreter.Script.RunString(string code): public static DynValue
 MoonSharp.Interpreter.Script.SetTypeMetatable(DataType type, Table metatable): public void
 MoonSharp.Interpreter.Script.SourceCodeCount: public int { get; }
-MoonSharp.Interpreter.Script.VERSION: public const field string = "3.0.0.0"
+MoonSharp.Interpreter.Script.VERSION: public static readonly field string
 MoonSharp.Interpreter.Script.WarmUp(): public static void
 MoonSharp.Interpreter.Script: class : IScriptPrivateResource
 MoonSharp.Interpreter.ScriptAwaitable..ctor(): protected constructor

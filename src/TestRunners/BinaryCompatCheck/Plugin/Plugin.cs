@@ -78,6 +78,9 @@ namespace OldPlugin
 
 			try { script.DoString("local t = nil return t.x", null, "broken"); }
 			catch (ScriptRuntimeException e) { o.Append("error ").Append(e.DecoratedMessage).Append('\n'); }
+
+			// Constants of 2.0.0, which the compiler copied into this DLL.
+			o.Append("version ").Append(Script.VERSION).Append(' ').Append(Script.LUA_VERSION).Append('\n');
 			return o.ToString();
 		}
 	}

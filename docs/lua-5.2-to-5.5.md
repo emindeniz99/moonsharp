@@ -86,7 +86,7 @@ declarations.
   unless `Script.DefaultOptions.LanguageVersion` is Lua 5.2), because a value does not know its script.
   `ToPrintString(script)` and `CastToString(script)` give what that script's `print` shows.
 - `_VERSION` is `Lua 5.5` in a Lua 5.5 script, as libraries expect it; `_MOONSHARP.version` has the interpreter's
-  version and `_MOONSHARP.luacompat` the script's version of Lua (`5.5` or `5.2`). The constant `Script.LUA_VERSION`
+  version and `_MOONSHARP.luacompat` the script's version of Lua (`5.5` or `5.2`). The field `Script.LUA_VERSION`
   names the default, `5.5`.
 - An exception of a C# callback that is no `ScriptRuntimeException`, and an interrupt, stop the script: no Lua
   code runs after them, so a `__close` written in Lua is not called. A `__close` that is a C# function is called,

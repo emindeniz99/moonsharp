@@ -320,7 +320,8 @@ dotnet run -c Release --project src/TestRunners/GeneratorCheck
 ```
 
 **Public API** (changes to a public or protected member of the interpreter, `MoonSharp.Hosting` or a debugger). It fails when the members are not
-those in `src/TestRunners/ApiCheck/Lists`. Look at each line that it prints: does a host need it, and does its name fit? Then write the lists
+those in `src/TestRunners/ApiCheck/Lists` and the type is one of `Lists/promised.txt`, which stay for a major version; a change of any
+other type is only printed. A new public type that hosts use goes into `promised.txt`. Look at each line that it prints: does a host need it, and does its name fit? Then write the lists
 anew with `-- update`, in the same commit. `-- compare` shows what is new, changed and gone since MoonSharp 2.0.0:
 
 ```sh

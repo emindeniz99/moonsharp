@@ -4935,6 +4935,16 @@ that does not compile were of the kind `runtime`.
 
 **Affected:** hosts that ask the JSON for `runtime` to find a lack of memory, and those that took `ChunkName == null` as the sign of an error object.
 
+## `Script.VERSION` and `Script.LUA_VERSION` are fields, not constants
+
+**Before:** `const string`. The compiler copies a constant into the DLL that uses it, so a plugin showed the version that it was compiled
+against and not the one it runs with.
+
+**After:** `static readonly string` with the same names and values. A DLL compiled before still runs, and still has its old copy.
+
+**Affected:** source code that needs a constant there: an argument of an attribute, a `case`, another `const`, a default value of a parameter
+(`CS0182`, `CS0133` and the like). Write the text there, or a `static readonly` field. No use in this repository needed one.
+
 ## What the original changed between 2.0.0 and the base of this fork
 
 The entries above start at the fork's base, the original's `master` of 2020. A game that comes from the release 2.0.0 of 2016 also meets what

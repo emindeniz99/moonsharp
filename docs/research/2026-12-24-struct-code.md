@@ -147,9 +147,8 @@ The program grows from 12,025 to 12,081 KB, stripped, and `global-metadata.dat` 
 
 The fetch of an instruction has a null check and a bounds check of the array, as before. The null check of the instruction
 object is gone, there and at every field that is read: the loop has 102 null checks where the one before had 182 [C]. A build
-without the bounds check
-([2026-12-24-struct-code-no-bounds-check.patch](2026-12-24-struct-code-no-bounds-check.patch), with Unity's `Il2CppSetOption` on one
-method) gains nothing: the games take 1.044 of the time of the base and the loops 1.041. So the check stays. Without it a wrong
+without the bounds check (Unity's `Il2CppSetOption` on one method; the patch is in commit `b7ae3dbf`, and was deleted
+after this measurement) gains nothing: the games take 1.044 of the time of the base and the loops 1.041. So the check stays. Without it a wrong
 address, from a damaged dump for example, would read memory outside the array.
 
 **Not measured:** ARM64, a phone, the engine, Unity's incremental collector, Unity 2021.3, stripping above Minimal.

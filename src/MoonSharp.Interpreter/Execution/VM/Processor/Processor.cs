@@ -348,8 +348,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_Debug.NextInterruptCheck = INTERRUPT_INTERVAL + 1;
 				m_Debug.Armed = m_Debug.Countdown = INTERRUPT_INTERVAL + 1;
 
-				if (m_Debug.ActiveDebugger != null)
-					m_Debug.Armed = m_Debug.Countdown = 0;
+				AttachedDebugger attached = m_Debug.ActiveDebugger;
+
+				if (attached != null)
+				{
+					LookOrRest(attached);
+
+					if (attached.Watching)
+						m_Debug.Armed = m_Debug.Countdown = 0;
+				}
 			}
 
 			if (m_Parent != null)

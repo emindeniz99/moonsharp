@@ -158,6 +158,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Changed
 
+- A script with a debugger attached runs as fast as without while there is nothing to look for: no breakpoint, no step,
+  no pause. It took 6 to 12 times as long from `AttachToScript` on, also with no client connected, and ran no register
+  code. `DebugService.Look()` is new, for a debugger of your own that asks for a pause ([MIGRATING](docs/MIGRATING.md)).
 - An argument that a C# method cannot take names its parameter: "bad argument #2 'health' (int expected, got no value)"
   in place of "cannot convert a void to a clr type System.Int32 (is an argument missing?)", with every kind of binding.
   `script.Call` of nil asks whether the script defines the function and whether it loaded

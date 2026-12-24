@@ -94,7 +94,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						return DynValue.NewForcedYieldReq().ToLuaValue();
 
 					// The debugger sees every instruction that a fused one replaces.
-					if (debug.ActiveDebugger != null)
+					if (debug.Watcher != null)
 					{
 						// A copy with the instruction's own opcode, in a local variable: an array for each instruction was
 						// a third to two thirds of the time of a debugged script.
@@ -1178,7 +1178,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					ref CodeInstruction start = ref root.Code[address];
 
-					if (start.FusedOpCode == OpCode.RegEnter && m_Debug.ActiveDebugger == null)
+					if (start.FusedOpCode == OpCode.RegEnter && m_Debug.Watcher == null)
 					{
 						instructionPtr = address + 2; // after the BeginFn
 						RegisterStart(root.Registers[start.NumVal3]);
@@ -1333,7 +1333,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (m_RegisterTop > m_ValueStack.Count)
 				ClearRegisters();
 
-			if (debug.Executed >= debug.NextInterruptCheck)
+			bool interval = debug.Executed >= debug.NextInterruptCheck;
+
+			if (interval)
 			{
 				debug.NextInterruptCheck = debug.Executed + INTERRUPT_INTERVAL;
 
@@ -1348,13 +1350,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			AttachedDebugger attached = debug.ActiveDebugger;
 
-			if (attached != null)
+			// One that rests asks here whether a breakpoint or a pause has come; one that looks, now and then, whether
+			// the last breakpoint has gone.
+			if (attached != null && (interval || !attached.Watching))
+				LookOrRest(attached);
+
+			if (attached != null && attached.Watching)
 			{
 				// Register code comes with the address after its RegCont, which is no statement (RegisterCheckpoint).
 				if (instructionPtr != m_RootChunk.RegisterBase + 5)
 					ListenDebugger(attached, instructionPtr);
 			}
-			else if (debug.AutoYielding == 0)
+
+			// Also after a stop whose answer was to run, with no breakpoint left.
+			if ((attached == null || !attached.Watching) && debug.AutoYielding == 0)
 				debug.Rearm((int)(debug.NextInterruptCheck - debug.Executed));
 
 			if (m_AutoYields && m_CanYield && ++m_AutoYieldExecuted > AutoYieldCounter)
@@ -2439,7 +2448,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// Start it here too, unless a debugger has to see it or its code is newer than the array.
 			if ((uint)entryPoint < (uint)code.Length && code[entryPoint].FusedOpCode == OpCode.FunctionF
-				&& m_Debug.ActiveDebugger == null)
+				&& m_Debug.Watcher == null)
 			{
 				StartFunction(ref code[entryPoint], code[entryPoint + 1].Ref, ref frame);
 				return code[entryPoint].Next;
@@ -3292,7 +3301,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private int UseResults(CodeInstruction[] code, ref int errorPtr)
 		{
-			if (m_Debug.ActiveDebugger == null)
+			if (m_Debug.Watcher == null)
 			{
 				ref CodeInstruction user = ref code[m_ResultsAddress];
 				int count = m_ValueStack.Count - m_FirstResult;
@@ -3535,7 +3544,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (count == 1)
 						return ReturnValue(ref m_ValueStack[first]);
 
-					if (count > 0 && count <= 250 && m_Debug.ActiveDebugger == null)
+					if (count > 0 && count <= 250 && m_Debug.Watcher == null)
 					{
 						int next = FusedReturnMany(count, first, code, ref errorPtr);
 

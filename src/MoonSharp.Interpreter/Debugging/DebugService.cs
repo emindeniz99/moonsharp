@@ -40,6 +40,16 @@ namespace MoonSharp.Interpreter.Debugging
 		}
 
 		/// <summary>
+		/// Tells the script that <see cref="IDebugger.IsPauseRequested"/> has changed. A debugger that runs and has no
+		/// breakpoint is not asked before every instruction: without this call the script sees a pause when the next call
+		/// of the host begins, or after up to 10,000 instructions. With it, at its next statement. Any thread may call it.
+		/// </summary>
+		public void Look()
+		{
+			m_Processor.LookAtDebugger();
+		}
+
+		/// <summary>
 		/// The lines of a file that can have a breakpoint, in order.
 		/// </summary>
 		public List<int> GetBreakpointLines(SourceCode src)

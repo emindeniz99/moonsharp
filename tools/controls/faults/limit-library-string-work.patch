@@ -1,0 +1,16 @@
+Fault: a library function does not count the long strings it goes over, so a loop over them runs on after a stop
+Test: unit InterruptTests.Interrupt_CountsTheLengthOfWhatACallGoesOver
+
+diff --git a/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs b/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs
+index 9c8f4672..beb1032e 100644
+--- a/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs
++++ b/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs
+@@ -510,7 +510,7 @@ namespace MoonSharp.Interpreter
+ 		internal void StringWork(int length)
+ 		{
+ 			if (m_Processor != null)
+-				m_Processor.StringWork(length);
++				{ }
+ 		}
+ 
+ 		/// <summary>

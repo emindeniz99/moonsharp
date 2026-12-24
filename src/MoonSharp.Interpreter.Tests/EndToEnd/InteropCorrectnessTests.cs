@@ -76,6 +76,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("decimaldecimal", script.DoString("return o:Kind(1) .. o:Kind(1.5)").String);
 		}
 
+		[Test]
+		public void Interop_MissingField_NamesAKeyThatIsNoString()
+		{
+			UserData.RegisterType<HashProbe>();
+			var script = new Script();
+			script.Globals["o"] = new HashProbe();
+
+			foreach (string code in new[] { "return o[1.5]", "o[1.5] = 2", "local k = 1.5 return o[k]" })
+			{
+				var ex = Assert.Throws<ScriptRuntimeException>(() => script.DoString(code));
+				StringAssert.Contains("cannot access field 1.5 of userdata<", ex.Message);
+			}
+		}
+
 		public class WiredBase { public virtual int Size(int x) { return x; } }
 		public class Wired : WiredBase
 		{

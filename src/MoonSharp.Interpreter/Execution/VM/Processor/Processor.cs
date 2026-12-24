@@ -497,8 +497,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal SourceRef GetCoroutineSuspendedLocation()
 		{
-			ByteCode chunk = ChunkAt(0);
-			return chunk != null && m_SavedInstructionPtr >= 0 ? chunk.SourceOf(m_SavedInstructionPtr) : null;
+			return ReturnPoint(m_SavedInstructionPtr).Source;
 		}
 	}
 }

@@ -19,11 +19,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private SourceRef CallLocation(ref CallStackItem frame, int below)
 		{
-			if (frame.CallingSourceRef != null || frame.ReturnAddress < 1)
-				return frame.CallingSourceRef;
+			return frame.CallingSourceRef ?? ReturnPoint(frame.ReturnAddress - 1, below).Source;
+		}
 
-			ByteCode chunk = ChunkAt(below);
-			return chunk != null ? chunk.SourceOf(frame.ReturnAddress - 1) : null;
+		/// <summary>
+		/// A place that a function returns to: it is in the chunk of the innermost Lua function that stays, whichever chunk
+		/// is the running one.
+		/// </summary>
+		private CodeAddress ReturnPoint(int address, int depth = 0)
+		{
+			return new CodeAddress(ChunkAt(depth), address);
 		}
 
 		/// <summary>
@@ -46,7 +51,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			// adjust IP
 			if (ip == YIELD_SPECIAL_TRAP)
+			{
 				ip = m_SavedInstructionPtr;
+				EnterTopChunk(); // it is a return address
+			}
 			else
 				ip -= 1;
 

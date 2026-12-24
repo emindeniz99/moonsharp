@@ -14,12 +14,31 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int YIELD_SPECIAL_TRAP = -99;
 		const int ERROR_TRAP = -100;
 		const int RESULTS_TRAP = -101; // several results of a C# function are on the value stack: UseResults
+		const int OPERATOR_TRAP = -102; // a metamethod was called, the loop goes on at m_AfterOperator
 		const int NOT_FUSED = int.MinValue;
 		const int NO_CALL = -1;
 
 		// The error an instruction raised, on its way from there to Processing_LoopValue. It is thrown only
 		// when no pcall of that loop catches it: an exception costs .NET about 10 µs.
 		InterpreterException m_RaisedError;
+
+		int m_AfterOperator;
+
+		/// <summary>
+		/// Calls the metamethod of an operator. It never gives the address after the operator, also when that is where the
+		/// loop goes on: a function of another chunk can begin at the same address, and a tail call can have taken the
+		/// frame away. So an operator that gives <paramref name="instructionPtr"/> has called nothing.
+		/// </summary>
+		private int CallMetamethod(int argsCount, int instructionPtr)
+		{
+			int address = Internal_ExecCall(argsCount, instructionPtr, metamethod: true);
+
+			if (address < 0)
+				return address;
+
+			m_AfterOperator = address;
+			return OPERATOR_TRAP;
+		}
 
 		internal int Raise(InterpreterException error)
 		{
@@ -146,7 +165,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							int next = instructionPtr;
 							instructionPtr = ExecArithmetic(i.OpCode, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame.
+							// It called a metamethod, or raised an error (CallMetamethod).
 							if (instructionPtr != next)
 								goto frame_changed;
 						}
@@ -157,7 +176,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							int next = instructionPtr;
 							instructionPtr = ExecConcat(ref i, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame.
+							// It called a metamethod, or raised an error (CallMetamethod).
 							if (instructionPtr != next)
 								goto frame_changed;
 						}
@@ -168,7 +187,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							int next = instructionPtr;
 							instructionPtr = ExecNeg(ref i, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame.
+							// It called a metamethod, or raised an error (CallMetamethod).
 							if (instructionPtr != next)
 								goto frame_changed;
 						}
@@ -180,7 +199,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							int next = instructionPtr;
 							instructionPtr = ExecEq(ref i, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame.
+							// It called a metamethod, or raised an error (CallMetamethod).
 							if (instructionPtr != next)
 								goto frame_changed;
 						}
@@ -192,7 +211,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							int next = instructionPtr;
 							instructionPtr = ExecLessEq(ref i, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame.
+							// It called a metamethod, or raised an error (CallMetamethod).
 							if (instructionPtr != next)
 								goto frame_changed;
 						}
@@ -204,7 +223,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							int next = instructionPtr;
 							instructionPtr = ExecLess(ref i, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame.
+							// It called a metamethod, or raised an error (CallMetamethod).
 							if (instructionPtr != next)
 								goto frame_changed;
 						}
@@ -215,7 +234,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							int next = instructionPtr;
 							instructionPtr = ExecLen(ref i, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame.
+							// It called a metamethod, or raised an error (CallMetamethod).
 							if (instructionPtr != next)
 								goto frame_changed;
 						}
@@ -311,7 +330,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							int next = instructionPtr;
 							instructionPtr = ExecToStr(i.NumVal, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame.
+							// It called a metamethod, or raised an error (CallMetamethod).
 							if (instructionPtr != next)
 								goto frame_changed;
 						}
@@ -517,7 +536,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							int next = instructionPtr;
 							instructionPtr = ExecIndexSet(ref i, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame.
+							// It called a metamethod, or raised an error (CallMetamethod).
 							if (instructionPtr != next)
 								goto frame_changed;
 
@@ -700,7 +719,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							int next = instructionPtr;
 							instructionPtr = ExecIndex(ref i, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame.
+							// It called a metamethod, or raised an error (CallMetamethod).
 							if (instructionPtr != next)
 								goto frame_changed;
 						}
@@ -713,7 +732,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							int next = instructionPtr;
 							instructionPtr = ExecIndexSet(ref i, instructionPtr);
 
-							// A metamethod written in Lua runs in a new frame.
+							// It called a metamethod, or raised an error (CallMetamethod).
 							if (instructionPtr != next)
 								goto frame_changed;
 						}
@@ -729,6 +748,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (instructionPtr == ERROR_TRAP)
 				return default(LuaValue);
+
+			if (instructionPtr == OPERATOR_TRAP)
+			{
+				instructionPtr = m_AfterOperator;
+				goto frame_changed;
+			}
 
 			if (instructionPtr == RESULTS_TRAP)
 			{
@@ -769,12 +794,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (m_ReturnToPending)
 				{
 					m_ReturnToPending = false;
+					EnterTopChunk(); // for the position of an error: the loop has not begun
 					ReturnToPendingFrames();
 				}
 
 				if (m_Debug.LibraryWork >= INTERRUPT_INTERVAL)
 				{
-					EnterTopChunk(); // for the position of an error: the loop has not begun
+					EnterTopChunk(); // the same
 					LibraryWork(0);
 				}
 
@@ -1284,7 +1310,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				m_ValueStack.Push(toString.ToLuaValue());
 				m_ValueStack.Push(value);
-				return Internal_ExecCall(1, instructionPtr, metamethod: true);
+				return CallMetamethod(1, instructionPtr);
 			}
 
 			long length = 0;
@@ -2012,9 +2038,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				|| (m_ValueStack.Count > this.m_Script.Options.TailCallOptimizationThreshold && m_ValueStack.Count > 1))
 			{
 				// and the "will-be" return address is valid (we don't want to crash here)
-				if (instructionPtr >= 0 && instructionPtr < this.m_RunningChunk.Count)
+				CodeAddress next = ReturnPoint(instructionPtr);
+
+				if (next.Exists)
 				{
-					ref CodeInstruction I = ref this.m_RunningChunk.Code[instructionPtr];
+					ref CodeInstruction I = ref next.Chunk.Code[next.Address];
 
 					// and we are followed *exactly* by a RET 1
 					if (I.OpCode == OpCode.Ret && I.NumVal == 1)
@@ -2078,7 +2106,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				// instructionPtr - 1: instructionPtr already points to the next instruction at this moment
 				// but we need the current instruction here
-				SourceRef sref = GetCurrentSourceRef(instructionPtr - 1);
+				SourceRef sref = ReturnPoint(instructionPtr - 1).Source;
 
 				int depth = m_ExecutionStack.Count;
 				ref CallStackItem frame = ref m_ExecutionStack.Push();
@@ -2384,7 +2412,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				StringWork(ref m_ValueStack[callee + skip]);
 
 			CallbackFunction callback = (CallbackFunction)m_ValueStack[callee].Object;
-			SourceRef sref = GetCurrentSourceRef(instructionPtr - 1);
+			SourceRef sref = ReturnPoint(instructionPtr - 1).Source;
 			int depth = m_ExecutionStack.Count;
 			int top = m_ValueStack.Count;
 
@@ -2638,7 +2666,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			CallStackItem csi = PopToBasePointer();
 			int retpoint = csi.ReturnAddress;
 			m_ValueStack.RemoveLast(csi.ArgCount + 1);
-			EnterTopChunk();
+
+			// The function that left is still the one that runs, for the call instruction and the position of an error.
+			// The address it returned to is in the chunk of the frame that is on top now (ReturnPoint).
 
 			// Re-push all cur args and func ptr
 			for (int i = argsCount; i >= 0; i--)
@@ -2806,7 +2836,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private int UseResults(ref int errorPtr)
 		{
-			EnterTopChunk();
+			EnterCallerChunk(m_ResultsAddress, ref errorPtr);
 			CodeInstruction[] code = m_RunningChunk.Code;
 
 			if (m_Debug.ActiveDebugger == null)
@@ -3726,7 +3756,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					m_ValueStack.Push(obj);
 					m_ValueStack.Push(idx);
 					m_ValueStack.Push(value);
-					return Internal_ExecCall(3, instructionPtr, metamethod: true);
+					return CallMetamethod(3, instructionPtr);
 				}
 				else
 				{
@@ -4204,7 +4234,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					m_ValueStack.Push(h);
 					m_ValueStack.Push(obj);
 					m_ValueStack.Push(idx);
-					return Internal_ExecCall(2, instructionPtr, metamethod: true);
+					return CallMetamethod(2, instructionPtr);
 				}
 				else
 				{

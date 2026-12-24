@@ -714,4 +714,35 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 	}
+
+	/// <summary>
+	/// An address with the chunk it is in. Every chunk counts from 0, so for anything that outlives an instruction the
+	/// address alone says nothing.
+	/// </summary>
+	internal struct CodeAddress
+	{
+		public readonly ByteCode Chunk;
+		public readonly int Address;
+
+		public CodeAddress(ByteCode chunk, int address)
+		{
+			Chunk = chunk;
+			Address = address;
+		}
+
+		public bool Exists
+		{
+			get { return Chunk != null && Address >= 0 && Address < Chunk.Count; }
+		}
+
+		public SourceRef Source
+		{
+			get { return Exists ? Chunk.SourceOf(Address) : null; }
+		}
+
+		public bool Is(ByteCode chunk, int address)
+		{
+			return Chunk == chunk && Address == address;
+		}
+	}
 }

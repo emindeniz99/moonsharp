@@ -986,8 +986,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			const string code = @"
 				local out = {}
 				for _, text in ipairs { ('1'):rep(200) .. ' x', ('1'):rep(201) .. ' x', '0.' .. ('3'):rep(300) .. ' x', ('0'):rep(250) .. '7 y', (' '):rep(500) .. '12 x' } do
-					local f = io.open('n', 'w') f:write(text) f:close()
-					f = io.open('n') local n = f:read('*n') out[#out + 1] = (n and 'number ' or 'nil ') .. #f:read('*a') f:close()
+					local f = io.open(dir .. 'n', 'w') f:write(text) f:close()
+					f = io.open(dir .. 'n') local n = f:read('*n') out[#out + 1] = (n and 'number ' or 'nil ') .. #f:read('*a') f:close()
 				end
 				return table.concat(out, '|')";
 			Assert.AreEqual("number 2|nil 3|nil 104|nil 53|number 2", InTempDirectory(code, LuaVersion.Lua55).String);

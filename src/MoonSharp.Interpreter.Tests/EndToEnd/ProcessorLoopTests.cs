@@ -267,7 +267,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// A slot is not always wiped when its value goes, so the object in it must be: the stack would keep
 			// it alive. The same holds for a slot that changes from an object to a number.
 			Script s = new Script();
-			s.Options.RegisterVm = false; // registers keep what they held until the call from C# ends
+			s.Options.RegisterVm = false; // registers: RegisterVm_LetsGoOfObjectsWhileTheCallRuns
 			int checks = 0;
 
 			s.Globals["check"] = (System.Action)(() =>

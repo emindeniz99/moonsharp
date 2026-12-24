@@ -153,6 +153,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		public delegate short NotGeneratedNumbers(byte x, char y);
+
+		// Unity 2021.3 has no code for the bridge over value types: it made the delegate, and the call ended in the game with
+		// an ExecutionEngineException.
+		[Test]
+		public void Delegate_OverValueTypesWorksOrIsRefusedAtOnce()
+		{
+			Script s = new Script();
+			Closure f = s.DoString("return function(x, y) return x * 2 + #y end").Function;
+			NotGeneratedNumbers numbers = null;
+
+			try
+			{
+				numbers = f.ToDelegate<NotGeneratedNumbers>();
+			}
+			catch (ScriptRuntimeException ex)
+			{
+				Assert.IsTrue(Script.GlobalOptions.Platform.IsRunningOnAOT(), ex.Message);
+				StringAssert.Contains("MoonSharpUserDataTypes", ex.Message);
+			}
+
+			if (numbers != null)
+				Assert.AreEqual(9, numbers(4, 'a'));
+		}
+
 		public delegate int Registered(int x);
 
 		[Test]

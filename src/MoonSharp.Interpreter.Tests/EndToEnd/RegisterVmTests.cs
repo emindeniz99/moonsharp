@@ -552,6 +552,68 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertNoObjects(s);
 		}
 
+		[Test]
+		public void RegisterVm_LetsGoOfObjectsWhileTheCallRuns()
+		{
+			// Calls that have returned leave objects in registers until those are used again, or until the script has run
+			// 10,000 instructions more or a coroutine yields.
+			foreach (string wait in new[] { "for i = 1, 30000 do end", "coroutine.wrap(function() d(5) coroutine.yield() end)()" })
+			{
+				Script s = new Script();
+				s.Options.RegisterVm = true;
+				var seen = new System.Collections.Generic.List<WeakReference>();
+				s.Globals["track"] = DynValue.NewCallback((c, a) => { seen.Add(new WeakReference(a[0].Table)); return DynValue.Nil; });
+				s.Globals["alive"] = (Func<int>)(() => { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return seen.FindAll(w => w.IsAlive).Count; });
+
+				if (wait.StartsWith("for"))
+					s.DoString("function d(n) local t = {} track(t) if n > 0 then d(n - 1) end end function run() d(40) " + wait + " return alive() end");
+				else
+					s.DoString("function d(n) local t = {} track(t) if n > 0 then d(n - 1) end end function run() C = " + wait.Substring(0, wait.Length - 2) + " C() return alive() end");
+
+				// The register of the caller that the first of the calls used, and what the runtime itself still holds.
+				Assert.LessOrEqual(s.Call(s.Globals["run"]).Number, 2, wait);
+			}
+		}
+
+		[Test]
+		public void RegisterVm_AFreeTemporaryDoesNotCountForTheMemoryLimit()
+		{
+			// Each fits with stack code. The strings have 2 MB, the sum of those in use is below the limit.
+			string[] programs =
+			{
+				"local s = ('x'):rep(1e6) local n = 0 for i = 1, 30 do local c = s .. s .. s n = n + #c end return n",
+				"local s = ('x'):rep(1e6) local function f(a, b, c) return #a + #b + #c end return f(s .. 'a', s .. 'b', s .. 'c') + #(s .. 1) + #(s .. 2) + #(s .. 3)",
+				"local s = ('x'):rep(1e6) local t = {} for i = 1, 30 do t.x = nil t.x = s .. i .. s t.y = nil t.y = #(s .. 1) end return t.y",
+			};
+
+			foreach (string program in programs)
+			{
+				int[] least = new int[2];
+
+				for (int k = 0; k < 2; k++)
+				{
+					for (least[k] = 5000; ; least[k] += 128)
+					{
+						Script s = new Script();
+						s.Options.RegisterVm = k == 1;
+						s.MemoryLimit = least[k] * 1024L;
+
+						try
+						{
+							s.DoString(program);
+							s.DoString(program);
+							break;
+						}
+						catch (ScriptRuntimeException)
+						{
+						}
+					}
+				}
+
+				Assert.LessOrEqual(least[1], least[0] + 128, program);
+			}
+		}
+
 		private static void AssertNoObjects(Script s)
 		{
 			var fields = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;

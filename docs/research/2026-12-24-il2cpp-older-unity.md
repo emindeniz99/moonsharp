@@ -1,0 +1,69 @@
+# IL2CPP of Unity 2021.3 and 2022.3
+
+2026-12-24, branch `fix/il2cpp-2021`, based on `batch/2026-12-24-i` at `fec62343`. Everything that ran as IL2CPP code before ran with the tools
+of Unity 6000.0 (one early run of the suite with 2021.3 aside), while the package says 2021.3 and later. This is the test suite, the samples and
+the [soak](../../src/DevTools/Soak/README.md) with the linker, il2cpp, libil2cpp and class libraries of 2021.3.45f2 and 2022.3.62f3, the newest
+public patches, and with 6000.0.85f1 beside them. Linux x64, no engine, no editor, no licence:
+[UnityLocal](../../src/DevTools/Research/UnityLocal/README.md). Marks: [C] confirmed by a run or by reading the code, [U] unconfirmed.
+
+## Result
+
+[C] With the fixes below:
+
+| Unity | Stripping | Suite: passed, failed, skipped | Samples | Soak, 300,000 frames beside 60 MB of other objects |
+|---|---|---|---|---|
+| 2021.3.45f2 | Low | 1996, 5, 80 | 21 of 21 checks | 90.2 to 92.0 MB, last 91.7 |
+| 2021.3.45f2 | High | 1996, 5, 80 | 21 of 21 checks | 90.2 to 91.9 MB, last 91.3 |
+| 2022.3.62f3 | Low | 1997, 4, 80 | 21 of 21 checks | 90.4 to 92.0 MB, last 91.9 |
+| 2022.3.62f3 | High | 1997, 4, 80 | 21 of 21 checks | 90.2 to 91.9 MB, last 91.7 |
+| 6000.0.85f1 | Low | 1998, 3, 80 | 21 of 21 checks | 90.1 to 91.9 MB, last 91.9 |
+
+After the merge of `batch/2026-12-24-i` at `fe811043` the suite ran once more at Low: 2,024 passed, 5 failed and 85 skipped on 2021.3, and 2,025, 4 and 85 on 2022.3.
+
+The failures are the runtime's or the test's:
+
+| Test | Unity | Why |
+|---|---|---|
+| `Interop_Event_SubscribedSenderCanBeCollected` | all | The collector scans the stack conservatively and keeps the sender |
+| `StringFormat_MatchesGoldenFile` | all | The sign of nan |
+| `AppendMode_OpensAPipe` | all | The test starts `mkfifo`; `Process.Start` fails there |
+| `Errors_Get_OriginalException` | 2021.3, 2022.3 | The stack trace of a C# exception lacks the method that threw it, when that method does nothing else |
+| `Issue291_CompiledExpressionDelegateIsCallable` | 2021.3 | The test compiles an expression tree over `int` itself |
+
+80 tests skip themselves, most of them because IL2CPP does not count allocated bytes.
+
+**The soak.** This collector moves no objects and counts partly filled blocks as used, so its number goes up and down by 1 to 2 MB beside a heap of 90 MB, and
+300,000 frames can look like 2 bytes per frame. The program of 2022.3 at Low ran 1,500,000 frames as well: -0.12 bytes per frame, 90.9 MB after 50,000 frames
+and 91.2 after 1,450,000. The event table (`fix/event-table`) stays flat on the older versions too.
+
+## What was ours, and is fixed
+
+| What a game would have seen | Unity | Cause |
+|---|---|---|
+| A script passes a Lua function as `Action<int>`; the player throws `ExecutionEngineException` when the game calls it | 2021.3 | No code for the generic bridge over value types, before full generic sharing. The check for that made the delegate and did not call it, and only the call fails there. Now it is a script error at the conversion, with the fix in its text |
+| A script leaves out `Fruit? f = Fruit.Plum`; C# gets a random number, such as -1397087744 | 2021.3, 2022.3 | `Parameter::GetDefaultParameterValueObject` boxes a buffer that nothing wrote when the parameter is a nullable enum. Unity 6 repaired it. The value cannot be read, so it is a script error now |
+| A script calls a generic extension method whose constraints the type does not meet: `ExecutionEngineException`, `MethodAccessException` or `MissingMethodException`, which `pcall` does not catch | all | `MakeGenericMethod` checks no constraints on IL2CPP. MoonSharp checks them there itself |
+| The test assembly does not compile in any Unity version | all | A test of the same day used `LoadStringAsync`, which the package does not have |
+
+The first three are about types without generated bindings; the source generator's code has none of them. All of it is under `ENABLE_IL2CPP`, so
+the DLL is the same as before.
+
+Some tests failed or passed for the wrong reason. A fixture left `List<int>` registered, which only the order of the tests on IL2CPP showed. And seven tests
+read `GC.GetAllocatedBytesForCurrentThread`, which is there on IL2CPP and has no code (next section); they skip there now. A test that asks for the sign of 0/0 got the answer of the C++
+compiler, which divides constants itself, and not that of the processor.
+
+## Functions of no size in libil2cpp
+
+A build of a probe ended the whole process in the middle of the suite, always in the same test: an exception that C# catches went through
+`FieldInfo.SetValue`, and the C++ runtime found no handler. The build of the suite itself did not do that.
+
+[C] libil2cpp marks what it does not implement with `__builtin_unreachable`, and clang makes functions of zero bytes of some (`RuntimeFieldInfo::ResolveType`,
+seven in that program). Such a function has the address of the next one, here `RuntimeFieldInfo::SetValueInternal`, and an entry in the table for unwinding
+as well. When the search finds the empty entry first, the frame has no unwind information and the exception ends the process. Which of the two is found depends on the size of the whole table.
+
+`il2cpp/build.py` compiles with `-mllvm -trap-unreachable` now, so every function has a size, and a call of a missing one stops the program where it happens.
+Whether Unity's own builds have this is not known [U]: their compiler and linker are others.
+
+## Not run
+
+The engine, the editor, phones, ARM64 with these versions, Medium and Minimal stripping, the Mono of these versions, macOS, Windows, `PhoneTest`.

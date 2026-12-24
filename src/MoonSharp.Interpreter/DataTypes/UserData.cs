@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.Interop;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
@@ -42,7 +43,8 @@ namespace MoonSharp.Interpreter
 		public IUserDataDescriptor Descriptor { get; private set; }
 
 		// The last bound method callbacks read from this userdata (see DispatchingUserDataDescriptor.IndexUserData).
-		// Entries are immutable, so a userdata shared between threads never shows a torn one.
+		// Entries are immutable and stored with Volatile.Write, so a userdata shared between threads never shows a
+		// torn one.
 		private BoundMember m_BoundMembers;
 
 		private sealed class BoundMember
@@ -79,7 +81,7 @@ namespace MoonSharp.Interpreter
 		{
 			BoundMember last = m_BoundMembers;
 			BoundMember keep = (last != null && last.Version == version) ? new BoundMember(last.Script, last.Name, last.Version, last.Value, null) : null;
-			m_BoundMembers = new BoundMember(script, name, version, value, keep);
+			Volatile.Write(ref m_BoundMembers, new BoundMember(script, name, version, value, keep));
 		}
 
 

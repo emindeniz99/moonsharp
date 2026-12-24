@@ -12,6 +12,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		internal LuaValue[] Items;
 		internal int Count;
+
+		// A measurement for the memory limit does not count these slots, registers that the running instruction is
+		// done with (Processor.ForgetDeadRegisters).
+		internal int DeadFrom, DeadTo;
 		int m_MaxCapacity;
 
 		public ValueStack(int initialCapacity, int maxCapacity)
@@ -122,6 +126,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			int newCapacity = Math.Max(requiredCapacity, Math.Min(Items.Length * 2, m_MaxCapacity));
 			Array.Resize(ref Items, newCapacity);
+		}
+
+		/// <summary>
+		/// Goes back to <paramref name="items"/>, the array before the stack grew, which has room for all values.
+		/// </summary>
+		public void MoveBack(LuaValue[] items)
+		{
+			Array.Copy(Items, items, Count); // a closure can have written to a local
+			Array.Clear(items, Count, items.Length - Count);
+			Items = items;
 		}
 
 		/// <summary>

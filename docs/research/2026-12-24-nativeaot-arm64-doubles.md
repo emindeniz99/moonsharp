@@ -1,4 +1,4 @@
-# .NET 8 and 9 lose doubles after an exception in NativeAOT code for ARM64
+# .NET loses doubles after an exception in NativeAOT code for ARM64: 8 and 9 on Linux, 8 and 10 on macOS
 
 Date: 2026-12-24. Program: [AotExceptions](../../src/DevTools/Research/AotExceptions/README.md), one file without MoonSharp.
 
@@ -32,6 +32,8 @@ exception each time. In a copy of that loop the compiler has the double in d8. [
 **Apple.** .NET 10 has a fault with the same effect on macOS: [dotnet/runtime 135616](https://github.com/dotnet/runtime/issues/135616),
 reported for 10.0.11 to 10.0.15 and open. The unwind data in the Mach-O file has the flags of these registers in the wrong place, by
 the analysis there; [138671](https://github.com/dotnet/runtime/pull/138671) is a draft that corrects it. iOS is only presumed to be affected. [S]
+On an Apple M1 (macOS 15, run 51584863220) the program has 20 of 40 doubles wrong with .NET 10.0.13 and 20 of 40 with 8.0.32, in the lines that the
+log has. [C] The issue does not mention .NET 8.
 No issue for Linux was found with four searches, and what changed between 9 and 10 was not looked for.
 
 ## Who is affected
@@ -50,14 +52,10 @@ What it means for the interpreter's own methods was not looked at.
 
 ## What we do
 
-NativeAOT builds for ARM64 Linux use .NET 10: the unit suite (`nativeaot.sh`) and `MoonSharp.Hosting.Native`. On a Mac there is
-no version to recommend until .NET has the fix. `tools/arm64/test.sh` runs the program with .NET 8 and 10 on the real machines.
+NativeAOT builds for ARM64 Linux use .NET 10: the unit suite (`nativeaot.sh`) and `MoonSharp.Hosting.Native`. On ARM64 macOS
+no version that we ran is safe: a host there uses the CoreCLR component ([hosting.md](../hosting.md)), and publishing the NativeAOT library warns. `tools/arm64/test.sh` runs the program with .NET 8 and 10 on the real machines.
 
 ## For a report to .NET
 
-Nothing was reported. A report needs `Program.cs`, the table, and:
-
-```sh
-dotnet publish -c Release -f net8.0 -r linux-arm64 -o OUT src/DevTools/Research/AotExceptions    # on an ARM64 machine
-OUT/AotExceptions; echo $?                                                                       # the number of wrong values, 160
-```
+Nothing was reported, and nothing will be: .NET 8 and 9 have no support any more, and macOS is reported already. The text is in [2026-12-24-nativeaot-arm64-report.md](2026-12-24-nativeaot-arm64-report.md), with a program of 49 lines that
+shows the fault for Linux ARM64 with .NET 8.0.32 and 9.0.21. It also has what issue 135616 lacks: Linux, and macOS with .NET 8.

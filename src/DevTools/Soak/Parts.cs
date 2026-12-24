@@ -199,6 +199,10 @@ namespace MoonSharp.Soak
 		{
 			m_Watch = Lua.Globals.Get("watch");
 			m_Forget = Lua.Globals.Get("forget");
+#if ENABLE_IL2CPP
+			// Unity 2021.3 has no code for a delegate over a value type that nothing names (docs/source-generator.md).
+			UserData.RegisterDelegateType<Action<int>>(f => new Action<int>(n => { f.Call(n); }));
+#endif
 			Lua.Globals["subscribe"] = (Action<Action<int>>)(callback => { m_Callbacks.Enqueue(callback); });
 		}
 
@@ -338,6 +342,25 @@ namespace MoonSharp.Soak
 				Script old = m_Open.Dequeue();
 				old.Call(old.Globals.Get("close"));
 			}
+		}
+	}
+
+	/// <summary>The other objects of a game, about 60 MB: what a table or a collection costs can depend on the size of the heap.</summary>
+	class Heap : Part
+	{
+		readonly byte[][] m_Objects = new byte[500000][];
+		readonly Random m_Random = new Random(1);
+
+		public Heap()
+		{
+			for (int i = 0; i < m_Objects.Length; i++)
+				m_Objects[i] = new byte[m_Random.Next(200)];
+		}
+
+		public override void Frame(int frame)
+		{
+			for (int i = 0; i < 5; i++)
+				m_Objects[m_Random.Next(m_Objects.Length)] = new byte[m_Random.Next(200)];
 		}
 	}
 

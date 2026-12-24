@@ -269,6 +269,102 @@ namespace MoonSharp.Interpreter.Execution.VM
 						m_ValueStack.Items[frame.BasePointer + s.Local].SetUndeclared();
 				}
 			}
+
+			// Temporaries of the running instruction: it has read its operands when it asks for memory, and the stack
+			// code has popped them there. Not cleared, only not counted: the instruction can still go on with them.
+			m_ValueStack.DeadFrom = m_ValueStack.DeadTo = 0;
+
+			if (m_ExecutionStack.Count > 0 && (m_ExecutionStack.Peek().Flags & CallStackItemFlags.RegisterFrame) != 0)
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek();
+				RegisterProto p = frame.Function.Register;
+
+				if (frame.SavedPc > 0)
+				{
+					m_ValueStack.DeadFrom = frame.BasePointer + UsedRegisters(p, frame.SavedPc - 1);
+					m_ValueStack.DeadTo = Math.Max(m_ValueStack.DeadFrom, frame.BasePointer + p.FrameSize);
+				}
+			}
+		}
+
+		/// <summary>
+		/// How many registers are in use while the instruction at <paramref name="pc"/> makes its result. Temporaries are taken
+		/// and given back like a stack, so whatever puts a value into one says that those above it are free.
+		/// </summary>
+		private static int UsedRegisters(RegisterProto p, int pc)
+		{
+			RInstr[] code = p.Code;
+			int statement = Array.FindLastIndex(p.Statements, s => s.Pc <= pc);
+			int used = statement < 0 ? p.Locals : p.Locals + p.Statements[statement].Temporaries;
+			int start = statement < 0 ? 0 : p.Statements[statement].Pc;
+
+			switch (code[pc].Op)
+			{
+				case ROp.Call:
+				case ROp.CallT:
+				case ROp.IterCall:
+					return p.FrameSize; // the count of the stack says it
+				case ROp.Concat:
+				case ROp.ToStr:
+				case ROp.JoinStr:
+				case ROp.NewTable:
+				case ROp.Closure:
+				case ROp.GetField:
+				case ROp.GetTabUp:
+				case ROp.GetTable:
+				case ROp.GetTableM:
+					return Math.Max(used, (int)code[pc].A);
+			}
+
+			for (int k = pc - 1; k >= start; k--)
+			{
+				int end = ResultEnd(ref code[k], p.FrameSize);
+
+				if (end > p.Locals)
+					return Math.Max(used, end);
+			}
+
+			return used;
+		}
+
+		/// <summary>
+		/// The register after the results of an instruction, 0 for one that has none.
+		/// </summary>
+		private static int ResultEnd(ref RInstr i, int all)
+		{
+			switch (i.Op)
+			{
+				case ROp.Call:
+				case ROp.IterCall:
+					return i.C < 0 ? all : i.B + i.C;
+				case ROp.VarArg:
+					return i.C < 0 ? all : i.A + i.C;
+				case ROp.Self:
+					return i.A + 2;
+				case ROp.Move:
+				case ROp.LoadK:
+				case ROp.LoadN:
+				case ROp.LoadNil:
+				case ROp.GetUpval:
+				case ROp.GetTabUp:
+				case ROp.GetField:
+				case ROp.GetTable:
+				case ROp.GetTableM:
+				case ROp.Unm:
+				case ROp.Not:
+				case ROp.Len:
+				case ROp.Concat:
+				case ROp.ToStr:
+				case ROp.JoinStr:
+				case ROp.TestSet:
+				case ROp.Closure:
+				case ROp.NewTable:
+				case ROp.NewObject:
+				case ROp.LastArgs:
+					return i.A + 1;
+				default:
+					return i.Op >= ROp.AddRR && i.Op <= ROp.FloorDivKR ? i.A + 1 : 0;
+			}
 		}
 
 		private bool HasOpenUpvalue(int index)

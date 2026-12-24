@@ -1,0 +1,17 @@
+Fault: a new table of overloads can be found before it is filled, so a call on another thread ends with a NullReferenceException
+Test: unit SharedStateTests.SharedState_FirstCallsOnManyThreads
+
+diff --git a/src/MoonSharp.Interpreter/Interop/StandardDescriptors/ReflectionMemberDescriptors/OverloadedMethodMemberDescriptor.cs b/src/MoonSharp.Interpreter/Interop/StandardDescriptors/ReflectionMemberDescriptors/OverloadedMethodMemberDescriptor.cs
+--- a/src/MoonSharp.Interpreter/Interop/StandardDescriptors/ReflectionMemberDescriptors/OverloadedMethodMemberDescriptor.cs
++++ b/src/MoonSharp.Interpreter/Interop/StandardDescriptors/ReflectionMemberDescriptors/OverloadedMethodMemberDescriptor.cs
+@@ -395,8 +395,9 @@ namespace MoonSharp.Interpreter.Interop
+ 			if (n > 0)
+ 				Array.Copy(table, grown, n);
+ 
++			m_Signatures = grown;
++			Thread.SpinWait(200);
+ 			grown[n] = new Signature() { Key = signature, DelegateVersion = delegateVersion, Method = method };
+-			Volatile.Write(ref m_Signatures, grown);
+ 		}
+ 
+ 		private static void Cache(Choices choices, bool hasObject, CallbackArguments args, IOverloadableMemberDescriptor bestOverload)

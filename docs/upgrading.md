@@ -89,7 +89,7 @@ the script runs: ask `script.Options.LanguageVersion`.
 | `CS1061: 'MoonSharpVsCodeDebugServer' does not contain a definition for 'Current'` | hosts that chose the script for VS Code | delete the line: the client sees every script of `AttachToScript` |
 | `CS0535: ... does not implement interface member 'IDebugger.Update(WatchType, IEnumerable<WatchItem>, int)'` | hosts with a debugger of their own | add `int stackFrameIndex` |
 | Such a debugger is asked less often: `GetAction` once for each statement, not for each instruction (3 times in a turn of `while true do x = x + 1 end`, it was 12) | a debugger that counts instructions to stop a script | [limits of the library](safe-scripts.md) |
-| `MissingMethodException: Method not found: void MoonSharp.Interpreter.Script.Dump(DynValue, Stream)`, the same for `SerializeObjectToDynValue` and `DoStringAsync`; `TypeLoadException` for a class with `IDebugger` | a DLL that was compiled against 2.0.0, such as a plugin | compile it again: the sources are right |
+| `MissingMethodException` for `set_Current`, `TypeLoadException` for a class with `IDebugger` | a DLL that was compiled against 2.0.0, such as a plugin, and uses one of the two members above | compile it again with the change. Any other such DLL runs as it is: a test runs one |
 | Two warnings, `CS0618`: `JsonTableConverter.JsonToTable`, `SetClrToScriptCustomConversion<T>(Func<T, DynValue>)` | hosts with JSON or converters | `JsonTableConverter.ParseString(json, script).Table`; the second one had the warning in 2.0.0 |
 
 The remote debugger and the VS Code debugger start, attach and detach with the calls of 2.0.0. The package of the remote

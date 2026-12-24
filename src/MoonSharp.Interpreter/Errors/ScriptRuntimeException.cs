@@ -480,6 +480,14 @@ namespace MoonSharp.Interpreter
 			return new ScriptRuntimeException("cannot access field {0} of userdata<{1}>: it has no public member of that name", fieldname, typename);
 		}
 
+		internal static ScriptRuntimeException UserDataMissingField(IUserDataDescriptor descriptor, string fieldname)
+		{
+			string hidden = Interop.EngineMembers.WhyHidden(descriptor.Type, fieldname);
+
+			return hidden == null ? UserDataMissingField(descriptor.Name, fieldname)
+				: new ScriptRuntimeException("cannot access field {0} of userdata<{1}>: {2}", fieldname, descriptor.Name, hidden);
+		}
+
 		/// <summary>
 		/// Creates a ScriptRuntimeException with a predefined error message specifying that
 		/// an attempt resume a coroutine in an invalid state was done.

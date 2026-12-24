@@ -348,7 +348,7 @@ static class Awaits
 			coroutine.AutoYieldCounter = autoYield;
 			DynValue result = coroutine.Resume(program, false);
 
-			for (long k = 0; coroutine.State == CoroutineState.ForceSuspended; k++)
+			for (long k = 0; coroutine.State == CoroutineState.ForceSuspended;)
 			{
 				if (k * Math.Max(1, autoYield) > MaxInstructions)
 					return "TOO LONG";
@@ -378,6 +378,9 @@ static class Awaits
 				}
 
 				result = coroutine.Resume();
+
+				if (coroutine.Awaited == null)
+					k++;
 			}
 
 			return coroutine.State == CoroutineState.Suspended ? "HOST ScriptRuntimeException: yield" : result.String;

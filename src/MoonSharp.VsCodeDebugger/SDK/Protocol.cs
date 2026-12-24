@@ -328,7 +328,9 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 		private static byte[] ConvertToBytes(ProtocolMessage request)
 		{
-			var asJson = EscapeControlCharacters(JsonTableConverter.ObjectToJson(request));
+			// Without a value for null: the protocol leaves out what has no value.
+			Table message = ObjectValueConverter.SerializeObjectToDynValue(null, request, null, JsonEmptyArray.Create()).Table;
+			var asJson = EscapeControlCharacters(message.TableToJson());
 			byte[] jsonBytes = Encoding.GetBytes(asJson);
 
 			string header = string.Format("Content-Length: {0}{1}", jsonBytes.Length, TWO_CRLF);

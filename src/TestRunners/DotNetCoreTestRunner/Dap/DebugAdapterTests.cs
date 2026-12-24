@@ -1226,6 +1226,25 @@ end");
 		}
 
 		[Test]
+		public void Dap_FieldsWithoutAValueAreLeftOut()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = host.Attach(5);
+			Task<DynValue> run = host.Call("main");
+			string stopped = client.Stopped(run, "breakpoint").ToJsonString();
+			string stack = client.Ask("stackTrace", Obj(("threadId", 1))).ToJsonString();
+			string next = client.Ask("next", Obj(("threadId", 1))).ToJsonString();
+
+			// The protocol has optional fields, and none that is null.
+			foreach (string message in new[] { stopped, stack, next })
+				Assert.IsFalse(message.Contains("null"), message);
+
+			client.Stopped(run, "step");
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
 		public void Dap_AClientThatIsGoneBeforeItIsServedDoesNotEndTheServer()
 		{
 			// On Mono the server raises this itself when it logs the address of such a client. .NET does not.

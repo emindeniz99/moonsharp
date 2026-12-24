@@ -63,6 +63,13 @@ step. The random programs could not show the first: with one function per chunk 
 running chunk, an address that is returned to belongs to the chunk of the frame on top, and everything else keeps a `CodeAddress`, chunk and address
 together. The review also found chunks that dead coroutines kept, 1.3 GB under a limit of 16 MB, and texts lost when a debugger detached.
 
+**Write barriers.** Unity's incremental collector makes every store of a reference cost an atomic instruction, 6 to 8 ns on x64. Counted as IL2CPP code against batch m
+(`f9baf5e7`, `barriers.sh` and the same for `ClrCalls`) [S]: calls within a chunk, coroutine switches and all 13 kinds of calls from C# mark as often as before, a call into another
+chunk and back 6.3 times instead of 4.3, `coroutine.create` 62 instead of 61. The two are the running chunk, set on the way in and on the way out.
+
+**A short load** takes 1.16 of the instructions in a run of all loops, NativeAOT. Without the collector it is 62,959 against 58,940, and the difference is memory that is cleared: the load
+allocates arrays of its own where it wrote into the free end of the shared one. Counted alone, with the growth and the collections of the shared array, it is 63,906 against 106,994 [S].
+
 **Numbers of sources** are not used again. An exception can outlive its chunk, and its position names the source by number. So a `Script` keeps an
 entry of 88 bytes and the name for each load.
 

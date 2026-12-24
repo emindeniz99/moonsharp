@@ -4913,3 +4913,13 @@ the line that called `check`, or none where Lua has none (the caller is `pcall` 
 still list the frame ([docs/lua-differences.md](lua-differences.md)).
 
 **Affected:** scripts and tests that compare the position in such a message. The library lunajson reports parse errors this way.
+
+## `require` names the module that does not compile
+
+**Before:** `require "bad"` of a module with a syntax error raised the syntax error alone: "bad.lua:(1,10-11): unexpected symbol near '='".
+
+**After:** "error loading module 'bad' from file 'bad.lua':", a new line, a tab and that message, as in Lua 5.2 and 5.5 and as a file
+that the loader cannot read already had. The same goes for a module that is a dump while `Options.BinaryChunks` refuses dumps. The
+exception is still a `SyntaxErrorException` with the chunk and the line of the module; only its `DecoratedMessage` is longer.
+
+**Affected:** hosts and tests that compare the whole text of such an error.

@@ -675,6 +675,7 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - `error(msg, 2)` names the caller that Lua names when the function between them ended in a tail call
   (`return raise(msg)`): the levels do not count a function whose frame Lua has given away. The JSON library lunajson
   reports its parse errors that way.
+- `require` of a module that does not compile says "error loading module 'x' from file 'x.lua':" before the syntax error, as Lua does.
 
 ### Removed
 

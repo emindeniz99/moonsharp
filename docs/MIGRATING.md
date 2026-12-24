@@ -3433,3 +3433,12 @@ class fits the arguments.
 code does.
 
 **Affected:** hosts with hardwired types of that shape. Generate the code again to get the fix.
+
+## `select` over `...` counts less work
+
+**Before:** `select(i, ...)` copied the arguments, and with 64 or more of them counted that for
+`ScriptOptions.InterruptHandler`.
+
+**After:** it copies nothing and counts as one call, so the same script reports a lower count.
+
+**Affected:** hosts that compare exact instruction counts.

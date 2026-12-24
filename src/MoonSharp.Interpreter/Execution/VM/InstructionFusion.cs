@@ -421,6 +421,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			int next = p + 2;
 			int parameters = 0;
+			bool hasVarArgs = false;
 
 			// A function that Script.LoadFunction compiled loads _ENV before Args.
 			if (OpAt(code, p + 5) == OpCode.Args)
@@ -431,20 +432,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 				SymbolRef[] symbols = code[next++].SymbolList;
 				parameters = symbols.Length;
 
-				if (symbols[parameters - 1].i_Name == WellKnownSymbols.VARARGS)
-					return;
-
 				for (int k = 0; k < parameters; k++)
 				{
 					if (symbols[k].i_Index != k)
 						return;
+				}
+
+				if (symbols[parameters - 1].i_Name == WellKnownSymbols.VARARGS)
+				{
+					hasVarArgs = true;
+					parameters--;
 				}
 			}
 
 			Instruction i = code[p];
 			i.FusedOpCode = OpCode.FunctionF;
 			i.SymbolList = code[p + 1].SymbolList;
-			i.NumVal3 = parameters;
+			i.NumVal3 = hasVarArgs ? ~parameters : parameters;
 			i.Target = code[p + 1].NumVal;
 			i.Next = next;
 		}

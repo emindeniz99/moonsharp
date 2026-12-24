@@ -300,6 +300,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void AllocationBudget_VarArgs()
+		{
+			// '...' stays where the caller put it: returned (an array, a tuple and a DynValue for each number before) and
+			// read by select, whose results are a part of it.
+			AssertLuaBudget("varargs_returned", "local function f(...) return ... end\nreturn function(n) local s = 0 for i = 1, n do local a, b = f(i + 0.5, 2.5) s = s + a + b end return s end", NoAllocation);
+			AssertLuaBudget("varargs_select_loop", "local function f(...) local s = 0 for i = 1, select('#', ...) do s = s + (select(i, ...)) end return s end\nreturn function(n) local s = 0 for i = 1, n do s = s + f(i, 1.5, 2.5) end return s end", NoAllocation);
+		}
+
+		[Test]
 		public void AllocationBudget_ProtectedCall()
 		{
 			// pcall of a Lua function gets its frame from the VM: no tail call request with its data and

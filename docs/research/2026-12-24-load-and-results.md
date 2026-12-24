@@ -110,6 +110,50 @@ An instruction that takes 64 results or more can ask the interrupt handler of th
 the value stack, and the instruction then wrote to the old one: a result was lost. `return a, b` had the fault already, with
 `pcall` beside it. `quick.sh` found it, because it moves the stack on purpose.
 
+## Varargs
+
+`...` never was a list object: it is a value that says where the caller put the arguments. What cost the time:
+
+- **`select(i, ...)`** pushed all of `...`, copied the results out of that, and checked and moved them once more. A loop over
+  50 values did this 50 times. Now the call sees that its last argument is `...` of the running function, and the result is a
+  part of `...`, where it is. The cost does not grow with the number of values, unlike in Lua 5.2.
+- **The start of a function with `...`** was three instructions with a search for the name of `...` in each call. It is one
+  now, as for other functions.
+- **`return ...`** made an array, a tuple and a `DynValue` per number (160 bytes for two). The values go to the place that takes them, as
+  those of `return a, b` do.
+- **`{...}`** stored each value as `t[i] = v` does. It copies them into the new array now.
+- **`local a, b = ...`** looked up what `...` is for each variable.
+
+Instructions per operation, before and after:
+
+| Operation | Mono | Ratio | .NET 8 | Ratio |
+|---|---:|---:|---:|---:|
+| `call_ret3` | 1,923 to 1,927 | 1.00 | 2,075 to 2,081 | 1.00 |
+| `vararg_select` | 7,326 to 4,629 | 0.63 | 7,720 to 4,876 | 0.63 |
+| `vararg_table` | 5,441 to 3,815 | 0.70 | 8,979 to 4,122 | 0.46 |
+| `vararg_pass` | 3,422 to 3,247 | 0.95 | 3,826 to 3,617 | 0.95 |
+| `vararg_unused` | 1,970 to 1,848 | 0.94 | 2,111 to 1,978 | 0.94 |
+| `vararg_count` | 3,639 to 3,031 | 0.83 | 3,900 to 3,148 | 0.81 |
+| `vararg_locals` | 3,103 to 2,399 | 0.77 | 3,380 to 2,618 | 0.77 |
+| `vararg_return` | 3,747 to 2,338 | 0.62 | 4,201 to 2,521 | 0.60 |
+| `vararg_method` | 4,270 to 4,041 | 0.95 | 4,720 to 4,441 | 0.94 |
+| `vararg_loop5` | 26,786 to 12,361 | 0.46 | 27,951 to 13,229 | 0.47 |
+| `vararg_loop50` | 694,524 to 107,814 | 0.16 | 717,342 to 117,449 | 0.16 |
+| `vararg_recurse` | 14,566 to 13,444 | 0.92 | 16,356 to 15,043 | 0.92 |
+
+All 99 loops together need 0.952 on both. Plain calls need 5 to 12 instructions more (up to 1.010), for the test whether a function has
+`...`. `floor_pow` on .NET 8 is at 1.011. Two rows on Mono jump with a garbage collection and are equal at another scale.
+
+Times against Lua 5.2.4 on the same machine, before `local a, b = ...` was done: a loop over 50 values 14.8 to 2.3 times on Mono and
+11.3 to 1.5 on .NET 8, over 5 values 8.0 to 3.4 and 5.2 to 2.4, `return ...` 7.6 to 3.9 and 6.3 to 3.1. A plain call with
+three results takes 3.6 and 2.7 times. One run on a shared machine; the 28 to 98 times that another measurement had for such loops
+did not show here.
+
+The predictions were too good for `f(...)` (0.75, measured 0.95), an unused `...` (0.75, 0.94) and `select('#', ...)` (0.6, 0.83): the
+start of the function was a smaller part than thought. For the loops they were too low (0.5 and 0.25, measured 0.46 and 0.16).
+
+A test runs `select(k, ...)` and `...` in 36 kinds of places, 5,125 checks, against a `select` over a table. Lua 5.2.4 agrees.
+
 ## Checked
 
 On the branch with the batch of 2026-12-24 merged, Linux x64: unit suite 1,938 (.NET 8), 1,773 on Mono 6.8 (its 58 others

@@ -28,10 +28,11 @@ _VERSION = nil
 ---@return any ...
 function assert(v, message, ...) end
 
----@param opt? "collect"|"count"|"step"|"isrunning"|"stop"|"restart"|"setpause"|"setstepmul"|"setmajorinc"|"generational"|"incremental"
----@param arg? integer
+---@param opt? "collect"|"count"|"step"|"isrunning"|"stop"|"restart"|"generational"|"incremental"|"param"
+---@param arg? integer|string
+---@param value? integer
 ---@return any ...
-function collectgarbage(opt, arg) end
+function collectgarbage(opt, arg, value) end
 
 ---@param message any
 ---@param level? integer
@@ -117,12 +118,9 @@ function tostring(v) end
 ---@return string
 function type(v) end
 
----@generic T
----@param list T[]
----@param i? integer
----@param j? integer
----@return T ...
-function unpack(list, i, j) end
+---@param message string
+---@param ... string
+function warn(message, ...) end
 
 ---@param f function
 ---@param msgh function
@@ -188,7 +186,7 @@ function os.date(format, time) end
 function os.difftime(t2, t1) end
 
 ---@param date? table
----@return number
+---@return integer
 function os.time(date) end
 
 ---@class packagelib
@@ -196,152 +194,6 @@ package = {}
 
 ---@type table<string, any>
 package.loaded = nil
-
----An exact signed 64-bit integer (CoreModules.Int64, see docs/int64.md in MoonSharp).
----@class int64
----@operator add(int64|number): int64
----@operator sub(int64|number): int64
----@operator mul(int64|number): int64
----@operator div(int64|number): int64
----@operator mod(int64|number): int64
----@operator unm: int64
----@operator concat(string|number): string
-
----An exact unsigned 64-bit integer.
----@class uint64
----@operator add(uint64|number): uint64
----@operator sub(uint64|number): uint64
----@operator mul(uint64|number): uint64
----@operator div(uint64|number): uint64
----@operator mod(uint64|number): uint64
----@operator unm: uint64
----@operator concat(string|number): string
-
----@class int64lib
----@overload fun(v: int64|uint64|number|string): int64
----@field max int64
----@field min int64
-local int64lib = {}
-
----@param v any
----@return boolean
-function int64lib.is(v) end
-
----@param x int64|number
----@return string
-function int64lib.tostring(x) end
-
----@param x int64|number
----@return number?
----@return string? message
-function int64lib.tonumber(x) end
-
----@param a int64|uint64|number
----@param b int64|uint64|number
----@return boolean
-function int64lib.eq(a, b) end
-
----@param a int64|number
----@param b int64|number
----@param ... int64|number
----@return int64
-function int64lib.band(a, b, ...) end
-
----@param a int64|number
----@param b int64|number
----@param ... int64|number
----@return int64
-function int64lib.bor(a, b, ...) end
-
----@param a int64|number
----@param b int64|number
----@param ... int64|number
----@return int64
-function int64lib.bxor(a, b, ...) end
-
----@param x int64|number
----@return int64
-function int64lib.bnot(x) end
-
----@param x int64|number
----@param n number
----@return int64
-function int64lib.shl(x, n) end
-
----@param x int64|number
----@param n number
----@return int64
-function int64lib.shr(x, n) end
-
----@param x int64|number
----@param n number
----@return int64
-function int64lib.sar(x, n) end
-
----@type int64lib
-int64 = nil
-
----@class uint64lib
----@overload fun(v: int64|uint64|number|string): uint64
----@field max uint64
-local uint64lib = {}
-
----@param v any
----@return boolean
-function uint64lib.is(v) end
-
----@param x uint64|number
----@return string
-function uint64lib.tostring(x) end
-
----@param x uint64|number
----@return number?
----@return string? message
-function uint64lib.tonumber(x) end
-
----@param a int64|uint64|number
----@param b int64|uint64|number
----@return boolean
-function uint64lib.eq(a, b) end
-
----@param a uint64|number
----@param b uint64|number
----@param ... uint64|number
----@return uint64
-function uint64lib.band(a, b, ...) end
-
----@param a uint64|number
----@param b uint64|number
----@param ... uint64|number
----@return uint64
-function uint64lib.bor(a, b, ...) end
-
----@param a uint64|number
----@param b uint64|number
----@param ... uint64|number
----@return uint64
-function uint64lib.bxor(a, b, ...) end
-
----@param x uint64|number
----@return uint64
-function uint64lib.bnot(x) end
-
----@param x uint64|number
----@param n number
----@return uint64
-function uint64lib.shl(x, n) end
-
----@param x uint64|number
----@param n number
----@return uint64
-function uint64lib.shr(x, n) end
-
----@type uint64lib
-uint64 = nil
-
----@param x number
----@return number
-function math.log10(x) end
 
 ---@param s string
 ---@param part string
@@ -364,8 +216,4 @@ function string.startsWith(s, prefix) end
 ---@param j? integer
 ---@return integer ...
 function string.unicode(s, i, j) end
-
----@param table table
----@return number
-function table.maxn(table) end
 

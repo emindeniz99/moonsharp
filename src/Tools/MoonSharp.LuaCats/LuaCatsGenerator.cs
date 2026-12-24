@@ -60,8 +60,12 @@ namespace MoonSharp.LuaCats
 
 		static readonly HashSet<Type> s_Numeric = new HashSet<Type>
 		{
-			typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int), typeof(uint),
-			typeof(long), typeof(ulong), typeof(float), typeof(double), typeof(decimal),
+			typeof(float), typeof(double), typeof(decimal),
+		};
+
+		static readonly HashSet<Type> s_Integral = new HashSet<Type>
+		{
+			typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong),
 		};
 
 		readonly Script m_Script;
@@ -71,13 +75,19 @@ namespace MoonSharp.LuaCats
 		List<string> m_ExtensionNames;
 		string m_Context = "";
 
-		/// <summary>int64 and uint64 values can reach scripts: the module is loaded or CLR long/ulong convert exactly.</summary>
+		/// <summary>
+		/// int64 and uint64 values can reach scripts: the module is loaded or CLR long/ulong convert exactly. Never in a
+		/// Lua 5.5 script, whose own integers are 64 bits.
+		/// </summary>
 		internal readonly bool Int64;
+
+		internal readonly bool Lua55;
 
 		public Emitter(Script script)
 		{
 			m_Script = script;
-			Int64 = script.Globals.Get("int64").IsNotNil() || script.Options.ExactInt64Interop;
+			Lua55 = script.Options.LanguageVersion == LuaVersion.Lua55;
+			Int64 = !Lua55 && (script.Globals.Get("int64").IsNotNil() || script.Options.ExactInt64Interop);
 		}
 
 		public LuaCatsResult Run()
@@ -108,7 +118,7 @@ namespace MoonSharp.LuaCats
 			foreach (ClassInfo c in m_Classes.Values)
 				files[c.Name + ".lua"] = Header() + EmitClass(c);
 
-			return new LuaCatsResult(files, m_Warnings.ToList(), stdlib.DisabledBuiltins);
+			return new LuaCatsResult(files, m_Warnings.ToList(), stdlib.DisabledBuiltins, Lua55);
 		}
 
 		static string Header()
@@ -389,7 +399,7 @@ namespace MoonSharp.LuaCats
 			switch (v.Type)
 			{
 				case DataType.Boolean: return "boolean";
-				case DataType.Number: return "number";
+				case DataType.Number: return v.IsInteger ? "integer" : "number";
 				case DataType.String: return "string";
 				case DataType.Table: return "table";
 				case DataType.Function:
@@ -442,7 +452,7 @@ namespace MoonSharp.LuaCats
 
 		string EnumFunction(ClassInfo c, string self, string name)
 		{
-			string value = c.Name + "|number";
+			string value = c.Name + "|integer";
 
 			switch (name)
 			{
@@ -460,8 +470,12 @@ namespace MoonSharp.LuaCats
 		{
 			foreach (string name in ExtensionNames())
 			{
-				// A member of the type wins over an extension method with the same name.
-				if (d.HasMember(name))
+				// A member of the type wins over an extension method with the same name. A member without overloads is what a
+				// script that called the extension method left there.
+				IMemberDescriptor member = d.FindMember(name);
+				var called = member as OverloadedMethodMemberDescriptor;
+
+				if (member != null && (called == null || called.Overloads.Length > 0))
 					continue;
 
 				List<IOverloadableMemberDescriptor> methods = UserData.GetExtensionMethodsByNameAndType(name, c.Type);
@@ -687,10 +701,13 @@ namespace MoonSharp.LuaCats
 				return "boolean";
 			if (t == typeof(string) || t == typeof(char) || t == typeof(StringBuilder))
 				return "string";
-			if (t == typeof(long) && m_Script.Options.ExactInt64Interop)
+			if (t == typeof(long) && Int64 && m_Script.Options.ExactInt64Interop)
 				return "int64";
-			if (t == typeof(ulong) && m_Script.Options.ExactInt64Interop)
+			if (t == typeof(ulong) && Int64 && m_Script.Options.ExactInt64Interop)
 				return "uint64";
+			// Lua 5.5 gets a ulong above long.MaxValue as a float.
+			if (s_Integral.Contains(t))
+				return t == typeof(ulong) ? "number" : "integer";
 			if (s_Numeric.Contains(t))
 				return "number";
 			if (t == typeof(Table))
@@ -698,9 +715,9 @@ namespace MoonSharp.LuaCats
 			if (t == typeof(Closure) || t == typeof(CallbackFunction))
 				return "function";
 			if (t == typeof(LuaInt64))
-				return "int64";
+				return Int64 ? "int64" : "userdata";
 			if (t == typeof(LuaUInt64))
-				return "uint64";
+				return Int64 ? "uint64" : "userdata";
 
 			if (t == typeof(Type))
 				return "any"; // the static userdata of that type
@@ -710,7 +727,7 @@ namespace MoonSharp.LuaCats
 				return ClassOf(d).Name;
 
 			if (t.IsEnum)
-				return "number";
+				return "integer";
 			if (typeof(Delegate).IsAssignableFrom(t))
 				return Function(t, false);
 			if (typeof(IList).IsAssignableFrom(t) || IsGeneric(t, typeof(IList<>), typeof(IReadOnlyList<>)))
@@ -748,7 +765,9 @@ namespace MoonSharp.LuaCats
 			if (t == typeof(string) || t == typeof(char) || t == typeof(StringBuilder))
 				return "string";
 			if ((t == typeof(long) || t == typeof(ulong)) && Int64)
-				return "number|int64|uint64";
+				return "integer|int64|uint64";
+			if (s_Integral.Contains(t))
+				return "integer";
 			if (s_Numeric.Contains(t))
 				return "number";
 			if (t == typeof(Table))
@@ -756,15 +775,15 @@ namespace MoonSharp.LuaCats
 			if (t == typeof(Closure) || t == typeof(ScriptFunctionDelegate) || t == typeof(CallbackFunction))
 				return "function";
 			if (t == typeof(LuaInt64))
-				return "int64";
+				return Int64 ? "int64" : "userdata";
 			if (t == typeof(LuaUInt64))
-				return "uint64";
+				return Int64 ? "uint64" : "userdata";
 
 			IUserDataDescriptor d = UserData.GetDescriptorForType(t, true);
 			string userdata = (d != null) ? ClassOf(d).Name : null;
 
 			if (t.IsEnum)
-				return (userdata != null) ? userdata + "|number" : "number";
+				return (userdata != null) ? userdata + "|integer" : "integer";
 
 			string table = TableType(t);
 			if (table != null)

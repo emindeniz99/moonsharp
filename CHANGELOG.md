@@ -286,6 +286,11 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   1.5 million characters used up the room of 8 MB at every second read, and each time everything the script holds was measured.
 - `table.unpack` of many values under a memory limit fails before it makes the list of the results: 900,000 nils were 7 MB under any
   limit.
+- `debug.getupvalue`, `setupvalue`, `upvalueid` and `upvaluejoin` number the upvalues as Lua does: `_ENV` was the first of every
+  function, so `debug.setupvalue(f, 1, v)` replaced the environment of `f`. `upvaluejoin` changed the wrong one of its two functions
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- `os.date` works in the first and the last day that .NET has. In Lua 5.5 mode `package.loaders` is gone
+  and `file:read("n")` stops after 200 characters ([docs/lua-5.2-to-5.5.md](docs/lua-5.2-to-5.5.md)).
 - On .NET 9 and later a script could end the process: a `__tostring` that is `tostring` (or `print`, `string.format`) on a thread with up to
   1.5 MB of stack, .NET's default for all but the main thread. So could C# that calls itself through `ScriptExecutionContext.Call`: a
   callback, a registered method, a userdata with `__call`. They give the error "C stack overflow" again, as on .NET 8.

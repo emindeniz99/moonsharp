@@ -890,6 +890,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				@"1a2b3c",
 				@"local r = {collectgarbage(""isrunning"")} collectgarbage(""stop"") r[2] = collectgarbage(""isrunning"") collectgarbage(""collect"") r[3] = collectgarbage(""isrunning"") collectgarbage(""restart"") r[4] = collectgarbage(""isrunning"") return table.unpack(r)",
 				@"true false false true",
+				@"return os.date(""!%Y-%m-%d %H:%M:%S"", 253402300799), os.date(""!%F %T %G %c"", -62135596800), os.date(""!*t"", -62135596800).year",
+				@"9999-12-31 23:59:59 1-01-01 00:00:00 1 Mon Jan  1 00:00:00 1 1",
 			});
 		}
 

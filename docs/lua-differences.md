@@ -67,6 +67,7 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | `getmetatable("").__add` and the other arithmetic metamethods of strings | functions that convert the string; a script can replace them | not there: `"10" + 1` converts in the operator, and nothing can replace that |
 | `coroutine.status(co)` inside a `__close` that `coroutine.close(co)` runs | `running` | `normal`; `coroutine.resume(co)` is refused in both |
 | `local x: T<const> = v` with Luau's type annotations | no such syntax | `<const>` and `<close>` after a type are the attribute of the local |
+| `local m, extra = require("m")` | the module, and what the searcher gave besides the loader (`:preload:`, or the file) | the module alone, as in Lua 5.2, so that a host reads `return require("m")` as one value; the loader gets the extra value, and `package.searchpath` gives the file |
 | `pairs(nil)` | `pairs` returns and `next` fails | "table expected" at the call |
 | `table.concat("x")`, `table.unpack(1)`, `table.move` and the others of `table` on a value that is no table | a string has an `__index` and is read; a number fails later | "table expected" at the call |
 | `os.time`, `os.date` with a year before 1 or after 9999 | works | an error, "time result cannot be represented in this installation": the limit of .NET's `DateTime` |

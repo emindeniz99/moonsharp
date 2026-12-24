@@ -2104,7 +2104,7 @@ Where an answer differs from Lua 5.2:
   in front of a file name. `short_src` is the same name without a leading `=` or
   `@`, not cut to 60 characters.
 - Option `L` is accepted and adds no `activelines`.
-- `nups` counts `_ENV` for every function, as `debug.getupvalue` does.
+- `nups` counts `_ENV` for every function, as `debug.getupvalue` does (its last upvalue, when the function uses no global).
 - A tail call keeps the caller's frame, so the caller is still a level and
   `istailcall` is false. It is true once the VM replaced the frame (deep tail
   recursion) and for a file that `dofile` runs.
@@ -4763,3 +4763,22 @@ out". It is an `ArgumentException` in .NET, an error of the kind `host` from the
 were written for it, and run as before.
 
 **Affected:** hosts that ask for int64 in the other ways. Ask for Lua 5.2 too, or leave the option out and use plain integers.
+
+## Upvalues have the order of Lua, and `debug.upvaluejoin` changes its first function
+
+**Before:** `_ENV` was upvalue 1 of every function. `debug.setupvalue(g, 1, v)` replaced the environment of `g`, not its first captured
+variable. `debug.upvaluejoin(f1, n1, f2, n2)` changed `f2`; `debug.setupvalue(g, 1)` without a value stored nil.
+
+**After:** upvalues are numbered in the order of their first use, as in Lua. `_ENV` has its place where the function first uses a global.
+A function that uses none still has it, as its last upvalue, which Lua does not: `dynamic.eval`, `load` and `require` find the environment
+of their caller there. `upvaluejoin` makes upvalue `n1` of `f1` refer to upvalue `n2` of `f2`. `setupvalue` wants a value, `upvalueid` of an
+index that does not exist is an error (nil in Lua 5.5 mode), and `getupvalue` and `setupvalue` of one give no result.
+
+**Affected:** scripts and hosts (`Closure.GetUpvalue`, `SetUpvalue`, `GetUpvalueName`) that skip upvalue 1 or read `_ENV` there: look for the
+name. A chunk from `load` still has `_ENV` as upvalue 1.
+
+## `os.date` reaches the first and the last day that .NET has
+
+**Before:** a time in the first day of year 1 or the last of year 9999 gave nil, and years below 1000 had zeros in front ("0001").
+
+**After:** both days work, unless the time zone leads out of them, and `%Y`, `%F`, `%G` and `%c` write the year as C does ("1").

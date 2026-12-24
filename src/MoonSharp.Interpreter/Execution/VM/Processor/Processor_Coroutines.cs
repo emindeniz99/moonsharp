@@ -222,8 +222,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						DynValue yielded = DynValue.NewTuple(values);
 						LuaValue result = yielded.ToLuaValue();
 
-						if (yielded.IsIntegerOrTuple && !m_Lua55)
-							WithoutIntegers(yielded, ref result);
+						if (yielded.NeedsEntering)
+							Enter(yielded, ref result);
 
 						return result;
 					}

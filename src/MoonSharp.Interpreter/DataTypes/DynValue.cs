@@ -196,11 +196,22 @@ namespace MoonSharp.Interpreter
 			return v;
 		}
 
-		// What a Lua 5.2 script may not get as it is (Processor.EnterResult).
-		internal bool IsIntegerOrTuple
+		/// <summary>
+		/// Whether this may be or hold an integer, which a Lua 5.2 script does not get as it is: an integer, a tuple, or a table,
+		/// if that one has no script.
+		/// </summary>
+		internal bool NeedsEntering
 		{
 			[MethodImpl(MethodImplOptions.AggressiveInlining)]
-			get { return m_TypeCode == (byte)Execution.VM.LuaValue.IntegerType || m_TypeCode == (byte)DataType.Tuple; }
+			get { return ((1 << m_TypeCode) & (1 << (int)Execution.VM.LuaValue.IntegerType | 1 << (int)DataType.Tuple | 1 << (int)DataType.Table)) != 0; }
+		}
+
+		private static void EnterScript(ref Execution.VM.LuaValue v, Script script)
+		{
+			if (v.Type == DataType.Table)
+				((Table)v.Object).EnterScript(script);
+			else if (v.Type == Execution.VM.LuaValue.IntegerType && !Script.HasIntegers(script))
+				v.SetNumber(v.Integer);
 		}
 
 		/// <summary>
@@ -213,8 +224,8 @@ namespace MoonSharp.Interpreter
 		{
 			Execution.VM.LuaValue v = ToLuaValue();
 
-			if (v.Type == Execution.VM.LuaValue.IntegerType && !Script.HasIntegers(script))
-				v.SetNumber(v.Integer);
+			if (NeedsEntering)
+				EnterScript(ref v, script);
 
 			return v;
 		}
@@ -1170,7 +1181,7 @@ namespace MoonSharp.Interpreter
 		public object ToObject(Type desiredType)
 		{
 			//Contract.Requires(desiredType != null);
-			return MoonSharp.Interpreter.Interop.Converters.ScriptToClrConversions.DynValueToObjectOfType(this, desiredType, null, false, Script.HasIntegers(null));
+			return MoonSharp.Interpreter.Interop.Converters.ScriptToClrConversions.DynValueToObjectOfType(this, desiredType, null, false, Script.RefusesFractions(null));
 		}
 
 		/// <summary>

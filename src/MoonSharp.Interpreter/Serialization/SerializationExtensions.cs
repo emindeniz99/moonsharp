@@ -46,7 +46,7 @@ namespace MoonSharp.Interpreter.Serialization
 
 				string key = 
 					IsStringIdentifierValid(tp.Key) ? 
-					tp.Key.String : "[" + SerializeValue(tp.Key, tabs + 1) +"]";
+					tp.Key.String : "[" + SerializeValue(WholeKey(tp.Key), tabs + 1) +"]";
 
 				sb.AppendFormat("\t{0} = {1},\n",
 					key, SerializeValue(tp.Value, tabs + 1));
@@ -59,6 +59,13 @@ namespace MoonSharp.Interpreter.Serialization
 				sb.AppendLine();
 
 			return sb.ToString();
+		}
+
+		// t[1.0] is t[1] in every version, and [1] is what one writes.
+		private static DynValue WholeKey(DynValue key)
+		{
+			long i;
+			return key.Type == DataType.Number && !key.IsInteger && Execution.VM.LuaInteger.TryFromDouble(key.Number, out i) ? DynValue.NewInteger(i) : key;
 		}
 
 		private static bool IsStringIdentifierValid(DynValue dynValue)
@@ -98,9 +105,8 @@ namespace MoonSharp.Interpreter.Serialization
 			else if (dynValue.Type == DataType.Number && double.IsInfinity(dynValue.Number))
 				return dynValue.Number > 0 ? "1/0" : "-1/0";
 			else if (dynValue.Type == DataType.Number)
-				// 1.0 and not 1 where 1 is an integer: the version is that of the default options, as for the table itself.
-				return Script.HasIntegers(null) ? NumberFormatting.ToLua55String(dynValue.Number)
-					: NumberFormatting.ToShortestString(dynValue.Number).Replace('E', 'e');
+				// 1.0, because 1 is an integer to Lua 5.5. To Lua 5.2 both are the same number.
+				return NumberFormatting.ToLua55String(dynValue.Number);
 			else if (dynValue.Type == DataType.Boolean)
 				return dynValue.Boolean ? "true" : "false";
 			else if (dynValue.Type == DataType.String)

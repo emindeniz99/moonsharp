@@ -115,9 +115,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(ObjectValueConverter.SerializeObjectToDynValue(Lua55(), Big.Small).IsInteger);
 			Assert.IsFalse(ObjectValueConverter.SerializeObjectToDynValue(Lua55(), Big.Huge).IsInteger);
 
-			// A Lua 5.2 script, and a value for no script, get what they always got.
-			foreach (Script script in new[] { new Script(), null })
-				Assert.IsFalse(ObjectValueConverter.SerializeObjectToDynValue(script, new Row()).Table.Get("Id").IsInteger);
+			// A Lua 5.2 script gets what it always got. Without a script the integers stay until one gets the table.
+			Assert.IsFalse(ObjectValueConverter.SerializeObjectToDynValue(new Script(CoreModules.Preset_Complete, LuaVersion.Lua52), new Row()).Table.Get("Id").IsInteger);
+			Assert.IsTrue(ObjectValueConverter.SerializeObjectToDynValue(null, new Row()).Table.Get("Id").IsInteger);
+			Assert.IsTrue(JsonTableConverter.ParseString("{\"id\":9007199254740993}").Table.Get("id").IsInteger);
 		}
 
 		[Test]

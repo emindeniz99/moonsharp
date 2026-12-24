@@ -265,8 +265,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				: Math.Floor(n.Number) != n.Number && !double.IsNaN(n.Number) ? "number has no integer representation" : "cannot convert a number to a clr type");
 		}
 
+		// A list is a table, or a userdata that counts from 0 where another test registered its type.
 		// How a value of C# gets to the script: o is the object, T its type; each gives the value that Echo or Property got.
-		static readonly string[] s_WaysBack = { "o:Echo(n)", "o.Property", "o.Field", "T.StaticField", "o:Getter()()", "o:List()[1]", "select(2, o:OutRef(n))", "o:Dictionary().k", "o:Object()" };
+		static readonly string[] s_WaysBack = { "o:Echo(n)", "o.Property", "o.Field", "T.StaticField", "o:Getter()()", "(function(l) return l[type(l) == 'table' and 1 or 0] end)(o:List())", "select(2, o:OutRef(n))", "o:Dictionary().k", "o:Object()" };
 
 		/// <summary>
 		/// What a script gets for the values of C#: math.type and the text, or what is wrong.

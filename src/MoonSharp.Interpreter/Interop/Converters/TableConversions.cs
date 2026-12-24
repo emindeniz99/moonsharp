@@ -175,8 +175,8 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 			foreach (var kvp in table.Pairs)
 			{
-				object key = ScriptToClrConversions.DynValueToObjectOfType(kvp.Key, keyType, null, false, Script.HasIntegers(table.OwnerScript));
-				object val = ScriptToClrConversions.DynValueToObjectOfType(kvp.Value, valueType, null, false, Script.HasIntegers(table.OwnerScript));
+				object key = ScriptToClrConversions.DynValueToObjectOfType(kvp.Key, keyType, null, false, Script.RefusesFractions(table.OwnerScript));
+				object val = ScriptToClrConversions.DynValueToObjectOfType(kvp.Value, valueType, null, false, Script.RefusesFractions(table.OwnerScript));
 
 				if (dic.Contains(key))
 					throw SameKey(keyType, key);
@@ -197,7 +197,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			for (int i = 1, l = table.Length; i <= l; i++)
 			{
 				DynValue v = table.Get(i);
-				object o = ScriptToClrConversions.DynValueToObjectOfType(v, itemType, null, false, Script.HasIntegers(table.OwnerScript));
+				object o = ScriptToClrConversions.DynValueToObjectOfType(v, itemType, null, false, Script.RefusesFractions(table.OwnerScript));
 				lst.Add(o);
 			}
 
@@ -227,7 +227,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			for (int i = 1, l = table.Length; i <= l; i++)
 			{
 				DynValue v = table.Get(i);
-				object o = ScriptToClrConversions.DynValueToObjectOfType(v, itemType, null, false, Script.HasIntegers(table.OwnerScript));
+				object o = ScriptToClrConversions.DynValueToObjectOfType(v, itemType, null, false, Script.RefusesFractions(table.OwnerScript));
 				lst.Add(o);
 			}
 

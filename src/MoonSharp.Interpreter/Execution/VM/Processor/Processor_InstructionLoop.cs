@@ -787,6 +787,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (i.NumVal > 1)
 								table.ReserveFields((i.NumVal >> 1) & 4095, (i.NumVal >> 13) & 4095);
 
+							if ((i.NumVal & 1) != 0)
+								table.EnterScript(m_Script); // a table without a script: this one may put integers into it
+
 							stack.Push(LuaValue.FromObject(DataType.Table, table));
 						}
 						break;
@@ -1665,7 +1668,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (meta.Type != DataType.Tuple)
 						v = new ScriptExecutionContext(this, null, s_HostCallLocation).Call(meta, f, s, var);
 					else
-						v = m_Lua55 ? meta : WithoutIntegers(meta);
+						v = Enter(meta);
 
 					if (v.Type != DataType.Tuple)
 						v = DynValue.NewTuple(v, DynValue.Nil, DynValue.Nil);
@@ -2295,7 +2298,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (m_Script.MemoryLimit != 0)
 					ChargeResult(callback, inContext ? result : ret.ToLuaValue(), argsCount);
 
-				if (!inContext && ret.IsIntegerOrTuple && !m_Lua55)
+				if (!inContext && ret.NeedsEntering)
 					EnterResult(ref ret, ref result, ref inContext);
 
 				// Several results, above the arguments (ReserveResults).
@@ -2619,7 +2622,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (m_Script.MemoryLimit != 0)
 						ChargeResult(callback, result, argsCount - skip);
 
-					if (!inContext && ret.IsIntegerOrTuple && !m_Lua55)
+					if (!inContext && ret.NeedsEntering)
 						EnterResult(ref ret, ref result, ref inContext);
 				}
 			}

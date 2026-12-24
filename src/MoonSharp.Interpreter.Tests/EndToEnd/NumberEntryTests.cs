@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using MoonSharp.Interpreter.Interop;
 using MoonSharp.Interpreter.Serialization;
@@ -172,6 +173,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		static void Check(LuaVersion version, bool integer)
 		{
+			using (new RegistrySnapshot(typeof(Holder), typeof(List<DynValue>)))
+				CheckPlaces(version, integer);
+		}
+
+		static void CheckPlaces(LuaVersion version, bool integer)
+		{
 			UserData.RegisterType<Holder>();
 			var holder = (StandardUserDataDescriptor)UserData.GetDescriptorForType<Holder>(false);
 			holder.AddDynValue("Added", Five);
@@ -200,8 +207,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			finally
 			{
 				Script.GlobalOptions.CustomConverters.SetClrToScriptCustomConversion(typeof(Converted), (Func<Script, object, DynValue>)null);
-				UserData.UnregisterType<Holder>();
-				UserData.UnregisterType<List<DynValue>>();
 			}
 
 			Assert.IsTrue(wrong.Count == 0, wrong.Count + " wrong: " + string.Join("; ", wrong.ToArray()));
@@ -232,36 +237,119 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		// A table without a script takes numbers as a script made with the default options has them.
-		[Test]
-		public void NumberEntry_ATableWithoutAScriptFollowsTheDefault()
+		static Table SharedTable(DynValue number, DynValue key)
 		{
-			LuaVersion before = Script.DefaultOptions.LanguageVersion;
+			var inner = new Table(null);
+			var t = new Table(null);
+			t.Set("inner", DynValue.NewTable(inner));
+			t.Set("cycle", DynValue.NewTable(t));
+			t.Set("x", number);
+			t.Append(number);
+			t.Set(key, number);
+			inner.Set("x", number);
+			inner.MetaTable = new Table(null);
+			inner.MetaTable["__index"] = new Table(null, number);
+			t.ReadOnly = true;
+			return t;
+		}
 
-			try
+		// A table without a script keeps the integers that C# gives it, and gives them up when a Lua 5.2 script gets it.
+		[Test]
+		public void NumberEntry_ATableWithoutAScriptKeepsIntegersUntilALua52ScriptGetsIt()
+		{
+			const string Seen = @"
+				local sum = 0
+				for k, v in pairs(t) do if type(v) == 'number' then sum = sum + 1 end end
+				return t.x, t[1], t.inner.x, t.cycle.x, t.inner[1], t[9007199254740992], (next(t, 'x')), sum";
+
+			var ways = new Dictionary<string, Action<Script, Table>>
+			{
+				{ "Globals.Set", (s, t) => s.Globals.Set("t", DynValue.NewTable(t)) },
+				{ "Globals[]", (s, t) => s.Globals["t"] = t },
+				{ "in a table", (s, t) => { var owned = new Table(s); owned["t"] = t; s.Globals["o"] = owned; s.DoString("t = o.t"); } },
+				{ "Script.Call", (s, t) => s.Call(s.LoadString("t = ..."), DynValue.NewTable(t)) },
+				{ "Script.Call, an object", (s, t) => s.Call(s.LoadString("t = ..."), (object)t) },
+				{ "Closure.Call, typed", (s, t) => s.LoadString("t = ...").Function.Call<Table, DynValue>(t) },
+				{ "a callback", (s, t) => Run(s, "t = f()", "f", Callback(c => DynValue.NewTable(t))) },
+				{ "a callback with several results", (s, t) => Run(s, "local a; a, t = f()", "f", Callback(c => DynValue.NewTuple(DynValue.Nil, DynValue.NewTable(t)))) },
+				{ "a callback with several results and an integer", (s, t) => Run(s, "local a; a, t = f()", "f", Callback(c => DynValue.NewTuple(Five, DynValue.NewTable(t)))) },
+				{ "a callback, Return", (s, t) => Run(s, "t = f()", "f", Callback(c => c.Return(t))) },
+				{ "a callback, Return of two", (s, t) => Run(s, "local a; a, t = f()", "f", Callback(c => c.Return(1, t))) },
+				{ "pcall of a callback", (s, t) => Run(s, "local ok; ok, t = pcall(f)", "f", Callback(c => DynValue.NewTable(t))) },
+				{ "a resume", (s, t) => Resumed(s, "t = coroutine.yield()", DynValue.NewTable(t)) },
+				{ "a yield", (s, t) => Run(s, "local ok; ok, t = coroutine.resume(coroutine.create(function() f() end))", "f", Callback(c => DynValue.NewYieldReq(new[] { DynValue.NewTable(t) }))) },
+				{ "SetUpvalue", (s, t) => { DynValue f = s.DoString("local x; return function() t = x end"); for (int i = 0; i < 2; i++) if (f.Function.GetUpvalueName(i) == "x") f.Function.SetUpvalue(i, DynValue.NewTable(t)); f.Function.Call(); } },
+				{ "a metatable", (s, t) => { var owned = new Table(s) { MetaTable = new Table(null) }; owned.MetaTable["__index"] = t; var outer = new Table(s) { MetaTable = owned.MetaTable }; s.Globals["o"] = outer; s.DoString("t = o.cycle"); } },
+			};
+			var wrong = new List<string>();
+
+			foreach (var way in ways)
 			{
 				foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
 				{
-					Script.DefaultOptions.LanguageVersion = version;
-					var t = new Table(null);
-					t.Set("x", Five);
-					t["y"] = 5;
-					t.Append(Five);
-					Assert.AreEqual(version == LuaVersion.Lua55, t.Get("x").IsInteger, version + " x");
-					Assert.AreEqual(version == LuaVersion.Lua55, t.Get("y").IsInteger, version + " y");
-					Assert.AreEqual(version == LuaVersion.Lua55, t.Get(1).IsInteger, version + " 1");
-					Assert.AreEqual(version == LuaVersion.Lua55, t.Pairs.First(p => p.Value.Type == DataType.Number && p.Key.Type == DataType.Number).Key.IsInteger, version + " key");
+					bool integer = version == LuaVersion.Lua55;
+					var s = new Script(CoreModules.Preset_Complete, version);
+					Table t = SharedTable(DynValue.NewNumber(5), DynValue.NewNumber(9007199254740993));
+					Assert.IsTrue(t.Get("x").IsInteger && t.Get(1).IsInteger && t.Pairs.Any(p => p.Key.IsInteger && p.Key.Integer == 9007199254740993));
+					way.Value(s, t);
+					DynValue[] seen = s.DoString(Seen).Tuple;
+					string text = string.Join(" ", seen.Select(v => v.IsNil() ? "nil" : (v.IsInteger ? "int " : "") + v.Number.ToString("R", CultureInfo.InvariantCulture)).ToArray());
+					// Only the double is the key that the Lua 5.2 script asks for.
+					string expected = integer ? "int 5 int 5 int 5 int 5 int 5 nil int 1 int 3" : "5 5 5 5 5 5 1 3";
+
+					if (text != expected || !t.ReadOnly || t.Get("inner").Table.Get("x").IsInteger != integer)
+						wrong.Add(version + " " + way.Key + ": " + text);
 				}
 			}
-			finally
+
+			Assert.IsTrue(wrong.Count == 0, string.Join("; ", wrong.ToArray()));
+		}
+
+		// Filled or made by a Lua 5.5 script, and given to one of Lua 5.2 after it.
+		[Test]
+		public void NumberEntry_ATableThatALua55ScriptFilled()
+		{
+			foreach (string code in new[] { "return ${ 5 }", "local t = f(); t[1] = 5; return t", "local a, t = g(); t[1] = 5; return t" })
 			{
-				Script.DefaultOptions.LanguageVersion = before;
+				var s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				s.Globals["f"] = Callback(c => DynValue.NewTable(new Table(null)));
+				s.Globals["g"] = Callback(c => DynValue.NewTuple(DynValue.Nil, DynValue.NewTable(new Table(null))));
+				Table t = s.DoString(code).Table;
+				Assert.IsTrue(t.Get(1).IsInteger, code);
+				Assert.IsFalse(Run(new Script(CoreModules.Preset_Complete, LuaVersion.Lua52), "return t[1]", "t", t).IsInteger, code);
+				Assert.IsFalse(t.Get(1).IsInteger, code);
 			}
 		}
 
-		// ToObject and Serialize know no script either.
+		// Host threads that share one table give it to their own scripts at the same time.
 		[Test]
-		public void NumberEntry_ToObjectAndSerializeFollowTheDefault()
+		public void NumberEntry_ATableSharedByThreads()
+		{
+			for (int round = 0; round < 20; round++)
+			{
+				var t = new Table(null);
+
+				for (int i = 1; i <= 2000; i++)
+					t.Set(i, DynValue.NewNumber(i));
+
+				int wrong = 0;
+				var threads = Enumerable.Range(0, 4).Select(k => new System.Threading.Thread(() =>
+				{
+					DynValue sum = Run(new Script(CoreModules.Preset_Complete, LuaVersion.Lua52), "local n = 0; for i = 1, #t do n = n + t[i] end; return n", "t", t);
+
+					if (sum.IsInteger || sum.Number != 2001000)
+						System.Threading.Interlocked.Increment(ref wrong);
+				})).ToArray();
+
+				foreach (var thread in threads) thread.Start();
+				foreach (var thread in threads) thread.Join();
+				Assert.AreEqual(0, wrong);
+			}
+		}
+
+		// ToObject knows no script either, and follows the version of the default options.
+		[Test]
+		public void NumberEntry_ToObjectFollowsTheDefault()
 		{
 			LuaVersion before = Script.DefaultOptions.LanguageVersion;
 			var t = new Script().DoString("return ${ 1, 2.5 }").Table;
@@ -271,18 +359,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
 				Assert.AreEqual(2, DynValue.NewNumber(2.5).ToObject<int>());
 				CollectionAssert.AreEqual(new[] { 1, 2 }, DynValue.NewTable(t).ToObject<int[]>());
-				Assert.AreEqual("1", DynValue.NewNumber(1.0).SerializeValue());
 
 				Script.DefaultOptions.LanguageVersion = LuaVersion.Lua55;
 				StringAssert.Contains("no integer representation", Assert.Throws<ScriptRuntimeException>(() => DynValue.NewNumber(2.5).ToObject<int>()).Message);
 				StringAssert.Contains("no integer representation", Assert.Throws<ScriptRuntimeException>(() => DynValue.NewTable(t).ToObject<int[]>()).Message);
 				Assert.AreEqual(3, DynValue.NewNumber(3.0).ToObject<int>());
-				Assert.AreEqual("1.0 -0.0 1e+100 1", string.Join(" ", new[] { DynValue.NewNumber(1.0), DynValue.NewNumber(-0.0), DynValue.NewNumber(1e100), Five.IsInteger ? DynValue.NewNumber(1) : null }.Select(v => v.SerializeValue()).ToArray()));
 			}
 			finally
 			{
 				Script.DefaultOptions.LanguageVersion = before;
 			}
+		}
+
+		[Test]
+		public void NumberEntry_SerializeWritesTheSubtype()
+		{
+			Assert.AreEqual("1.0 -0.0 1e+100 1", string.Join(" ", new[] { DynValue.NewNumber(1.0), DynValue.NewNumber(-0.0), DynValue.NewNumber(1e100), DynValue.NewNumber(1) }.Select(v => v.SerializeValue()).ToArray()));
+			var t = new Table(null, DynValue.NewNumber(2.0));
+			Assert.AreEqual("${\n\t[1] = 2.0,\n}\n", t.Serialize().Replace("\r", ""));
 		}
 
 		[Test]

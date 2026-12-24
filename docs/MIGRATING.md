@@ -4365,8 +4365,8 @@ In a Lua 5.5 script:
 | any number, for `double` or `float` | the nearest one |
 
 - **Overloads.** An integer takes the smallest integral type that holds it, and `double`, `decimal`, `float` and `object`, in this order, only
-  where there is none. `F(int)` beside `F(double)` with 9007199254740993 takes `double` and rounds it, as C# does with a `long`. A float
-  takes `double`. When no numeric overload fits (`F(byte)` beside `F(string)` for 300), the
+  where there is none. `F(int)` beside `F(double)` with 9007199254740993 takes `double` and rounds it, as C# does with a `long`; no
+  integer reaches an `object` or `decimal` overload that has a `double` beside it. A float takes `double`. When no numeric overload fits (`F(byte)` beside `F(string)` for 300), the
   script gets the error about the number, not the overload for its text.
 - **`ulong`** above `long.MaxValue` has no exact number in Lua: it is rounded to a float, as before.
 - **`ExactInt64Interop`** is always false, and `CoreModules.Int64` registers nothing: the language has these integers itself. `json.parse(text,
@@ -4376,13 +4376,15 @@ In a Lua 5.5 script:
 - **`DynValue.NewNumber(5)`** makes an integer: C# takes the new overload for an `int`, a `long` and what is smaller, and `return
   DynValue.NewNumber(count);` prints `5`. `NewNumber(5.0)` makes a float and prints `5.0`. A Lua 5.2 script turns the integer into the
   number it always had where it gets it, so one callback serves both versions.
-- **A table without a script** (`new Table(null)`, a prime table) and `DynValue.FromObject(null, 5)` keep integers when
-  `Script.DefaultOptions.LanguageVersion` is Lua 5.5. To mix versions, make the table with its script.
-- **`value.ToObject<int>()`** on a value that C# holds knows no script either: 2.5 is an error when the default options say Lua 5.5, and 2 as
-  before when they say Lua 5.2. `Table.Serialize` writes the float `1.0` as `1.0` in the first case and as `1` in the second.
+- **A table without a script** (`new Table(null)`, a prime table, JSON parsed without a script) keeps integers. When a Lua 5.2 script gets such a table,
+  its integers become floats, with those of the tables in it. Fill a table that you share before you give it away: what C# or a Lua 5.5 script puts
+  into it afterwards is not converted.
+- **`value.ToObject<int>()`** on a value that C# holds knows no script: 2.5 is an error when `Script.DefaultOptions.LanguageVersion` is Lua 5.5, and
+  rounded to 2 as before when it is Lua 5.2. Nothing else follows the default options.
+- **`Table.Serialize` and `SerializeValue`** write a float with the value of an integer as `1.0`, where they wrote `1`. Lua 5.2 reads the same number.
 
 **New for callbacks:** `context.Return(long)`, and `args.TryGetInteger(i, out n)`, which reads an integer without a `DynValue`.
 
 **Affected:** hosts that turn Lua 5.5 on. Bindings that an older source generator wrote still pass doubles: compile them again. Hosts of Lua 5.2 scripts: `JsonTableConverter.ObjectToJson` writes a
-`long` above 2^53 with all its digits, where it rounded, `Table.Serialize` does so for an integer that the host made, and a table with two keys that a custom converter makes the same is a
+`long` above 2^53 with all its digits, where it rounded, and a table with two keys that a custom converter makes the same is a
 `ScriptRuntimeException` for `Dictionary<object, object>` too, where it was an `ArgumentException`.

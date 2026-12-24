@@ -166,7 +166,10 @@ namespace MoonSharp.Interpreter.Interop.Converters
 						return Script.HasIntegers(script) ? IntegerConversions.ToNumber(true, obj, number) : LuaValue.FromNumber(number);
 
 					if (obj is Table)
+					{
+						((Table)obj).EnterScript(script);
 						return LuaValue.FromObject(DataType.Table, obj);
+					}
 
 					if (obj is Closure)
 						return LuaValue.FromObject(DataType.Function, obj);

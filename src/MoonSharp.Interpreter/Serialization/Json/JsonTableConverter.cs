@@ -403,17 +403,22 @@ namespace MoonSharp.Interpreter.Serialization.Json
 			}
 			// In a Lua 5.5 script an integer is one, whatever the mode; what 64 bits do not hold is a float.
 			bool lua55 = Script.HasIntegers(script);
+			// Without a script the host says with the mode what it wants for an integer that no double holds.
+			bool modeFirst = script == null && bigIntegers == JsonBigIntegerMode.Int64;
 			long integer;
 
-			if (lua55 && IsDigits(L.Current.Text) && Execution.VM.LuaInteger.TryParse(negative ? "-" + L.Current.Text : L.Current.Text, out integer))
+			if (lua55 && !modeFirst && IsDigits(L.Current.Text) && Execution.VM.LuaInteger.TryParse(negative ? "-" + L.Current.Text : L.Current.Text, out integer))
 				return DynValue.NewInteger(integer).AsReadOnly();
 
-			if ((lua55 ? bigIntegers == JsonBigIntegerMode.String : bigIntegers != JsonBigIntegerMode.Number) && IsDigits(L.Current.Text))
+			if ((lua55 && !modeFirst ? bigIntegers == JsonBigIntegerMode.String : bigIntegers != JsonBigIntegerMode.Number) && IsDigits(L.Current.Text))
 			{
 				DynValue big = ParseBigInteger(L.Current, negative, bigIntegers);
 				if (big != null)
 					return big;
 			}
+			if (modeFirst && IsDigits(L.Current.Text) && Execution.VM.LuaInteger.TryParse(negative ? "-" + L.Current.Text : L.Current.Text, out integer))
+				return DynValue.NewInteger(integer).AsReadOnly();
+
 			var numberValue = L.Current.GetNumberValue();
 			if (negative)
 			{

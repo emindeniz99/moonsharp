@@ -46,7 +46,7 @@ namespace MoonSharp.Interpreter.Serialization
 			{
 				foreach (object obj in ienum)
 				{
-					t.SetValue(t.Length + 1, Convert(script, obj, valueForNulls, valueForEmptyEnumerable, integers, depth + 1).ToLuaValue());
+					t.Append(Convert(script, obj, valueForNulls, valueForEmptyEnumerable, integers, depth + 1));
 				}
 
 				if (valueForEmptyEnumerable != null && t.Length == 0)
@@ -68,9 +68,7 @@ namespace MoonSharp.Interpreter.Serialization
 					var isStatic = getter.IsStatic;
 					var obj = getter.Invoke(isStatic ? null : o, null); // convoluted workaround for --full-aot Mono execution
 
-					// Not Set, which takes a value for the version of the script: JSON has integers without one.
-					var key = Execution.VM.LuaValue.FromString(pi.Name);
-					t.SetValue(ref key, Convert(script, obj, valueForNulls, valueForEmptyEnumerable, integers, depth + 1).ToLuaValue());
+					t.Set(pi.Name, Convert(script, obj, valueForNulls, valueForEmptyEnumerable, integers, depth + 1));
 				}
 			}
 

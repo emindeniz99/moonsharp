@@ -21,33 +21,30 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			m_ValueStack.Push(value);
 
-			if (value.IsIntegerOrTuple && !m_Lua55)
-				WithoutIntegers(value, ref m_ValueStack.Peek());
+			if (value.NeedsEntering)
+				Enter(value, ref m_ValueStack.Peek());
 		}
 
-		private static void WithoutIntegers(DynValue value, ref LuaValue result)
+		private void Enter(DynValue value, ref LuaValue result)
 		{
-			if (value.IsInteger)
-				result.SetNumber(value.Integer);
-			else
-				result = WithoutIntegers(value).ToLuaValue();
+			result = value.Type == DataType.Tuple ? Enter(value).ToLuaValue() : value.ToLuaValue(m_Script);
 		}
 
 		/// <summary>
-		/// The result of a C# function, before a Lua 5.2 script gets it. Integers in a tuple go to the value stack as
-		/// several results do (<see cref="ReserveResults"/>), which makes no garbage; the tuple is the host's, and stays.
+		/// The result of a C# function that <see cref="DynValue.NeedsEntering"/>, before the script gets it. Integers in a tuple
+		/// go to the value stack as several results do (<see cref="ReserveResults"/>), which makes no garbage; the tuple is
+		/// the host's, and stays.
 		/// </summary>
-		// Called for an integer or a tuple.
 		private void EnterResult(ref DynValue returned, ref LuaValue result, ref bool inContext)
 		{
-			if (returned.IsInteger)
+			if (returned.Type != DataType.Tuple)
 			{
-				result = LuaValue.FromNumber(returned.Integer);
+				result = returned.ToLuaValue(m_Script);
 				inContext = true;
 				return;
 			}
 
-			if (!HasInteger(returned.Tuple))
+			if (!EnterItems(returned.Tuple))
 				return;
 
 			DynValue[] tuple = returned.Tuple;
@@ -56,7 +53,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				if (v.Type == DataType.Tuple || v.Type == DataType.Void)
 				{
-					returned = WithoutIntegers(returned);
+					returned = Enter(returned);
 					result = returned.ToLuaValue();
 					return;
 				}
@@ -73,31 +70,42 @@ namespace MoonSharp.Interpreter.Execution.VM
 			inContext = true;
 		}
 
-		private static bool HasInteger(DynValue[] tuple)
+		// Enters the tables. Whether there is an integer that this script does not get as it is.
+		private bool EnterItems(DynValue[] tuple)
 		{
+			bool integers = false;
+
 			for (int k = 0; k < tuple.Length; k++)
 			{
 				DynValue v = tuple[k];
 
-				if (v.IsIntegerOrTuple && (v.IsInteger || HasInteger(v.Tuple)))
-					return true;
+				if (!v.NeedsEntering)
+					continue;
+
+				if (v.Type == DataType.Table)
+					v.Table.EnterScript(m_Script);
+				else
+					integers |= v.Type == DataType.Tuple ? EnterItems(v.Tuple) : !m_Lua55;
 			}
 
-			return false;
+			return integers;
 		}
 
-		private static DynValue WithoutIntegers(DynValue value)
+		private DynValue Enter(DynValue value)
 		{
 			if (value.IsInteger)
-				return DynValue.FromNumber(value.Number);
+				return m_Lua55 ? value : DynValue.FromNumber(value.Number);
 
-			if (value.Type != DataType.Tuple || !HasInteger(value.Tuple))
+			if (value.Type == DataType.Table)
+				value.Table.EnterScript(m_Script);
+
+			if (value.Type != DataType.Tuple || !EnterItems(value.Tuple))
 				return value;
 
 			var items = (DynValue[])value.Tuple.Clone();
 
 			for (int k = 0; k < items.Length; k++)
-				items[k] = WithoutIntegers(items[k]);
+				items[k] = Enter(items[k]);
 
 			return DynValue.NewTuple(items);
 		}

@@ -552,6 +552,35 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 
 			double ad = Math.Abs(d);
+
+			if (conv == 'f')
+			{
+				// %.2f, the most frequent of them: from the digits to the field, without a builder between.
+				int decimals = spec.Precision < 0 ? 6 : spec.Precision;
+				int count = RoundedDigits(ad, -decimals);
+				char[] digits = t_Digits;
+				char[] text = Scratch(count + decimals + 2);
+				int n = 0, from = 0;
+
+				if (count <= decimals)
+					text[n++] = '0';
+
+				while (from < count - decimals)
+					text[n++] = digits[from++];
+
+				if (decimals > 0 || spec.Alternate)
+					text[n++] = '.';
+
+				for (int zeros = decimals - count; zeros > 0; zeros--)
+					text[n++] = '0';
+
+				while (from < count)
+					text[n++] = digits[from++];
+
+				AppendField(sb, sign, text, 0, n, spec, spec.Zero);
+				return;
+			}
+
 			StringBuilder body = t_Body;
 			if (body == null)
 				t_Body = body = new StringBuilder(64);
@@ -560,9 +589,6 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 			switch (conv)
 			{
-				case 'f':
-					AppendFixed(body, ad, spec.Precision < 0 ? 6 : spec.Precision, spec.Alternate);
-					break;
 				case 'e':
 				case 'E':
 					AppendExponential(body, ad, spec.Precision < 0 ? 6 : spec.Precision, spec.Alternate, conv);
@@ -580,12 +606,6 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			char[] buf = Scratch(body.Length);
 			body.CopyTo(0, buf, 0, body.Length);
 			AppendField(sb, prefix, buf, 0, body.Length, spec, spec.Zero);
-		}
-
-		/// <summary>%f: <paramref name="ad"/> rounded to <paramref name="precision"/> decimals.</summary>
-		static void AppendFixed(StringBuilder sb, double ad, int precision, bool alternate)
-		{
-			AppendWithPoint(sb, RoundedDigits(ad, -precision), precision, alternate);
 		}
 
 		// The <count> digits of round(ad * 10^decimals) in t_Digits, with a decimal point before the last

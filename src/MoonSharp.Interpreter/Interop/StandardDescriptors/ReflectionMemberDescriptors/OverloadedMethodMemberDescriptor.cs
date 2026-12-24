@@ -280,7 +280,12 @@ namespace MoonSharp.Interpreter.Interop
 				return bestOverload;
 			}
 
-			throw new ScriptRuntimeException("function call doesn't match any overload");
+			// Nothing to choose from, in the first call after an extension type was registered: the conversion of the
+			// arguments says what is wrong, as in every other call.
+			if (m_Overloads.Count == 1 && m_ExtOverloads.Count == 0 && obj != null)
+				return m_Overloads[0];
+
+			throw new ScriptRuntimeException("function call doesn't match any overload of {0}", this.Name);
 		}
 
 		// The overloads in the order that breaks a tie: the first of equal scores wins. Every script that calls

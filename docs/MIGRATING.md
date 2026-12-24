@@ -3562,3 +3562,21 @@ results or more could lose them: the caller got another value, for example the f
 **After:** the results arrive.
 
 **Affected:** hosts whose interrupt handler runs Lua code.
+
+## Errors of C# interop say what to do
+
+**Before and after:** the old text stays at the start, except where the table shows another one.
+
+| Mistake | Before | Now |
+|---|---|---|
+| An object of a type that is not registered | cannot convert clr type Player | cannot convert clr type Player: it is not registered, call UserData.RegisterType for it first |
+| `typeof(Player)` of such a type | cannot convert clr type System.RuntimeType | the same as for an object |
+| A C# function that returns a task | cannot convert clr type System.Runtime.CompilerServices.AsyncTaskMethodBuilder... | cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function, return the result instead of the task |
+| A missing argument | cannot convert a void to a clr type System.Int32 | cannot convert a void to a clr type System.Int32 (is an argument missing?) |
+| A private or unknown member | cannot access field secret of userdata\<Player> | cannot access field secret of userdata\<Player>: it has no public member of that name |
+| Wrong arguments for a method with overloads | function call doesn't match any overload | function call doesn't match any overload of Add |
+
+Wrong arguments for a method without overloads gave the last error too, in the first call after
+`UserData.RegisterExtensionType`. They give the one about the argument now, as in every other call.
+
+**Affected:** scripts and hosts that compare the whole text.

@@ -403,7 +403,12 @@ namespace MoonSharp.Interpreter
 		/// </returns>
 		public static ScriptRuntimeException ConvertObjectFailed(object obj)
 		{
-			return new ScriptRuntimeException("cannot convert clr type {0}", obj.GetType());
+			// The type of a task is a class that the compiler made. An async function reads better.
+			if (obj is System.Threading.Tasks.Task)
+				return new ScriptRuntimeException("cannot convert clr type {0}: a script cannot wait for an async function, return the result instead of the task",
+					typeof(System.Threading.Tasks.Task));
+
+			return new ScriptRuntimeException("cannot convert clr type {0}: it is not registered, call UserData.RegisterType for it first", obj as Type ?? obj.GetType());
 		}
 
 		/// <summary>
@@ -430,7 +435,8 @@ namespace MoonSharp.Interpreter
 		/// </returns>
 		public static ScriptRuntimeException ConvertObjectFailed(DataType t, Type t2)
 		{
-			return new ScriptRuntimeException("cannot convert a {0} to a clr type {1}", t.ToString().ToLowerInvariant(), t2.FullName);
+			return new ScriptRuntimeException("cannot convert a {0} to a clr type {1}{2}", t.ToString().ToLowerInvariant(), t2.FullName,
+				t == DataType.Void ? " (is an argument missing?)" : "");
 		}
 
 		/// <summary>
@@ -458,7 +464,7 @@ namespace MoonSharp.Interpreter
 		/// </returns>
 		public static ScriptRuntimeException UserDataMissingField(string typename, string fieldname)
 		{
-			return new ScriptRuntimeException("cannot access field {0} of userdata<{1}>", fieldname, typename);
+			return new ScriptRuntimeException("cannot access field {0} of userdata<{1}>: it has no public member of that name", fieldname, typename);
 		}
 
 		/// <summary>

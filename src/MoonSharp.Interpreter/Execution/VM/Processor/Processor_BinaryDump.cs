@@ -28,7 +28,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal static bool IsDumpStream(Stream stream)
 		{
-			if (stream.Length >= 8)
+			if (stream.Length - stream.Position >= 8)
 			{
 				using (BinaryReader br = new BinaryReader(stream, Encoding.UTF8))
 				{
@@ -252,8 +252,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			bool lua55 = (flags & DUMP_FLAG_LUA55) != 0;
 
-			return lua55 == m_Lua55 ? null : string.Format("the chunk was compiled for Lua {0} and this script runs Lua {1}",
-				lua55 ? "5.5" : "5.2", m_Lua55 ? "5.5" : "5.2");
+			if (lua55 != m_Lua55)
+				return string.Format("the chunk was compiled for Lua {0} and this script runs Lua {1}", lua55 ? "5.5" : "5.2", m_Lua55 ? "5.5" : "5.2");
+
+			// What the source could not ask for, its dump cannot either.
+			if ((flags & DUMP_FLAG_LUAU) != 0 && m_Script.Options.LuauFeatures == LuauFeatures.None)
+				return "the chunk was compiled with Luau syntax, which this script does not have (ScriptOptions.LuauFeatures)";
+
+			return null;
 		}
 
 		internal bool CanLoadDump(Stream stream)
@@ -271,7 +277,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
-		internal int Undump(Stream stream, int sourceID, Table envTable, out bool hasUpvalues)
+		internal int Undump(Stream stream, int sourceID, Table envTable, bool whole, out bool hasUpvalues)
 		{
 			int baseAddress = m_RootChunk.Count;
 			SourceRef sourceRef = new SourceRef(sourceID, 0, 0, 0, 0, false);
@@ -296,6 +302,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (numSymbs < 0 || numSymbs > (stream.Length - stream.Position) / 4)
 					throw new ArgumentException("Invalid symbol count");
 
+				m_Script.ChargeLoad(64L * numSymbs);
 				SymbolRef[] allSymbs = new SymbolRef[numSymbs];
 
 				for (int i = 0; i < numSymbs; i++)
@@ -325,12 +332,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 					throw new ArgumentException("Invalid instruction count");
 
 				// Before any of it runs, and before the fusion pass reads it as code of the compiler.
-				DumpCheck.Check(m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau);
+				DumpCheck check = DumpCheck.Check(this, m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau);
 
 				if ((flags & DUMP_FLAG_LOCATIONS) != 0)
 					ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);
 
-				List<KeyValuePair<int, RegisterProto>> functions = (flags & DUMP_FLAG_BLOCK) != 0 ? ReadRegisterCode(br, m_RootChunk, baseAddress, len) : null;
+				List<KeyValuePair<int, RegisterProto>> functions = (flags & DUMP_FLAG_BLOCK) != 0 ? ReadRegisterCode(br, m_RootChunk, baseAddress, len, check) : null;
+
+				// A string or a file is one dump. A stream of the host can hold more behind it, for the next load.
+				if (whole && stream.Position != stream.Length)
+					throw new ArgumentException("Bytes after the end of the chunk");
+
 				m_RootChunk.Seal(baseAddress, functions);
 
 				return baseAddress;

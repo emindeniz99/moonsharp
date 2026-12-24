@@ -19,7 +19,7 @@ What a changed dump can do today, each read in the code and none of them possibl
 | Take values from below its own frame: `Pop`, `Swap`, `Copy`, `StoreLcl` count from the top of the same stack | `:115`, `ExecSwap`, `:118` [C] |
 | Make a reference to any place of the stack. `...` is a value that names a start and a count in the stack (`ValueStack.VarArgs`); `Incr` and `ForLoop` add to the number of whatever is on top without looking at its type | `:1804`, `:625`, `ValueStack.cs:233` [C] |
 | Keep `...` after its function returned, through a closure that names the `...` local as an upvalue (source refuses that) | `ExecClosure`, `:1336` [C] |
-| Leave a sandbox: a symbol of type `DefaultEnv` is the globals of the script, whatever table `load` was given | `Processor_Scope.cs:38` [C] |
+| Leave a sandbox: the index of a local is not checked, so a negative one reads and writes the frame of the caller, its `_ENV` (ten places below) included. One changed byte does it (test `Checked_OneChangedByteDoesNotLeaveTheSandbox`). An earlier version of this row named the symbol type `DefaultEnv`; that was wrong: only the debugger and dynamic expressions read that type, and the instruction loop gains nothing from it | `Processor_InstructionLoop.cs` (`Local`, `StoreLcl`), `Processor_Scope.cs:38` [C] |
 | Jump anywhere in the code of the whole script, into other chunks too: a target is an index into one array | `:256` [C] |
 | Use an upvalue the function does not have, a symbol that is not in the dump, a symbol that is null | `:833`, `Instruction.cs:123`, `ByteCode.cs:195` [C] |
 | Be taken for compiler output by the fusion pass, which recognises a generic `for` by the *name* of a call ("for..in") and `...` by the *name* of a symbol, and then runs its own short form of what the compiler would have written there | `InstructionFusion.cs:286`, `Processor_InstructionLoop.cs:2048`, `:1926` [C] |
@@ -134,21 +134,61 @@ are counted against `64 * length + 4096` steps, and a dump that needs more is re
   or more (the fused return of a list gives its caller the first one without looking whether there is one);
   `ForLoop` clears a range of locals that exists (a negative one cleared the caller's part of the stack); every
   number that is added to a depth is checked for overflow. [C]
-- To-be-closed markers are **not** paired statically (point 7). A `ToClose` in a loop without its `Close` only
-  makes the list of what waits grow, so that list now counts against the memory limit
-  (`Processor_ToBeClosed.cs`), as the lists of upvalues of a `Closure` do (`ByteCode.AddSymbolList`). A frame that
-  ends closes what it opened, as for source. [C]
+- To-be-closed markers are paired at the ways out of a function only (point 7). A frame that ends takes nothing
+  from the list of the values that wait, and `Close` stops at the first entry of another frame
+  (`Processor_ToBeClosed.cs`, `ExecClose`): a function that returned with a value still waiting left its
+  **caller's** `<close>` variables unclosed. The flow pass therefore carries the lowest key that may wait
+  (`ToClose` lowers it, `Close n` clears it when `n` is not above it, two ways meet in the lower one) and refuses a
+  `Ret` that is reached with anything waiting. Inside a function a `ToClose` in a loop without its `Close` only
+  makes the list grow, so the list counts against the memory limit, as the lists of upvalues of a `Closure` do
+  (`ByteCode.AddSymbolList`). [C]
 - Constants are nil, booleans, numbers, strings and, in Lua 5.5, integers; the one `Table` constant is the
   `Meta` of the main chunk. A chunk without `_ENV` is refused unless it is a function of its own. [C]
-- Old formats (0x151 to 0x158) go through the same rules, with `Incr` allowed as their numeric `for` used it. Every
-  old dump in the unit suite loads. [C]
+- Old formats do not go through the checker: they are not read. There is one format, 0x170, with a byte of
+  flags (source locations, Luau's instructions, Lua 5.5, one more block with its length in front that this
+  version passes over: the place of register code), and every other number is refused with "made by another
+  version of MoonSharp: compile it again". The reading code of 0x151 to 0x158 and the instructions `Incr` and
+  `ExpTuple` are gone. [C]
+- Point 6 is marks, not names. The call of a generic `for` is the instruction `IterCall`, and the `...` of a
+  function has a flag on its symbol (the high bit of the type byte in a dump). The checker's rule about names is
+  gone; what stays is about places: `...` is loaded through a symbol with the flag, the flag stands on locals
+  only, and `IterCall` stands in the instructions of a generic `for`. The rule about names also refused a dump
+  that the compiler writes: `function(..., a)`, which Lua 5.2 mode accepts, where `...` is one value. [C]
 - Three faults outside the checker were found by running changed dumps and are fixed where they are: a symbol
   count and a symbol list length were believed before the bytes were there (`Processor_BinaryDump.cs`,
   `Instruction.cs`), and `VarArgTbl 0` on a value that is no table was a `NullReferenceException`
   (`Processor_Declarations55.cs`). [C]
 
-**The setting.** Unchanged: `BinaryChunks` (Allowed, FromScriptLoader, Refused) and the hosts' `allowBytecode`
-say which dumps are loaded at all; the check is on for every dump that is, with no switch. [C]
+**The setting.** Unchanged, and decided so: `BinaryChunks` (Allowed, FromScriptLoader, Refused) keeps its default
+and the hosts keep `allowBytecode` off, so that a host which needs no dumps does not have to trust the check.
+Both say which dumps are loaded at all; the check is on for every dump that is, with no switch. The owner can
+reverse the decision. [C]
+
+**Two readers.** The check was read twice by others after its author's attacks had found nothing more. Neither
+reader got a value out of a sandbox, a .NET exception into a script or a way in that skips the check. What they
+found, each now with a test in `CheckedBytecodeTests`:
+
+| Found | Now |
+|---|---|
+| Time: the last loop of the flow pass walked a nested function once for every function around it. 100,000 levels (2.77 MB) took 15 s, and no interrupt handler was asked | Nested functions are skipped there; the check asks the handler every 4,096 instructions when a running script loads the dump (`load`), as library work does. A host's own `LoadStream` is not interrupted, as its compiling is not |
+| Memory: the tree of stack shapes was not counted. A `Swap` deep in a long stack makes a shape per value above it: a 900 KB dump allocated 505 MB under a 16 MB limit | At most `4 * length + 1024` shapes, else "the dump takes too much to check". The arrays of the check, the shapes and the table of symbols are charged to the memory limit before they are allocated, and given back when the load ends |
+| `<close>`: a function that pops instead of closing left its caller's variable unclosed | The rule above: every way out closes what the function made wait |
+| Fused and unfused code differed: `InitFieldF` used the field cache of its `TblInitN` for a key that a jump had brought to that `TblInitN`; the fused step of `pairs` left the loop's variables at their last values when `JNil`'s target was not the `Clean` | Fixed in the engine: the cache is asked whether it is for this key, as the unfused instruction asks; the end of the fused step stores the nils |
+| A script with `LuauFeatures.None` refused the source and ran its dump | Refused, as a dump of the other Lua version is |
+| A stream with fewer than 8 bytes left was `EndOfStreamException`; bytes after a dump were ignored; `MoonSharp_dump_b64::` in front of source text loaded under mode `t` | A short rest is text. A string or a file is one dump and nothing after it; a stream of the host can hold the next thing to read after a dump, which an older test documents. A text with that start is a dump for the mode, and "bad binary format" when it holds none |
+| `Args` with an empty list passed, and the fusion of a function's start reads its last parameter | "ARGS: no parameter" |
+| `Call; Ret 0` passed. A call that returns to a `Ret` hands its results to the caller's caller without looking at the count, so fused and unfused code differed | "RET: returns nothing after a call": the compiler writes a `Pop` between them |
+| The names of `BeginFn` were checked for their type only | The k-th name is the local of slot k, which is how a debugger reads them |
+| A jump to `Args` passed | Refused: `Args` runs once |
+| In a Luau dump, `Copy` and `StoreLcl` reached the hidden function that walks a table in order. Called from elsewhere with a state of the script's choosing it casts what it finds | A sixth kind in the flow pass: what `IterPrepLuau` leaves in the place of the iterator is taken by `IterCall` and `Pop` only |
+| The symbol on `Index` and `IndexSet` has no rule | None needed: nothing reads it at run time (it is written back by `Script.Dump` only), and the reader takes it from the table of symbols, in range |
+| Whether a refused dump's instructions are taken back | Yes: `ByteCode.EndLoad(first, false)` removes them and `Script.UncountCode` gives their count back; `Checked_TheTableOfSymbolsCountsAsMemory` measures a `Script` before and after loads that fail |
+
+**What the attacks could not see.** They counted results: an exception, a leak, a broken `Script`, a difference
+of the stack depth. Time and memory were no result, and every changed dump was as short as its seed, so the two
+faults that grow with the length of a dump were out of reach. The tool now fails a try that takes more than two
+seconds or allocates more than four times the memory limit of its `Script`, and one change in 23 repeats an
+instruction 16 to 16,384 times in place. [C]
 
 **Cost.** Commit of this note's branch, 4 cores of a Xeon at 2.1 GHz, .NET 8,
 `CheckedBytecode time 21 <the repository's 170 Lua files>` under the benchmark lock, 129 files that compile as
@@ -192,6 +232,21 @@ check takes a tenth of the gain against a budget of a fifth. The interpreter DLL
    run from dumps, none differ. With popped slots poisoned the unit suite passes
    (source never reads above the top), and so do the attacks above.
 4. `CheckedBytecodeTests`: 12 tests, one or more hand-made dumps per rule, each asserting the message.
+5. After the two readers' repairs and the join with the later work (fused instructions with a literal, integer
+   `for` loops, waits across `<close>`, scripts compiled at a build): `CheckedBytecode run` accepts and runs 309
+   of 311 dumps (the same two cannot be dumped), 304,050,780 instructions compared and none differ; the 194
+   seeds run; the corpus from bytecode is 454 of 454. One more million of each kind, with new seeds and both
+   detectors, where a try that takes over two seconds or allocates over 256 MB is a failure too:
+
+   | Changes | Dumps | Refused | Ran | Interrupted | Anything else |
+   |---|---:|---:|---:|---:|---:|
+   | 1 to 4 random bytes (seeds 6,000,001 to 7,000,000) | 1,000,000 | 816,883 | 180,646 | 2,471 | 0 |
+   | By the tool that knows the format, with long dumps (seeds 12,000,001 to 13,000,000) | 1,000,000 | 605,857 | 390,961 | 3,182 | 0 |
+
+   197,847,698 instructions compared, none differ. The dumps of a build (compiled without the library, with the
+   game's Lua version, Luau options, Lua error lines and with or without locations) and a dump that waits for C#
+   between `<close>` variables have a test each (`Checked_TheDumpsOfABuildLoadAndRun`,
+   `AwaitClose_ADumpOfTheScriptDoesWhatItsSourceDoes`). The eight million of point 2 were not run again.
 
 **The sentence.** "A checked dump can do no more than the source it could have come from" holds for what a
 script can reach and break: values, the stacks, the sandbox table, the limits and the kinds of error. It is

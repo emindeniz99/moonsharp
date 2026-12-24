@@ -13,7 +13,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	// could not have written is refused before any of it runs. Each dump here is one of the compiler with one
 	// change by somebody who knows the format; before the check each of them loaded. Every Script names its version.
 	[TestFixture]
-	public class CheckedBytecodeTests
+	public partial class CheckedBytecodeTests
 	{
 		// A dump as its parts, so that one field changes and the rest stays well formed.
 		class Symbol { public byte Type; public int Index; public string Name; public int Env; }
@@ -28,6 +28,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public object Value;
 			public int Symbol = -1;
 			public int[] Symbols = new int[0];
+
+			public Ins Copy(Action<Ins> set = null)
+			{
+				Ins copy = (Ins)MemberwiseClone();
+
+				if (set != null)
+					set(copy);
+
+				return copy;
+			}
 
 			public Ins Clone() { Ins c = (Ins)MemberwiseClone(); c.Symbols = (int[])Symbols.Clone(); return c; }
 		}
@@ -48,16 +58,51 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public List<Ins> Code = new List<Ins>();
 			byte[] m_Locations;
 
-			public static byte Op(string name) { return (byte)Enum.Parse(s_OpCode, name); }
+			// The register code of the functions, of a dump without source locations (CheckedRegisterCodeTests.cs).
+			public RegisterBlock Block;
 
-			static int Usage(byte op) { return (int)s_Usage.Invoke(null, new object[] { Enum.ToObject(s_OpCode, op) }); }
-
-			public Dump(string source, LuaVersion version = LuaVersion.Lua52)
+			public static Dump WithRegisterCode(string source, LuaVersion version, bool luau)
 			{
 				MemoryStream ms = new MemoryStream();
 				Script script = new Script(CoreModules.Preset_Complete, version);
+				script.Options.RegisterVm = true;
+
+				if (luau)
+					script.Options.LuauFeatures = LuauFeatures.All;
+
+				script.Dump(script.LoadString(source), ms, false);
+				ms.Position = 0;
+				return new Dump(ms);
+			}
+
+			public static byte Op(string name) { return (byte)Enum.Parse(s_OpCode, name); }
+
+			// The fields of an instruction in a dump; none for one that no dump holds.
+			static int Usage(byte op)
+			{
+				try { return (int)s_Usage.Invoke(null, new object[] { Enum.ToObject(s_OpCode, op) }); }
+				catch (TargetInvocationException) { return 0; }
+			}
+
+			public Dump(string source, LuaVersion version = LuaVersion.Lua52)
+				: this(Compile(source, version))
+			{
+			}
+
+			static MemoryStream Compile(string source, LuaVersion version)
+			{
+				MemoryStream ms = new MemoryStream();
+				Script script = new Script(CoreModules.Preset_Complete, version);
+				script.Options.RegisterVm = false; // the model has the stack code only
 				script.Dump(script.LoadString(source), ms);
 				ms.Position = 0;
+				return ms;
+			}
+
+			public static Dump Read(byte[] dump) { return new Dump(new MemoryStream(dump)); }
+
+			Dump(MemoryStream ms)
+			{
 
 				BinDumpBinaryReader br = new BinDumpBinaryReader(ms, Encoding.UTF8);
 				br.ReadUInt64();
@@ -106,6 +151,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 					Code.Add(x);
 				}
+
+				if ((Flags & 9) == 8)
+					Block = RegisterBlock.Read(br);
 
 				m_Locations = br.ReadBytes((int)(ms.Length - ms.Position));
 			}
@@ -162,6 +210,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				}
 
 				bw.Write(m_Locations);
+
+				if (Block != null)
+					Block.Write(bw);
+
 				bw.Flush();
 				return ms.ToArray();
 			}
@@ -186,6 +238,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{
 				Symbols.Add(new Symbol { Type = (byte)type, Index = index, Name = name, Env = -1 });
 				return Symbols.Count - 1;
+			}
+
+			// New instructions before the one at an address, in code without jumps over that place. The functions
+			// around it grow; no table of locations fits any more.
+			public void Insert(int at, params Ins[] added)
+			{
+				for (int i = 0; i < Code.Count; i++)
+				{
+					Ins x = Code[i];
+
+					if (x.Op == Op("Meta") && i < at && i + x.N1 >= at)
+						x.N1 += added.Length;
+					else if (x.Op == Op("Jump") && i < at && x.N1 >= at)
+						x.N1 += added.Length;
+				}
+
+				Code.InsertRange(at, added);
+				Length += added.Length;
+				DropLocations();
+			}
+
+			public void DropLocations()
+			{
+				Flags &= 0xFE;
+				m_Locations = new byte[0];
 			}
 
 			public void Replace(int at, string op, Action<Ins> set = null)
@@ -336,7 +413,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Checked_OperandsExist()
 		{
-			Refused("a local the function does not have", d => d.Symbols[d.SymbolNamed("a")].Index = 99);
+			// A debugger reads the locals through the names of BeginFn: the k-th is the name of slot k.
+			Refused("BEGINFN: a name that is no local", d => d.Symbols[d.SymbolNamed("a")].Index = 99);
 			Refused("STORELCL: a local the function does not have", d => d.First("StoreLcl", 3).Symbol = d.AddSymbol(SymbolRefType.Local, -1, "q"));
 			Refused("UPVALUE: an upvalue the function does not have", d => d.Symbols[d.First("Upvalue").Symbol].Index = 3);
 			Refused("UPVALUE: an upvalue the function does not have", d => d.Symbols[d.First("Upvalue").Symbol].Type = (byte)SymbolRefType.DefaultEnv);
@@ -408,7 +486,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				load.Symbol = d.AddSymbol(SymbolRefType.Local, d.Symbols[load.Symbol].Index, "...");
 			});
 			Refused("Invalid symbol", d => d.Symbols.Find(s => s.Type == (byte)SymbolRefType.Upvalue).Type |= 0x80);
-			Refused("ARGS: a parameter in the place of '...'", d => d.Symbols[d.SymbolNamed("x")].Index = d.Symbols[d.SymbolNamed("...")].Index);
+			Refused("ARGS: a parameter in the place of '...'", d =>
+			{
+				Ins args = d.Code.Find(i => i.Op == Dump.Op("Args") && i.Symbols.Length > 1);
+				args.Symbols[0] = d.AddSymbol(SymbolRefType.Local, d.Symbols[args.Symbols[args.Symbols.Length - 1]].Index, "x");
+			}, "local function f(x, ...) return x, ... end return f(1, 2)");
 			Refused("STORELCL: a store into '...'", d => d.First("StoreLcl", 1).Symbol = d.First("Args").Symbols[0]);
 
 			// The call of an iterator is an instruction of its own.
@@ -476,6 +558,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Refused("FLOORDIV: not an instruction of this format", d => d.Replace(d.At("Add"), "FloorDiv"));
 			Refused("INVALID: not an instruction of a dump", d => d.Replace(d.At("Clean"), "Invalid"));
 
+			// What the fusion pass writes into loaded code is in no dump: the pass makes it from checked code, and
+			// the reader knows no fields for it.
+			foreach (string fused in new[] { "StackI", "PowI", "AddI", "InitFieldF", "ForEachF" })
+				Refused("InstructionFieldUsage for instruction " + Dump.Op(fused), d => d.Replace(d.At("Add"), fused));
+
 			// The flags say which instructions a dump may hold, and a script loads the dumps of its own version of Lua.
 			Refused("the chunk was compiled for Lua 5.5 and this script runs Lua 5.2", d => d.Flags |= 4);
 		}
@@ -520,8 +607,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			Dump dump = new Dump("local m = ... while true do local c <close> = m end", LuaVersion.Lua55);
 
+			// The Close before a return has a rule; the one at the end of a block has none.
 			for (int i = 0; i < dump.Code.Count; i++)
-				if (dump.Code[i].Op == Dump.Op("Close"))
+				if (dump.Code[i].Op == Dump.Op("Close") && dump.Code[i + 1].Op != Dump.Op("Ret"))
 					dump.Replace(i, "Nop");
 
 			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
@@ -530,6 +618,317 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			DynValue r = script.DoString("return select(2, pcall(dump, setmetatable({}, { __close = function() end })))");
 			StringAssert.EndsWith("not enough memory", r.String);
+		}
+
+		// A build compiles the scripts of a game with the options of the game (the .lua importer of the Unity
+		// package): every such dump passes the check and gives what its source gives.
+		[Test]
+		public void Checked_TheDumpsOfABuildLoadAndRun()
+		{
+			const string code = @"
+				local t, s = {}, 0
+				for i = 1, 4 do t[#t + 1] = i * 2 end
+				for _, v in ipairs(t) do if v > 2 then s = s + v end end
+				local function f(a, ...) return a + select('#', ...) end
+				return s .. ' ' .. f(1, 2, 3) .. ' ' .. tostring(pcall(error, 'e'))";
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			foreach (LuauFeatures luau in new[] { LuauFeatures.None, LuauFeatures.All })
+			foreach (bool luaLines in new[] { false, true })
+			foreach (bool locations in new[] { false, true })
+			{
+				Script compiler = new Script(CoreModules.None, version);
+				compiler.Options.LuauFeatures = luau;
+				compiler.Options.UseLuaErrorLocations = luaLines;
+				MemoryStream dump = new MemoryStream();
+				compiler.Dump(compiler.LoadString(code, null, "Assets/a.lua"), dump, locations);
+
+				Script game = new Script(CoreModules.Preset_Complete, version);
+				game.Options.LuauFeatures = luau;
+				game.Options.UseLuaErrorLocations = luaLines;
+				string text = "MoonSharp_dump_b64::" + Convert.ToBase64String(dump.ToArray());
+
+				Assert.AreEqual(game.DoString(code).String, game.DoString(text).String, version + " " + luau + " " + luaLines + " " + locations);
+				Assert.AreEqual("18 3 false", game.DoString(text).String);
+			}
+		}
+
+		// What a second and a third reader found in the check, each with the dump that showed it.
+
+		static Dump Nested(int depth)
+		{
+			// Closure, Jump, Meta and BeginFn open a function; the innermost one is a Ret, the others end as the
+			// first one of the pattern does.
+			Dump d = new Dump("return function() return function() end end");
+			int outer = d.At("Closure"), inner = d.At("Closure", 1);
+			int outerEnd = outer + 2 + d.Code[outer + 2].N1;
+			Assert.AreEqual(outer + 4, inner);
+
+			List<Ins> head = d.Code.GetRange(0, outer), open = d.Code.GetRange(outer, 4), openInside = d.Code.GetRange(inner, 4), tail = d.Code.GetRange(outerEnd + 1, d.Code.Count - outerEnd - 1);
+			List<Ins> close = d.Code.GetRange(inner + 5, outerEnd - inner - 4);
+			Ins last = d.Code[inner + 4];
+			int innermost = outer + 4 * depth;
+
+			d.Code = new List<Ins>(head);
+
+			for (int level = 0; level < depth; level++)
+			{
+				int at = outer + 4 * level, end = innermost + (depth - 1 - level) * close.Count;
+
+				if (level == 1)
+					open = openInside;
+				d.Code.Add(open[0].Copy(i => i.N1 = at + 2));
+				d.Code.Add(open[1].Copy(i => i.N1 = end + 1));
+				d.Code.Add(open[2].Copy(i => i.N1 = end - at - 2));
+				d.Code.Add(open[3].Copy());
+			}
+
+			d.Code.Add(last);
+
+			for (int level = 1; level < depth; level++)
+				d.Code.AddRange(close);
+
+			d.Code.AddRange(tail);
+			d.DropLocations();
+			d.Length = d.Code.Count - 1;
+			d.Code[0].N1 = d.Length;
+			return d;
+		}
+
+		[Test]
+		public void Checked_AFunctionInsideManyIsLookedAtOnce()
+		{
+			Assert.AreEqual("loaded", LoadError(Nested(2).Write()), "the pattern of the test");
+
+			byte[] dump = Nested(100000).Write();
+			System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+			Assert.AreEqual("loaded", LoadError(dump));
+
+			// Each level was walked once for every level around it: a quarter of a minute for this dump.
+			Assert.Less(watch.ElapsedMilliseconds, 5000);
+		}
+
+		[Test]
+		public void Checked_TheCheckAsksTheInterruptHandler()
+		{
+			// A long dump that the last rule of all refuses. A script that loads it is stopped before that.
+			Dump dump = new Dump("local x = 0 " + string.Concat(Enumerable.Repeat("x = x + 1 ", 50000)) + "return x");
+			dump.Replace(dump.Code.FindLastIndex(i => i.Op == Dump.Op("Ret") && i.N1 == 1), "Pop", i => i.N1 = 5);
+			StringAssert.Contains("POP: takes more values than the stack has", LoadError(dump.Write()));
+
+			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			script.Globals["dump"] = DynValue.NewString("MoonSharp_dump_b64::" + Convert.ToBase64String(dump.Write()));
+			script.Options.InterruptHandler = executed => true;
+
+			Assert.Throws<ScriptInterruptedException>(() => script.DoString("return load(dump)"));
+		}
+
+		[Test]
+		public void Checked_TheCheckTakesNoMoreMemoryThanTheCodeIsLong()
+		{
+			// A Swap of the top with a value of another kind deep in the stack is a new shape of the stack for every
+			// value above that one: thousands of shapes for one instruction.
+			Dump dump = new Dump("return 1, 'a'");
+			int at = dump.At("Literal");
+			List<Ins> added = new List<Ins>();
+
+			for (int k = 0; k < 3000; k++)
+				added.Add(dump.Code[at + k % 2]);
+
+			for (int k = 0; k < 3000; k++)
+				added.Add(new Ins { Op = Dump.Op("Swap"), N1 = 0, N2 = 2999 - k });
+
+			dump.Insert(at, added.ToArray());
+			StringAssert.Contains("the dump takes too much to check", LoadError(dump.Write()));
+		}
+
+		[Test]
+		public void Checked_TheTableOfSymbolsCountsAsMemory()
+		{
+			Dump dump = new Dump(Program);
+			MemoryStream ms = new MemoryStream();
+			BinDumpBinaryWriter bw = new BinDumpBinaryWriter(ms, Encoding.UTF8);
+			bw.Write(0x1A0D234E4F4F4D1DUL);
+			bw.Write(dump.Version);
+			bw.Write(dump.Flags);
+			bw.Write(Encoding.ASCII.GetBytes(Script.VERSION + "\0"));
+			bw.Write(true);
+			bw.Write(dump.Length);
+			bw.Write(200000); // symbols, with the bytes they need at least
+			bw.Write(new byte[800000]);
+			bw.Flush();
+
+			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			script.MemoryLimit = 4 << 20;
+			ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() => script.LoadStream(new MemoryStream(ms.ToArray())));
+			StringAssert.EndsWith("not enough memory", ex.Message);
+
+			// What a load needed while it ran is given back.
+			long before = script.MeasureMemory();
+			script.LoadStream(new MemoryStream(dump.Write()));
+			script.CheckStream(new MemoryStream(dump.Write()));
+			Assert.Throws<SyntaxErrorException>(() => script.LoadStream(new MemoryStream(Nested(3).Write().Reverse().ToArray())));
+			Assert.Less(script.MeasureMemory() - before, 64 << 10);
+		}
+
+		[Test]
+		public void Checked_AFunctionClosesWhatItMadeWait()
+		{
+			// A frame that ends takes nothing from the list of the values that wait: with the value of this function
+			// still there, the caller's Close would stop at it and leave its own value unclosed.
+			const string program = @"
+				local log = {}
+				local function closer(name) return setmetatable({}, { __close = function() log[#log + 1] = name end }) end
+				local function inner() local a <close> = closer('inner') return 1 end
+				local function outer() local b <close> = closer('outer') return inner() end
+				outer()
+				return table.concat(log, ' ')";
+
+			Refused("RET: a value still waits to be closed", d =>
+			{
+				int close = d.Code.FindIndex(i => i.Op == Dump.Op("Close") && i.N1 == 0);
+				Assert.AreEqual(Dump.Op("Ret"), d.Code[close + 1].Op);
+				d.Replace(close, "Nop");
+			}, program, LuaVersion.Lua55);
+
+			// Closing less than everything is no way out either, nor is a jump past the Close.
+			Refused("RET: a value still waits to be closed", d => d.Code.Find(i => i.Op == Dump.Op("Close") && i.N1 == 0).N1 = 1000, program, LuaVersion.Lua55);
+
+			// What the compiler writes passes: returns, breaks and gotos inside and outside the blocks that close.
+			const string all = @"
+				local n = 0
+				local function closer() return setmetatable({}, { __close = function() n = n + 1 end }) end
+				local function f(x)
+					if x == 0 then return 'early' end
+					for i = 1, 3 do
+						local a <close> = closer()
+						if i == x then break end
+						do local b <close> = closer() if i + 1 == x then goto next end end
+						while true do local c <close> = closer() if x > 5 then return 'deep' end break end
+						::next::
+					end
+					for k in pairs({}) do local d <close> = closer() end
+					return 'end'
+				end
+				return f(0) .. f(1) .. f(2) .. f(3) .. f(9) .. n";
+
+			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			string fromSource = script.DoString(all).String;
+			Assert.AreEqual(fromSource, script.Call(script.LoadStream(new MemoryStream(new Dump(all, LuaVersion.Lua55).Write()))).String);
+			StringAssert.StartsWith("earlyendendenddeep", fromSource);
+		}
+
+		[Test]
+		public void Checked_FusedInstructionsDoWhatTheirPartsDo()
+		{
+			// A field of a table constructor is one instruction for three. The last of the three keeps a cache for
+			// its key, and a jump can bring it another key first.
+			Dump dump = new Dump("return function(flag) local t = {x = 1} return t.x, t.y end");
+			int table = dump.At("NewTable");
+			Ins key = dump.Code[table + 1], value = dump.Code[table + 2];
+			Assert.AreEqual(Dump.Op("TblInitN"), dump.Code[table + 3].Op);
+
+			dump.Insert(table,
+				new Ins { Op = Dump.Op("Local"), Symbol = dump.SymbolNamed("flag") },
+				new Ins { Op = Dump.Op("Jf"), N1 = table + 6 },
+				dump.Code[table].Copy(),
+				key.Copy(i => i.Value = "y"),
+				value.Copy(),
+				new Ins { Op = Dump.Op("Jump"), N1 = table + 9 });
+
+			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			script.Globals["f"] = script.Call(script.LoadStream(new MemoryStream(dump.Write())));
+			Assert.AreEqual("nil 1 1 nil", script.DoString("local a, b = f(true) local c, d = f(false) return table.concat({tostring(a), tostring(b), tostring(c), tostring(d)}, ' ')").String);
+
+			// The step of pairs and its test for the end are one instruction too. At the end the loop's variables
+			// are nil, also where the jump out of the loop does not go to the instruction that clears them.
+			dump = new Dump("local last for k, v in pairs({10, 20}) do last = k end return last");
+			Ins jump = dump.First("JNil");
+			Assert.AreEqual(Dump.Op("Clean"), dump.Code[jump.N1].Op);
+			jump.N1++;
+			dump.Code.FindLast(i => i.Op == Dump.Op("Local")).Symbol = dump.SymbolNamed("k");
+
+			script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			Assert.AreEqual(DataType.Nil, script.Call(script.LoadStream(new MemoryStream(dump.Write()))).Type);
+		}
+
+		[Test]
+		public void Checked_WhatTheEngineTakesForGrantedOfAFunctionsStartAndEnd()
+		{
+			// The fusion of a function's start reads its last parameter.
+			Refused("ARGS: no parameter", d => d.Code.Find(i => i.Op == Dump.Op("Args") && i.Symbols.Length == 2).Symbols = new int[0]);
+
+			// Args makes '...' from what the caller passed, once.
+			Refused("a jump to the start of the function", d =>
+			{
+				int args = d.Code.FindIndex(i => i.Op == Dump.Op("Args") && i.Symbols.Length == 2);
+				d.Replace(d.Code.FindIndex(args, i => i.Op == Dump.Op("Nop") || i.Op == Dump.Op("Jump")), "Jump", i => i.N1 = args);
+			}, "local function f(a, b) while true do end end return f");
+
+			// A call that returns to a Ret gives its results to the caller's caller, whatever the Ret says.
+			Refused("RET: returns nothing after a call", d =>
+			{
+				int call = d.At("Call");
+				Assert.AreEqual(Dump.Op("Pop"), d.Code[call + 1].Op);
+				d.Replace(call + 1, "Ret");
+			}, "local function g() return 1, 2 end local function f() g() end return f()");
+		}
+
+		[Test]
+		public void Checked_OnlyItsLoopHasTheIteratorOfATable()
+		{
+			// Luau's loop over a table keeps a function of the interpreter in the slot of the iterator, which
+			// believes that the loop called it.
+			Script compiler = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			compiler.Options.LuauFeatures = LuauFeatures.All;
+			MemoryStream ms = new MemoryStream();
+			compiler.Dump(compiler.LoadString("local got for k, v in {1, 2} do got = k end return got"), ms);
+
+			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			ms.Position = 0;
+			SyntaxErrorException ex = Assert.Throws<SyntaxErrorException>(() => script.LoadStream(ms));
+			StringAssert.Contains("the chunk was compiled with Luau syntax", ex.Message);
+
+			script.Options.LuauFeatures = LuauFeatures.All;
+			ms.Position = 0;
+			Assert.AreEqual(2.0, script.Call(script.LoadStream(ms)).Number);
+
+			foreach (string taker in new[] { "StoreLcl", "Ret", "Call" })
+			{
+				Dump dump = Dump.Read(ms.ToArray());
+				int step = dump.At("IterCall");
+
+				// In place of the copy of the control variable: the iterator on top of the stack, and then taken.
+				dump.Replace(step - 1, "Copy", i => i.N1 = 4);
+				dump.Replace(step, taker, i => { i.N1 = taker == "Call" ? 0 : 1; i.Symbol = dump.SymbolNamed("got"); });
+
+				ex = Assert.Throws<SyntaxErrorException>(() => script.LoadStream(new MemoryStream(dump.Write())));
+				StringAssert.Contains("takes the iterator of a loop", ex.Message, taker);
+			}
+		}
+
+		[Test]
+		public void Checked_ADumpIsTheWholeStream()
+		{
+			byte[] dump = new Dump(Program).Write();
+			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+
+			// A string is one dump: bytes after it would be loaded without anybody having looked at them. A stream
+			// of the host can hold the next thing to read (BinDump_AWrongInstructionCountIsRefused).
+			script.Globals["two"] = DynValue.NewString("MoonSharp_dump_b64::" + Convert.ToBase64String(dump.Concat(new byte[] { 0 }).ToArray()));
+			Assert.AreEqual("bad binary format (Bytes after the end of the chunk)", script.DoString("return select(2, load(two))").String);
+
+			// A stream that stands near its end is text, as every stream too short for a dump.
+			MemoryStream ms = new MemoryStream(Encoding.UTF8.GetBytes("12345678 return 7"));
+			ms.Position = 9;
+			Assert.AreEqual(7.0, script.Call(script.LoadStream(ms)).Number);
+
+			// A string that starts as a dump in text form is one: not text for mode 't', and not text inside.
+			string text = "MoonSharp_dump_b64::" + Convert.ToBase64String(Encoding.UTF8.GetBytes("return 1"));
+			script.Globals["text"] = DynValue.NewString(text);
+			Assert.AreEqual("attempt to load a binary chunk (mode is 't')", script.DoString("return select(2, load(text, 'x', 't'))").String);
+			Assert.AreEqual("bad binary format (Not a MoonSharp chunk)", script.DoString("return select(2, load(text, 'x', 'bt'))").String);
+			Assert.Throws<SyntaxErrorException>(() => script.LoadString(text));
 		}
 
 		// With every byte of two dumps changed in three ways: a refusal at the load or an error of the script,

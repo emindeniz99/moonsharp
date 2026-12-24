@@ -564,6 +564,26 @@ write into the locals of its caller. What can be noticed:
 - Lua 5.5: a named vararg table (`...t`) whose `n` cannot be read is the
   error "vararg table has no proper 'n'" in every case; a dump could make it a
   `NullReferenceException`.
+- A dump with Luau's instructions (the flag in its header: `//`, `{}` in a
+  string, or any `for ... in` loop compiled with `GeneralizedIteration`) loads
+  only in a `Script` that has `LuauFeatures` set. Before, any `Script` loaded
+  it, also one that refuses the same source. Set the option where the dump is
+  loaded, or compile without it.
+- A string or a file is one dump: bytes after its end are "bad binary format
+  (Bytes after the end of the chunk)". Before, they were ignored. A stream that
+  the host passes to `LoadStream` is read up to the end of the dump and can
+  hold more behind it, as before.
+- A text that starts with `MoonSharp_dump_b64::` is a dump: under mode `t` (and
+  for `LoadString` and `DoString` where `BinaryChunks` is not `Allowed`) it is
+  "attempt to load a binary chunk", and when its base64 holds no dump it is
+  "bad binary format (Not a MoonSharp chunk)". Before, source text in that
+  wrapping was compiled as source.
+- What the check needs while it runs counts against `MemoryLimit` and is given
+  back when the load ends: about 13 bytes for an instruction, more for code
+  with deep expressions. A dump whose check needs more than a few times its
+  own length is refused ("the dump takes too much to check").
+- A script that loads a long dump with `load` can be stopped by
+  `InterruptHandler` during the check.
 
 ## `debug.getmetatable` returns nil for values without a metatable
 
@@ -4502,8 +4522,9 @@ that register code does not have run as before ([register-code.md](register-code
   nil and 1. In stack code a C# function gets a value of type `Void` there.
 - The code of a chunk holds more memory, which the memory limit counts.
 - `Script.Dump` and `string.dump` write the register code too, as the last block of [the one format](#dumps-have-one-format-and-a-dump-of-another-version-is-refused).
-  A load goes over it and the chunk runs as stack code, until the check of dumps knows register code as well. A dump gets larger by about
-  half of what the same dump has without it.
+  A script with the option checks that block at every load, by rules of its own, and runs the register code; a block that breaks a rule is
+  the load error `bad binary format (register code: ...)`, also where the stack code of the same dump is in order. A script without the
+  option does not read the block and runs the stack code. A dump gets larger by about half of what the same dump has without it.
 - An error in the `Continuation` of a `TailCallData` names the statement that called the C# function. Stack code names the last line of the
   function that ran before the continuation.
 - A debugger that attaches while a script runs stops at the beginning of the next statement, not in the rest of the one that runs. Before

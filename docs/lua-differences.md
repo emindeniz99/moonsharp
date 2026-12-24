@@ -168,7 +168,7 @@ Not supported:
 from left to right and Luau reads locals last. `x += f()` follows Luau.
 
 A dump of a script (`Script.Dump`, `string.dump`) that uses `//`, `{}` in a string or, with `GeneralizedIteration`, any
-`for ... in` loop says so in a flag of its header. The option is not needed to load it. LuaCATS
+`for ... in` loop says so in a flag of its header, and loads only in a script that has the option set, as its source does. LuaCATS
 annotations are comments and can stand beside types, but lua-language-server, which checks them, does not read this syntax; for the editor see [debugging.md](debugging.md#scripts-with-luaus-syntax).
 
 9,000 random programs with this syntax print the same here and in `luau`, from source, from a dump and with a debugger.

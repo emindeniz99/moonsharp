@@ -6,7 +6,7 @@ class Ins { public byte Op; public int N1, N2, N3; public string Name = ""; publ
 	public Ins Clone() { var c = (Ins)MemberwiseClone(); c.Syms = (int[])Syms.Clone(); return c; } }
 class Model
 {
-	public int Version; public byte Flags; public bool HasUpvalues; public int Len; public List<Sym> Syms = new List<Sym>(); public List<Ins> Code = new List<Ins>(); public byte[] Tail;
+	public int Version; public byte Flags; public bool HasUpvalues; public int Len; public List<Sym> Syms = new List<Sym>(); public List<Ins> Code = new List<Ins>(); public byte[] Tail; public Block Block;
 	public static int[] Usage; public static int OpCount;
 	const int SYMBOL = 1, SYMLIST = 2, NAME = 4, VALUE = 8, NUM = 0x10, NUM2 = 0x20, NUM3 = 0x40, ADDR = 0x8010;
 	static Model()
@@ -15,7 +15,8 @@ class Model
 		Usage = new int[256]; foreach (object v in Enum.GetValues(op)) { try { Usage[(byte)v] = (int)usage.Invoke(null, new[] { v }); if ((byte)v >= OpCount) OpCount = (byte)v + 1; } catch { Usage[(byte)v] = -1; } }
 		for (int k = 0; k < 256; k++) if (!Enum.IsDefined(op, (byte)k)) Usage[k] = -1;
 	}
-	public static Model Parse(byte[] dump)
+	// blockAt: where the block of register code starts, the length of the same dump without it.
+	public static Model Parse(byte[] dump, int blockAt = -1)
 	{
 		var m = new Model(); var ms = new MemoryStream(dump); var br = new BinDumpBinaryReader(ms, Encoding.UTF8);
 		br.ReadUInt64(); m.Version = br.ReadInt32(); m.Flags = br.ReadByte(); m.HasUpvalues = br.ReadBoolean(); m.Len = br.ReadInt32(); int n = br.ReadInt32();
@@ -29,7 +30,7 @@ class Model
 			if ((u & SYMBOL) != 0) x.Sym = br.ReadInt32(); if ((u & SYMLIST) != 0) { x.Syms = new int[br.ReadInt32()]; for (int k = 0; k < x.Syms.Length; k++) x.Syms[k] = br.ReadInt32(); }
 			m.Code.Add(x);
 		}
-		m.Tail = br.ReadBytes((int)(ms.Length - ms.Position)); return m;
+		m.Tail = br.ReadBytes((int)((blockAt >= 0 ? blockAt : ms.Length) - ms.Position)); if (blockAt >= 0) m.Block = Block.Parse(br); return m;
 	}
 	public byte[] Write()
 	{
@@ -44,9 +45,9 @@ class Model
 			if ((u & VALUE) != 0) { bw.Write(x.HasValue); if (x.HasValue) { bw.Write(x.ValueType); if (x.ValueType == 0xFF) bw.Write(x.Value is long ? (long)x.Value : 0L); else switch ((DataType)x.ValueType) { case DataType.Boolean: bw.Write(x.Value is bool && (bool)x.Value); break; case DataType.Number: bw.Write(x.Value is double ? (double)x.Value : 0.0); break; case DataType.String: bw.Write(x.Value as string ?? ""); break; } } }
 			if ((u & SYMBOL) != 0) bw.Write(x.Sym); if ((u & SYMLIST) != 0) { bw.Write(x.Syms.Length); foreach (int k in x.Syms) bw.Write(k); }
 		}
-		bw.Write(Tail); bw.Flush(); return ms.ToArray();
+		bw.Write(Tail); if (Block != null) Block.Write(bw); bw.Flush(); return ms.ToArray();
 	}
-	public Model Clone() { var m = new Model { Version = Version, Flags = Flags, HasUpvalues = HasUpvalues, Len = Len, Tail = Tail }; foreach (Sym s in Syms) m.Syms.Add(new Sym { Type = s.Type, Index = s.Index, Name = s.Name, Env = s.Env }); foreach (Ins x in Code) m.Code.Add(x.Clone()); return m; }
+	public Model Clone() { var m = new Model { Version = Version, Flags = Flags, HasUpvalues = HasUpvalues, Len = Len, Tail = Tail, Block = Block == null ? null : Block.Clone() }; foreach (Sym s in Syms) m.Syms.Add(new Sym { Type = s.Type, Index = s.Index, Name = s.Name, Env = s.Env }); foreach (Ins x in Code) m.Code.Add(x.Clone()); return m; }
 }
 
 static class Mutate
@@ -68,7 +69,7 @@ static class Mutate
 	public static string One(Random r, Model m)
 	{
 		int at = r.Next(m.Code.Count); Ins x = m.Code[at]; int u = Model.Usage[x.Op];
-		switch (r.Next(22))
+		switch (r.Next(23))
 		{
 			case 0: { byte op = (byte)(r.Next(8) == 0 ? r.Next(256) : r.Next(Model.OpCount)); x.Op = op; return "op@" + at + "=" + op; }
 			case 1: case 2: x.N1 = Num(r, x.N1, m); return "n1@" + at + "=" + x.N1;
@@ -89,6 +90,8 @@ static class Mutate
 			case 17: m.Code[at] = m.Code[r.Next(m.Code.Count)].Clone(); return "copy@" + at;
 			case 18: m.Code[at] = RandomIns(r, m); return "replace@" + at;
 			case 19: { if ((u & 0x8000) == 0) { foreach (Ins j in m.Code) if ((Model.Usage[j.Op] & 0x8000) != 0 && r.Next(3) == 0) { j.N1 = r.Next(m.Code.Count + 1); return "jump=" + j.N1; } return "none"; } x.N1 = r.Next(m.Code.Count + 1); return "jump@" + at + "=" + x.N1; }
+			// A dump that is long in one place: what grows faster than the dump shows as time or memory.
+			case 22: { int n = 1 << r.Next(4, 15); Ins y = r.Next(2) == 0 ? x : RandomIns(r, m); m.Code.InsertRange(at, Enumerable.Range(0, n).Select(_ => y.Clone())); m.Len += n; m.Code[0].N1 += n; Shift(m, at, n); return "many@" + at + "x" + n; }
 			case 20: if (r.Next(8) == 0) { m.Version = 0x15E + r.Next(0x20); return "version=" + m.Version.ToString("X"); } m.Flags ^= (byte)(1 << r.Next(r.Next(4) == 0 ? 8 : 3)); return "flags=" + m.Flags.ToString("X");
 			default: if (m.Tail.Length == 0) return "none"; m.Tail = (byte[])m.Tail.Clone(); m.Tail[r.Next(m.Tail.Length)] = (byte)r.Next(256); return "tail";
 		}

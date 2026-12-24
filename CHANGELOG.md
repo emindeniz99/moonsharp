@@ -100,6 +100,7 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
   where `wait_until` or `routines.start` need a function, are errors in the line of the game's script.
 - `ScriptOptions.RegisterVm` compiles scripts to register code as well, which runs game programs in about 0.7 of the
   time, for more code and time to load. It is new and off by default ([docs/MIGRATING.md](docs/MIGRATING.md)).
+  Bytecode made with it holds the register code, which a load checks like the stack code before it runs.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
   converted to delegates (`Closure.ToDelegate`), without boxing.
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)
@@ -686,6 +687,11 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
   not have written it is refused with "bad binary format (...)"; before, it could fail with any .NET
   exception, end the process or write into its caller's locals. Dumps that `Script.Dump` wrote load
   as before, about a tenth slower ([docs/safe-scripts.md](docs/safe-scripts.md), "Dumps are checked").
+- A dump with Luau's instructions loads only where `LuauFeatures` is set, as its source does. A
+  string or a file is one dump and nothing after it, and a text that starts with
+  `MoonSharp_dump_b64::` is a dump or an error, never source. What the check of a dump needs counts
+  against `MemoryLimit`, and `InterruptHandler` can stop it in a script's `load`
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 
 ### Removed
 

@@ -1380,21 +1380,47 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			end)
 			return table.concat(out, ' '), p.name, p.x + p.y, stack({}, function() return 'a' end), message, sum(1, 2, 3.5, -4)";
 
-		// A load goes over the register code of a dump as long as nothing checks it (Processor_RegisterDump.cs).
+		// A host can measure the memory from its interrupt handler, between any two instructions. The measurement forgets
+		// the locals that are not in use (ForgetDeadRegisters): none that has a value the code still reads.
+		static string WithMeasurements(string code)
+		{
+			Script s = new Script(CoreModules.Preset_Default, LuaVersion.Lua52);
+			s.Options.RegisterVm = true;
+			s.Options.InterruptHandler = executed => { s.MeasureMemory(); return false; };
+			return s.DoString(code).ToString();
+		}
+
+		[Test]
+		public void RegisterVm_AMeasurementKeepsTheVariablesOfAGenericFor()
+		{
+			// Any iterator but next: its call writes the variables, and the test of the first one follows.
+			Assert.AreEqual("1200000", WithMeasurements(@"
+				local function iter(t, i) i = i + 1 if t[i] then return i, t[i] end end
+				local n = 0
+				for r = 1, 200000 do
+					for i, v in iter, { 1, 2, 3 }, 0 do n = n + v end
+				end
+				return n"));
+		}
+
+		[Test]
+		public void RegisterVm_AMeasurementKeepsAValueThatTwoWaysWrite()
+		{
+			// 'a and b or c' writes its value in two places and jumps past one of them.
+			Assert.AreEqual("0", WithMeasurements(@"
+				local missing = 0
+				local wait = 0
+				for r = 1, 400000 do
+					if r % 7 == 0 then wait = wait + 1 end -- the handler runs at another instruction each time
+					local x = r % 3 == 0 and 'a' or 'b'
+					if x == nil then missing = missing + 1 end
+				end
+				return missing"));
+		}
+
 		static void WithRegisterCodeOfDumps(Action test)
 		{
-			var takes = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.Processor").GetField("s_TakesRegisterCode",
-				System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
-			takes.SetValue(null, true);
-
-			try
-			{
-				test();
-			}
-			finally
-			{
-				takes.SetValue(null, false);
-			}
+			test();
 		}
 
 		static byte[] DumpOf(bool registers, string code, bool locations = true, LuaVersion version = LuaVersion.Lua55)
@@ -1407,26 +1433,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
-		public void RegisterVm_TheRegisterCodeOfADumpIsNotTaken()
+		public void RegisterVm_OnlyAScriptWithRegisterCodeReadsItInADump()
 		{
 			byte[] dump = DumpOf(true, DumpedProgram);
 			byte[] plain = DumpOf(false, DumpedProgram);
 			Assert.Greater(dump.Length, plain.Length);
 			Assert.AreEqual(plain[11] | 8, dump[11]);
-			string expected = null;
 
-			// The block is not even read: with any bytes in it the dump runs the same, as stack code.
-			for (int k = 0; k < 2; k++)
+			Func<bool, string> run = registers =>
 			{
 				Script s = new Script(CoreModules.Preset_Default);
-				s.Options.RegisterVm = true;
-				string result = s.LoadStream(new System.IO.MemoryStream(dump), null, "program").Function.Call().ToString();
-				Assert.AreEqual(expected ?? result, result);
-				expected = result;
+				s.Options.RegisterVm = registers;
+				return s.LoadStream(new System.IO.MemoryStream(dump), null, "program").Function.Call().ToString();
+			};
 
-				for (int at = plain.Length + 3; at < dump.Length; at++)
-					dump[at] = 0xEE;
-			}
+			string expected = run(true);
+			Assert.AreEqual(expected, run(false));
+
+			// Without the option the block is not even read: with any bytes in it the dump runs the same, as stack code.
+			// With it every byte is read and checked (DumpCheck_Registers.cs), and such a dump is refused.
+			for (int at = plain.Length + 3; at < dump.Length; at++)
+				dump[at] = 0xEE;
+
+			Assert.AreEqual(expected, run(false));
+			StringAssert.Contains("bad binary format", Assert.Throws<SyntaxErrorException>(() => run(true)).Message);
 		}
 
 		[Test]

@@ -12,10 +12,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 	// int from -128 to 125 as one byte.
 	sealed partial class Processor
 	{
-		// Whether a load takes the register code of a dump. The stack code of a dump is checked (DumpCheck), its register code is not
-		// yet, and a file can hold anything: until it is, a load goes over the block, and only the tests set this.
-		internal static bool s_TakesRegisterCode = false;
-
 		// A change of ROp, of RInstr or of what is written here needs another one.
 		const byte REGISTER_CODE_VERSION = 1;
 
@@ -295,10 +291,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// Reads what <see cref="WriteRegisterCode(BinDumpBinaryWriter, int, int, int)"/> wrote: the functions by the address of their
-		/// Meta. What is read here can neither ask for more memory than the dump has bytes nor point out of the chunk, but nothing
-		/// checks what the instructions do.
+		/// Meta. What is read here can neither ask for more memory than the dump has bytes nor point out of the chunk;
+		/// <see cref="DumpCheck.CheckRegisterCode"/> checks what the instructions do.
 		/// </summary>
-		private List<KeyValuePair<int, RegisterProto>> ReadRegisterCode(BinaryReader br, ByteCode bytecode, int baseAddress, int length)
+		private List<KeyValuePair<int, RegisterProto>> ReadRegisterCode(BinaryReader br, ByteCode bytecode, int baseAddress, int length, DumpCheck check)
 		{
 			Stream stream = br.BaseStream;
 			int bytes = br.ReadInt32();
@@ -308,7 +304,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			long blockEnd = stream.Position + bytes;
 
-			if (!s_TakesRegisterCode || !m_Script.Options.RegisterVm)
+			if (!m_Script.Options.RegisterVm)
 			{
 				stream.Position = blockEnd;
 				return null;
@@ -327,7 +323,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (bytecode.Code[meta].OpCode != OpCode.Meta || bytecode.Code[meta + 1].OpCode != OpCode.BeginFn)
 					throw InvalidRegisterCode();
 
-				functions.Add(new KeyValuePair<int, RegisterProto>(meta, ReadRegisterFunction(br, bytecode, meta, baseAddress + length)));
+				RegisterProto p = ReadRegisterFunction(br, bytecode, meta, baseAddress + length);
+
+				// Before any of it runs: a file can hold anything (DumpCheck_Registers.cs).
+				if (check.CheckRegisterCode(meta, p))
+					functions.Add(new KeyValuePair<int, RegisterProto>(meta, p));
 
 				if (stream.Position != end)
 					throw InvalidRegisterCode();

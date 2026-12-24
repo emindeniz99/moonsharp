@@ -1,27 +1,15 @@
---- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
-+++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
-@@ -104,6 +104,9 @@
- 				i = ref code[instructionPtr];
- 
- 				dispatch:
-+				if (m_RootChunk.Trace != null && instructionPtr < m_RootChunk.Trace.Length && m_RootChunk.Trace[instructionPtr] != 0)
-+					DumpCheck.Compare(m_RootChunk.Trace[instructionPtr] - 1, stack.Count - CurrentBasePointer(), instructionPtr, ref i);
-+
- 				++instructionPtr;
- 
- 				switch (i.FusedOpCode)
 --- a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
-@@ -108,8 +108,18 @@
- 		/// <summary>
- 		/// Ends a chunk: its instructions become code, fused from <paramref name="fuseFrom"/> on.
+@@ -159,8 +159,18 @@
+ 		/// RegisterCompiler follows, and fuses the functions that stay stack code. A dump brings its
+ 		/// <paramref name="registers"/>, by the address of the function.
  		/// </summary>
 +		// Research (src/DevTools/Research/CheckedBytecode): per address, one more than the values that DumpCheck
 +		// expects above the base pointer before the instruction; 0 where it expects nothing.
 +		internal int[] Trace;
 +		internal bool TraceKeep;
 +
- 		internal void Seal(int fuseFrom)
+ 		internal void Seal(int fuseFrom, List<KeyValuePair<int, RegisterProto>> registers = null)
  		{
 +			// Code from source at the addresses of a dump that was refused has no depths.
 +			if (Trace != null && !TraceKeep && fuseFrom < Trace.Length)
@@ -33,23 +21,16 @@
  
 --- a/src/MoonSharp.Interpreter/Execution/VM/DumpCheck.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/DumpCheck.cs
-@@ -20,7 +20,7 @@
- 	/// One pass over each function in the order of the addresses, and one more from each jump that goes back to
- 	/// code no way had reached: linear in the size of the dump.
- 	/// </summary>
--	internal sealed class DumpCheck
-+	public sealed class DumpCheck
- 	{
- 		// What is known of a value on the stack.
- 		const byte Any = 0;      // a value or the results of a call
-@@ -30,6 +30,36 @@
- 		const byte LeFlag = 4;   // what LessEq leaves for CNot
- 		const int Kinds = 5;
+@@ -34,6 +34,39 @@
+ 		const byte Hidden = 5;   // the iterator that IterPrepLuau makes for a table, a function no script can name: only the loop calls it
+ 		const int Kinds = 6;
  
 +		// Research (src/DevTools/Research/CheckedBytecode): the instruction loop compares the depth of the value
-+		// stack before every instruction of a dump with the one the check worked out.
++		// stack before every instruction of a dump with the one the check worked out. TraceShapes: the most
++		// shapes of the stack that a dump needed, for an instruction.
 +		public static long TraceHits, TraceFailures;
 +		public static string TraceFirst;
++		public static double TraceShapes;
 +
 +		internal static void Compare(int expected, int depth, int address, ref CodeInstruction i)
 +		{
@@ -66,6 +47,7 @@
 +
 +		void WriteTrace()
 +		{
++			TraceShapes = Math.Max(TraceShapes, (double)m_Shapes / (m_Last - m_First + 1));
 +			m_ByteCode.TraceKeep = true;
 +			Array.Resize(ref m_ByteCode.Trace, m_Last + 1);
 +
@@ -76,10 +58,10 @@
 +			}
 +		}
 +
- 		struct Function
- 		{
- 			public int Start, End, Parent, Upvalues, Locals, VarArgs;
-@@ -106,6 +136,9 @@
+ 		// What one shape of the stack takes in the four arrays below.
+ 		const int ShapeBytes = 4 + 4 + 1 + 4 * Kinds;
+ 
+@@ -135,6 +168,9 @@
  				CheckOperands(f);
  				CheckFlow(f);
  			}
@@ -88,7 +70,116 @@
 +				WriteTrace();
  		}
  
- 		// ---- functions ----
+ 		// Counts the instructions that were looked at, so that a time limit of the host stops a long check too.
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
+@@ -223,9 +223,15 @@
+ 				symbolMap.Add(s, symbolMap.Count);
+ 		}
+ 
++		// Research (src/DevTools/Research/CheckedBytecode): the time mode loads with and without the check.
++		static bool s_CheckDumps = true;
++
+ 		internal int Undump(Stream stream, int sourceID, Table envTable, bool whole, out bool hasUpvalues)
+ 		{
+ 			int baseAddress = m_RootChunk.Count;
++
++			if (m_RootChunk.Trace != null && baseAddress < m_RootChunk.Trace.Length)
++				Array.Clear(m_RootChunk.Trace, baseAddress, m_RootChunk.Trace.Length - baseAddress);
+ 			SourceRef sourceRef = new SourceRef(sourceID, 0, 0, 0, 0, false);
+ 
+ 			using (BinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8))
+@@ -294,16 +300,26 @@
+ 					throw new ArgumentException("Invalid instruction count");
+ 
+ 				// Before any of it runs, and before the fusion pass reads it as code of the compiler.
+-				DumpCheck check = DumpCheck.Check(this, m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau);
++				DumpCheck check = s_CheckDumps ? DumpCheck.Check(this, m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau) : null;
+ 
++				List<KeyValuePair<int, RegisterProto>> functions;
++
++				try
++				{
+ 				if ((flags & DUMP_FLAG_LOCATIONS) != 0)
+ 					ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);
+ 
+-				List<KeyValuePair<int, RegisterProto>> functions = (flags & DUMP_FLAG_BLOCK) != 0 ? ReadRegisterCode(br, m_RootChunk, baseAddress, len, check) : null;
++				functions = (flags & DUMP_FLAG_BLOCK) != 0 ? ReadRegisterCode(br, m_RootChunk, baseAddress, len, check) : null;
+ 
+ 				// A string or a file is one dump. A stream of the host can hold more behind it, for the next load.
+ 				if (whole && stream.Position != stream.Length)
+ 					throw new ArgumentException("Bytes after the end of the chunk");
++				}
++				catch
++				{
++					m_RootChunk.TraceKeep = false;
++					throw;
++				}
+ 
+ 				m_RootChunk.Seal(baseAddress, functions);
+ 
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -103,6 +103,9 @@
+ 				i = ref code[instructionPtr];
+ 
+ 				dispatch:
++				if (m_RootChunk.Trace != null && instructionPtr < m_RootChunk.Trace.Length && m_RootChunk.Trace[instructionPtr] != 0)
++					DumpCheck.Compare(m_RootChunk.Trace[instructionPtr] - 1, stack.Count - CurrentBasePointer(), instructionPtr, ref i);
++
+ 				++instructionPtr;
+ 
+ 				switch (i.FusedOpCode)
+@@ -1314,7 +1317,8 @@
+ 		}
+ 
+ 		// Instructions between two calls of ScriptOptions.InterruptHandler (QuickJS polls as often).
+-		const int INTERRUPT_INTERVAL = 10000;
++		// Research (src/DevTools/Research/CheckedBytecode): the tool sets it, for a checkpoint between any two instructions.
++		internal static int INTERRUPT_INTERVAL = 10000;
+ 
+ 		/// <summary>
+ 		/// A copy of an instruction without its fused opcode, for the debugger.
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+@@ -105,6 +105,17 @@
+ 		/// <summary>
+ 		/// Gives the frame on top, which a call has pushed, its registers.
+ 		/// </summary>
++		// Research (src/DevTools/Research/CheckedBytecode): the registers of a new frame that have no value yet become
++		// lists without values, which fail when anything reads them as a value.
++		private static void PoisonRegisters(LuaValue[] items, int from, int to)
++		{
++			for (int k = from; k < to; k++)
++			{
++				items[k].Type = DataType.Tuple;
++				items[k].Object = null;
++			}
++		}
++
+ 		private void RegisterStart(RegisterProto p)
+ 		{
+ 			ref CallStackItem frame = ref m_ExecutionStack.Peek();
+@@ -123,6 +134,9 @@
+ 			int parameters = p.Parameters;
+ 			int given = Math.Min(arguments, parameters);
+ 
++			if (ValueStack.Poison)
++				PoisonRegisters(items, from != bp ? bp : bp + given, top);
++
+ 			for (int k = 0; k < given; k++)
+ 			{
+ 				if (from != bp || !items[from + k].IsSingle)
+@@ -2473,6 +2487,9 @@
+ 							pc = 0;
+ 							upvalues = closure.Upvalues;
+ 
++							if (ValueStack.Poison)
++								PoisonRegisters(items, bp + Math.Min(arguments, p.Parameters), top);
++
+ 							for (int k = arguments; k < p.Parameters; k++)
+ 								items[bp + k].SetNil();
+ 
 --- a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
 @@ -10,6 +10,10 @@
@@ -101,8 +192,8 @@
 +
  		internal LuaValue[] Items;
  		internal int Count;
- 		int m_MaxCapacity;
-@@ -162,6 +166,8 @@
+ 
+@@ -213,6 +217,8 @@
  			if (WriteBarrier.IsFree || v.Object != null)
  				slot.Object = null;
  
@@ -111,7 +202,7 @@
  			return v;
  		}
  
-@@ -177,6 +183,9 @@
+@@ -228,6 +234,9 @@
  				if (WriteBarrier.IsFree || items[i].Object != null)
  					items[i].Object = null;
  
@@ -120,45 +211,4 @@
 +
  			Count = newTop;
  		}
- 
---- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
-+++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
-@@ -224,9 +224,15 @@
- 				symbolMap.Add(s, symbolMap.Count);
- 		}
- 
-+		// Research (src/DevTools/Research/CheckedBytecode): the time mode loads with and without the check.
-+		static bool s_CheckDumps = true;
-+
- 		internal int Undump(Stream stream, int sourceID, Table envTable, out bool hasUpvalues)
- 		{
- 			int baseAddress = m_RootChunk.Count;
-+
-+			if (m_RootChunk.Trace != null && baseAddress < m_RootChunk.Trace.Length)
-+				Array.Clear(m_RootChunk.Trace, baseAddress, m_RootChunk.Trace.Length - baseAddress);
- 			SourceRef sourceRef = new SourceRef(sourceID, 0, 0, 0, 0, false);
- 
- 			using (BinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8))
-@@ -301,10 +307,19 @@
- 					throw new ArgumentException("Invalid instruction count");
- 
- 				// Before any of it runs, and before the fusion pass reads it as code of the compiler.
--				DumpCheck.Check(m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau, previous);
-+				if (s_CheckDumps)
-+					DumpCheck.Check(m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau, previous);
- 
--				if (hasLocations)
--					ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);
-+				try
-+				{
-+					if (hasLocations)
-+						ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);
-+				}
-+				catch
-+				{
-+					m_RootChunk.TraceKeep = false;
-+					throw;
-+				}
- 
- 				m_RootChunk.Seal(baseAddress);
  

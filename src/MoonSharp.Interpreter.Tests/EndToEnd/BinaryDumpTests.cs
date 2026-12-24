@@ -525,9 +525,14 @@ return y;
 
 		// A dump holds instructions as numbers. Whoever adds, removes or moves one has to change the number of the format too
 		// (DUMP_CHUNK_VERSION, for register code REGISTER_CODE_VERSION), and then the line here.
-		[TestCase("OpCode", "369 6A8B7DCE")]
-		[TestCase("ROp", "1 0A5103A3")]
-		public void BinDump_TheFormatHasANewNumberWhenTheInstructionsChange(string type, string expected)
+		[Test]
+		public void BinDump_TheFormatHasANewNumberWhenTheInstructionsChange()
+		{
+			AssertFormat("OpCode", "369 6A8B7DCE");
+			AssertFormat("ROp", "1 0A5103A3");
+		}
+
+		private static void AssertFormat(string type, string expected)
 		{
 			System.Type processor = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.Processor");
 			string constant = type == "ROp" ? "REGISTER_CODE_VERSION" : "DUMP_CHUNK_VERSION";
@@ -545,8 +550,7 @@ return y;
 		[Test]
 		public void BinDump_TheFlagsSayWhatADumpHolds()
 		{
-			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
-			s.Options.RegisterVm = false; // with it a dump has the block of register code
+			Script s = WithoutRegisterCode(); // with it a dump has the block of register code, and a load reads it
 			var stream = new MemoryStream();
 			s.Dump(s.DoString(DivideSource), stream);
 			byte[] dump = stream.ToArray();
@@ -556,7 +560,7 @@ return y;
 			{
 				byte[] changed = (byte[])dump.Clone();
 				changed[11] = unknown;
-				var ex = Assert.Throws<SyntaxErrorException>(() => new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).LoadStream(new MemoryStream(changed)));
+				var ex = Assert.Throws<SyntaxErrorException>(() => WithoutRegisterCode().LoadStream(new MemoryStream(changed)));
 				Assert.AreEqual("bad binary format (Invalid flags)", ex.Message);
 			}
 
@@ -565,11 +569,18 @@ return y;
 			dump.CopyTo(block, 0);
 			block[11] |= 8;
 			block[dump.Length] = 3;
-			Assert.AreEqual(2.5, new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).LoadStream(new MemoryStream(block)).Function.Call(5, 2).Number);
+			Assert.AreEqual(2.5, WithoutRegisterCode().LoadStream(new MemoryStream(block)).Function.Call(5, 2).Number);
 
 			block[dump.Length] = 4;
-			var tooLong = Assert.Throws<SyntaxErrorException>(() => new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).LoadStream(new MemoryStream(block)));
+			var tooLong = Assert.Throws<SyntaxErrorException>(() => WithoutRegisterCode().LoadStream(new MemoryStream(block)));
 			Assert.AreEqual("bad binary format (Invalid block length)", tooLong.Message);
+		}
+
+		private static Script WithoutRegisterCode()
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			s.Options.RegisterVm = false;
+			return s;
 		}
 
 		[Test]
@@ -742,9 +753,11 @@ return y;
 					}
 				}
 
-				// Source is source under every value, also when it is what the base64 text holds.
+				// Source is source under every value. A text that starts as a dump is one, whatever its base64 holds:
+				// source in that wrapping is no dump, and no text either.
 				Assert.AreEqual(8, s.DoString("return 8").Number);
-				Assert.AreEqual(9, s.DoString("MoonSharp_dump_b64::" + Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes("return 9"))).Number);
+				var wrapped = Assert.Throws<SyntaxErrorException>(() => s.DoString("MoonSharp_dump_b64::" + Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes("return 9"))));
+				StringAssert.Contains(option == BinaryChunks.Allowed ? "bad binary format (Not a MoonSharp chunk)" : Refused, wrapped.Message);
 			}
 		}
 

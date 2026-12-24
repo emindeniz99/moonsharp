@@ -13,7 +13,9 @@ What a host can notice is in [MIGRATING.md](MIGRATING.md#register-code-off-unles
 
 ## What still runs as stack code
 
-- **Chunks from bytecode.** Bytecode made with the option on holds register code, but a load goes over it: nothing checks it yet.
+- **Chunks from bytecode without register code,** or loaded by a script that has the option off. Bytecode made with the option on holds
+  register code, which is checked at every load like the stack code beside it
+  ([research](research/2026-12-24-checked-register-code.md)) and then runs.
 - **Everything while a debugger is attached.** A function that runs when the debugger comes changes over at its next statement and stays
   stack code until it returns.
 - **A function with one of these.** Only that function: the ones inside it and around it keep their register code.

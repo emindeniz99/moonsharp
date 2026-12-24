@@ -78,7 +78,8 @@ This compiles against the assemblies of Unity 2021.3 and 6000.0 and ran on a stu
 
 ### Bytecode from a server
 
-**MoonSharp does not check bytecode. A file that somebody changed on purpose can end the player or do what no script can.**
+MoonSharp checks the code of a dump when it loads it, and refuses one that the compiler could not have written
+([safe-scripts.md](safe-scripts.md), "Dumps are checked"). The check is new, and it does not say who wrote a file.
 So load downloaded bytecode only if you know that you made it: download over HTTPS, and check a signature or a hash that came
 another way before you load it. The version must match too, and installed games have different ones: publish a file for each
 version of MoonSharp that is still in use, or send source, which every version compiles itself. Never load bytecode from

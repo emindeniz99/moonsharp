@@ -125,12 +125,16 @@ namespace MoonSharp.SourceGenerator
 			return plan;
 		}
 
-		/// <summary>Whether the type and every type containing it are declared partial in this compilation.</summary>
+		/// <summary>
+		/// Whether the type and every type containing it are declared partial in this compilation. Not for a
+		/// generic type: a partial declaration is shared by all its closed types, and the members written for
+		/// one of them do not compile for the others.
+		/// </summary>
 		static bool IsPartialChain(INamedTypeSymbol type)
 		{
 			for (INamedTypeSymbol t = type; t != null; t = t.ContainingType)
 			{
-				if (t.TypeKind != TypeKind.Class && t.TypeKind != TypeKind.Struct)
+				if ((t.TypeKind != TypeKind.Class && t.TypeKind != TypeKind.Struct) || t.TypeParameters.Length > 0)
 					return false;
 
 				bool partial = t.DeclaringSyntaxReferences.Any(r =>

@@ -9,6 +9,10 @@ using MoonSharp.Generated;
 using MoonSharp.Interpreter.Interop;
 using NUnit.Framework;
 
+[assembly: MoonSharp.Interpreter.MoonSharpUserDataTypes(
+	typeof(MoonSharp.Interpreter.Tests.EndToEnd.InteropModesTests.GenericPair<int>),
+	typeof(MoonSharp.Interpreter.Tests.EndToEnd.InteropModesTests.GenericPair<string>))]
+
 namespace MoonSharp.Interpreter.Tests.EndToEnd
 {
 	/// <summary>
@@ -121,6 +125,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public int Old() { return ++X; }
 		}
 
+		public partial struct GenericPair<T>
+		{
+			public T First;
+			public T Get() { return First; }
+			public void Set(T value) { First = value; }
+		}
+
 		static readonly InteropAccessMode?[] Modes =
 		{
 			InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized, null, // null: generated
@@ -228,6 +239,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"o:Echo(1), o:Echo('s'), (function() o.Any = true return o.Any end)()", "1 s true",
 				"o:Take()", "taken");
 			Check(typeof(ObsoleteStruct), new Type[0], "(function() o.X = 1 return o:Old(), o.X end)()", "2 2");
+			Check(typeof(GenericPair<int>), new Type[0], "(function() o:Set(3) return o:Get(), o.First end)()", "3 3");
+			Check(typeof(GenericPair<string>), new Type[0], "(function() o.First = 'x' return o:Get(), o.First end)()", "x x");
 		}
 	}
 }

@@ -96,6 +96,8 @@ namespace DotNetCoreTestRunner
 			"FirstUse_DescriptorsOverrideWhatTheySayTheyDo",
 			"SourceLines_AreSplitWhenSomebodyAsks",
 			"Interop_Event_DroppedSendersLeaveNoEntries",
+			"RegisterVm_KeepsNoObjectAfterTheCall",
+			"RegisterVm_CompilesEveryConstruct",
 			// It builds assemblies at run time.
 			"PlatformDetection_AsksForTheNamesOfAssembliesOnly",
 
@@ -122,6 +124,9 @@ namespace DotNetCoreTestRunner
 
 		static int Main(string[] args)
 		{
+			// REGISTER_VM=1 runs everything with register code (ScriptOptions.RegisterVm).
+			Script.DefaultOptions.RegisterVm = System.Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
+
 			Console.WriteLine("1 - Unit tests");
 			Console.WriteLine("2 - Debugger");
 

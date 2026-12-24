@@ -209,6 +209,8 @@ static class Tables
 
 	static int Main(string[] args)
 	{
+		MoonSharp.Interpreter.Script.DefaultOptions.RegisterVm = System.Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
+
 		if (args.Length < 2)
 		{
 			Console.Error.WriteLine("usage: tables seed rounds");

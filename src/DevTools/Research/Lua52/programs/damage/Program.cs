@@ -17,6 +17,8 @@ static class Damage
 
 	static int Main(string[] args)
 	{
+		MoonSharp.Interpreter.Script.DefaultOptions.RegisterVm = System.Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
+
 		if (args.Length < 3)
 		{
 			Console.Error.WriteLine("usage: damage programs.txt seed rounds [damaged.txt loads.txt]");

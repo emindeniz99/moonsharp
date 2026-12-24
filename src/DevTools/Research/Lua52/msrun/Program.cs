@@ -5,6 +5,16 @@ using MoonSharp.Interpreter.Loaders;
 
 static class P
 {
+    // How many functions got register code, and why the others did not.
+    static void RegisterStats()
+    {
+        const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+        Type type = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Tree.RegisterCompiler");
+        Console.Error.WriteLine("register code: " + type.GetField("s_Compiled", any).GetValue(null));
+        foreach (var f in (System.Collections.Generic.Dictionary<string, int>)type.GetField("s_Fallbacks", any).GetValue(null))
+            Console.Error.WriteLine("stack code: " + f.Value + " " + f.Key);
+    }
+
     static int Main(string[] args)
     {
         if (args.Length < 1)
@@ -15,10 +25,13 @@ static class P
         Script.DefaultOptions.ScriptLoader = new FileSystemScriptLoader();
         var s = new Script(CoreModules.Preset_Complete);
         s.Options.UseLuaErrorLocations = Environment.GetEnvironmentVariable("LUA_LOCATIONS") == "1";
+        s.Options.RegisterVm = Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
+        if (Environment.GetEnvironmentVariable("LUAU") == "1") s.Options.LuauFeatures = LuauFeatures.All;
         var argt = new Table(s);
         argt[0] = args[0];
         for (int i = 1; i < args.Length; i++) argt[i] = args[i];
         s.Globals["arg"] = argt;
+        if (Environment.GetEnvironmentVariable("REGISTER_STATS") == "1") AppDomain.CurrentDomain.ProcessExit += (o, e) => RegisterStats();
         try
         {
             s.DoFile(args[0]);

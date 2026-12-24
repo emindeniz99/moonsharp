@@ -113,6 +113,9 @@ namespace MoonSharpTests
 			Console.WriteLine();
 
 
+			// REGISTER_VM=1 runs everything with register code (ScriptOptions.RegisterVm).
+			Script.DefaultOptions.RegisterVm = System.Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
+
 			MyNamespace.MyClass.Initialize();
 			SKIPLIST.AddRange(HARDWIRE_SKIPLIST);
 			UserData.RegistrationPolicy = new HardwireAndLogPolicy();

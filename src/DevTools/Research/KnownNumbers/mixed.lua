@@ -29,3 +29,7 @@ for _, o in ipairs{{"int", "2"}, {"float", "2.0"}} do
   case("abs_" .. o[1], "z = abs(x)", o[2])
 end
 CASE("for_float", function(n) local z for i = 1.0, n do end return z end, N)
+-- The start of a loop that runs once.
+for _, o in ipairs{{"loop_step1", "1, 1"}, {"loop_step2", "1, 1, 2"}, {"loop_down", "1, 1, -1"}, {"loop_float_limit", "1, 1.5"}, {"loop_float_start", "1.5, 2"}, {"loop_float_step", "1, 1, 0.5"}, {"loop_none", "2, 1"}, {"loop_none_down", "1, 2, -1"}} do
+  case(o[1], "for j = " .. o[2] .. " do end", "1")
+end

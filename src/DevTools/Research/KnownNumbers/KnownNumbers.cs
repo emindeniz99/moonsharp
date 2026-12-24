@@ -75,6 +75,14 @@ namespace MoonSharp.Interpreter
 			else if (i.Op == ROp.ForLoopI)
 				l = r = i.A + 2;
 
+			// The start of a loop: integers with step 1, other steps, an integer start and step with a float limit, floats.
+			if (i.Op == ROp.ForPrepI)
+			{
+				DataType start = items[bp + i.A].Type, limit = items[bp + i.A + 1].Type, step = items[bp + i.A + 2].Type;
+				bool whole = start == LuaValue.IntegerType && step == LuaValue.IntegerType;
+				at = 4 * (int)i.Op + (!whole ? 3 : limit != LuaValue.IntegerType ? 2 : items[bp + i.A + 2].Integer == 1 ? 0 : 1);
+			}
+
 			if (row != null && row != "Move" && (row != "store" || i.Op == ROp.SetTable || i.Op == ROp.SetTableI) || i.Op == ROp.ForLoopI)
 			{
 				DataType a = l >= 0 ? items[bp + l].Type : p.K[~l].Type, b = r >= 0 ? items[bp + r].Type : p.K[~r].Type;

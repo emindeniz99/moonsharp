@@ -135,7 +135,7 @@ namespace MoonSharp.Interpreter.Interop
 
 			m_Type = pi.PropertyType;
 
-			// An expression tree cannot read a property that returns a reference or a ref struct.
+			// An expression tree cannot read a property that returns a reference, a pointer or a ref struct.
 			if (Script.GlobalOptions.Platform.IsRunningOnAOT() || (accessMode != InteropAccessMode.Reflection && !MethodMemberDescriptor.CanBeObject(m_Type)))
 				accessMode = InteropAccessMode.Reflection;
 

@@ -251,12 +251,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				for (int i = 0; i <= len; i++)
 				{
 					Instruction I = Instruction.ReadBinary(sourceRef, br, baseAddress, envTable, allSymbs);
-					m_RootChunk.Code.Add(I);
+					m_RootChunk.AppendInstruction(I);
 				}
 
 				if (hasLocations)
 					ReadSourceRefs(br, m_RootChunk.Code, baseAddress, len, sourceID);
 
+				m_Script.CountCode();
 				InstructionFusion.Fuse(m_RootChunk, baseAddress);
 
 				return baseAddress;

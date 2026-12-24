@@ -35,12 +35,14 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)
   with `ScriptExecutionContext.Return` so a C# function can read arguments and
   return values without a `DynValue`.
-- `moonsharp-host run` takes `--memory-limit`, `--time-limit` and `--instruction-limit`. The
+- `moonsharp script.lua a b` gives a script its arguments, in `...` and `arg` as `lua` does.
+- `moonsharp` and `moonsharp-host run` take `--memory-limit`, `--time-limit` and `--instruction-limit`. The
   worker, the browser and the command line refuse an option they do not know; a misspelled
   limit used to be no limit ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - The errors a new user meets first say what to do: a type that is not registered, a missing
-  argument, an async function, `require` without a path, a second thread. The text of an
-  exception that nothing catches has the position in the script.
+  argument, an async function, `require` without a path, a second thread. The stack
+  trace of an error starts with the calls of the script, so an error that nothing catches shows its line, also in
+  Unity's console. An exception of a C# function has them in its `Data`.
 - `InterpreterException.ErrorValue`: the value a script raised with `error`, as
   `pcall` returns it.
 - Read-only tables: `Table.ReadOnly`, and `Script.MakeLibrariesReadOnly()`, after
@@ -81,6 +83,11 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Changed
 
+- Integer keys stored one after the other take one entry of a table's hash
+  part for their place in the order of `pairs`, not one each, also when the
+  table has a named field first or starts at 0; a table filled from key 2 on
+  uses the array part. Such fills are 1.9 to 3 times faster and take 44 bytes
+  less for each key.
 - Values live in the VM as structs, with struct call frames, Lua-style upvalues
   and stacks that grow on demand: `new Script()` dropped from 2.32 MB to under
   200 KB. Every `DynValue` the VM hands out is read-only, and
@@ -156,8 +163,25 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Fixed
 
+- A memory, time or instruction limit stops a long `load` while it is compiled. One
+  script could take gigabytes under a limit of 64 MB
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - A call that gives 64 results or more keeps them when the host's interrupt handler
   calls Lua ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- Tables no longer do work in proportion to their size for one store
+  ([docs/research/2026-12-24-algorithms.md](docs/research/2026-12-24-algorithms.md)):
+  a store next to a hole (`t[1] = nil; t[1] = 0` on a long array) scanned the
+  table, and holes made from the end, or `Table.Remove` of many keys, rebuilt
+  the hash part each time (3.1 s for 16,000 keys, now 24 ms for 128,000).
+- A script can no longer choose keys that all share one bucket of a table:
+  number keys (p × 340573321, p × 4294967297) and, on Mono and other runtimes
+  whose string hash has no seed per process, strings worked out to have one
+  hash. 8,000 such keys took 420 ms (numbers) and 581 ms (strings, Mono); now
+  3 ms and 5 ms. The order of `pairs` does not depend on the secrets.
+- On Mono, a plain `string.find` whose pattern nearly matches everywhere can be
+  stopped by the interrupt handler (it ran for 312 ms on 32,000 characters,
+  quadratic), and `string.reverse` no longer boxes each character (305 ns per
+  character, now 2).
 - The debug server works from end to end, with tests that drive it over TCP. It
   reported every breakpoint as a pause, columns from 0 and invalid JSON for control
   characters; it refused breakpoints on lines without code, showed no locals under
@@ -319,12 +343,14 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `JsonTableConverter.ObjectToJson` of an object that leads back to itself (Unity's `Vector3` does, through
   `normalized`) is an error; it ended the process.
 - Files: a line ends at `"\n"` only and `"*L"` adds none, binary files are read byte for byte, append mode always
-  writes at the end, a read and a write continue where the other ended, and `io.tmpfile` can be read.
+  writes at the end and `"a+"` reads from the beginning, a read and a write continue where the other ended, and
+  `io.tmpfile` can be read.
 - `os.rename` replaces a file that exists, `os.execute` returns true for a command that worked, and `os.exit`
   takes a boolean, as in Lua 5.2.
 - Files that a script leaves open are closed with their text, at the latest when the process ends.
   `IoModule.CloseFiles(script)` closes them at once.
-- A full disk or a failing device is nil and a message in `f:flush`, `f:seek` and `f:read`; it ended the host.
+- A full disk or a failing device is nil and a message in `f:flush`, `f:seek` and `f:read`, and a Lua error in
+  `os.tmpname`; it ended the host.
 - `require` makes a Lua error of an exception of the script loader, as `dofile` does.
 - `debug.debug` ends at the end of its input and with `cont`, as in Lua; without a console it never ended.
 - The `moonsharp` command line tool reports errors with exit code 1 and without a .NET stack trace.
@@ -339,8 +365,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Hosts: the worker speaks UTF-8 under every locale and takes arguments of 128 levels; `bigint`
   arguments arrive as numbers; calls to a lost browser worker are rejected; the Java pool survives
   a dead worker during `load`, an interrupt and `close()` during a call, and reads strings of more
-  than 20 million characters. Invalid JSON numbers and escapes are refused, and so is a result with
-  the keys `1` and `"1"` in one table.
+  than 20 million characters. The worker ends within 10 seconds when its JVM is killed; an endless
+  script kept it running. Invalid JSON numbers and escapes are refused, and so is a result with the
+  keys `1` and `"1"` in one table.
 - A Lua function of another `Script` is refused with a script error wherever it would be started
   (calls, metamethods, iterators, `pcall`, `table.sort`, `string.gsub`, `load`, `debug.getinfo`).
   The script ran one of its own functions in its place, or failed with an `IndexOutOfRangeException`.
@@ -387,10 +414,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   script calls the first.
 - Hardwired code compiles for types with `in` parameters, operators included, and for records.
 - "cannot access field ... of userdata" names a key that is not a string, such as `o[1]`.
-- The source generator accepts operators with `in` parameters; the code it wrote for them did not
-  compile.
+- The source generator accepts operators with `in` parameters, and an operator that both
+  operand types declare; the code it wrote for them did not compile.
 - Types with a method or property that returns a ref struct (`Span<T>`), such as `string` and
   `Memory<T>`, can be registered with `Preoptimized`, which threw `InvalidProgramException`.
+- Types with a pointer property (`UnmanagedMemoryStream`) or a nested ref struct with a constructor register under
+  `Preoptimized`, and on Mono `string` and `Console`, which have methods with `__arglist`.
 - A generated descriptor of a closed generic type shows no nested types, as reflection does not.
 - `Type.Method()` for a method that needs an object always says so; after a call on an object that
   has an extension method of that name it said that no overload matches.
@@ -413,6 +442,24 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `os.time(table)` reads the fields as local time, as Lua does and as `os.date("*t")` writes
   them, so `os.time(os.date("*t", t))` is `t` in every time zone. It read them as UTC. `os.time`
   also gives whole seconds, and a negative number for a date before 1970 instead of `nil`.
+- A number given for a `char` parameter, field or property is refused. It arrived as the first
+  character of the number's text: `65` as `'6'`, `-1` as `'-'`.
+- An array with two or more dimensions that reaches a script (a field, a return value,
+  `DynValue.FromObject`) is a script error that `pcall` catches, "cannot convert clr type
+  System.Int32[,]". It threw `ArgumentException` into the host.
+- An `xpcall` message handler written in Lua runs for a "stack overflow" error. Both stacks were
+  full, the handler had no room, and the script got "error in error handling".
+- `math.rad` and `math.deg` round as Lua's do: `math.rad(3)` is `0.05235987755982989`, it was
+  `0.052359877559829883`. About one result in ten moves by its last bit.
+- A carriage return alone is a line break, as in Lua: a line comment ends at it (it ran on over
+  the code after it), a long string keeps it as `\n`, a backslash before it is a `\n`, and
+  lines are counted at it.
+- `string.dump` and `Script.Dump` refuse a function that holds a string with an unpaired
+  surrogate (`"\u{D800}"`). The dump stored U+FFFD in its place, so the function ran with
+  another string from bytecode than from source.
+- `coroutine.resume` and a `coroutine.wrap` function refuse a coroutine of another `Script`
+  ("attempt to resume a coroutine owned by another script"); it ran inside the other script's
+  call. The host's `Coroutine.Resume` is unchanged.
 
 ### Removed
 

@@ -593,6 +593,8 @@ namespace MoonSharp.SourceGenerator
 					case MethodKind.UserDefinedOperator:
 						if (Names.OperatorSyntax(m.MetadataName, m.Parameters.Length) == null)
 							return "C# cannot call operator " + m.MetadataName + " directly";
+						if (IsDeclaredTwice(m, m.MetadataName))
+							return "both operand types declare it, and C# cannot choose one";
 						break;
 					case MethodKind.PropertySet:
 						if (m.IsInitOnly)
@@ -607,6 +609,8 @@ namespace MoonSharp.SourceGenerator
 					case MethodKind.Conversion:
 						if (m.MetadataName == "op_CheckedExplicit")
 							return "C# cannot call a checked operator directly";
+						if (IsDeclaredTwice(m, "op_Implicit", "op_Explicit"))
+							return "both types declare the conversion, and C# cannot choose one";
 						break;
 					default:
 						return "methods of kind " + m.MethodKind + " are not supported";
@@ -620,6 +624,17 @@ namespace MoonSharp.SourceGenerator
 				}
 
 				return null;
+			}
+
+			/// <summary>Whether another type in the signature of an operator declares the same one.</summary>
+			static bool IsDeclaredTwice(IMethodSymbol m, params string[] names)
+			{
+				var signature = m.Parameters.Select(p => p.Type).ToList();
+
+				return signature.Concat(new[] { m.ReturnType }).SelectMany(t => names.SelectMany(n => t.GetMembers(n))).OfType<IMethodSymbol>().Any(
+					o => !SymbolEqualityComparer.Default.Equals(o.ContainingType, m.ContainingType)
+						&& signature.SequenceEqual(o.Parameters.Select(p => p.Type), SymbolEqualityComparer.Default)
+						&& (m.MethodKind != MethodKind.Conversion || SymbolEqualityComparer.Default.Equals(o.ReturnType, m.ReturnType)));
 			}
 
 			static bool HasAttribute(ISymbol s, string name)

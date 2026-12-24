@@ -25,7 +25,7 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-24-lua52-library-calls.md](2026-12-24-lua52-library-calls.md) | Random calls of the standard library compared with Lua 5.2.4: the bugs found, four owner questions and what stays different |
 | [2026-12-23-hostile-scripts.md](2026-12-23-hostile-scripts.md) | Scripts that try to end or hang the host: what did, what is fixed, stack per level on .NET and Mono, what is left (dumps, IL2CPP, memory) |
 | [2026-12-24-debuggers.md](2026-12-24-debuggers.md) | The debug servers and the VM's debugger hooks under odd use: what was wrong, what held, scripts with and without a debugger |
-| [2026-12-23-clr-interop-hunt.md](2026-12-23-clr-interop-hunt.md) | Reflection, compiled expressions, the source generator and Hardwire compared with each other and with C#: the bugs found in two hunts, ten owner questions and what stays different |
+| [2026-12-23-clr-interop-hunt.md](2026-12-23-clr-interop-hunt.md) | Reflection, compiled expressions, the source generator and Hardwire compared with each other and with C#: the bugs found in three hunts, fifteen owner questions and limits and what stays different |
 | [2026-12-23-chunk-memory.md](2026-12-23-chunk-memory.md) | A `Script` keeps every chunk: 50 KB for a 1.4 KB module, by part, and a design to free them with its cost |
 | [2026-12-22-constants-and-method-caches.md](2026-12-22-constants-and-method-caches.md) | Constant folding, and one call or field site over objects of several classes: measurements, what was kept and a polymorphic cache that was not |
 | [2026-12-22-userdata-identity-cache.md](2026-12-22-userdata-identity-cache.md) | One userdata per C# object: a prototype, its cost and why it was not adopted |
@@ -42,4 +42,5 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-24-vm-random-programs.md](2026-12-24-vm-random-programs.md) | 80,000 random programs in ten ways to run them, against Lua 5.2.4 and each other: no wrong result in the fused instructions, five bugs next to them, and planted bugs to check the tools |
 | [2026-12-24-first-hour.md](2026-12-24-first-hour.md) | Seven walks of a new user from an empty HOME, ten mistakes of a beginner and what each error says, and what is left, by how many users it stops |
 | [2026-12-24-planted-faults.md](2026-12-24-planted-faults.md) | 545 faults planted in the engine one at a time: what the tests noticed, the 78 holes and the tests that close them, three bugs, dead code |
+| [2026-12-24-algorithms.md](2026-12-24-algorithms.md) | The cost of each operation as its input doubles, against Lua 5.2: what was quadratic or one long instruction (holes in tables, keys built to collide, plain find and reverse on Mono), what was fixed, and the table designs that were tried |
 | [landscape/LANDSCAPE.md](landscape/LANDSCAPE.md) | Every way to run server-delivered logic on Unity, browsers and the JVM, compared |

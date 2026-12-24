@@ -122,7 +122,8 @@ namespace DocSamples
 			foreach (string ns in new[] { "System", "System.Collections.Generic", "System.IO", "System.Linq", "MoonSharp.Interpreter" })
 				usings.AppendLine("using " + ns + ";");
 
-			var statements = new StringBuilder(context.Before + "\n");
+			string text = context.WithText == null ? "" : "string text = " + SyntaxFactory.Literal(s_Samples[context.WithText]) + ";\n";
+			var statements = new StringBuilder(text + context.Before + "\n");
 			var types = new StringBuilder();
 			var attributes = new StringBuilder();
 

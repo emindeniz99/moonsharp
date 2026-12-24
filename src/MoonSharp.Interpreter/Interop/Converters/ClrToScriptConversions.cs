@@ -203,6 +203,10 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				}
 			}
 
+			// An array of rank 2 or more is an IList whose indexer throws: not convertible, as other types.
+			if (obj is Array && ((Array)obj).Rank != 1)
+				throw ScriptRuntimeException.ConvertObjectFailed(obj);
+
 			if (obj is System.Collections.IList)
 			{
 				Table t = TableConversions.ConvertIListToTable(script, (System.Collections.IList)obj);

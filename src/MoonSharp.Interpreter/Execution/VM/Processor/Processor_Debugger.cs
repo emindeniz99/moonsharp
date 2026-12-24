@@ -395,6 +395,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private bool ShowClrException(Exception thrown, int instructionPtr)
 		{
+			// The innermost loop is asked first and sees all frames.
+			if (!(thrown is InterpreterException) && !thrown.Data.IsReadOnly && !thrown.Data.Contains(InterpreterException.ScriptStackTraceKey))
+				thrown.Data[InterpreterException.ScriptStackTraceKey] = ScriptStackTrace.Format(m_Script, null, Debugger_GetCallStack(GetCurrentSourceRef(instructionPtr - 1)));
+
 			AttachedDebugger attached = m_Debug.ActiveDebugger;
 
 			// The outer loops, and a callback that throws it again, bring the same object.

@@ -19,7 +19,12 @@ What is compared:
   rounding gives;
 - `CheckOverloads` in `Runner.cs`: the overload that C# picks, for sets of overloads where both should agree;
 - `Shapes.cs` and `shapes.lua`: members of every shape C# allows, such as records, `in` operators, ref structs, default
-  interface methods and odd default values.
+  interface methods and odd default values;
+- `Calls.cs` and `calls.py`: random programs with indexers, conversions and operators that run scripts, which use more of
+  them, up to four levels deep, with errors, `pcall` and coroutines at every level; objects that keep or change what they
+  are given; arrays of 36 types with odd indices and values; operators and comparisons of objects of two types; and
+  members that throw. Each program runs from C#, in `pcall`, in a coroutine and from C# again. `CONV=1` adds custom
+  converters for the types that calls pass without a box; some run scripts between two arguments.
 
 [ClrInterop](../ClrInterop/README.md) is the older tool: single expressions, with the visibility attributes, generic base
 classes and custom converters that this one leaves out.
@@ -37,6 +42,9 @@ MONO=1 HW=1 src/DevTools/Research/Interop/run.sh 5     # with Mono and Hardwire
 I64=1 src/DevTools/Research/Interop/run.sh 6           # with ExactInt64Interop
 ```
 
+To compare two versions of MoonSharp, build a copy of this folder with `Src=<other>/src`, run the same `calls.txt` and
+`snippets.txt` with both programs, and give `compare.py` the result files.
+
 Every comparison ends with `0 of n` or `0 differ`, and the exit code is 0, when all agree. A line such as
 `n12.3!site` names the snippet, the operation and the form; `out/` has all results and `snippets.txt` the Lua.
 
@@ -45,4 +53,8 @@ What it does not report, because it is known:
 - Hardwire changes a copy of a struct and has no events. `HW=1` leaves both out of the snippets.
 - The first failing call of an overloaded method has a shorter message than the next ones, and an extension method that
   was not used yet is no member in the message of an assignment. `LOOSE` in `compare.py` takes these messages as one.
+- A property getter that changes its struct changes a copy in all modes but `Reflection`
+  ([source-generator.md](../../../../docs/source-generator.md)). No getter in the tool does.
+- Mono's `Array.SetValue` ends the process for a reference in an array of nullables. MoonSharp's indexer converts the
+  value first; `calls.py` does not call the method on such arrays.
 - Mono's reflection does not give back a nullable `ref` or `out` argument of a constructor. `gen.py` writes none.

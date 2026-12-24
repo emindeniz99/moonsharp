@@ -132,7 +132,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue deg(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(executionContext, args, "deg", d => d * 180.0 / Math.PI);
+			return exec1(executionContext, args, "deg", d => d / (Math.PI / 180.0)); // lmathlib.c: x / RADIANS_PER_DEGREE
 		}
 
 		[MoonSharpModuleMethod]
@@ -293,7 +293,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue rad(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(executionContext, args, "rad", d => d * Math.PI / 180.0);
+			return exec1(executionContext, args, "rad", d => d * (Math.PI / 180.0)); // lmathlib.c: x * RADIANS_PER_DEGREE
 		}
 
 		[MoonSharpModuleMethod]

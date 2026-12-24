@@ -175,7 +175,7 @@ static class Program
 		// The collector counts what it hands out, which is a multiple of 16 bytes per object.
 		il2cpp_gc_disable();
 		long before = il2cpp_gc_get_used_size();
-		f.Call(n);
+		f(n);
 		long used = il2cpp_gc_get_used_size() - before;
 		il2cpp_gc_enable();
 		return used / n;

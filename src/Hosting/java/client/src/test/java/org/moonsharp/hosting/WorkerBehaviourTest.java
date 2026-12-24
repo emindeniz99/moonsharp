@@ -122,7 +122,7 @@ class WorkerBehaviourTest {
     void bigIntegerBeyond2pow53IsRejectedNotRounded() {
         try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
             // In a Lua 5.2 context, where every number is a double.
-            w.create("c", ContextOptions.DEFAULT.withLua55(false));
+            w.create("c", ContextOptions.DEFAULT.withLua52(true));
             w.load("c", "m", "return { echo = function(x) return x end }");
             assertEquals(new BigInteger("9007199254740992"),
                 w.invoke("c", "m", "echo", new BigInteger("9007199254740992")).valueOrThrow().bigIntegerValue());

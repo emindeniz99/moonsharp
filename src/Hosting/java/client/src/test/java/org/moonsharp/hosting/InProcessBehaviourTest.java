@@ -59,7 +59,7 @@ abstract class InProcessBehaviourTest {
     @Test
     void bigIntegerBeyond2pow53IsRejectedNotRounded() {
         // In a Lua 5.2 context, where every number is a double.
-        host.create("big", ContextOptions.DEFAULT.withLua55(false));
+        host.create("big", ContextOptions.DEFAULT.withLua52(true));
         host.load("big", "m", "return { echo = function(x) return x end }");
         HostResult r = host.invoke("big", "m", "echo", new BigInteger("9007199254740993"));
         assertFalse(r.ok());
@@ -150,9 +150,7 @@ abstract class InProcessBehaviourTest {
         assertEquals(0, NativeBridge.contextCreate(0, -1, 0, 0));
         assertEquals(0, NativeBridge.contextCreate(0, 0, -1, 0));
         assertEquals(0, NativeBridge.contextCreate(0, 0, 0, -1));
-        assertEquals(0, NativeBridge.contextCreate(32, 0, 0, 0));
-        // Lua 5.5 and Lua 5.2 at once is no version.
-        assertEquals(0, NativeBridge.contextCreate(NativeBridge.CONTEXT_LUA55 | NativeBridge.CONTEXT_LUA52, 0, 0, 0));
+        assertEquals(0, NativeBridge.contextCreate(16, 0, 0, 0));
         assertEquals(0, NativeBridge.contextCreate(-1, 0, 0, 0));
         long id = NativeBridge.contextCreate(NativeBridge.CONTEXT_INT64 | NativeBridge.CONTEXT_LUAU | NativeBridge.CONTEXT_ALLOW_BYTECODE, 1, 1, 1);
         assertTrue(id != 0);

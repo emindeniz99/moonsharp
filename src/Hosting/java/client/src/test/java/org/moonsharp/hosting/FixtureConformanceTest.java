@@ -85,7 +85,7 @@ abstract class FixtureConformanceTest {
                 JsonNode context = suite.path("context");
                 host.create(name, new ContextOptions(context.path("int64").asBoolean(false), context.path("luau").asBoolean(false), context.path("allowBytecode").asBoolean(false),
                     context.path("instructionLimit").asLong(0), context.path("timeLimitMs").asInt(0),
-                    context.path("memoryLimit").asLong(0), "5.5".equals(context.path("lua").asText("5.2"))));
+                    context.path("memoryLimit").asLong(0), "5.2".equals(context.path("lua").asText("5.5"))));
                 for (Iterator<Map.Entry<String, JsonNode>> it = suite.path("modules").fields(); it.hasNext(); ) {
                     Map.Entry<String, JsonNode> m = it.next();
                     String source = Files.readString(suitePath.getParent().resolve(m.getValue().asText()));

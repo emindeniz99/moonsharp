@@ -244,7 +244,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				@"return utf8.codepoint(utf8.charpattern, 1, -1, true)",
 				@"91 94 56320 45 57343 93 91 56320 45 57343 93 42",
 				@"return utf8.char(0xe9) == ""\u{e9}"", utf8.char(0xe9) == ""é"", #utf8.char(0x1F600), utf8.char(0x1F600) == ""\u{1F600}"", pcall(utf8.char, 0x110000)",
-				@"true true 2 true false bad argument #1 to 'char' (value out of range)",
+				@"true true 2 true false bad argument #1 to 'utf8.char' (value out of range)",
 				@"return utf8.len(""h\u{e4}l\u{20AC}""), utf8.len(utf8.char(0xD800)), utf8.len(""h\u{e4}l"", -1), utf8.len(""\u{1F600}x"", 2)",
 				@"4 nil 1 nil 2",
 				@"return utf8.codepoint(""h\u{e4}l\u{20AC}\u{1F600}"", 1, -1)",

@@ -4011,6 +4011,7 @@ code does.
 | Mistake | Before | Now |
 |---|---|---|
 | An object of a type that is not registered | cannot convert clr type Player | cannot convert clr type Player: it is not registered, call UserData.RegisterType for it first |
+| The same, when the type has `[MoonSharpUserData]` | the same | cannot convert clr type Player: it has [MoonSharpUserData] but is not registered, call MoonSharp.Generated.GeneratedUserData.RegisterAll() once at the start, or UserData.RegisterType for it |
 | `typeof(Player)` of such a type | cannot convert clr type System.RuntimeType | the same as for an object |
 | A C# function that returns a task | cannot convert clr type System.Runtime.CompilerServices.AsyncTaskMethodBuilder... | cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function, return the result instead of the task |
 | A missing argument | cannot convert a void to a clr type System.Int32 | cannot convert a void to a clr type System.Int32 (is an argument missing?) |
@@ -4505,7 +4506,7 @@ In a Lua 5.5 script:
 | an integer, for `object`, or `value.ToObject()` | a `long` |
 | an integer, for `string` or `decimal` | all its digits |
 | a float with the value of an integer (`3.0`), for an integral type | that number |
-| a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' (number has no integer representation)` |
+| a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' (number 2.5 has no integer representation: use // or math.floor)` |
 | any number, for `double` or `float` | the nearest one |
 
 - **Overloads.** An integer takes the smallest integral type that holds it, and `double`, `decimal`, `float` and `object`, in this order, only
@@ -4899,3 +4900,14 @@ generated again.
 **A cancellation token beside `script.Globals["main"]`.** `script.CallAsync(script.Globals["main"], token)` gave the token to the Lua function
 as an argument, which was the error "cannot convert clr type System.Threading.CancellationToken", because the indexer returns an `object`. There is
 an overload for it now, and one for `coroutine.ResumeAsync(token, 1, "a")` with arguments that are not `DynValue`s.
+
+## `pcall` of a library function names its library in a wrong argument
+
+**Before:** `pcall(string.rep)` gave "bad argument #1 to 'rep' (string expected, got no value)". Lua 5.2 and 5.5 say `'string.rep'` there:
+a function that `pcall` calls itself has no name at the call, so Lua looks it up in the libraries.
+
+**After:** `'string.rep'`, `'math.floor'`, `'io.open'` and so on, in both language versions, for `pcall` and `xpcall` of a function that is
+a field of a library table in the globals. A function that a script calls by its name keeps the short one (`string.rep()` inside a function
+under `pcall` says `'rep'`), as in Lua, and so do the functions without a library (`setmetatable`) and the functions of a host.
+
+**Affected:** scripts and tests that compare the whole text of such a message.

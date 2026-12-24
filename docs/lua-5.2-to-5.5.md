@@ -108,7 +108,7 @@ the value is an integer, because the object is a `long`. Write `value.Number` or
 |---|---|
 | an integer, for `int`, `long`, `byte` and so on, an enum, `decimal`, `string` | exactly that number, or an error that names the parameter: `integer 300 is out of range for Byte` |
 | `3.0`, for an integral type | 3 |
-| `2.5`, for an integral type | an error: `number has no integer representation`. In Lua 5.2 it was rounded to 2 |
+| `2.5`, for an integral type | an error: `number 2.5 has no integer representation: use // or math.floor`. In Lua 5.2 it was rounded to 2 |
 | an integer, for `object` or `ToObject()` | a `long` |
 | the float `1.0`, for JSON | `1`, which is an integer when it is read again |
 

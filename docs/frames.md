@@ -22,17 +22,17 @@ The scheduler is [routines.lua](../src/Unity/Samples/Routines/routines.lua) of t
 library, so that you can change what it does. This page says how to use it and what it costs. A script that waits for
 C# work, a download or a file, is another thing: [await.md](await.md).
 
-## The five functions
+## The functions
 
 | | |
 |---|---|
 | `routines.start(f, owner)` | Starts `f(owner)` and runs it to its first wait. The owner may be nil. |
 | `wait(seconds)` | Ends this function's part of the frame. It goes on when the seconds have passed; without a number in the next frame. |
 | `wait_until(condition)` | The same, until `condition(owner)` returns true. The condition is asked once in each frame. |
-| `routines.stop(owner)` | Ends the functions of that owner where they wait. They never run again. |
+| `routines.stop(owner)` | Ends the functions of that owner where they wait. They never run again. Those without an owner end only with `routines.stop_all()`. |
 | `routines.update(dt)` | The game calls it once in each frame with the seconds since the last one. |
 
-`routines.stop_all()` ends all of them, `routines.count()` says how many there are, and `routines.on_error` is called
+`wait_for(begin)` waits for work that says when it is done, [below](#work-of-c). `routines.stop_all()` ends all of them, `routines.count()` says how many there are, and `routines.on_error` is called
 with the message when a function or a condition fails. That function has ended then, and the others go on.
 
 ## C#: one call in a frame
@@ -113,6 +113,33 @@ that were started without an owner, or for an object that stays, go on in the ne
 code of the function. In Lua 5.5 it closes the function's `local x <close>` variables; in Lua 5.2 there is nothing to
 close. A function that stops its own owner runs on to its next wait and ends there.
 
+## Work of C#
+
+A function of the scheduler cannot wait for a C# task ([why](#what-it-is-not)). It can wait for work that calls back:
+give the C# method a function to call when it is done, and `wait_for` waits until it was called and returns what it got.
+
+```lua
+local text = wait_for(function(done) loader:Load("level2", done) end)
+show(text)
+```
+
+```csharp
+using System;
+
+[MoonSharpUserData]
+public class Loader
+{
+    // done: a function of the script. Call it once, on the main thread, in whatever frame the work ends.
+    public void Load(string name, Action<string> done)
+    {
+        done("the text of " + name);
+    }
+}
+```
+
+The others go on meanwhile. Each `wait_for` makes two small functions, about 300 bytes, once for the wait and not in
+each frame. A function that is stopped while the work runs never sees the result; the work itself is not stopped.
+
 ## Cost
 
 Measured with the game of [frame-garbage.md](frame-garbage.md): ten functions that wait half a second again and again,
@@ -123,7 +150,7 @@ and one started in each second that waits a second and ends.
 | Each coroutine resumed in each frame, `coroutine.create` for each start (`normal.lua`) | 57.9 bytes |
 | A coroutine says how long it waits, `coroutine.create` for each start (`careful.lua`) | 54.7 bytes |
 | `routines.lua` | 0 |
-| `routines.lua`, ten more functions in `wait_until`, the condition met twice a second | 0 |
+| `routines.lua`, ten more functions in `wait_until` and then `wait()`, the condition met twice a second | 0 |
 
 .NET 10 on linux-x64, 1,200 frames after 300 to warm up; `dotnet framegarbage.dll $d routines bytes`, as the
 [README](../src/DevTools/Research/FrameGarbage/README.md) of the tool has it. **Not measured as IL2CPP code or on a
@@ -146,8 +173,8 @@ phone, and not timed.**
   reports as a task, a method that returns the task is a wait by itself ([await.md](await.md)). Not inside these
   functions: `routines.update` is a plain call, in which a script cannot wait for a task. Such a method is an error
   in the function that calls it, "attempt to wait for a task in a coroutine that was resumed in a call that cannot
-  wait"; it goes to `routines.on_error`, and the other functions go on. Let C# set a value when the work is done and
-  ask it with `wait_until`, or run that part of the script with `CallAsync`.
+  wait"; it goes to `routines.on_error`, and the other functions go on. Give the work a function to call when it is
+  done and wait with `wait_for` ([above](#work-of-c)), or run that part of the script with `CallAsync`.
 - **No frame of its own.** A function runs inside `routines.update`, so inside your `Update`. A function that never
   waits holds the frame; [safe-scripts.md](safe-scripts.md) has the limits for scripts that you did not write.
 - **No Unity coroutine.** `StartCoroutine` is not involved, and `WaitForSeconds` has no meaning here.

@@ -138,7 +138,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void LibraryResults_ResumeGivesWhatItGave()
 		{
 			AssertLog("true 1|true 2 3|true|true nil|true x nil|true 9|false cannot resume dead coroutine|false e|dead"
-				+ "|true true 7|true 5|true 1|true a b|suspended|true running normal|false bad argument #1 to 'resume' (coroutine expected, got number)|true 4",
+				+ "|true true 7|true 5|true 1|true a b|suspended|true running normal|false bad argument #1 to 'coroutine.resume' (coroutine expected, got number)|true 4",
 				@"
 				local c = coroutine
 				local co = c.create(function(a) local b = c.yield(a) local d, e = c.yield(b, 3) c.yield() c.yield(nil) c.yield(d, e) return (c.yield()) end) local fail = c.create(function() error('e', 0) end)

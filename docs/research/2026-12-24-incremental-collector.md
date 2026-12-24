@@ -20,6 +20,18 @@ object that is in use: a crash or a wrong value, much later, and rarely.
 - `IL2CPP_ENABLE_STRICT_WRITE_BARRIERS`, a switch of libil2cpp, gives each reference in a copied struct a barrier of its own. libil2cpp has a check of its
   own too (`IL2CPP_ENABLE_WRITE_BARRIER_VALIDATION`), which never frees memory and searches once at the end: too much memory for a whole suite [C].
 
+## Running it
+
+One command runs the suite, the samples and the soak, and ends with 0 when nothing was found. It needs Unity's files
+([where from](../../src/DevTools/Research/UnityLocal/README.md)), so CI cannot run it. Run it after a change to how the interpreter stores references, and before a release:
+
+```sh
+src/DevTools/Research/UnityLocal/gc-check.sh <Editor/Data> 6000.0.85f1 /tmp/gc
+```
+
+**It proves** that no reference that these programs stored lacked its barrier, and that the collector lost nothing that they still used. **It cannot show**
+code that they do not run, and what is under [Not covered](#not-covered).
+
 ## Result
 
 No missing barrier, and the same tests pass and fail as without the incremental collector [C]. Low stripping:

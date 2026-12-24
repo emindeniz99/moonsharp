@@ -1,6 +1,6 @@
 -- The coroutines of careful.lua with the scheduler of the Unity sample (src/Unity/Samples/Routines/routines.lua),
 -- which the program loads into 'routines' before this file. Parts: 'coroutines' is the same work as in the other
--- two scripts; 'conditions' is ten routines that wait for a condition, asked in each frame and met twice a second.
+-- two scripts; 'conditions' is ten routines that wait for a condition, asked in each frame and met twice a second, and then for the next frame.
 parts = {}
 objects = {}
 function empty() end
@@ -20,7 +20,8 @@ function parts.coroutines(dt)
 end
 
 local function met() return frames % 30 == 0 end
-local function watcher() while true do wait_until(met) score = score + 1 end end
+-- and then the next frame: a function that changes between the two kinds of wait
+local function watcher() while true do wait_until(met) score = score + 1 wait() end end
 local watching
 
 function parts.conditions(dt)

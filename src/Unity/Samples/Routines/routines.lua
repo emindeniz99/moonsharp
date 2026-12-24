@@ -7,12 +7,15 @@
 --         wait()                                          -- the next frame
 --     end, door)
 --
+-- wait_for(function(done) loader:Load("level2", done) end) waits for work that C# reports with a callback.
+--
 -- Nothing here makes garbage in a frame: a routine that waits costs one comparison of two numbers, a condition
 -- one call, and a function that has ended leaves its coroutine to the next start.
 
 routines = {}
 
--- One routine is one index in these lists.
+-- One routine is one index in these lists. No owner and no condition are false, not nil: a nil in the middle of a
+-- list that is filled again later costs memory each time.
 local threads, owners, wakes, conditions = {}, {}, {}, {}
 local count, now = 0, 0
 
@@ -28,7 +31,7 @@ local function worker()
 	while true do
 		local f, owner = next_function, next_owner
 		next_function, next_owner = nil, nil
-		f(owner)
+		f(owner or nil)
 		coroutine.yield(finished)
 	end
 end
@@ -58,7 +61,7 @@ local function step(i)
 	elseif type(wait) == "function" then
 		conditions[i] = wait
 	else
-		conditions[i] = nil
+		conditions[i] = false
 		wakes[i] = now + (wait or 0)
 	end
 end
@@ -75,14 +78,15 @@ function routines.start(f, owner)
 		thread = coroutine.create(worker)
 	end
 
-	next_function, next_owner = f, owner
+	next_function, next_owner = f, owner or false
 	count = count + 1
-	threads[count], owners[count], wakes[count] = thread, owner, now
+	threads[count], owners[count], wakes[count], conditions[count] = thread, owner or false, now, false
 	step(count)
 end
 
 --- Ends the routines of an owner where they wait. In Lua 5.5 their variables to be closed are closed.
 function routines.stop(owner)
+	if owner == nil then return end -- routines without an owner end with routines.stop_all
 	for i = 1, count do
 		if owners[i] == owner and threads[i] then
 			local thread = threads[i]
@@ -117,10 +121,10 @@ function routines.update(dt)
 		else
 			local condition = conditions[i]
 
-			if condition == nil then
+			if not condition then
 				if wakes[i] <= now then step(i) end
 			else
-				local ok, met = pcall(condition, owners[i])
+				local ok, met = pcall(condition, owners[i] or nil)
 
 				if not ok then
 					local thread = threads[i]
@@ -143,5 +147,14 @@ end
 --- Waits until condition(owner) returns true. It is asked once in each frame, in routines.update.
 function wait_until(condition)
 	coroutine.yield(condition)
+end
+
+--- Waits for work of C#, or of anything else that says when it is done: begin(done) starts the work, and the work
+--- calls done(result) once, in any frame. Returns the result.
+function wait_for(begin)
+	local finished, result = false, nil
+	begin(function(value) finished, result = true, value end)
+	if not finished then wait_until(function() return finished end) end
+	return result
 end
 

@@ -421,7 +421,8 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   not measured as IL2CPP code or on a phone, and no time was measured for it.
 - **Many hundreds of routines**: the scheduler looks at each one in each frame. A list sorted by time when a profile asks.
 - **A routine cannot wait for a task** ([frames.md](frames.md#what-it-is-not)): it would need `routines.update` to run in
-  `CallAsync`, which makes the whole frame's scripts wait. A host loop over `Coroutine.Awaited` in C# is the other design.
+  `CallAsync`, which makes the whole frame's scripts wait. `wait_for` of the sample waits for work that calls back; a host
+  loop over `Coroutine.Awaited` in C# is the other design.
 
 ### After `feat/await`
 
@@ -509,8 +510,7 @@ what is left and what "done" means.
 ## Needs the owner
 
 What a first release needs is on a page of its own, with the steps: [release-readiness.md](release-readiness.md).
-- **An hour with a Unity editor and a phone:** [unity-checklist.md](unity-checklist.md), ten steps with what each should show.
-- Dumps are checked now (`feat/checked-bytecode`). Decide whether the defaults follow: `ScriptOptions.BinaryChunks` stays `Allowed` and the hosts' `allowBytecode` stays off, as before the check. Nothing was changed, because both are observable and the check is new; [safe-scripts.md](safe-scripts.md) still tells a host whose scripts need no dumps to refuse them.
+- Dumps are checked now (`feat/checked-bytecode`). The defaults did not follow, by a decision that the owner can reverse: `ScriptOptions.BinaryChunks` stays `Allowed` and the hosts' `allowBytecode` stays off, as before the check, so that a host which needs no dumps does not have to trust the check; [safe-scripts.md](safe-scripts.md) still tells such a host to refuse them.
 - Unity account secrets for `.github/workflows/unity.yml`. Checklist:
   1. On the Unity account (a Personal licence is enough), turn on two-factor sign-in with an authenticator app, not email. Keep the setup key (the base32 text behind the QR code); that is `UNITY_TOTP_KEY`, not a six-digit code.
   2. Add repository secrets `UNITY_EMAIL`, `UNITY_PASSWORD` and `UNITY_TOTP_KEY` (Settings, Secrets and variables, Actions).
@@ -523,7 +523,7 @@ What a first release needs is on a page of its own, with the steps: [release-rea
   3. Read the job summary of each version: "Benchmarks, Unity <version> IL2CPP player" (ns per iteration for both builds, `this / baseline` ratios with their range over the rounds, and an A/A column, the same player run twice, which shows the runner's noise), the same table for the editor (Mono, one process per build), and the size table, whose last column is what the prototype adds over the baseline. The raw rows are in the `unity-<version>-results` artifact under `bench/`.
   4. The job is expected to be red in the test steps: on the spike, `ProcessorLoop_DebuggerAttachedMidRunStopsAtTheNextInstruction` fails on .NET too (a known gap of the prototype, [register-vm-spike.md](research/register-vm-spike.md#correctness)). The benchmark and size steps run anyway; they fail only on a wrong check value or a missing result.
   5. Record the numbers in [register-vm-spike.md](research/register-vm-spike.md#how-to-measure-on-il2cpp) and decide.
-- The phone test on an iPhone and an Android phone: [PHONE.md](../src/Unity/PhoneTest/PHONE.md), `phone.py doctor` says what is missing, then one command per phone makes one file to send. It answers what the barriers of Unity's incremental collector cost on a phone, and whether a script makes frames drop. Nobody has run it on a Mac or a phone yet; here the app passes on .NET, on Mono and as IL2CPP code for Linux with both collectors, with a stub of Unity, and compiles against the assemblies of Unity 6000.0. With Lua 5.5 as the default, its checks pass on .NET with `feat/lua-5.5-host`; without that branch seven fail, because an integer of C# is `5.0` in a script.
+- The phone test on an iPhone and an Android phone, and eight things to try in the editor, on one page: [PHONE.md](../src/Unity/PhoneTest/PHONE.md). `phone.py doctor` says what is missing, then one command per phone makes one file to send. It answers what the barriers of Unity's incremental collector cost on a phone, and whether a script makes frames drop. Nobody has run it on a Mac or a phone yet; here the app passes on .NET, on Mono and as IL2CPP code for Linux with both collectors, with a stub of Unity, and compiles against the assemblies of Unity 6000.0. With Lua 5.5 as the default, its checks pass on .NET with `feat/lua-5.5-host`; without that branch seven fail, because an integer of C# is `5.0` in a script.
 - How Unity users get the package after a release: from 6.7 on Unity blocks by default every tarball and registry package that is not signed by Unity, the Asset Store or the user's own organization, so a signature of ours would not help. A git URL on an `upm/...` branch, which `upm-release.yml` makes for a tag, and a folder in `Packages` are not in the list of what Unity checks ([research/2026-12-24-first-phone-build.md](research/2026-12-24-first-phone-build.md)).
 - Unity 7: one session in a Unity 7 editor with the package, for the list "What only an editor can show" in [unity7.md](unity7.md). And two choices left open there: should the package dispose debug servers by itself when a play session starts or code unloads (today the game must), and should `UserData` get a public call that forgets the types of an assembly, for hosts that unload code in another way than a collectible `AssemblyLoadContext`?
 - The questions at the end of [research/2026-12-24-independent-review.md](research/2026-12-24-independent-review.md): binary chunks from scripts off by default, a safe preset or a safe default for `new Script()`, what to delete (remote debugger, dead folders, Hardwire), and the package ids and version.
@@ -551,8 +551,10 @@ What a first release needs is on a page of its own, with the steps: [release-rea
     more than 200 characters; `os.time` does not normalise the fields of its table and `os.date` takes years that
     Lua refuses; `require` gives a `package.preload` loader no second argument; a file has no metatable that a
     script can see; `coroutine.close` of the running coroutine, and arithmetic on strings through the string
-    metatable's metamethods; texts: `load` puts a position before its message (`=(load):(1,24-25):`), and an
-    argument error of a string function names `format` where Lua says `string.format`.
+    metatable's metamethods. The two texts of that list are done or no fault: an argument error of a function that
+    `pcall` calls itself names the library (`string.format`), in both versions; the position before `load`'s
+    message (`=(load):(1,24-25):`) is the fork's format, and `UseLuaErrorLocations` gives Lua's
+    `[string "..."]:1:`.
   - **Limits:** at the last native level a `__close` handler that is a Lua function is refused with "C stack
     overflow", as in Lua, and the script gets that error; one that is a C# function runs there too.
   - **Kept different on purpose:** a coroutine that dies of an error closes its variables at once; a numeric `for`

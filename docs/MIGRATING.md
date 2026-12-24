@@ -3602,3 +3602,11 @@ code does.
 **After:** errors, as in Lua: the mode is `"no"`, `"full"` or `"line"`.
 
 **Affected:** scripts with a wrong mode.
+
+## `file:read` refuses a wrong format at the end of the file
+
+**Before:** `f:read("l")` and `f:read("a")`, which need Lua 5.3, were nil at the end of a file and an error before it.
+
+**After:** always an error, as in Lua 5.2: "invalid option" without the `*`, "invalid format" for an unknown letter.
+
+**Affected:** scripts that read an empty file with such a format.

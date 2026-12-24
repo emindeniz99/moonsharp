@@ -145,13 +145,20 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 					}
 					else 
 					{
-						string opt = args.AsType(i, "read", DataType.String, false).String;
+						string opt = args[i].Type == DataType.String ? args[i].String : "";
+						char format = opt.Length > 1 ? opt[1] : '\0';
+
+						if (opt.Length == 0 || opt[0] != '*')
+							throw ScriptRuntimeException.BadArgument(i, "read", "invalid option");
+
+						if ("nalL".IndexOf(format) < 0)
+							throw ScriptRuntimeException.BadArgument(i, "read", "invalid format");
 
 						if (Eof())
 						{
-							v = opt.StartsWith("*a", StringComparison.Ordinal) ? DynValue.NewString("") : DynValue.Nil;
+							v = format == 'a' ? DynValue.NewString("") : DynValue.Nil;
 						}
-						else if (opt.StartsWith("*n", StringComparison.Ordinal))
+						else if (format == 'n')
 						{
 							double? d = ReadNumber();
 
@@ -160,22 +167,18 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 							else
 								v = DynValue.Nil;
 						}
-						else if (opt.StartsWith("*a", StringComparison.Ordinal))
+						else if (format == 'a')
 						{
 							string str = ReadToEnd();
 							v = DynValue.NewString(str);
 						}
-						else if (opt.StartsWith("*l", StringComparison.Ordinal))
+						else if (format == 'l')
 						{
 							v = DynValue.NewString(WithoutLineEnd(ReadLine()));
 						}
-						else if (opt.StartsWith("*L", StringComparison.Ordinal))
-						{
-							v = DynValue.NewString(ReadLine());
-						}
 						else
 						{
-							throw ScriptRuntimeException.BadArgument(i, "read", "invalid option");
+							v = DynValue.NewString(ReadLine());
 						}
 					}
 

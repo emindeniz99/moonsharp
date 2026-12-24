@@ -766,5 +766,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				fail(function() f:setvbuf('full', 'x') end)
 				f:close()");
 		}
+
+		// At the end of the file a wrong format gave nil, as if the file had ended there.
+		[Test]
+		public void Read_RefusesAWrongFormatAtTheEndToo()
+		{
+			const string option = "bad argument #1 to 'read' (invalid option)";
+
+			CheckLua("abcdef|nil nil |" + option + "|" + option + "|" + option + "|" + option + "|bad argument #1 to 'read' (invalid format)|bad argument #2 to 'read' (invalid option)", @"
+				local f = io.open(path)
+				put(f:read('*line'))
+				put(f:read('*l'), f:read('*number'), f:read('*all'))
+				for i, format in ipairs { 'l', 'a', '', {}, '*x' } do fail(function() f:read(format) end) end
+				f:seek('set') fail(function() f:read(1, 'n') end)
+				f:close()");
+		}
 	}
 }

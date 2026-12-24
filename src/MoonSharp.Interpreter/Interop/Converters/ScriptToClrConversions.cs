@@ -223,11 +223,11 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// type or is a number for a numeric parameter. A custom converter, int64, a Nullable and everything
 		/// else take the general conversion.
 		/// </summary>
-		internal static object ArgumentToObject(CallbackArguments args, int index, Type desiredType, object defaultValue, bool isOptional)
+		internal static object ArgumentToObject(CallbackArguments args, int index, Type desiredType, object defaultValue, bool isOptional, bool isByRef = false)
 		{
 			object result;
 
-			return TryConvertInPlace(args.ValueAt(index), desiredType, out result)
+			return TryConvertInPlace(args.ValueAt(index), desiredType, !isByRef, out result)
 				? result
 				: DynValueToObjectOfNonByRefType(args.RawGet(index, false) ?? DynValue.Void, desiredType, defaultValue, isOptional);
 		}
@@ -239,10 +239,15 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		internal static object LuaValueToObjectOfType(LuaValue value, Type desiredType)
 		{
 			object result;
-			return TryConvertInPlace(value, desiredType, out result) ? result : DynValueToObjectOfType(value.ToDynValue(), desiredType, null, false);
+			return TryConvertInPlace(value, desiredType, true, out result) ? result : DynValueToObjectOfType(value.ToDynValue(), desiredType, null, false);
 		}
 
-		private static bool TryConvertInPlace(LuaValue value, Type desiredType, out object result)
+		// The boxes of bool and of the small numbers that scripts pass most, filled as they are used.
+		private static readonly object s_True = true, s_False = false;
+		private static readonly object[] s_Ints = new object[256];
+
+		// sharesBox: false for a ref parameter. IL2CPP gives the method the inside of the box, to write to.
+		private static bool TryConvertInPlace(LuaValue value, Type desiredType, bool sharesBox, out object result)
 		{
 			result = null;
 
@@ -253,10 +258,12 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			{
 				case DataType.Boolean:
 					if (desiredType == typeof(bool) || desiredType == typeof(object))
-						result = value.Number != 0;
+						result = !sharesBox ? value.Number != 0 : value.Number != 0 ? s_True : s_False;
 					break;
 				case DataType.Number:
-					if (NumericConversions.IsNumericType(desiredType))
+					if (sharesBox && desiredType == typeof(int) && value.Number >= 0 && value.Number < s_Ints.Length && (int)value.Number == value.Number)
+						result = s_Ints[(int)value.Number] ?? (s_Ints[(int)value.Number] = (int)value.Number);
+					else if (NumericConversions.IsNumericType(desiredType))
 					{
 						object d = NumericConversions.DoubleToType(desiredType, value.Number);
 						if (d.GetType() == desiredType)

@@ -235,7 +235,7 @@ namespace MoonSharp.Interpreter.Interop
 				else
 				{
 					pars[i] = ScriptToClrConversions.ArgumentToObject(args, j, parameters[i].NonByRefType,
-						parameters[i].DefaultValue, parameters[i].HasDefaultValue);
+						parameters[i].DefaultValue, parameters[i].HasDefaultValue, parameters[i].IsByRefType);
 					j += 1;
 				}
 			}

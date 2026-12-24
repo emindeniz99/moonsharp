@@ -282,6 +282,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Fixed
 
+- `pcall(string.rep)` names the library in a wrong argument, as Lua does: "bad argument #1 to 'string.rep'", not `'rep'`. The same for
+  `xpcall` and for every function of a library table.
 - `json.serialize` of a large table lets the interrupt handler run between values, so a time limit stops it. 200,000 fractions took 0.15 s in
   one piece.
 - Scripts can handle events with numbers, enums and structs, such as `event Action<int> ScoreChanged`: `game.ScoreChanged.add(f)`. They were

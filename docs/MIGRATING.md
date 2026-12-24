@@ -4834,3 +4834,14 @@ generated again.
 **A cancellation token beside `script.Globals["main"]`.** `script.CallAsync(script.Globals["main"], token)` gave the token to the Lua function
 as an argument, which was the error "cannot convert clr type System.Threading.CancellationToken", because the indexer returns an `object`. There is
 an overload for it now, and one for `coroutine.ResumeAsync(token, 1, "a")` with arguments that are not `DynValue`s.
+
+## `pcall` of a library function names its library in a wrong argument
+
+**Before:** `pcall(string.rep)` gave "bad argument #1 to 'rep' (string expected, got no value)". Lua 5.2 and 5.5 say `'string.rep'` there:
+a function that `pcall` calls itself has no name at the call, so Lua looks it up in the libraries.
+
+**After:** `'string.rep'`, `'math.floor'`, `'io.open'` and so on, in both language versions, for `pcall` and `xpcall` of a function that is
+a field of a library table in the globals. A function that a script calls by its name keeps the short one (`string.rep()` inside a function
+under `pcall` says `'rep'`), as in Lua, and so do the functions without a library (`setmetatable`) and the functions of a host.
+
+**Affected:** scripts and tests that compare the whole text of such a message.

@@ -21,5 +21,6 @@ mono ConsoleTestRunner.exe
 cd ../../../../DotNetCoreTestRunner/bin/Release/net10.0
 dotnet DotNetCoreTestRunner.dll /unit
 DOTNET_ROOT=/opt/dotnet-11 DOTNET_ROLL_FORWARD=Major /opt/dotnet-11/dotnet DotNetCoreTestRunner.dll /unit
+# As Lua 5.2 here, so that the old language stays proven: the tests run in the default version otherwise, Lua 5.5
 cd ../net8.0
-dotnet DotNetCoreTestRunner.dll /unit
+MOONSHARP_TEST_LUA=5.2 dotnet DotNetCoreTestRunner.dll /unit

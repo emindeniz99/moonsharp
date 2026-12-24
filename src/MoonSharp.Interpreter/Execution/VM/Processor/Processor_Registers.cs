@@ -541,6 +541,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private int RegisterMember(RegisterProto p, int pc, int register, ref LuaValue table, int resume)
 		{
 			ValueStack stack = m_ValueStack;
+
+			if (table.Type == DataType.UserData)
+			{
+				int read = RegisterReadMember(p, pc, register, (UserData)table.Object, resume);
+
+				if (read != NOT_READ)
+					return read;
+			}
+
 			int top = stack.Count;
 			stack.PushCopy(ref table); // not PushSlot().Set: growing clears the array that table can be in
 			int address = ExecIndex(ref m_RootChunk.Code[p.Stack[pc - 1]], resume);
@@ -568,6 +577,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private int RegisterIndexSetField(RegisterProto p, int pc, ref LuaValue table, ref LuaValue value, int resume)
 		{
+			if (table.Type == DataType.UserData && RegisterWriteMember(p, pc, (UserData)table.Object, ref value))
+				return NO_ADDRESS;
+
 			LuaValue none = default(LuaValue);
 			return RegisterIndexSet(p, pc, ref table, ref none, ref value, resume);
 		}
@@ -2221,6 +2233,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							SavePc(pc);
 							address = RegisterIndexSetField(p, pc, ref table, ref value, resume);
+
+							if (address == NO_ADDRESS)
+							{
+								items = m_ValueStack.Items; // a setter can call Lua
+								continue;
+							}
 						}
 						goto finish;
 					case ROp.SetTable:
@@ -2410,9 +2428,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 									items = m_ValueStack.Items;
 								}
 
+								bool method = false;
+
 								if (items[a].Type == DataType.ClrFunction)
 								{
-									int id = ((CallbackFunction)items[a].Object).BuiltinId;
+									CallbackFunction callback = (CallbackFunction)items[a].Object;
+									int id = callback.BuiltinId;
+									method = callback.Method != null && ins.Op == ROp.Call && (uint)ins.C <= 1u && (uint)(arguments - 1) < 63u
+										&& items[a + 1].Type == DataType.UserData;
 
 									if (id != 0 && id < BuiltinNext && (m_Lua55 && id < BuiltinType ? TryFastCall55(id, arguments) : TryFastCall(id, arguments)))
 									{
@@ -2421,9 +2444,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 									}
 								}
 
-								int call = p.Stack[pc - 1];
 								int depth = m_ExecutionStack.Count;
-								address = Internal_ExecCall(arguments, ins.Op == ROp.CallT ? resume + 2 : resume, null, null, m_RootChunk.Code[call].OpCode == OpCode.ThisCall, call);
+								int call = p.Stack[pc - 1];
+
+								if (method)
+								{
+									address = RegisterMethodCall((CallbackFunction)items[a].Object, a, arguments, resume, call, ref ins, bp, bp + p.FrameSize);
+
+									if (address == METHOD_DONE)
+									{
+										items = m_ValueStack.Items;
+										continue;
+									}
+								}
+								else
+									address = Internal_ExecCall(arguments, ins.Op == ROp.CallT ? resume + 2 : resume, null, null, m_RootChunk.Code[call].OpCode == OpCode.ThisCall, call);
 
 								if (address == RESULTS_TRAP && m_ResultsFunction == a && m_ExecutionStack.Count == depth && debug.ActiveDebugger == null)
 								{

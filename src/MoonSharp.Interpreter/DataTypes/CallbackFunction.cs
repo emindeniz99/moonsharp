@@ -128,6 +128,11 @@ namespace MoonSharp.Interpreter
 		internal bool ServesEveryObject;
 
 		/// <summary>
+		/// The overloads that such a function calls, so that the VM can call them without this function.
+		/// </summary>
+		internal Interop.OverloadedMethodMemberDescriptor Method;
+
+		/// <summary>
 		/// A MoonSharp-internal callback as a DynValue, with <see cref="ReusesContext"/> set: the callback must
 		/// not keep its context or hand it to host code (except through <see cref="ScriptExecutionContext.Call"/>,
 		/// which gives the callee a context of its own).

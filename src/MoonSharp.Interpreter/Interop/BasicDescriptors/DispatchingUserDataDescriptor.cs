@@ -566,6 +566,15 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		}
 
 		/// <summary>
+		/// The field or property that <see cref="IndexUserData(Script, UserData, DynValue, out LuaValue)"/> reads under a
+		/// name, or <see cref="SetUserData"/> writes; null when it is anything else.
+		/// </summary>
+		internal IValueMemberDescriptor FindValueMember(string name, bool store)
+		{
+			return IsPlain(store ? PLAIN_SET_INDEX : PLAIN_INDEX) ? FindMemberFuzzy(name) as IValueMemberDescriptor : null;
+		}
+
+		/// <summary>
 		/// Tries to perform an indexing operation by checking newly added extension methods for the given indexName.
 		/// </summary>
 		/// <param name="script">The script.</param>

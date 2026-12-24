@@ -181,7 +181,8 @@ namespace MoonSharp.Interpreter.Interop
 		/// <returns>The converter function, or null if not found</returns>
 		public Func<DynValue, object> GetScriptToClrCustomConversion(DataType scriptDataType, Type clrDataType)
 		{
-			if ((int)scriptDataType > (int)LuaTypeExtensions.MaxConvertibleTypes)
+			// Generated code asks for every argument, and nearly no program has one.
+			if (m_Script2ClrCount == 0 || (int)scriptDataType > (int)LuaTypeExtensions.MaxConvertibleTypes)
 				return null;
 
 			// Checked on every argument conversion: an empty map answers without hashing the type.

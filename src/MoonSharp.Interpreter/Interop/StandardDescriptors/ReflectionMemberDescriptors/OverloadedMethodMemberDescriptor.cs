@@ -781,7 +781,7 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			var callback = new CallbackFunction(
 				(context, args) => PerformOverloadedCall(context.GetScript(), args.UserDataAt(0).Object, context, args), this.Name)
-				{ UsesArgumentsOnlyDuringCall = true, ReusesContext = true, ServesEveryObject = true };
+				{ UsesArgumentsOnlyDuringCall = true, ReusesContext = true, ServesEveryObject = true, Method = this };
 
 			Volatile.Write(ref m_MethodCallback, callback);
 			return callback;

@@ -100,6 +100,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void MemoryLimit_MovingValuesMakesNoNewStrings()
+		{
+			// 3 of 4 MB are held: the same strings counted again would not fit.
+			Script s = Limited();
+			s.DoString("t = { ('x'):rep(5e5), ('y'):rep(5e5), ('z'):rep(5e5) }");
+			s.DoString("for i = 1, 100 do local a, b, c = table.unpack(t) end");
+			s.DoString("local function f(...) for i = 1, 100 do local a, b = select(2, ...) end end f(t[1], t[2], t[3])");
+		}
+
+		[Test]
 		public void MemoryLimit_Json()
 		{
 			// 2^40 empty arrays as text

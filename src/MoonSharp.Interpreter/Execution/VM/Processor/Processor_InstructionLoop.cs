@@ -1980,34 +1980,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Counts the strings and tuples that a C# function returned (<see cref="Script.MemoryLimit"/>).
+		/// Counts the string or the list that a C# function returned (<see cref="Script.MemoryLimit"/>). The function
+		/// has counted the strings it wrote to the value stack (LibraryResults.Results).
 		/// </summary>
 		private void ChargeResult(LuaValue result)
 		{
 			if (result.Type == DataType.String)
 				m_Script.Charge(MemoryMeter.StringBytes(((string)result.Object).Length));
-			else if (result.Object == m_ValueStack)
-			{
-				int first = ValueStack.VarArgsStart(result.Number);
-				int end = m_ValueStack.Count;
-				long bytes = (long)MemoryMeter.ValueBytes * (end - first);
-
-				for (int k = first; k < end; k++)
-					if (m_ValueStack[k].Type == DataType.String)
-						bytes += MemoryMeter.StringBytes(((string)m_ValueStack[k].Object).Length);
-
-				if (bytes <= m_Script.MemoryLeft)
-				{
-					m_Script.MemoryLeft -= bytes;
-					return;
-				}
-
-				// Off the stack while the script is measured, which would count them a second time.
-				LuaValue list = TakeResultList(first);
-				m_Script.Charge(bytes);
-				m_ValueStack.Resize(end);
-				Array.Copy(((ValueStack)list.Object).Items, 0, m_ValueStack.Items, first, end - first);
-			}
 			else if (result.Object is ValueStack)
 				m_Script.Charge((long)MemoryMeter.ValueBytes * ValueStack.VarArgsCount(result.Number));
 			else if (result.Type == DataType.Tuple)

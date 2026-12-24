@@ -274,7 +274,8 @@ Branch `perf/register-il2cpp`, from `feat/register-vm-lua55` 98e70a8f: Unity 600
   orders without the incremental collector, 0.68 with it. The commit before Lua 5.5, 99248545, had 0.62 to 0.65; a first measurement elsewhere said 0.83, which did not come back here.
 - **Clearing at the entry is nothing:** three `CodeInstruction`, 96 bytes. An instruction of register code takes 72 to 104 of the processor, 28 of them to fetch it.
 - **`pc` was in memory.** `RegisterFinish(p, bp, ref pc, ref open)` gave its address away, so each instruction stored it and the next one waited for it, on .NET and Mono too. Now the call gets
-  copies. On ARM64 `pc` is in a register and those two accesses are gone (read in the code, not timed). On x64 clang has too few registers and still puts it on the stack.
+  copies. On ARM64 without the incremental collector `pc` is in a register and those two accesses are gone (read in the code, not timed). With it, Unity's default, and on x64 clang has
+  too few registers and still puts it on the stack: [below](#the-loop-with-lua-55-on-arm64).
 - **A cast to a class that is not sealed** takes ten instructions and four reads; `Table` and `Closure` are sealed now. And the check of a stored value's owner asked for an interface, which is a search in
   il2cpp, also for strings: `game_inventory` 0.92 of the instructions.
 - All of it: the nine games 0.91 to 1.005 of the time in four orders, 0.96 on average; 0.98 with the incremental collector. Instructions on Mono 0.985, on .NET 8 0.999, with register code off 0.997 and 0.999.
@@ -295,6 +296,27 @@ Branch `perf/register-il2cpp`, from `feat/register-vm-lua55` 98e70a8f: Unity 600
   `ab.sh` sets `DOTNET_TC_CallCountingDelayMs=0` now, so that the fast code is there before the first measurement.
 - `count.sh` includes a fixed part of 1.5 to 10 million instructions per case. At its default scale of 0.04 that pulls ratios
   towards 1. The tables here use 1 and 0.3.
+
+### The loop with Lua 5.5 on ARM64
+
+[C] Since Lua 5.5 the loop has 103 instructions instead of 73, and on x64 the register engine took 5 to 10% more time for 2% more instructions. On ARM64 it
+hardly costs anything: 17 small loops, `99248545` against `9c429441`, clang 18 for ARM64, counted under qemu with
+[arm64.py](../../src/DevTools/Research/VmLoops/arm64.py), what `RegisterLoop` does itself. Not timed: no ARM64 machine here has Unity's il2cpp.
+
+| Against `99248545` | Instructions | Memory accesses |
+|---|---:|---:|
+| incremental collector on, scripts in Lua 5.2 | 1.001 | 1.034 |
+| incremental collector on, scripts in Lua 5.5 | 1.006 | 1.104 |
+| off, Lua 5.2 | 0.975 | 0.998 |
+| off, Lua 5.5 | 0.991 | 1.086 |
+
+- **The size of the loop is not what puts variables on the stack.** With the incremental collector the fetch of an instruction reads four of them in the old loop
+  (`debug`, `pc` and two more) and five in the new one, and writes `pc` in both. Nearly each case calls the write barrier, about 12 variables live across
+  those calls, and ARM64 keeps ten registers in a call. Without the collector's barriers the new loop reads four and writes none.
+- So moving the rare cases of Lua 5.5 out of the loop would at best bring back the old loop, with the same write. Not done.
+- **Fewer variables did not help.** Without `resume`, collector off, clang put another variable on the stack, and written again: three writes per
+  iteration of the addition loop instead of none. Without `resume` and `upvalues`, collector on, the fetch reads five as before. Both dropped.
+- What Lua 5.5 adds in memory accesses is mostly the loop: a `for` over integers counts its iterations in a register of its own, four accesses more.
 
 ## Calls between C# and Lua
 

@@ -41,7 +41,8 @@ member that is still there after stripping. The same on 2021.3.45f2 and 6000.0.8
 
 ## The test suite as IL2CPP code
 
-The test sources that `src/TestRunners/EmbeddedTestRunner` runs on .NET, in a console program, stripping Minimal.
+The test sources that `src/TestRunners/EmbeddedTestRunner` runs on .NET, in a console program, stripping Minimal. ARM64 has a
+note of its own: [2026-12-24-il2cpp-arm64.md](2026-12-24-il2cpp-arm64.md).
 
 | | Passed | Failed | Skipped |
 |---|---:|---:|---:|
@@ -50,18 +51,21 @@ The test sources that `src/TestRunners/EmbeddedTestRunner` runs on .NET, in a co
 | IL2CPP 6000.0.85f1, with `next` `ab46dd5` | 1318 | 2 | 61 |
 | IL2CPP 6000.0.85f1, with `next` `345f57b` | 1353 | 3 | 61 |
 | .NET 8 (EmbeddedTestRunner), with `next` `345f57b` | 1414 | 0 | 3 |
+| IL2CPP 6000.0.85f1, `batch/2026-12-24` at `9b4fffb` | 1423 | 3 | 64 |
+| IL2CPP 6000.0.85f1, x64, `batch/2026-12-24-f` at `9d00839` with `e03f9f7` | 1971 | 4 | 69 |
 
 What still fails comes from the runtime or the test:
 
 - `Interop_Event_SubscribedSenderCanBeCollected`: Boehm's collector scans the stack conservatively and keeps the sender.
 - `StringFormat_MatchesGoldenFile`: the sign of nan, `nan` for `-nan`. The bits of a nan depend on the compiler.
 - 2021.3 only, `Issue291_CompiledExpressionDelegateIsCallable`: the test compiles an expression tree itself.
-- With `345f57b`, `InteropModes_GenericExtensionMethodsThatDoNotFitAreSkipped`: IL2CPP's `MakeGenericMethod` does not
+- From `345f57b` on, `InteropModes_GenericExtensionMethodsThatDoNotFitAreSkipped`: IL2CPP's `MakeGenericMethod` does not
   check constraints. A script sees `OfStructs<T>(this List<T>) where T : struct` on a `List<string>`, where .NET and
   Mono say that the name does not exist. What a call does there was not tried.
+- With `155419a`, `AppendMode_OpensAPipe`: the test starts `mkfifo`, and `Process.Start` fails there.
 
-`.github/workflows/unity.yml` will report these four as failures. 52 of the 61 skipped tests count allocated bytes,
-which IL2CPP does not report. Three of the others are skipped on .NET too.
+`.github/workflows/unity.yml` will report these five as failures. With `345f57b`, 52 of the 61 skipped
+tests count allocated bytes, which IL2CPP does not report. Three of the others are skipped on .NET too.
 
 ## The debug server
 
@@ -73,7 +77,11 @@ script went on with the new value, and it also went on when the client died at a
 
 57 results over the standard library, registered classes, structs, enums, events, delegates in both directions, typed
 calls, table conversions, JSON, coroutines and bytecode: the same as from the same program on Mono, after the fix for
-events, also with `next` `345f57b`. 6000.0 only.
+events, also with `next` `345f57b` and with `batch/2026-12-24-b` at `6339e3b`. 6000.0 only.
+
+`print` in the same program, for `feat/unity-defaults`: `print('one', 2, nil, true, 1.5)` is one call of `Debug.Log` with
+tabs between the values, `print()` an empty line, `{0}` stays as it is. A `DebugPrint` of the script or of
+`Script.DefaultOptions` gets the text instead, and `Debug.Log` nothing.
 
 ## Native stack
 
@@ -121,5 +129,5 @@ Table reads and writes gain most: `numfor_len` 0.67, `field_set` and `array_read
 
 ## Not checked
 
-The engine itself, players, the editor and its importer, phones (ARM64), Windows and macOS, WebGL, 2022.3, faster
+The engine itself, players, the editor and its importer, phones, Windows and macOS, WebGL, 2022.3, faster
 (smaller) builds, incremental garbage collection.

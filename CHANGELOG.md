@@ -195,6 +195,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   and `Preoptimized` registers classes that override a setter alone.
 - Types whose members hide inherited methods with `new`, or whose methods hide inherited
   fields, properties or events, can be registered.
+- An override of a property marked `[MoonSharpHidden]` stays hidden from scripts, as an
+  override of a method does.
 
 ### Removed
 

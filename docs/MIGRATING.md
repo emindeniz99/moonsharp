@@ -2549,3 +2549,15 @@ that the most derived class declares, as they already did when both were propert
 
 A static method of a base class is hidden only by a derived one with the same parameters. `Kind(char)` of the base
 class disappeared next to a derived `Kind(int)`.
+
+## Overrides of a hidden property stay hidden
+
+**Before:** `[MoonSharpHidden]` on a virtual property did not apply to an override without the attribute, so scripts
+saw the property of the derived class. An override of a hidden method was hidden. An override with
+`[MoonSharpVisible(true)]` of a hidden method threw `InvalidOperationException` when the type was registered.
+
+**After:** an override without either attribute has the visibility of what it overrides, for methods, properties and
+events, and an attribute on the override decides for itself. The same goes for `[MoonSharpVisible(true)]` on a
+property that is not public.
+
+**Affected:** scripts that used such a property. Put `[MoonSharpVisible(true)]` on the override to keep it.

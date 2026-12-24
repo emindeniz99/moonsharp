@@ -47,6 +47,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string ToString(string format = "none") { return "box " + format; }
 		}
 
+		public class Safe
+		{
+			[MoonSharpHidden]
+			public virtual int Secret { get { return 1; } }
+			[MoonSharpHidden]
+			public virtual int Spy() { return 1; }
+			[MoonSharpVisible(true)]
+			internal virtual int Shown { get { return 1; } }
+			[MoonSharpHidden]
+			public virtual int Opened { get { return 1; } }
+			[MoonSharpHidden]
+			public virtual int Open() { return 1; }
+		}
+
+		[MoonSharpUserData]
+		public class Vault : Safe
+		{
+			public override int Secret { get { return 2; } }
+			public override int Spy() { return 3; }
+			internal override int Shown { get { return 4; } }
+			[MoonSharpVisible(true)]
+			public override int Opened { get { return 5; } }
+			[MoonSharpVisible(true)]
+			public override int Open() { return 6; }
+		}
+
 		public abstract class Container<T>
 		{
 			public virtual T Value { get; set; }
@@ -160,6 +186,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Check(typeof(IntContainer), new Type[0], "T.Kind('s'), T.Kind(1)", "char int");
 			// Of the same parameters, the most derived method.
 			Check(typeof(LastContainer), new Type[0], "o.Which()", "derived");
+		}
+
+		[Test]
+		public void InteropModes_HiddenAndVisibleAttributesAreInherited()
+		{
+			Check(typeof(Vault), new Type[0],
+				"o.Secret", "ScriptRuntimeException", "o:Spy()", "ScriptRuntimeException", "o.Shown", "4", "o.Opened, o:Open()", "5 6");
 		}
 	}
 }

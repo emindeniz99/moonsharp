@@ -441,16 +441,15 @@ namespace MoonSharp.SourceGenerator
 			/// </summary>
 			bool? Visibility(ISymbol m)
 			{
-				foreach (AttributeData a in InheritedAttributes(m))
+				// Fields do not inherit attributes; methods, properties and events walk their overrides.
+				for (ISymbol s = m; s != null; s = (m is IFieldSymbol) ? null : Overridden(s))
 				{
-					if (KnownSymbols.Is(a.AttributeClass, m_Known.HiddenAttribute))
+					if (s.GetAttributes().Any(a => KnownSymbols.Is(a.AttributeClass, m_Known.HiddenAttribute)))
 						return false;
-				}
 
-				foreach (AttributeData a in InheritedAttributes(m))
-				{
-					if (KnownSymbols.Is(a.AttributeClass, m_Known.VisibleAttribute) && a.ConstructorArguments.Length == 1 && a.ConstructorArguments[0].Value is bool)
-						return (bool)a.ConstructorArguments[0].Value;
+					foreach (AttributeData a in s.GetAttributes())
+						if (KnownSymbols.Is(a.AttributeClass, m_Known.VisibleAttribute) && a.ConstructorArguments.Length == 1 && a.ConstructorArguments[0].Value is bool)
+							return (bool)a.ConstructorArguments[0].Value;
 				}
 
 				return null;
@@ -458,8 +457,7 @@ namespace MoonSharp.SourceGenerator
 
 			static IEnumerable<AttributeData> InheritedAttributes(ISymbol m)
 			{
-				// Fields do not inherit attributes; methods, properties and events walk their overrides.
-				for (ISymbol s = m; s != null; s = (m is IFieldSymbol) ? null : Overridden(s))
+				for (ISymbol s = m; s != null; s = Overridden(s))
 					foreach (AttributeData a in s.GetAttributes())
 						yield return a;
 			}

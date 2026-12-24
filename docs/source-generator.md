@@ -156,10 +156,14 @@ place (`v.x = 1`, `v:Normalize()`). Safe C# cannot write into a box, so:
   the box through the base type or interface: in place;
 - every other member that may change the struct (setters, non-readonly
   methods of a struct the assembly cannot make partial) is bound by
-  reflection, with warning MSUD001.
+  reflection, with warning MSUD001, or MSUD003 for a type of another assembly.
 
 Property getters are assumed not to change the struct, as the optimized
 reflection modes also assume.
+
+A struct of another assembly, such as Unity's `Vector3`, cannot be made partial. Reading it is generated code, `v.x = 1` and
+`v:Set(1, 2, 3)` are reflection. They change the struct as well, only slower: for a script that does it often, a method
+of your own that takes numbers (`player:MoveTo(x, y, z)`) is faster.
 
 ### Reflection fallback
 
@@ -174,6 +178,9 @@ declare), events,
 marked obsolete itself, which is where C# allows the call.
 On IL2CPP or a trimmed NativeAOT app those members must survive stripping
 (`link.xml` or a trimming descriptor).
+
+For a type of another assembly, which you cannot change, one warning (MSUD003)
+names all such members.
 
 A type gets no descriptor (MSUD002) when it is not accessible from the
 generated code, is an open generic type (list closed ones with

@@ -194,6 +194,15 @@ namespace MoonSharp.SourceGenerator
 			isEnabledByDefault: true,
 			description: "The member keeps working through MoonSharp's reflection descriptor. On IL2CPP and NativeAOT keep it from being stripped (link.xml or a trimming descriptor).");
 
+		public static readonly DiagnosticDescriptor ForeignMembersByReflection = new DiagnosticDescriptor(
+			"MSUD003",
+			"Members of a type of another assembly use reflection",
+			"Scripts can use all of {0}, but these members only through reflection, which is slower on IL2CPP: {1}. For frequent use, give scripts a method of your own.",
+			"MoonSharp.SourceGenerator",
+			DiagnosticSeverity.Warning,
+			isEnabledByDefault: true,
+			description: "Generated code cannot call these members, and the type is not part of this assembly, so it cannot be changed. On IL2CPP and NativeAOT keep them from being stripped (link.xml or a trimming descriptor).");
+
 		public static readonly DiagnosticDescriptor TypeNotGenerated = new DiagnosticDescriptor(
 			"MSUD002",
 			"Type has no generated descriptor",

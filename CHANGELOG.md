@@ -348,6 +348,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   argument.
 - `pcall` and `xpcall` catch the error when the C# function they call returns a tail call of a
   value that cannot be called. It passed them, to an outer `pcall` or to the host.
+- A `Script` runs its next call after code from a damaged binary chunk failed. Such code can move
+  the stack below or past its array, and every later call failed with `IndexOutOfRangeException`.
 
 ### Removed
 

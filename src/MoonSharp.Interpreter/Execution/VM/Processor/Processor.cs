@@ -120,9 +120,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					// shrinks the stack. A finally block, not catch and rethrow: see Processing_Loop.
 					if (!completed)
 					{
-						CloseUpvalues(valueStackBase);
-						m_ValueStack.CropAtCount(valueStackBase);
-						m_ExecutionStack.CropAtCount(executionStackBase);
+						DropFailedCall(valueStackBase, executionStackBase);
 					}
 
 					m_CanYield = canYield;
@@ -135,6 +133,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				LeaveProcessor();
 			}
+		}
+
+		/// <summary>
+		/// The stacks as they were when a call of the host began, after it failed. Unwinding leaves values above
+		/// that; code from a damaged binary chunk can also have popped more than it pushed, and a count below
+		/// the start (or below zero) would fail every later call of the Script.
+		/// </summary>
+		private void DropFailedCall(int valueStackBase, int executionStackBase)
+		{
+			CloseUpvalues(valueStackBase);
+			m_ValueStack.RestoreCount(valueStackBase);
+			m_ExecutionStack.CropAtCount(executionStackBase);
+			m_ExecutionStack.RestoreCount(executionStackBase);
 		}
 
 		// pushes all what's required to perform a clr-to-script function call. function can be null if it's already

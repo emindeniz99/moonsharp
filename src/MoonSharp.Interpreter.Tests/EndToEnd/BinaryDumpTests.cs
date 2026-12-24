@@ -563,5 +563,61 @@ return y;
 				Assert.AreEqual(7, s.Call(s.LoadFile("f")).Number);
 			}
 		}
+
+		// A dump is not verified. Code from a damaged one may fail in any way, but the Script must run the next
+		// program: a failed call used to leave the stack count where the damaged code had moved it.
+		[Test]
+		public void BinaryDump_AScriptStaysUsableAfterADamagedChunk()
+		{
+			string[] programs =
+			{
+				"local a = {x = {y = {z = 1}}} a.x.y.z = a.x.y.z + 1 local s = '' for k, v in pairs({10, 20, 30}) do s = s .. k .. '=' .. v end return s .. a.x.y.z",
+				"local function f(...) local a, b = ... return select('#', ...), a, b, ... end local t = {f(1, 2, 3)} return #t, table.concat(t, ','), ('abc'):upper()",
+			};
+
+			int ran = 0, failed = 0;
+
+			foreach (string program in programs)
+			{
+				byte[] dump;
+
+				using (MemoryStream ms = new MemoryStream())
+				{
+					Script compiler = new Script(CoreModules.Preset_Complete);
+					compiler.Dump(compiler.LoadString(program), ms);
+					dump = ms.ToArray();
+				}
+
+				for (int position = 13; position < dump.Length; position++)
+				{
+					foreach (byte change in new byte[] { 0x80, 0x18, 0xD7 })
+					{
+						byte[] damaged = (byte[])dump.Clone();
+						damaged[position] ^= change;
+
+						Script script = new Script(CoreModules.Preset_Complete);
+						script.Options.InterruptHandler = executed => executed > 20000;
+
+						try
+						{
+							script.Call(script.LoadStream(new MemoryStream(damaged)));
+							ran++;
+						}
+						catch (Exception)
+						{
+							failed++;
+						}
+
+						script.Options.InterruptHandler = null;
+
+						Assert.AreEqual(15.0, script.DoString("local t = {} for i = 1, 10 do t[i] = i end return #t + (function(a) return a end)(5)").Number,
+							"after byte " + position + " xor " + change);
+					}
+				}
+			}
+
+			Assert.Greater(ran, 100);
+			Assert.Greater(failed, 100);
+		}
 	}
 }

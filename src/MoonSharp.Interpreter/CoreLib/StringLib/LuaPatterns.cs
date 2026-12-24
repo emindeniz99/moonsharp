@@ -30,8 +30,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 	/// string.find, match, gmatch and gsub with Lua 5.2 semantics. A pattern item matches one UTF-16 code
 	/// unit and compares it whole. Character classes (%a, %d, ...) cover code units below 256, as
 	/// classified by .NET, with %p as C's ispunct (printable, not a space, not alphanumeric); other code
-	/// units belong to no class. A match state with its capture arrays and output buffer is reused per
-	/// thread, so a call allocates only its results.
+	/// units belong to no class. A match state with its capture arrays, its copy of the pattern and its
+	/// output buffer is reused per thread, so a call allocates only its results.
 	/// </summary>
 	internal sealed class LuaPatterns
 	{
@@ -54,7 +54,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 		string m_Src;
 		int m_SrcEnd;
-		string m_Pat;
+		// The pattern, in an array that the state keeps: the matcher reads each of its characters many times,
+		// and il2cpp calls a method for a character of a string where a JIT reads memory. m_PatEnd of them
+		// are the pattern; what follows is of an earlier one. m_PatText is the string that the array holds: a
+		// loop calls with the same one each time, and gmatch for each match.
+		char[] m_Pat = new char[32];
+		string m_PatText;
 		int m_PatEnd;
 		int m_Level;
 		int m_Depth;
@@ -101,8 +106,17 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			executionContext.StringWork(pat.Length);
 			ms.m_Src = src;
 			ms.m_SrcEnd = src.Length;
-			ms.m_Pat = pat;
-			ms.m_PatEnd = pat.Length;
+
+			if (!ReferenceEquals(pat, ms.m_PatText))
+			{
+				if (ms.m_Pat.Length < pat.Length)
+					ms.m_Pat = new char[pat.Length];
+
+				pat.CopyTo(0, ms.m_Pat, 0, pat.Length);
+				ms.m_PatText = pat;
+				ms.m_PatEnd = pat.Length;
+			}
+
 			return ms;
 		}
 
@@ -114,7 +128,14 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			m_Steps = StepBatch;
 			m_Context = null;
 			m_Src = null;
-			m_Pat = null;
+
+			// A thread does not hold one long pattern for good, as text and as an array.
+			if (m_Pat.Length > 1024)
+			{
+				m_Pat = new char[32];
+				m_PatText = null;
+			}
+
 			t_Free = this;
 		}
 

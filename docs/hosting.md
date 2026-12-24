@@ -785,7 +785,7 @@ option only on a context that gets nothing but your own files.
 `moonsharp-host test --bytecode` runs the whole corpus this way (its contexts
 set the option), so CI shows
 that compiled and source chunks give the same results, error lines included.
-Load only dumps you built: MoonSharp does not verify bytecode, and the format
+A dump is trusted input. Load only dumps you built: MoonSharp does not verify bytecode, and the format
 changes with the MoonSharp version. One that somebody changed on purpose can end
 the process. So a script in a `ScriptHost` cannot `load` a dump, with or
 without the option (`Script.Options.BinaryChunks` is `Refused`, and

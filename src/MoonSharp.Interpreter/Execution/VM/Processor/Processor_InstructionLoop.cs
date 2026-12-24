@@ -944,6 +944,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw new ScriptInterruptedException(executed);
 		}
 
+		internal void AddLibraryWork(int units)
+		{
+			m_Debug.LibraryWork += units;
+		}
+
 		/// <summary>
 		/// Counts <paramref name="steps"/> steps of a memory measurement as instructions, so that an instruction limit
 		/// stops a script that causes one after the other.

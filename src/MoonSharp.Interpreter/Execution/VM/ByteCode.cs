@@ -367,20 +367,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 		void RemoveFrom(int address)
 		{
 			m_Keys = null;
-			Array.Clear(Code, address, Code.Length - address);
 			Count = address;
-			Truncate(Constants, ref m_ConstantCount, m_FirstConstant);
-			Truncate(Fields, ref m_FieldCount, m_FirstField);
-			Truncate(Symbols, ref m_SymbolCount, m_FirstSymbol);
-			Truncate(SymbolLists, ref m_SymbolListCount, m_FirstSymbolList);
-			Truncate(m_Names, ref m_NameCount, m_FirstName);
-			Truncate(m_Sources, ref m_SourceCount, m_FirstSource);
+			Truncate(ref Code, Count);
+			Truncate(ref m_SourceOf, Count);
+			Truncate(ref Constants, m_ConstantCount = m_FirstConstant);
+			Truncate(ref Fields, m_FieldCount = m_FirstField);
+			Truncate(ref Symbols, m_SymbolCount = m_FirstSymbol);
+			Truncate(ref SymbolLists, m_SymbolListCount = m_FirstSymbolList);
+			Truncate(ref m_Names, m_NameCount = m_FirstName);
+			Truncate(ref m_Sources, m_SourceCount = m_FirstSource);
 		}
 
-		static void Truncate<T>(T[] items, ref int count, int newCount)
+		// An array that the chunk made much longer gives its room back: nothing counts that for the memory limit.
+		static void Truncate<T>(ref T[] items, int count)
 		{
-			Array.Clear(items, newCount, count - newCount);
-			count = newCount;
+			if (count < items.Length / 2)
+				Array.Resize(ref items, count);
+			else
+				Array.Clear(items, count, items.Length - count);
 		}
 
 		/// <summary>

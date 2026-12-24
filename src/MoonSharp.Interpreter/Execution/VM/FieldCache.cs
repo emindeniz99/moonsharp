@@ -223,7 +223,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (h.Type != DataType.Table || depth == MaxDepth)
 				{
-					m_Depth = -1;
+					// The entry that the last table left would be tried first from now on, and never be changed.
+					SetHolder(-1, 0);
 					Disabled = true;
 					break;
 				}

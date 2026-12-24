@@ -1,0 +1,494 @@
+diff --git a/src/MoonSharp.Interpreter/CoreLib/CoroutineModule.cs b/src/MoonSharp.Interpreter/CoreLib/CoroutineModule.cs
+index d9885303..78df0bdb 100644
+--- a/src/MoonSharp.Interpreter/CoreLib/CoroutineModule.cs
++++ b/src/MoonSharp.Interpreter/CoreLib/CoroutineModule.cs
+@@ -71,11 +71,20 @@ namespace MoonSharp.Interpreter.CoreLib
+ 		[MoonSharpModuleMethod]
+ 		public static DynValue resume(ScriptExecutionContext executionContext, CallbackArguments args)
+ 		{
+-			DynValue handle = args.AsType(0, "resume", DataType.Thread);
++			Coroutine coroutine = args.GetLuaValue(0).Object as Coroutine ?? args.AsType(0, "resume", DataType.Thread).Coroutine;
+ 
+ 			try
+ 			{
+-				DynValue ret = handle.Coroutine.ResumeFromScript(executionContext.GetScript(), args.GetArray(1)).ToDynValue();
++				Execution.VM.LuaValue result = args.Count == 2
++					? coroutine.ResumeFromScript(executionContext.GetScript(), null, args.GetLuaValue(1))
++					: coroutine.ResumeFromScript(executionContext.GetScript(), args.GetArray(1));
++
++				if (result.Type == DataType.Void)
++					return executionContext.Result(true);
++				if (result.IsSingle)
++					return executionContext.Results(Execution.VM.LuaValue.True, result);
++
++				DynValue ret = result.ToDynValue();
+ 
+ 				List<DynValue> retval = new List<DynValue>();
+ 				retval.Add(DynValue.True);
+@@ -128,15 +137,15 @@ namespace MoonSharp.Interpreter.CoreLib
+ 		[MoonSharpModuleMethod]
+ 		public static DynValue status(ScriptExecutionContext executionContext, CallbackArguments args)
+ 		{
+-			DynValue handle = args.AsType(0, "status", DataType.Thread);
++			Coroutine coroutine = args.GetLuaValue(0).Object as Coroutine ?? args.AsType(0, "status", DataType.Thread).Coroutine;
+ 			Coroutine running = executionContext.GetCallingCoroutine();
+-			CoroutineState cs = handle.Coroutine.State;
++			CoroutineState cs = coroutine.State;
+ 
+ 			switch (cs)
+ 			{
+ 				case CoroutineState.Main:
+ 				case CoroutineState.Running:
+-					return (handle.Coroutine == running) ?
++					return (coroutine == running) ?
+ 						executionContext.Result("running") :
+ 						executionContext.Result("normal");
+ 				case CoroutineState.NotStarted:
+diff --git a/src/MoonSharp.Interpreter/CoreLib/LibraryResults.cs b/src/MoonSharp.Interpreter/CoreLib/LibraryResults.cs
+index e8bbdc88..41d2ec5b 100644
+--- a/src/MoonSharp.Interpreter/CoreLib/LibraryResults.cs
++++ b/src/MoonSharp.Interpreter/CoreLib/LibraryResults.cs
+@@ -54,6 +54,19 @@ namespace MoonSharp.Interpreter.CoreLib
+ 			return ScriptExecutionContext.ResultInContext;
+ 		}
+ 
++		public static DynValue Results(this ScriptExecutionContext executionContext, LuaValue a, LuaValue b, LuaValue c)
++		{
++			if (executionContext == null || !executionContext.RunsLibraryFunction)
++				return DynValue.NewTuple(NewResult(a), NewResult(b), NewResult(c));
++
++			int first;
++			LuaValue[] results = executionContext.ReserveResults(3, out first);
++			results[first] = a;
++			results[first + 1] = b;
++			results[first + 2] = c;
++			return ScriptExecutionContext.ResultInContext;
++		}
++
+ 		static DynValue NewResult(LuaValue value)
+ 		{
+ 			return value.Type == DataType.Number || value.Type == DataType.Boolean || value.Type == DataType.String
+diff --git a/src/MoonSharp.Interpreter/CoreLib/TableIteratorsModule.cs b/src/MoonSharp.Interpreter/CoreLib/TableIteratorsModule.cs
+index a3f10d27..f6f88b99 100644
+--- a/src/MoonSharp.Interpreter/CoreLib/TableIteratorsModule.cs
++++ b/src/MoonSharp.Interpreter/CoreLib/TableIteratorsModule.cs
+@@ -42,6 +42,11 @@ namespace MoonSharp.Interpreter.CoreLib
+ 		[MoonSharpModuleMethod]
+ 		public static DynValue ipairs(ScriptExecutionContext executionContext, CallbackArguments args) 
+ 		{
++			LuaValue plain = args.GetLuaValue(0);
++
++			if (plain.Type == DataType.Table && plain.Table.MetaTable == null)
++				return executionContext.Results(s_NextIndex.ToLuaValue(), plain, LuaValue.FromNumber(0));
++
+ 			DynValue table = args[0];
+ 
+ 			return CallMetamethod(executionContext, table, "__ipairs")
+@@ -58,6 +63,11 @@ namespace MoonSharp.Interpreter.CoreLib
+ 		[MoonSharpModuleMethod]
+ 		public static DynValue pairs(ScriptExecutionContext executionContext, CallbackArguments args) 
+ 		{
++			LuaValue plain = args.GetLuaValue(0);
++
++			if (plain.Type == DataType.Table && plain.Table.MetaTable == null)
++				return executionContext.Results(Next.ToLuaValue(), plain, LuaValue.Nil);
++
+ 			DynValue table = args[0];
+ 
+ 			return CallMetamethod(executionContext, table, "__pairs")
+diff --git a/src/MoonSharp.Interpreter/DataTypes/Coroutine.cs b/src/MoonSharp.Interpreter/DataTypes/Coroutine.cs
+index e85465a7..88303fe7 100755
+--- a/src/MoonSharp.Interpreter/DataTypes/Coroutine.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/Coroutine.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.Collections.Generic;
+ using System.Linq;
+ using MoonSharp.Interpreter.Debugging;
+@@ -136,12 +136,12 @@ namespace MoonSharp.Interpreter
+ 		/// <summary>
+ 		/// <see cref="Resume(DynValue[])"/> with the result as a VM value (coroutine.wrap).
+ 		/// </summary>
+-		internal Execution.VM.LuaValue ResumeValue(DynValue[] args)
++		internal Execution.VM.LuaValue ResumeValue(DynValue[] args, Execution.VM.LuaValue one = default(Execution.VM.LuaValue))
+ 		{
+-			this.CheckScriptOwnership(args);
++			this.CheckScriptOwnership(args ?? DynValue.NoValues);
+ 
+ 			if (Type == CoroutineType.Coroutine)
+-				return m_Processor.Coroutine_ResumeValue(args);
++				return m_Processor.Coroutine_ResumeValue(args, one);
+ 			else 
+ 				throw new InvalidOperationException("Only non-CLR coroutines can be resumed with this overload of the Resume method. Use the overload accepting a ScriptExecutionContext instead");
+ 		}
+@@ -155,12 +155,12 @@ namespace MoonSharp.Interpreter
+ 		/// </summary>
+ 		/// <param name="script">The script that resumes. A coroutine runs on the stacks of its own script: one
+ 		/// that another script was handed is refused, as a function of another script is.</param>
+-		internal Execution.VM.LuaValue ResumeFromScript(Script script, DynValue[] args)
++		internal Execution.VM.LuaValue ResumeFromScript(Script script, DynValue[] args, Execution.VM.LuaValue one = default(Execution.VM.LuaValue))
+ 		{
+ 			if (script != OwnerScript)
+ 				throw new ScriptRuntimeException("attempt to resume a coroutine owned by another script");
+ 
+-			Execution.VM.LuaValue result = ResumeValue(State == CoroutineState.ForceSuspended ? DynValue.NoValues : args);
++			Execution.VM.LuaValue result = ResumeValue(State == CoroutineState.ForceSuspended ? DynValue.NoValues : args, one);
+ 
+ 			while (result.Type == DataType.YieldRequest)
+ 				result = ResumeValue(DynValue.NoValues);
+diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+index 9083ed90..a4716888 100644
+--- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+@@ -281,8 +281,14 @@ namespace MoonSharp.Interpreter
+ 		{
+ 			ReserveArray(positional);
+ 
+-			if (named > 0)
+-				ReserveHash(named + 1);
++			// A power of two that holds the fields, 2 at least. Values by position take one entry more.
++			if (named > 0 && m_Entries == null)
++			{
++				int capacity = 2;
++				while (capacity < named + (positional > 0 ? 1 : 0)) capacity *= 2;
++				Charge((long)MemoryMeter.EntryBytes * capacity);
++				Allocate(capacity);
++			}
+ 		}
+ 
+ 		/// <summary>
+diff --git a/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs b/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs
+index c57c2357..ae34033d 100644
+--- a/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs
++++ b/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.Runtime.CompilerServices;
+ using MoonSharp.Interpreter.Debugging;
+ using MoonSharp.Interpreter.Execution.VM;
+@@ -140,6 +140,35 @@ namespace MoonSharp.Interpreter
+ 			return ResultInContext;
+ 		}
+ 
++		public void BeginResults(int count)
++		{
++			if (LentByProcessor)
++				m_Processor.HostResults = m_Processor.ReserveResults(count, out m_Processor.HostFirstResult);
++			else
++				m_Processor.HostResultList = new DynValue[count];
++		}
++
++		public void SetResult(int index, double value)
++		{
++			if (m_Processor.HostResults != null) m_Processor.HostResults[m_Processor.HostFirstResult + index] = LuaValue.FromNumber(value);
++			else m_Processor.HostResultList[index] = DynValue.NewNumber(value);
++		}
++
++		public void SetResult(int index, DynValue value)
++		{
++			if (m_Processor.HostResults != null) m_Processor.HostResults[m_Processor.HostFirstResult + index] = value.ToLuaValue();
++			else m_Processor.HostResultList[index] = value;
++		}
++
++		public DynValue EndResults()
++		{
++			bool inContext = m_Processor.HostResults != null;
++			DynValue[] list = m_Processor.HostResultList;
++			m_Processor.HostResults = null;
++			m_Processor.HostResultList = null;
++			return inContext ? ResultInContext : DynValue.NewTuple(list);
++		}
++
+ 		/// <summary>
+ 		/// Counts a string that a library function made as one of several results (<see cref="Script.MemoryLimit"/>),
+ 		/// before the function reserves their slots: a measurement would count it on the value stack again.
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
+index e9e91b2e..fe2a1576 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
+@@ -121,8 +121,14 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// <see cref="Coroutine_Resume"/> with the result as a VM value, so coroutine.wrap hands one yielded or
+ 		/// returned value to its caller without a DynValue.
+ 		/// </summary>
+-		internal LuaValue Coroutine_ResumeValue(DynValue[] args)
++		internal LuaValue Coroutine_ResumeValue(DynValue[] args, LuaValue one = default(LuaValue))
+ 		{
++			// Without args it is the one value: after a yield it goes onto the stack as it is.
++			bool isOne = args == null && m_State == CoroutineState.Suspended && one.IsSingle && !(m_SavedInstructionPtr < 0 && !PendingFrameOnTop());
++
++			if (args == null && !isOne)
++				args = new[] { one.ToDynValue() };
++
+ 			// A resume that is refused changes nothing: the coroutine may be the one that runs, or one that
+ 			// waits for the coroutine it resumed.
+ 			if (m_State != CoroutineState.NotStarted && m_State != CoroutineState.Suspended && m_State != CoroutineState.ForceSuspended)
+@@ -175,7 +181,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				{
+ 					// The values of this resume are the results of the yield call; none is no value, so
+ 					// select('#', coroutine.yield()) is 0 and a local assigned from it is nil.
+-					if (previous == CoroutineState.Suspended)
++					if (isOne)
++						m_ValueStack.Push(one);
++					else if (previous == CoroutineState.Suspended)
+ 						m_ValueStack.Push(DynValue.NewTuple(args));
+ 
+ 					// A C# function that yielded with handlers (pcall(coroutine.yield), a continuation)
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+index a050af94..22d8318c 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -1,4 +1,4 @@
+-﻿﻿using System;
++using System;
+ using System.Collections.Generic;
+ using System.Runtime.ExceptionServices;
+ using MoonSharp.Interpreter.DataStructs;
+@@ -1354,7 +1354,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					LibraryWork(steps);
+ 
+ 				if (next.Type == DataType.Nil)
+-					return i.Target;
++					return EndOfLoop(i, state);
+ 
+ 				key = next;
+ 				items[basePointer + i.NumVal2] = next;
+@@ -1374,7 +1374,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				value = table.RawGetValue(index);
+ 
+ 				if (value.Type == DataType.Nil)
+-					return i.Target;
++					return EndOfLoop(i, state);
+ 
+ 				key.SetNumber(index);
+ 				items[basePointer + i.NumVal2].SetNumber(index);
+@@ -1387,7 +1387,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					return -1;
+ 
+ 				if (next.Type == DataType.Nil)
+-					return i.Target;
++					return EndOfLoop(i, state);
+ 
+ 				key = next;
+ 				items[basePointer + i.NumVal2] = next;
+@@ -1489,10 +1489,37 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// </summary>
+ 		private void PushIteratorState(DynValue f, DynValue s, DynValue var)
+ 		{
+-			LuaValue[] state = new LuaValue[] { f.ToLuaValue(), s.ToLuaValue(), var.ToLuaValue(), LuaValue.Nil };
++			LuaValue[] state = TakeIteratorState();
++			state[0] = f.ToLuaValue();
++			state[1] = s.ToLuaValue();
++			state[2] = var.ToLuaValue();
+ 			m_ValueStack.Push(LuaValue.FromObject(DataType.Tuple, state));
+ 		}
+ 
++		// The state of the last loop that came to its end, for the next one.
++		LuaValue[] m_FreeIteratorState;
++
++		private LuaValue[] TakeIteratorState()
++		{
++			LuaValue[] state = m_FreeIteratorState;
++			m_FreeIteratorState = null;
++			return state ?? new LuaValue[] { LuaValue.Nil, LuaValue.Nil, LuaValue.Nil, LuaValue.Nil };
++		}
++
++		// The loop leaves its state on the stack until it pops it, and nothing reads it any more.
++		private int EndOfLoop(Instruction i, LuaValue[] state)
++		{
++			if (state.Length == 4)
++			{
++				for (int k = 0; k < 4; k++)
++					state[k] = LuaValue.Nil;
++
++				m_FreeIteratorState = state;
++			}
++
++			return i.Target;
++		}
++
+ 		private void PushTableInOrder(LuaValue table)
+ 		{
+ 			LuaValue[] state = new LuaValue[] { CoreLib.TableIteratorsModule.InOrder.ToLuaValue(), table, LuaValue.Nil, LuaValue.Nil, LuaValue.FromNumber(0) };
+@@ -2649,6 +2676,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		// What RESULTS_TRAP is about: the first of the results, which end at the top of the stack, the slot of the
+ 		// function that was called and the address after the call.
+ 		int m_FirstResult, m_ResultsFunction, m_ResultsAddress;
++		internal LuaValue[] HostResults;
++		internal DynValue[] HostResultList;
++		internal int HostFirstResult;
+ 
+ 		/// <summary>
+ 		/// Room on the value stack for <paramref name="count"/> results of the running library function, from
+@@ -2777,6 +2807,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				case OpCode.Mod:
+ 				case OpCode.Power:
+ 				case OpCode.IndexN:
++				case OpCode.IterPrep:
+ 					return true;
+ 				default: // Index too: userdata[f()] passes every result to the indexer
+ 					return false;
+@@ -2822,6 +2853,23 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				case OpCode.Pop:
+ 					stack.CropAtCount(function);
+ 					return address + 1;
++				case OpCode.IterPrep:
++					// for ... in pairs(t): the state of the loop, without a tuple in between.
++					if (count > 0 && (items[first].Type == DataType.Function || items[first].Type == DataType.ClrFunction))
++					{
++						LuaValue[] state = TakeIteratorState();
++						state[0] = items[first];
++						state[1] = count > 1 ? items[first + 1] : LuaValue.Nil;
++						state[2] = count > 2 ? items[first + 2] : LuaValue.Nil;
++						items[function] = LuaValue.FromObject(DataType.Tuple, state);
++						stack.CropAtCount(function + 1);
++						return address + 1;
++					}
++
++					LuaValue list = TakeResultList(first);
++					stack.CropAtCount(function);
++					stack.Push(list);
++					return address;
+ 				case OpCode.TblInitI:
+ 				case OpCode.Call:
+ 				case OpCode.ThisCall:
+diff --git a/src/MoonSharp.Interpreter/Script.cs b/src/MoonSharp.Interpreter/Script.cs
+index cad34220..3026536b 100755
+--- a/src/MoonSharp.Interpreter/Script.cs
++++ b/src/MoonSharp.Interpreter/Script.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.Collections.Generic;
+ using System.Diagnostics;
+ using System.IO;
+@@ -922,6 +922,99 @@ namespace MoonSharp.Interpreter
+ 			return Call(DynValue.FromObject(this, function), args);
+ 		}
+ 
++		public DynValue Call<T1>(DynValue function, T1 arg1)
++		{
++			if (arg1 is object[] || function.Type != DataType.Function)
++				return Call(function, arg1 as object[] ?? new object[] { arg1 });
++
++			return CallLua(function.Function, arg1);
++		}
++
++		DynValue CallLua<T1>(Closure function, T1 arg1)
++		{
++			if (arg1 is object[])
++				return Call(DynValue.NewClosure(function), arg1 as object[]);
++
++			LuaValue a1 = ClrToScript<T1>.Convert(this, arg1);
++			LuaValue result = m_MainProcessor.CallFromHost(function, 1, a1, LuaValue.Nil, LuaValue.Nil, LuaValue.Nil);
++			return result.Type == DataType.Void ? DynValue.Void : result.ToDynValue();
++		}
++
++		public DynValue Call<T1, T2>(DynValue function, T1 arg1, T2 arg2)
++		{
++			if (function.Type != DataType.Function)
++				return Call(function, new object[] { arg1, arg2 });
++
++			return CallLua(function.Function, arg1, arg2);
++		}
++
++		DynValue CallLua<T1, T2>(Closure function, T1 arg1, T2 arg2)
++		{
++			LuaValue a1 = ClrToScript<T1>.Convert(this, arg1);
++			LuaValue a2 = ClrToScript<T2>.Convert(this, arg2);
++			LuaValue result = m_MainProcessor.CallFromHost(function, 2, a1, a2, LuaValue.Nil, LuaValue.Nil);
++			return result.Type == DataType.Void ? DynValue.Void : result.ToDynValue();
++		}
++
++		public DynValue Call<T1, T2, T3>(DynValue function, T1 arg1, T2 arg2, T3 arg3)
++		{
++			if (function.Type != DataType.Function)
++				return Call(function, new object[] { arg1, arg2, arg3 });
++
++			return CallLua(function.Function, arg1, arg2, arg3);
++		}
++
++		DynValue CallLua<T1, T2, T3>(Closure function, T1 arg1, T2 arg2, T3 arg3)
++		{
++			LuaValue a1 = ClrToScript<T1>.Convert(this, arg1);
++			LuaValue a2 = ClrToScript<T2>.Convert(this, arg2);
++			LuaValue a3 = ClrToScript<T3>.Convert(this, arg3);
++			LuaValue result = m_MainProcessor.CallFromHost(function, 3, a1, a2, a3, LuaValue.Nil);
++			return result.Type == DataType.Void ? DynValue.Void : result.ToDynValue();
++		}
++
++		public DynValue Call<T1, T2, T3, T4>(DynValue function, T1 arg1, T2 arg2, T3 arg3, T4 arg4)
++		{
++			if (function.Type != DataType.Function)
++				return Call(function, new object[] { arg1, arg2, arg3, arg4 });
++
++			return CallLua(function.Function, arg1, arg2, arg3, arg4);
++		}
++
++		DynValue CallLua<T1, T2, T3, T4>(Closure function, T1 arg1, T2 arg2, T3 arg3, T4 arg4)
++		{
++			LuaValue a1 = ClrToScript<T1>.Convert(this, arg1);
++			LuaValue a2 = ClrToScript<T2>.Convert(this, arg2);
++			LuaValue a3 = ClrToScript<T3>.Convert(this, arg3);
++			LuaValue a4 = ClrToScript<T4>.Convert(this, arg4);
++			LuaValue result = m_MainProcessor.CallFromHost(function, 4, a1, a2, a3, a4);
++			return result.Type == DataType.Void ? DynValue.Void : result.ToDynValue();
++		}
++
++		public DynValue Call<T1>(object function, T1 arg1)
++		{
++			Closure lua = function as Closure;
++			return lua != null ? CallLua(lua, arg1) : Call(DynValue.FromObject(this, function), arg1);
++		}
++
++		public DynValue Call<T1, T2>(object function, T1 arg1, T2 arg2)
++		{
++			Closure lua = function as Closure;
++			return lua != null ? CallLua(lua, arg1, arg2) : Call(DynValue.FromObject(this, function), arg1, arg2);
++		}
++
++		public DynValue Call<T1, T2, T3>(object function, T1 arg1, T2 arg2, T3 arg3)
++		{
++			Closure lua = function as Closure;
++			return lua != null ? CallLua(lua, arg1, arg2, arg3) : Call(DynValue.FromObject(this, function), arg1, arg2, arg3);
++		}
++
++		public DynValue Call<T1, T2, T3, T4>(object function, T1 arg1, T2 arg2, T3 arg3, T4 arg4)
++		{
++			Closure lua = function as Closure;
++			return lua != null ? CallLua(lua, arg1, arg2, arg3, arg4) : Call(DynValue.FromObject(this, function), arg1, arg2, arg3, arg4);
++		}
++
+ 		/// <summary>
+ 		/// Creates a coroutine pointing at the specified function.
+ 		/// </summary>
+diff --git a/src/MoonSharp.SourceGenerator/Emitter.cs b/src/MoonSharp.SourceGenerator/Emitter.cs
+index 79f4fa42..c68e6ad2 100644
+--- a/src/MoonSharp.SourceGenerator/Emitter.cs
++++ b/src/MoonSharp.SourceGenerator/Emitter.cs
+@@ -312,7 +312,23 @@ namespace MoonSharp.SourceGenerator
+ 			foreach (int i in byRef)
+ 				parts.Add(helpers.FromClr(s.Parameters[i].Type, "a" + i, prefix));
+ 
+-			w.Append(indent).Append("return ").Append(MS).Append("DynValue.NewTuple(").Append(string.Join(", ", parts)).Append(");\n");
++			// Prototype: numbers skip a custom converter here.
++			for (int k = 0; k < parts.Count; k++)
++			{
++				ITypeSymbol t = k == 0 ? resultType : s.Parameters[byRef[k - 1]].Type;
++				string v = k == 0 ? "r" : "a" + byRef[k - 1];
++				if (t != null && (t.SpecialType == SpecialType.System_Single || t.SpecialType == SpecialType.System_Double || t.SpecialType == SpecialType.System_Int32))
++					parts[k] = "(double)" + v;
++				else
++				{
++					w.Append(indent).Append("var v").Append(k).Append(" = ").Append(parts[k]).Append(";\n");
++					parts[k] = "v" + k;
++				}
++			}
++			w.Append(indent).Append("context.BeginResults(").Append(parts.Count).Append(");\n");
++			for (int k = 0; k < parts.Count; k++)
++				w.Append(indent).Append("context.SetResult(").Append(k).Append(", ").Append(parts[k]).Append(");\n");
++			w.Append(indent).Append("return context.EndResults();\n");
+ 		}
+ 
+ 		static void EmitArgument(StringBuilder w, IParameterSymbol p, string local, Helpers helpers, string prefix, string indent, bool declare)

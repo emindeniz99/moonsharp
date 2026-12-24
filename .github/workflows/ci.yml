@@ -343,3 +343,8 @@ jobs:
 
       - name: Build DevTools VsCodeDebugger_Testbed
         run: dotnet build src/DevTools/VsCodeDebugger_Testbed/VsCodeDebugger_Testbed.csproj -c Release -v minimal
+
+      # A short run of a program for hours: src/DevTools/Soak/README.md.
+      - name: Run DevTools Soak
+        timeout-minutes: 5
+        run: dotnet run --project src/DevTools/Soak/Soak.csproj -c Release -f net8.0 -- 100000 5000

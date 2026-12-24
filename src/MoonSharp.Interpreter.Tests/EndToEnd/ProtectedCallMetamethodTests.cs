@@ -383,5 +383,32 @@ return checks, table.concat(wrong, '\n')");
 			Assert.Throws<ScriptInterruptedException>(() => s.DoString("while true do pcall(error, 'x') end"));
 			Assert.Throws<ScriptInterruptedException>(() => s.DoString("return pcall(string.gsub, ('x'):rep(1e6), 'x', function(c) return c end)"));
 		}
+
+		// A call of a C# function counts its first argument and a single string result as work, so that a loop
+		// over a long string reaches the interrupt handler. Under pcall nothing was counted: the handler waited
+		// twelve times as long.
+		[Test]
+		public void PCall_OfAClrFunctionCountsItsStringsAsWork()
+		{
+			var programs = new System.Collections.Generic.Dictionary<string, string>
+			{
+				{ "direct", "local s = ... for i = 1, 200 do local u = string.upper(s) end" },
+				{ "pcall", "local s = ... for i = 1, 200 do local ok, u = pcall(string.upper, s) end" },
+				{ "xpcall", "local s, h = ..., function(m) return m end for i = 1, 200 do local ok, u = xpcall(string.upper, h, s) end" },
+				{ "pcall in pcall", "local s = ... for i = 1, 200 do local ok, ok2, u = pcall(pcall, string.upper, s) end" },
+				{ "result only", "local s = ... for i = 1, 200 do local ok, u = pcall(string.rep, 'a', 160000) end" },
+			};
+
+			foreach (var program in programs)
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				int calls = 0;
+				s.Options.InterruptHandler = executed => { calls++; return false; };
+				s.Call(s.LoadString(program.Value), DynValue.NewString(new string('a', 160000)));
+
+				// 10,000 steps for each string of 160,000 characters, and the handler runs every 10,000 steps.
+				Assert.GreaterOrEqual(calls, 200, program.Key);
+			}
+		}
 	}
 }

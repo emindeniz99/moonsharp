@@ -247,13 +247,17 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				char c = code[cursor];
 
-				// as in CursorNext
-				if (c == '\n' || (c == '\r' && !(cursor + 1 < code.Length && code[cursor + 1] == '\n')))
+				if (c == ' ' || c == '\t')
 				{
+					m_Col += 1;
+				}
+				else if (c == '\n' || (c == '\r' && !(cursor + 1 < code.Length && code[cursor + 1] == '\n')))
+				{
+					// as CursorNext counts: a carriage return alone is a line break
 					m_Col = 0;
 					m_Line += 1;
 				}
-				else if (c == ' ' || c == '\t' || c == '\r' || ((c < '!' || c > '~') && char.IsWhiteSpace(c)))
+				else if (c == '\r' || ((c < '!' || c > '~') && char.IsWhiteSpace(c)))
 				{
 					m_Col += 1;
 				}

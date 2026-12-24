@@ -23,10 +23,29 @@ namespace MoonSharp.Interpreter.Debugging
 		/// </summary>
 		public string[] Lines
 		{
-			// Only debuggers ask, so the text is split when one does. That can be on a thread of its own.
-			get { return LazyInitializer.EnsureInitialized(ref m_Lines, SplitLines); }
+			get
+			{
+				string[] lines = Volatile.Read(ref m_Lines);
+
+				if (lines == null)
+				{
+					// Split when someone asks: a debugger, perhaps on a thread of its own, or a snippet. A load does not.
+					lock (m_LinesLock)
+					{
+						lines = m_Lines ?? SplitLines();
+						Volatile.Write(ref m_Lines, lines);
+					}
+				}
+
+				return lines;
+			}
 		}
+
 		private string[] m_Lines;
+		private readonly object m_LinesLock = new object();
+
+		// What the Script counts for this source (Script.MemoryLimit).
+		internal long ChargedBytes;
 		/// <summary>
 		/// Gets the script owning this resource.
 		/// </summary>
@@ -61,10 +80,29 @@ namespace MoonSharp.Interpreter.Debugging
 
 		private string[] SplitLines()
 		{
-			List<string> lines = new List<string>();
-			lines.Add(string.Format("-- Begin of chunk : {0} ", Name));
-			lines.AddRange(Code.Split('\n'));
-			return lines.ToArray();
+			string first = string.Format("-- Begin of chunk : {0} ", Name);
+			int count = 2;
+
+			for (int i = Code.IndexOf('\n'); i >= 0; i = Code.IndexOf('\n', i + 1))
+				count++;
+
+			// Counted before they are made (Script.MemoryLimit): the array, and each line as a string, without
+			// the line breaks.
+			OwnerScript.ChargeLines(this, Execution.VM.MemoryMeter.ArrayBytes + (8L + 24) * count
+				+ 2L * (Code.Length - (count - 2) + first.Length));
+
+			string[] lines = new string[count];
+			lines[0] = first;
+			int start = 0;
+
+			for (int n = 1; n < count; n++)
+			{
+				int end = n == count - 1 ? Code.Length : Code.IndexOf('\n', start);
+				lines[n] = Code.Substring(start, end - start);
+				start = end + 1;
+			}
+
+			return lines;
 		}
 
 		/// <summary>

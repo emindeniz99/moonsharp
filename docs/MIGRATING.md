@@ -2746,13 +2746,70 @@ the code of a dump, so such a script could end the process.
 **After:** the same by default. `script.Options.BinaryChunks` limits the dumps that `load`, `loadstring`, `loadsafe`,
 `loadfile`, `loadfilesafe`, `dofile` and `require` take: `Allowed`, `FromScriptLoader` (only the files that the script
 loader returns) or `Refused`. A refused dump gives the error of `load`'s mode argument, "attempt to load a binary
-chunk (mode is 't')". What the host loads itself with `LoadString`, `LoadStream` and `LoadFile` is not limited.
+chunk (mode is 't')". What the host loads itself with `LoadStream` and `LoadFile` is not limited.
 
-`ScriptHost` uses `FromScriptLoader`. Modules that the host passes to `Load` can still be dumps, as can the source of
-`Run` and `Validate`.
+`ScriptHost` uses `Refused`, and `FromScriptLoader` when the context was created with `allowBytecode` (see "A
+`ScriptHost` takes a dump only with `allowBytecode`").
 
 **Affected:** scripts in a `ScriptHost` that call `load` with a dump. A host that wants it back sets
 `host.Script.Options.BinaryChunks = BinaryChunks.Allowed`.
+
+## `debug.setupvalue` and `debug.upvaluejoin` leave the functions of another `Script` alone
+
+**Before:** a script that got a function of another `Script` from a C# function of the host could set its upvalues
+or join them with its own. The other script then held a value of this one, or shared a variable with it.
+
+**After:** both raise "attempt to change an upvalue of a function owned by another script", as a call of such a
+function is refused. `debug.getupvalue` still reads.
+
+**Affected:** hosts that pass functions between scripts and give those scripts the `debug` module.
+
+## `DynValue.NewString(null)` is the empty string
+
+**Before:** `DynValue.NewString((string)null)` gave a value of type string whose `String` was null. A script that
+used it as a table key (`{[k] = 1}`, `t[k] = 1`, `rawset`), took its length or passed it to most of the library
+ended with a `NullReferenceException` in the host; `k == ''` was false.
+
+**After:** it is the empty string: `String` is `""`, `k == ''` is true, and every use works. A null that should be
+nil in the script is `DynValue.Nil`, or `DynValue.FromObject`, which gives nil for a null reference.
+
+**Affected:** hosts that read `String` back from such a value and compare it with null.
+
+## A text from the host is a dump only where dumps are allowed
+
+**Before:** `Script.LoadString` and `DoString` (and `LoadStringAsync`, `DoStringAsync`) ran a compiled chunk when the
+text started with `MoonSharp_dump_b64::`, whatever `Options.BinaryChunks` said. A host that gave a player's text to
+`DoString` ran the player's bytecode, which nothing checks.
+
+**After:** with `BinaryChunks.Allowed`, the default, the same. With `FromScriptLoader` or `Refused` such a text is
+refused with the error of `load`, a `SyntaxErrorException` "attempt to load a binary chunk (mode is 't')". Source is
+compiled as before. `LoadStream`, `DoStream`, `LoadFile` and `DoFile` take every dump, as bytes or as text: they are
+the way for a dump the host made itself.
+
+```csharp
+script.Options.BinaryChunks = BinaryChunks.FromScriptLoader;
+script.DoString(textFromAPlayer);                 // source only
+script.DoStream(new MemoryStream(myOwnDump));     // the host's dump
+```
+
+## A `ScriptHost` takes a dump only with `allowBytecode`
+
+**Before:** `validate`, `load` and `run` of every host (the .NET `ScriptHost`, the worker, the browser package, the
+Java client) took a dump as text, `MoonSharp_dump_b64::...`, wherever they took source. A host that passed on a
+text from somebody else ran that person's bytecode, which nothing checks.
+
+**After:** they refuse it with the syntax error "attempt to load a binary chunk (mode is 't')", unless the context
+was created with the new option: `ScriptHost.Create(int64, luau, allowBytecode: true)` or `host.AllowBytecode = true`,
+`"allowBytecode": true` in the worker's `create`, `ContextOptions.withAllowBytecode(true)` in Java (the record has a
+third component; the constructor with five arguments still exists), `createContext({ allowBytecode: true })` in the
+browser, option bit 4 of `moonsharp_context_create`. The browser's `CreateContext` export has a third parameter.
+`moonsharp-host run file.luac` and `moonsharp-host test --bytecode` set the option themselves.
+
+**Affected:** hosts that load precompiled scripts through a `ScriptHost`: set the option on those contexts, and
+give them only your own files.
+
+**Affected:** hosts that set `BinaryChunks` and pass their own dump as text to `LoadString` or `DoString`. Use
+`LoadStream` or `LoadFile`.
 
 ## "not enough memory" is a Lua error
 
@@ -3427,6 +3484,12 @@ refused entry cost that thread one of its 200 levels of nesting into the VM for 
 `Script` on the thread, new ones too, failed with `C stack overflow`. Two threads that entered at the same moment
 could both get in.
 
+Loading code is covered too: `LoadString`, `LoadStream`, `LoadFile`, `LoadFunction` and the compile step of
+`DoString` on a second thread are refused while another thread is inside. **Before,** `DoString` compiled its text
+into the script first and was refused at the call, so the thread inside could fail with a
+`NullReferenceException`. While no call runs, any thread may load, and a callback may load on the thread of its
+call.
+
 **Affected:** hosts that use one `Script` from two threads at the same time. That was never safe; they now get the
 exception every time. A thread may still use a script after another thread has left it.
 
@@ -3860,7 +3923,19 @@ by `pcall` itself and went on to the next one.
 
 **After:** that `pcall` returns false and the message.
 
-**Affected:** scripts under a memory limit.
+Two more things changed with it, since the VM runs the C# function in the frame of `pcall`:
+
+- A `pcall` or `xpcall` of a C# function is one instruction less. A host that gives a script an exact number of
+  instructions (`InterruptHandler` with `n => n >= limit`) sees such a script get a little further.
+- Several results of the function are written on the value stack above the arguments before they move down. A
+  script at the very edge of the value stack can get "stack overflow" from such a `pcall` where the results fitted
+  before.
+
+The first argument and a single string result of the function count as work for the interrupt handler, as in a call
+without `pcall` (they did not while the VM ran it; a loop over `pcall(string.upper, long)` kept the handler waiting
+twelve times as long).
+
+**Affected:** scripts under a memory limit; hosts with exact instruction budgets.
 
 ## A static field of a type whose static constructor throws
 
@@ -3951,3 +4026,52 @@ the text once. A script under a limit can load more text.
 took most of the first use of a type.
 
 **Affected:** nobody who does not write such classes. Code from an older generator compiles and works; it does not get the gain.
+
+## A load that fails leaves no source behind
+
+**Before:** `Script.LoadString`, `LoadStream`, `LoadFunction` and Lua's `load` registered the source before they compiled it, and
+kept it when the chunk did not compile: `SourceCodeCount` went up, the default chunk names (`chunk_3`) skipped a number, and the text stayed in
+memory, and in the count of `Script.MemoryLimit`, for as long as the `Script` lived. Under a limit of 64 MB about 1,100 failed loads of
+30 KB each used it up; every allocation failed from then on.
+
+**After:** the source of a load that fails is removed again, with what it counted. The next chunk takes its number, so
+`SourceCodeCount` and the default chunk names count the chunks that compiled. `GetSourceCode` no longer returns the text of a chunk that
+failed. The message and the stack trace of the `SyntaxErrorException` are unchanged.
+
+**Affected:** hosts that read the text of a failed chunk from `Script.GetSourceCode` after the error, or that rely on the number in a
+default chunk name. Keep the text you passed in.
+
+## The memory limit counts source lines when they are read
+
+**Before:** under `Script.MemoryLimit` a chunk counted its text twice, once for `SourceCode.Lines`. Since `Lines` is made on its first
+read, that was memory nobody held; when it was read, the lines of a text with short lines took several times more than was counted (24
+bytes for each string and 8 in the array).
+
+**After:** a chunk counts its text once. The first read of `SourceCode.Lines` counts the array and every line before it makes them, and
+throws a `ScriptRuntimeException` "not enough memory" when they do not fit. `GetCodeSnippet` reads `Lines`. Without a limit nothing changes.
+
+**Affected:** hosts and debuggers that read `SourceCode.Lines` or `GetCodeSnippet` of a script under a memory limit: the read can throw,
+and the lines are part of `MeasureMemory` afterwards. A chunk between half the limit and the limit loads now.
+
+## The memory limit counts functions and userdata from C#
+
+**Before:** under `Script.MemoryLimit` a function or a userdata that a C# function returned counted only where the script stored it,
+24 bytes in a table. A table of iterators from `string.gmatch`, of `json.null()` or of the userdata of a host's callback held several
+times the limit before the next measurement (437 MB under 64 MB).
+
+**After:** each such result counts what a measurement counts for it: 72 bytes for a function, 128 for an iterator of `gmatch`, 56 for a
+userdata. Whether the object is new is not known, so a function that returns the same userdata every time uses up room until the next
+measurement, as a string does.
+
+**Affected:** scripts under a memory limit that call C# functions returning userdata or functions: a measurement can come earlier. The
+C# object behind a userdata is still not counted.
+
+## Long string keys count as work in more places
+
+`rawget`, `rawset`, `next`, a generic `for` over `next` or `pairs`, and a table constructor with a computed key report the length of a
+string key of 1,024 characters or more to the interrupt handler, a step for 16 characters, as `t[k]` does. The instruction count that the
+handler gets is unchanged.
+
+**Before,** these did the hashing without reporting it: 200 of them with a key of a megabyte took 0.2 s between two calls of the handler.
+
+**Affected:** interrupt handlers of scripts with very long keys are called more often. Nothing else.

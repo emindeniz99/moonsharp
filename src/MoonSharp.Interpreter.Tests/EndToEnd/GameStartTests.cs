@@ -153,5 +153,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// 2 MB of text.
 			Assert.AreEqual(1, s.DoString("--" + new string('x', 1000000) + "\nreturn 1").Number);
 		}
+
+		// The debugger asks on its own thread while the script waits in a callback. A count towards the memory limit there
+		// would measure the script, that is, read tables that the other thread may change.
+		[Test]
+		public void SourceLines_ADebuggersThreadDoesNotMeasureTheRunningScript()
+		{
+			Script s = new Script();
+			s.MemoryLimit = 4 << 20;
+			s.LoadString(new string('\n', 400000)); // 13 MB as lines
+			SourceCode source = s.GetSourceCode(s.SourceCodeCount - 1);
+			Assert.Throws<ScriptRuntimeException>(() => GC.KeepAlive(source.Lines));
+
+			string[] seen = null;
+			Exception error = null;
+
+			s.Globals["pause"] = (Action)(() =>
+			{
+				Thread debugger = new Thread(() =>
+				{
+					try { seen = source.Lines; }
+					catch (Exception e) { error = e; }
+				});
+
+				debugger.Start();
+				debugger.Join();
+			});
+
+			s.DoString("pause()");
+
+			Assert.IsNull(error);
+			Assert.AreEqual(400002, seen.Length);
+		}
 	}
 }

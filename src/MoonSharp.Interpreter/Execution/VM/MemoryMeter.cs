@@ -23,6 +23,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return 24 + 2L * length;
 		}
 
+		/// <summary>
+		/// What <see cref="Visit"/> counts for a function of C# or a userdata by itself: what a script is charged
+		/// when a C# function returns one. Whether it is new is not known, as for a string (Script.ChargeString).
+		/// </summary>
+		internal static long ObjectBytes(DataType type, object o)
+		{
+			if (type == DataType.UserData)
+				return UserDataBytes + DynamicModule.BytesOf(o as UserData);
+
+			return ClosureBytes + LuaPatterns.IteratorBytes(o as CallbackFunction);
+		}
+
 		// The measurement's number, 1 to 65535: a table keeps the last one that counted it, which is faster than a
 		// lookup below. A table last counted 65535 measurements ago is missed once.
 		static int s_LastNumber;
@@ -200,12 +212,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 					Add(value);
 					break;
 				case CallbackFunction callback:
-					Bytes += ClosureBytes;
+					Bytes += ObjectBytes(DataType.ClrFunction, callback);
 					Add(callback.AdditionalData as DynValue);
 					LuaPatterns.MeasureIterator(callback, this);
 					break;
 				case UserData userData:
-					Bytes += UserDataBytes + DynamicModule.BytesOf(userData);
+					Bytes += ObjectBytes(DataType.UserData, userData);
 					Add(userData.UserValue);
 					break;
 			}

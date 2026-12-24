@@ -61,15 +61,17 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// What a function returns to let the script wait for <paramref name="awaitable"/>: the result when the work
 		/// is done already, a request that suspends the coroutine otherwise
-		/// (<see cref="ScriptExecutionContext.Await(ScriptAwaitable)"/>, for code that has no context).
+		/// (<see cref="ScriptExecutionContext.Await(ScriptAwaitable)"/>, for generated code, which has no context). It never
+		/// blocks.
 		/// </summary>
-		public static DynValue Wait(Script script, ScriptAwaitable awaitable)
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public static DynValue Return(Script script, ScriptAwaitable awaitable)
 		{
 			return awaitable.IsCompleted ? Result(script, awaitable) : DynValue.NewAwaitReq(awaitable);
 		}
 
 		/// <summary>
-		/// <see cref="Wait(Script, ScriptAwaitable)"/> for an object of a type with the awaiter pattern, found by
+		/// <see cref="Return(Script, ScriptAwaitable)"/> for an object of a type with the awaiter pattern, found by
 		/// reflection: a task, or a public <c>GetAwaiter()</c> whose result has <c>IsCompleted</c>, <c>GetResult()</c>
 		/// and <see cref="INotifyCompletion"/> (<c>ValueTask</c>, Unity's <c>Awaitable</c>). An object of any other
 		/// type is converted as it is.
@@ -78,7 +80,8 @@ namespace MoonSharp.Interpreter
 		/// <param name="awaitable">The object.</param>
 		/// <param name="declaredType">The type to read the pattern and the type of the result from: the return type
 		/// of the method that gave the object. A task of an <c>async Task</c> method is an object of another type.</param>
-		public static DynValue Wait(Script script, object awaitable, Type declaredType)
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public static DynValue Return(Script script, object awaitable, Type declaredType)
 		{
 			AwaitPattern pattern = AwaitPattern.For(declaredType);
 			return pattern == null ? DynValue.FromObject(script, awaitable) : pattern.Return(null, script, awaitable);
@@ -234,7 +237,7 @@ namespace MoonSharp.Interpreter
 			if (task != null && task.Status == TaskStatus.RanToCompletion)
 				return TaskResult(context, script, task);
 
-			return ScriptAwaitable.Wait(script, Awaitable(awaitable));
+			return ScriptAwaitable.Return(script, Awaitable(awaitable));
 		}
 
 		public ScriptAwaitable Awaitable(object awaitable)

@@ -502,7 +502,7 @@ namespace MoonSharp.Interpreter
 		/// The error of a method whose result a script should wait for, in a program whose stripping removed the
 		/// GetAwaiter that reflection needs.
 		/// </summary>
-		public static ScriptRuntimeException AwaiterStripped(string method, Type type)
+		internal static ScriptRuntimeException AwaiterStripped(string method, Type type)
 		{
 			return new ScriptRuntimeException("{0} returns {1}, whose GetAwaiter was removed by code stripping: use generated bindings "
 				+ "([MoonSharpUserData] with the source generator), return a Task, or keep the type in link.xml", method, type);
@@ -513,7 +513,7 @@ namespace MoonSharp.Interpreter
 		/// where the script cannot be suspended.
 		/// </summary>
 		/// <param name="main">True in a plain call from the host, false where C# code is on the stack below.</param>
-		public static ScriptRuntimeException CannotWait(bool main)
+		internal static ScriptRuntimeException CannotWait(bool main)
 		{
 			return new ScriptRuntimeException(main
 				? "attempt to wait for a task in a call that cannot wait (use CallAsync or a coroutine)"

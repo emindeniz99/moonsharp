@@ -432,7 +432,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public DynValue Await(ScriptAwaitable awaitable)
 		{
-			return ScriptAwaitable.Wait(GetScript(), awaitable);
+			return ScriptAwaitable.Return(GetScript(), awaitable);
 		}
 
 		/// <summary>

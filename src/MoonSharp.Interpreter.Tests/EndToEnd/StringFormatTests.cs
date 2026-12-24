@@ -149,6 +149,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// %s takes any value through tostring and __tostring, as luaL_tolstring does.
 		[Test]
+		[Lua52]
 		public void StringFormat_StringConversionTakesAnyValue()
 		{
 			Assert.AreEqual("nil|true|T|x 5", Format(@"

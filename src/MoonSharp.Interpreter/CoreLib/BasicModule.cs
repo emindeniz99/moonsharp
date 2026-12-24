@@ -85,19 +85,19 @@ namespace MoonSharp.Interpreter.CoreLib
 				case "collect":
 					executionContext.LibraryWork(10000); // work that grows with the heap: ask the interrupt handler each time
 					GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
-					return DynValue.NewNumber(0);
+					return executionContext.Whole(0);
 				case "count":
 					long bytes = GC.GetTotalMemory(false);
-					return DynValue.NewTuple(DynValue.NewNumber(bytes / 1024.0), DynValue.NewNumber(bytes % 1024));
+					return DynValue.NewTuple(DynValue.NewNumber(bytes / 1024.0), executionContext.Whole(bytes % 1024));
 				case "step":
 				case "isrunning":
 					return DynValue.True;
 				case "setpause":
 				case "setstepmul":
 				case "setmajorinc":
-					return DynValue.NewNumber(200);
+					return executionContext.Whole(200);
 				default:
-					return DynValue.NewNumber(0);
+					return executionContext.Whole(0);
 			}
 		}
 

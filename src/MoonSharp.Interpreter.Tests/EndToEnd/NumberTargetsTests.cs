@@ -26,6 +26,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					register(t);
 
 				List<string> wrong = NumberTargets.Check();
+				wrong.AddRange(NumberTargets.Check(LuaVersion.Lua55).Select(w => "Lua 5.5: " + w));
+				wrong.AddRange(NumberTargets.CheckBack(LuaVersion.Lua52));
+				wrong.AddRange(NumberTargets.CheckBack(LuaVersion.Lua55).Select(w => "Lua 5.5: " + w));
 				Assert.IsTrue(wrong.Count == 0, wrong.Count + " wrong: " + string.Join("; ", wrong.Take(12).ToArray()));
 			}
 		}

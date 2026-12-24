@@ -126,7 +126,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue[] rets = new DynValue[s.Length];
 
 			for (int i = 0; i < s.Length; ++i)
-				rets[i] = DynValue.NewNumber(ascii ? Unicode2Ascii(s[i]) : s[i]);
+				rets[i] = executionContext.Whole(ascii ? Unicode2Ascii(s[i]) : s[i]);
 
 			return DynValue.NewTuple(rets);
 		}

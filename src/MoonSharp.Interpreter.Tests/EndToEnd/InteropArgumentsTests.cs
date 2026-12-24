@@ -13,6 +13,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// arrives, or fails, as <see cref="DynValue.ToObject(Type)"/> converts it.
 	/// </summary>
 	[TestFixture]
+	[Lua52]
 	public class InteropArgumentsTests
 	{
 		public class Item { public int A = 7; }

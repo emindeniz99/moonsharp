@@ -60,6 +60,20 @@ namespace MoonSharp.Interpreter
 		// Whether the script runs Lua 5.5 (ScriptOptions.LanguageVersion): numbers have the integer subtype.
 		internal readonly bool Lua55;
 
+		// The same for a number that C# gives. Without a script it stays the integer it is: a table without a script and what
+		// it holds are converted when they enter a Lua 5.2 script (Table.EnterScript).
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		internal static bool HasIntegers(Script script)
+		{
+			return script == null || script.Lua55;
+		}
+
+		// Whether a number with a fraction is refused for an integral type of C#. A value without a script follows the default.
+		internal static bool RefusesFractions(Script script)
+		{
+			return script != null ? script.Lua55 : DefaultOptions.LanguageVersion == LuaVersion.Lua55;
+		}
+
 		/// <summary>
 		/// Initializes the <see cref="Script"/> class.
 		/// </summary>

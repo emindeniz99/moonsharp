@@ -44,12 +44,15 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A memory limit per `Script`: `Script.MemoryLimit` raises "not enough memory" in a
   script whose tables, strings, functions and coroutines take more, and does not
   count garbage. `Script.MeasureMemory()` says how much a script holds
-  ([docs/hosting.md](docs/hosting.md#memory-limit)).
+  ([docs/hosting.md](docs/hosting.md#memory-limit)). Every host of the JSON contract
+  takes it as `memoryLimit` when it creates a context.
 - Luau's syntax as an option, `ScriptOptions.LuauFeatures`, off by default: `+=` and the
   like, `continue`, `` `{x}` ``, if expressions, `//`, `0b1010`, `1_000`, and type annotations,
   which are read and ignored. `moonsharp --luau` on the command line. Ported from
   the original project's `luau` branch by Max Hayman
   ([docs/lua-differences.md](docs/lua-differences.md#luaus-syntax-as-an-option)).
+- [docs/safe-scripts.md](docs/safe-scripts.md): the settings for scripts that a host
+  does not trust, a table of attacks with the test for each, and what is not protected.
 - LuaCATS definitions generated from a configured `Script`
   (`moonsharp-luacats`), and documented explicit type registration
   ([docs/luacats.md](docs/luacats.md), [docs/registration.md](docs/registration.md)).
@@ -341,6 +344,19 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `string.gsub` with a count of `math.huge` replaces every match; it replaced nothing.
 - `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable` refuse a missing
   argument.
+- A number goes to the `double` overload of a method that also has one for `decimal`, as in C#:
+  with `System.Math` registered, `Math.Abs(1e300)` failed and `Math.Max(0.1 + 0.2, 0)` lost digits.
+- Hardwired code runs an override of `F(int)`, not a method `F(long)` of the same class, when a
+  script calls the first.
+- Hardwired code compiles for types with `in` parameters, operators included, and for records.
+- "cannot access field ... of userdata" names a key that is not a string, such as `o[1]`.
+- The source generator accepts operators with `in` parameters; the code it wrote for them did not
+  compile.
+- Types with a method or property that returns a ref struct (`Span<T>`), such as `string` and
+  `Memory<T>`, can be registered with `Preoptimized`, which threw `InvalidProgramException`.
+- A generated descriptor of a closed generic type shows no nested types, as reflection does not.
+- `Type.Method()` for a method that needs an object always says so; after a call on an object that
+  has an extension method of that name it said that no overload matches.
 
 ### Removed
 

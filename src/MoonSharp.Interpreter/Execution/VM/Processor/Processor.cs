@@ -183,7 +183,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (attached != null)
 					attached.Debugger.SignalExecutionEnded();
+
+				if (m_Script.MemoryLimit != 0)
+					ShrinkStacks();
 			}
+		}
+
+		/// <summary>
+		/// Gives back the stacks that a deep recursion left: they count towards <see cref="Script.MemoryLimit"/>, and
+		/// up to 12 MB of them would stay for good.
+		/// </summary>
+		private void ShrinkStacks()
+		{
+			m_ValueStack.Shrink(INITIAL_VALUE_STACK_SIZE);
+			m_ExecutionStack.Shrink(INITIAL_EXECUTION_STACK_SIZE);
+			m_ChargedStack = m_ValueStack.Items.Length;
 		}
 
 		int GetThreadId()

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net472</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <LangVersion>latest</LangVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RollForward>Major</RollForward>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+    <Src Condition="'$(Src)' == ''">../../..</Src>
+    <NoWarn>$(NoWarn);CS0067;CS0612;CS0618;CS8632;CS0108;CS0114;CS0162;CS0169;CS0219;CS0414;CS0649;CS0659;CS0660;CS0661;CS1591;MSUD001</NoWarn>
+    <DefineConstants Condition="Exists('Hw.$(TargetFramework).cs')">$(DefineConstants);HW</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Gen.cs;Support.cs;Conversions.cs;Shapes.cs;Runner.cs" />
+    <Compile Include="Hw.$(TargetFramework).cs" Condition="Exists('Hw.$(TargetFramework).cs')" />
+    <ProjectReference Include="$(Src)/MoonSharp.Interpreter/MoonSharp.Interpreter.csproj" />
+    <ProjectReference Include="$(Src)/MoonSharp.Hardwire/MoonSharp.Hardwire.csproj" />
+    <ProjectReference Include="$(Src)/MoonSharp.SourceGenerator/MoonSharp.SourceGenerator.csproj" OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" SetTargetFramework="TargetFramework=netstandard2.0" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

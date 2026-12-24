@@ -22,6 +22,8 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		internal const int WEIGHT_NUMBER_TO_ENUM = 90;
 		internal const int WEIGHT_USERDATA_TO_STRING = 5;
 		internal const int WEIGHT_TABLE_CONVERSION = 90;
+		// Below double, which holds every number: decimal rounds to 15 digits and ends at 7.9e28.
+		internal const int WEIGHT_NUMBER_TO_DECIMAL = 100;
 		internal const int WEIGHT_NUMBER_DOWNCAST = 99;
 		internal const int WEIGHT_FRACTION_TO_INTEGER = 98;
 		// A Lua function as a delegate (upstream #186): below Closure and ScriptFunctionDelegate.
@@ -398,8 +400,10 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// </summary>
 		private static int GetNumericTypeWeight(Type desiredType, double number)
 		{
-			if (desiredType == typeof(double) || desiredType == typeof(decimal))
+			if (desiredType == typeof(double))
 				return WEIGHT_EXACT_MATCH;
+			else if (desiredType == typeof(decimal))
+				return WEIGHT_NUMBER_TO_DECIMAL;
 			else if (desiredType == typeof(float) || !IsFractional(number))
 				return WEIGHT_NUMBER_DOWNCAST;
 			else

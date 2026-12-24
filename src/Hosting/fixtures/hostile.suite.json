@@ -1,0 +1,32 @@
+{
+  "suite": "hostile",
+  "description": "The attacks of docs/safe-scripts.md, in one context that sets every limit. Each ends with the error the table names, and the last case shows that the context still works. The limits, time-limit and memory-limit suites test each limit in detail.",
+  "context": {
+    "instructionLimit": 5000000,
+    "timeLimitMs": 1000,
+    "memoryLimit": 4194304
+  },
+  "cases": [
+    {"name": "endless loop", "op": "run", "chunk": "hostile.lua", "source": "while true do end", "expectError": {"kind": "interrupted"}},
+    {"name": "endless loop inside pcall", "op": "run", "chunk": "hostile.lua", "source": "pcall(function() while true do end end)\nreturn 'reached'", "expectError": {"kind": "interrupted"}},
+    {"name": "endless recursion", "op": "run", "chunk": "hostile.lua", "source": "local function f() return 1 + f() end\nreturn f()", "expectError": {"kind": "runtime", "messageContains": "not enough memory"}},
+    {"name": "endless recursion through a library function", "op": "run", "chunk": "hostile.lua", "source": "local function f(s) return (s:gsub('.', f)) end\nreturn f('x')", "expectError": {"kind": "runtime", "messageContains": "C stack overflow"}},
+    {"name": "growing table", "op": "run", "chunk": "hostile.lua", "source": "local t = {}\nwhile true do t[#t + 1] = {} end", "expectError": {"kind": "runtime", "messageContains": "not enough memory"}},
+    {"name": "growing string", "op": "run", "chunk": "hostile.lua", "source": "local s = 'x'\nwhile true do s = s .. s end", "expectError": {"kind": "runtime", "messageContains": "not enough memory"}},
+    {"name": "string.rep", "op": "run", "chunk": "hostile.lua", "source": "return ('x'):rep(1e8)", "expectError": {"kind": "runtime", "messageContains": "not enough memory"}},
+    {"name": "deeply nested source", "op": "run", "chunk": "hostile.lua", "source": "return assert(load('return ' .. ('('):rep(1e5) .. '1'))", "expectError": {"kind": "runtime", "messageContains": "chunk has too many syntax levels"}},
+    {"name": "deeply nested JSON", "op": "run", "chunk": "hostile.lua", "source": "return json.parse(('[ '):rep(1e5))", "expectError": {"kind": "runtime", "messageContains": "json nesting exceeds 200 levels"}},
+    {"name": "a result nested too deeply", "op": "run", "chunk": "hostile.lua", "source": "local t = {}\nfor i = 1, 1000 do t = { t } end\nreturn t", "expectError": {"kind": "output", "messageContains": "nesting deeper than 128"}},
+    {"name": "pattern backtracking", "op": "run", "chunk": "hostile.lua", "source": "return (('a'):rep(3000):find(('.-'):rep(5) .. 'b'))", "expectError": {"kind": "interrupted"}},
+    {"name": "coroutines that are kept", "op": "run", "chunk": "hostile.lua", "source": "local t = {}\nwhile true do t[#t + 1] = coroutine.create(function() end) end", "expectError": {"kind": "runtime", "messageContains": "not enough memory"}},
+    {"name": "coroutines that are dropped", "op": "run", "chunk": "hostile.lua", "source": "while true do coroutine.wrap(coroutine.yield)() end", "expectError": {"kind": "interrupted"}},
+    {"name": "coroutines inside coroutines", "op": "run", "chunk": "hostile.lua", "source": "local function f() return coroutine.wrap(f)() end\nreturn f()", "expectError": {"kind": "runtime", "messageContains": "C stack overflow"}},
+    {"name": "catching the memory error again and again", "op": "run", "chunk": "hostile.lua", "source": "local t = {}\nlocal function f() t[#t + 1] = {} end\nwhile true do pcall(f) end", "expectError": {"kind": "interrupted"}},
+    {"name": "a long text for load", "op": "run", "chunk": "hostile.lua", "source": "return load(('x = 1 '):rep(3e5))", "expectError": {"kind": "runtime", "messageContains": "not enough memory"}},
+    {"name": "a dump for load", "op": "run", "chunk": "hostile.lua", "source": "return assert(load(string.dump(function() end)))", "expectError": {"kind": "runtime", "messageContains": "attempt to load a binary chunk"}},
+    {"name": "an __index function that indexes its own table", "op": "run", "chunk": "hostile.lua", "source": "local t = setmetatable({}, { __index = function(t, k) return t[k] end })\nreturn t.x", "expectError": {"kind": "runtime", "messageContains": "C stack overflow"}},
+    {"name": "a table that is its own __index", "op": "run", "chunk": "hostile.lua", "source": "local t = {}\nsetmetatable(t, t).__index = t\nreturn t.x", "expectError": {"kind": "runtime", "messageContains": "loop in gettable"}},
+    {"name": "a __tostring that is tostring", "op": "run", "chunk": "hostile.lua", "source": "return tostring(setmetatable({}, { __tostring = tostring }))", "expectError": {"kind": "runtime", "messageContains": "C stack overflow"}},
+    {"name": "the context works after all of them", "op": "run", "chunk": "hostile.lua", "source": "return string.format('%d %s', 1 + 2, ('a'):upper())", "expect": "3 A"}
+  ]
+}

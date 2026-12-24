@@ -154,6 +154,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local function f(n) if n > 0 then v(s:byte(1, -1), f(n - 1)) end end f(5000)");
 		}
 
+		// The stacks of a Script grew and never shrank: after one deep recursion they alone took more than the limit,
+		// so every later call failed.
+		[Test]
+		public void MemoryLimit_ARecursionLeavesNoStack()
+		{
+			foreach (string code in new[] {
+				"local function f() return 1 + f() end f()",
+				"local function f() return 1 + f() end pcall(f)",
+				"local function f() return 1 + f() end coroutine.wrap(function() pcall(f) end)()",
+			})
+			{
+				Script s = Limited();
+				DynValue f = s.LoadString(code);
+				long before = s.MeasureMemory();
+
+				for (int i = 0; i < 3; i++)
+				{
+					try { s.Call(f); }
+					catch (ScriptRuntimeException e) { Assert.AreEqual("not enough memory", e.Message); }
+
+					Assert.Less(s.MeasureMemory(), before + 10000, code);
+				}
+			}
+		}
+
 		[Test]
 		public void MemoryLimit_CompiledCode()
 		{

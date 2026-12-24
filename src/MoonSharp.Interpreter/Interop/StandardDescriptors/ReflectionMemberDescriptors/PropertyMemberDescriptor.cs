@@ -130,8 +130,8 @@ namespace MoonSharp.Interpreter.Interop
 			if (getter == null && setter == null)
 				throw new ArgumentNullException("getter and setter cannot both be null");
 
-			// An expression tree cannot read a property that returns a reference.
-			if (Script.GlobalOptions.Platform.IsRunningOnAOT() || pi.PropertyType.IsByRef)
+			// An expression tree cannot read a property that returns a reference or a ref struct.
+			if (Script.GlobalOptions.Platform.IsRunningOnAOT() || (accessMode != InteropAccessMode.Reflection && !MethodMemberDescriptor.CanBeObject(pi.PropertyType)))
 				accessMode = InteropAccessMode.Reflection;
 
 			this.PropertyInfo = pi;
@@ -356,7 +356,7 @@ namespace MoonSharp.Interpreter.Interop
 			t.Set("name", DynValue.NewString(this.Name));
 			t.Set("static", DynValue.NewBoolean(this.IsStatic));
 			t.Set("read", DynValue.NewBoolean(this.CanRead));
-			t.Set("write", DynValue.NewBoolean(this.CanWrite));
+			t.Set("write", DynValue.NewBoolean(this.CanWrite && !MethodMemberDescriptor.IsInitOnly(m_Setter)));
 			t.Set("decltype", DynValue.NewString(this.PropertyInfo.DeclaringType.FullName));
 			t.Set("declvtype", DynValue.NewBoolean(Framework.Do.IsValueType(this.PropertyInfo.DeclaringType)));
 			Type type = this.PropertyInfo.PropertyType;

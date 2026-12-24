@@ -36,6 +36,13 @@ Only the interpreter and the source generator come from the two commits.
 - Each time is the best of `--rounds` processes with five repetitions, in CPU time of the thread. The builds take turns in
   another order each round. The collector runs on the same thread (`DOTNET_gcConcurrent=0`), Mono's partly on its own.
 
+## NativeAOT on ARM64
+
+NativeAOT for ARM64 Linux needs .NET 10: .NET 8 and 9 can lose a `double` when an exception is caught
+([why](../../docs/research/2026-12-24-nativeaot-arm64-doubles.md)). `nativeaot.sh` takes it by itself there. Apple waits for
+[dotnet/runtime 135616](https://github.com/dotnet/runtime/issues/135616): on a Mac a NativeAOT test that computes with doubles after
+a caught error can fail without a fault of ours, and so can a number in the table of `speed.py`.
+
 ## What it does not show
 
 NativeAOT stands in for IL2CPP. The compiler, the collector and the way a generic method is shared are different, so a ratio

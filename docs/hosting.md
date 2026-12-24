@@ -195,7 +195,10 @@ the later calls on that worker fail until the pool is made again.
 
 Without a limit, a function that builds one long text, such as `string.rep`,
 raises the same error when the runtime has no memory for it. Other allocations
-that fail end the call with a `host` error.
+that fail end the call with a `host` error, or end the process: at
+`DOTNET_GCHeapHardLimit` a table that grew without end ended a worker with "Out
+of memory." So the cap is for the process, and `memoryLimit`, below the cap, for
+the scripts.
 
 ### Value mapping
 

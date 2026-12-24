@@ -187,6 +187,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Fixed
 
+- Hosts: a `ScriptHost` whose scripts call a function of the host that calls the host again kept neither the
+  output nor the time limit of the outer call; a context held the buffer of its longest output for good; a
+  `load` that answered with an error could run later; a negative limit meant no limit
+  ([docs/MIGRATING.md](docs/MIGRATING.md), [research](docs/research/2026-12-24-host-attack.md)).
 - The memory limit counts every new string once: not those that the script holds
   already, and also those from `json.parse` and caught errors, which were free
   ([docs/MIGRATING.md](docs/MIGRATING.md)).

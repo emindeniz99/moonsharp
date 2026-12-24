@@ -334,6 +334,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - The JSON contract for int64 results (the decision above): today a context with int64 returns them as an `output` error.
 - Publish per-host corpus results over time, as JsonLogic's compat tables do.
 - Hosting limits follow-ups ([hosting.md](hosting.md), "Limits"):
+  - from `fix/host-hardening` ([research/2026-12-24-host-attack.md](research/2026-12-24-host-attack.md), "Not fixed"): a context that does not exist is made on first use without limits, so a request after `dispose` or with a wrong name runs unlimited on the worker and in `InProcessMoonSharp` (the native library refuses it; changing it changes the contract: a decision); time in a function of the host is seen only at the next check (3 s under a 300 ms limit with a host function that sleeps); a script can replace the `require` that the host's later `load` uses; `chunk` and `line` of an error are read from the message, which a script writes;
   - steps inside library calls are not instructions, so an instruction limit alone does not stop one long `gsub` or `sort` (a time limit does since `fix/vm-correctness`, and what goes over a long string or table counts since `fix/hostile-scripts`);
   - cancelling a running call from another thread (for example a Java `Future.cancel` reaching the context), on top of the time limit;
   - in-process builds for macOS and Windows, which the default would need.

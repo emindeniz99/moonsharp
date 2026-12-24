@@ -21,7 +21,7 @@ case "$version" in
 esac
 export DEFINES ARCH=x64 INCREMENTAL=3 GC_CHECK=1 RULE_SET="${RULE_SET:-Conservative}"
 "$repo/tools/upm/stage-local-package.sh" > "$out/stage.log" || { cat "$out/stage.log"; exit 1; }
-printf '%s\n' "$here/il2cpp/Samples.cs" "$repo"/src/Unity/Samples/*/*.cs > "$out/samples.rsp"
+printf '%s\n' "$here/il2cpp/Samples.cs" "$repo/src/TestRunners/UnitySamplesCheck/UpdatesCheck.cs" "$repo"/src/Unity/Samples/*/*.cs > "$out/samples.rsp"
 printf '%s\n' "$repo"/src/DevTools/Soak/*.cs > "$out/soak.rsp"
 
 failed=0

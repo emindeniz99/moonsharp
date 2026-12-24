@@ -142,7 +142,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	public class AwaitInteropTests
 	{
 		// The three ways of reflection, and null for the descriptors that the source generator wrote.
-		static readonly InteropAccessMode?[] s_Modes = { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized };
+		static readonly InteropAccessMode?[] s_Modes = { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized, null };
 
 		static void WithService(InteropAccessMode? mode, Action<Script, AwaitService> test)
 		{

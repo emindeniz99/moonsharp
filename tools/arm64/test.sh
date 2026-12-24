@@ -12,6 +12,11 @@ report="$out/report.md"
 status=0
 cd "$root" || exit 1
 
+# The failed tests in the log of a test runner, each with all lines of its message.
+failures() {
+  awk '/^[A-Za-z_][A-Za-z0-9_]* - / { failed = !/ - (ok|skipped.*)$/ } /^$/ { failed = 0 } failed' "$1" | head -n 300
+}
+
 # step <name> <pattern of the line with the result> <command...>
 step() {
   local name="$1" pattern="$2" log="$out/${1//[^A-Za-z0-9]/-}.log" result=passed
@@ -22,9 +27,9 @@ step() {
   line="$(grep -a -E "$pattern" "$log" | tail -n 2 | tr -s '[:space:]' ' ' | tr '|' '/')"
   echo "$result: $line"
   if [ "$result" != passed ]; then
-    # The names of the failed tests are somewhere in the log, the end says how a crash looked.
-    grep -a -E '^[A-Za-z_][A-Za-z0-9_]* - ' "$log" | grep -a -v -E ' - (ok|skipped.*)$' | head -n 100
-    tail -n 60 "$log"
+    # What the failed tests say; the end shows how a crash looked.
+    failures "$log"
+    tail -n 30 "$log"
   fi
   echo "| $name | $result | $line |" >> "$report"
 }
@@ -42,6 +47,9 @@ host="src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll"
 runners=src/TestRunners
 
 step "Unit suite, .NET and NativeAOT" '^(JIT|NativeAOT): ' $runners/DotNetCoreTestRunner/nativeaot.sh "$out/nativeaot"
+for log in jit aot; do
+  if [ -f "$out/nativeaot/$log.log" ]; then failures "$out/nativeaot/$log.log"; fi
+done
 
 if command -v mono > /dev/null; then
   step "Build for Mono" 'Error|Warn' dotnet build -c Release $runners/ConsoleTestRunner

@@ -34,8 +34,9 @@ static class Program
 #if NET8_0_OR_GREATER
 		if (a[1] == "shapes.lua") return RunShapes(mode, a[1], a[2]);
 #endif
+		if (a[1] == "calls.txt") return RunCalls(mode, a[1], a[2]);
 		if (a.Length == 4) return Convert(mode, int.Parse(a[1]), int.Parse(a[2]));
-		Type[] all = Fixed.Concat(Gen.Types).ToArray();
+		Type[] all = Fixed.Concat(Gen.Types).Concat(mode == "dump" ? Calls.All.Types : new Type[0]).ToArray();
 		foreach (Type t in all) Named[t.Name] = t;
 
 		if (mode == "gen") MoonSharp.Generated.GeneratedUserData.RegisterAll();
@@ -173,6 +174,67 @@ static class Program
 		return 0;
 	}
 #endif
+
+	/// <summary>Each line of calls.txt in a script of its own: from C#, in pcall, in a coroutine, and from C# again.</summary>
+	static int RunCalls(string mode, string lua, string output)
+	{
+		InteropAccessMode access = mode == "gen" || mode == "hw" ? InteropAccessMode.LazyOptimized : (InteropAccessMode)Enum.Parse(typeof(InteropAccessMode), mode);
+		Type[] all = Fixed.Concat(Calls.All.Types).ToArray();
+		if (mode == "gen") MoonSharp.Generated.GeneratedUserData.RegisterAll();
+#if HW
+		else if (mode == "hw") HwNs.HwClass.Initialize();
+#endif
+		else foreach (Type t in all) UserData.RegisterType(t, access);
+		foreach (var kv in Calls.All.Arrays) if (!UserData.IsTypeRegistered(kv.Value().GetType())) UserData.RegisterType(kv.Value().GetType(), access);
+		if (Environment.GetEnvironmentVariable("CONV") == "1") Calls.All.Convert(Script.GlobalOptions.CustomConverters);
+		int line = 0, n = 0;
+		using (var w = new StreamWriter(output))
+			foreach (string code in File.ReadAllLines(lua))
+			{
+				line++;
+				var s = new Script(CoreModules.Preset_Complete | CoreModules.Int64);
+				s.Options.ExactInt64Interop = s_Exact;
+				foreach (Type t in all) if (!t.IsInterface && !t.IsGenericType) s.Globals[t.Name] = t;
+				var objects = new List<object>();
+				Action<string, object> add = (n, o) => { objects.Add(o); s.Globals[n] = UserData.Create(o); };
+				add("ix", new Calls.Ix()); add("iy", new Calls.Iy()); add("iz", new Calls.Iz()); add("is", new Calls.Is()); add("box", new Calls.Box()); add("num", new Calls.Num());
+				add("thr", new Calls.Thrower()); add("thr2", new Calls.Thrower());
+				add("a1", new Calls.OpA(1)); add("a2", new Calls.OpA(2)); add("b1", new Calls.OpB(1)); add("b2", new Calls.OpB(5)); add("c1", new Calls.OpC(1)); add("c2", new Calls.OpC(11)); add("s1", new Calls.OpS(1)); add("s2", new Calls.OpS(2));
+				add("m1", new Calls.CmpM(1)); add("m2", new Calls.CmpM(2)); add("pa", new Calls.CmpA(1)); add("pb", new Calls.CmpB(2)); add("p3", new Calls.CmpA(3)); add("p4", new Calls.CmpB(4)); add("sp", new SP(1));
+				foreach (var kv in Calls.All.Arrays) add(kv.Key, kv.Value());
+				s.Globals["hook"] = DynValue.NewCallback((c, a) => { Calls.Hooks.Hook = a[0].Function; return DynValue.Void; });
+				s.Globals["log"] = DynValue.NewCallback((c, a) => { G.Trace.Append("log" + string.Join(",", a.GetArray().Select(x => G.F(x)).ToArray()) + ";"); return DynValue.Void; });
+				string right = null;
+				G.Trace = new StringBuilder();
+				string[] before = objects.Select(x => G.S(x)).ToArray();
+				Calls.Hooks.Hook = null;
+				Calls.Hooks.Depth = 0;
+				Calls.Thrower.SGet = 0; Calls.Num.Si = 0; Calls.Num.Sb = false;
+				try
+				{
+					s.DoString(@"function id(x) return x end function nothing() end function two() return 1, 2 end co = coroutine.create(id) table.unpack = unpack or table.unpack unpack = table.unpack
+						mt = setmetatable({}, { __add = function(a, b) return 'mta' .. type(a) .. type(b) end, __eq = function() return true end, __lt = function() return true end, __index = function(_, k) return k end })
+						mt2 = setmetatable({}, { __index = mt }) viaix = setmetatable({}, { __index = iy, __newindex = iy })
+						function direct(f) return f() end function safe(f) return pcall(f) end function wrapped(f) return coroutine.wrap(f)() end", null, "p");
+					s.Globals["line"] = s.LoadString(code, null, "s");
+				}
+				catch (InterpreterException e) { right = "LOAD " + e.DecoratedMessage; }
+				foreach (string way in new[] { "direct", "safe", "wrapped", "direct" })
+				{
+					string r = right;
+					G.Trace.Length = 0;
+					Calls.Hooks.Runs = 0;
+					if (r == null)
+						try { r = G.F(s.Call(s.Globals[way], s.Globals["line"])); }
+						catch (InterpreterException e) { r = "E:" + e.GetType().Name + ":" + e.DecoratedMessage; }
+						catch (Exception e) { r = "X:" + e.GetType().Name + ":" + e.Message.Split('\n')[0].Split(new[] { " (Parameter" }, StringSplitOptions.None)[0].TrimEnd('.', '\r'); }
+					w.WriteLine(line + "." + (++n) + way + " " + Printable(Address.Replace(r + " | " + G.Trace + " | " + string.Join(" ", objects.Select(x => G.S(x)).Where((x, i) => x != before[i]).ToArray()), "$1")) + "   <- " + code);
+				}
+				n = 0;
+			}
+		Console.WriteLine(mode + ": " + line + " lines, each four times");
+		return 0;
+	}
 
 	static string RunForms(string[] blocks, ref int ops, ref int chunks)
 	{

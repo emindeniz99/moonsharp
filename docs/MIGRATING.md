@@ -3590,6 +3590,7 @@ System.Decimal") and `Math.Max(0.1 + 0.2, 0)` gave 0.3: a `decimal` holds 15 dig
 
 **After:** `double` wins, which holds every number as it is, and as in C#. `decimal` still wins over `float`, the
 integer types, enums and `string`. It no longer wins over `object` and `DynValue`, which take the number as it is.
+In a call with more arguments than any overload takes, `F()` now wins over `F(decimal)`, as it does over `F(int)`.
 
 **Affected:** hosts with overloads for `decimal` and for one of `double`, `object` and `DynValue`. The `double` overload also gets
 NaN and the infinities, which no `decimal` holds: `Math.Sign(0/0)` was the script error "cannot convert" and raises

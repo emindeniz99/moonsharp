@@ -159,7 +159,8 @@ A member C# cannot call from generated code keeps a reflection descriptor,
 and the build reports why (MSUD001): methods returning by reference, ref
 struct parameters, init-only setters, members that are not accessible from
 the generated code (for example `[MoonSharpVisible(true)]` on a private
-member), operators C# cannot write (`op_True`, `op_Increment`, checked operators), events,
+member), operators C# cannot write (`op_True`, `op_Increment`, checked operators, one that both operand types
+declare), events,
 `[Conditional]` methods (C# would leave the call out) and the constructors of a type with
 `required` members. A member marked `[Obsolete("...", true)]` is generated: the descriptor is
 marked obsolete itself, which is where C# allows the call.

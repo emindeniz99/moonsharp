@@ -118,7 +118,7 @@ namespace MoonSharp.Samples
 			catch (Exception e)
 			{
 				var error = e as InterpreterException;
-				Debug.LogError("Scripts, version " + version + ": " + (error != null && error.DecoratedMessage != null ? error.DecoratedMessage : e.Message), this);
+				Debug.LogError("Scripts, version " + version + ": " + (error != null ? error.DecoratedMessage : e.Message), this);
 				return false;
 			}
 		}

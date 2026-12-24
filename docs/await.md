@@ -250,7 +250,7 @@ public class Shop : MonoBehaviour
         }
         catch (InterpreterException e)
         {
-            Debug.LogError(e.DecoratedMessage ?? e.Message, this);
+            Debug.LogError(e.DecoratedMessage, this);
         }
     }
 

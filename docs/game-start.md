@@ -36,26 +36,9 @@ imported as bytecode in place of its source. `script.DoFile("main.lua")`, `requi
 The menu item makes the file `ProjectSettings/MoonSharpBytecode.txt`. Commit it, and a build machine compiles too. With `lineNumbers = false` in
 it the bytecode is smaller, and errors say `main.lua:(0,0)`.
 
-**Does your game run Lua 5.2 scripts, or change other `Script.DefaultOptions`?** The scripts must be compiled with the same options, so let the editor run
-that code too. Then there is nothing to set twice:
-
-```csharp
-using MoonSharp.Interpreter;
-using UnityEngine;
-
-static class LuaOptions
-{
-#if UNITY_EDITOR
-	[UnityEditor.InitializeOnLoadMethod]
-#endif
-	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-	static void Set()
-	{
-		Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
-		Script.DefaultOptions.LuauFeatures = LuauFeatures.CompoundAssignment;
-	}
-}
-```
+**Does your game run Lua 5.2 scripts, or change other `Script.DefaultOptions`?** The scripts must be compiled with the same options. The build reads
+them, if the editor runs the code that sets them: [this file](unity-setup.md#a-project-whose-scripts-are-lua-52) does it for the version, and for
+every other option that you set in it.
 
 **When it is not enough:**
 
@@ -88,7 +71,7 @@ This compiles against the assemblies of Unity 2021.3 and 6000.0 and ran on a stu
 - **The version of MoonSharp.** The menu item always compiles with the one that goes into the build. Compile your own bytecode again
   after each update of the package: an older version may refuse the bytecode of a newer one.
 - **Options that change how code is compiled:** `ScriptOptions.LanguageVersion`, `LuauFeatures` and `UseLuaErrorLocations`. The menu item takes them from
-  `Script.DefaultOptions`, as shown above, so set them there and not on single scripts. A script of the
+  `Script.DefaultOptions`, so set them there and not on single scripts. A script of the
   other version does not load: "the chunk was compiled for Lua 5.5 and this script runs Lua 5.2".
 
 ### Bytecode from a server

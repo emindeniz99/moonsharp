@@ -268,7 +268,7 @@ namespace MoonSharp.UnitySamplesCheck
 			var script = new Interpreter.Script();
 			var dump = new MemoryStream();
 			script.Dump(script.LoadString("print('compiled')"), dump);
-			Type("players: no compiled scripts", sample, "MoonSharp_dump_b64::" + Convert.ToBase64String(dump.ToArray()), "Only source code, please.");
+			Type("players: no compiled scripts", sample, "MoonSharp_dump_b64::" + Convert.ToBase64String(dump.ToArray()), "Error: attempt to load a binary chunk (mode is 't')");
 			Shown("players: the console", "");
 		}
 

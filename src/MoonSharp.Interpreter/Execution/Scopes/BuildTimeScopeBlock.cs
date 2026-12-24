@@ -21,7 +21,7 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 
 		internal void RegisterContinue(Token token)
 		{
-			if (m_Continue == null)
+			if (!m_Continue.HasValue)
 			{
 				m_Continue = token;
 				m_DefinedAtContinue = new HashSet<SymbolRef>(m_DefinedNames.Values);
@@ -34,7 +34,7 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 		/// </summary>
 		internal void CheckContinue(SymbolRef local)
 		{
-			if (m_Continue != null && m_DefinedNames.ContainsValue(local) && !m_DefinedAtContinue.Contains(local))
+			if (m_Continue.HasValue && m_DefinedNames.ContainsValue(local) && !m_DefinedAtContinue.Contains(local))
 				throw new SyntaxErrorException(m_Continue,
 					"<continue> at line {0} jumps over the local '{1}' that the condition of the loop uses", m_Continue.FromLine, local.Name);
 		}

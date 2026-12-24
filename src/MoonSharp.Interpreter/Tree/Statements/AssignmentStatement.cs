@@ -128,7 +128,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 					return;
 				}
 
-				if (m_CompoundOperator != null)
+				if (m_CompoundOperator.HasValue)
 				{
 					int values = m_LValues[0].CompileCompoundAssignment(bc, CompoundOpCode(m_CompoundOperator.Text), m_RValues[0], m_CompoundOperator.FromLine);
 					bc.SetLuaLine(bc.GetLastInstruction(), m_Ref.ToLine);

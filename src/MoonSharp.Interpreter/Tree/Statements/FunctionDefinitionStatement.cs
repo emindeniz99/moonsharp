@@ -24,7 +24,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		{
 			// here lexer must be at the 'function' keyword
 			Token funcKeyword = CheckTokenType(lcontext, TokenType.Function);
-			funcKeyword = localToken ?? funcKeyword; // for debugger purposes
+			funcKeyword = localToken.HasValue ? localToken : funcKeyword; // for debugger purposes
 			
 			m_Local = local;
 

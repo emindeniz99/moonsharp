@@ -251,7 +251,7 @@ namespace MoonSharp.Interpreter.Tree
 			while (true)
 			{
 				Token T = lcontext.Lexer.Current;
-				Token thisCallName = null;
+				Token thisCallName = default(Token);
 
 				switch (T.Type)
 				{

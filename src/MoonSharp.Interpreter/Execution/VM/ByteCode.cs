@@ -107,6 +107,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			Script.CountCode();
 			m_Keys = null;
+
+			// Data and empty statements have more tokens than instructions.
+			if (Count < Code.Length / 2)
+			{
+				Array.Resize(ref Code, Count + 1);
+				Array.Resize(ref m_SourceOf, Count);
+			}
+
 			Reserve(ref Code, Count + 1);
 			Code[Count].OpCode = OpCode.Invalid; // where fusion stops looking
 
@@ -137,8 +145,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Makes room for the instructions of a dump, whose number it gives, unless they would break the memory limit:
-		/// a damaged dump can give any number.
+		/// Makes room for <paramref name="count"/> instructions, unless they would break the memory limit: a damaged dump
+		/// can give any number.
 		/// </summary>
 		internal void Reserve(int count)
 		{
@@ -300,7 +308,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		static void Reserve<T>(ref T[] items, int count)
 		{
 			if (count > items.Length)
-				Array.Resize(ref items, Math.Max(count, items.Length + (items.Length >> 1)));
+				Array.Resize(ref items, Math.Max(count, items.Length < 16 ? 16 : items.Length + (items.Length >> 1)));
 		}
 
 		/// <summary>

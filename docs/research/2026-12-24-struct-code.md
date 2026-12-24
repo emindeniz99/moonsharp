@@ -65,7 +65,13 @@ Loops that take more than 3% more instructions:
   `array_read` 1.031
 - .NET 8: `field_set` 1.052, `field_add` 1.049, `str_eq` 1.041, `field_get` 1.039, `global_rw` 1.031
 
-Two causes. An instruction is found by a shift and an addition where a pointer was loaded, two instructions each time.
+**A load**, of the 239 KB of scripts of [the parser study](2026-12-24-parser.md) into one Script, per KB of source and against batch g,
+which has the faster lexer: 1,008 to 719 thousand instructions on .NET 8, 706 to 709 on Mono; 64.3 to 67.7 KB allocated, because
+the array that holds all the code grows by halves and leaves the old one behind. A single chunk allocates less than before, 2,320 bytes
+for a statement instead of 2,816: the compiler reserves 1.125 instructions per token before it emits (45 scripts have
+0.86 to 1.5, eight in ten 0.92 to 1.22), and gives back an array that is less than half full.
+
+Two causes for the loops. An instruction is found by a shift and an addition where a pointer was loaded, two instructions each time.
 A field access goes through two arrays to its cache, about three. Keys and caches in two arrays instead of one of
 structs changed that by 0.6 points at most and was not kept. ARM64 can fold the shift and the addition into one instruction [U].
 

@@ -716,9 +716,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			SkipUnlessMeasurable();
 			// 4,071 bytes before: an object of 56 bytes for each of the ten tokens, a string for each name and
-			// operator, and a StringBuilder for the numeral and for the string. What is left is the tree and the
-			// code; whoever makes those smaller lowers this.
-			AssertBudget("load_statement", LoadOf("v = f.g(v, 12, 'text')\n"), N, 2816);
+			// operator, and a StringBuilder for the numeral and for the string. 2,816 with an object per instruction,
+			// 2,778 with a code array that grew from one element. What is left is the tree and the code; whoever
+			// makes those smaller lowers this.
+			AssertBudget("load_statement", LoadOf("v = f.g(v, 12, 'text')\n"), N, 2321);
 		}
 	}
 }

@@ -95,9 +95,23 @@ On Mono the program's work splits so [S]: of 22,100 instructions per operation 1
 `setmetatable`), the stack VM's own part is 11,100 and the register VM's 6,100. About 3,800 of the shared part are allocation, clearing memory, hashing and
 `setmetatable`.
 
-Open: whether each collection marks more or there are more of them. `src/DevTools/Research/VmLoops/vectors.lua` holds this program alone, so that the code of
-the other 145 functions is not there to be marked. **The Mono and .NET collectors do not show this effect**, so every step above needs one run as IL2CPP
-code, with the collections counted, before it is called faster on phones.
+The lead then ran the program with and without the other loops of `ops.lua` loaded, as IL2CPP code (counts inside the instruction loop, in millions; as
+reported, the raw files were not seen here):
+
+| | `ops.lua`, stack | registers | `vectors.lua`, stack | registers |
+|---|---:|---:|---:|---:|
+| All instructions | 554.7 | 485.0 (0.87) | 555.1 | 456.3 (0.82) |
+| Marking | 53.0 | 81.8 | 48.8 | 53.5 |
+| Collections | 23 | 30 | 44 | 47 |
+| Marking per collection | 2.30 | 2.73 (+18%) | 1.11 | 1.14 (+3%) |
+
+So **the loaded code is the cause**. With all loops loaded each collection marks 18% more, which is the size of the register code beside the stack code, and there
+are 30% more collections. With this program alone both nearly go. What registers keep alive is worth 3% at most here. Why there are more collections
+at the larger heap was not looked into; it is the collector's own timing.
+
+Two rules follow. Arrays whose elements hold no reference are not scanned (the lead's reading of il2cpp), so instructions stay structs of numbers. And each object that
+hangs on an instruction costs at every collection of the whole game, also while no Lua runs. That is the case for B under the registers. **The Mono and .NET
+collectors do not show this effect** in the times above, so every step needs one run as IL2CPP code, with the collections counted, before it is called faster on phones.
 
 One gain is known for programs of this kind: a constructor such as `{x = 1, y = 2}` hashes the text of each field name every time, 473 of the
 instructions above, four hashes per operation [S]. The batch branch has ended that for the stack VM (`InitFieldF` adds the field through its inline cache,

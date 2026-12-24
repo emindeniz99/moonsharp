@@ -56,6 +56,7 @@ unit55() { (unit 5.5); }
 unit52() { (unit 5.2); }
 
 corpus() { timeout 300 dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll test src/Hosting/fixtures; }
+loops() { dotnet run -c Release -v quiet --project $runners/LibraryLoops; }
 api() { dotnet run -c Release -v quiet --project $runners/ApiCheck; }
 as_unity() { dotnet build -c Release -clp:ErrorsOnly $runners/UnityTestSources && dotnet run -c Release --project $runners/Il2cppInstructions; }
 soak() { dotnet build -c Release -nologo -v quiet src/DevTools/Soak && timeout 300 dotnet src/DevTools/Soak/bin/Release/net10.0/Soak.dll 100000 5000; }
@@ -79,6 +80,7 @@ report unit55 "unit suite as Lua 5.5"
 report unit52 "unit suite as Lua 5.2"
 
 check corpus "conformance corpus"
+check loops "loops of the library that ask no limit"
 check api "public API against its lists"
 check definitions "LuaCATS definitions of the sample hosts"
 check as_unity "compiled as Unity compiles it, and no IL that il2cpp cannot convert"

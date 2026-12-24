@@ -285,6 +285,10 @@ jobs:
       - name: Public API against its lists
         run: dotnet run --project src/TestRunners/ApiCheck -c Release -v quiet
 
+      # A loop or a buffer whose size a script chooses must ask the limits (src/TestRunners/LibraryLoops/reasons.txt).
+      - name: Loops of the standard library ask the limits
+        run: dotnet run --project src/TestRunners/LibraryLoops -c Release -v quiet
+
       - name: Source generator and library in different versions
         run: dotnet run --project src/TestRunners/GeneratorCheck -c Release -v quiet
 

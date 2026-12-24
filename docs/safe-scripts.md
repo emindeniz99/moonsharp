@@ -69,6 +69,9 @@ The JSON hosts (command line worker, browser, Java) take `timeLimitMs`, `instruc
 create a context ([hosting.md](hosting.md#limits)). They have `load`, refuse dumps in it and from the host (unless the context was created with `allowBytecode`), and read modules only
 from the host.
 
+The [library's loops](../src/TestRunners/LibraryLoops/Program.cs) are read by a test: one whose length a script chooses reports its work to the
+time limit, or stands on [a list](../src/TestRunners/LibraryLoops/reasons.txt) with the reason why no script can make it long. The same holds for buffers.
+
 ## Attacks
 
 "Time" is `TimeLimitMs`, "memory" is `MemoryLimit`; `CreateSandboxed` sets both. The host sees one of three things:
@@ -95,6 +98,7 @@ without memory: a script that keeps its table or string in a global (set the glo
 | Source nested 100,000 levels deep | nothing to set | syntax error "chunk has too many syntax levels" | `Hostile_DeepNesting` |
 | JSON or tables nested deep, for `json.parse` and `json.serialize` | nothing to set: 200 levels | error "json nesting exceeds 200 levels" | `Hostile_DeepNesting` |
 | Pattern that backtracks for years | time; an instruction limit does not stop it | stopped | `Hostile_PatternBacktracking` |
+| A long text, name or path list for a library function, so that one call works or grows without end | time, memory | stopped, or error "not enough memory" | `Limits_AFunctionAsksForMemoryBeforeItTakesIt` and the rest of `LibraryLimitTests` |
 | Coroutines without end, kept | memory | error "not enough memory" | `Hostile_CoroutineFlood` |
 | Coroutines without end, dropped | time | stopped | `Hostile_CoroutineFlood` |
 | Coroutine that starts a coroutine, and so on | nothing to set: 200 levels | error "C stack overflow" | `Hostile_CoroutineFlood` |
@@ -139,7 +143,7 @@ run the same files.
 - **Text in errors.** A script chooses its messages, chunk names and function names, and how long they are. An
   exception can hold 40,000 stack frames. Cut them before you log them.
 - **Load on the machine.** A script may use its whole time limit in every call. Limit how often it is called.
-- **The `debug` module and dumps.** Do not give either to a script that you do not trust.
+- **The `debug` module, `io` and dumps.** Do not give any of them to a script that you do not trust. Reading a file asks no limit.
 - **Small thread stacks under IL2CPP.** 200 levels of C# calls need up to 601 KB on Linux x64
   ([measured](research/2026-12-23-il2cpp-without-unity.md#native-stack)). On a smaller stack the player ends.
 

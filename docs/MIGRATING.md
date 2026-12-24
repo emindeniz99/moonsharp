@@ -3255,8 +3255,8 @@ such as Unity's `Vector3.normalized`. A write-only property or an indexer gave a
 | `f:read` after `f:write` | the text that was there before | what follows the written text |
 | Two handles that append to one file | the second wrote over the text of the first | both at the end |
 | `io.tmpfile()` | could not be read | opened with `"w+"` |
-| `f:flush`, `f:seek`, `f:setvbuf` or `f:read` when the device fails, a full disk for example | the exception went through `pcall` to the host | nil, the message, 5; `f:lines()` raises it |
-| `f:close()` of a file whose last text does not fit | nil and a message; the file stayed open | nil, the message, 5; the file is closed |
+| `f:flush`, `f:seek`, `f:setvbuf` or `f:read` when the device fails, a full disk for example | the exception went through `pcall` to the host | nil, the message and C's error number: `nil, "No space left on device", 28`; `f:lines()` raises it |
+| `f:close()` of a file whose last text does not fit | nil and a message; the file stayed open | nil, the message and the number; the file is closed |
 | `f:lines()` of a file opened with `"w"` | an empty loop | error "Bad file descriptor" |
 
 In text mode `"\r\n"` still reads as a line end on every platform. Lua does that on Windows only.

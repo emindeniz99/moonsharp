@@ -846,5 +846,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				fail(function() io.open(path, 'rbb') end)
 				fail(function() io.open(path, 'rb+') end)");
 		}
+
+		[Test]
+		public void AFullDisk_HasTheMessageAndNumberOfC()
+		{
+			if (!File.Exists("/dev/full"))
+				Assert.Ignore("no /dev/full here");
+
+			CheckLua("nil No space left on device 28|nil No space left on device 28|nil No space left on device 28|nil No space left on device 28|" +
+				"No space left on device|nil No space left on device 28", @"
+				local function on(mode) local f = io.open('/dev/full', mode) f:write('x') return f end
+				put(on('w'):flush())
+				put(on('w'):setvbuf('no'))
+				put(on('r+'):read(1))
+				put(io.open('/dev/full', 'w'):write(('x'):rep(100000)))
+				fail(function() for c in on('r+'):lines(1) do end end)
+				put(on('w'):close())");
+		}
 	}
 }

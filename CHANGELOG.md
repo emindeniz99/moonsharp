@@ -219,6 +219,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `ArgumentException`.
 - Generic extension methods on arrays, or with constraints the type does not meet, are skipped
   instead of throwing for every userdata that is asked for their name.
+- `SetClrToScriptCustomConversion<T>(null)` removes the converter, as documented.
 
 ### Removed
 

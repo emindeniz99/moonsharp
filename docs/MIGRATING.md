@@ -2658,3 +2658,8 @@ After registering a class with a method like `First<T>(this T[] array)` or `Has<
 name on any userdata threw `InvalidOperationException`. A method whose constraints the type does not meet (`where T
 : struct` for a `List<string>`) threw `ArgumentException`. All of them are skipped now, and the script gets the usual
 error for a name the type does not have.
+
+## A custom converter set to null is removed
+
+`SetClrToScriptCustomConversion<T>(null)`, and the obsolete overloads without a `Script`, stored a converter that
+threw `NullReferenceException` when it was used. They remove the converter, as documented.

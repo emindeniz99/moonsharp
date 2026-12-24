@@ -491,6 +491,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				}
 			}
 		}
+
+		[Test]
+		public void InteropModes_AConverterSetToNullIsRemoved()
+		{
+			var converters = Script.GlobalOptions.CustomConverters;
+
+			try
+			{
+				converters.SetClrToScriptCustomConversion<Version>((s, v) => DynValue.NewString("converted"));
+				Assert.AreEqual("converted", DynValue.FromObject(new Script(), new Version(1, 2)).String);
+				converters.SetClrToScriptCustomConversion<Version>((Func<Script, Version, DynValue>)null);
+				Assert.IsNull(converters.GetClrToScriptCustomConversion(typeof(Version)));
+			}
+			finally
+			{
+				converters.Clear();
+			}
+		}
 	}
 
 	public static class InteropModesOverloadsExtensions

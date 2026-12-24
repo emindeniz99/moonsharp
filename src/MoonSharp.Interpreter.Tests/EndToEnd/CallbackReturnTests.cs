@@ -50,5 +50,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("5 nil 1", Run(s, "local a, b = thenOne() return a, b, select('#', thenOne())"));
 			Assert.AreEqual("4 5", Run(s, "return pcall(twice)").Substring(5));
 		}
+
+		[Test]
+		public void AResultSurvivesACallIntoLua()
+		{
+			Script s = new Script(CoreModules.Preset_Default);
+			DynValue rep = s.DoString("return function(n) return ('x'):rep(n), #('y'):rep(n) end");
+			DynValue upper = s.DoString("return function(t) return t:upper() end");
+			s.Globals["text"] = DynValue.NewCallback((ctx, args) => { DynValue r = ctx.Return("seven"); s.Call(rep, 3); return r; });
+			s.Globals["number"] = DynValue.NewCallback((ctx, args) => { DynValue r = ctx.Return(7.0); s.Call(rep, 3); return r; });
+			s.Globals["several"] = DynValue.NewCallback((ctx, args) => { DynValue r = ctx.Return(1, "two", 3); s.Call(rep, 3); return r; });
+			s.Globals["nested"] = DynValue.NewCallback((ctx, args) => { DynValue r = ctx.Return("outer"); s.Call(upper, s.Call(s.Globals.Get("text"))); return r; });
+			s.Globals["closure"] = DynValue.NewCallback((ctx, args) => { DynValue r = ctx.Return("typed"); upper.Function.Call("a"); rep.Function.Call(2.0); return r; });
+			s.Globals["failed"] = DynValue.NewCallback((ctx, args) =>
+			{
+				DynValue r = ctx.Return("kept");
+				Assert.Throws<ScriptRuntimeException>(() => s.Call(s.DoString("return function() error(('x'):rep(3)) end")));
+				return r;
+			});
+
+			Assert.AreEqual("seven", Run(s, "return text()"));
+			Assert.AreEqual("7", Run(s, "return number()"));
+			Assert.AreEqual("1 two 3", Run(s, "return several()"));
+			Assert.AreEqual("outer", Run(s, "return nested()"));
+			Assert.AreEqual("typed", Run(s, "return closure()"));
+			Assert.AreEqual("kept", Run(s, "return failed()"));
+			Assert.AreEqual("seven7", Run(s, "return text() .. number()"));
+		}
 	}
 }

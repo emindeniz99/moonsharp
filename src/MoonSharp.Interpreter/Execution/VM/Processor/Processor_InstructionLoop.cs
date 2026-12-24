@@ -557,7 +557,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							// Its two loads cannot fail: the value that belongs to another script fails at TblInitN.
 							errorPtr = instructionPtr + 2;
-							InitCache(i.NumVal2, m_RootChunk.Constants[i.Ref].Object).Add((Table)stack.Peek().Object,
+							object key = m_RootChunk.Constants[i.Ref].Object;
+							FieldCache cache = InitCache(i.NumVal2, key);
+
+							// The cache is the one of the TblInitN, which code of a dump can reach with another key.
+							if (!cache.IsFor(key))
+								goto unfused;
+
+							cache.Add((Table)stack.Peek().Object,
 								i.NumVal3 == InstructionFusion.ValueConst ? m_RootChunk.Constants[i.Target] : stack.Items[basePointer + i.Target]);
 							instructionPtr = i.Next;
 						}
@@ -1457,6 +1464,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Counts <paramref name="steps"/> steps of the compiler as instructions, inside a call from the host.
 		/// </summary>
+		/// <summary>
+		/// <see cref="LibraryWork"/> for the check of a dump that a running script loads.
+		/// </summary>
+		internal void CheckWork(int units)
+		{
+			if (m_Debug.EntryDepth > 0)
+				LibraryWork(units);
+		}
+
 		internal void CountLoadWork(int steps)
 		{
 			if (m_Debug.EntryDepth > 0)
@@ -1803,7 +1819,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					LibraryWork(steps);
 
 				if (next.Type == DataType.Nil)
-					return i.Target;
+					return EndOfIteration(ref i, basePointer, ref key);
 
 				if (m_Lua55)
 					Table.ToIntegerKey(ref next);
@@ -1823,7 +1839,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				value = table.RawGetValue(index);
 
 				if (value.Type == DataType.Nil)
-					return i.Target;
+					return EndOfIteration(ref i, basePointer, ref key);
 
 				key.SetNumber(index);
 				items[basePointer + i.NumVal2].SetNumber(index);
@@ -1842,7 +1858,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (table.MetaTable != null)
 						return -1;
 
-					return i.Target;
+					return EndOfIteration(ref i, basePointer, ref key);
 				}
 
 				key.SetInteger(index);
@@ -1856,7 +1872,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return -1;
 
 				if (next.Type == DataType.Nil)
-					return i.Target;
+					return EndOfIteration(ref i, basePointer, ref key);
 
 				key.Set(ref next);
 				items[basePointer + i.NumVal2].Set(ref next);
@@ -1866,6 +1882,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 				items[basePointer + i.NumVal3].Set(ref value);
 
 			return i.Next;
+		}
+
+		/// <summary>
+		/// The last step of <see cref="FusedIteratorStep"/>: the variables and the control variable are nil, as the
+		/// instructions it stands for leave them. Code of the compiler clears them right after; a dump can jump elsewhere.
+		/// </summary>
+		private int EndOfIteration(ref CodeInstruction i, int basePointer, ref LuaValue key)
+		{
+			LuaValue[] items = m_ValueStack.Items;
+			key = LuaValue.Nil;
+			items[basePointer + i.NumVal2] = LuaValue.Nil;
+
+			if (i.NumVal3 >= 0)
+				items[basePointer + i.NumVal3] = LuaValue.Nil;
+
+			return i.Target;
 		}
 
 		// instructionPtr: the address after the instruction.
@@ -2924,6 +2956,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			catch (ScriptRuntimeException ex)
 			{
 				error = ex;
+				CoreLib.ErrorHandlingModule.NameTheLibrary(m_Script, callback, ex);
 			}
 			catch (SyntaxErrorException ex)
 			{

@@ -156,6 +156,8 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
 
 ### Changed
 
+- Two errors that a beginner meets first say what to do: a type with `[MoonSharpUserData]` that is not registered names
+  `GeneratedUserData.RegisterAll()`, and a fraction for an integer of C# names the number, `//` and `math.floor`.
 - C# events hold each Lua function as a delegate of its own, as with `+=` in C#: raising `Action<string>` makes no garbage (it was 104 bytes) and
   takes 62 ns instead of 106, an `EventHandler` half of its 224 bytes. When a function was added twice, `remove` takes the last one.
 - `BinaryChunks.Refused` refuses bytecode in the host's own `DoFile`, `LoadFile`, `RequireModule` and `LoadStream` too, not only in
@@ -284,6 +286,8 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
 
 ### Fixed
 
+- `pcall(string.rep)` names the library in a wrong argument, as Lua does: "bad argument #1 to 'string.rep'", not `'rep'`. The same for
+  `xpcall` and for every function of a library table.
 - `json.serialize` of a large table lets the interrupt handler run between values, so a time limit stops it. 200,000 fractions took 0.15 s in
   one piece.
 - Scripts can handle events with numbers, enums and structs, such as `event Action<int> ScoreChanged`: `game.ScoreChanged.add(f)`. They were
@@ -306,6 +310,8 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
 - Three things on IL2CPP, for types without generated bindings ([docs/MIGRATING.md](docs/MIGRATING.md)). A Lua function passed as `Action<int>` on Unity
   2021.3 is refused at once with the fix in the message, not when the game calls it. A left out `Fruit? f = Fruit.Plum` was a random
   number before Unity 6 and is an error now. A generic extension method that does not fit the type is not offered.
+- With a memory limit, `pcall` of an iterator of `string.gmatch` kept its text after the call, one in each coroutine, and nothing
+  counted it: 100 coroutines held 600 MB under a limit of 42 MB.
 - More holes in the limits, found by random programs under random limits
   ([docs/MIGRATING.md](docs/MIGRATING.md)). The memory limit counts strings from C#
   properties and in tables that C# fills (600 MB went under a limit of 8 MB), the
@@ -664,6 +670,11 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
   not have written it is refused with "bad binary format (...)"; before, it could fail with any .NET
   exception, end the process or write into its caller's locals. Dumps that `Script.Dump` wrote load
   as before, about a tenth slower ([docs/safe-scripts.md](docs/safe-scripts.md), "Dumps are checked").
+- A dump with Luau's instructions loads only where `LuauFeatures` is set, as its source does. A
+  string or a file is one dump and nothing after it, and a text that starts with
+  `MoonSharp_dump_b64::` is a dump or an error, never source. What the check of a dump needs counts
+  against `MemoryLimit`, and `InterruptHandler` can stop it in a script's `load`
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 
 ### Removed
 

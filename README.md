@@ -30,7 +30,7 @@ Two packages, for Unity 2021.3 and later: `org.moonsharp.moonsharp` (the interpr
 `.lua` importer) and the optional `org.moonsharp.debugger.vscode` ([docs/debugging.md](docs/debugging.md)).
 
 The steps below were checked with the compiler, the assemblies and the linker of Unity 2021.3 and 6000.0, not in an editor
-([what an editor has to show](docs/unity-checklist.md)). For Unity 7 see [docs/unity7.md](docs/unity7.md).
+([what an editor has to show](src/Unity/PhoneTest/PHONE.md#in-the-editor)). For Unity 7 see [docs/unity7.md](docs/unity7.md).
 
 Unity cannot install this fork from a git URL yet, and [upstream's](docs/upstream.md) packages do not have its changes. Copy the
 package into your project instead.
@@ -116,9 +116,8 @@ Press Play. The Console shows `gold: 5`.
 
 - **"The name 'Generated' does not exist in the namespace 'MoonSharp'"**: no type has `[MoonSharpUserData]` yet, or the
   type is in another assembly definition than this code.
-- **"cannot convert clr type Player: it is not registered"**: `RegisterAll()` did not run before, or the type has no
-  `[MoonSharpUserData]`.
-- **"number has no integer representation"**: `player.Gold` is an `int`, and `player.Gold / 2` can be 2.5. Write `player.Gold // 2`.
+- **"number 2.5 has no integer representation"**: `player.Gold` is an `int`, and `/` gives a fraction for every odd number. Write
+  `player.Gold // 2`.
 - **Types of Unity** go into a list, in any file of yours: `[assembly: MoonSharpUserDataTypes(typeof(GameObject),
   typeof(Transform), typeof(Vector3))]`. A script then reaches all their public members. Warning MSUD003 names the few that
   stay slower; the script can use them.

@@ -692,9 +692,11 @@ return y;
 					}
 				}
 
-				// Source is source under every value, also when it is what the base64 text holds.
+				// Source is source under every value. A text that starts as a dump is one, whatever its base64 holds:
+				// source in that wrapping is no dump, and no text either.
 				Assert.AreEqual(8, s.DoString("return 8").Number);
-				Assert.AreEqual(9, s.DoString("MoonSharp_dump_b64::" + Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes("return 9"))).Number);
+				var wrapped = Assert.Throws<SyntaxErrorException>(() => s.DoString("MoonSharp_dump_b64::" + Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes("return 9"))));
+				StringAssert.Contains(option == BinaryChunks.Allowed ? "bad binary format (Not a MoonSharp chunk)" : Refused, wrapped.Message);
 			}
 		}
 

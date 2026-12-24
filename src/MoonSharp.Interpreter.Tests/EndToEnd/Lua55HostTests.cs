@@ -244,7 +244,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				@"return utf8.codepoint(utf8.charpattern, 1, -1, true)",
 				@"91 94 56320 45 57343 93 91 56320 45 57343 93 42",
 				@"return utf8.char(0xe9) == ""\u{e9}"", utf8.char(0xe9) == ""é"", #utf8.char(0x1F600), utf8.char(0x1F600) == ""\u{1F600}"", pcall(utf8.char, 0x110000)",
-				@"true true 2 true false bad argument #1 to 'char' (value out of range)",
+				@"true true 2 true false bad argument #1 to 'utf8.char' (value out of range)",
 				@"return utf8.len(""h\u{e4}l\u{20AC}""), utf8.len(utf8.char(0xD800)), utf8.len(""h\u{e4}l"", -1), utf8.len(""\u{1F600}x"", 2)",
 				@"4 nil 1 nil 2",
 				@"return utf8.codepoint(""h\u{e4}l\u{20AC}\u{1F600}"", 1, -1)",
@@ -1126,9 +1126,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				byte[] dump = DumpOf(script, code, locations);
 				Assert.AreEqual(new byte[] { 0x7F, 0x70, 1, (byte)((locations ? 7 : 6) | (script.Options.RegisterVm ? 8 : 0)) }, new byte[] { dump[8], dump[9], dump[10], dump[11] });
 
-				// A Lua 5.5 script without the option runs it; a Lua 5.2 script refuses it.
-				Script plain = Lua55();
-				Assert.AreEqual(r.Tuple[0].String, plain.Call(plain.LoadStream(new System.IO.MemoryStream(dump))).Tuple[0].String);
+				// A Lua 5.5 script with the option runs it. One without it refuses the dump as it refuses the source,
+				// and so does a Lua 5.2 script.
+				Script other = Lua55();
+				Assert.Throws<SyntaxErrorException>(() => other.LoadStream(new System.IO.MemoryStream(dump)));
+				other.Options.LuauFeatures = LuauFeatures.All;
+				Assert.AreEqual(r.Tuple[0].String, other.Call(other.LoadStream(new System.IO.MemoryStream(dump))).Tuple[0].String);
 				Assert.Throws<SyntaxErrorException>(() => Lua52().LoadStream(new System.IO.MemoryStream(dump)));
 			}
 		}

@@ -63,6 +63,7 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | `string.pack("j", 1)` on a big-endian or 32-bit machine | the machine's order and sizes | always little-endian, with the sizes of a 64-bit C compiler |
 | `string.pack("!i16", 1)`, `"!"` without a number | the alignment of the platform's C compiler, 8 or 16 | 16 on every platform, as on Linux x64, macOS and Android ARM64 |
 | `("é"):upper()`, `%a`, `%l`, `%u`, `%s`, `%p`, `%c` with a char above 127 | what the C locale says, nothing in the "C" locale | only the letters and classes of ASCII, as in the "C" locale |
+| `for i = 0/0, 5 do`, `for i = 1.5, 0/0 do`: a NaN as the start or the limit of a loop over floats; `for i = 1, 0/0, -1 do` | the body runs once; the last one counts down without end | the body does not run |
 | `tostring(-(0/0))`, `string.format("%f", 0/0)` | `-nan` or `nan`, as the processor made it | `nan` on .NET, the sign as the runtime gives it elsewhere |
 | `-0.0 - 0`, as text | `-0.0` | `0.0` where the compiler folds the subtraction |
 | `#t` of a table with holes | one border, by the layout of the table in C | another border, by the layout here; both are allowed |
@@ -167,7 +168,7 @@ Not supported:
 from left to right and Luau reads locals last. `x += f()` follows Luau.
 
 A dump of a script (`Script.Dump`, `string.dump`) that uses `//`, `{}` in a string or, with `GeneralizedIteration`, any
-`for ... in` loop says so in a flag of its header. The option is not needed to load it. LuaCATS
+`for ... in` loop says so in a flag of its header, and loads only in a script that has the option set, as its source does. LuaCATS
 annotations are comments and can stand beside types, but lua-language-server, which checks them, does not read this syntax; for the editor see [debugging.md](debugging.md#scripts-with-luaus-syntax).
 
 9,000 random programs with this syntax print the same here and in `luau`, from source, from a dump and with a debugger.

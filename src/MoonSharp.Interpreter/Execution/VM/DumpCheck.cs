@@ -17,8 +17,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 	/// - What the loop or the fusion pass knows by a name or by the instruction beside it is where the compiler
 	///   puts it: '...', the call of an iterator, TOBOOL after a comparison, TOCLOSE before ITERPREP.
 	///
+	/// - A function that makes a value wait to be closed closes it on every way to a return.
+	///
 	/// One pass over each function in the order of the addresses, and one more from each jump that goes back to
-	/// code no way had reached: linear in the size of the dump.
+	/// code no way had reached: linear in the size of the dump. What the check needs is counted against the memory
+	/// limit, bounded by a multiple of the number of instructions, and the interrupt handler is asked while it runs.
 	/// </summary>
 	internal sealed class DumpCheck
 	{
@@ -28,13 +31,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const byte VarArgs = 2;  // '...', which names a part of the value stack
 		const byte Tbl = 3;      // a table that a constructor made
 		const byte LeFlag = 4;   // what LessEq leaves for CNot
-		const int Kinds = 5;
+		const byte Hidden = 5;   // the iterator that IterPrepLuau makes for a table, a function no script can name: only the loop calls it
+		const int Kinds = 6;
+
+		// What one shape of the stack takes in the four arrays below.
+		const int ShapeBytes = 4 + 4 + 1 + 4 * Kinds;
+
+		const int FunctionBytes = 28;
+
+		// The interrupt handler is asked once for this many instructions.
+		const int WorkUnit = 4096;
 
 		struct Function
 		{
 			public int Start, End, Parent, Upvalues, Locals, VarArgs;
+			public bool Closes; // has a ToClose
 		}
 
+		readonly Processor m_Processor;
 		readonly ByteCode m_ByteCode;
 		readonly CodeInstruction[] m_Code;
 		readonly int m_First, m_Last;
@@ -51,6 +65,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		byte[] m_Kind = new byte[64];
 		int[] m_Child = new int[64 * Kinds];
 		int m_Shapes = 1;
+		readonly long m_MaxShapes;
+
+		// Per instruction of a function that has a ToClose: the lowest key that may wait to be closed before it,
+		// plus one; 0 when nothing waits.
+		int[] m_Open;
+		int m_OpenNow;
 
 		// Where the pass in the order of the addresses is; behind the last address in the passes after it.
 		int m_Cursor;
@@ -58,13 +78,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Walks down the stack are counted: a dump that makes them long is refused, not waited for.
 		long m_Work;
 
-		internal static void Check(ByteCode byteCode, int first, int length, bool hasUpvalues, bool lua55, bool luau)
+		internal static void Check(Processor processor, ByteCode byteCode, int first, int length, bool hasUpvalues, bool lua55, bool luau)
 		{
-			new DumpCheck(byteCode, first, length, lua55, luau).Run(hasUpvalues);
+			new DumpCheck(processor, byteCode, first, length, lua55, luau).Run(hasUpvalues);
 		}
 
-		DumpCheck(ByteCode byteCode, int first, int length, bool lua55, bool luau)
+		DumpCheck(Processor processor, ByteCode byteCode, int first, int length, bool lua55, bool luau)
 		{
+			// The three arrays of the check, and the first shapes.
+			byteCode.Script.ChargeLoad(9L * (length + 1) + 64 * ShapeBytes + 16 * FunctionBytes);
+
+			m_Processor = processor;
 			m_ByteCode = byteCode;
 			m_Code = byteCode.Code;
 			m_First = first;
@@ -75,6 +99,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_State = new int[length + 1];
 			m_Done = new bool[length + 1];
 			m_Work = 64L * length + 4096;
+
+			// Code of the compiler needs fewer shapes than it has instructions (MaxShapes in the research tool).
+			m_MaxShapes = 4L * length + 1024;
 		}
 
 		static Exception Bad(int address, string message)
@@ -104,6 +131,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				CheckOperands(f);
 				CheckFlow(f);
+			}
+		}
+
+		// Counts the instructions that were looked at, so that a time limit of the host stops a long check too.
+		int m_Looked;
+
+		void Looked()
+		{
+			if (++m_Looked == WorkUnit)
+			{
+				m_Looked = 0;
+				m_Processor.CheckWork(WorkUnit);
 			}
 		}
 
@@ -138,7 +177,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 						throw Bad(p - m_First, "META: a value");
 
 					if (m_FunctionCount == m_Functions.Length)
+					{
+						m_ByteCode.Script.ChargeLoad((long)m_FunctionCount * FunctionBytes);
 						Array.Resize(ref m_Functions, m_FunctionCount * 2);
+					}
 
 					m_Functions[m_FunctionCount] = new Function { Start = p, End = (int)end, Parent = current, Upvalues = -1, VarArgs = -1 };
 					current = m_FunctionCount++;
@@ -185,8 +227,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			fn.Locals = begin.NumVal;
 
-			foreach (SymbolRef name in names)
-				if (name == null || name.i_Type != SymbolRefType.Local)
+			// A debugger reads a local through its name.
+			for (int k = 0; k < names.Length; k++)
+				if (names[k] == null || names[k].i_Type != SymbolRefType.Local || names[k].i_Index != k)
 					throw Bad(start + 1, "a name that is no local", OpCode.BeginFn);
 
 			// Args is where the compiler puts it: first, or after the three instructions that store _ENV. It runs
@@ -203,6 +246,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				SymbolRef[] parameters = m_ByteCode.SymbolLists[m_Code[args].Ref];
 
+				// A function without parameters has no Args.
+				if (parameters.Length == 0)
+					throw Bad(args, "no parameter", OpCode.Args);
+
 				for (int k = 0; k < parameters.Length; k++)
 				{
 					SymbolRef s = parameters[k];
@@ -214,7 +261,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				// Only the last parameter takes the arguments that are left. A '...' before it (Lua 5.2 here lets
 				// parameters follow it) is a parameter like any other.
-				if (parameters.Length > 0 && parameters[parameters.Length - 1].i_VarArgs)
+				if (parameters[parameters.Length - 1].i_VarArgs)
 					fn.VarArgs = parameters[parameters.Length - 1].i_Index;
 
 				// A parameter in the slot of '...' would be read as '...'.
@@ -233,6 +280,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				ref CodeInstruction i = ref m_Code[p];
 				OpCode op = i.OpCode;
+				Looked();
 
 				switch (op)
 				{
@@ -324,6 +372,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Ret:
 						if (i.NumVal != 0 && i.NumVal != 1)
 							throw Bad(p, "more than one value", op);
+
+						// A call that returns to a Ret hands its results on to the caller of this function, whatever
+						// the Ret says; the compiler puts a Pop between a call and a return of nothing.
+						if (i.NumVal == 0 && IsCall(Op(ref fn, p - 1)))
+							throw Bad(p, "returns nothing after a call", op);
 						break;
 					case OpCode.MkTuple:
 						// The compiler makes a list of two expressions or more. The return of a list (RETURNMANYF) takes
@@ -375,8 +428,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 							throw Bad(p, "without TOCLOSE", op);
 						break;
 					case OpCode.ToClose:
-						if (i.NumVal < 0 || i.NumVal2 < -2 || i.NumVal2 >= fn.Locals || (i.NumVal2 >= 0 && i.NumVal2 == fn.VarArgs))
+						// The key is twice a slot, or one more.
+						if (i.NumVal < 0 || i.NumVal > 2L * fn.Locals + 1 || i.NumVal2 < -2 || i.NumVal2 >= fn.Locals || (i.NumVal2 >= 0 && i.NumVal2 == fn.VarArgs))
 							throw Bad(p, "not a local of the function", op);
+
+						fn.Closes = true;
 
 						if (!m_Lua55)
 							throw Bad(p, "not an instruction of this format", op);
@@ -465,6 +521,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
+		void Opens(int key)
+		{
+			m_OpenNow = m_OpenNow == 0 ? key + 1 : Math.Min(m_OpenNow, key + 1);
+		}
+
+		static bool IsCall(OpCode op)
+		{
+			return op == OpCode.Call || op == OpCode.ThisCall || op == OpCode.IterCall;
+		}
+
 		// The instruction at p when it is one of the function's own, behind BeginFn.
 		OpCode Op(ref Function fn, int p)
 		{
@@ -549,8 +615,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (child != 0)
 				return child;
 
+			if (m_Shapes >= m_MaxShapes)
+				throw Bad(m_Cursor == int.MaxValue ? 0 : m_Cursor - m_First, "the dump takes too much to check");
+
 			if (m_Shapes == m_Parent.Length)
 			{
+				m_ByteCode.Script.ChargeLoad((long)m_Shapes * ShapeBytes);
 				Array.Resize(ref m_Parent, m_Shapes * 2);
 				Array.Resize(ref m_Depth, m_Shapes * 2);
 				Array.Resize(ref m_Kind, m_Shapes * 2);
@@ -564,8 +634,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return m_Shapes++;
 		}
 
-		// The shape below the n topmost values.
-		int Below(int shape, int n, int p)
+		// The shape below the n topmost values, which the instruction takes. Only the loop takes its hidden iterator.
+		int Below(int shape, int n, int p, bool takesHidden = false)
 		{
 			if (n < 0 || n > m_Depth[shape])
 				throw Bad(p, "takes more values than the stack has", m_Code[p].OpCode);
@@ -574,9 +644,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw Bad(p - m_First, "the dump takes too long to check");
 
 			while (n-- > 0)
+			{
+				if (m_Kind[shape] == Hidden && !takesHidden)
+					throw Bad(p, "takes the iterator of a loop", m_Code[p].OpCode);
+
 				shape = m_Parent[shape];
+			}
 
 			return shape;
+		}
+
+		// The same for a look at what is below: nothing is taken.
+		int Under(int shape, int n, int p)
+		{
+			return Below(shape, n, p, true);
 		}
 
 		// The kind of the value n places below the top.
@@ -585,7 +666,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (n < 0 || n >= m_Depth[shape])
 				throw Bad(p, "takes more values than the stack has", m_Code[p].OpCode);
 
-			return m_Kind[Below(shape, n, p)];
+			return m_Kind[Under(shape, n, p)];
+		}
+
+		// The same for a value that the instruction copies to where a script can read it.
+		void RequireOpen(int shape, int n, int p)
+		{
+			if (KindAt(shape, n, p) == Hidden)
+				throw Bad(p, "takes the iterator of a loop", m_Code[p].OpCode);
 		}
 
 		int RequireDepth(int shape, int n, int p)
@@ -630,7 +718,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (kx == ky)
 					kinds[k] = kx;
-				else if (kx == LeFlag || ky == LeFlag)
+				else if (kx == LeFlag || ky == LeFlag || kx == Hidden || ky == Hidden)
 					return -1;
 				else
 					kinds[k] = Any;
@@ -653,8 +741,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (target > fn.End || m_FunctionOf[target - m_First] != f)
 				throw Bad(from, "runs into another function", m_Code[from].OpCode);
 
+			// Args runs once, where the function starts.
+			if (m_Code[target].OpCode == OpCode.Args && from != target - 1)
+				throw Bad(from, "a jump to the start of the function", m_Code[from].OpCode);
+
 			int at = target - m_First;
 			int known = m_State[at] - 1;
+
+			// Of two ways, the one that has more waiting counts: a break arrives with what its block has not closed.
+			if (fn.Closes && m_OpenNow != 0 && (known < 0 || m_Open[at] == 0 || m_OpenNow < m_Open[at]))
+			{
+				m_Open[at] = m_OpenNow;
+
+				// Looked at already with less: once more from there.
+				if (m_Done[at])
+				{
+					m_Done[at] = false;
+					pending.Add(target);
+				}
+			}
 
 			if (known < 0)
 			{
@@ -681,6 +786,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int end = m_Functions[f].End;
 			List<int> pending = new List<int>();
 
+			if (m_Functions[f].Closes && m_Open == null)
+			{
+				m_ByteCode.Script.ChargeLoad(4L * m_State.Length);
+				m_Open = new int[m_State.Length];
+			}
+
 			// Meta and BeginFn: the locals are below the values this pass counts.
 			m_State[start + 2 - m_First] = 1;
 			Run(f, start + 2, end, pending, true);
@@ -695,8 +806,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// Whatever a way leads to has been looked at: the check itself, checked.
 			for (int p = start + 2; p <= end; p++)
-				if (m_State[p - m_First] != 0 && !m_Done[p - m_First] && m_FunctionOf[p - m_First] == f)
+			{
+				// The functions inside this one have their own turn: each instruction is looked at once here.
+				if (m_FunctionOf[p - m_First] != f)
+					p = InnerEnd(f, p);
+				else if (m_State[p - m_First] != 0 && !m_Done[p - m_First])
 					throw Bad(p - m_First, "an instruction that was not checked");
+			}
 		}
 
 		// From p on in the order of the addresses. The first pass goes on behind an instruction that ends a way, to
@@ -729,6 +845,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 
 				m_Done[at] = true;
+				Looked();
+
+				if (--m_Work < 0)
+					throw Bad(at, "the dump takes too long to check");
 
 				if (!Step(f, p, m_State[at] - 1, pending))
 					continue;
@@ -747,16 +867,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ref Function fn = ref m_Functions[f];
 			OpCode op = i.OpCode;
 
+			if (fn.Closes)
+				m_OpenNow = m_Open[p - m_First];
+
 			switch (op)
 			{
 				case OpCode.Nop:
 				case OpCode.Debug:
 				case OpCode.Clean:
-				case OpCode.Close:
 				case OpCode.Args:
 					break;
+				case OpCode.Close:
+					// It closes what this function has waiting from its key up: all of it when nothing lower waits.
+					if (m_OpenNow != 0 && i.NumVal < m_OpenNow)
+						m_OpenNow = 0;
+					break;
 				case OpCode.Pop:
-					s = Below(s, i.NumVal, p);
+					s = Below(s, i.NumVal, p, true);
 					break;
 				case OpCode.Copy:
 					s = Push(s, KindAt(s, i.NumVal, p));
@@ -783,7 +910,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.StoreLcl:
 				case OpCode.StoreUpv:
 					// The value stays; of several values it is the NumVal2-th.
-					KindAt(s, i.NumVal, p);
+					RequireOpen(s, i.NumVal, p);
 					break;
 				case OpCode.TblInitN:
 					s = Below(s, 2, p);
@@ -808,18 +935,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (i.NumVal >= m_Depth[s])
 							throw Bad(p, "takes more values than the stack has", op);
 
-						KindAt(s, i.NumVal + taken, p);
+						RequireOpen(s, i.NumVal + taken, p);
 						s = Below(s, taken, p);
 					}
 					break;
 				case OpCode.Call:
-				case OpCode.IterCall:
 				case OpCode.ThisCall:
 					// the arguments and the function
 					s = Push(Below(Below(s, i.NumVal, p), 1, p), Any);
 					break;
+				case OpCode.IterCall:
+					s = Push(Below(Below(s, i.NumVal, p), 1, p, true), Any);
+					break;
 				case OpCode.Ret:
 					RequireDepth(s, i.NumVal, p);
+
+					if (i.NumVal == 1)
+						RequireOpen(s, 0, p);
+
+					// A frame that ends takes nothing from the values that wait: its caller could not close its own.
+					if (fn.Closes && m_OpenNow != 0)
+						throw Bad(p, "a value still waits to be closed", op);
+
 					return false;
 				case OpCode.Jump:
 					Flow(f, p, i.NumVal, s, pending);
@@ -831,6 +968,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					break;
 				case OpCode.JtOrPop:
 				case OpCode.JfOrPop:
+					// The value stays where the jump goes: 'a or b' can be the result of the script.
+					RequireOpen(s, 0, p);
 					Flow(f, p, i.NumVal, s, pending);
 					s = Below(s, 1, p);
 					break;
@@ -899,7 +1038,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.IterPrep:
 				case OpCode.IterPrepLuau:
 					// one value that can stand for several, or three
-					s = Push(Push(Push(Below(s, i.NumVal, p), Any), Any), Any);
+					s = Push(Push(Push(Below(s, i.NumVal, p), op == OpCode.IterPrepLuau ? Hidden : Any), Any), Any);
+
+					// It makes what __iter gave wait under the key of the ToClose before it, also after a jump to it.
+					if (Op(ref fn, p - 1) == OpCode.ToClose)
+						Opens(m_Code[p - 1].NumVal);
 					break;
 				case OpCode.IterUpd:
 					// f, s, var and the new value of var
@@ -910,6 +1053,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						s = Below(s, 1, p);
 					else if (i.NumVal2 == -1)
 						RequireDepth(s, 1, p);
+
+					Opens(i.NumVal);
 					break;
 				case OpCode.VarArgTbl:
 					if (i.NumVal != 0)
@@ -961,7 +1106,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (deepest >= m_Depth[s])
 				throw Bad(p, "takes more values than the stack has", OpCode.Swap);
 
-			int below = Below(s, deepest + 1, p);
+			int below = Under(s, deepest + 1, p);
 			byte[] kinds = new byte[deepest + 1];
 			int x = s;
 

@@ -29,7 +29,7 @@ C# work, a download or a file, is another thing: [await.md](await.md).
 | `routines.start(f, owner)` | Starts `f(owner)` and runs it to its first wait. The owner may be nil. |
 | `wait(seconds)` | Ends this function's part of the frame. It goes on when the seconds have passed; without a number in the next frame. |
 | `wait_until(condition)` | The same, until `condition(owner)` returns true. The condition is asked once in each frame. |
-| `routines.stop(owner)` | Ends the functions of that owner where they wait. They never run again. |
+| `routines.stop(owner)` | Ends the functions of that owner where they wait. They never run again. Those without an owner end only with `routines.stop_all()`. |
 | `routines.update(dt)` | The game calls it once in each frame with the seconds since the last one. |
 
 `wait_for(begin)` waits for work that says when it is done, [below](#work-of-c). `routines.stop_all()` ends all of them, `routines.count()` says how many there are, and `routines.on_error` is called
@@ -150,7 +150,7 @@ and one started in each second that waits a second and ends.
 | Each coroutine resumed in each frame, `coroutine.create` for each start (`normal.lua`) | 57.9 bytes |
 | A coroutine says how long it waits, `coroutine.create` for each start (`careful.lua`) | 54.7 bytes |
 | `routines.lua` | 0 |
-| `routines.lua`, ten more functions in `wait_until`, the condition met twice a second | 0 |
+| `routines.lua`, ten more functions in `wait_until` and then `wait()`, the condition met twice a second | 0 |
 
 .NET 10 on linux-x64, 1,200 frames after 300 to warm up; `dotnet framegarbage.dll $d routines bytes`, as the
 [README](../src/DevTools/Research/FrameGarbage/README.md) of the tool has it. **Not measured as IL2CPP code or on a

@@ -561,6 +561,26 @@ write into the locals of its caller. What can be noticed:
 - Lua 5.5: a named vararg table (`...t`) whose `n` cannot be read is the
   error "vararg table has no proper 'n'" in every case; a dump could make it a
   `NullReferenceException`.
+- A dump with Luau's instructions (the flag in its header: `//`, `{}` in a
+  string, or any `for ... in` loop compiled with `GeneralizedIteration`) loads
+  only in a `Script` that has `LuauFeatures` set. Before, any `Script` loaded
+  it, also one that refuses the same source. Set the option where the dump is
+  loaded, or compile without it.
+- A string or a file is one dump: bytes after its end are "bad binary format
+  (Bytes after the end of the chunk)". Before, they were ignored. A stream that
+  the host passes to `LoadStream` is read up to the end of the dump and can
+  hold more behind it, as before.
+- A text that starts with `MoonSharp_dump_b64::` is a dump: under mode `t` (and
+  for `LoadString` and `DoString` where `BinaryChunks` is not `Allowed`) it is
+  "attempt to load a binary chunk", and when its base64 holds no dump it is
+  "bad binary format (Not a MoonSharp chunk)". Before, source text in that
+  wrapping was compiled as source.
+- What the check needs while it runs counts against `MemoryLimit` and is given
+  back when the load ends: about 13 bytes for an instruction, more for code
+  with deep expressions. A dump whose check needs more than a few times its
+  own length is refused ("the dump takes too much to check").
+- A script that loads a long dump with `load` can be stopped by
+  `InterruptHandler` during the check.
 
 ## `debug.getmetatable` returns nil for values without a metatable
 
@@ -4012,6 +4032,7 @@ code does.
 | Mistake | Before | Now |
 |---|---|---|
 | An object of a type that is not registered | cannot convert clr type Player | cannot convert clr type Player: it is not registered, call UserData.RegisterType for it first |
+| The same, when the type has `[MoonSharpUserData]` | the same | cannot convert clr type Player: it has [MoonSharpUserData] but is not registered, call MoonSharp.Generated.GeneratedUserData.RegisterAll() once at the start, or UserData.RegisterType for it |
 | `typeof(Player)` of such a type | cannot convert clr type System.RuntimeType | the same as for an object |
 | A C# function that returns a task | cannot convert clr type System.Runtime.CompilerServices.AsyncTaskMethodBuilder... | cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function, return the result instead of the task |
 | A missing argument | cannot convert a void to a clr type System.Int32 | cannot convert a void to a clr type System.Int32 (is an argument missing?) |
@@ -4534,7 +4555,7 @@ In a Lua 5.5 script:
 | an integer, for `object`, or `value.ToObject()` | a `long` |
 | an integer, for `string` or `decimal` | all its digits |
 | a float with the value of an integer (`3.0`), for an integral type | that number |
-| a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' (number has no integer representation)` |
+| a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' (number 2.5 has no integer representation: use // or math.floor)` |
 | any number, for `double` or `float` | the nearest one |
 
 - **Overloads.** An integer takes the smallest integral type that holds it, and `double`, `decimal`, `float` and `object`, in this order, only
@@ -4938,3 +4959,14 @@ generated again.
 **A cancellation token beside `script.Globals["main"]`.** `script.CallAsync(script.Globals["main"], token)` gave the token to the Lua function
 as an argument, which was the error "cannot convert clr type System.Threading.CancellationToken", because the indexer returns an `object`. There is
 an overload for it now, and one for `coroutine.ResumeAsync(token, 1, "a")` with arguments that are not `DynValue`s.
+
+## `pcall` of a library function names its library in a wrong argument
+
+**Before:** `pcall(string.rep)` gave "bad argument #1 to 'rep' (string expected, got no value)". Lua 5.2 and 5.5 say `'string.rep'` there:
+a function that `pcall` calls itself has no name at the call, so Lua looks it up in the libraries.
+
+**After:** `'string.rep'`, `'math.floor'`, `'io.open'` and so on, in both language versions, for `pcall` and `xpcall` of a function that is
+a field of a library table in the globals. A function that a script calls by its name keeps the short one (`string.rep()` inside a function
+under `pcall` says `'rep'`), as in Lua, and so do the functions without a library (`setmetatable`) and the functions of a host.
+
+**Affected:** scripts and tests that compare the whole text of such a message.

@@ -8,7 +8,7 @@ Cited by [2026-12-24-checked-bytecode.md](../../../../docs/research/2026-12-24-c
 | File | What it holds |
 |---|---|
 | `Program.cs` | `accept` and `run`: every file compiled in both versions of Lua, dumped and loaded again (and run); refusals by message. `dis`: the instructions of a file. `time`: loading from source and from dumps |
-| `Attack.cs` | A model of the dump format that reads and writes a dump field by field, and 22 kinds of change by somebody who knows the format: opcodes, each number of an instruction, symbols and their types, constants, names, counts, instructions inserted, removed, copied and swapped, jumps moved, functions cut |
+| `Attack.cs` | A model of the dump format that reads and writes a dump field by field, and 23 kinds of change by somebody who knows the format: opcodes, each number of an instruction, symbols and their types, constants, names, counts, instructions inserted, removed, copied and swapped, jumps moved, functions cut, one instruction repeated up to 16,384 times |
 | `Run.cs` | The arena: each changed dump is loaded by a script inside a table of its own, with canaries in the host's globals and in the caller's locals, under an instruction limit and a memory limit. `Trace` reads the counters of a build with `research.patch` |
 | `seeds.lua`, `va.lua`, `more.lua` | The sources whose dumps are changed, separated by `----`: loops of every kind, closures, coroutines, metamethods, `goto`, to-be-closed variables, `...` in every position, Luau's syntax (a chunk that starts with `--luau`) |
 | `research.patch` | For measurements only, never for a release. `MOONSHARP_DUMPTRACE=1`: the instruction loop compares the real depth of the value stack with the one the check worked out, before every instruction of a dump. `MOONSHARP_STACKPOISON=1`: a slot that is popped becomes a list without values, so that code which reads above the top of the stack fails instead of getting what happens to lie there (the unit suite passes with it: code from source never does). And a switch that the `time` mode uses to load without the check |
@@ -44,6 +44,7 @@ An attack prints one line per failure and then the counts. What counts as a fail
 | `!CALLER` | The locals of the function that called the chunk changed |
 | `!STACKS`, `!WRONG`, `!BROKEN` | Values or calls left on the stacks afterwards, or the `Script` does not run the next program |
 | `!TRACE` | With `research.patch`: the stack had another depth than the check worked out |
+| `!SLOW`, `!MEMORY` | The try took more than two seconds, or allocated more than 256 MB (four times the memory limit of the arena's `Script`). Results alone do not show a check that takes too long or too much: two such faults were found by reading |
 
 The other outcomes are `refused` (not loaded), `ran`, `error` and `interrupted`. The seed of a line gives the same
 changed dump again.

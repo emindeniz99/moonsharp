@@ -17,6 +17,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	{
 		class NotRegistered { }
 
+		[MoonSharpUserData]
+		class MarkedOnly { }
+
 		internal class Host
 		{
 			string Secret() { return "s"; }
@@ -50,6 +53,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual(expected, MessageOf(() => s.Globals["x"] = new NotRegistered()));
 			Assert.AreEqual(expected, MessageOf(() => s.Globals["X"] = typeof(NotRegistered)));
+		}
+
+		// The type of a game that forgot the call: MoonSharp.Generated is what the source generator writes.
+		[Test]
+		public void FirstError_AMarkedTypeNamesTheCallThatRegistersAll()
+		{
+			string expected = "cannot convert clr type " + typeof(MarkedOnly) + ": it has [MoonSharpUserData] but is not registered, "
+				+ "call MoonSharp.Generated.GeneratedUserData.RegisterAll() once at the start, or UserData.RegisterType for it";
+			Script s = new Script();
+
+			Assert.AreEqual(expected, MessageOf(() => s.Globals["x"] = new MarkedOnly()));
+			Assert.AreEqual(expected, MessageOf(() => s.Globals["X"] = typeof(MarkedOnly)));
+		}
+
+		// Half of an odd number, for an int of C#: it works for every even one.
+		[Test]
+		public void FirstError_AFractionForAnIntNamesTheNumberAndTheWayOut()
+		{
+			UserData.RegisterType<Host>();
+			Script s = new Script(LuaVersion.Lua55);
+			s.Globals["host"] = new Host();
+
+			s.DoString("host:OneNumber(4 / 2)");
+			StringAssert.EndsWith("(number 2.5 has no integer representation: use // or math.floor)", MessageOf(() => s.DoString("host:OneNumber(5 / 2)")));
+			s.DoString("host:OneNumber(5 // 2)");
 		}
 
 		[Test]

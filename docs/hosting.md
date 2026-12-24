@@ -862,9 +862,9 @@ of a dump is checked when it is loaded ([safe-scripts.md](safe-scripts.md),
 `moonsharp-host test --bytecode` runs the whole corpus this way (its contexts
 set the option), so CI shows
 that compiled and source chunks give the same results, error lines included.
-A dump is trusted input. Load only dumps you built: MoonSharp does not verify bytecode, and the format
-changes with the MoonSharp version. One that somebody changed on purpose can end
-the process. So a script in a `ScriptHost` cannot `load` a dump, with or
+Load only dumps you built: the format changes with the MoonSharp version, and a dump of another version is
+refused. The code of a dump is checked when it is loaded ([safe-scripts.md](safe-scripts.md), "Dumps are
+checked"), but the check is new and the option stays off by default. So a script in a `ScriptHost` cannot `load` a dump, with or
 without the option (`Script.Options.BinaryChunks` is `Refused`, and
 `FromScriptLoader` with the option); only the host can bring one, through the
 operations above.

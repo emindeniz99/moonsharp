@@ -20,7 +20,8 @@ using MoonSharp.Interpreter;
 ///   time      stopped at a random moment, by a handler that is asked as often as a host's: a prefix, and at most 50 ms late
 ///   both      a memory limit and a stop
 /// Everywhere: only script errors and the two stops reach the host, Script.MeasureMemory grows as the managed heap does, a
-/// stopped program leaves nothing behind, and two calls of the handler are at most 50 ms apart.
+/// stopped program leaves nothing behind, and two calls of the handler are at most 50 ms apart. The time is that of the thread
+/// without collections and without the texts that the C# functions here make: a script that calls the host does few instructions.
 /// </summary>
 static class Limits
 {
@@ -37,12 +38,15 @@ static class Limits
 	[DllImport("libc")]
 	static extern int clock_gettime(int clock, out Timespec time);
 
-	/// <summary>CPU time of this thread without the pauses of the garbage collector.</summary>
+	// What the C# functions of this file took to make their texts: the time of a host, which no handler call can cut.
+	static double s_Own;
+
+	/// <summary>CPU time of this thread without the pauses of the garbage collector and without <see cref="s_Own"/>.</summary>
 	static double Now()
 	{
 		Timespec t;
 		clock_gettime(3, out t); // CLOCK_THREAD_CPUTIME_ID
-		return t.Seconds * 1e3 + t.Nanoseconds / 1e6 - GC.GetTotalPauseDuration().TotalMilliseconds;
+		return t.Seconds * 1e3 + t.Nanoseconds / 1e6 - GC.GetTotalPauseDuration().TotalMilliseconds - s_Own;
 	}
 
 	static long Heap()
@@ -111,7 +115,22 @@ static class Limits
 			g["callback"] = DynValue.NewCallback((c, a) => { double d = a[0].Number; return DynValue.NewCallback((c2, a2) => DynValue.NewNumber(d)); });
 			g["text"] = DynValue.NewCallback((c, a) => DynValue.NewString(new string('h', (int)a[0].Number) + a[1].Number));
 			g["two"] = DynValue.NewCallback((c, a) => DynValue.NewTuple(DynValue.NewString("one " + a[0].Number), DynValue.NewString("two " + a[0].Number)));
-			g["list"] = DynValue.NewCallback((c, a) => { var t = new Table(c.GetScript()); for (int i = 1; i <= a[0].Number; i++) t.Append(DynValue.NewString("item " + i + a[1].Number)); return DynValue.NewTable(t); });
+			g["list"] = DynValue.NewCallback((c, a) => 
+			{
+				double start = Now();
+				DynValue[] texts = new DynValue[Math.Max(0, (int)a[0].Number)];
+
+				for (int i = 0; i < texts.Length; i++)
+					texts[i] = DynValue.NewString("item " + (i + 1) + a[1].Number);
+
+				s_Own += Now() - start;
+				var t = new Table(c.GetScript());
+
+				foreach (DynValue text in texts)
+					t.Append(text);
+
+				return DynValue.NewTable(t);
+			});
 			g["call"] = DynValue.NewCallback((c, a) => c.Call(a[0], a.GetArray(1)));
 			g["call2"] = DynValue.NewCallback((c, a) => a[0].Function.Call(a.GetArray(1)));
 			g["range"] = DynValue.NewTable(Script, Enumerable.Range(1, 6000).Select(i => DynValue.NewNumber(i)).ToArray());

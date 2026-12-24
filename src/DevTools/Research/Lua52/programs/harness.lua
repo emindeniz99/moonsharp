@@ -35,6 +35,7 @@ local function copy(t) local r={} for k,v in next,t do r[k]=v end return r end
 local base=_G
 local function newenv()
   local e={P=P,B=B}
+  if WRAP then e.P,e.B=WRAP(P),WRAP(B) end
   for _,n in ipairs{"assert","error","getmetatable","ipairs","load","next","pairs","pcall","rawequal","rawget","rawlen","rawset","select","setmetatable","tonumber","type","xpcall"} do e[n]=base[n] end
   for _,n in ipairs{"string","table","math","coroutine","bit32"} do e[n]=copy(base[n]) end
   e.debug={traceback=debug.traceback,getinfo=debug.getinfo}

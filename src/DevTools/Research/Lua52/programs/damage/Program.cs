@@ -25,7 +25,7 @@ static class Damage
 
 		string[] programs = File.ReadAllText(args[0], Encoding.Latin1).Split("\n--@@@\n");
 		var random = new Random(int.Parse(args[1]));
-		int rounds = int.Parse(args[2]), loaded = 0, total = 0;
+		int rounds = int.Parse(args[2]), loaded = 0, total = 0, dumps = 0;
 		var findings = new Dictionary<string, string>();
 		var damaged = new StringBuilder();
 		var loads = new StringBuilder();
@@ -73,6 +73,7 @@ static class Damage
 				{
 					loaded++;
 					Try(findings, "run", source, () => script.DoString(source, null, "=c"));
+					dumps += LoadDamagedDump(findings, random, script, source);
 				}
 
 				if (args.Length > 4)
@@ -89,13 +90,42 @@ static class Damage
 			File.WriteAllText(args[4], loads.ToString());
 		}
 
-		Console.WriteLine("{0} damaged programs, {1} load, {2} kinds of exceptions that are no script error", total, loaded, findings.Count);
+		Console.WriteLine("{0} damaged programs, {1} load, {2} damaged dumps load, {3} kinds of exceptions that are no script error", total, loaded, dumps, findings.Count);
 
 		foreach (var f in findings)
 			Console.WriteLine("--- {0}\n{1}", f.Key, f.Value);
 
 		return findings.Count == 0 ? 0 : 1;
 	}
+
+	// load gives nil and a message for a damaged dump, soon. Running one that loads can end the process (docs/ROADMAP.md).
+	static int LoadDamagedDump(Dictionary<string, string> findings, Random random, Script script, string source)
+	{
+		var dump = new MemoryStream();
+		script.Dump(script.LoadString(source, null, "=c"), dump);
+		byte[] bytes = dump.ToArray();
+		Func<bool> load = () => script.Call(s_Load, "MoonSharp_dump_b64::" + Convert.ToBase64String(bytes), "=c", "b").Type == DataType.Function;
+
+		if (!load())
+			throw new InvalidOperationException("an undamaged dump does not load");
+
+		if (random.Next(8) == 0)
+			Array.Resize(ref bytes, random.Next(bytes.Length));
+
+		for (int k = random.Next(1, 4); k > 0 && bytes.Length > 0; k--)
+			bytes[random.Next(bytes.Length)] = random.Next(3) == 0 ? (byte)255 : (byte)random.Next(256);
+
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+		bool loads = false;
+		Try(findings, "dump", source, () => loads = load());
+
+		if (watch.ElapsedMilliseconds > 1000)
+			findings["dump: " + watch.ElapsedMilliseconds + " ms, " + Convert.ToBase64String(bytes)] = source;
+
+		return loads ? 1 : 0;
+	}
+
+	static DynValue s_Load;
 
 	static Script NewScript()
 	{
@@ -104,6 +134,7 @@ static class Damage
 		script.Globals["P"] = (Action<DynValue>)(v => { });
 		script.Globals["B"] = (Action)(() => { });
 		script.Options.InterruptHandler = n => n > 200000;
+		s_Load = script.Globals.Get("load"); // a damaged program can replace the global
 		return script;
 	}
 

@@ -16,6 +16,7 @@ using DynamicExpression = MoonSharp.Interpreter.DynamicExpression;
 ///               Lua's positions, which tell the lines of one statement apart
 ///   toggle      with that debugger turned on and off at random between instructions, so a statement that starts with
 ///               its original instructions can go on with a fused one in its middle
+///   callback    with the functions that a program prints and counts with behind C# functions that call them back
 ///   yieldN      in a coroutine that AutoYieldCounter interrupts every N instructions, against one that it does not
 ///   tight       with the stacks cut to what they hold before every instruction, so everything that pushes moves them:
 ///               a reference into one that is kept over a push shows
@@ -44,13 +45,17 @@ static class Modes
 		readonly Random m_Toggle;
 
 		/// <param name="slack">Free slots to leave on the value stack before every instruction, or -1 to leave it alone.</param>
-		public Host(string harness, bool unfused = false, int slack = -1, bool columns = true, Random toggle = null)
+		public Host(string harness, bool unfused = false, int slack = -1, bool columns = true, Random toggle = null, Random callbacks = null)
 		{
 			m_Toggle = toggle;
 			m_Slack = slack;
 			Script = new Script(CoreModules.Preset_Complete);
 			Script.Options.UseLuaErrorLocations = !columns;
 			Script.Options.InterruptHandler = Interrupt;
+
+			if (callbacks != null)
+				Script.Globals["WRAP"] = DynValue.NewCallback((c, a) => Wrap(a[0], callbacks));
+
 			Script.Globals["HOST"] = (Action)Arm;
 			Table functions = Script.DoString(harness, null, "harness.lua").Table;
 			m_Run = functions.Get("run");
@@ -68,6 +73,19 @@ static class Modes
 
 			if (unfused || toggle != null)
 				Script.AttachDebugger(new Unfused());
+		}
+
+		static DynValue Wrap(DynValue function, Random random)
+		{
+			return DynValue.NewCallback((context, args) =>
+			{
+				switch (random.Next(3))
+				{
+					case 0: return context.Call(function, args.GetArray());
+					case 1: return function.Function.Call(args.GetArray());
+					default: return DynValue.NewTailCallReq(function, args.GetArray());
+				}
+			});
 		}
 
 		bool Interrupt(long executed)
@@ -243,7 +261,7 @@ static class Modes
 		var random = new Random(args.Length > 4 ? int.Parse(args[4]) : 1);
 		var differences = new List<Tuple<int, string, string, string>>();
 		int stopped = 0;
-		Host source = null, lua = null, bytecode = null, unfused = null, unfusedLines = null, coroutine = null, yields = null, stops = null, tight = null, poison = null, toggle = null;
+		Host source = null, lua = null, bytecode = null, unfused = null, unfusedLines = null, coroutine = null, yields = null, stops = null, tight = null, poison = null, toggle = null, callback = null;
 
 		using (var output = new StreamWriter(args[2], false, Bytes) { NewLine = "\n" })
 		{
@@ -262,13 +280,14 @@ static class Modes
 					stops = new Host(harness);
 					tight = new Host(harness, slack: 0);
 					poison = new Host(harness, slack: 60);
+					callback = new Host(harness, callbacks: random);
 					toggle = new Host(harness, toggle: random);
 				}
 
 				if (n % 200 == 0)
 				{
 					source.Name = "source"; lua.Name = "lines"; bytecode.Name = "bytecode"; unfused.Name = unfusedLines.Name = "unfused";
-					coroutine.Name = "coroutine"; yields.Name = "yield"; stops.Name = "stop"; tight.Name = "tight"; poison.Name = "poison"; toggle.Name = "toggle";
+					coroutine.Name = "coroutine"; yields.Name = "yield"; stops.Name = "stop"; tight.Name = "tight"; poison.Name = "poison"; toggle.Name = "toggle"; callback.Name = "callback";
 				}
 
 				string program = programs[n] + "\n";
@@ -298,6 +317,7 @@ static class Modes
 
 				check("tight", plain, tight.Run(program, false));
 				check("poison", plain, poison.Run(program, false));
+				check("callback", plain, callback.Run(program, false));
 				check("toggle", plain, toggle.Run(program, false));
 
 				string inCoroutine = coroutine.RunAsCoroutine(program, 0);

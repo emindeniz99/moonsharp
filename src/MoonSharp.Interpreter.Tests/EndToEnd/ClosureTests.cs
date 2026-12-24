@@ -507,8 +507,8 @@ return g(|x,y|f(x,y,1), 2)
 				end
 				results[#results + 1] = select('#', debug.setupvalue(g, 9, 1)) + select('#', debug.getupvalue(print, 1))
 				return table.concat(results, '|')");
-			Assert.AreEqual("a|new|new|30|30|10|true|bad argument #3 to 'setupvalue' (value expected)|bad argument #3 to 'setupvalue' (value expected)|"
-				+ "bad argument #2 to 'upvaluejoin' (invalid upvalue index)|bad argument #4 to 'upvaluejoin' (invalid upvalue index)|0", r.String);
+			Assert.AreEqual("a|new|new|30|30|10|true|bad argument #3 to 'debug.setupvalue' (value expected)|bad argument #3 to 'debug.setupvalue' (value expected)|"
+				+ "bad argument #2 to 'debug.upvaluejoin' (invalid upvalue index)|bad argument #4 to 'debug.upvaluejoin' (invalid upvalue index)|0", r.String);
 		}
 	}
 }

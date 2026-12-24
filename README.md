@@ -66,9 +66,9 @@ assemblies with one name.
 
 Unity finds a package in `Packages` by itself, without a line in `manifest.json`
 ([embedded packages](https://docs.unity3d.com/2021.3/Documentation/Manual/upm-embed.html)). Commit the folder with your
-game. To update, run the same lines again. The package is in Window > Package Manager, under In Project, with three
-samples to import: a first script, game rules in Lua that change while the game plays, and scripts from players with
-limits ([source](src/Unity/Samples)).
+game. To update, run the same lines again. The package is in Window > Package Manager, under In Project, with four
+samples to import: a first script, game rules in Lua that change while the game plays, scripts from players with
+limits, and new scripts for an app that is in the store ([source](src/Unity/Samples)).
 
 **Do not install it as a tarball in Unity 6.7 or later:** the package has no signature, and by default Unity blocks such
 tarballs ([package security settings](https://docs.unity.com/en-us/engine/6000.7/manual/packages-list/upm-signature-lp/upm-pkg-sec-settings));
@@ -236,6 +236,7 @@ public class Player
 - **Coroutines.** `script.Call` cannot run a function that yields. Make a coroutine of it with
   `script.CreateCoroutine(function).Coroutine` and call `Resume()` until its `State` is `CoroutineState.Dead`.
 - **Scripts of somebody else** need limits: [docs/safe-scripts.md](docs/safe-scripts.md).
+- **New scripts for an app that is in the store:** a sample and what to know about it: [docs/script-updates.md](docs/script-updates.md).
 
 As a package from a local folder, for projects that cannot reference the source:
 

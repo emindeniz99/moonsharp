@@ -338,6 +338,8 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 
 ## Later, and ideas
 
+- The sample for script updates ([script-updates.md](script-updates.md)) has not run on a phone, in a browser or in the Unity editor, and `UnityWebRequest` was a stand-in: one evening with a small server and two devices.
+- `BinaryChunks.Refused` does not hold for the host's own `DoFile` and `LoadFile` (documented). A host that downloads files and runs them that way loads bytecode in spite of it; whether `Refused` should mean all of them is open.
 - Luau's syntax: an error in `a.b.c(if x then 1 else 2)` does not name `c`, since the search for the name stops at a branch.
 
 - Pattern follow-ups: a `gsub` whose function is a C# function, or takes more than four captures, still builds a `DynValue[]` and a `DynValue` per capture for each call of it.

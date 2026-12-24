@@ -377,6 +377,9 @@ HostResult r = host.invokeJson("rules", "eligibility", "eligible", "[{\"level\":
 
 The JNI shim links `nethost` statically, so no `libnethost.so` is shipped.
 
+They are built for .NET 10 (LTS, supported until 2028-11-14) and tested on .NET 10 and .NET 11. On a machine that has only .NET 11, set
+`DOTNET_ROLL_FORWARD=Major`. The .NET 11 run was made by hand on 2026-12-24 with 11.0.1 and is not in CI.
+
 The hosts moved from .NET 8 to .NET 10 on 2026-12-24, because .NET 8 gets no security fixes since 2026-11-10. Measured on
 Linux x64 with 8.0.32 and 10.0.13, the two taking turns, twice; the tables below are older and from .NET 8:
 

@@ -4358,3 +4358,20 @@ Now every text of a number has the small e: `tostring`, `..`, `print`, `table.co
 **Affected:** numbers of 1e17 and more, or below 0.0001, that a script or a host turns into text and compares with stored text.
 `tonumber` and `double.Parse` read both.
 
+
+
+**A nullable enum parameter with a default** (`Fruit? f = Fruit.Plum`), Unity 2021.3 and 2022.3. **Before:** a call that left it out passed
+a random number: libil2cpp reads memory it did not write. **After:** the call is a script error that names the parameter.
+
+**A generic extension method whose constraints the type does not meet** (`where T : struct` on a `List<string>`), every version. **Before:**
+the script saw the method, and the call ended with an `ExecutionEngineException`, `MethodAccessException` or `MissingMethodException`, which
+`pcall` does not catch. **After:** the method does not exist for that type, as on every other platform.
+
+## Numbers as `decimal` on .NET 11
+
+.NET 11 changed its conversion from `double` to `decimal`: it is exact, so `(decimal)0.1` is 0.1000000000000000055511151231. MoonSharp keeps
+the 15 digits of the other runtimes: 0.1 in a script is 0.1 in a `decimal` parameter, field or property on every one of them. Only a
+number that lies near the middle between two such values can get the other one on .NET 11 (1.844674407370955e19).
+
+**Affected:** nobody who used MoonSharp on .NET 10 or older, on Mono or on IL2CPP. C# code of your own that casts a `double` from a script
+to `decimal` gets .NET 11's digits there.

@@ -538,6 +538,39 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(alive, 30);
 		}
 
+		// The same for the context that pcall of a C# function uses again: each coroutine has one, so a script held as many
+		// texts as it had coroutines. The second is a coroutine that is dead: nothing measures it and lets go of its contexts.
+		[Test]
+		public void MemoryLimit_AProtectedCallThatIsDoneKeepsNoText()
+		{
+			foreach (string body in new[]
+			{
+				"pcall(text:gmatch('y'))",
+				"local iterator = text:gmatch('y') pcall(coroutine.wrap(function() pcall(iterator) error('x', 0) end)) iterator = nil"
+			})
+			{
+				Script s = Limited();
+				var texts = new List<WeakReference>();
+				s.Globals["seen"] = DynValue.NewCallback((c, a) => { texts.Add(new WeakReference(a[0].String)); return DynValue.Void; });
+				s.Globals["alive"] = (Func<double>)(() => { s.MeasureMemory(); GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return texts.FindAll(t => t.IsAlive).Count; });
+				double alive = s.DoString(@"
+					keep = {}
+					for i = 1, 60 do
+						keep[i] = coroutine.create(function()
+							local text = ('x'):rep(100000) .. i
+							seen(text)
+							" + body + @"
+							text = nil
+							coroutine.yield()
+						end)
+						assert(coroutine.resume(keep[i]))
+					end
+					return alive()").Number;
+				// 60 texts of 200 KB under a limit of 4 MB
+				Assert.Less(alive, 10, body);
+			}
+		}
+
 		[Test]
 		public void MemoryLimit_CodeTheHostLoads()
 		{

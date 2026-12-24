@@ -163,5 +163,36 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(show({ (function() return 1, 2, 3 end)() }), show({ (function() return 1, 2, 3 end)(), 10 }), show({ n = 1, (function() return 1, 2, 3 end)() }))
 				return table.concat(out, ' ')", expected, expected);
 		}
+
+		[EveryLuaVersion]
+		[Test]
+		public void Load_ParametersAndFunctionStatements()
+		{
+			const string expected = "0 1 3 3 13 11 3 10 12 1 1 4 6 2 8 7 8 2 55 10";
+			Check(@"
+				local out = {}
+				local function put(...) for i = 1, select('#', ...) do out[#out + 1] = tostring((select(i, ...))) end end
+				local function none() return 0 end
+				local function one(a) return a end
+				local function dup(a, b, a) return a, b end
+				local function dup3(a, a, a) return a end
+				local function many(a, b, c, d, e, f, g, h, i, j, b, k, a) return a, b, c, j, k end
+				local function va(a, ...) return a, select('#', ...), ... end
+				local t = { v = 5 }
+				function t.plain(a) return a end
+				function t:method(a) return self.v + a end
+				function t.sub() end
+				t.inner = {}
+				function t.inner.deep(a, b) return b, a end
+				function t.inner:m(self) return self end
+				put(none(), one(1), dup(1, 2, 3), dup3(1, 2, 3), many(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13))
+				put(va(1), va(1, 2, 3), t.plain(4), t:method(1), t.inner.deep(1, 2), t.inner:m(8))
+				local up = 1
+				local function outer() local mid = 2 return function() local low = 3 return function() up = up + 1 return up + mid + low end end end
+				put(outer()()(), outer()()(), (function(...) return select('#', ...) end)(nil, nil))
+				local function rec(n) if n == 0 then return 0 end return n + rec(n - 1) end
+				put(rec(10), (function(f, n) return f(n) end)(rec, 4))
+				return table.concat(out, ' ')", expected, expected);
+		}
 	}
 }

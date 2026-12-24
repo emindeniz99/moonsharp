@@ -24,4 +24,5 @@ In bursts, before each instruction of register code, it also does what a checkpo
 the count of the stack get those values, and the locals that are not in use are dropped. It found the last two of the three faults in
 ["Between two instructions"](../../../../docs/research/2026-12-24-register-vm-2.md#between-two-instructions) within a minute, and shows the first. It also looks for objects above
 the place where the registers end, which nobody would clear (`STACK STRESS: nobody clears slot ...`); `BinaryDump_AScriptStaysUsableAfterADamagedChunk` reports some, because damaged code runs there.
+Every charge of memory measures, as it can under a memory limit, and every call replaces the call stack.
 Not simulated: the shrink after a message handler (`ValueStack.Limit`) and `MoveBack` after an interrupt handler.

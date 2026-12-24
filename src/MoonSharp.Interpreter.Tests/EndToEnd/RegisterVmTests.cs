@@ -1661,6 +1661,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The call of a table moves the arguments up by one, and the call stack that grows for it can measure the memory. At one limit in
+		// three the last argument was gone then.
+		[Test]
+		public void RegisterVm_AMemoryLimitInTheCallOfATable()
+		{
+			string[] programs = {
+				"local t = setmetatable({}, {}) getmetatable(t).__call = function(f) return f() end t()",
+				"local t = setmetatable({}, {}) getmetatable(t).__call = function(f) return 1 + f() end t()",
+				"local t = setmetatable({}, {}) getmetatable(t).__call = function(f, a, b) if b.x ~= 1 then error('lost') end return 1 + f(a, { x = 1 }) end t({}, { x = 1 })",
+				"local t = setmetatable({}, {}) getmetatable(t).__call = function(f, n, ...) local a, b = ... if b.x ~= 1 then error('lost') end return 1 + f(n + 1, ...) end t(1, {}, { x = 1 })",
+			};
+
+			foreach (string program in programs)
+				for (double limit = 300000; limit < 3000000; limit *= 1.05)
+				{
+					Script s = new Script();
+					s.Options.RegisterVm = true;
+					s.MemoryLimit = (long)limit;
+					var ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString(program), program + " with " + limit);
+					StringAssert.Contains("not enough memory", ex.Message);
+				}
+		}
+
 		// The variables of a block that has ended: a coroutine that yields for the rest of the game, or a loop without an end, must
 		// not keep what they held. Stack code clears them at the end of the block.
 		[Test]

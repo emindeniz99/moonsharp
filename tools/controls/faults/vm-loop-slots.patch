@@ -2,10 +2,10 @@ Fault: a goto out of a generic for pops one value where the loop keeps three on 
 Test: unit GenericForTests.GenericFor_LeavesTheStackAsItFoundIt REGISTER_VM=0
 
 diff --git a/src/MoonSharp.Interpreter/Tree/Statements/ForEachLoopStatement.cs b/src/MoonSharp.Interpreter/Tree/Statements/ForEachLoopStatement.cs
-index 54c3eea..819d427 100644
+index 4834de9c..a7f0a19a 100644
 --- a/src/MoonSharp.Interpreter/Tree/Statements/ForEachLoopStatement.cs
 +++ b/src/MoonSharp.Interpreter/Tree/Statements/ForEachLoopStatement.cs
-@@ -50,9 +50,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
+@@ -68,9 +68,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
  
  			m_RefFor = forToken.GetSourceRef(CheckTokenType(lcontext, TokenType.Do));
  
@@ -15,5 +15,5 @@ index 54c3eea..819d427 100644
 -			lcontext.LoopStackValues -= 3;
 +			lcontext.LoopStackValues -= 1;
  
- 			m_RefEnd = CheckTokenType(lcontext, TokenType.End).GetSourceRef();
+ 			m_RefEnd = CheckBlockEnd(lcontext, TokenType.End, "for", forToken.FromLine).GetSourceRef();
  

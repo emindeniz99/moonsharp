@@ -297,6 +297,10 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Fixed
 
+- **A script could call private C# through a Unity component.** `hero:SendMessage("Secret")`, `Invoke`, `InvokeRepeating`,
+  `BroadcastMessage` and `StartCoroutine("Secret")` came with every registered `MonoBehaviour`, and so did the static members of
+  `UnityEngine.Object`. Scripts do not see them now, in no way to bind; `[MoonSharpShowMember]` shows one
+  ([MIGRATING](docs/MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
 - A DLL that was compiled against MoonSharp 2.0.0 and is not compiled again finds `Script.Dump(function, stream)`,
   `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` and `DoStringAsync`, `DoStreamAsync`, `DoFileAsync`
   without a token: each got an optional parameter since, and such a DLL ended with `MissingMethodException`.
@@ -329,6 +333,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - Three things on IL2CPP, for types without generated bindings ([docs/MIGRATING.md](docs/MIGRATING.md)). A Lua function passed as `Action<int>` on Unity
   2021.3 is refused at once with the fix in the message, not when the game calls it. A left out `Fruit? f = Fruit.Plum` was a random
   number before Unity 6 and is an error now. A generic extension method that does not fit the type is not offered.
+- In Lua 5.5 mode an optional argument that is a call without a result, as in `s:sub(2, f(), 3)`, is left out, as in Lua. It was the error
+  "number expected, got nil" in `string.byte`, `string.sub`, `table.concat`, `table.unpack`, `utf8.len` and others.
 - With a memory limit, a recursion that called C# functions 5,000 levels deep left 0.3 MB that counted for good, and a deeper one more.
 - `return n, f(n - 1)`, many levels deep, copies the values again at each level, and the interrupt handler was not asked meanwhile: a time
   limit stopped 20,000 levels up to 0.7 s late. The copies count as work now, as those of arguments do.
@@ -681,6 +687,16 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - `Script.LoadString` and `DoString` refuse a dump as text (`MoonSharp_dump_b64::...`) while
   `Options.BinaryChunks` is not `Allowed`: a text can be a player's, and nothing checks the code of a
   dump. `LoadStream` and `LoadFile` take the host's own dumps as before.
+- **Syntax errors say what is missing**, in Lua's words: "'then' expected near '='", "'end' expected (to close 'if' at line 1)
+  near <eof>". Most of them said "unexpected symbol". `function f(a,) end` is refused, as in Lua.
+- `error(msg, 2)` names the caller that Lua names when the function between them ended in a tail call
+  (`return raise(msg)`): the levels do not count a function whose frame Lua has given away. The JSON library lunajson
+  reports its parse errors that way.
+- `require` of a module that does not compile says "error loading module 'x' from file 'x.lua':" before the syntax error, as Lua does.
+- `tostring` of a table, a function, a coroutine or a file writes its number as Lua writes an address: "table: 0x000000e9",
+  where it was "table: 000000E9". Tests that look for "0x%x+" find it.
+- `os.setlocale` answers "C" for the C locale and nil for any other, as Lua does where no other locale is installed. It said
+  "n/a" to everything, which a library read as success.
 
 ### Removed
 

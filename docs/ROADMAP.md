@@ -113,10 +113,12 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an 
 
 | PR | Change |
 |---|---|
+| branch `chore/remove-old-tools` | Seven developer tools removed that others replace ([src/DevTools/README.md](../src/DevTools/README.md#removed)). `tools/check-devtools.py` builds the other 39 projects that need nothing from outside and runs 26 programs in 40 seconds; the CI job `developer-tools` runs it, the binding matrix and the standing controls. |
 
 | branch `fix/upgrade-from-2` | What `docs/upgrade-from-2` found for the code. A DLL compiled against 2.0.0 and not compiled again runs: the five methods that got an optional parameter (`Script.Dump`, `SerializeObjectToDynValue`, `DoStringAsync`, `DoStreamAsync`, `DoFileAsync`) have their old signature too, hidden from the editor's list; `src/TestRunners/BinaryCompatCheck` compiles a plugin against the NuGet package 2.0.0 and runs it with this library in CI (3 seconds; without the overloads: `MissingMethodException` for `Script.Dump`). Size 704,512 bytes, +512. MIGRATING has an entry for what the original changed between 2.0.0 and the fork's base. The study is kept: `src/DevTools/Research/UpgradeFrom2` with `run.sh` and its six outputs. Open, with the session that does number texts: Lua 5.2 mode prints `100 * 1.1` as `110.00000000000001` on every runtime; when it prints `110` again, the first row of part 2 of [upgrading.md](upgrading.md) goes. |
 | branch `chore/quick-check` | [src/DevTools/README.md](../src/DevTools/README.md): which developer tool answers which question, with a command that ran for each. The switch to Lua 5.5 had broken four of them unseen (the self-check of Benchmarks, TrimTest, Interop and the debugger fuzzer); repaired. |
 | branch `chore/quick-check` | `tools/quick-check.sh`, 3 to 4 minutes to run before every push: the checks that found most red CI runs of 2026-12-24. All suites of AGENTS.md take 22 minutes one after another. `docker-ci` is two jobs, Mono and .NET, because it was the longest at 8 minutes. |
+| branch `research/debugger-traps` | [research/2026-12-24-debugger-traps.md](research/2026-12-24-debugger-traps.md): what an attached VS Code debugger costs, measured with `src/DevTools/Research/Debugger/cost.py` as NativeAOT code and on Mono, stack and register engine. Attached, with or without a client or a breakpoint: 6 to 12 times the time; a conditional breakpoint in a hot line 15 to 25 times; with `Script.DebuggerEnabled = false` nothing. The register engine keeps none of its gain while attached. A third to two thirds of the time is one array per instruction (branch `perf/debugger-no-copy` removes it: 9.5 times becomes 4.6). Also: what breakpoints as traps and a stop that suspends a script would take. The host of the debugger tools compiles again (`GetSessionsByPortAndName` is gone since `530aac2d`). Not measured: Unity, IL2CPP. |
 | branch `ci/shorter-phone-check` | `PhoneCheck` takes 41 to 44 s instead of 93 with the same 38 checks and 18 tests: the app's three starts are processes of their own beside each other, as are three groups of the tests of `phone.py`, and the benchmarks, whose times nobody reads there, run for 1 ms at a time instead of 40. |
 | branch `ci/shorter-hosting` | `hosting.yml` took up to 10 minutes in one job. Now .NET with Java, the interpreter build for browsers and the AOT build are three jobs, and the three browsers of a build run beside each other. Two cases of `memory-limit.suite.json` took most of the time of that suite in a browser: 40 MB of garbage instead of 200, and a result of 20 MB in half a million pieces instead of 50 MB in four million. |
 | branch `docs/upgrade-from-2` | [upgrading.md](upgrading.md): one page for a game that comes from MoonSharp 2.0.0, found by doing it and not from MIGRATING. The 32 tutorials of the original and a host of 400 lines with a script of 120 ran on the NuGet package 2.0.0 and then on this library, on Mono and .NET 10, as Lua 5.2 and as Lua 5.5: of 233 lines of output 164 and 134 are the same. Two members did not compile (`MoonSharpVsCodeDebugServer.Current`, `IDebugger.Update`). What MIGRATING does not have, because the original changed it after 2.0.0 and before the fork: a fraction for an `int` is rounded and no longer cut off, strings compare by their characters, a number outside `byte` is an error. Found for the code, not repaired: a DLL compiled against 2.0.0 gets `MissingMethodException` for `Script.Dump(function, stream)`, `SerializeObjectToDynValue` and `DoStringAsync`, which got an optional parameter where an overload would have kept them. Not done: Unity. |
@@ -233,8 +235,10 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an 
 | branch `feat/lua55-tools` | The tools around a Lua 5.5 script. LuaCATS definitions and `.luarc.json` follow the version of the script, whole C# types are `integer`, and lua-language-server reports a number that can have a fraction where C# takes an `int` ([luacats.md](luacats.md)). The debuggers show `5` and `5.0` apart, and watches, conditions and `dynamic.eval` compute as the script does: compared with compiled code for 15 operands and all operators in both versions. The shell names its version and prints with `print`. An overload that takes all arguments comes before one that drops some; a table that a Lua 5.2 script has holds floats ([MIGRATING.md](MIGRATING.md)). The samples of the documents and of the Unity package run in both versions; a Unity project names Lua 5.2 in one place ([unity-setup.md](unity-setup.md#a-project-whose-scripts-are-lua-52)). Not run in VS Code or a Unity editor. |
 | branch `perf/register-border` | Calls between C# and Lua on register code ([numbers](research/2026-12-24-register-vm-2.md#calls-between-c-and-lua)): 98 kinds of call take 0.954 of the stack engine's time as NativeAOT code (0.988 before), a call of a Lua function from C# 0.85 to 0.97. |
 | branch `test/incremental-gc` | The suite, the samples and the soak as IL2CPP code with Unity's incremental collector, which every earlier run lacked, on 2021.3, 2022.3 and 6000.0. A search of the heap at the end of each mark phase finds a reference stored without a write barrier: none, `perf/write-barriers` included ([research/2026-12-24-incremental-collector.md](research/2026-12-24-incremental-collector.md)). |
+| branch `test/lua-libraries` | Does a library run? 28 pure-Lua libraries from LuaRocks, each with a use of ten lines and, where it runs without C modules, its own tests, as Lua 5.5 against Lua 5.5.1 and as Lua 5.2 against Lua 5.2.4, with all modules and in both sandboxes ([libraries.md](libraries.md), `src/DevTools/Libraries/run.py`). Every use prints what Lua prints; 13 of 21 suites print the same and the others differ by documented differences only. Five differences were repaired: syntax errors name the missing token as Lua does (etlua), `error(msg, 2)` steps over a function that ended in a tail call (lunajson), `require` names the module that does not compile (vstruct), `tostring` writes an address with `0x` (luassert), `os.setlocale` answers "C" or nil (dkjson). Named in [lua-differences.md](lua-differences.md) with the library that meets each: `_VERSION` in a Lua 5.2 script, `pairs(io)` without the standard streams, no `io.popen`, the border of `#t`, strings as characters. The section "What Lua 5.5 mode still lacks" was run line by line against Lua 5.5.1. |
 | branch `perf/first-script` | The first `Script` of a process reads its library from a list in the code and not from attributes, and the library's own C# types are prepared when something looks for them ([numbers](research/2026-12-24-game-start.md#the-first-script)): 0.5 ms instead of 4.5 as NativeAOT code, and 200 KB allocated instead of 2,028. With generated bindings the start needs no reflection. IL2CPP: 7.1 -> 3.3 ms with the first half of it. |
 | branch `feat/update-manifest` | The manifest of the sample for script updates, settled before a release because its reader stays in store apps for years ([script-updates.md](script-updates.md)): "format 1", the name of the app, the language, one of two keys, and lines beginning with `x-` that a reader ignores; a change that an old reader must refuse needs "format 2". A version that ran out of time gets a second try, and `publish.sh` takes subfolders and refuses a version that is not higher |
+| branch `fix/engine-members` | A type that derives from a class of Unity or Godot does not show scripts the inherited methods that reach C# by a name in text, private ones too, nor the static members ([MIGRATING](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)). One list for reflection and the source generator. Tested with stand-ins; `MOONSHARP_UNITY_ASSEMBLIES` names a folder of real ones. |
 
 ## In progress
 
@@ -295,6 +299,10 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 
 ## Next: CLR interop
 
+- Debugger, from [research/2026-12-24-debugger-traps.md](research/2026-12-24-debugger-traps.md), in this order:
+  1. Do not look at each instruction while there is no breakpoint, no step and no pause (the switch that `Script.DebuggerEnabled` is, made by the interpreter itself; the register engine then stays in register code). A day, after the register engine is the default. A development build with the server in it then runs as without.
+  2. Breakpoints as traps in the fused opcode, written by the script's thread: two to three days for the stack engine, one to two more for the register engine. When a game is too slow to debug with a breakpoint set.
+  3. A stop that suspends a script that can wait and lets the game go on: two to three weeks, most of it in the debug server; freezing stays the default and stays the only way for a function that C# called. After a release.
 - While a debugger is attached, its `ConditionalWeakTable` of coroutines (`DebugContext.cs`) grows on Mono and IL2CPP with every coroutine that ever ran, as the one of event handlers did ([research/2026-12-24-soak.md](research/2026-12-24-soak.md)). It costs time only while debugging, so it was left.
 - Lua to C# calls, what is left after `perf/clr-calls` (64-bit .NET 8, bytes per use; every row is a budget in `InteropAllocationTests`):
   - Reflection (IL2CPP without the source generator, which adds 48 bytes to every call without parameters and every property read, in Unity's class library): the box of a number or bool (24), of an enum result (24). A `UserData` for a class (56), and for a struct its box too (88).
@@ -556,38 +564,32 @@ What a first release needs is on a page of its own, with the steps: [release-rea
 - From the first hour of a new user ([research/2026-12-24-first-hour.md](research/2026-12-24-first-hour.md#left-by-how-many-users-it-stops)): a NuGet name of its own for this fork, since `dotnet add package MoonSharp` installs the original; whether `require` finds `?.lua` in a new .NET project; whether `UserData.Create` throws for a type that is not registered.
 - Approval before any upstream pull request.
 - Per-script type registries (#181), postponed; details in [upstream-issues.md](upstream-issues.md#decisions-for-the-owner).
-- What Lua 5.5 mode still lacks, in one place (2026-12-24; details in [lua-differences.md](lua-differences.md#lua-55-mode)
-  and `src/DevTools/Research/Lua55/official-suite.md`):
+- What Lua 5.5 mode still lacks, in one place (each line run against Lua 5.5.1 on 2026-12-24; details in
+  [lua-differences.md](lua-differences.md#lua-55-mode) and `src/DevTools/Research/Lua55/official-suite.md`):
   - **Language:** a `__close` handler cannot yield, the one gap of `<close>`. Nothing else of the syntax is missing.
   - **Library:** the debug library has no hooks (`debug.sethook`, `gethook`) and no `debug.getlocal` and `setlocal`.
-    `debug.getinfo` has no option `r` (`ftransfer`, `ntransfer`), no `activelines` (`L`), no `extraargs` and no names inside
-    `__close`; `istailcall` is false after an ordinary tail call, and level 0 of a suspended coroutine is its function, where Lua
-    has `yield`. There is no `io.popen`. `collectgarbage`
-    takes the options of 5.5 but the collector is .NET's, so `"param"`, `"step"` and the generational mode change
-    nothing and `"count"` is the memory the limit counts; numbers have no metatable through `debug.setmetatable`
-    until the host branch; a code point above `10FFFF` in `"\u{...}"` is a syntax error (strings are UTF-16).
-    Found by the reviews of 2026-12-24, none decided: `debug.getupvalue` and `setupvalue` count `_ENV` as upvalue 1
-    (in Lua 5.2 mode too) and `setupvalue` takes a call without a value; `debug.getlocal`, `setlocal`, `io.popen`
-    and `os.setlocale` are missing, and `debug.getinfo` has no `'r'` and no `activelines`; `file:read('n')` reads
-    more than 200 characters; `os.time` does not normalise the fields of its table and `os.date` takes years that
-    Lua refuses; `require` gives a `package.preload` loader no second argument; a file has no metatable that a
-    script can see; `coroutine.close` of the running coroutine, and arithmetic on strings through the string
-    metatable's metamethods. The two texts of that list are done or no fault: an argument error of a function that
-    `pcall` calls itself names the library (`string.format`), in both versions; the position before `load`'s
-    message (`=(load):(1,24-25):`) is the fork's format, and `UseLuaErrorLocations` gives Lua's
-    `[string "..."]:1:`.
+    `debug.getinfo` has no option `r` (`ftransfer`, `ntransfer`), no `activelines` (`L`) and no `extraargs`; `istailcall` is
+    false after a tail call, whose caller keeps its frame in `debug.traceback` too; level 0 of a suspended coroutine is its
+    function, where Lua has `yield`. There is no `io.popen`, and `io.stdin`, `stdout` and `stderr` are not fields that `pairs(io)`
+    lists. A file has no metatable that a script can see. `coroutine.close` refuses the running coroutine. Strings have no
+    arithmetic metamethods (`"10" + 1` converts in the operator). `collectgarbage` takes the options of 5.5 but the collector is
+    .NET's, so `"param"`, `"step"` and the generational mode change nothing and `"count"` is the memory the limit counts. A code
+    point above `10FFFF` in `"\u{...}"` is a syntax error (strings are UTF-16). `os.date` refuses a time that needs a year above
+    9999, which Lua writes.
   - **Limits:** at the last native level a `__close` handler that is a Lua function is refused with "C stack
     overflow", as in Lua, and the script gets that error; one that is a C# function runs there too.
   - **Kept different on purpose:** a coroutine that dies of an error closes its variables at once; a numeric `for`
-    with NaN does not run; `-0.0 - 0` is `-0.0`; error positions carry columns and the chunk name as given; `tostring`
-    of `-nan` is `nan`; some message texts (`near '<eof>'`, the `require` search list).
-  - **Speed and garbage:** as IL2CPP code a Lua 5.5 script takes 1.04 of the time of the same script as Lua 5.2
-    (up to 1.09 per program, measured before the branch `perf/lua55-loops`, which has not run as IL2CPP code);
-    `table.unpack`, `string.upper`, a sort of strings and two interop paths allocate more than their budgets.
-  - **Hosts:** a C# `int` or `long` still reaches a Lua 5.5 script as a float (the host branch); ten of the sixteen
-    older corpus suites run only as Lua 5.2; the browser build has not run with the new default.
+    with NaN does not run; `-0.0 - 0` is `-0.0` (Lua 5.5.1: `0.0`); error positions carry columns and the chunk name as given;
+    `tostring` of `-nan` is `nan`; `require` returns the module alone, and its list of what it searched has the paths of the
+    script loader, not Lua's.
+  - **Speed:** as IL2CPP code a Lua 5.5 script takes 1.04 of the time of the same script as Lua 5.2
+    (up to 1.09 per program, measured before the branch `perf/lua55-loops`, which has not run as IL2CPP code).
+  - **Hosts:** ten of the seventeen corpus suites run only as Lua 5.2.
   - **Official test suite of 5.5.1:** 12 of 32 files pass to the end, 18 stop at a check that belongs to one of the
-    lines above, one waits for the collector and one fills the memory.
+    lines above, one waits for the collector and one fills the memory (counted before the repairs of 2026-12-24; not run again).
+  - **Libraries:** 28 from LuaRocks ran against Lua 5.5.1 and 5.2.4 ([libraries.md](libraries.md),
+    `src/DevTools/Libraries/run.py`). Not tried: libraries with C parts, and the four that have no source rock (lume, moses,
+    luafun, tween). The run is not in CI: it downloads from luarocks.org and lua.org.
 - Lua 5.5 as the default, open after the flip of the library (2026-12-24): the hosting contract makes Lua 5.5 contexts by
   default too, and of the 16 corpus suites that were written for Lua 5.2, ten say so and six run in both versions (454 cases
   in all); the ten are to be read case by case for what also holds in Lua 5.5. The browser build and its tests did not

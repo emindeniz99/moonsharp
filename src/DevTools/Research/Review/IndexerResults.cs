@@ -1,5 +1,0 @@
-using System; using MoonSharp.Interpreter;
-public class Ix { public string log = ""; public int this[int i] { get { return i * 10; } set { log += i + "=" + value + ";"; } } public string this[int i, int j] { get { return i + ":" + j; } set { log += i + ":" + j + "=" + value + ";"; } } }
-class P { static void Main(){ UserData.RegisterType<Ix>(); var s=new Script(); var o = new Ix(); s.Globals["o"]=o;
- foreach (var c in new[]{ "local function f() return 1, 2 end; return o[f()]", "local function f() return 1, 2 end; local v = o[f()]; return v", "return o[select(1, 1, 2)]", "return o[table.unpack({1, 2})]", "local function f() return 1, 2 end; local function g() return f() end; return o[g()]", "local f = function() return 1, 2 end; local t = { o = o }; return t.o[f()]", "local function f() return table.unpack({1,2}) end; return o[f()]", "local function f() local a, b = 1, 2; return a, b end; local x = o[f()]; local y = o[f()]; return x .. '|' .. y" })
-   Console.WriteLine(c + "  => " + H.Run(() => H.S(s.DoString(c)))); } }

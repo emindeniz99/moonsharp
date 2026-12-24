@@ -293,6 +293,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `tonumber(s, base)` skips only Lua's spaces, not a no-break space.
 - `"\z\n  b"` keeps the spaces after `\n`.
 - A long string or comment may hold a NUL character.
+- `math.ldexp` cuts the fraction of its exponent, and `math.ldexp(0, 1731)` is 0, not nan.
 
 ### Removed
 

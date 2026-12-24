@@ -92,5 +92,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(s, #s)
 				put(load('return --[==[ \0 ]==] 2')())");
 		}
+
+		// The exponent was rounded, not cut; 2^exponent was computed first, so 0 * 2^1731 was nan and
+		// 2^1000 * 2^-1080 was 0.
+		[Test]
+		public void Ldexp_CutsTheExponentAndScalesInSteps()
+		{
+			Check("4 7|0 -0 inf|8.2718061255302767e-25|8.9884656743115795e+307 inf|4.9406564584124654e-324 0|-1 3 3|1.7268207497225579e-308", @"
+				put(math.ldexp(1, 2.9), math.ldexp(7, -0.9))
+				put(math.ldexp(0, 1731), math.ldexp(-0, 2^31 - 1), math.ldexp(1/0, -5000))
+				put(math.ldexp(2^1000, -1080))
+				put(math.ldexp(5e-324, 2097), math.ldexp(5e-324, 2200))
+				put(math.ldexp(1, -1074), math.ldexp(1, -1075))
+				put(math.ldexp(-1, 1/0), math.ldexp(3, 0/0), math.ldexp(3, 2^32))
+				put(math.ldexp(0x.C6AcbfEe77C0Cp0, -1022))");
+		}
 	}
 }

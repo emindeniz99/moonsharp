@@ -3162,3 +3162,13 @@ that no integer holds (`1/0`) is 0 too.
 **After:** a string of three characters, as in Lua and as with `"a\0b"`.
 
 **Affected:** scripts that generate code with binary data in it.
+
+## `math.ldexp` cuts its exponent
+
+**Before:** `math.ldexp(1, 2.9)` was 8: the exponent was rounded. `math.ldexp(0, 1731)` was nan and
+`math.ldexp(2^1000, -1080)` was 0, because `2^exponent` was computed first.
+
+**After:** 4, 0 and `8.27e-25`, as in Lua 5.2.4. The fraction of the exponent is cut, and the result is infinite or 0
+only when the number itself is.
+
+**Affected:** scripts that pass an exponent with a fraction of .5 or more, or far beyond 1000.

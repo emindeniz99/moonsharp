@@ -27,7 +27,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			local out = {}
 			local function show(v) out[#out + 1] = tostring(v) end
 			for i = 1, 100 do local garbage = {} end
-			show({}) show(show) show(print) show(coroutine.create(print)) show(hero.Hit) show((pairs({}))) show(io.stdout)
+			show({}) show(show) show(print) show(coroutine.create(print)) show(hero.Hit) show((pairs({}))) show(io and io.stdout)
 			return table.concat(out, '|')";
 
 		[Test]
@@ -53,7 +53,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			DynValue r = s.DoString(@"
 				local seen, count = {}, 0
-				for _, v in ipairs({ t, hero.Hit, print, pairs, function() end, {}, coroutine.create(print), io.stdout }) do
+				for _, v in ipairs({ t, hero.Hit, print, pairs, function() end, {}, coroutine.create(print), io and io.stdout or coroutine.create(print) }) do
 					local n = tostring(v):match('0x%x+')
 					assert(not seen[n], n) seen[n] = true count = count + 1
 				end

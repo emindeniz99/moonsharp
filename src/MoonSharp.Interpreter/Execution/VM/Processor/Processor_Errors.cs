@@ -40,7 +40,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// The innermost level sees every frame; outer levels see what is left after the inner ones
 			// unwound. Building the list again at each of N nested levels costs O(N^2).
 			if (ex.CallStack == null)
+			{
 				ex.CallStack = Debugger_GetCallStack(sref);
+
+				// An exception takes the time of a thousand instructions, more on Mono, and deep in a recursion
+				// this list takes a whole interval, so a script that catches such errors in a loop could run far
+				// past a time limit. The loop looks at this count when it goes on after a pcall.
+				m_Debug.LibraryWork += 1000 + ex.CallStack.Count;
+			}
 		}
 
 		/// <summary>

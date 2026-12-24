@@ -67,12 +67,20 @@ namespace MoonSharp.Interpreter.Interop
 			}
 		}
 
-		private static int[] BuildArrayIndices(CallbackArguments args, int count)
+		private static int[] BuildArrayIndices(Array array, CallbackArguments args, int count)
 		{
+			if (count != array.Rank)
+				throw new ScriptRuntimeException("wrong number of indices for an array ({0} expected, got {1})", array.Rank, count);
+
 			int[] indices = new int[count];
 
 			for (int i = 0; i < count; i++)
+			{
 				indices[i] = args.AsInt(i, "userdata_array_indexer");
+
+				if (indices[i] < array.GetLowerBound(i) || indices[i] > array.GetUpperBound(i))
+					throw new ScriptRuntimeException("array index out of range ({0})", indices[i]);
+			}
 
 			return indices;
 		}
@@ -80,7 +88,7 @@ namespace MoonSharp.Interpreter.Interop
 		private static object ArrayIndexerSet(object arrayObj, ScriptExecutionContext ctx, CallbackArguments args)
 		{
 			Array array = (Array)arrayObj;
-			int[] indices = BuildArrayIndices(args, args.Count - 1);
+			int[] indices = BuildArrayIndices(array, args, args.Count - 1);
 			DynValue value = args[args.Count - 1];
 
 			Type elemType = array.GetType().GetElementType();
@@ -96,7 +104,7 @@ namespace MoonSharp.Interpreter.Interop
 		private static object ArrayIndexerGet(object arrayObj, ScriptExecutionContext ctx, CallbackArguments args)
 		{
 			Array array = (Array)arrayObj;
-			int[] indices = BuildArrayIndices(args, args.Count);
+			int[] indices = BuildArrayIndices(array, args, args.Count);
 
 			return array.GetValue(indices);
 		}

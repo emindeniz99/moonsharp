@@ -115,6 +115,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// %d and %i take numbers in [-2^63, 2^63), the unsigned conversions (-1, 2^64): outside it is an error, not a
 		// value that depends on how the runtime converts the double (.NET 9 saturates negative numbers to 0).
+		// __tostring that formats its text shared the buffer with the call that asked for it: this gave "<5><5> 7".
+		[Test]
+		public void StringFormat_ToStringMetamethodCanFormat()
+		{
+			DynValue r = new Script().DoString(@"
+				local t = setmetatable({}, { __tostring = function() return string.format('<%d>', 5) end })
+				return string.format('abc %s def %s %d', t, t, 7)");
+
+			Assert.AreEqual("abc <5> def <5> 7", r.String);
+		}
+
 		[Test]
 		public void StringFormat_IntegerRangeIsChecked()
 		{

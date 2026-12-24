@@ -26,7 +26,7 @@ namespace MoonSharp.Interpreter.Execution
 
 		public void EnterSyntaxLevel()
 		{
-			if (++SyntaxDepth > VM.Processor.MAX_NATIVE_NESTING)
+			if (++SyntaxDepth > VM.Processor.MAX_NATIVE_NESTING || !VM.Processor.HasStackLeft(SyntaxDepth))
 				throw new SyntaxErrorException(Lexer.Current, "chunk has too many syntax levels");
 		}
 

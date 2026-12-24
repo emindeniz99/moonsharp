@@ -1,0 +1,259 @@
+local R=string.rep local B=R('aB',1e6) local T={} for i=1,3e5 do T[i]=i end
+--- none
+arm() while true do end
+--- upper
+arm() while true do local x=B:upper() end
+--- lower
+arm() while true do local x=B:lower() end
+--- reverse
+arm() while true do local x=B:reverse() end
+--- sub
+arm() while true do local x=B:sub(2) end
+--- byte
+local S=B:sub(1,1e6) arm() while true do local x=S:byte(1,-1) end
+--- rep1
+arm() while true do local x=B:rep(1) end
+--- len
+arm() while true do local x=#B end
+--- concat op
+arm() while true do local x=B..'x' end
+--- append
+local s=B arm() while true do s=s..'x' end
+--- eq
+local C=B:sub(1,-2)..'B' arm() while true do local x=C==B end
+--- lt
+local C=B:sub(1,-2)..'B' arm() while true do local x=C<B end
+--- key
+local t={} arm() while true do local x=t[B] end
+--- key set
+local t={} arm() while true do t[B]=1 end
+--- insert front
+arm() while true do table.insert(T,1,1) end
+--- remove front
+arm() while true do table.remove(T,1) end
+--- unpack
+arm() while true do local x=select('#',(table.unpack(T,1,1.2e5))) end
+--- pack
+local function f(...) arm() while true do local x=table.pack(...) end end f(table.unpack(T,1,5e4))
+--- ctor varargs
+local function f(...) arm() while true do local x={...} end end f(table.unpack(T,1,5e4))
+--- select neg
+local function f(...) arm() while true do local x=select(1,...) end end f(table.unpack(T,1,5e4))
+--- math.max
+local function f(...) arm() while true do local x=math.max(...) end end f(table.unpack(T,1,5e4))
+--- tostring
+arm() while true do local x=tostring(B) end
+--- tonumber
+local N=R('1',1e6) arm() while true do local x=tonumber(N) end
+--- tonumber hex
+local N='0x'..R('1',1e6) arm() while true do local x=tonumber(N) end
+--- tonumber base
+local N=R('1',1e6) arm() while true do local x=tonumber(N,2) end
+--- tonumber spaces
+local N=R(' ',1e6) arm() while true do local x=tonumber(N) end
+--- coerce
+local N=R('1',1e6) arm() while true do local x=pcall(function() return N+1 end) end
+--- format s
+arm() while true do local x=string.format('%s',B) end
+--- format q
+arm() while true do local x=string.format('%q',B) end
+--- format f
+arm() while true do local x=string.format('%99.99f',1e308) end
+--- format literal
+arm() while true do local x=string.format(B) end
+--- find plain
+arm() while true do local x=B:find('zz',1,true) end
+--- find
+arm() while true do local x=B:find('zz') end
+--- match class
+arm() while true do local x=B:match('^%a*') end
+--- match lazy
+arm() while true do local x=B:match('^.-z') end
+--- match frontier
+arm() while true do local x=B:match('%f[%d]') end
+--- match balance
+local s=R('(',1e6) arm() while true do local x=s:match('%b()') end
+--- match backref
+local s=R('a',3e4) arm() while true do local x=s:match('(.*)%1b') end
+--- gmatch
+arm() while true do for x in B:gmatch('zz') do end end
+--- gsub no match
+arm() while true do local x=B:gsub('zz','') end
+--- gsub huge
+arm() while true do local x=B:gsub('a','bb') end
+--- gsub anchored
+arm() while true do local x=B:gsub('^zz','') end
+--- table.concat
+arm() while true do local x=table.concat(T) end
+--- table.concat big strings
+local t={} for i=1,10 do t[i]=B:sub(1,1e6) end arm() while true do local x=table.concat(t) end
+--- table.concat big sep
+local t={1,1,1,1,1} arm() while true do local x=table.concat(t,B:sub(1,1e6)) end
+--- sort
+arm() while true do table.sort(T) end
+--- maxn
+arm() while true do local x=table.maxn(T) end
+--- collectgarbage
+arm() while true do collectgarbage() end
+--- collectgarbage count
+arm() while true do collectgarbage('count') end
+--- next after delete
+local t={} for i=1,3e5 do t['k'..i]=i end arm() while next(t) do t[next(t)]=nil end while true do end
+--- next empty
+local t={} for i=1,3e5 do t[i+0.5]=i end for k in pairs(t) do t[k]=nil end arm() while true do next(t) end
+--- length border
+local t={} for i=1,3e5 do t[i]=i end for i=3e5,1,-1 do t[i]=nil end arm() while true do local x=#t end
+--- length hash
+local t={} for i=3e5,1,-1 do t[i]=i end arm() while true do local x=#t end
+--- json ser
+local t={} for i=1,3e5 do t[i]={a=i} end arm() while true do local x=json.serialize(t) end
+--- json ser huge
+arm() while true do local x=json.serialize(T) end
+--- json ser str
+arm() while true do local x=json.serialize(B) end
+--- json ser ctl
+local s=R('\1\2\3',1e6) arm() while true do local x=json.serialize(s) end
+--- json parse
+local s=json.serialize(T) arm() while true do local x=json.parse(s,false) end
+--- json parse str
+local s='["'..B..'"]' arm() while true do local x=json.parse(s,false) end
+--- json parse esc
+local s='["'..R('\\n',1e6)..'"]' arm() while true do local x=json.parse(s,false) end
+--- load
+local s=R('a=1 ',3e5) arm() while true do local x=load(s) end
+--- load comment
+local s='--'..B arm() while true do local x=load(s) end
+--- load string
+local s='return "'..B..'"' arm() while true do local x=load(s) end
+--- load long string
+local s='return [['..B..']]' arm() while true do local x=load(s) end
+--- load esc
+local s='return "'..R('\\n',1e6)..'"' arm() while true do local x=load(s) end
+--- load eqs
+local s='return ['..R('=',1e6)..'[' arm() while true do local x=load(s) end
+--- load number
+local s='return '..R('1',1e6) arm() while true do local x=load(s) end
+--- load name
+local s=R('a',1e6)..'=1' arm() while true do local x=load(s) end
+--- load spaces
+local s=R(' ',1e7) arm() while true do local x=load(s) end
+--- load chain
+local s='return 1'..R('+1',2e6) arm() while true do local x=load(s) end
+--- load funcname
+local s='function a'..R('.a',1e6)..'() end' arm() while true do local x=load(s) end
+--- load upvalues
+local t={} for i=1,50000 do t[i]='local l'..i..'='..i..' ' end t[#t+1]='return function() return 0' for i=1,50000 do t[#t+1]='+l'..i end t[#t+1]=' end' local s=table.concat(t) arm() while true do local x=load(s) end
+--- load locals
+local t={} for i=1,200000 do t[i]='local l'..i..'='..i..' ' end local s=table.concat(t) arm() while true do local x=load(s) end
+--- load consts
+local t={'return {'} for i=1,500000 do t[#t+1]=i..',' end t[#t+1]='}' local s=table.concat(t) arm() while true do local x=load(s) end
+--- load gotos
+local t={} for i=1,50000 do t[i]='goto l'..i..' ' end for i=1,50000 do t[#t+1]='::l'..i..':: ' end local s=table.concat(t) arm() while true do local x=load(s) end
+--- load reader
+arm() while true do local x=load(function() return B end) end
+--- dump
+local s=load(R('a=1 ',2e5)) arm() while true do local x=string.dump(s) end
+--- undump
+local s=string.dump(load(R('a=1 ',2e5))) arm() while true do local x=load(s) end
+--- dynamic
+local s='1'..R('+1',1e6) arm() while true do local x=dynamic.eval(s) end
+--- dynamic prepared
+local s=dynamic.prepare('1'..R('+1',1e6)) arm() while true do local x=dynamic.eval(s) end
+--- bit32
+local function f(...) arm() while true do local x=bit32.band(...) end end f(table.unpack(T,1,5e4))
+--- string.char
+local function f(...) arm() while true do local x=string.char(...) end end f(table.unpack(T,60,160))
+--- startsWith
+arm() while true do local x=B:startsWith(B) end
+--- endsWith
+arm() while true do local x=B:endsWith(B) end
+--- contains
+arm() while true do local x=B:contains('zz') end
+--- unicode
+local S=B:sub(1,1e6) arm() while true do local x=S:unicode(1,-1) end
+--- traceback
+local function f(n) if n==0 then arm() while true do local x=debug.traceback() end end return (f(n-1)) end f(60000)
+--- error deep
+local function f(n) if n==0 then arm() while true do pcall(error) end end return (f(n-1)) end f(60000)
+--- error huge
+arm() while true do pcall(error,B) end
+--- error huge pos
+arm() while true do pcall(function() error(B) end) end
+--- concat tables
+local t=setmetatable({},{__concat=function() return B..'x' end}) arm() while true do local x=t..1 end
+--- print
+arm() while true do print(B) end
+--- os.date
+arm() while true do os.date(B:sub(1,1e6)) end
+--- os.date conv
+local f=R('%c',1e5) arm() while true do os.date(f) end
+--- coroutine create
+arm() while true do coroutine.create(print) end
+--- coroutine wrap run
+arm() while true do coroutine.wrap(function() end)() end
+--- closure many
+arm() while true do local x={} for i=1,1e5 do x[i]=function() return i end end end
+--- require long
+arm() while true do pcall(require,B:sub(1,1e6)) end
+--- searchpath
+arm() while true do package.searchpath(B:sub(1,1e6),R('?;',100)) end
+--- setmetatable
+arm() while true do setmetatable({},{}) end
+--- table prealloc
+arm() while true do local t={} t[1e7]=1 t[2^30]=1 end
+--- table holes
+arm() while true do local t={} for i=1,1e5 do t[i*1000]=i end end
+--- rawequal
+local C=B:sub(1,-2)..'B' arm() while true do rawequal(C,B) end
+--- rawlen
+arm() while true do rawlen(B) end
+--- upval str key global
+arm() while true do _G[B]=nil end
+--- int64 parse
+arm() while true do pcall(function() return int64 and int64.tonumber(B) end) end
+--- type names
+arm() while true do type(B) end
+--- ipairs
+arm() while true do for i,v in ipairs(T) do end end
+--- pairs
+arm() while true do for i,v in pairs(T) do end end
+--- ctor varargs
+local function f(...) arm() while true do local x={...} end end f(table.unpack(T,1,5e4))
+--- match balance
+local s=R('(',1e6) arm() while true do local x=s:match('%b()') end
+--- pat long opt
+local s=R('b',1e5) local p=R('a?',1e5)..'z' arm() s:find(p) while true do end
+--- pat long lit
+local s=R('a',1e5) local p=R('a',5e4)..'z' arm() s:find(p) s:match(p) while true do end
+--- pat long set
+local s=R('a',1e5) local p='['..R('b',1e5)..'a]*z' arm() s:find(p) while true do end
+--- pat long set2
+local s=R('a',1e5) local p='['..R('b',1e5)..']' arm() s:find(p) while true do end
+--- pat expand
+local s=R('a',1e6) arm() s:find('a*b') while true do end
+--- pat bracket unclosed
+local p='['..R('b',1e6) arm() while true do pcall(string.find,'a',p) end
+--- gsub repl long
+local r=R('%0',1e5) arm() while true do R('a',1000):gsub('a',r) end
+--- gsub table
+local s=R('a',1e6) arm() while true do s:gsub('a',{}) end
+--- gsub frontier
+local s=R('a',1e6) arm() while true do s:gsub('%f[b]','') end
+--- traceback
+local function f(n) if n==0 then arm() while true do local x=debug.traceback() end end return (f(n-1)) end f(20000)
+--- error deep
+local function f(n) if n==0 then arm() while true do pcall(error) end end return (f(n-1)) end f(20000)
+--- error str deep
+local function f(n) if n==0 then arm() while true do pcall(error,'x') end end return (f(n-1)) end f(20000)
+--- getinfo deep
+local function f(n) if n==0 then arm() while true do debug.getinfo(19000) end end return (f(n-1)) end f(20000)
+--- running deep
+local function f(n) if n==0 then arm() while true do debug.getlocal(19000,1) end end return (f(n-1)) end f(20000)
+--- coroutine churn
+arm() while true do local t={} for i=1,1000 do t[i]=coroutine.wrap(function() coroutine.yield() end) t[i]() end end
+--- load small
+arm() while true do load('return 1') end
+--- load error
+arm() while true do load('return return') end
+--- dyn small
+arm() while true do dynamic.eval('1+1') end

@@ -76,9 +76,9 @@ if [ "${name}" = org.moonsharp.moonsharp ]; then
   grep -qs '^- RoslynAnalyzer$' Runtime/Analyzers/MoonSharp.SourceGenerator.dll.meta && [ -s Runtime/Analyzers/MoonSharp.SourceGenerator.dll ] ||
     fail "the source generator is missing"
   [ -f Editor/PackageLinkXml.cs ] || fail "Editor/PackageLinkXml.cs is missing: stripping would not see link.xml"
-  # A project can turn off the modules of Unity that nothing asks for, and then the code that uses one does not compile.
-  if grep -rqs JsonUtility Editor --include=*.cs; then
-    jq -e '.dependencies["com.unity.modules.jsonserialize"]' package.json >/dev/null || fail "package.json does not ask for the module of JsonUtility"
+  # A project can turn off a module of Unity that no package asks for, and then code that uses it does not compile.
+  if grep -rqs JsonUtility Runtime Editor --include=*.cs; then
+    fail "the package uses JsonUtility, which needs the module com.unity.modules.jsonserialize"
   fi
   # UnityEditor does not exist in a player.
   for assembly in MoonSharp.UnityImporter LuaCats/MoonSharp.LuaCats; do

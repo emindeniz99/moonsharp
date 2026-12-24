@@ -174,7 +174,7 @@ namespace MoonSharp.UnityImporterCheck
 
 				Equal("play mode after a build has the source", main, AssetDatabase.TextOf(Scripts + "main.lua"));
 				Equal("play mode after a build", "util 1", Game().DoFile("main.lua").String);
-				Equal("no new file in the project", string.Join("\n", files), string.Join("\n", Files().Where(f => f != "ProjectSettings/MoonSharpBytecode.json")));
+				Equal("no new file in the project", string.Join("\n", files), string.Join("\n", Files().Where(f => f != "ProjectSettings/MoonSharpBytecode.txt")));
 
 				// Changed, renamed and deleted scripts between two builds.
 				File.WriteAllText(Scripts + "util.lua", "return 'util 2'");
@@ -192,21 +192,35 @@ namespace MoonSharp.UnityImporterCheck
 				File.Delete(Scripts + "a.lua");
 				File.Delete("Assets/b.lua");
 
-				Settings("\"lineNumbers\": false");
+				Settings("lineNumbers = false");
 				Equal("without line numbers", "main.lua:(0,0): attempt to index field 'a' (a nil value)", Build(Fail));
 				// Two builds in one method of a build script: no frame between them.
 				new CompiledScripts().OnPreprocessBuild(null);
 				string without = AssetDatabase.TextOf(Scripts + "main.lua");
-				Settings("\"lineNumbers\": true");
+				Settings("lineNumbers = true");
 				Equal("other settings in the next build", "True", Build(() => (AssetDatabase.TextOf(Scripts + "main.lua").Length > without.Length).ToString()));
-				Settings("\"luauFeatures\": \"CompoundAssignment, ContinueStatement\"");
+				// What the game sets at its start, which the editor runs too (docs/game-start.md).
 				File.WriteAllText(Scripts + "luau.lua", "local n = 1 n += 2 return tostring(n)");
+				Equal("Luau that nobody turned on", Scripts + "luau.lua:(1,14-15): unexpected symbol near '+'", Build(() => "built"));
+				Script.DefaultOptions.LuauFeatures = LuauFeatures.CompoundAssignment;
 				Equal("Luau", "3", Build(() => Game().DoFile("luau.lua").String));
-				Settings("\"luauFeatures\": \"Luau\"");
-				Equal("a feature that does not exist", "ArgumentException", Build(() => "built").Split(':')[0]);
-				File.WriteAllText("ProjectSettings/MoonSharpBytecode.json", "{");
-				Equal("settings that are no JSON", "ArgumentException: JSON parse error", Build(() => "built"));
-				Settings("\"luauFeatures\": \"CompoundAssignment\"");
+
+				// A process that imports has options of its own: those of the build count.
+				Equal("options of the build", "3", Build(() =>
+				{
+					Script.DefaultOptions.LuauFeatures = LuauFeatures.None;
+					File.WriteAllText(Scripts + "luau.lua", "local n = 1 n += 2 return tostring(n) ");
+					AssetDatabase.Refresh();
+					return Game().DoFile("luau.lua").String;
+				}));
+				File.Delete(Scripts + "luau.lua");
+				File.WriteAllText(Scripts + "lines.lua", "local s = 'a' ..\n{}");
+				string location = Build(() => Error("lines.lua"));
+				Script.DefaultOptions.UseLuaErrorLocations = true;
+				Equal("the option for Lua's error positions", "lines.lua:1: attempt to concatenate a table value", Build(() => Error("lines.lua")));
+				Script.DefaultOptions.UseLuaErrorLocations = false;
+				Equal("without it", "lines.lua:(1,0-2,2): attempt to concatenate a table value", location);
+				File.Delete(Scripts + "lines.lua");
 
 				// Asset bundles: no build of a player.
 				string bundle = null;
@@ -254,9 +268,9 @@ namespace MoonSharp.UnityImporterCheck
 			return Directory.GetFiles(".", "*", SearchOption.AllDirectories).Select(f => f.Substring(2).Replace('\\', '/')).OrderBy(f => f, StringComparer.Ordinal).ToArray();
 		}
 
-		static void Settings(string field)
+		static void Settings(string text)
 		{
-			File.WriteAllText("ProjectSettings/MoonSharpBytecode.json", "{ \"compileAtBuild\": true, " + field + " }");
+			File.WriteAllText("ProjectSettings/MoonSharpBytecode.txt", text + "\n");
 		}
 
 		static string IsOn()
@@ -279,6 +293,12 @@ namespace MoonSharp.UnityImporterCheck
 			script.Globals["require"] = (Func<string, string>)(name => name);
 			script.DoFile("main.lua");
 			try { return script.Call(script.Globals["fail"], new Table(script)).ToString(); }
+			catch (ScriptRuntimeException ex) { return ex.DecoratedMessage; }
+		}
+
+		static string Error(string file)
+		{
+			try { return Game().DoFile(file).ToString(); }
 			catch (ScriptRuntimeException ex) { return ex.DecoratedMessage; }
 		}
 

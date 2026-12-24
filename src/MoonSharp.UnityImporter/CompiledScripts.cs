@@ -19,37 +19,29 @@ namespace MoonSharp.UnityImporter
 	public class CompiledScripts : IPreprocessBuildWithReport
 	{
 		const string Item = "MoonSharp/Compile Scripts at Build";
-		const string SettingsFile = "ProjectSettings/MoonSharpBytecode.json";
 
-		// The settings of the build that runs, and only there while one runs. A file, since Unity can import in
-		// processes of their own, which do not share a static field.
-		const string BuildFile = "Library/MoonSharpBytecode.json";
+		// The menu item is on while this file is there. A build without line numbers has "lineNumbers = false" in it.
+		const string SettingsFile = "ProjectSettings/MoonSharpBytecode.txt";
+
+		// How the build that runs compiles, and only there while one runs. A file, since Unity can import in processes
+		// of their own, which do not share a static field.
+		const string BuildFile = "Library/MoonSharpBytecode.txt";
 
 		internal const string Dependency = "MoonSharp/Bytecode";
-
-		[Serializable]
-		class Settings
-		{
-			public bool compileAtBuild = false;
-			public bool lineNumbers = true;
-
-			// ScriptOptions of the game that change how a script is compiled.
-			public string luauFeatures = "None";
-			public bool useLuaErrorLocations = false;
-		}
 
 		[MenuItem(Item)]
 		public static void Toggle()
 		{
-			Settings settings = Read(SettingsFile);
-			settings.compileAtBuild = !settings.compileAtBuild;
-			File.WriteAllText(SettingsFile, JsonUtility.ToJson(settings, true) + "\n");
+			if (File.Exists(SettingsFile))
+				File.Delete(SettingsFile);
+			else
+				File.WriteAllText(SettingsFile, "lineNumbers = true\n");
 		}
 
 		[MenuItem(Item, true)]
 		static bool ShowState()
 		{
-			Menu.SetChecked(Item, Read(SettingsFile).compileAtBuild);
+			Menu.SetChecked(Item, File.Exists(SettingsFile));
 			return true;
 		}
 
@@ -92,20 +84,21 @@ namespace MoonSharp.UnityImporter
 		{
 			try
 			{
-				Settings settings = Read(SettingsFile);
-
-				if (!settings.compileAtBuild)
+				if (!File.Exists(SettingsFile))
 				{
 					End();
 					return;
 				}
 
-				Check(settings);
+				// The options that change how a script is compiled, as the game sets them.
+				ScriptOptions options = Script.DefaultOptions;
+				bool lines = !File.ReadAllText(SettingsFile).Replace(" ", "").Contains("lineNumbers=false");
+				string how = lines + "," + options.UseLuaErrorLocations + "," + (int)options.LuauFeatures;
+				Check(how);
 
-				// The hash has all that the bytecode depends on but the script: the settings and the compiler.
-				string text = JsonUtility.ToJson(settings);
-				File.WriteAllText(BuildFile, text);
-				AssetDatabase.RegisterCustomDependency(Dependency, Hash128.Compute(text + typeof(Script).Module.ModuleVersionId));
+				// The hash has all that the bytecode depends on but the script: the options and the compiler.
+				File.WriteAllText(BuildFile, how);
+				AssetDatabase.RegisterCustomDependency(Dependency, Hash128.Compute(how + typeof(Script).Module.ModuleVersionId));
 				AssetDatabase.Refresh();
 			}
 			catch (Exception ex) when (!(ex is BuildFailedException))
@@ -132,7 +125,7 @@ namespace MoonSharp.UnityImporter
 		}
 
 		// An error of an import does not stop a build, so all scripts are compiled once before it.
-		static void Check(Settings settings)
+		static void Check(string how)
 		{
 			string[] files = AssetDatabase.GetAllAssetPaths().Where(p => p.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)
 				&& IsForPlayer(p) && AssetImporter.GetAtPath(p) is LuaImporter).ToArray();
@@ -142,7 +135,7 @@ namespace MoonSharp.UnityImporter
 			{
 				try
 				{
-					Compile(File.ReadAllText(FileUtil.GetPhysicalPath(file)), file, settings);
+					Compile(File.ReadAllText(FileUtil.GetPhysicalPath(file)), file, how);
 				}
 				catch (InterpreterException ex)
 				{
@@ -160,25 +153,21 @@ namespace MoonSharp.UnityImporter
 		/// <summary>What the asset of a .lua file has as its text: the source, or during a build its bytecode.</summary>
 		internal static string TextFor(string file, string source)
 		{
-			return IsForPlayer(file) && File.Exists(BuildFile) ? Compile(source, file, Read(BuildFile)) : source;
+			return IsForPlayer(file) && File.Exists(BuildFile) ? Compile(source, file, File.ReadAllText(BuildFile)) : source;
 		}
 
-		static string Compile(string source, string file, Settings settings)
+		static string Compile(string source, string file, string how)
 		{
+			string[] options = how.Split(',');
 			var script = new Script(CoreModules.None);
-			script.Options.LuauFeatures = (LuauFeatures)Enum.Parse(typeof(LuauFeatures), settings.luauFeatures);
-			script.Options.UseLuaErrorLocations = settings.useLuaErrorLocations;
+			script.Options.LuauFeatures = (LuauFeatures)int.Parse(options[2]);
+			script.Options.UseLuaErrorLocations = bool.Parse(options[1]);
 
 			var dump = new MemoryStream();
-			script.Dump(script.LoadString(source, null, file), dump, settings.lineNumbers);
+			script.Dump(script.LoadString(source, null, file), dump, bool.Parse(options[0]));
 
 			// As text, since a script is read from TextAsset.text.
 			return StringModule.BASE64_DUMP_HEADER + Convert.ToBase64String(dump.ToArray());
-		}
-
-		static Settings Read(string file)
-		{
-			return File.Exists(file) ? JsonUtility.FromJson<Settings>(File.ReadAllText(file)) : new Settings();
 		}
 	}
 }

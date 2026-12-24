@@ -37,21 +37,27 @@ namespace DocSamples
 				Files = { ["main.lua"] = "print(require 'util')", ["util.lua"] = "return 'from util'" },
 				Output = "from util",
 			},
-			// The action runs, on a stub of the editor.
 			["game-start.md csharp 1"] = new Context
+			{
+				Types = "namespace UnityEngine { public enum RuntimeInitializeLoadType { BeforeSceneLoad } public class RuntimeInitializeOnLoadMethodAttribute : System.Attribute { public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType t) { } } }",
+				After = "typeof(LuaOptions).GetMethod(\"Set\", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, null); Console.WriteLine(new Script().DoString(\"local n = 1 n += 2 return n\").Number);",
+				Output = "3",
+			},
+			// The action runs, on a stub of the editor.
+			["game-start.md csharp 2"] = new Context
 			{
 				Types = "public enum BuildAssetBundleOptions { None } public static class EditorUserBuildSettings { public static int activeBuildTarget; }"
 					+ "public static class BuildPipeline { public static void BuildAssetBundles(string to, BuildAssetBundleOptions o, int target) { System.Console.WriteLine(to); } }"
 					+ "namespace MoonSharp.UnityImporter { public static class CompiledScripts { public static void ForBuild(System.Action build) { build(); } } }",
 				Output = "Bundles",
 			},
-			["game-start.md csharp 2"] = new Context
+			["game-start.md csharp 3"] = new Context
 			{
 				After = "Script.DefaultOptions.DebugPrint = Console.WriteLine; string made = Compile(\"print('one')\\nlocal t\\nt.x = 1\", \"main.lua\"); Console.WriteLine(made.Substring(0, 21));"
 					+ "try { new Script().DoString(made, null, \"main.lua\"); } catch (InterpreterException e) { Console.WriteLine(e.DecoratedMessage); }",
 				Output = "MoonSharp_dump_b64::H\none\nmain.lua:(3,0-7): attempt to index local 't' (a nil value)",
 			},
-			["game-start.md csharp 3"] = new Context
+			["game-start.md csharp 4"] = new Context
 			{
 				Types = "public class TextAsset { public string text = \"print('loaded')\"; } public static class Resources { public static T Load<T>(string path) where T : new() { return new T(); } }",
 				Usings = "using System.Threading.Tasks;",

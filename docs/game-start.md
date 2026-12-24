@@ -33,19 +33,28 @@ imported as bytecode in place of its source. `script.DoFile("main.lua")`, `requi
   they are not in a player.
 - Unity imports the `.lua` files twice for that, once before and once after the build.
 
-The setting is in `ProjectSettings/MoonSharpBytecode.json`. Commit it, and a build machine compiles too:
+The menu item makes the file `ProjectSettings/MoonSharpBytecode.txt`. Commit it, and a build machine compiles too. With `lineNumbers = false` in
+it the bytecode is smaller, and errors say `main.lua:(0,0)`.
 
-```json
+**Does your game change `Script.DefaultOptions`,** such as `LuauFeatures`? The scripts must be compiled with the same options, so let the editor run
+that code too. Then there is nothing to set twice:
+
+```csharp
+using MoonSharp.Interpreter;
+using UnityEngine;
+
+static class LuaOptions
 {
-	"compileAtBuild": true,
-	"lineNumbers": true,
-	"luauFeatures": "None",
-	"useLuaErrorLocations": false
+#if UNITY_EDITOR
+	[UnityEditor.InitializeOnLoadMethod]
+#endif
+	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+	static void Set()
+	{
+		Script.DefaultOptions.LuauFeatures = LuauFeatures.CompoundAssignment;
+	}
 }
 ```
-
-With `"lineNumbers": false` the bytecode is smaller, and errors say `main.lua:(0,0)`. The last two are for games that set these
-[options](#what-must-match).
 
 **When it is not enough:**
 
@@ -77,8 +86,8 @@ This compiles against the assemblies of Unity 2021.3 and 6000.0 and ran on a stu
 
 - **The version of MoonSharp.** The menu item always compiles with the one that goes into the build. Compile your own bytecode again
   after each update of the package: an older version may refuse the bytecode of a newer one.
-- **Options that change how code is compiled:** `ScriptOptions.LuauFeatures` and `UseLuaErrorLocations`. Give the settings file the values that your
-  game sets, such as `"luauFeatures": "CompoundAssignment, ContinueStatement"` or `"All"`.
+- **Options that change how code is compiled:** `ScriptOptions.LuauFeatures` and `UseLuaErrorLocations`. The menu item takes them from
+  `Script.DefaultOptions`, as shown above, so set them there and not on single scripts.
 
 ### Bytecode from a server
 

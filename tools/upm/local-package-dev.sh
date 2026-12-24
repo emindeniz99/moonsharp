@@ -40,9 +40,6 @@ stage_core_package() {
     "name": "MoonSharp Contributors"
   },
   "license": "BSD-3-Clause",
-  "dependencies": {
-    "com.unity.modules.jsonserialize": "1.0.0"
-  },
   "samples": $(upm_samples_json)
 }
 JSON

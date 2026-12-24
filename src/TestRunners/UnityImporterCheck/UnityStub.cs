@@ -88,29 +88,6 @@ namespace UnityEngine
 		}
 	}
 
-	public static class JsonUtility
-	{
-		static readonly System.Text.Json.JsonSerializerOptions s_Fields = new System.Text.Json.JsonSerializerOptions { IncludeFields = true, WriteIndented = true };
-
-		public static string ToJson(object obj, bool prettyPrint = false)
-		{
-			return System.Text.Json.JsonSerializer.Serialize(obj, s_Fields);
-		}
-
-		// As Unity: a missing field keeps the value of the constructor, and text that is not JSON is an ArgumentException.
-		public static T FromJson<T>(string json)
-		{
-			try
-			{
-				return System.Text.Json.JsonSerializer.Deserialize<T>(json, s_Fields);
-			}
-			catch (System.Text.Json.JsonException)
-			{
-				throw new ArgumentException("JSON parse error");
-			}
-		}
-	}
-
 	public static class Debug
 	{
 		/// <summary>The lines of the console.</summary>

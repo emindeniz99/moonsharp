@@ -2521,10 +2521,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Div:
 				case OpCode.Mod:
 				case OpCode.Power:
-				case OpCode.Index:
 				case OpCode.IndexN:
 					return true;
-				default:
+				default: // Index too: userdata[f()] passes every result to the indexer
 					return false;
 			}
 		}

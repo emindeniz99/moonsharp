@@ -89,6 +89,8 @@ loop pays. Instructions per operation, counted with `VmLoops/count.sh` (82 loops
 Instructions are not time, and IL2CPP was not measured. A load that depends on the frame can cost more than a
 count shows [U]. The real change needs `ab` runs on .NET, Mono and IL2CPP.
 
+A newer prototype and the steps, for the loop as it is since 2026-12-24: [2026-12-24-chunk-code-plan.md](2026-12-24-chunk-code-plan.md).
+
 ## Recommendation
 
 1. Now: say in the hosting guide that a long-lived host should make a new `Script` per delivered chunk or per

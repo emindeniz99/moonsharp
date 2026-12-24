@@ -3697,3 +3697,12 @@ offset of that date. Numbers saved earlier from `os.time(table)` (a deadline, a 
 moment; compare them with care or build them again. `os.time()` without a table was the right moment before and still
 is, without its fraction: a script that used the fraction for a unique name or a seed no longer gets one. A script that
 tested `os.time(t) == nil` to refuse dates before 1970 must compare with 0.
+
+## `pcall` of a C# function catches the memory limit of its result
+
+**Before:** when the result of `pcall(string.gsub, ...)` did not fit in `Script.MemoryLimit`, "not enough memory" was raised
+by `pcall` itself and went on to the next one.
+
+**After:** that `pcall` returns false and the message.
+
+**Affected:** scripts under a memory limit.

@@ -22,7 +22,7 @@ namespace MoonSharp.Interpreter
 
 		// One byte for them: another field would make every argument object eight bytes larger.
 		[System.Flags]
-		enum Flags : byte { None = 0, SkippedSelf = 1, ColonCall = 2, Lua55 = 4 }
+		enum Flags : byte { None = 0, SkippedSelf = 1, ColonCall = 2, Lua55 = 4, IsValue = 8 }
 
 		void SetFlag(Flags flag, bool value)
 		{
@@ -141,7 +141,7 @@ namespace MoonSharp.Interpreter
 			/// </summary>
 			internal static StackArguments ForValue(Script script)
 			{
-				var args = new StackArguments() { Lua55 = script.Lua55 };
+				var args = new StackArguments() { Lua55 = script.Lua55, IsValue = true };
 				args.m_Stack.Items[1] = LuaValue.Nil;
 				args.Reuse(args.m_Stack, 0, 2, false);
 				return args;
@@ -216,6 +216,15 @@ namespace MoonSharp.Interpreter
 		{
 			get { return (m_Flags & Flags.Lua55) != 0; }
 			set { SetFlag(Flags.Lua55, value); }
+		}
+
+		/// <summary>
+		/// Whether argument 0 is the value of a property or field that is written, for messages.
+		/// </summary>
+		internal bool IsValue
+		{
+			get { return (m_Flags & Flags.IsValue) != 0; }
+			set { SetFlag(Flags.IsValue, value); }
 		}
 
 		/// <summary>
@@ -377,6 +386,49 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// For the code of the source generator: the argument for a parameter of an integral type with this range, when a Lua
+		/// 5.5 script gave a number for it. An integer outside the range and a float with a fraction are script errors that
+		/// name <paramref name="parameter"/>. False, for the general conversion, in a Lua 5.2 script and for anything else.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public bool TryGetIntegral(int index, long min, long max, string parameter, out long value)
+		{
+			if (!TryGetInteger(index, out value))
+			{
+				if (!Lua55 || TypeAt(index) != DataType.Number)
+					return false;
+
+				double d = NumberAt(index);
+
+				if (!LuaInteger.TryFromDouble(d, out value))
+				{
+					// Infinities, NaN and floats beyond 64 bits have no fraction.
+					if (System.Math.Floor(d) != d && !double.IsNaN(d))
+						throw Interop.Converters.IntegerConversions.BadArgument(this, index, parameter, Interop.Converters.IntegerConversions.NO_INTEGER);
+
+					return false;
+				}
+
+				return value >= min && value <= max;
+			}
+
+			if (value < min || value > max)
+				throw Interop.Converters.IntegerConversions.BadArgument(this, index, parameter, Interop.Converters.IntegerConversions.OutOfRange(value, min, max));
+
+			return true;
+		}
+
+		/// <summary>
+		/// For the code of the source generator: the argument at <paramref name="index"/> as a C# type, by the conversion that
+		/// reflection uses.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public object ToObject(int index, System.Type type, string parameter)
+		{
+			return Interop.Converters.ScriptToClrConversions.ArgumentToObject(this, index, type, null, false);
+		}
+
+		/// <summary>
 		/// The <see cref="DynValue.Boolean"/> of the argument at <paramref name="index"/>, without creating a
 		/// <see cref="DynValue"/>.
 		/// </summary>
@@ -476,7 +528,7 @@ namespace MoonSharp.Interpreter
 			if (TryAsInteger(argNum, funcName, out i))
 			{
 				if (i != (int)i)
-					throw ScriptRuntimeException.BadArgument(NumberInMessage(argNum), funcName, Interop.Converters.IntegerConversions.OutOfRange(i, "Int32").Message);
+					throw ScriptRuntimeException.BadArgument(NumberInMessage(argNum), funcName, Interop.Converters.IntegerConversions.OutOfRange(i, int.MinValue, int.MaxValue));
 
 				return (int)i;
 			}
@@ -523,7 +575,7 @@ namespace MoonSharp.Interpreter
 				return false;
 
 			if (!Processor.ToInteger(ref v, out integer))
-				throw ScriptRuntimeException.BadArgument(NumberInMessage(argNum), funcName, "number has no integer representation");
+				throw ScriptRuntimeException.BadArgument(NumberInMessage(argNum), funcName, Interop.Converters.IntegerConversions.NO_INTEGER);
 
 			return true;
 		}

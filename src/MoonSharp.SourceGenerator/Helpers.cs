@@ -31,103 +31,57 @@ namespace MoonSharp.SourceGenerator
 		public IEnumerable<string> Code { get { return m_Used.Values; } }
 
 		/// <summary>
-		/// Script -> CLR: an expression converting the DynValue expression <paramref name="v"/> (evaluated once)
-		/// to <paramref name="t"/>, as ScriptToClrConversions.DynValueToObjectOfType(v, t, null, false) does.
+		/// Script -> CLR for argument <paramref name="i"/> of <c>args</c>: what the reflection
+		/// descriptors give, read without creating a DynValue when the argument has the type the fast path takes
+		/// (CallbackArguments.TypeAt, NumberAt, ...). <paramref name="parameter"/> is its name in an error.
 		/// </summary>
-		public string ToClr(ITypeSymbol t, string v, string prefix)
+		public string ToClrArgument(ITypeSymbol t, string i, string prefix, string parameter)
 		{
 			string name = Names.Of(t);
+			string a = "args, " + i;
+			string n = a + ", \"" + parameter + "\"";
 
 			switch (t.SpecialType)
 			{
-				case SpecialType.System_Double: return Use(prefix, "ToDouble", v, NumberHelper("double", "ToDouble", null, null, "d"));
-				case SpecialType.System_Single: return Use(prefix, "ToSingle", v, NumberHelper("float", "ToSingle", null, null, "(float)d"));
-				case SpecialType.System_Int32: return Use(prefix, "ToInt32", v, NumberHelper("int", "ToInt32", "-2147483648.0", "2147483647.0", "global::System.Convert.ToInt32(d)"));
-				case SpecialType.System_UInt32: return Use(prefix, "ToUInt32", v, NumberHelper("uint", "ToUInt32", "0.0", "4294967295.0", "global::System.Convert.ToUInt32(d)"));
-				case SpecialType.System_Int16: return Use(prefix, "ToInt16", v, NumberHelper("short", "ToInt16", "-32768.0", "32767.0", "global::System.Convert.ToInt16(d)"));
-				case SpecialType.System_UInt16: return Use(prefix, "ToUInt16", v, NumberHelper("ushort", "ToUInt16", "0.0", "65535.0", "global::System.Convert.ToUInt16(d)"));
-				case SpecialType.System_SByte: return Use(prefix, "ToSByte", v, NumberHelper("sbyte", "ToSByte", "-128.0", "127.0", "global::System.Convert.ToSByte(d)"));
-				case SpecialType.System_Byte: return Use(prefix, "ToByte", v, NumberHelper("byte", "ToByte", "0.0", "255.0", "global::System.Convert.ToByte(d)"));
-				// 2^63 and 2^64 are exact doubles; below them Convert does not overflow.
-				case SpecialType.System_Int64: return Use(prefix, "ToInt64", v, NumberHelper("long", "ToInt64", "-9223372036854775808.0", null, WholeToInt64, "d < 9223372036854775808.0"));
-				case SpecialType.System_UInt64: return Use(prefix, "ToUInt64", v, NumberHelper("ulong", "ToUInt64", "0.0", null, WholeToUInt64, "d < 18446744073709551616.0"));
-				case SpecialType.System_Boolean: return Use(prefix, "ToBoolean", v, Simple("bool", "ToBoolean", "Boolean", "v.Boolean"));
-				case SpecialType.System_String: return Use(prefix, "ToStringValue", v, Simple("string", "ToStringValue", "String", "v.String"));
-				case SpecialType.System_Object: return "(" + v + ").ToObject(typeof(object))";
+				case SpecialType.System_Double: return UseArgument(prefix, "ToDouble", n, NumberArgumentHelper("double", "ToDouble", null, null, "d"));
+				case SpecialType.System_Single: return UseArgument(prefix, "ToSingle", n, NumberArgumentHelper("float", "ToSingle", null, null, "(float)d"));
+				case SpecialType.System_Int32: return UseArgument(prefix, "ToInt32", n, NumberArgumentHelper("int", "ToInt32", "-2147483648.0", "2147483647.0", "global::System.Convert.ToInt32(d)", integral: "int.MinValue, int.MaxValue"));
+				case SpecialType.System_UInt32: return UseArgument(prefix, "ToUInt32", n, NumberArgumentHelper("uint", "ToUInt32", "0.0", "4294967295.0", "global::System.Convert.ToUInt32(d)", integral: "0, uint.MaxValue"));
+				case SpecialType.System_Int16: return UseArgument(prefix, "ToInt16", n, NumberArgumentHelper("short", "ToInt16", "-32768.0", "32767.0", "global::System.Convert.ToInt16(d)", integral: "short.MinValue, short.MaxValue"));
+				case SpecialType.System_UInt16: return UseArgument(prefix, "ToUInt16", n, NumberArgumentHelper("ushort", "ToUInt16", "0.0", "65535.0", "global::System.Convert.ToUInt16(d)", integral: "0, ushort.MaxValue"));
+				case SpecialType.System_SByte: return UseArgument(prefix, "ToSByte", n, NumberArgumentHelper("sbyte", "ToSByte", "-128.0", "127.0", "global::System.Convert.ToSByte(d)", integral: "sbyte.MinValue, sbyte.MaxValue"));
+				case SpecialType.System_Byte: return UseArgument(prefix, "ToByte", n, NumberArgumentHelper("byte", "ToByte", "0.0", "255.0", "global::System.Convert.ToByte(d)", integral: "0, byte.MaxValue"));
+				case SpecialType.System_Int64: return UseArgument(prefix, "ToInt64", n, NumberArgumentHelper("long", "ToInt64", "-9223372036854775808.0", null, WholeToInt64, "d < 9223372036854775808.0", integral: "long.MinValue, long.MaxValue"));
+				case SpecialType.System_UInt64: return UseArgument(prefix, "ToUInt64", n, NumberArgumentHelper("ulong", "ToUInt64", "0.0", null, WholeToUInt64, "d < 18446744073709551616.0", integral: "0, long.MaxValue"));
+				case SpecialType.System_Boolean: return UseArgument(prefix, "ToBoolean", n, SimpleArgument("bool", "ToBoolean", "Boolean", "args.BooleanAt(i)"));
+				case SpecialType.System_String: return UseArgument(prefix, "ToStringValue", n, SimpleArgument("string", "ToStringValue", "String", "args.StringAt(i)"));
+				case SpecialType.System_Object: return UseArgument(prefix, "ToObjectValue", n, ObjectArgumentHelper());
 			}
+
+			if (t.TypeKind == TypeKind.Enum && !KnownSymbols.IsObsoleteError(t))
+			{
+				UseArgument(prefix, "ToUserDataValue", n, UserDataArgumentHelper(true)); // the enum's helper calls it
+				return UseArgument(prefix, EnumHelperName(t), n, EnumHelper((INamedTypeSymbol)t));
+			}
+
+			if (KnownSymbols.Is(t, m_Known.Table))
+				return UseArgument(prefix, "ToTable", n, SimpleArgument("global::MoonSharp.Interpreter.Table", "ToTable", "Table", "args.TableAt(i)"));
+			if (KnownSymbols.Is(t, m_Known.Closure))
+				return UseArgument(prefix, "ToClosure", n, SimpleArgument("global::MoonSharp.Interpreter.Closure", "ToClosure", "Function", "args.FunctionAt(i)"));
+
+			bool nullable = t.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
+
+			if (t.TypeKind == TypeKind.Class || t.TypeKind == TypeKind.Interface)
+				return UseArgument(prefix, "ToUserData<" + name + ">", n, UserDataArgumentHelper(false));
+
+			if (t.TypeKind == TypeKind.Struct && !nullable && t.SpecialType == SpecialType.None)
+				return UseArgument(prefix, "ToUserDataValue<" + name + ">", n, UserDataArgumentHelper(true));
 
 			if (KnownSymbols.Is(t, m_Known.DynValue))
-				return Use(prefix, "ToDynValue", v, DynValueHelper());
-			if (KnownSymbols.Is(t, m_Known.Table))
-				return Use(prefix, "ToTable", v, Simple("global::MoonSharp.Interpreter.Table", "ToTable", "Table", "v.Table"));
-			if (KnownSymbols.Is(t, m_Known.Closure))
-				return Use(prefix, "ToClosure", v, Simple("global::MoonSharp.Interpreter.Closure", "ToClosure", "Function", "v.Function"));
+				return UseArgument(prefix, "ToDynValue", n, DynValueArgumentHelper());
 
-			if (t.TypeKind == TypeKind.Enum && !KnownSymbols.IsObsoleteError(t))
-				return Use(prefix, EnumHelperName(t), v, EnumHelper((INamedTypeSymbol)t));
-
-			bool nullable = t.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
-
-			// Classes and interfaces (delegates and arrays are other type kinds).
-			if (t.TypeKind == TypeKind.Class || t.TypeKind == TypeKind.Interface)
-				return Use(prefix, "ToUserData<" + name + ">", v, UserDataHelper(false));
-
-			if (t.TypeKind == TypeKind.Struct && !nullable && t.SpecialType == SpecialType.None)
-				return Use(prefix, "ToUserDataValue<" + name + ">", v, UserDataHelper(true));
-
-			// Nullable, decimal, char, arrays, delegates and anything else: the general conversion.
-			return "((" + name + ")(" + v + ").ToObject(typeof(" + name + ")))";
-		}
-
-		/// <summary>
-		/// Script -> CLR for argument <paramref name="i"/> of <c>args</c>: what <see cref="ToClr"/> gives for
-		/// <c>args.RawGet(i, false) ?? DynValue.Void</c>, read without creating a DynValue when the argument has
-		/// the type the fast path takes (CallbackArguments.TypeAt, NumberAt, ...).
-		/// </summary>
-		public string ToClrArgument(ITypeSymbol t, string i, string prefix)
-		{
-			string name = Names.Of(t);
-			string v = "args.RawGet(" + i + ", false) ?? global::MoonSharp.Interpreter.DynValue.Void";
-			string a = "args, " + i;
-
-			switch (t.SpecialType)
-			{
-				case SpecialType.System_Double: return UseArgument(prefix, "ToDouble", a, NumberArgumentHelper("double", "ToDouble", null, null, "d"));
-				case SpecialType.System_Single: return UseArgument(prefix, "ToSingle", a, NumberArgumentHelper("float", "ToSingle", null, null, "(float)d"));
-				case SpecialType.System_Int32: return UseArgument(prefix, "ToInt32", a, NumberArgumentHelper("int", "ToInt32", "-2147483648.0", "2147483647.0", "global::System.Convert.ToInt32(d)"));
-				case SpecialType.System_UInt32: return UseArgument(prefix, "ToUInt32", a, NumberArgumentHelper("uint", "ToUInt32", "0.0", "4294967295.0", "global::System.Convert.ToUInt32(d)"));
-				case SpecialType.System_Int16: return UseArgument(prefix, "ToInt16", a, NumberArgumentHelper("short", "ToInt16", "-32768.0", "32767.0", "global::System.Convert.ToInt16(d)"));
-				case SpecialType.System_UInt16: return UseArgument(prefix, "ToUInt16", a, NumberArgumentHelper("ushort", "ToUInt16", "0.0", "65535.0", "global::System.Convert.ToUInt16(d)"));
-				case SpecialType.System_SByte: return UseArgument(prefix, "ToSByte", a, NumberArgumentHelper("sbyte", "ToSByte", "-128.0", "127.0", "global::System.Convert.ToSByte(d)"));
-				case SpecialType.System_Byte: return UseArgument(prefix, "ToByte", a, NumberArgumentHelper("byte", "ToByte", "0.0", "255.0", "global::System.Convert.ToByte(d)"));
-				case SpecialType.System_Int64: return UseArgument(prefix, "ToInt64", a, NumberArgumentHelper("long", "ToInt64", "-9223372036854775808.0", null, WholeToInt64, "d < 9223372036854775808.0"));
-				case SpecialType.System_UInt64: return UseArgument(prefix, "ToUInt64", a, NumberArgumentHelper("ulong", "ToUInt64", "0.0", null, WholeToUInt64, "d < 18446744073709551616.0"));
-				case SpecialType.System_Boolean: return UseArgument(prefix, "ToBoolean", a, SimpleArgument("bool", "ToBoolean", "Boolean", "args.BooleanAt(i)"));
-				case SpecialType.System_String: return UseArgument(prefix, "ToStringValue", a, SimpleArgument("string", "ToStringValue", "String", "args.StringAt(i)"));
-				case SpecialType.System_Object: return UseArgument(prefix, "ToObjectValue", a, ObjectArgumentHelper());
-			}
-
-			if (t.TypeKind == TypeKind.Enum && !KnownSymbols.IsObsoleteError(t))
-			{
-				UseArgument(prefix, "ToUserDataValue", a, UserDataArgumentHelper(true)); // the enum's helper calls it
-				return UseArgument(prefix, EnumHelperName(t), a, EnumHelper((INamedTypeSymbol)t, true));
-			}
-
-			if (KnownSymbols.Is(t, m_Known.Table))
-				return UseArgument(prefix, "ToTable", a, SimpleArgument("global::MoonSharp.Interpreter.Table", "ToTable", "Table", "args.TableAt(i)"));
-			if (KnownSymbols.Is(t, m_Known.Closure))
-				return UseArgument(prefix, "ToClosure", a, SimpleArgument("global::MoonSharp.Interpreter.Closure", "ToClosure", "Function", "args.FunctionAt(i)"));
-
-			bool nullable = t.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
-
-			if (t.TypeKind == TypeKind.Class || t.TypeKind == TypeKind.Interface)
-				return UseArgument(prefix, "ToUserData<" + name + ">", a, UserDataArgumentHelper(false));
-
-			if (t.TypeKind == TypeKind.Struct && !nullable && t.SpecialType == SpecialType.None)
-				return UseArgument(prefix, "ToUserDataValue<" + name + ">", a, UserDataArgumentHelper(true));
-
-			// DynValue, dynamic, nullable, decimal, char, arrays, delegates: through the DynValue.
-			return ToClr(t, "(" + v + ")", prefix);
+			// Dynamic, nullable, decimal, char, arrays, delegates: the general conversion. "dynamic" is no type to C#'s typeof.
+			return "((" + name + ")args.ToObject(" + i + ", typeof(" + (t.TypeKind == TypeKind.Dynamic ? "object" : name) + "), \"" + parameter + "\"))";
 		}
 
 		/// <summary>CLR -> script: an expression converting <paramref name="x"/> as ClrToScriptConversions.ObjectToDynValue does.</summary>
@@ -145,16 +99,16 @@ namespace MoonSharp.SourceGenerator
 				case SpecialType.System_Double: return Use(prefix, "FromDouble", "script, " + x, FromHelper("double", "FromDouble", "global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
 				case SpecialType.System_Single: return Use(prefix, "FromSingle", "script, " + x, FromHelper("float", "FromSingle", "global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
 				case SpecialType.System_Decimal: return Use(prefix, "FromDecimal", "script, " + x, FromHelper("decimal", "FromDecimal", "global::MoonSharp.Interpreter.DynValue.NewNumber((double)x)"));
-				case SpecialType.System_Int32: return Use(prefix, "FromInt32", "script, " + x, FromHelper("int", "FromInt32", "global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
-				case SpecialType.System_UInt32: return Use(prefix, "FromUInt32", "script, " + x, FromHelper("uint", "FromUInt32", "global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
-				case SpecialType.System_Int16: return Use(prefix, "FromInt16", "script, " + x, FromHelper("short", "FromInt16", "global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
-				case SpecialType.System_UInt16: return Use(prefix, "FromUInt16", "script, " + x, FromHelper("ushort", "FromUInt16", "global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
-				case SpecialType.System_SByte: return Use(prefix, "FromSByte", "script, " + x, FromHelper("sbyte", "FromSByte", "global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
-				case SpecialType.System_Byte: return Use(prefix, "FromByte", "script, " + x, FromHelper("byte", "FromByte", "global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
+				case SpecialType.System_Int32: return Use(prefix, "FromInt32", "script, " + x, FromHelper("int", "FromInt32", "global::MoonSharp.Interpreter.DynValue.NewNumber(script, x)"));
+				case SpecialType.System_UInt32: return Use(prefix, "FromUInt32", "script, " + x, FromHelper("uint", "FromUInt32", "global::MoonSharp.Interpreter.DynValue.NewNumber(script, x)"));
+				case SpecialType.System_Int16: return Use(prefix, "FromInt16", "script, " + x, FromHelper("short", "FromInt16", "global::MoonSharp.Interpreter.DynValue.NewNumber(script, x)"));
+				case SpecialType.System_UInt16: return Use(prefix, "FromUInt16", "script, " + x, FromHelper("ushort", "FromUInt16", "global::MoonSharp.Interpreter.DynValue.NewNumber(script, x)"));
+				case SpecialType.System_SByte: return Use(prefix, "FromSByte", "script, " + x, FromHelper("sbyte", "FromSByte", "global::MoonSharp.Interpreter.DynValue.NewNumber(script, x)"));
+				case SpecialType.System_Byte: return Use(prefix, "FromByte", "script, " + x, FromHelper("byte", "FromByte", "global::MoonSharp.Interpreter.DynValue.NewNumber(script, x)"));
 				case SpecialType.System_Int64: return Use(prefix, "FromInt64", "script, " + x, FromHelper("long", "FromInt64",
-					"(script != null && script.Options.ExactInt64Interop) ? global::MoonSharp.Interpreter.LuaInt64.NewDynValue(x) : global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
+					"(script != null && script.Options.ExactInt64Interop) ? global::MoonSharp.Interpreter.LuaInt64.NewDynValue(x) : global::MoonSharp.Interpreter.DynValue.NewNumber(script, x)"));
 				case SpecialType.System_UInt64: return Use(prefix, "FromUInt64", "script, " + x, FromHelper("ulong", "FromUInt64",
-					"(script != null && script.Options.ExactInt64Interop) ? global::MoonSharp.Interpreter.LuaUInt64.NewDynValue(x) : global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
+					"(script != null && script.Options.ExactInt64Interop) ? global::MoonSharp.Interpreter.LuaUInt64.NewDynValue(x) : x <= long.MaxValue ? global::MoonSharp.Interpreter.DynValue.NewNumber(script, (long)x) : global::MoonSharp.Interpreter.DynValue.NewNumber(x)"));
 			}
 
 			if (KnownSymbols.Is(t, m_Known.DynValue))
@@ -181,16 +135,16 @@ namespace MoonSharp.SourceGenerator
 				case SpecialType.System_String: return Use(prefix, "ReturnString", ctx, ReturnStringHelper());
 				case SpecialType.System_Double: return Use(prefix, "ReturnDouble", ctx, ReturnHelper("double", "ReturnDouble", "x"));
 				case SpecialType.System_Single: return Use(prefix, "ReturnSingle", ctx, ReturnHelper("float", "ReturnSingle", "x"));
-				case SpecialType.System_Int32: return Use(prefix, "ReturnInt32", ctx, ReturnHelper("int", "ReturnInt32", "x"));
-				case SpecialType.System_UInt32: return Use(prefix, "ReturnUInt32", ctx, ReturnHelper("uint", "ReturnUInt32", "x"));
-				case SpecialType.System_Int16: return Use(prefix, "ReturnInt16", ctx, ReturnHelper("short", "ReturnInt16", "x"));
-				case SpecialType.System_UInt16: return Use(prefix, "ReturnUInt16", ctx, ReturnHelper("ushort", "ReturnUInt16", "x"));
-				case SpecialType.System_SByte: return Use(prefix, "ReturnSByte", ctx, ReturnHelper("sbyte", "ReturnSByte", "x"));
-				case SpecialType.System_Byte: return Use(prefix, "ReturnByte", ctx, ReturnHelper("byte", "ReturnByte", "x"));
+				case SpecialType.System_Int32: return Use(prefix, "ReturnInt32", ctx, ReturnHelper("int", "ReturnInt32", "x", make: "NewNumber(script, "));
+				case SpecialType.System_UInt32: return Use(prefix, "ReturnUInt32", ctx, ReturnHelper("uint", "ReturnUInt32", "x", make: "NewNumber(script, "));
+				case SpecialType.System_Int16: return Use(prefix, "ReturnInt16", ctx, ReturnHelper("short", "ReturnInt16", "x", make: "NewNumber(script, "));
+				case SpecialType.System_UInt16: return Use(prefix, "ReturnUInt16", ctx, ReturnHelper("ushort", "ReturnUInt16", "x", make: "NewNumber(script, "));
+				case SpecialType.System_SByte: return Use(prefix, "ReturnSByte", ctx, ReturnHelper("sbyte", "ReturnSByte", "x", make: "NewNumber(script, "));
+				case SpecialType.System_Byte: return Use(prefix, "ReturnByte", ctx, ReturnHelper("byte", "ReturnByte", "x", make: "NewNumber(script, "));
 				case SpecialType.System_Decimal: return Use(prefix, "ReturnDecimal", ctx, ReturnHelper("decimal", "ReturnDecimal", "(double)x"));
-				case SpecialType.System_Int64: return Use(prefix, "ReturnInt64", ctx, ReturnHelper("long", "ReturnInt64", "(double)x", exact: "LuaInt64"));
-				case SpecialType.System_UInt64: return Use(prefix, "ReturnUInt64", ctx, ReturnHelper("ulong", "ReturnUInt64", "(double)x", exact: "LuaUInt64"));
-				case SpecialType.System_Char: return Use(prefix, "ReturnChar", ctx, ReturnHelper("char", "ReturnChar", "x.ToString()", make: "NewString"));
+				case SpecialType.System_Int64: return Use(prefix, "ReturnInt64", ctx, ReturnHelper("long", "ReturnInt64", "x", make: "NewNumber(script, ", exact: "LuaInt64"));
+				case SpecialType.System_UInt64: return Use(prefix, "ReturnUInt64", ctx, ReturnHelper("ulong", "ReturnUInt64", "(double)x", exact: "LuaUInt64", first: "			if (x <= long.MaxValue) return context != null ? context.Return((long)x) : global::MoonSharp.Interpreter.DynValue.NewNumber(script, (long)x);\n"));
+				case SpecialType.System_Char: return Use(prefix, "ReturnChar", ctx, ReturnHelper("char", "ReturnChar", "x.ToString()", make: "NewString("));
 				case SpecialType.System_Boolean: return FromClr(t, x, prefix);
 			}
 
@@ -265,31 +219,7 @@ namespace MoonSharp.SourceGenerator
 			}
 		}
 
-		string NumberHelper(string type, string name, string min, string max, string convert, string extraTest = null)
-		{
-			NoConv();
-			var tests = new List<string>();
-			if (min != null) tests.Add("d >= " + min);
-			if (max != null) tests.Add("d <= " + max);
-			if (extraTest != null) tests.Add(extraTest);
-			string body = tests.Count == 0
-				? "				return " + convert + ";\n"
-				: "				if (" + string.Join(" && ", tests) + ")\n					return " + convert + ";\n";
-
-			// NaN fails every range test and goes to the general conversion, which reports it.
-			return
-"		internal static " + type + " " + name + "(global::MoonSharp.Interpreter.DynValue v)\n" +
-"		{\n" +
-"			if (v.Type == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, typeof(" + type + ")))\n" +
-"			{\n" +
-"				double d = v.Number;\n" +
-body +
-"			}\n" +
-"			return (" + type + ")v.ToObject(typeof(" + type + "));\n" +
-"		}\n";
-		}
-
-		string NumberArgumentHelper(string type, string name, string min, string max, string convert, string extraTest = null)
+		string NumberArgumentHelper(string type, string name, string min, string max, string convert, string extraTest = null, string integral = null)
 		{
 			NoConv();
 			var tests = new List<string>();
@@ -301,14 +231,15 @@ body +
 				: "				if (" + string.Join(" && ", tests) + ")\n					return " + convert + ";\n";
 
 			return
-"		internal static " + type + " " + name + "(global::MoonSharp.Interpreter.CallbackArguments args, int i)\n" +
+"		internal static " + type + " " + name + "(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)\n" +
 "		{\n" +
 "			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, typeof(" + type + ")))\n" +
 "			{\n" +
+(integral != null ? "				long n;\n				if (args.TryGetIntegral(i, " + integral + ", name, out n)) return (" + type + ")n;\n" : "") +
 "				double d = args.NumberAt(i);\n" +
 body +
 "			}\n" +
-"			return (" + type + ")(args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void).ToObject(typeof(" + type + "));\n" +
+"			return (" + type + ")args.ToObject(i, typeof(" + type + "), name);\n" +
 "		}\n";
 		}
 
@@ -316,11 +247,11 @@ body +
 		{
 			NoConv();
 			return
-"		internal static " + type + " " + name + "(global::MoonSharp.Interpreter.CallbackArguments args, int i)\n" +
+"		internal static " + type + " " + name + "(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)\n" +
 "		{\n" +
 "			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType." + dataType + " && NoConv(global::MoonSharp.Interpreter.DataType." + dataType + ", typeof(" + type + ")))\n" +
 "				return " + read + ";\n" +
-"			return (" + type + ")(args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void).ToObject(typeof(" + type + "));\n" +
+"			return (" + type + ")args.ToObject(i, typeof(" + type + "), name);\n" +
 "		}\n";
 		}
 
@@ -328,16 +259,17 @@ body +
 		{
 			NoConv();
 			return
-"		internal static object ToObjectValue(global::MoonSharp.Interpreter.CallbackArguments args, int i)\n" +
+"		internal static object ToObjectValue(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)\n" +
 "		{\n" +
 "			global::MoonSharp.Interpreter.DataType type = args.TypeAt(i);\n" +
 "			if (NoConv(type, typeof(object)))\n" +
 "			{\n" +
-"				if (type == global::MoonSharp.Interpreter.DataType.Number) return args.NumberAt(i);\n" +
+"				long n;\n" +
+"				if (type == global::MoonSharp.Interpreter.DataType.Number) return args.TryGetInteger(i, out n) ? n : (object)args.NumberAt(i);\n" +
 "				if (type == global::MoonSharp.Interpreter.DataType.String) return args.StringAt(i);\n" +
 "				if (type == global::MoonSharp.Interpreter.DataType.UserData && args.UserDataAt(i).Object != null) return args.UserDataAt(i).Object;\n" +
 "			}\n" +
-"			return (args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void).ToObject(typeof(object));\n" +
+"			return args.ToObject(i, typeof(object), name);\n" +
 "		}\n";
 		}
 
@@ -347,7 +279,7 @@ body +
 			string name = valueType ? "ToUserDataValue" : "ToUserData";
 			string constraint = valueType ? "struct" : "class";
 			return
-"		internal static T " + name + "<T>(global::MoonSharp.Interpreter.CallbackArguments args, int i) where T : " + constraint + "\n" +
+"		internal static T " + name + "<T>(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name) where T : " + constraint + "\n" +
 "		{\n" +
 "			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData && NoConv(global::MoonSharp.Interpreter.DataType.UserData, typeof(T)))\n" +
 "			{\n" +
@@ -356,11 +288,11 @@ body +
 "				if (o is T && ud.Descriptor.IsTypeCompatible(typeof(T), o))\n" +
 "					return (T)o;\n" +
 "			}\n" +
-"			return (T)(args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void).ToObject(typeof(T));\n" +
+"			return (T)args.ToObject(i, typeof(T), name);\n" +
 "		}\n";
 		}
 
-		static string ReturnHelper(string type, string name, string value, string make = "NewNumber", string exact = null)
+		static string ReturnHelper(string type, string name, string value, string make = "NewNumber(", string exact = null, string first = "")
 		{
 			// As FromHelper: a custom converter for the CLR type wins.
 			return
@@ -373,7 +305,8 @@ body +
 "				if (r != null) return r;\n" +
 "			}\n" +
 (exact != null ? "			if (script != null && script.Options.ExactInt64Interop) return global::MoonSharp.Interpreter." + exact + ".NewDynValue(x);\n" : "") +
-"			return context != null ? context.Return(" + value + ") : global::MoonSharp.Interpreter.DynValue." + make + "(" + value + ");\n" +
+first +
+"			return context != null ? context.Return(" + value + ") : global::MoonSharp.Interpreter.DynValue." + make + value + ");\n" +
 "		}\n";
 		}
 
@@ -411,46 +344,14 @@ body +
 "		}\n";
 		}
 
-		string Simple(string type, string name, string dataType, string read)
+		string DynValueArgumentHelper()
 		{
 			NoConv();
 			return
-"		internal static " + type + " " + name + "(global::MoonSharp.Interpreter.DynValue v)\n" +
+"		internal static global::MoonSharp.Interpreter.DynValue ToDynValue(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)\n" +
 "		{\n" +
-"			if (v.Type == global::MoonSharp.Interpreter.DataType." + dataType + " && NoConv(global::MoonSharp.Interpreter.DataType." + dataType + ", typeof(" + type + ")))\n" +
-"				return " + read + ";\n" +
-"			return (" + type + ")v.ToObject(typeof(" + type + "));\n" +
-"		}\n";
-		}
-
-		string DynValueHelper()
-		{
-			NoConv();
-			return
-"		internal static global::MoonSharp.Interpreter.DynValue ToDynValue(global::MoonSharp.Interpreter.DynValue v)\n" +
-"		{\n" +
-"			if (NoConv(v.Type, typeof(global::MoonSharp.Interpreter.DynValue)))\n" +
-"				return v;\n" +
-"			return (global::MoonSharp.Interpreter.DynValue)v.ToObject(typeof(global::MoonSharp.Interpreter.DynValue));\n" +
-"		}\n";
-		}
-
-		string UserDataHelper(bool valueType)
-		{
-			NoConv();
-			string name = valueType ? "ToUserDataValue" : "ToUserData";
-			string constraint = valueType ? "struct" : "class";
-			// IsTypeCompatible is what the reflection path asks too; the default is IsInstanceOfType.
-			return
-"		internal static T " + name + "<T>(global::MoonSharp.Interpreter.DynValue v) where T : " + constraint + "\n" +
-"		{\n" +
-"			if (v.Type == global::MoonSharp.Interpreter.DataType.UserData && NoConv(global::MoonSharp.Interpreter.DataType.UserData, typeof(T)))\n" +
-"			{\n" +
-"				object o = v.UserData.Object;\n" +
-"				if (o is T && v.UserData.Descriptor.IsTypeCompatible(typeof(T), o))\n" +
-"					return (T)o;\n" +
-"			}\n" +
-"			return (T)v.ToObject(typeof(T));\n" +
+"			global::MoonSharp.Interpreter.DynValue v = args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void;\n" +
+"			return NoConv(v.Type, typeof(global::MoonSharp.Interpreter.DynValue)) ? v : (global::MoonSharp.Interpreter.DynValue)args.ToObject(i, typeof(global::MoonSharp.Interpreter.DynValue), name);\n" +
 "		}\n";
 		}
 
@@ -466,44 +367,42 @@ body +
 			return name;
 		}
 
-		string EnumHelper(INamedTypeSymbol t, bool argument = false)
+		string EnumHelper(INamedTypeSymbol t)
 		{
 			NoConv();
 			string type = Names.Of(t);
 			string under = Names.Of(t.EnumUnderlyingType);
-			string min, max, convert, extra = null;
+			string min, max, convert, range, extra = null;
 
 			switch (t.EnumUnderlyingType.SpecialType)
 			{
-				case SpecialType.System_Int32: min = "-2147483648.0"; max = "2147483647.0"; convert = "global::System.Convert.ToInt32(d)"; break;
-				case SpecialType.System_UInt32: min = "0.0"; max = "4294967295.0"; convert = "global::System.Convert.ToUInt32(d)"; break;
-				case SpecialType.System_Int16: min = "-32768.0"; max = "32767.0"; convert = "global::System.Convert.ToInt16(d)"; break;
-				case SpecialType.System_UInt16: min = "0.0"; max = "65535.0"; convert = "global::System.Convert.ToUInt16(d)"; break;
-				case SpecialType.System_SByte: min = "-128.0"; max = "127.0"; convert = "global::System.Convert.ToSByte(d)"; break;
-				case SpecialType.System_Byte: min = "0.0"; max = "255.0"; convert = "global::System.Convert.ToByte(d)"; break;
-				case SpecialType.System_Int64: min = "-9223372036854775808.0"; max = null; extra = "d < 9223372036854775808.0"; convert = WholeToInt64; break;
-				default: min = "0.0"; max = null; extra = "d < 18446744073709551616.0"; convert = WholeToUInt64; break;
+				case SpecialType.System_Int32: range = "int.MinValue, int.MaxValue"; min = "-2147483648.0"; max = "2147483647.0"; convert = "global::System.Convert.ToInt32(d)"; break;
+				case SpecialType.System_UInt32: range = "0, uint.MaxValue"; min = "0.0"; max = "4294967295.0"; convert = "global::System.Convert.ToUInt32(d)"; break;
+				case SpecialType.System_Int16: range = "short.MinValue, short.MaxValue"; min = "-32768.0"; max = "32767.0"; convert = "global::System.Convert.ToInt16(d)"; break;
+				case SpecialType.System_UInt16: range = "0, ushort.MaxValue"; min = "0.0"; max = "65535.0"; convert = "global::System.Convert.ToUInt16(d)"; break;
+				case SpecialType.System_SByte: range = "sbyte.MinValue, sbyte.MaxValue"; min = "-128.0"; max = "127.0"; convert = "global::System.Convert.ToSByte(d)"; break;
+				case SpecialType.System_Byte: range = "0, byte.MaxValue"; min = "0.0"; max = "255.0"; convert = "global::System.Convert.ToByte(d)"; break;
+				case SpecialType.System_Int64: range = "long.MinValue, long.MaxValue"; min = "-9223372036854775808.0"; max = null; extra = "d < 9223372036854775808.0"; convert = WholeToInt64; break;
+				default: range = "0, long.MaxValue"; min = "0.0"; max = null; extra = "d < 18446744073709551616.0"; convert = WholeToUInt64; break;
 			}
 
 			string tests = "d >= " + min + (max != null ? " && d <= " + max : "") + (extra != null ? " && " + extra : "");
 			string name = EnumHelperName(t);
 
-			string parameters = argument ? "global::MoonSharp.Interpreter.CallbackArguments args, int i" : "global::MoonSharp.Interpreter.DynValue v";
-			string isNumber = argument ? "args.TypeAt(i)" : "v.Type";
-			string number = argument ? "args.NumberAt(i)" : "v.Number";
-			string value = argument ? "(args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void)" : "v";
-
 			return
-"		internal static " + type + " " + name + "(" + parameters + ")\n" +
+"		internal static " + type + " " + name + "(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)\n" +
 "		{\n" +
-"			if (" + isNumber + " == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, typeof(" + type + ")))\n" +
+"			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, typeof(" + type + ")))\n" +
 "			{\n" +
-"				double d = " + number + ";\n" +
+"				long n;\n" +
+"				if (args.TryGetIntegral(i, " + range + ", name, out n)) return unchecked((" + type + ")n);\n" +
+"				double d = args.NumberAt(i);\n" +
 "				if (" + tests + ")\n" +
 "					return (" + type + ")" + convert + ";\n" +
 "			}\n" +
-(argument ? "			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData)\n				return ToUserDataValue<" + type + ">(args, i);\n" : "") +
-"			return (" + type + ")" + value + ".ToObject(typeof(" + type + "));\n" +
+"			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData)\n" +
+"				return ToUserDataValue<" + type + ">(args, i, name);\n" +
+"			return (" + type + ")args.ToObject(i, typeof(" + type + "), name);\n" +
 "		}\n";
 		}
 

@@ -29,7 +29,7 @@ namespace MoonSharp.Interpreter
 			this.ScriptLoader = defaults.ScriptLoader;
 
 			this.CheckThreadAccess = defaults.CheckThreadAccess;
-			this.ExactInt64Interop = defaults.ExactInt64Interop;
+			this.m_ExactInt64Interop = defaults.m_ExactInt64Interop;
 			this.InterruptHandler = defaults.InterruptHandler;
 			this.BinaryChunks = defaults.BinaryChunks;
 			this.LuauFeatures = defaults.LuauFeatures;
@@ -146,8 +146,15 @@ namespace MoonSharp.Interpreter
 		/// script: method results and out parameters, properties, fields, arguments of Script.Call and
 		/// values stored through Table indexers. Defaults to false, which keeps the number behaviour.
 		/// Passing int64 and uint64 values to CLR parameters works either way.
+		/// A Lua 5.5 script has integers of its own, so there the option has no effect and is always false.
 		/// </summary>
-		public bool ExactInt64Interop { get; set; }
+		public bool ExactInt64Interop
+		{
+			get { return m_ExactInt64Interop && m_LanguageVersion != LuaVersion.Lua55; }
+			set { m_ExactInt64Interop = value; }
+		}
+
+		bool m_ExactInt64Interop;
 
 		/// <summary>
 		/// Gets or sets a handler the VM calls every 10,000 instructions with the number of instructions

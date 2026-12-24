@@ -4152,3 +4152,38 @@ Affected: hosts on 32-bit targets (memory) and hosts that turn the new mode on. 
 - `string.pack` writes one byte into each char, with the sizes of a 64-bit C compiler and little-endian as the
   native order on every platform. `utf8` reads a char below 256 as a byte of UTF-8 and a char from 256 on as one
   code point, because a string here is UTF-16 text ([lua-differences.md](lua-differences.md#lua-55-mode)).
+
+## C# and the integers of Lua 5.5
+
+**Before,** the border between a Lua 5.5 script and C# knew doubles only: `Globals["hp"] = 100` printed `100.0`, a `long` lost digits both ways
+and `math.maxinteger` could not reach a `long` at all. **Now** both sides keep integers. For a Lua 5.2 script nothing changes.
+
+In a Lua 5.5 script:
+
+| C# | The script gets |
+|---|---|
+| `sbyte` to `long`, a `ulong` up to `long.MaxValue`, an enum that is not registered | an integer |
+| `float`, `double`, `decimal`, a larger `ulong` | a float |
+
+| The script gives | C# gets |
+|---|---|
+| an integer, for an integral type or an enum | that number; a script error when the type does not hold it: `integer 300 is out of range for Byte` |
+| an integer, for `object`, or `value.ToObject()` | a `long` |
+| an integer, for `string` or `decimal` | all its digits |
+| a float with the value of an integer (`3.0`), for an integral type | that number |
+| a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' (number has no integer representation)` |
+| any number, for `double` or `float` | the nearest one |
+
+- **Overloads.** An integer takes the smallest integral type that holds it, and `double` only where there is none. A float takes `double`.
+- **`ExactInt64Interop`** is always false, and `CoreModules.Int64` registers nothing: the language has these integers itself. `json.parse(text,
+  false, "int64")` is the same as without the mode.
+- **JSON** has integers with all their digits. The float `1.0` is written as `1`, as the hosting layer writes it, and parsing that text gives an integer.
+- **`CallbackArguments.AsInt` and `AsLong`** are exact, and an error for a fraction; for a Lua 5.2 script they cut it off.
+
+**New for callbacks:** `context.Return(long)` and `DynValue.NewNumber(script, long)` give what the version of the script has.
+`DynValue.NewNumber(5)` is a float, and prints `5.0`. `args.TryGetInteger(i, out n)` reads an integer without a `DynValue`.
+
+**Affected:** hosts that turn Lua 5.5 on. `(double)value.ToObject()` throws `InvalidCastException` for an integer: use `value.Number`. Bindings that
+an older source generator wrote still pass doubles: compile them again. Hosts of Lua 5.2 scripts: `JsonTableConverter.ObjectToJson` writes a
+`long` above 2^53 with all its digits, where it rounded, and a table with two keys that a custom converter makes the same is a
+`ScriptRuntimeException` for `Dictionary<object, object>` too, where it was an `ArgumentException`.

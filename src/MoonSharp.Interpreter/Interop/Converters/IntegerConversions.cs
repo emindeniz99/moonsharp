@@ -57,9 +57,25 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			}
 		}
 
-		internal static ScriptRuntimeException OutOfRange(long integer, string typeName)
+		internal const string NO_INTEGER = "number has no integer representation";
+
+		internal static string OutOfRange(long integer, long min, long max)
 		{
-			return new ScriptRuntimeException("integer {0} is out of range for {1}", LuaInteger.ToString(integer), typeName);
+			// The type with this range; ulong is the one that ends where long does and begins at 0.
+			string type = min == 0 ? (max == byte.MaxValue ? "Byte" : max == ushort.MaxValue ? "UInt16" : max == uint.MaxValue ? "UInt32" : "UInt64")
+				: max == sbyte.MaxValue ? "SByte" : max == short.MaxValue ? "Int16" : "Int32";
+
+			return "integer " + LuaInteger.ToString(integer) + " is out of range for " + type;
+		}
+
+		/// <summary>
+		/// The error of an argument of a C# member, or of the value for a property or field.
+		/// </summary>
+		internal static ScriptRuntimeException BadArgument(CallbackArguments args, int index, string parameter, string message)
+		{
+			return args.IsValue
+				? new ScriptRuntimeException("bad value for '{0}' ({1})", parameter, message)
+				: new ScriptRuntimeException("bad argument #{0} '{1}' ({2})", args.NumberInMessage(index) + 1, parameter, message);
 		}
 	}
 }

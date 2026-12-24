@@ -68,7 +68,7 @@ namespace MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors
 			if (value.Type == DataType.Tuple)
 				throw ScriptRuntimeException.ConvertObjectFailed(value.Type, MemberType);
 
-			SetValueImpl(script, obj, new CallbackArguments(new[] { value, DynValue.Nil }, false) { Lua55 = script != null && script.Lua55 });
+			SetValueImpl(script, obj, new CallbackArguments(new[] { value, DynValue.Nil }, false) { Lua55 = script != null && script.Lua55, IsValue = true });
 		}
 
 		/// <summary>

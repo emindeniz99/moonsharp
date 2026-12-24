@@ -325,5 +325,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_NotANumberInAForLoop()
+		{
+			Check(new string[]
+			{
+				@"local n = 0 for i = 0/0, 3 do n = n + 1 if n > 5 then break end end return n",
+				@"1",
+				@"local n = 0 for i = 1.0, 0/0 do n = n + 1 if n > 5 then break end end return n",
+				@"1",
+				@"local n = 0 for i = 1, 0/0 do n = n + 1 end for i = 1, 0/0, -1 do n = n + 1 if n > 5 then break end end return n",
+				@"6",
+				@"local n = 0 for i = 1, 3, 0/0 do n = n + 1 if n > 5 then break end end for i = 3, 1, 0/0 do n = n + 1 if n > 9 then break end end return n",
+				@"1",
+			});
+		}
+
 	}
 }

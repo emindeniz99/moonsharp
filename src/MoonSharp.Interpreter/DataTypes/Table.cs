@@ -199,6 +199,22 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// The table in an entry, when <paramref name="key"/> is there and its value is a table, or null.
+		/// </summary>
+		internal Table TryGetEntryTable(int entry, string key)
+		{
+			Entry[] entries = m_Entries;
+
+			if (entries == null || (uint)entry >= (uint)entries.Length)
+				return null;
+
+			ref Entry e = ref entries[entry];
+
+			return e.Value.Type == DataType.Table && (ReferenceEquals(e.Key.Object, key)
+				|| (e.Key.Type == DataType.String && string.Equals((string)e.Key.Object, key))) ? (Table)e.Value.Object : null;
+		}
+
+		/// <summary>
 		/// Reads the value of number key <paramref name="key"/> into <paramref name="value"/> when it is in the array
 		/// part and not nil; else false, with <paramref name="value"/> unchanged.
 		/// </summary>

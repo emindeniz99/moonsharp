@@ -358,6 +358,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.Closure:
 				case ROp.GetField:
 				case ROp.GetTabUp:
+				case ROp.GetField2:
+				case ROp.GetTabUp2:
 				case ROp.GetTable:
 				case ROp.GetTableI:
 				case ROp.GetTableM:
@@ -398,6 +400,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.GetUpval:
 				case ROp.GetTabUp:
 				case ROp.GetField:
+				case ROp.GetField2:
+				case ROp.GetTabUp2:
 				case ROp.GetTable:
 				case ROp.GetTableM:
 				case ROp.Unm:
@@ -2201,6 +2205,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						goto finish;
 
+					case ROp.GetField2:
+						{
+							table = ref items[bp + ins.B];
+							Table read;
+
+							// The table between is no value of a register, which would be a write barrier on IL2CPP. The second
+							// instruction counts for limits, and a debugger stops at it.
+							if (debug.Countdown > 1 && table.Type == DataType.Table
+								&& (read = p.Caches[ins.C]?.TryGetTable((Table)table.Object)) != null
+								&& p.Caches[code[pc].C]?.TryGet(read, ref items[bp + code[pc].A]) == true)
+							{
+								debug.Countdown--;
+								pc++;
+								continue;
+							}
+						}
+						goto case ROp.GetField;
 					case ROp.GetField:
 						{
 							table = ref items[bp + ins.B];
@@ -2217,6 +2238,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 						}
 						goto finish;
+					case ROp.GetTabUp2:
+						{
+							table = ref upvalues[ins.B].Slot;
+							Table read;
+
+							// The table between is no value of a register, which would be a write barrier on IL2CPP. The second
+							// instruction counts for limits, and a debugger stops at it.
+							if (debug.Countdown > 1 && table.Type == DataType.Table
+								&& (read = p.Caches[ins.C]?.TryGetTable((Table)table.Object)) != null
+								&& p.Caches[code[pc].C]?.TryGet(read, ref items[bp + code[pc].A]) == true)
+							{
+								debug.Countdown--;
+								pc++;
+								continue;
+							}
+						}
+						goto case ROp.GetTabUp;
 					case ROp.GetTabUp:
 						{
 							table = ref upvalues[ins.B].Slot;

@@ -101,6 +101,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return Follow(t, ref value);
 		}
 
+		/// <summary>
+		/// The table that <paramref name="t"/> itself has in the cached entry, or null. It is not stored anywhere.
+		/// </summary>
+		internal Table TryGetTable(Table t)
+		{
+			return m_Depth <= 0 ? t.TryGetEntryTable(m_Entry, m_Key) : null;
+		}
+
 		bool Follow(Table t, ref LuaValue value)
 		{
 			int depth = m_Depth;

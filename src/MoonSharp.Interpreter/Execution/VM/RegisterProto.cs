@@ -24,6 +24,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		SetTable,   // R(A) [RK(B)] = RK(C)
 		GetTableM,  // R(A) = R(B) [the values that the last call or ... left from R(C) on]
 		SetTableM,  // R(A) [the values that the last call or ... left from R(B) on] = RK(C)
+		GetField2,  // GetField and GetTabUp before a GetField that alone needs R(A): this one can do both
+		GetTabUp2,
 		Self,       // R(A + 1) = R(B), R(A) = R(B) [name C]
 
 		AddRR, SubRR, MulRR, DivRR, ModRR, PowRR, FloorDivRR,   // R(A) = R(B) op R(C)

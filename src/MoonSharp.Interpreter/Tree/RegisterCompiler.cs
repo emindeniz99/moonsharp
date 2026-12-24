@@ -218,6 +218,19 @@ namespace MoonSharp.Interpreter.Tree
 			return m_Code.Count - 1;
 		}
 
+		// a.b.c: when the last instruction read a.b into a temporary, nothing but the read that follows needs it, and the first
+		// can do both. The second stays where it is, for a jump to it and for what the first leaves to it.
+		void ReadsThrough(int table)
+		{
+			RInstr last = m_Code[m_Code.Count - 1];
+
+			if (last.A == table && (last.Op == ROp.GetField || last.Op == ROp.GetTabUp))
+			{
+				last.Op = last.Op == ROp.GetField ? ROp.GetField2 : ROp.GetTabUp2;
+				m_Code[m_Code.Count - 1] = last;
+			}
+		}
+
 		int Emit(int address, ROp op, int a, int b, int c, int n = 0)
 		{
 			int save = m_Address;
@@ -1396,7 +1409,12 @@ namespace MoonSharp.Interpreter.Tree
 				r = to >= 0 ? to : Temporary();
 
 				if (IsFieldName(i))
+				{
+					if (table >= save)
+						ReadsThrough(table);
+
 					Emit(i.Address, ROp.GetField, r, table, m_Caches++);
+				}
 				else
 					Emit(i.Address, IsMulti(i.m_IndexExp) ? ROp.GetTableM : m_Lua55 ? ROp.GetTableI : ROp.GetTable, r, table, key);
 			}

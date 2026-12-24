@@ -139,6 +139,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Changed
 
+- `Table`, `Closure`, `Coroutine` and `UserData` are sealed, which makes casts to them faster in IL2CPP players
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - The hosting worker, the command lines and the CoreCLR component for Java need the .NET 10 runtime instead of .NET 8, which gets
   no security fixes any more. The library itself is unchanged.
 - An overload that takes all the arguments of a call comes before one that drops some, in both versions of Lua: `F(string)` beside

@@ -4619,3 +4619,13 @@ message for such a function was "Attempt to perform operations with resources ow
 script"; tables and other values of another script keep the old one.
 
 **Affected:** hosts that test `DecoratedMessage` for `null`; `ex.DecoratedMessage ?? ex.Message` works as before.
+
+## `Table`, `Closure`, `Coroutine` and `UserData` are sealed
+
+**Before:** a C# class could derive from them.
+
+**After:** it cannot (CS0509). None has a member that a subclass could override, so such a class only added its own.
+
+**Who is affected:** a host with a class that derives from one of them. Keep the table in a field of your class, or the other
+way round, your object in the table. The reason is speed: il2cpp compares one pointer in a cast to a sealed class and searches
+the class hierarchy for any other.

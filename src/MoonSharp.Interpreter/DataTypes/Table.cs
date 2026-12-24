@@ -37,7 +37,7 @@ namespace MoonSharp.Interpreter
 	/// looked at when the length is asked for, so a store next to a hole does not scan the table.</item>
 	/// </list>
 	/// </remarks>
-	public class Table : RefIdObject, IScriptPrivateResource
+	public sealed class Table : RefIdObject, IScriptPrivateResource
 	{
 		struct Entry
 		{
@@ -733,10 +733,13 @@ namespace MoonSharp.Interpreter
 				return;
 			}
 
-			IScriptPrivateResource resource = value.Object as IScriptPrivateResource;
+			// The type and the usual owner first: il2cpp answers "as" of an interface with a search.
+			if (!ScriptPrivateResource_Extension.IsPrivate(value.Type)
+				|| (value.Type == DataType.Table && m_Owner != null && ((Table)value.Object).m_Owner == m_Owner)
+				|| (value.Type == DataType.Function && m_Owner != null && ((Closure)value.Object).OwnerScript == m_Owner))
+				return;
 
-			if (resource != null)
-				this.CheckScriptOwnership(resource);
+			this.CheckScriptOwnership((IScriptPrivateResource)value.Object);
 		}
 
 		#region Hash part
@@ -2306,7 +2309,7 @@ namespace MoonSharp.Interpreter
 					if (values[first + k].Object != null)
 						CheckOwnership(ref values[first + k]);
 
-					array[k] = values[first + k];
+					array[k].Set(ref values[first + k]);
 				}
 
 				m_InitArray = m_Prefix = m_Length = k;

@@ -35,7 +35,7 @@ stage_core_package() {
   "author": {
     "name": "MoonSharp Contributors"
   },
-  "license": "MIT"
+  "license": "BSD-3-Clause"
 }
 JSON
 
@@ -90,7 +90,7 @@ stage_vscode_debugger_package() {
   "author": {
     "name": "MoonSharp Contributors"
   },
-  "license": "MIT",
+  "license": "BSD-3-Clause",
   "dependencies": {
     "org.moonsharp.moonsharp": "$VERSION"
   }

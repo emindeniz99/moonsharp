@@ -184,6 +184,10 @@ jobs:
           dotnet build src/TestRunners/EmbeddedTestRunner/EmbeddedTestRunner.csproj -c Release -v minimal
           dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net8.0/EmbeddedTestRunner.dll
 
+      # The app and the script of the phone test (src/Unity/PhoneTest) against stubs of Unity, Xcode and adb.
+      - name: Phone test without a phone
+        run: python3 src/TestRunners/PhoneCheck/check.py
+
       # What Unity 7 changes for a library (docs/unity7.md), on the .NET 10 runtime of the SDK: the same
       # suite, because casts and the base library differ from .NET 8, then code reload through a
       # collectible AssemblyLoadContext and play mode twice, with a game compiled as C# 14.
@@ -228,6 +232,11 @@ jobs:
           test -s .artifacts/hardwire/HardwiredTypesSmoke.cs
           grep -q "StringBuilder" .artifacts/hardwire/testdump.lua
           grep -q "StringBuilder" .artifacts/hardwire/HardwiredTypesSmoke.cs
+
+      # A change of the API that breaks a sample of README.md or docs/*.md. A pull request that changes only
+      # documentation does not run this workflow: run it locally (AGENTS.md, "Documentation samples").
+      - name: Documentation samples compile and run
+        run: dotnet run --project src/TestRunners/DocSamples -c Release -v quiet
 
       - name: Compile and run hardwired descriptors
         working-directory: src/TestRunners/HardwireCheck

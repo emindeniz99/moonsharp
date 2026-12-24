@@ -1,0 +1,15 @@
+Fault: a coroutine keeps the buffer of its first yield, and more values run past its end
+Test: unit CoroutineTests.Coroutine_AYieldOfMoreValuesThanTheOnesBefore
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
+@@ -54,7 +54,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		{
+ 			int count = args.Count;
+ 
+-			if (m_YieldValues == null || m_YieldValues.Length < count)
++			if (m_YieldValues == null)
+ 				m_YieldValues = new LuaValue[Math.Max(4, count)];
+ 
+ 			for (int i = 0; i < count; i++)

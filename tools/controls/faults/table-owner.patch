@@ -1,0 +1,15 @@
+Fault: a table takes a value of another script under a fractional key
+Test: unit TableTests.Table_EveryKindOfKeyRefusesAValueOfAnotherScript
+
+diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+--- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+@@ -1168,7 +1168,7 @@ namespace MoonSharp.Interpreter
+ 							throw ScriptRuntimeException.TableIndexIsNaN();
+ 
+ 						CheckWritable();
+-						CheckOwnership(ref value);
++						;
+ 						int hash = HashNumber(d);
+ 						int i = FindNumber(d, hash);
+ 

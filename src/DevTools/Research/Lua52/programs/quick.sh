@@ -28,7 +28,7 @@ one() {
 	[ $code = 0 ] && head -1 "$f.cmp" | grep -q ' 0 differ ' || touch "$out/failed"
 }
 export -f one
-printf '%s\n' "fields 60" "library 60" "results 60" "yields 60" "gotos 60" "closures 60" "assign 60" "travel 60" "tails 30" "numbers 60" "errors 60" "logic 60" "big 20" \
+printf '%s\n' "fields 60" "library 60" "results 60" "yields 60" "gotos 60" "closures 60" "assign 60" "travel 60" "tails 30" "numbers 60" "errors 60" "logic 60" "big 20" "varargs 60" \
 	"errors 120 broken" "assign 120 broken" "results 60 broken" "yields 60 broken" \
 	"gotos 40 luau" "results 40 luau" "yields 40 luau" "logic 40 luau" "assign 40 luau" "numbers 40 luau" |
 	xargs -P"$(nproc)" -L1 bash -c 'one "$0" "$1" "${2:-}"'
@@ -38,6 +38,8 @@ grep -m3 -E 'DIFFERENT|^SYNTAX' "$out/pairs.ms" && touch "$out/failed"
 cat "$out"/{gotos,errors,results}.txt > "$out/damage.txt"
 dotnet build -v q -nologo -clp:ErrorsOnly -c Release scripts >> "$out/build.log"
 dotnet scripts/bin/Release/net8.0/scripts.dll "$seed" 100 || touch "$out/failed"
+dotnet build -v q -nologo -clp:ErrorsOnly -c Release -p:TargetFrameworks=net8.0 tables >> "$out/build.log"
+dotnet tables/bin/Release/net8.0/tables.dll "$seed" 300 || touch "$out/failed"
 dotnet damage/bin/Release/net8.0/damage.dll "$out/damage.txt" "$seed" 10 || touch "$out/failed"
 echo "files: $out"
 [ ! -e "$out/failed" ]

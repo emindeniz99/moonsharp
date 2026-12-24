@@ -1086,5 +1086,95 @@ coroutine true yafter".Replace("\r", ""), res.String);
 				return method != null && method.DeclaringType == declaringType && method.Name == "MethodWithError";
 			}), "Exception should retain the original C# throwing method");
 		}
+
+		[Test]
+		public void PCall_CatchesATailCallOfAValueThatIsNoFunction()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			Script owner = new Script(CoreModules.Preset_Complete);
+			DynValue foreign = owner.DoString("return function() return 'ran in the owner' end");
+
+			// "Call what the script gave me", written as a tail call, and a metamethod of the host's own.
+			script.Globals["tailto"] = DynValue.NewCallback((ctx, args) => DynValue.NewTailCallReq(args[0]));
+			script.Globals["tailforeign"] = DynValue.NewCallback((ctx, args) => DynValue.NewTailCallReq(foreign));
+			script.Globals["describe"] = DynValue.NewCallback((ctx, args) =>
+				ctx.GetMetamethodTailCall(args[0], "__describe", args[0]) ?? DynValue.NewString("plain"));
+
+			DynValue r = script.DoString("return pcall(tailto, nil)");
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("attempt to call a nil value", r.Tuple[1].String);
+
+			r = script.DoString("return xpcall(tailto, function(m) return 'H:' .. tostring(m) end, 'str')");
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.StartsWith("H:", r.Tuple[1].String);
+			StringAssert.Contains("attempt to call a string value", r.Tuple[1].String);
+
+			r = script.DoString("return pcall(pcall, tailto, nil)");
+			Assert.AreEqual(true, r.Tuple[0].Boolean);
+			Assert.AreEqual(false, r.Tuple[1].Boolean);
+
+			r = script.DoString("return pcall(describe, setmetatable({}, { __describe = 5 }))");
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("attempt to call a number value", r.Tuple[1].String);
+
+			r = script.DoString("return pcall(tailforeign)");
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("another script", r.Tuple[1].String);
+
+			// In a coroutine the error stays in the pcall as well.
+			r = script.DoString("return coroutine.resume(coroutine.create(function() local ok = pcall(tailto, nil) return ok, 'alive' end))");
+			Assert.AreEqual(true, r.Tuple[0].Boolean);
+			Assert.AreEqual(false, r.Tuple[1].Boolean);
+			Assert.AreEqual("alive", r.Tuple[2].String);
+
+			// What worked goes on working.
+			Assert.AreEqual("2", script.DoString("return select(2, pcall(tailto, function() return '2' end))").String);
+			Assert.AreEqual("plain", script.DoString("return select(2, pcall(describe, {}))").String);
+			Assert.AreEqual(7.0, script.DoString("return select(2, pcall(tailto, setmetatable({}, { __call = function() return 7 end })))").Number);
+		}
+
+		[Test]
+		public void Exception_ToStringSaysWhereInTheLuaCode()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.Globals["fail"] = (Action)(() => { throw new ScriptRuntimeException("from C#"); });
+
+			foreach (string code in new[] { "local x = nil\nreturn x.y", "local t = {}\n\nerror('custom')", "error({ code = 1 })", "fail()", "return 1 +" })
+			{
+				InterpreterException ex = null;
+
+				try
+				{
+					script.DoString(code, null, "game");
+				}
+				catch (InterpreterException e)
+				{
+					ex = e;
+				}
+
+				Assert.IsNotNull(ex, code);
+				Assert.IsNotNull(ex.DecoratedMessage, code);
+
+				string text = ex.ToString();
+				StringAssert.StartsWith(ex.GetType().FullName + ": " + ex.DecoratedMessage, text, code);
+
+				// The rest is what every exception prints: the stack trace of the C# side.
+				if (ex.StackTrace != null)
+					StringAssert.Contains(ex.StackTrace, text, code);
+			}
+
+			try
+			{
+				script.DoString("local x = nil\nreturn x.y", null, "game");
+			}
+			catch (ScriptRuntimeException e)
+			{
+				Assert.AreEqual("attempt to index local 'x' (a nil value)", e.Message);
+				StringAssert.Contains("game:(2,", e.ToString());
+			}
+
+			// Not raised by a script: nothing to add.
+			StringAssert.StartsWith("MoonSharp.Interpreter.ScriptRuntimeException: plain", new ScriptRuntimeException("plain").ToString());
+		}
 	}
 }

@@ -91,7 +91,7 @@ namespace MoonSharp.Interpreter.Interop
 		private static int ArrayIndex(Array array, CallbackArguments args, int i)
 		{
 			// Without a DynValue for the usual index.
-			int index = args.TypeAt(i) == DataType.Number ? (int)args.NumberAt(i) : args.AsInt(i, "userdata_array_indexer");
+			int index = args.TypeAt(i) == DataType.Number ? NumericConversions.TruncateToInt32(args.NumberAt(i)) : args.AsInt(i, "userdata_array_indexer");
 
 			if (index < array.GetLowerBound(i) || index > array.GetUpperBound(i))
 				throw new ScriptRuntimeException("array index out of range ({0})", index);

@@ -95,6 +95,20 @@ namespace MoonSharp.Interpreter
 			get { return ErrorObject != null ? DecoratedMessage : base.Message; }
 		}
 
+		/// <summary>
+		/// The text of the exception as .NET writes it, for example when nothing catches it, with
+		/// <see cref="DecoratedMessage"/> in the place of the message: it says where in the script the error is.
+		/// </summary>
+		public override string ToString()
+		{
+			string text = base.ToString();
+			string head = GetType() + ": " + Message;
+
+			return DecoratedMessage != null && text.StartsWith(head, StringComparison.Ordinal)
+				? GetType() + ": " + DecoratedMessage + text.Substring(head.Length)
+				: text;
+		}
+
 		internal void SetErrorValue(DynValue value)
 		{
 			ErrorObject = value.Type == DataType.String ? null : value;

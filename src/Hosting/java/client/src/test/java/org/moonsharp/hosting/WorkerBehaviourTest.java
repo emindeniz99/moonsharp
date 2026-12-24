@@ -97,6 +97,31 @@ class WorkerBehaviourTest {
         }
     }
 
+    // A misspelled option was ignored: the context had no limit, and nothing said so.
+    @Test
+    void aFieldThatTheWorkerDoesNotKnowIsAnError() throws Exception {
+        Process p = new ProcessBuilder("dotnet", Fixtures.hostDll(), "worker").start();
+        try (Writer in = p.outputWriter(StandardCharsets.UTF_8); BufferedReader out = p.inputReader(StandardCharsets.UTF_8)) {
+            in.write("{\"id\":1,\"op\":\"create\",\"context\":\"c\",\"memorylimit\":1000000}\n");
+            in.write("{\"id\":2,\"op\":\"load\",\"context\":\"c\",\"source\":\"return {}\"}\n");
+            in.write("{\"id\":3,\"op\":\"create\",\"context\":\"c\",\"memoryLimit\":1000000}\n");
+            in.flush();
+            String misspelled = out.readLine();
+            assertTrue(misspelled.contains("'create' has no field 'memorylimit'"), misspelled);
+            String missing = out.readLine();
+            assertTrue(missing.contains("'load' needs the field 'module'"), missing);
+            assertTrue(out.readLine().contains("\"ok\":true"));
+        } finally {
+            p.destroyForcibly();
+        }
+    }
+
+    @Test
+    void aWrongPathOfTheHostIsNamed() {
+        WorkerException e = assertThrows(WorkerException.class, () -> MoonSharpWorker.startDll("/no/such/moonsharp-host.dll"));
+        assertTrue(e.getMessage().contains("/no/such/moonsharp-host.dll"), e.getMessage());
+    }
+
     // Luau's syntax is a choice of the context, for validate too; without a context it is Lua 5.2.
     @Test
     void luauSyntaxIsAChoiceOfTheContext() {

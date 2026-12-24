@@ -150,7 +150,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void AllocationBudget_InteropMembersDefault()
 		{
-			CheckBudgets(InteropAccessMode.Default, 2);
+			// Without dynamic code the default mode is reflection.
+			CheckBudgets(InteropAccessMode.Default, Script.GlobalOptions.Platform.IsRunningOnAOT() ? 1 : 2);
 		}
 
 		[MoonSharpUserData]

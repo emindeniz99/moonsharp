@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using MoonSharp.Generated;
@@ -533,6 +534,39 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				// Only Safe itself can set it.
 				"o.Sealed", "0", "(pcall(function() o.Sealed = 1 end))", "false",
 				"o.Secret", "ScriptRuntimeException", "o:Spy()", "ScriptRuntimeException", "o.Shown", "4", "o.Opened, o:Open()", "5 6");
+		}
+
+		// The property of a derived class as IL2CPP shows it: with the private setter of the base class.
+		private class Il2CppProperty : PropertyInfo
+		{
+			const BindingFlags MEMBER = BindingFlags.Instance | BindingFlags.NonPublic;
+			readonly PropertyInfo m_Property = typeof(Vault).GetProperty("Sealed", MEMBER);
+
+			public override MethodInfo GetSetMethod(bool nonPublic) { return typeof(Safe).GetProperty("Sealed", MEMBER).GetSetMethod(nonPublic); }
+			public override MethodInfo GetGetMethod(bool nonPublic) { return m_Property.GetGetMethod(nonPublic); }
+			public override Type ReflectedType { get { return m_Property.ReflectedType; } }
+			public override Type DeclaringType { get { return m_Property.DeclaringType; } }
+			public override Type PropertyType { get { return m_Property.PropertyType; } }
+			public override string Name { get { return m_Property.Name; } }
+			public override PropertyAttributes Attributes { get { return m_Property.Attributes; } }
+			public override bool CanRead { get { return true; } }
+			public override bool CanWrite { get { return true; } }
+			public override MethodInfo[] GetAccessors(bool nonPublic) { return m_Property.GetAccessors(nonPublic); }
+			public override ParameterInfo[] GetIndexParameters() { return m_Property.GetIndexParameters(); }
+			public override object GetValue(object obj, BindingFlags flags, Binder binder, object[] index, CultureInfo culture) { throw new NotSupportedException(); }
+			public override void SetValue(object obj, object value, BindingFlags flags, Binder binder, object[] index, CultureInfo culture) { throw new NotSupportedException(); }
+			public override object[] GetCustomAttributes(bool inherit) { return m_Property.GetCustomAttributes(inherit); }
+			public override object[] GetCustomAttributes(Type type, bool inherit) { return m_Property.GetCustomAttributes(type, inherit); }
+			public override bool IsDefined(Type type, bool inherit) { return m_Property.IsDefined(type, inherit); }
+		}
+
+		[Test]
+		public void InteropModes_ThePrivateSetterOfABaseClassIsOutOfReachOnIl2Cpp()
+		{
+			PropertyMemberDescriptor descriptor = PropertyMemberDescriptor.TryCreateIfVisible(new Il2CppProperty(), InteropAccessMode.Reflection);
+
+			Assert.IsTrue(descriptor.CanRead);
+			Assert.IsFalse(descriptor.CanWrite);
 		}
 
 		[Test]

@@ -136,12 +136,17 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// <see cref="Resume(DynValue[])"/> with the result as a VM value (coroutine.wrap).
 		/// </summary>
-		internal Execution.VM.LuaValue ResumeValue(DynValue[] args)
+		/// <param name="args">The arguments, or null for the one value <paramref name="single"/>.</param>
+		/// <param name="single">One argument, which needs no list.</param>
+		internal Execution.VM.LuaValue ResumeValue(DynValue[] args, Execution.VM.LuaValue single = default(Execution.VM.LuaValue))
 		{
-			this.CheckScriptOwnership(args);
+			if (args != null)
+				this.CheckScriptOwnership(args);
+			else
+				Interop.Converters.TypedConversions.CheckOwnership(OwnerScript, ref single);
 
 			if (Type == CoroutineType.Coroutine)
-				return m_Processor.Coroutine_ResumeValue(args);
+				return m_Processor.Coroutine_ResumeValue(args, single);
 			else 
 				throw new InvalidOperationException("Only non-CLR coroutines can be resumed with this overload of the Resume method. Use the overload accepting a ScriptExecutionContext instead");
 		}
@@ -155,12 +160,12 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		/// <param name="script">The script that resumes. A coroutine runs on the stacks of its own script: one
 		/// that another script was handed is refused, as a function of another script is.</param>
-		internal Execution.VM.LuaValue ResumeFromScript(Script script, DynValue[] args)
+		internal Execution.VM.LuaValue ResumeFromScript(Script script, DynValue[] args, Execution.VM.LuaValue single = default(Execution.VM.LuaValue))
 		{
 			if (script != OwnerScript)
 				throw new ScriptRuntimeException("attempt to resume a coroutine owned by another script");
 
-			Execution.VM.LuaValue result = ResumeValue(State == CoroutineState.ForceSuspended ? DynValue.NoValues : args);
+			Execution.VM.LuaValue result = ResumeValue(State == CoroutineState.ForceSuspended ? DynValue.NoValues : args, single);
 
 			while (result.Type == DataType.YieldRequest)
 				result = ResumeValue(DynValue.NoValues);

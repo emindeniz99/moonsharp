@@ -141,6 +141,11 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   and field writes are compiled. Indexers, operators and `==` of userdata need no
   callback per use: `list[1]` allocates nothing, 400 bytes before
   ([measurements](docs/research/2026-12-24-clr-calls.md)).
+- `Script.Call` of a Lua function with up to four arguments, methods with `ref` and
+  `out` parameters in generated bindings, `coroutine.resume` with one value and
+  `coroutine.status` allocate nothing. A callback returns several results with
+  `context.Return(x, y, z)`. [docs/frame-garbage.md](docs/frame-garbage.md) says how
+  a script makes little garbage.
 - Code from the source generator allocates nothing when a script reads or writes a
   property or field with a number, string, boolean, table or enum (40 bytes before), and
   40 bytes less for an object from C#. For this `HardwiredMemberDescriptor` has two more

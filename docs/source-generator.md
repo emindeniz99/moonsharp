@@ -106,7 +106,8 @@ bytes on 64-bit .NET):
   box (88 together);
 - a number passed to an `object` parameter: its box (24);
 - `params`: the array;
-- `ref` and `out` results: the tuple that holds them.
+- more than five results of a method with `ref` and `out` parameters: the tuple
+  that holds them.
 
 Members are added to the descriptor with `AddMember`, as
 `StandardUserDataDescriptor` adds them, so MoonSharp's own overload

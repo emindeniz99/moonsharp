@@ -2704,3 +2704,11 @@ event still held it.
 not registered; after a failed `remove` it still is.
 
 **Affected:** hosts that catch `TargetInvocationException` around code that adds or removes event handlers.
+
+## `PropertyTableAssigner` errors
+
+- What a property setter throws reaches the host as it is, not inside a `TargetInvocationException`.
+- A `[MoonSharpProperty]` without a setter is a `ScriptRuntimeException`, "property 'T.P' cannot be written to.",
+  when the table has a value for it. It was a `NullReferenceException`.
+- `SetSubassignerForType(type, null)` removes the subassigner, as its documentation says. The next table for such a
+  property raised a `NullReferenceException`.

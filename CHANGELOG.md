@@ -228,6 +228,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Lua event handlers get the arguments of the event, not 16 values padded with nil.
 - What the `add` or `remove` of an event throws reaches the host as it is, and a failed one
   leaves MoonSharp's list of handlers as the event's.
+- `PropertyTableAssigner` passes on what a setter throws, names a property without a setter in a
+  script error, and `SetSubassignerForType(type, null)` removes the subassigner.
 
 ### Removed
 

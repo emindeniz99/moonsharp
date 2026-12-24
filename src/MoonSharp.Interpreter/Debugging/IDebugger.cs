@@ -22,9 +22,9 @@ namespace MoonSharp.Interpreter.Debugging
 		/// <param name="sourceCode">The source code object.</param>
 		void SetSourceCode(SourceCode sourceCode);
 		/// <summary>
-		/// Called by the script engine  when the bytecode changes.
+		/// Called by the script engine when a chunk was loaded, and for each chunk there is when the debugger attaches.
 		/// </summary>
-		/// <param name="byteCode">The bytecode source</param>
+		/// <param name="byteCode">The bytecode of that chunk. Its addresses count from 0.</param>
 		void SetByteCode(string[] byteCode);
 		/// <summary>
 		/// Called by the script engine at execution time to check if a break has 

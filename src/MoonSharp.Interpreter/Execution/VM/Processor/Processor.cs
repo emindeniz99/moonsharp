@@ -21,7 +21,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int INITIAL_VALUE_STACK_SIZE = 64;
 		const int INITIAL_EXECUTION_STACK_SIZE = 8;
 
-		ByteCode m_RootChunk;
+		ByteCode m_RunningChunk;
 
 		ValueStack m_ValueStack;
 		CallStack m_ExecutionStack;
@@ -41,14 +41,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Upvalue m_OpenUpvalues;
 
 
-		public Processor(Script script, Table globalContext, ByteCode byteCode)
+		public Processor(Script script, Table globalContext)
 		{
 			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE);
 			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE, script);
 			m_CoroutinesStack = new List<Processor>();
 
 			m_Debug = new DebugContext();
-			m_RootChunk = byteCode;
 			m_GlobalTable = globalContext;
 			m_Script = script;
 			m_State = CoroutineState.Main;
@@ -60,7 +59,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE);
 			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE, parentProcessor.m_Script);
 			m_Debug = parentProcessor.m_Debug;
-			m_RootChunk = parentProcessor.m_RootChunk;
 			m_GlobalTable = parentProcessor.m_GlobalTable;
 			m_Script = parentProcessor.m_Script;
 			m_Parent = parentProcessor;
@@ -74,7 +72,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ExecutionStack = recycleProcessor.m_ExecutionStack;
 
 			m_Debug = parentProcessor.m_Debug;
-			m_RootChunk = parentProcessor.m_RootChunk;
 			m_GlobalTable = parentProcessor.m_GlobalTable;
 			m_Script = parentProcessor.m_Script;
 			m_Parent = parentProcessor;
@@ -111,6 +108,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				bool canYield = m_CanYield;
 				m_CanYield = false;
 				bool completed = false;
+				ByteCode running = m_RunningChunk;
 
 				try
 				{
@@ -131,6 +129,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 
 					m_CanYield = canYield;
+					m_RunningChunk = running;
 
 					if (stopwatch != null)
 						stopwatch.Dispose();
@@ -495,7 +494,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal SourceRef GetCoroutineSuspendedLocation()
 		{
-			return GetCurrentSourceRef(m_SavedInstructionPtr);
+			ByteCode chunk = ChunkAt(0);
+			return chunk != null && m_SavedInstructionPtr >= 0 ? chunk.SourceOf(m_SavedInstructionPtr) : null;
 		}
 	}
 }

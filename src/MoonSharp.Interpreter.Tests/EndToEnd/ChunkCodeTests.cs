@@ -1,0 +1,318 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using MoonSharp.Interpreter.Debugging;
+using NUnit.Framework;
+
+namespace MoonSharp.Interpreter.Tests.EndToEnd
+{
+	/// <summary>
+	/// Each chunk has its own code, held by its functions and the frames that run them. The text of a chunk goes with
+	/// its code, so <see cref="SourceCode.Code"/> shows whether the collector has freed a chunk.
+	/// </summary>
+	[TestFixture]
+	public class ChunkCodeTests
+	{
+		static SourceCode Named(Script s, string name)
+		{
+			return Enumerable.Range(0, s.SourceCodeCount).Select(s.GetSourceCode).Last(c => c.Name == name);
+		}
+
+		// On a thread of its own, which has ended: Mono looks at every word of a stack, also at what a call has left there.
+		static void OnAnotherThread(Action action)
+		{
+			Exception error = null;
+			Thread thread = new Thread(() =>
+			{
+				try { action(); }
+				catch (Exception ex) { error = ex; }
+			});
+			thread.Start();
+			thread.Join();
+			Assert.IsNull(error, error == null ? "" : error.ToString());
+		}
+
+		static bool IsFreed(SourceCode source)
+		{
+			for (int i = 0; i < 20 && source.Code != ""; i++)
+			{
+				OnAnotherThread(() => GC.KeepAlive(new byte[100000]));
+				GC.Collect();
+				GC.WaitForPendingFinalizers();
+			}
+
+			return source.Code == "";
+		}
+
+		static void AssertFreed(string what, Action<Script> run)
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			OnAnotherThread(() => run(s));
+			Assert.IsTrue(IsFreed(Named(s, "x")), what);
+			Assert.AreEqual(3, s.DoString("return 1 + 2").Number);
+		}
+
+		static void AssertHeld(string what, Action<Script> run, string use, double expected)
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			OnAnotherThread(() => run(s));
+			Assert.IsFalse(IsFreed(Named(s, "x")), what);
+			Assert.AreEqual(expected, s.DoString(use).Number, what);
+		}
+
+		[Test]
+		public void Chunk_IsFreedWithItsLastFunction()
+		{
+			AssertFreed("never run", s => s.LoadString("return 1", null, "x"));
+			AssertFreed("run", s => s.DoString("local t = {} for i = 1, 10 do t[i] = function() return i end end return #t", null, "x"));
+			AssertFreed("a dump", s =>
+			{
+				var dump = new MemoryStream();
+				Script other = new Script();
+				other.Dump(other.LoadString("return 1"), dump);
+				dump.Position = 0;
+				s.Call(s.LoadStream(dump, null, "x"));
+			});
+			AssertFreed("an error for the host", s => Assert.Throws<ScriptRuntimeException>(() => s.DoString("local function f() error('e') end f()", null, "x")));
+			AssertFreed("an error for pcall", s => s.DoString("pcall(load(\"local t = nil; return t.x\", 'x'))"));
+			AssertFreed("a coroutine that ended", s => s.DoString("co = coroutine.create(load(\"coroutine.yield(1) return 2\", 'x')) coroutine.resume(co) coroutine.resume(co)"));
+			AssertFreed("a suspended coroutine that is gone", s => s.DoString(
+				// The Script knows the last C# function called at a depth, here the coroutine, until it calls the next one.
+				"coroutine.wrap(load(\"coroutine.yield(1) return 2\", 'x'))() string.upper('a')"));
+			AssertFreed("a global that was replaced", s =>
+			{
+				s.DoString("function f() return 1 end", null, "x");
+				s.DoString("f() f = nil");
+			});
+			AssertFreed("called by the host", s => s.LoadString("return ...", null, "x").Function.Call(1, 2));
+			AssertFreed("a function called with more values", s => s.LoadString("local a, b = ... return b, a, ...", null, "x").Function.Call(1, 2));
+			AssertFreed("a debugger that has left", s =>
+			{
+				s.AttachDebugger(new NoDebugger());
+				s.DoString("return 1", null, "x");
+				s.DetachDebugger();
+			});
+		}
+
+		[Test]
+		public void Chunk_IsHeldByWhatCanRunIt()
+		{
+			AssertHeld("a function", s => s.DoString("function f() return 7 end", null, "x"), "return f()", 7);
+			AssertHeld("an inner function", s => s.DoString("f = (function() return function() return 7 end end)()", null, "x"), "return f()", 7);
+			AssertHeld("a suspended coroutine", s => s.DoString("co = coroutine.wrap(load(\"local a = 1 coroutine.yield() return a + 6\", 'x')) co()"), "return co()", 7);
+			AssertHeld("a metamethod", s => s.DoString("t = setmetatable({}, load(\"return { __index = function() return 7 end }\", 'x')())"), "return t.x", 7);
+			AssertHeld("a delegate", s =>
+			{
+				Func<int> call = s.DoString("return function() return 7 end", null, "x").Function.ToDelegate<Func<int>>();
+				s.Globals["call"] = (Func<int>)(() => call());
+			}, "return call()", 7);
+		}
+
+		[Test]
+		public void Chunk_RunsOnAfterItsLastReferenceIsGone()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			// Loads and collects, so that other code could take the place of what was freed.
+			s.Globals["collect"] = (Action)(() =>
+			{
+				for (int i = 0; i < 50; i++) s.LoadString("return " + i);
+				GC.Collect();
+				GC.WaitForPendingFinalizers();
+				GC.Collect();
+			});
+
+			Assert.AreEqual("55", s.DoString(@"
+				f = load([[ local n = ... f = nil collect() local sum = 0
+					for i = 1, n do sum = sum + i if i % 5 == 0 then collect() end end return sum .. '' ]])
+				return f(10)").String);
+			Assert.AreEqual("1 2 3", s.DoString(@"
+				local co = coroutine.wrap(load([[ for i = 1, 3 do collect() coroutine.yield(i) end ]]))
+				local a = co() collect() local b = co() collect() return a .. ' ' .. b .. ' ' .. co()").String);
+			Assert.AreEqual("gone:1: attempt to index local 't' (a nil value)", Position(s.DoString("return select(2, pcall(load([[ collect() local t collect() return t.x ]], 'gone')))").String));
+		}
+
+		static string Position(string message)
+		{
+			// gone:(1,24-34): attempt.. as gone:1: attempt..
+			return System.Text.RegularExpressions.Regex.Replace(message, @"\((\d+),[\d-]+\)", "$1");
+		}
+
+		[Test]
+		public void Chunk_AHandlerLoadsWhileAnotherChunkIsChecked()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			int loaded = 0;
+			bool inside = false;
+			s.Options.InterruptHandler = executed =>
+			{
+				if (!inside)
+				{
+					inside = true;
+					Assert.AreEqual(5, s.DoString("return 5").Number);
+					loaded++;
+					inside = false;
+				}
+				return false;
+			};
+
+			// The handler is called while a script runs.
+			s.Globals["check"] = (Action)(() => s.CheckString("local n = 0 " + string.Concat(Enumerable.Repeat("n = n + 1 ", 20000))));
+			s.DoString("check()");
+			Assert.Greater(loaded, 1);
+			s.Options.InterruptHandler = null;
+			Assert.AreEqual(5, s.DoString("return 5").Number);
+		}
+
+		// The instruction that takes the results of a call is in the chunk of the caller.
+		[Test]
+		public void Chunk_CallsAndResultsBetweenChunks()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.DoString("function none() end");
+			s.DoString("local pad = { 1, 2, 3, x = { y = 1 } } function three(a) return a, a + 1, a + 2 end");
+			s.DoString("function all(...) return ... end");
+			s.DoString("local a, b, c = 1, 2, 3 local t = { a, b, c } function tail(f, ...) return f(...) end");
+			s.DoString("function deep(n) if n == 0 then return three(10) end return deep(n - 1) end");
+			s.DoString("function fails(x) local t = x return t.field.other end");
+
+			foreach (var c in new[]
+			{
+				new[] { "local a, b, c, d = three(1) return a + b + c, d", "6 nil" },
+				new[] { "local t = { 0, three(1) } return #t, t[4]", "4 3" },
+				new[] { "return three(5)", "5 6 7" },
+				new[] { "return (three(5))", "5" },
+				new[] { "return all(1, nil, 3)", "1 nil 3" },
+				new[] { "return #{ all() }, select('#', none())", "0 0" },
+				new[] { "return math.max(three(1))", "3" },
+				new[] { "return tail(three, 4)", "4 5 6" },
+				new[] { "return tail(tail, tail, all, 1, 2)", "1 2" },
+				new[] { "return deep(20)", "10 11 12" },
+				new[] { "local x = three(1) + three(2) return x", "3" },
+				new[] { "if three(1) == 1 then return 'yes' end", "yes" },
+				new[] { "return pcall(three, 1)", "true 1 2 3" },
+				new[] { "return select('#', pcall(none))", "1" },
+				new[] { "return xpcall(three, print, 1)", "true 1 2 3" },
+				new[] { "local n = 0 for a, b in function(_, i) if not i then return three(1) end end do n = n + a + b end return n", "3" },
+				new[] { "return coroutine.wrap(function() return three(coroutine.wrap(three)(3)) end)()", "3 4 5" },
+				new[] { "local t = setmetatable({}, { __index = three, __add = all, __call = all }) return select('#', t(1, 2)), rawlen(t.x)", "3 0" },
+				new[] { "local t = setmetatable({}, { __eq = all, __lt = none, __concat = function(...) return three(1) end }) return t .. 1, t < t", "1 false" },
+				new[] { "table.sort({ 3, 1, 2 }, all) return ('abc'):gsub('.', three and function(c) return (all(c .. c)) end)", "aabbcc 3" },
+				new[] { "return select(2, pcall(fails, {}))", "attempt to index field 'field' (a nil value)" },
+				new[] { "local ok, e = pcall(function() local q = {} three(q) end) return e", "attempt to perform arithmetic on local 'a' (a table value)" },
+				new[] { "return debug.getinfo(three, 'S').what, debug.getinfo(three, 'u').nparams", "Lua 1" },
+				new[] { "return load(string.dump(three))(1)", "1 2 3" },
+			})
+			{
+				DynValue r = s.DoString("return (function(...) local t = table.pack(...) for i = 1, t.n do t[i] = tostring(t[i]):gsub('^[^ ]*%d+%): ', '') end return table.concat(t, ' ') end)((function() " + c[0] + " end)())");
+				StringAssert.StartsWith(c[1], r.String, c[0]);
+			}
+		}
+
+		// Each frame of a trace has its line in the chunk of the frame below it.
+		[Test]
+		public void Chunk_StackTraceThroughSeveralChunks()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.DoString("\n\nfunction inner()\n\n  error('late')\nend", null, "one");
+			s.DoString("function middle()\n  inner()\n  return 1\nend", null, "two");
+			ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString("local x = 1\nx = 2\nx = 3\nmiddle()\nreturn x", null, "three"));
+
+			CollectionAssert.AreEqual(new[] { "one:5", "two:2", "three:4" }, ex.CallStack.Skip(1).Take(3)
+				.Select(f => s.GetSourceCode(f.Location.SourceIdx).Name + ":" + f.Location.FromLine).ToArray());
+			Assert.AreEqual("inner|middle", s.DoString("local names = {} function inner() for i = 1, 2 do names[i] = debug.getinfo(i, 'n').name end end middle() return table.concat(names, '|')").String);
+		}
+
+		// What a C# function does with the results of a function runs after that has returned to another chunk. An error of
+		// it is at the return, as in one chunk.
+		[Test]
+		public void Chunk_AnErrorOfAContinuationIsAtTheReturn()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.Globals["f"] = DynValue.NewCallback((c, a) => DynValue.NewTailCallReq(new TailCallData()
+			{
+				Function = a[0],
+				Args = new DynValue[0],
+				Continuation = new CallbackFunction((c2, a2) => { throw new ScriptRuntimeException("late"); })
+			}));
+
+			foreach (string g in new[] { "return 1", "return 1, 2", "", "return math.max(1, 2)", "return (function(...) return ... end)(1, 2)" })
+			{
+				s.DoString("\n\nfunction g() " + g + " end", null, "one");
+
+				foreach (string use in new[] { "f(g)", "return f(g)", "local x = f(g) + 1", "local t = { f(g) }", "return pcall(f(g))" })
+				{
+					var ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString("local a = 1\n" + use, null, "two"));
+					StringAssert.StartsWith("one:(3,", ex.DecoratedMessage, g + " / " + use);
+				}
+			}
+		}
+
+		[Test]
+		public void Chunk_AFreedOneLeavesItsNameAndTheErrorItRaised()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			ScriptRuntimeException ex = null;
+			OnAnotherThread(() => ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString("local a\n\nerror('e')", null, "x")));
+			SourceCode source = Named(s, "x");
+			SourceRef at = ex.CallStack.Last(f => f.Location != null && f.Location.SourceIdx == source.SourceID).Location;
+			Assert.AreEqual("('e')", source.GetCodeSnippet(at));
+			Assert.IsTrue(IsFreed(source));
+
+			Assert.AreSame(source, s.GetSourceCode(source.SourceID));
+			Assert.AreEqual("x", source.Name);
+			Assert.AreEqual("", source.GetCodeSnippet(at));
+			Assert.AreEqual(2, source.Lines.Length);
+			StringAssert.StartsWith("x:(3,", ex.DecoratedMessage);
+			StringAssert.StartsWith("x:(3,", at.FormatLocation(s));
+		}
+
+		sealed class NoDebugger : IDebugger
+		{
+			public DebuggerCaps GetDebuggerCaps() { return DebuggerCaps.CanDebugSourceCode; }
+			public void SetDebugService(DebugService debugService) { }
+			public void SetSourceCode(SourceCode sourceCode) { }
+			public void SetByteCode(string[] byteCode) { }
+			public bool IsPauseRequested() { return false; }
+			public bool SignalRuntimeException(ScriptRuntimeException ex) { return false; }
+			public DebuggerAction GetAction(int ip, SourceRef sourceref) { return new DebuggerAction() { Action = DebuggerAction.ActionType.Run }; }
+			public void SignalExecutionEnded() { }
+			public void Update(WatchType watchType, System.Collections.Generic.IEnumerable<WatchItem> items, int stackFrameIndex) { }
+			public System.Collections.Generic.List<DynamicExpression> GetWatchItems() { return new System.Collections.Generic.List<DynamicExpression>(); }
+			public void RefreshBreakpoints(System.Collections.Generic.IEnumerable<SourceRef> refs) { }
+		}
+
+		// A breakpoint belongs to a position in the text, which nobody but the Script may hold.
+		[Test]
+		public void Chunk_StaysWhileADebuggerIsAttached()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.AttachDebugger(new NoDebugger());
+			OnAnotherThread(() => s.DoString("return 1", null, "x"));
+			Assert.IsFalse(IsFreed(Named(s, "x")));
+			long held = s.MeasureMemory();
+			s.DetachDebugger();
+			Assert.IsTrue(IsFreed(Named(s, "x")));
+			Assert.Less(s.MeasureMemory(), held);
+		}
+
+		[Test]
+		public void Chunk_MemoryIsCountedOnceForAllItsFunctions()
+		{
+			string text = "local x = 1 " + string.Concat(Enumerable.Repeat("x = x + 1 ", 2000)) + " return function() return x end, function() return x end";
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.MeasureMemory();
+			long before = s.MeasureMemory();
+			s.Globals["text"] = text;
+			long withText = s.MeasureMemory();
+			s.DoString("a, b = load(text)()");
+			long two = s.MeasureMemory() - withText;
+			Assert.Greater(two, 2000 * 100);
+			s.DoString("a = nil");
+			Assert.Less(Math.Abs(s.MeasureMemory() - withText - two), 3000);
+			s.DoString("b = nil");
+			Assert.Less(s.MeasureMemory() - withText, 4000);
+			Assert.Greater(withText, before);
+		}
+	}
+}

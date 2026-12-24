@@ -224,7 +224,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				DynValue r = s.DoString("local f = load('local n = 0 ' .. ('n = n + 1 '):rep(20000) .. 'return n') return f()");
 				Assert.AreEqual(20000, r.Number);
 				Assert.Greater(calls, 5);
-				Assert.AreEqual(loads ? "cannot load a chunk while the interrupt handler runs inside another load" : null, error);
+				Assert.IsNull(error);
 			}
 		}
 	}

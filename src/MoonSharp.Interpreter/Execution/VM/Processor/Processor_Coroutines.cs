@@ -224,6 +224,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else
 				{
 					m_State = CoroutineState.Dead;
+					m_RunningChunk = null; // nothing of it runs here again
 					return retVal;
 				}
 			}

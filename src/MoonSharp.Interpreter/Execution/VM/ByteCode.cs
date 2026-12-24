@@ -9,12 +9,19 @@ using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
+	/// <summary>
+	/// The code of one chunk, with everything its instructions refer to. The closures made from it hold it, and so do
+	/// the frames that run them: when none is left, the collector frees it. Its addresses count from 0.
+	/// </summary>
 	internal class ByteCode : RefIdObject
 	{
 		public Script Script { get; private set; }
 
-		// The code of every chunk of the Script, one after the other, and what its instructions refer to. They are
-		// only appended to: an array that the processor read earlier stays valid for every address it holds.
+		/// <summary>
+		/// The text and the positions of the chunk; null while it is loaded, when the source holds them.
+		/// </summary>
+		internal SourceText Text;
+
 		internal CodeInstruction[] Code = new CodeInstruction[0];
 		internal LuaValue[] Constants = new LuaValue[0];
 		internal FieldSite[] Fields = new FieldSite[0];
@@ -30,13 +37,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal int Count;
 
-		// The counts above when the chunk began that is being compiled or read.
-		int m_FirstConstant, m_FirstField, m_FirstSymbol, m_FirstSymbolList, m_FirstName, m_FirstSource;
-		Dictionary<string, DynValue> m_Keys;
+		Dictionary<string, DynValue> m_Keys = new Dictionary<string, DynValue>();
 		// Instructions between two counts for the limits of the Script.
 		const int CountInterval = 1024;
 		int m_UntilCount = CountInterval;
-		bool m_IsLoading;
 		private List<SourceRef> m_SourceRefStack = new List<SourceRef>();
 		private SourceRef m_CurrentSourceRef = null;
 
@@ -105,17 +109,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal void Seal(int fuseFrom)
 		{
-			Script.CountCode();
+			Script.CountCode(this);
 			m_Keys = null;
 
-			// Data and empty statements have more tokens than instructions.
-			if (Count < Code.Length / 2)
-			{
-				Array.Resize(ref Code, Count + 1);
-				Array.Resize(ref m_SourceOf, Count);
-			}
-
 			Reserve(ref Code, Count + 1);
+			Trim(ref Code, Count + 1);
+			Trim(ref m_SourceOf, Count);
+			Trim(ref Constants, m_ConstantCount);
+			Trim(ref Fields, m_FieldCount);
+			Trim(ref Symbols, m_SymbolCount);
+			Trim(ref SymbolLists, m_SymbolListCount);
+			Trim(ref m_Names, m_NameCount);
+			Trim(ref m_Sources, m_SourceCount);
 			Code[Count].OpCode = OpCode.Invalid; // where fusion stops looking
 
 			InstructionFusion.Fuse(this, fuseFrom);
@@ -138,7 +143,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (--m_UntilCount == 0)
 			{
 				m_UntilCount = CountInterval;
-				Script.CountCode();
+				Script.CountCode(this);
 			}
 
 			return GetJumpPointForLastInstruction();
@@ -245,9 +250,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			LuaValue value = constant.ToLuaValue();
 
-			// The same few constants follow each other: nil, 0, 1. The constants of another chunk are not looked at,
-			// so that a chunk is on its own.
-			for (int k = m_ConstantCount - 1; k >= m_FirstConstant && k >= m_ConstantCount - 8; k--)
+			// The same few constants follow each other: nil, 0, 1.
+			for (int k = m_ConstantCount - 1; k >= 0 && k >= m_ConstantCount - 8; k--)
 			{
 				if (Constants[k].Type == value.Type && Constants[k].Object == value.Object
 					&& BitConverter.DoubleToInt64Bits(Constants[k].Number) == BitConverter.DoubleToInt64Bits(value.Number))
@@ -306,7 +310,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		static void Reserve<T>(ref T[] items, int count)
 		{
 			if (count > items.Length)
-				Array.Resize(ref items, Math.Max(count, items.Length < 16 ? 16 : items.Length + (items.Length >> 1)));
+				Array.Resize(ref items, Math.Max(count, items.Length < 4 ? 4 : items.Length < 64 ? items.Length * 2 : items.Length + (items.Length >> 1)));
+		}
+
+		// Nothing is added after a chunk is complete.
+		static void Trim<T>(ref T[] items, int count)
+		{
+			if (count < items.Length - (items.Length >> 2))
+				Array.Resize(ref items, count);
 		}
 
 		/// <summary>
@@ -358,37 +369,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return i.Ref >= 0 ? m_Names[i.Ref] : null;
 		}
 
+		/// <summary>
+		/// Moves <paramref name="address"/> past the Nops there to the Meta of a function; false when it is not one's.
+		/// </summary>
+		internal bool FindMeta(ref int address)
+		{
+			while (Code[address].OpCode == OpCode.Nop)
+				address++;
+
+			return Code[address].OpCode == OpCode.Meta;
+		}
+
 		internal SourceRef SourceOf(int address)
 		{
 			return m_Sources[m_SourceOf[address]];
 		}
 
-		// Removes everything of the chunk that began at an address.
-		void RemoveFrom(int address)
-		{
-			m_Keys = null;
-			Count = address;
-			Truncate(ref Code, Count);
-			Truncate(ref m_SourceOf, Count);
-			Truncate(ref Constants, m_ConstantCount = m_FirstConstant);
-			Truncate(ref Fields, m_FieldCount = m_FirstField);
-			Truncate(ref Symbols, m_SymbolCount = m_FirstSymbol);
-			Truncate(ref SymbolLists, m_SymbolListCount = m_FirstSymbolList);
-			Truncate(ref m_Names, m_NameCount = m_FirstName);
-			Truncate(ref m_Sources, m_SourceCount = m_FirstSource);
-		}
-
-		// An array that the chunk made much longer gives its room back: nothing counts that for the memory limit.
-		static void Truncate<T>(ref T[] items, int count)
-		{
-			if (count < items.Length / 2)
-				Array.Resize(ref items, count);
-			else
-				Array.Clear(items, count, items.Length - count);
-		}
-
 		/// <summary>
-		/// What the code holds, with the chunk that is being added, for <see cref="MemoryMeter"/>. An access with a
+		/// What the code holds, for <see cref="MemoryMeter"/>. An access with a
 		/// constant key counts the cache that it gets when it runs.
 		/// </summary>
 		internal long Bytes
@@ -419,40 +417,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Starts to add the instructions of a chunk, and returns the address of the first one. The interrupt handler
-		/// can run meanwhile. Lua code that it calls runs, but it cannot load any, whose instructions would come between.
+		/// What <see cref="Script.CountCode"/> has counted of the chunk while it is loaded.
 		/// </summary>
-		internal int BeginLoad()
-		{
-			if (m_IsLoading)
-				throw new ScriptRuntimeException("cannot load a chunk while the interrupt handler runs inside another load");
-
-			m_IsLoading = true;
-			m_FirstConstant = m_ConstantCount;
-			m_FirstField = m_FieldCount;
-			m_FirstSymbol = m_SymbolCount;
-			m_FirstSymbolList = m_SymbolListCount;
-			m_FirstName = m_NameCount;
-			m_FirstSource = m_SourceCount;
-			m_Keys = new Dictionary<string, DynValue>();
-			return Count;
-		}
-
-		/// <summary>
-		/// Ends what <see cref="BeginLoad"/> started at <paramref name="first"/>. A load that failed leaves nothing.
-		/// Calling it again with false takes back the last load, for <see cref="Script.CheckString"/>.
-		/// </summary>
-		internal void EndLoad(int first, bool succeeded)
-		{
-			m_IsLoading = false;
-
-			if (!succeeded)
-			{
-				LoopTracker = new LoopTracker();
-				RemoveFrom(first);
-				Script.UncountCode();
-			}
-		}
+		internal long CountedBytes;
+		internal int CountedInstructions;
 
 		/// <summary>
 		/// With ScriptOptions.UseLuaErrorLocations, gives an instruction the line that Lua gives it.

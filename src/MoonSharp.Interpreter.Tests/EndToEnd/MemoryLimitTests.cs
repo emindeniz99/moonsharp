@@ -341,7 +341,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void MemoryLimit_TheLinesOfASourceAreCountedWhenTheyAreMade()
 		{
 			Script s = Limited();
-			s.LoadString(new System.Text.StringBuilder().Insert(0, "-- 10 chars\n", 1000).ToString(), null, "lines");
+			DynValue function = s.LoadString(new System.Text.StringBuilder().Insert(0, "-- 10 chars\n", 1000).ToString(), null, "lines");
+			s.Globals["held"] = function;
 			long before = s.MeasureMemory();
 			string[] lines = s.GetSourceCode(s.SourceCodeCount - 1).Lines;
 
@@ -353,7 +354,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			// 5 million lines in 10 MB of text are 240 MB as strings: over any limit that the text fits in
 			s = Limited(64 * MB);
-			s.LoadString(new System.Text.StringBuilder().Insert(0, " \n", 5000000).ToString(), null, "lines");
+			s.Globals["held"] = s.LoadString(new System.Text.StringBuilder().Insert(0, " \n", 5000000).ToString(), null, "lines");
 			Debugging.SourceCode source = s.GetSourceCode(s.SourceCodeCount - 1);
 			ScriptRuntimeException e = Assert.Throws<ScriptRuntimeException>(() => GC.KeepAlive(source.Lines));
 			StringAssert.EndsWith("not enough memory", e.Message);
@@ -428,9 +429,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void MemoryLimit_CompiledCode()
 		{
-			// a Script keeps every chunk it compiles (and none that it could not: MemoryLimit_ALoadThatFailsKeepsNothing)
+			// a chunk counts while something holds one of its functions
+			AssertStopped("held = {} for i = 1, 1e6 do held[i] = load('return ' .. i) end");
+			AssertStopped("local d = string.dump(function() local t = {} t.a = 1 t.b = 2 t.c = 3 return t end) held = {} for i = 1, 1e6 do held[i] = load(d) end");
+
+			// Not after that. 3,000 times this chunk are 20 MB.
+			Script s = Limited();
+			Assert.AreEqual(3000, s.DoString("local n = 0 for i = 1, 3000 do local f = load('local x = 1 ' .. ('x = x + 1 '):rep(20) .. 'return x') if f() == 21 then n = n + 1 end end return n").Number);
+			Assert.Less(s.MeasureMemory(), Limit / 2);
+
+			// The Script keeps the name of every chunk. That counts too, so a script that loads forever still ends.
 			AssertStopped("for i = 1, 1e6 do load('return ' .. i) end", false);
-			AssertStopped("local d = string.dump(function() local t = {} t.a = 1 t.b = 2 t.c = 3 return t end) for i = 1, 1e6 do load(d) end", false);
 			AssertStopped("local s = ('x'):rep(1000) load(function() return s end)");
 		}
 
@@ -657,7 +666,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Script s = new Script(CoreModules.Preset_Complete);
 			long before = s.MeasureMemory();
-			s.LoadString(text.ToString());
+			s.Globals["held"] = s.LoadString(text.ToString());
 			double measured = (double)(s.MeasureMemory() - before) / count - 2 * statement.Length;
 			Assert.IsTrue(Math.Abs(measured - expected) <= 0.1 * expected, statement + ": " + measured + " bytes, expected about " + expected);
 		}

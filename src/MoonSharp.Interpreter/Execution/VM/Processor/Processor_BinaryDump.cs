@@ -48,21 +48,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return false;
 		}
 
-		internal int Dump(Stream stream, int baseAddress, bool hasUpvalues, bool includeSourceLocations = true)
+		internal int Dump(Stream stream, ByteCode chunk, int baseAddress, bool hasUpvalues, bool includeSourceLocations = true)
 		{
 			using (BinaryWriter bw = new BinDumpBinaryWriter(stream, Encoding.UTF8))
 			{
 				Dictionary<SymbolRef, int> symbolMap = new Dictionary<SymbolRef, int>();
 
-				if (!FindMeta(ref baseAddress))
+				if (!chunk.FindMeta(ref baseAddress))
 					throw new ArgumentException("baseAddress");
 
-				int length = m_RootChunk.Code[baseAddress].NumVal;
+				int length = chunk.Code[baseAddress].NumVal;
 				int version = includeSourceLocations ? DUMP_CHUNK_VERSION : DUMP_CHUNK_VERSION_NO_LOCATIONS;
 
 				for (int i = 0; i <= length; i++)
 				{
-					if (m_RootChunk.Code[baseAddress + i].OpCode >= OpCode.ToStr)
+					if (chunk.Code[baseAddress + i].OpCode >= OpCode.ToStr)
 					{
 						version += DUMP_CHUNK_LUAU;
 						break;
@@ -79,7 +79,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					SymbolRef[] symbolList;
 					SymbolRef symbol;
 
-					m_RootChunk.GetInstruction(baseAddress + i).GetSymbolReferences(out symbolList, out symbol);
+					chunk.GetInstruction(baseAddress + i).GetSymbolReferences(out symbolList, out symbol);
 
 					if (symbol != null)
 						AddSymbolToMap(symbolMap, symbol);
@@ -111,10 +111,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					sym.WriteBinaryEnv(bw, symbolMap);
 
 				for (int i = 0; i <= length; i++)
-					m_RootChunk.GetInstruction(baseAddress + i).WriteBinary(bw, baseAddress, symbolMap);
+					chunk.GetInstruction(baseAddress + i).WriteBinary(bw, baseAddress, symbolMap);
 
 				if (includeSourceLocations)
-					WriteSourceRefs(bw, baseAddress, length);
+					WriteSourceRefs(chunk, bw, baseAddress, length);
 
 				return length + baseAddress + 1;
 			}
@@ -122,14 +122,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		// Consecutive instructions usually share a location, so a repeat costs one byte; a new
 		// location usually costs five (BinDumpBinaryWriter writes small ints in one byte).
-		private void WriteSourceRefs(BinaryWriter bw, int baseAddress, int count)
+		private void WriteSourceRefs(ByteCode chunk, BinaryWriter bw, int baseAddress, int count)
 		{
 			SourceRef previous = null;
 			int previousLine = 0;
 
 			for (int i = 0; i <= count; i++)
 			{
-				SourceRef sref = m_RootChunk.SourceOf(baseAddress + i);
+				SourceRef sref = chunk.SourceOf(baseAddress + i);
 
 				if (sref == null)
 				{
@@ -212,9 +212,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				symbolMap.Add(s, symbolMap.Count);
 		}
 
-		internal int Undump(Stream stream, int sourceID, Table envTable, out bool hasUpvalues)
+		internal int Undump(ByteCode chunk, Stream stream, int sourceID, Table envTable, out bool hasUpvalues)
 		{
-			int baseAddress = m_RootChunk.Count;
+			int baseAddress = chunk.Count;
 			SourceRef sourceRef = new SourceRef(sourceID, 0, 0, 0, 0, false);
 
 			using (BinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8))
@@ -249,28 +249,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				// An instruction takes a byte or more.
 				if (len > 0 && len < stream.Length - stream.Position)
-					m_RootChunk.Reserve(len + 1);
+					chunk.Reserve(len + 1);
 
-				using (m_RootChunk.EnterSource(sourceRef))
+				using (chunk.EnterSource(sourceRef))
 				{
 					Instruction instruction;
 
 					for (int i = 0; i <= len; i++)
 					{
 						Instruction.ReadBinary(out instruction, br, baseAddress, envTable, allSymbs);
-						m_RootChunk.Add(ref instruction);
+						chunk.Add(ref instruction);
 					}
 				}
 
 				// The first instruction says how long the function is, too. With another count the code would end in
 				// its middle or go on after it.
-				if (len < 1 || m_RootChunk.Code[baseAddress].OpCode != OpCode.Meta || m_RootChunk.Code[baseAddress].NumVal != len)
+				if (len < 1 || chunk.Code[baseAddress].OpCode != OpCode.Meta || chunk.Code[baseAddress].NumVal != len)
 					throw new ArgumentException("Invalid instruction count");
 
 				if (hasLocations)
-					ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);
+					ReadSourceRefs(br, chunk, baseAddress, len, sourceID);
 
-				m_RootChunk.Seal(baseAddress);
+				chunk.Seal(baseAddress);
 
 				return baseAddress;
 			}

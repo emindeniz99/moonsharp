@@ -6,9 +6,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		private SourceRef GetCurrentSourceRef(int instructionPtr)
 		{
-			if (instructionPtr >= 0 && instructionPtr < m_RootChunk.Count)
+			if (m_RunningChunk != null && instructionPtr >= 0 && instructionPtr < m_RunningChunk.Count)
 			{
-				return m_RootChunk.SourceOf(instructionPtr);
+				return m_RunningChunk.SourceOf(instructionPtr);
 			}
 			return null;
 		}
@@ -17,9 +17,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Where the function of a frame was called.
 		/// </summary>
-		private SourceRef CallLocation(ref CallStackItem frame)
+		private SourceRef CallLocation(ref CallStackItem frame, int below)
 		{
-			return frame.CallingSourceRef ?? GetCurrentSourceRef(frame.ReturnAddress - 1);
+			if (frame.CallingSourceRef != null || frame.ReturnAddress < 1)
+				return frame.CallingSourceRef;
+
+			ByteCode chunk = ChunkAt(below);
+			return chunk != null ? chunk.SourceOf(frame.ReturnAddress - 1) : null;
+		}
+
+		/// <summary>
+		/// The chunk of the innermost Lua function from <paramref name="depth"/> frames below the top on, or null.
+		/// </summary>
+		private ByteCode ChunkAt(int depth)
+		{
+			for (int i = depth; i < m_ExecutionStack.Count; i++)
+			{
+				Closure function = m_ExecutionStack.Peek(i).Function;
+
+				if (function != null)
+					return function.Chunk;
+			}
+
+			return null;
 		}
 
 		private void FillDebugData(InterpreterException ex, int ip)
@@ -37,10 +57,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// A chunk starts with instructions that have no position (BeginFn, then _ENV set up). An error
 			// there, the value stack overflowing as a chunk starts (a cyclic require), is reported at the
 			// chunk's first statement instead of as "bytecode:<n>".
-			if (sref == null && ip >= 0 && ip < m_RootChunk.Count && m_RootChunk.Code[ip].OpCode == OpCode.BeginFn)
+			if (sref == null && ip >= 0 && ip < m_RunningChunk.Count && m_RunningChunk.Code[ip].OpCode == OpCode.BeginFn)
 			{
-				for (int i = ip + 1; sref == null && i < m_RootChunk.Count && m_RootChunk.Code[i].OpCode != OpCode.Ret; i++)
-					sref = m_RootChunk.SourceOf(i);
+				for (int i = ip + 1; sref == null && i < m_RunningChunk.Count && m_RunningChunk.Code[i].OpCode != OpCode.Ret; i++)
+					sref = m_RunningChunk.SourceOf(i);
 			}
 
 			ex.DecorateMessage(m_Script, sref, ip);

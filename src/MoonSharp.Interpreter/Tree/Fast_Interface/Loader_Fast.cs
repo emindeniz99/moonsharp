@@ -52,36 +52,25 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			};
 		}
 
-		// Adds the instructions that compile gives, or none when it fails, and returns their address.
+		// Fills bytecode with the instructions that compile gives, and returns the address where the function starts.
 		private static int Emit(Script script, ByteCode bytecode, ScriptLoadingContext lcontext, Func<int> compile)
 		{
 			lcontext.Lexer.CountTokens();
-			int first = bytecode.BeginLoad();
-			bool succeeded = false;
 
-			try
+			using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.Compilation))
+			using (bytecode.EnterSource(null))
 			{
-				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.Compilation))
-				using (bytecode.EnterSource(null))
-				{
-					// Scripts have 0.9 to 1.2 instructions per token.
-					bytecode.Reserve(lcontext.Lexer.AllTokens + lcontext.Lexer.AllTokens / 8);
-					int beginIp = compile();
-					bytecode.Seal(beginIp);
-					succeeded = true;
-					return beginIp;
-				}
-			}
-			finally
-			{
-				bytecode.EndLoad(first, succeeded);
+				// Scripts have 0.9 to 1.2 instructions per token.
+				bytecode.Reserve(lcontext.Lexer.AllTokens + lcontext.Lexer.AllTokens / 8);
+				int beginIp = compile();
+				bytecode.Seal(beginIp);
+				return beginIp;
 			}
 		}
 
 		internal static int LoadChunk(Script script, SourceCode source, ByteCode bytecode)
 		{
 			long held = script.LoadBytes;
-			int address = -1;
 			ScriptLoadingContext lcontext = CreateLoadingContext(script, source);
 			try
 			{
@@ -90,7 +79,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.AstCreation))
 					stat = new ChunkStatement(lcontext);
 
-				address = Emit(script, bytecode, lcontext, () =>
+				return Emit(script, bytecode, lcontext, () =>
 				{
 					bytecode.Emit_Nop(string.Format("Begin chunk {0}", source.Name));
 					int beginIp = bytecode.GetJumpPointForLastInstruction();
@@ -98,8 +87,6 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 					bytecode.Emit_Nop(string.Format("End chunk {0}", source.Name));
 					return beginIp;
 				});
-
-				return address;
 			}
 			catch (SyntaxErrorException ex)
 			{
@@ -110,16 +97,12 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			finally
 			{
 				script.LoadBytes = held;
-
-				if (address < 0)
-					source.DropRefs();
 			}
 		}
 
 		internal static int LoadFunction(Script script, SourceCode source, ByteCode bytecode, bool usesGlobalEnv)
 		{
 			long held = script.LoadBytes;
-			int address = -1;
 			ScriptLoadingContext lcontext = CreateLoadingContext(script, source);
 
 			try
@@ -129,15 +112,13 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.AstCreation))
 					fnx = new FunctionDefinitionExpression(lcontext, usesGlobalEnv);
 
-				address = Emit(script, bytecode, lcontext, () =>
+				return Emit(script, bytecode, lcontext, () =>
 				{
 					bytecode.Emit_Nop(string.Format("Begin function {0}", source.Name));
 					int beginIp = fnx.CompileBody(bytecode, source.Name);
 					bytecode.Emit_Nop(string.Format("End function {0}", source.Name));
 					return beginIp;
 				});
-
-				return address;
 			}
 			catch (SyntaxErrorException ex)
 			{
@@ -148,9 +129,6 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			finally
 			{
 				script.LoadBytes = held;
-
-				if (address < 0)
-					source.DropRefs();
 			}
 
 		}

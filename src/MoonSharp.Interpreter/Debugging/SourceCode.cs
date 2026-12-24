@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 using System.Threading;
+using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.Debugging
 {
@@ -17,7 +18,18 @@ namespace MoonSharp.Interpreter.Debugging
 		/// <summary>
 		/// Gets the source code as a string
 		/// </summary>
-		public string Code { get; private set; }
+		/// <remarks>
+		/// The functions of the chunk hold the text, and so does the <see cref="Script"/> while a debugger is attached.
+		/// When nothing does any more it is empty.
+		/// </remarks>
+		public string Code
+		{
+			get
+			{
+				SourceText text = Text;
+				return text != null ? text.Code : "";
+			}
+		}
 		/// <summary>
 		/// Gets the source code lines. The first one names the chunk, so that the others stand at their line number.
 		/// </summary>
@@ -25,15 +37,20 @@ namespace MoonSharp.Interpreter.Debugging
 		{
 			get
 			{
-				string[] lines = Volatile.Read(ref m_Lines);
+				SourceText text = Text;
+
+				if (text == null)
+					return new[] { FirstLine, "" };
+
+				string[] lines = Volatile.Read(ref text.Lines);
 
 				if (lines == null)
 				{
 					// Split when someone asks: a debugger, perhaps on a thread of its own, or a snippet. A load does not.
-					lock (m_LinesLock)
+					lock (text)
 					{
-						lines = m_Lines ?? SplitLines();
-						Volatile.Write(ref m_Lines, lines);
+						lines = text.Lines ?? SplitLines(text);
+						Volatile.Write(ref text.Lines, lines);
 					}
 				}
 
@@ -41,11 +58,32 @@ namespace MoonSharp.Interpreter.Debugging
 			}
 		}
 
-		private string[] m_Lines;
-		private readonly object m_LinesLock = new object();
+		// Either the text or, when others hold it, a weak reference to it.
+		private object m_Text;
 
-		// What the Script counts for this source (Script.MemoryLimit).
-		internal long ChargedBytes;
+		internal SourceText Text
+		{
+			get
+			{
+				object text = Volatile.Read(ref m_Text);
+				return text as SourceText ?? (SourceText)((WeakReference)text).Target;
+			}
+		}
+
+		/// <summary>
+		/// Whether this object keeps the text, which is there when this is set, alive.
+		/// </summary>
+		internal bool HoldsText
+		{
+			get { return m_Text is SourceText; }
+			set
+			{
+				SourceText text = Text;
+				text.IsHeldBySource = value;
+				Volatile.Write(ref m_Text, value ? (object)text : new WeakReference(text));
+			}
+		}
+
 		/// <summary>
 		/// Gets the script owning this resource.
 		/// </summary>
@@ -58,38 +96,41 @@ namespace MoonSharp.Interpreter.Debugging
 		/// </summary>
 		public int SourceID { get; private set; }
 
-		internal List<SourceRef> Refs { get; private set; }
-
-		/// <summary>
-		/// Lets go of the positions of a chunk that did not compile. The Script keeps its text.
-		/// </summary>
-		internal void DropRefs()
+		internal List<SourceRef> Refs
 		{
-			Refs = new List<SourceRef>();
+			get
+			{
+				SourceText text = Text;
+				return text != null ? text.Refs : new List<SourceRef>();
+			}
 		}
 
 		internal SourceCode(string name, string code, int sourceID, Script ownerScript)
 		{
-			Refs = new List<SourceRef>();
-
 			Name = name;
-			Code = code;
+			m_Text = new SourceText { Code = code, IsHeldBySource = true };
 			OwnerScript = ownerScript;
 			SourceID = sourceID;
 		}
 
-		private string[] SplitLines()
+		private string FirstLine
 		{
-			string first = string.Format("-- Begin of chunk : {0} ", Name);
+			get { return string.Format("-- Begin of chunk : {0} ", Name); }
+		}
+
+		private string[] SplitLines(SourceText text)
+		{
+			string first = FirstLine;
+			string code = text.Code;
 			int count = 2;
 
-			for (int i = Code.IndexOf('\n'); i >= 0; i = Code.IndexOf('\n', i + 1))
+			for (int i = code.IndexOf('\n'); i >= 0; i = code.IndexOf('\n', i + 1))
 				count++;
 
 			// Counted before they are made (Script.MemoryLimit): the array, and each line as a string, without
 			// the line breaks.
-			OwnerScript.ChargeLines(this, Execution.VM.MemoryMeter.ArrayBytes + (8L + 24) * count
-				+ 2L * (Code.Length - (count - 2) + first.Length));
+			OwnerScript.ChargeLines(this, text, Execution.VM.MemoryMeter.ArrayBytes + (8L + 24) * count
+				+ 2L * (code.Length - (count - 2) + first.Length));
 
 			string[] lines = new string[count];
 			lines[0] = first;
@@ -97,8 +138,8 @@ namespace MoonSharp.Interpreter.Debugging
 
 			for (int n = 1; n < count; n++)
 			{
-				int end = n == count - 1 ? Code.Length : Code.IndexOf('\n', start);
-				lines[n] = Code.Substring(start, end - start);
+				int end = n == count - 1 ? code.Length : code.IndexOf('\n', start);
+				lines[n] = code.Substring(start, end - start);
 				start = end + 1;
 			}
 
@@ -112,11 +153,16 @@ namespace MoonSharp.Interpreter.Debugging
 		/// <returns></returns>
 		public string GetCodeSnippet(SourceRef sourceCodeRef)
 		{
+			string[] lines = Lines;
+
+			if (sourceCodeRef.ToLine >= lines.Length)
+				return ""; // the text is gone
+
 			if (sourceCodeRef.FromLine == sourceCodeRef.ToLine)
 			{
-				int from = AdjustStrIndex(Lines[sourceCodeRef.FromLine], sourceCodeRef.FromChar);
-				int to = AdjustStrIndex(Lines[sourceCodeRef.FromLine], sourceCodeRef.ToChar);
-				return Lines[sourceCodeRef.FromLine].Substring(from, to - from);
+				int from = AdjustStrIndex(lines[sourceCodeRef.FromLine], sourceCodeRef.FromChar);
+				int to = AdjustStrIndex(lines[sourceCodeRef.FromLine], sourceCodeRef.ToChar);
+				return lines[sourceCodeRef.FromLine].Substring(from, to - from);
 			}
 
 			StringBuilder sb = new StringBuilder();
@@ -125,17 +171,17 @@ namespace MoonSharp.Interpreter.Debugging
 			{
 				if (i == sourceCodeRef.FromLine)
 				{
-					int from = AdjustStrIndex(Lines[i], sourceCodeRef.FromChar);
-					sb.Append(Lines[i].Substring(from));
+					int from = AdjustStrIndex(lines[i], sourceCodeRef.FromChar);
+					sb.Append(lines[i].Substring(from));
 				}
 				else if (i == sourceCodeRef.ToLine)
 				{
-					int to = AdjustStrIndex(Lines[i], sourceCodeRef.ToChar);
-					sb.Append(Lines[i].Substring(0, to + 1));
+					int to = AdjustStrIndex(lines[i], sourceCodeRef.ToChar);
+					sb.Append(lines[i].Substring(0, to + 1));
 				}
 				else
 				{
-					sb.Append(Lines[i]);
+					sb.Append(lines[i]);
 				}
 			}
 
@@ -146,5 +192,22 @@ namespace MoonSharp.Interpreter.Debugging
 		{
 			return Math.Max(Math.Min(str.Length, loc), 0);
 		}
+	}
+
+	/// <summary>
+	/// The text of a chunk and its positions, which can have breakpoints.
+	/// </summary>
+	internal sealed class SourceText
+	{
+		internal string Code;
+		internal string[] Lines;
+
+		// The code; null while it is made.
+		internal ByteCode Chunk;
+		internal readonly List<SourceRef> Refs = new List<SourceRef>();
+
+		// What the Script counts for this text (Script.MemoryLimit).
+		internal long ChargedBytes;
+		internal bool IsHeldBySource;
 	}
 }

@@ -45,6 +45,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				bool canYield = m_CanYield;
 				m_CanYield = false;
 				bool completed = false;
+				ByteCode running = m_RunningChunk;
 
 				try
 				{
@@ -84,6 +85,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 
 					m_CanYield = canYield;
+					m_RunningChunk = running;
 
 					if (stopwatch != null)
 						stopwatch.Dispose();

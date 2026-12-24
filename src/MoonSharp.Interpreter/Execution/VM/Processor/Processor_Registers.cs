@@ -268,7 +268,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private void ForgetDeadLocals(int levels)
 		{
-			for (int level = Math.Min(levels, m_ExecutionStack.Count) - 1; level >= 0; level--)
+			levels = Math.Min(levels, m_ExecutionStack.Count);
+
+			// The open upvalues are in the order of their slots, the highest first, and so are the calls: the last one above the
+			// call at hand is where the search for its own begins. From the top each time, 13,000 calls took a second.
+			Upvalue above = null;
+
+			for (int level = 0; level < levels; level++)
 			{
 				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
 
@@ -288,10 +294,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					// Closures keep the value of a block that has ended. Its Close comes only at the end of the loop.
 					if (m_OpenUpvalues != null)
-						CloseUpvalue(frame.BasePointer + s.Local);
+						CloseUpvalue(frame.BasePointer + s.Local, above);
 
 					m_ValueStack.Items[frame.BasePointer + s.Local].SetUndeclared();
 				}
+
+				for (Upvalue u = above == null ? m_OpenUpvalues : above.NextOpen; u != null && u.Index >= frame.BasePointer; u = u.NextOpen)
+					above = u;
 			}
 		}
 

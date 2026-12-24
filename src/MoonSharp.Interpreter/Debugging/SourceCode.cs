@@ -20,7 +20,24 @@ namespace MoonSharp.Interpreter.Debugging
 		/// <summary>
 		/// Gets the source code lines.
 		/// </summary>
-		public string[] Lines { get; private set; }
+		public string[] Lines
+		{
+			get
+			{
+				// Split when someone asks: a debugger or a message with a snippet. A load does not.
+				if (m_Lines == null)
+				{
+					List<string> lines = new List<string>();
+					lines.Add(string.Format("-- Begin of chunk : {0} ", Name));
+					lines.AddRange(Code.Split('\n'));
+					m_Lines = lines.ToArray();
+				}
+
+				return m_Lines;
+			}
+		}
+
+		string[] m_Lines;
 		/// <summary>
 		/// Gets the script owning this resource.
 		/// </summary>
@@ -47,16 +64,8 @@ namespace MoonSharp.Interpreter.Debugging
 		{
 			Refs = new List<SourceRef>();
 
-			List<string> lines = new List<string>();
-
 			Name = name;
 			Code = code;
-
-			lines.Add(string.Format("-- Begin of chunk : {0} ", name));
-
-			lines.AddRange(Code.Split('\n'));
-
-			Lines = lines.ToArray();
 
 			OwnerScript = ownerScript;
 			SourceID = sourceID;

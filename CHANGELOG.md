@@ -247,6 +247,11 @@ positions of errors.
   172 functions on .NET 8, and its instructions hold no references for a garbage
   collector to follow: with 200 such chunks loaded a full collection takes 27 ms
   instead of 120 or more ([measurements](docs/research/2026-12-24-struct-code.md)).
+- A chunk is freed with its last function, coroutine or call: code and text. A `Script` that
+  reloads its modules, or loads short texts in a loop, no longer grows by all of them
+  ([measurements](docs/research/2026-12-24-chunk-code-structs.md)). `Script.GetSourceCode` of a
+  chunk that is gone has its name and no text, and `Script.MemoryLimit` counts the chunks that
+  something holds.
 - Lua patterns run a port of Lua 5.2.4's matcher; `string.format` follows Lua 5.2
   and C's printf with exact digits on every runtime.
 - Fewer allocations per call: C# functions read their arguments on the value
@@ -339,6 +344,7 @@ positions of errors.
   `BroadcastMessage` and `StartCoroutine("Secret")` came with every registered `MonoBehaviour` and `GameObject`, and the static
   members of `UnityEngine.Object` with every component. Scripts do not see them now, in no way to bind; `[MoonSharpShowMember]`
   and `UserData.ShowMember` show one ([MIGRATING](docs/MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
+- `debug.traceback(co, err)` shows the calls of a coroutine that died of an error, as Lua does. It showed none.
 - A DLL that was compiled against MoonSharp 2.0.0 and is not compiled again finds `Script.Dump(function, stream)`,
   `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` and `DoStringAsync`, `DoStreamAsync`, `DoFileAsync`
   without a token: each got an optional parameter since, and such a DLL ended with `MissingMethodException`.

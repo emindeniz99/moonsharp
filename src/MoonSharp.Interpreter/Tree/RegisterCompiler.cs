@@ -47,8 +47,8 @@ namespace MoonSharp.Interpreter.Tree
 		const int MaxRegisters = 8000;
 		const int Open = -1; // all the values of a call or '...'
 
-		readonly ByteCode m_Bc;
-		readonly bool m_Lua55;
+		ByteCode m_Bc;
+		bool m_Lua55;
 		readonly List<RInstr> m_Code = new List<RInstr>();
 		readonly List<int> m_Stack = new List<int>();
 		readonly List<LuaValue> m_K = new List<LuaValue>();
@@ -67,12 +67,6 @@ namespace MoonSharp.Interpreter.Tree
 		readonly List<RNames> m_Names = new List<RNames>();
 		int m_Breaks, m_Continues; // the lists of jumps out of the innermost loop, and to the end of its iteration
 
-		RegisterCompiler(ByteCode bc)
-		{
-			m_Bc = bc;
-			m_Lua55 = bc.Script.Lua55;
-		}
-
 		/// <summary>
 		/// Compiles the functions of the last load.
 		/// </summary>
@@ -82,9 +76,11 @@ namespace MoonSharp.Interpreter.Tree
 
 			if (candidates.Count > 0)
 			{
-				bc.EmitRegisterReturns();
-				RegisterCompiler compiler = bc.RegisterCompiler ?? new RegisterCompiler(bc);
-				bc.RegisterCompiler = null;
+				bc.Script.AllowRegisters();
+				RegisterCompiler compiler = bc.Script.RegisterCompiler ?? new RegisterCompiler();
+				bc.Script.RegisterCompiler = null; // the interrupt handler can load inside this load
+				compiler.m_Bc = bc;
+				compiler.m_Lua55 = bc.Script.Lua55;
 				int work = 0;
 
 				foreach (RegisterCandidate c in candidates)
@@ -93,7 +89,7 @@ namespace MoonSharp.Interpreter.Tree
 					{
 						bc.AddRegisterCode(c.Address, compiler.Compile(c));
 						System.Threading.Interlocked.Increment(ref s_Compiled);
-						bc.Script.CountCode(); // the memory limit can end the load here
+						bc.Script.CountCode(bc); // the memory limit can end the load here
 						work += compiler.m_Code.Count;
 
 						if (work >= 4096)
@@ -119,9 +115,12 @@ namespace MoonSharp.Interpreter.Tree
 				if (compiler.m_Code.Capacity <= 1024 && compiler.m_K.Capacity <= 1024)
 				{
 					compiler.Clear();
-					bc.RegisterCompiler = compiler;
+					compiler.m_Bc = null;
+					bc.Script.RegisterCompiler = compiler;
 				}
 			}
+
+			bc.SealRegisters();
 		}
 
 		void Clear()

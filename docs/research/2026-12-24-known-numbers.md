@@ -182,7 +182,8 @@ fewer) and stand in the loop four times; the one place of this branch stays. Of 
 - The nine games start 1,301 loops, all by 1. Of the 7.6 million that the libraries start, 38% have another step, one has a float bound.
 - A loop by another step still went through the stack code, 906 instructions with its end. Now `ForIntegers` starts every loop over integers in place, and `ForPrep` all others, for both engines.
   Neither is in the loop's method, so a loop by 1 costs 64 more than in `94d17653` and every other case 260 to 520 less. The method is smaller for it: 632 bytes of frame on .NET instead of 728.
-- `94d17653` alone also loses the inlining of `RegisterCodeOf` on .NET.
+- `94d17653` alone also loses the inlining of `RegisterCodeOf` on .NET, but no call got slower there: `pcall_ok` takes 0.955 of the batch's time, on this branch 0.972. So the loss
+  is a reason to measure, not a cost by itself. `VmLoops/inlining.py` shows it, and `quick-check.sh` runs that.
 
 Time as NativeAOT code against `batch/2026-12-25-a` (`ce71c4a8`), best of 9 rounds of 7. `94d17653` against itself: 0.988 to 1.012.
 

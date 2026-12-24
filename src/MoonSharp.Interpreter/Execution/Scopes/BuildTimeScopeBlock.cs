@@ -81,8 +81,13 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 
 			// From the end: of two parameters with one name, the later one is meant.
 			for (int i = m_LocalCount - 1; i >= 0; i--)
-				if (m_Locals[i].Name == name)
+			{
+				string local = m_Locals[i].Name;
+
+				// Names of one load are one string each, and most others differ in their length: few are compared.
+				if ((object)local == name || (local != null && local.Length == name.Length && local == name))
 					return i;
+			}
 
 			return -1;
 		}

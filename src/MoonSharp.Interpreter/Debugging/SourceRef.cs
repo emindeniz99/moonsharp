@@ -195,7 +195,7 @@ namespace MoonSharp.Interpreter.Debugging
 			{
 				// Lua shows a chunk name that starts with '=' or '@' without that character.
 				bool prefixed = script.Options.UseLuaErrorLocations && sc.Name.Length > 0 && (sc.Name[0] == '=' || sc.Name[0] == '@');
-				return string.Format("{0}:{1}", prefixed ? sc.Name.Substring(1) : sc.Name, this.FromLine);
+				return (prefixed ? sc.Name.Substring(1) : sc.Name) + ":" + this.FromLine.ToString();
 			}
 			else if (this.FromLine == this.ToLine)
 			{

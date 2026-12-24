@@ -32,8 +32,13 @@ namespace MoonSharp.Interpreter.Execution
 		{
 			T[] items = new T[Count - first];
 
-			if (items.Length != 0)
+			// Most lists have one or two items, and Array.Copy takes 130 instructions on Mono before it copies. With
+			// more items, the check of each store into a T[] costs .NET more than the call.
+			if (items.Length > 2)
 				System.Array.Copy(m_Items, first, items, 0, items.Length);
+			else
+				for (int i = 0; i < items.Length; i++)
+					items[i] = m_Items[first + i];
 
 			Release(first);
 			return items;

@@ -143,7 +143,8 @@ and line where it stopped:
 keep running after its budget is spent, and the context stays usable for the
 next call. A call is one entry into Lua: `load` runs the module body, `invoke`
 the function, and `run` the chunk and then, with its own budget, the function
-the chunk returns. The time limit covers the whole operation.
+the chunk returns. The time limit covers the whole operation. After a stop no code of the script runs any more,
+the `__close` handlers of its `<close>` variables included.
 
 Long library calls are checked too: the pattern functions, `string.rep`,
 `table.concat`, `table.sort`, `load` and `json` ask the same handler every

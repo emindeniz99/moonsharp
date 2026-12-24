@@ -50,8 +50,10 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			DynValue table = args[0];
 
-			return CallMetamethod(executionContext, table, "__ipairs")
-				?? DynValue.NewTuple(s_NextIndex, table.CheckType("ipairs", DataType.Table, 0), executionContext.Whole(0));
+			// Lua 5.4 dropped __ipairs: a table is read through __index. An object from C# keeps its own.
+			DynValue result = executionContext.Lua55 && table.Type == DataType.Table ? null : CallMetamethod(executionContext, table, "__ipairs");
+
+			return result ?? DynValue.NewTuple(s_NextIndex, table.CheckType("ipairs", DataType.Table, 0), executionContext.Whole(0));
 		}
 
 		// pairs (t)

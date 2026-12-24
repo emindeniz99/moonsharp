@@ -305,9 +305,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			ex = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local x <close> = setmetatable({}, { __close = function() error('closing', 0) end }) error('body', 0)"));
 			Assert.AreEqual("closing", ex.Message);
 
-			// An exception that is no script error closes on its way too, as C#'s using does: the handlers get its
-			// message, the last declared first, through the frames of functions and of pcall, which does not
-			// catch it. The host gets its own exception, also when a handler raises an error.
+			// An exception that is no script error is the host stopping the script: no Lua code runs any more, so the
+			// Lua handlers are not called, through the frames of functions and of pcall, which does not catch it.
 			InvalidOperationException crash = Assert.Throws<InvalidOperationException>(() => script.DoString(@"
 				local outer <close> = mk('outer')
 				local function f()
@@ -318,7 +317,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				pcall(f)
 				ran = true"));
 			Assert.AreEqual("not a script error", crash.Message);
-			Assert.AreEqual("inner:not a script error outer:not a script error| a:nil nil",
+			Assert.AreEqual("| a:nil nil",
 				script.DoString("local s = seen() do local a <close> = mk('a') end return s .. '| ' .. seen() .. ' ' .. tostring(ran)").String);
 
 			// In a coroutine, which is dead afterwards.
@@ -327,13 +326,69 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				coroutine.resume(co)
 				local main <close> = mk('main')
 				coroutine.resume(co)"));
-			Assert.AreEqual("co:not a script error main:not a script error dead", script.DoString("return seen() .. ' ' .. coroutine.status(co)").String);
+			Assert.AreEqual(" dead", script.DoString("return seen() .. ' ' .. coroutine.status(co)").String);
 
 			// A Lua function that the host calls directly.
 			DynValue direct = script.DoString("return function() local d <close> = mk('direct') crash() end");
 			Assert.Throws<InvalidOperationException>(() => script.Call(direct));
 			Assert.Throws<InvalidOperationException>(() => direct.Function.Call());
-			Assert.AreEqual("direct:not a script error direct:not a script error", script.DoString("return seen()").String);
+			Assert.AreEqual("", script.DoString("return seen()").String);
+
+			// A __close that is a C# function is the host's own clean-up: each is called once, the last declared
+			// first, with the exception's message, whatever one of them throws. A call into the script from one
+			// is refused with a stop.
+			var hostLog = new System.Collections.Generic.List<string>();
+			script.Globals["hostClose"] = (Action<Table, string>)((t, e) => hostLog.Add(t.Get("name").String + ":" + e));
+			script.Globals["hostThrows"] = (Action<Table, string>)((t, e) => { hostLog.Add("throws"); throw new InvalidOperationException("in clean-up"); });
+			script.Globals["hostCalls"] = DynValue.NewCallback((context, args) =>
+			{
+				try
+				{
+					context.Call(args[0].Table.Get("fn"));
+					hostLog.Add("called");
+				}
+				catch (ScriptInterruptedException refused)
+				{
+					hostLog.Add("refused:" + refused.Message);
+					throw;
+				}
+
+				return DynValue.Nil;
+			});
+
+			string hostClosers = @"
+				luaRan = false
+				local function h(name, close) return setmetatable({ name = name, fn = function() luaRan = true end }, { __close = close }) end
+				local a <close> = h('a', hostClose)
+				local l <close> = mk('lua')
+				local function f()
+					local b <close> = h('b', hostCalls)
+					local c <close> = h('c', hostThrows)
+					local d <close> = h('d', hostClose)
+					STOP
+				end
+				pcall(f)";
+
+			Assert.Throws<InvalidOperationException>(() => script.DoString(hostClosers.Replace("STOP", "crash()")));
+			Assert.AreEqual("d:not a script error|throws|refused:the script is being stopped: not a script error|a:not a script error", string.Join("|", hostLog));
+			Assert.AreEqual("false ", script.DoString("return tostring(luaRan) .. ' ' .. seen()").String);
+
+			// The same for an interrupt, and the host can call the script again afterwards.
+			hostLog.Clear();
+			script.Options.InterruptHandler = n => n >= 20000;
+			Assert.Throws<ScriptInterruptedException>(() => script.DoString(hostClosers.Replace("STOP", "while true do end")));
+			script.Options.InterruptHandler = null;
+			Assert.AreEqual(4, hostLog.Count);
+			StringAssert.StartsWith("d:script interrupted by the host after ", hostLog[0]);
+			StringAssert.StartsWith("refused:the script is being stopped: script interrupted", hostLog[2]);
+			Assert.AreEqual("false ", script.DoString("return tostring(luaRan) .. ' ' .. seen()").String);
+
+			// For a script error they are called as the Lua ones are, and may call the script.
+			hostLog.Clear();
+			script.Globals["hostThrows"] = script.Globals["hostClose"];
+			Assert.Throws<ScriptRuntimeException>(() => script.DoString(hostClosers.Replace("STOP", "error('e', 0)").Replace("pcall(f)", "f()")));
+			Assert.AreEqual("d:e|c:e|called|a:e", string.Join("|", hostLog));
+			Assert.AreEqual("true lua:e", script.DoString("return tostring(luaRan) .. ' ' .. seen()").String);
 
 			// A function the host calls closes as any other.
 			DynValue f = script.DoString("return function(v) local x <close> = mk('call') return v + 1 end");
@@ -365,11 +420,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(1, script.DoString("do local y <close> = nil end return 1").Number, code);
 			}
 
-			// An interrupt closes what waits, and the handlers are under the same limit: one that does not end is
-			// interrupted, and the ones after it are not run.
+			// After an interrupt no handler runs: the host has stopped the script.
 			Script stopped = Lua55();
-			int calls = 0;
-			stopped.Options.InterruptHandler = n => { calls++; return n >= 100000; };
+			stopped.Options.InterruptHandler = n => n >= 100000;
 			stopped.DoString(@"
 				log = ''
 				function run()
@@ -380,7 +433,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				end");
 			Assert.Throws<ScriptInterruptedException>(() => stopped.DoString("run()"));
 			stopped.Options.InterruptHandler = null;
-			Assert.AreEqual("ctrueb", stopped.DoString("return log").String);
+			Assert.AreEqual("", stopped.DoString("return log").String);
 			Assert.AreEqual(1, stopped.DoString("do local y <close> = nil end return 1").Number);
 
 			// The list of waiting values is counted memory like the stack: a deep recursion that holds one per
@@ -392,6 +445,115 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local function f(n) local x <close> = setmetatable({}, m) return f(n + 1) end
 				return pcall(f, 1)");
 			Assert.IsFalse(r.Tuple[0].Boolean);
+		}
+
+		// Every way that Lua code could run while a stop by the host travels up: close handlers, the closing value
+		// of a generic for, message handlers, coroutines that wait or run, nested and mutual, inside library
+		// functions that call back. Stopped at every 1,000th instruction, each run ends at once, and no Lua code
+		// runs after the stop: the first shape, which starts itself again from its handler inside gsub, ran for
+		// minutes when the handlers were still called.
+		[Test]
+		public void Lua55_NoLuaCodeRunsAfterAStopByTheHost()
+		{
+			string[] shapes = {
+				@"local function f(s)
+					local x <close> = setmetatable({}, { __close = function() mark() f(s) end })
+					return (s:gsub('.', f))
+				end
+				return f('a')",
+				@"local function f(n)
+					local x <close> = setmetatable({}, { __close = function() mark() while true do end end })
+					local y <close> = setmetatable({}, { __close = function() mark() f(n + 1) end })
+					return f(n + 1) + 1
+				end
+				return f(1)",
+				@"local function f()
+					for i in function() return 1 end, nil, nil, setmetatable({}, { __close = function() mark() f() end }) do
+						table.sort({ 3, 2, 1 }, function(a, b) f() return a < b end)
+					end
+				end
+				f()",
+				@"local function f()
+					return xpcall(function() local x <close> = setmetatable({}, { __close = function() mark() f() end }) error('e') end,
+						function(m) mark() f() error(m) end)
+				end
+				f() while true do end",
+				@"local function f()
+					local co = coroutine.wrap(function()
+						local x <close> = setmetatable({}, { __close = function() mark() f() end })
+						coroutine.yield(1)
+						f()
+					end)
+					local waiting = coroutine.create(function() local w <close> = setmetatable({}, { __close = function() mark() f() end }) coroutine.yield() end)
+					coroutine.resume(waiting)
+					co() co()
+				end
+				f()",
+				@"local g
+				local function f()
+					local x <close> = setmetatable({}, { __close = function() mark() g() end })
+					return pcall(g)
+				end
+				g = function()
+					local co = coroutine.create(function() local y <close> = setmetatable({}, { __close = function() mark() f() end }) f() end)
+					coroutine.resume(co)
+					coroutine.close(co)
+					return setmetatable({}, { __index = function() return f() end }).k
+				end
+				f()",
+				@"local keep = {}
+				local function f()
+					local x <close> = setmetatable({}, { __close = function() mark() for i = 1, 1e9 do keep[#keep + 1] = ('x'):rep(1000) .. i end end })
+					for i = 1, 1e9 do keep[#keep + 1] = { i } if i % 50 == 0 then pcall(f) end end
+				end
+				f()",
+				@"local function f()
+					local x <close> = setmetatable({}, { __close = function() mark() f() end })
+					host(f)
+				end
+				f()",
+			};
+
+			foreach (string shape in shapes)
+			{
+				for (int at = 1000; at <= 40000; at += 1000)
+				{
+					Script script = Lua55();
+					bool stop = false;
+					int after = 0, asked = 0;
+					int point = at;
+
+					script.MemoryLimit = 16 * 1024 * 1024;
+					script.Options.InterruptHandler = n => { if (stop) asked++; return stop = stop || n >= point; };
+					script.Globals["mark"] = (Action)(() => { if (stop) after++; });
+					script.Globals["host"] = (Action<Closure>)(f => f.Call());
+
+					var watch = System.Diagnostics.Stopwatch.StartNew();
+					Exception ended = null;
+
+					try
+					{
+						script.DoString(shape);
+					}
+					catch (Exception ex)
+					{
+						ended = ex;
+					}
+
+					string where = shape.Substring(0, 60) + " stopped at " + at;
+					Assert.IsTrue(ended is ScriptInterruptedException || ended is ScriptRuntimeException, where + ": " + ended);
+					Assert.AreEqual(0, after, where + ": Lua code after the stop");
+					Assert.IsTrue(asked <= 2, where + ": the handler was asked " + asked + " times after it said stop");
+					Assert.IsTrue(watch.ElapsedMilliseconds < 2000, where + ": " + watch.ElapsedMilliseconds + " ms");
+
+					// The script is usable, and nothing of the stopped run is closed later.
+					script.Options.InterruptHandler = null;
+					after = 0;
+					stop = true;
+					Assert.AreEqual(1, script.DoString("do local y <close> = nil end return 1").Number, where);
+					Assert.AreEqual(0, after, where);
+				}
+			}
 		}
 
 		[Test]

@@ -15,8 +15,8 @@ namespace MoonSharp.LuaCats
 	/// </summary>
 	internal sealed class StandardLibrary
 	{
-		// Lua 5.2 members of the libraries lua-language-server keeps when the script has them.
-		static readonly Dictionary<string, string[]> s_Builtin = new Dictionary<string, string[]>
+		// Members of the libraries lua-language-server keeps when the script has them, by the script's version of Lua.
+		static readonly Dictionary<string, string[]> s_Builtin52 = new Dictionary<string, string[]>
 		{
 			{ "bit32", new[] { "arshift", "band", "bnot", "bor", "btest", "bxor", "extract", "lrotate", "lshift", "replace", "rrotate", "rshift" } },
 			{ "coroutine", new[] { "create", "resume", "running", "status", "wrap", "yield" } },
@@ -25,6 +25,17 @@ namespace MoonSharp.LuaCats
 			{ "math", new[] { "abs", "acos", "asin", "atan", "atan2", "ceil", "cos", "cosh", "deg", "exp", "floor", "fmod", "frexp", "huge", "ldexp", "log", "max", "min", "modf", "pi", "pow", "rad", "random", "randomseed", "sin", "sinh", "sqrt", "tan", "tanh" } },
 			{ "string", new[] { "byte", "char", "dump", "find", "format", "gmatch", "gsub", "len", "lower", "match", "rep", "reverse", "sub", "upper" } },
 			{ "table", new[] { "concat", "insert", "pack", "remove", "sort", "unpack" } },
+		};
+
+		static readonly Dictionary<string, string[]> s_Builtin55 = new Dictionary<string, string[]>
+		{
+			{ "coroutine", new[] { "close", "create", "isyieldable", "resume", "running", "status", "wrap", "yield" } },
+			{ "debug", s_Builtin52["debug"] },
+			{ "io", s_Builtin52["io"] },
+			{ "math", new[] { "abs", "acos", "asin", "atan", "ceil", "cos", "deg", "exp", "floor", "fmod", "frexp", "huge", "ldexp", "log", "max", "maxinteger", "min", "mininteger", "modf", "pi", "rad", "random", "randomseed", "sin", "sqrt", "tan", "tointeger", "type", "ult" } },
+			{ "string", new[] { "byte", "char", "dump", "find", "format", "gmatch", "gsub", "len", "lower", "match", "pack", "packsize", "rep", "reverse", "sub", "unpack", "upper" } },
+			{ "table", new[] { "concat", "create", "insert", "move", "pack", "remove", "sort", "unpack" } },
+			{ "utf8", new[] { "char", "charpattern", "codepoint", "codes", "len", "offset" } },
 		};
 
 		// Declared here, so lua-language-server's versions are always off.
@@ -37,7 +48,7 @@ namespace MoonSharp.LuaCats
 
 		static readonly Dictionary<string, string> s_Functions = new Dictionary<string, string>
 		{
-			// Global functions of Lua 5.2 (loadstring from its default build) and MoonSharp (loadsafe, loadfilesafe, pack,
+			// Global functions of Lua (loadstring from the default build of 5.2, warn from 5.4) and MoonSharp (loadsafe, loadfilesafe, pack,
 			// unpack).
 			{ "assert", "---@generic T\n---@param v T\n---@param message? any\n---@param ... any\n---@return T\n---@return any ...\nfunction assert(v, message, ...) end\n" },
 			{ "collectgarbage", "---@param opt? \"collect\"|\"count\"|\"step\"|\"isrunning\"|\"stop\"|\"restart\"|\"setpause\"|\"setstepmul\"|\"setmajorinc\"|\"generational\"|\"incremental\"\n---@param arg? integer\n---@return any ...\nfunction collectgarbage(opt, arg) end\n" },
@@ -66,6 +77,7 @@ namespace MoonSharp.LuaCats
 			{ "tostring", "---@param v any\n---@return string\nfunction tostring(v) end\n" },
 			{ "type", "---@param v any\n---@return string\nfunction type(v) end\n" },
 			{ "unpack", "---@generic T\n---@param list T[]\n---@param i? integer\n---@param j? integer\n---@return T ...\nfunction unpack(list, i, j) end\n" },
+			{ "warn", "---@param message string\n---@param ... string\nfunction warn(message, ...) end\n" },
 			{ "xpcall", "---@param f function\n---@param msgh function\n---@param ... any\n---@return boolean success\n---@return any ...\nfunction xpcall(f, msgh, ...) end\n" },
 
 			{ "_G", "---@type table<string, any>\n_G = {}\n" },
@@ -95,6 +107,10 @@ namespace MoonSharp.LuaCats
 			{ "string.endsWith", "---@param s string\n---@param suffix string\n---@return boolean\nfunction string.endsWith(s, suffix) end\n" },
 			{ "string.startsWith", "---@param s string\n---@param prefix string\n---@return boolean\nfunction string.startsWith(s, prefix) end\n" },
 			{ "string.unicode", "---UTF-16 code units, where string.byte gives 63 above 255.\n---@param s string\n---@param i? integer\n---@param j? integer\n---@return integer ...\nfunction string.unicode(s, i, j) end\n" },
+
+			// Where Lua 5.5 differs.
+			{ "collectgarbage/5.5", "---@param opt? \"collect\"|\"count\"|\"step\"|\"isrunning\"|\"stop\"|\"restart\"|\"generational\"|\"incremental\"|\"param\"\n---@param arg? integer|string\n---@param value? integer\n---@return any ...\nfunction collectgarbage(opt, arg, value) end\n" },
+			{ "os.time/5.5", "---@param date? table\n---@return integer\nfunction os.time(date) end\n" },
 
 			{ "json.emptyarray", "---A value that json.serialize writes as [].\n---@return userdata\nfunction json.emptyarray() end\n" },
 			{ "json.isemptyarray", "---@param value any\n---@return boolean\nfunction json.isemptyarray(value) end\n" },
@@ -260,11 +276,13 @@ uint64 = nil
 
 		readonly Script m_Script;
 		readonly Emitter m_Emitter;
+		readonly Dictionary<string, string[]> m_Builtin;
 
 		public StandardLibrary(Script script, Emitter emitter)
 		{
 			m_Script = script;
 			m_Emitter = emitter;
+			m_Builtin = emitter.Lua55 ? s_Builtin55 : s_Builtin52;
 		}
 
 		/// <summary>The lua-language-server libraries the .luarc.json turns off, in name order.</summary>
@@ -273,7 +291,7 @@ uint64 = nil
 		/// <summary>True for the global names this part declares (or deliberately leaves to lua-language-server).</summary>
 		public bool Handles(string global)
 		{
-			return s_Builtin.ContainsKey(global) || s_Modules.Contains(global) || s_Values.Contains(global)
+			return m_Builtin.ContainsKey(global) || s_Modules.Contains(global) || s_Values.Contains(global)
 				|| s_Functions.ContainsKey(global);
 		}
 
@@ -282,9 +300,9 @@ uint64 = nil
 			var sb = new StringBuilder();
 			Table g = m_Script.Globals;
 
-			foreach (string name in s_Functions.Keys.Where(k => k.IndexOf('.') < 0).OrderBy(k => k, StringComparer.Ordinal))
+			foreach (string name in s_Functions.Keys.Where(k => k.IndexOf('.') < 0 && k.IndexOf('/') < 0).OrderBy(k => k, StringComparer.Ordinal))
 				if (g.Get(name).IsNotNil())
-					sb.Append(s_Functions[name]).Append('\n');
+					sb.Append(Text(name)).Append('\n');
 
 			foreach (string module in s_Modules)
 			{
@@ -297,8 +315,8 @@ uint64 = nil
 
 				foreach (string key in Keys(t.Table))
 				{
-					string text;
-					if (s_Functions.TryGetValue(module + "." + key, out text))
+					string text = Text(module + "." + key);
+					if (text != null)
 						sb.Append(text).Append('\n');
 					else
 						m_Emitter.EmitValue(sb, module + "." + key, t.Table.Get(key), new HashSet<Table>());
@@ -320,7 +338,7 @@ uint64 = nil
 					m_Emitter.EmitValue(sb, lib.Key + "." + key, t.Table.Get(key), new HashSet<Table>());
 			}
 
-			foreach (var lib in s_Builtin.OrderBy(l => l.Key, StringComparer.Ordinal))
+			foreach (var lib in m_Builtin.OrderBy(l => l.Key, StringComparer.Ordinal))
 			{
 				DynValue t = g.Get(lib.Key);
 
@@ -335,8 +353,8 @@ uint64 = nil
 
 				foreach (string key in Keys(t.Table).Except(lib.Value))
 				{
-					string text;
-					if (s_Functions.TryGetValue(lib.Key + "." + key, out text))
+					string text = Text(lib.Key + "." + key);
+					if (text != null)
 						sb.Append(text).Append('\n');
 					else
 						m_Emitter.EmitValue(sb, lib.Key + "." + key, t.Table.Get(key), new HashSet<Table>());
@@ -346,6 +364,17 @@ uint64 = nil
 			DisabledBuiltins.AddRange(s_Own);
 			DisabledBuiltins.Sort(StringComparer.Ordinal);
 			return sb.ToString();
+		}
+
+		/// <summary>The declaration of a function, null when there is none.</summary>
+		string Text(string name)
+		{
+			string text;
+
+			if (!m_Emitter.Lua55 || !s_Functions.TryGetValue(name + "/5.5", out text))
+				s_Functions.TryGetValue(name, out text);
+
+			return text;
 		}
 
 		static IEnumerable<string> Keys(Table t)

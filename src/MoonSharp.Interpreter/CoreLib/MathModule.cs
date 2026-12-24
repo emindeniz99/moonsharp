@@ -167,11 +167,12 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue frexp(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			// http://stackoverflow.com/questions/389993/extracting-mantissa-and-exponent-from-double-in-c-sharp
+			return Frexp(executionContext, args.AsType(0, "frexp", DataType.Number, false).Number);
+		}
 
-			DynValue arg = args.AsType(0, "frexp", DataType.Number, false);
-			
-			double d = arg.Number;
+		internal static DynValue Frexp(ScriptExecutionContext executionContext, double d)
+		{
+			// http://stackoverflow.com/questions/389993/extracting-mantissa-and-exponent-from-double-in-c-sharp
 
 			// C's frexp: zero (with its sign), infinities and nan come back as they are, with exponent 0.
 			if (d == 0 || double.IsInfinity(d) || double.IsNaN(d))
@@ -229,6 +230,9 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue ldexp(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			if (executionContext.Lua55)
+				return executionContext.Result(ScaleByPowerOfTwo(Argument(executionContext, args, 0, "ldexp"), unchecked((int)Lua55.Library55.Integer(args, 1, "ldexp"))));
+
 			return exec2(executionContext, args, "ldexp", ScaleByPowerOfTwo);
 		}
 

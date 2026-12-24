@@ -70,11 +70,19 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			Table table = args.TableAt(0);
 
 			// A read-only table is refused before anything is compared, as in Lua 5.2, also when it is in order.
-			if (table == null || table.MetaTable == null || table.ReadOnly)
+			if (table == null || table.ReadOnly)
 				return TableModule.sort(executionContext, args);
 
-			DynValue t = args[0];
-			long length = Length(executionContext, t);
+			DynValue t = table.MetaTable == null ? null : args[0];
+			long length = t == null ? table.Length : Length(executionContext, t);
+
+			// Lua looks at the order only when there is something to sort.
+			if (length < 2)
+				return DynValue.Void;
+
+			if (t == null)
+				return TableModule.sort(executionContext, args);
+
 			DynValue order = args[1];
 
 			if (order.Type != DataType.Function && order.Type != DataType.ClrFunction && order.IsNotNil())
@@ -192,11 +200,6 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			}
 		}
 
-		static long Optional(CallbackArguments args, int index, string function, long otherwise)
-		{
-			return args.Count > index && args.TypeAt(index) != DataType.Nil ? Library55.Integer(args, index, function) : otherwise;
-		}
-
 		static LuaValue Key(long i)
 		{
 			return LuaValue.FromInteger(i);
@@ -301,7 +304,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 			DynValue t = Checked(args, 0, "remove");
 			long size = Length(executionContext, t);
-			long position = Optional(args, 1, "remove", size);
+			long position = Library55.Optional(args, 1, "remove", size);
 
 			// The position after the last element is allowed, and any position in an empty table that is its size.
 			if (position != size && (position < 1 || position > size + 1))
@@ -324,6 +327,12 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			return removed.Type == DataType.Nil ? DynValue.Nil : executionContext.Result(removed);
 		}
 
+		// Whether the functions of Lua 5.2 read the argument as the same position. They read a string as a float.
+		static bool IsPosition(CallbackArguments args, int index, long value)
+		{
+			return value >= int.MinValue && value <= int.MaxValue && args.TypeAt(index) != DataType.String;
+		}
+
 		static DynValue unpack(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			Table plain = PlainTable(args);
@@ -334,15 +343,15 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			DynValue t = plain != null ? null : Checked(args, 0, "unpack");
 			// Lua asks for the length before it reads the range, also when the range has an end.
 			long length = plain != null ? plain.Length : Length(executionContext, t);
-			long first = Optional(args, 1, "unpack", 1);
-			long last = Optional(args, 2, "unpack", length);
-
-			// The range of a plain table that fits its positions is what Lua 5.2 unpacks too.
-			if (plain != null && first >= int.MinValue && last <= int.MaxValue)
-				return TableModule.unpack(executionContext, args);
+			long first = Library55.Optional(args, 1, "unpack", 1);
+			long last = Library55.Optional(args, 2, "unpack", length);
 
 			if (first > last)
 				return DynValue.Void;
+
+			// The range of a plain table that fits its positions is what Lua 5.2 unpacks too.
+			if (plain != null && IsPosition(args, 1, first) && IsPosition(args, 2, last))
+				return TableModule.unpack(executionContext, args);
 
 			if ((ulong)last - (ulong)first >= TableModule.MaxUnpackResults)
 				throw new ScriptRuntimeException("too many results to unpack");
@@ -364,17 +373,20 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			// In the order of Lua: the length, the separator, the range.
 			long length = plain != null ? plain.Length : Length(executionContext, t);
 			string separator = args.Count > 1 && args.TypeAt(1) != DataType.Nil ? Library55.String(args, 1, "concat") : "";
-			long first = Optional(args, 2, "concat", 1);
-			long last = Optional(args, 3, "concat", length);
+			long first = Library55.Optional(args, 2, "concat", 1);
+			long last = Library55.Optional(args, 3, "concat", length);
 
-			if (plain != null && first >= int.MinValue && last <= int.MaxValue)
+			if (first > last)
+				return executionContext.Result("");
+
+			if (plain != null && IsPosition(args, 2, first) && IsPosition(args, 3, last))
 				return TableModule.concat(executionContext, args);
 
 			t = t ?? args[0];
 
 			StringBuilder text = new StringBuilder();
 
-			for (long i = first; i <= last; i++)
+			for (long i = first; ; i++)
 			{
 				LuaValue v = Get(executionContext, t, i);
 				string s = v.Type == DataType.Number ? NumberFormatting.ToLua55String(v.Number) : v.CastToString();
@@ -385,10 +397,13 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				LongText.CheckLength(text.Length + (long)s.Length + separator.Length);
 				text.Append(s);
 
-				if (i != last)
-					text.Append(separator);
-
 				executionContext.CheckBuffer(text.Length);
+
+				// Not in the condition of the loop: the last position can be the largest integer.
+				if (i == last)
+					break;
+
+				text.Append(separator);
 
 				if (((i - first) & 1023) == 1023)
 					executionContext.LibraryWork(1024);
@@ -434,7 +449,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		static DynValue create(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			long sequence = Library55.Integer(args, 0, "create");
-			long fields = Optional(args, 1, "create", 0);
+			long fields = Library55.Optional(args, 1, "create", 0);
 
 			if (sequence < 0 || sequence > int.MaxValue)
 				throw ScriptRuntimeException.BadArgument(args.NumberInMessage(0), "create", "out of range");

@@ -66,6 +66,7 @@ same table key.
 | `a == b` with different `__eq` | no metamethod is called | the first operand's `__eq`, or the second's |
 | `string.gsub("abc", "%w*", "-")` | `--`, 2: an empty match right after a match | `-`, 1 |
 | `collectgarbage` | the options of 5.2 | the options of 5.5; an unknown one is an error |
+| `__ipairs` in the metatable of a table | `ipairs` calls it | not looked at: `ipairs` reads the table through `__index`. An object from C# with an `__ipairs` keeps it |
 
 Where a Lua 5.5 script here differs from the reference Lua 5.5 is in [lua-differences.md](lua-differences.md#lua-55-mode).
 The one that a design can depend on: a `__close` handler cannot yield ("attempt to yield across a CLR-call
@@ -82,8 +83,10 @@ declarations and `goto continue`-free loops with `<close>` values.
 - `DynValue.ToPrintString()` and `CastToString()` still write a float as Lua 5.2 does (`5` for `10 / 2`), because a
   value does not know its script. `ToPrintString(script)` and `CastToString(script)` give what the script's `print`
   shows (`5.0`).
-- An exception of a C# callback that is no `ScriptRuntimeException`, and an interrupt, now run the `__close`
-  handlers of the `<close>` variables on their way out. The host gets its exception unchanged.
+- An exception of a C# callback that is no `ScriptRuntimeException`, and an interrupt, stop the script: no Lua
+  code runs after them, so a `__close` written in Lua is not called. A `__close` that is a C# function is called,
+  once each, the last declared first; put the clean-up that must happen (a file, a lock) there. A call into the
+  script from it is refused. The host gets its exception unchanged.
 - Code that searches `ScriptRuntimeException.Message` for the texts of Lua 5.2 needs a look (table above).
 
 **The first thing a host meets:** `(double)value.ToObject()` and `(double)script.Globals["hp"]` throw `InvalidCastException` when

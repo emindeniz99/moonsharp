@@ -199,7 +199,7 @@ await script.DoStringAsync(@"
   across a CLR-call boundary". Do the work that waits before the scope ends.
 - **A cancel, and `coroutine.Abandon()`,** run no Lua code, so a `__close` that is a Lua function is not called and its
   variable counts as closed. A `__close` that is a C# function is the host's own clean-up and is called, the last
-  declared first, on the thread that cancels, with the text of an `OperationCanceledException` as the error. A lock or
+  declared first and the coroutines that wait with the call before it, on the thread that cancels, with the text of an `OperationCanceledException` as the error. A lock or
   a file that must not stay open when a call is cancelled belongs in such a value.
 - **`coroutine.close(co)`** of a coroutine that waits for C# work closes its variables, Lua handlers included, and
   leaves it dead. The work is not stopped. A script that waits with that coroutine, inside `coroutine.resume(co)`,

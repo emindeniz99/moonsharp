@@ -201,9 +201,11 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal ScriptAwaitable AbandonWork()
 		{
+			// The coroutines that this one resumed first: their variables to be closed were declared last.
 			ScriptAwaitable awaited = Awaited;
+			ScriptAwaitable work = awaited == null ? null : awaited.Abandon();
 			m_Processor.Coroutine_Abandon();
-			return awaited == null ? null : awaited.Abandon();
+			return work;
 		}
 
 		/// <summary>

@@ -168,6 +168,41 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(2, host.Script.DoString("return 1 + 1").Number);
 		}
 
+		/// <summary>
+		/// The coroutines that wait with the cancelled call end with it, the innermost first, as their variables
+		/// were declared last.
+		/// </summary>
+		[Test]
+		public void AwaitClose_ACancelClosesTheInnerCoroutinesFirst()
+		{
+			Host host = new Host();
+			var stop = new CancellationTokenSource();
+			Task<DynValue> run = host.Script.DoStringAsync(@"
+				local outer <close> = handle('outer')
+				coroutine.wrap(function()
+					local middle <close> = handle('middle')
+					local lua <close> = closer('lua')
+					inner = coroutine.create(function()
+						local a <close> = handle('inner')
+						get('x')
+						log('not reached')
+					end)
+					coroutine.resume(inner)
+					log('not reached')
+				end)()", cancellationToken: stop.Token);
+
+			stop.Cancel();
+			Assert.IsTrue(run.IsCanceled);
+			Assert.AreEqual(3, host.Log.Count, host.Logged);
+			StringAssert.StartsWith("C# closes inner: ", host.Log[0]);
+			StringAssert.StartsWith("C# closes middle: ", host.Log[1]);
+			StringAssert.StartsWith("C# closes outer: ", host.Log[2]);
+
+			host.Pending["x"].SetResult("late");
+			Assert.AreEqual(3, host.Log.Count, host.Logged);
+			Assert.AreEqual("dead", host.Script.DoString("return coroutine.status(inner)").String);
+		}
+
 		[Test]
 		public void AwaitClose_AbandonOfACoroutineOfTheHost()
 		{
@@ -204,6 +239,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(closed.Tuple[0].Boolean);
 			Assert.AreEqual("dead", closed.Tuple[1].String);
 			Assert.AreEqual("closes a", host.Logged);
+			Assert.IsNull(host.Script.Globals.Get("worker").Coroutine.Awaited, "a dead coroutine waits for nothing");
 
 			// The work ends: the first call gets what resume gives for a dead coroutine, and nothing of it runs.
 			host.Pending["x"].SetResult("late");

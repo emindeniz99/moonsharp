@@ -417,6 +417,8 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - **`ValueTask<T>` by reflection in an IL2CPP player** is the stripped-awaiter error at every level ([await.md](await.md#in-a-player),
   measured with Unity's linker). Not tried: Low and Medium, whether link.xml repairs it as the text says, generated bindings.
   Keeping `ValueTask`1` in the package's link.xml was decided against (no entries for types the library does not use).
+- **Work whose coroutine a script closed** (`coroutine.close` of a coroutine that waits): its result is taken by nobody, so a
+  failed task of it stays unobserved. After a cancel and after `Abandon` through `CallAsync` it is taken and dropped.
 - **A `__close` handler cannot wait**, as it cannot yield: the same gap as under "What Lua 5.5 mode still lacks".
 
 ## Later: features for scripts that a backend delivers

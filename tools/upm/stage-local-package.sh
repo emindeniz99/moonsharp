@@ -70,6 +70,10 @@ Install options:
 2. Tarball via Unity Package Manager:
    Use "Add package from tarball..." and select a release \`.tgz\` asset.
 
+In IL2CPP players, bind your types with generated code: put \`[MoonSharpUserData]\` on them and call
+\`MoonSharp.Generated.GeneratedUserData.RegisterAll()\` once at the start. With \`UserData.RegisterType<T>()\` alone each call
+from Lua takes three to six times as long.
+
 Three samples, in Window > Package Manager > MoonSharp > Samples: a first script, game rules in Lua, scripts from players.
 README
 

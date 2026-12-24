@@ -2,9 +2,17 @@
 
 `src/MoonSharp.SourceGenerator` is a Roslyn source generator. At compile time
 it writes a userdata descriptor for each C# type you mark, so that Lua calls
-the type's members directly instead of through reflection. It matters most
-where MoonSharp cannot compile its fast paths at run time: IL2CPP, NativeAOT
-and other AOT targets, where every member access otherwise goes through
+the type's members directly instead of through reflection.
+
+**In a Unity player with IL2CPP, reflection takes three to six times as long
+per call:** 1,342 ns instead of 211 for a method with two `int`s, 644 instead
+of 161 for setting an `int` property
+([measured](research/2026-12-24-clr-calls.md#as-il2cpp-code) on Linux x64, not
+on a phone). A development build says once, in the Console, that a type goes
+through reflection.
+
+MoonSharp cannot compile its fast paths at run time on IL2CPP, NativeAOT and
+other AOT targets, so there every member access otherwise goes through
 `MethodBase.Invoke` with an `object[]` of boxed arguments.
 
 Nothing changes for code that does not use it. The interpreter gains one

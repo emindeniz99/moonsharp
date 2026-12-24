@@ -40,6 +40,8 @@ namespace MoonSharp.Interpreter
 		List<SourceCode> m_Sources = new List<SourceCode>();
 		Table m_GlobalTable;
 		IDebugger m_Debugger;
+		// The texts that were held for one wait for LetGoOfTexts.
+		volatile bool m_DebuggerLeft;
 		Table[] m_TypeMetatables = new Table[(int)LuaTypeExtensions.MaxMetaTypes];
 		long m_MemoryLimit;
 		// The bytes the script may allocate before CheckMemory measures what it holds.
@@ -166,6 +168,7 @@ namespace MoonSharp.Interpreter
 
 		MemoryMeter Measure()
 		{
+			LetGoOfTexts();
 			MemoryMeter meter = new MemoryMeter(m_SeenByMeter);
 			meter.Bytes = m_SourceBytes + m_LoadBytes;
 
@@ -191,7 +194,7 @@ namespace MoonSharp.Interpreter
 			if (m_Debugger != null)
 				foreach (SourceCode source in m_Sources)
 					if (source.HoldsText)
-						meter.Add(source.Text.Chunk);
+						meter.Add(source.TextOrNull.Chunk);
 
 			m_MainProcessor.Measure(meter);
 			meter.Run();
@@ -335,7 +338,7 @@ namespace MoonSharp.Interpreter
 			Charge(entry);
 			SourceCode source = new SourceCode(name, code, m_Sources.Count, this);
 			// The name is also in the two instructions around the code.
-			ChargeSource(source, source.Text, MemoryMeter.StringBytes(code.Length) + 2 * MemoryMeter.StringBytes(name.Length));
+			ChargeSource(source, source.TextOrNull, MemoryMeter.StringBytes(code.Length) + 2 * MemoryMeter.StringBytes(name.Length));
 			m_SourceBytes += entry;
 			m_Sources.Add(source);
 			return source;
@@ -365,26 +368,40 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// Makes <paramref name="source"/> hold its text, or leave that to its chunk. One that is gone stays so.
+		/// Makes <paramref name="source"/> hold its text, or leave that to its chunk (<see cref="SourceCode.HoldText"/>).
 		/// </summary>
 		void HoldText(SourceCode source, bool hold)
 		{
-			SourceText text = source.Text;
+			SourceText text = source.TextOrNull;
+			bool held = source.HoldsText;
+			source.HoldText(hold);
 
-			if (text == null || source.HoldsText == hold)
+			if (source.HoldsText != held)
+				m_SourceBytes += hold ? text.ChargedBytes : -text.ChargedBytes;
+		}
+
+		/// <summary>
+		/// Leaves the texts to their chunks after a debugger was detached. That can happen on another thread, so it is done
+		/// at the next load or measurement.
+		/// </summary>
+		void LetGoOfTexts()
+		{
+			if (!m_DebuggerLeft)
 				return;
 
-			source.HoldsText = hold;
-			m_SourceBytes += hold ? text.ChargedBytes : -text.ChargedBytes;
+			m_DebuggerLeft = false;
+
+			foreach (SourceCode source in m_Sources)
+				HoldText(source, false);
 		}
 
 		/// <summary>
 		/// Forgets the source of a load that failed, with what it was charged: a script can fail to load as many chunks
 		/// as it likes. The next chunk takes its number, unless the interrupt handler loaded one meanwhile.
 		/// </summary>
-		void DropSource(SourceCode source)
+		void DropSource(SourceCode source, SourceText text)
 		{
-			long bytes = source.Text.ChargedBytes;
+			long bytes = text.ChargedBytes;
 
 			if (m_Sources[m_Sources.Count - 1] == source)
 			{
@@ -392,7 +409,7 @@ namespace MoonSharp.Interpreter
 				bytes += MemoryMeter.SourceBytes + MemoryMeter.StringBytes(source.Name.Length);
 			}
 
-			source.HoldsText = false;
+			source.DropText();
 			m_SourceBytes -= bytes;
 			MemoryLeft += bytes;
 		}
@@ -433,7 +450,7 @@ namespace MoonSharp.Interpreter
 
 			foreach (SourceCode source in m_Sources)
 			{
-				SourceText text = source.Text;
+				SourceText text = source.TextOrNull;
 
 				if (text != null && text.Chunk != null)
 					chunks.Add(text.Chunk);
@@ -446,19 +463,19 @@ namespace MoonSharp.Interpreter
 		/// Loads the chunk of <paramref name="source"/>: <paramref name="load"/> fills the code it is given and returns
 		/// the function. A load that fails, or only checks, leaves nothing.
 		/// </summary>
-		DynValue Load(SourceCode source, Func<ByteCode, DynValue> load)
+		DynValue Load(SourceCode source, Func<ByteCode, DynValue> load, bool checkOnly = false)
 		{
+			LetGoOfTexts();
+
 			if (CompiledNames.IsFull)
 				DropUnusedNames();
+
+			SourceText text = source.TextOrNull; // there is one, because there is no chunk yet
 
 			ByteCode chunk = new ByteCode(this);
 			DynValue function = null;
 			m_Loading.Add(chunk);
 			List<string> namesBefore = CompiledNames.Use(chunk.Names);
-			// Not for the loads of an interrupt handler that this one calls.
-			bool checkOnly = m_CheckOnly;
-			m_CheckOnly = false;
-
 			try
 			{
 				function = load(chunk);
@@ -474,14 +491,14 @@ namespace MoonSharp.Interpreter
 				if (function == null)
 				{
 					MemoryLeft += chunk.CountedBytes;
-					DropSource(source);
+					DropSource(source, text);
 				}
 			}
 
 			if (function != null)
 			{
-				chunk.Text = source.Text;
-				chunk.Text.Chunk = chunk;
+				chunk.Text = text;
+				text.Chunk = chunk;
 				HoldText(source, m_Debugger != null);
 				SignalSourceCodeChange(source);
 				SignalByteCodeChange(chunk);
@@ -545,9 +562,6 @@ namespace MoonSharp.Interpreter
 			return LoadString(code, globalTable, codeFriendlyName, Options.BinaryChunks == BinaryChunks.Allowed ? null : "t");
 		}
 
-		// Set by CheckString for the load it starts: that one leaves nothing.
-		bool m_CheckOnly;
-
 		/// <summary>
 		/// Compiles a chunk as <see cref="LoadString(string, Table, string)"/> does, and keeps nothing of it: the
 		/// source, the code and what they count of <see cref="MemoryLimit"/> are taken back, as for a chunk that does
@@ -556,16 +570,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public void CheckString(string code, string codeFriendlyName = null)
 		{
-			m_CheckOnly = true;
-
-			try
-			{
-				LoadString(code, null, codeFriendlyName);
-			}
-			finally
-			{
-				m_CheckOnly = false;
-			}
+			LoadString(code, null, codeFriendlyName, Options.BinaryChunks == BinaryChunks.Allowed ? null : "t", true);
 		}
 
 		/// <summary>
@@ -573,23 +578,14 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public void CheckStream(Stream stream, string codeFriendlyName = null)
 		{
-			m_CheckOnly = true;
-
-			try
-			{
-				LoadStream(stream, null, codeFriendlyName);
-			}
-			finally
-			{
-				m_CheckOnly = false;
-			}
+			LoadStream(stream, null, codeFriendlyName, null, true);
 		}
 
 		/// <summary>
 		/// <see cref="LoadString(string, Table, string)"/> with load's mode argument: null for any chunk, else a
 		/// string with a 'b' to accept a dumped chunk and a 't' to accept source text.
 		/// </summary>
-		internal DynValue LoadString(string code, Table globalTable, string codeFriendlyName, string mode)
+		internal DynValue LoadString(string code, Table globalTable, string codeFriendlyName, string mode, bool checkOnly = false)
 		{
 			this.CheckScriptOwnership(globalTable);
 
@@ -608,7 +604,7 @@ namespace MoonSharp.Interpreter
 				}
 
 				using (MemoryStream ms = new MemoryStream(data))
-					return LoadStream(ms, globalTable, codeFriendlyName, mode);
+					return LoadStream(ms, globalTable, codeFriendlyName, mode, checkOnly);
 			}
 
 			CheckMode(mode, "text");
@@ -617,7 +613,7 @@ namespace MoonSharp.Interpreter
 
 			SourceCode source = AddSource(codeFriendlyName ?? chunkName, code);
 
-			return Load(source, chunk => MakeClosure(chunk, Loader_Fast.LoadChunk(this, source, chunk), globalTable ?? m_GlobalTable));
+			return Load(source, chunk => MakeClosure(chunk, Loader_Fast.LoadChunk(this, source, chunk), globalTable ?? m_GlobalTable), checkOnly);
 		}
 
 		/// <summary>
@@ -646,7 +642,7 @@ namespace MoonSharp.Interpreter
 			return new SyntaxErrorException(default(Tree.Token), "bad binary format ({0})", reason.Message);
 		}
 
-		DynValue LoadStream(Stream stream, Table globalTable, string codeFriendlyName, string mode)
+		DynValue LoadStream(Stream stream, Table globalTable, string codeFriendlyName, string mode, bool checkOnly = false)
 		{
 			this.CheckScriptOwnership(globalTable);
 
@@ -666,7 +662,7 @@ namespace MoonSharp.Interpreter
 				using (StreamReader sr = new StreamReader(codeStream))
 				{
 					string scriptCode = sr.ReadToEnd();
-					return LoadString(scriptCode, globalTable, codeFriendlyName, mode);
+					return LoadString(scriptCode, globalTable, codeFriendlyName, mode, checkOnly);
 				}
 			}
 			else
@@ -704,7 +700,7 @@ namespace MoonSharp.Interpreter
 					}
 
 					return function;
-				});
+				}, checkOnly);
 			}
 		}
 
@@ -1304,6 +1300,8 @@ namespace MoonSharp.Interpreter
 				m_MainProcessor.AttachDebugger(debugger);
 
 				// The breakpoints are in the texts, so they stay while the debugger does.
+				m_DebuggerLeft = false;
+
 				foreach (SourceCode src in m_Sources)
 				{
 					HoldText(src, true);
@@ -1313,9 +1311,11 @@ namespace MoonSharp.Interpreter
 
 					SignalSourceCodeChange(src);
 
-					if (src.Text.Chunk != null)
-						SignalByteCodeChange(src.Text.Chunk);
+					if (src.TextOrNull.Chunk != null)
+						SignalByteCodeChange(src.TextOrNull.Chunk);
 				}
+
+				m_MainProcessor.ForgetBreakpoints(b => !m_Sources[b.SourceIdx].HoldsText);
 			}
 
 			DebuggerEnabled = true; // detaching the one before turned it off
@@ -1329,9 +1329,8 @@ namespace MoonSharp.Interpreter
 		{
 			DebuggerEnabled = false;
 			m_Debugger = null;
+			m_DebuggerLeft = true;
 
-			foreach (SourceCode src in m_Sources)
-				HoldText(src, false);
 			m_MainProcessor.DetachDebugger();
 		}
 

@@ -10,6 +10,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 	// Same reason for the "sealed" declaration.
 	sealed partial class Processor
 	{
+		/// <summary>
+		/// A breakpoint goes with its chunk: nothing can show it or clear it afterwards.
+		/// </summary>
+		internal void ForgetBreakpoints(Predicate<SourceRef> isGone)
+		{
+			m_Debug.BreakPoints.RemoveAll(isGone);
+		}
+
 		internal void AttachDebugger(IDebugger debugger)
 		{
 			var service = new DebugService(m_Script, this);
@@ -123,7 +131,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case DebuggerAction.ActionType.ByteCodeStepIn:
 					return true;
 				case DebuggerAction.ActionType.ByteCodeStepOver:
-					return attached.ByteCodeTarget == instructionPtr;
+					return attached.ByteCodeTarget.Is(m_RunningChunk, instructionPtr);
 				case DebuggerAction.ActionType.ByteCodeStepOut:
 					return HasStepFrameReturned(attached);
 				case DebuggerAction.ActionType.StepOut:
@@ -175,7 +183,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						return;
 					case DebuggerAction.ActionType.ByteCodeStepOver:
 						attached.CurrentAction = action.Action;
-						attached.ByteCodeTarget = instructionPtr + 1;
+						attached.ByteCodeTarget = new CodeAddress(m_RunningChunk, instructionPtr + 1);
 						return;
 					case DebuggerAction.ActionType.ToggleBreakpoint:
 						ToggleBreakPoint(action, null);

@@ -26,7 +26,7 @@ namespace MoonSharp.Interpreter.Debugging
 		{
 			get
 			{
-				SourceText text = Text;
+				SourceText text = TextOrNull;
 				return text != null ? text.Code : "";
 			}
 		}
@@ -37,7 +37,7 @@ namespace MoonSharp.Interpreter.Debugging
 		{
 			get
 			{
-				SourceText text = Text;
+				SourceText text = TextOrNull;
 
 				if (text == null)
 					return new[] { FirstLine, "" };
@@ -58,10 +58,13 @@ namespace MoonSharp.Interpreter.Debugging
 			}
 		}
 
-		// Either the text or, when others hold it, a weak reference to it.
+		// Either the text or, when the chunk holds it, a weak reference to it.
 		private object m_Text;
 
-		internal SourceText Text
+		/// <summary>
+		/// The text, or null when it went with its chunk. It is there while <see cref="HoldsText"/>.
+		/// </summary>
+		internal SourceText TextOrNull
 		{
 			get
 			{
@@ -70,18 +73,32 @@ namespace MoonSharp.Interpreter.Debugging
 			}
 		}
 
-		/// <summary>
-		/// Whether this object keeps the text, which is there when this is set, alive.
-		/// </summary>
 		internal bool HoldsText
 		{
-			get { return m_Text is SourceText; }
-			set
-			{
-				SourceText text = Text;
-				text.IsHeldBySource = value;
-				Volatile.Write(ref m_Text, value ? (object)text : new WeakReference(text));
-			}
+			get { return Volatile.Read(ref m_Text) is SourceText; }
+		}
+
+		/// <summary>
+		/// Makes this object hold the text, when it still exists, or leaves that to the chunk. A text without a chunk stays
+		/// here: it is that of a load that runs, or of a library function that nobody has called yet.
+		/// </summary>
+		internal void HoldText(bool hold)
+		{
+			SourceText text = TextOrNull;
+
+			if (text == null || HoldsText == hold || (!hold && text.Chunk == null))
+				return;
+
+			text.IsHeldBySource = hold;
+			Volatile.Write(ref m_Text, hold ? (object)text : new WeakReference(text));
+		}
+
+		/// <summary>
+		/// Forgets the text of a chunk that did not compile.
+		/// </summary>
+		internal void DropText()
+		{
+			Volatile.Write(ref m_Text, new WeakReference(null));
 		}
 
 		/// <summary>
@@ -100,7 +117,7 @@ namespace MoonSharp.Interpreter.Debugging
 		{
 			get
 			{
-				SourceText text = Text;
+				SourceText text = TextOrNull;
 				return text != null ? text.Refs : new List<SourceRef>();
 			}
 		}

@@ -1,0 +1,745 @@
+diff --git a/src/MoonSharp.Interpreter/DataTypes/Closure.cs b/src/MoonSharp.Interpreter/DataTypes/Closure.cs
+index e7962fb8..a49354ca 100644
+--- a/src/MoonSharp.Interpreter/DataTypes/Closure.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/Closure.cs
+@@ -41,7 +41,9 @@ namespace MoonSharp.Interpreter
+ 		/// <summary>
+ 		/// Gets the script owning this function
+ 		/// </summary>
+-		public Script OwnerScript { get; private set; }
++		public Script OwnerScript { get { return Chunk.Script; } }
++
++		internal readonly ByteCode Chunk;
+ 
+ 
+ 		static readonly Upvalue[] s_NoUpvalues = new Upvalue[0];
+@@ -78,9 +80,9 @@ namespace MoonSharp.Interpreter
+ 		/// <param name="idx">The index.</param>
+ 		/// <param name="symbols">The symbols.</param>
+ 		/// <param name="resolvedLocals">The resolved locals.</param>
+-		internal Closure(Script script, int idx, SymbolRef[] symbols, IEnumerable<DynValue> resolvedLocals)
++		internal Closure(ByteCode chunk, int idx, SymbolRef[] symbols, IEnumerable<DynValue> resolvedLocals)
+ 		{
+-			OwnerScript = script;
++			Chunk = chunk;
+ 
+ 			EntryPointByteCodeLocation = idx;
+ 
+@@ -97,9 +99,9 @@ namespace MoonSharp.Interpreter
+ 		/// Initializes a new instance of the <see cref="Closure"/> class over captured upvalues, one per
+ 		/// symbol.
+ 		/// </summary>
+-		internal Closure(Script script, int idx, SymbolRef[] symbols, Upvalue[] upvalues)
++		internal Closure(ByteCode chunk, int idx, SymbolRef[] symbols, Upvalue[] upvalues)
+ 		{
+-			OwnerScript = script;
++			Chunk = chunk;
+ 			EntryPointByteCodeLocation = idx;
+ 			Upvalues = upvalues ?? s_NoUpvalues;
+ 			m_SymbolsOrDelegates = symbols ?? s_NoSymbols;
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
+index b54725c2..33514a89 100755
+--- a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
+@@ -30,6 +30,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// </summary>
+ 		internal int Count;
+ 
++		internal SourceCode Source;
++		internal bool IsLoading { get { return m_IsLoading; } }
++
+ 		// The counts above when the chunk began that is being compiled or read.
+ 		int m_FirstConstant, m_FirstField, m_FirstSymbol, m_FirstSymbolList, m_FirstName, m_FirstSource;
+ 		Dictionary<string, DynValue> m_Keys;
+@@ -109,12 +112,19 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			m_Keys = null;
+ 
+ 			// Data and empty statements have more tokens than instructions.
+-			if (Count < Code.Length / 2)
++			if (Count < Code.Length / 4 * 3)
+ 			{
+ 				Array.Resize(ref Code, Count + 1);
+ 				Array.Resize(ref m_SourceOf, Count);
+ 			}
+ 
++			Array.Resize(ref Constants, m_ConstantCount);
++			Array.Resize(ref Fields, m_FieldCount);
++			Array.Resize(ref Symbols, m_SymbolCount);
++			Array.Resize(ref SymbolLists, m_SymbolListCount);
++			Array.Resize(ref m_Names, m_NameCount);
++			Array.Resize(ref m_Sources, m_SourceCount);
++
+ 			Reserve(ref Code, Count + 1);
+ 			Code[Count].OpCode = OpCode.Invalid; // where fusion stops looking
+ 
+@@ -358,6 +368,17 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			return i.Ref >= 0 ? m_Names[i.Ref] : null;
+ 		}
+ 
++		/// <summary>
++		/// Moves <paramref name="address"/> past the Nops there to the Meta of a function; false when it is not one's.
++		/// </summary>
++		internal bool FindMeta(ref int address)
++		{
++			while (Code[address].OpCode == OpCode.Nop)
++				address++;
++
++			return Code[address].OpCode == OpCode.Meta;
++		}
++
+ 		internal SourceRef SourceOf(int address)
+ 		{
+ 			return m_Sources[m_SourceOf[address]];
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/MemoryMeter.cs b/src/MoonSharp.Interpreter/Execution/VM/MemoryMeter.cs
+index 901f767a..287b1ff7 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/MemoryMeter.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/MemoryMeter.cs
+@@ -186,8 +186,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				case Table table:
+ 					table.Measure(this);
+ 					break;
++				case ByteCode chunk:
++					Bytes += chunk.Bytes + (chunk.Source != null ? chunk.Source.ChargedBytes : 0);
++					break;
+ 				case Closure closure:
+ 					Bytes += ClosureBytes + 8L * closure.Upvalues.Length;
++					Add(closure.Chunk);
+ 
+ 					foreach (Upvalue upvalue in closure.Upvalues)
+ 						Add(upvalue);
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
+index 9061b0a9..5c52f85f 100755
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
+@@ -48,7 +48,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			m_CoroutinesStack = new List<Processor>();
+ 
+ 			m_Debug = new DebugContext();
+-			m_RootChunk = byteCode;
+ 			m_GlobalTable = globalContext;
+ 			m_Script = script;
+ 			m_State = CoroutineState.Main;
+@@ -60,7 +59,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE);
+ 			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE, parentProcessor.m_Script);
+ 			m_Debug = parentProcessor.m_Debug;
+-			m_RootChunk = parentProcessor.m_RootChunk;
+ 			m_GlobalTable = parentProcessor.m_GlobalTable;
+ 			m_Script = parentProcessor.m_Script;
+ 			m_Parent = parentProcessor;
+@@ -74,7 +72,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			m_ExecutionStack = recycleProcessor.m_ExecutionStack;
+ 
+ 			m_Debug = parentProcessor.m_Debug;
+-			m_RootChunk = parentProcessor.m_RootChunk;
+ 			m_GlobalTable = parentProcessor.m_GlobalTable;
+ 			m_Script = parentProcessor.m_Script;
+ 			m_Parent = parentProcessor;
+@@ -107,6 +104,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				bool canYield = m_CanYield;
+ 				m_CanYield = false;
+ 				bool completed = false;
++				ByteCode running = m_RootChunk;
+ 
+ 				try
+ 				{
+@@ -127,6 +125,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					}
+ 
+ 					m_CanYield = canYield;
++					m_RootChunk = running;
+ 
+ 					if (stopwatch != null)
+ 						stopwatch.Dispose();
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
+index c42c1b10..9ed40cd3 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
+@@ -48,13 +48,13 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			return false;
+ 		}
+ 
+-		internal int Dump(Stream stream, int baseAddress, bool hasUpvalues, bool includeSourceLocations = true)
++		internal int Dump(Stream stream, ByteCode m_RootChunk, int baseAddress, bool hasUpvalues, bool includeSourceLocations = true)
+ 		{
+ 			using (BinaryWriter bw = new BinDumpBinaryWriter(stream, Encoding.UTF8))
+ 			{
+ 				Dictionary<SymbolRef, int> symbolMap = new Dictionary<SymbolRef, int>();
+ 
+-				if (!FindMeta(ref baseAddress))
++				if (!m_RootChunk.FindMeta(ref baseAddress))
+ 					throw new ArgumentException("baseAddress");
+ 
+ 				int length = m_RootChunk.Code[baseAddress].NumVal;
+@@ -114,7 +114,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					m_RootChunk.GetInstruction(baseAddress + i).WriteBinary(bw, baseAddress, symbolMap);
+ 
+ 				if (includeSourceLocations)
+-					WriteSourceRefs(bw, baseAddress, length);
++					WriteSourceRefs(m_RootChunk, bw, baseAddress, length);
+ 
+ 				return length + baseAddress + 1;
+ 			}
+@@ -122,7 +122,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 		// Consecutive instructions usually share a location, so a repeat costs one byte; a new
+ 		// location usually costs five (BinDumpBinaryWriter writes small ints in one byte).
+-		private void WriteSourceRefs(BinaryWriter bw, int baseAddress, int count)
++		private void WriteSourceRefs(ByteCode m_RootChunk, BinaryWriter bw, int baseAddress, int count)
+ 		{
+ 			SourceRef previous = null;
+ 			int previousLine = 0;
+@@ -212,7 +212,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				symbolMap.Add(s, symbolMap.Count);
+ 		}
+ 
+-		internal int Undump(Stream stream, int sourceID, Table envTable, out bool hasUpvalues)
++		internal int Undump(ByteCode m_RootChunk, Stream stream, int sourceID, Table envTable, out bool hasUpvalues)
+ 		{
+ 			int baseAddress = m_RootChunk.Count;
+ 			SourceRef sourceRef = new SourceRef(sourceID, 0, 0, 0, 0, false);
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CallInfo.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CallInfo.cs
+index 6041c926..69f6cf9c 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CallInfo.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CallInfo.cs
+@@ -72,7 +72,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				if (level == (caller ? 1 : 0))
+ 				{
+ 					if (!info.IsTailCall && c.ReturnAddress > 0 && i + 1 < m_ExecutionStack.Count && m_ExecutionStack.Peek(i + 1).ClrFunction == null)
++					{
++						ByteCode running = m_RootChunk;
++						m_RootChunk = m_ExecutionStack.Peek(i + 1).Function.Chunk;
+ 						info.Name = CalleeName(c.ReturnAddress - 1, m_ExecutionStack.Peek(i + 1).Debug_EntryPoint, ref info.NameWhat);
++						m_RootChunk = running;
++					}
+ 
+ 					return true;
+ 				}
+@@ -81,7 +86,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					return true;
+ 
+ 				level -= caller ? 2 : 1;
+-				location = CallLocation(ref c);
++				location = CallLocation(ref c, i + 1);
+ 			}
+ 
+ 			return false;
+@@ -160,11 +165,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				throw FunctionOfAnotherScript();
+ 
+ 			int address = closure.EntryPointByteCodeLocation;
+-			return FindMeta(ref address) ? address : address - 1;
++			return closure.Chunk.FindMeta(ref address) ? address : address - 1;
+ 		}
+ 
+ 		internal FunctionSource GetFunctionSource(Closure closure)
+ 		{
++			ByteCode m_RootChunk = closure.Chunk;
+ 			CodeInstruction[] code = m_RootChunk.Code;
+ 			int first = MetaAddress(closure);
+ 			int last = first + code[first].NumVal;
+@@ -194,6 +200,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 		internal int GetParameterCount(Closure closure, out bool isVarArg)
+ 		{
++			ByteCode m_RootChunk = closure.Chunk;
+ 			CodeInstruction[] code = m_RootChunk.Code;
+ 			int meta = MetaAddress(closure);
+ 			isVarArg = false;
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs
+index ab86cf7d..d15db1e2 100755
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs
+@@ -10,18 +10,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 	// Same reason for the "sealed" declaration.
+ 	sealed partial class Processor
+ 	{
+-		/// <summary>
+-		/// Moves <paramref name="address"/> past the Nops there to the Meta of a function; false when it is not one's.
+-		/// </summary>
+-		internal bool FindMeta(ref int address)
+-		{
+-			while (m_RootChunk.Code[address].OpCode == OpCode.Nop)
+-				address++;
+-
+-			return m_RootChunk.Code[address].OpCode == OpCode.Meta;
+-		}
+-
+-
+ 		internal void AttachDebugger(IDebugger debugger)
+ 		{
+ 			var service = new DebugService(m_Script, this);
+@@ -493,7 +481,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			if (frame.Debug_Symbols > 0 && frame.BasePointer >= 0)
+ 			{
+-				SymbolRef[] symbols = m_RootChunk.SymbolLists[frame.Debug_Symbols - 1];
++				SymbolRef[] symbols = frame.Function.Chunk.SymbolLists[frame.Debug_Symbols - 1];
+ 				int len = Math.Min(symbols.Length, m_ValueStack.Count - frame.BasePointer);
+ 
+ 				for (int i = 0; i < len; i++)
+@@ -578,9 +566,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			{
+ 				ref CallStackItem c = ref m_ExecutionStack.Peek(i);
+ 
+-				ref CodeInstruction I = ref m_RootChunk.Code[c.Debug_EntryPoint];
+-
+-				string callname = I.OpCode == OpCode.Meta ? m_RootChunk.NameOf(ref I) : null;
++				ByteCode chunk = c.Function != null ? c.Function.Chunk : null;
++				string callname = chunk != null && chunk.Code[c.Debug_EntryPoint].OpCode == OpCode.Meta ? chunk.NameOf(ref chunk.Code[c.Debug_EntryPoint]) : null;
+ 
+ 				if (c.ClrFunction != null)
+ 				{
+@@ -607,7 +594,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					});
+ 				}
+ 
+-				startingRef = CallLocation(ref c);
++				startingRef = CallLocation(ref c, i + 1);
+ 
+ 				if (c.Continuation != null)
+ 				{
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Errors.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Errors.cs
+index d0f86d5f..999408dc 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Errors.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Errors.cs
+@@ -6,7 +6,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 	{
+ 		private SourceRef GetCurrentSourceRef(int instructionPtr)
+ 		{
+-			if (instructionPtr >= 0 && instructionPtr < m_RootChunk.Count)
++			if (m_RootChunk != null && instructionPtr >= 0 && instructionPtr < m_RootChunk.Count)
+ 			{
+ 				return m_RootChunk.SourceOf(instructionPtr);
+ 			}
+@@ -17,9 +17,29 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// <summary>
+ 		/// Where the function of a frame was called.
+ 		/// </summary>
+-		private SourceRef CallLocation(ref CallStackItem frame)
++		private SourceRef CallLocation(ref CallStackItem frame, int below)
+ 		{
+-			return frame.CallingSourceRef ?? GetCurrentSourceRef(frame.ReturnAddress - 1);
++			if (frame.CallingSourceRef != null || frame.ReturnAddress < 1)
++				return frame.CallingSourceRef;
++
++			ByteCode chunk = ChunkAt(below);
++			return chunk != null ? chunk.SourceOf(frame.ReturnAddress - 1) : null;
++		}
++
++		/// <summary>
++		/// The chunk of the innermost Lua function from <paramref name="depth"/> frames below the top on, or null.
++		/// </summary>
++		private ByteCode ChunkAt(int depth)
++		{
++			for (int i = depth; i < m_ExecutionStack.Count; i++)
++			{
++				Closure function = m_ExecutionStack.Peek(i).Function;
++
++				if (function != null)
++					return function.Chunk;
++			}
++
++			return null;
+ 		}
+ 
+ 		private void FillDebugData(InterpreterException ex, int ip)
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_HostCall.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_HostCall.cs
+index 58fc540d..46c55911 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_HostCall.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_HostCall.cs
+@@ -37,6 +37,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				bool canYield = m_CanYield;
+ 				m_CanYield = false;
+ 				bool completed = false;
++				ByteCode running = m_RootChunk;
+ 
+ 				try
+ 				{
+@@ -73,6 +74,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					}
+ 
+ 					m_CanYield = canYield;
++					m_RootChunk = running;
+ 
+ 					if (stopwatch != null)
+ 						stopwatch.Dispose();
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+index 756f8d92..505518d9 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -71,11 +71,18 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				goto trap;
+ 
+ 			// The running frame's base pointer, where its locals start.
+-			basePointer = CurrentBasePointer();
++			ref CallStackItem frame = ref m_ExecutionStack.Peek();
++			basePointer = frame.BasePointer;
++
++			// The chunk of the running function. Comparing first saves the write of a reference.
++			ByteCode chunk = frame.Function.Chunk;
++
++			if (chunk != m_RootChunk)
++				m_RootChunk = chunk;
+ 
+ 			// Code is only appended (load(), string.dump), a chunk at a time, so these arrays hold all of the
+ 			// running function.
+-			code = m_RootChunk.Code;
++			code = chunk.Code;
+ 
+ 			ref CodeInstruction i = ref code[instructionPtr];
+ 
+@@ -549,7 +556,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					case OpCode.ReturnManyF:
+ 						{
+ 							errorPtr = instructionPtr;
+-							int next = FusedReturnMany(i.NumVal, -1, code, ref errorPtr);
++							int next = FusedReturnMany(i.NumVal, -1, ref errorPtr);
+ 
+ 							if (next == NOT_FUSED)
+ 								goto unfused;
+@@ -733,7 +740,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			if (instructionPtr == RESULTS_TRAP)
+ 			{
+-				instructionPtr = UseResults(m_RootChunk.Code, ref errorPtr);
++				instructionPtr = UseResults(ref errorPtr);
+ 				goto frame_changed;
+ 			}
+ 
+@@ -836,6 +843,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					if (csi.ErrorHandler != null)
+ 					{
+ 						instructionPtr = csi.ReturnAddress;
++						EnterTopChunk();
+ 
+ 						var cbargs = new DynValue[] { m_Script.ChargeErrorValue(ex.ErrorValue) };
+ 
+@@ -1167,7 +1175,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				}
+ 			}
+ 
+-			m_ValueStack.Push(LuaValue.FromObject(DataType.Function, new Closure(this.m_Script, i.NumVal, symbols, upvalues)));
++			m_ValueStack.Push(LuaValue.FromObject(DataType.Function, new Closure(m_RootChunk, i.NumVal, symbols, upvalues)));
+ 		}
+ 
+ 		private void ExecMkTuple(ref CodeInstruction i)
+@@ -1923,8 +1931,16 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			Closure closure = (Closure)function.Object;
+ 
+-			if (closure.OwnerScript != m_Script)
+-				throw FunctionOfAnotherScript();
++			ByteCode chunk = closure.Chunk;
++
++			// Another chunk can belong to another script.
++			if (chunk != m_RootChunk)
++			{
++				if (chunk.Script != m_Script)
++					throw FunctionOfAnotherScript();
++
++				code = chunk.Code;
++			}
+ 
+ 			int entryPoint = closure.EntryPointByteCodeLocation;
+ 			ref CallStackItem frame = ref m_ExecutionStack.Push();
+@@ -1937,8 +1953,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			frame.Flags = i.OpCode == OpCode.ThisCall ? CallStackItemFlags.MethodCall : CallStackItemFlags.None;
+ 			frame.CCalls = m_ExecutionStack.Peek(1).CCalls;
+ 
+-			// Start it here too, unless a debugger has to see it or its code is newer than the array.
+-			if ((uint)entryPoint < (uint)code.Length && code[entryPoint].FusedOpCode == OpCode.FunctionF
++			// Start it here too, unless a debugger has to see it.
++			if (code[entryPoint].FusedOpCode == OpCode.FunctionF
+ 				&& m_Debug.ActiveDebugger == null)
+ 			{
+ 				StartFunction(ref code[entryPoint], code[entryPoint + 1].Ref, ref frame);
+@@ -2543,7 +2559,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			{
+ 				CallStackItem csi = m_ExecutionStack.Pop();
+ 				handlers = csi.Handlers;
+-				ApplyReturnHandlers(handlers, CallLocation(ref csi));
++				EnterTopChunk();
++				ApplyReturnHandlers(handlers, CallLocation(ref csi, 0));
+ 			}
+ 			while (handlers.ReturnsToPending);
+ 		}
+@@ -2567,6 +2584,14 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			}
+ 		}
+ 
++		/// <summary>
++		/// After frames were left: addresses mean the code of the innermost Lua function again.
++		/// </summary>
++		private void EnterTopChunk()
++		{
++			m_RootChunk = ChunkAt(0) ?? m_RootChunk;
++		}
++
+ 		private int PerformTCO(int instructionPtr, int argsCount)
+ 		{
+ 			LuaValue[] args = new LuaValue[argsCount + 1];
+@@ -2579,6 +2604,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			CallStackItem csi = PopToBasePointer();
+ 			int retpoint = csi.ReturnAddress;
+ 			m_ValueStack.RemoveLast(csi.ArgCount + 1);
++			EnterTopChunk();
+ 
+ 			// Re-push all cur args and func ptr
+ 			for (int i = argsCount; i >= 0; i--)
+@@ -2617,7 +2643,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// top <paramref name="count"/> ones as return lists them when <paramref name="first"/> is negative, else the
+ 		/// results of a C# function, or '...', from that slot on.
+ 		/// </summary>
+-		private int FusedReturnMany(int count, int first, CodeInstruction[] code, ref int errorPtr)
++		private int FusedReturnMany(int count, int first, ref int errorPtr)
+ 		{
+ 			int depth = 0;
+ 
+@@ -2628,7 +2654,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				if (frame.Handlers != null || frame.ReturnAddress < 0)
+ 					return NOT_FUSED;
+ 
+-				ref CodeInstruction user = ref code[frame.ReturnAddress];
++				Closure caller = m_ExecutionStack.Peek(depth + 1).Function;
++
++				if (caller == null)
++					return NOT_FUSED;
++
++				ref CodeInstruction user = ref caller.Chunk.Code[frame.ReturnAddress];
+ 
+ 				if (user.OpCode != OpCode.Ret)
+ 				{
+@@ -2669,7 +2700,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				m_ExecutionStack.RemoveLast();
+ 			}
+ 
+-			return GiveResults(function, first, count, returnAddress, code, ref errorPtr);
++			EnterTopChunk();
++			return GiveResults(function, first, count, returnAddress, m_RootChunk.Code, ref errorPtr);
+ 		}
+ 
+ 		// What RESULTS_TRAP is about: the first of the results, which end at the top of the stack, the slot of the
+@@ -2717,8 +2749,11 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// the functions that return them, as <see cref="FusedReturnMany"/> does. Any other instruction gets one
+ 		/// value that stands for them all.
+ 		/// </summary>
+-		private int UseResults(CodeInstruction[] code, ref int errorPtr)
++		private int UseResults(ref int errorPtr)
+ 		{
++			EnterTopChunk();
++			CodeInstruction[] code = m_RootChunk.Code;
++
+ 			if (m_Debug.ActiveDebugger == null)
+ 			{
+ 				ref CodeInstruction user = ref code[m_ResultsAddress];
+@@ -2729,7 +2764,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 				if (user.OpCode == OpCode.Ret)
+ 				{
+-					int next = FusedReturnMany(count, m_FirstResult, code, ref errorPtr);
++					int next = FusedReturnMany(count, m_FirstResult, ref errorPtr);
+ 
+ 					if (next != NOT_FUSED)
+ 						return next;
+@@ -2886,6 +2921,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 		private int ExecRet(ref CodeInstruction i, int address, CodeInstruction[] code, ref int errorPtr)
+ 		{
++			ByteCode callee = m_RootChunk;
+ 			CallStackItemHandlers handlers;
+ 			int retpoint = 0;
+ 			ref LuaValue result = ref m_ValueStack.Peek();
+@@ -2910,7 +2946,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 					if (count > 0 && count <= 250 && m_Debug.ActiveDebugger == null)
+ 					{
+-						int next = FusedReturnMany(count, first, code, ref errorPtr);
++						int next = FusedReturnMany(count, first, ref errorPtr);
+ 
+ 						if (next != NOT_FUSED)
+ 							return next;
+@@ -2921,6 +2957,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			if (i.NumVal == 0)
+ 			{
+ 				retpoint = PopScriptFrame(out handlers);
++				EnterTopChunk();
++				code = m_RootChunk != null ? m_RootChunk.Code : null;
+ 				m_ValueStack.Push(LuaValue.Void);
+ 			}
+ 			else if (i.NumVal == 1)
+@@ -2937,6 +2975,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				}
+ 
+ 				retpoint = PopScriptFrame(out handlers);
++				EnterTopChunk();
++				code = m_RootChunk != null ? m_RootChunk.Code : null;
+ 				m_ValueStack.Push(retval);
+ 				retpoint = Internal_CheckForTailRequests(retpoint);
+ 			}
+@@ -2962,7 +3002,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					return GiveResults(function, function, count, retpoint, code, ref errorPtr);
+ 				}
+ 
+-				ApplyReturnHandlers(handlers, m_RootChunk.SourceOf(address));
++				ApplyReturnHandlers(handlers, callee.SourceOf(address));
+ 
+ 				if (handlers.ReturnsToPending)
+ 					ReturnToPendingFrames();
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Scope.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Scope.cs
+index eaf76d42..9b0ad5dc 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Scope.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Scope.cs
+@@ -133,7 +133,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 					if (stackframe.Debug_Symbols > 0)
+ 					{
+-						SymbolRef[] symbols = m_RootChunk.SymbolLists[stackframe.Debug_Symbols - 1];
++						SymbolRef[] symbols = stackframe.Function.Chunk.SymbolLists[stackframe.Debug_Symbols - 1];
+ 
+ 						for (int i = symbols.Length - 1; i >= 0; i--)
+ 						{
+diff --git a/src/MoonSharp.Interpreter/Script.cs b/src/MoonSharp.Interpreter/Script.cs
+index e3430b9e..bdb31fd5 100755
+--- a/src/MoonSharp.Interpreter/Script.cs
++++ b/src/MoonSharp.Interpreter/Script.cs
+@@ -36,7 +36,7 @@ namespace MoonSharp.Interpreter
+ 
+ 		Processor m_MainProcessor = null;
+ 		ByteCode m_ByteCode;
+-		List<SourceCode> m_Sources = new List<SourceCode>();
++		List<KeyValuePair<string, WeakReference>> m_Sources = new List<KeyValuePair<string, WeakReference>>();
+ 		Table m_GlobalTable;
+ 		IDebugger m_Debugger;
+ 		Table[] m_TypeMetatables = new Table[(int)LuaTypeExtensions.MaxMetaTypes];
+@@ -166,7 +166,7 @@ namespace MoonSharp.Interpreter
+ 		MemoryMeter Measure()
+ 		{
+ 			MemoryMeter meter = new MemoryMeter(m_SeenByMeter);
+-			meter.Bytes = m_SourceBytes + m_LoadBytes + m_CodeBytes;
++			meter.Bytes = m_LoadBytes + (m_ByteCode.IsLoading ? m_CodeBytes : 0);
+ 			meter.Add(m_GlobalTable);
+ 			meter.Add(Registry);
+ 
+@@ -304,7 +304,7 @@ namespace MoonSharp.Interpreter
+ 			long bytes = MemoryMeter.StringBytes(code.Length) + 3 * MemoryMeter.StringBytes(name.Length);
+ 			SourceCode source = new SourceCode(name, code, m_Sources.Count, this);
+ 			ChargeSource(source, bytes);
+-			m_Sources.Add(source);
++			m_Sources.Add(new KeyValuePair<string, WeakReference>(name, new WeakReference(source)));
+ 			return source;
+ 		}
+ 
+@@ -335,7 +335,7 @@ namespace MoonSharp.Interpreter
+ 		/// </summary>
+ 		void DropSource(SourceCode source)
+ 		{
+-			if (m_Sources.Count > 0 && m_Sources[m_Sources.Count - 1] == source)
++			if (m_Sources.Count > 0 && m_Sources[m_Sources.Count - 1].Value.Target == source)
+ 			{
+ 				m_Sources.RemoveAt(m_Sources.Count - 1);
+ 				m_SourceBytes -= source.ChargedBytes;
+@@ -357,6 +357,16 @@ namespace MoonSharp.Interpreter
+ 			m_MainProcessor.CountLoadWork(work);
+ 		}
+ 
++		void NewChunk(SourceCode source)
++		{
++			if (m_ByteCode.IsLoading)
++				m_ByteCode.BeginLoad(); // raises
++
++			m_ByteCode = new ByteCode(this) { Source = source };
++			m_CodeBytes = 0;
++			m_CountedCode = 0;
++		}
++
+ 		/// <summary>
+ 		/// Counts the instructions that a load has added since the last time.
+ 		/// </summary>
+@@ -406,6 +416,7 @@ namespace MoonSharp.Interpreter
+ 
+ 			try
+ 			{
++				NewChunk(source);
+ 				address = Loader_Fast.LoadFunction(this, source, m_ByteCode, globalTable != null || m_GlobalTable != null);
+ 			}
+ 			finally
+@@ -489,6 +500,7 @@ namespace MoonSharp.Interpreter
+ 
+ 			try
+ 			{
++				NewChunk(source);
+ 				address = Loader_Fast.LoadChunk(this,
+ 					source,
+ 					m_ByteCode);
+@@ -555,13 +567,14 @@ namespace MoonSharp.Interpreter
+ 					string.Format("-- This script was decoded from a binary dump - dump_{0}", m_Sources.Count));
+ 
+ 				DynValue function;
++				NewChunk(source);
+ 				int address = m_ByteCode.BeginLoad();
+ 				bool loaded = false;
+ 
+ 				try
+ 				{
+ 					bool hasUpvalues;
+-					m_MainProcessor.Undump(codeStream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, out hasUpvalues);
++					m_MainProcessor.Undump(m_ByteCode, codeStream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, out hasUpvalues);
+ 					function = hasUpvalues ? MakeClosure(address, globalTable ?? m_GlobalTable) : MakeClosure(address);
+ 					loaded = true;
+ 				}
+@@ -642,7 +655,7 @@ namespace MoonSharp.Interpreter
+ 				throw new ArgumentException("function arg has upvalues other than _ENV");
+ 
+ 			UndisposableStream outStream = new UndisposableStream(stream);
+-			m_MainProcessor.Dump(outStream, function.Function.EntryPointByteCodeLocation, upvaluesType == Closure.UpvaluesType.Environment, includeSourceLocations);
++			m_MainProcessor.Dump(outStream, function.Function.Chunk, function.Function.EntryPointByteCodeLocation, upvaluesType == Closure.UpvaluesType.Environment, includeSourceLocations);
+ 		}
+ 
+ 
+@@ -783,15 +796,15 @@ namespace MoonSharp.Interpreter
+ 			if (envTable == null)
+ 			{
+ 				// if we find the meta for a new chunk, we use the value in the meta for the _ENV upvalue
+-				if (m_MainProcessor.FindMeta(ref address) && m_ByteCode.Code[address].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint)
++				if (m_ByteCode.FindMeta(ref address) && m_ByteCode.Code[address].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint)
+ 				{
+-					c = new Closure(this, address,
++					c = new Closure(m_ByteCode, address,
+ 						new SymbolRef[] { SymbolRef.Upvalue(WellKnownSymbols.ENV, 0) },
+ 						new DynValue[] { m_ByteCode.MetaValue(address) });
+ 				}
+ 				else
+ 				{
+-					c = new Closure(this, address, new SymbolRef[0], new DynValue[0]);
++					c = new Closure(m_ByteCode, address, new SymbolRef[0], new DynValue[0]);
+ 				}
+ 			}
+ 			else
+@@ -804,7 +817,7 @@ namespace MoonSharp.Interpreter
+ 					DynValue.NewTable(envTable)
+ 				};
+ 
+-				c = new Closure(this, address, syms, vals);
++				c = new Closure(m_ByteCode, address, syms, vals);
+ 			}
+ 
+ 			return DynValue.NewClosure(c);
+@@ -1066,7 +1079,7 @@ namespace MoonSharp.Interpreter
+ 				m_Debugger = debugger;
+ 				m_MainProcessor.AttachDebugger(debugger);
+ 
+-				foreach (SourceCode src in m_Sources)
++				foreach (SourceCode src in Enumerable.Range(0, m_Sources.Count).Select(GetSourceCode))
+ 					SignalSourceCodeChange(src);
+ 
+ 				SignalByteCodeChange();
+@@ -1093,7 +1106,7 @@ namespace MoonSharp.Interpreter
+ 		/// <returns></returns>
+ 		public SourceCode GetSourceCode(int sourceCodeID)
+ 		{
+-			return m_Sources[sourceCodeID];
++			return (SourceCode)m_Sources[sourceCodeID].Value.Target ?? new SourceCode(m_Sources[sourceCodeID].Key, "", sourceCodeID, this);
+ 		}
+ 
+ 

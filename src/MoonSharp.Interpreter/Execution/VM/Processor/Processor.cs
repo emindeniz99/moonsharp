@@ -361,7 +361,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ExecutionStack.Measure(meter);
 
 			if (m_YieldValues != null)
-				meter.Add(m_YieldValues, m_YieldValues.Length);
+				meter.Bytes += (long)MemoryMeter.ValueBytes * m_YieldValues.Length; // empty between two yields
 
 			if (m_CoroutinesStack != null)
 				foreach (Processor processor in m_CoroutinesStack)

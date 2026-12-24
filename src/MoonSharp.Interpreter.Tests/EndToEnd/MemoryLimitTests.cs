@@ -133,6 +133,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			Assert.Throws<ScriptRuntimeException>(() => Limited().LoadString(new string(' ', 1500000)));
 
+			// The text of a chunk that does not compile is kept too.
+			Script bad = Limited();
+			Assert.Throws<ScriptRuntimeException>(() =>
+			{
+				for (int i = 0; i < 100; i++)
+				{
+					try { bad.LoadString(new string(' ', 100000) + "x"); }
+					catch (SyntaxErrorException) { }
+				}
+			});
+
 			Script s = Limited();
 			Assert.Throws<ScriptRuntimeException>(() =>
 			{
@@ -300,6 +311,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertAbout(MegaString, "held = dynamic.prepare('1') debug.setuservalue(held, { " + big + " })");
 			AssertAbout(MegaString, "local s = " + big + " held = function() return s end");
 			AssertAbout(MegaString, "held = coroutine.create(function() local s = " + big + " coroutine.yield() return s end) coroutine.resume(held)");
+			// the 1,001 arguments of the yield, on the stack and in the buffer the coroutine keeps, and 10 KB for the rest
+			AssertAbout(2 * 1024 * 24 + 10000, "held = coroutine.create(function() coroutine.yield(('x'):byte(1), table.unpack(ones)) end) ones = {} for i = 1, 1000 do ones[i] = 0.5 end coroutine.resume(held) ones = nil");
 			AssertAbout(MegaString, "held = coroutine.create(function(...) coroutine.yield() return ... end) coroutine.resume(held, " + big + ", 1)");
 		}
 

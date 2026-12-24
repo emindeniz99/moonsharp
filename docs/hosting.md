@@ -172,11 +172,9 @@ own timeout.
 
 Which limit to choose: an instruction limit is deterministic, so a script
 that passes in tests passes in production on any machine, but the count per
-statement changes when the compiler does (the [register engine](register-code.md) counts fewer than the stack engine did): a numeric `for` loop that adds to a
-local costs 2 instructions per iteration since the fused loop opcode (10
-before). 1,000,000 instructions of that loop take 7.5 ms on the machine in
-"Status" (warm worker, median of 30); library calls cost more time per
-instruction. A time limit bounds latency whatever the
+statement changes when the compiler does, and the [register engine](register-code.md) counts fewer than the stack engine did, about half
+in a loop. So measure your own scripts with room to spare, and measure again after an update. Library calls cost more time per
+instruction than a loop. A time limit bounds latency whatever the
 script does between checks, and a context can set both.
 
 The stack guard needs no option: recursion that passes through C# code (a
@@ -796,7 +794,7 @@ constants and names too, and one that does not compile leaves nothing behind. Th
 debugger or the host reads them. These sizes are constants, so a script counts
 almost the same on every runtime. Compiled code counts 36 bytes per instruction
 and what the instructions refer to: about 350 bytes for `a = 1`, 3 KB for an
-average function. Memory that the script no longer refers to does not count.
+average function, and its [register code](register-code.md) on top. Memory that the script no longer refers to does not count.
 When a script has allocated as much as its limit leaves, MoonSharp walks over
 everything the script can reach, adds it up, and lets the script go on if that
 fits. A long-running script that only makes garbage is never stopped.

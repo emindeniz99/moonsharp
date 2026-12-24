@@ -6,7 +6,10 @@ is in how the script is written.
 
 The same small game, once as a tutorial writes it and once with the rules below: 60 objects that move, three events in a
 frame, a score, ten coroutines, timers, 20 bullets a second. Over 10,000 frames, with 240 KB of other Lua code loaded.
-"Before" is MoonSharp without the free calls of rules 1, 2 and 3:
+"Before" is MoonSharp without the free calls of rules 1, 2 and 3. Both are from before the [register engine](register-code.md), which makes the
+same garbage and needs less time for a frame:
+
+<!-- LEAD: new numbers of the final engine for the rows about frames (src/DevTools/Research/FrameGarbage). -->
 
 | | As usual, before | As usual, now | With the rules, now |
 |---|---:|---:|---:|
@@ -179,7 +182,7 @@ function outside and pass it a value.
 
 Arithmetic, reading and writing fields of tables, `for i = 1, #list`, calls between Lua functions, `local a, b = f()`,
 `math.max`, `pcall` of a Lua function, and C# methods, properties and events with numbers, strings, booleans and tables. A
-`for ... in pairs(t)`, `ipairs(t)` or `next, t` is free too, however it ends.
+`for ... in pairs(t)`, `ipairs(t)` or `next, t` is free too, however it ends. With a metatable on `t`, `pairs` and `ipairs` make 128 to 168 bytes a loop.
 
 ## Find it in your game
 

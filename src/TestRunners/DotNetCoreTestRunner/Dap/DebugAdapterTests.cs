@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using MoonSharp.Interpreter;
+using MoonSharp.VsCodeDebugger;
 using NUnit.Framework;
 
 namespace DotNetCoreTestRunner.Dap
@@ -1264,6 +1265,15 @@ end");
 			client.Stopped(run, "step");
 			client.Go("continue");
 			client.Ended(run);
+		}
+
+		[Test]
+		public void Dap_AServerWhosePortIsTakenDoesNotListen()
+		{
+			using var host = new DebuggedHost(Program);
+			using var second = new MoonSharpVsCodeDebugServer(host.Port);
+			Assert.Throws<SocketException>(() => second.Start());
+			Assert.AreEqual(0, second.GetSessionsByPortAndName().Count());
 		}
 
 		[Test]

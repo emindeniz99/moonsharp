@@ -264,8 +264,9 @@ namespace MoonSharp.VsCodeDebugger
 					throw new InvalidOperationException("Cannot start; server has already been started.");
 				}
 
-				m_Listener = new TcpListener(IPAddress.Loopback, m_Port);
-				m_Listener.Start();
+				var listener = new TcpListener(IPAddress.Loopback, m_Port);
+				listener.Start(); // raises an error when the port is taken
+				m_Listener = listener;
 				int port = ((IPEndPoint)m_Listener.LocalEndpoint).Port;
 				m_Session = new ScriptDebugSession();
 

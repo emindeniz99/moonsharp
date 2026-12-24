@@ -7,6 +7,8 @@
 --         wait()                                          -- the next frame
 --     end, door)
 --
+-- wait_for(function(done) loader:Load("level2", done) end) waits for work that C# reports with a callback.
+--
 -- Nothing here makes garbage in a frame: a routine that waits costs one comparison of two numbers, a condition
 -- one call, and a function that has ended leaves its coroutine to the next start.
 
@@ -143,5 +145,14 @@ end
 --- Waits until condition(owner) returns true. It is asked once in each frame, in routines.update.
 function wait_until(condition)
 	coroutine.yield(condition)
+end
+
+--- Waits for work of C#, or of anything else that says when it is done: begin(done) starts the work, and the work
+--- calls done(result) once, in any frame. Returns the result.
+function wait_for(begin)
+	local finished, result = false, nil
+	begin(function(value) finished, result = true, value end)
+	if not finished then wait_until(function() return finished end) end
+	return result
 end
 

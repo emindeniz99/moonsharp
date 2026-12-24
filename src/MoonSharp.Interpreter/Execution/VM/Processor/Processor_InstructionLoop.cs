@@ -344,14 +344,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							switch (i.FusedOpCode)
 							{
-								case OpCode.JLt: stack.Count = top; instructionPtr = l < r ? i.Next : i.Target; continue;
-								case OpCode.JLe: stack.Count = top; instructionPtr = l <= r ? i.Next : i.Target; continue;
-								case OpCode.JEq: stack.Count = top; instructionPtr = l == r ? i.Next : i.Target; continue;
-								case OpCode.AddF: l += r; break;
-								case OpCode.SubF: l -= r; break;
-								case OpCode.MulF: l *= r; break;
-								case OpCode.DivF: l /= r; break;
+								case OpCode.JLt:
+								case OpCode.JLtI: stack.Count = top; instructionPtr = l < r ? i.Next : i.Target; continue;
+								case OpCode.JLe:
+								case OpCode.JLeI: stack.Count = top; instructionPtr = l <= r ? i.Next : i.Target; continue;
+								case OpCode.JEq:
+								case OpCode.JEqI: stack.Count = top; instructionPtr = l == r ? i.Next : i.Target; continue;
+								case OpCode.AddF:
+								case OpCode.AddI: l += r; break;
+								case OpCode.SubF:
+								case OpCode.SubI: l -= r; break;
+								case OpCode.MulF:
+								case OpCode.MulI: l *= r; break;
+								case OpCode.DivF:
+								case OpCode.DivI: l /= r; break;
 								case OpCode.ModF: l = Modulo(l, r); break;
+								case OpCode.ModI: l = LuaInteger.Modulo(l, r); break;
 								default: l = Math.Pow(l, r); break;
 							}
 
@@ -388,7 +396,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								// Numbers that are not two floats: integers (Processor_Integers.cs). An integer that
 								// a host gave to a Lua 5.2 script takes the instructions that are not fused.
 								errorPtr = instructionPtr;
-								int next = FusedIntegerOp(i, basePointer);
+								int next = FusedNumberOp(i, basePointer);
 
 								if (next >= 0)
 								{
@@ -635,6 +643,109 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.ForLoop55:
 						instructionPtr = ExecForLoop55(i, instructionPtr, basePointer);
 						break;
+					case OpCode.JLtI:
+					case OpCode.JLeI:
+					case OpCode.JEqI:
+					case OpCode.AddI:
+					case OpCode.SubI:
+					case OpCode.MulI:
+					case OpCode.DivI:
+					case OpCode.ModI:
+						{
+							// A fused comparison or arithmetic instruction of a Lua 5.5 chunk on two integers. Two
+							// floats are the case above; Processor_Integers.cs has the rest.
+							LuaValue[] items = stack.Items;
+							int top = stack.Count;
+							int flags = i.NumVal3;
+							long l, r;
+
+							if ((flags & InstructionFusion.LeftConst) != 0)
+							{
+								if (!i.Value.IsInteger)
+									goto case OpCode.JLt;
+
+								l = i.Value.Integer;
+							}
+							else
+							{
+								ref LuaValue a = ref items[((flags & InstructionFusion.LeftLocal) != 0 ? basePointer : top) + i.NumVal];
+
+								if (a.Type != LuaValue.IntegerType)
+									goto case OpCode.JLt;
+
+								l = a.Integer;
+							}
+
+							if ((flags & InstructionFusion.RightConst) != 0)
+							{
+								if (!i.Value.IsInteger)
+									goto case OpCode.JLt;
+
+								r = i.Value.Integer;
+							}
+							else
+							{
+								ref LuaValue b = ref items[((flags & InstructionFusion.RightLocal) != 0 ? basePointer : top) + i.NumVal2];
+
+								if (b.Type != LuaValue.IntegerType)
+									goto case OpCode.JLt;
+
+								r = b.Integer;
+							}
+
+							top -= flags >> InstructionFusion.PopShift;
+
+							switch (i.FusedOpCode)
+							{
+								case OpCode.JLtI: stack.Count = top; instructionPtr = l < r ? i.Next : i.Target; continue;
+								case OpCode.JLeI: stack.Count = top; instructionPtr = l <= r ? i.Next : i.Target; continue;
+								case OpCode.JEqI: stack.Count = top; instructionPtr = l == r ? i.Next : i.Target; continue;
+								case OpCode.AddI: l = unchecked(l + r); break;
+								case OpCode.SubI: l = unchecked(l - r); break;
+								case OpCode.MulI: l = unchecked(l * r); break;
+								case OpCode.DivI:
+									// The quotient of two integers is a float.
+									if (i.Target >= 0)
+									{
+										stack.Count = top;
+										items[basePointer + i.Target].SetNumber((double)l / (double)r);
+									}
+									else
+									{
+										errorPtr = instructionPtr;
+										stack.Count = top;
+										stack.PushSlot().SetNumber((double)l / (double)r);
+									}
+
+									instructionPtr = i.Next;
+									continue;
+								default:
+									// Of two numbers that are not negative, C#'s remainder is Lua's.
+									if (l < 0 || r <= 0)
+										goto other_integers;
+
+									l %= r;
+									break;
+							}
+
+							if (i.Target >= 0)
+							{
+								stack.Count = top;
+								items[basePointer + i.Target].SetInteger(l);
+							}
+							else
+							{
+								errorPtr = instructionPtr;
+								stack.Count = top;
+								stack.PushSlot().SetInteger(l);
+							}
+
+							instructionPtr = i.Next;
+							break;
+
+						other_integers:
+							goto case OpCode.JLt;
+						}
 					case OpCode.NewTable:
 						errorPtr = instructionPtr;
 						{
@@ -2963,6 +3074,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 								m_ValueStack.RemoveLast(2);
 								return instructionPtr;
 							}
+						}
+						else if (key.Type == LuaValue.IntegerType && array.TrySetArrayValue(key.Integer, ref stored))
+						{
+							m_ValueStack.RemoveLast(2);
+							return instructionPtr;
 						}
 					}
 				}

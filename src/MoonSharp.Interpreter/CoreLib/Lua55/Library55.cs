@@ -28,17 +28,31 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		// A float as Lua 5.5 writes it; everything else as before.
 		static DynValue tostring(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue v = args[0];
+			LuaValue v = args.GetLuaValue(0);
 
-			if (args.Count > 0 && v.Type == DataType.Number && !v.IsInteger && executionContext.GetMetamethod(v, "__tostring") == null)
-				return executionContext.Result(NumberFormatting.ToLua55String(v.Number));
+			if (args.Count > 0 && Processor.IsNumber(v.Type))
+			{
+				// Numbers have a metatable only when the host gave them one.
+				if (executionContext.GetScript().GetTypeMetatable(DataType.Number) == null)
+					return executionContext.Result(v.Type == LuaValue.IntegerType ? LuaInteger.ToString(v.Integer) : NumberFormatting.ToLua55String(v.Number));
+
+				if (v.Type == DataType.Number && executionContext.GetMetamethod(args[0], "__tostring") == null)
+					return executionContext.Result(NumberFormatting.ToLua55String(v.Number));
+			}
 
 			return BasicModule.tostring(executionContext, args);
 		}
 
 		public static void Add(Table table, string name, Func<ScriptExecutionContext, CallbackArguments, DynValue> function)
 		{
-			table.Set(name, DynValue.NewCallback(function, name));
+			DynValue callback = DynValue.NewCallback(function, name);
+			CallbackFunction replaced = table.RawGetValue(name).Object as CallbackFunction;
+
+			// The processor calls some library functions itself; the function that replaces one is called that way too.
+			if (replaced != null)
+				callback.Callback.BuiltinId = replaced.BuiltinId;
+
+			table.Set(name, callback);
 		}
 
 		/// <summary>
@@ -46,7 +60,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		/// </summary>
 		public static LuaValue Number(CallbackArguments args, int index, string function)
 		{
-			LuaValue v = args[index].ToLuaValue();
+			LuaValue v = args.GetLuaValue(index);
 			LuaValue number;
 
 			if (Processor.IsNumber(v.Type))

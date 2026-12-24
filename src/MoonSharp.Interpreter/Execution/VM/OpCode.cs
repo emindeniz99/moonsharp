@@ -93,6 +93,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Fused arithmetic. Target is the local an assignment stores the result in, or -1.
 		AddF, SubF, MulF, DivF, ModF, PowF,
 
+		// The same in a Lua 5.5 chunk, where '%' is Mod55: they look for two integers before they look for
+		// two floats. They follow the others directly, so that one jump table covers both.
+		JLtI, JLeI, JEqI, AddI, SubI, MulI, DivI, ModI,
+
 		// Values that a local, a constant or a table gives, with what consumes them. NumVal3 says where the
 		// operands are and whether a condition takes the result (Next when it is true, Target when not); else
 		// Target is the local it is stored in, or -1 for the stack.

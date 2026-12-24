@@ -102,10 +102,36 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Mul:
 					case OpCode.Div:
 					case OpCode.Mod:
+					case OpCode.Mod55:
 					case OpCode.Power:
 						FuseBinary(code, p, 0);
 						break;
 				}
+			}
+
+			if (byteCode.Script.Lua55)
+			{
+				for (int p = from; p < count; p++)
+					IntegerFirst(code[p]);
+			}
+		}
+
+		// What a Lua 5.5 script compares and adds are integers more often than floats.
+		static void IntegerFirst(Instruction i)
+		{
+			switch (i.FusedOpCode)
+			{
+				case OpCode.JLt: i.FusedOpCode = OpCode.JLtI; break;
+				case OpCode.JLe: i.FusedOpCode = OpCode.JLeI; break;
+				case OpCode.JEq:
+					// Two variables are as often strings or tables; a constant says what is compared.
+					if (i.Value != null && i.Value.IsInteger)
+						i.FusedOpCode = OpCode.JEqI;
+					break;
+				case OpCode.DivF: i.FusedOpCode = OpCode.DivI; break;
+				case OpCode.AddF: i.FusedOpCode = OpCode.AddI; break;
+				case OpCode.SubF: i.FusedOpCode = OpCode.SubI; break;
+				case OpCode.MulF: i.FusedOpCode = OpCode.MulI; break;
 			}
 		}
 
@@ -483,6 +509,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Mul: op = OpCode.MulF; break;
 				case OpCode.Div: op = OpCode.DivF; break;
 				case OpCode.Mod: op = OpCode.ModF; break;
+				case OpCode.Mod55: op = OpCode.ModI; break;
 				case OpCode.Power: op = OpCode.PowF; break;
 				default: return false;
 			}

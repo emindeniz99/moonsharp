@@ -1,4 +1,6 @@
 using System;
+using MoonSharp.Interpreter.CoreLib;
+using MoonSharp.Interpreter.CoreLib.StringLib;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -98,12 +100,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// A fused comparison or arithmetic instruction whose operands are numbers but not two floats: the
-		/// address of the next instruction, or -1 with nothing changed when an operand is no number or the
-		/// operation fails, which the instructions it replaces then report.
+		/// A fused comparison or arithmetic instruction of a Lua 5.5 chunk whose operands are not two integers
+		/// and not two floats: the address of the next instruction, or -1 with nothing changed when an operand
+		/// is no number or the operation fails, which the instructions it replaces then report.
 		/// </summary>
-		private int FusedIntegerOp(Instruction i, int basePointer)
+		private int FusedNumberOp(Instruction i, int basePointer)
 		{
+			if (i.FusedOpCode == OpCode.JEqI)
+			{
+				int equal = FusedEquals(i, basePointer);
+				return equal < 0 ? -1 : equal != 0 ? i.Next : i.Target;
+			}
+
 			ValueStack stack = m_ValueStack;
 			LuaValue[] items = stack.Items;
 			int top = stack.Count;
@@ -114,61 +122,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int leftAt = ((flags & InstructionFusion.LeftLocal) != 0 ? basePointer : top) + i.NumVal;
 			int rightAt = ((flags & InstructionFusion.RightLocal) != 0 ? basePointer : top) + i.NumVal2;
 
-			// Two integers first: what a Lua 5.5 script counts and indexes with.
-			if ((leftConst ? i.Value.IsInteger : items[leftAt].Type == LuaValue.IntegerType)
-				&& (rightConst ? i.Value.IsInteger : items[rightAt].Type == LuaValue.IntegerType))
-			{
-				long a = leftConst ? i.Value.Integer : items[leftAt].Integer;
-				long b = rightConst ? i.Value.Integer : items[rightAt].Integer;
-				int newTop = top - (flags >> InstructionFusion.PopShift);
-
-				switch (i.FusedOpCode)
-				{
-					case OpCode.JLt: stack.Count = newTop; return a < b ? i.Next : i.Target;
-					case OpCode.JLe: stack.Count = newTop; return a <= b ? i.Next : i.Target;
-					case OpCode.AddF: a = unchecked(a + b); break;
-					case OpCode.SubF: a = unchecked(a - b); break;
-					case OpCode.MulF: a = unchecked(a * b); break;
-					default: return FusedNumberOp(i, basePointer, leftAt, rightAt);
-				}
-
-				stack.Count = newTop;
-
-				if (i.Target >= 0)
-					items[basePointer + i.Target].SetInteger(a);
-				else
-					stack.PushSlot().SetInteger(a);
-
-				return i.Next;
-			}
-
 			if ((!leftConst && !IsNumber(items[leftAt].Type)) || (!rightConst && !IsNumber(items[rightAt].Type)))
 				return -1;
 
-			return FusedNumberOp(i, basePointer, leftAt, rightAt);
-		}
-
-		private int FusedNumberOp(Instruction i, int basePointer, int leftAt, int rightAt)
-		{
-			ValueStack stack = m_ValueStack;
-			LuaValue[] items = stack.Items;
-			int top = stack.Count;
-			int flags = i.NumVal3;
-			LuaValue l = (flags & InstructionFusion.LeftConst) != 0 ? i.Value.ToLuaValue() : items[leftAt];
-			LuaValue r = (flags & InstructionFusion.RightConst) != 0 ? i.Value.ToLuaValue() : items[rightAt];
+			LuaValue l = leftConst ? i.Value.ToLuaValue() : items[leftAt];
+			LuaValue r = rightConst ? i.Value.ToLuaValue() : items[rightAt];
 
 			top -= flags >> InstructionFusion.PopShift;
 			OpCode op;
 
 			switch (i.FusedOpCode)
 			{
-				case OpCode.JLt: stack.Count = top; return NumberLess(ref l, ref r) ? i.Next : i.Target;
-				case OpCode.JLe: stack.Count = top; return NumberLessEq(ref l, ref r) ? i.Next : i.Target;
-				case OpCode.AddF: op = OpCode.Add; break;
-				case OpCode.SubF: op = OpCode.Sub; break;
-				case OpCode.MulF: op = OpCode.Mul; break;
-				case OpCode.DivF: op = OpCode.Div; break;
-				case OpCode.ModF: op = OpCode.Mod; break;
+				case OpCode.JLtI: stack.Count = top; return NumberLess(ref l, ref r) ? i.Next : i.Target;
+				case OpCode.JLeI: stack.Count = top; return NumberLessEq(ref l, ref r) ? i.Next : i.Target;
+				case OpCode.AddI: op = OpCode.Add; break;
+				case OpCode.SubI: op = OpCode.Sub; break;
+				case OpCode.MulI: op = OpCode.Mul; break;
+				case OpCode.DivI: op = OpCode.Div; break;
+				case OpCode.ModI: op = OpCode.Mod55; break;
 				case OpCode.PowF: op = OpCode.Power; break;
 				default: return -1;
 			}
@@ -237,6 +208,43 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			LuaValue[] items = m_ValueStack.Items;
 			int top = m_ValueStack.Count;
+
+			// Two integers, in place, for the operators and operands that need no second look.
+			if (items[top - 2].Type == LuaValue.IntegerType && items[top - 1].Type == LuaValue.IntegerType)
+			{
+				ref LuaValue left = ref items[top - 2];
+				long a = left.Integer, b = items[top - 1].Integer;
+				bool done = true;
+
+				switch (op)
+				{
+					case OpCode.Add: left.SetInteger(unchecked(a + b)); break;
+					case OpCode.Sub: left.SetInteger(unchecked(a - b)); break;
+					case OpCode.Mul: left.SetInteger(unchecked(a * b)); break;
+					case OpCode.Div: left.SetNumber((double)a / (double)b); break;
+					case OpCode.BAnd: left.SetInteger(a & b); break;
+					case OpCode.BOr: left.SetInteger(a | b); break;
+					case OpCode.BXor: left.SetInteger(a ^ b); break;
+					case OpCode.Mod55:
+					case OpCode.IDiv:
+						// Of two numbers that are not negative, C#'s quotient and remainder are Lua's.
+						if (a >= 0 && b > 0)
+							left.SetInteger(op == OpCode.IDiv ? a / b : a % b);
+						else
+							done = false;
+						break;
+					default:
+						done = false;
+						break;
+				}
+
+				if (done)
+				{
+					m_ValueStack.Count = top - 1;
+					return instructionPtr;
+				}
+			}
+
 			LuaValue ls = items[top - 2].ToScalar();
 			LuaValue rs = items[top - 1].ToScalar();
 			bool bitwise = op >= OpCode.BAnd && op <= OpCode.Shr;
@@ -488,6 +496,137 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			return instructionPtr;
+		}
+
+		/// <summary>
+		/// <see cref="TryFastCall"/> for a Lua 5.5 script: the same library functions, with integers where that
+		/// version has them. False, with the stack unchanged, for anything else; the library then does it.
+		/// </summary>
+		private bool TryFastCall55(int id, int argc)
+		{
+			LuaValue[] st = m_ValueStack.Items;
+			int first = m_ValueStack.Count - argc;
+			long n;
+
+			if (id == BuiltinSelect)
+			{
+				if (argc == 0 || st[first].Type != DataType.String || (string)st[first].Object != "#")
+					return false;
+
+				return FastResult(argc, LuaValue.FromInteger(argc - 1));
+			}
+
+			for (int k = 0; k < argc; k++)
+			{
+				DataType t = st[first + k].Type;
+
+				if (t == DataType.Tuple || t == DataType.Void)
+					return false;
+			}
+
+			switch (id)
+			{
+				case BuiltinAbs:
+				case BuiltinCeil:
+				case BuiltinFloor:
+					{
+						if (argc != 1)
+							return false;
+
+						if (st[first].Type == LuaValue.IntegerType)
+						{
+							n = st[first].Integer;
+							return FastResult(argc, LuaValue.FromInteger(id == BuiltinAbs && n < 0 ? unchecked(-n) : n));
+						}
+
+						if (st[first].Type != DataType.Number)
+							return false;
+
+						double d = st[first].Number;
+
+						if (id == BuiltinAbs)
+							return FastResult(argc, LuaValue.FromNumber(Math.Abs(d)));
+
+						d = id == BuiltinCeil ? Math.Ceiling(d) : Math.Floor(d);
+						return FastResult(argc, LuaInteger.TryFromDouble(d, out n) ? LuaValue.FromInteger(n) : LuaValue.FromNumber(d));
+					}
+				case BuiltinSqrt:
+				case BuiltinSin:
+				case BuiltinCos:
+				case BuiltinExp:
+					{
+						if (argc != 1 || !IsNumber(st[first].Type))
+							return false;
+
+						double d = ToFloat(ref st[first]);
+
+						switch (id)
+						{
+							case BuiltinSqrt: d = Math.Sqrt(d); break;
+							case BuiltinSin: d = Math.Sin(d); break;
+							case BuiltinCos: d = Math.Cos(d); break;
+							default: d = Math.Exp(d); break;
+						}
+
+						return FastResult(argc, LuaValue.FromNumber(d));
+					}
+				case BuiltinMax:
+				case BuiltinMin:
+					{
+						if (argc == 0)
+							return false;
+
+						for (int k = 0; k < argc; k++)
+							if (!IsNumber(st[first + k].Type))
+								return false;
+
+						int best = first;
+
+						for (int k = first + 1; k < first + argc; k++)
+						{
+							if (id == BuiltinMax ? NumberLess(ref st[best], ref st[k]) : NumberLess(ref st[k], ref st[best]))
+								best = k;
+						}
+
+						return FastResult(argc, st[best]);
+					}
+				case BuiltinLen:
+					if (argc != 1 || st[first].Type != DataType.String)
+						return false;
+
+					return FastResult(argc, LuaValue.FromInteger(((string)st[first].Object).Length));
+				case BuiltinSub:
+					{
+						if (argc < 2 || argc > 3 || st[first].Type != DataType.String || st[first + 1].Type != LuaValue.IntegerType
+							|| (argc == 3 && st[first + 2].Type != LuaValue.IntegerType))
+							return false;
+
+						int i = StringRange.ToIndex(st[first + 1].Integer);
+						int j = (argc == 3) ? StringRange.ToIndex(st[first + 2].Integer) : -1;
+						string s = StringRange.Apply((string)st[first].Object, i, j);
+						NewString(s.Length);
+						return FastResult(argc, LuaValue.FromString(s));
+					}
+				case BuiltinByte:
+					{
+						if (argc < 1 || argc > 2 || st[first].Type != DataType.String
+							|| (argc == 2 && st[first + 1].Type != LuaValue.IntegerType))
+							return false;
+
+						// One character, as StringRange.Apply places it; a range goes the ordinary way.
+						string s = (string)st[first].Object;
+						int i = (argc == 2) ? StringRange.ToIndex(st[first + 1].Integer) : 1;
+
+						if (i < 0) i += s.Length + 1;
+
+						if (i < 1 || i > s.Length)
+							return false;
+
+						return FastResult(argc, LuaValue.FromInteger(StringModule.Unicode2Ascii(s[i - 1])));
+					}
+				default:
+					return false;
+			}
 		}
 	}
 }

@@ -6,7 +6,9 @@ local scale = tonumber(arg and arg[3]) or 1
 local clock = os.clock
 local function sel(n) for w in filter:gmatch("[^,]+") do if n:find(w) then return true end end end
 local cases = {}
-local function case(name, n, f) cases[#cases+1] = {name, n, f} end
+-- The host gives the count as a float; a program of Lua 5.3 or later counts with an integer.
+local toint = math.tointeger
+local function case(name, n, f) cases[#cases+1] = {name, n, toint and function(n) return f(toint(n) or n) end or f} end
 
 case("empty_for", 300000, function(n) for i=1,n do end end)
 case("add_mul_local", 100000, function(n) local s=0 for i=1,n do s = s + i*2 end return s end)

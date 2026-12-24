@@ -87,6 +87,18 @@ namespace MoonSharp.Interpreter
 			if (d == 0)
 				return (1 / d) < 0 ? "-0.0" : "0.0";
 
+			// At most six decimals and below 1e9, which is most of what a script prints: the quotient of an
+			// integer of fewer than 16 digits and 1e6 is the double nearest to it, so those digits are "%.15g".
+			double scaled = d * 1e6;
+
+			if (scaled > -1e15 && scaled < 1e15 && Math.Floor(scaled) == scaled && scaled / 1e6 == d && (d >= 1e-4 || d <= -1e-4))
+			{
+				long m = Math.Abs((long)scaled);
+				string whole = (m / 1000000).ToString(CultureInfo.InvariantCulture);
+				string fraction = (m % 1000000).ToString("000000", CultureInfo.InvariantCulture).TrimEnd('0');
+				return (d < 0 ? "-" : "") + whole + "." + (fraction.Length == 0 ? "0" : fraction);
+			}
+
 			int precision = RoundTrips(Scientific(d, 15), d) ? 15 : 17;
 			string sci = Scientific(d, precision);
 			int ePos = sci.IndexOf('E');

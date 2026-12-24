@@ -97,9 +97,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private bool TryFastCall(int id, int argc)
 		{
-			// The other fast calls give floats where Lua 5.5 has integers.
+			// The other fast calls give floats where Lua 5.5 has integers (Processor_Integers.cs).
 			if (m_Lua55 && id != BuiltinType && id != BuiltinInsert)
-				return false;
+				return TryFastCall55(id, argc);
 
 			LuaValue[] st = m_ValueStack.Items;
 			int first = m_ValueStack.Count - argc;

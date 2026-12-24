@@ -49,7 +49,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			if (args.Count == 0)
 				throw ScriptRuntimeException.BadArgumentValueExpected(0, "tointeger");
 
-			LuaValue v = args[0].ToLuaValue();
+			LuaValue v = args.GetLuaValue(0);
 			long i;
 
 			if (v.Type == DataType.String && !LuaInteger.TryParseNumber(v.String, out v))

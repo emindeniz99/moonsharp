@@ -271,5 +271,59 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_FusedInstructionsAndDirectLibraryCalls()
+		{
+			Check(new string[]
+			{
+				@"local i, s = 0, 0 while i < 10 do i = i + 1 s = s + i * 2 - 1 end return i, s, math.type(s)",
+				@"10 100 integer",
+				@"local a, b, c, d, z = 7, -3, 2.5, -7, 0 return a % 3, a % b, d % 3, d % b, a % c, c % a, a % 3.0, 5 % math.huge, -5 % math.huge, 5.5 % -math.huge",
+				@"1 -2 2 -1 2.0 2.5 1.0 5.0 inf -inf",
+				@"local a, b, c, z = 7, -3, 2.5, 0 return a / 2, a / b, a / c, c / a, a / z, -a / z, 6 / 3, math.type(6 / 3)",
+				@"3.5 -2.3333333333333335 2.8 0.35714285714285715 inf -inf 2.0 float",
+				@"local a, b, c = 7, -3, 2.5 return a == 7, a == 7.0, c == 2.5, a == ""7"", a == b, a ~= 7.0, c == a, 2^53 == 2^53 + 1",
+				@"true true true false false false false true",
+				@"local x = 0 for i = 1, 20 do if i == 5 then x = x + 1 elseif i == 7.0 then x = x + 10 elseif i % 4 == 0 then x = x + 100 end end return x",
+				@"511",
+				@"local f, a = 0.5, 7 for i = 1, 10 do f = f + i * 2 - 0.25 f = f * 1.5 if f == 3 then f = 0 end end return f, f % 7, f / 2, f < 100, f <= a, a < f",
+				@"946.304443359375 1.304443359375 473.1522216796875 false false true",
+				@"local a, z = 7, 0 return a % z",
+				@"error: attempt to perform 'n%0'",
+				@"local a, z = 7, 0 return a // z",
+				@"error: attempt to divide by zero",
+				@"local a = 7 return a // 0.0, -a // 0.0, a % 0.0 ~= a % 0.0",
+				@"inf -inf true",
+				@"local s = ""10"" return s % 3, s / 4, 10 % ""3"", s + 1, s * ""2"", s == 10",
+				@"1 2.5 1 11 20 false",
+				@"local t = setmetatable({}, {__mod = function() return ""mod"" end, __div = function() return ""div"" end, __eq = function() return true end}) return t % 1, 1 % t, t / 2, t == setmetatable({}, getmetatable(t)), t == 1",
+				@"mod mod div true false",
+				@"local m, M = math.mininteger, math.maxinteger return m % -1, m // -1, M * 2, m - 1, M + 1.0, M + 1 == m, m * -1",
+				@"0 -9223372036854775808 -2 9223372036854775807 9.2233720368547758e+18 true -9223372036854775808",
+				@"local t = {} for i = 1, 5 do t[i % 3 + 1] = i end return t[1], t[2], t[3], #t",
+				@"3 4 5 3",
+				@"local t = {x = 1, y = 2, z = 3} local s = 0 for i = 1, 3 do s = s + t.x + t.y + t.z end return s, math.type(s)",
+				@"18 integer",
+				@"local function f(...) return select(""#"", ...) end return math.type(f(1, 2)), math.type(#""abc""), math.type((""a""):byte()), math.type(string.byte(""abc"", 2)), math.type(string.len(""ab""))",
+				@"integer integer integer integer integer",
+				@"return math.floor(3.7), math.ceil(3.2), math.floor(2^70), math.abs(-3), math.abs(-3.5), math.abs(math.mininteger), math.floor(-0.0), math.ceil(-0.5)",
+				@"3 4 1.1805916207174113e+21 3 3.5 -9223372036854775808 0 0",
+				@"return math.max(1, 2.5, 2), math.min(3, 1.0, 1), math.max(2, 2.0), math.max(2.0, 2), math.min(1, 0/0) ~= math.min(1, 0/0), math.max(0/0, 1) ~= math.max(0/0, 1)",
+				@"2.5 1.0 2 2.0 false true",
+				@"return math.sqrt(16), math.sin(0), math.cos(0), math.exp(0), math.type(math.sqrt(4))",
+				@"4.0 0.0 1.0 1.0 float",
+				@"return (""hello""):sub(2, 3), (""hello""):sub(2.0, 3), (""hello""):sub(-3), (""x""):byte(5), (""abc""):byte(-1)",
+				@"el el llo nil 99",
+				@"return math.abs(""x"")",
+				@"error: bad argument #1 to 'abs' (number expected, got string)",
+				@"return tostring(3), tostring(3.0), tostring(-0.0), tostring(0.1), tostring(1e15), tostring(1e14), tostring(123456.789), tostring(1/3), tostring(0.0001), tostring(0.00009)",
+				@"3 3.0 -0.0 0.1 1e+15 100000000000000.0 123456.789 0.33333333333333331 0.0001 9e-05",
+				@"return 0.25 .. """", 1.5 .. ""|"" .. 2, -1234.5 .. """", 999999999.999999 .. """", 0.1 + 0.2 .. """", 100 / 2 .. """", 2^63 .. """", 1e100 .. """", 5e-324 .. """", 123456789012.5 .. """"",
+				@"0.25 1.5|2 -1234.5 999999999.999999 0.30000000000000004 50.0 9.2233720368547758e+18 1e+100 4.94065645841247e-324 123456789012.5",
+				@"local t = {} for i = 1, 3 do t[#t + 1] = i * 1.5 end return table.concat(t, "" ""), #t",
+				@"1.5 3.0 4.5 3",
+			});
+		}
+
 	}
 }

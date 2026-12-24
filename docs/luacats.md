@@ -282,7 +282,7 @@ covers every mapping above and registers an explicit type list
    arguments, values that may be nil, `load`, `io` and `os.execute` in a soft sandbox).
 
 `src/TestRunners/UnitySamplesCheck -- --luals FILE` checks the samples of the Unity package with LuaLS, and
-`src/TestRunners/UnityImporterCheck` runs the menu item against a stub of Unity. It compiles against the DLLs of Unity 2021.3; no
+`src/TestRunners/UnityImporterCheck` runs the menu item against a stub of Unity. It compiles against the DLLs of Unity 6.0; no
 Unity editor has run it yet.
 
 ```sh

@@ -262,6 +262,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 				}
 
+				// The first instruction says how long the function is, too. With another count the code would end in
+				// its middle or go on after it.
+				if (len < 1 || m_RootChunk.Code[baseAddress].OpCode != OpCode.Meta || m_RootChunk.Code[baseAddress].NumVal != len)
+					throw new ArgumentException("Invalid instruction count");
+
 				if (hasLocations)
 					ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);
 

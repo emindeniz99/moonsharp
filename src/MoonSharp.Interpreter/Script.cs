@@ -535,6 +535,15 @@ namespace MoonSharp.Interpreter
 		{
 			this.CheckScriptOwnership(globalTable);
 
+			// To see whether it is a dump, the first bytes are read twice.
+			if (!stream.CanSeek)
+			{
+				MemoryStream copy = new MemoryStream();
+				stream.CopyTo(copy);
+				copy.Position = 0;
+				stream = copy;
+			}
+
 			Stream codeStream = new UndisposableStream(stream);
 
 			if (!Processor.IsDumpStream(codeStream))

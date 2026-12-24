@@ -15,10 +15,10 @@
 [tools]
 # The JNI shim in src/Hosting/native.
 cmake = "4.4.4"
-# The SDK builds both the net8.0 projects and the net10.0 browser package.
-# The net8.0 test runners, the host CLI and the JVM's in-process CoreCLR path
-# run on the .NET 8 runtime, installed into the same DOTNET_ROOT.
-dotnet = ["10.0.402", { version = "8.0.32", runtime = "dotnet" }]
+# Builds and runs everything. The unit suite also runs on .NET 8, in the
+# docker-ci job, whose image has that runtime. It is not pinned here, because
+# it gets no fixes since 2026-11-10.
+dotnet = "10.0.402"
 # src/Hosting/java targets Java 17 (maven.compiler.release), the lowest
 # version the client supports. mise listed this release as
 # "temurin-17.0.20+101" until its Java index was renamed (seen 2026-12-18).
@@ -30,12 +30,7 @@ node = "24.22.1"
 
 [settings]
 # Off on purpose, also against a global setting: an isolated SDK has its own
-# DOTNET_ROOT and does not see the .NET 8 runtime, so net8.0 programs fail to
-# start ("You must install or update .NET"). The shared root may also hold
-# other projects' SDKs; without a global.json the newest one builds here.
+# DOTNET_ROOT and does not see a .NET 8 runtime that is installed for the
+# net8.0 build of the unit suite. The shared root may also hold other projects'
+# SDKs; without a global.json the newest one builds here.
 dotnet.isolated = false
-# One tool at a time. The .NET SDK and the .NET runtime run the same downloaded
-# dotnet-install.sh, and side by side one install overwrites it while the other
-# runs it: 3 of 8 first installs failed ("failed to execute command:
-# ~/.cache/mise/dotnet/dotnet-install.sh"), 0 of 3 with this setting.
-jobs = 1

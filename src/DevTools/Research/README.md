@@ -4,6 +4,10 @@ The programs and scripts behind the measurements in [docs/research](../../../doc
 so that a later session can reproduce or extend a published number from the repository alone. Each folder
 has a README with what it measures, the note that cites it, its inputs and the exact commands.
 
+The programs stay on `net8.0`, because most published numbers come from .NET 8, while the rest of the repository moved to
+.NET 10 on 2026-12-24. `mise install` does not bring that runtime: install .NET 8 beside the SDK to compare with a published number,
+or set `DOTNET_ROLL_FORWARD=Major` to run them on .NET 10.
+
 | Folder | Measures | Cited by |
 |---|---|---|
 | [LuaCSharp](LuaCSharp/README.md) | MoonSharp against Lua-CSharp on the fork's workloads, Lua-CSharp versions against each other, Lua-CSharp's own BenchmarkDotNet suites | lua-csharp-measured.md, lua-csharp-own-bench.md, wattlescript-measured.md, PLAN.md |
@@ -34,6 +38,7 @@ has a README with what it measures, the note that cites it, its inputs and the e
 | [ClrCalls](ClrCalls/README.md) | 98 kinds of call between Lua and C#, in instructions, time and bytes, per binding mode, on .NET 8, Mono and IL2CPP | 2026-12-24-clr-calls.md, 2026-12-24-host-calls.md |
 | [Review](Review/README.md) | What an independent review of two batches found: shared boxes, NaN as an index, two threads in one `Script`, the memory of one `load` | none |
 | [Loops](Loops/README.md) | The instructions of one pass over eight loops, to compare two builds, on .NET 8 and Mono | 2026-12-24-loops-without-tuples.md |
+| [StackReserve](StackReserve/README.md) | How much stack an endless recursion leaves untouched on .NET 8 and .NET 10 | 2026-12-24-stack-net10.md |
 
 Rules for this folder:
 

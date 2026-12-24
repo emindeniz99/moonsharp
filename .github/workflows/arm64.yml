@@ -55,7 +55,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # The .NET SDK and runtime pinned in mise.toml.
+      # The .NET SDK pinned in mise.toml.
       - name: Setup tools from mise.toml
         uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
         with:
@@ -97,7 +97,7 @@ jobs:
           # Both commits, on whatever branch they are.
           fetch-depth: 0
 
-      # The .NET SDK and runtime pinned in mise.toml.
+      # The .NET SDK pinned in mise.toml.
       - name: Setup tools from mise.toml
         uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
         with:

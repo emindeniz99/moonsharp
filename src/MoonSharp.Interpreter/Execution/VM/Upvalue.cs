@@ -75,9 +75,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal void Set(LuaValue value)
 		{
 			if (m_Stack != null)
-				m_Stack.Items[m_Index] = value;
+				m_Stack.Items[m_Index].Set(ref value);
 			else
-				m_Value = value;
+				m_Value.Set(ref value);
 		}
 
 		internal void Measure(MemoryMeter meter)

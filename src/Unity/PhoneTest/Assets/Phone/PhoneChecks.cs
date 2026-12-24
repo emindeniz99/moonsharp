@@ -32,6 +32,7 @@ namespace MoonSharp.PhoneTest
 			var checks = new List<PhoneCheck>
 			{
 				new PhoneCheck("Scripts run", Start),
+				new PhoneCheck("Collector", Collector),
 				new PhoneCheck("print", Print),
 				new PhoneCheck("Scripts from Resources", Loader),
 				new PhoneCheck("Generated bindings", Generated),
@@ -49,8 +50,12 @@ namespace MoonSharp.PhoneTest
 				new PhoneCheck("Threads: first calls, 2", PhoneThreads.FirstCalls),
 				new PhoneCheck("Memory limit", MemoryLimit),
 				new PhoneCheck("Bytecode", Bytecode),
-				new PhoneCheck("Game programs", GamePrograms),
 			};
+			foreach (PhoneEngine engine in PhoneEngine.All)
+			{
+				PhoneEngine e = engine;
+				checks.Add(new PhoneCheck("Game programs, " + e.Name, () => GamePrograms(e)));
+			}
 			foreach (string suite in Suites)
 			{
 				string file = suite + ".suite.json";
@@ -62,7 +67,9 @@ namespace MoonSharp.PhoneTest
 		static bool s_Registered;
 
 		/// <summary>A script with the test's types, as a game registers them once at start.</summary>
-		public static Script NewScript()
+		public static Script NewScript() { return NewScript(PhoneEngine.All[0]); }
+
+		public static Script NewScript(PhoneEngine engine)
 		{
 			if (!s_Registered)
 			{
@@ -72,7 +79,7 @@ namespace MoonSharp.PhoneTest
 				UserData.RegisterType<EventArgs>();
 				s_Registered = true;
 			}
-			var script = new Script();
+			Script script = engine.New();
 			script.Globals["Api"] = typeof(PhoneApi);
 			script.Globals["Vec"] = typeof(PhoneVec);
 			script.Globals["Reflected"] = typeof(PhoneReflected);
@@ -125,6 +132,14 @@ namespace MoonSharp.PhoneTest
 			True(platform.EndsWith(".aot", StringComparison.Ordinal), "IL2CPP must be seen as ahead-of-time compiled: " + platform);
 #endif
 			return platform;
+		}
+
+		// The build must have the collector that phone.py asked for, or the comparison is one of equal things.
+		static string Collector()
+		{
+			if (PhoneBuildInfo.Incremental != "")
+				Is("incremental GC " + PhoneBuildInfo.Incremental, PhoneBuildInfo.Collector, "the collector of this build");
+			return PhoneBuildInfo.Collector;
 		}
 
 		static string Print()
@@ -182,8 +197,8 @@ namespace MoonSharp.PhoneTest
 		static string Structs()
 		{
 			Script s = NewScript();
-			Is("2 4 6", Lua(s, "(function() local v = Vec.__new() v.X = 1 v.Y = 2 v.Z = 3 v = Api.Scale(v, 2) return v.X .. ' ' .. v.Y .. ' ' .. v.Z end)()"), "fields, argument and result");
-			Is("6", Lua(s, "(function() local v = Vec.__new() v.X = 3 v:Double() return v.X end)()"), "a method that changes the struct");
+			Is("2 4 6", Lua(s, "(function() local v = Vec.__new() v.X = 1 v.Y = 2 v.Z = 3 v = Api.Scale(v, 2) return string.format('%g %g %g', v.X, v.Y, v.Z) end)()"), "fields, argument and result");
+			Is("6", Lua(s, "(function() local v = Vec.__new() v.X = 3 v:Double() return string.format('%g', v.X) end)()"), "a method that changes the struct");
 			return null;
 		}
 
@@ -307,9 +322,9 @@ namespace MoonSharp.PhoneTest
 			{ "game_parse", "100", "300" },
 		};
 
-		static string GamePrograms()
+		static string GamePrograms(PhoneEngine engine)
 		{
-			List<KeyValuePair<string, Func<double, DynValue>>> programs = Games();
+			List<KeyValuePair<string, Func<double, DynValue>>> programs = Games(engine);
 			for (int i = 0; i < Expected.GetLength(0); i++)
 			{
 				int at = programs.FindIndex(p => p.Key == Expected[i, 0]);
@@ -322,10 +337,10 @@ namespace MoonSharp.PhoneTest
 		}
 
 		/// <summary>The programs, each called with its number of rounds.</summary>
-		public static List<KeyValuePair<string, Func<double, DynValue>>> Games()
+		public static List<KeyValuePair<string, Func<double, DynValue>>> Games(PhoneEngine engine)
 		{
 			var programs = new List<KeyValuePair<string, Func<double, DynValue>>>();
-			var script = new Script();
+			Script script = engine.New();
 			script.Globals["arg"] = DynValue.NewTable(script, DynValue.NewString("^game_"));
 			script.Globals["CASE"] = DynValue.NewCallback((context, args) =>
 			{

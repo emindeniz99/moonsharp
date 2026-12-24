@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Both: the point is to compare them. -->
+    <TargetFrameworks>net10.0;net8.0</TargetFrameworks>
+    <RollForward>LatestPatch</RollForward>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Interpreter Condition="'$(Interpreter)' == ''">../../../MoonSharp.Interpreter/MoonSharp.Interpreter.csproj</Interpreter>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../MoonSharp.Interpreter.Tests/EndToEnd/EndlessRecursions.cs" />
+    <ProjectReference Include="$(Interpreter)" />
+  </ItemGroup>
+</Project>

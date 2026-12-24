@@ -19,6 +19,8 @@ namespace MoonSharp.Interpreter.Interop
 		/// </summary>
 		internal static object InvokeUnwrapped(this MethodBase method, object obj, object[] args)
 		{
+			Exception thrown;
+
 			try
 			{
 				ConstructorInfo ctor = method as ConstructorInfo;
@@ -26,9 +28,12 @@ namespace MoonSharp.Interpreter.Interop
 			}
 			catch (TargetInvocationException ex)
 			{
-				ExceptionDispatchInfo.Capture(ex.InnerException ?? ex).Throw();
-				throw;
+				thrown = ex.InnerException ?? ex;
 			}
+
+			// After the catch block: see Processor.HasNoLuaPosition.
+			ExceptionDispatchInfo.Capture(thrown).Throw();
+			return null;
 		}
 
 		/// <summary>

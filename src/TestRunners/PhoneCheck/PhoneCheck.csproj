@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <!--
-      Runs the phone test app (src/Unity/PhoneTest) without Unity, on the few Unity types in UnityStub.cs: net8.0
+      Runs the phone test app (src/Unity/PhoneTest) without Unity, on the few Unity types in UnityStub.cs: net10.0
       on .NET, net48 on Mono. The interpreter is compiled in, as Unity compiles the package. With
       UnityEngineDir=FOLDER and Player=UNITY_IOS or UNITY_ANDROID it only compiles the same files against the real
       UnityEngine*.dll of that folder.
     -->
     <PropertyGroup>
-        <TargetFrameworks>net8.0;net48</TargetFrameworks>
+        <TargetFrameworks>net10.0;net48</TargetFrameworks>
         <TargetFrameworks Condition="'$(UnityEngineDir)' != ''">netstandard2.1</TargetFrameworks>
         <OutputType>Exe</OutputType>
         <OutputType Condition="'$(UnityEngineDir)' != ''">Library</OutputType>
@@ -18,6 +18,8 @@
         <ImplicitUsings>disable</ImplicitUsings>
         <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER</DefineConstants>
         <DefineConstants Condition="'$(UnityEngineDir)' != ''">$(DefineConstants);ENABLE_IL2CPP;$(Player)</DefineConstants>
+        <!-- The switches that phone.py finds in the library (check.py passes them, with + between). -->
+        <DefineConstants>$(DefineConstants);$(PhoneSwitches.Replace('+', ';'))</DefineConstants>
         <PhoneAssets>..\..\Unity\PhoneTest\Assets\</PhoneAssets>
         <!-- MSUD001: the event of PhoneApi is bound by reflection, on purpose. 0436: the interpreter brings its trimming attributes. -->
         <NoWarn>$(NoWarn);MSUD001;0436;0168;1591;1587;0618;SYSLIB0050;SYSLIB0051</NoWarn>

@@ -118,7 +118,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				LuaValue[] results = executionContext.ReserveResults(s.Length, out first);
 
 				for (int i = 0; i < s.Length; i++)
-					results[first + i] = LuaValue.FromNumber(ascii ? Unicode2Ascii(s[i]) : s[i]);
+					results[first + i].SetNumber(ascii ? Unicode2Ascii(s[i]) : s[i]);
 
 				return ScriptExecutionContext.ResultInContext;
 			}

@@ -41,7 +41,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else
 				{
 					for (int k = count; k < count + length; k++)
-						items[k].Object = null; // as when a value is popped
+						items[k].StoreObject(null); // as when a value is popped
 				}
 			}
 
@@ -91,7 +91,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0 && frame.Debug_Symbols == 0)
 			{
 				frame.Debug_Symbols = frame.Function.Register.SymbolList + 1;
-				frame.Upvalues = frame.Function.Upvalues;
+				frame.SetFunction(frame.Function);
 			}
 
 			// CallLocation looks at the frame on top for the address of register code.
@@ -129,7 +129,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			for (int k = given; k < parameters; k++)
-				items[bp + k] = LuaValue.Nil;
+				items[bp + k].SetNil();
 
 			if (p.VarArgs >= 0)
 			{
@@ -142,12 +142,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			if (p.IsChunk)
-				items[bp] = frame.Function.Upvalues[0].Slot;
+				items[bp].Set(frame.Function.Upvalues[0].Slot);
 
 			frame.Flags |= CallStackItemFlags.RegisterFrame;
 			frame.SavedPc = 0;
 			frame.Results = 0;
-			frame.Function.Register = p;
+
+			if (WriteBarrier.IsFree || !ReferenceEquals(frame.Function.Register, p))
+				frame.Function.Register = p;
+
 			m_ValueStack.Count = top;
 
 			// More arguments than the function takes can lie above its registers.
@@ -424,7 +427,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				v = LuaValue.Nil;
 			}
 
-			value = v;
+			value.Set(ref v);
 			return true;
 		}
 
@@ -493,7 +496,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private int RegisterIndexSelf(RegisterProto p, int pc, ref LuaValue self, ref LuaValue argument, int resume)
 		{
 			LuaValue o = self; // the method can go where the object is
-			argument = o;
+			argument.Set(ref o);
 			return RegisterIndexField(p, pc, ref o, resume);
 		}
 
@@ -527,9 +530,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			for (int k = 0; k < count; k++)
 			{
 				if (!items[from + k].IsSingle)
-					items[to + k] = ParameterValue(items[from + k]);
+					items[to + k].Set(ParameterValue(items[from + k]));
 				else if (from != to)
-					items[to + k] = items[from + k];
+					items[to + k].Set(ref items[from + k]);
 			}
 		}
 
@@ -560,7 +563,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (count > p.Parameters)
 				RegisterResults(from + p.Parameters, from + p.Parameters, count - p.Parameters);
 
-			items[bp + p.VarArgs] = m_ValueStack.VarArgs(from + p.Parameters, Math.Max(0, count - p.Parameters));
+			items[bp + p.VarArgs].Set(m_ValueStack.VarArgs(from + p.Parameters, Math.Max(0, count - p.Parameters)));
 		}
 
 		private void RegisterToNumber(ref LuaValue v, int stage)
@@ -620,7 +623,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (callback == null)
 					return false;
 
-				method = LuaValue.FromObject(DataType.ClrFunction, callback);
+				method.SetObject(DataType.ClrFunction, callback);
 				return true;
 			}
 
@@ -645,7 +648,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				RegisterStringWork(ls.Length + rs.Length);
 			}
 
-			result = LuaValue.FromString(CoreLib.StringLib.LongText.Concat(ls, rs));
+			result.SetObject(DataType.String, CoreLib.StringLib.LongText.Concat(ls, rs));
 			return true;
 		}
 
@@ -664,7 +667,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					upvalues[k] = symbols[k].i_Type == SymbolRefType.Local ? FindUpvalue(bp + symbols[k].i_Index) : enclosing[symbols[k].i_Index];
 			}
 
-			m_ValueStack.Items[bp + register] = LuaValue.FromObject(DataType.Function,
+			m_ValueStack.Items[bp + register].SetObject(DataType.Function,
 				new Closure(m_Script, i.NumVal, symbols, upvalues) { Register = m_RootChunk.RegisterCodeAt(i.NumVal) });
 		}
 
@@ -675,14 +678,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if ((ins.B | ins.C) != 0)
 				table.ReserveFields(Math.Min((int)ins.B, 4095), Math.Min((int)ins.C, 4095));
 
-			result = LuaValue.FromObject(DataType.Table, table);
+			result.SetObject(DataType.Table, table);
 		}
 
 		private void RegisterNewObject(ref RInstr ins, ref RNames names, LuaValue[] items, int bp)
 		{
 			Table table = new Table(ins.N == 0 || m_Script.MemoryLimit != 0 ? m_Script : null);
 			table.InitFields(names.Keys, names.Hashes, items, bp + ins.B, names.Positional);
-			items[bp + ins.A] = LuaValue.FromObject(DataType.Table, table);
+			items[bp + ins.A].SetObject(DataType.Table, table);
 		}
 
 		private void RegisterInitField(RegisterProto p, int pc, Table table, ref LuaValue key, ref LuaValue value)
@@ -735,9 +738,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (luau && type == DataType.Table && ((Table)m_ValueStack.Items[at].Object).MetaTable == null)
 			{
-				m_ValueStack.Items[at + 1] = m_ValueStack.Items[at];
-				m_ValueStack.Items[at + 2] = LuaValue.Nil;
-				m_ValueStack.Items[at] = CoreLib.TableIteratorsModule.InOrder.ToLuaValue();
+				m_ValueStack.Items[at + 1].Set(ref m_ValueStack.Items[at]);
+				m_ValueStack.Items[at + 2].SetNil();
+				m_ValueStack.Items[at].Set(CoreLib.TableIteratorsModule.InOrder.ToLuaValue());
 				return;
 			}
 
@@ -749,7 +752,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ExecIterPrep(ref prepare);
 
 			for (int k = 2; k >= 0; k--)
-				m_ValueStack.Items[at + k] = m_ValueStack.Pop();
+				m_ValueStack.Items[at + k].Set(m_ValueStack.Pop());
 		}
 
 		/// <summary>
@@ -766,14 +769,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int id = ((CallbackFunction)items[state].Object).BuiltinId;
 			Table table = (Table)items[state + 1].Object;
 			ref LuaValue key = ref items[state + 2];
-			LuaValue value;
+			LuaValue value = default(LuaValue);
 
 			if (id == BuiltinNext)
 			{
-				LuaValue next;
+				LuaValue next = default(LuaValue);
 				int steps;
 
-				if (!table.Next(key, out next, out value, out steps))
+				if (!table.Next(key, ref next, ref value, out steps))
 					return -1;
 
 				if (steps >= 64)
@@ -782,11 +785,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (next.Type == DataType.Nil)
 					return 0;
 
-				key = next;
-				items[first] = next;
+				key.Set(ref next);
+				items[first].Set(ref next);
 
 				if (variables > 1)
-					items[first + 1] = value;
+					items[first + 1].Set(ref value);
 			}
 			else if (id == BuiltinNextIndex)
 			{
@@ -806,7 +809,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						return 0;
 
 					if (variables > 1)
-						items[first + 1] = value;
+						items[first + 1].Set(ref value);
 				}
 
 				key.SetNumber(index);
@@ -814,23 +817,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			else
 			{
-				LuaValue next;
+				LuaValue next = default(LuaValue);
 
-				if (id != BuiltinInOrder || !StepInOrder(items, state, out next, out value))
+				if (id != BuiltinInOrder || !StepInOrder(items, state, ref next, ref value))
 					return -1;
 
 				if (next.Type == DataType.Nil)
 					return 0;
 
-				key = next;
-				items[first] = next;
+				key.Set(ref next);
+				items[first].Set(ref next);
 
 				if (variables > 1)
-					items[first + 1] = value;
+					items[first + 1].Set(ref value);
 			}
 
 			for (int k = 2; k < variables; k++)
-				items[first + k] = LuaValue.Nil;
+				items[first + k].SetNil();
 
 			return 1;
 		}
@@ -868,9 +871,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			for (int k = 0; k < count; k++)
 			{
 				if (k < available)
-					items[to + k] = items[first + k];
+					items[to + k].Set(ref items[first + k]);
 				else
-					items[to + k] = LuaValue.Nil;
+					items[to + k].SetNil();
 			}
 
 			return count;
@@ -899,7 +902,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			for (int k = 0; k < count; k++)
 			{
 				if (!m_ValueStack.Items[at + k].IsSingle)
-					m_ValueStack.Items[at + k] = ParameterValue(m_ValueStack.Items[at + k]);
+					m_ValueStack.Items[at + k].Set(ParameterValue(m_ValueStack.Items[at + k]));
 			}
 
 			if (count >= 64)
@@ -938,7 +941,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						CloseUpvalues(frame.BasePointer);
 
 					for (int k = 0; k < count; k++)
-						items[function + 1 + k] = items[first + k];
+						items[function + 1 + k].Set(ref items[first + k]);
 
 					items[function].SetBoolean(true);
 					m_ExecutionStack.RemoveLast();
@@ -1035,22 +1038,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 				switch (ins.Op)
 				{
 					case ROp.Move:
-						items[bp + ins.A] = items[bp + ins.B];
+						items[bp + ins.A].Set(ref items[bp + ins.B]);
 						continue;
 					case ROp.LoadK:
-						items[bp + ins.A] = K[ins.B];
+						items[bp + ins.A].Set(ref K[ins.B]);
 						continue;
 					case ROp.LoadN:
 						items[bp + ins.A].SetNumber(K[ins.B].Number);
 						continue;
 					case ROp.LoadNil:
-						items[bp + ins.A] = LuaValue.Nil;
+						items[bp + ins.A].SetNil();
 						continue;
 					case ROp.GetUpval:
-						items[bp + ins.A] = upvalues[ins.B].Slot;
+						items[bp + ins.A].Set(ref upvalues[ins.B].Slot);
 						continue;
 					case ROp.SetUpval:
-						upvalues[ins.B].Slot = (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
+						upvalues[ins.B].Slot.Set(ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]));
 						continue;
 
 					case ROp.AddRR:
@@ -1344,7 +1347,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if (v.Type == DataType.String || v.Type == DataType.Number)
 							{
-								items[bp + ins.A] = v;
+								items[bp + ins.A].Set(ref v);
 								continue;
 							}
 
@@ -1376,7 +1379,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.TestSet:
 						if (items[bp + ins.B].CastToBool() == (ins.N != 0))
 						{
-							items[bp + ins.A] = items[bp + ins.B];
+							items[bp + ins.A].Set(ref items[bp + ins.B]);
 							pc = ins.C;
 						}
 						continue;
@@ -1592,7 +1595,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								: RegisterSelf(cache, ref self, ref items[bp + ins.A]))
 							{
 								if (ins.B != ins.A + 1)
-									items[bp + ins.A + 1] = self;
+									items[bp + ins.A + 1].Set(ref self);
 
 								continue;
 							}
@@ -1662,9 +1665,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 							else
 							{
-								items[state + 3] = items[state];
-								items[state + 4] = items[state + 1];
-								items[state + 5] = items[state + 2];
+								items[state + 3].Set(ref items[state]);
+								items[state + 4].Set(ref items[state + 1]);
+								items[state + 5].Set(ref items[state + 2]);
 							}
 						}
 						continue;
@@ -1672,7 +1675,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (items[bp + ins.B].Type == DataType.Nil)
 							pc = ins.C;
 						else
-							items[bp + ins.A + 2] = items[bp + ins.B];
+							items[bp + ins.A + 2].Set(ref items[bp + ins.B]);
 						continue;
 
 					case ROp.Closure:
@@ -1713,7 +1716,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 
 					case ROp.LastArgs:
-						items[bp + ins.A] = items[bp + ins.B];
+						items[bp + ins.A].Set(ref items[bp + ins.B]);
 						open = 1;
 						continue;
 
@@ -1842,7 +1845,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							upvalues = closure.Upvalues;
 
 							for (int k = arguments; k < p.Parameters; k++)
-								items[bp + k] = LuaValue.Nil;
+								items[bp + k].SetNil();
 
 							m_ValueStack.Count = top;
 
@@ -1891,11 +1894,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if (call.C == 1 && call.Op != ROp.CallT)
 							{
-								items[bp + call.B] = result;
+								items[bp + call.B].Set(ref result);
 								continue;
 							}
 
-							items[function] = result;
+							items[function].Set(ref result);
 							first = function;
 							count = 1;
 						}
@@ -1952,7 +1955,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					int function = bp - frame.ArgCount - 1;
 
 					for (int k = 0; k < count; k++)
-						items[function + k] = items[first + k];
+						items[function + k].Set(ref items[first + k]);
 
 					first = function;
 					m_ExecutionStack.RemoveRegisterCall();
@@ -1989,9 +1992,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					for (int k = 0; k < call.C; k++)
 					{
 						if (k < count)
-							items[bp + call.B + k] = items[first + k];
+							items[bp + call.B + k].Set(ref items[first + k]);
 						else
-							items[bp + call.B + k] = LuaValue.Nil;
+							items[bp + call.B + k].SetNil();
 					}
 				}
 				continue;
@@ -2082,9 +2085,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			LuaValue[] items = m_ValueStack.Items;
 
 			for (int k = at + arguments; k > at; k--)
-				items[k] = items[k - 1];
+				items[k].Set(ref items[k - 1]);
 
-			items[at] = function;
+			items[at].Set(function);
 			m_RegisterTop = Math.Max(m_RegisterTop, at + arguments + 1);
 			return callee;
 		}
@@ -2159,7 +2162,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if (wanted == 1 && result.IsSingle)
 							{
-								m_ValueStack.Items[bp + ins.B] = result;
+								m_ValueStack.Items[bp + ins.B].Set(ref result);
 								break;
 							}
 
@@ -2178,7 +2181,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								DynValue[] values = tuple.Tuple;
 
 								for (int k = 0; k < wanted; k++)
-									m_ValueStack.Items[bp + ins.B + k] = k < values.Length ? ParameterValue(values[k].ToLuaValue()) : LuaValue.Nil;
+									m_ValueStack.Items[bp + ins.B + k].Set(k < values.Length ? ParameterValue(values[k].ToLuaValue()) : LuaValue.Nil);
 
 								break;
 							}
@@ -2198,16 +2201,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 						for (int k = 0; k < wanted; k++)
 						{
 							if (k < count)
-								items[bp + ins.B + k] = items[from + k];
+								items[bp + ins.B + k].Set(ref items[from + k]);
 							else
-								items[bp + ins.B + k] = LuaValue.Nil;
+								items[bp + ins.B + k].SetNil();
 						}
 					}
 					break;
 				default:
 					{
 						LuaValue v = m_ValueStack.Peek();
-						m_ValueStack.Items[bp + ins.A] = v.IsSingle ? v : ParameterValue(v);
+						m_ValueStack.Items[bp + ins.A].Set(v.IsSingle ? v : ParameterValue(v));
 					}
 					break;
 			}

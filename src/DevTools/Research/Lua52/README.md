@@ -98,7 +98,8 @@ $l/programs/run.sh lua5.2 /tmp/l52/msrun/msrun.dll /tmp/l52/programs.txt 10
 ```
 
 The comparison ignores the documented differences in number text and message wording. `NONAMES=1` also ignores
-the variable names in messages, `NOSYN=1` the text of syntax errors, and `NOLINES=1` the line of an error.
+the variable names in messages, and `NOSYN=1` the text of syntax errors. The
+line of an error has to be Lua's, except where MIGRATING.md lists a difference (`same` in `compare.py`).
 
 ### Every way to run a program
 
@@ -108,7 +109,7 @@ the variable names in messages, `NOSYN=1` the text of syntax errors, and `NOLINE
 | `programs/modes/` | Runs each program in one process from source, from bytecode, without fused instructions, in a coroutine that `AutoYieldCounter` interrupts every few instructions, stopped at a random instruction, with stacks that move at every push, with garbage in the free slots of the stack, and with fused instructions turned on and off at random. All have to print the same, positions with columns included |
 | `programs/lua.sh` | Runs a file on Lua 5.2 and goes on after a program that crashes it |
 | `programs/damage/`, `programs/load.lua` | Changes tokens and characters of programs, loads and runs them, and reports every exception that is no script error; then compares with Lua which of them load |
-| `programs/quick.sh lua5.2 [seed]` | All of it with a few programs of each kind, in about a minute. Use a new seed each time |
+| `programs/quick.sh lua5.2 [seed]` | All of it with a few programs of each kind, in about a minute on four cores. Exit 0 when nothing differs, 1 when something does, so it can be a check: without a seed it runs the same programs each time. Use new seeds to look for bugs |
 
 ```sh
 programs/quick.sh lua5.2 42

@@ -289,7 +289,7 @@ def errors():
     return f'''local u, f0 = {bad()}, function() end
 g = {bad()}
 local t = {{{bad()}, x = {bad()}, y = {{z = {bad()}}}, s = "str", m = function() return end, ["k k"] = {bad()}}}
-local t2 = setmetatable({{}}, {{__add = {c(['5','function(a, b) return a.x.y end','f0','{}'])}, __index = {c(['5','function(t, k) error(k) end','u','"s"','function(t, k) error(k, 2) end'])}, __concat = function(a, b) error({{}}) end, __lt = {c(['1','function() return nil + 1 end','nil'])}}})
+local t2 = setmetatable({{}}, {{__add = {c(['5','function(a, b) return a.x.y end','f0','{}'])}, __index = {c(['5','function(t, k) error(k) end','u','"s"','function(t, k) error(k, 2) end'])}, __concat = function(a, b) error({{}}) end, __lt = {c(([] if os.environ.get('BROKEN') else ['1'])+['function() return nil + 1 end','nil'])}}})
 local t3 = setmetatable({{}}, {{__index = function(t, k)
 return t2 .. k end}})
 '''+'\n'.join(f'P(pcall(function(...) local l = {bad()} {c(["","local t, u = t, u","local g, t2 = g, t2"])}\n{nest(x)} end, {bad()}))' for x in ss)

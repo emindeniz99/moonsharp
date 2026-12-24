@@ -10,18 +10,19 @@ dotnet build -v q -nologo -clp:ErrorsOnly -c Release -p:TargetFrameworks=net8.0 
 	{ cat "$out/build.log"; exit 2; }
 
 one() {
-	f=$out/$1
-	python3 deep.py "$seed" "$2" "$1" > "$f.txt"
+	f=$out/$1$3
+	BROKEN=$3 python3 deep.py "$seed" "$2" "$1" > "$f.txt"
 	./lua.sh "$lua" "$f.txt" "$f.lua"
 	timeout 120 dotnet modes/bin/Release/net8.0/modes.dll harness.lua "$f.txt" "$f.ms" 3 "$seed" > "$f.modes"; code=$?
 	# Names in messages about the result of a metamethod come from a register that Lua used again.
 	NONAMES=$([ "$1" = yields ] && echo 1) python3 compare.py "$f.lua" "$f.ms" "$f.txt" 3 > "$f.cmp"
-	{ echo "== $1"; cat "$f.modes" "$f.cmp"; } 
+	{ echo "== $1 $3"; cat "$f.modes" "$f.cmp"; } 
 	[ $code = 0 ] && head -1 "$f.cmp" | grep -q ' 0 differ ' || touch "$out/failed"
 }
 export -f one
-printf '%s\n' "fields 60" "results 60" "yields 60" "gotos 60" "closures 60" "assign 60" "travel 60" "tails 30" "numbers 60" "errors 60" "logic 60" "big 20" |
-	xargs -P"$(nproc)" -L1 bash -c 'one "$0" "$1"'
+printf '%s\n' "fields 60" "results 60" "yields 60" "gotos 60" "closures 60" "assign 60" "travel 60" "tails 30" "numbers 60" "errors 60" "logic 60" "big 20" \
+	"errors 120 broken" "assign 120 broken" "results 60 broken" "yields 60 broken" |
+	xargs -P"$(nproc)" -L1 bash -c 'one "$0" "$1" "${2:-}"'
 cat "$out"/{gotos,errors,results}.txt > "$out/damage.txt"
 dotnet damage/bin/Release/net8.0/damage.dll "$out/damage.txt" "$seed" 10 || touch "$out/failed"
 echo "files: $out"

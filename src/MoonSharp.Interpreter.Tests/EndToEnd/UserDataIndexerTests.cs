@@ -122,6 +122,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// A script could end its host with a wrong index: the CLR's exceptions passed through pcall.
+		[Lua52]
 		[Test]
 		public void Interop_WrongArrayIndexIsAScriptError()
 		{
@@ -259,6 +260,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The error leaves the arguments of the next call alone.
+		[Lua52]
 		[Test]
 		public void Interop_Indexer_WorksAfterAnError()
 		{

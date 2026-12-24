@@ -84,18 +84,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The answers the interpreter gave when every read built a new callback.
+		[Lua52]
 		[Test]
 		public void Interop_Bound_CallFormsTreatAsDot()
 		{
 			Assert.AreEqual("6,error,error,6,6,6,3,error,6,error,error,6,6,6,3,error", RunCallForms(ColonOperatorBehaviour.TreatAsDot));
 		}
 
+		[Lua52]
 		[Test]
 		public void Interop_Bound_CallFormsTreatAsDotOnUserData()
 		{
 			Assert.AreEqual("6,error,error,6,6,6,3,error,6,error,error,6,6,6,3,error", RunCallForms(ColonOperatorBehaviour.TreatAsDotOnUserData));
 		}
 
+		[Lua52]
 		[Test]
 		public void Interop_Bound_CallFormsTreatAsColon()
 		{

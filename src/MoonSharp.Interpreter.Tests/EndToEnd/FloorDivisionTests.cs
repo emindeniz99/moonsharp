@@ -96,6 +96,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// since every MoonSharp number is a double
 		// ---------------------------------------------------------------
 
+		[Lua52]
 		[Test]
 		public void FloorDiv_ByZero_IsPositiveInfinity()
 		{
@@ -103,6 +104,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(true, res.Boolean);
 		}
 
+		[Lua52]
 		[Test]
 		public void FloorDiv_NegativeByZero_IsNegativeInfinity()
 		{
@@ -110,6 +112,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(true, res.Boolean);
 		}
 
+		[Lua52]
 		[Test]
 		public void FloorDiv_ZeroByZero_IsNaN()
 		{
@@ -295,6 +298,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// The dynamic expression evaluator takes its own path through the tree
 		// ---------------------------------------------------------------
 
+		[Lua52]
 		[Test]
 		public void FloorDiv_InADynamicExpression()
 		{

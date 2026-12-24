@@ -17,6 +17,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return s.DoString(code).Function;
 		}
 
+		[Lua52]
 		[Test]
 		public void TypedCall_ArgumentsArriveAsTheUntypedCallPassesThem()
 		{

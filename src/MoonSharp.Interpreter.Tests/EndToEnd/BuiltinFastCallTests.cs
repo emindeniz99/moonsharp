@@ -36,6 +36,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(-1, r.Tuple[5].Number);
 		}
 
+		[Lua52]
 		[Test]
 		public void Builtin_ResultsForEveryArgumentShape()
 		{
@@ -58,6 +59,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("-3,-2,3,4,7,3,9,2,9,3,ello,ll,hello,,65,67,3,0,nil,function,table,boolean,0,3,2,1,2,el,66", r.String);
 		}
 
+		[Lua52]
 		[Test]
 		public void Builtin_ErrorsAreTheLibrarys()
 		{

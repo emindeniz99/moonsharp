@@ -156,6 +156,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(Bool("return -uint64(1) == uint64.max"));
 		}
 
+		[Lua52]
 		[Test]
 		public void Int64_ArithmeticIsExactWhereNumbersRound()
 		{

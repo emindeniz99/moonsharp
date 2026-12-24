@@ -305,5 +305,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(res.Tuple[3].Boolean);
 			Assert.AreEqual("\u00ad\nx", res.Tuple[4].String);
 		}
+
+		[Test]
+		public void String_ZEscapeSkipsTheWhitespaceRightAfterItAndNoMore()
+		{
+			// The blanks after a line break written as an escape are text: "a\z  \n   b" lost them.
+			foreach (string[] pair in new[]
+			{
+				new[] { @"a\z   \n   b", "a\n   b" }, new[] { @"a\z   \t   b", "a\t   b" }, new[] { @"a\z   \u{41}   b", "aA   b" },
+				new[] { @"a\z   \\   b", "a\\   b" }, new[] { @"a\z   \65   b", "aA   b" }, new[] { @"a\z   \x41   b", "aA   b" },
+				new[] { "a\\z \n\t  b  c\\z", "ab  c" }, new[] { @"\z\z  a", "a" }, new[] { "a\\z \\\n  b", "a\n  b" },
+			})
+			{
+				Assert.AreEqual(pair[1], new Script().DoString("return '" + pair[0] + "'").String, pair[0]);
+			}
+		}
 	}
 }

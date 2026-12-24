@@ -57,6 +57,9 @@ final class Fixtures {
     static String check(JsonNode c, HostResult r) {
         JsonNode expectError = c.get("expectError");
 
+        if (c.has("expectOutput") && !c.get("expectOutput").asText().equals(r.output()))
+            return "output: expected \"" + c.get("expectOutput").asText() + "\", got \"" + r.output() + "\"";
+
         if (expectError == null) {
             if (!r.ok()) return "unexpected error: " + r.error();
             return diff(c.get("expect"), r.value(), "$");
@@ -72,6 +75,9 @@ final class Fixtures {
 
         if (expectError.has("line") && !Integer.valueOf(expectError.get("line").asInt()).equals(r.error().line()))
             return "error line: expected " + expectError.get("line") + ", got " + r.error().line();
+
+        if (expectError.has("chunk") && !expectError.get("chunk").asText().equals(r.error().chunk()))
+            return "error chunk: expected " + expectError.get("chunk").asText() + ", got " + r.error().chunk();
 
         return null;
     }

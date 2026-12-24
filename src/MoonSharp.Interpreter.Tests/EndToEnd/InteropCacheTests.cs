@@ -11,6 +11,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public static string G(this InteropCacheTests.SignatureProbe p, bool b) { return "ext bool"; }
 	}
 
+	public static class LateExtensionProbeExtensions
+	{
+		public static string F(this InteropCacheTests.LateExtensionProbe p, int i) { return "ext int"; }
+	}
+
 	/// <summary>
 	/// The interop caches (descriptors resolved through base types and interfaces, custom converter
 	/// lookups, delegate descriptors) must give the same answers as computing everything again: a
@@ -278,6 +283,45 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{
 				Script.GlobalOptions.CustomConverters.Clear();
 				UserData.UnregisterType<SignatureProbe>();
+			}
+		}
+
+		public class LateExtensionProbe
+		{
+			public string F(string s) { return "string"; }
+			public string F(bool b) { return "bool"; }
+		}
+
+		[Test]
+		public void Interop_Cache_AnExtensionMethodRegisteredLateKeepsWinning()
+		{
+			UserData.RegisterType<LateExtensionProbe>();
+
+			try
+			{
+				Script s = new Script();
+				s.Globals["o"] = new LateExtensionProbe();
+
+				// Twice: the second call takes the choice from the cache.
+				Assert.AreEqual("string", s.DoString("return o:F(1)").String);
+				Assert.AreEqual("string", s.DoString("return o:F(1)").String);
+
+				UserData.RegisterExtensionType(typeof(LateExtensionProbeExtensions));
+
+				for (int i = 0; i < 3; i++)
+					Assert.AreEqual("ext int", s.DoString("return o:F(1)").String, "call " + i);
+
+				Assert.AreEqual("string", s.DoString("return o:F('x')").String);
+				Assert.AreEqual("bool", s.DoString("return o:F(true)").String);
+
+				Script other = new Script();
+				other.Globals["o"] = new LateExtensionProbe();
+				Assert.AreEqual("ext int", other.DoString("return o:F(1)").String, "another script");
+				Assert.AreEqual("ext int", other.DoString("return o:F(1)").String, "another script, again");
+			}
+			finally
+			{
+				UserData.UnregisterType<LateExtensionProbe>();
 			}
 		}
 

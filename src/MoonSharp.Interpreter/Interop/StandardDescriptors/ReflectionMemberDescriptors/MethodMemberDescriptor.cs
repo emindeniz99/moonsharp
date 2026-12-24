@@ -8,6 +8,7 @@ using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.Diagnostics;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
+using MoonSharp.Interpreter.Interop.Converters;
 
 namespace MoonSharp.Interpreter.Interop
 {
@@ -30,6 +31,8 @@ namespace MoonSharp.Interpreter.Interop
 		public bool IsConstructor { get; private set; }
 
 
+		// The whole call, with the arguments from the VM; the two below take converted arguments.
+		private Func<Script, object, ScriptExecutionContext, CallbackArguments, int, DynValue> m_OptimizedCall = null;
 		private Func<object, object[], object> m_OptimizedFunc = null;
 		private Action<object, object[]> m_OptimizedAction = null;
 		private bool m_IsAction = false;
@@ -93,8 +96,9 @@ namespace MoonSharp.Interpreter.Interop
 			if (accessMode == InteropAccessMode.HideMembers)
 				throw new ArgumentException("Invalid accessMode");
 
-			// A compiled call takes no ref parameter and cannot return a ref (an array's Address).
-			if (parameters.Any(p => p.Type.IsByRef) || (!IsConstructor && ((MethodInfo)methodBase).ReturnType.IsByRef))
+			// A compiled call takes no ref parameter and no __arglist (Mono fails for string's), and cannot return a ref
+			// (an array's Address) or a new ref struct.
+			if (accessMode != InteropAccessMode.Reflection && (parameters.Any(p => p.Type.IsByRef) || (methodBase.CallingConvention & CallingConventions.VarArgs) == CallingConventions.VarArgs || !CanBeObject(IsConstructor ? methodBase.DeclaringType : ((MethodInfo)methodBase).ReturnType)))
 				accessMode = InteropAccessMode.Reflection;
 
 			this.AccessMode = accessMode;
@@ -184,8 +188,11 @@ namespace MoonSharp.Interpreter.Interop
 			this.CheckAccess(MemberDescriptorAccess.CanExecute, obj);
 
 			if (AccessMode == InteropAccessMode.LazyOptimized &&
-				m_OptimizedFunc == null && m_OptimizedAction == null)
+				m_OptimizedCall == null && m_OptimizedFunc == null && m_OptimizedAction == null)
 				((IOptimizableDescriptor)this).Optimize();
+
+			if (m_OptimizedCall != null)
+				return m_OptimizedCall(script, obj, context, args, args.IsMethodCall ? 1 : 0);
 
 			List<int> outParams = null;
 			object[] pars = base.BuildArgumentList(script, obj, context, args, out outParams);
@@ -221,13 +228,9 @@ namespace MoonSharp.Interpreter.Interop
 				if (outParams == null && m_OwnsArguments)
 					ReleaseArguments(pars);
 
-				// One result that is not a DynValue already goes to the processor as a VM value, without a
-				// DynValue around it (40 bytes per call). A call from C#, or of a method that takes the
-				// context, has a context that is not lent, and gets the new DynValue it got before.
-				if (outParams == null && context != null && context.LentByProcessor && !(retv is DynValue))
-					return context.Return(Converters.ClrToScriptConversions.ObjectToLuaValue(script, retv));
-
-				return BuildReturnValue(script, outParams, pars, retv);
+				return outParams == null
+					? CompiledAccess.Return(context, script, retv)
+					: BuildReturnValue(script, outParams, pars, retv);
 			}
 			catch
 			{
@@ -266,6 +269,14 @@ namespace MoonSharp.Interpreter.Interop
 
 			MethodInfo methodInfo = this.MethodInfo as MethodInfo;
 
+			if (CanCompileCall(methodInfo))
+			{
+				using (PerformanceStatistics.StartGlobalStopwatch(PerformanceCounter.AdaptersCompilation))
+					Interlocked.Exchange(ref m_OptimizedCall, CompileCall());
+
+				return;
+			}
+
 			if (methodInfo == null)
 				return;
 
@@ -273,11 +284,7 @@ namespace MoonSharp.Interpreter.Interop
 			{
 				var ep = Expression.Parameter(typeof(object[]), "pars");
 				var objinst = Expression.Parameter(typeof(object), "instance");
-				// A struct receiver is used in place inside its box (Unbox, not Convert, which would copy
-				// it), so a mutating method changes the userdata as it does under reflection.
-				var inst = Framework.Do.IsValueType(MethodInfo.DeclaringType)
-					? Expression.Unbox(objinst, MethodInfo.DeclaringType)
-					: Expression.Convert(objinst, MethodInfo.DeclaringType);
+				var inst = CompiledAccess.Instance(objinst, MethodInfo.DeclaringType);
 
 				Expression[] args = new Expression[parameters.Length];
 
@@ -289,13 +296,7 @@ namespace MoonSharp.Interpreter.Interop
 					}
 					else
 					{
-						var x = Expression.ArrayIndex(ep, Expression.Constant(i));
-						Type type = parameters[i].OriginalType;
-						args[i] = Expression.Convert(x, type);
-
-						// Reflection gives null as the default value of 'S s = default(S)' for a struct S.
-						if (parameters[i].HasDefaultValue && parameters[i].DefaultValue == null && Framework.Do.IsValueType(type) && Nullable.GetUnderlyingType(type) == null)
-							args[i] = Expression.Condition(Expression.Equal(x, Expression.Constant(null)), Expression.Default(type), args[i]);
+						args[i] = Unwrap(Expression.ArrayIndex(ep, Expression.Constant(i)), parameters[i]);
 					}
 				}
 
@@ -326,6 +327,75 @@ namespace MoonSharp.Interpreter.Interop
 		}
 
 
+		// The argument as its type, from the object the conversions give.
+		private static Expression Unwrap(Expression x, ParameterDescriptor parameter)
+		{
+			Type type = parameter.OriginalType;
+			Expression value = Expression.Convert(x, type);
+
+			// Reflection gives null as the default value of 'S s = default(S)' for a struct S.
+			return parameter.HasDefaultValue && parameter.DefaultValue == null && Framework.Do.IsValueType(type) && Nullable.GetUnderlyingType(type) == null
+				? Expression.Condition(Expression.Equal(x, Expression.Constant(null)), Expression.Default(type), value)
+				: value;
+		}
+
+		private bool CanCompileCall(MethodInfo methodInfo)
+		{
+			Type declaring = MethodInfo.DeclaringType;
+
+			return m_OwnsArguments && ExtensionMethodType == null && VarArgsArrayType == null
+				&& declaring != null && !declaring.IsArray && (methodInfo != null || !declaring.IsAbstract)
+				&& (methodInfo == null || !IsByRefLike(methodInfo.ReturnType))
+				&& !Parameters.Any(p => p.Type == typeof(Script) || p.Type == typeof(ScriptExecutionContext) || p.Type == typeof(CallbackArguments) || IsByRefLike(p.Type));
+		}
+
+		/// <summary>
+		/// Compiles BuildArgumentList, the call and the conversion of the result into one function: a number or bool
+		/// needs no box on the way.
+		/// </summary>
+		private Func<Script, object, ScriptExecutionContext, CallbackArguments, int, DynValue> CompileCall()
+		{
+			ParameterDescriptor[] parameters = Parameters;
+			var script = Expression.Parameter(typeof(Script), "script");
+			var obj = Expression.Parameter(typeof(object), "obj");
+			var context = Expression.Parameter(typeof(ScriptExecutionContext), "context");
+			var args = Expression.Parameter(typeof(CallbackArguments), "args");
+			var first = Expression.Parameter(typeof(int), "first");
+			var locals = new ParameterExpression[parameters.Length];
+			var body = new List<Expression>();
+			MethodInfo valueAt = typeof(CallbackArguments).GetMethod("ValueAt", BindingFlags.Instance | BindingFlags.NonPublic);
+
+			for (int i = 0; i < parameters.Length; i++)
+			{
+				ParameterDescriptor p = parameters[i];
+				var index = Expression.Add(first, Expression.Constant(i));
+				var local = locals[i] = Expression.Variable(p.OriginalType);
+				var general = Expression.Call(typeof(CompiledAccess), "Argument", null, args, index, Expression.Constant(p));
+				var boxed = Expression.Variable(typeof(object));
+				Expression convert = Expression.Block(new[] { boxed }, Expression.Assign(boxed, general), Expression.Assign(local, Unwrap(boxed, p)));
+
+				body.Add(CompiledAccess.IsUnboxed(p.OriginalType)
+					? Expression.IfThen(Expression.Not(CompiledAccess.CallTryGet(Expression.Call(args, valueAt, index), local)), convert)
+					: convert);
+			}
+
+			Expression call = IsConstructor ? (Expression)Expression.New((ConstructorInfo)MethodInfo, locals)
+				: Expression.Call(IsStatic ? null : CompiledAccess.Instance(obj, MethodInfo.DeclaringType), (MethodInfo)MethodInfo, locals);
+
+			if (m_IsAction)
+			{
+				body.Add(call);
+				body.Add(Expression.Constant(DynValue.Void));
+			}
+			else if (CompiledAccess.IsUnboxed(call.Type))
+				body.Add(Expression.Call(typeof(CompiledAccess), "Return", null, context, CompiledAccess.CallValue(script, call)));
+			else
+				body.Add(Expression.Call(typeof(CompiledAccess), "Return", null, context, script, Expression.Convert(call, typeof(object))));
+
+			return Expression.Lambda<Func<Script, object, ScriptExecutionContext, CallbackArguments, int, DynValue>>(
+				Expression.Block(locals, body), script, obj, context, args, first).Compile();
+		}
+
 		/// <summary>
 		/// Prepares the descriptor for hard-wiring.
 		/// The descriptor fills the passed table with all the needed data for hardwire generators to generate the appropriate code.
@@ -349,7 +419,10 @@ namespace MoonSharp.Interpreter.Interop
 				t.Set("arraytype", DynValue.NewString(this.MethodInfo.DeclaringType.GetElementType().FullName));
 			}
 
-			t.Set("decltype", DynValue.NewString(this.MethodInfo.DeclaringType.FullName));
+			// Generated code calls an override through the type that first declared the method: C# does not consider
+			// an override when another method of its class fits the arguments (F(long) next to an override of F(int)).
+			Type first = this.IsConstructor ? null : ((MethodInfo)this.MethodInfo).GetBaseDefinition().DeclaringType;
+			t.Set("decltype", DynValue.NewString((first != null && first.IsVisible ? first : this.MethodInfo.DeclaringType).FullName));
 			t.Set("static", DynValue.NewBoolean(this.IsStatic));
 			t.Set("extension", DynValue.NewBoolean(this.ExtensionMethodType != null));
 
@@ -362,6 +435,7 @@ namespace MoonSharp.Interpreter.Interop
 			foreach (var p in Parameters)
 			{
 				DynValue pt = DynValue.NewPrimeTable();
+				pt.Table.Set("in", DynValue.NewBoolean(IsInParameter(this.MethodInfo.GetParameters()[i])));
 				pars.Table.Set(++i, pt);
 				p.PrepareForWiring(pt.Table);
 			}
@@ -369,11 +443,31 @@ namespace MoonSharp.Interpreter.Interop
 			// Arguments and results pass as objects, which a Span cannot be.
 			if (this.MethodInfo.GetParameters().Any(p => IsByRefLike(p.ParameterType)) || (!this.IsConstructor && IsByRefLike(((MethodInfo)this.MethodInfo).ReturnType)))
 				t.Set("error", DynValue.NewString("a ref struct cannot pass between a script and C#"));
+			else if (IsInitOnly(this.MethodInfo as MethodInfo))
+				t.Set("error", DynValue.NewString("C# sets an init-only property in an initializer only"));
+		}
+
+		/// <summary>
+		/// Whether a compiled call can return a value of the type as an object: not a reference, a pointer or a ref struct.
+		/// </summary>
+		internal static bool CanBeObject(Type type)
+		{
+			return !type.IsByRef && !type.IsPointer && !(Framework.Do.IsValueType(type) && !type.IsPrimitive && IsByRefLike(type));
+		}
+
+		internal static bool IsInitOnly(MethodInfo setter)
+		{
+			return setter != null && setter.ReturnParameter.GetRequiredCustomModifiers().Any(m => m.FullName == "System.Runtime.CompilerServices.IsExternalInit");
+		}
+
+		private static bool IsInParameter(ParameterInfo p)
+		{
+			return p.GetCustomAttributesData().Any(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.IsReadOnlyAttribute");
 		}
 
 		private static bool IsByRefLike(Type type)
 		{
-			return type.GetCustomAttributesData().Any(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.IsByRefLikeAttribute");
+			return Framework.Do.IsValueType(type) && type.GetCustomAttributesData().Any(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.IsByRefLikeAttribute");
 		}
 	}
 }

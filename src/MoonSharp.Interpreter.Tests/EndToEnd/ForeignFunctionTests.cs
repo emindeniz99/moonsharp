@@ -1,0 +1,145 @@
+using System;
+using NUnit.Framework;
+
+namespace MoonSharp.Interpreter.Tests.EndToEnd
+{
+	/// <summary>
+	/// A Lua function is an address in the code of its script. One that reaches another script (as the result of
+	/// a C# function, here) must be refused there with a script error wherever it would be started.
+	/// </summary>
+	[TestFixture]
+	class ForeignFunctionTests
+	{
+		static Script Other(out Script owner)
+		{
+			owner = new Script(CoreModules.Preset_Complete);
+			owner.DoString(@"
+				function f(...) return 'ran in the owner' end
+				t = setmetatable({}, { __index = f, __newindex = f, __call = f, __add = f, __concat = f, __unm = f,
+					__len = f, __eq = f, __lt = f, __le = f, __tostring = f, __pairs = f, __ipairs = f })
+				u = setmetatable({}, getmetatable(t))");
+
+			DynValue f = owner.Globals.Get("f"), t = owner.Globals.Get("t"), u = owner.Globals.Get("u");
+
+			Script other = new Script(CoreModules.Preset_Complete);
+			other.DoString(@"
+				ran = 0
+				function a() ran = ran + 1 return 'a' end
+				function b() ran = ran + 1 return 'b' end
+				function c() ran = ran + 1 return 'c' end");
+			other.Globals["getf"] = (Func<DynValue>)(() => f);
+			other.Globals["gett"] = (Func<DynValue>)(() => t);
+			other.Globals["getu"] = (Func<DynValue>)(() => u);
+			return other;
+		}
+
+		static readonly string[] s_Uses =
+		{
+			"return f()",
+			"local x = f(1, 2) return x",
+			"return f(table.unpack({1, 2, 3}))",
+			"return select(2, pcall(error, f()))",
+			"local ok, m = xpcall(error, f, 'x') assert(ok == false and m ~= 'ran in the owner') error('refused')",
+			"for k in f do end",
+			"for k in f, nil, nil do end",
+			"table.sort({3, 1, 2}, f)",
+			"return string.gsub('abc', '%w', f)",
+			"return coroutine.create(f)",
+			"return coroutine.wrap(f)()",
+			"return string.dump(f)",
+			"return debug.getinfo(f, 'S').short_src",
+			"return assert(load(f))",
+			"return t.name",
+			"t.name = 1",
+			"return t()",
+			"return t + 1",
+			"return t .. 'x'",
+			"return -t",
+			"return #t",
+			"return t == u",
+			"return t < u",
+			"return t <= u",
+			"return tostring(t)",
+			"for k, v in pairs(t) do end",
+			"for k, v in ipairs(t) do end",
+		};
+
+		[Test]
+		public void ForeignFunction_IsAScriptError()
+		{
+			foreach (string code in s_Uses)
+			{
+				Script owner;
+				Script other = Other(out owner);
+				string chunk = "local f, t, u = getf(), gett(), getu() " + code;
+
+				Assert.Throws<ScriptRuntimeException>(() => other.DoString(chunk), code);
+
+				DynValue caught = other.DoString("return pcall(function() " + chunk + " end)");
+				Assert.AreEqual(false, caught.Tuple[0].Boolean, "protected: " + code);
+				Assert.AreEqual(DataType.String, caught.Tuple[1].Type, "the error is a message: " + code);
+
+				foreach (string call in new[] { "pcall(f)", "pcall(f, 1)", "xpcall(f, tostring)", "pcall(pcall, f)", "pcall(t)" })
+				{
+					DynValue direct = other.DoString("local f, t = getf(), gett() return " + call);
+					Assert.AreEqual(false, direct.Tuple[direct.Tuple.Length - 2].Boolean, call);
+					Assert.AreEqual(DataType.String, direct.Tuple[direct.Tuple.Length - 1].Type, call);
+				}
+
+				Assert.AreEqual(0.0, other.Globals.Get("ran").Number, "no function of the other script ran in its place: " + code);
+				Assert.AreEqual("abc", other.DoString("return a() .. b() .. c()").String, "the other script still works: " + code);
+				Assert.AreEqual("ran in the owner", owner.Call(owner.Globals.Get("f")).String, "the owner still works: " + code);
+			}
+		}
+
+		[Test]
+		public void ForeignFunction_FromTheHost()
+		{
+			Script owner;
+			Script other = Other(out owner);
+			DynValue f = owner.Globals.Get("f");
+
+			Assert.Throws<ScriptRuntimeException>(() => other.Call(f));
+			Assert.Throws<ScriptRuntimeException>(() => other.CreateCoroutine(f));
+			Assert.AreEqual("ran in the owner", f.Function.Call().String, "a closure calls its own script");
+			Assert.AreEqual(0.0, other.Globals.Get("ran").Number);
+		}
+
+		// A coroutine runs on the stacks of the Script that made it. One handed to another Script was resumed
+		// there: its function ran inside the other script's call, and its errors and yields went through both.
+		[Test]
+		public void ForeignCoroutine_IsRefusedWhereAScriptResumesIt()
+		{
+			Script owner = new Script(CoreModules.Preset_Complete);
+			owner.DoString(@"
+				ran = 0
+				co = coroutine.create(function() ran = ran + 1 coroutine.yield('from the owner') ran = ran + 1 end)
+				wrapped = coroutine.wrap(function() ran = ran + 1 coroutine.yield('from the owner') ran = ran + 1 end)");
+
+			Script other = new Script(CoreModules.Preset_Complete);
+			// A table of the other script refuses the values; a C# function returns what it likes.
+			DynValue co = owner.Globals.Get("co"), wrapped = owner.Globals.Get("wrapped");
+			other.Globals["getco"] = (Func<DynValue>)(() => co);
+			other.Globals["getwrapped"] = (Func<DynValue>)(() => wrapped);
+
+			DynValue r = other.DoString(@"
+				local co, wrapped = getco(), getwrapped()
+				local ok1, m1 = coroutine.resume(co)
+				local ok2, m2 = pcall(wrapped)
+				return ok1, m1, ok2, m2, coroutine.status(co)");
+
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("attempt to resume a coroutine owned by another script", r.Tuple[1].String);
+			Assert.AreEqual(false, r.Tuple[2].Boolean);
+			StringAssert.Contains("attempt to resume a coroutine owned by another script", r.Tuple[3].String);
+			Assert.AreEqual("suspended", r.Tuple[4].String);
+			Assert.AreEqual(0.0, owner.Globals.Get("ran").Number);
+
+			// Its own script and the host resume it as before.
+			Assert.AreEqual("from the owner", owner.DoString("return select(2, coroutine.resume(co))").String);
+			Assert.AreEqual("from the owner", owner.DoString("return wrapped()").String);
+			owner.Globals.Get("co").Coroutine.Resume();
+			Assert.AreEqual(3.0, owner.Globals.Get("ran").Number);
+		}
+	}
+}

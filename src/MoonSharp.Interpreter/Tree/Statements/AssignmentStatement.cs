@@ -12,6 +12,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		List<IVariable> m_LValues = new List<IVariable>();
 		List<Expression> m_RValues;
 		SourceRef m_Ref;
+		Token m_CompoundOperator; // of a compound assignment, which has one target and one value
 
 		// The <close> variable of a local statement (Lua 5.4).
 		SymbolRef m_ToClose;
@@ -46,6 +47,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			{
 				Token name = CheckTokenType(lcontext, TokenType.Name);
 				names.Add(name.Text);
+				TypeAnnotation.SkipAnnotation(lcontext);
 				attributes.Add(Attribute(lcontext) ?? forAll);
 
 				if (attributes[attributes.Count - 1] == "close")
@@ -100,6 +102,16 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		{
 			m_LValues.Add(CheckVar(lcontext, firstExpression));
 
+			if (lcontext.Lexer.Current.Type == TokenType.Op_CompoundAssignment)
+			{
+				m_CompoundOperator = lcontext.Lexer.Current;
+				lcontext.Lexer.Next();
+				m_RValues = new List<Expression> { Expression.Expr(lcontext) };
+				m_Ref = first.GetSourceRefUpTo(lcontext.Lexer.Current);
+				lcontext.Source.Refs.Add(m_Ref);
+				return;
+			}
+
 			while (lcontext.Lexer.Current.Type == TokenType.Comma)
 			{
 				lcontext.Lexer.Next();
@@ -115,6 +127,28 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_Ref = first.GetSourceRefUpTo(last);
 			lcontext.Source.Refs.Add(m_Ref);
 
+		}
+
+		private static Execution.VM.OpCode CompoundOpCode(string op, bool lua55)
+		{
+			// A Lua 5.5 script divides and takes the modulo as its // and % do.
+			if (lua55 && op == "//=")
+				return Execution.VM.OpCode.IDiv;
+
+			if (lua55 && op == "%=")
+				return Execution.VM.OpCode.Mod55;
+
+			switch (op)
+			{
+				case "+=": return Execution.VM.OpCode.Add;
+				case "-=": return Execution.VM.OpCode.Sub;
+				case "*=": return Execution.VM.OpCode.Mul;
+				case "/=": return Execution.VM.OpCode.Div;
+				case "//=": return Execution.VM.OpCode.FloorDiv;
+				case "%=": return Execution.VM.OpCode.Mod;
+				case "^=": return Execution.VM.OpCode.Power;
+				default: return Execution.VM.OpCode.Concat;
+			}
 		}
 
 		private IVariable CheckVar(ScriptLoadingContext lcontext, Expression firstExpression)
@@ -141,6 +175,14 @@ namespace MoonSharp.Interpreter.Tree.Statements
 					if (m_ToClose != null)
 						bc.Emit_ToClose(m_ToClose);
 
+					return;
+				}
+
+				if (m_CompoundOperator != null)
+				{
+					int values = m_LValues[0].CompileCompoundAssignment(bc, CompoundOpCode(m_CompoundOperator.Text, bc.Script.Lua55), m_RValues[0], m_CompoundOperator.FromLine);
+					bc.SetLuaLine(bc.GetLastInstruction(), m_Ref.ToLine);
+					bc.Emit_Pop(values);
 					return;
 				}
 

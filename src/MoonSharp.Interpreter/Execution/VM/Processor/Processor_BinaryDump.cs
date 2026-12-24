@@ -16,10 +16,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int DUMP_CHUNK_VERSION = 0x156;
 		const int DUMP_CHUNK_VERSION_NO_LOCATIONS = 0x155;
 
-		// What a Lua 5.5 script writes: the same format, with the opcodes and the integer constants of that
-		// mode. Each mode loads only its own dumps.
-		const int DUMP_CHUNK_VERSION_LUA55 = 0x158;
-		const int DUMP_CHUNK_VERSION_LUA55_NO_LOCATIONS = 0x157;
+		// Added to one of the two for a dump with an opcode that only Luau's syntax uses (0x158, 0x157), so readers
+		// without them reject it and every other dump stays as it is.
+		const int DUMP_CHUNK_LUAU = 2;
+
+		// Added to one of the two, and to DUMP_CHUNK_LUAU when that applies, for what a Lua 5.5 script writes
+		// (0x15A and 0x159, 0x15C and 0x15B with Luau's opcodes): the same format, with the opcodes and the
+		// integer constants of that mode. Each mode loads only its own dumps.
+		const int DUMP_CHUNK_LUA55 = 4;
 
 		// The previous formats still load: they hold only opcodes that kept their values. 0x151 dumps
 		// carry no source locations and load with every location at line 0.
@@ -60,11 +64,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (meta == null)
 					throw new ArgumentException("baseAddress");
 
+				int version = includeSourceLocations ? DUMP_CHUNK_VERSION : DUMP_CHUNK_VERSION_NO_LOCATIONS;
+
+				for (int i = 0; i <= meta.NumVal; i++)
+				{
+					OpCode op = m_RootChunk.Code[baseAddress + i].OpCode;
+
+					if (op >= OpCode.ToStr && op <= OpCode.IterPrepLuau)
+					{
+						version += DUMP_CHUNK_LUAU;
+						break;
+					}
+				}
+
 				bw.Write(DUMP_CHUNK_MAGIC);
-				if (m_Lua55)
-					bw.Write(includeSourceLocations ? DUMP_CHUNK_VERSION_LUA55 : DUMP_CHUNK_VERSION_LUA55_NO_LOCATIONS);
-				else
-					bw.Write(includeSourceLocations ? DUMP_CHUNK_VERSION : DUMP_CHUNK_VERSION_NO_LOCATIONS);
+				bw.Write(m_Lua55 ? version + DUMP_CHUNK_LUA55 : version);
 				bw.Write(hasUpvalues);
 				bw.Write(meta.NumVal);
 
@@ -220,8 +234,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				int version = br.ReadInt32();
 
-				bool lua55 = version == DUMP_CHUNK_VERSION_LUA55 || version == DUMP_CHUNK_VERSION_LUA55_NO_LOCATIONS;
-				bool hasLocations = version == DUMP_CHUNK_VERSION || version == DUMP_CHUNK_VERSION_0x152 || version == DUMP_CHUNK_VERSION_LUA55;
+				bool lua55 = version > DUMP_CHUNK_VERSION + DUMP_CHUNK_LUAU;
+
+				if (lua55)
+					version -= DUMP_CHUNK_LUA55;
+
+				if (version > DUMP_CHUNK_VERSION)
+					version -= DUMP_CHUNK_LUAU;
+
+				bool hasLocations = version == DUMP_CHUNK_VERSION || version == DUMP_CHUNK_VERSION_0x152;
 
 				if (!hasLocations && !lua55 && version != DUMP_CHUNK_VERSION_NO_LOCATIONS && version != DUMP_CHUNK_VERSION_0x151)
 					throw new ArgumentException("Invalid version");
@@ -246,12 +267,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				for (int i = 0; i <= len; i++)
 				{
 					Instruction I = Instruction.ReadBinary(sourceRef, br, baseAddress, envTable, allSymbs);
-					m_RootChunk.Code.Add(I);
+					m_RootChunk.AppendInstruction(I);
 				}
 
 				if (hasLocations)
 					ReadSourceRefs(br, m_RootChunk.Code, baseAddress, len, sourceID);
 
+				m_Script.CountCode();
 				InstructionFusion.Fuse(m_RootChunk, baseAddress);
 
 				return baseAddress;

@@ -61,6 +61,10 @@ namespace MoonSharp.Interpreter.Interop
 			if (m_CallbackFunc != null)
 			{
 				object retv = m_CallbackFunc(obj, context, args);
+
+				if (context != null && context.LentByProcessor && !(retv is DynValue))
+					return context.Return(ClrToScriptConversions.ObjectToLuaValue(script, retv));
+
 				return ClrToScriptConversions.ObjectToDynValue(script, retv);
 			}
 			else

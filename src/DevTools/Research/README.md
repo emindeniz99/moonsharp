@@ -18,11 +18,18 @@ has a README with what it measures, the note that cites it, its inputs and the e
 | [Browser](Browser/README.md) | Lua speed per browser build and cross-build loading | docs/hosting.md |
 | [VmLoops](VmLoops/README.md) | 82 small loops of common operations against Lua 5.2 and between two builds, in time and in instructions, on .NET 8 and Mono | 2026-12-23-values-in-place.md |
 | [Lua55](Lua55/README.md) | Lua 5.5 mode: the cases of the number model with what Lua 5.5.1 gives, and the generator of their unit tests | 2026-12-24-lua-5.5.md |
+| [GameStart](GameStart/README.md) | The first `new Script`, 50 registered types and 200 KB of Lua from source and bytecode, in time, garbage and kept memory, on IL2CPP, NativeAOT, .NET 8 and Mono | 2026-12-24-game-start.md |
 | [Hostile](Hostile/README.md) | Scripts that try to end, hang or break the host: written cases, random library calls, changed sources and dumps, on any stack size | 2026-12-23-hostile-scripts.md |
+| [Algorithms](Algorithms/README.md) | Doubling tests: the time of about 240 operations at n, 2n, 4n and 8n with the fitted exponent, against Lua 5.2, and the longest time without a call of the interrupt handler | 2026-12-24-algorithms.md |
 | [ChunkGrowth](ChunkGrowth/README.md) | The memory a `Script` keeps for each chunk it compiled, by part | 2026-12-23-chunk-memory.md |
 | [Debugger](Debugger/README.md) | The debug servers from another process: scenarios, random requests, and every test and program with a debugger attached | 2026-12-24-debuggers.md |
 | [ClrInterop](ClrInterop/README.md) | Random C# classes and the scripts that use them, compared between the binding modes, .NET and Mono, and with C# | 2026-12-23-clr-interop-hunt.md |
+| [OneTest](OneTest/README.md) | Nothing: runs single tests of the unit suite | none |
 | [MemoryLimit](MemoryLimit/README.md) | `Script.MeasureMemory` against the managed heap, and the time a memory limit costs | 2026-12-23-memory-limit.md |
+| [Interop](Interop/README.md) | Random snippets on random C# types: call forms, warm call sites, binding modes, threads and conversions compared; the overloads C# picks | 2026-12-23-clr-interop-hunt.md |
+| [WhichOne](WhichOne/README.md) | The nine game programs and calls to and from C# on this interpreter and on xLua-NG, both as IL2CPP code on one machine | choosing.md |
+| [ClrCalls](ClrCalls/README.md) | 85 kinds of call between Lua and C#, in instructions, time and bytes, per binding mode, on .NET 8 and Mono | 2026-12-24-clr-calls.md |
+| [Review](Review/README.md) | What an independent review of two batches found: shared boxes, NaN as an index, two threads in one `Script`, the memory of one `load` | none |
 
 Rules for this folder:
 

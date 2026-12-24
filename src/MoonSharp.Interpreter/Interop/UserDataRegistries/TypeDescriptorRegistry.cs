@@ -19,7 +19,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		private static Dictionary<Type, IUserDataDescriptor> s_TypeRegistry = new Dictionary<Type, IUserDataDescriptor>();
 		private static Dictionary<Type, IUserDataDescriptor> s_TypeRegistryHistory = new Dictionary<Type, IUserDataDescriptor>();
 		private static InteropAccessMode s_DefaultAccessMode;
-		private static IRegistrationPolicy s_RegistrationPolicy;
+		private static IRegistrationPolicy s_RegistrationPolicy = InteropRegistrationPolicy.Default;
 
 		// Descriptors resolved through base types or interfaces for types that are not registered
 		// themselves, including negative (null) results, keyed by searchInterfaces. Cleared whenever a
@@ -177,6 +177,9 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 					}
 					else
 					{
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !MOONSHARP_NO_REFLECTION_WARNING
+						ReflectionWarning.Registered(type, accessMode);
+#endif
 						StandardUserDataDescriptor udd = new StandardUserDataDescriptor(type, accessMode, friendlyName);
 
 						if (accessMode == InteropAccessMode.BackgroundOptimized)
@@ -221,6 +224,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 				}
 				else
 				{
+					UnloadableTypes.Watch(type);
 					s_TypeRegistry[type] = result;
 					s_TypeRegistryHistory[type] = result;
 				}
@@ -291,9 +295,25 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 
 				// A generator may register types or answer differently over time, so its results are not kept.
 				if (!usedGenerator)
+				{
+					UnloadableTypes.Watch(type);
 					resolved[type] = typeDescriptor;
+				}
 
 				return typeDescriptor;
+			}
+		}
+
+		/// <summary>
+		/// Drops the types that are unloading, from the history too: nothing can use them again.
+		/// </summary>
+		internal static void Forget(Func<Type, bool> unloading)
+		{
+			lock (s_Lock)
+			{
+				UnloadableTypes.Forget(s_TypeRegistry, unloading);
+				UnloadableTypes.Forget(s_TypeRegistryHistory, unloading);
+				ClearResolvedCache();
 			}
 		}
 

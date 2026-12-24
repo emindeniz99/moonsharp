@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using MoonSharp.Interpreter.Interop;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -48,6 +49,76 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			typeof(OverloadA), typeof(OverloadB), typeof(OverloadC), typeof(OverloadD),
 			typeof(OverloadE), typeof(OverloadF), typeof(OverloadG),
 		};
+
+		// The overloads of Math.Abs, and a method without one for double.
+		public class DecimalOverloads
+		{
+			public decimal Abs(decimal x) { return Math.Abs(x); }
+			public double Abs(double x) { return Math.Abs(x); }
+			public string Kind(decimal x) { return "decimal"; }
+			public string Kind(float x) { return "float"; }
+			public string Kind(byte x) { return "byte"; }
+			public string Kind(string x) { return "string"; }
+		}
+
+		[Test]
+		public void Interop_Overloads_DoubleBeatsDecimal()
+		{
+			UserData.RegisterType<DecimalOverloads>();
+			var script = new Script();
+			script.Globals["o"] = new DecimalOverloads();
+
+			// decimal rounds to 15 digits and ends at 7.9e28.
+			Assert.AreEqual(0.1 + 0.2, script.DoString("return o:Abs(-(0.1 + 0.2))").Number);
+			Assert.AreEqual(1e300, script.DoString("return o:Abs(-1e300)").Number);
+			Assert.IsTrue(double.IsNaN(script.DoString("return o:Abs(0/0)").Number));
+			// Without an overload for double, decimal is still the best for a number.
+			Assert.AreEqual("decimaldecimal", script.DoString("return o:Kind(1) .. o:Kind(1.5)").String);
+		}
+
+		[Test]
+		public void Interop_MissingField_NamesAKeyThatIsNoString()
+		{
+			UserData.RegisterType<HashProbe>();
+			var script = new Script();
+			script.Globals["o"] = new HashProbe();
+
+			foreach (string code in new[] { "return o[1.5]", "o[1.5] = 2", "local k = 1.5 return o[k]" })
+			{
+				var ex = Assert.Throws<ScriptRuntimeException>(() => script.DoString(code));
+				StringAssert.Contains("cannot access field 1.5 of userdata<", ex.Message);
+			}
+		}
+
+		public class WiredBase { public virtual int Size(int x) { return x; } }
+		public class Wired : WiredBase
+		{
+			public override int Size(int x) { return -x; }
+			public int Size(long x) { return 0; }
+		}
+
+		[Test]
+		public void Interop_Wiring_OverrideIsCalledThroughItsFirstType()
+		{
+			var table = new Table(null);
+			new StandardUserDataDescriptor(typeof(Wired), InteropAccessMode.Reflection).PrepareForWiring(table);
+			Table overloads = table.Get("members").Table.Get("Size").Table.Get("overloads").Table;
+
+			// ((Wired)o).Size(1) is Size(long) in C#. HardwireCheck runs the generated code.
+			Assert.AreEqual(typeof(Wired).FullName + " " + typeof(WiredBase).FullName,
+				string.Join(" ", overloads.Values.Select(v => v.Table.Get("decltype").String).OrderBy(x => x.Length).ToArray()));
+		}
+
+		[Test]
+		public void Interop_Wiring_TellsInFromRef()
+		{
+			var table = new Table(null);
+			new StandardUserDataDescriptor(typeof(InteropModesTests.InOperands), InteropAccessMode.Reflection).PrepareForWiring(table);
+			Table parameter = table.Get("members").Table.Get("Plus").Table.Get("overloads").Table.Get(1).Table.Get("params").Table.Get(1).Table;
+
+			Assert.IsTrue(parameter.Get("ref").Boolean);
+			Assert.IsTrue(parameter.Get("in").Boolean);
+		}
 
 		[Test]
 		public void Interop_Hash_DistinctUserDataHashApart()
@@ -233,6 +304,86 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			finally
 			{
 				UserData.UnregisterType<EventSender>();
+			}
+		}
+
+		public class CharAndGrid
+		{
+			public char Field;
+			public DateTime[,] Grid = new DateTime[2, 2]; // int[,] is a userdata in other fixtures
+			public int[] Row = { 1, 2 };
+			public string C(char c) { return c + "=" + (int)c; }
+			public string Pick(char c) { return "char"; }
+			public string Pick(double d) { return "number"; }
+		}
+
+		// A number for a char was the first character of the number's text: 65 arrived as '6', -1 as '-'.
+		[Test]
+		public void Interop_ANumberIsNoChar()
+		{
+			UserData.RegisterType<CharAndGrid>();
+			Script s = new Script();
+			s.Globals["o"] = new CharAndGrid();
+
+			foreach (string call in new[] { "o:C(65)", "o:C(-1)", "o:C(0.5)", "(function() o.Field = 65 end)()" })
+			{
+				DynValue r = s.DoString("return pcall(function() return " + call + " end)");
+				Assert.AreEqual(false, r.Tuple[0].Boolean, call);
+				// The first call of a method finds no overload; a cached one fails in the conversion.
+				string message = r.Tuple[1].String;
+				Assert.IsTrue(message.Contains("cannot convert a number to a clr type System.Char")
+					|| message.Contains("function call doesn't match any overload"), call + ": " + message);
+			}
+
+			Assert.AreEqual("A=65", s.DoString("return o:C('A')").String);
+			Assert.AreEqual("A=65", s.DoString("return o:C(string.char(65))").String);
+			Assert.AreEqual("number", s.DoString("return o:Pick(65)").String);
+			Assert.AreEqual("char", s.DoString("return o:Pick('x')").String);
+			Assert.AreEqual("x", s.DoString("o.Field = 'x' return o.Field").String);
+		}
+
+		// Every array is an IList, but the indexer of one with two dimensions throws ArgumentException.
+		[Test]
+		public void Interop_AnArrayOfRankTwoIsAScriptError()
+		{
+			UserData.RegisterType<CharAndGrid>();
+			Script s = new Script();
+			s.Globals["o"] = new CharAndGrid();
+
+			// Where another fixture of the run left System.Array registered (the hardwired descriptors of the
+			// Mono runner), or automatic registration on, an array is a userdata and nothing is converted.
+			if (UserData.GetDescriptorForObject(new DateTime[1, 1]) == null
+				&& !UserData.RegistrationPolicy.AllowTypeAutoRegistration(typeof(DateTime[,])))
+			{
+				DynValue r = s.DoString("return pcall(function() return o.Grid end)");
+				Assert.AreEqual(false, r.Tuple[0].Boolean);
+				StringAssert.Contains("cannot convert clr type System.DateTime[,]", r.Tuple[1].String);
+
+				Assert.Throws<ScriptRuntimeException>(() => DynValue.FromObject(s, new DateTime[1, 1]));
+
+				Assert.AreEqual(2.0, s.DoString("return #o.Row").Number);
+				Assert.AreEqual(2.0, DynValue.FromObject(s, new[] { new[] { 1 }, new[] { 2 } }).Table.Length);
+			}
+		}
+
+		public class FractionPicker
+		{
+			public string Pick(OverloadA a, int n) { return "int"; }
+			public string Pick(OverloadA a, float f) { return "float"; }
+		}
+
+		[Test]
+		public void Interop_OverloadCache_AFractionAndAWholeNumberAreTwoKindsOfCall()
+		{
+			// The overload chosen for 1.5 must not serve 1 as well, or the choice depends on the call before.
+			using (new RegistrySnapshot(typeof(FractionPicker), typeof(OverloadA)))
+			{
+				UserData.RegisterType<FractionPicker>();
+				UserData.RegisterType<OverloadA>();
+				Script s = new Script();
+				s.Globals["picker"] = new FractionPicker();
+				s.Globals["a"] = new OverloadA();
+				Assert.AreEqual("float int float int", s.DoString("return picker:Pick(a, 1.5) .. ' ' .. picker:Pick(a, 1) .. ' ' .. picker:Pick(a, 2.5) .. ' ' .. picker:Pick(a, 2)").String);
 			}
 		}
 	}

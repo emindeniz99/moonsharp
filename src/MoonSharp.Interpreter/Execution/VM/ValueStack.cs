@@ -12,12 +12,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		internal LuaValue[] Items;
 		internal int Count;
-		readonly int m_MaxCapacity;
+		int m_MaxCapacity;
 
 		public ValueStack(int initialCapacity, int maxCapacity)
 		{
 			Items = new LuaValue[initialCapacity];
 			m_MaxCapacity = maxCapacity;
+		}
+
+		/// <summary>
+		/// The number of slots past which a push is a "stack overflow". A message handler runs with a higher
+		/// one; lowering it again gives back the slots it grew into, so that the next overflow is found.
+		/// </summary>
+		public int Limit
+		{
+			get { return m_MaxCapacity; }
+			set
+			{
+				m_MaxCapacity = value;
+
+				if (Items.Length > value && Count <= value)
+					Array.Resize(ref Items, value);
+			}
 		}
 
 		public ref LuaValue this[int index]
@@ -99,6 +115,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Goes back to <paramref name="capacity"/> slots when the stack is empty and has grown to many times that.
+		/// </summary>
+		public void Shrink(int capacity)
+		{
+			if (Count == 0 && Items.Length > 16 * capacity)
+				Items = new LuaValue[capacity];
+		}
+
+		/// <summary>
 		/// The value <paramref name="idxofs"/> slots below the top (0 is the top).
 		/// </summary>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -134,6 +159,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			if (Count > p)
 				RemoveLast(Count - p);
+		}
+
+		/// <summary>
+		/// <see cref="CropAtCount"/> for a count that cannot be trusted: after code from a damaged binary chunk
+		/// it can lie below <paramref name="p"/> or past the array.
+		/// </summary>
+		public void RestoreCount(int p)
+		{
+			int used = Math.Min(Count, Items.Length);
+
+			if (used > p)
+				Array.Clear(Items, p, used - p);
+
+			Count = p;
 		}
 
 		public void ClearUsed()

@@ -1,0 +1,215 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using MoonSharp.Interpreter.Loaders;
+using NUnit.Framework;
+
+namespace MoonSharp.Interpreter.Tests.EndToEnd
+{
+	static class FirstErrorExtensions
+	{
+		public static int ExtendedFirstError(this FirstErrorTests.Host host) { return 1; }
+	}
+
+	/// <summary>The errors a new user of the library meets first say what to do about them.</summary>
+	[TestFixture]
+	public class FirstErrorTests
+	{
+		class NotRegistered { }
+
+		internal class Host
+		{
+			string Secret() { return "s"; }
+			public string Open() { return Secret(); }
+			public int OneNumber(int n) { return n * 2; }
+			public int Pick(int n) { return n; }
+			public int Pick(string s) { return s.Length; }
+			public Task Wait() { return Task.Delay(1); }
+		}
+
+		static Script NewScript()
+		{
+			UserData.RegisterType<Host>();
+			Script s = new Script();
+			s.Globals["host"] = new Host();
+			return s;
+		}
+
+		static string MessageOf(Action code)
+		{
+			return Assert.Throws<ScriptRuntimeException>(() => code()).Message;
+		}
+
+		[Test]
+		public void FirstError_UnregisteredTypeNamesTheTypeAndTheCall()
+		{
+			string expected = "cannot convert clr type " + typeof(NotRegistered) + ": it is not registered, call UserData.RegisterType for it first";
+			Script s = new Script();
+
+			Assert.AreEqual(expected, MessageOf(() => s.Globals["x"] = new NotRegistered()));
+			Assert.AreEqual(expected, MessageOf(() => s.Globals["X"] = typeof(NotRegistered)));
+		}
+
+		[Test]
+		public void FirstError_PrivateMember()
+		{
+			StringAssert.EndsWith(": it has no public member of that name", MessageOf(() => NewScript().DoString("host:Secret()")));
+		}
+
+		[Test]
+		public void FirstError_MissingArgument()
+		{
+			Assert.AreEqual("cannot convert a void to a clr type System.Int32 (is an argument missing?)",
+				MessageOf(() => NewScript().DoString("host:OneNumber()")));
+			Assert.AreEqual("function call doesn't match any overload of Pick", MessageOf(() => NewScript().DoString("host:Pick({})")));
+		}
+
+		// The first call after an extension type is registered looks at the overloads again.
+		[Test]
+		public void FirstError_MissingArgumentAfterAnExtensionType()
+		{
+			Script s = NewScript();
+			s.DoString("host:OneNumber(1)");
+			UserData.RegisterExtensionType(typeof(FirstErrorExtensions));
+
+			Assert.AreEqual("cannot convert a void to a clr type System.Int32 (is an argument missing?)",
+				MessageOf(() => s.DoString("host:OneNumber()")));
+		}
+
+		[Test]
+		public void FirstError_AsyncFunction()
+		{
+			StringAssert.StartsWith("cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function",
+				MessageOf(() => NewScript().DoString("host:Wait()")));
+		}
+
+		[Test]
+		public void FirstError_RequireWithoutPaths()
+		{
+			Script s = new Script();
+			s.Options.ScriptLoader = new FileSystemScriptLoader();
+
+			StringAssert.Contains("\n\tno path to search: set ModulePaths of the script loader", MessageOf(() => s.DoString("require 'util'")));
+		}
+
+		[Test]
+		public void FirstError_CallOfACoroutine()
+		{
+			Script s = new Script();
+			DynValue co = s.DoString("return coroutine.create(function() end)");
+
+			StringAssert.StartsWith("a thread value is not a function and has no __call metamethod, call Coroutine.Resume",
+				Assert.Throws<ArgumentException>(() => s.Call(co)).Message);
+		}
+
+		[Test]
+		public void FirstError_SecondThread()
+		{
+			Script s = new Script();
+			Exception error = null;
+			s.Globals["enter"] = (Action)(() =>
+			{
+				Thread t = new Thread(() => { try { s.DoString("return 1"); } catch (Exception e) { error = e; } });
+				t.Start();
+				t.Join();
+			});
+
+			s.DoString("enter()");
+			Assert.IsTrue(error is InvalidOperationException);
+			StringAssert.EndsWith("Use one Script for each thread, or a lock", error.Message);
+		}
+
+		static Exception Caught(Script script, string code)
+		{
+			try
+			{
+				script.DoString(code, null, "main.lua");
+				return null;
+			}
+			catch (Exception e)
+			{
+				return e;
+			}
+		}
+
+		// The first lines of what .NET prints for an exception that nothing catches, and Unity below the message.
+		static void HasTrace(string[] lines, string trace)
+		{
+			StringAssert.StartsWith(string.Join("\n", lines) + "\n", trace);
+		}
+
+		[Test]
+		public void FirstError_StackTraceHasTheCallsOfTheScript()
+		{
+			Exception error = Caught(new Script(), @"local t = {}
+				function t.go(n) error('no') end
+				local function f(n)
+					t.go(n)
+				end
+				table.sort({ 2, 1 }, function() f(1) end)");
+
+			Assert.AreEqual("no", error.Message);
+			HasTrace(new string[] {
+				"  at error ()",
+				"  at t.go () (at main.lua:2)",
+				"  at f () (at main.lua:4)",
+				"  at <main.lua:6> () (at main.lua:6)",
+				"  at sort ()",
+				"  at main chunk () (at main.lua:6)" }, error.StackTrace);
+			StringAssert.Contains("Processor", error.StackTrace); // the calls of C# follow
+		}
+
+		[Test]
+		public void FirstError_TextOfTheExceptionHasThePosition()
+		{
+			string text = Caught(new Script(), "local t\nprint(t.x)").ToString();
+
+			StringAssert.StartsWith("MoonSharp.Interpreter.ScriptRuntimeException: main.lua:(2,5-10): attempt to index local 't' (a nil value)", text);
+			Assert.AreEqual(2, text.Split(new string[] { "  at main chunk () (at main.lua:2)\n" }, StringSplitOptions.None).Length, text);
+		}
+
+		[Test]
+		public void FirstError_StackTraceOfASyntaxErrorStartsAtTheError()
+		{
+			HasTrace(new string[] { "  at main chunk () (at main.lua:2)" }, Caught(new Script(), "local x\nlocal = 1").StackTrace);
+
+			Script s = new Script();
+			s.Globals["compile"] = (Action)(() => s.LoadString("\n\nlocal = 1", null, "util.lua"));
+			HasTrace(new string[] { "  at main chunk () (at util.lua:3)" }, Caught(s, "compile()").StackTrace);
+		}
+
+		[Test]
+		public void FirstError_StackTraceOfADeepRecursionIsShort()
+		{
+			string trace = Caught(new Script(), "local function f(n) return 1 + f(n + 1) end\nf(1)").StackTrace;
+
+			StringAssert.Contains(" more\n", trace);
+			StringAssert.Contains("  at main chunk () (at main.lua:2)\n", trace);
+			Assert.IsTrue(trace.Length < 20000, trace.Length.ToString());
+		}
+
+		[Test]
+		public void FirstError_ExceptionThatWasNotThrownHasNoStackTrace()
+		{
+			var error = new ScriptRuntimeException("never thrown");
+
+			Assert.IsNull(error.StackTrace);
+			Assert.AreEqual("MoonSharp.Interpreter.ScriptRuntimeException: never thrown", error.ToString());
+		}
+
+		// The exception of a C# function reaches the host as it is, with the calls of the script in its Data.
+		[Test]
+		public void FirstError_ExceptionOfTheHostKnowsTheScript()
+		{
+			var thrown = new InvalidOperationException("db down");
+			Script s = new Script();
+			s.Globals["query"] = DynValue.NewCallback((context, args) => { throw thrown; }, "query");
+
+			Exception caught = Caught(s, "local function load_all()\n  query()\nend\ntable.sort({ 2, 1 }, function() load_all() end)");
+
+			Assert.IsTrue(ReferenceEquals(thrown, caught));
+			Assert.AreEqual("  at query ()\n  at load_all () (at main.lua:2)\n  at <main.lua:4> () (at main.lua:4)\n  at sort ()\n  at main chunk () (at main.lua:4)\n",
+				caught.Data[InterpreterException.ScriptStackTraceKey]);
+		}
+	}
+}

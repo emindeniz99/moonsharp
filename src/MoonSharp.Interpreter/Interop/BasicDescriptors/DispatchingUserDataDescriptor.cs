@@ -28,9 +28,10 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		internal int MembersVersion { get { return m_MembersVersion; } }
 
 		// Whether a subclass overrides neither the get (PLAIN_INDEX) nor the set (PLAIN_SET_INDEX) side of
-		// the name lookup, so the lookups below may be memoized without bypassing an override. Found on
-		// first use: descriptors are also built only to be discarded by a repeated registration.
-		private const int PLAIN_KNOWN = 1, PLAIN_INDEX = 2, PLAIN_SET_INDEX = 4;
+		// the name lookup, so the lookups below may be memoized without bypassing an override, nor any
+		// part of the way to an indexer (PLAIN_INDEXER). Found on first use: descriptors are also built only to be
+		// discarded by a repeated registration. PLAIN_META: MetaIndex.
+		private const int PLAIN_KNOWN = 1, PLAIN_INDEX = 2, PLAIN_SET_INDEX = 4, PLAIN_INDEXER = 8, PLAIN_META = 16;
 		private int m_Plain;
 
 		// Fuzzy lookups: requested name -> member name it resolves to, or null for no match.
@@ -86,24 +87,33 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		private bool IsPlain(int flag)
 		{
-			int plain = m_Plain;
+			if (m_Plain == 0)
+				FindPlain();
 
-			if (plain == 0)
-			{
-				plain = PLAIN_KNOWN;
+			return (m_Plain & flag) != 0;
+		}
 
-				if (IsDeclaredHere("Index", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(bool))
-					&& IsDeclaredHere("TryIndex", BindingFlags.NonPublic, typeof(Script), typeof(object), typeof(string)))
-					plain |= PLAIN_INDEX;
+		private void FindPlain()
+		{
+			int plain = PLAIN_KNOWN;
 
-				if (IsDeclaredHere("SetIndex", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(DynValue), typeof(bool))
-					&& IsDeclaredHere("TrySetIndex", BindingFlags.NonPublic, typeof(Script), typeof(object), typeof(string), typeof(DynValue)))
-					plain |= PLAIN_SET_INDEX;
+			if (IsDeclaredHere("Index", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(bool))
+				&& IsDeclaredHere("TryIndex", BindingFlags.NonPublic, typeof(Script), typeof(object), typeof(string)))
+				plain |= PLAIN_INDEX;
 
-				m_Plain = plain;
-			}
+			if (IsDeclaredHere("SetIndex", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(DynValue), typeof(bool))
+				&& IsDeclaredHere("TrySetIndex", BindingFlags.NonPublic, typeof(Script), typeof(object), typeof(string), typeof(DynValue)))
+				plain |= PLAIN_SET_INDEX;
 
-			return (plain & flag) != 0;
+			if (IsDeclaredHere("Index", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(bool))
+				&& IsDeclaredHere("SetIndex", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(DynValue), typeof(bool))
+				&& IsDeclaredHere("ExecuteIndexer", BindingFlags.NonPublic, typeof(IMemberDescriptor), typeof(Script), typeof(object), typeof(DynValue), typeof(DynValue)))
+				plain |= PLAIN_INDEXER;
+
+			if (IsDeclaredHere("MetaIndex", BindingFlags.Public, typeof(Script), typeof(object), typeof(string)))
+				plain |= PLAIN_META;
+
+			m_Plain = plain;
 		}
 
 		private bool IsDeclaredHere(string name, BindingFlags visibility, params Type[] parameters)
@@ -377,11 +387,11 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		/// userdata returns the bound callback kept on the userdata instead of a new one, and a field or
 		/// property gives its value without a <see cref="DynValue"/> where it can.
 		/// </summary>
-		internal bool IndexUserData(Script script, UserData ud, DynValue index, bool isDirectIndexing, out LuaValue result)
+		internal bool IndexUserData(Script script, UserData ud, DynValue index, out LuaValue result)
 		{
 			DynValue v = null;
 
-			if (isDirectIndexing && index.Type == DataType.String && IsPlain(PLAIN_INDEX))
+			if (index.Type == DataType.String && IsPlain(PLAIN_INDEX))
 			{
 				string name = index.String;
 				int version = m_MembersVersion;
@@ -410,10 +420,100 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 			// Not a member under any spelling: the slow path also looks for extension methods.
 			if (v == null)
-				v = Index(script, ud.Object, index, isDirectIndexing);
+				v = Index(script, ud.Object, index, true);
 
 			result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
 			return v != null;
+		}
+
+		/// <summary>
+		/// Indexes a userdata with brackets, as <see cref="IndexUserData(Script, UserData, DynValue, out LuaValue)"/> does by name.
+		/// <paramref name="constant"/> is the index when it is a constant of the script, else null.
+		/// </summary>
+		internal bool IndexUserData(Script script, UserData ud, DynValue constant, LuaValue index, out LuaValue result)
+		{
+			DynValue v;
+
+			if (IsPlain(PLAIN_INDEXER))
+			{
+				OverloadedMethodMemberDescriptor indexer = AsMethod(m_Members.GetOrDefault(SPECIALNAME_INDEXER_GET));
+
+				if (indexer != null && TryCallIndexer(indexer, script, ud.Object, index, LuaValue.Void, out v))
+				{
+					if (ReferenceEquals(v, ScriptExecutionContext.ResultInContext))
+					{
+						result = script.MemberContext.TakeResult();
+						return true;
+					}
+
+					result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
+					return v != null;
+				}
+			}
+
+			v = Index(script, ud.Object, constant ?? index.ToDynValue(), false);
+			result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
+			return v != null;
+		}
+
+		/// <summary>
+		/// <see cref="SetIndex"/> for the VM, without a <see cref="DynValue"/> for the index and the value where the
+		/// member does not need one. <paramref name="constant"/> is the index when it is a constant of the script, else null.
+		/// </summary>
+		internal bool SetUserData(Script script, UserData ud, DynValue constant, LuaValue index, LuaValue value, bool isDirectIndexing)
+		{
+			if (isDirectIndexing && index.Type == DataType.String && IsPlain(PLAIN_SET_INDEX))
+			{
+				IMemberDescriptor desc = FindMemberFuzzy((string)index.Object);
+				IValueMemberDescriptor field = desc as IValueMemberDescriptor;
+
+				if (field != null && field.TrySetLuaValue(script, ud.Object, value))
+					return true;
+
+				if (desc != null)
+				{
+					desc.SetValue(script, ud.Object, value.ToDynValue());
+					return true;
+				}
+			}
+			else if (!isDirectIndexing && value.Type != DataType.Void && IsPlain(PLAIN_INDEXER))
+			{
+				OverloadedMethodMemberDescriptor indexer = AsMethod(m_Members.GetOrDefault(SPECIALNAME_INDEXER_SET));
+				DynValue result;
+
+				if (indexer != null && TryCallIndexer(indexer, script, ud.Object, index, value, out result))
+				{
+					script.MemberContext.Resolve(result);
+					return true;
+				}
+			}
+
+			return SetIndex(script, ud.Object, constant ?? index.ToDynValue(), value.ToDynValue(), isDirectIndexing);
+		}
+
+		/// <summary>
+		/// Calls an indexer without a callback bound to the object, a context and an argument list for the call.
+		/// The result may be in <see cref="Script.MemberContext"/>. False, with nothing called, when the
+		/// arguments need the general way.
+		/// </summary>
+		private static bool TryCallIndexer(OverloadedMethodMemberDescriptor indexer, Script script, object obj, LuaValue index, LuaValue value, out DynValue result)
+		{
+			// An indexer that runs a script may get here again: that call finds null and makes its own.
+			CallbackArguments.StackArguments args = script.FreeIndexerArguments ?? new CallbackArguments.StackArguments();
+			script.FreeIndexerArguments = null;
+
+			bool called = args.SetIndexer(index, value);
+			result = called ? indexer.PerformOverloadedCall(script, obj, script.MemberContext, args) : null;
+
+			args.Clear();
+			script.FreeIndexerArguments = args;
+			return called;
+		}
+
+		// Not a subclass, which may have a GetValue of its own.
+		private static OverloadedMethodMemberDescriptor AsMethod(IMemberDescriptor desc)
+		{
+			return desc != null && desc.GetType() == typeof(OverloadedMethodMemberDescriptor) ? (OverloadedMethodMemberDescriptor)desc : null;
 		}
 
 		private IMemberDescriptor FindMemberFuzzy(string name)
@@ -434,12 +534,8 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		/// </summary>
 		internal CallbackFunction FindMethodForCall(string name)
 		{
-			IMemberDescriptor desc = IsPlain(PLAIN_INDEX) ? FindMemberFuzzy(name) : null;
-
-			if (desc == null || desc.GetType() != typeof(OverloadedMethodMemberDescriptor))
-				return null;
-
-			return ((OverloadedMethodMemberDescriptor)desc).MethodCallback;
+			OverloadedMethodMemberDescriptor method = IsPlain(PLAIN_INDEX) ? AsMethod(FindMemberFuzzy(name)) : null;
+			return method != null ? method.MethodCallback : null;
 		}
 
 		/// <summary>
@@ -727,17 +823,12 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			switch (metaname)
 			{
 				case "__add":
-					return DispatchMetaOnMethod(script, obj, "op_Addition");
 				case "__sub":
-					return DispatchMetaOnMethod(script, obj, "op_Subtraction");
 				case "__mul":
-					return DispatchMetaOnMethod(script, obj, "op_Multiply");
 				case "__div":
-					return DispatchMetaOnMethod(script, obj, "op_Division");
 				case "__mod":
-					return DispatchMetaOnMethod(script, obj, "op_Modulus");
 				case "__unm":
-					return DispatchMetaOnMethod(script, obj, "op_UnaryNegation");
+					return DispatchMetaOnMethod(script, obj, OperatorMethod(metaname));
 				case "__eq":
 					return MultiDispatchEqual(script, obj);
 				case "__lt":
@@ -757,14 +848,135 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			}
 		}
 
+		private static string OperatorMethod(string metaname)
+		{
+			switch (metaname)
+			{
+				case "__add": return "op_Addition";
+				case "__sub": return "op_Subtraction";
+				case "__mul": return "op_Multiply";
+				case "__div": return "op_Division";
+				case "__mod": return "op_Modulus";
+				case "__unm": return "op_UnaryNegation";
+				default: return null;
+			}
+		}
+
+		// Per metamethod, the callback of OperandMetamethod, for one version of the member lists. Replaced, never
+		// changed in place, so a reader on another thread sees a whole table.
+		private sealed class OperandCallbacks
+		{
+			public int Version;
+			public Dictionary<string, DynValue> ByName;
+		}
+
+		private OperandCallbacks m_OperandCallbacks;
+
+		/// <summary>
+		/// <see cref="MetaIndex"/> for the VM, which calls the result at once on the operands: one callback serves
+		/// every object of this type, because it finds the object among the operands.
+		/// </summary>
+		internal DynValue OperandMetamethod(Script script, object obj, string metaname)
+		{
+			if (obj == null || !IsPlain(PLAIN_META))
+				return MetaIndex(script, obj, metaname);
+
+			OperandCallbacks known = m_OperandCallbacks;
+			DynValue callback;
+
+			if (known == null || known.Version != m_MembersVersion || !known.ByName.TryGetValue(metaname, out callback))
+				callback = AddOperandCallback(metaname);
+
+			if ((metaname == "__lt" || metaname == "__le") && !(obj is IComparable) && !m_MetaMembers.ContainsKey(metaname))
+				return null;
+
+			return callback ?? MetaIndex(script, obj, metaname);
+		}
+
+		private DynValue AddOperandCallback(string metaname)
+		{
+			int version = m_MembersVersion;
+			OperandCallbacks known = m_OperandCallbacks;
+			DynValue callback = NewOperandCallback(metaname);
+			var byName = known != null && known.Version == version ? new Dictionary<string, DynValue>(known.ByName) : new Dictionary<string, DynValue>();
+			byName[metaname] = callback;
+			m_OperandCallbacks = new OperandCallbacks { Version = version, ByName = byName };
+			return callback;
+		}
+
+		// Null for what only MetaIndex answers.
+		private DynValue NewOperandCallback(string metaname)
+		{
+			IMemberDescriptor desc = m_MetaMembers.GetOrDefault(metaname);
+
+			if (desc == null)
+			{
+				switch (metaname)
+				{
+					case "__eq":
+						return ForEveryObject((context, args) => context.Return(LuaValue.FromBoolean(CheckEquality(OperandObject(args), Operand(args, 0), Operand(args, 1)))));
+					case "__lt":
+						return ForEveryObject((context, args) => context.Return(LuaValue.FromBoolean(PerformComparison(OperandObject(args, true), args) < 0)));
+					case "__le":
+						return ForEveryObject((context, args) => context.Return(LuaValue.FromBoolean(PerformComparison(OperandObject(args, true), args) <= 0)));
+					case "__len":
+						return FindLength() == null ? null : ForEveryObject((context, args) => ReadLength(context, args.UserDataAt(0).Object));
+				}
+
+				string name = OperatorMethod(metaname);
+				desc = name != null ? m_Members.GetOrDefault(name) : null;
+			}
+
+			OverloadedMethodMemberDescriptor method = AsMethod(desc);
+
+			return method == null ? null : ForEveryObject(
+				(context, args) => method.PerformOverloadedCall(context.GetScript(), OperandObject(args), context, args), method.Name);
+		}
+
+		private static DynValue ForEveryObject(Func<ScriptExecutionContext, CallbackArguments, DynValue> callback, string name = null)
+		{
+			return DynValue.NewCallback(new CallbackFunction(callback, name)
+				{ UsesArgumentsOnlyDuringCall = true, ReusesContext = true, ServesEveryObject = true }).AsReadOnly();
+		}
+
+		// The object whose metamethod the VM calls: the first operand that this descriptor describes.
+		private object OperandObject(CallbackArguments args, bool comparable = false)
+		{
+			UserData first = args.UserDataAt(0);
+
+			if (first != null && first.Descriptor == this && (comparable ? first.Object is IComparable : first.Object != null))
+				return first.Object;
+
+			return args.UserDataAt(1).Object;
+		}
+
+		// DynValue.ToObject of an operand, without a DynValue for the usual one.
+		private static object Operand(CallbackArguments args, int index)
+		{
+			UserData ud = args.UserDataAt(index);
+
+			return ud != null && ud.Object != null && Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(DataType.UserData, typeof(object)) == null
+				? ud.Object
+				: args[index].ToObject();
+		}
+
+		private DynValue ReadLength(ScriptExecutionContext context, object obj)
+		{
+			IMemberDescriptor desc = FindLength();
+			IValueMemberDescriptor value = desc as IValueMemberDescriptor;
+			LuaValue length;
+
+			return value != null && value.TryGetLuaValue(context.GetScript(), obj, out length) ? context.Return(length) : desc.GetValue(context.GetScript(), obj);
+		}
+
 		#region MetaMethodsDispatching
 
 
 		private int PerformComparison(object obj, CallbackArguments args)
 		{
 			IComparable comp = (IComparable)obj;
-			object p1 = args[0].ToObject();
-			object p2 = args[1].ToObject();
+			object p1 = Operand(args, 0);
+			object p2 = Operand(args, 1);
 
 			if (comp != null)
 			{
@@ -816,11 +1028,17 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		{
 			if (obj == null) return null;
 
+			IMemberDescriptor length = FindLength();
+			return length != null ? length.GetGetterCallbackAsDynValue(script, obj) : null;
+		}
+
+		private IMemberDescriptor FindLength()
+		{
 			var lenprop = m_Members.GetOrDefault("Length");
-			if (lenprop != null && lenprop.CanRead() && !lenprop.CanExecute()) return lenprop.GetGetterCallbackAsDynValue(script, obj);
+			if (lenprop != null && lenprop.CanRead() && !lenprop.CanExecute()) return lenprop;
 
 			var countprop = m_Members.GetOrDefault("Count");
-			if (countprop != null && countprop.CanRead() && !countprop.CanExecute()) return countprop.GetGetterCallbackAsDynValue(script, obj);
+			if (countprop != null && countprop.CanRead() && !countprop.CanExecute()) return countprop;
 
 			return null;
 		}

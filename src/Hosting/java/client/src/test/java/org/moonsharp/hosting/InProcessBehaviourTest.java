@@ -105,6 +105,17 @@ abstract class InProcessBehaviourTest {
         assertTrue(r.error().message().contains("not loaded"), r.error().message());
     }
 
+    // Luau's syntax is a choice of the context, for validate too; without a context it is Lua 5.2.
+    @Test
+    void luauSyntaxIsAChoiceOfTheContext() {
+        String source = "local n = 7 n //= 2 return `{n}`";
+        host.create("luau", ContextOptions.DEFAULT.withLuau(true));
+        assertTrue(host.validate("luau", "l", source).ok());
+        assertEquals("3", host.run("luau", "l", source, null).valueOrThrow().asText());
+        assertEquals("syntax", host.validate("l", source).error().kind());
+        assertEquals("syntax", host.run("plain", "l", source, null).error().kind());
+    }
+
     // create() replaces a context of the same name, and only a context created with int64 has the module.
     @Test
     void createReplacesTheContextWithTheChosenModules() {
@@ -132,6 +143,23 @@ abstract class InProcessBehaviourTest {
         assertEquals("interrupted", r.error().kind());
         assertEquals("time limit of 50 ms exceeded", r.error().message());
         assertTrue(System.nanoTime() - t0 < 5_000_000_000L, "stopped within 5 s");
+    }
+
+    // A script that fills its context stops itself: the other contexts of the process go on, and create gives it a
+    // new one.
+    @Test
+    void aContextOverItsMemoryLimitDoesNotTouchTheOthers() {
+        ContextOptions options = ContextOptions.DEFAULT.withMemoryLimit(4L << 20).withInstructionLimit(10_000_000);
+        host.create("full", options);
+        host.create("other", options);
+        for (int i = 0; i < 2; i++) {
+            HostResult r = host.run("full", "fill.lua", "held = held or {} while true do held[#held + 1] = {} end", null);
+            assertEquals("runtime", r.error().kind());
+            assertTrue(r.error().message().endsWith("not enough memory"), r.error().message());
+            assertEquals(1000, host.run("other", "small.lua", "local t = {} for i = 1, 1000 do t[i] = {} end return #t", null).valueOrThrow().asInt());
+        }
+        host.create("full", options);
+        assertEquals(2, host.run("full", "after", "return 1 + 1", null).valueOrThrow().asInt());
     }
 
     // Recursion through a CLR callback used to overflow the .NET stack, which ended the JVM. The stack guard

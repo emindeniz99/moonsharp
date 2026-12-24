@@ -36,24 +36,30 @@ namespace MoonSharp.Hosting.Native
 		/// <summary>Option bit for <see cref="ContextCreate"/>: the int64 and uint64 modules.</summary>
 		public const int ContextInt64 = 1;
 
+		/// <summary>Option bit for <see cref="ContextCreate"/>: Luau's syntax.</summary>
+		public const int ContextLuau = 2;
+
 		/// <summary>Option bit for <see cref="ContextCreate"/>: the context runs Lua 5.5 instead of Lua 5.2.</summary>
-		public const int ContextLua55 = 2;
+		public const int ContextLua55 = 4;
 
 		/// <summary>
-		/// Creates a script context with the given options (<see cref="ContextInt64"/>, <see cref="ContextLua55"/>, or 0) and limits for each
-		/// call (<see cref="ScriptHost.InstructionLimit"/>, <see cref="ScriptHost.TimeLimitMs"/>; 0 for none) and
+		/// Creates a script context with the given options (<see cref="ContextInt64"/>, <see cref="ContextLuau"/> and
+		/// <see cref="ContextLua55"/>, or 0) and limits
+		/// (<see cref="ScriptHost.InstructionLimit"/> and <see cref="ScriptHost.TimeLimitMs"/> for each call,
+		/// <see cref="ScriptHost.MemoryLimit"/> for the context; 0 for none) and
 		/// returns its id (never 0), or 0 if it could not be created.
 		/// </summary>
 		[UnmanagedCallersOnly(EntryPoint = "moonsharp_managed_context_create")]
-		public static long ContextCreate(int options, long instructionLimit, int timeLimitMs)
+		public static long ContextCreate(int options, long instructionLimit, int timeLimitMs, long memoryLimit)
 		{
 			try
 			{
 				long id = Interlocked.Increment(ref s_NextId);
-				ScriptHost host = ScriptHost.Create((options & ContextInt64) != 0,
+				ScriptHost host = ScriptHost.Create((options & ContextInt64) != 0, (options & ContextLuau) != 0,
 					(options & ContextLua55) != 0 ? LuaVersion.Lua55 : LuaVersion.Lua52);
 				host.InstructionLimit = instructionLimit;
 				host.TimeLimitMs = timeLimitMs;
+				host.MemoryLimit = memoryLimit;
 				s_Contexts[id] = host;
 				return id;
 			}

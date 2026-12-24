@@ -77,6 +77,69 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 		/// <summary>
+		/// Two results of a library function, as <see cref="Result(ScriptExecutionContext, LuaValue)"/> gives one: on
+		/// the value stack, without a tuple, when the processor called the function.
+		/// </summary>
+		public static DynValue Results(this ScriptExecutionContext executionContext, LuaValue a, LuaValue b)
+		{
+			if (executionContext == null || !executionContext.RunsLibraryFunction)
+				return DynValue.NewTuple(NewResult(a), NewResult(b));
+
+			executionContext.ChargeResult(ref a);
+			executionContext.ChargeResult(ref b);
+
+			int first;
+			LuaValue[] results = executionContext.ReserveResults(2, out first);
+			results[first] = a;
+			results[first + 1] = b;
+			return ScriptExecutionContext.ResultInContext;
+		}
+
+		static DynValue NewResult(LuaValue value)
+		{
+			return value.Type == DataType.Number || value.Type == DataType.Boolean || value.Type == DataType.String
+				? NewValue(value) : value.ToDynValue();
+		}
+
+		public static DynValue Results(this ScriptExecutionContext executionContext, double a, double b)
+		{
+			return Results(executionContext, LuaValue.FromNumber(a), LuaValue.FromNumber(b));
+		}
+
+		/// <summary>
+		/// The first <paramref name="count"/> of <paramref name="values"/> as results, which then let go of them.
+		/// </summary>
+		public static DynValue Results(this ScriptExecutionContext executionContext, LuaValue[] values, int count)
+		{
+			if (executionContext != null && executionContext.RunsLibraryFunction)
+			{
+				for (int i = 0; i < count; i++)
+					executionContext.ChargeResult(ref values[i]);
+
+				int first;
+				LuaValue[] results = executionContext.ReserveResults(count, out first);
+
+				for (int i = 0; i < count; i++)
+				{
+					results[first + i] = values[i];
+					values[i].Object = null;
+				}
+
+				return ScriptExecutionContext.ResultInContext;
+			}
+
+			var tuple = new DynValue[count];
+
+			for (int i = 0; i < count; i++)
+			{
+				tuple[i] = NewResult(values[i]);
+				values[i].Object = null;
+			}
+
+			return DynValue.NewTuple(tuple);
+		}
+
+		/// <summary>
 		/// A new writable DynValue for a number, a string or a boolean.
 		/// </summary>
 		public static DynValue NewValue(LuaValue value)

@@ -236,6 +236,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		public partial struct GenericPair<T>
 		{
+			public class Inner { }
 			public T First;
 			public T Get() { return First; }
 			public void Set(T value) { First = value; }
@@ -246,6 +247,55 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			int m_Value = 3;
 			public ref int Value { get { return ref m_Value; } }
 			public int Plain { get { return m_Value; } }
+		}
+
+		public ref struct Slice { public int Length; }
+
+		public class SliceReader
+		{
+			public Slice First { get { return new Slice(); } }
+			public Slice Read(int from) { return new Slice(); }
+			public ref struct Reader { public Reader(int from) { } }
+			public int Plain { get { return 3; } }
+		}
+
+		[MoonSharpUserData]
+		public readonly struct InOperands
+		{
+			public readonly int X;
+			public InOperands(int x) { X = x; }
+			public static InOperands operator +(in InOperands a, in InOperands b) { return new InOperands(a.X + b.X); }
+			public static InOperands operator -(in InOperands a) { return new InOperands(-a.X); }
+			public static implicit operator int(in InOperands a) { return a.X; }
+			public int Plus(in InOperands b) { return X + b.X; }
+		}
+
+		[MoonSharpUserData]
+		public class TwinA
+		{
+			public static string operator +(TwinA a, TwinB b) { return "A"; }
+			public static string operator -(TwinA a, TwinB b) { return "-"; }
+			public static explicit operator TwinB(TwinA a) { return new TwinB(); }
+		}
+
+		[MoonSharpUserData]
+		public class TwinB
+		{
+			public static string operator +(TwinA a, TwinB b) { return "B"; }
+			public static explicit operator TwinB(TwinA a) { return new TwinB(); }
+		}
+
+		[MoonSharpUserData]
+		public class Widened
+		{
+			public long Field;
+			public long Property { get; set; }
+			public string Long(long x) { return "long " + x; }
+			public string Double(double x) { return "double " + x; }
+			public string Enum(Fruit x) { return "enum " + x; }
+			public string Nullable(long? x) { return "nullable " + x; }
+			public string Array(long[] x) { return "array " + x[0]; }
+			public string Short(short x) { return "short " + x; }
 		}
 
 		public class Signals
@@ -588,6 +638,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public override object GetValue(object obj, BindingFlags flags, Binder binder, object[] index, CultureInfo culture) { throw new NotSupportedException(); }
 			public override void SetValue(object obj, object value, BindingFlags flags, Binder binder, object[] index, CultureInfo culture) { throw new NotSupportedException(); }
 			public override object[] GetCustomAttributes(bool inherit) { return m_Property.GetCustomAttributes(inherit); }
+			public override IList<CustomAttributeData> GetCustomAttributesData() { return m_Property.GetCustomAttributesData(); } // NativeAOT asks for these
 			public override object[] GetCustomAttributes(Type type, bool inherit) { return m_Property.GetCustomAttributes(type, inherit); }
 			public override bool IsDefined(Type type, bool inherit) { return m_Property.IsDefined(type, inherit); }
 		}
@@ -655,6 +706,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Check(typeof(ObsoleteStruct), new Type[0], "(function() o.X = 1 return o:Old(), o.X end)()", "2 2");
 			Check(typeof(GenericPair<int>), new Type[0], "(function() o:Set(3) return o:Get(), o.First end)()", "3 3");
 			Check(typeof(GenericPair<string>), new Type[0], "(function() o.First = 'x' return o:Get(), o.First end)()", "x x");
+			// Reflection sees the open type GenericPair<>.Inner, which cannot be registered.
+			Check(typeof(GenericPair<int>), new Type[0], "T.Inner", "ScriptRuntimeException");
 		}
 
 		[Test]
@@ -672,6 +725,106 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					string value = Run(s, "o.Value");
 					Assert.IsTrue(value == "3" || value == "NotSupportedException", mode + ": " + value);
 				}
+			}
+		}
+
+		[Test]
+		public void InteropModes_AMemberThatReturnsARefStructDoesNotStopItsType()
+		{
+			foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized })
+			{
+				using (new RegistrySnapshot(typeof(SliceReader)))
+				{
+					UserData.RegisterType<SliceReader>(mode);
+					Script s = new Script();
+					s.Globals["o"] = new SliceReader();
+					Assert.AreEqual("3", Run(s, "o.Plain"), mode.ToString());
+
+					// A ref struct cannot become an object. The compiled call was an InvalidProgramException.
+					foreach (string code in new[] { "o.First", "o:Read(1)" })
+						Assert.AreNotEqual("InvalidProgramException", Run(s, code), mode + ": " + code);
+				}
+			}
+		}
+
+		[Test]
+		public void InteropModes_AMemberThatCannotBeCompiledDoesNotStopItsType()
+		{
+			// A property that is a pointer, and on Mono Concat(object, object, object, object, __arglist).
+			foreach (Type t in new[] { typeof(System.IO.UnmanagedMemoryStream), typeof(string) })
+				foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized })
+					using (new RegistrySnapshot(t))
+						Assert.IsNotNull(UserData.RegisterType(t, mode), t + " " + mode);
+		}
+
+		[Test]
+		public void InteropModes_OperatorsWithInParameters()
+		{
+			// The generated code did not compile.
+			Check(typeof(InOperands), new Type[0],
+				"(T.__new(2) + T.__new(3)).X", "5",
+				"(-T.__new(2)).X", "-2",
+				"(T.__toInt32(T.__new(4)))", "4");
+		}
+
+		public class Named { public string Name(int n) { return "n" + n; } }
+
+		[Test]
+		public void InteropModes_AnExtensionMethodDoesNotChangeTheErrorOfAStaticCall()
+		{
+			UserData.RegisterType<Named>();
+			UserData.RegisterExtensionType(typeof(InteropModesNamedExtensions));
+			Script s = new Script();
+			s.Globals["o"] = new Named();
+			s.Globals["T"] = typeof(Named);
+
+			// The first call of the method on an object looks for its extension methods.
+			for (int i = 0; i < 2; i++)
+			{
+				var ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString("return T.Name(1)"));
+				Assert.AreEqual("attempt to access instance member Name from a static userdata", ex.Message);
+				Assert.AreEqual("n1 ext", Run(s, "o:Name(1), o:Name('x')"));
+			}
+		}
+
+		[Test]
+		public void InteropModes_OperatorDeclaredByBothOperandTypes()
+		{
+			// The generated code did not compile.
+			Check(typeof(TwinA), new[] { typeof(TwinB) },
+				"T.__new() + TwinB.__new()", "A",
+				"T.__new() - TwinB.__new()", "-");
+		}
+
+		[Test]
+		public void InteropModes_AConverterMayGiveATypeThatWidens()
+		{
+			// Reflection widens the int, or char, or base type of the enum; compiled and generated code cast it.
+			CustomConvertersCollection converters = Script.GlobalOptions.CustomConverters;
+
+			try
+			{
+				converters.SetScriptToClrCustomConversion(DataType.Number, typeof(long), v => (int)v.Number + 1);
+				converters.SetScriptToClrCustomConversion(DataType.Number, typeof(double), v => 'b');
+				converters.SetScriptToClrCustomConversion(DataType.Number, typeof(Fruit), v => (byte)v.Number);
+				converters.SetScriptToClrCustomConversion(DataType.Number, typeof(long?), v => (int)v.Number + 2);
+				converters.SetScriptToClrCustomConversion(DataType.Number, typeof(short), v => (short)v.Number);
+
+				Check(typeof(Widened), new[] { typeof(Fruit) },
+					"o:Long(1)", "long 2",
+					"o:Double(1)", "double 98",
+					"o:Enum(5)", "enum Plum",
+					"o:Array({1})", "array 2",
+					"o:Short(1)", "short 1",
+					"(function() o.Field = 1 o.Property = 2 return o.Field, o.Property end)()", "2 3");
+
+				// Reflection itself refuses an int for a long?; it gets a long now.
+				Check(typeof(Widened), new Type[0], "o:Nullable(1)", "nullable 3");
+			}
+			finally
+			{
+				foreach (Type t in new[] { typeof(long), typeof(double), typeof(Fruit), typeof(long?), typeof(short) })
+					converters.SetScriptToClrCustomConversion(DataType.Number, t, null);
 			}
 		}
 
@@ -754,6 +907,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	{
 		public static string Greet(this InteropModesTests.Overloads o) { return "nobody"; }
 		public static string Greet(this InteropModesTests.Overloads o, int n) { return "n" + n; }
+	}
+
+	public static class InteropModesNamedExtensions
+	{
+		public static string Name(this InteropModesTests.Named o, string s) { return "ext"; }
 	}
 
 	public static class InteropModesGenericExtensions

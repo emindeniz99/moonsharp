@@ -3,6 +3,17 @@ import { runSuite } from "./fixtures.js";
 import { WorkerClient } from "./worker-client.js";
 
 const samples: Record<string, { fn: string; args: string; source: string }> = {
+  "a script (Run)": {
+    fn: "",
+    args: "",
+    source: `local words = { "one", "two", "three" }
+
+for i, word in ipairs(words) do
+  print(i, word)
+end
+
+return #words`,
+  },
   "eligibility v1": {
     fn: "eligible",
     args: '[{ "level": 12, "country": "DE", "flags": { "beta": true } }, "offers"]',
@@ -93,14 +104,14 @@ function args(): { json: string } {
   return { json: text === "" ? "[]" : text };   // passed as text, so large integers are not rounded by JSON.parse
 }
 
-// A script typed here that never returns stops after 5 s instead of freezing the page.
-const limits = { timeLimitMs: 5000 };
+// A script typed here that never returns or that fills the memory stops instead of freezing the page.
+const options = () => ({ timeLimitMs: 5000, memoryLimit: 64 * 1024 * 1024, luau: $<HTMLInputElement>("luau").checked });
 
 async function useWorker(): Promise<boolean> {
   if (!$<HTMLInputElement>("use-worker").checked) return false;
   if (!worker) {
     worker = WorkerClient.start();
-    workerContext = await worker.createContext(limits);
+    workerContext = await worker.createContext(options());
   }
   return true;
 }
@@ -115,6 +126,18 @@ async function load() {
 
 $("validate").onclick = async () => {
   show((await useWorker()) ? await worker!.validate(workerContext, moduleId(), source()) : context.validate(moduleId(), source()), "validate");
+};
+
+$("run").onclick = async () => {
+  show((await useWorker()) ? await worker!.run(workerContext, moduleId(), source()) : context.run(moduleId(), source()), "run");
+};
+
+// The syntax is a choice of the context: new ones, without the modules of the old.
+$("luau").onchange = () => {
+  context.dispose();
+  context = runtime.createContext(options());
+  worker?.terminate();
+  worker = null;
 };
 
 $("load").onclick = load;
@@ -166,10 +189,10 @@ async function main() {
 
   const start = performance.now();
   runtime = await createMoonSharp("./_framework");
-  context = runtime.createContext(limits);
+  context = runtime.createContext(options());
   $("engine").textContent = runtime.version;
   // The page is drawn and editable while the runtime downloads; the buttons need it.
-  document.querySelectorAll("button").forEach(button => { button.disabled = false; });
+  document.querySelectorAll<HTMLButtonElement | HTMLInputElement>("[disabled]").forEach(control => { control.disabled = false; });
   status.className = "status ok";
   status.textContent = `Runtime ready in ${(performance.now() - start).toFixed(0)} ms`;
   (window as any).moonsharp = { runtime, runSuite };   // used by the Playwright smoke test

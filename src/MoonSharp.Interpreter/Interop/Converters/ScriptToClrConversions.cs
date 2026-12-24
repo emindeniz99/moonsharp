@@ -22,6 +22,8 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		internal const int WEIGHT_NUMBER_TO_ENUM = 90;
 		internal const int WEIGHT_USERDATA_TO_STRING = 5;
 		internal const int WEIGHT_TABLE_CONVERSION = 90;
+		// Below double, which holds every number: decimal rounds to 15 digits and ends at 7.9e28.
+		internal const int WEIGHT_NUMBER_TO_DECIMAL = 100;
 		internal const int WEIGHT_NUMBER_DOWNCAST = 99;
 		internal const int WEIGHT_FRACTION_TO_INTEGER = 98;
 		// A Lua function as a delegate (upstream #186): below Closure and ScriptFunctionDelegate.
@@ -90,6 +92,48 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		}
 
 		/// <summary>
+		/// What a custom converter gave, as the type it was asked for when the CLR widens it to that: an int for a long,
+		/// a number for an enum. Reflection does so when it calls a method; compiled and generated code casts.
+		/// </summary>
+		static object Widened(object v, Type desiredType)
+		{
+			Type to = Nullable.GetUnderlyingType(desiredType) ?? desiredType;
+
+			if (v.GetType() == to)
+				return v;
+
+			// Storing into an array widens by the same rule. The type code of an enum is that of its base type.
+			Array one;
+
+			switch (Type.GetTypeCode(to))
+			{
+				case TypeCode.Char: one = new char[1]; break;
+				case TypeCode.Int16: one = new short[1]; break;
+				case TypeCode.UInt16: one = new ushort[1]; break;
+				case TypeCode.Int32: one = new int[1]; break;
+				case TypeCode.UInt32: one = new uint[1]; break;
+				case TypeCode.Int64: one = new long[1]; break;
+				case TypeCode.UInt64: one = new ulong[1]; break;
+				case TypeCode.Single: one = new float[1]; break;
+				case TypeCode.Double: one = new double[1]; break;
+				case TypeCode.SByte: one = new sbyte[1]; break;
+				case TypeCode.Byte: one = new byte[1]; break;
+				default: return v;
+			}
+
+			try
+			{
+				one.SetValue(v, 0);
+			}
+			catch (Exception ex) when (ex is ArgumentException || ex is InvalidCastException)
+			{
+				return v; // nothing that widens: the call reports it
+			}
+
+			return Framework.Do.IsEnum(to) ? Enum.ToObject(to, one.GetValue(0)) : one.GetValue(0);
+		}
+
+		/// <summary>
 		/// <see cref="DynValueToObjectOfType"/> for a type already known not to be by-reference.
 		/// </summary>
 		internal static object DynValueToObjectOfNonByRefType(DynValue value, Type desiredType, object defaultValue, bool isOptional)
@@ -98,7 +142,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if (converter != null)
 			{
 				var v = converter(value);
-				if (v != null) return v;
+				if (v != null) return Widened(v, desiredType);
 			}
 
 			if (desiredType == typeof(DynValue))
@@ -164,7 +208,8 @@ namespace MoonSharp.Interpreter.Interop.Converters
 							return d;
 						break;
 					}
-					if (stringSubType != StringConversions.StringSubtype.None)
+					// Not for a char: the first digit of the number's text is no answer.
+					if (stringSubType != StringConversions.StringSubtype.None && stringSubType != StringConversions.StringSubtype.Char)
 						str = NumberFormatting.ToShortestString(value.Number);
 					break;
 				case DataType.String:
@@ -225,47 +270,66 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// </summary>
 		internal static object ArgumentToObject(CallbackArguments args, int index, Type desiredType, object defaultValue, bool isOptional)
 		{
-			LuaValue value = args.ValueAt(index);
+			return ConvertInPlace(args.ValueAt(index), desiredType)
+				?? DynValueToObjectOfNonByRefType(args.RawGet(index, false) ?? DynValue.Void, desiredType, defaultValue, isOptional);
+		}
 
-			if (Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(value.Type, desiredType) == null)
+		/// <summary>
+		/// <see cref="DynValueToObjectOfType"/> of a VM value, with the same fast path as
+		/// <see cref="ArgumentToObject"/>.
+		/// </summary>
+		internal static object LuaValueToObjectOfType(LuaValue value, Type desiredType)
+		{
+			return ConvertInPlace(value, desiredType) ?? DynValueToObjectOfType(value.ToDynValue(), desiredType, null, false);
+		}
+
+		// Null for a value that needs the general conversion. A number or bool gets a box of its own at every call:
+		// C# code that receives it as an object can lock it, compare it by reference or write into it.
+		private static object ConvertInPlace(LuaValue value, Type desiredType)
+		{
+			if (Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(value.Type, desiredType) != null)
+				return null;
+
+			switch (value.Type)
 			{
-				switch (value.Type)
-				{
-					case DataType.Number:
-						if (NumericConversions.IsNumericType(desiredType))
-						{
-							object d = NumericConversions.DoubleToType(desiredType, value.Number);
-							if (d.GetType() == desiredType)
-								return d;
-						}
-						else if (desiredType == typeof(object))
-							return value.Number;
-						break;
-					case DataType.String:
-						if (desiredType == typeof(string) || desiredType == typeof(object))
-							return value.Object;
-						break;
-					case DataType.Table:
-						if (desiredType == typeof(Table) || desiredType == typeof(object))
-							return value.Object;
-						break;
-					case DataType.Function:
-						if (desiredType == typeof(Closure) || desiredType == typeof(object))
-							return value.Object;
-						break;
-					case DataType.UserData:
-						{
-							UserData ud = (UserData)value.Object;
+				case DataType.Boolean:
+					if (desiredType == typeof(bool) || desiredType == typeof(object))
+						return value.Number != 0;
+					break;
+				case DataType.Number:
+					if (NumericConversions.IsNumericType(desiredType))
+					{
+						object d = NumericConversions.DoubleToType(desiredType, value.Number);
+						if (d.GetType() == desiredType)
+							return d;
+					}
+					else if (desiredType == typeof(object))
+						return value.Number;
+					break;
+				case DataType.String:
+					if (desiredType == typeof(string) || desiredType == typeof(object))
+						return value.Object;
+					break;
+				case DataType.Table:
+					if (desiredType == typeof(Table) || desiredType == typeof(object))
+						return value.Object;
+					break;
+				case DataType.Function:
+					if (desiredType == typeof(Closure) || desiredType == typeof(object))
+						return value.Object;
+					break;
+				case DataType.UserData:
+					{
+						UserData ud = (UserData)value.Object;
 
-							if (ud.Object != null && desiredType != typeof(DynValue) && Nullable.GetUnderlyingType(desiredType) == null
-								&& (desiredType == typeof(object) || ud.Descriptor.IsTypeCompatible(desiredType, ud.Object)))
-								return ud.Object;
-						}
-						break;
-				}
+						if (ud.Object != null && desiredType != typeof(DynValue) && Nullable.GetUnderlyingType(desiredType) == null
+							&& (desiredType == typeof(object) || ud.Descriptor.IsTypeCompatible(desiredType, ud.Object)))
+							return ud.Object;
+					}
+					break;
 			}
 
-			return DynValueToObjectOfNonByRefType(args.RawGet(index, false) ?? DynValue.Void, desiredType, defaultValue, isOptional);
+			return null;
 		}
 
 		/// <summary>
@@ -334,7 +398,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 					}
 					if (NumericConversions.IsNumericType(desiredType))
 						return GetNumericTypeWeight(desiredType, value.Number);
-					if (stringSubType != StringConversions.StringSubtype.None)
+					if (stringSubType != StringConversions.StringSubtype.None && stringSubType != StringConversions.StringSubtype.Char)
 						return WEIGHT_NUMBER_TO_STRING;
 					break;
 				case DataType.String:
@@ -398,8 +462,10 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// </summary>
 		private static int GetNumericTypeWeight(Type desiredType, double number)
 		{
-			if (desiredType == typeof(double) || desiredType == typeof(decimal))
+			if (desiredType == typeof(double))
 				return WEIGHT_EXACT_MATCH;
+			else if (desiredType == typeof(decimal))
+				return WEIGHT_NUMBER_TO_DECIMAL;
 			else if (desiredType == typeof(float) || !IsFractional(number))
 				return WEIGHT_NUMBER_DOWNCAST;
 			else

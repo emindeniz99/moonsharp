@@ -50,11 +50,15 @@ final class NativeBridge {
     /** Option bit for {@link #contextCreate}: the int64 and uint64 modules. */
     static final int CONTEXT_INT64 = 1;
 
-    /** Option bit for {@link #contextCreate}: the context runs Lua 5.5 instead of Lua 5.2. */
-    static final int CONTEXT_LUA55 = 2;
+    /** Option bit for {@link #contextCreate}: Luau's syntax. */
+    static final int CONTEXT_LUAU = 2;
 
-    /** Returns a context id, or 0 on failure. options is 0 or a combination of {@link #CONTEXT_INT64} and {@link #CONTEXT_LUA55}; a limit of 0 means none. */
-    static native long contextCreate(int options, long instructionLimit, int timeLimitMs);
+    /** Option bit for {@link #contextCreate}: the context runs Lua 5.5 instead of Lua 5.2. */
+    static final int CONTEXT_LUA55 = 4;
+
+    /** Returns a context id, or 0 on failure. options is 0 or a sum of {@link #CONTEXT_INT64},
+     *  {@link #CONTEXT_LUAU} and {@link #CONTEXT_LUA55}; a limit of 0 means none. */
+    static native long contextCreate(int options, long instructionLimit, int timeLimitMs, long memoryLimit);
 
     static native boolean contextDispose(long context);
 

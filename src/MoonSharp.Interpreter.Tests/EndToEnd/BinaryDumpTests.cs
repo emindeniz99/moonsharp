@@ -49,6 +49,36 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Throws<SyntaxErrorException>(() => s.LoadString("MoonSharp_dump_b64::!!"));
 		}
 
+		// The function of the dump was made after the part that turns a failure into a load error: a wrong value in one
+		// byte raised a NullReferenceException, which no pcall catches.
+		[Test]
+		public void BinDump_AnyWrongByteIsALoadErrorOrLoads()
+		{
+			Script s = new Script();
+			var stream = new MemoryStream();
+			s.Dump(s.LoadString("local a = 1 return a"), stream);
+			byte[] dump = stream.ToArray();
+			int refused = 0;
+
+			for (int p = 0; p < dump.Length; p++)
+			{
+				byte original = dump[p];
+
+				foreach (byte v in new byte[] { 0, 1, 2, 60, 255 })
+				{
+					dump[p] = v;
+
+					try { s.LoadStream(new MemoryStream(dump)); }
+					catch (SyntaxErrorException) { refused++; }
+				}
+
+				dump[p] = original;
+			}
+
+			Assert.Greater(refused, 0);
+			Assert.AreEqual(3, s.DoString("return 1 + 2").Number);
+		}
+
 		private DynValue Script_LoadFunc(string script, string funcname)
 		{
 			Script s1 = new Script();
@@ -562,6 +592,202 @@ return y;
 				Assert.AreEqual(7, s.Call(s.LoadStream(new MemoryStream(bytes))).Number);
 				Assert.AreEqual(7, s.Call(s.LoadFile("f")).Number);
 			}
+		}
+
+		static byte[] DumpOf(string source, bool locations = true)
+		{
+			Script s = new Script();
+			var stream = new MemoryStream();
+			s.Dump(s.LoadString(source), stream, locations);
+			return stream.ToArray();
+		}
+
+		static string LoadError(Script s, byte[] dump, int position, byte value)
+		{
+			byte[] damaged = (byte[])dump.Clone();
+			damaged[position] = value;
+
+			try
+			{
+				s.LoadStream(new MemoryStream(damaged));
+				return "loaded";
+			}
+			catch (SyntaxErrorException ex)
+			{
+				return ex.Message;
+			}
+		}
+
+		// The only position where two dumps of the same length differ.
+		static int Difference(byte[] a, byte[] b)
+		{
+			Assert.AreEqual(a.Length, b.Length);
+			return Enumerable.Range(0, a.Length).Single(i => a[i] != b[i]);
+		}
+
+		// The reader checks everything that the VM later uses without looking: a dump built for the purpose must not
+		// get in with a null or a wrong value there. Each check has its own damage, as another one can hide it.
+		[Test]
+		public void BinDump_EachCheckOfTheReaderRefusesItsDamage()
+		{
+			Script s = new Script();
+
+			// The number of the local that is read, counted from the start of the symbol table.
+			byte[] dump = DumpOf("local a, b = 1, 2 return a", false);
+			int symbol = Difference(dump, DumpOf("local a, b = 1, 2 return b", false));
+			Assert.AreEqual("loaded", LoadError(s, dump, symbol, dump[symbol]));
+
+			foreach (byte index in new byte[] { 40, 100, 0x7D })
+				Assert.AreEqual("bad binary format (" + new IndexOutOfRangeException().Message + ")", LoadError(s, dump, symbol, index), "symbol " + index);
+
+			// A constant: its type, then the number of its string and, the first time, the string.
+			dump = DumpOf("return 'qqq'", false);
+			int text = Enumerable.Range(0, dump.Length - 3).Single(i => dump[i] == 3 && dump[i + 1] == 'q' && dump[i + 2] == 'q' && dump[i + 3] == 'q');
+			Assert.AreEqual((byte)DataType.String, dump[text - 2]);
+
+			foreach (DataType type in new[] { DataType.Function, DataType.ClrFunction, DataType.UserData, DataType.Thread, (DataType)99 })
+				Assert.AreEqual("bad binary format (Unsupported type in chunk dump : " + type + ")", LoadError(s, dump, text - 2, (byte)type));
+
+			Assert.AreEqual("bad binary format (string map failure)", LoadError(s, dump, text - 1, 90));
+
+			// The location of the first instruction follows the last instruction.
+			int locations = dump.Length;
+			dump = DumpOf("return 'qqq'");
+
+			foreach (byte marker in new byte[] { 1, 4, 8, 16 }) // "as the one before" without one, and no known mark
+				Assert.AreEqual("bad binary format (Invalid source location in dump)", LoadError(s, dump, locations, marker), "marker " + marker);
+		}
+
+		// A script that loads damaged dumps in a loop must not fill the memory with the code read before the damage.
+		[Test]
+		public void BinDump_ADamagedDumpLeavesNoCode()
+		{
+			Script s = new Script();
+			byte[] dump = DumpOf("local t = {} " + string.Concat(Enumerable.Repeat("t.x = 1 ", 1000)), false);
+			byte[] cut = dump.Take(dump.Length - 1).ToArray();
+			Assert.Throws<SyntaxErrorException>(() => s.LoadStream(new MemoryStream(cut)));
+			long before = s.MeasureMemory();
+
+			for (int i = 0; i < 20; i++)
+				Assert.Throws<SyntaxErrorException>(() => s.LoadStream(new MemoryStream(cut)));
+
+			Assert.Less(s.MeasureMemory() - before, 20 * 1000);
+		}
+
+		// Bytecode is no slower way to run a script: it gets the fused instructions that its source would.
+		[Test]
+		public void BinDump_RunsAsManyInstructionsAsItsSource()
+		{
+			const string source = "local t = { x = 1 } local s = 0 for i = 1, 20000 do s = s + t.x if s > i then break end t.x = 1 end return s";
+			var counts = new List<long>();
+
+			foreach (bool dumped in new[] { false, true })
+			{
+				Script s = new Script();
+				long last = 0;
+				s.Options.InterruptHandler = n => { last = n; return false; };
+				DynValue chunk = dumped ? s.LoadStream(new MemoryStream(DumpOf(source))) : s.LoadString(source);
+				Assert.AreEqual(20000, s.Call(chunk).Number);
+				counts.Add(last);
+			}
+
+			Assert.Greater(counts[0], 0);
+			Assert.AreEqual(counts[0], counts[1]);
+		}
+
+		// 0x152 dumps have the locations of 0x156.
+		[Test]
+		public void BinDump_LoadsThePreviousFormatWithLocations()
+		{
+			Script s = new Script();
+			var stream = new MemoryStream();
+			s.Dump(s.DoString(DivideSource), stream);
+			byte[] dump = stream.ToArray();
+			dump[9] = 0x52;
+
+			DynValue divide = new Script().LoadStream(new MemoryStream(dump), null, "old.lua");
+			var ex = Assert.Throws<ScriptRuntimeException>(() => divide.Function.Call(1, 0));
+			StringAssert.StartsWith("old.lua:(3,", ex.DecoratedMessage);
+		}
+
+		// A dump is not verified. Code from a damaged one may fail in any way, but the Script must run the next
+		// program: a failed call used to leave the stack count where the damaged code had moved it.
+		[Test]
+		public void BinaryDump_AScriptStaysUsableAfterADamagedChunk()
+		{
+			string[] programs =
+			{
+				"local a = {x = {y = {z = 1}}} a.x.y.z = a.x.y.z + 1 local s = '' for k, v in pairs({10, 20, 30}) do s = s .. k .. '=' .. v end return s .. a.x.y.z",
+				"local function f(...) local a, b = ... return select('#', ...), a, b, ... end local t = {f(1, 2, 3)} return #t, table.concat(t, ','), ('abc'):upper()",
+			};
+
+			int ran = 0, failed = 0;
+
+			foreach (string program in programs)
+			{
+				byte[] dump;
+
+				using (MemoryStream ms = new MemoryStream())
+				{
+					Script compiler = new Script(CoreModules.Preset_Complete);
+					compiler.Dump(compiler.LoadString(program), ms);
+					dump = ms.ToArray();
+				}
+
+				for (int position = 13; position < dump.Length; position++)
+				{
+					foreach (byte change in new byte[] { 0x80, 0x18, 0xD7 })
+					{
+						byte[] damaged = (byte[])dump.Clone();
+						damaged[position] ^= change;
+
+						Script script = new Script(CoreModules.Preset_Complete);
+						script.Options.InterruptHandler = executed => executed > 20000;
+
+						try
+						{
+							script.Call(script.LoadStream(new MemoryStream(damaged)));
+							ran++;
+						}
+						catch (Exception)
+						{
+							failed++;
+						}
+
+						script.Options.InterruptHandler = null;
+
+						Assert.AreEqual(15.0, script.DoString("local t = {} for i = 1, 10 do t[i] = i end return #t + (function(a) return a end)(5)").Number,
+							"after byte " + position + " xor " + change);
+					}
+				}
+			}
+
+			Assert.Greater(ran, 100);
+			Assert.Greater(failed, 100);
+		}
+
+		// A dump stores strings as UTF-8, which cannot hold half of a surrogate pair: "a\u{D800}b" came back as
+		// "a\u{FFFD}b", and two keys that differed only there became one. Such a function is refused instead.
+		[Test]
+		public void BinaryDump_RefusesAStringItCannotStore()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+
+			DynValue r = script.DoString(@"
+				local function lone() return 'a\u{D800}b' end
+				local function keys() return { ['k\u{DC00}'] = 1, ['k\u{DC01}'] = 2 } end
+				local function pair() return '\u{1F44B}' .. '\u{D83D}\u{DC4B}' end
+				local ok1, m1 = pcall(string.dump, lone)
+				local ok2, m2 = pcall(string.dump, keys)
+				return ok1, m1, ok2, m2, load(string.dump(pair))() == pair()");
+
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("unable to dump a string with an unpaired surrogate (U+D800)", r.Tuple[1].String);
+			Assert.AreEqual(false, r.Tuple[2].Boolean);
+			StringAssert.Contains("unpaired surrogate (U+DC0", r.Tuple[3].String);
+			Assert.AreEqual(true, r.Tuple[4].Boolean);
+
+			Assert.Throws<ArgumentException>(() => script.Dump(script.LoadString("return '\\u{DFFF}'"), new MemoryStream()));
 		}
 	}
 }

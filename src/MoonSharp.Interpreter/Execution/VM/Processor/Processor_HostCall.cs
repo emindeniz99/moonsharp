@@ -22,7 +22,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (coroutinesStack.Count > 0 && coroutinesStack[coroutinesStack.Count - 1] != this)
 				return coroutinesStack[coroutinesStack.Count - 1].CallFromHost(function, argCount, a1, a2, a3, a4);
 
-			EnterNative();
+			if (function.OwnerScript != m_Script)
+				throw FunctionOfAnotherScript();
+
 			EnterProcessor();
 
 			int valueStackBase = m_ValueStack.Count;
@@ -67,10 +69,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					// As in Call: drop what a failed call left on the stacks.
 					if (!completed)
 					{
-						CloseUpvalues(valueStackBase);
-						m_ValueStack.CropAtCount(valueStackBase);
-						m_ExecutionStack.CropAtCount(executionStackBase);
-						DropPendingCloses(executionStackBase);
+						DropFailedCall(valueStackBase, executionStackBase);
 					}
 
 					m_CanYield = canYield;
@@ -82,7 +81,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			finally
 			{
 				LeaveProcessor();
-				t_NativeNesting--;
 			}
 		}
 

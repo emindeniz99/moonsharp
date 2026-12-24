@@ -144,7 +144,8 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		// The exponent is an integer.
 		static DynValue frexp(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue[] parts = MathModule.frexp(executionContext, args).Tuple;
+			// Without the context the results come as a tuple, not on the stack of the call.
+			DynValue[] parts = MathModule.frexp(null, args).Tuple;
 			return DynValue.NewTuple(parts[0], DynValue.NewInteger((long)parts[1].Number));
 		}
 

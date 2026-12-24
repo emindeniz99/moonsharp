@@ -1,0 +1,107 @@
+# Running scripts you do not trust
+
+What a script can try against its host, what stops it, and the test that proves it on .NET. All limits are off
+until the host sets them.
+
+## Settings
+
+A .NET or Unity host that uses `Script`:
+
+```csharp
+using System.Diagnostics;
+using MoonSharp.Interpreter;
+
+var script = new Script(CoreModules.Preset_SoftSandbox);   // no files, no processes, no load
+long end = 0;
+script.Options.InterruptHandler = instructions => Stopwatch.GetTimestamp() >= end;   // the time limit
+script.MemoryLimit = 64 * 1024 * 1024;
+script.MakeLibrariesReadOnly();                            // after the host has set its own globals
+
+end = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 10; // 100 ms, before every call
+try { script.DoString(code); }
+catch (ScriptInterruptedException) { Log("out of time"); }
+catch (InterpreterException e) { Log(e.DecoratedMessage); }
+```
+
+When the scripts need `load`, add `CoreModules.LoadMethods` and set `script.Options.BinaryChunks = BinaryChunks.Refused`.
+The same module has `dofile`, `loadfile` and `require`, which read through `script.Options.ScriptLoader`: set a
+loader that knows only your scripts.
+
+`os.execute`, in `CoreModules.OS_System`, which `Preset_Default` has, starts no program on .NET Core and later, in Unity, or on Mono
+under Linux and macOS: it returns nil. On the .NET Framework and on Mono under Windows it runs the command with `cmd.exe`.
+
+The JSON hosts (command line worker, browser, Java) take `timeLimitMs`, `instructionLimit` and `memoryLimit` when they
+create a context ([hosting.md](hosting.md#limits)). They have `load`, refuse dumps in it, and read modules only
+from the host.
+
+## Attacks
+
+"Time" is the time limit, "memory" is `MemoryLimit`. The host sees one of three things:
+
+- **stopped**: `ScriptInterruptedException`, or the error kind `interrupted` from a JSON host. The script sees nothing,
+  because `pcall`, `xpcall` and `coroutine.resume` do not catch it.
+- **error**: a `ScriptRuntimeException`, or the kind `runtime`. The script gets the same message from `pcall`.
+- **syntax error**: a `SyntaxErrorException`, or the kind `syntax`. A script that calls `load` gets nil and the message.
+
+After each of these the same `Script` runs the next call, and other scripts are not affected. Two attacks leave it
+without memory: a script that keeps its table or string in a global (set the global to nil from C#, or make a new
+`Script`), and `load` in a loop (make a new one).
+
+| Attack | What stops it | What script and host see | Test |
+|---|---|---|---|
+| Endless loop | time | stopped | `Hostile_EndlessLoop` |
+| Endless recursion | nothing to set; memory, when the stack does not fit (up to 12 MB) | error "stack overflow" or "not enough memory" | `Hostile_EndlessRecursion` |
+| Endless tail recursion | time; memory, when the stack does not fit | stopped, or error "not enough memory" | `Hostile_EndlessRecursion` |
+| Endless recursion through `gsub`, `table.sort` and other C# functions | nothing to set: 200 levels | error "C stack overflow" | `Hostile_EndlessRecursion` |
+| Table that grows forever | memory | error "not enough memory" | `Hostile_GrowingTable` |
+| String that grows forever, by `..`, `gsub`, `table.concat` or `json.serialize` | memory | error "not enough memory" | `Hostile_GrowingString` |
+| `string.rep` with a huge count | memory | error "not enough memory" | `Hostile_StringRep` |
+| `string.rep` in a loop that keeps nothing | time | stopped | `Hostile_StringRep` |
+| Source nested 100,000 levels deep | nothing to set | syntax error "chunk has too many syntax levels" | `Hostile_DeepNesting` |
+| JSON or tables nested deep, for `json.parse` and `json.serialize` | nothing to set: 200 levels | error "json nesting exceeds 200 levels" | `Hostile_DeepNesting` |
+| Pattern that backtracks for years | time; an instruction limit does not stop it | stopped | `Hostile_PatternBacktracking` |
+| Coroutines without end, kept | memory | error "not enough memory" | `Hostile_CoroutineFlood` |
+| Coroutines without end, dropped | time | stopped | `Hostile_CoroutineFlood` |
+| Coroutine that starts a coroutine, and so on | nothing to set: 200 levels | error "C stack overflow" | `Hostile_CoroutineFlood` |
+| Catching the error of a limit and going on | time | stopped | `Hostile_CatchingTheLimitError` |
+| Replacing `string.format` or the metatable of strings | `MakeLibrariesReadOnly` | error "attempt to modify a read-only table" | `Hostile_OverwritingLibraryFunctions` |
+| Replacing the global `print` | globals of its own for each chunk ([hosting.md](hosting.md#read-only-libraries)) | no error; other chunks keep theirs | `Hostile_OverwritingGlobals` |
+| `load` of a long text, or of a function that never ends | memory | error "not enough memory" | `Hostile_LongLoad` |
+| `load` of short texts in a loop | memory | error "not enough memory", from then on in every call: a `Script` keeps the code of every chunk. Make a new one. | `Hostile_LongLoad` |
+| `load` of a changed dump | `BinaryChunks.Refused` | `load` returns nil | `Hostile_LongLoad` |
+| Metamethod that calls itself | nothing to set: 200 levels | error "C stack overflow" | `Hostile_MetamethodLoops` |
+| Table that is its own `__index` or `__newindex` | nothing to set | error "loop in gettable", "loop in settable" | `Hostile_MetamethodLoops` |
+| Metamethod that never returns | time | stopped | `Hostile_MetamethodLoops` |
+| Files, processes, environment variables | `Preset_SoftSandbox` | the functions are nil | `Hostile_FilesAndProcesses` |
+
+The tests are in
+[HostileScriptTests.cs](../src/MoonSharp.Interpreter.Tests/EndToEnd/HostileScriptTests.cs). For the JSON hosts, the
+corpus has the suites [hostile](../src/Hosting/fixtures/hostile.suite.json), with these attacks in one context, and
+[memory-limit](../src/Hosting/fixtures/memory-limit.suite.json), with the texts that the host makes: long
+output, a result or an error message that is longer as JSON, long function names in a deep stack. The browser and Java
+run the same files.
+
+## What is not protected
+
+- **The memory of the process.** The limit counts what a script holds. Garbage, and the copies that a host makes of a
+  text, come on top. With a limit of 64 MB, single scripts took a worker to 470 MB (.NET 8). Cap the process too
+  ([hosting.md](hosting.md#memory)).
+- **Your own functions.** A C# function that a script can call has no limits. Memory behind userdata does not count. An
+  exception that is not a `ScriptRuntimeException` passes `pcall` and reaches the host as it is.
+- **The size of one long `load`.** Compiling is counted while it runs, so the limits of memory, time and instructions stop
+  it. But it takes far more than its text: 110 to 210 bytes per character at its peak, and it keeps 60 to 120. With 64 MB, texts of
+  0.3 to 0.6 million characters still compile, in 0.3 s, and the managed heap goes to 80 to 140 MB (.NET 8, Linux x64).
+- **Scripts that share a `Script` or a context.** They share its memory: one that fills it leaves nothing for the
+  others. Read-only libraries protect functions, not globals or your own tables inside tables. Use one `Script` for
+  each author.
+- **Library functions in the JSON hosts.** They have no option for read-only libraries, so a script can replace
+  `string.format` for later calls in its context.
+- **What `print` writes in a plain `Script`.** It goes to `Options.DebugPrint`, call by call. The JSON hosts limit it.
+- **Text in errors.** A script chooses its messages, chunk names and function names, and how long they are. An
+  exception can hold 40,000 stack frames. Cut them before you log them.
+- **Load on the machine.** A script may use its whole time limit in every call. Limit how often it is called.
+- **The `debug` module and dumps.** Do not give either to a script that you do not trust.
+- **Small thread stacks under IL2CPP.** 200 levels of C# calls need up to 601 KB on Linux x64
+  ([measured](research/2026-12-23-il2cpp-without-unity.md#native-stack)). On a smaller stack the player ends.
+
+The tests ran on .NET 8. They are part of the suite that Mono, NativeAOT and Unity run.

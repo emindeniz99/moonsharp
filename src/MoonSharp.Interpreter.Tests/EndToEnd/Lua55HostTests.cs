@@ -434,7 +434,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				// A Lua 5.2 script writes what it wrote before (the format number follows the eight bytes
 				// of the mark, as a 0x7F and 16 bits), and each mode loads its own.
 				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x56 : 0x55), 1 }, new byte[] { dump52[8], dump52[9], dump52[10] });
-				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x58 : 0x57), 1 }, new byte[] { dump55[8], dump55[9], dump55[10] });
+				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x5A : 0x59), 1 }, new byte[] { dump55[8], dump55[9], dump55[10] });
 				Assert.AreEqual(2, lua52.Call(lua52.LoadStream(new System.IO.MemoryStream(dump52))).Number);
 				Assert.AreEqual(2, lua55.Call(lua55.LoadStream(new System.IO.MemoryStream(dump55))).Number);
 
@@ -451,6 +451,61 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(r.Tuple[0].Boolean);
 			StringAssert.Contains("compiled for Lua 5.5", r.Tuple[1].String);
 			Assert.AreEqual(2, r.Tuple[2].Number);
+		}
+
+		// The memory limit counts what a Lua 5.5 script makes: integers in a table, and the texts of the
+		// functions that only this version has.
+		[Test]
+		public void Lua55_MemoryLimitCounts()
+		{
+			foreach (string value in new string[] {
+				"i // 1 | 0",
+				"string.pack('i8 c100', i, 'z')",
+				"string.pack('z', ('q'):rep(100) .. i)",
+				"utf8.char(65, 66, i % 1000 + 256) .. ('u'):rep(100)",
+				"table.concat({ ('y'):rep(100), i })",
+				"tostring(i + 0.5) .. ('w'):rep(100)" })
+			{
+				Script script = Lua55();
+				script.MemoryLimit = script.MeasureMemory() + (4 << 20);
+
+				ScriptRuntimeException e = Assert.Throws<ScriptRuntimeException>(
+					() => script.DoString("local t = {} for i = 1, 400000 do t[i] = " + value + " end"), value);
+				StringAssert.Contains("not enough memory", e.Message, value);
+				Assert.AreEqual(2, script.DoString("t = nil return 1 + 1").Integer, value);
+			}
+		}
+
+		// Luau's syntax in a Lua 5.5 script: // and % and their compound forms are those of Lua 5.5 (integers
+		// stay integers, a division by zero is an error), and a dump names both.
+		[Test]
+		public void Lua55_WithLuauSyntax()
+		{
+			Script script = Lua55();
+			script.Options.LuauFeatures = LuauFeatures.All;
+
+			const string code = @"
+				local a: number, b, c, d = 7, 7, 7.5, -7
+				a //= 2  b %= 4  c //= 2  d %= 3
+				local s = 0
+				for _, v in { 1, 2, 3 } do s += v end
+				local ok, message = pcall(function() local z = 1 z //= 0 end)
+				return `{a} {math.type(a)} {b} {c} {d} {s} {math.type(s)} {7 // 2} {ok}`, message";
+
+			DynValue r = script.DoString(code);
+			Assert.AreEqual("3 integer 3 3.0 2 6 integer 3 false", r.Tuple[0].String);
+			StringAssert.Contains("attempt to divide by zero", r.Tuple[1].String);
+
+			foreach (bool locations in new bool[] { true, false })
+			{
+				byte[] dump = DumpOf(script, code, locations);
+				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x5C : 0x5B), 1 }, new byte[] { dump[8], dump[9], dump[10] });
+
+				// A Lua 5.5 script without the option runs it; a Lua 5.2 script refuses it.
+				Script plain = Lua55();
+				Assert.AreEqual(r.Tuple[0].String, plain.Call(plain.LoadStream(new System.IO.MemoryStream(dump))).Tuple[0].String);
+				Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(new System.IO.MemoryStream(dump)));
+			}
 		}
 	}
 }

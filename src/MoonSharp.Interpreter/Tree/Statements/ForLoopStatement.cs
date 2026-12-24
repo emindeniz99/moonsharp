@@ -42,7 +42,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			int constants = (m_Start.IsConstant ? 1 : 0) + (m_End.IsConstant ? 1 : 0) + (m_Step.IsConstant ? 1 : 0);
 			m_EvaluateAsWritten = lcontext.CallCount != callsBefore && constants < 2;
 
-			lcontext.Scope.PushBlock();
+			lcontext.Scope.PushLoopBlock();
 			m_VarName = lcontext.Scope.DefineLocal(nameToken.Text);
 			m_VarName.i_Const = lcontext.Script.Lua55; // Lua 5.5: the control variable is read-only
 			m_RefFor = forToken.GetSourceRef(CheckTokenType(lcontext, TokenType.Do));
@@ -107,6 +107,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			int start = bc.GetJumpPointForNextInstruction();
 
 			m_InnerBlock.Compile(bc);
+			L.SetContinuePoint(bc);
 
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_RefEnd);

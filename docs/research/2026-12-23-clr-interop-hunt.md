@@ -77,3 +77,70 @@ register enums, and the private setter above.
 A registered interface does not show the members of the interfaces it extends: `Count` is missing from a registered
 `IList<int>`. Branch `feat/base-interface-members` shows them. It is not merged, because it also gives scripts members
 that a host may have hidden by registering the interface, `Dispose` for example. The owner decides.
+
+## Second hunt: whole snippets and call sites
+
+Measured on 2026-12-24 on branch `fuzz/interop`, from `a14a943` [C], with
+[Interop](../../src/DevTools/Research/Interop/README.md): sequences of operations on objects of random classes, each
+written in six forms (local, upvalue, table, `pcall`, coroutine, shared call site and others), in every binding mode, in
+three orders and on three threads. The modes and the forms agreed. The bugs came from the parts with an outside answer:
+the overload C# picks, members of every shape C# allows, and extension methods registered in the middle of a run.
+
+| Harm | What happened |
+|---|---|
+| Wrong call or value | A method kept overloads chosen for table and userdata arguments when a host added extension methods or overloads later |
+| | A number went to the overload for `decimal`, not `double`: `Math.Abs(1e300)` failed, `Math.Max(0.1 + 0.2, 0)` lost digits |
+| | Hardwired code ran `F(long)` where the script had called an override of `F(int)` |
+| Build of the application fails | Source generator: operators with `in` parameters. Hardwire: `in` parameters and records |
+| Type cannot be registered | A member that returns a ref struct (`Span<T>`), such as `string` has, under `Preoptimized` |
+| Members differ between the modes | Generated descriptors of closed generic types showed nested types |
+| Wrong error | "cannot access field  of" without the key for `o[1]`; a static call of an instance method changed its message after an extension method was used |
+
+More owner questions, all decided as before by the present rules:
+
+5. **A parameter the script leaves out weighs less than a lossy conversion.** With `F(long)` and
+   `F(double, bool b = false)`, `F(1.5)` calls `F(long)` and loses the fraction. C# calls the other.
+6. **A left out `object` or `DynValue` parameter weighs as much as a given one.** With `F(string)` and
+   `F(object, object)`, `F("x")` calls the second: equal scores, and the alphabet decides (question 2).
+7. **The value of a number does not count.** With `F(int)` and `F(long)`, `F(3e9)` picks `F(int)` and fails.
+8. **`<` on objects of a proxied type** (`RegisterProxyType`) whose proxy is `IComparable` fails with "unexpected case".
+   `==` compares the targets; a proxy's `CompareTo` would get the other target, not its proxy.
+9. **The flags functions of enums take any number.** `E.__flagsOr(-1, 0)` and `E.__flagsAnd(E.A, 1e300)` cast it without a
+   check, and C# does not define the result of such a cast outside the range, so platforms can differ. Parameters of the
+   enum type reject such numbers.
+10. **A delegate given to a script has the optional and `params` parameters of its method**, not those of the delegate
+    type. A lambda has none.
+
+Left as they are: Hardwire does not compile types with `[Obsolete("...", true)]` members. An extension method that no script
+has used yet is "cannot access field" in an assignment, and "cannot be assigned to" afterwards. Mono's reflection does not
+give back a nullable `ref` or `out` argument of a constructor; generated code does.
+
+## Third hunt: calls without boxes
+
+Measured on 2026-12-24 on the batch with the compiled calls and the shared indexer arguments [C]
+(ROADMAP, "Done"): the same tool with `Calls.cs` and `calls.py`, against the tree before those changes (`8d448b7`)
+as a second answer, and every public type of the base class library registered in each mode, with its values
+compared.
+
+Indexers, conversions and operators that run scripts which use them again gave the same results as before, four levels
+deep, with errors and coroutines at each level. So did objects that keep or change their arguments, arrays, custom
+converters, operators on two types, and exceptions from members. What was found is next to the calls:
+
+| Harm | What happened |
+|---|---|
+| Wrong call | `o[f()]` passed the first result of `f` to an indexer with several indices, `o[f()] = v` all of them. Results that stay on the value stack had brought it, not the calls |
+| Type cannot be registered | Under `Preoptimized`: types with a pointer property, a nested ref struct with a constructor and, on Mono, `string` and `Console` (`__arglist`) |
+| Build of the application fails | Source generator: an operator that both operand types declare |
+
+Left as they are, with the owner to decide where it matters:
+
+11. Fixed since: `new StandardUserDataDescriptor(type, mode)` as the first use of MoonSharp threw a `NullReferenceException`
+    when the type has public nested types.
+12. Fixed since: a custom converter that gives another numeric type than the one asked for (an `int` for a `long`) worked
+    under `Reflection`, which widens it, and was an `InvalidCastException` in compiled and generated calls.
+13. **Hardwire writes an operator that both operand types declare**, which C# refuses.
+14. **A member with a function pointer** (`delegate*`) still stops the registration of its type under `Preoptimized`.
+15. **`F()` wins over `F(int)` when a script passes too many arguments.** With both, `o:F(1, 2)` calls `F()` and drops the
+    1 too, because an exact match of no arguments weighs more than a number as `int`. `F(string)` wins over `F()`. Since
+    `double` beats `decimal`, `F(decimal)` loses to `F()` as well. Counting the dropped arguments first would be better,
+    but it changes calls that work today.

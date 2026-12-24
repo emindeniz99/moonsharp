@@ -1,9 +1,14 @@
 package org.moonsharp.hosting;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
+import java.io.BufferedReader;
+import java.io.Writer;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -48,6 +53,37 @@ class WorkerBehaviourTest {
         }
     }
 
+    // Reading a request took time that grew with the square of the nesting: 7 s at 80,000 levels, outside every limit.
+    @Test
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void deeplyNestedArgumentsAreAnsweredAtOnceWithTheirId() throws Exception {
+        Process p = new ProcessBuilder("dotnet", Fixtures.hostDll(), "worker").start();
+        try (Writer in = p.outputWriter(StandardCharsets.UTF_8); BufferedReader out = p.inputReader(StandardCharsets.UTF_8)) {
+            in.write("{\"op\":\"load\",\"module\":\"m\",\"source\":\"return { f = print }\",\"id\":1}\n");
+            in.write("{\"op\":\"invoke\",\"module\":\"m\",\"function\":\"f\",\"args\":" + "[".repeat(1_000_000) + "]".repeat(1_000_000) + ",\"id\":2}\n");
+            in.flush();
+            assertTrue(out.readLine().startsWith("{\"id\":1,\"result\":{\"ok\":true"));
+            String reply = out.readLine();
+            assertTrue(reply.startsWith("{\"id\":2,\"result\":{\"ok\":false,\"error\":{\"kind\":\"input\""), reply);
+        } finally {
+            p.destroyForcibly();
+        }
+    }
+
+    // Every endless recursion was a reply of 2 MB, with the same frame 65,000 times.
+    @Test
+    void theStackOfAnEndlessRecursionIsCut() {
+        try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
+            HostResult r = w.run("c", "t", "local function f(n) return 1 + f(n) end\nlocal function g() return 1 + f(1) end\nreturn g()", null);
+            assertTrue(r.error().message().endsWith("stack overflow"), r.error().message());
+            List<String> stack = r.error().stack();
+            assertEquals(101, stack.size());
+            assertTrue(stack.get(0).startsWith("f "), stack.get(0));
+            assertEquals("...", stack.get(50));
+            assertTrue(stack.get(99).startsWith("g "), stack.get(99));
+        }
+    }
+
     // Java BigInteger arguments travel as exact JSON integers, so the host can reject what a double would round.
     @Test
     void bigIntegerBeyond2pow53IsRejectedNotRounded() {
@@ -59,6 +95,62 @@ class WorkerBehaviourTest {
             HostResult r = w.invoke("c", "m", "echo", new BigInteger("9007199254740993"));
             assertFalse(r.ok());
             assertEquals("input", r.error().kind());
+        }
+    }
+
+    // A misspelled option was ignored: the context had no limit, and nothing said so.
+    @Test
+    void aFieldThatTheWorkerDoesNotKnowIsAnError() throws Exception {
+        Process p = new ProcessBuilder("dotnet", Fixtures.hostDll(), "worker").start();
+        try (Writer in = p.outputWriter(StandardCharsets.UTF_8); BufferedReader out = p.inputReader(StandardCharsets.UTF_8)) {
+            in.write("{\"id\":1,\"op\":\"create\",\"context\":\"c\",\"memorylimit\":1000000}\n");
+            in.write("{\"id\":2,\"op\":\"load\",\"context\":\"c\",\"source\":\"return {}\"}\n");
+            in.write("{\"id\":3,\"op\":\"create\",\"context\":\"c\",\"memoryLimit\":1000000}\n");
+            in.flush();
+            String misspelled = out.readLine();
+            assertTrue(misspelled.contains("'create' has no field 'memorylimit'"), misspelled);
+            String missing = out.readLine();
+            assertTrue(missing.contains("'load' needs the field 'module'"), missing);
+            assertTrue(out.readLine().contains("\"ok\":true"));
+        } finally {
+            p.destroyForcibly();
+        }
+    }
+
+    // The input ends when a JVM is killed. The worker saw that after the call that ran, so an endless script kept a
+    // processor busy until somebody stopped the process by hand.
+    @Test
+    void anEndlessScriptDoesNotOutliveTheInput() throws Exception {
+        Process p = new ProcessBuilder("dotnet", Fixtures.hostDll(), "worker").start();
+        try (BufferedReader out = p.inputReader(StandardCharsets.UTF_8)) {
+            try (Writer in = p.outputWriter(StandardCharsets.UTF_8)) {
+                in.write("{\"id\":1,\"op\":\"run\",\"source\":\"return 1\"}\n");
+                in.write("{\"id\":2,\"op\":\"run\",\"source\":\"while true do end\"}\n");
+            }
+            assertTrue(out.readLine().startsWith("{\"id\":1,\"result\":{\"ok\":true"));
+            assertTrue(p.waitFor(30, TimeUnit.SECONDS), "the worker runs on");
+            assertEquals(1, p.exitValue());
+        } finally {
+            p.destroyForcibly();
+        }
+    }
+
+    @Test
+    void aWrongPathOfTheHostIsNamed() {
+        WorkerException e = assertThrows(WorkerException.class, () -> MoonSharpWorker.startDll("/no/such/moonsharp-host.dll"));
+        assertTrue(e.getMessage().contains("/no/such/moonsharp-host.dll"), e.getMessage());
+    }
+
+    // Luau's syntax is a choice of the context, for validate too; without a context it is Lua 5.2.
+    @Test
+    void luauSyntaxIsAChoiceOfTheContext() {
+        try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
+        String source = "local n = 7 n //= 2 return `{n}`";
+        w.create("luau", ContextOptions.DEFAULT.withLuau(true));
+        assertTrue(w.validate("luau", "l", source).ok());
+        assertEquals("3", w.run("luau", "l", source, null).valueOrThrow().asText());
+        assertEquals("syntax", w.validate("l", source).error().kind());
+        assertEquals("syntax", w.run("plain", "l", source, null).error().kind());
         }
     }
 
@@ -117,6 +209,25 @@ class WorkerBehaviourTest {
                 assertEquals("instruction limit of 100000 exceeded", r.error().message());
                 assertEquals(1, pool.invoke("loop", "ok").valueOrThrow().asInt());
             }
+        }
+    }
+
+    // A script that fills its context stops itself: the other contexts of the process go on, and create gives it a
+    // new one.
+    @Test
+    void aContextOverItsMemoryLimitDoesNotTouchTheOthers() {
+        try (MoonSharpWorker host = MoonSharpWorker.startDll(Fixtures.hostDll())) {
+            ContextOptions options = ContextOptions.DEFAULT.withMemoryLimit(4L << 20).withInstructionLimit(10_000_000);
+            host.create("full", options);
+            host.create("other", options);
+            for (int i = 0; i < 2; i++) {
+                HostResult r = host.run("full", "fill.lua", "held = held or {} while true do held[#held + 1] = {} end", null);
+                assertEquals("runtime", r.error().kind());
+                assertTrue(r.error().message().endsWith("not enough memory"), r.error().message());
+                assertEquals(1000, host.run("other", "small.lua", "local t = {} for i = 1, 1000 do t[i] = {} end return #t", null).valueOrThrow().asInt());
+            }
+            host.create("full", options);
+            assertEquals(2, host.run("full", "after", "return 1 + 1", null).valueOrThrow().asInt());
         }
     }
 

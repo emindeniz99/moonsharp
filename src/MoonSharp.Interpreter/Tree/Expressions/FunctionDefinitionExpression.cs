@@ -48,10 +48,16 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (m_UsesGlobalEnv = usesGlobalEnv)
 				CheckTokenType(lcontext, TokenType.Function);
 
+			TypeAnnotation.SkipGenerics(lcontext, false);
+
 			// here lexer should be at the '(' or at the '|'
 			Token openRound = CheckTokenType(lcontext, isLambda ? TokenType.Lambda : TokenType.Brk_Open_Round);
 
 			List<string> paramnames = BuildParamList(lcontext, pushSelfParam, openRound, isLambda);
+
+			if (!isLambda)
+				TypeAnnotation.SkipAnnotation(lcontext, true);
+
 			// here lexer is at first token of body
 
 			m_Begin = openRound.GetSourceRefUpTo(lcontext.Lexer.Current);
@@ -161,6 +167,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					UnexpectedTokenType(t);
 
 				lcontext.Lexer.Next();
+
+				if (!isLambda) // a '|' ends the parameters of a lambda, not a type
+					TypeAnnotation.SkipAnnotation(lcontext, t.Type == TokenType.VarArgs);
 
 				t = lcontext.Lexer.Current;
 

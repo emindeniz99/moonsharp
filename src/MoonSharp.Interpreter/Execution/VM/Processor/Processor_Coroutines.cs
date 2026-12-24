@@ -123,10 +123,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal LuaValue Coroutine_ResumeValue(DynValue[] args)
 		{
-			EnterNative();
+			// A resume that is refused changes nothing: the coroutine may be the one that runs, or one that
+			// waits for the coroutine it resumed.
+			if (m_State != CoroutineState.NotStarted && m_State != CoroutineState.Suspended && m_State != CoroutineState.ForceSuspended)
+				throw ScriptRuntimeException.CannotResumeNotSuspended(m_State);
+
+			if (m_State == CoroutineState.ForceSuspended && args != null && args.Length > 0)
+				throw new ArgumentException("When resuming a force-suspended coroutine, args must be empty.");
+
 			EnterProcessor();
 			bool completed = false;
-			bool started = false; // a resume that is refused leaves the coroutine as it was
 			m_AutoYields = AutoYieldCounter > 0;
 			m_AutoYieldExecuted = 0;
 
@@ -138,15 +144,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			try
 			{
-				if (m_State != CoroutineState.NotStarted && m_State != CoroutineState.Suspended && m_State != CoroutineState.ForceSuspended)
-					throw ScriptRuntimeException.CannotResumeNotSuspended(m_State);
-
-				if (m_State == CoroutineState.ForceSuspended && args != null && args.Length > 0)
-					throw new ArgumentException("When resuming a force-suspended coroutine, args must be empty.");
-
 				CoroutineState previous = m_State;
 				m_State = CoroutineState.Running;
-				started = true;
 				LuaValue retVal;
 
 				if (previous == CoroutineState.NotStarted && m_ValueStack.Peek().Type == DataType.ClrFunction)
@@ -219,7 +218,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return retVal;
 				}
 			}
-			catch (InterpreterException error) when (started && RememberDeathError(error))
+			catch (InterpreterException error) when (RememberDeathError(error))
 			{
 				throw; // not reached: the filter only keeps the error for coroutine.close
 			}
@@ -227,7 +226,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				// An unhandled exception leaves the coroutine dead. A finally block, not catch and rethrow:
 				// see Processing_Loop.
-				if (!completed && started)
+				if (!completed)
 				{
 					m_State = CoroutineState.Dead;
 					DropPendingCloses(0);
@@ -237,7 +236,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 					m_Debug.AutoYielding--;
 
 				LeaveProcessor();
-				t_NativeNesting--;
 			}
 		}
 

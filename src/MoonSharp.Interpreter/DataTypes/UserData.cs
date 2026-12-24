@@ -113,6 +113,7 @@ namespace MoonSharp.Interpreter
 				{
 					MethodInfo equals = Framework.Do.GetMethod(t, "Equals", new Type[] { typeof(object) });
 					result = equals != null && equals.DeclaringType == typeof(object);
+					UnloadableTypes.Watch(t);
 					s_ReferenceEqualityTypes[t] = result;
 				}
 
@@ -120,10 +121,14 @@ namespace MoonSharp.Interpreter
 			}
 		}
 
+		internal static void ForgetReferenceEquality(Func<Type, bool> unloading)
+		{
+			lock (s_ReferenceEqualityTypes)
+				UnloadableTypes.Forget(s_ReferenceEqualityTypes, unloading);
+		}
+
 		static UserData()
 		{
-			RegistrationPolicy = InteropRegistrationPolicy.Default;
-
 			RegisterType<EventFacade>(InteropAccessMode.NoReflectionAllowed);
 			RegisterType<AnonWrapper>(InteropAccessMode.HideMembers);
 			RegisterType<EnumerableWrapper>(InteropAccessMode.NoReflectionAllowed);

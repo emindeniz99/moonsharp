@@ -1086,5 +1086,132 @@ coroutine true yafter".Replace("\r", ""), res.String);
 				return method != null && method.DeclaringType == declaringType && method.Name == "MethodWithError";
 			}), "Exception should retain the original C# throwing method");
 		}
+
+		[Test]
+		public void PCall_CatchesATailCallOfAValueThatIsNoFunction()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			Script owner = new Script(CoreModules.Preset_Complete);
+			DynValue foreign = owner.DoString("return function() return 'ran in the owner' end");
+
+			// "Call what the script gave me", written as a tail call, and a metamethod of the host's own.
+			script.Globals["tailto"] = DynValue.NewCallback((ctx, args) => DynValue.NewTailCallReq(args[0]));
+			script.Globals["tailforeign"] = DynValue.NewCallback((ctx, args) => DynValue.NewTailCallReq(foreign));
+			script.Globals["describe"] = DynValue.NewCallback((ctx, args) =>
+				ctx.GetMetamethodTailCall(args[0], "__describe", args[0]) ?? DynValue.NewString("plain"));
+
+			DynValue r = script.DoString("return pcall(tailto, nil)");
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("attempt to call a nil value", r.Tuple[1].String);
+
+			r = script.DoString("return xpcall(tailto, function(m) return 'H:' .. tostring(m) end, 'str')");
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.StartsWith("H:", r.Tuple[1].String);
+			StringAssert.Contains("attempt to call a string value", r.Tuple[1].String);
+
+			r = script.DoString("return pcall(pcall, tailto, nil)");
+			Assert.AreEqual(true, r.Tuple[0].Boolean);
+			Assert.AreEqual(false, r.Tuple[1].Boolean);
+
+			r = script.DoString("return pcall(describe, setmetatable({}, { __describe = 5 }))");
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("attempt to call a number value", r.Tuple[1].String);
+
+			r = script.DoString("return pcall(tailforeign)");
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("another script", r.Tuple[1].String);
+
+			// In a coroutine the error stays in the pcall as well.
+			r = script.DoString("return coroutine.resume(coroutine.create(function() local ok = pcall(tailto, nil) return ok, 'alive' end))");
+			Assert.AreEqual(true, r.Tuple[0].Boolean);
+			Assert.AreEqual(false, r.Tuple[1].Boolean);
+			Assert.AreEqual("alive", r.Tuple[2].String);
+
+			// What worked goes on working.
+			Assert.AreEqual("2", script.DoString("return select(2, pcall(tailto, function() return '2' end))").String);
+			Assert.AreEqual("plain", script.DoString("return select(2, pcall(describe, {}))").String);
+			Assert.AreEqual(7.0, script.DoString("return select(2, pcall(tailto, setmetatable({}, { __call = function() return 7 end })))").Number);
+		}
+
+		[Test]
+		public void Exception_ToStringSaysWhereInTheLuaCode()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.Globals["fail"] = (Action)(() => { throw new ScriptRuntimeException("from C#"); });
+
+			foreach (string code in new[] { "local x = nil\nreturn x.y", "local t = {}\n\nerror('custom')", "error({ code = 1 })", "fail()", "return 1 +" })
+			{
+				InterpreterException ex = null;
+
+				try
+				{
+					script.DoString(code, null, "game");
+				}
+				catch (InterpreterException e)
+				{
+					ex = e;
+				}
+
+				Assert.IsNotNull(ex, code);
+				Assert.IsNotNull(ex.DecoratedMessage, code);
+
+				string text = ex.ToString();
+				StringAssert.StartsWith(ex.GetType().FullName + ": " + ex.DecoratedMessage, text, code);
+
+				// The rest is what every exception prints: the stack trace of the C# side.
+				if (ex.StackTrace != null)
+					StringAssert.Contains(ex.StackTrace, text, code);
+			}
+
+			try
+			{
+				script.DoString("local x = nil\nreturn x.y", null, "game");
+			}
+			catch (ScriptRuntimeException e)
+			{
+				Assert.AreEqual("attempt to index local 'x' (a nil value)", e.Message);
+				StringAssert.Contains("game:(2,", e.ToString());
+			}
+
+			// Not raised by a script: nothing to add.
+			StringAssert.StartsWith("MoonSharp.Interpreter.ScriptRuntimeException: plain", new ScriptRuntimeException("plain").ToString());
+		}
+
+		// The handler runs on top of the frames of the error: with both stacks full it had no room, and the
+		// script got "error in error handling" where a traceback helps most.
+		[Test]
+		public void XPCall_ALuaHandlerRunsForAStackOverflow()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+
+			DynValue r = script.DoString(@"
+				local function handler(m)
+					local function describe(depth) if depth == 0 then return tostring(m) end return describe(depth - 1) .. '' end
+					return 'handled: ' .. describe(5)
+				end
+				local function frames() return 1 + frames() end
+				local function values(...) return 1 + values(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, ...) end
+				local out = {}
+				for round = 1, 3 do   -- the room is there again after each overflow
+					local ok, m = xpcall(frames, handler)
+					out[#out + 1] = tostring(ok) .. ' ' .. (m:find('^handled: .*stack overflow$') and 'handled' or m)
+					ok, m = xpcall(values, handler)
+					out[#out + 1] = tostring(ok) .. ' ' .. (m:find('^handled: .*stack overflow$') and 'handled' or m)
+				end
+				-- a handler that overflows itself is still an error in error handling
+				local function greedy(m) return greedy(m) .. '' end
+				out[#out + 1] = select(2, xpcall(frames, greedy))
+				-- and the limit of a function that is no handler is where it was
+				local depth = 0
+				local function count() depth = depth + 1 return 1 + count() end
+				pcall(count)
+				local first = depth
+				depth = 0
+				pcall(count)
+				out[#out + 1] = tostring(first == depth)
+				return table.concat(out, '; ')");
+
+			Assert.AreEqual("false handled; false handled; false handled; false handled; false handled; false handled; error in error handling; true", r.String);
+		}
 	}
 }

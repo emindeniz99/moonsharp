@@ -2,9 +2,17 @@
 
 `src/MoonSharp.SourceGenerator` is a Roslyn source generator. At compile time
 it writes a userdata descriptor for each C# type you mark, so that Lua calls
-the type's members directly instead of through reflection. It matters most
-where MoonSharp cannot compile its fast paths at run time: IL2CPP, NativeAOT
-and other AOT targets, where every member access otherwise goes through
+the type's members directly instead of through reflection.
+
+**In a Unity player with IL2CPP, generated bindings are about three times
+faster, up to six:** 282 ns instead of 1,616 for a method with two `int`s, 203
+instead of 899 for setting an `int` property
+([measured](research/2026-12-24-clr-calls.md#as-il2cpp-code) on Linux x64, not
+on a phone). Extension methods, C# arrays, delegates and events gain nothing. A development build says once, in the Console, that a type goes
+through reflection.
+
+MoonSharp cannot compile its fast paths at run time on IL2CPP, NativeAOT and
+other AOT targets, so there every member access otherwise goes through
 `MethodBase.Invoke` with an `object[]` of boxed arguments.
 
 Nothing changes for code that does not use it. The interpreter gains one
@@ -21,7 +29,7 @@ Release DLL grows in 512-byte steps: 0 bytes at `fab3ca7` (404,480 both),
    - .NET: `<ProjectReference Include="path/MoonSharp.SourceGenerator.csproj"
      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />`. For a
      `net4x` project add `SetTargetFramework="TargetFramework=netstandard2.0"`
-     and `SkipGetTargetFrameworkProperties="true"`.
+     and `SkipGetTargetFrameworkProperties="true"`. The NuGet package does not have the generator.
 2. Choose the types. Mark your own with `[MoonSharpUserData]`, and list types
    you do not own at assembly level:
 
@@ -38,7 +46,8 @@ Release DLL grows in 512-byte steps: 0 bytes at `fab3ca7` (404,480 both),
    UserData.RegisterType(MoonSharp.Generated.GeneratedUserData.CreateDescriptor(typeof(Player)));
    ```
 
-   `GeneratedUserData` is internal to each assembly, so call it from code in
+   Without a marked type in the assembly the class does not exist ("the name 'Generated' does not exist in the
+   namespace 'MoonSharp'"). `GeneratedUserData` is internal to each assembly, so call it from code in
    that assembly. There is no module initializer and no
    `[RuntimeInitializeOnLoadMethod]`: following the decision that mobile hosts
    register only the types they choose, registration stays an explicit call.
@@ -82,9 +91,10 @@ case 4: // int Add(int a, int b)
 (`CallbackArguments.TypeAt` and `NumberAt`) when no custom converter is
 registered for it, and otherwise calls `DynValue.ToObject(typeof(int))` on
 `args.RawGet(i, false) ?? DynValue.Void`, the conversion reflection uses.
-Strings, booleans, tables, Lua functions, userdata and enums are read in place
-the same way. Results and error messages are therefore the same as with
-reflection (the tests below compare them). A number or string result goes
+Strings, booleans, tables, Lua functions, userdata, enums, `object` parameters
+and the elements of a `params` array are read in place the same way. Results and
+error messages are therefore the same as with reflection (the tests below
+compare them). A number or string result goes
 back through `ScriptExecutionContext.Return`, which hands it to the VM
 without a `DynValue`; other results are built without boxing where they are
 primitive and go through `DynValue.FromObject` otherwise. A method call from
@@ -157,7 +167,8 @@ A member C# cannot call from generated code keeps a reflection descriptor,
 and the build reports why (MSUD001): methods returning by reference, ref
 struct parameters, init-only setters, members that are not accessible from
 the generated code (for example `[MoonSharpVisible(true)]` on a private
-member), operators C# cannot write (`op_True`, `op_Increment`, checked operators), events,
+member), operators C# cannot write (`op_True`, `op_Increment`, checked operators, one that both operand types
+declare), events,
 `[Conditional]` methods (C# would leave the call out) and the constructors of a type with
 `required` members. A member marked `[Obsolete("...", true)]` is generated: the descriptor is
 marked obsolete itself, which is where C# allows the call.

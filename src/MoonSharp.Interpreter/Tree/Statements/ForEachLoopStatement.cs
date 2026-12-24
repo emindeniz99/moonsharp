@@ -17,6 +17,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		Statement m_Block;
 		SourceRef m_RefFor, m_RefEnd;
 		bool m_Lua55;
+		bool m_Generalized;
 
 		public ForEachLoopStatement(ScriptLoadingContext lcontext, Token firstNameToken, Token forToken)
 			: base(lcontext)
@@ -31,13 +32,14 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				lcontext.Lexer.Next();
 				Token name = CheckTokenType(lcontext, TokenType.Name);
 				names.Add(name.Text);
+				TypeAnnotation.SkipAnnotation(lcontext);
 			}
 
 			CheckTokenType(lcontext, TokenType.In);
 
 			m_RValues = new ExprListExpression(Expression.ExprList(lcontext), lcontext);
 
-			lcontext.Scope.PushBlock();
+			lcontext.Scope.PushLoopBlock();
 
 			m_Names = names
 				.Select(n => lcontext.Scope.TryDefineLocal(n))
@@ -63,6 +65,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			m_StackFrame = lcontext.Scope.PopBlock();
 
+			m_Generalized = lcontext.Lexer.Has(LuauFeatures.GeneralizedIteration);
 			lcontext.Source.Refs.Add(m_RefFor);
 			lcontext.Source.Refs.Add(m_RefEnd);
 		}
@@ -87,7 +90,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				bc.Emit_ToCloseLoop(m_StackFrame);
 
 			// prepares iterator tuple - stack : iterator-tuple
-			bc.Emit_IterPrep();
+			bc.Emit_IterPrep(m_Generalized);
 
 			// Cleared once; each iteration ends with Emit_Leave (see ForLoopStatement).
 			bc.Emit_Enter(m_StackFrame);
@@ -119,6 +122,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			// executes the stuff - stack : iterator-tuple
 			m_Block.Compile(bc);
+			L.SetContinuePoint(bc);
 
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_RefEnd);

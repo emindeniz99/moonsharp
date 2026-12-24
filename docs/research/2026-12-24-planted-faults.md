@@ -1,0 +1,104 @@
+# Planted faults: do the tests notice when the engine is broken?
+
+Date: 2026-12-24. Branch: `test/planted-faults`, based on `batch/2026-12-24` b6a9fc7a. Standing controls that came
+out of it: [tools/controls](../../tools/controls/README.md).
+
+Marks: [S] ran, [C] read in the code, [U] an estimate or an assumption.
+
+545 faults were planted one at a time in a scratch copy. The suites noticed 405 of them (74%). Of the 140 that
+survived, 78 were holes in the tests, and each now has a test that fails with the fault and passes without it [S].
+58 change nothing that a script or a host can see, and 4 are caught outside the suites that judged. The search also
+found three bugs, which are fixed.
+
+## How
+
+- **Mechanical faults**, 289 made by a script at random places of the files under test, of which 283 compiled: a
+  comparison turned round or moved by one, a constant changed by one, `&&` for `||`, one operand of a condition
+  dropped, a statement removed, a condition negated.
+- **Hand-made faults**, 262: what a programmer could plausibly do to a guard. A count that is not added, a check that is
+  gone, a cache that is not cleared, a boundary off by one. Five of them were controls that should make no
+  difference, and did not.
+- **Judging.** Each fault was compiled into one assembly and put next to the built test programs. The unit suite ran
+  first and stopped at the first failure, then the corpus from source and from bytecode, then for interop files the
+  embedded runner. 40 seconds without a line counted as a hang, and a hang or a crash as noticed. Four runs without a
+  fault passed, so none of the verdicts comes from an unstable test.
+- **Survivors** were read one by one. A fault is a hole when a script or a host can tell the difference and no test did.
+
+| Area | Planted | Noticed | Holes | No difference | Elsewhere |
+|---|---:|---:|---:|---:|---:|
+| Instruction, time and memory limits, nesting | 111 | 92 | 13 | 6 | |
+| Instruction loop, calls, builtins | 59 | 50 | 3 | 6 | |
+| C# interop | 51 | 28 | 17 | 4 | 2 |
+| Tables and field caches | 36 | 24 | 5 | 7 | |
+| Debugger and debug servers | 36 | 24 | 10 | 2 | |
+| JSON hosts | 34 | 22 | 8 | 4 | |
+| Dump format and its reader | 33 | 21 | 7 | 5 | |
+| Fused instructions, constant folding | 38 | 31 | 1 | 6 | |
+| Number and string conversions, int64 | 33 | 23 | 2 | 8 | |
+| Coroutines, pending calls, `pcall` | 22 | 14 | 3 | 5 | |
+| Sandbox | 19 | 16 | 1 | | 2 |
+| Other: `Script`, `load`, JSON module, metamethods, compiler, library, contexts | 73 | 60 | 8 | 5 | |
+| **All** | **545** | **405** | **78** | **58** | **4** |
+
+"Elsewhere": two faults in what Hardwire is told are caught by `HardwireCheck`, which did not judge. Two faults in the
+module presets are caught by `NewScript_GlobalsMatchTheRecordedSnapshot` once everything is compiled again: the
+compiler copies the constants into the test assembly, so swapping one assembly proves nothing about them [S].
+
+## The holes, worst first
+
+| What could break unseen | Test |
+|---|---|
+| **Limits.** The interrupt handler, which carries a host's time and instruction limits, was not told of: the arguments of a call and the results of a `pcall` (50,000 values were one step), the text `%b` goes over (200 million steps, two looks at the clock), a loop limit that is a long string, a loop over removed keys that is not fused, the tokens of one long `load`, the levels a traceback walks, a prepared dynamic expression | `InterruptTests`: `CountsTheValuesACallPassesAndGetsBack`, `CountsTheTextThatABalancedMatchGoesOver`, `CountsTheLengthOfWhatACallGoesOver`, `CountsComparisonsAndNextOverRemovedKeys`, `StopsLongLibraryCalls`, `CountsTheLevelsATracebackPasses` |
+| It got a stale instruction count from library functions | `Interrupt_ALibraryCallReportsTheInstructionsRunSoFar` |
+| **Dump reader.** A symbol out of range as null, a constant of an unknown type as nil, a wrong string number as an empty string, location marks that no writer makes, and code left behind by a damaged dump | `BinDump_EachCheckOfTheReaderRefusesItsDamage`, `BinDump_ADamagedDumpLeavesNoCode` |
+| A dump lost the marks that keep a debugger from stopping inside a statement | `Debugger_ADumpHasThePlacesForBreakpointsOfItsSource` |
+| **Memory limit.** What a type's metatable, a table's metatable or the registry holds, and the tables that `json.parse` is still filling | `MeasureMemory_FindsWhatOneObjectAloneHolds`, `MemoryLimit_Json` |
+| **Isolation.** A key, or a value under a fractional key, of another script; `os.execute` for scripts of the JSON hosts | `Table_EveryKindOfKeyRefusesAValueOfAnotherScript`, corpus `host` |
+| **Quadratic tables**, in steps that no limit counts: one hash for all fractions of an integer, a sparse array counted again for each key | `FractionalKeysCloseToEachOtherAreFoundFast`, `KeysOverASparseArrayDoLinearWork` |
+| **Wrong values.** Closures of a call that a C# exception ended, or of a coroutine that was recycled after one; a C# iterator taken for the one of `ipairs`; two metatables taken for one; more values than a coroutine yielded before; more results than the stack holds; `next` after a cleared key; a chain of `__call` tables | `ClosuresOfACallThatFailedKeepTheirUpvalues`, `Aliasing_RecycledCoroutine...`, `Loops_AnIteratorOfTheHostIsCalled`, `FieldCache_MetatablesWithTheSameHistoryLength...`, `Coroutine_AYieldOfMoreValues...`, `CallPath_AFunctionReturnsMoreValues...`, `NextGoesOnAfter...`, `Metatable_CallThroughAChainOfTables` |
+| **Hosts.** The old version of a module that was loaded again, the printed output of the call before, an error on line 10 without its position, a chunk name without its first letter, arguments that are no array | Corpus `host`, `errors`, `json` |
+| **Interop.** Writes under another spelling, each fuzzy flag, an event hidden on the base type, a table copied into a list although an overload takes it as it is, an overload chosen for 1.5 used for 1, caches of a descriptor that grow with every new name | `Interop_Members_*`, `Interop_Overloads_*`, `Interop_OverloadCache_*` |
+| **Debuggers.** A source the debugger is not told of, breakpoints set at a line and column or replaced, a frame that is not there, threads, watches that fail, commands meant for an earlier stop, a second client whose breakpoints a starting script does not wait for | `DebuggerTests`, `DebugAdapterTests`, `RemoteDebuggerTests` |
+| **JSON module.** The depth limit off by one, keys from 2^53 on | `NativeStack_ModerateNestingStillWorks`, `JsonSerialization_KeysThatAreNoExactIntegersAreLeftOut` |
+
+The corpus gained the `load` operation, `expectOutput` and `expectError.chunk`, in all three runners. It had no way to
+say any of this before.
+
+## Bugs found on the way
+
+1. `"\z"` dropped blanks twice: right after itself, as it should, and again after the next escape, so `"a\z \n  b"` lost
+   the two blanks before `b`. Two faults in the second pass survived because the pass had no use
+   (`src/MoonSharp.Interpreter/Tree/Lexer/LexerUtils.cs`). It is gone.
+2. `string.find` looks at every character of the pattern for special ones, and did not count that: `("b"):find(s)` with
+   a long `s` ran 10,000 such looks between two checks of a time limit.
+3. `UserData.RegisterDelegateType` cleared the table of call signatures, but not the cache behind it, so an overload
+   chosen before the factory came stayed.
+
+## Survivors that are no holes
+
+- **Same result by construction** [C]: values that only have to differ from others or be used alike on both sides (kinds
+  in a call signature, dump markers), boundaries that the code before already excludes, `-1` against `-2` where the sign
+  counts.
+- **Only slower**, or a tolerance: when an array part grows, the order in which cached overloads are tried, a stack two
+  frames deeper, a limit checked at the next multiple of 10,000 instructions. `AutoYielding` that stays on after a forced
+  yield (`Processor_Coroutines.cs`) keeps the VM on its slow path for good; no test measures that.
+- **Dead code** [C], left in place because the instruction loop is measured before it is changed: the case of no results
+  in `GiveResults` (`Processor_InstructionLoop.cs`; its callers pass one or more), the values cleared on the reused yield
+  request (`Processor_Coroutines.cs`; nothing sets them), the second look at the magic in `Undump`
+  (`IsDumpStream` has checked it), the null check in `LuaJson.Write`.
+- **Guards for other platforms**: the upper bound of a conversion to `ulong` throws on .NET anyway; it is there for
+  IL2CPP.
+
+## What this does not say
+
+- A fault that is noticed says that one test looks at the place, not that every way to break it is covered. The mechanical
+  faults are a sample: 289 of some thousands of possible ones [U].
+- Judged on .NET 8, x64 Linux only. Mono, NativeAOT, Unity and the browser ran no faults.
+- Not planted in: the source generator, Hardwire's generator, LuaCATS, the Unity importer, `io` and `os`, the TypeScript
+  and Java code.
+
+## Standing controls
+
+`tools/controls/check.py` plants 17 of these faults, one or two per guard, and fails when the test named in the patch
+does not notice. It took 66 seconds on 4 cores that were busy with the survey, 18 of them for the build [S].
+In CI that is about 2 minutes with the SDK's setup [U]. It is in no workflow.

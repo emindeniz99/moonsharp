@@ -1,5 +1,7 @@
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -25,8 +27,9 @@ namespace MoonSharp.Hosting.Cli
                                                   run fixture suites against known-failures/<host>.json; exit 1 on any difference
   moonsharp-host worker                           serve JSON requests on stdin, one per line (see docs/hosting.md)
   moonsharp-host version
---lua names the version of the language, 5.2 (the default) or 5.5; a compiled chunk runs only in the version
-it was compiled for. A suite names its version in its context.";
+validate, compile and run take --luau, for scripts with Luau's syntax (docs/lua-differences.md), and --lua <version>,
+5.2 (the default) or 5.5; a compiled chunk runs only in the version it was compiled for
+run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> (docs/hosting.md, ""Limits"")";
 
 		// JSON is UTF-8. Console.In and Console.Out have the encoding of the locale or the Windows code page.
 		static readonly Encoding Utf8 = new UTF8Encoding(false);
@@ -55,11 +58,43 @@ it was compiled for. A suite names its version in its context.";
 				return 2;
 			}
 
-			if (args.Length >= 2 && args[1] == "--lua" && (args[0] == "validate" || args[0] == "compile" || args[0] == "run"))
+			if (args[0] == "--help" || args[0] == "-h" || args[0] == "help")
+			{
+				Console.WriteLine(Usage);
+				return 0;
+			}
+
+			bool takesLuau = args[0] == "validate" || args[0] == "compile" || args[0] == "run";
+			bool luau = takesLuau && args.Contains("--luau");
+
+			if (luau)
+				args = args.Where(a => a != "--luau").ToArray();
+
+			var limits = new Dictionary<string, long> { ["--memory-limit"] = 0, ["--time-limit"] = 0, ["--instruction-limit"] = 0 };
+
+			for (int i = 1; args[0] == "run" && i < args.Length; i++)
+			{
+				if (!limits.ContainsKey(args[i]))
+					continue;
+
+				if (i + 1 == args.Length || !int.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out int limit))
+				{
+					Console.Error.WriteLine(args[i] + " needs a whole number, at most " + int.MaxValue);
+					return 2;
+				}
+
+				limits[args[i]] = limit;
+				args = args.Where((a, at) => at != i && at != i + 1).ToArray();
+				i--;
+			}
+
+			int lua = takesLuau ? Array.IndexOf(args, "--lua") : -1;
+
+			if (lua > 0)
 			{
 				try
 				{
-					s_Version = ScriptHost.ParseLuaVersion(args.Length > 2 ? args[2] : "");
+					s_Version = ScriptHost.ParseLuaVersion(lua + 1 < args.Length ? args[lua + 1] : "");
 				}
 				catch (ArgumentException ex)
 				{
@@ -67,17 +102,27 @@ it was compiled for. A suite names its version in its context.";
 					return 2;
 				}
 
-				args = new string[] { args[0] }.Concat(args.Skip(3)).ToArray();
+				args = args.Where((a, at) => at != lua && at != lua + 1).ToArray();
+			}
+
+			// A misspelled option is not the name of a file.
+			string unknown = takesLuau ? args.Skip(1).FirstOrDefault(a => a.StartsWith("--", StringComparison.Ordinal)) : null;
+
+			if (unknown != null)
+			{
+				Console.Error.WriteLine(args[0] + " has no option " + unknown);
+				Console.Error.WriteLine(Usage);
+				return 2;
 			}
 
 			switch (args[0])
 			{
 				case "validate":
-					return Validate(args.Skip(1).ToArray());
+					return Validate(args.Skip(1).ToArray(), luau);
 				case "compile":
-					return Compile(args.Skip(1).ToArray());
+					return Compile(args.Skip(1).ToArray(), luau);
 				case "run":
-					return Run(args.Skip(1).ToArray());
+					return Run(args.Skip(1).ToArray(), luau, limits);
 				case "test":
 					return FixtureRunner.Run(args.Skip(1).ToArray());
 				case "worker":
@@ -91,7 +136,7 @@ it was compiled for. A suite names its version in its context.";
 			}
 		}
 
-		static int Validate(string[] files)
+		static int Validate(string[] files, bool luau)
 		{
 			if (files.Length == 0)
 			{
@@ -103,7 +148,7 @@ it was compiled for. A suite names its version in its context.";
 
 			foreach (string file in files)
 			{
-				JsonNode result = JsonNode.Parse(ScriptHost.Create(false, s_Version).Validate(Path.GetFileName(file), File.ReadAllText(file)));
+				JsonNode result = JsonNode.Parse(ScriptHost.Create(false, luau, s_Version).Validate(Path.GetFileName(file), File.ReadAllText(file)));
 
 				if ((bool)result["ok"])
 				{
@@ -119,7 +164,7 @@ it was compiled for. A suite names its version in its context.";
 			return failures == 0 ? 0 : 1;
 		}
 
-		static int Run(string[] args)
+		static int Run(string[] args, bool luau, Dictionary<string, long> limits)
 		{
 			if (args.Length < 1 || args.Length > 2)
 			{
@@ -128,7 +173,11 @@ it was compiled for. A suite names its version in its context.";
 			}
 
 			string input = args.Length == 2 ? File.ReadAllText(args[1]) : null;
-			string result = ScriptHost.Create(false, s_Version).Run(Path.GetFileName(args[0]), ReadScript(args[0]), input);
+			ScriptHost host = ScriptHost.Create(false, luau, s_Version);
+			host.MemoryLimit = limits["--memory-limit"];
+			host.TimeLimitMs = (int)limits["--time-limit"];
+			host.InstructionLimit = limits["--instruction-limit"];
+			string result = host.Run(Path.GetFileName(args[0]), ReadScript(args[0]), input);
 
 			using (var output = new StreamWriter(Console.OpenStandardOutput(), Utf8))
 				output.WriteLine(result);
@@ -136,7 +185,7 @@ it was compiled for. A suite names its version in its context.";
 			return (bool)JsonNode.Parse(result)["ok"] ? 0 : 1;
 		}
 
-		static int Compile(string[] args)
+		static int Compile(string[] args, bool luau)
 		{
 			if (args.Length != 3 || args[1] != "-o")
 			{
@@ -148,7 +197,7 @@ it was compiled for. A suite names its version in its context.";
 
 			try
 			{
-				dump = Compile(Path.GetFileName(args[0]), File.ReadAllText(args[0]), s_Version);
+				dump = Compile(Path.GetFileName(args[0]), File.ReadAllText(args[0]), luau ? LuauFeatures.All : LuauFeatures.None, s_Version);
 			}
 			catch (SyntaxErrorException ex)
 			{
@@ -165,15 +214,16 @@ it was compiled for. A suite names its version in its context.";
 		/// Compiles a chunk to a binary dump (Script.Dump) that keeps source locations, so runtime errors still
 		/// name the line. Load it with Script.LoadStream or LoadFile, or pass <see cref="DumpText"/> to a host.
 		/// </summary>
-		public static byte[] Compile(string chunkName, string source)
+		public static byte[] Compile(string chunkName, string source, LuauFeatures luau = LuauFeatures.None)
 		{
-			return Compile(chunkName, source, LuaVersion.Lua52);
+			return Compile(chunkName, source, luau, LuaVersion.Lua52);
 		}
 
-		/// <summary><see cref="Compile(string, string)"/> for a version of the language; the chunk loads only in that one.</summary>
-		public static byte[] Compile(string chunkName, string source, LuaVersion languageVersion)
+		/// <summary><see cref="Compile(string, string, LuauFeatures)"/> for a version of the language; the chunk loads only in that one.</summary>
+		public static byte[] Compile(string chunkName, string source, LuauFeatures luau, LuaVersion languageVersion)
 		{
 			var script = new Script(CoreModules.None, languageVersion);
+			script.Options.LuauFeatures = luau;
 			DynValue chunk = script.LoadString(source, null, chunkName);
 
 			using (var stream = new MemoryStream())

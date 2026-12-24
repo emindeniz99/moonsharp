@@ -1,0 +1,19 @@
+{
+  "suite": "host",
+  "description": "What a host keeps between calls of one context, and what it must not: modules that are loaded again, printed output, and the modules a script gets.",
+  "cases": [
+    {"name": "a module is loaded", "op": "load", "chunk": "price", "source": "return { get = function() return 10 end, old = function() return 'old' end }", "expect": {"module": "price", "functions": ["get", "old"]}},
+    {"name": "its function is called", "module": "price", "function": "get", "args": [], "expect": 10},
+    {"name": "its other function is called", "module": "price", "function": "old", "args": [], "expect": "old"},
+    {"name": "another module requires it", "op": "load", "chunk": "order", "source": "local price = require('price') return { total = function(n) return n * price.get() end, now = function(n) return n * require('price').get() end }", "expect": {"module": "order", "functions": ["now", "total"]}},
+    {"name": "a new version of the module is loaded", "op": "load", "chunk": "price", "source": "return { get = function() return 12 end }", "expect": {"module": "price", "functions": ["get"]}},
+    {"name": "calls reach the new version", "module": "price", "function": "get", "args": [], "expect": 12},
+    {"name": "require gives the new version", "module": "order", "function": "now", "args": [2], "expect": 24},
+    {"name": "a module that required the old version keeps it", "module": "order", "function": "total", "args": [2], "expect": 20},
+    {"name": "a function that the new version does not have is gone", "module": "price", "function": "old", "args": [], "expectError": {"kind": "host", "messageContains": "module 'price' has no function 'old'"}},
+    {"name": "printed text comes with the result", "op": "run", "chunk": "print.lua", "source": "print('one', 2) print() return 1", "expect": 1, "expectOutput": "one\t2\n\n"},
+    {"name": "printed text comes with an error", "op": "run", "chunk": "print.lua", "source": "print('before') error('stop')", "expectError": {"kind": "runtime", "messageContains": "stop"}, "expectOutput": "before\n"},
+    {"name": "the next call has its own output", "op": "run", "chunk": "print.lua", "source": "return 1", "expect": 1, "expectOutput": ""},
+    {"name": "scripts reach no files, processes or debug functions", "op": "run", "chunk": "sandbox.lua", "source": "local names = {} for k in pairs(os) do names[#names + 1] = k end table.sort(names) return { io == nil, debug == nil, not pcall(loadfile, 'host.suite.json'), table.concat(names, ',') }", "expect": [true, true, true, "clock,date,difftime,time"]}
+  ]
+}

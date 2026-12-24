@@ -26,6 +26,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			StrConcat = 0x100,
 			Add = 0x200,
 			Sub = 0x400,
+			FloorDiv = 0x800,
 			Mul = 0x1000,
 			Div = 0x2000,
 			Mod = 0x4000,
@@ -58,14 +59,14 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		}
 
 		const Operator POWER = Operator.Power;
-		const Operator MUL_DIV_MOD = Operator.Mul | Operator.Div | Operator.Mod | Operator.IDiv;
+		const Operator MUL_DIV_MOD = Operator.Mul | Operator.Div | Operator.FloorDiv | Operator.Mod | Operator.IDiv;
 		const Operator SHIFTS = Operator.Shl | Operator.Shr;
 		const Operator ADD_SUB = Operator.Add | Operator.Sub;
 		const Operator STRCAT = Operator.StrConcat;
 		const Operator COMPARES = Operator.Less | Operator.Greater | Operator.GreaterOrEqual | Operator.LessOrEqual | Operator.Equal | Operator.NotEqual;
 		const Operator LOGIC_AND = Operator.And;
 		const Operator LOGIC_OR = Operator.Or;
-		const Operator FOLDED = Operator.Add | Operator.Sub | Operator.Mul | Operator.Div;
+		const Operator FOLDED = Operator.Add | Operator.Sub | Operator.Mul | Operator.Div | Operator.FloorDiv;
 
 
 		public static object BeginOperatorChain()
@@ -255,6 +256,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					return Operator.Mul;
 				case TokenType.Op_Div:
 					return Operator.Div;
+				case TokenType.Op_FloorDiv:
+					return Operator.FloorDiv;
 				case TokenType.Op_Mod:
 					return Operator.Mod;
 				case TokenType.Op_Pwr:
@@ -292,9 +295,15 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			m_Exp2 = exp2;
 			m_Operator = op;
 			m_Line = line;
+
+			// Lua joins a chain of '..' in one instruction, which has the line of the last operator.
+			var right = exp2 as BinaryOperatorExpression;
+
+			if (op == Operator.StrConcat && right != null && right.m_Operator == Operator.StrConcat)
+				m_Line = right.m_Line;
 		}
 
-		// The result of + - * / on two number literals is a literal. These round the same on every runtime
+		// The result of + - * / // on two number literals is a literal. These round the same on every runtime
 		// (IEEE 754), so a dump gives the results of the source wherever it runs. Not folded: '^', which the
 		// runtime's math library computes, '%', whose steps a C++ compiler (IL2CPP) may contract, and a nan,
 		// whose sign depends on the processor and shows in string.format.
@@ -339,6 +348,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					return OpCode.Mul;
 				case Operator.Div:
 					return OpCode.Div;
+				case Operator.FloorDiv:
+					return OpCode.FloorDiv;
 				case Operator.Mod:
 					return OpCode.Mod;
 				case Operator.Power:
@@ -360,12 +371,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 		}
 
-
-		// A call or '...', which give all their values unless something cuts them to one.
-		static bool IsMultiValue(Expression e)
-		{
-			return e is FunctionCallExpression || (e is SymbolRefExpression && ((SymbolRefExpression)e).IsVarArgs);
-		}
 
 		// An operator chain such as 1+1+...+1 or a..b..c parses in a loop into a tree as deep as the chain.
 		// Compile and Eval walk such trees with this explicit stack instead of recursing, so a chain of
@@ -405,7 +410,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 						if (p.Node.m_Operator == Operator.Or || p.Node.m_Operator == Operator.And)
 						{
 							// and/or give one value: (f() or x) is the first result of f, as in (f()).
-							if (IsMultiValue(p.Node.m_Exp1))
+							if (p.Node.m_Exp1.IsMultiValue)
 								bc.Emit_Scalar();
 
 							p.Jump = bc.Emit_Jump(p.Node.m_Operator == Operator.Or ? OpCode.JtOrPop : OpCode.JfOrPop, -1);
@@ -427,7 +432,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (jump != null)
 			{
 				// x or f() keeps one result of f too, and nil when f returns none.
-				if (IsMultiValue(m_Exp2))
+				if (m_Exp2.IsMultiValue)
 					bc.Emit_Scalar();
 
 				jump.NumVal = bc.GetJumpPointForNextInstruction();
@@ -548,6 +553,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					return d1 * d2;
 				case Operator.Div:
 					return d1 / d2;
+				case Operator.FloorDiv:
+					return Math.Floor(d1 / d2);
 				case Operator.Mod:
 					return Execution.VM.Processor.Modulo(d1, d2);
 				case Operator.Power:

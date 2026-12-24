@@ -132,7 +132,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue deg(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(executionContext, args, "deg", d => d * 180.0 / Math.PI);
+			return exec1(executionContext, args, "deg", d => d / (Math.PI / 180.0)); // lmathlib.c: x / RADIANS_PER_DEGREE
 		}
 
 		[MoonSharpModuleMethod]
@@ -166,7 +166,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			// C's frexp: zero (with its sign), infinities and nan come back as they are, with exponent 0.
 			if (d == 0 || double.IsInfinity(d) || double.IsNaN(d))
-				return DynValue.NewTuple(DynValue.NewNumber(d), DynValue.NewNumber(0));
+				return executionContext.Results(d, 0);
 
 			// Translate the double into sign, exponent and mantissa.
 			long bits = BitConverter.DoubleToInt64Bits(d);
@@ -215,15 +215,30 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			if( negative ) m = -m;
 
-			return DynValue.NewTuple(DynValue.NewNumber(m), DynValue.NewNumber(e));
+			return executionContext.Results(m, e);
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue ldexp(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			// Lua 5.2 reads the exponent with luaL_checkint: rounded to an int (x86-64 build: half to even,
-			// and an infinity or nan becomes 0).
-			return exec2(executionContext, args, "ldexp", (d1, d2) => d1 * Math.Pow(2, (double.IsInfinity(d2) || double.IsNaN(d2)) ? 0 : Math.Round(d2)));
+			return exec2(executionContext, args, "ldexp", ScaleByPowerOfTwo);
+		}
+
+		// C's ldexp. Lua 5.2 reads the exponent with luaL_checkint, which cuts the fraction.
+		private static double ScaleByPowerOfTwo(double m, double exponent)
+		{
+			if (m == 0)
+				return m;
+
+			// 2^2200 takes every double to infinity or 0. 2^exponent itself can be out of range when the result is not:
+			// steps of 2^1000 after the rest, so that at most one of them rounds a result that is not 0.
+			int e = Math.Max(-2200, Math.Min(2200, Bit32Module.ToInt(exponent)));
+			m *= Math.Pow(2, e % 1000);
+
+			for (e /= 1000; e != 0; e -= Math.Sign(e))
+				m *= Math.Pow(2, 1000 * Math.Sign(e));
+
+			return m;
 		}
 
 		[MoonSharpModuleMethod]
@@ -265,7 +280,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (fp == 0 && (d < 0 || (d == 0 && 1 / d < 0)))
 				fp = -0.0;
 
-			return DynValue.NewTuple(DynValue.NewNumber(ip), DynValue.NewNumber(fp));
+			return executionContext.Results(ip, fp);
 		}
 
 
@@ -278,7 +293,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue rad(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec1(executionContext, args, "rad", d => d * Math.PI / 180.0);
+			return exec1(executionContext, args, "rad", d => d * (Math.PI / 180.0)); // lmathlib.c: x * RADIANS_PER_DEGREE
 		}
 
 		[MoonSharpModuleMethod]

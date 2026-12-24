@@ -10,7 +10,8 @@ public interface MoonSharpHost extends AutoCloseable {
 
     /**
      * Creates the named context, replacing any context of that name. Contexts are also created on first
-     * use, without limits; call this to choose options: the int64 and uint64 modules (docs/int64.md) and
+     * use, without limits; call this to choose options: the int64 and uint64 modules (docs/int64.md),
+     * Luau's syntax (docs/lua-differences.md) and
      * limits that stop a call running too long with error kind {@code interrupted} (docs/hosting.md, "Limits").
      */
     void create(String context, ContextOptions options);
@@ -32,11 +33,14 @@ public interface MoonSharpHost extends AutoCloseable {
 
     HostResult run(String context, String chunk, String source, String inputJson);
 
-    /** Compiles source without running it, as Lua 5.2. */
-    HostResult validate(String chunk, String source);
-
-    /** Compiles source without running it, in the given context and so in its version of the language. */
+    /** Compiles source without running it, as the named context does: in its version of the language, and with Luau's
+     *  syntax if it was created with that. */
     HostResult validate(String context, String chunk, String source);
+
+    /** {@link #validate(String, String, String)} with the default options, in a context of its own. */
+    default HostResult validate(String chunk, String source) {
+        return validate("__validate", chunk, source);
+    }
 
     boolean dispose(String context);
 

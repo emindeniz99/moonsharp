@@ -1,0 +1,15 @@
+Fault: the steps of library loops do not add up, so a time limit cannot stop string.rep or gsub
+Test: unit InterruptTests.Interrupt_StopsLongLibraryCalls
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -878,7 +878,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		{
+ 			DebugContext debug = m_Debug;
+ 
+-			if ((debug.LibraryWork += units) < INTERRUPT_INTERVAL)
++			if ((debug.LibraryWork = units) < INTERRUPT_INTERVAL)
+ 				return;
+ 
+ 			debug.LibraryWork = 0;

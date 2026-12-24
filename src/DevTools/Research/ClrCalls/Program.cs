@@ -1,0 +1,128 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using MoonSharp.Interpreter;
+
+// calls time <calls.lua> <mode> <filter> <repetitions> <scale>   times every case and counts the bytes it allocates
+// calls count <calls.lua> <mode> <filter> <scale>                under callgrind: one dump of counts per case
+// The mode is LazyOptimized, Preoptimized, Reflection or Generated.
+static class Program
+{
+	struct TimeSpec { public long Seconds, Nanoseconds; }
+
+	[DllImport("libc")] static extern int clock_gettime(int clock, out TimeSpec time);
+	[DllImport("cg")] static extern void cg_zero();
+	[DllImport("cg")] static extern void cg_dump(string label);
+
+	static readonly bool s_Mono = Type.GetType("Mono.Runtime") != null;
+
+	// The CPU time of this thread: other programs on the machine disturb it less than the wall clock.
+	static double Now()
+	{
+		TimeSpec t;
+		clock_gettime(3, out t);
+		return t.Seconds + t.Nanoseconds * 1e-9;
+	}
+
+	static void Main(string[] args)
+	{
+		string mode = args[2], filter = args[3];
+
+		if (mode == "Generated")
+			MoonSharp.Generated.GeneratedUserData.RegisterAll();
+		else
+			foreach (Type t in new[] { typeof(Kind), typeof(Vec), typeof(Item), typeof(Obj), typeof(Host), typeof(List<double>), typeof(Dictionary<string, double>) })
+				UserData.RegisterType(t, (InteropAccessMode)Enum.Parse(typeof(InteropAccessMode), mode));
+
+		UserData.RegisterType<double[]>(mode == "Reflection" ? InteropAccessMode.Reflection : InteropAccessMode.LazyOptimized);
+		UserData.RegisterExtensionType(typeof(ObjExtensions), mode == "Reflection" ? InteropAccessMode.Reflection : InteropAccessMode.LazyOptimized);
+
+		Script script = new Script(CoreModules.Preset_Complete);
+		Table g = script.Globals;
+		g["o"] = new Obj();
+		g["item"] = new Item();
+		g["host"] = new Host();
+		g["v"] = new Vec(1, 2, 3);
+		g["w"] = new Vec(4, 5, 6);
+		g["list"] = new List<double> { 1, 2, 3 };
+		g["dict"] = new Dictionary<string, double> { { "a", 1 } };
+		g["array"] = new double[] { 1, 2, 3 };
+		g["Obj"] = typeof(Obj);
+		g["Vec"] = typeof(Vec);
+		g["Kind"] = typeof(Kind);
+		g["add"] = (Func<double, double, double>)((a, b) => a + b);
+		g["say"] = (Action<string>)(s => { });
+		g["native"] = (Func<ScriptExecutionContext, CallbackArguments, DynValue>)((c, a) => DynValue.Nil);
+
+		var cases = new List<KeyValuePair<string, KeyValuePair<double, Closure>>>();
+		g["case"] = (Action<string, double, Closure>)((name, n, f) =>
+		{
+			bool selected = filter == "";
+			foreach (string part in filter.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+				selected |= name.StartsWith(part);
+			if (selected || name == "empty_loop")
+				cases.Add(new KeyValuePair<string, KeyValuePair<double, Closure>>(name, new KeyValuePair<double, Closure>(n, f)));
+		});
+		script.DoString(File.ReadAllText(args[1]));
+
+		if (args[0] == "count")
+		{
+			double scale = double.Parse(args[4]);
+
+			// The first case twice: what the runtime compiles or sets up once is in the first count.
+			cases.Insert(0, new KeyValuePair<string, KeyValuePair<double, Closure>>("start", cases[0].Value));
+
+			foreach (var c in cases)
+			{
+				double n = Math.Max(1, Math.Floor(c.Value.Key * scale));
+				c.Value.Value.Call(Math.Max(1, Math.Floor(n / 4)));
+				c.Value.Value.Call(n);
+				cg_zero();
+				c.Value.Value.Call(n);
+				cg_dump(c.Key + " " + n);
+			}
+
+			return;
+		}
+
+		int repetitions = int.Parse(args[4]);
+		double timeScale = double.Parse(args[5]);
+
+		// 30 calls and a pause bring a method to the next compilation tier of .NET.
+		for (int round = 0; round < (s_Mono ? 1 : 3); round++)
+		{
+			foreach (var c in cases)
+				for (int i = 0; i < 40; i++)
+					c.Value.Value.Call(Math.Max(1, Math.Floor(c.Value.Key * timeScale / 20)));
+
+			Thread.Sleep(s_Mono ? 0 : 200);
+		}
+
+		foreach (var c in cases)
+		{
+			double n = Math.Max(1, Math.Floor(c.Value.Key * timeScale)), best = double.MaxValue;
+
+			for (int i = 0; i < repetitions; i++)
+			{
+				double start = Now();
+				c.Value.Value.Call(n);
+				best = Math.Min(best, Now() - start);
+			}
+
+			Console.WriteLine(c.Key + "\t" + (best * 1e9 / n).ToString("F1") + "\t" + Bytes(c.Value.Value, n).ToString("F1"));
+		}
+	}
+
+	static double Bytes(Closure f, double n)
+	{
+#if NETCOREAPP
+		long before = GC.GetAllocatedBytesForCurrentThread();
+		f.Call(n);
+		return (GC.GetAllocatedBytesForCurrentThread() - before) / n;
+#else
+		return 0;
+#endif
+	}
+}

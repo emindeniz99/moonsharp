@@ -112,6 +112,18 @@ namespace NUnit.Framework
 				Fail(message ?? string.Format("{0} was expected to be less than {1}", arg1, arg2));
 		}
 
+		public static void GreaterOrEqual(double arg1, double arg2, string message = null)
+		{
+			if (!(arg1 >= arg2))
+				Fail(message ?? string.Format("{0} was expected to be at least {1}", arg1, arg2));
+		}
+
+		public static void LessOrEqual(double arg1, double arg2, string message = null)
+		{
+			if (!(arg1 <= arg2))
+				Fail(message ?? string.Format("{0} was expected to be at most {1}", arg1, arg2));
+		}
+
 		public static void Fail(string message = null)
 		{
 			throw new AssertionException("Test failed : " + (message ?? "Assert.Fail"));

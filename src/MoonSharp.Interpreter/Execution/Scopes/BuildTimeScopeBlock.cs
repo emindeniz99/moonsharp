@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using MoonSharp.Interpreter.Tree;
 using MoonSharp.Interpreter.Tree.Statements;
 
 namespace MoonSharp.Interpreter.Execution.Scopes
@@ -12,6 +13,31 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 		internal RuntimeScopeBlock ScopeBlock { get; private set; }
 
 		Dictionary<string, SymbolRef> m_DefinedNames = new Dictionary<string, SymbolRef>();
+
+		// Of the block of a loop: its first 'continue', and the locals that were defined there.
+		internal bool IsLoop;
+		Token m_Continue;
+		HashSet<SymbolRef> m_DefinedAtContinue;
+
+		internal void RegisterContinue(Token token)
+		{
+			if (m_Continue == null)
+			{
+				m_Continue = token;
+				m_DefinedAtContinue = new HashSet<SymbolRef>(m_DefinedNames.Values);
+			}
+		}
+
+		/// <summary>
+		/// Fails when a 'continue' of this loop jumps over the definition of <paramref name="local"/>, which the
+		/// condition after 'until' reads.
+		/// </summary>
+		internal void CheckContinue(SymbolRef local)
+		{
+			if (m_Continue != null && m_DefinedNames.ContainsValue(local) && !m_DefinedAtContinue.Contains(local))
+				throw new SyntaxErrorException(m_Continue,
+					"<continue> at line {0} jumps over the local '{1}' that the condition of the loop uses", m_Continue.FromLine, local.Name);
+		}
 
 
 

@@ -10,6 +10,8 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -42,6 +44,9 @@ public final class MoonSharpWorker implements MoonSharpHost {
 
     /** Starts {@code dotnet <hostDll> worker}. */
     public static MoonSharpWorker startDll(String hostDll) {
+        // dotnet itself starts without it, writes a help text and ends: the first call would fail on that.
+        if (!Files.isRegularFile(Path.of(hostDll)))
+            throw new WorkerException("no MoonSharp host at " + hostDll + ": pass the path of moonsharp-host.dll", null);
         return start(List.of("dotnet", hostDll, "worker"));
     }
 
@@ -50,8 +55,10 @@ public final class MoonSharpWorker implements MoonSharpHost {
     }
 
     public void create(String context, ContextOptions options) {
-        HostResult r = request(op("create", context).put("int64", options.int64()).put("lua", options.lua55() ? "5.5" : "5.2")
-            .put("instructionLimit", options.instructionLimit()).put("timeLimitMs", options.timeLimitMs()));
+        HostResult r = request(op("create", context).put("int64", options.int64()).put("luau", options.luau())
+            .put("lua", options.lua55() ? "5.5" : "5.2")
+            .put("instructionLimit", options.instructionLimit()).put("timeLimitMs", options.timeLimitMs())
+            .put("memoryLimit", options.memoryLimit()));
         if (!r.ok()) throw new WorkerException("MoonSharp worker could not create context " + context + ": " + r.error(), null);
     }
 
@@ -79,10 +86,6 @@ public final class MoonSharpWorker implements MoonSharpHost {
         ObjectNode r = op("run", context).put("chunk", chunk).put("source", source);
         if (inputJson != null) r.put("inputJson", inputJson);
         return request(r);
-    }
-
-    public HostResult validate(String chunk, String source) {
-        return validate("__validate", chunk, source);
     }
 
     public HostResult validate(String context, String chunk, String source) {

@@ -19,16 +19,6 @@ namespace MoonSharp.Interpreter.CoreLib
 		static DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 		const double MinUnixTime = -62135596800.0 + 86400.0, MaxUnixTime = 253402300799.0 - 86400.0;
 
-		private static double? GetUnixTime(DateTime dateTime, DateTime? epoch = null)
-		{
-			double time = (dateTime - (epoch ?? Epoch)).TotalSeconds;
-
-			if (time < 0.0)
-				return null;
-
-			return time;
-		}
-
 		private static DateTime FromUnixTime(double unixtime)
 		{
 			TimeSpan ts = TimeSpan.FromSeconds(unixtime);
@@ -38,7 +28,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue clock(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return executionContext.Result(GetUnixTime(DateTime.UtcNow, Time0) ?? 0.0);
+			return executionContext.Result(Math.Max(0.0, (DateTime.UtcNow - Time0).TotalSeconds));
 		}
 
 		[MoonSharpModuleMethod]
@@ -75,17 +65,62 @@ namespace MoonSharp.Interpreter.CoreLib
 					if (parsed == null)
 						return DynValue.Nil;
 
+					parsed = LocalToUtc(parsed.Value, vt.Table.Get("isdst"));
+
+					if (parsed == null)
+						return DynValue.Nil;
+
 					date = parsed.Value;
 				}
 			}
 
-			double? time = GetUnixTime(date);
+			// Whole seconds, as C's time_t; before 1970 they are negative, as os.date reads them.
+			double seconds = Math.Floor((date - Epoch).TotalSeconds);
 
-			if (!time.HasValue)
-				return DynValue.Nil;
+			// An integer since Lua 5.3.
+			return executionContext.Lua55 ? executionContext.Result((long)seconds) : executionContext.Result(seconds);
+		}
 
-			// Whole seconds, as an integer, since Lua 5.3.
-			return executionContext.Lua55 ? executionContext.Result((long)Math.Floor(time.Value)) : executionContext.Result(time.Value);
+		/// <summary>
+		/// The fields of a date table are local time, as os.date("*t") writes them and as C's mktime reads them.
+		/// In the hour that the clock repeats when daylight saving ends, the isdst field says which of the two
+		/// is meant, so that os.time(os.date("*t", t)) is t; in the hour that the clock skips when it starts,
+		/// the time counts on from the hour before.
+		/// </summary>
+		static DateTime? LocalToUtc(DateTime local, DynValue isdst)
+		{
+			try
+			{
+				TimeZoneInfo zone = TimeZoneInfo.Local;
+				TimeSpan offset;
+
+				if (zone.IsInvalidTime(local))
+				{
+					offset = zone.GetUtcOffset(local.AddDays(-1));
+				}
+				else if (zone.IsAmbiguousTime(local))
+				{
+					TimeSpan[] offsets = zone.GetAmbiguousTimeOffsets(local);
+					TimeSpan standard = offsets[0] < offsets[1] ? offsets[0] : offsets[1];
+					TimeSpan daylight = offsets[0] < offsets[1] ? offsets[1] : offsets[0];
+					offset = isdst.Type == DataType.Boolean && isdst.Boolean ? daylight : standard;
+				}
+				else
+				{
+					offset = zone.GetUtcOffset(local);
+				}
+
+				return DateTime.SpecifyKind(local - offset, DateTimeKind.Utc);
+			}
+			catch (TimeZoneNotFoundException)
+			{
+				// As in os.date: without a time zone the fields are UTC.
+				return DateTime.SpecifyKind(local, DateTimeKind.Utc);
+			}
+			catch (ArgumentException)
+			{
+				return null; // the first or last day DateTime holds
+			}
 		}
 
 		static DateTime? ParseTimeTable(Table t, bool lua55)

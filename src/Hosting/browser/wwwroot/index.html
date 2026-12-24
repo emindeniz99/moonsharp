@@ -25,15 +25,17 @@
         <label>Module id <input id="module" value="main"></label>
         <label>Function <input id="function" value="eligible"></label>
         <label><input type="checkbox" id="use-worker"> Run in a Web Worker</label>
+        <label><input type="checkbox" id="luau" autocomplete="off" disabled> Luau's syntax</label>
       </div>
       <label for="source">Lua source</label>
       <textarea id="source" spellcheck="false"></textarea>
       <label for="args">Arguments (JSON array)</label>
       <textarea id="args" class="short" spellcheck="false"></textarea>
       <div class="row">
+        <button disabled id="run" class="primary">Run</button>
         <button disabled id="validate">Validate</button>
         <button disabled id="load">Load module</button>
-        <button disabled id="invoke" class="primary">Invoke</button>
+        <button disabled id="invoke">Invoke</button>
         <button disabled id="bench">Invoke ×1000</button>
         <button disabled id="fixtures">Run shared fixtures</button>
       </div>
@@ -41,7 +43,7 @@
 
     <section class="results">
       <h2>Result</h2>
-      <pre id="status" class="status">Starting the .NET runtime…</pre>
+      <pre id="status" class="status">Starting the .NET runtime… (a page opened as a file cannot start it: serve the folder over HTTP, docs/hosting.md)</pre>
       <pre id="result"></pre>
       <h2>Output (print)</h2>
       <pre id="output"></pre>

@@ -81,10 +81,34 @@ async function smoke(browser, host) {
 
   const workerOk = viaWorker.r.ok && viaWorker.r.value === true && !viaWorker.big.ok && viaWorker.big.error.kind === "input"
     && !viaWorker.loop.ok && viaWorker.loop.error.kind === "interrupted"
-    && viaWorker.kept.value === "number 9.007199254741e+15" && !viaWorker.refused.ok && viaWorker.refused.error.kind === "input"
+    && viaWorker.kept.value === "number 9007199254740992" && !viaWorker.refused.ok && viaWorker.refused.error.kind === "input"
     && viaWorker.lost.join() === "the MoonSharp worker was terminated,the MoonSharp worker was terminated,the MoonSharp worker failed: its script did not load";
   console.log(`${workerOk ? "pass" : "FAIL"}  ${host} web worker / eligibility, 2^53+1 rejection, instruction limit, bigint, lost worker`);
   if (!workerOk) { failed++; console.log(JSON.stringify(viaWorker)); }
+
+  const misspelled = await page.evaluate(() => {
+    try { window.moonsharp.runtime.createContext({ memorylimit: 1000000 }); return "no error"; } catch (e) { return String(e); }
+  });
+  const misspelledOk = misspelled.startsWith("TypeError: createContext has no option memorylimit");
+  console.log(`${misspelledOk ? "pass" : "FAIL"}  ${host} a misspelled option of createContext is an error`);
+  if (!misspelledOk) { failed++; console.log(misspelled); }
+
+  // The playground itself: Run, and the switch for Luau's syntax, on the page and in the Web Worker.
+  for (const inWorker of [false, true]) {
+    await page.locator("#use-worker").setChecked(inWorker);
+    const seen = [];
+    for (const luau of [false, true]) {
+      await page.locator("#luau").setChecked(luau);
+      await page.locator("#source").fill("local n = 1 n += 1 print('n', n) return n");
+      await page.locator("#status").evaluate(e => { e.textContent = ""; });
+      await page.locator("#run").click();
+      await page.waitForFunction(() => document.getElementById("status").textContent !== "");
+      seen.push(await page.locator("#status").textContent(), await page.locator("#result").textContent(), await page.locator("#output").textContent());
+    }
+    const pageOk = seen[0].startsWith("run: syntax error at main:1") && seen[3].startsWith("run: ok") && seen[4] === "2" && seen[5] === "n\t2\n";
+    console.log(`${pageOk ? "pass" : "FAIL"}  ${host} playground${inWorker ? " in a worker" : ""}: Run, Luau's syntax`);
+    if (!pageOk) { failed++; console.log(JSON.stringify(seen)); }
+  }
 
   // Local time is the browser's zone (UTC+9, no daylight saving time); "!" asks for UTC.
   const clock = await page.evaluate(() => window.moonsharp.runtime.createContext()

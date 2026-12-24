@@ -31,6 +31,8 @@ namespace MoonSharp.Interpreter.Interop
 
 		internal static void Register(Type delegateType, Func<Closure, Delegate> factory)
 		{
+			UserDataRegistries.UnloadableTypes.Watch(delegateType);
+
 			lock (s_Lock)
 			{
 				s_Factories[delegateType] = factory;
@@ -38,6 +40,15 @@ namespace MoonSharp.Interpreter.Interop
 				// Only a type that could not be built before changes how overloads weigh a function.
 				if (s_Errors.Remove(delegateType))
 					Version++;
+			}
+		}
+
+		internal static void Forget(Func<Type, bool> unloading)
+		{
+			lock (s_Lock)
+			{
+				UserDataRegistries.UnloadableTypes.Forget(s_Factories, unloading);
+				UserDataRegistries.UnloadableTypes.Forget(s_Errors, unloading);
 			}
 		}
 
@@ -70,6 +81,7 @@ namespace MoonSharp.Interpreter.Interop
 				if (!s_Factories.TryGetValue(delegateType, out factory))
 				{
 					factory = Build(delegateType, out error);
+					UserDataRegistries.UnloadableTypes.Watch(delegateType);
 					s_Factories[delegateType] = factory;
 
 					if (factory == null)

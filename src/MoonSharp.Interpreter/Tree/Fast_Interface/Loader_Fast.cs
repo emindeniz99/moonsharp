@@ -1,4 +1,5 @@
 ﻿using MoonSharp.Interpreter.Debugging;
+using System;
 using System.Collections.Generic;
 using MoonSharp.Interpreter.Execution;
 using MoonSharp.Interpreter.Execution.VM;
@@ -11,6 +12,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 	{
 		internal static DynamicExprExpression LoadDynamicExpr(Script script, SourceCode source)
 		{
+			long held = script.LoadBytes;
 			ScriptLoadingContext lcontext = CreateLoadingContext(script, source);
 
 			try
@@ -34,6 +36,10 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				ex.Rethrow();
 				throw;
 			}
+			finally
+			{
+				script.LoadBytes = held;
+			}
 		}
 
 		private static ScriptLoadingContext CreateLoadingContext(Script script, SourceCode source)
@@ -42,12 +48,39 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			{
 				Scope = new BuildTimeScope(),
 				Source = source,
-				Lexer = new Lexer(source.SourceID, source.Code, true, script.CompiledNames ?? (script.CompiledNames = new Dictionary<string, string>()), script.MainProcessor) { Lua55 = script.Lua55 }
+				Lexer = new Lexer(source.SourceID, source.Code, true, script.CompiledNames ?? (script.CompiledNames = new Dictionary<string, string>()), script.MainProcessor, script.Options.LuauFeatures) { Lua55 = script.Lua55 }
 			};
+		}
+
+		// Adds the instructions that compile gives, or none when it fails, and returns their address.
+		private static int Emit(Script script, ByteCode bytecode, ScriptLoadingContext lcontext, Func<int> compile)
+		{
+			lcontext.Lexer.CountTokens();
+			int first = bytecode.BeginLoad();
+			bool succeeded = false;
+
+			try
+			{
+				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.Compilation))
+				using (bytecode.EnterSource(null))
+				{
+					int beginIp = compile();
+					script.CountCode();
+					InstructionFusion.Fuse(bytecode, beginIp);
+					succeeded = true;
+					return beginIp;
+				}
+			}
+			finally
+			{
+				bytecode.EndLoad(first, succeeded);
+			}
 		}
 
 		internal static int LoadChunk(Script script, SourceCode source, ByteCode bytecode)
 		{
+			long held = script.LoadBytes;
+			int address = -1;
 			ScriptLoadingContext lcontext = CreateLoadingContext(script, source);
 			try
 			{
@@ -56,23 +89,16 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.AstCreation))
 					stat = new ChunkStatement(lcontext);
 
-				int beginIp = -1;
-
-				//var srcref = new SourceRef(source.SourceID);
-
-				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.Compilation))
-				using (bytecode.EnterSource(null))
+				address = Emit(script, bytecode, lcontext, () =>
 				{
 					bytecode.Emit_Nop(string.Format("Begin chunk {0}", source.Name));
-					beginIp = bytecode.GetJumpPointForLastInstruction();
+					int beginIp = bytecode.GetJumpPointForLastInstruction();
 					stat.Compile(bytecode);
 					bytecode.Emit_Nop(string.Format("End chunk {0}", source.Name));
-					InstructionFusion.Fuse(bytecode, beginIp);
-				}
+					return beginIp;
+				});
 
-				//Debug_DumpByteCode(bytecode, source.SourceID);
-
-				return beginIp;
+				return address;
 			}
 			catch (SyntaxErrorException ex)
 			{
@@ -80,10 +106,19 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				ex.Rethrow();
 				throw;
 			}
+			finally
+			{
+				script.LoadBytes = held;
+
+				if (address < 0)
+					source.DropRefs();
+			}
 		}
 
 		internal static int LoadFunction(Script script, SourceCode source, ByteCode bytecode, bool usesGlobalEnv)
 		{
+			long held = script.LoadBytes;
+			int address = -1;
 			ScriptLoadingContext lcontext = CreateLoadingContext(script, source);
 
 			try
@@ -93,28 +128,28 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.AstCreation))
 					fnx = new FunctionDefinitionExpression(lcontext, usesGlobalEnv);
 
-				int beginIp = -1;
-
-				//var srcref = new SourceRef(source.SourceID);
-
-				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.Compilation))
-				using (bytecode.EnterSource(null))
+				address = Emit(script, bytecode, lcontext, () =>
 				{
 					bytecode.Emit_Nop(string.Format("Begin function {0}", source.Name));
-					beginIp = fnx.CompileBody(bytecode, source.Name);
+					int beginIp = fnx.CompileBody(bytecode, source.Name);
 					bytecode.Emit_Nop(string.Format("End function {0}", source.Name));
-					InstructionFusion.Fuse(bytecode, beginIp);
-				}
+					return beginIp;
+				});
 
-				//Debug_DumpByteCode(bytecode, source.SourceID);
-
-				return beginIp;
+				return address;
 			}
 			catch (SyntaxErrorException ex)
 			{
 				ex.DecorateMessage(script);
 				ex.Rethrow();
 				throw;
+			}
+			finally
+			{
+				script.LoadBytes = held;
+
+				if (address < 0)
+					source.DropRefs();
 			}
 
 		}

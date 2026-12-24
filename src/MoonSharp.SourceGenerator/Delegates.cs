@@ -10,7 +10,7 @@ namespace MoonSharp.SourceGenerator
 	/// GeneratedUserData.RegisterAll. Without them the interpreter builds such delegates by reflection
 	/// (MakeGenericMethod), which an AOT compiler may have no code for. One is written for each delegate
 	/// type listed with [assembly: MoonSharpUserDataTypes] and each delegate type a generated member takes as
-	/// a parameter or as the value it sets.
+	/// a parameter or as the value it sets, and for each event.
 	/// </summary>
 	static class Delegates
 	{
@@ -43,7 +43,7 @@ namespace MoonSharp.SourceGenerator
 			return t.TypeKind != TypeKind.Pointer && t.TypeKind != TypeKind.FunctionPointer && !t.IsRefLikeType;
 		}
 
-		/// <summary>The delegate types generated members take as parameters or set as values, in a stable order.</summary>
+		/// <summary>The delegate types generated members take as parameters or set as values and those of events, in a stable order.</summary>
 		public static IEnumerable<INamedTypeSymbol> UsedBy(IEnumerable<TypePlan> plans)
 		{
 			foreach (TypePlan plan in plans)
@@ -57,6 +57,10 @@ namespace MoonSharp.SourceGenerator
 				foreach (ValuePlan v in plan.Properties.Concat(plan.Fields))
 					if (v.Fallback == null && v.CanWrite && v.SetFallback == null && v.ValueType.TypeKind == TypeKind.Delegate)
 						yield return (INamedTypeSymbol)v.ValueType;
+
+				foreach (EventPlan e in plan.Events)
+					if (e.Fallback == null)
+						yield return (INamedTypeSymbol)e.Symbol.Type;
 			}
 		}
 

@@ -556,6 +556,45 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// What a script and a host read about the version: _VERSION is Lua's own text in a Lua 5.5 script, because
+		// libraries match it; _MOONSHARP.luacompat follows the script; a value without a script writes a float as
+		// the default version does.
+		[Test]
+		public void Lua55_TheVersionAsScriptAndHostReadIt()
+		{
+			Assert.AreEqual("Lua 5.5|5.5|5", new Script(LuaVersion.Lua55).DoString("return _VERSION .. '|' .. _MOONSHARP.luacompat .. '|' .. _VERSION:match('Lua (%d)%.%d')").String);
+			Assert.AreEqual("MoonSharp " + Script.VERSION + "|5.2", new Script(LuaVersion.Lua52).DoString("return _VERSION .. '|' .. _MOONSHARP.luacompat").String);
+			Assert.AreEqual(Script.VERSION, new Script(LuaVersion.Lua55).DoString("return _MOONSHARP.version").String);
+			Assert.AreEqual("5.5", Script.LUA_VERSION);
+			Assert.IsNotNull(new Script(LuaVersion.Lua52).Globals.Get("string").Table);
+			Assert.Throws<ArgumentOutOfRangeException>(() => new Script((LuaVersion)53));
+
+			var ex = Assert.Throws<InvalidOperationException>(() => new Script(LuaVersion.Lua55).Options.LanguageVersion = LuaVersion.Lua52);
+			StringAssert.Contains("new Script(LuaVersion.Lua52)", ex.Message);
+
+			LuaVersion saved = Script.DefaultOptions.LanguageVersion;
+
+			try
+			{
+				DynValue five = DynValue.NewNumber(5.0), whole = DynValue.NewNumber(5), tuple = DynValue.NewTuple(DynValue.NewNumber(1.0), DynValue.NewString("a"));
+
+				Script.DefaultOptions.LanguageVersion = LuaVersion.Lua55;
+				Assert.AreEqual("5.0|5.0|5|5|1.0\ta", five.CastToString() + "|" + five.ToPrintString() + "|" + whole.CastToString() + "|" + whole.ToPrintString() + "|" + tuple.ToPrintString());
+
+				Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
+				Assert.AreEqual("5|5|5|5|1\ta", five.CastToString() + "|" + five.ToPrintString() + "|" + whole.CastToString() + "|" + whole.ToPrintString() + "|" + tuple.ToPrintString());
+
+				// With a script, its version; a Lua 5.2 script prints as ever whatever the default is.
+				Script.DefaultOptions.LanguageVersion = LuaVersion.Lua55;
+				Assert.AreEqual("5", five.CastToString(new Script(LuaVersion.Lua52)));
+				Assert.AreEqual("5 5", new Script(LuaVersion.Lua52).DoString("return tostring(10 / 2) .. ' ' .. (10 / 2)").String);
+			}
+			finally
+			{
+				Script.DefaultOptions.LanguageVersion = saved;
+			}
+		}
+
 		[Test]
 		public void Lua55_DeclarationsAreNoLua52Syntax()
 		{
@@ -878,7 +917,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			foreach (string[] c in new string[][] {
 				new[] { "1.0", "1", "1.0" }, new[] { "10 / 2", "5", "5.0" }, new[] { "-0.0", "-0", "-0.0" },
-				new[] { "1e100", "1E+100", "1e+100" }, new[] { "2^53", "9007199254740992", "9007199254740992.0" }, new[] { "7", "7", "7" },
+				new[] { "1e100", "1e+100", "1e+100" }, new[] { "2^53", "9007199254740992", "9007199254740992.0" }, new[] { "7", "7", "7" },
 				new[] { "0.1", "0.1", "0.1" }, new[] { "'x'", "x", "x" } })
 			{
 				DynValue a = old.DoString("return " + c[0]), b = now.DoString("return " + c[0]);
@@ -999,6 +1038,39 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(r.Tuple[0].String, plain.Call(plain.LoadStream(new System.IO.MemoryStream(dump))).Tuple[0].String);
 				Assert.Throws<SyntaxErrorException>(() => Lua52().LoadStream(new System.IO.MemoryStream(dump)));
 			}
+		}
+
+		[Test]
+		public void Lua55_ACloserIsCalledFromTheLineThatEndsTheScope()
+		{
+			// error(message, 2) blames that line, as in Lua; it had no position.
+			DynValue r = Lua55().DoString(@"
+				local late = { __close = function() error('late', 2) end }
+				local function atReturn()
+					local a <close> = setmetatable({}, late)
+					return 1
+				end
+				local function atEnd()
+					do
+						local a <close> = setmetatable({}, late)
+					end
+				end
+				return select(2, pcall(atReturn)), select(2, pcall(atEnd))", null, "c");
+
+			Assert.IsTrue(r.Tuple[0].String.StartsWith("c:(5,") && r.Tuple[0].String.EndsWith("): late"), r.Tuple[0].String);
+			Assert.IsTrue(r.Tuple[1].String.StartsWith("c:(10,") && r.Tuple[1].String.EndsWith("): late"), r.Tuple[1].String);
+		}
+
+		[Test]
+		public void Lua55_PrintStringsOfSeveralValuesFollowTheVersion()
+		{
+			Script script = Lua55();
+			DynValue several = script.DoString("return 5.0, 5, 'a'");
+			Assert.AreEqual("5.0\t5\ta", several.ToPrintString(script));
+			Assert.AreEqual("5.0\t5\ta", several.ToDebugPrintString(script));
+			Assert.AreEqual("5.0", several.Tuple[0].ToDebugPrintString(script));
+			Assert.AreEqual("\"a\"", several.Tuple[2].ToDebugPrintString(script));
+			Assert.AreEqual("5\t5\ta", several.ToPrintString(Lua52()));
 		}
 	}
 }

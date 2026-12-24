@@ -989,7 +989,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						errorPtr = instructionPtr;
 
 						if (m_PendingCloseCount > 0)
-							ExecClose(i.NumVal);
+							ExecClose(i.NumVal, instructionPtr - 1);
 
 						break;
 					case OpCode.VarArgTbl:
@@ -1629,7 +1629,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (toString == null || toString.IsNil())
 				{
-					string printed = value.ToDynValue().ToPrintString();
+					string printed = value.ToDynValue().ToPrintStringPlain();
 					NewString(printed.Length);
 					m_ValueStack.PushObject(DataType.String, printed);
 					return instructionPtr;
@@ -4138,7 +4138,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						? dispatching.SetUserData(this.GetScript(), ud, constantKey, originalIdx, value, isNameIndex)
 						: ud.Descriptor.SetIndex(this.GetScript(), ud.Object, constantKey ?? originalIdx.ToDynValue(), value.ToDynValue(), isNameIndex)))
 					{
-						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String ?? idx.ToDynValue().ToPrintString()));
+						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String ?? idx.ToDynValue().ToPrintStringPlain()));
 					}
 
 					return instructionPtr;
@@ -4633,7 +4633,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (!found)
 					{
-						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String ?? idx.ToDynValue().ToPrintString()));
+						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String ?? idx.ToDynValue().ToPrintStringPlain()));
 					}
 
 					if (m_Script.MemoryLimit != 0)

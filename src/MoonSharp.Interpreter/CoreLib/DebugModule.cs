@@ -42,7 +42,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					DynValue result = interpreter.Evaluate(s);
 
 					if (result != null && result.Type != DataType.Void)
-						script.Options.DebugPrint(string.Format("{0}", result));
+						script.Options.DebugPrint(script.Lua55 ? result.ToPrintString(script) : result.ToString());
 				}
 				catch (InterpreterException ex) when (!(ex is ScriptInterruptedException))
 				{
@@ -246,7 +246,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			StringBuilder sb = new StringBuilder();
 
 			if (message.IsNotNil())
-				sb.Append(message.CastToString()).Append('\n');
+				sb.Append(message.CastToStringPlain()).Append('\n');
 
 			sb.Append("stack traceback:");
 
@@ -305,7 +305,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 
 			DynValue f = args[arg];
-			string what = args.AsType(arg + 1, "getinfo", DataType.String, true).CastToString() ?? "flnStu";
+			string what = args.AsType(arg + 1, "getinfo", DataType.String, true).CastToStringPlain() ?? "flnStu";
 			CallInfo call = new CallInfo() { Function = f, CurrentLine = -1, NameWhat = "" };
 
 			if (f.Type != DataType.Function && f.Type != DataType.ClrFunction)

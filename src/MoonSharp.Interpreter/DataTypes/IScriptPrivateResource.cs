@@ -68,7 +68,7 @@ namespace MoonSharp.Interpreter
 					if (containingResource.OwnerScript != null)
 						((Table)itemResource).EnterScript(containingResource.OwnerScript);
 					else if (containingResource is Table)
-						((Table)containingResource).MayHoldIntegers();
+						((Table)containingResource).Hold((Table)itemResource);
 				}
 			}
 		}

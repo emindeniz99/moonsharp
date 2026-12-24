@@ -56,7 +56,7 @@ namespace MoonSharp.Interpreter
 					throw new ArgumentOutOfRangeException("value");
 
 				if (VersionFixed && value != m_LanguageVersion)
-					throw new InvalidOperationException("The language version of a script cannot change after the script is created.");
+					throw new InvalidOperationException("A script keeps the version of Lua it was created with. Create it with new Script(LuaVersion.Lua52), or set Script.DefaultOptions.LanguageVersion before the first script is created.");
 
 				m_LanguageVersion = value;
 			}

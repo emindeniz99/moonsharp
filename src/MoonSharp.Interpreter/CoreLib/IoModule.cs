@@ -34,7 +34,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 		private static DynValue __index_callback(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			string name = args[1].CastToString();
+			string name = args[1].CastToStringPlain();
 
 			if (name == "stdin")
 				return GetStandardFile(executionContext.GetScript(), StandardFileType.StdIn);
@@ -203,7 +203,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			if (args[0].Type == DataType.String || args[0].Type == DataType.Number)
 			{
-				string fileName = args[0].CastToString();
+				string fileName = args[0].CastToStringPlain();
 				inp = OpenOrRaise(executionContext, fileName, defaultFiles == StandardFileType.StdIn ? "r" : "w");
 			}
 			else

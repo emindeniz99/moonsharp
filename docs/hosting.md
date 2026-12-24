@@ -262,8 +262,9 @@ A string with an unpaired surrogate (half of a character outside the BMP, as
 System.Text.Json cannot read its `\u` escape, so each transport would deliver
 something different.
 
-**Large integers.** MoonSharp follows Lua 5.2: every number is a double, which
-holds integers exactly only up to 2^53. The host refuses larger integer literals
+**Large integers.** In a Lua 5.2 context every number is a double, which
+holds integers exactly only up to 2^53 (a Lua 5.5 context takes 64-bit integers
+exactly: "Lua 5.5 and Lua 5.2 contexts"). The host refuses larger integer literals
 instead of rounding them. Send 64-bit IDs as strings. The callers help keep the
 text exact: the TypeScript API writes `bigint` values as exact literals, and the
 Java client reads and writes numbers as `BigInteger`/`BigDecimal`. A rejected
@@ -406,6 +407,10 @@ HostResult r = host.invokeJson("rules", "eligibility", "eligible", "[{\"level\":
 | Platforms | any with .NET 10 | Linux x64 only (built and tested); macOS needs a `.dylib` build, Windows a `wchar_t` port of the shim | Linux x64 only; one `.so` per OS and architecture |
 
 The JNI shim links `nethost` statically, so no `libnethost.so` is shipped.
+
+They are built for .NET 10 (LTS, supported until 2028-11-14) and tested on .NET 10 and .NET 11. On a machine that has only .NET 11, set
+`DOTNET_ROLL_FORWARD=Major`. CI runs the unit suite on
+both (`docker-ci`); the corpus and NativeAOT were run on .NET 11.0.1 by hand on 2026-12-24.
 
 The hosts moved from .NET 8 to .NET 10 on 2026-12-24, because .NET 8 gets no security fixes since 2026-11-10. Measured on
 Linux x64 with 8.0.32 and 10.0.13, the two taking turns, twice; the tables below are older and from .NET 8:

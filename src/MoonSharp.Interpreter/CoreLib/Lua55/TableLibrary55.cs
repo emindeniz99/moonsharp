@@ -357,6 +357,8 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				throw new ScriptRuntimeException("too many results to unpack");
 
 			t = t ?? args[0];
+			// Before the array is made, as TableModule.unpack does.
+			executionContext.CheckBuffer(4 * (int)(last - first + 1));
 			DynValue[] values = new DynValue[last - first + 1];
 			executionContext.LibraryWork(values.Length / 4);
 

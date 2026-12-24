@@ -20,9 +20,10 @@ what is different, and http://www.moonsharp.org has the documentation of the ori
 if you move them.
 
 What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. It ran on an
-[Android phone](docs/comparison-xlua-ng.md) in October 2026, and since then as IL2CPP code on Linux: about 2,000 tests pass and 3 to
-6 fail, for reasons that are known, on x64 with [Unity 2021.3, 2022.3 and 6000.0](docs/research/2026-12-24-il2cpp-older-unity.md) and on
-[ARM64](docs/research/2026-12-24-il2cpp-arm64.md) in an emulator.
+[Android phone](docs/comparison-xlua-ng.md) in October 2026. Since then it is built and run as IL2CPP code with Unity 2021.3,
+2022.3 and 6000.0, without the engine, on Linux: 3 to 5 of about 2,000 tests fail on x64, for reasons outside the library
+([why](docs/research/2026-12-24-il2cpp-older-unity.md)), and 6 on ARM64 in an emulator with 6000.0
+([why](docs/research/2026-12-24-il2cpp-arm64.md)).
 
 ## Unity Package (UPM)
 

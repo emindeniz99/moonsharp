@@ -15,7 +15,7 @@ line, before it creates its first script:
 
 `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;`
 
-or per script with `new Script(CoreModules.Preset_Default, LuaVersion.Lua52)`,
+or per script with `new Script(LuaVersion.Lua52)`,
 and `moonsharp --lua 5.2` on the command line. Bytecode from `Script.Dump` loads
 only in the version that compiled it. [lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)
 has the table of what an old script and a C# host see and what to write
@@ -32,6 +32,20 @@ while that was the choice were never in a release and are gone. What a
 host notices first: an integer beyond 2^53 in the JSON of a call is no longer
 an `input` error but arrives exactly, and numbers that a script computed with
 `/` leave as JSON floats (`5.0`).
+
+What C# reads about the version follows it:
+
+- `Script.LUA_VERSION` is `"5.5"`, the default, where it was `"5.2"`. A script's own version is
+  `script.Options.LanguageVersion`, and `_MOONSHARP.luacompat` for the script itself, which was `"5.2"` always.
+- `_VERSION` is `Lua 5.5` in a Lua 5.5 script, where libraries look for it; in a Lua 5.2 script it stays
+  `MoonSharp` and the version.
+- `DynValue.CastToString()` and `ToPrintString()`, which know no script, write a float as the default version
+  does: `5.0` where they wrote `5`. With `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52` they write
+  what they wrote. `CastToString(script)` and `ToPrintString(script)` follow that script.
+- `script.Options.LanguageVersion = ...` on a script that exists throws `InvalidOperationException`, and the
+  text names the two ways above.
+- The number in "script interrupted by the host after N instructions" of a call that is interrupted after an
+  earlier interrupted call counts that call alone; it started with what the first had left over.
 
 ## One descriptor per CLR type resolved through interfaces
 
@@ -4427,8 +4441,7 @@ In a Lua 5.5 script:
 
 - **Overloads.** An integer takes the smallest integral type that holds it, and `double`, `decimal`, `float` and `object`, in this order, only
   where there is none. `F(int)` beside `F(double)` with 9007199254740993 takes `double` and rounds it, as C# does with a `long`; no
-  integer reaches an `object` or `decimal` overload that has a `double` beside it. An overload that takes all arguments comes before one that
-  would drop some. A float takes `double`. When no numeric overload fits (`F(byte)` beside `F(string)` for 300), the
+  integer reaches an `object` or `decimal` overload that has a `double` beside it. A float takes `double`. When no numeric overload fits (`F(byte)` beside `F(string)` for 300), the
   script gets the error about the number, not the overload for its text.
 - **`ulong`** above `long.MaxValue` has no exact number in Lua: it is rounded to a float, as before.
 - **`ExactInt64Interop`** is always false, and `CoreModules.Int64` registers nothing: the language has these integers itself. `json.parse(text,
@@ -4439,17 +4452,42 @@ In a Lua 5.5 script:
   DynValue.NewNumber(count);` prints `5`. `NewNumber(5.0)` makes a float and prints `5.0`. A Lua 5.2 script turns the integer into the
   number it always had where it gets it, so one callback serves both versions.
 - **A table without a script** (`new Table(null)`, a prime table, JSON parsed without a script) keeps integers. When a Lua 5.2 script gets such a table,
-  its integers become floats, with those of the tables in it. Fill a table that you share before you give it away: what C# or a Lua 5.5 script puts
-  into it afterwards is not converted.
-- **`value.ToObject<int>()`** on a value that C# holds knows no script: 2.5 is an error when `Script.DefaultOptions.LanguageVersion` is Lua 5.5, and
-  rounded to 2 as before when it is Lua 5.2. Nothing else follows the default options.
+  its integers become floats, with those of the tables in it. From then on it is a table of Lua 5.2: what C# puts
+  into it becomes a float at once, and C# reads floats back, so an integer beyond 2^53 is rounded. Do not let scripts of both
+  versions write into one table.
+- **`value.ToObject<int>()` and `value.ToObject<string>()`** on a value that C# holds know no script and follow
+  `Script.DefaultOptions.LanguageVersion`: 2.5 is an error for `int` and `1.0` is the text `1.0` when that is Lua 5.5; 2.5 is rounded to 2 and `1.0` is
+  `1` when it is Lua 5.2. **A host whose scripts run Lua 5.2 therefore sets the default options once, not only the argument of the constructor.**
 - **`Table.Serialize` and `SerializeValue`** write a float with the value of an integer as `1.0`, where they wrote `1`. Lua 5.2 reads the same number.
 
 **New for callbacks:** `context.Return(long)`, and `args.TryGetInteger(i, out n)`, which reads an integer without a `DynValue`.
 
+**Dynamic expressions** (`dynamic.eval`, `Script.CreateDynamicExpression`, the watches and conditions of the debuggers) compute
+as a script of that version does. In a Lua 5.5 script `//` and the bitwise operators failed there, `math.maxinteger + 1` was a
+float and `7 % 0` gave `nan`. `DynValue.ToPrintString(script)` writes each value of a tuple that way too, and
+`ToDebugPrintString(script)` is new.
+
+**A `__close` handler** is called from the line that ends the scope: `error("late", 2)` in it names that line, as in Lua.
+
 **Affected:** hosts that turn Lua 5.5 on. Bindings that an older source generator wrote still pass doubles: compile them again. Hosts of Lua 5.2 scripts: `JsonTableConverter.ObjectToJson` writes a
 `long` above 2^53 with all its digits, where it rounded, and a table with two keys that a custom converter makes the same is a
 `ScriptRuntimeException` for `Dictionary<object, object>` too, where it was an `ArgumentException`.
+
+
+## IL2CPP before Unity 6: errors in place of wrong values and exceptions of the runtime
+
+All three are about types without generated bindings, in a player.
+
+**A Lua function as a delegate over value types** (`Action<int>`), Unity 2021.3. **Before:** the script could pass the function, and the
+player threw an `ExecutionEngineException` when the game called the delegate. **After:** passing it is a script error that names the fix,
+as on NativeAOT: list the delegate type in `[assembly: MoonSharpUserDataTypes]`, or register a factory with `UserData.RegisterDelegateType`.
+
+**A nullable enum parameter with a default** (`Fruit? f = Fruit.Plum`), Unity 2021.3 and 2022.3. **Before:** a call that left it out passed
+a random number: libil2cpp reads memory it did not write. **After:** the call is a script error that names the parameter.
+
+**A generic extension method whose constraints the type does not meet** (`where T : struct` on a `List<string>`), every version. **Before:**
+the script saw the method, and the call ended with an `ExecutionEngineException`, `MethodAccessException` or `MissingMethodException`, which
+`pcall` does not catch. **After:** the method does not exist for that type, as on every other platform.
 
 ## A generic `for` keeps three values on the stack; dump format 0x15E
 
@@ -4519,13 +4557,16 @@ the SDK is not needed) and change paths that contain `net8.0`. A machine with bo
 library, which needs no .NET on the machine, and the interpreter itself, which stays `netstandard2.0` and `net45` and is still
 tested on .NET 8.
 
-## IL2CPP before Unity 6: errors in place of wrong values and exceptions of the runtime
+## Numbers with an exponent have a small e
 
-All three are about types without generated bindings, in a player.
+`tostring(1e21)` and `1e21 .. ""` gave `1E+21`, .NET's way. Lua writes `1e+21`, as `string.format` and `json.serialize` did here already.
+Now every text of a number has the small e: `tostring`, `..`, `print`, `table.concat`, a number for a `string` parameter of C#,
+`DynValue.ToString`, `ToPrintString` and `CastToString`, the JSON of the hosting contract. The digits are as before.
 
-**A Lua function as a delegate over value types** (`Action<int>`), Unity 2021.3. **Before:** the script could pass the function, and the
-player threw an `ExecutionEngineException` when the game called the delegate. **After:** passing it is a script error that names the fix,
-as on NativeAOT: list the delegate type in `[assembly: MoonSharpUserDataTypes]`, or register a factory with `UserData.RegisterDelegateType`.
+**Affected:** numbers of 1e17 and more, or below 0.0001, that a script or a host turns into text and compares with stored text.
+`tonumber` and `double.Parse` read both.
+
+
 
 **A nullable enum parameter with a default** (`Fruit? f = Fruit.Plum`), Unity 2021.3 and 2022.3. **Before:** a call that left it out passed
 a random number: libil2cpp reads memory it did not write. **After:** the call is a script error that names the parameter.
@@ -4542,3 +4583,55 @@ its arguments when the first one starts with `#`. `io.type()` without an argumen
 it is, so `pcall(assert, false, t)` gives `t`.
 
 **Affected:** scripts that pass a table or a boolean as the message of `assert`: the assertion still fails, with another text.
+
+## Numbers as `decimal` on .NET 11
+
+.NET 11 changed its conversion from `double` to `decimal`: it is exact, so `(decimal)0.1` is 0.1000000000000000055511151231. MoonSharp keeps
+the 15 digits of the other runtimes: 0.1 in a script is 0.1 in a `decimal` parameter, field or property on every one of them.
+
+**Affected:** nobody who used MoonSharp on .NET 10 or older, on Mono or on IL2CPP. C# code of your own that casts a `double` from a script
+to `decimal` gets .NET 11's digits there.
+
+## Events with numbers, enums and structs
+
+**Before:** an event such as `event Action<int> ScoreChanged` was not registered: `obj.ScoreChanged` was an unknown member, and nothing said
+why. The same for an event whose handler returns a value or has a `ref` parameter.
+
+**After:** `obj.ScoreChanged.add(f)` and `remove(f)` work, for handlers with up to four parameters, with a result too: the last handler's goes
+to the C# code that raises the event. Each Lua function is on the event as a delegate of its own, as with `+=` in C#. Raising it makes no
+garbage, but for a struct or enum that becomes userdata. The rules are those of other events: a function added twice runs twice, `remove`
+takes one and does nothing for a function that is not there, and an error in a handler reaches the C# code that raised the event.
+When a function was added twice with another one between, `remove` takes the last of the two, as in C#; other events take the first.
+
+Where a Lua function cannot be such a handler, `add` is a script error that names the event and the reason: more than four parameters, a `ref`
+or `out` parameter, or, on IL2CPP and NativeAOT, a type without generated bindings whose delegate has no compiled code. For the last,
+list the delegate type in `[assembly: MoonSharpUserDataTypes(typeof(...))]` and call `GeneratedUserData.RegisterAll()`.
+
+With generated bindings, `add` and `remove` of every accessible event are compiled code, and warning MSUD001 is gone for them.
+
+**Affected:** a script that asks whether such an event exists (`obj.ScoreChanged` was an error), and code that calls
+`EventMemberDescriptor.CheckEventIsCompatible` to find such events: it accepts them now. Generated bindings need this version of the
+interpreter; those made by an older generator still work.
+
+## The shell prints values as `print` does and names its version
+
+**Before:** the shell of `moonsharp` had the prompt `>` and wrote the values of `="a", 10 / 2` as `"a", 5`, in both versions of Lua.
+
+**After:** the prompt is `lua 5.5>` or `lua 5.2>`, and the values go through the script's `print`: `a` and `5.0` with a tab between
+them, with `__tostring`. In Lua 5.5 an expression needs no `=` before it, as in the `lua` command since 5.3; `ReplInterpreter` does
+that for every host that sets `HandleClassicExprsSyntax`, and so `debug.debug()`.
+
+**Affected:** programs that read the output of the shell, and hosts with a console built on `ReplInterpreter` whose scripts run
+Lua 5.5.
+
+## An overload that drops arguments comes last
+
+**Before:** the overload whose types fitted best was called, even when it had fewer parameters than the script gave arguments, and the
+rest was lost without a word. `F(string)` beside `F(params object[])` with `("a", "b")` ran `F(string)`; `F(double)` beside
+`F(double, params int[])` with `(1.0, 2, 3)` lost the 2 and the 3.
+
+**After:** an overload that takes all the arguments is called when there is one, in both versions of Lua. `nil` counts as an argument.
+Where every overload is too short, the choice is as before.
+
+**Affected:** calls with more arguments than one overload takes, to a method that has an overload with `params`, or with
+`CallbackArguments`, that takes them all.

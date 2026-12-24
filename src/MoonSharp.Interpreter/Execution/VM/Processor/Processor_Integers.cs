@@ -317,6 +317,34 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// The result of an arithmetic or bitwise operator of Lua 5.5 on two numbers. Returns the text of the error when
+		/// there is none.
+		/// </summary>
+		internal static string NumberOperator55(OpCode op, ref LuaValue l, ref LuaValue r, ref LuaValue result)
+		{
+			if (op < OpCode.BAnd || op > OpCode.Shr)
+				return NumberArithmetic(op, ref l, ref r, ref result) ? null
+					: op == OpCode.IDiv ? "attempt to divide by zero" : "attempt to perform 'n%0'";
+
+			long a, b;
+
+			if (!ToInteger(ref l, out a) || !ToInteger(ref r, out b))
+				return "number has no integer representation";
+
+			switch (op)
+			{
+				case OpCode.BAnd: a &= b; break;
+				case OpCode.BOr: a |= b; break;
+				case OpCode.BXor: a ^= b; break;
+				case OpCode.Shl: a = LuaInteger.ShiftLeft(a, b); break;
+				default: a = LuaInteger.ShiftRight(a, b); break;
+			}
+
+			result.SetInteger(a);
+			return null;
+		}
+
+		/// <summary>
 		/// A binary arithmetic or bitwise operator on the two values on top of the stack where the short path
 		/// of <see cref="ExecArithmetic"/> does not apply: integers, the strings of a Lua 5.5 script and the
 		/// operators that only Lua 5.5 has.
@@ -376,29 +404,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (IsNumber(ln.Type) && IsNumber(rn.Type))
 			{
 				LuaValue result = default(LuaValue);
+				string error = NumberOperator55(op, ref ln, ref rn, ref result);
 
-				if (bitwise)
-				{
-					long a, b;
-
-					if (!ToInteger(ref ln, out a) || !ToInteger(ref rn, out b))
-						return Raise(new ScriptRuntimeException("number has no integer representation"));
-
-					switch (op)
-					{
-						case OpCode.BAnd: a &= b; break;
-						case OpCode.BOr: a |= b; break;
-						case OpCode.BXor: a ^= b; break;
-						case OpCode.Shl: a = LuaInteger.ShiftLeft(a, b); break;
-						default: a = LuaInteger.ShiftRight(a, b); break;
-					}
-
-					result.SetInteger(a);
-				}
-				else if (!NumberArithmetic(op, ref ln, ref rn, ref result))
-				{
-					return Raise(new ScriptRuntimeException(op == OpCode.IDiv ? "attempt to divide by zero" : "attempt to perform 'n%0'"));
-				}
+				if (error != null)
+					return Raise(new ScriptRuntimeException(error));
 
 				items[top - 1].SetNil();
 				items[top - 2].Set(result);

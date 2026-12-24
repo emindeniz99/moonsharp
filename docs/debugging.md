@@ -107,6 +107,9 @@ until then a script that sends it something, such as a log message, waits.
   the line that called the function, and the exception then goes on to the host.
 - Step over, into and out, also across coroutines; pause.
 - Locals, upvalues, globals and table fields, which can be changed while the script is stopped.
+- Lua 5.5: `5` and `5.0` are shown apart, with `integer` or `float` as the type. Watches, conditions and log messages compute
+  as the script does, with `//`, `&`, `|`, `~`, `<<`, `>>` and integers that wrap around. `<const>` and `<close>` variables are
+  among the locals. A breakpoint in a `__close` handler stops, and below it the call stack shows the line that ends the scope.
 
 ## Limits
 

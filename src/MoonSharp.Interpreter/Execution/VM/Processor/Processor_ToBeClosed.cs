@@ -1,4 +1,5 @@
 using System;
+using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -87,9 +88,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// Closes what the running function has waiting from <paramref name="fromKey"/> up, the last declared
 		/// first. An error of a __close leaves the others waiting: the error closes them as it unwinds.
 		/// </summary>
-		private void ExecClose(int fromKey)
+		private void ExecClose(int fromKey, int instructionPtr)
 		{
 			int depth = m_ExecutionStack.Count;
+			SourceRef location = null;
 
 			while (m_PendingCloseCount > 0)
 			{
@@ -98,7 +100,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (top.Depth != depth || top.Key < fromKey)
 					break;
 
-				CallClose(TakePendingClose(), null);
+				// Where the scope ends is the line of the caller, for debuggers, tracebacks and error(message, 2).
+				location = location ?? GetCurrentSourceRef(instructionPtr) ?? s_HostCallLocation;
+				CallClose(new ScriptExecutionContext(this, null, location), TakePendingClose(), null, location);
 			}
 		}
 
@@ -116,7 +120,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			CallClose(new ScriptExecutionContext(this, null, s_HostCallLocation), value, error);
 		}
 
-		private void CallClose(ScriptExecutionContext context, LuaValue value, DynValue error)
+		private void CallClose(ScriptExecutionContext context, LuaValue value, DynValue error, SourceRef location = null)
 		{
 			DynValue v = value.ToDynValue();
 			DynValue handler = GetMetamethod(v, "__close") ?? DynValue.Nil;
@@ -124,7 +128,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (handler.Type != DataType.Function && handler.Type != DataType.ClrFunction && GetMetamethod(handler, "__call") == null)
 				throw new ScriptRuntimeException("attempt to call a {0} value (metamethod 'close')", handler.Type.ToLuaTypeString());
 
-			if (error == null)
+			if (location != null && handler.Type == DataType.Function)
+				Call(handler, new[] { v }, location);
+			else if (error == null)
 				context.Call(handler, v);
 			else
 				context.Call(handler, v, error);

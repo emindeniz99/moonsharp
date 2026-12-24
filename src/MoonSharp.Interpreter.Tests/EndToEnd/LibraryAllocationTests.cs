@@ -415,7 +415,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void Sort_SameOrderAndErrors()
 		{
 			// Lua 5.2.4 gives the same lines but for 1e+300 and 'string.rep'.
-			AssertLog("-2,0,1.5,3,3,1E+300|,B,a10,a9,b|3,2,1|ccc,bb,a|1,2,3|v1,v2,v3|v1,v2,v3|v1|2,2|2,3| one"
+			AssertLog("-2,0,1.5,3,3,1e+300|,B,a10,a9,b|3,2,1|ccc,bb,a|1,2,3|v1,v2,v3|v1,v2,v3|v1|2,2|2,3| one"
 				+ "|false attempt to compare string with number|false attempt to compare two table values|false attempt to compare nil with number"
 				+ "|true nil|false own"
 				+ "|false bad argument #2 to 'sort' (function expected, got number)"

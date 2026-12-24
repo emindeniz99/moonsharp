@@ -276,9 +276,9 @@ namespace MoonSharp.Interpreter.CoreLib
         [MoonSharpModuleMethod]
         public static DynValue reverse(ScriptExecutionContext executionContext, CallbackArguments args)
         {
-            DynValue arg_s = args.AsType(0, "reverse", DataType.String, false);
+            string s = LuaPatterns.CheckString(args, 0, "reverse");
 
-            if (String.IsNullOrEmpty(arg_s.String))
+            if (String.IsNullOrEmpty(s))
             {
                 return executionContext.Result("");
             }
@@ -286,7 +286,6 @@ namespace MoonSharp.Interpreter.CoreLib
 			try
 			{
 				// Not Array.Reverse: for a char[] it boxes every element on Mono, 300 ns per character.
-				string s = arg_s.String;
 				char[] elements = new char[s.Length];
 
 				for (int i = 0, j = s.Length - 1; j >= 0; i++, j--)

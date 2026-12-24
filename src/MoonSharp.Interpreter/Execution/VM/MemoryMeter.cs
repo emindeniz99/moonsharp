@@ -115,6 +115,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				Add(ref values[i]);
 		}
 
+		/// <summary>
+		/// Whether the script can reach <paramref name="s"/>, after <see cref="Run"/>.
+		/// </summary>
+		internal bool Has(string s)
+		{
+			return !IsNew(s);
+		}
+
 		bool IsNew(object o)
 		{
 			object[] seen = m_Seen;

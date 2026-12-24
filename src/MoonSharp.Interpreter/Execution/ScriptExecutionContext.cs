@@ -122,8 +122,8 @@ namespace MoonSharp.Interpreter
 		{
 			Script script = m_Processor.GetScript();
 
-			if (script.MemoryLimit != 0 && value.Type == DataType.String)
-				script.Charge(MemoryMeter.StringBytes(((string)value.Object).Length));
+			if (script.MemoryLimit != 0 && value.Type == DataType.String && !m_Callback.MovesValues)
+				script.ChargeString((string)value.Object);
 		}
 
 		/// <summary>

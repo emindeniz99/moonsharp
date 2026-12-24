@@ -225,7 +225,7 @@ namespace MoonSharp.Interpreter.Interop
 
 					for (int ii = 0; ii < extraArgs; ii++)
 					{
-						vararg.SetValue(ScriptToClrConversions.ArgumentToObject(args, j + ii, VarArgsElementType, null, false), ii);
+						vararg.SetValue(ScriptToClrConversions.ArgumentToObject(args, j + ii, VarArgsElementType, parameters[i].Name, null, false), ii);
 					}
 
 					pars[i] = vararg;
@@ -240,7 +240,7 @@ namespace MoonSharp.Interpreter.Interop
 							parameters[i].Name, Name);
 #endif
 
-					pars[i] = ScriptToClrConversions.ArgumentToObject(args, j, parameters[i].NonByRefType,
+					pars[i] = ScriptToClrConversions.ArgumentToObject(args, j, parameters[i].NonByRefType, parameters[i].Name,
 						parameters[i].DefaultValue, parameters[i].HasDefaultValue);
 					j += 1;
 				}

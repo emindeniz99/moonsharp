@@ -14,19 +14,46 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		SourceRef m_Ref;
 		Token m_CompoundOperator; // of a compound assignment, which has one target and one value
 
+		// 'local x <const>', 'local x <close>' and Lua 5.5's 'local <const> x, y': the attribute, or null.
+		internal static string Attribute(ScriptLoadingContext lcontext)
+		{
+			if (!lcontext.Script.Lua55 || lcontext.Lexer.Current.Type != TokenType.Op_LessThan)
+				return null;
+
+			lcontext.Lexer.Next();
+			Token attribute = CheckTokenType(lcontext, TokenType.Name);
+
+			if (attribute.Text != "const" && attribute.Text != "close")
+				throw new SyntaxErrorException(attribute, "unknown attribute '{0}'", attribute.Text);
+
+			CheckTokenType(lcontext, TokenType.Op_GreaterThan);
+			return attribute.Text;
+		}
 
 		public AssignmentStatement(ScriptLoadingContext lcontext, Token startToken)
 			: base(lcontext)
 		{
 			List<string> names = new List<string>();
+			List<string> attributes = new List<string>();
+			int toClose = -1;
 
 			Token first = startToken;
+			string forAll = Attribute(lcontext);
 
 			while (true)
 			{
 				Token name = CheckTokenType(lcontext, TokenType.Name);
 				names.Add(name.Text);
 				TypeAnnotation.SkipAnnotation(lcontext);
+				attributes.Add(Attribute(lcontext) ?? forAll);
+
+				if (attributes[attributes.Count - 1] == "close")
+				{
+					if (toClose >= 0)
+						throw new SyntaxErrorException(name, "multiple to-be-closed variables in local list");
+
+					toClose = attributes.Count - 1;
+				}
 
 				if (lcontext.Lexer.Current.Type != TokenType.Comma)
 					break;
@@ -46,11 +73,19 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				m_RValues = new List<Expression> { new LiteralExpression(lcontext, DynValue.Nil) };
 			}
 
-			foreach (string name in names)
+			for (int i = 0; i < names.Count; i++)
 			{
-				var localVar = lcontext.Scope.TryDefineLocal(name);
+				var localVar = lcontext.Scope.TryDefineLocal(names[i]);
+				if (attributes[i] != null)
+					lcontext.Scope.MarkConst(localVar);
 				var symbol = new SymbolRefExpression(lcontext, localVar);
 				m_LValues.Add(symbol);
+
+				if (i == toClose)
+				{
+					symbol.ToClose = true;
+					lcontext.Scope.CurrentBlock.MarkToBeClosed();
+				}
 			}
 
 			Token last = lcontext.Lexer.Current;
@@ -92,8 +127,30 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 		}
 
-		private static Execution.VM.OpCode CompoundOpCode(string op)
+		// The <close> variable of a local statement (Lua 5.4) is marked after its value is stored.
+		private void EmitToClose(Execution.VM.ByteCode bc)
 		{
+			if (!bc.Script.Lua55)
+				return;
+
+			foreach (IVariable target in m_LValues)
+			{
+				SymbolRefExpression symbol = target as SymbolRefExpression;
+
+				if (symbol != null)
+					symbol.EmitToClose(bc);
+			}
+		}
+
+		private static Execution.VM.OpCode CompoundOpCode(string op, bool lua55)
+		{
+			// A Lua 5.5 script divides and takes the modulo as its // and % do.
+			if (lua55 && op == "//=")
+				return Execution.VM.OpCode.IDiv;
+
+			if (lua55 && op == "%=")
+				return Execution.VM.OpCode.Mod55;
+
 			switch (op)
 			{
 				case "+=": return Execution.VM.OpCode.Add;
@@ -114,6 +171,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			if (v == null)
 				throw new SyntaxErrorException(lcontext.Lexer.Current, "unexpected symbol near '{0}' - not a l-value", lcontext.Lexer.Current.Text);
 
+			SymbolRefExpression.CheckAssignable(lcontext, firstExpression as SymbolRefExpression);
+
 			return v;
 		}
 
@@ -125,12 +184,15 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				if (m_LValues.Count > 1)
 				{
 					CompileMultiple(bc);
+
+					EmitToClose(bc);
+
 					return;
 				}
 
 				if (m_CompoundOperator.HasValue)
 				{
-					int values = m_LValues[0].CompileCompoundAssignment(bc, CompoundOpCode(m_CompoundOperator.Text), m_RValues[0], m_CompoundOperator.FromLine);
+					int values = m_LValues[0].CompileCompoundAssignment(bc, CompoundOpCode(m_CompoundOperator.Text, bc.Script.Lua55), m_RValues[0], m_CompoundOperator.FromLine);
 					bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Ref.ToLine);
 					bc.Emit_Pop(values);
 					return;
@@ -170,6 +232,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Ref.ToLine);
 
 				bc.Emit_Pop(m_RValues.Count + scratchOfs);
+
+				EmitToClose(bc);
 			}
 		}
 

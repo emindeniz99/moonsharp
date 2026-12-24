@@ -27,6 +27,12 @@ game = {}
 ---@return Sample.Player?
 function game.find(name, create) end
 
+---@type number
+game.gravity = nil
+
+---@type integer
+game.lives = nil
+
 ---@param s string
 function game.log(s) end
 
@@ -40,8 +46,8 @@ hero = nil
 ---@return any ...
 function raw(...) end
 
----@param sides number
----@param times number
----@return number
+---@param sides integer
+---@param times integer
+---@return integer
 function roll(sides, times) end
 

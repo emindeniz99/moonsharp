@@ -9,7 +9,7 @@ local Sample_DamageEventArgs = {}
 ---@return boolean
 function Sample_DamageEventArgs:Equals(obj) end
 
----@return number
+---@return integer
 function Sample_DamageEventArgs:GetHashCode() end
 
 ---@return any

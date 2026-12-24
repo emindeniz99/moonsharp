@@ -8,6 +8,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// swallow the stop.
 	/// </summary>
 	[TestFixture]
+	[EveryLuaVersion]
 	public class InterruptTests
 	{
 		const long Budget = 1000000;

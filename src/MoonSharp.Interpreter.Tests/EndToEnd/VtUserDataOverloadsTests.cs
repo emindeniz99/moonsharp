@@ -145,6 +145,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void VInterop_Overloads_NumDowncast()
 		{
 			RunTestOverload("o:method1(5)", "3");
@@ -189,6 +190,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		[Test]
 		[ExpectedException(typeof(ScriptRuntimeException))]
+		[Lua52]
 		public void VInterop_Overloads_Static2()
 		{
 			// pollute cache
@@ -198,6 +200,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void VInterop_Overloads_Cache1()
 		{
 			RunTestOverload("o:method1(5)", "3");
@@ -207,6 +210,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void VInterop_Overloads_Cache2()
 		{
 			RunTestOverload("o:method1()", "1");

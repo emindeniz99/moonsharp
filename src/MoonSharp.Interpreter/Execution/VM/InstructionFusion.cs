@@ -26,8 +26,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal const int RightLocal = 2;
 		internal const int LeftConst = 4;    // a constant: NumVal or NumVal2 itself, an integer, or its place in ByteCode.Constants
 		internal const int RightConst = 8;
-		internal const int OtherConst = 16;  // with one of the two above: the constant is no number (JEq only)
-		internal const int NoInteger = 32;   // with one of the two above: the constant is in ByteCode.Constants
+		internal const int OtherConst = 16;  // with one of the two above: the constant is no float: an integer of Lua 5.5, or no number (JEq only)
+		internal const int NoInteger = 32;   // with one of the two above: the constant is in ByteCode.Constants; without it, a float or (OtherConst) an integer in the instruction
 		internal const int PopShift = 6;     // the number of operands on the stack
 
 		// Where the operands of the other fused instructions are. A table, a key or a value without a flag is on
@@ -107,10 +107,37 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Mul:
 					case OpCode.Div:
 					case OpCode.Mod:
+					case OpCode.Mod55:
 					case OpCode.Power:
 						FuseBinary(bc, code, p, 0);
 						break;
 				}
+			}
+
+			if (bc.Script.Lua55)
+			{
+				for (int p = from; p < count; p++)
+					IntegerFirst(bc, ref code[p]);
+			}
+		}
+
+		// What a Lua 5.5 script compares and adds are integers more often than floats.
+		static void IntegerFirst(ByteCode bc, ref CodeInstruction i)
+		{
+			switch (i.FusedOpCode)
+			{
+				case OpCode.JLt: i.FusedOpCode = OpCode.JLtI; break;
+				case OpCode.JLe: i.FusedOpCode = OpCode.JLeI; break;
+				case OpCode.JEq:
+					// Two variables are as often strings or tables; a constant says what is compared.
+					if ((i.NumVal3 & OtherConst) != 0 && ((i.NumVal3 & NoInteger) == 0
+						|| bc.Constants[(i.NumVal3 & LeftConst) != 0 ? i.NumVal : i.NumVal2].Type == LuaValue.IntegerType))
+						i.FusedOpCode = OpCode.JEqI;
+					break;
+				case OpCode.DivF: i.FusedOpCode = OpCode.DivI; break;
+				case OpCode.AddF: i.FusedOpCode = OpCode.AddI; break;
+				case OpCode.SubF: i.FusedOpCode = OpCode.SubI; break;
+				case OpCode.MulF: i.FusedOpCode = OpCode.MulI; break;
 			}
 		}
 
@@ -516,13 +543,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Mul: op = OpCode.MulF; break;
 				case OpCode.Div: op = OpCode.DivF; break;
 				case OpCode.Mod: op = OpCode.ModF; break;
+				case OpCode.Mod55: op = OpCode.ModI; break;
 				case OpCode.Power: op = OpCode.PowF; break;
 				default: return false;
 			}
 
 			int constant = left >= 0 && code[left].OpCode == OpCode.Literal ? left
 				: right >= 0 && code[right].OpCode == OpCode.Literal ? right : -1;
-			bool isNumber = constant < 0 || bc.Constants[code[constant].Ref].Type == DataType.Number;
+			DataType constantType = constant < 0 ? DataType.Number : bc.Constants[code[constant].Ref].Type;
+			// An integer (Lua 5.5) is not what the short path of the fused instruction reads: OtherConst sends it
+			// to the path that knows integers.
+			bool isFloat = constantType == DataType.Number;
+			bool isNumber = isFloat || constantType == LuaValue.IntegerType;
 
 			if (op <= OpCode.JEq)
 			{
@@ -566,7 +598,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				flags = (flags & NoInteger) | ((flags & (LeftLocal | LeftConst)) << 1) | ((flags & (RightLocal | RightConst)) >> 1);
 			}
 
-			Fuse(code, p, op, flags | (isNumber ? 0 : OtherConst) | (stack << PopShift), next, op <= OpCode.JEq ? Follow(code, target) : target);
+			Fuse(code, p, op, flags | (isFloat ? 0 : OtherConst) | (stack << PopShift), next, op <= OpCode.JEq ? Follow(code, target) : target);
 			code[p].NumVal = leftAt;
 			code[p].NumVal2 = rightAt;
 			return true;
@@ -586,13 +618,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (code[load].OpCode == OpCode.Local)
 				return code[load].Slot;
 
-			return (flags & NoInteger) == 0 ? (int)bc.Constants[code[load].Ref].Number : code[load].Ref;
+			if ((flags & NoInteger) != 0)
+				return code[load].Ref;
+
+			ref LuaValue constant = ref bc.Constants[code[load].Ref];
+			return constant.Type == LuaValue.IntegerType ? (int)constant.Integer : (int)constant.Number;
 		}
 
 		// -0 is not one: it is no int.
 		static bool IsInteger(ref LuaValue v)
 		{
-			return v.Type == DataType.Number && System.BitConverter.DoubleToInt64Bits(v.Number) == System.BitConverter.DoubleToInt64Bits((int)v.Number);
+			return v.Type == LuaValue.IntegerType ? v.Integer == (int)v.Integer
+				: v.Type == DataType.Number && System.BitConverter.DoubleToInt64Bits(v.Number) == System.BitConverter.DoubleToInt64Bits((int)v.Number);
 		}
 
 		/// <summary>
@@ -656,8 +693,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		static OpCode OpAt(CodeInstruction[] code, int q)
 		{
-			// The array can be longer than the code, which an Invalid ends.
-			return q < code.Length ? code[q].OpCode : OpCode.Invalid;
+			// The array can be longer than the code, which an Invalid ends, and a jump that was never given its
+			// target has -1.
+			return (uint)q < (uint)code.Length ? code[q].OpCode : OpCode.Invalid;
 		}
 	}
 }

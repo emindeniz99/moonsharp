@@ -54,13 +54,25 @@ namespace MoonSharp.Hosting
 
 		/// <summary>
 		/// A context with <see cref="PortableModules"/>, plus the int64 and uint64 modules when int64 is true
-		/// (see docs/int64.md). With luau, scripts can use Luau's syntax (docs/lua-differences.md). With
+		/// (see docs/int64.md). Only a Lua 5.2 context has them, so int64 also makes it one; without int64 it
+		/// runs Lua 5.5. With luau, scripts can use Luau's syntax (docs/lua-differences.md). With
 		/// allowBytecode, <see cref="AllowBytecode"/> is set. Every transport
 		/// creates contexts through this method, so they offer the same choice.
 		/// </summary>
 		public static ScriptHost Create(bool int64, bool luau = false, bool allowBytecode = false)
 		{
-			var host = new ScriptHost(int64 ? PortableModules | CoreModules.Int64 : PortableModules);
+			return Create(int64, luau, int64 ? LuaVersion.Lua52 : LuaVersion.Lua55, allowBytecode);
+		}
+
+		/// <summary><see cref="Create(bool, bool, bool)"/> with the version of the language the context runs.</summary>
+		/// <exception cref="ArgumentException">int64 with Lua 5.5, which has 64-bit integers of its own.</exception>
+		public static ScriptHost Create(bool int64, bool luau, LuaVersion languageVersion, bool allowBytecode = false)
+		{
+			// The modules would not be there, and the script's first int64.new would say so only then.
+			if (int64 && languageVersion == LuaVersion.Lua55)
+				throw new ArgumentException("int64 is for lua: '5.2'; Lua 5.5 has 64-bit integers of its own, leave the option out");
+
+			var host = new ScriptHost(int64 ? PortableModules | CoreModules.Int64 : PortableModules, languageVersion);
 			host.AllowBytecode = allowBytecode;
 
 			if (luau)
@@ -69,9 +81,29 @@ namespace MoonSharp.Hosting
 			return host;
 		}
 
-		public ScriptHost(CoreModules modules)
+		/// <summary>
+		/// The language version as the transports name it: "5.5", which is also what a missing option means,
+		/// or "5.2".
+		/// </summary>
+		public static LuaVersion ParseLuaVersion(string text)
 		{
-			m_Script = new Script(modules);
+			if (text == null || text == "5.5")
+				return LuaVersion.Lua55;
+
+			if (text == "5.2")
+				return LuaVersion.Lua52;
+
+			throw new ArgumentException("unknown Lua version '" + text + "' (5.2 or 5.5)");
+		}
+
+		public ScriptHost(CoreModules modules)
+			: this(modules, LuaVersion.Lua55)
+		{
+		}
+
+		public ScriptHost(CoreModules modules, LuaVersion languageVersion)
+		{
+			m_Script = new Script(modules, languageVersion);
 			m_Script.Options.ScriptLoader = m_Loader;
 			m_Script.Options.DebugPrint = Print;
 			m_Script.Options.InterruptHandler = CheckLimits;

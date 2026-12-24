@@ -229,14 +229,20 @@ jobs:
           grep "not enough memory" endless.log
           ! $moonsharp --time-limit 200 endless.lua 2> endless.log
           grep "time limit of 200 ms exceeded" endless.log
+          # The shell says its version, and prints what a script of that version prints.
+          echo "10 / 2" | $moonsharp | grep -x "lua 5.5> 5.0"
+          echo "=10 / 2" | $moonsharp --lua 5.2 | grep -x "lua 5.2> 5"
 
       # In a process of its own with a heap of 300 MB: a limit set inside the test suite depended on what other
       # tests had left in memory.
       - name: Not enough memory is a Lua error
         run: |
           set -euo pipefail
-          DOTNET_GCHeapHardLimit=12000000 dotnet src/MoonSharp/bin/Release/net10.0/MoonSharp.dll src/MoonSharp/ci-little-memory.lua > moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
-          grep "not enough memory: 16 cases caught" moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
+          for run in "5.5 21" "5.2 16"; do
+            read -r version cases <<< "$run"
+            DOTNET_GCHeapHardLimit=12000000 dotnet src/MoonSharp/bin/Release/net10.0/MoonSharp.dll --lua "$version" src/MoonSharp/ci-little-memory.lua > moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
+            grep "not enough memory: $cases cases caught" moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
+          done
 
       - name: Hardwire codegen smoke (dump -> -W)
         run: |

@@ -449,6 +449,7 @@ return function(pc)
 	return table.concat(log, '\n')
 end";
 
+		[Lua52]
 		[Test]
 		public void Errors_PcallOfLuaFunctionMatchesTheLibraryPath()
 		{
@@ -739,6 +740,7 @@ end";
 			"2:false,h:wrapped",
 		});
 
+		[Lua52]
 		[Test]
 		public void Errors_XpcallOfLuaFunctionMatchesTheLibraryPath()
 		{
@@ -754,6 +756,7 @@ end";
 			Assert.AreEqual(MessageHandlerExpected, viaVm, "the VM path");
 		}
 
+		[Lua52]
 		[Test]
 		public void Errors_XpcallOfLuaFunctionFromDumpedBytecode()
 		{
@@ -857,6 +860,7 @@ end";
 			{ "local t = {}; return t <= 'x'", "chunk:1: attempt to compare table with string" },
 		};
 
+		[Lua52]
 		[Test]
 		public void Errors_PcallCatchesWithoutAnException()
 		{
@@ -1133,6 +1137,7 @@ coroutine true yafter".Replace("\r", ""), res.String);
 			Assert.AreEqual(7.0, script.DoString("return select(2, pcall(tailto, setmetatable({}, { __call = function() return 7 end })))").Number);
 		}
 
+		[Lua52]
 		[Test]
 		public void Exception_ToStringSaysWhereInTheLuaCode()
 		{
@@ -1212,6 +1217,23 @@ coroutine true yafter".Replace("\r", ""), res.String);
 				return table.concat(out, '; ')");
 
 			Assert.AreEqual("false handled; false handled; false handled; false handled; false handled; false handled; error in error handling; true", r.String);
+		}
+
+		// Checked against Lua 5.2.4. A table as the message became the text "table: 0000A1".
+		[Lua52]
+		[Test]
+		public void Errors_TheMessageOfAssertIsAStringOrANumber()
+		{
+			DynValue r = new Script().DoString(@"
+				local function f(...) local ok, e = pcall(assert, ...) return e end
+				return f(false, {}), f(nil, true), f(false, 7), f(false, nil), f(false), select('#x', 1, 2), select('#1')");
+			Assert.AreEqual("bad argument #2 to 'assert' (string expected, got table)", r.Tuple[0].String);
+			Assert.AreEqual("bad argument #2 to 'assert' (string expected, got boolean)", r.Tuple[1].String);
+			Assert.AreEqual("7", r.Tuple[2].String);
+			Assert.AreEqual("assertion failed!", r.Tuple[3].String);
+			Assert.AreEqual("assertion failed!", r.Tuple[4].String);
+			Assert.AreEqual(2, r.Tuple[5].Number); // only the first character of '#' counts
+			Assert.AreEqual(0, r.Tuple[6].Number);
 		}
 	}
 }

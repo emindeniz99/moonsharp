@@ -30,7 +30,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					return DynValue.NewTuple(
 						exitCode == 0 ? DynValue.True : DynValue.Nil,
 						DynValue.NewString("exit"),
-						DynValue.NewNumber(exitCode));
+						executionContext.Whole(exitCode));
 				}
 				catch (Exception)
 				{
@@ -101,12 +101,12 @@ namespace MoonSharp.Interpreter.CoreLib
 				}
 				else
 				{
-					return Failure(fileName, new System.IO.FileNotFoundException());
+					return Lua55.Library55.Failure(executionContext, Failure(fileName, new System.IO.FileNotFoundException()));
 				}
 			}
 			catch (Exception ex)
 			{
-				return Failure(fileName, ex);
+				return Lua55.Library55.Failure(executionContext, Failure(fileName, ex));
 			}
 		}
 
@@ -128,7 +128,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (Exception ex)
 			{
-				return Failure(ex, IoModule.IoErrorText(ex)); // without a name: either file can be the cause
+				return Lua55.Library55.Failure(executionContext, Failure(ex, IoModule.IoErrorText(ex))); // without a name: either file can be the cause
 			}
 		}
 

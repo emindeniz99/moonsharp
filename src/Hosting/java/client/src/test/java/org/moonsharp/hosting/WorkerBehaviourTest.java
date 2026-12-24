@@ -121,7 +121,8 @@ class WorkerBehaviourTest {
     @Test
     void bigIntegerBeyond2pow53IsRejectedNotRounded() {
         try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
-            w.create("c", ContextOptions.DEFAULT);
+            // In a Lua 5.2 context, where every number is a double.
+            w.create("c", ContextOptions.DEFAULT.withLua52(true));
             w.load("c", "m", "return { echo = function(x) return x end }");
             assertEquals(new BigInteger("9007199254740992"),
                 w.invoke("c", "m", "echo", new BigInteger("9007199254740992")).valueOrThrow().bigIntegerValue());
@@ -129,6 +130,12 @@ class WorkerBehaviourTest {
             HostResult r = w.invoke("c", "m", "echo", new BigInteger("9007199254740993"));
             assertFalse(r.ok());
             assertEquals("input", r.error().kind());
+
+            // The default context runs Lua 5.5 and keeps the integer.
+            w.create("d", ContextOptions.DEFAULT);
+            w.load("d", "m", "return { echo = function(x) return x end }");
+            assertEquals(new BigInteger("9007199254740993"),
+                w.invoke("d", "m", "echo", new BigInteger("9007199254740993")).valueOrThrow().bigIntegerValue());
         }
     }
 
@@ -195,11 +202,22 @@ class WorkerBehaviourTest {
         try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
             w.create("c", ContextOptions.DEFAULT);
             w.load("c", "m", "return { f = function() return 1 end }");
-            w.create("c", true);
+            w.create("c", true); // a Lua 5.2 context
             assertEquals("host", w.invoke("c", "m", "f").error().kind());
             assertEquals("9223372036854775807", w.run("c", "max", "return tostring(int64.max)", null).valueOrThrow().asText());
             w.create("c", false);
             assertEquals("runtime", w.run("c", "max", "return tostring(int64.max)", null).error().kind());
+        }
+    }
+
+    // The modules are for Lua 5.2. Without the refusal the context had none, and the first script that used them failed.
+    @Test
+    void int64IsRefusedInALua55Context() {
+        try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
+            var error = assertThrows(WorkerException.class, () -> w.create("c", ContextOptions.DEFAULT.withInt64(true)));
+            assertTrue(error.getMessage().contains("int64 is for lua: '5.2'"), error.getMessage());
+            w.create("c", ContextOptions.DEFAULT);
+            assertEquals("1", w.run("c", "r", "return 1", null).valueOrThrow().asText());
         }
     }
 

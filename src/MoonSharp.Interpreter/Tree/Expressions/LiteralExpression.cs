@@ -27,7 +27,19 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				case TokenType.Number:
 				case TokenType.Number_Hex:
 				case TokenType.Number_HexFloat:
-					m_Value = DynValue.NewNumber(t.GetNumberValue()).AsReadOnly();
+					{
+						long integer;
+						ulong bits;
+
+						// Lua 5.5: a numeral without a fraction or an exponent is an integer, unless it is a decimal one
+						// too large for 64 bits, which is a float.
+						if (lcontext.Script.Lua55 && t.Type != TokenType.Number_HexFloat && Execution.VM.LuaInteger.TryParse(t.Text, out integer))
+							m_Value = DynValue.FromInteger(integer);
+						else if (lcontext.Script.Lua55 && t.Type == TokenType.Number && LexerUtils.TryParseBinary(t.Text, out bits))
+							m_Value = DynValue.FromInteger(unchecked((long)bits)); // Luau's 0b101, which wraps as a hexadecimal one does
+						else
+							m_Value = DynValue.NewNumber(t.GetNumberValue()).AsReadOnly();
+					}
 					break;
 				case TokenType.String:
 				case TokenType.String_Long:
@@ -58,7 +70,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		internal static bool IsNumber(Expression e, out double number)
 		{
 			LiteralExpression literal = e as LiteralExpression;
-			bool isNumber = literal != null && literal.m_Value.Type == DataType.Number;
+			bool isNumber = literal != null && literal.m_Value.Type == DataType.Number && !literal.m_Value.IsInteger;
 			number = isNumber ? literal.m_Value.Number : 0;
 			return isNumber;
 		}

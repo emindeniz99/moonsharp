@@ -42,6 +42,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(List(1, 2, 3, 4, 5), s.Call(o, 1, 2, 3, 4, 5).String);
 		}
 
+		[Lua52]
 		[Test]
 		public void ScriptCall_AnArrayOfStrings_IsTheListOnlyWhenItIsAlone()
 		{
@@ -74,6 +75,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Lua52]
 		[Test]
 		public void ScriptCall_NullDynValueArrayAndClosureArguments()
 		{
@@ -136,6 +138,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Lua52]
 		[Test]
 		public void ScriptCall_CustomConverters()
 		{

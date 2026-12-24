@@ -2,7 +2,8 @@
 """limits.py SEED COUNT [kind,...]: programs for limits/, which stops them. Separated by lines "--@@@".
 
 hold: keeps many values of one or several kinds. work: long steps in one instruction. Both put what they do into a sort, a
-gsub, a metamethod, a coroutine, a pcall, a C# callback or a load. small: the programs of deep.py."""
+gsub, a metamethod, a coroutine, a pcall, a C# callback or a load. small: the programs of deep.py.
+close: Lua 5.5's to-be-closed variables with such work in their handlers, at a block's end, for an error, in coroutines."""
 import sys
 import deep
 r=deep.r; c=r.choice; ri=r.randint; p=lambda q:r.random()<q
@@ -105,7 +106,23 @@ def hold():
     return finish(o)
 def work(): return finish([inside(heavy() if p(.8) else inside(heavy())) for _ in range(ri(1,3))])
 def small(): return deep.K[c([k for k in deep.K])]()
-KINDS=dict(hold=hold,work=work,small=small)
+def close():
+    "Lua 5.5: work and memory inside __close, which runs at a block's end, for an error and from coroutine.close, and not after a stop"
+    def b(): return heavy() if p(.6) else f'do {loop()} end'
+    def one():
+        n=c([3,5,7])
+        return c([
+            lambda:f'do local x <close> = setmetatable({{}}, {{__close = function() P("closing") {b()} P("closed") end}}) P("body") end',
+            lambda:f'do local x <close> = setmetatable({{}}, {{__close = function() P("closed") end}}) local y <close> = setmetatable({{}}, {{__close = function() {b()} end}}) {b()} end',
+            lambda:f'P(pcall(function() local x <close> = setmetatable({{}}, {{__close = function(_, e) P("closing", e) {b()} error("from close", 0) end}}) error("body", 0) end))',
+            lambda:f'for i in function(_, i) if i < 3 then return i + 1 end end, nil, 0, setmetatable({{}}, {{__close = function() {b()} P("loop closed") end}}) do P(i) if i == 2 then break end end',
+            lambda:f'do local co = coroutine.create(function() local x <close> = setmetatable({{}}, {{__close = function() {b()} P("in close") end}}) coroutine.yield(1) end) P(coroutine.resume(co)) P(coroutine.close(co)) end',
+            lambda:f'do local co = coroutine.wrap(function() local x <close> = setmetatable({{}}, {{__close = function() P("dies") {b()} end}}) coroutine.yield(1) error("in co", 0) end) P(co()) P(pcall(co)) end',
+            lambda:f'do local function f(d) local x <close> = setmetatable({{}}, {{__close = function() if d < {n} then f(d + 1) end end}}) return (("ab"):gsub(".", function() if d < {n} then f(d + 1) end end)) end P(f(1)) end',
+            lambda:f'do local function f(d) local x <close> = setmetatable({{}}, {{__close = function() if d < {n} then pcall(f, d + 1) end end}}) if d < {n} then f(d + 1) end if d == {n} then {b()} end error("deep", 0) end P(pcall(f, 1)) end',
+            lambda:f'do local function f(d) local x <close> = setmetatable({{}}, {{__close = function() P("x", d) end}}) if d > 0 then return call(f, d - 1) end {b()} end f({c([3,30])}) end'])()
+    return finish([inside(one()) if p(.5) else one() for _ in range(ri(1,3))])
+KINDS=dict(hold=hold,work=work,small=small,close=close)
 if __name__=='__main__':
     ks=sys.argv[3].split(',') if len(sys.argv)>3 else list(KINDS)
     print('\n--@@@\n'.join(KINDS[c(ks)]() for _ in range(int(sys.argv[2]))))

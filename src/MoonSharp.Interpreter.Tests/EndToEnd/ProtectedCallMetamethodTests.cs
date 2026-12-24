@@ -263,6 +263,7 @@ check(table.pack(xpcall(t, function() return 'unexpected' end, 42)))
 		}
 
 		// The VM runs a C# function for pcall and xpcall in the frame of pcall. Lua 5.2.4 agrees on every check.
+		[Lua52]
 		[Test]
 		public void ProtectedCall_OfACSharpFunctionInEveryPlaceThatTakesResults()
 		{

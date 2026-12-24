@@ -20,6 +20,7 @@ namespace DocSamples
 	/// Contexts.cs, under the name of its document and its number among the samples of that language there.
 	///
 	/// - C#: compiled with the references of this project and the source generator, and run.
+	/// - Both C# and Lua run twice, with Lua 5.5 and with Lua 5.2 as the default of the process: a reader has one or the other.
 	/// - Lua: run. A line "print(...)   -- now: x" or "--> x" must print x.
 	/// - JSON: read. Shell: the files of the repository that it names must exist. Other languages are listed.
 	/// </summary>
@@ -29,10 +30,11 @@ namespace DocSamples
 
 		static int Main(string[] args)
 		{
-			if (args.Length == 2 && args[0] == "--run-cs")
-				return RunAssembly(args[1]);
-			if (args.Length == 2 && args[0].StartsWith("--run-lua"))
-				return RunLua(args[1], args[0] == "--run-luau");
+			if (args.Length == 3)
+			{
+				Script.DefaultOptions.LanguageVersion = args[2] == "5.2" ? LuaVersion.Lua52 : LuaVersion.Lua55;
+				return args[0] == "--run-cs" ? RunAssembly(args[1]) : RunLua(args[1], args[0] == "--run-luau");
+			}
 
 			string root = AppContext.BaseDirectory;
 			while (!File.Exists(Path.Combine(root, "AGENTS.md")))
@@ -187,6 +189,12 @@ namespace DocSamples
 
 		static string Execute(string mode, string path, Context context, string work, List<string> expected)
 		{
+			return (context.Only == "5.2" ? null : Execute(mode, path, "5.5", context.Output, context, work, expected))
+				?? (context.Only == "5.5" ? null : Execute(mode, path, "5.2", context.Output52 ?? context.Output, context, work, expected));
+		}
+
+		static string Execute(string mode, string path, string version, string wanted, Context context, string work, List<string> expected)
+		{
 			foreach (var file in context.Files)
 			{
 				string target = Path.Combine(work, file.Key);
@@ -198,6 +206,7 @@ namespace DocSamples
 			start.ArgumentList.Add(typeof(Program).Assembly.Location);
 			start.ArgumentList.Add(mode);
 			start.ArgumentList.Add(path);
+			start.ArgumentList.Add(version);
 
 			using (Process p = Process.Start(start))
 			{
@@ -208,21 +217,21 @@ namespace DocSamples
 				if (!p.WaitForExit(30000))
 				{
 					p.Kill(true);
-					return "still running after 30 s";
+					return "still running after 30 s, Lua " + version;
 				}
 
 				if (p.ExitCode != 0)
-					return error.Result + output.Result;
+					return "Lua " + version + ": " + error.Result + output.Result;
 
-				if (context.Output != null && !output.Result.Contains(context.Output))
-					return "expected the output \"" + context.Output + "\", got:\n" + output.Result;
+				if (wanted != null && !output.Result.Contains(wanted))
+					return "Lua " + version + ": expected the output \"" + wanted + "\", got:\n" + output.Result;
 
 				if (expected == null)
 					return null;
 
 				expected.RemoveAll(l => l.Length == 0);
 				List<string> lines = output.Result.Split('\n').Select(Words).Where(l => l.Length > 0).ToList();
-				return lines.Count == expected.Count && lines.Zip(expected, (l, e) => Same(e, l)).All(same => same) ? null : "the comments say:\n  " + string.Join("\n  ", expected) + "\nit prints:\n  " + string.Join("\n  ", lines);
+				return lines.Count == expected.Count && lines.Zip(expected, (l, e) => Same(e, l)).All(same => same) ? null : "Lua " + version + ": the comments say:\n  " + string.Join("\n  ", expected) + "\nit prints:\n  " + string.Join("\n  ", lines);
 			}
 		}
 

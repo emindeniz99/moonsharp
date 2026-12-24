@@ -11,10 +11,24 @@ interface Case {
   chunk?: string; source?: string; input?: unknown; inputJson?: string;
 }
 
-export async function runSuite(runtime: MoonSharpRuntime, suiteUrl: string): Promise<SuiteReport> {
+/**
+ * "lua" in a suite's context is one version or a list of them: the suite then runs once in each, and from the
+ * second on its name ends in "@" and the version.
+ */
+export async function runSuites(runtime: MoonSharpRuntime, suiteUrl: string): Promise<SuiteReport[]> {
+  const lua = (await (await fetch(suiteUrl)).json()).context?.lua;
+  if (!Array.isArray(lua)) return [await runSuite(runtime, suiteUrl)];
+  const reports: SuiteReport[] = [];
+  for (const version of lua as string[]) reports.push(await runSuite(runtime, suiteUrl, version));
+  return reports;
+}
+
+export async function runSuite(runtime: MoonSharpRuntime, suiteUrl: string, lua?: string): Promise<SuiteReport> {
   const suite = await (await fetch(suiteUrl)).json();
   const base = new URL(".", new URL(suiteUrl, location.href));
-  const context = runtime.createContext(suite.context ?? {});
+  const listed = Array.isArray(suite.context?.lua) ? suite.context.lua as string[] : null;
+  const version = lua ?? (listed ? listed[0] : suite.context?.lua);
+  const context = runtime.createContext(version === undefined ? suite.context ?? {} : { ...suite.context, lua: version });
   const cases: CaseReport[] = [];
 
   try {
@@ -32,7 +46,7 @@ export async function runSuite(runtime: MoonSharpRuntime, suiteUrl: string): Pro
     context.dispose();
   }
 
-  return { suite: suite.suite, cases };
+  return { suite: listed && version !== listed[0] ? `${suite.suite}@${version}` : suite.suite, cases };
 }
 
 function execute(context: ScriptContext, c: Case): HostResult {

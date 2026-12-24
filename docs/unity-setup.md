@@ -9,6 +9,33 @@ create a `Script` in `Start` or `Awake`. It reads them once in each play session
 script you change while the game plays is read in the next session, also when Domain Reload is turned off or does not exist
 (Unity 7); `script.Options.ScriptLoader = new UnityAssetsScriptLoader()` reads at once.
 
+## A project whose scripts are Lua 5.2
+
+A new `Script` runs Lua 5.5. A project with scripts for MoonSharp 2 says so once, in a file of its own under `Assets`, and changes no
+other line:
+
+```csharp
+using MoonSharp.Interpreter;
+using UnityEngine;
+
+static class LuaSettings
+{
+#if UNITY_EDITOR
+    [UnityEditor.InitializeOnLoadMethod]
+#endif
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void UseLua52()
+    {
+        Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
+    }
+}
+```
+
+Unity calls it before the first scene loads, in players and in play mode, and in the Editor for your own tools. It counts for every
+`Script` made after it, so make none in the initialiser of a static field. New scripts can move one by one:
+`new Script(CoreModules.Preset_Default, LuaVersion.Lua55)`. [lua-5.2-to-5.5.md](lua-5.2-to-5.5.md) lists what an old script
+sees in Lua 5.5. The samples of the package play the same in both. This has not run in a Unity editor yet.
+
 ## Generated bindings and reflection
 
 In an IL2CPP player (every iOS game, every 64-bit Android game) a type registered with `UserData.RegisterType<T>()` instead
@@ -46,6 +73,15 @@ The packages keep the standard library and the debugger at every Managed Strippi
 types you name in `UserData.RegisterType<T>()` or `UserData.RegisterType(typeof(T))` (measured with Unity's linker, not in
 a player). At Low, Medium and High, a type that scripts get in another way, such as `RegistrationPolicy.Automatic`, needs
 `[Preserve]` on its members or your own `link.xml` under `Assets`.
+
+## Players for 32-bit devices
+
+A value in a table or on the stack takes 24 bytes on a 32-bit device (ARMv7), because its fields are placed for
+64-bit ones. Add `MOONSHARP_COMPACT_VALUES` to Project Settings > Player > Scripting Define Symbols of a build target
+that includes ARMv7 and a value takes 16 bytes there. The same build runs on ARM64, where a value takes 24 bytes with
+or without the define; a Lua 5.5 script then does a little more work per integer (about 1 percent more machine
+instructions over a set of workloads on 64-bit .NET, 6 percent in a loop of integer arithmetic), a Lua 5.2 script
+none. This build has not run on a device yet.
 
 ## Lua files as assets
 

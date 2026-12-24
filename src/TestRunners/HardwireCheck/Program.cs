@@ -125,14 +125,14 @@ namespace MoonSharp.HardwireCheck
 					Console.WriteLine(mode + ": w:Wait() did not wait, or gave " + (run.IsCompleted ? run.Result.ToPrintString() : "nothing"));
 				}
 
-				foreach (string wrong in NumberTargets.Check())
+				foreach (string wrong in NumberTargets.Check().Concat(NumberTargets.Check(LuaVersion.Lua55)).Concat(NumberTargets.CheckBack(LuaVersion.Lua52)).Concat(NumberTargets.CheckBack(LuaVersion.Lua55)))
 				{
 					failures++;
 					Console.WriteLine(mode + ": " + wrong);
 				}
 			}
 
-			Console.WriteLine(Calls.Length / 2 + " calls and " + NumberTargets.Expected.Length / 2 + " numbers through reflection and Hardwire, " + failures + " wrong");
+			Console.WriteLine(Calls.Length / 2 + " calls and " + (NumberTargets.Expected.Length + NumberTargets.Expected55.Length) / 2 + " numbers through reflection and Hardwire, " + failures + " wrong");
 			return failures == 0 ? 0 : 1;
 		}
 #endif

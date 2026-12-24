@@ -9,6 +9,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// script also runs from its bytecode.
 	/// </summary>
 	[TestFixture]
+	[Lua52]
 	public class Lua52ProgramTests
 	{
 		static void Check(string expected, string code, bool luaErrorLocations = false)

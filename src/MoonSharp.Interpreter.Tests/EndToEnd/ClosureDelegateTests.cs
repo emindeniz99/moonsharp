@@ -59,6 +59,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return s;
 		}
 
+		[Lua52]
 		[Test]
 		public void Delegate_LuaFunctionsAsActionFuncAndCustomDelegateArguments()
 		{
@@ -73,6 +74,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("item 1,item 2,item 3,42,3 apples", host.Logged);
 		}
 
+		[Lua52]
 		[Test]
 		public void Delegate_SameFunctionGivesTheSameDelegate_SoMinusEqualsRemovesIt()
 		{
@@ -95,6 +97,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreNotSame(f.ToDelegate<Func<int, int>>(), s.DoString("return function(x) return x end").Function.ToDelegate<Func<int, int>>());
 		}
 
+		[Lua52]
 		[Test]
 		public void Delegate_ConvertsArgumentsAndResultsAsTheTypedCalls()
 		{

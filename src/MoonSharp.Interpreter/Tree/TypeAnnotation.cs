@@ -12,9 +12,11 @@ namespace MoonSharp.Interpreter.Tree
 			: base(null)
 		{ }
 
+		// In a Lua 5.5 script '|' and '&' are that version's operators; in a type they are Luau's.
 		private static bool Is(ScriptLoadingContext lcontext, TokenType type)
 		{
-			return lcontext.Lexer.Current.Type == type;
+			TokenType current = lcontext.Lexer.Current.Type;
+			return current == type || (current == TokenType.Op_BOr && type == TokenType.Lambda) || (current == TokenType.Op_BAnd && type == TokenType.Op_Ampersand);
 		}
 
 		private static bool Skip(ScriptLoadingContext lcontext, TokenType type)
@@ -158,8 +160,9 @@ namespace MoonSharp.Interpreter.Tree
 					if (op.Type != TokenType.Op_Question)
 						SkipSimpleType(lcontext, false);
 
-					union |= op.Type != TokenType.Op_Ampersand;
-					intersection |= op.Type == TokenType.Op_Ampersand;
+					bool and = op.Type == TokenType.Op_Ampersand || op.Type == TokenType.Op_BAnd;
+					union |= !and;
+					intersection |= and;
 
 					if (union && intersection)
 						throw new SyntaxErrorException(op, "a type with '|' or '?' and '&' needs parentheses near '{0}'", op.Text);
@@ -222,6 +225,16 @@ namespace MoonSharp.Interpreter.Tree
 
 			if (Skip(lcontext, TokenType.Dot))
 				CheckTokenType(lcontext, TokenType.Name);
+
+			// In a Lua 5.5 script '<const>' and '<close>' after a type are the attribute of the variable, so no
+			// type can have an argument of that name alone.
+			if (lcontext.Script.Lua55 && Is(lcontext, TokenType.Op_LessThan))
+			{
+				Token argument = lcontext.Lexer.PeekNext();
+
+				if (argument.Type == TokenType.Name && (argument.Text == "const" || argument.Text == "close"))
+					return;
+			}
 
 			if (Skip(lcontext, TokenType.Op_LessThan))
 			{

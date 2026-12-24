@@ -29,6 +29,15 @@ local cases = {
 	{ "match", function() sixty(function() return s:match('x(x+)') end) end },
 }
 
+if string.pack then -- Lua 5.5
+	local indexed = setmetatable({}, { __index = many, __len = function() return 60 end })
+	cases[#cases + 1] = { "table.concat, __index", function() return table.concat(indexed, ',') end }
+	cases[#cases + 1] = { "pack", function() return string.pack(string.rep('s', 60), table.unpack(many)) end }
+	cases[#cases + 1] = { "pack, padding", function() return string.pack('c200000000', '') end }
+	cases[#cases + 1] = { "unpack", function() local p = string.pack('s', s) sixty(function() return (string.unpack('s', p)) end) end }
+	cases[#cases + 1] = { "warn", function() warn('@on') warn(table.unpack(many)) end }
+end
+
 for _, case in ipairs(cases) do
 	collectgarbage()
 	local ok, message = pcall(case[2])

@@ -82,9 +82,10 @@ case 4: // int Add(int a, int b)
 (`CallbackArguments.TypeAt` and `NumberAt`) when no custom converter is
 registered for it, and otherwise calls `DynValue.ToObject(typeof(int))` on
 `args.RawGet(i, false) ?? DynValue.Void`, the conversion reflection uses.
-Strings, booleans, tables, Lua functions, userdata and enums are read in place
-the same way. Results and error messages are therefore the same as with
-reflection (the tests below compare them). A number or string result goes
+Strings, booleans, tables, Lua functions, userdata, enums, `object` parameters
+and the elements of a `params` array are read in place the same way. Results and
+error messages are therefore the same as with reflection (the tests below
+compare them). A number or string result goes
 back through `ScriptExecutionContext.Return`, which hands it to the VM
 without a `DynValue`; other results are built without boxing where they are
 primitive and go through `DynValue.FromObject` otherwise. A method call from

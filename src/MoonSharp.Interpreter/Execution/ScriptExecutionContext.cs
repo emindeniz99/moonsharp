@@ -417,6 +417,15 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="LibraryWork"/> without a call of the handler, which the next one can make.
+		/// </summary>
+		internal void AddLibraryWork(int units)
+		{
+			if (m_Processor != null)
+				m_Processor.AddLibraryWork(units);
+		}
+
+		/// <summary>
 		/// Raises "not enough memory" when the text a library function builds is too long for the memory limit
 		/// (<see cref="Script.MemoryLimit"/>). A short one is counted when the function returns it.
 		/// </summary>

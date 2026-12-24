@@ -11,8 +11,8 @@ measured here, [S] from another note, [U] an estimate.
 
 - **An attached debugger makes a script 6 to 12 times slower, with or without a client and with or without a
   breakpoint** [C]. The register engine loses the most, because a debugged script runs in stack code.
-- **A third to two thirds of that is one array that the loop allocates for every instruction** [C]. Seven lines remove it.
-  Done on branch `perf/debugger-no-copy`.
+- **A third to two thirds of that is one array that the loop allocates for every instruction** [C]. A local variable in
+  its place halves the cost: 9.5 times becomes 4.6 as NativeAOT code. Done on branch `perf/debugger-no-copy`.
 - **Nothing has to look at each instruction while there is no breakpoint, no step and no pause.** Half a day to a day,
   and the script then runs as without a debugger, on both engines [C for the speed, U for the time].
 - **Breakpoints as traps in the code fit the stack engine well**: the fused opcode of an instruction is already a second
@@ -76,7 +76,8 @@ Measured by taking them out, "client, no breakpoint", seconds for loop, calls, t
 | | NativeAOT | Mono |
 |---|---|---|
 | today | 1.318 0.324 1.101 | 2.226 0.485 0.830 |
-| without the array (one per run of the loop) | 0.902 0.241 0.355 | 1.313 0.334 0.593 |
+| without the array: one per run of the loop | 0.902 0.241 0.355 | 1.313 0.334 0.593 |
+| without the array: a local variable (branch `perf/debugger-no-copy`) | 0.725 0.231 0.339 | 1.173 0.285 0.529 |
 | and without `ListenDebugger` (no debugger would work so; it only shows the share) | 0.467 0.133 0.259 | 0.695 0.249 0.411 |
 | no debug server | 0.084 0.036 0.187 | about 0.10 0.04 0.29 |
 
@@ -92,9 +93,11 @@ scan, from its `LuaDebugCode.cs` and pull request 400; not read again for this n
 
 Here the same end needs less, in four steps. Each stands alone.
 
-**Step 0: no array per instruction.** One array per run of the loop, made when the first instruction needs it. A nested
-run of the loop (a C# function that calls Lua) has its own, so an instruction that is still being worked on is never
-overwritten. Done: branch `perf/debugger-no-copy`, numbers above. An hour.
+**Step 0: no array per instruction.** The copy with the plain opcode is a local variable of the loop. A nested run of
+the loop (a C# function that calls Lua) has its own, so an instruction that is still being worked on is never
+overwritten. Done: branch `perf/debugger-no-copy`, numbers above; the conditional breakpoint goes from 18.2 to 13.8
+times as NativeAOT code. The unit suite with a debugger on every `Script` (`attached.sh`, four modes) fails in the same
+tests as before less 10 to 57, the budgets for garbage that now hold with a debugger too.
 
 **Step 1: do not look while there is nothing to look for.** The debugger has to see every instruction only while a step
 is under way, a pause was asked for, or the first statement after attaching has not come. `Script.DebuggerEnabled`
@@ -110,7 +113,7 @@ when it comes back (`Processor_Debugger.cs:44-57`). Step 1 makes that switch by 
 - errors go to the debugger as today: that path does not depend on the looking.
 
 For the user: a development build with the server in it, or VS Code attached and no breakpoint set, runs as fast as
-without. With any breakpoint anywhere it is as slow as today (after step 0: 6 times, not 9). The register engine: the
+without. With any breakpoint anywhere it is as slow as today (after step 0: 4.6 times, not 9.5). The register engine: the
 same condition in `RegisterCheckpoint`, and its code keeps running as register code. Half a day to a day with the tests
 (the attached unit suite of `attached.sh` in its four modes, `fuzz.py`, a new test for a breakpoint and a pause that
 arrive in a running loop) [U].
@@ -145,7 +148,7 @@ arrive in a running loop) [U].
   function looks. One to two days more, after the switch [U].
 - *What it does not help.* A conditional breakpoint in a hot line: 0.9 µs per pass is the condition, and it stays. A
   step over a long call: steps keep the looking of today. Traps on the range of the stepping function would end that
-  too (step 3, not planned: a step over a call that takes long is rare, and the wait is 6 times, not forever).
+  too (step 3, not planned: a step over a call that takes long is rare, and the wait is 5 times, not forever).
 
 Two to three days for the stack engine with the tests of step 1 plus: a breakpoint set and removed while its line
 runs, in code loaded later, two files, detach while trapped, a dump with traps [U].
@@ -216,10 +219,10 @@ At a breakpoint in a handler that C# called, nothing changes.
 
 ## Recommendation
 
-1. Step 0 now: it is seven lines and takes a third to two thirds off every debugged run.
+1. Step 0 now: it is a few lines and halves every debugged run.
 2. Step 1 after the register engine is the default, since both touch the checkpoint: a day, and the common cases
    (server left in the build, client attached to watch for errors) cost nothing on either engine.
-3. Step 2 when somebody debugs a game whose frame does not fit in 6 times its time with a breakpoint set. Until then
+3. Step 2 when somebody debugs a game whose frame does not fit in 5 times its time with a breakpoint set. Until then
    step 1 covers most sessions, and step 2 costs a new opcode and a rule between two threads.
 4. The stop that does not freeze: its own project, after a release, started from the hosts that wait already
    (`CallAsync`, `Coroutine.Awaited`), with freezing as the default. Before it, one line in debugging.md would help more

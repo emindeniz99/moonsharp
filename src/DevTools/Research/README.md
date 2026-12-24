@@ -17,6 +17,7 @@ has a README with what it measures, the note that cites it, its inputs and the e
 | [UnityEnhancedPoc](UnityEnhancedPoc/README.md) | Experiment A of the moonsharp-unityenhanced review and its probes | unityenhanced.md |
 | [Browser](Browser/README.md) | Lua speed per browser build and cross-build loading | docs/hosting.md |
 | [VmLoops](VmLoops/README.md) | 82 small loops of common operations against Lua 5.2 and between two builds, in time and in instructions, on .NET 8 and Mono | 2026-12-23-values-in-place.md |
+| [Lua55](Lua55/README.md) | Lua 5.5 mode: the cases of the number model with what Lua 5.5.1 gives, and the generator of their unit tests | 2026-12-24-lua-5.5.md |
 | [Hostile](Hostile/README.md) | Scripts that try to end, hang or break the host: written cases, random library calls, changed sources and dumps, on any stack size | 2026-12-23-hostile-scripts.md |
 | [ChunkGrowth](ChunkGrowth/README.md) | The memory a `Script` keeps for each chunk it compiled, by part | 2026-12-23-chunk-memory.md |
 | [Debugger](Debugger/README.md) | The debug servers from another process: scenarios, random requests, and every test and program with a debugger attached | 2026-12-24-debuggers.md |

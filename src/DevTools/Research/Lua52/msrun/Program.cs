@@ -13,7 +13,9 @@ static class P
             return 64;
         }
         Script.DefaultOptions.ScriptLoader = new FileSystemScriptLoader();
-        var s = new Script(CoreModules.Preset_Complete);
+        // LUA_VERSION=5.5 runs the file as Lua 5.5 (ScriptOptions.LanguageVersion).
+        var s = new Script(CoreModules.Preset_Complete,
+            Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52);
         s.Options.UseLuaErrorLocations = Environment.GetEnvironmentVariable("LUA_LOCATIONS") == "1";
         var argt = new Table(s);
         argt[0] = args[0];

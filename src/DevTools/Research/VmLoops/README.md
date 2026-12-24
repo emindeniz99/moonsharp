@@ -26,6 +26,9 @@ lua5.2 src/DevTools/Research/VmLoops/ops.lua "" 5
 ```
 
 `count.sh` needs gcc, valgrind and its headers. Two runs of one build agree to 0.5% or better.
+`sim.sh <build> <core|mono>` is `count.sh` with callgrind's cache and branch simulation: an estimate of cycles
+per operation for a machine whose timings are too noisy. `LUA_VERSION=5.5` runs the cases as a Lua 5.5 script on a
+build that has the mode.
 
 `ab.sh` on .NET with few repetitions compares compilation tiers when the machine is busy. `TC=0` turns
 tiering off.

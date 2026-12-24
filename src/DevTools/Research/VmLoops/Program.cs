@@ -18,6 +18,12 @@ static class Program
 
 	static void Main(string[] args)
 	{
+		// LUA_VERSION=5.5 runs the loops as Lua 5.5, in a build that has ScriptOptions.LanguageVersion.
+		var version = typeof(ScriptOptions).GetProperty("LanguageVersion");
+
+		if (Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" && version != null)
+			version.SetValue(Script.DefaultOptions, Enum.ToObject(version.PropertyType, 55));
+
 		Script script = new Script(CoreModules.Preset_Complete);
 		Table arg = new Table(script);
 		script.Globals["arg"] = arg;

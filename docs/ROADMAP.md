@@ -412,6 +412,9 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   A `coroutine.resume` that returns a third kind of result would need a decision about what scripts see.
 - **After the merges of `feat/register-vm` and `feat/lua-5.5`**: the error position of a failed task in register code, and that
   abandoning a waiting coroutine runs no close handler (section 6 of the note).
+  With `feat/lua-5.5`, `m_ValueStack.Push(awaited)` in `Processing_LoopValue` must become `PushFromHost(awaited)`: git reports
+  no conflict there, and a C# integer would stay an integer in a Lua 5.2 script (found by the fuzzing session). And a wait
+  inside a function with a `<close>` variable: the closer runs after the wait, or when the coroutine is closed while it waits.
 
 ## Later: features for scripts that a backend delivers
 

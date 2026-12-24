@@ -3635,3 +3635,11 @@ code does.
 **After:** `nil, "No such file or directory", 2`, as in Lua 5.2, because either file can be the cause. `os.remove` names it.
 
 **Affected:** scripts that show or compare the message.
+
+## `io.open` takes one `b` in its mode
+
+**Before:** `io.open(name, "rbb")` opened the file.
+
+**After:** "bad argument #2 to 'open' (invalid mode)", as in Lua 5.2.4.
+
+**Affected:** scripts with such a mode.

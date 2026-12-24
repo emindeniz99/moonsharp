@@ -837,5 +837,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(os.rename(path .. '2', path))
 				put(os.remove(path .. '2'))");
 		}
+
+		[Test]
+		public void Open_TakesOneBInItsMode()
+		{
+			CheckLua("file|file|bad argument #2 to 'open' (invalid mode)|bad argument #2 to 'open' (invalid mode)", @"
+				for i, mode in ipairs { 'rb', 'r+b' } do local f = io.open(path, mode) put(io.type(f)) f:close() end
+				fail(function() io.open(path, 'rbb') end)
+				fail(function() io.open(path, 'rb+') end)");
+		}
 	}
 }

@@ -246,7 +246,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 		}
 
-		// Lua 5.2's l_checkmode: one of r, w, a, then an optional '+', then only 'b's.
+		// Lua 5.2's l_checkmode: one of r, w, a, then an optional '+', then an optional 'b'.
 		private static bool IsValidMode(string mode)
 		{
 			int i = 0;
@@ -257,7 +257,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (i < mode.Length && mode[i] == '+')
 				i++;
 
-			while (i < mode.Length && mode[i] == 'b')
+			if (i < mode.Length && mode[i] == 'b')
 				i++;
 
 			return i == mode.Length;

@@ -30,6 +30,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public int AutoYielding;
 			// Calls into the Script that have not returned yet (host calls, callbacks, resumes).
 			public int EntryDepth;
+			// The thread of the outermost of those calls (Processor.EnterProcessor).
+			public int OwningThread;
 			// Steps of library loops since the interrupt handler last ran for them (Processor.LibraryWork).
 			public int LibraryWork;
 

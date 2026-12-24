@@ -92,7 +92,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (coroutinesStack.Count > 0 && coroutinesStack[coroutinesStack.Count - 1] != this)
 				return coroutinesStack[coroutinesStack.Count - 1].Call(function, args, location);
 
-			EnterNative();
 			EnterProcessor();
 
 			int valueStackBase = m_ValueStack.Count;
@@ -135,7 +134,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			finally
 			{
 				LeaveProcessor();
-				t_NativeNesting--;
 			}
 		}
 
@@ -177,12 +175,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return new ScriptRuntimeException("attempt to call a function owned by another script");
 		}
 
-		int m_OwningThreadID = -1;
-
 		private void LeaveProcessor()
 		{
 			m_Debug.EntryDepth -= 1;
-			m_OwningThreadID = -1;
+			t_NativeNesting--;
 
 			if (m_Parent != null)
 			{
@@ -208,13 +204,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			int threadID = GetThreadId();
 
-			if (m_OwningThreadID >= 0 && m_OwningThreadID != threadID && m_Script.Options.CheckThreadAccess)
+			// One thread at a time is inside a Script, in whichever of its coroutines. The thread of the
+			// outermost call owns it until that call returns: a callback that calls Lua again, or a coroutine
+			// that ends, does not open it for another thread.
+			if (m_Debug.EntryDepth > 0 && m_Debug.OwningThread != threadID && m_Script.Options.CheckThreadAccess)
 			{
-				string msg = string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}", m_OwningThreadID, threadID);
+				string msg = string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}", m_Debug.OwningThread, threadID);
 				throw new InvalidOperationException(msg);
 			}
 
-			m_OwningThreadID = threadID;
+			// After the check, and before anything is written: a refused entry leaves no level behind.
+			EnterNative();
+
+			m_Debug.OwningThread = threadID;
 
 			// The host's outermost call into this Script starts a new instruction count; the countdown
 			// at zero makes the first instruction read the interrupt handler and the debugger state.

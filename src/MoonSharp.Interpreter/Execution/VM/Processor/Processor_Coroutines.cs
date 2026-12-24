@@ -131,7 +131,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (m_State == CoroutineState.ForceSuspended && args != null && args.Length > 0)
 				throw new ArgumentException("When resuming a force-suspended coroutine, args must be empty.");
 
-			EnterNative();
 			EnterProcessor();
 			bool completed = false;
 			m_AutoYields = AutoYieldCounter > 0;
@@ -230,7 +229,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 					m_Debug.AutoYielding--;
 
 				LeaveProcessor();
-				t_NativeNesting--;
 			}
 		}
 

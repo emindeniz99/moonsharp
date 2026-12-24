@@ -25,7 +25,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (function.OwnerScript != m_Script)
 				throw FunctionOfAnotherScript();
 
-			EnterNative();
 			EnterProcessor();
 
 			int valueStackBase = m_ValueStack.Count;
@@ -84,7 +83,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			finally
 			{
 				LeaveProcessor();
-				t_NativeNesting--;
 			}
 		}
 

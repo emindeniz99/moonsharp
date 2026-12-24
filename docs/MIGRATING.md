@@ -3268,3 +3268,19 @@ its next `Resume` threw `IndexOutOfRangeException`; `coroutine.resume(co, value)
 
 **Affected:** hosts that set `AutoYieldCounter` on coroutines that scripts resume. The counter does not limit those
 runs; `ScriptOptions.InterruptHandler` does, for every coroutine.
+
+## One thread at a time in a `Script`, in all of its coroutines
+
+With `ScriptOptions.CheckThreadAccess` (the default), a thread that enters a `Script` while another thread is inside
+gets an `InvalidOperationException`. The thread of the outermost call owns the script until that call returns,
+whatever runs in between, and the check covers every way in: `Script.Call`, `DoString`, the typed calls of `Closure`
+and `Coroutine.Resume` of any coroutine of the script.
+
+**Before,** the check was per coroutine, so a second thread could resume a coroutine, or call the script while the
+first thread ran a coroutine. It was also switched off by the first nested call that returned (a C# function that
+calls Lua, `coroutine.resume`, `coroutine.wrap`): two threads then ran on one stack without an error. And every
+refused entry cost that thread one of its 200 levels of nesting into the VM for good: after 200 refusals every
+`Script` on the thread, new ones too, failed with `C stack overflow`.
+
+**Affected:** hosts that use one `Script` from two threads at the same time. That was never safe; they now get the
+exception every time. A thread may still use a script after another thread has left it.

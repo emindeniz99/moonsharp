@@ -321,6 +321,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `coroutine.resume` and `coroutine.wrap` of a coroutine with an `AutoYieldCounter` run it to its
   next yield or its end. The script got an internal `YieldRequest` value, and the host an
   `IndexOutOfRangeException` or `ArgumentException` later.
+- The check for two threads in one `Script` holds until the outermost call returns and covers the
+  script's coroutines. A nested call switched it off, and each refused entry used up one of the
+  thread's 200 nesting levels for good.
 
 ### Removed
 

@@ -3036,6 +3036,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 
+		/// <summary>Marks an error that a C# function raised which another one asked for (__tostring = math.sin). False.</summary>
+		private static bool HasNoLuaPosition(ScriptRuntimeException ex)
+		{
+			if (ex.DecoratedMessage == null)
+				ex.NoLuaPosition = true;
+
+			return false;
+		}
+
 		private int Internal_CheckForTailRequests(int instructionPtr, bool returnsToPending = false)
 		{
 			ref LuaValue tail = ref m_ValueStack.Peek(0);
@@ -3062,11 +3071,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					next = Internal_ExecCall(tcd.Args.Length, instructionPtr, tcd.ErrorHandler, tcd.Continuation, false, NO_CALL, tcd.ErrorHandlerBeforeUnwind,
 						false, returnsToPending);
 				}
-				catch (ScriptRuntimeException ex) when (ex.DecoratedMessage == null)
+				catch (ScriptRuntimeException ex) when (HasNoLuaPosition(ex))
 				{
-					// Raised by a C# function that another one asked for: __tostring = math.sin.
-					ex.NoLuaPosition = true;
-					throw;
+					// Since .NET 9 each rethrow on the way out keeps its part of the stack, and one at every level of
+					// __tostring = tostring took more than HasStackLeft leaves: the process ended.
+					throw; // not reached: the filter only looks
 				}
 				finally
 				{

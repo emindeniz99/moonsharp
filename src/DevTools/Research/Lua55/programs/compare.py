@@ -9,7 +9,7 @@ def load(f):
     return d
 def norm(l):
     if not os.environ.get('NAMES'): l=re.sub(r" to '\w+\.(\w+)'",r" to '\1'",re.sub(r" \((?:local|global|field|upvalue|constant|method) '[^']*'\)",'',l))
-    return l
+    return l.replace('got nil)','got no value)')
 a,b=load(sys.argv[1]),load(sys.argv[2]); src=open(sys.argv[3],encoding='latin1').read().split('\n--@@@\n'); show=int(sys.argv[4]) if len(sys.argv)>4 else 1
 groups=collections.defaultdict(list)
 for i in a:

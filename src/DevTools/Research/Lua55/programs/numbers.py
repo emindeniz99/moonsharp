@@ -82,6 +82,51 @@ def steps():
     for _ in range(ri(3,9)):
         x=L(); o.append(c([lambda:f'{x} = {x} {c("+-*/%")} {A()}',lambda:f'{x} = {x} {c("+-")} 1',lambda:f'{x} = {A()} {c(AR+BIT)} {A()}',lambda:f'if {A()} {c(CMP)} {A()} then {x} = {A()} end',lambda:f'if a % {small()} == {small()} then P("m") end',lambda:f'{L()}, {L()} = {A()}, {A()}',lambda:f'{x} = -{A()}'.replace('--','- -'),lambda:f'for j = {small()}, {small()} do {x} = {x} + j end',lambda:f'{x} = {A()} // {A()}',lambda:f'{x} = {A()} + {A()} * {A()}',lambda:f'{x} = math.floor({A()})',lambda:f'{x} = {A()} < {A()} and {A()} or {A()}',lambda:f'P({L()})'])())
     return program('\n'.join(o)+'\nP(a, b, i, t.x, t[1], t[2], U)',s)
-K=dict(expr=expr,cond=cond,loops=loops,keys=keys,maths=maths,texts=texts,steps=steps)
+# --- the library: packed data, UTF-8, tables with metamethods, strings with odd positions. A text has one char per byte.
+pos=lambda:c(['1','1','2','3','-1','-2','-3','0','5','10','-10','2.0','2.5','"2"','nil','math.maxinteger','math.mininteger','2^53'])
+def byte_text():
+    return '"'+''.join(c(['a','b','\\0','\\xFF','\\x80','\\xE2\\x82\\xAC','\\xC3\\xA9','\\xF0\\x9F\\x98\\x80','\\xC0\\x80','\\xED\\xA0\\x80','\\xF4\\x90\\x80\\x80','\\xFD\\xBF\\xBF\\xBF\\xBF\\xBF','\\xE2\\x82','\\x7F','z']) for _ in range(ri(0,6)))+'"'
+def pack():
+    s=Vars(); o=[]
+    def fmt():
+        f=''
+        for _ in range(ri(1,4)): f+=c(['<','>','=','!','!4','!8',' ',''])+c(['b','B','h','H','i','I','l','L','j','J','T','f','d','n','s','s1','s2','z','x','c3','c0','i1','i2','i3','i7','i8','i9','i16','I3','I16','Xi4','Xd','i17','i0','c','y','!3','X','!16','s4'])
+        return f
+    v=lambda:s.put(c([val(),val(),byte_text(),byte_text(),small(),small(),'127','128','-129','255','256']))
+    for _ in range(ri(1,4)):
+        f=fmt(); a=''.join(', '+v() for _ in range(ri(0,4)))
+        o.append(c([lambda:f'P(pcall(string.pack, "{f}"{a}))',lambda:f'local ok, x = pcall(string.pack, "{f}"{a}) P(ok, x) if ok then P(pcall(string.unpack, "{f}", x)) end',lambda:f'local ok, x = pcall(string.pack, "{f}"{a}) P(ok, x) if ok then P(pcall(string.unpack, "{f}", x)) end',lambda:f'P(pcall(string.packsize, "{f}"))',lambda:f'P(pcall(string.unpack, "{f}", {byte_text()} .. ("\\1\\200\\3"):rep({ri(0,9)})))',lambda:f'P(pcall(string.unpack, "{f}", ("ab\\0\\255"):rep(9), {s.put(pos())}))'])())
+    return program('\n'.join(o),s)
+def utf():
+    s=Vars(); o=[f'local x = {byte_text()} .. {byte_text()}']; q=lambda:s.put(pos())
+    lax=lambda:c(['','',', true',', false'])
+    for _ in range(ri(2,6)):
+        o.append(c([lambda:f'P(pcall(utf8.len, x{c(["",", "+q(),f", {q()}, {q()}{lax()}"])}))',lambda:f'P(pcall(utf8.codepoint, x{c(["",", "+q(),f", {q()}, {q()}{lax()}"])}))',lambda:f'P(pcall(utf8.offset, x, {q()}{c(["",", "+q()])}))',lambda:f'P(pcall(utf8.char{"".join(", "+s.put(c(["65","0","127","128","0x7FF","0x800","0xFFFF","0x10000","0x10FFFF","0x7FFFFFFF","-1","2^31",val()])) for _ in range(ri(0,4)))}))',
+            lambda:f'P(pcall(function() for p, k in utf8.codes(x{lax()}) do P(p, k) end end))',lambda:'P(pcall(function() for k in x:gmatch(utf8.charpattern) do P(k) end end))'])())
+    return program('\n'.join(o),s)
+def tables():
+    s=Vars(); q=lambda:s.put(pos()); item=lambda:c(['1','2','3','"a"','"b"','1.5','nil','false'] if p(.4) else ['1','2','3','"a"','"b"','1.5'])
+    lst=lambda:'{'+', '.join(item() for _ in range(ri(0,6)))+'}'
+    mt=lambda:c(['{__len = function() return 4 end}','{__index = function(t, k) P("ix", k) return type(k) == "number" and k < 6 and k * 10 or nil end}','{__newindex = function(t, k, v) P("nx", k, v) rawset(t, k, v) end}','{__index = {7, 8, 9, 10}, __len = function() return 3 end}','{__index = function(t, k) P("ix", k) return "v" .. tostring(k) end, __newindex = function(t, k, v) P("nx", k, v) end, __len = function() P("len") return 3 end}','{__len = function() return 2.0 end}','{__len = function() return "x" end}'])
+    ar=lambda:c(['t','u','setmetatable({}, getmetatable(u))'])
+    # Without a hole the border is the same everywhere.
+    full=lambda:'{'+', '.join(c(['1','2','3','"a"','1.5']) for _ in range(ri(0,6)))+'}'
+    o=[f'local t, u = {full()}, setmetatable({full()}, {mt()})','local function D(x) local o = {} for i = -2, 9 do o[#o + 1] = tostring(rawget(x, i)) end P(table.concat(o, " ")) end']
+    for _ in range(ri(2,6)):
+        o.append(c([lambda:f'P(pcall(table.insert, {ar()}, {item().replace("nil","9")})) D(t) D(u)',lambda:f'P(pcall(table.insert, {ar()}, {q()}, {item().replace("nil","9")})) D(t) D(u)',lambda:f'P(pcall(table.remove, {ar()})) D(t) D(u)',lambda:f'P(pcall(table.remove, {ar()}, {q()})) D(t) D(u)',lambda:f'P(pcall(table.move, {ar()}, {s.put(small())}, {s.put(c(["0","2","3","5"]))}, {s.put(small())}{c(["",", t",", u",", {}"])}) ) D(t) D(u)',lambda:f'P(pcall(table.move, t, {q()}, {q()}, {q()})) D(t)' if 0 else 'P(#t, #u)',
+            lambda:f'P(pcall(table.unpack, {ar()}))',lambda:f'P(pcall(table.unpack, {ar()}, {s.put(small())}, {s.put(small())}))',lambda:f'P(pcall(table.concat, {ar()}{c([""," , "+chr(34)+"-"+chr(34),f", {chr(34)}-{chr(34)}, {s.put(small())}, {s.put(small())}"])}))',lambda:f'P(pcall(table.sort, {c(["t","u"])}, function(a, b) return tostring(a) < tostring(b) end)) D(t) D(u)',lambda:f'for i, v in ipairs({ar()}) do P(i, v) if i > 6 then break end end',lambda:f'P(table.pack({item()}, {item()}).n)',lambda:f'P(pcall(table.create, {s.put(small())}{c([""," , 2"])}) )'])())
+    return program('\n'.join(o),s)
+def strs():
+    s=Vars(); q=lambda:s.put(pos()); x=lambda:s.put(c(['"hello"','"a,b,,c"','""','"x"',byte_text(),val()]))
+    pat=lambda:c(['"l"','"(l)(l)"','"()"','"%a+"','"[^,]*"','"%f[%w]%w+"','""','"^h"','"o$"','"(h)(.)%1?"','"%d+"','"["','"%"','"(()"','"%bxy"','"."'])
+    o=[c([lambda:f'P(pcall(string.sub, {x()}, {q()}{c(["",", "+q()])}))',lambda:f'P(pcall(string.byte, {x()}, {q()}{c(["",", "+q()])}))',lambda:f'P(pcall(string.rep, {x()}, {s.put(small())}{c([""," , "+chr(34)+"-"+chr(34)])}))',lambda:f'P(pcall(string.find, {x()}, {pat()}, {q()}{c(["",", true"])}))',lambda:f'P(pcall(string.match, {x()}, {pat()}{c(["",", "+q()])}))',lambda:f'P(pcall(string.gsub, {x()}, {pat()}, {c([chr(34)+"%0%0"+chr(34),chr(34)+"%1"+chr(34),"{l = 1, h = 2.0}","function(a) return a and #a end",chr(34)+"%2"+chr(34),"7","2.0"])}{c(["",", "+q()])}))',
+        lambda:f'P(pcall(function() for a, b in ({s.put(chr(34)+"hello"+chr(34))}):gmatch({pat()}{c(["",", "+q()])}) do P(a, b) end end))',lambda:f'P(pcall(string.char, {s.put(c(["65","66.0","0","255","3.5","-1",val()]))}))',lambda:f'P(pcall(string.{c(["upper","lower","len","reverse"])}, {x()}))'])() for _ in range(ri(1,5))]
+    return program('\n'.join(o),s)
+def coros():
+    s=Vars(); v=lambda:s.put(val())
+    o=['local co = coroutine.create(function(a, ...) local ok, e = pcall(function(...) return coroutine.yield(a, select("#", ...)) end, ...) P(ok, e, coroutine.isyieldable()) local b = coroutine.yield(coroutine.status(coroutine.running())) return b, a end)']
+    o+=[c([lambda:f'P(coroutine.resume(co, {v()}, {v()}))',lambda:'P(coroutine.status(co))',lambda:'P(coroutine.isyieldable())',lambda:'P(select(2, coroutine.running()))',lambda:f'P(pcall(coroutine.wrap(function(...) coroutine.yield(...) error({{}}) end), {v()}))',lambda:f'local w = coroutine.wrap(function(x) return x + 1 end) P(pcall(w, {v()})) P((pcall(w)))'])() for _ in range(ri(2,7))]
+    return program('\n'.join(o),s)
+K=dict(expr=expr,cond=cond,loops=loops,keys=keys,maths=maths,texts=texts,steps=steps,pack=pack,utf=utf,tables=tables,strs=strs,coros=coros)
 ks=kinds or list(K)
 print('\n--@@@\n'.join(K[c(ks)]() for _ in range(N)))

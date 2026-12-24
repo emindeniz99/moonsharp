@@ -1,10 +1,10 @@
 -- usage: lua harness.lua cases.txt    cases separated by lines "--@@@"; with HOST set it returns its function instead
-local type, mtype, fmt, tostring, select, concat, pcall, load = type, math.type, string.format, tostring, select, table.concat, pcall, load
+local type, mtype, fmt, tostring, select, concat, pcall, load, byte = type, math.type, string.format, tostring, select, table.concat, pcall, load, string.byte
 local function show(v)
   local t = mtype(v)
   if t == "integer" then return fmt("%d", v) .. "i" .. (tostring(v) == fmt("%d", v) and "" or tostring(v)) end
   if t == "float" then return v ~= v and "nan" or fmt("%.17g", v) .. "f" .. tostring(v) end
-  if type(v) == "string" then return '"' .. v:gsub("(%a+): 0?x?%x%x%x%x%x%x%x%x+", "%1: ADDR") .. '"' end
+  if type(v) == "string" then return '"' .. v:gsub("(%a+): 0?x?%x%x%x%x%x%x%x%x+", "%1: ADDR"):gsub("[^\32-\126]", function(x) return "\\" .. byte(x) .. "," end) .. '"' end
   return (v == nil or type(v) == "boolean") and tostring(v) or "<" .. type(v) .. ">"
 end
 local function run(src)

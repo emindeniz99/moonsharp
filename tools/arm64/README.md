@@ -1,0 +1,42 @@
+# Tests and speed on ARM64
+
+Phones have ARM64 processors. These scripts run the tests and compare the speed of two commits on the machine they are
+started on. The workflow [arm64.yml](../../.github/workflows/arm64.yml) starts them by hand on GitHub's ARM64 machines, a
+Linux server (`ubuntu-24.04-arm`) and Apple silicon (`macos-15`). They run on x64 too, so try a change here first.
+
+| Script | What |
+|---|---|
+| `test.sh` | The unit suite on .NET, as NativeAOT code and on Mono, and the conformance corpus in its three modes |
+| `speed.py` | The time of the loops and games of [VmLoops](../../src/DevTools/Research/VmLoops/README.md) and the calls of [ClrCalls](../../src/DevTools/Research/ClrCalls/README.md), for two commits, as NativeAOT code and on Mono |
+| `install.sh` | Mono and what NativeAOT links with, on a runner of GitHub |
+
+```sh
+tools/arm64/test.sh
+tools/arm64/speed.py origin/next my-branch                          # about 15 minutes
+tools/arm64/speed.py origin/next my-branch --rounds 3 --layouts 2   # about 3 minutes, more noise
+```
+
+Without a `mono` on the path both leave Mono out. The programs that measure are those of the checkout, also for an old commit.
+Only the interpreter and the source generator come from the two commits.
+
+## Reading the table
+
+- **head / base** below 1 means that the head is faster. **A/A** is the same ratio for the base against the base. It would
+  be 1.000 without noise.
+- **The order of the functions in a program changes its speed**, by several percent in a single loop. So each side is built
+  `--layouts` times as NativeAOT code, each time with its functions in another random order, and the geometric mean of the
+  builds counts. The second base has orders of its own, so A/A shows this noise too, not only that of the machine.
+- On Mono A/A is the same files in other processes.
+- **Noise of a row**: 95% of the rows have an A/A within it. A ratio outside of it is bold. About one bold row in twenty is
+  chance.
+- Each time is the best of `--rounds` processes with five repetitions, in CPU time of the thread. The builds take turns in
+  another order each round. The collector runs on the same thread (`DOTNET_gcConcurrent=0`), Mono's partly on its own.
+
+## What it does not show
+
+NativeAOT stands in for IL2CPP. The compiler, the collector and the way a generic method is shared are different, so a ratio
+here is a hint for a phone, not its number. The program is built with .NET 10, because the NativeAOT compiler of .NET 8 cannot
+change the order of functions. A machine of GitHub is shared and its processor can differ from run to run: compare inside one
+table only.
+
+Nothing that contains a part of Unity may be built, uploaded or logged by the workflow.

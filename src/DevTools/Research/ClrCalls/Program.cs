@@ -18,17 +18,24 @@ static class Program
 	[DllImport("__Internal")] static extern long il2cpp_gc_get_used_size();
 #endif
 
-	[DllImport("libc.so.6")] static extern int clock_gettime(int clock, out TimeSpec time);
+	[DllImport("libc")] static extern int clock_gettime(int clock, out TimeSpec time);
 	[DllImport("cg")] static extern void cg_zero();
 	[DllImport("cg")] static extern void cg_dump(string label);
 
-	static readonly bool s_Mono = Type.GetType("Mono.Runtime") != null;
+	// CLOCK_THREAD_CPUTIME_ID.
+	static readonly int s_Clock = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? 16 : 3;
+
+#if NETCOREAPP
+	static readonly bool s_Tiers = System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeCompiled;
+#else
+	static readonly bool s_Tiers = false;
+#endif
 
 	// The CPU time of this thread: other programs on the machine disturb it less than the wall clock.
 	static double Now()
 	{
 		TimeSpec t;
-		clock_gettime(3, out t);
+		clock_gettime(s_Clock, out t);
 		return t.Seconds + t.Nanoseconds * 1e-9;
 	}
 
@@ -44,6 +51,12 @@ static class Program
 
 		UserData.RegisterType<double[]>(mode == "Reflection" ? InteropAccessMode.Reflection : InteropAccessMode.LazyOptimized);
 		UserData.RegisterExtensionType(typeof(ObjExtensions), mode == "Reflection" ? InteropAccessMode.Reflection : InteropAccessMode.LazyOptimized);
+
+#if NETCOREAPP
+		// NativeAOT cannot make the generic method for a delegate of numbers at run time, IL2CPP can.
+		if (mode == "Reflection" && !s_Tiers)
+			UserData.RegisterDelegateType<Func<double, double, double>>(f => (a, b) => f.Call<double, double, double>(a, b));
+#endif
 
 		Script script = new Script(CoreModules.Preset_Complete);
 		Table g = script.Globals;
@@ -97,13 +110,13 @@ static class Program
 		double timeScale = double.Parse(args[5]);
 
 		// 30 calls and a pause bring a method to the next compilation tier of .NET.
-		for (int round = 0; round < (s_Mono ? 1 : 3); round++)
+		for (int round = 0; round < (s_Tiers ? 3 : 1); round++)
 		{
 			foreach (var c in cases)
 				for (int i = 0; i < 40; i++)
 					c.Value.Value.Call(Math.Max(1, Math.Floor(c.Value.Key * timeScale / 20)));
 
-			Thread.Sleep(s_Mono ? 0 : 200);
+			Thread.Sleep(s_Tiers ? 200 : 0);
 		}
 
 		foreach (var c in cases)

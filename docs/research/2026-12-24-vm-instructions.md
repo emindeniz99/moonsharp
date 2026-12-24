@@ -158,7 +158,8 @@ Bytes on 64-bit .NET 8, checked by `AllocationBudgetTests`:
 
 `NewScript_*` and `CreateCoroutine` differ by 0.8 to 1.3 between two runs of one build, so their rows say nothing.
 
-A `load` of a one-line chunk takes 7.0 µs instead of 6.6 on .NET 8 and 15.6 instead of 16.1 on Mono. The array the VM runs
+A `load` of `local t = {} for i = 1, 10 do t[i] = i * 2 end return t`, timed in the same harness, takes 7.0 µs instead
+of 6.6 on .NET 8 and 15.6 instead of 16.1 on Mono. The array the VM runs
 from is filled during the load now, not at the first call.
 
 ## Proof that nothing else changed

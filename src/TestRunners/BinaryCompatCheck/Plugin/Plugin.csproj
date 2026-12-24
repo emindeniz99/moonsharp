@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      A DLL as a plugin of 2016 is: compiled against the NuGet package MoonSharp 2.0.0, for .NET Framework. The old
+      library is only what the compiler sees (ExcludeAssets): BinaryCompatCheck runs this DLL with the library of today.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net45</TargetFramework>
+        <LangVersion>7.3</LangVersion>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="MoonSharp" Version="[2.0.0]" ExcludeAssets="runtime" />
+    </ItemGroup>
+
+</Project>

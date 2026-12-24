@@ -94,7 +94,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if(isLambda)
 				m_Statement = CreateLambdaBody(lcontext);
 			else
-				m_Statement = CreateBody(lcontext);
+				m_Statement = CreateBody(lcontext, openRound.FromLine);
 
 			lcontext.LoopStackValues = loopStackValues;
 			lcontext.CallCount = callCount;
@@ -123,19 +123,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		}
 
 
-		private Statement CreateBody(ScriptLoadingContext lcontext)
+		private Statement CreateBody(ScriptLoadingContext lcontext, int line)
 		{
 			Statement s = new CompositeStatement(lcontext);
 
-			if (lcontext.Lexer.Current.Type != TokenType.End)
-				throw new SyntaxErrorException(lcontext.Lexer.Current, "'end' expected near '{0}'", lcontext.Lexer.Current.Text)
-				{
-					IsPrematureStreamTermination = (lcontext.Lexer.Current.Type == TokenType.Eof)
-				};
-
-			m_End = lcontext.Lexer.Current.GetSourceRef();
-
-			lcontext.Lexer.Next();
+			m_End = CheckBlockEnd(lcontext, TokenType.End, "function", line).GetSourceRef();
 			return s;
 		}
 
@@ -184,6 +176,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 						throw new SyntaxErrorException(t, "')' expected near ','");
 
 					lcontext.Lexer.Next();
+
+					if (lcontext.Lexer.Current.Type == closeToken)
+						throw new SyntaxErrorException(lcontext.Lexer.Current, "<name> or '...' expected near {0}", Near(lcontext.Lexer.Current));
 				}
 				else
 				{
@@ -258,6 +253,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			int index;
 
+			if (symbol.i_Type == SymbolRefType.Local)
+				symbol.i_Captured = true;
+
 			if (m_ClosureIndex != null)
 			{
 				if (m_ClosureIndex.TryGetValue(symbol.i_Name, out index))
@@ -304,6 +302,22 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			bc.Emit_BeginFn(m_StackFrame);
 
+			RegisterCandidate candidate = null;
+
+			if (bc.Script.Options.RegisterVm)
+			{
+				bc.RegisterCandidates.Add(candidate = new RegisterCandidate()
+				{
+					Body = m_Statement,
+					Parameters = m_ParamNames.Length - (m_HasVarArgs ? 1 : 0),
+					VarArgs = m_HasVarArgs ? m_ParamNames[m_ParamNames.Length - 1].i_Index : -1,
+					LoadsEnv = m_UsesGlobalEnv,
+					VarArgTable = m_VarArgTable,
+					Closes = m_StackFrame.HasToBeClosed,
+					Address = meta,
+				});
+			}
+
 			bc.LoopTracker.Loops.Push(new LoopBoundary());
 
 			int entryPoint = bc.GetJumpPointForLastInstruction();
@@ -321,7 +335,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (m_VarArgTable != null)
 			{
 				bc.Emit_Load(m_ParamNames[m_ParamNames.Length - 1]);
-				bc.Emit_VarArgTable(true);
+				int pack = bc.Emit_VarArgTable(true);
+
+				if (candidate != null)
+					candidate.VarArgTableAddress = pack;
+
 				bc.Emit_Store(m_VarArgTable, 0, 0);
 				bc.Emit_Pop();
 			}
@@ -358,7 +376,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					//.Select((s, idx) => s.CloneLocalAndSetFrame(m_ClosureFrames[idx]))
 					.ToArray();
 
-				int closure = bc.Emit_Closure(symbs, bc.GetJumpPointForNextInstruction());
+				int closure = Address = bc.Emit_Closure(symbs, bc.GetJumpPointForNextInstruction());
 				int ops = declaration != null ? declaration.CompileStore(bc) : 0;
 
 				bc.SetNumVal(closure, closure + 2 + ops);

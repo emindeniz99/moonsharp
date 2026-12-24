@@ -160,7 +160,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			else
 			{
 				n1 = Library55.Integer(args, 0, "randomseed");
-				n2 = args.Count > 1 && args.TypeAt(1) != DataType.Nil ? Library55.Integer(args, 1, "randomseed") : 0;
+				n2 = Library55.IsGiven(args, 1) ? Library55.Integer(args, 1, "randomseed") : 0;
 			}
 
 			random.Seed((ulong)n1, (ulong)n2);
@@ -232,7 +232,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			LuaValue v = Library55.Number(args, 0, "log");
 			double x = Library55.Float(ref v);
 
-			if (args.Count < 2 || args.TypeAt(1) == DataType.Nil)
+			if (!Library55.IsGiven(args, 1))
 				return executionContext.Result(Math.Log(x));
 
 			v = Library55.Number(args, 1, "log");

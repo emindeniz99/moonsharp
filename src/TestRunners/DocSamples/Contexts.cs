@@ -15,6 +15,7 @@ namespace DocSamples
 		public string Skip; // the reason why it is not run
 		public bool Luau; // Lua: ScriptOptions.LuauFeatures
 		public bool Unchecked; // Lua: the comments do not name what it prints
+		public string Port; // C#: a port that the sample opens; another program may have it, so 0 stands for it here
 		public Dictionary<string, string> Files = new Dictionary<string, string>();
 	}
 
@@ -132,6 +133,10 @@ namespace DocSamples
 				After = "script.DoString(\"loader:Load('level2', function(text) print(text) end)\");",
 				Output = "the text of level2",
 			},
+			// upgrading.md: what a game from MoonSharp 2.0.0 meets, as Lua 5.5, with Lua 5.2 set, and in C#.
+			["upgrading.md lua 1"] = new Context { Only = "5.5" },
+			["upgrading.md lua 2"] = new Context { Only = "5.2" },
+			["upgrading.md csharp 1"] = new Context { Only = "5.5", Output = "Int64 100 100" },
 			// The game of first-game.md: its script alone with a tower and a field made of tables, then the whole game for
 			// 40 seconds of 60 frames, with a button of the shop pressed twice and a new version of the script.
 			["first-game.md lua 1"] = new Context
@@ -235,7 +240,7 @@ namespace DocSamples
 			["MIGRATING.md lua 15"] = new Context { Unchecked = true },
 			["MIGRATING.md lua 16"] = new Context { Before = "local f = io.open('x.txt') ", Files = { ["x.txt"] = "x\n" }, Unchecked = true },
 			["MIGRATING.md lua 17"] = new Context { Before = "t = {} ", Unchecked = true },
-			["debugging.md csharp 1"] = new Context { Files = { ["scripts/main.lua"] = "print('ran')" }, Output = "ran" },
+			["debugging.md csharp 1"] = new Context { Port = "41912", Files = { ["scripts/main.lua"] = "print('ran')" }, Output = "ran" },
 			// One Lua file for both C# samples; the second needs xlua-ng, whose doc_samples.py compiles and runs it.
 			["choosing.md lua 1"] = new Context
 			{

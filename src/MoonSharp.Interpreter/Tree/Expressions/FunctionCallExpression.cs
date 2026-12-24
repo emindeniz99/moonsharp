@@ -7,11 +7,12 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 	class FunctionCallExpression : Expression
 	{
 		static readonly Expression[] s_NoArguments = new Expression[0];
-		Expression[] m_Arguments;
-		Expression m_Function;
-		string m_Name;
-		string m_DebugErr;
-		int m_Line; // where the expression starts, the line of a call in Lua
+		internal Expression[] m_Arguments;
+		internal Expression m_Function;
+		internal string m_Name;
+		internal string m_DebugErr;
+		internal int SelfAddress = -1;
+		internal int m_Line; // where the expression starts, the line of a call in Lua
 
 		internal SourceRef SourceRef { get; private set; }
 
@@ -60,7 +61,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					}
 					break;
 				default:
-					throw new SyntaxErrorException(lcontext.Lexer.Current, "function arguments expected")
+					throw new SyntaxErrorException(lcontext.Lexer.Current, "function arguments expected near {0}", Near(lcontext.Lexer.Current))
 					{
 						IsPrematureStreamTermination = (lcontext.Lexer.Current.Type == TokenType.Eof)
 					};
@@ -87,6 +88,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				bc.Emit_Copy(0);
 				bc.Emit_Index(DynValue.NewString(m_Name), true);
 				bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), SourceRef.FromLine);
+				SelfAddress = bc.GetJumpPointForLastInstruction();
 				bc.Emit_Swap(0, 1);
 				++argslen;
 			}
@@ -104,6 +106,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 
 			bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Line);
+			Address = bc.GetJumpPointForLastInstruction();
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

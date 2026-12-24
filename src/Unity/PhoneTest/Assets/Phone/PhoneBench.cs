@@ -14,7 +14,7 @@ namespace MoonSharp.PhoneTest
 	public sealed class PhoneBench : IPhoneMeasure
 	{
 		public const int Repetitions = 5;
-		const double TargetMs = 40; // of one repetition
+		public static double TargetMs = 40; // of one repetition; PhoneCheck, where nobody reads the times, asks for less
 
 		sealed class Case
 		{

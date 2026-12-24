@@ -564,7 +564,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// The text of a write waits in a buffer, so flush, seek and close are what fails on a full disk. Their
 		// exceptions, and those of a read, went through pcall and ended the host.
-		[Lua52]
 		[Test]
 		public void AFullDisk_IsNilAndAMessage()
 		{
@@ -665,7 +664,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// os.execute gave nil for a command that worked, and os.exit did not take a boolean.
-		[Lua52]
 		[Test]
 		public void OsExecuteAndExit_FollowLua52()
 		{
@@ -752,7 +750,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The offset went through the conversions of CLR calls: "2" failed and 1.5 was 2.
-		[Lua52]
 		[Test]
 		public void Seek_ReadsItsArgumentsAsLua()
 		{
@@ -826,7 +823,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				fail(function() io.read() end) fail(function() io.lines() end)");
 		}
 
-		[Lua52]
 		[Test]
 		public void Write_OfNothingSucceedsOnAFileOpenForReading()
 		{
@@ -848,7 +844,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local f = io.open(path) put(f:read('*a')) f:close()");
 		}
 
-		[Lua52]
 		[Test]
 		public void Rename_NamesNoFileInItsMessage()
 		{
@@ -866,7 +861,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				fail(function() io.open(path, 'rb+') end)");
 		}
 
-		[Lua52]
 		[Test]
 		public void AFullDisk_HasTheMessageAndNumberOfC()
 		{
@@ -901,7 +895,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// A host's stream can fail with any exception; only an IOException was caught here.
-		[Lua52]
 		[Test]
 		public void Seek_OfAStreamThatFailsIsNilAndAMessage()
 		{
@@ -992,6 +985,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return table.concat(out, '|')";
 			Assert.AreEqual("number 2|nil 3|nil 104|nil 53|number 2", InTempDirectory(code, LuaVersion.Lua55).String);
 			Assert.AreEqual("number 2|number 2|number 2|number 2|number 2", InTempDirectory(code, LuaVersion.Lua52).String);
+		}
+
+		/// <summary>
+		/// Lua writes a file as "file (0x...)", and os.setlocale answers the name of the locale or nil; luassert and
+		/// dkjson read both. Under a full platform, because the default one on Unity leaves io and these functions out.
+		/// </summary>
+		[EveryLuaVersion]
+		[Test]
+		public void FileAsTextAndSetLocale_AreAsInLua()
+		{
+			WithPlatform(new StandardPlatformAccessor(), () =>
+			{
+				DynValue r = new Script(CoreModules.Preset_Complete).DoString(@"
+					local ok, message = pcall(os.setlocale, 'C', 'nonsense')
+					return tostring(io.stdout):match('^file %(0x%x+%)$') ~= nil, os.setlocale(), os.setlocale(nil, 'numeric'),
+						os.setlocale('C'), os.setlocale(''), os.setlocale('xx_YY.UTF8'), os.setlocale('xx_YY.UTF8', 'numeric'), ok, message");
+
+				Assert.AreEqual("true|C|C|C|C|nil|nil|false|bad argument #2 to 'os.setlocale' (invalid option 'nonsense')",
+					string.Join("|", r.Tuple.Select(v => v.ToPrintString())));
+			});
 		}
 	}
 }

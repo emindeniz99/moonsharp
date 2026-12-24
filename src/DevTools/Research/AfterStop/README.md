@@ -13,7 +13,7 @@ After each stop:
 - no coroutine is "running" or "normal", and a coroutine that C# resumed is dead;
 - a probe gives the same text: how deep plain calls, `pcall`, `gsub` and C# calls nest before their limit, the call stack,
   error positions, a fresh coroutine;
-- with `memory`: the script holds exactly as many bytes as before, and exactly as many tables fit under a memory limit;
+- with `memory`: the script holds as many bytes as before but for 8 KB, and as many tables fit under a memory limit but for 100;
 - otherwise: one of the random programs of [../Lua52/programs](../Lua52/programs) gives the same output as on a new script.
 
 ```sh

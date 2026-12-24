@@ -13,5 +13,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		TailCall = 0x10,
 		MethodCall = 0x20,
+
+		// Register code: a register function called by a register function, in the register loop.
+		RegisterCall = 0x40,
+		// Register code: the frame runs register code; SavedPc locates it for error positions.
+		RegisterFrame = 0x80,
 	}
 }

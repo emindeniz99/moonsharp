@@ -241,16 +241,14 @@ namespace MoonSharp.Interpreter
 		// https://github.com/sebastienros/jint/blob/9ec2352c222dff6b7bff806d16b087cf0f1e6384/Jint/Native/JsNumber.cs#L21-L47
 		const int SMALL_INT_MIN = -256;
 		const int SMALL_INT_MAX = 4095;
-		static readonly DynValue[] s_SmallInts = CreateSmallInts();
+		// Each is made when it is needed first: all of them were a fifth of the first Script of a game, and 240 KB.
+		static readonly DynValue[] s_SmallInts = new DynValue[SMALL_INT_MAX - SMALL_INT_MIN + 1];
 
-		static DynValue[] CreateSmallInts()
+		static DynValue ShareSmall(DynValue[] shared, int index, DynValue value)
 		{
-			DynValue[] values = new DynValue[SMALL_INT_MAX - SMALL_INT_MIN + 1];
-
-			for (int i = 0; i < values.Length; i++)
-				values[i] = new DynValue() { m_Number = i + SMALL_INT_MIN, m_Type = DataType.Number, m_ReadOnly = true };
-
-			return values;
+			value.m_ReadOnly = true;
+			System.Threading.Volatile.Write(ref shared[index], value);
+			return value;
 		}
 
 		/// <summary>
@@ -268,7 +266,10 @@ namespace MoonSharp.Interpreter
 		internal static DynValue FromNumber(double num)
 		{
 			if (IsSharedNumber(num))
-				return s_SmallInts[(int)num - SMALL_INT_MIN];
+			{
+				int index = (int)num - SMALL_INT_MIN;
+				return s_SmallInts[index] ?? ShareSmall(s_SmallInts, index, NewNumber(num));
+			}
 
 			return new DynValue() { m_Number = num, m_Type = DataType.Number, m_ReadOnly = true };
 		}
@@ -359,7 +360,7 @@ namespace MoonSharp.Interpreter
 		}
 
 		// Read-only integers, shared for the same range as the numbers of FromNumber.
-		static DynValue[] s_SmallIntegers;
+		static readonly DynValue[] s_SmallIntegers = new DynValue[SMALL_INT_MAX - SMALL_INT_MIN + 1];
 
 		/// <summary>
 		/// A read-only integer value, shared for small ones.
@@ -368,19 +369,8 @@ namespace MoonSharp.Interpreter
 		{
 			if (num >= SMALL_INT_MIN && num <= SMALL_INT_MAX)
 			{
-				DynValue[] shared = s_SmallIntegers;
-
-				if (shared == null)
-				{
-					shared = new DynValue[SMALL_INT_MAX - SMALL_INT_MIN + 1];
-
-					for (int i = 0; i < shared.Length; i++)
-						shared[i] = new DynValue() { m_Integer = i + SMALL_INT_MIN, m_Type = Execution.VM.LuaValue.IntegerType, m_ReadOnly = true };
-
-					s_SmallIntegers = shared;
-				}
-
-				return shared[(int)num - SMALL_INT_MIN];
+				int index = (int)num - SMALL_INT_MIN;
+				return s_SmallIntegers[index] ?? ShareSmall(s_SmallIntegers, index, NewInteger(num));
 			}
 
 			return new DynValue() { m_Integer = num, m_Type = Execution.VM.LuaValue.IntegerType, m_ReadOnly = true };

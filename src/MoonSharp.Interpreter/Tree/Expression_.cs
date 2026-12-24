@@ -6,6 +6,10 @@ namespace MoonSharp.Interpreter.Tree
 {
 	abstract class Expression : NodeBase
 	{
+		// Register code: the address of the stack instruction that does the work of this node. Register
+		// code finds its source position, its names in error messages and its inline cache there.
+		internal int Address = -1;
+
 		public Expression(ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{ }
@@ -265,7 +269,6 @@ namespace MoonSharp.Interpreter.Tree
 						break;
 					case TokenType.Brk_Open_Square:
 						{
-							Token openBrk = lcontext.Lexer.Current;
 							lcontext.Lexer.Next(); // skip bracket
 							Expression index = Expr(lcontext);
 
@@ -276,7 +279,7 @@ namespace MoonSharp.Interpreter.Tree
 								index = new ExprListExpression(explist, lcontext);
 							}
 
-							CheckMatch(lcontext, openBrk, TokenType.Brk_Close_Square, "]");
+							CheckTokenType(lcontext, TokenType.Brk_Close_Square);
 							e = new IndexExpression(e, index, lcontext);
 						}
 						break;
@@ -317,7 +320,7 @@ namespace MoonSharp.Interpreter.Tree
 				case TokenType.Name:
 					return new SymbolRefExpression(T, lcontext);
 				default:
-					throw new SyntaxErrorException(T, "unexpected symbol near '{0}'", T.Text)
+					throw new SyntaxErrorException(T, "unexpected symbol near {0}", Near(T))
 					{
 						IsPrematureStreamTermination = (T.Type == TokenType.Eof)
 					};

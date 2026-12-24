@@ -14,7 +14,8 @@ local function show(v,d)
     if d>2 or seen[v] then return "{..}" end
     seen[v]=true
     local ks,n={},0
-    for k in next,v do n=n+1; ks[n]={(type(k)=="number" and sfmt("%25.3f",k) or type(k)=="string" and k or type(k)..tostring(type(k)=="boolean" and k)),k} end
+    -- Keys that have no text of their own go by the text of their value: next gives them in the order of their addresses.
+    for k in next,v do n=n+1; local t=type(k) ks[n]={(t=="number" and sfmt("%25.3f",k) or t=="string" and k or t=="boolean" and t..tostring(k) or t..show(rawget(v,k),d+1)),k} end
     sort(ks,function(a,b) return a[1]<b[1] end)
     local o={}
     for i=1,n do if i>20 then break end local k=ks[i][2]; o[i]=(type(k)=="table" and "T" or show(k,9)).."="..show(rawget(v,k),d+1) end
@@ -31,7 +32,7 @@ local function P(...)
   return ...
 end
 local function B() fuel=fuel-1 if fuel<0 then error("fuel",0) end end
-local function copy(t) local r={} for k,v in next,t do r[k]=v end return r end
+local function copy(t) local r={} for k,v in next,t or {} do r[k]=v end return r end
 local base=_G
 local function newenv()
   local e={P=P,B=B}

@@ -17,7 +17,7 @@ export -f one
 more=()
 # Programs that need integers or <close>.
 [ "$LUA_VERSION" = 5.5 ] && for k in close coros loops steps tables strs expr; do more+=("$k 400 ../../Lua55/programs/numbers.py"); done
-printf '%s\n' "${more[@]}" "yields 600" "varargs 600" "tails 400" "errors 600" "closures 600" "travel 600" "results 600" "library 600" "gotos 600" "fields 400" "assign 600" "logic 600" "numbers 600" "big 150" "hold 40 limits.py" |
+printf '%s\n' "${more[@]}" "yields 600" "varargs 600" "tails 400" "errors 600" "closures 600" "travel 600" "results 600" "library 600" "gotos 600" "fields 400" "assign 600" "logic 600" "numbers 600" "lists 500" "big 150" "hold 40 limits.py" |
 	grep . | xargs -P"$(nproc)" -L1 bash -c 'one "$0" "$1" "${2:-}"'
 echo "files: $out"
 [ ! -e "$out/failed" ]

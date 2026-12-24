@@ -9,12 +9,12 @@ namespace MoonSharp.Interpreter.Tree.Statements
 	class ForLoopStatement : Statement
 	{
 		//for' NAME '=' exp ',' exp (',' exp)? 'do' block 'end'
-		RuntimeScopeBlock m_StackFrame;
-		Statement m_InnerBlock;
-		SymbolRef m_VarName;
-		Expression m_Start, m_End, m_Step;
-		SourceRef m_RefFor, m_RefEnd;
-		bool m_EvaluateAsWritten; // a call in one of the three values could change or see what another one reads
+		internal RuntimeScopeBlock m_StackFrame;
+		internal Statement m_InnerBlock;
+		internal SymbolRef m_VarName;
+		internal Expression m_Start, m_End, m_Step;
+		internal SourceRef m_RefFor, m_RefEnd;
+		internal bool m_EvaluateAsWritten; // a call in one of the three values could change or see what another one reads
 
 		public ForLoopStatement(ScriptLoadingContext lcontext, Token nameToken, Token forToken)
 			: base(lcontext)
@@ -52,7 +52,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			lcontext.LoopStackValues += 3;
 			m_InnerBlock = new CompositeStatement(lcontext);
 			lcontext.LoopStackValues -= 3;
-			m_RefEnd = CheckTokenType(lcontext, TokenType.End).GetSourceRef();
+			m_RefEnd = CheckBlockEnd(lcontext, TokenType.End, "for", forToken.FromLine).GetSourceRef();
 			m_StackFrame = lcontext.Scope.PopBlock();
 
 			lcontext.Source.Refs.Add(m_RefFor);
@@ -115,6 +115,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_RefEnd);
 
+			EndAddress = bc.GetJumpPointForNextInstruction();
 			bc.Emit_CloseBlock(m_StackFrame);
 			bc.Emit_ForLoop(m_VarName, m_StackFrame, start);
 
@@ -150,6 +151,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_RefEnd);
 
+			EndAddress = bc.GetJumpPointForNextInstruction();
 			bc.Emit_CloseBlock(m_StackFrame);
 			bc.Emit_ForLoop(m_VarName, m_StackFrame, start, OpCode.ForLoop55);
 

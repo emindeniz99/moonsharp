@@ -19,7 +19,7 @@ namespace MoonSharp.Interpreter
 	/// Class exposing C# objects as Lua userdata.
 	/// For efficiency, a global registry of types is maintained, instead of a per-script one.
 	/// </summary>
-	public class UserData : RefIdObject
+	public sealed class UserData : RefIdObject
 	{
 		private UserData()
 		{
@@ -127,17 +127,6 @@ namespace MoonSharp.Interpreter
 		{
 			lock (s_ReferenceEqualityTypes)
 				UnloadableTypes.Forget(s_ReferenceEqualityTypes, unloading);
-		}
-
-		static UserData()
-		{
-			RegisterType<EventFacade>(InteropAccessMode.NoReflectionAllowed);
-			RegisterType<AnonWrapper>(InteropAccessMode.HideMembers);
-			RegisterType<EnumerableWrapper>(InteropAccessMode.NoReflectionAllowed);
-			RegisterType<JsonNull>(InteropAccessMode.Reflection);
-			RegisterType<JsonEmptyArray>(InteropAccessMode.Reflection);
-
-			DefaultAccessMode = InteropAccessMode.LazyOptimized;
 		}
 
 		/// <summary>

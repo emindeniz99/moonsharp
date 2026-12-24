@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using MoonSharp.Interpreter;
 using MoonSharp.Interpreter.Loaders;
 using UnityEngine;
@@ -25,8 +26,10 @@ namespace MoonSharp.Samples
 	{
 		[Tooltip("The folder that publish.sh wrote, such as https://example.com/scripts. Empty: no updates.")]
 		public string url = "";
-		[Tooltip("What \"openssl rsa -in KEY.pem -noout -modulus\" prints after the =.")]
-		public string publicKey = "";
+		[Tooltip("The same as the APP of publish.sh, which refuses my-game. Another name for a test app: it then takes no version of the real one, or the reverse.")]
+		public string appName = "my-game";
+		[Tooltip("What \"openssl rsa -in KEY.pem -noout -modulus\" prints after the =. Better two: the second key replaces a lost or stolen one.")]
+		public string[] publicKeys = { };
 		public TextAsset[] ownScripts;
 		[Tooltip("Raise it when you put newer scripts into the app: a download with this version or a lower one is not used.")]
 		public int ownVersion = 1;
@@ -37,8 +40,8 @@ namespace MoonSharp.Samples
 		const int Api = 1;
 		const int MaxBytes = 1024 * 1024;
 
-		string folder, greeting = "", status = "";
-		bool downloadEnded;
+		string folder, language, greeting = "", status = "";
+		bool downloadEnded, ranOutOfTime, keysAreRight;
 
 		/// <summary>One published version: a manifest with the right signature.</summary>
 		class Release
@@ -47,11 +50,18 @@ namespace MoonSharp.Samples
 			public int Version;
 			public readonly Dictionary<string, string> Hashes = new Dictionary<string, string>();
 			public Dictionary<string, string> Texts;
+			public override string ToString() { return Version.ToString(); }
 		}
 
 		IEnumerator Start()
 		{
-			folder = Path.Combine(Application.persistentDataPath, "scripts");
+			folder = Path.Combine(Application.persistentDataPath, "moonsharp-script-updates"); // DeleteOldFiles empties it
+			language = CreateScript(new Dictionary<string, string>(), true).Globals.Get("_MOONSHARP").Table.Get("luacompat").String;
+			keysAreRight = CheckKeys();
+#if UNITY_EDITOR
+			if (url.Length > 0 && (appName == "my-game" || appName.Length == 0))
+				Debug.LogWarning("Scripts: give the game a name of its own in appName, or versions of other games fit this one");
+#endif
 			float end = Time.realtimeSinceStartup + waitSeconds;
 			StartCoroutine(Download());
 
@@ -74,11 +84,11 @@ namespace MoonSharp.Samples
 		{
 			Release fresh = Load("new"), good = Load("good");
 
-			if (fresh != null && fresh.Version > ownVersion && fresh.Version != FailedVersion())
-			{
-				// It stays when the app ends here, so no version can end it twice.
-				Write("failed", Encoding.UTF8.GetBytes(fresh.Version.ToString()));
+			// The mark stays when the app ends here, so no version can end it twice. Without the mark it is not tried.
+			string slow = fresh + " was slow", mark = ReadText("failed");
 
+			if (fresh != null && fresh.Version > ownVersion && fresh.ToString() != mark && Write("failed", fresh.ToString()))
+			{
 				if (Run(fresh.Texts, false, fresh.Version + ", new"))
 				{
 					Delete("failed");
@@ -86,6 +96,10 @@ namespace MoonSharp.Samples
 						Delete("new");
 					return;
 				}
+
+				// The phone can have been busy, or the player away: once more at the next start.
+				if (ranOutOfTime && mark != slow)
+					Write("failed", slow);
 			}
 
 			if (good != null && good.Version > ownVersion && Run(good.Texts, false, good.Version + ", downloaded before"))
@@ -118,6 +132,7 @@ namespace MoonSharp.Samples
 			catch (Exception e)
 			{
 				var error = e as InterpreterException;
+				ranOutOfTime = e is ScriptInterruptedException;
 				Debug.LogError("Scripts, version " + version + ": " + (error != null ? error.DecoratedMessage : e.Message), this);
 				return false;
 			}
@@ -175,9 +190,16 @@ namespace MoonSharp.Samples
 		// An old manifest has a right signature too, so the version may only go up.
 		bool IsNew(Release release)
 		{
-			Release fresh = Load("new"), good = Load("good");
-			return release.Version > ownVersion && (fresh == null || release.Version > fresh.Version)
-				&& (good == null || release.Version > good.Version) && release.Version != FailedVersion();
+			return release.Version > ownVersion && IsNewer(release, "new") && IsNewer(release, "good")
+				&& release.ToString() != ReadText("failed");
+		}
+
+		// A stored manifest counts when one of its files is damaged too: the same version may come again, an older one not.
+		bool IsNewer(Release release, string name)
+		{
+			byte[] stored = ReadFile(name);
+			Release known = stored != null ? Read(stored) : null;
+			return known == null || release.Version > known.Version || (release.Version == known.Version && Load(name) == null);
 		}
 
 		static IEnumerator Get(string address, Action<byte[]> result)
@@ -200,37 +222,62 @@ namespace MoonSharp.Samples
 
 		// ---- checking ------------------------------------------------------------------------------------------------
 
-		// The first line is the signature, in base64, of the bytes after it: "api 1", "version 7", then "HASH main.lua" for
-		// each script. Null when it is not from the owner of the key, or for another app.
+		// "format 1", the signature of all other lines in base64, "app my-game", "lua 5.5", "api 1", "version 7", then "HASH main.lua"
+		// for each script. Lines that begin with "x-" are for later: this app ignores them, and refuses all others that it does
+		// not know. Null when the manifest is not from the owner of a key, or for another app.
 		Release Read(byte[] manifest)
 		{
 			try
 			{
-				int line = Array.IndexOf(manifest, (byte)'\n');
-				byte[] signature = Convert.FromBase64String(Encoding.ASCII.GetString(manifest, 0, line));
-				byte[] body = manifest.Skip(line + 1).ToArray();
+				int first = Array.IndexOf(manifest, (byte)'\n') + 1, second = Array.IndexOf(manifest, (byte)'\n', first) + 1;
+				string[] lines = Encoding.UTF8.GetString(manifest).Split('\n');
+				Need(lines[0], "format 1");
+				byte[] signature = Convert.FromBase64String(lines[1]);
+				byte[] signed = manifest.Take(first).Concat(manifest.Skip(second)).ToArray();
 
-				using (var rsa = new RSACryptoServiceProvider())
-				using (SHA256 sha = SHA256.Create())
-				{
-					rsa.ImportParameters(new RSAParameters { Modulus = FromHex(publicKey), Exponent = new byte[] { 1, 0, 1 } });
-					if (!rsa.VerifyData(body, sha, signature))
-						throw new FormatException("the signature is wrong");
-				}
+				if (!keysAreRight)
+					throw new FormatException("a public key is wrong");
+				if (!publicKeys.Any(key => IsSigned(signed, signature, FromHex(key))))
+					throw new FormatException("the signature is wrong");
 
-				string[] lines = Encoding.UTF8.GetString(body).Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
-				if (lines[0] != "api " + Api)
-					throw new FormatException("it is for " + lines[0] + ", this app has " + Api);
+				lines = lines.Skip(2).Where(line => line.Length > 0 && !line.StartsWith("x-", StringComparison.Ordinal)).ToArray();
+				Need(lines[0], "app " + appName);
+				Need(lines[1], "lua " + language);
+				Need(lines[2], "api " + Api);
 
-				var release = new Release { Manifest = manifest, Version = int.Parse(lines[1].Substring("version ".Length)) };
-				foreach (string file in lines.Skip(2))
-					release.Hashes.Add(Path.GetFileNameWithoutExtension(file.Substring(65)), ToHex(FromHex(file.Substring(0, 64))));
+				var release = new Release { Manifest = manifest, Version = int.Parse(Part(lines[3], "^version ([0-9]{1,9})$", 1)) };
+				foreach (string file in lines.Skip(4))
+					release.Hashes.Add(Part(file, "^([0-9a-f]{64}) ([^/\\\\]+)\\.lua$", 2), file.Substring(0, 64));
 				return release;
 			}
 			catch (Exception e)
 			{
 				Debug.LogWarning("Scripts: the manifest is not used: " + e.Message);
 				return null;
+			}
+		}
+
+		static void Need(string line, string own)
+		{
+			if (line != own)
+				throw new FormatException("it says \"" + line.Substring(0, Math.Min(line.Length, 80)) + "\", this app needs \"" + own + "\"");
+		}
+
+		static string Part(string line, string pattern, int group)
+		{
+			Match match = Regex.Match(line, pattern);
+			if (!match.Success)
+				throw new FormatException("this app does not know the line \"" + line + "\"");
+			return match.Groups[group].Value;
+		}
+
+		static bool IsSigned(byte[] data, byte[] signature, byte[] modulus)
+		{
+			using (var rsa = new RSACryptoServiceProvider())
+			using (SHA256 sha = SHA256.Create())
+			{
+				rsa.ImportParameters(new RSAParameters { Modulus = modulus, Exponent = new byte[] { 1, 0, 1 } });
+				return rsa.VerifyData(data, sha, signature);
 			}
 		}
 
@@ -249,6 +296,21 @@ namespace MoonSharp.Samples
 			return BitConverter.ToString(data).Replace("-", "").ToLowerInvariant();
 		}
 
+		// All of them, before any is used: a mistake in the second key would show on the day when it is needed.
+		bool CheckKeys()
+		{
+			bool right = true;
+			for (int i = 0; i < publicKeys.Length; i++)
+			{
+				if (Regex.IsMatch(publicKeys[i], "^([0-9A-Fa-f]{2}){255,}[0-9A-Fa-f][13579BDFbdf]\\z"))
+					continue;
+				right = false;
+				Debug.LogError("Scripts: element " + i + " of publicKeys is no public key, so no update is used: 512 hex digits (2048 bits) or more, "
+					+ "an even number of them, the last one odd. It has " + publicKeys[i].Length + " characters");
+			}
+			return right;
+		}
+
 		static byte[] FromHex(string hex)
 		{
 			var data = new byte[hex.Length / 2];
@@ -258,7 +320,7 @@ namespace MoonSharp.Samples
 		}
 
 		// ---- files ---------------------------------------------------------------------------------------------------
-		// persistentDataPath/scripts: the scripts by their hash, "new" and "good" (manifests), "failed" (a version).
+		// The scripts by their hash, "new" and "good" (manifests), and "failed": a version, or "7 was slow".
 
 		// A stored version, checked again as if it had just come: files can be cut off or changed. Null when one is missing.
 		Release Load(string name)
@@ -282,11 +344,10 @@ namespace MoonSharp.Samples
 			return release;
 		}
 
-		int FailedVersion()
+		string ReadText(string name)
 		{
-			int version;
-			byte[] data = ReadFile("failed");
-			return data != null && int.TryParse(Encoding.UTF8.GetString(data), out version) ? version : 0;
+			byte[] data = ReadFile(name);
+			return data != null ? Encoding.UTF8.GetString(data) : "";
 		}
 
 		byte[] ReadChecked(string hash)
@@ -310,6 +371,11 @@ namespace MoonSharp.Samples
 		}
 
 		// False when the disk is full, for example. The game then goes on with what it has.
+		bool Write(string name, string text)
+		{
+			return Write(name, Encoding.UTF8.GetBytes(text));
+		}
+
 		bool Write(string name, byte[] data)
 		{
 			try

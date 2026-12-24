@@ -93,7 +93,8 @@ namespace MoonSharp.Interpreter
 				DebugInput = s => { return Script.GlobalOptions.Platform.DefaultInput(s); },
 				CheckThreadAccess = true,
 				ScriptLoader = PlatformAutoDetector.GetDefaultScriptLoader(),
-				TailCallOptimizationThreshold = 65536
+				TailCallOptimizationThreshold = 65536,
+				RegisterVm = true
 			};
 		}
 
@@ -175,6 +176,9 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal Tree.NameTable CompiledNames;
 
+		// The generator of math.random and math.randomseed. Null without the math module.
+		internal CoreLib.Xoshiro256 Random;
+
 		// The exception with which the host is stopping this script, while the C# __close functions of what it
 		// leaves run: a call into the script is refused then.
 		internal Exception Stopping;
@@ -216,6 +220,11 @@ namespace MoonSharp.Interpreter
 		public long MeasureMemory()
 		{
 			return Measure().Bytes;
+		}
+
+		internal void AllowRegisters()
+		{
+			m_MainProcessor.AllowRegisters();
 		}
 
 		MemoryMeter Measure()
@@ -359,7 +368,7 @@ namespace MoonSharp.Interpreter
 			MemoryLeft = bytes > left ? Math.Max(left, 0) : Math.Max(left, m_MemoryLimit / 4);
 
 			// A script that catches the error in a loop is measured every time, so the time counts.
-			m_MainProcessor.CountInstructions(meter.Steps);
+			m_MainProcessor.CountMeasurement(meter.Steps);
 
 			if (bytes > left)
 				throw CoreLib.StringLib.LongText.NotEnoughMemory();
@@ -778,6 +787,16 @@ namespace MoonSharp.Interpreter
 
 				return function;
 			}
+		}
+
+		/// <summary>
+		/// The signature of MoonSharp 2.0.0, for a DLL that was compiled against it; new code gets the method
+		/// with one more optional parameter.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public void Dump(DynValue function, Stream stream)
+		{
+			Dump(function, stream, true);
 		}
 
 		/// <summary>

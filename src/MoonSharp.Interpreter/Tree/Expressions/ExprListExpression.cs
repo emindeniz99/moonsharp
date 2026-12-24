@@ -7,6 +7,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 	{
 		Expression[] expressions;
 
+		internal Expression[] Expressions { get { return expressions; } }
+
 		public ExprListExpression(Expression[] exps, ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{

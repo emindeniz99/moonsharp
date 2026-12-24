@@ -5,24 +5,25 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 {
 	class TableConstructor : Expression
 	{
-		bool m_Shared = false;
-		Expression[] m_PositionalValues;
+		internal bool m_Shared = false;
+		internal Expression[] m_PositionalValues;
 
-		struct Field
+		internal struct Field
 		{
 			public Expression Key, Value;
 			public int PositionalBefore; // the positional values written before it
 			public int Line; // where its last token is: the line of its error in Lua
+			public int Address; // of its TblInitN
 		}
 
 		// The fields with a key, or null.
-		Field[] m_Fields;
-		int m_FieldCount;
+		internal Field[] m_Fields;
+		internal int m_FieldCount;
 		int m_PositionalCount; // while the fields are parsed
 
 		// Lua evaluates the fields as they are written. The code below evaluates and stores the named ones first
 		// (pairs gives that order), unless a call could tell the difference, as in { f(), x = g() }.
-		bool m_EvaluateAsWritten;
+		internal bool m_EvaluateAsWritten;
 		bool m_PositionalCall, m_PositionalVariable;
 
 		public TableConstructor(ScriptLoadingContext lcontext, bool shared)
@@ -129,6 +130,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
 			bc.Emit_NewTable(m_Shared, m_FieldCount, m_PositionalValues.Length);
+			Address = bc.GetJumpPointForLastInstruction();
 
 			if (m_EvaluateAsWritten)
 			{
@@ -140,7 +142,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			{
 				m_Fields[i].Key.Compile(bc);
 				m_Fields[i].Value.Compile(bc);
-				bc.SetLuaLine(bc.Emit_TblInitN(), m_Fields[i].Line);
+				bc.SetLuaLine(m_Fields[i].Address = bc.Emit_TblInitN(), m_Fields[i].Line);
 			}
 
 			for (int i = 0; i < m_PositionalValues.Length; i++ )
@@ -181,7 +183,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				// The key is at values - (m_Fields[i].PositionalBefore + 2 * i); each copy puts one more value above it.
 				bc.Emit_Copy(values - m_Fields[i].PositionalBefore - 2 * i);
 				bc.Emit_Copy(values - m_Fields[i].PositionalBefore - 2 * i);
-				bc.SetLuaLine(bc.Emit_TblInitN(), m_Fields[i].Line);
+				bc.SetLuaLine(m_Fields[i].Address = bc.Emit_TblInitN(), m_Fields[i].Line);
 			}
 
 			for (int i = 0, named = 0; i < m_PositionalValues.Length; i++)

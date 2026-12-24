@@ -2131,8 +2131,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private void ProtectedCallReturned()
 		{
-			ref LuaValue top = ref m_ValueStack.Peek();
-			DynValue result = top.ToDynValue();
+			DynValue result = m_ValueStack.Peek().ToDynValue();
 			DynValue[] values;
 
 			if (result.Type == DataType.Tuple)
@@ -2155,7 +2154,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else if (result.Type == DataType.Void)
 			{
 				// No result: true alone, which is one value and no tuple.
-				top = LuaValue.True;
+				m_ValueStack.Peek() = LuaValue.True;
 				return;
 			}
 			else
@@ -2165,7 +2164,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			values[0] = DynValue.True;
-			top = DynValue.NewTuple(values).ToLuaValue();
+			m_ValueStack.Peek() = DynValue.NewTuple(values).ToLuaValue();
 		}
 
 		/// <summary>
@@ -2480,14 +2479,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private int GiveResults(int function, int first, int count, int address, Instruction[] code, ref int errorPtr)
 		{
+			// Every result is copied, as the arguments of a call are. The host's interrupt handler can call Lua, which can
+			// move the stack.
+			if (count >= 64)
+				LibraryWork(count >> 2);
+
 			ValueStack stack = m_ValueStack;
 			LuaValue[] items = stack.Items;
 			int basePointer = CurrentBasePointer();
 			Instruction user = code[address];
-
-			// Every result is copied, as the arguments of a call are.
-			if (count >= 64)
-				LibraryWork(count >> 2);
 
 			for (int k = first; k < first + count; k++)
 			{

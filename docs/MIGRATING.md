@@ -3392,3 +3392,12 @@ assignment, `continue`, string interpolation, if expressions, `//`, binary liter
 without the feature reject it with "Invalid version". Every other dump stays 0x156 or 0x155.
 
 **Affected:** nobody who does not set the option. The command line has `--luau`.
+
+## An interrupt handler that calls Lua
+
+**Before:** when `ScriptOptions.InterruptHandler` called a function of the same `Script`, a call that was just giving 64
+results or more could lose them: the caller got another value, for example the function it had called.
+
+**After:** the results arrive.
+
+**Affected:** hosts whose interrupt handler runs Lua code.

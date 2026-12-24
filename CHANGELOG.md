@@ -142,6 +142,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Fixed
 
+- A call that gives 64 results or more keeps them when the host's interrupt handler
+  calls Lua ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - The debug server works from end to end, with tests that drive it over TCP. It
   reported every breakpoint as a pause, columns from 0 and invalid JSON for control
   characters; it refused breakpoints on lines without code, showed no locals under

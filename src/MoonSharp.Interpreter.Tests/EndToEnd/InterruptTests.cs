@@ -112,17 +112,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"return #string.rep('ab', 3e6)",
 				"return #table.concat(t)",
 				"table.sort(t)",
+				"return load(code)",
+				"return dynamic.prepare(text)",
 			};
 
 			foreach (string chunk in chunks)
 			{
-				Script s = new Script();
+				Script s = new Script(CoreModules.Preset_Complete);
 				bool armed = false;
 				int calls = 0;
 				long last = -1;
 				s.Options.InterruptHandler = n => { last = n; return armed && ++calls >= 3; };
 				s.Globals["s"] = new string('a', 1000000);
-				s.DoString("t = {} for i = 1, 200000 do t[i] = (i * 7919) % 200000 end");
+				s.DoString("t = {} for i = 1, 200000 do t[i] = (i * 7919) % 200000 end code, text = ('x = 1 '):rep(50000), '1' .. (' + 1'):rep(50000)");
 
 				armed = true;
 				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.DoString(chunk), chunk);
@@ -142,10 +144,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			string[] chunks =
 			{
 				"s:upper()", "s:lower()", "s:reverse()", "s:sub(2)", "s:rep(1)", "s:byte(1, 2)", "local x = s .. 'x'", "local x = u[s]", "u[s] = 1",
-				"tonumber(n)", "local x = n + 1", "local x = -n", "for i = 1, n do break end", "for i = n, 1, -1 do break end", "string.format('%s', s)", "string.format('%q', s)", "s:match('^%a*')", "s:find('x', 1, true)",
+				"tonumber(n)", "local x = n + 1", "local x = -n", "for i = 1, n do break end", "for i = n, 1, -1 do break end", "('b'):find(s)", "string.format('%s', s)", "string.format('%q', s)", "s:match('^%a*')", "s:find('x', 1, true)",
 				"b:match('%b()')", "b:find(('a?'):rep(50000))", "('a'):rep(100):gsub('a', p)", "table.insert(t, 1, 1)", "table.remove(t, 1)", "table.unpack(t, 1, 50000)",
 				"select(1, table.unpack(t, 1, 50000))", "local x = { table.unpack(t, 1, 50000) }", "json.serialize(t)", "json.parse(j)", "load(l)", "load('return [' .. b)",
-				"local u, k = u, s local x = u[k]", "local u, k = u, s if u[k] then end", "local u, k = u, s u[k] = 1", "load(os.date)", "load(os.time)", "dynamic.eval(d)", "collectgarbage()", "pcall(function() error(s) end)",
+				"local u, k = u, s local x = u[k]", "local u, k = u, s if u[k] then end", "local u, k = u, s u[k] = 1", "load(os.date)", "load(os.time)", "dynamic.eval(d)", "dynamic.eval(w)", "collectgarbage()", "pcall(function() error(s) end)",
 			};
 
 			foreach (string chunk in chunks)
@@ -156,7 +158,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.DoString(@"
 					s, n, b, p, u = ('aB'):rep(100000), ('1'):rep(100000), ('('):rep(100000), ('%0'):rep(5000), {}
 					t = {} for i = 1, 100000 do t[i] = i end
-					j, l, d = json.serialize(t), ('x = 1 '):rep(20000), '1' .. ('+1'):rep(20000)");
+					j, l, d = json.serialize(t), ('x = 1 '):rep(20000), '1' .. ('+1'):rep(20000)
+					one, w = 1, dynamic.prepare('one' .. ('+one'):rep(20000))");
 				s.Globals["arm"] = (System.Action)(() => armed = true);
 
 				DynValue loop = s.LoadString("arm() while true do " + chunk + " end");
@@ -187,6 +190,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				deep(20000)"));
 
 			Assert.Less(s.Globals.Get("errors").Number, 5);
+		}
+
+		// A traceback has 21 lines at most, but it walks the whole stack.
+		[Test]
+		public void Interrupt_CountsTheLevelsATracebackPasses()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			bool armed = false;
+			s.Options.InterruptHandler = n => armed;
+			s.Globals["arm"] = (System.Action)(() => armed = true);
+
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString(@"
+				local function deep(n)
+					if n > 0 then return (deep(n - 1)) end
+					arm()
+					traces = 0
+					while true do traces = traces + 1 debug.traceback() end
+				end
+				deep(20000)"));
+
+			Assert.Less(s.Globals.Get("traces").Number, 5);
 		}
 
 		// An exception takes as long as a thousand instructions, more on Mono near the end of a small stack: a

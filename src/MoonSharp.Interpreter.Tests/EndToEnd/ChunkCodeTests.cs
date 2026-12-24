@@ -20,7 +20,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// On a thread of its own, which has ended: Mono looks at every word of a stack, also at what a call has left there.
-		static void OnAnotherThread(Action action)
+		internal static void OnAnotherThread(Action action)
 		{
 			Exception error = null;
 			Thread thread = new Thread(() =>
@@ -104,9 +104,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertHeld("a metamethod", s => s.DoString("t = setmetatable({}, load(\"return { __index = function() return 7 end }\", 'x')())"), "return t.x", 7);
 			AssertHeld("a delegate", s =>
 			{
-				Func<int> call = s.DoString("return function() return 7 end", null, "x").Function.ToDelegate<Func<int>>();
-				s.Globals["call"] = (Func<int>)(() => call());
-			}, "return call()", 7);
+				Func<string> call = s.DoString("return function() return '7' end", null, "x").Function.ToDelegate<Func<string>>();
+				s.Globals["call"] = (Func<string>)(() => call());
+			}, "return call() + 0", 7);
 		}
 
 		[Test]
@@ -294,7 +294,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			public DebuggerCaps GetDebuggerCaps() { return DebuggerCaps.CanDebugSourceCode; }
 			public void SetDebugService(DebugService debugService) { }
-			public void SetSourceCode(SourceCode sourceCode) { }
+			public readonly System.Collections.Generic.List<string> Sources = new System.Collections.Generic.List<string>();
+			public void SetSourceCode(SourceCode sourceCode) { Sources.Add(sourceCode.Name); }
 			public void SetByteCode(string[] byteCode) { }
 			public bool IsPauseRequested() { return false; }
 			public bool SignalRuntimeException(ScriptRuntimeException ex) { return false; }
@@ -306,6 +307,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// A breakpoint belongs to a position in the text, which nobody but the Script may hold.
+		[Test]
+		public void Chunk_AnAttachingDebuggerIsNotToldOfOneThatIsGone()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			OnAnotherThread(() => s.DoString("return 1", null, "x"));
+			DynValue held = s.LoadString("return 2", null, "y");
+			Assert.IsTrue(IsFreed(Named(s, "x")));
+
+			var debugger = new NoDebugger();
+			s.AttachDebugger(debugger);
+			CollectionAssert.DoesNotContain(debugger.Sources, "x");
+			CollectionAssert.Contains(debugger.Sources, "y");
+			GC.KeepAlive(held);
+		}
+
 		[Test]
 		public void Chunk_StaysWhileADebuggerIsAttached()
 		{

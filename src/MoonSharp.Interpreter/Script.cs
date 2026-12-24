@@ -1255,9 +1255,13 @@ namespace MoonSharp.Interpreter
 				foreach (SourceCode src in m_Sources)
 				{
 					HoldText(src, true);
+
+					if (!src.HoldsText)
+						continue; // gone
+
 					SignalSourceCodeChange(src);
 
-					if (src.HoldsText && src.Text.Chunk != null)
+					if (src.Text.Chunk != null)
 						SignalByteCodeChange(src.Text.Chunk);
 				}
 			}

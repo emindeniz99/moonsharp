@@ -998,7 +998,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						DynValue handled = csi.ErrorHandler.Invoke(new ScriptExecutionContext(this, csi.ErrorHandler, GetCurrentSourceRef(instructionPtr)), cbargs);
 
-						m_ValueStack.Push(handled);
+						PushFromHost(handled);
 
 						// The handled frame returned into a pending C# frame: that frame returns next,
 						// inside the try block, so its own handlers see errors of its continuation.
@@ -1658,7 +1658,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (meta.Type != DataType.Tuple)
 						v = new ScriptExecutionContext(this, null, s_HostCallLocation).Call(meta, f, s, var);
 					else
-						v = meta;
+						v = m_Lua55 ? meta : WithoutIntegers(meta);
 
 					if (v.Type != DataType.Tuple)
 						v = DynValue.NewTuple(v, DynValue.Nil, DynValue.Nil);
@@ -2288,6 +2288,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (m_Script.MemoryLimit != 0)
 					ChargeResult(callback, inContext ? result : ret.ToLuaValue(), argsCount);
 
+				if (!inContext && ret.IsIntegerOrTuple && !m_Lua55)
+					EnterResult(ref ret, ref result, ref inContext);
+
 				// Several results, above the arguments (ReserveResults).
 				if (inContext && result.Object == m_ValueStack)
 				{
@@ -2603,10 +2606,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 					error = (ScriptRuntimeException)TakeRaisedError();
 				else
 				{
-					result = ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) ? ctx.TakeResult() : ret.ToLuaValue();
+					bool inContext = ReferenceEquals(ret, ScriptExecutionContext.ResultInContext);
+					result = inContext ? ctx.TakeResult() : ret.ToLuaValue();
 
 					if (m_Script.MemoryLimit != 0)
 						ChargeResult(callback, result, argsCount - skip);
+
+					if (!inContext && ret.IsIntegerOrTuple && !m_Lua55)
+						EnterResult(ref ret, ref result, ref inContext);
 				}
 			}
 			catch (ScriptRuntimeException ex)
@@ -2763,7 +2770,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (handlers.ProtectedLuaCall)
 				ProtectedCallReturned();
 			else if (handlers.Continuation != null)
-				m_ValueStack.Push(handlers.Continuation.Invoke(new ScriptExecutionContext(this, handlers.Continuation, sourceRef),
+				PushFromHost(handlers.Continuation.Invoke(new ScriptExecutionContext(this, handlers.Continuation, sourceRef),
 					new DynValue[1] { m_ValueStack.Pop().ToDynValue() }));
 
 			if (handlers.Metamethod)
@@ -3213,7 +3220,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_ValueStack.Push(tcd.Function);
 
 				for (int ii = 0; ii < tcd.Args.Length; ii++)
-					m_ValueStack.Push(tcd.Args[ii]);
+					m_ValueStack.Push(tcd.Args[ii].ToLuaValue(m_Script));
 
 				int depth = m_ExecutionStack.Count;
 				int next;
@@ -4337,7 +4344,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						found = d != null;
 
 						if (found)
-							v = d.ToLuaValue();
+							v = d.ToLuaValue(m_Script);
 					}
 
 					if (!found)

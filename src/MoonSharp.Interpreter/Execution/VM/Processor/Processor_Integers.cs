@@ -14,6 +14,94 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Whether the script runs Lua 5.5 (Script.Lua55).
 		readonly bool m_Lua55;
 
+		/// <summary>
+		/// Pushes a value from C# for this script (<see cref="DynValue.ToLuaValue(Script)"/>), a tuple too.
+		/// </summary>
+		private void PushFromHost(DynValue value)
+		{
+			m_ValueStack.Push(value);
+
+			if (value.IsIntegerOrTuple && !m_Lua55)
+				WithoutIntegers(value, ref m_ValueStack.Peek());
+		}
+
+		private static void WithoutIntegers(DynValue value, ref LuaValue result)
+		{
+			if (value.IsInteger)
+				result.SetNumber(value.Integer);
+			else
+				result = WithoutIntegers(value).ToLuaValue();
+		}
+
+		/// <summary>
+		/// The result of a C# function, before a Lua 5.2 script gets it. Integers in a tuple go to the value stack as
+		/// several results do (<see cref="ReserveResults"/>), which makes no garbage; the tuple is the host's, and stays.
+		/// </summary>
+		// Called for an integer or a tuple.
+		private void EnterResult(ref DynValue returned, ref LuaValue result, ref bool inContext)
+		{
+			if (returned.IsInteger)
+			{
+				result = LuaValue.FromNumber(returned.Integer);
+				inContext = true;
+				return;
+			}
+
+			if (!HasInteger(returned.Tuple))
+				return;
+
+			DynValue[] tuple = returned.Tuple;
+
+			foreach (DynValue v in tuple)
+			{
+				if (v.Type == DataType.Tuple || v.Type == DataType.Void)
+				{
+					returned = WithoutIntegers(returned);
+					result = returned.ToLuaValue();
+					return;
+				}
+			}
+
+			int first;
+			LuaValue[] items = ReserveResults(tuple.Length, out first);
+
+			for (int k = 0; k < tuple.Length; k++)
+				items[first + k] = tuple[k].ToLuaValue(m_Script);
+
+			result = CallResult;
+			CallResult = default(LuaValue);
+			inContext = true;
+		}
+
+		private static bool HasInteger(DynValue[] tuple)
+		{
+			for (int k = 0; k < tuple.Length; k++)
+			{
+				DynValue v = tuple[k];
+
+				if (v.IsIntegerOrTuple && (v.IsInteger || HasInteger(v.Tuple)))
+					return true;
+			}
+
+			return false;
+		}
+
+		private static DynValue WithoutIntegers(DynValue value)
+		{
+			if (value.IsInteger)
+				return DynValue.FromNumber(value.Number);
+
+			if (value.Type != DataType.Tuple || !HasInteger(value.Tuple))
+				return value;
+
+			var items = (DynValue[])value.Tuple.Clone();
+
+			for (int k = 0; k < items.Length; k++)
+				items[k] = WithoutIntegers(items[k]);
+
+			return DynValue.NewTuple(items);
+		}
+
 		internal bool Lua55
 		{
 			get { return m_Lua55; }

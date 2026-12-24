@@ -58,6 +58,13 @@ namespace MoonSharp.Interpreter
 		// Whether the script runs Lua 5.5 (ScriptOptions.LanguageVersion): numbers have the integer subtype.
 		internal readonly bool Lua55;
 
+		// The same for a value or a table without a script (a prime table): what a new Script would have.
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		internal static bool HasIntegers(Script script)
+		{
+			return script != null ? script.Lua55 : DefaultOptions.LanguageVersion == LuaVersion.Lua55;
+		}
+
 		/// <summary>
 		/// Initializes the <see cref="Script"/> class.
 		/// </summary>

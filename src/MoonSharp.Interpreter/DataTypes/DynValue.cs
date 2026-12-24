@@ -180,6 +180,29 @@ namespace MoonSharp.Interpreter
 			return v;
 		}
 
+		// What a Lua 5.2 script may not get as it is (Processor.EnterResult).
+		internal bool IsIntegerOrTuple
+		{
+			[MethodImpl(MethodImplOptions.AggressiveInlining)]
+			get { return m_TypeCode == (byte)Execution.VM.LuaValue.IntegerType || m_TypeCode == (byte)DataType.Tuple; }
+		}
+
+		/// <summary>
+		/// As <see cref="ToLuaValue()"/>, for a value that C# code gives to a script: a Lua 5.2 script has no integers
+		/// (<see cref="NewNumber(int)"/>), so it gets a float. Every value of a host has to enter this way: the VM of a
+		/// Lua 5.2 script would compute with the integer. The items of a tuple are converted where the VM takes them out.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		internal Execution.VM.LuaValue ToLuaValue(Script script)
+		{
+			Execution.VM.LuaValue v = ToLuaValue();
+
+			if (v.Type == Execution.VM.LuaValue.IntegerType && !Script.HasIntegers(script))
+				v.SetNumber(v.Integer);
+
+			return v;
+		}
+
 		// Read-only instances for the integers -256..4095, the numbers scripts produce most (counters,
 		// indices, small arithmetic), so handing them out of the VM does not allocate. Jint caches its
 		// JsNumber values the same way:
@@ -265,7 +288,8 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// Creates a new writable value initialized to the specified number.
+		/// Creates a new writable value initialized to the specified number: a float in a Lua 5.5 script, also when it is
+		/// whole. For an integer see <see cref="NewNumber(long)"/>, which C# picks for an int, a long and what is smaller.
 		/// </summary>
 		public static DynValue NewNumber(double num)
 		{
@@ -278,7 +302,7 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// Creates a new writable value initialized to the specified integer, as the language of <paramref name="script"/>
-		/// has it: an integer in a Lua 5.5 script, exact over all 64 bits, and a number in a Lua 5.2 script or without one.
+		/// has it.
 		/// </summary>
 		public static DynValue NewNumber(Script script, long num)
 		{
@@ -286,9 +310,7 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// Creates a new writable value initialized to the specified integer: a number of the integer subtype
-		/// of Lua 5.3 and later, exact over all 64 bits. Meant for scripts of those versions; a Lua 5.2 script
-		/// that gets one computes with it as they do.
+		/// Creates a new writable value initialized to the specified integer.
 		/// </summary>
 		public static DynValue NewInteger(long num)
 		{
@@ -1008,11 +1030,17 @@ namespace MoonSharp.Interpreter
 		public DynValue GetLength()
 		{
 			if (this.Type == DataType.Table)
-				return DynValue.NewNumber(this.Table.Length);
+				return Whole(this.Table.Length, this.Table.OwnerScript);
 			if (this.Type == DataType.String)
-				return DynValue.NewNumber(this.String.Length);
+				return Whole(this.String.Length, null);
 
 			throw new ScriptRuntimeException("Can't get length of type {0}", this.Type);
+		}
+
+		// A whole number that this library gives to a host, as a script of that version has it.
+		internal static DynValue Whole(long number, Script script)
+		{
+			return Script.HasIntegers(script) ? NewInteger(number) : NewNumber((double)number);
 		}
 
 		/// <summary>
@@ -1089,12 +1117,14 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// Converts this MoonSharp DynValue to a CLR object of the specified type.
+		/// Converts this MoonSharp DynValue to a CLR object of the specified type. A number with a fraction is an error for an
+		/// integral type when <see cref="Script.DefaultOptions"/> say Lua 5.5, and is rounded for Lua 5.2: a value does not
+		/// know its script.
 		/// </summary>
 		public object ToObject(Type desiredType)
 		{
 			//Contract.Requires(desiredType != null);
-			return MoonSharp.Interpreter.Interop.Converters.ScriptToClrConversions.DynValueToObjectOfType(this, desiredType, null, false);
+			return MoonSharp.Interpreter.Interop.Converters.ScriptToClrConversions.DynValueToObjectOfType(this, desiredType, null, false, Script.HasIntegers(null));
 		}
 
 		/// <summary>

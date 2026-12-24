@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using MoonSharp.Interpreter;
 using UnityEngine;
@@ -40,9 +39,9 @@ namespace MoonSharp.Samples
 
 		string Run(string code)
 		{
-			// A new Script for each run: no script finds what another one left. SoftSandbox has no files, no programs and
-			// no load.
-			var script = new Script(CoreModules.Preset_SoftSandbox);
+			// A new Script for each run: no script finds what another one left. It has no files, no programs, no load and
+			// no bytecode, and its libraries are read-only. SoftSandbox adds pcall, metatables, coroutines and json.
+			var script = Script.CreateSandboxed(CoreModules.Preset_SoftSandbox, milliseconds, memory);
 			var output = new StringBuilder();
 
 			script.Options.DebugPrint = line =>
@@ -50,27 +49,18 @@ namespace MoonSharp.Samples
 				if (output.Length < MaxOutput)
 					output.AppendLine(line.Length <= 200 ? line : line.Substring(0, 200) + "...");
 			};
-			script.MemoryLimit = memory;
 
-			// Source only: nothing checks bytecode, and a changed one can end the game.
-			script.Options.BinaryChunks = BinaryChunks.Refused;
-
-			long end = Stopwatch.GetTimestamp() + Stopwatch.Frequency * milliseconds / 1000;
-			bool late = false;
-			script.Options.InterruptHandler = count =>
-			{
-				late = Stopwatch.GetTimestamp() >= end;
-				return late || count >= instructions;
-			};
+			// The number of instructions is the same on every device, unlike the time.
+			script.Options.InterruptHandler = count => count >= instructions;
 
 			try
 			{
 				script.DoString(code, null, "script");
 				output.Append("Finished.");
 			}
-			catch (ScriptInterruptedException)
+			catch (ScriptInterruptedException e)
 			{
-				output.Append(late ? "Stopped: it ran longer than " + milliseconds + " ms." : "Stopped: it ran more than " + instructions + " instructions.");
+				output.Append(e.Instructions < instructions ? "Stopped: it ran longer than " + milliseconds + " ms." : "Stopped: it ran more than " + instructions + " instructions.");
 			}
 			catch (InterpreterException e)
 			{

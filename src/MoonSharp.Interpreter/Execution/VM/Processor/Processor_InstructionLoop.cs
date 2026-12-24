@@ -1,5 +1,6 @@
 ﻿﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Debugging;
@@ -1288,9 +1289,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				debug.NextInterruptCheck = debug.Executed + INTERRUPT_INTERVAL;
 
-				Func<long, bool> handler = m_Script.Options.InterruptHandler;
-
-				if (handler != null && handler(debug.Executed))
+				if (MustStop(debug.Executed))
 					throw new ScriptInterruptedException(debug.Executed);
 			}
 
@@ -1310,6 +1309,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return false;
 		}
 
+		// The time limit first: a handler that the host set for something else does not end it.
+		private bool MustStop(long executed)
+		{
+			if (m_Debug.Deadline != 0 && Stopwatch.GetTimestamp() >= m_Debug.Deadline)
+				return true;
+
+			Func<long, bool> handler = m_Script.Options.InterruptHandler;
+
+			return handler != null && handler(executed);
+		}
+
 		/// <summary>
 		/// Called by library loops that can run long inside one instruction (string.gsub over a long
 		/// subject, table.sort, table.concat, string.rep) with the steps they did: every INTERRUPT_INTERVAL
@@ -1326,15 +1336,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			debug.LibraryWork = 0;
 
-			Func<long, bool> handler = m_Script.Options.InterruptHandler;
-
-			if (handler == null)
-				return;
-
 			long executed = debug.Executed + debug.Armed - debug.Countdown;
 			LuaValue[] items = m_ValueStack.Items;
 
-			if (handler(executed))
+			if (MustStop(executed))
 				throw new ScriptInterruptedException(executed);
 
 			// The handler can call Lua, and the stack moves when it grows. The instruction that runs may hold the array

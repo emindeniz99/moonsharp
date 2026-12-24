@@ -39,6 +39,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Added
 
+- `Script.CreateSandboxed()` makes a script for code you do not trust in one line: few modules, no bytecode, read-only libraries, no
+  files for `require`, 100 ms for each call and 16 MB, each limit by name ([docs/safe-scripts.md](docs/safe-scripts.md)).
+- `Script.TimeLimitMs` stops a call that runs too long, without an `InterruptHandler` of your own and a clock to set before each call.
 - Unity: **MoonSharp > Compile Scripts at Build** puts bytecode in place of the source of every `.lua` file into a player, without code of
   yours and without files in the project. Off until you turn it on ([docs/game-start.md](docs/game-start.md)).
 - A sample for Unity that brings new scripts to an app in the store: signed with one of two keys, for one app, never a part of a version, and back to the last one that works

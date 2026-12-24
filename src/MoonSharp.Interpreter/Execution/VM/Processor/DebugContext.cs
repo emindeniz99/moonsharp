@@ -26,6 +26,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// interrupt handler is due next.
 			public long Executed;
 			public long NextInterruptCheck;
+			// When that call has run for Script.TimeLimitMs, as Stopwatch.GetTimestamp counts. 0 without a limit.
+			public long Deadline;
 			// Coroutines with an AutoYieldCounter that run now: every instruction takes the slow path.
 			public int AutoYielding;
 			// Calls into the Script that have not returned yet (host calls, callbacks, resumes).

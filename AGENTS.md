@@ -12,7 +12,7 @@ file adds what an agent needs on top of it.
 |---|---|
 | Interpreter (`netstandard2.0` and `net45`) | `src/MoonSharp.Interpreter`: `Tree/` (parser and compiler), `Execution/` (bytecode and VM), `DataTypes/` (values, `Table`), `CoreLib/` (standard library), `Interop/` (CLR userdata), `ILLink.*.xml` (trimming) |
 | Unit tests | `src/MoonSharp.Interpreter.Tests` (`EndToEnd/`, `Units/`, `TestMore/`), Lua 5.2 differential cases in `Lua52Differential/` |
-| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityImporterCheck` (the `.lua` importer against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `HardwireCheck` (compiles and runs what Hardwire generates) |
+| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityImporterCheck` (the `.lua` importer against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `HardwireCheck` (compiles and runs what Hardwire generates), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity) |
 | Source generator | `src/MoonSharp.SourceGenerator` ([docs/source-generator.md](docs/source-generator.md)) |
 | Hardwire generator, REPL and CLI | `src/MoonSharp.Hardwire`, `src/MoonSharp` |
 | Debuggers | `src/MoonSharp.RemoteDebugger`, `src/MoonSharp.VsCodeDebugger`, `src/moonsharp-vscode-debug` (VS Code extension) |
@@ -243,6 +243,12 @@ or the debugger; [docs/unity7.md](docs/unity7.md)): the embedded suite on the .N
 ```sh
 (cd src/TestRunners/EmbeddedTestRunner/bin/Release/net8.0 && DOTNET_ROLL_FORWARD=LatestMajor timeout 600 dotnet EmbeddedTestRunner.dll)
 timeout 600 dotnet run -c Release --project src/TestRunners/CoreClrReloadCheck
+```
+
+**Phone test** (changes to `src/Unity/PhoneTest`, `MoonSharp.Hosting` or the corpus): the app and `phone.py` without Unity:
+
+```sh
+python3 src/TestRunners/PhoneCheck/check.py --mono
 ```
 
 **Hardwire** (changes to `src/MoonSharp.Hardwire` or a `PrepareForWiring`), in `src/TestRunners/HardwireCheck`:

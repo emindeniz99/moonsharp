@@ -598,16 +598,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{
 				Script s = new Script();
 				s.Options.RegisterVm = true;
-				var seen = new System.Collections.Generic.List<WeakReference>();
-				s.Globals["track"] = DynValue.NewCallback((c, a) => { seen.Add(new WeakReference(a[0].Table)); return DynValue.Nil; });
-				s.Globals["alive"] = (Func<int>)(() => { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return seen.FindAll(w => w.IsAlive).Count; });
+				var seen = new System.Collections.Generic.List<Table>();
+				s.Globals["track"] = DynValue.NewCallback((c, a) => { seen.Add(a[0].Table); return DynValue.Nil; });
+				// not what the collector says: Mono's keeps what it finds on the native stack
+				s.Globals["alive"] = (Func<int>)(() => ObjectsInSlots(s).FindAll(o => o is Table && seen.Contains((Table)o)).Count);
 
 				if (wait.StartsWith("for"))
 					s.DoString("function d(n) local t = {} track(t) if n > 0 then d(n - 1) end end function run() d(40) " + wait + " return alive() end");
 				else
 					s.DoString("function d(n) local t = {} track(t) if n > 0 then d(n - 1) end end function run() C = " + wait.Substring(0, wait.Length - 2) + " C() return alive() end");
 
-				// The register of the caller that the first of the calls used, and what the runtime itself still holds.
+				// The registers of the caller that the first of the calls used.
 				Assert.LessOrEqual(s.Call(s.Globals["run"]).Number, 2, wait);
 			}
 		}
@@ -692,13 +693,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		private static void AssertNoObjects(Script s)
 		{
+			Assert.AreEqual(0, ObjectsInSlots(s).Count);
+		}
+
+		private static System.Collections.Generic.List<object> ObjectsInSlots(Script s)
+		{
 			var fields = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
 			object processor = typeof(Script).GetField("m_MainProcessor", fields).GetValue(s);
 			object stack = processor.GetType().GetField("m_ValueStack", fields).GetValue(processor);
 			Array items = (Array)stack.GetType().GetField("Items", fields).GetValue(stack);
 
+			var objects = new System.Collections.Generic.List<object>();
+
 			foreach (object item in items)
-				Assert.IsNull(item.GetType().GetField("Object").GetValue(item));
+			{
+				object o = item.GetType().GetField("Object").GetValue(item);
+
+				if (o != null)
+					objects.Add(o);
+			}
+
+			return objects;
 		}
 
 		[Test]

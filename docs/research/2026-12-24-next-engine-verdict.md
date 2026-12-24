@@ -7,6 +7,10 @@ Marks: [C] read in the code at `3d8ec4d0`, [N] counted here, [S] from a report o
 session, [U] a guess. My probe [N]: four loops of a million rounds, .NET 10 x64 JIT, one core, best of 7, against the DLL of `bf63ab97`
 (18:28, register code the default; three hours older than `3d8ec4d0`). It is not IL2CPP and not a game.
 
+**The owner's decision, 2026-12-24, after this verdict:** the goal is to run scripts that arrive at run time, for example from a server, as
+source or as compiled bytecode. So item 7 below, C# ahead of time, is not done, its one-day trial included. Item 3, register code in dumps,
+comes first: until then every script that arrives as bytecode runs on the stack engine.
+
 ## 1. Contradictions, and who is right
 
 | # | Question | The reports | What the code or a count says | Verdict |

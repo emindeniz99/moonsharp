@@ -51,6 +51,44 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void Interrupt_StopsAPlainFindOfALongPatternThatNearlyMatchesEverywhere()
+		{
+			// One call, no instructions: 199,000 places times 1,000 equal characters before the difference
+			// for a search that compares them all, as Mono's does.
+			Script s = new Script(CoreModules.Preset_Default);
+			int calls = 0;
+			s.Options.InterruptHandler = n => { calls++; return false; };
+			s.DoString("subject, pattern = ('a'):rep(200000), ('a'):rep(1000) .. 'b' .. ('a'):rep(8)");
+			calls = 0;
+
+			Assert.IsTrue(s.DoString("return subject:find(pattern, 1, true)").IsNil());
+			Assert.GreaterOrEqual(calls, 10, "interrupt handler calls during the search");
+			Assert.AreEqual(199001, s.DoString("return ((subject .. 'b' .. subject):find(pattern, 1, true))").Number);
+			Assert.AreEqual(1, s.DoString("return ((pattern .. subject):find(pattern, 1, true))").Number);
+			Assert.AreEqual(200001, s.DoString("return ((subject .. pattern):find(pattern, 1, true))").Number);
+			Assert.AreEqual(200001, s.DoString("return ((subject .. pattern):find(pattern, 200001, true))").Number);
+			Assert.IsTrue(s.DoString("return (subject .. pattern):find(pattern, 200002, true)").IsNil());
+			Assert.AreEqual(100, s.DoString("return (subject:find('', 100, true))").Number);
+
+			s.Options.InterruptHandler = n => true;
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString("return subject:find(pattern, 1, true)"));
+
+			// A pattern of more than 4,096 characters, which has a path of its own: 50,000 places where the
+			// first character and the last one that differs from it fit.
+			s.Options.InterruptHandler = n => { calls++; return false; };
+			s.DoString("subject, pattern = ('ab'):rep(50000), ('ab'):rep(2500) .. 'cb' .. ('ab'):rep(8)");
+			calls = 0;
+
+			Assert.IsTrue(s.DoString("return subject:find(pattern, 1, true)").IsNil());
+			Assert.GreaterOrEqual(calls, 10, "interrupt handler calls during the search for a long pattern");
+			Assert.AreEqual(100001, s.DoString("return ((subject .. pattern):find(pattern, 1, true))").Number);
+			Assert.AreEqual(95001, s.DoString("return ((subject .. 'cb' .. subject):find(pattern, 1, true))").Number);
+			Assert.AreEqual(1, s.DoString("return ((pattern .. subject):find(pattern, 1, true))").Number);
+			Assert.IsTrue(s.DoString("return (pattern .. subject):find(pattern, 2, true)").IsNil());
+			Assert.AreEqual(3, s.DoString("local a = ('a'):rep(5000) return (('bb' .. a .. a):find(a, 2, true))").Number);
+		}
+
+		[Test]
 		public void Interrupt_StopsLoopsRunFromCSharpCallbacks()
 		{
 			// The count spans the whole call from the host, through C# and back into Lua.
@@ -112,17 +150,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"return #string.rep('ab', 3e6)",
 				"return #table.concat(t)",
 				"table.sort(t)",
+				"return load(code)",
+				"return dynamic.prepare(text)",
 			};
 
 			foreach (string chunk in chunks)
 			{
-				Script s = new Script();
+				Script s = new Script(CoreModules.Preset_Complete);
 				bool armed = false;
 				int calls = 0;
 				long last = -1;
 				s.Options.InterruptHandler = n => { last = n; return armed && ++calls >= 3; };
 				s.Globals["s"] = new string('a', 1000000);
-				s.DoString("t = {} for i = 1, 200000 do t[i] = (i * 7919) % 200000 end");
+				s.DoString("t = {} for i = 1, 200000 do t[i] = (i * 7919) % 200000 end code, text = ('x = 1 '):rep(50000), '1' .. (' + 1'):rep(50000)");
 
 				armed = true;
 				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.DoString(chunk), chunk);
@@ -142,10 +182,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			string[] chunks =
 			{
 				"s:upper()", "s:lower()", "s:reverse()", "s:sub(2)", "s:rep(1)", "s:byte(1, 2)", "local x = s .. 'x'", "local x = u[s]", "u[s] = 1",
-				"tonumber(n)", "local x = n + 1", "local x = -n", "string.format('%s', s)", "string.format('%q', s)", "s:match('^%a*')", "s:find('x', 1, true)",
+				"tonumber(n)", "local x = n + 1", "local x = -n", "for i = 1, n do break end", "for i = n, 1, -1 do break end", "('b'):find(s)", "string.format('%s', s)", "string.format('%q', s)", "s:match('^%a*')", "s:find('x', 1, true)",
 				"b:match('%b()')", "b:find(('a?'):rep(50000))", "('a'):rep(100):gsub('a', p)", "table.insert(t, 1, 1)", "table.remove(t, 1)", "table.unpack(t, 1, 50000)",
 				"select(1, table.unpack(t, 1, 50000))", "local x = { table.unpack(t, 1, 50000) }", "json.serialize(t)", "json.parse(j)", "load(l)", "load('return [' .. b)",
-				"local u, k = u, s local x = u[k]", "local u, k = u, s if u[k] then end", "local u, k = u, s u[k] = 1", "load(os.date)", "load(os.time)", "dynamic.eval(d)", "collectgarbage()", "pcall(function() error(s) end)",
+				"local u, k = u, s local x = u[k]", "local u, k = u, s if u[k] then end", "local u, k = u, s u[k] = 1", "load(os.date)", "load(os.time)", "dynamic.eval(d)", "dynamic.eval(w)", "collectgarbage()", "pcall(function() error(s) end)",
 			};
 
 			foreach (string chunk in chunks)
@@ -156,7 +196,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.DoString(@"
 					s, n, b, p, u = ('aB'):rep(100000), ('1'):rep(100000), ('('):rep(100000), ('%0'):rep(5000), {}
 					t = {} for i = 1, 100000 do t[i] = i end
-					j, l, d = json.serialize(t), ('x = 1 '):rep(20000), '1' .. ('+1'):rep(20000)");
+					j, l, d = json.serialize(t), ('x = 1 '):rep(20000), '1' .. ('+1'):rep(20000)
+					one, w = 1, dynamic.prepare('one' .. ('+one'):rep(20000))");
 				s.Globals["arm"] = (System.Action)(() => armed = true);
 
 				DynValue loop = s.LoadString("arm() while true do " + chunk + " end");
@@ -187,6 +228,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				deep(20000)"));
 
 			Assert.Less(s.Globals.Get("errors").Number, 5);
+		}
+
+		// A traceback has 21 lines at most, but it walks the whole stack.
+		[Test]
+		public void Interrupt_CountsTheLevelsATracebackPasses()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			bool armed = false;
+			s.Options.InterruptHandler = n => armed;
+			s.Globals["arm"] = (System.Action)(() => armed = true);
+
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString(@"
+				local function deep(n)
+					if n > 0 then return (deep(n - 1)) end
+					arm()
+					traces = 0
+					while true do traces = traces + 1 debug.traceback() end
+				end
+				deep(20000)"));
+
+			Assert.Less(s.Globals.Get("traces").Number, 5);
 		}
 
 		// An exception takes as long as a thousand instructions, more on Mono near the end of a small stack: a
@@ -275,6 +337,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"for i = 1, 100 do table.sort({ a, b, a, b }) end",
 				"for i = 1, 1000 do local x = next(t) end",
 				"for i = 1, 1000 do for k in pairs(t) do break end end",
+				"for i = 1, 1000 do for k, v, w in pairs(t) do break end end",
+				"for i = 1, 1000 do for k in next, t do break end end",
 			})
 			{
 				Script s = new Script();
@@ -330,7 +394,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Interrupt_AHandlerThatCallsLuaKeepsTheResultsOfACall()
 		{
-			foreach (string call in new[] { "(select(2, ...))", "(f(...))", "second(pcall(g, ...))", "(select(2, pcall(h, ...)))", "p(...)" })
+			foreach (string call in new[] { "(select(2, ...))", "(table.unpack(values))", "(f(...))", "second(pcall(g, ...))", "(select(2, pcall(h, ...)))", "p(...)" })
 			foreach (long limit in new[] { 0L, 16L << 20 })
 			{
 				Script s = new Script();
@@ -359,11 +423,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					local function p(...) global = pcall(g, ...) return global == true and 7 end
 					local function count(...)
 						local wrong = 0
-						for i = 1, 20000 do if " + call + @" ~= 7 then wrong = wrong + 1 end end
+						for i = 1, 40000 do if " + call + @" ~= 7 then wrong = wrong + 1 end end
 						return wrong
 					end
-					local t = {} for i = 1, 200 do t[i] = 7 end
-					return count(table.unpack(t))");
+					values = {} for i = 1, 200 do values[i] = 7 end
+					return count(table.unpack(values))");
 				Assert.AreEqual(0, wrong.Number, call);
 				Assert.Greater(depth, 1000);
 			}
@@ -387,6 +451,67 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			var clock = System.Diagnostics.Stopwatch.StartNew();
 			new Script().LoadString(code.ToString());
 			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
+		}
+
+		// A host that sets a limit compares the count: a stale one lets a script that alternates library calls and
+		// loops run past it.
+		[Test]
+		public void Interrupt_ALibraryCallReportsTheInstructionsRunSoFar()
+		{
+			Script s = new Script();
+			var seen = new List<long>();
+			s.Options.InterruptHandler = n => { seen.Add(n); return false; };
+			s.Globals["s"] = new string('a', 1000000);
+			s.DoString("local x for i = 1, 3000 do x = i end x = s:upper() for i = 1, 3000 do x = i end x = s:upper()");
+
+			for (int i = 1; i < seen.Count; i++)
+				Assert.IsTrue(seen[i] >= seen[i - 1], "the count goes back");
+
+			Assert.Greater(seen[0], 3000);
+			Assert.Greater(seen[seen.Count - 1], seen[0] + 3000);
+		}
+
+		// A call copies its arguments and a return its results: 50,000 values are no single step.
+		[Test]
+		public void Interrupt_CountsTheValuesACallPassesAndGetsBack()
+		{
+			foreach (string call in new[] { "none(...)", "pcall(none, ...)", "none(back())", "pcall(back)", "coroutine.wrap(none)(...)" })
+			{
+				Script s = new Script();
+				bool armed = false;
+				var values = new DynValue[50000];
+
+				for (int i = 0; i < values.Length; i++)
+					values[i] = DynValue.NewNumber(i);
+
+				DynValue tuple = DynValue.NewTuple(values);
+				s.Options.InterruptHandler = n => armed;
+				s.Globals["arm"] = (System.Action)(() => armed = true);
+				s.Globals["ready"] = DynValue.NewCallback((ctx, args) => tuple);
+				DynValue run = s.DoString(@"
+					local function none() end
+					local function back() return ready() end
+					return function(...)
+						arm()
+						while true do " + call + @" end
+					end");
+
+				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.Call(run, values), call);
+				Assert.Less(ex.Instructions, 5000, call);
+			}
+		}
+
+		// %b looks for its closing character up to the end of the text, and does so again from every character: one call
+		// over 20,000 characters is 200 million steps.
+		[Test]
+		public void Interrupt_CountsTheTextThatABalancedMatchGoesOver()
+		{
+			Script s = new Script();
+			int calls = 0;
+			s.Options.InterruptHandler = n => { calls++; return false; };
+			s.Globals["s"] = new string('(', 20000);
+			Assert.IsTrue(s.DoString("return s:match('%b()')").IsNil());
+			Assert.Greater(calls, 500);
 		}
 	}
 }

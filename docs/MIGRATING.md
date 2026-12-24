@@ -2641,6 +2641,15 @@ number 41.
 
 **Affected:** nobody whose script compiled, apart from a string that ended inside such an escape.
 
+## `\z` skips the whitespace right after it only
+
+**Before:** the blanks after a later escape were lost too: `"a\z  \n   b"` gave `a`, a line break and `b`, without the
+three spaces.
+
+**After:** as in Lua 5.2, `\z` skips the whitespace that follows it, up to the next character that is none.
+
+**Affected:** a script whose string has `\z`, then an escape such as `\n` or `\t`, then blanks.
+
 ## A wrong index of a C# array, and a comparison with another type
 
 **Before:** `array[99]` on a C# array of 3 raised an `IndexOutOfRangeException`, a wrong number of indices an
@@ -2891,6 +2900,15 @@ by `o:Feed(dog)` failed with "cannot convert a userdata to a clr type Cat". `o:P
 call the static method.
 
 **After:** each of them makes a different entry, and a call gets the same overload whatever was called before it.
+
+## A delegate factory registered after a call counts for the next
+
+**Before:** a method with overloads that a script had called with a Lua function kept its choice when
+`UserData.RegisterDelegateType` added a factory for the delegate that another overload takes.
+
+**After:** the next call chooses again, as after a new custom converter.
+
+**Affected:** a host on an AOT platform that registers factories after its first scripts ran.
 
 ## Overloads count the arguments that a script passes
 
@@ -3643,3 +3661,96 @@ code does.
 **After:** "bad argument #2 to 'open' (invalid mode)", as in Lua 5.2.4.
 
 **Affected:** scripts with such a mode.
+
+## `select` over `...` counts less work
+
+**Before:** `select(i, ...)` copied the arguments, and with 64 or more of them counted that for
+`ScriptOptions.InterruptHandler`.
+
+**After:** it copies nothing and counts as one call, so the same script reports a lower count.
+
+**Affected:** hosts that compare exact instruction counts.
+
+**Affected:** hosts whose interrupt handler runs Lua code.
+
+
+## Errors of C# interop say what to do
+
+**Before and after:** the old text stays at the start, except where the table shows another one.
+
+| Mistake | Before | Now |
+|---|---|---|
+| An object of a type that is not registered | cannot convert clr type Player | cannot convert clr type Player: it is not registered, call UserData.RegisterType for it first |
+| `typeof(Player)` of such a type | cannot convert clr type System.RuntimeType | the same as for an object |
+| A C# function that returns a task | cannot convert clr type System.Runtime.CompilerServices.AsyncTaskMethodBuilder... | cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function, return the result instead of the task |
+| A missing argument | cannot convert a void to a clr type System.Int32 | cannot convert a void to a clr type System.Int32 (is an argument missing?) |
+| A private or unknown member | cannot access field secret of userdata\<Player> | cannot access field secret of userdata\<Player>: it has no public member of that name |
+| Wrong arguments for a method with overloads | function call doesn't match any overload | function call doesn't match any overload of Add |
+
+Wrong arguments for a method without overloads gave the last error too, in the first call after
+`UserData.RegisterExtensionType`. They give the one about the argument now, as in every other call.
+
+**Affected:** scripts and hosts that compare the whole text.
+
+## An exception's text has the position in the script
+
+**Before:** `InterpreterException.ToString()`, which .NET prints for an exception that nothing catches, had the message
+without the position: "MoonSharp.Interpreter.ScriptRuntimeException: attempt to index local 't' (a nil value)".
+
+**After:** it has `DecoratedMessage`: "MoonSharp.Interpreter.ScriptRuntimeException: main.lua:(2,5-10): attempt to index
+local 't' (a nil value)". `Message` stays without the position. Unity's console shows `Message`, so catch the exception
+there and log `DecoratedMessage`.
+
+Three more texts are longer: `require` without any path to search says so, a second thread in a `Script` is told to use
+its own or a lock, and `Script.Call` names the type of a value that is not a function (it was "function is not a
+function").
+
+**Affected:** hosts that compare these texts, or log `DecoratedMessage` next to `ToString()`.
+
+## Hosts refuse options they do not know
+
+**Before:** the worker ignored a field that it did not know. `{"op":"create","memorylimit":1000000}` answered `"ok":true`
+and made a context without a limit; `load` without `module` failed with "table index is nil". In the browser
+`createContext({ memorylimit: 1000000 })` in JavaScript did the same, and `moonsharp-host run a.lua --luua` looked for an
+input file of that name.
+
+**After:** each is an error that names the option and lists the known ones: kind `host` from the worker, a `TypeError` in
+the browser, exit code 2 on the command line. A worker that is older than its client now refuses an option that it does
+not have, where it made a context without it.
+
+`moonsharp-host run` has `--memory-limit`, `--time-limit` and `--instruction-limit`, and `moonsharp-host --help` ends with 0.
+`MoonSharpWorker.startDll` fails at once when the file does not exist, not in the first call.
+
+**Affected:** programs that send extra fields to the worker, and files of input whose name starts with `--`.
+
+## `pcall` catches a tail call of a value that is no function
+
+A C# function that returns `DynValue.NewTailCallReq(value)` or the result of `GetMetamethodTailCall` asks the VM to
+call `value`. When `value` cannot be called and the C# function was called by `pcall` or `xpcall`, that `pcall` now
+answers `false, "attempt to call a nil value"`, and the message handler of `xpcall` runs.
+
+**Before,** the error passed this `pcall`: an outer one caught it, a coroutine died of it, and without either the host
+got a `ScriptRuntimeException`.
+
+**Affected:** hosts whose callbacks return tail calls to values that scripts supply.
+
+## `os.time` reads a date table as local time
+
+`os.time{year = 2020, month = 1, day = 1, hour = 12}` is noon of that day in the time zone of the device, as in Lua 5.2
+and as `os.date("*t")` and `os.date("%H")` print it. So `os.time(os.date("*t", t))` is `t` again, in every zone and on
+the days the clock changes: in the hour that repeats when daylight saving ends, the `isdst` field that `os.date` wrote
+says which of the two is meant, and without it the later one (standard time) is. A time in the hour the clock skips
+counts on from the hour before. Other than that, `isdst` is not read.
+
+Two more things follow C's `time_t`: `os.time()` and `os.time(table)` are whole seconds, and a date before 1970 gives
+a negative number.
+
+**Before,** the fields were read as UTC. In New York, `os.time{year = 2020, month = 1, day = 1, hour = 12}` was
+`1577880000` (now `1577898000`, as in Lua), `os.time(os.date("*t", t)) - t` was `-18000`, and a time made with
+`os.time` printed five hours early. `os.time()` had a fraction (`1798089316.681422`), and a date before 1970 gave `nil`.
+
+**Affected:** scripts that call `os.time` with a table on a device that is not on UTC: the number moves by the UTC
+offset of that date. Numbers saved earlier from `os.time(table)` (a deadline, a daily reset) still mean the old, shifted
+moment; compare them with care or build them again. `os.time()` without a table was the right moment before and still
+is, without its fraction: a script that used the fraction for a unique name or a seed no longer gets one. A script that
+tested `os.time(t) == nil` to refuse dates before 1970 must compare with 0.

@@ -1,4 +1,4 @@
-MoonSharp       [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml) [![Build Status](https://img.shields.io/nuget/v/MoonSharp.svg)](https://www.nuget.org/packages/MoonSharp/)
+MoonSharp       [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 =========
 http://www.moonsharp.org   
 
@@ -22,7 +22,7 @@ Features:
 * Supports dumping/loading bytecode for obfuscation and quicker parsing at runtime
 * An embedded JSON parser (with no dependencies) to convert between JSON and Lua tables
 * Easy opt-out of Lua standard library modules to sandbox what scripts can access
-* Easy to use error handling (script errors are exceptions); messages start with `script:(3,5-9):`, or with Lua's `script:3:` when `script.Options.UseLuaErrorLocations` is true
+* Easy to use error handling (script errors are exceptions); `DecoratedMessage` starts with `script:(3,5-9):`, or with Lua's `script:3:` when `script.Options.UseLuaErrorLocations` is true
 * Support for coroutines, including invocation of coroutines as C# iterators 
 * REPL interpreter, plus facilities to easily implement your own REPL in few lines of code
 * Complete XML help, and walkthroughs on http://www.moonsharp.org
@@ -31,6 +31,93 @@ For the differences between this fork and standard Lua, see [docs/lua-difference
 also turn on [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option): `+=`, `continue`, `` `{x}` ``, `//` and types.
 
 Please see http://www.moonsharp.org for downloads, infos, tutorials, etc.
+
+## First steps in a .NET project
+
+This fork is not on NuGet: `dotnet add package MoonSharp` installs the original project, without the changes of this one.
+Reference the source instead (tried with .NET SDK 10):
+
+```bash
+git clone https://github.com/emindeniz99/moonsharp
+dotnet new console -o MyApp
+dotnet add MyApp reference moonsharp/src/MoonSharp.Interpreter/MoonSharp.Interpreter.csproj
+```
+
+`MyApp/Program.cs`:
+
+```csharp
+using System;
+using MoonSharp.Interpreter;
+using MoonSharp.Interpreter.Loaders;
+
+UserData.RegisterType<Player>();                    // the types that scripts may use, once at the start
+
+var script = new Script();
+script.Options.ScriptLoader = new FileSystemScriptLoader { ModulePaths = new[] { "scripts/?.lua" } };   // for require
+script.Globals["player"] = new Player { Name = "Ann" };
+script.Globals["roll"] = (Func<int, int>)(sides => 4);
+
+try
+{
+    script.DoString(@"
+        player:Hit(roll(6))
+        print(player.Name, player.Health)
+
+        function on_tick(dt) return dt * 2 end");
+
+    Console.WriteLine(script.Call(script.Globals["on_tick"], 0.5).Number);
+}
+catch (InterpreterException e)                      // syntax errors too
+{
+    Console.WriteLine(e.DecoratedMessage);          // the message with the position: chunk_1:(2,8-11): ...
+}
+
+public class Player
+{
+    public string Name { get; set; }
+    public int Health { get; private set; } = 10;
+    public void Hit(int damage) { Health -= damage; }
+}
+```
+
+`dotnet run --project MyApp` prints `Ann 6` and `1`. What often goes wrong next:
+
+- **Types.** A script reaches the public members of the types you register, and nothing else
+  ([docs/registration.md](docs/registration.md)). `UserData.Create(x)` returns null for a type that is not registered.
+- **`require`** searches the `ModulePaths` of the loader, which are empty until you set them.
+- **Lists and dictionaries** become tables, as copies: a change in the script does not reach C#, unless you register the
+  type of the list. Then it has the members of C#: `list[0]`, `list.Count`.
+- **Async.** A script cannot wait for a C# function that returns a `Task`. Return the result.
+- **Threads.** One thread at a time in a `Script`. Give each thread its own.
+- **Coroutines.** `script.Call` cannot run a function that yields. Make a coroutine of it with
+  `script.CreateCoroutine(function).Coroutine` and call `Resume()` until its `State` is `CoroutineState.Dead`.
+- **Scripts of somebody else** need limits: [docs/safe-scripts.md](docs/safe-scripts.md).
+
+As a package from a local folder, for projects that cannot reference the source:
+
+```bash
+dotnet pack -c Release moonsharp/src/MoonSharp.Interpreter -o packages -p:MinVerVersionOverride=3.0.0-local
+cd MyApp
+dotnet new nugetconfig
+dotnet nuget add source ../packages -n local
+dotnet add package MoonSharp --version 3.0.0-local
+```
+
+Give the version another number each time you pack: NuGet keeps the first package of a version. The package does not
+have the [source generator](docs/source-generator.md), which needs the source.
+
+## Command line
+
+```bash
+dotnet build -c Release src/MoonSharp
+dotnet src/MoonSharp/bin/Release/net8.0/MoonSharp.dll script.lua            # runs a script; without one, a prompt
+dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli
+dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll run script.lua \
+  --memory-limit 67108864 --time-limit 1000
+```
+
+`moonsharp` has files and processes, for your own scripts. `moonsharp-host` has neither, takes limits and answers in JSON
+([docs/hosting.md](docs/hosting.md)). Both take `--luau`.
 
 ## Building from source
 
@@ -118,10 +205,18 @@ public class Main : MonoBehaviour
 	void Start()
 	{
 		var script = new Script();
-		script.DoFile("main.lua");
+
+		try { script.DoFile("main.lua"); }
+		catch (InterpreterException e) { Debug.LogError(e.DecoratedMessage, this); }
 	}
 }
 ```
+
+- `print` writes to the Console. Without the `try`, Unity logs an error of the script without the line of the script.
+- Code in an assembly definition of its own must list `MoonSharp.Interpreter` under Assembly Definition References, and
+  `MoonSharp.VsCodeDebugger` for the debugger. Without one, scripts under `Assets` see both.
+- With `using UnityEngine` and `using MoonSharp.Interpreter` in one file, write `UnityEngine.Coroutine` in full: both have
+  that name.
 
 Create a `Script` in `Start` or `Awake`, not in a field: the default loader reads `Resources`, which Unity does not allow
 there. It reads them once in each play session, the first time a script is loaded. A script you change while the game

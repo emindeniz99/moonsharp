@@ -313,5 +313,52 @@ end
 				table.concat(setmetatable({}, { __len = function(...) n = select('#', ...) return 0 end }))
 				return n").Number);
 		}
+
+		[Test]
+		public void Metatable_OfEveryTypeThatCanHaveOne()
+		{
+			// The host can give nil, booleans, numbers, strings and functions a metatable, and no other type.
+			foreach (string value in new[] { "nil", "true", "1", "'s'", "print" })
+			{
+				Script s = new Script();
+				DataType type = s.DoString("return " + value).Type;
+
+				if (type == DataType.ClrFunction)
+					type = DataType.Function;
+
+				Table mt = s.DoString("return { __index = function(v, k) return type(v) .. ' ' .. k end, __call = function(v, a) return a end }").Table;
+				s.SetTypeMetatable(type, mt);
+				Assert.AreSame(mt, s.GetTypeMetatable(type), value);
+
+				if (value != "print")
+				{
+					Assert.AreEqual(s.DoString("return type(" + value + ")").String + " key", s.DoString("return (" + value + ").key").String);
+					Assert.AreEqual(4, s.DoString("return (" + value + ")(4)").Number, value);
+				}
+
+				s.SetTypeMetatable(type, null);
+				Assert.IsNull(s.GetTypeMetatable(type), value);
+			}
+
+			foreach (DataType type in new[] { DataType.Table, DataType.UserData, (DataType)(-1) })
+				Assert.Throws<ArgumentException>(() => new Script().SetTypeMetatable(type, null), type.ToString());
+		}
+
+		[Test]
+		public void Metatable_CallThroughAChainOfTables()
+		{
+			// The __call of a table can be a table with a __call: the call goes down the chain, and only one that
+			// leads back to itself never reaches a function.
+			DynValue r = new Script().DoString(@"
+				local out = {}
+				for depth = 1, 5 do
+					local f = function(...) return select('#', ...) .. (select(select('#', ...), ...)) end
+					for i = 1, depth do f = setmetatable({}, { __call = f }) end
+					out[depth] = f('x')
+				end
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual("2x 3x 4x 5x 6x", r.String);
+		}
 	}
 }

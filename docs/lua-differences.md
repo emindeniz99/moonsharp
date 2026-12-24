@@ -15,8 +15,6 @@ real Lua). Each row was run on Lua 5.2.4 and on this interpreter on 2026-12-23. 
 | `#"é"`, `string.byte("é")` | `2` and `195`: strings are bytes | `1` and `233`: strings are UTF-16 characters |
 | `string.char(256)` | error, "value out of range" | the character U+0100 |
 | `("aaa"):gsub("a", "b", -1)` | `bbb`; Lua 5.1, 5.3 and later: `aaa` | `aaa` |
-| `os.time{year = 2020, month = 7, day = 1}` | noon in the local time zone | noon UTC, so `os.time(os.date("*t"))` is off by the time zone |
-| `os.time{year = 1960, month = 1, day = 1}` | a negative number (on Linux) | `nil`, as for every time before 1970 |
 | `pairs(t)` | any order | the order in which the keys were added |
 | `loadstring == load` | `true` | `false` |
 | `math.random` after `math.randomseed(1)` | the C library's numbers | Lua 5.4's generator, the same numbers on every platform |

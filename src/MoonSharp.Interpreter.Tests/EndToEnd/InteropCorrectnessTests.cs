@@ -306,5 +306,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				UserData.UnregisterType<EventSender>();
 			}
 		}
+
+		public class FractionPicker
+		{
+			public string Pick(OverloadA a, int n) { return "int"; }
+			public string Pick(OverloadA a, float f) { return "float"; }
+		}
+
+		[Test]
+		public void Interop_OverloadCache_AFractionAndAWholeNumberAreTwoKindsOfCall()
+		{
+			// The overload chosen for 1.5 must not serve 1 as well, or the choice depends on the call before.
+			using (new RegistrySnapshot(typeof(FractionPicker), typeof(OverloadA)))
+			{
+				UserData.RegisterType<FractionPicker>();
+				UserData.RegisterType<OverloadA>();
+				Script s = new Script();
+				s.Globals["picker"] = new FractionPicker();
+				s.Globals["a"] = new OverloadA();
+				Assert.AreEqual("float int float int", s.DoString("return picker:Pick(a, 1.5) .. ' ' .. picker:Pick(a, 1) .. ' ' .. picker:Pick(a, 2.5) .. ' ' .. picker:Pick(a, 2)").String);
+			}
+		}
 	}
 }

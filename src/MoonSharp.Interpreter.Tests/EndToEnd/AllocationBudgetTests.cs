@@ -86,6 +86,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			double measured = BytesPerIteration(run, n);
 
+			// CI also saw 3,072 bytes once in 1000 iterations. What the loop allocates is in every measurement, so the
+			// lowest of three hides none of it.
+			for (int again = 0; again < 2 && measured > budget + OneOffAllocations; again++)
+				measured = Math.Min(measured, BytesPerIteration(run, n));
+
 			// MOONSHARP_ALLOC_REPORT=1 prints every measurement, to set budgets after a change.
 			if (Environment.GetEnvironmentVariable("MOONSHARP_ALLOC_REPORT") != null)
 				Console.WriteLine("ALLOC {0}: {1:0.0} bytes per iteration, budget {2:0.0}", workload, measured, budget);
@@ -297,6 +302,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertLuaBudget("unpack", "local t, unpack = { 1.5, 2.5, 3.5 }, table.unpack\nreturn function(n) local s = 0 for i = 1, n do local a, b, c = unpack(t) s = s + a + b + c end return s end", NoAllocation);
 			AssertLuaBudget("select", "local function f(...) local a, b = select(2, ...) return a + b end\nreturn function(n) local s = 0 for i = 1, n do s = s + f(i, 1.5, 2.5) end return s end", NoAllocation);
 			AssertLuaBudget("modf", "local modf = math.modf\nreturn function(n) local s = 0 for i = 1, n do local a, b = modf(i + 0.5) s = s + a + b end return s end", 40);
+		}
+
+		[Test]
+		public void AllocationBudget_ArgumentsOfStringFunctions()
+		{
+			// Only the new string: no DynValue (40 bytes) for each argument, no array and tuple for the results of byte.
+			AssertLuaBudget("upper", "local upper = string.upper\nreturn function(n) for i = 1, n do local s = upper('hello') end return n end", 32);
+			AssertLuaBudget("lower", "local lower = string.lower\nreturn function(n) for i = 1, n do local s = lower('HELLO') end return n end", 32);
+			AssertLuaBudget("bytes", "local byte = string.byte\nreturn function(n) local s = 0 for i = 1, n do local a, b, c = byte('hello', 1, 3) s = s + c end return s end", 32);
+		}
+
+		[Test]
+		public void AllocationBudget_VarArgs()
+		{
+			// '...' stays where the caller put it: returned (an array, a tuple and a DynValue for each number before) and
+			// read by select, whose results are a part of it.
+			AssertLuaBudget("varargs_returned", "local function f(...) return ... end\nreturn function(n) local s = 0 for i = 1, n do local a, b = f(i + 0.5, 2.5) s = s + a + b end return s end", NoAllocation);
+			AssertLuaBudget("varargs_select_loop", "local function f(...) local s = 0 for i = 1, select('#', ...) do s = s + (select(i, ...)) end return s end\nreturn function(n) local s = 0 for i = 1, n do s = s + f(i, 1.5, 2.5) end return s end", NoAllocation);
 		}
 
 		[Test]

@@ -8,6 +8,9 @@ until the host sets them.
 A .NET or Unity host that uses `Script`:
 
 ```csharp
+using System.Diagnostics;
+using MoonSharp.Interpreter;
+
 var script = new Script(CoreModules.Preset_SoftSandbox);   // no files, no processes, no load
 long end = 0;
 script.Options.InterruptHandler = instructions => Stopwatch.GetTimestamp() >= end;   // the time limit

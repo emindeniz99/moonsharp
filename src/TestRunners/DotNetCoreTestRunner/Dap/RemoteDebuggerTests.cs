@@ -205,5 +205,70 @@ namespace DotNetCoreTestRunner.Dap
 			client.ReadUntil("<execution-completed");
 			Finish(run);
 		}
+
+		[Test]
+		public void Remote_CommandsSentWhileNothingWasStopped()
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			using RemoteDebuggerService service = Attach(out int port, script);
+			DynValue chunk = script.LoadString("local a = 1\na = a + 1\na = a + 1\nreturn a");
+			using var client = new Client(port);
+			client.Send(Handshake);
+			client.ReadUntil("<welcome");
+
+			// A breakpoint stays wanted however long it waits; "run" was meant for a stop that is over.
+			client.Send($"<Command cmd=\"breakpoint\" arg=\"set\" src=\"{script.SourceCodeCount - 1}\" line=\"3\" col=\"1\" />");
+			client.Send("<Command cmd=\"run\" arg=\"\" />");
+			client.Send("<Command cmd=\"error_rx\" arg=\"done\" />");
+			client.ReadUntil("<error_rx"); // the server has read all three
+			System.Threading.Thread.Sleep(200);
+
+			Task<DynValue> run = DebuggedHost.Run(() => script.Call(chunk));
+			StringAssert.Contains("lf=\"1\"", client.ReadUntil("<source-loc"));
+			client.ReadUntil("<breakpoints");
+			client.Send("<Command cmd=\"stepover\" arg=\"\" />");
+			string location;
+
+			// The place of a stop is sent again after a breakpoint has changed.
+			while ((location = client.ReadUntil("<source-loc")).Contains("lf=\"1\"")) { }
+
+			StringAssert.Contains("lf=\"2\"", location);
+			client.Send("<Command cmd=\"run\" arg=\"\" />");
+			client.ReadUntil("lf=\"3\"");
+			client.Send("<Command cmd=\"run\" arg=\"\" />");
+			client.ReadUntil("<execution-completed");
+			Finish(run);
+			Assert.AreEqual(3, run.Result.Number);
+		}
+
+		[Test]
+		public void Remote_ShowsWatchesThatFailAndSendsThemAgainWhenAsked()
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			using RemoteDebuggerService service = Attach(out int port, true, script);
+			using var http = new System.Net.Http.HttpClient() { BaseAddress = new Uri(service.HttpUrlStringLocalHost) };
+			StringAssert.Contains("Unknown", http.GetStringAsync("").Result);
+			using var client = new Client(port);
+			client.Send(Handshake);
+			client.ReadUntil("<welcome");
+			Task<DynValue> run = DebuggedHost.Run(() => script.DoString("local a = 5\nreturn a"));
+			client.ReadUntil("<source-loc");
+			client.Send("<Command cmd=\"addwatch\" arg=\"none.field,1 + 1\" />");
+
+			// The second time only because of the refresh: what has not changed is not sent again.
+			for (int i = 0; i < 2; i++)
+			{
+				string watches = client.ReadUntil("none.field");
+				StringAssert.Contains("type=\"error\"", watches);
+				StringAssert.Contains("type=\"number\"", watches);
+				StringAssert.Contains("Waiting debugger", http.GetStringAsync("").Result);
+				client.Send("<Command cmd=\"refresh\" arg=\"\" />");
+			}
+
+			client.ReadUntil("none.field");
+			client.Send("<Command cmd=\"run\" arg=\"\" />");
+			client.ReadUntil("<execution-completed");
+			Finish(run);
+		}
 	}
 }

@@ -2746,7 +2746,8 @@ the code of a dump, so such a script could end the process.
 **After:** the same by default. `script.Options.BinaryChunks` limits the dumps that `load`, `loadstring`, `loadsafe`,
 `loadfile`, `loadfilesafe`, `dofile` and `require` take: `Allowed`, `FromScriptLoader` (only the files that the script
 loader returns) or `Refused`. A refused dump gives the error of `load`'s mode argument, "attempt to load a binary
-chunk (mode is 't')". What the host loads itself with `LoadStream` and `LoadFile` is not limited.
+chunk (mode is 't')". What the host loads itself with `LoadStream` and `LoadFile` is limited by `Refused` only (see
+"`BinaryChunks.Refused` holds for the host too").
 
 `ScriptHost` uses `Refused`, and `FromScriptLoader` when the context was created with `allowBytecode` (see "A
 `ScriptHost` takes a dump only with `allowBytecode`").
@@ -2783,8 +2784,8 @@ text started with `MoonSharp_dump_b64::`, whatever `Options.BinaryChunks` said. 
 
 **After:** with `BinaryChunks.Allowed`, the default, the same. With `FromScriptLoader` or `Refused` such a text is
 refused with the error of `load`, a `SyntaxErrorException` "attempt to load a binary chunk (mode is 't')". Source is
-compiled as before. `LoadStream`, `DoStream`, `LoadFile` and `DoFile` take every dump, as bytes or as text: they are
-the way for a dump the host made itself.
+compiled as before. Unless the value is `Refused`, `LoadStream`, `DoStream`, `LoadFile` and `DoFile` take every dump, as
+bytes or as text: they are the way for a dump the host made itself.
 
 ```csharp
 script.Options.BinaryChunks = BinaryChunks.FromScriptLoader;
@@ -4395,3 +4396,15 @@ With generated bindings, `add` and `remove` of every accessible event are compil
 **Affected:** a script that asks whether such an event exists (`obj.ScoreChanged` was an error), and code that calls
 `EventMemberDescriptor.CheckEventIsCompatible` to find such events: it accepts them now. Generated bindings need this version of the
 interpreter; those made by an older generator still work.
+
+## `BinaryChunks.Refused` holds for the host too
+
+**Before:** with `script.Options.BinaryChunks = BinaryChunks.Refused`, a script could load no dump, but the host's own `DoFile`,
+`LoadFile`, `RequireModule`, `LoadStream`, `DoStream` and `CheckStream` still took one. A game that downloads scripts and
+starts them with `DoFile` ran bytecode, which nothing checks, in spite of the setting.
+
+**After:** they raise a `SyntaxErrorException`, "attempt to load a binary chunk (ScriptOptions.BinaryChunks is Refused)". Source
+loads as before, and so does everything with `Allowed`, the default, and with `FromScriptLoader`.
+
+**Affected:** hosts that set `Refused` and load their own bytecode from C#. Set `FromScriptLoader`: it takes what the host and
+its script loader load, and still refuses `load` with a dump and a dump as text for `DoString`.

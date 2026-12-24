@@ -104,8 +104,7 @@ namespace MoonSharp.Samples
 				foreach (KeyValuePair<string, string> file in texts)
 					script.LoadString(file.Value, null, file.Key + ".lua");
 
-				// Not DoFile, which runs bytecode from the loader whatever BinaryChunks says.
-				script.DoString(texts["main"], null, "main.lua");
+				script.DoFile("main.lua");
 
 				// Every function that the game needs: when one is missing, this version does not work.
 				DynValue function = script.Globals.Get("greeting");

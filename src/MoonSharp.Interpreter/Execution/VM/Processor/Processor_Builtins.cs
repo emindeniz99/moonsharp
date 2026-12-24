@@ -125,6 +125,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private bool TryFastCall(int id, int argc)
 		{
+			// The other fast calls give floats where Lua 5.5 has integers (Processor_Integers.cs).
+			if (m_Lua55 && id != BuiltinType && id != BuiltinInsert && id != BuiltinSetMetatable)
+				return TryFastCall55(id, argc);
+
 			LuaValue[] st = m_ValueStack.Items;
 			int first = m_ValueStack.Count - argc;
 
@@ -312,6 +316,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (steps >= 64)
 					LibraryWork(steps);
+
+				if (m_Lua55)
+					Table.ToIntegerKey(ref key);
 			}
 			else if (id == BuiltinInOrder)
 			{
@@ -371,6 +378,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (steps >= 64)
 				LibraryWork(steps);
 
+			if (m_Lua55)
+				Table.ToIntegerKey(ref key);
+
 			return true;
 		}
 
@@ -389,12 +399,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int count = ValueStack.VarArgsCount(packed);
 
 			if (selector.Type == DataType.String && (string)selector.Object == "#")
-				return FastResult(2, LuaValue.FromNumber(count));
+				return FastResult(2, m_Lua55 ? LuaValue.FromInteger(count) : LuaValue.FromNumber(count));
 
-			if (selector.Type != DataType.Number)
+			int n;
+
+			if (selector.Type == DataType.Number && !m_Lua55)
+				n = Interop.Converters.NumericConversions.TruncateToInt32(selector.Number);
+			else if (selector.Type == LuaValue.IntegerType && selector.Integer >= -count && selector.Integer <= count)
+				n = (int)selector.Integer; // a float is for the library of Lua 5.5, which wants a whole one
+			else
 				return false;
-
-			int n = Interop.Converters.NumericConversions.TruncateToInt32(selector.Number);
 
 			if (n < 0)
 				n += count + 1;

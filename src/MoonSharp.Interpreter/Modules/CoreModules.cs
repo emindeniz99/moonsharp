@@ -82,7 +82,9 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		Json = 0x10000,
 		/// <summary>
-		/// The "int64" and "uint64" packages of exact 64-bit integers (introduced by MoonSharp).
+		/// The "int64" and "uint64" packages of exact 64-bit integers (introduced by MoonSharp), for Lua 5.2 scripts,
+		/// whose numbers are doubles. A Lua 5.5 script has 64-bit integers in the language: this registers nothing
+		/// there, and <c>LuaInt64</c> and <c>ScriptOptions.ExactInt64Interop</c> do nothing for it.
 		/// Not included in any preset, so existing scripts see no new globals.
 		/// </summary>
 		Int64 = 0x20000,

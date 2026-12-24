@@ -29,6 +29,70 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(512, s.CreateDynamicExpression("2 ^ 3 ^ 2").Evaluate().Number);
 		}
 
+		// Watches of the debuggers are dynamic expressions: they must not compute anything else than the script does.
+		[Test]
+		public void DynamicEval_OperatorsGiveTheResultsOfTheCodeInBothVersions()
+		{
+			string[] operands = { "7", "-3", "0", "2.0", "2.5", "-0.0", "1e15", "math.maxinteger", "math.mininteger", "2^53", "'3'", "'0x10'", "'2.0'", "'x'", "nil" };
+			string[] operators = { "+", "-", "*", "/", "%", "^", "..", "<", "<=", ">", ">=", "==", "~=", "and", "or" };
+			string[] operators55 = { "//", "&", "|", "~", "<<", ">>" };
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				bool lua55 = version == LuaVersion.Lua55;
+				var script = new Script(CoreModules.Preset_Complete, version);
+				var wrong = new List<string>();
+				var expressions = new List<string>();
+
+				foreach (string a in operands)
+				{
+					expressions.AddRange(new[] { "- " + a, "- - " + a, "not " + a, "#" + a });
+
+					if (lua55)
+						expressions.Add("~" + a);
+
+					foreach (string b in operands)
+						foreach (string op in lua55 ? operators.Concat(operators55) : operators)
+							expressions.Add(a + " " + op + " " + b);
+				}
+
+				// Once more with variables: the parser computes some operators on constants itself.
+				script.DoString("v = { " + string.Join(", ", operands) + " }");
+				var names = Enumerable.Range(1, operands.Length).Select(i => "v[" + i + "]");
+				expressions.AddRange(names.Select(a => "- " + a));
+
+				if (lua55)
+					expressions.AddRange(names.Select(a => "~" + a));
+
+				foreach (string op in lua55 ? operators.Concat(operators55) : operators)
+					expressions.AddRange(names.SelectMany(a => names, (a, b) => a + " " + op + " " + b));
+
+				foreach (string e in expressions)
+				{
+					string compiled = Describe(script, () => script.DoString("return " + e));
+					string evaluated = Describe(script, () => script.CreateDynamicExpression(e).Evaluate());
+
+					if (compiled != evaluated)
+						wrong.Add(e + ": " + evaluated + " and not " + compiled);
+				}
+
+				Assert.AreEqual("", string.Join("\n", wrong.ToArray()), version.ToString());
+			}
+		}
+
+		static string Describe(Script script, Func<DynValue> run)
+		{
+			try
+			{
+				DynValue v = run();
+				return (v.IsNil() ? DataType.Nil : v.Type) + " " + (v.IsNil() ? "" : v.ToPrintString(script)) + (v.IsInteger ? " integer" : "");
+			}
+			catch (InterpreterException)
+			{
+				return "error";
+			}
+		}
+
 		[Test]
 		public void DynamicAccessEval()
 		{
@@ -103,6 +167,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			//Assert.AreEqual(6, res.Number);
 		}
 
+		[Lua52]
 		[Test]
 		public void DynamicExpression_UnsupportedCodeIsAScriptError()
 		{

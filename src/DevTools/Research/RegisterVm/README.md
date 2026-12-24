@@ -14,6 +14,7 @@ and [VmLoops](../VmLoops/README.md).
 | `il2cpp.sh`, `Il2Cpp.cs` | The stack VM and the register VM as IL2CPP code through Unity's own tools, without the engine: times, noise and sizes in one report. The script says how to call it | second note, "IL2CPP" |
 | `arm64-bench.yml` | A workflow for real ARM64 processors, not active: its header says how to run it | second note, "Repeating it" |
 | `load/` | Time of `load`, the memory a chunk keeps and the time of a full collection, with and without register code | second note, "What it costs today" |
+| `mix.py` | Makes half of the functions of random programs stay stack code, so that both kinds call each other everywhere. Its output is input for `../Lua52/programs`, `../Lua55/programs/run`, `../Debugger/midway` and `../AwaitHarness` | second note's plan, "The way to the default" |
 
 `numeric-loop` and `nbody` come from Lua-CSharp's benchmark; the projects compile them from
 `src/DevTools/Benchmarks/LuaCSharpScripts.cs`, which carries the MIT notice. The projects are standalone:

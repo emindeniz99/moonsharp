@@ -93,11 +93,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public override bool ScriptFileExists(string name) { return true; }
 		}
 
-		public static Script NewScript(InteropAccessMode mode, bool luaErrorLocations)
+		public static Script NewScript(InteropAccessMode mode, bool luaErrorLocations, string recursion)
 		{
 			UserData.UnregisterType<Node>();
 			UserData.RegisterType<Node>(mode);
-			Script s = new Script(CoreModules.Preset_Complete);
+			// Lua 5.5 has no __ipairs.
+			Script s = new Script(CoreModules.Preset_Complete, recursion == "ipairs" ? LuaVersion.Lua52 : Script.DefaultOptions.LanguageVersion);
 			s.Options.ScriptLoader = new Loader();
 			s.Options.DebugPrint = _ => { };
 			s.Options.InterruptHandler = n => n > 3000000;
@@ -130,7 +131,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 							{
 								string name = chunk.Key + (luaErrorLocations ? ", Lua's error locations, " : ", ") + mode;
 								starting(name);
-								Script s = NewScript(mode, luaErrorLocations);
+								Script s = NewScript(mode, luaErrorLocations, chunk.Key);
 
 								try
 								{

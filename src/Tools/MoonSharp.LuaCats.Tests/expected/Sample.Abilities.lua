@@ -8,31 +8,31 @@
 ---@field Swim Sample.Abilities read-only
 local Sample_Abilities = {}
 
----@param a Sample.Abilities|number
----@param b Sample.Abilities|number
+---@param a Sample.Abilities|integer
+---@param b Sample.Abilities|integer
 ---@return Sample.Abilities
 function Sample_Abilities.flagsAnd(a, b) end
 
----@param a Sample.Abilities|number
+---@param a Sample.Abilities|integer
 ---@return Sample.Abilities
 function Sample_Abilities.flagsNot(a) end
 
----@param a Sample.Abilities|number
----@param b Sample.Abilities|number
+---@param a Sample.Abilities|integer
+---@param b Sample.Abilities|integer
 ---@return Sample.Abilities
 function Sample_Abilities.flagsOr(a, b) end
 
----@param a Sample.Abilities|number
----@param b Sample.Abilities|number
+---@param a Sample.Abilities|integer
+---@param b Sample.Abilities|integer
 ---@return Sample.Abilities
 function Sample_Abilities.flagsXor(a, b) end
 
----@param a Sample.Abilities|number
----@param b Sample.Abilities|number
+---@param a Sample.Abilities|integer
+---@param b Sample.Abilities|integer
 ---@return boolean
 function Sample_Abilities.hasAll(a, b) end
 
----@param a Sample.Abilities|number
----@param b Sample.Abilities|number
+---@param a Sample.Abilities|integer
+---@param b Sample.Abilities|integer
 ---@return boolean
 function Sample_Abilities.hasAny(a, b) end

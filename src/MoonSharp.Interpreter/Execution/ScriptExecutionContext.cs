@@ -92,6 +92,23 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// As <see cref="Return(double)"/>, for an integer: a Lua 5.5 script gets an integer, a Lua 5.2 script a number
+		/// (<see cref="DynValue.NewNumber(long)"/>).
+		/// </summary>
+		public DynValue Return(long number)
+		{
+			if (!IsLent)
+				return DynValue.NewNumber(number);
+
+			if (m_Processor.Lua55)
+				m_Processor.CallResult.SetInteger(number);
+			else
+				m_Processor.CallResult.SetNumber(number);
+
+			return ResultInContext;
+		}
+
+		/// <summary>
 		/// As <see cref="Return(double)"/>, for a string; null is nil.
 		/// </summary>
 		public DynValue Return(string str)
@@ -398,6 +415,12 @@ namespace MoonSharp.Interpreter
 		public Script GetScript()
 		{
 			return m_Processor.GetScript();
+		}
+
+		/// <summary>Whether the script runs Lua 5.5.</summary>
+		internal bool Lua55
+		{
+			get { return m_Processor.Lua55; }
 		}
 
 		/// <summary>

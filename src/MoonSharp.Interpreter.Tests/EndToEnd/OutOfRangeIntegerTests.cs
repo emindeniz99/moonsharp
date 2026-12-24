@@ -15,6 +15,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return new Script().DoString(code);
 		}
 
+		[Lua52]
 		[Test]
 		public void OutOfRange_SelectRefusesAnIndexPastTheRange()
 		{
@@ -22,6 +23,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(false, Run("return (pcall(select, " + n + ", 1, 2, 3))").Boolean, n);
 		}
 
+		[Lua52]
 		[Test]
 		public void OutOfRange_StringCharGivesTheSameCharacter()
 		{
@@ -29,6 +31,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(0, Run("return string.byte(string.char(" + n + "))").Number, n);
 		}
 
+		[Lua52]
 		[Test]
 		public void OutOfRange_TableUnpackCountsTheSameValues()
 		{
@@ -36,6 +39,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(4, Run("return select('#', table.unpack({10, 20, 30, 40, 50}, " + n + ", 3))").Number, n);
 		}
 
+		[Lua52]
 		[Test]
 		public void OutOfRange_TableConcatReadsTheSameRange()
 		{
@@ -47,6 +51,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void OutOfRange_CallbackArgumentsGiveTheLowestInteger()
 		{
 			Script script = new Script();

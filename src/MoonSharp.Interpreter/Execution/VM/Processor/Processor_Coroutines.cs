@@ -139,7 +139,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw new ArgumentException("When resuming a force-suspended coroutine, args must be empty.");
 
 			NativeThread thread = EnterProcessor();
-			bool completed = false;
+			bool completed = false, started = false;
 			m_AutoYields = AutoYieldCounter > 0;
 			m_AutoYieldExecuted = 0;
 
@@ -153,6 +153,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				CoroutineState previous = m_State;
 				m_State = CoroutineState.Running;
+				started = true;
 				LuaValue retVal;
 
 				if (previous == CoroutineState.NotStarted && m_ValueStack.Peek().Type == DataType.ClrFunction)
@@ -185,7 +186,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (isSingle)
 						m_ValueStack.Push(single);
 					else if (previous == CoroutineState.Suspended)
-						m_ValueStack.Push(DynValue.NewTuple(args));
+						PushFromHost(DynValue.NewTuple(args));
 
 					// A C# function that yielded with handlers (pcall(coroutine.yield), a continuation)
 					// left its frame pending: the values go through it first.
@@ -218,7 +219,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (request == m_YieldRequest)
 							request.YieldRequest.ReturnValues = null;
 
-						return DynValue.NewTuple(values).ToLuaValue();
+						DynValue yielded = DynValue.NewTuple(values);
+						LuaValue result = yielded.ToLuaValue();
+
+						if (yielded.NeedsEntering)
+							Enter(yielded, ref result);
+
+						return result;
 					}
 				}
 				else
@@ -227,12 +234,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return retVal;
 				}
 			}
+			catch (InterpreterException error) when (started && RememberDeathError(error)) // not of a resume that is refused
+			{
+				throw; // not reached: the filter only keeps the error for coroutine.close
+			}
+			catch (Exception ex) when (NoteLeaving(ex))
+			{
+				throw; // not reached, as in Call
+			}
 			finally
 			{
 				// An unhandled exception leaves the coroutine dead. A finally block, not catch and rethrow:
 				// see Processing_Loop.
 				if (!completed)
+				{
+					if (m_PendingCloseCount > 0)
+						CloseForLeaving(-1);
+
 					m_State = CoroutineState.Dead;
+				}
 
 				if (m_AutoYields)
 					m_Debug.AutoYielding--;

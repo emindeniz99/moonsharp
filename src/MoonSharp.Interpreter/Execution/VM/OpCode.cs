@@ -79,6 +79,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 		ToStr,		// An interpolated string. With NumVal 0, replaces the topmost value by what tostring gives for it, a string or a number as it is; else makes one string of the NumVal topmost ones.
 		FloorDiv,	// Floor division of the two topmost operands on the v-stack
 		IterPrepLuau,	// IterPrep for a table and __iter as Luau goes over them
+		// Lua 5.5 scripts only (ScriptOptions.LanguageVersion). Their code is in Processor_Integers.cs.
+		Mod55,		// Modulo as Lua 5.4 defines it for floats
+		IDiv,		// Floor division of the two topmost operands on the v-stack
+		BAnd, BOr, BXor, Shl, Shr,	// Bitwise operators on the two topmost operands on the v-stack
+		BNot,		// Bitwise not of the topmost operand on the v-stack
+		ForPrep,	// Starts a numeric for: turns the initial value, the limit and the step on the v-stack into what ForLoop55 works on, and jumps to NumVal when the loop does not run
+		ForLoop55,	// ForLoop for a loop that ForPrep started
+		ToClose,	// Lua 5.4: local NumVal2 (-1: the fourth value of the generic for on the v-stack) waits to be closed, under key NumVal
+		Close,		// Calls __close of the waiting values of this function from key NumVal up, last first
+		VarArgTbl,	// Lua 5.5 '...t'. NumVal 1: replaces the '...' on the v-stack with its table (fields 1 to n, and n). NumVal 0: replaces that table with its values
+		GlobalDef,	// Lua 5.5 'global x = v': pops the present value of the global Name, an error unless it is nil
 
 		// Fused opcodes (see InstructionFusion), never in a dump: what an instruction runs in place of its own
 		// opcode and of the instructions after it, up to Next. NumVal and NumVal2 are the left and the right
@@ -89,6 +100,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		// Fused arithmetic. Target is the local an assignment stores the result in, or -1.
 		AddF, SubF, MulF, DivF, ModF, PowF,
+
+		// The same in a Lua 5.5 chunk, where '%' is Mod55: they look for two integers before they look for
+		// two floats. They follow the others directly, so that one jump table covers both.
+		JLtI, JLeI, JEqI, AddI, SubI, MulI, DivI, ModI,
 
 		// Values that a local, a constant or a table gives, with what consumes them. NumVal3 says where the
 		// operands are and whether a condition takes the result (Next when it is true, Target when not); else

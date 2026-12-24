@@ -29,6 +29,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 		AddRR, SubRR, MulRR, DivRR, ModRR, PowRR, FloorDivRR,   // R(A) = R(B) op R(C)
 		AddRK, SubRK, MulRK, DivRK, ModRK, PowRK, FloorDivRK,   // R(A) = R(B) op K[C]
 		AddKR, SubKR, MulKR, DivKR, ModKR, PowKR, FloorDivKR,   // R(A) = K[B] op R(C)
+
+		// Of a Lua 5.5 chunk, which looks for two integers before two floats. A chunk of Lua 5.2 has none of these.
+		AddI, SubI, MulI, DivI, ModI, FloorDivI,          // R(A) = R(B) op R(C)
+		AddIK, SubIK, MulIK, DivIK, ModIK, FloorDivIK,    // R(A) = R(B) op K[C]
+		PowI,       // R(A) = R(B) ^ R(C)
+		LtIJf, LtIJt, // as LtJf ..
+		LeIJf, LeIJt,
+		EqIJf, EqIJt,
+		LenI,       // as Len, GetTable and SetTable
+		GetTableI,
+		SetTableI,
+		Bits,       // R(A) = R(B) op R(C), N: 0 &, 1 |, 2 ~, 3 <<, 4 >>
+		BitNot,     // R(A) = ~R(B)
+		ForPrepI,   // from start, limit and step in R(A) .. what ForLoopI works on there; R(B) = the first value, or to C when there is none
+		ForLoopI,   // the next value into R(B), then to C
+		ToClose,    // R(A) waits to be closed (Processor_ToBeClosed.cs)
+		CloseFrom,  // closes what waits from key A on
+		VarArgTbl,  // N = 1: R(A) = the table of the arguments of '...' in R(B), of function f(...t); N = 0: C values that the
+		            // table in R(B) holds into R(A) ..; C = -1: all
+		GlobalDef,  // 'global x = v': an error unless R(A), its value, is nil
 		Unm,        // R(A) = -R(B)
 		Not,        // R(A) = not R(B)
 		Len,        // R(A) = #R(B)

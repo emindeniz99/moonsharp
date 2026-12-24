@@ -8,6 +8,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// with the error that the table names, and that Script and another one work afterwards.
 	/// </summary>
 	[TestFixture]
+	[EveryLuaVersion]
 	public class HostileScriptTests
 	{
 		const long Limit = 4 * 1024 * 1024;

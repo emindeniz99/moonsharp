@@ -75,6 +75,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					completed = true;
 					return result;
 				}
+				catch (System.Exception ex) when (NoteLeaving(ex))
+				{
+					throw; // not reached, as in Call
+				}
 				finally
 				{
 					// As in Call: drop what a failed call left on the stacks.
@@ -115,7 +119,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (!last)
 			{
-				m_ValueStack.Push(value.ToScalar());
+				m_ValueStack.Push(value.TupleValue.ToScalar().ToLuaValue(m_Script));
 				return 1;
 			}
 
@@ -136,13 +140,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				int last = args.Length - 1;
 
 				for (int i = 0; i < last; i++)
-					m_ValueStack.Push(args[i].ToScalar());
+					m_ValueStack.Push(args[i].ToScalar().ToLuaValue(m_Script));
 
 				pushed += last;
 
 				if (args[last].Type != DataType.Tuple)
 				{
-					m_ValueStack.Push(args[last]);
+					m_ValueStack.Push(args[last].ToLuaValue(m_Script));
 					return pushed + 1;
 				}
 

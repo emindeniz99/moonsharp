@@ -50,7 +50,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				DynValue value = error.ErrorValue;
 
 				if (value.Type == DataType.String || value.Type == DataType.Number)
-					error.SetErrorValue(DynValue.NewString(ctx.CallerPosition() + value.CastToString()));
+					error.SetErrorValue(DynValue.NewString(ctx.CallerPosition() + value.CastToStringPlain()));
 
 				// after the catch block, as in Processor.Processing_Loop
 				(error.DispatchInfo ?? ExceptionDispatchInfo.Capture(error)).Throw();

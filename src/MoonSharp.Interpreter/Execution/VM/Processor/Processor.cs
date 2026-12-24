@@ -53,6 +53,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_RootChunk = byteCode;
 			m_GlobalTable = globalContext;
 			m_Script = script;
+			m_Lua55 = script.Lua55;
 			m_State = CoroutineState.Main;
 			DynValue.NewCoroutine(new Coroutine(this)); // creates an associated coroutine for the main processor
 		}
@@ -73,6 +74,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_RootChunk = parentProcessor.m_RootChunk;
 			m_GlobalTable = parentProcessor.m_GlobalTable;
 			m_Script = parentProcessor.m_Script;
+			m_Lua55 = parentProcessor.m_Lua55;
 			m_Parent = parentProcessor;
 			m_State = CoroutineState.NotStarted;
 		}
@@ -87,6 +89,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_RootChunk = parentProcessor.m_RootChunk;
 			m_GlobalTable = parentProcessor.m_GlobalTable;
 			m_Script = parentProcessor.m_Script;
+			m_Lua55 = parentProcessor.m_Lua55;
 			m_Parent = parentProcessor;
 			m_State = CoroutineState.NotStarted;
 		}
@@ -131,6 +134,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					completed = true;
 					return result;
 				}
+				catch (Exception ex) when (NoteLeaving(ex))
+				{
+					throw; // not reached: the filter only keeps the exception for the values that wait to be closed
+				}
 				finally
 				{
 					// On an error, unwinding stops at the entry point frame and leaves the function, its
@@ -164,6 +171,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private void DropFailedCall(int valueStackBase, int executionStackBase)
 		{
+			// First, while their frames are still there.
+			if (m_PendingCloseCount > 0)
+				CloseForLeaving(executionStackBase);
+
 			CloseUpvalues(valueStackBase);
 			m_ValueStack.RestoreCount(valueStackBase);
 			m_ExecutionStack.CropAtCount(executionStackBase);
@@ -285,6 +296,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private NativeThread EnterProcessor()
 		{
+			// The host is stopping the script and its own __close functions run: no Lua code any more.
+			if (m_Script.Stopping != null)
+				throw new ScriptInterruptedException(m_Script.Stopping);
+
 			NativeThread thread = CurrentThread();
 			int threadID = thread.Id;
 
@@ -492,6 +507,31 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (WriteBarrier.IsFree || !ReferenceEquals(m_OpenUpvalues, u))
 				m_OpenUpvalues = u;
+		}
+
+		/// <summary>
+		/// Closes the open upvalue of the value stack slot <paramref name="index"/> alone, if it has one.
+		/// </summary>
+		private void CloseUpvalue(int index)
+		{
+			Upvalue before = null, u = m_OpenUpvalues;
+
+			while (u != null && u.Index > index)
+			{
+				before = u;
+				u = u.NextOpen;
+			}
+
+			if (u == null || u.Index != index)
+				return;
+
+			if (before == null)
+				m_OpenUpvalues = u.NextOpen;
+			else
+				before.NextOpen = u.NextOpen;
+
+			u.Close();
+			u.NextOpen = null;
 		}
 
 		/// <summary>

@@ -60,6 +60,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						else
 							bw.Write(k.Number);
 					}
+					else if (k.Type == LuaValue.IntegerType)
+						bw.Write(k.Integer);
 					else if (k.Type == DataType.String)
 						bw.Write((string)k.Object);
 				}
@@ -162,6 +164,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						p.K[i] = LuaValue.FromBoolean(br.ReadBoolean());
 					else if (type == DataType.Number)
 						p.K[i] = LuaValue.FromNumber(br.ReadBoolean() ? br.ReadInt32() : br.ReadDouble());
+					else if (type == LuaValue.IntegerType)
+						p.K[i] = LuaValue.FromInteger(br.ReadInt64());
 					else if (type == DataType.String)
 						p.K[i] = LuaValue.FromString(br.ReadString());
 					else if (type != DataType.Nil)

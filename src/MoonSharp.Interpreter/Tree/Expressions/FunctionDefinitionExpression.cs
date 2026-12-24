@@ -19,6 +19,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		Dictionary<string, int> m_ClosureIndex;
 		bool m_HasVarArgs = false;
 
+		// The named vararg parameter of Lua 5.5 ('...t'): its name and the local that holds the table.
+		string m_VarArgTableName;
+		SymbolRef m_VarArgTable;
+
 		bool m_UsesGlobalEnv;
 		SymbolRef m_Env;
 
@@ -70,6 +74,13 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 
 			m_ParamNames = DefineArguments(paramnames, lcontext);
+
+			if (m_VarArgTableName != null)
+			{
+				m_VarArgTable = lcontext.Scope.DefineLocal(m_VarArgTableName);
+				lcontext.Scope.MarkConst(m_VarArgTable);
+				lcontext.Scope.CurrentVarArgTable = m_VarArgTable;
+			}
 
 			// A goto cannot leave the function, so its loops count from zero.
 			int loopStackValues = lcontext.LoopStackValues;
@@ -143,6 +154,13 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				{
 					m_HasVarArgs = true;
 					paramnames.Add(WellKnownSymbols.VARARGS);
+
+					// Lua 5.5: '...name' also gives the extra arguments as a table.
+					if (lcontext.Script.Lua55 && lcontext.Lexer.PeekNext().Type == TokenType.Name)
+					{
+						lcontext.Lexer.Next();
+						m_VarArgTableName = lcontext.Lexer.Current.Text;
+					}
 				}
 				else
 					UnexpectedTokenType(t);
@@ -156,6 +174,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 				if (t.Type == TokenType.Comma)
 				{
+					// The fork's Lua 5.2 lets parameters follow '...'; Lua 5.5 mode does not.
+					if (m_HasVarArgs && lcontext.Script.Lua55)
+						throw new SyntaxErrorException(t, "')' expected near ','");
+
 					lcontext.Lexer.Next();
 				}
 				else
@@ -191,6 +213,16 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		}
 
 		public SymbolRef CreateUpvalue(BuildTimeScope scope, SymbolRef symbol)
+		{
+			SymbolRef upvalue = CreateUpvalue(symbol);
+
+			if (scope.IsConst(symbol))
+				scope.MarkConst(upvalue);
+
+			return upvalue;
+		}
+
+		SymbolRef CreateUpvalue(SymbolRef symbol)
 		{
 			int index;
 
@@ -243,14 +275,18 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			bc.Emit_BeginFn(m_StackFrame);
 
+			RegisterCandidate candidate = null;
+
 			if (bc.Script.Options.RegisterVm)
 			{
-				bc.RegisterCandidates.Add(new RegisterCandidate()
+				bc.RegisterCandidates.Add(candidate = new RegisterCandidate()
 				{
 					Body = m_Statement,
 					Parameters = m_ParamNames.Length - (m_HasVarArgs ? 1 : 0),
 					VarArgs = m_HasVarArgs ? m_ParamNames[m_ParamNames.Length - 1].i_Index : -1,
 					LoadsEnv = m_UsesGlobalEnv,
+					VarArgTable = m_VarArgTable,
+					Closes = m_StackFrame.HasToBeClosed,
 					Address = meta,
 				});
 			}
@@ -269,10 +305,25 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (m_ParamNames.Length > 0)
 				bc.Emit_Args(m_ParamNames);
 
+			if (m_VarArgTable != null)
+			{
+				bc.Emit_Load(m_ParamNames[m_ParamNames.Length - 1]);
+				int pack = bc.Emit_VarArgTable(true);
+
+				if (candidate != null)
+					candidate.VarArgTableAddress = pack;
+
+				bc.Emit_Store(m_VarArgTable, 0, 0);
+				bc.Emit_Pop();
+			}
+
 			m_Statement.Compile(bc);
 
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_End);
+
+			if (m_StackFrame.HasToBeClosed)
+				bc.Emit_Close(0);
 
 			bc.Emit_Ret(0);
 

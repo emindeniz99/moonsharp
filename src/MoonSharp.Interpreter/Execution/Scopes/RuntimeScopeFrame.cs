@@ -8,6 +8,9 @@ namespace MoonSharp.Interpreter.Execution
 		public int Count { get { return DebugSymbols.Count; } }
 		public int ToFirstBlock { get; internal set; }
 
+		// The function declares a <close> variable: its end closes them, as its blocks do.
+		public bool HasToBeClosed { get; internal set; }
+
 		public RuntimeScopeFrame()
 		{
 			DebugSymbols = new List<SymbolRef>();

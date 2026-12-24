@@ -151,7 +151,7 @@ public final class InProcessMoonSharp implements MoonSharpHost {
 
     private static long newContext(ContextOptions options) {
         long id = NativeBridge.contextCreate((options.int64() ? NativeBridge.CONTEXT_INT64 : 0) | (options.luau() ? NativeBridge.CONTEXT_LUAU : 0)
-            | (options.allowBytecode() ? NativeBridge.CONTEXT_ALLOW_BYTECODE : 0),
+            | (options.allowBytecode() ? NativeBridge.CONTEXT_ALLOW_BYTECODE : 0) | (options.lua52() ? NativeBridge.CONTEXT_LUA52 : 0),
             options.instructionLimit(), options.timeLimitMs(), options.memoryLimit());
         if (id == 0) throw new IllegalStateException("MoonSharp could not create a script context");
         return id;

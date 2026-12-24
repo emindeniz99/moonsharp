@@ -14,7 +14,7 @@ namespace MoonSharp.Interpreter.CoreLib
 	[MoonSharpModule(Namespace = "table")]
 	public class TableModule
 	{
-		const int MaxUnpackResults = 1000000;
+		internal const int MaxUnpackResults = 1000000;
 
 		[MoonSharpModuleMethod]
 		public static DynValue unpack(ScriptExecutionContext executionContext, CallbackArguments args)
@@ -118,7 +118,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			for (int i = 0; i < args.Count; i++)
 				t.SetValue(i + 1, args[i].ToLuaValue());
 
-			t.Set("n", DynValue.NewNumber(args.Count));
+			t.Set("n", executionContext.Whole(args.Count));
 
 			return v;
 		}
@@ -140,6 +140,26 @@ namespace MoonSharp.Interpreter.CoreLib
 				.Sort(1, GetTableLength(executionContext, vlist));
 
 			return DynValue.Void;
+		}
+
+		/// <summary>
+		/// a &lt; b as the operator gives it, for values that are not two floats or two strings.
+		/// </summary>
+		internal static bool LessThanOther(ScriptExecutionContext context, LuaValue a, LuaValue b)
+		{
+			// Integers, among themselves or with floats.
+			if (Processor.IsNumber(a.Type) && Processor.IsNumber(b.Type))
+				return Processor.NumberLess(ref a, ref b);
+
+			LuaValue meta = context.GetLessThanMetamethod(a, b);
+
+			if (meta.Type == DataType.Nil)
+				throw ScriptRuntimeException.CompareInvalidType(a.ToDynValue(), b.ToDynValue()).WithoutLuaPosition();
+
+			if (meta.Type == DataType.Function)
+				return context.CallFunction(meta.Function, 2, a, b).ToScalar().CastToBool();
+
+			return context.Call(meta.ToDynValue(), a.ToDynValue(), b.ToDynValue()).CastToBool();
 		}
 
 		/// <summary>
@@ -179,15 +199,7 @@ namespace MoonSharp.Interpreter.CoreLib
 						return string.CompareOrdinal(x, y) < 0;
 					}
 
-					LuaValue meta = Context.GetLessThanMetamethod(a, b);
-
-					if (meta.Type == DataType.Nil)
-						throw ScriptRuntimeException.CompareInvalidType(a.ToDynValue(), b.ToDynValue()).WithoutLuaPosition();
-
-					if (meta.Type == DataType.Function)
-						return Context.CallFunction(meta.Function, 2, a, b).ToScalar().CastToBool();
-
-					lt = meta.ToDynValue();
+					return LessThanOther(Context, a, b);
 				}
 				else if (lt.Type == DataType.Function)
 					return Context.CallFunction(lt.Function, 2, a, b).ToScalar().CastToBool();
@@ -294,7 +306,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (args.Count == 2)
 			{
 				vvalue = vpos;
-				vpos = DynValue.NewNumber(len + 1);
+				vpos = executionContext.Whole(len + 1L);
 			}
 			else
 			{
@@ -365,7 +377,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue vend = args.AsType(3, "concat", DataType.Number, true);
 
 			Table list = vlist.Table;
-			string sep = vsep.IsNil() ? "" : vsep.String;
+			string sep = vsep.IsNil() ? "" : StringLib.LuaPatterns.CheckString(executionContext, args, 1, "concat");
 			int start = vstart.IsNil() ? 1 : Bit32Module.ToInt(vstart.Number);
 			int end = vend.IsNil() ? GetTableLength(executionContext, vlist) : Bit32Module.ToInt(vend.Number);
 
@@ -374,6 +386,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			StringBuilder sb = new StringBuilder();
 			int longValue = 1024 - sep.Length;
+			bool lua55 = executionContext.Lua55;
 
 			try
 			{
@@ -381,10 +394,12 @@ namespace MoonSharp.Interpreter.CoreLib
 				{
 					LuaValue v = list.RawGetValue(i);
 
-					if (v.Type != DataType.Number && v.Type != DataType.String)
+					if (v.Type != DataType.Number && v.Type != DataType.String && v.Type != LuaValue.IntegerType)
 						throw new ScriptRuntimeException("invalid value ({1}) at index {0} in table for 'concat'", i, v.Type.ToLuaTypeString());
 
-					string s = v.CastToString();
+					// A float of a Lua 5.5 script is written as that version writes it.
+					string s = v.Type == DataType.String ? (string)v.Object
+						: lua55 && v.Type == DataType.Number ? NumberFormatting.ToLua55String(v.Number) : v.CastToString();
 
 					if (s != null && s.Length + sep.Length >= LongText.Long)
 						LongText.CheckLength(sb.Length + (long)s.Length + sep.Length);
@@ -444,7 +459,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			return list.MetaTable == null ? list.Length : GetTableLength(executionContext, DynValue.NewTable(list));
 		}
 
-		private static int GetTableLength(ScriptExecutionContext executionContext, DynValue vlist)
+		internal static int GetTableLength(ScriptExecutionContext executionContext, DynValue vlist)
 		{
 			DynValue __len = executionContext.GetMetamethod(vlist, "__len");
 

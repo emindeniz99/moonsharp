@@ -47,6 +47,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(1, InstructionsPerIteration("return function(n) for i = 1, n do end end"));
 		}
 
+		[Lua52]
 		[Test]
 		public void ForLoop_ClosuresCaptureEachIterationsVariable()
 		{
@@ -61,6 +62,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("111\t122\t133\t211", r.ToPrintString());
 		}
 
+		[Lua52]
 		[Test]
 		public void ForLoop_AssigningTheVariableDoesNotChangeTheCount()
 		{
@@ -92,6 +94,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{ "for i = 0, 1, 0.25 do t[#t + 1] = i end", "0,0.25,0.5,0.75,1" },
 		};
 
+		[Lua52]
 		[Test]
 		public void ForLoop_FollowsLua52()
 		{
@@ -109,6 +112,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{ "for i = nil, 2 do end", "'for' initial value must be a number" },
 		};
 
+		[Lua52]
 		[Test]
 		public void ForLoop_NonNumberBoundsKeepTheirMessages()
 		{
@@ -316,6 +320,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("lt,eq,eq,lt,eq,eq|lt1,ne1,lt2,ne2", r.String);
 		}
 
+		[Lua52]
 		[Test]
 		public void Compare_ClrMetamethodsInAFusedCondition()
 		{
@@ -452,6 +457,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			return checked, table.concat(mismatches, '\n')";
 
+		[Lua52]
 		[Test]
 		public void Arithmetic_FusedOperationsMatchUnfusedOnes()
 		{
@@ -550,6 +556,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			end end
 			return count, table.concat(out, '\n')";
 
+		[Lua52]
 		[Test]
 		public void Tables_FusedAccessesMatchUnfusedOnes()
 		{
@@ -599,6 +606,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			end end end
 			return count, table.concat(out, '\n')";
 
+		[Lua52]
 		[Test]
 		public void Loops_FusedIterationsMatchCalledOnes()
 		{
@@ -764,6 +772,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			end
 			return checked, table.concat(wrong, '\n')";
 
+		[Lua52]
 		[Test]
 		public void Constructors_OfEverySizeListTheirFieldsInOrder()
 		{
@@ -816,6 +825,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("init.lua:(2,24-4,7): Attempt to perform operations with resources owned by different scripts.", r.Tuple[1].String);
 		}
 
+		[Lua52]
 		[Test]
 		public void Arithmetic_ModuloFollowsLua52()
 		{
@@ -845,6 +855,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("3|3", r.String);
 		}
 
+		[Lua52]
 		[Test]
 		public void Arithmetic_StoreIsSeenByClosuresAndKeepsTheLoopCount()
 		{
@@ -858,6 +869,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("6\t3", r.ToPrintString());
 		}
 
+		[Lua52]
 		[Test]
 		public void Arithmetic_ErrorsReportTheirLine()
 		{
@@ -884,6 +896,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{ "x = x * ('2' * 3)", "7" },
 		};
 
+		[Lua52]
 		[Test]
 		public void Folding_ConstantOperandsAreOneOperand()
 		{
@@ -979,6 +992,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Lua52]
 		[Test]
 		public void BinDump_LoadsAPreviousVersionDumpWithLoops()
 		{
@@ -1002,6 +1016,7 @@ end
 		// LoopSource's function dumped in format 0x152 (before the fused opcodes) by origin/next 90c9c2a.
 		const string LoopDump0x152 = "HU1PT04jDRp/UgEBTwcAAAABbgABAQJmcwACAgFzAAMDAWkABAQBawEABQRfRU5WAQED/////////xVPAQYLPGNodW5rXzE6MT4AFgUCBQABAgMEFwEABwAFAQMAAAAAAAAAAAoBAAEKAAACAgILADIDBQEDAAAAAAAA8D8yAgUBAwAAAAAAAPA/MgEUAwMeMQoAAAMLAwUBAwAAAAAAAAhAJDMqIBsLAwsAIi4cLhQEAwYfAgUDGyQVBAEHCzxjaHVua18xOjQ+ABYA/wANBhoBGgAFAQALAQsBKwUBAwAAAAAAAPA/JQ4BAAD/AgIUBAMbLhQDAzEBGw8CAwUBAwAAAAAAAPA/MgMFAQMAAAAAAADwPywyAgsBKzIBFAQEHkwKAAAECwILAQsEDwAYAAgABQEDAAAAAAAAAEAnJQUBAwAAAAAAAPA/JgoAAAICARQEBDEBGzsCAwsCGgEaAAYBAA8DAQEGAQACEwEBAQEGAQACDwEBAQEBAQEBBgEABBkBAQEBAQEBAQEBAQYAADQCAQEBBgAANwgBBgAAQAMGAAAeJQEBAQEBAQEGAABEAwb/AAIPBgIAAgMBAQEGAQACFQEBAQEBAQEBAQEGAAAYFwEBAQEBAQEBAQEBBgAAMAMBAQEGAQACCAEGAQAAAw==";
 
+		[Lua52]
 		[Test]
 		public void Loops_AnIteratorOfTheHostIsCalled()
 		{

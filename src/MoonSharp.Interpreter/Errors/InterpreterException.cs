@@ -66,9 +66,17 @@ namespace MoonSharp.Interpreter
 		public IList<MoonSharp.Interpreter.Debugging.WatchItem> CallStack { get; internal set; }
 
 		/// <summary>
-		/// Gets the decorated message (error message plus error location in script) if possible.
+		/// Gets the decorated message (error message plus error location in script) if possible, else <see cref="Message"/>:
+		/// an error of a call from C# has no location.
 		/// </summary>
-		public string DecoratedMessage { get; internal set; }
+		public string DecoratedMessage
+		{
+			get { return Decoration ?? Message; }
+			internal set { Decoration = value; }
+		}
+
+		// The decorated message; null when the exception has none (yet).
+		internal string Decoration;
 
 		// Raised while a C# function runs, by what Lua calls from C without a position: luaG_runerror (a comparison
 		// in table.sort, a key that next does not find) or a C function that another one called.
@@ -83,7 +91,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public DynValue ErrorValue
 		{
-			get { return ErrorObject ?? DynValue.NewString(DecoratedMessage ?? Message); }
+			get { return ErrorObject ?? DynValue.NewString(DecoratedMessage); }
 		}
 
 		/// <summary>
@@ -92,7 +100,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public override string Message
 		{
-			get { return ErrorObject != null ? DecoratedMessage : base.Message; }
+			get { return ErrorObject != null ? Decoration : base.Message; }
 		}
 
 		/// <summary>
@@ -152,7 +160,7 @@ namespace MoonSharp.Interpreter
 					text = text.Insert(trace, script);
 			}
 
-			return DecoratedMessage != null && text.StartsWith(head, StringComparison.Ordinal)
+			return Decoration != null && text.StartsWith(head, StringComparison.Ordinal)
 				? GetType() + ": " + DecoratedMessage + text.Substring(head.Length)
 				: text;
 		}
@@ -165,7 +173,7 @@ namespace MoonSharp.Interpreter
 
 		internal static string ErrorValueText(DynValue value)
 		{
-			return value.CastToString() ?? "(error object is a " + value.Type.ToLuaTypeString() + " value)";
+			return value.CastToStringPlain() ?? "(error object is a " + value.Type.ToLuaTypeString() + " value)";
 		}
 
 		/// <summary>
@@ -192,7 +200,7 @@ namespace MoonSharp.Interpreter
 			StackScript = script;
 			StackLocation = StackLocation ?? sref;
 
-			if (this.DecoratedMessage == null) // "" is the message of error("", 2) in a function that C# called
+			if (Decoration == null) // "" is the message of error("", 2) in a function that C# called
 			{
 				// error with the level of a C# function: Lua adds no position.
 				if (DoNotDecorateMessage || (script.Options.UseLuaErrorLocations && (NoLuaPosition || (sref != null

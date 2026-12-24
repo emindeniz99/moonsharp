@@ -17,14 +17,18 @@ namespace MoonSharp.Hosting.Cli
 	public static class Program
 	{
 		const string Usage = @"usage:
-  moonsharp-host validate <file.lua>...           compile without running; exit 1 on any syntax error
-  moonsharp-host compile <file.lua> -o <out>      compile to a binary chunk that keeps source locations
-  moonsharp-host run <file> [input.json]          run a chunk (source or compiled); if it returns a function, call it with the input
+  moonsharp-host validate [--lua 5.2] <file.lua>...
+                                                  compile without running; exit 1 on any syntax error
+  moonsharp-host compile [--lua 5.2] <file.lua> -o <out>
+                                                  compile to a binary chunk that keeps source locations
+  moonsharp-host run [--lua 5.2] <file> [input.json]
+                                                  run a chunk (source or compiled); if it returns a function, call it with the input
   moonsharp-host test [--bytecode] [--host name] [--report out.json] <suite.json | directory>...
                                                   run fixture suites against known-failures/<host>.json; exit 1 on any difference
   moonsharp-host worker                           serve JSON requests on stdin, one per line (see docs/hosting.md)
   moonsharp-host version
-validate, compile and run take --luau, for scripts with Luau's syntax (docs/lua-differences.md)
+validate, compile and run take --luau, for scripts with Luau's syntax (docs/lua-differences.md), and --lua <version>,
+5.5 (the default) or 5.2; a compiled chunk runs only in the version it was compiled for
 run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> (docs/hosting.md, ""Limits"")";
 
 		// JSON is UTF-8. Console.In and Console.Out have the encoding of the locale or the Windows code page.
@@ -45,6 +49,9 @@ run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> 
 				return 2;
 			}
 		}
+
+		// What --lua named.
+		static LuaVersion s_Version = LuaVersion.Lua55;
 
 		static int Execute(string[] args)
 		{
@@ -82,6 +89,23 @@ run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> 
 				limits[args[i]] = limit;
 				args = args.Where((a, at) => at != i && at != i + 1).ToArray();
 				i--;
+			}
+
+			int lua = takesLuau ? Array.IndexOf(args, "--lua") : -1;
+
+			if (lua > 0)
+			{
+				try
+				{
+					s_Version = ScriptHost.ParseLuaVersion(lua + 1 < args.Length ? args[lua + 1] : "");
+				}
+				catch (ArgumentException ex)
+				{
+					Console.Error.WriteLine(ex.Message);
+					return 2;
+				}
+
+				args = args.Where((a, at) => at != lua && at != lua + 1).ToArray();
 			}
 
 			// A misspelled option is not the name of a file.
@@ -127,7 +151,7 @@ run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> 
 
 			foreach (string file in files)
 			{
-				JsonNode result = JsonNode.Parse(ScriptHost.Create(false, luau).Validate(Path.GetFileName(file), File.ReadAllText(file)));
+				JsonNode result = JsonNode.Parse(ScriptHost.Create(false, luau, s_Version).Validate(Path.GetFileName(file), File.ReadAllText(file)));
 
 				if ((bool)result["ok"])
 				{
@@ -153,7 +177,7 @@ run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> 
 
 			string input = args.Length == 2 ? File.ReadAllText(args[1]) : null;
 			// The file is the caller's own, so it may be one that compile wrote.
-			ScriptHost host = ScriptHost.Create(false, luau, true);
+			ScriptHost host = ScriptHost.Create(false, luau, s_Version, true);
 			host.MemoryLimit = limits["--memory-limit"];
 			host.TimeLimitMs = (int)limits["--time-limit"];
 			host.InstructionLimit = limits["--instruction-limit"];
@@ -177,7 +201,7 @@ run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> 
 
 			try
 			{
-				dump = Compile(Path.GetFileName(args[0]), File.ReadAllText(args[0]), luau ? LuauFeatures.All : LuauFeatures.None);
+				dump = Compile(Path.GetFileName(args[0]), File.ReadAllText(args[0]), luau ? LuauFeatures.All : LuauFeatures.None, s_Version);
 			}
 			catch (SyntaxErrorException ex)
 			{
@@ -196,7 +220,13 @@ run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> 
 		/// </summary>
 		public static byte[] Compile(string chunkName, string source, LuauFeatures luau = LuauFeatures.None)
 		{
-			var script = new Script(CoreModules.None);
+			return Compile(chunkName, source, luau, LuaVersion.Lua55);
+		}
+
+		/// <summary><see cref="Compile(string, string, LuauFeatures)"/> for a version of the language; the chunk loads only in that one.</summary>
+		public static byte[] Compile(string chunkName, string source, LuauFeatures luau, LuaVersion languageVersion)
+		{
+			var script = new Script(CoreModules.None, languageVersion);
 			script.Options.LuauFeatures = luau;
 			DynValue chunk = script.LoadString(source, null, chunkName);
 

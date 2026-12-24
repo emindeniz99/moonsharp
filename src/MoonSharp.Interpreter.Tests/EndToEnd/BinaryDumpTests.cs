@@ -424,6 +424,7 @@ return y;
 
 		// A dump without locations, for size-sensitive assets, is the dump with locations without the
 		// location table at its end, under its own version (0x15D; 0x15E has locations).
+		[Lua52]
 		[Test]
 		public void BinDump_WithoutLocationsLeavesOutTheLocationTable()
 		{
@@ -455,6 +456,7 @@ return y;
 		// A dump of the formats before 0x15D loads unless it holds a generic for, which those formats kept in one
 		// value on the stack where there are three now. The format is otherwise the same, so the dumps of today
 		// under the old numbers are what the old versions wrote.
+		[Lua52]
 		[Test]
 		public void BinDump_RefusesAGenericForOfAnOlderFormat()
 		{
@@ -494,6 +496,7 @@ return y;
 		}
 
 		// Dumps written before locations were stored must keep loading, with the old line-0 locations.
+		[Lua52]
 		[Test]
 		public void BinDump_LoadsPreviousFormatWithoutLocations()
 		{
@@ -586,6 +589,7 @@ return y;
 		}
 
 		// MoonSharp does not check the code of a dump, so one that a script builds or changes can end the process.
+		[Lua52]
 		[Test]
 		public void BinDump_HostCanRefuseTheDumpsOfScripts()
 		{
@@ -828,6 +832,7 @@ return y;
 		}
 
 		// 0x152 dumps have the locations of 0x156.
+		[Lua52]
 		[Test]
 		public void BinDump_LoadsThePreviousFormatWithLocations()
 		{

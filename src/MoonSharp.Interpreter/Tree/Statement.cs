@@ -65,6 +65,9 @@ namespace MoonSharp.Interpreter.Tree
 					goto default;
 				default:
 					{
+						if (GlobalStatement.StartsAt(lcontext, tkn))
+							return new GlobalStatement(lcontext);
+
 						Token l = lcontext.Lexer.Current;
 						Expression exp = Expression.PrimaryExp(lcontext);
 						FunctionCallExpression fnexp = exp as FunctionCallExpression;

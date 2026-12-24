@@ -87,6 +87,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("le y x", r.Tuple[1].String);
 		}
 
+		[Lua52]
 		[Test]
 		public void Comparison_GreaterOrEqualWithOnlyLtFallsBack()
 		{

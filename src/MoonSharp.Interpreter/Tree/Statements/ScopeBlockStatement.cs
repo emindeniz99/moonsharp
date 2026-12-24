@@ -6,7 +6,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 	class ScopeBlockStatement : Statement
 	{
 		internal Statement m_Block;
-		RuntimeScopeBlock m_StackFrame;
+		internal RuntimeScopeBlock m_StackFrame;
 		SourceRef m_Do, m_End;
 
 		public ScopeBlockStatement(ScriptLoadingContext lcontext)

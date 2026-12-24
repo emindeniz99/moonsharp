@@ -61,8 +61,9 @@ namespace MoonSharp.Hosting.Cli
 			var suiteReports = new JsonArray();
 
 			foreach (string suitePath in suites)
+			foreach (string lua in LuaVersions(suitePath))
 			{
-				JsonObject suiteReport = RunSuite(suitePath, bytecode);
+				JsonObject suiteReport = RunSuite(suitePath, bytecode, lua);
 				suiteReports.Add(suiteReport);
 				string suite = (string)suiteReport["suite"];
 
@@ -96,14 +97,39 @@ namespace MoonSharp.Hosting.Cli
 		// Cases go up to the host's nesting limit (128), beyond System.Text.Json's default of 64.
 		static readonly JsonDocumentOptions Deep = new JsonDocumentOptions { MaxDepth = 256 };
 
-		public static JsonObject RunSuite(string suitePath, bool bytecode)
+		// "lua" in the context of a suite: one version, or a list when the suite holds in each of them. The suite
+		// then runs once per version, and from the second on its name ends in "@" and the version.
+		static List<string> LuaVersions(string suitePath)
+		{
+			JsonNode lua = JsonNode.Parse(File.ReadAllText(suitePath), null, Deep)["context"]?["lua"];
+			var versions = new List<string>();
+
+			if (lua is JsonArray)
+			{
+				foreach (JsonNode version in lua.AsArray())
+					versions.Add((string)version);
+			}
+			else
+			{
+				versions.Add((string)lua);
+			}
+
+			return versions;
+		}
+
+		public static JsonObject RunSuite(string suitePath, bool bytecode, string lua)
 		{
 			JsonNode suite = JsonNode.Parse(File.ReadAllText(suitePath), null, Deep);
+			string suiteName = (string)suite["suite"];
+
+			if (suite["context"]?["lua"] is JsonArray && lua != (string)suite["context"]["lua"][0])
+				suiteName += "@" + lua;
+
 			string baseDir = Path.GetDirectoryName(Path.GetFullPath(suitePath));
 			JsonNode context = suite["context"];
 			// In bytecode mode the host gets the dumps this runner compiles, unless the suite is about refusing them.
 			var host = ScriptHost.Create((bool?)context?["int64"] ?? false, (bool?)context?["luau"] ?? false,
-				(bool?)context?["allowBytecode"] ?? bytecode);
+				ScriptHost.ParseLuaVersion(lua), (bool?)context?["allowBytecode"] ?? bytecode);
 			host.InstructionLimit = (long?)context?["instructionLimit"] ?? 0;
 			host.TimeLimitMs = (int?)context?["timeLimitMs"] ?? 0;
 			host.MemoryLimit = (long?)context?["memoryLimit"] ?? 0;
@@ -150,7 +176,7 @@ namespace MoonSharp.Hosting.Cli
 				cases.Add(new JsonObject { ["name"] = name, ["pass"] = detail == null, ["detail"] = detail });
 			}
 
-			return new JsonObject { ["suite"] = (string)suite["suite"], ["cases"] = cases };
+			return new JsonObject { ["suite"] = suiteName, ["cases"] = cases };
 		}
 
 		static string Execute(ScriptHost host, JsonNode c, bool bytecode)
@@ -193,7 +219,7 @@ namespace MoonSharp.Hosting.Cli
 
 			try
 			{
-				return Program.DumpText(Program.Compile(chunk, source, host.Script.Options.LuauFeatures));
+				return Program.DumpText(Program.Compile(chunk, source, host.Script.Options.LuauFeatures, host.Script.Options.LanguageVersion));
 			}
 			catch (SyntaxErrorException)
 			{

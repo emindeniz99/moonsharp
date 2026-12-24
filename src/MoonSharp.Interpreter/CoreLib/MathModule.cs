@@ -19,7 +19,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 		private const string RANDOM_KEY = "F61E3AA7247D4D1EB7A45430B0C8C9BB_MATH_RANDOM";
 
-		private static Xoshiro256 GetRandom(Script s)
+		internal static Xoshiro256 GetRandom(Script s)
 		{
 			// Table.Get would create a DynValue per call.
 			UserData ud = (UserData)s.Registry.RawGetValue(RANDOM_KEY).Object;
@@ -39,24 +39,32 @@ namespace MoonSharp.Interpreter.CoreLib
 
 
 
+		// A string in a Lua 5.5 script is read as that version reads a numeral: "0xffffffffffffffff" is -1.
+		private static double Argument(ScriptExecutionContext executionContext, CallbackArguments args, int index, string funcName)
+		{
+			if (executionContext.Lua55 && args.TypeAt(index) == DataType.String)
+			{
+				Execution.VM.LuaValue v = Lua55.Library55.Number(args, index, funcName);
+				return v.Type == Execution.VM.LuaValue.IntegerType ? v.Integer : v.Number;
+			}
+
+			return args.AsType(index, funcName, DataType.Number, false).Number;
+		}
+
 		private static DynValue exec1(ScriptExecutionContext executionContext, CallbackArguments args, string funcName, Func<double, double> func)
 		{
-			DynValue arg = args.AsType(0, funcName, DataType.Number, false);
-			return executionContext.Result(func(arg.Number));
+			return executionContext.Result(func(Argument(executionContext, args, 0, funcName)));
 		}
 
 		private static DynValue exec2(ScriptExecutionContext executionContext, CallbackArguments args, string funcName, Func<double, double, double> func)
 		{
-			DynValue arg = args.AsType(0, funcName, DataType.Number, false);
-			DynValue arg2 = args.AsType(1, funcName, DataType.Number, false);
-			return executionContext.Result(func(arg.Number, arg2.Number));
+			double x = Argument(executionContext, args, 0, funcName);
+			return executionContext.Result(func(x, Argument(executionContext, args, 1, funcName)));
 		}
 		private static DynValue exec2n(ScriptExecutionContext executionContext, CallbackArguments args, string funcName, double defVal, Func<double, double, double> func)
 		{
-			DynValue arg = args.AsType(0, funcName, DataType.Number, false);
-			DynValue arg2 = args.AsType(1, funcName, DataType.Number, true);
-
-			return executionContext.Result(func(arg.Number, arg2.IsNil() ? defVal : arg2.Number));
+			double x = Argument(executionContext, args, 0, funcName);
+			return executionContext.Result(func(x, args.Count < 2 || args.TypeAt(1) == DataType.Nil ? defVal : Argument(executionContext, args, 1, funcName)));
 		}
 		private static DynValue execaccum(ScriptExecutionContext executionContext, CallbackArguments args, string funcName, Func<double, double, double> func)
 		{
@@ -195,7 +203,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			if (mantissa == 0) 
 			{
-				return DynValue.NewTuple(DynValue.NewNumber(0), DynValue.NewNumber(0));
+				return DynValue.NewTuple(DynValue.NewNumber(0.0), DynValue.NewNumber(0.0));
 			}
 
 			/* Normalize */
@@ -221,6 +229,9 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue ldexp(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			if (executionContext.Lua55)
+				return executionContext.Result(ScaleByPowerOfTwo(Argument(executionContext, args, 0, "ldexp"), unchecked((int)Lua55.Library55.Integer(args, 1, "ldexp"))));
+
 			return exec2(executionContext, args, "ldexp", ScaleByPowerOfTwo);
 		}
 

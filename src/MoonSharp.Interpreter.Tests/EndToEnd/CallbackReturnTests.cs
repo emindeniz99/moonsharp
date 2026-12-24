@@ -25,6 +25,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return r.Type == DataType.Tuple ? string.Join(" ", System.Array.ConvertAll(r.Tuple, v => v.ToPrintString())) : r.ToPrintString();
 		}
 
+		[Lua52]
 		[Test]
 		public void ResultsThatAreNotReturnedAreDropped()
 		{
@@ -38,6 +39,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("5 nil 1", Run(s, "local x = 5 local a, b = thenNull() return x, a, select('#', thenNull())"));
 		}
 
+		[Lua52]
 		[Test]
 		public void TheLastReturnCounts()
 		{
@@ -51,6 +53,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("4 5", Run(s, "return pcall(twice)").Substring(5));
 		}
 
+		[Lua52]
 		[Test]
 		public void AResultSurvivesACallIntoLua()
 		{

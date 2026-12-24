@@ -286,7 +286,7 @@ namespace MoonSharp.Interpreter.Interop
 			CheckWrite(obj);
 
 			if (!WriteUnboxed(obj, v.ToLuaValue()))
-				Write(obj, ScriptToClrConversions.DynValueToObjectOfType(v, m_Type, null, false), v.Type);
+				Write(obj, ScriptToClrConversions.LuaValueToObjectOfType(script, v.ToLuaValue(), m_Type, Name), v.Type);
 		}
 
 		bool IValueMemberDescriptor.TrySetLuaValue(Script script, object obj, LuaValue v)
@@ -297,7 +297,7 @@ namespace MoonSharp.Interpreter.Interop
 			CheckWrite(obj);
 
 			if (!WriteUnboxed(obj, v))
-				Write(obj, ScriptToClrConversions.LuaValueToObjectOfType(v, m_Type), v.Type);
+				Write(obj, ScriptToClrConversions.LuaValueToObjectOfType(script, v, m_Type, Name), (DataType)((int)v.Type & LuaValue.TypeMask));
 
 			return true;
 		}

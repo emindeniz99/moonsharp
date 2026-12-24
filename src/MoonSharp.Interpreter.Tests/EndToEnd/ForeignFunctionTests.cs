@@ -99,8 +99,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Script other = Other(out owner);
 			DynValue f = owner.Globals.Get("f");
 
-			foreach (Action call in new Action[] { () => other.Call(f), () => other.Call(f, DynValue.True), () => other.Call(f, 1, "x"), () => other.CreateCoroutine(f) })
-				Assert.AreEqual("Attempt to perform operations with resources owned by different scripts.", Assert.Throws<ScriptRuntimeException>(() => call()).Message);
+			DynValue run = other.DoString("return function(g) return g() end");
+
+			foreach (Action call in new Action[] { () => other.Call(f), () => other.Call(f, DynValue.True), () => other.Call(f, 1, "x"), () => other.CreateCoroutine(f),
+				() => other.Call(run, f), () => other.Call(owner.Globals["f"]), () => other.Globals["g"] = owner.Globals["f"], () => other.Globals.Set("g", f) })
+			{
+				var error = Assert.Throws<ScriptRuntimeException>(() => call());
+				Assert.AreEqual("attempt to use a function owned by another script", error.Message);
+				// Raised by a call from C#, it has no place in a script. These were null, and the copy had no text at all.
+				Assert.AreEqual(error.Message, error.DecoratedMessage);
+				Assert.AreEqual(error.Message, new ScriptRuntimeException(error).Message);
+			}
 
 			Assert.AreEqual("ran in the owner", f.Function.Call().String, "a closure calls its own script");
 			Assert.AreEqual(0.0, other.Globals.Get("ran").Number);

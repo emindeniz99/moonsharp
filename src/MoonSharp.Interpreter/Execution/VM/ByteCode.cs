@@ -261,6 +261,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.StoreLcl:
 				case OpCode.StoreUpv:
 				case OpCode.ForLoop:
+				case OpCode.ForLoop55:
 					slot = i.Symbol.i_Index;
 					reference = AddSymbol(i.Symbol);
 					break;
@@ -279,6 +280,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Nop:
 				case OpCode.Debug:
 				case OpCode.Invalid:
+				case OpCode.ToClose:
+				case OpCode.GlobalDef:
 					AddString(i.Name);
 					reference = AddName(i.Name);
 					break;
@@ -648,11 +651,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		public int Emit_Leave(RuntimeScopeBlock runtimeScopeBlock)
 		{
+			Emit_CloseBlock(runtimeScopeBlock);
 			return Emit(OpCode.Clean, runtimeScopeBlock.From, runtimeScopeBlock.To);
 		}
 
 		public int Emit_Exit(RuntimeScopeBlock runtimeScopeBlock)
 		{
+			Emit_CloseBlock(runtimeScopeBlock);
 			return Emit(OpCode.Clean, runtimeScopeBlock.From, runtimeScopeBlock.ToInclusive);
 		}
 
@@ -662,6 +667,50 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public int Emit_Clean(RuntimeScopeBlock runtimeScopeBlock, int firstSlot)
 		{
 			return Emit(OpCode.Clean, firstSlot, runtimeScopeBlock.ToInclusive);
+		}
+
+		// A value that waits to be closed has a key: 2 * slot + 1 for a <close> local, 2 * the first slot of the
+		// loop's block for the closing value of a generic for. Close closes the running function's values from
+		// a key up, last first, so a block closes its locals (and those of nested blocks, which sit in higher
+		// slots) without the closing value of its own loop, and the loop's end closes that too.
+
+		/// <summary>Closes the &lt;close&gt; locals of a block that has any, before its slots are cleared.</summary>
+		public void Emit_CloseBlock(RuntimeScopeBlock runtimeScopeBlock)
+		{
+			if (runtimeScopeBlock.HasToBeClosed)
+				runtimeScopeBlock.CloseAddress = Emit_Close(2 * runtimeScopeBlock.From + 1);
+		}
+
+		public int Emit_Close(int fromKey)
+		{
+			return Emit(OpCode.Close, fromKey);
+		}
+
+		/// <summary>Makes the local wait to be closed, when it holds a value that can be.</summary>
+		public int Emit_ToClose(SymbolRef local)
+		{
+			return Emit(OpCode.ToClose, 2 * local.i_Index + 1, local.i_Index, reference: AddName(local.i_Name));
+		}
+
+		/// <summary>
+		/// The same for the fourth value of a generic for: taken from the stack, where it is alone on top, or
+		/// looked for in the values of the loop that are on top as one value or one tuple.
+		/// </summary>
+		public int Emit_ToCloseLoop(RuntimeScopeBlock loop, bool taken)
+		{
+			return Emit(OpCode.ToClose, 2 * loop.From, taken ? -2 : -1, reference: AddName("(for state)"));
+		}
+
+		/// <summary>The table of a named vararg parameter from the '...' on the stack, or the reverse.</summary>
+		public int Emit_VarArgTable(bool pack)
+		{
+			return Emit(OpCode.VarArgTbl, pack ? 1 : 0);
+		}
+
+		/// <summary>'global name = value': the global on top of the stack has to be nil.</summary>
+		public int Emit_GlobalDef(string name)
+		{
+			return Emit(OpCode.GlobalDef, reference: AddName(name));
 		}
 
 		public int Emit_Closure(SymbolRef[] symbols, int jmpnum)
@@ -693,9 +742,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// The end of a numeric for's iteration: leaves the loop's block (as Emit_Leave), steps the counter
 		/// and, while it is in range, stores it in <paramref name="loopVar"/> and jumps to <paramref name="bodyStart"/>.
 		/// </summary>
-		public int Emit_ForLoop(SymbolRef loopVar, RuntimeScopeBlock runtimeScopeBlock, int bodyStart)
+		public int Emit_ForLoop(SymbolRef loopVar, RuntimeScopeBlock runtimeScopeBlock, int bodyStart, OpCode opcode = OpCode.ForLoop)
 		{
-			return Emit(OpCode.ForLoop, bodyStart, runtimeScopeBlock.From, runtimeScopeBlock.To, slot: loopVar.i_Index, reference: AddSymbol(loopVar));
+			return Emit(opcode, bodyStart, runtimeScopeBlock.From, runtimeScopeBlock.To, slot: loopVar.i_Index, reference: AddSymbol(loopVar));
 		}
 
 		/// <summary>

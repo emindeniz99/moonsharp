@@ -239,7 +239,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (hasLocations)
 					ReadSourceRefs(br, m_RootChunk.Code, baseAddress, len, sourceID);
 
-				InstructionFusion.Fuse(m_RootChunk.Code, baseAddress);
+				InstructionFusion.Fuse(m_RootChunk, baseAddress);
 
 				return baseAddress;
 			}

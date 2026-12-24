@@ -104,6 +104,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return m_CodeArray;
 		}
 
+		/// <summary>
+		/// Removes the instructions of a dump that turned out to be damaged.
+		/// </summary>
+		internal void RemoveFrom(int address)
+		{
+			Code.RemoveRange(address, Code.Count - address);
+
+			if (m_CodeArrayCount > address)
+			{
+				Array.Clear(m_CodeArray, address, m_CodeArrayCount - address);
+				m_CodeArrayCount = address;
+			}
+		}
+
 		public int GetJumpPointForNextInstruction()
 		{
 			return Code.Count;

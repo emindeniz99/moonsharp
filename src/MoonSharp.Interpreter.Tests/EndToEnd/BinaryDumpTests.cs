@@ -452,5 +452,55 @@ return y;
 			dump[9] = 0x56;
 			Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(new MemoryStream(dump)));
 		}
+
+		[Test]
+		public void BinDump_DamagedJumpsEndTheLoadAndLeaveTheScriptUsable()
+		{
+			// Fusing follows the jumps of a dump. One that goes back to itself or out of the code must end with
+			// an error or a chunk, and what the script loads next must not run what is left of it.
+			Script s = new Script();
+			var stream = new MemoryStream();
+			s.Dump(s.LoadString("local a, b, c = 1, 2 while a and b or c do if not (a and b) then goto out end a = nil end ::out:: return a"), stream);
+			byte[] dump = stream.ToArray();
+			int refused = 0, loaded = 0;
+
+			for (int p = 0; p + 4 <= dump.Length; p++)
+			{
+				byte original = dump[p];
+
+				// The low byte of a small number: an operand or a length.
+				if (original > 60 || dump[p + 1] != 0 || dump[p + 2] != 0 || dump[p + 3] != 0)
+					continue;
+
+				for (int v = 0; v <= 60; v++)
+				{
+					dump[p] = (byte)v;
+
+					try
+					{
+						s.LoadStream(new MemoryStream(dump));
+						loaded++;
+					}
+					catch (SyntaxErrorException)
+					{
+						refused++;
+					}
+				}
+
+				// A negative number.
+				dump[p] = dump[p + 1] = dump[p + 2] = dump[p + 3] = 255;
+				Exception ignored = null;
+
+				try { s.LoadStream(new MemoryStream(dump)); }
+				catch (SyntaxErrorException ex) { ignored = ex; refused++; }
+
+				dump[p] = original;
+				dump[p + 1] = dump[p + 2] = dump[p + 3] = 0;
+				Assert.AreEqual(3, s.DoString("local t = { 1, 2 } return t[1] + t[2]").Number, "after damage at " + p + " " + ignored);
+			}
+
+			Assert.Greater(refused, 100);
+			Assert.Greater(loaded, 100);
+		}
 	}
 }

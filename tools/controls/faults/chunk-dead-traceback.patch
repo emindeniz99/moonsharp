@@ -2,15 +2,15 @@ Fault: a coroutine that died with an error has the frames that the outermost loo
 Test: unit ChunkCodeTests.Chunk_ADeadCoroutineHasTheTracebackOfItsError
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
-index 9e74344f..f19164d9 100644
+index efe0d6be..f52196ce 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
-@@ -125,7 +125,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -237,7 +237,7 @@ namespace MoonSharp.Interpreter.Execution.VM
  		/// </summary>
  		private void KeepStack(Exception error, int address)
  		{
--			if (m_Parent == null || ReferenceEquals(error, m_Error))
+-			if (m_Parent == null || ReferenceEquals(error, m_Kept.Error))
 +			if (m_Parent == null)
  				return;
  
- 			m_Error = error;
+ 			m_Kept = new KeptStack { Error = error, Location = GetCurrentSourceRef(address), Frames = m_ExecutionStack.Copy() };

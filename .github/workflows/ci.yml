@@ -193,7 +193,9 @@ jobs:
 
       # Adds, plays, clicks and edits the samples of the Unity package (src/Unity/Samples) on a stub of Unity.
       - name: Samples of the Unity package
-        run: dotnet run -c Release --project src/TestRunners/UnitySamplesCheck
+        run: |
+          dotnet run -c Release --project src/TestRunners/UnitySamplesCheck
+          dotnet run -c Release --project src/TestRunners/UnitySamplesCheck -p:Awaitable=true   # as Unity 2023.1 and later
 
       # What Unity 7 changes for a library (docs/unity7.md): code reload through a collectible AssemblyLoadContext
       # and play mode twice, with a game compiled as C# 14. The suite before this ran on .NET 10 as well.
@@ -227,6 +229,9 @@ jobs:
           grep "not enough memory" endless.log
           ! $moonsharp --time-limit 200 endless.lua 2> endless.log
           grep "time limit of 200 ms exceeded" endless.log
+          # The shell says its version, and prints what a script of that version prints.
+          echo "10 / 2" | $moonsharp | grep -x "lua 5.5> 5.0"
+          echo "=10 / 2" | $moonsharp --lua 5.2 | grep -x "lua 5.2> 5"
 
       # In a process of its own with a heap of 300 MB: a limit set inside the test suite depended on what other
       # tests had left in memory.
@@ -251,6 +256,10 @@ jobs:
       # documentation does not run this workflow: run it locally (AGENTS.md, "Documentation samples").
       - name: Documentation samples compile and run
         run: dotnet run --project src/TestRunners/DocSamples -c Release -v quiet
+
+      # A public name of a release stays, so none comes or goes unseen (src/TestRunners/ApiCheck/Lists).
+      - name: Public API against its lists
+        run: dotnet run --project src/TestRunners/ApiCheck -c Release -v quiet
 
       - name: Source generator and library in different versions
         run: dotnet run --project src/TestRunners/GeneratorCheck -c Release -v quiet
@@ -347,6 +356,10 @@ jobs:
       # The .NET runners reference an interpreter that has more than the Unity package.
       - name: Compile the test sources as Unity does
         run: dotnet build src/TestRunners/UnityTestSources -c Release -clp:ErrorsOnly
+
+      # One such instruction stops the build of a whole game with Unity 2021.3.
+      - name: No instruction that the il2cpp of Unity 2021.3 cannot convert
+        run: dotnet run -c Release --project src/TestRunners/Il2cppInstructions
 
       - name: Build DevTools VsCodeDebugger_Testbed
         run: dotnet build src/DevTools/VsCodeDebugger_Testbed/VsCodeDebugger_Testbed.csproj -c Release -v minimal

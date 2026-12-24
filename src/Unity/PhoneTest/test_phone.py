@@ -52,6 +52,7 @@ if name == "Unity":
     out, project = Path(os.environ["MOONSHARP_PHONE_OUTPUT"]), Path(value("-projectPath"))
     build = (project / "Assets/Resources/phone-build.txt").read_text().split("\n")
     assert build[1:3] == [os.environ["MOONSHARP_PHONE_STRIPPING"], os.environ["MOONSHARP_PHONE_INCREMENTAL"]], build
+    assert build[4] == "bytecode", build
     if value("-buildTarget") == "iOS":
         out.mkdir()
         (out / "build").write_text(build[0])
@@ -357,7 +358,7 @@ class PhoneTests(unittest.TestCase):
         for p in ["ios", "android"]:
             for name in ["Assets/Phone/PhoneTest.cs", "Assets/Editor/PhoneBuild.cs", "Assets/Hosting/ScriptHost.cs", "Assets/Plugins/iOS/PhoneThermal.mm",
                          "Assets/Resources/phone/luau.suite.json.txt", "Assets/Resources/phone/scripts/offers.lua.txt", "Assets/Resources/phone/ops.lua.txt", "Assets/Resources/phone/normal.lua.txt", "Assets/csc.rsp",
-                         "Assets/Resources/MoonSharp/Scripts/phone-main.lua", "ProjectSettings/ProjectVersion.txt",
+                         "Assets/Resources/MoonSharp/Scripts/phone-main.lua", "ProjectSettings/ProjectVersion.txt", "ProjectSettings/MoonSharpBytecode.txt",
                          "Packages/org.moonsharp.moonsharp/Runtime/Analyzers/MoonSharp.SourceGenerator.dll",
                          "Packages/org.moonsharp.moonsharp/Runtime/link.xml", "Packages/org.moonsharp.moonsharp/Editor/LuaImporter.cs"]:
                 self.assertTrue((self.work / p / name).is_file(), name)

@@ -8,6 +8,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// swallow the stop.
 	/// </summary>
 	[TestFixture]
+	[EveryLuaVersion]
 	public class InterruptTests
 	{
 		const long Budget = 1000000;
@@ -706,6 +707,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.Options.InterruptHandler = n => { calls++; return false; };
 				s.DoString(code);
 				Assert.GreaterOrEqual(calls, 10, code);
+			}
+		}
+
+		// Only the numbered part of a table counted, and before its values: 200,000 fractions were 0.15 s without a look.
+		[Test]
+		public void Interrupt_JsonAsksBetweenValues()
+		{
+			foreach (string value in new[] { "t[i] = i / 7", "t['k' .. i] = i", "t[i * 3] = true", "t['k' .. i] = print", "t[i] = {}", "t[i] = ('x'):rep(100)" })
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.DoString("t = {} for i = 1, 100000 do " + value + " end");
+				DynValue run = s.LoadString("json.serialize(t)");
+				int calls = 0;
+				s.Options.InterruptHandler = n => { calls++; return false; };
+				s.Call(run);
+				Assert.GreaterOrEqual(calls, 8, value);
+
+				// stops in the middle, not before the values
+				calls = 0;
+				s.Options.InterruptHandler = n => ++calls == 6;
+				Assert.Throws<ScriptInterruptedException>(() => s.Call(run), value);
 			}
 		}
 

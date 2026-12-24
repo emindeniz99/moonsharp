@@ -156,9 +156,11 @@ namespace MoonSharp.Interpreter
 		/// argument array and without a <see cref="DynValue"/> each; a result of type double, float, int, long,
 		/// bool, string, <see cref="Table"/> or <see cref="Closure"/> comes back without a <see cref="DynValue"/>.
 		/// </remarks>
+		/// <exception cref="ScriptRuntimeException">An error of the script, or a result that is no
+		/// <typeparamref name="TResult"/>.</exception>
 		public TResult Call<TResult>()
 		{
-			return ScriptToClr<TResult>.ConvertResult(OwnerScript.MainProcessor.CallFromHost(this));
+			return ScriptToClr<TResult>.ConvertResult(OwnerScript, OwnerScript.MainProcessor.CallFromHost(this));
 		}
 
 		/// <summary>
@@ -169,7 +171,7 @@ namespace MoonSharp.Interpreter
 		{
 			Script s = OwnerScript;
 			LuaValue a1 = ClrToScript<T1>.Convert(s, arg1);
-			return ScriptToClr<TResult>.ConvertResult(s.MainProcessor.CallFromHost(this, 1, ref a1, ref a1, ref a1, ref a1));
+			return ScriptToClr<TResult>.ConvertResult(s, s.MainProcessor.CallFromHost(this, 1, ref a1, ref a1, ref a1, ref a1));
 		}
 
 		/// <summary>
@@ -181,7 +183,7 @@ namespace MoonSharp.Interpreter
 			Script s = OwnerScript;
 			LuaValue a1 = ClrToScript<T1>.Convert(s, arg1);
 			LuaValue a2 = ClrToScript<T2>.Convert(s, arg2);
-			return ScriptToClr<TResult>.ConvertResult(s.MainProcessor.CallFromHost(this, 2, ref a1, ref a2, ref a2, ref a2));
+			return ScriptToClr<TResult>.ConvertResult(s, s.MainProcessor.CallFromHost(this, 2, ref a1, ref a2, ref a2, ref a2));
 		}
 
 		/// <summary>
@@ -194,7 +196,7 @@ namespace MoonSharp.Interpreter
 			LuaValue a1 = ClrToScript<T1>.Convert(s, arg1);
 			LuaValue a2 = ClrToScript<T2>.Convert(s, arg2);
 			LuaValue a3 = ClrToScript<T3>.Convert(s, arg3);
-			return ScriptToClr<TResult>.ConvertResult(s.MainProcessor.CallFromHost(this, 3, ref a1, ref a2, ref a3, ref a3));
+			return ScriptToClr<TResult>.ConvertResult(s, s.MainProcessor.CallFromHost(this, 3, ref a1, ref a2, ref a3, ref a3));
 		}
 
 		/// <summary>
@@ -208,7 +210,7 @@ namespace MoonSharp.Interpreter
 			LuaValue a2 = ClrToScript<T2>.Convert(s, arg2);
 			LuaValue a3 = ClrToScript<T3>.Convert(s, arg3);
 			LuaValue a4 = ClrToScript<T4>.Convert(s, arg4);
-			return ScriptToClr<TResult>.ConvertResult(s.MainProcessor.CallFromHost(this, 4, ref a1, ref a2, ref a3, ref a4));
+			return ScriptToClr<TResult>.ConvertResult(s, s.MainProcessor.CallFromHost(this, 4, ref a1, ref a2, ref a3, ref a4));
 		}
 
 		/// <summary>
@@ -222,8 +224,10 @@ namespace MoonSharp.Interpreter
 		/// code compiled ahead of time: list the type in <c>[assembly: MoonSharpUserDataTypes]</c> and call
 		/// <c>GeneratedUserData.RegisterAll()</c>, or register a factory with
 		/// <see cref="UserData.RegisterDelegateType{TDelegate}"/>. The delegate keeps this function and its
-		/// script alive.
+		/// script alive. <see cref="GetDelegate()"/> is the older way: its delegate takes an object[].
 		/// </remarks>
+		/// <exception cref="ScriptRuntimeException">The delegate type has more parameters or one by reference, or its
+		/// code was not compiled ahead of time.</exception>
 		public TDelegate ToDelegate<TDelegate>() where TDelegate : Delegate
 		{
 			return (TDelegate)ToDelegate(typeof(TDelegate));
@@ -231,8 +235,21 @@ namespace MoonSharp.Interpreter
 
 		internal Delegate ToDelegate(Type delegateType)
 		{
+			string error;
+			Delegate d = TryToDelegate(delegateType, out error);
+
+			if (d == null)
+				throw new ScriptRuntimeException(error);
+
+			return d;
+		}
+
+		/// <summary>Null, with the reason, when a Lua function cannot be such a delegate.</summary>
+		internal Delegate TryToDelegate(Type delegateType, out string error)
+		{
 			DelegateCache cache = m_SymbolsOrDelegates as DelegateCache;
 			Delegate d;
+			error = null;
 
 			if (cache != null)
 			{
@@ -243,7 +260,10 @@ namespace MoonSharp.Interpreter
 					return d;
 			}
 
-			d = ClosureDelegates.Create(this, delegateType);
+			d = ClosureDelegates.Create(this, delegateType, out error);
+
+			if (d == null)
+				return null;
 
 			if (cache == null)
 			{
@@ -322,7 +342,7 @@ namespace MoonSharp.Interpreter
 		/// <param name="value">The new value.</param>
 		public void SetUpvalue(int idx, DynValue value)
 		{
-			Upvalues[idx].Set(value.ToLuaValue());
+			Upvalues[idx].Set(value.ToLuaValue(OwnerScript));
 		}
 
 		/// <summary>

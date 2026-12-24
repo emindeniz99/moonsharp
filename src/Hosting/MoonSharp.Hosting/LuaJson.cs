@@ -19,26 +19,28 @@ namespace MoonSharp.Hosting
 	public sealed class LuaJson
 	{
 		/// <summary>The largest integer a double holds exactly (2^53).</summary>
-		public const double MaxExactInteger = 9007199254740992.0;
+		internal const double MaxExactInteger = 9007199254740992.0;
 
 		const int MaxDepth = 128;
 
 		readonly Script m_Script;
 		readonly Table m_ArrayMeta;
+		readonly bool m_Lua55;
 
-		public LuaJson(Script script)
+		internal LuaJson(Script script)
 		{
 			m_Script = script;
+			m_Lua55 = script.Options.LanguageVersion == LuaVersion.Lua55;
 			m_ArrayMeta = new Table(script);
 			m_ArrayMeta.Set("__jsontype", DynValue.NewString("array"));
 		}
 
 		/// <summary>The metatable that marks a Lua table as a JSON array.</summary>
-		public Table ArrayMetatable { get { return m_ArrayMeta; } }
+		internal Table ArrayMetatable { get { return m_ArrayMeta; } }
 
 		// ---------------------------------------------------------------- reading
 
-		public DynValue Parse(string json)
+		internal DynValue Parse(string json)
 		{
 			int pos = 0;
 			DynValue v = ParseValue(json, ref pos, 0, false);
@@ -51,7 +53,7 @@ namespace MoonSharp.Hosting
 		}
 
 		/// <summary>Parses a JSON array into call arguments. Null entries become nil arguments.</summary>
-		public DynValue[] ParseArguments(string json)
+		internal DynValue[] ParseArguments(string json)
 		{
 			if (string.IsNullOrEmpty(json))
 				return new DynValue[0];
@@ -103,7 +105,7 @@ namespace MoonSharp.Hosting
 					return inArray ? JsonNull.Create() : DynValue.Nil;
 				default:
 					if (c == '-' || (c >= '0' && c <= '9'))
-						return ParseNumber(s, ref pos);
+						return ParseNumber(s, ref pos, m_Lua55);
 
 					throw Error(s, pos, "unexpected character '" + c + "'");
 			}
@@ -194,7 +196,7 @@ namespace MoonSharp.Hosting
 			}
 		}
 
-		static DynValue ParseNumber(string s, ref int pos)
+		static DynValue ParseNumber(string s, ref int pos, bool lua55)
 		{
 			int start = pos;
 			bool integer = true;
@@ -228,6 +230,12 @@ namespace MoonSharp.Hosting
 
 			if (!valid || !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out d) || double.IsInfinity(d))
 				throw Error(s, start, "invalid number '" + text + "'");
+
+			// A Lua 5.5 context reads an integer as one, exactly; beyond 64 bits it is a number, as below.
+			long l;
+
+			if (lua55 && integer && long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out l))
+				return DynValue.NewInteger(l);
 
 			// Check the text, not the parsed double: 2^53 + 1 parses to exactly 2^53.
 			if (integer && Math.Abs(d) >= MaxExactInteger && text.TrimStart('-') != "9007199254740992")
@@ -314,7 +322,7 @@ namespace MoonSharp.Hosting
 
 		// ---------------------------------------------------------------- writing
 
-		public string Serialize(DynValue value)
+		internal string Serialize(DynValue value)
 		{
 			var sb = new StringBuilder();
 			Write(value, sb);
@@ -322,7 +330,7 @@ namespace MoonSharp.Hosting
 			return sb.ToString();
 		}
 
-		public void Write(DynValue value, StringBuilder sb)
+		internal void Write(DynValue value, StringBuilder sb)
 		{
 			m_Path.Clear();
 			Write(value, sb, new HashSet<Table>());
@@ -386,7 +394,12 @@ namespace MoonSharp.Hosting
 					sb.Append(v.Boolean ? "true" : "false");
 					return;
 				case DataType.Number:
-					WriteNumber(v.Number, sb);
+					// An integer of Lua 5.5 with all its digits.
+					if (v.IsInteger)
+						sb.Append(v.Integer.ToString(CultureInfo.InvariantCulture));
+					else
+						WriteNumber(v.Number, sb);
+
 					return;
 				case DataType.String:
 					CheckSurrogates(v.String);
@@ -494,6 +507,9 @@ namespace MoonSharp.Hosting
 				return key.String;
 			}
 
+			if (key.Type == DataType.Number && key.IsInteger)
+				return key.Integer.ToString(CultureInfo.InvariantCulture);
+
 			if (key.Type == DataType.Number && IsExactInteger(key.Number))
 				return ((long)key.Number).ToString(CultureInfo.InvariantCulture);
 
@@ -508,7 +524,7 @@ namespace MoonSharp.Hosting
 			if (IsExactInteger(d))
 				sb.Append(((long)d).ToString(CultureInfo.InvariantCulture));
 			else
-				sb.Append(d.ToString("R", CultureInfo.InvariantCulture));
+				sb.Append(d.ToString("R", CultureInfo.InvariantCulture).Replace('E', 'e'));
 		}
 
 		static bool IsExactInteger(double d)

@@ -13,7 +13,7 @@ everything else stays in clearly separate directories.
 | Fork base (`upstream/master`) | `fbd03678d5c0f731d731d099211c7f4a3a1ae8b7` | 2026-10-14 |
 | Latest upstream release tag `v3.0.0-beta.1` | `7b2e3e4b981ebae1e78a1c3c2e936d461d1ef105` | 2026-03-03 |
 
-At the base, `Script.VERSION` is `3.0.0.0` and `Script.LUA_VERSION` is `5.2`.
+At the base, `Script.VERSION` is `3.0.0.0` and `Script.LUA_VERSION` is `5.2` (the fork's is `5.5`, its default).
 MoonSharp 3 is not Lua 5.3: numbers are doubles and there is no integer subtype.
 
 ## Remotes

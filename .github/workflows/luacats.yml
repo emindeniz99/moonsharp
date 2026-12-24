@@ -46,8 +46,15 @@ jobs:
           src/Tools/MoonSharp.LuaCats.Tests/bin/Release/net10.0/MoonSharp.LuaCats.Tests.dll
           Sample.SampleApi.CreateScript src/Tools/MoonSharp.LuaCats.Tests/expected --check
 
+      - name: The same for a host with Lua 5.2
+        run: >
+          dotnet src/Tools/MoonSharp.LuaCats.Cli/bin/Release/net10.0/moonsharp-luacats.dll
+          src/Tools/MoonSharp.LuaCats.Tests/bin/Release/net10.0/MoonSharp.LuaCats.Tests.dll
+          Sample.SampleApi.CreateLua52Script src/Tools/MoonSharp.LuaCats.Tests/expected-5.2 --check
+
       # tools/luals/install.sh downloads the pinned release and checks its SHA-256.
-      - name: Generator tests with lua-language-server
+      - name: Generator tests and Unity samples with lua-language-server
         run: |
           luals="$(tools/luals/install.sh "$RUNNER_TEMP/luals")"
           dotnet src/Tools/MoonSharp.LuaCats.Tests/bin/Release/net10.0/MoonSharp.LuaCats.Tests.dll src/Tools/MoonSharp.LuaCats.Tests/expected --luals "$luals"
+          dotnet run -c Release --project src/TestRunners/UnitySamplesCheck -- --luals "$luals"

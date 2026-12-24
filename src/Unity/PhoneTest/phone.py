@@ -281,6 +281,8 @@ def make_project(project, version):
     (project / "Assets/csc.rsp").write_text("".join("-define:%s\n" % s for s in switches()))
     (project / "ProjectSettings").mkdir()
     (project / "ProjectSettings/ProjectVersion.txt").write_text("m_EditorVersion: %s\n" % version)
+    # MoonSharp > Compile Scripts at Build; the check "Scripts from Resources" says whether it reached the app.
+    (project / "ProjectSettings/MoonSharpBytecode.txt").write_text("lineNumbers = true\n")
 
 
 def prepare(a, c):
@@ -799,7 +801,7 @@ def build_all(a, c, platform, project, state, version, exe, phone, report):
         if not c.dry:
             shutil.rmtree(out, ignore_errors=True)
             out.mkdir(parents=True)
-            (project / "Assets/Resources/phone-build.txt").write_text("%s\n%s\n%s\n%s\n" % (build, level, gc, state["commit"]))
+            (project / "Assets/Resources/phone-build.txt").write_text("%s\n%s\n%s\n%s\nbytecode\n" % (build, level, gc, state["commit"]))
         env = {"MOONSHARP_PHONE_OUTPUT": str(out / phone.built), "MOONSHARP_PHONE_STRIPPING": level, "MOONSHARP_PHONE_INCREMENTAL": gc,
                "MOONSHARP_PHONE_APP_ID": app, "MOONSHARP_PHONE_PRODUCT": "MoonSharp GC " + gc}
         log = a.work / "logs" / ("unity-%s.log" % name)

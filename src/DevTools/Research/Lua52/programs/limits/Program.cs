@@ -20,14 +20,16 @@ using MoonSharp.Interpreter;
 ///   time      stopped at a random moment, by a handler that is asked as often as a host's: a prefix, and at most 50 ms late
 ///   both      a memory limit and a stop
 /// Everywhere: only script errors and the two stops reach the host, Script.MeasureMemory grows as the managed heap does, a
-/// stopped program leaves nothing behind, and two calls of the handler are at most 50 ms apart.
+/// stopped program leaves nothing behind, and two calls of the handler are at most 50 ms apart. The time is that of the thread
+/// without collections and without the texts that the C# functions here make: a script that calls the host does few instructions.
 /// </summary>
 static class Limits
 {
 	const long FreeInstructions = 20000000;
 	// Never reached. Without any limit a Script keeps the stacks of a deep recursion.
 	const long NoLimit = 1L << 40;
-	const double FreeMilliseconds = 3000, LateMilliseconds = 50, HeapOverLimit = 1.5, HeapOverMeasured = 1.5;
+	const double FreeMilliseconds = 1000, LateMilliseconds = 50, HeapOverLimit = 1.5, HeapOverMeasured = 1.5;
+	const double HangsCpuSeconds = 60, HangsWallSeconds = 600;
 	static readonly Encoding Bytes = Encoding.GetEncoding("iso-8859-1");
 	static readonly Regex Address = new Regex(@"(\w+): 0?x?[0-9A-Fa-f]{8,}", RegexOptions.CultureInvariant);
 
@@ -37,12 +39,15 @@ static class Limits
 	[DllImport("libc")]
 	static extern int clock_gettime(int clock, out Timespec time);
 
-	/// <summary>CPU time of this thread without the pauses of the garbage collector.</summary>
+	// What the C# functions of this file took to make their texts: the time of a host, which no handler call can cut.
+	static double s_Own;
+
+	/// <summary>CPU time of this thread without the pauses of the garbage collector and without <see cref="s_Own"/>.</summary>
 	static double Now()
 	{
 		Timespec t;
 		clock_gettime(3, out t); // CLOCK_THREAD_CPUTIME_ID
-		return t.Seconds * 1e3 + t.Nanoseconds / 1e6 - GC.GetTotalPauseDuration().TotalMilliseconds;
+		return t.Seconds * 1e3 + t.Nanoseconds / 1e6 - GC.GetTotalPauseDuration().TotalMilliseconds - s_Own;
 	}
 
 	static long Heap()
@@ -111,7 +116,22 @@ static class Limits
 			g["callback"] = DynValue.NewCallback((c, a) => { double d = a[0].Number; return DynValue.NewCallback((c2, a2) => DynValue.NewNumber(d)); });
 			g["text"] = DynValue.NewCallback((c, a) => DynValue.NewString(new string('h', (int)a[0].Number) + a[1].Number));
 			g["two"] = DynValue.NewCallback((c, a) => DynValue.NewTuple(DynValue.NewString("one " + a[0].Number), DynValue.NewString("two " + a[0].Number)));
-			g["list"] = DynValue.NewCallback((c, a) => { var t = new Table(c.GetScript()); for (int i = 1; i <= a[0].Number; i++) t.Append(DynValue.NewString("item " + i + a[1].Number)); return DynValue.NewTable(t); });
+			g["list"] = DynValue.NewCallback((c, a) => 
+			{
+				double start = Now();
+				DynValue[] texts = new DynValue[Math.Max(0, (int)a[0].Number)];
+
+				for (int i = 0; i < texts.Length; i++)
+					texts[i] = DynValue.NewString("item " + (i + 1) + a[1].Number);
+
+				s_Own += Now() - start;
+				var t = new Table(c.GetScript());
+
+				foreach (DynValue text in texts)
+					t.Append(text);
+
+				return DynValue.NewTable(t);
+			});
 			g["call"] = DynValue.NewCallback((c, a) => c.Call(a[0], a.GetArray(1)));
 			g["call2"] = DynValue.NewCallback((c, a) => a[0].Function.Call(a.GetArray(1)));
 			g["range"] = DynValue.NewTable(Script, Enumerable.Range(1, 6000).Select(i => DynValue.NewNumber(i)).ToArray());
@@ -120,7 +140,7 @@ static class Limits
 				return function()
 					local e = {}
 					for k, v in next, base do e[k] = v end
-					for _, n in ipairs{'string', 'table', 'math', 'coroutine', 'bit32', 'json', 'dynamic', 'os'} do local t = {} for k, v in next, base[n] do t[k] = v end e[n] = t end
+					for _, n in ipairs{'string', 'table', 'math', 'coroutine', 'bit32', 'json', 'dynamic', 'os'} do if base[n] then local t = {} for k, v in next, base[n] do t[k] = v end e[n] = t end end
 					e.debug = {traceback = debug.traceback, getinfo = debug.getinfo}
 					e.tostring = function(v) local t = type(v) if (t == 'table' and not (getmt(v) and getmt(v).__tostring)) or t == 'function' or t == 'thread' then return '<' .. t .. '>' end return real(v) end
 					e._G, e.env, e.loadbc = e, e, load
@@ -365,17 +385,26 @@ static class Limits
 		// A program that no limit stops, or that ends the process, has to be known by its number.
 		var watchdog = new Thread(() =>
 		{
-			int last = -1, seconds = 0;
+			// In CPU time, because a busy machine can make one second a minute. The wall clock is for a program that waits.
+			int last = -1;
+			TimeSpan cpu = TimeSpan.Zero;
+			var wall = System.Diagnostics.Stopwatch.StartNew();
 
 			while (true)
 			{
 				Thread.Sleep(1000);
-				seconds = now == last ? seconds + 1 : 0;
-				last = now;
+				TimeSpan used = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime;
 
-				if (seconds > 60)
+				if (now != last)
 				{
-					Console.WriteLine("HANGS #" + (now + 1));
+					last = now;
+					cpu = used;
+					wall.Restart();
+				}
+				else if ((used - cpu).TotalSeconds > HangsCpuSeconds || wall.Elapsed.TotalSeconds > HangsWallSeconds)
+				{
+					Console.WriteLine("HANGS #{0} after {1:0} s of CPU time in {2:0} s, seed {3}:", now + 1, (used - cpu).TotalSeconds, wall.Elapsed.TotalSeconds, seed);
+					Console.WriteLine(programs[now]);
 					Environment.Exit(3);
 				}
 			}

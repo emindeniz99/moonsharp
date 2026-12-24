@@ -1,0 +1,28 @@
+MoonSharp.Hosting.HostException..ctor(string kind, string message): public constructor
+MoonSharp.Hosting.HostException.Kind: public string { get; }
+MoonSharp.Hosting.HostException: sealed class : Exception, ISerializable
+MoonSharp.Hosting.LuaJson.WriteString(string s, StringBuilder sb): public static void
+MoonSharp.Hosting.LuaJson: sealed class
+MoonSharp.Hosting.ScriptHost..ctor(): public constructor
+MoonSharp.Hosting.ScriptHost..ctor(ScriptHostOptions options): public constructor
+MoonSharp.Hosting.ScriptHost.ContractVersion: public const field int = 1
+MoonSharp.Hosting.ScriptHost.EngineVersion: public static string { get; }
+MoonSharp.Hosting.ScriptHost.InstructionLimit: public long { get; set; }
+MoonSharp.Hosting.ScriptHost.Invoke(string moduleId, string functionName, string argsJson): public string
+MoonSharp.Hosting.ScriptHost.Load(string moduleId, string source): public string
+MoonSharp.Hosting.ScriptHost.MemoryLimit: public long { get; set; }
+MoonSharp.Hosting.ScriptHost.ParseLuaVersion(string text): public static LuaVersion
+MoonSharp.Hosting.ScriptHost.PortableModules: public const field CoreModules = 102399
+MoonSharp.Hosting.ScriptHost.Run(string chunkName, string source, string inputJson): public string
+MoonSharp.Hosting.ScriptHost.Script: public Script { get; }
+MoonSharp.Hosting.ScriptHost.TimeLimitMs: public int { get; set; }
+MoonSharp.Hosting.ScriptHost.Unload(string moduleId): public bool
+MoonSharp.Hosting.ScriptHost.Validate(string chunkName, string source): public string
+MoonSharp.Hosting.ScriptHost: sealed class
+MoonSharp.Hosting.ScriptHostOptions..ctor(): public constructor
+MoonSharp.Hosting.ScriptHostOptions.AllowBytecode: public bool { get; set; }
+MoonSharp.Hosting.ScriptHostOptions.Int64: public bool { get; set; }
+MoonSharp.Hosting.ScriptHostOptions.LanguageVersion: public LuaVersion { get; set; }
+MoonSharp.Hosting.ScriptHostOptions.Luau: public bool { get; set; }
+MoonSharp.Hosting.ScriptHostOptions.Modules: public CoreModules { get; set; }
+MoonSharp.Hosting.ScriptHostOptions: sealed class

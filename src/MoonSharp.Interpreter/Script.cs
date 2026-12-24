@@ -32,9 +32,11 @@ namespace MoonSharp.Interpreter
 		public const string VERSION = "3.0.0.0";
 
 		/// <summary>
-		/// The Lua version being supported
+		/// The version of Lua that a script runs when nobody chose one (<see cref="ScriptOptions.LanguageVersion"/>).
+		/// What a given script runs is in its <see cref="Options"/>, and for the script itself in
+		/// <c>_MOONSHARP.luacompat</c>.
 		/// </summary>
-		public const string LUA_VERSION = "5.2";
+		public const string LUA_VERSION = "5.5";
 
 		Processor m_MainProcessor = null;
 		List<SourceCode> m_Sources = new List<SourceCode>();
@@ -46,6 +48,10 @@ namespace MoonSharp.Interpreter
 		long m_MemoryLimit;
 		// The bytes the script may allocate before CheckMemory measures what it holds.
 		internal long MemoryLeft = long.MaxValue;
+		// The last long strings charged since the last measurement (ChargeString). Weak: the script may be done with them.
+		const int REMEMBERED_LENGTH = 1024;
+		WeakReference<string>[] m_Charged;
+		int m_ChargedCount;
 		// The texts that m_Sources holds, and an entry for each chunk ever loaded.
 		long m_SourceBytes;
 
@@ -58,6 +64,22 @@ namespace MoonSharp.Interpreter
 		internal List<Table> Unfinished;
 		// Where the VM last found "__index" in the string metatable: a hint, checked on every use.
 		internal int StringIndexEntry;
+		// Whether the script runs Lua 5.5 (ScriptOptions.LanguageVersion): numbers have the integer subtype.
+		internal readonly bool Lua55;
+
+		// The same for a number that C# gives. Without a script it stays the integer it is: a table without a script and what
+		// it holds are converted when they enter a Lua 5.2 script (Table.EnterScript).
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		internal static bool HasIntegers(Script script)
+		{
+			return script == null || script.Lua55;
+		}
+
+		// Whether a number with a fraction is refused for an integral type of C#. A value without a script follows the default.
+		internal static bool RefusesFractions(Script script)
+		{
+			return script != null ? script.Lua55 : DefaultOptions.LanguageVersion == LuaVersion.Lua55;
+		}
 
 		/// <summary>
 		/// Initializes the <see cref="Script"/> class.
@@ -89,8 +111,34 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		/// <param name="coreModules">The core modules to be pre-registered in the default global table.</param>
 		public Script(CoreModules coreModules)
+			: this(coreModules, DefaultOptions.LanguageVersion)
 		{
+		}
+
+		/// <summary>
+		/// Initializes a new instance of the <see cref="Script"/> class that runs the given version of Lua, with
+		/// the default modules.
+		/// </summary>
+		/// <param name="languageVersion">The version of the language (see <see cref="ScriptOptions.LanguageVersion"/>).</param>
+		public Script(LuaVersion languageVersion)
+			: this(CoreModules.Preset_Default, languageVersion)
+		{
+		}
+
+		/// <summary>
+		/// Initializes a new instance of the <see cref="Script"/> class that runs the given version of Lua.
+		/// </summary>
+		/// <param name="coreModules">The core modules to be pre-registered in the default global table.</param>
+		/// <param name="languageVersion">The version of the language (see <see cref="ScriptOptions.LanguageVersion"/>).</param>
+		public Script(CoreModules coreModules, LuaVersion languageVersion)
+		{
+			if (languageVersion != LuaVersion.Lua52 && languageVersion != LuaVersion.Lua55)
+				throw new ArgumentOutOfRangeException("languageVersion");
+
 			Options = new ScriptOptions(DefaultOptions);
+			Options.LanguageVersion = languageVersion;
+			Options.VersionFixed = true;
+			Lua55 = languageVersion == LuaVersion.Lua55;
 			PerformanceStats = new PerformanceStatistics();
 			Registry = new Table(this);
 
@@ -128,6 +176,10 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal readonly Tree.NameTable CompiledNames;
 
+		// The exception with which the host is stopping this script, while the C# __close functions of what it
+		// leaves run: a call into the script is refused then.
+		internal Exception Stopping;
+
 		/// <summary>
 		/// Gets the default global table for this script. Unless a different table is intentionally passed (or setfenv has been used)
 		/// execution uses this table.
@@ -154,6 +206,7 @@ namespace MoonSharp.Interpreter
 			{
 				m_MemoryLimit = value;
 				MemoryLeft = value > 0 ? 0 : long.MaxValue;
+				m_ChargedCount = 0;
 			}
 		}
 
@@ -219,16 +272,44 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// <see cref="Charge"/> for a string that a function gave. One that the script holds already costs nothing. Only
-		/// a measurement knows, so it uses up the room until the next one.
+		/// a measurement knows, so it uses up the room until the next one. A long one that C# code gives again and again
+		/// uses it up once.
 		/// </summary>
 		internal void ChargeString(string s)
 		{
+			bool remember = s.Length >= REMEMBERED_LENGTH && m_MemoryLimit != 0;
+
+			if (remember && IsCharged(s))
+				return;
+
 			long bytes = MemoryMeter.StringBytes(s.Length);
 
 			if (bytes > MemoryLeft)
 				CheckMemory(bytes, s);
 
 			MemoryLeft -= bytes;
+
+			if (remember)
+				Remember(s);
+		}
+
+		bool IsCharged(string s)
+		{
+			for (int i = Math.Min(m_ChargedCount, 4) - 1; i >= 0; i--)
+				if (m_Charged[i].TryGetTarget(out string charged) && ReferenceEquals(charged, s))
+					return true;
+
+			return false;
+		}
+
+		void Remember(string s)
+		{
+			if (m_Charged == null)
+				m_Charged = new[] { new WeakReference<string>(null), new WeakReference<string>(null), new WeakReference<string>(null), new WeakReference<string>(null) };
+
+			// The oldest goes. The count passes 4 and stays small enough not to overflow.
+			m_Charged[m_ChargedCount & 3].SetTarget(s);
+			m_ChargedCount = m_ChargedCount == 7 ? 4 : m_ChargedCount + 1;
 		}
 
 		/// <summary>
@@ -284,6 +365,7 @@ namespace MoonSharp.Interpreter
 		void CheckMemory(long bytes, string given = null)
 		{
 			MemoryMeter meter = Measure();
+			m_ChargedCount = 0;
 
 			if (given != null && meter.Has(given))
 				bytes = 0;
@@ -681,6 +763,9 @@ namespace MoonSharp.Interpreter
 			{
 				CheckMode(mode, "binary");
 
+				if (Options.BinaryChunks == BinaryChunks.Refused)
+					throw new SyntaxErrorException(default(Tree.Token), "attempt to load a binary chunk (ScriptOptions.BinaryChunks is Refused)");
+
 				string chunkName = string.Format("{0}", codeFriendlyName ?? "dump_" + m_Sources.Count.ToString());
 
 				SourceCode source = AddSource(codeFriendlyName ?? chunkName,
@@ -721,23 +806,6 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		/// <param name="function">The function.</param>
 		/// <param name="stream">The stream.</param>
-		/// <exception cref="System.ArgumentException">
-		/// function arg is not a function!
-		/// or
-		/// stream is readonly!
-		/// or
-		/// function arg has upvalues other than _ENV
-		/// </exception>
-		public void Dump(DynValue function, Stream stream)
-		{
-			Dump(function, stream, true);
-		}
-
-		/// <summary>
-		/// Dumps on the specified stream.
-		/// </summary>
-		/// <param name="function">The function.</param>
-		/// <param name="stream">The stream.</param>
 		/// <param name="includeSourceLocations">If true, the dump keeps each instruction's source location, so
 		/// errors and the debugger report real line numbers. If false, the dump is smaller and every
 		/// location loads as line 0, as in dumps from older MoonSharp versions.</param>
@@ -748,7 +816,7 @@ namespace MoonSharp.Interpreter
 		/// or
 		/// function arg has upvalues other than _ENV
 		/// </exception>
-		public void Dump(DynValue function, Stream stream, bool includeSourceLocations)
+		public void Dump(DynValue function, Stream stream, bool includeSourceLocations = true)
 		{
 			this.CheckScriptOwnership(function);
 
@@ -1258,6 +1326,8 @@ namespace MoonSharp.Interpreter
 		/// <returns>
 		/// The new coroutine handle.
 		/// </returns>
+		/// <exception cref="InvalidOperationException">The coroutine is not dead or was not made from a Lua function, or
+		/// the new function is not a Lua function.</exception>
 		public DynValue RecycleCoroutine(Coroutine coroutine, DynValue function)
 		{
 			this.CheckScriptOwnership(coroutine);
@@ -1336,7 +1406,6 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Detach the attached debugger. This usually should be called by the debugger itself and not by user code.
 		/// </summary>
-		/// <param name="debugger">The debugger object.</param>
 		public void DetachDebugger()
 		{
 			DebuggerEnabled = false;
@@ -1518,7 +1587,7 @@ namespace MoonSharp.Interpreter
 				DynValue.FromObject(script, value);
 
 			values.ToString();
-			values.ToPrintString();
+			values.ToPrintStringPlain();
 			values.ToDebugPrintString();
 			DynValue.NewTupleNested(values, values);
 			ScriptLoaderBase.UnpackStringPaths("?");
@@ -1557,6 +1626,9 @@ namespace MoonSharp.Interpreter
 		/// those cases where the execution engine is not really running - for example for dynamic expression
 		/// or calls from CLR to CLR callbacks
 		/// </summary>
+		/// <param name="func">The callback that gets the context, or null.</param>
+		/// <param name="stackFrameIndex">While a debugger has stopped the script, the frame whose local variables a dynamic
+		/// expression reads (<see cref="Debugging.WatchItem.FrameIndex"/>), or -1 for the innermost.</param>
 		public ScriptExecutionContext CreateDynamicExecutionContext(CallbackFunction func = null, int stackFrameIndex = -1)
 		{
 			return new ScriptExecutionContext(m_MainProcessor, func, null, true, stackFrameIndex);

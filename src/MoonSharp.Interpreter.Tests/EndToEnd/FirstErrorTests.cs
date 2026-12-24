@@ -24,7 +24,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public int OneNumber(int n) { return n * 2; }
 			public int Pick(int n) { return n; }
 			public int Pick(string s) { return s.Length; }
-			public Task Wait() { return Task.Delay(1); }
+			internal readonly TaskCompletionSource<bool> Work = new TaskCompletionSource<bool>();
+			public Task Wait() { return Work.Task; }
+			public Task Pending { get { return Task.Delay(1); } }
 		}
 
 		static Script NewScript()
@@ -79,8 +81,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void FirstError_AsyncFunction()
 		{
-			StringAssert.StartsWith("cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function",
+			// in a plain call; with DoStringAsync the script waits (AwaitTests)
+			Assert.AreEqual("attempt to wait for a task in a call that cannot wait (use CallAsync or a coroutine)",
 				MessageOf(() => NewScript().DoString("host:Wait()")));
+
+			Script s = NewScript();
+			Task<DynValue> run = s.DoStringAsync("host:Wait() return 1");
+			Assert.IsFalse(run.IsCompleted);
+			((Host)s.Globals["host"]).Work.SetResult(true);
+			Assert.IsTrue(run.Wait(10000));
+
+			// a task that no method returned
+			StringAssert.StartsWith("cannot convert clr type System.Threading.Tasks.Task: a script waits for a task that a method returns",
+				MessageOf(() => NewScript().DoString("return host.Pending")));
 		}
 
 		[Test]
@@ -159,6 +172,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.Contains("Processor", error.StackTrace); // the calls of C# follow
 		}
 
+		[Lua52]
 		[Test]
 		public void FirstError_TextOfTheExceptionHasThePosition()
 		{

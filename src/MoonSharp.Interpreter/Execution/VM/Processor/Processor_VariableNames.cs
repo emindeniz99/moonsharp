@@ -21,7 +21,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (name == null || (kind == "constant" && operation == ArithmeticOperation && m_RunningChunk.Code[address].OpCode != OpCode.Neg))
 				return null;
 
-			return new ScriptRuntimeException("attempt to {0} {1} '{2}' (a {3} value)", operation, kind, name, type.ToLuaTypeString());
+			// Lua 5.4 put the type first.
+			return new ScriptRuntimeException(m_Lua55 ? "attempt to {0} a {3} value ({1} '{2}')" : "attempt to {0} {1} '{2}' (a {3} value)", operation, kind, name, type.ToLuaTypeString());
 		}
 
 		/// <summary>
@@ -144,6 +145,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Not:
 					case OpCode.Len:
 					case OpCode.Neg:
+					case OpCode.BNot:
 					case OpCode.ToBool:
 						pops = pushes = 1;
 						break;
@@ -157,6 +159,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.FloorDiv:
 					case OpCode.Mod:
 					case OpCode.Power:
+					case OpCode.Mod55:
+					case OpCode.IDiv:
+					case OpCode.BAnd:
+					case OpCode.BOr:
+					case OpCode.BXor:
+					case OpCode.Shl:
+					case OpCode.Shr:
 					case OpCode.CNot:
 						pops = 2;
 						pushes = 1;

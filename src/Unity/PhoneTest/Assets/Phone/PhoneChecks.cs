@@ -24,7 +24,7 @@ namespace MoonSharp.PhoneTest
 	{
 		static readonly string[] Suites =
 		{
-			"logic", "numbers", "strings", "patterns", "tables", "errors", "json", "int64", "luau", "limits", "time-limit", "memory-limit", "hostile", "host", "bytecode", "no-bytecode",
+			"logic", "numbers", "strings", "patterns", "tables", "errors", "json", "int64", "lua55", "luau", "limits", "time-limit", "memory-limit", "hostile", "host", "bytecode", "no-bytecode",
 		};
 
 		public static List<PhoneCheck> All()
@@ -157,7 +157,11 @@ namespace MoonSharp.PhoneTest
 			var script = new Script();
 			script.Options.ScriptLoader = new UnityAssetsScriptLoader { ModulePaths = new[] { "?.lua" } };
 			Is("main module", script.DoFile("phone-main.lua").String, "DoFile and require of .lua files");
-			return null;
+
+			bool bytecode = Resources.Load<TextAsset>("MoonSharp/Scripts/phone-main").text.StartsWith("MoonSharp_dump_b64::", StringComparison.Ordinal);
+			if (PhoneBuildInfo.Compiled)
+				True(bytecode, "MoonSharp > Compile Scripts at Build was on, and the app has the source of its scripts: what CompiledScripts.cs changes when a build starts did not reach this build");
+			return bytecode ? "they are bytecode" : "they are source";
 		}
 
 		static string Generated()
@@ -211,6 +215,19 @@ namespace MoonSharp.PhoneTest
 			Is(7.5, s.DoString("return function(a, b) return a + b end").Function.Call<double, double, double>(3, 4.5), "typed call");
 			s.Globals["up"] = (Func<string, string>)(x => x.ToUpperInvariant());
 			Is("HI", Lua(s, "up('hi')"), "C# delegate in Lua");
+
+			foreach (string type in new[] { "Api", "Reflected" })
+				Is("7 7", Lua(s, "(function() local o, n = " + type + ".__new(), 0 local function f(x) n = n + x end"
+					+ " o.Scored.add(f) o:Score(7) o.Scored.remove(f) o:Score(7) return n .. ' ' .. n end)()"), "event with an int of " + type);
+			Is("true true far true", Lua(s, "(function() local o, r = Api.__new() o.Moved.add(function(m, v, name, fast)"
+				+ " r = tostring(m == Mode.On) .. ' ' .. tostring(v.X == 3) .. ' ' .. name .. ' ' .. tostring(fast) end) o:Score(3) return r end)()"), "event with an enum and a struct");
+
+			// No factory: IL2CPP may have no code for this one. Then add says so.
+			string other = Lua(s, "(function() local o, n = Reflected.__new(), 0 local ok, e = pcall(function() o.Unlisted.add(function(m, x) n = x end) end)"
+				+ " o:Score(3) return ok and 'raised ' .. tostring(n == 3) or e end)()");
+			True(other == "raised true" || other.Contains("PhoneReflected.Unlisted: ") && other.Contains("MoonSharpUserDataTypes"), "an event without a factory: " + other);
+			other = Lua(s, "select(2, pcall(function() Reflected.__new().Impossible.add(function() end) end))");
+			True(other.Contains("PhoneReflected.Impossible: "), "an event with a reference: " + other);
 			return null;
 		}
 

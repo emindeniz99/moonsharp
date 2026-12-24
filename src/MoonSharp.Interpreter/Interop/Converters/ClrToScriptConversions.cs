@@ -32,7 +32,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			double number;
 
 			if (NumericConversions.TryToDouble(obj, out number))
-				return DynValue.NewNumber(number);
+				return NewNumber(script, obj, number);
 
 			if (obj is Table)
 				return DynValue.NewTable((Table)obj);
@@ -76,9 +76,14 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			double number;
 
 			if (IsLuaNumber(script, obj, out number))
-				return DynValue.NewNumber(number);
+				return NewNumber(script, obj, number);
 
 			return TryOtherToSimpleDynValue(script, obj);
+		}
+
+		static DynValue NewNumber(Script script, object obj, double number)
+		{
+			return Script.HasIntegers(script) ? CompiledAccess.NewDynValue(IntegerConversions.ToNumber(true, obj, number)) : DynValue.NewNumber(number);
 		}
 
 		// Whether a C# value is a Lua number: a long or ulong is not one with ExactInt64Interop.
@@ -158,10 +163,13 @@ namespace MoonSharp.Interpreter.Interop.Converters
 					double number;
 
 					if (IsLuaNumber(script, obj, out number))
-						return LuaValue.FromNumber(number);
+						return Script.HasIntegers(script) ? IntegerConversions.ToNumber(true, obj, number) : LuaValue.FromNumber(number);
 
 					if (obj is Table)
+					{
+						((Table)obj).EnterScript(script);
 						return LuaValue.FromObject(DataType.Table, obj);
+					}
 
 					if (obj is Closure)
 						return LuaValue.FromObject(DataType.Function, obj);
@@ -184,7 +192,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				}
 			}
 
-			return v.ToLuaValue();
+			return v.ToLuaValue(script);
 		}
 
 		// The conversion of an object that is not simple: a new userdata comes back in created and the result is null,
@@ -235,7 +243,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 			// unregistered enums go as integers
 			if (obj is Enum)
-				return DynValue.NewNumber(Convert.ToDouble(obj));
+				return CompiledAccess.NewDynValue(IntegerConversions.EnumToNumber(Script.HasIntegers(script), obj));
 
 			if (v != null) return v;
 

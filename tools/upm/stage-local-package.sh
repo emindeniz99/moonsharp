@@ -9,6 +9,7 @@ CORE_SRC_DIR="$REPO_ROOT/src/MoonSharp.Interpreter"
 CORE_OUT_DIR="$REPO_ROOT/.upm-staging/org.moonsharp.moonsharp"
 
 IMPORTER_SRC_DIR="$REPO_ROOT/src/MoonSharp.UnityImporter"
+LUACATS_SRC_DIR="$REPO_ROOT/src/Tools/MoonSharp.LuaCats"
 SAMPLES_SRC_DIR="$REPO_ROOT/src/Unity/Samples"
 
 DEBUG_SRC_DIR="$REPO_ROOT/src/MoonSharp.VsCodeDebugger"
@@ -20,6 +21,7 @@ stage_core_package() {
 
   upm_rsync_filtered "$CORE_SRC_DIR" "$CORE_OUT_DIR/Runtime"
   upm_rsync_filtered "$IMPORTER_SRC_DIR" "$CORE_OUT_DIR/Editor"
+  upm_rsync_filtered "$LUACATS_SRC_DIR" "$CORE_OUT_DIR/Editor/LuaCats"
   upm_rsync_filtered "$SAMPLES_SRC_DIR" "$CORE_OUT_DIR/Samples~"
 
   # The trimming descriptor embedded in the .NET assembly doubles as Unity's link.xml, so
@@ -71,9 +73,10 @@ tarballs by default.
 
 In IL2CPP players, bind your types with generated code: put \`[MoonSharpUserData]\` on them and call
 \`MoonSharp.Generated.GeneratedUserData.RegisterAll()\` once at the start. That is about three times faster than
-\`UserData.RegisterType<T>()\` alone, up to six.
+\`UserData.RegisterType<T>()\` alone, up to five.
 
-Three samples, in Window > Package Manager > MoonSharp > Samples: a first script, game rules in Lua, scripts from players.
+Five samples, in Window > Package Manager > MoonSharp > Samples: a first script, game rules in Lua, scripts from players, new
+scripts for an app that is in the store, a script that waits for C#.
 README
 
   generate_unity_metas_recursive "$CORE_OUT_DIR" "org.moonsharp.moonsharp"

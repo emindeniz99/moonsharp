@@ -18,6 +18,11 @@ namespace MoonSharp.Interpreter
 		IList<DynValue> m_Args;
 		int m_Count;
 		bool m_LastIsTuple = false;
+		Flags m_Flags;
+
+		// One byte for them: another field would make every argument object eight bytes larger. They are only set, for a new object.
+		[System.Flags]
+		enum Flags : byte { None = 0, SkippedSelf = 1, Lua55 = 2, IsValue = 4 }
 
 		/// <summary>
 		/// Initializes a new instance of the <see cref="CallbackArguments" /> class.
@@ -131,9 +136,9 @@ namespace MoonSharp.Interpreter
 			/// The script keeps one (<see cref="Script.FreeValueArguments"/>). The nil after the value keeps one that is
 			/// void or a tuple from counting as no argument or several.
 			/// </summary>
-			internal static StackArguments ForValue()
+			internal static StackArguments ForValue(Script script)
 			{
-				var args = new StackArguments();
+				var args = new StackArguments() { Lua55 = script.Lua55, IsValue = true };
 				args.m_Stack.Items[1] = LuaValue.Nil;
 				args.Reuse(args.m_Stack, 0, 2, false);
 				return args;
@@ -195,13 +200,35 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Whether <see cref="SkipMethodCall"/> took the object before the ':' out of these arguments.
 		/// </summary>
-		internal bool SkippedSelf { get; private set; }
+		internal bool SkippedSelf
+		{
+			get { return (m_Flags & Flags.SkippedSelf) != 0; }
+			private set { if (value) m_Flags |= Flags.SkippedSelf; }
+		}
+
+		/// <summary>
+		/// Whether a Lua 5.5 script gave these arguments: a float with a fraction is then no integer.
+		/// </summary>
+		internal bool Lua55
+		{
+			get { return (m_Flags & Flags.Lua55) != 0; }
+			set { if (value) m_Flags |= Flags.Lua55; }
+		}
+
+		/// <summary>
+		/// Whether argument 0 is the value of a property or field that is written, for messages.
+		/// </summary>
+		internal bool IsValue
+		{
+			get { return (m_Flags & Flags.IsValue) != 0; }
+			set { if (value) m_Flags |= Flags.IsValue; }
+		}
 
 		/// <summary>
 		/// Whether the script wrote <c>obj:f(...)</c>, whatever <see cref="ScriptOptions.ColonOperatorClrCallbackBehaviour"/>
 		/// makes of it.
 		/// </summary>
-		internal bool ColonCall;
+		internal bool ColonCall { get; set; }
 
 		/// <summary>
 		/// The argument number an error message gives: a colon call does not count the object before the colon
@@ -299,16 +326,16 @@ namespace MoonSharp.Interpreter
 		public DataType TypeAt(int index)
 		{
 			// In place where it can: a copy of the value costs more than the read, and generated code reads the type and
-			// the number of each argument.
+			// the number of each argument. An integer of a Lua 5.5 script is a number.
 			if (m_Args == null && index < m_Count)
 			{
 				DataType type = ((StackArguments)this).Slot(index).Type;
 
 				if (type != DataType.Tuple)
-					return type;
+					return (DataType)((int)type & LuaValue.TypeMask);
 			}
 
-			return ValueAt(index).Type;
+			return (DataType)((int)ValueAt(index).Type & LuaValue.TypeMask);
 		}
 
 		/// <summary>
@@ -322,10 +349,87 @@ namespace MoonSharp.Interpreter
 				ref LuaValue v = ref ((StackArguments)this).Slot(index);
 
 				if (v.Type != DataType.Tuple)
-					return v.Number;
+					return v.Type == LuaValue.IntegerType ? v.Integer : v.Number;
 			}
 
-			return ValueAt(index).Number;
+			LuaValue copy = ValueAt(index);
+			return copy.Type == LuaValue.IntegerType ? copy.Integer : copy.Number;
+		}
+
+		/// <summary>
+		/// The integer at <paramref name="index"/>, without creating a <see cref="DynValue"/>; false when that argument is
+		/// not a number of the integer subtype (<see cref="DynValue.IsInteger"/>), which only Lua 5.5 scripts have.
+		/// </summary>
+		public bool TryGetInteger(int index, out long value)
+		{
+			if (m_Args == null && index < m_Count)
+			{
+				ref LuaValue v = ref ((StackArguments)this).Slot(index);
+
+				if (v.Type != DataType.Tuple)
+				{
+					value = v.Integer;
+					return v.Type == LuaValue.IntegerType;
+				}
+			}
+
+			LuaValue copy = ValueAt(index);
+			value = copy.Integer;
+			return copy.Type == LuaValue.IntegerType;
+		}
+
+		/// <summary>
+		/// For the code of the source generator: whether an argument can be an integer. On the stack of a Lua 5.2 script
+		/// there are none.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public bool MayHaveIntegers
+		{
+			[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+			get { return m_Args != null || (m_Flags & Flags.Lua55) != 0; }
+		}
+
+		/// <summary>
+		/// For the code of the source generator: the argument for a parameter of an integral type with this range, when a Lua
+		/// 5.5 script gave a number for it. An integer outside the range and a float with a fraction are script errors that
+		/// name <paramref name="parameter"/>. False, for the general conversion, in a Lua 5.2 script and for anything else.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public bool TryGetIntegral(int index, long min, long max, string parameter, out long value)
+		{
+			if (!TryGetInteger(index, out value))
+			{
+				if (!Lua55 || TypeAt(index) != DataType.Number)
+					return false;
+
+				double d = NumberAt(index);
+
+				if (!LuaInteger.TryFromDouble(d, out value))
+				{
+					// Infinities, NaN and floats beyond 64 bits have no fraction.
+					if (System.Math.Floor(d) != d && !double.IsNaN(d))
+						throw Interop.Converters.IntegerConversions.BadArgument(this, index, parameter, Interop.Converters.IntegerConversions.NO_INTEGER);
+
+					return false;
+				}
+
+				return value >= min && value <= max;
+			}
+
+			if (value < min || value > max)
+				throw Interop.Converters.IntegerConversions.BadArgument(this, index, parameter, Interop.Converters.IntegerConversions.OutOfRange(value, min, max));
+
+			return true;
+		}
+
+		/// <summary>
+		/// For the code of the source generator: the argument at <paramref name="index"/> as a C# type, by the conversion that
+		/// reflection uses.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public object ToObject(int index, System.Type type, string parameter)
+		{
+			return Interop.Converters.ScriptToClrConversions.ArgumentToObject(this, index, type, parameter, null, false);
 		}
 
 		/// <summary>
@@ -423,6 +527,16 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public int AsInt(int argNum, string funcName)
 		{
+			long i;
+
+			if (TryAsInteger(argNum, funcName, out i))
+			{
+				if (i != (int)i)
+					throw ScriptRuntimeException.BadArgument(NumberInMessage(argNum), funcName, Interop.Converters.IntegerConversions.OutOfRange(i, int.MinValue, int.MaxValue));
+
+				return (int)i;
+			}
+
 			DynValue v = AsType(argNum, funcName, DataType.Number, false);
 			double d = v.Number;
 			return Interop.Converters.NumericConversions.TruncateToInt32(d);
@@ -436,9 +550,38 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public long AsLong(int argNum, string funcName)
 		{
+			long i;
+
+			if (TryAsInteger(argNum, funcName, out i))
+				return i;
+
 			DynValue v = AsType(argNum, funcName, DataType.Number, false);
 			double d = v.Number;
 			return Interop.Converters.NumericConversions.TruncateToInt64(d);
+		}
+
+		// AsInt and AsLong as Lua 5.5 reads an integer argument: exact, also from a string, and an error for a number with
+		// a fraction. False for a Lua 5.2 script, whose numbers are cut off as they always were, and for no number.
+		private bool TryAsInteger(int argNum, string funcName, out long integer)
+		{
+			if (TryGetInteger(argNum, out integer))
+				return true;
+
+			if (!Lua55)
+				return false;
+
+			LuaValue v = GetLuaValue(argNum);
+
+			if (v.Type == DataType.String && !LuaInteger.TryParseNumber((string)v.Object, out v))
+				return false;
+
+			if (v.Type != DataType.Number && v.Type != LuaValue.IntegerType)
+				return false;
+
+			if (!Processor.ToInteger(ref v, out integer))
+				throw ScriptRuntimeException.BadArgument(NumberInMessage(argNum), funcName, Interop.Converters.IntegerConversions.NO_INTEGER);
+
+			return true;
 		}
 
 
@@ -461,11 +604,11 @@ namespace MoonSharp.Interpreter
 				if (v.Type != DataType.String && v.Type != DataType.Number)
 					throw new ScriptRuntimeException("'tostring' must return a string to '{0}'", funcName);
 
-				return v.ToPrintString();
+				return CoreLib.LibraryResults.ToPrintString(executionContext, v);
 			}
 			else
 			{
-				return (this[argNum].ToPrintString());
+				return CoreLib.LibraryResults.ToPrintString(executionContext, this[argNum]);
 			}
 		}
 
@@ -486,13 +629,13 @@ namespace MoonSharp.Interpreter
 				for (int i = 0; i < values.Length; i++)
 					values[i] = RawGet(i + skip, false);
 
-				return new CallbackArguments(values, false) { SkippedSelf = this.IsMethodCall };
+				return new CallbackArguments(values, false) { SkippedSelf = this.IsMethodCall, Lua55 = Lua55 };
 			}
 
 			if (this.IsMethodCall)
 			{
 				Slice<DynValue> slice = new Slice<DynValue>(m_Args, 1, m_Args.Count - 1, false);
-				return new CallbackArguments(slice, false) { SkippedSelf = true };
+				return new CallbackArguments(slice, false) { SkippedSelf = true, Lua55 = Lua55 };
 			}
 			else return this;
 		}

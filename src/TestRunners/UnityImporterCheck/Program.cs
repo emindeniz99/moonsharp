@@ -7,6 +7,7 @@ using MoonSharp.Interpreter;
 using MoonSharp.Interpreter.Loaders;
 using MoonSharp.Interpreter.Platforms;
 using MoonSharp.UnityImporter;
+using UnityEditor;
 using UnityEditor.AssetImporters;
 using UnityEditor.Build;
 using UnityEngine;
@@ -33,6 +34,8 @@ namespace MoonSharp.UnityImporterCheck
 #if UNITY_5_3_OR_NEWER
 				Print();
 #endif
+				Definitions(dir);
+				Bytecode(dir);
 				LinkXml(new InterpreterLinkXml(), "org.moonsharp.moonsharp", dir);
 				LinkXml(new DebuggerLinkXml(), "org.moonsharp.debugger.vscode", dir);
 			}
@@ -124,6 +127,291 @@ namespace MoonSharp.UnityImporterCheck
 			// A project that kept a .txt copy next to its .lua file has two assets with one name.
 			Resources.Assets.Insert(1, new TextAsset("return 'copy'") { name = "main" });
 			Equal("scripts after two with one name", "main,util", string.Join(",", new UnityAssetsScriptLoader().GetLoadedScripts().OrderBy(n => n)));
+		}
+
+		static class NoScript { }
+		static class TwoScripts
+		{
+			[MoonSharp.LuaCats.LuaCatsScript] static Script A() { return null; }
+			[MoonSharp.LuaCats.LuaCatsScript] static Script B() { return null; }
+		}
+		const string Scripts = "Assets/Resources/MoonSharp/Scripts/", Dump = "MoonSharp_dump_b64::";
+
+		// MoonSharp > Compile Scripts at Build, in a project folder.
+		static void Bytecode(string dir)
+		{
+			string before = Directory.GetCurrentDirectory(), project = Path.Combine(dir, "game");
+			const string main = "local secret = 'words'\nfunction fail(t)\n\treturn t.a.b\nend\nreturn require 'util'";
+
+			foreach (string folder in new[] { Scripts, "Assets/Editor", "Library", "ProjectSettings" })
+				Directory.CreateDirectory(Path.Combine(project, folder));
+
+			Directory.SetCurrentDirectory(project);
+			Debug.Logged.Clear();
+
+			try
+			{
+				File.WriteAllText(Scripts + "main.lua", main);
+				File.WriteAllText(Scripts + "util.lua", "return 'util 1'");
+				File.WriteAllText("Assets/Editor/draft.lua", "not finished");
+				string[] files = Files();
+				AssetDatabase.Refresh();
+
+				Equal("off: a build has the source", main, Build(() => AssetDatabase.TextOf(Scripts + "main.lua")));
+				Equal("off: nothing is imported again", "3", AssetDatabase.Imports.ToString());
+				Equal("off: menu item", "False", IsOn());
+
+				CompiledScripts.Toggle();
+				Equal("on: menu item", "True", IsOn());
+
+				string dump = Build(() => AssetDatabase.TextOf(Scripts + "main.lua"));
+				Equal("a build has bytecode", Dump, dump.Substring(0, Dump.Length));
+				string bytes = Encoding.UTF8.GetString(Convert.FromBase64String(dump.Substring(Dump.Length)));
+				Equal("no source in it", "False False", bytes.Contains("local secret") + " " + bytes.Contains("return t"));
+				Equal("no folder of the project in it", "False", bytes.Contains("Assets").ToString());
+				Equal("DoFile and require in a build", "util 1", Build(() => Game().DoFile("main.lua").String));
+				Equal("a line in an error", "main.lua:(3,1-13): attempt to index a nil value (field 'a')", Build(Fail));
+
+				Equal("play mode after a build has the source", main, AssetDatabase.TextOf(Scripts + "main.lua"));
+				Equal("play mode after a build", "util 1", Game().DoFile("main.lua").String);
+				Equal("no new file in the project", string.Join("\n", files), string.Join("\n", Files().Where(f => f != "ProjectSettings/MoonSharpBytecode.txt")));
+
+				// Changed, renamed and deleted scripts between two builds.
+				File.WriteAllText(Scripts + "util.lua", "return 'util 2'");
+				Equal("a changed script", "util 2", Build(() => Game().DoFile("main.lua").String));
+				File.Move(Scripts + "util.lua", Scripts + "other.lua");
+				Equal("a renamed script", "main,other", Build(() => string.Join(",", new UnityAssetsScriptLoader().GetLoadedScripts())));
+				File.Delete(Scripts + "other.lua");
+				Equal("a deleted script", "main", Build(() => string.Join(",", new UnityAssetsScriptLoader().GetLoadedScripts())));
+
+				// An error stops the build, names each file and leaves the source.
+				File.WriteAllText(Scripts + "a.lua", "x =\n\n= 1");
+				File.WriteAllText("Assets/b.lua", "return 1 2");
+				Equal("scripts with errors", "Assets/Resources/MoonSharp/Scripts/a.lua:(3,0-1): unexpected symbol near '='\nAssets/b.lua:(1,9-10): <eof> expected near '2'", Build(() => "built"));
+				Equal("after a build that stopped", main, AssetDatabase.TextOf(Scripts + "main.lua"));
+				File.Delete(Scripts + "a.lua");
+				File.Delete("Assets/b.lua");
+
+				Settings("lineNumbers = false");
+				Equal("without line numbers", "main.lua:(0,0): attempt to index a nil value (field 'a')", Build(Fail));
+				// Two builds in one method of a build script: no frame between them.
+				new CompiledScripts().OnPreprocessBuild(null);
+				string without = AssetDatabase.TextOf(Scripts + "main.lua");
+				Settings("lineNumbers = true");
+				Equal("other settings in the next build", "True", Build(() => (AssetDatabase.TextOf(Scripts + "main.lua").Length > without.Length).ToString()));
+				// What the game sets at its start, which the editor runs too (docs/game-start.md).
+				File.WriteAllText(Scripts + "luau.lua", "local n = 1 n += 2 return tostring(n)");
+				Equal("Luau that nobody turned on", Scripts + "luau.lua:(1,14-15): unexpected symbol near '+'", Build(() => "built"));
+				Script.DefaultOptions.LuauFeatures = LuauFeatures.CompoundAssignment;
+				Equal("Luau", "3", Build(() => Game().DoFile("luau.lua").String));
+
+				// A process that imports has options of its own: those of the build count.
+				Equal("options of the build", "3", Build(() =>
+				{
+					Script.DefaultOptions.LuauFeatures = LuauFeatures.None;
+					File.WriteAllText(Scripts + "luau.lua", "local n = 1 n += 2 return tostring(n) ");
+					AssetDatabase.Refresh();
+					return Game().DoFile("luau.lua").String;
+				}));
+				File.Delete(Scripts + "luau.lua");
+
+				// The version of Lua: that of the game, also for a process that imports, and a clear error when a script has another.
+				File.WriteAllText(Scripts + "version.lua", "return tostring(7 // 2)");
+				Equal("Lua 5.5", "3", Build(() => Game().DoFile("version.lua").String));
+				Equal("a script of Lua 5.2 in a build for 5.5", "bad binary format (the chunk was compiled for Lua 5.5 and this script runs Lua 5.2)", Build(() =>
+				{
+					var script = new Script(LuaVersion.Lua52);
+					script.Options.ScriptLoader = new UnityAssetsScriptLoader();
+					try { return script.DoFile("version.lua").String; }
+					catch (SyntaxErrorException ex) { return ex.Message; }
+				}));
+				File.WriteAllText(Scripts + "version.lua", "return tostring(10 / 2)");
+				Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
+				Equal("Lua 5.2", "5", Build(() =>
+				{
+					Script.DefaultOptions.LanguageVersion = LuaVersion.Lua55;
+					File.AppendAllText(Scripts + "version.lua", " ");
+					AssetDatabase.Refresh();
+					var script = new Script(LuaVersion.Lua52);
+					script.Options.ScriptLoader = new UnityAssetsScriptLoader();
+					return script.DoFile("version.lua").String;
+				}));
+				File.Delete(Scripts + "version.lua");
+				File.WriteAllText(Scripts + "lines.lua", "local s = 'a' ..\n{}");
+				string location = Build(() => Error("lines.lua"));
+				Script.DefaultOptions.UseLuaErrorLocations = true;
+				Equal("the option for Lua's error positions", "lines.lua:1: attempt to concatenate a table value", Build(() => Error("lines.lua")));
+				Script.DefaultOptions.UseLuaErrorLocations = false;
+				Equal("without it", "lines.lua:(1,0-2,2): attempt to concatenate a table value", location);
+				File.Delete(Scripts + "lines.lua");
+
+				// Asset bundles: no build of a player.
+				string bundle = null;
+				CompiledScripts.ForBuild(() => bundle = AssetDatabase.TextOf(Scripts + "main.lua"));
+				Equal("ForBuild", Dump, bundle.Substring(0, Dump.Length));
+				Equal("after ForBuild", main, AssetDatabase.TextOf(Scripts + "main.lua"));
+				try { CompiledScripts.ForBuild(() => throw new IOException()); } catch (IOException) { }
+				Equal("after ForBuild that failed", main, AssetDatabase.TextOf(Scripts + "main.lua"));
+
+				// The editor ended before the frame after the build.
+				new CompiledScripts().OnPreprocessBuild(null);
+				EditorApplication.delayCall = null;
+				Equal("the editor ends in a build", Dump, AssetDatabase.TextOf(Scripts + "main.lua").Substring(0, Dump.Length));
+				var start = typeof(CompiledScripts).GetMethod("EditorStarts", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+				BuildPipeline.isBuildingPlayer = true;
+				start.Invoke(null, null);
+				Equal("code loaded again in a build", "True", (EditorApplication.delayCall == null).ToString());
+				BuildPipeline.isBuildingPlayer = false;
+
+				CompiledScripts.Toggle();
+				new CompiledScripts().OnPreprocessBuild(null);
+				Equal("turned off after that, and built at once", main, AssetDatabase.TextOf(Scripts + "main.lua"));
+				CompiledScripts.Toggle();
+				new CompiledScripts().OnPreprocessBuild(null);
+				EditorApplication.delayCall = null;
+				start.Invoke(null, null);
+				EditorApplication.Frame();
+				Equal("the next start of the editor", main, AssetDatabase.TextOf(Scripts + "main.lua"));
+				Equal("console", "", string.Join("\n", Debug.Logged));
+
+				AssetDatabase.LuaFilesHaveAnImporter = false;
+				Build(() => "");
+				Equal("no .lua file", "warning: MoonSharp/Compile Scripts at Build is on, but", string.Join("\n", Debug.Logged).Substring(0, 54));
+			}
+			finally
+			{
+				AssetDatabase.LuaFilesHaveAnImporter = true;
+				Debug.Logged.Clear();
+				Directory.SetCurrentDirectory(before);
+			}
+		}
+
+		static string[] Files()
+		{
+			return Directory.GetFiles(".", "*", SearchOption.AllDirectories).Select(f => f.Substring(2).Replace('\\', '/')).OrderBy(f => f, StringComparer.Ordinal).ToArray();
+		}
+
+		static void Settings(string text)
+		{
+			File.WriteAllText("ProjectSettings/MoonSharpBytecode.txt", text + "\n");
+		}
+
+		static string IsOn()
+		{
+			typeof(CompiledScripts).GetMethod("ShowState", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Invoke(null, null);
+			return Menu.Checked.Contains("MoonSharp/Compile Scripts at Build").ToString();
+		}
+
+		static Script Game()
+		{
+			var script = new Script();
+			script.Options.ScriptLoader = new UnityAssetsScriptLoader();
+			return script;
+		}
+
+		static string Fail()
+		{
+			// The module util is not there in every project of these checks.
+			Script script = Game();
+			script.Globals["require"] = (Func<string, string>)(name => name);
+			script.DoFile("main.lua");
+			try { return script.Call(script.Globals["fail"], new Table(script)).ToString(); }
+			catch (ScriptRuntimeException ex) { return ex.DecoratedMessage; }
+		}
+
+		static string Error(string file)
+		{
+			try { return Game().DoFile(file).ToString(); }
+			catch (ScriptRuntimeException ex) { return ex.DecoratedMessage; }
+		}
+
+		// One build of a player: what the player does, or the error that stopped the build. Then the next frame.
+		static string Build(Func<string> player)
+		{
+			try
+			{
+				new CompiledScripts().OnPreprocessBuild(null);
+				return player();
+			}
+			catch (BuildFailedException ex)
+			{
+				return ex.InnerException == null ? ex.Message : ex.InnerException.GetType().Name + ": " + ex.InnerException.Message;
+			}
+			finally
+			{
+				EditorApplication.Frame();
+			}
+		}
+
+		class WrongScript { [MoonSharp.LuaCats.LuaCatsScript] Script Create() { return null; } }
+		static class FailingScript { [MoonSharp.LuaCats.LuaCatsScript] static Script Create() { throw new Exception("no scene"); } }
+		static class GameScript
+		{
+			[MoonSharp.LuaCats.LuaCatsScript]
+			static Script Create()
+			{
+				var script = new Script(CoreModules.Preset_SoftSandbox);
+				script.Globals["heal"] = (Func<string, int, bool>)((who, amount) => true);
+				return script;
+			}
+		}
+
+		// The menu item that writes the LuaCATS definitions, in a project folder.
+		static void Definitions(string dir)
+		{
+			var item = (UnityEditor.MenuItem)Attribute.GetCustomAttribute(typeof(MoonSharp.LuaCats.UnityMenu).GetMethod("Generate"), typeof(UnityEditor.MenuItem));
+			Equal("menu item", "MoonSharp/Generate LuaCATS Definitions", item.menuItem);
+
+			string before = Directory.GetCurrentDirectory(), project = Path.Combine(dir, "project");
+			Directory.CreateDirectory(project);
+			Directory.SetCurrentDirectory(project);
+
+			try
+			{
+				Equal("no script", "Which script? Put [LuaCatsScript]", Generate(typeof(NoScript)).Substring(0, 33));
+				Equal("two scripts", true.ToString(), Generate(typeof(TwoScripts)).Contains("there are 2: ").ToString());
+				Equal("a method of an object", true.ToString(), Generate(typeof(WrongScript)).EndsWith("must be static, without parameters, and return a Script").ToString());
+				Equal("a script that fails", true.ToString(), Generate(typeof(FailingScript)).EndsWith("FailingScript.Create failed: no scene").ToString());
+				Equal("files after errors", "", string.Join(",", Directory.GetFileSystemEntries(project)));
+
+				Equal("definitions", "Wrote 2 files to " + Path.GetFullPath("LuaTypes"), Generate(typeof(GameScript)));
+				Equal("a global function", true.ToString(), File.ReadAllText("LuaTypes/_globals.lua").Replace("integer", "number") // integer in Lua 5.5
+					.Contains("---@param who string\n---@param amount number\n---@return boolean\nfunction heal(who, amount) end").ToString());
+				Equal("settings", true.ToString(), File.ReadAllText(".luarc.json").Contains("\"LuaTypes\"").ToString());
+
+				File.WriteAllText("LuaTypes/mine.lua", "---@meta\n");
+				Equal("a second time", "Wrote 2 files to " + Path.GetFullPath("LuaTypes"), Generate(typeof(GameScript)));
+				Equal("a file of the user stays", true.ToString(), File.Exists("LuaTypes/mine.lua").ToString());
+
+				File.WriteAllText(".luarc.json", "{}");
+				Equal("settings of the user", "warning: .luarc.json is not changed", Generate(typeof(GameScript)).Substring(0, 35));
+				Equal("settings of the user stay", "{}", File.ReadAllText(".luarc.json"));
+			}
+			finally
+			{
+				Directory.SetCurrentDirectory(before);
+			}
+		}
+
+		// What the console shows, or the message of the exception.
+		static string Generate(Type project)
+		{
+			UnityEditor.TypeCache.Project = project;
+			Debug.Logged.Clear();
+
+			try
+			{
+				MoonSharp.LuaCats.UnityMenu.Generate();
+				return string.Join("\n", Debug.Logged);
+			}
+			catch (InvalidOperationException ex)
+			{
+				return ex.Message;
+			}
+			finally
+			{
+				Debug.Logged.Clear();
+			}
 		}
 
 		// Unity passes this path to its linker, which keeps the standard library because of it. Null is skipped.

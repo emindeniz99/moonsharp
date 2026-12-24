@@ -26,6 +26,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(5, res.Number);
 		}
 
+		[Lua52]
 		[Test]
 		public void LambdaFunctions()
 		{
@@ -42,6 +43,7 @@ return g(|x,y|f(x,y,1), 2)
 
 
 
+		[Lua52]
 		[Test]
 		public void ClosureOnParamLambda()
 		{
@@ -373,15 +375,15 @@ return g(|x,y|f(x,y,1), 2)
 				end
 				return table.concat(names, ' '), f");
 
-			// _ENV comes first: the function body loads it before anything else.
-			Assert.AreEqual("_ENV=table c=true a=1 b=two", res.Tuple[0].String);
+			// A function that uses no global has _ENV after the variables it uses. Lua does not have it there.
+			Assert.AreEqual("c=true a=1 b=two _ENV=table", res.Tuple[0].String);
 
 			Closure f = res.Tuple[1].Function;
 			Assert.AreEqual(4, f.GetUpvaluesCount());
-			Assert.AreEqual(WellKnownSymbols.ENV, f.GetUpvalueName(0));
-			Assert.AreEqual("c", f.GetUpvalueName(1));
-			Assert.AreEqual("a", f.GetUpvalueName(2));
-			Assert.AreEqual("b", f.GetUpvalueName(3));
+			Assert.AreEqual("c", f.GetUpvalueName(0));
+			Assert.AreEqual("a", f.GetUpvalueName(1));
+			Assert.AreEqual("b", f.GetUpvalueName(2));
+			Assert.AreEqual(WellKnownSymbols.ENV, f.GetUpvalueName(3));
 			Assert.AreEqual(Closure.UpvaluesType.Closure, f.GetUpvaluesType());
 		}
 
@@ -436,6 +438,77 @@ return g(|x,y|f(x,y,1), 2)
 					}
 				}
 			}
+		}
+
+		// Of Lua 5.2.4 and 5.5.1, but for the _ENV at the end of a function that uses no global.
+		[EveryLuaVersion]
+		[Test]
+		public void ClosureUpvaluesAreInTheOrderOfLua()
+		{
+			DynValue r = new Script(CoreModules.Preset_Complete).DoString(@"
+				local out = {}
+				local function show(f)
+					local names = {}
+					for i = 1, 9 do local n = debug.getupvalue(f, i) if not n then break end names[i] = n end
+					out[#out + 1] = table.concat(names, ' ')
+				end
+				local a, b, c = 1, 2, 3
+				show(function() print(a) end)
+				show(function() return a, print, b end)
+				show(function() x = a end)
+				show(function() local function g() return b, print end return a end)
+				show(function() local function g() return 1 end return a, print end)
+				show(function() return function() return function() return c end, a end, print, b end)
+				show(function() return a, b end)
+				show(function() end)
+				show(function() local function g() return b end return a end)
+				show(function(_ENV) return x, a end)
+				return table.concat(out, ',')");
+			Assert.AreEqual("_ENV a,a _ENV b,_ENV a,b _ENV a,a _ENV,c a _ENV b,a b _ENV,_ENV,b a _ENV,a _ENV", r.String);
+		}
+
+		// dynamic.eval finds the environment of its caller as an upvalue, also in a function that uses no global. The
+		// script's own globals would let a sandboxed chunk out.
+		[EveryLuaVersion]
+		[Test]
+		public void ClosureWithoutGlobalsKeepsItsEnvironment()
+		{
+			DynValue r = new Script(CoreModules.Preset_Complete).DoString(@"
+				tag = 'real'
+				local d = dynamic.eval
+				local f = load([[
+					local d = d
+					local function f() return d('tag') end
+					local function g() return (function() return d('tag') end)() end
+					return f(), g(), (function() local a = 1 return (function() return d('tag'), a end)() end)()]], 'x', 't', { tag = 'sandbox', d = d })
+				local x, y, z = f()
+				local inner = (function() local _ENV = { tag = 'inner' } return (function() return d('tag') end)() end)()
+				local param = (function(_ENV) return (function() return (function() return d('tag') end)() end)() end)({ tag = 'param' })
+				return table.concat({ x, y, z, inner, param, (function() return d('tag') end)() }, ' ')");
+			Assert.AreEqual("sandbox sandbox sandbox inner param real", r.String);
+		}
+
+		// setupvalue(g, 1, v) replaced the environment of g, and upvaluejoin changed its second function.
+		[EveryLuaVersion]
+		[Test]
+		public void ClosureUpvaluesChangeAsInLua()
+		{
+			DynValue r = new Script(CoreModules.Preset_Complete).DoString(@"
+				local a, p, q = 1, 10, 20
+				local function g() return a end
+				local function fp() return p end
+				local function fq() return q end
+				local name = debug.setupvalue(g, 1, 'new')
+				debug.upvaluejoin(fp, 1, fq, 1)
+				q = 30
+				local results = { name, g(), a, fp(), fq(), p, tostring(debug.upvalueid(fp, 1) == debug.upvalueid(fq, 1)) }
+				for _, call in ipairs { { debug.setupvalue, g, 1 }, { debug.setupvalue, g, 9 }, { debug.upvaluejoin, fp, 9, fq, 1 }, { debug.upvaluejoin, fp, 1, print, 1 } } do
+					results[#results + 1] = select(2, pcall(table.unpack(call)))
+				end
+				results[#results + 1] = select('#', debug.setupvalue(g, 9, 1)) + select('#', debug.getupvalue(print, 1))
+				return table.concat(results, '|')");
+			Assert.AreEqual("a|new|new|30|30|10|true|bad argument #3 to 'setupvalue' (value expected)|bad argument #3 to 'setupvalue' (value expected)|"
+				+ "bad argument #2 to 'upvaluejoin' (invalid upvalue index)|bad argument #4 to 'upvaluejoin' (invalid upvalue index)|0", r.String);
 		}
 	}
 }

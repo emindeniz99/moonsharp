@@ -14,9 +14,11 @@ namespace MoonSharp.LuaCats
 	public sealed class LuaCatsResult
 	{
 		readonly IList<string> m_DisabledBuiltins;
+		readonly bool m_Lua55;
 
-		internal LuaCatsResult(IDictionary<string, string> files, IList<string> warnings, IList<string> disabledBuiltins)
+		internal LuaCatsResult(IDictionary<string, string> files, IList<string> warnings, IList<string> disabledBuiltins, bool lua55)
 		{
+			m_Lua55 = lua55;
 			Files = new ReadOnlyDictionary<string, string>(files);
 			Warnings = new ReadOnlyCollection<string>(warnings);
 			m_DisabledBuiltins = disabledBuiltins;
@@ -34,15 +36,19 @@ namespace MoonSharp.LuaCats
 		public IList<string> Warnings { get; private set; }
 
 		/// <summary>
-		/// A <c>.luarc.json</c> for the workspace: Lua 5.2, the definitions folder as a library, and lua-language-server's
-		/// own standard library turned off for the modules the script does not have (and for the ones these files
-		/// declare themselves).
+		/// A <c>.luarc.json</c> for the workspace: the script's version of Lua, the definitions folder as a library, and
+		/// lua-language-server's own standard library turned off for the modules the script does not have (and for the ones
+		/// these files declare themselves). For Lua 5.5, where 2.5 is an error for a C# <c>int</c>, a number that may have a
+		/// fraction is reported where an integer is expected.
 		/// </summary>
 		/// <param name="libraryPath">The definitions folder, relative to the <c>.luarc.json</c> (use '/').</param>
 		public string CreateLuarc(string libraryPath)
 		{
 			var sb = new StringBuilder();
-			sb.Append("{\n  \"runtime.version\": \"Lua 5.2\",\n  \"runtime.builtin\": {\n");
+			sb.Append("{\n  \"runtime.version\": \"Lua ").Append(m_Lua55 ? "5.5" : "5.2").Append("\",\n");
+			if (m_Lua55)
+				sb.Append("  \"type.castNumberToInteger\": false,\n");
+			sb.Append("  \"runtime.builtin\": {\n");
 			sb.Append(string.Join(",\n", m_DisabledBuiltins.Select(b => "    \"" + b + "\": \"disable\"").ToArray()));
 			sb.Append("\n  },\n  \"workspace.library\": [\n    \"");
 			sb.Append(libraryPath.Replace("\\", "\\\\").Replace("\"", "\\\""));

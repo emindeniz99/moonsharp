@@ -1,7 +1,7 @@
 {
   "suite": "int64",
   "description": "Exact 64-bit integers (docs/int64.md): the int64 and uint64 modules, enabled per context, and json.parse's int64 and string modes.",
-  "context": {"int64": true},
+  "context": {"lua": "5.2", "int64": true},
   "cases": [
     {"name": "limits print exactly", "op": "run", "chunk": "int64.lua", "source": "return { tostring(int64.max), tostring(int64.min), tostring(uint64.max), tostring(int64(0)) }", "expect": ["9223372036854775807", "-9223372036854775808", "18446744073709551615", "0"]},
     {"name": "constructors from strings and numbers", "op": "run", "chunk": "int64.lua", "source": "return { tostring(int64('9223372036854775807')), tostring(int64(' -42 ')), tostring(uint64('18446744073709551615')), tostring(int64(2^53 - 1)), tostring(int64(-2^53 + 1)) }", "expect": ["9223372036854775807", "-42", "18446744073709551615", "9007199254740991", "-9007199254740991"]},

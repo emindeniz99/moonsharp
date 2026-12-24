@@ -1,0 +1,48 @@
+using MoonSharp.Interpreter.CoreLib;
+
+namespace MoonSharp.Interpreter.Execution.VM
+{
+	// Two declarations of Lua 5.5 that need the VM: the table of a named vararg parameter ('function f(...t)')
+	// and the check of 'global name = value'.
+	sealed partial class Processor
+	{
+		private void ExecDeclaration55(ref CodeInstruction i)
+		{
+			if (i.OpCode == OpCode.GlobalDef)
+			{
+				if (m_ValueStack.Pop().ToScalar().Type != DataType.Nil)
+					throw new ScriptRuntimeException("global '{0}' already defined", m_RunningChunk.NameOf(ref i));
+			}
+			else if (i.NumVal != 0)
+			{
+				// The extra arguments as a table with their count in n (ltm.c, createvarargtab).
+				LuaValue extra = m_ValueStack.Pop();
+				int start = ValueStack.VarArgsStart(extra.Number);
+				int count = ValueStack.VarArgsCount(extra.Number);
+				Table table = new Table(m_Script);
+
+				for (int k = 0; k < count; k++)
+					table.Set(k + 1, m_ValueStack.Items[start + k].ToDynValue());
+
+				table.Set("n", DynValue.NewInteger(count));
+				m_ValueStack.Push(DynValue.NewTable(table));
+			}
+			else
+			{
+				// '...': what the table holds now (ltm.c, getnumargs).
+				Table table = m_ValueStack.Pop().ToDynValue().Table;
+				DynValue n = table.RawGet("n");
+
+				if (n == null || !n.IsInteger || n.Integer < 0 || n.Integer > TableModule.MaxUnpackResults)
+					throw new ScriptRuntimeException("vararg table has no proper 'n'");
+
+				DynValue[] values = new DynValue[(int)n.Integer];
+
+				for (int k = 0; k < values.Length; k++)
+					values[k] = table.RawGet(k + 1) ?? DynValue.Nil;
+
+				m_ValueStack.Push(DynValue.NewTuple(values));
+			}
+		}
+	}
+}

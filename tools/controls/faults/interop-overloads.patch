@@ -1,10 +1,10 @@
 Fault: the overload cache ignores the type of an object, so a call can run the overload of the call before
 Test: unit InteropCorrectnessTests.Interop_OverloadCache_SevenUserDataSignaturesPickTheRightOverload
 
-diff --git a/src/MoonSharp.Interpreter/Interop/StandardDescriptors/ReflectionMemberDescriptors/OverloadedMethodMemberDescriptor.cs b/src/MoonSharp.Interpreter/Interop/StandardDescriptors/ReflectionMemberDescriptors/OverloadedMethodMemberDescriptor.cs
+diff --git a/src/MoonSharp.Interpreter/Interop/StandardDescriptors/ReflectionMemberDescriptors/OverloadedMethodMemberDescriptor.cs bsrc/MoonSharp.Interpreter/Interop/StandardDescriptors/ReflectionMemberDescriptors/OverloadedMethodMemberDescriptor.cs
 --- a/src/MoonSharp.Interpreter/Interop/StandardDescriptors/ReflectionMemberDescriptors/OverloadedMethodMemberDescriptor.cs
 +++ b/src/MoonSharp.Interpreter/Interop/StandardDescriptors/ReflectionMemberDescriptors/OverloadedMethodMemberDescriptor.cs
-@@ -459,8 +459,7 @@ namespace MoonSharp.Interpreter.Interop
+@@ -570,8 +570,7 @@ namespace MoonSharp.Interpreter.Interop
  				}
  				else if (arg.Type == DataType.UserData)
  				{
@@ -12,5 +12,5 @@ diff --git a/src/MoonSharp.Interpreter/Interop/StandardDescriptors/ReflectionMem
 -						return false;
 +					
  				}
- 			}
- 
+ 				else if (arg.Type == LuaValue.IntegerType)
+ 				{

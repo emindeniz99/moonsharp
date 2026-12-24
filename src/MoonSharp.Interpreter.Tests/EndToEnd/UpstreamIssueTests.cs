@@ -84,6 +84,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// property or field with "new" (common in database and UI libraries) could not be
 		// registered at all: "Multiple members named Connection are being added".
 		// Scripts see the member C# code sees through the derived type.
+		[Lua52]
 		[Test]
 		public void Issue286_MembersHiddenWithNewUseTheDerivedMember()
 		{

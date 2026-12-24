@@ -73,6 +73,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Lua52]
 		[Test]
 		public void FirstUse_OverridesOfOtherDescriptorsAreCalled()
 		{

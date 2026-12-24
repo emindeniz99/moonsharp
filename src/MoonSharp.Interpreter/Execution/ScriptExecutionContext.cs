@@ -92,6 +92,23 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// As <see cref="Return(double)"/>, for an integer: a Lua 5.5 script gets an integer, a Lua 5.2 script a number
+		/// (<see cref="DynValue.NewNumber(long)"/>).
+		/// </summary>
+		public DynValue Return(long number)
+		{
+			if (!IsLent)
+				return DynValue.NewNumber(number);
+
+			if (m_Processor.Lua55)
+				m_Processor.CallResult.SetInteger(number);
+			else
+				m_Processor.CallResult.SetNumber(number);
+
+			return ResultInContext;
+		}
+
+		/// <summary>
 		/// As <see cref="Return(double)"/>, for a string; null is nil.
 		/// </summary>
 		public DynValue Return(string str)
@@ -123,7 +140,7 @@ namespace MoonSharp.Interpreter
 		/// the code that the source generator writes.
 		/// </summary>
 		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-		public DynValue Return(System.Type enumType, long value)
+		public DynValue ReturnEnum(System.Type enumType, long value)
 		{
 			var descriptor = Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(enumType) == null
 				? UserData.GetDescriptorForType(enumType, true) as Interop.StandardEnumUserDataDescriptor
@@ -400,6 +417,41 @@ namespace MoonSharp.Interpreter
 			return m_Processor.GetScript();
 		}
 
+		/// <summary>Whether the script runs Lua 5.5.</summary>
+		internal bool Lua55
+		{
+			get { return m_Processor.Lua55; }
+		}
+
+		/// <summary>
+		/// What a callback returns to let the script wait for <paramref name="awaitable"/>: the result when the work
+		/// is done already, and otherwise a request that suspends the coroutine until it is. The result of the work is
+		/// then the result of the call, and its exception a script error of the call. Where the script cannot be
+		/// suspended (C# code is on the stack below, or the host did not call it with <c>CallAsync</c> or in a
+		/// coroutine), the script gets an error; nothing ever waits by blocking.
+		/// </summary>
+		public DynValue Await(ScriptAwaitable awaitable)
+		{
+			return ScriptAwaitable.Return(GetScript(), awaitable);
+		}
+
+		/// <summary>
+		/// <see cref="Await(ScriptAwaitable)"/> for a task without a result.
+		/// </summary>
+		public DynValue Await(System.Threading.Tasks.Task task)
+		{
+			// done, as most are in some games: no object for the wait
+			return task.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? DynValue.Void : Await(ScriptAwaitable.FromTask(task));
+		}
+
+		/// <summary>
+		/// <see cref="Await(ScriptAwaitable)"/> for a task with a result.
+		/// </summary>
+		public DynValue Await<T>(System.Threading.Tasks.Task<T> task)
+		{
+			return task.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? Return((object)task.Result) : Await(ScriptAwaitable.FromTask(task));
+		}
+
 		/// <summary>
 		/// A request to yield the values of <paramref name="args"/> from the running coroutine (reused for every
 		/// yield, and the values copied into a buffer the coroutine keeps).
@@ -506,7 +558,7 @@ namespace MoonSharp.Interpreter
 					DynValue ret = InvokeFromClr(func.Callback, args);
 
 					if (ret.Type == DataType.YieldRequest)
-						throw ScriptRuntimeException.CannotYield().WithoutLuaPosition();
+						throw (ret.YieldRequest.Awaited != null ? ScriptRuntimeException.CannotWait(false) : ScriptRuntimeException.CannotYield()).WithoutLuaPosition();
 
 					if (ret.Type != DataType.TailCallRequest)
 						return ret;

@@ -12,8 +12,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// its code, so <see cref="SourceCode.Code"/> shows whether the collector has freed a chunk.
 	/// </summary>
 	[TestFixture]
+	[EveryLuaVersion]
 	public class ChunkCodeTests
 	{
+		static bool Lua55 { get { return Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55; } }
+
 		static SourceCode Named(Script s, string name)
 		{
 			return Enumerable.Range(0, s.SourceCodeCount).Select(s.GetSourceCode).Last(c => c.Name == name);
@@ -151,7 +154,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("1 2 3", s.DoString(@"
 				local co = coroutine.wrap(load([[ for i = 1, 3 do collect() coroutine.yield(i) end ]]))
 				local a = co() collect() local b = co() collect() return a .. ' ' .. b .. ' ' .. co()").String);
-			Assert.AreEqual("gone:1: attempt to index local 't' (a nil value)", Position(s.DoString("return select(2, pcall(load([[ collect() local t collect() return t.x ]], 'gone')))").String));
+			Assert.AreEqual(Lua55 ? "gone:1: attempt to index a nil value (local 't')" : "gone:1: attempt to index local 't' (a nil value)", Position(s.DoString("return select(2, pcall(load([[ collect() local t collect() return t.x ]], 'gone')))").String));
 		}
 
 		static string Position(string message)
@@ -207,15 +210,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		// Nothing measures a Script without a limit.
+		// Nothing measures a Script without a limit. Its names are looked through when they are twice what they were for the
+		// chunks that the collector had left the last time, so the collector has to come by.
 		[Test]
 		public void Chunk_LeavesNoNamesInAScriptWithoutALimit()
 		{
 			foreach (string load in s_LongParts)
 			{
 				Script s = new Script(CoreModules.Preset_Complete);
+				s.Globals["collect"] = (Action)GC.Collect;
 				long before = GC.GetTotalMemory(true);
-				OnAnotherThread(() => s.DoString("for i = 1, 300 do local f = " + load + " end"));
+				OnAnotherThread(() => s.DoString("for i = 1, 300 do local f = " + load + " if i % 20 == 0 then collect() end end"));
 				OnAnotherThread(() => s.DoString("return 1"));
 				Assert.Less(GC.GetTotalMemory(true) - before, 20000000, load);
 				GC.KeepAlive(s);
@@ -298,8 +303,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				new[] { "local t = setmetatable({}, { __index = three, __add = all, __call = all }) return select('#', t(1, 2)), rawlen(t.x)", "3 0" },
 				new[] { "local t = setmetatable({}, { __eq = all, __lt = none, __concat = function(...) return three(1) end }) return t .. 1, t < t", "1 false" },
 				new[] { "table.sort({ 3, 1, 2 }, all) return ('abc'):gsub('.', three and function(c) return (all(c .. c)) end)", "aabbcc 3" },
-				new[] { "return select(2, pcall(fails, {}))", "attempt to index field 'field' (a nil value)" },
-				new[] { "local ok, e = pcall(function() local q = {} three(q) end) return e", "attempt to perform arithmetic on local 'a' (a table value)" },
+				new[] { "return select(2, pcall(fails, {}))", Lua55 ? "attempt to index a nil value (field 'field')" : "attempt to index field 'field' (a nil value)" },
+				new[] { "local ok, e = pcall(function() local q = {} three(q) end) return e", Lua55 ? "attempt to perform arithmetic on a table value (local 'a')" : "attempt to perform arithmetic on local 'a' (a table value)" },
 				new[] { "return debug.getinfo(three, 'S').what, debug.getinfo(three, 'u').nparams", "Lua 1" },
 				new[] { "return load(string.dump(three))(1)", "1 2 3" },
 			})
@@ -481,6 +486,102 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 
 			Assert.AreEqual("stack traceback:", s.DoString("local co = coroutine.create(tostring) coroutine.resume(co, 1) return debug.traceback(co)").String);
+		}
+
+		// Lua 5.5: before and after coroutine.close, as Lua 5.5.1 shows them. The frames are those of the first error, also
+		// when a __close has one of its own.
+		[Test]
+		public void Chunk_AClosedCoroutineHasNoTraceback()
+		{
+			const string helpers = "local quiet = setmetatable({}, { __close = function() pcall(error) end })\n"
+				+ "local bad = setmetatable({}, { __close = function() error('late') end })\n";
+
+			foreach (string[] test in new[]
+			{
+				new[] { "local x <close> = quiet coroutine.yield()", "c:3: in function <c:3>", "true nil" },
+				new[] { "local x <close> = bad coroutine.yield()", "c:3: in function <c:3>", "false c:2: late" },
+				new[] { "local x <close> = quiet error('e')", "[C]: in function 'error'|c:3: in function <c:3>", "false c:3: e" },
+				new[] { "local x <close> = bad error('e')", "[C]: in function 'error'|c:3: in function <c:3>", "false c:2: late" },
+				new[] { "local x <close> = bad local y <close> = quiet table.sort({ 1, 2 }, function() error('e') end)", "[C]: in function 'error'|c:3: in function <c:3>|[C]: in function 'sort'|c:3: in function <c:3>", "false c:2: late" },
+				new[] { "local x <close> = quiet pcall(error) return 1", "", "true nil" },
+			})
+			{
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				s.Options.UseLuaErrorLocations = true;
+				DynValue r = s.DoString(helpers + "local co = coroutine.create(function() " + test[0] + " end) coroutine.resume(co) local before = debug.traceback(co)\n"
+					+ "local ok, e = coroutine.close(co) return before, tostring(ok) .. ' ' .. tostring(e), debug.traceback(co)", null, "c");
+				Assert.AreEqual("stack traceback:" + (test[1] == "" ? "" : "\n\t" + test[1].Replace("|", "\n\t")), r.Tuple[0].String, test[0]);
+				Assert.AreEqual(test[2], r.Tuple[1].String, test[0]);
+				Assert.AreEqual("stack traceback:", r.Tuple[2].String, test[0]);
+			}
+		}
+
+		// A __close runs with its own code, and what it returns to goes on in its own.
+		[Test]
+		public void Chunk_ACloseHandlerOfAnotherChunk()
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.DoString("log = '' function closer(name) local c = assert(load([[ local name = ... local pad = { 1, 2, x = 'three' } collectgarbage() log = log .. name .. #pad .. pad.x .. ' ' if name == 'bad' then error('bad') end ]]))"
+				+ " return setmetatable({}, { __close = function() c(name) c = nil end }) end");
+
+			foreach (string[] test in new[]
+			{
+				new[] { "do local x <close> = closer('a') end return 'end' .. 1000", "end1000", "a2three " },
+				new[] { "return (function() local x <close> = closer('a') local y <close> = closer('b') return 'r' .. 2000 end)()", "r2000", "b2three a2three " },
+				new[] { "for i in function(_, i) if not i then return 'v' end end, nil, nil, closer('a') do log = log .. i end return 'for' .. 3000", "for3000", "va2three " },
+				new[] { "return tostring(pcall(function() local x <close> = closer('a') error('e') end)) .. 4000", "false4000", "a2three " },
+				new[] { "local ok, e = pcall(function() local x <close> = closer('a') local y <close> = closer('bad') end) return e:match('bad$') .. 5000", "bad5000", "bad2three a2three " },
+				new[] { "local co = coroutine.create(function() local x <close> = closer('a') coroutine.yield() end) coroutine.resume(co) coroutine.close(co) return 'co' .. 6000", "co6000", "a2three " },
+			})
+			{
+				Assert.AreEqual(test[1], s.DoString("log = '' " + test[0]).String, test[0]);
+				Assert.AreEqual(test[2], s.Globals.Get("log").String, test[0]);
+			}
+		}
+
+		// Closed, or left by the host: nothing holds the code but the handle.
+		[Test]
+		public void Chunk_GoesWithAClosedOrAbandonedCoroutine()
+		{
+			foreach (string end in new[] { "coroutine.close(co)", "abandon(co)" })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				s.Globals["abandon"] = DynValue.NewCallback((c, a) => { a[0].Coroutine.Abandon(); return DynValue.Nil; });
+				OnAnotherThread(() => s.DoString("co = coroutine.create(load('local x <close> = setmetatable({}, { __close = function() end }) coroutine.yield()', 'body')) coroutine.resume(co) " + end));
+				OnAnotherThread(() => s.DoString("return 1"));
+				Assert.IsTrue(IsFreed(Named(s, "body")), end);
+			}
+		}
+
+		// One coroutine waits for C# work, and those that resumed it wait for it: they hold it, and nothing else does.
+		[Test]
+		public void Chunk_WaitingCoroutinesDoNotGetAroundTheMemoryLimit()
+		{
+			foreach (string run in new[] { "local f = chunk() wait() f()", "coroutine.wrap(function() local f = chunk() wait() f() end)()", "coroutine.resume(coroutine.create(function() coroutine.wrap(function() local f = chunk() wait() f() end)() end))" })
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.Globals["wait"] = DynValue.NewCallback((c, a) => c.Await(new System.Threading.Tasks.TaskCompletionSource<int>().Task));
+				DynValue make = s.DoString(@"
+					local body = {} for k = 1, 3000 do body[k] = 'G = G + ' .. k end body = table.concat(body, '\n')
+					local n = 0
+					function chunk() n = n + 1 return assert(load('--' .. n .. '\n' .. body)) end
+					KEEP = {}
+					return function(i) KEEP[i] = coroutine.create(function() " + run + " end) return KEEP[i] end");
+				s.MemoryLimit = 16 << 20;
+				int made = 0;
+
+				try
+				{
+					for (; made < 100; made++)
+						s.Call(make, made + 1).Coroutine.Resume();
+				}
+				catch (ScriptRuntimeException ex)
+				{
+					StringAssert.Contains("not enough memory", ex.Message);
+				}
+
+				Assert.Less(made, 60, run); // each holds about 0.4 MB
+			}
 		}
 
 		// The host stops it, or a C# function throws something that no script can catch.

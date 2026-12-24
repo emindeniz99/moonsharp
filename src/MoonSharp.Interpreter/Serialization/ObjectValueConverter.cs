@@ -12,13 +12,18 @@ namespace MoonSharp.Interpreter.Serialization
 	{
 		public static DynValue SerializeObjectToDynValue(Script script, object o, DynValue valueForNulls = null, DynValue valueForEmptyEnumerable = null)
 		{
-			return Convert(script, o, valueForNulls, valueForEmptyEnumerable, 1);
+			return Convert(script, o, valueForNulls, valueForEmptyEnumerable, Script.HasIntegers(script), 1);
 		}
 
-		private static DynValue Convert(Script script, object o, DynValue valueForNulls, DynValue valueForEmptyEnumerable, int depth)
+		internal static DynValue Convert(Script script, object o, DynValue valueForNulls, DynValue valueForEmptyEnumerable, bool integers, int depth)
 		{
 			if (o == null)
 				return valueForNulls ?? DynValue.Nil;
+
+			Execution.VM.LuaValue number;
+
+			if (integers && IntegerConversions.TryToNumber(true, o, out number))
+				return CompiledAccess.NewDynValue(number);
 
 			DynValue v = ClrToScriptConversions.TryObjectToTrivialDynValue(script, o);
 
@@ -26,7 +31,7 @@ namespace MoonSharp.Interpreter.Serialization
 				return v;
 
 			if (o is Enum)
-				return DynValue.NewNumber(System.Convert.ToDouble(o));
+				return CompiledAccess.NewDynValue(IntegerConversions.EnumToNumber(integers, o));
 
 			// An object that leads back to itself, or a property that makes a new one each time, such as
 			// Vector3.normalized, would otherwise recurse until the process dies.
@@ -41,7 +46,7 @@ namespace MoonSharp.Interpreter.Serialization
 			{
 				foreach (object obj in ienum)
 				{
-					t.Append(Convert(script, obj, valueForNulls, valueForEmptyEnumerable, depth + 1));
+					t.Append(Convert(script, obj, valueForNulls, valueForEmptyEnumerable, integers, depth + 1));
 				}
 
 				if (valueForEmptyEnumerable != null && t.Length == 0)
@@ -63,7 +68,7 @@ namespace MoonSharp.Interpreter.Serialization
 					var isStatic = getter.IsStatic;
 					var obj = getter.Invoke(isStatic ? null : o, null); // convoluted workaround for --full-aot Mono execution
 
-					t.Set(pi.Name, Convert(script, obj, valueForNulls, valueForEmptyEnumerable, depth + 1));
+					t.Set(pi.Name, Convert(script, obj, valueForNulls, valueForEmptyEnumerable, integers, depth + 1));
 				}
 			}
 

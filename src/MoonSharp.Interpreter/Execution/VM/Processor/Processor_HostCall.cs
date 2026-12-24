@@ -49,10 +49,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				try
 				{
-					ref LuaValue slot = ref m_ValueStack.PushSlot();
-					slot.StoreObject(function);
-					slot.Number = 0;
-					slot.Type = DataType.Function;
+					m_ValueStack.PushObject(DataType.Function, function);
 
 					// As Internal_AdjustTuple: a tuple (only a DynValue argument can be one) gives its first
 					// value, or all of them when it is the last argument.
@@ -74,6 +71,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					LuaValue result = Processing_LoopValue(function.EntryPointByteCodeLocation);
 					completed = true;
 					return result;
+				}
+				catch (System.Exception ex) when (NoteLeaving(ex))
+				{
+					throw; // not reached, as in Call
 				}
 				finally
 				{
@@ -115,7 +116,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (!last)
 			{
-				m_ValueStack.Push(value.ToScalar());
+				m_ValueStack.Push(value.TupleValue.ToScalar().ToLuaValue(m_Script));
 				return 1;
 			}
 
@@ -136,13 +137,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				int last = args.Length - 1;
 
 				for (int i = 0; i < last; i++)
-					m_ValueStack.Push(args[i].ToScalar());
+					m_ValueStack.Push(args[i].ToScalar().ToLuaValue(m_Script));
 
 				pushed += last;
 
 				if (args[last].Type != DataType.Tuple)
 				{
-					m_ValueStack.Push(args[last]);
+					m_ValueStack.Push(args[last].ToLuaValue(m_Script));
 					return pushed + 1;
 				}
 

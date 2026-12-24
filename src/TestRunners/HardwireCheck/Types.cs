@@ -23,6 +23,12 @@ namespace MoonSharp.HardwireCheck
 		public string Span(string s) { return s; }
 		public enum Unit { Gram, Kilo = 1000 }
 		public Unit Weigh(Unit u) { return u; }
+		// A script waits for these; the ones that are done need no wait.
+		public System.Threading.Tasks.Task<string> Later(string s) { return System.Threading.Tasks.Task.FromResult(s + "!"); }
+		public System.Threading.Tasks.Task<int> Soon() { return System.Threading.Tasks.Task.FromResult(7); }
+		public System.Threading.Tasks.Task Nothing() { return System.Threading.Tasks.Task.FromResult(0); }
+		public System.Threading.Tasks.TaskCompletionSource<string> Pending = new System.Threading.Tasks.TaskCompletionSource<string>();
+		public System.Threading.Tasks.Task<string> Wait() { return Pending.Task; }
 	}
 
 	public class Shape
@@ -54,6 +60,9 @@ namespace MoonSharp.HardwireCheck
 	{
 		public int Cents;
 		public Money(int cents) { Cents = cents; }
+		public void Add(int cents) { Cents += cents; } // two that change it, and one that does not
+		public void Clear() { Cents = 0; }
+		public readonly int Twice() { return Cents * 2; }
 		public static implicit operator int(Money m) { return m.Cents; }
 		public static explicit operator string(Money m) { return m.Cents + "c"; }
 		public static Money operator +(Money a, Money b) { return new Money(a.Cents + b.Cents); }

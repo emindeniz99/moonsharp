@@ -46,6 +46,11 @@ static class Program
 			(typeof(ScriptOptions).GetProperty("RegisterVm") ?? throw new Exception("this build has no register code")).SetValue(Script.DefaultOptions, true, null);
 
 		string mode = args[2], filter = args[3];
+		// As Lua 5.2 unless LUA_VERSION=5.5, so that the numbers of two builds compare (as ../VmLoops).
+		var version = typeof(ScriptOptions).GetProperty("LanguageVersion");
+
+		if (version != null)
+			version.SetValue(Script.DefaultOptions, Enum.ToObject(version.PropertyType, Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? 55 : 52), null);
 
 		if (mode == "Generated")
 			MoonSharp.Generated.GeneratedUserData.RegisterAll();

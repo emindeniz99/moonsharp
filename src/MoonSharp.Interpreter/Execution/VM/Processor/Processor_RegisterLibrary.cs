@@ -213,7 +213,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private bool RegisterJoin(RegisterProto p, int pc, int bp)
 		{
 			LuaValue[] items = m_ValueStack.Items;
-			string[] texts = m_JoinedTexts ?? (m_JoinedTexts = new string[MaxJoin]);
+			string[] texts = m_JoinedTexts ?? new string[MaxJoin];
+			// An error of the memory limit leaves its texts in the array: that one is not used again.
+			m_JoinedTexts = null;
 			ref RInstr last = ref p.Code[pc - 1];
 			int more = last.N;
 			long length = 0;
@@ -245,6 +247,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				joins = false;
 
 			System.Array.Clear(texts, 0, more + 2);
+			m_JoinedTexts = texts;
 			return joins;
 		}
 

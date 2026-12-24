@@ -5441,6 +5441,25 @@ success (dkjson's tests do) now sees that it cannot have it.
 
 **Affected:** scripts that compared the result with "n/a".
 
+## `new Script()` has no files and no system functions, on .NET as in Unity
+
+**Before:** on .NET `new Script()`, `new Script(LuaVersion)`, `Script.RunString` and `Script.RunFile` gave a script the modules of
+`CoreModules.Preset_Default`: `io`, and `os.execute`, `os.exit`, `os.getenv`, `os.remove`, `os.rename`, `os.setlocale` and `os.tmpname` among them. In Unity
+the same line had none of these.
+
+**After:** it has none of them anywhere. `new Script(CoreModules.Preset_Default)` has them, as before: the value of the preset did not change. `io`
+and the functions are nil, so `if io then` works, and a script that uses them reads why: "attempt to index a nil value (global 'io'): this script was
+created without files; the host can give them with new Script(CoreModules.Preset_Default)". For `os.exit` it is "... without system functions; ...", and where
+the platform has neither, as in Unity, "MoonSharp has no files and no system functions (io) on this platform". Nothing is added when the host gave the
+module and the script took it away.
+
+This is no sandbox: `load`, `require` and `dofile` stay, and the last two read Lua files from the disk. [`Script.CreateSandboxed()`](safe-scripts.md) is
+the way without. `Script.MeasureMemory()` of a new script is 5 KB less. The JSON hosts (worker, browser, Java) are as before, since they never had
+these modules; the command line `moonsharp` has them, as before.
+
+**Affected:** .NET hosts whose scripts use files or the system after a plain `new Script()`: one argument for each place. A DLL that was compiled
+against MoonSharp 2.0.0 and does so needs a new build.
+
 ## What the original changed between 2.0.0 and the base of this fork
 
 The entries above start at the fork's base, the original's `master` of 2020. A game that comes from the release 2.0.0 of 2016 also meets what

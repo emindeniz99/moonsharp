@@ -15,30 +15,45 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private ScriptRuntimeException NamedTypeError(string operation, DataType type, int address, int depth)
 		{
 			address = StackAddress(address);
-			string kind;
-			string name = VariableName(address, depth, m_ExecutionStack.Peek().Debug_EntryPoint, out kind);
+			string kind, of;
+			string name = VariableName(address, depth, m_ExecutionStack.Peek().Debug_EntryPoint, out kind, out of);
 
 			// The operands of a + b can be constants of the function in Lua, which have no name.
 			if (name == null || (kind == "constant" && operation == ArithmeticOperation && m_RootChunk.Code[address].OpCode != OpCode.Neg))
 				return null;
 
 			// Lua 5.4 put the type first.
-			return new ScriptRuntimeException(m_Lua55 ? "attempt to {0} a {3} value ({1} '{2}')" : "attempt to {0} {1} '{2}' (a {3} value)", operation, kind, name, type.ToLuaTypeString());
+			return new ScriptRuntimeException(m_Lua55 ? "attempt to {0} a {3} value ({1} '{2}'){4}" : "attempt to {0} {1} '{2}' (a {3} value){4}", operation, kind, name, type.ToLuaTypeString(),
+				type == DataType.Nil ? MissingModule(kind, name, of) : "");
 		}
+
+		// io, and the functions of os that a script has only when the host asked for them.
+		private string MissingModule(string kind, string name, string of)
+		{
+			if (kind == "global" && name == "io")
+				return m_Script.WhyWithout(CoreModules.IO);
+
+			if (kind == "global" && name == "os")
+				return m_Script.WhyWithout(CoreModules.OS_System);
+
+			return kind == "field" && of == "os" && Array.IndexOf(s_SystemFunctions, name) >= 0 ? m_Script.WhyWithout(CoreModules.OS_System) : "";
+		}
+
+		static readonly string[] s_SystemFunctions = { "execute", "exit", "getenv", "remove", "rename", "setlocale", "tmpname" };
 
 		/// <summary>
 		/// The name of the variable, field, method or string constant that gave the operand
 		/// <paramref name="depth"/> values below the top of the stack when the instruction at
 		/// <paramref name="address"/> runs, in the function at <paramref name="entryPoint"/>, or null.
 		/// <paramref name="kind"/> is what Lua calls it: "global", "local", "method", "field", "upvalue" or
-		/// "constant".
+		/// "constant". <paramref name="of"/> is the global variable that holds the table of a field, if it is one.
 		/// </summary>
-		private string VariableName(int address, int depth, int entryPoint, out string kind)
+		private string VariableName(int address, int depth, int entryPoint, out string kind, out string of)
 		{
 			CodeInstruction[] code = m_RootChunk.Code;
 			int p = FindProducer(address, depth, entryPoint);
 
-			kind = null;
+			kind = of = null;
 
 			if (p < 0)
 				return null;
@@ -82,13 +97,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 					else if ((op == OpCode.Local || op == OpCode.Upvalue) && m_RootChunk.Symbols[code[table].Ref].i_Name == WellKnownSymbols.ENV)
 						kind = "global";
 					else
+					{
 						kind = "field";
+						of = op == OpCode.Index || op == OpCode.IndexN ? GlobalName(table, entryPoint) : null;
+					}
 					break;
 				default:
 					return null;
 			}
 
 			return name;
+		}
+
+		// The global variable that the Index at the address reads, or null.
+		private string GlobalName(int address, int entryPoint)
+		{
+			ref CodeInstruction i = ref m_RootChunk.Code[address];
+			int table = i.Ref >= 0 ? FindProducer(address, 0, entryPoint) : -1;
+			OpCode op = table < 0 ? OpCode.Invalid : m_RootChunk.Code[table].OpCode;
+
+			return (op == OpCode.Local || op == OpCode.Upvalue) && m_RootChunk.Symbols[m_RootChunk.Code[table].Ref].i_Name == WellKnownSymbols.ENV
+				? StringConstant(ref i) : null;
 		}
 
 		// Lua's MAXTAGLOOP: how many values an index operation follows through __index or __newindex.

@@ -46,6 +46,9 @@ namespace MoonSharp.Interpreter
 		Table[] m_TypeMetatables = new Table[(int)LuaTypeExtensions.MaxMetaTypes];
 		long m_MemoryLimit;
 		int m_TimeLimitMs;
+		// What the host asked for, for the text of an error (WhyWithout).
+		readonly CoreModules m_Modules;
+		const CoreModules ModulesOfEveryPlatform = CoreModules.Preset_Default & ~(CoreModules.IO | CoreModules.OS_System);
 		// The bytes the script may allocate before CheckMemory measures what it holds.
 		internal long MemoryLeft = long.MaxValue;
 		// The last long strings charged since the last measurement (ChargeString). Weak: the script may be done with them.
@@ -100,10 +103,13 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// Initializes a new instance of the <see cref="Script"/> clas.s
+		/// Initializes a new instance of the <see cref="Script"/> class with the modules of
+		/// <see cref="CoreModules.Preset_Default"/> but for IO and OS_System: no files, no processes and no environment
+		/// variables, on .NET as in Unity. A script that needs them gets <c>new Script(CoreModules.Preset_Default)</c>. This
+		/// is no sandbox: require and dofile read Lua files, and nothing is limited (<see cref="CreateSandboxed"/>).
 		/// </summary>
 		public Script()
-			: this(CoreModules.Preset_Default)
+			: this(ModulesOfEveryPlatform)
 		{
 		}
 
@@ -118,11 +124,11 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// Initializes a new instance of the <see cref="Script"/> class that runs the given version of Lua, with
-		/// the default modules.
+		/// the modules of <see cref="Script()"/>.
 		/// </summary>
 		/// <param name="languageVersion">The version of the language (see <see cref="ScriptOptions.LanguageVersion"/>).</param>
 		public Script(LuaVersion languageVersion)
-			: this(CoreModules.Preset_Default, languageVersion)
+			: this(ModulesOfEveryPlatform, languageVersion)
 		{
 		}
 
@@ -140,6 +146,7 @@ namespace MoonSharp.Interpreter
 			Options.LanguageVersion = languageVersion;
 			Options.VersionFixed = true;
 			Lua55 = languageVersion == LuaVersion.Lua55;
+			m_Modules = coreModules;
 			PerformanceStats = new PerformanceStatistics();
 			Registry = new Table(this);
 
@@ -219,6 +226,21 @@ namespace MoonSharp.Interpreter
 		// The exception with which the host is stopping this script, while the C# __close functions of what it
 		// leaves run: a call into the script is refused then.
 		internal Exception Stopping;
+
+		/// <summary>
+		/// The end of the error about a nil value where a script expects <paramref name="module"/>: why it is not there and
+		/// what the host can do. Empty when the script was created with it, so that something else took it away.
+		/// </summary>
+		internal string WhyWithout(CoreModules module)
+		{
+			string what = module == CoreModules.IO ? "io" : "os";
+
+			if (GlobalOptions.Platform.FilterSupportedCoreModules(module) == 0)
+				return ": MoonSharp has no files and no system functions (" + what + ") on this platform";
+
+			return m_Modules.Has(module) ? "" : ": this script was created without " + (module == CoreModules.IO ? "files" : "system functions")
+				+ "; the host can give them with new Script(CoreModules.Preset_Default)";
+		}
 
 		/// <summary>
 		/// Gets the default global table for this script. Unless a different table is intentionally passed (or setfenv has been used)

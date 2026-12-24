@@ -16,7 +16,7 @@ measurements behind the performance work are in [docs/research](docs/research/RE
 Scripts and C# mostly run as they are: the namespace, the API and the assembly name are the same. One line comes before
 everything else: a new `Script` runs **Lua 5.5**, so set `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52` once
 to keep scripts as they ran, or read [docs/lua-5.2-to-5.5.md](docs/lua-5.2-to-5.5.md) and move them. Then check these
-ten; [docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour. [docs/upgrading.md](docs/upgrading.md)
+eleven; [docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour. [docs/upgrading.md](docs/upgrading.md)
 is the list that came from doing it: a host and the tutorials of 2.0.0 on this package, with the text of each error.
 
 1. **Remove the other MoonSharp** from the project (the Asset Store's, a DLL, a package). Two assemblies of one name do not
@@ -34,6 +34,8 @@ is the list that came from doing it: a host and the tutorials of 2.0.0 on this p
 8. **A number for a `char` parameter is refused**; it arrived as the first digit.
 9. **`os.time(table)` reads local time**, as Lua does. It read UTC.
 10. **Two threads in one `Script`** are refused more reliably. Give each thread its own.
+11. **`new Script()` has no `io`, `os.exit`, `os.getenv` and the like on .NET**, as in Unity. A script that uses them gets an error that names the
+    remedy: `new Script(CoreModules.Preset_Default)`.
 
 Compile bytecode (`Script.Dump`) again: a dump of 2.0 does not load, one belongs to one version of Lua, and a dump of today keeps the
 positions of errors.

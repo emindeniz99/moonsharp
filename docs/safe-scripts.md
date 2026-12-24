@@ -1,7 +1,7 @@
 # Running scripts you do not trust
 
-What a script can try against its host, what stops it, and the test that proves it on .NET. `new Script()` has files (not in
-Unity), `load` and no limits: it is for your own scripts. For a stranger's there is one call.
+What a script can try against its host, what stops it, and the test that proves it on .NET. `new Script()` has `load`,
+reads Lua files with `require` and `dofile`, and has no limits: it is for your own scripts. For a stranger's there is one call.
 
 ## Settings
 
@@ -57,7 +57,7 @@ A host that loads dumps it did not make itself has no protection: MoonSharp does
 `pcall` and the limits do not catch what broken code does, because it fails inside the interpreter (wrong stack
 slots, jumps to anywhere) and not as a Lua error.
 
-`os.execute`, in `CoreModules.OS_System`, which `Preset_Default` has, starts no program on .NET Core and later, in Unity, or on Mono
+`os.execute`, in `CoreModules.OS_System`, which `Preset_Default` has and `new Script()` has not, starts no program on .NET Core and later, in Unity, or on Mono
 under Linux and macOS: it returns nil. On the .NET Framework and on Mono under Windows it runs the command with `cmd.exe`.
 
 **The types you register are the other half.** A script calls every public member of a registered type, with any argument. Unity's

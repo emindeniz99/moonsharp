@@ -114,7 +114,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						return kind = "for iterator";
 
 					string nameKind;
-					string name = VariableName(address, code[address].NumVal, entryPoint, out nameKind);
+					string name = VariableName(address, code[address].NumVal, entryPoint, out nameKind, out _);
 
 					if (name != null)
 						kind = nameKind;

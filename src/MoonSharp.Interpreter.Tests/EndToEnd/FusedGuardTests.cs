@@ -160,11 +160,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local function several() return 1, 2, 3 end
 				local function nothing(n) return table.unpack({}, 1, n) end
 				local ok, message = pcall(function() for i = 1, 1e6 do n = i " + statement + @" end end)
-				held = nil
 				return ok, message, n", null, "c");
 
 			Assert.IsFalse(r.Tuple[0].Boolean, statement);
-			Assert.Less(s.MeasureMemory(), Limit + Limit / 4, statement);
+			Assert.Less(s.MeasureMemory(), Limit + Limit / 4, statement); // with what 'held' still holds
 			return r.Tuple[1].CastToString() + " at " + r.Tuple[2].Number;
 		}
 

@@ -1845,7 +1845,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.ForPrepI:
 						{
 							int a = bp + ins.A;
-							int runs = ForIntegers(ref items[a], ref items[a + 1], ref items[a + 2]);
+							l = ref items[a];
+							r = ref items[a + 1];
+							v = ref items[a + 2];
+
+							// Nearly every loop. ForIntegers would do the same, 64 machine instructions later.
+							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType && v.Type == LuaValue.IntegerType && v.Integer == 1)
+							{
+								long start = l.Integer, to = r.Integer;
+
+								if (start > to)
+								{
+									pc = ins.C;
+									continue;
+								}
+
+								l.Integer = unchecked(to - start);
+								r.Integer = 1;
+								v.Integer = start;
+								items[bp + ins.B].SetInteger(start);
+								continue;
+							}
+
+							int runs = ForIntegers(ref l, ref r, ref v);
 
 							if (runs < 0)
 							{

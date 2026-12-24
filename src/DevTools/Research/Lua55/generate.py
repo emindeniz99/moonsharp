@@ -124,7 +124,7 @@ class Gen:
             "return string.format('%%c', %s):byte(1, -1)" % self.expr(1),
             "return tostring(%s), tostring(%s)" % (self.expr(2), self.num()),
             "return #(%s .. %s), %s .. %s" % (self.num(), self.num(), self.num(), s),
-            "return utf8.len(%s), utf8.codepoint(%s, 1), utf8.char(%s):byte(1, -1)" % (s, '"x"', self.pick(["65", "228", "8364", "0x10FFFF", "0"])),
+            "return utf8.len(%s), utf8.codepoint(%s, 1), utf8.char(%s):byte(1, -1)" % (s, '"x"', self.pick(["65", "127", "0"])),
             "return string.pack('<%s', %s):byte(1, -1)" % (self.pick(["i1", "i2", "i4", "i8", "I2", "I4", "d", "f", "j", "n", "B", "h"]), self.num()),
             "return math.tointeger(%s), math.floor(%s), math.ceil(%s), %s // 1, %s %% 1" % ((self.value(),) + (self.num(),) * 4),
         ])

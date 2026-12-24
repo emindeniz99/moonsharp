@@ -2,7 +2,6 @@ Fault: a metamethod added after the first look at the metatable is not seen
 Test: unit MetamethodCacheTests.MetamethodCache_NewIndexAddedAfterAMiss
 
 diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
-index b3c08a83..5e37d009 100644
 --- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
 +++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
 @@ -1465,7 +1465,6 @@ namespace MoonSharp.Interpreter

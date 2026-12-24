@@ -3944,6 +3944,7 @@ code does.
 | Mistake | Before | Now |
 |---|---|---|
 | An object of a type that is not registered | cannot convert clr type Player | cannot convert clr type Player: it is not registered, call UserData.RegisterType for it first |
+| The same, when the type has `[MoonSharpUserData]` | the same | cannot convert clr type Player: it has [MoonSharpUserData] but is not registered, call MoonSharp.Generated.GeneratedUserData.RegisterAll() once at the start, or UserData.RegisterType for it |
 | `typeof(Player)` of such a type | cannot convert clr type System.RuntimeType | the same as for an object |
 | A C# function that returns a task | cannot convert clr type System.Runtime.CompilerServices.AsyncTaskMethodBuilder... | cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function, return the result instead of the task |
 | A missing argument | cannot convert a void to a clr type System.Int32 | cannot convert a void to a clr type System.Int32 (is an argument missing?) |
@@ -4350,8 +4351,9 @@ Affected: hosts on 32-bit targets (memory) and hosts that turn the new mode on. 
   uses `__index` and `__newindex` like the other table functions, and they all want an integer from `__len`
   ("object length is not an integer");
 - `string.pack` writes one byte into each char, with the sizes of a 64-bit C compiler and little-endian as the
-  native order on every platform; `"!"` without a number aligns to 16. `utf8` reads a char below 256 as a byte of UTF-8 and a char from 256 on as one
-  code point, because a string here is UTF-16 text ([lua-differences.md](lua-differences.md#lua-55-mode)).
+  native order on every platform; `"!"` without a number aligns to 16. `utf8` works on text, because a string here is UTF-16: a code point is one char or a
+  surrogate pair, `utf8.char(233)` is `"é"`, and positions count chars. UTF-8 bytes that a script holds itself are not
+  decoded; the host hands over text ([lua-differences.md](lua-differences.md#lua-55-mode)).
 
 ## The delegate on an event holds the script's handlers
 
@@ -4435,7 +4437,7 @@ In a Lua 5.5 script:
 | an integer, for `object`, or `value.ToObject()` | a `long` |
 | an integer, for `string` or `decimal` | all its digits |
 | a float with the value of an integer (`3.0`), for an integral type | that number |
-| a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' (number has no integer representation)` |
+| a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' (number 2.5 has no integer representation: use // or math.floor)` |
 | any number, for `double` or `float` | the nearest one |
 
 - **Overloads.** An integer takes the smallest integral type that holds it, and `double`, `decimal`, `float` and `object`, in this order, only
@@ -4832,8 +4834,6 @@ name. A chunk from `load` still has `_ENV` as upvalue 1.
 
 **After:** both days work, unless the time zone leads out of them, and `%Y`, `%F`, `%G` and `%c` write the year as C does ("1").
 
-**Affected:** hosts that create contexts with int64. Ask for Lua 5.2 too, or leave the option out and use plain integers.
-
 ## What of the public API of MoonSharp 2.0.0 is gone or different
 
 `src/TestRunners/ApiCheck` compares the public members with those of MoonSharp 2.0.0. This is what it finds beside the entries above. The
@@ -4883,3 +4883,14 @@ generated again.
 **A cancellation token beside `script.Globals["main"]`.** `script.CallAsync(script.Globals["main"], token)` gave the token to the Lua function
 as an argument, which was the error "cannot convert clr type System.Threading.CancellationToken", because the indexer returns an `object`. There is
 an overload for it now, and one for `coroutine.ResumeAsync(token, 1, "a")` with arguments that are not `DynValue`s.
+
+## `pcall` of a library function names its library in a wrong argument
+
+**Before:** `pcall(string.rep)` gave "bad argument #1 to 'rep' (string expected, got no value)". Lua 5.2 and 5.5 say `'string.rep'` there:
+a function that `pcall` calls itself has no name at the call, so Lua looks it up in the libraries.
+
+**After:** `'string.rep'`, `'math.floor'`, `'io.open'` and so on, in both language versions, for `pcall` and `xpcall` of a function that is
+a field of a library table in the globals. A function that a script calls by its name keeps the short one (`string.rep()` inside a function
+under `pcall` says `'rep'`), as in Lua, and so do the functions without a library (`setmetatable`) and the functions of a host.
+
+**Affected:** scripts and tests that compare the whole text of such a message.

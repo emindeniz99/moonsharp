@@ -49,8 +49,10 @@ def loops():
     s=Vars(); o=[]
     for _ in range(ri(1,3)):
         a,b=(c([small(),val(True)]) for _ in 'ab'); st=c([small(),small(),val(True),val()])
+        # Lua 5.5 runs a loop with a NaN as its start or limit once (docs/lua-differences.md); the fork does not run it.
+        a,b,st=('1.5' if '0/0' in x else x for x in (a,b,st))
         k=c(['P(i)','P(i, i + 1)','S = S + i','P(i * 2, i % 3)','if i == 2 then P("two") end P(i)','t[i] = i','P(t[i])'])
-        o.append(f'do local S, t, n = {c(["0","0.0"])}, {{5, 6, 7}}, 0 for i = {s.put(a)}, {s.put(b)}{"" if p(.4) else ", "+s.put(st)} do n = n + 1 if n > 6 then break end {k} end P(S, n, #t < 9) end')
+        o.append(f'do local S, t, n = {c(["0","0.0"])}, {{5, 6, 7}}, 0 for i = {s.put(a)}, {s.put(b)}{"" if p(.4) else ", "+s.put(st)} do n = n + 1 if n > 6 then break end {k} end P(S, n, t[9] == nil) end')
         if p(.4): o.append(f'local i, n = {s.put(val(True))}, 0 while i {c(["<","<=",">","~="])} {s.put(val(True))} do i = i {c("+-*")} {small()} n = n + 1 if n > 5 then break end end P(i, n)')
     return program('\n'.join(o),s)
 def keys():
@@ -98,10 +100,12 @@ def pack():
         o.append(c([lambda:f'P(pcall(string.pack, "{f}"{a}))',lambda:f'local ok, x = pcall(string.pack, "{f}"{a}) P(ok, x) if ok then P(pcall(string.unpack, "{f}", x)) end',lambda:f'local ok, x = pcall(string.pack, "{f}"{a}) P(ok, x) if ok then P(pcall(string.unpack, "{f}", x)) end',lambda:f'P(pcall(string.packsize, "{f}"))',lambda:f'P(pcall(string.unpack, "{f}", {byte_text()} .. ("\\1\\200\\3"):rep({ri(0,9)})))',lambda:f'P(pcall(string.unpack, "{f}", ("ab\\0\\255"):rep(9), {s.put(pos())}))'])())
     return program('\n'.join(o),s)
 def utf():
-    s=Vars(); o=[f'local x = {byte_text()} .. {byte_text()}']; q=lambda:s.put(pos())
+    # ASCII only: the fork's utf8 reads text and Lua's reads bytes (docs/lua-differences.md), and the two agree there.
+    ascii_text=lambda:'"'+''.join(c(['a','b','\\0','\\x7F','z',' ']) for _ in range(ri(0,6)))+'"'
+    s=Vars(); o=[f'local x = {ascii_text()} .. {ascii_text()}']; q=lambda:s.put(pos())
     lax=lambda:c(['','',', true',', false'])
     for _ in range(ri(2,6)):
-        o.append(c([lambda:f'P(pcall(utf8.len, x{c(["",", "+q(),f", {q()}, {q()}{lax()}"])}))',lambda:f'P(pcall(utf8.codepoint, x{c(["",", "+q(),f", {q()}, {q()}{lax()}"])}))',lambda:f'P(pcall(utf8.offset, x, {q()}{c(["",", "+q()])}))',lambda:f'P(pcall(utf8.char{"".join(", "+s.put(c(["65","0","127","128","0x7FF","0x800","0xFFFF","0x10000","0x10FFFF","0x7FFFFFFF","-1","2^31",val()])) for _ in range(ri(0,4)))}))',
+        o.append(c([lambda:f'P(pcall(utf8.len, x{c(["",", "+q(),f", {q()}, {q()}{lax()}"])}))',lambda:f'P(pcall(utf8.codepoint, x{c(["",", "+q(),f", {q()}, {q()}{lax()}"])}))',lambda:f'P(pcall(utf8.offset, x, {q()}{c(["",", "+q()])}))',lambda:f'P(pcall(utf8.char{"".join(", "+s.put(c(["65","0","127","-1","2^31","1.5",'"x"'])) for _ in range(ri(0,4)))}))',
             lambda:f'P(pcall(function() for p, k in utf8.codes(x{lax()}) do P(p, k) end end))',lambda:'P(pcall(function() for k in x:gmatch(utf8.charpattern) do P(k) end end))'])())
     return program('\n'.join(o),s)
 def tables():

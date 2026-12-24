@@ -1,3 +1,4 @@
+using System;
 using System.Text;
 using MoonSharp.Interpreter.CoreLib.StringLib;
 using MoonSharp.Interpreter.Execution.VM;
@@ -50,19 +51,26 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			while (k < s.Length && s[k] < 0x80)
 				k++;
 
-			// Of ASCII letters alone the invariant culture changes the same ones, without an array in between.
-			if (k == s.Length)
-				return from == 'a' ? s.ToUpperInvariant() : s.ToLowerInvariant();
-
-			char[] chars = s.ToCharArray();
-
-			for (; i < chars.Length; i++)
+			try
 			{
-				if ((uint)(chars[i] - from) <= 25)
-					chars[i] = (char)(chars[i] ^ 0x20);
-			}
+				// Of ASCII letters alone the invariant culture changes the same ones, without an array in between.
+				if (k == s.Length)
+					return from == 'a' ? s.ToUpperInvariant() : s.ToLowerInvariant();
 
-			return new string(chars);
+				char[] chars = s.ToCharArray();
+
+				for (; i < chars.Length; i++)
+				{
+					if ((uint)(chars[i] - from) <= 25)
+						chars[i] = (char)(chars[i] ^ 0x20);
+				}
+
+				return new string(chars);
+			}
+			catch (OutOfMemoryException)
+			{
+				throw LongText.NotEnoughMemory();
+			}
 		}
 
 		// The start of a range in a string of the given length (posrelatI in lstrlib.c).
@@ -95,7 +103,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				return executionContext.Result("");
 
 			executionContext.StringWork((int)(j - i + 1));
-			return executionContext.Result(s.Substring((int)i - 1, (int)(j - i + 1)));
+			return executionContext.Result(LongText.Substring(s, (int)i - 1, (int)(j - i + 1)));
 		}
 
 		static DynValue @byte(ScriptExecutionContext executionContext, CallbackArguments args)
@@ -137,6 +145,14 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue @char(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			if (args.Count == 1)
+			{
+				long one = Library55.Integer(args, 0, "char");
+
+				if (one >= 0 && one <= 255)
+					return executionContext.Result(LongText.OneCharacter((char)one));
+			}
+
 			StringBuilder text = new StringBuilder(args.Count);
 
 			for (int i = 0; i < args.Count; i++)
@@ -154,6 +170,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue rep(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			LuaPatterns.CheckString(executionContext, args, 0, "rep"); // the first wrong argument is the one named
 			Library55.Integer(args, 1, "rep");
 			return StringModule.rep(executionContext, args);
 		}

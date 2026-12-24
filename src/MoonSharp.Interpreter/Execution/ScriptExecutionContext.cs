@@ -13,6 +13,9 @@ namespace MoonSharp.Interpreter
 	public class ScriptExecutionContext : IScriptPrivateResource
 	{
 		Processor m_Processor;
+
+		// Whether a function that this context calls can wait for C# work.
+		internal bool CanWait { get { return m_Processor.CanWait; } }
 		CallbackFunction m_Callback;
 		int StackFrameIndex;
 
@@ -472,6 +475,15 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="Table.Next"/> from the place that the processor remembers.
+		/// </summary>
+		internal bool Next(Table table, LuaValue key, ref LuaValue nextKey, ref LuaValue value, out int steps)
+		{
+			int position = 0;
+			return table.Next(key, ref nextKey, ref value, out steps, ref (m_Processor != null ? ref m_Processor.NextPosition : ref position));
+		}
+
+		/// <summary>
 		/// <see cref="LibraryWork"/> without a call of the handler, which the next one can make.
 		/// </summary>
 		internal void AddLibraryWork(int units)
@@ -543,6 +555,25 @@ namespace MoonSharp.Interpreter
 		/// <param name="args">The arguments.</param>
 		/// <returns></returns>
 		/// <exception cref="ScriptRuntimeException">If the function yields, returns a tail call request with continuations/handlers or, of course, if it encounters errors.</exception>
+		// A C# function, without a level of the native stack for it: Call counts one, and a __close that is a
+		// C# function gets none, so that it runs at the last level too. What it calls is counted again.
+		internal DynValue CallClr(DynValue func, DynValue[] args)
+		{
+			DynValue ret = InvokeFromClr(func.Callback, args);
+
+			if (ret.Type == DataType.YieldRequest)
+				throw (ret.YieldRequest.Awaited != null ? ScriptRuntimeException.CannotWait(false) : ScriptRuntimeException.CannotYield()).WithoutLuaPosition();
+
+			if (ret.Type != DataType.TailCallRequest)
+				return ret;
+
+			TailCallData tail = ret.TailCallData;
+
+			return tail.Continuation != null || tail.ErrorHandler != null
+				? this.GetScript().FinishTailCall(ret)
+				: Call(tail.Function, tail.Args);
+		}
+
 		public DynValue Call(DynValue func, params DynValue[] args)
 		{
 			if (func.Type == DataType.Function)
@@ -555,19 +586,7 @@ namespace MoonSharp.Interpreter
 
 				try
 				{
-					DynValue ret = InvokeFromClr(func.Callback, args);
-
-					if (ret.Type == DataType.YieldRequest)
-						throw (ret.YieldRequest.Awaited != null ? ScriptRuntimeException.CannotWait(false) : ScriptRuntimeException.CannotYield()).WithoutLuaPosition();
-
-					if (ret.Type != DataType.TailCallRequest)
-						return ret;
-
-					TailCallData tail = ret.TailCallData;
-
-					return tail.Continuation != null || tail.ErrorHandler != null
-						? this.GetScript().FinishTailCall(ret)
-						: Call(tail.Function, tail.Args);
+					return CallClr(func, args);
 				}
 				finally
 				{

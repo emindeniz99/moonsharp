@@ -53,13 +53,17 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 
 | Script | Lua 5.5 | Here |
 |---|---|---|
-| `utf8.len("é")`, the literal typed into the source | `1`: the source is UTF-8 bytes | `nil 1`: the literal is the one char 233, which is no UTF-8 |
-| `utf8.len(s)`, `utf8.codepoint(s, 1, -1)`, `utf8.codes(s)`, `s` a text from C# | the same when the host gives UTF-8 bytes | a char from 256 on is one code point, a surrogate pair is one; a char below 256 is a byte of UTF-8 |
-| `utf8.char(8364)`, `string.pack("<i2", 1)` | three bytes, two bytes | three chars, two chars: one byte in each char, so `#` and `string.byte` agree with Lua |
+| `utf8.len(s)`, `utf8.codepoint`, `utf8.codes`, `utf8.offset` | work on UTF-8 bytes; positions count bytes | work on text: a code point is one char, or two for a surrogate pair, and positions count chars, as `#` and `string.sub` do. `utf8.len("é")` is 1 in both |
+| `utf8.char(233)`, `#utf8.char(8364)` | the bytes of its UTF-8; 3 | the character, equal to `"é"` and `"\u{e9}"`; 1. Above `10FFFF`: "value out of range" |
+| a surrogate without its pair | invalid unless `lax` | the same; the second char of a pair is what a continuation byte is in Lua |
+| `utf8.charpattern` | `[\0-\x7F\xC2-\xFD][\x80-\xBF]*` | `[^\uDC00-\uDFFF][\uDC00-\uDFFF]*`: one char, or a pair |
+| UTF-8 bytes that the script holds, one in each char (`"\xC3\xA9"`, a file read through `io`, `string.char(195, 169)`) | `utf8` decodes them | not decoded: two chars. The host hands over text: `script.Globals["name"] = Encoding.UTF8.GetString(bytes)` |
+| `string.pack("<i2", 1)` | two bytes | two chars: one byte in each char, so `#` and `string.byte` agree with Lua |
 | `"\u{20AC}"` | the three bytes of its UTF-8 | the one char U+20AC; a code above `10FFFF` is a syntax error |
 | `string.pack("j", 1)` on a big-endian or 32-bit machine | the machine's order and sizes | always little-endian, with the sizes of a 64-bit C compiler |
 | `string.pack("!i16", 1)`, `"!"` without a number | the alignment of the platform's C compiler, 8 or 16 | 16 on every platform, as on Linux x64, macOS and Android ARM64 |
 | `("é"):upper()`, `%a`, `%l`, `%u`, `%s`, `%p`, `%c` with a char above 127 | what the C locale says, nothing in the "C" locale | only the letters and classes of ASCII, as in the "C" locale |
+| `for i = 0/0, 5 do`, `for i = 1.5, 0/0 do`: a NaN as the start or the limit of a loop over floats; `for i = 1, 0/0, -1 do` | the body runs once; the last one counts down without end | the body does not run |
 | `tostring(-(0/0))`, `string.format("%f", 0/0)` | `-nan` or `nan`, as the processor made it | `nan` on .NET, the sign as the runtime gives it elsewhere |
 | `-0.0 - 0`, as text | `-0.0` | `0.0` where the compiler folds the subtraction |
 | `#t` of a table with holes | one border, by the layout of the table in C | another border, by the layout here; both are allowed |

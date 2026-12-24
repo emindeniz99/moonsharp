@@ -228,7 +228,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"up[upbig] = i", "local x = up[upbig]", "rawset(t, big, i)", "local x = rawget(t, big)", "local x = { [i % 2 == 0 and big or other] = i }",
 				"next(t, big)", "local x = t[big] or i", "if t[big] then end", "t[big], t[i] = i, i", "t[big] = t",
 				"setmetatable(t, nil)[big] = i", "local x = #t + (t[big] or 0)", "m[big] = i", "local x = m[big]",
-				"for k, v in next, t, big do break end", "for k, v in pairs(long) do end",
+				"for k, v in next, t, big do break end", "for k, v in pairs(long) do next(long) end",
 			})
 			{
 				Script s = new Script(CoreModules.Preset_Complete);
@@ -248,7 +248,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				looks = 0;
 				s.Call(s.Globals.Get("run"));
 
-				// the constructor hashes every other key: it remembers the first one
+				// The constructor hashes every other key: it remembers the first one. The loop with pairs hashes a
+				// key only because the call of next in its body moved the place that the thread remembers; alone it
+				// finds each key where it left it.
 				if (looks < (use.Contains("other") ? 100 : 200))
 					missed.Add(use + ": " + looks);
 			}

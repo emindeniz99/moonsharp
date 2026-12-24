@@ -70,7 +70,11 @@ static class LuaTypes
     static Script Create()
     {
         MoonSharp.Generated.GeneratedUserData.RegisterAll(); // or your UserData.RegisterType calls
-        return ScriptApi.CreateScript();                     // what your game calls too
+
+        // Best a method that your game calls too, so that both have the same globals.
+        var script = new Script();
+        script.Globals["player"] = new Player();
+        return script;
     }
 }
 ```

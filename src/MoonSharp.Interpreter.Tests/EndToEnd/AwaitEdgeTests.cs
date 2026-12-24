@@ -115,21 +115,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Task<DynValue> run = script.DoStringAsync(@"
 				inner = coroutine.create(function() local v = wait() log('inner ' .. v) return v end)
-				local ok, message = pcall(table.sort, { 2, 1 }, function(a, b) coroutine.resume(inner) return a < b end)
+				local ok, message
+				table.sort({ 2, 1 }, function(a, b) ok, message = coroutine.resume(inner) return a < b end)
 				log(tostring(ok) .. ' ' .. tostring(message))
 				log(coroutine.status(inner))
 				return 'outer goes on'");
 
 			Assert.IsTrue(run.IsCompleted, "the outer script did not wait");
 			Assert.AreEqual("outer goes on", run.Result.String);
-			StringAssert.Contains("false ", log[0]);
-			StringAssert.Contains("attempt to wait for a task across a CLR-call boundary", log[0]);
 
-			// The inner one still waits, and goes on when somebody who can wait resumes it.
-			Assert.AreEqual("suspended", log[1]);
-			work.Done = true;
-			Assert.AreEqual(7, script.DoStringAsync("return select(2, coroutine.resume(inner))").Result.Number);
-			Assert.AreEqual("inner 7", log[2]);
+			// The error is the coroutine's own, in its line, and the sort goes on.
+			StringAssert.StartsWith("false chunk_1:(2,", log[0]);
+			StringAssert.Contains("attempt to wait for a task in a coroutine that was resumed in a call that cannot wait", log[0]);
+			Assert.AreEqual("dead", log[1]);
+			Assert.AreEqual(0, work.Results);
 		}
 
 		[Test]
@@ -318,6 +317,104 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		/// <summary>
+		/// A number that a wait gives is the one that the same function gives without a wait: an integer in Lua 5.5, and
+		/// never one in Lua 5.2, where the product below would wrap around.
+		/// </summary>
+		[Test]
+		public void AwaitEdge_AnIntegerFromAWaitIsTheVersionsNumber()
+		{
+			Func<object>[] makes = { () => DynValue.NewNumber(4000000000L), () => DynValue.NewTuple(DynValue.NewNumber(4000000000L), DynValue.NewNumber(1L)), () => 4000000000L };
+			string[] codes =
+			{
+				"local x = get()",
+				"local ok, x = pcall(get)",
+				"local x = coroutine.wrap(function() return (get()) end)()",
+				"local x = coroutine.wrap(get)()",
+				"local ok, x = coroutine.resume(coroutine.create(get))",
+				"local x = setmetatable({}, { __index = get }).x"
+			};
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				string expected = version == LuaVersion.Lua52 ? "6.4e+28 4000000000 nil" : "-855667187417874432 4000000000 integer";
+
+				foreach (Func<object> make in makes)
+				{
+					foreach (string code in codes)
+					{
+						Script script = new Script(CoreModules.Preset_Complete, version);
+						TaskCompletionSource<DynValue> values = null;
+						TaskCompletionSource<long> longs = null;
+						bool wait = false;
+						script.Globals["get"] = DynValue.NewCallback((ctx, args) =>
+						{
+							object value = make();
+
+							if (!wait)
+								return DynValue.FromObject(ctx.GetScript(), value);
+
+							if (value is long)
+							{
+								longs = new TaskCompletionSource<long>();
+								return ctx.Await(longs.Task);
+							}
+
+							values = new TaskCompletionSource<DynValue>();
+							return ctx.Await(values.Task);
+						});
+						string text = code + " return tostring(x * x * x) .. ' ' .. tostring(x) .. ' ' .. tostring(math.type and math.type(x))";
+						Assert.AreEqual(expected, script.DoString(text).String, version + " without a wait: " + code);
+
+						wait = true;
+						Task<DynValue> run = script.DoStringAsync(text);
+						Assert.IsFalse(run.IsCompleted);
+
+						if (longs != null)
+							longs.SetResult((long)make());
+						else
+							values.SetResult((DynValue)make());
+
+						Assert.AreEqual(expected, run.Result.String, version + " with a wait: " + code);
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// The same for a host that resumes a coroutine whose body is the C# function: no Lua code takes the value.
+		/// </summary>
+		[Test]
+		public void AwaitEdge_AnIntegerFromACSharpBodyThatWaits()
+		{
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				foreach (bool wait in new[] { false, true })
+				{
+					foreach (bool tuple in new[] { false, true })
+					{
+						Script script = new Script(CoreModules.Preset_Complete, version);
+						DynValue number = DynValue.NewNumber(4000000000L), value = tuple ? DynValue.NewTuple(number, number) : number;
+						var source = new TaskCompletionSource<DynValue>();
+						Coroutine body = script.CreateCoroutine(DynValue.NewCallback((ctx, args) => wait ? ctx.Await(source.Task) : value)).Coroutine;
+						DynValue result = body.Resume();
+
+						if (wait)
+						{
+							source.SetResult(value);
+							result = body.Resume();
+						}
+
+						foreach (DynValue x in tuple ? result.Tuple : new[] { result })
+						{
+							Assert.AreEqual(4000000000d, x.Number);
+							Assert.AreEqual(version == LuaVersion.Lua55, x.IsInteger, version + (wait ? " with" : " without") + " a wait");
+						}
+					}
+				}
+			}
+		}
+
+		/// <summary>
 		/// The coroutines that the cancelled script resumed end with it. Taking the late result of the work resumed them,
 		/// and their Lua code ran after the cancel.
 		/// </summary>
@@ -361,6 +458,51 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual("dead dead", script.DoString("return coroutine.status(middle) .. ' ' .. coroutine.status(inner)").String);
 				Assert.AreEqual(0, log.Count, string.Join(",", log.ToArray()));
 			}
+		}
+
+		/// <summary>
+		/// A scheduler written in Lua that the game calls with a plain call in each frame: a coroutine of it that
+		/// waits for a task fails in its own line, where its pcall catches it, and the scheduler and the other
+		/// coroutines go on. The error used to come out of the scheduler's coroutine.resume, in every frame.
+		/// </summary>
+		[Test]
+		public void AwaitEdge_ACoroutineOfAPlainCallCannotWaitAndSaysSoItself()
+		{
+			Script script = new Script();
+			var source = new TaskCompletionSource<string>();
+			script.Globals["load"] = DynValue.NewCallback((ctx, args) => ctx.Await(source.Task));
+			script.DoString(@"
+				local threads = {}
+				function start(f) threads[#threads + 1] = coroutine.create(f) end
+				function update()
+					local log = {}
+					for i = 1, #threads do
+						if coroutine.status(threads[i]) == 'suspended' then
+							local ok, value = coroutine.resume(threads[i])
+							log[#log + 1] = tostring(ok) .. ' ' .. tostring(value)
+						end
+					end
+					return table.concat(log, ', ')
+				end
+				start(function() coroutine.yield('first') load() return 'never' end)
+				start(function() coroutine.yield('second') return select(2, pcall(load)) end)
+				start(function() coroutine.yield('third') return coroutine.wrap(function() return (select(2, pcall(load))) end)() end)
+				start(function() while true do coroutine.yield('goes on') end end)");
+
+			const string text = "attempt to wait for a task in a coroutine that was resumed in a call that cannot wait (use CallAsync for that call)";
+			Assert.AreEqual("true first, true second, true third, true goes on", script.Call(script.Globals["update"]).String);
+			string second = script.Call(script.Globals["update"]).String;
+			StringAssert.StartsWith("false chunk_1:(14,", second, "with the line of the function that waits");
+			Assert.AreEqual("false " + text + ", true " + text + ", true " + text + ", true goes on",
+				System.Text.RegularExpressions.Regex.Replace(second, @"chunk_1:\([0-9,-]+\): ", ""));
+			Assert.AreEqual("true goes on", script.Call(script.Globals["update"]).String);
+
+			// The same scheduler inside CallAsync: the coroutines wait, and the scheduler with them.
+			script.DoString("start(function() return load() end)");
+			Task<DynValue> run = script.Globals.Get("update").Function.CallAsync();
+			Assert.IsFalse(run.IsCompleted);
+			source.SetResult("loaded");
+			Assert.AreEqual("true goes on, true loaded", run.Result.String);
 		}
 
 		[Test]

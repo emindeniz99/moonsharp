@@ -59,6 +59,9 @@ what is missing and builds nothing. Send the result files; nobody needs to read 
 ### 5. Release
 
 1. Merge the finished batch to `master`; CI is green there.
+   On a machine with Unity's files, which may not go to GitHub ([how](../src/DevTools/Research/UnityLocal/README.md)), once
+   for 2021.3 and once for the newest Unity: `src/DevTools/Research/UnityLocal/gc-check.sh <Editor/Data> <version> /tmp/gc`.
+   It runs the suite, the samples and the soak as IL2CPP code with Unity's default collector and ends with 0.
 2. In `CHANGELOG.md` rename `## Unreleased` to `## 0.1.0 (<date>)`, with a new empty `## Unreleased` above it. Change the
    sentences of [Texts that change on the day](#texts-that-change-on-the-day). Merge.
 3. Actions, **CI**, Run workflow on `master`. This commit changes only Markdown, which starts no CI, and the release takes the

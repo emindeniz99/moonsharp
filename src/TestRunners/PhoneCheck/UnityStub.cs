@@ -9,11 +9,33 @@ using System.IO;
 
 namespace UnityEngine
 {
-	public class Object { public string name { get; set; } }
+	public class Object
+	{
+		public string name { get; set; }
+		public static void DontDestroyOnLoad(Object target) { }
+
+		/// <summary>OnDestroy of the object's components, at once and not at the end of the frame.</summary>
+		public static void Destroy(Object target)
+		{
+			GameObject gameObject = target as GameObject;
+			if (gameObject == null)
+				return;
+
+			foreach (Component component in gameObject.Components)
+			{
+				var onDestroy = component.GetType().GetMethod("OnDestroy", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+				if (onDestroy != null)
+					onDestroy.Invoke(component, null);
+			}
+		}
+	}
 	public class GameObject : Object
 	{
 		public readonly Transform transform = new Transform();
-		public T AddComponent<T>() where T : Component, new() { return new T { gameObject = this }; }
+		internal readonly List<Component> Components = new List<Component>();
+		public GameObject() { }
+		public GameObject(string name) { this.name = name; }
+		public T AddComponent<T>() where T : Component, new() { var c = new T { gameObject = this }; Components.Add(c); return c; }
 	}
 	public class Component : Object
 	{

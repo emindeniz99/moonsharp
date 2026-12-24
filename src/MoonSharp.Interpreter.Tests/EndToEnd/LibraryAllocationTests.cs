@@ -114,7 +114,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				end
 				local out = {}
 				for _, s in ipairs({ all(math.modf, -3.5), all(math.modf, 7), all(math.modf, 1 / 0), all(math.frexp, 8), all(math.frexp, 0.0), all(math.randomseed, 5, 6), all(string.byte, 'abc', 1, 3),
-					all(string.byte, 'abc', 2), all(utf8.codepoint, 'abc', 2), all(utf8.codepoint, 'abc', 1, 3), all(utf8.offset, 'abc', 2), all(utf8.len, 'a\xff'),
+					all(string.byte, 'abc', 2), all(utf8.codepoint, 'abc', 2), all(utf8.codepoint, 'abc', 1, 3), all(utf8.offset, 'abc', 2), all(utf8.len, 'a\u{d800}'),
 					all(string.upper, 'aZ{\u{e4}'), all(string.upper, 'aZ{'), all(string.lower, 'aZ[') }) do out[#out + 1] = s end
 				for p, c in utf8.codes('ab') do out[#out + 1] = p .. c end
 				return table.concat(out, '|')";
@@ -138,7 +138,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void LibraryResults_ResumeGivesWhatItGave()
 		{
 			AssertLog("true 1|true 2 3|true|true nil|true x nil|true 9|false cannot resume dead coroutine|false e|dead"
-				+ "|true true 7|true 5|true 1|true a b|suspended|true running normal|false bad argument #1 to 'resume' (coroutine expected, got number)|true 4",
+				+ "|true true 7|true 5|true 1|true a b|suspended|true running normal|false bad argument #1 to 'coroutine.resume' (coroutine expected, got number)|true 4",
 				@"
 				local c = coroutine
 				local co = c.create(function(a) local b = c.yield(a) local d, e = c.yield(b, 3) c.yield() c.yield(nil) c.yield(d, e) return (c.yield()) end) local fail = c.create(function() error('e', 0) end)

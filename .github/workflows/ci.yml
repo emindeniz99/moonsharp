@@ -238,8 +238,11 @@ jobs:
       - name: Not enough memory is a Lua error
         run: |
           set -euo pipefail
-          DOTNET_GCHeapHardLimit=12000000 dotnet src/MoonSharp/bin/Release/net10.0/MoonSharp.dll src/MoonSharp/ci-little-memory.lua > moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
-          grep "not enough memory: 16 cases caught" moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
+          for run in "5.5 21" "5.2 16"; do
+            read -r version cases <<< "$run"
+            DOTNET_GCHeapHardLimit=12000000 dotnet src/MoonSharp/bin/Release/net10.0/MoonSharp.dll --lua "$version" src/MoonSharp/ci-little-memory.lua > moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
+            grep "not enough memory: $cases cases caught" moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
+          done
 
       - name: Hardwire codegen smoke (dump -> -W)
         run: |
@@ -367,6 +370,11 @@ jobs:
       # Memory that the limit does not see, work that never asks the handler, a Script that a stop leaves in disorder.
       - name: Random programs under random limits
         run: src/DevTools/Research/Lua52/programs/limits.sh 1
+
+      # The same answers as Lua 5.5.1, built from its pinned source: 3,000 programs of one seed.
+      - name: Random programs against Lua 5.5.1
+        timeout-minutes: 5
+        run: src/DevTools/Research/Lua55/programs/against-lua.sh 1
 
       # A short run of a program for hours: src/DevTools/Soak/README.md.
       - name: Run DevTools Soak

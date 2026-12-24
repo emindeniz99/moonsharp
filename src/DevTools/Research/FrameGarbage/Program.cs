@@ -7,7 +7,7 @@ using MoonSharp.Interpreter;
 
 [assembly: MoonSharpUserDataTypes(typeof(TickFunction), typeof(HitFunction), typeof(MoveFunction))]
 
-// framegarbage <folder of the scripts> <normal|careful> bytes|types|times|idioms <parts> [frames] [ballast.lua]
+// framegarbage <folder of the scripts> <normal|careful|routines> bytes|types|times|idioms <parts> [frames] [ballast.lua]
 // bytes: what each part and all of them allocate in a frame. types: the same by type, .NET only.
 // idioms: what one line of a script allocates, from idioms.lua.
 // times: the longest frame, with the collector on.
@@ -80,7 +80,7 @@ public class World
 
 static partial class FrameGarbage
 {
-	static readonly string[] s_Parts = { "calls", "move", "near", "events", "text", "coroutines", "timers", "bullets" };
+	static readonly string[] s_Parts = { "calls", "move", "near", "events", "text", "coroutines", "timers", "bullets", "conditions" };
 	static string s_Dir;
 
 #if ENABLE_IL2CPP
@@ -112,6 +112,10 @@ static partial class FrameGarbage
 			Script = new Script(CoreModules.Preset_SoftSandbox);
 			Script.Globals["world"] = new World();
 			Script.Globals["Vec3"] = UserData.CreateStatic(typeof(Vec3));
+			// The scheduler of the Unity sample, for routines.lua.
+			if (script == "routines")
+				Script.DoString(File.ReadAllText(s_Dir + "/../../../Unity/Samples/Routines/routines.lua"), null, "routines.lua");
+
 			Script.DoString(File.ReadAllText(s_Dir + "/" + script + ".lua"), null, script + ".lua");
 			Script.Call(Script.Globals["use"], parts);
 			m_Frame = Script.Globals.Get("frame").Function;

@@ -15,6 +15,8 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 		// A client asks for the locals at every stop. A string of 20 MB or a table of a million fields would keep the
 		// script, the connection and the editor busy for seconds each time.
 		private const int MAX_TEXT = 10000;
+		// Of a value in a list: 10,000 fields with a long text each would still be 100 MB.
+		private const int MAX_LISTED_TEXT = 1000;
 		private const int MAX_FIELDS = 10000;
 
 		private static readonly Regex s_Name = new Regex(@"\A[A-Za-z_][A-Za-z0-9_]*\z");
@@ -23,21 +25,29 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 		/// A value as the client shows it. A string that is cut off has no quote at the end: the client offers this
 		/// text when the user edits the value, and it must not be taken for the whole string.
 		/// </summary>
-		internal static string Format(DynValue v)
+		internal static string Format(DynValue v, int most = MAX_TEXT)
 		{
+			// Cut first: ToDebugPrintString copies the whole string to put it in quotes.
+			if (v.Type == DataType.String && v.String != null && v.String.Length + 2 > most)
+				return "\"" + v.String.Substring(0, most - 1) + Rest(v.String.Length + 2);
+
 			if (v.Type == DataType.Tuple)
 			{
 				string values = string.Join("\t", v.Tuple.Take(100).Select(i => Shorten((i ?? DynValue.Void).ToPrintString())).ToArray());
 				return v.Tuple.Length > 100 ? values + "\t..." : values;
 			}
 
-			return Shorten(v.ToDebugPrintString());
+			return Shorten(v.ToDebugPrintString(), most);
 		}
 
-		private static string Shorten(string text)
+		private static string Shorten(string text, int most = MAX_TEXT)
 		{
-			return text.Length <= MAX_TEXT ? text
-				: text.Substring(0, MAX_TEXT) + "... (" + text.Length.ToString(CultureInfo.InvariantCulture) + " characters)";
+			return text.Length <= most ? text : text.Substring(0, most) + Rest(text.Length);
+		}
+
+		private static string Rest(int length)
+		{
+			return "... (" + length.ToString(CultureInfo.InvariantCulture) + " characters)";
 		}
 
 		/// <param name="reference">Gives the variablesReference of a value, 0 when it has nothing to show.</param>
@@ -55,7 +65,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 					for (int i = 0; i < v.Tuple.Length && !IsFull(variables); i++)
 					{
 						DynValue value = v.Tuple[i] ?? DynValue.Void;
-						variables.Add(new Variable("[" + (i + 1) + "]", Format(value), value.Type.ToLuaDebuggerString(), reference(value)));
+						variables.Add(new Variable("[" + (i + 1) + "]", Format(value, MAX_LISTED_TEXT), value.Type.ToLuaDebuggerString(), reference(value)));
 					}
 					break;
 				case DataType.Function:
@@ -110,7 +120,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 				if (IsFull(variables))
 					break;
 
-				variables.Add(new Variable(GetFieldName(p.Key), Format(p.Value), p.Value.Type.ToLuaDebuggerString(), reference(p.Value)));
+				variables.Add(new Variable(GetFieldName(p.Key), Format(p.Value, MAX_LISTED_TEXT), p.Value.Type.ToLuaDebuggerString(), reference(p.Value)));
 			}
 		}
 
@@ -126,7 +136,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 		// A key as Lua code writes it: x, ["not a name"], [1], [true].
 		private static string GetFieldName(DynValue key)
 		{
-			return key.Type == DataType.String && s_Name.IsMatch(key.String) ? key.String : "[" + Format(key) + "]";
+			return key.Type == DataType.String && s_Name.IsMatch(key.String) ? key.String : "[" + Format(key, MAX_LISTED_TEXT) + "]";
 		}
 
 		internal static bool HasChildren(DynValue v)

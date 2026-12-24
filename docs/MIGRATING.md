@@ -2775,9 +2775,9 @@ This changes nothing for a script without a debugger.
 - **A chunk named `@file`**, the way Lua names one, is the file without the `@`.
 - **A pause** stops at the start of a statement. It could stop in the middle of one, where the statement had read its
   variables: a value that the user changed there was lost.
-- **Large values are cut** in `MoonSharp.VsCodeDebugger`: a client gets the first 10,000 characters of a value and the
-  first 10,000 fields of a table. Before, a string of 20 MB went to the client at every stop. `#t` and `t[15000]` in
-  a watch still see all of it.
+- **Large values are cut** in `MoonSharp.VsCodeDebugger`: a client gets the first 10,000 characters of a value, 1,000
+  when it is a field of an opened table, and the first 10,000 fields. Before, a string of 20 MB went to the client at
+  every stop. `#t` and `t[15000]` in a watch still see all of it.
 - **`stackTrace`** gives all frames for a large `levels`. It gave none when `startFrame` was not 0.
 - **Messages leave out** the fields that have no value. They were `null`, which the protocol does not allow.
 - **A connection that is not the debug protocol** ends after 4,096 bytes without a header. The server kept reading, and

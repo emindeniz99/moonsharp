@@ -95,7 +95,7 @@ until then a script that sends it something, such as a log message, waits.
 - In a coroutine the call stack shows the frames of that coroutine only.
 - "All errors" does not see an error that a C# function raises directly under `pcall`, as in
   `pcall(error, "x")`.
-- The client gets the first 10,000 characters of a value and the first 10,000 fields of a table. `#t` and `t[15000]`
-  in a watch still see all of it.
+- The client gets the first 10,000 characters of a value, 1,000 when it is a field of an opened table, and the first
+  10,000 fields. `#t` and `t[15000]` in a watch still see all of it.
 - An exception of a C# function that is not a `ScriptRuntimeException` ends the script without a stop.
 - Source maps are not supported.

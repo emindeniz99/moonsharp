@@ -836,6 +836,8 @@ end");
 				JsonArray shown = client.Children((int)Local(name)["variablesReference"]);
 				Assert.AreEqual(10001, shown.Count);
 				Assert.AreEqual("...=only the first 10000 are shown", shown.Last()["name"] + "=" + shown.Last()["value"]);
+				// All of them together must stay small too: with 10,000 characters each it was an answer of 100 MB.
+				Assert.Less(shown.Max(v => ((string)v["value"]).Length), 1100);
 			}
 
 			// The rest is there for who asks for it.

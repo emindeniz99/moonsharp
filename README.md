@@ -246,8 +246,9 @@ dotnet nuget add source ../packages -n local
 dotnet add package MoonSharp --version 3.0.0-local
 ```
 
-Give the version another number each time you pack: NuGet keeps the first package of a version. The package does not
-have the [source generator](docs/source-generator.md), which needs the source.
+Give the version another number each time you pack: NuGet keeps the first package of a version. The package brings the
+[source generator](docs/source-generator.md#in-the-nuget-package): mark a type with `[MoonSharpUserData]` and call
+`MoonSharp.Generated.GeneratedUserData.RegisterAll()`.
 
 ## What you get
 

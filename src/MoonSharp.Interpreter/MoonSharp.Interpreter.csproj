@@ -28,8 +28,27 @@
         <None Include="..\..\LICENSE" Pack="true" PackagePath="" />
         <None Include="..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" />
         <None Include="nuget-readme.md" Pack="true" PackagePath="README.md" />
+        <None Include="nuget.targets" Pack="true" PackagePath="buildTransitive/$(PackageId).targets" />
         <PackageReference Include="MinVer" Version="7.0.0" PrivateAssets="All" />
     </ItemGroup>
+
+    <!--
+      The source generator goes into the package, so that a .NET project has it with the one reference (docs/source-generator.md);
+      nuget.targets says for which projects it runs.
+      It is built only for `dotnet pack`: a ProjectReference would build it, and restore Roslyn, with every build of the library.
+    -->
+    <Target Name="AddSourceGeneratorToPackage" BeforeTargets="_GetPackageFiles">
+        <PropertyGroup>
+            <SourceGeneratorProject>..\MoonSharp.SourceGenerator\MoonSharp.SourceGenerator.csproj</SourceGeneratorProject>
+        </PropertyGroup>
+        <MSBuild Projects="$(SourceGeneratorProject)" Targets="Restore" Properties="Configuration=Release;NoBuild=false;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" RemoveProperties="TargetFramework" />
+        <MSBuild Projects="$(SourceGeneratorProject)" Targets="Build" Properties="Configuration=Release;NoBuild=false" RemoveProperties="TargetFramework">
+            <Output TaskParameter="TargetOutputs" ItemName="SourceGeneratorFile" />
+        </MSBuild>
+        <ItemGroup>
+            <None Include="@(SourceGeneratorFile)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+        </ItemGroup>
+    </Target>
 
     <PropertyGroup Condition="'$(Configuration)'=='Debug'">
         <DebugSymbols>true</DebugSymbols>

@@ -259,6 +259,10 @@ jobs:
       - name: Source generator and library in different versions
         run: dotnet run --project src/TestRunners/GeneratorCheck -c Release -v quiet
 
+      # Packs, installs into projects outside the checkout and builds with every SDK of the runner, then NativeAOT.
+      - name: NuGet package with the source generator
+        run: tools/sourcegen/check-nuget.sh
+
       - name: Compile and run hardwired descriptors
         working-directory: src/TestRunners/HardwireCheck
         run: |

@@ -1,0 +1,21 @@
+<Project>
+
+    <!--
+      Packed as buildTransitive/<package id>.targets. NuGet runs a package's analyzers in every project that has the package
+      anywhere below it, even where the nuspec excludes them (seen with .NET SDK 8 and 10). The generator stays with the project that asks
+      for it: it goes from the compile when the project has no PackageReference of its own, and when the project also references
+      the generator from source, whose second copy would write every class twice.
+    -->
+    <Target Name="MoonSharpSourceGeneratorOnce" BeforeTargets="CoreCompile">
+        <ItemGroup>
+            <_MoonSharpReference Include="@(PackageReference)" Condition="'%(Identity)' == '$(MSBuildThisFileName)'" />
+            <_MoonSharpGenerator Include="@(Analyzer)" Condition="'%(Filename)' == 'MoonSharp.SourceGenerator'" />
+            <_MoonSharpPackageGenerator Include="@(_MoonSharpGenerator)" Condition="'%(_MoonSharpGenerator.NuGetPackageId)' == '$(MSBuildThisFileName)'" />
+            <_MoonSharpGenerator Remove="@(_MoonSharpPackageGenerator)" />
+        </ItemGroup>
+        <ItemGroup Condition="'@(_MoonSharpReference)' == '' or '@(_MoonSharpGenerator)' != ''">
+            <Analyzer Remove="@(_MoonSharpPackageGenerator)" />
+        </ItemGroup>
+    </Target>
+
+</Project>

@@ -297,6 +297,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `table.concat` and the lengths from `__len` read numbers beyond 32 bits the same on every
   processor.
 - `string.gsub` with a count of `math.huge` replaces every match; it replaced nothing.
+- `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable` refuse a missing
+  argument.
 
 ### Removed
 

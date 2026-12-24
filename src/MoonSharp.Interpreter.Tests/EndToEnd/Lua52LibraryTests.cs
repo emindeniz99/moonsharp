@@ -143,5 +143,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(('aaa'):gsub('a', 'b', '1e30'))
 				put(('aaa'):gsub('a', 'b', 0))");
 		}
+
+		// A missing argument was taken for nil.
+		[Test]
+		public void RawFunctions_NeedTheirArguments()
+		{
+			Check("bad argument #1 to 'rawequal' (value expected)|bad argument #2 to 'rawequal' (value expected)|" +
+				"bad argument #2 to 'rawget' (value expected)|bad argument #2 to 'rawset' (value expected)|" +
+				"bad argument #3 to 'rawset' (value expected)|bad argument #2 to 'setmetatable' (nil or table expected)|" +
+				"bad argument #2 to 'setmetatable' (nil or table expected)|bad argument #1 to 'getmetatable' (value expected)|true nil nil", @"
+				fail(rawequal)
+				fail(rawequal, 1)
+				fail(rawget, {})
+				fail(rawset, {})
+				fail(rawset, {}, 1)
+				fail(setmetatable, {})
+				fail(setmetatable, setmetatable({}, { __metatable = 1 }), 1)
+				fail(getmetatable)
+				put(rawequal(nil, nil), rawget({}, nil), getmetatable(setmetatable({}, nil)))");
+		}
 	}
 }

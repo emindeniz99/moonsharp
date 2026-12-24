@@ -3198,3 +3198,12 @@ and an infinity or nan is 0. The same for the length that `__len` returns.
 **After:** it replaces every match, as in Lua 5.2. A negative count still replaces nothing.
 
 **Affected:** scripts that write `math.huge` for "no limit".
+
+## Missing arguments of `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable`
+
+**Before:** a missing argument was nil: `rawequal(1)` was false and `setmetatable(t)` removed the metatable.
+
+**After:** Lua 5.2's errors: "bad argument #2 to 'rawequal' (value expected)", and "(nil or table expected)" for
+`setmetatable`. A nil that the script passes is still allowed. This holds for `debug.setmetatable` too.
+
+**Affected:** scripts that leave out such an argument. `setmetatable(t, f())` passes none when `f` returns nothing.

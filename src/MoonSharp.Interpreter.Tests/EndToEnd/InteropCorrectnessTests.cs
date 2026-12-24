@@ -64,6 +64,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void Interop_Overloads_DoubleBeatsDecimal()
 		{
 			UserData.RegisterType<DecimalOverloads>();

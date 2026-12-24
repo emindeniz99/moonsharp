@@ -40,6 +40,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string LongString(long x) { return Text("long", x); } public string LongString(string x) { return Text("string", x); }
 			public string EnumInt(Color x) { return Text("Color", x); } public string EnumInt(int x) { return Text("int", x); }
 			public string Two(int x, int y) { return Text("int", x) + Text(" int", y); } public string Two(double x, double y) { return Text("double", x) + Text(" double", y); }
+			public string All2(int x) { return Text("int", x); } public string All2(params object[] x) { return Text("object[]", x.Length); }
 			public string Nullable(int? x) { return Text("int?", x); } public string Nullable(double? x) { return Text("double?", x); }
 			public string Params(params long[] x) { return Text("long[]", x[0]); } public string Params(params double[] x) { return Text("double[]", x[0]); }
 		}
@@ -87,6 +88,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			new[] { "Two(1, 2)", "double 1 double 2", "int 1 int 2" },
 			new[] { "Two(1, 2.0)", "double 1 double 2" },
 			new[] { "Two(1, 2.5)", "double 1 double 2.5" },
+			new[] { "All2(1)", "object[] 1", "int 1" },
+			new[] { "All2(1, 2)", "object[] 2" }, // and not F(int), which would lose the 2
 			new[] { "Nullable(1)", "double? 1", "int? 1" },
 			new[] { "Nullable(1.5)", "double? 1.5" },
 			new[] { "Params(1)", "double[] 1", "long[] 1" },

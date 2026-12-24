@@ -11,15 +11,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
 		}
 
-		[Test]
-		public void Lua55_DefaultIsLua52()
+		static Script Lua52()
 		{
-			Script script = new Script();
+			return new Script(CoreModules.Preset_Default, LuaVersion.Lua52);
+		}
 
-			Assert.AreEqual(LuaVersion.Lua52, Script.DefaultOptions.LanguageVersion);
+		[Test]
+		public void Lua55_IsTheDefaultAndLua52AChoice()
+		{
+			// The runner can make Lua 5.2 the default of a whole run (MOONSHARP_TEST_LUA).
+			if (Environment.GetEnvironmentVariable("MOONSHARP_TEST_LUA") == null)
+				Assert.AreEqual(LuaVersion.Lua55, Script.DefaultOptions.LanguageVersion);
+
+			Assert.AreEqual(Script.DefaultOptions.LanguageVersion, new Script().Options.LanguageVersion);
+			Assert.AreEqual(Script.DefaultOptions.LanguageVersion, new Script(CoreModules.Preset_HardSandbox).Options.LanguageVersion);
+
+			Script script = Lua52();
 			Assert.AreEqual(LuaVersion.Lua52, script.Options.LanguageVersion);
 			// What a Lua 5.2 script has and a Lua 5.5 one has not, and the reverse.
 			Assert.AreEqual("function nil nil", script.DoString("return type(bit32.band) .. ' ' .. tostring(math.type) .. ' ' .. tostring(math.maxinteger)").String);
+			Assert.AreEqual("nil function integer", Lua55().DoString("return tostring(bit32) .. ' ' .. type(math.type) .. ' ' .. math.type(math.maxinteger)").String);
 		}
 
 		[Test]
@@ -37,7 +48,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Lua55_Lua52ScriptNeverMakesAnInteger()
 		{
-			Script script = new Script();
+			Script script = Lua52();
 
 			foreach (string code in new string[] { "1", "#'abc'", "3 % 2", "select('#', 1, 2)", "math.floor(2.5)", "tonumber('7')", "string.len('ab')", "#{1, 2}", "({string.find('abc', 'b')})[1]", "math.random(3, 3)", "tonumber('ff', 16)" })
 			{
@@ -123,7 +134,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void Lua55_AnIntegerInALua52ScriptStaysANumber()
 		{
 			// Not a supported mix, but it must not break anything: the script sees a number and computes with it.
-			Script script = new Script();
+			Script script = Lua52();
 			script.Globals["n"] = DynValue.NewInteger(41);
 			DynValue r = script.DoString("local t = {} t[n] = 'x' return type(n), n + 1, n < 42.5, n == 41, tostring(n), t[41], n .. ''");
 
@@ -164,7 +175,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Lua55_Lua52ScriptHasNoLua55Library()
 		{
-			Script script = new Script();
+			Script script = Lua52();
 
 			Assert.AreEqual("nil nil nil nil nil nil function function function",
 				script.DoString("return table.concat({ tostring(utf8), tostring(warn), tostring(string.pack), tostring(math.type), tostring(table.move), tostring(coroutine.isyieldable), type(unpack), type(loadstring), type(table.maxn) }, ' ')").String);
@@ -244,7 +255,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Lua55_AttributesAreNoLua52Syntax()
 		{
-			Script script = new Script();
+			Script script = Lua52();
 
 			Assert.Throws<SyntaxErrorException>(() => script.DoString("local x <const> = 1"));
 			Assert.Throws<SyntaxErrorException>(() => script.DoString("local x <close> = nil"));
@@ -386,7 +397,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Lua55_DeclarationsAreNoLua52Syntax()
 		{
-			Script script = new Script();
+			Script script = Lua52();
 
 			// 'global' is a name like any other, and a declaration is two names in a row.
 			Assert.AreEqual(3, script.DoString("global = 3 return global").Number);
@@ -466,7 +477,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Lua55_DumpNamesItsLanguageVersion()
 		{
-			Script lua52 = new Script(CoreModules.Preset_Complete);
+			Script lua52 = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
 			Script lua55 = Lua55();
 
 			foreach (bool locations in new bool[] { true, false })
@@ -509,7 +520,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			code.Append("return M.f499(1) + M.f0(1)");
 
 			Assert.AreEqual(501, Lua55().DoString(code.ToString()).Integer);
-			Assert.AreEqual(501, new Script().DoString(code.ToString()).Number);
+			Assert.AreEqual(501, Lua52().DoString(code.ToString()).Number);
 		}
 
 		// The numeric for of Lua 5.5 had no place for Luau's continue to jump to: an IndexOutOfRangeException
@@ -548,7 +559,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(4, r.Tuple[2].Integer);
 			Assert.AreEqual(3, r.Tuple[3].Integer);
 
-			Assert.AreEqual(3, new Script().DoString("return select('#', pairs(setmetatable({}, { __pairs = function(t) return next, t, nil, 4 end })))").Number);
+			Assert.AreEqual(3, Lua52().DoString("return select('#', pairs(setmetatable({}, { __pairs = function(t) return next, t, nil, 4 end })))").Number);
 		}
 
 		// While coroutine.close runs the handlers, the coroutine cannot be resumed or closed again, and it is
@@ -625,7 +636,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Throws<SyntaxErrorException>(() => script.DoString("local x: number <const> = 1 x = 2"));
 
 			// A Lua 5.2 script reads the same text as type arguments, and its numbers stay floats.
-			var old = new Script();
+			var old = Lua52();
 			old.Options.LuauFeatures = LuauFeatures.All;
 			Assert.AreEqual(7, old.DoString("local x: Foo<const> = 2 return x + 0b101").Number);
 		}
@@ -670,7 +681,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.Throws<InvalidOperationException>(() => { long unused = DynValue.NewNumber(d).Integer; });
 			}
 
-			Script old = new Script(), now = Lua55();
+			Script old = Lua52(), now = Lua55();
 
 			foreach (string[] c in new string[][] {
 				new[] { "1.0", "1", "1.0" }, new[] { "10 / 2", "5", "5.0" }, new[] { "-0.0", "-0", "-0.0" },
@@ -793,7 +804,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				// A Lua 5.5 script without the option runs it; a Lua 5.2 script refuses it.
 				Script plain = Lua55();
 				Assert.AreEqual(r.Tuple[0].String, plain.Call(plain.LoadStream(new System.IO.MemoryStream(dump))).Tuple[0].String);
-				Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(new System.IO.MemoryStream(dump)));
+				Assert.Throws<SyntaxErrorException>(() => Lua52().LoadStream(new System.IO.MemoryStream(dump)));
 			}
 		}
 	}

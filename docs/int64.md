@@ -1,11 +1,16 @@
 # Exact 64-bit integers: int64 and uint64
 
-MoonSharp implements Lua 5.2, where every number is a double. A double holds
-every integer exactly only up to 2^53-1 (9007199254740991). Above that,
+A Lua 5.5 script, the default, has 64-bit integers as numbers and needs none of
+this page for a signed value: `9007199254740993` is exact there. The page is for
+scripts that run Lua 5.2 ([lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)) and for unsigned
+64-bit values.
+
+In Lua 5.2 every number is a double, and a float of Lua 5.5 is one too. A double
+holds every integer exactly only up to 2^53-1 (9007199254740991). Above that,
 integers round to the nearest representable value without any error:
 
 ```lua
-print(9007199254740993 == 9007199254740992)  --> true
+print(9007199254740993.0 == 9007199254740992.0)  --> true
 ```
 
 That breaks 64-bit ids, timestamps in nanoseconds and 64-bit bitfields. This

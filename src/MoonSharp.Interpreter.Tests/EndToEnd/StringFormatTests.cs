@@ -47,6 +47,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return new Script(CoreModules.Preset_Complete).DoString(code).String;
 		}
 
+		[Lua52]
 		[Test]
 		public void StringFormat_MatchesGoldenFile()
 		{
@@ -126,6 +127,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("abc <5> def <5> 7", r.String);
 		}
 
+		[Lua52]
 		[Test]
 		public void StringFormat_IntegerRangeIsChecked()
 		{
@@ -147,6 +149,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// %s takes any value through tostring and __tostring, as luaL_tolstring does.
 		[Test]
+		[Lua52]
 		public void StringFormat_StringConversionTakesAnyValue()
 		{
 			Assert.AreEqual("nil|true|T|x 5", Format(@"

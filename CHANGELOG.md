@@ -13,8 +13,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Before you move from MoonSharp 2.0 or 3.0 beta
 
-Scripts and C# mostly run as they are: the namespace, the API and the assembly name are the same. Check these ten first;
-[docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour.
+Scripts and C# mostly run as they are: the namespace, the API and the assembly name are the same. One line comes before
+everything else: a new `Script` runs **Lua 5.5**, so set `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52` once
+to keep scripts as they ran, or read [docs/lua-5.2-to-5.5.md](docs/lua-5.2-to-5.5.md) and move them. Then check these
+ten; [docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour.
 
 1. **Remove the other MoonSharp** from the project (the Asset Store's, a DLL, a package). Two assemblies of one name do not
    load together.
@@ -36,8 +38,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Added
 
-- Lua 5.5 as a choice per script, in progress: `new Script(modules, LuaVersion.Lua55)` or
-  `ScriptOptions.LanguageVersion`. So far 64-bit integers as a number subtype (`DynValue.IsInteger`, `Integer`,
+- Lua 5.5, and it is what a new `Script` runs; Lua 5.2 is a choice per script (`new Script(modules, LuaVersion.Lua52)`)
+  or for all of them (`Script.DefaultOptions.LanguageVersion`). [docs/lua-5.2-to-5.5.md](docs/lua-5.2-to-5.5.md) says
+  what an old script and a C# host see. In it: 64-bit integers as a number subtype (`DynValue.IsInteger`, `Integer`,
   `NewInteger`), the operators `//`, `&`, `|`, `~`, `<<`, `>>`, the integer `for` loop, table keys and the
   library of Lua 5.5 (`utf8`, `string.pack`, `table.move`, `warn` with `ScriptOptions.WarningHandler`, integers
   in every result that is a count or a position), `<const>`, `<close>` with `__close` and `coroutine.close`,
@@ -45,7 +48,7 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   and its official test suite (the list per file is in `src/DevTools/Research/Lua55/official-suite.md`). The
   hosts and the command line tools take the version (`"lua": "5.5"` for a context, `moonsharp --lua 5.5`,
   `moonsharp-host run --lua 5.5`), a compiled chunk names the version it was compiled for and the other
-  version refuses it. Lua 5.2 stays the default and behaves as before
+  version refuses it. A Lua 5.2 script behaves as before; the hosting contract creates Lua 5.5 contexts too unless asked for 5.2
   ([docs/research/2026-12-24-lua-5.5.md](docs/research/2026-12-24-lua-5.5.md)).
 - Integers between C# and Lua 5.5 scripts: `sbyte` to `long` arrive as integers and come back exactly, a number that the C# type does not
   hold is a script error that names the parameter, and `DynValue.NewNumber(int)` and `NewNumber(long)` make integers, which a Lua 5.2 script

@@ -1,6 +1,7 @@
 {
   "suite": "tables",
   "description": "Table iteration order, length and the table library. MoonSharp's pairs order is insertion order (docs/ROADMAP.md decisions, 2026-10-28); a key set to nil is forgotten at the next insert of a new key.",
+  "context": { "lua": "5.2" },
   "cases": [
     {"name": "pairs: constructor puts named fields before positional ones", "op": "run", "chunk": "tables.lua", "source": "local r = {} for k in pairs({ 10, 20, 30, x = 1, y = 2 }) do r[#r + 1] = tostring(k) end return r", "expect": ["x", "y", "1", "2", "3"], "note": "Lua 5.2: 1 2 3 y x"},
     {"name": "pairs: string keys in insertion order", "op": "run", "chunk": "tables.lua", "source": "local t = {} t.b = 1 t.a = 2 t.c = 3 t.z = 4 t.m = 5 local r = {} for k in pairs(t) do r[#r + 1] = k end return r", "expect": ["b", "a", "c", "z", "m"], "note": "Lua 5.2 uses hash order: m a z c b"},

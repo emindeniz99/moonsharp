@@ -56,8 +56,10 @@ final class NativeBridge {
     /** Option bit for {@link #contextCreate}: validate, load and run take a dump as text. */
     static final int CONTEXT_ALLOW_BYTECODE = 4;
 
-    /** Option bit for {@link #contextCreate}: the context runs Lua 5.5 instead of Lua 5.2. */
+    /** Option bit for {@link #contextCreate}: the context runs Lua 5.5, which is the default. */
     static final int CONTEXT_LUA55 = 8;
+    /** Option bit for {@link #contextCreate}: the context runs Lua 5.2 instead of Lua 5.5. */
+    static final int CONTEXT_LUA52 = 16;
 
     /** Returns a context id, or 0 on failure. options is 0 or a sum of {@link #CONTEXT_INT64},
      *  {@link #CONTEXT_LUAU}, {@link #CONTEXT_ALLOW_BYTECODE} and {@link #CONTEXT_LUA55}; a limit of 0 means none. */

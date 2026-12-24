@@ -1,7 +1,36 @@
 # Migrating
 
 Changes in this fork that a script or a host can observe, newest last. Each
-entry says what changed, what it was before and who is affected.
+entry says what changed, what it was before and who is affected. The one change
+that every host meets comes first.
+
+## Lua 5.5 is the default
+
+`new Script()` runs Lua 5.5: numbers are 64-bit integers or floats, `10 / 2`
+prints `5.0`, `unpack`, `loadstring`, `math.pow` and `bit32` are gone, and the
+`|x| x + 1` lambda is a syntax error. Before, every script ran Lua 5.2.
+
+A host whose scripts were written for Lua 5.2 keeps them as they are with one
+line, before it creates its first script:
+
+`Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;`
+
+or per script with `new Script(CoreModules.Preset_Default, LuaVersion.Lua52)`,
+and `moonsharp --lua 5.2` on the command line. Bytecode from `Script.Dump` loads
+only in the version that compiled it. [lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)
+has the table of what an old script and a C# host see and what to write
+instead. Affected: every host and every script, until the line above is there.
+
+The hosting contract follows: `ScriptHost.Create`, a worker's `create` without
+`"lua"`, `moonsharp_context_create` without a version bit, Java's
+`ContextOptions.DEFAULT`, the browser's `createContext()` and `moonsharp-host`
+all make Lua 5.5 contexts. Each can ask for Lua 5.2
+([hosting.md](hosting.md#lua-55-and-lua-52-contexts)). In the C interface the
+bit 8 (`MOONSHARP_CONTEXT_LUA55`) used to choose Lua 5.5 and now changes
+nothing; the new bit 16 (`MOONSHARP_CONTEXT_LUA52`) chooses Lua 5.2. What a
+host notices first: an integer beyond 2^53 in the JSON of a call is no longer
+an `input` error but arrives exactly, and numbers that a script computed with
+`/` leave as JSON floats (`5.0`).
 
 ## One descriptor per CLR type resolved through interfaces
 
@@ -3562,6 +3591,10 @@ its next `Resume` threw `IndexOutOfRangeException`; `coroutine.resume(co, value)
 **Affected:** hosts that set `AutoYieldCounter` on coroutines that scripts resume. The counter does not limit those
 runs; `ScriptOptions.InterruptHandler` does, for every coroutine.
 
+**With an `AutoYieldCounter` below 10,000 the `InterruptHandler` is not called for that coroutine**, in Lua 5.2 and
+in Lua 5.5 scripts: the handler is asked every 10,000 instructions of one run, and the forced yield ends each run
+before that. A host that slices a coroutine this finely checks its own deadline between two calls of `Resume`.
+
 ## One thread at a time in a `Script`, in all of its coroutines
 
 With `ScriptOptions.CheckThreadAccess` (the default), a thread that enters a `Script` while another thread is inside
@@ -4345,7 +4378,8 @@ as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageRefer
 and `math.maxinteger` could not reach a `long` at all. **Now** both sides keep integers. For a Lua 5.2 script nothing changes.
 
 **You meet this first:** `(double)value.ToObject()` and `(double)script.Globals["hp"]` throw `InvalidCastException` when the value is an integer, because the object
-is a `long`. Write `value.Number` or `value.ToObject<double>()`. The same holds for a value that C# makes with `DynValue.NewNumber(5)` and reads itself, whatever the
+is a `long`. Write `value.Number` or `value.ToObject<double>()`. An `Equals(object)` or `CompareTo(object)` that scripts reach with `==` and `<`
+gets a `long` in the same way. The same holds for a value that C# makes with `DynValue.NewNumber(5)` and reads itself, whatever the
 version.
 
 In a Lua 5.5 script:
@@ -4366,7 +4400,8 @@ In a Lua 5.5 script:
 
 - **Overloads.** An integer takes the smallest integral type that holds it, and `double`, `decimal`, `float` and `object`, in this order, only
   where there is none. `F(int)` beside `F(double)` with 9007199254740993 takes `double` and rounds it, as C# does with a `long`; no
-  integer reaches an `object` or `decimal` overload that has a `double` beside it. A float takes `double`. When no numeric overload fits (`F(byte)` beside `F(string)` for 300), the
+  integer reaches an `object` or `decimal` overload that has a `double` beside it. An overload that takes all arguments comes before one that
+  would drop some. A float takes `double`. When no numeric overload fits (`F(byte)` beside `F(string)` for 300), the
   script gets the error about the number, not the overload for its text.
 - **`ulong`** above `long.MaxValue` has no exact number in Lua: it is rounded to a float, as before.
 - **`ExactInt64Interop`** is always false, and `CoreModules.Int64` registers nothing: the language has these integers itself. `json.parse(text,

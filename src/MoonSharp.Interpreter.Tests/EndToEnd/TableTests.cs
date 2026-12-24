@@ -482,6 +482,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("id$$", res.String);
 		}
 
+		[Lua52]
 		[Test]
 		public void TestUnpack()
 		{

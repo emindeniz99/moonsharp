@@ -58,11 +58,18 @@ abstract class InProcessBehaviourTest {
 
     @Test
     void bigIntegerBeyond2pow53IsRejectedNotRounded() {
-        host.create("big", ContextOptions.DEFAULT);
+        // In a Lua 5.2 context, where every number is a double.
+        host.create("big", ContextOptions.DEFAULT.withLua55(false));
         host.load("big", "m", "return { echo = function(x) return x end }");
         HostResult r = host.invoke("big", "m", "echo", new BigInteger("9007199254740993"));
         assertFalse(r.ok());
         assertEquals("input", r.error().kind());
+
+        // The default context runs Lua 5.5 and keeps the integer.
+        host.create("exact", ContextOptions.DEFAULT);
+        host.load("exact", "m", "return { echo = function(x) return x end }");
+        assertEquals(new BigInteger("9007199254740993"),
+            host.invoke("exact", "m", "echo", new BigInteger("9007199254740993")).valueOrThrow().bigIntegerValue());
     }
 
     // JNI's own string functions use modified UTF-8, which encodes characters outside the BMP differently
@@ -143,7 +150,9 @@ abstract class InProcessBehaviourTest {
         assertEquals(0, NativeBridge.contextCreate(0, -1, 0, 0));
         assertEquals(0, NativeBridge.contextCreate(0, 0, -1, 0));
         assertEquals(0, NativeBridge.contextCreate(0, 0, 0, -1));
-        assertEquals(0, NativeBridge.contextCreate(8, 0, 0, 0));
+        assertEquals(0, NativeBridge.contextCreate(32, 0, 0, 0));
+        // Lua 5.5 and Lua 5.2 at once is no version.
+        assertEquals(0, NativeBridge.contextCreate(NativeBridge.CONTEXT_LUA55 | NativeBridge.CONTEXT_LUA52, 0, 0, 0));
         assertEquals(0, NativeBridge.contextCreate(-1, 0, 0, 0));
         long id = NativeBridge.contextCreate(NativeBridge.CONTEXT_INT64 | NativeBridge.CONTEXT_LUAU | NativeBridge.CONTEXT_ALLOW_BYTECODE, 1, 1, 1);
         assertTrue(id != 0);

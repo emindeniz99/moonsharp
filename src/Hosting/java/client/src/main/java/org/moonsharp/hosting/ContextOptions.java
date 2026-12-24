@@ -12,14 +12,14 @@ package org.moonsharp.hosting;
  * @param timeLimitMs      milliseconds one call may run before it stops with error kind {@code interrupted}; 0 for no limit
  * @param memoryLimit      bytes the values of the context's scripts may take; a script that needs more gets the error
  *                         "not enough memory" (kind {@code runtime}); 0 for no limit
- * @param lua55            the context runs Lua 5.5 instead of Lua 5.2
+ * @param lua55            the context runs Lua 5.5, the default; false for Lua 5.2 ({@link #withLua55})
  */
 public record ContextOptions(boolean int64, boolean luau, boolean allowBytecode, long instructionLimit, int timeLimitMs, long memoryLimit, boolean lua55) {
     public static final ContextOptions DEFAULT = new ContextOptions(false, false, false, 0, 0, 0);
 
-    /** A Lua 5.2 context. */
+    /** A Lua 5.5 context. */
     public ContextOptions(boolean int64, boolean luau, boolean allowBytecode, long instructionLimit, int timeLimitMs, long memoryLimit) {
-        this(int64, luau, allowBytecode, instructionLimit, timeLimitMs, memoryLimit, false);
+        this(int64, luau, allowBytecode, instructionLimit, timeLimitMs, memoryLimit, true);
     }
 
     public ContextOptions {

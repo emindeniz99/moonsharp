@@ -20,7 +20,7 @@ export interface ContextOptions {
   int64?: boolean;
   /** Scripts can use Luau's syntax (docs/lua-differences.md). */
   luau?: boolean;
-  /** The version of the language the context runs: "5.2" (the default) or "5.5". */
+  /** The version of the language the context runs: "5.5" (the default) or "5.2". */
   lua?: "5.2" | "5.5";
   /**
    * validate, load and run take a dump as text (moonsharp-host compile) in place of source. Off by default:
@@ -125,7 +125,7 @@ export class MoonSharpRuntime {
 
   /**
    * A new Lua state. With int64: true it has the int64 and uint64 modules (docs/int64.md), with
-   * luau: true scripts can use Luau's syntax (docs/lua-differences.md), with lua: "5.5" it runs Lua 5.5, with
+   * luau: true scripts can use Luau's syntax (docs/lua-differences.md), with lua: "5.2" it runs Lua 5.2 and not 5.5, with
    * allowBytecode: true validate, load and run take a dump as text; instructionLimit and timeLimitMs stop a call
    * that runs too long, memoryLimit one that takes too much (docs/hosting.md, "Limits").
    */
@@ -134,7 +134,7 @@ export class MoonSharpRuntime {
     const known = ["int64", "luau", "lua", "allowBytecode", "instructionLimit", "timeLimitMs", "memoryLimit"];
     for (const name of Object.keys(options))
       if (!known.includes(name)) throw new TypeError(`createContext has no option ${name}, its options are ${known.join(", ")}`);
-    const lua = options.lua ?? "5.2";
+    const lua = options.lua ?? "5.5";
     if (lua !== "5.2" && lua !== "5.5") throw new TypeError(`unknown Lua version '${lua}' (5.2 or 5.5)`);
     const id = this.exports.CreateContext(options.int64 ?? false, options.luau ?? false, options.allowBytecode ?? false, options.instructionLimit ?? 0,
       options.timeLimitMs ?? 0, options.memoryLimit ?? 0, lua === "5.5");

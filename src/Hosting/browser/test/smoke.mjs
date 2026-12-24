@@ -61,7 +61,8 @@ async function smoke(browser, host) {
   const viaWorker = await page.evaluate(async () => {
     const { WorkerClient } = await import("./js/worker-client.js");
     const w = WorkerClient.start("./js/worker.js");
-    const ctx = await w.createContext();
+    // Lua 5.2, where an integer beyond 2^53 is refused; a Lua 5.5 context keeps it.
+    const ctx = await w.createContext({ lua: "5.2" });
     const src = await (await fetch("./fixtures/scripts/eligibility.lua")).text();
     await w.load(ctx, "eligibility", src);
     const r = await w.invoke(ctx, "eligibility", "eligible", [{ level: 12, country: "DE", flags: { beta: true } }, "offers"]);

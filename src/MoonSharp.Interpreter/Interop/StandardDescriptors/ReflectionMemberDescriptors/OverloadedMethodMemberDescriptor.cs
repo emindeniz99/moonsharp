@@ -696,6 +696,10 @@ namespace MoonSharp.Interpreter.Interop
 				}
 				else
 				{
+					// F(int) beside F(params object[]) for (1, 2): an integer weighs less for object than a number of Lua 5.2 does.
+					if (args.Lua55)
+						totalScore = Math.Max(1, totalScore - ScriptToClrConversions.WEIGHT_DROPPED_ARGUMENTS_MALUS);
+
 					totalScore *= 1000;
 					totalScore -= ScriptToClrConversions.WEIGHT_EXTRA_PARAMS_MALUS * ((args.Count - argsBase) - scriptParams);
 					totalScore = Math.Max(1, totalScore);

@@ -57,6 +57,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void Lua55Host_CallbackArgumentsOfLua52AreCutOff()
 		{
 			Script script = new Script();

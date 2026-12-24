@@ -36,7 +36,7 @@ namespace MoonSharp.Interpreter
 			this.m_LanguageVersion = defaults.m_LanguageVersion;
 		}
 
-		LuaVersion m_LanguageVersion = LuaVersion.Lua52;
+		LuaVersion m_LanguageVersion = LuaVersion.Lua55;
 		internal bool VersionFixed;
 
 		/// <summary>
@@ -44,7 +44,8 @@ namespace MoonSharp.Interpreter
 		/// <see cref="Script.DefaultOptions"/> or from its constructor, and keeps it: its libraries, its
 		/// compiled chunks and its values follow that version, so setting another one on the options of an
 		/// existing script throws <see cref="InvalidOperationException"/>. Defaults to
-		/// <see cref="LuaVersion.Lua52"/>.
+		/// <see cref="LuaVersion.Lua55"/>; a host whose scripts were written for Lua 5.2 sets
+		/// <c>Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52</c> once, before it creates a script.
 		/// </summary>
 		public LuaVersion LanguageVersion
 		{

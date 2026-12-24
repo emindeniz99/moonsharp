@@ -246,6 +246,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void Interop_Cache_OverloadSignaturesChooseAsScoringDoes()
 		{
 			// Overloaded calls look their overload up by the argument signature (one entry per signature,
@@ -355,6 +356,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void Interop_Cache_EveryNumericTypeRoundTrips()
 		{
 			foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized })

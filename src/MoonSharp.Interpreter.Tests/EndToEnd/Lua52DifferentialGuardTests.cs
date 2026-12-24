@@ -16,6 +16,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// ends the host or hangs is a difference like any other: no script error may be one pcall cannot catch.
 	/// </summary>
 	[TestFixture]
+	[Lua52]
 	public class Lua52DifferentialGuardTests
 	{
 		const string Root = "Lua52Differential/";

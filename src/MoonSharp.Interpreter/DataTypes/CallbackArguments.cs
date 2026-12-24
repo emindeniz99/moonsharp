@@ -87,8 +87,8 @@ namespace MoonSharp.Interpreter
 			}
 
 			/// <summary>
-			/// The arguments of a userdata member, on a stack of their own: the script keeps one for the next
-			/// member (<see cref="Script.TakeMemberArguments"/>).
+			/// The arguments of a userdata indexer, on a stack of their own: the script keeps one for its next
+			/// indexer call (<see cref="Script.FreeIndexerArguments"/>).
 			/// </summary>
 			internal StackArguments()
 				: this(new ValueStack(2, 2), 0, 0, false)
@@ -125,22 +125,35 @@ namespace MoonSharp.Interpreter
 			}
 
 			/// <summary>
-			/// Sets the argument 0 of a member that takes a value. The nil after it keeps a value that is void or a
-			/// tuple from counting as no argument or several.
+			/// The argument of a property or field that is written, on a stack of its own, for <see cref="SetValue"/>.
+			/// The script keeps one (<see cref="Script.FreeValueArguments"/>). The nil after the value keeps one that is
+			/// void or a tuple from counting as no argument or several.
 			/// </summary>
+			internal static StackArguments ForValue()
+			{
+				var args = new StackArguments();
+				args.m_Stack.Items[1] = LuaValue.Nil;
+				args.Reuse(args.m_Stack, 0, 2, false);
+				return args;
+			}
+
 			internal void SetValue(LuaValue value)
 			{
 				m_Stack.Items[0] = value;
-				m_Stack.Items[1] = LuaValue.Nil;
-				Reuse(m_Stack, 0, 2, false);
 			}
 
 			/// <summary>
-			/// Lets go of the values of <see cref="SetIndexer"/> and <see cref="SetValue"/>.
+			/// Lets go of the values of <see cref="SetIndexer"/>.
 			/// </summary>
 			internal void Clear()
 			{
 				System.Array.Clear(m_Stack.Items, 0, m_Stack.Items.Length);
+			}
+
+			// The value where it lies, which may be a tuple.
+			internal ref LuaValue Slot(int index)
+			{
+				return ref m_Stack.Items[m_First + index];
 			}
 
 			// The same value RawGet reads in list mode: a tuple (a call or '...' in the middle of the argument
@@ -283,6 +296,16 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public DataType TypeAt(int index)
 		{
+			// In place where it can: a copy of the value costs more than the read, and generated code reads the type and
+			// the number of each argument.
+			if (m_Args == null && index < m_Count)
+			{
+				DataType type = ((StackArguments)this).Slot(index).Type;
+
+				if (type != DataType.Tuple)
+					return type;
+			}
+
 			return ValueAt(index).Type;
 		}
 
@@ -292,6 +315,14 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public double NumberAt(int index)
 		{
+			if (m_Args == null && index < m_Count)
+			{
+				ref LuaValue v = ref ((StackArguments)this).Slot(index);
+
+				if (v.Type != DataType.Tuple)
+					return v.Number;
+			}
+
 			return ValueAt(index).Number;
 		}
 
@@ -301,7 +332,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public bool BooleanAt(int index)
 		{
-			return ValueAt(index).Number != 0;
+			return NumberAt(index) != 0;
 		}
 
 		/// <summary>

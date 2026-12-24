@@ -47,10 +47,16 @@ namespace MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors
 		bool IValueMemberDescriptor.TrySetLuaValue(Script script, object obj, LuaValue value)
 		{
 			this.CheckAccess(MemberDescriptorAccess.CanWrite, obj);
-			CallbackArguments.StackArguments args = script.TakeMemberArguments();
+
+			// A setter that runs a script may get here again: that call finds null and makes its own.
+			CallbackArguments.StackArguments args = script.FreeValueArguments ?? CallbackArguments.StackArguments.ForValue();
+			script.FreeValueArguments = null;
 			args.SetValue(value);
+
 			SetValueImpl(script, obj, args);
-			script.GiveBackMemberArguments(args);
+
+			args.SetValue(Execution.VM.LuaValue.Nil);
+			script.FreeValueArguments = args;
 			return true;
 		}
 

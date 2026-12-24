@@ -14,6 +14,14 @@ on:
           - speed
           - both
         default: test
+      machine:
+        description: Where
+        type: choice
+        options:
+          - both
+          - linux
+          - mac
+        default: both
       base:
         description: "speed: the commit or branch to compare with"
         default: master
@@ -38,9 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - ubuntu-24.04-arm
-          - macos-15
+        os: ${{ fromJSON(inputs.machine == 'linux' && '["ubuntu-24.04-arm"]' || inputs.machine == 'mac' && '["macos-15"]' || '["ubuntu-24.04-arm", "macos-15"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -68,9 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - ubuntu-24.04-arm
-          - macos-15
+        os: ${{ fromJSON(inputs.machine == 'linux' && '["ubuntu-24.04-arm"]' || inputs.machine == 'mac' && '["macos-15"]' || '["ubuntu-24.04-arm", "macos-15"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:

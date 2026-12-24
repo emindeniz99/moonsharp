@@ -157,7 +157,8 @@ A test runs `select(k, ...)` and `...` in 36 kinds of places, 5,125 checks, agai
 
 `upper`, `lower`, `len`, `rep`, `byte` and `unicode` read their arguments as the pattern functions do, without a `DynValue` of
 40 bytes for each. `byte` and `unicode` also write several results to the value stack. Instructions on Mono and .NET 8: `s:upper()` 0.94 and
-0.93, `s:rep(10)` 0.82 and 0.85, `s:byte(1, 4)` 0.77 and 0.72 (predicted 0.4). The error texts are the same: 82,691 lines of calls with
+0.93, `s:rep(10)` about 0.9 and 0.85, `s:byte(1, 4)` about 0.76 and 0.72 (predicted 0.4). On Mono collections move the last two: the commit
+says 0.82 for `rep`, and scales 0.15 and 0.3 gave 0.89 and 0.92. The error texts are the same: 82,691 lines of calls with
 odd arguments, 37,707 of them errors, match the build before. `reverse` is left out, because another branch rewrites it.
 
 ## `pcall` of a C# function

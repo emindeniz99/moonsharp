@@ -556,7 +556,10 @@ source (`validate`, `load`, `run`) also takes a dump as text:
 `moonsharp-host test --bytecode` runs the whole corpus this way, so CI shows
 that compiled and source chunks give the same results, error lines included.
 Load only dumps you built: MoonSharp does not verify bytecode, and the format
-changes with the MoonSharp version.
+changes with the MoonSharp version. One that somebody changed on purpose can end
+the process. So a script in a `ScriptHost` cannot `load` a dump
+(`Script.Options.BinaryChunks` is `FromScriptLoader`); only the host can bring
+one, through the operations above.
 
 ## Browser notes
 

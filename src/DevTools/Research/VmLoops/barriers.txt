@@ -1,5 +1,6 @@
 call_0	4.0
 call_2_ret1	4.0
+call_ret2_use1	8.0
 call_ret3	4.0
 tailcall	8.0
 pcall_ok	9.0

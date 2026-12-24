@@ -1467,7 +1467,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (text == null)
 					throw new ScriptRuntimeException("'__tostring' must return a string");
 
-				value.Set(LuaValue.FromString(text));
+				value.SetObject(DataType.String, text);
 				length += text.Length;
 			}
 
@@ -4300,7 +4300,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (method != null)
 					{
-						top.Set(LuaValue.FromObject(DataType.ClrFunction, method));
+						top.SetObject(DataType.ClrFunction, method);
 						return instructionPtr;
 					}
 				}

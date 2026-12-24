@@ -186,6 +186,22 @@ end
 		}
 
 		[Test]
+		public void Dap_BreakpointsInAFileWithALambda()
+		{
+			const string Code = "function f(n)\n\tlocal double = |x| x * 2\n\treturn double(n)\nend";
+			using var host = new DebuggedHost(Code);
+			using var client = host.Attach(3);
+			Task<DynValue> run = host.Call("f", 4);
+			client.Stopped(run, "breakpoint");
+			client.Go("continue");
+			client.Ended(run);
+			Assert.AreEqual(8, run.Result.Number);
+
+			// With breakpoints waiting for the file, loading it failed in the host.
+			client.Ended(DebuggedHost.Run(() => host.Script.DoString(Code, null, DebuggedHost.File)));
+		}
+
+		[Test]
 		public void Dap_BreakpointOnALineWithSeveralStatements()
 		{
 			using var host = new DebuggedHost(@"function f()

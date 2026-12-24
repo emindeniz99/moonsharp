@@ -103,6 +103,17 @@ namespace MoonSharp.Interpreter.Interop
 
 			this.AccessMode = accessMode;
 
+			// A method that returns a task or another type with the awaiter pattern: the script waits for it. Decided
+			// here, once, from the declared type; Execute finds the call where it looks for a compiled one, so a
+			// method that does not wait pays nothing.
+			m_Await = IsConstructor ? null : AwaitPattern.For(((MethodInfo)methodBase).ReturnType);
+
+			if (m_Await != null)
+			{
+				this.AccessMode = InteropAccessMode.Reflection;
+				m_OptimizedCall = WaitingCall;
+			}
+
 			if (AccessMode == InteropAccessMode.Preoptimized)
 				((IOptimizableDescriptor)this).Optimize();
 		}
@@ -229,6 +240,23 @@ namespace MoonSharp.Interpreter.Interop
 			return outParams == null
 				? CompiledAccess.Return(context, script, retv)
 				: BuildReturnValue(script, outParams, pars, retv);
+		}
+
+		private readonly AwaitPattern m_Await;
+
+		/// <summary>
+		/// The call of a method whose result a script waits for. Values of out and ref parameters are not returned.
+		/// </summary>
+		private DynValue WaitingCall(Script script, object obj, ScriptExecutionContext context, CallbackArguments args, int first)
+		{
+			List<int> outParams;
+			object[] pars = base.BuildArgumentList(script, obj, context, args, out outParams);
+			object awaitable = MethodInfo.InvokeUnwrapped(obj, pars);
+
+			if (outParams == null && m_OwnsArguments)
+				ReleaseArguments(pars);
+
+			return m_Await.Return(script, awaitable);
 		}
 
 		/// <summary>
@@ -406,6 +434,10 @@ namespace MoonSharp.Interpreter.Interop
 				t.Set("ret", DynValue.NewString(((ConstructorInfo)this.MethodInfo).DeclaringType.FullName));
 			else
 				t.Set("ret", DynValue.NewString(((MethodInfo)this.MethodInfo).ReturnType.FullName));
+
+			// The generated call hands its result to ScriptAwaitable.Wait.
+			if (m_Await != null)
+				t.Set("awaits", DynValue.True);
 
 			if (this.MethodInfo.DeclaringType.IsArray)
 			{

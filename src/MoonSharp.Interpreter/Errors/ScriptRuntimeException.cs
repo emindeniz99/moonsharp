@@ -405,9 +405,10 @@ namespace MoonSharp.Interpreter
 		/// </returns>
 		public static ScriptRuntimeException ConvertObjectFailed(object obj)
 		{
-			// The type of a task is a class that the compiler made. An async function reads better.
+			// The type of a task is a class that the compiler made. A script waits for the task that a method or a
+			// delegate returns (ScriptAwaitable); a task in a property, a field or a table is a value like any other.
 			if (obj is System.Threading.Tasks.Task)
-				return new ScriptRuntimeException("cannot convert clr type {0}: a script cannot wait for an async function, return the result instead of the task",
+				return new ScriptRuntimeException("cannot convert clr type {0}: a script waits for a task that a method returns, not for one that is a value",
 					typeof(System.Threading.Tasks.Task));
 
 			return new ScriptRuntimeException("cannot convert clr type {0}: it is not registered, call UserData.RegisterType for it first", obj as Type ?? obj.GetType());

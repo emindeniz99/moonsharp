@@ -74,6 +74,42 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void MemoryLimit_StringsOfAFunctionWithSeveralResults()
+		{
+			// The results are on the value stack, whose slots alone are a few bytes.
+			foreach (string call in new[] {
+				"local a, b = s:gsub('x', 'y', 1) t[i] = a",
+				"local a, b = s:match('(x+)(x)') t[i] = a",
+				"local a, b, c = s:find('(x+)x') t[i] = c",
+				"local a, b = s:gmatch('(x+)(x)')() t[i] = a",
+				"local function f() return s:gsub('x', 'y', 1) end local a, b = f() t[i] = a",
+				"t[i] = { s:gsub('x', 'y', 1) }",
+				"t[i] = s:gsub('x', 'y', 1)",
+				"local ok, a = pcall(string.gsub, s, 'x', 'y', 1) t[i] = a",
+			})
+				AssertStopped("local s = ('x'):rep(1e5) local t = {} held = t for i = 1, 200 do " + call + " end");
+		}
+
+		[Test]
+		public void MemoryLimit_AResultOnTheValueStackCountsOnce()
+		{
+			// The text and the result take 2.8 of 4 MB; the result counted twice would not fit.
+			Script s = Limited();
+			s.DoString("local s = ('x'):rep(7e5) for i = 1, 20 do local a, b = s:gsub('x', 'y', 1) end");
+			s.DoString("local s = ('x'):rep(7e5) for i = 1, 20 do local a, b = s:match('(x+)(x)') end");
+		}
+
+		[Test]
+		public void MemoryLimit_MovingValuesMakesNoNewStrings()
+		{
+			// 3 of 4 MB are held: the same strings counted again would not fit.
+			Script s = Limited();
+			s.DoString("t = { ('x'):rep(5e5), ('y'):rep(5e5), ('z'):rep(5e5) }");
+			s.DoString("for i = 1, 100 do local a, b, c = table.unpack(t) end");
+			s.DoString("local function f(...) for i = 1, 100 do local a, b = select(2, ...) end end f(t[1], t[2], t[3])");
+		}
+
+		[Test]
 		public void MemoryLimit_Json()
 		{
 			// 2^40 empty arrays as text

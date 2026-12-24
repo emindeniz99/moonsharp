@@ -18,6 +18,8 @@ export type HostResult<T = unknown> =
 export interface ContextOptions {
   /** Adds the int64 and uint64 modules (exact 64-bit integers). */
   int64?: boolean;
+  /** Scripts can use Luau's syntax (docs/lua-differences.md). */
+  luau?: boolean;
   /**
    * Instructions one call may run before it stops with error kind "interrupted" (0 or absent: no limit).
    * Checked every 10,000 instructions; the count is the same on every host.
@@ -37,7 +39,7 @@ export type Args = unknown[] | { json: string };
 
 interface Exports {
   Version(): string;
-  CreateContext(int64: boolean, instructionLimit: number, timeLimitMs: number, memoryLimit: number): number;
+  CreateContext(int64: boolean, luau: boolean, instructionLimit: number, timeLimitMs: number, memoryLimit: number): number;
   DisposeContext(context: number): boolean;
   Validate(context: number, chunk: string, source: string): string;
   Load(context: number, moduleId: string, source: string): string;
@@ -114,11 +116,12 @@ export class MoonSharpRuntime {
   }
 
   /**
-   * A new Lua state. With int64: true it has the int64 and uint64 modules (docs/int64.md); instructionLimit
+   * A new Lua state. With int64: true it has the int64 and uint64 modules (docs/int64.md), with
+   * luau: true scripts can use Luau's syntax (docs/lua-differences.md); instructionLimit
    * and timeLimitMs stop a call that runs too long, memoryLimit one that takes too much (docs/hosting.md, "Limits").
    */
   createContext(options: ContextOptions = {}): ScriptContext {
-    const id = this.exports.CreateContext(options.int64 ?? false, options.instructionLimit ?? 0, options.timeLimitMs ?? 0,
+    const id = this.exports.CreateContext(options.int64 ?? false, options.luau ?? false, options.instructionLimit ?? 0, options.timeLimitMs ?? 0,
       options.memoryLimit ?? 0);
     return new ScriptContext(this.exports, id);
   }

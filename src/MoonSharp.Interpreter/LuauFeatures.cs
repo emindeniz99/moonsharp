@@ -51,9 +51,15 @@ namespace MoonSharp.Interpreter
 		TypeAnnotations = 0x40,
 
 		/// <summary>
+		/// <c>for key, value in t do</c> over a table, first 1 to #t and then the other keys, and the metamethod
+		/// <c>__iter</c>. Without it such a loop gives the values of the table, an extension of MoonSharp.
+		/// </summary>
+		GeneralizedIteration = 0x80,
+
+		/// <summary>
 		/// Everything above. Later versions can add to it, so a host that wants a fixed syntax names the features.
 		/// </summary>
 		All = CompoundAssignment | ContinueStatement | StringInterpolation | IfExpression | FloorDivision | NumberLiterals
-			| TypeAnnotations,
+			| TypeAnnotations | GeneralizedIteration,
 	}
 }

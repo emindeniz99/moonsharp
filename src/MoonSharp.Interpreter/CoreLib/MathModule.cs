@@ -166,7 +166,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			// C's frexp: zero (with its sign), infinities and nan come back as they are, with exponent 0.
 			if (d == 0 || double.IsInfinity(d) || double.IsNaN(d))
-				return DynValue.NewTuple(DynValue.NewNumber(d), DynValue.NewNumber(0));
+				return executionContext.Results(d, 0);
 
 			// Translate the double into sign, exponent and mantissa.
 			long bits = BitConverter.DoubleToInt64Bits(d);
@@ -215,7 +215,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			if( negative ) m = -m;
 
-			return DynValue.NewTuple(DynValue.NewNumber(m), DynValue.NewNumber(e));
+			return executionContext.Results(m, e);
 		}
 
 		[MoonSharpModuleMethod]
@@ -280,7 +280,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (fp == 0 && (d < 0 || (d == 0 && 1 / d < 0)))
 				fp = -0.0;
 
-			return DynValue.NewTuple(DynValue.NewNumber(ip), DynValue.NewNumber(fp));
+			return executionContext.Results(ip, fp);
 		}
 
 

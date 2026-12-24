@@ -23,13 +23,16 @@ namespace MoonSharp.Interpreter
 	/// the VM's field caches use (<see cref="TryGetEntry"/>).</item>
 	/// <item><c>next</c>, <c>pairs</c> and <see cref="Pairs"/> return keys in insertion order across both parts.
 	/// Keys 1..m_Prefix, appended in order while the hash part was empty, come first; every other array key
-	/// has a pointer entry in the hash part that marks its place.</item>
+	/// has a pointer entry in the hash part that marks its place. A key of the prefix that was forgotten
+	/// leaves a hole there; when it gets a value again it goes to the end of the order, and the keys from
+	/// it on leave the prefix (<see cref="LeavePrefix"/>).</item>
 	/// <item>Assigning nil keeps the key, dead, so <c>next</c> keeps working while a loop clears fields. Dead
 	/// keys are forgotten when the next new key is stored (or by <see cref="CollectDeadKeys"/>), so a key that
 	/// gets a value again after that goes to the end of the order.</item>
-	/// <item><see cref="Length"/> is a border, kept up to date on every store: the first one (the smallest n
-	/// with t[n + 1] == nil), except in a table whose constructor listed a nil, which starts with the border
-	/// Lua finds (<see cref="EndArrayKeys"/>).</item>
+	/// <item><see cref="Length"/> is a border: the first one (the smallest n with t[n + 1] == nil), except in
+	/// a table whose constructor listed a nil, which starts with the border Lua finds
+	/// (<see cref="EndArrayKeys"/>). A store only moves a lower bound of it; the keys after the bound are
+	/// looked at when the length is asked for, so a store next to a hole does not scan the table.</item>
 	/// </list>
 	/// </remarks>
 	public class Table : RefIdObject, IScriptPrivateResource
@@ -59,19 +62,24 @@ namespace MoonSharp.Interpreter
 		// m_Array[i] holds key i + 1: absent (nil, not placed in the order), s_DeadSlot, or the value.
 		LuaValue[] m_Array;
 		// Keys 1..m_Prefix were appended in order while the hash part was empty: they come first in the order
-		// without pointer entries.
+		// without pointer entries. An absent slot among them is a key that was forgotten.
 		int m_Prefix;
 		Entry[] m_Entries;
 		// 1-based index of the first entry of each bucket chain, 0 = empty
 		int[] m_Buckets;
 		// entries used, dead and removed ones included
 		int m_Count;
-		// a byte, so that it and m_ReadOnly take the four bytes of one int and a table does not grow
+		// a byte, so that it and m_Flags take the four bytes of one int and a table does not grow
 		byte m_Shift;
-		bool m_ReadOnly;
+		// ReadOnlyFlag, LengthOpenFlag
+		byte m_Flags;
 		// the last measurement that counted this table (MemoryMeter)
 		ushort m_Measured;
-		// a border: 0 or a key with a value, and t[m_Length + 1] == nil
+		const byte ReadOnlyFlag = 1;
+		// Key m_Length + 1 may have a value: the border is at m_Length or after it (FindBorder).
+		const byte LengthOpenFlag = 2;
+
+		// 0 or a key with a value. It is the border, t[m_Length + 1] == nil, unless LengthOpenFlag is set.
 		int m_Length;
 		// Keys that died since the last insert, collected by the next one: an entry index (>= 0), or ~key
 		// for an array key.
@@ -211,7 +219,7 @@ namespace MoonSharp.Interpreter
 
 			ref LuaValue slot = ref arr[k - 1];
 
-			if (slot.Type == DataType.Nil || m_ReadOnly)
+			if (slot.Type == DataType.Nil || (m_Flags & ReadOnlyFlag) != 0)
 				return false;
 
 			CheckOwnership(ref value);
@@ -235,7 +243,7 @@ namespace MoonSharp.Interpreter
 			ref Entry e = ref entries[entry];
 
 			if (e.Value.Type == DataType.Nil || !(object.ReferenceEquals(e.Key.Object, key)
-				|| (e.Key.Type == DataType.String && string.Equals((string)e.Key.Object, key))) || m_ReadOnly)
+				|| (e.Key.Type == DataType.String && string.Equals((string)e.Key.Object, key))) || (m_Flags & ReadOnlyFlag) != 0)
 				return false;
 
 			CheckOwnership(ref value);
@@ -375,13 +383,13 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public bool ReadOnly
 		{
-			get { return m_ReadOnly; }
-			set { m_ReadOnly = value; }
+			get { return (m_Flags & ReadOnlyFlag) != 0; }
+			set { m_Flags = (byte)(value ? m_Flags | ReadOnlyFlag : m_Flags & ~ReadOnlyFlag); }
 		}
 
 		void CheckWritable()
 		{
-			if (m_ReadOnly)
+			if ((m_Flags & ReadOnlyFlag) != 0)
 				throw ScriptRuntimeException.ReadOnlyTable();
 		}
 
@@ -399,6 +407,7 @@ namespace MoonSharp.Interpreter
 			m_Buckets = null;
 			m_Count = 0;
 			m_Length = 0;
+			m_Flags &= unchecked((byte)~LengthOpenFlag);
 			m_Pending = null;
 			m_GrowSkip = 0;
 		}
@@ -490,7 +499,7 @@ namespace MoonSharp.Interpreter
 		/// <param name="value">The value.</param>
 		public void Append(DynValue value)
 		{
-			Set(m_Length + 1, value);
+			Set(Length + 1, value);
 		}
 
 		// The value a DynValue argument stands for: null is nil.
@@ -766,7 +775,7 @@ namespace MoonSharp.Interpreter
 				if (!wasLive)
 				{
 					if (intKey > 0 && intKey == m_Length + 1)
-						ExtendLength();
+						OpenLength(intKey);
 
 					AfterInsert();
 				}
@@ -796,7 +805,6 @@ namespace MoonSharp.Interpreter
 		void Purge()
 		{
 			List<int> pending = m_Pending;
-			int explodeAt = int.MaxValue;
 			s_ScanSteps += pending.Count;
 
 			for (int n = 0; n < pending.Count; n++)
@@ -832,51 +840,43 @@ namespace MoonSharp.Interpreter
 					if (m_Array[k - 1].Type != DataType.Nil || m_Array[k - 1].Object == null)
 						continue;
 
-					if (k <= m_Prefix)
-					{
-						explodeAt = Math.Min(explodeAt, k);
-					}
-					else
+					if (k > m_Prefix)
 					{
 						int p = FindPointer(k);
 
 						if (p >= 0)
 							Unlink(p);
-
-						m_Array[k - 1] = LuaValue.Nil;
 					}
+
+					m_Array[k - 1] = LuaValue.Nil;
 				}
 			}
 
 			pending.Clear();
-
-			if (explodeAt <= m_Prefix)
-				ExplodePrefix(explodeAt, false);
 		}
 
-		// Key k leaves the prefix, with every key after it: k itself is forgotten, the other live keys (and,
-		// with keepDead, the dead ones) become pointer entries placed before every other entry. Entry indices
-		// move by the number of new entries; pending entry indices follow.
-		void ExplodePrefix(int k, bool keepDead)
+		// A forgotten key of the prefix gets a value again and has to go to the end of the order: the keys
+		// from it on leave the prefix and become pointer entries, placed before every other entry. That
+		// moves every entry, so at least as many keys leave as there are entries: a table that brings back
+		// one key after the other, from the end, then does work in proportion to the keys that left, and a
+		// key leaves once. Entry indices move by the number of new entries; pending entry indices follow.
+		void LeavePrefix(int key)
 		{
 			int oldPrefix = m_Prefix;
+			int first = Math.Max(1, Math.Min(key, oldPrefix - m_Count + 1));
 			int moved = 0;
-			s_ScanSteps += oldPrefix - k + 1;
 
-			m_Array[k - 1] = LuaValue.Nil;
-
-			for (int j = k + 1; j <= oldPrefix; j++)
-			{
-				if (m_Array[j - 1].Type != DataType.Nil || keepDead)
+			for (int j = first; j <= oldPrefix; j++)
+				if (m_Array[j - 1].Type != DataType.Nil || m_Array[j - 1].Object != null)
 					moved++;
-				else
-					m_Array[j - 1] = LuaValue.Nil;
-			}
 
-			m_Prefix = k - 1;
+			s_ScanSteps += oldPrefix - first + 1 + m_Count;
 
 			if (moved == 0)
+			{
+				m_Prefix = first - 1;
 				return;
+			}
 
 			Entry[] old = m_Entries;
 			int oldCount = m_Count;
@@ -885,13 +885,12 @@ namespace MoonSharp.Interpreter
 			while (capacity < 2 * (moved + oldCount))
 				capacity *= 2;
 
-			// The table has changed already, so this cannot fail: the next allocation does.
-			if (m_Owner != null)
-				m_Owner.MemoryLeft -= (long)MemoryMeter.EntryBytes * capacity;
-
+			// Before anything changes: it can raise "not enough memory".
+			Charge((long)MemoryMeter.EntryBytes * capacity);
+			m_Prefix = first - 1;
 			Allocate(capacity);
 
-			for (int j = k + 1; j <= oldPrefix; j++)
+			for (int j = first; j <= oldPrefix; j++)
 				if (m_Array[j - 1].Type != DataType.Nil || m_Array[j - 1].Object != null)
 					AppendPointer(j);
 
@@ -942,8 +941,8 @@ namespace MoonSharp.Interpreter
 
 			// Lua's rule: grow only when more than half of the new size would hold values. A queue over ever
 			// growing integer keys would otherwise grow the array without bound while few slots are live.
-			// A full sequence (#t covers the array) needs no count; after a refusal the next len checks are
-			// skipped, so the count stays amortised O(1) per insert.
+			// A full sequence (the keys known to have values cover the array) needs no count; after a refusal
+			// the next len checks are skipped, so the count stays amortised O(1) per insert.
 			if (len > 0 && m_Length < len)
 			{
 				if (m_GrowSkip > 0)
@@ -1015,6 +1014,9 @@ namespace MoonSharp.Interpreter
 			if (!wasLive && slot.Object == null)
 			{
 				// a new key: place it in the order
+				if (key <= m_Prefix)
+					LeavePrefix(key);
+
 				if (m_Count == 0 && key == m_Prefix + 1)
 				{
 					m_Prefix = key;
@@ -1032,7 +1034,7 @@ namespace MoonSharp.Interpreter
 			if (!wasLive)
 			{
 				if (key == m_Length + 1)
-					ExtendLength();
+					OpenLength(key);
 
 				AfterInsert();
 			}
@@ -1051,13 +1053,22 @@ namespace MoonSharp.Interpreter
 			}
 
 			m_Length = n;
+			m_Flags &= unchecked((byte)~LengthOpenFlag);
 		}
 
-		// Key m_Length + 1 got a value: move the border past the run that starts there.
-		void ExtendLength()
+		// Key m_Length + 1 got a value. The run that starts there is not followed now: a table that gets and
+		// loses a value next to a long run would walk the run on every store.
+		void OpenLength(int key)
+		{
+			m_Length = key;
+			m_Flags |= LengthOpenFlag;
+		}
+
+		// Moves m_Length past the run of values after it, to the border.
+		int FindBorder()
 		{
 			int n = m_Length;
-			long steps = 0;
+			int steps = 0;
 
 			while (true)
 			{
@@ -1070,7 +1081,13 @@ namespace MoonSharp.Interpreter
 			}
 
 			m_Length = n;
+			m_Flags &= unchecked((byte)~LengthOpenFlag);
 			s_ScanSteps += steps;
+
+			if (steps >= 64 && m_Owner != null)
+				m_Owner.TableWork(steps);
+
+			return n;
 		}
 
 		#endregion
@@ -1114,7 +1131,7 @@ namespace MoonSharp.Interpreter
 			AddEntry(LuaValue.FromNumber(keyNumber), key, ref value);
 
 			if (key >= 1 && key == m_Length + 1)
-				ExtendLength();
+				OpenLength(key);
 
 			AfterInsert();
 		}
@@ -1528,15 +1545,10 @@ namespace MoonSharp.Interpreter
 
 			bool wasLive = arr[key - 1].Type != DataType.Nil;
 
-			if (key <= m_Prefix)
-			{
-				ExplodePrefix(key, true);
-			}
-			else
-			{
+			if (key > m_Prefix)
 				Unlink(FindPointer(key));
-				arr[key - 1] = LuaValue.Nil;
-			}
+
+			arr[key - 1] = LuaValue.Nil;
 
 			if (wasLive && key <= m_Length)
 				CutLength(key);
@@ -1666,7 +1678,7 @@ namespace MoonSharp.Interpreter
 				if (idx > 0 && idx <= m_Array.Length)
 				{
 					if (idx <= m_Prefix)
-						return idx - 1;
+						return (m_Array[idx - 1].Type != DataType.Nil || m_Array[idx - 1].Object != null) ? idx - 1 : -1;
 
 					int p = FindPointer(idx);
 					return (p >= 0) ? m_Prefix + p : -1;
@@ -1707,6 +1719,51 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="Next"/> in Luau's order: 1, 2 and so on up to the first key without a value, then the others in
+		/// this table's order. <paramref name="sequence"/> is the loop's: 0 at the start, then how many keys of the
+		/// first kind it had, complemented once those are done; ~0 when <see cref="Next"/> gives none of them again.
+		/// </summary>
+		internal bool NextInOrder(LuaValue key, ref int sequence, out LuaValue nextKey, out LuaValue value, out int steps)
+		{
+			int pos;
+			steps = 0;
+
+			if (sequence >= 0)
+			{
+				value = RawGetValue(sequence + 1);
+
+				if (value.Type != DataType.Nil)
+				{
+					nextKey = LuaValue.FromNumber(++sequence);
+					return true;
+				}
+
+				pos = Math.Min(sequence, m_Prefix);
+				sequence = sequence <= m_Prefix ? ~0 : ~sequence;
+			}
+			else
+			{
+				pos = PositionOf(ref key) + 1;
+
+				if (pos == 0)
+				{
+					nextKey = value = LuaValue.Nil;
+					return false;
+				}
+			}
+
+			int start = pos;
+
+			while (Advance(ref pos, out nextKey, out value) && nextKey.Type == DataType.Number
+				&& nextKey.Number >= 1 && nextKey.Number <= ~sequence && nextKey.Number == (int)nextKey.Number)
+			{
+			}
+
+			steps = Math.Min(pos, m_Prefix + m_Count) - start;
+			return true;
+		}
+
+		/// <summary>
 		/// Returns the next pair from a value
 		/// </summary>
 		public TablePair? NextKey(DynValue v)
@@ -1736,7 +1793,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public int Length
 		{
-			get { return m_Length; }
+			get { return (m_Flags & LengthOpenFlag) == 0 ? m_Length : FindBorder(); }
 		}
 
 		internal void InitNextArrayKeys(LuaValue val, bool lastpos)
@@ -1773,8 +1830,7 @@ namespace MoonSharp.Interpreter
 
 			if (RawGetValue(j).Type != DataType.Nil)
 			{
-				m_Length = j;
-				ExtendLength();
+				OpenLength(j);
 				return;
 			}
 
@@ -1789,6 +1845,7 @@ namespace MoonSharp.Interpreter
 			}
 
 			m_Length = i;
+			m_Flags &= unchecked((byte)~LengthOpenFlag);
 		}
 
 		/// <summary>

@@ -37,7 +37,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 				try
 				{
-					return ctx.Return(v.Coroutine.ResumeValue(a.GetArray()));
+					return ctx.Return(v.Coroutine.ResumeFromScript(a.GetArray()));
 				}
 				catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 				{
@@ -75,7 +75,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			try
 			{
-				DynValue ret = handle.Coroutine.Resume(args.GetArray(1));
+				DynValue ret = handle.Coroutine.ResumeFromScript(args.GetArray(1)).ToDynValue();
 
 				List<DynValue> retval = new List<DynValue>();
 				retval.Add(DynValue.True);

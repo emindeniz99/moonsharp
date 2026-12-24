@@ -156,6 +156,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// before it for a chunk; the ones Script.LoadFunction makes start at the BeginFn after it.
 		private int MetaAddress(Closure closure)
 		{
+			if (closure.OwnerScript != m_Script)
+				throw FunctionOfAnotherScript();
+
 			int address = closure.EntryPointByteCodeLocation;
 			return FindMeta(ref address) != null ? address : address - 1;
 		}

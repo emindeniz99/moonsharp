@@ -106,6 +106,27 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// Counts a string that a library function made as one of several results (<see cref="Script.MemoryLimit"/>),
+		/// before the function reserves their slots: a measurement would count it on the value stack again.
+		/// </summary>
+		internal void ChargeResult(ref LuaValue value)
+		{
+			Script script = m_Processor.GetScript();
+
+			if (script.MemoryLimit != 0 && value.Type == DataType.String)
+				script.Charge(MemoryMeter.StringBytes(((string)value.Object).Length));
+		}
+
+		/// <summary>
+		/// Room for several results of the running library function (<see cref="Processor.ReserveResults"/>), when
+		/// <see cref="RunsLibraryFunction"/>.
+		/// </summary>
+		internal LuaValue[] ReserveResults(int count, out int first)
+		{
+			return m_Processor.ReserveResults(count, out first);
+		}
+
+		/// <summary>
 		/// What <see cref="Raise"/> gives the processor.
 		/// </summary>
 		internal static readonly DynValue ErrorInContext = DynValue.NewNil();
@@ -144,7 +165,7 @@ namespace MoonSharp.Interpreter
 			if (!LentByProcessor)
 				return this;
 
-			CallbackFunction callback = m_Callback.ServesEveryObject ? new CallbackFunction(m_Callback.ClrCallback, m_Callback.Name) : m_Callback;
+			CallbackFunction callback = m_Callback != null && m_Callback.ServesEveryObject ? new CallbackFunction(m_Callback.ClrCallback, m_Callback.Name) : m_Callback;
 			return new ScriptExecutionContext(m_Processor, callback, CallingLocation, IsDynamicExecution, StackFrameIndex);
 		}
 
@@ -167,7 +188,7 @@ namespace MoonSharp.Interpreter
 			if (ReferenceEquals(ret, ErrorInContext))
 				throw m_Processor.TakeRaisedError();
 
-			return ReferenceEquals(ret, ResultInContext) ? TakeResult().ToDynValue() : ret;
+			return ReferenceEquals(ret, ResultInContext) ? m_Processor.TakeResultOffStack().ToDynValue() : ret;
 		}
 
 		/// <summary>

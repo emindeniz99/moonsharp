@@ -245,6 +245,106 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 		}
 
 		[Test]
+		public void Luau_Interpolation_ErrorsHaveTheLineOfTheirExpression()
+		{
+			const string start = "local x\nlocal s = `a {1} {\n";
+			Assert.AreEqual("t:4: attempt to index local 'x' (a nil value)", ErrorOf(start + "2} {\nx.y} {\n3}`"));
+			Assert.AreEqual("t:5: attempt to perform arithmetic on local 'x' (a nil value)", ErrorOf(start + "2} {\n1\n+ x} {\n3}`"));
+			Assert.AreEqual("t:4: attempt to call local 'x' (a nil value)", ErrorOf(start + "2} {\nx()} {\n3}`"));
+			Assert.AreEqual("t:4: attempt to call a number value", ErrorOf(start + "2} {\nsetmetatable({}, { __tostring = 5 })} {\n3}`"));
+			Assert.AreEqual("t:4: ')' expected (to close '(' at line 3) near '}'", ErrorOf(start + "(2\n} {3}`"));
+
+			// Without the option an error has the range of its statement, as every other one.
+			Script script = NewScript();
+			ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() => script.DoString(start + "x.y}` print(s)", null, "t"));
+			Assert.AreEqual("t:(2,0-3,5): attempt to index local 'x' (a nil value)", ex.DecoratedMessage);
+		}
+
+		// An annotation of LuaCATS is a comment, which can stand in a string's expression and beside types.
+		[Test]
+		public void Luau_AnnotationsOfLuaCatsStayComments()
+		{
+			Prints("a1 2", @"
+				---@class Item
+				---@field name string
+				---@param x number?
+				---@return string `{x}`
+				local function f(x: number?): string --[[@as string]]
+					---@type string
+					local s: string = `a{ ---@diagnostic disable-line: undefined-global
+						x --[[@as number]] }`
+					return s
+				end
+				print(f(1), 0b10 --[[@as integer]])");
+		}
+
+		[Test]
+		public void Luau_GeneralizedIteration_GoesOver1ToTheLengthFirst()
+		{
+			Prints("1=1 2=2 3=3 x=9 \n1=5 2=6 n=1 \n1=b 2=a \n1=1 2=2 4=4 5=5 \n10=10 11=11 ", @"
+				local function show(t) local s = '' for k, v in t do s ..= `{k}={v} ` end print(s) end
+				show({ x = 9, 1, 2, 3 })
+				local t = { n = 1 } t[2] = 6 t[1] = 5 show(t)
+				t = {} t[2] = 'a' t[1] = 'b' show(t)
+				t = { 1, 2, 3, 4, 5 } t[3] = nil show(t)
+				t = {} t[10] = 10 t[11] = 11 show(t)");
+		}
+
+		[Test]
+		public void Luau_GeneralizedIteration_LetsTheLoopChangeTheTable()
+		{
+			Prints("1 1\n2 2\n4 4\n5 5\ntrue\n8 80\n3 true\n3", @"
+				local t = { 1, 2, 3, 4, 5 }
+				for k, v in t do if v == 2 then t[3] = nil end t[k] = nil print(k, v) end
+				print(next(t) == nil)
+				t = { 1, 2, 3 }
+				local last for k, v in t do if k < 6 then t[#t + 1] = k * 10 end last = `{k} {v}` end
+				print((string.gsub(last, '50', '80')))
+				t = { a = 1, b = 2, c = 3 }
+				local n = 0 for k in t do t[k] = nil n += 1 end print(n, next(t) == nil)
+				t = { 1, 2, 3 }
+				n = 0 for k in t do t = nil n += 1 end print(n)");
+		}
+
+		[Test]
+		public void Luau_GeneralizedIteration_CallsIterAndCall()
+		{
+			Prints("1\n1 7\n2 8\n1 call\n2 call\n1 5\n1 5\na 1", @"
+				local t = setmetatable({ 1, 2 }, { __call = print,
+					__iter = function(self, ...) print(select('#', self, ...)) return next, { 7, 8 } end })
+				for k, v in t do print(k, v) end
+				local c = setmetatable({ 1 }, { __call = function(self, s, i) i = (i or 0) + 1 if i < 3 then return i, 'call' end end })
+				for k, v in c do print(k, v) end
+				local p = setmetatable({ 5 }, { __pairs = function() error('no') end, __index = { 6, 7 } })
+				for k, v in p do print(k, v) end
+				for k, v in { 5 }, 1, 2 do print(k, v) end
+				for k, v in pairs({ a = 1 }) do print(k, v) end");
+
+			Assert.AreEqual("t:1: attempt to iterate over a number value", ErrorOf("for k in 5 do end"));
+			Assert.AreEqual("t:1: attempt to iterate over a nil value", ErrorOf("for k in nil do end"));
+			Assert.AreEqual("attempt to call a number value", ErrorOf("for k in setmetatable({}, { __iter = 5 }) do end"));
+		}
+
+		public class Numbers : List<int> { }
+
+		[Test]
+		public void Luau_GeneralizedIteration_OffGivesTheValues()
+		{
+			const string code = "local s = '' for k, v in { 5, 6 } do s = s .. tostring(k) .. tostring(v) end return s";
+			Script script = new Script();
+			script.Options.LuauFeatures = LuauFeatures.All & ~LuauFeatures.GeneralizedIteration;
+			Assert.AreEqual("5nil6nil", script.DoString(code).String);
+			Assert.AreEqual("5nil6nil", new Script().DoString(code).String);
+			Assert.AreEqual("1526", NewScript().DoString(code).String);
+
+			// An object of C# goes on as before.
+			script = NewScript();
+			UserData.RegisterType<Numbers>();
+			script.Globals["list"] = new Numbers { 4, 5 };
+			Assert.AreEqual(9, script.DoString("local n = 0 for v in list do n += v end return n").Number);
+		}
+
+		[Test]
 		public void Luau_IfExpression_TakesTheRestOfTheExpressionAndGivesOneValue()
 		{
 			Prints("3 -4 false 9\n1 2\n1 7 1", @"
@@ -338,6 +438,7 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 		[Test]
 		public void Luau_Dump_HasItsOwnVersionOnlyWithItsOwnOpcodes()
 		{
+			Assert.AreEqual(0x158, DumpVersion("for k, v in pairs({}) do end", true));
 			Assert.AreEqual(0x156, DumpVersion("local x: number = 0b11 x += 1_0 for i = 1, 2 do if i == x then continue end end return if x then `a` else 4 // 2", true));
 			Assert.AreEqual(0x158, DumpVersion("local x = 1 return x // 2", true));
 			Assert.AreEqual(0x158, DumpVersion("local x = 1 return `{x}`", true));
@@ -354,7 +455,7 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 			return BitConverter.ToInt16(dump.ToArray(), 9);
 		}
 
-		// Code of Lua 5.2 compiles to the same instructions and locations with the option.
+		// Code of Lua 5.2 compiles to the same instructions and locations with the option, but for its generic for loops.
 		[Test]
 		public void Luau_Option_ChangesNothingForLua52()
 		{

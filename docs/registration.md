@@ -11,8 +11,10 @@ A script reaches C# only through userdata, and userdata exists only for
 types that have a descriptor. With the default registration policy
 (`InteropRegistrationPolicy.Default`):
 
-- No type is registered on its own. `[MoonSharpUserData]` marks a type for
-  `UserData.RegisterAssembly`; without that call it registers nothing.
+- No type is registered on its own. `[MoonSharpUserData]` marks a type for the
+  [generated bindings](source-generator.md), which
+  `MoonSharp.Generated.GeneratedUserData.RegisterAll()` registers; without that
+  call the attribute registers nothing.
 - A registered member that returns an unregistered type fails with "cannot
   convert clr type", also when it is declared as `object`. Exceptions: lists,
   dictionaries and other enumerables become tables or iterators of their
@@ -89,6 +91,10 @@ public static class ScriptApi
     {
         UserData.RegistrationPolicy = new AllowListRegistrationPolicy(Types);
 
+        // The types with [MoonSharpUserData], with generated bindings: about three times faster in an IL2CPP player.
+        MoonSharp.Generated.GeneratedUserData.RegisterAll();
+
+        // The others. A type that is registered already stays as it is.
         foreach (Type t in Types)
             UserData.RegisterType(t);
 
@@ -114,6 +120,8 @@ Notes:
 - A public nested type is refused unless it is listed itself.
 - Extension methods are not covered by the policy. `RegisterExtensionType`
   is a second explicit list; keep it next to the first.
+- The policy also refuses a type that has `[MoonSharpUserData]` and is not in the
+  list.
 - The policy is process-wide, like the registry. Set it before the first
   registration.
 

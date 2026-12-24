@@ -587,7 +587,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 
 			debugger.Invoke(() =>
 			{
-				value = debugger.Evaluate(getString(arguments, "value"), reference.Frame);
+				value = debugger.Evaluate(getString(arguments, "value") ?? "", reference.Frame);
 
 				if (reference.Kind == ReferenceKind.Value)
 				{

@@ -782,6 +782,35 @@ end");
 		}
 
 		[Test]
+		public void Dap_TextAfterAnExpressionIsAnError()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = host.Attach(5);
+
+			// "a = 7" was taken for "a", which is true: the script stopped every time.
+			JsonNode breakpoint = DebuggedHost.SetBreakpoints(client, DebuggedHost.File, Obj(("line", 5), ("condition", "a = 7")))[0];
+			Assert.IsFalse((bool)breakpoint["verified"]);
+			StringAssert.Contains("<eof> expected near '='", (string)breakpoint["message"]);
+
+			DebuggedHost.SetBreakpoints(client, 5);
+			Task<DynValue> run = host.Call("main");
+			client.Stopped(run, "breakpoint");
+			int frame = client.FrameId(0);
+			int locals = client.Scopes(frame)["Local"];
+
+			foreach (string text in new[] { "a = 7", "a b", "a, b", "a; b", "return a" })
+			{
+				Assert.IsFalse((bool)client.Ask("evaluate", Obj(("expression", text), ("frameId", frame)))["success"], text);
+				Assert.IsFalse((bool)client.Ask("setVariable", Obj(("variablesReference", locals), ("name", "sum"), ("value", text)))["success"], text);
+			}
+
+			StringAssert.Contains("<eof>", (string)client.Ask("setVariable", Obj(("variablesReference", locals), ("name", "sum"), ("value", "")))["message"]);
+			Assert.AreEqual("3", client.Evaluate("sum"));
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
 		public void Dap_SetVariable()
 		{
 			using var host = new DebuggedHost(@"local up = 'old'

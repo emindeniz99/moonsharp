@@ -1,5 +1,7 @@
 // Headless browser smoke test: in each browser, every fixture suite runs in the page and is checked
 // against known-failures/browser-<browser>.json, and an eligibility call runs through a Web Worker.
+// The browsers run beside each other, so the times it prints at the end are of a busy machine: name one
+// browser to measure. The cases of a browser are printed together, with its summary after them.
 // The page runs with a Turkish locale (the interpreter must not depend on the culture) and a fixed time
 // zone, which os.date must follow (the runtime keeps its time zone data: InvariantTimezone stays off).
 // usage: node test/smoke.mjs <published wwwroot> <fixturesDir> [chromium] [firefox] [webkit]
@@ -17,15 +19,17 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 let failed = 0;
 
 try {
-  for (const name of names.length > 0 ? names : ["chromium"]) {
-    if (!["chromium", "firefox", "webkit"].includes(name)) throw new Error(`unknown browser ${name}`);
+  const unknown = names.find(name => !["chromium", "firefox", "webkit"].includes(name));
+  if (unknown) throw new Error(`unknown browser ${unknown}`);
+
+  await Promise.all((names.length > 0 ? names : ["chromium"]).map(async name => {
     const browser = await playwright[name].launch();
     try {
       await smoke(browser, `browser-${name}`);
     } finally {
       await browser.close();
     }
-  }
+  }));
 } finally {
   server.close();
 }

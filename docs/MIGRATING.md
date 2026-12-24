@@ -2651,3 +2651,10 @@ it and throws `NotSupportedException`.
 A table such as `{ [1] = 'a', [1.2] = 'b' }` for a `Dictionary<int, string>` threw a raw `ArgumentException` to the
 host. It is a `ScriptRuntimeException` now, "two keys of the table convert to the same Int32, 1", which `pcall`
 catches.
+
+## Generic extension methods that cannot apply are skipped
+
+After registering a class with a method like `First<T>(this T[] array)` or `Has<T>(this Player p)`, looking up that
+name on any userdata threw `InvalidOperationException`. A method whose constraints the type does not meet (`where T
+: struct` for a `List<string>`) threw `ArgumentException`. All of them are skipped now, and the script gets the usual
+error for a name the type does not have.

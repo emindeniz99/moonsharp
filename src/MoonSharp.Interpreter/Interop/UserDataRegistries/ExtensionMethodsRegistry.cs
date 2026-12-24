@@ -153,6 +153,11 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 				{
 					return mi.MakeGenericMethod(tdefs);
 				}
+				catch (ArgumentException)
+				{
+					// The type does not meet the method's constraints (where T : struct).
+					return null;
+				}
 				catch (NotSupportedException)
 				{
 					// NativeAOT has no code for an instantiation it did not see at build time. Skip this
@@ -166,7 +171,8 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 
 		private static Type GetGenericMatch(Type extensionType, Type extendedType)
 		{
-			if (!extensionType.IsGenericParameter)
+			// Not generic: 'this T', 'this T[]', or a type parameter that only other parameters use.
+			if (Framework.Do.IsGenericType(extensionType))
 			{
 				extensionType = extensionType.GetGenericTypeDefinition();
 

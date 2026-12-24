@@ -217,6 +217,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `Preoptimized`, or a script from reading it with `LazyOptimized`.
 - A table with two keys that convert to the same dictionary key is a script error, not an
   `ArgumentException`.
+- Generic extension methods on arrays, or with constraints the type does not meet, are skipped
+  instead of throwing for every userdata that is asked for their name.
 
 ### Removed
 

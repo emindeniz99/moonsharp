@@ -325,6 +325,28 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void InteropModes_GenericExtensionMethodsThatDoNotFitAreSkipped()
+		{
+			UserData.RegisterExtensionType(typeof(InteropModesGenericExtensions));
+
+			using (new RegistrySnapshot(typeof(Overloads), typeof(List<int>), typeof(List<string>)))
+			{
+				UserData.RegisterType<Overloads>();
+				UserData.RegisterType<List<int>>();
+				UserData.RegisterType<List<string>>();
+				Script s = new Script();
+				s.Globals["o"] = new Overloads();
+				s.Globals["ints"] = new List<int>();
+				s.Globals["strings"] = new List<string>();
+
+				// "cannot access field", as for any other name the type does not have.
+				Assert.AreEqual("ScriptRuntimeException", Run(s, "o.OfArray"));
+				Assert.AreEqual("ScriptRuntimeException", Run(s, "o.OfAny"));
+				Assert.AreEqual("ScriptRuntimeException", Run(s, "strings.OfStructs"));
+			}
+		}
+
+		[Test]
 		public void InteropModes_EqualOverloadsAreChosenTheSameWayInEveryCulture()
 		{
 			CultureInfo before = Thread.CurrentThread.CurrentCulture;
@@ -475,5 +497,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	{
 		public static string Greet(this InteropModesTests.Overloads o) { return "nobody"; }
 		public static string Greet(this InteropModesTests.Overloads o, int n) { return "n" + n; }
+	}
+
+	public static class InteropModesGenericExtensions
+	{
+		public static string OfArray<T>(this T[] a) { return "array"; }
+		public static string OfAny<T, U>(this InteropModesTests.Overloads o, U u) { return "any"; }
+		public static string OfStructs<T>(this List<T> l) where T : struct { return "structs"; }
 	}
 }

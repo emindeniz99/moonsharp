@@ -523,12 +523,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					int after = 0, asked = 0;
 					int point = at;
 
+					// From the stop on: what the script does before it is its own time (errors through 100 levels
+					// of xpcall take two seconds on Mono).
+					var watch = new System.Diagnostics.Stopwatch();
+
 					script.MemoryLimit = 16 * 1024 * 1024;
-					script.Options.InterruptHandler = n => { if (stop) asked++; return stop = stop || n >= point; };
+					script.Options.InterruptHandler = n =>
+					{
+						if (stop)
+							asked++;
+						else if (n >= point)
+							watch.Start();
+
+						return stop = stop || n >= point;
+					};
 					script.Globals["mark"] = (Action)(() => { if (stop) after++; });
 					script.Globals["host"] = (Action<Closure>)(f => f.Call());
 
-					var watch = System.Diagnostics.Stopwatch.StartNew();
 					Exception ended = null;
 
 					try
@@ -544,7 +555,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					Assert.IsTrue(ended is ScriptInterruptedException || ended is ScriptRuntimeException, where + ": " + ended);
 					Assert.AreEqual(0, after, where + ": Lua code after the stop");
 					Assert.IsTrue(asked <= 2, where + ": the handler was asked " + asked + " times after it said stop");
-					Assert.IsTrue(watch.ElapsedMilliseconds < 2000, where + ": " + watch.ElapsedMilliseconds + " ms");
+					Assert.IsTrue(watch.ElapsedMilliseconds < 2000, where + ": " + watch.ElapsedMilliseconds + " ms after the stop");
 
 					// The script is usable, and nothing of the stopped run is closed later.
 					script.Options.InterruptHandler = null;

@@ -45,6 +45,10 @@ namespace MoonSharp.Interpreter
 		internal long MemoryLeft = long.MaxValue;
 		// The text of the compiled chunks, which m_Sources keeps.
 		long m_SourceBytes;
+
+		// What the syntax trees of the running loads hold, and how many instructions the memory limit has counted.
+		long m_LoadBytes;
+		int m_ChargedCode;
 		int m_SeenByMeter;
 		// With a memory limit: the tables json.parse is filling, which nothing refers to yet.
 		internal List<Table> Unfinished;
@@ -161,7 +165,7 @@ namespace MoonSharp.Interpreter
 		MemoryMeter Measure()
 		{
 			MemoryMeter meter = new MemoryMeter(m_SeenByMeter);
-			meter.Bytes = m_SourceBytes + (long)MemoryMeter.InstructionBytes * m_ByteCode.Code.Count;
+			meter.Bytes = m_SourceBytes + m_LoadBytes + (long)MemoryMeter.InstructionBytes * m_ChargedCode;
 			meter.Add(m_GlobalTable);
 			meter.Add(Registry);
 
@@ -263,10 +267,55 @@ namespace MoonSharp.Interpreter
 			return source;
 		}
 
-		// The code that a chunk added after instruction `first`.
-		void ChargeCode(int first)
+		/// <summary>
+		/// Counts what a load has read since the last time: <paramref name="tokens"/> tokens, which hold their syntax tree
+		/// until the load ends, with <paramref name="textLength"/> characters. <paramref name="work"/> goes to the interrupt
+		/// handler, as instructions.
+		/// </summary>
+		internal void CountTokens(int tokens, long textLength, int work)
 		{
-			Charge((long)MemoryMeter.InstructionBytes * (m_ByteCode.Code.Count - first));
+			long bytes = (long)MemoryMeter.TokenBytes * tokens + 2 * textLength;
+			Charge(bytes);
+			m_LoadBytes += bytes;
+			m_MainProcessor.CountLoadWork(work);
+		}
+
+		/// <summary>
+		/// Counts the instructions that a load has added since the last time.
+		/// </summary>
+		internal void CountCode()
+		{
+			int added = m_ByteCode.Code.Count - m_ChargedCode;
+			Charge((long)MemoryMeter.InstructionBytes * added);
+			m_ChargedCode += added;
+			m_MainProcessor.CountLoadWork(added);
+		}
+
+		/// <summary>
+		/// Drops the instructions from <paramref name="first"/> on, of a load that failed.
+		/// </summary>
+		internal void DropCode(int first)
+		{
+			m_ByteCode.RemoveFrom(first);
+
+			if (m_ChargedCode > first)
+			{
+				MemoryLeft += (long)MemoryMeter.InstructionBytes * (m_ChargedCode - first);
+				m_ChargedCode = first;
+			}
+		}
+
+		/// <summary>
+		/// What the syntax trees of the running loads hold. Setting it to what it was before a load gives the rest back.
+		/// </summary>
+		internal long LoadBytes
+		{
+			get { return m_LoadBytes; }
+			set
+			{
+				MemoryLeft += m_LoadBytes - value;
+				m_LoadBytes = value;
+			}
 		}
 
 		/// <summary>
@@ -274,9 +323,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal DynValue CompileFunctionSource(SourceCode source, Table globalTable)
 		{
-			int first = m_ByteCode.Code.Count;
 			int address = Loader_Fast.LoadFunction(this, source, m_ByteCode, globalTable != null || m_GlobalTable != null);
-			ChargeCode(first);
 
 			SignalSourceCodeChange(source);
 			SignalByteCodeChange();
@@ -347,11 +394,9 @@ namespace MoonSharp.Interpreter
 
 			SourceCode source = AddSource(codeFriendlyName ?? chunkName, code);
 
-			int first = m_ByteCode.Code.Count;
 			int address = Loader_Fast.LoadChunk(this,
 				source,
 				m_ByteCode);
-			ChargeCode(first);
 
 			SignalSourceCodeChange(source);
 			SignalByteCodeChange();
@@ -409,19 +454,24 @@ namespace MoonSharp.Interpreter
 					string.Format("-- This script was decoded from a binary dump - dump_{0}", m_Sources.Count));
 
 				DynValue function;
-				int address = m_ByteCode.Code.Count;
+				int address = m_ByteCode.BeginLoad();
+				bool loaded = false;
 
 				try
 				{
 					bool hasUpvalues;
 					m_MainProcessor.Undump(codeStream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, out hasUpvalues);
 					function = hasUpvalues ? MakeClosure(address, globalTable ?? m_GlobalTable) : MakeClosure(address);
+					loaded = true;
 				}
 				catch (Exception ex) when (!(ex is InterpreterException))
 				{
 					// A dump that is cut, corrupt or of another version: the reader fails in many ways.
-					m_ByteCode.RemoveFrom(address);
 					throw BadBinaryFormat(ex);
+				}
+				finally
+				{
+					m_ByteCode.EndLoad(address, loaded);
 				}
 
 				// The places that can have a breakpoint. For source code, the compiler registers them.
@@ -432,8 +482,6 @@ namespace MoonSharp.Interpreter
 					if (sref != null && (source.Refs.Count == 0 || source.Refs[source.Refs.Count - 1] != sref))
 						source.Refs.Add(sref);
 				}
-
-				ChargeCode(address);
 
 				SignalSourceCodeChange(source);
 				SignalByteCodeChange();

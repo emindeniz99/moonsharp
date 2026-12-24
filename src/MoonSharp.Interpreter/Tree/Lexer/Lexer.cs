@@ -20,6 +20,9 @@ namespace MoonSharp.Interpreter.Tree
 		// Takes the steps of the lexer, so that load and json.parse of a long text can be interrupted; or null.
 		Execution.VM.Processor m_Processor;
 		LuauFeatures m_Luau;
+		// Tokens, their characters and work that the Script has not counted yet.
+		int m_Tokens, m_Work;
+		long m_TextLength;
 
 		public Lexer(int sourceID, string scriptContent, bool autoSkipComments, Dictionary<string, string> names = null,
 			Execution.VM.Processor processor = null, LuauFeatures luau = LuauFeatures.None)
@@ -90,8 +93,35 @@ namespace MoonSharp.Interpreter.Tree
 
 		private void CountWork(int start)
 		{
+			int work = 1 + ((m_Cursor - start) >> 4);
+
+			if (m_Json)
+			{
+				if (m_Processor != null)
+					m_Processor.WorkInCall(work);
+
+				return;
+			}
+
+			m_Tokens++;
+			m_TextLength += m_Current.Text.Length;
+
+			if ((m_Work += work) >= 1024)
+				CountTokens();
+		}
+
+		/// <summary>
+		/// Counts the tokens since the last time for the limits of the Script.
+		/// </summary>
+		internal void CountTokens()
+		{
+			int tokens = m_Tokens, work = m_Work;
+			long textLength = m_TextLength;
+			m_Tokens = m_Work = 0;
+			m_TextLength = 0;
+
 			if (m_Processor != null)
-				m_Processor.WorkInCall(1 + ((m_Cursor - start) >> 4));
+				m_Processor.GetScript().CountTokens(tokens, textLength, work);
 		}
 
 		/// <summary>

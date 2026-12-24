@@ -167,8 +167,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				armed = true;
 				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.DoString(chunk), chunk);
 
-				// Library steps do not count as instructions: the count stays that of the few instructions run.
-				Assert.Less(ex.Instructions, 100, chunk);
+				// Library steps do not count as instructions: the count stays that of the few instructions run. The tokens
+				// and instructions of a load do.
+				if (chunk.Contains("load") || chunk.Contains("prepare"))
+					Assert.Greater(ex.Instructions, 20000, chunk);
+				else
+					Assert.Less(ex.Instructions, 100, chunk);
+
 				Assert.AreEqual(last, ex.Instructions, chunk);
 			}
 		}

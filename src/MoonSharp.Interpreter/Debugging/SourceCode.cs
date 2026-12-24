@@ -35,6 +35,14 @@ namespace MoonSharp.Interpreter.Debugging
 
 		internal List<SourceRef> Refs { get; private set; }
 
+		/// <summary>
+		/// Lets go of the positions of a chunk that did not compile. The Script keeps its text.
+		/// </summary>
+		internal void DropRefs()
+		{
+			Refs = new List<SourceRef>();
+		}
+
 		internal SourceCode(string name, string code, int sourceID, Script ownerScript)
 		{
 			Refs = new List<SourceRef>();

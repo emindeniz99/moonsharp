@@ -3697,3 +3697,17 @@ offset of that date. Numbers saved earlier from `os.time(table)` (a deadline, a 
 moment; compare them with care or build them again. `os.time()` without a table was the right moment before and still
 is, without its fraction: a script that used the fraction for a unique name or a seed no longer gets one. A script that
 tested `os.time(t) == nil` to refuse dates before 1970 must compare with 0.
+
+## The limits hold while a chunk is compiled
+
+**Before:** `Script.MemoryLimit` counted the instructions of a chunk after it was compiled, and never its syntax tree. Under a limit of
+64 MB one `load` of 9 million characters took 2.4 GB for 7 seconds. `ScriptOptions.InterruptHandler` ran while the text was read, not
+while its instructions were written, and got no higher count.
+
+**After:** both are counted in steps of 1,024. The syntax tree counts until the load ends. Inside a call, each token and each
+instruction of a `load` counts as an executed instruction. A load that fails leaves neither instructions nor positions behind.
+When the handler runs in the middle of a load, Lua code that it calls cannot load a chunk itself: that raises "cannot load a chunk
+while the interrupt handler runs inside another load".
+
+**Affected:** scripts that call `load` under an instruction limit or a memory limit that only just sufficed, hosts that compare exact
+instruction counts, and interrupt handlers that compile Lua code.

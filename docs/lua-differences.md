@@ -23,6 +23,7 @@ Each row of the first table was run on Lua 5.2.4 and on this interpreter on 2026
 | `pairs(t)` | any order | the order in which the keys were added. The tests of middleclass, ftcsv, xml2lua, dkjson and luaunit print or compare in Lua's order |
 | In a `pairs` loop: `t[k] = nil` for the current key, then a value for a key that the loop cleared before | goes on (the manual calls a store into a cleared key undefined) | error "invalid key to 'next'": that store forgets every cleared key, the current one too. Clearing alone, and a new value for a key that still has one, are fine |
 | `loadstring == load` | `true` | `false` |
+| `select(2, pcall(assert, nil, "a\0b"))` | `a`: the message of `assert` ends at its first zero (Lua 5.3 and later keep it whole) | `a\0b`, the message as it was given |
 | `_VERSION` | `Lua 5.2` | `MoonSharp 3.0.0.0` in a Lua 5.2 script; `Lua 5.5` in a Lua 5.5 script. A library that asks `_VERSION < "Lua 5.3"` takes the wrong branch in a Lua 5.2 script: one test of luassert |
 | `for k in pairs(io)`, `rawget(io, "stdout")` | `stdin`, `stdout` and `stderr` are fields | they come through `__index`, so that a host can change the stream: `io.stdout` works, `pairs` does not list it. serpent finds the name of `io.stdin` by searching `io` and cannot write it |
 | `io.popen` | starts a program | not there. 18 tests of argparse start the script with it |

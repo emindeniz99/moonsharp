@@ -264,5 +264,45 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				+ " false,chunk_1:(14,25-44): attempt to compare string with number 1",
 				new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(code).String);
 		}
+
+		// Arithmetic on two literals, which the compiler computes, against the same on two values that it
+		// cannot know, from source and through a dump: the value, its subtype and the error.
+		[Test]
+		public void Lua55_ArithmeticOnLiteralsIsWhatTheVirtualMachineComputes()
+		{
+			string code = @"
+				local env = { id = function(x) return x end, math = math }
+				local literals = { '0', '1', '3', '7', '0x7fffffffffffffff', '9007199254740993', '2.5', '0.0', '1e308',
+					'(-1)', '(-7)', '(-0x7fffffffffffffff - 1)', '(-2.5)' }
+				local function describe(ok, r)
+					if not ok then return 'error: ' .. tostring(r):gsub('^.-:%(1,[%d%-]+%): ', '') end
+					return math.type(r) .. ' ' .. string.format(math.type(r) == 'integer' and '%d' or '%.17g', r)
+				end
+				local mismatches, checked = {}, 0
+				for _, a in ipairs(literals) do
+					for _, b in ipairs(literals) do
+						for _, op in ipairs({ '+', '-', '*', '/', '//' }) do
+							local expected = describe(pcall(load('return id(' .. a .. ')' .. op .. 'id(' .. b .. ')', '=c', 't', env)))
+							local f = assert(load('return ' .. a .. op .. b, '=c', 't', env))
+							for _, g in ipairs({ f, load(string.dump(f), '=c', 'b', env) }) do
+								checked = checked + 1
+								local got = describe(pcall(g))
+								if got ~= expected then mismatches[#mismatches + 1] = a .. op .. b .. ': ' .. expected .. ' / ' .. got end
+							end
+						end
+					end
+				end
+				return checked, table.concat(mismatches, '\n'), describe(pcall(load('return 3 // 0'))), math.type(60 * 60 * 24),
+					0x7fffffffffffffff + 1 == math.mininteger, 7 // -2, 1 / 0";
+
+			DynValue r = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(code);
+			Assert.AreEqual("", r.Tuple[1].String);
+			Assert.AreEqual(13 * 13 * 5 * 2, r.Tuple[0].Number);
+			Assert.AreEqual("error: attempt to divide by zero", r.Tuple[2].String);
+			Assert.AreEqual("integer", r.Tuple[3].String);
+			Assert.AreEqual(true, r.Tuple[4].Boolean);
+			Assert.AreEqual(-4, r.Tuple[5].Number);
+			Assert.AreEqual(double.PositiveInfinity, r.Tuple[6].Number);
+		}
 	}
 }

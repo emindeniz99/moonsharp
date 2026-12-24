@@ -18,7 +18,7 @@ file adds what an agent needs on top of it.
 | Debuggers | `src/MoonSharp.RemoteDebugger`, `src/MoonSharp.VsCodeDebugger`, `src/moonsharp-vscode-debug` (VS Code extension) |
 | Hosting: JSON contract, CLI, browser, Java, JNI shim | `src/Hosting` ([docs/hosting.md](docs/hosting.md)) |
 | Conformance corpus run by every host | `src/Hosting/fixtures` ([README](src/Hosting/fixtures/README.md)) |
-| LuaCATS generator | `src/Tools/MoonSharp.LuaCats*`, `tools/luals` ([docs/luacats.md](docs/luacats.md)) |
+| LuaCATS generator, and the list of what a script can reach (`ReachReport.cs`) | `src/Tools/MoonSharp.LuaCats*`, `tools/luals` ([docs/luacats.md](docs/luacats.md)) |
 | Unity test bed, size probe, package | `src/Unity`, `tools/upm` (`check-package.sh` checks the staged package) |
 | Unity importer for `.lua` files (editor code of the package) | `src/MoonSharp.UnityImporter` ([docs/unity-setup.md](docs/unity-setup.md#lua-files-as-assets)) |
 | Benchmarks and other developer tools | `src/DevTools` ([which tool answers which question](src/DevTools/README.md), [Benchmarks README](src/DevTools/Benchmarks/README.md)); memory over 1,000,000 frames of a made-up game: `Soak` ([README](src/DevTools/Soak/README.md)) |

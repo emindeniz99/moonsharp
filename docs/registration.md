@@ -134,6 +134,35 @@ Notes:
 No runtime change was needed for this: `IRegistrationPolicy` already decides
 every registration. The unit tests check this policy too.
 
+## A list of what a script can reach
+
+The types are one half; their members are the other. `moonsharp-luacats --reach` calls the same `CreateScript` and writes one sorted line for each
+function and object in the globals and each member of each registered type:
+
+```text
+Game.Player.Heal(Double amount): Void
+Game.Player.Run(String methodName): Void [name]
+Game.Tools.Make(Type kind): Game.Player [type] [static]
+UnityEngine.GameObject.SendMessage(String methodName): Void [name] [engine]
+global game.find(String name, Boolean create): Game.Player [static]
+```
+
+```sh
+dotnet build -c Release src/Tools/MoonSharp.LuaCats.Cli
+luacats=src/Tools/MoonSharp.LuaCats.Cli/bin/Release/net10.0/moonsharp-luacats.dll
+dotnet $luacats Host.dll Game.Scripting.ScriptApi.CreateScript --reach reach.txt           # writes the list
+dotnet $luacats Host.dll Game.Scripting.ScriptApi.CreateScript --reach reach.txt --check   # in CI: exit code 1 and the lines that are new or gone
+```
+
+In Unity it is **MoonSharp > List What Scripts Reach**, which writes `LuaReach.txt` beside `Assets` for the method with
+[`[LuaCatsScript]`](luacats.md#in-unity); on a build machine `-executeMethod MoonSharp.LuaCats.UnityMenu.Reach`.
+
+Keep the file in version control. A new line in it is something new that a stranger's script can call, so somebody should look at it. The marks say where
+to look first: `[type]` takes or gives a `System.Type` or a class of `System.Reflection`, `[name]` seems to take the name of a C# member as text,
+`[engine]` comes from a class of Unity or Godot, `[static]` belongs to no object, `[object]` gives an object of any registered type.
+`[name]` goes by the names of methods and parameters, so it can miss one. The list does not know what your methods do with their arguments, and
+a type that is registered after `CreateScript` is not in it.
+
 ## Keeping the definitions on the same list
 
 The LuaCATS generator ([luacats.md](luacats.md)) calls the same

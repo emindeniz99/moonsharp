@@ -385,6 +385,11 @@ namespace MoonSharp.UnityImporterCheck
 
 				File.WriteAllText(".luarc.json", "{}");
 				Equal("settings of the user", "warning: .luarc.json is not changed", Generate(typeof(GameScript)).Substring(0, 35));
+				UnityEditor.TypeCache.Project = typeof(GameScript);
+				MoonSharp.LuaCats.UnityMenu.Reach();
+				Debug.Logged.Clear();
+				Equal("what scripts reach", true.ToString(), File.ReadAllText("LuaReach.txt").Contains("\nglobal heal(String who, Int32 amount): Boolean\n").ToString());
+
 				Equal("settings of the user stay", "{}", File.ReadAllText(".luarc.json"));
 			}
 			finally

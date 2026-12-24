@@ -2780,3 +2780,261 @@ In `MoonSharp.RemoteDebugger`:
 - A client that reads nothing for 10 seconds is dropped. The script waited for it.
 
 **Affected:** clients of the remote debugger that expect several scripts at one port; there was only ever the first.
+
+## A property override with one accessor keeps the other
+
+**Before:** `override int Size { get { ... } }` of a property with a getter and a setter could not be written by a
+script ("cannot be assigned to"). `InteropAccessMode.Preoptimized` threw `ArgumentException` when it registered a
+class that overrides a setter alone.
+
+**After:** the accessor that the override leaves out is the one of the base class, as in C#.
+
+## A property, field or event that hides an inherited method with `new`, and the reverse
+
+Registering such a type threw "Multiple members named ... are being added to type ...". Scripts now see the member
+that the most derived class declares, as they already did when both were properties, fields or events.
+
+A static method of a base class is hidden only by a derived one with the same parameters. `Kind(char)` of the base
+class disappeared next to a derived `Kind(int)`.
+
+## Overrides of a hidden property stay hidden
+
+**Before:** `[MoonSharpHidden]` on a virtual property did not apply to an override without the attribute, so scripts
+saw the property of the derived class. An override of a hidden method was hidden. An override with
+`[MoonSharpVisible(true)]` of a hidden method threw `InvalidOperationException` when the type was registered.
+
+**After:** an override without either attribute has the visibility of what it overrides, for methods, properties and
+events, and an attribute on the override decides for itself. The same goes for `[MoonSharpVisible(true)]` on a
+property that is not public.
+
+**Affected:** scripts that used such a property. Put `[MoonSharpVisible(true)]` on the override to keep it.
+
+## The source generator accepts more types
+
+These stopped the build or made `GeneratedUserData.RegisterAll()` throw, although the types work through
+reflection: a member that hides an inherited one with `new`, members with `[Obsolete("...", true)]`, `dynamic`
+members, a generic `partial` struct listed for several type arguments, a constructor of a type with `required`
+members, and checked conversion operators. They work now. In addition:
+
+- Records marked with `[MoonSharpUserData]` get a descriptor; they were skipped without a message.
+- `F(int)` overridden next to `F(long)` calls the override when MoonSharp chose it. C#'s own overload rules made the
+  generated call run `F(long)`.
+- A `[Conditional("X")]` method runs when a script calls it, as through reflection. The C# compiler left the call out
+  of the generated code.
+
+## Numbers convert to enums wherever C# takes one
+
+**Before:** a number converted to an enum parameter only. For `Color?`, `params Color[]`, `ref Color`, a list or
+dictionary of enums, a field or property of type `Color?` and `ToObject(typeof(Color))` the conversion gave a boxed
+`int`, and the host got an `InvalidCastException` or `ArgumentException` that `pcall` does not catch. The same
+happened with a number that the enum's underlying type cannot hold.
+
+**After:** the conversion gives a value of the enum in every position. A number that does not fit is a script error,
+"cannot convert a number to a clr type Color".
+
+**Affected:** hosts that read the boxed `int` from `DynValue.ToObject(typeof(SomeEnum))`.
+
+## `char?` takes the values that `char` takes
+
+A string could not be passed for a `char?` parameter, field or property ("cannot convert a string to a clr type
+System.Char"). Its first character is taken now, as for `char`.
+
+## Omitted arguments get the default that C# passes
+
+**Before:** leaving out an argument whose parameter is a nullable enum with a default (`Color? c = Color.Red`) threw
+`ArgumentException`, because reflection gives such a default as a number. An `[Optional]` parameter without a
+default got `Type.Missing`, which a struct or class parameter refused with an `ArgumentException` too.
+
+**After:** the parameter gets the enum value, and `default(T)` for `[Optional]`, in every binding mode. Both also
+show in `ParameterDescriptor.DefaultValue`.
+
+## An array marked `[Out]` is an argument
+
+`[Out]` on a parameter that is not by reference, as in `Read([In, Out] byte[] buffer, int index, int count)`, only
+matters to native calls. MoonSharp took it for an `out` parameter: the method got null for the array, and the
+script's arguments moved one place to the left. The array is an ordinary argument now.
+
+## Overload choices are remembered for the same kind of call
+
+**Before:** the choice between overloads is remembered by the types of the arguments, and three differences were
+not part of it: whether the call had a colon, whether it had an object, and the class of an object whose registered
+descriptor is a base class's. With `Feed(Cat)` and `Feed(Dog)` and only `Animal` registered, `o:Feed(cat)` followed
+by `o:Feed(dog)` failed with "cannot convert a userdata to a clr type Cat". `o:Pair(b)` after `T.Pair(o, b)` could
+call the static method.
+
+**After:** each of them makes a different entry, and a call gets the same overload whatever was called before it.
+
+## Overloads count the arguments that a script passes
+
+**Before:** an overload lost points for arguments it has no parameter for, but the object of an extension method,
+`out` parameters and `Script` or `ScriptExecutionContext` parameters were counted as if the script passed them. So
+`o:Greet(3)` could call the extension method `Greet(this T o)` and drop the 3, although `Greet(this T o, int n)`
+exists.
+
+**After:** only the parameters that take an argument count.
+
+**Affected:** scripts that call such an overload set with more arguments than the chosen overload took.
+
+## Overloaded methods are safe to call from several threads
+
+**Before:** scripts on different threads share the descriptor of a type, and calls of overloaded methods changed
+its list of overloads and its cache in place. A call could run a wrong overload, fail with "function call doesn't
+match any overload" or "cannot convert ...", or throw `ArgumentOutOfRangeException`. In a stress test with six
+threads, 356 of 848 rounds showed one of them.
+
+**After:** the shared data is replaced instead of changed. Each `Script` still belongs to one thread at a time.
+
+Overloads with equal scores are now chosen in the same order under every culture. The order was that of the current
+culture, so `null` for `Open(Chest)` and `Open(Crate)` chose another method under a Czech culture.
+
+## Types with a property that returns a reference can be registered
+
+`ref T Prop { get; }` made `Preoptimized` fail to register its type, and `LazyOptimized`, the default, threw
+`ArgumentException` when a script read it. It is read by reflection in every mode now. Mono's reflection cannot call
+it and throws `NotSupportedException`.
+
+## Two table keys that convert to one dictionary key
+
+A table such as `{ [1] = 'a', [1.2] = 'b' }` for a `Dictionary<int, string>` threw a raw `ArgumentException` to the
+host. It is a `ScriptRuntimeException` now, "two keys of the table convert to the same Int32, 1", which `pcall`
+catches.
+
+## Generic extension methods that cannot apply are skipped
+
+After registering a class with a method like `First<T>(this T[] array)` or `Has<T>(this Player p)`, looking up that
+name on any userdata threw `InvalidOperationException`. A method whose constraints the type does not meet (`where T
+: struct` for a `List<string>`) threw `ArgumentException`. All of them are skipped now, and the script gets the usual
+error for a name the type does not have.
+
+## A custom converter set to null is removed
+
+`SetClrToScriptCustomConversion<T>(null)`, and the obsolete overloads without a `Script`, stored a converter that
+threw `NullReferenceException` when it was used. They remove the converter, as documented.
+
+## A second loop over a C# iterator method ends
+
+Looping twice over the same enumerator from a C# method with `yield` threw `NotSupportedException` to the host. The
+second loop ends at once. Enumerators that can start again still do.
+
+## `CompareTo` results count by their sign
+
+When the object was on the right side (`5 > obj`), a `CompareTo` that returned `int.MinValue` was read as greater,
+because -int.MinValue is int.MinValue. `IComparable` promises only the sign, and only the sign is used now.
+
+## A delegate with several targets calls them all
+
+`DynValue.FromObject` and `CallbackFunction.FromDelegate` of a combined delegate (`a += b`) called only the last
+target on .NET and failed on Mono. A script call runs every target now, and gets the result of the last one, as in C#.
+
+## `Closure.GetDelegate<T>` takes the first result
+
+When the Lua function returned several values, the delegate threw "cannot convert a tuple to a clr type ...". It
+converts the first one, as the typed calls do. With `DynValue` or `object` as `T` it still gives all of them.
+
+## Event handlers get the event's own arguments
+
+**Before:** a Lua handler was always called with 16 arguments, nils after those of the event, so `select('#', ...)`
+was 16.
+
+**After:** it gets as many arguments as the event's delegate has parameters.
+
+**Affected:** handlers that count `...`.
+
+## An event accessor that throws
+
+**Before:** what the `add` or `remove` of a custom event threw reached the host inside a
+`TargetInvocationException`. The handler stayed registered in MoonSharp after a failed `add`, so the next `add`
+of the same function did not call the event's `add` again; after a failed `remove` it was forgotten although the
+event still held it.
+
+**After:** the host gets the exception itself, as from methods and properties. After a failed `add` the handler is
+not registered; after a failed `remove` it still is.
+
+**Affected:** hosts that catch `TargetInvocationException` around code that adds or removes event handlers.
+
+## `PropertyTableAssigner` errors
+
+- What a property setter throws reaches the host as it is, not inside a `TargetInvocationException`.
+- A `[MoonSharpProperty]` without a setter is a `ScriptRuntimeException`, "property 'T.P' cannot be written to.",
+  when the table has a value for it. It was a `NullReferenceException`.
+- `SetSubassignerForType(type, null)` removes the subassigner, as its documentation says. The next table for such a
+  property raised a `NullReferenceException`.
+
+## Hardwired methods get the default values
+
+**Before:** the generated code did not know the values of optional parameters. Leaving one out in the middle
+(`o:F(1, nil, 3)`) threw `InvalidCastException`, and with other overloads the call without the last arguments was
+ambiguous, was another overload, or did not compile next to an `out` parameter. The code for conversion operators,
+`++`, `--`, `true` and `false` operators did not compile either, nor for methods with `Span` parameters.
+
+**After:** the dump has the default values and the generated code passes them; operators compile; methods with a ref
+struct parameter or result are left out with a message.
+
+**Affected:** nobody until the code is generated again. Dumps written before still work, as they did.
+
+## A C# list or dictionary that contains itself
+
+**Before:** converting one to a table ended the process with a stack overflow.
+
+**After:** a `ScriptRuntimeException`, "collection nesting exceeds 200 levels", also for lists nested that deep.
+
+**Affected:** hosts that pass lists or dictionaries of unregistered types, nested deeper than 200 levels.
+
+## The source generator leaves inherited private setters alone
+
+A protected property with `[MoonSharpVisible(true)]` and a private setter could be written through a derived class when
+the descriptor was generated. It is read-only there now, as with reflection.
+
+## Hardwired code registers enums
+
+**Before:** registered enums were not in the dump. After `Initialize()` the values of an enum nested in a hardwired type
+were numbers for a script, and `Player.Weapon` was missing.
+
+**After:** the generated code registers every enum that was registered when the dump was written.
+
+**Affected:** nobody until the code is generated again. Then a host need not register these enums itself, and scripts
+that compared such a value with a number need the enum's value.
+
+## The Unity package calls Unity's API itself
+
+**Before:** the package tested the define `UNITY_5`, which Unity 2017 and later do not set, so it looked up
+`Resources.LoadAll` by name at run time. Managed code stripping removes that method unless the game calls it too,
+and IL2CPP players always strip Unity's assemblies. The default loader then had no scripts: `DoFile` and `require`
+raised "Cannot load script". The reason went to `Console.WriteLine`, which Unity does not show.
+
+**After:** the package tests `UNITY_5_3_OR_NEWER` and calls `Resources.LoadAll` directly.
+
+- When reading the scripts fails, the Unity console shows it. One cause is `new Script()` in a field of a
+  `MonoBehaviour` or on another thread, where Unity does not allow `Resources.LoadAll`. It failed without a word before.
+- `Script.GlobalOptions.Platform.GetPlatformName()` and `_MOONSHARP.platform` name the device and the runtime, for example
+  `limited.unity.android.il2cpp.clr4.aot`. They said `limited.unity.dll.mono` or `limited.unity.dll.unknown` there.
+  `PlatformAutoDetector.IsUnityNative` is true, and `IsUnityIL2CPP` is true on IL2CPP.
+- MoonSharp no longer reads the names of all types of all assemblies once to find out that it runs in Unity.
+
+**Affected:** Unity projects that use the package. A project that uses `MoonSharp.Interpreter.dll` still goes through
+reflection. On IL2CPP it needs its own `link.xml` with `UnityEngine.Resources` and `UnityEngine.TextAsset` of the
+assembly `UnityEngine.CoreModule`.
+
+## Unity's Medium and High stripping keep the standard library
+
+**Before:** an IL2CPP player built with Managed Stripping Level Medium or High had empty `string`, `table`, `math` and
+the other library tables, unless the project had its own `link.xml` for MoonSharp. The one in the package was never
+read: Unity looks for `link.xml` under `Assets` only. The default level, Minimal, does not strip the package.
+
+**After:** editor code in the package gives its `link.xml`, and that of the VS Code debugger package, to every build.
+
+**Affected:** projects that build at Medium or High. The player grows by what was missing. The debugger package, when it
+is installed, stays in such a player whole, also when no code uses it: remove the package for a release build.
+
+## Arrays, large whole numbers and events on IL2CPP
+
+**Before:** in an IL2CPP player,
+
+- `array:Get(i)`, `array:Set(i, v)` and `array:Address(i)` of a registered array type ended the player;
+- odd whole numbers from 2^52 to 2^53 reached `long` and `ulong` parameters as the number next to them, and 2^63 did not
+  raise an error for a `long`;
+- `obj.Event.add(f)` raised `MissingMethodException` when the player was built with Managed Stripping Level High.
+
+**After:** as on .NET and Mono.
+
+**Affected:** Unity projects that build for IL2CPP. .NET and Mono do what they did.

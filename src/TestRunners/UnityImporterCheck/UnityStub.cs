@@ -1,7 +1,7 @@
 // The parts of Unity's API that the importer and UnityAssetsScriptLoader use, written from the 2021.3
 // Scripting API (https://docs.unity3d.com/2021.3/Documentation/ScriptReference/). The importer also
-// compiled against Unity 2021.1's real assemblies on 2026-12-22; the behaviour here is only what the
-// documentation says.
+// compiled against Unity 2021.1's real assemblies on 2026-12-22, and the whole package against those of
+// 2021.3.45f2 and 6000.0.85f1 on 2026-12-23; the behaviour here is only what the documentation says.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -32,6 +32,58 @@ namespace UnityEngine
 		public static Object[] LoadAll(string path, Type systemTypeInstance)
 		{
 			return Assets.Where(systemTypeInstance.IsInstanceOfType).ToArray();
+		}
+	}
+
+	public static class Debug
+	{
+		public static void LogErrorFormat(string format, params object[] args)
+		{
+			Console.WriteLine("LogError: " + format, args);
+		}
+	}
+}
+
+namespace UnityEditor.Build
+{
+	public interface IOrderedCallback
+	{
+		int callbackOrder { get; }
+	}
+
+	public interface IUnityLinkerProcessor : IOrderedCallback
+	{
+		string GenerateAdditionalLinkXmlFile(Reporting.BuildReport report, UnityLinker.UnityLinkerBuildPipelineData data);
+	}
+}
+
+namespace UnityEditor.Build.Reporting
+{
+	public class BuildReport
+	{
+	}
+}
+
+namespace UnityEditor.UnityLinker
+{
+	public class UnityLinkerBuildPipelineData
+	{
+	}
+}
+
+namespace UnityEditor.PackageManager
+{
+	public class PackageInfo
+	{
+		/// <summary>The folders of the installed packages, by name.</summary>
+		public static readonly Dictionary<string, string> Installed = new Dictionary<string, string>();
+
+		public string resolvedPath { get; private set; }
+
+		public static PackageInfo FindForAssetPath(string assetPath)
+		{
+			string[] parts = assetPath.Split('/');
+			return parts[0] == "Packages" && Installed.TryGetValue(parts[1], out string folder) ? new PackageInfo { resolvedPath = folder } : null;
 		}
 	}
 }

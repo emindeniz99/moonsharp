@@ -266,7 +266,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 				supportsSetVariable: true
 			));
 
-#if DOTNET_CORE
+#if DOTNET_CORE || UNITY_5_3_OR_NEWER // IL2CPP has no process name on phones: it throws
 			SendText("Connected to MoonSharp {0} [{1}]",
 					 Script.VERSION,
 					 Script.GlobalOptions.Platform.GetPlatformName());

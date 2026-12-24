@@ -85,7 +85,7 @@ namespace MoonSharp.Interpreter.Platforms
 			if (m_AutoDetectionsDone)
 				return;
 
-	#if UNITY_5
+	#if UNITY_5_3_OR_NEWER
 			IsRunningOnUnity = true;
 			IsUnityNative = true;
 

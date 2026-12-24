@@ -107,7 +107,6 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if (desiredType == typeof(object))
 				return DynValueToObject(value);
 
-			StringConversions.StringSubtype stringSubType = StringConversions.GetStringSubtype(desiredType);
 			string str = null;
 
 			Type nt = Nullable.GetUnderlyingType(desiredType);
@@ -118,6 +117,8 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				nullableType = desiredType;
 				desiredType = nt;
 			}
+
+			StringConversions.StringSubtype stringSubType = StringConversions.GetStringSubtype(desiredType);
 
 			switch (value.Type)
 			{
@@ -151,7 +152,10 @@ namespace MoonSharp.Interpreter.Interop.Converters
 					if (Framework.Do.IsEnum(desiredType))
 					{	// number to enum conv
 						Type underType = Enum.GetUnderlyingType(desiredType);
-						return NumericConversions.DoubleToType(underType, value.Number);
+						object n = NumericConversions.DoubleToType(underType, value.Number);
+						if (n.GetType() == underType)
+							return Enum.ToObject(desiredType, n);
+						break;
 					}
 					if (NumericConversions.IsNumericType(desiredType))
 					{
@@ -284,8 +288,6 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if (desiredType == typeof(object))
 				return WEIGHT_EXACT_MATCH;
 
-			StringConversions.StringSubtype stringSubType = StringConversions.GetStringSubtype(desiredType);
-
 			Type nt = Nullable.GetUnderlyingType(desiredType);
 			Type nullableType = null;
 
@@ -294,6 +296,8 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				nullableType = desiredType;
 				desiredType = nt;
 			}
+
+			StringConversions.StringSubtype stringSubType = StringConversions.GetStringSubtype(desiredType);
 
 			switch (value.Type)
 			{

@@ -173,6 +173,20 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   and the `Get`, `Set` and `Address` methods of arrays, which also stopped
   `Preoptimized` from registering an array type. Hardwired arrays get the length
   that `__new` asks for; `Ints.__new(4)` made an array of one element.
+- The default script loader finds scripts in IL2CPP players. It looked up Unity's `Resources` by
+  name, which stripping removes at every level, so `DoFile` and `require` failed with "Cannot
+  load script". The Unity package calls Unity's API itself now
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- IL2CPP players built with Managed Stripping Level Medium or High keep the standard library
+  and the debug server's messages. Unity does not read a `link.xml` inside a package; editor
+  code of the package now passes it to the build.
+- `array:Get`, `array:Set` and `array:Address` of a registered array type work in IL2CPP
+  players. A call ended the player with a segmentation fault.
+- Odd whole numbers from 2^52 on reach `long` and `ulong` parameters unchanged on IL2CPP; they
+  came as the even number next to them, `9007199254740991` as `9007199254740992`. The same
+  for the arguments of `bit32`.
+- `obj.Event.add(f)` works in IL2CPP players stripped at High; it raised
+  `MissingMethodException`.
 - `UnityAssetsScriptLoader` loads every script when two have one name; it stopped at
   the second and left out the scripts after it.
 - The lexer reads `1e15+0.5` as a sum, not as one malformed number.
@@ -215,6 +229,52 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - What a property setter throws reaches the host, also an `ArgumentException`,
   and `new Script()` copies `ColonOperatorClrCallbackBehaviour` from the default
   options.
+- An override of a property with one accessor keeps the other one of the base class,
+  and `Preoptimized` registers classes that override a setter alone.
+- Types whose members hide inherited methods with `new`, or whose methods hide inherited
+  fields, properties or events, can be registered.
+- An override of a property marked `[MoonSharpHidden]` stays hidden from scripts, as an
+  override of a method does.
+- The source generator accepts members that hide inherited ones, `[Obsolete("...", true)]`
+  members, `dynamic`, generic partial structs, records, `required` members and checked
+  operators; each of them stopped the build, the registration or was skipped.
+- A number converts to an enum for `Enum?`, `params Enum[]`, `ref Enum`, lists and dictionaries
+  too, and one that does not fit is a script error instead of a CLR exception.
+- `char?` takes a string, as `char` does.
+- An omitted argument with a nullable enum default, or an `[Optional]` one without a default,
+  no longer throws `ArgumentException`.
+- Array parameters marked `[Out]` get the script's argument instead of null.
+- The overload chosen for a call no longer depends on earlier calls with a related argument
+  type, or without the colon.
+- Overload resolution does not count `out` parameters, the object of an extension method or a
+  `Script` parameter as places for a script's arguments, so it no longer drops an argument
+  that another overload takes.
+- Calls of overloaded methods from scripts on several threads no longer run a wrong overload or
+  throw, and equal overloads are chosen in the same order under every culture.
+- A property that returns a reference no longer stops its type from being registered with
+  `Preoptimized`, or a script from reading it with `LazyOptimized`.
+- A table with two keys that convert to the same dictionary key is a script error, not an
+  `ArgumentException`.
+- Generic extension methods on arrays, or with constraints the type does not meet, are skipped
+  instead of throwing for every userdata that is asked for their name.
+- `SetClrToScriptCustomConversion<T>(null)` removes the converter, as documented.
+- A second loop over the enumerator of a C# iterator method ends instead of throwing
+  `NotSupportedException`.
+- Comparisons work with a `CompareTo` that returns `int.MinValue`.
+- A script call of a delegate with several targets runs them all.
+- `Closure.GetDelegate<T>` converts the first of several results.
+- Lua event handlers get the arguments of the event, not 16 values padded with nil.
+- What the `add` or `remove` of an event throws reaches the host as it is, and a failed one
+  leaves MoonSharp's list of handlers as the event's.
+- `PropertyTableAssigner` passes on what a setter throws, names a property without a setter in a
+  script error, and `SetSubassignerForType(type, null)` removes the subassigner.
+- Hardwired code gets the default values of optional parameters, and compiles for conversion,
+  `++`, `--`, `true` and `false` operators and for types with `Span` methods.
+- A C# list or dictionary that contains itself is an error when it is converted to a table; it
+  ended the process with a stack overflow.
+- A generated descriptor no longer lets a script use the private setter of an inherited property
+  that `[MoonSharpVisible(true)]` shows.
+- Hardwired code registers enums, nested ones included.
 
 ### Removed
 

@@ -1,0 +1,41 @@
+using System;
+using System.Runtime.InteropServices;
+
+namespace MoonSharp.HardwireCheck
+{
+	public enum Level : byte { Low, High = 7 }
+
+	public class Defaults
+	{
+		public string Middle(int a, string s = "text", Level level = Level.High) { return a + s + level; }
+		public string Kinds(double d = 0.1, long l = long.MaxValue, char c = 'c', decimal m = 1.5m, Level? n = Level.High, float f = float.NaN, bool b = true)
+		{
+			return string.Join(" ", d == 0.1, l == long.MaxValue, c, m == 1.5m, n, float.IsNaN(f), b);
+		}
+		public string Empty([Optional] int a, string s = null, Money m = default(Money), object o = null) { return a + (s ?? "null") + m.Cents + (o == null); }
+		// Without the last arguments these calls are ambiguous, are calls of another overload, or do not compile.
+		public string Which(byte a, long? b = 3) { return "long"; }
+		public string Which(byte a, float b = 1, short c = 2) { return "float"; }
+		public string Same() { return "none"; }
+		public string Same(string s = "x", int n = 1) { return s + n; }
+		public int Out(out int o, int a = 4) { o = a; return a + 1; }
+		public string Span(ReadOnlySpan<char> s) { return "span"; }
+		public string Span(string s) { return s; }
+		public enum Unit { Gram, Kilo = 1000 }
+		public Unit Weigh(Unit u) { return u; }
+	}
+
+	public struct Money
+	{
+		public int Cents;
+		public Money(int cents) { Cents = cents; }
+		public static implicit operator int(Money m) { return m.Cents; }
+		public static explicit operator string(Money m) { return m.Cents + "c"; }
+		public static Money operator +(Money a, Money b) { return new Money(a.Cents + b.Cents); }
+		public static Money operator -(Money a) { return new Money(-a.Cents); }
+		public static Money operator ++(Money a) { return new Money(a.Cents + 1); }
+		public static Money operator --(Money a) { return new Money(a.Cents - 1); }
+		public static bool operator true(Money a) { return a.Cents != 0; }
+		public static bool operator false(Money a) { return a.Cents == 0; }
+	}
+}

@@ -2663,3 +2663,8 @@ error for a name the type does not have.
 
 `SetClrToScriptCustomConversion<T>(null)`, and the obsolete overloads without a `Script`, stored a converter that
 threw `NullReferenceException` when it was used. They remove the converter, as documented.
+
+## A second loop over a C# iterator method ends
+
+Looping twice over the same enumerator from a C# method with `yield` threw `NotSupportedException` to the host. The
+second loop ends at once. Enumerators that can start again still do.

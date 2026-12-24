@@ -71,6 +71,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string Open(Crate c) { return "crate"; }
 			public string Open(Chest c) { return "chest"; }
 		}
+		[MoonSharpUserData]
+		public class Sources
+		{
+			public IEnumerable<int> Iterate() { yield return 1; yield return 2; }
+		}
 
 		[MoonSharpUserData]
 		public class Shape
@@ -415,6 +420,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 
 			Assert.AreEqual("", string.Join("\n", failures.ToArray()));
+		}
+
+		[Test]
+		public void InteropModes_AnIteratorMethodEndsOnce()
+		{
+			Check(typeof(Sources), new Type[0], "(function() local n, it = 0, o:Iterate() for x in it do n = n + x end for x in it do n = n + x end return n end)()", "3");
 		}
 
 		[Test]

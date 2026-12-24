@@ -3159,6 +3159,7 @@ such as Unity's `Vector3.normalized`. A write-only property or an indexer gave a
 | `f:read("*L")` of a last line without a line end | a line end was added | the line as it is |
 | `"\r"` inside a line | ended the line and was lost | part of the line |
 | `"\r\n"` in a file opened with `"rb"` | `"*l"` and `"*L"` lost the `"\r"` | kept |
+| A `"rb"` file that begins with the bytes FF FE, FE FF or EF BB BF | read as UTF-16, or without them | the bytes of the file |
 
 In text mode `"\r\n"` still reads as a line end on every platform. Lua does that on Windows only.
 

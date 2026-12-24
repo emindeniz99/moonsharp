@@ -414,5 +414,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual("aRbR|c||end; aRbRN|cN|N|end; aRb|c||end; aRbN|cN|N|end", r.String);
 		}
+
+		// FF FE at the start of a file means UTF-16 in a text file only.
+		[Test]
+		public void Read_ABinaryFileThatBeginsLikeAByteOrderMark()
+		{
+			DynValue r = InTempDirectory(@"
+				local out = {}
+				for _, s in ipairs { '\255\254ab', '\254\255ab', '\239\187\191ab' } do
+					local f = io.open(dir .. 'f', 'wb') f:write(s) f:close()
+					f = io.open(dir .. 'f', 'rb') out[#out + 1] = tostring(f:read('*a') == s) f:close()
+				end
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual("true true true", r.String);
+		}
 	}
 }

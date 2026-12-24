@@ -1176,5 +1176,42 @@ coroutine true yafter".Replace("\r", ""), res.String);
 			// Not raised by a script: nothing to add.
 			StringAssert.StartsWith("MoonSharp.Interpreter.ScriptRuntimeException: plain", new ScriptRuntimeException("plain").ToString());
 		}
+
+		// The handler runs on top of the frames of the error: with both stacks full it had no room, and the
+		// script got "error in error handling" where a traceback helps most.
+		[Test]
+		public void XPCall_ALuaHandlerRunsForAStackOverflow()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+
+			DynValue r = script.DoString(@"
+				local function handler(m)
+					local function describe(depth) if depth == 0 then return tostring(m) end return describe(depth - 1) .. '' end
+					return 'handled: ' .. describe(5)
+				end
+				local function frames() return 1 + frames() end
+				local function values(...) return 1 + values(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, ...) end
+				local out = {}
+				for round = 1, 3 do   -- the room is there again after each overflow
+					local ok, m = xpcall(frames, handler)
+					out[#out + 1] = tostring(ok) .. ' ' .. (m:find('^handled: .*stack overflow$') and 'handled' or m)
+					ok, m = xpcall(values, handler)
+					out[#out + 1] = tostring(ok) .. ' ' .. (m:find('^handled: .*stack overflow$') and 'handled' or m)
+				end
+				-- a handler that overflows itself is still an error in error handling
+				local function greedy(m) return greedy(m) .. '' end
+				out[#out + 1] = select(2, xpcall(frames, greedy))
+				-- and the limit of a function that is no handler is where it was
+				local depth = 0
+				local function count() depth = depth + 1 return 1 + count() end
+				pcall(count)
+				local first = depth
+				depth = 0
+				pcall(count)
+				out[#out + 1] = tostring(first == depth)
+				return table.concat(out, '; ')");
+
+			Assert.AreEqual("false handled; false handled; false handled; false handled; false handled; false handled; error in error handling; true", r.String);
+		}
 	}
 }

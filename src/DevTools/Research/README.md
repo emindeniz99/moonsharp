@@ -27,6 +27,7 @@ has a README with what it measures, the note that cites it, its inputs and the e
 | [Interop](Interop/README.md) | Random snippets on random C# types: call forms, warm call sites, binding modes, threads and conversions compared; the overloads C# picks | 2026-12-23-clr-interop-hunt.md |
 | [WhichOne](WhichOne/README.md) | The nine game programs and calls to and from C# on this interpreter and on xLua-NG, both as IL2CPP code on one machine | choosing.md |
 | [ClrCalls](ClrCalls/README.md) | 85 kinds of call between Lua and C#, in instructions, time and bytes, per binding mode, on .NET 8 and Mono | 2026-12-24-clr-calls.md |
+| [Review](Review/README.md) | What an independent review of two batches found: shared boxes, NaN as an index, two threads in one `Script`, the memory of one `load` | none |
 
 Rules for this folder:
 

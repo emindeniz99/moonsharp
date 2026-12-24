@@ -1039,6 +1039,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (sourceRef == null || (m_ExecutionStack.Count > 0 && m_ExecutionStack.Peek().ClrFunction != null))
 				sourceRef = s_HostCallLocation;
 
+			// The handler runs on top of the frames of the error. When the error is a stack overflow there is
+			// no room left for it, so it gets some of its own, as in Lua (LUAI_MAXSTACK + 200 in ldo.c).
+			int valueLimit = m_ValueStack.Limit, frameLimit = m_ExecutionStack.Limit;
+			m_ValueStack.Limit = STACK_SIZE + HANDLER_VALUE_RESERVE;
+			m_ExecutionStack.Limit = STACK_SIZE + HANDLER_FRAME_RESERVE;
+
 			try
 			{
 				DynValue ret;
@@ -1064,6 +1070,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself.
 				return DynValue.NewString("error in error handling");
+			}
+			finally
+			{
+				// Those of a handler that this one runs inside, or the usual ones.
+				m_ValueStack.Limit = valueLimit;
+				m_ExecutionStack.Limit = frameLimit;
 			}
 		}
 

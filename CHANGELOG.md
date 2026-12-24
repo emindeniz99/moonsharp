@@ -446,6 +446,24 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `os.time(table)` reads the fields as local time, as Lua does and as `os.date("*t")` writes
   them, so `os.time(os.date("*t", t))` is `t` in every time zone. It read them as UTC. `os.time`
   also gives whole seconds, and a negative number for a date before 1970 instead of `nil`.
+- A number given for a `char` parameter, field or property is refused. It arrived as the first
+  character of the number's text: `65` as `'6'`, `-1` as `'-'`.
+- An array with two or more dimensions that reaches a script (a field, a return value,
+  `DynValue.FromObject`) is a script error that `pcall` catches, "cannot convert clr type
+  System.Int32[,]". It threw `ArgumentException` into the host.
+- An `xpcall` message handler written in Lua runs for a "stack overflow" error. Both stacks were
+  full, the handler had no room, and the script got "error in error handling".
+- `math.rad` and `math.deg` round as Lua's do: `math.rad(3)` is `0.05235987755982989`, it was
+  `0.052359877559829883`. About one result in ten moves by its last bit.
+- A carriage return alone is a line break, as in Lua: a line comment ends at it (it ran on over
+  the code after it), a long string keeps it as `\n`, a backslash before it is a `\n`, and
+  lines are counted at it.
+- `string.dump` and `Script.Dump` refuse a function that holds a string with an unpaired
+  surrogate (`"\u{D800}"`). The dump stored U+FFFD in its place, so the function ran with
+  another string from bytecode than from source.
+- `coroutine.resume` and a `coroutine.wrap` function refuse a coroutine of another `Script`
+  ("attempt to resume a coroutine owned by another script"); it ran inside the other script's
+  call. The host's `Coroutine.Resume` is unchanged.
 
 ### Removed
 

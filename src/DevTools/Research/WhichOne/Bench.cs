@@ -11,6 +11,8 @@ using System.Runtime.InteropServices;
 using XLua;
 #else
 using MoonSharp.Interpreter;
+
+[assembly: MoonSharpUserDataTypes(typeof(AddFunction), typeof(UnitFunction), typeof(TextFunction), typeof(ClockFunction), typeof(LoopFunction))]
 #endif
 
 #if UNITY_64

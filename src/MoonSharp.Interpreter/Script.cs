@@ -846,7 +846,7 @@ namespace MoonSharp.Interpreter
 				TypedConversions.CheckOwnership(this, ref a3);
 				TypedConversions.CheckOwnership(this, ref a4);
 
-				return m_MainProcessor.CallFromHost(function.Function, count, a1, a2, a3, a4).ToDynValue();
+				return m_MainProcessor.CallFromHost(function.Function, count, ref a1, ref a2, ref a3, ref a4).ToDynValue();
 			}
 
 			DynValue[] dargs = new DynValue[args.Length];

@@ -15,12 +15,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// the array and without a <see cref="DynValue"/> per argument or for the result. Used by the typed
 		/// calls of <see cref="Closure"/>.
 		/// </summary>
-		internal LuaValue CallFromHost(Closure function, int argCount, LuaValue a1, LuaValue a2, LuaValue a3, LuaValue a4)
+		/// <remarks>
+		/// The arguments come by reference: a copy of four structs of 24 bytes for every caller on the way costs more
+		/// than pushing them. References past <paramref name="argCount"/> are not read.
+		/// </remarks>
+		internal LuaValue CallFromHost(Closure function, int argCount, ref LuaValue a1, ref LuaValue a2, ref LuaValue a3, ref LuaValue a4)
 		{
 			List<Processor> coroutinesStack = m_Parent != null ? m_Parent.m_CoroutinesStack : this.m_CoroutinesStack;
 
 			if (coroutinesStack.Count > 0 && coroutinesStack[coroutinesStack.Count - 1] != this)
-				return coroutinesStack[coroutinesStack.Count - 1].CallFromHost(function, argCount, a1, a2, a3, a4);
+				return coroutinesStack[coroutinesStack.Count - 1].CallFromHost(function, argCount, ref a1, ref a2, ref a3, ref a4);
 
 			if (function.OwnerScript != m_Script)
 				throw FunctionOfAnotherScript();
@@ -40,7 +44,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				try
 				{
-					m_ValueStack.Push(LuaValue.FromObject(DataType.Function, function));
+					ref LuaValue slot = ref m_ValueStack.PushSlot();
+					slot.Object = function;
+					slot.Number = 0;
+					slot.Type = DataType.Function;
 
 					// As Internal_AdjustTuple: a tuple (only a DynValue argument can be one) gives its first
 					// value, or all of them when it is the last argument.
@@ -84,11 +91,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
+		internal LuaValue CallFromHost(Closure function)
+		{
+			LuaValue none = default(LuaValue);
+			return CallFromHost(function, 0, ref none, ref none, ref none, ref none);
+		}
+
 		private int PushHostArgument(ref LuaValue value, bool last)
 		{
 			if (value.Type != DataType.Tuple)
 			{
-				m_ValueStack.Push(value);
+				m_ValueStack.PushSlot() = value;
 				return 1;
 			}
 

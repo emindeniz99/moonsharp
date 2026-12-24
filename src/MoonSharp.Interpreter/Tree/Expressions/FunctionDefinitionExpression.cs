@@ -82,7 +82,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			m_StackFrame = lcontext.Scope.PopFunction();
 
 			lcontext.Source.Refs.Add(m_Begin);
-			lcontext.Source.Refs.Add(m_End);
+
+			if (m_End != null) // |x| x has no end
+				lcontext.Source.Refs.Add(m_End);
 
 		}
 
@@ -171,9 +173,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			{
 				if (!names.Add(paramnames[i]))
 					paramnames[i] = paramnames[i] + "@" + i.ToString();
-
-				ret[i] = lcontext.Scope.DefineLocal(paramnames[i]);
 			}
+
+			// The first locals, in order: a call leaves the arguments where they are (Processor.StartFunction).
+			for (int i = 0; i < ret.Length; i++)
+				ret[i] = lcontext.Scope.DefineLocal(paramnames[i]);
 
 			return ret;
 		}

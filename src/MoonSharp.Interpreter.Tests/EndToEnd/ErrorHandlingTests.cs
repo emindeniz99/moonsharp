@@ -834,6 +834,138 @@ end";
 			Assert.AreEqual("host", S.DoString("return xpcall(function() error('x') end, function(m) return m end)").String);
 		}
 
+		// Every way an instruction or error and assert raise an error that a pcall of the same loop catches.
+		static readonly string[,] RaisedInsideTheLoop =
+		{
+			{ "error('m')", "chunk:1: m" },
+			{ "error('m', 0)", "m" },
+			{ "error({})", "table" },
+			{ "error()", "nil" },
+			{ "assert(false, 'm')", "chunk:1: m" },
+			{ "assert(nil)", "chunk:1: assertion failed!" },
+			{ "local t; t.x = 1", "chunk:1: attempt to index local 't' (a nil value)" },
+			{ "local t; return t.x", "chunk:1: attempt to index local 't' (a nil value)" },
+			{ "local t; return t[1]", "chunk:1: attempt to index local 't' (a nil value)" },
+			{ "local t = {}; t.x.y = 1", "chunk:1: attempt to index field 'x' (a nil value)" },
+			{ "missing()", "chunk:1: attempt to call global 'missing' (a nil value)" },
+			{ "local s = 'x'; s:missing()", "chunk:1: attempt to call method 'missing' (a nil value)" },
+			{ "local t = {}; local x = 1 + t", "chunk:1: attempt to perform arithmetic on local 't' (a table value)" },
+			{ "local t = {}; local x = -t", "chunk:1: attempt to perform arithmetic on local 't' (a table value)" },
+			{ "local t = {}; local x = 'x' .. t", "chunk:1: attempt to concatenate local 't' (a table value)" },
+			{ "local t; local x = #t", "chunk:1: attempt to get length of local 't' (a nil value)" },
+			{ "local t = {}; if t < 1 then end", "chunk:1: attempt to compare table with number" },
+			{ "local t = {}; return t <= 'x'", "chunk:1: attempt to compare table with string" },
+		};
+
+		[Test]
+		public void Errors_PcallCatchesWithoutAnException()
+		{
+			// On .NET a thrown exception costs more than the rest of a failed pcall. (Mono does not count
+			// first-chance exceptions, so there this checks the messages only.)
+			Script S = new Script();
+			S.Options.UseLuaErrorLocations = true;
+			int thread = System.Threading.Thread.CurrentThread.ManagedThreadId;
+			int exceptions = 0;
+
+			EventHandler<System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs> count = (sender, e) =>
+			{
+				if (System.Threading.Thread.CurrentThread.ManagedThreadId == thread)
+					exceptions++;
+			};
+
+			AppDomain.CurrentDomain.FirstChanceException += count;
+
+			try
+			{
+				for (int k = 0; k < RaisedInsideTheLoop.GetLength(0); k++)
+				{
+					string body = RaisedInsideTheLoop[k, 0];
+					DynValue res = S.DoString("local ok, e = pcall(function() " + body + " end) return ok, type(e) == 'string' and e or type(e)", null, "chunk");
+
+					Assert.IsFalse(res.Tuple[0].Boolean, body);
+					Assert.AreEqual(RaisedInsideTheLoop[k, 1], res.Tuple[1].String, body);
+				}
+			}
+			finally
+			{
+				AppDomain.CurrentDomain.FirstChanceException -= count;
+			}
+
+			Assert.AreEqual(0, exceptions);
+		}
+
+		[Test]
+		public void Errors_ErrorCalledByAnythingButTheLoop()
+		{
+			// error raises without an exception only for the loop's own call instruction: a metamethod call, a
+			// library function, a coroutine and a host that call it get the exception. The values are Lua 5.2's.
+			DynValue res = new Script().DoString(@"
+				local out = {}
+				local function try(name, f)
+					local ok, e = pcall(f)
+					out[#out + 1] = name .. ' ' .. tostring(ok) .. ' ' .. tostring(e)
+				end
+				local mt = { __index = error, __newindex = error, __call = error, __add = error, __lt = error, __concat = error, __eq = error }
+				local o, p = setmetatable({}, mt), setmetatable({}, mt)
+				local function kind(f) return function() return type(select(2, pcall(f))) end end
+				try('index', kind(function() return o.x end))
+				try('newindex', kind(function() o.x = 1 end))
+				try('call', kind(function() return o(1) end))
+				try('call statement', kind(function() o(1) end))
+				try('add', kind(function() return o + 1 end))
+				try('lt', kind(function() return o < p end))
+				try('if lt', kind(function() if o < p then return 1 end end))
+				try('concat', kind(function() return o .. 'x' end))
+				try('eq', kind(function() return o == p end))
+				try('iterator', function() for a in error, 'stop', 0 do end end)
+				try('sort', function() table.sort({ 3, 2, 1 }, function(a, b) error('cmp', 0) end) end)
+				try('wrap', function() return select(2, pcall(coroutine.wrap(error), 'w', 0)):sub(-1) end)
+				try('resume', function() return select(2, coroutine.resume(coroutine.create(error), 'r', 0)) end)
+				try('pcall', function() return select(2, pcall(error, 'p', 0)) end)
+				try('pcall pcall', function() return select(3, pcall(pcall, error, 'pp', 0)) end)
+				try('xpcall', function() return select(2, xpcall(error, function(m) return m .. '!' end, 'x', 0)) end)
+				try('handler', function() return select(2, xpcall(function() error('in', 0) end, function(m) return m .. '!' end)) end)
+				try('error in handler', function() return select(2, xpcall(function() error('a', 0) end, function(m) error('b', 0) end)) end)
+				try('tail call', function() return error('tail', 0) end)
+				try('argument', function() print(1, error('arg', 0)) end)
+				local co = coroutine.wrap(function() coroutine.yield(select(2, pcall(function() coroutine.yield('y') error('after', 0) end))) end)
+				try('coroutine', function() return co() .. co() end)
+				return table.concat(out, '\n')");
+
+			Assert.AreEqual(@"index true string
+newindex true string
+call true table
+call statement true table
+add true table
+lt true string
+if lt true string
+concat true string
+eq true string
+iterator false stop
+sort false cmp
+wrap true w
+resume true r
+pcall true p
+pcall pcall true pp
+xpcall true x!
+handler true in!
+error in handler true error in error handling
+tail call false tail
+argument false arg
+coroutine true yafter".Replace("\r", ""), res.String);
+		}
+
+		[Test]
+		public void Errors_HostCallbackThatCallsErrorItself()
+		{
+			// The context of a host callback is not that of a library function: error throws.
+			Script S = new Script();
+			S.Globals["fail"] = DynValue.NewCallback((ctx, args) => MoonSharp.Interpreter.CoreLib.BasicModule.error(ctx, args));
+
+			Assert.AreEqual("m", S.DoString("return select(2, pcall(function() fail('m', 0) end))").String);
+			Assert.Throws<ScriptRuntimeException>(() => S.Globals.Get("error").Callback.Invoke(S.CreateDynamicExecutionContext(), new DynValue[] { DynValue.NewString("m") }));
+		}
+
 		private static void AssertOriginalExceptionFrame(Exception exception, Type declaringType)
 		{
 			var frames = new StackTrace(exception).GetFrames();

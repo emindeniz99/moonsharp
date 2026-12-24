@@ -22,6 +22,10 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.AstCreation))
 					exp = Expression.Expr(lcontext);
 
+				// "x = 5" is not the expression "x".
+				if (lcontext.Lexer.Current.Type != TokenType.Eof)
+					throw new SyntaxErrorException(lcontext.Lexer.Current, "<eof> expected near '{0}'", lcontext.Lexer.Current.Text);
+
 				return new DynamicExprExpression(exp, lcontext);
 			}
 			catch (SyntaxErrorException ex)
@@ -63,7 +67,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 					beginIp = bytecode.GetJumpPointForLastInstruction();
 					stat.Compile(bytecode);
 					bytecode.Emit_Nop(string.Format("End chunk {0}", source.Name));
-					InstructionFusion.Fuse(bytecode.Code, beginIp);
+					InstructionFusion.Fuse(bytecode, beginIp);
 				}
 
 				//Debug_DumpByteCode(bytecode, source.SourceID);
@@ -99,7 +103,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 					bytecode.Emit_Nop(string.Format("Begin function {0}", source.Name));
 					beginIp = fnx.CompileBody(bytecode, source.Name);
 					bytecode.Emit_Nop(string.Format("End function {0}", source.Name));
-					InstructionFusion.Fuse(bytecode.Code, beginIp);
+					InstructionFusion.Fuse(bytecode, beginIp);
 				}
 
 				//Debug_DumpByteCode(bytecode, source.SourceID);

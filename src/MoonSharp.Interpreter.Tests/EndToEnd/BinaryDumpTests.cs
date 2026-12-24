@@ -393,7 +393,7 @@ return y;
 		}
 
 		// A dump without locations, for size-sensitive assets, is the dump with locations without the
-		// location table at its end, under its own version (0x153; 0x154 has locations).
+		// location table at its end, under its own version (0x155; 0x156 has locations).
 		[Test]
 		public void BinDump_WithoutLocationsLeavesOutTheLocationTable()
 		{
@@ -410,8 +410,8 @@ return y;
 				byte[] wo = without.ToArray();
 
 				// The version follows the 8-byte magic as a marker byte (0x7F) and a 16-bit value.
-				Assert.AreEqual(0x154, (int)BitConverter.ToInt16(w, 9));
-				Assert.AreEqual(0x153, (int)BitConverter.ToInt16(wo, 9));
+				Assert.AreEqual(0x156, (int)BitConverter.ToInt16(w, 9));
+				Assert.AreEqual(0x155, (int)BitConverter.ToInt16(wo, 9));
 				Assert.Greater(w.Length, wo.Length);
 
 				for (int i = 11; i < wo.Length; i++)
@@ -433,6 +433,74 @@ return y;
 				var ex = Assert.Throws<ScriptRuntimeException>(() => divide.Function.Call(1, 0));
 				StringAssert.StartsWith("old.lua:(0,", ex.DecoratedMessage);
 			}
+		}
+
+		// DivideSource dumped in format 0x154 by 8a3cd0a: it holds fused opcodes, whose numbers changed.
+		const string DivideDump0x154 = "HU1PT04jDRp/VAEBFAMAAAABYgABAQFhAQACBF9FTlb///8VFAEDCzw9KGxvYWQpOjE+ABYCAQIAARcCAQA8BAMAAQMAAAAAAAAAAAA8AwEAAQMAAAAAAAAAAP88AgAAAP8zHBAUAgENAg8BBAQFZXJyb3IFAQQFEGRpdmlzaW9uIGJ5IHplcm8YAQYAAgEUAgEbEEEABP8AAUEAAv8AACgaARoABgEADwYBAQYBAAIOAQEBAQEGAQAJFAEBAQEGAQACAwEGAQACDAEBAQYBAAAD";
+
+		[Test]
+		public void BinDump_RefusesTheFormatWithFusedOpcodes()
+		{
+			byte[] dump = Convert.FromBase64String(DivideDump0x154);
+			var ex = Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(new MemoryStream(dump)));
+			Assert.AreEqual("bad binary format (Invalid version)", ex.Message);
+
+			dump[9] = 0x53; // the same without locations
+			Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(new MemoryStream(dump)));
+
+			// A dump of the current version with such an opcode is damaged, not run.
+			dump[9] = 0x56;
+			Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(new MemoryStream(dump)));
+		}
+
+		[Test]
+		public void BinDump_DamagedJumpsEndTheLoadAndLeaveTheScriptUsable()
+		{
+			// Fusing follows the jumps of a dump. One that goes back to itself or out of the code must end with
+			// an error or a chunk, and what the script loads next must not run what is left of it.
+			Script s = new Script();
+			var stream = new MemoryStream();
+			s.Dump(s.LoadString("local a, b, c = 1, 2 while a and b or c do if not (a and b) then goto out end a = nil end ::out:: return a"), stream);
+			byte[] dump = stream.ToArray();
+			int refused = 0, loaded = 0;
+
+			for (int p = 0; p + 4 <= dump.Length; p++)
+			{
+				byte original = dump[p];
+
+				// The low byte of a small number: an operand or a length.
+				if (original > 60 || dump[p + 1] != 0 || dump[p + 2] != 0 || dump[p + 3] != 0)
+					continue;
+
+				for (int v = 0; v <= 60; v++)
+				{
+					dump[p] = (byte)v;
+
+					try
+					{
+						s.LoadStream(new MemoryStream(dump));
+						loaded++;
+					}
+					catch (SyntaxErrorException)
+					{
+						refused++;
+					}
+				}
+
+				// A negative number.
+				dump[p] = dump[p + 1] = dump[p + 2] = dump[p + 3] = 255;
+				Exception ignored = null;
+
+				try { s.LoadStream(new MemoryStream(dump)); }
+				catch (SyntaxErrorException ex) { ignored = ex; refused++; }
+
+				dump[p] = original;
+				dump[p + 1] = dump[p + 2] = dump[p + 3] = 0;
+				Assert.AreEqual(3, s.DoString("local t = { 1, 2 } return t[1] + t[2]").Number, "after damage at " + p + " " + ignored);
+			}
+
+			Assert.Greater(refused, 100);
+			Assert.Greater(loaded, 100);
 		}
 
 		// Gives every file name the same dump.

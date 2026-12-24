@@ -1,0 +1,33 @@
+// Copied into the interpreter by attached.sh: a debugger for every Script. DBGMODE is run (never stops), step, over
+// (steps from every stop) or mix (random steps, pauses and stops on errors). It reads the variables at each stop.
+using System; using System.Collections.Generic; using MoonSharp.Interpreter.Debugging;
+namespace MoonSharp.Interpreter {
+	internal sealed class AutoDbg : IDebugger {
+		public static readonly string Mode = Environment.GetEnvironmentVariable("DBGMODE");
+		[ThreadStatic] static bool s_Busy;
+		DebugService m_S; int m_Seed = 12345, m_Stops; Script m_Script; bool m_In;
+		public AutoDbg(Script s) { m_Script = s; }
+		int Rnd(int n) { m_Seed = (m_Seed * 1103515245 + 12345) & 0x7fffffff; return (m_Seed >> 8) % n; }
+		public DebuggerCaps GetDebuggerCaps() { return DebuggerCaps.CanDebugSourceCode | DebuggerCaps.HasLineBasedBreakpoints; }
+		public void SetDebugService(DebugService d) { m_S = d; }
+		public void SetSourceCode(SourceCode s) { if (m_S != null) m_S.GetBreakpointLines(s); }
+		public void SetByteCode(string[] b) { }
+		public bool IsPauseRequested() { return m_Stops < 3000 && Mode == "mix" && Rnd(200) == 0; }
+		public bool SignalRuntimeException(ScriptRuntimeException e) { if (m_S != null) m_S.IsErrorCaught(); return Mode != "run" && Rnd(3) == 0; }
+		public void SignalExecutionEnded() { }
+		public void Update(WatchType w, IEnumerable<WatchItem> i, int f) { if (w == WatchType.CallStack) foreach (var x in i) { if (x.Name == "zzz") return; } }
+		public List<DynamicExpression> GetWatchItems() { return new List<DynamicExpression>(); }
+		public void RefreshBreakpoints(IEnumerable<SourceRef> r) { }
+		public DebuggerAction GetAction(int ip, SourceRef sr) {
+			if (m_S != null && !m_In && m_Stops < 3000) { m_In = true; try {
+				for (int f = 0; f < 3; f++) foreach (var l in new[] { m_S.GetLocals(f), m_S.GetUpvalues(f) }) foreach (var x in l) if (x.Value != null && x.Value.Type != DataType.String && x.Value.Type != DataType.Tuple) x.Value.ToDebugPrintString();
+			} finally { m_In = false; } }
+			var a = DebuggerAction.ActionType.Run;
+			if (++m_Stops > 3000) return new DebuggerAction { Action = a };
+			if (Mode == "step") a = DebuggerAction.ActionType.StepIn;
+			else if (Mode == "over") a = DebuggerAction.ActionType.StepOver;
+			else if (Mode == "mix") a = new[] { DebuggerAction.ActionType.StepIn, DebuggerAction.ActionType.StepOver, DebuggerAction.ActionType.StepOut, DebuggerAction.ActionType.Run }[Rnd(4)];
+			return new DebuggerAction { Action = a };
+		}
+	}
+}

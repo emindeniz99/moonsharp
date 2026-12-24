@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System;
 using System.Reflection;
 using System.Runtime.Serialization;
 using MoonSharp.Interpreter.Debugging;
@@ -132,10 +133,61 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// the loop fetches. 8270 with the List-based loop; 2 fewer since the for loop clears its block
 			// once before its 3 iterations instead of at the start of each; 8257 since the ForLoop opcode
 			// ends an iteration in one instruction instead of five; 6133 since `n < 2` and its branch are one
-			// fused instruction instead of five; 5071 since `n - 1` and `n - 2` are one instruction each.
-			Assert.AreEqual(5071, AutoYieldCycles(1));
-			Assert.AreEqual(724, AutoYieldCycles(7));
-			Assert.AreEqual(50, AutoYieldCycles(100));
+			// fused instruction instead of five; 5071 since `n - 1` and `n - 2` are one instruction each;
+			// 3477 since a call starts the function it calls; 3208 since jumps go to the instruction that runs
+			// next; 2937 since `return n` is one instruction.
+			Assert.AreEqual(2937, AutoYieldCycles(1));
+			Assert.AreEqual(419, AutoYieldCycles(7));
+			Assert.AreEqual(29, AutoYieldCycles(100));
+		}
+
+		[Test]
+		public void ProcessorLoop_AutoYieldCountsAfterAnInnerLoop()
+		{
+			// The comparator runs in a loop of its own, which counts no yields and shares the countdown of the
+			// script. Every instruction of the coroutine after it still counts.
+			Func<int, int> yields = n =>
+			{
+				Script s = new Script();
+				DynValue co = s.CreateCoroutine(s.DoString(@"return function(n)
+					local t = { 3, 1, 2 }
+					table.sort(t, function(a, b) return a < b end)
+					local s = 0
+					for i = 1, n do s = s + t[1] end
+					return s
+				end"));
+				co.Coroutine.AutoYieldCounter = 1;
+
+				int count = 0;
+
+				for (DynValue r = co.Coroutine.Resume(n); r.Type == DataType.YieldRequest; r = co.Coroutine.Resume())
+					count++;
+
+				return count;
+			};
+
+			int hundredIterations = yields(101) - yields(1);
+			Assert.IsTrue(hundredIterations >= 100);
+			Assert.AreEqual(hundredIterations, yields(201) - yields(101));
+		}
+
+		[Test]
+		public void ProcessorLoop_InterruptsComeWhenAutoYieldingCoroutinesRun()
+		{
+			// The handler is called every 10,000 instructions of the script, however they are divided between
+			// a coroutine that yields by itself and the code that resumes it.
+			Script s = new Script();
+			var seen = new List<long>();
+			s.Options.InterruptHandler = n => { seen.Add(n); return false; };
+			DynValue co = s.CreateCoroutine(s.DoString("return function() while true do end end"));
+			co.Coroutine.AutoYieldCounter = 100;
+			s.Globals["step"] = DynValue.NewCallback((ctx, args) => { co.Coroutine.Resume(); return DynValue.Nil; });
+			s.DoString("for i = 1, 1000 do step() end");
+
+			Assert.Greater(seen.Count, 9);
+
+			for (int i = 1; i < seen.Count; i++)
+				Assert.AreEqual(10000, seen[i] - seen[i - 1]);
 		}
 
 		[Test]
@@ -167,6 +219,45 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return table.concat(out, ' ')");
 
 			Assert.AreEqual("nil a nil a nil nil string 1111 noyesno truefalsetrue orandor", r.String);
+		}
+
+		[Test]
+		public void ProcessorLoop_ANilIsANilWhateverItsSlotHeldBefore()
+		{
+			// The slot of a local that is not declared yet holds a nil the debugger can tell from others. No
+			// comparison, key or library function may see a difference.
+			DynValue r = new Script().DoString(@"
+				local out, n = {}, 0
+				local function late() return nothing end
+				local function none() end
+				do local x, y = 5, 'text' end
+				do
+					::again::
+					local a
+					local b = nil
+					local c = late()
+					local d = none()
+					local e = select(1, a)
+					local t = {}
+					for _, v in ipairs({ 'a == b', 'a == c', 'a == d', 'b == nil', 'a == nil' }) do t[#t + 1] = dynamic.eval(v) and 'T' or 'F' end
+					t[#t + 1] = (a == b and a == c and a == d and a == e and nil == a) and 'T' or 'F'
+					t[#t + 1] = rawequal(a, c) and rawequal(nil, a) and 'T' or 'F'
+					if a ~= b or b ~= d or a ~= nil then t[#t + 1] = 'different' end
+					t[#t + 1] = type(a) .. tostring(b) .. select('#', a, b, c, d, e)
+					t[#t + 1] = tostring(pcall(function() local u = {} u[a] = 1 end)) .. tostring(({})[a])
+					t[#t + 1] = tostring(dynamic.eval('notDeclaredYet'))
+					out[#out + 1] = table.concat(t)
+					n = n + 1
+					local notDeclaredYet = n
+					a, b, c, d, e = n, {}, 'x', true, n
+					if n < 3 then goto again end
+				end
+				local i = 0
+				repeat local p, q i = i + 1 out[#out + 1] = tostring(p == q and p == nil) p, q = i, 'q' until i == 2
+				return table.concat(out, ' ')");
+
+			const string round = "TTTTTTTnilnil5falsenilnil";
+			Assert.AreEqual(round + " " + round + " " + round + " true true", r.String);
 		}
 
 		[Test]

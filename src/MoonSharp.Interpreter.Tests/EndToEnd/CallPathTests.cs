@@ -27,6 +27,69 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void CallPath_ArgumentsBecomeTheParametersInPlace()
+		{
+			// Every kind of argument list, for functions whose frame begins at the arguments. The output is that
+			// of Lua 5.2.4.
+			DynValue r = Run(@"
+				local out = {}
+				local function log(...) local t = {...} for i = 1, select('#', ...) do t[i] = tostring(t[i]) end out[#out + 1] = table.concat(t, ' ') end
+				local function two(a, b) local c, d; return tostring(a) .. tostring(b) .. tostring(c) .. tostring(d) end
+				local function none() end
+				local function many() return 1, 2, 3 end
+				local function noparams() local x, y; return tostring(x) .. tostring(y) end
+				log(two(), two(1), two(1, 2), two(1, 2, 3), two(1, 2, 3, 4, 5, 6))
+				log(two(none()), two(none(), 1), two(many(), 9), two(many()), two(0, many()), two(0, none()))
+				log((two(...)), two((many())), noparams(), noparams({}, {}, {}))
+				-- a parameter is a variable of its own: closures share it, a second call does not
+				local function counter(n) return function() n = n + 1 return n end, function() return n end end
+				local inc, get = counter(5) inc() inc() local inc2, get2 = counter(1) inc2() log(get(), get2())
+				local function assign(a, b) a, b = b, a a = a or 'none' return a, b end
+				log(assign(1)) log(assign(1, 2)) log(assign())
+				local o = { v = 7 } function o:m(a, b) return self.v, a, b end
+				log(o:m()) log(o:m(1)) log(o:m(1, 2, 3)) log(o.m(o, many()))
+				-- the arguments are gone after the call, however many there were
+				local function sum(a, b) return (a or 0) + (b or 0) end
+				local s = 0 for i = 1, 100 do s = s + sum(i, sum(i, i, i), {}, {}) + sum() end log(s)
+				local function depth(n, x, y) if n == 0 then return x end return (depth(n - 1, y, x)) end log(depth(1000, 'x', 'y'), depth(1001, 'x', 'y'))
+				local function fail(a, b, c) local d = {} error({ a = a, c = c, d = d }) end
+				local ok, e = pcall(fail, 1, 2) log(ok, e.a, e.c, #e.d)
+				local ok, e = pcall(function(a, b) return a.b.c end, {}) log(ok, type(e))
+				local co = coroutine.wrap(function(a, b, c) local x = a while true do a, b = coroutine.yield(a, b, c, x) end end)
+				log(co(1, 2)) log(co(3, 4, 5)) log(co())
+				log(select('#', many(1, 2, 3, 4)), pcall(two, 1, 2, 3), xpcall(two, print, 1))
+				local mt = setmetatable({}, { __call = function(self, a, b) return a, b end, __index = function(t, k, extra) return tostring(k) .. tostring(extra) end, __add = function(a, b, c) return tostring(c) end })
+				log(mt(1)) log(mt.key, mt + 1)
+				local t = { 3, 1, 2 } table.sort(t, function(a, b, c) assert(c == nil) return a > b end) log(t[1], t[2], t[3])
+				log((('abc'):gsub('.', function(c, d) return tostring(d) end)))
+				return table.concat(out, '\n')");
+
+			Assert.AreEqual(@"nilnilnilnil 1nilnilnil 12nilnil 12nilnil 12nilnil
+nilnilnilnil nil1nilnil 19nilnil 12nilnil 01nilnil 0nilnilnil
+nilnilnilnil 1nilnilnil nilnil nilnil
+7 2
+none 1
+2 1
+none nil
+7 nil nil
+7 1 nil
+7 1 2
+7 1 2
+15150
+x y
+false 1 nil 0
+false string
+1 2 nil 1
+3 4 nil 1
+nil nil nil 1
+3 true true 1nilnilnil
+1 nil
+keynil nil
+3 2 1
+nilnilnil".Replace("\r", ""), r.String);
+		}
+
+		[Test]
 		public void CallPath_ParameterFromACallWithNoResultsIsNil()
 		{
 			// f() passes no value, but the parameter that receives it is a variable, so it holds nil (Lua

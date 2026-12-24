@@ -83,37 +83,39 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Returns the instructions as an array, so the processor fetches without going through List&lt;T&gt;.
 		/// Code is only ever appended, so an array handed out earlier stays valid for every address it holds.
-		/// Slots past the last instruction are null; a caller that meets a null slot or runs past the end
-		/// calls this again. New instructions fill the current array before a larger one replaces it, so a
-		/// replaced array is always complete.
+		/// The processor calls this again whenever it enters or returns to a function.
 		/// </summary>
 		internal Instruction[] GetCodeArray()
 		{
+			return m_CodeArrayCount == Code.Count ? m_CodeArray : ExtendCodeArray();
+		}
+
+		private Instruction[] ExtendCodeArray()
+		{
 			int count = Code.Count;
 
-			if (m_CodeArrayCount != count)
-			{
-				Instruction[] array = m_CodeArray;
-				int i = m_CodeArrayCount;
+			if (count > m_CodeArray.Length)
+				Array.Resize(ref m_CodeArray, Math.Max(count, m_CodeArray.Length * 2));
 
-				for (; i < count && i < array.Length; i++)
-					array[i] = Code[i];
+			for (int i = m_CodeArrayCount; i < count; i++)
+				m_CodeArray[i] = Code[i];
 
-				if (i < count)
-				{
-					Instruction[] larger = new Instruction[Math.Max(count, array.Length * 2)];
-					Array.Copy(array, larger, array.Length);
-
-					for (; i < count; i++)
-						larger[i] = Code[i];
-
-					m_CodeArray = larger;
-				}
-
-				m_CodeArrayCount = count;
-			}
-
+			m_CodeArrayCount = count;
 			return m_CodeArray;
+		}
+
+		/// <summary>
+		/// Removes the instructions of a dump that turned out to be damaged.
+		/// </summary>
+		internal void RemoveFrom(int address)
+		{
+			Code.RemoveRange(address, Code.Count - address);
+
+			if (m_CodeArrayCount > address)
+			{
+				Array.Clear(m_CodeArray, address, m_CodeArrayCount - address);
+				m_CodeArrayCount = address;
+			}
 		}
 
 		public int GetJumpPointForNextInstruction()
@@ -261,9 +263,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.ForLoop, Symbol = loopVar, NumVal = bodyStart, NumVal2 = runtimeScopeBlock.From, NumVal3 = runtimeScopeBlock.To });
 		}
 
-		public Instruction Emit_NewTable(bool shared)
+		/// <summary>
+		/// A table, prime if <paramref name="shared"/>, for the number of fields that its constructor lists. They
+		/// share NumVal with the flag and stop at 4095, which also limits what a damaged dump can ask for.
+		/// </summary>
+		public Instruction Emit_NewTable(bool shared, int named, int positional)
 		{
-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.NewTable, NumVal = shared ? 1 : 0 });
+			int fields = Math.Min(named, 4095) << 1 | Math.Min(positional, 4095) << 13;
+			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.NewTable, NumVal = fields | (shared ? 1 : 0) });
 		}
 
 		public Instruction Emit_IterPrep()

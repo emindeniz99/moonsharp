@@ -23,6 +23,30 @@ namespace MoonSharp.RemoteDebugger.Network
 			}
 		}
 
+		// XML has no form for characters such as "\0", and the writer raises an error for them. Scripts can have them in
+		// their source, in values and in error messages.
+		private static string Clean(string text)
+		{
+			StringBuilder sb = null;
+
+			for (int i = 0; i < text.Length; i++)
+			{
+				if (XmlConvert.IsXmlChar(text[i]))
+					continue;
+
+				if (i + 1 < text.Length && XmlConvert.IsXmlSurrogatePair(text[i + 1], text[i]))
+				{
+					++i;
+					continue;
+				}
+
+				sb = sb ?? new StringBuilder(text);
+				sb[i] = '?';
+			}
+
+			return sb == null ? text : sb.ToString();
+		}
+
 		public static IDisposable Element(this XmlWriter xw, string name)
 		{
 			xw.WriteStartElement(name);
@@ -32,21 +56,21 @@ namespace MoonSharp.RemoteDebugger.Network
 		public static XmlWriter Attribute(this XmlWriter xw, string name, string val)
 		{
 			if (val == null) val = "(null)";
-			xw.WriteAttributeString(name, val);
+			xw.WriteAttributeString(name, Clean(val));
 			return xw;
 		}
 
 		public static XmlWriter Attribute(this XmlWriter xw, string name, object val)
 		{
 			if (val == null) val = "(null)";
-			xw.WriteAttributeString(name, val.ToString());
+			xw.WriteAttributeString(name, Clean(val.ToString()));
 			return xw;
 		}
 
 		public static XmlWriter Element(this XmlWriter xw, string name, string val)
 		{
 			if (val == null) val = "(null)";
-			xw.WriteElementString(name, val);
+			xw.WriteElementString(name, Clean(val));
 			return xw;
 		}
 
@@ -55,7 +79,7 @@ namespace MoonSharp.RemoteDebugger.Network
 			if (val == null) val = "(null)";
 
 			xw.WriteStartElement(name);
-			xw.WriteCData(val);
+			xw.WriteCData(Clean(val));
 			xw.WriteEndElement();
 			return xw;
 		}

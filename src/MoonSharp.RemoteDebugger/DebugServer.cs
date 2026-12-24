@@ -28,6 +28,7 @@ namespace MoonSharp.RemoteDebugger
 		string[] m_CachedWatches = new string[(int)WatchType.MaxValue];
 		bool m_FreeRunAfterAttach;
 		Regex m_ErrorRegEx = new Regex(@"\A.*\Z");
+		DebugService m_DebugService;
 
 
 		public DebugServer(string appName, Script script, int port, Utf8TcpServerOptions options, bool freeRunAfterAttach)
@@ -217,7 +218,7 @@ namespace MoonSharp.RemoteDebugger
 					SendMessage("Host ready!");
 				}
 
-				if (sourceref != m_LastSentSourceRef)
+				if (sourceref != null && sourceref != m_LastSentSourceRef)
 				{
 					Send(xw =>
 						{
@@ -228,6 +229,9 @@ namespace MoonSharp.RemoteDebugger
 				while (true)
 				{
 					DebuggerAction da = m_QueuedActions.Dequeue();
+
+					if (da == null) // disposed
+						return new DebuggerAction() { Action = DebuggerAction.ActionType.Run };
 
 					if (da.Action == DebuggerAction.ActionType.Refresh || da.Action == DebuggerAction.ActionType.HardRefresh)
 					{
@@ -290,7 +294,8 @@ namespace MoonSharp.RemoteDebugger
 
 		void m_Server_DataReceived(object sender, Utf8TcpPeerEventArgs e)
 		{
-			XmlDocument xdoc = new XmlDocument();
+			// Without a resolver: a message must not make the application read files or URLs.
+			XmlDocument xdoc = new XmlDocument() { XmlResolver = null };
 			xdoc.LoadXml(e.Message);
 
 			if (xdoc.DocumentElement.Name == "policy-file-request")
@@ -371,10 +376,16 @@ namespace MoonSharp.RemoteDebugger
 						if (arg == "set") action = DebuggerAction.ActionType.SetBreakpoint;
 						else if (arg == "clear") action = DebuggerAction.ActionType.ClearBreakpoint;
 
+						int source = int.Parse(xdoc.DocumentElement.GetAttribute("src"));
+
+						// In the queue it would raise an error in the script.
+						if (source < 0 || source >= m_Script.SourceCodeCount)
+							throw new ArgumentException("unknown source");
+
 						QueueAction(new DebuggerAction()
 						{
 							Action = action,
-							SourceID = int.Parse(xdoc.DocumentElement.GetAttribute("src")),
+							SourceID = source,
 							SourceLine = int.Parse(xdoc.DocumentElement.GetAttribute("line")),
 							SourceCol = int.Parse(xdoc.DocumentElement.GetAttribute("col")),
 						});
@@ -453,13 +464,22 @@ namespace MoonSharp.RemoteDebugger
 			return IsPauseRequested();
 		}
 
+        /// <summary>
+        /// Ends debugging. A stopped script goes on.
+        /// </summary>
         public void Dispose()
         {
+            if (m_DebugService != null)
+                m_Script.DetachDebugger();
+
+            m_QueuedActions.Stop();
             m_Server.Dispose();
         }
 
+		// Null when the script is detached, or has another debugger now.
 		public void SetDebugService(DebugService debugService)
 		{
+			m_DebugService = debugService;
 		}
 
 		public DebuggerCaps GetDebuggerCaps()

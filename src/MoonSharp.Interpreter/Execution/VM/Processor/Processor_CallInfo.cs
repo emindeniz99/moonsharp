@@ -106,7 +106,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			List<Instruction> code = m_RootChunk.Code;
 			string metamethod;
 
-			switch (UnfusedOpCode(code[address]))
+			switch (code[address].OpCode)
 			{
 				case OpCode.Call:
 				case OpCode.ThisCall:

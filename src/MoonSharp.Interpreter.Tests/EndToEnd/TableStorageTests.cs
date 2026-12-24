@@ -392,6 +392,50 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The longest chain of entries that share a bucket of the hash part, read by reflection.
+		static int LongestChain(Table table)
+		{
+			const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public;
+			int[] buckets = (int[])typeof(Table).GetField("m_Buckets", flags).GetValue(table);
+			Array entries = (Array)typeof(Table).GetField("m_Entries", flags).GetValue(table);
+			FieldInfo next = entries.GetType().GetElementType().GetField("Next", flags);
+			int longest = 0;
+
+			foreach (int head in buckets)
+			{
+				int length = 0;
+
+				for (int i = head - 1; i >= 0; i = (int)next.GetValue(entries.GetValue(i)))
+					length++;
+
+				longest = Math.Max(longest, length);
+			}
+
+			return longest;
+		}
+
+		[Test]
+		public void NumberKeysChosenForOneBucketAreSpread()
+		{
+			// Each family had one bucket for all its keys: 4,096 stores walked 8 million entries, 117 to 195
+			// times the time of Lua 5.2. 340573321 is the inverse of the multiplier the bucket function uses.
+			string[] families =
+			{
+				"local k = (p * 340573321) % 4294967296 if k >= 2147483648 then k = k - 4294967296 end t[k] = p",
+				"t[p * 4294967297] = p",
+				"t[p * 4294967297 + 0.5] = p",
+				"t[p * 4294967296 + p / 8192] = p",
+			};
+
+			foreach (string family in families)
+			{
+				Table table = new Script().DoString("local t = {} for p = 1, 4096 do " + family + " end return t").Table;
+
+				Assert.AreEqual(4096, table.Pairs.Count(), family);
+				Assert.Less(LongestChain(table), 64, family);
+			}
+		}
+
 		// ---- Border semantics: #t is the first border from 1 (the smallest n with t[n] ~= nil and t[n+1] == nil),
 		// but for a constructor that lists a nil, which gives the border that Lua 5.2 gives ----
 

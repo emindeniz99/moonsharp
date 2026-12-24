@@ -114,6 +114,68 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		// Library functions
 		// ---------------------------------------------------------------------------------------
 
+		// string.IndexOf can compare much of the pattern at every place: up to n * m steps for a pattern of m
+		// characters that nearly matches everywhere, as in Lua, in one call that no time limit can end (0.3 s
+		// for 32,000 characters on Mono). A search that could take more than MaxPlainWork steps runs in
+		// pieces, and the interrupt handler gets a turn after each.
+		const int MaxPlainWork = 1 << 24;
+		const int MaxPlainPattern = 1 << 12;
+
+		static int IndexOfPlain(ScriptExecutionContext executionContext, string s, string p, int start)
+		{
+			long places = (long)s.Length - p.Length - start + 1;
+
+			if (places * p.Length <= MaxPlainWork)
+				return s.IndexOf(p, start, StringComparison.Ordinal);
+
+			if (p.Length <= MaxPlainPattern)
+			{
+				// Pieces of at least as many places as the pattern is long: .NET goes over the pattern once
+				// for every call.
+				int piece = MaxPlainWork / p.Length;
+
+				for (; places > 0; start += piece, places -= piece)
+				{
+					int count = (int)Math.Min(piece, places);
+					int at = s.IndexOf(p, start, count + p.Length - 1, StringComparison.Ordinal);
+
+					if (at >= 0)
+						return at;
+
+					executionContext.LibraryWork((int)(((long)count * p.Length) >> 10));
+				}
+
+				return -1;
+			}
+
+			// A longer pattern is tried here, place by place, where its first character and its last one that
+			// differs from the first both fit, as .NET's own search chooses them. A place that fails after
+			// that counts as work.
+			int last = s.Length - p.Length;
+			int other = p.Length - 1;
+
+			while (other > 0 && p[other] == p[0])
+				other--;
+
+			for (int i = start; i <= last; i++)
+			{
+				i = s.IndexOf(p[0], i, last - i + 1);
+
+				if (i < 0)
+					break;
+
+				if (s[i + other] != p[other])
+					continue;
+
+				if (string.CompareOrdinal(s, i, p, 0, p.Length) == 0)
+					return i;
+
+				executionContext.LibraryWork(p.Length >> 4);
+			}
+
+			return -1;
+		}
+
 		internal static DynValue Find(ScriptExecutionContext executionContext, CallbackArguments args, bool find)
 		{
 			string name = find ? "find" : "match";
@@ -131,7 +193,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 			if (find && (args.GetLuaValue(3).CastToBool() || p.IndexOfAny(s_Specials) < 0))
 			{
-				int at = s.IndexOf(p, init - 1, StringComparison.Ordinal);
+				int at = IndexOfPlain(executionContext, s, p, init - 1);
 				if (at < 0)
 					return DynValue.Nil;
 				return executionContext.Results(at + 1, at + p.Length);

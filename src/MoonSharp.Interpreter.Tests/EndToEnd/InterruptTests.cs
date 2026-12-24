@@ -51,6 +51,44 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void Interrupt_StopsAPlainFindOfALongPatternThatNearlyMatchesEverywhere()
+		{
+			// One call, no instructions: 199,000 places times 1,000 equal characters before the difference
+			// for a search that compares them all, as Mono's does.
+			Script s = new Script(CoreModules.Preset_Default);
+			int calls = 0;
+			s.Options.InterruptHandler = n => { calls++; return false; };
+			s.DoString("subject, pattern = ('a'):rep(200000), ('a'):rep(1000) .. 'b' .. ('a'):rep(8)");
+			calls = 0;
+
+			Assert.IsTrue(s.DoString("return subject:find(pattern, 1, true)").IsNil());
+			Assert.GreaterOrEqual(calls, 10, "interrupt handler calls during the search");
+			Assert.AreEqual(199001, s.DoString("return ((subject .. 'b' .. subject):find(pattern, 1, true))").Number);
+			Assert.AreEqual(1, s.DoString("return ((pattern .. subject):find(pattern, 1, true))").Number);
+			Assert.AreEqual(200001, s.DoString("return ((subject .. pattern):find(pattern, 1, true))").Number);
+			Assert.AreEqual(200001, s.DoString("return ((subject .. pattern):find(pattern, 200001, true))").Number);
+			Assert.IsTrue(s.DoString("return (subject .. pattern):find(pattern, 200002, true)").IsNil());
+			Assert.AreEqual(100, s.DoString("return (subject:find('', 100, true))").Number);
+
+			s.Options.InterruptHandler = n => true;
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString("return subject:find(pattern, 1, true)"));
+
+			// A pattern of more than 4,096 characters, which has a path of its own: 50,000 places where the
+			// first character and the last one that differs from it fit.
+			s.Options.InterruptHandler = n => { calls++; return false; };
+			s.DoString("subject, pattern = ('ab'):rep(50000), ('ab'):rep(2500) .. 'cb' .. ('ab'):rep(8)");
+			calls = 0;
+
+			Assert.IsTrue(s.DoString("return subject:find(pattern, 1, true)").IsNil());
+			Assert.GreaterOrEqual(calls, 10, "interrupt handler calls during the search for a long pattern");
+			Assert.AreEqual(100001, s.DoString("return ((subject .. pattern):find(pattern, 1, true))").Number);
+			Assert.AreEqual(95001, s.DoString("return ((subject .. 'cb' .. subject):find(pattern, 1, true))").Number);
+			Assert.AreEqual(1, s.DoString("return ((pattern .. subject):find(pattern, 1, true))").Number);
+			Assert.IsTrue(s.DoString("return (pattern .. subject):find(pattern, 2, true)").IsNil());
+			Assert.AreEqual(3, s.DoString("local a = ('a'):rep(5000) return (('bb' .. a .. a):find(a, 2, true))").Number);
+		}
+
+		[Test]
 		public void Interrupt_StopsLoopsRunFromCSharpCallbacks()
 		{
 			// The count spans the whole call from the host, through C# and back into Lua.

@@ -105,7 +105,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw RBad(0, "a chunk without _ENV or '...'");
 
 			m_RWork = 64L * (n + p.Scopes.Length + p.Statements.Length) + 4096;
-			m_RSaved = 8L * n + 1024;
+			// What is held at one time, in ints. The most that 234,000 compiled functions needed is 12 for an instruction
+			// (long chains of 'or' with calls, where a third of the instructions are the target of a jump).
+			m_RSaved = 32L * n + 1024;
 			m_ByteCode.Script.ChargeLoad(24L * (n + 1) + 8L * p.Scopes.Length + 4L * (p.Locals + p.Caches.Length));
 
 			m_Seen = new int[n][];
@@ -551,6 +553,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			Array.Copy(merged, 0, m_Marks, 0, count);
 			m_MarkCount = count;
+
+			// One state is kept for an instruction: the budget is for what is held, the work has its own.
+			m_RSaved += seen.Length;
 			m_Seen[pc] = Save(pc);
 			return true;
 		}

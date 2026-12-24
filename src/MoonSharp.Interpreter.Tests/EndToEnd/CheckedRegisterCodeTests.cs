@@ -375,6 +375,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			})
 				RunsFromItsDump(source, LuaVersion.Lua55, true);
 
+			// A third of the instructions of the inner function are the target of a jump: the check holds a state for each.
+			string chain = @"local log = {} local function P(...) log[#log + 1] = select(""#"", ...) end local function L(i, v) P(""L"", i) return v end local function N() end local function two() return nil, true end local un, u = 0 local o = setmetatable({}, { __index = function(t, k) if k == ""m"" then return function() return nil, 2 end end end }) local a, b, c, d, n, m, k = {}, """", """", 1, 2, 0, ""x"" local t = { ""s"", ""s"", x = 1, y = true, n = 1 } return pcall(function(...) local a, b, c, d, n, m, k = a, b, c, d, n, m, k t.x = "
+				+ @"b or t.z ~= un or u.x or two() or 1 > #t or o:m() or t[k] or (...) == a or o:m() or (...)"
+				+ @" or (function() end)() == #t or true or d or t.n >= (n + 1) or (function() end)() or 1 >= 2 or u.x"
+				+ @" or 1 == (two()) or ... or (function() end)() ~= (function() end)() or ... or #t < m or o:m() or (n + 1) or b"
+				+ @" or #t >= m or (n + 1) or (...) or 2 <= un or t.z or (two()) or (...) == 1 or L(5, a) or a or #t or (n + 1)"
+				+ @" or un >= #t or N() or n < (n + 1) or (function() end)() or true or (function() end)() or t.n > (n + 1)"
+				+ @" or n == m or un <= n or t[k] or """" or t.y or t[k] == (n + 1) or (n + 1) or t.n == (n + 1) or b == a or (...)"
+				+ @" or #t or (two()) or un == u or L(8, nil) or (n + 1) ~= #t or t[k] == #t or un == u.x or m ~= 2 or 0 or t[k]"
+				+ @" or t[2] or (...) or u or -n ~= b or m <= 1 or #t <= t.n or (function() end)()"
+				+ " return t.x end, false)";
+			RunsFromItsDump(chain, LuaVersion.Lua52, false);
+			RunsFromItsDump(chain, LuaVersion.Lua55, false);
+
 			// The body of a lambda has no statement: its first instruction is at the start of the function.
 			RunsFromItsDump("local function g(z) return |a| a + z end local f = |x, y, z| x * (y + z) return g(3)(2), f(2, 3, 4)", LuaVersion.Lua52, false);
 		}

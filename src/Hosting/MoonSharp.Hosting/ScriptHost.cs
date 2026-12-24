@@ -57,11 +57,11 @@ namespace MoonSharp.Hosting
 		{
 			m_Script = new Script(modules);
 			m_Script.Options.ScriptLoader = m_Loader;
-			m_Script.Options.DebugPrint = s => m_Output.Append(s).Append('\n');
+			m_Script.Options.DebugPrint = Print;
 			m_Script.Options.InterruptHandler = CheckLimits;
 			// The loader holds only what the host passed to Load, which can be a dump.
 			m_Script.Options.BinaryChunks = BinaryChunks.FromScriptLoader;
-			m_Json = new LuaJson(m_Script) { CheckTime = CheckTime };
+			m_Json = new LuaJson(m_Script) { CheckLimits = CheckResult };
 		}
 
 		/// <summary>
@@ -78,6 +78,17 @@ namespace MoonSharp.Hosting
 		/// table.concat, table.sort).
 		/// </summary>
 		public int TimeLimitMs { get; set; }
+
+		/// <summary>
+		/// Bytes the values of the context may take, or 0 for no limit: <see cref="Interpreter.Script.MemoryLimit"/>.
+		/// What a call prints and the JSON of its result may take as much each. A script that needs more gets the
+		/// runtime error "not enough memory", which pcall catches.
+		/// </summary>
+		public long MemoryLimit
+		{
+			get { return m_Script.MemoryLimit; }
+			set { m_Script.MemoryLimit = value; }
+		}
 
 		/// <summary>The underlying script, for hosts that also expose CLR objects or call functions directly.</summary>
 		public Script Script { get { return m_Script; } }
@@ -245,10 +256,25 @@ namespace MoonSharp.Hosting
 			return m_Interruption != null;
 		}
 
-		void CheckTime()
+		void CheckResult(int length)
 		{
 			if (m_Deadline != 0 && CheckLimits(0))
 				throw new HostException("interrupted", m_Interruption);
+
+			CheckText(length);
+		}
+
+		void Print(string s)
+		{
+			CheckText((long)m_Output.Length + s.Length);
+			m_Output.Append(s).Append('\n');
+		}
+
+		// The interpreter does not count these texts: they are not values of the script.
+		void CheckText(long length)
+		{
+			if (MemoryLimit > 0 && length * sizeof(char) > MemoryLimit)
+				throw new ScriptRuntimeException("not enough memory");
 		}
 
 		string Execute(Func<DynValue> action, bool compileOnly)

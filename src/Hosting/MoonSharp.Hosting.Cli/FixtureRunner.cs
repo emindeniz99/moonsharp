@@ -104,6 +104,7 @@ namespace MoonSharp.Hosting.Cli
 			var host = ScriptHost.Create((bool?)context?["int64"] ?? false);
 			host.InstructionLimit = (long?)context?["instructionLimit"] ?? 0;
 			host.TimeLimitMs = (int?)context?["timeLimitMs"] ?? 0;
+			host.MemoryLimit = (long?)context?["memoryLimit"] ?? 0;
 			var cases = new JsonArray();
 
 			foreach (var module in suite["modules"]?.AsObject() ?? new JsonObject())

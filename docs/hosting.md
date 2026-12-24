@@ -159,6 +159,11 @@ misses and what it costs). A script that needs more gets a `runtime` error:
 Unlike `interrupted`, `pcall` catches it, as in Lua, so set a time or
 instruction limit too.
 
+A limit below 0 is refused on every host (`ArgumentOutOfRangeException` from
+`ScriptHost`, a `host` error from the worker, no context from the native
+library, an exception in Java and the browser): a budget that ran out must not
+become a context without a limit.
+
 In .NET a function that the host gave to its scripts may call the same
 `ScriptHost` again (`host.Invoke` from a callback). That call has its own
 output, and the limits of the outermost call go on: it gets no time of its own.
@@ -241,7 +246,8 @@ reply per line on stdout, in order:
 ```
 
 `args` may also be sent as text in `argsJson`, and `input` (for `run`) as
-`inputJson`. A field that an operation does not have is an error of the kind `host`.
+`inputJson`. A field that an operation does not have is an error of the kind `host`,
+and so is a field that is there twice and a limit below 0.
 `{"id":3,"op":"create","context":"c2","int64":true,"luau":true,"allowBytecode":true,"instructionLimit":1000000,"timeLimitMs":100,"memoryLimit":67108864}`
 creates a context with options. Run several workers for parallel
 calls: `MoonSharpPool` keeps a fixed set, loads every module into each of them,

@@ -145,6 +145,11 @@ namespace MoonSharp.Hosting.Cli
 				int start = (int)reader.TokenStartIndex;
 				bool isNull = reader.TokenType == JsonTokenType.Null;
 				reader.Skip();
+
+				// Two programs that read the same line must not see two requests in it.
+				if (fields.ContainsKey(name))
+					throw new InvalidDataException("the field '" + name + "' is there twice");
+
 				fields[name] = isNull ? null : Encoding.UTF8.GetString(utf8, start, (int)reader.BytesConsumed - start);
 			}
 

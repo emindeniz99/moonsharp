@@ -2805,6 +2805,19 @@ does not find it. As before, the older version of that id is gone too.
 
 **Affected:** hosts that call `invoke` after a failed `load` and read the module's own error from it.
 
+## The hosts refuse a negative limit, an unknown option bit and a repeated field
+
+**Before:** `InstructionLimit`, `TimeLimitMs` and `MemoryLimit` of a `ScriptHost` below 0 meant no limit, as 0
+does, in .NET, in the worker's `create`, in `moonsharp_context_create` and in the browser's `createContext`; Java's
+`ContextOptions` refused them. `moonsharp_context_create` ignored option bits it does not know. The worker read
+the last of two fields with the same name in a request.
+
+**After:** a negative limit is an `ArgumentOutOfRangeException` in .NET and the browser, a `host` error from the
+worker, and no context (0) from the native library, which also returns 0 for an unknown option bit. The worker
+answers a request with a repeated field with a `host` error.
+
+**Affected:** hosts that passed -1 for "no limit": pass 0.
+
 ## A `ScriptHost` takes a dump only with `allowBytecode`
 
 **Before:** `validate`, `load` and `run` of every host (the .NET `ScriptHost`, the worker, the browser package, the

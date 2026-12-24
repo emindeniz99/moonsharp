@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using MoonSharp.Hosting;
+using MoonSharp.Hosting.Cli;
 
 namespace MoonSharp.HostCheck
 {
@@ -15,6 +17,8 @@ namespace MoonSharp.HostCheck
 		{
 			CallsInsideACall();
 			OutputIsGivenBack();
+			NegativeLimits();
+			RepeatedFields();
 
 			Console.WriteLine(s_Failures == 0 ? "host check: all passed" : "host check: " + s_Failures + " failed");
 			return s_Failures;
@@ -76,6 +80,39 @@ namespace MoonSharp.HostCheck
 			long kept = GC.GetTotalMemory(true) - before;
 			Check("the context does not keep the buffer of a long output", kept < 4 << 20, kept + " bytes more than before");
 			GC.KeepAlive(host);
+		}
+
+		static void NegativeLimits()
+		{
+			ScriptHost host = ScriptHost.Create(false);
+
+			foreach (Action set in new Action[] { () => host.InstructionLimit = -1, () => host.TimeLimitMs = -1, () => host.MemoryLimit = -1 })
+			{
+				try
+				{
+					set();
+					Check("a negative limit is refused", false);
+				}
+				catch (ArgumentOutOfRangeException)
+				{
+				}
+			}
+
+			var worker = new Worker(TextReader.Null, TextWriter.Null);
+
+			foreach (string field in new[] { "instructionLimit", "timeLimitMs", "memoryLimit" })
+			{
+				string r = worker.Handle("{\"id\":1,\"op\":\"create\",\"context\":\"c\",\"" + field + "\":-1}");
+				Check("the worker refuses a negative " + field, r.Contains("\"ok\":false") && r.Contains("a limit is 0 (none) or positive"), r);
+			}
+		}
+
+		// The last of two fields was read: a program in front of the worker that reads the first sees another request.
+		static void RepeatedFields()
+		{
+			var worker = new Worker(TextReader.Null, TextWriter.Null);
+			string r = worker.Handle("{\"id\":1,\"op\":\"version\",\"op\":\"dispose\"}");
+			Check("a field that is there twice is refused", r.Contains("\"ok\":false") && r.Contains("the field 'op' is there twice"), r);
 		}
 	}
 }

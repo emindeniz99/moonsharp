@@ -96,14 +96,34 @@ namespace MoonSharp.Hosting
 		/// returns. A script over the limit stops with error kind "interrupted"; pcall cannot catch it, and the
 		/// context stays usable. The VM checks every 10,000 instructions, and the count is the same on every host.
 		/// </summary>
-		public long InstructionLimit { get; set; }
+		public long InstructionLimit
+		{
+			get { return m_InstructionLimit; }
+			set { m_InstructionLimit = Limit(value); }
+		}
 
 		/// <summary>
 		/// Milliseconds one operation may run Lua, or 0 for no limit. Checked with the instruction limit, every
 		/// 10,000 instructions, and every 10,000 steps of a long library call (pattern matching, string.rep,
 		/// table.concat, table.sort).
 		/// </summary>
-		public int TimeLimitMs { get; set; }
+		public int TimeLimitMs
+		{
+			get { return m_TimeLimitMs; }
+			set { m_TimeLimitMs = (int)Limit(value); }
+		}
+
+		long m_InstructionLimit;
+		int m_TimeLimitMs;
+
+		// A negative limit is a mistake of the host, such as a budget that ran out, and must not mean "no limit".
+		static long Limit(long value)
+		{
+			if (value < 0)
+				throw new ArgumentOutOfRangeException("value", "a limit is 0 (none) or positive");
+
+			return value;
+		}
 
 		/// <summary>
 		/// Bytes the values of the context may take, or 0 for no limit: <see cref="Interpreter.Script.MemoryLimit"/>.
@@ -113,7 +133,7 @@ namespace MoonSharp.Hosting
 		public long MemoryLimit
 		{
 			get { return m_Script.MemoryLimit; }
-			set { m_Script.MemoryLimit = value; }
+			set { m_Script.MemoryLimit = Limit(value); }
 		}
 
 		/// <summary>The underlying script, for hosts that also expose CLR objects or call functions directly.</summary>

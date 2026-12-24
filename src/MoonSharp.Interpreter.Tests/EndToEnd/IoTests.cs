@@ -573,10 +573,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					show(io.open('x'):read(1)) show(io.open('x'):read('*a')) show(io.open('x'):read())
 					show(pcall(function() for l in io.lines('x') do end end))
 					show(io.tmpfile())
+					show(pcall(os.tmpname))
 					return table.concat(out, '|')");
 
 				Assert.AreEqual("nil disk full 5|nil disk full 5|nil disk full 5|nil disk full 5|closed file|nil disk full 5|nil disk full 5|"
-					+ "nil bad sector 5|nil bad sector 5|nil bad sector 5|false chunk_1:(12,27-52): bad sector nil|nil no more names 5", r.String);
+					+ "nil bad sector 5|nil bad sector 5|nil bad sector 5|false chunk_1:(12,27-52): bad sector nil|nil no more names 5|"
+					+ "false unable to generate a unique filename nil", r.String);
 			});
 
 			Assert.IsTrue(platform.Files[3].Closed, "a file whose last text does not fit is closed all the same");

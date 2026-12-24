@@ -938,6 +938,22 @@ storing a value owned by another `Script`, has no `insert` frame in its stack. T
 function object, not its name: a script that assigns `math.floor = f` calls
 `f`, and a local copy of the library function keeps the fast path.
 
+Register code ([register-code.md](register-code.md)) runs `string.find`, `match`, a range of `byte`, a step of `gmatch` in a `for` and
+`tonumber(x)` in the same way. A pattern with a mistake takes the ordinary path, so its error has the text, the position and the call
+stack it had. When the interrupt handler stops a script in the middle of a long match, the call stack of the exception begins at the Lua
+function and has no `find` above it.
+
+## A script keeps patterns, and a chain of `..` makes one string
+
+**Before:** each call read the text of its pattern again; `a .. b .. c .. d` made three strings, the memory limit counted all three.
+
+**After:** a script keeps the last 32 patterns of up to 128 characters in a form that is faster to match, 0.5 to 1.5 KB each as a rule. The memory
+limit counts one when it is made, and a measurement (`Script.MeasureMemory`, or a limit that is close) lets go of all of them. A longer
+pattern is counted while a call uses it. Register code joins up to eight values of a chain at once and the limit counts one string; the
+number of instructions that the interrupt handler gets is the same as before. Results, metamethods and errors do not change.
+
+**Affected:** hosts that compare exact memory numbers, and nobody else.
+
 ## Fused instructions: dump format, instruction counts, debugger stops
 
 The compiler emits fewer, larger instructions. Results do not change; what a

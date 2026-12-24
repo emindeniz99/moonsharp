@@ -235,6 +235,7 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an 
 | branch `test/incremental-gc` | The suite, the samples and the soak as IL2CPP code with Unity's incremental collector, which every earlier run lacked, on 2021.3, 2022.3 and 6000.0. A search of the heap at the end of each mark phase finds a reference stored without a write barrier: none, `perf/write-barriers` included ([research/2026-12-24-incremental-collector.md](research/2026-12-24-incremental-collector.md)). |
 | branch `perf/first-script` | The first `Script` of a process reads its library from a list in the code and not from attributes, and the library's own C# types are prepared when something looks for them ([numbers](research/2026-12-24-game-start.md#the-first-script)): 0.5 ms instead of 4.5 as NativeAOT code, and 200 KB allocated instead of 2,028. With generated bindings the start needs no reflection. IL2CPP: 7.1 -> 3.3 ms with the first half of it. |
 | branch `feat/update-manifest` | The manifest of the sample for script updates, settled before a release because its reader stays in store apps for years ([script-updates.md](script-updates.md)): "format 1", the name of the app, the language, one of two keys, and lines beginning with `x-` that a reader ignores; a change that an old reader must refuse needs "format 2". A version that ran out of time gets a second try, and `publish.sh` takes subfolders and refuses a version that is not higher |
+| branch `perf/strings-registers` | Programs that parse and build text, as register code ([numbers](research/2026-12-24-strings-registers.md)): patterns are taken apart once per script, `find`, `match`, `sub`, `byte`, `len`, `tonumber` and the steps of `gmatch` run from the registers without a frame, `a .. b .. c` makes one string. Eight programs take 0.62 of the time as NativeAOT code, 1.4 times real Lua's instead of 2.3; the DLL grows by 6.5 KB. Not measured on IL2CPP |
 
 ## In progress
 
@@ -374,10 +375,11 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - The sample for script updates ([script-updates.md](script-updates.md)) has not run on a phone, in a browser or in the Unity editor, and `UnityWebRequest` was a stand-in: one evening with a small server and two devices.
 - Luau's syntax: an error in `a.b.c(if x then 1 else 2)` does not name `c`, since the search for the name stops at a branch.
 
+- `string.format`, `gsub`, `upper` and `table.concat` still go through the general call of a C# function, about 1,000 instructions of NativeAOT code each ([research/2026-12-24-strings-registers.md](research/2026-12-24-strings-registers.md#what-is-left)).
 - Pattern follow-ups: a `gsub` whose function is a C# function, or takes more than four captures, still builds a `DynValue[]` and a `DynValue` per capture for each call of it.
 
 - From [research/2026-12-24-algorithms.md](research/2026-12-24-algorithms.md), measured there and not changed:
-  - `a .. b .. c` is one instruction and one new string per `..`: O(k · total) for k operands, where Lua joins them in one. One instruction for the chain, on a branch of its own after the string interpolation work, sharing its joining code; it changes instruction counts.
+  - `a .. b .. c` in stack code (a dump, or a debugger that is attached) is one new string per `..`: O(k · total) for k operands. Register code joins eight at once since `perf/strings-registers`.
   - Integer keys stored from n down to 1 or in random order stay in the hash part (2.2 and 1.6 times Lua's time for the fill). Lua moves them at a rehash; here each moved key would keep its order entry, 60 bytes for a key where the hash part takes 44. Needs a decision on memory against read speed, or a way to keep the order without the entry.
   - The table's own string hash (used where `String.GetHashCode` has no seed per process) has not run on IL2CPP.
 

@@ -182,6 +182,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   (19% fewer instructions on Mono, 13% on .NET 8), a metamethod's name and the key of the random generator are hashed
   once, a pattern is read from an array, and a string of one character is not allocated again
   ([measurements](docs/research/2026-12-24-string-scan.md)).
+- Scripts that read and build text are faster: programs that parse CSV, a dialogue file or JSON take 0.44 to 0.61 of the
+  time as NativeAOT code. A pattern is taken apart once, `find`, `match`, `gmatch`, `sub`, `byte` and `tonumber` run without a call frame, and
+  `a .. b .. c` makes one string ([measurements](docs/research/2026-12-24-strings-registers.md)).
 - Loading a script is faster and makes less garbage: the lexer makes no object
   for a token and no string for a name it has seen, a reserved word, an operator
   or a comment, and a source is split into lines only for a debugger. Per KB of

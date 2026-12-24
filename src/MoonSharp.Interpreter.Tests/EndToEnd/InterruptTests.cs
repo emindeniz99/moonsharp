@@ -355,6 +355,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The keys 1 to n of a table that got a field first are one run in its order. A look for the next value goes
+		// over all of them, also when it finds none. Luau's loop gives 1 before the field and then looks at the run.
+		[Test]
+		public void Interrupt_CountsRemovedKeysOfARun()
+		{
+			foreach (string code in new[]
+			{
+				"for i = 1, 1000 do local x = next(t, 1) end",
+				"for i = 1, 1000 do for k in pairs(t) do end end",
+				"for i = 1, 1000 do for k in t do end end",
+				"t[9999] = 1 for i = 1, 1000 do local x = next(t, 1) end",
+				"t[9999] = 1 for i = 1, 1000 do for k in t do end end",
+			})
+			{
+				Script s = new Script();
+				s.Options.LuauFeatures = LuauFeatures.GeneralizedIteration;
+				int calls = 0;
+				s.DoString("t = { x = 1 } for i = 1, 10000 do t[i] = 1 end for i = 2, 10000 do t[i] = nil end");
+				s.Options.InterruptHandler = n => { calls++; return false; };
+				s.DoString(code);
+				Assert.Greater(calls, 300, code);
+			}
+		}
+
 		// The same work in the fused instructions: a comparison of locals or with a constant in a condition, and the
 		// step of a loop over pairs. The handler stops it after few instructions, and the error is at its line.
 		[Test]

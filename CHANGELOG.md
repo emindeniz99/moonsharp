@@ -83,6 +83,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Changed
 
+- Loading a script is faster and makes less garbage: the lexer makes no object
+  for a token and no string for a name it has seen, a reserved word, an operator
+  or a comment, and a source is split into lines only for a debugger. Per KB of
+  source: 36% fewer instructions on Mono and 17% on .NET 8, 32% fewer bytes; on
+  Mono a load took 5.5 times Lua 5.2's time and takes 3.6 times
+  ([docs/research/2026-12-24-parser.md](docs/research/2026-12-24-parser.md)).
 - Integer keys stored one after the other take one entry of a table's hash
   part for their place in the order of `pairs`, not one each, also when the
   table has a named field first or starts at 0; a table filled from key 2 on

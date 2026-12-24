@@ -902,6 +902,28 @@ end");
 		// ---- pause and errors -------------------------------------------------------------------------
 
 		[Test]
+		public void Dap_PartsOfAStack()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = host.Attach(5);
+			Task<DynValue> run = host.Call("main");
+			client.Stopped(run, "breakpoint");
+
+			string Names(int start, int levels) => string.Join(" ", client.Request("stackTrace",
+				Obj(("threadId", 1), ("startFrame", start), ("levels", levels)))["stackFrames"].AsArray().Select(f => f["name"]));
+
+			const string All = "add main (main coroutine) (native)";
+			Assert.AreEqual(All, Names(0, 0));
+			Assert.AreEqual(All, Names(0, int.MaxValue));
+			Assert.AreEqual("main (main coroutine) (native)", Names(1, int.MaxValue)); // was empty
+			Assert.AreEqual("main", Names(1, 1));
+			Assert.AreEqual("", Names(9, 5));
+			Assert.AreEqual("add", Names(-1, 1));
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
 		public void Dap_PausesARunningScript()
 		{
 			using var host = new DebuggedHost(Program);

@@ -452,10 +452,10 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 			AsyncDebugger debugger = GetStoppedDebugger(args);
 			List<WatchItem> stack = debugger.CallStack;
 			WatchItem coroutine = debugger.Coroutines.LastOrDefault();
-			int startFrame = getInt(args, "startFrame", 0);
+			int startFrame = Math.Max(0, getInt(args, "startFrame", 0));
 			int levels = getInt(args, "levels", 0);
 			int total = stack.Count + 2;
-			int end = levels > 0 ? Math.Min(startFrame + levels, total) : total;
+			int end = levels > 0 && levels < total - startFrame ? startFrame + levels : total;
 			var frames = new List<StackFrame>();
 
 			for (int level = startFrame; level < end; level++)

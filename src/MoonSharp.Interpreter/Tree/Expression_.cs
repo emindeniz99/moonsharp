@@ -225,6 +225,10 @@ namespace MoonSharp.Interpreter.Tree
 					return new FunctionDefinitionExpression(lcontext, false, false);
 				case TokenType.Lambda:
 					return new FunctionDefinitionExpression(lcontext, false, true);
+				case TokenType.If:
+					if (lcontext.Lexer.Has(LuauFeatures.IfExpression))
+						return new IfExpression(lcontext);
+					goto default;
 				default:
 					return PrimaryExp(lcontext);
 			}

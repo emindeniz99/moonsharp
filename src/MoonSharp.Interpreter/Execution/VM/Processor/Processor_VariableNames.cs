@@ -114,7 +114,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// The address of the instruction that pushed the value <paramref name="depth"/> values below the top
 		/// of the stack when the instruction at <paramref name="address"/> runs, or -1 when that is not one
-		/// instruction of the same expression: 'and' and 'or' leave the value of either operand.
+		/// instruction of the same expression: 'and', 'or' and an if expression leave the value of one of their parts.
 		/// </summary>
 		private int FindProducer(int address, int depth, int entryPoint)
 		{
@@ -190,10 +190,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.JfOrPop:
 						pops = 1;
 						break;
+					case OpCode.Jump:
+						// Over the code of a function, or else over a branch of an if expression.
+						if (code[p + 1].OpCode != OpCode.Meta)
+							return -1;
+						break;
 					case OpCode.Scalar:
 					case OpCode.StoreLcl:
 					case OpCode.StoreUpv:
-					case OpCode.Jump:
 						break;
 					case OpCode.Copy:
 						if (depth == 0)
@@ -231,7 +235,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			for (int j = p - 1; j > entryPoint; j--)
 			{
-				if ((code[j].OpCode == OpCode.JtOrPop || code[j].OpCode == OpCode.JfOrPop) && code[j].NumVal > p && code[j].NumVal <= address)
+				if ((code[j].OpCode == OpCode.JtOrPop || code[j].OpCode == OpCode.JfOrPop || code[j].OpCode == OpCode.Jump) && code[j].NumVal > p && code[j].NumVal <= address)
 					return -1;
 			}
 

@@ -30,8 +30,13 @@ namespace MoonSharp.Interpreter
 		StringInterpolation = 0x4,
 
 		/// <summary>
+		/// <c>if condition then value elseif condition then value else value</c> as an expression.
+		/// </summary>
+		IfExpression = 0x8,
+
+		/// <summary>
 		/// Everything above. Later versions can add to it, so a host that wants a fixed syntax names the features.
 		/// </summary>
-		All = CompoundAssignment | ContinueStatement | StringInterpolation,
+		All = CompoundAssignment | ContinueStatement | StringInterpolation | IfExpression,
 	}
 }

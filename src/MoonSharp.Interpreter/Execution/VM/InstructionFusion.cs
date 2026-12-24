@@ -1,4 +1,5 @@
-﻿
+﻿using System;
+
 namespace MoonSharp.Interpreter.Execution.VM
 {
 	/// <summary>
@@ -46,14 +47,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal static void FuseFunction(ByteCode bc, int meta)
 		{
-			int from = meta, end = meta + bc.Code[meta].NumVal + 1;
+			int from = meta, end = Math.Min(meta + bc.Code[meta].NumVal + 1, bc.Count);
 
 			for (int p = meta + 1; p < end; p++)
 			{
 				if (bc.Code[p].OpCode == OpCode.Meta)
 				{
 					Fuse(bc, from, p);
-					p += bc.Code[p].NumVal;
+					p += Math.Max(bc.Code[p].NumVal, 0); // a damaged dump can have any length
 					from = p + 1;
 				}
 			}

@@ -4267,8 +4267,8 @@ as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageRefer
 ## Register code, off unless a host asks for it
 
 `ScriptOptions.RegisterVm = true`, set before a chunk is loaded, gives its functions register code next to their stack code. Results,
-errors and their positions are those of the stack code. A debugger that is attached, chunks from bytecode and functions with something
-that register code does not have run as before.
+errors and their positions are those of the stack code. A debugger that is attached and functions with something that register code
+does not have run as before.
 
 **Affected:** nobody who leaves it off. With it on:
 
@@ -4276,6 +4276,10 @@ that register code does not have run as before.
 - A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with
   nil and 1. In stack code a C# function gets a value of type `Void` there.
 - The code of a chunk holds more memory, which the memory limit counts.
+- `Script.Dump` and `string.dump` write the register code too, under the version of the format plus 0x100 (0x25E, 0x25D without source
+  locations). A `Script` of this version loads such a dump with the option on or off. Earlier versions refuse it with "Invalid
+  version". Turn the option on where the bytecode is made, or its functions run as stack code. A dump gets larger, by half for many
+  small functions.
 - The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it.
 
 ## `setmetatable` runs without a call frame

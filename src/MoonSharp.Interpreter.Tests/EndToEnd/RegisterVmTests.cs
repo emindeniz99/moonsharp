@@ -552,6 +552,119 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertNoObjects(s);
 		}
 
+		const string DumpedProgram = @"
+			local up = 10
+			local function sum(...) local s = 0 for _, v in ipairs({ ... }) do s = s + v end return s, select('#', ...) end
+			local Point = {} Point.__index = Point
+			function Point.new(x, y) return setmetatable({ x = x, y = y, name = 'p' .. x }, Point) end
+			function Point:add(o) return Point.new(self.x + o.x, self.y + o.y) end
+			local function stack(t, f) t[f()], t.z = 1, 2 return t.a end -- stays stack code
+			local out = {}
+			for i = 1, 3 do up = up + i out[#out + 1] = function() return up * i end end
+			for k, v in pairs({ q = true, [1] = false }) do out[#out + 1] = tostring(k) .. tostring(v) end
+			local p = Point.new(1, 2):add(Point.new(3, 4))
+			out[1], out[2], out[3] = out[1](), out[2](), out[3]()
+			local ok, message = pcall(function()
+				local nothing
+				return nothing.field.x
+			end)
+			return table.concat(out, ' '), p.name, p.x + p.y, stack({}, function() return 'a' end), message, sum(1, 2, 3.5, -4)";
+
+		static byte[] DumpOf(bool registers, string code, bool locations = true)
+		{
+			Script s = new Script();
+			s.Options.RegisterVm = registers;
+			var stream = new System.IO.MemoryStream();
+			s.Dump(s.LoadString(code, null, "program"), stream, locations);
+			return stream.ToArray();
+		}
+
+		[Test]
+		public void RegisterVm_ADumpHoldsTheRegisterCode()
+		{
+			var register = typeof(Closure).GetField("Register", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+			foreach (bool locations in new[] { true, false })
+			{
+				string expected = null;
+
+				// written with it and without, read with it and without
+				for (int k = 0; k < 4; k++)
+				{
+					Script s = new Script();
+					s.Options.RegisterVm = (k & 1) != 0;
+					byte[] dump = DumpOf(k >= 2, DumpedProgram, locations);
+					var stream = new System.IO.MemoryStream(dump);
+					DynValue f = s.LoadStream(stream, null, "program");
+					Assert.AreEqual(dump.Length, stream.Position, "all is read");
+					string result = f.Function.Call().ToString();
+					Assert.AreEqual(expected ?? result, result, k.ToString());
+					expected = result;
+					Assert.AreEqual(k == 3, register.GetValue(f.Function) != null, k.ToString());
+
+					// and once more from there
+					stream = new System.IO.MemoryStream();
+					s.Dump(f, stream, locations);
+					Assert.AreEqual(k == 3 ? dump.Length : DumpOf(false, DumpedProgram, locations).Length, stream.Length, k.ToString());
+				}
+
+				StringAssert.StartsWith("\"16 32 48 ", expected);
+				StringAssert.Contains("program:(" + (locations ? "15,4-26" : "0,0") + "): attempt to index local 'nothing' (a nil value)", expected);
+			}
+		}
+
+		[Test]
+		public void RegisterVm_ADamagedDumpLeavesTheScriptUsable()
+		{
+			byte[] dump = DumpOf(true, DumpedProgram, false);
+			int from = DumpOf(false, DumpedProgram, false).Length - 16;
+			Script s = null;
+			int ran = 0;
+
+			for (int at = from; at < dump.Length; at++)
+			{
+				if (s == null || at % 32 == 0) // what loads stays loaded
+				{
+					s = new Script();
+					s.Options.RegisterVm = true;
+					s.MemoryLimit = 1 << 24;
+				}
+
+				foreach (byte change in new byte[] { 1, 0x7F, 0x80, 0xFF })
+				{
+					byte[] damaged = (byte[])dump.Clone();
+					damaged[at] ^= change;
+					DynValue f;
+
+					try
+					{
+						f = s.LoadStream(new System.IO.MemoryStream(damaged));
+					}
+					catch (InterpreterException)
+					{
+						continue;
+					}
+
+					s.Options.InterruptHandler = n => n > 50000;
+
+					try
+					{
+						f.Function.Call();
+						ran++;
+					}
+					catch (Exception)
+					{
+						// Not verified: it can fail in any way.
+					}
+
+					s.Options.InterruptHandler = null;
+					Assert.AreEqual(55, s.DoString("local s = 0 for _, v in ipairs({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }) do s = s + v end return s").Number, at + " " + change);
+				}
+			}
+
+			Assert.Greater(ran, 100);
+		}
+
 		[Test]
 		public void RegisterVm_LetsGoOfObjectsWhileTheCallRuns()
 		{

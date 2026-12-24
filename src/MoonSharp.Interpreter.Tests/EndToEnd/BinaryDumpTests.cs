@@ -428,6 +428,7 @@ return y;
 		public void BinDump_WithoutLocationsLeavesOutTheLocationTable()
 		{
 			Script s1 = new Script();
+			s1.Options.RegisterVm = false; // the bytes of the stack code
 			DynValue func = s1.DoString(DivideSource);
 
 			using (MemoryStream withLocations = new MemoryStream())
@@ -462,6 +463,7 @@ return y;
 				bool luau = version > 0x156, locations = (version & 1) == 0;
 
 				Script s = new Script();
+				s.Options.RegisterVm = false;
 				s.Options.LuauFeatures = luau ? LuauFeatures.All : LuauFeatures.None;
 				string floor = luau ? "local a = 7 local h = a // 2 " : "";
 
@@ -681,6 +683,7 @@ return y;
 		static byte[] DumpOf(string source, bool locations = true)
 		{
 			Script s = new Script();
+			s.Options.RegisterVm = false;
 			var stream = new MemoryStream();
 			s.Dump(s.LoadString(source), stream, locations);
 			return stream.ToArray();
@@ -829,6 +832,7 @@ return y;
 		public void BinDump_LoadsThePreviousFormatWithLocations()
 		{
 			Script s = new Script();
+			s.Options.RegisterVm = false;
 			var stream = new MemoryStream();
 			s.Dump(s.DoString(DivideSource), stream);
 			byte[] dump = stream.ToArray();

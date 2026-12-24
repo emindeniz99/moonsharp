@@ -156,9 +156,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// Ends a chunk: its instructions become code, fused from <paramref name="fuseFrom"/> on. With register code the
-		/// RegisterCompiler follows, and fuses the functions that stay stack code.
+		/// RegisterCompiler follows, and fuses the functions that stay stack code. A dump brings its
+		/// <paramref name="registers"/>, by the address of the function.
 		/// </summary>
-		internal void Seal(int fuseFrom)
+		internal void Seal(int fuseFrom, List<KeyValuePair<int, RegisterProto>> registers = null)
 		{
 			Script.CountCode();
 			m_Keys = null;
@@ -173,8 +174,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Reserve(ref Code, Count + 1);
 			Code[Count].OpCode = OpCode.Invalid; // where fusion stops looking
 
-			if (RegisterCandidates.Count == 0)
+			if (registers != null && registers.Count > 0)
+			{
+				int end = Count;
+				EmitRegisterReturns();
+
+				foreach (KeyValuePair<int, RegisterProto> function in registers)
+					AddRegisterCode(function.Key, function.Value);
+
+				Script.CountCode();
+
+				for (int p = fuseFrom; p < end; p++)
+				{
+					if (Code[p].OpCode == OpCode.Meta && RegisterCodeAt(p) == null)
+						InstructionFusion.FuseFunction(this, p);
+				}
+			}
+			else if (RegisterCandidates.Count == 0)
+			{
 				InstructionFusion.Fuse(this, fuseFrom, Count);
+			}
 		}
 
 		int Emit(OpCode opcode, int numVal = 0, int numVal2 = 0, int numVal3 = 0, int slot = -1, int reference = -1)

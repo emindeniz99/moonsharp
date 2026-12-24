@@ -458,7 +458,7 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 			script.Dump(script.LoadString(code), dump, locations);
 			dump.Position = 0;
 			Assert.AreEqual(DataType.Function, new Script().LoadStream(dump).Type, "a Script without the option loads it");
-			return BitConverter.ToInt16(dump.ToArray(), 9);
+			return BitConverter.ToInt16(dump.ToArray(), 9) & 0xFF | 0x100; // without the mark of register code
 		}
 
 		// Code of Lua 5.2 compiles to the same instructions and locations with the option, but for its generic for loops.

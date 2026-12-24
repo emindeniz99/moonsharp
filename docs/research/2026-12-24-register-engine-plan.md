@@ -73,10 +73,10 @@ and bytecode come before the switch.
 | # | What stands in the way | What proves it done | State |
 |---|---|---|---|
 | 1 | A call from C# into a Lua function cost 13 to 20% more (NativeAOT, ARM64) | The `host_` and `lua_` loops of `ClrCalls`: no row above 1.05, in instructions and in time on ARM64 | instructions below; ARM64 not run |
-| 2 | Each number written to a register is a write barrier in Unity's default mode (incremental collector) | `numeric_loop` and `float_math` as IL2CPP code with barriers, near their times without | waits for `perf/write-barriers` |
+| 2 | Each number written to a register was a write barrier in Unity's default mode (incremental collector) | `numeric_loop` and `float_math` as IL2CPP code with barriers, near their times without; `barriers.sh` with `REGISTER_VM=1` | built with the helpers of `perf/write-barriers`; not counted |
 | 3 | Loading took 15 to 24% longer, because both forms are compiled | `load_tiny` and `load_5kb` not above 1.02, in instructions and as IL2CPP code | instructions below; IL2CPP not run |
 | 4 | Lua 5.5 | Its suites and random programs, engine on against off | on `feat/register-vm-lua55`, all but named vararg parameters |
-| 5 | Chunks from bytecode run as stack code | The corpus in bytecode mode on register code; damaged dumps give script errors only | open: the dump holds register code, or the load makes it |
+| 5 | Chunks from bytecode ran as stack code | The corpus in bytecode mode on register code; damaged dumps leave the script usable | built: a dump holds the register code |
 | 6 | Functions stay stack code and nobody is told | A list in the documentation with the reasons, a way to ask, and a test that fails when the list grows | open |
 | 7 | The review, and all suites on every runner, engine on and off | The counts in the report | each time |
 
@@ -107,6 +107,18 @@ stay for the next load. Instructions against `next` at `6d62eacd` [S]:
 Compiling the stack form only when something asks for it would save at most the 13% that its compiler takes, and needs the syntax tree or a second parse,
 and error positions of their own (step 4). Not worth it before that step. One thing gets slower: a function that a debugger moved to the stack code and
 left runs unfused until it returns.
+
+**Point 5.** A dump has the register code after everything else: for each function its instructions, constants, statements, scopes and constructor
+names. A `Script` with the option off reads over it. This differs from step 5 above, where dumps hold only register code: the stack code stays in, so nothing is lost
+for a debugger and there is still a way back. `ops.lua`, 170 small functions, 20 KB of text [S], .NET 8 on x64:
+
+| Dump | Stack code | With register code | Load, ms | Load with register code, ms |
+|---|---:|---:|---:|---:|
+| with lines | 52,049 | 75,926 (+46%) | 0.720 | 0.767 |
+| without lines | 38,870 | 62,747 (+61%) | 0.590 | 0.662 |
+
+Loading the text takes 1.3 to 1.4 ms. A dump is not verified, as before: a damaged one can fail in any way, but its arrays cannot be longer than the
+dump and its addresses cannot leave the chunk, and the `Script` runs the next program.
 
 ## Three costs to fix (step 2)
 

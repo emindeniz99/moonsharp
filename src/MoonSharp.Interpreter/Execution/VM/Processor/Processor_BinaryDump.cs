@@ -74,8 +74,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 				}
 
+				bool registers = HasRegisterCode(baseAddress, length);
+
 				bw.Write(DUMP_CHUNK_MAGIC);
-				bw.Write(version);
+				bw.Write(registers ? version + DUMP_CHUNK_REGISTERS : version);
 				bw.Write(hasUpvalues);
 				bw.Write(length);
 
@@ -120,6 +122,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (includeSourceLocations)
 					WriteSourceRefs(bw, baseAddress, length);
+
+				if (registers)
+					WriteRegisterCode(bw, baseAddress, length);
 
 				return length + baseAddress + 1;
 			}
@@ -230,6 +235,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					throw new ArgumentException("Not a MoonSharp chunk");
 
 				int version = br.ReadInt32();
+				bool registers = version > DUMP_CHUNK_REGISTERS + DUMP_CHUNK_VERSION_0x158;
+
+				if (registers)
+					version -= DUMP_CHUNK_REGISTERS;
 
 				bool previous = version <= DUMP_CHUNK_VERSION_0x158;
 
@@ -281,7 +290,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (hasLocations)
 					ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);
 
-				m_RootChunk.Seal(baseAddress);
+				List<KeyValuePair<int, RegisterProto>> functions = registers ? ReadRegisterCode(br, m_RootChunk, baseAddress, len) : null;
+				m_RootChunk.Seal(baseAddress, m_Script.Options.RegisterVm ? functions : null);
 
 				return baseAddress;
 			}

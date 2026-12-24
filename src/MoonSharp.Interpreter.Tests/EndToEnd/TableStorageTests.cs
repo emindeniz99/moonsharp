@@ -907,5 +907,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsFalse(r.Tuple[3].Boolean);
 			StringAssert.Contains("wrong number of arguments to 'insert'", r.Tuple[4].String);
 		}
+
+		[Test]
+		public void NextGoesOnAfterAKeyClearedBeforeAnotherWasRemoved()
+		{
+			// The host stands on key 5, clears it, and removes key 2: the keys after 2 move to another form of
+			// storage, and the cleared one must move along, or the walk cannot go on from it.
+			Table t = new Script().DoString("local t = {} for i = 1, 8 do t[i] = i * 10 end return t").Table;
+			t.Set(5, DynValue.Nil);
+			Assert.IsTrue(t.Remove(2));
+
+			string seen = "";
+
+			for (TablePair? p = t.NextKey(DynValue.NewNumber(5)); p.Value.Key.IsNotNil(); p = t.NextKey(p.Value.Key))
+				seen += p.Value.Key.Number + "=" + p.Value.Value.Number + " ";
+
+			Assert.AreEqual("6=60 7=70 8=80 ", seen);
+		}
 	}
 }

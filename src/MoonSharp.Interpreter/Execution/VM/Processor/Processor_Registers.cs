@@ -349,7 +349,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// The register after the results of an instruction, 0 for one that has none.
 		/// </summary>
-		private static int ResultEnd(ref RInstr i, int all)
+		internal static int ResultEnd(ref RInstr i, int all)
 		{
 			switch (i.Op)
 			{

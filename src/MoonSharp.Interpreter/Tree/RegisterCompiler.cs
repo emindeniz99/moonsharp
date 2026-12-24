@@ -435,6 +435,24 @@ namespace MoonSharp.Interpreter.Tree
 			m_Scopes.Add(new RScope() { Local = local, From = Here, To = int.MaxValue, Written = written >= 0 ? written : Here });
 		}
 
+		/// <summary>
+		/// The instruction after the first one from <paramref name="start"/> on that writes <paramref name="register"/>.
+		/// </summary>
+		int FirstWrite(int start, int register)
+		{
+			for (int pc = start; pc < Here; pc++)
+			{
+				RInstr i = m_Code[pc];
+				int end = Processor.ResultEnd(ref i, int.MaxValue);
+				int first = (i.Op == ROp.Call || i.Op == ROp.IterCall) && i.C >= 0 ? i.B : i.A;
+
+				if (first <= register && register < end)
+					return pc + 1;
+			}
+
+			return Here;
+		}
+
 		void EndScopes(int first)
 		{
 			for (int k = first; k < m_Scopes.Count; k++)
@@ -469,6 +487,10 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				AssignmentStatement assignment = (AssignmentStatement)s;
 				int[] written = new int[assignment.m_IsLocal ? assignment.m_LValues.Count : 0];
+
+				for (int k = 0; k < written.Length; k++)
+					written[k] = Here;
+
 				Assignment(assignment, written);
 
 				for (int k = 0; k < written.Length; k++)
@@ -562,17 +584,19 @@ namespace MoonSharp.Interpreter.Tree
 						}
 						else
 						{
-							// A constructor fills its table in place.
-							written[k] = Here;
+							// A constructor fills its table in place, and 'a and b or c' writes its value in two places with a
+							// jump between them: the register is in use from the first instruction that writes it.
+							int start = Here;
 							Expr(values[k], first + k, true);
-
-							if (!(Unwrap(values[k]) is TableConstructor))
-								written[k] = Here;
+							written[k] = FirstWrite(start, first + k);
 						}
 					}
 
 					for (int k = values.Count; k < targets.Count; k++)
+					{
 						Emit(ROp.LoadNil, first + k, 0, 0);
+						written[k] = Here;
+					}
 
 					return;
 				}
@@ -1084,8 +1108,9 @@ namespace MoonSharp.Interpreter.Tree
 			LoopJumps save = EnterLoop(s.m_StackFrame);
 			int scopes = m_Scopes.Count;
 
+			// IterTest reads the first one: they have their values from there on, by the call or by the short way of ForEach.
 			foreach (SymbolRef name in s.m_Names)
-				Declare(name.i_Index);
+				Declare(name.i_Index, start + 2);
 
 			Block(s.m_Block, false);
 

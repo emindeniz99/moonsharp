@@ -5,6 +5,11 @@ using MoonSharp.Interpreter.Interop.Converters;
 
 namespace MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors
 {
+	/// <summary>
+	/// The base of the property and field descriptors that Hardwire and the source generator write. A subclass
+	/// overrides either the two methods with objects, or the two with a context and arguments, through which a
+	/// number needs no box and no value a <see cref="DynValue"/>.
+	/// </summary>
 	public abstract class HardwiredMemberDescriptor : IValueMemberDescriptor
 	{
 		public Type MemberType { get; private set; }
@@ -27,31 +32,56 @@ namespace MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors
 		public DynValue GetValue(Script script, object obj)
 		{
 			this.CheckAccess(MemberDescriptorAccess.CanRead, obj);
-			object result = GetValueImpl(script, obj);
-			return ClrToScriptConversions.ObjectToDynValue(script, result);
+			return GetValueImpl(script, obj, null);
 		}
 
 		bool IValueMemberDescriptor.TryGetLuaValue(Script script, object obj, out LuaValue value)
 		{
 			this.CheckAccess(MemberDescriptorAccess.CanRead, obj);
-			value = ClrToScriptConversions.ObjectToLuaValue(script, GetValueImpl(script, obj));
+			ScriptExecutionContext context = script.MemberContext;
+			DynValue result = GetValueImpl(script, obj, context);
+			value = ReferenceEquals(result, ScriptExecutionContext.ResultInContext) ? context.TakeResult() : result.ToLuaValue();
 			return true;
 		}
 
 		bool IValueMemberDescriptor.TrySetLuaValue(Script script, object obj, LuaValue value)
 		{
 			this.CheckAccess(MemberDescriptorAccess.CanWrite, obj);
-			SetValueImpl(script, obj, ScriptToClrConversions.LuaValueToObjectOfType(value, MemberType));
+			CallbackArguments.StackArguments args = script.TakeMemberArguments();
+			args.SetValue(value);
+			SetValueImpl(script, obj, args);
+			script.GiveBackMemberArguments(args);
 			return true;
 		}
 
 		public void SetValue(Script script, object obj, DynValue value)
 		{
 			this.CheckAccess(MemberDescriptorAccess.CanWrite, obj);
-			object v = ScriptToClrConversions.DynValueToObjectOfType(value, MemberType, null, false);
-			SetValueImpl(script, obj, v);
+
+			// A tuple among arguments counts as its first value.
+			if (value.Type == DataType.Tuple)
+				throw ScriptRuntimeException.ConvertObjectFailed(value.Type, MemberType);
+
+			SetValueImpl(script, obj, new CallbackArguments(new[] { value, DynValue.Nil }, false));
 		}
 
+		/// <summary>
+		/// Reads the member. With a context, a result can go to the VM as
+		/// <see cref="ScriptExecutionContext.Return(double)"/> gives it; without one it is an ordinary DynValue.
+		/// </summary>
+		protected virtual DynValue GetValueImpl(Script script, object obj, ScriptExecutionContext context)
+		{
+			object result = GetValueImpl(script, obj);
+			return context != null ? context.Return(result) : ClrToScriptConversions.ObjectToDynValue(script, result);
+		}
+
+		/// <summary>
+		/// Writes the member: the value is argument 0, and is valid only during the call.
+		/// </summary>
+		protected virtual void SetValueImpl(Script script, object obj, CallbackArguments value)
+		{
+			SetValueImpl(script, obj, ScriptToClrConversions.LuaValueToObjectOfType(value.ValueAt(0), MemberType));
+		}
 
 		protected virtual object GetValueImpl(Script script, object obj)
 		{

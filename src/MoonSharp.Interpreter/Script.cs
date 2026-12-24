@@ -766,9 +766,24 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// The arguments of the last finished indexer call, for the next one; null while one runs.
+		/// The arguments of a userdata member that the VM indexes or writes, to give back with
+		/// <see cref="GiveBackMemberArguments"/>. One serves every member; a member that runs a script may get here
+		/// again, and that use makes its own.
 		/// </summary>
-		internal CallbackArguments.StackArguments FreeIndexerArguments;
+		internal CallbackArguments.StackArguments TakeMemberArguments()
+		{
+			CallbackArguments.StackArguments args = m_FreeMemberArguments ?? new CallbackArguments.StackArguments();
+			m_FreeMemberArguments = null;
+			return args;
+		}
+
+		internal void GiveBackMemberArguments(CallbackArguments.StackArguments args)
+		{
+			args.Clear();
+			m_FreeMemberArguments = args;
+		}
+
+		private CallbackArguments.StackArguments m_FreeMemberArguments;
 
 		/// <summary>
 		/// Calls the specified function.

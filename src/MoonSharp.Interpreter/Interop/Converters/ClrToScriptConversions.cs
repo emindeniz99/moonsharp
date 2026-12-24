@@ -137,6 +137,12 @@ namespace MoonSharp.Interpreter.Interop.Converters
 					if (NumericConversions.IsNumericType(t)
 						&& !((t == typeof(long) || t == typeof(ulong)) && script != null && script.Options.ExactInt64Interop))
 						return LuaValue.FromNumber(NumericConversions.TypeToDouble(t, obj));
+
+					if (t == typeof(Table))
+						return LuaValue.FromObject(DataType.Table, obj);
+
+					if (t == typeof(Closure))
+						return LuaValue.FromObject(DataType.Function, obj);
 				}
 			}
 

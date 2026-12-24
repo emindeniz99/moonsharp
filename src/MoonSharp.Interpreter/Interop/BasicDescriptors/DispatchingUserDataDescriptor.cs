@@ -498,15 +498,11 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		/// </summary>
 		private static bool TryCallIndexer(OverloadedMethodMemberDescriptor indexer, Script script, object obj, LuaValue index, LuaValue value, out DynValue result)
 		{
-			// An indexer that runs a script may get here again: that call finds null and makes its own.
-			CallbackArguments.StackArguments args = script.FreeIndexerArguments ?? new CallbackArguments.StackArguments();
-			script.FreeIndexerArguments = null;
-
+			CallbackArguments.StackArguments args = script.TakeMemberArguments();
 			bool called = args.SetIndexer(index, value);
 			result = called ? indexer.PerformOverloadedCall(script, obj, script.MemberContext, args) : null;
 
-			args.Clear();
-			script.FreeIndexerArguments = args;
+			script.GiveBackMemberArguments(args);
 			return called;
 		}
 

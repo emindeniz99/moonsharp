@@ -15,6 +15,7 @@ namespace MoonSharp.SourceGenerator
 		const string MS = "global::MoonSharp.Interpreter.";
 		const string MSI = "global::MoonSharp.Interpreter.Interop.";
 		const string MSB = "global::MoonSharp.Interpreter.Interop.BasicDescriptors.";
+		const string MemberBase = "global::MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.HardwiredMemberDescriptor";
 		const string Registry = "global::MoonSharp.Generated.GeneratedUserData.";
 		const string Flags = "global::System.Reflection.BindingFlags.Public | global::System.Reflection.BindingFlags.NonPublic | global::System.Reflection.BindingFlags.Instance | global::System.Reflection.BindingFlags.Static | global::System.Reflection.BindingFlags.DeclaredOnly";
 		const string Mode = MS + "InteropAccessMode.Default";
@@ -147,7 +148,7 @@ namespace MoonSharp.SourceGenerator
 
 			string access = MSB + "MemberDescriptorAccess." + (v.CanRead && v.CanWrite ? "CanRead | " + MSB + "MemberDescriptorAccess.CanWrite" : v.CanRead ? "CanRead" : "CanWrite");
 			string setFallback = v.SetFallback != null ? ReflectionValue(plan, v, property) : "null";
-			return "new V(" + v.Id + ", " + Names.Literal(v.Name) + ", " + Bool(v.IsStatic) + ", " + access + ", " + setFallback + ")";
+			return "new V(" + v.Id + ", " + TypeOf(v.ValueType) + ", " + Names.Literal(v.Name) + ", " + Bool(v.IsStatic) + ", " + access + ", " + setFallback + ")";
 		}
 
 		static string ReflectionValue(TypePlan plan, ValuePlan v, bool property)
@@ -174,9 +175,13 @@ namespace MoonSharp.SourceGenerator
 
 		static string ParameterType(IParameterSymbol p)
 		{
-			var named = p.Type as INamedTypeSymbol;
-			string type = named != null && named.ContainingType != null ? TypeOf(named, named.ContainingType) : "typeof(" + Names.Of(p.Type) + ")";
-			return type + (p.RefKind != RefKind.None ? ".MakeByRefType()" : "");
+			return TypeOf(p.Type) + (p.RefKind != RefKind.None ? ".MakeByRefType()" : "");
+		}
+
+		static string TypeOf(ITypeSymbol t)
+		{
+			var named = t as INamedTypeSymbol;
+			return named != null && named.ContainingType != null ? TypeOf(named, named.ContainingType) : "typeof(" + Names.Of(t) + ")";
 		}
 
 		/// <summary>The ParameterDescriptor reflection would build from the ParameterInfo.</summary>
@@ -293,21 +298,17 @@ namespace MoonSharp.SourceGenerator
 			else
 				w.Append(indent).Append(call).Append(";\n");
 
-			string result = m.IsConstructor
-				? MS + "DynValue.FromObject(script, r)"
-				: returnsValue ? helpers.FromClr(s.ReturnType, "r", prefix) : null;
+			ITypeSymbol resultType = m.IsConstructor ? s.ContainingType : returnsValue ? s.ReturnType : null;
 
 			if (byRef.Count == 0)
 			{
 				// A plain result goes through the context, without a DynValue where it can.
-				if (returnsValue)
-					result = helpers.FromClrResult(s.ReturnType, "r", prefix);
-
+				string result = resultType != null ? helpers.FromClrResult(resultType, "r", prefix) : null;
 				w.Append(indent).Append("return ").Append(result ?? MS + "DynValue.Void").Append(";\n");
 				return;
 			}
 
-			var parts = new List<string> { result ?? MS + "DynValue.Nil" };
+			var parts = new List<string> { resultType != null ? helpers.FromClr(resultType, "r", prefix) : MS + "DynValue.Nil" };
 			foreach (int i in byRef)
 				parts.Add(helpers.FromClr(s.Parameters[i].Type, "a" + i, prefix));
 
@@ -417,29 +418,20 @@ namespace MoonSharp.SourceGenerator
 		static void EmitValueClass(StringBuilder w, TypePlan plan, Helpers helpers)
 		{
 			w.Append(@"
-			sealed class V : " + MSB + @"IMemberDescriptor
+			sealed class V : " + MemberBase + @"
 			{
 				readonly int m_Id;
-				readonly " + MSB + @"MemberDescriptorAccess m_Access;
 				readonly " + MSB + @"IMemberDescriptor m_SetFallback;
 
-				public V(int id, string name, bool isStatic, " + MSB + "MemberDescriptorAccess access, " + MSB + @"IMemberDescriptor setFallback)
+				public V(int id, global::System.Type type, string name, bool isStatic, " + MSB + "MemberDescriptorAccess access, " + MSB + @"IMemberDescriptor setFallback)
+					: base(type, name, isStatic, access)
 				{
 					m_Id = id;
-					Name = name;
-					IsStatic = isStatic;
-					m_Access = access;
 					m_SetFallback = setFallback;
 				}
 
-				public bool IsStatic { get; private set; }
-				public string Name { get; private set; }
-				public " + MSB + @"MemberDescriptorAccess MemberAccess { get { return m_Access; } }
-
-				public " + MS + "DynValue GetValue(" + MS + @"Script script, object obj)
+				protected override " + MS + "DynValue GetValueImpl(" + MS + "Script script, object obj, " + MS + @"ScriptExecutionContext context)
 				{
-					" + MSB + "MemberDescriptor.CheckAccess(this, " + MSB + @"MemberDescriptorAccess.CanRead, obj);
-
 					switch (m_Id)
 					{
 ");
@@ -451,9 +443,9 @@ namespace MoonSharp.SourceGenerator
 				w.Append("\t\t\t\t\t\tcase ").Append(v.Id).Append(":\n");
 
 				if (v.GetReceiver == Receiver.StructAccess)
-					w.Append("\t\t\t\t\t\t\treturn ((IStructMembers)obj).Get(").Append(v.StructGetId).Append(", script);\n");
+					w.Append("\t\t\t\t\t\t\treturn ((IStructMembers)obj).Get(").Append(v.StructGetId).Append(", script, context);\n");
 				else
-					w.Append("\t\t\t\t\t\t\treturn ").Append(helpers.FromClr(v.ValueType, ValueTarget(v, v.GetReceiver, plan), "")).Append(";\n");
+					w.Append("\t\t\t\t\t\t\treturn ").Append(helpers.FromClrResult(v.ValueType, ValueTarget(v, v.GetReceiver, plan), "")).Append(";\n");
 			}
 
 			w.Append(@"					}
@@ -461,13 +453,11 @@ namespace MoonSharp.SourceGenerator
 					throw new global::System.InvalidOperationException(""no generated member "" + m_Id);
 				}
 
-				public void SetValue(" + MS + "Script script, object obj, " + MS + @"DynValue value)
+				protected override void SetValueImpl(" + MS + "Script script, object obj, " + MS + @"CallbackArguments args)
 				{
-					" + MSB + "MemberDescriptor.CheckAccess(this, " + MSB + @"MemberDescriptorAccess.CanWrite, obj);
-
 					if (m_SetFallback != null)
 					{
-						m_SetFallback.SetValue(script, obj, value);
+						m_SetFallback.SetValue(script, obj, args.RawGet(0, false) ?? " + MS + @"DynValue.Void);
 						return;
 					}
 
@@ -482,9 +472,9 @@ namespace MoonSharp.SourceGenerator
 				w.Append("\t\t\t\t\t\tcase ").Append(v.Id).Append(":\n");
 
 				if (v.SetReceiver == Receiver.StructAccess)
-					w.Append("\t\t\t\t\t\t\t((IStructMembers)obj).Set(").Append(v.StructSetId).Append(", script, value);\n");
+					w.Append("\t\t\t\t\t\t\t((IStructMembers)obj).Set(").Append(v.StructSetId).Append(", script, args);\n");
 				else
-					w.Append("\t\t\t\t\t\t\t").Append(ValueTarget(v, v.SetReceiver, plan)).Append(" = ").Append(helpers.ToClr(v.ValueType, "value", "")).Append(";\n");
+					w.Append("\t\t\t\t\t\t\t").Append(ValueTarget(v, v.SetReceiver, plan)).Append(" = ").Append(helpers.ToClrArgument(v.ValueType, "0", "")).Append(";\n");
 
 				w.Append("\t\t\t\t\t\t\treturn;\n");
 			}
@@ -568,28 +558,28 @@ namespace MoonSharp.SourceGenerator
 			w.Append(indent).Append("}\n\n");
 
 			// Reads
-			w.Append(indent).Append(sig).Append("Get(int id, ").Append(MS).Append("Script script)\n");
+			w.Append(indent).Append(sig).Append("Get(int id, ").Append(MS).Append("Script script, ").Append(MS).Append("ScriptExecutionContext context)\n");
 			w.Append(indent).Append("{\n").Append(indent).Append("\tswitch (id)\n").Append(indent).Append("\t{\n");
 			foreach (ValuePlan v in plan.Properties.Concat(plan.Fields))
 			{
 				if (v.Fallback != null || v.StructGetId < 0)
 					continue;
 				w.Append(indent).Append("\t\tcase ").Append(v.StructGetId).Append(": return ")
-					.Append(helpers.FromClr(v.ValueType, "this." + Names.Escape(v.Symbol.Name), Registry)).Append(";\n");
+					.Append(helpers.FromClrResult(v.ValueType, "this." + Names.Escape(v.Symbol.Name), Registry)).Append(";\n");
 			}
 			w.Append(indent).Append("\t}\n");
 			w.Append(indent).Append("\tthrow new global::System.InvalidOperationException(\"no generated member \" + id);\n");
 			w.Append(indent).Append("}\n\n");
 
 			// Writes
-			w.Append(indent).Append(ObsoleteContext).Append(" void ").Append(Registry).Append("IStructMembers.Set(int id, ").Append(MS).Append("Script script, ").Append(MS).Append("DynValue value)\n");
+			w.Append(indent).Append(ObsoleteContext).Append(" void ").Append(Registry).Append("IStructMembers.Set(int id, ").Append(MS).Append("Script script, ").Append(MS).Append("CallbackArguments args)\n");
 			w.Append(indent).Append("{\n").Append(indent).Append("\tswitch (id)\n").Append(indent).Append("\t{\n");
 			foreach (ValuePlan v in plan.Properties.Concat(plan.Fields))
 			{
 				if (v.Fallback != null || v.StructSetId < 0)
 					continue;
 				w.Append(indent).Append("\t\tcase ").Append(v.StructSetId).Append(": this.").Append(Names.Escape(v.Symbol.Name)).Append(" = ")
-					.Append(helpers.ToClr(v.ValueType, "value", Registry)).Append("; return;\n");
+					.Append(helpers.ToClrArgument(v.ValueType, "0", Registry)).Append("; return;\n");
 			}
 			w.Append(indent).Append("\t}\n");
 			w.Append(indent).Append("\tthrow new global::System.InvalidOperationException(\"no generated member \" + id);\n");
@@ -676,8 +666,8 @@ namespace MoonSharp.SourceGenerator
 		internal interface IStructMembers
 		{
 			" + MS + "DynValue Call(int id, " + MS + "Script script, " + MS + "ScriptExecutionContext context, " + MS + @"CallbackArguments args);
-			" + MS + "DynValue Get(int id, " + MS + @"Script script);
-			void Set(int id, " + MS + "Script script, " + MS + @"DynValue value);
+			" + MS + "DynValue Get(int id, " + MS + "Script script, " + MS + @"ScriptExecutionContext context);
+			void Set(int id, " + MS + "Script script, " + MS + @"CallbackArguments args);
 		}
 ");
 			}

@@ -87,8 +87,8 @@ namespace MoonSharp.Interpreter
 			}
 
 			/// <summary>
-			/// The arguments of a userdata indexer, on a stack of their own: the script keeps one for its next
-			/// indexer call (<see cref="Script.FreeIndexerArguments"/>).
+			/// The arguments of a userdata member, on a stack of their own: the script keeps one for the next
+			/// member (<see cref="Script.TakeMemberArguments"/>).
 			/// </summary>
 			internal StackArguments()
 				: this(new ValueStack(2, 2), 0, 0, false)
@@ -125,7 +125,18 @@ namespace MoonSharp.Interpreter
 			}
 
 			/// <summary>
-			/// Lets go of the values of <see cref="SetIndexer"/>.
+			/// Sets the argument 0 of a member that takes a value. The nil after it keeps a value that is void or a
+			/// tuple from counting as no argument or several.
+			/// </summary>
+			internal void SetValue(LuaValue value)
+			{
+				m_Stack.Items[0] = value;
+				m_Stack.Items[1] = LuaValue.Nil;
+				Reuse(m_Stack, 0, 2, false);
+			}
+
+			/// <summary>
+			/// Lets go of the values of <see cref="SetIndexer"/> and <see cref="SetValue"/>.
 			/// </summary>
 			internal void Clear()
 			{

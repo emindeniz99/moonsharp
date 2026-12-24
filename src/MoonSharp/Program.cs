@@ -78,7 +78,7 @@ namespace MoonSharp
 			if (CheckArgs(args, new ShellContext(script)))
 				return;
 
-			Banner();
+			Banner(script);
 
 			ReplInterpreter interpreter = new ReplInterpreter(script)
 			{
@@ -109,7 +109,8 @@ namespace MoonSharp
 
 		private static bool InterpreterLoop(ReplInterpreter interpreter, ShellContext shellContext)
 		{
-			Console.Write(interpreter.ClassicPrompt + " ");
+			// lua 5.5> or lua 5.5>>, since the two versions print and accept different things.
+			Console.Write("lua " + VersionOf(shellContext.Script) + interpreter.ClassicPrompt + " ");
 
 			string s = Console.ReadLine();
 
@@ -129,7 +130,7 @@ namespace MoonSharp
 				DynValue result = interpreter.Evaluate(s);
 
 				if (result != null && result.Type != DataType.Void)
-					Console.WriteLine("{0}", result);
+					Print(shellContext.Script, result);
 			}
 			catch (InterpreterException ex)
 			{
@@ -143,10 +144,27 @@ namespace MoonSharp
 			return true;
 		}
 
-		private static void Banner()
+		// With the script's print, as the lua command does: 5.0 and not 5 in Lua 5.5, and __tostring is called.
+		private static void Print(Script script, DynValue result)
+		{
+			DynValue print = script.Globals.Get("print");
+
+			if (print.IsNil())
+				Console.WriteLine(result.ToPrintString(script));
+			else
+				script.Call(print, result.Type == DataType.Tuple ? result.Tuple : new[] { result });
+		}
+
+		private static string VersionOf(Script script)
+		{
+			return script.Options.LanguageVersion == LuaVersion.Lua55 ? "5.5" : "5.2";
+		}
+
+		private static void Banner(Script script)
 		{
 			Console.WriteLine(Script.GetBanner("Console"));
 			Console.WriteLine();
+			Console.WriteLine("This is Lua " + VersionOf(script) + "; start with --lua " + (VersionOf(script) == "5.5" ? "5.2" : "5.5") + " for the other version.");
 			Console.WriteLine("Type Lua code to execute it or type !help to see help on commands.\n");
 			Console.WriteLine("Welcome.\n");
 		}

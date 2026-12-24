@@ -170,7 +170,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 			{
 				try
 				{
-					return debugger.Evaluate(match.Groups[1].Value, -1).ToPrintString();
+					return debugger.Evaluate(match.Groups[1].Value, -1).ToPrintString(debugger.Script);
 				}
 				catch (Exception ex)
 				{

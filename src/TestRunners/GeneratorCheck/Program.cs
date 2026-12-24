@@ -45,9 +45,31 @@ namespace MoonSharp.GeneratorCheck
 			int failures = Run("previous binding", Compile("Previous", new[] { api }.Concat(previous).ToArray(), Library()));
 			failures += Run("new binding", Generate(Compile("New", api, Library()), out _));
 			failures += CheckOldLibrary(api);
+			failures += CheckOneAtATime();
 
 			Console.WriteLine(s_Calls.Length / 2 + " calls through the previous and the new binding, and the new generator with an old library: " + failures + " wrong");
 			return failures == 0 ? 0 : 1;
+		}
+
+		// "One at a time" of docs/source-generator.md: the same start-up code with a type that takes a delegate and without one.
+		static int CheckOneAtATime()
+		{
+			const string start = @"using MoonSharp.Interpreter; using MoonSharp.Generated;
+public static class Start { public static void Up() { UserData.RegisterType(GeneratedUserData.CreateDescriptor(typeof(One))); GeneratedUserData.RegisterDelegateTypes(); } }
+[MoonSharpUserData] public class One { ";
+			int failures = 0;
+
+			foreach (var (member, factories) in new[] { ("public int Hp;", 0), ("public void Each(System.Action<int> f) { f(1); }", 1) })
+			{
+				Compilation with = Generate(Compile("One", start + member + " }", Library()), out _);
+				var errors = with.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+				int written = with.SyntaxTrees.Skip(1).Sum(t => t.ToString().Split("UserData.RegisterDelegateType<").Length - 1);
+
+				if (errors.Length > 0 || written != factories)
+					failures += Wrong("one at a time, " + member + ": " + written + " delegate types; " + string.Join("\n", errors.Take(3)));
+			}
+
+			return failures;
 		}
 
 		static int Run(string name, Compilation compilation)

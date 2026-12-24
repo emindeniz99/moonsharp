@@ -4462,8 +4462,7 @@ In a Lua 5.5 script:
 
 - **Overloads.** An integer takes the smallest integral type that holds it, and `double`, `decimal`, `float` and `object`, in this order, only
   where there is none. `F(int)` beside `F(double)` with 9007199254740993 takes `double` and rounds it, as C# does with a `long`; no
-  integer reaches an `object` or `decimal` overload that has a `double` beside it. An overload that takes all arguments comes before one that
-  would drop some. A float takes `double`. When no numeric overload fits (`F(byte)` beside `F(string)` for 300), the
+  integer reaches an `object` or `decimal` overload that has a `double` beside it. A float takes `double`. When no numeric overload fits (`F(byte)` beside `F(string)` for 300), the
   script gets the error about the number, not the overload for its text.
 - **`ulong`** above `long.MaxValue` has no exact number in Lua: it is rounded to a float, as before.
 - **`ExactInt64Interop`** is always false, and `CoreModules.Int64` registers nothing: the language has these integers itself. `json.parse(text,
@@ -4474,13 +4473,22 @@ In a Lua 5.5 script:
   DynValue.NewNumber(count);` prints `5`. `NewNumber(5.0)` makes a float and prints `5.0`. A Lua 5.2 script turns the integer into the
   number it always had where it gets it, so one callback serves both versions.
 - **A table without a script** (`new Table(null)`, a prime table, JSON parsed without a script) keeps integers. When a Lua 5.2 script gets such a table,
-  its integers become floats, with those of the tables in it. Fill a table that you share before you give it away: what C# or a Lua 5.5 script puts
-  into it afterwards is not converted.
-- **`value.ToObject<int>()`** on a value that C# holds knows no script: 2.5 is an error when `Script.DefaultOptions.LanguageVersion` is Lua 5.5, and
-  rounded to 2 as before when it is Lua 5.2. Nothing else follows the default options.
+  its integers become floats, with those of the tables in it. From then on it is a table of Lua 5.2: what C# puts
+  into it becomes a float at once, and so does what a Lua 5.5 script writes. C# and the Lua 5.5 script read floats back, so an
+  integer beyond 2^53 is rounded.
+- **`value.ToObject<int>()` and `value.ToObject<string>()`** on a value that C# holds know no script and follow
+  `Script.DefaultOptions.LanguageVersion`: 2.5 is an error for `int` and `1.0` is the text `1.0` when that is Lua 5.5; 2.5 is rounded to 2 and `1.0` is
+  `1` when it is Lua 5.2. **A host whose scripts run Lua 5.2 therefore sets the default options once, not only the argument of the constructor.**
 - **`Table.Serialize` and `SerializeValue`** write a float with the value of an integer as `1.0`, where they wrote `1`. Lua 5.2 reads the same number.
 
 **New for callbacks:** `context.Return(long)`, and `args.TryGetInteger(i, out n)`, which reads an integer without a `DynValue`.
+
+**Dynamic expressions** (`dynamic.eval`, `Script.CreateDynamicExpression`, the watches and conditions of the debuggers) compute
+as a script of that version does. In a Lua 5.5 script `//` and the bitwise operators failed there, `math.maxinteger + 1` was a
+float and `7 % 0` gave `nan`. `DynValue.ToPrintString(script)` writes each value of a tuple that way too, and
+`ToDebugPrintString(script)` is new.
+
+**A `__close` handler** is called from the line that ends the scope: `error("late", 2)` in it names that line, as in Lua.
 
 **Affected:** hosts that turn Lua 5.5 on. Bindings that an older source generator wrote still pass doubles: compile them again. Hosts of Lua 5.2 scripts: `JsonTableConverter.ObjectToJson` writes a
 `long` above 2^53 with all its digits, where it rounded, and a table with two keys that a custom converter makes the same is a
@@ -4577,3 +4585,37 @@ its arguments when the first one starts with `#`. `io.type()` without an argumen
 it is, so `pcall(assert, false, t)` gives `t`.
 
 **Affected:** scripts that pass a table or a boolean as the message of `assert`: the assertion still fails, with another text.
+
+## The shell prints values as `print` does and names its version
+
+**Before:** the shell of `moonsharp` had the prompt `>` and wrote the values of `="a", 10 / 2` as `"a", 5`, in both versions of Lua.
+
+**After:** the prompt is `lua 5.5>` or `lua 5.2>`, and the values go through the script's `print`: `a` and `5.0` with a tab between
+them, with `__tostring`. In Lua 5.5 an expression needs no `=` before it, as in the `lua` command since 5.3; `ReplInterpreter` does
+that for every host that sets `HandleClassicExprsSyntax`, and so `debug.debug()`.
+
+**Affected:** programs that read the output of the shell, and hosts with a console built on `ReplInterpreter` whose scripts run
+Lua 5.5.
+
+## An overload that drops arguments comes last
+
+**Before:** the overload whose types fitted best was called, even when it had fewer parameters than the script gave arguments, and the
+rest was lost without a word. `F(string)` beside `F(params object[])` with `("a", "b")` ran `F(string)`; `F(double)` beside
+`F(double, params int[])` with `(1.0, 2, 3)` lost the 2 and the 3.
+
+**After:** an overload that takes all the arguments is called when there is one, in both versions of Lua. `nil` counts as an argument.
+Where every overload is too short, the choice is as before.
+
+**Affected:** calls with more arguments than one overload takes, to a method that has an overload with `params`, or with
+`CallbackArguments`, that takes them all.
+
+## `DecoratedMessage` is never null, and a foreign function is named
+
+**Before:** `InterpreterException.DecoratedMessage` was `null` for an error with no place in a script, such as `script.Call(f)` with a
+function of another `Script`. A host that logs that property logged nothing, and the copy that `Rethrow` makes had no text. The
+message for such a function was "Attempt to perform operations with resources owned by different scripts."
+
+**After:** `DecoratedMessage` is `Message` where there is no place to name. The message is "attempt to use a function owned by another
+script"; tables and other values of another script keep the old one.
+
+**Affected:** hosts that test `DecoratedMessage` for `null`; `ex.DecoratedMessage ?? ex.Message` works as before.

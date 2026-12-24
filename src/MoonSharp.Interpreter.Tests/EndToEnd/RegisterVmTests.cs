@@ -498,6 +498,93 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void RegisterVm_ClosesOnTheLineOfTheStackCode()
+		{
+			// A __close and its errors see where the block, the iteration, the function or the jump ended.
+			string[] results = new string[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				var text = new System.Text.StringBuilder();
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				s.Options.RegisterVm = k == 1;
+				s.Options.DebugPrint = line => text.AppendLine(line);
+				s.DoString(@"
+					local function C(n) return setmetatable({}, { __close = function(_, e)
+					  print('close ' .. n, e, debug.traceback('', 1), debug.getinfo(2, 'l').currentline)
+					  print(pcall(error, 'x', 2)) end }) end
+					local function bad() return setmetatable({}, { __close = function() error('b', 2) end }) end
+					local function T(f, ...) print(pcall(f, ...)) print(xpcall(f, debug.traceback, ...)) end
+					T(function()
+					  local a <close> = C(1)
+					  local x = 1
+
+					end)
+					T(function()
+					  do
+					    local a <close> = C(2)
+					    local b <close> = C(3)
+					  end
+					  for i = 1, 2 do
+					    local a <close> = C(4)
+					    if i == 2 then
+					      break
+					    end
+					  end
+					  while true do
+					    local a <close> = C(5)
+					    goto done
+					  end
+					  ::done::
+					  return 1,
+					    2
+					end)
+					T(function() local a <close> = C(6)
+					  return
+					    #'abc'
+					end)
+					T(function() local a <close> = bad()
+					  local y = 2
+					end)
+					T(function() local a <close> = bad()
+					  return 1,
+					   3
+					end)
+					T(function()
+					  for k, v in next, { 1 }, nil, C(7) do
+					    if k then break end
+					  end
+					  for k, v in next, { 1 }, nil, C(8) do
+					    local z = 1
+					  end
+					  for k, v in next, { 1 }, nil, bad() do
+					    local z = 1
+					  end
+					end)
+					T(function()
+					  repeat
+					    local a <close> = bad()
+					    local q = 1
+					  until q
+					end)
+					T(function() local a <close> = C(9)
+					  local b <close> = bad()
+					  error('main')
+					end)
+					T(function() local a <close> = C(10) return 1 end)
+					T(function() for i = 1, 2 do local a <close> = bad()
+					  if i then goto continue end
+					  print(i)
+					  ::continue:: end
+					end)");
+				results[k] = text.ToString();
+			}
+
+			Assert.AreEqual(results[0], results[1]);
+			StringAssert.Contains("close 4", results[0]);
+		}
+
+		[Test]
 		public void RegisterVm_CompilesLua55()
 		{
 			// Integers, the operators, both kinds of loops, <close>, goto out of a block that closes, and global.

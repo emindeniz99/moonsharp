@@ -66,6 +66,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		public override DynValue Eval(ScriptExecutionContext context)
 		{
 			DynValue v = m_Exp.Eval(context).ToScalar();
+			Execution.VM.LuaValue n;
 
 			switch (m_OpText)
 			{
@@ -75,12 +76,26 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					return DynValue.Whole((long)v.GetLength().Number, context != null ? context.GetScript() : null);
 				case "-":
 					{
+						if (context.GetScript().Lua55 && BinaryOperatorExpression.TryGetNumber55(v, true, out n) && n.Type == Execution.VM.LuaValue.IntegerType)
+							return DynValue.NewInteger(unchecked(-n.Integer));
+
 						double? d = v.CastToNumber();
 
 						if (d.HasValue)
 							return DynValue.NewNumber(-d.Value);
 
 						throw new DynamicExpressionException("Attempt to perform arithmetic on non-numbers.");
+					}
+				case "~":
+					{
+						long i;
+
+						if (!BinaryOperatorExpression.TryGetNumber55(v, false, out n))
+							throw new DynamicExpressionException("Attempt to perform arithmetic on non-numbers.");
+						if (!Execution.VM.Processor.ToInteger(ref n, out i))
+							throw new DynamicExpressionException("number has no integer representation");
+
+						return DynValue.NewInteger(~i);
 					}
 				default:
 					throw new DynamicExpressionException("Unexpected unary operator '{0}'", m_OpText);

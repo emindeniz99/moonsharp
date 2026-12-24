@@ -154,6 +154,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			bc.Emit_CloseBlock(m_StackFrame);
 			bc.Emit_ForLoop(m_VarName, m_StackFrame, start, OpCode.ForLoop55);
+			EndAddress = bc.GetJumpPointForLastInstruction();
 
 			bc.LoopTracker.Loops.Pop();
 

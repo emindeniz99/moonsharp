@@ -205,7 +205,8 @@ namespace MoonSharp.Interpreter
 			[MethodImpl(MethodImplOptions.AggressiveInlining)]
 			get
 			{
-				return ((1 << m_TypeCode) & (1 << (int)Execution.VM.LuaValue.IntegerType | 1 << (int)DataType.Tuple | 1 << (int)DataType.Table)) != 0
+				// The first comparison is all that nil, a boolean, a float, a string and a function pay.
+				return m_TypeCode >= (byte)DataType.Table && ((1 << m_TypeCode) & (1 << (int)Execution.VM.LuaValue.IntegerType | 1 << (int)DataType.Tuple | 1 << (int)DataType.Table)) != 0
 					&& (m_TypeCode != (byte)DataType.Table || ((Table)m_Object).OwnerScript == null);
 			}
 		}
@@ -739,10 +740,19 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public string ToPrintString(Script script)
 		{
-			if (m_TypeCode == (byte)DataType.Tuple && Script.RefusesFractions(script))
+			if (m_TypeCode == (byte)DataType.Tuple)
 				return string.Join("\t", Tuple.Select(t => t.ToPrintString(script)).ToArray());
 
 			return IsLua55Float(script) ? NumberFormatting.ToLua55String(m_Number) : ToPrintStringPlain();
+		}
+
+		/// <summary>
+		/// <see cref="ToDebugPrintString()"/> with the numbers as a script of <paramref name="script"/>'s version of Lua
+		/// writes them.
+		/// </summary>
+		public string ToDebugPrintString(Script script)
+		{
+			return IsLua55Float(script) || m_TypeCode == (byte)DataType.Tuple ? ToPrintString(script) : ToDebugPrintString();
 		}
 
 		/// <summary>

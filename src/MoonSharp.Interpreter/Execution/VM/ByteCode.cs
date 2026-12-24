@@ -659,7 +659,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public void Emit_CloseBlock(RuntimeScopeBlock runtimeScopeBlock)
 		{
 			if (runtimeScopeBlock.HasToBeClosed)
-				Emit_Close(2 * runtimeScopeBlock.From + 1);
+				runtimeScopeBlock.CloseAddress = Emit_Close(2 * runtimeScopeBlock.From + 1);
 		}
 
 		public int Emit_Close(int fromKey)

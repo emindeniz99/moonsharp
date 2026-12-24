@@ -44,9 +44,14 @@ Release DLL grows in 512-byte steps: 0 bytes at `fab3ca7` (404,480 both),
 
    ```csharp
    MoonSharp.Generated.GeneratedUserData.RegisterAll();
-   // or one at a time:
+   // or one at a time, and once the delegates that their members take:
    UserData.RegisterType(MoonSharp.Generated.GeneratedUserData.CreateDescriptor(typeof(Player)));
+   MoonSharp.Generated.GeneratedUserData.RegisterDelegateTypes();
    ```
+
+   `RegisterAll` calls `RegisterDelegateTypes` itself. Without that call a script on NativeAOT or IL2CPP cannot pass
+   a function to a method that takes an `Action<int>` ([below](#lua-functions-as-delegates)). It is there, and
+   empty, when no type takes a delegate.
 
    Without a marked type in the assembly the class does not exist ("the name 'Generated' does not exist in the
    namespace 'MoonSharp'"). `GeneratedUserData` is internal to each assembly, so call it from code in
@@ -98,16 +103,18 @@ and converts the result:
 case 4: // int Add(int a, int b)
 {
     int i0 = j++;
-    int a0 = ToInt32(args, i0);
+    int a0 = ToInt32(args, i0, "a");
     int i1 = j++;
-    int a1 = ToInt32(args, i1);
+    int a1 = ToInt32(args, i1, "b");
     var r = ((Calc)obj).Add(a0, a1);
     return ReturnInt32(context, script, r);
 }
 ```
 
 `ToInt32` reads a Lua number in place on the value stack
-(`CallbackArguments.TypeAt` and `NumberAt`) when no custom converter is
+(`CallbackArguments.TypeAt` and `NumberAt`; `TryGetIntegral` for the integers of
+Lua 5.5, whose errors name the parameter: "bad argument #1 'a' (number has no
+integer representation)") when no custom converter is
 registered for it, and otherwise calls `DynValue.ToObject(typeof(int))` on
 `args.RawGet(i, false) ?? DynValue.Void`, the conversion reflection uses.
 Strings, booleans, tables, Lua functions, userdata, enums, `object` parameters
@@ -134,7 +141,7 @@ would copy MoonSharp's weights into the generator and go wrong as soon as a
 host registers a custom converter, which changes the weights at run time.
 Instead the overload set (generated or reflected) keeps a table from
 argument signature to overload: the kinds of the arguments (nil, boolean,
-whole or fractional number, string, Lua or C# function), filled from the
+whole or fractional number, the integral types that hold an integer, string, Lua or C# function), filled from the
 weights on the first call with each signature. While a script-to-CLR
 converter is registered, or an extension method of the same name applies,
 and for table and userdata arguments, it resolves as before (scoring, with a

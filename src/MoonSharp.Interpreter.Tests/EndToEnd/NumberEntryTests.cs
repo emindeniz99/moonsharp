@@ -305,6 +305,98 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(wrong.Count == 0, string.Join("; ", wrong.ToArray()));
 		}
 
+		// From the first Lua 5.2 script on it is a table of Lua 5.2: what C# writes becomes a float at once, and no later call
+		// walks the table again.
+		[Test]
+		public void NumberEntry_ATableThatALua52ScriptHasHoldsFloats()
+		{
+			foreach (bool filled in new[] { true, false })
+			{
+				Table t = filled ? SharedTable(DynValue.NewNumber(5), DynValue.NewNumber(9007199254740993)) : new Table(null);
+
+				if (filled)
+					t = t.Get("inner").Table;
+
+				Assert.IsFalse(t.ReadOnly);
+				var s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+				s.Globals["t"] = t;
+
+				var inner = new Table(null);
+				inner["a"] = 7;
+				inner["deep"] = new Table(null);
+				inner.Get("deep").Table["a"] = 7;
+				var meta = new Table(null);
+				meta["a"] = 7;
+
+				t["frame"] = 7;
+				t.Set(DynValue.NewNumber(9007199254740993), DynValue.True);
+				t.Append(DynValue.NewNumber(7));
+				t["new"] = inner;
+				t.MetaTable = meta;
+				inner["later"] = 7;
+
+				foreach (DynValue v in new[] { t.Get("frame"), t.Get(t.Length), inner.Get("a"), inner.Get("later"), inner.Get("deep").Table.Get("a"), meta.Get("a") })
+					Assert.IsTrue(v.Number == 7 && !v.IsInteger, filled.ToString());
+
+				Assert.IsTrue(t.Pairs.All(p => !p.Key.IsInteger && !p.Value.IsInteger));
+				Assert.AreEqual("7 7 7 true", s.DoString("return t.frame .. ' ' .. t.new.later .. ' ' .. t.new.deep.a .. ' ' .. tostring(t[9007199254740992])").String);
+			}
+		}
+
+		// A Lua 5.5 script that gets such a table too writes floats into it: the Lua 5.2 script reads it without looking again.
+		[Test]
+		public void NumberEntry_ALua55ScriptWritesFloatsIntoATableOfALua52Script()
+		{
+			const string Big = "9007199254740993";
+
+			// Each stores big as t.n, t[1] or t[big], where a value was before (1.5) and where none was, with and without a metatable.
+			string[] stores =
+			{
+				"t.n = big", "t['n'] = big", "local k = 'n' t[k] = big", "t[1] = big", "local i = 1 t[i] = big", "local n = big t.n = n assert(math.type(n) == 'integer')",
+				"local n, i = big, 1 t[i] = n assert(math.type(n) == 'integer')", "rawset(t, 'n', big)", "rawset(t, 1, big)", "table.insert(t, 1, big)", "table.move({ big }, 1, 1, 1, t)",
+				"t.n, t[1] = big, big", "for i = big, big do t.n = i end", "t[big] = true", "local k = big t[k] = true assert(t[k] and t[big] and rawget(t, big))",
+				"rawset(t, big, true)", "for i = 1, 3 do t.n = big t[1] = big end", "t[1] = big table.sort(t)", "local u = { n = big } for k, v in pairs(u) do t[k] = v end",
+			};
+			var wrong = new List<string>();
+
+			foreach (string store in stores)
+				foreach (bool filled in new[] { true, false })
+					foreach (bool meta in new[] { true, false })
+						foreach (bool call in new[] { true, false })
+						{
+							var lua52 = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+							var lua55 = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+							var t = new Table(null);
+
+							if (filled)
+							{
+								t["n"] = 1.5;
+								t[1] = 1.5;
+							}
+							if (meta)
+								t.MetaTable = new Table(null);
+
+							lua52.Globals["t"] = t;
+
+							if (call)
+								lua55.Call(lua55.LoadString("local t = ... local big = " + Big + " " + store), DynValue.NewTable(t));
+							else
+							{
+								lua55.Globals["t"] = t;
+								lua55.DoString("local big = " + Big + " " + store);
+							}
+
+							t["host"] = long.Parse(Big, CultureInfo.InvariantCulture);
+							string seen = lua52.DoString("local s = {} for k, v in pairs(t) do if v ~= true and v ~= 1.5 then s[#s + 1] = tostring(v == v + 1 and v == rawget(t, k)) end "
+								+ "if v == true then s[#s + 1] = tostring(k == k + 1 and t[k]) end end return table.concat(s, ' ')").String;
+
+							if (seen.Replace("true", "").Trim().Length > 0 || !seen.Contains("true true") || t.Pairs.Any(p => p.Key.IsInteger || p.Value.IsInteger))
+								wrong.Add(store + (filled ? " filled" : "") + (meta ? " meta" : "") + (call ? " call" : "") + ": " + seen);
+						}
+
+			Assert.IsTrue(wrong.Count == 0, wrong.Count + " wrong: " + string.Join("; ", wrong.Take(8).ToArray()));
+		}
+
 		// Filled or made by a Lua 5.5 script, and given to one of Lua 5.2 after it.
 		[Test]
 		public void NumberEntry_ATableThatALua55ScriptFilled()

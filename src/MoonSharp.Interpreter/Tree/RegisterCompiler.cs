@@ -504,7 +504,12 @@ namespace MoonSharp.Interpreter.Tree
 			else if (s is FunctionDefinitionStatement)
 				Function((FunctionDefinitionStatement)s);
 			else if (s is BreakStatement)
+			{
+				if (m_LoopScope.HasToBeClosed)
+					CloseFrom(2 * m_LoopScope.From + 1);
+
 				Jump(ref m_Breaks, ROp.Jmp, 0, 0);
+			}
 			else if (s is ContinueStatement)
 				Jump(ref m_Continues, ROp.Jmp, 0, 0);
 			else if (s is GotoStatement)
@@ -858,7 +863,7 @@ namespace MoonSharp.Interpreter.Tree
 		void CloseBlock(RuntimeScopeBlock scope)
 		{
 			if (scope != null && scope.HasToBeClosed)
-				CloseFrom(2 * scope.From + 1);
+				Emit(scope.CloseAddress, ROp.CloseFrom, 2 * scope.From + 1, 0, 0);
 		}
 
 		void CloseFrom(int key)
@@ -890,11 +895,15 @@ namespace MoonSharp.Interpreter.Tree
 		struct LoopJumps
 		{
 			public int Breaks, Continues;
+			public RuntimeScopeBlock Scope;
 		}
 
-		LoopJumps EnterLoop()
+		RuntimeScopeBlock m_LoopScope; // of the innermost loop
+
+		LoopJumps EnterLoop(RuntimeScopeBlock scope)
 		{
-			LoopJumps save = new LoopJumps() { Breaks = m_Breaks, Continues = m_Continues };
+			LoopJumps save = new LoopJumps() { Breaks = m_Breaks, Continues = m_Continues, Scope = m_LoopScope };
+			m_LoopScope = scope;
 			m_Breaks = m_Continues = -1;
 			return save;
 		}
@@ -913,9 +922,12 @@ namespace MoonSharp.Interpreter.Tree
 			if (m_Breaks >= 0)
 			{
 				Patch(m_Breaks, Here);
-				Close(scope);
+
+				if (Captures(scope, scope.From))
+					Emit(ROp.Close, scope.From, 0, 0);
 			}
 
+			m_LoopScope = save.Scope;
 			m_Breaks = save.Breaks;
 			m_Continues = save.Continues;
 		}
@@ -926,7 +938,7 @@ namespace MoonSharp.Interpreter.Tree
 			int end = -1;
 			Condition(s.m_Condition, false, ref end);
 
-			LoopJumps save = EnterLoop();
+			LoopJumps save = EnterLoop(s.m_StackFrame);
 			Block(s.m_Block);
 
 			EndIteration(s.EndAddress);
@@ -939,7 +951,7 @@ namespace MoonSharp.Interpreter.Tree
 		void Repeat(RepeatStatement s)
 		{
 			int start = Here;
-			LoopJumps save = EnterLoop();
+			LoopJumps save = EnterLoop(s.m_StackFrame);
 
 			// The condition sees the locals of the block.
 			int scopes = m_Scopes.Count;
@@ -996,7 +1008,7 @@ namespace MoonSharp.Interpreter.Tree
 			int end = -1;
 			Jump(ref end, m_Lua55 ? ROp.ForPrepI : ROp.ForPrep, b, s.m_VarName.i_Index);
 			int body = Here;
-			LoopJumps save = EnterLoop();
+			LoopJumps save = EnterLoop(s.m_StackFrame);
 			int scopes = m_Scopes.Count;
 			Declare(s.m_VarName.i_Index);
 			Block(s.m_InnerBlock);
@@ -1057,7 +1069,7 @@ namespace MoonSharp.Interpreter.Tree
 			Jump(ref end, ROp.IterTest, state, first);
 
 			m_Next = state + 3;
-			LoopJumps save = EnterLoop();
+			LoopJumps save = EnterLoop(s.m_StackFrame);
 			int scopes = m_Scopes.Count;
 
 			foreach (SymbolRef name in s.m_Names)

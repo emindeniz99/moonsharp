@@ -41,6 +41,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string EnumInt(Color x) { return Text("Color", x); } public string EnumInt(int x) { return Text("int", x); }
 			public string Two(int x, int y) { return Text("int", x) + Text(" int", y); } public string Two(double x, double y) { return Text("double", x) + Text(" double", y); }
 			public string All2(int x) { return Text("int", x); } public string All2(params object[] x) { return Text("object[]", x.Length); }
+			public string Texts(string x) { return Text("string", x); } public string Texts(params object[] x) { return Text("object[]", x.Length); }
+			public string Rest(double x) { return Text("double", x); } public string Rest(double x, params int[] y) { return Text("double", x) + Text(" int[]", y.Length); }
+			public string Colors(string x) { return Text("string", x); } public string Colors(string x, params Color[] y) { return Text("string", x) + Text(" Color[]", y.Length); }
+			public string Actions(string x) { return Text("string", x); } public string Actions(string x, params Action[] y) { return Text("string", x) + Text(" Action[]", y.Length); }
+			public string Raw(int x) { return Text("int", x); } public string Raw(CallbackArguments x) { return Text("arguments", x.Count); }
+			public string Fewer(int x) { return Text("int", x); } public string Fewer(int x, int y) { return Text("int", x) + Text(" int", y); }
 			public string Nullable(int? x) { return Text("int?", x); } public string Nullable(double? x) { return Text("double?", x); }
 			public string Params(params long[] x) { return Text("long[]", x[0]); } public string Params(params double[] x) { return Text("double[]", x[0]); }
 		}
@@ -90,6 +96,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			new[] { "Two(1, 2.5)", "double 1 double 2.5" },
 			new[] { "All2(1)", "object[] 1", "int 1" },
 			new[] { "All2(1, 2)", "object[] 2" }, // and not F(int), which would lose the 2
+			new[] { "Texts('a')", "object[] 1" }, // both take it: the order decides
+			new[] { "Texts('a', 'b')", "object[] 2" },
+			new[] { "Texts('a', nil)", "object[] 2" },
+			new[] { "Rest(1.0)", "double 1" },
+			new[] { "Rest(1.0, 2, 3)", "double 1 int[] 2" },
+			new[] { "Rest(1.0, 2, 3.0)", "double 1 int[] 2" },
+			new[] { "Rest(1.0, 2.5)", "double 1 int[] 1", "number has no integer representation" },
+			new[] { "Rest(1.0, {})", "double 1" }, // no overload takes the table
+			new[] { "Colors('a', 1, 0)", "string a Color[] 2" },
+			new[] { "Actions('a', print)", "string a" },
+			new[] { "Actions('a', function() end)", "string a Action[] 1" },
+			new[] { "Raw(1, 2)", "arguments 2" },
+			new[] { "Fewer(1, 2, 3)", "int 1 int 2" }, // both drop: as few as possible
 			new[] { "Nullable(1)", "double? 1", "int? 1" },
 			new[] { "Nullable(1.5)", "double? 1.5" },
 			new[] { "Params(1)", "double[] 1", "long[] 1" },
@@ -104,7 +123,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				var wrong = new List<string>();
 
 				// Both versions share the descriptor, and what it remembers of earlier calls: one after the other, twice.
-				var scripts = new[] { new Script(), new Script(CoreModules.Preset_Complete, LuaVersion.Lua55), new Script(), new Script(CoreModules.Preset_Complete, LuaVersion.Lua55) };
+				var scripts = new[] { new Script(CoreModules.Preset_Complete, LuaVersion.Lua52), new Script(CoreModules.Preset_Complete, LuaVersion.Lua55), new Script(CoreModules.Preset_Complete, LuaVersion.Lua52), new Script(CoreModules.Preset_Complete, LuaVersion.Lua55) };
 
 				foreach (Script script in scripts)
 				{

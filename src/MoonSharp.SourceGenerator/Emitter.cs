@@ -635,27 +635,23 @@ namespace MoonSharp.SourceGenerator
 				w.Append("\t\t\t").Append(MS).Append("UserData.RegisterType(typeof(").Append(typeOf).Append("), (").Append(MS).Append("InteropAccessMode)").Append(t.AccessMode).Append(", null);\n");
 			}
 
-			if (delegates.Count > 0)
-				w.Append("\t\t\tRegisterDelegateTypes();\n");
-
+			w.Append("\t\t\tRegisterDelegateTypes();\n");
 			w.Append("\t\t}\n");
 
-			if (delegates.Count > 0)
-			{
-				w.Append(@"
+			// Always there, so that code that registers one type at a time compiles whether or not a type takes a delegate.
+			w.Append(@"
 		/// <summary>
 		/// Registers how Lua functions become delegates of the types this assembly's generated members take
 		/// and of the delegate types listed with MoonSharpUserDataTypes, without reflection (RegisterAll
-		/// calls it).
+		/// calls it; call it once when you register with CreateDescriptor). Empty when there are none.
 		/// </summary>
 		public static void RegisterDelegateTypes()
 		{
 ");
-				foreach (INamedTypeSymbol d in delegates)
-					w.Append("\t\t\t").Append(Delegates.EmitRegistration(d)).Append("\n");
+			foreach (INamedTypeSymbol d in delegates)
+				w.Append("\t\t\t").Append(Delegates.EmitRegistration(d)).Append("\n");
 
-				w.Append("\t\t}\n");
-			}
+			w.Append("\t\t}\n");
 
 			w.Append(@"
 		/// <summary>A new generated descriptor for the type, or null when none was generated.</summary>

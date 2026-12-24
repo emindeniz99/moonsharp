@@ -1872,7 +1872,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							// The calls run above the values that a return has ready.
 							SavePc(pc);
-							ExecClose(ins.A);
+							ExecClose(ins.A, p.Stack[pc - 1]);
 							items = m_ValueStack.Items;
 						}
 						continue;

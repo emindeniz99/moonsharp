@@ -598,6 +598,7 @@ namespace MoonSharp.Interpreter.Interop
 			int argsBase = args.IsMethodCall ? 1 : 0;
 			int argsCnt = argsBase;
 			bool varArgsUsed = false;
+			bool takesAll = false;
 			// The parameters a script passes: not the object of an extension method, an out
 			// parameter, nor what MoonSharp fills in.
 			int scriptParams = method.Parameters.Length;
@@ -625,7 +626,10 @@ namespace MoonSharp.Interpreter.Interop
 				}
 
 				if (parameterType == TypeOf<CallbackArguments>.Value)
+				{
+					takesAll = true;
 					continue;
+				}
 
 				if (i == method.Parameters.Length - 1 && method.VarArgsArrayType != null)
 				{
@@ -684,24 +688,26 @@ namespace MoonSharp.Interpreter.Interop
 			{
 				if ((args.Count - argsBase) <= scriptParams)
 				{
+					takesAll = true;
 					totalScore += ScriptToClrConversions.WEIGHT_NO_EXTRA_PARAMS_BONUS;
 					totalScore *= 1000;
 				}
 				else if (varArgsUsed)
 				{
+					takesAll = true;
 					totalScore -= ScriptToClrConversions.WEIGHT_VARARGS_MALUS;
 					totalScore *= 1000;
 				}
 				else
 				{
-					// F(int) beside F(params object[]) for (1, 2): an integer weighs less for object than a number of Lua 5.2 does.
-					if (args.Lua55)
-						totalScore = Math.Max(1, totalScore - ScriptToClrConversions.WEIGHT_DROPPED_ARGUMENTS_MALUS);
-
 					totalScore *= 1000;
 					totalScore -= ScriptToClrConversions.WEIGHT_EXTRA_PARAMS_MALUS * ((args.Count - argsBase) - scriptParams);
 					totalScore = Math.Max(1, totalScore);
 				}
+
+				// F(string) beside F(params object[]) for ('a', 'b') loses the 'b', however well the 'a' fits.
+				if (takesAll)
+					totalScore += ScriptToClrConversions.SCORE_TAKES_ALL_ARGUMENTS;
 			}
 
 #if DEBUG_OVERLOAD_RESOLVER

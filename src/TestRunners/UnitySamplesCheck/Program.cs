@@ -13,19 +13,37 @@ namespace MoonSharp.UnitySamplesCheck
 {
 	/// <summary>
 	/// Plays each sample of the Unity package as a user would: adds the component, presses Play, clicks, edits the
-	/// Lua file, and compares what the Console and the screen show.
+	/// Lua file, and compares what the Console and the screen show. Once with Lua 5.5 and once with Lua 5.2 as the version of
+	/// the project (docs/unity-setup.md): both show the same.
 	/// </summary>
 	static class Program
 	{
 		static readonly StringWriter s_Console = new StringWriter();
 		static readonly TextWriter s_Out = Console.Out;
 		static int s_Checks, s_Failed;
+		static LuaVersion s_Version;
 
 		static int Main()
 		{
 			// Decimal commas and the dotless i.
 			CultureInfo.DefaultThreadCurrentCulture = Thread.CurrentThread.CurrentCulture = new CultureInfo("tr-TR");
 			Console.SetOut(s_Console);
+
+			// The samples must not get the warning about reflection, so the project builds with IL2CPP here.
+			PlaySessionStarts();
+			Play(LuaVersion.Lua55);
+			Play(LuaVersion.Lua52);
+			Warning();
+
+			Console.SetOut(s_Out);
+			Console.WriteLine((s_Failed == 0 ? "UNITY_SAMPLES_PASS: " : "UNITY_SAMPLES_FAIL: " + s_Failed + " of ") + s_Checks + " checks");
+			return s_Failed == 0 ? 0 : 1;
+		}
+
+		static void Play(LuaVersion version)
+		{
+			s_Version = version;
+			Interpreter.Script.DefaultOptions.LanguageVersion = version;
 
 			// A copy, since one test edits a file.
 			AssetDatabase.Samples = Directory.CreateTempSubdirectory("unity-samples").FullName;
@@ -36,17 +54,11 @@ namespace MoonSharp.UnitySamplesCheck
 				File.Copy(file, copy);
 			}
 
-			// The samples must not get the warning about reflection, so the project builds with IL2CPP here.
-			PlaySessionStarts();
 			First();
 			Rules();
 			Players();
-			Warning();
 
 			Directory.Delete(AssetDatabase.Samples, true);
-			Console.SetOut(s_Out);
-			Console.WriteLine((s_Failed == 0 ? "UNITY_SAMPLES_PASS: " : "UNITY_SAMPLES_FAIL: " + s_Failed + " of ") + s_Checks + " checks");
-			return s_Failed == 0 ? 0 : 1;
 		}
 
 		static string Source()
@@ -288,7 +300,7 @@ namespace MoonSharp.UnitySamplesCheck
 			if (expected == actual)
 				return;
 			s_Failed++;
-			s_Out.WriteLine("WRONG " + what + ": expected\n  " + expected + "\ngot\n  " + actual);
+			s_Out.WriteLine("WRONG " + s_Version + " " + what + ": expected\n  " + expected + "\ngot\n  " + actual);
 		}
 	}
 }

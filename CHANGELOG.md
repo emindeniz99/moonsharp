@@ -53,6 +53,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - Integers between C# and Lua 5.5 scripts: `sbyte` to `long` arrive as integers and come back exactly, a number that the C# type does not
   hold is a script error that names the parameter, and `DynValue.NewNumber(int)` and `NewNumber(long)` make integers, which a Lua 5.2 script
   gets as the number it always had. `ScriptExecutionContext.Return(long)` and `CallbackArguments.TryGetInteger`.
+- The tools follow the version of the script: LuaCATS definitions with `integer` and the library of Lua 5.5, `5` and `5.0` apart in the
+  debuggers, watches and conditions with `//` and the bitwise operators, and a shell that names its version and prints as `print` does.
 - Hosting ([docs/hosting.md](docs/hosting.md)): a JSON host contract with a .NET
   CLI worker, a browser package (.NET WebAssembly, TypeScript API, Web Worker) in
   an interpreter build and an AOT build, a Java client with a worker process and
@@ -139,6 +141,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 - The hosting worker, the command lines and the CoreCLR component for Java need the .NET 10 runtime instead of .NET 8, which gets
   no security fixes any more. The library itself is unchanged.
+- An overload that takes all the arguments of a call comes before one that drops some, in both versions of Lua: `F(string)` beside
+  `F(params object[])` with `("a", "b")` lost the `"b"`.
 - Loading a script is faster and makes less garbage: the lexer makes no object
   for a token and no string for a name it has seen, a reserved word, an operator
   or a comment, and a source is split into lines only for a debugger. Per KB of

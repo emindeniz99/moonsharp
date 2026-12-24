@@ -19,6 +19,7 @@ namespace MoonSharp.HostCheck
 			OutputIsGivenBack();
 			NegativeLimits();
 			RepeatedFields();
+			ContextsAreCreated();
 
 			Console.WriteLine(s_Failures == 0 ? "host check: all passed" : "host check: " + s_Failures + " failed");
 			return s_Failures;
@@ -113,6 +114,40 @@ namespace MoonSharp.HostCheck
 			var worker = new Worker(TextReader.Null, TextWriter.Null);
 			string r = worker.Handle("{\"id\":1,\"op\":\"version\",\"op\":\"dispose\"}");
 			Check("a field that is there twice is refused", r.Contains("\"ok\":false") && r.Contains("the field 'op' is there twice"), r);
+		}
+
+		// A request that named a context nobody created got a new one without limits: a request that came after
+		// dispose, or a name with a typing mistake, ran without the limits the host had set.
+		static void ContextsAreCreated()
+		{
+			var worker = new Worker(TextReader.Null, TextWriter.Null);
+			const string loop = "\"source\":\"for i = 1, 1e6 do end return 'no limit'\"}";
+
+			string r = worker.Handle("{\"op\":\"run\",\"context\":\"typo\"," + loop);
+			Check("a context that was not created is refused by name", r.Contains("\"kind\":\"host\"") && r.Contains("script context 'typo' does not exist"), r);
+
+			worker.Handle("{\"op\":\"create\",\"context\":\"c\",\"instructionLimit\":100000}");
+			r = worker.Handle("{\"op\":\"run\",\"context\":\"c\"," + loop);
+			Check("the created context has its limit", r.Contains("\"kind\":\"interrupted\""), r);
+
+			worker.Handle("{\"op\":\"dispose\",\"context\":\"c\"}");
+
+			foreach (string op in new[] { "\"run\"", "\"validate\"", "\"load\",\"module\":\"m\"", "\"invoke\",\"module\":\"m\",\"function\":\"f\"", "\"unload\",\"module\":\"m\"" })
+			{
+				r = worker.Handle("{\"op\":" + op + ",\"context\":\"c\"" + (op.Contains("invoke") || op.Contains("unload") ? "}" : "," + loop));
+				Check("after dispose, " + op + " is refused", r.Contains("script context 'c' does not exist"), r);
+			}
+
+			r = worker.Handle("{\"op\":\"run\"," + loop);
+			Check("a request without a context has the default one", r.Contains("\"value\":\"no limit\""), r);
+			r = worker.Handle("{\"op\":\"run\",\"context\":\"default\"," + loop);
+			Check("which has no name", r.Contains("script context 'default' does not exist"), r);
+
+			worker.Handle("{\"op\":\"create\",\"instructionLimit\":100000}");
+			r = worker.Handle("{\"op\":\"run\"," + loop);
+			Check("create without a name gives the default context limits", r.Contains("\"kind\":\"interrupted\""), r);
+			r = worker.Handle("{\"op\":\"dispose\"}") + worker.Handle("{\"op\":\"dispose\"}");
+			Check("and dispose without a name drops it", r.Contains("\"value\":true") && r.Contains("\"value\":false"), r);
 		}
 	}
 }

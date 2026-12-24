@@ -2818,6 +2818,21 @@ answers a request with a repeated field with a `host` error.
 
 **Affected:** hosts that passed -1 for "no limit": pass 0.
 
+## The worker and `InProcessMoonSharp` have a context only after `create`
+
+**Before:** a request of the worker, or a call of `InProcessMoonSharp`, that named a context nobody had created
+made one, with the default options and no limits. So did a request that came after `dispose`, and one with a
+mistake in the name: it ran without the limits that the host had given the context it meant. A request without
+`context` used a context with the name `default`. `MoonSharpHost.validate(chunk, source)` used one with the name
+`__validate`.
+
+**After:** such a request gets an error of the kind `host`: "script context 'c9' does not exist". A request without
+`context`, in Java the name `null`, goes to the default context, which is made at its first use, without limits,
+or by a `create` without a name; it has no name, so `"context":"default"` is a context like any other.
+`validate(chunk, source)` uses the default context. `unload` of a context that does not exist is `false` in Java.
+
+**Affected:** clients that never called `create`: call it once for each context, or name none.
+
 ## A `ScriptHost` takes a dump only with `allowBytecode`
 
 **Before:** `validate`, `load` and `run` of every host (the .NET `ScriptHost`, the worker, the browser package, the

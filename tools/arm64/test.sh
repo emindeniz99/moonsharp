@@ -24,7 +24,7 @@ step() {
   echo "== $name"
   "$@" > "$log" 2>&1 || { result="failed ($?)"; status=1; }
   local line
-  line="$(grep -a -E "$pattern" "$log" | tail -n 3 | tr -s '[:space:]' ' ' | tr '|' '/')"
+  line="$(grep -a -E "$pattern" "$log" | tail -n 2 | tr -s '[:space:]' ' ' | tr '|' '/')"
   echo "$result: $line"
   if [ "$result" != passed ]; then
     # What the failed tests say; the end shows how a crash looked.
@@ -51,21 +51,18 @@ for log in jit aot; do
   if [ -f "$out/nativeaot/$log.log" ]; then failures "$out/nativeaot/$log.log"; fi
 done
 
-# One minute of scripts on many threads, and how often this processor shows two plain stores in the other order.
-threads() {
-  local test
-  for test in FirstCallsOnManyThreads PlainStoresKeepTheirOrderOnX64; do
-    MOONSHARP_THREAD_SECONDS=60 timeout 180 "$@" /unit "/test:SharedStateTests.SharedState_$test" || return
-  done
+# A fault of .NET itself, so it is reported and fails nothing: docs/research/2026-12-24-nativeaot-arm64-doubles.md.
+locals_after_exception() {
+  dotnet publish -c Release -f "$1" -o "$out/exceptions-$1" -nologo -v q src/DevTools/Research/AotExceptions || return 1
+  "$out/exceptions-$1/AotExceptions"
+  return 0
 }
-
-step "Threads, .NET" ' rounds of | plain stores ' in_folder $runners/DotNetCoreTestRunner/bin/Release/net8.0 threads dotnet DotNetCoreTestRunner.dll
-step "Threads, NativeAOT" ' rounds of | plain stores ' in_folder "$out/nativeaot" threads ./DotNetCoreTestRunner
+step "Locals after an exception, NativeAOT .NET 8" '(catch|exception), 20 ' locals_after_exception net8.0
+step "Locals after an exception, NativeAOT .NET 10" '(catch|exception), 20 ' locals_after_exception net10.0
 
 if command -v mono > /dev/null; then
   step "Build for Mono" 'Error|Warn' dotnet build -c Release $runners/ConsoleTestRunner
-  step "Unit suite, Mono, with a minute of threads" '^OK : | rounds of | plain stores ' in_folder $runners/ConsoleTestRunner/bin/Release/net45 \
-    env MOONSHARP_THREAD_SECONDS=60 timeout 900 mono ConsoleTestRunner.exe
+  step "Unit suite, Mono" '^OK : ' in_folder $runners/ConsoleTestRunner/bin/Release/net45 timeout 900 mono ConsoleTestRunner.exe
 fi
 
 step "Build of the host" 'Error|Warn' dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli

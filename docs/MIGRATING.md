@@ -4106,7 +4106,7 @@ and `xpcall` return "not enough memory" as the message. The name of a chunk coun
 **Before:** `UserData.RegisterType<T>()` without a generated descriptor said nothing.
 
 **After:** in a development build with IL2CPP, and in play mode of a project that builds with IL2CPP, the first such type gives one
-warning in the Console, with what to add: in an IL2CPP player generated bindings are about three times faster, up to six
+warning in the Console, with what to add: in an IL2CPP player generated bindings are about three times faster, up to five
 ([source-generator.md](source-generator.md)). Release builds and projects that build with Mono say nothing.
 
 **Affected:** Unity projects that register types by reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns the
@@ -4176,7 +4176,7 @@ times the limit before the next measurement (437 MB under 64 MB).
 
 **After:** each such result counts what a measurement counts for it: 72 bytes for a function, 128 for an iterator of `gmatch`, 56 for a
 userdata. Whether the object is new is not known, so a function that returns the same userdata every time uses up room until the next
-measurement, as a string does.
+measurement, as a string does. `pairs` and `ipairs` are not counted this way: their iterator is one function for every loop.
 
 **Affected:** scripts under a memory limit that call C# functions returning userdata or functions: a measurement can come earlier. The
 C# object behind a userdata is still not counted.
@@ -4249,3 +4249,26 @@ used once the project calls `MoonSharp.Generated.GeneratedUserData.RegisterAll()
 
 **Affected:** a project with such types compiles more code, and gets warning MSUD001 for a member that only reflection can call. With warnings
 as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageReference` leaves the generator out.
+
+## A generic `for` keeps three values on the stack; dump format 0x15E
+
+**Before:** `for k, v in pairs(t) do` made 248 bytes of garbage each time it started, on 64-bit .NET (288 with `ipairs`, 280 with
+`next, t`): a tuple of the three values after `in`, and an array in which the loop kept them. Dumps were format 0x156 (0x155 without
+source locations, 0x158 and 0x157 with Luau's opcodes).
+
+**After:** the loop keeps its iterator, its state and its control variable in three places on the value stack, as Lua keeps them in
+three registers, and makes no garbage: not when it ends, and not when `break`, `goto`, `return`, an error or a yield leaves it. `pairs`
+and `ipairs` of a table without a metatable give their three results on the stack. What a loop does has not changed: the expressions
+after `in`, `__pairs`, `__ipairs`, `__iterator`, `__call`, Luau's `for k, v in t` and `__iter`, and the errors are as before.
+
+**Affected:**
+
+- **Dumps.** `Script.Dump` and `string.dump` write format 0x15E, or 0x15D without source locations (0x160 and 0x15F with Luau's
+  opcodes). Earlier versions refuse them with "Invalid version". This version still loads the earlier formats, except a dump that holds
+  a generic `for`: "bad binary format (a 'for ... in' loop of an older version: compile the script again)". Bytecode comes from the
+  version of the library that loads it ([game-start.md](game-start.md)).
+- **Instruction counts.** A loop that is not run as one fused instruction (three or more variables, an iterator other than `next` or
+  that of `ipairs`, a debugger) counts two instructions more in each iteration, and a loop with three expressions after `in` one fewer
+  at its start.
+  `AutoYieldCounter` and instruction limits see that.
+- **Debuggers.** The value stack shows the three values of a running loop where it showed one tuple.

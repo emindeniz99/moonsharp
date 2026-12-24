@@ -631,14 +631,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.Call(calls, 1);
 				long before = GC.GetTotalMemory(true);
 
+				// The growth step by step, for a failure on a machine that is not at hand.
+				string sizes = "names:";
+
 				for (int i = 0; i < 5000; i++)
+				{
 					descriptor.Index(s, target, DynValue.NewString(new string('x', 1000) + i), true);
 
+					if (i % 1000 == 999)
+						sizes += " " + (GC.GetTotalMemory(true) - before);
+				}
+
 				long names = GC.GetTotalMemory(true) - before;
-				s.Call(calls, 15625);
+				sizes += ", signatures:";
+
+				for (int n = 3125; n <= 15625; n += 3125)
+				{
+					s.Call(calls, n);
+					sizes += " " + (GC.GetTotalMemory(true) - before - names);
+				}
+
 				long signatures = GC.GetTotalMemory(true) - before - names;
-				Assert.Less(names, 5 * 1024 * 1024);
-				Assert.Less(signatures, 200 * 1024);
+				GC.WaitForPendingFinalizers();
+				sizes += ", after the finalizers: " + (GC.GetTotalMemory(true) - before - names);
+				Assert.Less(names, 5 * 1024 * 1024, sizes);
+				Assert.Less(signatures, 200 * 1024, sizes);
 				GC.KeepAlive(descriptor);
 			}
 		}

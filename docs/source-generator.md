@@ -5,9 +5,9 @@ it writes a userdata descriptor for each C# type you mark, so that Lua calls
 the type's members directly instead of through reflection.
 
 **In a Unity player with IL2CPP, generated bindings are about three times
-faster, up to six:** 282 ns instead of 1,616 for a method with two `int`s, 203
-instead of 899 for setting an `int` property
-([measured](research/2026-12-24-clr-calls.md#as-il2cpp-code) on Linux x64, not
+faster, up to five:** 208 ns instead of 804 for a method with two `int`s, 145
+instead of 580 for setting an `int` property
+([measured](research/2026-12-24-clr-calls.md#third-part-no-search-for-a-type) on Linux x64, not
 on a phone). Extension methods, C# arrays, delegates and events gain nothing. A development build says once, in the Console, that a type goes
 through reflection.
 

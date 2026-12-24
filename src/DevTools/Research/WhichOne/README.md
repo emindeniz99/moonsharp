@@ -46,6 +46,10 @@ Nanoseconds per step:
 | `game_behaviour` | 754 | 223 | 77.2 | 141 |
 | `game_parse` | 5,238 | 1,370 | 659 | 720 |
 
+All of this is without the incremental collector, which Unity has on by default. With it MoonSharp's programs take about 1.75 times as
+long ([the price of write barriers](../../../../docs/research/2026-12-24-collection-length.md#the-price-of-write-barriers)). xLua-NG runs
+Lua in native code, which has no such barriers; it was not measured in that mode.
+
 LuaJIT's compiler leaves out work whose result nothing reads, so 1.6 ns for `game_vectors` is not the cost of that work.
 docs/choosing.md leaves that program out of its LuaJIT range.
 

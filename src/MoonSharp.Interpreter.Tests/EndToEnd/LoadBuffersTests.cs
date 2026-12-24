@@ -143,5 +143,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(args(1, 2, 3))
 				return table.concat(out, ' ')", expected, expected);
 		}
+
+		[EveryLuaVersion]
+		[Test]
+		public void Load_TableConstructorsWithBothKindsOfFields()
+		{
+			const string expected = "#0 1,2,3#3 a,b#0 1,10,2,3,4,5,a,b#5 1,2,3,4,a#4 123456 1,a#1 2 5 1,10,2,3,4,5,6,7,8,9,x1,x2,x3,x4,x5,x6#10 1,2#2 1,2#2 1,2,3#3 1,2#2 1,2,3,n#3";
+			Check(@"
+				local out = {}
+				local function put(...) for i = 1, select('#', ...) do out[#out + 1] = tostring((select(i, ...))) end end
+				local log = {}
+				local function f(x) log[#log + 1] = x return x end
+				local function show(t) local keys = {} for k in pairs(t) do keys[#keys + 1] = tostring(k) end table.sort(keys) return table.concat(keys, ',') .. '#' .. #t end
+				put(show({}), show({ 1, 2, 3 }), show({ a = 1, b = 2 }), show({ 1, a = 2, 3, b = 4, 5, [10] = 6, 7; 8 }))
+				put(show({ f(1), a = f(2), f(3), [f(4)] = f(5), f(6) }), table.concat(log, ''))
+				put(show({ a = 1, a = 2, [1] = 9, 5 }), ({ a = 1, a = 2 }).a, ({ [1] = 9, 5 })[1])
+				put(show({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, x1 = 1, x2 = 2, x3 = 3, x4 = 4, x5 = 5, x6 = 6 }))
+				put(show({ { 1, { 2, a = { 3 } } }, { b = { c = { 4 } } } }), show(({ f = function() return { 1, 2 } end }).f()))
+				put(show({ (function() return 1, 2, 3 end)() }), show({ (function() return 1, 2, 3 end)(), 10 }), show({ n = 1, (function() return 1, 2, 3 end)() }))
+				return table.concat(out, ' ')", expected, expected);
+		}
 	}
 }

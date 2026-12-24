@@ -1,0 +1,128 @@
+# The types that a host may count on: their public and protected members stay for a whole major version, and ApiCheck fails when
+# one comes, changes or goes. Every other public type is there because something else needs it: it may change in any version, and
+# ApiCheck only prints that it did. docs/features.md, "Which API stays", says the same to users.
+#
+# One name a line, as in the other lists; "Assembly.*" is all of an assembly. "may change" names a type that a member of a
+# promised one shows and that is not promised itself. ApiCheck fails when such a type is in neither form.
+
+# Scripts and values
+MoonSharp.Interpreter.Script
+MoonSharp.Interpreter.ScriptOptions
+MoonSharp.Interpreter.ScriptGlobalOptions
+MoonSharp.Interpreter.AsyncExtensions
+MoonSharp.Interpreter.DynamicExpression
+MoonSharp.Interpreter.DynValue
+MoonSharp.Interpreter.DataType
+MoonSharp.Interpreter.TypeValidationFlags
+MoonSharp.Interpreter.Table
+MoonSharp.Interpreter.TablePair
+MoonSharp.Interpreter.Closure
+MoonSharp.Interpreter.Closure.UpvaluesType
+MoonSharp.Interpreter.ScriptFunctionDelegate
+MoonSharp.Interpreter.ScriptFunctionDelegate<T>
+MoonSharp.Interpreter.Coroutine
+MoonSharp.Interpreter.Coroutine.CoroutineType
+MoonSharp.Interpreter.CoroutineState
+MoonSharp.Interpreter.RefIdObject
+MoonSharp.Interpreter.IScriptPrivateResource
+MoonSharp.Interpreter.LuaInt64
+MoonSharp.Interpreter.LuaUInt64
+
+# What a script is and may do
+MoonSharp.Interpreter.LuaVersion
+MoonSharp.Interpreter.LuauFeatures
+MoonSharp.Interpreter.CoreModules
+MoonSharp.Interpreter.BinaryChunks
+MoonSharp.Interpreter.ColonOperatorBehaviour
+MoonSharp.Interpreter.FuzzySymbolMatchingBehavior
+
+# Errors
+MoonSharp.Interpreter.InterpreterException
+MoonSharp.Interpreter.ScriptRuntimeException
+MoonSharp.Interpreter.SyntaxErrorException
+MoonSharp.Interpreter.ScriptInterruptedException
+MoonSharp.Interpreter.DynamicExpressionException
+MoonSharp.Interpreter.InternalErrorException
+MoonSharp.Interpreter.ScriptErrorKind
+MoonSharp.Interpreter.ScriptStackFrame
+
+# Where a script is: Coroutine.GetStackTrace, InterpreterException.CallStack, Script.GetSourceCode
+MoonSharp.Interpreter.Debugging.SourceCode
+MoonSharp.Interpreter.Debugging.SourceRef
+MoonSharp.Interpreter.Debugging.WatchItem
+
+# Functions of C# and modules
+MoonSharp.Interpreter.CallbackFunction
+MoonSharp.Interpreter.CallbackArguments
+MoonSharp.Interpreter.ScriptExecutionContext
+MoonSharp.Interpreter.ScriptAwaitable
+MoonSharp.Interpreter.TailCallData
+MoonSharp.Interpreter.YieldRequest
+MoonSharp.Interpreter.ModuleRegister
+MoonSharp.Interpreter.MoonSharpModuleAttribute
+MoonSharp.Interpreter.MoonSharpModuleConstantAttribute
+MoonSharp.Interpreter.MoonSharpModuleMethodAttribute
+
+# C# objects in scripts
+MoonSharp.Interpreter.UserData
+MoonSharp.Interpreter.InteropAccessMode
+MoonSharp.Interpreter.MoonSharpUserDataAttribute
+MoonSharp.Interpreter.MoonSharpUserDataTypesAttribute
+MoonSharp.Interpreter.MoonSharpUserDataMetamethodAttribute
+MoonSharp.Interpreter.MoonSharpHiddenAttribute
+MoonSharp.Interpreter.MoonSharpHideMemberAttribute
+MoonSharp.Interpreter.MoonSharpShowMemberAttribute
+MoonSharp.Interpreter.MoonSharpPropertyAttribute
+MoonSharp.Interpreter.Interop.MoonSharpVisibleAttribute
+MoonSharp.Interpreter.Interop.IUserDataType
+MoonSharp.Interpreter.Interop.IUserDataDescriptor
+MoonSharp.Interpreter.Interop.InteropRegistrationPolicy
+MoonSharp.Interpreter.Interop.RegistrationPolicies.IRegistrationPolicy
+MoonSharp.Interpreter.Interop.CustomConvertersCollection
+MoonSharp.Interpreter.Interop.IProxyFactory
+MoonSharp.Interpreter.Interop.IProxyFactory<TProxy, TTarget>
+MoonSharp.Interpreter.Interop.IPropertyTableAssigner
+MoonSharp.Interpreter.Interop.PropertyTableAssigner
+MoonSharp.Interpreter.Interop.PropertyTableAssigner<T>
+MoonSharp.Interpreter.Serialization.ObjectValueConverter
+
+# What the code of the source generator and of Hardwire in a compiled DLL calls
+MoonSharp.Interpreter.Interop.BasicDescriptors.DispatchingUserDataDescriptor
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor
+MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.HardwiredUserDataDescriptor
+MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.HardwiredMemberDescriptor
+MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.HardwiredMethodMemberDescriptor
+MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.DefaultValue
+MoonSharp.Interpreter.Interop.BasicDescriptors.IMemberDescriptor
+MoonSharp.Interpreter.Interop.BasicDescriptors.IOverloadableMemberDescriptor
+MoonSharp.Interpreter.Interop.BasicDescriptors.MemberDescriptorAccess
+MoonSharp.Interpreter.Interop.BasicDescriptors.ParameterDescriptor
+MoonSharp.Interpreter.Interop.FunctionMemberDescriptorBase
+
+# Loaders, JSON, a console
+MoonSharp.Interpreter.Loaders.IScriptLoader
+MoonSharp.Interpreter.Loaders.ScriptLoaderBase
+MoonSharp.Interpreter.Loaders.FileSystemScriptLoader
+MoonSharp.Interpreter.Loaders.UnityAssetsScriptLoader
+MoonSharp.Interpreter.Loaders.EmbeddedResourcesScriptLoader
+MoonSharp.Interpreter.Serialization.Json.JsonTableConverter
+MoonSharp.Interpreter.Serialization.Json.JsonNull
+MoonSharp.Interpreter.Serialization.Json.JsonEmptyArray
+MoonSharp.Interpreter.Serialization.Json.JsonBigIntegerMode
+MoonSharp.Interpreter.REPL.ReplInterpreter
+
+# Hosting and the servers of the debuggers
+MoonSharp.Hosting.*
+MoonSharp.VsCodeDebugger.*
+MoonSharp.RemoteDebugger.RemoteDebuggerService
+MoonSharp.RemoteDebugger.RemoteDebuggerOptions
+MoonSharp.RemoteDebugger.Network.Utf8TcpServerOptions
+
+# What promised members show of the inside. IDebugger: a debugger of your own follows the instruction loop.
+may change MoonSharp.Interpreter.Debugging.IDebugger
+may change MoonSharp.Interpreter.Diagnostics.PerformanceStatistics
+may change MoonSharp.Interpreter.Interop.BasicDescriptors.IOptimizableDescriptor
+may change MoonSharp.Interpreter.Interop.BasicDescriptors.IWireableDescriptor
+may change MoonSharp.Interpreter.Interop.LuaStateInterop.LuaState
+may change MoonSharp.Interpreter.Platforms.IPlatformAccessor
+may change MoonSharp.Interpreter.SymbolRef

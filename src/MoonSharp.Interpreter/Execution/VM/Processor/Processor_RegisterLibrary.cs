@@ -89,7 +89,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					for (int k = 0; k < wanted; k++)
 					{
 						if (i + k <= j)
-							SetWhole(ref items[to + k], StringModule.Unicode2Ascii(s[i + k - 1]));
+							SetWhole(ref items[to + k], m_Lua55 ? s[i + k - 1] : StringModule.Unicode2Ascii(s[i + k - 1]));
 						else
 							items[to + k].SetNil();
 					}
@@ -204,6 +204,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return m_Lua55 && v.Type == DataType.Number ? NumberFormatting.ToLua55String(v.Number) : v.CastToString();
 		}
 
+		// Value k from the left of the chain that begins with the Concat before pc.
+		private static ref LuaValue JoinedValue(RegisterProto p, LuaValue[] items, int pc, int bp, int k)
+		{
+			int more = p.Code[pc - 1].N;
+			int from = k > more ? p.Code[pc - 1].C : p.Code[pc - 1 + more - k].B;
+			return ref (from >= 0 ? ref items[bp + from] : ref p.K[~from]);
+		}
+
 		/// <summary>
 		/// a .. b .. c: the Concat before <paramref name="pc"/> and the N after it, which only put their left operand before
 		/// the result of the one before, as one string. False with nothing changed when a value is no string or number, and
@@ -213,19 +221,32 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private bool RegisterJoin(RegisterProto p, int pc, int bp)
 		{
 			LuaValue[] items = m_ValueStack.Items;
+			int more = p.Code[pc - 1].N;
+
+			// A short text, as most are, comes out of the buffer for numbers, and a number in it needs no string of its own.
+			char[] buffer = m_Script.JoinBuffer();
+			int end = 0;
+
+			for (int k = 0; k < more + 2 && end >= 0; k++)
+				end = NumberFormatting.Append(buffer, end, ref JoinedValue(p, items, pc, bp, k), m_Lua55);
+
+			if (end >= 0)
+			{
+				m_Script.Charge(MemoryMeter.StringBytes(end));
+				items[bp + p.Code[pc - 1 + more].A].SetObject(DataType.String, new string(buffer, 0, end));
+				return true;
+			}
+
 			string[] texts = m_JoinedTexts ?? new string[MaxJoin];
 			// An error of the memory limit leaves its texts in the array: that one is not used again.
 			m_JoinedTexts = null;
-			ref RInstr last = ref p.Code[pc - 1];
-			int more = last.N;
 			long length = 0;
 			int longest = 0;
 			bool joins = true;
 
 			for (int k = more + 1; k >= 0 && joins; k--)
 			{
-				int from = k > more ? last.C : p.Code[pc - 1 + more - k].B;
-				string text = RegisterText(ref (from >= 0 ? ref items[bp + from] : ref p.K[~from]));
+				string text = RegisterText(ref JoinedValue(p, items, pc, bp, k));
 				joins = text != null;
 
 				if (joins)

@@ -106,7 +106,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 				if (name != null && meta.RawGetValue("__tostring").Type == DataType.Nil)
 				{
-					string text = value.ToPrintStringPlain();
+					string text = value.ToPrintStringPlain(executionContext.GetScript());
 					return executionContext.Result(name + text.Substring(text.IndexOf(':')));
 				}
 			}
@@ -165,11 +165,20 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		}
 
 		/// <summary>
+		/// Whether an optional argument is there and not nil. A call that returned nothing is nil in the middle of a list: s:sub(2, f(), 3).
+		/// </summary>
+		internal static bool IsGiven(CallbackArguments args, int index)
+		{
+			DataType type = args.Count > index ? args.TypeAt(index) : DataType.Nil;
+			return type != DataType.Nil && type != DataType.Void;
+		}
+
+		/// <summary>
 		/// <see cref="Integer"/> for an argument that can be missing or nil.
 		/// </summary>
 		public static long Optional(CallbackArguments args, int index, string function, long otherwise)
 		{
-			return args.Count > index && args.TypeAt(index) != DataType.Nil ? Integer(args, index, function) : otherwise;
+			return IsGiven(args, index) ? Integer(args, index, function) : otherwise;
 		}
 
 		/// <summary>

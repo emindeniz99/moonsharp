@@ -52,7 +52,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			lcontext.LoopStackValues += 3;
 			m_InnerBlock = new CompositeStatement(lcontext);
 			lcontext.LoopStackValues -= 3;
-			m_RefEnd = CheckTokenType(lcontext, TokenType.End).GetSourceRef();
+			m_RefEnd = CheckBlockEnd(lcontext, TokenType.End, "for", forToken.FromLine).GetSourceRef();
 			m_StackFrame = lcontext.Scope.PopBlock();
 
 			lcontext.Source.Refs.Add(m_RefFor);
@@ -123,8 +123,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			int exitpoint = bc.GetJumpPointForNextInstruction();
 
-			foreach (int jump in L.BreakJumps)
-				bc.SetNumVal(jump, exitpoint);
+			L.SetBreakPoint(bc, exitpoint);
 
 			bc.SetNumVal(jumpend, exitpoint);
 			bc.Emit_Pop(3);
@@ -160,8 +159,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			int exitpoint = bc.GetJumpPointForNextInstruction();
 
-			foreach (int jump in L.BreakJumps)
-				bc.SetNumVal(jump, exitpoint);
+			L.SetBreakPoint(bc, exitpoint);
 
 			bc.SetNumVal(jumpend, exitpoint);
 			bc.Emit_Pop(3);

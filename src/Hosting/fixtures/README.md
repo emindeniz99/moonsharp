@@ -40,10 +40,9 @@ check follows quickjs-ng's test262 runner.
 | `lua55` | A Lua 5.5 context (`"lua": "5.5"`): integers in the script and at the JSON boundary, the library and syntax of 5.5, a chunk compiled for Lua 5.2 is refused |
 
 The expectations are what MoonSharp does today on every host. Where that differs
-from reference Lua 5.2, the case has a `note` saying what Lua 5.2 does; some of
-those are bugs, listed in docs/ROADMAP.md. Fixing one changes the expectation in
+from reference Lua 5.2, the case has a `note` saying what Lua 5.2 does. Fixing such a difference changes the expectation in
 the same commit. The `tables` cases pin the `pairs` order: insertion order, as the
-owner decided for the table rewrite (docs/ROADMAP.md).
+owner decided ([docs/ROADMAP.md](../../../docs/ROADMAP.md#the-language-and-its-library)).
 
 ## Suite format
 
@@ -89,8 +88,8 @@ owner decided for the table rewrite (docs/ROADMAP.md).
   compare by value. To pin exact text, such as a number's formatting or an object's
   key order, return a string from the script.
 - `expectError` checks `kind` (`syntax`, `runtime`, `input`, `output`, `host`,
-  `interrupted`),
-  `messageContains`, `line` and `chunk`. Each field is optional. Most cases put the whole
+  `interrupted`, `memory`), `messageContains`, `line` and `chunk`, and compares `column`, `endLine`, `endColumn`,
+  `variable` and `frames` as `expect` does. Each field is optional. Most cases put the whole
   message in `messageContains`, position included.
 - `expectOutput` (optional) is what the script printed, exactly.
 - `note` is for people; runners ignore it.

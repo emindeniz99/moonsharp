@@ -1,0 +1,10 @@
+local lru = require 'lru'
+local cache = lru.new(3)
+cache:set('a', 1) cache:set('b', 2) cache:set('c', 3)
+print(cache:get('a'), cache:get('missing'))
+cache:set('d', 4)
+print(cache:get('b'), cache:get('a'), cache:get('c'), cache:get('d'))
+local seen = {} for k, v in cache:pairs() do seen[#seen + 1] = k .. '=' .. v end print(table.concat(seen, ' '))
+cache:delete('a') cache:set('c', nil)
+local sized = lru.new(10, 5) sized:set('x', 'value', 4) sized:set('y', 'value', 3)
+print(cache:get('a'), cache:get('c'), sized:get('x'), sized:get('y'))

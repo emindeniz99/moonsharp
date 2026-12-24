@@ -392,7 +392,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			// The innermost loop is asked first and sees all frames.
 			if (!(thrown is InterpreterException) && !thrown.Data.IsReadOnly && !thrown.Data.Contains(InterpreterException.ScriptStackTraceKey))
-				thrown.Data[InterpreterException.ScriptStackTraceKey] = ScriptStackTrace.Format(m_Script, null, Debugger_GetCallStack(GetCurrentSourceRef(instructionPtr - 1)));
+			{
+				ScriptStackFrame[] frames = ScriptStackTrace.Frames(m_Script, null, Debugger_GetCallStack(GetCurrentSourceRef(instructionPtr - 1)));
+				thrown.Data[InterpreterException.ScriptStackKey] = frames;
+				thrown.Data[InterpreterException.ScriptStackTraceKey] = ScriptStackTrace.Format(m_Script, frames);
+			}
 
 			AttachedDebugger attached = m_Debug.ActiveDebugger;
 
@@ -584,6 +588,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 					Name = dynExpr.ExpressionCode
 				};
 			}
+		}
+
+		/// <summary>
+		/// Whether a call of the script made this frame of a script's function as a tail call: its caller does
+		/// nothing after it but return its results. Lua gives such a caller's frame to the function it calls;
+		/// here the frame stays below the threshold of the tail call optimisation, and the levels of error()
+		/// step over it. A metamethod returns to the same place and is no tail call.
+		/// </summary>
+		internal bool CalledAsTailCall(WatchItem frame)
+		{
+			int address = frame.RetAddress;
+
+			if (frame.FrameIndex < 0 || frame.Address < 0 || address < 1 || address >= m_RootChunk.Count)
+				return false;
+
+			// Register code returns from a tail call to one place, the Ret behind RegisterBase.
+			if (address == m_RootChunk.RegisterBase + 3)
+				return true;
+
+			OpCode call = m_RootChunk.Code[address - 1].OpCode;
+			ref CodeInstruction I = ref m_RootChunk.Code[address];
+
+			return (call == OpCode.Call || call == OpCode.ThisCall) && I.OpCode == OpCode.Ret && I.NumVal == 1;
 		}
 
 		internal List<WatchItem> Debugger_GetCallStack(SourceRef startingRef)

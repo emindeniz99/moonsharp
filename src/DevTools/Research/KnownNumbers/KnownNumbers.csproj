@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Built by count.sh against a copy of the interpreter that counts. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>known</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="KnownNumbers.cs" />
+    <Reference Include="$(MoonSharpDll)" />
+  </ItemGroup>
+</Project>

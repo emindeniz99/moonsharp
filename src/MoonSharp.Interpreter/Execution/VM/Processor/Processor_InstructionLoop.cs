@@ -62,6 +62,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			CodeInstruction[] code;
 			ValueStack stack = m_ValueStack;
 			DebugContext debug = m_Debug;
+			CodeInstruction plain = default(CodeInstruction);
 
 			// Instructions that enter or leave a script function, or that end in a trap, come back here.
 			frame_changed:
@@ -76,7 +77,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// running function.
 			code = m_RootChunk.Code;
 
-			ref CodeInstruction i = ref code[instructionPtr];
+			// A reference that starts at a local variable may point to one later; the loop sets it before each use.
+			ref CodeInstruction i = ref plain;
 
 			while (true)
 			{
@@ -94,7 +96,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					// The debugger sees every instruction that a fused one replaces.
 					if (debug.ActiveDebugger != null)
 					{
-						i = ref Unfused(ref code[instructionPtr]);
+						// A copy with the instruction's own opcode, in a local variable: an array for each instruction was
+						// a third to two thirds of the time of a debugged script.
+						plain = code[instructionPtr];
+						plain.FusedOpCode = plain.OpCode;
+						i = ref plain;
 						goto dispatch;
 					}
 				}
@@ -1312,16 +1318,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int INTERRUPT_INTERVAL = 10000;
 
 		/// <summary>
-		/// A copy of an instruction without its fused opcode, for the debugger.
-		/// </summary>
-		private static ref CodeInstruction Unfused(ref CodeInstruction i)
-		{
-			CodeInstruction[] copy = { i };
-			copy[0].FusedOpCode = i.OpCode;
-			return ref copy[0];
-		}
-
-		/// <summary>
 		/// The slow path of the instruction loop, before the instruction at <paramref name="instructionPtr"/> runs.
 		/// True when the coroutine yields here because it ran <see cref="AutoYieldCounter"/> instructions.
 		/// </summary>
@@ -1731,7 +1727,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (toString == null || toString.IsNil())
 				{
-					string printed = value.ToDynValue().ToPrintStringPlain();
+					string printed = value.ToDynValue().ToPrintStringPlain(m_Script);
 					NewString(printed.Length);
 					m_ValueStack.PushObject(DataType.String, printed);
 					return instructionPtr;
@@ -4024,10 +4020,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
+		// 'score ' .. n: the characters of both in one buffer, so that the text of the number is no garbage. Null for what is not that.
+		private string JoinNumber(ref LuaValue l, ref LuaValue r)
+		{
+			if (l.Type == DataType.String && l.Object != null)
+				return r.Type != DataType.String ? NumberFormatting.Concat(m_Script.JoinBuffer(), (string)l.Object, ref r, false, m_Lua55) : null;
+
+			return r.Type == DataType.String && r.Object != null ? NumberFormatting.Concat(m_Script.JoinBuffer(), (string)r.Object, ref l, true, m_Lua55) : null;
+		}
+
 		private int ExecConcat(ref CodeInstruction i, int instructionPtr)
 		{
 			LuaValue r = m_ValueStack.Pop().ToScalar();
 			LuaValue l = m_ValueStack.Pop().ToScalar();
+
+			string joined = JoinNumber(ref l, ref r);
+
+			if (joined != null)
+			{
+				NewString(joined.Length);
+				m_ValueStack.PushObject(DataType.String, joined);
+				return instructionPtr;
+			}
 
 			string rs = r.CastToString();
 			string ls = l.CastToString();
@@ -4282,7 +4296,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						? dispatching.SetUserData(this.GetScript(), ud, constantKey, originalIdx, value, isNameIndex)
 						: ud.Descriptor.SetIndex(this.GetScript(), ud.Object, constantKey ?? originalIdx.ToDynValue(), value.ToDynValue(), isNameIndex)))
 					{
-						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String ?? idx.ToDynValue().ToPrintStringPlain()));
+						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor, idx.String ?? idx.ToDynValue().ToPrintStringPlain()));
 					}
 
 					return instructionPtr;
@@ -4778,7 +4792,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (!found)
 					{
-						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String ?? idx.ToDynValue().ToPrintStringPlain()));
+						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor, idx.String ?? idx.ToDynValue().ToPrintStringPlain()));
 					}
 
 					if (m_Script.MemoryLimit != 0)

@@ -23,8 +23,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return null;
 
 			// Lua 5.4 put the type first.
-			return new ScriptRuntimeException(m_Lua55 ? "attempt to {0} a {3} value ({1} '{2}')" : "attempt to {0} {1} '{2}' (a {3} value)", operation, kind, name, type.ToLuaTypeString());
+			return new ScriptRuntimeException(m_Lua55 ? "attempt to {0} a {3} value ({1} '{2}')" : "attempt to {0} {1} '{2}' (a {3} value)", operation, kind, name, type.ToLuaTypeString())
+				{ VariableKind = kind, VariableName = name == UnknownKey ? null : name };
 		}
+
+		// What Lua writes for a key that is not a string constant.
+		const string UnknownKey = "?";
 
 		/// <summary>
 		/// The name of the variable, field, method or string constant that gave the operand
@@ -75,7 +79,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					int key = constantKey ? p : FindProducer(p, 0, entryPoint);
 
 					// Lua names a key it knows, a string constant, and writes '?' for any other.
-					name = (key >= 0 && (constantKey || code[key].OpCode == OpCode.Literal) ? StringConstant(ref code[key]) : null) ?? "?";
+					name = (key >= 0 && (constantKey || code[key].OpCode == OpCode.Literal) ? StringConstant(ref code[key]) : null) ?? UnknownKey;
 
 					if (code[address].OpCode == OpCode.ThisCall)
 						kind = "method";

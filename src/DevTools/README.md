@@ -24,6 +24,9 @@ says; those without were not tried on that day.
 | Do the debuggers survive random clients? | `dotnet build -c Release -f net8.0 $r/Debugger -o $o/dbg/core && DBG_OUT=$o/dbg python3 $r/Debugger/fuzz.py vscode 1 2` | 31 s |
 | Does the library survive trimming in a browser? | `src/DevTools/TrimTest/run-smoke.sh` | 12 s |
 | Does a long game lose memory? | `dotnet run -c Release -f net10.0 --project src/DevTools/Soak -- 100000 5000` | 16 s; 1,000,000 frames without the numbers |
+| Do the tools of this page still build and run? A new project has to be in it | `python3 tools/check-devtools.py` | 40 s |
+| Do 28 libraries from LuaRocks give what they give in real Lua? ([libraries.md](../../docs/libraries.md)) | `python3 src/DevTools/Libraries/run.py` | 10 minutes, its page says |
+| Do the links between the documents work, and does the index of MIGRATING have every entry? | `python3 tools/check-docs.py` | 1 s |
 | Would the tests notice a known fault? | `python3 tools/controls/check.py` | 104 s |
 
 ## How fast, and how much memory?
@@ -32,6 +35,7 @@ says; those without were not tried on that day.
 |---|---|---|
 | Did my change make the common programs faster? `ab old.dll new.dll 21` compares two builds | `dotnet run -c Release --project src/DevTools/Benchmarks -- workloads 1` | 12 s; 7 rounds to compare |
 | Which small operation changed? `count.sh` counts instructions, `barriers.sh` write barriers on IL2CPP | `WORK=$o/vm $r/VmLoops/build.sh new && WORK=$o/vm $r/VmLoops/ab.sh new new 1 core method_ 1`; build `old` in a worktree of the old commit | 19 s for this one round |
+| How many operands of arithmetic could the compiler prove to be integers or floats? | `WORK=$o/kn $r/KnownNumbers/count.sh` | 20 s |
 | ... on ARM64, between two commits | `tools/arm64/speed.py origin/next my-branch`, 15 minutes says its README | |
 | What does a call between Lua and C# cost, for each binding? | `WORK=$o/clr $r/ClrCalls/build.sh new && WORK=$o/clr $r/ClrCalls/count.sh new core Generated prop_` | 41 s |
 | What does loading cost per KB of source? | `WORK=$o/pa $r/Parser/build.sh new && dotnet $o/pa/new/core/loads.dll bytes . $r/Parser/sources.txt` | 27 s |
@@ -58,11 +62,7 @@ says; those without were not tried on that day.
 `LuaCSharp`, `OtherEngines`, `EngineScan`, `Profile`, `CompileBisect`, `TableOrder`, `UnityEnhancedPoc`, `RegisterVm` and
 `AotExceptions`. Most need old commits, which their READMEs name.
 
-## Nobody would miss
+## Removed
 
-- `Research/OneTest`: `DotNetCoreTestRunner.dll /unit /test:Fixture.Name` does the same since 2026-12-24.
-- `Research/Review`: each of its findings is fixed and has a test.
-- `Research/ChunkGrowth`: it ends in an exception, because it reads private fields that are gone. Its note is finished.
-- `Playground`: two Lua files that print. CI runs it, and it checks nothing.
-- `PerformanceComparison`: MoonSharp against NLua in a few loops; `Rivals` and `VmLoops` say more. CI runs it, too.
-- `GeneratedInteropBench` and `Research/Loops`: they build, but `ClrCalls` and `VmLoops` measure the same things and more.
+`Playground`, `PerformanceComparison`, `GeneratedInteropBench` and, of `Research`, `OneTest`, `Review`, `ChunkGrowth` and
+`Loops`. The last commit with them is `a67f02f9`. To run one test: `DotNetCoreTestRunner.dll /unit /test:Fixture.Name`.

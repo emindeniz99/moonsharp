@@ -1,0 +1,16 @@
+Fault: an object keeps the descriptor its type had before a registration
+Test: unit InteropCacheTests.Interop_Cache_BaseRegisteredAfterDerivedPushIsSeen
+Test: unit InteropCacheTests.Interop_Cache_RegistrationPolicyChangeIsSeen
+
+diff --git a/src/MoonSharp.Interpreter/Interop/UserDataRegistries/TypeDescriptorRegistry.cs b/src/MoonSharp.Interpreter/Interop/UserDataRegistries/TypeDescriptorRegistry.cs
+index 80c9ddb2..2ce0b3c1 100755
+--- a/src/MoonSharp.Interpreter/Interop/UserDataRegistries/TypeDescriptorRegistry.cs
++++ b/src/MoonSharp.Interpreter/Interop/UserDataRegistries/TypeDescriptorRegistry.cs
+@@ -384,7 +384,6 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
+ 			if (s_ObjectTypes.Count > 0)
+ 			{
+ 				s_ObjectTypes.Clear();
+-				Volatile.Write(ref s_Recent, new ObjectType[8]);
+ 			}
+ 		}
+ 

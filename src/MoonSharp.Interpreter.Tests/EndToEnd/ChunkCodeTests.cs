@@ -522,6 +522,28 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// A load counts its text, which can measure the memory, which asks the interrupt handler, and that loads too: both
+		// sources had one number, and the errors of one chunk named the other.
+		[Test]
+		public void Chunk_AHandlerLoadsWhileASourceIsAdded()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.MemoryLimit = 2 << 20;
+			int loads = 0;
+			s.Options.InterruptHandler = executed => { s.LoadString("return 'handler chunk'", null, "handler" + ++loads); return false; };
+
+			for (int i = 0; i < 40; i++)
+			{
+				var ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString("local t = nil" + new string(' ', 300000) + "return t.x", null, "main" + i));
+				StringAssert.StartsWith("main" + i + ":", ex.DecoratedMessage);
+			}
+
+			Assert.Greater(loads, 0);
+
+			for (int i = 0; i < s.SourceCodeCount; i++)
+				Assert.AreEqual(i, s.GetSourceCode(i).SourceID);
+		}
+
 		// require is compiled when it is called first, so until then only the Script has its text.
 		[Test]
 		public void Chunk_ADetachedDebuggerLeavesTheTextsWithoutCode()

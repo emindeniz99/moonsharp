@@ -335,13 +335,17 @@ namespace MoonSharp.Interpreter
 				m_MainProcessor.CheckLoadingThread();
 
 			// The entry stays for good, the text goes with the chunk. The lines are counted when they are made.
-			long entry = MemoryMeter.SourceBytes + MemoryMeter.StringBytes(name.Length);
-			Charge(entry);
-			SourceCode source = new SourceCode(name, code, m_Sources.Count, this);
 			// The name is also in the two instructions around the code.
-			ChargeSource(source, source.TextOrNull, MemoryMeter.StringBytes(code.Length) + 2 * MemoryMeter.StringBytes(name.Length));
-			m_SourceBytes += entry;
+			long entry = MemoryMeter.SourceBytes + MemoryMeter.StringBytes(name.Length);
+			long text = MemoryMeter.StringBytes(code.Length) + 2 * MemoryMeter.StringBytes(name.Length);
+
+			// Before the source takes its number: this can call the interrupt handler, which can load a chunk.
+			Charge(entry + text);
+
+			SourceCode source = new SourceCode(name, code, m_Sources.Count, this);
 			m_Sources.Add(source);
+			source.TextOrNull.ChargedBytes += text;
+			m_SourceBytes += entry + (source.HoldsText ? text : 0);
 			return source;
 		}
 

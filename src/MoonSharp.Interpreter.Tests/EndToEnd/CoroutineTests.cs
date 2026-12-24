@@ -724,10 +724,13 @@ checkresume(6, false, 'cannot resume dead coroutine');
 			// Coroutines that wait can be many and wait for long; what they handed over is the receiver's.
 			Script s = new Script();
 			DynValue co = s.CreateCoroutine(s.DoString("return function() coroutine.yield((make())) coroutine.yield() end"));
-			System.WeakReference yielded = YieldAnObject(s, co);
+			System.WeakReference yielded = null;
+			// On threads that have ended: Mono holds whatever a stack still shows, here 299 times in 300.
+			ChunkCodeTests.OnAnotherThread(() => yielded = YieldAnObject(s, co));
 
 			for (int i = 0; i < 5 && yielded.IsAlive; i++)
 			{
+				ChunkCodeTests.OnAnotherThread(() => System.GC.KeepAlive(new object()));
 				System.GC.Collect();
 				System.GC.WaitForPendingFinalizers();
 			}

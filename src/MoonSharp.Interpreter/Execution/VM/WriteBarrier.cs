@@ -1,19 +1,16 @@
-using System.Runtime.CompilerServices;
-
 namespace MoonSharp.Interpreter.Execution.VM
 {
 	/// <summary>
-	/// <see cref="LuaValue.StoreObject"/>, which has the reason, for any other field that holds a reference.
+	/// For a field that holds a reference and is written in every call:
+	/// <c>if (WriteBarrier.IsFree || !ReferenceEquals(field, value)) field = value;</c>. <see cref="LuaValue.StoreObject"/>
+	/// has the reason. Where the constant is true the compiler leaves only the store.
 	/// </summary>
 	internal static class WriteBarrier
 	{
-		[MethodImpl(MethodImplOptions.AggressiveInlining)]
-		internal static void Store<T>(ref T field, T value) where T : class
-		{
 #if ENABLE_IL2CPP
-			if (!ReferenceEquals(field, value))
+		internal const bool IsFree = false;
+#else
+		internal const bool IsFree = true;
 #endif
-				field = value;
-		}
 	}
 }

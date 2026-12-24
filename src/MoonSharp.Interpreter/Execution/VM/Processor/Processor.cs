@@ -178,7 +178,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
 			frame.ReturnAddress = -1;
 			frame.SetFunction(closure);
-			WriteBarrier.Store(ref frame.CallingSourceRef, s_HostCallLocation);
+			frame.CallingSourceRef = s_HostCallLocation;
 			frame.Flags = flags;
 
 			return closure.EntryPointByteCodeLocation;
@@ -473,7 +473,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				u = next;
 			}
 
-			WriteBarrier.Store(ref m_OpenUpvalues, u);
+			if (WriteBarrier.IsFree || !ReferenceEquals(m_OpenUpvalues, u))
+				m_OpenUpvalues = u;
 		}
 
 		/// <summary>

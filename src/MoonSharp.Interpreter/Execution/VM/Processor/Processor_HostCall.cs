@@ -67,7 +67,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					frame.Debug_EntryPoint = function.EntryPointByteCodeLocation;
 					frame.ReturnAddress = -1;
 					frame.SetFunction(function);
-					WriteBarrier.Store(ref frame.CallingSourceRef, s_HostCallLocation);
+					frame.CallingSourceRef = s_HostCallLocation;
 					frame.Flags = CallStackItemFlags.CallEntryPoint;
 
 					LuaValue result = Processing_LoopValue(function.EntryPointByteCodeLocation);

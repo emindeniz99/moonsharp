@@ -49,7 +49,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (head == Items.Length)
 				Grow(head + 1);
 
-			Items[head].Set(ref item);
+			Items[head].Set(item);
 			Count = head + 1;
 		}
 
@@ -148,7 +148,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			ref LuaValue slot = ref Items[--Count];
 			LuaValue v = slot;
-			slot.StoreObject(null);
+
+			if (WriteBarrier.IsFree || v.Object != null)
+				slot.Object = null;
+
 			return v;
 		}
 
@@ -161,7 +164,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// Cleared so the stack does not keep popped objects alive.
 			for (int i = newTop; i < oldTop; i++)
-				items[i].StoreObject(null);
+				if (WriteBarrier.IsFree || items[i].Object != null)
+					items[i].Object = null;
 
 			Count = newTop;
 		}

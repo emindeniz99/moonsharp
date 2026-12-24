@@ -30,11 +30,10 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal void Reuse(CallbackFunction callBackFunction, SourceRef sourceRef)
 		{
-			WriteBarrier.Store(ref m_Callback, callBackFunction);
+			if (WriteBarrier.IsFree || !ReferenceEquals(m_Callback, callBackFunction))
+				m_Callback = callBackFunction;
 
-#if ENABLE_IL2CPP
-			if (!ReferenceEquals(CallingLocation, sourceRef))
-#endif
+			if (WriteBarrier.IsFree || !ReferenceEquals(CallingLocation, sourceRef))
 				CallingLocation = sourceRef;
 		}
 

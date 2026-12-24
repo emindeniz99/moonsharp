@@ -46,7 +46,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public void SetFunction(Closure function)
 		{
-			WriteBarrier.Store(ref Function, function);
+			Function = function;
 #if !ENABLE_IL2CPP
 			Upvalues = function.Upvalues;
 #endif
@@ -60,15 +60,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			Debug_EntryPoint = 0;
 			Debug_Symbols = 0;
-			WriteBarrier.Store(ref CallingSourceRef, null);
-			WriteBarrier.Store(ref ClrFunction, null);
-			WriteBarrier.Store(ref Handlers, null);
+
+			if (WriteBarrier.IsFree || CallingSourceRef != null)
+				CallingSourceRef = null;
+
+			if (WriteBarrier.IsFree || ClrFunction != null)
+				ClrFunction = null;
+
+			if (WriteBarrier.IsFree || Handlers != null)
+				Handlers = null;
+
+			if (WriteBarrier.IsFree || Function != null)
+				Function = null;
+
 			BasePointer = 0;
 			ReturnAddress = 0;
 			ArgCount = 0;
 			Flags = CallStackItemFlags.None;
 			CCalls = 0;
-			WriteBarrier.Store(ref Function, null);
 #if !ENABLE_IL2CPP
 			Upvalues = null;
 #endif

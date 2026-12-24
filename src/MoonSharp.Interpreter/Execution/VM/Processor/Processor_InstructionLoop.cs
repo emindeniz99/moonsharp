@@ -2042,12 +2042,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				int depth = m_ExecutionStack.Count;
 				ref CallStackItem frame = ref m_ExecutionStack.Push();
-				WriteBarrier.Store(ref frame.ClrFunction, callback);
+				frame.ClrFunction = callback;
 				frame.ReturnAddress = instructionPtr;
-				WriteBarrier.Store(ref frame.CallingSourceRef, sref);
+				frame.CallingSourceRef = sref;
 				frame.BasePointer = -1;
 				frame.ArgCount = argsCount;
-				WriteBarrier.Store(ref frame.Handlers, handlers);
+
+				if (WriteBarrier.IsFree || handlers != null)
+					frame.Handlers = handlers;
+
 				frame.Flags = flags;
 				frame.CCalls = cCalls;
 
@@ -2129,7 +2132,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				frame.ReturnAddress = instructionPtr;
 				frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
 				frame.SetFunction(closure);
-				WriteBarrier.Store(ref frame.Handlers, CallStackItemHandlers.Create(continuation, handler, unwindHandler, metamethod, returnsToPending));
+				frame.Handlers = CallStackItemHandlers.Create(continuation, handler, unwindHandler, metamethod, returnsToPending);
 				frame.Flags = flags;
 				frame.CCalls = cCalls;
 
@@ -2290,7 +2293,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			frame.ReturnAddress = instructionPtr;
 			frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
 			frame.SetFunction(closure);
-			WriteBarrier.Store(ref frame.Handlers, handlers);
+
+			if (WriteBarrier.IsFree || handlers != null)
+				frame.Handlers = handlers;
+
 			frame.Flags = CallStackItemFlags.None;
 			frame.CCalls = cCalls;
 			CountNativeCall(ref frame);
@@ -2347,9 +2353,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int top = m_ValueStack.Count;
 
 			ref CallStackItem frame = ref m_ExecutionStack.Push();
-			WriteBarrier.Store(ref frame.ClrFunction, protector);
+			frame.ClrFunction = protector;
 			frame.ReturnAddress = instructionPtr;
-			WriteBarrier.Store(ref frame.CallingSourceRef, sref);
+			frame.CallingSourceRef = sref;
 			frame.BasePointer = -1;
 			frame.ArgCount = argsCount;
 			frame.Flags = flags;

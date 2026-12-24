@@ -28,10 +28,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public double Number;
 		public DataType Type;
 
+#if ENABLE_IL2CPP
+		// Not fields: il2cpp asks in each method of a class with static fields whether the class is initialized. Those
+		// questions were 9% of the instructions of a script.
+		public static LuaValue Nil { get { return default(LuaValue); } }
+		public static LuaValue Void { get { return new LuaValue() { Type = DataType.Void }; } }
+		public static LuaValue True { get { return new LuaValue() { Type = DataType.Boolean, Number = 1 }; } }
+		public static LuaValue False { get { return new LuaValue() { Type = DataType.Boolean, Number = 0 }; } }
+#else
 		public static readonly LuaValue Nil = default(LuaValue);
 		public static readonly LuaValue Void = new LuaValue() { Type = DataType.Void };
 		public static readonly LuaValue True = new LuaValue() { Type = DataType.Boolean, Number = 1 };
 		public static readonly LuaValue False = new LuaValue() { Type = DataType.Boolean, Number = 0 };
+#endif
 
 		/// <summary>
 		/// Object = value, for every slot that a script writes to often. Unity's incremental garbage collector, which is
@@ -45,9 +54,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public void StoreObject(object value)
 		{
-#if ENABLE_IL2CPP
-			if (!ReferenceEquals(Object, value))
-#endif
+			if (WriteBarrier.IsFree || !ReferenceEquals(Object, value))
 				Object = value;
 		}
 
@@ -69,7 +76,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public void Set(LuaValue value)
 		{
+#if ENABLE_IL2CPP
 			Set(ref value);
+#else
+			this = value;
+#endif
 		}
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -92,7 +103,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public void SetUndeclared()
 		{
-			StoreObject(null);
+			if (WriteBarrier.IsFree || Object != null)
+				Object = null;
+
 			Number = 1;
 			Type = DataType.Nil;
 		}
@@ -105,8 +118,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public static LuaValue FromNumber(double number)
 		{
-			// Not v.Object = null: il2cpp marks that store too.
+#if ENABLE_IL2CPP
+			// il2cpp marks v.Object = null too. Mono makes a detour for default(LuaValue).
 			LuaValue v = default(LuaValue);
+#else
+			LuaValue v;
+			v.Object = null;
+#endif
 			v.Number = number;
 			v.Type = DataType.Number;
 			return v;
@@ -119,7 +137,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public void SetNumber(double number)
 		{
-			StoreObject(null);
+			if (WriteBarrier.IsFree || Object != null)
+				Object = null;
+
 			Number = number;
 			Type = DataType.Number;
 		}
@@ -130,7 +150,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public void SetBoolean(bool value)
 		{
-			StoreObject(null);
+			if (WriteBarrier.IsFree || Object != null)
+				Object = null;
+
 			Number = value ? 1 : 0;
 			Type = DataType.Boolean;
 		}

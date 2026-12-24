@@ -19,9 +19,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return new Script(CoreModules.Preset_Complete | CoreModules.Json, LuaVersion.Lua55);
 		}
 
-		static string Error(TestDelegate code)
+		static string Error(Action code)
 		{
-			return Assert.Throws<ScriptRuntimeException>(code).Message;
+			return Assert.Throws<ScriptRuntimeException>(() => code()).Message;
 		}
 
 		// The arguments of a callback: in a list of their own, and in place on the stack.

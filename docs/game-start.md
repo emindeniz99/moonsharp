@@ -2,19 +2,22 @@
 
 What a game pays before its first frame of Lua, and what to do about it. Two things matter most:
 
-1. **Ship bytecode instead of source.** 200 KB of Lua load in 15 ms instead of 52, and take half the memory.
+1. **Ship bytecode instead of source.** 200 KB of Lua load in 16 ms instead of 45, and take two thirds of the memory.
 2. **[Generate the bindings](source-generator.md)** of your C# types. 50 types register in 4 ms instead of 14.
 
 Measured on IL2CPP code from Unity 6000.0's own tools, on a Linux x64 desktop, without the engine. **Not measured on a phone**,
-where everything takes longer. The first time in a process, medians of 9:
+where everything takes longer. The first time in a process, medians of 25. "Before" is the package before the changes of
+2026-12-24:
 
-| | Time, ms | Memory taken, MB |
-|---|---:|---:|
-| the first `new Script`, with any preset | 8 | 0.5 |
-| register 50 types by reflection, and use each once | 17 | 2.2 |
-| register 50 types with generated bindings, and use each once | 5 | 0.8 |
-| load 200 KB of source | 52 | 20 |
-| load the same as bytecode | 15 | 10 |
+| | Time, ms, before | Now | Memory taken, MB, before | Now |
+|---|---:|---:|---:|---:|
+| the first `new Script`, with any preset | 8 | 8 | 0.5 | 0.5 |
+| register 50 types by reflection, and use each once | 18 | 17 | 3.0 | 2.3 |
+| register 50 types with generated bindings, and use each once | 7 | 5 | 1.4 | 0.8 |
+| load 200 KB of source | 52 | 45 | 21 | 15 |
+| load the same as bytecode | 16 | 16 to 18 | 10 | 10 |
+
+Two copies of one program differed by up to 7%.
 
 How it was measured, and what the memory is made of: [research/2026-12-24-game-start.md](research/2026-12-24-game-start.md).
 
@@ -105,9 +108,9 @@ None of this needs a change in MoonSharp.
 - **In a loading screen.** Create the `Script`, register the types and load the scripts there. The first use of anything is
   the slow one: every later `new Script` takes 0.03 ms.
 - **In parts.** Load one file in each frame, and none has the whole cost. Ten files of 20 KB, one after the other: at most
-  5 ms for one as bytecode, 8 as source. `script.LoadFile` loads without running.
+  5 ms for one as bytecode, 6 as source. `script.LoadFile` loads without running.
 - **On another thread, as bytecode.** The frames go on, except while the garbage collector works: the other thread stood still for
-  at most 3 ms at a time with bytecode and 5 with source. This was without Unity's incremental collector. WebGL has no threads.
+  at most 3 to 5 ms at a time. This was without Unity's incremental collector. WebGL has no threads.
 
 ```csharp
 // On Unity's thread: the first Script reads Resources, and so does this.

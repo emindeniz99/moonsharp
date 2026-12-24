@@ -42,6 +42,12 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue ipairs(ScriptExecutionContext executionContext, CallbackArguments args) 
 		{
+			LuaValue plain = args.GetLuaValue(0);
+
+			// the usual table: three results on the stack, where a generic for takes them without a tuple
+			if (plain.Type == DataType.Table && ((Table)plain.Object).MetaTable == null)
+				return executionContext.Results(s_NextIndex.ToLuaValue(), plain, LuaValue.FromNumber(0));
+
 			DynValue table = args[0];
 
 			return CallMetamethod(executionContext, table, "__ipairs")
@@ -58,6 +64,11 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue pairs(ScriptExecutionContext executionContext, CallbackArguments args) 
 		{
+			LuaValue plain = args.GetLuaValue(0);
+
+			if (plain.Type == DataType.Table && ((Table)plain.Object).MetaTable == null)
+				return executionContext.Results(Next.ToLuaValue(), plain, LuaValue.Nil);
+
 			DynValue table = args[0];
 
 			return CallMetamethod(executionContext, table, "__pairs")

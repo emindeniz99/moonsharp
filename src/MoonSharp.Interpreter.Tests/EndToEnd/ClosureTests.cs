@@ -401,6 +401,41 @@ return g(|x,y|f(x,y,1), 2)
 			Assert.AreEqual(7, s.Call(g, 2).Number);
 		}
 
+		[Test]
+		public void ClosuresOfACallThatFailedKeepTheirUpvalues()
+		{
+			// The host catches the error and calls on: the place on the stack where x was belongs to the next call.
+			Script s = new Script();
+			s.DoString(@"
+				function busy(...) local a, b, c, d, e, f, g, h = ... return h or a end");
+			var host = new System.InvalidOperationException("host");
+			s.Globals["boom"] = (System.Action)(() => { throw host; });
+			s.Globals["callFails"] = DynValue.NewCallback((ctx, args) =>
+			{
+				try { return ctx.Call(args[0], args[1]); }
+				catch (System.Exception) { return DynValue.Nil; }
+			});
 
+			foreach (string stop in new[] { "error('stop')", "boom()", "local t = nil; t.x = 1" })
+			{
+				foreach (System.Action<DynValue> call in new System.Action<DynValue>[]
+				{
+					f => Assert.Catch<System.Exception>(() => s.Call(f)),
+					f => Assert.Catch<System.Exception>(() => f.Function.Call(DynValue.True)),
+					f => s.Call(s.Globals["callFails"], f, DynValue.True),
+					f => Assert.Catch<System.Exception>(() => f.Function.Call<int, int>(1)),
+				})
+				{
+					DynValue fail = s.DoString("return function(a) local x, y = 'kept', 1 get = function() y = y + 1 return x .. y end " + stop + " end");
+					call(fail);
+
+					for (int i = 2; i < 5; i++)
+					{
+						Assert.AreEqual(8, s.Call(s.Globals["busy"], 1, 2, 3, 4, 5, 6, 7, 8).Number);
+						Assert.AreEqual("kept" + i, s.Call(s.Globals["get"]).String, stop);
+					}
+				}
+			}
+		}
 	}
 }

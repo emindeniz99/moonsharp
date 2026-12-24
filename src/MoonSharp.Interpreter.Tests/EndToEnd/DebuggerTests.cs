@@ -515,5 +515,33 @@ end)(10)", 4);
 			Assert.AreEqual(stops[2], stops[3]);
 			Assert.AreEqual(stops[0], stops[2]);
 		}
+
+		[Test]
+		public void Debugger_ALocalOfTheLastIterationIsNotShownBeforeItIsDeclaredAgain()
+		{
+			foreach (string head in new[] { "for i = 1, 2 do", "for _, i in ipairs({ 1, 2 }) do", "local i = 0 while i < 2 do i = i + 1" })
+			{
+				var debugger = new TestDebugger();
+				Script script = ScriptWith(debugger);
+				var seen = new List<string>();
+				int stops = 0;
+
+				// A step stops, then the values are asked for.
+				debugger.OnStop = () =>
+				{
+					if (stops++ % 2 == 0)
+						return DebuggerAction.ActionType.Refresh;
+
+					if (debugger.Lines.Last() == 2)
+						seen.Add(string.Join(",", debugger.Shown[WatchType.Locals].Where(w => w.Value != null && (w.Name == "x" || w.Name == "y")).Select(w => w.Name).ToArray()));
+
+					return DebuggerAction.ActionType.StepIn;
+				};
+
+				script.DoString(head + "\n\tlocal x = i\n\tlocal y = x\nend");
+				Assert.AreEqual(2, seen.Count, head);
+				Assert.AreEqual("|", string.Join("|", seen.ToArray()), head);
+			}
+		}
 	}
 }

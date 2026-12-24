@@ -23,6 +23,7 @@ file adds what an agent needs on top of it.
 | Unity importer for `.lua` files (editor code of the package) | `src/MoonSharp.UnityImporter` ([README](README.md#lua-files-as-assets)) |
 | Benchmarks and other developer tools | `src/DevTools` ([Benchmarks README](src/DevTools/Benchmarks/README.md)); memory over 1,000,000 frames of a made-up game: `Soak` ([README](src/DevTools/Soak/README.md)) |
 | Size tracking | `tools/size` (ROADMAP, "Size tracking") |
+| Tests and speed of two commits on ARM64 machines (or on any other) | `tools/arm64` ([README](tools/arm64/README.md)) |
 | Standing controls: planted faults that a test must notice | `tools/controls` ([README](tools/controls/README.md)) |
 | Plans, decisions, open work, "Needs the owner" | [docs/ROADMAP.md](docs/ROADMAP.md) |
 | Every change a script or host can observe | [docs/MIGRATING.md](docs/MIGRATING.md) |
@@ -339,6 +340,7 @@ change locally and say what only CI can prove.
 | `ci.yml` | push to `master`, pull requests to `master` | `docker-ci` (Mono and .NET runners in the `Dockerfile` image), `nativeaot-unit`, `size` (report only), `upm-artifact` (packages, CLI, VS Code extension, embedded runner, Hardwire smoke and check), `devtools-build` |
 | `hosting.yml` | push to `master`, pull requests | The corpus on .NET (three modes and invariant globalization), both browser builds in three browsers, Java (worker, CoreCLR, NativeAOT), browser load budget (report only) |
 | `luacats.yml` | push to `master`, pull requests | LuaCATS sample definitions up to date and accepted by lua-language-server |
+| `arm64.yml` | manual | On ARM64 Linux and Apple silicon: the unit suite (.NET, NativeAOT, Mono) and the corpus, or the speed of two commits ([tools/arm64](tools/arm64/README.md)) |
 | `unity.yml` | manual (push to `master` once the Unity secrets exist) | Unity editor and IL2CPP player matrix; skipped without the Unity secrets |
 | `upm-release.yml` | `v*` tags | NuGet and UPM branch publishing; tags are the owner's |
 

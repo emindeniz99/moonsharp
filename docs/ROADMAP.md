@@ -195,6 +195,7 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an 
 
 | Work | Where |
 |---|---|
+| ARM64: the tests and the speed on real processors, a Linux server and Apple silicon | branch `ci/arm64`: `arm64.yml` (by hand) and [tools/arm64](../tools/arm64/README.md); no run yet |
 | Measured comparison with Lua-CSharp on the same workloads | report pending |
 | Comparison of other engines (Lua-CSharp, Luau, Jint, xLua, xlua-ng, WattleScript, UniLua and others) and a profile of MoonSharp | to be published under `docs/research/` |
 | The register VM prototype measured in a Unity IL2CPP player, for speed and size (decision 2026-10-29) | branches `ci/unity-il2cpp-bench` (benchmark mode of the test bed, `unity.yml` inputs `bench` and `bench_baseline`) and `spike/register-vm-unity` (the prototype with those merged in); waits for the Unity secrets, see "Needs the owner" and [register-vm-spike.md](research/register-vm-spike.md#how-to-measure-on-il2cpp) |

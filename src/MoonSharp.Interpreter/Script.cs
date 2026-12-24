@@ -196,6 +196,39 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="Charge"/> for a string that a function gave. One that the script holds already costs nothing. Only
+		/// a measurement knows, so it uses up the room until the next one.
+		/// </summary>
+		internal void ChargeString(string s)
+		{
+			long bytes = MemoryMeter.StringBytes(s.Length);
+
+			if (bytes > MemoryLeft)
+				CheckMemory(bytes, s);
+
+			MemoryLeft -= bytes;
+		}
+
+		/// <summary>
+		/// The value of an error that pcall catches: when its text does not fit in the memory limit, "not enough memory".
+		/// </summary>
+		internal DynValue ChargeErrorValue(DynValue value)
+		{
+			if (m_MemoryLimit == 0 || value.Type != DataType.String)
+				return value;
+
+			try
+			{
+				ChargeString(value.String);
+				return value;
+			}
+			catch (ScriptRuntimeException ex)
+			{
+				return ex.ErrorValue;
+			}
+		}
+
+		/// <summary>
 		/// <see cref="Charge"/> for a buffer that a library function fills: checks that its size fits, each time it
 		/// grew, and leaves the count to the string made from it.
 		/// </summary>
@@ -214,9 +247,13 @@ namespace MoonSharp.Interpreter
 			m_MainProcessor.WorkInCall(steps);
 		}
 
-		void CheckMemory(long bytes)
+		void CheckMemory(long bytes, string given = null)
 		{
 			MemoryMeter meter = Measure();
+
+			if (given != null && meter.Has(given))
+				bytes = 0;
+
 			long left = m_MemoryLimit - meter.Bytes;
 
 			// The room a script close to its limit gets anyway, so that it is not measured on every allocation.
@@ -258,8 +295,8 @@ namespace MoonSharp.Interpreter
 
 		SourceCode AddSource(string name, string code)
 		{
-			// The text, and its lines once more.
-			long bytes = 2 * MemoryMeter.StringBytes(code.Length);
+			// The text, and its lines once more, and the name with the two instructions that hold it.
+			long bytes = 2 * MemoryMeter.StringBytes(code.Length) + 3 * MemoryMeter.StringBytes(name.Length);
 			Charge(bytes);
 			m_SourceBytes += bytes;
 

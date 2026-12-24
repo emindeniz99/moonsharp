@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Standalone: not part of any solution. run.sh writes the 50 types to $(Types) first. -p:Aot=true with publish: NativeAOT. -->
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net472</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>gamestart</AssemblyName>
+    <Nullable>disable</Nullable>
+    <LangVersion>9</LangVersion>
+    <Interpreter Condition="'$(Interpreter)' == ''">../../../MoonSharp.Interpreter/MoonSharp.Interpreter.csproj</Interpreter>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <PublishAot Condition="'$(Aot)' == 'true' And '$(TargetFramework)' == 'net8.0'">true</PublishAot>
+    <StripSymbols>false</StripSymbols>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Types)" />
+    <ProjectReference Include="$(Interpreter)" />
+    <ProjectReference Include="../../../MoonSharp.SourceGenerator/MoonSharp.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" SetTargetFramework="TargetFramework=netstandard2.0" SkipGetTargetFrameworkProperties="true" />
+    <!-- Registration by reflection needs the members after trimming. -->
+    <TrimmerRootAssembly Include="gamestart" />
+  </ItemGroup>
+</Project>

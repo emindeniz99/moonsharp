@@ -30,6 +30,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   extension. `MOONSHARP_NO_LUA_IMPORTER` turns it off, for projects with another
   importer for `.lua` ([README.md](README.md#lua-files-as-assets)). Not run in a Unity
   editor yet, only against a stub of Unity's API.
+- In Unity, a development build with IL2CPP, and play mode of a project that builds with IL2CPP, write one warning to the
+  Console for the first type that scripts reach through reflection: generated bindings are about three
+  times faster there, up to six. `MOONSHARP_NO_REFLECTION_WARNING` turns it off.
+- Three samples in the Unity package, imported from the Package Manager window: a first script, game rules in Lua that
+  change while the game plays, and scripts from players with limits ([src/Unity/Samples](src/Unity/Samples)). Not run in
+  a Unity editor yet.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
   converted to delegates (`Closure.ToDelegate`), without boxing.
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)
@@ -167,6 +173,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Fixed
 
+- The memory limit counts every new string once: not those that the script holds
+  already, and also those from `json.parse` and caught errors, which were free
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - A memory, time or instruction limit stops a long `load` while it is compiled. One
   script could take gigabytes under a limit of 64 MB
   ([docs/MIGRATING.md](docs/MIGRATING.md)).
@@ -392,6 +401,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   the same on every runtime. .NET 9 and later, and ARM64, gave other results than x64 on .NET 8.
   The same for the iterator of `ipairs` called with a number of the script's own, and for the numbers
   given to the flag functions of an enum (`-1` is every flag of an unsigned enum on every runtime).
+- `new StandardUserDataDescriptor(...)` for a type with nested types works as the first use of the library.
+- A custom converter may give a type that C# widens to the one asked for, such as an `int` for a `long`, in
+  every access mode and in generated code. Only `Reflection` took it.
 - Code that is unloaded can be collected: when a collectible `AssemblyLoadContext` unloads (code reload in
   Unity 7), the registries of types, extension methods, delegate types and custom converters drop its types.
 - In Unity, `UnityAssetsScriptLoader` reads the scripts again in every play session. Without a domain reload

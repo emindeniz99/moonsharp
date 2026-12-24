@@ -6,7 +6,7 @@
       a 4.x since), and an older one refuses code that the SDK's takes: a call with a cancellation token and no
       other argument was ambiguous between two overloads with params (CS0121), which stopped the test sources in
       Unity 6000.0 and no build here: Roslyn up to 4.8 refuses it, 4.11 and later take it. CI builds the projects
-      that import this with 3.8.0 and 4.8.0 too.
+      that import this with 3.8.0 and with 4.3.0, the compiler of Unity 6000.0 (its csc.dll has file version 4.300), too.
     -->
     <PropertyGroup Condition="'$(UnityCompiler)' != ''">
         <RoslynCompilerType>Custom</RoslynCompilerType>

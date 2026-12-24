@@ -419,7 +419,8 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   not measured as IL2CPP code or on a phone, and no time was measured for it.
 - **Many hundreds of routines**: the scheduler looks at each one in each frame. A list sorted by time when a profile asks.
 - **A routine cannot wait for a task** ([frames.md](frames.md#what-it-is-not)): it would need `routines.update` to run in
-  `CallAsync`, which makes the whole frame's scripts wait. A host loop over `Coroutine.Awaited` in C# is the other design.
+  `CallAsync`, which makes the whole frame's scripts wait. `wait_for` of the sample waits for work that calls back; a host
+  loop over `Coroutine.Awaited` in C# is the other design.
 
 ### After `feat/await`
 

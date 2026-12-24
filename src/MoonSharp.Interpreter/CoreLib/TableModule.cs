@@ -19,7 +19,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		// A number as luaL_optint reads it: through a 64-bit integer, keeping the low 32 bits.
 		static int ToInt(double d)
 		{
-			return unchecked((int)(long)d);
+			return unchecked((int)Interop.Converters.NumericConversions.TruncateToInt64(d));
 		}
 
 		[MoonSharpModuleMethod]
@@ -343,7 +343,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			Table list = vlist.Table;
 			string sep = vsep.IsNil() ? "" : vsep.String;
-			int start = vstart.IsNilOrNan() ? 1 : (int)vstart.Number;
+			int start = vstart.IsNilOrNan() ? 1 : Interop.Converters.NumericConversions.TruncateToInt32(vstart.Number);
 			int end; 
 
 			if (vend.IsNilOrNan())
@@ -352,7 +352,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			else 
 			{
-				end = (int)vend.Number;
+				end = Interop.Converters.NumericConversions.TruncateToInt32(vend.Number);
 			}
 
 			if (end < start)
@@ -438,7 +438,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (len == null)
 					throw new ScriptRuntimeException("object length is not a number");
 
-				return (int)len;
+				return Interop.Converters.NumericConversions.TruncateToInt32(len.Value);
 			}
 			else
 			{

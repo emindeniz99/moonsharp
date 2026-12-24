@@ -288,6 +288,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `rawset`, comparisons in `table.sort`, C# functions called by C# functions, and others.
 - A wrong argument of `require` is reported at the call of `require`, not inside it.
 - The VS Code debugger stops where a C# function throws an exception that is not a script error.
+- A number past the integer range (`select(2^31, ...)`, `string.char(1/0)`, `table.unpack(t, 1/0, 3)`) means
+  the same on every runtime. .NET 9 and later, and ARM64, gave other results than x64 on .NET 8.
 
 ### Removed
 

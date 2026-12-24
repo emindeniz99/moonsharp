@@ -3111,3 +3111,19 @@ exception then goes on to the host as before: the same object, with its own stac
 changes.
 
 **Affected:** hosts with an `IDebugger` of their own.
+
+## A number past the integer range means the same on every runtime
+
+**Before:** where a library function wants an integer, a number outside the range of an `int` (or infinity, or nan)
+went through a C# cast, and that cast differs: x64 gave the lowest integer up to .NET 8 and on Mono, while .NET 9
+and later saturate, as ARM64 always did. On .NET 10, which Unity 7 uses, `select(2^31, ...)` returned nothing instead
+of failing, `string.char(2^31)` gave another character, `table.unpack(t, 1/0, 3)` returned one more `nil`, and
+`table.concat(t, ",", 2^31, 3)` returned `""` instead of failing.
+
+**After:** every runtime gives what x64 gave on .NET 8: such a number counts as the lowest integer. This covers
+`select`, `string.char`, `string.byte` and `string.sub` positions, `table.unpack`, `table.concat`, `table.insert`,
+`table.remove`, the base of `tonumber`, the level of `error`, `debug.traceback` and `debug.getinfo`, upvalue numbers,
+`os.exit`, and `CallbackArguments.AsInt` and `AsLong`.
+
+**Affected:** scripts that pass such numbers on ARM64 (phones, Apple Silicon) or on .NET 9 and later. Nothing changes
+on x64 with Mono or .NET 8.

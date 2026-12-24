@@ -138,7 +138,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			// Lua allows levels up to max. value of a double, while this has to be cast to int
 			// Probably never will be a problem, just leaving this note here
-			WatchItem wi = level.Number > 0 && frame < stacktrace.Length ? stacktrace[(int)frame] : null;
+			WatchItem wi = level.Number > 0 && frame < stacktrace.Length ? stacktrace[Interop.Converters.NumericConversions.TruncateToInt32(frame)] : null;
 
 			// The location of a C# function (address -1) is the call of it, which is not where the error is.
 			if (wi != null && wi.Location != null && (wi.Address >= 0 || wi.Location.IsClrLocation))
@@ -205,7 +205,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 
 			DynValue v_num = args.AsType(0, "select", DataType.Number, false);
-			int num = (int)v_num.Number;
+			int num = Interop.Converters.NumericConversions.TruncateToInt32(v_num.Number);
 
 			List<DynValue> values = new List<DynValue>();
 
@@ -277,7 +277,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				else
 					ee = DynValue.NewString(NumberFormatting.ToShortestString(args[0].Number));
 
-				int bb = (int)b.Number;
+				int bb = Interop.Converters.NumericConversions.TruncateToInt32(b.Number);
 
 				if (bb < 2 || bb > 36)
 					throw new ScriptRuntimeException("bad argument #2 to 'tonumber' (base out of range)");

@@ -75,7 +75,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					d = v.Number;
 				}
 
-				sb.Append((char)(d));
+				sb.Append(unchecked((char)Interop.Converters.NumericConversions.TruncateToInt32(d)));
 			}
 
 			return executionContext.Result(sb.ToString());
@@ -133,7 +133,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (vi.IsNil())
 				return defval;
 
-			int i = (int)Math.Round(vi.Number, 0);
+			int i = Interop.Converters.NumericConversions.TruncateToInt32(Math.Round(vi.Number, 0));
 
 			if (i == 0)
 				return null;

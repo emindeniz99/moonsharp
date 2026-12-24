@@ -68,6 +68,18 @@ routines.start(waves)
 routines.start(shoot)
 ```
 
+Lua for somebody who writes C#, in the words of this script and the next ones you meet:
+
+| Lua | In C# |
+|---|---|
+| `local price`, `function buy(item)` | A variable or function without `local` is global: C# finds `buy` in `script.Globals`, not `wave`. |
+| `nil`, `prices[item] == nil` | `null`; a key that a table does not have gives `nil`, no exception. Only `nil` and `false` count as false: `0` and `""` are true. |
+| `field:Spawn(...)`, `tower.Gold` | A colon calls a method, a dot reads a field or property. `field.Spawn(...)` is the mistake: Lua then passes no object. |
+| `"Wave " .. number`, `~=`, `and`, `or`, `not` | `+` for strings, `!=`, `&&`, `\|\|`, `!`. |
+| `for i = 1, 3 do` | `for (int i = 1; i <= 3; i++)`: the end counts. Lists start at 1, and `#list` is their length. |
+| `{ cannon = 30 }`, `{ 10, 20 }` | A table is both a dictionary and a list. |
+| `function() return field.Alive == 0 end` | A lambda, `() => field.Alive == 0`. |
+
 `waves` and `shoot` run side by side, each to its next wait. `wave` reads like a list of things to do, though it takes
 many seconds. The three functions at the end are plain functions: C# calls them when something happens, and they
 return at once.

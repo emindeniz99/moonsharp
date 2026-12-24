@@ -120,7 +120,9 @@ Console.WriteLine(six.Number + " " + result.Number);   // 6 8
 
 Where C# code is between the script and the function that waits, the error is "attempt to wait for a task across a
 CLR-call boundary": in the comparison function of `table.sort`, in the function of `string.gsub`, in a function that a
-C# callback calls with `script.Call`, in a Lua function called as a C# delegate. `pcall`, metamethods and `tostring` can wait.
+C# callback calls with `script.Call`, in a Lua function called as a C# delegate, and in the `Continuation` or the
+`ErrorHandler` of a callback's `TailCallData`. `pcall`, metamethods and `tostring` can wait. The message handler of
+`xpcall` cannot, as it cannot yield in Lua: the result is `false, "error in error handling"`.
 
 A coroutine that waits inside `coroutine.resume` or a function of `coroutine.wrap` makes the resuming script wait too,
 and `resume` returns what it would have returned without the wait. So a scheduler written in Lua stands still while one

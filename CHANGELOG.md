@@ -202,6 +202,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   operators; each of them stopped the build, the registration or was skipped.
 - A number converts to an enum for `Enum?`, `params Enum[]`, `ref Enum`, lists and dictionaries
   too, and one that does not fit is a script error instead of a CLR exception.
+- `char?` takes a string, as `char` does.
 
 ### Removed
 

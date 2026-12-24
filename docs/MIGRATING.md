@@ -2586,3 +2586,8 @@ happened with a number that the enum's underlying type cannot hold.
 "cannot convert a number to a clr type Color".
 
 **Affected:** hosts that read the boxed `int` from `DynValue.ToObject(typeof(SomeEnum))`.
+
+## `char?` takes the values that `char` takes
+
+A string could not be passed for a `char?` parameter, field or property ("cannot convert a string to a clr type
+System.Char"). Its first character is taken now, as for `char`.

@@ -37,6 +37,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string Many(params Fruit[] fs) { return string.Join("+", fs.Select(f => f.ToString()).ToArray()); }
 			public string List(List<Fruit> fs) { return Many(fs.ToArray()); }
 			public string Keys(Dictionary<Fruit, int> d) { return Many(d.Keys.ToArray()); }
+			public string Letter(char? c) { return c.HasValue ? c.ToString() : "none"; }
 		}
 
 		[MoonSharpUserData]
@@ -225,6 +226,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Script script = new Script();
 			Assert.AreEqual(Fruit.Plum, script.DoString("return 5").ToObject(typeof(Fruit)));
 			Assert.AreEqual(Fruit.Plum, script.DoString("return function() return 5 end").Function.Call<Fruit?>());
+		}
+
+		[Test]
+		public void InteropModes_ANullableCharTakesWhatACharTakes()
+		{
+			Check(typeof(Numbers), new Type[0], "o:Letter('x'), o:Letter(nil)", "x none", "o:Letter({})", "ScriptRuntimeException");
 		}
 
 		[Test]

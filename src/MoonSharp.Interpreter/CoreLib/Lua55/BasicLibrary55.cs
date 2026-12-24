@@ -35,8 +35,9 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue select(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			if (args.TypeAt(0) != DataType.String || args.StringAt(0) != "#")
-				Library55.Integer(args, 0, "select");
+			// An index past the last value gives nothing, also one that no int holds.
+			if ((args.TypeAt(0) != DataType.String || args.StringAt(0) != "#") && Library55.Integer(args, 0, "select") >= args.Count)
+				return DynValue.Void;
 
 			return BasicModule.select(executionContext, args);
 		}

@@ -115,4 +115,96 @@ true, and each is tested or named:
 
 ## As built
 
-Not built yet.
+`Execution/VM/DumpCheck.cs`, called by `Undump` after the instructions are read and before the fusion pass and
+the source locations. Per function: one pass over every instruction for the operands (dead code too), then the
+flow in the order of the addresses, with the shapes of the stack kept as a tree so that two ways are compared by
+one number; a jump back to code that no way had reached starts one more walk from there. Walks down a stack shape
+are counted against `64 * length + 4096` steps, and a dump that needs more is refused. [C]
+
+**What differs from the design above.**
+
+- Kinds are five, not three: *any*, *number*, *`...`*, *table of a constructor* (`TblInitN`, `TblInitI` and
+  `InitFieldF` cast the value below without looking) and *what `LessEq` leaves for `CNot`*. `...` is an ordinary
+  value everywhere except under `VarArgTbl 1`, which reads its packed number: the compiler gives `...` and call
+  results to almost every instruction, and each scalarizes what it takes. [C]
+- Rules that only reading the fusion pass and the shortcuts of a returning call brought out, each with a test
+  that fails without it: a comparison is followed by its `ToBool` (or `CNot` for `LessEq`); the `Swap` after
+  `Copy 0; IndexN` is `0 1`; a call named "for..in" stands in the exact nine instructions of a generic `for`;
+  `ToClose -1` is followed by `IterPrep`, and in Lua 5.5 `IterPrep 1` is preceded by it; `MkTuple` has two values
+  or more (the fused return of a list gives its caller the first one without looking whether there is one);
+  `ForLoop` clears a range of locals that exists (a negative one cleared the caller's part of the stack); every
+  number that is added to a depth is checked for overflow. [C]
+- To-be-closed markers are **not** paired statically (point 7). A `ToClose` in a loop without its `Close` only
+  makes the list of what waits grow, so that list now counts against the memory limit
+  (`Processor_ToBeClosed.cs`), as the lists of upvalues of a `Closure` do (`ByteCode.AddSymbolList`). A frame that
+  ends closes what it opened, as for source. [C]
+- Constants are nil, booleans, numbers, strings and, in Lua 5.5, integers; the one `Table` constant is the
+  `Meta` of the main chunk. A chunk without `_ENV` is refused unless it is a function of its own. [C]
+- Old formats (0x151 to 0x158) go through the same rules, with `Incr` allowed as their numeric `for` used it. Every
+  old dump in the unit suite loads. [C]
+- Three faults outside the checker were found by running changed dumps and are fixed where they are: a symbol
+  count and a symbol list length were believed before the bytes were there (`Processor_BinaryDump.cs`,
+  `Instruction.cs`), and `VarArgTbl 0` on a value that is no table was a `NullReferenceException`
+  (`Processor_Declarations55.cs`). [C]
+
+**The setting.** Unchanged: `BinaryChunks` (Allowed, FromScriptLoader, Refused) and the hosts' `allowBytecode`
+say which dumps are loaded at all; the check is on for every dump that is, with no switch. [C]
+
+**Cost.** Commit of this note's branch, 4 cores of a Xeon at 2.1 GHz, .NET 8,
+`CheckedBytecode time 21 <the repository's 170 Lua files>` under the benchmark lock, 129 files that compile as
+Lua 5.2, 340,634 bytes of source, medians of 21 rounds, with `research.patch` for the switch:
+
+| | With source locations | Without |
+|---|---:|---:|
+| From source | 36.75 ms | 38.02 ms |
+| Dump, no check (twice: A/A 2.6% and 1.2%) | 18.67 and 18.18 ms | 16.79 and 16.59 ms |
+| Dump, checked | 20.33 ms | 18.69 ms |
+| The check, of what the dump saves | **10.4%** | **9.4%** |
+| The check, of the load without it | 10.3% | 12.0% |
+
+Loading these dumps is 2.0 to 2.3 times faster than compiling, not three (the files are small and many); the
+check takes a tenth of the gain against a budget of a fifth. The interpreter DLL grows from 685,056 to
+697,856 bytes (12,800). [C]
+
+**Proof.** [C] unless marked.
+
+1. `CheckedBytecode run` over the repository's 170 Lua files in both versions: 297 compile, 295 dumps accepted and
+   run, 2 are refused by `Dump` itself (a string with an unpaired surrogate, as before). The 194 dumps of the
+   attack's seeds run unchanged. The conformance corpus from bytecode: 454 of 454. The binding matrix of host
+   calls with every chunk and every `load` going through a dump: 6,136 results per version, equal to the run
+   from source but for the reference numbers of tables and functions. The unit suite: 2,356 of 2,356 on .NET 8, 2,277 of 2,278 run (3 skipped) as Unity compiles it, 2,168 run and none failed on Mono.
+2. Changed dumps, each loaded and run by a script inside a table of its own under an instruction limit and a
+   64 MB limit, with canaries in the host's globals and the caller's locals: 
+
+   | Changes | Dumps | Refused | Ran | Interrupted | Anything else |
+   |---|---:|---:|---:|---:|---:|
+   | 1 to 4 random bytes (seeds 2,000,001 to 3,000,000) | 1,000,000 | 812,250 | 185,023 | 2,727 | 0 |
+   | 1 to 3 changes by a tool that knows the format (seeds 1 to 7,000,000) | 7,000,000 | 4,012,576 | 2,975,255 | 12,169 | 0 |
+
+   "Ran" includes script errors. Both rows are from the final code, with the depth trace and the poisoned slots
+   of point 3 on. Rules were added while earlier millions ran; the last change that found anything was the
+   one refused by the `MkTuple` rule, at seed 5,955,060.
+   Without the check, 20,000 of the same changes gave `IndexOutOfRangeException`, `NullReferenceException`,
+   `InvalidCastException`, `InternalErrorException`, `NotImplementedException`, one stack overflow that ended the
+   process and one changed local of the caller.
+3. With `research.patch` the instruction loop compares the depth of the stack with the checked one before every
+   instruction of a dump: 817,165,909 instructions in the two rows above and 304,110,130 in the repository's scripts
+   run from dumps, none differ. With popped slots poisoned the unit suite passes
+   (source never reads above the top), and so do the attacks above.
+4. `CheckedBytecodeTests`: 12 tests, one or more hand-made dumps per rule, each asserting the message.
+
+**The sentence.** "A checked dump can do no more than the source it could have come from" holds for what a
+script can reach and break: values, the stacks, the sandbox table, the limits and the kinds of error. It is
+tested by the attacks, not proved; one hole (the `MkTuple` rule) showed only in the sixth million of format-aware
+changes and only after 60 other dumps had run in the same `Script`, so the next one may need more than eight. What keeps it from being
+true as written:
+
+- **Names and line numbers** are what the dump says. An error message, a traceback and the debugger show them.
+- **Orders of instructions that no source compiles to** but that keep every rule: a jump into a loop body, a
+  read of a local before its declaration (nil), code after a `Ret`. They run as the instructions say and reach
+  nothing a source could not; "the source it could have come from" does not exist for them.
+- **A number left in a popped slot** could in principle be read where a later rule is missing; an object could
+  not (popped slots keep no object). [U]
+- **The register engine** has its own instructions and no rules here; its code is not dumped today.
+- `BinaryChunks` stays `Allowed` by default and the hosts keep refusing dumps as text: both are the owner's to
+  change (ROADMAP, "Needs the owner").

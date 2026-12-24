@@ -460,4 +460,14 @@ What a first release needs is on a page of its own, with the steps: [release-rea
 - From the first hour of a new user ([research/2026-12-24-first-hour.md](research/2026-12-24-first-hour.md#left-by-how-many-users-it-stops)): a NuGet name of its own for this fork, since `dotnet add package MoonSharp` installs the original; whether `require` finds `?.lua` in a new .NET project; whether `UserData.Create` throws for a type that is not registered.
 - Approval before any upstream pull request.
 - Per-script type registries (#181), postponed; details in [upstream-issues.md](upstream-issues.md#decisions-for-the-owner).
+- Lua 5.5 as the default, open after the flip of the library (2026-12-24): the hosting contract (`ScriptHost`, worker,
+  native library, Java, browser) still means Lua 5.2 when no version is given, and the corpus suites do not name theirs
+  yet. Three documentation samples and three checks of the Unity samples fail because a C# `int` reaches a Lua 5.5
+  script as a float (`6.0`); they wait for the branch that makes C# integers exact. 175 tests carry `[Lua52]`; after
+  that branch, take the label off each one that passes as Lua 5.5. 19 tests of the allocation and memory fixtures run
+  only as 5.2 for now: some name `bit32` or `unpack`, some exceed a budget in 5.5 (`table.unpack` 40 bytes per call,
+  `string.upper` 72 against 32, a sort of 64 strings 80 against 40, two interop paths). A Lua 5.5 script does not fold
+  constant integer arithmetic (`60 * 60 * 24` stays three operations). `debug.getinfo` gives its lines as floats.
+  `MOONSHARP_COMPACT_VALUES` has not run on an ARMv7 device. The benchmarks create scripts with the default, so their
+  numbers are Lua 5.5 numbers from here on; `LUA_VERSION` is not read by them yet.
 - Lua 5.5 mode ([research/2026-12-24-lua-5.5.md](research/2026-12-24-lua-5.5.md), "Decisions taken without the owner"): confirm or change each. Lua 5.5, not 5.4, as the one modern mode. The `|x| expr` lambda is not available in 5.5 mode, where `|` is an operator. An integer that a host makes with `DynValue.NewInteger` and gives to a Lua 5.2 script stays an integer there. `ulong` above `long.MaxValue` becomes a float instead of an error. `ToObject()` of an integer gives a `long`. The `int64` modules are not offered in 5.5 mode. A value takes 24 bytes on 32-bit targets too, where it took 16. `__close` cannot yield, a coroutine cannot close itself, and an interrupt or a host exception that is no script error does not run `__close`.

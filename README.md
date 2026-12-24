@@ -15,6 +15,10 @@ what is different, and http://www.moonsharp.org has the documentation of the ori
 - **Not sure that it is the right library?** [MoonSharp or xLua-NG](docs/choosing.md), which runs Lua in C, side by side with
   measured numbers.
 
+**Coming from MoonSharp 2.0 or from an earlier build of this fork?** A new `Script` runs Lua 5.5, not 5.2.
+[From Lua 5.2 to 5.5](docs/lua-5.2-to-5.5.md) has the one line that keeps your scripts as they are, and what changes
+if you move them.
+
 What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. It ran on an
 [Android phone](docs/comparison-xlua-ng.md) in October 2026, and since then as IL2CPP code on Linux: for x64
 ([1,971 tests passed, 4 failed](docs/research/2026-12-23-il2cpp-without-unity.md#the-test-suite-as-il2cpp-code)) and, in an
@@ -252,7 +256,8 @@ Give the version another number each time you pack: NuGet keeps the first packag
 
 ## What you get
 
-- **Lua 5.2**, coroutines and most of the standard library included. [What differs](docs/lua-differences.md) is written down,
+- **Lua 5.5** with 64-bit integers, or **Lua 5.2** per script, coroutines and most of the standard library included.
+  Scripts written for MoonSharp's Lua 5.2 need [one line or a few changes](docs/lua-5.2-to-5.5.md). [What differs](docs/lua-differences.md) is written down,
   and [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option) is an option.
 - **C# from Lua and Lua from C#.** Scripts reach the types that you name and nothing else
   ([docs/registration.md](docs/registration.md)).

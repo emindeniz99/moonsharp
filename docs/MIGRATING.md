@@ -1,7 +1,28 @@
 # Migrating
 
 Changes in this fork that a script or a host can observe, newest last. Each
-entry says what changed, what it was before and who is affected.
+entry says what changed, what it was before and who is affected. The one change
+that every host meets comes first.
+
+## Lua 5.5 is the default
+
+`new Script()` runs Lua 5.5: numbers are 64-bit integers or floats, `10 / 2`
+prints `5.0`, `unpack`, `loadstring`, `math.pow` and `bit32` are gone, and the
+`|x| x + 1` lambda is a syntax error. Before, every script ran Lua 5.2.
+
+A host whose scripts were written for Lua 5.2 keeps them as they are with one
+line, before it creates its first script:
+
+`Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;`
+
+or per script with `new Script(CoreModules.Preset_Default, LuaVersion.Lua52)`,
+and `moonsharp --lua 5.2` on the command line. Bytecode from `Script.Dump` loads
+only in the version that compiled it. [lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)
+has the table of what an old script and a C# host see and what to write
+instead. Affected: every host and every script, until the line above is there.
+The hosting contract (`ScriptHost`, the worker, the native library, Java, the
+browser) still creates Lua 5.2 contexts unless asked for 5.5; it follows in a
+change of its own.
 
 ## One descriptor per CLR type resolved through interfaces
 

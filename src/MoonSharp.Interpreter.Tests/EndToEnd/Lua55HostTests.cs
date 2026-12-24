@@ -17,11 +17,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
-		public void Lua55_IsAChoiceAndLua52TheDefault()
+		public void Lua55_IsTheDefaultAndLua52AChoice()
 		{
 			// The runner can make Lua 5.2 the default of a whole run (MOONSHARP_TEST_LUA).
 			if (Environment.GetEnvironmentVariable("MOONSHARP_TEST_LUA") == null)
-				Assert.AreEqual(LuaVersion.Lua52, Script.DefaultOptions.LanguageVersion);
+				Assert.AreEqual(LuaVersion.Lua55, Script.DefaultOptions.LanguageVersion);
 
 			Assert.AreEqual(Script.DefaultOptions.LanguageVersion, new Script().Options.LanguageVersion);
 			Assert.AreEqual(Script.DefaultOptions.LanguageVersion, new Script(CoreModules.Preset_HardSandbox).Options.LanguageVersion);

@@ -385,8 +385,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   script calls the first.
 - Hardwired code compiles for types with `in` parameters, operators included, and for records.
 - "cannot access field ... of userdata" names a key that is not a string, such as `o[1]`.
-- The source generator accepts operators with `in` parameters; the code it wrote for them did not
-  compile.
+- The source generator accepts operators with `in` parameters, and an operator that both
+  operand types declare; the code it wrote for them did not compile.
 - Types with a method or property that returns a ref struct (`Span<T>`), such as `string` and
   `Memory<T>`, can be registered with `Preoptimized`, which threw `InvalidProgramException`.
 - A generated descriptor of a closed generic type shows no nested types, as reflection does not.

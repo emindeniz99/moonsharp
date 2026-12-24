@@ -269,6 +269,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public int Plus(in InOperands b) { return X + b.X; }
 		}
 
+		[MoonSharpUserData]
+		public class TwinA
+		{
+			public static string operator +(TwinA a, TwinB b) { return "A"; }
+			public static string operator -(TwinA a, TwinB b) { return "-"; }
+			public static explicit operator TwinB(TwinA a) { return new TwinB(); }
+		}
+
+		[MoonSharpUserData]
+		public class TwinB
+		{
+			public static string operator +(TwinA a, TwinB b) { return "B"; }
+			public static explicit operator TwinB(TwinA a) { return new TwinB(); }
+		}
+
 		public class Signals
 		{
 			public event Action None;
@@ -746,6 +761,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual("attempt to access instance member Name from a static userdata", ex.Message);
 				Assert.AreEqual("n1 ext", Run(s, "o:Name(1), o:Name('x')"));
 			}
+		}
+
+		[Test]
+		public void InteropModes_OperatorDeclaredByBothOperandTypes()
+		{
+			// The generated code did not compile.
+			Check(typeof(TwinA), new[] { typeof(TwinB) },
+				"T.__new() + TwinB.__new()", "A",
+				"T.__new() - TwinB.__new()", "-");
 		}
 
 		static Script SignalsScript(Signals signals)

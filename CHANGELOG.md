@@ -215,6 +215,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   throw, and equal overloads are chosen in the same order under every culture.
 - A property that returns a reference no longer stops its type from being registered with
   `Preoptimized`, or a script from reading it with `LazyOptimized`.
+- A table with two keys that convert to the same dictionary key is a script error, not an
+  `ArgumentException`.
 
 ### Removed
 

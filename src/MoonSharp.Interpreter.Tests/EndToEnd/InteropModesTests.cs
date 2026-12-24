@@ -39,6 +39,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string Keys(Dictionary<Fruit, int> d) { return Many(d.Keys.ToArray()); }
 			public string Buffer([Out] int[] b, int i) { return b[i].ToString(); }
 			public string Letter(char? c) { return c.HasValue ? c.ToString() : "none"; }
+			public string Ages(Dictionary<int, string> d) { return d.Count.ToString(); }
 			public string Default(int a, [Optional] int b, Fruit? f = Fruit.Plum) { return a + f.ToString() + b; }
 		}
 
@@ -270,6 +271,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void InteropModes_ANullableCharTakesWhatACharTakes()
 		{
 			Check(typeof(Numbers), new Type[0], "o:Letter('x'), o:Letter(nil)", "x none", "o:Letter({})", "ScriptRuntimeException");
+		}
+
+		[Test]
+		public void InteropModes_TwoTableKeysThatBecomeOneAreAScriptError()
+		{
+			Check(typeof(Numbers), new Type[0], "o:Ages({[1] = 'a', [2] = 'b'})", "2", "(pcall(function() return o:Ages({[1] = 'a', [1.2] = 'b'}) end))", "false");
 		}
 
 		[Test]

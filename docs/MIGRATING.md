@@ -2645,3 +2645,9 @@ culture, so `null` for `Open(Chest)` and `Open(Crate)` chose another method unde
 `ref T Prop { get; }` made `Preoptimized` fail to register its type, and `LazyOptimized`, the default, threw
 `ArgumentException` when a script read it. It is read by reflection in every mode now. Mono's reflection cannot call
 it and throws `NotSupportedException`.
+
+## Two table keys that convert to one dictionary key
+
+A table such as `{ [1] = 'a', [1.2] = 'b' }` for a `Dictionary<int, string>` threw a raw `ArgumentException` to the
+host. It is a `ScriptRuntimeException` now, "two keys of the table convert to the same Int32, 1", which `pcall`
+catches.

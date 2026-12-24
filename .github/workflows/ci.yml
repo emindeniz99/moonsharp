@@ -19,7 +19,13 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request ends the run of the one before it. Every push to master runs to its end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
+  # The unit suite on Unity's Mono, .NET 11 and .NET 8. On .NET 10 nativeaot-unit runs it.
   docker-ci:
     runs-on: ubuntu-latest
     steps:
@@ -36,7 +42,8 @@ jobs:
 
   # The unit suite compiled with NativeAOT, a stand-in for IL2CPP until Unity CI runs: no code
   # generation at run time, only the generic instantiations seen at build time, a trimmed class
-  # library. Fails on any failure missing from nativeaot-known-failures.txt.
+  # library. Fails on any failure missing from nativeaot-known-failures.txt. It runs the suite on
+  # .NET 10 first and fails when a test fails there: no other job does that.
   nativeaot-unit:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -95,9 +102,9 @@ jobs:
       - name: Interpreter DLL against its baseline, NativeAOT size
         run: tools/size/size.sh --nativeaot .artifacts/size
 
+  # A release takes these artifacts only from a run in which every job passed (upm-release.yml).
   upm-artifact:
     runs-on: ubuntu-latest
-    needs: docker-ci
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -322,7 +329,6 @@ jobs:
 
   devtools-build:
     runs-on: ubuntu-latest
-    needs: docker-ci
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2

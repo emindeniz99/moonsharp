@@ -238,8 +238,11 @@ jobs:
       - name: Not enough memory is a Lua error
         run: |
           set -euo pipefail
-          DOTNET_GCHeapHardLimit=12000000 dotnet src/MoonSharp/bin/Release/net10.0/MoonSharp.dll src/MoonSharp/ci-little-memory.lua > moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
-          grep "not enough memory: 16 cases caught" moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
+          for run in "5.5 21" "5.2 16"; do
+            read -r version cases <<< "$run"
+            DOTNET_GCHeapHardLimit=12000000 dotnet src/MoonSharp/bin/Release/net10.0/MoonSharp.dll --lua "$version" src/MoonSharp/ci-little-memory.lua > moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
+            grep "not enough memory: $cases cases caught" moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
+          done
 
       - name: Hardwire codegen smoke (dump -> -W)
         run: |
@@ -256,6 +259,10 @@ jobs:
       # documentation does not run this workflow: run it locally (AGENTS.md, "Documentation samples").
       - name: Documentation samples compile and run
         run: dotnet run --project src/TestRunners/DocSamples -c Release -v quiet
+
+      # A public name of a release stays, so none comes or goes unseen (src/TestRunners/ApiCheck/Lists).
+      - name: Public API against its lists
+        run: dotnet run --project src/TestRunners/ApiCheck -c Release -v quiet
 
       - name: Source generator and library in different versions
         run: dotnet run --project src/TestRunners/GeneratorCheck -c Release -v quiet

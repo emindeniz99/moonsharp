@@ -258,6 +258,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// whose variables are half closed. Dead afterwards, also when an interrupt or an exception of the
 			// host leaves in the middle.
 			m_State = CoroutineState.Running;
+			m_AwaitRequest = null; // of a coroutine that waited for C# work, which goes on
 
 			try
 			{

@@ -165,6 +165,11 @@ upm_samples_json() {
       "displayName": "A script that waits",
       "description": "A script that calls C# methods which return a task: it loads a text in the background, shows it and counts down, while the frames go on.",
       "path": "Samples~/Loading"
+    },
+    {
+      "displayName": "Scripts over many frames",
+      "description": "Functions of a script that wait for seconds or for a condition and run side by side, without garbage in a frame; the ones of an object end when it is destroyed.",
+      "path": "Samples~/Routines"
     }
   ]
 JSON

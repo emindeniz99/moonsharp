@@ -13,6 +13,9 @@ namespace MoonSharp.Interpreter
 	public class ScriptExecutionContext : IScriptPrivateResource
 	{
 		Processor m_Processor;
+
+		// Whether a function that this context calls can wait for C# work.
+		internal bool CanWait { get { return m_Processor.CanWait; } }
 		CallbackFunction m_Callback;
 		int StackFrameIndex;
 
@@ -140,7 +143,7 @@ namespace MoonSharp.Interpreter
 		/// the code that the source generator writes.
 		/// </summary>
 		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-		public DynValue Return(System.Type enumType, long value)
+		public DynValue ReturnEnum(System.Type enumType, long value)
 		{
 			var descriptor = Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(enumType) == null
 				? UserData.GetDescriptorForType(enumType, true) as Interop.StandardEnumUserDataDescriptor
@@ -432,7 +435,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public DynValue Await(ScriptAwaitable awaitable)
 		{
-			return ScriptAwaitable.Wait(GetScript(), awaitable);
+			return ScriptAwaitable.Return(GetScript(), awaitable);
 		}
 
 		/// <summary>

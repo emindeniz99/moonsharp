@@ -354,11 +354,16 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		/// Unlike scanf it does not read "inf" and "nan": tonumber and later Lua versions refuse them, and it would
 		/// take the first letters of other words.
 		/// </summary>
+		// The longest numeral that Lua reads since 5.3 (L_MAXLENNUM in liolib.c).
+		const int MaxNumeral = 200;
+		int m_NumeralLimit;
+
 		DynValue ReadNumber(bool lua55)
 		{
 			while (!Eof() && BasicModule.IsLuaSpace(Peek()))
 				ReadBuffer(1);
 
+			m_NumeralLimit = lua55 ? MaxNumeral : int.MaxValue;
 			var text = new StringBuilder();
 			Accept("+-", text);
 
@@ -393,7 +398,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			if (lua55)
 			{
 				LuaValue number;
-				return LuaInteger.TryParseNumber(text.ToString(), out number) ? number.ToDynValue() : DynValue.Nil;
+				return m_NumeralLimit > 0 && LuaInteger.TryParseNumber(text.ToString(), out number) ? number.ToDynValue() : DynValue.Nil;
 			}
 
 			double d;
@@ -405,6 +410,13 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		{
 			if (Eof() || chars.IndexOf(Peek()) < 0)
 				return false;
+
+			// One character too many: the rest stays in the file, and the result is nil.
+			if (text.Length >= m_NumeralLimit)
+			{
+				m_NumeralLimit = 0;
+				return false;
+			}
 
 			text.Append(ReadBuffer(1));
 			return true;

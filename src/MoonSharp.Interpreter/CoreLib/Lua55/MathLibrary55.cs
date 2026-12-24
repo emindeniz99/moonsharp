@@ -140,13 +140,10 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			return Extreme(executionContext, args, false);
 		}
 
-		// The exponent is an integer.
 		static DynValue frexp(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			// Without the context the results come as a tuple, not on the stack of the call.
 			LuaValue v = Library55.Number(args, 0, "frexp");
-			DynValue[] parts = MathModule.frexp(null, new CallbackArguments(new DynValue[] { DynValue.NewNumber(Library55.Float(ref v)) }, false)).Tuple;
-			return DynValue.NewTuple(parts[0], DynValue.NewInteger((long)parts[1].Number));
+			return MathModule.Frexp(executionContext, Library55.Float(ref v));
 		}
 
 		// randomseed([n1 [, n2]]): integers, or a seed of the moment; gives back the two parts of the seed.
@@ -167,7 +164,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			}
 
 			random.Seed((ulong)n1, (ulong)n2);
-			return DynValue.NewTuple(DynValue.NewInteger(n1), DynValue.NewInteger(n2));
+			return executionContext.Results(LuaValue.FromInteger(n1), LuaValue.FromInteger(n2));
 		}
 
 		// A number for a function that keeps integers: a string is read as a float (lua_isinteger is false for it).
@@ -203,16 +200,16 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			LuaValue v = Operand(args, 0, "modf");
 
 			if (v.Type == LuaValue.IntegerType)
-				return DynValue.NewTuple(DynValue.NewInteger(v.Integer), DynValue.NewNumber(0.0));
+				return executionContext.Results(v, LuaValue.FromNumber(0));
 
 			double d = v.Number;
 			double whole = d < 0 ? Math.Ceiling(d) : Math.Floor(d);
 			double fraction = double.IsInfinity(d) ? 0.0 : d - whole;
 			long i;
 
-			return DynValue.NewTuple(
-				LuaInteger.TryFromDouble(whole, out i) ? DynValue.NewInteger(i) : DynValue.NewNumber(whole),
-				DynValue.NewNumber(fraction));
+			return executionContext.Results(
+				LuaInteger.TryFromDouble(whole, out i) ? LuaValue.FromInteger(i) : LuaValue.FromNumber(whole),
+				LuaValue.FromNumber(fraction));
 		}
 
 		static DynValue atan(ScriptExecutionContext executionContext, CallbackArguments args)

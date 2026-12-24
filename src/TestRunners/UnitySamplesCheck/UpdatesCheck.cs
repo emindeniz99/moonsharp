@@ -25,6 +25,7 @@ static class UpdatesCheck
 	static string s_Sample, s_Main, s_Text;
 	static int s_Port, s_OwnVersion;
 	static long s_Sent;
+	static bool s_Compiled;
 	static string s_Url, s_Modulus;
 	static RSACryptoServiceProvider s_Key;
 
@@ -70,6 +71,11 @@ static class UpdatesCheck
 		s_Url = "";
 		Start("no URL", FromApp);
 		Is("no URL: nothing on the disk", "False", Directory.Exists(Folder).ToString());
+
+		// As a build makes them with MoonSharp > Compile Scripts at Build.
+		s_Compiled = true;
+		Start("the app's scripts as bytecode", FromApp);
+		s_Compiled = false;
 
 		// A port where nobody listens.
 		s_Url = "http://127.0.0.1:1";
@@ -303,7 +309,7 @@ static class UpdatesCheck
 	static ScriptUpdates Launch(float seconds)
 	{
 		var app = new GameObject().AddComponent<ScriptUpdates>();
-		app.ownScripts = new[] { new TextAsset(s_Main) { name = "main" }, new TextAsset(s_Text) { name = "text" } };
+		app.ownScripts = new[] { new TextAsset(s_Compiled ? Dump(s_Main) : s_Main) { name = "main" }, new TextAsset(s_Compiled ? Dump(s_Text) : s_Text) { name = "text" } };
 		app.ownVersion = s_OwnVersion;
 		app.waitSeconds = seconds;
 		app.url = s_Url ?? "http://127.0.0.1:" + s_Port;

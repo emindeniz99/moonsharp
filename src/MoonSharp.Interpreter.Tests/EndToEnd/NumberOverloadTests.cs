@@ -71,7 +71,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			new[] { "IntLong(1)", "int 1" },
 			new[] { "IntLong(1099511627776)", "cannot convert a number to a clr type System.Int32", "long 1099511627776" },
 			new[] { "IntLong(1.0)", "int 1" },
-			new[] { "IntLong(1.5)", "int 2", "bad argument #1 'x' (number has no integer representation)" },
+			new[] { "IntLong(1.5)", "int 2", "bad argument #1 'x' (number 1.5 has no integer representation: use // or math.floor)" },
 			new[] { "ByteInt(5)", "byte 5" },
 			new[] { "ByteInt(300)", "cannot convert a number to a clr type System.Byte", "int 300" },
 			new[] { "ByteInt(-5)", "cannot convert a number to a clr type System.Byte", "int -5" },
@@ -89,7 +89,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			new[] { "DoubleObject(9007199254740993)", "double" }, // by the type, not by the size of the number
 			new[] { "IntDouble(9007199254740993)", "double" },
 			new[] { "LongString(1)", "long 1" },
-			new[] { "LongString(1.5)", "long 2", "bad argument #1 'x' (number has no integer representation)" },
+			new[] { "LongString(1.5)", "long 2", "bad argument #1 'x' (number 1.5 has no integer representation: use // or math.floor)" },
 			new[] { "EnumInt(1)", "int 1" },
 			new[] { "Two(1, 2)", "double 1 double 2", "int 1 int 2" },
 			new[] { "Two(1, 2.0)", "double 1 double 2" },
@@ -102,7 +102,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			new[] { "Rest(1.0)", "double 1" },
 			new[] { "Rest(1.0, 2, 3)", "double 1 int[] 2" },
 			new[] { "Rest(1.0, 2, 3.0)", "double 1 int[] 2" },
-			new[] { "Rest(1.0, 2.5)", "double 1 int[] 1", "number has no integer representation" },
+			new[] { "Rest(1.0, 2.5)", "double 1 int[] 1", "number 2.5 has no integer representation: use // or math.floor" },
 			new[] { "Rest(1.0, {})", "double 1" }, // no overload takes the table
 			new[] { "Colors('a', 1, 0)", "string a Color[] 2" },
 			new[] { "Actions('a', print)", "string a" },

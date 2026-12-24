@@ -340,6 +340,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(3, host.Script.DoString("return 1 + 2").Number);
 		}
 
+		// The indexer of Globals gives an object, and a token beside it was an argument of the Lua function.
+		[Test]
+		public void Await_ATokenIsNeverAnArgumentOfTheScript()
+		{
+			Script script = new Host().Script;
+			script.DoString("function count(...) return select('#', ...) end co = coroutine.create(count)");
+			var cancel = new CancellationTokenSource();
+
+			Assert.AreEqual(0, script.CallAsync(script.Globals["count"], cancel.Token).Result.Number);
+			Assert.AreEqual(2, script.CallAsync(script.Globals["count"], cancel.Token, 1, "a").Result.Number);
+			Assert.AreEqual(2, script.CallAsync(script.Globals.Get("count"), cancel.Token, 1, "a").Result.Number);
+			Assert.AreEqual(2, script.Globals.Get("count").Function.CallAsync(cancel.Token, 1, "a").Result.Number);
+			Assert.AreEqual(2, script.Globals.Get("co").Coroutine.ResumeAsync(cancel.Token, 1, "a").Result.Number);
+
+			cancel.Cancel();
+			Assert.IsTrue(script.CallAsync(script.Globals["count"], cancel.Token).IsCanceled);
+		}
+
 		[Test]
 		public void Await_ATokenThatIsCancelledStartsNothing()
 		{

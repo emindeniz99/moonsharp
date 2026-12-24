@@ -5,6 +5,23 @@ real Lua). Each row was run on Lua 5.2.4 and on this interpreter on 2026-12-23. 
 [research/lua52-conformance.md](research/lua52-conformance.md) and
 [research/2026-12-23-lua52-random-programs.md](research/2026-12-23-lua52-random-programs.md).
 
+## Strings are text in UTF-16, for good
+
+A string is a .NET `string`: text in UTF-16 units, not bytes. **This will not change in any version**, because every length and index that a
+script saves depends on it. `#` counts units: `#"é"` is 1 and `#"😀"` is 2, where Lua with a file in UTF-8 gives 2 and 4. `string.sub`,
+`string.reverse` and patterns work on units too, so they can cut an emoji in half. `("é"):upper()` is `É` in a Lua 5.2 script and stays `é` in
+Lua 5.5, which changes only ASCII letters, as Lua does. `utf8` (Lua 5.5) counts characters: `utf8.len("😀")` is 1, `utf8.codepoint("😀")` is
+128512, and its positions are units, the same as those of `string.sub`. `string.byte` is for the units up to 255; above that it gives 63, the `?`.
+
+```lua
+print(#"é", #"😀", utf8.len("é"), utf8.len("😀"))            --> 1 2 1 1
+print(("é"):upper(), ("hello"):upper())                      --> é HELLO
+print(utf8.codepoint("😀"), (utf8.offset("a😀b", 3)))        --> 128512 4
+print(("é"):byte(), ("😀"):byte(), ("a😀b"):sub(1, 1))       --> 233 63 a
+```
+
+Bytes from a file or the network are not text until C# decodes them (`Encoding.UTF8.GetString`).
+
 ## Same script, another result, no error
 
 | Script | Lua 5.2 | Here |

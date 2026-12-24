@@ -36,6 +36,49 @@ namespace MoonSharp.Interpreter.Execution.VM
 			internal int End;
 		}
 
+#pragma warning disable 649 // never assigned
+		struct Words8
+		{
+			internal long A, B, C, D, E, F, G, H;
+		}
+
+		struct Words64
+		{
+			internal Words8 A, B, C, D, E, F, G, H;
+		}
+
+		struct Words512
+		{
+			internal Words64 A, B, C, D, E, F, G, H;
+		}
+
+		/// <summary>
+		/// Overwrites 8 KB of the native stack below the caller, where the loops of the VM were. The collectors of Mono and IL2CPP take
+		/// an old word on the stack for a reference, and the next loop has its frame in the same place without writing to all of it: the
+		/// last table that a script dropped stayed, with all that it held, until some other code came by.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		internal static void WipeStack(bool again = true)
+		{
+			Words512 words = new Words512();
+			Use(ref words);
+
+			if (again)
+				WipeStack(false);
+		}
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		static void Use(ref Words512 words)
+		{
+			// Never. Without it the C++ compiler sees that nobody reads the words, and writes none.
+			if (s_Keep)
+				s_Words = words;
+		}
+
+		static bool s_Keep;
+		static Words512 s_Words;
+#pragma warning restore 649
+
 		// The walk through what the script holds, and a second one through what is only behind weak entries.
 		readonly MemoryMeter m_Held, m_Behind;
 		readonly List<Table> m_Tables = new List<Table>();

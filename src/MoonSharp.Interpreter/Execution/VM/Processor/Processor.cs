@@ -258,6 +258,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					ShrinkStacks();
 			}
 
+			if (m_Debug.EntryDepth == 0 && m_Script.HasWeakTables)
+				WeakEntries.WipeStack();
+
 			// Last: from here on another thread may be inside.
 			if (m_Debug.EntryDepth == 0)
 				Volatile.Write(ref m_Debug.OwningThread, 0);

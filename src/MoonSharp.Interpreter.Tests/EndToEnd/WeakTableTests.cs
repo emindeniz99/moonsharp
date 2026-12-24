@@ -173,6 +173,28 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.LessOrEqual(Math.Abs(s.DoString("return count(a) - count(t)").Number), Few);
 		}
 
+		// A level that the script drops, with one collection in the call that drops it. An old word on the native stack, left by the call that
+		// made the level, kept all of it on Mono, and on IL2CPP in up to 10 of 200 rounds.
+		[Test]
+		public void Weak_WhatAnEarlierCallMadeGoes()
+		{
+			Script s = NewScript();
+			s.DoString(@"a, t = weak('k'), weak('k')
+				function level() first = {} for c = 1, 20 do local x = {} first[c] = x for i = 1, 10 do local y, z = {}, {} a[x] = y t[y] = z x = z end end end
+				function leave() first = nil collectgarbage() return count(t) end");
+			int stayed = 0;
+
+			for (int k = 0; k < 20; k++)
+			{
+				s.Call(s.Globals.Get("level"));
+
+				if (s.Call(s.Globals.Get("leave")).Number > N / 2)
+					stayed++;
+			}
+
+			Assert.LessOrEqual(stayed, 2, "levels that stayed");
+		}
+
 		// Each time an object comes to Lua it gets a new userdata. The object counts, not the userdata.
 		[Test]
 		public void Weak_GoesByTheObjectBehindAUserdata()

@@ -82,6 +82,17 @@ traces, or with exit code 0 after a failure. Both are fixed.
 `JsonTableConverter.ObjectToJson` ended the process for an object that holds itself and for a type like Unity's `Vector3`,
 whose `normalized` is a `Vector3` [S, with a struct of the same shape; not run in Unity]. It is an error now.
 
+## A script after it was stopped
+
+[AfterStop](../../src/DevTools/Research/AfterStop/README.md) stops random work in the middle and then compares the script with
+a new one: how deep calls nest, the call stack, coroutine states, the bytes that it holds, how many tables fit under a memory
+limit, and the output of random programs. Nothing differed [S]: 3,000 rounds that compare the memory, and about 31,000 of
+earlier versions of the check, 19,000 of them with a random program after each stop. Of the 3,000, 1,030 ended by an
+interrupt, 568 by an exception of C# code, 211 at the memory limit and 140 with a Lua error.
+
+The check sees such faults: a copy of the library that rarely forgot to lower the nesting count, that left a coroutine
+"running", or that kept the unfinished tables of `json.parse` was reported within 130 rounds each [S].
+
 ## Dates against Lua 5.2.4
 
 1,500 times from 1902 to 2164 through 37 conversions of `os.date` and `*t`, and 4,000 tables through `os.time`, in five time

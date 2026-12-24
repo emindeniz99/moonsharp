@@ -576,6 +576,45 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void RegisterVm_AMeasurementBetweenTwoInstructionsKeepsWhatTheFirstWrote()
+		{
+			// A handler that calls Lua under a memory limit measures at any instruction, and so does the script while a
+			// coroutine waits that the host made yield at any instruction.
+			for (int every = 1; every < 40; every++)
+			{
+				Script s = new Script();
+				s.Options.RegisterVm = true;
+				s.MemoryLimit = 1 << 26;
+				DynValue body = s.DoString(@"
+					local function f(a, ...) return a, ... end
+					return function()
+						local wrong = 0
+						for i = 1, 30 do
+							local a = (f(i)) if a ~= i then wrong = wrong + 1 end
+							local b, c = f(a, 'c') if b ~= i or c ~= 'c' then wrong = wrong + 1 end
+							local t = { a } if t[1] ~= i then wrong = wrong + 1 end
+							for k, v in pairs({ x = a }) do local w = v if w ~= i or k ~= 'x' then wrong = wrong + 1 end end
+							local u = a .. 'u' do local v = u if v ~= i .. 'u' then wrong = wrong + 1 end end
+						end
+						return wrong
+					end");
+				DynValue coroutine = s.CreateCoroutine(body);
+				s.Globals["running"] = coroutine;
+				Coroutine c = coroutine.Coroutine;
+				c.AutoYieldCounter = every;
+				DynValue result = c.Resume();
+
+				while (c.State == CoroutineState.ForceSuspended)
+				{
+					s.MeasureMemory();
+					result = c.Resume();
+				}
+
+				Assert.AreEqual(0, result.Number, "every " + every);
+			}
+		}
+
+		[Test]
 		public void RegisterVm_AFreeTemporaryDoesNotCountForTheMemoryLimit()
 		{
 			// Each fits with stack code. The strings have 2 MB, the sum of those in use is below the limit.

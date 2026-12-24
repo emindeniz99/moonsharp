@@ -183,13 +183,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			ref CallStackItem frame = ref m_ExecutionStack.Peek();
 			frame.SavedPc = pc;
+			frame.Results = Math.Max(open, 0) + 1; // between two instructions, not in one: see ForgetDeadRegisters
 
 			if (ExecutionCheckpoint(m_RootChunk.RegisterBase + 5))
 			{
-				m_ExecutionStack.Peek().Results = open + 1;
 				m_ValueStack.Push(DynValue.NewForcedYieldReq().ToLuaValue());
 				return YIELD_SPECIAL_TRAP;
 			}
+
+			m_ExecutionStack.Peek().Results = 0;
 
 			if (m_Debug.ActiveDebugger != null)
 			{
@@ -263,9 +265,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				RegisterProto p = frame.Function.Register;
 				SymbolRef[] symbols = m_RootChunk.SymbolLists[p.SymbolList];
 
+				// SavedPc is after the instruction that runs. At a checkpoint that instruction is done, its result
+				// written, and the next one has not begun.
+				int pc = frame.Results > 0 ? frame.SavedPc + 1 : frame.SavedPc;
+
 				foreach (RScope s in p.Scopes)
 				{
-					if ((frame.SavedPc <= s.Written || frame.SavedPc > s.To) && !symbols[s.Local].i_Captured)
+					if ((pc <= s.Written || pc > s.To) && !symbols[s.Local].i_Captured)
 						m_ValueStack.Items[frame.BasePointer + s.Local].SetUndeclared();
 				}
 			}
@@ -279,7 +285,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ref CallStackItem frame = ref m_ExecutionStack.Peek();
 				RegisterProto p = frame.Function.Register;
 
-				if (frame.SavedPc > 0)
+				if (frame.SavedPc > 0 && frame.Results == 0)
 				{
 					m_ValueStack.DeadFrom = frame.BasePointer + UsedRegisters(p, frame.SavedPc - 1);
 					m_ValueStack.DeadTo = Math.Max(m_ValueStack.DeadFrom, frame.BasePointer + p.FrameSize);

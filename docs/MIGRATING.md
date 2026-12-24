@@ -3152,5 +3152,9 @@ These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
   `"\0bigint:123"`.
 - `WorkerClient` rejects the calls that wait when the worker is terminated or its script does not load, and every later
   call. **Before,** those promises never settled.
+- `MoonSharpPool.load` replaces a dead worker and still reaches the others. **Before,** it threw a `WorkerException`
+  and left the other workers with the old module.
+- After `MoonSharpPool.close()`, calls throw a `WorkerException`. **Before,** a call that was running, or a later one,
+  started a new worker process that nobody ended.
 
 **Affected:** callers that sent such JSON, or that caught the old exceptions.

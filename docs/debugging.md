@@ -61,6 +61,12 @@ the `.vsix` file and add this to `.vscode/launch.json`:
 | `path` | The folder that relative chunk names start from. Without it, the host's current folder |
 | `stopOnEntry` | `true` (the default) stops a script that has not run since it was attached at its first statement |
 
+In Unity, the default loader knows scripts by file name only. Set `path` to their folder,
+`${workspaceFolder}/Assets/Resources/MoonSharp/Scripts`, and load them with the extension, `DoFile("main.lua")`: a chunk
+named `main` is no file to VS Code. Dispose the server when play mode ends (`OnDestroy`), or the port stays taken while
+Domain Reload is turned off. On a phone, forward the port first, for example `adb forward tcp:41912 tcp:41912`. Nobody has
+run this in Unity yet.
+
 ## Other clients
 
 Connect to the port with TCP and send `initialize`, then `attach` with `path` and `stopOnEntry` as

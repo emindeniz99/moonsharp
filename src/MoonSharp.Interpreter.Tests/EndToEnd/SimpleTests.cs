@@ -188,7 +188,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void UnicodeEscape_SurrogatesAndTheLastCodePoint()
 		{
-			Assert.AreEqual("\ud83d\ude00\U0010ffff\ud800", new Script().DoString("return '\\u{d83d}\\u{de00}\\u{10ffff}\\u{d800}'").String);
+			// IL2CPP stores string literals as UTF-8, where half a surrogate pair becomes U+FFFD, and the compiler
+			// joins a constant char to a literal.
+			Assert.AreEqual("\ud83d\ude00\U0010ffff" + new string((char)0xd800, 1), new Script().DoString("return '\\u{d83d}\\u{de00}\\u{10ffff}\\u{d800}'").String);
 		}
 
 		[Test]

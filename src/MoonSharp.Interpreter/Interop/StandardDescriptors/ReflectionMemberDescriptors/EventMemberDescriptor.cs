@@ -186,7 +186,8 @@ namespace MoonSharp.Interpreter.Interop
 				Closure closure = args.AsType(0, string.Format("userdata<{0}>.{1}.add", EventInfo.DeclaringType, EventInfo.Name),
 					DataType.Function, false).Function;
 
-				Subscription subscription = m_Subscriptions.GetOrCreateValue(o);
+				// Not GetOrCreateValue: it finds the constructor by reflection, and Unity's stripping removes it.
+				Subscription subscription = m_Subscriptions.GetValue(o, _ => new Subscription());
 				subscription.Closures.Add(closure);
 
 				if (subscription.Handler == null)

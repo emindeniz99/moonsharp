@@ -170,6 +170,20 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   and the `Get`, `Set` and `Address` methods of arrays, which also stopped
   `Preoptimized` from registering an array type. Hardwired arrays get the length
   that `__new` asks for; `Ints.__new(4)` made an array of one element.
+- The default script loader finds scripts in IL2CPP players. It looked up Unity's `Resources` by
+  name, which stripping removes at every level, so `DoFile` and `require` failed with "Cannot
+  load script". The Unity package calls Unity's API itself now
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- IL2CPP players built with Managed Stripping Level Medium or High keep the standard library
+  and the debug server's messages. Unity does not read a `link.xml` inside a package; editor
+  code of the package now passes it to the build.
+- `array:Get`, `array:Set` and `array:Address` of a registered array type work in IL2CPP
+  players. A call ended the player with a segmentation fault.
+- Odd whole numbers from 2^52 on reach `long` and `ulong` parameters unchanged on IL2CPP; they
+  came as the even number next to them, `9007199254740991` as `9007199254740992`. The same
+  for the arguments of `bit32`.
+- `obj.Event.add(f)` works in IL2CPP players stripped at High; it raised
+  `MissingMethodException`.
 - `UnityAssetsScriptLoader` loads every script when two have one name; it stopped at
   the second and left out the scripts after it.
 - The lexer reads `1e15+0.5` as a sum, not as one malformed number.

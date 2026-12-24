@@ -2,6 +2,7 @@
 #pragma warning disable 1591
 
 using System;
+using MoonSharp.Interpreter.Interop.Converters;
 
 namespace MoonSharp.Interpreter.CoreLib
 {
@@ -27,7 +28,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (double.IsNaN(d) || double.IsInfinity(d))
 				return 0;
 
-			double r = Math.Round(d, MidpointRounding.ToEven);
+			double r = NumericConversions.Round(d);
 			// Exact: r is an integer and the result lies in [0, 2^32).
 			return (uint)(r - Math.Floor(r / TwoPow32) * TwoPow32);
 		}

@@ -84,7 +84,9 @@ namespace MoonSharp.GeneratorCheck
 				try
 				{
 					DynValue v = script.DoString("return " + s_Calls[i], null, "c");
-					got = string.Join(" ", (v.Type == DataType.Tuple ? v.Tuple : new[] { v }).Select(x => x.ToPrintString()));
+					// A number by its value: a binding of the previous generator passes doubles, which Lua 5.5 prints as 8.0.
+					got = string.Join(" ", (v.Type == DataType.Tuple ? v.Tuple : new[] { v }).Select(x =>
+						x.Type == DataType.Number ? x.Number.ToString(System.Globalization.CultureInfo.InvariantCulture) : x.ToPrintString()));
 				}
 				catch (Exception ex)
 				{

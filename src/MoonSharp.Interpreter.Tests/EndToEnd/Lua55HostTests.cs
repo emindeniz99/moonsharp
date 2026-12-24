@@ -392,5 +392,65 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsFalse(r.Tuple[0].Boolean);
 			StringAssert.EndsWith("not enough memory", r.Tuple[1].String);
 		}
+
+		static byte[] DumpOf(Script script, string code, bool locations)
+		{
+			using (System.IO.MemoryStream ms = new System.IO.MemoryStream())
+			{
+				script.Dump(script.LoadString(code), ms, locations);
+				return ms.ToArray();
+			}
+		}
+
+		[Test]
+		public void Lua55_DumpKeepsIntegers()
+		{
+			Script script = Lua55();
+
+			foreach (bool locations in new bool[] { true, false })
+			{
+				byte[] dump = DumpOf(script, @"
+					local n = 0
+					for i = math.maxinteger - 2, math.maxinteger do n = n + 1 end
+					return n, math.type(3), math.type(3.0), 9007199254740993, 7 // 2, 1 << 62, math.type(2^53)", locations);
+
+				DynValue r = script.Call(script.LoadStream(new System.IO.MemoryStream(dump)));
+				Assert.AreEqual("3|integer|float|9007199254740993|3|4611686018427387904|float",
+					string.Join("|", System.Linq.Enumerable.Select(r.Tuple, v => v.ToPrintString())));
+			}
+		}
+
+		[Test]
+		public void Lua55_DumpNamesItsLanguageVersion()
+		{
+			Script lua52 = new Script(CoreModules.Preset_Complete);
+			Script lua55 = Lua55();
+
+			foreach (bool locations in new bool[] { true, false })
+			{
+				byte[] dump52 = DumpOf(lua52, "return 1 + 1", locations);
+				byte[] dump55 = DumpOf(lua55, "return 1 + 1", locations);
+
+				// A Lua 5.2 script writes what it wrote before (the format number follows the eight bytes
+				// of the mark, as a 0x7F and 16 bits), and each mode loads its own.
+				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x56 : 0x55), 1 }, new byte[] { dump52[8], dump52[9], dump52[10] });
+				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x58 : 0x57), 1 }, new byte[] { dump55[8], dump55[9], dump55[10] });
+				Assert.AreEqual(2, lua52.Call(lua52.LoadStream(new System.IO.MemoryStream(dump52))).Number);
+				Assert.AreEqual(2, lua55.Call(lua55.LoadStream(new System.IO.MemoryStream(dump55))).Number);
+
+				SyntaxErrorException e = Assert.Throws<SyntaxErrorException>(() => lua52.LoadStream(new System.IO.MemoryStream(dump55)));
+				StringAssert.Contains("bad binary format (the chunk was compiled for Lua 5.5 and this script runs Lua 5.2)", e.Message);
+
+				e = Assert.Throws<SyntaxErrorException>(() => lua55.LoadStream(new System.IO.MemoryStream(dump52)));
+				StringAssert.Contains("bad binary format (the chunk was compiled for Lua 5.2 and this script runs Lua 5.5)", e.Message);
+			}
+
+			// A refused dump leaves nothing behind, and load reports it as Lua does.
+			lua52.Globals["other"] = "MoonSharp_dump_b64::" + Convert.ToBase64String(DumpOf(lua55, "return 1", true));
+			DynValue r = lua52.DoString("local f, message = load(other) return f == nil, message, 1 + 1");
+			Assert.IsTrue(r.Tuple[0].Boolean);
+			StringAssert.Contains("compiled for Lua 5.5", r.Tuple[1].String);
+			Assert.AreEqual(2, r.Tuple[2].Number);
+		}
 	}
 }

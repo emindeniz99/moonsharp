@@ -186,6 +186,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return that;
 		}
 
+		// In the place of a DataType: an integer constant of a Lua 5.5 chunk.
+		const byte DumpedInteger = 0xFF;
+
 		private static DynValue ReadValue(BinaryReader rd, Table envTable)
 		{
 			bool isnull = !rd.ReadBoolean();
@@ -193,6 +196,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (isnull) return null;
 
 			DataType dt = (DataType)rd.ReadByte();
+
+			if ((byte)dt == DumpedInteger)
+				return DynValue.NewInteger(rd.ReadInt64());
 
 			switch (dt)
 			{
@@ -223,6 +229,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			wr.Write(true);
+
+			if (value.IsInteger)
+			{
+				wr.Write(DumpedInteger);
+				wr.Write(value.Integer);
+				return;
+			}
+
 			wr.Write((byte)value.Type);
 
 			switch (value.Type)

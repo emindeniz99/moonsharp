@@ -23,11 +23,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	[TestFixture]
 	public class CLASS
 	{
-		// The results of a chunk as tostring gives them, or its error without the position.
+		// The results of a chunk as tostring gives them, or its error without the position; the second time
+		// from a dump of the chunk.
 		const string Driver = @"
-			return function(line)
+			return function(line, dumped)
 				local f, err = load(line, 'c')
 				if not f then return 'syntax: ' .. err:gsub('^c:[^ ]*: ', '') end
+				if dumped then f = assert(load(string.dump(f), 'c', 'b')) end
 				local res = table.pack(pcall(f))
 				if not res[1] then return 'error: ' .. (tostring(res[2]):gsub('^c:[^ ]*: ', '')) end
 				local p = {}
@@ -37,16 +39,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		static void Check(string[] cases)
 		{
-			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-			DynValue run = script.DoString(Driver);
 			List<string> wrong = new List<string>();
 
-			for (int i = 0; i < cases.Length; i += 2)
+			foreach (bool dumped in new bool[] { false, true })
 			{
-				string got = script.Call(run, cases[i]).String;
+				Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				DynValue run = script.DoString(Driver);
 
-				if (got != cases[i + 1])
-					wrong.Add(cases[i] + "\\n  expected: " + cases[i + 1] + "\\n  got:      " + got);
+				for (int i = 0; i < cases.Length; i += 2)
+				{
+					string got = script.Call(run, cases[i], dumped).String;
+
+					if (got != cases[i + 1])
+						wrong.Add(cases[i] + (dumped ? "\\n  from a dump" : "") + "\\n  expected: " + cases[i + 1] + "\\n  got:      " + got);
+				}
 			}
 
 			Assert.AreEqual(0, wrong.Count, string.Join("\\n", wrong.ToArray()));

@@ -16,6 +16,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int DUMP_CHUNK_VERSION = 0x156;
 		const int DUMP_CHUNK_VERSION_NO_LOCATIONS = 0x155;
 
+		// What a Lua 5.5 script writes: the same format, with the opcodes and the integer constants of that
+		// mode. Each mode loads only its own dumps.
+		const int DUMP_CHUNK_VERSION_LUA55 = 0x158;
+		const int DUMP_CHUNK_VERSION_LUA55_NO_LOCATIONS = 0x157;
+
 		// The previous formats still load: they hold only opcodes that kept their values. 0x151 dumps
 		// carry no source locations and load with every location at line 0.
 		const int DUMP_CHUNK_VERSION_0x152 = 0x152;
@@ -56,7 +61,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					throw new ArgumentException("baseAddress");
 
 				bw.Write(DUMP_CHUNK_MAGIC);
-				bw.Write(includeSourceLocations ? DUMP_CHUNK_VERSION : DUMP_CHUNK_VERSION_NO_LOCATIONS);
+				if (m_Lua55)
+					bw.Write(includeSourceLocations ? DUMP_CHUNK_VERSION_LUA55 : DUMP_CHUNK_VERSION_LUA55_NO_LOCATIONS);
+				else
+					bw.Write(includeSourceLocations ? DUMP_CHUNK_VERSION : DUMP_CHUNK_VERSION_NO_LOCATIONS);
 				bw.Write(hasUpvalues);
 				bw.Write(meta.NumVal);
 
@@ -212,10 +220,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				int version = br.ReadInt32();
 
-				bool hasLocations = version == DUMP_CHUNK_VERSION || version == DUMP_CHUNK_VERSION_0x152;
+				bool lua55 = version == DUMP_CHUNK_VERSION_LUA55 || version == DUMP_CHUNK_VERSION_LUA55_NO_LOCATIONS;
+				bool hasLocations = version == DUMP_CHUNK_VERSION || version == DUMP_CHUNK_VERSION_0x152 || version == DUMP_CHUNK_VERSION_LUA55;
 
-				if (!hasLocations && version != DUMP_CHUNK_VERSION_NO_LOCATIONS && version != DUMP_CHUNK_VERSION_0x151)
+				if (!hasLocations && !lua55 && version != DUMP_CHUNK_VERSION_NO_LOCATIONS && version != DUMP_CHUNK_VERSION_0x151)
 					throw new ArgumentException("Invalid version");
+
+				if (lua55 != m_Lua55)
+					throw new ArgumentException(string.Format("the chunk was compiled for Lua {0} and this script runs Lua {1}",
+						lua55 ? "5.5" : "5.2", m_Lua55 ? "5.5" : "5.2"));
 
 				hasUpvalues = br.ReadBoolean();
 

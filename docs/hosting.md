@@ -121,9 +121,14 @@ the interpreter alone). An operation that goes over a string once, such as
 `upper`, `..` or a table access with that string as the key, is a step for every
 16 characters. These steps do not add to the instruction count, so an
 instruction limit alone does not stop such a call. The time limit also stops the
-conversion of a result to JSON. It does not stop the compiler while it reads the
-source that `load`, `run` or `validate` brings, whose time grows with the length
-of the source.
+conversion of a result to JSON.
+
+The compiler asks the handler too, for each 1,024 tokens it reads and instructions
+it writes, when a script calls `load`, `require` or `dynamic.eval`. These do
+count as instructions, so an instruction limit stops a long `load` as well. The
+source that the host itself brings with `load`, `run` or `validate` is compiled
+before the call into Lua starts: its time grows with the length of the source,
+and only the memory limit stops it.
 
 Which limit to choose: an instruction limit is deterministic, so a script
 that passes in tests passes in production on any machine, but the count per
@@ -714,9 +719,9 @@ script normally holds (`MeasureMemory`). The measurements are in
 **What it misses:**
 
 - C# objects behind userdata, and script values that only C# code refers to.
-- Memory that is used only while a function runs: the compiler's syntax trees, a
-  text that `string.gsub` builds next to its result. A script can use a few times
-  its limit for that moment.
+- Memory that is used only while a function runs, such as a text that
+  `string.gsub` builds next to its result. The compiler's syntax trees do count
+  while a `load` runs, with 128 bytes per token.
 - Between two walks a script close to its limit can go up to a quarter over it.
 - Garbage: the .NET heap holds it until the collector runs.
 

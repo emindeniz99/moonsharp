@@ -969,6 +969,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Counts <paramref name="steps"/> steps of the compiler as instructions, inside a call from the host.
+		/// </summary>
+		internal void CountLoadWork(int steps)
+		{
+			if (m_Debug.EntryDepth > 0)
+				CountInstructions(steps);
+		}
+
+		/// <summary>
 		/// <see cref="StringWork(int)"/> for a comparison of two strings.
 		/// </summary>
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]

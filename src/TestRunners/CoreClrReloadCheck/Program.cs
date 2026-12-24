@@ -105,6 +105,13 @@ namespace MoonSharp.CoreClrReloadCheck
 			Check(File.ReadAllText(file) == "text", "file held at the end of the process: it has its text");
 			File.Delete(file);
 
+			// 7. A descriptor of a type with nested types, as the first use of the library.
+			foreach (string mode in new[] { "Default", "Reflection", "Preoptimized" })
+			{
+				string error = DescribeFirst(mode);
+				Check(error == null, "a descriptor as the first use of the library, " + mode, "a descriptor", error);
+			}
+
 			Console.WriteLine(s_Failures == 0 ? "OK" : "FAILED: " + s_Failures);
 			return s_Failures == 0 ? 0 : 1;
 		}
@@ -155,6 +162,22 @@ namespace MoonSharp.CoreClrReloadCheck
 		{
 			Assembly game = context.LoadFromAssemblyName(new AssemblyName(GAME));
 			game.GetType("MoonSharp.CoreClrReloadCheck.Game.Entry").GetMethod("WriteFile").Invoke(null, new object[] { how, path });
+		}
+
+		static string DescribeFirst(string mode)
+		{
+			Assembly library = new BytesLoadContext("first use", s_Folder, LIBRARY, null, true).LoadFromAssemblyName(new AssemblyName(LIBRARY[0]));
+			Type access = library.GetType("MoonSharp.Interpreter.InteropAccessMode");
+
+			try
+			{
+				Activator.CreateInstance(library.GetType("MoonSharp.Interpreter.Interop.StandardUserDataDescriptor"), typeof(Environment), Enum.Parse(access, mode), null);
+				return null;
+			}
+			catch (TargetInvocationException ex)
+			{
+				return ex.InnerException.ToString();
+			}
 		}
 
 		static bool Collected(WeakReference context)

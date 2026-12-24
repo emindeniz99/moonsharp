@@ -300,8 +300,8 @@ through reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns
 
 ### Ship bytecode
 
-Loading the source of its scripts is the largest part of a game's start. As bytecode, 200 KB of Lua load in 15 ms instead of
-52 and take half the memory (IL2CPP code on Linux x64, not on a phone). [docs/game-start.md](docs/game-start.md) has the build
+Loading the source of its scripts is the largest part of a game's start. As bytecode, 200 KB of Lua load in 16 ms instead of
+45 and take two thirds of the memory (IL2CPP code on Linux x64, not on a phone). [docs/game-start.md](docs/game-start.md) has the build
 step that compiles the scripts, what to know before a game downloads bytecode, and how to load without a pause.
 
 ### Managed code stripping

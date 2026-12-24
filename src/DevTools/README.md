@@ -24,6 +24,7 @@ says; those without were not tried on that day.
 | Do the debuggers survive random clients? | `dotnet build -c Release -f net8.0 $r/Debugger -o $o/dbg/core && DBG_OUT=$o/dbg python3 $r/Debugger/fuzz.py vscode 1 2` | 31 s |
 | Does the library survive trimming in a browser? | `src/DevTools/TrimTest/run-smoke.sh` | 12 s |
 | Does a long game lose memory? | `dotnet run -c Release -f net10.0 --project src/DevTools/Soak -- 100000 5000` | 16 s; 1,000,000 frames without the numbers |
+| Do the tools of this page still build and run? A new project has to be in it | `python3 tools/check-devtools.py` | 40 s |
 | Would the tests notice a known fault? | `python3 tools/controls/check.py` | 104 s |
 
 ## How fast, and how much memory?

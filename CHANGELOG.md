@@ -292,6 +292,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Fixed
 
+- `closure.CallAsync(token)`, `script.CallAsync(function, token)` and `coroutine.ResumeAsync(token)` compile in Unity: its
+  C# compilers (Roslyn up to 4.8) called a call with a token and no other argument ambiguous (CS0121). Each has an
+  overload without `params` now.
 - `string.byte(s, 1, -1)` of a text of many millions of characters and `os.date` with a very long format raise an error that `pcall`
   catches ("stack overflow (string slice too long)", "not enough memory") instead of an `OutOfMemoryException` of the host.
 - `pcall(string.rep)` names the library in a wrong argument, as Lua does: "bad argument #1 to 'string.rep'", not `'rep'`. The same for

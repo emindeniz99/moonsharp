@@ -4875,3 +4875,13 @@ a table that is converted, and a method with overloads ("function call doesn't m
 ": does the script define the function that you call, and did the script load?".
 
 **Affected:** scripts and tests that compare the text of these errors.
+
+## Async calls with a token and no arguments have overloads of their own
+
+**Before:** `closure.CallAsync(token)`, `script.CallAsync(function, token)` and `coroutine.ResumeAsync(token)` were calls of the overloads
+with `params DynValue[]` and `params object[]`. The compiler of the .NET SDK takes the first; the C# compilers of Unity 2021.3 to 6000.0
+(Roslyn up to 4.8) refuse the call as ambiguous, CS0121.
+
+**After:** three overloads that end with the token. Code compiled before still finds the methods it was compiled against.
+
+**Affected:** nobody has to change code; a game in Unity can drop the `new DynValue[0]` it had to pass.

@@ -67,7 +67,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
-		[Lua52]
 		[Test]
 		public void Interop_Members_AValueOfTheWrongTypeIsStillAScriptError()
 		{

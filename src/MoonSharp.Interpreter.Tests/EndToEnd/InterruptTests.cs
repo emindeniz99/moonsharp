@@ -606,15 +606,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		// Both went over a string of a million characters in one step.
+		// Each went over a million characters or values in one step.
 		[Test]
-		public void Interrupt_EmptyMatchesAndJsonTextAreWork()
+		public void Interrupt_EmptyMatchesJsonTextAndUnpackAreWork()
 		{
 			foreach (string code in new[] {
 				"s:gsub('', '')",
 				"s:gsub('', { a = 1 })",
 				"json.serialize({ s })",
 				"json.serialize({ [s] = 1 })",
+				"pcall(table.unpack, { x = 1 }, 1, 900000)",
+				"pcall(table.unpack, { s, s }, 1, 900000)",
 			})
 			{
 				Script s = new Script(CoreModules.Preset_Complete);

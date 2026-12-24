@@ -35,8 +35,11 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			int count = ij - ii + 1;
 
+			// Of up to a million values, in pieces: the handler runs on the way.
+			const int Piece = 1 << 14;
+
 			if (executionContext != null)
-				executionContext.LibraryWork(count / 4);
+				executionContext.LibraryWork((count & (Piece - 1)) / 4);
 
 			if (executionContext != null && executionContext.RunsLibraryFunction)
 			{
@@ -60,7 +63,12 @@ namespace MoonSharp.Interpreter.CoreLib
 					ValueStack values = new ValueStack(count, count);
 
 					for (int i = 0; i < count; i++)
+					{
+						if ((i & (Piece - 1)) == Piece - 1)
+							executionContext.LibraryWork(Piece / 4);
+
 						values.Push(t.RawGetValue(ii + i));
+					}
 
 					return executionContext.Return(values.VarArgs(0, count));
 				}
@@ -69,7 +77,12 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue[] v = new DynValue[count];
 
 			for (int i = 0; i < count; i++)
+			{
+				if ((i & (Piece - 1)) == Piece - 1 && executionContext != null)
+					executionContext.LibraryWork(Piece / 4);
+
 				v[i] = t.Get(ii + i);
+			}
 
 			return DynValue.NewTuple(v);
 		}

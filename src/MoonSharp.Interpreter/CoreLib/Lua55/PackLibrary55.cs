@@ -302,13 +302,20 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			return executionContext.Result(total);
 		}
 
+		// A number is read from bytes, one in each char. Text with other chars is no result of string.pack.
+		static byte ByteOf(string data, int index)
+		{
+			char c = data[index];
+			return c <= 255 ? (byte)c : throw StringLibrary55.NoByte(1, "unpack", index);
+		}
+
 		static long ReadInteger(string data, int pos, bool little, int size, bool signed)
 		{
 			ulong result = 0;
 			int limit = size <= IntegerSize ? size : IntegerSize;
 
 			for (int i = limit - 1; i >= 0; i--)
-				result = (result << 8) | (byte)data[little ? pos + i : pos + size - 1 - i];
+				result = (result << 8) | ByteOf(data, little ? pos + i : pos + size - 1 - i);
 
 			if (size < IntegerSize)
 			{
@@ -324,7 +331,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 				for (int i = limit; i < size; i++)
 				{
-					if ((byte)data[little ? pos + i : pos + size - 1 - i] != mask)
+					if (ByteOf(data, little ? pos + i : pos + size - 1 - i) != mask)
 						throw new ScriptRuntimeException("{0}-byte integer does not fit into Lua Integer", size);
 				}
 			}
@@ -337,7 +344,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			byte[] bytes = new byte[size];
 
 			for (int i = 0; i < size; i++)
-				bytes[i] = (byte)data[pos + i];
+				bytes[i] = ByteOf(data, pos + i);
 
 			if (little != BitConverter.IsLittleEndian)
 				Array.Reverse(bytes);

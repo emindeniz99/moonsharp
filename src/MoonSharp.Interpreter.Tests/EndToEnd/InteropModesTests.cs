@@ -236,6 +236,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		public partial struct GenericPair<T>
 		{
+			public class Inner { }
 			public T First;
 			public T Get() { return First; }
 			public void Set(T value) { First = value; }
@@ -677,6 +678,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Check(typeof(ObsoleteStruct), new Type[0], "(function() o.X = 1 return o:Old(), o.X end)()", "2 2");
 			Check(typeof(GenericPair<int>), new Type[0], "(function() o:Set(3) return o:Get(), o.First end)()", "3 3");
 			Check(typeof(GenericPair<string>), new Type[0], "(function() o.First = 'x' return o:Get(), o.First end)()", "x x");
+			// Reflection sees the open type GenericPair<>.Inner, which cannot be registered.
+			Check(typeof(GenericPair<int>), new Type[0], "T.Inner", "ScriptRuntimeException");
 		}
 
 		[Test]

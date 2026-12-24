@@ -351,6 +351,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   compile.
 - Types with a method or property that returns a ref struct (`Span<T>`), such as `string` and
   `Memory<T>`, can be registered with `Preoptimized`, which threw `InvalidProgramException`.
+- A generated descriptor of a closed generic type shows no nested types, as reflection does not.
 
 ### Removed
 

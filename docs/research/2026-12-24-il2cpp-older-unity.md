@@ -18,7 +18,8 @@ public patches, and with 6000.0.85f1 beside them. Linux x64, no engine, no edito
 | 2022.3.62f3 | High | 1997, 4, 80 | 21 of 21 checks | 90.2 to 91.9 MB, last 91.7 |
 | 6000.0.85f1 | Low | 1998, 3, 80 | 21 of 21 checks | 90.1 to 91.9 MB, last 91.9 |
 
-After the merge of `batch/2026-12-24-i` at `fe811043` the suite ran once more at Low: 2,024 passed, 5 failed and 85 skipped on 2021.3, and 2,025, 4 and 85 on 2022.3.
+After the merge of `batch/2026-12-24-j` at `3b060dae` the suite ran once more, at Low and High: 2,048 passed, 5 failed and 86 skipped on 2021.3, and 2,049, 4 and 86
+on 2022.3. The failures are the same.
 
 The failures are the runtime's or the test's:
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop.Converters;
@@ -127,6 +128,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		/// <summary>
 		/// Adds a member to the meta-members list.
+		/// Finish a descriptor before scripts on other threads use it: this changes it in place.
 		/// </summary>
 		/// <param name="name">The name of the metamethod.</param>
 		/// <param name="desc">The desc.</param>
@@ -142,6 +144,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		/// <summary>
 		/// Adds a DynValue as a member
+		/// Finish a descriptor before scripts on other threads use it: this changes it in place.
 		/// </summary>
 		/// <param name="name">The name.</param>
 		/// <param name="value">The value.</param>
@@ -153,6 +156,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		/// <summary>
 		/// Adds a property to the member list
+		/// Finish a descriptor before scripts on other threads use it: this changes it in place.
 		/// </summary>
 		/// <param name="name">The name.</param>
 		/// <param name="desc">The descriptor.</param>
@@ -193,6 +197,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		/// <summary>
 		/// Removes the member with a given name. In case of overloaded functions, all overloads are removed.
+		/// Finish a descriptor before scripts on other threads use it: this changes it in place.
 		/// </summary>
 		/// <param name="memberName">Name of the member.</param>
 		public void RemoveMember(string memberName)
@@ -228,6 +233,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		/// <summary>
 		/// Removes the meta member with a given name. In case of overloaded functions, all overloads are removed.
+		/// Finish a descriptor before scripts on other threads use it: this changes it in place.
 		/// </summary>
 		/// <param name="memberName">Name of the member.</param>
 		public void RemoveMetaMember(string memberName)
@@ -558,11 +564,13 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 				var ext = new OverloadedMethodMemberDescriptor(indexName, this.Type);
 				ext.SetExtensionMethodsSnapshot(UserData.GetExtensionMethodsChangeVersion(), methods);
 
-				// A new dictionary, as scripts on other threads may be reading this one.
+				// A new dictionary, as scripts on other threads may be reading this one, without the lock. Volatile.Write:
+				// see OverloadedMethodMemberDescriptor. A thread that sees the new version next to the old members only
+				// looks for the method here again.
 				lock (m_FuzzyNamesLock)
 				{
-					m_Members = new Dictionary<string, IMemberDescriptor>(m_Members) { [indexName] = ext };
-					m_MembersVersion++;
+					Volatile.Write(ref m_Members, new Dictionary<string, IMemberDescriptor>(m_Members) { [indexName] = ext });
+					Volatile.Write(ref m_MembersVersion, m_MembersVersion + 1);
 				}
 
 				return CallbackFunction.NewInternal(ext.GetCallback(script, obj));
@@ -903,7 +911,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			DynValue callback = NewOperandCallback(metaname);
 			var byName = known != null && known.Version == version ? new Dictionary<string, DynValue>(known.ByName) : new Dictionary<string, DynValue>();
 			byName[metaname] = callback;
-			m_OperandCallbacks = new OperandCallbacks { Version = version, ByName = byName };
+			Volatile.Write(ref m_OperandCallbacks, new OperandCallbacks { Version = version, ByName = byName });
 			return callback;
 		}
 

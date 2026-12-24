@@ -1,0 +1,17 @@
+Fault: an operator of a type can be found before its callbacks are set, so another thread ends with a NullReferenceException
+Test: unit SharedStateTests.SharedState_FirstCallsOnManyThreads
+
+diff --git a/src/MoonSharp.Interpreter/Interop/BasicDescriptors/DispatchingUserDataDescriptor.cs b/src/MoonSharp.Interpreter/Interop/BasicDescriptors/DispatchingUserDataDescriptor.cs
+--- a/src/MoonSharp.Interpreter/Interop/BasicDescriptors/DispatchingUserDataDescriptor.cs
++++ b/src/MoonSharp.Interpreter/Interop/BasicDescriptors/DispatchingUserDataDescriptor.cs
+@@ -906,7 +906,9 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
+ 			DynValue callback = NewOperandCallback(metaname);
+ 			var byName = known != null && known.Version == version ? new Dictionary<string, DynValue>(known.ByName) : new Dictionary<string, DynValue>();
+ 			byName[metaname] = callback;
+-			Volatile.Write(ref m_OperandCallbacks, new OperandCallbacks { Version = version, ByName = byName });
++			m_OperandCallbacks = new OperandCallbacks { Version = version };
++			Thread.SpinWait(200);
++			m_OperandCallbacks.ByName = byName;
+ 			return callback;
+ 		}
+ 

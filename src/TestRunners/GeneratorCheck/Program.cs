@@ -99,7 +99,7 @@ namespace MoonSharp.GeneratorCheck
 			return failures;
 		}
 
-		// The library before generated members took a context, as far as the generator looks at it.
+		// The library before callbacks could return several results through the context, as far as the generator looks at it.
 		static int CheckOldLibrary(string api)
 		{
 			Compilation old = Compile("MoonSharp.Interpreter", @"
@@ -114,7 +114,7 @@ namespace MoonSharp.GeneratorCheck
 				namespace MoonSharp.Interpreter.Interop { public class MoonSharpVisibleAttribute : Attribute { } public interface IUserDataType { } }
 				namespace MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors
 				{
-					public abstract class HardwiredMemberDescriptor { protected virtual object GetValueImpl(Script script, object obj) { return null; } }
+					public abstract class HardwiredMemberDescriptor { protected virtual object GetValueImpl(Script script, object obj, ScriptExecutionContext context) { return null; } }
 				}", Platform());
 
 			Compilation game = Generate(Compile("Game", api, Platform().Append(old.ToMetadataReference())), out var reported);

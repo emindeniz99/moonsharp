@@ -11,6 +11,29 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ## Unreleased
 
+### Before you move from MoonSharp 2.0 or 3.0 beta
+
+Scripts and C# mostly run as they are: the namespace, the API and the assembly name are the same. Check these ten first;
+[docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour.
+
+1. **Remove the other MoonSharp** from the project (the Asset Store's, a DLL, a package). Two assemblies of one name do not
+   load together.
+2. **Unity 2021.3** is the oldest that works.
+3. **`math.random` gives other numbers for a seed** than before. A level or a loot table made from a stored seed changes.
+4. **Error texts are Lua 5.2's** and name the variable: "attempt to index field 'x' (a nil value)". Code that searches in
+   `Message` needs a look.
+5. **`string.sub` needs its start index, `%` with a negative divisor and `and`/`or` with several results** follow Lua 5.2
+   now, as many library functions do in rare cases.
+6. **Values that the VM gives to C# are read-only.** `DynValue.Assign` on one of them, or on what `Closure.GetUpvalue`
+   returns, does not work any more. Set the table field, or use `Closure.SetUpvalue`.
+7. **Overloads: a fraction picks `double` or `float`**, not `int`, and an exact type wins over a custom converter. Check
+   overloaded methods that scripts call with numbers.
+8. **A number for a `char` parameter is refused**; it arrived as the first digit.
+9. **`os.time(table)` reads local time**, as Lua does. It read UTC.
+10. **Two threads in one `Script`** are refused more reliably. Give each thread its own.
+
+Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump of today keeps the positions of errors.
+
 ### Added
 
 - Hosting ([docs/hosting.md](docs/hosting.md)): a JSON host contract with a .NET
@@ -25,7 +48,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `ulong` in both directions, and exact JSON on request
   ([docs/int64.md](docs/int64.md)).
 - A Roslyn source generator that writes userdata descriptors at compile time,
-  shipped in the Unity package ([docs/source-generator.md](docs/source-generator.md)).
+  shipped in the Unity and the NuGet package ([docs/source-generator.md](docs/source-generator.md)).
 - The Unity package imports `.lua` files as `TextAsset`s, so scripts need no `.txt`
   extension. `MOONSHARP_NO_LUA_IMPORTER` turns it off, for projects with another
   importer for `.lua` ([README.md](README.md#lua-files-as-assets)). Not run in a Unity
@@ -89,6 +112,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - CI for NativeAOT, the hosts and the corpus, LuaCATS, and a Unity editor and
   IL2CPP matrix for 2021.3, 2022.3 and 6000.0 (waiting for the Unity secrets).
 
+- `Script.CheckString` and `Script.CheckStream` compile a chunk and keep nothing of it, for hosts that check
+  scripts before they store them. `InterpreterException.ChunkName` and `Line` give the position of an error
+  without reading its message.
+
 ### Changed
 
 - Loading a script is faster and makes less garbage: the lexer makes no object
@@ -143,6 +170,14 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   and field writes are compiled. Indexers, operators and `==` of userdata need no
   callback per use: `list[1]` allocates nothing, 400 bytes before
   ([measurements](docs/research/2026-12-24-clr-calls.md)).
+- Calls from C# into Lua run fewer instructions, most of all as IL2CPP code: 0.16 of them for a call with
+  an object, 0.5 for numbers and strings, 0.77 for a call without arguments; 0.67 to 0.96 on .NET 8 and
+  Mono ([measurements](docs/research/2026-12-24-host-calls.md)).
+- `Script.Call` of a Lua function with up to four arguments, methods with `ref` and
+  `out` parameters in generated bindings, `coroutine.resume` with one value and
+  `coroutine.status` allocate nothing. A callback returns several results with
+  `context.Return(x, y, z)`. [docs/frame-garbage.md](docs/frame-garbage.md) says how
+  a script makes little garbage.
 - Code from the source generator allocates nothing when a script reads or writes a
   property or field with a number, string, boolean, table or enum (40 bytes before), and
   40 bytes less for an object from C#. For this `HardwiredMemberDescriptor` has two more
@@ -203,6 +238,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   count when a debugger or the host reads them, not at every load. `rawget`, `rawset`,
   `next`, `pairs` and table constructors count the hash of a long string key as work,
   so the interrupt handler runs between two of them.
+- Hosts: a request that named a context nobody had created, or one that was disposed, ran in a new context
+  without limits, and is an error now; `validate` no longer counts against the memory limit of its context;
+  a script that gives `require` another value no longer changes what the host loads; `chunk` and `line` of an
+  error are the interpreter's, not read from the message ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - Hosts: a `ScriptHost` whose scripts call a function of the host that calls the host again kept neither the
   output nor the time limit of the outer call; a context held the buffer of its longest output for good; a
   `load` that answered with an error could run later; a negative limit meant no limit

@@ -17,14 +17,21 @@ static class Program
 	[DllImport("cg")] static extern void cg_zero();
 	[DllImport("cg")] static extern void cg_dump(string label);
 
-	static readonly bool s_Mono = Type.GetType("Mono.Runtime") != null;
+	// CLOCK_THREAD_CPUTIME_ID.
+	static readonly int s_Clock = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? 16 : 3;
+
+#if NETCOREAPP
+	static readonly bool s_Tiers = System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeCompiled;
+#else
+	static readonly bool s_Tiers = false;
+#endif
 
 	static object[] s_Ballast;
 
 	static double Now()
 	{
 		TimeSpec t;
-		clock_gettime(3, out t);
+		clock_gettime(s_Clock, out t);
 		return t.Seconds + t.Nanoseconds * 1e-9;
 	}
 
@@ -116,12 +123,12 @@ static class Program
 			{
 				// 30 calls and a pause bring a method to the next compilation tier of .NET. Fewer calls leave the
 				// methods around the instruction loop, which a host enters all the time, in the first tier.
-				for (int round = 0; round < (s_Mono ? 1 : 3); round++)
+				for (int round = 0; round < (s_Tiers ? 3 : 1); round++)
 				{
 					for (int i = 0; i < 40; i++)
 						f.Call(Math.Max(1, Math.Floor(n / 10)));
 
-					if (!s_Mono)
+					if (s_Tiers)
 						Thread.Sleep(120);
 				}
 

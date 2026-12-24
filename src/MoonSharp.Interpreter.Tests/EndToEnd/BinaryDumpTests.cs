@@ -653,8 +653,10 @@ return y;
 				{
 					{ "LoadString", () => s.Call(s.LoadString(dump)) },
 					{ "DoString", () => s.DoString(dump) },
+#if !UNITY_5_3_OR_NEWER // the Unity package has no AsyncExtensions
 					{ "LoadStringAsync", () => s.Call(s.LoadStringAsync(dump).GetAwaiter().GetResult()) },
 					{ "DoStringAsync", () => s.DoStringAsync(dump).GetAwaiter().GetResult() },
+#endif
 				};
 
 				foreach (var way in ways)
@@ -738,6 +740,50 @@ return y;
 
 			foreach (byte marker in new byte[] { 1, 4, 8, 16 }) // "as the one before" without one, and no known mark
 				Assert.AreEqual("bad binary format (Invalid source location in dump)", LoadError(s, dump, locations, marker), "marker " + marker);
+		}
+
+		// A dump with a wrong number of instructions loaded, and then the call or Script.Dump raised IndexOutOfRangeException.
+		[Test]
+		public void BinDump_AWrongInstructionCountIsRefused()
+		{
+			Script s = new Script();
+
+			foreach (bool locations in new[] { true, false })
+			{
+				byte[] dump = DumpOf("local a = 1 return a", locations);
+				// After the mark (8 bytes), the version (2: a marker and a short, or 1) and hasUpvalues.
+				int count = Enumerable.Range(9, 6).First(i => LoadError(s, dump, i, (byte)(dump[i] - 1)) == "bad binary format (Invalid instruction count)");
+				Assert.AreEqual("loaded", LoadError(s, dump, count, dump[count]));
+
+				foreach (sbyte wrong in new sbyte[] { 0, 1, (sbyte)(dump[count] - 2), (sbyte)(dump[count] - 1), -1, -100 })
+					Assert.AreEqual("bad binary format (Invalid instruction count)", LoadError(s, dump, count, (byte)wrong), "count " + wrong);
+
+				StringAssert.StartsWith("bad binary format (", LoadError(s, dump, count, (byte)(dump[count] + 1)));
+
+				// What follows a dump in its stream is not part of it.
+				var stream = new MemoryStream(dump.Concat(dump).ToArray());
+				Assert.AreEqual(1, s.Call(s.LoadStream(stream)).Number);
+				Assert.AreEqual(dump.Length, stream.Position);
+				Assert.AreEqual(1, s.Call(s.LoadStream(stream)).Number);
+			}
+		}
+
+		sealed class ForwardStream : MemoryStream
+		{
+			public ForwardStream(byte[] bytes) : base(bytes) { }
+			public override bool CanSeek { get { return false; } }
+			public override long Length { get { throw new NotSupportedException(); } }
+			public override long Position { get { throw new NotSupportedException(); } set { throw new NotSupportedException(); } }
+			public override long Seek(long offset, SeekOrigin origin) { throw new NotSupportedException(); }
+		}
+
+		[Test]
+		public void LoadStream_AStreamThatCannotSeek()
+		{
+			Script s = new Script();
+			Assert.AreEqual(1, s.Call(s.LoadStream(new ForwardStream(DumpOf("return 1")))).Number);
+			Assert.AreEqual(2, s.Call(s.LoadStream(new ForwardStream(System.Text.Encoding.UTF8.GetBytes("return 2")))).Number);
+			Assert.AreEqual(DataType.Void, s.Call(s.LoadStream(new ForwardStream(new byte[0]))).Type);
 		}
 
 		// A script that loads damaged dumps in a loop must not fill the memory with the code read before the damage.

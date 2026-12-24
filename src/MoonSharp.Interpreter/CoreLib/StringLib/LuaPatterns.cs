@@ -94,6 +94,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			LuaPatterns ms = t_Free ?? new LuaPatterns();
 			t_Free = null;
 			ms.m_Context = executionContext;
+			executionContext.LibraryWork(0); // the steps that Release left
 			executionContext.StringWork(pat.Length);
 			ms.m_Src = src;
 			ms.m_SrcEnd = src.Length;
@@ -102,8 +103,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return ms;
 		}
 
+		// The state goes to any Script of the thread, its steps stay with this one. The interrupt handler does not run
+		// here: the result of the function is already in the context, and Lua code could replace it.
 		void Release()
 		{
+			m_Context.AddLibraryWork(StepBatch - m_Steps);
+			m_Steps = StepBatch;
 			m_Context = null;
 			m_Src = null;
 			m_Pat = null;

@@ -12,17 +12,26 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 	{
 		// f.read(f, ...) is f:read(...) in Lua, whose functions take the file as their first argument. Here f.read
 		// knows its f, so a file in front of the arguments of a call without ':' is that argument.
+		// It has to be open, whatever else is wrong with the arguments.
 		FileUserDataBase TakeFile(ref CallbackArguments args)
 		{
-			if (args.SkippedSelf || args.Count == 0 || args[0].Type != DataType.UserData)
-				return this;
+			FileUserDataBase file = null;
 
-			FileUserDataBase file = args[0].UserData.Object as FileUserDataBase;
+			if (!args.SkippedSelf && args.Count > 0 && args[0].Type == DataType.UserData)
+				file = args[0].UserData.Object as FileUserDataBase;
 
 			if (file != null)
 				args = new CallbackArguments(args.GetArray(1), false);
 
-			return file ?? this;
+			return (file ?? this).CheckIsOpen();
+		}
+
+		internal FileUserDataBase CheckIsOpen()
+		{
+			if (!isopen())
+				throw new ScriptRuntimeException("attempt to use a closed file");
+
+			return this;
 		}
 
 		public DynValue lines(ScriptExecutionContext executionContext, CallbackArguments args)

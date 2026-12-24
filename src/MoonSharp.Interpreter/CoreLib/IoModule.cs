@@ -120,6 +120,17 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 
+		// The default file of io.read, io.write and io.flush, as Lua 5.2's getiofile.
+		static FileUserDataBase GetOpenDefaultFile(ScriptExecutionContext executionContext, StandardFileType type)
+		{
+			FileUserDataBase file = GetDefaultFile(executionContext, type);
+
+			if (!file.isopen())
+				throw new ScriptRuntimeException("standard {0} file is closed", type == StandardFileType.StdIn ? "input" : "output");
+
+			return file;
+		}
+
 		static void SetDefaultFile(ScriptExecutionContext executionContext, StandardFileType file, FileUserDataBase fileHandle)
 		{
 			SetDefaultFile(executionContext.GetScript(), file, fileHandle);
@@ -163,7 +174,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue flush(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			FileUserDataBase outp = args.AsUserData<FileUserDataBase>(0, "close", true) ?? GetDefaultFile(executionContext, StandardFileType.StdOut);
+			FileUserDataBase outp = args.AsUserData<FileUserDataBase>(0, "close", true) ?? GetOpenDefaultFile(executionContext, StandardFileType.StdOut);
 			return outp.FlushAll();
 		}
 
@@ -197,7 +208,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			else
 			{
-				inp = args.AsUserData<FileUserDataBase>(0, defaultFiles == StandardFileType.StdIn ? "input" : "output", false);
+				inp = args.AsUserData<FileUserDataBase>(0, defaultFiles == StandardFileType.StdIn ? "input" : "output", false).CheckIsOpen();
 			}
 
 			SetDefaultFile(executionContext, defaultFiles, inp);
@@ -216,7 +227,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue lines(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			if (args.Count == 0 || args[0].IsNil())
-				return GetDefaultFile(executionContext, StandardFileType.StdIn).LinesIterator(args, 1, false);
+				return GetDefaultFile(executionContext, StandardFileType.StdIn).CheckIsOpen().LinesIterator(args, 1, false);
 
 			string filename = args.AsType(0, "lines", DataType.String, false).String;
 			return OpenOrRaise(executionContext, filename, "r").LinesIterator(args, 1, true);
@@ -352,14 +363,14 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue read(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			FileUserDataBase file = GetDefaultFile(executionContext, StandardFileType.StdIn);
+			FileUserDataBase file = GetOpenDefaultFile(executionContext, StandardFileType.StdIn);
 			return file.ReadFormats(args);
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue write(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			FileUserDataBase file = GetDefaultFile(executionContext, StandardFileType.StdOut);
+			FileUserDataBase file = GetOpenDefaultFile(executionContext, StandardFileType.StdOut);
 			return file.WriteAll(args);
 		}
 

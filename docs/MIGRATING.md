@@ -3618,3 +3618,12 @@ code does.
 **After:** "bad argument #1 to 'close'", as in Lua. `io.close()` closes the default output as before.
 
 **Affected:** scripts that close a file that did not open.
+
+## A closed file is refused at once
+
+**Before:** `io.output(f)` and `io.input(f)` took a closed file, and `f:lines()` of one failed in the loop only.
+
+**After:** "attempt to use a closed file" from the call itself, as in Lua. `io.write`, `io.flush` and `io.read` say
+"standard output file is closed" and "standard input file is closed" when the default file is.
+
+**Affected:** scripts that compare these messages.

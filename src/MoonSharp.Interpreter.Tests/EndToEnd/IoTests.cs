@@ -791,5 +791,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(message, io.type(io.output()))
 				put(io.close(), io.type(io.output()))");
 		}
+
+		// A closed file was taken as the default file, and f:lines() of one failed only in the loop.
+		[Test]
+		public void ClosedFiles_AreRefusedAtOnce()
+		{
+			const string closed = "attempt to use a closed file";
+			string all = string.Join("|", Enumerable.Repeat(closed, 10).ToArray());
+
+			CheckLua(all + "|standard output file is closed|standard output file is closed|standard input file is closed|" + closed, @"
+				local f = io.open(path, 'r+') f:close()
+				for i, call in ipairs { function() io.output(f) end, function() io.input(f) end, function() f:lines() end, function() f:read('bad') end, function() f:write() end,
+					function() f:write({}) end, function() f:seek('bad') end, function() f:setvbuf() end, function() f:flush() end, function() f:close() end } do fail(call) end
+				io.output(path) io.close()
+				fail(function() io.write('x') end) fail(io.flush)
+				io.input(path) io.input():close()
+				fail(function() io.read() end) fail(function() io.lines() end)");
+		}
 	}
 }

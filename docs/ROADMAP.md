@@ -232,7 +232,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - From `fix/vm-correctness`:
   - A cyclic `require` reports its "stack overflow" at the module's first statement or, depending on which stack fills first, inside `require`'s own Lua code (`libfunc_require:(7,1-30)`); Lua 5.2 reports "C stack overflow" at the `require` call. Counting `require` against the 200-level limit would match it.
 - From `fix/hostile-scripts` ([research/2026-12-23-hostile-scripts.md](research/2026-12-23-hostile-scripts.md)):
-  - A damaged dump can still end the process, and a hosted script can build one and `load` it. Owner decision: an option that refuses dumps in `load` (and whether `ScriptHost` sets it), or a verifier.
+  - A damaged dump can still end the process. `ScriptOptions.BinaryChunks` lets a host refuse the dumps of its scripts, and `ScriptHost` does (`fix/binary-chunks`); a verifier would let scripts load their own again.
   - On IL2CPP only the count of 200 levels protects a small stack. Measure the stack a level takes in a player, then lower the count or document the thread size a host needs.
 - Event accessors (`EventMemberDescriptor.cs`, `m_Add.Invoke` and `m_Remove.Invoke`) and the setters `PropertyTableAssigner` calls still wrap what they throw in `TargetInvocationException`; methods, getters and setters of userdata no longer do. Read in the code, not reproduced.
 - `PlatformAutoDetector` and `UnityAssetsScriptLoader` test `UNITY_5`, which Unity 2017 and later no longer define, so the package always takes the reflection path (`IsUnityNative` is false). The Unity test bed checks the default loader; replace the checks with `UNITY_5_3_OR_NEWER` if it fails or once the matrix is green.

@@ -260,6 +260,10 @@ jobs:
       - name: Documentation samples compile and run
         run: dotnet run --project src/TestRunners/DocSamples -c Release -v quiet
 
+      # A public name of a release stays, so none comes or goes unseen (src/TestRunners/ApiCheck/Lists).
+      - name: Public API against its lists
+        run: dotnet run --project src/TestRunners/ApiCheck -c Release -v quiet
+
       - name: Source generator and library in different versions
         run: dotnet run --project src/TestRunners/GeneratorCheck -c Release -v quiet
 

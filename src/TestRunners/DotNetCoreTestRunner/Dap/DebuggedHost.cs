@@ -34,7 +34,7 @@ namespace DotNetCoreTestRunner.Dap
 		{
 			Script = new Script(CoreModules.Preset_Complete, version);
 			Server.Start();
-			Port = Server.GetSessionsByPortAndName().Single().Key;
+			Port = Server.Port;
 			Server.AttachToScript(Script, "main");
 
 			// A script that has run while no client was there does not stop on entry.

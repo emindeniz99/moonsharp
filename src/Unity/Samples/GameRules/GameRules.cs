@@ -89,7 +89,7 @@ namespace MoonSharp.Samples
 		void Show(InterpreterException e)
 		{
 			// With the line, "game-rules.lua:(12,4-9): ...", unless the error is from C#, as in Find.
-			error = e.DecoratedMessage ?? e.Message;
+			error = e.DecoratedMessage;
 			Debug.LogError(error, this);
 		}
 

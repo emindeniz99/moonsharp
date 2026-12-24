@@ -1,0 +1,11 @@
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer..ctor(int port = 41912): public constructor
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.AttachToScript(Script script, string name, Func<SourceCode, string> sourceFinder = null): public void
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.Detach(Script script): public void
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.Dispose(): public void
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.GetAttachedDebuggersByIdAndName(): public IEnumerable<KeyValuePair<int, string>>
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.Logger: public Action<string> { get; set; }
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.Port: public int { get; }
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.ReplaceAttachedScript(Script previousScript, Script newScript, string name = null, Func<SourceCode, string> sourceFinder = null): public void
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.RequestPause(Script script): public void
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer.Start(): public MoonSharpVsCodeDebugServer
+MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer: class : IDisposable

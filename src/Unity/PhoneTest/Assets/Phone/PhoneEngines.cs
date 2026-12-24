@@ -42,10 +42,12 @@ namespace MoonSharp.PhoneTest
 		}
 	}
 
-	/// <summary>What phone.py wrote into the build: its id, the stripping level, the collector ("on" is incremental) and the commit.</summary>
+	/// <summary>What phone.py wrote into the build: its id, the stripping level, the collector ("on" is incremental), the commit,
+	/// and "bytecode" when the project compiles its .lua files at a build.</summary>
 	public static class PhoneBuildInfo
 	{
 		public static readonly string Id, Stripping, Incremental, Commit;
+		public static readonly bool Compiled;
 
 		static PhoneBuildInfo()
 		{
@@ -55,6 +57,7 @@ namespace MoonSharp.PhoneTest
 			Stripping = parts.Length > 1 ? parts[1].Trim() : "unknown";
 			Incremental = parts.Length > 2 ? parts[2].Trim() : "";
 			Commit = parts.Length > 3 ? parts[3].Trim() : "unknown";
+			Compiled = parts.Length > 4 && parts[4].Trim() == "bytecode";
 		}
 
 		public static string Collector { get { return UnityEngine.Scripting.GarbageCollector.isIncremental ? "incremental GC on" : "incremental GC off"; } }

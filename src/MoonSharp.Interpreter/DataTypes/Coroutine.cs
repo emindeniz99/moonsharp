@@ -160,18 +160,29 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		/// <param name="script">The script that resumes. A coroutine runs on the stacks of its own script: one
 		/// that another script was handed is refused, as a function of another script is.</param>
-		internal Execution.VM.LuaValue ResumeFromScript(Script script, DynValue[] args, Execution.VM.LuaValue single = default(Execution.VM.LuaValue))
+		/// <param name="canWait">Whether the script that resumes can wait for C# work with this coroutine. When it
+		/// cannot (it runs in a plain call of the host), a wait is an error in the coroutine, in the line that waits.</param>
+		internal Execution.VM.LuaValue ResumeFromScript(Script script, bool canWait, DynValue[] args, Execution.VM.LuaValue single = default(Execution.VM.LuaValue))
 		{
 			if (script != OwnerScript)
 				throw new ScriptRuntimeException("attempt to resume a coroutine owned by another script");
 
-			Execution.VM.LuaValue result = ResumeValue(State == CoroutineState.ForceSuspended ? DynValue.NoValues : args, single);
+			m_Processor.ResumerCannotWait = !canWait;
 
-			// A coroutine that waits for C# work is no busy loop: the request goes to the caller, which waits too.
-			while (result.Type == DataType.YieldRequest && Awaited == null)
-				result = ResumeValue(DynValue.NoValues);
+			try
+			{
+				Execution.VM.LuaValue result = ResumeValue(State == CoroutineState.ForceSuspended ? DynValue.NoValues : args, single);
 
-			return result;
+				// A coroutine that waits for C# work is no busy loop: the request goes to the caller, which waits too.
+				while (result.Type == DataType.YieldRequest && Awaited == null)
+					result = ResumeValue(DynValue.NoValues);
+
+				return result;
+			}
+			finally
+			{
+				m_Processor.ResumerCannotWait = false; // the host can: it sees Awaited
+			}
 		}
 
 		/// <summary>
@@ -187,7 +198,8 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// Ends a coroutine that is suspended or has not started: it is dead from now on, and none of its code runs
-		/// any more, no error handler either. Work that it waits for is not stopped.
+		/// any more, no error handler either. Of the variables to be closed that it has waiting (Lua 5.5), those whose
+		/// __close is a C# function are closed, on the thread of this call. Work that it waits for is not stopped.
 		/// </summary>
 		public void Abandon()
 		{
@@ -200,9 +212,11 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal ScriptAwaitable AbandonWork()
 		{
+			// The coroutines that this one resumed first: their variables to be closed were declared last.
 			ScriptAwaitable awaited = Awaited;
+			ScriptAwaitable work = awaited == null ? null : awaited.Abandon();
 			m_Processor.Coroutine_Abandon();
-			return awaited == null ? null : awaited.Abandon();
+			return work;
 		}
 
 		/// <summary>

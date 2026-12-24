@@ -166,7 +166,8 @@ namespace MoonSharp.Interpreter.Interop.Converters
 							return d;
 						break;
 					}
-					if (stringSubType != StringConversions.StringSubtype.None)
+					// Not for a char: the first digit of the number's text is no answer.
+					if (stringSubType != StringConversions.StringSubtype.None && stringSubType != StringConversions.StringSubtype.Char)
 						str = NumberFormatting.ToShortestString(value.Number);
 					break;
 				case DataType.String:
@@ -355,7 +356,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 					}
 					if (NumericConversions.IsNumericType(desiredType))
 						return GetNumericTypeWeight(desiredType, value.Number);
-					if (stringSubType != StringConversions.StringSubtype.None)
+					if (stringSubType != StringConversions.StringSubtype.None && stringSubType != StringConversions.StringSubtype.Char)
 						return WEIGHT_NUMBER_TO_STRING;
 					break;
 				case DataType.String:

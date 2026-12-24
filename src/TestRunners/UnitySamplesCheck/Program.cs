@@ -176,10 +176,11 @@ namespace MoonSharp.UnitySamplesCheck
 		static void Warning()
 		{
 			UserData.RegisterType<DayOfWeek>();
+			UserData.RegisterType<int[]>();
 			UserData.UnregisterType<Hidden>();
 			UserData.RegisterType<Hidden>(InteropAccessMode.HideMembers);
 			new Interpreter.Script(CoreModules.Preset_Complete).DoString("return io, dynamic.prepare('1')");
-			Shown("warning: not for an enum, hidden members or the library's own types", "");
+			Shown("warning: not for an enum, an array, hidden members or the library's own types", "");
 
 			UserData.RegisterType<Coins>();
 			UserData.RegisterType<Gems>();

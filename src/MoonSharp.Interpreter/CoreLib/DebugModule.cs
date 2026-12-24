@@ -319,8 +319,11 @@ namespace MoonSharp.Interpreter.CoreLib
 							: new FunctionSource() { What = "C", Name = "=[C]", FirstLine = -1, LastLine = -1 };
 						bool prefixed = source.Name.StartsWith("=", StringComparison.Ordinal) || source.Name.StartsWith("@", StringComparison.Ordinal);
 
+						string shortName = prefixed ? source.Name.Substring(1) : source.Name;
+						script.ChargeString(shortName);
+
 						t.Set("source", DynValue.NewString(source.Name));
-						t.Set("short_src", DynValue.NewString(prefixed ? source.Name.Substring(1) : source.Name));
+						t.Set("short_src", DynValue.NewString(shortName));
 						t.Set("what", DynValue.NewString(source.What));
 						t.Set("linedefined", DynValue.NewNumber(source.FirstLine));
 						t.Set("lastlinedefined", DynValue.NewNumber(source.LastLine));

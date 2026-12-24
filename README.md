@@ -189,14 +189,14 @@ folders.
 ### Bind your types with generated code
 
 In an IL2CPP player (every iOS game, every 64-bit Android game) a type registered with `UserData.RegisterType<T>()` is reached
-through reflection, and each call takes three to six times as long as with generated bindings. As IL2CPP code on Linux
-x64, in nanoseconds ([measured](docs/research/2026-12-24-clr-calls.md#as-il2cpp-code)):
+through reflection. Generated bindings are about three times faster, up to six. As IL2CPP code on Linux x64, not on a
+phone, in nanoseconds ([measured](docs/research/2026-12-24-clr-calls.md#as-il2cpp-code)):
 
 | Lua | Generated | Reflection |
 |---|---:|---:|
-| a static method | 113 | 604 |
-| a method with two `int`s | 211 | 1,342 |
-| set an `int` property | 161 | 644 |
+| a static method | 166 | 840 |
+| a method with two `int`s | 282 | 1,616 |
+| set an `int` property | 203 | 899 |
 
 The generator is in the package. Mark the type, and register once before anything else does:
 

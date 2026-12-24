@@ -49,7 +49,7 @@ Nothing was fixed here. One finding (B12) was fixed on `fix/unity7-coreclr`, bec
 Ranked by harm. "Old" means `origin/master` or upstream has it too; the rest came with the batch or was not
 checked. File and line are of `a14a943`, under `src/MoonSharp.Interpreter/`.
 
-Status on 2026-12-24, after the review: B1, B2, B4, B5 and B7 are fixed, each with a test that fails before and an entry in [MIGRATING.md](../MIGRATING.md). For B4 the coroutine goes on inside the script's resume; the forced yield is not handed on to the host. The rows below describe the code as it was reviewed.
+Status on 2026-12-24, after the review: B1 to B8 and B14 are fixed, and of B15 everything but the refill of the lowest empty slot (B9 to B11 with the fuzzing work, B13 on its own branch; [ROADMAP.md](../ROADMAP.md) has the list and what is left of the damaged dumps). B1, B2, B4, B5 and B7 were fixed first, each with a test that fails before and an entry in [MIGRATING.md](../MIGRATING.md). For B4 the coroutine goes on inside the script's resume; the forced yield is not handed on to the host. The rows below describe the code as it was reviewed.
 
 | # | Bug | How to see it | Cause | Smallest fix |
 |---|---|---|---|---|

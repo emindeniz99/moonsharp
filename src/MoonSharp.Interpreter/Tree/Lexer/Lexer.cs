@@ -186,7 +186,10 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			if (CursorNotEof())
 			{
-				if (CursorChar() == '\n')
+				char c = CursorChar();
+
+				// A carriage return alone is a line break too, as in Lua (the line ending of classic Mac OS).
+				if (c == '\n' || (c == '\r' && !(m_Cursor + 1 < m_Code.Length && m_Code[m_Cursor + 1] == '\n')))
 				{
 					m_Col = 0;
 					m_Line += 1;
@@ -420,8 +423,17 @@ namespace MoonSharp.Interpreter.Tree
 
 			for (char c = CursorCharNext(); ; c = CursorCharNext())
 			{
-				if (c == '\r') // XXI century and we still debate on how a newline is made. throw new DeveloperExtremelyAngryException.
+				// A line break in any of its four forms (\n, \r, \r\n, \n\r) is one "\n", as in llex.c.
+				if (c == '\r' || c == '\n')
+				{
+					char second = m_Cursor + 1 < m_Code.Length ? m_Code[m_Cursor + 1] : '\0';
+
+					if ((second == '\r' || second == '\n') && second != c)
+						CursorNext();
+
+					text.Append('\n');
 					continue;
+				}
 
 				if (!CursorNotEof())
 				{
@@ -548,12 +560,12 @@ namespace MoonSharp.Interpreter.Tree
 
 			for (char c = CursorChar(); CursorNotEof(); c = CursorCharNext())
 			{
-				if (c == '\n')
+				if (c == '\n' || c == '\r')
 				{
 					CursorCharNext();
 					return CreateToken(TokenType.HashBang, fromLine, fromCol, text.ToString());
 				}
-				else if (c != '\r')
+				else
 				{
 					text.Append(c);
 				}
@@ -578,13 +590,13 @@ namespace MoonSharp.Interpreter.Tree
 					string comment = ReadLongString(fromLine, fromCol, text.ToString(), "comment");
 					return CreateToken(TokenType.Comment, fromLine, fromCol, comment);
 				}
-				else if (c == '\n')
+				else if (c == '\n' || c == '\r')
 				{
-					extraneousFound = true;
+					// The \n of a \r\n is white space for the next token.
 					CursorCharNext();
 					return CreateToken(TokenType.Comment, fromLine, fromCol, text.ToString());
 				}
-				else if (c != '\r')
+				else
 				{
 					if (c != '[' && c != '=')
 						extraneousFound = true;
@@ -619,13 +631,17 @@ namespace MoonSharp.Interpreter.Tree
 
 					text.Append(c);
 
-					if (c == '\r')
+					if (c == '\r' || c == '\n')
 					{
+						// A backslash before a line break, in any of its four forms, is one "\n".
+						char first = c;
+						text[text.Length - 1] = '\n';
 						c = CursorCharNext();
-						if (c == '\n')
-							text.Append(c);
-						else
-							goto redo_Loop;
+
+						if ((c == '\r' || c == '\n') && c != first)
+							c = CursorCharNext();
+
+						goto redo_Loop;
 					}
 					else if (c == 'z')
 					{

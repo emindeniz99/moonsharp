@@ -3810,6 +3810,45 @@ moment; compare them with care or build them again. `os.time()` without a table 
 is, without its fraction: a script that used the fraction for a unique name or a seed no longer gets one. A script that
 tested `os.time(t) == nil` to refuse dates before 1970 must compare with 0.
 
+## A number is not converted to a `char`
+
+A script that passes a number where C# takes a `char` (a parameter, a field, a property) gets an error: "cannot
+convert a number to a clr type System.Char", or "function call doesn't match any overload" for a method. Pass a
+one-character string, such as `string.char(65)`. An overload that takes a number is chosen as before.
+
+**Before,** the number was written as text and its first character was passed: `65` arrived as `'6'`, `-1` as `'-'`,
+`0.5` as `'0'`. Nothing reported it.
+
+**Affected:** scripts that pass a single digit `0` to `9` as a number for a `char` and relied on getting that digit's
+character. Every other number was already wrong data.
+
+## A carriage return alone is a line break in source code
+
+The lexer takes `\n`, `\r`, `\r\n` and `\n\r` each as one line break, as Lua's does. For a source with carriage
+returns alone (the line ending of classic Mac OS, or a string built by a tool): a `--` comment ends at the `\r`; a long
+string `[[a\rb]]` is `a\nb`; a backslash before the `\r` in a quoted string is a `\n`; and error positions count the
+line. Sources with `\n` or `\r\n` read as before.
+
+**Before,** the `\r` was dropped: the code after a line comment was part of the comment, without an error, so
+`local a = 1 -- note\rreturn a` returned nothing; `[[a\rb]]` was `ab`; `'\` followed by `\r` failed with "unfinished
+string"; and every line after the first was reported as line 1.
+
+**Affected:** sources with lone carriage returns. A long string that held a `\n\r` pair is unchanged (one `\n`); one
+that held `\r\r\n` now has two line breaks where it had one.
+
+## A function with an unpaired surrogate in a string cannot be dumped
+
+`string.dump(f)` raises "unable to dump a string with an unpaired surrogate (U+D800)" and `Script.Dump` throws
+`ArgumentException` with that message, when a string constant or a name of the function holds half of a surrogate
+pair, as `"\u{D800}"` writes one. Whole pairs (`"\u{1F44B}"`) dump as before. The dump format is unchanged, and so
+is loading.
+
+**Before,** the dump was written with U+FFFD in the place of the half: `"a\u{D800}b"` came back as `"a\u{FFFD}b"`,
+and a table constructor with the keys `"k\u{D800}"` and `"k\u{D801}"` had one key when run from the dump.
+
+**Affected:** builds that ship bytecode of scripts with such literals: the dump step fails where it wrote changed
+data. Build the string at run time (`string.char(0xD800)`) or ship that script as source.
+
 ## `pcall` of a C# function catches the memory limit of its result
 
 **Before:** when the result of `pcall(string.gsub, ...)` did not fit in `Script.MemoryLimit`, "not enough memory" was raised
@@ -3843,12 +3882,37 @@ while the interrupt handler runs inside another load".
 **Affected:** scripts that call `load` under an instruction limit or a memory limit that only just sufficed, hosts that compare exact
 instruction counts, and interrupt handlers that compile Lua code.
 
+## A script cannot resume a coroutine of another `Script`
+
+`coroutine.resume(co)` returns `false, "attempt to resume a coroutine owned by another script"` and a function from
+`coroutine.wrap` raises that error, when the coroutine was made by another `Script` (a C# function handed it over; a
+table of the other script already refuses such a value). The coroutine is left as it was. This is the rule for
+functions of another script ("A Lua function is refused in every script but its own", above), applied to coroutines.
+
+**Before,** the coroutine was resumed: its function ran on the stacks of its own script inside the call of the other
+one, and its errors and yields crossed both.
+
+**Affected:** hosts that pass coroutines between scripts for the scripts to resume. Resume them from C#
+(`Coroutine.Resume`), which is unchanged, or keep each coroutine in the script that made it.
+
+## The memory limit counts a string once
+
+**Before:** under `Script.MemoryLimit` a string that a library or C# function returned counted as new, also one that the script held
+already: with 2.4 of 4 MB held in one string, `rawget`, `tostring(s)`, `s:sub(1)` or `s .. ''` raised "not enough memory". Some new
+strings did not count: those inside the tables of `json.parse`, the text of an error that `pcall` or `xpcall` caught, and the `short_src` of
+`debug.getinfo`. A script could keep any number of them.
+
+**After:** a string that the script can reach costs nothing, and every new one counts. When the text of a caught error does not fit, `pcall`
+and `xpcall` return "not enough memory" as the message. The name of a chunk counts with its text.
+
+**Affected:** scripts under a memory limit that handle long strings.
+
 ## Unity: a warning for types bound by reflection
 
 **Before:** `UserData.RegisterType<T>()` without a generated descriptor said nothing.
 
 **After:** in a development build with IL2CPP, and in play mode of a project that builds with IL2CPP, the first such type gives one
-warning in the Console, with what to add: in an IL2CPP player each call takes three to six times as long as with generated bindings
+warning in the Console, with what to add: in an IL2CPP player generated bindings are about three times faster, up to six
 ([source-generator.md](source-generator.md)). Release builds and projects that build with Mono say nothing.
 
 **Affected:** Unity projects that register types by reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns the

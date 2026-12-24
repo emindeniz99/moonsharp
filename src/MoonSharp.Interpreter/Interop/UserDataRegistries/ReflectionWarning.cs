@@ -30,13 +30,14 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		internal static void Registered(Type type, InteropAccessMode accessMode)
 		{
 			// The interpreter's own types by their namespace: its sources may be compiled into the game's assembly.
-			if (!s_Pending || accessMode == InteropAccessMode.HideMembers || (type.Namespace ?? "").StartsWith("MoonSharp.Interpreter", StringComparison.Ordinal))
+			// Generated code reaches an array in the same way.
+			if (!s_Pending || type.IsArray || accessMode == InteropAccessMode.HideMembers || (type.Namespace ?? "").StartsWith("MoonSharp.Interpreter", StringComparison.Ordinal))
 				return;
 
 			s_Pending = false;
 			bool marked = Framework.Do.GetCustomAttributes(type, typeof(MoonSharpUserDataAttribute), false).Length > 0;
 
-			UnityEngine.Debug.LogWarning("MoonSharp: scripts reach " + type + " through reflection. In an IL2CPP player each call takes three to six times as long as with generated bindings. "
+			UnityEngine.Debug.LogWarning("MoonSharp: scripts reach " + type + " through reflection. Generated bindings are much faster on a device. "
 				+ (marked ? "The type has [MoonSharpUserData], but" : "Mark it with [MoonSharpUserData], or list it in [assembly: MoonSharpUserDataTypes(typeof(...))] if it is not yours, and")
 				+ " call MoonSharp.Generated.GeneratedUserData.RegisterAll() before anything else registers it. If C# does not know that name, the source generator did not run: the assembly"
 				+ " must reference MoonSharp.Interpreter, and MoonSharp.SourceGenerator.dll in the package needs the label RoslynAnalyzer."

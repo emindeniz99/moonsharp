@@ -513,5 +513,89 @@ checkresume(6, false, 'cannot resume dead coroutine');
 
 			Assert.AreEqual(expected, r.String);
 		}
+	
+
+		[Test]
+		public void Coroutine_ARefusedResumeChangesNothing()
+		{
+			// The lines are those of Lua 5.2.4.
+			string script = @"
+				local out = {}
+				local function log(...) out[#out + 1] = table.concat({...}, ' ') end
+				local function show(ok, v) return tostring(ok) .. ' ' .. tostring(v) end
+
+				local main, ismain = coroutine.running()
+				log(show(coroutine.resume(main)))
+				log(tostring(select(2, coroutine.running())), coroutine.status(main))
+
+				local a
+				a = coroutine.create(function()
+					log(show(coroutine.resume(a)))
+					log('a in a:', coroutine.status(a))
+					local b = coroutine.create(function()
+						log('a in b:', coroutine.status(a))
+						log(show(coroutine.resume(a)))
+						log('a in b:', coroutine.status(a))
+					end)
+					coroutine.resume(b)
+					log(show(coroutine.resume(b)))
+					log('a in a:', coroutine.status(a))
+					log(show(pcall(coroutine.wrap(function() return coroutine.resume(a) end))))
+					log('a in a:', coroutine.status(a))
+					coroutine.yield('y')
+					return 'done'
+				end)
+				log(show(coroutine.resume(a)))
+				log(coroutine.status(a))
+				log(show(coroutine.resume(a)))
+				log(show(coroutine.resume(a)))
+				log(coroutine.status(a))
+				return table.concat(out, '\n')";
+
+			string expected = string.Join("\n", new[] {
+				"false cannot resume non-suspended coroutine",
+				"true running",
+				"false cannot resume non-suspended coroutine",
+				"a in a: running",
+				"a in b: normal",
+				"false cannot resume non-suspended coroutine",
+				"a in b: normal",
+				"false cannot resume dead coroutine",
+				"a in a: running",
+				"true false",
+				"a in a: running",
+				"true y",
+				"suspended",
+				"true done",
+				"false cannot resume dead coroutine",
+				"dead" });
+
+			Assert.AreEqual(expected, new Script(CoreModules.Preset_Complete).DoString(script).String);
+		}
+
+		[Test]
+		public void Coroutine_HostCannotRecycleACoroutineThatRuns()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			DynValue co = null;
+			string seen = null;
+
+			script.Globals["again"] = (Action)(() =>
+			{
+				Assert.Throws<ScriptRuntimeException>(() => co.Coroutine.Resume());
+				seen = co.Coroutine.State.ToString();
+				Assert.Throws<InvalidOperationException>(() => script.RecycleCoroutine(co.Coroutine, script.DoString("return function() end")));
+			});
+
+			co = script.CreateCoroutine(script.DoString("return function(a, b) local x = a + b; again(); coroutine.yield(x); return x + 1 end"));
+
+			Assert.AreEqual(3.0, co.Coroutine.Resume(DynValue.NewNumber(1), DynValue.NewNumber(2)).Number);
+			Assert.AreEqual("Running", seen);
+			Assert.AreEqual(CoroutineState.Suspended, co.Coroutine.State);
+			Assert.AreEqual(4.0, co.Coroutine.Resume().Number);
+			Assert.AreEqual(CoroutineState.Dead, co.Coroutine.State);
+			Assert.Throws<ScriptRuntimeException>(() => co.Coroutine.Resume());
+			Assert.AreEqual(CoroutineState.Dead, co.Coroutine.State);
+		}
 	}
 }

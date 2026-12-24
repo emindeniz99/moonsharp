@@ -3237,3 +3237,17 @@ an error, or an `IndexOutOfRangeException` or `NullReferenceException` that no `
 
 **Affected:** hosts that hand Lua functions of one `Script` to another. They never worked. Call the function through
 its own script (`Closure.Call`, or a C# function that calls it), or load the code in the script that uses it.
+
+## A refused `coroutine.resume` leaves the coroutine as it was
+
+`coroutine.resume` of a coroutine that runs, or that waits for a coroutine it resumed, answers
+`false, "cannot resume non-suspended coroutine"`, as before. The coroutine keeps its state: `coroutine.status` goes on
+to say `running` or `normal`, `coroutine.running()` still says that the main coroutine is the main one, and
+`Coroutine.State` in C# is what it was.
+
+**Before,** the refused resume marked the coroutine dead while it went on running. A scheduler that asked for the
+status dropped it, a second resume said `cannot resume dead coroutine`, and `Script.RecycleCoroutine` accepted the
+running coroutine and cleared its stacks, which ended in an `IndexOutOfRangeException` in the host.
+
+**Affected:** nobody whose program relied on the status. A program that resumed the running coroutine by mistake now
+sees the same answer every time.

@@ -315,6 +315,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A Lua function of another `Script` is refused with a script error wherever it would be started
   (calls, metamethods, iterators, `pcall`, `table.sort`, `string.gsub`, `load`, `debug.getinfo`).
   The script ran one of its own functions in its place, or failed with an `IndexOutOfRangeException`.
+- `coroutine.resume` of a coroutine that runs or waits is refused and changes nothing. It marked the
+  coroutine dead while it ran, and `Script.RecycleCoroutine` then took the stacks of a running
+  coroutine.
 
 ### Removed
 

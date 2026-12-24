@@ -4900,3 +4900,16 @@ of the chunk is `<eof>` without quotes), and "<name> or '...' expected near ')'"
 passes Lua's.
 
 **Affected:** scripts, tests and tools that compare the text of a syntax error; a chunk with a comma before the `)` of its parameters.
+
+## The levels of `error` do not count a function that ended in a tail call
+
+**Before:** in `local function raise(m) error(m, 2) end` and `local function check(m) return raise(m) end`, an error raised through
+`check("x")` had the position of the `return` in `check`. In Lua 5.2 and 5.5 `check` has no frame any more after its tail call, so level 2
+is the function that called `check`. Here the frame stays (below `ScriptOptions.TailCallOptimizationThreshold`), and `error` counted it.
+
+**After:** `error` steps over a frame of a script's function whose call of another script's function was `return f(...)`: the position is
+the line that called `check`, or none where Lua has none (the caller is `pcall` or the start of a coroutine). `return error(m, 2)` and
+`return pcall(f)` keep their frame, as in Lua, because the function called is a C function there. `debug.traceback` and `debug.getinfo`
+still list the frame ([docs/lua-differences.md](lua-differences.md)).
+
+**Affected:** scripts and tests that compare the position in such a message. The library lunajson reports parse errors this way.

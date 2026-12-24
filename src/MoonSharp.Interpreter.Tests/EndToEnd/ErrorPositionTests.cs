@@ -509,5 +509,135 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				}
 			}
 		}
+
+		// What Lua 5.2.4 and 5.5.1 print for this chunk. A function that ends in a tail call of a script's function
+		// has no frame in Lua, so the levels of error() do not count it; here it kept its frame and got the blame.
+		[EveryLuaVersion]
+		[Test]
+		public void Error_LevelsStepOverTailCalls()
+		{
+			string code = @"local lines = {}
+local function print(...) lines[#lines + 1] = table.concat({ tostring((...)), tostring((select(2, ...))), tostring((select(3, ...))) }, ' ') end
+local function raise(msg, level) error(msg, level) end
+local function helper(msg, level)
+  return raise(msg, level)
+end
+print(1, pcall(function()
+  helper('x', 2)
+end))
+print(2, pcall(function() return
+  helper('y', 2) end))
+local function direct(msg, level)
+  return error(msg, level)
+end
+print(3, pcall(function()
+  direct('a')
+end))
+print(4, pcall(function()
+  direct('a', 2)
+  return 1
+end))
+local function outer()
+  direct('b', 2)
+end
+print(5, pcall(function()
+  outer()
+end))
+local function notail(msg)
+  local r = raise(msg, 2)
+  return r
+end
+print(6, pcall(function()
+  notail('c')
+end))
+local function paren(msg)
+  return (raise(msg, 2))
+end
+print(7, pcall(function()
+  paren('d')
+end))
+local function two(msg)
+  return raise(msg, 2), 1
+end
+print(8, pcall(function()
+  two('e')
+end))
+local function chain3(msg) return helper(msg, 3) end
+print(9, pcall(function()
+  chain3('f')
+end))
+local function viapcall(msg)
+  return pcall(raise, msg, 2)
+end
+print(10, (function()
+  local a, b = viapcall('g')
+  return a, b
+end)())
+local function inner_pcall(msg)
+  return pcall(function() return raise(msg, 2) end)
+end
+print(11, inner_pcall('h'))
+local t = setmetatable({}, { __index = function(_, k) return error('no field ' .. k, 2) end })
+print(12, pcall(function()
+  return t.x
+end))
+print(13, pcall(function()
+  local v = t.x
+  return v
+end))
+local obj = { check = function(self, v) if not v then return error('bad', 3) end end }
+local function api(v)
+  obj:check(v)
+end
+print(14, pcall(function()
+  api(false)
+end))
+local co = coroutine.wrap(function()
+  return helper('k', 2)
+end)
+print(15, pcall(co))
+print(16, pcall(function()
+  local ok, e = pcall(direct, 'm', 1)
+  return e
+end))
+print(17, pcall(function()
+  return select(2, pcall(direct, 'n', 2))
+end))
+return table.concat(lines, '\n')";
+
+			string[] expected =
+			{
+				"1 false c:6: x",
+				"2 false y",
+				"3 false c:11: a",
+				"4 false c:17: a",
+				"5 false c:21: b",
+				"6 false c:27: c",
+				"7 false c:34: d",
+				"8 false c:40: e",
+				"9 false f",
+				"10 false g",
+				"11 false h",
+				"12 false c:62: no field x",
+				"13 false c:65: no field x",
+				"14 false c:73: bad",
+				"15 false k",
+				"16 true c:11: m",
+				"17 true n",
+			};
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				Script script = new Script(CoreModules.Preset_Complete, version);
+				script.Options.UseLuaErrorLocations = true;
+
+				// Two lines before the chunk, which the positions do not count.
+				string[] lines = script.DoString(code, null, "c").String.Split('\n');
+				Assert.AreEqual(expected.Length, lines.Length);
+
+				for (int i = 0; i < expected.Length; i++)
+					Assert.AreEqual(expected[i], System.Text.RegularExpressions.Regex.Replace(lines[i], @"c:(\d+):", m => "c:" + (int.Parse(m.Groups[1].Value) - 2) + ":"), version.ToString());
+			}
+		}
 	}
 }

@@ -118,6 +118,40 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Test]
+		public void Number_JoinedWithATextIsItsTextAndTheText()
+		{
+			// ".." writes a text and a number into one buffer when the text is short, and a small whole number is a
+			// text that is kept: every way gives what tostring and a join of two strings give.
+			const string code = @"
+				local numbers = { 0, 7, 1023, 1024, -1, 1234567, -1234567, 4294967295, 4294967296, 2^53, -2^53, 2^53 + 2,
+					0.1, -0.0, 1 / 3, -1e300, 1e15, 5e-324, 100 * 1.1, math.huge, -math.huge, EXTRA }
+				local bad = {}
+				for _, length in ipairs { 0, 1, 199, 200, 201, 5000 } do
+					local text = string.rep('t', length)
+					for _, x in ipairs(numbers) do
+						local s = tostring(x)
+						if text .. x ~= text .. s or x .. text ~= s .. text or x .. x ~= s .. s then bad[#bad + 1] = length .. ':' .. s end
+					end
+				end
+				return table.concat(bad, ' ')";
+
+			Assert.AreEqual("", new Script(CoreModules.Preset_Default, LuaVersion.Lua52).DoString(code.Replace("EXTRA", "2^63")).String);
+			Assert.AreEqual("", new Script(CoreModules.Preset_Default, LuaVersion.Lua55).DoString(
+				code.Replace("EXTRA", "math.mininteger, math.maxinteger, 7 // 1, 2^31, -2^31, 10^10 // 1, 3.0")).String);
+			Assert.AreEqual("-9223372036854775808|9223372036854775807|a1023|1024b|-2147483648|2147483648.0",
+				new Script(CoreModules.Preset_Default, LuaVersion.Lua55).DoString(
+					"return math.mininteger .. '|' .. math.maxinteger .. '|' .. 'a' .. 1023 .. '|' .. 1024 .. 'b' .. '|' .. (-2^31 // 1 | 0) .. '|' .. 2^31").String);
+		}
+
+		[Test]
+		public void Format_FixedDecimalsAsC()
+		{
+			// The line of lua5.2 5.2.4 for the same call.
+			Assert.AreEqual("2.|    0|1.000   |-0.1|-0003.14|0.10000000000000000555|0.000|10000000000000000000000.0|0.333333| 7.00",
+				new Script().DoString("return string.format('%#.0f|%5.0f|%-8.3f|%+.1f|%08.2f|%.20f|%.3f|%.1f|%f|% .2f', 2.5, 0.5, 1.0005, -0.05, -3.14159, 0.1, 1e-5, 1e22, 1/3, 7)").String);
+		}
+
 		// Lua writes a small e. .NET's text has a large one, so every way from a number to text is here.
 		[Test]
 		public void Number_ExponentIsWrittenAsLuaDoesOnEveryWay()

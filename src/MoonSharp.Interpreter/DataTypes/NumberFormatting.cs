@@ -32,16 +32,22 @@ namespace MoonSharp.Interpreter
 		// comes meanwhile makes its own.
 		static char[] s_Buffer;
 
-		const int BufferLength = 48; // the longest text: a sign, 17 digits, a point, "e-324"; or 16 zeros after "0."
+		// The longest text of a number has 24 characters: a sign, 17 digits, a point and "e-324".
+		const int Longest = 24;
+
+		// What a text may have for ".." to join it with a number in the buffer.
+		const int JoinedText = 200;
+
+		internal const int JoinBuffer = JoinedText + Longest;
 
 		static char[] Rent()
 		{
-			return Interlocked.Exchange(ref s_Buffer, null) ?? new char[BufferLength];
+			return Interlocked.Exchange(ref s_Buffer, null) ?? new char[Longest];
 		}
 
-		static string Take(char[] buffer, int start, int end)
+		static string Take(char[] buffer, int end)
 		{
-			string text = new string(buffer, start, end - start);
+			string text = new string(buffer, 0, end);
 			Volatile.Write(ref s_Buffer, buffer);
 			return text;
 		}
@@ -51,35 +57,93 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal static string ToString(long i)
 		{
-			if ((ulong)i < (ulong)s_Small.Length)
+			if ((ulong)i >= (ulong)s_Small.Length)
 			{
-				string small = s_Small[i];
-
-				if (small != null)
-					return small;
+				char[] buffer = Rent();
+				return Take(buffer, Write(buffer, 0, i));
 			}
 
-			char[] buffer = Rent();
-			int at = buffer.Length;
-			ulong magnitude = i < 0 ? (ulong)(-i) : (ulong)i; // the least integer is its own negative, and 2^63 as ulong
+			string small = s_Small[i];
 
-			do
+			if (small == null)
 			{
-				ulong tenth = magnitude / 10;
-				buffer[--at] = (char)('0' + (int)(magnitude - tenth * 10));
-				magnitude = tenth;
+				char[] buffer = Rent();
+				s_Small[i] = small = Take(buffer, Write(buffer, 0, i));
 			}
-			while (magnitude != 0);
+
+			return small;
+		}
+
+		static int Write(char[] buffer, int at, long i)
+		{
+			ulong magnitude = (ulong)i;
 
 			if (i < 0)
-				buffer[--at] = '-';
+			{
+				buffer[at++] = '-';
+				magnitude = (ulong)(-i); // the least integer is its own negative, and 2^63 as ulong
+			}
 
-			string text = Take(buffer, at, buffer.Length);
+			if (magnitude <= uint.MaxValue)
+			{
+				// Ten digits at most, with the arithmetic of 32 bits, which a phone of 32 bits has.
+				uint small = (uint)magnitude;
+				int end = at + (small < 100000 ? (small < 100 ? (small < 10 ? 1 : 2) : small < 1000 ? 3 : small < 10000 ? 4 : 5)
+					: small < 10000000 ? (small < 1000000 ? 6 : 7) : small < 100000000 ? 8 : small < 1000000000 ? 9 : 10);
 
-			if ((ulong)i < (ulong)s_Small.Length)
-				s_Small[i] = text;
+				for (int k = end - 1; k >= at; k--)
+				{
+					uint tenth = small / 10;
+					buffer[k] = (char)('0' + (small - tenth * 10));
+					small = tenth;
+				}
 
-			return text;
+				return end;
+			}
+
+			int count = 10;
+
+			while (count < 20 && magnitude >= LuaFormatter.Pow10(count))
+				count++;
+
+			Put(buffer, at, magnitude, count);
+			return at + count;
+		}
+
+		static int Write(char[] buffer, int at, string text)
+		{
+			text.CopyTo(0, buffer, at, text.Length);
+			return at + text.Length;
+		}
+
+		/// <summary>
+		/// <paramref name="text"/> and a number as one string, as ".." joins them, with the string as the only
+		/// allocation; null for a text too long for the buffer, or when <paramref name="number"/> is no number.
+		/// <paramref name="buffer"/> is the caller's own, of <see cref="JoinBuffer"/> characters.
+		/// </summary>
+		internal static string Concat(char[] buffer, string text, ref Execution.VM.LuaValue number, bool numberFirst, bool lua55)
+		{
+			bool isFloat = number.Type == DataType.Number;
+			double d = number.Number;
+
+			// A small whole number is a text that is kept.
+			if (isFloat ? !lua55 && d >= 0 && d < 1024 && Math.Floor(d) == d && (d != 0 || 1 / d > 0)
+				: number.Type == Execution.VM.LuaValue.IntegerType && (ulong)number.Integer < 1024)
+			{
+				string small = ToString(isFloat ? (long)d : number.Integer);
+				return numberFirst ? LongText.Concat(small, text) : LongText.Concat(text, small);
+			}
+
+			if (text.Length > JoinedText || (!isFloat && number.Type != Execution.VM.LuaValue.IntegerType))
+				return null;
+
+			int at = numberFirst ? 0 : Write(buffer, 0, text);
+
+			at = !isFloat ? Write(buffer, at, number.Integer)
+				: lua55 ? WriteLua55(buffer, at, d)
+				: WriteLua52(buffer, at, d);
+
+			return new string(buffer, 0, numberFirst ? Write(buffer, at, text) : at);
 		}
 
 		/// <summary>
@@ -118,7 +182,7 @@ namespace MoonSharp.Interpreter
 			}
 
 			char[] buffer = Rent();
-			return Take(buffer, 0, Write(buffer, d < 0, digits, count, exponent, exponent > -5 && exponent < 17, false));
+			return Take(buffer, Write(buffer, 0, d < 0, digits, count, exponent, exponent > -5 && exponent < 17, false));
 		}
 
 		const double SmallestNormal = 2.2250738585072014E-308;
@@ -130,19 +194,27 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal static string ToLua52String(double d)
 		{
+			if (d >= 0 && d < 1024 && Math.Floor(d) == d && (d != 0 || 1 / d > 0))
+				return ToString((long)d);
+
+			char[] buffer = Rent();
+			return Take(buffer, WriteLua52(buffer, 0, d));
+		}
+
+		static int WriteLua52(char[] buffer, int at, double d)
+		{
 			if (d >= -TwoPow53 && d <= TwoPow53 && Math.Floor(d) == d)
-				return d == 0 && (1 / d) < 0 ? "-0" : ToString((long)d);
+				return d == 0 && (1 / d) < 0 ? Write(buffer, at, "-0") : Write(buffer, at, (long)d);
 
 			if (double.IsNaN(d))
-				return "nan";
+				return Write(buffer, at, "nan");
 
 			if (double.IsInfinity(d))
-				return d > 0 ? "inf" : "-inf";
+				return Write(buffer, at, d > 0 ? "inf" : "-inf");
 
 			int exponent;
 			ulong digits = Digits(Math.Abs(d), 14, out exponent);
-			char[] buffer = Rent();
-			return Take(buffer, 0, Write(buffer, d < 0, digits, 14, exponent, exponent >= -4 && exponent < 14, false));
+			return Write(buffer, at, d < 0, digits, 14, exponent, exponent >= -4 && exponent < 14, false);
 		}
 
 		/// <summary>
@@ -151,16 +223,20 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal static string ToLua55String(double d)
 		{
+			char[] buffer = Rent();
+			return Take(buffer, WriteLua55(buffer, 0, d));
+		}
+
+		static int WriteLua55(char[] buffer, int at, double d)
+		{
 			if (double.IsNaN(d))
-				return "nan";
+				return Write(buffer, at, "nan");
 
 			if (double.IsInfinity(d))
-				return d > 0 ? "inf" : "-inf";
+				return Write(buffer, at, d > 0 ? "inf" : "-inf");
 
 			if (d == 0)
-				return (1 / d) < 0 ? "-0.0" : "0.0";
-
-			char[] buffer;
+				return Write(buffer, at, (1 / d) < 0 ? "-0.0" : "0.0");
 
 			// At most six decimals and below 1e9, which is most of what a script prints: the quotient of an
 			// integer of fewer than 16 digits and 1e6 is the double nearest to it, so those digits are "%.15g".
@@ -168,33 +244,25 @@ namespace MoonSharp.Interpreter
 
 			if (scaled > -1e15 && scaled < 1e15 && Math.Floor(scaled) == scaled && scaled / 1e6 == d && (d >= 1e-4 || d <= -1e-4))
 			{
-				// The digits from the last one back; a format string and its pieces cost several times as much.
-				long m = Math.Abs((long)scaled);
+				long m = (long)scaled;
+
+				if (m < 0)
+				{
+					buffer[at++] = '-';
+					m = -m;
+				}
+
 				long whole = m / 1000000;
-				int fraction = (int)(m % 1000000);
+				int fraction = (int)(m - whole * 1000000);
 				int decimals = 6;
-				buffer = Rent();
-				int at = buffer.Length;
 
 				for (; decimals > 1 && fraction % 10 == 0; decimals--)
 					fraction /= 10;
 
-				for (; decimals > 0; decimals--, fraction /= 10)
-					buffer[--at] = (char)('0' + fraction % 10);
-
-				buffer[--at] = '.';
-
-				do
-				{
-					buffer[--at] = (char)('0' + whole % 10);
-					whole /= 10;
-				}
-				while (whole != 0);
-
-				if (d < 0)
-					buffer[--at] = '-';
-
-				return Take(buffer, at, buffer.Length);
+				at = Write(buffer, at, whole);
+				buffer[at++] = '.';
+				Put(buffer, at, (ulong)fraction, decimals);
+				return at + decimals;
 			}
 
 			double ad = Math.Abs(d);
@@ -204,8 +272,7 @@ namespace MoonSharp.Interpreter
 			if (!ReadsBack(digits, exponent - 14, ad))
 				digits = Digits(ad, count = 17, out exponent);
 
-			buffer = Rent();
-			return Take(buffer, 0, Write(buffer, d < 0, digits, count, exponent, exponent >= -4 && exponent < count, true));
+			return Write(buffer, at, d < 0, digits, count, exponent, exponent >= -4 && exponent < count, true);
 		}
 
 		/// <summary>
@@ -310,10 +377,8 @@ namespace MoonSharp.Interpreter
 		/// inside (<paramref name="plain"/>) or as 1.5e+17. <paramref name="float55"/> adds the ".0" of Lua 5.5 to
 		/// a text that would look like an integer. Returns the length.
 		/// </summary>
-		static int Write(char[] buffer, bool negative, ulong digits, int count, int exponent, bool plain, bool float55)
+		static int Write(char[] buffer, int at, bool negative, ulong digits, int count, int exponent, bool plain, bool float55)
 		{
-			int at = 0;
-
 			if (negative)
 				buffer[at++] = '-';
 

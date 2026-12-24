@@ -241,6 +241,14 @@ namespace MoonSharp.Interpreter
 			return meter;
 		}
 
+		// The characters of a text and a number that ".." joins, until they are a string.
+		char[] m_JoinBuffer;
+
+		internal char[] JoinBuffer()
+		{
+			return m_JoinBuffer ?? (m_JoinBuffer = new char[NumberFormatting.JoinBuffer]);
+		}
+
 		/// <summary>
 		/// Counts <paramref name="bytes"/> bytes that the script is about to allocate, or raises "not enough memory".
 		/// </summary>

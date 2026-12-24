@@ -26,6 +26,8 @@ p.add_argument("--mono", action="store_true", help="also run on Mono (the net48 
 p.add_argument("--unity-engine", type=Path, action="append", default=[], help="a folder with UnityEngine*.dll")
 a = p.parse_args()
 
+SWITCHES = "-p:PhoneSwitches=" + "+".join(phone.switches())
+
 
 def run(cmd, start="", env=None):
     r = subprocess.run([str(c) for c in cmd], cwd=str(HERE), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
@@ -39,11 +41,12 @@ for engine in a.unity_engine:
     if not list(engine.glob("UnityEngine*.dll")):
         sys.exit("no UnityEngine*.dll in %s" % engine)
     for player in ["UNITY_IOS", "UNITY_ANDROID"]:
-        run(["dotnet", "build", "-c", "Release", "-nologo", "-p:UnityEngineDir=" + str(engine.resolve()), "-p:Player=" + player])
+        run(["dotnet", "build", "-c", "Release", "-nologo", "-p:UnityEngineDir=" + str(engine.resolve()), "-p:Player=" + player, SWITCHES])
 hosts = [("net8.0", ["dotnet", "PhoneCheck.dll"])] + ([("net48", ["mono", "PhoneCheck.exe"])] if a.mono else [])
 for framework, command in hosts:
-    run(["dotnet", "build", "-c", "Release", "-nologo", "-f", framework])
+    run(["dotnet", "build", "-c", "Release", "-nologo", "-f", framework, SWITCHES])
     out = HERE / "bin/Release" / framework
     phone.write_scripts(out / "Resources")
+    (out / "Resources/phone-build.txt").write_text("PhoneCheck\nnone\noff\nthis commit\n")
     run([command[0], out / command[1]], ("MOONSHARP_PHONE_RESULT", "MOONSHARP_PHONE_CHECK"))
 run([sys.executable, PHONE / "test_phone.py"])

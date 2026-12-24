@@ -49,7 +49,7 @@ namespace MoonSharp.Interpreter.Tree
 		internal static readonly Dictionary<string, int> s_Fallbacks = new Dictionary<string, int>();
 
 		const int MaxDepth = 100;
-		const int MaxRegisters = 8000;
+		const int MaxRegisters = 30000;
 		const int Open = -1; // all the values of a call or '...'
 
 		readonly ByteCode m_Bc;
@@ -174,7 +174,7 @@ namespace MoonSharp.Interpreter.Tree
 				throw new Unsupported("too many locals");
 
 			for (int k = 0; k < c.Parameters; k++)
-				if (m_Symbols[k].i_Index != k || m_Symbols[k].i_Name == WellKnownSymbols.VARARGS) // Lua 5.2 here takes f(..., a)
+				if (m_Symbols[k].i_Index != k)
 					throw new Unsupported("order of the parameters");
 
 			for (int k = 0; k < c.Parameters + (c.VarArgs >= 0 ? 1 : 0) + (c.IsChunk ? 1 : 0); k++)
@@ -819,7 +819,7 @@ namespace MoonSharp.Interpreter.Tree
 			for (int k = targets.Count - 1; k >= 0; k--)
 			{
 				if (targets[k] is IndexExpression)
-					Store((IndexExpression)targets[k], tables[k], keys[k], from + k);
+					Store((IndexExpression)targets[k], tables[k], keys[k], from + k, true);
 				else
 					Store(((SymbolRefExpression)targets[k]).m_Ref, from + k, ((SymbolRefExpression)targets[k]).Address);
 			}
@@ -866,10 +866,10 @@ namespace MoonSharp.Interpreter.Tree
 			if (IsFieldName(e))
 				GetName(s.ReadAddress, element, table, false, NameOf(e));
 			else
-				Emit(s.ReadAddress, m_Lua55 ? ROp.GetTableI : ROp.GetTable, element, table, key);
+				Emit(s.ReadAddress, IsMany(e, !again) ? ROp.GetTableM : m_Lua55 ? ROp.GetTableI : ROp.GetTable, element, table, key);
 
 			Operator(s.OperatorAddress, op, element, element, value);
-			Store(e, table, key, element);
+			Store(e, table, key, element, !again);
 		}
 
 		/// <summary>
@@ -906,31 +906,54 @@ namespace MoonSharp.Interpreter.Tree
 		/// </summary>
 		int Table(IndexExpression e, ref int key, bool copy)
 		{
-			if (e.m_IndexExp is ExprListExpression)
-				throw new Unsupported("multi-index");
-
 			int table = copy ? Expr(e.m_BaseExp, Temporary()) : OperandBefore(e.m_BaseExp, e.m_IndexExp, false);
 
-			if (IsMulti(e.m_IndexExp))
-			{
-				// t[f()]: a userdata gets all the values.
-				if (copy)
-					throw new Unsupported("t[f()] among several targets");
-
-				key = Multi(e.m_IndexExp, -1, Open);
-			}
+			if (e.m_IndexExp is ExprListExpression)
+				key = Pack(((ExprListExpression)e.m_IndexExp).Expressions);
+			else if (copy && IsMulti(e.m_IndexExp))
+				key = Pack(new List<Expression>() { e.m_IndexExp });
+			else if (IsMulti(e.m_IndexExp))
+				key = Multi(e.m_IndexExp, -1, Open); // a userdata gets all the values
 			else if (!IsFieldName(e))
 				key = copy && LocalOf(e.m_IndexExp) != null ? Expr(e.m_IndexExp, Temporary()) : Operand(e.m_IndexExp);
 
 			return table;
 		}
 
-		void Store(IndexExpression e, int table, int key, int source)
+		/// <summary>
+		/// The values of a list as one value in a register, as the stack code has them, for what is used after other code has run.
+		/// </summary>
+		int Pack(List<Expression> list)
+		{
+			int register = m_Next;
+			int count = List(list);
+			Emit(ROp.Pack, register, count, 0);
+			m_Next = register + 1;
+			return register;
+		}
+
+		/// <summary>
+		/// Whether the index can be more than one value: those that a call left, or the one of <see cref="Pack"/>.
+		/// </summary>
+		bool IsMany(IndexExpression e, bool copy)
+		{
+			bool isList = e.m_IndexExp is ExprListExpression, isMulti = IsMulti(e.m_IndexExp);
+
+			if (isList || (copy && isMulti))
+				Emit(ROp.Count, 0, 1, 0);
+
+			return isList || isMulti;
+		}
+
+		/// <summary>
+		/// Stores into what <see cref="Table"/> gave; <paramref name="copy"/> as there.
+		/// </summary>
+		void Store(IndexExpression e, int table, int key, int source, bool copy = false)
 		{
 			if (IsFieldName(e))
 				SetName(e.Address, table, false, NameOf(e), source);
 			else
-				Emit(e.Address, IsMulti(e.m_IndexExp) ? ROp.SetTableM : m_Lua55 ? ROp.SetTableI : ROp.SetTable, table, key, source);
+				Emit(e.Address, IsMany(e, copy) ? ROp.SetTableM : m_Lua55 ? ROp.SetTableI : ROp.SetTable, table, key, source);
 		}
 
 		void Store(SymbolRef symbol, int source, int address)
@@ -1200,8 +1223,8 @@ namespace MoonSharp.Interpreter.Tree
 				if (s.m_Names[k].i_Index != first + k)
 					throw new Unsupported("order of the variables of for");
 
-			if (variables > 100)
-				throw new Unsupported("for with many variables");
+			// The step over next and ipairs says 0, "no", when it is not asked for a number that it can have.
+			int fast = variables <= sbyte.MaxValue ? variables : 0;
 
 			int state = Temporary(6);
 			int wanted = s.ToCloseAddress >= 0 ? 4 : 3; // Lua 5.5: and a value to close
@@ -1238,9 +1261,9 @@ namespace MoonSharp.Interpreter.Tree
 			int start = Here;
 
 			if (m_Far)
-				JumpTo(start - 1, ROp.ForEach, state, first, variables);
+				JumpTo(start - 1, ROp.ForEach, state, first, fast);
 			else
-				Jump(ref end, ROp.ForEach, state, first, variables);
+				Jump(ref end, ROp.ForEach, state, first, fast);
 
 			Emit(s.CallAddress, ROp.IterCall, state + 3, first, variables, 2);
 
@@ -1559,7 +1582,7 @@ namespace MoonSharp.Interpreter.Tree
 				if (IsFieldName(i))
 					GetName(i.Address, r, table, false, NameOf(i));
 				else
-					Emit(i.Address, IsMulti(i.m_IndexExp) ? ROp.GetTableM : m_Lua55 ? ROp.GetTableI : ROp.GetTable, r, table, key);
+					Emit(i.Address, IsMany(i, false) ? ROp.GetTableM : m_Lua55 ? ROp.GetTableI : ROp.GetTable, r, table, key);
 			}
 			else if (e is BinaryOperatorExpression)
 			{
@@ -1976,7 +1999,11 @@ namespace MoonSharp.Interpreter.Tree
 					if (positional == values.Count - 1 && IsMulti(values[positional]))
 					{
 						if (k < named)
-							throw new Unsupported("call before a named field"); // { f(), x = g() }
+						{
+							// { f(), x = g() } in Lua 5.2: MoonSharp keeps all the values, which Lua does not.
+							Emit(ROp.Move, from + positional, Pack(new List<Expression>() { values[positional] }), 0);
+							continue;
+						}
 
 						count = -1;
 						break;
@@ -2061,8 +2088,12 @@ namespace MoonSharp.Interpreter.Tree
 			int listed = List(arguments, true);
 			count = listed < 0 ? listed - count : listed + count;
 
-			if (count > 120 || count < -120)
-				throw new Unsupported("call with many arguments");
+			if (count != (sbyte)count)
+			{
+				// As if a call had left all of them.
+				Emit(ROp.Count, 0, count < 0 ? -1 - count : count, 0, count < 0 ? 1 : 0);
+				count = -1;
+			}
 
 			if (op == ROp.Call && results == 1 && to < 0)
 				to = function;

@@ -89,6 +89,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		InitName,   // R(A)[K[N]] = RK(C), a name, with the cache B
 		InitArray,  // the next C positional values of table R(A) from R(B); N = 1: the last ones
 		VarArg,     // C values of the '...' in R(B) into R(A) ..; C = -1: all
+		Pack,       // R(A) = the B values from R(A) on as one, a tuple; B < 0: a list that ends in a call or '...'
+		Count,      // the last call left B values, N = 1: B more
 		LastArgs,   // the last argument R(A) of the call that follows is the ... in R(B): C# functions read it in place
 	}
 

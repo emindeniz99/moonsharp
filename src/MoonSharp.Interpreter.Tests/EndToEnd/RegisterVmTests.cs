@@ -941,6 +941,63 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						}
 		}
 
+		class Grid
+		{
+			readonly Dictionary<string, object> m_Cells = new Dictionary<string, object>();
+
+			public object this[int x, int y]
+			{
+				get { object o; return m_Cells.TryGetValue(x + "," + y, out o) ? o : null; }
+				set { m_Cells[x + "," + y] = value; }
+			}
+		}
+
+		// What an instruction has no room for, or what goes to a userdata as several values: against the stack code.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void RegisterVm_RareShapes(bool lua55)
+		{
+			UserData.RegisterType<Grid>();
+			var programs = new List<string>() {
+				"g[1, 2] = 'a' log(g[1, 2], g[2, 1]) local x, y = 3, 4 g[x, y] = 5 g[x, y] = g[x, y] + 1 log(g[3, 4]) g[3, 4] += 2 log(g[3, 4])",
+				"local a a, g[1, 1], g[2, 2] = 1, 2, 3 log(a, g[1, 1], g[2, 2], g[g[1, 1], 2])",
+				"g[two(7, 8)] = 'm' log(g[two(7, 8)], g[7, 8]) local a a, g[two(1, 2)], g[1, two(5, 6)] = 1, 'n', 'o' log(a, g[1, 2], g[1, 5])",
+				"log(pcall(function() local t = {} t[1, 2] = 3 end)) log(pcall(function() return ({})[1, 2] end)) log(pcall(function() return ('x')[1, 2] end))",
+				"local a, t = nil, {} a, t[two('k', 'l')] = 1, 2 log(a, t.k, t.l) t[two('m', 'n')], t[two('k')], a = two(7, 8, 9) log(t.m, t.k, a) t[two('m', 'n')] += 1 log(t.m, t.n)",
+				"local m = setmetatable({}, { __newindex = function(t, k, v) log('set', k, v) end, __index = function(t, k) return k end }) m[two(5, 6)], m[two('x')] = m[two(3, 4)], 1",
+				"local t = { two(1, 2, 3), x = two(4) } log(#t, t[2], t.x) t = { two(1, 2), [1] = two('one'), [2] = two('two') } log(t[1], t[2]) t = { two(), x = two(1) } log(#t, t.x) t = { two(nil, 2), x = two(1) } log(t[1], t[2])",
+				"local function v(...) local t = { ..., n = select('#', ...) } log(t[1], t[2], t.n) t = { two(0), ..., [two('k')] = two(2), y = 1 } log(t[2], t[3], t.k) end v('a', 'b') v() v(nil, 1)",
+			};
+
+			foreach (int n in new[] { 126, 127, 128, 129, 300 })
+			{
+				string numbers = string.Join(", ", new string[n].Select((x, k) => (k + 1).ToString()).ToArray());
+				string names = string.Join(", ", new string[n].Select((x, k) => "v" + k).ToArray());
+				programs.Add("local function count(...) return select('#', ...), (select(-1, ...)), (select(100, ...)) end log(count(" + numbers + ")) log(count(" + numbers + ", two(8, 9))) log(select(" + numbers + ")) "
+					+ "log(#{ two(" + numbers + ") }) log(math.max(" + numbers + ")) log(pcall(nil, " + numbers + ")) local c = setmetatable({}, { __call = function(self, ...) return self ~= nil, count(...) end }) log(c(" + numbers + ")) "
+					+ "local function tail(...) return count(" + numbers + ", ...) end log(tail(1, 2)) local co = coroutine.wrap(function() log(count(" + numbers + ", coroutine.yield(1))) return 'end' end) log(co(), co(5, 6))");
+				programs.Add("for " + names + " in pairs({ 5, 6 }) do log(v0, v1, v" + (n - 1) + ") end for " + names + " in ipairs({ 7, 8 }) do log(v0, v1, v2) end "
+					+ "for " + names + " in function(s, c) if c < 3 then return c + 1, two(" + numbers + ") end end, nil, 0 do log(v0, v1, v" + (n - 1) + ") end");
+			}
+
+			foreach (string program in programs)
+			{
+				string[] results = new string[2];
+
+				for (int k = 0; k < 2; k++)
+				{
+					Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+					s.Options.RegisterVm = k == 1;
+					s.Options.LuauFeatures = LuauFeatures.All;
+					s.Globals["g"] = new Grid();
+					Assert.IsEmpty(Fallbacks(() => results[k] = s.DoString("local out = {} local function log(...) for i = 1, select('#', ...) do out[#out + 1] = tostring((select(i, ...))) end end "
+						+ "local function two(...) return ... end " + program + " return table.concat(out, ' ')", null, "rare").String), program);
+				}
+
+				Assert.AreEqual(results[0], results[1], program);
+			}
+		}
+
 		// The distance of a jump, a constant and the cache of a name have 16 bits in an instruction. A function with more of them,
 		// as a file of data is, has longer forms.
 		[TestCase(false)]
@@ -990,21 +1047,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void RegisterVm_TheFunctionsThatStayStackCode()
 		{
-			string arguments = string.Join(", ", new string[130].Select((x, k) => k.ToString()).ToArray());
-			string names = string.Join(", ", new string[101].Select((x, k) => "v" + k).ToArray());
+			string arguments = string.Join(", ", new string[31000].Select((x, k) => k.ToString()).ToArray());
 			var ifs = new StringBuilder();
 
 			for (int k = 0; k < 110; k++)
 				ifs.Append("if x then ");
 
 			var cases = new[] {
-				new[] { "call before a named field", "local function two() return 1, 2 end local t = { two(), x = two() } return t[1], t[2], t.x" },
-				new[] { "t[f()] among several targets", "local function one() return 1 end local t, a = {} a, t[one()] = 5, 6 return a, t[1]" },
-				new[] { "multi-index", "local x = false if x then x[1, 2] = 3 end return 4" },
-				new[] { "call with many arguments", "return select('#', " + arguments + ")" },
-				new[] { "for with many variables", "for " + names + " in pairs({ 7 }) do return v0, v1, v100 end" },
 				new[] { "nesting depth", "local x = true " + ifs + " x = 8 " + ifs.ToString().Replace("if x then", "end") + " return x" },
-				new[] { "order of the parameters", "local function f(..., a) return a, ..., a end local x, y, z = f(1, 2, 3) return x, y, z" },
+				new[] { "too many registers", "return select('#', " + arguments + ")" },
 			};
 
 			foreach (string[] c in cases)
@@ -1013,7 +1064,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				for (int k = 0; k < 2; k++)
 				{
-					Script s = new Script(CoreModules.Preset_Complete, c[0] == "order of the parameters" ? LuaVersion.Lua52 : LuaVersion.Lua55);
+					Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
 					s.Options.RegisterVm = k == 1;
 					var fallbacks = Fallbacks(() => results[k] = Show(s.DoString(c[1])));
 
@@ -1089,7 +1140,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local steps = 0
 				local up = 0
 				function even(n, bottom, ...)
-					if n < 0 then local _ = { none(), x = none() } end
+					if n < 0 then none(MANY) end
 					local a, b = n * 2, ...
 					if n == 0 then return bottom(...) end
 					local function add() up = up + a end
@@ -1158,7 +1209,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					s.Options.InterruptHandler = n => stop && n > 100000;
 					s.Globals["host"] = (Func<Closure, double, DynValue>)((f, x) => f.Call(x));
 					s.Globals["debugit"] = (Action)(() => s.AttachDebugger(new Leaver { Script = s, Stops = int.Parse(run[2]) }));
-					s.DoString(src);
+					s.DoString(src.Replace("MANY", new StringBuilder().Insert(0, "nil,", 31000) + "nil"));
 
 					if (run[0] == "memory")
 						s.MemoryLimit = s.MeasureMemory() + 2000000;
@@ -1585,7 +1636,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			string[] programs = {
 				"do local t = new() use(t) end WAIT", "use(new(), new()) WAIT", "for i = 1, 3 do local t = new() use(t) end WAIT", "for k, v in pairs({ new(), new() }) do use(v) end WAIT",
 				"do local t = new() keep = function() return t end end keep = nil WAIT", "if new() then local a, b = new(), new() use(a, b) end WAIT",
-				"local function late() WAIT end do local t = new() end late()", "local function middle() do local t = new() end WAIT end middle()", "local t = new() t = nil local n = #{ new(), x = new() } WAIT",
+				"local function late() WAIT end do local t = new() end late()", "local function middle() do local t = new() end WAIT end middle()", "local t = new() t = nil local n = #{ new(), x = new() } WAIT", "local n = #{ new(), new(), new() } WAIT",
 				"local function deep(n) local t = new() if n > 0 then deep(n - 1) end end deep(20) local a, b, c = 1 WAIT",
 				"repeat local t = new() local f = function() return t end until f() WAIT",
 			};

@@ -303,7 +303,42 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				for (Upvalue u = above == null ? m_OpenUpvalues : above.NextOpen; u != null && u.Index >= frame.BasePointer; u = u.NextOpen)
 					above = u;
+
+				if (level == 0 && frame.Results > 0)
+					ForgetTemporaries(p, frame.BasePointer, pc - 1);
 			}
+		}
+
+		/// <summary>
+		/// Drops what the statements before left above the registers that this one has written until <paramref name="pc"/>.
+		/// Within a statement no jump goes back, so nothing that is in use can be above those.
+		/// </summary>
+		private void ForgetTemporaries(RegisterProto p, int bp, int pc)
+		{
+			int statement = 0, end = p.Statements.Length; // the first one after pc
+
+			while (statement < end)
+			{
+				int middle = (statement + end) / 2;
+
+				if (p.Statements[middle].Pc <= pc)
+					statement = middle + 1;
+				else
+					end = middle;
+			}
+
+			int used = statement == 0 ? p.Locals : p.Locals + p.Statements[statement - 1].Temporaries;
+			int start = statement == 0 ? 0 : p.Statements[statement - 1].Pc;
+
+			// A table of a file of data: its values are in use longer than what is left of the others.
+			if (pc - start > 4096)
+				return;
+
+			for (int k = start; k < pc && used < p.FrameSize; k++)
+				used = Math.Max(used, ResultEnd(ref p.Code[k], p.FrameSize));
+
+			for (; used < p.FrameSize; used++)
+				m_ValueStack.Items[bp + used].StoreObject(null);
 		}
 
 		/// <summary>
@@ -391,6 +426,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return i.C < 0 ? all : i.A + i.C;
 				case ROp.Self:
 					return i.A + 2;
+				case ROp.ForEach:
+					return i.A + 6; // for the IterCall after it
 				case ROp.Move:
 				case ROp.LoadK:
 				case ROp.LoadN:
@@ -411,6 +448,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.Closure:
 				case ROp.NewTable:
 				case ROp.NewObject:
+				case ROp.Pack:
 				case ROp.LastArgs:
 				case ROp.PowI:
 				case ROp.LenI:
@@ -589,6 +627,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			LuaValue keys = RegisterKeys(bp + p.Code[pc - 1].C, count);
 			m_ValueStack.Count = bp + p.FrameSize;
 			return RegisterIndex(p, pc, ref table, ref keys, resume);
+		}
+
+		private void RegisterPack(int at, int count)
+		{
+			LuaValue values = RegisterKeys(at, count);
+			m_ValueStack.Items[at].Set(ref values);
 		}
 
 		private int RegisterIndexSetMany(RegisterProto p, int pc, int bp, int count, ref LuaValue table, ref LuaValue value, int resume)
@@ -856,7 +900,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			LuaValue[] items = m_ValueStack.Items;
 
-			if (items[state].Type != DataType.ClrFunction || items[state + 1].Type != DataType.Table)
+			if (items[state].Type != DataType.ClrFunction || items[state + 1].Type != DataType.Table || variables == 0)
 				return -1;
 
 			int id = ((CallbackFunction)items[state].Object).BuiltinId;
@@ -2392,6 +2436,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 						open = 1;
 						continue;
 
+					case ROp.Pack:
+						RegisterPack(bp + ins.A, ins.B >= 0 ? ins.B : open - 1 - ins.B);
+						m_ValueStack.Count = bp + p.FrameSize;
+						continue;
+					case ROp.Count:
+						open = ins.N == 0 ? ins.B : open + ins.B;
+						continue;
 					case ROp.Call:
 					case ROp.IterCall:
 					case ROp.CallT:

@@ -808,5 +808,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				io.input(path) io.input():close()
 				fail(function() io.read() end) fail(function() io.lines() end)");
 		}
+
+		[Test]
+		public void Write_OfNothingSucceedsOnAFileOpenForReading()
+		{
+			CheckLua("true|nil Bad file descriptor 9", @"
+				local f = io.open(path)
+				put(f:write() == f)
+				put(f:write('x'))
+				f:close()");
+		}
 	}
 }

@@ -210,7 +210,8 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 		internal DynValue WriteAll(CallbackArguments args)
 		{
-			if (isopen() && !CanWrite)
+			// Without arguments nothing is written, so nothing fails.
+			if (!CanWrite && args.Count > 0)
 				return BadFileDescriptor();
 
 			try

@@ -5,7 +5,7 @@ something else, note the text of the Console.
 
 | | Do | You should see |
 |---|---|---|
-| 1 | [Copy the package](../README.md#1-get-the-package) into a new project and open it | No red line in the Console. Window > Package Manager > In Project: MoonSharp with five samples |
+| 1 | [Copy the package](../README.md#1-get-the-package) into a new project and open it | No red line in the Console. Window > Package Manager > In Project: MoonSharp with six samples |
 | 2 | [The script and the type](../README.md#2-write-a-script-and-a-type-for-it) of the README, Play | `gold: 5` |
 | 3 | Write `player.Gld` in line 1 of `main.lua`, Play | A red line that starts with `main.lua:(1,` and names `Gld` |
 | 4 | Import each sample, add its component to a cube, Play | The Lua file is in the component's field by itself. The cube turns; the others show buttons or text, and "Go!" at the end of the one that waits |

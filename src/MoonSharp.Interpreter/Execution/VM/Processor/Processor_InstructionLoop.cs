@@ -125,6 +125,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Div:
 					case OpCode.Mod:
 					case OpCode.Power:
+					case OpCode.FloorDiv:
 					arithmetic:
 						{
 							errorPtr = instructionPtr;
@@ -2563,6 +2564,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Mul: result = ln * rn; break;
 				case OpCode.Div: result = ln / rn; break;
 				case OpCode.Mod: result = Modulo(ln, rn); break;
+				case OpCode.FloorDiv: result = Math.Floor(ln / rn); break;
 				default: result = Math.Pow(ln, rn); break;
 			}
 
@@ -2580,6 +2582,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Mul: return "__mul";
 				case OpCode.Div: return "__div";
 				case OpCode.Mod: return "__mod";
+				case OpCode.FloorDiv: return "__idiv";
 				default: return "__pow";
 			}
 		}
@@ -2593,6 +2596,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Mul: return MetaMul;
 				case OpCode.Div: return MetaDiv;
 				case OpCode.Mod: return MetaMod;
+				case OpCode.FloorDiv: return MetaIDiv;
 				default: return MetaPow;
 			}
 		}

@@ -35,8 +35,13 @@ namespace MoonSharp.Interpreter
 		IfExpression = 0x8,
 
 		/// <summary>
+		/// Floor division: <c>a // b</c> is <c>math.floor(a / b)</c>, with the metamethod <c>__idiv</c>.
+		/// </summary>
+		FloorDivision = 0x10,
+
+		/// <summary>
 		/// Everything above. Later versions can add to it, so a host that wants a fixed syntax names the features.
 		/// </summary>
-		All = CompoundAssignment | ContinueStatement | StringInterpolation | IfExpression,
+		All = CompoundAssignment | ContinueStatement | StringInterpolation | IfExpression | FloorDivision,
 	}
 }

@@ -149,6 +149,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Sub:
 					case OpCode.Mul:
 					case OpCode.Div:
+					case OpCode.FloorDiv:
 					case OpCode.Mod:
 					case OpCode.Power:
 					case OpCode.CNot:

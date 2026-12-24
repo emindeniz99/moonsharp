@@ -661,6 +661,13 @@ namespace MoonSharp.Interpreter.Tree
 				case TokenType.Op_Mod:
 				case TokenType.Op_Pwr:
 				case TokenType.Op_Concat:
+					if (type == TokenType.Op_Div && CursorChar() == '/' && Has(LuauFeatures.FloorDivision))
+					{
+						CursorNext();
+						text = "//";
+						type = TokenType.Op_FloorDiv;
+					}
+
 					if (CursorChar() == '=' && Has(LuauFeatures.CompoundAssignment))
 					{
 						CursorNext();

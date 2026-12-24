@@ -99,6 +99,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				case "-=": return Execution.VM.OpCode.Sub;
 				case "*=": return Execution.VM.OpCode.Mul;
 				case "/=": return Execution.VM.OpCode.Div;
+				case "//=": return Execution.VM.OpCode.FloorDiv;
 				case "%=": return Execution.VM.OpCode.Mod;
 				case "^=": return Execution.VM.OpCode.Power;
 				default: return Execution.VM.OpCode.Concat;

@@ -517,5 +517,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				? "index newindex eq len call concat unm lt le add sub mul div mod pow idiv | false false true false | add call index true"
 				: "index newindex eq len call concat unm lt le add sub mul div mod pow | false false true false | add call index true", r.String);
 		}
+
+		// A string of one character below 256 is made once and given out again: by sub, by char and as a capture.
+		// It is the character that was asked for, also 0, 255 and one that is not below 256, and it is a key and
+		// an operand like any string.
+		[EveryLuaVersion]
+		[Test]
+		public void Strings_OfOneCharacterAreTheirCharacter()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.Globals["wide"] = "a\u0416\u20ACz";
+			DynValue r = script.DoString(@"
+				local out = {}
+				local s = 'a\0b\255c'
+				for i = 1, #s do out[#out + 1] = s:sub(i, i):byte() end
+				for i = 1, #s do out[#out + 1] = (s:sub(i, i) == string.char(s:byte(i))) and 'same' or 'other' end
+				local seen = {}
+				for ch in ('hello'):gmatch('.') do seen[ch] = (seen[ch] or 0) + 1 end
+				out[#out + 1] = seen.l .. seen.h .. seen.o
+				out[#out + 1] = ('x'):sub(1, 1) .. ('xy'):sub(2, 2) .. ('xy'):match('(.)y') .. string.char(65)
+				out[#out + 1] = #wide:sub(2, 2) .. (wide:sub(2, 2) == wide:sub(3, 3) and 'equal' or 'differ') .. (wide:sub(2, 2) == wide:match('a(.)') and 'same' or 'other')
+				out[#out + 1] = #('abc'):sub(2, 1) .. ('abc'):sub(3, 3) .. ('abc'):sub(-1)
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual("97 0 98 255 99 same same same same same 211 xyxA 1differsame 0cc", r.String);
+		}
 	}
 }

@@ -85,6 +85,8 @@ case("concat_float", 20000, function(n) local s for i=1,n do s="v"..(i+0.25) end
 case("str_eq", 50000, function(n) local a,b=("ab"):rep(3),("aba"):rep(2) local c=0 for i=1,n do if a==b then c=c+1 end if a=="ababab" then c=c+1 end end return c end)
 case("str_len", 50000, function(n) local a="hello" local s=0 for i=1,n do s=s+#a end return s end)
 case("str_sub", 50000, function(n) local a="hello world" local s for i=1,n do s=a:sub(2,5) end return s end)
+case("str_sub1", 50000, function(n) local a="hello world" local s for i=1,n do s=a:sub(3,3) end return s end)
+case("str_chars", 2000, function(n) local a="hello world" local c=0 for i=1,n do for ch in a:gmatch(".") do if ch=="o" then c=c+1 end end end return c end)
 case("str_byte_char", 30000, function(n) local a="hello" local s for i=1,n do s=string.char(a:byte(2)) end return s end)
 case("str_byte4", 30000, function(n) local a="hello" local s=0 for i=1,n do local w,x,y,z=a:byte(1,4) s=s+z end return s end)
 case("str_upper", 30000, function(n) local a="hello" local s for i=1,n do s=a:upper() end return s end)

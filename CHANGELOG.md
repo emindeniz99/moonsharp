@@ -228,6 +228,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Fixed
 
+- A delegate compiled from an expression tree can be called from Lua in a NativeAOT program of .NET 10. It threw a `TargetException`, because
+  .NET 10 describes such a delegate by a method and a target that do not belong together.
 - Event handlers of scripts (`obj.Event.add(f)`) leave nothing behind when their object is gone. On Mono and IL2CPP a table grew with
   every such object, and every collection read all of it: after three million objects a small collection on Mono took 9 ms instead of 0.3
   ([docs/research/2026-12-24-soak.md](docs/research/2026-12-24-soak.md)).

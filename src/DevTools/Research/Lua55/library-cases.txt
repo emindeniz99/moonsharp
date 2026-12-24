@@ -215,3 +215,10 @@ local n = 0 for m in ("hello"):gmatch("%a+", math.mininteger) do n = n + #m end 
 return string.len(2.0), string.upper(1e100), string.lower(2.0), string.reverse(2.5), string.rep(2.0, 2), ("x"):rep(3, 1.0), string.format(2.0), table.concat({1.0, 2}, 1.0), string.format("%q", 2.0)
 return ("abc"):gsub("b", 2.0), ("a1.0"):find(1.0, 1, true), string.match(10.0, "%.%d"), string.gsub(2.0, "%.", "-"), string.len(2), string.upper(10), select("#", string.byte(2.0, 1, -1))
 local s = "" for d in string.gmatch(1.5, ".") do s = s .. "[" .. d .. "]" end return s
+# empty matches after a match and positions before the start
+local s = "" for a in ("hello, x"):gmatch("[^,]*") do s = s .. "[" .. a .. "]" end for a in (",a,,b"):gmatch("[^,]*") do s = s .. "<" .. a .. ">" end return s
+return ("hello world"):gsub("%w*", "<%0>")
+return ("abc"):gsub("b*", "-"), (("abc"):gsub("", "-")), (("a,b"):gsub("[^,]*", "%0%0")), ("abc"):gsub("b*", "-", 2), (("  a  "):gsub("^%s*", "")), ("x"):gsub("x*$", "y")
+local s = "" for p, m in ("abbc"):gmatch("()(b*)") do s = s .. p .. m .. " " end return s
+local s = "" for m in ("a b c"):gmatch("%a*", 3) do s = s .. "[" .. m .. "]" end return s
+return select("#", string.byte("hello", -10)), select("#", string.byte("hello", 0)), string.byte("hello", -5), select("#", string.byte("hello", -10, 2)), select("#", string.byte("hello", math.mininteger))

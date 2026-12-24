@@ -178,6 +178,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return DynValue.Nil;
 		}
 
+		const int NoLast = -2;
+
 		// The iterator's state lives in its delegate, not in CallbackFunction.AdditionalData: a call through
 		// pcall or another C# function runs with that function's execution context.
 		sealed class GMatchState
@@ -185,6 +187,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			public string Src;
 			public string Pat;
 			public int Pos;
+			// The end of the last match: Lua 5.4 and later give no empty match there. NoLast in Lua 5.2.
+			public int Last;
 
 			public DynValue Step(ScriptExecutionContext executionContext, CallbackArguments args)
 			{
@@ -196,10 +200,14 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					ms.m_Depth = MaxCalls;
 					int e = ms.Match(src, 0);
 
-					if (e >= 0)
+					if (e >= 0 && e != Last)
 					{
 						// An empty match moves on by one position.
-						Pos = (e == src) ? e + 1 : e;
+						Pos = (e == src && Last == NoLast) ? e + 1 : e;
+
+						if (Last != NoLast)
+							Last = e;
+
 						DynValue result = ms.GetCaptures(executionContext, src, e);
 						ms.Release();
 						return result;
@@ -215,16 +223,17 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		{
 			string s = CheckString(executionContext, args, 0, "gmatch");
 			string p = CheckString(executionContext, args, 1, "gmatch");
-			int start = 0;
+			int start = 0, last = NoLast;
 
 			// Lua 5.4 added the position to start at.
 			if (executionContext != null && executionContext.Lua55)
 			{
 				int init = OptInt(executionContext, args, 2, "gmatch", 1);
+				last = -1;
 				start = init > 0 ? Math.Min(init - 1, s.Length + 1) : init == 0 || init < -s.Length ? 0 : s.Length + init;
 			}
 
-			var state = new GMatchState { Src = s, Pat = p, Pos = start };
+			var state = new GMatchState { Src = s, Pat = p, Pos = start, Last = last };
 			return CallbackFunction.NewInternal(state.Step, "gmatch");
 		}
 
@@ -275,6 +284,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			bool anchor = p.Length > 0 && p[0] == '^';
 			int pstart = anchor ? 1 : 0;
 			int s = 0, n = 0;
+			// The end of the last match, where Lua 5.4 and later take no empty one; NoLast in Lua 5.2.
+			int last = executionContext != null && executionContext.Lua55 ? -1 : NoLast;
 			// src[copied..s) has not been written to the buffer yet: text between matches is copied in
 			// one piece, and a subject without matches is returned as it is.
 			int copied = 0;
@@ -284,8 +295,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				ms.m_Level = 0;
 				ms.m_Depth = MaxCalls;
 				int e = ms.Match(s, pstart);
+				bool matched = e >= 0 && e != last;
 
-				if (e >= 0)
+				if (matched)
 				{
 					n++;
 					b.Append(src, copied, s - copied);
@@ -310,7 +322,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					LongText.CheckLength(b.Length);
 				}
 
-				if (e > s)
+				if (last != NoLast && matched)
+					s = last = e;
+				else if (e > s && last == NoLast)
 					s = e;
 				else if (s < ms.m_SrcEnd)
 					s++;

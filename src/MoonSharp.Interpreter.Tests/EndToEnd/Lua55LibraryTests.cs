@@ -537,5 +537,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_EmptyMatchesAfterAMatchAndPositionsBeforeTheStart()
+		{
+			Check(new string[]
+			{
+				@"local s = """" for a in (""hello, x""):gmatch(""[^,]*"") do s = s .. ""["" .. a .. ""]"" end for a in ("",a,,b""):gmatch(""[^,]*"") do s = s .. ""<"" .. a .. "">"" end return s",
+				@"[hello][ x]<><a><><b>",
+				@"return (""hello world""):gsub(""%w*"", ""<%0>"")",
+				@"<hello> <world> 2",
+				@"return (""abc""):gsub(""b*"", ""-""), ((""abc""):gsub("""", ""-"")), ((""a,b""):gsub(""[^,]*"", ""%0%0"")), (""abc""):gsub(""b*"", ""-"", 2), ((""  a  ""):gsub(""^%s*"", """")), (""x""):gsub(""x*$"", ""y"")",
+				@"-a-c- -a-b-c- aa,bb -a-c a   y 1",
+				@"local s = """" for p, m in (""abbc""):gmatch(""()(b*)"") do s = s .. p .. m .. "" "" end return s",
+				@"1 2bb 5 ",
+				@"local s = """" for m in (""a b c""):gmatch(""%a*"", 3) do s = s .. ""["" .. m .. ""]"" end return s",
+				@"[b][c]",
+				@"return select(""#"", string.byte(""hello"", -10)), select(""#"", string.byte(""hello"", 0)), string.byte(""hello"", -5), select(""#"", string.byte(""hello"", -10, 2)), select(""#"", string.byte(""hello"", math.mininteger))",
+				@"0 0 104 2 0",
+			});
+		}
+
 	}
 }

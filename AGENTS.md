@@ -291,12 +291,21 @@ python3 src/TestRunners/PhoneCheck/check.py --mono
 
 ```sh
 dotnet run -c Release
+dotnet run -c Release -p:Awaitable=true   # with Unity 2023.1's Awaitable in the stub
 ```
 
 **Hardwire** (changes to `src/MoonSharp.Hardwire` or a `PrepareForWiring`), in `src/TestRunners/HardwireCheck`:
 
 ```sh
 dotnet run -c Release -p:Generate=true && dotnet run -c Release
+```
+
+**Binding matrix** (changes to the converters between Lua and C# values, to overload resolution, to the source
+generator or to Hardwire): the same 6,136 calls through reflection, generated and Hardwire descriptors must give the
+same results ([README](src/DevTools/BindingMatrix/README.md)):
+
+```sh
+src/DevTools/BindingMatrix/run.sh          # add --aot for NativeAOT with generated descriptors
 ```
 
 **Source generator with another version of the library** (changes to `src/MoonSharp.SourceGenerator`, or to a public

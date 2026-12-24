@@ -44,13 +44,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (values.Type != DataType.Tuple)
 					return;
 
-				if (values.Object is ValueStack)
+				ValueStack list = values.Object as ValueStack;
+
+				if (list != null)
 				{
-					// '...', which stays where the call put it
+					// '...', which stays where the call put it, or results in a list of their own (TakeResultList)
 					if (ValueStack.VarArgsCount(values.Number) < 4)
 						return;
 
-					value = m_ValueStack.Items[ValueStack.VarArgsStart(values.Number) + 3];
+					value = list.Items[ValueStack.VarArgsStart(values.Number) + 3];
 				}
 				else
 				{

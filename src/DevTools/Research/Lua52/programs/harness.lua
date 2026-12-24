@@ -1,14 +1,14 @@
 -- usage: harness.lua cases.txt [bc|source] [first case]   cases separated by lines "--@@@"
 -- With HOST set, a function to call before a program starts, it returns its functions instead (modes/Program.cs).
 local BC=not HOST and arg[2]=="bc"
-local HOST=HOST
+local HOST,ENVIRONMENT=HOST,ENVIRONMENT
 local sfmt,pcall,type,tostring,concat,next,error,select,rawget,floor=string.format,pcall,type,tostring,table.concat,next,error,select,rawget,math.floor
 local real_tostring=tostring
 local sort,getmt,rawlen=table.sort,debug.getmetatable,rawlen
 local out,fuel,seen
 local function show(v,d)
   local t=type(v)
-  if t=="number" then if v~=v then return "nan" end return sfmt("%.14g",v)
+  if t=="number" then if v~=v then return "nan" end if HOST and math.type then return tostring(v) end return sfmt("%.14g",v)
   elseif t=="string" then if #v>200 then v=v:sub(1,200).."<cut>" end v=v:gsub("(%a+): 0?x?%x%x%x%x%x%x%x%x+","%1: ADDR") return '"'..v:gsub("[%c\\]",function(x) return "\\"..x:byte().."," end)..'"'
   elseif t=="table" then
     if d>2 or seen[v] then return "{..}" end
@@ -37,7 +37,7 @@ local function newenv()
   local e={P=P,B=B}
   if WRAP then e.P,e.B=WRAP(P),WRAP(B) end
   for _,n in ipairs{"assert","error","getmetatable","ipairs","load","next","pairs","pcall","rawequal","rawget","rawlen","rawset","select","setmetatable","tonumber","type","xpcall"} do e[n]=base[n] end
-  for _,n in ipairs{"string","table","math","coroutine","bit32"} do e[n]=copy(base[n]) end
+  for _,n in ipairs{"string","table","math","coroutine","bit32","utf8"} do if base[n] then e[n]=copy(base[n]) end end
   if COUNTER then
     -- Every coroutine of the program gets an AutoYieldCounter, which it must not notice.
     local create,wrap,running=e.coroutine.create,e.coroutine.wrap,coroutine.running
@@ -47,6 +47,7 @@ local function newenv()
   e.debug={traceback=debug.traceback,getinfo=debug.getinfo}
   e.tostring=function(v) local t=type(v) if (t=="table" and not (getmt(v) and getmt(v).__tostring)) or t=="function" or t=="thread" then return "<"..t..">" end return real_tostring(v) end
   e._G=e
+  if ENVIRONMENT then ENVIRONMENT(e) end
   e.loadbc=function(s,n,m,...) local f,er=load(s,n,m,...) if not f then return f,er end if BC then return load(string.dump(f),n,nil,...) end return f end
   return e
 end

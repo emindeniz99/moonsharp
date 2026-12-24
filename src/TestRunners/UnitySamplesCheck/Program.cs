@@ -58,6 +58,8 @@ namespace MoonSharp.UnitySamplesCheck
 			First();
 			Rules();
 			Players();
+			UpdatesCheck.Run(Path.Combine(AssetDatabase.Samples, "ScriptUpdates"), s_Console, Check, PublishScript);
+			Waits();
 			Types(luals);
 
 			Directory.Delete(AssetDatabase.Samples, true);
@@ -77,6 +79,7 @@ namespace MoonSharp.UnitySamplesCheck
 			MoonSharp.Generated.GeneratedUserData.RegisterAll();
 			Types(luals, "FirstScript", FirstScript.CreateScript(new Turner(null)), "Turner:Turn(degrees) end", "Turner\nturner = nil");
 			Types(luals, "GameRules", GameRules.CreateScript(new Game()), "---@field EnemyName string", "Game\ngame = nil");
+			Types(luals, "ScriptUpdates", ScriptUpdates.CreateScript(new System.Collections.Generic.Dictionary<string, string>()), "function require(modname) end");
 			Types(luals, "PlayerScripts", new Script(CoreModules.Preset_SoftSandbox));
 		}
 
@@ -202,6 +205,44 @@ namespace MoonSharp.UnitySamplesCheck
 			Shown("rules: quiet", "");
 		}
 
+		// publish.sh as docs/script-updates.md has it, where there are bash and openssl.
+		static void PublishScript()
+		{
+			string folder = Path.Combine(AssetDatabase.Samples, "publish"), scripts = Path.Combine(folder, "my scripts");
+			Directory.CreateDirectory(scripts);
+			File.Copy(Path.Combine(Source(), "ScriptUpdates/main.lua"), Path.Combine(scripts, "main.lua"));
+			File.WriteAllText(Path.Combine(scripts, "text.lua"), "return { welcome = 'Hello!' }");
+
+			string modulus = Shell(folder, "openssl genrsa -out key.pem 3072 2> log.txt && openssl rsa -in key.pem -noout -modulus | cut -d= -f2");
+			if (modulus == null)
+			{
+				s_Out.WriteLine("SKIP publish.sh: no bash or no openssl");
+				return;
+			}
+
+			Check("updates: publish.sh runs", "", Shell(folder, "bash '" + Path.Combine(Source(), "ScriptUpdates/publish.sh") + "' 1 2 key.pem 'my scripts' out 2>&1"));
+			UpdatesCheck.Published(Path.Combine(folder, "out"), modulus.Trim());
+		}
+
+		static string Shell(string folder, string command)
+		{
+			var info = new System.Diagnostics.ProcessStartInfo("bash") { WorkingDirectory = folder, RedirectStandardOutput = true, ArgumentList = { "-c", command } };
+
+			try
+			{
+				using (var process = System.Diagnostics.Process.Start(info))
+				{
+					string output = process.StandardOutput.ReadToEnd();
+					process.WaitForExit();
+					return process.ExitCode == 0 ? output : output.Length > 0 ? output : null;
+				}
+			}
+			catch (System.ComponentModel.Win32Exception)
+			{
+				return null;
+			}
+		}
+
 		static void Players()
 		{
 			var sample = Add<PlayerScripts>();
@@ -229,6 +270,57 @@ namespace MoonSharp.UnitySamplesCheck
 			script.Dump(script.LoadString("print('compiled')"), dump);
 			Type("players: no compiled scripts", sample, "MoonSharp_dump_b64::" + Convert.ToBase64String(dump.ToArray()), "Only source code, please.");
 			Shown("players: the console", "");
+		}
+
+		// A script that waits for C#: nothing of it runs but in the frame in which the work is done.
+		static void Waits()
+		{
+			string resources = Path.Combine(Application.dataPath, "Resources");
+			Directory.CreateDirectory(resources);
+			File.Copy(Path.Combine(Source(), "Loading/Resources/moonsharp-sample-level.txt"), Path.Combine(resources, "moonsharp-sample-level.txt"), true);
+
+			var sample = Add<Loading>();
+			Send(sample, "Start");
+			Drawn("waits: before the file is there", sample, null, "Loading...");
+			Frame(sample, 0.5f);
+			Drawn("waits: the file", sample, null, "Level 1: The Cellar\nThree slimes and a key.\n");
+			Frame(sample, 1);
+			Drawn("waits: one second of two", sample, null, "Level 1: The Cellar\nThree slimes and a key.\n");
+			Frame(sample, 1);
+			Frame(sample, 0);
+			Drawn("waits: a task that failed", sample, null, "Not loaded: loading.lua:(11,40-86): there is no text named moonsharp-sample-nothing");
+			Frame(sample, 2);
+			Drawn("waits: countdown", sample, null, "Starts in 3");
+			Frame(sample, 1);
+			Frame(sample, 1);
+			Drawn("waits: countdown goes on", sample, null, "Starts in 1");
+			Frame(sample, 1);
+			Drawn("waits: the end", sample, null, "Go!");
+
+			// An object that is destroyed while its script waits: the script does not go on.
+			sample = Add<Loading>();
+			Send(sample, "Start");
+			Send(sample, "OnDestroy");
+			Frame(sample, 1);
+			Drawn("waits: destroyed", sample, null, "Loading...");
+
+			sample = Add<Loading>();
+			sample.luaFile = new TextAsset("loader:Wait(1)\nlocal a = nothing.here") { name = "broken" };
+			Send(sample, "Start");
+			Frame(sample, 1);
+			Contains("waits: an error after a wait", "error: broken.lua:(2,");
+			Directory.Delete(resources, true);
+		}
+
+		// What Unity does between two frames, and Update.
+		static void Frame(MonoBehaviour sample, float seconds)
+		{
+			Resources.Frame();
+#if UNITY_2023_1_OR_NEWER
+			Awaitable.Frame(seconds);
+#endif
+			Time.deltaTime = seconds;
+			Send(sample, "Update");
 		}
 
 		public class Coins { }

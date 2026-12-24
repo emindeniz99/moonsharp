@@ -3,7 +3,7 @@ package org.moonsharp.hosting;
 /**
  * Options for {@link MoonSharpHost#create(String, ContextOptions)} (docs/hosting.md, "Limits").
  *
- * @param int64            adds the int64 and uint64 modules (docs/int64.md)
+ * @param int64            adds the int64 and uint64 modules (docs/int64.md); only with {@code lua52}, a Lua 5.5 context with it is refused
  * @param luau             lets scripts use Luau's syntax (docs/lua-differences.md)
  * @param allowBytecode    validate, load and run take a dump as text ({@code moonsharp-host compile}) in place of source.
  *                         Off by default: nothing checks the code of a dump and a changed one can end the process,

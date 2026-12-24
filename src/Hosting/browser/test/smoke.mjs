@@ -91,6 +91,12 @@ async function smoke(browser, host) {
     try { window.moonsharp.runtime.createContext({ memorylimit: 1000000 }); return "no error"; } catch (e) { return String(e); }
   });
   const misspelledOk = misspelled.startsWith("TypeError: createContext has no option memorylimit");
+  const int64 = await page.evaluate(() => {
+    try { window.moonsharp.runtime.createContext({ int64: true }); return "no error"; } catch (e) { return String(e); }
+  });
+  const int64Ok = int64.startsWith("TypeError: int64 is for lua: '5.2'");
+  console.log(`${int64Ok ? "pass" : "FAIL"}  ${host} int64 in a Lua 5.5 context is an error`);
+  if (!int64Ok) { failed++; console.log(int64); }
   console.log(`${misspelledOk ? "pass" : "FAIL"}  ${host} a misspelled option of createContext is an error`);
   if (!misspelledOk) { failed++; console.log(misspelled); }
 

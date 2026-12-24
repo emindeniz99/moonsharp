@@ -75,6 +75,24 @@ namespace DocSamples
 				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;",
 				Output = "loaded",
 			},
+			["await.md lua 1"] = new Context
+			{
+				Before = "local web = { Get = function(self, url) return 'news' end } local show = print ", Unchecked = true, Output = "news",
+			},
+			["await.md csharp 1"] = new Context { Output = "32" },
+			["await.md csharp 2"] = new Context { Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;", Output = "later" },
+			["await.md csharp 3"] = new Context { Output = "6 8" },
+			// Start, then OnDestroy while the script waits: the catch block of the sample takes the cancellation.
+			["await.md csharp 4"] = new Context { Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;", Output = "both started\nfast\nslow" },
+			["await.md csharp 5"] = new Context
+			{
+				Types = "namespace UnityEngine { public class MonoBehaviour { } public static class Debug { public static void LogError(object m, object o) { System.Console.WriteLine(m); } } }",
+				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;",
+				After = "var shop = new Shop(); var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;"
+					+ "typeof(Shop).GetMethod(\"Start\", flags).Invoke(shop, null); typeof(Shop).GetMethod(\"OnDestroy\", flags).Invoke(shop, null);"
+					+ "System.Threading.Thread.Sleep(1300); Console.WriteLine(\"stopped\");",
+				Output = "stopped",
+			},
 			["features.md csharp 1"] = new Context { After = "Console.WriteLine(MoonSharpFactorial());", Output = "120" },
 			["frame-garbage.md lua 1"] = new Context
 			{
@@ -161,6 +179,13 @@ namespace DocSamples
 			},
 			["lua-differences.md lua 1"] = new Context { Before = "local out, f = {}, function() return 1 end ", After = " assert(out[1] == 1)", Unchecked = true },
 			["lua-differences.md lua 2"] = new Context { Luau = true, After = " print(describe({ { name = 'a', count = 5 }, { name = 'b' }, { name = 'c', count = 1 } }))", Unchecked = true, Output = "a: 2, c: one, " },
+			["int64.md csharp 1"] = new Context
+			{
+				Only = "5.5",
+				After = "MoonSharp.Generated.GeneratedUserData.RegisterAll(); Script.DefaultOptions.DebugPrint = Console.WriteLine; var script = new Script(); script.Globals[\"u\"] = new Unit();"
+					+ "script.DoString(\"u.Flags = 1 << 63 | 1 print(string.format('%x', u.Flags), math.ult(1, u.Flags), u.Flags & 1 << 63 ~= 0)\");",
+				Output = "8000000000000001\ttrue\ttrue",
+			},
 			["luacats.md csharp 1"] = new Context
 			{
 				Before = "Directory.CreateDirectory(\"scripts\");",

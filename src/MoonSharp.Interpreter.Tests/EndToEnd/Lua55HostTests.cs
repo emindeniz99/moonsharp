@@ -555,7 +555,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					Assert.IsTrue(ended is ScriptInterruptedException || ended is ScriptRuntimeException, where + ": " + ended);
 					Assert.AreEqual(0, after, where + ": Lua code after the stop");
 					Assert.IsTrue(asked <= 2, where + ": the handler was asked " + asked + " times after it said stop");
-					Assert.IsTrue(watch.ElapsedMilliseconds < 2000, where + ": " + watch.ElapsedMilliseconds + " ms after the stop");
+					// Close handlers that ran on took minutes. Mono on a busy machine needs up to 2 s to unwind.
+					Assert.IsTrue(watch.ElapsedMilliseconds < 10000, where + ": ended " + watch.ElapsedMilliseconds + " ms after the stop");
 
 					// The script is usable, and nothing of the stopped run is closed later.
 					script.Options.InterruptHandler = null;

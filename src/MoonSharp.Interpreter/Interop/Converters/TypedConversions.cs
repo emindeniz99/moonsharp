@@ -101,8 +101,16 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 		static LuaValue FromDouble(Script script, double x) { return LuaValue.FromNumber(x); }
 		static LuaValue FromSingle(Script script, float x) { return LuaValue.FromNumber(x); }
-		static LuaValue FromInt32(Script script, int x) { return Script.HasIntegers(script) ? LuaValue.FromInteger(x) : LuaValue.FromNumber(x); }
 		static LuaValue FromBoolean(Script script, bool x) { return LuaValue.FromBoolean(x); }
+
+		// Two returns: Mono copies the value once more for a conditional expression.
+		static LuaValue FromInt32(Script script, int x)
+		{
+			if (Script.HasIntegers(script))
+				return LuaValue.FromInteger(x);
+
+			return LuaValue.FromNumber(x);
+		}
 
 		static LuaValue FromInt64(Script script, long x)
 		{

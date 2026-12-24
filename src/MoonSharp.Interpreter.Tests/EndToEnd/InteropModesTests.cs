@@ -212,16 +212,33 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public ref int Value { get { return ref m_Value; } }
 			public int Plain { get { return m_Value; } }
 		}
+
 		public class Signals
 		{
 			public event Action None;
 			public event Action<string> One;
 			public event Action<string, object> Two;
+			int m_Adds, m_Removes;
+			Action<string> m_Handlers;
+
+			public event Action<string> FirstAddFails
+			{
+				add { if (m_Adds++ == 0) throw new InvalidOperationException("add"); m_Handlers += value; }
+				remove { m_Handlers -= value; }
+			}
+
+			public event Action<string> FirstRemoveFails
+			{
+				add { m_Handlers += value; }
+				remove { if (m_Removes++ == 0) throw new InvalidOperationException("remove"); m_Handlers -= value; }
+			}
+
 			public void Fire()
 			{
 				if (None != null) None();
 				if (One != null) One("a");
 				if (Two != null) Two("a", null);
+				if (m_Handlers != null) m_Handlers("x");
 			}
 		}
 
@@ -564,6 +581,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.DoString("o.None.add(h) o.One.add(h) o.Two.add(h)");
 				signals.Fire();
 				Assert.AreEqual("012", s.Globals.Get("log").String);
+			}
+		}
+
+		[Test]
+		public void InteropModes_AnEventAccessorThatThrowsReachesTheHostAndLeavesNoTrace()
+		{
+			using (new RegistrySnapshot(typeof(Signals)))
+			{
+				UserData.RegisterType<Signals>();
+				Signals signals = new Signals();
+				Script s = SignalsScript(signals);
+
+				// The exception itself, as methods and properties give it, not a TargetInvocationException.
+				Assert.AreEqual("InvalidOperationException", Run(s, "o.FirstAddFails.add(h)"));
+				s.DoString("o.FirstAddFails.add(h)");
+				signals.Fire();
+				Assert.AreEqual("1", s.Globals.Get("log").String, "the handler of the failed add must not run too");
+
+				signals = new Signals();
+				s = SignalsScript(signals);
+				s.DoString("o.FirstRemoveFails.add(h)");
+				Assert.AreEqual("InvalidOperationException", Run(s, "o.FirstRemoveFails.remove(h)"));
+				s.DoString("o.FirstRemoveFails.add(h)");
+				signals.Fire();
+				Assert.AreEqual("1", s.Globals.Get("log").String, "the event still holds the first delegate");
 			}
 		}
 

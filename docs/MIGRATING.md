@@ -2692,3 +2692,15 @@ was 16.
 **After:** it gets as many arguments as the event's delegate has parameters.
 
 **Affected:** handlers that count `...`.
+
+## An event accessor that throws
+
+**Before:** what the `add` or `remove` of a custom event threw reached the host inside a
+`TargetInvocationException`. The handler stayed registered in MoonSharp after a failed `add`, so the next `add`
+of the same function did not call the event's `add` again; after a failed `remove` it was forgotten although the
+event still held it.
+
+**After:** the host gets the exception itself, as from methods and properties. After a failed `add` the handler is
+not registered; after a failed `remove` it still is.
+
+**Affected:** hosts that catch `TargetInvocationException` around code that adds or removes event handlers.

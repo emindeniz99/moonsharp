@@ -190,7 +190,17 @@ namespace MoonSharp.Interpreter.Interop
 				subscription.Closures.Add(closure);
 
 				if (subscription.Handler == null)
-					RegisterCallback(o, subscription);
+				{
+					try
+					{
+						RegisterCallback(o, subscription);
+					}
+					catch
+					{
+						m_Subscriptions.Remove(o);
+						throw;
+					}
+				}
 
 				return DynValue.Void;
 			}
@@ -211,8 +221,10 @@ namespace MoonSharp.Interpreter.Interop
 
 					if (subscription.Closures.Count == 0)
 					{
+						// In this order: when the event's remove throws, the handler is still attached and a
+						// later add uses it.
+						m_Remove.InvokeUnwrapped(o, new object[] { subscription.Handler });
 						m_Subscriptions.Remove(o);
-						m_Remove.Invoke(o, new object[] { subscription.Handler });
 					}
 				}
 
@@ -224,7 +236,7 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			Delegate d = CreateDelegate(o);
 			Delegate handler = Delegate.CreateDelegate(EventInfo.EventHandlerType, d.Target, d.Method);
-			m_Add.Invoke(o, new object[] { handler });
+			m_Add.InvokeUnwrapped(o, new object[] { handler });
 			subscription.Handler = handler;
 		}
 

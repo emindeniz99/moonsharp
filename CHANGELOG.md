@@ -226,6 +226,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A script call of a delegate with several targets runs them all.
 - `Closure.GetDelegate<T>` converts the first of several results.
 - Lua event handlers get the arguments of the event, not 16 values padded with nil.
+- What the `add` or `remove` of an event throws reaches the host as it is, and a failed one
+  leaves MoonSharp's list of handlers as the event's.
 
 ### Removed
 

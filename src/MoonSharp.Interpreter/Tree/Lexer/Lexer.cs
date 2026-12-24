@@ -339,7 +339,7 @@ namespace MoonSharp.Interpreter.Tree
 						char next = CursorCharNext();
 						if (!m_Json && (next == '=' || next == '['))
 						{
-							string str = ReadLongString(fromLine, fromCol, null, "string");
+							string str = ReadLongString(fromLine, fromCol, -1, "string");
 							return CreateToken(TokenType.String_Long, fromLine, fromCol, str);
 						}
 						return CreateToken(TokenType.Brk_Open_Square, fromLine, fromCol, "[");
@@ -392,12 +392,13 @@ namespace MoonSharp.Interpreter.Tree
 			}
 		}
 
-		private string ReadLongString(int fromLine, int fromCol, string startpattern, string subtypeforerrors)
+		// A long string, with level -1: the cursor is at the first '=' or at the second '['. Or a long comment that
+		// opened with so many '=': the cursor is at the second '['.
+		private string ReadLongString(int fromLine, int fromCol, int level, string subtypeforerrors)
 		{
-			// here we are at the first '=' or second '['
-			string end_pattern;
+			bool comment = level >= 0;
 
-			if (startpattern == null)
+			if (!comment)
 			{
 				int start = m_Cursor;
 
@@ -411,7 +412,7 @@ namespace MoonSharp.Interpreter.Tree
 					}
 					else if (c == '[')
 					{
-						end_pattern = "]" + new string('=', m_Cursor - start) + "]";
+						level = m_Cursor - start;
 						break;
 					}
 					else if (c == '=')
@@ -426,11 +427,8 @@ namespace MoonSharp.Interpreter.Tree
 					}
 				}
 			}
-			else
-			{
-				end_pattern = startpattern.Replace('[', ']');
-			}
 
+			string end_pattern = level == 0 ? "]]" : "]" + new string('=', level) + "]";
 
 			// The text is the source from here to the closing bracket, without its carriage returns.
 			int textStart = m_Cursor + 1;
@@ -453,7 +451,7 @@ namespace MoonSharp.Interpreter.Tree
 				else if (c == ']' && CursorMatches(end_pattern))
 				{
 					// nobody reads the text of a comment that is skipped
-					string text = startpattern != null && m_AutoSkipComments ? "" : LongText(textStart, carriageReturns);
+					string text = comment && m_AutoSkipComments ? "" : LongText(textStart, carriageReturns);
 
 					for (int i = 0; i < end_pattern.Length; i++)
 						CursorCharNext();
@@ -610,12 +608,32 @@ namespace MoonSharp.Interpreter.Tree
 
 		private bool ReadComment(int fromLine, int fromCol)
 		{
-			// The cursor is at the second '-'. A comment of one line that is skipped: nobody reads its text.
+			// The cursor is at the second '-'. Nobody reads the text of a comment that is skipped, so none is made.
 			if (m_AutoSkipComments)
 			{
-				int first = m_Cursor + 1;
+				string code = m_Code;
+				int first = m_Cursor + 1, open = first;
 
-				if (first >= m_Code.Length || (m_Code[first] != '[' && m_Code[first] != '\r'))
+				if (open < code.Length && code[open] == '[')
+				{
+					open++;
+
+					while (open < code.Length && code[open] == '=')
+						open++;
+				}
+
+				char stop = open < code.Length ? code[open] : '\0';
+
+				if (open > first && stop == '[')
+				{
+					m_Col += open - m_Cursor;
+					m_Cursor = open;
+					ReadLongString(fromLine, fromCol, open - first - 1, "comment");
+					return CreateToken(TokenType.Comment, fromLine, fromCol, "");
+				}
+
+				// a carriage return in an opening bracket is skipped below, where a text is made
+				if (stop != '\r')
 				{
 					int end = m_Code.IndexOf('\n', first);
 
@@ -645,7 +663,7 @@ namespace MoonSharp.Interpreter.Tree
 				{
 					text.Append('[');
 					//CursorCharNext();
-					string comment = ReadLongString(fromLine, fromCol, text.ToString(), "comment");
+					string comment = ReadLongString(fromLine, fromCol, text.Length - 2, "comment");
 					return CreateToken(TokenType.Comment, fromLine, fromCol, comment);
 				}
 				else if (c == '\n')

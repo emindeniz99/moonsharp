@@ -63,12 +63,9 @@ JSON
   cat > "$CORE_OUT_DIR/README.md" <<README
 # MoonSharp Unity Package
 
-Install options:
-
-1. A copy of this folder in the project, in \`Packages/manifest.json\` with a path relative to \`Packages\`:
-   \`"org.moonsharp.moonsharp": "file:../LocalPackages/org.moonsharp.moonsharp"\`
-2. Tarball via Unity Package Manager:
-   Use "Add package from tarball..." and select a release \`.tgz\` asset.
+To install, put this folder into \`Packages\` of your project as \`Packages/org.moonsharp.moonsharp\`. Unity finds it there by itself.
+As a tarball ("Add package from tarball...") it works up to Unity 6.6: it has no signature, and Unity 6.7 blocks such
+tarballs by default.
 
 In IL2CPP players, bind your types with generated code: put \`[MoonSharpUserData]\` on them and call
 \`MoonSharp.Generated.GeneratedUserData.RegisterAll()\` once at the start. That is about three times faster than
@@ -131,12 +128,10 @@ JSON
   cat > "$DEBUG_OUT_DIR/README.md" <<README
 # MoonSharp VSCode Debugger Unity Package
 
-Install options:
-
-1. A copy of this folder in the project, in \`Packages/manifest.json\` with a path relative to \`Packages\`:
-   \`"org.moonsharp.debugger.vscode": "file:../LocalPackages/org.moonsharp.debugger.vscode"\`
-2. Tarball via Unity Package Manager:
-   Use "Add package from tarball..." and select a release \`.tgz\` asset.
+To install, put this folder into \`Packages\` of your project as \`Packages/org.moonsharp.debugger.vscode\`. Unity finds it there by itself. It needs
+\`org.moonsharp.moonsharp\` next to it.
+As a tarball ("Add package from tarball...") it works up to Unity 6.6: it has no signature, and Unity 6.7 blocks such
+tarballs by default.
 README
 
   generate_unity_metas_recursive "$DEBUG_OUT_DIR" "org.moonsharp.debugger.vscode"

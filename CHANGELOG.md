@@ -99,6 +99,7 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
   No garbage in a frame, and none for a start after a function has ended.
 - `ScriptOptions.RegisterVm` compiles scripts to register code as well, which runs game programs in about 0.7 of the
   time, for more code and time to load. It is new and off by default ([docs/MIGRATING.md](docs/MIGRATING.md)).
+  Bytecode made with it holds the register code, which a load checks like the stack code before it runs.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
   converted to delegates (`Closure.ToDelegate`), without boxing.
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)

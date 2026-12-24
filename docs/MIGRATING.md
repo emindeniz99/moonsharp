@@ -4517,8 +4517,9 @@ that register code does not have run as before ([register-code.md](register-code
   nil and 1. In stack code a C# function gets a value of type `Void` there.
 - The code of a chunk holds more memory, which the memory limit counts.
 - `Script.Dump` and `string.dump` write the register code too, as the last block of [the one format](#dumps-have-one-format-and-a-dump-of-another-version-is-refused).
-  A load goes over it and the chunk runs as stack code, until the check of dumps knows register code as well. A dump gets larger by about
-  half of what the same dump has without it.
+  A script with the option checks that block at every load, by rules of its own, and runs the register code; a block that breaks a rule is
+  the load error `bad binary format (register code: ...)`, also where the stack code of the same dump is in order. A script without the
+  option does not read the block and runs the stack code. A dump gets larger by about half of what the same dump has without it.
 - An error in the `Continuation` of a `TailCallData` names the statement that called the C# function. Stack code names the last line of the
   function that ran before the continuation.
 - A debugger that attaches while a script runs stops at the beginning of the next statement, not in the rest of the one that runs. Before

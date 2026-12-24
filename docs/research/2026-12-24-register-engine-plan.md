@@ -113,8 +113,9 @@ where dumps hold only register code: the stack code stays in, so nothing is lost
 each function has its length and all counts before its arrays, and addresses of stack code count from the start of the function, so that a check can read it
 without trust in anything before it. `Processor_RegisterDump.cs` describes the bytes.
 
-The stack code of a dump is checked at every load (`DumpCheck.cs`). The register code is not yet, so **a load goes over the block**, and the chunk runs as stack
-code. `Processor.s_TakesRegisterCode` lets the tests take it. What a check of it has to prove is open work; a release waits for it.
+The stack code of a dump is checked at every load (`DumpCheck.cs`), and so is the register code, by rules of its own (`DumpCheck_Registers.cs`,
+[2026-12-24-checked-register-code.md](2026-12-24-checked-register-code.md)): a `Script` with the option takes the register code of a dump that passes,
+and one without it does not read the block. There is no way to load a block unchecked.
 
 Size [S], bytes, every `.lua` file of the repository above 1 KB that compiles, 44 files with 188 KB of text as Lua 5.2:
 

@@ -114,7 +114,74 @@ static partial class GameStart
 			return script => script.LoadString(text, null, "game.lua");
 
 		byte[] dump = File.ReadAllBytes(s_Dir + (variant == "stripped" ? "/game-stripped.luac" : "/game.luac"));
+
+		if (variant == "base64")
+		{
+			string base64 = "MoonSharp_dump_b64::" + Convert.ToBase64String(dump);
+			return script => script.LoadString(base64, null, "game.lua");
+		}
+
 		return script => script.LoadStream(new MemoryStream(dump), null, "game.lua");
+	}
+
+	// The text as chunks of about 20 KB, as a game that has a file for each of its parts.
+	static string[] Parts(string text)
+	{
+		var parts = new List<string>();
+		int start = text.IndexOf("\nmodules.", StringComparison.Ordinal) + 1;
+
+		while (start > 0)
+		{
+			int end = text.IndexOf("\nmodules.", Math.Min(start + 20000, text.Length), StringComparison.Ordinal) + 1;
+			parts.Add("local modules, log = ...\n" + (end > 0 ? text.Substring(start, end - start) : text.Substring(start, text.LastIndexOf("return modules", StringComparison.Ordinal) - start)));
+			start = end;
+		}
+
+		return parts.ToArray();
+	}
+
+	// One part after the other, as one in each frame: the longest, and all.
+	static void LoadParts(string variant)
+	{
+		string[] texts = Parts(File.ReadAllText(s_Dir + "/game.lua"));
+		var dumps = new List<byte[]>();
+		for (int i = 0; i < texts.Length; i++) dumps.Add(File.ReadAllBytes(s_Dir + "/part" + i + ".luac"));
+		Script s = new Script(CoreModules.Preset_SoftSandbox);
+		double all = 0, longest = 0;
+
+		for (int i = 0; i < texts.Length; i++)
+		{
+			long start = Stopwatch.GetTimestamp();
+			DynValue chunk = variant == "source" ? s.LoadString(texts[i], null, "part") : s.LoadStream(new MemoryStream(dumps[i]), null, "part");
+			double time = (Stopwatch.GetTimestamp() - start) * 1e6 / Stopwatch.Frequency;
+			all += time;
+			longest = Math.Max(longest, time);
+			GC.KeepAlive(chunk);
+		}
+
+		Console.WriteLine("{0} parts, longest and all, {1}\t{2:F0}\t{3:F0}", texts.Length, variant, longest, all);
+	}
+
+	// Another thread loads while this one only looks at the clock: how long it stood still at most, and how long the load took.
+	static void LoadOnAThread(string variant)
+	{
+		var load = Load(variant);
+		Script s = new Script(CoreModules.Preset_SoftSandbox);
+		DynValue chunk = null;
+		bool done = false;
+		var thread = new System.Threading.Thread(() => { chunk = load(s); System.Threading.Volatile.Write(ref done, true); });
+		long start = Stopwatch.GetTimestamp(), last = start, longest = 0;
+		thread.Start();
+		while (!System.Threading.Volatile.Read(ref done))
+		{
+			long now = Stopwatch.GetTimestamp();
+			longest = Math.Max(longest, now - last);
+			last = now;
+		}
+		thread.Join();
+		double all = (Stopwatch.GetTimestamp() - start) * 1e6 / Stopwatch.Frequency;
+		bool works = s.Call(chunk).Type == DataType.Table;
+		Console.WriteLine("on a thread, longest pause of the other and all, {0}{1}\t{2:F0}\t{3:F0}", variant, works ? "" : ", WRONG", longest * 1e6 / Stopwatch.Frequency, all);
 	}
 
 	static int Main(string[] args)
@@ -140,7 +207,14 @@ static partial class GameStart
 			DynValue f = s.LoadString(File.ReadAllText(s_Dir + "/game.lua"), null, "game.lua");
 			using (var file = File.Create(s_Dir + "/game.luac")) s.Dump(f, file);
 			using (var file = File.Create(s_Dir + "/game-stripped.luac")) s.Dump(f, file, false);
+			string[] parts = Parts(File.ReadAllText(s_Dir + "/game.lua"));
+			for (int i = 0; i < parts.Length; i++)
+				using (var file = File.Create(s_Dir + "/part" + i + ".luac")) s.Dump(s.LoadString(parts[i], null, "part" + i), file);
 		}
+		else if (step == "parts")
+			LoadParts(variant);
+		else if (step == "thread")
+			LoadOnAThread(variant);
 #if NET8_0_OR_GREATER
 		else if (step == "census")
 			Census(variant);

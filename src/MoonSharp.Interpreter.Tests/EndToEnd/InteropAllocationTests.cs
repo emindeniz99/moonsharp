@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using MoonSharp.Interpreter.Interop;
 using NUnit.Framework;
 
@@ -50,6 +51,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string this[int i] { get { return "x"; } set { } }
 		}
 
+		public class Grid
+		{
+			public string this[int x, int y] { get { return "x"; } }
+		}
+
 		// use, bytes in Reflection mode, bytes in the default mode on .NET
 		static readonly object[][] s_Rows =
 		{
@@ -63,9 +69,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			new object[] { "x = o.FieldString", 0, 0 },
 			new object[] { "x = o.FieldClass", 56, 56 },
 			new object[] { "x = o.StaticInt", 24, 24 },
-			new object[] { "x = o[1]", 376, 376 },
+			new object[] { "x = o[1]", 24, 24 },
+			new object[] { "x = g[1, 2]", 128, 128 },
+			new object[] { "x = l[1]", 48, 48 },
+			new object[] { "x = a[1]", 56, 56 },
 			new object[] { "x = o.Nothing", 0, 0 },
 			new object[] { "o.PropInt = i", 24, 24 },
+			new object[] { "o[1] = 'a'", 64, 64 },
 			new object[] { "o.PropString = 'a'", 40, 40 },
 			new object[] { "o.PropClass = c", 40, 40 },
 			new object[] { "o.PropStruct = p", 40, 40 },
@@ -91,23 +101,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			AllocationBudgetTests.SkipUnlessMeasurable();
 
-			using (new RegistrySnapshot(typeof(Host), typeof(Item), typeof(Point), typeof(Color)))
+			using (new RegistrySnapshot(typeof(Host), typeof(Item), typeof(Point), typeof(Color), typeof(Grid), typeof(List<int>), typeof(int[])))
 			{
 				UserData.RegisterType<Host>(mode);
 				UserData.RegisterType<Item>(mode);
 				UserData.RegisterType<Point>(mode);
 				UserData.RegisterType<Color>(mode);
+				UserData.RegisterType<Grid>(mode);
+				UserData.RegisterType<List<int>>(mode);
+				UserData.RegisterType<int[]>(mode);
 
 				Script script = new Script();
 				script.Globals["o"] = new Host();
 				script.Globals["c"] = new Item();
 				script.Globals["p"] = new Point();
 				script.Globals["t"] = new Table(script);
+				script.Globals["g"] = new Grid();
+				script.Globals["l"] = new List<int> { 1, 2, 3 };
+				script.Globals["a"] = new int[] { 1, 2, 3 };
 
 				foreach (object[] row in s_Rows)
 				{
 					Action<long> loop = AllocationBudgetTests.LuaLoop(script,
-						"local o, c, p, t = o, c, p, t\nreturn function(n) local x for i = 1000, n + 999 do " + row[0] + " end return x end");
+						"local o, c, p, t, g, l, a = o, c, p, t, g, l, a\nreturn function(n) local x for i = 1000, n + 999 do " + row[0] + " end return x end");
 					AllocationBudgetTests.AssertBudget(mode + " " + row[0], loop, 1000, (int)row[column]);
 				}
 			}

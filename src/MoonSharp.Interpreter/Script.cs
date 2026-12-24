@@ -622,6 +622,26 @@ namespace MoonSharp.Interpreter
 			get { return m_MainProcessor; }
 		}
 
+		private ScriptExecutionContext m_MemberContext;
+
+		/// <summary>
+		/// The context of the userdata members that the VM reads or indexes without a call. It has no callback and
+		/// no location, so nothing in it changes, and one serves every member. A member leaves its result in it
+		/// (<see cref="ScriptExecutionContext.Return(double)"/>), and code that may keep a context gets a copy.
+		/// </summary>
+		internal ScriptExecutionContext MemberContext
+		{
+			get
+			{
+				return m_MemberContext ?? (m_MemberContext = new ScriptExecutionContext(m_MainProcessor, null, null, true) { LentByProcessor = true });
+			}
+		}
+
+		/// <summary>
+		/// The arguments of the last finished indexer call, for the next one; null while one runs.
+		/// </summary>
+		internal CallbackArguments.StackArguments FreeIndexerArguments;
+
 		/// <summary>
 		/// Calls the specified function.
 		/// </summary>

@@ -24,6 +24,7 @@ namespace MoonSharp.Interpreter.Interop
 			indexerParams)
 		{
 			m_IsSetter = isSetter;
+			ExecuteKeepsNoContext = true;
 		}
 
 		/// <summary>
@@ -37,6 +38,7 @@ namespace MoonSharp.Interpreter.Interop
 			isSetter ? (Func<object, ScriptExecutionContext, CallbackArguments, object>)ArrayIndexerSet : (Func<object, ScriptExecutionContext, CallbackArguments, object>)ArrayIndexerGet)
 		{
 			m_IsSetter = isSetter;
+			ExecuteKeepsNoContext = true;
 		}
 
 		/// <summary>
@@ -76,7 +78,8 @@ namespace MoonSharp.Interpreter.Interop
 
 			for (int i = 0; i < count; i++)
 			{
-				indices[i] = args.AsInt(i, "userdata_array_indexer");
+				// Without a DynValue for the usual index.
+				indices[i] = args.TypeAt(i) == DataType.Number ? (int)args.NumberAt(i) : args.AsInt(i, "userdata_array_indexer");
 
 				if (indices[i] < array.GetLowerBound(i) || indices[i] > array.GetUpperBound(i))
 					throw new ScriptRuntimeException("array index out of range ({0})", indices[i]);

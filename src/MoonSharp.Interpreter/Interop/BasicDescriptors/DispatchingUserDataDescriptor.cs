@@ -28,9 +28,10 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		internal int MembersVersion { get { return m_MembersVersion; } }
 
 		// Whether a subclass overrides neither the get (PLAIN_INDEX) nor the set (PLAIN_SET_INDEX) side of
-		// the name lookup, so the lookups below may be memoized without bypassing an override. Found on
-		// first use: descriptors are also built only to be discarded by a repeated registration.
-		private const int PLAIN_KNOWN = 1, PLAIN_INDEX = 2, PLAIN_SET_INDEX = 4;
+		// the name lookup, so the lookups below may be memoized without bypassing an override, nor the way
+		// an indexer is called (PLAIN_INDEXER). Found on first use: descriptors are also built only to be
+		// discarded by a repeated registration.
+		private const int PLAIN_KNOWN = 1, PLAIN_INDEX = 2, PLAIN_SET_INDEX = 4, PLAIN_INDEXER = 8;
 		private int m_Plain;
 
 		// Fuzzy lookups: requested name -> member name it resolves to, or null for no match.
@@ -99,6 +100,10 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 				if (IsDeclaredHere("SetIndex", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(DynValue), typeof(bool))
 					&& IsDeclaredHere("TrySetIndex", BindingFlags.NonPublic, typeof(Script), typeof(object), typeof(string), typeof(DynValue)))
 					plain |= PLAIN_SET_INDEX;
+
+				if (IsDeclaredHere("Index", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(bool))
+					&& IsDeclaredHere("ExecuteIndexer", BindingFlags.NonPublic, typeof(IMemberDescriptor), typeof(Script), typeof(object), typeof(DynValue), typeof(DynValue)))
+					plain |= PLAIN_INDEXER;
 
 				m_Plain = plain;
 			}
@@ -408,12 +413,54 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 				}
 			}
 
+			if (!isDirectIndexing && IsPlain(PLAIN_INDEXER))
+			{
+				OverloadedMethodMemberDescriptor indexer = AsMethod(m_Members.GetOrDefault(SPECIALNAME_INDEXER_GET));
+
+				if (indexer != null && TryCallIndexer(indexer, script, ud.Object, index, null, out v))
+				{
+					if (ReferenceEquals(v, ScriptExecutionContext.ResultInContext))
+					{
+						result = script.MemberContext.TakeResult();
+						return true;
+					}
+
+					result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
+					return v != null;
+				}
+			}
+
 			// Not a member under any spelling: the slow path also looks for extension methods.
 			if (v == null)
 				v = Index(script, ud.Object, index, isDirectIndexing);
 
 			result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
 			return v != null;
+		}
+
+		/// <summary>
+		/// Calls an indexer without a callback bound to the object, a context and an argument list for the call.
+		/// The result may be in <see cref="Script.MemberContext"/>. False, with nothing called, when the
+		/// arguments need the general way.
+		/// </summary>
+		private static bool TryCallIndexer(OverloadedMethodMemberDescriptor indexer, Script script, object obj, DynValue index, DynValue value, out DynValue result)
+		{
+			// An indexer that runs a script may get here again: that call finds null and makes its own.
+			CallbackArguments.StackArguments args = script.FreeIndexerArguments ?? new CallbackArguments.StackArguments();
+			script.FreeIndexerArguments = null;
+
+			bool called = args.SetIndexer(index, value);
+			result = called ? indexer.PerformOverloadedCall(script, obj, script.MemberContext, args) : null;
+
+			args.Clear();
+			script.FreeIndexerArguments = args;
+			return called;
+		}
+
+		// Not a subclass, which may have a GetValue of its own.
+		private static OverloadedMethodMemberDescriptor AsMethod(IMemberDescriptor desc)
+		{
+			return desc != null && desc.GetType() == typeof(OverloadedMethodMemberDescriptor) ? (OverloadedMethodMemberDescriptor)desc : null;
 		}
 
 		private IMemberDescriptor FindMemberFuzzy(string name)
@@ -434,12 +481,8 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		/// </summary>
 		internal CallbackFunction FindMethodForCall(string name)
 		{
-			IMemberDescriptor desc = IsPlain(PLAIN_INDEX) ? FindMemberFuzzy(name) : null;
-
-			if (desc == null || desc.GetType() != typeof(OverloadedMethodMemberDescriptor))
-				return null;
-
-			return ((OverloadedMethodMemberDescriptor)desc).MethodCallback;
+			OverloadedMethodMemberDescriptor method = IsPlain(PLAIN_INDEX) ? AsMethod(FindMemberFuzzy(name)) : null;
+			return method != null ? method.MethodCallback : null;
 		}
 
 		/// <summary>
@@ -654,6 +697,12 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		/// <exception cref="System.NotImplementedException"></exception>
 		protected virtual DynValue ExecuteIndexer(IMemberDescriptor mdesc, Script script, object obj, DynValue index, DynValue value)
 		{
+			OverloadedMethodMemberDescriptor indexer = AsMethod(mdesc);
+			DynValue result;
+
+			if (indexer != null && TryCallIndexer(indexer, script, obj, index, value, out result))
+				return script.MemberContext.Resolve(result);
+
 			IList<DynValue> values;
 
 			if (index.Type == DataType.Tuple)

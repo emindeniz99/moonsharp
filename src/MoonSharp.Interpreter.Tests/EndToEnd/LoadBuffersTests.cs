@@ -230,5 +230,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put((function() for i = 1, 3 do if i == 2 then return i end end end)())
 				return table.concat(out, ' ')", expected, expected);
 		}
+
+		[EveryLuaVersion]
+		[Test]
+		public void Load_NamesAndSingleCharactersOfTheLexer()
+		{
+			Check(@"
+				local out = {}
+				local function put(...) for i = 1, select('#', ...) do out[#out + 1] = tostring((select(i, ...))) end end
+				-- names of every length up to 17, the same ones again, and names that differ in one character
+				local a, ab, abc, abcd, abcde, abcdef, abcdefg, abcdefgh = 1, 2, 3, 4, 5, 6, 7, 8
+				local abcdefghi, abcdefghij, abcdefghijk, abcdefghijkl, abcdefghijklm = 9, 10, 11, 12, 13
+				local abcdefghijklmn, abcdefghijklmno, abcdefghijklmnop, abcdefghijklmnopq = 14, 15, 16, 17
+				local ba, abd, abce, bbcde, abcdeg, _a, a_, a1, A, aB, Ab = 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30
+				put(a+ab+abc+abcd+abcde+abcdef+abcdefg+abcdefgh+abcdefghi+abcdefghij+abcdefghijk+abcdefghijkl+abcdefghijklm)
+				put(abcdefghijklmn+abcdefghijklmno+abcdefghijklmnop+abcdefghijklmnopq, ba+abd+abce+bbcde+abcdeg+_a+a_+a1+A+aB+Ab)
+				-- a reserved word inside a name, and names next to operators without a space
+				local ends, iff, nilx, do_, notx, andor = 1, 2, 3, 4, 5, 6
+				put(ends+iff+nilx+do_+notx+andor, a<ab, a>ab, a<=ab, a>=ab, a==ab, a~=ab, ab-a, ab*abc, abc/ab, abc%ab, ab^abc, -a, #""xyz"", not a)
+				local t={a,ab;abc,[abcd]=abcde,x=abcdef}
+				put(#t,t[4],t.x,t[""x""],(t).x,t[1]..t[2],a..ab..abc)
+				local function v(...)return select('#',...),...end
+				put(v(),v(a),(v(a,ab)))
+				put(#[[long]],#[==[lo]]ng]==],""a\tb""==""a	b"",'q""'..'""q',0x10,1e2,.5,3 .. 4,3.5 ..'')
+				-- comments of both kinds between tokens
+				put(a--[[ in a line ]]+--[==[ over
+				two lines ]==]ab-- to the end
+				+abc)
+				put(load(""return 1"")(),load(""return (1)"")(),load(""x=1 return x"")(),load(""return#'ab'"")(),load(""return 1--"")(),load(""return 2;"")(),load(""  "")==nil,load("""")==nil)
+				put(load(""return 1\r\n+2\r+3\n\r+4"")(),load(""local a\rlocal b\r\na,b=1,2\nreturn a+b"")(),(select(2,load(""x=\n\n="")))~=nil)
+				return table.concat(out, ' ')",
+				"91 62 275 21 true false true false false true 1 6 1.5 1 8 -1 3 false 4 5 6 6 6 12 123 0 1 2 4 6 true q\"\"q 16 100 0.5 34 3.5 6 1 1 1 2 1 2 false false 10 3 true",
+				"91 62 275 21 true false true false false true 1 6 1.5 1 8.0 -1 3 false 4 5 6 6 6 12 123 0 1 2 4 6 true q\"\"q 16 100.0 0.5 34 3.5 6 1 1 1 2 1 2 false false 10 3 true");
+		}
 	}
 }

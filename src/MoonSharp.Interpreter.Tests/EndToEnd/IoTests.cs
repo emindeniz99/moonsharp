@@ -508,6 +508,78 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("true new nil true; nil  No such file or directory 2; nil  No such file or directory 2; true", r.String);
 		}
 
+		// A disk that takes ten bytes.
+		private class FullDisk : MemoryStream
+		{
+			public bool Closed;
+
+			public override void Write(byte[] buffer, int offset, int count)
+			{
+				if (Length + count > 10)
+					throw new IOException("disk full");
+
+				base.Write(buffer, offset, count);
+			}
+
+			public override int Read(byte[] buffer, int offset, int count)
+			{
+				throw new IOException("bad sector");
+			}
+
+			protected override void Dispose(bool disposing)
+			{
+				Closed = true;
+				base.Dispose(disposing);
+			}
+		}
+
+		private class FullDiskPlatform : StandardPlatformAccessor
+		{
+			public readonly List<FullDisk> Files = new List<FullDisk>();
+
+			public override Stream IO_OpenFile(Script script, string filename, Encoding encoding, string mode)
+			{
+				Files.Add(new FullDisk());
+				return Files[Files.Count - 1];
+			}
+
+			public override string IO_OS_GetTempFilename()
+			{
+				throw new IOException("no more names");
+			}
+		}
+
+		// The text of a write waits in a buffer, so flush, seek and close are what fails on a full disk. Their
+		// exceptions, and those of a read, went through pcall and ended the host.
+		[Test]
+		public void AFullDisk_IsNilAndAMessage()
+		{
+			var platform = new FullDiskPlatform();
+
+			WithPlatform(platform, () =>
+			{
+				DynValue r = new Script(CoreModules.Preset_Complete).DoString(@"
+					local out = {}
+					local function show(ok, message, number) out[#out + 1] = tostring(ok) .. ' ' .. tostring(message) .. ' ' .. tostring(number) end
+					local function full() local f = io.open('x', 'w') f:write('more than ten') return f end
+					show(full():flush())
+					show(full():seek('set'))
+					show(full():setvbuf('no'))
+					local f = full() show(f:close()) out[#out + 1] = io.type(f)
+					io.output(full()) show(io.flush())
+					show(io.open('x', 'w'):write(('x'):rep(100000)))
+					show(io.open('x'):read(1)) show(io.open('x'):read('*a')) show(io.open('x'):read())
+					show(pcall(function() for l in io.lines('x') do end end))
+					show(io.tmpfile())
+					return table.concat(out, '|')");
+
+				Assert.AreEqual("nil disk full 5|nil disk full 5|nil disk full 5|nil disk full 5|closed file|nil disk full 5|nil disk full 5|"
+					+ "nil bad sector 5|nil bad sector 5|nil bad sector 5|false chunk_1:(12,27-52): bad sector nil|nil no more names 5", r.String);
+			});
+
+			Assert.IsTrue(platform.Files[3].Closed, "a file whose last text does not fit is closed all the same");
+		}
+
 		private class ShellPlatform : StandardPlatformAccessor
 		{
 			public readonly List<int> Exits = new List<int>();

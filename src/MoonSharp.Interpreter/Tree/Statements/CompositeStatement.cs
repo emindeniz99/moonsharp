@@ -14,7 +14,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		{
 			// Every nested block passes here.
 			lcontext.EnterSyntaxLevel();
-			int first = lcontext.WaitingCount;
+			int first = lcontext.Statements.Count;
 
 			while (true)
 			{
@@ -24,7 +24,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				bool forceLast;
 				
 				Statement s = Statement.CreateStatement(lcontext, out forceLast);
-				lcontext.Wait(s);
+				lcontext.Statements.Add(s);
 
 				if (forceLast)
 				{
@@ -34,7 +34,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 						if (lcontext.Lexer.Current.Type == TokenType.SemiColon)
 							lcontext.Lexer.Next();
 
-						m_Statements = lcontext.Take<Statement>(first);
+						m_Statements = lcontext.Statements.Take(first);
 						lcontext.LeaveSyntaxLevel();
 						return;
 					}
@@ -43,7 +43,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				}
 			}
 
-			m_Statements = lcontext.Take<Statement>(first);
+			m_Statements = lcontext.Statements.Take(first);
 
 			// eat away all superfluos ';'s
 			while (lcontext.Lexer.Current.Type == TokenType.SemiColon)

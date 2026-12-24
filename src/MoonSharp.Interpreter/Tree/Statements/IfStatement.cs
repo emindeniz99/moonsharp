@@ -17,21 +17,21 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			public int EndJump; // the jump over the blocks after it, while the statement compiles
 		}
 
-		IfBlock[] m_Ifs;
+		IfBlock[] m_Ifs = new IfBlock[1];
+		int m_IfCount;
 		IfBlock m_Else = null;
 		SourceRef m_End;
 
 		public IfStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{
-			int first = lcontext.WaitingCount;
-
 			while (lcontext.Lexer.Current.Type != TokenType.Else && lcontext.Lexer.Current.Type != TokenType.End)
 			{
-				lcontext.Wait(CreateIfBlock(lcontext));
-			}
+				if (m_IfCount == m_Ifs.Length)
+					System.Array.Resize(ref m_Ifs, m_IfCount * 2);
 
-			m_Ifs = lcontext.Take<IfBlock>(first);
+				m_Ifs[m_IfCount++] = CreateIfBlock(lcontext);
+			}
 
 			if (lcontext.Lexer.Current.Type == TokenType.Else)
 			{
@@ -79,8 +79,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		{
 			int lastIfJmp = -1;
 
-			foreach (var ifblock in m_Ifs)
+			for (int i = 0; i < m_IfCount; i++)
 			{
+				IfBlock ifblock = m_Ifs[i];
+
 				using (bc.EnterSource(ifblock.Source))
 				{
 					if (lastIfJmp >= 0)
@@ -113,8 +115,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 					bc.Emit_Leave(m_Else.StackFrame);
 			}
 
-			foreach (var ifblock in m_Ifs)
-				bc.SetNumVal(ifblock.EndJump, bc.GetJumpPointForNextInstruction());
+			for (int i = 0; i < m_IfCount; i++)
+				bc.SetNumVal(m_Ifs[i].EndJump, bc.GetJumpPointForNextInstruction());
 		}
 
 

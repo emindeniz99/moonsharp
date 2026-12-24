@@ -34,7 +34,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			: base(lcontext)
 		{
 			// Each name waits with its attribute for the values, which are parsed before the names are defined.
-			int firstName = lcontext.WaitingCount, count = 0;
+			int firstName = lcontext.Names.Count, count = 0;
 			int toClose = -1;
 
 			Token first = startToken;
@@ -43,10 +43,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			while (true)
 			{
 				Token name = CheckTokenType(lcontext, TokenType.Name);
-				lcontext.Wait(name.Text);
+				lcontext.Names.Add(name.Text);
 				TypeAnnotation.SkipAnnotation(lcontext);
 				string attribute = Attribute(lcontext) ?? forAll;
-				lcontext.Wait(attribute);
+				lcontext.Names.Add(attribute);
 
 				if (attribute == "close")
 				{
@@ -80,8 +80,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			for (int i = 0; i < count; i++)
 			{
-				var localVar = lcontext.Scope.TryDefineLocal((string)lcontext.Waiting(firstName + 2 * i));
-				if (lcontext.Waiting(firstName + 2 * i + 1) != null)
+				var localVar = lcontext.Scope.TryDefineLocal(lcontext.Names[firstName + 2 * i]);
+				if (lcontext.Names[firstName + 2 * i + 1] != null)
 					lcontext.Scope.MarkConst(localVar);
 				var symbol = new SymbolRefExpression(lcontext, localVar);
 				m_LValues[i] = symbol;
@@ -93,7 +93,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				}
 			}
 
-			lcontext.Release(firstName);
+			lcontext.Names.Release(firstName);
 			Token last = lcontext.Lexer.Current;
 			m_Ref = first.GetSourceRefUpTo(last);
 			lcontext.Source.Refs.Add(m_Ref);
@@ -104,12 +104,13 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		public AssignmentStatement(ScriptLoadingContext lcontext, Expression firstExpression, Token first)
 			: base(lcontext)
 		{
-			int firstTarget = lcontext.WaitingCount;
-			lcontext.Wait(CheckVar(lcontext, firstExpression));
+			// One target is the rule: its array needs no list.
+			m_LValues = lcontext.Lexer.Current.Type == TokenType.Comma
+				? Targets(lcontext, firstExpression)
+				: new IVariable[] { CheckVar(lcontext, firstExpression) };
 
 			if (lcontext.Lexer.Current.Type == TokenType.Op_CompoundAssignment)
 			{
-				m_LValues = lcontext.Take<IVariable>(firstTarget);
 				m_CompoundOperator = lcontext.Lexer.Current;
 				lcontext.Lexer.Next();
 				m_RValues = new Expression[] { Expression.Expr(lcontext) };
@@ -118,14 +119,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				return;
 			}
 
-			while (lcontext.Lexer.Current.Type == TokenType.Comma)
-			{
-				lcontext.Lexer.Next();
-				Expression e = Expression.PrimaryExp(lcontext);
-				lcontext.Wait(CheckVar(lcontext, e));
-			}
-
-			m_LValues = lcontext.Take<IVariable>(firstTarget);
 			CheckTokenType(lcontext, TokenType.Op_Assignment);
 
 			m_RValues = Expression.ExprList(lcontext);
@@ -171,6 +164,30 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				case "^=": return Execution.VM.OpCode.Power;
 				default: return Execution.VM.OpCode.Concat;
 			}
+		}
+
+		// The targets of "a, b.c, d[1] = ...", of which the first is parsed.
+		private IVariable[] Targets(ScriptLoadingContext lcontext, Expression firstExpression)
+		{
+			int first = lcontext.Expressions.Count;
+			CheckVar(lcontext, firstExpression);
+			lcontext.Expressions.Add(firstExpression);
+
+			while (lcontext.Lexer.Current.Type == TokenType.Comma)
+			{
+				lcontext.Lexer.Next();
+				Expression e = Expression.PrimaryExp(lcontext);
+				CheckVar(lcontext, e);
+				lcontext.Expressions.Add(e);
+			}
+
+			IVariable[] targets = new IVariable[lcontext.Expressions.Count - first];
+
+			for (int i = 0; i < targets.Length; i++)
+				targets[i] = (IVariable)lcontext.Expressions[first + i];
+
+			lcontext.Expressions.Release(first);
+			return targets;
 		}
 
 		private IVariable CheckVar(ScriptLoadingContext lcontext, Expression firstExpression)

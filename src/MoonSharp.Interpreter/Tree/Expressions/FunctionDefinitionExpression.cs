@@ -55,7 +55,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			Token openRound = CheckTokenType(lcontext, isLambda ? TokenType.Lambda : TokenType.Brk_Open_Round);
 
 			// The names of the parameters wait until the function has its scope.
-			int firstParam = lcontext.WaitingCount;
+			int firstParam = lcontext.Names.Count;
 			BuildParamList(lcontext, pushSelfParam, openRound, isLambda);
 
 			if (!isLambda)
@@ -145,7 +145,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			// method decls with ':' must push an implicit 'self' param
 			if (pushSelfParam)
-				lcontext.Wait("self");
+				lcontext.Names.Add("self");
 
 			while (lcontext.Lexer.Current.Type != closeToken)
 			{
@@ -153,12 +153,12 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 				if (t.Type == TokenType.Name)
 				{
-					lcontext.Wait(t.Text);
+					lcontext.Names.Add(t.Text);
 				}
 				else if (t.Type == TokenType.VarArgs)
 				{
 					m_HasVarArgs = true;
-					lcontext.Wait(WellKnownSymbols.VARARGS);
+					lcontext.Names.Add(WellKnownSymbols.VARARGS);
 
 					// Lua 5.5: '...name' also gives the extra arguments as a table.
 					if (lcontext.Script.Lua55 && lcontext.Lexer.PeekNext().Type == TokenType.Name)
@@ -201,7 +201,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		private SymbolRef[] DefineArguments(int firstParam, ScriptLoadingContext lcontext)
 		{
-			string[] paramnames = lcontext.Take<string>(firstParam);
+			string[] paramnames = lcontext.Names.Take(firstParam);
 			SymbolRef[] ret = new SymbolRef[paramnames.Length];
 			HashSet<string> names = paramnames.Length > ComparedOneByOne ? new HashSet<string>() : null;
 

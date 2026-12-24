@@ -32,7 +32,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			// here lexer is at the '{', go on
 			CheckTokenType(lcontext, TokenType.Brk_Open_Curly, TokenType.Brk_Open_Curly_Shared);
-			int first = lcontext.WaitingCount;
+			int first = lcontext.Expressions.Count;
 
 			while (lcontext.Lexer.Current.Type != TokenType.Brk_Close_Curly)
 			{
@@ -70,7 +70,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				}
 			}
 
-			m_PositionalValues = lcontext.Take<Expression>(first);
+			m_PositionalValues = lcontext.Expressions.Take(first);
 			CheckTokenType(lcontext, TokenType.Brk_Close_Curly);
 		}
 
@@ -118,7 +118,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		private void ArrayField(ScriptLoadingContext lcontext, int callsBefore)
 		{
 			Expression e = Expr(lcontext);
-			lcontext.Wait(e);
+			lcontext.Expressions.Add(e);
 			m_PositionalCount++;
 
 			m_PositionalCall |= lcontext.CallCount != callsBefore;

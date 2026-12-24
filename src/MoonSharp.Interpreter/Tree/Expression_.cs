@@ -90,27 +90,27 @@ namespace MoonSharp.Interpreter.Tree
 
 		internal static Expression[] ExprListAfterFirstExpr(ScriptLoadingContext lcontext, Expression expr1)
 		{
-			int first = lcontext.WaitingCount;
+			int first = lcontext.Expressions.Count;
 
-			lcontext.Wait(expr1);
+			lcontext.Expressions.Add(expr1);
 
 			while ((lcontext.Lexer.Current.Type == TokenType.Comma))
 			{
 				lcontext.Lexer.Next();
-				lcontext.Wait(Expr(lcontext));
+				lcontext.Expressions.Add(Expr(lcontext));
 			}
 
-			return lcontext.Take<Expression>(first);
+			return lcontext.Expressions.Take(first);
 		}
 
 
 		internal static Expression[] ExprList(ScriptLoadingContext lcontext)
 		{
-			int first = lcontext.WaitingCount;
+			int first = lcontext.Expressions.Count;
 
 			while (true)
 			{
-				lcontext.Wait(Expr(lcontext));
+				lcontext.Expressions.Add(Expr(lcontext));
 
 				if (lcontext.Lexer.Current.Type != TokenType.Comma)
 					break;
@@ -118,7 +118,7 @@ namespace MoonSharp.Interpreter.Tree
 				lcontext.Lexer.Next();
 			}
 
-			return lcontext.Take<Expression>(first);
+			return lcontext.Expressions.Take(first);
 		}
 
 		internal static Expression Expr(ScriptLoadingContext lcontext)

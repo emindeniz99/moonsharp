@@ -28,6 +28,19 @@ namespace MoonSharp.Hosting.Cli
 
 		public static int Main(string[] args)
 		{
+			try
+			{
+				return Execute(args);
+			}
+			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+			{
+				Console.Error.WriteLine(ex.Message); // a file that is not there, for example
+				return 2;
+			}
+		}
+
+		static int Execute(string[] args)
+		{
 			if (args.Length == 0)
 			{
 				Console.Error.WriteLine(Usage);

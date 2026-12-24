@@ -292,6 +292,11 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `rawset`, comparisons in `table.sort`, C# functions called by C# functions, and others.
 - A wrong argument of `require` is reported at the call of `require`, not inside it.
 - The VS Code debugger stops where a C# function throws an exception that is not a script error.
+- Hosts: the worker speaks UTF-8 under every locale and takes arguments of 128 levels; `bigint`
+  arguments arrive as numbers; calls to a lost browser worker are rejected; the Java pool survives
+  a dead worker during `load`, an interrupt and `close()` during a call, and reads strings of more
+  than 20 million characters. Invalid JSON numbers and escapes are refused, and so is a result with
+  the keys `1` and `"1"` in one table.
 
 ### Removed
 

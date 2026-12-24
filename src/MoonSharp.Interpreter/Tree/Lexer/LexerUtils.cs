@@ -118,7 +118,6 @@ namespace MoonSharp.Interpreter.Tree
 			int unicode_state = 0;
 			string hexprefix = "";
 			string val = "";
-			bool zmode = false;
 
 			foreach (char c in str)
 			{
@@ -127,7 +126,7 @@ namespace MoonSharp.Interpreter.Tree
 				{
 					if (val.Length == 0 && !hex && unicode_state == 0)
 					{
-						if (c == 'a') { sb.Append('\a'); escape = false; zmode = false; }
+						if (c == 'a') { sb.Append('\a'); escape = false; }
 						else if (c == '\r') { }  // this makes \\r\n -> \\n
 						else if (c == '\n') { sb.Append('\n'); escape = false; }
 						else if (c == 'b') { sb.Append('\b'); escape = false; }
@@ -136,15 +135,15 @@ namespace MoonSharp.Interpreter.Tree
 						else if (c == 'r') { sb.Append('\r'); escape = false; }
 						else if (c == 't') { sb.Append('\t'); escape = false; }
 						else if (c == 'v') { sb.Append('\v'); escape = false; }
-						else if (c == '\\') { sb.Append('\\'); escape = false; zmode = false; }
-						else if (c == '"') { sb.Append('\"'); escape = false; zmode = false; }
-						else if (c == '\'') { sb.Append('\''); escape = false; zmode = false; }
-						else if (c == '[') { sb.Append('['); escape = false; zmode = false; }
-						else if (c == ']') { sb.Append(']'); escape = false; zmode = false; }
-						else if (c == '/') { sb.Append('/'); escape = false; zmode = false; }
+						else if (c == '\\') { sb.Append('\\'); escape = false; }
+						else if (c == '"') { sb.Append('\"'); escape = false; }
+						else if (c == '\'') { sb.Append('\''); escape = false; }
+						else if (c == '[') { sb.Append('['); escape = false; }
+						else if (c == ']') { sb.Append(']'); escape = false; }
+						else if (c == '/') { sb.Append('/'); escape = false; }
 						else if (c == 'x') { hex = true; }
 						else if (c == 'u') { unicode_state = 1; }
-						else if (c == 'z') { zmode = true; escape = false; }
+						else if (c == 'z') { escape = false; } // the lexer has skipped the whitespace that follows
 						else if (CharIsDigit(c)) { val = val + c; }
 						else throw new SyntaxErrorException(token, "invalid escape sequence near '\\{0}'", c);
 					}
@@ -194,7 +193,6 @@ namespace MoonSharp.Interpreter.Tree
 								{
 									int i = int.Parse(val, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
 									sb.Append(ConvertUtf32ToChar(i));
-									zmode = false;
 									escape = false;
 								}
 							}
@@ -219,7 +217,6 @@ namespace MoonSharp.Interpreter.Tree
 
 								sb.Append(ConvertUtf32ToChar(i));
 
-								zmode = false;
 								escape = false;
 
 								if (!CharIsDigit(c))
@@ -238,11 +235,7 @@ namespace MoonSharp.Interpreter.Tree
 					}
 					else
 					{
-						if (!zmode || !char.IsWhiteSpace(c))
-						{
-							sb.Append(c);
-							zmode = false;
-						}
+						sb.Append(c);
 					}
 				}
 			}

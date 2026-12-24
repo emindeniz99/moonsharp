@@ -312,6 +312,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   a dead worker during `load`, an interrupt and `close()` during a call, and reads strings of more
   than 20 million characters. Invalid JSON numbers and escapes are refused, and so is a result with
   the keys `1` and `"1"` in one table.
+- `\z` in a string skips the whitespace right after it only, not the blanks after a
+  later escape such as `\n`.
 
 ### Removed
 

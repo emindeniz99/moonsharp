@@ -34,14 +34,65 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public static readonly LuaValue False = new LuaValue() { Type = DataType.Boolean, Number = 0 };
 
 		/// <summary>
+		/// Object = value, for every slot that a script writes to often. Unity's incremental garbage collector, which is
+		/// on by default, has to hear of each reference that is stored: il2cpp puts a call after the store that marks the
+		/// page with an atomic instruction (a write barrier). It does so for null too, and for each copy of a LuaValue,
+		/// also of a number. That took 40% of the time of a script. So look first: most stores put null where
+		/// null is, and a store of what is there already needs no mark. Other runtimes make cheaper barriers.
+		/// Copy a LuaValue into a slot with Set, not with an assignment; into a local variable an assignment is free.
+		/// <c>VmLoops/barriers.sh</c> counts what is left.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void StoreObject(object value)
+		{
+#if ENABLE_IL2CPP
+			if (!ReferenceEquals(Object, value))
+#endif
+				Object = value;
+		}
+
+		/// <summary>
+		/// This slot = value, as <see cref="StoreObject"/> says.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void Set(ref LuaValue value)
+		{
+#if ENABLE_IL2CPP
+			StoreObject(value.Object);
+			Number = value.Number;
+			Type = value.Type;
+#else
+			this = value;
+#endif
+		}
+
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void Set(LuaValue value)
+		{
+			Set(ref value);
+		}
+
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void SetNil()
+		{
+#if ENABLE_IL2CPP
+			StoreObject(null);
+			Number = 0;
+			Type = DataType.Nil;
+#else
+			this = Nil;
+#endif
+		}
+
+		/// <summary>
 		/// Makes this slot the value of a local whose variable is not declared yet or went out of scope: a nil
 		/// whose number is 1. Only the debugger and symbol lookup tell it from nil, to skip locals that are
-		/// not in scope. Every call and every block writes it, and a null object needs no GC write barrier.
+		/// not in scope. Every call and every block writes it.
 		/// </summary>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public void SetUndeclared()
 		{
-			Object = null;
+			StoreObject(null);
 			Number = 1;
 			Type = DataType.Nil;
 		}
@@ -54,8 +105,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public static LuaValue FromNumber(double number)
 		{
-			LuaValue v;
-			v.Object = null;
+			// Not v.Object = null: il2cpp marks that store too.
+			LuaValue v = default(LuaValue);
 			v.Number = number;
 			v.Type = DataType.Number;
 			return v;
@@ -63,12 +114,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// Makes this slot a number. Storing field by field writes the slot once, without the copies that
-		/// assigning FromNumber costs on Mono, and storing null needs no GC write barrier.
+		/// assigning FromNumber costs on Mono.
 		/// </summary>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public void SetNumber(double number)
 		{
-			Object = null;
+			StoreObject(null);
 			Number = number;
 			Type = DataType.Number;
 		}
@@ -79,7 +130,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public void SetBoolean(bool value)
 		{
-			Object = null;
+			StoreObject(null);
 			Number = value ? 1 : 0;
 			Type = DataType.Boolean;
 		}

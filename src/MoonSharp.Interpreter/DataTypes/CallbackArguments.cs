@@ -80,7 +80,7 @@ namespace MoonSharp.Interpreter
 
 			internal void Reuse(ValueStack stack, int first, int slots, bool isMethodCall)
 			{
-				m_Stack = stack;
+				WriteBarrier.Store(ref m_Stack, stack);
 				m_First = first;
 				IsMethodCall = isMethodCall;
 				CountArguments(slots, DataType.Nil, 0);

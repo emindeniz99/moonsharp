@@ -138,7 +138,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			finally
 			{
-				CallResult = pending;
+				CallResult.Set(pending);
 				LeaveProcessor(thread);
 			}
 		}
@@ -177,9 +177,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			frame.ArgCount = argCount;
 			frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
 			frame.ReturnAddress = -1;
-			frame.Function = closure;
-			frame.Upvalues = closure.Upvalues;
-			frame.CallingSourceRef = s_HostCallLocation;
+			frame.SetFunction(closure);
+			WriteBarrier.Store(ref frame.CallingSourceRef, s_HostCallLocation);
 			frame.Flags = flags;
 
 			return closure.EntryPointByteCodeLocation;
@@ -474,7 +473,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				u = next;
 			}
 
-			m_OpenUpvalues = u;
+			WriteBarrier.Store(ref m_OpenUpvalues, u);
 		}
 
 		/// <summary>

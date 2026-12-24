@@ -34,27 +34,44 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// which Lua raises for each metamethod call. Normal calls keep the caller's count.
 		public int CCalls;
 
-		// The running closure and its upvalues (the same array; kept here to save a load per access).
+		// The running closure and its upvalues (the same array; kept here to save a load per access, but on IL2CPP a store
+		// of a reference costs more than many loads).
 		public Closure Function;
+#if ENABLE_IL2CPP
+		public Upvalue[] Upvalues { get { return Function.Upvalues; } }
+#else
 		public Upvalue[] Upvalues;
+#endif
+
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public void SetFunction(Closure function)
+		{
+			WriteBarrier.Store(ref Function, function);
+#if !ENABLE_IL2CPP
+			Upvalues = function.Upvalues;
+#endif
+		}
 
 		/// <summary>
-		/// Resets every field, one by one: assigning default(CallStackItem) goes through a temporary on Mono.
+		/// Resets every field, one by one: assigning default(CallStackItem) goes through a temporary on Mono, and has a
+		/// write barrier for every reference on IL2CPP.
 		/// </summary>
 		public void Clear()
 		{
 			Debug_EntryPoint = 0;
 			Debug_Symbols = 0;
-			CallingSourceRef = null;
-			ClrFunction = null;
-			Handlers = null;
+			WriteBarrier.Store(ref CallingSourceRef, null);
+			WriteBarrier.Store(ref ClrFunction, null);
+			WriteBarrier.Store(ref Handlers, null);
 			BasePointer = 0;
 			ReturnAddress = 0;
 			ArgCount = 0;
 			Flags = CallStackItemFlags.None;
 			CCalls = 0;
-			Function = null;
+			WriteBarrier.Store(ref Function, null);
+#if !ENABLE_IL2CPP
 			Upvalues = null;
+#endif
 		}
 
 		public CallbackFunction Continuation { get { return Handlers != null ? Handlers.Continuation : null; } }

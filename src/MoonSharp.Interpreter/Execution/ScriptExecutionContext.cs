@@ -30,8 +30,12 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal void Reuse(CallbackFunction callBackFunction, SourceRef sourceRef)
 		{
-			m_Callback = callBackFunction;
-			CallingLocation = sourceRef;
+			WriteBarrier.Store(ref m_Callback, callBackFunction);
+
+#if ENABLE_IL2CPP
+			if (!ReferenceEquals(CallingLocation, sourceRef))
+#endif
+				CallingLocation = sourceRef;
 		}
 
 		// The C# functions the processor calls with this context return a result given with Return through
@@ -84,7 +88,7 @@ namespace MoonSharp.Interpreter
 			if (!IsLent)
 				return DynValue.NewNumber(number);
 
-			m_Processor.CallResult = LuaValue.FromNumber(number);
+			m_Processor.CallResult.Set(LuaValue.FromNumber(number));
 			return ResultInContext;
 		}
 
@@ -99,7 +103,7 @@ namespace MoonSharp.Interpreter
 			if (!IsLent)
 				return DynValue.NewString(str);
 
-			m_Processor.CallResult = LuaValue.FromString(str);
+			m_Processor.CallResult.Set(LuaValue.FromString(str));
 			return ResultInContext;
 		}
 
@@ -111,7 +115,7 @@ namespace MoonSharp.Interpreter
 			if (!LentByProcessor || value is DynValue)
 				return Interop.Converters.ClrToScriptConversions.ObjectToDynValue(GetScript(), value);
 
-			m_Processor.CallResult = Interop.Converters.ClrToScriptConversions.ObjectToLuaValue(GetScript(), value);
+			m_Processor.CallResult.Set(Interop.Converters.ClrToScriptConversions.ObjectToLuaValue(GetScript(), value));
 			return ResultInContext;
 		}
 
@@ -184,11 +188,11 @@ namespace MoonSharp.Interpreter
 
 			int first;
 			LuaValue[] results = ReserveResults(count, out first);
-			results[first] = a;
-			results[first + 1] = b;
-			if (count > 2) results[first + 2] = c;
-			if (count > 3) results[first + 3] = d;
-			if (count > 4) results[first + 4] = e;
+			results[first].Set(a);
+			results[first + 1].Set(b);
+			if (count > 2) results[first + 2].Set(c);
+			if (count > 3) results[first + 3].Set(d);
+			if (count > 4) results[first + 4].Set(e);
 			return ResultInContext;
 		}
 
@@ -200,7 +204,7 @@ namespace MoonSharp.Interpreter
 			if (!IsLent)
 				return value.ToDynValue();
 
-			m_Processor.CallResult = value;
+			m_Processor.CallResult.Set(value);
 			return ResultInContext;
 		}
 
@@ -279,7 +283,7 @@ namespace MoonSharp.Interpreter
 		internal LuaValue TakeResult()
 		{
 			LuaValue v = m_Processor.CallResult;
-			m_Processor.CallResult = default(LuaValue);
+			m_Processor.CallResult.SetNil();
 			return v;
 		}
 

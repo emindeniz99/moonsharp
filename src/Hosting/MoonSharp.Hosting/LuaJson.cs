@@ -312,6 +312,7 @@ namespace MoonSharp.Hosting
 		{
 			var sb = new StringBuilder();
 			Write(value, sb);
+			CheckLength(sb);
 			return sb.ToString();
 		}
 
@@ -320,15 +321,25 @@ namespace MoonSharp.Hosting
 			Write(value, sb, new HashSet<Table>(), "$");
 		}
 
-		// Called with the length of the text every 1024 values and before each long string: a small table that holds
-		// itself twice at each of 60 levels is 2^60 values.
-		internal Action<int> CheckLimits;
+		// Called every 1024 values: a small table that holds itself twice at each of 60 levels is 2^60 values.
+		internal Action CheckTime;
 		int m_Written;
+
+		// Characters the text may take: the memory limit of the context.
+		internal int MaxLength = int.MaxValue;
+
+		void CheckLength(StringBuilder sb)
+		{
+			if (sb.Length > MaxLength)
+				throw new ScriptRuntimeException("not enough memory");
+		}
 
 		void Write(DynValue v, StringBuilder sb, HashSet<Table> visiting, string path)
 		{
-			if ((++m_Written & 1023) == 0 && CheckLimits != null)
-				CheckLimits(sb.Length);
+			if ((++m_Written & 1023) == 0 && CheckTime != null)
+				CheckTime();
+
+			CheckLength(sb);
 
 			if (v == null)
 			{
@@ -350,11 +361,7 @@ namespace MoonSharp.Hosting
 					return;
 				case DataType.String:
 					CheckSurrogates(v.String, path);
-
-					if (v.String.Length > 1024 && CheckLimits != null)
-						CheckLimits(sb.Length + v.String.Length);
-
-					WriteString(v.String, sb);
+					WriteString(v.String, sb, MaxLength);
 					return;
 				case DataType.Tuple:
 					// A function returning several values: the first one is the result, as in Lua assignments.
@@ -421,7 +428,7 @@ namespace MoonSharp.Hosting
 					if (!first) sb.Append(',');
 					first = false;
 
-					WriteString(key, sb);
+					WriteString(key, sb, MaxLength);
 					sb.Append(':');
 					Write(pair.Value, sb, visiting, path + "." + key);
 				}
@@ -498,10 +505,27 @@ namespace MoonSharp.Hosting
 
 		public static void WriteString(string s, StringBuilder sb)
 		{
-			sb.Append('"');
+			WriteString(s, sb, int.MaxValue);
+		}
 
+		internal static void WriteString(string s, StringBuilder sb, int maxLength)
+		{
+			sb.Append('"');
+			Escape(s, sb, maxLength);
+			sb.Append('"');
+		}
+
+		/// <summary>
+		/// Appends s as it stands between the quotes of a JSON string, and leaves out the rest when the text gets
+		/// longer than maxLength: an escaped character takes up to six.
+		/// </summary>
+		internal static void Escape(string s, StringBuilder sb, int maxLength)
+		{
 			foreach (char c in s)
 			{
+				if (sb.Length > maxLength)
+					return;
+
 				switch (c)
 				{
 					case '"': sb.Append("\\\""); break;
@@ -519,8 +543,6 @@ namespace MoonSharp.Hosting
 						break;
 				}
 			}
-
-			sb.Append('"');
 		}
 	}
 }

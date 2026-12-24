@@ -282,7 +282,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int baseAddress = m_RootChunk.Count;
 			SourceRef sourceRef = new SourceRef(sourceID, 0, 0, 0, 0, false);
 
-			using (BinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8))
+			using (BinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8, true))
 			{
 				byte flags;
 				string refusal = ReadHeader(br, out flags);
@@ -313,7 +313,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				// An instruction takes a byte or more.
 				if (len > 0 && len < stream.Length - stream.Position)
-					m_RootChunk.Reserve(len + 1);
+					m_RootChunk.Reserve(len + 1 + 8); // and what register code returns to (ByteCode.EmitRegisterReturns): one more made it grow by half
 
 				using (m_RootChunk.EnterSource(sourceRef))
 				{

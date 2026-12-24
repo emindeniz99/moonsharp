@@ -768,7 +768,7 @@ namespace MoonSharp.Interpreter
 				try
 				{
 					bool hasUpvalues;
-					m_MainProcessor.Undump(codeStream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, whole, out hasUpvalues);
+					m_MainProcessor.Undump(stream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, whole, out hasUpvalues);
 					function = hasUpvalues ? MakeClosure(address, globalTable ?? m_GlobalTable) : MakeClosure(address);
 					loaded = true;
 				}

@@ -3132,3 +3132,15 @@ unless a host sets it.
 also in C# code that fills one of the script's tables. The memory that is measured counts as instructions for
 `ScriptOptions.InterruptHandler`, one for each table, string or function. A prime table that the script creates
 (`${ }`) belongs to that `Script`, so another one cannot use it.
+
+## Luau's syntax can be turned on
+
+`ScriptOptions.LuauFeatures` is new ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)): compound
+assignment, `continue`, string interpolation, if expressions, `//`, binary literals, digit separators and type annotations. It is
+`None` unless a host sets it, and then the same code loads, with the same errors and the same bytecode as before.
+
+**After a host sets it:** some texts that were syntax errors are code. Code of Lua 5.2 keeps its meaning. A dump of code with
+`//` or an interpolated string that has an expression is format 0x158, or 0x157 without source locations; versions
+without the feature reject it with "Invalid version". Every other dump stays 0x156 or 0x155.
+
+**Affected:** nobody who does not set the option. The command line has `--luau`.

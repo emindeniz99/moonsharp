@@ -44,3 +44,75 @@ These work here and fail in real Lua 5.2, so leave them out of a script that has
 - `\u{48}` in a string (Lua 5.3 and later have it);
 - the `json` library and functions such as `string.contains`;
 - a comma after the last parameter, as in `function(a, ) end`.
+
+## Luau's syntax as an option
+
+[Luau](https://luau.org) is Roblox's language, made from Lua 5.1. A host can turn on the parts of its syntax that Lua 5.2 does
+not have, all of them or some:
+
+```csharp
+var script = new Script();
+script.Options.LuauFeatures = LuauFeatures.All; // before it loads code; None is the default
+script.Options.LuauFeatures = LuauFeatures.CompoundAssignment | LuauFeatures.ContinueStatement;
+```
+
+```lua
+type Item = { name: string, count: number? }
+
+local function describe(items: { Item }): string
+    local text = ""
+    for _, item in ipairs(items) do
+        if not item.count then continue end
+        text ..= `{item.name}: {if item.count > 1 then item.count // 2 else "one"}, `
+    end
+    return text
+end
+```
+
+The command line takes `moonsharp --luau script.lua`. Code of Lua 5.2 means the same with the option and compiles to the
+same instructions. A script that uses the syntax does not run in real Lua or xLua.
+
+| `LuauFeatures` | Syntax | Rules |
+|---|---|---|
+| `CompoundAssignment` | `+= -= *= /= %= ^= ..=`, and `//=` with `FloorDivision` | A statement with one target and one value. In `t[f()] += 1`, `f` runs once. No metamethods of their own: `__add`, `__index` and `__newindex` run as for `a = a + 1` |
+| `ContinueStatement` | `continue` | The last statement of its block. It must not jump over a local that the condition after `until` reads. `continue` stays a name elsewhere: `continue = 1`, `continue()` |
+| `StringInterpolation` | `` `{name} has {count + 1}` `` | Values as `tostring` gives them, with `__tostring`. `` \` ``, `\{` and `\}` stand for the character; `{{` is an error. As an argument it needs parentheses: `` f(`x`) `` |
+| `IfExpression` | `if a then b elseif c then d else e` | `else` is required. One value, also of a call. The last part takes the rest of the expression: `if a then 1 else 2 + 3` is 1 or 5 |
+| `FloorDivision` | `a // b` | `math.floor(a / b)`: `-7 // 2` is -4, `1 // 0` is `inf`, `0 // 0` is `nan`. Metamethod `__idiv` |
+| `NumberLiterals` | `0b1010`, `1_000_000`, `0xFF_FF` | `_` can stand anywhere after the first digit. In source only: `tonumber("0b1")` is nil |
+| `TypeAnnotations` | see below | Read and ignored: no check, no conversion, nothing at run time |
+
+Types can stand where Luau has them: `local x: number`, parameters, `...: any`, results (`function f(): (number, string)`),
+loop variables, `function f<T, U...>(x: T)`, `type A<T = string> = {T}`, `export type`, and `value :: type`.
+
+| Type | Example |
+|---|---|
+| Names, with a module and arguments | `number`, `shapes.Point`, `Map<string, number>` |
+| Optional, union, intersection | `string?`, `"a" \| "b" \| nil`, `A & B`. `\|` or `?` with `&` needs parentheses |
+| Tables | `{number}`, `{x: number, [string]: any}`, `{read x: number}` |
+| Functions | `(number, name: string, ...any) -> (boolean, string)`, `<T>(T) -> T` |
+| Of an expression | `typeof(x)`; the expression does not run |
+
+Not supported:
+
+| Luau | Here |
+|---|---|
+| Type checking, `--!strict` | Never. The comment is a comment |
+| `type function`, `declare`, `f<<number>>()`, attributes (`@native`), `const` | A syntax error |
+| `'\q'`, an escape that does not exist | A syntax error, as in Lua 5.2. Luau reads a `q` |
+| A binary literal of more than 64 digits | A syntax error. Luau rounds it |
+| `goto` as a name | A keyword of Lua 5.2. `x ::name::` is a label, so `x :: T` before another `::` needs parentheses |
+| `for k, v in t do` over a table, and `__iter` | **No error, another result**: `k` is each value and `v` is nil, an old extension of this interpreter. `__iter` is ignored. Write `pairs(t)` |
+| Luau's library (`table.create`, `string.split`, `buffer`, `vector`, `task`) | Lua 5.2's library |
+
+`|x| x + 1`, which only this interpreter has, works with the option too; its parameters cannot have types.
+
+`a + f()` with a local `a` that `f` changes gives another result in Luau, with or without the option: this interpreter reads
+from left to right and Luau reads locals last. `x += f()` follows Luau.
+
+A dump of a script (`Script.Dump`, `string.dump`) that uses `//` or `{}` in a string has the format 0x158, or 0x157
+without locations, which older versions refuse. The option is not needed to load it. The JSON host
+([hosting.md](hosting.md)) and the browser and Java packages do not have the option yet. lua-language-server, which
+checks LuaCATS annotations, does not read this syntax; for the editor see [debugging.md](debugging.md#scripts-with-luaus-syntax).
+
+6,000 random programs with this syntax print the same here and in `luau`, from source and from a dump.

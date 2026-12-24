@@ -75,4 +75,9 @@ the standard library disappearing from trimmed apps, culture-dependent
   [#334](https://github.com/moonsharp-devs/moonsharp/pull/334) bitwise
   operators: #334 targets `legacy/2.0`. A native integer subtype is a VM
   change and needs an upstream design discussion first.
-- The `luau` branch uses dump format version `0x152`, which [fork PR #6](https://github.com/emindeniz99/moonsharp/pull/6) also uses.
+- The [`luau` branch](https://github.com/moonsharp-devs/moonsharp/tree/luau) (last commit `ab172c2`, 2026-08-04) adds
+  Luau's syntax. Ported by meaning on `feat/luau-syntax`, a commit for each of its commits with its author and link, with the
+  same public names (`LuauFeatures`, `ScriptOptions.LuauFeatures`, `--luau`) and its tests. Different here: `//` is
+  one of two opcodes after the old ones, so no other dump changes, a local is read after the value of `x += f()`, and every
+  expression of a string is evaluated before the first `__tostring` runs, both as in Luau. Its dumps are version
+  `0x152`, which [fork PR #6](https://github.com/emindeniz99/moonsharp/pull/6) also uses for another format.

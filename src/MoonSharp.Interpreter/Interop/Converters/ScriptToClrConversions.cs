@@ -225,9 +225,9 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// type or is a number for a numeric parameter. A custom converter, int64, a Nullable and everything
 		/// else take the general conversion.
 		/// </summary>
-		internal static object ArgumentToObject(CallbackArguments args, int index, Type desiredType, object defaultValue, bool isOptional, bool isByRef = false)
+		internal static object ArgumentToObject(CallbackArguments args, int index, Type desiredType, object defaultValue, bool isOptional)
 		{
-			return ConvertInPlace(args.ValueAt(index), desiredType, !isByRef)
+			return ConvertInPlace(args.ValueAt(index), desiredType)
 				?? DynValueToObjectOfNonByRefType(args.RawGet(index, false) ?? DynValue.Void, desiredType, defaultValue, isOptional);
 		}
 
@@ -237,16 +237,12 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// </summary>
 		internal static object LuaValueToObjectOfType(LuaValue value, Type desiredType)
 		{
-			return ConvertInPlace(value, desiredType, true) ?? DynValueToObjectOfType(value.ToDynValue(), desiredType, null, false);
+			return ConvertInPlace(value, desiredType) ?? DynValueToObjectOfType(value.ToDynValue(), desiredType, null, false);
 		}
 
-		// The boxes of bool and of the small numbers that scripts pass most, filled as they are used.
-		private static readonly object s_True = true, s_False = false;
-		private static readonly object[] s_Ints = new object[256];
-
-		// Null for a value that needs the general conversion. sharesBox: false for a ref parameter. IL2CPP gives the
-		// method the inside of the box, to write to.
-		private static object ConvertInPlace(LuaValue value, Type desiredType, bool sharesBox)
+		// Null for a value that needs the general conversion. A number or bool gets a box of its own at every call:
+		// C# code that receives it as an object can lock it, compare it by reference or write into it.
+		private static object ConvertInPlace(LuaValue value, Type desiredType)
 		{
 			if (Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(value.Type, desiredType) != null)
 				return null;
@@ -255,12 +251,9 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			{
 				case DataType.Boolean:
 					if (desiredType == typeof(bool) || desiredType == typeof(object))
-						return !sharesBox ? value.Number != 0 : value.Number != 0 ? s_True : s_False;
+						return value.Number != 0;
 					break;
 				case DataType.Number:
-					if (sharesBox && desiredType == typeof(int) && value.Number >= 0 && value.Number < s_Ints.Length && (int)value.Number == value.Number)
-						return s_Ints[(int)value.Number] ?? (s_Ints[(int)value.Number] = (int)value.Number);
-
 					if (NumericConversions.IsNumericType(desiredType))
 					{
 						object d = NumericConversions.DoubleToType(desiredType, value.Number);

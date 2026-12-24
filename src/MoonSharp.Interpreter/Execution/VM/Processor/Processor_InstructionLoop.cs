@@ -1983,11 +1983,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (callback.BuiltinId >= BuiltinProtectedCall && handlers == null)
 				{
-					int entryPoint = ProtectedCallOfLuaFunction(argsCount, instructionPtr, cCalls,
-						callback.BuiltinId == BuiltinProtectedCallWithMessageHandler);
+					bool withMessageHandler = callback.BuiltinId == BuiltinProtectedCallWithMessageHandler;
+					int next = ProtectedCallOfLuaFunction(argsCount, instructionPtr, cCalls, withMessageHandler);
 
-					if (entryPoint >= 0)
-						return entryPoint;
+					if (next < 0 && call != null)
+						next = ProtectedCallOfClrFunction(callback, argsCount, instructionPtr, cCalls, withMessageHandler, flags);
+
+					if (next != NOT_FUSED)
+						return next;
 				}
 				else if (callback.BuiltinId != 0 && handlers == null
 					&& (callback.BuiltinId < BuiltinNext
@@ -2184,7 +2187,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// place on the value stack and gets the frame that the tail call request of the library's function
 		/// would give it, with the same handlers (<see cref="CallStackItemHandlers.ProtectedCall"/>, or
 		/// xpcall's with the message handler), so the call allocates no request, argument array, callbacks
-		/// or handlers. Returns f's entry point, or -1 with the stack unchanged when the first argument is
+		/// or handlers. Returns f's entry point, or NOT_FUSED with the stack unchanged when the first argument is
 		/// not a Lua function (a C# function, a value with __call, nothing) or xpcall's second is not a
 		/// function: the library's function handles those.
 		/// </summary>
@@ -2194,7 +2197,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int skip = messageHandler ? 2 : 1;
 
 			if (argsCount < skip)
-				return -1;
+				return NOT_FUSED;
 
 			LuaValue[] items = m_ValueStack.Items;
 			int top = m_ValueStack.Count;
@@ -2202,7 +2205,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// The general call refuses a function of another script, inside the protected call.
 			if (items[callee].Type != DataType.Function || ((Closure)items[callee].Object).OwnerScript != m_Script)
-				return -1;
+				return NOT_FUSED;
 
 			CallStackItemHandlers handlers = CallStackItemHandlers.ProtectedCall;
 
@@ -2211,7 +2214,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				DataType type = items[callee + 1].Type;
 
 				if (type != DataType.Function && type != DataType.ClrFunction)
-					return -1;
+					return NOT_FUSED;
 
 				if (!ReferenceEquals(items[callee + 1].Object, m_MessageHandler))
 				{
@@ -2256,6 +2259,149 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			if (++frame.CCalls >= MAX_NATIVE_NESTING)
 				throw new ScriptRuntimeException("C stack overflow").WithoutLuaPosition();
+		}
+
+		// The context for library functions that ProtectedCallOfClrFunction runs; null while one is running.
+		ScriptExecutionContext m_ProtectedContext;
+
+		/// <summary>
+		/// pcall and xpcall of a C# function, as the library's pcall runs it, in the frame of pcall. The arguments are read
+		/// where they are, the results go to the instruction after the call, and an error that a library function
+		/// raises needs no C# exception. Returns NOT_FUSED with nothing changed when the first argument is something else,
+		/// or xpcall's second is not a function.
+		/// </summary>
+		private int ProtectedCallOfClrFunction(CallbackFunction protector, int argsCount, int instructionPtr, int cCalls,
+			bool withMessageHandler, CallStackItemFlags flags)
+		{
+			int skip = withMessageHandler ? 2 : 1;
+			int callee = m_ValueStack.Count - argsCount;
+
+			if (argsCount < skip || m_ValueStack[callee].Type != DataType.ClrFunction)
+				return NOT_FUSED;
+
+			DynValue messageHandler = null;
+
+			if (withMessageHandler)
+			{
+				if (m_ValueStack[callee + 1].Type != DataType.Function && m_ValueStack[callee + 1].Type != DataType.ClrFunction)
+					return NOT_FUSED;
+
+				messageHandler = m_ValueStack[callee + 1].ToDynValue();
+			}
+
+			CallbackFunction callback = (CallbackFunction)m_ValueStack[callee].Object;
+			SourceRef sref = GetCurrentSourceRef(instructionPtr - 1);
+			int depth = m_ExecutionStack.Count;
+			int top = m_ValueStack.Count;
+
+			ref CallStackItem frame = ref m_ExecutionStack.Push();
+			frame.ClrFunction = protector;
+			frame.ReturnAddress = instructionPtr;
+			frame.CallingSourceRef = sref;
+			frame.BasePointer = -1;
+			frame.ArgCount = argsCount;
+			frame.Flags = flags;
+			frame.CCalls = cCalls;
+
+			// Each argument is one value, as the library's pcall reads it (CallbackArguments.RawGet).
+			for (int k = callee + skip; k < top; k++)
+			{
+				if (!m_ValueStack[k].IsSingle)
+					m_ValueStack[k] = ParameterValue(m_ValueStack[k]);
+			}
+
+			ScriptExecutionContext ctx = callback.ReusesContext ? m_ProtectedContext : null;
+
+			if (ctx == null)
+				ctx = new ScriptExecutionContext(this, callback, sref) { LentForProtectedCall = callback.ReusesContext };
+			else
+				ctx.Reuse(callback, sref);
+
+			m_ProtectedContext = null;
+			DynValue ret = null;
+			LuaValue result = LuaValue.Nil;
+			ScriptRuntimeException error = null;
+
+			try
+			{
+				EnterNative();
+
+				try
+				{
+					ret = callback.ReadsArgumentsInPlace
+						? callback.InvokeOnStack(ctx, CallArguments(depth), m_ValueStack, callee + skip, argsCount - skip, false)
+						: callback.InvokeFromProcessor(ctx, CreateArgsListForFunctionCall(argsCount - skip), false);
+				}
+				finally
+				{
+					LeaveNative();
+				}
+
+				if (ReferenceEquals(ret, ScriptExecutionContext.ErrorInContext))
+					error = (ScriptRuntimeException)TakeRaisedError();
+				else
+				{
+					result = ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) ? ctx.TakeResult() : ret.ToLuaValue();
+
+					if (m_Script.MemoryLimit != 0)
+						ChargeResult(result);
+				}
+			}
+			catch (ScriptRuntimeException ex)
+			{
+				error = ex;
+			}
+			catch (SyntaxErrorException ex)
+			{
+				// A compile error raised while running (require of a broken module) is an error like any other.
+				error = new ScriptRuntimeException(ex.DecoratedMessage ?? ex.Message);
+			}
+
+			if (callback.ReusesContext)
+				m_ProtectedContext = ctx;
+
+			if (error != null)
+			{
+				ctx.PerformMessageDecorationBeforeUnwind(messageHandler, error);
+				LibraryWork(1000); // as FillDebugData counts an error
+				result = error.ErrorValue.ToLuaValue();
+			}
+
+			int first = callee;
+
+			if (error == null && (result.Type == DataType.TailCallRequest || result.Type == DataType.YieldRequest))
+			{
+				m_ValueStack.CropAtCount(callee - 1);
+				m_ValueStack.Push(CoreLib.ErrorHandlingModule.ProtectRequest(m_Script, ret, protector.Name, messageHandler));
+				m_ExecutionStack.RemoveLast();
+				return Internal_CheckForTailRequests(null, instructionPtr);
+			}
+			else if (result.Object == m_ValueStack)
+			{
+				// Several results, above the arguments: the status takes the slot below them.
+				first = ValueStack.VarArgsStart(result.Number) - 1;
+			}
+			else if (result.Type == DataType.Tuple)
+			{
+				m_ValueStack.CropAtCount(callee - 1);
+				m_ValueStack.Push(DynValue.NewTupleNested(DynValue.FromBoolean(error == null), result.ToDynValue()));
+				m_ExecutionStack.RemoveLast();
+				return instructionPtr;
+			}
+			else
+			{
+				m_ValueStack.Resize(result.Type == DataType.Void ? callee + 1 : callee + 2);
+
+				if (result.Type != DataType.Void)
+					m_ValueStack[callee + 1] = result;
+			}
+
+			m_ValueStack[first] = LuaValue.FromBoolean(error == null);
+			m_ExecutionStack.RemoveLast();
+			m_FirstResult = first;
+			m_ResultsFunction = callee - 1;
+			m_ResultsAddress = instructionPtr;
+			return RESULTS_TRAP;
 		}
 
 		/// <summary>

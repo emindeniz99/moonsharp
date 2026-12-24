@@ -23,6 +23,7 @@ file adds what an agent needs on top of it.
 | Unity importer for `.lua` files (editor code of the package) | `src/MoonSharp.UnityImporter` ([README](README.md#lua-files-as-assets)) |
 | Benchmarks and other developer tools | `src/DevTools` ([Benchmarks README](src/DevTools/Benchmarks/README.md)) |
 | Size tracking | `tools/size` (ROADMAP, "Size tracking") |
+| Standing controls: planted faults that a test must notice | `tools/controls` ([README](tools/controls/README.md)) |
 | Plans, decisions, open work, "Needs the owner" | [docs/ROADMAP.md](docs/ROADMAP.md) |
 | Every change a script or host can observe | [docs/MIGRATING.md](docs/MIGRATING.md) |
 | Upstream relationship and upstream issues | [docs/upstream.md](docs/upstream.md), [docs/upstream-issues.md](docs/upstream-issues.md) |
@@ -255,6 +256,13 @@ python3 src/TestRunners/PhoneCheck/check.py --mono
 
 ```sh
 dotnet run -c Release -p:Generate=true && dotnet run -c Release
+```
+
+**Standing controls** (when you rewrite a test, move a check or add a fast path around one): plants known faults in a
+scratch copy and fails when their tests do not notice; about a minute.
+
+```sh
+python3 tools/controls/check.py
 ```
 
 **Size:** `tools/size/size.sh` (add `--nativeaot` for the NativeAOT numbers).

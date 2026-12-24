@@ -999,5 +999,25 @@ end
 
 		// LoopSource's function dumped in format 0x152 (before the fused opcodes) by origin/next 90c9c2a.
 		const string LoopDump0x152 = "HU1PT04jDRp/UgEBTwcAAAABbgABAQJmcwACAgFzAAMDAWkABAQBawEABQRfRU5WAQED/////////xVPAQYLPGNodW5rXzE6MT4AFgUCBQABAgMEFwEABwAFAQMAAAAAAAAAAAoBAAEKAAACAgILADIDBQEDAAAAAAAA8D8yAgUBAwAAAAAAAPA/MgEUAwMeMQoAAAMLAwUBAwAAAAAAAAhAJDMqIBsLAwsAIi4cLhQEAwYfAgUDGyQVBAEHCzxjaHVua18xOjQ+ABYA/wANBhoBGgAFAQALAQsBKwUBAwAAAAAAAPA/JQ4BAAD/AgIUBAMbLhQDAzEBGw8CAwUBAwAAAAAAAPA/MgMFAQMAAAAAAADwPywyAgsBKzIBFAQEHkwKAAAECwILAQsEDwAYAAgABQEDAAAAAAAAAEAnJQUBAwAAAAAAAPA/JgoAAAICARQEBDEBGzsCAwsCGgEaAAYBAA8DAQEGAQACEwEBAQEGAQACDwEBAQEBAQEBBgEABBkBAQEBAQEBAQEBAQYAADQCAQEBBgAANwgBBgAAQAMGAAAeJQEBAQEBAQEGAABEAwb/AAIPBgIAAgMBAQEGAQACFQEBAQEBAQEBAQEGAAAYFwEBAQEBAQEBAQEBBgAAMAMBAQEGAQACCAEGAQAAAw==";
+
+		[Test]
+		public void Loops_AnIteratorOfTheHostIsCalled()
+		{
+			// The step of a loop runs next and the iterator of ipairs in place. Another C# function that gets a table
+			// and a number is neither.
+			Script s = new Script();
+			s.Globals["down"] = DynValue.NewCallback((ctx, args) =>
+			{
+				double i = args[1].Number - 1;
+				return i < 1 ? DynValue.Nil : DynValue.NewTuple(DynValue.NewNumber(i), args[0].Table.Get(i));
+			});
+			DynValue r = s.DoString(@"
+				local t, out = { 'a', 'b', 'c' }, ''
+				for i, v in down, t, #t + 1 do out = out .. i .. v end
+				for i, v in rawget, t, 0 do out = out .. tostring(i) end
+				for v in rawget, t, 1 do out = out .. v break end
+				return out");
+			Assert.AreEqual("3c2b1aa", r.String);
+		}
 	}
 }

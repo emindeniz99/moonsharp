@@ -37,6 +37,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string Overload(double v) { return "double"; }
 			public string Overload(string v) { return "string"; }
 
+			public string Unsigned(long v) { return "long"; }
+			public string Unsigned(ulong v) { return "ulong"; }
+
 			public string Narrow(int v) { return "int"; }
 			public string Narrow(string v) { return "string"; }
 
@@ -238,6 +241,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("long", s.DoString("return api:Overload(int64(1))").String);
 			Assert.AreEqual("double", s.DoString("return api:Overload(1)").String);
 			Assert.AreEqual("string", s.DoString("return api:Overload('1')").String);
+
+			// Each kind picks the overload that holds all its values, whichever is declared first.
+			Assert.AreEqual("ulong", s.DoString("return api:Unsigned(uint64(1))").String);
+			Assert.AreEqual("long", s.DoString("return api:Unsigned(int64(1))").String);
 
 			// A narrower integer overload still beats the userdata-to-string fallback.
 			Assert.AreEqual("int", s.DoString("return api:Narrow(int64(1))").String);

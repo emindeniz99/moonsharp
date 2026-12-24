@@ -309,6 +309,7 @@ static class Modes
 					poison = new Host(harness, slack: 60);
 					callback = new Host(harness, callbacks: random);
 					handler = new Host(harness, luaHandler: true);
+					handler.StopAt = 8L * MaxInstructions; // the instructions of the handler count too
 					coyield = new Host(harness, counters: random);
 					toggle = new Host(harness, toggle: random);
 				}

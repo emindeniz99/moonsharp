@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.Diagnostics;
@@ -148,8 +149,17 @@ namespace MoonSharp.Interpreter.Interop
 
 			if (m_OptimizedGetter != null)
 				return m_OptimizedGetter(obj);
-			else
+
+			try
+			{
 				return FieldInfo.GetValue(obj);
+			}
+			catch (TargetInvocationException ex)
+			{
+				// What the static constructor of the type threw, as the compiled getter throws it.
+				ExceptionDispatchInfo.Capture(ex.InnerException ?? ex).Throw();
+				throw;
+			}
 		}
 
 		internal void OptimizeGetter()
@@ -292,6 +302,10 @@ namespace MoonSharp.Interpreter.Interop
 			catch (FieldAccessException ex)
 			{
 				throw new ScriptRuntimeException(ex);
+			}
+			catch (TargetInvocationException ex)
+			{
+				ExceptionDispatchInfo.Capture(ex.InnerException ?? ex).Throw();
 			}
 		}
 

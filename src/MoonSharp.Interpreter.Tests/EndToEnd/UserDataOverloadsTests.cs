@@ -318,7 +318,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(22, result.Tuple[1].Number);
 		}
 
+		public class TableOverloads
+		{
+			public string Listed(List<int> list) { return "list"; }
+			public string Listed(Table table) { return "table"; }
+			public string Mapped(Dictionary<string, int> map) { return "map"; }
+			public string Mapped(Table table) { return "table"; }
+			public string Typed(int[] array) { return "array"; }
+			public string Typed(object any) { return "object"; }
+		}
 
-
+		[Test]
+		public void Interop_Overloads_ATablePrefersTheParameterThatTakesItAsItIs()
+		{
+			// A conversion copies the table, and the C# side then changes the copy.
+			using (new RegistrySnapshot(typeof(TableOverloads)))
+			{
+				UserData.RegisterType<TableOverloads>();
+				Script s = new Script();
+				s.Globals["o"] = new TableOverloads();
+				Assert.AreEqual("table", s.DoString("return o:Listed({ 1, 2 })").String);
+				Assert.AreEqual("table", s.DoString("return o:Mapped({ a = 1 })").String);
+				Assert.AreEqual("object", s.DoString("return o:Typed({ 1, 2 })").String);
+			}
+		}
 	}
 }

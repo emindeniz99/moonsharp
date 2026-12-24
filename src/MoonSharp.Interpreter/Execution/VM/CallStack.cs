@@ -99,6 +99,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_Items[--m_Count] = default(CallStackItem);
 		}
 
+		/// <summary>After <see cref="CropAtCount"/>, for a count that fell below <paramref name="count"/>.</summary>
+		public void RestoreCount(int count)
+		{
+			m_Count = count;
+		}
+
 		public void ClearUsed()
 		{
 			Array.Clear(m_Items, 0, m_Count);

@@ -688,5 +688,53 @@ checkresume(6, false, 'cannot resume dead coroutine');
 			Assert.AreEqual(500501.0, outer.Coroutine.Resume().Number);
 			Assert.AreEqual(CoroutineState.Dead, outer.Coroutine.State);
 		}
+
+		[Test]
+		public void Coroutine_AYieldOfMoreValuesThanTheOnesBefore()
+		{
+			// A coroutine keeps one buffer for the values it yields: a yield of more than fit must get a larger one.
+			DynValue r = new Script().DoString(@"
+				local co = coroutine.wrap(function()
+					coroutine.yield(1)
+					coroutine.yield(1, 2, 3, 4, 5)
+					coroutine.yield(table.unpack({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }))
+					coroutine.yield('last')
+				end)
+				local first = co()
+				local five, twelve = { co() }, { co() }
+				return first .. ' ' .. table.concat(five, ',') .. ' ' .. table.concat(twelve, ',') .. ' ' .. co()");
+
+			Assert.AreEqual("1 1,2,3,4,5 1,2,3,4,5,6,7,8,9,10,11,12 last", r.String);
+		}
+
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		static System.WeakReference YieldAnObject(Script s, DynValue co)
+		{
+			var target = new object();
+			s.Globals["make"] = DynValue.NewCallback((ctx, args) => DynValue.NewTable(new Table(s) { ["host"] = DynValue.FromObject(s, target.GetHashCode()) }));
+			DynValue table = co.Coroutine.Resume();
+			Assert.AreEqual(DataType.Table, table.Type);
+			s.Globals["make"] = DynValue.Nil;
+			return new System.WeakReference(table.Table);
+		}
+
+		[Test]
+		public void Coroutine_ASuspendedOneDoesNotKeepWhatItYielded()
+		{
+			// Coroutines that wait can be many and wait for long; what they handed over is the receiver's.
+			Script s = new Script();
+			DynValue co = s.CreateCoroutine(s.DoString("return function() coroutine.yield((make())) coroutine.yield() end"));
+			System.WeakReference yielded = YieldAnObject(s, co);
+
+			for (int i = 0; i < 5 && yielded.IsAlive; i++)
+			{
+				System.GC.Collect();
+				System.GC.WaitForPendingFinalizers();
+			}
+
+			Assert.IsFalse(yielded.IsAlive);
+			Assert.AreEqual(CoroutineState.Suspended, co.Coroutine.State);
+			System.GC.KeepAlive(s);
+		}
 	}
 }

@@ -160,13 +160,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
-		public void FirstError_TextOfTheExceptionHasThePositionOnce()
+		public void FirstError_TextOfTheExceptionHasThePosition()
 		{
-			string text = Caught(new Script(), "local t\nprint(t.x)").ToString();
-
-			StringAssert.StartsWith("MoonSharp.Interpreter.ScriptRuntimeException: ", text);
-			StringAssert.Contains("attempt to index local 't' (a nil value)", text);
-			Assert.AreEqual(2, text.Split(new string[] { "main.lua:" }, StringSplitOptions.None).Length, text);
+			StringAssert.StartsWith("MoonSharp.Interpreter.ScriptRuntimeException: main.lua:(2,5-10): attempt to index local 't' (a nil value)",
+				Caught(new Script(), "local t\nprint(t.x)").ToString());
 		}
 
 		[Test]

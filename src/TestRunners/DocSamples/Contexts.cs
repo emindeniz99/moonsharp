@@ -72,6 +72,13 @@ namespace DocSamples
 			["MIGRATING.md csharp 1"] = new Context { Before = "var script = new Script();", After = "Console.WriteLine(a);", Output = "13.5" },
 			["MIGRATING.md csharp 2"] = new Context { Before = "var script = new Script();", After = "Console.WriteLine(script.DoString(\"return add(2, 3)\"));", Output = "5" },
 			["MIGRATING.md csharp 3"] = new Context { Before = "var script = new Script();", After = "Console.WriteLine(script.DoString(\"return add(2, 3)\"));", Output = "5" },
+			["MIGRATING.md csharp 4"] = new Context
+			{
+				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine; var script = new Script(); string textFromAPlayer = \"print('source')\";"
+					+ "var dump = new MemoryStream(); script.Dump(script.LoadString(\"print('dump')\"), dump); byte[] myOwnDump = dump.ToArray();",
+				After = "try { script.DoString(\"MoonSharp_dump_b64::\" + Convert.ToBase64String(myOwnDump)); } catch (SyntaxErrorException e) { Console.WriteLine(e.Message); }",
+				Output = "source\ndump\nattempt to load a binary chunk (mode is 't')",
+			},
 			["MIGRATING.md lua 12"] = new Context { Before = "local _, m = pcall(function() return nil .. x.y end) ", After = "print('found') end", Unchecked = true },
 			["MIGRATING.md lua 14"] = new Context { Unchecked = true, Output = "50\t76\t86" },
 			["MIGRATING.md lua 15"] = new Context { Unchecked = true },

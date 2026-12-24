@@ -3250,6 +3250,20 @@ Affected: hosts on 32-bit targets (memory), scripts that relied on the error of 
 hosts that turn the new mode on. In the new mode:
 
 - the fork's `|x| expr` lambda is not available, and a float prints as Lua 5.5 prints it (`1.0`, not `1`);
+- `local x <const>` and `local x <close>` are there, with `local <const> a, b` of Lua 5.5 and `coroutine.close`.
+  The control variable of a `for` loop is read-only: `for i = 1, 3 do i = 5 end` is a syntax error. A generic
+  `for` closes its fourth value when the loop ends, so `for l in io.lines(name) do break end` closes the file. A
+  file has `__close`. `__close` runs at the end of the block, at `break`, `goto` and `return`, and when an error
+  unwinds the block; it cannot yield, a coroutine cannot close itself, and an exception that is no script error
+  (an interrupt, an exception of the host that is not a `ScriptRuntimeException`) ends the call without running
+  it. `error()` and `error(nil)` raise the text `<no error object>`, as Lua 5.5 does;
+- `global` declarations are there: `global x, y`, `global <const> *`, `global x = 1` (an error when `x` is
+  already defined) and `global function f`. Where a declaration is in scope, a name that is neither local nor
+  declared is a syntax error ("variable 'x' not declared"). `global` stays an ordinary name where no declaration
+  starts with it. `function f(...t)` gives the extra arguments as a table with their count in `t.n`;
+- a label cannot repeat a label of a block around it; `a <= b` no longer falls back to `not (b < a)` when there
+  is no `__le`; `==` calls the `__eq` of either operand, where Lua 5.2 wants both to share it; no parameter can
+  follow `...`, which the fork's Lua 5.2 allows;
 - the library is that of Lua 5.5: `bit32`, `unpack`, `loadstring`, `table.maxn`, `math.pow`, `math.atan2`,
   `math.cosh`, `math.sinh`, `math.tanh` and `math.log10` are gone; `utf8`, `string.pack`, `string.unpack`,
   `string.packsize`, `table.move`, `table.create`, `math.type`, `math.tointeger`, `math.ult`, `warn` and

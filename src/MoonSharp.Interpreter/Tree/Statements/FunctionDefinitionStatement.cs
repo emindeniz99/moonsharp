@@ -42,8 +42,11 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 				m_SourceRef = funcKeyword.GetSourceRef(name);
 
-				m_FuncSymbol = lcontext.Scope.Find(firstName);
+				m_FuncSymbol = lcontext.Scope.Find(name);
 				m_FriendlyName = firstName;
+
+				if (m_FuncSymbol.i_Const && lcontext.Lexer.Current.Type == TokenType.Brk_Open_Round)
+					throw new SyntaxErrorException(name, "attempt to assign to const variable '{0}'", firstName);
 
 				if (lcontext.Lexer.Current.Type != TokenType.Brk_Open_Round)
 				{
@@ -88,6 +91,12 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			m_FuncDef = new FunctionDefinitionExpression(lcontext, m_IsMethodCallingConvention, false);
 			lcontext.Source.Refs.Add(m_SourceRef);
+		}
+
+		/// <summary>Null for 'function name'; else what follows the name, "." or ":".</summary>
+		internal string AfterName
+		{
+			get { return m_TableAccessors == null ? null : m_IsMethodCallingConvention && m_TableAccessors.Count == 0 ? ":" : "."; }
 		}
 
 		public override void Compile(Execution.VM.ByteCode bc)

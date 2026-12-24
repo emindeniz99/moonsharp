@@ -235,5 +235,162 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.Throws<ScriptInterruptedException>(() => script.DoString(code), code);
 			}
 		}
+
+		const string Closer = @"
+			log = {}
+			function mk(name) return setmetatable({}, { __close = function(_, e) log[#log + 1] = name .. ':' .. tostring(e) end }) end
+			function seen() local s = table.concat(log, ' ') log = {} return s end";
+
+		[Test]
+		public void Lua55_AttributesAreNoLua52Syntax()
+		{
+			Script script = new Script();
+
+			Assert.Throws<SyntaxErrorException>(() => script.DoString("local x <const> = 1"));
+			Assert.Throws<SyntaxErrorException>(() => script.DoString("local x <close> = nil"));
+			// The loop variable of Lua 5.2 is an ordinary local.
+			Assert.AreEqual(12, script.DoString("local s = 0 for i = 1, 2 do i = i * 4 s = s + i end for k in pairs({ 1 }) do k = 5 end return s").Number);
+			Assert.IsTrue(script.DoString("return coroutine.close == nil").Boolean);
+		}
+
+		[Test]
+		public void Lua55_ToBeClosedSurvivesADump()
+		{
+			Script script = Lua55();
+			script.DoString(Closer);
+			DynValue f = script.LoadString(@"
+				local c <const> = '2'
+				for v in function(_, i) if not i then return 1 end end, nil, nil, mk('loop') do
+					local x <close> = mk('x' .. c)
+					if v == 1 then break end
+				end
+				local function g() local y <close> = mk('y') return 'r' end
+				return g() .. ' ' .. seen()");
+
+			using (System.IO.MemoryStream ms = new System.IO.MemoryStream())
+			{
+				script.Dump(f, ms);
+				ms.Seek(0, System.IO.SeekOrigin.Begin);
+
+				Assert.AreEqual("r x2:nil loop:nil y:nil", script.Call(script.LoadStream(ms)).String);
+			}
+		}
+
+		[Test]
+		public void Lua55_ClosingAndTheHost()
+		{
+			Script script = Lua55();
+			script.DoString(Closer);
+			script.Globals["fail"] = (Action)(() => { throw new ScriptRuntimeException("from the host"); });
+			script.Globals["crash"] = (Action)(() => { throw new InvalidOperationException("not a script error"); });
+
+			// An error that leaves the script for the host closes on its way.
+			ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local x <close> = mk('x') fail()"));
+			StringAssert.Contains("from the host", ex.Message);
+			StringAssert.Contains("x:", script.DoString("return seen()").String);
+			StringAssert.Contains("from the host", script.DoString("return (select(2, pcall(function() local y <close> = mk('y') fail() end))) .. seen()").String);
+
+			// The error of a __close is the error the host gets.
+			ex = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local x <close> = setmetatable({}, { __close = function() error('closing', 0) end }) error('body', 0)"));
+			Assert.AreEqual("closing", ex.Message);
+
+			// An exception that is no script error ends the call without running script code; what waited is
+			// forgotten, and the script runs on.
+			Assert.Throws<InvalidOperationException>(() => script.DoString("local x <close> = mk('lost') crash()"));
+			Assert.AreEqual("| a:nil", script.DoString("local s = seen() do local a <close> = mk('a') end return s .. '| ' .. seen()").String);
+
+			// A function the host calls closes as any other.
+			DynValue f = script.DoString("return function(v) local x <close> = mk('call') return v + 1 end");
+			Assert.AreEqual(8, script.Call(f, 7).Number);
+			Assert.AreEqual("call:nil", script.DoString("return seen()").String);
+
+			// __close is called from C#, as a metamethod of the fork is: it cannot yield.
+			DynValue r = script.DoString(@"
+				local co = coroutine.create(function() local x <close> = setmetatable({}, { __close = function() coroutine.yield(1) end }) end)
+				return coroutine.resume(co)");
+			Assert.IsFalse(r.Tuple[0].Boolean);
+			StringAssert.Contains("yield", r.Tuple[1].String);
+		}
+
+		[Test]
+		public void Lua55_ClosingCountsForTheLimits()
+		{
+			foreach (string code in new string[] {
+				"local x <close> = setmetatable({}, { __close = function() while true do end end })",
+				"while true do local x <close> = setmetatable({}, { __close = function() end }) end",
+				"for v in function() return 1 end, nil, nil, setmetatable({}, { __close = function() end }) do end",
+				"local x <close> = setmetatable({}, { __close = function() while true do end end }) error('e')" })
+			{
+				Script script = Lua55();
+				script.Options.InterruptHandler = n => n >= 100000;
+
+				Assert.Throws<ScriptInterruptedException>(() => script.DoString(code), code);
+				// Nothing of the interrupted run is closed later.
+				Assert.AreEqual(1, script.DoString("do local y <close> = nil end return 1").Number, code);
+			}
+
+			// The list of waiting values is counted memory like the stack: a deep recursion that holds one per
+			// frame ends as a stack overflow or as not enough memory, never as a crash of the host.
+			Script limited = Lua55();
+			limited.MemoryLimit = 8 * 1024 * 1024;
+			DynValue r = limited.DoString(@"
+				local m = { __close = function() end }
+				local function f(n) local x <close> = setmetatable({}, m) return f(n + 1) end
+				return pcall(f, 1)");
+			Assert.IsFalse(r.Tuple[0].Boolean);
+		}
+
+		[Test]
+		public void Lua55_DeclarationsAreNoLua52Syntax()
+		{
+			Script script = new Script();
+
+			// 'global' is a name like any other, and a declaration is two names in a row.
+			Assert.AreEqual(3, script.DoString("global = 3 return global").Number);
+			Assert.Throws<SyntaxErrorException>(() => script.DoString("global x"));
+			Assert.Throws<SyntaxErrorException>(() => script.DoString("global function f() end"));
+			Assert.Throws<SyntaxErrorException>(() => script.DoString("local function f(...t) end"));
+
+			// What Lua 5.4 changed stays as Lua 5.2 has it: a label may repeat one of a block around it,
+			// 'a <= b' falls back to 'not (b < a)', and __eq is asked only when both operands share it.
+			Assert.AreEqual(1, script.DoString("::a:: do ::a:: end return 1").Number);
+			Assert.IsTrue(script.DoString("local m = { __lt = function() return false end } return setmetatable({}, m) <= setmetatable({}, m)").Boolean);
+			Assert.IsFalse(script.DoString("return setmetatable({}, { __eq = function() return true end }) == {}").Boolean);
+		}
+
+		[Test]
+		public void Lua55_DeclarationsSurviveADump()
+		{
+			Script script = Lua55();
+			DynValue f = script.LoadString(@"
+				global <const> *
+				global total = 'sum'
+				local function count(...values) values.n = select('#', 'a', 'b') return select('#', ...), values[1] end
+				local a, b = count('x', 'y', 'z')
+				return total .. ' ' .. a .. ' ' .. b .. ' ' .. tostring(pcall(load, 'global total = 2'))");
+
+			using (System.IO.MemoryStream ms = new System.IO.MemoryStream())
+			{
+				script.Dump(f, ms);
+				ms.Seek(0, System.IO.SeekOrigin.Begin);
+
+				DynValue loaded = script.LoadStream(ms);
+				Assert.AreEqual("sum 2 x true", script.Call(loaded).String);
+
+				// The definition runs again: the global is there now.
+				ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() => script.Call(loaded));
+				StringAssert.Contains("global 'total' already defined", ex.Message);
+			}
+
+			// The table of a named vararg parameter is counted memory.
+			Script limited = Lua55();
+			limited.MemoryLimit = 4 * 1024 * 1024;
+			DynValue r = limited.DoString(@"
+				local keep = {}
+				local function f(...t) keep[#keep + 1] = t end
+				return pcall(function() while true do f(1, 2, 3, 4, 5, 6, 7, 8) end end)");
+			Assert.IsFalse(r.Tuple[0].Boolean);
+			StringAssert.EndsWith("not enough memory", r.Tuple[1].String);
+		}
 	}
 }

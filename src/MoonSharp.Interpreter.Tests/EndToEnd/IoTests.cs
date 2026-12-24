@@ -424,5 +424,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				f = io.open(dir .. 'n') local n = f:read('n') f:close()
 				return math.type(n)", LuaVersion.Lua55).String);
 		}
+
+		// Lua 5.5: a file is a to-be-closed value, and io.lines closes its file when the loop ends early.
+		[Test]
+		public void File_IsClosedAtTheEndOfItsScope()
+		{
+			Assert.AreEqual("file|closed file|a|closed file|a,b|closed file|closed file", InTempDirectory(@"
+				local f = io.open(dir .. 'c', 'w') f:write('a\nb\n') f:close()
+				local kept, inside
+				do local g <close> = io.open(dir .. 'c') kept = g inside = io.type(g) end
+				local first, file
+				for l in io.lines(dir .. 'c') do first, file = l, select(4, io.lines(dir .. 'c')) break end
+				local it, _, _, handle = io.lines(dir .. 'c')
+				for l in it, nil, nil, handle do first = l break end
+				local all = {}
+				local it2, _, _, handle2 = io.lines(dir .. 'c')
+				for l in it2, nil, nil, handle2 do all[#all + 1] = l end
+				local closedTwice
+				do local h <close> = io.open(dir .. 'c') closedTwice = h h:close() end
+				file:close()
+				return table.concat({ inside, io.type(kept), first, io.type(handle), table.concat(all, ','), io.type(handle2), io.type(closedTwice) }, '|')", LuaVersion.Lua55).String);
+		}
 	}
 }

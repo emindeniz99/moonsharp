@@ -38,7 +38,10 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			Table coroutine = globals.RawGetValue("coroutine").Object as Table;
 
 			if (coroutine != null)
+			{
 				Add(coroutine, "isyieldable", isyieldable);
+				Add(coroutine, "close", close);
+			}
 
 			// bit32 left the language with Lua 5.4, where the operators replace it; unpack and loadstring left
 			// with 5.2 and table.maxn with 5.3, and this interpreter kept them in its Lua 5.2.
@@ -46,6 +49,29 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			{
 				if (globals.RawGetValue(gone).Type != DataType.Nil)
 					globals.Set(gone, DynValue.Nil);
+			}
+		}
+
+		// coroutine.close(co): closes the variables that wait in a suspended or dead coroutine and leaves it dead.
+		// A coroutine cannot close itself here, as it could not before Lua 5.5.
+		static DynValue close(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			// Without an argument, the running coroutine.
+			Coroutine coroutine = args.Count == 0 ? executionContext.GetCallingCoroutine() : args.AsType(0, "close", DataType.Thread).Coroutine;
+
+			switch (coroutine.State)
+			{
+				case CoroutineState.NotStarted:
+				case CoroutineState.Suspended:
+				case CoroutineState.ForceSuspended:
+				case CoroutineState.Dead:
+					DynValue error = coroutine.Type == Coroutine.CoroutineType.Coroutine ? coroutine.Processor.Coroutine_Close(executionContext) : null;
+					return error == null ? DynValue.True : DynValue.NewTuple(DynValue.False, error);
+				default:
+					if (coroutine != executionContext.GetCallingCoroutine())
+						throw new ScriptRuntimeException("cannot close a normal coroutine");
+
+					throw new ScriptRuntimeException(coroutine.State == CoroutineState.Main ? "cannot close main thread" : "cannot close a running coroutine");
 			}
 		}
 

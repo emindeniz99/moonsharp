@@ -127,6 +127,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						CloseUpvalues(valueStackBase);
 						m_ValueStack.CropAtCount(valueStackBase);
 						m_ExecutionStack.CropAtCount(executionStackBase);
+						DropPendingCloses(executionStackBase);
 					}
 
 					m_CanYield = canYield;

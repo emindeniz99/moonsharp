@@ -206,6 +206,17 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			}
 		}
 
+		/// <summary>
+		/// __close: a file is a to-be-closed value in Lua 5.5 ('local f &lt;close&gt; = io.open(name)', and the file
+		/// that io.lines hands to its loop). A file that is closed already stays so.
+		/// </summary>
+		[MoonSharpUserDataMetamethod("__close")]
+		public DynValue toclose(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			FileUserDataBase file = TakeFile(ref args);
+			return file.isopen() ? file.close(executionContext, new CallbackArguments(new DynValue[0], false)) : DynValue.Nil;
+		}
+
 		public DynValue close(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			try

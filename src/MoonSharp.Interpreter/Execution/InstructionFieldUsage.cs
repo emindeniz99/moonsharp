@@ -60,7 +60,11 @@ namespace MoonSharp.Interpreter.Execution
 				case OpCode.ToNum:
 				case OpCode.Ret:
 				case OpCode.MkTuple:
+				case OpCode.Close:
+				case OpCode.VarArgTbl:
 					return InstructionFieldUsage.NumVal;
+				case OpCode.ToClose:
+					return InstructionFieldUsage.NumVal | InstructionFieldUsage.NumVal2 | InstructionFieldUsage.Name;
 				case OpCode.Jump:
 				case OpCode.Jf:
 				case OpCode.JNil:
@@ -96,6 +100,7 @@ namespace MoonSharp.Interpreter.Execution
 				case OpCode.Nop:
 				case OpCode.Debug:
 				case OpCode.Invalid:
+				case OpCode.GlobalDef:
 					return InstructionFieldUsage.Name;
 				case OpCode.Call:
 				case OpCode.ThisCall:

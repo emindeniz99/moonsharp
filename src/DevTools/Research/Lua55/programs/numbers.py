@@ -127,6 +127,40 @@ def coros():
     o=['local co = coroutine.create(function(a, ...) local ok, e = pcall(function(...) return coroutine.yield(a, select("#", ...)) end, ...) P(ok, e, coroutine.isyieldable()) local b = coroutine.yield(coroutine.status(coroutine.running())) return b, a end)']
     o+=[c([lambda:f'P(coroutine.resume(co, {v()}, {v()}))',lambda:'P(coroutine.status(co))',lambda:'P(coroutine.isyieldable())',lambda:'P(select(2, coroutine.running()))',lambda:f'P(pcall(coroutine.wrap(function(...) coroutine.yield(...) error({{}}) end), {v()}))',lambda:f'local w = coroutine.wrap(function(x) return x + 1 end) P(pcall(w, {v()})) P((pcall(w)))'])() for _ in range(ri(2,7))]
     return program('\n'.join(o),s)
-K=dict(expr=expr,cond=cond,loops=loops,keys=keys,maths=maths,texts=texts,steps=steps,pack=pack,utf=utf,tables=tables,strs=strs,coros=coros)
+# --- close: every way out of a block with to-be-closed variables, with errors in between. No yield inside a __close, and
+# no coroutine that dies of an error with one waiting: both are in lua-differences.md.
+def close():
+    n=[0]
+    def name(): n[0]+=1; return f'c{n[0]}'
+    def var(): return f'local {(x:=name())} <close> = '+c([f'C("{x}")']*7+[f'C("{x}", "err")',f'C("{x}", "tab")','nil','false',f'C("{x}", "nest")',f'C("{x}", "nest")','{}'])
+    leaf=lambda:c(['P("s")','error("E", 0)','error({})','local z = nil + 1','v = v + 1','P(v)','P(pcall(error, "in"))','grow(40)','local k <const> = v P(k)','F[#F + 1] = function() v = v + 1 return v end','P(#F > 0 and F[#F]())','YIELD'])
+    def block(d,loop,fn):
+        o=[]
+        for _ in range(ri(1,4)):
+            q=r.random()
+            if q<.35: o.append(var())
+            elif q<.6 or d<=0: o.append(leaf())
+            else: o.append(c([lambda:f'do {block(d-1,loop,fn)} end',lambda:f'if v % {ri(2,3)} == {ri(0,1)} then {block(d-1,loop,fn)} end',lambda:f'for i = 1, {ri(1,3)} do {block(d-1,True,fn)} end',lambda:f'for k in it, {ri(1,3)}, nil, {c(["C(","C("])}"loop") do {block(d-1,True,fn)} end',lambda:f'for _, k in ipairs({{7, 8}}) do {block(d-1,True,fn)} end',lambda:f'local j = 0 while j < 2 do j = j + 1 {block(d-1,True,fn)} end',lambda:f'local j = 0 repeat j = j + 1 local w <close> = C("rep") {block(d-1,False,fn)} until j > 1 or P("u", j)',
+                lambda:f'P(pcall(function(...) {block(d-1,False,True)} end, v, 2))',lambda:f'P(select("#", (function(...) {block(d-1,False,True)} end)(1, 2)))',lambda:f'do local i = 0 ::top:: {var()} i = i + 1 {leaf().replace("YIELD","P(1)")} if i < 3 then goto top end end',lambda:f'do {var()} do {var()} goto out end ::out:: end',lambda:f'P(xpcall(function() {block(d-1,False,True)} end, function(m) return type(m) == "string" and m or "T", "h" end))'])())
+        if p(.4): o.append(c((['break'] if loop else [])*2+['return 1, v','return','return id(v, 2)','return (id(v, nil))','return C("ret")','return ...','return F','return v, id(1, 2, 3)','error("last", 0)']) if fn else (c(['break','error("last", 0)']) if loop else 'P("end")'))
+        return ' '.join(o)
+    fns=[f'local function f{i}(...) {block(3,False,True)} end' for i in range(ri(1,3))]
+    uses=[c([f'P(pcall(f{i}, 1, 2))',f'P(pcall(function() return f{i}(3) end))',f'P(pcall(function() local a, b = f{i}(3, 4) P(a, b) local t = {{f{i}(5)}} P(#t) end))']) for i in range(len(fns))]
+    co=[]
+    if p(.5):
+        # yields between the variables, then goes on, is closed or is left
+        f=fns[0].replace('YIELD','coroutine.yield(v)').replace('local function f0','local function g')
+        co=[f,f'do local co = coroutine.create(function(...) return pcall(g, ...) end) for i = 1, {ri(1,4)} do P(coroutine.resume(co, i)) end P(coroutine.status(co)) '+c(['P(coroutine.close(co)) P(coroutine.status(co)) P(coroutine.close(co))','P(coroutine.close(co))','P(pcall(coroutine.resume, co))',f'local w <close> = C("w") P(coroutine.close(co))'])+' end',f'P(pcall(function() for a in coroutine.wrap(function() pcall(g) end) do P(a) if v > {ri(1,9)} then break end end end))']
+        r.shuffle(uses)
+    return ('local v, F, depth = 0, {}, 0\nlocal function id(...) return ... end local function it(n, k) k = (k or 0) + 1 if k <= n then return k end end local function grow(n) if n == 0 then return 0 end local a, b, c = n, n, n return 1 + grow(n - 1) end\n'
+      'local function C(name, how) return setmetatable({name = name}, {__close = function(self, e, ...) v = v + 1 P("close", self.name, e, select("#", ...)) if how == "err" then error("X" .. name, 0) elseif how == "tab" then error({}) elseif how == "nest" then grow(30) do local q <close> = setmetatable({}, {__close = function(_, e) P("inner", name, e) end}) P(pcall(error, "n")) end end return "ignored" end}) end\n'
+      +'\n'.join(fns).replace('YIELD','P("y")')+'\n'+'\n'.join(uses+co)+'\nP(v)')
+# --- names: const, global declarations and named varargs, most of them errors of the compiler
+def names():
+    v=lambda:c('abcxyz')
+    def st(d=0):
+        return c([lambda:f'local {v()} <const> = {ri(1,9)}',lambda:f'local {v()} = {ri(1,9)}',lambda:f'global {v()}',lambda:f'global {v()} = {ri(1,9)}',lambda:f'global <const> {v()}',lambda:f'global {v()}, {v()} <const>',lambda:'global *',lambda:'global <const> *',lambda:f'global function {v()}() return {v()} end',lambda:f'{v()} = {v()}',lambda:f'{v()} = {ri(1,9)}',lambda:f'P({v()})',lambda:f'P({v()}, {v()})',lambda:f'local function {v()}(...{v()}) {st(d+1)} return {v()} end' if d<2 else 'P(1)',lambda:f'P(pcall(function(...{v()}) {st(d+1)} P({v()}) end, 1, nil, 3))' if d<2 else 'P(2)',lambda:f'do {st(d+1)} {st(d+1)} end' if d<2 else 'P(3)',lambda:f'for {v()} = 1, 2 do {st(d+1)} end' if d<2 else 'P(4)',lambda:f'P(pcall(function(...t) t.n = {c(["1","0","3","nil",chr(34)+"x"+chr(34),"5"])} t[1] = {ri(1,9)} P(select("#", ...)) P(...) return t[{ri(1,3)}], ... end, 7, 8))',lambda:f'{v()} = function() return {v()} end',lambda:f'global P, pcall, select, tostring'])()
+    return ('global P, pcall, select\n' if p(.5) else '')+'\n'.join(st() for _ in range(ri(2,6)))
+K=dict(expr=expr,cond=cond,loops=loops,keys=keys,maths=maths,texts=texts,steps=steps,pack=pack,utf=utf,tables=tables,strs=strs,coros=coros,close=close,names=names)
 ks=kinds or list(K)
 print('\n--@@@\n'.join(K[c(ks)]() for _ in range(N)))

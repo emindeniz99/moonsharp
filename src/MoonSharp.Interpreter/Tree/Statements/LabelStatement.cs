@@ -30,7 +30,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			Label = NameToken.Text;
 			m_LoopStackValues = lcontext.LoopStackValues;
 
-			lcontext.Scope.DefineLabel(this);
+			lcontext.Scope.DefineLabel(this, lcontext.Script.Lua55);
 		}
 
 		internal void SetDefinedVars(int definedVarsCount, string lastDefinedVarsName)
@@ -63,6 +63,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal void SetScope(RuntimeScopeBlock runtimeScopeBlock)
 		{
 			m_StackFrame = runtimeScopeBlock;
+
+			foreach (var gotostat in m_Gotos)
+				gotostat.SetCloseFromKey(2 * (runtimeScopeBlock.From + DefinedVarsCount));
 		}
 	}
 }

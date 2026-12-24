@@ -761,6 +761,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 						errorPtr = instructionPtr;
 						ExecIterPrep(i);
 						break;
+					case OpCode.ToClose:
+						errorPtr = instructionPtr;
+						ExecToClose(i, basePointer);
+						break;
+					case OpCode.Close:
+						errorPtr = instructionPtr;
+
+						if (m_PendingCloseCount > 0)
+							ExecClose(i.NumVal);
+
+						break;
+					case OpCode.VarArgTbl:
+					case OpCode.GlobalDef:
+						errorPtr = instructionPtr;
+						ExecDeclaration55(i);
+						break;
 					case OpCode.IterUpd:
 						ExecIterUpd(i);
 						break;
@@ -939,6 +955,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				while (m_ExecutionStack.Count > 0)
 				{
+					if (m_PendingCloseCount > 0)
+						ex = CloseForError(ex);
+
 					// Each frame takes its function and arguments with it (a pending C# frame has none
 					// left), so the value stack ends where the handling frame's result goes.
 					CallStackItem csi = PopToBasePointer();
@@ -2808,7 +2827,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				Table ml = GetMetatable(l);
 				Table mr = ml != null ? GetMetatable(r) : null;
 
-				if (mr != null && (ml == mr || SameEqHandler(ml, mr)))
+				// Since Lua 5.3 the __eq of either operand is called, the first operand's first.
+				if (m_Lua55 || (mr != null && (ml == mr || SameEqHandler(ml, mr))))
 				{
 					int ip = Internal_InvokeBinaryMetaMethod(l, r, "__eq", MetaEq, instructionPtr);
 					if (ip != -1) return ip;
@@ -2900,7 +2920,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				int ip = Internal_InvokeBinaryMetaMethod(l, r, "__le", MetaLe, instructionPtr, LuaValue.False);
 				if (ip == -1)
 				{
-					ip = Internal_InvokeBinaryMetaMethod(r, l, "__lt", MetaLt, instructionPtr, LuaValue.True);
+					// Lua 5.4 dropped "a <= b is not (b < a)".
+					if (!m_Lua55)
+						ip = Internal_InvokeBinaryMetaMethod(r, l, "__lt", MetaLt, instructionPtr, LuaValue.True);
 
 					if (ip == -1)
 						return Raise(ScriptRuntimeException.CompareInvalidType(l.ToDynValue(), r.ToDynValue()));

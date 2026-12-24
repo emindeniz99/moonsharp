@@ -16,6 +16,9 @@ namespace MoonSharp.Interpreter
 		internal int i_Index;
 		internal string i_Name;
 
+		// A local the script cannot assign to (Lua 5.4's <const> and <close>); known to the compiler only.
+		internal bool i_Const;
+
 		/// <summary>
 		/// Gets the type of this symbol reference
 		/// </summary>

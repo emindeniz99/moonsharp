@@ -1,0 +1,140 @@
+# global declarations
+global x x = 1 return x
+global x y = 1
+global x return y
+global x local function f() return z end
+global * y1 = 1 return y1
+global x global * y2 = 1 return y2
+global <const> * y3 = 1
+global <const> * return print ~= nil
+global <const> x x = 1
+global x <const> x = 1
+global <const> x, y x = 1
+global <close> x
+global x <close>
+global x <foo>
+local x = 1 do global x x = 2 end return x
+local x = 1 do global x return x end
+global x local x = 5 return x
+global x do local x = 5 end return x
+do global x end y4 = 1 return y4
+global x local function f() y5 = 1 end
+global x local function f() global * y5 = 1 return y5 end return f()
+global * local function f() global z return y6 end return f()
+local global = 3 return global
+global = 4 return global
+global = {} global.x = 1 return global.x
+global = nil return global
+global print return print == nil
+global print, x; x = 2; return type(print)
+global x; return _ENV.y, _G ~= nil
+global x; return _G
+local _ENV = {} global x x = 1 return x
+global x for i = 1, 2 do x = i end return x
+global x for i = 1, 2 do y = i end
+global x, x return 1
+global <const> *; global x; x = 3 return x
+global <const> *; local function f() print = 1 end
+global x; global * ; return unknown
+global none do global * end return unknown2
+global f8 local function f8() end return f8 ~= nil, _ENV.f8
+global x; return (function() return x end)()
+global x; x = 7 local function f() return function() return x end end return f()()
+global x; local function f() local x = 1 return function() global x; return x end end x = 9 return f()()
+global x; if true then global y7 y7 = 1 end return y7
+global <const> print, type; return type(print)
+global <const> print; print = 1
+global * ; global <const> X1; X1 = 1
+global t9; t9 = {} function t9.f() return 1 end function t9:g() return 2 end return t9.f(), t9:g()
+global x; function undeclared() end
+global x; function x() return 1 end return x()
+global x; local t = {y = 1, [1] = 2} return t.y, t[1]
+global x; return ('a'):upper()
+global x; goto done do ::done:: end
+# global definitions
+global g1 = 10 return g1
+global g1 = 10 global g1 = 11
+global g2, g3 = 1, 2 return g2, g3
+g4 = 0 global g2, g4 = 1, 2
+g2 = 0 global g2, g4 = 1, 2
+global g5, g6 = 5 return g5, g6
+global g5, g6 = (function() return 1, 2 end)() return g5, g6
+global g5, g6 = 1, 2, 3 return g5, g6
+global <const> g7 = 7 return g7
+global <const> g7 = 7 g7 = 8
+global g8 = g8 return g8
+g9 = false global g9 = 1
+global function gf() return 'gf' end return gf()
+global function gf() end global function gf() end
+gf = 1 global function gf() end
+global function a.b() end
+global function a:b() end
+global function gr(n) if n == 0 then return 'r' end return gr(n - 1) end return gr(3)
+local gl = 1 global function gl() return 2 end return gl(), _ENV.gl ~= nil
+global gx = 1 gx = 2 return gx
+local t = setmetatable({}, {__index = function(_, k) return k == 'gm' and 1 or nil end}) local _ENV = t global gm = 2
+local log = {} local _ENV = setmetatable({}, {__newindex = function(t, k, v) log[#log + 1] = k rawset(t, k, v) end}) global a, b, c = 1, 2, 3 return log[1], log[2], log[3]
+# named varargs
+local function f(...t) return t.n, #t, t[1], t[3], select('#', ...) end return f(1, nil, 3)
+local function f(...t) t = 1 end
+local function f(...t) t[1] = 9 t.n = 1 return ..., t.n end return f(1, 2)
+local function f(a, ...t) return a, t.n, type(t) end return f()
+local function f(...t) return function() return t.n end end return f(1,2)()
+local function f(...t) local t = 5 return t, ... end return f(7)
+local function f(... t) return t.n end return f(1)
+return (function(...t) return math.type(t.n) end)(1)
+local function f(...t) return table.unpack(t, 1, t.n) end return f(1, nil)
+local function f(...t, a) end
+local function f(..., a) end
+local function f(...t) for i, v in ipairs(t) do t[i] = v * 2 end return ... end return f(1, 2)
+local function f(...t) return select('#', table.unpack(t)) , getmetatable(t) end return f(nil, nil)
+local function f(...t) t.n = 3 return select('#', ...), ... end return f(1)
+local function f(...t) t.n = 0 return select('#', ...) end return f(1, 2)
+local function f(...t) t.n = 1.0 return ... end return f(1, 2)
+local function f(...t) t.n = -1 return ... end return f(1, 2)
+local function f(...t) t.n = nil return ... end return f(1, 2)
+local function f(...t) t.n = '1' return ... end return f(1, 2)
+local function f(...t) setmetatable(t, {__index = function() return 'm' end}) t.n = 2 t[1] = nil return ... end return f(1)
+local function f(...t) local a, b = ... return a, b, (...) end return f(1, 2, 3)
+local function f(...t) return {...}, #{...} end return select(2, f(1, 2, 3))
+local function f(...t) local function g(...) return select('#', ...) end return g(...), g(..., 1), g(1, ...) end return f(1, 2)
+local t = {} function t:m(...args) return self == t, args.n end return t:m(1, 2)
+local function f(...t) return t end local a, b = f(1), f(1) return a ~= b, a.n
+local function f(...t) return ... end return select('#', f()), f(nil), select('#', f(nil, nil))
+local function f(...) return ... end return f(1, 2)
+local f = function(a, b, ...rest) return a + b + rest.n end return f(1, 2, 3, 4)
+local function f(...t) return pcall(function() return t[1] end) end return f(5)
+local co = coroutine.wrap(function(...t) local a = coroutine.yield(t.n) return a, ... end) return co(1, 2), co(9)
+# labels and metamethods
+::a:: do ::a:: end
+do ::a:: end ::a:: return 1
+::a:: ::a::
+do ::a:: end do ::a:: end return 1
+::a:: local function f() ::a:: return 1 end return f()
+do ::a:: do do ::a:: end end end
+goto a do ::a:: end
+do goto a end ::a:: return 1
+local m = {__lt = function() return true end} local a, b = setmetatable({}, m), setmetatable({}, m) return a < b, b > a
+local m = {__lt = function() return true end} local a, b = setmetatable({}, m), setmetatable({}, m) return a <= b
+local m = {__lt = function() return true end} local a = setmetatable({}, m) return a >= a
+local m = {__le = function() return 1 end} local a = setmetatable({}, m) return a <= a, a >= 1, 1 <= a
+local m = {__le = function() return nil end} local a = setmetatable({}, m) return a <= a, a >= a
+local m = {__eq = function() return 1 end} return setmetatable({}, m) == setmetatable({}, m), setmetatable({}, m) ~= {}, {} == setmetatable({}, m)
+local a, b = setmetatable({}, {__eq = function() return 'a' end}), setmetatable({}, {__eq = function() return false end}) return a == b, b == a, a == a, a ~= b
+local a = setmetatable({}, {__eq = function() return true end}) return a == 1, 1 == a, a == 'x', a == nil
+local a = setmetatable({}, {__eq = function() error('called') end}) return rawequal(a, {}), a == a
+local t = setmetatable({}, {__call = function(self, a) return a end}) local u = setmetatable({}, {__call = t}) return u(1) == u
+local m = {__concat = function(a, b) return 'c' end} return setmetatable({}, m) .. 1, 1 .. setmetatable({}, m)
+local m = {__len = function() return 1.5 end} return #setmetatable({}, m)
+local m = {__unm = function(a, b) return rawequal(a, b) end, __bnot = function(a, b) return rawequal(a, b) end} return -setmetatable({}, m), ~setmetatable({}, m)
+local m = {__idiv = function() return 'idiv' end, __band = function() return 'band' end, __shl = function() return 'shl' end} local a = setmetatable({}, m) return a // 1, 1 & a, a << a
+local m = {__index = function(t, k) return k end} return setmetatable({}, m)[1.0], math.type(setmetatable({}, m)[2^53])
+local t = setmetatable({}, {__index = function() return 1, 2 end}) return t.x
+local t = setmetatable({}, {__newindex = function(t, k, v) rawset(t, k, v * 2) end}) t[1.0] = 2 return t[1], next(t)
+return 1 < 'x'
+return {} < {}
+return 'a' < 1
+return {} <= {}
+return 1 & 1.5
+return 'a' | 1
+return {} // 1

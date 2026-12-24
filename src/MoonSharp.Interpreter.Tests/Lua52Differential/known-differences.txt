@@ -234,7 +234,3 @@ getinfo	coroutine dead by error	OK	1	""
 getinfo	activelines	OK	1	"nil"
 getinfo	istailcall of a tail call	OK	3	false "f" "upvalue"
 getinfo	caller of a tail call	OK	1	"Lua"
-
-# The iterator of a generic for keeps "near 'for..in'".
-varnames	call iterator nil	ERR	"attempt to call a nil value near 'for..in'"
-varnames	call iterator local	ERR	"attempt to call a nil value near 'for..in'"

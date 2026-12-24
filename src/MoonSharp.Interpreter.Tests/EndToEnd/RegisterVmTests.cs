@@ -1224,6 +1224,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			end)
 			return table.concat(out, ' '), p.name, p.x + p.y, stack({}, function() return 'a' end), message, sum(1, 2, 3.5, -4)";
 
+		// A load goes over the register code of a dump as long as nothing checks it (Processor_RegisterDump.cs).
+		static void WithRegisterCodeOfDumps(Action test)
+		{
+			var takes = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.Processor").GetField("s_TakesRegisterCode",
+				System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+			takes.SetValue(null, true);
+
+			try
+			{
+				test();
+			}
+			finally
+			{
+				takes.SetValue(null, false);
+			}
+		}
+
 		static byte[] DumpOf(bool registers, string code, bool locations = true, LuaVersion version = LuaVersion.Lua55)
 		{
 			Script s = new Script(CoreModules.Preset_Default, version);
@@ -1234,38 +1251,64 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void RegisterVm_TheRegisterCodeOfADumpIsNotTaken()
+		{
+			byte[] dump = DumpOf(true, DumpedProgram);
+			byte[] plain = DumpOf(false, DumpedProgram);
+			Assert.Greater(dump.Length, plain.Length);
+			Assert.AreEqual(plain[11] | 8, dump[11]);
+			string expected = null;
+
+			// The block is not even read: with any bytes in it the dump runs the same, as stack code.
+			for (int k = 0; k < 2; k++)
+			{
+				Script s = new Script(CoreModules.Preset_Default);
+				s.Options.RegisterVm = true;
+				string result = s.LoadStream(new System.IO.MemoryStream(dump), null, "program").Function.Call().ToString();
+				Assert.AreEqual(expected ?? result, result);
+				expected = result;
+
+				for (int at = plain.Length + 3; at < dump.Length; at++)
+					dump[at] = 0xEE;
+			}
+		}
+
+		[Test]
 		public void RegisterVm_ADumpHoldsTheRegisterCode()
 		{
-			var register = typeof(Closure).GetField("Register", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-
-			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
-			foreach (bool locations in new[] { true, false })
+			WithRegisterCodeOfDumps(() =>
 			{
-				string expected = null;
+				var register = typeof(Closure).GetField("Register", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
 
-				// written with it and without, read with it and without
-				for (int k = 0; k < 4; k++)
+				foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+				foreach (bool locations in new[] { true, false })
 				{
-					Script s = new Script(CoreModules.Preset_Default, version);
-					s.Options.RegisterVm = (k & 1) != 0;
-					byte[] dump = DumpOf(k >= 2, DumpedProgram, locations, version);
-					var stream = new System.IO.MemoryStream(dump);
-					DynValue f = s.LoadStream(stream, null, "program");
-					Assert.AreEqual(dump.Length, stream.Position, "all is read");
-					string result = f.Function.Call().ToString();
-					Assert.AreEqual(expected ?? result, result, k.ToString());
-					expected = result;
-					Assert.AreEqual(k == 3, register.GetValue(f.Function) != null, k.ToString());
+					string expected = null;
 
-					// and once more from there
-					stream = new System.IO.MemoryStream();
-					s.Dump(f, stream, locations);
-					Assert.AreEqual(k == 3 ? dump.Length : DumpOf(false, DumpedProgram, locations, version).Length, stream.Length, k.ToString());
+					// written with it and without, read with it and without
+					for (int k = 0; k < 4; k++)
+					{
+						Script s = new Script(CoreModules.Preset_Default, version);
+						s.Options.RegisterVm = (k & 1) != 0;
+						byte[] dump = DumpOf(k >= 2, DumpedProgram, locations, version);
+						var stream = new System.IO.MemoryStream(dump);
+						DynValue f = s.LoadStream(stream, null, "program");
+						Assert.AreEqual(dump.Length, stream.Position, "all is read");
+						string result = f.Function.Call().ToString();
+						Assert.AreEqual(expected ?? result, result, k.ToString());
+						expected = result;
+						Assert.AreEqual(k == 3, register.GetValue(f.Function) != null, k.ToString());
+
+						// and once more from there
+						stream = new System.IO.MemoryStream();
+						s.Dump(f, stream, locations);
+						Assert.AreEqual(k == 3 ? dump.Length : DumpOf(false, DumpedProgram, locations, version).Length, stream.Length, k.ToString());
+					}
+
+					StringAssert.StartsWith("\"16 32 48 ", expected);
+					StringAssert.Contains("program:(" + (locations ? "15,4-26" : "0,0") + "): attempt to index " + (version == LuaVersion.Lua52 ? "local 'nothing' (a nil value)" : "a nil value (local 'nothing')"), expected);
 				}
-
-				StringAssert.StartsWith("\"16 32 48 ", expected);
-				StringAssert.Contains("program:(" + (locations ? "15,4-26" : "0,0") + "): attempt to index " + (version == LuaVersion.Lua52 ? "local 'nothing' (a nil value)" : "a nil value (local 'nothing')"), expected);
-			}
+			});
 		}
 
 		// Everything that the Script holds as register code, without the caches. Addresses of stack code count from the first one of
@@ -1320,104 +1363,110 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void RegisterVm_ADumpChangesNoInstruction()
 		{
-			var many = new System.Text.StringBuilder("local t = {} ");
-
-			for (int k = 0; k < 150; k++)
-				many.Append("local v").Append(k).Append(" = t[").Append(k * 1000 - 40000).Append("] ");
-
-			many.Append("for i = v1, v149 do if v3 then v140 = v130 .. v20 v149(v148, v147) else v146 = v2 + 70000 end ");
-
-			for (int k = 0; k < 150; k++)
-				many.Append("t.f").Append(k).Append(" = v").Append(k).Append(' ');
-
-			many.Append("end return -0.0, 1.5, 2^40, 5000000000, 'x', nil, true, false, v149");
-			var programs = new List<string>() { DumpedProgram, many.ToString() };
-
-			if (System.IO.Directory.Exists("TestMore"))
+			WithRegisterCodeOfDumps(() =>
 			{
-				foreach (string file in System.IO.Directory.GetFiles("TestMore", "*.t", System.IO.SearchOption.AllDirectories))
-					programs.Add(System.IO.File.ReadAllText(file));
-			}
+				var many = new System.Text.StringBuilder("local t = {} ");
 
-			int count = 0;
+				for (int k = 0; k < 150; k++)
+					many.Append("local v").Append(k).Append(" = t[").Append(k * 1000 - 40000).Append("] ");
 
-			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
-				foreach (string program in programs)
+				many.Append("for i = v1, v149 do if v3 then v140 = v130 .. v20 v149(v148, v147) else v146 = v2 + 70000 end ");
+
+				for (int k = 0; k < 150; k++)
+					many.Append("t.f").Append(k).Append(" = v").Append(k).Append(' ');
+
+				many.Append("end return -0.0, 1.5, 2^40, 5000000000, 'x', nil, true, false, v149");
+				var programs = new List<string>() { DumpedProgram, many.ToString() };
+
+				if (System.IO.Directory.Exists("TestMore"))
 				{
-					Script source = new Script(CoreModules.Preset_Default, version), loaded = new Script(CoreModules.Preset_Default, version);
-					source.Options.RegisterVm = loaded.Options.RegisterVm = true;
-					var stream = new System.IO.MemoryStream();
-
-					try
-					{
-						source.Dump(source.LoadString(program, null, "program"), stream);
-					}
-					catch (SyntaxErrorException)
-					{
-						continue; // of the other version
-					}
-
-					stream.Position = 0;
-					loaded.LoadStream(stream, null, "program");
-					string expected = RegisterCodeOf(source);
-					Assert.Greater(expected.Length, 100);
-					Assert.AreEqual(expected, RegisterCodeOf(loaded));
-					count++;
+					foreach (string file in System.IO.Directory.GetFiles("TestMore", "*.t", System.IO.SearchOption.AllDirectories))
+						programs.Add(System.IO.File.ReadAllText(file));
 				}
 
-			Assert.Greater(count, programs.Count);
+				int count = 0;
+
+				foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+					foreach (string program in programs)
+					{
+						Script source = new Script(CoreModules.Preset_Default, version), loaded = new Script(CoreModules.Preset_Default, version);
+						source.Options.RegisterVm = loaded.Options.RegisterVm = true;
+						var stream = new System.IO.MemoryStream();
+
+						try
+						{
+							source.Dump(source.LoadString(program, null, "program"), stream);
+						}
+						catch (SyntaxErrorException)
+						{
+							continue; // of the other version
+						}
+
+						stream.Position = 0;
+						loaded.LoadStream(stream, null, "program");
+						string expected = RegisterCodeOf(source);
+						Assert.Greater(expected.Length, 100);
+						Assert.AreEqual(expected, RegisterCodeOf(loaded));
+						count++;
+					}
+
+				Assert.Greater(count, programs.Count);
+			});
 		}
 
 		[Test]
 		public void RegisterVm_ADamagedDumpLeavesTheScriptUsable()
 		{
-			byte[] dump = DumpOf(true, DumpedProgram, false);
-			int from = DumpOf(false, DumpedProgram, false).Length - 16;
-			Script s = null;
-			int ran = 0;
-
-			for (int at = from; at < dump.Length; at++)
+			WithRegisterCodeOfDumps(() =>
 			{
-				if (s == null || at % 32 == 0) // what loads stays loaded
+				byte[] dump = DumpOf(true, DumpedProgram, false);
+				int from = DumpOf(false, DumpedProgram, false).Length - 16;
+				Script s = null;
+				int ran = 0;
+
+				for (int at = from; at < dump.Length; at++)
 				{
-					s = new Script();
-					s.Options.RegisterVm = true;
-					s.MemoryLimit = 1 << 24;
+					if (s == null || at % 32 == 0) // what loads stays loaded
+					{
+						s = new Script();
+						s.Options.RegisterVm = true;
+						s.MemoryLimit = 1 << 24;
+					}
+
+					foreach (byte change in new byte[] { 1, 0x7F, 0x80, 0xFF })
+					{
+						byte[] damaged = (byte[])dump.Clone();
+						damaged[at] ^= change;
+						DynValue f;
+
+						try
+						{
+							f = s.LoadStream(new System.IO.MemoryStream(damaged));
+						}
+						catch (InterpreterException)
+						{
+							continue;
+						}
+
+						s.Options.InterruptHandler = n => n > 50000;
+
+						try
+						{
+							f.Function.Call();
+							ran++;
+						}
+						catch (Exception)
+						{
+							// Not verified: it can fail in any way.
+						}
+
+						s.Options.InterruptHandler = null;
+						Assert.AreEqual(55, s.DoString("local s = 0 for _, v in ipairs({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }) do s = s + v end return s").Number, at + " " + change);
+					}
 				}
 
-				foreach (byte change in new byte[] { 1, 0x7F, 0x80, 0xFF })
-				{
-					byte[] damaged = (byte[])dump.Clone();
-					damaged[at] ^= change;
-					DynValue f;
-
-					try
-					{
-						f = s.LoadStream(new System.IO.MemoryStream(damaged));
-					}
-					catch (InterpreterException)
-					{
-						continue;
-					}
-
-					s.Options.InterruptHandler = n => n > 50000;
-
-					try
-					{
-						f.Function.Call();
-						ran++;
-					}
-					catch (Exception)
-					{
-						// Not verified: it can fail in any way.
-					}
-
-					s.Options.InterruptHandler = null;
-					Assert.AreEqual(55, s.DoString("local s = 0 for _, v in ipairs({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }) do s = s + v end return s").Number, at + " " + change);
-				}
-			}
-
-			Assert.Greater(ran, 100);
+				Assert.Greater(ran, 100);
+			});
 		}
 
 		[Test]

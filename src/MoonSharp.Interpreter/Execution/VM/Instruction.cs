@@ -154,6 +154,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if ((usage & ((int)InstructionFieldUsage.SymbolList)) != 0)
 			{
 				int len = rd.ReadInt32();
+
+				// A symbol of the list takes a byte or more: the count is not believed before the array is made.
+				if (len < 0 || len > rd.BaseStream.Length - rd.BaseStream.Position)
+					throw new ArgumentException("Invalid symbol count");
+
 				that.SymbolList = new SymbolRef[len];
 
 				for (int i = 0; i < that.SymbolList.Length; i++)

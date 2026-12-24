@@ -451,23 +451,26 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 		// Only a dump with an opcode of its own has a format of its own.
 		[Lua52]
 		[Test]
-		public void Luau_Dump_HasItsOwnVersionOnlyWithItsOwnOpcodes()
+		public void Luau_Dump_SaysSoOnlyWithItsOwnOpcodes()
 		{
-			Assert.AreEqual(0x160, DumpVersion("for k, v in pairs({}) do end", true));
-			Assert.AreEqual(0x15E, DumpVersion("local x: number = 0b11 x += 1_0 for i = 1, 2 do if i == x then continue end end return if x then `a` else 4 // 2", true));
-			Assert.AreEqual(0x160, DumpVersion("local x = 1 return x // 2", true));
-			Assert.AreEqual(0x160, DumpVersion("local x = 1 return `{x}`", true));
-			Assert.AreEqual(0x15F, DumpVersion("local x = 1 return function() x //= 2 end", false));
+			Assert.AreEqual(Luau | Locations, DumpFlags("for k, v in pairs({}) do end", true));
+			Assert.AreEqual(Locations, DumpFlags("local x: number = 0b11 x += 1_0 for i = 1, 2 do if i == x then continue end end return if x then `a` else 4 // 2", true));
+			Assert.AreEqual(Luau | Locations, DumpFlags("local x = 1 return x // 2", true));
+			Assert.AreEqual(Luau | Locations, DumpFlags("local x = 1 return `{x}`", true));
+			Assert.AreEqual(Luau, DumpFlags("local x = 1 return function() x //= 2 end", false));
 		}
 
-		static int DumpVersion(string code, bool locations)
+		// The flags of a dump (the byte after its version), without the one of Lua 5.5.
+		const int Locations = 1, Luau = 2;
+
+		static int DumpFlags(string code, bool locations)
 		{
 			Script script = NewScript();
 			var dump = new MemoryStream();
 			script.Dump(script.LoadString(code), dump, locations);
 			dump.Position = 0;
 			Assert.AreEqual(DataType.Function, new Script().LoadStream(dump).Type, "a Script without the option loads it");
-			return BitConverter.ToInt16(dump.ToArray(), 9) & 0xFF | 0x100; // without the mark of register code
+			return dump.ToArray()[11] & ~(4 | 8); // without the marks of Lua 5.5 and of register code
 		}
 
 		// Code of Lua 5.2 compiles to the same instructions and locations with the option, but for its generic for loops.

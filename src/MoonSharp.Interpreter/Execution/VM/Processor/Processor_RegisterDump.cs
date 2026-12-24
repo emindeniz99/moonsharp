@@ -12,8 +12,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 	// int from -128 to 125 as one byte.
 	sealed partial class Processor
 	{
-		// Added to the version of a dump with register code.
-		const int DUMP_CHUNK_REGISTERS = 0x100;
+		// Whether a load takes the register code of a dump. The stack code of a dump is checked (DumpCheck), its register code is not
+		// yet, and a file can hold anything: until it is, a load goes over the block, and only the tests set this.
+		internal static bool s_TakesRegisterCode = false;
+
 		// A change of ROp, of RInstr or of what is written here needs another one.
 		const byte REGISTER_CODE_VERSION = 1;
 
@@ -119,7 +121,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 
 					function.SetLength(0);
-					WriteRegisterCode(functionWriter, p, meta);
+					WriteRegisterFunction(functionWriter, p, meta);
 					functionWriter.Flush();
 
 					blockWriter.Write(meta - baseAddress);
@@ -136,7 +138,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
-		private static void WriteRegisterCode(BinaryWriter bw, RegisterProto p, int meta)
+		private static void WriteRegisterFunction(BinaryWriter bw, RegisterProto p, int meta)
 		{
 			bw.Write((byte)((p.VarArgs >= 0 ? HAS_VARARGS : 0) | (p.IsChunk ? IS_CHUNK : 0) | (p.Caches.Length != 0 ? HAS_CACHES : 0)
 				| (p.K.Length != 0 ? HAS_CONSTANTS : 0) | (p.Names.Length != 0 ? HAS_NAMES : 0)));
@@ -296,12 +298,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// Meta. What is read here can neither ask for more memory than the dump has bytes nor point out of the chunk, but nothing
 		/// checks what the instructions do.
 		/// </summary>
-		private static List<KeyValuePair<int, RegisterProto>> ReadRegisterCode(BinaryReader br, ByteCode bytecode, int baseAddress, int length, bool isWanted)
+		private List<KeyValuePair<int, RegisterProto>> ReadRegisterCode(BinaryReader br, ByteCode bytecode, int baseAddress, int length)
 		{
 			Stream stream = br.BaseStream;
-			long blockEnd = Count(br) + stream.Position;
+			int bytes = br.ReadInt32();
 
-			if (!isWanted)
+			if (bytes < 0 || bytes > stream.Length - stream.Position)
+				throw new ArgumentException("Invalid block length");
+
+			long blockEnd = stream.Position + bytes;
+
+			if (!s_TakesRegisterCode || !m_Script.Options.RegisterVm)
 			{
 				stream.Position = blockEnd;
 				return null;
@@ -320,7 +327,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (bytecode.Code[meta].OpCode != OpCode.Meta || bytecode.Code[meta + 1].OpCode != OpCode.BeginFn)
 					throw InvalidRegisterCode();
 
-				functions.Add(new KeyValuePair<int, RegisterProto>(meta, ReadRegisterCode(br, bytecode, meta, baseAddress + length)));
+				functions.Add(new KeyValuePair<int, RegisterProto>(meta, ReadRegisterFunction(br, bytecode, meta, baseAddress + length)));
 
 				if (stream.Position != end)
 					throw InvalidRegisterCode();
@@ -332,7 +339,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return functions;
 		}
 
-		private static RegisterProto ReadRegisterCode(BinaryReader br, ByteCode bytecode, int meta, int lastAddress)
+		private static RegisterProto ReadRegisterFunction(BinaryReader br, ByteCode bytecode, int meta, int lastAddress)
 		{
 			RegisterProto p = new RegisterProto();
 			p.SymbolList = bytecode.Code[meta + 1].Ref;

@@ -221,6 +221,8 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an 
 | branch `perf/register-border` | Calls between C# and Lua on register code ([numbers](research/2026-12-24-register-vm-2.md#calls-between-c-and-lua)): 98 kinds of call take 0.954 of the stack engine's time as NativeAOT code (0.988 before), a call of a Lua function from C# 0.85 to 0.97. |
 | branch `test/incremental-gc` | The suite, the samples and the soak as IL2CPP code with Unity's incremental collector, which every earlier run lacked, on 2021.3, 2022.3 and 6000.0. A search of the heap at the end of each mark phase finds a reference stored without a write barrier: none, `perf/write-barriers` included ([research/2026-12-24-incremental-collector.md](research/2026-12-24-incremental-collector.md)). |
 
+| branch `feat/checked-bytecode` | The code of a dump is checked when it is loaded, in [research/2026-12-24-checked-bytecode.md](research/2026-12-24-checked-bytecode.md) (`src/DevTools/Research/CheckedBytecode`). One pass per function proves that every local, upvalue, constant and jump exists, that the value stack has one depth on every way to an instruction, and that what the loop and the fusion pass know by a name or a place is where the compiler puts it; anything else is "bad binary format". 295 dumps of the repository's scripts load and run, the corpus passes from bytecode and 6,136 host calls give the same results through dumps; of eight million changed dumps (one million random bytes, seven million by a tool that knows the format) none gave an exception other than the documented kinds, left a call on the stacks or reached a value outside its table, where 20,000 without the check gave five kinds of .NET exception, a stack overflow and a changed local of the caller. A build that compares the real depth of the stack with the checked one at every instruction agreed over 1,121 million instructions, and no dump read a slot above the top of the stack. The check takes 10% of what loading a dump saves against source (budget: 20%). The DLL grows by 12,800 bytes. |
+
 ## In progress
 
 | Work | Where |
@@ -329,7 +331,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - From `fix/vm-correctness`:
   - A cyclic `require` reports its "stack overflow" at the module's first statement or, depending on which stack fills first, inside `require`'s own Lua code (`libfunc_require:(7,1-30)`); Lua 5.2 reports "C stack overflow" at the `require` call. Counting `require` against the 200-level limit would match it.
 - From `fix/hostile-scripts` ([research/2026-12-23-hostile-scripts.md](research/2026-12-23-hostile-scripts.md)):
-  - A damaged dump can still end the process. `ScriptOptions.BinaryChunks` lets a host refuse the dumps of its scripts, and `ScriptHost` does (`fix/binary-chunks`); a verifier would let scripts load their own again.
+  - Dumps are checked since `feat/checked-bytecode` (see "Done"). Left from it: the hosts still refuse a dump as text by default and `BinaryChunks` still starts as `Allowed`, both as before the check; whether a checked dump is safe enough to change either default is the owner's call ("Needs the owner"). The check does not pair `ToClose` markers with the blocks that close them (the memory limit bounds what waits instead), and it trusts the names and line numbers of a dump. The register engine needs its own rules before its code can be dumped.
   - On IL2CPP only the count of 200 levels protects a small stack. The 200 need up to 637 KB on Linux x64 ([measured](research/2026-12-24-vm-instructions.md#il2cpp)) and up to 705 KB on ARM64 ([under qemu](research/2026-12-24-il2cpp-arm64.md#native-stack)), so a thread of 512 KB is too small. Lower the count there, or document the thread size a host needs.
 - From the review of the table's length, ordered prefix, runs of integer keys and string hash on `fix/review-findings-2` and `-3` (0740b347, ca1d70b9, aafef25f, e61135d6; a model of the documented rules agreed with the table over 7.8 million random steps, 11,656 of them refused by a memory limit; no wrong result found, and nothing against the string hash: Marvin's blocks and tail as in .NET, the secret made before any hash is taken):
   - The scan for the length of a table without an owner (`new Table(null)`, `DynValue.NewPrimeTable()`) does not reach the interrupt handler, because the table knows no script. A script that is given such a table with a million keys and repeats `t[1] = nil t[1] = 1 local n = #t` kept the handler waiting 3.9 s (x64, .NET 8); with an owner it is called every 0.35 ms. Before 0740b347 the same walk ran at the store, for every table. Smallest fix: the VM and the `table` library pass their script to the scan.
@@ -485,7 +487,7 @@ what is left and what "done" means.
    lowest engine version that runs it, plus a signature.
    - Why: the client runs only what the backend built, and an old client rejects a bundle it cannot run
      before the first script starts, instead of failing halfway.
-   - In place: dumps carry a format version (0x15E today) and readers reject a newer one.
+   - In place: dumps carry a format version (0x170 today) and readers reject every other one.
    - Left: the bundle and manifest format and the signature algorithm. It must verify on netstandard2.0,
      Unity Mono and IL2CPP, the browser and Java; which algorithms every one of them ships is not
      checked yet [U]. A host-supplied verifier callback is the fallback.
@@ -512,6 +514,7 @@ what is left and what "done" means.
 
 What a first release needs is on a page of its own, with the steps: [release-readiness.md](release-readiness.md).
 - **An hour with a Unity editor and a phone:** [unity-checklist.md](unity-checklist.md), ten steps with what each should show.
+- Dumps are checked now (`feat/checked-bytecode`). Decide whether the defaults follow: `ScriptOptions.BinaryChunks` stays `Allowed` and the hosts' `allowBytecode` stays off, as before the check. Nothing was changed, because both are observable and the check is new; [safe-scripts.md](safe-scripts.md) still tells a host whose scripts need no dumps to refuse them.
 - Unity account secrets for `.github/workflows/unity.yml`. Checklist:
   1. On the Unity account (a Personal licence is enough), turn on two-factor sign-in with an authenticator app, not email. Keep the setup key (the base32 text behind the QR code); that is `UNITY_TOTP_KEY`, not a six-digit code.
   2. Add repository secrets `UNITY_EMAIL`, `UNITY_PASSWORD` and `UNITY_TOTP_KEY` (Settings, Secrets and variables, Actions).

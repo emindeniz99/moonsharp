@@ -766,8 +766,10 @@ Do not give untrusted scripts the `debug` module: `debug.setupvalue` and
 `debug.getregistry` change state that no read-only table protects.
 
 When they have `load`, also set `script.Options.BinaryChunks` to
-`BinaryChunks.FromScriptLoader` or `Refused`: MoonSharp does not check the code
-of a dump, and one that a script changed can end the process.
+`BinaryChunks.FromScriptLoader` or `Refused` unless the scripts need dumps. The
+code of a dump is checked when it is loaded
+([safe-scripts.md](safe-scripts.md), "Dumps are checked"), but a script that
+cannot load one needs no check.
 
 ## Memory limit
 
@@ -853,8 +855,9 @@ as text in every operation that takes source (`validate`, `load`, `run`):
 `MoonSharp_dump_b64::` followed by the file in base64, the form of
 `string.dump`. Without the option, which is the default, such a text is refused
 with the syntax error "attempt to load a binary chunk (mode is 't')": the hosts
-exist to run text that other people wrote, and a dump is not checked. Set the
-option only on a context that gets nothing but your own files.
+exist to run text that other people wrote, and such text is source. The code
+of a dump is checked when it is loaded ([safe-scripts.md](safe-scripts.md),
+"Dumps are checked"); its names and line numbers are whatever the file says.
 
 `moonsharp-host test --bytecode` runs the whole corpus this way (its contexts
 set the option), so CI shows

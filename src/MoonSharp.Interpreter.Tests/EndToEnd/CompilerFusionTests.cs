@@ -992,14 +992,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		[Lua52]
+		// A dump of a format before the fused opcodes: it belongs to the version that wrote it.
 		[Test]
-		public void BinDump_LoadsAPreviousVersionDumpWithLoops()
+		public void BinDump_RefusesAPreviousVersionDumpWithLoops()
 		{
 			using (MemoryStream ms = new MemoryStream(Convert.FromBase64String(LoopDump0x152)))
 			{
-				DynValue fn = new Script().LoadStream(ms, null, "old.lua");
-				Assert.AreEqual(20.0, fn.Function.Call(5).Number);
+				var ex = Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(ms, null, "old.lua"));
+				Assert.AreEqual("bad binary format (the chunk was made by another version of MoonSharp: compile it again)", ex.Message);
 			}
 		}
 

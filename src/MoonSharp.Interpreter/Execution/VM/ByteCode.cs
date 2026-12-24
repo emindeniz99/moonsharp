@@ -318,6 +318,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		int AddSymbolList(SymbolRef[] symbols)
 		{
 			Append(ref SymbolLists, ref m_SymbolListCount, symbols);
+
+			// The list itself, which a dump can make as long as it is: counted with the strings, the other part of
+			// the code without a size of its own.
+			m_StringBytes += 8L * symbols.Length;
 			return m_SymbolListCount - 1;
 		}
 
@@ -602,6 +606,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public void Emit_Call(int argCount, string debugName)
 		{
 			Emit(OpCode.Call, argCount, reference: AddName(debugName));
+		}
+
+		/// <summary>
+		/// The call of a generic for's iterator with its state and its control value. An instruction of its own, so
+		/// that nothing has to know this call by a name.
+		/// </summary>
+		public void Emit_IterCall()
+		{
+			Emit(OpCode.IterCall, 2);
 		}
 
 		public void Emit_ThisCall(int argCount, string debugName)

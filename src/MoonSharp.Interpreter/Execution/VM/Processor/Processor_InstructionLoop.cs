@@ -215,6 +215,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						break;
 					case OpCode.Call:
+					case OpCode.IterCall:
 					case OpCode.ThisCall:
 						errorPtr = instructionPtr;
 						instructionPtr = ExecCall(ref i, i.NumVal, instructionPtr, code);
@@ -307,9 +308,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (instructionPtr < 0 && instructionPtr > YIELD_SPECIAL_TRAP)
 							goto return_to_native_code;
 						goto frame_changed;
-					case OpCode.Incr:
-						ExecIncr(ref i);
-						break;
 					case OpCode.ToNum:
 						errorPtr = instructionPtr;
 						ExecToNum(ref i);
@@ -2086,13 +2084,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 
-		private void ExecIncr(ref CodeInstruction i)
-		{
-			// The counter is a stack slot of its own (the loop variable gets a copy), so it changes in place.
-			m_ValueStack.Peek(0).Number += m_ValueStack.Peek(i.NumVal).Number;
-		}
-
-
 		private void ExecCNot(ref CodeInstruction i)
 		{
 			LuaValue v = m_ValueStack.Pop().ToScalar();
@@ -2333,7 +2324,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int argsBase = basePointer - numargs;
 			SymbolRef[] symbols = m_RootChunk.SymbolLists[I.Ref];
 			int fixedCount = symbols.Length;
-			bool hasVarArgs = fixedCount > 0 && symbols[fixedCount - 1].i_Name == WellKnownSymbols.VARARGS;
+			bool hasVarArgs = fixedCount > 0 && symbols[fixedCount - 1].i_VarArgs;
 
 			if (hasVarArgs)
 				fixedCount--;
@@ -2537,7 +2528,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (m_Lua55 && callback.BuiltinId < BuiltinType ? TryFastCall55(callback.BuiltinId, argsCount) : TryFastCall(callback.BuiltinId, argsCount))
 							return instructionPtr;
 					}
-					else if (call != NO_CALL && m_RootChunk.NameOf(ref m_RootChunk.Code[call]) == IteratorCallName)
+					else if (call != NO_CALL && m_RootChunk.Code[call].OpCode == OpCode.IterCall)
 					{
 						int next = IteratorStep(callback.BuiltinId, argsCount, instructionPtr);
 
@@ -3333,6 +3324,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.RegResume:
 					return true;
 				case OpCode.Call:
+				case OpCode.IterCall:
 				case OpCode.ThisCall:
 					return user.NumVal > 0; // f()() calls the first result
 				case OpCode.MoveF:
@@ -3444,7 +3436,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.IterPrep:
 				case OpCode.IterPrepLuau:
 					// for ... in pairs(t): the first three results are what the loop keeps on the stack. In Lua 5.5 a
-					// ToClose stands before the IterPrep, and the fourth result waits to be closed.
+					// ToClose stands before the IterPrep, and the fourth result waits to be closed. DumpCheck holds a
+					// dump to that pair.
 					bool closing = user.OpCode == OpCode.ToClose;
 
 					if ((closing ? code[address + 1].NumVal : user.NumVal) == 1 && (items[first].Type == DataType.Function || items[first].Type == DataType.ClrFunction))
@@ -3473,6 +3466,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return address;
 				case OpCode.TblInitI:
 				case OpCode.Call:
+				case OpCode.IterCall:
 				case OpCode.ThisCall:
 					break;
 				default:

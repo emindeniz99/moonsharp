@@ -145,7 +145,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.Emit_Copy(2);
 
 			// calls f(s, var) - stack : f, s, var, iteration result
-			bc.Emit_Call(2, Processor.IteratorCallName);
+			bc.Emit_IterCall();
 			CallAddress = bc.GetJumpPointForLastInstruction();
 
 			// perform assignment of iteration result- stack : f, s, var, iteration result

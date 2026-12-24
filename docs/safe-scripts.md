@@ -28,10 +28,18 @@ Set it too when the text you give to `DoString` or `LoadString` comes from a pla
 never bytecode, and with the default `Allowed` a text that starts with `MoonSharp_dump_b64::` runs as a dump.
 `Refused` holds for your own `DoFile`, `LoadFile`, `LoadStream` and `RequireModule` too. If you ship bytecode, `FromScriptLoader` allows it there,
 and to `require`, `dofile` and `loadfile` of a script.
-**A dump is trusted input:** in a test, 296 of 9,576 dumps with one changed byte loaded and then failed with a .NET exception.
-A host that loads dumps it did not make itself has no protection: MoonSharp does not check the code of a dump, and
-`pcall` and the limits do not catch what broken code does, because it fails inside the interpreter (wrong stack
-slots, jumps to anywhere) and not as a Lua error.
+**Dumps are checked.** The code of a dump is checked when it is loaded, whoever loads it, before any of it runs: every
+local, upvalue, constant and jump exists in its function, the value stack has the same depth on every way to an
+instruction, and what the interpreter knows by a mark or a place (`...`, the call of a `for ... in`) is where the
+compiler puts it. A dump that does not prove this is refused with the syntax error `bad binary format (...)`; nothing
+is repaired. A dump that passes runs under the same sandbox table, limits and error kinds as source: eight million
+changed dumps (one million with random bytes, seven million changed by a tool that knows the format) were refused, ran
+or failed as a script fails, with no other exception, no call left on the stacks and no value from outside their
+table ([research/2026-12-24-checked-bytecode.md](research/2026-12-24-checked-bytecode.md)). Three things a dump can
+still do that its source could not: carry names and line numbers that are not those of any file (they show in error
+messages and in the debugger); hold instructions in an order that no source compiles to, such as a jump into a loop,
+which runs as the instructions say; and be of an older format, which is held to the same rules and refused where it
+does not keep them. The check is new: keep `Refused` where scripts need no dumps.
 The same module has `dofile`, `loadfile` and `require`, which read through `script.Options.ScriptLoader`: set a
 loader that knows only your scripts.
 

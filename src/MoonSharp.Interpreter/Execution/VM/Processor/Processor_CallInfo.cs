@@ -108,11 +108,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			switch (code[address].OpCode)
 			{
+				case OpCode.IterCall:
+					return kind = "for iterator";
 				case OpCode.Call:
 				case OpCode.ThisCall:
-					if (m_RootChunk.NameOf(ref code[address]) == IteratorCallName)
-						return kind = "for iterator";
-
 					string nameKind;
 					string name = VariableName(address, code[address].NumVal, entryPoint, out nameKind);
 
@@ -210,7 +209,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (code[i].OpCode == OpCode.Args)
 				{
 					SymbolRef[] symbols = m_RootChunk.SymbolLists[code[i].Ref];
-					isVarArg = symbols[symbols.Length - 1].i_Name == WellKnownSymbols.VARARGS;
+					isVarArg = symbols[symbols.Length - 1].i_VarArgs;
 					return isVarArg ? symbols.Length - 1 : symbols.Length;
 				}
 			}

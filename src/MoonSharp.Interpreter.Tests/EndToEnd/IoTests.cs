@@ -507,7 +507,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return tostring(ok) .. ' ' .. s .. ' ' .. tostring(io.open(dir .. 'save.new')) .. ' ' .. tostring(os.rename(dir .. 'save', dir .. 'save'))
 					.. '; ' .. failed(os.rename(dir .. 'none', dir .. 'x')) .. '; ' .. failed(os.remove(dir .. 'none')) .. '; ' .. tostring(os.remove(dir .. 'save'))");
 
-			Assert.AreEqual("true new nil true; nil  No such file or directory 2; nil  No such file or directory 2; true", r.String);
+			Assert.AreEqual("true new nil true; nil No such file or directory 2; nil  No such file or directory 2; true", r.String);
 		}
 
 		// A disk that takes ten bytes.

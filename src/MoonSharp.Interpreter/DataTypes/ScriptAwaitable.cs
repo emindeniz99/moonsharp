@@ -31,6 +31,14 @@ namespace MoonSharp.Interpreter
 		public abstract DynValue GetResult(Script script);
 
 		/// <summary>
+		/// The coroutine that waits was ended by the host. Returns the C# work, whose result nobody takes now.
+		/// </summary>
+		internal virtual ScriptAwaitable Abandon()
+		{
+			return this;
+		}
+
+		/// <summary>
 		/// A task without a result.
 		/// </summary>
 		public static ScriptAwaitable FromTask(Task task)

@@ -5,12 +5,27 @@ class Arena
 {
 	int tries; public Script S; Table env; DynValue caller; int ticks; public bool Touched; public string TouchedBy = "";
 	readonly HashSet<object> secrets = new HashSet<object>(); readonly LuaVersion version; object processor; FieldInfo valueStack, execStack;
+	public int Interval = 10000, AttachAt; public bool Measure, Steps; bool attached;
+	static readonly FieldInfo s_Interval = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.Processor").GetField("INTERRUPT_INTERVAL", BindingFlags.Static | BindingFlags.NonPublic);
+	public static bool HasInterval { get { return s_Interval != null && !s_Interval.IsLiteral; } }
+	sealed class Stepper : MoonSharp.Interpreter.Debugging.IDebugger
+	{
+		public bool Steps;
+		public MoonSharp.Interpreter.Debugging.DebuggerCaps GetDebuggerCaps() { return MoonSharp.Interpreter.Debugging.DebuggerCaps.CanDebugSourceCode; }
+		public void SetDebugService(MoonSharp.Interpreter.Debugging.DebugService debugService) { } public void SetSourceCode(MoonSharp.Interpreter.Debugging.SourceCode sourceCode) { } public void SetByteCode(string[] byteCode) { }
+		public bool IsPauseRequested() { return false; } public bool SignalRuntimeException(ScriptRuntimeException ex) { return false; } public void SignalExecutionEnded() { }
+		public void Update(MoonSharp.Interpreter.Debugging.WatchType watchType, IEnumerable<MoonSharp.Interpreter.Debugging.WatchItem> items, int stackFrameIndex) { }
+		public List<DynamicExpression> GetWatchItems() { return new List<DynamicExpression>(); } public void RefreshBreakpoints(IEnumerable<MoonSharp.Interpreter.Debugging.SourceRef> refs) { }
+		public MoonSharp.Interpreter.Debugging.DebuggerAction GetAction(int ip, MoonSharp.Interpreter.Debugging.SourceRef sourceref) { return new MoonSharp.Interpreter.Debugging.DebuggerAction { Action = Steps ? MoonSharp.Interpreter.Debugging.DebuggerAction.ActionType.StepIn : MoonSharp.Interpreter.Debugging.DebuggerAction.ActionType.Run }; }
+	}
 	public bool Luau; public Arena(LuaVersion v, bool luau = false) { version = v; Luau = luau; Make(); }
 	void Make()
 	{
 		S = new Script(CoreModules.Preset_SoftSandbox | CoreModules.LoadMethods, version);
 		S.Options.DebugPrint = x => { }; if (Luau) S.Options.LuauFeatures = LuauFeatures.All;
-		S.Options.InterruptHandler = n => ++ticks > 3;
+		// With research.patch the handler runs every Interval instructions, where it measures the memory (which forgets the registers
+		// that are not in use) and, at its AttachAt-th call, attaches a debugger (which takes register code over as stack code).
+		S.Options.InterruptHandler = n => { ++ticks; if (Measure) S.MeasureMemory(); if (ticks == AttachAt) { attached = true; S.AttachDebugger(new Stepper { Steps = Steps }); } return ticks > 3 * (10000 / Interval); };
 		S.MemoryLimit = 64 << 20;
 		Table g = S.Globals; secrets.Clear();
 		g["CANARY"] = "CANARY-GLOBAL";
@@ -52,7 +67,7 @@ class Arena
 			case DataType.String: return v.String.Contains("CANARY") ? "string " + v.String : null;
 			case DataType.ClrFunction: return secrets.Contains(v.Callback) ? "function " + v.Callback.Name : null;
 			case DataType.Function: return secrets.Contains(v.Function) ? "a function of the host" : null;
-			case DataType.Tuple: foreach (DynValue e in v.Tuple) { string l = Leak(e, depth, seen); if (l != null) return l; } return null;
+			case DataType.Tuple: if (v.Tuple == null) return "a register without a value"; foreach (DynValue e in v.Tuple) { string l = Leak(e, depth, seen); if (l != null) return l; } return null;
 			case DataType.Table:
 				if (secrets.Contains(v.Table)) return "a table of the host";
 				if (depth == 0 || !seen.Add(v.Table)) return null;
@@ -77,6 +92,7 @@ class Arena
 		long allocated = GC.GetAllocatedBytesForCurrentThread(); var clock = System.Diagnostics.Stopwatch.StartNew();
 		// what the mutant may have put into its table is gone with a new table each time
 		var e = new Table(S); foreach (var p in env.Pairs) e.Set(p.Key, p.Value);
+		if (Interval != 10000) s_Interval.SetValue(null, Interval);
 		try
 		{
 			DynValue r = S.Call(caller, DynValue.NewString("MoonSharp_dump_b64::" + Convert.ToBase64String(dump)), DynValue.NewTable(e));
@@ -93,10 +109,13 @@ class Arena
 		catch (ScriptRuntimeException) { outcome = "error"; }   // not enough memory, for one
 		catch (SyntaxErrorException ex) { outcome = "!SYNTAX outside load: " + ex.Message; }
 		catch (Exception ex) { outcome = "!EXCEPTION " + ex.GetType().Name + ": " + ex.Message.Split((char)10)[0] + (Environment.GetEnvironmentVariable("TRACE") != null ? ex.ToString() : ""); broken = true; }
+		if (Interval != 10000) s_Interval.SetValue(null, 10000);
+		if (attached) { attached = false; try { S.DetachDebugger(); } catch (Exception) { broken = true; } }
 		if (Touched && outcome[0] != '!') outcome = "!TOUCHED " + TouchedBy;
 		allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
 		if (outcome[0] != '!' && clock.ElapsedMilliseconds > MaxMilliseconds) outcome = "!SLOW " + clock.ElapsedMilliseconds + " ms after " + outcome;
-		if (outcome[0] != '!' && allocated > MaxBytes) outcome = "!MEMORY " + (allocated >> 20) + " MB allocated after " + outcome;
+		// A loop that the handler stops after thousands of measurements has allocated what those took.
+		if (outcome[0] != '!' && allocated > MaxBytes && !(outcome == "interrupted" && Interval != 10000)) outcome = "!MEMORY " + (allocated >> 20) + " MB allocated after " + outcome;
 		// the Script afterwards
 		try
 		{
@@ -115,21 +134,32 @@ static class Attack
 	public static int Main2(string[] argv)
 	{
 		string mode = argv[1]; int first = int.Parse(argv[2]), count = int.Parse(argv[3]); string progress = argv[4];
-		var seeds = new List<KeyValuePair<LuaVersion, byte[]>>(); var names = new List<string>(); var luau = new List<bool>();
+		var seeds = new List<KeyValuePair<LuaVersion, byte[]>>(); var names = new List<string>(); var luau = new List<bool>(); var blockAt = new List<int>();
 		foreach (string file in argv.Skip(5))
 			foreach (string chunk in File.ReadAllText(file).Split(new[] { "\n----\n" }, StringSplitOptions.None))
 				foreach (LuaVersion v in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
 				{
 					var s = new Script(CoreModules.Preset_Complete, v); if (chunk.StartsWith("--luau")) s.Options.LuauFeatures = LuauFeatures.All; DynValue fn; try { fn = s.LoadString(chunk, null, "seed"); } catch (Exception ex) { if (mode == "plain") Console.WriteLine("no seed (" + v + "): " + ex.Message + "  " + chunk.Substring(0, Math.Min(50, chunk.Length))); continue; }
-					foreach (bool locations in new[] { true, false }) { var ms = new MemoryStream(); s.Dump(fn, ms, locations); seeds.Add(new KeyValuePair<LuaVersion, byte[]>(v, ms.ToArray())); luau.Add(chunk.StartsWith("--luau")); names.Add(Path.GetFileName(file) + "#" + seeds.Count); }
+					// With REGISTER_VM=1 a dump ends with the block of register code: it starts where the same dump of a Script without that option ends.
+					var stack = new Script(CoreModules.Preset_Complete, v); stack.Options.RegisterVm = false; stack.Options.LuauFeatures = s.Options.LuauFeatures; DynValue plain = stack.LoadString(chunk, null, "seed");
+					foreach (bool locations in new[] { true, false })
+					{
+						var ms = new MemoryStream(); s.Dump(fn, ms, locations); var short_ = new MemoryStream(); stack.Dump(plain, short_, locations);
+						seeds.Add(new KeyValuePair<LuaVersion, byte[]>(v, ms.ToArray())); blockAt.Add(ms.Length > short_.Length ? (int)short_.Length : -1); luau.Add(chunk.StartsWith("--luau")); names.Add(Path.GetFileName(file) + "#" + seeds.Count);
+					}
 				}
 		// A dump of Luau's syntax loads where the script has that syntax: those seeds have arenas of their own.
 		var made = new Dictionary<string, Arena>();
 		Func<int, Arena> arena = k => { string key = seeds[k].Key + (luau[k] ? " luau" : ""); Arena a; if (!made.TryGetValue(key, out a)) made[key] = a = new Arena(seeds[k].Key, luau[k]); return a; };
 		var tally = new SortedDictionary<string, int>(); int failures = 0;
+		// HANDOVER=1, with research.patch: checkpoints every few instructions, with a measurement or a debugger that attaches.
+		bool handover = Environment.GetEnvironmentVariable("HANDOVER") != null; if (handover && !Arena.HasInterval) { Console.WriteLine("HANDOVER needs a build with research.patch"); return 2; }
 		if (mode == "plain")
 		{
-			for (int k = 0; k < seeds.Count; k++) { string o = arena(k).Try(seeds[k].Value); if (o != "ran") Console.WriteLine(names[k] + " " + seeds[k].Key + ": " + o + "  " + arena(k).TouchedBy); Tally(tally, o); }
+			// With HANDOVER every seed also runs with a checkpoint after every 1 to 12 instructions, measured, and with a debugger from the first to the 40th on.
+			if (handover) for (int k = 0; k < seeds.Count; k++) for (int n = 0; n < 96; n++) { Arena a = arena(k); a.Interval = 1 + n % 12; a.Measure = (n / 12 & 1) != 0; a.AttachAt = n / 24 == 0 ? 0 : 1 + (n * 7 + n / 24 * 13) % 40; a.Steps = (n / 48 & 1) != 0; string o = a.Try(seeds[k].Value); if (o != "ran" && o != "interrupted") Console.WriteLine(names[k] + " " + seeds[k].Key + " every " + a.Interval + (a.Measure ? " measured" : "") + " debugger at " + a.AttachAt + (a.Steps ? " stepping" : "") + ": " + o); Tally(tally, "handover " + o.Split(' ')[0]); a.Interval = 10000; a.Measure = false; a.AttachAt = 0; }
+			// The dump as it is, and written again from its parts: both run.
+			for (int k = 0; k < seeds.Count; k++) { string o = arena(k).Try(seeds[k].Value); string again = arena(k).Try(Model.Parse(seeds[k].Value, blockAt[k]).Write()); if (again != o) o = "!REWRITTEN " + again + " and not " + o; if (blockAt[k] >= 0) Tally(tally, "with a block"); if (o != "ran") Console.WriteLine(names[k] + " " + seeds[k].Key + ": " + o + "  " + arena(k).TouchedBy); Tally(tally, o); }
 		}
 		else for (int seed = first; seed < first + count; seed++)
 		{
@@ -141,14 +171,17 @@ static class Attack
 			}
 			else
 			{
-				Model m = Model.Parse(seeds[which].Value).Clone(); int changes = 1 + (r.Next(4) == 0 ? r.Next(3) : 0); what = "";
-				for (int c = 0; c < changes; c++) what += Mutate.One(r, m) + " ";
+				// "format" changes the stack code, "block" the register code, "both" one of them each time.
+				Model m = Model.Parse(seeds[which].Value, blockAt[which]).Clone(); int changes = 1 + (r.Next(4) == 0 ? r.Next(3) : 0); what = "";
+				if (mode != "format" && m.Block == null) { Tally(tally, "no block"); continue; }
+				for (int c = 0; c < changes; c++) what += (mode == "block" || (mode == "both" && r.Next(2) == 0) ? MutateBlock.One(r, m) : Mutate.One(r, m)) + "; ";
 				try { dump = m.Write(); } catch (Exception) { Tally(tally, "not written"); continue; }
 			}
 			if (Environment.GetEnvironmentVariable("SHOW") != null) { Model sm = Model.Parse(dump); Type opt = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.OpCode"); for (int k = 0; k < sm.Code.Count; k++) { Ins x = sm.Code[k]; Console.WriteLine(k + "  " + Enum.GetName(opt, x.Op) + " " + x.N1 + " " + x.N2 + " " + x.N3 + (x.Name != "" ? " '" + x.Name + "'" : "") + (x.HasValue ? " =" + x.Value : "") + (x.Sym >= 0 && x.Sym < sm.Syms.Count ? " sym " + sm.Syms[x.Sym].Type + ":" + sm.Syms[x.Sym].Index + ":" + sm.Syms[x.Sym].Name : "") + (x.Syms.Length > 0 ? " [" + string.Join(",", x.Syms.Select(q => q >= 0 && q < sm.Syms.Count ? sm.Syms[q].Type + ":" + sm.Syms[q].Index + ":" + sm.Syms[q].Name : "?")) + "]" : "")); } }
 			if ((seed & 1023) == 0) File.WriteAllText(progress, seed.ToString());
 			File.WriteAllText(progress + ".now", seed + " " + names[which] + " " + what);
 			long differed = Trace.Failures;
+			if (handover) { var h = new Random(seed * 31 + 7); Arena a = arena(which); a.Interval = 1 + h.Next(12); a.Measure = h.Next(2) == 0; a.AttachAt = h.Next(3) == 0 ? 0 : 1 + h.Next(40); a.Steps = h.Next(2) == 0; what += "every " + a.Interval + (a.Measure ? " measured" : "") + (a.AttachAt != 0 ? " debugger at " + a.AttachAt + (a.Steps ? " stepping" : "") : ""); }
 			string o = arena(which).Try(dump);
 			if (Trace.Failures != differed && o[0] != '!') { o = "!TRACE " + Trace.First; Trace.Clear(); }
 			if (o[0] == '!') { failures++; if (failures <= 400) Console.WriteLine("seed " + seed + " " + names[which] + " " + seeds[which].Key + " [" + what.Trim() + "]: " + o); o = o.Split(' ')[0]; }

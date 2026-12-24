@@ -4,9 +4,9 @@ static class P
 	// accept <files...>: every source compiled, dumped and loaded again; refusals by message
 	static int Main(string[] argv)
 	{
+		if (Environment.GetEnvironmentVariable("REGISTER_VM") is string engine) Script.DefaultOptions.RegisterVm = engine == "1"; // dumps with the block of register code
 		if (argv[0] == "time") return Time(argv);
 		if (argv[0] == "attack") return Attack.Main2(argv);
-		if (Environment.GetEnvironmentVariable("REGISTER_VM") is string engine) Script.DefaultOptions.RegisterVm = engine == "1"; // dumps with the block of register code
 		if (argv[0] == "dis") { var sc = new Script(CoreModules.Preset_Complete, (LuaVersion)Enum.Parse(typeof(LuaVersion), argv[2])); sc.LoadString(File.ReadAllText(argv[1]), null, "x"); object bc = typeof(Script).GetField("m_ByteCode", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(sc); bc.GetType().GetMethod("Dump").Invoke(bc, new object[] { argv[3] }); return 0; }
 		var refused = new Dictionary<string, List<string>>(); int ok = 0, nosrc = 0, total = 0;
 		foreach (string file in argv.Skip(1))
@@ -27,27 +27,29 @@ static class P
 		foreach (var kv in refused.OrderByDescending(k => k.Value.Count)) Console.WriteLine(kv.Value.Count + "  " + kv.Key + "\n      e.g. " + kv.Value[0]);
 		return refused.Count == 0 ? 0 : 1;
 	}
-	// time <rounds> <files...>: loading every file from source, from its dump without the check and with it
+	// time <rounds> <files...>: loading every file from source, from its dump without the check and with it.
+	// With REGISTER_VM=1 the dumps have the block of register code: "no check" is then a Script without the option,
+	// which does not read the block, and "checked" one with it, which reads, checks and takes the register code.
 	static int Time(string[] argv)
 	{
 		int rounds = int.Parse(argv[1]); var sources = new List<string>(); var dumps = new List<byte[]>(); long sourceBytes = 0, dumpBytes = 0;
 		var check = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.Processor").GetField("s_CheckDumps", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
-		bool locations = Environment.GetEnvironmentVariable("NOLOCATIONS") == null;
+		bool locations = Environment.GetEnvironmentVariable("NOLOCATIONS") == null; bool registers = Script.DefaultOptions.RegisterVm; if (registers) check = null;
 		foreach (string file in argv.Skip(2))
 		{
 			string code = File.ReadAllText(file); var s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52); DynValue fn;
 			try { fn = s.LoadString(code, null, "x"); } catch (Exception) { continue; }
-			var ms = new MemoryStream(); s.Dump(fn, ms, locations); sources.Add(code); dumps.Add(ms.ToArray()); sourceBytes += code.Length; dumpBytes += ms.Length;
+			var ms = new MemoryStream(); try { s.Dump(fn, ms, locations); } catch (ArgumentException) { continue; } sources.Add(code); dumps.Add(ms.ToArray()); sourceBytes += code.Length; dumpBytes += ms.Length;
 		}
 		Console.WriteLine(sources.Count + " files, " + sourceBytes + " bytes of source, " + dumpBytes + " bytes of dumps");
-		if (check == null) Console.WriteLine("no switch for the check in this build (research.patch adds it): all three dump rows are loads with the check");
+		if (registers) Console.WriteLine("dumps with register code: 'no check' loads them without the block, 'checked' reads, checks and takes it"); else if (check == null) Console.WriteLine("no switch for the check in this build (research.patch adds it): all three dump rows are loads with the check");
 		var t = new double[4][]; for (int k = 0; k < 4; k++) t[k] = new double[rounds];
 		var clock = new System.Diagnostics.Stopwatch();
 		for (int r = -2; r < rounds; r++)
 		{
 			for (int k = 0; k < 4; k++)
 			{
-				int kind = (k + Math.Max(r, 0)) % 4; var s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52); if (check != null) check.SetValue(null, kind == 2);
+				int kind = (k + Math.Max(r, 0)) % 4; var s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52); if (check != null) check.SetValue(null, kind == 2); if (registers) s.Options.RegisterVm = kind == 0 || kind == 2;
 				var streams = dumps.Select(d => new MemoryStream(d)).ToList();
 				GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
 				clock.Restart();

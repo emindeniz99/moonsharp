@@ -26,7 +26,8 @@ static class UpdatesCheck
 	static int s_Port, s_OwnVersion;
 	static long s_Sent;
 	static bool s_Compiled;
-	static string s_Url, s_Modulus, s_Lua;
+	static string s_Url, s_Modulus, s_Lua, s_Name = "tower-game";
+	static string[] s_Keys;
 	static RSACryptoServiceProvider s_Key, s_SecondKey;
 
 	// What the server has, and what it was asked for.
@@ -114,13 +115,13 @@ static class UpdatesCheck
 	}
 
 	/// <summary>What publish.sh wrote, with a key from openssl.</summary>
-	public static void Published(string folder, string modulus)
+	public static void Published(string folder, string modulus, int version = 2)
 	{
 		Clean();
 		foreach (string file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
 			s_Files[file.Substring(folder.Length).Replace('\\', '/')] = File.ReadAllBytes(file);
 		s_Modulus = modulus;
-		Start("publish.sh", "Scripts: version 2, new", null, "Hello! A sword costs 30 gold.");
+		Start("publish.sh", "Scripts: version " + version + ", new", null, "Hello! A sword costs 30 gold.");
 		s_Modulus = null;
 	}
 
@@ -143,7 +144,7 @@ static class UpdatesCheck
 		s_Key = mine;
 		Start("another key", FromApp, "warning: Scripts: the manifest is not used: the signature is wrong");
 
-		foreach (string page in new[] { "", "<html>Log in to this Wi-Fi</html>", "\n\n\n", "format 1\nAAAA\napp my-game\n" })
+		foreach (string page in new[] { "", "<html>Log in to this Wi-Fi</html>", "\n\n\n", "format 1\nAAAA\napp tower-game\n" })
 		{
 			s_Files["/1/manifest.txt"] = Bytes(page);
 			Start("no manifest: " + page.Replace("\n", "|"), FromApp, "warning: Scripts: the manifest is not used: ");
@@ -334,8 +335,8 @@ static class UpdatesCheck
 		foreach (string[] c in new[]
 		{
 			new[] { "format 2\n" + right.Substring(9), "it says \"format 2\", this app needs \"format 1\"" },
-			new[] { right.Replace("app my-game", "app my-game-test"), "it says \"app my-game-test\", this app needs \"app my-game\"" },
-			new[] { right.Replace("app my-game\n", ""), "it says \"lua " },
+			new[] { right.Replace("app tower-game", "app tower-game-test"), "it says \"app tower-game-test\", this app needs \"app tower-game\"" },
+			new[] { right.Replace("app tower-game\n", ""), "it says \"lua " },
 			new[] { right.Replace("lua " + s_Lua, "lua 5.4"), "it says \"lua 5.4\", this app needs \"lua " + s_Lua + "\"" },
 			new[] { right.Replace("lua " + s_Lua + "\n", ""), "it says \"api 1\", this app needs \"lua " + s_Lua + "\"" },
 			new[] { right.Replace("version 2", "version two"), "this app does not know the line \"version two\"" },
@@ -385,8 +386,60 @@ static class UpdatesCheck
 		Clean();
 		s_Key = new RSACryptoServiceProvider(1024);
 		Publish(2, s_Main, s_Text);
-		Start("a short key", FromApp, "warning: Scripts: the manifest is not used: a public key has 1024 bits, and needs 2048 or more");
+		Start("a short key", FromApp, "error: Scripts: element 0 of publicKeys is no public key");
 		s_Key = first;
+
+		// A mistake in a key, before the good one and after it, with something to download and without.
+		string good = Modulus(s_Key), other = Modulus(s_SecondKey);
+		foreach (string[] c in new[]
+		{
+			new[] { "no hex digit", "x" + other.Substring(1) },
+			new[] { "a digit too few", other.Substring(1) },
+			new[] { "two digits too few", other.Substring(2) },
+			new[] { "a digit too many", other + "1" },
+			new[] { "the start is there twice", "Modulus=" + other },
+			new[] { "a space after it", other + " " },
+			new[] { "a new line after it", other + "\n" },
+			new[] { "two spaces before it", "  " + other },
+			new[] { "an even number", other.Substring(0, other.Length - 1) + "0" },
+			new[] { "empty", "" },
+		})
+		{
+			for (int at = 0; at < 2; at++)
+			{
+				Clean();
+				Publish(2, s_Main, s_Text);
+				s_Keys = at == 0 ? new[] { c[1], good } : new[] { good, c[1] };
+				string error = "error: Scripts: element " + at + " of publicKeys is no public key, so no update is used: ";
+				Start("a key, " + c[0] + ", at " + at, FromApp, error);
+				s_Url = "";
+				Start("a key, " + c[0] + ", at " + at + ", no URL", FromApp, error);
+			}
+		}
+
+		Clean();
+		Publish(2, s_Main, s_Text);
+		s_Keys = new[] { other.ToLowerInvariant(), good.ToLowerInvariant() };
+		Start("keys in small letters", "Scripts: version 2, new");
+		s_Keys = null;
+
+		// The name that every project starts with.
+		foreach (string name in new[] { "my-game", "" })
+		{
+			Clean();
+			s_Name = name;
+			PublishBody(Body(2, s_Main, s_Text).Replace("app tower-game", "app " + name), s_Key);
+			s_Files["/1/" + Hash(s_Main)] = Bytes(s_Main);
+			s_Files["/1/" + Hash(s_Text)] = Bytes(s_Text);
+#if UNITY_EDITOR
+			Start("the name '" + name + "'", "Scripts: version 2, new", "warning: Scripts: give the game a name of its own");
+#else
+			Start("the name '" + name + "'", "Scripts: version 2, new");
+#endif
+			s_Url = "";
+			Start("the name '" + name + "', no URL", "Scripts: version 2, downloaded before");
+		}
+		s_Name = "tower-game";
 	}
 
 	// One second is the time of the phone, which can have been busy.
@@ -442,8 +495,9 @@ static class UpdatesCheck
 		app.ownScripts = new[] { new TextAsset(s_Compiled ? Dump(s_Main) : s_Main) { name = "main" }, new TextAsset(s_Compiled ? Dump(s_Text) : s_Text) { name = "text" } };
 		app.ownVersion = s_OwnVersion;
 		app.waitSeconds = seconds;
+		app.appName = s_Name;
 		app.url = s_Url ?? "http://127.0.0.1:" + s_Port;
-		app.publicKeys = new[] { s_Modulus ?? Modulus(s_Key), Modulus(s_SecondKey) };
+		app.publicKeys = s_Keys ?? new[] { s_Modulus ?? Modulus(s_Key), Modulus(s_SecondKey) };
 		var start = typeof(ScriptUpdates).GetMethod("Start", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
 		app.StartCoroutine((System.Collections.IEnumerator)start.Invoke(app, null));
 		while (Status(app).Length == 0 && MonoBehaviour.Frame())
@@ -506,7 +560,7 @@ static class UpdatesCheck
 
 	static string Body(int version, string main, string text, int api = 1)
 	{
-		return "format 1\napp my-game\nlua " + s_Lua + "\napi " + api + "\nversion " + version + "\n" + Hash(main) + " main.lua\n" + Hash(text) + " text.lua\n";
+		return "format 1\napp tower-game\nlua " + s_Lua + "\napi " + api + "\nversion " + version + "\n" + Hash(main) + " main.lua\n" + Hash(text) + " text.lua\n";
 	}
 
 	static void PublishBody(string body, RSACryptoServiceProvider key, int api = 1)

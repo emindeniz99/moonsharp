@@ -599,6 +599,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (frame.FrameIndex < 0 || frame.Address < 0 || address < 1 || address >= m_RootChunk.Count)
 				return false;
 
+			// Register code returns from a tail call to one place, the Ret behind RegisterBase.
+			if (address == m_RootChunk.RegisterBase + 3)
+				return true;
+
 			OpCode call = m_RootChunk.Code[address - 1].OpCode;
 			ref CodeInstruction I = ref m_RootChunk.Code[address];
 

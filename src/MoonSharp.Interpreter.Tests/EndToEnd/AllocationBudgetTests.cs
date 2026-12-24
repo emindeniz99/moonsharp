@@ -232,6 +232,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertLuaBudget("empty_loop", "return function(n) for i = 1, n do end end", NoAllocation);
 		}
 
+		sealed class RunDebugger : Debugging.IDebugger
+		{
+			public Debugging.DebuggerCaps GetDebuggerCaps() { return Debugging.DebuggerCaps.CanDebugSourceCode; }
+			public void SetDebugService(Debugging.DebugService debugService) { }
+			public void SetSourceCode(Debugging.SourceCode sourceCode) { }
+			public void SetByteCode(string[] byteCode) { }
+			public bool IsPauseRequested() { return false; }
+			public bool SignalRuntimeException(ScriptRuntimeException ex) { return false; }
+			public void SignalExecutionEnded() { }
+			public void Update(Debugging.WatchType watchType, System.Collections.Generic.IEnumerable<Debugging.WatchItem> items, int stackFrameIndex) { }
+			public System.Collections.Generic.List<DynamicExpression> GetWatchItems() { return new System.Collections.Generic.List<DynamicExpression>(); }
+			public void RefreshBreakpoints(System.Collections.Generic.IEnumerable<Debugging.SourceRef> refs) { }
+			public Debugging.DebuggerAction GetAction(int ip, Debugging.SourceRef sourceref) { return new Debugging.DebuggerAction() { Action = Debugging.DebuggerAction.ActionType.Run }; }
+		}
+
+		[Test]
+		public void AllocationBudget_LoopUnderADebugger()
+		{
+			// The loop made an array for every instruction that a debugger looks at: 56 bytes each, 448 for one pass here.
+			SkipUnlessMeasurable();
+			Script script = new Script(CoreModules.None);
+			script.AttachDebugger(new RunDebugger());
+			AssertBudget("debugged_loop", LuaLoop(script, "return function(n) local x = 0 for i = 1, n do x = x + i % 7 end return x end"), N, NoAllocation);
+		}
+
 		[Test]
 		public void AllocationBudget_FunctionCall()
 		{

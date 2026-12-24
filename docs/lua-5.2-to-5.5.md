@@ -1,7 +1,7 @@
 # From Lua 5.2 to 5.5
 
-A new `Script` runs Lua 5.5. Until the fork's 3.0 it ran Lua 5.2, and it still can: the version is a choice per
-script, and both can run in one process.
+A new `Script` runs Lua 5.5. MoonSharp 2.0 and builds of this fork from before 2026-12-24 ran Lua 5.2, and a script still
+can: the version is a choice per script, and both can run in one process.
 
 | You want | Write |
 |---|---|

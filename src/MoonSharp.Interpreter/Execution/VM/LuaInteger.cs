@@ -142,7 +142,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		public static string ToString(long i)
 		{
-			return i.ToString(CultureInfo.InvariantCulture);
+			return NumberFormatting.ToString(i);
 		}
 
 		/// <summary>

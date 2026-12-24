@@ -124,4 +124,26 @@ second round of the string hash of our own runs on Mono and the .NET Framework o
 
 `tools/controls/check.py` plants 19 of these faults (17 of the survey, 2 of the later ones), one or two per guard, and fails when the test named in the patch
 does not notice. It took 66 seconds on 4 cores that were busy with the survey, 18 of them for the build [S].
-In CI that is about 2 minutes with the SDK's setup [U]. It is in no workflow.
+In CI that is about 2 minutes with the SDK's setup [U]. The job `developer-tools` of `ci.yml` runs it.
+
+## Register code
+
+Later the same day register code became the default engine. Three standing faults damage code that only the stack engine runs, and their
+tests no longer noticed; they run with `REGISTER_VM=0` now. For the register engine 53 faults were planted by hand, each against the whole
+unit suite as Lua 5.5 [S]. 40 were noticed, and 13 were not. 8 of those were holes, and each has a test now:
+
+| What could break unseen | Test |
+|---|---|
+| A time limit came late in a loop over `{ ... }`, or over `{ f() }` of a C# function, with many values | `Interrupt_RegisterCodeCountsTheValuesOfAConstructor` |
+| The memory limit did not see the value stack grow in a recursion with many locals | `MemoryLimit_Stacks` |
+| A measurement of the memory dropped a local that the last instruction of its block still reads | `RegisterVm_AMeasurementInTheLastInstructionOfABlockKeepsItsLocals` |
+| A debugger that attached took the variable of an ended block from its closure | `RegisterVm_ADebuggerThatAttachesAtTheEndOfABlock` |
+| The code read the array that the value stack has left: at the start of a generic for over a callable table, and in `return f()` of a C# function with more than 250 results | `RegisterVm_TheStackCanGrowInEveryInstruction` |
+| An `__index` that goes through another function was not stopped at 200 levels | `NativeStack_MetamethodRecursionIsACStackOverflow` |
+
+The other 5 make no difference that matters [C]: the arguments of a call, the results of a C# function (250 at most on that way) and those
+of `pcall` are counted at their source too; the `...` of a call of a table is unpacked one step later; and the variables that a `break`
+closes are closed at the end of the loop around it or at the return, because no two locals of a function share a register.
+
+29 of the faults stand in `tools/controls`, `register-*.patch`, each noticed in Lua 5.5 and in 5.2. The search also found that the *stack*
+engine never counted the first row: such a loop over 50,000 values runs for 1 to 2 seconds between two checks [S].

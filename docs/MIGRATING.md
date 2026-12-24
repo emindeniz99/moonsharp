@@ -3079,6 +3079,16 @@ behind. Modules that require each other loaded their files 15,000 times and more
 **Affected:** a program that restarts itself with `return dofile(...)` more than 200 times. A loop around `dofile` works, in
 Lua as well.
 
+## `require` of a file that cannot be read is a Lua error
+
+**Before:** an exception of the script loader in `require` (a locked file, a lost connection) went through `pcall` to the
+host. `dofile` and `loadfile` turned the same exception into a Lua error.
+
+**After:** `error loading module 'x' from file 'x.lua':` and the reason, as in Lua.
+
+**Affected:** hosts that catch the exceptions of their own `IScriptLoader` around a script. They get a
+`ScriptRuntimeException`.
+
 ## `debug.debug` ends with its input
 
 **Before:** `debug.debug()` asked for the next line for ever. In Unity, where `ScriptOptions.DebugInput` gives null at

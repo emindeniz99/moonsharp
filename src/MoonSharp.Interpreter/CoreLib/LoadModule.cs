@@ -113,18 +113,29 @@ namespace MoonSharp.Interpreter.CoreLib
 			string name = args.AsType(0, "require", DataType.String, false).String;
 			Script S = executionContext.GetScript();
 			IScriptLoader loader = S.Options.ScriptLoader;
-			string file = loader.ResolveModuleName(name, S.Globals);
+			string file = null;
 
-			if (file == null)
+			try
 			{
-				ScriptLoaderBase paths = loader as ScriptLoaderBase;
+				file = loader.ResolveModuleName(name, S.Globals);
 
-				return DynValue.NewString(paths != null
-					? paths.DescribeMissingModule(name, S.Globals)
-					: "\n\tno module '" + name + "' in " + loader.GetType().Name);
+				if (file == null)
+				{
+					ScriptLoaderBase paths = loader as ScriptLoaderBase;
+
+					return DynValue.NewString(paths != null
+						? paths.DescribeMissingModule(name, S.Globals)
+						: "\n\tno module '" + name + "' in " + loader.GetType().Name);
+				}
+
+				return DynValue.NewTuple(S.LoadFile(file, null, file, ChunkMode(S, null, BinaryChunks.FromScriptLoader)), DynValue.NewString(file));
 			}
-
-			return DynValue.NewTuple(S.LoadFile(file, null, file, ChunkMode(S, null, BinaryChunks.FromScriptLoader)), DynValue.NewString(file));
+			catch (Exception ex) when (!(ex is InterpreterException))
+			{
+				// The loader could not read a file that is there: a Lua error, as from dofile and loadfile.
+				throw new ScriptRuntimeException("error loading module '{0}'{1}:\n\t{2}", name,
+					file != null ? " from file '" + file + "'" : "", IoModule.IoErrorText(ex)) { DoNotDecorateMessage = true };
+			}
 		}
 
 

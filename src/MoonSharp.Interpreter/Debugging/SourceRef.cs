@@ -175,6 +175,24 @@ namespace MoonSharp.Interpreter.Debugging
 			return this;
 		}
 
+		// Lua shows a chunk name that starts with '=' or '@' without that character.
+		internal static string ShownName(Script script, string chunk)
+		{
+			bool prefixed = script.Options.UseLuaErrorLocations && chunk.Length > 0 && (chunk[0] == '=' || chunk[0] == '@');
+			return prefixed ? chunk.Substring(1) : chunk;
+		}
+
+		/// <summary>
+		/// The columns for InterpreterException and ScriptStackFrame: from 1, the end behind the last character, 0 when they are
+		/// not known. With UseLuaErrorLocations the operators have a line only (ByteCode.UseLuaLine).
+		/// </summary>
+		internal void GetColumns(Script script, out int column, out int endColumn)
+		{
+			bool known = !script.Options.UseLuaErrorLocations || ToChar != 0 || FromLine != ToLine;
+			column = known ? FromChar + 1 : 0;
+			endColumn = known ? ToChar + 1 : 0;
+		}
+
 		/// <summary>
 		/// Formats the location according to script preferences
 		/// </summary>
@@ -193,9 +211,7 @@ namespace MoonSharp.Interpreter.Debugging
 
 			if (script.Options.UseLuaErrorLocations || forceClassicFormat)
 			{
-				// Lua shows a chunk name that starts with '=' or '@' without that character.
-				bool prefixed = script.Options.UseLuaErrorLocations && sc.Name.Length > 0 && (sc.Name[0] == '=' || sc.Name[0] == '@');
-				return string.Format("{0}:{1}", prefixed ? sc.Name.Substring(1) : sc.Name, this.FromLine);
+				return string.Format("{0}:{1}", ShownName(script, sc.Name), this.FromLine);
 			}
 			else if (this.FromLine == this.ToLine)
 			{

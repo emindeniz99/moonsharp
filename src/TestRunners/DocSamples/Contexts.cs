@@ -42,6 +42,7 @@ namespace DocSamples
 
 		public static readonly Dictionary<string, Context> All = new Dictionary<string, Context>
 		{
+			["features.md csharp 2"] = new Context { Output = "Runtime\nmain.lua 2:1-22\nfield pet\nmain chunk 2\n" },
 			["README.md csharp 2"] = new Context { Output = "Ann\t6\n1\n" },
 			["README.md lua 1"] = new Context { Before = "player = { Gold = 0 } ", Unchecked = true, Output = "gold: 5" },
 			["README.md csharp 1"] = new Context

@@ -71,7 +71,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 			catch (OutOfMemoryException) when (t_Builder == sb) // no __tostring has run: see ToLuaString
 			{
-				throw LongText.NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 			finally
 			{

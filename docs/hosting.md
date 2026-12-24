@@ -49,15 +49,25 @@ Every call takes and returns JSON text. A result is an envelope:
 
 ```json
 { "ok": true,  "value": 42, "output": "printed text\n", "timing": { "runMs": 0.12 } }
-{ "ok": false, "error": { "kind": "runtime", "message": "config:34: boom", "chunk": "config",
-                          "line": 34, "stack": ["fail config:(34,1-20)"] }, "output": "" }
+{ "ok": false, "error": { "kind": "runtime", "message": "config:(34,2-14): attempt to index a nil value (field 'db')",
+                          "chunk": "config", "line": 34, "column": 3, "endLine": 34, "endColumn": 15,
+                          "variable": { "kind": "field", "name": "db" }, "stack": ["fail config:(34,2-14)"],
+                          "frames": [{ "function": "fail", "chunk": "config", "line": 34, "column": 3, "endLine": 34, "endColumn": 15 }] }, "output": "" }
 ```
 
-`stack` names the frames from the error outwards. Of more than 100 it has the first 50, `"..."` and the last 50.
+**The text of `message` and of `stack`, with the form `config:(34,2-14)`, may change in any version. The other members may not.** They are
+those of the exception in C# ([errors as data](features.md#errors-as-data)): lines and columns count from 1, the end is behind the last
+character, and what is not known is `null`.
+
+- `variable` is what the error blames (`global`, `local`, `upvalue`, `field`, `method` or `constant`, and its name or `null`), else `null`.
+- `frames` has the calls from the error outwards. `function` is `null` for the main chunk, `chunk` for a function of C#. Of more
+  than 100 it has the first 50, `{ "omitted": 64900 }` and the last 50.
+- `stack` is the same for people, with the frames inside the library. Of more than 100 it has the first 50, `"..."` and the last 50.
 
 `kind` is one of:
 
 - `syntax`: the source does not compile.
+- `memory`: the script needed more than the context's memory limit; `pcall` catches it.
 - `runtime`: the script raised an error. When its value is not a string
   (`error({ code = 7 })`, `error()`), `message` is what the value's `__tostring`
   gives, else "(error object is a table value)"; `chunk` and `line` say where it
@@ -67,7 +77,7 @@ Every call takes and returns JSON text. A result is an envelope:
   caught and raises again with level 0 have `null` for both.
 - `input`: the arguments are not valid for the contract (bad JSON, an integer beyond 2^53).
 - `output`: the result cannot be expressed as JSON (a function, a cycle, NaN).
-- `host`: an unknown module or function, or an exception from host code.
+- `host`: an unknown module or function, or an exception from host code; `frames`, `chunk` and `line` then say which call of the script ran.
 - `interrupted`: the call ran past the context's instruction or time limit (see "Limits" below).
 
 ### Operations
@@ -134,7 +144,7 @@ The VM checks both every 10,000 instructions
 the limit. Long work inside one library function (a pattern such as
 `s:find(('a*'):rep(20) .. 'b')`, a sort, a long `string.rep`) asks too, but
 adds no instructions: only the time limit bounds it, so set both. The call then returns an `interrupted` error that names the chunk
-and line where it stopped:
+and line where it stopped (this example and the next leave out the columns, `variable` and `frames`):
 
 ```json
 { "ok": false, "error": { "kind": "interrupted", "message": "instruction limit of 1000000 exceeded",
@@ -189,10 +199,10 @@ in Lua 5.2. The `limits` suite in the corpus checks both on every host.
 
 `memoryLimit` is the number of bytes that the values of the context may take
 (`Script.MemoryLimit`; [Memory limit](#memory-limit) says what counts, what it
-misses and what it costs). A script that needs more gets a `runtime` error:
+misses and what it costs). A script that needs more gets a `memory` error:
 
 ```json
-{ "ok": false, "error": { "kind": "runtime", "message": "rules:(3,15-27): not enough memory",
+{ "ok": false, "error": { "kind": "memory", "message": "rules:(3,15-27): not enough memory",
                           "chunk": "rules", "line": 3, "stack": ["fill (local) rules:(3,15-27)"] }, "output": "" }
 ```
 

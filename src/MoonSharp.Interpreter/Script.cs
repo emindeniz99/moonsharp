@@ -365,7 +365,7 @@ namespace MoonSharp.Interpreter
 			m_MainProcessor.CountInstructions(meter.Steps);
 
 			if (bytes > left)
-				throw CoreLib.StringLib.LongText.NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 		}
 
 		/// <summary>

@@ -4913,6 +4913,28 @@ and `BroadcastMessage`.
 
 **Affected:** scripts that call these methods on a component. Bindings that were generated or hardwired before have to be made again.
 
+## Errors have fields for what tools read from the text
+
+**Before:** an error had `ChunkName` and `Line`; the columns, the kind, the variable and the calls were in texts only. An error whose value
+is not a string and an interrupt had no `ChunkName`. In the JSON of the hosts, "not enough memory" and a `dofile` or `dynamic.eval` of code
+that does not compile were of the kind `runtime`.
+
+**After:** `InterpreterException` has `Kind`, `Column`, `EndLine`, `EndColumn`, `VariableKind`, `VariableName` and `ScriptStack`
+([features.md](features.md#errors-as-data)), and the JSON of an error `column`, `endLine`, `endColumn`, `variable` and `frames`
+([hosting.md](hosting.md#the-contract-version-1)). They do not change after the first release; the texts may.
+
+- `ChunkName` and `Line` of an error with a table (or another value that is not a string) and of an interrupt say where the script was.
+- The JSON kind of "not enough memory" is `memory`, and of code that `dofile` or `dynamic.eval` cannot compile `syntax`. An exception from
+  host code names the chunk and the line of the call.
+- An error that passes through two scripts keeps the calls of the inner one. `StackTrace` of such an error could throw
+  `ArgumentOutOfRangeException`, or name a wrong chunk.
+- A copy (`new ScriptRuntimeException(scriptRuntimeException)`) has all fields of the original.
+- `StackTrace` counts only the frames that it can show in "... 64900 more", and names the main chunk of a dump "main chunk".
+- The exception ID that VS Code shows is `memory` for that kind; it was `runtime`.
+- Java: the record `HostError` has more components.
+
+**Affected:** hosts that ask the JSON for `runtime` to find a lack of memory, and those that took `ChunkName == null` as the sign of an error object.
+
 ## What the original changed between 2.0.0 and the base of this fork
 
 The entries above start at the fork's base, the original's `master` of 2020. A game that comes from the release 2.0.0 of 2016 also meets what

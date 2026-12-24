@@ -175,7 +175,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			}
 			catch (OutOfMemoryException)
 			{
-				throw LongText.NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 		}
 

@@ -47,8 +47,7 @@ namespace MoonSharp.Interpreter
 		{
 			this.Token = syntaxErrorException.Token;
 			this.DecoratedMessage = Message;
-			this.ChunkName = syntaxErrorException.ChunkName;
-			this.Line = syntaxErrorException.Line;
+			CopyDetails(syntaxErrorException);
 		}
 
 		internal void DecorateMessage(Script script)
@@ -58,15 +57,15 @@ namespace MoonSharp.Interpreter
 				SourceRef sref = Token.GetSourceRef(false);
 
 				// Lua's line is the one its lexer has read to, the last of a string over several lines.
-				if (script.Options.UseLuaErrorLocations)
+				if (script.Options.UseLuaErrorLocations && sref.FromLine != sref.ToLine)
 					sref = new SourceRef(sref.SourceIdx, 0, 0, sref.ToLine, sref.ToLine, false);
 
 				DecorateMessage(script, sref);
-			}
 
-			// now: the Script drops the source of a chunk that did not compile (Script.DropSource)
-			if (StackLocation != null)
-				StackFirstLine = ScriptStackTrace.Format(script, StackLocation, null);
+				// now: the Script drops the source of a chunk that did not compile (Script.DropSource)
+				if (StackFirst == null && ScriptStackTrace.IsUserCode(script, sref))
+					StackFirst = new ScriptStackFrame(null, script, sref);
+			}
 		}
 
 		/// <summary>

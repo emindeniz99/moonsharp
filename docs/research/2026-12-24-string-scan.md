@@ -98,6 +98,29 @@ and 0.988 in Lua 5.2 mode. No loop is above its noise: the rows that a full run 
 What these calls cost on a phone is not measured here. If a call of the indexer is about 12 instructions in IL2CPP
 code, which is what 2.9 million gives if that profile ran the loop 1,000 times at 240 calls [U], `game_parse` loses three quarters of them.
 
+## Times as IL2CPP code
+
+91a52b57 against e3539ace (all six commits), Unity 6000.0.85f1, Linux x64, incremental collector on, Lua 5.5. `VmLoops`, both programs and the first
+once more in turns on one core; the least of three rounds in each of four link orders, then the geometric mean of the four [C].
+
+| Loop | Before, ns | After against before | Before again |
+|---|---:|---:|---:|
+| `math_random` | 361 | 0.62 | 1.00 |
+| `str_find_pat` | 813 | 0.72 | 1.00 |
+| `str_byte_char` | 412 | 0.73 | 1.01 |
+| `str_gsub` | 819 | 0.81 | 0.99 |
+| `str_match` | 775 | 0.86 | 1.00 |
+| `pairs20` | 1,759 | 0.87 | 0.98 |
+| `tonumber_str` | 265 | 0.89 | 1.00 |
+| `str_gmatch` | 3,484 | 0.91 | 0.98 |
+| `next_while20` | 8,882 | 0.92 | 0.99 |
+| `game_parse` | 6,403 | 0.93 | 1.03 |
+| `meta_index_fn`, `meta_call`, `meta_lt` | 290 to 308 | 0.94 to 0.96 | 1.00 |
+| 30 small loops, geometric mean | | 0.935 | 1.002 |
+| nine games, geometric mean | | 0.988 | 1.010 |
+
+No loop lost more than its own repetition did, but for `str_rep` and `str_sub` (1.03 and 1.02 against 1.01 and 0.99), which this work did not touch.
+
 ## What is left, and the forms that were weighed
 
 | Reads left | Per operation | A cheaper form |
@@ -125,7 +148,7 @@ proposed.
   after the third and 100,000 (string, pattern, nested) after the last: 0 differ.
 - `Lua52/programs/tables`, random stores, removals and loops from Lua and C#: 40,000 rounds on the third commit, 0
   findings.
-- Not run: Unity, IL2CPP, `barriers.sh` (it needs Unity's editor files), ARM, a device, Java, the browser, timings.
+- Not run: a Unity player, the unit suite as IL2CPP code, `barriers.sh` (it needs Unity's editor files), ARM, a device, Java, the browser.
 
 ## On the side
 

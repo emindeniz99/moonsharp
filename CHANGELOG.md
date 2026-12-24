@@ -284,6 +284,7 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Fixed
 
+- `utf8.charpattern` of Lua 5.5 was a wrong pattern in IL2CPP players: a loop over the characters of a text split an emoji in two.
 - `json.serialize` of a large table lets the interrupt handler run between values, so a time limit stops it. 200,000 fractions took 0.15 s in
   one piece.
 - Scripts can handle events with numbers, enums and structs, such as `event Action<int> ScoreChanged`: `game.ScoreChanged.add(f)`. They were

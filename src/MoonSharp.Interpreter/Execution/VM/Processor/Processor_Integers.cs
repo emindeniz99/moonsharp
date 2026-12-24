@@ -728,14 +728,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						return FastResult(argc, st[best]);
 					}
-				case BuiltinLen:
-				case BuiltinSub:
-				case BuiltinByte:
-					if (!RegisterLibrary(id, first, argc, first - 1, 1))
-						return false;
-
-					m_ValueStack.RemoveLast(argc);
-					return true;
 				default:
 					return false;
 			}

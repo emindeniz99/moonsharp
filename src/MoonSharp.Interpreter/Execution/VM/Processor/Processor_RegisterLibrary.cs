@@ -13,13 +13,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Library function <paramref name="id"/> with the <paramref name="count"/> arguments from register
 		/// <paramref name="from"/> on, for the <paramref name="wanted"/> registers from <paramref name="to"/> on. False with
-		/// nothing changed when the general call has to do it.
+		/// nothing changed when the general call has to do it. With -1 for <paramref name="wanted"/> also when it has not
+		/// exactly one result.
 		/// </summary>
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		private bool RegisterLibrary(int id, int from, int count, int to, int wanted)
 		{
-			if (id < BuiltinLen || id > BuiltinToNumber || count == 0)
+			bool one = wanted < 0;
+
+			if (count == 0)
 				return false;
+
+			if (one)
+				wanted = 1;
 
 			LuaValue[] items = m_ValueStack.Items;
 
@@ -58,23 +64,37 @@ namespace MoonSharp.Interpreter.Execution.VM
 					break;
 
 				case BuiltinByte:
-					if (count > 1 && !IsPosition(ref items[from + 1], out i))
+					if (count > 3 || (count > 1 && !IsPosition(ref items[from + 1], out i)))
 						return false;
 
 					j = i;
 
-					// One character; a range or none goes the ordinary way.
-					if (count > 3 || (count == 3 && (!IsPosition(ref items[from + 2], out j) || i != j)))
+					if (count == 3 && !IsPosition(ref items[from + 2], out j))
 						return false;
 
-					if (i < 0)
-						i += s.Length + 1;
+					// As StringRange.Apply.
+					if (i < 0) i += s.Length + 1;
+					if (j < 0) j += s.Length + 1;
+					if (i < 1) i = 1;
+					if (j > s.Length) j = s.Length;
 
-					if (i < 1 || i > s.Length)
-						return false;
+					if (i != j)
+					{
+						if (one)
+							return false;
 
-					j = StringModule.Unicode2Ascii(s[i - 1]);
-					break;
+						RegisterStringWork(s.Length);
+					}
+
+					for (int k = 0; k < wanted; k++)
+					{
+						if (i + k <= j)
+							SetWhole(ref items[to + k], StringModule.Unicode2Ascii(s[i + k - 1]));
+						else
+							items[to + k].SetNil();
+					}
+
+					return true;
 
 				case BuiltinSub:
 					j = -1;

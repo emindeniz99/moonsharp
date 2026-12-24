@@ -2411,10 +2411,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 								function = ref items[a];
 							}
 
-							if (callee == null && ins.Op == ROp.Call && ins.C >= 0 && ins.N >= 0 && function.Type == DataType.ClrFunction
-								&& RegisterLibrary(((CallbackFunction)function.Object).BuiltinId, a + 1, arguments, bp + ins.B, ins.C))
-								continue;
-
 							if (callee == null || (ins.Op == ROp.CallT && (a > m_Script.Options.TailCallOptimizationThreshold
 								|| m_ExecutionStack.Count > m_Script.Options.TailCallOptimizationThreshold)))
 							{
@@ -2438,7 +2434,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 								{
 									int id = ((CallbackFunction)items[a].Object).BuiltinId;
 
-									if (id != 0 && id < BuiltinNext && (m_Lua55 && id < BuiltinType ? TryFastCall55(id, arguments) : TryFastCall(id, arguments)))
+									if (id >= BuiltinLen && id < BuiltinNext && ins.Op == ROp.Call && ins.C >= 0 && ins.N >= 0)
+									{
+										if (RegisterLibrary(id, a + 1, arguments, bp + ins.B, ins.C))
+										{
+											m_ValueStack.Count = bp + p.FrameSize;
+											continue;
+										}
+									}
+									else if (id != 0 && id < BuiltinNext && (m_Lua55 && id < BuiltinType ? TryFastCall55(id, arguments) : TryFastCall(id, arguments)))
 									{
 										address = ins.Op == ROp.CallT ? resume + 2 : resume;
 										goto finish;

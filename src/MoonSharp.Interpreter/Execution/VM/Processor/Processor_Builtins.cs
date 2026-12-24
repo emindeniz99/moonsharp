@@ -16,17 +16,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 	sealed partial class Processor
 	{
 		internal const int BuiltinAbs = 1, BuiltinCeil = 2, BuiltinFloor = 3, BuiltinSqrt = 4, BuiltinSin = 5,
-			BuiltinCos = 6, BuiltinExp = 7, BuiltinMax = 8, BuiltinMin = 9, BuiltinLen = 10, BuiltinSub = 11,
-			BuiltinByte = 12, BuiltinSelect = 13;
+			BuiltinCos = 6, BuiltinExp = 7, BuiltinMax = 8, BuiltinMin = 9, BuiltinSelect = 10;
 
 		// These do the same in every version of the language; the ones before them have integers in Lua 5.5.
-		internal const int BuiltinType = 14, BuiltinInsert = 15, BuiltinSetMetatable = 16;
+		internal const int BuiltinType = 11, BuiltinInsert = 12, BuiltinSetMetatable = 13;
 
 		// next, the iterator of ipairs and that of a loop over a table in Luau: fast only as the call of a generic for (IteratorStep).
 		internal const int BuiltinNext = 20, BuiltinNextIndex = 21, BuiltinInOrder = 22;
 
-		// Only register code calls these fast (RegisterLibrary, RegisterForEach); the last one is an iterator of gmatch.
-		internal const int BuiltinFind = 17, BuiltinMatch = 18, BuiltinToNumber = 19, BuiltinGMatch = 23;
+		// RegisterLibrary does these, for stack code the first three. The last one is an iterator of gmatch (RegisterForEach).
+		internal const int BuiltinLen = 14, BuiltinSub = 15, BuiltinByte = 16, BuiltinFind = 17, BuiltinMatch = 18, BuiltinToNumber = 19,
+			BuiltinGMatch = 23;
 
 		/// <summary>
 		/// The name of a generic for's call of its iterator, in its Call instruction and in messages. No
@@ -207,7 +207,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case BuiltinLen:
 				case BuiltinSub:
 				case BuiltinByte:
-					if (!RegisterLibrary(id, first, argc, first - 1, 1))
+					if (!RegisterLibrary(id, first, argc, first - 1, -1))
 						return false;
 
 					m_ValueStack.RemoveLast(argc);

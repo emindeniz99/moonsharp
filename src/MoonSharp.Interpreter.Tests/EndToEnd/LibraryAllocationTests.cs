@@ -70,6 +70,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// The iterator, once for the 100 characters. Each step had a list of its arguments and the object around it.
 			Budget("gmatch_step", "local s = ('ab '):rep(33)\nreturn function(n) for i = 1, n do for c, d in s:gmatch('((.))') do end end end", 420);
 			Budget("find_pattern", "local s = 'some text = 1'\nreturn function(n) for i = 1, n do local a, b, p = s:find('%s*=()%s*') end end", NoAllocation);
+			Budget("byte_4", "local s = 'some text'\nreturn function(n) for i = 1, n do local a, b, c, d = s:byte(1, 4) end end", NoAllocation);
 			Budget("tonumber", "local s, f = '12.5', tonumber\nreturn function(n) for i = 1, n do local x = f(s) + f(i) end end", NoAllocation);
 			Budget("find_same_text", "local s, a, b = 'some text = 1', '%s', '+='\nreturn function(n) for i = 1, n do local x = s:find('[%a]+ t') end end", NoAllocation);
 		}
@@ -118,6 +119,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				for _, i in ipairs{ -30, -2, 0, 1, 3, 18, 19, 1e15, -1e15 } do
 					log(i, s:sub(i), s:sub(i, i), s:sub(2, i), s:byte(i), (s:byte(i, i)), #s, s:len())
 					local a, b = s:sub(i, 4) log(a, b)
+					local a, b, c = s:byte(i, 4) log(a, b, c, (s:byte(i, 4)), (s:byte(2, i))) log(s:byte(i, 4))
 				end
 				log(pcall(s.sub, s)) log(pcall(s.find, s)) log(pcall(function() return s:find({}) end)) log(pcall(function() return (5):x() end))
 				log(('5'):find(5), ('12'):sub('1', '1'))

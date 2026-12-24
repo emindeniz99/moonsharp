@@ -68,3 +68,7 @@ clones are named by repository and commit, not by a local path.
 | [landscape/LANDSCAPE.md](landscape/LANDSCAPE.md) | Every way to run server-delivered logic on Unity, browsers and the JVM, compared |
 | [2026-12-24-loops-without-tuples.md](2026-12-24-loops-without-tuples.md) | A generic `for` with its three values on the stack: 248 to 288 bytes a loop to 0, the instructions of seven loops on .NET 8 and Mono, what is left |
 | [2026-12-24-await.md](2026-12-24-await.md) | A script that waits for a C# task: the design (a wait is a forced yield that carries the work), where a script cannot wait, limits and cancellation, IL2CPP and threads, and what was built and measured |
+| [2026-12-24-next-engine-verdict.md](2026-12-24-next-engine-verdict.md) | The plan after the register engine: seven steps with the experiment that stops each, what is not done, and which of the three studies below is right where they differ. Read this one first |
+| [2026-12-24-next-engine-design.md](2026-12-24-next-engine-design.md) | The engine from first principles: what one instruction, one call and one table cost as IL2CPP code, and seven steps ranked by gain against risk |
+| [2026-12-24-next-engine-world.md](2026-12-24-next-engine-world.md) | What the fastest interpreters do today, ten ideas from them, and what no source could answer |
+| [2026-12-24-next-engine-safe-modern.md](2026-12-24-next-engine-safe-modern.md) | Twelve choices that cannot change after the first release without breaking games |

@@ -223,6 +223,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("inner|middle", s.DoString("local names = {} function inner() for i = 1, 2 do names[i] = debug.getinfo(i, 'n').name end end middle() return table.concat(names, '|')").String);
 		}
 
+		// The function that called C# is the running one again after C# called another chunk: for the position of an error
+		// that the C# function raises then, and for the rest of an instruction that the interrupt handler came into.
+		[Test]
+		public void Chunk_IsTheRunningOneAgainAfterACallFromCSharp()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			DynValue other = s.DoString(new string('\n', 40) + "return function() local t = { 9, 8, 7 } return #t end", null, "other");
+
+			foreach (Action call in new Action[] { () => s.Call(other, new DynValue[0]), () => other.Function.Call<double>() })
+			{
+				s.Globals["fail"] = (Action)(() => { call(); throw new ScriptRuntimeException("late"); });
+				var ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString("local a = 1\nfail()\nreturn a", null, "two"));
+				StringAssert.StartsWith("two:(2,", ex.DecoratedMessage);
+
+				int handled = 0;
+				s.Options.InterruptHandler = executed => { handled++; call(); return false; };
+				DynValue r = s.DoString("local n, t = 0, {} for i = 1, 200000 do n = n + 0.25 t.x = 'a' if t.x ~= 'a' then error('b') end end return n");
+				s.Options.InterruptHandler = null;
+				Assert.AreEqual(50000, r.Number);
+				Assert.Greater(handled, 10);
+			}
+		}
+
 		// What a C# function does with the results of a function runs after that has returned to another chunk. An error of
 		// it is at the return, as in one chunk.
 		[Test]

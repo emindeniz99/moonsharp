@@ -1,0 +1,16 @@
+Fault: a call from C# to a function of another chunk leaves that chunk as the running one
+Test: unit ChunkCodeTests.Chunk_IsTheRunningOneAgainAfterACallFromCSharp
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
+index ecb19979..a1752bc4 100755
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
+@@ -130,8 +130,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 					m_CanYield = canYield;
+ 
+-					if (m_RunningChunk != running)
+-						m_RunningChunk = running;
+ 
+ 					if (stopwatch != null)
+ 						stopwatch.Dispose();

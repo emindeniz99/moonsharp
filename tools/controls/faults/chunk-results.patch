@@ -1,0 +1,16 @@
+Fault: the instruction that takes several results is read in the chunk of the function that returns, not in that of its caller
+Test: unit ChunkCodeTests.Chunk_CallsAndResultsBetweenChunks
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+index 086cd177..7a12b534 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -2680,7 +2680,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				if (caller == null)
+ 					return NOT_FUSED;
+ 
+-				ref CodeInstruction user = ref caller.Chunk.Code[frame.ReturnAddress];
++				ref CodeInstruction user = ref m_RunningChunk.Code[frame.ReturnAddress];
+ 
+ 				if (user.OpCode != OpCode.Ret)
+ 				{

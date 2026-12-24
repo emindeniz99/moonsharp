@@ -525,6 +525,11 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 			}
 		}
 
+		public class Named
+		{
+			public override string ToString() { return new string('n', 20); } // a new string each time
+		}
+
 		[Test]
 		public void Luau_LimitsStopTheNewSyntax()
 		{
@@ -552,9 +557,11 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 			script.MemoryLimit = 1000000;
 			script.DoString(fill + "true end");
 
-			foreach (string value in new string[] { "i + 0.123456789", "({})", "function() end", "io.stdout" })
+			UserData.RegisterType<Named>();
+			foreach (string value in new string[] { "i + 0.123456789", "({})", "function() end", "object" })
 			{
 				script = NewScript();
+				script.Globals["object"] = new Named();
 				script.MemoryLimit = 1000000;
 				message = Assert.Throws<ScriptRuntimeException>(() => script.DoString(fill + "`{" + value + "}` end")).Message;
 				Assert.AreEqual("not enough memory", message);

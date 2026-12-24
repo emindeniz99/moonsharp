@@ -449,6 +449,7 @@ return function(pc)
 	return table.concat(log, '\n')
 end";
 
+		[Lua52]
 		[Test]
 		public void Errors_PcallOfLuaFunctionMatchesTheLibraryPath()
 		{
@@ -739,6 +740,7 @@ end";
 			"2:false,h:wrapped",
 		});
 
+		[Lua52]
 		[Test]
 		public void Errors_XpcallOfLuaFunctionMatchesTheLibraryPath()
 		{
@@ -754,6 +756,7 @@ end";
 			Assert.AreEqual(MessageHandlerExpected, viaVm, "the VM path");
 		}
 
+		[Lua52]
 		[Test]
 		public void Errors_XpcallOfLuaFunctionFromDumpedBytecode()
 		{
@@ -857,6 +860,7 @@ end";
 			{ "local t = {}; return t <= 'x'", "chunk:1: attempt to compare table with string" },
 		};
 
+		[Lua52]
 		[Test]
 		public void Errors_PcallCatchesWithoutAnException()
 		{
@@ -1133,6 +1137,7 @@ coroutine true yafter".Replace("\r", ""), res.String);
 			Assert.AreEqual(7.0, script.DoString("return select(2, pcall(tailto, setmetatable({}, { __call = function() return 7 end })))").Number);
 		}
 
+		[Lua52]
 		[Test]
 		public void Exception_ToStringSaysWhereInTheLuaCode()
 		{
@@ -1215,6 +1220,7 @@ coroutine true yafter".Replace("\r", ""), res.String);
 		}
 
 		// Checked against Lua 5.2.4. A table as the message became the text "table: 0000A1".
+		[Lua52]
 		[Test]
 		public void Errors_TheMessageOfAssertIsAStringOrANumber()
 		{

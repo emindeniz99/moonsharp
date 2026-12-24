@@ -15,6 +15,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// <see cref="AllocationBudgetTests"/> does. MOONSHARP_ALLOC_REPORT=1 prints every row.
 	/// </summary>
 	[TestFixture]
+	[EveryLuaVersion]
 	public class InteropAllocationTests
 	{
 		public class Item { public int A = 1; }
@@ -152,6 +153,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			CheckBudgets(InteropAccessMode.Reflection, 1);
 		}
 
+		[Lua52]
 		[Test]
 		public void AllocationBudget_InteropMembersDefault()
 		{

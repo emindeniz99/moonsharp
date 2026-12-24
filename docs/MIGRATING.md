@@ -1,7 +1,28 @@
 # Migrating
 
 Changes in this fork that a script or a host can observe, newest last. Each
-entry says what changed, what it was before and who is affected.
+entry says what changed, what it was before and who is affected. The one change
+that every host meets comes first.
+
+## Lua 5.5 is the default
+
+`new Script()` runs Lua 5.5: numbers are 64-bit integers or floats, `10 / 2`
+prints `5.0`, `unpack`, `loadstring`, `math.pow` and `bit32` are gone, and the
+`|x| x + 1` lambda is a syntax error. Before, every script ran Lua 5.2.
+
+A host whose scripts were written for Lua 5.2 keeps them as they are with one
+line, before it creates its first script:
+
+`Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;`
+
+or per script with `new Script(CoreModules.Preset_Default, LuaVersion.Lua52)`,
+and `moonsharp --lua 5.2` on the command line. Bytecode from `Script.Dump` loads
+only in the version that compiled it. [lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)
+has the table of what an old script and a C# host see and what to write
+instead. Affected: every host and every script, until the line above is there.
+The hosting contract (`ScriptHost`, the worker, the native library, Java, the
+browser) still creates Lua 5.2 contexts unless asked for 5.5; it follows in a
+change of its own.
 
 ## One descriptor per CLR type resolved through interfaces
 
@@ -3562,6 +3583,10 @@ its next `Resume` threw `IndexOutOfRangeException`; `coroutine.resume(co, value)
 **Affected:** hosts that set `AutoYieldCounter` on coroutines that scripts resume. The counter does not limit those
 runs; `ScriptOptions.InterruptHandler` does, for every coroutine.
 
+**With an `AutoYieldCounter` below 10,000 the `InterruptHandler` is not called for that coroutine**, in Lua 5.2 and
+in Lua 5.5 scripts: the handler is asked every 10,000 instructions of one run, and the forced yield ends each run
+before that. A host that slices a coroutine this finely checks its own deadline between two calls of `Resume`.
+
 ## One thread at a time in a `Script`, in all of its coroutines
 
 With `ScriptOptions.CheckThreadAccess` (the default), a thread that enters a `Script` while another thread is inside
@@ -4217,7 +4242,11 @@ Before: every script ran Lua 5.2. Now: the same, unless the host asks. For a Lua
 changes, with these exceptions:
 
 - `DynValue` has `IsInteger`, `Integer` and `NewInteger(long)`. `IsInteger` is false for every value that a Lua
-  5.2 script makes. An integer has `Type == DataType.Number`, and `Number` gives it as a double.
+  5.2 script makes. An integer has `Type == DataType.Number`, and `Number` gives it as a double. `Integer` of a
+  float gives its value when that is an integer (`3.0`) and throws `InvalidOperationException` otherwise.
+- `DynValue.ToPrintString(Script)` and `CastToString(Script)` give the text that a script of that version
+  shows: `1.0` for a float in a Lua 5.5 script. Without the argument they give the text of Lua 5.2 (`1`), as
+  before, because a value does not know which script made it.
 - The VM's value and `DynValue` place their fields explicitly, so that an integer shares the eight bytes of the
   double. On a 32-bit runtime a value in a table or on the stack takes 24 bytes, where it took 16. A build from
   source with the scripting define `MOONSHARP_COMPACT_VALUES` keeps the 16 bytes: it has no explicit layout and
@@ -4263,7 +4292,8 @@ Affected: hosts on 32-bit targets (memory) and hosts that turn the new mode on. 
   `string.packsize`, `table.move`, `table.create`, `math.type`, `math.tointeger`, `math.ult`, `warn` and
   `coroutine.isyieldable` are there; lengths, counts, positions, `os.time` and the fields of `os.date("*t")` are
   integers; a position or a count has to be an integer or a float with the value of one
-  (`("x"):rep(1.5)` is an error); `table.insert`, `table.remove`, `table.concat`, `table.unpack` and `ipairs`
+  (`("x"):rep(1.5)` and `string.format("%d", 3.5)` are errors, whether the number came from the script or from
+  the host); `table.insert`, `table.remove`, `table.concat`, `table.unpack` and `ipairs`
   use `__index` and `__newindex`; `os.difftime` needs both times; `collectgarbage` has the options of Lua 5.5;
   `io.lines` returns the file as a fourth value;
 - `string.upper`, `string.lower` and the classes of patterns (`%a`, `%l`, `%u`, `%s`, `%p`, `%c`, `%w`, `%g`)

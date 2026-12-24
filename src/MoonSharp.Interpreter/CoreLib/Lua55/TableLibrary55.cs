@@ -56,7 +56,8 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		{
 			DynValue t = args[0];
 
-			if (t.Type != DataType.Table)
+			// A read-only table is refused before anything is compared, as in Lua 5.2, also when it is in order.
+			if (t.Type != DataType.Table || t.Table.ReadOnly)
 				return TableModule.sort(executionContext, args);
 
 			long length = Length(executionContext, t);

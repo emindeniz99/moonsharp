@@ -10,6 +10,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// The memory and instruction limits hold while a text is compiled, not only after it.
 	/// </summary>
 	[TestFixture]
+	[EveryLuaVersion]
 	public class LoadLimitsTests
 	{
 		const long MB = 1024 * 1024;

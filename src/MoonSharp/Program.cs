@@ -299,7 +299,7 @@ namespace MoonSharp
 			Console.WriteLine();
 			Console.WriteLine("options, before the rest:");
 			Console.WriteLine("--luau : accepts Luau's syntax (ScriptOptions.LuauFeatures)");
-			Console.WriteLine("--lua <version> : the version of the language, 5.2 (the default) or 5.5");
+			Console.WriteLine("--lua <version> : the version of the language, 5.5 (the default) or 5.2");
 			Console.WriteLine("--memory-limit <bytes>, --time-limit <ms>, --instruction-limit <n> : stop a <script> that needs more");
 			Console.WriteLine();
 		}

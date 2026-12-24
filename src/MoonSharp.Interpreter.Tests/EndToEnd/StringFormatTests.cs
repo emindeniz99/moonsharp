@@ -47,6 +47,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return new Script(CoreModules.Preset_Complete).DoString(code).String;
 		}
 
+		[Lua52]
 		[Test]
 		public void StringFormat_MatchesGoldenFile()
 		{
@@ -126,6 +127,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("abc <5> def <5> 7", r.String);
 		}
 
+		[Lua52]
 		[Test]
 		public void StringFormat_IntegerRangeIsChecked()
 		{

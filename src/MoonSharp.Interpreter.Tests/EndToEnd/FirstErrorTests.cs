@@ -159,6 +159,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.Contains("Processor", error.StackTrace); // the calls of C# follow
 		}
 
+		[Lua52]
 		[Test]
 		public void FirstError_TextOfTheExceptionHasThePosition()
 		{

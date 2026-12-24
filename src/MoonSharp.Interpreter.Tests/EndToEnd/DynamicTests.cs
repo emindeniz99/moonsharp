@@ -103,6 +103,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			//Assert.AreEqual(6, res.Number);
 		}
 
+		[Lua52]
 		[Test]
 		public void DynamicExpression_UnsupportedCodeIsAScriptError()
 		{

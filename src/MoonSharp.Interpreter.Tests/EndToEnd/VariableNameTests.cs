@@ -88,6 +88,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Lua52]
 		[Test]
 		public void VariableNames_AsInLua524()
 		{
@@ -99,6 +100,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// Dumps keep the symbols, with and without source locations.
+		[Lua52]
 		[Test]
 		public void VariableNames_FromBytecode()
 		{
@@ -123,6 +125,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The field accesses run with a warm inline cache before the value they read goes away.
+		[Lua52]
 		[Test]
 		public void VariableNames_AfterCachedAccesses()
 		{
@@ -144,6 +147,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// Past the tail call threshold a tail call replaces the caller's frame, which a call that fails must not lose.
+		[Lua52]
 		[Test]
 		public void VariableNames_PastTheTailCallThreshold()
 		{
@@ -159,6 +163,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("chunk_1:(3,23-35): attempt to call field 'x' (a nil value)", r.String);
 		}
 
+		[Lua52]
 		[Test]
 		public void VariableNames_InsideACoroutine()
 		{

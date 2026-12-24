@@ -290,6 +290,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The argument array of a finished call serves the next call of the same method.
+		[Lua52]
 		[Test]
 		public void InteropArguments_CallsDoNotShareAnArray()
 		{

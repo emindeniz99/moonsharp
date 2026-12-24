@@ -44,6 +44,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return sb.ToString();
 		}
 
+		[Lua52]
 		[Test]
 		public void NewScript_GlobalsMatchTheRecordedSnapshot()
 		{

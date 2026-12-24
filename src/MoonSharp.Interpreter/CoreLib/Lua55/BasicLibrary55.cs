@@ -61,13 +61,14 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			return DynValue.NewTupleNested(values);
 		}
 
-		// Any value: the loop reads its elements as v[i] does. A table takes the shared way, which has a fast loop.
+		// Any value: the loop reads its elements as v[i] does. A table takes the shared way, which has a fast loop, and so
+		// does an object from C# that says itself how it is walked.
 		static DynValue ipairs(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			if (args.Count == 0)
 				throw ScriptRuntimeException.BadArgumentValueExpected(0, "ipairs");
 
-			if (args.TypeAt(0) == DataType.Table)
+			if (args.TypeAt(0) == DataType.Table || executionContext.GetMetamethod(args[0], "__ipairs") != null)
 				return TableIteratorsModule.ipairs(executionContext, args);
 
 			return DynValue.NewTuple(s_NextElement, args[0], DynValue.NewInteger(0));

@@ -80,6 +80,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(24, res.Number);
 		}
 
+		[Lua52]
 		[Test]
 		public void MetatableEquality()
 		{
@@ -294,6 +295,7 @@ end
 			DynValue res = script.DoString(scriptCode);
 		}
 
+		[Lua52]
 		[Test]
 		public void UnaryMetamethodsGetTheirOperandTwice()
 		{
@@ -314,6 +316,7 @@ end
 				return n").Number);
 		}
 
+		[Lua52]
 		[Test]
 		public void Metatable_OfEveryTypeThatCanHaveOne()
 		{

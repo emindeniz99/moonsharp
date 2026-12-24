@@ -40,7 +40,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			switch (name)
 			{
-				case "next": return module == typeof(TableIteratorsModule);
+				case "next":
+				case "pairs": // the table it was given and an iterator that every loop shares
+				case "ipairs": return module == typeof(TableIteratorsModule);
 				case "unpack":
 				case "remove": return module == typeof(TableModule);
 				case "assert":

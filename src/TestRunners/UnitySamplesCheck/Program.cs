@@ -31,8 +31,9 @@ namespace MoonSharp.UnitySamplesCheck
 
 			// The samples must not get the warning about reflection, so the project builds with IL2CPP here.
 			PlaySessionStarts();
-			Play(LuaVersion.Lua55);
-			Play(LuaVersion.Lua52);
+			string luals = args.Length == 2 && args[0] == "--luals" ? args[1] : null;
+			Play(LuaVersion.Lua55, luals);
+			Play(LuaVersion.Lua52, luals);
 			Warning();
 
 			Console.SetOut(s_Out);
@@ -40,7 +41,7 @@ namespace MoonSharp.UnitySamplesCheck
 			return s_Failed == 0 ? 0 : 1;
 		}
 
-		static void Play(LuaVersion version)
+		static void Play(LuaVersion version, string luals)
 		{
 			s_Version = version;
 			Interpreter.Script.DefaultOptions.LanguageVersion = version;
@@ -57,8 +58,7 @@ namespace MoonSharp.UnitySamplesCheck
 			First();
 			Rules();
 			Players();
-			Warning();
-			Types(args.Length == 2 && args[0] == "--luals" ? args[1] : null);
+			Types(luals);
 
 			Directory.Delete(AssetDatabase.Samples, true);
 		}

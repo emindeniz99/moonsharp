@@ -522,6 +522,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.DoString("function make(n) local t = { n } if n > 0 then return make(n - 1), { t } end return t end\nfunction run() local a, b = {}, { make(50) } table.sort({ 3, 1, 2 }, function(x, y) local z = { x } return x < y end) local c = { a, b } return 1 end");
 			s.Call(s.Globals["run"]);
 
+			// Calls from C# inside a call from C#, which end with no, one and several values, an error and a tail call,
+			// with objects in the registers of the caller before and after them.
+			s.Globals["typed"] = DynValue.NewCallback((c, a) => { a[0].Function.Call<double, DynValue>(1); return DynValue.Nil; });
+			s.Globals["called"] = DynValue.NewCallback((c, a) => c.GetScript().Call(a[0], 1, "x"));
+			s.DoString(@"function back()
+				local before = { make(3) }
+				for _, call in ipairs{ typed, called } do
+					call(function() end) call(function(x) return { x } end) call(function(x) local a, b = {}, { x } return a, b, make(9) end)
+					call(function(x, ...) local t = { ... } return ... end) call(function(x) return make(x) end)
+					pcall(call, function(x) local t = { x } error(t) end) pcall(call, function(x) local t = { x } typed(function() return t.x.y end) end)
+					call(function(x) call(function() local t = { x } return t end) local t, u = { x }, make(20) return t end)
+				end
+				local after = { make(30), {}, {}, {} }
+				return #before + #after
+			end");
+
+			for (int k = 0; k < 3; k++)
+				Assert.AreEqual(6, s.Call(s.Globals["back"]).Number);
+
+			// A call that fails after the call from C#, with objects in the registers of a block that has ended.
+			foreach (string name in new[] { "typed", "called" })
+			{
+				DynValue fails = s.DoString("return function() do local a, b, c, d, e, f, g, h, i, j, k, l = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {} end " + name + "(function(x) return x end) error('x') end");
+				Assert.Throws<ScriptRuntimeException>(() => s.Call(fails));
+				AssertNoObjects(s);
+			}
+
+			AssertNoObjects(s);
+		}
+
+		private static void AssertNoObjects(Script s)
+		{
 			var fields = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
 			object processor = typeof(Script).GetField("m_MainProcessor", fields).GetValue(s);
 			object stack = processor.GetType().GetField("m_ValueStack", fields).GetValue(processor);

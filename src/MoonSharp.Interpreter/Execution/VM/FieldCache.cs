@@ -179,6 +179,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Stores the key, which <paramref name="t"/> has no value for, with <paramref name="value"/> (not nil).
 		/// </summary>
+		internal void Add(Table t, ref LuaValue value)
+		{
+			t.SetString(m_Key, m_Hash, value);
+		}
+
 		internal void Add(Table t, LuaValue value)
 		{
 			t.SetString(m_Key, m_Hash, value);

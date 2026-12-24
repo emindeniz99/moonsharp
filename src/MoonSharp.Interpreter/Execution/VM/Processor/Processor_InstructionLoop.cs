@@ -797,7 +797,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				int address = instructionPtr;
 
 				// Register code: straight into register code, without the instruction loop around it.
-				if (address == m_RootChunk.RegisterBase + 1)
+				if (m_RootChunk.Registers.Length == 0)
+				{
+				}
+				else if (address == m_RootChunk.RegisterBase + 1)
 				{
 					address = RegisterLoop(ref instructionPtr, true);
 				}

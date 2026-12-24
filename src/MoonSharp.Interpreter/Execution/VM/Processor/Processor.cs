@@ -106,6 +106,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return coroutinesStack[coroutinesStack.Count - 1].Call(function, args, location);
 
 			NativeThread thread = EnterProcessor();
+			int registers = m_RegisterTop;
 
 			int valueStackBase = m_ValueStack.Count;
 			int executionStackBase = m_ExecutionStack.Count;
@@ -150,6 +151,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				CallResult = pending;
 				LeaveProcessor(thread);
+
+				if (m_RegisterTop == 0)
+					m_RegisterTop = registers;
 			}
 		}
 
@@ -210,7 +214,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			m_Debug.EntryDepth -= 1;
 			thread.Nesting--;
-			ClearRegisters();
+
+			if (m_RegisterTop != 0)
+				ClearRegisters();
 
 			if (m_Parent != null)
 			{

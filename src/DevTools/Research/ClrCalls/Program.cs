@@ -43,6 +43,10 @@ static class Program
 	{
 		string mode = args[2], filter = args[3];
 
+		// REGISTER_VM=1: with register code, on builds that have it.
+		if (Environment.GetEnvironmentVariable("REGISTER_VM") == "1")
+			typeof(ScriptOptions).GetProperty("RegisterVm")?.SetValue(Script.DefaultOptions, true, null);
+
 		if (mode == "Generated")
 			MoonSharp.Generated.GeneratedUserData.RegisterAll();
 		else

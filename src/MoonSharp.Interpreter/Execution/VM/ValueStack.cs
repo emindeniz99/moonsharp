@@ -68,6 +68,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return ref Items[head];
 		}
 
+		/// <summary>
+		/// <see cref="Push(LuaValue)"/> for a caller that must not hold a copy (Processor.RegisterLoop). The value can
+		/// be one of this stack.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		public void PushCopy(ref LuaValue item)
+		{
+			PushSlot() = item;
+		}
+
 		public void Push(DynValue item)
 		{
 			Push(item.ToLuaValue());

@@ -4,7 +4,8 @@ Date: 2026-12-24. Branch: `perf/strings-registers`, on `batch/2026-12-24-y` b004
 [VmLoops](../../src/DevTools/Research/VmLoops/README.md) with `strings.lua`, eight programs: `game_parse` and seven written for this from what
 games do with text. Machine: Linux x64, 4 cores of an Intel Xeon at 2.3 GHz, NativeAOT code of .NET 8, one core, CPU time.
 
-Marks: [C] measured or read here, [U] an estimate or an assumption. **Not measured: IL2CPP, ARM64, a phone.** The machine had no Unity files.
+Marks: [C] measured or read here, [S] measured by another session, [U] an estimate or an assumption. The machine had no Unity files; the times as IL2CPP code
+are another session's. **Not measured: ARM64, a phone.**
 
 ## Answer
 
@@ -32,6 +33,10 @@ ns for one operation, the least of 25 runs in 5 processes; "again" is the base a
 Lua was built with `gcc -O2` from the source of lua.org. The nine games of `ops.lua` without `game_parse` stay as they were, within 0.92 to 1.02
 (`game_vectors` once 1.08, then 0.97 to 0.99 in three repetitions, the base against itself 0.99). Over the 110 loops of `ops.lua` the instructions are 0.91 of before.
 Some loops show 1 to 1.7% more; of the three that were counted again at a larger scale (`method_get`, `tconcat_num`, `game_events`) none had more than 0.5% [C].
+
+**As IL2CPP code** (Unity 6000.0, x64, incremental collector, the best of 15 in turn, 77512e51 against 45cdabe2) the eight programs take 0.613 [S]: `game_parse` 0.523,
+`text_csv` 0.441, `text_dialogue` 0.503, `text_hud` 0.945, `text_concat` 0.930, `text_json` 0.579, `text_find_sub` 0.494, `text_bytes` 0.680. The nine games take 0.925, all of
+it from `game_parse`.
 
 ## What was changed
 
@@ -62,6 +67,11 @@ as many instructions as it has `..`.
 - *The memory limit in the middle.* A measurement drops the kept patterns; the match that runs holds its own. An error leaves neither texts nor a half-made pattern behind.
 - *A second script.* Patterns, match state and buffers are fields of the `Script`. An iterator of gmatch that a host carries into another script brings its own pattern, with
   the classes of the script that made it.
+
+**What belongs to whom.** The N of a Concat is in the register code of its chunk and goes with it. The patterns, the match state and the buffers belong to the `Script` and
+know no chunk: a kept pattern has its own reference to its text and stays until another takes its place or a measurement drops all of them, also when the chunk that
+used it is gone. That is at most 32 patterns of 128 characters. An iterator of gmatch keeps its subject and its pattern itself. The key object that a field cache keeps
+is in the cache, so it goes with the chunk.
 
 **Work.** As `feat/safe-by-default` counts it: a set with characters from 256 on is looked through for each such character, `%1` counts its length, a replacement each `%0`,
 taking a pattern apart its length and 256 characters for each class in a set. For characters below 256 the length of a set costs nothing any more, and is counted as before.
@@ -95,7 +105,7 @@ processes: 0.634 for the eight programs (the base again 1.000), 1.42 times Lua's
 - Against real Lua 5.2.4 and 5.5.1: 480,000 random pattern calls in the two versions (`programs/patterns.py`, seeds 1 to 4, 11, 12, 21 to 24 and 101 to 108; the last 240,000 on the final code), 0 differ. `against-lua.sh 7`: 3,000
   programs, 0 differ. `quick.sh` with Lua 5.2.4 and `limits.sh 7` in both versions: no findings.
 - Against the base build: 60,000 random library calls in each version, written as direct calls: the same output but for the clock and one address.
-- Not run: IL2CPP, `barriers.sh` (it needs Unity's files), ARM64, a phone, the Java tests, the browser builds.
+- Not run: the unit suite as IL2CPP code, `barriers.sh` (it needs Unity's files), ARM64, a phone, the Java tests, the browser builds.
 
 `programs/patterns.py` is new: random patterns, broken ones too, on random texts, called as a game calls them. The first version of the change had two mistakes, which the unit
 suite found: captures read after a search without a match, and a long pattern of 50 bytes a character. A third, the memory limit that did not see a pattern while it

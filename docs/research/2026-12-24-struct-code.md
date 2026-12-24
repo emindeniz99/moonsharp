@@ -38,8 +38,8 @@ Four things differ from the patch:
 | `load`, best of 400, .NET 8 | 1.7 to 2.6 ms | 2.3 to 2.4 ms |
 | The same, Mono | 3.2 ms | 3.2 ms |
 
-The collections are .NET's without the concurrent mode and Mono's SGen. Unity's Boehm collector was not measured. It
-need not look into an array of structs without references [U].
+The collections are .NET's without the concurrent mode and Mono's SGen. Boehm's collector, which Unity has, is under
+"[As IL2CPP code](#as-il2cpp-code)".
 
 `Script.MemoryLimit` counts the arrays by their size: 36 bytes per instruction, 88 per field access with its cache, 24
 per constant, 56 per symbol, 64 per source position. For 12 kinds of source the count was 0.80 to 1.42 times the memory
@@ -83,17 +83,89 @@ structs changed that by 0.6 points at most and was not kept. ARM64 can fold the 
 Calls take less, because a frame no longer stores the location of its call and the names of its locals: `call_0` 0.96 on
 .NET 8.
 
-**As IL2CPP code** (Unity 6000.0's il2cpp, C++ read, nothing timed): the fetch of an instruction had a null check and a bounds
-check of the array before, and has the same two now. The null check of the instruction object is gone, there and at every field
-that is read: the loop has 102 null checks where the one before had 182 [C]. A fetch without the bounds check is in
-[2026-12-24-struct-code-no-bounds-check.patch](2026-12-24-struct-code-no-bounds-check.patch), with Unity's `Il2CppSetOption` on one
-method; il2cpp writes `GetAddressAtUnchecked` for it [C]. It is for measuring only: with a wrong address, from a damaged dump for
-example, the loop would read memory outside the array, against the rule that a bug surfaces as an exception.
-
-**Time could not be measured.** On this machine a second process of the same build took 0.68 to 1.41 of the time of the first,
+**The time on .NET and Mono could not be measured.** On this machine a second process of the same build took 0.68 to 1.41 of the time of the first,
 row by row. The study before measured 0.96 on Mono and 0.99 as NativeAOT code for the same change on `a14a943`.
 
 The DLL grows from 583,168 to 586,752 bytes, a NativeAOT program with the interpreter from 5,061,680 to 5,086,960.
+
+## As IL2CPP code
+
+`b7ae3dbf` against its base `80ca9662`, with the compiler, linker, il2cpp and libil2cpp of Unity 6000.0.85f1, stripping Minimal,
+a Release build for Linux x64 without the engine. Each build was linked in two or three orders of its functions
+([why](../../src/DevTools/Research/UnityLocal/README.md#comparing-two-builds)), and all ran in turn on one core that only ran
+measurements.
+
+- **In a program with a large heap the nine games are equal: 0.989.** The one that loses most takes 1.02.
+- **In a small program three games lose 10 to 13%**, because the collector runs more often. The nine together take 1.013.
+- **A full collection with 200 loaded copies of `ops.lua` takes 24 to 33 ms instead of 115 to 117**, with 148 to 177 MB live
+  instead of 292.
+
+### Games
+
+Ratios of the time, new to old. "Small heap": nothing but the benchmark in the program, best of 22 runs in each of two orders.
+"Collections": how many fell into one run of that game. "No collector": the same program with `GC_DONT_GC=1`, best of 8.
+"Large heap": 1,000,000 objects of 48 bytes live beside the script, each game alone in its process with 12 times the work, the mean
+of 8 runs in each of two orders, collections included.
+
+| | Small heap | Collections | No collector | Large heap |
+|---|---:|---:|---:|---:|
+| `game_entities` | 1.03 | 1 to 3 | 1.04 | 1.02 |
+| `game_vectors` | 1.13 | 18 to 50 | 1.00 | 1.01 |
+| `game_particles` | 0.96 | 0 to 1 | | 1.01 |
+| `game_path` | 1.13 | 8 to 21 | 0.99 | 0.98 |
+| `game_events` | 0.95 | 0 to 0 | | 0.98 |
+| `game_inventory` | 1.10 | 14 to 37 | 1.00 | 0.98 |
+| `game_results` | 0.99 | 0 to 0 | | 0.97 |
+| `game_behaviour` | 1.00 | 0 to 0 | | 0.97 |
+| `game_parse` | 0.86 | 6 to 15 | | 0.99 |
+| Geometric mean | 1.013 | | | 0.989 |
+
+**Why the small program loses.** In `game_path` a collection starts after 1.7 MB of garbage in the old build and after 0.66 MB in
+the new one, whose heap is smaller (3 MB instead of 4.5). With the large heap both start one after 59 MB. The other loops that
+allocate show the same: `pcall_error` 1.50, `pcall_err` 1.30, `tconcat_num` 1.28 and `array_append` 1.25 in the small program,
+0.99 to 1.01 without the collector. The 96 loops together take 1.010.
+
+A game with little on its managed heap can see the loss of the small program.
+
+With the large heap `game_vectors` took 1.12 in one series, after four other cases in the same process. Alone it does not, and
+the number of collections and their length were the same. What the earlier cases leave behind was not found.
+
+### Loading and size
+
+| `ops.lua`, 20 KB, best of 360 in each order | Old | New, `4bfddf8b` |
+|---|---:|---:|
+| `load` of the source | 2.90 to 3.02 ms | 2.31 to 2.41 ms |
+| of its bytecode | 0.85 to 0.91 ms | 0.91 to 0.95 ms |
+
+The new build here also has batch g, whose lexer is faster. `b7ae3dbf`, without it, was equal for the source (3.08 to 3.12 ms, the
+old build 3.09 to 3.37 in the same series) and slower for the bytecode (1.00 to 1.03 ms, the old build 0.91 to 0.95).
+
+The program grows from 12,025 to 12,081 KB, stripped, and `global-metadata.dat` from 2,190 to 2,193 KB. After `gzip -9` that is
+10 KB more together.
+
+### The bounds check of the fetch
+
+The fetch of an instruction has a null check and a bounds check of the array, as before. The null check of the instruction
+object is gone, there and at every field that is read: the loop has 102 null checks where the one before had 182 [C]. A build
+without the bounds check
+([2026-12-24-struct-code-no-bounds-check.patch](2026-12-24-struct-code-no-bounds-check.patch), with Unity's `Il2CppSetOption` on one
+method) gains nothing: the games take 1.044 of the time of the base and the loops 1.041. So the check stays. Without it a wrong
+address, from a damaged dump for example, would read memory outside the array.
+
+**Not measured:** ARM64, a phone, the engine, Unity's incremental collector, Unity 2021.3, stripping above Minimal.
+
+### Repeating it
+
+`UnityLocal/unity-il2cpp.sh` builds [VmLoops/Program.cs](../../src/DevTools/Research/VmLoops/Program.cs) as its `main.cs`. Then, in
+`OUT/build`:
+
+```sh
+./app time ops.lua "" 3 0.5                           # all loops and games
+BALLAST=1000000 ./app time ops.lua game_vectors 1 12  # the large heap
+GC_PRINT_STATS=1 ./app time ops.lua game_path 1 1     # what the collector does
+./app collect ops.lua 200
+./app load ops.lua 60
+```
 
 ## Checked
 
@@ -103,7 +175,7 @@ The DLL grows from 583,168 to 586,752 bytes, a NativeAOT program with the interp
 - 36,000 runs of 18,000 random programs (`pair.sh`, seeds 1 to 9), and 16,000 more on the merged code (seeds 21 to 24), give the output of the base, from source and from bytecode.
 - 1,648 dumps of the Lua files of this repository and its test output, with and without positions, are the same byte for byte.
 
-Not run: Unity, IL2CPP, ARM, Windows, macOS, a browser.
+Not run: the test suite as IL2CPP code of this branch, Unity, ARM, Windows, macOS, a browser.
 
 ## Repeating it
 

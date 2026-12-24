@@ -597,6 +597,73 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("2 9 12", lines, text);
 		}
 
+		// The value stack holds more than the 131,072 values that a '...' was made for.
+		[Test]
+		public void RegisterVm_ManyValues()
+		{
+			string[] cases = {
+				"local function f(...) local a = ... return select('#', ...), a, (select(-1, ...)) end return f(values(1, N))",
+				"local function f(x, ...) local a, b = ... return x, a, b, select('#', ...), (select(N // 2, ...)) end return f(0, values(1, N))",
+				"local function f(...) return ... end return select('#', f(values(1, N))), (f(values(1, N))), (select(-1, f(values(1, N))))",
+				"local function f(...) local t = { ... } return #t, t[1], t[N], t[N // 2] end return f(values(1, N))",
+				"local function f(...) local t = table.pack(...) return t.n, t[1], t[N] end return f(values(1, N))",
+				"local function f(...) return select('#', ...), ... end local function g(...) return (f(...)) end return g(values(1, N))",
+				"local function f(...) return select('#', select(3, ...)), (select(3, ...)) end return f(values(1, N))",
+				"local t = { values(1, N) } return #t, t[1], t[N]",
+				"local co = coroutine.wrap(function(...) local a = coroutine.yield(...) return a end) return select('#', co(values(1, N))), co(7)",
+				"local function f(...) return pcall(select, '#', ...) end return f(values(1, N))",
+				"local function f(...) return pcall(function(...) return select('#', ...), (select(-1, ...)) end, ...) end return f(values(1, N))",
+				"return count(values(1, N))", "local function f(...) return count(...) end return f(values(1, N))",
+				"local function f(...) local s = 0 for i = N - 2, N do s = s + (select(i, ...)) end return s end return f(values(1, N))",
+				"return select('#', string.byte(string.rep('b', N), 1, -1)), (select(-1, string.byte(string.rep('b', N), 1, -1)))",
+			};
+			int right = 0;
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+				foreach (int n in version == LuaVersion.Lua52 ? new[] { 262143, 262144, 262145, 999000 } : new[] { 1000, 300000, 999990 })
+					foreach (string c in cases)
+					{
+						string[] results = new string[3];
+
+						// Stack code with few values says what is right; with many it can say "stack overflow".
+						for (int k = 0; k < 3; k++)
+						{
+							int count = k == 0 ? 1000 : n;
+							Script s = new Script(CoreModules.Preset_Complete, version);
+							s.Options.RegisterVm = k == 2;
+							s.Globals["count"] = DynValue.NewCallback((x, args) => DynValue.NewTuple(DynValue.NewNumber(args.Count), args[args.Count - 1]));
+							s.DoString("local t = {} for i = 1, " + count + " do t[i] = i end local unpack = table.unpack function values(i, j) return unpack(t, i, j) end");
+
+							try
+							{
+								results[k] = s.DoString(c.Replace("N // 2", (count / 2).ToString()).Replace("N", count.ToString())).ToPrintString().Replace(".0", "");
+							}
+							catch (ScriptRuntimeException e)
+							{
+								results[k] = e.Message;
+							}
+						}
+
+						string many = System.Text.RegularExpressions.Regex.Replace(results[0], @"\b(1000|500|998|999|2997)\b", m =>
+							m.Value == "500" ? (n / 2).ToString() : m.Value == "2997" ? (3L * n - 3).ToString() : (n - 1000 + int.Parse(m.Value)).ToString());
+						string what = c + " with " + n + ", " + version;
+
+						if (results[1] != "stack overflow" && !results[1].Contains("too many"))
+							Assert.AreEqual(many, results[1], what + ", stack code");
+
+						if (results[2].Contains("stack overflow") || results[2].Contains("too many"))
+						{
+							Assert.Greater(n, 300000, what + ": " + results[2]);
+							continue;
+						}
+
+						Assert.AreEqual(many, results[2], what);
+						right++;
+					}
+
+			Assert.Greater(right, 70);
+		}
+
 		// The stack code goes on where the register code stops: a block that ends there still closes its variables, once and in order.
 		[Test]
 		public void RegisterVm_ADebuggerThatAttachesAtTheEndOfABlock()

@@ -1,4 +1,4 @@
-# .NET 8 and 9 lose doubles after an exception in NativeAOT code for ARM64
+# .NET loses doubles after an exception in NativeAOT code for ARM64: 8 and 9 on Linux, 8 and 10 on macOS
 
 Date: 2026-12-24. Program: [AotExceptions](../../src/DevTools/Research/AotExceptions/README.md), one file without MoonSharp.
 
@@ -32,6 +32,8 @@ exception each time. In a copy of that loop the compiler has the double in d8. [
 **Apple.** .NET 10 has a fault with the same effect on macOS: [dotnet/runtime 135616](https://github.com/dotnet/runtime/issues/135616),
 reported for 10.0.11 to 10.0.15 and open. The unwind data in the Mach-O file has the flags of these registers in the wrong place, by
 the analysis there; [138671](https://github.com/dotnet/runtime/pull/138671) is a draft that corrects it. iOS is only presumed to be affected. [S]
+On an Apple M1 (macOS 15, run 51584863220) the program has 20 of 40 doubles wrong with .NET 10.0.13 and 20 of 40 with 8.0.32, in the lines that the
+log has. [C] The issue does not mention .NET 8.
 No issue for Linux was found with four searches, and what changed between 9 and 10 was not looked for.
 
 ## Who is affected

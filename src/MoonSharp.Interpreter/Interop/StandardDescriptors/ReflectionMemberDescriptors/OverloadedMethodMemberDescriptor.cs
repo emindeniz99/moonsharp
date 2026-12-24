@@ -149,7 +149,7 @@ namespace MoonSharp.Interpreter.Interop
 		/// <param name="args">The arguments.</param>
 		/// <returns></returns>
 		/// <exception cref="ScriptRuntimeException">function call doesn't match any overload</exception>
-		private DynValue PerformOverloadedCall(Script script, object obj, ScriptExecutionContext context, CallbackArguments args)
+		internal DynValue PerformOverloadedCall(Script script, object obj, ScriptExecutionContext context, CallbackArguments args)
 		{
 			bool extMethodCacheNotExpired = IgnoreExtensionMethods || (obj == null) || Volatile.Read(ref m_ExtensionMethodVersion) == UserData.GetExtensionMethodsChangeVersion();
 

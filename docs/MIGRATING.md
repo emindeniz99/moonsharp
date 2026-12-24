@@ -1513,6 +1513,12 @@ can set the protected `ExecuteKeepsNoContext` when its `Execute` hands the
 context only to a `ScriptExecutionContext` parameter of the member; its calls
 then share the reused context too. Generated descriptors set it.
 
+An indexer (`obj[i]`, `obj[i] = x`) is called the same way: its
+`CallbackArguments` are used again for the next indexer call. This matters only
+to a descriptor class of your own that keeps the arguments after `Execute`
+returns. A C# indexer with a `CallbackArguments` parameter still gets a copy
+that it may keep.
+
 **Affected:** no behaviour changes for host code: every context it can
 receive is its own, as in MoonSharp 2.0. Host callbacks allocate that context
 again on every call.

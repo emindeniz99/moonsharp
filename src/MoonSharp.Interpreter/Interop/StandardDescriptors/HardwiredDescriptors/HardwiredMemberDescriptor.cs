@@ -38,6 +38,13 @@ namespace MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors
 			return true;
 		}
 
+		bool IValueMemberDescriptor.TrySetLuaValue(Script script, object obj, LuaValue value)
+		{
+			this.CheckAccess(MemberDescriptorAccess.CanWrite, obj);
+			SetValueImpl(script, obj, ScriptToClrConversions.LuaValueToObjectOfType(value, MemberType));
+			return true;
+		}
+
 		public void SetValue(Script script, object obj, DynValue value)
 		{
 			this.CheckAccess(MemberDescriptorAccess.CanWrite, obj);

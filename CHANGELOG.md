@@ -101,8 +101,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   (`Script.Call` with up to four arguments, typed calls, delegates from
   `ToDelegate`) allocate about half as much. Methods, properties and fields
   that Lua uses through reflection need no `DynValue` for arguments, results
-  and values read, and no argument array or callback per call: what is left is
-  a box per number and a `UserData` per object from C#.
+  and values read or written, and no argument array or callback per call: what is
+  left is a box per number under reflection and a `UserData` per object from C#.
+  In the optimized access modes a number needs no box either, and constructors
+  and field writes are compiled. Indexers, operators and `==` of userdata need no
+  callback per use: `list[1]` allocates nothing, 400 bytes before
+  ([measurements](docs/research/2026-12-24-clr-calls.md)).
 - Fewer allocations in the standard library: loops over `pairs`, `ipairs` and
   `next` allocate nothing per step, library functions return numbers, strings and
   several results (`string.find`, `gsub`, `table.unpack`) without a `DynValue`, and `table.sort`, `table.unpack` and `string.gsub` with a

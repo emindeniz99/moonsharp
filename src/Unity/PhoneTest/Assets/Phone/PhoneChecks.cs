@@ -24,7 +24,7 @@ namespace MoonSharp.PhoneTest
 	{
 		static readonly string[] Suites =
 		{
-			"logic", "numbers", "strings", "patterns", "tables", "errors", "json", "int64", "luau", "limits", "time-limit", "memory-limit", "hostile", "host", "bytecode", "no-bytecode",
+			"logic", "numbers", "strings", "patterns", "tables", "errors", "json", "int64", "lua55", "luau", "limits", "time-limit", "memory-limit", "hostile", "host", "bytecode", "no-bytecode",
 		};
 
 		public static List<PhoneCheck> All()

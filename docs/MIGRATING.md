@@ -3257,6 +3257,13 @@ hosts that turn the new mode on. In the new mode:
   unwinds the block; it cannot yield, a coroutine cannot close itself, and an exception that is no script error
   (an interrupt, an exception of the host that is not a `ScriptRuntimeException`) ends the call without running
   it. `error()` and `error(nil)` raise the text `<no error object>`, as Lua 5.5 does;
+- `global` declarations are there: `global x, y`, `global <const> *`, `global x = 1` (an error when `x` is
+  already defined) and `global function f`. Where a declaration is in scope, a name that is neither local nor
+  declared is a syntax error ("variable 'x' not declared"). `global` stays an ordinary name where no declaration
+  starts with it. `function f(...t)` gives the extra arguments as a table with their count in `t.n`;
+- a label cannot repeat a label of a block around it; `a <= b` no longer falls back to `not (b < a)` when there
+  is no `__le`; `==` calls the `__eq` of either operand, where Lua 5.2 wants both to share it; no parameter can
+  follow `...`, which the fork's Lua 5.2 allows;
 - the library is that of Lua 5.5: `bit32`, `unpack`, `loadstring`, `table.maxn`, `math.pow`, `math.atan2`,
   `math.cosh`, `math.sinh`, `math.tanh` and `math.log10` are gone; `utf8`, `string.pack`, `string.unpack`,
   `string.packsize`, `table.move`, `table.create`, `math.type`, `math.tointeger`, `math.ult`, `warn` and

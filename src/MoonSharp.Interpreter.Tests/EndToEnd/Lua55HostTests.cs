@@ -339,5 +339,58 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return pcall(f, 1)");
 			Assert.IsFalse(r.Tuple[0].Boolean);
 		}
+
+		[Test]
+		public void Lua55_DeclarationsAreNoLua52Syntax()
+		{
+			Script script = new Script();
+
+			// 'global' is a name like any other, and a declaration is two names in a row.
+			Assert.AreEqual(3, script.DoString("global = 3 return global").Number);
+			Assert.Throws<SyntaxErrorException>(() => script.DoString("global x"));
+			Assert.Throws<SyntaxErrorException>(() => script.DoString("global function f() end"));
+			Assert.Throws<SyntaxErrorException>(() => script.DoString("local function f(...t) end"));
+
+			// What Lua 5.4 changed stays as Lua 5.2 has it: a label may repeat one of a block around it,
+			// 'a <= b' falls back to 'not (b < a)', and __eq is asked only when both operands share it.
+			Assert.AreEqual(1, script.DoString("::a:: do ::a:: end return 1").Number);
+			Assert.IsTrue(script.DoString("local m = { __lt = function() return false end } return setmetatable({}, m) <= setmetatable({}, m)").Boolean);
+			Assert.IsFalse(script.DoString("return setmetatable({}, { __eq = function() return true end }) == {}").Boolean);
+		}
+
+		[Test]
+		public void Lua55_DeclarationsSurviveADump()
+		{
+			Script script = Lua55();
+			DynValue f = script.LoadString(@"
+				global <const> *
+				global total = 'sum'
+				local function count(...values) values.n = select('#', 'a', 'b') return select('#', ...), values[1] end
+				local a, b = count('x', 'y', 'z')
+				return total .. ' ' .. a .. ' ' .. b .. ' ' .. tostring(pcall(load, 'global total = 2'))");
+
+			using (System.IO.MemoryStream ms = new System.IO.MemoryStream())
+			{
+				script.Dump(f, ms);
+				ms.Seek(0, System.IO.SeekOrigin.Begin);
+
+				DynValue loaded = script.LoadStream(ms);
+				Assert.AreEqual("sum 2 x true", script.Call(loaded).String);
+
+				// The definition runs again: the global is there now.
+				ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() => script.Call(loaded));
+				StringAssert.Contains("global 'total' already defined", ex.Message);
+			}
+
+			// The table of a named vararg parameter is counted memory.
+			Script limited = Lua55();
+			limited.MemoryLimit = 4 * 1024 * 1024;
+			DynValue r = limited.DoString(@"
+				local keep = {}
+				local function f(...t) keep[#keep + 1] = t end
+				return pcall(function() while true do f(1, 2, 3, 4, 5, 6, 7, 8) end end)");
+			Assert.IsFalse(r.Tuple[0].Boolean);
+			StringAssert.EndsWith("not enough memory", r.Tuple[1].String);
+		}
 	}
 }

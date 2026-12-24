@@ -17,7 +17,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		SymbolRef m_ToClose;
 
 		// 'local x <const>', 'local x <close>' and Lua 5.5's 'local <const> x, y': the attribute, or null.
-		static string Attribute(ScriptLoadingContext lcontext)
+		internal static string Attribute(ScriptLoadingContext lcontext)
 		{
 			if (!lcontext.Script.Lua55 || lcontext.Lexer.Current.Type != TokenType.Op_LessThan)
 				return null;

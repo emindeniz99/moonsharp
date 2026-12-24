@@ -84,6 +84,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		ForLoop55,	// ForLoop for a loop that ForPrep started
 		ToClose,	// Lua 5.4: local NumVal2 (-1: the fourth value of the generic for on the v-stack) waits to be closed, under key NumVal
 		Close,		// Calls __close of the waiting values of this function from key NumVal up, last first
+		VarArgTbl,	// Lua 5.5 '...t'. NumVal 1: replaces the '...' on the v-stack with its table (fields 1 to n, and n). NumVal 0: replaces that table with its values
+		GlobalDef,	// Lua 5.5 'global x = v': pops the present value of the global Name, an error unless it is nil
 
 		// Fused opcodes (see InstructionFusion), never in a dump: what an instruction runs in place of its own
 		// opcode and of the instructions after it, up to Next. NumVal and NumVal2 are the left and the right

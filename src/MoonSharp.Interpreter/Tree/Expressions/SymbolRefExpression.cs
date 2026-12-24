@@ -7,6 +7,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		SymbolRef m_Ref;
 		string m_VarName;
 
+		// For '...' in a function of Lua 5.5 with a named vararg parameter ('...t'): that table.
+		SymbolRef m_VarArgTable;
+
 		public SymbolRefExpression(Token T, ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{
@@ -19,6 +22,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 				IsVarArgs = true;
 				m_Ref = lcontext.Scope.Find(WellKnownSymbols.VARARGS);
+				m_VarArgTable = lcontext.Scope.CurrentVarArgTable;
 
 				if (!lcontext.Scope.CurrentFunctionHasVarArgs())
 					throw new SyntaxErrorException(T, "cannot use '...' outside a vararg function near '...'");
@@ -26,7 +30,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			else
 			{
 				if (!lcontext.IsDynamicExpression)
-					m_Ref = lcontext.Scope.Find(m_VarName);
+					m_Ref = lcontext.Scope.Find(T);
 			}
 
 			lcontext.Lexer.Next();
@@ -58,7 +62,16 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
-			bc.Emit_Load(m_Ref);
+			if (m_VarArgTable != null)
+			{
+				// '...' of a function with a named vararg parameter is what its table holds now.
+				bc.Emit_Load(m_VarArgTable);
+				bc.Emit_VarArgTable(false);
+			}
+			else
+			{
+				bc.Emit_Load(m_Ref);
+			}
 		}
 
 

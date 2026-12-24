@@ -265,6 +265,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.ToClose, NumVal = 2 * loop.From, NumVal2 = -1, Name = "(for state)" });
 		}
 
+		/// <summary>The table of a named vararg parameter from the '...' on the stack, or the reverse.</summary>
+		public Instruction Emit_VarArgTable(bool pack)
+		{
+			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.VarArgTbl, NumVal = pack ? 1 : 0 });
+		}
+
+		/// <summary>'global name = value': the global on top of the stack has to be nil.</summary>
+		public Instruction Emit_GlobalDef(string name)
+		{
+			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.GlobalDef, Name = name });
+		}
+
 		public Instruction Emit_Closure(SymbolRef[] symbols, int jmpnum)
 		{
 			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Closure, SymbolList = symbols, NumVal = jmpnum });

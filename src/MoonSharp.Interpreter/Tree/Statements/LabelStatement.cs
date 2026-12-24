@@ -30,7 +30,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			Label = NameToken.Text;
 			m_LoopStackValues = lcontext.LoopStackValues;
 
-			lcontext.Scope.DefineLabel(this);
+			lcontext.Scope.DefineLabel(this, lcontext.Script.Lua55);
 		}
 
 		internal void SetDefinedVars(int definedVarsCount, string lastDefinedVarsName)

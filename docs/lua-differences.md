@@ -51,7 +51,7 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | `"\u{20AC}"` | the three bytes of its UTF-8 | the one char U+20AC; a code above `10FFFF` is a syntax error |
 | `string.pack("j", 1)` on a big-endian or 32-bit machine | the machine's order and sizes | always little-endian, with the sizes of a 64-bit C compiler |
 | `pairs(nil)`, `ipairs()` | `pairs` returns and `next` fails; "value expected" | "table expected" at the call |
-| `global`, `function f(...t)` | there | not yet |
+| `global _ENV` | accepted; an error at the next global name | "_ENV is global when accessing variable '_ENV'" at the declaration |
 | `__close` that yields | the coroutine yields and closes the rest when it is resumed | "attempt to yield across a CLR-call boundary": `__close` is called as the other metamethods are |
 | `coroutine.close()` or `coroutine.close(coroutine.running())` inside a coroutine | closes the coroutine, which ends there | "cannot close a running coroutine" |
 | A coroutine dies of an error while a `<close>` variable waits | `__close` runs when `coroutine.close` is called on it, or never | `__close` runs when the error leaves the coroutine; `coroutine.close` still returns `false` and the error |

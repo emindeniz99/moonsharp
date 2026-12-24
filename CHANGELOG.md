@@ -18,7 +18,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `NewInteger`), the operators `//`, `&`, `|`, `~`, `<<`, `>>`, the integer `for` loop, table keys and the
   library of Lua 5.5 (`utf8`, `string.pack`, `table.move`, `warn` with `ScriptOptions.WarningHandler`, integers
   in every result that is a count or a position), `<const>`, `<close>` with `__close` and `coroutine.close`,
-  and read-only loop variables, checked against Lua 5.5.1. Lua 5.2 stays the default and
+  read-only loop variables, `global` declarations and named varargs (`function f(...t)`), checked against Lua 5.5.1. Lua 5.2 stays the default and
   behaves as before
   ([docs/research/2026-12-24-lua-5.5.md](docs/research/2026-12-24-lua-5.5.md)).
 - Hosting ([docs/hosting.md](docs/hosting.md)): a JSON host contract with a .NET

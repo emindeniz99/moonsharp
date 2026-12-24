@@ -386,6 +386,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A generated descriptor of a closed generic type shows no nested types, as reflection does not.
 - `Type.Method()` for a method that needs an object always says so; after a call on an object that
   has an extension method of that name it said that no overload matches.
+- `io.open(name, "a")` opens a pipe or a terminal, such as `/dev/stderr`.
 
 ### Removed
 

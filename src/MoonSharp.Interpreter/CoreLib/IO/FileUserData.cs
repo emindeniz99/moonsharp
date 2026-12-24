@@ -137,12 +137,19 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		public AppendFileStream(string filename, FileAccess access)
 			: base(filename, FileMode.OpenOrCreate, access, FileShare.ReadWrite | FileShare.Delete, 1)
 		{
-			Seek(0, SeekOrigin.End);
+			SeekToEnd();
+		}
+
+		// A pipe or a terminal has no end, and every write goes behind the last one.
+		void SeekToEnd()
+		{
+			if (CanSeek)
+				Seek(0, SeekOrigin.End);
 		}
 
 		public override void Write(byte[] array, int offset, int count)
 		{
-			Seek(0, SeekOrigin.End);
+			SeekToEnd();
 			base.Write(array, offset, count);
 		}
 	}

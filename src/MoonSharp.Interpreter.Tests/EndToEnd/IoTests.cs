@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -667,6 +668,39 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 
 			Assert.AreEqual("0 1 3 0", string.Join(" ", platform.Exits.Select(e => e.ToString()).ToArray()));
+		}
+
+		// io.open("/dev/stderr", "a") too: appending wants the end of the file, and a pipe has none.
+		[Test]
+		public void AppendMode_OpensAPipe()
+		{
+			if (!File.Exists("/usr/bin/mkfifo"))
+				return;
+
+			string path = Path.GetTempFileName();
+			File.Delete(path);
+
+			using (Process p = Process.Start("/usr/bin/mkfifo", path))
+				p.WaitForExit();
+
+			try
+			{
+				WithPlatform(new StandardPlatformAccessor(), () =>
+				{
+					Script script = new Script(CoreModules.Preset_Complete);
+					script.Globals["path"] = path;
+					Assert.AreEqual("one two", script.DoString(@"
+						local f = assert(io.open(path, 'a+'))
+						f:write('one ') f:write('two\n') f:flush()
+						local s = f:read()
+						f:close()
+						return s").String);
+				});
+			}
+			finally
+			{
+				File.Delete(path);
+			}
 		}
 	}
 }

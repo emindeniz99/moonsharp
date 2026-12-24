@@ -111,6 +111,7 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an 
 
 | PR | Change |
 |---|---|
+| branch `chore/quick-check` | `tools/quick-check.sh`, 3 to 4 minutes to run before every push: the checks that found most red CI runs of 2026-12-24. All suites of AGENTS.md take 22 minutes one after another. |
 | branch `ci/shorter-phone-check` | `PhoneCheck` takes 41 to 44 s instead of 93 with the same 38 checks and 18 tests: the app's three starts are processes of their own beside each other, as are three groups of the tests of `phone.py`, and the benchmarks, whose times nobody reads there, run for 1 ms at a time instead of 40. |
 | branch `ci/shorter-hosting` | `hosting.yml` took up to 10 minutes in one job. Now .NET with Java, the interpreter build for browsers and the AOT build are three jobs, and the three browsers of a build run beside each other. Two cases of `memory-limit.suite.json` took most of the time of that suite in a browser: 40 MB of garbage instead of 200, and a result of 20 MB in half a million pieces instead of 50 MB in four million. |
 | branch `ci/shorter-run` | `ci.yml` took 23 minutes and 40 seconds, of them `docker-ci` 17.6. The unit suite on .NET 10 ran twice: now only in `nativeaot-unit`, which needs it to compare with. `upm-artifact` and `devtools-build` no longer wait for `docker-ci`; a release takes artifacts only from a run in which all jobs passed, as before. A new push to a pull request ends the runs of the one before it. |

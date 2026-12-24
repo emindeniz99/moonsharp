@@ -167,6 +167,9 @@ in a shell where mise is active. `mise -C <dir> exec` also runs the command insi
 Run the suites that cover your change, each with a timeout. All commands run from
 the repository root; prefix them with `mise exec --` where mise is not active.
 
+**Before every push**, `tools/quick-check.sh` (3 to 4 minutes on 4 cores): the unit suite as Lua 5.5 and as Lua 5.2, the corpus, the public
+API, the LuaCATS samples, the sources compiled as Unity does, the soak and the phone test. It does not replace the suites below.
+
 **Unit suite** (every change to `src/`). The runner reads `TestMore/` relative to
 its working directory, so run it from its output folder:
 

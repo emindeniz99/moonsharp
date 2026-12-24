@@ -14,7 +14,7 @@ namespace MoonSharp.Interpreter.Loaders
 	/// When MoonSharp is activated on Unity3D and the default script loader is used,
 	/// scripts should be saved in Assets/Resources/MoonSharp/Scripts.
 	///
-	/// "require" finds the scripts by name, without setup: ModulePaths starts as "?" and "?.lua".
+	/// "require" finds the scripts by name, without setup: ModulePaths starts as "?.lua", then "?".
 	/// </summary>
 	public class UnityAssetsScriptLoader : ScriptLoaderBase
 	{

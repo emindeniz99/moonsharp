@@ -12,7 +12,7 @@ file adds what an agent needs on top of it.
 |---|---|
 | Interpreter (`netstandard2.0` and `net45`) | `src/MoonSharp.Interpreter`: `Tree/` (parser and compiler), `Execution/` (bytecode and VM), `DataTypes/` (values, `Table`), `CoreLib/` (standard library), `Interop/` (CLR userdata), `ILLink.*.xml` (trimming) |
 | Unit tests | `src/MoonSharp.Interpreter.Tests` (`EndToEnd/`, `Units/`, `TestMore/`), Lua 5.2 differential cases in `Lua52Differential/` |
-| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityTestSources` (compiles the interpreter and the tests with Unity's defines and framework, runs nothing), `UnityImporterCheck` (the `.lua` importer against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `HardwireCheck` (compiles and runs what Hardwire generates), `ApiCheck` (the public API against its lists), `HostCheck` (what `ScriptHost` and the worker do that only C# can ask), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `UnitySamplesCheck` (plays the samples of the Unity package, `src/Unity/Samples`, on the same stub), `DocSamples` (compiles and runs the samples of the documentation) |
+| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 10 and .NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityTestSources` (compiles the interpreter and the tests with Unity's defines and framework, runs nothing), `UnityImporterCheck` (the `.lua` importer against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `HardwireCheck` (compiles and runs what Hardwire generates), `ApiCheck` (the public API against its lists), `HostCheck` (what `ScriptHost` and the worker do that only C# can ask), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `UnitySamplesCheck` (plays the samples of the Unity package, `src/Unity/Samples`, on the same stub), `DocSamples` (compiles and runs the samples of the documentation) |
 | Source generator | `src/MoonSharp.SourceGenerator` ([docs/source-generator.md](docs/source-generator.md)) |
 | Hardwire generator, REPL and CLI | `src/MoonSharp.Hardwire`, `src/MoonSharp` |
 | Debuggers | `src/MoonSharp.RemoteDebugger`, `src/MoonSharp.VsCodeDebugger`, `src/moonsharp-vscode-debug` (VS Code extension) |
@@ -138,8 +138,8 @@ the alternative and ask the owner. Do not decide alone.
 
 ## Toolchain
 
-`mise install` in the repository root installs the pinned .NET SDK and .NET 8
-runtime, Java 17, Maven, Node and CMake ([mise.toml](mise.toml) says why each is
+`mise install` in the repository root installs the pinned .NET 10 SDK,
+Java 17, Maven, Node and CMake ([mise.toml](mise.toml) says why each is
 there). Run commands through `mise exec -- <command>` from the repository root, or
 in a shell where mise is active. `mise -C <dir> exec` also runs the command inside
 `<dir>`, so relative paths resolve from there. From the distribution: clang and
@@ -157,8 +157,11 @@ its working directory, so run it from its output folder:
 
 ```sh
 dotnet build -c Release src/TestRunners/DotNetCoreTestRunner
-(cd src/TestRunners/DotNetCoreTestRunner/bin/Release/net8.0 && timeout 600 dotnet DotNetCoreTestRunner.dll /unit)
+(cd src/TestRunners/DotNetCoreTestRunner/bin/Release/net10.0 && timeout 600 dotnet DotNetCoreTestRunner.dll /unit)
 ```
+
+The build also writes `bin/Release/net8.0`, for the servers of games that still run .NET 8. The `docker-ci` job runs it; mise does
+not install that runtime, so run it locally only where .NET 8 is on the machine.
 
 **The other runners** (interpreter changes):
 
@@ -169,7 +172,7 @@ dotnet build -c Release src/TestRunners/ConsoleTestRunner
 
 # The test sources compiled as Unity compiles them, without NUnit
 dotnet build -c Release src/TestRunners/EmbeddedTestRunner
-timeout 600 dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net8.0/EmbeddedTestRunner.dll
+timeout 600 dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net10.0/EmbeddedTestRunner.dll
 
 # NativeAOT, a stand-in for IL2CPP: JIT and AOT runs, checked against nativeaot-known-failures.txt
 timeout 1800 src/TestRunners/DotNetCoreTestRunner/nativeaot.sh
@@ -186,7 +189,7 @@ bytecode:
 
 ```sh
 dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli
-host=src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll
+host=src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll
 timeout 600 dotnet $host test src/Hosting/fixtures
 LANG=tr_TR.UTF-8 timeout 600 dotnet $host test --host dotnet-tr-TR src/Hosting/fixtures
 timeout 600 dotnet $host test --bytecode src/Hosting/fixtures
@@ -253,10 +256,10 @@ dotnet build -c Release src/TestRunners/UnityTestSources -clp:ErrorsOnly        
 ```
 
 **Unity 7 on .NET 10** (changes to static fields, registries, threads or number conversions in the interpreter
-or the debugger; [docs/unity7.md](docs/unity7.md)): the embedded suite on the .NET 10 runtime, then the reload check:
+or the debugger; [docs/unity7.md](docs/unity7.md)): the embedded suite, which runs on .NET 10, then the reload check:
 
 ```sh
-(cd src/TestRunners/EmbeddedTestRunner/bin/Release/net8.0 && DOTNET_ROLL_FORWARD=LatestMajor timeout 600 dotnet EmbeddedTestRunner.dll)
+(cd src/TestRunners/EmbeddedTestRunner/bin/Release/net10.0 && timeout 600 dotnet EmbeddedTestRunner.dll)
 timeout 600 dotnet run -c Release --project src/TestRunners/CoreClrReloadCheck
 ```
 
@@ -340,7 +343,7 @@ dotnet run -c Release --project src/TestRunners/DocSamples
 
   ```sh
   dotnet build -c Release src/DevTools/Benchmarks
-  flock /tmp/moonsharp-bench.lock dotnet src/DevTools/Benchmarks/bin/Release/net8.0/Benchmarks.dll workloads 7
+  flock /tmp/moonsharp-bench.lock dotnet src/DevTools/Benchmarks/bin/Release/net10.0/Benchmarks.dll workloads 7
   ```
 
   Never start `dotnet build` (or anything that starts MSBuild or VBCSCompiler

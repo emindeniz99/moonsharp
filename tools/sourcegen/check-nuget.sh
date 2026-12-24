@@ -6,6 +6,8 @@
 #
 # The last step publishes with NativeAOT and needs clang.
 set -euo pipefail
+# The programs are net8.0, the oldest that a user builds; they run on a newer .NET where that one is not installed.
+export DOTNET_ROLL_FORWARD=Major
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="${1:-$(mktemp -d)}"

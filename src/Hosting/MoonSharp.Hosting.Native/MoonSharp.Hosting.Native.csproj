@@ -9,10 +9,7 @@
         projects this one references, and the SDK rejects AOT for them.)
     -->
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
-        <!-- For ARM64 Linux as NativeAOT code .NET 10: in .NET 8 and 9 a method there loses its doubles when something
-             that it calls catches an exception (src/DevTools/Research/AotExceptions). -->
-        <TargetFramework Condition="'$(NativeAot)' == 'true' and $(RuntimeIdentifier.StartsWith('linux-')) and $(RuntimeIdentifier.EndsWith('-arm64'))">net10.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <Nullable>disable</Nullable>
         <IsPackable>false</IsPackable>

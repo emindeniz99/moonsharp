@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <!--
-      Runs the phone test app (src/Unity/PhoneTest) without Unity, on the few Unity types in UnityStub.cs: net8.0
+      Runs the phone test app (src/Unity/PhoneTest) without Unity, on the few Unity types in UnityStub.cs: net10.0
       on .NET, net48 on Mono. The interpreter is compiled in, as Unity compiles the package. With
       UnityEngineDir=FOLDER and Player=UNITY_IOS or UNITY_ANDROID it only compiles the same files against the real
       UnityEngine*.dll of that folder.
     -->
     <PropertyGroup>
-        <TargetFrameworks>net8.0;net48</TargetFrameworks>
+        <TargetFrameworks>net10.0;net48</TargetFrameworks>
         <TargetFrameworks Condition="'$(UnityEngineDir)' != ''">netstandard2.1</TargetFrameworks>
         <OutputType>Exe</OutputType>
         <OutputType Condition="'$(UnityEngineDir)' != ''">Library</OutputType>

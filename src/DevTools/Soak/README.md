@@ -5,9 +5,9 @@ does that: a test ends before 100 bytes per frame show.
 
 ```sh
 dotnet build -c Release src/DevTools/Soak
-dotnet src/DevTools/Soak/bin/Release/net8.0/Soak.dll                  # 1,000,000 frames, about 90 seconds
+dotnet src/DevTools/Soak/bin/Release/net10.0/Soak.dll                  # 1,000,000 frames, about 90 seconds
 mono src/DevTools/Soak/bin/Release/net45/Soak.exe                     # about 3 minutes
-dotnet src/DevTools/Soak/bin/Release/net8.0/Soak.dll 100000 5000 events values   # frames, frames between samples, parts
+dotnet src/DevTools/Soak/bin/Release/net10.0/Soak.dll 100000 5000 events values   # frames, frames between samples, parts
 ```
 
 | Part | What it does in every frame |

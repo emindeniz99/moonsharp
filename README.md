@@ -268,9 +268,9 @@ The whole list is in [docs/features.md](docs/features.md).
 
 ```bash
 dotnet build -c Release src/MoonSharp
-dotnet src/MoonSharp/bin/Release/net8.0/MoonSharp.dll script.lua one two    # runs a script; without one, a prompt
+dotnet src/MoonSharp/bin/Release/net10.0/MoonSharp.dll script.lua one two    # runs a script; without one, a prompt
 dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli
-dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll run script.lua \
+dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll run script.lua \
   --memory-limit 67108864 --time-limit 1000
 ```
 
@@ -286,7 +286,7 @@ run the unit tests:
 ```bash
 mise install
 dotnet build -c Release src/TestRunners/DotNetCoreTestRunner
-cd src/TestRunners/DotNetCoreTestRunner/bin/Release/net8.0
+cd src/TestRunners/DotNetCoreTestRunner/bin/Release/net10.0
 dotnet DotNetCoreTestRunner.dll /unit
 ```
 

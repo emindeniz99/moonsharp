@@ -8,6 +8,9 @@
     <type fullname="MoonSharp.Interpreter.Execution.VM.LuaValue" preserve="fields" />
     <!-- ProcessorLoop_ClearResetsEveryFieldOfACallFrame -->
     <type fullname="MoonSharp.Interpreter.Execution.VM.CallStackItem" preserve="all" />
+    <!-- NumberKeysChosenForOneBucketAreSpread -->
+    <type fullname="MoonSharp.Interpreter.Table"><field name="m_Buckets" /><field name="m_Entries" /></type>
+    <type fullname="MoonSharp.Interpreter.Table/Entry" preserve="fields" />
   </assembly>
   <!-- ErrorHandlingTests.WithLittleMemory -->
   <assembly fullname="System.Private.CoreLib">

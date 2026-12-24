@@ -1,0 +1,27 @@
+<Directives>
+  <!-- Rooting the test assembly keeps generic types, but not the members of each instantiation. NumberTargetsTests calls
+       those of Target<T> from scripts. -->
+  <Application>
+    <Assembly Name="MoonSharp.Interpreter.Tests">
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[System.SByte, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[System.Byte, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[System.Int16, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[System.UInt16, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[System.Int32, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[System.UInt32, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[System.Int64, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[System.UInt64, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[System.Single, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[System.Decimal, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[System.Double, System.Private.CoreLib]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+SByteEnum, MoonSharp.Interpreter.Tests]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+ByteEnum, MoonSharp.Interpreter.Tests]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Int16Enum, MoonSharp.Interpreter.Tests]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+UInt16Enum, MoonSharp.Interpreter.Tests]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Int32Enum, MoonSharp.Interpreter.Tests]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+UInt32Enum, MoonSharp.Interpreter.Tests]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Int64Enum, MoonSharp.Interpreter.Tests]]" Dynamic="Required All" />
+      <Type Name="MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+Target`1[[MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets+UInt64Enum, MoonSharp.Interpreter.Tests]]" Dynamic="Required All" />
+    </Assembly>
+  </Application>
+</Directives>

@@ -5,10 +5,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 {
 	class IndexExpression : Expression, IVariable
 	{
-		Expression m_BaseExp;
-		Expression m_IndexExp;
-		string m_Name;
-		int m_Line; // of the key's last token, the line of the access in Lua
+		internal Expression m_BaseExp;
+		internal Expression m_IndexExp;
+		internal string m_Name;
+		internal int m_Line; // of the key's last token, the line of the access in Lua
 
 
 		public IndexExpression(Expression baseExp, Expression indexExp, ScriptLoadingContext lcontext)
@@ -69,6 +69,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 
 			bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Line);
+			Address = bc.GetJumpPointForLastInstruction();
 		}
 
 		public void CompileAssignment(ByteCode bc, int stackofs, int tupleidx)
@@ -77,7 +78,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			EmitIndexSet(bc, stackofs, tupleidx);
 		}
 
-		public int CompileCompoundAssignment(ByteCode bc, OpCode op, Expression value, int line)
+		public int CompileCompoundAssignment(ByteCode bc, OpCode op, Expression value, Statements.AssignmentStatement statement, int line)
 		{
 			// Locals are read again for the store, as in Luau: t.x += v is t.x = t.x + v.
 			bool again = SymbolRefExpression.IsLocal(m_BaseExp) && (HasConstantKey || SymbolRefExpression.IsLocal(m_IndexExp));
@@ -97,8 +98,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				EmitIndex(bc);
 			}
 
+			statement.ReadAddress = Address;
 			value.Compile(bc);
-			bc.SetLuaLine(bc.Emit_Operator(op), line);
+			statement.OperatorAddress = bc.Emit_Operator(op);
+			bc.SetLuaLine(statement.OperatorAddress, line);
 
 			if (again)
 			{
@@ -162,6 +165,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			{
 				bc.Emit_IndexSet(stackofs, tupleidx, isExpList: (m_IndexExp is ExprListExpression));
 			}
+
+			Address = bc.GetJumpPointForLastInstruction();
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

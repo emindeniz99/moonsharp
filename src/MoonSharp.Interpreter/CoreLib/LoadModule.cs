@@ -134,6 +134,10 @@ namespace MoonSharp.Interpreter.CoreLib
 
 				return DynValue.NewTuple(S.LoadFile(file, null, file, ChunkMode(S, null, BinaryChunks.FromScriptLoader)), DynValue.NewString(file));
 			}
+			catch (SyntaxErrorException ex) when (NameTheModule(ex, name, file))
+			{
+				throw; // never reached: the filter says no
+			}
 			catch (Exception ex) when (!(ex is InterpreterException))
 			{
 				// The loader could not read a file that is there: a Lua error, as from dofile and loadfile.
@@ -143,6 +147,14 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 
+
+		// A module that does not compile: Lua puts the module and its file before the message. The filter writes it
+		// and lets the exception pass as the syntax error that it is.
+		static bool NameTheModule(SyntaxErrorException ex, string name, string file)
+		{
+			ex.DecoratedMessage = "error loading module '" + name + "' from file '" + file + "':\n\t" + ex.DecoratedMessage;
+			return false;
+		}
 
 		// load's mode argument for a chunk that a script loads: without its 'b' when the host allows dumps less than
 		// this function needs.

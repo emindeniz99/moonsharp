@@ -59,7 +59,7 @@ namespace MoonSharp.Interpreter
 
 		internal string FormatTypeString(string typeString, Script script)
 		{
-			return string.Format("{0}: {1:X8}", typeString, NumberIn(script));
+			return string.Format("{0}: 0x{1:x8}", typeString, NumberIn(script));
 		}
 	}
 }

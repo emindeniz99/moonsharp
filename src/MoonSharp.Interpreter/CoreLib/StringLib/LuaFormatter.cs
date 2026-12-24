@@ -118,7 +118,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 
 			RefIdObject counted = o as RefIdObject;
-			return counted != null ? counted.NumberIn(executionContext.GetScript()).ToString("X8", CultureInfo.InvariantCulture) : "(null)";
+			return counted != null ? "0x" + counted.NumberIn(executionContext.GetScript()).ToString("x8", CultureInfo.InvariantCulture) : "(null)";
 		}
 
 		// Lua 5.3 and later: an integer, or a float or a numeral with the value of one.

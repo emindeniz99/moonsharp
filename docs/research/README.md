@@ -20,6 +20,7 @@ clones are named by repository and commit, not by a local path.
 | [puerts-quickjs.md](puerts-quickjs.md) | Binding and interpreter techniques from PuerTS and QuickJS |
 | [moonsharp-profile.md](moonsharp-profile.md) | Where MoonSharp spends time and allocations |
 | [UpgradeFrom2](../../src/DevTools/Research/UpgradeFrom2/README.md) | A host and the tutorials of 2016 on MoonSharp 2.0.0 from NuGet and on this library, 2026-12-24: what [upgrading.md](../upgrading.md) lists |
+| [2026-12-24-debugger-traps.md](2026-12-24-debugger-traps.md) | What an attached debugger costs on both engines (6 to 12 times), where the time goes, breakpoints as traps, and a stop that suspends a script in place of freezing the game: what each takes |
 | [table-order.md](table-order.md) | Table array part and `pairs` order, measured |
 | [register-vm-spike.md](register-vm-spike.md) | Register VM prototype (branch `spike/register-vm`): gain over fusion and Lua-CSharp, coverage, what a rewrite needs |
 | [lua52-conformance.md](lua52-conformance.md) | Where the fork differs from Lua 5.2.4: the official test suite and 5,710 differential cases, with causes, fix sizes and a top 10 |
@@ -58,6 +59,8 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-24-first-phone-build.md](2026-12-24-first-phone-build.md) | From nothing to a phone build in Unity by the README: what stopped a newcomer, what Unity blocks, and what only an editor can show |
 | [2026-12-24-planted-faults.md](2026-12-24-planted-faults.md) | 545 faults planted in the engine one at a time: what the tests noticed, the 78 holes and the tests that close them, three bugs, dead code |
 | [2026-12-24-algorithms.md](2026-12-24-algorithms.md) | The cost of each operation as its input doubles, against Lua 5.2: what was quadratic or one long instruction (holes in tables, keys built to collide, plain find and reverse on Mono), what was fixed, and the table designs that were tried |
+| [2026-12-24-register-vm-2.md](2026-12-24-register-vm-2.md) | All of Lua as register code against the stack VM (branch `spike/register-vm-2`): time, size, memory, and what a full move takes |
+| [2026-12-24-register-engine-plan.md](2026-12-24-register-engine-plan.md) | The plan for the register VM as the engine: six steps on top of struct code, what a host notices in each, where there is no way back |
 | [2026-12-24-struct-code.md](2026-12-24-struct-code.md) | Instructions as structs without references: half the memory per chunk, short collections, what each loop pays for it, and what the memory limit counts |
 | [2026-12-24-parser.md](2026-12-24-parser.md) | What a load costs per KB of source, by phase, in instructions and bytes, on .NET 8 and Mono against Lua 5.2; the lexer's share cut (a load on Mono: 5.5 to 3.6 times Lua's time), with the same dumps and errors for 53,934 whole and damaged sources |
 | [2026-12-24-lua-5.5.md](2026-12-24-lua-5.5.md) | Lua 5.5 as a choice per script: every difference from 5.2 with how and how large, integers in the eight bytes of the double, what a 5.2 script pays (measured), what the 5.5 mode costs today, NovaSharp and Lunil compared |

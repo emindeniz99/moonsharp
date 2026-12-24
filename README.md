@@ -274,9 +274,12 @@ Give the version another number each time you pack: NuGet keeps the first packag
 
 - **Lua 5.5** with 64-bit integers, or **Lua 5.2** per script, coroutines and most of the standard library included.
   Scripts written for MoonSharp's Lua 5.2 need [one line or a few changes](docs/lua-5.2-to-5.5.md). [What differs](docs/lua-differences.md) is written down,
-  and [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option) is an option.
+  [28 libraries from LuaRocks](docs/libraries.md) were run against real Lua, and [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option)
+  is an option.
 - **C# from Lua and Lua from C#.** Scripts reach the types that you name and nothing else
   ([docs/registration.md](docs/registration.md)).
+- **Register code**, a second form of bytecode that the scripts run as: about 0.7 of the time of the engine before it.
+  One option turns it off ([docs/register-code.md](docs/register-code.md)).
 - **Generated bindings**, about three times faster than reflection in an IL2CPP player
   ([docs/source-generator.md](docs/source-generator.md)).
 - **Limits** on time, instructions and memory for scripts you do not trust ([docs/safe-scripts.md](docs/safe-scripts.md)).

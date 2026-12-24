@@ -85,7 +85,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		// The end of a range (getendpos in lstrlib.c).
 		static long End(CallbackArguments args, int index, string function, long defaultEnd, int length)
 		{
-			long position = args.Count > index && args.TypeAt(index) != DataType.Nil ? Library55.Integer(args, index, function) : defaultEnd;
+			long position = Library55.IsGiven(args, index) ? Library55.Integer(args, index, function) : defaultEnd;
 
 			if (position > length)
 				return length;
@@ -111,7 +111,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			string s = Library55.String(args, 0, "byte");
 			// The end defaults to the position as given (str_byte in lstrlib.c), so a position before the
 			// string gives nothing.
-			long position = args.Count > 1 && args.TypeAt(1) != DataType.Nil ? Library55.Integer(args, 1, "byte") : 1;
+			long position = Library55.IsGiven(args, 1) ? Library55.Integer(args, 1, "byte") : 1;
 			long i = Start(position, s.Length);
 			long j = End(args, 2, "byte", position, s.Length);
 

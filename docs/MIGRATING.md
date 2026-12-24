@@ -4421,6 +4421,36 @@ used once the project calls `MoonSharp.Generated.GeneratedUserData.RegisterAll()
 **Affected:** a project with such types compiles more code, and gets warning MSUD001 for a member that only reflection can call. With warnings
 as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageReference` leaves the generator out.
 
+## Scripts run as register code
+
+**Before:** scripts ran as stack code. **After:** each function has register code next to it and runs that. `ScriptOptions.RegisterVm = false`, set
+before a chunk is loaded, or in `Script.DefaultOptions` for all scripts, brings the old engine back. Results,
+errors and their positions are those of the stack code. A debugger that is attached, chunks from bytecode and functions with something
+that register code does not have run as before ([register-code.md](register-code.md) lists them).
+
+**Affected:** every host. What it can notice:
+
+- Fewer instructions run, about half in a loop, so `InterruptHandler`, `Coroutine.AutoYieldCounter` and an instruction limit see fewer.
+- A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with
+  nil and 1. In stack code a C# function gets a value of type `Void` there.
+- The code of a chunk holds more memory, which the memory limit counts.
+- An error in the `Continuation` of a `TailCallData` names the statement that called the C# function. Stack code names the last line of the
+  function that ran before the continuation.
+- A debugger that attaches while a script runs stops at the beginning of the next statement, not in the rest of the one that runs. Before
+  that the functions on the call stack show their locals as they are.
+- The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it. A recursion without end goes up to
+  three times deeper before "stack overflow", or meets a memory limit first. One that passes on all its arguments and one more,
+  `return f(n + 1, n, ...)`, takes long to get there; an instruction limit stops it.
+- The first chunk that runs costs .NET about 0.1 s once in a process, to compile the loop. Code that is compiled ahead, IL2CPP and
+  NativeAOT, does not have this. A time limit of some milliseconds on the first script sees it.
+
+## `setmetatable` runs without a call frame
+
+`setmetatable(t, mt)` with two tables is now one of the library functions that run without a call frame, as `math.floor` does. A
+`nil` metatable, a read-only table and one whose metatable has `__metatable` take the ordinary path, with the same errors.
+
+**Affected:** nothing a script can see. A constructor `setmetatable({ x = x, y = y }, Class)` takes a fifth less work.
+
 ## C# and the integers of Lua 5.5
 
 **Before,** the border between a Lua 5.5 script and C# knew doubles only: `Globals["hp"] = 100` printed `100.0`, a `long` lost digits both ways
@@ -4771,6 +4801,16 @@ run as before. `ScriptHost.Create` is gone ([members that go](#the-public-api-be
 
 **Affected:** hosts that ask for int64 in the other ways. Ask for Lua 5.2 too, or leave the option out and use plain integers.
 
+## `Table`, `Closure`, `Coroutine` and `UserData` are sealed
+
+**Before:** a C# class could derive from them.
+
+**After:** it cannot (CS0509). None has a member that a subclass could override, so such a class only added its own.
+
+**Who is affected:** a host with a class that derives from one of them. Keep the table in a field of your class, or the other
+way round, your object in the table. The reason is speed: il2cpp compares one pointer in a cast to a sealed class and searches
+the class hierarchy for any other.
+
 ## Upvalues have the order of Lua, and `debug.upvaluejoin` changes its first function
 
 **Before:** `_ENV` was upvalue 1 of every function. `debug.setupvalue(g, 1, v)` replaced the environment of `g`, not its first captured
@@ -4913,6 +4953,66 @@ and `BroadcastMessage`.
 
 **Affected:** scripts that call these methods on a component. Bindings that were generated or hardwired before have to be made again.
 
+## Syntax errors name what is missing, as Lua does
+
+**Before:** most syntax errors said "unexpected symbol near" the token: `if x = 1 then end` gave "unexpected symbol near '='", a block
+without its `end` gave "unexpected symbol near '<eof>'". A closing bracket named its opening one on the same line too
+("')' expected (to close '(' at line 1)"), and `function f(a,) end` loaded.
+
+**After:** the texts of Lua 5.2.4 and 5.5.1, which are the same: "'then' expected near '='", "'do' expected", "<name> expected",
+"'=' or 'in' expected", "function arguments expected near '='", "syntax error near 'x'" for an expression that is no statement,
+"'end' expected (to close 'if' at line 1) near <eof>" for a block (the opening keyword is named when it is on another line, and the end
+of the chunk is `<eof>` without quotes), and "<name> or '...' expected near ')'" for the comma. `SyntaxErrorException` and its
+`IsPrematureStreamTermination` are as before. A template library that passes the message of `load` on to its user (etlua does) now
+passes Lua's.
+
+**Affected:** scripts, tests and tools that compare the text of a syntax error; a chunk with a comma before the `)` of its parameters.
+
+## The levels of `error` do not count a function that ended in a tail call
+
+**Before:** in `local function raise(m) error(m, 2) end` and `local function check(m) return raise(m) end`, an error raised through
+`check("x")` had the position of the `return` in `check`. In Lua 5.2 and 5.5 `check` has no frame any more after its tail call, so level 2
+is the function that called `check`. Here the frame stays (below `ScriptOptions.TailCallOptimizationThreshold`), and `error` counted it.
+
+**After:** `error` steps over a frame of a script's function whose call of another script's function was `return f(...)`: the position is
+the line that called `check`, or none where Lua has none (the caller is `pcall` or the start of a coroutine). `return error(m, 2)` and
+`return pcall(f)` keep their frame, as in Lua, because the function called is a C function there. `debug.traceback` and `debug.getinfo`
+still list the frame ([docs/lua-differences.md](lua-differences.md)).
+
+**Affected:** scripts and tests that compare the position in such a message. The library lunajson reports parse errors this way.
+
+## `require` names the module that does not compile
+
+**Before:** `require "bad"` of a module with a syntax error raised the syntax error alone: "bad.lua:(1,10-11): unexpected symbol near '='".
+
+**After:** "error loading module 'bad' from file 'bad.lua':", a new line, a tab and that message, as in Lua 5.2 and 5.5 and as a file
+that the loader cannot read already had. The same goes for a module that is a dump while `Options.BinaryChunks` refuses dumps. The
+exception is still a `SyntaxErrorException` with the chunk and the line of the module; only its `DecoratedMessage` is longer.
+
+**Affected:** hosts and tests that compare the whole text of such an error.
+
+## `tostring` writes an address with `0x`
+
+**Before:** `tostring({})` was "table: 000000E9": eight hexadecimal digits in capitals. Lua writes "table: 0x5581e3c0a2b0".
+
+**After:** "table: 0x000000e9", and the same for a function, a coroutine, a userdata without `__tostring`, a file ("file (0x000000e9)")
+and `%p` of `string.format` in a Lua 5.5 script. The number is still a count of objects, not a place in memory, and
+`RefIdObject.FormatTypeString` writes it this way for a host too. Tests of libraries look for the shape: the specs of luassert match
+"table: 0x%x+".
+
+**Affected:** scripts, tests and logs that compare the text of such a value.
+
+## `os.setlocale` answers "C" or nil
+
+**Before:** `os.setlocale` returned "n/a" for every call.
+
+**After:** as Lua does where only the C locale is installed: "C" for a query (`os.setlocale()`), for "C", "POSIX" and the empty string,
+and nil for any other locale; a category that Lua does not know is a "bad argument #2 ... (invalid option ...)". The interpreter never
+follows the locale of the machine, so nothing else changes. A library that tries a locale with a decimal comma and takes a name as
+success (dkjson's tests do) now sees that it cannot have it.
+
+**Affected:** scripts that compared the result with "n/a".
+
 ## Errors have fields for what tools read from the text
 
 **Before:** an error had `ChunkName` and `Line`; the columns, the kind, the variable and the calls were in texts only. An error whose value
@@ -4945,13 +5045,13 @@ against and not the one it runs with.
 **Affected:** source code that needs a constant there: an argument of an attribute, a `case`, another `const`, a default value of a parameter
 (`CS0182`, `CS0133` and the like). Write the text there, or a `static readonly` field. No use in this repository needed one.
 
-## The number in `table: 0000001A` is counted by each script
+## The number in `table: 0x0000001a` is counted by each script
 
 **Before:** every table, function, coroutine and C# object took a number of the whole process when it was made. `tostring({})` depended on
 everything that had run before, in any script. `%p` of a string was another number in every process, and `%p` of a C# object the last word
 of its `ToString`.
 
-**After:** an object takes the next number of its script when it is first shown: `table: 00000001`. Two equal runs print the same, also in one
+**After:** an object takes the next number of its script when it is first shown: `table: 0x00000001`. Two equal runs print the same, also in one
 process. `%p` of a string is made from its characters alone, and `%p` of a C# object is its number.
 `ReferenceID` in C# is that number, given when first read. An object that belongs to no script (`new Table(null)`, a C# function or object
 that C# asks about first) has a number of the process, and a script that shows it later gives it one of its own.

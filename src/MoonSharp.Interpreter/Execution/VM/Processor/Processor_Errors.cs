@@ -6,6 +6,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		private SourceRef GetCurrentSourceRef(int instructionPtr)
 		{
+			instructionPtr = StackAddress(instructionPtr);
+
 			if (instructionPtr >= 0 && instructionPtr < m_RootChunk.Count)
 			{
 				return m_RootChunk.SourceOf(instructionPtr);
@@ -30,6 +32,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else
 				ip -= 1;
 
+			ip = StackAddress(ip);
 			ex.InstructionPtr = ip;
 
 			SourceRef sref = GetCurrentSourceRef(ip);

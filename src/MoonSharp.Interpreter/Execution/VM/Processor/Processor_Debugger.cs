@@ -466,15 +466,31 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}).ToList();
 		}
 
+		// A register that is not in use can have the type of what was in it.
+		private static bool IsRest(ref LuaValue v)
+		{
+			return v.Object == null && v.Type != DataType.Void && v.Type != DataType.Boolean && ((int)v.Type & LuaValue.TypeMask) != (int)DataType.Number;
+		}
+
 		private List<WatchItem> Debugger_RefreshVStack()
 		{
 			List<WatchItem> lwi = new List<WatchItem>();
 			for (int i = 0; i < Math.Min(32, m_ValueStack.Count); i++)
 			{
+				LuaValue v = m_ValueStack.Peek(i);
+				bool isEmpty = IsRest(ref v);
+
+				// The slots of a '...' of a call that has returned hold anything, even that '...' itself.
+				for (int k = 0; !isEmpty && v.Object == m_ValueStack && k < ValueStack.VarArgsCount(v.Number); k++)
+				{
+					int slot = ValueStack.VarArgsStart(v.Number) + k;
+					isEmpty = slot >= m_ValueStack.Count || m_ValueStack[slot].Type == DataType.Tuple || IsRest(ref m_ValueStack[slot]);
+				}
+
 				lwi.Add(new WatchItem()
 				{
 					Address = i,
-					Value = m_ValueStack.Peek(i).ToDynValue()
+					Value = isEmpty ? DynValue.Nil : v.ToDynValue()
 				});
 			}
 
@@ -490,10 +506,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			List<WatchItem> locals = new List<WatchItem>();
 
-			if (stackFrameIndex >= m_ExecutionStack.Count)
+			if ((uint)stackFrameIndex >= (uint)m_ExecutionStack.Count) // -1: a continuation, no frame
 				return locals;
 
-			ref CallStackItem frame = ref m_ExecutionStack.Peek(stackFrameIndex);
+			ref CallStackItem frame = ref CompleteFrame(stackFrameIndex);
 
 			if (frame.Debug_Symbols > 0 && frame.BasePointer >= 0)
 			{
@@ -508,7 +524,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					{
 						IsError = false,
 						LValue = symbols[i],
-						Value = v.IsUndeclared ? null : v.ToDynValue(),
+						Value = !IsDeclared(ref frame, i) ? null : v.ToDynValue(),
 						Name = symbols[i].i_Name
 					});
 				}
@@ -521,10 +537,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			List<WatchItem> variables = new List<WatchItem>();
 
-			if (stackFrameIndex >= m_ExecutionStack.Count)
+			if ((uint)stackFrameIndex >= (uint)m_ExecutionStack.Count) // -1: a continuation, no frame
 				return variables;
 
-			ref CallStackItem frame = ref m_ExecutionStack.Peek(stackFrameIndex);
+			ref CallStackItem frame = ref CompleteFrame(stackFrameIndex);
 
 			var closure = frame.Function;
 
@@ -574,13 +590,32 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
+		/// <summary>
+		/// Whether a call of the script made this frame of a script's function as a tail call: its caller does
+		/// nothing after it but return its results. Lua gives such a caller's frame to the function it calls;
+		/// here the frame stays below the threshold of the tail call optimisation, and the levels of error()
+		/// step over it. A metamethod returns to the same place and is no tail call.
+		/// </summary>
+		internal bool CalledAsTailCall(WatchItem frame)
+		{
+			int address = frame.RetAddress;
+
+			if (frame.FrameIndex < 0 || frame.Address < 0 || address < 1 || address >= m_RootChunk.Count)
+				return false;
+
+			OpCode call = m_RootChunk.Code[address - 1].OpCode;
+			ref CodeInstruction I = ref m_RootChunk.Code[address];
+
+			return (call == OpCode.Call || call == OpCode.ThisCall) && I.OpCode == OpCode.Ret && I.NumVal == 1;
+		}
+
 		internal List<WatchItem> Debugger_GetCallStack(SourceRef startingRef)
 		{
 			List<WatchItem> wis = new List<WatchItem>();
 
 			for (int i = 0; i < m_ExecutionStack.Count; i++)
 			{
-				ref CallStackItem c = ref m_ExecutionStack.Peek(i);
+				ref CallStackItem c = ref CompleteFrame(i);
 
 				ref CodeInstruction I = ref m_RootChunk.Code[c.Debug_EntryPoint];
 

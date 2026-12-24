@@ -37,7 +37,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			string first = WithHero(hero).DoString(ShowAll).String;
 
 			// objects that nobody shows take no number
-			StringAssert.StartsWith("table: 00000001|function: 00000002|function: 00000003|thread: 00000004|function: 00000005|function: 00000006|", first);
+			StringAssert.StartsWith("table: 0x00000001|function: 0x00000002|function: 0x00000003|thread: 0x00000004|function: 0x00000005|function: 0x00000006|", first);
 			Assert.AreEqual(first, WithHero(hero).DoString(ShowAll).String);
 		}
 
@@ -54,7 +54,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			DynValue r = s.DoString(@"
 				local seen, count = {}, 0
 				for _, v in ipairs({ t, hero.Hit, print, pairs, function() end, {}, coroutine.create(print), io.stdout }) do
-					local n = tostring(v):match('%x%x%x%x%x%x%x%x')
+					local n = tostring(v):match('0x%x+')
 					assert(not seen[n], n) seen[n] = true count = count + 1
 				end
 				return count, tostring(t) == number, tostring(hero.Hit) == hit");
@@ -76,14 +76,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void ObjectNumbers_OfPercentP()
 		{
-			Assert.AreEqual("00000001 table: 00000001", new Script(LuaVersion.Lua55).DoString("local t = {} return string.format('%p ', t) .. tostring(t)").String);
+			Assert.AreEqual("0x00000001 table: 0x00000001", new Script(LuaVersion.Lua55).DoString("local t = {} return string.format('%p ', t) .. tostring(t)").String);
 			// the same in every process
 			Assert.AreEqual("0x0000e40c292c", new Script(LuaVersion.Lua55).DoString("return string.format('%p', 'a')").String);
 			// a C# object has a number too, whatever its ToString says
 			Script s = new Script(LuaVersion.Lua55);
 			UserData.RegisterType<Hero>();
 			s.Globals["hero"] = new Hero();
-			Assert.AreEqual("00000001", s.DoString("return string.format('%p', hero)").String);
+			Assert.AreEqual("0x00000001", s.DoString("return string.format('%p', hero)").String);
 		}
 	}
 }

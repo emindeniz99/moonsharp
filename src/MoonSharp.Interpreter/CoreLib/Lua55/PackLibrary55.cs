@@ -349,7 +349,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		{
 			Format format = new Format(Library55.String(args, 0, "unpack"));
 			string data = Library55.String(args, 1, "unpack");
-			long first = args.Count > 2 && args.TypeAt(2) != DataType.Nil ? Library55.Integer(args, 2, "unpack") : 1;
+			long first = Library55.IsGiven(args, 2) ? Library55.Integer(args, 2, "unpack") : 1;
 			long start = StringLibrary55.Start(first, data.Length) - 1;
 
 			if (start > data.Length)

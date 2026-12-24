@@ -90,6 +90,8 @@ static class Run
 
 	static int Main(string[] args)
 	{
+		Script.DefaultOptions.RegisterVm = Environment.GetEnvironmentVariable("REGISTER_VM") != "0";
+
 		if (args.Length != 3)
 		{
 			Console.Error.WriteLine("usage: run harness.lua programs.txt output.txt");

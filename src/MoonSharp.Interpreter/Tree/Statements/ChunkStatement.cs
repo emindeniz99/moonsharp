@@ -34,6 +34,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			int meta = bc.Emit_Meta(ROOT_NAME, OpCodeMetadataType.ChunkEntrypoint);
 
 			bc.Emit_BeginFn(m_StackFrame);
+
+			if (bc.Script.Options.RegisterVm)
+				bc.RegisterCandidates.Add(new RegisterCandidate() { Body = m_Block, VarArgs = m_VarArgs.i_Index, IsChunk = true, Address = meta, Closes = m_StackFrame.HasToBeClosed });
+
 			bc.Emit_Args(m_VarArgs);
 
 			bc.Emit_Load(SymbolRef.Upvalue(WellKnownSymbols.ENV, 0));

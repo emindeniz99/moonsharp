@@ -8,7 +8,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 {
 	class IfStatement : Statement
 	{
-		private class IfBlock
+		internal class IfBlock
 		{
 			public Expression Exp;
 			public Statement Block;
@@ -16,24 +16,27 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			public SourceRef Source;
 		}
 
-		List<IfBlock> m_Ifs = new List<IfBlock>();
-		IfBlock m_Else = null;
-		SourceRef m_End;
+		internal List<IfBlock> m_Ifs = new List<IfBlock>();
+		internal IfBlock m_Else = null;
+		internal SourceRef m_End;
 
 		public IfStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{
-			while (lcontext.Lexer.Current.Type != TokenType.Else && lcontext.Lexer.Current.Type != TokenType.End)
+			int line = lcontext.Lexer.Current.FromLine;
+
+			do
 			{
 				m_Ifs.Add(CreateIfBlock(lcontext));
 			}
+			while (lcontext.Lexer.Current.Type == TokenType.ElseIf);
 
 			if (lcontext.Lexer.Current.Type == TokenType.Else)
 			{
 				m_Else = CreateElseBlock(lcontext);
 			}
 
-			m_End = CheckTokenType(lcontext, TokenType.End).GetSourceRef();
+			m_End = CheckBlockEnd(lcontext, TokenType.End, "if", line).GetSourceRef();
 			lcontext.Source.Refs.Add(m_End);
 		}
 

@@ -25,7 +25,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return r.Type == DataType.Tuple ? string.Join(" ", System.Array.ConvertAll(r.Tuple, v => v.ToPrintString())) : r.ToPrintString();
 		}
 
-		[Lua52]
 		[Test]
 		public void ResultsThatAreNotReturnedAreDropped()
 		{

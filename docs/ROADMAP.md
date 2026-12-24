@@ -580,8 +580,8 @@ What a first release needs is on a page of its own, with the steps: [release-rea
   default too, and of the 16 corpus suites that were written for Lua 5.2, ten say so and six run in both versions (454 cases
   in all); the ten are to be read case by case for what also holds in Lua 5.5. The browser build and its tests did not
   run after these changes (no `wasm-tools` on the machine; the TypeScript compiles), and seven checks of the phone test fail like the samples. Three documentation samples and three checks of the Unity samples fail because a C# `int` reaches a Lua 5.5
-  script as a float (`6.0`); they wait for the branch that makes C# integers exact. 175 tests carry `[Lua52]`; after
-  that branch, take the label off each one that passes as Lua 5.5. 19 tests of the allocation and memory fixtures run
+  script as a float (`6.0`); they wait for the branch that makes C# integers exact. 157 `[Lua52]` labels are left, ten of them on classes: a
+  sweep on 2026-12-24 took the label off the 48 that pass in both versions; the others assert what only Lua 5.2 gives. 19 tests of the allocation and memory fixtures run
   only as 5.2 for now: some name `bit32` or `unpack`, some exceed a budget in 5.5 (`table.unpack` 40 bytes per call,
   `string.upper` 72 against 32, a sort of 64 strings 80 against 40, two interop paths). `debug.getinfo` gives its lines as floats.
   `MOONSHARP_COMPACT_VALUES` has not run on an ARMv7 device. The benchmarks create scripts with the default, so their

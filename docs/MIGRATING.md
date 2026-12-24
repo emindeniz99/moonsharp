@@ -3172,3 +3172,13 @@ that no integer holds (`1/0`) is 0 too.
 only when the number itself is.
 
 **Affected:** scripts that pass an exponent with a fraction of .5 or more, or far beyond 1000.
+
+## Positions of `table.concat` beyond 32 bits
+
+**Before:** `table.concat(t, ",", 1e16)` failed with "invalid value (nil) at index -2147483648", and a nan position
+counted as a missing one. On ARM64 and .NET 9 the result could be another one.
+
+**After:** as `table.insert`, `remove` and `unpack`, and as Lua 5.2 on x86-64: the low 32 bits of the number count,
+and an infinity or nan is 0. The same for the length that `__len` returns.
+
+**Affected:** scripts that pass such a number.

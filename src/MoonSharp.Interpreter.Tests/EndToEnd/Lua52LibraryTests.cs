@@ -107,5 +107,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(math.ldexp(-1, 1/0), math.ldexp(3, 0/0), math.ldexp(3, 2^32))
 				put(math.ldexp(0x.C6AcbfEe77C0Cp0, -1022))");
 		}
+
+		// Positions beyond 32 bits: concat cast them as C# does, which depends on the processor.
+		[Test]
+		public void TablePositions_KeepTheirLow32Bits()
+		{
+			Check("1,2||invalid value (nil) at index 0 in table for 'concat'|invalid value (nil) at index 0 in table for 'concat'|2 2|0", @"
+				local function L(n) return setmetatable({ 1, 2, 3 }, { __len = function() return n end }) end
+				put(table.concat(L(2^32 + 2), ','))
+				put(table.concat({ 1, 2 }, ',', 1e16))
+				fail(table.concat, { 1 }, ',', 0/0)
+				fail(table.concat, { 1 }, ',', 1/0, 1)
+				put(table.remove(L(2^32 + 2)), select('#', table.unpack(L(2^32 + 2))))
+				put(select('#', table.unpack(L(1/0))))");
+		}
 	}
 }

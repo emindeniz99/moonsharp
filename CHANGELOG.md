@@ -294,6 +294,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `"\z\n  b"` keeps the spaces after `\n`.
 - A long string or comment may hold a NUL character.
 - `math.ldexp` cuts the fraction of its exponent, and `math.ldexp(0, 1731)` is 0, not nan.
+- `table.concat` and the lengths from `__len` read numbers beyond 32 bits the same on every
+  processor.
 
 ### Removed
 

@@ -3274,7 +3274,7 @@ at once.
 | | Before | After |
 |---|---|---|
 | `os.rename(old, new)` when `new` exists | nil and a message | replaces the file, as Lua does on Linux and macOS |
-| A missing file in `os.rename` and `os.remove` | `"x: No such file or directory."`, -1 | `"x: No such file or directory"`, 2 |
+| A missing file in `os.rename` and `os.remove` | `"x: No such file or directory."`, -1 | `"x: No such file or directory"`, 2 ([`os.rename` without the name](#osrename-names-no-file-in-its-message)) |
 | `os.execute(command)` with exit code 0 | nil, `"exit"`, 0 | true, `"exit"`, 0 |
 | `os.exit(true)`, `os.exit(false)` | error | exit codes 0 and 1 |
 
@@ -3627,3 +3627,11 @@ code does.
 "standard output file is closed" and "standard input file is closed" when the default file is.
 
 **Affected:** scripts that compare these messages.
+
+## `os.rename` names no file in its message
+
+**Before:** `nil, "x: No such file or directory", 2`.
+
+**After:** `nil, "No such file or directory", 2`, as in Lua 5.2, because either file can be the cause. `os.remove` names it.
+
+**Affected:** scripts that show or compare the message.

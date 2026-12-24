@@ -829,5 +829,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(os.rename(path, path))
 				local f = io.open(path) put(f:read('*a')) f:close()");
 		}
+
+		[Test]
+		public void Rename_NamesNoFileInItsMessage()
+		{
+			CheckLua("nil No such file or directory 2|nil PATH2: No such file or directory 2", @"
+				put(os.rename(path .. '2', path))
+				put(os.remove(path .. '2'))");
+		}
 	}
 }

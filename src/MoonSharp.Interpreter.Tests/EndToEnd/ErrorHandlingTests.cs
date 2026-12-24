@@ -1086,5 +1086,51 @@ coroutine true yafter".Replace("\r", ""), res.String);
 				return method != null && method.DeclaringType == declaringType && method.Name == "MethodWithError";
 			}), "Exception should retain the original C# throwing method");
 		}
+
+		[Test]
+		public void PCall_CatchesATailCallOfAValueThatIsNoFunction()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			Script owner = new Script(CoreModules.Preset_Complete);
+			DynValue foreign = owner.DoString("return function() return 'ran in the owner' end");
+
+			// "Call what the script gave me", written as a tail call, and a metamethod of the host's own.
+			script.Globals["tailto"] = DynValue.NewCallback((ctx, args) => DynValue.NewTailCallReq(args[0]));
+			script.Globals["tailforeign"] = DynValue.NewCallback((ctx, args) => DynValue.NewTailCallReq(foreign));
+			script.Globals["describe"] = DynValue.NewCallback((ctx, args) =>
+				ctx.GetMetamethodTailCall(args[0], "__describe", args[0]) ?? DynValue.NewString("plain"));
+
+			DynValue r = script.DoString("return pcall(tailto, nil)");
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("attempt to call a nil value", r.Tuple[1].String);
+
+			r = script.DoString("return xpcall(tailto, function(m) return 'H:' .. tostring(m) end, 'str')");
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.StartsWith("H:", r.Tuple[1].String);
+			StringAssert.Contains("attempt to call a string value", r.Tuple[1].String);
+
+			r = script.DoString("return pcall(pcall, tailto, nil)");
+			Assert.AreEqual(true, r.Tuple[0].Boolean);
+			Assert.AreEqual(false, r.Tuple[1].Boolean);
+
+			r = script.DoString("return pcall(describe, setmetatable({}, { __describe = 5 }))");
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("attempt to call a number value", r.Tuple[1].String);
+
+			r = script.DoString("return pcall(tailforeign)");
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("another script", r.Tuple[1].String);
+
+			// In a coroutine the error stays in the pcall as well.
+			r = script.DoString("return coroutine.resume(coroutine.create(function() local ok = pcall(tailto, nil) return ok, 'alive' end))");
+			Assert.AreEqual(true, r.Tuple[0].Boolean);
+			Assert.AreEqual(false, r.Tuple[1].Boolean);
+			Assert.AreEqual("alive", r.Tuple[2].String);
+
+			// What worked goes on working.
+			Assert.AreEqual("2", script.DoString("return select(2, pcall(tailto, function() return '2' end))").String);
+			Assert.AreEqual("plain", script.DoString("return select(2, pcall(describe, {}))").String);
+			Assert.AreEqual(7.0, script.DoString("return select(2, pcall(tailto, setmetatable({}, { __call = function() return 7 end })))").Number);
+		}
 	}
 }

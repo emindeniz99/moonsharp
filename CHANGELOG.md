@@ -346,6 +346,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `string.gsub` with a count of `math.huge` replaces every match; it replaced nothing.
 - `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable` refuse a missing
   argument.
+- `pcall` and `xpcall` catch the error when the C# function they call returns a tail call of a
+  value that cannot be called. It passed them, to an outer `pcall` or to the host.
 
 ### Removed
 

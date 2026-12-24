@@ -3436,3 +3436,14 @@ and an infinity or nan is 0. The same for the length that `__len` returns.
 `setmetatable`. A nil that the script passes is still allowed. This holds for `debug.setmetatable` too.
 
 **Affected:** scripts that leave out such an argument. `setmetatable(t, f())` passes none when `f` returns nothing.
+
+## `pcall` catches a tail call of a value that is no function
+
+A C# function that returns `DynValue.NewTailCallReq(value)` or the result of `GetMetamethodTailCall` asks the VM to
+call `value`. When `value` cannot be called and the C# function was called by `pcall` or `xpcall`, that `pcall` now
+answers `false, "attempt to call a nil value"`, and the message handler of `xpcall` runs.
+
+**Before,** the error passed this `pcall`: an outer one caught it, a coroutine died of it, and without either the host
+got a `ScriptRuntimeException`.
+
+**Affected:** hosts whose callbacks return tail calls to values that scripts supply.

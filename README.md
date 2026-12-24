@@ -160,6 +160,11 @@ Loading the source of its scripts is the largest part of a game's start. As byte
 45 and take two thirds of the memory (IL2CPP code on Linux x64, not on a phone). [docs/game-start.md](docs/game-start.md) has the build
 step that compiles the scripts, what to know before a game downloads bytecode, and how to load without a pause.
 
+### Little garbage in each frame
+
+A script written as usual can make 50 KB of garbage in a frame, and the same game 1.3 KB (IL2CPP code on Linux x64, not on a phone).
+[docs/frame-garbage.md](docs/frame-garbage.md) has the rules, by what they save.
+
 ### Managed code stripping
 
 The packages keep what they need at every Managed Stripping Level. Types that you do not name in code may need `[Preserve]`

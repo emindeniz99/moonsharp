@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Standalone: not part of any solution. Random work on tables, against a list of keys and values. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net8.0;net45</TargetFrameworks>
+    <Nullable>disable</Nullable>
+    <LangVersion>9</LangVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../../MoonSharp.Interpreter/MoonSharp.Interpreter.csproj" />
+  </ItemGroup>
+</Project>

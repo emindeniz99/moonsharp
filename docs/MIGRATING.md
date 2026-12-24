@@ -3710,8 +3710,7 @@ ScriptRuntimeException: attempt to index local 't' (a nil value)
 - Unity makes a link of the part in the last parentheses. It opens the script when the name of the chunk is its path in the
   project, `Assets/Scripts/main.lua`, which `DoString(text, null, path)` can give. Read in Unity's published source, not
   tried in an editor.
-- `ToString()` starts with the type and `DecoratedMessage`, and ends with the stack trace. On Mono, IL2CPP and .NET
-  Framework, whose `ToString()` does not use the property, that is without the calls of the script.
+- `ToString()` starts with the type and `DecoratedMessage`, and ends with that stack trace.
 - Of more than 100 calls it has the first and the last 50.
 - An exception that a C# function threw reaches the host unchanged. Its `Data` has the calls of the script as text, under
   `InterpreterException.ScriptStackTraceKey`. An exception object that is thrown a second time keeps those of the first.

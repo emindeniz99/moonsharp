@@ -131,12 +131,22 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// The text of the exception, for example when nothing catches it: <see cref="DecoratedMessage"/> in the place of
-		/// the message, and the stack trace. Mono, IL2CPP and .NET Framework leave the calls of the script out there.
+		/// the message, and <see cref="StackTrace"/>.
 		/// </summary>
 		public override string ToString()
 		{
 			string text = base.ToString();
 			string head = GetType() + ": " + Message;
+			string script = GetScriptStackTrace();
+
+			// Mono, IL2CPP and .NET Framework print their own trace here, not the property.
+			if (script != null && base.StackTrace != null && !text.Contains(script))
+			{
+				int trace = text.LastIndexOf(base.StackTrace, StringComparison.Ordinal);
+
+				if (trace >= 0)
+					text = text.Insert(trace, script);
+			}
 
 			return DecoratedMessage != null && text.StartsWith(head, StringComparison.Ordinal)
 				? GetType() + ": " + DecoratedMessage + text.Substring(head.Length)

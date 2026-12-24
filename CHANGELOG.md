@@ -175,6 +175,13 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Fixed
 
+- Four holes in the limits ([docs/MIGRATING.md](docs/MIGRATING.md)). The memory limit
+  counts a function or a userdata that a C# function returns (a table of `gmatch`
+  iterators reached 437 MB under 64 MB). A load that fails keeps neither its text nor
+  its charge (about 1,100 failed loads used up a limit for good). The lines of a source
+  count when a debugger or the host reads them, not at every load. `rawget`, `rawset`,
+  `next`, `pairs` and table constructors count the hash of a long string key as work,
+  so the interrupt handler runs between two of them.
 - The memory limit counts every new string once: not those that the script holds
   already, and also those from `json.parse` and caught errors, which were free
   ([docs/MIGRATING.md](docs/MIGRATING.md)).

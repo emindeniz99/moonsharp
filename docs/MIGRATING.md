@@ -3921,3 +3921,52 @@ warning in the Console, with what to add: in an IL2CPP player generated bindings
 
 **Affected:** Unity projects that register types by reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns the
 warning off.
+
+## A load that fails leaves no source behind
+
+**Before:** `Script.LoadString`, `LoadStream`, `LoadFunction` and Lua's `load` registered the source before they compiled it, and
+kept it when the chunk did not compile: `SourceCodeCount` went up, the default chunk names (`chunk_3`) skipped a number, and the text stayed in
+memory, and in the count of `Script.MemoryLimit`, for as long as the `Script` lived. Under a limit of 64 MB about 1,100 failed loads of
+30 KB each used it up; every allocation failed from then on.
+
+**After:** the source of a load that fails is removed again, with what it counted. The next chunk takes its number, so
+`SourceCodeCount` and the default chunk names count the chunks that compiled. `GetSourceCode` no longer returns the text of a chunk that
+failed. The message and the stack trace of the `SyntaxErrorException` are unchanged.
+
+**Affected:** hosts that read the text of a failed chunk from `Script.GetSourceCode` after the error, or that rely on the number in a
+default chunk name. Keep the text you passed in.
+
+## The memory limit counts source lines when they are read
+
+**Before:** under `Script.MemoryLimit` a chunk counted its text twice, once for `SourceCode.Lines`. Since `Lines` is made on its first
+read, that was memory nobody held; when it was read, the lines of a text with short lines took several times more than was counted (24
+bytes for each string and 8 in the array).
+
+**After:** a chunk counts its text once. The first read of `SourceCode.Lines` counts the array and every line before it makes them, and
+throws a `ScriptRuntimeException` "not enough memory" when they do not fit. `GetCodeSnippet` reads `Lines`. Without a limit nothing changes.
+
+**Affected:** hosts and debuggers that read `SourceCode.Lines` or `GetCodeSnippet` of a script under a memory limit: the read can throw,
+and the lines are part of `MeasureMemory` afterwards. A chunk between half the limit and the limit loads now.
+
+## The memory limit counts functions and userdata from C#
+
+**Before:** under `Script.MemoryLimit` a function or a userdata that a C# function returned counted only where the script stored it,
+24 bytes in a table. A table of iterators from `string.gmatch`, of `json.null()` or of the userdata of a host's callback held several
+times the limit before the next measurement (437 MB under 64 MB).
+
+**After:** each such result counts what a measurement counts for it: 72 bytes for a function, 128 for an iterator of `gmatch`, 56 for a
+userdata. Whether the object is new is not known, so a function that returns the same userdata every time uses up room until the next
+measurement, as a string does.
+
+**Affected:** scripts under a memory limit that call C# functions returning userdata or functions: a measurement can come earlier. The
+C# object behind a userdata is still not counted.
+
+## Long string keys count as work in more places
+
+`rawget`, `rawset`, `next`, a generic `for` over `next` or `pairs`, and a table constructor with a computed key report the length of a
+string key of 1,024 characters or more to the interrupt handler, a step for 16 characters, as `t[k]` does. The instruction count that the
+handler gets is unchanged.
+
+**Before,** these did the hashing without reporting it: 200 of them with a key of a megabyte took 0.2 s between two calls of the handler.
+
+**Affected:** interrupt handlers of scripts with very long keys are called more often. Nothing else.

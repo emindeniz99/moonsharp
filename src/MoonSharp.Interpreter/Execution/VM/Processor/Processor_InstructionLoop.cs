@@ -903,11 +903,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			LuaValue yieldRequest = m_ValueStack.Pop().ToScalar();
 
-			if (m_CanYield)
+			// A coroutine can always yield to the script that resumed it, but that script may be unable to wait.
+			if (m_CanYield && !(ResumerCannotWait && yieldRequest.ToDynValue().YieldRequest.Awaited != null))
 				return yieldRequest;
 
 			ScriptRuntimeException cannotYield = yieldRequest.ToDynValue().YieldRequest.Awaited != null
-				? ScriptRuntimeException.CannotWait(this.State == CoroutineState.Main)
+				? (m_CanYield ? ScriptRuntimeException.CannotWaitResumed() : ScriptRuntimeException.CannotWait(this.State == CoroutineState.Main))
 				: this.State == CoroutineState.Main
 				? ScriptRuntimeException.CannotYieldMain() : ScriptRuntimeException.CannotYield();
 

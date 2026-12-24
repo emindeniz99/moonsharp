@@ -13,6 +13,9 @@ namespace MoonSharp.Interpreter
 	public class ScriptExecutionContext : IScriptPrivateResource
 	{
 		Processor m_Processor;
+
+		// Whether a function that this context calls can wait for C# work.
+		internal bool CanWait { get { return m_Processor.CanWait; } }
 		CallbackFunction m_Callback;
 		int StackFrameIndex;
 

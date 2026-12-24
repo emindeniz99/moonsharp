@@ -134,6 +134,12 @@ C# callback calls with `script.Call`, in a Lua function called as a C# delegate,
 `ErrorHandler` of a callback's `TailCallData`. `pcall`, metamethods and `tostring` can wait. The message handler of
 `xpcall` cannot, as it cannot yield in Lua: the result is `false, "error in error handling"`.
 
+A coroutine that a script resumes waits only when that script can wait. In a scheduler written in Lua that the game
+calls with a plain call in each frame ([frames.md](frames.md)), a coroutine that calls a method which returns a task
+gets the error "attempt to wait for a task in a coroutine that was resumed in a call that cannot wait (use CallAsync
+for that call)" in its own line, where its `pcall` catches it. The scheduler's `coroutine.resume` returns `false` and
+the message, and the other coroutines go on.
+
 `coroutine.yield` directly in a function that `CallAsync` runs has nobody to yield to and is the error "attempt to yield
 from outside a coroutine", which names the two ways out: inside a coroutine that the script made (`coroutine.wrap`) a
 yield works as always, and `ResumeAsync` returns what a coroutine yields.

@@ -122,9 +122,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return deserializedSymbols[id];
 		}
 
-		internal static Instruction ReadBinary(SourceRef chunkRef, BinaryReader rd, int baseAddress, Table envTable, SymbolRef[] deserializedSymbols)
+		internal static void ReadBinary(out Instruction that, BinaryReader rd, int baseAddress, Table envTable, SymbolRef[] deserializedSymbols)
 		{
-			Instruction that = new Instruction(chunkRef);
+			that = default(Instruction);
 
 			that.OpCode = (OpCode)rd.ReadByte();
 
@@ -158,8 +158,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				for (int i = 0; i < that.SymbolList.Length; i++)
 					that.SymbolList[i] = ReadSymbol(rd, deserializedSymbols);
 			}
-
-			return that;
 		}
 
 		private static DynValue ReadValue(BinaryReader rd, Table envTable)

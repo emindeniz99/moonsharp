@@ -71,6 +71,11 @@ the array that holds all the code grows by halves and leaves the old one behind.
 for a statement instead of 2,816: the compiler reserves 1.125 instructions per token before it emits (45 scripts have
 0.86 to 1.5, eight in ten 0.92 to 1.22), and gives back an array that is less than half full.
 
+**Loading bytecode.** `ops.lua` as a dump of 51 KB in a NativeAOT program took 11% more instructions than on batch g and 8 to 15% more time:
+each instruction went through a carrier of 72 bytes that was copied twice, and got a position that the next step replaced. The
+reader fills one carrier in place now: 1.036 of the instructions in a new Script, 1.014 in one that holds code already, and
+0.77 to 0.81 ms at best against 0.76. The first load into a Script takes less than on batch g, 0.82 to 0.89 against 0.84 to 0.97 ms.
+
 Two causes for the loops. An instruction is found by a shift and an addition where a pointer was loaded, two instructions each time.
 A field access goes through two arrays to its cache, about three. Keys and caches in two arrays instead of one of
 structs changed that by 0.6 points at most and was not kept. ARM64 can fold the shift and the addition into one instruction [U].

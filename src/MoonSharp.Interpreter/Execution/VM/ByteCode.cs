@@ -160,7 +160,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Appends an instruction of a dump. <see cref="SetSource"/> can give it a better position.
 		/// </summary>
-		internal void Add(Instruction i)
+		internal void Add(ref Instruction i)
 		{
 			int slot = -1, reference = -1;
 
@@ -207,9 +207,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					break;
 			}
 
-			m_CurrentSourceRef = i.SourceCodeRef;
 			Emit(i.OpCode, i.NumVal, i.NumVal2, i.NumVal3, slot, reference);
-			m_CurrentSourceRef = null;
 		}
 
 		/// <summary>

@@ -251,8 +251,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (len > 0 && len < stream.Length - stream.Position)
 					m_RootChunk.Reserve(len + 1);
 
-				for (int i = 0; i <= len; i++)
-					m_RootChunk.Add(Instruction.ReadBinary(sourceRef, br, baseAddress, envTable, allSymbs));
+				using (m_RootChunk.EnterSource(sourceRef))
+				{
+					Instruction instruction;
+
+					for (int i = 0; i <= len; i++)
+					{
+						Instruction.ReadBinary(out instruction, br, baseAddress, envTable, allSymbs);
+						m_RootChunk.Add(ref instruction);
+					}
+				}
 
 				if (hasLocations)
 					ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);

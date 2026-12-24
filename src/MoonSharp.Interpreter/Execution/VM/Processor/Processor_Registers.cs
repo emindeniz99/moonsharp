@@ -347,9 +347,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// The register after the results of an instruction, 0 for one that has none.
+		/// The register after the results of an instruction, 0 for one that has none. <paramref name="all"/> is that of a call or
+		/// '...' that leaves all it has.
 		/// </summary>
-		private static int ResultEnd(ref RInstr i, int all)
+		internal static int ResultEnd(ref RInstr i, int all)
 		{
 			switch (i.Op)
 			{
@@ -1116,7 +1117,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			LuaValue[] items;
 			Upvalue[] upvalues;
 			int bp, pc;
-			int open = 0;       // the number of values that the last instruction left, when it left all of them
+			// The number of values that the last instruction left, when it left all of them. Until one takes them the count of the
+			// stack is their end: a checkpoint can come before every instruction, and what is above the count is gone then.
+			int open = 0;
 			int address;        // where a method of the stack code goes on
 			int first, count;   // the results of a return
 
@@ -2336,7 +2339,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.InitArray:
 						SavePc(pc);
 						RegisterInitArray((Table)items[bp + ins.A].Object, bp + ins.B, ins.C >= 0 ? ins.C : open - 1 - ins.C, ins.C < 0, ins.N != 0);
-						m_ValueStack.Count = bp + p.FrameSize;
+
+						// { f(), [k] = v, ... }: the values of the '...' are there before the f() goes in, and stay until their turn.
+						if (ins.C < 0)
+							m_ValueStack.Count = bp + p.FrameSize;
+
 						continue;
 					case ROp.VarArg:
 						SavePc(pc);

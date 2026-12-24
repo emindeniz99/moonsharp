@@ -340,6 +340,45 @@ instruction with one result (games 1.005), and the pops of
 The times are the least of 14 (NativeAOT) and 7 (.NET) runs in turns. A single run can be off by a factor of two on this machine: the first
 one here said that register code took 1.7 times as long.
 
+## Between two instructions
+
+Before any instruction the loop can stop at a checkpoint. There a coroutine yields, the interrupt handler calls Lua, a debugger comes, or the memory
+is measured. All of them take two things for granted: what lies above the count of the value stack is free, and a local that is not in use has
+nothing that anybody reads. A review of 2026-12-24 found a case where that was wrong, and the search for others of its kind found two more [C]:
+
+| Fault | What went wrong | Repair |
+|---|---|---|
+| `{ f(), [k] = v, ... }` | The values of `...` wait above the frame while `f()` and `k` go in. The first InitArray put the count back to the frame, and a checkpoint cleared them: 1 table in 300,000, or a crash with `AutoYieldCounter` | Only the InitArray that takes them puts it back |
+| `local ok = a == b`, `local n = (a + b) * f()` | A new local also holds the parts of its value, or gets it on two ways. It counted as unwritten until the end of the statement, and a measurement in between dropped it: nil | It counts from the first instruction that writes it (`RegisterCompiler.FirstWrite`) |
+| `for x in iterator` | IterCall writes the variables and IterTest reads the first. They counted from the body on, so a measurement between the two ended the loop | They count from the IterCall on |
+
+A measurement comes from a memory limit or from `Script.MeasureMemory` in a handler, so the last two need one of them.
+
+**The rule:** between two instructions the count is the end of the frame, or the end of the open values when an instruction has left some (`open`), and only the
+instruction that takes them lowers it. These are all the places in `Processor_Registers.cs` that lower the count or read above it. The question for each: can a checkpoint, a
+yield, a growth, a measurement, a debugger or a call of C# come before the last read?
+
+| Place | What is above | Can something come between? |
+|---|---|---|
+| `InitArray` | the open values of the constructor | yes, the fault above; now no |
+| `Call`, `CallT`: count = the end of the arguments | free temporaries of the caller, above its arguments | no: nothing live is there |
+| `Call` into register code: count = the frame of the callee | arguments that it does not take | no: nobody reads them, and `RegisterStart` clears them |
+| `Ret1`, `leave`, `returned` | the results, in the registers of the callee | no: copied down at once, then the count covers those that stay open |
+| `RetN` past a `<close>` | the results | the calls of `__close` run above them: the count covers them |
+| `RESULTS_TRAP`: the results of a C# function | the results, above its arguments | no: the count covers them until they are copied |
+| `RegisterSpread`, `RegisterVarArg` | the values of a list that it lays out | the memory limit can measure: the count covers them first; a growth copies the whole array |
+| `RegisterVarArgTable` | free registers from its first one on | no |
+| `RegisterIndexMany`, `RegisterIndexSetMany` | the keys of `t[f()]` | a metamethod can run anything: the keys are copied before |
+| `RegisterMember`, `RegisterFinishCall`, `RegisterFinish` | the result | no: copied to its register, then the count goes down |
+| `ForPrepI`, `RegisterForEachPrep` | the three values of the loop | `__iter` can run anything, on copies below the count; after it, no |
+| `RegisterCallable` | the last argument, moved up by one | no: the count follows before anything can come |
+| `RegisterReturn` of a `pcall` | nothing: the results are already down | no |
+| `RegisterCheckpoint` for a debugger | temporaries | only at the start of a statement, where none is in use and no list is open |
+
+**What looks for it now:** `StackStress` does at every instruction what a checkpoint may do (the unit suite, random programs); `RegisterVm/yields.sh` yields
+after every 1 to 13 instructions and measures there, in CI. With the three faults put back one at a time it prints 41, 1,231 and 46 differences in 2,450 programs. Twelve seeds,
+29,400 programs and 30 million yields, print none now.
+
 ## Repeating it
 
 ```sh

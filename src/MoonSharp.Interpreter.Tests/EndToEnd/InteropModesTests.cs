@@ -108,6 +108,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public int OldValue { get; set; }
 			public dynamic Echo(dynamic x) { return x; }
 			public dynamic Any { get; set; }
+			[MoonSharpVisible(true)]
+			string Take(NotPublic n = null) { return "taken"; }
+			class NotPublic { }
 		}
 
 		[MoonSharpUserData]
@@ -222,7 +225,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			Check(typeof(HardToGenerate), new Type[0],
 				"o:Old(), (function() o.OldValue = 4 return o.OldValue end)()", "1 4",
-				"o:Echo(1), o:Echo('s'), (function() o.Any = true return o.Any end)()", "1 s true");
+				"o:Echo(1), o:Echo('s'), (function() o.Any = true return o.Any end)()", "1 s true",
+				"o:Take()", "taken");
 			Check(typeof(ObsoleteStruct), new Type[0], "(function() o.X = 1 return o:Old(), o.X end)()", "2 2");
 		}
 	}

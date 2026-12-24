@@ -160,7 +160,9 @@ namespace MoonSharp.SourceGenerator
 
 		static string ParameterType(IParameterSymbol p)
 		{
-			return "typeof(" + Names.Of(p.Type) + ")" + (p.RefKind != RefKind.None ? ".MakeByRefType()" : "");
+			var named = p.Type as INamedTypeSymbol;
+			string type = named != null && named.ContainingType != null ? TypeOf(named, named.ContainingType) : "typeof(" + Names.Of(p.Type) + ")";
+			return type + (p.RefKind != RefKind.None ? ".MakeByRefType()" : "");
 		}
 
 		/// <summary>The ParameterDescriptor reflection would build from the ParameterInfo.</summary>

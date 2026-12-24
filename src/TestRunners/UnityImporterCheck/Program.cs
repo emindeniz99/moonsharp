@@ -165,7 +165,7 @@ namespace MoonSharp.UnityImporterCheck
 				Equal("files after errors", "", string.Join(",", Directory.GetFileSystemEntries(project)));
 
 				Equal("definitions", "Wrote 2 files to " + Path.GetFullPath("LuaTypes"), Generate(typeof(GameScript)));
-				Equal("a global function", true.ToString(), File.ReadAllText("LuaTypes/_globals.lua")
+				Equal("a global function", true.ToString(), File.ReadAllText("LuaTypes/_globals.lua").Replace("integer", "number") // integer in Lua 5.5
 					.Contains("---@param who string\n---@param amount number\n---@return boolean\nfunction heal(who, amount) end").ToString());
 				Equal("settings", true.ToString(), File.ReadAllText(".luarc.json").Contains("\"LuaTypes\"").ToString());
 

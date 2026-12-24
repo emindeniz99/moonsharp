@@ -1271,5 +1271,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(after.StartsWith("1=1,3=3,") && after.EndsWith(",5000=5000,x=true,2=2"), after.Substring(after.Length - 40));
 			Assert.AreEqual(5000, t.Length);
 		}
+
+		[Test]
+		public void LengthOfALongConstructorWithNilsKeepsTheRule()
+		{
+			// Lua 5.2 rounds the array of a constructor up from 17 values on, so it gives 0 and 8 here. The
+			// rule of the shorter ones holds for every size: all the values when the last one is not nil.
+			var script = new Script();
+
+			Assert.AreEqual(17, script.DoString("return #{nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 17}").Number);
+			Assert.AreEqual(17, script.DoString("return #{1, 2, 3, 4, 5, 6, 7, 8, nil, 10, 11, 12, 13, 14, 15, 16, 17}").Number);
+			Assert.AreEqual(16, script.DoString("return #{nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 16}").Number);
+		}
 	}
 }

@@ -2359,8 +2359,12 @@ calendar. For text in the player's language, format the date in C#.
 ## `#t` of a table built with nils follows Lua 5.2
 
 `#t` stopped at the first nil. A constructor that lists a nil now gives the
-length that Lua 5.2 gives: all the values when the last one is not nil. So a
-table built from the results of a call keeps the error message:
+length that Lua 5.2 gives for up to 16 values: all the values when the last
+one is not nil, else a border found by binary search. From 17 values on Lua
+5.2 rounds the size of the array up, so it can give another border
+(`#{nil, nil, ..., 17}` with 17 values is 0 there and 17 here); the rule here
+stays the same for every size. So a table built from the results of a call
+keeps the error message:
 
 ```lua
 local r = { io.open("missing.txt") }   -- nil, "missing.txt: ...", 2

@@ -1979,7 +1979,8 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Ends the positional values of a constructor. When one of them is nil, the length is the one Lua 5.2
 		/// gives (luaH_getn on an array of that size): all of them if the last one has a value, else a border
-		/// found by binary search. So #{f()} counts the values of an f that returns nil and a message.
+		/// found by binary search. So #{f()} counts the values of an f that returns nil and a message. Lua
+		/// rounds the size up from 17 values on and can then give another border; the rule here does not.
 		/// </summary>
 		internal void EndArrayKeys()
 		{

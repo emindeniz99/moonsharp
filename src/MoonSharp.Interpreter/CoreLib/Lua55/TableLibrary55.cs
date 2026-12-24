@@ -112,7 +112,14 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 					return Context.Call(Order, a.ToDynValue(), b.ToDynValue()).CastToBool();
 
 				if (a.Type == DataType.String && b.Type == DataType.String)
-					return string.CompareOrdinal((string)a.Object, (string)b.Object) < 0;
+				{
+					string x = (string)a.Object, y = (string)b.Object;
+
+					if (x != null && y != null && x.Length >= 1024 && y.Length >= 1024)
+						Context.StringWork(System.Math.Min(x.Length, y.Length));
+
+					return string.CompareOrdinal(x, y) < 0;
+				}
 
 				return TableModule.LessThanOther(Context, a, b);
 			}
@@ -399,6 +406,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				LongText.CheckLength(text.Length + (long)s.Length + separator.Length);
 				LongText.Append(text, s);
 
+				executionContext.StringWork(s.Length + separator.Length);
 				executionContext.CheckBuffer(text.Length);
 
 				// Not in the condition of the loop: the last position can be the largest integer.

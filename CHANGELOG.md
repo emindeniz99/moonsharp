@@ -296,6 +296,10 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Fixed
 
+- **A library call of a script could work for seconds past the time limit, or take gigabytes past the memory limit**: `string.pack`,
+  `require` and `package.searchpath` with long names and paths, patterns with very long sets, `os.date` with a long format, and any function with a long
+  string as its second argument ([MIGRATING](docs/MIGRATING.md#library-calls-that-worked-for-seconds-now-ask-the-limits)). A check in CI
+  (`src/TestRunners/LibraryLoops`) now reads every loop of the library.
 - **A script could call private C# through a Unity component.** `hero:SendMessage("Secret")`, `Invoke`, `InvokeRepeating`,
   `BroadcastMessage` and `StartCoroutine("Secret")` came with every registered `MonoBehaviour`, and so did the static members of
   `UnityEngine.Object`. Scripts do not see them now, in no way to bind; `[MoonSharpShowMember]` shows one

@@ -139,6 +139,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				return ScriptExecutionContext.ResultInContext;
 			}
 
+			executionContext.CheckResults(count);
 			DynValue[] codes = new DynValue[count];
 
 			for (int k = 0; k < codes.Length; k++)

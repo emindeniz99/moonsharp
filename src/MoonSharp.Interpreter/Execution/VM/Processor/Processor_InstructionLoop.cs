@@ -1431,6 +1431,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return a == b;
 		}
 
+		/// <summary>
+		/// Counts the long strings among the top <paramref name="count"/> values, the arguments of a C# function: most
+		/// functions over a string go over it once. Not only the first: math.max(1, s) reads a number.
+		/// </summary>
+		private void ArgumentWork(int count)
+		{
+			LuaValue[] items = m_ValueStack.Items;
+			int end = m_ValueStack.Count;
+
+			for (int k = end - count; k < end; k++)
+			{
+				string s = items[k].Object as string;
+
+				if (s != null && s.Length >= 1024)
+					StringWork(s.Length);
+			}
+		}
+
 		private void StringWork(ref LuaValue value)
 		{
 			string s = value.Object as string;
@@ -2492,9 +2510,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 				}
 
-				// Most functions over a string go over their first argument or the result once.
-				if (argsCount > 0)
-					StringWork(ref m_ValueStack.Peek(argsCount - 1));
+				ArgumentWork(argsCount);
 
 				DynValue[] args = callback.ReadsArgumentsInPlace ? null : CreateArgsListForFunctionCall(argsCount);
 
@@ -2808,9 +2824,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				messageHandler = m_ValueStack[callee + 1].ToDynValue();
 			}
 
-			// As in the call without pcall: most functions over a string go over their first argument or the result once.
-			if (argsCount > skip)
-				StringWork(ref m_ValueStack[callee + skip]);
+			ArgumentWork(argsCount - skip);
 
 			CallbackFunction callback = (CallbackFunction)m_ValueStack[callee].Object;
 			SourceRef sref = GetCurrentSourceRef(instructionPtr - 1);

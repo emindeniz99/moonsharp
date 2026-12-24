@@ -556,6 +556,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				executionContext.CheckBuffer(sb.Length);
 			}
 
+			executionContext.StringWork(sb.Length); // a text of __tostring is no argument
 			executionContext.GetScript().Options.DebugPrint(sb.ToString());
 
 			return DynValue.Void;

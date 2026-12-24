@@ -4913,6 +4913,21 @@ and `BroadcastMessage`.
 
 **Affected:** scripts that call these methods on a component. Bindings that were generated or hardwired before have to be made again.
 
+## Library calls that worked for seconds now ask the limits
+
+**Before:** some calls worked for seconds without a call of `ScriptOptions.InterruptHandler`, or took many times `Script.MemoryLimit`
+before it was asked. With 16 MB and .NET 10: `string.pack("c400000000", "x")` took 1.5 GB; `package.searchpath` or `require` with a long
+name and many `?` took 8 GB and ended with a .NET exception; a pattern with a set of a million characters before a `-` ran for
+more than 12 seconds; `math.fmod(1, s)` with a string of three million characters in a loop for 9 seconds.
+
+**After:** each long string that a script gives to a C# function counts as work, not only the first argument. `string.pack`, `string.unpack`,
+`string.byte`, `string.unicode`, `string.format("%q")`, `utf8.codepoint`, `os.date`, `warn`, `package.searchpath`, `require` and its searchers
+raise "not enough memory" before they take the memory, and long ones let the handler run on their way, as do
+patterns, `table.sort` on a table with a metatable, `print` and `json.serialize`. The results are the same.
+
+**Affected:** a handler is called more often while a script works on long texts; the count of instructions that it gets does not change. A
+script close to its memory limit can get "not enough memory" from these functions where it went over the limit before.
+
 ## What the original changed between 2.0.0 and the base of this fork
 
 The entries above start at the fork's base, the original's `master` of 2020. A game that comes from the release 2.0.0 of 2016 also meets what

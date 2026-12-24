@@ -49,7 +49,7 @@ namespace MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors
 			this.CheckAccess(MemberDescriptorAccess.CanWrite, obj);
 
 			// A setter that runs a script may get here again: that call finds null and makes its own.
-			CallbackArguments.StackArguments args = script.FreeValueArguments ?? CallbackArguments.StackArguments.ForValue();
+			CallbackArguments.StackArguments args = script.FreeValueArguments ?? CallbackArguments.StackArguments.ForValue(script);
 			script.FreeValueArguments = null;
 			args.SetValue(value);
 
@@ -68,7 +68,7 @@ namespace MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors
 			if (value.Type == DataType.Tuple)
 				throw ScriptRuntimeException.ConvertObjectFailed(value.Type, MemberType);
 
-			SetValueImpl(script, obj, new CallbackArguments(new[] { value, DynValue.Nil }, false));
+			SetValueImpl(script, obj, new CallbackArguments(new[] { value, DynValue.Nil }, false) { Lua55 = script != null && script.Lua55 });
 		}
 
 		/// <summary>

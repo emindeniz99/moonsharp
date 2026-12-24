@@ -90,6 +90,9 @@ namespace MoonSharp.Interpreter.Serialization
 				return "nil";
 			else if (dynValue.Type == DataType.Tuple)
 				return (dynValue.Tuple.Any() ? SerializeValue(dynValue.Tuple[0], tabs) : "nil");
+			else if (dynValue.IsInteger)
+				// The digits of the least integer are a float to Lua, with the minus sign before it.
+				return dynValue.Integer == long.MinValue ? "0x8000000000000000" : dynValue.ToPrintString();
 			else if (dynValue.Type == DataType.Number && double.IsNaN(dynValue.Number))
 				return "0/0";
 			else if (dynValue.Type == DataType.Number && double.IsInfinity(dynValue.Number))

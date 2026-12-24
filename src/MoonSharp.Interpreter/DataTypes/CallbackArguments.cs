@@ -18,6 +18,16 @@ namespace MoonSharp.Interpreter
 		IList<DynValue> m_Args;
 		int m_Count;
 		bool m_LastIsTuple = false;
+		Flags m_Flags;
+
+		// One byte for them: another field would make every argument object eight bytes larger.
+		[System.Flags]
+		enum Flags : byte { None = 0, SkippedSelf = 1, ColonCall = 2, Lua55 = 4 }
+
+		void SetFlag(Flags flag, bool value)
+		{
+			m_Flags = value ? m_Flags | flag : m_Flags & ~flag;
+		}
 
 		/// <summary>
 		/// Initializes a new instance of the <see cref="CallbackArguments" /> class.
@@ -129,9 +139,9 @@ namespace MoonSharp.Interpreter
 			/// The script keeps one (<see cref="Script.FreeValueArguments"/>). The nil after the value keeps one that is
 			/// void or a tuple from counting as no argument or several.
 			/// </summary>
-			internal static StackArguments ForValue()
+			internal static StackArguments ForValue(Script script)
 			{
-				var args = new StackArguments();
+				var args = new StackArguments() { Lua55 = script.Lua55 };
 				args.m_Stack.Items[1] = LuaValue.Nil;
 				args.Reuse(args.m_Stack, 0, 2, false);
 				return args;
@@ -193,13 +203,30 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Whether <see cref="SkipMethodCall"/> took the object before the ':' out of these arguments.
 		/// </summary>
-		internal bool SkippedSelf { get; private set; }
+		internal bool SkippedSelf
+		{
+			get { return (m_Flags & Flags.SkippedSelf) != 0; }
+			private set { SetFlag(Flags.SkippedSelf, value); }
+		}
+
+		/// <summary>
+		/// Whether a Lua 5.5 script gave these arguments: a float with a fraction is then no integer.
+		/// </summary>
+		internal bool Lua55
+		{
+			get { return (m_Flags & Flags.Lua55) != 0; }
+			set { SetFlag(Flags.Lua55, value); }
+		}
 
 		/// <summary>
 		/// Whether the script wrote <c>obj:f(...)</c>, whatever <see cref="ScriptOptions.ColonOperatorClrCallbackBehaviour"/>
 		/// makes of it.
 		/// </summary>
-		internal bool ColonCall;
+		internal bool ColonCall
+		{
+			get { return (m_Flags & Flags.ColonCall) != 0; }
+			set { SetFlag(Flags.ColonCall, value); }
+		}
 
 		/// <summary>
 		/// The argument number an error message gives: a colon call does not count the object before the colon
@@ -328,6 +355,28 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// The integer at <paramref name="index"/>, without creating a <see cref="DynValue"/>; false when that argument is
+		/// not a number of the integer subtype (<see cref="DynValue.IsInteger"/>), which only Lua 5.5 scripts have.
+		/// </summary>
+		public bool TryGetInteger(int index, out long value)
+		{
+			if (m_Args == null && index < m_Count)
+			{
+				ref LuaValue v = ref ((StackArguments)this).Slot(index);
+
+				if (v.Type != DataType.Tuple)
+				{
+					value = v.Integer;
+					return v.Type == LuaValue.IntegerType;
+				}
+			}
+
+			LuaValue copy = ValueAt(index);
+			value = copy.Integer;
+			return copy.Type == LuaValue.IntegerType;
+		}
+
+		/// <summary>
 		/// The <see cref="DynValue.Boolean"/> of the argument at <paramref name="index"/>, without creating a
 		/// <see cref="DynValue"/>.
 		/// </summary>
@@ -422,6 +471,16 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public int AsInt(int argNum, string funcName)
 		{
+			long i;
+
+			if (TryAsInteger(argNum, funcName, out i))
+			{
+				if (i != (int)i)
+					throw ScriptRuntimeException.BadArgument(NumberInMessage(argNum), funcName, Interop.Converters.IntegerConversions.OutOfRange(i, "Int32").Message);
+
+				return (int)i;
+			}
+
 			DynValue v = AsType(argNum, funcName, DataType.Number, false);
 			double d = v.Number;
 			return Interop.Converters.NumericConversions.TruncateToInt32(d);
@@ -435,9 +494,38 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public long AsLong(int argNum, string funcName)
 		{
+			long i;
+
+			if (TryAsInteger(argNum, funcName, out i))
+				return i;
+
 			DynValue v = AsType(argNum, funcName, DataType.Number, false);
 			double d = v.Number;
 			return Interop.Converters.NumericConversions.TruncateToInt64(d);
+		}
+
+		// AsInt and AsLong as Lua 5.5 reads an integer argument: exact, also from a string, and an error for a number with
+		// a fraction. False for a Lua 5.2 script, whose numbers are cut off as they always were, and for no number.
+		private bool TryAsInteger(int argNum, string funcName, out long integer)
+		{
+			if (TryGetInteger(argNum, out integer))
+				return true;
+
+			if (!Lua55)
+				return false;
+
+			LuaValue v = GetLuaValue(argNum);
+
+			if (v.Type == DataType.String && !LuaInteger.TryParseNumber((string)v.Object, out v))
+				return false;
+
+			if (v.Type != DataType.Number && v.Type != LuaValue.IntegerType)
+				return false;
+
+			if (!Processor.ToInteger(ref v, out integer))
+				throw ScriptRuntimeException.BadArgument(NumberInMessage(argNum), funcName, "number has no integer representation");
+
+			return true;
 		}
 
 
@@ -485,13 +573,13 @@ namespace MoonSharp.Interpreter
 				for (int i = 0; i < values.Length; i++)
 					values[i] = RawGet(i + skip, false);
 
-				return new CallbackArguments(values, false) { SkippedSelf = this.IsMethodCall };
+				return new CallbackArguments(values, false) { SkippedSelf = this.IsMethodCall, Lua55 = Lua55 };
 			}
 
 			if (this.IsMethodCall)
 			{
 				Slice<DynValue> slice = new Slice<DynValue>(m_Args, 1, m_Args.Count - 1, false);
-				return new CallbackArguments(slice, false) { SkippedSelf = true };
+				return new CallbackArguments(slice, false) { SkippedSelf = true, Lua55 = Lua55 };
 			}
 			else return this;
 		}

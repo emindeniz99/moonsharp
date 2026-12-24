@@ -77,6 +77,14 @@ A level is one entry of the native limit of 200: `string.gsub` that calls a Lua 
   the eighth on a method that needs 128 KB is called in a `try`. When there is enough that takes 0.07 ms. When
   there is not, Mono writes a trace of thousands of frames, 25 ms on a thread of 256 KB, 105 ms with 1 MB [S], so the
   level that failed is remembered until the recursion is back at the eighth.
+- The compiler asks less often since `perf/load-and-results`. A level of nested syntax takes at most 0.73 KB on Mono
+  6.8, measured on 32 forms of nesting, each on the smallest thread that compiles it at two depths. So it probes at
+  the eighth level and then only 16 levels above the lowest one since the last probe, under 12 KB of new stack. The
+  call at every fourth level was 35% of the instructions of `load` for a 5 KB source, and the `load` took 3.2 ms instead of
+  1.1. The probe itself is 2,048 frames of 48 bytes on this Mono, 96 KB, not 128. `cases/stack.txt`, `syntax.txt`,
+  `recursion.txt` and `misc.txt` give the same results with 256 KB, 512 KB and 1 MB as with the old rule, and so does
+  each case of `syntax.txt` in a process of its own with 256 KB, where the JIT compiler runs deep in the nesting.
+  Not measured: Unity's Mono, ARM64.
 - IL2CPP's `SufficientExecutionStack` returns true always, in Unity 2021.3 and 6000.0 [C]. A stack overflow there
   ends the player. Only the count of 200 protects it. A level takes 1 to 2.6 KB on Linux x64, so
   200 levels need up to 601 KB: 1 MB is enough, 512 KB is not

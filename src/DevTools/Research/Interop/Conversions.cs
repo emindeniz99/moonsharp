@@ -93,7 +93,7 @@ namespace Fz
 
 		static void CheckWays<T>(List<double> doubles, bool exact, string[] ways, Func<DynValue> nullable = null)
 		{
-			var s = new Script(CoreModules.Preset_Complete | CoreModules.Int64);
+			var s = new Script(CoreModules.Preset_Complete | CoreModules.Int64, LuaVersion.Lua52);
 			s.Options.ExactInt64Interop = exact;
 			foreach (Type t in new[] { typeof(EI), typeof(EB), typeof(EF), typeof(SV), typeof(SP), typeof(KA), typeof(KB) }) s.Globals[t.Name] = t;
 			s.Globals["C"] = typeof(CV<T>);

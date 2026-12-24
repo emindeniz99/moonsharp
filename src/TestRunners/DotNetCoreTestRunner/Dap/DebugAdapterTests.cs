@@ -772,7 +772,7 @@ end");
 	local limit <const> = n + 1
 	local t = { 1, 2.0, [3.5] = 1.0 }
 	return whole
-end");
+end", version: LuaVersion.Lua55);
 			using var client = host.Attach(5);
 			Task<DynValue> run = host.Call("f", 1, 2.0, 3);
 			client.Stopped(run, "breakpoint");
@@ -816,7 +816,7 @@ end");
 		seen = i
 	end
 	return n / 2
-end");
+end", version: LuaVersion.Lua55);
 			using var client = host.Attach(new JsonObject(), c => DebuggedHost.SetBreakpoints(c, DebuggedHost.File,
 				Obj(("line", 3), ("condition", "i // 2 == 1 and i & 1 == 1")), Obj(("line", 5), ("logMessage", "half {n / 2}, whole {n // 2}"))));
 			Task<DynValue> run = host.Call("f", 6);
@@ -841,7 +841,7 @@ end");
 		log = 'inner'
 	end
 	return 1
-end");
+end", version: LuaVersion.Lua55);
 			using var client = host.Attach(4, 8);
 			Task<DynValue> run = host.Call("f");
 			client.Stopped(run, "breakpoint");

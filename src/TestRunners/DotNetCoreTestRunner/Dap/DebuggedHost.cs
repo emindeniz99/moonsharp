@@ -17,15 +17,16 @@ namespace DotNetCoreTestRunner.Dap
 		public const string File = "/work/main.lua";
 
 		public readonly MoonSharpVsCodeDebugServer Server = new MoonSharpVsCodeDebugServer(0);
-		public readonly Script Script = new Script(CoreModules.Preset_Complete);
+		public readonly Script Script;
 		public readonly int Port;
 
 		/// <summary>
 		/// Runs <paramref name="code"/>, line 1 of which is the first line of the literal after its opening
 		/// quote, before a client connects.
 		/// </summary>
-		public DebuggedHost(string code = null, string name = File)
+		public DebuggedHost(string code = null, string name = File, LuaVersion? version = null)
 		{
+			Script = new Script(CoreModules.Preset_Complete, version ?? Script.DefaultOptions.LanguageVersion);
 			Server.Start();
 			Port = Server.GetSessionsByPortAndName().Single().Key;
 			Server.AttachToScript(Script, "main");

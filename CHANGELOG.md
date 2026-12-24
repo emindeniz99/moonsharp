@@ -397,6 +397,13 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `string.find` with a long pattern without special characters counts towards a time limit.
 - `UserData.RegisterDelegateType` after a script has called an overloaded method changes the
   overload that the next call chooses.
+- `pcall` and `xpcall` catch the error when the C# function they call returns a tail call of a
+  value that cannot be called. It passed them, to an outer `pcall` or to the host.
+- A `Script` runs its next call after code from a damaged binary chunk failed. Such code can move
+  the stack below or past its array, and every later call failed with `IndexOutOfRangeException`.
+- `os.time(table)` reads the fields as local time, as Lua does and as `os.date("*t")` writes
+  them, so `os.time(os.date("*t", t))` is `t` in every time zone. It read them as UTC. `os.time`
+  also gives whole seconds, and a negative number for a date before 1970 instead of `nil`.
 
 ### Removed
 

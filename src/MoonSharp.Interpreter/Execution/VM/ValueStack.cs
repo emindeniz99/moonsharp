@@ -145,6 +145,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 				RemoveLast(Count - p);
 		}
 
+		/// <summary>
+		/// <see cref="CropAtCount"/> for a count that cannot be trusted: after code from a damaged binary chunk
+		/// it can lie below <paramref name="p"/> or past the array.
+		/// </summary>
+		public void RestoreCount(int p)
+		{
+			int used = Math.Min(Count, Items.Length);
+
+			if (used > p)
+				Array.Clear(Items, p, used - p);
+
+			Count = p;
+		}
+
 		public void ClearUsed()
 		{
 			Array.Clear(Items, 0, Count);

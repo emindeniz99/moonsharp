@@ -171,12 +171,9 @@ like(os.time({
     isdst = 0,
 }), '^946%d+$', "function time")
 
-if platform and platform.intsize == 8 then
-    todo("pb on 64bit platforms")
-    -- os.time returns nil when C mktime returns < 0
-    -- this test needs a out of range value on any platform
-end
-is(os.time({
+-- A date before 1970 is a negative number where time_t has 64 bits (-30610224000 in UTC, lua 5.2.4 on
+-- x86-64). The test expected nil, which a 32-bit time_t gives.
+like(os.time({
     sec = 0,
     min = 0,
     hour = 0,
@@ -184,7 +181,7 @@ is(os.time({
     month = 1,
     year = 1000,
     isdst = 0,
-}), nil, "function time -> nil")
+}), '^%-30610%d%d%d%d%d%d$', "function time before 1970")
 
 error_like(function () os.time{} end,
            "^[^:]+:%d+: field 'day' missing in date table",

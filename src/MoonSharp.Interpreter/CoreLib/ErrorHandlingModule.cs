@@ -62,7 +62,11 @@ namespace MoonSharp.Interpreter.CoreLib
 						Processor.LeaveNative();
 					}
 
-					if (ret.Type == DataType.TailCallRequest && ret.TailCallData.Continuation == null && ret.TailCallData.ErrorHandler == null)
+					// Only a function of this script: the call refuses any other value before the frame that
+					// carries these handlers exists, so such a request goes the second way.
+					if (ret.Type == DataType.TailCallRequest && ret.TailCallData.Continuation == null && ret.TailCallData.ErrorHandler == null
+						&& (ret.TailCallData.Function.Type == DataType.ClrFunction || (ret.TailCallData.Function.Type == DataType.Function
+							&& ret.TailCallData.Function.Function.OwnerScript == executionContext.GetScript())))
 					{
 						return DynValue.NewTailCallReq(new TailCallData()
 						{
@@ -75,8 +79,9 @@ namespace MoonSharp.Interpreter.CoreLib
 					}
 					else if (ret.Type == DataType.TailCallRequest || ret.Type == DataType.YieldRequest)
 					{
-						// The function goes on with handlers of its own (tostring's check of __tostring) or
-						// yields (pcall(coroutine.yield)). Hand its request to the VM from a function that
+						// The function goes on with handlers of its own (tostring's check of __tostring), asks
+						// for a call of a value that is no function, or yields (pcall(coroutine.yield)). Hand
+						// its request to the VM from a function that
 						// carries pcall's handlers: the VM keeps that frame until the request completes.
 						return DynValue.NewTailCallReq(new TailCallData()
 						{

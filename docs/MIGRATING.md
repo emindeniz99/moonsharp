@@ -3665,3 +3665,35 @@ not have, where it made a context without it.
 `MoonSharpWorker.startDll` fails at once when the file does not exist, not in the first call.
 
 **Affected:** programs that send extra fields to the worker, and files of input whose name starts with `--`.
+
+## `pcall` catches a tail call of a value that is no function
+
+A C# function that returns `DynValue.NewTailCallReq(value)` or the result of `GetMetamethodTailCall` asks the VM to
+call `value`. When `value` cannot be called and the C# function was called by `pcall` or `xpcall`, that `pcall` now
+answers `false, "attempt to call a nil value"`, and the message handler of `xpcall` runs.
+
+**Before,** the error passed this `pcall`: an outer one caught it, a coroutine died of it, and without either the host
+got a `ScriptRuntimeException`.
+
+**Affected:** hosts whose callbacks return tail calls to values that scripts supply.
+
+## `os.time` reads a date table as local time
+
+`os.time{year = 2020, month = 1, day = 1, hour = 12}` is noon of that day in the time zone of the device, as in Lua 5.2
+and as `os.date("*t")` and `os.date("%H")` print it. So `os.time(os.date("*t", t))` is `t` again, in every zone and on
+the days the clock changes: in the hour that repeats when daylight saving ends, the `isdst` field that `os.date` wrote
+says which of the two is meant, and without it the later one (standard time) is. A time in the hour the clock skips
+counts on from the hour before. Other than that, `isdst` is not read.
+
+Two more things follow C's `time_t`: `os.time()` and `os.time(table)` are whole seconds, and a date before 1970 gives
+a negative number.
+
+**Before,** the fields were read as UTC. In New York, `os.time{year = 2020, month = 1, day = 1, hour = 12}` was
+`1577880000` (now `1577898000`, as in Lua), `os.time(os.date("*t", t)) - t` was `-18000`, and a time made with
+`os.time` printed five hours early. `os.time()` had a fraction (`1798089316.681422`), and a date before 1970 gave `nil`.
+
+**Affected:** scripts that call `os.time` with a table on a device that is not on UTC: the number moves by the UTC
+offset of that date. Numbers saved earlier from `os.time(table)` (a deadline, a daily reset) still mean the old, shifted
+moment; compare them with care or build them again. `os.time()` without a table was the right moment before and still
+is, without its fraction: a script that used the fraction for a unique name or a seed no longer gets one. A script that
+tested `os.time(t) == nil` to refuse dates before 1970 must compare with 0.

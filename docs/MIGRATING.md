@@ -3144,3 +3144,13 @@ them apart either.
 
 **Affected:** hosts that registered an interface to hide the members of its base interfaces, `Dispose` for example. Put
 `[MoonSharpHideMember("Dispose")]` on the interface to keep one hidden.
+
+## `print` writes to the Unity console
+
+**Before:** in a Unity project that compiles the package, `print` and the output of `debug.debug` went to
+`System.Diagnostics.Debug`, which shows them nowhere, until the host set `ScriptOptions.DebugPrint`.
+
+**After:** they go to `UnityEngine.Debug.Log`. A `DebugPrint` that the host sets wins, as before.
+
+**Affected:** games whose scripts print often. `Debug.Log` collects a stack trace for each line, also in a release
+player. Set `script.Options.DebugPrint = s => { }`, or give the lines to a log of your own.

@@ -36,6 +36,7 @@ C# code that stores references slower, MoonSharp's too. As IL2CPP code on Linux 
 |---|---|---|
 | Lua code, nine small games | takes 1.2 times as long | |
 | A full collection of a made-up game of 27 MB | the longest step 0.2 to 1.4 ms | one pause of 5 ms |
+| Managed memory of a made-up game with 76 MB of live objects ([measured](research/2026-12-24-incremental-collector.md#memory)) | 114 MB | 92 MB |
 
 Leave it on unless Lua takes much of your frame and [the script makes little garbage](frame-garbage.md). Then try it off on
 the slowest phone you support, and collect behind loading screens with `GC.Collect()`.

@@ -62,6 +62,8 @@ getResult)` makes one from three delegates, for work that is no task.
 - **A task that is done already** is no wait: the call returns its result like any call, in the same frame and without
   garbage.
 - **A task that fails** is an error of the script in that line, with the message of the exception. `pcall` catches it.
+  The message always starts with the position of the call, `script.lua:(3,13-28): `. A C# function that throws at once
+  has none when `pcall` calls it directly, as in `pcall(web.Get, web, url)`; called from Lua code both have it.
 - **A task as a value** (in a property, in a table, as an argument) is not waited for. Only what a call returns is.
 
 ## The host: three ways to run a script that waits

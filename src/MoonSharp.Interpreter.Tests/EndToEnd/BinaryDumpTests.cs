@@ -765,7 +765,7 @@ return y;
 			int locations = dump.Length;
 			dump = DumpOf("return 'qqq'");
 
-			foreach (byte marker in new byte[] { 1, 4, 8, 16 }) // "as the one before" without one, and no known mark
+			foreach (byte marker in new byte[] { 20, 29, 0xF4 }) // more instructions have it than there are
 				Assert.AreEqual("bad binary format (Invalid source location in dump)", LoadError(s, dump, locations, marker), "marker " + marker);
 		}
 

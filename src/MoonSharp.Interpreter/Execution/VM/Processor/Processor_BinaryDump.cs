@@ -35,14 +35,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int DUMP_CHUNK_VERSION_0x152 = 0x152;
 		const int DUMP_CHUNK_VERSION_0x151 = 0x151;
 
-		// Per-instruction source location markers (formats 0x152 and 0x156). A new location is
-		// DUMP_SOURCEREF_NEW plus flag bits, then: line delta from the previous new location,
-		// end line minus start line, start column, end column minus start column.
-		const byte DUMP_SOURCEREF_NONE = 0;
-		const byte DUMP_SOURCEREF_SAME = 1;
-		const byte DUMP_SOURCEREF_NEW = 2;
-		const byte DUMP_SOURCEREF_STEPSTOP = 4;
-		const byte DUMP_SOURCEREF_NOBREAKPOINT = 8;
+		// Flags of a location in a dump. The low 5 bits say how many more instructions have it (WriteSourceRefs).
+		const int LOCATION_STEPSTOP = 0x80, LOCATION_NOBREAKPOINT = 0x40, LOCATION_SAMELINE = 0x20, LOCATION_MANY = 30, LOCATION_NONE = 31;
 
 		internal static bool IsDumpStream(Stream stream)
 		{
@@ -60,7 +54,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal int Dump(Stream stream, int baseAddress, bool hasUpvalues, bool includeSourceLocations = true)
 		{
-			using (BinaryWriter bw = new BinDumpBinaryWriter(stream, Encoding.UTF8))
+			using (BinDumpBinaryWriter bw = new BinDumpBinaryWriter(stream, Encoding.UTF8))
 			{
 				Dictionary<SymbolRef, int> symbolMap = new Dictionary<SymbolRef, int>();
 
@@ -81,10 +75,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 				}
 
-				bool registers = HasRegisterCode(baseAddress, length);
+				int registers = CountRegisterCode(baseAddress, length);
 
 				bw.Write(DUMP_CHUNK_MAGIC);
-				bw.Write(version + (m_Lua55 ? DUMP_CHUNK_LUA55 : 0) + (registers ? DUMP_CHUNK_REGISTERS : 0));
+				bw.Write(version + (m_Lua55 ? DUMP_CHUNK_LUA55 : 0) + (registers != 0 ? DUMP_CHUNK_REGISTERS : 0));
 				bw.Write(hasUpvalues);
 				bw.Write(length);
 
@@ -130,96 +124,101 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (includeSourceLocations)
 					WriteSourceRefs(bw, baseAddress, length);
 
-				if (registers)
-					WriteRegisterCode(bw, baseAddress, length);
+				if (registers != 0)
+					WriteRegisterCode(bw, baseAddress, length, registers);
 
 				return length + baseAddress + 1;
 			}
 		}
 
-		// Consecutive instructions usually share a location, so a repeat costs one byte; a new
-		// location usually costs five (BinDumpBinaryWriter writes small ints in one byte).
+		// A location, and how many more instructions have it: a byte with the flags and that number, or LOCATION_MANY and then the
+		// number. The lines follow when they are not those of the location before, and the columns always.
 		private void WriteSourceRefs(BinaryWriter bw, int baseAddress, int count)
 		{
-			SourceRef previous = null;
-			int previousLine = 0;
+			int line = 0;
 
-			for (int i = 0; i <= count; i++)
+			for (int i = 0; i <= count; )
 			{
 				SourceRef sref = m_RootChunk.SourceOf(baseAddress + i);
+				int first = i++;
+
+				while (i <= count && SameLocation(sref, m_RootChunk.SourceOf(baseAddress + i)))
+					i++;
+
+				int more = i - first - 1;
 
 				if (sref == null)
 				{
-					bw.Write(DUMP_SOURCEREF_NONE);
+					bw.Write((byte)LOCATION_NONE);
+					bw.Write(more);
+					continue;
 				}
-				else if (previous != null && SameLocation(previous, sref))
+
+				bool isOneLine = sref.FromLine == line && sref.ToLine == line;
+
+				bw.Write((byte)(Math.Min(more, LOCATION_MANY) | (sref.IsStepStop ? LOCATION_STEPSTOP : 0)
+					| (sref.CannotBreakpoint ? LOCATION_NOBREAKPOINT : 0) | (isOneLine ? LOCATION_SAMELINE : 0)));
+
+				if (more >= LOCATION_MANY)
+					bw.Write(more);
+
+				if (!isOneLine)
 				{
-					bw.Write(DUMP_SOURCEREF_SAME);
-				}
-				else
-				{
-					byte marker = DUMP_SOURCEREF_NEW;
-
-					if (sref.IsStepStop)
-						marker |= DUMP_SOURCEREF_STEPSTOP;
-
-					if (sref.CannotBreakpoint)
-						marker |= DUMP_SOURCEREF_NOBREAKPOINT;
-
-					bw.Write(marker);
-					bw.Write(sref.FromLine - previousLine);
+					bw.Write(sref.FromLine - line);
 					bw.Write(sref.ToLine - sref.FromLine);
-					bw.Write(sref.FromChar);
-					bw.Write(sref.ToChar - sref.FromChar);
-					previousLine = sref.FromLine;
-					previous = sref;
+					line = sref.FromLine;
 				}
+
+				bw.Write(sref.FromChar);
+				bw.Write(sref.ToChar - sref.FromChar);
 			}
 		}
 
 		private static bool SameLocation(SourceRef a, SourceRef b)
 		{
+			if (a == null || b == null)
+				return a == b;
+
 			return a.FromLine == b.FromLine && a.ToLine == b.ToLine && a.FromChar == b.FromChar && a.ToChar == b.ToChar
 				&& a.IsStepStop == b.IsStepStop && a.CannotBreakpoint == b.CannotBreakpoint;
 		}
 
 		private static void ReadSourceRefs(BinaryReader br, ByteCode code, int first, int count, int sourceID)
 		{
-			SourceRef previous = null;
-			int previousLine = 0;
+			int line = 0;
 
-			for (int i = 0; i <= count; i++)
+			for (int i = 0; i <= count; )
 			{
-				byte marker = br.ReadByte();
+				int packed = br.ReadByte();
+				int more = packed & LOCATION_NONE;
+				SourceRef sref = null;
 
-				if (marker == DUMP_SOURCEREF_NONE)
+				if (more >= LOCATION_MANY)
+					more = br.ReadInt32();
+
+				if ((packed & LOCATION_NONE) != LOCATION_NONE)
 				{
-					code.SetSource(first + i, null);
-				}
-				else if (marker == DUMP_SOURCEREF_SAME && previous != null)
-				{
-					code.SetSource(first + i, previous);
-				}
-				else if ((marker & DUMP_SOURCEREF_NEW) != 0)
-				{
-					int fromLine = previousLine + br.ReadInt32();
-					int toLine = fromLine + br.ReadInt32();
+					int toLine = line;
+
+					if ((packed & LOCATION_SAMELINE) == 0)
+					{
+						line += br.ReadInt32();
+						toLine = line + br.ReadInt32();
+					}
+
 					int fromChar = br.ReadInt32();
 					int toChar = fromChar + br.ReadInt32();
+					sref = new SourceRef(sourceID, fromChar, toChar, line, toLine, (packed & LOCATION_STEPSTOP) != 0);
 
-					previous = new SourceRef(sourceID, fromChar, toChar, fromLine, toLine, (marker & DUMP_SOURCEREF_STEPSTOP) != 0);
-
-					if ((marker & DUMP_SOURCEREF_NOBREAKPOINT) != 0)
-						previous.SetNoBreakPoint();
-
-					previousLine = fromLine;
-
-					code.SetSource(first + i, previous);
+					if ((packed & LOCATION_NOBREAKPOINT) != 0)
+						sref.SetNoBreakPoint();
 				}
-				else
-				{
+
+				if (more < 0 || more > count - i)
 					throw new ArgumentException("Invalid source location in dump");
-				}
+
+				for (int last = i + more; i <= last; i++)
+					code.SetSource(first + i, sref);
 			}
 		}
 
@@ -306,8 +305,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (hasLocations)
 					ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);
 
-				List<KeyValuePair<int, RegisterProto>> functions = registers ? ReadRegisterCode(br, m_RootChunk, baseAddress, len) : null;
-				m_RootChunk.Seal(baseAddress, m_Script.Options.RegisterVm ? functions : null);
+				m_RootChunk.Seal(baseAddress, registers ? ReadRegisterCode(br, m_RootChunk, baseAddress, len, m_Script.Options.RegisterVm) : null);
 
 				return baseAddress;
 			}

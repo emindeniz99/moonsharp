@@ -99,7 +99,7 @@ namespace DotNetCoreTestRunner
 			"RegisterVm_KeepsNoObjectAfterTheCall",
 			"RegisterVm_LetsGoOfObjectsWhileTheCallRuns",
 			"RegisterVm_CompilesEveryConstruct",
-			"RegisterVm_ADumpHoldsTheRegisterCode",
+			"RegisterVm_ADumpHoldsTheRegisterCode", "RegisterVm_ADumpChangesNoInstruction",
 			"RegisterVm_CompilesLua55",
 			"RegisterVm_TheFunctionsThatStayStackCode",
 			"MemoryLimit_PairsAndIpairsCountNoFunction",

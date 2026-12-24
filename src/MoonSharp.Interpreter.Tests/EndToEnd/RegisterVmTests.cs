@@ -1167,6 +1167,106 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// Everything that the Script holds as register code, without the caches. Addresses of stack code count from the first one of
+		// the function: the code of a dump starts one instruction earlier.
+		static string RegisterCodeOf(Script s)
+		{
+			const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+			object processor = typeof(Script).GetField("m_MainProcessor", any).GetValue(s);
+			object chunk = processor.GetType().GetField("m_RootChunk", any).GetValue(processor);
+			var text = new System.Text.StringBuilder();
+			int first = 0;
+			Write(chunk.GetType().GetField("Registers", any).GetValue(chunk));
+			return text.ToString();
+
+			void Write(object o)
+			{
+				if (o == null || o is string || o.GetType().IsPrimitive || o.GetType().IsEnum)
+				{
+					text.Append(o is double d ? BitConverter.DoubleToInt64Bits(d).ToString() : o ?? "nil").Append(' ');
+				}
+				else if (o is Array list)
+				{
+					text.Append(list.Length).Append('\n');
+
+					foreach (object element in list)
+						Write(element);
+				}
+				else
+				{
+					foreach (var field in o.GetType().GetFields(any))
+					{
+						object value = field.GetValue(o);
+						text.Append(field.Name).Append('=');
+
+						if (field.Name == "Stack")
+						{
+							first = ((int[])value)[0];
+							value = Array.ConvertAll((int[])value, address => address - first);
+						}
+						else if (field.Name == "Address")
+						{
+							value = (int)value - first;
+						}
+
+						Write(field.Name == "Caches" ? ((Array)value).Length : value);
+					}
+				}
+			}
+		}
+
+		// Each instruction has the operands that the dump writes for it, and what is too large for its byte comes back as it was.
+		[Test]
+		public void RegisterVm_ADumpChangesNoInstruction()
+		{
+			var many = new System.Text.StringBuilder("local t = {} ");
+
+			for (int k = 0; k < 150; k++)
+				many.Append("local v").Append(k).Append(" = t[").Append(k * 1000 - 40000).Append("] ");
+
+			many.Append("for i = v1, v149 do if v3 then v140 = v130 .. v20 v149(v148, v147) else v146 = v2 + 70000 end ");
+
+			for (int k = 0; k < 150; k++)
+				many.Append("t.f").Append(k).Append(" = v").Append(k).Append(' ');
+
+			many.Append("end return -0.0, 1.5, 2^40, 5000000000, 'x', nil, true, false, v149");
+			var programs = new List<string>() { DumpedProgram, many.ToString() };
+
+			if (System.IO.Directory.Exists("TestMore"))
+			{
+				foreach (string file in System.IO.Directory.GetFiles("TestMore", "*.t", System.IO.SearchOption.AllDirectories))
+					programs.Add(System.IO.File.ReadAllText(file));
+			}
+
+			int count = 0;
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+				foreach (string program in programs)
+				{
+					Script source = new Script(CoreModules.Preset_Default, version), loaded = new Script(CoreModules.Preset_Default, version);
+					source.Options.RegisterVm = loaded.Options.RegisterVm = true;
+					var stream = new System.IO.MemoryStream();
+
+					try
+					{
+						source.Dump(source.LoadString(program, null, "program"), stream);
+					}
+					catch (SyntaxErrorException)
+					{
+						continue; // of the other version
+					}
+
+					stream.Position = 0;
+					loaded.LoadStream(stream, null, "program");
+					string expected = RegisterCodeOf(source);
+					Assert.Greater(expected.Length, 100);
+					Assert.AreEqual(expected, RegisterCodeOf(loaded));
+					count++;
+				}
+
+			Assert.Greater(count, programs.Count);
+		}
+
 		[Test]
 		public void RegisterVm_ADamagedDumpLeavesTheScriptUsable()
 		{

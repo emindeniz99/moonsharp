@@ -8,7 +8,8 @@ loops are in `Program.cs`: C# calls a Lua function with no script running, as a 
 Each loop runs with the members bound in one of four ways: `LazyOptimized` (the default), `Preoptimized`,
 `Reflection` (what IL2CPP gets) and `Generated` (the source generator).
 
-Cited by [2026-12-24-clr-calls.md](../../../../docs/research/2026-12-24-clr-calls.md).
+Cited by [2026-12-24-clr-calls.md](../../../../docs/research/2026-12-24-clr-calls.md) and
+[2026-12-24-host-calls.md](../../../../docs/research/2026-12-24-host-calls.md).
 
 ## Build and run
 

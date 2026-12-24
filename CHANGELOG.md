@@ -115,6 +115,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   and field writes are compiled. Indexers, operators and `==` of userdata need no
   callback per use: `list[1]` allocates nothing, 400 bytes before
   ([measurements](docs/research/2026-12-24-clr-calls.md)).
+- Calls from C# into Lua run fewer instructions, most of all as IL2CPP code: 0.16 of them for a call with
+  an object, 0.5 for numbers and strings, 0.77 for a call without arguments; 0.67 to 0.96 on .NET 8 and
+  Mono ([measurements](docs/research/2026-12-24-host-calls.md)).
 - Fewer allocations in the standard library: loops over `pairs`, `ipairs` and
   `next` allocate nothing per step, library functions return numbers, strings and
   several results (`string.find`, `gsub`, `table.unpack`) without a `DynValue`, and `table.sort`, `table.unpack` and `string.gsub` with a

@@ -106,7 +106,9 @@ the value is an integer, because the object is a `long`. Write `value.Number` or
 
 - Overloads: an integer takes the smallest integral type that holds it, before `double`; a float takes `double`.
 - `ScriptOptions.ExactInt64Interop` and the `int64` module are not needed and have no effect.
-- One callback serves scripts of both versions: a Lua 5.2 script gets the number it always had, also from a table without
-  a script (`new Table(null)`), whose integers become floats when a Lua 5.2 script gets it.
+- One callback serves scripts of both versions: a Lua 5.2 script gets the number it always had.
+- **A table shared by scripts of both versions** (`new Table(null)`) holds floats from the moment a Lua 5.2 script gets it, for the
+  Lua 5.5 script and for C# too. An id above 2^53 loses digits by it, and also when it only passes through a Lua 5.2 script. Send
+  such ids as text, or keep them out of shared tables.
 
 [MIGRATING.md](MIGRATING.md#c-and-the-integers-of-lua-55) has the rest.

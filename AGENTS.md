@@ -230,8 +230,11 @@ runs the whole job, as CI does; without one, the scratch build above is the chec
 or `UnityAssetsScriptLoader`; staging needs `rsync`):
 
 ```sh
-tools/upm/stage-local-package.sh && tools/upm/check-package.sh .upm-staging/org.moonsharp.moonsharp
+tools/upm/stage-local-package.sh
+tools/upm/check-package.sh .upm-staging/org.moonsharp.moonsharp
+tools/upm/check-package.sh .upm-staging/org.moonsharp.debugger.vscode
 dotnet run -c Release --project src/TestRunners/UnityImporterCheck
+dotnet run -c Release --project src/TestRunners/UnityImporterCheck -p:UnitySources=true   # compiled as Unity does
 ```
 
 **Hardwire** (changes to `src/MoonSharp.Hardwire` or a `PrepareForWiring`), in `src/TestRunners/HardwireCheck`:

@@ -111,7 +111,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
-			bc.Emit_NewTable(m_Shared);
+			bc.Emit_NewTable(m_Shared, m_CtorArgs.Count, m_PositionalValues.Count);
 
 			if (m_EvaluateAsWritten)
 			{

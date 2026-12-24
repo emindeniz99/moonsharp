@@ -128,6 +128,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		public bool TRACE_RESPONSE;
 
 		protected const int BUFFER_SIZE = 4096;
+		protected const int MAX_HEADER_SIZE = 4096;
 		protected const string TWO_CRLF = "\r\n\r\n";
 		protected static readonly Regex CONTENT_LENGTH_MATCHER = new Regex(@"\AContent-Length: (\d+)");
 
@@ -237,7 +238,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 				}
 				else
 				{
-					string s = _rawData.GetString(Encoding);
+					string s = _rawData.GetStart(MAX_HEADER_SIZE);
 					var idx = s.IndexOf(TWO_CRLF, StringComparison.Ordinal);
 					if (idx != -1)
 					{
@@ -253,6 +254,9 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 						continue;   // try to handle a complete message
 					}
+
+					if (_rawData.Length >= MAX_HEADER_SIZE)
+						throw new InvalidDataException("the client does not speak the Debug Adapter Protocol");
 				}
 				break;
 			}
@@ -324,7 +328,9 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 		private static byte[] ConvertToBytes(ProtocolMessage request)
 		{
-			var asJson = EscapeControlCharacters(JsonTableConverter.ObjectToJson(request));
+			// Without a value for null: the protocol leaves out what has no value.
+			Table message = ObjectValueConverter.SerializeObjectToDynValue(null, request, null, JsonEmptyArray.Create()).Table;
+			var asJson = EscapeControlCharacters(message.TableToJson());
 			byte[] jsonBytes = Encoding.GetBytes(asJson);
 
 			string header = string.Format("Content-Length: {0}{1}", jsonBytes.Length, TWO_CRLF);
@@ -342,38 +348,31 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 	class ByteBuffer
 	{
-		private byte[] _buffer;
+		private byte[] _buffer = new byte[0];
 
-		public ByteBuffer()
-		{
-			_buffer = new byte[0];
-		}
+		public int Length { get; private set; }
 
-		public int Length
+		/// <summary>The first bytes, at most this many, as ASCII text.</summary>
+		public string GetStart(int most)
 		{
-			get { return _buffer.Length; }
-		}
-
-		public string GetString(Encoding enc)
-		{
-			return enc.GetString(_buffer);
+			return Encoding.ASCII.GetString(_buffer, 0, Math.Min(Length, most));
 		}
 
 		public void Append(byte[] b, int length)
 		{
-			byte[] newBuffer = new byte[_buffer.Length + length];
-			System.Buffer.BlockCopy(_buffer, 0, newBuffer, 0, _buffer.Length);
-			System.Buffer.BlockCopy(b, 0, newBuffer, _buffer.Length, length);
-			_buffer = newBuffer;
+			if (Length + length > _buffer.Length)
+				Array.Resize(ref _buffer, Math.Max(Length + length, _buffer.Length * 2));
+
+			System.Buffer.BlockCopy(b, 0, _buffer, Length, length);
+			Length += length;
 		}
 
 		public byte[] RemoveFirst(int n)
 		{
 			byte[] b = new byte[n];
 			System.Buffer.BlockCopy(_buffer, 0, b, 0, n);
-			byte[] newBuffer = new byte[_buffer.Length - n];
-			System.Buffer.BlockCopy(_buffer, n, newBuffer, 0, _buffer.Length - n);
-			_buffer = newBuffer;
+			Length -= n;
+			System.Buffer.BlockCopy(_buffer, n, _buffer, 0, Length);
 			return b;
 		}
 	}

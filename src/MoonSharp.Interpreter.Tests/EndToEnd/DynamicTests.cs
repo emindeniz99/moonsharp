@@ -119,6 +119,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void DynamicExpression_TextAfterTheExpressionIsAnError()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+
+			foreach (string code in new[] { "a = 5", "1 2", "a, b", "1; 2", "(1)) + 2" })
+				Assert.Throws<SyntaxErrorException>(() => s.CreateDynamicExpression(code), code);
+
+			DynValue r = s.DoString("a = 1 return pcall(dynamic.eval, 'a = 5')");
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("<eof> expected near '='", r.Tuple[1].String);
+			Assert.AreEqual(3, s.DoString("return dynamic.eval(' (a + 2) -- three')").Number);
+		}
+
+		[Test]
 		public void DynamicAccessFromCSharp()
 		{
 			string code = @"

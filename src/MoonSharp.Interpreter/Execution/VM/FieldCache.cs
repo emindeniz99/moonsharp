@@ -86,6 +86,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal bool TryGet(Table t, ref LuaValue value)
 		{
+			// With nothing cached (depth -1) the entry is tried on t itself: the check is exact anyway.
+			if (m_Depth <= 0 && t.TryGetEntry(m_Entry, m_Key, ref value))
+				return true;
+
+			return Follow(t, ref value);
+		}
+
+		bool Follow(Table t, ref LuaValue value)
+		{
 			int depth = m_Depth;
 			int k = 0;
 
@@ -126,8 +135,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				t = (Table)h.Object;
 			}
 
-			// With nothing cached (depth -1) the entry is tried on t itself: the check is exact anyway.
-			if (t.TryGetEntry(m_Entry, m_Key, ref value))
+			if (depth > 0 && t.TryGetEntry(m_Entry, m_Key, ref value))
 				return true;
 
 			miss:

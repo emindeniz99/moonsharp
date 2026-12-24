@@ -85,13 +85,10 @@ namespace MoonSharp.RemoteDebugger.Network
 				if (m_Socket.Connected)
 					m_Socket.BeginReceive(m_RecvBuffer, m_PrevSize, m_RecvBuffer.Length - m_PrevSize, SocketFlags.None, OnDataReceived, null);
 			}
-			catch (SocketException ex)
+			catch (Exception ex)
 			{
-				m_Server.Logger(ex.Message);
-				CloseConnection(ex.Message);
-			}
-			catch (ObjectDisposedException ex)
-			{
+				// Also what a handler throws for a message that makes no sense: this is a thread of the pool, where an
+				// exception ends the application.
 				m_Server.Logger(ex.Message);
 				CloseConnection(ex.Message);
 			}
@@ -100,9 +97,11 @@ namespace MoonSharp.RemoteDebugger.Network
 
 		private void CloseConnection(string reason)
 		{
-			if (DataReceived != null)
+			EventHandler<Utf8TcpPeerEventArgs> closed = ConnectionClosed;
+
+			if (closed != null)
 			{
-				ConnectionClosed(this, new Utf8TcpPeerEventArgs(this, reason));
+				closed(this, new Utf8TcpPeerEventArgs(this, reason));
 			}
 
 			try

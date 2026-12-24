@@ -68,7 +68,12 @@ These change what a script or host may rely on, so they are not changed.
 - `m.Struct = userdata` stores the userdata's own box, so later changes through the script show in both. C# copies.
 - C# functions cannot be event handlers, a coroutine cannot be passed for an `object` parameter, and a type
   (`Player`) cannot be passed for a `System.Type` parameter.
-- A C# list that contains itself ends the process with a stack overflow when it is converted to a table. Only a host
-  can build one.
-- When more than five kinds of userdata arguments alternate at one method, each call allocates a new cache entry
-  since the fix for threads; before, the entry was rewritten.
+- When more than five kinds of userdata arguments alternate at one method, each call resolves the overload again. It
+  allocates 480 bytes; before the fix for threads it was 640.
+
+Branch `fix/interop-leftovers` then fixed three more: a C# list that contains itself ended the process, Hardwire did not
+register enums, and the private setter above.
+
+A registered interface does not show the members of the interfaces it extends: `Count` is missing from a registered
+`IList<int>`. Branch `feat/base-interface-members` shows them. It is not merged, because it also gives scripts members
+that a host may have hidden by registering the interface, `Dispose` for example. The owner decides.

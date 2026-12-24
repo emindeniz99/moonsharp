@@ -21,19 +21,19 @@ against the other hosts, run the fixtures through `ScriptHost` inside a player
 ## Tools
 
 Run `mise install` in the repository root before building. It installs the
-versions pinned in [`mise.toml`](../mise.toml): the .NET 10 SDK with the .NET 8
-runtime, Java 17, Maven, Node and CMake. CI installs the same versions with
+versions pinned in [`mise.toml`](../mise.toml): the .NET 10 SDK,
+Java 17, Maven, Node and CMake. CI installs the same versions with
 `jdx/mise-action`. The NativeAOT build also needs clang and zlib, which come
 from the distribution (`sudo apt-get install clang zlib1g-dev`), as in CI.
 
 ```sh
 mise install
 dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli
-dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll test src/Hosting/fixtures
+dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll test src/Hosting/fixtures
 ```
 
 `moonsharp-host run rules.lua input.json` runs one script and prints the envelope described below. It takes
-`--luau`, `--memory-limit <bytes>`, `--time-limit <ms>` and `--instruction-limit <n>`.
+`--luau`, `--lua <version>`, `--memory-limit <bytes>`, `--time-limit <ms>` and `--instruction-limit <n>`.
 
 `test` runs the conformance corpus in `src/Hosting/fixtures` and checks the
 results against `known-failures/dotnet.json`; the browser smoke test and the
@@ -79,13 +79,42 @@ Every call takes and returns JSON text. A result is an envelope:
 | `invoke(moduleId, function, argsJson)` | Call a function of a loaded module. The compiled function is cached. |
 | `run(chunk, source, inputJson)` | Compile and run once. If the chunk returns a function, call it with the input. |
 | `unload(moduleId)`, `dispose(context)` | Free a module or a whole context. |
-| `create(context, options)` | Create a context, replacing one of that name. A call that names a context that was not created, or was disposed, is an error of the kind `host` ("script context 'c9' does not exist"). With `int64` the context has the `int64` and `uint64` modules ([int64.md](int64.md)); with `luau` its scripts can use Luau's syntax ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)); with `allowBytecode` its `validate`, `load` and `run` take a dump as text (see "Precompiled scripts"; never for text that other people wrote); `instructionLimit` and `timeLimitMs` limit each call, `memoryLimit` limits what the scripts hold (see "Limits"). |
+| `create(context, options)` | Create a context, replacing one of that name. A call that names a context that was not created, or was disposed, is an error of the kind `host` ("script context 'c9' does not exist"). With `int64` a Lua 5.2 context has the `int64` and `uint64` modules ([int64.md](int64.md)); with Lua 5.5, also when that is only the default, the option is refused; with `luau` its scripts can use Luau's syntax ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)); `lua` names the version of the language, `"5.5"` (the default) or `"5.2"` (see "Lua 5.5 contexts"); with `allowBytecode` its `validate`, `load` and `run` take a dump as text (see "Precompiled scripts"; never for text that other people wrote); `instructionLimit` and `timeLimitMs` limit each call, `memoryLimit` limits what the scripts hold (see "Limits"). |
 
 A context is one `Script` (one Lua state). Globals and modules are per context.
-Every transport creates it through `ScriptHost.Create(int64, luau, allowBytecode)`, with
+Every transport creates it through `new ScriptHost(ScriptHostOptions)`, with
 `ScriptHost.PortableModules` and, when asked, `CoreModules.Int64`. Returning an
 int64 value to the host is an `output` error for now; return
 `tostring(x)` or `json.serialize` it.
+
+### Lua 5.5 and Lua 5.2 contexts
+
+A context runs one version of the language for its whole life. Lua 5.5 is the
+default on every transport; until the library's default changed it was Lua 5.2
+([lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)). A host whose scripts were written for
+Lua 5.2 asks for it when it creates the context:
+
+| Transport | How to ask for Lua 5.2 |
+|---|---|
+| .NET | `new ScriptHost(new ScriptHostOptions { LanguageVersion = LuaVersion.Lua52 })` |
+| Worker (JSON lines) | `"lua": "5.2"` in the `create` request; any other text than `"5.2"` and `"5.5"` is a `host` error |
+| Java | `ContextOptions.DEFAULT.withLua52(true)`; `validate(context, chunk, source)` compiles in that context's version |
+| C (`moonsharp_native.h`) | `MOONSHARP_CONTEXT_LUA52` in the options of `moonsharp_context_create` |
+| Browser | `runtime.createContext({ lua: "5.2" })` |
+| `moonsharp-host` | `--lua 5.2` after `validate`, `compile` or `run`; a fixture suite names it in its `context` |
+
+In a Lua 5.5 context the JSON boundary keeps integers: a JSON integer that
+fits in 64 bits arrives as a Lua integer with all its digits (in a Lua 5.2
+context an integer beyond 2^53 is an `input` error), and a Lua integer leaves
+as a JSON integer with all its digits. A consumer that reads JSON numbers as
+doubles (JavaScript) still loses digits beyond 2^53: return `tostring(x)` for
+those.
+
+A compiled chunk (`moonsharp-host compile`, `Script.Dump`) names the version
+it was compiled for. A context of the other version refuses it with a
+`syntax` error: "bad binary format (the chunk was compiled for Lua 5.5 and
+this script runs Lua 5.2)". Chunks compiled before this change are Lua 5.2
+chunks and load as before.
 A context is not thread-safe: the browser has one thread per runtime, and the
 Java pool gives each worker process its own contexts.
 
@@ -102,7 +131,9 @@ call on its own:
 
 The VM checks both every 10,000 instructions
 (`ScriptOptions.InterruptHandler`), so a call stops at the first check past
-the limit. The call then returns an `interrupted` error that names the chunk
+the limit. Long work inside one library function (a pattern such as
+`s:find(('a*'):rep(20) .. 'b')`, a sort, a long `string.rep`) asks too, but
+adds no instructions: only the time limit bounds it, so set both. The call then returns an `interrupted` error that names the chunk
 and line where it stopped:
 
 ```json
@@ -114,7 +145,8 @@ and line where it stopped:
 keep running after its budget is spent, and the context stays usable for the
 next call. A call is one entry into Lua: `load` runs the module body, `invoke`
 the function, and `run` the chunk and then, with its own budget, the function
-the chunk returns. The time limit covers the whole operation.
+the chunk returns. The time limit covers the whole operation. After a stop no code of the script runs any more,
+the `__close` handlers of its `<close>` variables included.
 
 Long library calls are checked too: the pattern functions, `string.rep`,
 `table.concat`, `table.sort`, `load` and `json` ask the same handler every
@@ -232,8 +264,9 @@ A string with an unpaired surrogate (half of a character outside the BMP, as
 System.Text.Json cannot read its `\u` escape, so each transport would deliver
 something different.
 
-**Large integers.** MoonSharp follows Lua 5.2: every number is a double, which
-holds integers exactly only up to 2^53. The host refuses larger integer literals
+**Large integers.** In a Lua 5.2 context every number is a double, which
+holds integers exactly only up to 2^53 (a Lua 5.5 context takes 64-bit integers
+exactly: "Lua 5.5 and Lua 5.2 contexts"). The host refuses larger integer literals
 instead of rounding them. Send 64-bit IDs as strings. The callers help keep the
 text exact: the TypeScript API writes `bigint` values as exact literals, and the
 Java client reads and writes numbers as `BigInteger`/`BigDecimal`. A rejected
@@ -269,7 +302,7 @@ the name `null`.
 `args` may also be sent as text in `argsJson`, and `input` (for `run`) as
 `inputJson`. A field that an operation does not have is an error of the kind `host`,
 and so is a field that is there twice and a limit below 0.
-`{"id":4,"op":"create","context":"c2","int64":true,"luau":true,"allowBytecode":true,"instructionLimit":1000000,"timeLimitMs":100,"memoryLimit":67108864}`
+`{"id":4,"op":"create","context":"c2","int64":true,"luau":true,"lua":"5.2","allowBytecode":true,"instructionLimit":1000000,"timeLimitMs":100,"memoryLimit":67108864}`
 creates a context with options. Run several workers for parallel
 calls: `MoonSharpPool` keeps a fixed set, loads every module into each of them,
 and replaces a worker that dies.
@@ -288,7 +321,7 @@ dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli
 Then depend on `org.moonsharp.hosting:moonsharp-client:0.1.0-SNAPSHOT`:
 
 ```java
-try (MoonSharpWorker worker = MoonSharpWorker.startDll(".../MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll")) {
+try (MoonSharpWorker worker = MoonSharpWorker.startDll(".../MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll")) {
     // no int64, no Luau, no instruction limit, 100 ms, 64 MB
     worker.create("rules", new ContextOptions(false, false, 0, 100, 64L << 20));
     worker.load("rules", "eligibility", source).valueOrThrow();
@@ -309,7 +342,7 @@ same `HostResult` envelopes and passes the same fixtures. There are two
 backends:
 
 - **CoreCLR**: `libmoonsharp_jni.so` finds `hostfxr` through `nethost`, starts
-  the .NET 8 runtime from `MoonSharp.Hosting.Native.runtimeconfig.json` and binds
+  the .NET 10 runtime from `MoonSharp.Hosting.Native.runtimeconfig.json` and binds
   the `[UnmanagedCallersOnly]` methods of `MoonSharp.Hosting.Native.dll`
   (`load_assembly_and_get_function_pointer`). This is the documented
   [native hosting](https://learn.microsoft.com/en-us/dotnet/core/tutorials/netcore-hosting) API.
@@ -346,8 +379,7 @@ cd src/Hosting/java && mvn test -Dmoonsharp.inprocess.required=true
 ```
 
 **ARM64 Linux needs .NET 10 for the NativeAOT library.** In .NET 8 and 9 a method there can lose a `double` when something it
-calls catches an exception ([why](research/2026-12-24-nativeaot-arm64-doubles.md)). With `-r linux-arm64` the project takes
-.NET 10 by itself, and the library is in `bin/Release/net10.0`.
+calls catches an exception ([why](research/2026-12-24-nativeaot-arm64-doubles.md)). The project builds for .NET 10; do not set it back.
 
 **Do not use the NativeAOT library on ARM64 macOS.** There a method can lose a `double` after a caught error with every .NET that we
 ran, 8.0.32 and 10.0.13, and the fix waits in [dotnet/runtime 135616](https://github.com/dotnet/runtime/issues/135616). Use the
@@ -371,12 +403,27 @@ HostResult r = host.invokeJson("rules", "eligibility", "eligible", "[{\"level\":
 
 | | Worker | In process, CoreCLR | In process, NativeAOT |
 |---|---|---|---|
-| Files | `moonsharp-host.dll` + 2 MoonSharp DLLs + runtimeconfig | `libmoonsharp_jni.so` (81 KB) + `MoonSharp.Hosting.Native.dll`, `.runtimeconfig.json`, `.deps.json` + `MoonSharp.Hosting.dll`, `MoonSharp.Interpreter.dll` (400 KB) | `libmoonsharp_jni.so` (81 KB) + `MoonSharp.Hosting.Native.so` (5.5 MB) |
-| .NET runtime on the host | yes, .NET 8 (`dotnet` on `PATH`) | yes, .NET 8, found through `DOTNET_ROOT`, the default install locations or `/etc/dotnet`; or pass `dotnetRoot` | no |
+| Files | `moonsharp-host.dll` + 2 MoonSharp DLLs + runtimeconfig | `libmoonsharp_jni.so` (81 KB) + `MoonSharp.Hosting.Native.dll`, `.runtimeconfig.json`, `.deps.json` + `MoonSharp.Hosting.dll`, `MoonSharp.Interpreter.dll` (400 KB) | `libmoonsharp_jni.so` (81 KB) + `MoonSharp.Hosting.Native.so` (5.0 MB) |
+| .NET runtime on the host | yes, .NET 10 (`dotnet` on `PATH`) | yes, .NET 10, found through `DOTNET_ROOT`, the default install locations or `/etc/dotnet`; or pass `dotnetRoot` | no |
 | Native dependencies | ICU (as any .NET app) | libc, libstdc++, ICU | libc, libm; ICU is loaded at run time |
-| Platforms | any with .NET 8 | Linux x64 only (built and tested); macOS needs a `.dylib` build, Windows a `wchar_t` port of the shim | Linux x64 only; one `.so` per OS and architecture |
+| Platforms | any with .NET 10 | Linux x64 only (built and tested); macOS needs a `.dylib` build, Windows a `wchar_t` port of the shim | Linux x64 only; one `.so` per OS and architecture |
 
 The JNI shim links `nethost` statically, so no `libnethost.so` is shipped.
+
+They are built for .NET 10 (LTS, supported until 2028-11-14) and tested on .NET 10 and .NET 11. On a machine that has only .NET 11, set
+`DOTNET_ROLL_FORWARD=Major`. CI runs the unit suite on
+both (`docker-ci`); the corpus and NativeAOT were run on .NET 11.0.1 by hand on 2026-12-24.
+
+The hosts moved from .NET 8 to .NET 10 on 2026-12-24, because .NET 8 gets no security fixes since 2026-11-10. Measured on
+Linux x64 with 8.0.32 and 10.0.13, the two taking turns, twice; the tables below are older and from .NET 8:
+
+| | .NET 8 | .NET 10 |
+|---|--:|--:|
+| `MoonSharp.Hosting.Native.so`, bytes | 5,418,728 | 4,996,728 |
+| The same after `gzip -9`, bytes | 2,498,880 | 2,378,211 |
+| Worker, start to first answer, median of 15 | 111 and 116 ms | 96 and 100 ms |
+| `moonsharp-host test` on the whole corpus, median of 5 | 5.12 and 4.98 s | 4.92 and 4.86 s |
+
 Setting `InvariantGlobalization` in the native project would drop ICU; the
 fixtures already pass with invariant globalization on the CLI, but the
 in-process builds measured here keep the default.
@@ -640,7 +687,7 @@ The worker stays the default, and this branch does not change it:
 - Memory stays per process. A worker can be limited and watched on its own
   (cgroups, RSS); in process one .NET heap serves every context, so one
   script's allocation can make another context's call fail.
-- It runs wherever .NET 8 runs. In process is built and tested on Linux x64
+- It runs wherever .NET 10 runs. In process is built and tested on Linux x64
   only, needs one native library per platform and, for CoreCLR, a .NET runtime
   that the JVM finds through `DOTNET_ROOT`.
 
@@ -799,7 +846,7 @@ and parsing off their start-up; the bytecode is still interpreted.
 `moonsharp-host run rules.luac` runs it. A .NET or Unity host loads the file
 with `Script.LoadFile` or `LoadStream`.
 
-A context created with `allowBytecode` (`ScriptHost.Create(int64, luau, true)`,
+A context created with `allowBytecode` (`new ScriptHost(new ScriptHostOptions { AllowBytecode = true })`,
 `"allowBytecode": true` in the worker's `create`, `ContextOptions.withAllowBytecode(true)`
 in Java, `createContext({ allowBytecode: true })` in the browser) takes a dump
 as text in every operation that takes source (`validate`, `load`, `run`):
@@ -839,8 +886,8 @@ operations above.
   `onmessage` never runs.
 - Pass 64-bit IDs as strings. For raw JSON text use `invoke(module, fn, { json })`
   and `runJson(chunk, source, inputJson)`.
-- `runtime.createContext({ int64: true })` creates a context with the int64 and
-  uint64 modules, `{ luau: true }` one with Luau's syntax, `{ allowBytecode: true }` one that takes dumps as text; `instructionLimit`, `timeLimitMs` and `memoryLimit` set the limits. A script
+- `runtime.createContext({ lua: "5.2", int64: true })` creates a context with the int64 and
+  uint64 modules, `{ luau: true }` one with Luau's syntax, `{ lua: "5.5" }` a Lua 5.5 context, `{ allowBytecode: true }` one that takes dumps as text; `instructionLimit`, `timeLimitMs` and `memoryLimit` set the limits. A script
   on the page's main thread blocks the page until it returns, so set a limit
   there, or run it in the Web Worker (`WorkerClient.createContext(options)`).
   The playground uses a 5 s time limit and a 64 MB memory limit. Its button Run runs a script as it is, and a switch turns on

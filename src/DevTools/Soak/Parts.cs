@@ -220,8 +220,9 @@ namespace MoonSharp.Soak
 			m_Callbacks.Dequeue()(1);
 			m_Seen++;
 
-			if (frame % Program.Period == 0 && Enemy.AnyDiedHandlers > 1)
-				throw new InvalidOperationException(Enemy.AnyDiedHandlers + " handlers stay on the static event");
+			// One for each object that is still watched.
+			if (frame % Program.Period == 0 && Enemy.AnyDiedHandlers != m_Watched.Count)
+				throw new InvalidOperationException(Enemy.AnyDiedHandlers + " handlers on the static event, not " + m_Watched.Count);
 		}
 	}
 
@@ -308,7 +309,7 @@ namespace MoonSharp.Soak
 			DynValue result = Lua.Call(m_Work, frame, m_Data, new List<int> { frame }, (Func<int, int>)(n => n + add));
 			var back = result.Tuple[1].Table.Get(2).ToObject<Dictionary<string, object>>();
 
-			if ((double)back["frame"] != frame)
+			if (Convert.ToInt32(back["frame"]) != frame) // a long in Lua 5.5, a double in 5.2
 				throw new InvalidOperationException("wrong value");
 		}
 	}

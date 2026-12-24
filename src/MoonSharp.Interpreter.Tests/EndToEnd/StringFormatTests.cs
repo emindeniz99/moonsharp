@@ -47,6 +47,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return new Script(CoreModules.Preset_Complete).DoString(code).String;
 		}
 
+		[Lua52]
 		[Test]
 		public void StringFormat_MatchesGoldenFile()
 		{
@@ -126,6 +127,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("abc <5> def <5> 7", r.String);
 		}
 
+		[Lua52]
 		[Test]
 		public void StringFormat_IntegerRangeIsChecked()
 		{
@@ -138,15 +140,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				end
 				return table.concat(out, '|')");
 
-			Assert.AreEqual("false:bad argument #2 to 'format' (not a number in proper range)|" +
-				"false:bad argument #2 to 'format' (not a number in proper range)|" +
-				"false:bad argument #2 to 'format' (not a non-negative number in proper range)|" +
-				"false:bad argument #2 to 'format' (not a non-negative number in proper range)|" +
+			Assert.AreEqual("false:bad argument #2 to 'string.format' (not a number in proper range)|" +
+				"false:bad argument #2 to 'string.format' (not a number in proper range)|" +
+				"false:bad argument #2 to 'string.format' (not a non-negative number in proper range)|" +
+				"false:bad argument #2 to 'string.format' (not a non-negative number in proper range)|" +
 				"true:-9223372036854775808|true:fffffffffffff800|true:0", r.String);
 		}
 
 		// %s takes any value through tostring and __tostring, as luaL_tolstring does.
 		[Test]
+		[Lua52]
 		public void StringFormat_StringConversionTakesAnyValue()
 		{
 			Assert.AreEqual("nil|true|T|x 5", Format(@"
@@ -186,9 +189,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				end
 				return table.concat(t, '|')");
 
-			Assert.AreEqual("true:12|true:1.5|false:bad argument #1 to 'format' (string expected, got no value)|" +
-				"false:bad argument #1 to 'format' (string expected, got boolean)|" +
-				"false:bad argument #1 to 'format' (string expected, got table)|true:31|true: 20.0", res.String);
+			Assert.AreEqual("true:12|true:1.5|false:bad argument #1 to 'string.format' (string expected, got no value)|" +
+				"false:bad argument #1 to 'string.format' (string expected, got boolean)|" +
+				"false:bad argument #1 to 'string.format' (string expected, got table)|true:31|true: 20.0", res.String);
 		}
 
 		// Numeric conversions never depend on the culture, %s and %q of strings neither.

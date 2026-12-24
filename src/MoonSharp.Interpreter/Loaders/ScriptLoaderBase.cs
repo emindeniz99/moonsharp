@@ -89,7 +89,7 @@ namespace MoonSharp.Interpreter.Loaders
 			if (package == null || package.Type != DataType.Table)
 				return paths;
 
-			string packagePath = package.Table.Get("path").CastToString();
+			string packagePath = package.Table.Get("path").CastToStringPlain();
 
 			if (packagePath == null)
 				throw new ScriptRuntimeException("'package.path' must be a string") { DoNotDecorateMessage = true };

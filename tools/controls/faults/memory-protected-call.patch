@@ -5,13 +5,13 @@ diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Instruct
 index 57dd1dda..aec573f9 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
-@@ -2384,9 +2384,6 @@ namespace MoonSharp.Interpreter.Execution.VM
- 				else
+@@ -2628,9 +2628,6 @@ namespace MoonSharp.Interpreter.Execution.VM
  				{
- 					result = ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) ? ctx.TakeResult() : ret.ToLuaValue();
+ 					bool inContext = ReferenceEquals(ret, ScriptExecutionContext.ResultInContext);
+ 					result = inContext ? ctx.TakeResult() : ret.ToLuaValue();
 -
 -					if (m_Script.MemoryLimit != 0)
 -						ChargeResult(callback, result, argsCount - skip);
- 				}
- 			}
- 			catch (ScriptRuntimeException ex)
+ 
+ 					if (!inContext && ret.NeedsEntering)
+ 						EnterResult(ref ret, ref result, ref inContext);

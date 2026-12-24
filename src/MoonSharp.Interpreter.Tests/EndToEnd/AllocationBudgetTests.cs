@@ -21,6 +21,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// https://github.com/sebastienros/jint/blob/9ec2352c222dff6b7bff806d16b087cf0f1e6384/Jint.Tests/Runtime/SlotLocationCacheTests.cs#L250-L267
 	/// </summary>
 	[TestFixture]
+	[EveryLuaVersion]
 	public class AllocationBudgetTests
 	{
 		const int N = 4000;

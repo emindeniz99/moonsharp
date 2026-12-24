@@ -61,7 +61,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (args == null)
 			{
 				m_Script.Charge(CallArgumentsBytes);
-				m_CallArguments[depth] = args = new CallbackArguments.StackArguments(m_ValueStack, 0, 0, false);
+				m_CallArguments[depth] = args = new CallbackArguments.StackArguments(m_ValueStack, 0, 0, false) { Lua55 = m_Lua55 };
 			}
 
 			return args;
@@ -82,6 +82,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private void MeasureCallObjects(MemoryMeter meter)
 		{
+			m_ProtectedContext = null; // set only while no protected call uses it
 			meter.Bytes += MeasureCallObjects(m_CallContexts, CallContextBytes) + MeasureCallObjects(m_CallArguments, CallArgumentsBytes);
 		}
 

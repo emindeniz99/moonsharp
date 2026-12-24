@@ -34,7 +34,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 {
 	// ---- Types -------------------------------------------------------------------------
 
-	public class Message
+	internal class Message
 	{
 		public int id { get; }
 		public string format { get; }
@@ -52,7 +52,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class StackFrame
+	internal class StackFrame
 	{
 		public const string HINT_NORMAL = "normal";
 		public const string HINT_LABEL = "label";
@@ -87,7 +87,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class Scope
+	internal class Scope
 	{
 		public string name { get; }
 		public int variablesReference { get; }
@@ -101,7 +101,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class Variable
+	internal class Variable
 	{
 		public string name { get; }
 		public string value { get; }
@@ -117,7 +117,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class Thread
+	internal class Thread
 	{
 		public int id { get; }
 		public string name { get; }
@@ -136,7 +136,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class Source
+	internal class Source
 	{
 		public const string HINT_NORMAL = "normal";
 		public const string HINT_EMPHASIZE = "emphasize";
@@ -156,7 +156,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class Breakpoint
+	internal class Breakpoint
 	{
 		public int? id { get; }
 		public bool verified { get; }
@@ -189,7 +189,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 	// ---- Events -------------------------------------------------------------------------
 
-	public class InitializedEvent : Event
+	internal class InitializedEvent : Event
 	{
 		public InitializedEvent()
 			: base("initialized")
@@ -197,7 +197,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class ContinuedEvent : Event
+	internal class ContinuedEvent : Event
 	{
 		public ContinuedEvent(int threadId)
 			: base("continued", new {
@@ -207,7 +207,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class StoppedEvent : Event
+	internal class StoppedEvent : Event
 	{
 		public StoppedEvent(int threadId, string reason, string description, string text = null)
 			: base("stopped", new
@@ -221,7 +221,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class ExitedEvent : Event
+	internal class ExitedEvent : Event
 	{
 		public ExitedEvent(int exCode)
 			: base("exited", new { exitCode = exCode })
@@ -229,7 +229,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class TerminatedEvent : Event
+	internal class TerminatedEvent : Event
 	{
 		public TerminatedEvent(object restart = null)
 			: base("terminated", new {
@@ -239,7 +239,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class ThreadEvent : Event
+	internal class ThreadEvent : Event
 	{
 		public ThreadEvent(string reasn, int tid)
 			: base("thread", new
@@ -251,7 +251,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class BreakpointEvent : Event
+	internal class BreakpointEvent : Event
 	{
 		public BreakpointEvent(string reasn, Breakpoint bpt)
 			: base("breakpoint", new
@@ -263,7 +263,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class OutputEvent : Event
+	internal class OutputEvent : Event
 	{
 		public OutputEvent(string cat, string outpt)
 			: base("output", new
@@ -277,7 +277,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 	// ---- Response -------------------------------------------------------------------------
 
-	public class Capabilities : ResponseBody
+	internal class Capabilities : ResponseBody
 	{
 		public bool supportsConfigurationDoneRequest { get; }
 		public bool supportsFunctionBreakpoints { get; }
@@ -308,7 +308,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class ErrorResponseBody : ResponseBody
+	internal class ErrorResponseBody : ResponseBody
 	{
 		public Message error { get; }
 
@@ -318,7 +318,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class StackTraceResponseBody : ResponseBody
+	internal class StackTraceResponseBody : ResponseBody
 	{
 		public StackFrame[] stackFrames { get; }
 		public int totalFrames { get; }
@@ -330,7 +330,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class ScopesResponseBody : ResponseBody
+	internal class ScopesResponseBody : ResponseBody
 	{
 		public Scope[] scopes { get; }
 
@@ -340,7 +340,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class VariablesResponseBody : ResponseBody
+	internal class VariablesResponseBody : ResponseBody
 	{
 		public Variable[] variables { get; }
 
@@ -350,7 +350,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class ThreadsResponseBody : ResponseBody
+	internal class ThreadsResponseBody : ResponseBody
 	{
 		public Thread[] threads { get; }
 
@@ -360,7 +360,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class EvaluateResponseBody : ResponseBody
+	internal class EvaluateResponseBody : ResponseBody
 	{
 		public string result { get; }
 		public string type { get; set;  }
@@ -373,7 +373,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class ContinueResponseBody : ResponseBody
+	internal class ContinueResponseBody : ResponseBody
 	{
 		public bool allThreadsContinued { get; }
 
@@ -383,7 +383,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class SetVariableResponseBody : ResponseBody
+	internal class SetVariableResponseBody : ResponseBody
 	{
 		public string value { get; }
 		public string type { get; }
@@ -397,7 +397,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class SourceResponseBody : ResponseBody
+	internal class SourceResponseBody : ResponseBody
 	{
 		public string content { get; }
 		public string mimeType { get; }
@@ -409,7 +409,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class ExceptionDetails
+	internal class ExceptionDetails
 	{
 		public string message { get; }
 		public string typeName { get; }
@@ -429,7 +429,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class ExceptionInfoResponseBody : ResponseBody
+	internal class ExceptionInfoResponseBody : ResponseBody
 	{
 		public string exceptionId { get; }
 		public string description { get; }
@@ -445,7 +445,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class SetBreakpointsResponseBody : ResponseBody
+	internal class SetBreakpointsResponseBody : ResponseBody
 	{
 		public Breakpoint[] breakpoints { get; }
 
@@ -460,7 +460,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 	// ---- The Session --------------------------------------------------------
 
-	public abstract class DebugSession : ProtocolServer
+	internal abstract class DebugSession : ProtocolServer
 	{
 		private bool _clientLinesStartAt1;
 		private bool _clientColumnsStartAt1;

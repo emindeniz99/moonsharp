@@ -18,7 +18,8 @@ public patches, and with 6000.0.85f1 beside them. Linux x64, no engine, no edito
 | 2022.3.62f3 | High | 1997, 4, 80 | 21 of 21 checks | 90.2 to 91.9 MB, last 91.7 |
 | 6000.0.85f1 | Low | 1998, 3, 80 | 21 of 21 checks | 90.1 to 91.9 MB, last 91.9 |
 
-After the merge of `batch/2026-12-24-i` at `fe811043` the suite ran once more at Low: 2,024 passed, 5 failed and 85 skipped on 2021.3, and 2,025, 4 and 85 on 2022.3.
+After the merge of `batch/2026-12-24-j` at `3b060dae` the suite ran once more, at Low and High: 2,048 passed, 5 failed and 86 skipped on 2021.3, and 2,049, 4 and 86
+on 2022.3. The failures are the same.
 
 The failures are the runtime's or the test's:
 
@@ -51,6 +52,26 @@ the DLL is the same as before.
 Some tests failed or passed for the wrong reason. A fixture left `List<int>` registered, which only the order of the tests on IL2CPP showed. And seven tests
 read `GC.GetAllocatedBytesForCurrentThread`, which is there on IL2CPP and has no code (next section); they skip there now. A test that asks for the sign of 0/0 got the answer of the C++
 compiler, which divides constants itself, and not that of the processor.
+
+## What il2cpp cannot convert
+
+One instruction that il2cpp does not know stops the build of the whole game. To find them, 40 small programs, each with one unusual IL
+instruction, went through the linker and il2cpp of both versions, and those that converted were compiled and run [C]:
+
+| Instruction | In C# | 2021.3.45f2 | 2022.3.62f3 |
+|---|---|---|---|
+| `refanyval` | `__refvalue` | no | yes |
+| `arglist` | `__arglist` | no | no |
+| `jmp` | none | no | no |
+| `ckfinite` | none | no | no |
+| `calli` to an instance method | none; function pointers are static | no | no |
+
+The rest converts and gives the right value on both, among them `mkrefany`, `refanytype`, static and unmanaged `calli`, `cpblk`, `initblk`, `localloc`,
+`tail.`, `volatile.`, `unaligned.`, exception filters and fault blocks. Not tried: instructions together with generic sharing, and what a library
+itself lacks, such as `System.Reflection.Emit`.
+
+`src/TestRunners/Il2cppInstructions` searches the interpreter, the tests and the debugger for these five, compiled with the defines of an IL2CPP player
+of 2021.3. CI runs it; it needs nothing of Unity's. There are none today. A planted `__refvalue` fails it.
 
 ## Functions of no size in libil2cpp
 

@@ -41,6 +41,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return s.DoString(Prelude + code);
 		}
 
+		[Lua52]
 		[Test]
 		public void GenericFor_TakesWhatTheExpressionsGive()
 		{
@@ -77,6 +78,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Lua52]
 		[Test]
 		public void GenericFor_TakesVarArgs()
 		{
@@ -96,6 +98,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(30, Run("local s = 0 for j, v in ipairs(t), t, 2 do s = s + v end return s").Number);
 		}
 
+		[Lua52]
 		[Test]
 		public void GenericFor_EvaluatesEveryExpressionOnce()
 		{
@@ -198,6 +201,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(66, r.Number);
 		}
 
+		[Lua52]
 		[Test]
 		public void GenericFor_UsesTheMetamethods()
 		{

@@ -2,8 +2,6 @@
 
 set -e
 
-export DOTNET_ROLL_FORWARD=Major
-
 # Build
 dotnet build -c Release src/TestRunners/ConsoleTestRunner/ConsoleTestRunner.csproj
 dotnet build -c Release src/TestRunners/DotNetCoreTestRunner/DotNetCoreTestRunner.csproj
@@ -18,6 +16,11 @@ mono ConsoleTestRunner.exe
 #  - sudo ./aotregen.sh
 #  - sudo ./aottest.sh
 
-# .NET Core Tests
-cd ../../../../DotNetCoreTestRunner/bin/Release/net8.0
+# .NET Tests: what the repository uses, the same build on .NET 11, and .NET 8, which servers of games run for a while
+# after the end of its support
+cd ../../../../DotNetCoreTestRunner/bin/Release/net10.0
 dotnet DotNetCoreTestRunner.dll /unit
+DOTNET_ROOT=/opt/dotnet-11 DOTNET_ROLL_FORWARD=Major /opt/dotnet-11/dotnet DotNetCoreTestRunner.dll /unit
+# As Lua 5.2 here, so that the old language stays proven: the tests run in the default version otherwise, Lua 5.5
+cd ../net8.0
+MOONSHARP_TEST_LUA=5.2 dotnet DotNetCoreTestRunner.dll /unit

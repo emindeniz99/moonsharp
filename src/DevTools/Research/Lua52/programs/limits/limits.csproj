@@ -2,7 +2,9 @@
   <!-- Standalone: not part of any solution. Runs random programs under memory, instruction and time limits. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFrameworks>net8.0</TargetFrameworks>
+    <!-- The first tier keeps dead locals alive: the heap check counted 1 MB that nothing used any more. -->
+    <TieredCompilation>false</TieredCompilation>
+    <TargetFrameworks>net10.0</TargetFrameworks>
     <Nullable>disable</Nullable>
     <LangVersion>9</LangVersion>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>

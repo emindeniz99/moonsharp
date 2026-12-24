@@ -10,6 +10,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// runs on, and MeasureMemory counts what the script can reach, once.
 	/// </summary>
 	[TestFixture]
+	[EveryLuaVersion]
 	public class MemoryLimitTests
 	{
 		const long MB = 1024 * 1024;
@@ -173,6 +174,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			string.byte string.contains string.endsWith string.len string.startsWith string.unicode
 			table.insert table.maxn table.pack table.remove table.sort table.unpack").Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
 
+		[Lua52]
 		[Test]
 		public void MemoryLimit_EveryNewStringOfTheLibraryCounts()
 		{
@@ -202,6 +204,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Lua52]
 		[Test]
 		public void MemoryLimit_EveryLibraryFunctionIsSorted()
 		{
@@ -225,6 +228,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Lua52]
 		[Test]
 		public void MemoryLimit_AStringThatTheScriptHoldsCostsNothing()
 		{
@@ -534,6 +538,39 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(alive, 30);
 		}
 
+		// The same for the context that pcall of a C# function uses again: each coroutine has one, so a script held as many
+		// texts as it had coroutines. The second is a coroutine that is dead: nothing measures it and lets go of its contexts.
+		[Test]
+		public void MemoryLimit_AProtectedCallThatIsDoneKeepsNoText()
+		{
+			foreach (string body in new[]
+			{
+				"pcall(text:gmatch('y'))",
+				"local iterator = text:gmatch('y') pcall(coroutine.wrap(function() pcall(iterator) error('x', 0) end)) iterator = nil"
+			})
+			{
+				Script s = Limited();
+				var texts = new List<WeakReference>();
+				s.Globals["seen"] = DynValue.NewCallback((c, a) => { texts.Add(new WeakReference(a[0].String)); return DynValue.Void; });
+				s.Globals["alive"] = (Func<double>)(() => { s.MeasureMemory(); GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return texts.FindAll(t => t.IsAlive).Count; });
+				double alive = s.DoString(@"
+					keep = {}
+					for i = 1, 60 do
+						keep[i] = coroutine.create(function()
+							local text = ('x'):rep(100000) .. i
+							seen(text)
+							" + body + @"
+							text = nil
+							coroutine.yield()
+						end)
+						assert(coroutine.resume(keep[i]))
+					end
+					return alive()").Number;
+				// 60 texts of 200 KB under a limit of 4 MB
+				Assert.Less(alive, 10, body);
+			}
+		}
+
 		[Test]
 		public void MemoryLimit_CodeTheHostLoads()
 		{
@@ -548,6 +585,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					s.LoadFunction("function() local t = {} t.a = 1 t.b = 2 t.c = 3 return t end", null, "f");
 			});
 			Assert.Less(s.MeasureMemory(), Limit + Limit / 4);
+		}
+
+		// 900,000 results that are nil were 7 MB under any limit, and 400,000 of which half are numbers 10 MB. A table
+		// with a metatable takes another way in Lua 5.5.
+		[Test]
+		public void MemoryLimit_StopsUnpackBeforeItMakesTheResults()
+		{
+			AllocationBudgetTests.SkipUnlessMeasurable();
+
+			foreach (string[] c in new[] { new[] { "1", "{}", "900000" }, new[] { "1", "setmetatable({}, {})", "900000" }, new[] { "8", "(function() local t = {} for i = 1, 200000 do t[i] = i + 0.5 end return t end)()", "400000" } })
+			{
+				Script s = new Script();
+				DynValue f = s.DoString("local t = " + c[1] + " return function() return select('#', table.unpack(t, 1, " + c[2] + ")) end");
+				s.MemoryLimit = int.Parse(c[0]) * MB;
+
+				long before = AllocationBudgetTests.AllocatedBytes();
+				StringAssert.Contains("not enough memory", Assert.Throws<ScriptRuntimeException>(() => s.Call(f), c[2]).Message);
+				Assert.Less(AllocationBudgetTests.AllocatedBytes() - before, MB, c[2]);
+			}
 		}
 
 		[Test]
@@ -793,6 +849,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(Math.Abs(measured - expected) <= 0.05 * expected, code + ": " + measured + " bytes, expected about " + expected);
 		}
 
+		[Lua52]
 		[Test]
 		public void MeasureMemory_FindsWhatRunningCodeHolds()
 		{
@@ -847,8 +904,92 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.Call(run);
 				long each = (before - (long)left.GetValue(s)) / 1000;
 
-				Assert.IsTrue(each <= 72, loop + " counts " + each + " bytes");
+				// 24 bytes a value on the stack; in Lua 5.5 pairs gives a fourth, the value to close.
+				int values = s.Options.LanguageVersion == LuaVersion.Lua55 && loop.Contains(" pairs(t)") ? 4 : 3;
+				Assert.IsTrue(each <= 24 * values, loop + " counts " + each + " bytes");
 			}
+		}
+
+		public class HostText
+		{
+			public Script Script;
+			public string Text = new string('x', 1500000), Other = new string('x', 1500000);
+			public int Measurements;
+			long m_Left = long.MaxValue;
+			static readonly System.Reflection.FieldInfo s_Left = typeof(Script).GetField("MemoryLeft", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+			// The room to the next measurement grows only when there was one.
+			public string Read()
+			{
+				long left = (long)s_Left.GetValue(Script);
+				Measurements += left > m_Left ? 1 : 0;
+				m_Left = left;
+				return Text;
+			}
+
+			public string ReadOther() { return Other; }
+			public string ReadNew() { return new string('x', 1500000); }
+		}
+
+		static HostText WithHostText(int megabytes)
+		{
+			Script s = new Script();
+			HostText host = new HostText() { Script = s };
+			UserData.RegisterType<HostText>();
+			s.Globals["host"] = host;
+			s.MemoryLimit = megabytes * MB;
+			return host;
+		}
+
+		// The same 3 MB used up the room of 8 MB at every second read, and each time everything was measured.
+		[Test]
+		public void MemoryLimit_AStringThatCSharpGivesAgainIsChargedOnce()
+		{
+			HostText host = WithHostText(8);
+			DynValue read = host.Script.DoString("return function() local s = host.Read() end");
+
+			for (int i = 0; i < 500; i++)
+				host.Script.Call(read);
+
+			host.Script.DoString("for i = 1, 500 do local s = host.Read() end");
+			Assert.IsTrue(host.Measurements <= 5, host.Measurements + " measurements for 1,000 reads");
+		}
+
+		[Test]
+		public void MemoryLimit_OnlyTheSameStringIsChargedOnce()
+		{
+			// Two strings of 3 MB and the copy do not fit in 8 MB, whatever was read before.
+			HostText host = WithHostText(8);
+			host.Script.DoString("for i = 1, 10 do kept = host.Read() end other = host.ReadOther()");
+			StringAssert.Contains("not enough memory", host.Script.DoString("return select(2, pcall(function() copy = host.ReadNew() end))").String);
+
+			// A lower limit counts again what was charged under the higher one.
+			host = WithHostText(8);
+			host.Script.DoString("local s = host.Read()");
+			host.Script.MemoryLimit = 2 * MB;
+			StringAssert.Contains("not enough memory", host.Script.DoString("return select(2, pcall(function() s = host.Read() end))").String);
+		}
+
+		// One reference would be enough to fail; the collector of Mono can take an old value on the stack for one.
+		[Test]
+		public void MemoryLimit_AStringThatWasChargedIsNotKept()
+		{
+			Script s = new Script();
+			s.MemoryLimit = 8 * MB;
+			WeakReference[] given = new WeakReference[4];
+			GiveNewStrings(s, given);
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+			GC.Collect();
+			Assert.IsTrue(Array.FindAll(given, w => w.IsAlive).Length < 4, "the script keeps the strings of a call that is over");
+		}
+
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		static void GiveNewStrings(Script s, WeakReference[] given)
+		{
+			int n = 0;
+			s.Globals["give"] = (Func<string>)(() => { string text = new string('y', 100000); given[n++] = new WeakReference(text); return text; });
+			s.DoString("for i = 1, 4 do local s = give() end for i = 1, 100 do local a, b, c, d = i, i, i, i end");
 		}
 	}
 }

@@ -107,6 +107,7 @@ end
 
 		// select(k, ...) of a function's own '...' takes the values where they are. Each form is compared with a select
 		// that gets them from a table. Lua 5.2.4 agrees on every check.
+		[Lua52]
 		[Test]
 		public void VarArgs_PartsOfThemMatchSelectOverATable()
 		{

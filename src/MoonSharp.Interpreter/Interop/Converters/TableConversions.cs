@@ -175,11 +175,11 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 			foreach (var kvp in table.Pairs)
 			{
-				object key = ScriptToClrConversions.DynValueToObjectOfType(kvp.Key, keyType, null, false);
-				object val = ScriptToClrConversions.DynValueToObjectOfType(kvp.Value, valueType, null, false);
+				object key = ScriptToClrConversions.DynValueToObjectOfType(kvp.Key, keyType, null, false, Script.RefusesFractions(table.OwnerScript));
+				object val = ScriptToClrConversions.DynValueToObjectOfType(kvp.Value, valueType, null, false, Script.RefusesFractions(table.OwnerScript));
 
 				if (dic.Contains(key))
-					throw new ScriptRuntimeException("two keys of the table convert to the same {0}, {1}", keyType.Name, key);
+					throw SameKey(keyType, key);
 
 				dic.Add(key, val);
 			}
@@ -197,7 +197,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			for (int i = 1, l = table.Length; i <= l; i++)
 			{
 				DynValue v = table.Get(i);
-				object o = ScriptToClrConversions.DynValueToObjectOfType(v, itemType, null, false);
+				object o = ScriptToClrConversions.DynValueToObjectOfType(v, itemType, null, false, Script.RefusesFractions(table.OwnerScript));
 				lst.Add(o);
 			}
 
@@ -227,7 +227,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			for (int i = 1, l = table.Length; i <= l; i++)
 			{
 				DynValue v = table.Get(i);
-				object o = ScriptToClrConversions.DynValueToObjectOfType(v, itemType, null, false);
+				object o = ScriptToClrConversions.DynValueToObjectOfType(v, itemType, null, false, Script.RefusesFractions(table.OwnerScript));
 				lst.Add(o);
 			}
 
@@ -251,6 +251,11 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			return lst;
 		}
 
+		private static ScriptRuntimeException SameKey(Type keyType, object key)
+		{
+			return new ScriptRuntimeException("two keys of the table convert to the same {0}, {1}", keyType.Name, key);
+		}
+
 		/// <summary>
 		/// Converts a table to a Dictionary, known in advance
 		/// </summary>
@@ -262,6 +267,10 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			{
 				TK key = keyconverter(kvp.Key);
 				TV val = valconverter(kvp.Value);
+
+				// A custom converter, or a DynValue that is equal to another, can give one key twice.
+				if (dict.ContainsKey(key))
+					throw SameKey(typeof(TK), key);
 
 				dict.Add(key, val);
 			}

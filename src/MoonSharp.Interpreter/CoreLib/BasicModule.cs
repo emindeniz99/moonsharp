@@ -47,7 +47,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (message.IsNil())
 					return executionContext.Raise(new ScriptRuntimeException("assertion failed!")); // { DoNotDecorateMessage = true };
 				else
-					return executionContext.Raise(new ScriptRuntimeException(message.ToPrintString())); // { DoNotDecorateMessage = true };
+					return executionContext.Raise(new ScriptRuntimeException(args.AsType(1, "assert", DataType.String, false).String)); // { DoNotDecorateMessage = true };
 			}
 
 			return DynValue.NewTupleNested(args.GetArray());
@@ -83,22 +83,27 @@ namespace MoonSharp.Interpreter.CoreLib
 			switch (opt)
 			{
 				case "collect":
-					executionContext.LibraryWork(10000); // work that grows with the heap: ask the interrupt handler each time
-					GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
-					return DynValue.NewNumber(0);
+					Collect(executionContext);
+					return executionContext.Whole(0);
 				case "count":
 					long bytes = GC.GetTotalMemory(false);
-					return DynValue.NewTuple(DynValue.NewNumber(bytes / 1024.0), DynValue.NewNumber(bytes % 1024));
+					return DynValue.NewTuple(DynValue.NewNumber(bytes / 1024.0), executionContext.Whole(bytes % 1024));
 				case "step":
 				case "isrunning":
 					return DynValue.True;
 				case "setpause":
 				case "setstepmul":
 				case "setmajorinc":
-					return DynValue.NewNumber(200);
+					return executionContext.Whole(200);
 				default:
-					return DynValue.NewNumber(0);
+					return executionContext.Whole(0);
 			}
+		}
+
+		internal static void Collect(ScriptExecutionContext executionContext)
+		{
+			executionContext.LibraryWork(10000); // work that grows with the heap: ask the interrupt handler each time
+			GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
 		}
 
 		// error (message [, level])
@@ -113,13 +118,28 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue error(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			DynValue value = args[0];
-			DynValue vlevel = args.AsType(1, "error", DataType.Number, true);
-			int level = vlevel.IsNil() ? 1 : Bit32Module.ToInt(vlevel.Number);
+			int level;
+
+			if (executionContext.Lua55)
+			{
+				level = unchecked((int)Lua55.Library55.Optional(args, 1, "error", 1));
+			}
+			else
+			{
+				DynValue vlevel = args.AsType(1, "error", DataType.Number, true);
+				level = vlevel.IsNil() ? 1 : Bit32Module.ToInt(vlevel.Number);
+			}
 
 			// As in Lua 5.2, only a string gets a position, and a number with a level above 0, which becomes a
-			// string. Every other value is the error value as it is.
-			if (value.Type != DataType.String && (value.Type != DataType.Number || level <= 0))
-				return executionContext.Raise(new ScriptRuntimeException(value.Type == DataType.Void ? DynValue.Nil : value));
+			// string (since Lua 5.4 a number stays a number). Every other value is the error value as it is.
+			if (value.Type != DataType.String && (value.Type != DataType.Number || executionContext.Lua55 || level <= 0))
+			{
+				// Lua 5.5: an error is never nil.
+				if (value.IsNil())
+					value = executionContext.Lua55 ? DynValue.NewString("<no error object>") : DynValue.Nil;
+
+				return executionContext.Raise(new ScriptRuntimeException(value));
+			}
 
 			DynValue message = args.AsType(0, "error", DataType.String, false);
 
@@ -161,7 +181,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue tail = executionContext.GetMetamethodTailCall(v, "__tostring", v);
 
 			if (tail == null || tail.IsNil())
-				return executionContext.Result(v.ToPrintString());
+				return executionContext.Result(v.ToPrintStringPlain());
 
 			tail.TailCallData.Continuation = s_FirstResult;
 
@@ -174,7 +194,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue v = args[0];
 
 			if (v.Type == DataType.Number)
-				return DynValue.NewString(v.ToPrintString());
+				return DynValue.NewString(v.ToPrintStringPlain());
 
 			return v.IsVoid() ? DynValue.Nil : v;
 		}, "__tostring");
@@ -187,7 +207,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue select(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			if (args[0].Type == DataType.String && args[0].String == "#")
+			if (args[0].Type == DataType.String && args[0].String.StartsWith("#", StringComparison.Ordinal))
 			{
 				if (args[args.Count - 1].Type == DataType.Tuple)
 				{
@@ -209,7 +229,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				LuaValue[] results = executionContext.ReserveResults(args.Count - num, out first);
 
 				for (int i = num; i < args.Count; i++)
-					results[first + i - num] = args.GetLuaValue(i);
+					results[first + i - num].Set(args.GetLuaValue(i));
 
 				return ScriptExecutionContext.ResultInContext;
 			}
@@ -268,6 +288,12 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (e.Type != DataType.String)
 					return DynValue.Nil;
 
+				if (executionContext.Lua55)
+				{
+					Execution.VM.LuaValue number;
+					return Execution.VM.LuaInteger.TryParseNumber(e.String, out number) ? executionContext.Result(number) : DynValue.Nil;
+				}
+
 				double d;
 				if (TryParseLuaNumber(e.String, out d))
 				{
@@ -278,18 +304,19 @@ namespace MoonSharp.Interpreter.CoreLib
 			else
 			{
 				DynValue ee;
+				long bb = executionContext.Lua55 ? Lua55.Library55.Integer(args, 1, "tonumber") : (int)b.Number;
 
 				if (args[0].Type != DataType.Number)
 					ee = args.AsType(0, "tonumber", DataType.String, false);
+				else if (executionContext.Lua55)
+					throw ScriptRuntimeException.BadArgument(0, "tonumber", DataType.String, DataType.Number, false);
 				else
 					ee = DynValue.NewString(NumberFormatting.ToShortestString(args[0].Number));
-
-				int bb = Interop.Converters.NumericConversions.TruncateToInt32(b.Number);
 
 				if (bb < 2 || bb > 36)
 					throw new ScriptRuntimeException("bad argument #2 to 'tonumber' (base out of range)");
 
-				return StringToNumberInBase(executionContext, ee.String, bb);
+				return StringToNumberInBase(executionContext, ee.String, (int)bb);
 			}
 		}
 
@@ -475,6 +502,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				return DynValue.Nil;
 
 			double value = 0.0;
+			long integer = 0;
 
 			for (; i < s.Length; i++)
 			{
@@ -494,7 +522,12 @@ namespace MoonSharp.Interpreter.CoreLib
 					return DynValue.Nil;
 
 				value = value * numBase + digit;
+				integer = unchecked(integer * numBase + digit);
 			}
+
+			// Lua 5.3 and later give an integer, which wraps around.
+			if (executionContext.Lua55)
+				return executionContext.Result(Execution.VM.LuaValue.FromInteger(neg ? unchecked(-integer) : integer));
 
 			return executionContext.Result(neg ? -value : value);
 		}

@@ -27,6 +27,7 @@ namespace MoonSharp.Hardwire
 		ICodeGenerationLogger m_Logger;
 
 		Stack<string> m_NestStack = new Stack<string>();
+		HashSet<string> m_CopiedStructs = new HashSet<string>();
 
 		public HardwireCodeGenerationLanguage TargetLanguage { get; private set; }
 
@@ -220,6 +221,15 @@ namespace MoonSharp.Hardwire
 			string str = string.Format(format, args);
 			m_Namespace.Comments.Add(new CodeCommentStatement("WARNING : " + str));
 			m_Logger.LogWarning(str);
+		}
+
+		/// <summary>
+		/// Warns that methods of a struct work on a copy, once for each struct.
+		/// </summary>
+		internal void WarnOfCopy(string type, string method)
+		{
+			if (m_CopiedStructs.Add(type))
+				Warning("Methods of '{0}' work on a copy, as it's a value type: what they change in it is lost (the first is '{1}').", type, method);
 		}
 
 		/// <summary>

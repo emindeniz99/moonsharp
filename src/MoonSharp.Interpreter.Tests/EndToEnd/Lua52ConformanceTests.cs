@@ -7,6 +7,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// expected value is what lua5.2 (5.2.4) prints for the same script, unless a comment says otherwise.
 	/// </summary>
 	[TestFixture]
+	[Lua52]
 	public class Lua52ConformanceTests
 	{
 		static DynValue Run(string code)
@@ -179,9 +180,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void StringSub_RequiresTheStartIndex()
 		{
-			Assert.AreEqual("bad argument #2 to 'sub' (number expected, got nil)|" +
-				"bad argument #2 to 'sub' (number expected, got nil)|" +
-				"bad argument #2 to 'sub' (number expected, got no value)",
+			Assert.AreEqual("bad argument #2 to 'string.sub' (number expected, got nil)|" +
+				"bad argument #2 to 'string.sub' (number expected, got nil)|" +
+				"bad argument #2 to 'string.sub' (number expected, got no value)",
 				RunString(@"
 					local s = 'abc'
 					return select(2, pcall(string.sub, s, nil)) .. '|' .. select(2, pcall(string.sub, s, nil, 2)) .. '|' ..
@@ -634,8 +635,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void TableMaxn_FollowsLua52()
 		{
 			Assert.AreEqual("0 3 1.5 0 100 0 0 true 2 9007199254740992|" +
-				"bad argument #1 to 'maxn' (table expected, got no value)|" +
-				"bad argument #1 to 'maxn' (table expected, got number)",
+				"bad argument #1 to 'table.maxn' (table expected, got no value)|" +
+				"bad argument #1 to 'table.maxn' (table expected, got number)",
 				RunString(@"
 					local m = table.maxn
 					local t = { 1, 2, 3 } t[3] = nil
@@ -659,8 +660,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(2, r.Tuple[2].Number);
 			Assert.AreEqual(double.NegativeInfinity, r.Tuple[3].Number);
 			Assert.IsTrue(double.IsNaN(r.Tuple[4].Number));
-			Assert.AreEqual("bad argument #1 to 'log10' (number expected, got no value)", r.Tuple[5].String);
-			Assert.AreEqual("bad argument #1 to 'log10' (number expected, got string)", r.Tuple[6].String);
+			Assert.AreEqual("bad argument #1 to 'math.log10' (number expected, got no value)", r.Tuple[5].String);
+			Assert.AreEqual("bad argument #1 to 'math.log10' (number expected, got string)", r.Tuple[6].String);
 		}
 
 		// lmathlib.c multiplies and divides by the constant PI / 180. Another order of the same operations

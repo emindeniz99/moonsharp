@@ -17,6 +17,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	{
 		class NotRegistered { }
 
+		[MoonSharpUserData]
+		class MarkedOnly { }
+
 		internal class Host
 		{
 			string Secret() { return "s"; }
@@ -24,7 +27,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public int OneNumber(int n) { return n * 2; }
 			public int Pick(int n) { return n; }
 			public int Pick(string s) { return s.Length; }
-			public Task Wait() { return Task.Delay(1); }
+			internal readonly TaskCompletionSource<bool> Work = new TaskCompletionSource<bool>();
+			public Task Wait() { return Work.Task; }
+			public Task Pending { get { return Task.Delay(1); } }
 		}
 
 		static Script NewScript()
@@ -48,6 +53,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual(expected, MessageOf(() => s.Globals["x"] = new NotRegistered()));
 			Assert.AreEqual(expected, MessageOf(() => s.Globals["X"] = typeof(NotRegistered)));
+		}
+
+		// The type of a game that forgot the call: MoonSharp.Generated is what the source generator writes.
+		[Test]
+		public void FirstError_AMarkedTypeNamesTheCallThatRegistersAll()
+		{
+			string expected = "cannot convert clr type " + typeof(MarkedOnly) + ": it has [MoonSharpUserData] but is not registered, "
+				+ "call MoonSharp.Generated.GeneratedUserData.RegisterAll() once at the start, or UserData.RegisterType for it";
+			Script s = new Script();
+
+			Assert.AreEqual(expected, MessageOf(() => s.Globals["x"] = new MarkedOnly()));
+			Assert.AreEqual(expected, MessageOf(() => s.Globals["X"] = typeof(MarkedOnly)));
+		}
+
+		// Half of an odd number, for an int of C#: it works for every even one.
+		[Test]
+		public void FirstError_AFractionForAnIntNamesTheNumberAndTheWayOut()
+		{
+			UserData.RegisterType<Host>();
+			Script s = new Script(LuaVersion.Lua55);
+			s.Globals["host"] = new Host();
+
+			s.DoString("host:OneNumber(4 / 2)");
+			StringAssert.EndsWith("(number 2.5 has no integer representation: use // or math.floor)", MessageOf(() => s.DoString("host:OneNumber(5 / 2)")));
+			s.DoString("host:OneNumber(5 // 2)");
 		}
 
 		[Test]
@@ -79,8 +109,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void FirstError_AsyncFunction()
 		{
-			StringAssert.StartsWith("cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function",
+			// in a plain call; with DoStringAsync the script waits (AwaitTests)
+			Assert.AreEqual("attempt to wait for a task in a call that cannot wait (use CallAsync or a coroutine)",
 				MessageOf(() => NewScript().DoString("host:Wait()")));
+
+			Script s = NewScript();
+			Task<DynValue> run = s.DoStringAsync("host:Wait() return 1");
+			Assert.IsFalse(run.IsCompleted);
+			((Host)s.Globals["host"]).Work.SetResult(true);
+			Assert.IsTrue(run.Wait(10000));
+
+			// a task that no method returned
+			StringAssert.StartsWith("cannot convert clr type System.Threading.Tasks.Task: a script waits for a task that a method returns",
+				MessageOf(() => NewScript().DoString("return host.Pending")));
 		}
 
 		[Test]
@@ -159,6 +200,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.Contains("Processor", error.StackTrace); // the calls of C# follow
 		}
 
+		[Lua52]
 		[Test]
 		public void FirstError_TextOfTheExceptionHasThePosition()
 		{

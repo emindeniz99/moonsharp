@@ -11,6 +11,7 @@ CORE_SRC_DIR="$REPO_ROOT/src/MoonSharp.Interpreter"
 CORE_OUT_DIR="$DEV_ROOT/org.moonsharp.moonsharp"
 
 IMPORTER_SRC_DIR="$REPO_ROOT/src/MoonSharp.UnityImporter"
+LUACATS_SRC_DIR="$REPO_ROOT/src/Tools/MoonSharp.LuaCats"
 SAMPLES_SRC_DIR="$REPO_ROOT/src/Unity/Samples"
 
 DEBUG_SRC_DIR="$REPO_ROOT/src/MoonSharp.VsCodeDebugger"
@@ -22,6 +23,7 @@ stage_core_package() {
 
   upm_link_top_level_entries "$CORE_SRC_DIR" "$CORE_OUT_DIR/Runtime"
   upm_link_top_level_entries "$IMPORTER_SRC_DIR" "$CORE_OUT_DIR/Editor"
+  upm_link_top_level_entries "$LUACATS_SRC_DIR" "$CORE_OUT_DIR/Editor/LuaCats"
   ln -s "$SAMPLES_SRC_DIR" "$CORE_OUT_DIR/Samples~"
 
   # The trimming descriptor embedded in the .NET assembly doubles as Unity's link.xml.
@@ -70,6 +72,7 @@ README
   generate_unity_metas_shallow "$CORE_OUT_DIR/Runtime" "org.moonsharp.moonsharp"
   # The .meta of every imported .lua file names the importer by its GUID, so it is the released one.
   generate_unity_metas_shallow "$CORE_OUT_DIR/Editor" "org.moonsharp.moonsharp" "Editor/"
+  generate_unity_metas_shallow "$CORE_OUT_DIR/Editor/LuaCats" "org.moonsharp.moonsharp" "Editor/LuaCats/"
   generate_unity_metas_shallow "$CORE_OUT_DIR" "org.moonsharp.moonsharp"
   upm_add_source_generator "$CORE_OUT_DIR/Runtime" "org.moonsharp.moonsharp"
 

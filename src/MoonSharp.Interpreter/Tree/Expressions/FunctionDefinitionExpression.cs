@@ -17,7 +17,13 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		// The index of each name in m_Closure, once there are more than 32: looking through the list took seconds for
 		// a function with 50,000 upvalues.
 		Dictionary<string, int> m_ClosureIndex;
+		// _ENV as an upvalue of functions in this one, whose place here is known at its end (AddEnv).
+		List<SymbolRef> m_InnerEnvs;
 		bool m_HasVarArgs = false;
+
+		// The named vararg parameter of Lua 5.5 ('...t'): its name and the local that holds the table.
+		string m_VarArgTableName;
+		SymbolRef m_VarArgTable;
 
 		bool m_UsesGlobalEnv;
 		SymbolRef m_Env;
@@ -57,6 +63,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			m_Begin = openRound.GetSourceRefUpTo(lcontext.Lexer.Current);
 
+			// A function with _ENV as a local (Script.LoadFunction) has none around it.
+			IClosureBuilder outer = null;
+			SymbolRef env = m_UsesGlobalEnv ? null : lcontext.Scope.FindLocalEnv(out outer);
+
 			// create scope
 			lcontext.Scope.PushFunction(this, m_HasVarArgs);
 
@@ -64,12 +74,15 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			{
 				m_Env = lcontext.Scope.DefineLocal(WellKnownSymbols.ENV);
 			}
-			else
-			{
-				lcontext.Scope.ForceEnvUpValue();
-			}
 
 			m_ParamNames = DefineArguments(paramnames, lcontext);
+
+			if (m_VarArgTableName != null)
+			{
+				m_VarArgTable = lcontext.Scope.DefineLocal(m_VarArgTableName);
+				lcontext.Scope.MarkConst(m_VarArgTable);
+				lcontext.Scope.CurrentVarArgTable = m_VarArgTable;
+			}
 
 			// A goto cannot leave the function, so its loops count from zero.
 			int loopStackValues = lcontext.LoopStackValues;
@@ -85,6 +98,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			lcontext.CallCount = callCount;
 
 			m_StackFrame = lcontext.Scope.PopFunction();
+
+			if (!m_UsesGlobalEnv)
+				AddEnv(env, outer);
 
 			lcontext.Source.Refs.Add(m_Begin);
 
@@ -143,6 +159,13 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				{
 					m_HasVarArgs = true;
 					paramnames.Add(WellKnownSymbols.VARARGS);
+
+					// Lua 5.5: '...name' also gives the extra arguments as a table.
+					if (lcontext.Script.Lua55 && lcontext.Lexer.PeekNext().Type == TokenType.Name)
+					{
+						lcontext.Lexer.Next();
+						m_VarArgTableName = lcontext.Lexer.Current.Text;
+					}
 				}
 				else
 					UnexpectedTokenType(t);
@@ -156,6 +179,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 				if (t.Type == TokenType.Comma)
 				{
+					// The fork's Lua 5.2 lets parameters follow '...'; Lua 5.5 mode does not.
+					if (m_HasVarArgs && lcontext.Script.Lua55)
+						throw new SyntaxErrorException(t, "')' expected near ','");
+
 					lcontext.Lexer.Next();
 				}
 				else
@@ -190,7 +217,42 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			return ret;
 		}
 
+		/// <summary>
+		/// Gives a function that uses no global _ENV too, as its last upvalue: dynamic.eval, load and require find the
+		/// environment of their caller there. One that uses a global has it where Lua has it, at the first use. The place
+		/// in the function around it (<paramref name="outer"/>), unless _ENV is a local there, is known at the end of that one.
+		/// </summary>
+		void AddEnv(SymbolRef env, IClosureBuilder outer)
+		{
+			SymbolRef symbol = env ?? SymbolRef.Upvalue(WellKnownSymbols.ENV, -1);
+			int index = CreateUpvalue(symbol).i_Index;
+
+			if (env == null && ReferenceEquals(m_Closure[index], symbol))
+			{
+				FunctionDefinitionExpression function = (FunctionDefinitionExpression)outer;
+
+				if (function.m_InnerEnvs == null)
+					function.m_InnerEnvs = new List<SymbolRef>();
+
+				function.m_InnerEnvs.Add(symbol);
+			}
+
+			if (m_InnerEnvs != null)
+				foreach (SymbolRef inner in m_InnerEnvs)
+					inner.i_Index = index;
+		}
+
 		public SymbolRef CreateUpvalue(BuildTimeScope scope, SymbolRef symbol)
+		{
+			SymbolRef upvalue = CreateUpvalue(symbol);
+
+			if (scope.IsConst(symbol))
+				scope.MarkConst(upvalue);
+
+			return upvalue;
+		}
+
+		SymbolRef CreateUpvalue(SymbolRef symbol)
 		{
 			int index;
 
@@ -254,10 +316,21 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (m_ParamNames.Length > 0)
 				bc.Emit_Args(m_ParamNames);
 
+			if (m_VarArgTable != null)
+			{
+				bc.Emit_Load(m_ParamNames[m_ParamNames.Length - 1]);
+				bc.Emit_VarArgTable(true);
+				bc.Emit_Store(m_VarArgTable, 0, 0);
+				bc.Emit_Pop();
+			}
+
 			m_Statement.Compile(bc);
 
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_End);
+
+			if (m_StackFrame.HasToBeClosed)
+				bc.Emit_Close(0);
 
 			bc.Emit_Ret(0);
 

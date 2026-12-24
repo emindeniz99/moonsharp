@@ -1,7 +1,51 @@
 # Migrating
 
 Changes in this fork that a script or a host can observe, newest last. Each
-entry says what changed, what it was before and who is affected.
+entry says what changed, what it was before and who is affected. The one change
+that every host meets comes first.
+
+## Lua 5.5 is the default
+
+`new Script()` runs Lua 5.5: numbers are 64-bit integers or floats, `10 / 2`
+prints `5.0`, `unpack`, `loadstring`, `math.pow` and `bit32` are gone, and the
+`|x| x + 1` lambda is a syntax error. Before, every script ran Lua 5.2.
+
+A host whose scripts were written for Lua 5.2 keeps them as they are with one
+line, before it creates its first script:
+
+`Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;`
+
+or per script with `new Script(LuaVersion.Lua52)`,
+and `moonsharp --lua 5.2` on the command line. Bytecode from `Script.Dump` loads
+only in the version that compiled it. [lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)
+has the table of what an old script and a C# host see and what to write
+instead. Affected: every host and every script, until the line above is there.
+
+The hosting contract follows: `new ScriptHost()`, a worker's `create` without
+`"lua"`, `moonsharp_context_create` without a version bit, Java's
+`ContextOptions.DEFAULT`, the browser's `createContext()` and `moonsharp-host`
+all make Lua 5.5 contexts. Each can ask for Lua 5.2
+([hosting.md](hosting.md#lua-55-and-lua-52-contexts)). Each transport has one option, and it
+asks for Lua 5.2: `MOONSHARP_CONTEXT_LUA52` in C, `withLua52(true)` in Java,
+`lua: "5.2"` in the worker and the browser. The options that asked for Lua 5.5
+while that was the choice were never in a release and are gone. What a
+host notices first: an integer beyond 2^53 in the JSON of a call is no longer
+an `input` error but arrives exactly, and numbers that a script computed with
+`/` leave as JSON floats (`5.0`).
+
+What C# reads about the version follows it:
+
+- `Script.LUA_VERSION` is `"5.5"`, the default, where it was `"5.2"`. A script's own version is
+  `script.Options.LanguageVersion`, and `_MOONSHARP.luacompat` for the script itself, which was `"5.2"` always.
+- `_VERSION` is `Lua 5.5` in a Lua 5.5 script, where libraries look for it; in a Lua 5.2 script it stays
+  `MoonSharp` and the version.
+- `DynValue.CastToString()` and `ToPrintString()`, which know no script, write a float as the default version
+  does: `5.0` where they wrote `5`. With `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52` they write
+  what they wrote. `CastToString(script)` and `ToPrintString(script)` follow that script.
+- `script.Options.LanguageVersion = ...` on a script that exists throws `InvalidOperationException`, and the
+  text names the two ways above.
+- The number in "script interrupted by the host after N instructions" of a call that is interrupted after an
+  earlier interrupted call counts that call alone; it started with what the first had left over.
 
 ## One descriptor per CLR type resolved through interfaces
 
@@ -250,7 +294,7 @@ return whole characters, or the code units from `string.unicode`.
 ## Host contexts can be created with the int64 modules
 
 Every transport can now create a context with `CoreModules.Int64`:
-`ScriptHost.Create(true)`, the worker's `create` request, `create(context,
+`new ScriptHost(new ScriptHostOptions { Int64 = true })`, the worker's `create` request, `create(context,
 int64)` on the Java `MoonSharpHost`, and `createContext({ int64: true })`
 in TypeScript. Two signatures changed for it:
 
@@ -424,6 +468,31 @@ A `CallbackFunction` whose function returned `null` instead of a
 receive `nil`. Affected: hosts that relied on the exception to detect
 such callbacks
 ([upstream #307](https://github.com/moonsharp-devs/moonsharp/issues/307)).
+
+## Hosts choose the version of a context, and a dump names its version
+
+A context runs Lua 5.5 unless the host asks for Lua 5.2 (the first entry of
+this file; [hosting.md](hosting.md), "Lua 5.5 and Lua 5.2 contexts"). What
+can be noticed besides the default:
+
+- Java: the record `ContextOptions` has a seventh component, `lua52`. The
+  constructors with five and six arguments stay; code that deconstructs the
+  record in a pattern needs the seventh component.
+- C: `moonsharp_context_create` takes `MOONSHARP_CONTEXT_LUA52` (8) in its
+  options.
+- Browser: the export `CreateContext` takes a seventh argument. The package's
+  own `moonsharp.js` passes it; only code that called the export directly is
+  affected.
+- A chunk dumped by a Lua 5.5 script has its own format numbers (0x161 without
+  and 0x162 with source locations; 0x163 and 0x164 when the chunk also uses
+  the opcodes of Luau's syntax). A Lua 5.2 script writes what it wrote
+  before and loads what it loaded before. Loading a chunk of the other
+  version fails with `SyntaxErrorException`, "bad binary format (the chunk
+  was compiled for Lua 5.5 and this script runs Lua 5.2)". Older builds of
+  the interpreter refuse a Lua 5.5 chunk with "bad binary format (Invalid
+  version)".
+- The command line tools take the version: `moonsharp --lua 5.5 ...` and
+  `moonsharp-host run|validate|compile --lua 5.5 ...`.
 
 ## `debug.getmetatable` returns nil for values without a metatable
 
@@ -2035,7 +2104,7 @@ Where an answer differs from Lua 5.2:
   in front of a file name. `short_src` is the same name without a leading `=` or
   `@`, not cut to 60 characters.
 - Option `L` is accepted and adds no `activelines`.
-- `nups` counts `_ENV` for every function, as `debug.getupvalue` does.
+- `nups` counts `_ENV` for every function, as `debug.getupvalue` does (its last upvalue, when the function uses no global).
 - A tail call keeps the caller's frame, so the caller is still a level and
   `istailcall` is false. It is true once the VM replaced the frame (deep tail
   recursion) and for a file that `dofile` runs.
@@ -2746,7 +2815,8 @@ the code of a dump, so such a script could end the process.
 **After:** the same by default. `script.Options.BinaryChunks` limits the dumps that `load`, `loadstring`, `loadsafe`,
 `loadfile`, `loadfilesafe`, `dofile` and `require` take: `Allowed`, `FromScriptLoader` (only the files that the script
 loader returns) or `Refused`. A refused dump gives the error of `load`'s mode argument, "attempt to load a binary
-chunk (mode is 't')". What the host loads itself with `LoadStream` and `LoadFile` is not limited.
+chunk (mode is 't')". What the host loads itself with `LoadStream` and `LoadFile` is limited by `Refused` only (see
+"`BinaryChunks.Refused` holds for the host too").
 
 `ScriptHost` uses `Refused`, and `FromScriptLoader` when the context was created with `allowBytecode` (see "A
 `ScriptHost` takes a dump only with `allowBytecode`").
@@ -2783,8 +2853,8 @@ text started with `MoonSharp_dump_b64::`, whatever `Options.BinaryChunks` said. 
 
 **After:** with `BinaryChunks.Allowed`, the default, the same. With `FromScriptLoader` or `Refused` such a text is
 refused with the error of `load`, a `SyntaxErrorException` "attempt to load a binary chunk (mode is 't')". Source is
-compiled as before. `LoadStream`, `DoStream`, `LoadFile` and `DoFile` take every dump, as bytes or as text: they are
-the way for a dump the host made itself.
+compiled as before. Unless the value is `Refused`, `LoadStream`, `DoStream`, `LoadFile` and `DoFile` take every dump, as
+bytes or as text: they are the way for a dump the host made itself.
 
 ```csharp
 script.Options.BinaryChunks = BinaryChunks.FromScriptLoader;
@@ -2867,7 +2937,7 @@ Java client) took a dump as text, `MoonSharp_dump_b64::...`, wherever they took 
 text from somebody else ran that person's bytecode, which nothing checks.
 
 **After:** they refuse it with the syntax error "attempt to load a binary chunk (mode is 't')", unless the context
-was created with the new option: `ScriptHost.Create(int64, luau, allowBytecode: true)` or `host.AllowBytecode = true`,
+was created with the new option: `new ScriptHost(new ScriptHostOptions { AllowBytecode = true })`,
 `"allowBytecode": true` in the worker's `create`, `ContextOptions.withAllowBytecode(true)` in Java (the record has a
 third component; the constructor with five arguments still exists), `createContext({ allowBytecode: true })` in the
 browser, option bit 4 of `moonsharp_context_create`. The browser's `CreateContext` export has a third parameter.
@@ -3557,6 +3627,10 @@ its next `Resume` threw `IndexOutOfRangeException`; `coroutine.resume(co, value)
 **Affected:** hosts that set `AutoYieldCounter` on coroutines that scripts resume. The counter does not limit those
 runs; `ScriptOptions.InterruptHandler` does, for every coroutine.
 
+**With an `AutoYieldCounter` below 10,000 the `InterruptHandler` is not called for that coroutine**, in Lua 5.2 and
+in Lua 5.5 scripts: the handler is asked every 10,000 instructions of one run, and the forced yield ends each run
+before that. A host that slices a coroutine this finely checks its own deadline between two calls of `Resume`.
+
 ## One thread at a time in a `Script`, in all of its coroutines
 
 With `ScriptOptions.CheckThreadAccess` (the default), a thread that enters a `Script` while another thread is inside
@@ -3738,7 +3812,7 @@ keys and values, as in Luau: a script that relies on the first needs `for _, v i
 
 **In the hosts** the option is `luau`, off by default; the version of the contract stays 1. Signatures that changed:
 
-- .NET: `ScriptHost.Create(int64, luau)`, the second optional.
+- .NET: `new ScriptHost(new ScriptHostOptions { Int64 = true, Luau = true })`.
 - C: `moonsharp_context_create` takes `MOONSHARP_CONTEXT_LUAU` (2) in its options.
 - Java: the record `ContextOptions` has the component `luau` after `int64`. `MoonSharpHost` has
   `validate(context, chunk, source)`, which a class outside this repository that implements the interface must add;
@@ -3870,6 +3944,7 @@ code does.
 | Mistake | Before | Now |
 |---|---|---|
 | An object of a type that is not registered | cannot convert clr type Player | cannot convert clr type Player: it is not registered, call UserData.RegisterType for it first |
+| The same, when the type has `[MoonSharpUserData]` | the same | cannot convert clr type Player: it has [MoonSharpUserData] but is not registered, call MoonSharp.Generated.GeneratedUserData.RegisterAll() once at the start, or UserData.RegisterType for it |
 | `typeof(Player)` of such a type | cannot convert clr type System.RuntimeType | the same as for an object |
 | A C# function that returns a task | cannot convert clr type System.Runtime.CompilerServices.AsyncTaskMethodBuilder... | cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function, return the result instead of the task |
 | A missing argument | cannot convert a void to a clr type System.Int32 | cannot convert a void to a clr type System.Int32 (is an argument missing?) |
@@ -4204,6 +4279,83 @@ handler gets is unchanged.
 **Before,** these did the hashing without reporting it: 200 of them with a key of a megabyte took 0.2 s between two calls of the handler.
 
 **Affected:** interrupt handlers of scripts with very long keys are called more often. Nothing else.
+## A script can run Lua 5.5
+
+`new Script(CoreModules, LuaVersion.Lua55)`, or `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua55` for the
+scripts made after it, gives a script the language of Lua 5.5: numbers are 64-bit integers or floats, with the
+operators `//`, `&`, `|`, `~`, `<<` and `>>`. The work is in progress on its branch; the research note
+[2026-12-24-lua-5.5.md](research/2026-12-24-lua-5.5.md) lists what is there. A script keeps the version it was made
+with: setting another one on its `Options` throws `InvalidOperationException`.
+
+Before: every script ran Lua 5.2. Now: the same, unless the host asks. For a Lua 5.2 script and its host nothing
+changes, with these exceptions:
+
+- `DynValue` has `IsInteger`, `Integer` and `NewInteger(long)`. `IsInteger` is false for every value that a Lua
+  5.2 script makes. An integer has `Type == DataType.Number`, and `Number` gives it as a double. `Integer` of a
+  float gives its value when that is an integer (`3.0`) and throws `InvalidOperationException` otherwise.
+- `DynValue.ToPrintString(Script)` and `CastToString(Script)` give the text that a script of that version
+  shows: `1.0` for a float in a Lua 5.5 script. Without the argument they give the text of Lua 5.2 (`1`), as
+  before, because a value does not know which script made it.
+- The VM's value and `DynValue` place their fields explicitly, so that an integer shares the eight bytes of the
+  double. On a 32-bit runtime a value in a table or on the stack takes 24 bytes, where it took 16. A build from
+  source with the scripting define `MOONSHARP_COMPACT_VALUES` keeps the 16 bytes: it has no explicit layout and
+  keeps an integer in the bits of the double. Meant for Unity players that include ARMv7; the same build runs on
+  64-bit targets, where a value takes 24 bytes either way. Not for 32-bit x86, whose x87 registers can change
+  such bits. The NuGet package is built without it.
+- `ScriptOptions.WarningHandler` receives the warnings of `warn` in a Lua 5.5 script; when it is null they go to
+  `DebugPrint`, each as "Lua warning: " and the message. Warnings are off until the script calls `warn("@on")`.
+
+Affected: hosts on 32-bit targets (memory) and hosts that turn the new mode on. In the new mode:
+
+- the fork's `|x| expr` lambda is not available, and a float prints as Lua 5.5 prints it (`1.0`, not `1`);
+- `file:read`, `io.read` and `io.lines` take a format without its `*` (`"n"`, `"l"`, `"L"`, `"a"`), which is an
+  error in a Lua 5.2 script;
+- with Luau's syntax on (`ScriptOptions.LuauFeatures`), `//`, `//=`, `%` and `%=` are those of Lua 5.5 (two
+  integers give an integer, and a division of integers by zero is an error), and an interpolated string writes a
+  float as Lua 5.5 does. `if` expressions, `continue`, type annotations and the generalized `for` are the same
+  in both versions, but for one rule: `>>` is an operator of Lua 5.5, so the two `>` that close nested type
+  arguments need a space between them (`Array<Array<number> >`). `<const>` and `<close>` after the type of a
+  local are its attribute (`local f: File <close> = open()`), so no type can have `const` or `close` as its first
+  argument. A binary numeral (`0b101`) is an integer, a loop over a table gives its positions as integers, and a
+  fourth value from `__iter` is closed when the loop ends;
+- `local x <const>` and `local x <close>` are there, with `local <const> a, b` of Lua 5.5 and `coroutine.close`.
+  The control variable of a `for` loop is read-only: `for i = 1, 3 do i = 5 end` is a syntax error. A generic
+  `for` closes its fourth value when the loop ends, so `for l in io.lines(name) do break end` closes the file. A
+  file has `__close`. `__close` runs at the end of the block, at `break`, `goto` and `return`, and when an error
+  unwinds the block; it cannot yield, and a coroutine cannot close itself. An exception that is no script error
+  (an interrupt, an exception of the host that is not a `ScriptRuntimeException`) is the host stopping the
+  script, and no Lua code runs after it: a `__close` that is a Lua function is not called, and its variable counts
+  as closed. A `__close` that is a C# function (a file, a lock of the host) is called once, the last declared
+  first, with the exception's message; what it throws is dropped, and a call into the script from it fails with
+  `ScriptInterruptedException`. The host gets its exception unchanged. For a script error the handlers run as in
+  Lua, and their work counts against the limits. `error()` and `error(nil)` raise the text `<no error object>`, as Lua 5.5 does;
+- `global` declarations are there: `global x, y`, `global <const> *`, `global x = 1` (an error when `x` is
+  already defined) and `global function f`. Where a declaration is in scope, a name that is neither local nor
+  declared is a syntax error ("variable 'x' not declared"). `global` stays an ordinary name where no declaration
+  starts with it. `function f(...t)` gives the extra arguments as a table with their count in `t.n`;
+- a numeric `for` whose limit, start or step is not a number (`0/0`) does not run; a `goto` cannot jump into the
+  scope of a `global` declaration;
+- a label cannot repeat a label of a block around it; `a <= b` no longer falls back to `not (b < a)` when there
+  is no `__le`; `==` calls the `__eq` of either operand, where Lua 5.2 wants both to share it; no parameter can
+  follow `...`, which the fork's Lua 5.2 allows;
+- the library is that of Lua 5.5: `bit32`, `unpack`, `loadstring`, `table.maxn`, `math.pow`, `math.atan2`,
+  `math.cosh`, `math.sinh`, `math.tanh` and `math.log10` are gone; `utf8`, `string.pack`, `string.unpack`,
+  `string.packsize`, `table.move`, `table.create`, `math.type`, `math.tointeger`, `math.ult`, `warn` and
+  `coroutine.isyieldable` are there; lengths, counts, positions, `os.time` and the fields of `os.date("*t")` are
+  integers; a position or a count has to be an integer or a float with the value of one
+  (`("x"):rep(1.5)` and `string.format("%d", 3.5)` are errors, whether the number came from the script or from
+  the host); `table.insert`, `table.remove`, `table.concat`, `table.unpack` and `ipairs`
+  use `__index` and `__newindex`; `os.difftime` needs both times; `collectgarbage` has the options of Lua 5.5;
+  `io.lines` returns the file as a fourth value;
+- `string.upper`, `string.lower` and the classes of patterns (`%a`, `%l`, `%u`, `%s`, `%p`, `%c`, `%w`, `%g`)
+  know the letters of ASCII only, as Lua does in the "C" locale; a Lua 5.2 script still gets those of Latin-1.
+  `string.format` refuses flags that a conversion does not take (`%#d`, `%+x`, `% s`, `%05c`). `table.sort`
+  uses `__index` and `__newindex` like the other table functions, and they all want an integer from `__len`
+  ("object length is not an integer");
+- `string.pack` writes one byte into each char, with the sizes of a 64-bit C compiler and little-endian as the
+  native order on every platform; `"!"` without a number aligns to 16. `utf8` works on text, because a string here is UTF-16: a code point is one char or a
+  surrogate pair, `utf8.char(233)` is `"é"`, and positions count chars. UTF-8 bytes that a script holds itself are not
+  decoded; the host hands over text ([lua-differences.md](lua-differences.md#lua-55-mode)).
 
 ## The delegate on an event holds the script's handlers
 
@@ -4264,6 +4416,82 @@ used once the project calls `MoonSharp.Generated.GeneratedUserData.RegisterAll()
 **Affected:** a project with such types compiles more code, and gets warning MSUD001 for a member that only reflection can call. With warnings
 as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageReference` leaves the generator out.
 
+## C# and the integers of Lua 5.5
+
+**Before,** the border between a Lua 5.5 script and C# knew doubles only: `Globals["hp"] = 100` printed `100.0`, a `long` lost digits both ways
+and `math.maxinteger` could not reach a `long` at all. **Now** both sides keep integers. For a Lua 5.2 script nothing changes.
+
+**You meet this first:** `(double)value.ToObject()` and `(double)script.Globals["hp"]` throw `InvalidCastException` when the value is an integer, because the object
+is a `long`. Write `value.Number` or `value.ToObject<double>()`. An `Equals(object)` or `CompareTo(object)` that scripts reach with `==` and `<`
+gets a `long` in the same way. The same holds for a value that C# makes with `DynValue.NewNumber(5)` and reads itself, whatever the
+version.
+
+In a Lua 5.5 script:
+
+| C# | The script gets |
+|---|---|
+| `sbyte` to `long`, a `ulong` up to `long.MaxValue`, an enum that is not registered | an integer |
+| `float`, `double`, `decimal`, a larger `ulong` | a float |
+
+| The script gives | C# gets |
+|---|---|
+| an integer, for an integral type or an enum | that number; a script error when the type does not hold it: `integer 300 is out of range for Byte` |
+| an integer, for `object`, or `value.ToObject()` | a `long` |
+| an integer, for `string` or `decimal` | all its digits |
+| a float with the value of an integer (`3.0`), for an integral type | that number |
+| a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' (number 2.5 has no integer representation: use // or math.floor)` |
+| any number, for `double` or `float` | the nearest one |
+
+- **Overloads.** An integer takes the smallest integral type that holds it, and `double`, `decimal`, `float` and `object`, in this order, only
+  where there is none. `F(int)` beside `F(double)` with 9007199254740993 takes `double` and rounds it, as C# does with a `long`; no
+  integer reaches an `object` or `decimal` overload that has a `double` beside it. A float takes `double`. When no numeric overload fits (`F(byte)` beside `F(string)` for 300), the
+  script gets the error about the number, not the overload for its text.
+- **`ulong`** above `long.MaxValue` has no exact number in Lua: it is rounded to a float, as before.
+- **`ExactInt64Interop`** is always false, and `CoreModules.Int64` registers nothing: the language has these integers itself. `json.parse(text,
+  false, "int64")` is the same as without the mode.
+- **JSON** has integers with all their digits. The float `1.0` is written as `1`, as the hosting layer writes it, and parsing that text gives an integer.
+- **`CallbackArguments.AsInt` and `AsLong`** are exact, and an error for a fraction; for a Lua 5.2 script they cut it off.
+- **`DynValue.NewNumber(5)`** makes an integer: C# takes the new overload for an `int`, a `long` and what is smaller, and `return
+  DynValue.NewNumber(count);` prints `5`. `NewNumber(5.0)` makes a float and prints `5.0`. A Lua 5.2 script turns the integer into the
+  number it always had where it gets it, so one callback serves both versions.
+- **A table without a script** (`new Table(null)`, a prime table, JSON parsed without a script) keeps integers. When a Lua 5.2 script gets such a table,
+  its integers become floats, with those of the tables in it. From then on it is a table of Lua 5.2: what C# puts
+  into it becomes a float at once, and so does what a Lua 5.5 script writes. C# and the Lua 5.5 script read floats back, so an
+  integer beyond 2^53 is rounded.
+- **`value.ToObject<int>()` and `value.ToObject<string>()`** on a value that C# holds know no script and follow
+  `Script.DefaultOptions.LanguageVersion`: 2.5 is an error for `int` and `1.0` is the text `1.0` when that is Lua 5.5; 2.5 is rounded to 2 and `1.0` is
+  `1` when it is Lua 5.2. **A host whose scripts run Lua 5.2 therefore sets the default options once, not only the argument of the constructor.**
+- **`Table.Serialize` and `SerializeValue`** write a float with the value of an integer as `1.0`, where they wrote `1`. Lua 5.2 reads the same number.
+
+**New for callbacks:** `context.Return(long)`, and `args.TryGetInteger(i, out n)`, which reads an integer without a `DynValue`.
+
+**Dynamic expressions** (`dynamic.eval`, `Script.CreateDynamicExpression`, the watches and conditions of the debuggers) compute
+as a script of that version does. In a Lua 5.5 script `//` and the bitwise operators failed there, `math.maxinteger + 1` was a
+float and `7 % 0` gave `nan`. `DynValue.ToPrintString(script)` writes each value of a tuple that way too, and
+`ToDebugPrintString(script)` is new.
+
+**A `__close` handler** is called from the line that ends the scope: `error("late", 2)` in it names that line, as in Lua.
+
+**Affected:** hosts that turn Lua 5.5 on. Bindings that an older source generator wrote still pass doubles: compile them again. Hosts of Lua 5.2 scripts: `JsonTableConverter.ObjectToJson` writes a
+`long` above 2^53 with all its digits, where it rounded, and a table with two keys that a custom converter makes the same is a
+`ScriptRuntimeException` for `Dictionary<object, object>` too, where it was an `ArgumentException`.
+
+
+## IL2CPP before Unity 6: errors in place of wrong values and exceptions of the runtime
+
+All three are about types without generated bindings, in a player.
+
+**A Lua function as a delegate over value types** (`Action<int>`), Unity 2021.3. **Before:** the script could pass the function, and the
+player threw an `ExecutionEngineException` when the game called the delegate. **After:** passing it is a script error that names the fix,
+as on NativeAOT: list the delegate type in `[assembly: MoonSharpUserDataTypes]`, or register a factory with `UserData.RegisterDelegateType`.
+
+**A nullable enum parameter with a default** (`Fruit? f = Fruit.Plum`), Unity 2021.3 and 2022.3. **Before:** a call that left it out passed
+a random number: libil2cpp reads memory it did not write. **After:** the call is a script error that names the parameter.
+
+**A generic extension method whose constraints the type does not meet** (`where T : struct` on a `List<string>`), every version. **Before:**
+the script saw the method, and the call ended with an `ExecutionEngineException`, `MethodAccessException` or `MissingMethodException`, which
+`pcall` does not catch. **After:** the method does not exist for that type, as on every other platform.
+
 ## A generic `for` keeps three values on the stack; dump format 0x15E
 
 **Before:** `for k, v in pairs(t) do` made 248 bytes of garbage each time it started, on 64-bit .NET (288 with `ipairs`, 280 with
@@ -4319,13 +4547,29 @@ and asks the memory limit, every 16,384 characters. `table.unpack` reports its w
 **Affected:** instruction limits of scripts that load wrong texts in a loop, which are reached earlier, and interrupt handlers, which
 are called more often. The JSON text is the same.
 
-## IL2CPP before Unity 6: errors in place of wrong values and exceptions of the runtime
+## The hosts run on .NET 10
 
-All three are about types without generated bindings, in a player.
+**Before:** the worker and the command line `moonsharp-host`, the CLI `moonsharp` and the CoreCLR component for Java
+(`MoonSharp.Hosting.Native.dll`) needed the .NET 8 runtime, and their builds were in `bin/Release/net8.0`.
 
-**A Lua function as a delegate over value types** (`Action<int>`), Unity 2021.3. **Before:** the script could pass the function, and the
-player threw an `ExecutionEngineException` when the game called the delegate. **After:** passing it is a script error that names the fix,
-as on NativeAOT: list the delegate type in `[assembly: MoonSharpUserDataTypes]`, or register a factory with `UserData.RegisterDelegateType`.
+**After:** they need the .NET 10 runtime, and the builds are in `bin/Release/net10.0`. .NET 8 gets no security fixes since
+2026-11-10. With only .NET 8 installed they do not start: "You must install or update .NET to run this application."
+
+**Affected:** who runs one of these programs or loads the CoreCLR component. Install the .NET 10 runtime (`dotnet-runtime-10.0`;
+the SDK is not needed) and change paths that contain `net8.0`. A machine with both runtimes is fine. Not affected: the NativeAOT
+library, which needs no .NET on the machine, and the interpreter itself, which stays `netstandard2.0` and `net45` and is still
+tested on .NET 8.
+
+## Numbers with an exponent have a small e
+
+`tostring(1e21)` and `1e21 .. ""` gave `1E+21`, .NET's way. Lua writes `1e+21`, as `string.format` and `json.serialize` did here already.
+Now every text of a number has the small e: `tostring`, `..`, `print`, `table.concat`, a number for a `string` parameter of C#,
+`DynValue.ToString`, `ToPrintString` and `CastToString`, the JSON of the hosting contract. The digits are as before.
+
+**Affected:** numbers of 1e17 and more, or below 0.0001, that a script or a host turns into text and compares with stored text.
+`tonumber` and `double.Parse` read both.
+
+
 
 **A nullable enum parameter with a default** (`Fruit? f = Fruit.Plum`), Unity 2021.3 and 2022.3. **Before:** a call that left it out passed
 a random number: libil2cpp reads memory it did not write. **After:** the call is a script error that names the parameter.
@@ -4333,3 +4577,271 @@ a random number: libil2cpp reads memory it did not write. **After:** the call is
 **A generic extension method whose constraints the type does not meet** (`where T : struct` on a `List<string>`), every version. **Before:**
 the script saw the method, and the call ended with an `ExecutionEngineException`, `MethodAccessException` or `MissingMethodException`, which
 `pcall` does not catch. **After:** the method does not exist for that type, as on every other platform.
+## `assert`, `select` and `io.type` check their arguments as Lua 5.2 does
+
+**Before:** `assert(false, {})` raised the text of the table ("table: 0000A1"), `select('#x')` failed, and `io.type()` returned nil.
+
+**After:** the message of `assert` has to be a string or a number: "bad argument #2 to 'assert' (string expected, got table)". `select` counts
+its arguments when the first one starts with `#`. `io.type()` without an argument is an error. In Lua 5.5 mode `assert` raises any value as
+it is, so `pcall(assert, false, t)` gives `t`.
+
+**Affected:** scripts that pass a table or a boolean as the message of `assert`: the assertion still fails, with another text.
+
+## A script waits for a C# method that returns a task
+
+[await.md](await.md) has the whole of it. What a host or a script that exists can notice:
+
+**`DoStringAsync`, `DoStreamAsync`, `DoFileAsync`, `CallAsync` and `ResumeAsync`.** **Before:** they ran the whole call on a thread
+of the pool, and the Unity package did not have them. **After:** they start the script on the thread that calls them, run it to
+its first wait before they return, and are in every build. A script that never waits is finished when they return. Each has an
+overload with a `CancellationToken`. A host that wants the pool writes `Task.Run(() => script.DoString(code))`.
+`LoadStringAsync` and the other loading methods are unchanged.
+
+**A registered method, a delegate or a generated binding whose return type can be awaited** (`Task`, `Task<T>`, `ValueTask`,
+anything with `GetAwaiter`). **Before:** the script got the task as a userdata when its type was registered, and the error
+"cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function, return the result instead
+of the task" otherwise. **After:** the script waits and gets the result; a task that is done gives it at once. In a plain
+`script.Call` or `DoString` a task that is not done is the error "attempt to wait for a task in a call that cannot wait
+(use CallAsync or a coroutine)". A task as a value, in a property or a table, still gives the first error, which now ends with
+"a script waits for a task that a method returns, not for one that is a value". Hardwire code must be generated again.
+A method whose return type has "Task" or "Awaitable" in its name, has no `GetAwaiter` that reflection finds and is not
+registered gave "cannot convert clr type ...: it is not registered". It now says that code stripping removed the awaiter,
+and what to do.
+
+**In a function that `CallAsync` or `DoStringAsync` runs,** `coroutine.running()` names a coroutine and not the main one.
+`coroutine.yield` there is an error as before, "attempt to yield from outside a coroutine", with what to do after it:
+"(a function that CallAsync runs has nobody to yield to: use coroutine.wrap, or ResumeAsync)".
+
+**`CoroutineState.ForceSuspended`** was the state of a coroutine stopped by `AutoYieldCounter` only. A coroutine that waits has
+it too, and `Coroutine.Awaited` tells them apart. `Resume()` before the work is done runs nothing and returns the same
+request, so a loop that resumes until the state changes still ends, but it spins meanwhile.
+
+**Affected:** hosts that relied on the pool thread of the `...Async` methods, for example to keep a long script off the main
+thread; hosts that gave scripts task objects on purpose (wrap the task in a type of your own); code that compares the error text.
+
+In a Lua 5.5 script, a variable to be closed stays open while the script waits and is closed when its scope ends, as
+across a yield. A cancel and `Coroutine.Abandon` run no Lua code: of the variables that wait, those whose `__close` is a
+C# function are closed, with the text of an `OperationCanceledException`, and the others count as closed. A `__close`
+cannot wait ([await.md](await.md#variables-to-be-closed-lua-55)).
+
+## A continuation or an error handler of a tail call cannot yield
+
+**Before:** when the `Continuation` or the `ErrorHandler` of a callback's `TailCallData` returned a `YieldRequest`, the script
+got the request as a value ("Unexpected LuaType YieldRequest" when it used it), or the call ended without running the code
+after a `pcall`. Only as the last call of a chunk did it yield.
+
+**After:** it is the error "attempt to yield across a CLR-call boundary" ("attempt to wait for a task across a CLR-call
+boundary" for `context.Await`), which `pcall` catches, in every position.
+
+**Affected:** hosts whose own callbacks return such a request from a continuation, also those for which it worked:
+`return callback(f)` as the last call of a chunk, with a continuation that returns `DynValue.NewYieldReq`, suspended the
+coroutine and went on with the resume value, and is an error now. One rule for every position. Nothing in the standard
+library returns a request from a continuation.
+
+## Numbers as `decimal` on .NET 11
+
+.NET 11 changed its conversion from `double` to `decimal`: it is exact, so `(decimal)0.1` is 0.1000000000000000055511151231. MoonSharp keeps
+the 15 digits of the other runtimes: 0.1 in a script is 0.1 in a `decimal` parameter, field or property on every one of them.
+
+**Affected:** nobody who used MoonSharp on .NET 10 or older, on Mono or on IL2CPP. C# code of your own that casts a `double` from a script
+to `decimal` gets .NET 11's digits there.
+
+## Events with numbers, enums and structs
+
+**Before:** an event such as `event Action<int> ScoreChanged` was not registered: `obj.ScoreChanged` was an unknown member, and nothing said
+why. The same for an event whose handler returns a value or has a `ref` parameter.
+
+**After:** `obj.ScoreChanged.add(f)` and `remove(f)` work, for handlers with up to four parameters, with a result too: the last handler's goes
+to the C# code that raises the event. Each Lua function is on the event as a delegate of its own, as with `+=` in C#. Raising it makes no
+garbage, but for a struct or enum that becomes userdata. The rules are those of other events: a function added twice runs twice, `remove`
+takes one and does nothing for a function that is not there, and an error in a handler reaches the C# code that raised the event.
+
+Where a Lua function cannot be such a handler, `add` is a script error that names the event and the reason: more than four parameters, a `ref`
+or `out` parameter, or, on IL2CPP and NativeAOT, a type without generated bindings whose delegate has no compiled code. For the last,
+list the delegate type in `[assembly: MoonSharpUserDataTypes(typeof(...))]` and call `GeneratedUserData.RegisterAll()`.
+
+With generated bindings, `add` and `remove` of every accessible event are compiled code, and warning MSUD001 is gone for them.
+
+**Affected:** a script that asks whether such an event exists (`obj.ScoreChanged` was an error), and code that calls
+`EventMemberDescriptor.CheckEventIsCompatible` to find such events: it accepts them now. Generated bindings need this version of the
+interpreter; those made by an older generator still work.
+
+## Script handlers are on the event like C# handlers
+
+**Before:** MoonSharp put one delegate on an event for all the script handlers of an object, and kept a list of them.
+
+**After:** each Lua function is on the event as a delegate of its own, as with `+=` in C#. Raising an `Action<string>` takes 62 ns and makes no
+garbage; it was 106 ns and 104 bytes. An `EventHandler` takes 109 ns instead of 168, and 112 bytes instead of 224, for the two objects that
+Lua gets. What a script or a host can notice:
+
+- A function that was added twice with another one between: `remove` takes the last of the two, as in C#. It took the first.
+- C# and Lua handlers run in the order in which they were added. All Lua handlers ran where the first of them was.
+- An event with its own `add` and `remove` gets a call for each Lua function, also a `remove` for one that was never added. It got one `add`
+  for the first handler and one `remove` for the last.
+- When such a `remove` throws, the function is still on the event, and adding it again makes two.
+
+An event whose handler has 5 to 16 parameters works as before, but for the first point, and so does one on a platform that cannot make the delegate.
+
+**Affected:** scripts that rely on that order, and events with accessors that count their calls.
+
+## `json.serialize` asks the interrupt handler between values
+
+**Before:** a table counted as work once, before its values were written, and only by its numbered part. 200,000 fractions took 0.15 s, and as
+many short texts 0.08 s, without a call of the interrupt handler (x64, .NET 10). A key that is not in the numbered part, and a text of less
+than 16,384 characters, did not count at all.
+
+**After:** each value counts as a step, a number as four, and each text by its length. The handler runs at least every 4 ms or so for the
+same tables. The end, where the finished text is copied once, is still one step: about 10 ms for 20 MB.
+
+**Affected:** interrupt handlers, which are called more often during `json.serialize`. The JSON text and the instruction count are the same.
+
+## `BinaryChunks.Refused` holds for the host too
+
+**Before:** with `script.Options.BinaryChunks = BinaryChunks.Refused`, a script could load no dump, but the host's own `DoFile`,
+`LoadFile`, `RequireModule`, `LoadStream`, `DoStream` and `CheckStream` still took one. A game that downloads scripts and
+starts them with `DoFile` ran bytecode, which nothing checks, in spite of the setting.
+
+**After:** they raise a `SyntaxErrorException`, "attempt to load a binary chunk (ScriptOptions.BinaryChunks is Refused)". Source
+loads as before, and so does everything with `Allowed`, the default, and with `FromScriptLoader`.
+
+**Affected:** hosts that set `Refused` and load their own bytecode from C#. Set `FromScriptLoader`: it takes what the host and
+its script loader load, and still refuses `load` with a dump and a dump as text for `DoString`.
+
+## The shell prints values as `print` does and names its version
+
+**Before:** the shell of `moonsharp` had the prompt `>` and wrote the values of `="a", 10 / 2` as `"a", 5`, in both versions of Lua.
+
+**After:** the prompt is `lua 5.5>` or `lua 5.2>`, and the values go through the script's `print`: `a` and `5.0` with a tab between
+them, with `__tostring`. In Lua 5.5 an expression needs no `=` before it, as in the `lua` command since 5.3; `ReplInterpreter` does
+that for every host that sets `HandleClassicExprsSyntax`, and so `debug.debug()`.
+
+**Affected:** programs that read the output of the shell, and hosts with a console built on `ReplInterpreter` whose scripts run
+Lua 5.5.
+
+## An overload that drops arguments comes last
+
+**Before:** the overload whose types fitted best was called, even when it had fewer parameters than the script gave arguments, and the
+rest was lost without a word. `F(string)` beside `F(params object[])` with `("a", "b")` ran `F(string)`; `F(double)` beside
+`F(double, params int[])` with `(1.0, 2, 3)` lost the 2 and the 3.
+
+**After:** an overload that takes all the arguments is called when there is one, in both versions of Lua. `nil` counts as an argument.
+Where every overload is too short, the choice is as before.
+
+**Affected:** calls with more arguments than one overload takes, to a method that has an overload with `params`, or with
+`CallbackArguments`, that takes them all.
+
+## `DecoratedMessage` is never null, and a foreign function is named
+
+**Before:** `InterpreterException.DecoratedMessage` was `null` for an error with no place in a script, such as `script.Call(f)` with a
+function of another `Script`. A host that logs that property logged nothing, and the copy that `Rethrow` makes had no text. The
+message for such a function was "Attempt to perform operations with resources owned by different scripts."
+
+**After:** `DecoratedMessage` is `Message` where there is no place to name. The message is "attempt to use a function owned by another
+script"; tables and other values of another script keep the old one.
+
+**Affected:** hosts that test `DecoratedMessage` for `null`; `ex.DecoratedMessage ?? ex.Message` works as before.
+
+## A metatable of another script is refused
+
+**Before:** `Table.MetaTable` and `setmetatable` checked the owner of the metatable that a table had, not of the one it got. A script could
+give a table without an owner (`new Table(null)`) a metatable of its own, and other scripts then got its values and functions by it.
+
+**After:** the same rule as for a field: a table takes a metatable of its own script or one without an owner, and a table without an owner
+takes only one without an owner. The errors are the ones that a field gives.
+
+**Affected:** scripts that call `setmetatable` on a shared table. Set its metatable from C#, a `new Table(null)` as well.
+
+## A Lua 5.5 host context refuses `int64`
+
+**Before:** `ScriptHost.Create(true)`, `"int64": true` of the worker, `withInt64(true)` in Java, `MOONSHARP_CONTEXT_INT64` and
+`createContext({ int64: true })` made a context with the `int64` and `uint64` modules. In a Lua 5.5 context, the default now, those modules
+do not exist: the script's first `int64.new` failed.
+
+**After:** they are refused when the context is created: "int64 is for lua: '5.2'; Lua 5.5 has 64-bit integers of its own, leave the option
+out". It is an `ArgumentException` in .NET, an error of the kind `host` from the worker, an `IllegalArgumentException` in process in Java, a
+`TypeError` in the browser and 0 from the C function.
+
+`create(context, true)` in Java, which names no version, makes a Lua 5.2 context: scripts that use the modules were written for it, and
+run as before. `ScriptHost.Create` is gone ([members that go](#the-public-api-before-the-first-release-members-that-go)).
+
+**Affected:** hosts that ask for int64 in the other ways. Ask for Lua 5.2 too, or leave the option out and use plain integers.
+
+## Upvalues have the order of Lua, and `debug.upvaluejoin` changes its first function
+
+**Before:** `_ENV` was upvalue 1 of every function. `debug.setupvalue(g, 1, v)` replaced the environment of `g`, not its first captured
+variable. `debug.upvaluejoin(f1, n1, f2, n2)` changed `f2`; `debug.setupvalue(g, 1)` without a value stored nil.
+
+**After:** upvalues are numbered in the order of their first use, as in Lua. `_ENV` has its place where the function first uses a global.
+A function that uses none still has it, as its last upvalue, which Lua does not: `dynamic.eval`, `load` and `require` find the environment
+of their caller there. `upvaluejoin` makes upvalue `n1` of `f1` refer to upvalue `n2` of `f2`. `setupvalue` wants a value, `upvalueid` of an
+index that does not exist is an error (nil in Lua 5.5 mode), and `getupvalue` and `setupvalue` of one give no result.
+
+**Affected:** scripts and hosts (`Closure.GetUpvalue`, `SetUpvalue`, `GetUpvalueName`) that skip upvalue 1 or read `_ENV` there: look for the
+name. A chunk from `load` still has `_ENV` as upvalue 1.
+
+## `os.date` reaches the first and the last day that .NET has
+
+**Before:** a time in the first day of year 1 or the last of year 9999 gave nil, and years below 1000 had zeros in front ("0001").
+
+**After:** both days work, unless the time zone leads out of them, and `%Y`, `%F`, `%G` and `%c` write the year as C does ("1").
+
+## What of the public API of MoonSharp 2.0.0 is gone or different
+
+`src/TestRunners/ApiCheck` compares the public members with those of MoonSharp 2.0.0. This is what it finds beside the entries above. The
+original made most of these changes itself in 3.0.0-beta.1; whoever comes from there has them already.
+
+| 2.0.0 | Now |
+|---|---|
+| `JsonTableConverter.JsonToTable(json, script)` | still there, with a warning of the compiler: `JsonTableConverter.ParseString(json, script).Table` |
+| `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` | one more optional parameter, `valueForEmptyEnumerable`: compile again |
+| `Script.Dump(function, stream)` | one more optional parameter, `includeSourceLocations`: compile again |
+| `DoStringAsync`, `DoStreamAsync`, `DoFileAsync` | one more optional parameter, `cancellationToken`: compile again |
+| `Script.LUA_VERSION` is "5.2" | "5.5", the version of a new `Script`. That of one script is `script.Options.LanguageVersion` |
+| `IDebugger.Update(watchType, items)` | `Update(watchType, items, stackFrameIndex)` |
+| `DebugService.ResetBreakPoints(source, HashSet<int>)` | `ResetBreakPoints(source, Dictionary<int, DynamicExpression>)`: a condition for each line, or null |
+| `WatchType.Threads` and `MaxValue`, `DebuggerAction.ActionType.None` | the same names with a number that is 1 higher: compile again |
+| `PlatformAutoDetector.IsPortableFramework` | gone with the portable build |
+| `new MoonSharpVsCodeDebugServer(script, port, sourceFinder)`, `GetDebugger()` | `new MoonSharpVsCodeDebugServer(port)` and `AttachToScript(script, name, sourceFinder)` |
+| `MoonSharpVsCodeDebugServer.Current` and `CurrentId` | gone: a client sees every attached script |
+| `MoonSharp.VsCodeDebugger.SDK` | not public, see below |
+
+**Affected:** C# code that uses one of these.
+
+## The public API before the first release: members that go
+
+A name of a release stays, so what was public without a reason went before the first one.
+
+| Before | Now |
+|---|---|
+| `MoonSharp.VsCodeDebugger.SDK` (`DebugSession`, `ProtocolServer`, the messages, 35 types) and `DebuggerLogic.VariablesScopeState` | internal. They change with each addition to the protocol. The debugger is `MoonSharpVsCodeDebugServer` |
+| `MoonSharpVsCodeDebugServer.GetSessionsByPortAndName()` and `GetListenersByPortAndDebuggerName()` | `Port`: the port on which the server listens, 0 while it does not |
+| `JsonTableConverter.ParseString(json, script, emptyArrays)` and `(json, script, emptyArrays, bigIntegers)` | one method, `bigIntegers` is optional. Sources compile as they are |
+| `ScriptExecutionContext.Return(Type enumType, long value)`, for generated code | `ReturnEnum`. `context.Return(type, 5L)` now returns two results, as every other call with two values does |
+| `LuaInt64.ToDynValue()`, `LuaUInt64.ToDynValue()` | `LuaInt64.NewDynValue(value)`, `LuaUInt64.NewDynValue(value)` |
+| `SourceRef.BreakpointCondition` | internal: `DebugService.ResetBreakPoints` sets it |
+| `AutoDescribingUserDataDescriptor` | internal: `UserData.RegisterType` makes one for a type that implements `IUserDataType` |
+| `Interop.IUserDataMemberDescriptor`, `Interop.UserDataMemberType` | gone: nothing used them. `IMemberDescriptor` is the interface of members |
+| `ScriptHost.Create(int64, luau, languageVersion, allowBytecode)`, `new ScriptHost(modules, languageVersion)`, `ScriptHost.AllowBytecode` | `new ScriptHost(new ScriptHostOptions { LanguageVersion = LuaVersion.Lua52, AllowBytecode = true })`, each option by its name |
+| `Hosting.InMemoryScriptLoader`, `Hosting.LuaJson` but for `WriteString` | internal: they are how `ScriptHost` keeps its modules and speaks JSON |
+| `ScriptAwaitable.Wait(...)` | `Return`, for generated code: it never waited, unlike `Task.Wait`. A callback writes `context.Await(task)` |
+| `YieldRequest.Awaited` | internal: `Coroutine.Awaited` says the same |
+| `ScriptRuntimeException.AwaiterStripped`, `CannotWait` | internal: only MoonSharp raises these errors |
+
+**Affected:** C# code that uses one of these; no script. A library with `ReturnEnum` and `ScriptAwaitable.Return` needs the source generator
+of the same version for bindings that return an enum or a task, which the packages have. Hardwire code of a method that returns a task must be
+generated again.
+
+**A cancellation token beside `script.Globals["main"]`.** `script.CallAsync(script.Globals["main"], token)` gave the token to the Lua function
+as an argument, which was the error "cannot convert clr type System.Threading.CancellationToken", because the indexer returns an `object`. There is
+an overload for it now, and one for `coroutine.ResumeAsync(token, 1, "a")` with arguments that are not `DynValue`s.
+
+## `pcall` of a library function names its library in a wrong argument
+
+**Before:** `pcall(string.rep)` gave "bad argument #1 to 'rep' (string expected, got no value)". Lua 5.2 and 5.5 say `'string.rep'` there:
+a function that `pcall` calls itself has no name at the call, so Lua looks it up in the libraries.
+
+**After:** `'string.rep'`, `'math.floor'`, `'io.open'` and so on, in both language versions, for `pcall` and `xpcall` of a function that is
+a field of a library table in the globals. A function that a script calls by its name keeps the short one (`string.rep()` inside a function
+under `pcall` says `'rep'`), as in Lua, and so do the functions without a library (`setmetatable`) and the functions of a host.
+
+**Affected:** scripts and tests that compare the whole text of such a message.

@@ -1,0 +1,37 @@
+"""library.py SEED COUNT: calls of the library with arguments near the edges, one per line, for library.lua."""
+import sys,random
+r=random.Random(int(sys.argv[1])); N=int(sys.argv[2]); c=r.choice; p=lambda q:r.random()<q
+I=['0','1','2','3','-1','-2','5','10','64','255','256','-3','2147483647','2147483648','-2147483648','-2147483649','4294967296','4294967297','4294967298','9007199254740992','9007199254740993','M','m','M-1','m+1']
+F=['0.0','-0.0','1.0','2.0','3.0','-1.0','0.5','1.5','2.5','-0.5','1e15','1e16','2^31','2^31+0.5','2^32','2^53','2^63','-2^63','2^64','1e100','1e308','5e-324','inf','-inf','nan','0.1','3.7','-3.7','1e-5','123456.789']
+S=['"1"','"2"','"-0"','"1.0"','"1.5"','" 2 "','"0x10"','"0xffffffffffffffff"','"1e2"','"abc"','""','"x"','"9223372036854775807"','"9223372036854775808"','"0x1p4"','"-0x1"','"1 2"','"\\0"','"nan"','"a,b;c"','"hello world"','"  trim "','"%d"','"\\xe9"']
+T=['{1,2,3}','{}','{3,1,2}','{"b","a","c"}','{1.5,2,"x"}','{n=1}','IX()','setmetatable({1,2},{__name="N"})','{1,2,3,4,5,6,7,8,9,10}','setmetatable({},{__tostring=function() return "TS" end})','setmetatable({},{__len=function() return "2" end})','setmetatable({},{__lt=function() return true end, __concat=function() return "cc" end})']
+O=['nil','true','false','print','T1','co']
+num=lambda:c([c(I)]*5+[c(F)]*4+[c(S)]*2+['nil'])
+st=lambda:c([c(S)]*5+[c(['("ab"):rep(5)','"a b c a b c"','"key=val, k2=v2"','"f(a(b)c)d"','"THE (quick) fox"','"\\xff\\xfe\\x80"'])]*4+[c(I)]+[c(F)])
+# For utf8: ASCII, where text (the fork) and bytes (Lua) are the same (docs/lua-differences.md).
+asc=lambda:c(['"abc"','""','"a b c a b c"','("ab"):rep(5)','"key=val, k2=v2"'])
+tb=lambda:c([c(T)]*30+[c(I)])
+anyv=lambda:c([num,num,st,tb,lambda:c(O)])()
+pat=lambda:c(['"."','"%a+"','"(%w+)=(%w+)"','""','"()"','"a*"','"^a"','"b$"','"%s"','"[%w_]+"','"(a)(b)"','"%b()"','"%f[%w]%w+"','"[^,]*"','"%d*%.?%d+"','"%"','"[a"','"(a"','"a)"','"%1"','"(.)%1"','"x-"','"[a-]"','"[%a-z]"','"%z"','"\\0"','"%g+"','"%p"','"%x+"','"[]]"','"[^]]"','"^"','"$"','"^^"','"%f"','"%b"','"(()a())"'])
+rep=lambda:c(['"%0"','"%1"','"%2"','"x"','""','"%%"','"%"','"%9"','{a="1",b=2,["f"]=false}','string.upper','function(...) return select("#",...) end','function() return nil end','function(x) return x..x end','{}','1','1.5','true','nil','function() return {} end'])
+fmt=lambda:'"'+''.join('%'+c(['','','-','+',' ','#','0','-0','+ '])+c(['','','5','10','2','20','123'])+c(['','','.0','.3','.10','.','.123'])+c('diuoxXcsqeEfFgGaAp%y') for _ in range(c([1,1,1,2])))+'"'
+pk=lambda:'"'+c(['','<','>','=','!4','!'])+''.join(c(['b','B','h','H','i','I','i3','I8','l','j','J','T','f','d','n','s1','s','z','x','c4','i17','i0','!','X','Xi4',' ','s2','i16'])for _ in range(c([1,2,3])))+'"'
+def call():
+    f,a=c([('string.sub',[st,num,num]),('string.sub',[st,num]),('string.byte',[st,num,num]),('string.byte',[st,num]),('string.rep',[lambda:c(['"ab"','"x"','""','1','1.5']),lambda:c(['0','1','3','3.0','-1','"2"','2.5','"x"','nil','m']),st]),('string.char',[lambda:c(['65','66.0','"67"','255','256','-1','0','1.5'])]*c([0,1,2])),
+     ('string.find',[st,pat,num]),('string.find',[st,st,num,lambda:c(['true','false','1','nil'])]),('string.match',[st,pat,num]),('string.gsub',[st,pat,rep]),('string.gsub',[st,pat,rep,num]),('gm',[st,pat]),('gm',[st,pat,num]),('string.format',[fmt,anyv,anyv]),('string.format',[fmt,num,num]),('string.format',[fmt,num]),('string.len',[st]),('string.reverse',[st]),('string.upper',[anyv]),('string.lower',[st]),
+     ('string.pack',[pk,num,num,num]),('string.pack',[pk,anyv,st,anyv]),('string.unpack',[pk,lambda:c(['("\\1\\2\\3\\4"):rep(8)','"\\3abc\\0"','""','("\\255"):rep(20)']),num]),('string.unpack',[pk,lambda:'("\\1\\2\\3\\4"):rep(8)']),('string.packsize',[pk]),
+     ('table.concat',[tb,st,num,num]),('table.concat',[tb,st]),('table.concat',[tb,lambda:c(['nil','","','1','1.0','{}']),num]),('table.unpack',[tb,num,num]),('table.unpack',[tb,num]),('ins',[tb,num,anyv]),('ins',[tb,anyv]),('rem',[tb,num]),('rem',[tb]),('sor',[tb]),('sor',[tb,lambda:c(['function(a,b) return a>b end','nil','1'])]),('mov',[tb,lambda:(lambda b:b+', '+b+'+'+c(['0','1','2','3','-1','-5']))(c(['1','0','-1','M-3','m','2147483647','4294967295','1.0'])) if p(.8) else c(['"1", 2','nil, 1','1, nil','1.5, 2','1, 2.5','m, M','-1, M','2, "3"','1, "x"']),num]),('mov',[tb,lambda:c('123'),lambda:c('1235'),lambda:c('12359'),tb]),('table.pack',[anyv,anyv]),('table.create',[lambda:c(['0','3','-1','2.0','"4"','1.5','M','nil']),lambda:c(['0','1','-1','nil'])]),
+     ('math.'+c(['floor','ceil','abs','sqrt','sin','exp','tointeger','type','deg','rad','modf','cos','asin','acos','tan','frexp']),[anyv if p(.2) else num]),('math.'+c(['fmod','ult','atan','max','min','log','ldexp']),[num,num]),('math.'+c(['max','min']),[num,num,num]),('rnd',[num,num]),('rnd',[num]),
+     ('tostring',[anyv]),('tonumber',[anyv]),('tonumber',[st,lambda:c(['2','10','16','36','1','37','"16"','10.0','2.5','nil'])]),('tonumber',[lambda:c(['"ff"','"-zz"','"1e1"','" 11 "','"8"','"7fffffffffffffff"','"ffffffffffffffff"','"1ffffffffffffffff"','""','"-"','10']),lambda:c(['2','16','36','8'])]),
+     ('select',[lambda:c(['"#"','1','2','-1','-2','0','3','4','2.0','"2"','1.5','M','m','"x"','"#1"']),anyv,anyv]),('rawequal',[anyv,anyv]),('rawlen',[anyv]),('rawget',[tb,num]),('rset',[tb,anyv,anyv]),('nx',[tb,anyv]),('ip',[anyv]),('type',[anyv]),('assert',[anyv,anyv]),('assert',[anyv]),('error',[anyv,lambda:c(['0','1','2','nil','"0"','1.5'])]),('smt',[tb,lambda:c(['{}','nil','1','{__metatable=1}'])]),('load',[lambda:c(S)]),('load',[lambda:c(S),lambda:c(S),lambda:c(['nil','"t"','"b"','"bt"','"x"'])]),
+     ('utf8.char',[lambda:c(['65','0','127','-1','1.0','"66"','0x80000000'])]),('utf8.codepoint',[asc,num,num]),('utf8.len',[asc,num,num]),('utf8.offset',[asc,num,num]),('utf8.offset',[asc,num]),('ucodes',[asc]),
+     ('os.date',[lambda:c(['"!%Y-%m-%d %H:%M:%S"','"!*t"','"!%c"','"!%x %X %p"','"!%j %U %w %a %A %b %B %d %y %Z %%"','"!%E"','"!%Ey"','"!%Od"','"!%Q"','"!%"','"!%D %e %F %g %G %h %I %M %n %R %t %T %u %V %W %C %r %s"']),lambda:c(['0','1','1e9//1','86400','-1','1.5','"100"','951782400','2^31','M'])]),('tim',[]),('os.getenv',[lambda:c(['"NOPE"','1','nil'])]),('os.difftime',[num,num]),('collectgarbage',[lambda:c(['"step"','"isrunning"','"incremental"','"generational"','"stop"','"restart"','"x"','"param"','1','nil']),lambda:c(['0','1','1.5','"1"','"pause"','nil']),lambda:c(['nil','1','-1','1.5'])]),
+     ('coroutine.'+c(['create','wrap','resume','status','close','isyieldable','yield']),[anyv]),('io.open',[lambda:c(['"/nope/x"','"/nope/1"']),lambda:c(['"r"','"w"','"x"','"rw"','1','nil'])]),('io.lines',[lambda:c(['"/nope/x"'])]),('io.type',[anyv]),('debug.traceback',[lambda:c(['"m"','1','{}']),lambda:c(['0','1','50','1.5','"1"'])]),('require',[lambda:c(['"nope"','1'])])])
+    if f=='tim': return 'os.time, {'+', '.join(f'{k}={c(["1","2","0","-1","13","31","2020","1970","2000.0","1.5",chr(34)+"5"+chr(34),"2147483647","2147483648","4294967297","x"])if k!="year" else c(["2020","1970","2000","1999.0",chr(34)+"2001"+chr(34),"1.5","-1"])}' for k in ['year','month','day','hour','min','sec'] if p(.8))+c(['',', isdst=false',''])+'}'
+    a=[x() for x in a]
+    while a and p(.08): a.pop()
+    return ', '.join([f]+a)
+for _ in range(N):
+    x=call(); m=x.split(', ',1)
+    if m[0].startswith('string.') and len(m)>1 and p(.15) and x.count('"')%2==0 and not m[0].endswith(('pack','size','format','char')): pass
+    print(x)

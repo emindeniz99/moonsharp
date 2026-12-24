@@ -15,5 +15,12 @@ namespace MoonSharp.Interpreter
 		/// Gets or sets a value indicating whether this <see cref="YieldRequest"/> is a forced yield.
 		/// </summary>
 		public bool Forced { get; internal set; }
+
+		/// <summary>
+		/// The work of C# code that the coroutine waits for, or null: a forced yield that the script did not ask
+		/// for. Resume the coroutine without arguments when <see cref="ScriptAwaitable.IsCompleted"/> is true; a
+		/// resume before that runs nothing.
+		/// </summary>
+		internal ScriptAwaitable Awaited { get; set; }
 	}
 }

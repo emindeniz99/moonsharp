@@ -67,6 +67,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return show(rawequal(a, t), rawequal(b, t), c == false, d == false, rawequal(e, t))");
 		}
 
+		[Lua52]
 		[Test]
 		public void Pcall_ReturnsNilFalseAndFunctions()
 		{
@@ -79,6 +80,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// luaB_error adds the position to what lua_isstring accepts, numbers included, when the level is above 0:
 		// the number becomes a string. At level 0 it stays a number.
+		[Lua52]
 		[Test]
 		public void Error_WithANumber()
 		{
@@ -106,6 +108,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return show(a == t, b == t)");
 		}
 
+		[Lua52]
 		[Test]
 		public void Xpcall_HandlerGetsAndGivesAnyValue()
 		{
@@ -168,6 +171,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			RunsAs("false \"h:attempt to call a nil value\"", "return show(xpcall(nil, function(m) return 'h:' .. m end))");
 		}
 
+		[Lua52]
 		[Test]
 		public void Coroutines_PassTheErrorObjectOn()
 		{
@@ -201,6 +205,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return Assert.Throws<ScriptRuntimeException>(() => s.DoString(code, null, "chunk"));
 		}
 
+		[Lua52]
 		[Test]
 		public void Host_ReadsTheErrorValue()
 		{

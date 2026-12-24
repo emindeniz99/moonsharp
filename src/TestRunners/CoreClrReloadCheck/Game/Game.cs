@@ -120,7 +120,7 @@ namespace MoonSharp.CoreClrReloadCheck.Game
 				s_Server?.Dispose();
 				s_Server = new MoonSharpVsCodeDebugServer(0).Start();
 				s_Server.AttachToScript(script, "main");
-				int port = s_Server.GetListenersByPortAndDebuggerName().First().Key;
+				int port = s_Server.Port;
 
 				using (var client = new TcpClient("127.0.0.1", port))
 				{

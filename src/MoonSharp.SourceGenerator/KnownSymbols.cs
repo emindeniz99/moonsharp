@@ -10,10 +10,13 @@ namespace MoonSharp.SourceGenerator
 			HideMemberAttribute, MetamethodAttribute, UserDataType;
 		public INamedTypeSymbol DynValue, Script, ScriptExecutionContext, CallbackArguments, Table, Closure;
 		public INamedTypeSymbol Object, ValueType, Delegate, ExtensionAttribute;
+		// Null in a library that is too old for a script to wait, or without these types.
+		public INamedTypeSymbol ScriptAwaitable, NotifyCompletion, CriticalNotifyCompletion;
 
 		/// <summary>
 		/// Whether the library has what generated code uses: the members that generated properties and fields override,
-		/// and <c>ScriptExecutionContext.Return</c> for several results, the last that was added.
+		/// <c>ScriptExecutionContext.Return</c> for several results, <c>CallbackArguments.MayHaveIntegers</c> for the integers
+		/// of Lua 5.5, and the constructor of events, the last that was added.
 		/// </summary>
 		public bool LibraryIsNewEnough;
 
@@ -38,11 +41,17 @@ namespace MoonSharp.SourceGenerator
 				ValueType = c.GetSpecialType(SpecialType.System_ValueType),
 				Delegate = c.GetSpecialType(SpecialType.System_Delegate),
 				ExtensionAttribute = c.GetTypeByMetadataName("System.Runtime.CompilerServices.ExtensionAttribute"),
+				ScriptAwaitable = c.GetTypeByMetadataName("MoonSharp.Interpreter.ScriptAwaitable"),
+				NotifyCompletion = c.GetTypeByMetadataName("System.Runtime.CompilerServices.INotifyCompletion"),
+				CriticalNotifyCompletion = c.GetTypeByMetadataName("System.Runtime.CompilerServices.ICriticalNotifyCompletion"),
 			};
 
 			INamedTypeSymbol member = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.HardwiredMemberDescriptor");
-			k.LibraryIsNewEnough = member != null && member.GetMembers("GetValueImpl").OfType<IMethodSymbol>().Any(m => m.Parameters.Length == 3)
-				&& k.ScriptExecutionContext != null && k.ScriptExecutionContext.GetMembers("Return").OfType<IMethodSymbol>().Any(m => m.TypeParameters.Length == 5);
+			k.LibraryIsNewEnough = member != null && k.CallbackArguments != null && k.CallbackArguments.GetMembers("MayHaveIntegers").Length > 0;
+
+			INamedTypeSymbol events = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.EventMemberDescriptor");
+			k.LibraryIsNewEnough &= events != null && events.Constructors.Any(m => m.Parameters.Length == 6);
+			k.LibraryIsNewEnough &= k.ScriptExecutionContext != null && k.ScriptExecutionContext.GetMembers("ReturnEnum").Length > 0;
 
 			// Without the interpreter (or with one that lacks these types) there is nothing to generate
 			// against. MoonSharpUserDataTypesAttribute is optional: older interpreters do not have it.
@@ -64,6 +73,44 @@ namespace MoonSharp.SourceGenerator
 		{
 			return s.GetAttributes().Any(a => a.AttributeClass != null && a.AttributeClass.ToDisplayString() == "System.ObsoleteAttribute"
 				&& a.ConstructorArguments.Length == 2 && true.Equals(a.ConstructorArguments[1].Value));
+		}
+
+		/// <summary>
+		/// The awaiter of a type with the awaiter pattern, as C#'s await finds it without extension methods: a public
+		/// <c>GetAwaiter()</c> whose result has <c>IsCompleted</c>, <c>GetResult()</c> and INotifyCompletion. Null for
+		/// any other type: a method that returns it gives the script the object.
+		/// </summary>
+		public IMethodSymbol AwaiterResult(ITypeSymbol t)
+		{
+			if (ScriptAwaitable == null || NotifyCompletion == null || t.SpecialType != SpecialType.None
+				|| (t.TypeKind != TypeKind.Class && t.TypeKind != TypeKind.Struct))
+				return null;
+
+			IMethodSymbol getAwaiter = Member<IMethodSymbol>(t, "GetAwaiter", m => m.Parameters.Length == 0 && !m.IsStatic && !m.ReturnsVoid);
+
+			if (getAwaiter == null)
+				return null;
+
+			ITypeSymbol awaiter = getAwaiter.ReturnType;
+
+			if (!awaiter.AllInterfaces.Any(i => Is(i, NotifyCompletion))
+				|| Member<IPropertySymbol>(awaiter, "IsCompleted", p => p.Type.SpecialType == SpecialType.System_Boolean && p.GetMethod != null) == null)
+				return null;
+
+			return Member<IMethodSymbol>(awaiter, "GetResult", m => m.Parameters.Length == 0 && !m.IsStatic);
+		}
+
+		static T Member<T>(ITypeSymbol t, string name, System.Func<T, bool> fits) where T : class, ISymbol
+		{
+			for (ITypeSymbol b = t; b != null; b = b.BaseType)
+			{
+				T found = b.GetMembers(name).OfType<T>().FirstOrDefault(m => m.DeclaredAccessibility == Accessibility.Public && fits(m));
+
+				if (found != null)
+					return found;
+			}
+
+			return null;
 		}
 
 		public static bool Is(ITypeSymbol a, ITypeSymbol b)

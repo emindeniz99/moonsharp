@@ -74,6 +74,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				}
 				catch (ScriptRuntimeException ex)
 				{
+					NameTheLibrary(executionContext.GetScript(), v.Callback, ex);
 					return ErrorResult(executionContext, handlerBeforeUnwind, ex);
 				}
 				catch (SyntaxErrorException ex)
@@ -128,6 +129,34 @@ namespace MoonSharp.Interpreter.CoreLib
 				ErrorHandler = new CallbackFunction(pcall_onerror, funcName),
 				ErrorHandlerBeforeUnwind = handlerBeforeUnwind
 			});
+		}
+
+		/// <summary>
+		/// A library function that pcall itself called has no name at the call, so Lua looks for it in the libraries
+		/// and writes "bad argument #1 to 'string.rep'" where a call from a script says 'rep' (luaL_argerror).
+		/// </summary>
+		internal static void NameTheLibrary(Script script, CallbackFunction callee, ScriptRuntimeException ex)
+		{
+			string message = ex.Message;
+			int at = ex.DecoratedMessage == message && callee.Name != null && message.StartsWith("bad argument #", System.StringComparison.Ordinal)
+				? message.IndexOf(" to '" + callee.Name + "' ", System.StringComparison.Ordinal) : -1;
+
+			if (at < 0)
+				return;
+
+			foreach (TablePair library in script.Globals.Pairs)
+			{
+				if (library.Value.Type != DataType.Table || library.Key.Type != DataType.String || library.Value.Table == script.Globals)
+					continue;
+
+				DynValue function = library.Value.Table.RawGet(callee.Name);
+
+				if (function != null && function.Type == DataType.ClrFunction && function.Callback == callee)
+				{
+					ex.DecoratedMessage = message.Insert(at + 5, library.Key.String + ".");
+					return;
+				}
+			}
 		}
 
 		private static DynValue ErrorResult(ScriptExecutionContext executionContext, DynValue messageHandler, ScriptRuntimeException ex)

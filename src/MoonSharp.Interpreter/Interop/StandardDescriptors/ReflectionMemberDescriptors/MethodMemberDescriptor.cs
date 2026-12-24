@@ -103,6 +103,21 @@ namespace MoonSharp.Interpreter.Interop
 
 			this.AccessMode = accessMode;
 
+			// A method that returns a task or another type with the awaiter pattern: the script waits for it. Decided
+			// here, once, from the declared type; Execute finds the call where it looks for a compiled one, so a
+			// method that does not wait pays nothing.
+			m_Await = IsConstructor ? null : AwaitPattern.For(((MethodInfo)methodBase).ReturnType);
+
+			if (m_Await != null)
+			{
+				this.AccessMode = InteropAccessMode.Reflection;
+				m_OptimizedCall = WaitingCall;
+			}			else if (!IsConstructor && AwaitPattern.LooksStripped(((MethodInfo)methodBase).ReturnType))
+			{
+				this.AccessMode = InteropAccessMode.Reflection;
+				m_OptimizedCall = StrippedCall;
+			}
+
 			if (AccessMode == InteropAccessMode.Preoptimized)
 				((IOptimizableDescriptor)this).Optimize();
 		}
@@ -198,44 +213,74 @@ namespace MoonSharp.Interpreter.Interop
 			object[] pars = base.BuildArgumentList(script, obj, context, args, out outParams);
 			object retv = null;
 
-			try
+			if (m_OptimizedFunc != null)
 			{
-				if (m_OptimizedFunc != null)
-				{
-					retv = m_OptimizedFunc(obj, pars);
-				}
-				else if (m_OptimizedAction != null)
-				{
-					m_OptimizedAction(obj, pars);
-					retv = DynValue.Void;
-				}
-				else if (m_IsArrayElementAccess)
-				{
-					retv = AccessArrayElement((Array)obj, pars);
-				}
-				else if (m_IsAction)
-				{
-					MethodInfo.InvokeUnwrapped(obj, pars);
-					retv = DynValue.Void;
-				}
-				else
-				{
-					retv = MethodInfo.InvokeUnwrapped(obj, pars);
-				}
-
-				// Reflection and the compiled adapter read the values out of the array. A subclass may have
-				// built one of its own; an out parameter is still to be read from it.
-				if (outParams == null && m_OwnsArguments)
-					ReleaseArguments(pars);
-
-				return outParams == null
-					? CompiledAccess.Return(context, script, retv)
-					: BuildReturnValue(script, outParams, pars, retv);
+				retv = m_OptimizedFunc(obj, pars);
 			}
-			catch
+			else if (m_OptimizedAction != null)
 			{
-				throw;
+				m_OptimizedAction(obj, pars);
+				retv = DynValue.Void;
 			}
+			else if (m_IsArrayElementAccess)
+			{
+				retv = AccessArrayElement((Array)obj, pars);
+			}
+			else if (m_IsAction)
+			{
+				MethodInfo.InvokeUnwrapped(obj, pars);
+				retv = DynValue.Void;
+			}
+			else
+			{
+				retv = MethodInfo.InvokeUnwrapped(obj, pars);
+			}
+
+			// Reflection and the compiled adapter read the values out of the array. A subclass may have
+			// built one of its own; an out parameter is still to be read from it.
+			if (outParams == null && m_OwnsArguments)
+				ReleaseArguments(pars);
+
+			return outParams == null
+				? CompiledAccess.Return(context, script, retv)
+				: BuildReturnValue(script, outParams, pars, retv);
+		}
+
+		private readonly AwaitPattern m_Await;
+
+		/// <summary>
+		/// The call of a method whose result a script waits for. Values of out and ref parameters are not returned.
+		/// </summary>
+		private DynValue WaitingCall(Script script, object obj, ScriptExecutionContext context, CallbackArguments args, int first)
+		{
+			List<int> outParams;
+			object[] pars = base.BuildArgumentList(script, obj, context, args, out outParams);
+			object awaitable = MethodInfo.InvokeUnwrapped(obj, pars);
+
+			if (outParams == null && m_OwnsArguments)
+				ReleaseArguments(pars);
+
+			return m_Await.Return(context, script, awaitable);
+		}
+
+		/// <summary>
+		/// The call of a method whose result has the name of something to wait for and no GetAwaiter: a player
+		/// whose code was stripped. Who meets this on a phone has only the text of the error.
+		/// </summary>
+		private DynValue StrippedCall(Script script, object obj, ScriptExecutionContext context, CallbackArguments args, int first)
+		{
+			List<int> outParams;
+			object[] pars = base.BuildArgumentList(script, obj, context, args, out outParams);
+			object result = MethodInfo.InvokeUnwrapped(obj, pars);
+
+			if (outParams == null && m_OwnsArguments)
+				ReleaseArguments(pars);
+
+			// A registered type of such a name is a value like any other.
+			if (result != null && UserData.GetDescriptorForObject(result) == null)
+				throw ScriptRuntimeException.AwaiterStripped(MethodInfo.DeclaringType.Name + "." + Name, ((MethodInfo)MethodInfo).ReturnType);
+
+			return CompiledAccess.Return(context, script, result);
 		}
 
 		/// <summary>
@@ -414,6 +459,10 @@ namespace MoonSharp.Interpreter.Interop
 			else
 				t.Set("ret", DynValue.NewString(((MethodInfo)this.MethodInfo).ReturnType.FullName));
 
+			// The generated call hands its result to ScriptAwaitable.Return.
+			if (m_Await != null)
+				t.Set("awaits", DynValue.True);
+
 			if (this.MethodInfo.DeclaringType.IsArray)
 			{
 				t.Set("arraytype", DynValue.NewString(this.MethodInfo.DeclaringType.GetElementType().FullName));
@@ -425,6 +474,10 @@ namespace MoonSharp.Interpreter.Interop
 			t.Set("decltype", DynValue.NewString((first != null && first.IsVisible ? first : this.MethodInfo.DeclaringType).FullName));
 			t.Set("static", DynValue.NewBoolean(this.IsStatic));
 			t.Set("extension", DynValue.NewBoolean(this.ExtensionMethodType != null));
+
+			// Generated code calls it on a copy: the generator warns once for each struct.
+			if (!this.IsConstructor && !this.IsStatic && this.ExtensionMethodType == null && first == this.MethodInfo.DeclaringType && CanChangeStruct(this.MethodInfo))
+				t.Set("changes", DynValue.NewBoolean(true));
 
 			var pars = DynValue.NewPrimeTable();
 
@@ -470,7 +523,18 @@ namespace MoonSharp.Interpreter.Interop
 
 		private static bool IsInParameter(ParameterInfo p)
 		{
-			return p.GetCustomAttributesData().Any(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.IsReadOnlyAttribute");
+			return IsReadOnly(p.GetCustomAttributesData());
+		}
+
+		private static bool CanChangeStruct(MethodBase method)
+		{
+			return Framework.Do.IsValueType(method.DeclaringType) && !method.Name.StartsWith("get_", StringComparison.Ordinal)
+				&& !IsReadOnly(method.GetCustomAttributesData()) && !IsReadOnly(method.DeclaringType.GetCustomAttributesData());
+		}
+
+		private static bool IsReadOnly(IList<CustomAttributeData> attributes)
+		{
+			return attributes.Any(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.IsReadOnlyAttribute");
 		}
 
 		private static bool IsByRefLike(Type type)

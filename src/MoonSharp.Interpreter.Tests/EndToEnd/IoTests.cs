@@ -98,6 +98,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			"\u0661\u0662|nil|\u0661\u0662", "1\u0662|1|\u0662", "\u00a05|nil|\u00a05",
 		};
 
+		[Lua52]
 		[Test]
 		public void Read_Number_ReadsWhatLua52Reads()
 		{
@@ -241,6 +242,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		/// <summary>Runs <paramref name="code"/> with a full platform and the global "dir", a new empty directory.</summary>
 		private static DynValue InTempDirectory(string code)
 		{
+			return InTempDirectory(code, LuaVersion.Lua52);
+		}
+
+		private static DynValue InTempDirectory(string code, LuaVersion version)
+		{
 			string dir = Path.Combine(Path.GetTempPath(), "moonsharp-io-" + Guid.NewGuid().ToString("N"));
 			Directory.CreateDirectory(dir);
 
@@ -250,7 +256,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				WithPlatform(new StandardPlatformAccessor(), () =>
 				{
-					Script script = new Script(CoreModules.Preset_Complete);
+					Script script = new Script(CoreModules.Preset_Complete, version);
 					script.Globals.Set("dir", DynValue.NewString(dir + Path.DirectorySeparatorChar));
 					result = script.DoString(code);
 				});
@@ -397,7 +403,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(r.Tuple[2].IsNil());
 			Assert.IsTrue(r.Tuple[3].Boolean);
 			Assert.IsFalse(r.Tuple[4].Boolean);
-			Assert.AreEqual("bad argument #2 to 'open' (invalid mode)", r.Tuple[5].String);
+			Assert.AreEqual("bad argument #2 to 'io.open' (invalid mode)", r.Tuple[5].String);
 		}
 
 		// "*L" added a line end to a last line without one, and every line ended at a "\r" too, which was lost: a
@@ -558,6 +564,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// The text of a write waits in a buffer, so flush, seek and close are what fails on a full disk. Their
 		// exceptions, and those of a read, went through pcall and ended the host.
+		[Lua52]
 		[Test]
 		public void AFullDisk_IsNilAndAMessage()
 		{
@@ -658,6 +665,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// os.execute gave nil for a command that worked, and os.exit did not take a boolean.
+		[Lua52]
 		[Test]
 		public void OsExecuteAndExit_FollowLua52()
 		{
@@ -744,6 +752,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The offset went through the conversions of CLR calls: "2" failed and 1.5 was 2.
+		[Lua52]
 		[Test]
 		public void Seek_ReadsItsArgumentsAsLua()
 		{
@@ -775,6 +784,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// At the end of the file a wrong format gave nil, as if the file had ended there.
+		[Lua52]
 		[Test]
 		public void Read_RefusesAWrongFormatAtTheEndToo()
 		{
@@ -792,7 +802,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Close_OfNilLeavesTheDefaultOutputOpen()
 		{
-			CheckLua("bad argument #1 to 'close' (userdata expected, got nil) file|true closed file", @"
+			CheckLua("bad argument #1 to 'io.close' (userdata expected, got nil) file|true closed file", @"
 				io.output(path)
 				local ok, message = pcall(io.close, nil)
 				put(message, io.type(io.output()))
@@ -816,6 +826,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				fail(function() io.read() end) fail(function() io.lines() end)");
 		}
 
+		[Lua52]
 		[Test]
 		public void Write_OfNothingSucceedsOnAFileOpenForReading()
 		{
@@ -837,6 +848,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local f = io.open(path) put(f:read('*a')) f:close()");
 		}
 
+		[Lua52]
 		[Test]
 		public void Rename_NamesNoFileInItsMessage()
 		{
@@ -854,6 +866,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				fail(function() io.open(path, 'rb+') end)");
 		}
 
+		[Lua52]
 		[Test]
 		public void AFullDisk_HasTheMessageAndNumberOfC()
 		{
@@ -888,6 +901,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// A host's stream can fail with any exception; only an IOException was caught here.
+		[Lua52]
 		[Test]
 		public void Seek_OfAStreamThatFailsIsNilAndAMessage()
 		{
@@ -908,6 +922,76 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local f = io.open(path, 'wb') f:write('ab\n', rest) f:close()
 				local function read(between) local f = io.open(path, 'r+b') f:read('*l') between(f) local s = f:read('*a') f:close() return s == rest end
 				put(read(function(f) f:flush() end), read(function(f) f:setvbuf('no') end), read(function(f) f:seek('cur') f:flush() end))");
+		}
+
+		// Lua 5.3 dropped the '*' of a read format: a Lua 5.5 script reads with both spellings.
+		[Test]
+		public void Read_FormatsWithoutTheStar()
+		{
+			const string code = @"
+				local f = io.open(dir .. 'n', 'w') f:write('12 0x10 3.5\nline2\nline3\n', 7, ' ', 7.0, '\n') f:close()
+				f = io.open(dir .. 'n')
+				local a, b, c = f:read('n', '*n', 'n')
+				local l1, l2, l3, rest = f:read('l', 'l', 'L', 'a')
+				local position = f:seek('set', 2)
+				f:close()
+				local count, fourth = select('#', io.lines(dir .. 'n')), select(4, io.lines(dir .. 'n'))
+				return table.concat({ tostring(a), tostring(b), tostring(c), l1, l2, l3, rest, tostring(position), tostring(count), io.type(fourth) or 'nil' }, '|')";
+
+			// A Lua 5.2 script writes the star, and the same reads give the same text.
+			string starred = code.Replace("'n'", "'*n'").Replace("'l'", "'*l'").Replace("'L'", "'*L'").Replace("'a'", "'*a'");
+			Assert.AreEqual("12|16|3.5||line2|line3\n|7 7\n|2|1|nil", InTempDirectory(starred).String);
+			Assert.AreEqual("bad argument #1 to 'read' (invalid option)",
+				InTempDirectory("local f = io.open(dir .. 'n', 'w') f:close() f = io.open(dir .. 'n') local ok, e = pcall(f.read, f, 'n') f:close() return e").String);
+
+			// Lua 5.5: integers stay integers, a float is written as one, io.lines gives the file as a fourth value.
+			Assert.AreEqual("12|16|3.5||line2|line3\n|7 7.0\n|2|4|file", InTempDirectory(code, LuaVersion.Lua55).String);
+
+			// The error number is an integer, and io.type wants an argument.
+			Assert.AreEqual("2 integer integer integer false bad argument #1 to 'io.type' (value expected)", InTempDirectory(@"
+				local a, b, c = select(3, os.remove('none')), select(3, os.rename('none', 'other')), select(3, io.open('none'))
+				local ok, message = pcall(io.type)
+				return table.concat({ a, math.type(a), math.type(b), math.type(c), tostring(ok), message }, ' ')", LuaVersion.Lua55).String);
+			Assert.AreEqual("integer", InTempDirectory(@"
+				local f = io.open(dir .. 'n', 'w') f:write('12') f:close()
+				f = io.open(dir .. 'n') local n = f:read('n') f:close()
+				return math.type(n)", LuaVersion.Lua55).String);
+		}
+
+		// Lua 5.5: a file is a to-be-closed value, and io.lines closes its file when the loop ends early.
+		[Test]
+		public void File_IsClosedAtTheEndOfItsScope()
+		{
+			Assert.AreEqual("file|closed file|a|closed file|a,b|closed file|closed file", InTempDirectory(@"
+				local f = io.open(dir .. 'c', 'w') f:write('a\nb\n') f:close()
+				local kept, inside
+				do local g <close> = io.open(dir .. 'c') kept = g inside = io.type(g) end
+				local first, file
+				for l in io.lines(dir .. 'c') do first, file = l, select(4, io.lines(dir .. 'c')) break end
+				local it, _, _, handle = io.lines(dir .. 'c')
+				for l in it, nil, nil, handle do first = l break end
+				local all = {}
+				local it2, _, _, handle2 = io.lines(dir .. 'c')
+				for l in it2, nil, nil, handle2 do all[#all + 1] = l end
+				local closedTwice
+				do local h <close> = io.open(dir .. 'c') closedTwice = h h:close() end
+				file:close()
+				return table.concat({ inside, io.type(kept), first, io.type(handle), table.concat(all, ','), io.type(handle2), io.type(closedTwice) }, '|')", LuaVersion.Lua55).String);
+		}
+
+		// Of Lua 5.5.1, which stops after 200 characters, and 5.2.4, which has no such end: the number and what is left.
+		[Test]
+		public void Read_ALongNumeral()
+		{
+			const string code = @"
+				local out = {}
+				for _, text in ipairs { ('1'):rep(200) .. ' x', ('1'):rep(201) .. ' x', '0.' .. ('3'):rep(300) .. ' x', ('0'):rep(250) .. '7 y', (' '):rep(500) .. '12 x' } do
+					local f = io.open(dir .. 'n', 'w') f:write(text) f:close()
+					f = io.open(dir .. 'n') local n = f:read('*n') out[#out + 1] = (n and 'number ' or 'nil ') .. #f:read('*a') f:close()
+				end
+				return table.concat(out, '|')";
+			Assert.AreEqual("number 2|nil 3|nil 104|nil 53|number 2", InTempDirectory(code, LuaVersion.Lua55).String);
+			Assert.AreEqual("number 2|number 2|number 2|number 2|number 2", InTempDirectory(code, LuaVersion.Lua52).String);
 		}
 	}
 }

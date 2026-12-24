@@ -67,6 +67,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// Lua 5.4 refuses these seeds. Their sequences are fixed here so that no runtime's cast from double decides
 		// them: before, 0.5 and 0 were one seed, and so were nan, the infinities and everything past 2^31 on x64.
+		[Lua52]
 		[Test]
 		public void MathRandom_SeedsThatAreNoIntegerAreDefined()
 		{
@@ -84,6 +85,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return tostring(first(0) == first(-0.0)) .. ' ' .. tostring(first('42') == first(42))"));
 		}
 
+		[Lua52]
 		[Test]
 		public void MathRandom_RangeResultsIncludeBothBoundsAndNothingElse()
 		{
@@ -99,6 +101,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// Bounds went through a cast to int: random(1, 2^40) and random(2^53, 2^54) returned negative numbers.
+		[Lua52]
 		[Test]
 		public void MathRandom_WideRangesStayInside()
 		{
@@ -120,14 +123,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return 'ok'"));
 		}
 
+		[Lua52]
 		[Test]
 		public void MathRandom_ArgumentsAndResultsAreThoseOfLua52()
 		{
-			Assert.AreEqual("bad argument #1 to 'random' (interval is empty)|bad argument #1 to 'random' (interval is empty)"
-				+ "|bad argument #2 to 'random' (interval is empty)|bad argument #2 to 'random' (interval is empty)"
-				+ "|bad argument #2 to 'random' (interval is empty)|wrong number of arguments|0"
-				+ "|bad argument #1 to 'random' (number expected, got nil)|bad argument #1 to 'random' (number expected, got nil)"
-				+ "|bad argument #2 to 'random' (number expected, got nil)", Run(@"
+			Assert.AreEqual("bad argument #1 to 'math.random' (interval is empty)|bad argument #1 to 'math.random' (interval is empty)"
+				+ "|bad argument #2 to 'math.random' (interval is empty)|bad argument #2 to 'math.random' (interval is empty)"
+				+ "|bad argument #2 to 'math.random' (interval is empty)|wrong number of arguments|0"
+				+ "|bad argument #1 to 'math.random' (number expected, got nil)|bad argument #1 to 'math.random' (number expected, got nil)"
+				+ "|bad argument #2 to 'math.random' (number expected, got nil)", Run(@"
 				local function err(...) return (select(2, pcall(math.random, ...))) end
 				return table.concat({ err(0), err(0/0), err(2, 1), err(0/0, 1), err(1, 0/0), err(1, 2, 3), select('#', math.randomseed(1)),
 					err(nil), err(nil, 5), err(5, nil) }, '|')"));

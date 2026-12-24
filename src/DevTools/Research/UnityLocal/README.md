@@ -9,7 +9,10 @@ measure on IL2CPP" ("Checked without Unity"):
 | `unity-link.sh` | Strips the package with Unity's own linker (`il2cpp/build/deploy/UnityLinker`) at one stripping level and says whether the members that only reflection reaches are left |
 | `unity-il2cpp.sh`, `il2cpp/` | Builds a console program from the package with Unity's own linker, il2cpp and libil2cpp, and runs it: the test suite, or a `main.cs` of yours. `il2cpp/EngineStub.cs` stands in for the engine types the package uses |
 | `il2cpp/build.py`, `il2cpp/Baselib.cpp` | With `ARCH=x64` or `ARCH=arm64`, `unity-il2cpp.sh` compiles il2cpp's C++ with these instead of Unity's build driver |
-| `il2cpp/Samples.cs` | Plays the samples of the package as a player does: `STUB=src/TestRunners/PhoneCheck/UnityStub.cs unity-il2cpp.sh DATA OUT @FILES src/Unity/Samples`, where `FILES` lists this file and `src/Unity/Samples/*/*.cs` with full paths |
+| `gc-check.sh` | The suite, the samples and the soak with `il2cpp/GcCheck.cpp`, in one command |
+| `il2cpp/GcCheck.cpp` | With `GC_CHECK=1 INCREMENTAL=3 ARCH=x64`, `unity-il2cpp.sh` builds a program that searches its heap for missing write barriers while it runs, and ends with exit code 97 when there is one ([incremental-collector.md](../../../../docs/research/2026-12-24-incremental-collector.md)). `GC_DROP=1000000` leaves out one of a million, which has to be noticed |
+| `il2cpp/Samples.cs` | Plays the samples of the package as a player does: `STUB=src/TestRunners/PhoneCheck/UnityStub.cs unity-il2cpp.sh DATA OUT @FILES src/Unity/Samples`, where `FILES` lists this file, `src/TestRunners/UnitySamplesCheck/UpdatesCheck.cs` and `src/Unity/Samples/*/*.cs` with full paths |
+| `il2cpp/barriers.py` | With `COUNT_BARRIERS=1`, `unity-il2cpp.sh` builds a program that counts its write barriers; [VmLoops](../VmLoops/README.md) uses it |
 | `il2cpp/EventTable.cs` | What event handlers of scripts, or a plain `ConditionalWeakTable`, leave behind after millions of objects ([soak.md](../../../../docs/research/2026-12-24-soak.md)) |
 | `stack.sh`, `il2cpp/Stack.cs` | The native stack that nested calls into C# take, on a program that `unity-il2cpp.sh DATA OUT il2cpp/Stack.cs gsub 90` built (`OUT/build/app`) |
 | `mono/` | `bench.exe`: the `workloads-tsv` runner of `src/DevTools/Benchmarks` (the same three files the test bed compiles) as a net48 executable, to run on Unity's Mono |
@@ -120,7 +123,7 @@ mise exec -- dotnet build -c Release -f net45 src/MoonSharp.Interpreter
 mise exec -- dotnet build -c Release $u/mono -o /tmp/uc/mono-this
 mise exec -- dotnet build -c Release $u/mono -p:MoonSharpDll=<baseline>/src/MoonSharp.Interpreter/bin/Release/net45/MoonSharp.Interpreter.dll -o /tmp/uc/mono-base
 MONO=<unity-mono prefix>/bin/mono mise exec -- $u/rounds.sh /tmp/uc/rounds 5 \
-  src/DevTools/Benchmarks/bin/Release/net8.0/Benchmarks.dll <baseline>/src/DevTools/Benchmarks/bin/Release/net8.0/Benchmarks.dll \
+  src/DevTools/Benchmarks/bin/Release/net10.0/Benchmarks.dll <baseline>/src/DevTools/Benchmarks/bin/Release/net10.0/Benchmarks.dll \
   /tmp/uc/mono-this/bench.exe /tmp/uc/mono-base/bench.exe
 ```
 

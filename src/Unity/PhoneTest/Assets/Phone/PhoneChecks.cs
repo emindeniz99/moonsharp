@@ -24,7 +24,7 @@ namespace MoonSharp.PhoneTest
 	{
 		static readonly string[] Suites =
 		{
-			"logic", "numbers", "strings", "patterns", "tables", "errors", "json", "int64", "luau", "limits", "time-limit", "memory-limit", "hostile", "host", "bytecode", "no-bytecode",
+			"logic", "numbers", "strings", "patterns", "tables", "errors", "json", "int64", "lua55", "luau", "limits", "time-limit", "memory-limit", "hostile", "host", "bytecode", "no-bytecode",
 		};
 
 		public static List<PhoneCheck> All()
@@ -32,6 +32,7 @@ namespace MoonSharp.PhoneTest
 			var checks = new List<PhoneCheck>
 			{
 				new PhoneCheck("Scripts run", Start),
+				new PhoneCheck("Collector", Collector),
 				new PhoneCheck("print", Print),
 				new PhoneCheck("Scripts from Resources", Loader),
 				new PhoneCheck("Generated bindings", Generated),
@@ -49,8 +50,12 @@ namespace MoonSharp.PhoneTest
 				new PhoneCheck("Threads: first calls, 2", PhoneThreads.FirstCalls),
 				new PhoneCheck("Memory limit", MemoryLimit),
 				new PhoneCheck("Bytecode", Bytecode),
-				new PhoneCheck("Game programs", GamePrograms),
 			};
+			foreach (PhoneEngine engine in PhoneEngine.All)
+			{
+				PhoneEngine e = engine;
+				checks.Add(new PhoneCheck("Game programs, " + e.Name, () => GamePrograms(e)));
+			}
 			foreach (string suite in Suites)
 			{
 				string file = suite + ".suite.json";
@@ -62,7 +67,9 @@ namespace MoonSharp.PhoneTest
 		static bool s_Registered;
 
 		/// <summary>A script with the test's types, as a game registers them once at start.</summary>
-		public static Script NewScript()
+		public static Script NewScript() { return NewScript(PhoneEngine.All[0]); }
+
+		public static Script NewScript(PhoneEngine engine)
 		{
 			if (!s_Registered)
 			{
@@ -72,7 +79,7 @@ namespace MoonSharp.PhoneTest
 				UserData.RegisterType<EventArgs>();
 				s_Registered = true;
 			}
-			var script = new Script();
+			Script script = engine.New();
 			script.Globals["Api"] = typeof(PhoneApi);
 			script.Globals["Vec"] = typeof(PhoneVec);
 			script.Globals["Reflected"] = typeof(PhoneReflected);
@@ -127,6 +134,14 @@ namespace MoonSharp.PhoneTest
 			return platform;
 		}
 
+		// The build must have the collector that phone.py asked for, or the comparison is one of equal things.
+		static string Collector()
+		{
+			if (PhoneBuildInfo.Incremental != "")
+				Is("incremental GC " + PhoneBuildInfo.Incremental, PhoneBuildInfo.Collector, "the collector of this build");
+			return PhoneBuildInfo.Collector;
+		}
+
 		static string Print()
 		{
 			var script = new Script();
@@ -142,7 +157,11 @@ namespace MoonSharp.PhoneTest
 			var script = new Script();
 			script.Options.ScriptLoader = new UnityAssetsScriptLoader { ModulePaths = new[] { "?.lua" } };
 			Is("main module", script.DoFile("phone-main.lua").String, "DoFile and require of .lua files");
-			return null;
+
+			bool bytecode = Resources.Load<TextAsset>("MoonSharp/Scripts/phone-main").text.StartsWith("MoonSharp_dump_b64::", StringComparison.Ordinal);
+			if (PhoneBuildInfo.Compiled)
+				True(bytecode, "MoonSharp > Compile Scripts at Build was on, and the app has the source of its scripts: what CompiledScripts.cs changes when a build starts did not reach this build");
+			return bytecode ? "they are bytecode" : "they are source";
 		}
 
 		static string Generated()
@@ -182,8 +201,8 @@ namespace MoonSharp.PhoneTest
 		static string Structs()
 		{
 			Script s = NewScript();
-			Is("2 4 6", Lua(s, "(function() local v = Vec.__new() v.X = 1 v.Y = 2 v.Z = 3 v = Api.Scale(v, 2) return v.X .. ' ' .. v.Y .. ' ' .. v.Z end)()"), "fields, argument and result");
-			Is("6", Lua(s, "(function() local v = Vec.__new() v.X = 3 v:Double() return v.X end)()"), "a method that changes the struct");
+			Is("2 4 6", Lua(s, "(function() local v = Vec.__new() v.X = 1 v.Y = 2 v.Z = 3 v = Api.Scale(v, 2) return string.format('%g %g %g', v.X, v.Y, v.Z) end)()"), "fields, argument and result");
+			Is("6", Lua(s, "(function() local v = Vec.__new() v.X = 3 v:Double() return string.format('%g', v.X) end)()"), "a method that changes the struct");
 			return null;
 		}
 
@@ -196,6 +215,19 @@ namespace MoonSharp.PhoneTest
 			Is(7.5, s.DoString("return function(a, b) return a + b end").Function.Call<double, double, double>(3, 4.5), "typed call");
 			s.Globals["up"] = (Func<string, string>)(x => x.ToUpperInvariant());
 			Is("HI", Lua(s, "up('hi')"), "C# delegate in Lua");
+
+			foreach (string type in new[] { "Api", "Reflected" })
+				Is("7 7", Lua(s, "(function() local o, n = " + type + ".__new(), 0 local function f(x) n = n + x end"
+					+ " o.Scored.add(f) o:Score(7) o.Scored.remove(f) o:Score(7) return n .. ' ' .. n end)()"), "event with an int of " + type);
+			Is("true true far true", Lua(s, "(function() local o, r = Api.__new() o.Moved.add(function(m, v, name, fast)"
+				+ " r = tostring(m == Mode.On) .. ' ' .. tostring(v.X == 3) .. ' ' .. name .. ' ' .. tostring(fast) end) o:Score(3) return r end)()"), "event with an enum and a struct");
+
+			// No factory: IL2CPP may have no code for this one. Then add says so.
+			string other = Lua(s, "(function() local o, n = Reflected.__new(), 0 local ok, e = pcall(function() o.Unlisted.add(function(m, x) n = x end) end)"
+				+ " o:Score(3) return ok and 'raised ' .. tostring(n == 3) or e end)()");
+			True(other == "raised true" || other.Contains("PhoneReflected.Unlisted: ") && other.Contains("MoonSharpUserDataTypes"), "an event without a factory: " + other);
+			other = Lua(s, "select(2, pcall(function() Reflected.__new().Impossible.add(function() end) end))");
+			True(other.Contains("PhoneReflected.Impossible: "), "an event with a reference: " + other);
 			return null;
 		}
 
@@ -307,9 +339,9 @@ namespace MoonSharp.PhoneTest
 			{ "game_parse", "100", "300" },
 		};
 
-		static string GamePrograms()
+		static string GamePrograms(PhoneEngine engine)
 		{
-			List<KeyValuePair<string, Func<double, DynValue>>> programs = Games();
+			List<KeyValuePair<string, Func<double, DynValue>>> programs = Games(engine);
 			for (int i = 0; i < Expected.GetLength(0); i++)
 			{
 				int at = programs.FindIndex(p => p.Key == Expected[i, 0]);
@@ -322,10 +354,10 @@ namespace MoonSharp.PhoneTest
 		}
 
 		/// <summary>The programs, each called with its number of rounds.</summary>
-		public static List<KeyValuePair<string, Func<double, DynValue>>> Games()
+		public static List<KeyValuePair<string, Func<double, DynValue>>> Games(PhoneEngine engine)
 		{
 			var programs = new List<KeyValuePair<string, Func<double, DynValue>>>();
-			var script = new Script();
+			Script script = engine.New();
 			script.Globals["arg"] = DynValue.NewTable(script, DynValue.NewString("^game_"));
 			script.Globals["CASE"] = DynValue.NewCallback((context, args) =>
 			{

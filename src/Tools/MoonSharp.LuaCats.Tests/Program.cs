@@ -12,11 +12,13 @@ namespace MoonSharp.LuaCats.Tests
 {
 	/// <summary>
 	/// Checks the LuaCATS generator against the sample host (Sample.cs):
-	/// 1. the definitions match the committed ones in expected/ (--update rewrites them);
+	/// 1. the definitions match the committed ones in expected/ (--update rewrites them), and in expected-5.2/ for the
+	///    same host with Lua 5.2; everything below runs for both versions;
 	/// 2. the generator reports exactly the members the sample makes unreachable on purpose;
-	/// 3. scripts/good.lua, which uses only declared API, runs on the sample script;
-	/// 4. with --luals, lua-language-server finds nothing in the definitions or good.lua, and exactly the
-	///    marked problems in bad.lua (each line with "-- expect: code").
+	/// 3. scripts/good.lua and good-5.5.lua or good-5.2.lua, which use only declared API, run on the sample script;
+	/// 4. with --luals, lua-language-server finds nothing in the definitions or those files, and exactly the
+	///    marked problems in bad.lua and bad-5.5.lua or bad-5.2.lua (each line with "-- expect: code");
+	/// 5. with all modules, the standard library has exactly the gaps that docs/luacats.md lists.
 	/// </summary>
 	public static class Program
 	{
@@ -27,6 +29,13 @@ namespace MoonSharp.LuaCats.Tests
 		static readonly string[] ExpectedWarnings =
 		{
 			"Sample.Player.GetSecret: Sample.Secret is not registered: a script that reads one gets an error (\"cannot convert clr type\"); declared as any",
+			"Sample.Quest.Before: a script cannot handle this event: with a number, an enum or a struct a handler has up to 4 parameters, and none by reference",
+		};
+
+		// CoreModules.Preset_Complete with Debug, in both versions (docs/luacats.md).
+		static readonly string[] ExpectedGaps =
+		{
+			"debug.gethook", "debug.getlocal", "debug.sethook", "debug.setlocal", "io.popen",
 		};
 
 		static int s_Failures;
@@ -43,23 +52,47 @@ namespace MoonSharp.LuaCats.Tests
 			bool update = args.Contains("--update");
 			int luals = Array.IndexOf(args, "--luals");
 
-			LuaCatsResult result = LuaCatsGenerator.Generate(SampleApi.CreateScript());
+			string server = luals >= 0 && luals + 1 < args.Length ? args[luals + 1] : null;
+
+			CheckVersion("5.5", SampleApi.CreateScript, expected, update, server);
+			CheckVersion("5.2", SampleApi.CreateLua52Script, expected.TrimEnd('/', '\\') + "-5.2", update, server);
+
+			if (server == null)
+				Console.WriteLine("SKIP  lua-language-server checks (no --luals)");
+
+			Console.WriteLine(s_Failures == 0 ? "LUACATS_TESTS_PASS" : "LUACATS_TESTS_FAIL: " + s_Failures);
+			return s_Failures == 0 ? 0 : 1;
+		}
+
+		static void CheckVersion(string version, Func<Script> create, string expected, bool update, string luals)
+		{
+			Console.WriteLine("Lua " + version);
+			LuaCatsResult result = LuaCatsGenerator.Generate(create());
 
 			if (update)
 				result.WriteTo(expected);
 
 			CheckFiles(result, expected);
-			CheckDeterministic(result);
+			CheckDeterministic(result, create);
 			CheckWarnings(result);
-			CheckGoodScriptRuns();
+			CheckGaps(create().Options.LanguageVersion);
+			CheckGoodScriptRuns(create, "good.lua");
+			CheckGoodScriptRuns(create, "good-" + version + ".lua");
 
-			if (luals >= 0 && luals + 1 < args.Length)
-				CheckWithLanguageServer(result, args[luals + 1]);
-			else
-				Console.WriteLine("SKIP  lua-language-server checks (no --luals)");
+			// good.lua called the extension method IsAlive, which leaves a member without overloads in the descriptor.
+			Check(LuaCatsGenerator.Generate(create()).Files.SequenceEqual(result.Files), "the same files after scripts have run");
 
-			Console.WriteLine(s_Failures == 0 ? "LUACATS_TESTS_PASS" : "LUACATS_TESTS_FAIL: " + s_Failures);
-			return s_Failures == 0 ? 0 : 1;
+			if (luals != null)
+				CheckWithLanguageServer(result, luals, version);
+		}
+
+		static void CheckGaps(LuaVersion version)
+		{
+			const string offers = "lua-language-server still offers ";
+			string[] gaps = LuaCatsGenerator.Generate(new Script(CoreModules.Preset_Complete | CoreModules.Debug, version)).Warnings
+				.Where(w => w.StartsWith(offers)).Select(w => w.Substring(offers.Length).Split(',')[0]).ToArray();
+
+			Check(gaps.SequenceEqual(ExpectedGaps), "with all modules, the missing functions are the documented ones", "got: " + string.Join(", ", gaps));
 		}
 
 		static void Check(bool ok, string what, string detail = null)
@@ -77,10 +110,10 @@ namespace MoonSharp.LuaCats.Tests
 				string.Join("\n", differences) + "\nRun with --update to rewrite them, then review the diff.");
 		}
 
-		static void CheckDeterministic(LuaCatsResult result)
+		static void CheckDeterministic(LuaCatsResult result, Func<Script> create)
 		{
 			// A second script from the same setup (registrations are already there) gives the same files.
-			LuaCatsResult again = LuaCatsGenerator.Generate(SampleApi.CreateScript());
+			LuaCatsResult again = LuaCatsGenerator.Generate(create());
 			Check(again.Files.SequenceEqual(result.Files), "a second run gives the same files");
 		}
 
@@ -95,23 +128,23 @@ namespace MoonSharp.LuaCats.Tests
 				"no standard library mismatches left", string.Join("\n", result.Warnings));
 		}
 
-		static void CheckGoodScriptRuns()
+		static void CheckGoodScriptRuns(Func<Script> create, string name)
 		{
-			Script script = SampleApi.CreateScript();
-			string good = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "scripts", "good.lua"));
+			Script script = create();
+			string good = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "scripts", name));
 
 			try
 			{
-				script.DoString(good, null, "good.lua");
-				Check(true, "good.lua runs on the sample script");
+				script.DoString(good, null, name);
+				Check(true, name + " runs on the sample script");
 			}
 			catch (InterpreterException ex)
 			{
-				Check(false, "good.lua runs on the sample script", ex.DecoratedMessage ?? ex.Message);
+				Check(false, name + " runs on the sample script", ex.DecoratedMessage ?? ex.Message);
 			}
 		}
 
-		static void CheckWithLanguageServer(LuaCatsResult result, string luals)
+		static void CheckWithLanguageServer(LuaCatsResult result, string luals, string version)
 		{
 			string root = Path.Combine(Path.GetTempPath(), "moonsharp-luacats-" + Guid.NewGuid().ToString("N"));
 			string scripts = Path.Combine(AppContext.BaseDirectory, "scripts");
@@ -125,19 +158,25 @@ namespace MoonSharp.LuaCats.Tests
 				var found = RunLanguageServer(luals, defs, Path.Combine(root, "log-defs"));
 				Check(found.Count == 0, "lua-language-server: definitions have no diagnostics", string.Join("\n", found));
 
-				found = RunWorkspace(luals, result, root, Path.Combine(scripts, "good.lua"));
-				Check(found.Count == 0, "lua-language-server: good.lua has no diagnostics", string.Join("\n", found));
+				foreach (string good in new[] { "good.lua", "good-" + version + ".lua" })
+				{
+					found = RunWorkspace(luals, result, root, Path.Combine(scripts, good));
+					Check(found.Count == 0, "lua-language-server: " + good + " has no diagnostics", string.Join("\n", found));
+				}
 
-				string bad = Path.Combine(scripts, "bad.lua");
-				var want = File.ReadAllLines(bad)
-					.Select((text, i) => new { Line = i + 1, Match = Regex.Match(text, "-- expect: ([a-z-]+)") })
-					.Where(x => x.Match.Success)
-					.Select(x => x.Line + " " + x.Match.Groups[1].Value)
-					.ToList();
-				found = RunWorkspace(luals, result, root, bad);
-				var got = found.Select(f => string.Join(" ", f.Split(' ').Take(2))).Distinct().ToList();
-				Check(got.SequenceEqual(want), "lua-language-server: bad.lua gets exactly the " + want.Count + " expected diagnostics",
-					"expected:\n  " + string.Join("\n  ", want) + "\ngot:\n  " + string.Join("\n  ", found));
+				foreach (string name in new[] { "bad.lua", "bad-" + version + ".lua" })
+				{
+					string bad = Path.Combine(scripts, name);
+					var want = File.ReadAllLines(bad)
+						.Select((text, i) => new { Line = i + 1, Match = Regex.Match(text, "-- expect: ([a-z-]+)") })
+						.Where(x => x.Match.Success)
+						.Select(x => x.Line + " " + x.Match.Groups[1].Value)
+						.ToList();
+					found = RunWorkspace(luals, result, root, bad);
+					var got = found.Select(f => string.Join(" ", f.Split(' ').Take(2))).Distinct().ToList();
+					Check(got.SequenceEqual(want), "lua-language-server: " + name + " gets exactly the " + want.Count + " expected diagnostics",
+						"expected:\n  " + string.Join("\n  ", want) + "\ngot:\n  " + string.Join("\n  ", found));
+				}
 			}
 			finally
 			{

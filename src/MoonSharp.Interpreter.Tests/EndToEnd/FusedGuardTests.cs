@@ -27,6 +27,44 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public DebuggerAction GetAction(int ip, SourceRef sourceref) { return new DebuggerAction() { Action = DebuggerAction.ActionType.Run }; }
 		}
 
+		[Test]
+		public void FusedGuard_TheClosingValueOfACallableTable()
+		{
+			// Without a debugger, the results are such a list when the iterator is called through __call. The loop then
+			// closed the first local variable of the outermost function.
+			Assert.AreEqual("body 1, loop closed, done, outer closed", new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(@"
+				local out = {}
+				local function closes(text) return setmetatable({}, { __close = function() out[#out + 1] = text end }) end
+				local function outer()
+					local first <close> = closes('outer closed')
+					local function inner()
+						local once = setmetatable({}, { __call = function(self, s, c) if not c then return 1 end end })
+						for i in (function() return once, nil, nil, closes('loop closed') end)() do out[#out + 1] = 'body ' .. i end
+						out[#out + 1] = 'done'
+					end
+					inner()
+				end
+				outer()
+				return table.concat(out, ', ')").String);
+		}
+
+		[Test]
+		public void FusedGuard_TheClosingValueOfPairsUnderADebugger()
+		{
+			// pairs has four results in Lua 5.5. With a debugger they are a list, not values on the stack of the VM, where
+			// the loop then found something else as its closing value.
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.AttachDebugger(new IdleDebugger());
+			Assert.AreEqual("1 7 closed 2", s.DoString(@"
+				local a, b, c, d, e = 1, 'x', 3, 4, 5
+				local out, t = {}, { 7 }
+				for k, v in pairs(t) do out[#out + 1] = k .. ' ' .. v end
+				local function mine() return next, t, nil, setmetatable({}, { __close = function() out[#out + 1] = 'closed' end }) end
+				for k in mine() do end
+				out[#out + 1] = select('#', pairs(t)) - 2
+				return table.concat(out, ' ')").String);
+		}
+
 		static Script NewScript(bool fused, long memoryLimit)
 		{
 			Script s = new Script(CoreModules.Preset_Complete);
@@ -98,6 +136,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return s.Call(s.LoadString(Writes), freeze);
 		}
 
+		[EveryLuaVersion]
 		[Test]
 		public void ReadOnly_FusedWritesAreRefusedAsUnfusedOnes()
 		{

@@ -25,6 +25,51 @@ namespace MoonSharp.Interpreter.CoreLib
 			return Result(executionContext, LuaValue.FromNumber(number));
 		}
 
+		/// <summary>
+		/// A whole number that Lua 5.3 and later give as an integer (a length, a count, a position): an integer
+		/// for a Lua 5.5 script, else a float as before.
+		/// </summary>
+		public static DynValue Result(this ScriptExecutionContext executionContext, long integer)
+		{
+			return executionContext != null && executionContext.RunsLibraryFunction
+				? executionContext.Return(integer) : NewValue(Integer(executionContext, integer));
+		}
+
+		public static DynValue Result(this ScriptExecutionContext executionContext, int integer)
+		{
+			return Result(executionContext, (long)integer);
+		}
+
+		/// <summary>
+		/// The value <see cref="Result(ScriptExecutionContext, long)"/> returns.
+		/// </summary>
+		public static LuaValue Integer(ScriptExecutionContext executionContext, long integer)
+		{
+			if (executionContext != null && executionContext.Lua55)
+				return LuaValue.FromInteger(integer);
+
+			return LuaValue.FromNumber(integer);
+		}
+
+		/// <summary>
+		/// <see cref="Integer"/> as a new value, for a result among several.
+		/// </summary>
+		public static DynValue Whole(this ScriptExecutionContext executionContext, long integer)
+		{
+			return executionContext != null && executionContext.Lua55 ? DynValue.NewInteger(integer) : DynValue.NewNumber((double)integer);
+		}
+
+		/// <summary>
+		/// The text of a value as tostring and print give it: a float as the script's version of Lua writes it.
+		/// </summary>
+		public static string ToPrintString(this ScriptExecutionContext executionContext, DynValue value)
+		{
+			if (value.Type == DataType.Number && !value.IsInteger && executionContext.Lua55)
+				return NumberFormatting.ToLua55String(value.Number);
+
+			return value.ToPrintStringPlain();
+		}
+
 		public static DynValue Result(this ScriptExecutionContext executionContext, string str)
 		{
 			return Result(executionContext, LuaValue.FromString(str));
@@ -49,8 +94,8 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			int first;
 			LuaValue[] results = executionContext.ReserveResults(2, out first);
-			results[first] = a;
-			results[first + 1] = b;
+			results[first].Set(a);
+			results[first + 1].Set(b);
 			return ScriptExecutionContext.ResultInContext;
 		}
 
@@ -68,9 +113,9 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			int first;
 			LuaValue[] results = executionContext.ReserveResults(3, out first);
-			results[first] = a;
-			results[first + 1] = b;
-			results[first + 2] = c;
+			results[first].Set(a);
+			results[first + 1].Set(b);
+			results[first + 2].Set(c);
 			return ScriptExecutionContext.ResultInContext;
 		}
 
@@ -78,6 +123,31 @@ namespace MoonSharp.Interpreter.CoreLib
 		{
 			return value.Type == DataType.Number || value.Type == DataType.Boolean || value.Type == DataType.String
 				? NewValue(value) : value.ToDynValue();
+		}
+
+		/// <summary>
+		/// Two whole numbers, integers for a Lua 5.5 script (<see cref="Integer"/>).
+		/// </summary>
+		public static DynValue Results(this ScriptExecutionContext executionContext, long a, long b)
+		{
+			if (executionContext == null || !executionContext.RunsLibraryFunction)
+				return DynValue.NewTuple(Whole(executionContext, a), Whole(executionContext, b));
+
+			int first;
+			LuaValue[] results = executionContext.ReserveResults(2, out first);
+
+			if (executionContext.Lua55)
+			{
+				results[first].SetInteger(a);
+				results[first + 1].SetInteger(b);
+			}
+			else
+			{
+				results[first].SetNumber(a);
+				results[first + 1].SetNumber(b);
+			}
+
+			return ScriptExecutionContext.ResultInContext;
 		}
 
 		public static DynValue Results(this ScriptExecutionContext executionContext, double a, double b)
@@ -100,7 +170,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 				for (int i = 0; i < count; i++)
 				{
-					results[first + i] = values[i];
+					results[first + i].Set(values[i]);
 					values[i].Object = null;
 				}
 
@@ -126,8 +196,10 @@ namespace MoonSharp.Interpreter.CoreLib
 			switch (value.Type)
 			{
 				case DataType.Number: return DynValue.NewNumber(value.Number);
+				case LuaValue.IntegerType: return DynValue.NewInteger(value.Integer);
 				case DataType.Boolean: return DynValue.NewBoolean(value.Number != 0);
-				default: return DynValue.NewString(value.String);
+				case DataType.String: return DynValue.NewString(value.String);
+				default: return value.ToDynValue();
 			}
 		}
 	}

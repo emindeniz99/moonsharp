@@ -46,8 +46,29 @@ The failures are those of [2026-12-24-il2cpp-older-unity.md](2026-12-24-il2cpp-o
 
 `perf/write-barriers` leaves out the store, and with it the barrier, where the slot holds the same reference already. That is right: nothing changes for the collector.
 
+**Two engines that came later**, the same check, Low stripping, no missing barrier [C]:
+
+| Code | Unity | Language | Suite: passed, failed, skipped | References searched |
+|---|---|---|---|---|
+| Lua 5.5 as the default, `batch/2026-12-24-p` 0a0f920f | 6000.0 | 5.5 | 2,235, 2, 91 | 6,015,990,884 |
+| | 6000.0 | 5.2 | 2,235, 2, 91 | 5,997,004,725 |
+| | 6000.0, High | 5.5 | 2,235, 2, 91 | 5,548,049,439 |
+| | 6000.0, High | 5.2 | 2,235, 2, 91 | 5,921,411,226 |
+| register engine, `feat/register-vm-lua55` 8546f010 | 6000.0 | 5.5 | 2,260, 2, 91 | 7,132,787,252 |
+| | 6000.0 | 5.2 | 2,260, 2, 91 | 6,767,343,146 |
+| | 2022.3 | 5.5 | 2,259, 3, 91 | 7,376,640,931 |
+| | 2022.3 | 5.2 | 2,259, 3, 91 | 7,205,173,982 |
+| | 2021.3 | 5.5 | 2,258, 4, 91 | 6,963,043,959 |
+| | 2021.3 | 5.2 | 2,258, 4, 91 | 7,552,479,009 |
+
+The failures are the known ones of each version ([table](2026-12-24-il2cpp-older-unity.md#result)); none is new.
+
+The register engine is off by default. In these runs it was on, and a counter in the program said that 10 million functions started with register code. The first run of it found
+that register code used the array of the value stack from before the stack grew; its author found lost writes there and repaired them.
+
 **Controls** [C]:
 
+- One instruction of the register engine, "new table into a register", without its barrier: found in 6 of 6 runs of a small program, which ends normally in 6 of 6 without the search.
 - `LuaValue.StoreObject` without its barrier, taken out of the generated C++: found in 6 of 6 runs of a small program. Without the search, the same program ended
   normally in 2 of 3.
 - One barrier in a million left out at random: found in 10 of 12 runs of the small program. In the suite 12 were left out and one was found: a slot of the

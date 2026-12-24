@@ -560,6 +560,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(alive, 30);
 		}
 
+		// What a C# function at that depth used stayed for good and counted: 0.3 MB for 5,000 levels, 3 MB for 50,000.
+		[Test]
+		public void MemoryLimit_ADeepRecursionLeavesNothing()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.MemoryLimit = 100 * MB;
+			s.DoString("function f(n) if n == 0 then return 0 end return 1 + tonumber(f(n - 1)) end f(10)");
+			DynValue call = s.LoadString("return f(20000)");
+			long before = s.MeasureMemory();
+			Assert.AreEqual(20000, s.Call(call).Number);
+			Assert.Less(s.MeasureMemory() - before, 10000);
+		}
+
 		// The same for the context that pcall of a C# function uses again: each coroutine has one, so a script held as many
 		// texts as it had coroutines. The second is a coroutine that is dead: nothing measures it and lets go of its contexts.
 		[Test]

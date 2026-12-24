@@ -145,6 +145,14 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue @char(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			if (args.Count == 1)
+			{
+				long one = Library55.Integer(args, 0, "char");
+
+				if (one >= 0 && one <= 255)
+					return executionContext.Result(LongText.OneCharacter((char)one));
+			}
+
 			StringBuilder text = new StringBuilder(args.Count);
 
 			for (int i = 0; i < args.Count; i++)

@@ -205,12 +205,12 @@ Time against before, register engine, Lua 5.5. IL2CPP: Unity 6000.0, x64, increm
 | `t[#t + 1] = i` | 0.58 | 0.79 | 0.44 |
 | `table.insert(t, i)` | 0.81 | 0.89 | 0.61 |
 | `ipairs`, 100 numbers | 0.90 | 1.02 | 0.92 |
-| `table.sort`, 100 numbers | 1.06 | 0.94 | 0.92 |
-| `table.concat`, 100 numbers | 1.08 | 1.03 | 1.08 |
+| `table.sort`, 100 numbers | 0.97 | 0.94 | 0.92 |
+| `table.concat`, 100 numbers | 1.02 | 1.03 | 1.08 |
 
 - **A value in pieces is slow to copy.** `sort` first took 1.29 of the time on IL2CPP, with only 7% more instructions on Mono. A list writes a number into a `LuaValue` in three stores, and a copy of the whole
-  reads it with a 16-byte load, which waits for them [U]. `sort` passes its values by reference now. But it reads them by assignment to a local: through a reference every string costs a write
-  barrier (`table.concat` of strings 1.10 that way).
+  reads it with a 16-byte load, which waits for them [S]. `sort` and `table.concat` take a number of a list by reference now (`TryGetListValue`): 1.08 to 0.97 and 1.09 to 1.02 of the time. Any other value they
+  read by assignment to a local: through a reference every string costs a write barrier (`table.concat` of strings 1.10 that way).
 - Random stores, losses and loops (`programs/tables`), 6,000 rounds a run and four runs, agree with a plain list in both versions and on both engines. Two planted faults, a number of the wrong kind stored and the
   kind forgotten, showed at once.
 

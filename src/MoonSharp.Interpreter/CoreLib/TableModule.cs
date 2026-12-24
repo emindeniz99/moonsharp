@@ -41,6 +41,8 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (executionContext != null)
 				executionContext.LibraryWork((count & (Piece - 1)) / 4);
 
+			int unshared = count > 250 ? UnsharedValues(t, ii, count) : 0;
+
 			if (executionContext != null && executionContext.RunsLibraryFunction)
 			{
 				if (count == 1)
@@ -58,7 +60,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					return ScriptExecutionContext.ResultInContext;
 				}
 
-				if (40L * UnsharedValues(t, ii, count) > 16L * count)
+				if (40L * unshared > 16L * count)
 				{
 					// The values as a '...' tuple (ValueStack.VarArgs) over an array of their own.
 					executionContext.CheckBuffer(MemoryMeter.ValueBytes / 2 * count);
@@ -77,8 +79,8 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 
 			// Before the array and what it holds is made; in characters.
-			if (executionContext != null && count > 250)
-				executionContext.CheckBuffer(4 * count + 20 * UnsharedValues(t, ii, count));
+			if (executionContext != null)
+				executionContext.CheckBuffer(4 * count + 20 * unshared);
 
 			DynValue[] v = new DynValue[count];
 
@@ -266,24 +268,28 @@ namespace MoonSharp.Interpreter.CoreLib
 
 					while (true)
 					{
-						vi = List.RawGetValue(++i);
+						if (!List.TryGetListValue(++i, ref vi))
+							vi = List.RawGetValue(i);
 
 						while (LessThan(ref vi, ref pivot))
 						{
 							if (i >= u)
 								throw new ScriptRuntimeException("invalid order function for sorting");
 
-							vi = List.RawGetValue(++i);
+							if (!List.TryGetListValue(++i, ref vi))
+								vi = List.RawGetValue(i);
 						}
 
-						vj = List.RawGetValue(--j);
+						if (!List.TryGetListValue(--j, ref vj))
+							vj = List.RawGetValue(j);
 
 						while (LessThan(ref pivot, ref vj))
 						{
 							if (j <= l)
 								throw new ScriptRuntimeException("invalid order function for sorting");
 
-							vj = List.RawGetValue(--j);
+							if (!List.TryGetListValue(--j, ref vj))
+								vj = List.RawGetValue(j);
 						}
 
 						if (j < i)
@@ -410,12 +416,14 @@ namespace MoonSharp.Interpreter.CoreLib
 			StringBuilder sb = new StringBuilder();
 			int longValue = 1024 - sep.Length;
 			bool lua55 = executionContext.Lua55;
+			LuaValue v = default(LuaValue);
 
 			try
 			{
 				for (int i = start; i <= end; i++)
 				{
-					LuaValue v = list.RawGetValue(i);
+					if (!list.TryGetListValue(i, ref v))
+						v = list.RawGetValue(i);
 
 					if (v.Type != DataType.Number && v.Type != DataType.String && v.Type != LuaValue.IntegerType)
 						throw new ScriptRuntimeException("invalid value ({1}) at index {0} in table for 'concat'", i, v.Type.ToLuaTypeString());

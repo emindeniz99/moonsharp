@@ -286,6 +286,15 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="TryGetArrayValue"/> for a table that is a list of numbers; else false. RawGetValue makes a copy, which
+		/// waits until the number that was just written has arrived in memory.
+		/// </summary>
+		internal bool TryGetListValue(int key, ref LuaValue value)
+		{
+			return m_List != null && TryGetArrayValue(key, ref value);
+		}
+
+		/// <summary>
 		/// Replaces the value of number key <paramref name="key"/> with <paramref name="value"/> (not nil) when it is in
 		/// the array part and not nil; else false, also for a read-only table, whose error the general path raises, and for
 		/// one with floats only, for which it converts.

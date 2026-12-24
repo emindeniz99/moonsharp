@@ -144,6 +144,11 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   no security fixes any more. The library itself is unchanged.
 - An overload that takes all the arguments of a call comes before one that drops some, in both versions of Lua: `F(string)` beside
   `F(params object[])` with `("a", "b")` lost the `"b"`.
+- Loops with `pairs` or `next` over string keys, metamethods, `math.random`, patterns, `tonumber` and `sub(i, i)` do less
+  work, most of all in IL2CPP code, where each character read from a string is a call: a step of `pairs` hashes no key
+  (19% fewer instructions on Mono, 13% on .NET 8), a metamethod's name and the key of the random generator are hashed
+  once, a pattern is read from an array, and a string of one character is not allocated again
+  ([measurements](docs/research/2026-12-24-string-scan.md)).
 - Loading a script is faster and makes less garbage: the lexer makes no object
   for a token and no string for a name it has seen, a reserved word, an operator
   or a comment, and a source is split into lines only for a debugger. Per KB of

@@ -16,7 +16,20 @@ using MoonSharp.Interpreter;
 static class Yields
 {
 	static readonly Encoding Bytes = Encoding.GetEncoding("iso-8859-1");
-	static int s_Yields, s_Measured;
+	static int s_Yields, s_Measured, s_Getters;
+
+	/// <summary>A property whose getter calls Lua: UD.v in the programs. The value stack can move in the middle of a GetField.</summary>
+	class WithGetter
+	{
+		internal DynValue Function;
+		public DynValue v { get { s_Getters++; return Function.Function.Call(5); } }
+	}
+
+	static DynValue Getter(Script script)
+	{
+		UserData.RegisterType<WithGetter>(InteropAccessMode.Reflection);
+		return UserData.Create(new WithGetter() { Function = script.DoString("local function deep(n, ...) if n == 0 then return ... end return deep(n - 1, ...) end return function(n) return (deep(n, n + 1, {})) end") });
+	}
 
 	static Func<string, int, string> Host(string harness, LuaVersion version, bool register, Random random)
 	{
@@ -24,6 +37,7 @@ static class Yields
 		script.Options.RegisterVm = register;
 		script.Options.UseLuaErrorLocations = true;
 		script.Globals["HOST"] = (Action)(() => { });
+		script.Globals["UD"] = Getter(script);
 		DynValue run = script.DoString(harness, null, "harness.lua");
 
 		if (run.Type == DataType.Table)
@@ -98,6 +112,7 @@ static class Yields
 		var script = new Script(CoreModules.Preset_Complete, version);
 		script.Options.RegisterVm = register;
 		script.Globals["HOST"] = (Action)(() => { });
+		script.Globals["UD"] = Getter(script);
 		script.DoString("local pcall, yield = pcall, coroutine.yield function HOOK() pcall(yield) end");
 		string changed = harness.Replace("  if #out", "  HOOK() if #out").Replace("local HOST=HOST", "local HOOK=HOOK local HOST=HOST");
 
@@ -125,7 +140,7 @@ static class Yields
 		}
 
 		LuaVersion version = args[0] == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52;
-		string harness = File.ReadAllText(args[1], Bytes);
+		string harness = File.ReadAllText(args[1], Bytes).Replace("\"xpcall\"} do", "\"xpcall\",\"UD\"} do"); // that of 5.2 has a list of the names
 		string[] programs = File.ReadAllText(args[2], Bytes).TrimEnd('\n').Split(new[] { "\n--@@@" }, StringSplitOptions.RemoveEmptyEntries);
 		var random = new Random(1);
 		Func<string, int, string> stack = Host(harness, version, false, random), register = Host(harness, version, true, random);
@@ -166,7 +181,7 @@ static class Yields
 				differences++;
 		}
 
-		Console.WriteLine("{0} programs as Lua {1}, {2} do not compile, {3} yields, {4} measurements, {5} differences; at {6} yields {7} times too much held", programs.Length, args[0], failed, s_Yields, s_Measured, differences, looked, more);
+		Console.WriteLine("{0} programs as Lua {1}, {2} do not compile, {3} yields, {4} measurements, {8} getters in C#, {5} differences; at {6} yields {7} times too much held", programs.Length, args[0], failed, s_Yields, s_Measured, differences, looked, more, s_Getters);
 		return differences == 0 && more == 0 ? 0 : 1;
 	}
 }

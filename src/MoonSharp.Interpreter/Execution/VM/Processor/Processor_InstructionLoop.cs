@@ -1698,6 +1698,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			m_ValueStack.RemoveLast(count);
 			m_ValueStack.Push(DynValue.NewTuple(values).ToLuaValue());
+
+			// Each value was copied, as in GiveResults: return n, f(n - 1) copies them all again at every level.
+			if (values.Length >= 64)
+				LibraryWork(values.Length >> 2);
 		}
 
 		private void ExecToNum(ref CodeInstruction i)

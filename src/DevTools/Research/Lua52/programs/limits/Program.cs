@@ -387,6 +387,12 @@ static class Limits
 		string[] programs = File.ReadAllText(args[0], Bytes).TrimEnd('\n').Split(new[] { "\n--@@@\n" }, StringSplitOptions.None);
 		int seed = args.Length > 1 ? int.Parse(args[1]) : 1, show = args.Length > 2 ? int.Parse(args[2]) : 5, only = args.Length > 3 ? int.Parse(args[3]) - 1 : -1;
 		UserData.RegisterType<Thing>(InteropAccessMode.Reflection);
+		// REGISTER_VM=1 runs register code, where this interpreter has that option.
+		PropertyInfo registers = typeof(ScriptOptions).GetProperty("RegisterVm");
+
+		if (registers != null && Environment.GetEnvironmentVariable("REGISTER_VM") == "1")
+			registers.SetValue(Script.DefaultOptions, true, null);
+
 		Script.DefaultOptions.LanguageVersion = Environment.GetEnvironmentVariable("LUA_VERSION") == "5.2" ? LuaVersion.Lua52 : LuaVersion.Lua55;
 		int now = 0, stops = 0, refusals = 0;
 		double worstLate = 0;
@@ -474,13 +480,16 @@ static class Limits
 				if (!endless && again.Outcome != Outcome.Stopped ? again.Text != free.Text : !Prefix(free.Text.TrimEnd('\n'), again.Text) && !Prefix(again.Text.TrimEnd('\n'), free.Text))
 					Find("2 another output after a stop", n, FirstDifference(free.Text, again.Text));
 
-				foreach (string how in new[] { "memory", "stop", "library", "time", "both" })
+				// The stacks grow at a few calls of thousands, and only a limit that a growth reaches shows what is wrong there.
+				bool calls = program.StartsWith("--calls", StringComparison.Ordinal);
+
+				foreach (string how in new[] { "memory", "stop", "library", "time", "both" }.Concat(Enumerable.Repeat("memory", calls ? 12 : 0)))
 				{
 					long before = used.Held(), limit = 0;
 
 					if (how == "memory" || how == "both")
 					{
-						double room = Math.Max(50000, counted * 1.3);
+						double room = Math.Max(calls ? 5000000 : 50000, counted * 1.3);
 						limit = used.Script.MemoryLimit = used.Script.MeasureMemory() + (long)Math.Exp(Math.Log(20000) + s_Random.NextDouble() * (Math.Log(room) - Math.Log(20000)));
 						used.Samples = 6;
 					}

@@ -15,14 +15,15 @@ Each fault is a patch file with a few header lines before the diff (see README.m
 A name can be followed by environment variables for that run: the engine (REGISTER_VM) and the Lua version of the tests
 that name none (MOONSHARP_TEST_LUA).
 
-The script copies the working tree, builds it, and checks that every named test passes there. Then it plants one fault
-at a time, builds the project it is in, and runs the tests that the fault names: each has to fail. A run that ends the
-process or takes longer than --timeout counts as noticed. The script fails (exit 1) when a fault is not noticed, when a
-patch no longer applies, when a fault does not compile, or when a named test does not exist or fails without a fault. It
-goes on with the other faults then, and lists all that went wrong at the end.
+The script copies the working tree, builds it, and checks that every named test passes there. Then it plants the
+faults, one in a copy at a time, builds the project it is in, and runs the tests that the fault names: each has to
+fail. A run that ends the process or takes longer than --timeout counts as noticed. The script fails (exit 1) when a
+fault is not noticed, when a patch no longer applies, when a fault does not compile, or when a named test does not
+exist or fails without a fault. It goes on with the other faults then, and lists all that went wrong at the end.
 """
 import argparse
 import os
+import queue
 import re
 import shutil
 import signal
@@ -30,6 +31,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -122,10 +124,50 @@ def run_test(tree, test, timeout):
     return "pass" if code == 0 and int(done.group(1)) > 0 else "missing"
 
 
+def plant(tree, fault, timeout):
+    """(the line to print, what went wrong) for one fault in a copy that is built and sound, as it is again afterwards."""
+    began = time.time()
+    saved = {f: (tree / f).read_bytes() for f in fault.files if (tree / f).exists()}
+    # git apply ignores a patch for files outside the repository it finds, so it must find none.
+    code, output = run(["git", "-c", "core.autocrlf=false", "apply", "--whitespace=nowarn", fault.path.resolve()], tree, 60)
+
+    if code != 0:
+        return f"STALE       {fault.path.name}", [f"{fault.path.name} no longer applies:\n{output}"]
+
+    verdicts, problems, originals = [], [], {}
+
+    for project in {project_of(tree, f) for f in fault.files}:
+        code, output = build(project, 600)
+        if code != 0:
+            verdicts = ["does not compile"]
+            problems.append(f"{fault.path.name} does not compile:\n" + "\n".join(re.findall(r".*error.*", output)[:3]))
+            break
+        deploy(tree, project, originals)
+    else:
+        for test in fault.tests:
+            result = run_test(tree, test, timeout)
+            verdicts.append(result)
+            if result == "pass":
+                problems.append(f"{fault.path.name} is NOT noticed by {test.line}: {fault.what}")
+
+    for f, data in saved.items():
+        (tree / f).write_bytes(data)
+        os.utime(tree / f)  # newer than the build of the fault
+
+    # The next fault can be in another project.
+    for target, data in originals.items():
+        target.write_bytes(data)
+
+    return (f"{'NOT NOTICED' if problems else 'noticed    '} {fault.path.name} ({', '.join(verdicts)}, "
+            f"{time.time() - began:.0f} s)", problems)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("words", nargs="*", help="only the faults whose file name contains one of these")
     p.add_argument("--timeout", type=int, default=120, help="seconds for one test (default %(default)s)")
+    p.add_argument("--jobs", type=int, default=max(1, min(3, (os.cpu_count() or 1) - 1)),
+                   help="faults planted at the same time (default %(default)s)")
     p.add_argument("--keep", action="store_true", help="keep the scratch copy")
     a = p.parse_args()
 
@@ -134,7 +176,8 @@ def main():
         sys.exit("no fault to plant")
 
     start = time.time()
-    tree = Path(tempfile.mkdtemp(prefix="moonsharp-controls-"))
+    folder = Path(tempfile.mkdtemp(prefix="moonsharp-controls-"))
+    tree = folder / "copy0"
     problems = []
 
     try:
@@ -165,49 +208,30 @@ def main():
         # costs nothing when they notice; 1.5 seconds were too few once on a busy machine.
         os.environ.setdefault("MOONSHARP_THREAD_SECONDS", "15")
 
+        sound = [f for f in faults if not any(t.line in broken for t in f.tests)]
+
         for fault in faults:
-            if any(t.line in broken for t in fault.tests):
+            if fault not in sound:
                 print(f"NOT PLANTED {fault.path.name}: its test does not pass without it", flush=True)
-                continue
 
-            began = time.time()
-            saved = {f: (tree / f).read_bytes() for f in fault.files if (tree / f).exists()}
-            # git apply ignores a patch for files outside the repository it finds, so it must find none.
-            code, output = run(["git", "-c", "core.autocrlf=false", "apply", "--whitespace=nowarn", fault.path.resolve()], tree, 60)
+        # One copy for each fault that is planted at the same time.
+        copies = queue.Queue()
+        copies.put(tree)
 
-            if code != 0:
-                problems.append(f"{fault.path.name} no longer applies:\n{output}")
-                print(f"STALE       {fault.path.name}", flush=True)
-                continue
+        for k in range(1, min(a.jobs, len(sound))):
+            copies.put(shutil.copytree(tree, folder / f"copy{k}", symlinks=True))
 
-            projects = {project_of(tree, f) for f in fault.files}
-            verdicts, originals = [], {}
+        def next_fault(fault):
+            copy = copies.get()
+            try:
+                return plant(copy, fault, a.timeout)
+            finally:
+                copies.put(copy)
 
-            for project in projects:
-                code, output = build(project, 600)
-                if code != 0:
-                    verdicts = ["does not compile"]
-                    problems.append(f"{fault.path.name} does not compile:\n" + "\n".join(re.findall(r".*error.*", output)[:3]))
-                    break
-                deploy(tree, project, originals)
-            else:
-                for test in fault.tests:
-                    result = run_test(tree, test, a.timeout)
-                    verdicts.append(result)
-                    if result == "pass":
-                        problems.append(f"{fault.path.name} is NOT noticed by {test.line}: {fault.what}")
-
-            missed = "pass" in verdicts or "does not compile" in verdicts
-            print(f"{'NOT NOTICED' if missed else 'noticed    '} {fault.path.name} ({', '.join(verdicts)}, "
-                  f"{time.time() - began:.0f} s)", flush=True)
-
-            for f, data in saved.items():
-                (tree / f).write_bytes(data)
-                os.utime(tree / f)  # newer than the build of the fault
-
-            # The next fault can be in another project.
-            for target, data in originals.items():
-                target.write_bytes(data)
+        with ThreadPoolExecutor(a.jobs) as pool:
+            for line, wrong in pool.map(next_fault, sound):
+                print(line, flush=True)
+                problems += wrong
 
         for problem in problems:
             print("ERROR:", problem, file=sys.stderr)
@@ -217,9 +241,9 @@ def main():
         return 1 if problems else 0
     finally:
         if a.keep:
-            print("scratch copy:", tree)
+            print("scratch copies:", folder)
         else:
-            shutil.rmtree(tree, ignore_errors=True)
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 if __name__ == "__main__":

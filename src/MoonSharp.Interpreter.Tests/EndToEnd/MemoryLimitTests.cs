@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using NUnit.Framework;
 
@@ -408,6 +409,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// few frames with many locals
 			AssertStopped("local f = load('local f, n = ... ' .. ('local a, b, c, d, e, g, h, i, j, k '):rep(18) .. ' if n == 0 then coroutine.yield() else f(f, n - 1) end') " +
 				"local t = {} held = t for i = 1, 1000 do t[i] = coroutine.wrap(function() f(f, 500) end) t[i]() end");
+			// a call of a function with a fixed number of parameters, which has a way of its own in register code
+			AssertStopped("local function f(f, n) " + string.Concat(Enumerable.Repeat("local a, b, c, d, e, g, h, i, j, k ", 18)) + " if n == 0 then return 0 end local r = f(f, n - 1) return r end f(f, 1500)");
 			// the values of an argument list wait on the stack while its next argument runs
 			AssertStopped(@"local t = {} held = t for i = 1, 1000 do t[i] = i + 0.5 end
 				local function v(...) return ... end

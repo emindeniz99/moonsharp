@@ -287,9 +287,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"local t = {} while true do table.move({1, 2, 3}, 1, 3, 1, t) end" })
 			{
 				Script script = Lua55();
-				script.Options.InterruptHandler = n => n >= 100000;
+				int looks = 0;
+				script.Options.InterruptHandler = n => ++looks == 10;
 
-				Assert.Throws<ScriptInterruptedException>(() => script.DoString(code), code);
+				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => script.DoString(code), code);
+
+				// The handler looks every 10,000 instructions, and far more often where a call goes over a long string.
+				if (code.Contains("100000"))
+					Assert.Less(ex.Instructions, 5000, code);
 			}
 		}
 
@@ -528,9 +533,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// Every way that Lua code could run while a stop by the host travels up: close handlers, the closing value
 		// of a generic for, message handlers, coroutines that wait or run, nested and mutual, inside library
-		// functions that call back. Stopped at every 1,000th instruction, each run ends at once, and no Lua code
-		// runs after the stop: the first shape, which starts itself again from its handler inside gsub, ran for
-		// minutes when the handlers were still called.
+		// functions that call back. Stopped at the 1st to the 20th look of the handler and at some later ones, each run
+		// ends at once, and no Lua code runs after the stop: the first shape, which starts itself again from its
+		// handler inside gsub, ran for minutes when the handlers were still called.
 		[Test]
 		public void Lua55_NoLuaCodeRunsAfterAStopByTheHost()
 		{
@@ -595,11 +600,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			foreach (string shape in shapes)
 			{
-				for (int at = 1000; at <= 40000; at += 1000)
+				foreach (int at in Enumerable.Range(1, 20).Concat(new[] { 30, 60, 100, 200 }))
 				{
 					Script script = Lua55();
 					bool stop = false;
-					int after = 0, asked = 0;
+					int after = 0, asked = 0, looks = 0;
 					int point = at;
 
 					// From the stop on: what the script does before it is its own time (errors through 100 levels
@@ -611,10 +616,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					{
 						if (stop)
 							asked++;
-						else if (n >= point)
+						else if (++looks == point)
+						{
+							stop = true;
 							watch.Start();
+						}
 
-						return stop = stop || n >= point;
+						return stop;
 					};
 					script.Globals["mark"] = (Action)(() => { if (stop) after++; });
 					script.Globals["host"] = (Action<Closure>)(f => f.Call());
@@ -630,7 +638,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						ended = ex;
 					}
 
-					string where = shape.Substring(0, 60) + " stopped at " + at;
+					string where = shape.Substring(0, 60) + " stopped at look " + at;
 					Assert.IsTrue(ended is ScriptInterruptedException || ended is ScriptRuntimeException, where + ": " + ended);
 					Assert.AreEqual(0, after, where + ": Lua code after the stop");
 					Assert.IsTrue(asked <= 2, where + ": the handler was asked " + asked + " times after it said stop");

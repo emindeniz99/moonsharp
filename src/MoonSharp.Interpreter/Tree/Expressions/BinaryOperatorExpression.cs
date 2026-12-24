@@ -10,7 +10,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 	class BinaryOperatorExpression : Expression
 	{
 		[Flags]
-		private enum Operator
+		internal enum Operator
 		{
 			NotAnOperator = 0,
 
@@ -282,9 +282,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 
 
-		Expression m_Exp1, m_Exp2;
-		Operator m_Operator;
-		int m_Line;
+		internal Expression m_Exp1, m_Exp2;
+		internal Operator m_Operator;
+		internal int m_Line;
 
 
 
@@ -458,6 +458,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (m_Operator == Operator.Greater || m_Operator == Operator.GreaterOrEqual)
 			{
 				bc.Emit_Swap(0, 1);
+				Address = bc.GetJumpPointForNextInstruction();
 				bc.SetLuaLine(bc.Emit_Operator(m_Operator == Operator.Greater ? OpCode.Less : OpCode.LessEq), m_Line);
 				return;
 			}
@@ -468,6 +469,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (opcode == OpCode.Mod && bc.Script.Lua55)
 				opcode = OpCode.Mod55;
 
+			Address = bc.GetJumpPointForNextInstruction();
 			bc.SetLuaLine(bc.Emit_Operator(opcode), m_Line);
 
 			if (ShouldInvertBoolean(m_Operator))

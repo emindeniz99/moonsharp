@@ -94,7 +94,8 @@ namespace MoonSharp.Interpreter
 				DebugInput = s => { return Script.GlobalOptions.Platform.DefaultInput(s); },
 				CheckThreadAccess = true,
 				ScriptLoader = PlatformAutoDetector.GetDefaultScriptLoader(),
-				TailCallOptimizationThreshold = 65536
+				TailCallOptimizationThreshold = 65536,
+				RegisterVm = true
 			};
 		}
 
@@ -280,6 +281,11 @@ namespace MoonSharp.Interpreter
 			return Measure().Bytes;
 		}
 
+		internal void AllowRegisters()
+		{
+			m_MainProcessor.AllowRegisters();
+		}
+
 		MemoryMeter Measure()
 		{
 			MemoryMeter meter = new MemoryMeter(m_SeenByMeter);
@@ -421,7 +427,7 @@ namespace MoonSharp.Interpreter
 			MemoryLeft = bytes > left ? Math.Max(left, 0) : Math.Max(left, m_MemoryLimit / 4);
 
 			// A script that catches the error in a loop is measured every time, so the time counts.
-			m_MainProcessor.CountInstructions(meter.Steps);
+			m_MainProcessor.CountMeasurement(meter.Steps);
 
 			if (bytes > left)
 				throw CoreLib.StringLib.LongText.NotEnoughMemory();

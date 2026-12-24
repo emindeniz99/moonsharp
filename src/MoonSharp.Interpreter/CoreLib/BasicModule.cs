@@ -153,6 +153,15 @@ namespace MoonSharp.Interpreter.CoreLib
 			// The frame of the level. pcall calls error without a frame, so level 1, the caller, is on top then.
 			int frame = level - (executionContext.LentByProcessor ? 0 : 1);
 
+			// A function that ended in a tail call has no frame in Lua: "return raise(msg)" with error(msg, 2)
+			// in raise names the caller of the function that says so, not that function. A tail call of a C function
+			// keeps the frame, in Lua too.
+			for (int i = 1; i <= frame && i < stacktrace.Length; i++)
+			{
+				if (stacktrace[i].FrameIndex >= 0 && stacktrace[i].Address >= 0 && cor.CalledAsTailCall(stacktrace[i - 1]))
+					frame++;
+			}
+
 			WatchItem wi = level > 0 && frame < stacktrace.Length ? stacktrace[frame] : null;
 
 			// The location of a C# function (address -1) is the call of it, which is not where the error is.

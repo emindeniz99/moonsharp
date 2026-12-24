@@ -625,9 +625,11 @@ return y;
 				string load = option == BinaryChunks.Allowed ? Loads : Refused;
 				string file = option == BinaryChunks.Refused ? Refused : Loads;
 				string mode = option == BinaryChunks.Allowed ? Loads : " attempt to load a binary chunk (mode is ''); ";
+				// require names the module that does not load, as Lua does.
+				string module = option == BinaryChunks.Refused ? " error loading module 'f' from file 'f':\n\t" + Refused.TrimStart() : Loads;
 
 				Assert.AreEqual("load" + load + "reader" + load + "mode" + mode + "loadstring" + load + "loadsafe" + load
-					+ "loadfile" + file + "loadfilesafe" + file + "dofile" + file + "require" + file + "text 8",
+					+ "loadfile" + file + "loadfilesafe" + file + "dofile" + file + "require" + module + "text 8",
 					s.Call(s.LoadString(code), dump).String);
 
 				// The host's own streams and files load dumps too, but for Refused.
@@ -836,6 +838,7 @@ return y;
 			foreach (bool dumped in new[] { false, true })
 			{
 				Script s = new Script();
+				s.Options.RegisterVm = false; // a dump has no register code
 				long last = 0;
 				s.Options.InterruptHandler = n => { last = n; return false; };
 				DynValue chunk = dumped ? s.LoadStream(new MemoryStream(DumpOf(source))) : s.LoadString(source);

@@ -13,6 +13,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal int DefinedVarsCount { get; private set; }
 		internal string LastDefinedVarName { get; private set; }
 
+		// The jump and the label in register code, -1 until they are compiled.
+		internal int RegisterJump = -1;
+		internal int RegisterLabel = -1;
+
 		int m_Jump = -1;
 		int m_LabelAddress = -1;
 
@@ -23,7 +27,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 		// The goto is where a value waits to be closed (Lua 5.4), and the first key it closes.
 		bool m_Closes;
-		int m_CloseFromKey;
+		internal int m_CloseFromKey;
 
 		public GotoStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)

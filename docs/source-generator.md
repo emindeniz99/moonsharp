@@ -241,9 +241,9 @@ script as well, but knows only doubles: compile it again.
 
 ## Roslyn version
 
-| Unity | Manual asks for | Compiler it ships (measured by xlua-ng) |
+| Unity | Manual asks for | Compiler it ships (measured by xLua-NG, but for the one of Linux) |
 |---|---|---|
-| 2021.3 | Microsoft.CodeAnalysis 3.8, `ISourceGenerator` | 4.3.1 in 2021.3.45f2 |
+| 2021.3 | Microsoft.CodeAnalysis 3.8, `ISourceGenerator` | 4.3.1 in 2021.3.45f2; the editor for Linux of that version has 3.9.0 |
 | 2022.3 | Microsoft.CodeAnalysis 3.8, `ISourceGenerator` | 4.3.1 in 2022.3.62f3 |
 | Unity 6 | Microsoft.CodeAnalysis.CSharp 4.3 | 4.3.1 in 6000.0 to 6000.3, 4.10.0 in 6000.6 |
 

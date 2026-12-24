@@ -48,7 +48,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static long OptionalInteger(CallbackArguments args, int index, string function, long defaultValue)
 		{
-			return args.Count > index && args.TypeAt(index) != DataType.Nil ? Library55.Integer(args, index, function) : defaultValue;
+			return Library55.IsGiven(args, index) ? Library55.Integer(args, index, function) : defaultValue;
 		}
 
 		// Decodes the code point at pos; returns the position after it, or -1 for a surrogate without its pair.

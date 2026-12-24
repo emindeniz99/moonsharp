@@ -80,8 +80,8 @@ Messages that changed, old first:
 | `function is not a function and has no __call metamethod.` (`ArgumentException` of `script.Call`) | `a nil value is not a function and has no __call metamethod: does the script define the function that you call, and did the script load?` |
 | an empty `Message` when a dead coroutine is resumed | `cannot resume dead coroutine` |
 
-`Script.VERSION` is "3.0.0.0" and `_VERSION` in a script is "MoonSharp 3.0.0.0"; `Script.LUA_VERSION` is "5.5" whatever
-the script runs: ask `script.Options.LanguageVersion`.
+`Script.VERSION` is "3.0.0.0". `_VERSION` is "Lua 5.5" in a Lua 5.5 script and "MoonSharp 3.0.0.0" in a Lua 5.2 script. `Script.LUA_VERSION` is
+"5.5" whatever the script runs: ask `script.Options.LanguageVersion`.
 
 ## 3. C# that does not compile, or does not load
 
@@ -111,4 +111,5 @@ enums, custom converters, `[MoonSharpModule]`, `DynValue.NewCallback` with tail 
 C# with `AutoYieldCounter`, `UnityAssetsScriptLoader` with `require`, the sandbox presets, `PropertyTableAssigner`, the REPL,
 and a descriptor that Hardwire 2.0.0 generated. An exception of C# still passes through `pcall` to the host.
 
-Everything else, with its reason, is in [MIGRATING.md](MIGRATING.md): 4,900 lines, in the order in which the work was done.
+You need nothing else to upgrade. To look something up, [MIGRATING.md](MIGRATING.md#index-by-topic) has every change with its reason, behind an index
+by topic.

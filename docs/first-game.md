@@ -74,7 +74,7 @@ Lua for somebody who writes C#, in the words of this script and the next ones yo
 |---|---|
 | `local price`, `function buy(item)` | A variable or function without `local` is global: C# finds `buy` in `script.Globals`, not `wave`. |
 | `nil`, `prices[item] == nil` | `null`; a key that a table does not have gives `nil`, no exception. Only `nil` and `false` count as false: `0` and `""` are true. |
-| `field:Spawn(...)`, `tower.Gold` | A colon calls a method, a dot reads a field or property. `field.Spawn(...)` is the mistake: Lua then passes no object. |
+| `field:Spawn(...)`, `tower.Gold` | A colon calls a method, a dot reads a field or property. With an object of C# a dot calls a method too; with a table of Lua it is a mistake, because Lua then passes no object. |
 | `"Wave " .. number`, `~=`, `and`, `or`, `not` | `+` for strings, `!=`, `&&`, `\|\|`, `!`. |
 | `for i = 1, 3 do` | `for (int i = 1; i <= 3; i++)`: the end counts. Lists start at 1, and `#list` is their length. |
 | `{ cannon = 30 }`, `{ 10, 20 }` | A table is both a dictionary and a list. |
@@ -214,7 +214,8 @@ public class Field
 ```
 
 - **The script calls C#** through the types with `[MoonSharpUserData]`: `field:Spawn(...)` returns an `Enemy`, and the
-  script calls `enemy:Hit(...)` on it. `RegisterAll` registers their generated bindings.
+  script calls `enemy:Hit(...)` on it. `RegisterAll` registers their generated bindings. Constructors, enums, events and lists:
+  [csharp-types.md](csharp-types.md).
 - **C# calls the script** in `Call`: when an enemy dies, when one reaches the tower, when the player presses a button of
   the shop. `Buy` returns what the script answered.
 - **One call in a frame** runs every function that waits: `update(Time.deltaTime)`.
@@ -234,7 +235,7 @@ Each of these is one message in the Console, with the file and the line; the gam
 | `wait_until(field.Alive == 0)` | game.lua:(10,14-32): wait_until needs a function, as in wait_until(function() return door.Open end), and got a boolean |
 | `wait(1)` in `buy`, which C# calls | game.lua:(44,8-11): wait outside of a function that routines.start runs |
 | `enemy:Hit(tower.Damage)` when there is no enemy | game.lua:(25,14-31): attempt to index a nil value (local 'enemy') |
-| a missing `end` | game.lua:(54,0): 'end' expected near '\<eof>' |
+| a missing `end` in `waves` | game.lua:(54,0): 'end' expected (to close 'function' at line 14) near \<eof> |
 
 A function that fails has ended: after an error in `wave` no more goblins come, and `shoot` goes on. An error in a
 function that C# calls ends that call only. After a syntax error nothing of the script is there, so `Call` looks first

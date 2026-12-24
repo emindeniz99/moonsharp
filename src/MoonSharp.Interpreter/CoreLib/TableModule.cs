@@ -98,9 +98,6 @@ namespace MoonSharp.Interpreter.CoreLib
 		/// </summary>
 		private static bool IsSmallerAsValues(Table t, int first, int count)
 		{
-			if (count > ValueStack.MaxVarArgs)
-				return false;
-
 			int unshared = 0;
 
 			for (int i = 0; i < count; i++)

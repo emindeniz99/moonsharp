@@ -68,17 +68,25 @@ namespace DotNetCoreTestRunner.Dap
 		/// <summary>Attaches scripts at ports that are free, the first at the returned one.</summary>
 		static RemoteDebuggerService Attach(out int port, params Script[] scripts)
 		{
+			return Attach(out port, false, scripts);
+		}
+
+		static RemoteDebuggerService Attach(out int port, bool http, params Script[] scripts)
+		{
 			for (int attempt = 0; ; attempt++)
 			{
 				port = 20000 + Random.Shared.Next(30000);
-				var service = new RemoteDebuggerService(new RemoteDebuggerOptions()
-				{
-					NetworkOptions = Utf8TcpServerOptions.LocalHostOnly | Utf8TcpServerOptions.SingleClientOnly,
-					RpcPortBase = port,
-				});
+				RemoteDebuggerService service = null;
 
 				try
 				{
+					service = new RemoteDebuggerService(new RemoteDebuggerOptions()
+					{
+						NetworkOptions = Utf8TcpServerOptions.LocalHostOnly | Utf8TcpServerOptions.SingleClientOnly,
+						HttpPort = http ? port + 1000 : (int?)null,
+						RpcPortBase = port,
+					});
+
 					foreach (Script script in scripts)
 						service.Attach(script, "script");
 
@@ -86,7 +94,7 @@ namespace DotNetCoreTestRunner.Dap
 				}
 				catch (SocketException) when (attempt < 20)
 				{
-					service.Dispose();
+					service?.Dispose();
 				}
 			}
 		}
@@ -162,6 +170,19 @@ namespace DotNetCoreTestRunner.Dap
 				client.Send(Handshake);
 				client.ReadUntil("<welcome");
 			}
+		}
+
+		[Test]
+		public void Remote_ServesItsPages()
+		{
+			// The files were not in the assembly: the constructor raised a NullReferenceException.
+			using RemoteDebuggerService service = Attach(out int port, true, new Script(), new Script());
+			using var http = new System.Net.Http.HttpClient() { BaseAddress = new Uri(service.HttpUrlStringLocalHost) };
+			string list = http.GetStringAsync("").Result;
+			StringAssert.Contains($"Debugger?port={port}\"", list);
+			StringAssert.Contains($"Debugger?port={port + 1}\"", list);
+			StringAssert.Contains("Main.swf", http.GetStringAsync("Debugger").Result);
+			Assert.Greater(http.GetByteArrayAsync("jquery.min.js").Result.Length, 1000);
 		}
 
 		[Test]

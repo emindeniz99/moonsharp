@@ -141,6 +141,67 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return c >= '0' && c <= '9';
 		}
 
+		// Lua 5.4's checkformat: each conversion takes the flags that C defines for it, a width of two digits
+		// that does not start with '0', and a precision where it means something. i is after the '%'.
+		static void CheckSpec55(string fmt, int i, CallbackArguments args, int arg)
+		{
+			int end = i;
+
+			while (end < fmt.Length && (IsDigit(fmt[end]) || "-+ #0.".IndexOf(fmt[end]) >= 0))
+				end++;
+
+			if (end - i >= 22)
+				throw new ScriptRuntimeException("invalid format string to 'format'");
+
+			char conversion = end < fmt.Length ? fmt[end] : '\0';
+			string flags;
+			bool precision = true;
+
+			switch (conversion)
+			{
+				case 'c': case 'p': flags = "-"; precision = false; break;
+				case 's': flags = "-"; break;
+				case 'd': case 'i': flags = "-+0 "; break;
+				case 'u': flags = "-0"; break;
+				case 'o': case 'x': case 'X': flags = "-#0"; break;
+				case 'a': case 'A': case 'e': case 'E': case 'f': case 'F': case 'g': case 'G': flags = "-+ #0"; break;
+				case 'q':
+					if (end != i)
+						throw new ScriptRuntimeException("specifier '%q' cannot have modifiers");
+					return;
+				default:
+					throw new ScriptRuntimeException("invalid conversion '%{0}' to 'format'", fmt.Substring(i, Math.Min(end + 1, fmt.Length) - i));
+			}
+
+			int p = i;
+
+			while (flags.IndexOf(fmt[p]) >= 0)
+				p++;
+
+			if (fmt[p] != '0')
+			{
+				for (int d = 0; d < 2 && IsDigit(fmt[p]); d++)
+					p++;
+
+				if (fmt[p] == '.' && precision)
+				{
+					p++;
+
+					for (int d = 0; d < 2 && IsDigit(fmt[p]); d++)
+						p++;
+				}
+			}
+
+			if (p != end)
+			{
+				// Lua reads the argument of an integer conversion before it looks at the flags.
+				if ("diouxX".IndexOf(conversion) >= 0)
+					CheckInteger(args, arg);
+
+				throw new ScriptRuntimeException("invalid conversion specification: '%{0}'", fmt.Substring(i, end + 1 - i));
+			}
+		}
+
 		static void FormatInto(ScriptExecutionContext executionContext, StringBuilder sb, string fmt, CallbackArguments args)
 		{
 			int n = fmt.Length;
@@ -173,6 +234,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 				if (++arg >= argCount)
 					throw ScriptRuntimeException.BadArgument(args.NumberInMessage(arg), "format", "no value");
+
+				if (lua55)
+					CheckSpec55(fmt, i, args, arg);
 
 				// Lua 5.2's scanformat: flags, up to two width digits, '.', up to two precision digits.
 				Spec spec = new Spec { Precision = -1 };

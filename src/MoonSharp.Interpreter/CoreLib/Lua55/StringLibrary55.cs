@@ -17,7 +17,43 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			Library55.Add(strings, "char", @char);
 			Library55.Add(strings, "rep", rep);
 			Library55.Add(strings, "sub", sub);
+			Library55.Add(strings, "upper", upper);
+			Library55.Add(strings, "lower", lower);
 			PackLibrary55.Install(strings);
+		}
+
+		// upper and lower change the letters of ASCII and nothing else, as C's "C" locale does: a char above 127
+		// can be a byte of UTF-8 text.
+		static DynValue upper(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			return executionContext.Result(ChangeCase(executionContext, Library55.String(args, 0, "upper"), 'a'));
+		}
+
+		static DynValue lower(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			return executionContext.Result(ChangeCase(executionContext, Library55.String(args, 0, "lower"), 'A'));
+		}
+
+		static string ChangeCase(ScriptExecutionContext executionContext, string s, char from)
+		{
+			int i = 0;
+
+			while (i < s.Length && (uint)(s[i] - from) > 25)
+				i++;
+
+			if (i == s.Length)
+				return s;
+
+			executionContext.StringWork(s.Length);
+			char[] chars = s.ToCharArray();
+
+			for (; i < chars.Length; i++)
+			{
+				if ((uint)(chars[i] - from) <= 25)
+					chars[i] = (char)(chars[i] ^ 0x20);
+			}
+
+			return new string(chars);
 		}
 
 		// The start of a range in a string of the given length (posrelatI in lstrlib.c).

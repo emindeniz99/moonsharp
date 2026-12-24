@@ -4149,6 +4149,11 @@ Affected: hosts on 32-bit targets (memory) and hosts that turn the new mode on. 
   (`("x"):rep(1.5)` is an error); `table.insert`, `table.remove`, `table.concat`, `table.unpack` and `ipairs`
   use `__index` and `__newindex`; `os.difftime` needs both times; `collectgarbage` has the options of Lua 5.5;
   `io.lines` returns the file as a fourth value;
+- `string.upper`, `string.lower` and the classes of patterns (`%a`, `%l`, `%u`, `%s`, `%p`, `%c`, `%w`, `%g`)
+  know the letters of ASCII only, as Lua does in the "C" locale; a Lua 5.2 script still gets those of Latin-1.
+  `string.format` refuses flags that a conversion does not take (`%#d`, `%+x`, `% s`, `%05c`). `table.sort`
+  uses `__index` and `__newindex` like the other table functions, and they all want an integer from `__len`
+  ("object length is not an integer");
 - `string.pack` writes one byte into each char, with the sizes of a 64-bit C compiler and little-endian as the
-  native order on every platform. `utf8` reads a char below 256 as a byte of UTF-8 and a char from 256 on as one
+  native order on every platform; `"!"` without a number aligns to 16. `utf8` reads a char below 256 as a byte of UTF-8 and a char from 256 on as one
   code point, because a string here is UTF-16 text ([lua-differences.md](lua-differences.md#lua-55-mode)).

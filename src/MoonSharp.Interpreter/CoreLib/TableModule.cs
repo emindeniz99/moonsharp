@@ -129,6 +129,11 @@ namespace MoonSharp.Interpreter.CoreLib
 			return DynValue.Void;
 		}
 
+		internal static void SortThroughMetamethods(ScriptExecutionContext executionContext, DynValue list, DynValue order, int length)
+		{
+			new Sorter { Context = executionContext, List = list.Table, Comparer = order, Meta = list }.Sort(1, length);
+		}
+
 		/// <summary>
 		/// a &lt; b as the operator gives it, for values that are not two floats or two strings.
 		/// </summary>
@@ -158,6 +163,13 @@ namespace MoonSharp.Interpreter.CoreLib
 			public ScriptExecutionContext Context;
 			public Table List;
 			public DynValue Comparer;
+			// The table, when its elements go through __index and __newindex (Lua 5.3 and later).
+			public DynValue Meta;
+
+			LuaValue Get(int i)
+			{
+				return Meta == null ? List.RawGetValue(i) : Lua55.TableLibrary55.Get(Context, Meta, i);
+			}
 
 			// Comparisons are counted for the host's interrupt handler, which can stop a long sort.
 			int m_Comparisons;
@@ -196,6 +208,13 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			void Set(int i, LuaValue vi, int j, LuaValue vj)
 			{
+				if (Meta != null)
+				{
+					Lua55.TableLibrary55.Set(Context, Meta, i, vi);
+					Lua55.TableLibrary55.Set(Context, Meta, j, vj);
+					return;
+				}
+
 				List.SetValue(i, vi);
 				List.SetValue(j, vj);
 			}
@@ -204,7 +223,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				while (l < u)
 				{
-					LuaValue vl = List.RawGetValue(l), vu = List.RawGetValue(u);
+					LuaValue vl = Get(l), vu = Get(u);
 
 					if (LessThan(vu, vl))
 						Set(l, vu, u, vl);
@@ -213,14 +232,14 @@ namespace MoonSharp.Interpreter.CoreLib
 						break;
 
 					int i = (int)(((long)l + u) / 2);
-					LuaValue pivot = List.RawGetValue(i);
-					vl = List.RawGetValue(l);
+					LuaValue pivot = Get(i);
+					vl = Get(l);
 
 					if (LessThan(pivot, vl))
 						Set(i, vl, l, pivot);
 					else
 					{
-						vu = List.RawGetValue(u);
+						vu = Get(u);
 
 						if (LessThan(vu, pivot))
 							Set(i, vu, u, pivot);
@@ -229,8 +248,8 @@ namespace MoonSharp.Interpreter.CoreLib
 					if (u - l == 2)
 						break;
 
-					pivot = List.RawGetValue(i);
-					Set(i, List.RawGetValue(u - 1), u - 1, pivot);
+					pivot = Get(i);
+					Set(i, Get(u - 1), u - 1, pivot);
 
 					// a[l] <= pivot == a[u - 1] <= a[u]: only l + 1 to u - 2 are left to sort.
 					i = l;
@@ -240,13 +259,13 @@ namespace MoonSharp.Interpreter.CoreLib
 					{
 						LuaValue vi, vj;
 
-						while (LessThan(vi = List.RawGetValue(++i), pivot))
+						while (LessThan(vi = Get(++i), pivot))
 						{
 							if (i >= u)
 								throw new ScriptRuntimeException("invalid order function for sorting");
 						}
 
-						while (LessThan(pivot, vj = List.RawGetValue(--j)))
+						while (LessThan(pivot, vj = Get(--j)))
 						{
 							if (j <= l)
 								throw new ScriptRuntimeException("invalid order function for sorting");
@@ -258,7 +277,7 @@ namespace MoonSharp.Interpreter.CoreLib
 						Set(i, vj, j, vi);
 					}
 
-					Set(u - 1, List.RawGetValue(i), i, List.RawGetValue(u - 1));
+					Set(u - 1, Get(i), i, Get(u - 1));
 
 					// The smaller part goes to a recursive call and the loop goes on with the larger one, which
 					// keeps the depth under log2(n).

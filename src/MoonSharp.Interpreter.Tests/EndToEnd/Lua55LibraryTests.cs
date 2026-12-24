@@ -631,5 +631,147 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_TheLengthThatTheTableFunctionsAskForAndWhen()
+		{
+			Check(new string[]
+			{
+				@"local log = {} local function mk(len) return setmetatable({}, {__index = function(t, k) log[#log + 1] = ""ix"" .. k return ""v"" end, __len = function() log[#log + 1] = ""len"" return len end}) end local r = {pcall(table.unpack, mk(3), 1, 2)} return table.concat(log, "" ""), r[1], r[2], r[3]",
+				@"len ix1 ix2 true v v",
+				@"local log = {} local function mk(len) return setmetatable({}, {__len = function() log[#log + 1] = ""len"" return len end}) end local a, b = pcall(table.unpack, mk(3), ""x"", 2) return #log, b:match(""%(.*"")",
+				@"1 (number expected, got string)",
+				@"local function mk(len) return setmetatable({}, {__len = function() return len end}) end return select(""#"", table.unpack(mk(2.0))), select(""#"", table.unpack(mk(""2""))), pcall(table.unpack, mk(2.5))",
+				@"2 2 false object length is not an integer",
+				@"local function mk(len) return setmetatable({}, {__len = function() return len end}) end return pcall(table.unpack, mk(""x""), 1, 2)",
+				@"false object length is not an integer",
+				@"local log = {} local t = setmetatable({}, {__len = function() log[#log + 1] = ""len"" return 2 end}) local a, b = pcall(table.concat, t, {}, 1, 2) return #log, b:match(""%(.*"")",
+				@"1 (string expected, got table)",
+				@"local t = setmetatable({}, {__len = function() return ""x"" end}) return pcall(table.concat, t, ""-"", 1, 0)",
+				@"false object length is not an integer",
+				@"local t = setmetatable({}, {__len = function() return ""x"" end}) return pcall(table.insert, t, 1)",
+				@"false object length is not an integer",
+				@"local t = setmetatable({}, {__len = function() return 2.5 end}) return pcall(table.remove, t)",
+				@"false object length is not an integer",
+				@"local t = setmetatable({}, {__len = function() return 2.5 end}) return pcall(table.sort, t)",
+				@"false object length is not an integer",
+				@"return pcall(table.concat, {1, {}, 3})",
+				@"false invalid value (table) at index 2 in table for 'concat'",
+				@"return pcall(table.concat, {1, 2, 3}, ""-"", 1, 5)",
+				@"false invalid value (nil) at index 4 in table for 'concat'",
+				@"local t = setmetatable({}, {__index = function(t, k) if k == 1 then return ""a"" end end, __len = function() return 2 end}) return pcall(table.concat, t)",
+				@"false invalid value (nil) at index 2 in table for 'concat'",
+			});
+		}
+
+		[Test]
+		public void Lua55_SortThrough__indexAnd__newindex()
+		{
+			Check(new string[]
+			{
+				@"local log = {} local u = setmetatable({}, {__index = function(t, k) log[#log + 1] = ""ix"" .. k return 10 - k end, __newindex = function(t, k, v) log[#log + 1] = ""nx"" .. k .. ""="" .. v end, __len = function() log[#log + 1] = ""len"" return 3 end}) table.sort(u) return table.concat(log, "" "")",
+				@"len ix1 ix3 nx1=7 nx3=9 ix2 ix1 nx2=9 nx1=8",
+				@"local store = {5, 3, 4, 1, 2} local u = setmetatable({}, {__index = store, __newindex = store, __len = function() return 5 end}) table.sort(u, function(a, b) return a > b end) return table.concat(store, "" ""), rawlen(u)",
+				@"5 4 3 2 1 0",
+				@"return select(2, pcall(table.sort, setmetatable({3, 2, 1}, {}), 5)):match(""%(.*"")",
+				@"(function expected, got number)",
+			});
+		}
+
+		[Test]
+		public void Lua55_AnExclamationMarkAloneInPackIsAnAlignmentOf16()
+		{
+			Check(new string[]
+			{
+				@"return string.packsize(""!dI16""), string.packsize(""!8I16""), string.packsize(""!i1i16""), #string.pack(""!bi16"", 1, 2)",
+				@"32 16 32 32",
+				@"return select(2, pcall(string.packsize, ""<c0=j!i9"")):match(""%(.*"")",
+				@"(format asks for alignment not power of 2)",
+				@"return select(2, pcall(string.pack, ""!i3"", 1)):match(""%(.*"")",
+				@"(format asks for alignment not power of 2)",
+			});
+		}
+
+		[Test]
+		public void Lua55_TheFlagsWidthAndPrecisionThatEachConversionOfFormatTakes()
+		{
+			Check(new string[]
+			{
+				@"return pcall(string.format, ""%#d"", 1)",
+				@"false invalid conversion specification: '%#d'",
+				@"return pcall(string.format, ""%+x"", 1)",
+				@"false invalid conversion specification: '%+x'",
+				@"return pcall(string.format, ""% s"", ""a"")",
+				@"false invalid conversion specification: '% s'",
+				@"return pcall(string.format, ""%05c"", 65)",
+				@"false invalid conversion specification: '%05c'",
+				@"return pcall(string.format, ""%05s"", ""a"")",
+				@"false invalid conversion specification: '%05s'",
+				@"return pcall(string.format, ""%.3c"", 65)",
+				@"false invalid conversion specification: '%.3c'",
+				@"return pcall(string.format, ""%#s"", ""a"")",
+				@"false invalid conversion specification: '%#s'",
+				@"return pcall(string.format, ""%#i"", 1)",
+				@"false invalid conversion specification: '%#i'",
+				@"return pcall(string.format, ""%10q"", ""a"")",
+				@"false specifier '%q' cannot have modifiers",
+				@"return pcall(string.format, ""%+.3o"", 8)",
+				@"false invalid conversion specification: '%+.3o'",
+				@"return pcall(string.format, ""%.2p"", 1)",
+				@"false invalid conversion specification: '%.2p'",
+				@"return pcall(string.format, ""%100d"", 3)",
+				@"false invalid conversion specification: '%100d'",
+				@"return pcall(string.format, ""%.100f"", 3)",
+				@"false invalid conversion specification: '%.100f'",
+				@"return pcall(string.format, ""%u|%-5u|%05u"", 3, 4, 5)",
+				@"true 3|4    |00005",
+				@"return pcall(string.format, ""%+u"", 3)",
+				@"false invalid conversion specification: '%+u'",
+				@"return string.format(""%#x %#o %+d % d %05d %-5d|%5s|%-5s|%.3s|%5.1f|%#g|%+g|% e"", 255, 8, 1, 1, 1, 1, ""a"", ""b"", ""abcdef"", 1.25, 1.0, 1.0, 1.0)",
+				@"0xff 010 +1  1 00001 1    |    a|b    |abc|  1.2|1.00000|+1| 1.000000e+00",
+				@"return string.format(""%5c|%-5c|%.3d|%0-5d|%#.3X|%-#8x|%.3x|%-5x|%05x|%-.3s|%- 5d|%099d"", 65, 66, 5, 5, 255, 255, 1, 2, 3, ""abcdef"", 3, 3)",
+				@"    A|B    |005|5    |0X0FF|0xff    |001|2    |00003|abc| 3   |000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003",
+			});
+		}
+
+		[Test]
+		public void Lua55_LettersAreThoseOfAscii()
+		{
+			Check(new string[]
+			{
+				@"return (""\xE9\xC9az""):upper():byte(1, -1)",
+				@"233 201 65 90",
+				@"return (""\xE9\xC9AZ""):lower():byte(1, -1)",
+				@"233 201 97 122",
+				@"return (""\xE9""):find(""%a""), (""\xE9""):find(""%l""), (""\xA0""):find(""%s""), (""\xA1""):find(""%p""), (""\x85""):find(""%c""), (""\xE9""):find(""%w""), (""\xB2""):find(""%d""), (""\xC9""):find(""%u""), (""\xE9""):find(""%g""), (""\xE9""):find(""%A"")",
+				@"nil nil nil nil nil nil nil nil nil 1 1",
+				@"return utf8.char(8364):upper() == utf8.char(8364), utf8.char(233):lower() == utf8.char(233), (""abc XYZ 123""):upper(), (""abc XYZ 123""):lower(), string.upper(2.0)",
+				@"true true ABC XYZ 123 abc xyz 123 2.0",
+			});
+		}
+
+		[Test]
+		public void Lua55_MessagesThatNameTheCapture()
+		{
+			Check(new string[]
+			{
+				@"return pcall(string.gsub, ""abc"", ""(b)"", ""%2"")",
+				@"false invalid capture index %2",
+				@"return pcall(string.gsub, ""abc"", ""b"", ""%9"")",
+				@"false invalid capture index %9",
+				@"return pcall(string.find, ""abc"", ""(b)%2"")",
+				@"false invalid capture index %2",
+			});
+		}
+
+		[Test]
+		public void Lua55_AStringAsANumberInTheMathFunctions()
+		{
+			Check(new string[]
+			{
+				@"return math.sqrt(""16""), math.sqrt(""0x10""), math.sqrt(""0xffffffffffffffff"") ~= math.sqrt(""0xffffffffffffffff""), math.exp(""0""), math.log(""8"", ""2""), math.log(""0x10"", 4)",
+				@"4.0 4.0 true 1.0 3.0 2.0",
+			});
+		}
+
 	}
 }

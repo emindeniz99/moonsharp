@@ -13,7 +13,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 	/// </summary>
 	internal static class PackLibrary55
 	{
-		const int MaxIntegerSize = 16, IntegerSize = 8, NativeAlign = 8;
+		const int MaxIntegerSize = 16, IntegerSize = 8, NativeAlign = 16;
 
 		enum Kind { Int, UInt, Float, Double, Char, String, ZString, Padding, PadAlign, Nop }
 

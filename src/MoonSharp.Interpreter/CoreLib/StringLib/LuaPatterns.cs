@@ -59,6 +59,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		int m_Level;
 		int m_Depth;
 		int m_Steps = StepBatch;
+		int m_ClassEnd = 256;
 		ScriptExecutionContext m_Context;
 		readonly int[] m_CapInit = new int[MaxCaptures];
 		readonly int[] m_CapLen = new int[MaxCaptures];
@@ -94,6 +95,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			LuaPatterns ms = t_Free ?? new LuaPatterns();
 			t_Free = null;
 			ms.m_Context = executionContext;
+			// Lua 5.5 mode has the classes of C's "C" locale: no letter, space or control character above 127.
+			ms.m_ClassEnd = executionContext.Lua55 ? 128 : 256;
 			executionContext.StringWork(pat.Length);
 			ms.m_Src = src;
 			ms.m_SrcEnd = src.Length;
@@ -588,7 +591,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			{
 				if (i == 0)
 					return LuaValue.FromString(LongText.Substring(m_Src, s, e - s));
-				throw new ScriptRuntimeException("invalid capture index");
+				throw new ScriptRuntimeException(m_Context != null && m_Context.Lua55 ? "invalid capture index %" + (i + 1) : "invalid capture index");
 			}
 
 			int l = m_CapLen[i];
@@ -802,7 +805,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return p;
 		}
 
-		static bool MatchClass(char c, char cl)
+		bool MatchClass(char c, char cl)
 		{
 			int mask;
 
@@ -822,7 +825,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				default: return cl == c;
 			}
 
-			bool res = c < 256 && (s_Classes[c] & mask) != 0;
+			bool res = c < m_ClassEnd && (s_Classes[c] & mask) != 0;
 			return (cl >= 'a') ? res : !res;
 		}
 

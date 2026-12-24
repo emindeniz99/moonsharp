@@ -21,23 +21,25 @@
  
 --- a/src/MoonSharp.Interpreter/Execution/VM/DumpCheck.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/DumpCheck.cs
-@@ -20,7 +20,7 @@ namespace MoonSharp.Interpreter.Execution.VM
- 	/// One pass over each function in the order of the addresses, and one more from each jump that goes back to
- 	/// code no way had reached: linear in the size of the dump.
+@@ -23,7 +23,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 	/// code no way had reached: linear in the size of the dump. What the check needs is counted against the memory
+ 	/// limit, bounded by a multiple of the number of instructions, and the interrupt handler is asked while it runs.
  	/// </summary>
 -	internal sealed class DumpCheck
 +	public sealed class DumpCheck
  	{
  		// What is known of a value on the stack.
  		const byte Any = 0;      // a value or the results of a call
-@@ -30,6 +30,36 @@ namespace MoonSharp.Interpreter.Execution.VM
- 		const byte LeFlag = 4;   // what LessEq leaves for CNot
- 		const int Kinds = 5;
+@@ -34,6 +34,39 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		const byte Hidden = 5;   // the iterator that IterPrepLuau makes for a table, a function no script can name: only the loop calls it
+ 		const int Kinds = 6;
  
 +		// Research (src/DevTools/Research/CheckedBytecode): the instruction loop compares the depth of the value
-+		// stack before every instruction of a dump with the one the check worked out.
++		// stack before every instruction of a dump with the one the check worked out. TraceShapes: the most
++		// shapes of the stack that a dump needed, for an instruction.
 +		public static long TraceHits, TraceFailures;
 +		public static string TraceFirst;
++		public static double TraceShapes;
 +
 +		internal static void Compare(int expected, int depth, int address, ref CodeInstruction i)
 +		{
@@ -54,6 +56,7 @@
 +
 +		void WriteTrace()
 +		{
++			TraceShapes = Math.Max(TraceShapes, (double)m_Shapes / (m_Last - m_First + 1));
 +			m_ByteCode.TraceKeep = true;
 +			Array.Resize(ref m_ByteCode.Trace, m_Last + 1);
 +
@@ -64,10 +67,10 @@
 +			}
 +		}
 +
- 		struct Function
- 		{
- 			public int Start, End, Parent, Upvalues, Locals, VarArgs;
-@@ -105,6 +135,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		// What one shape of the stack takes in the four arrays below.
+ 		const int ShapeBytes = 4 + 4 + 1 + 4 * Kinds;
+ 
+@@ -132,6 +165,9 @@ namespace MoonSharp.Interpreter.Execution.VM
  				CheckOperands(f);
  				CheckFlow(f);
  			}
@@ -76,7 +79,7 @@
 +				WriteTrace();
  		}
  
- 		// ---- functions ----
+ 		// Counts the instructions that were looked at, so that a time limit of the host stops a long check too.
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
 @@ -216,9 +216,15 @@ namespace MoonSharp.Interpreter.Execution.VM
@@ -86,7 +89,7 @@
 +		// Research (src/DevTools/Research/CheckedBytecode): the time mode loads with and without the check.
 +		static bool s_CheckDumps = true;
 +
- 		internal int Undump(Stream stream, int sourceID, Table envTable, out bool hasUpvalues)
+ 		internal int Undump(Stream stream, int sourceID, Table envTable, bool whole, out bool hasUpvalues)
  		{
  			int baseAddress = m_RootChunk.Count;
 +
@@ -95,46 +98,32 @@
  			SourceRef sourceRef = new SourceRef(sourceID, 0, 0, 0, 0, false);
  
  			using (BinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8))
-@@ -282,20 +288,29 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -287,8 +293,11 @@ namespace MoonSharp.Interpreter.Execution.VM
  					throw new ArgumentException("Invalid instruction count");
  
  				// Before any of it runs, and before the fusion pass reads it as code of the compiler.
--				DumpCheck.Check(m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau);
+-				DumpCheck.Check(this, m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau);
 +				if (s_CheckDumps)
-+					DumpCheck.Check(m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau);
++					DumpCheck.Check(this, m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau);
  
--				if ((flags & DUMP_FLAG_LOCATIONS) != 0)
--					ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);
--
--				if ((flags & DUMP_FLAG_BLOCK) != 0)
 +				try
- 				{
--					// Skipped, never believed: the code above is complete without it.
--					int blockLength = br.ReadInt32();
-+					if ((flags & DUMP_FLAG_LOCATIONS) != 0)
-+						ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);
-+
-+					if ((flags & DUMP_FLAG_BLOCK) != 0)
-+					{
-+						// Skipped, never believed: the code above is complete without it.
-+						int blockLength = br.ReadInt32();
++				{
+ 				if ((flags & DUMP_FLAG_LOCATIONS) != 0)
+ 					ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);
  
--					if (blockLength < 0 || blockLength > stream.Length - stream.Position)
--						throw new ArgumentException("Invalid block length");
-+						if (blockLength < 0 || blockLength > stream.Length - stream.Position)
-+							throw new ArgumentException("Invalid block length");
- 
--					stream.Seek(blockLength, SeekOrigin.Current);
-+						stream.Seek(blockLength, SeekOrigin.Current);
-+					}
+@@ -306,6 +315,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				// A string or a file is one dump. A stream of the host can hold more behind it, for the next load.
+ 				if (whole && stream.Position != stream.Length)
+ 					throw new ArgumentException("Bytes after the end of the chunk");
 +				}
 +				catch
 +				{
 +					m_RootChunk.TraceKeep = false;
 +					throw;
- 				}
++				}
  
  				m_RootChunk.Seal(baseAddress);
+ 
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 @@ -104,6 +104,9 @@ namespace MoonSharp.Interpreter.Execution.VM

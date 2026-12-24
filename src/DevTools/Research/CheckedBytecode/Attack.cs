@@ -68,7 +68,7 @@ static class Mutate
 	public static string One(Random r, Model m)
 	{
 		int at = r.Next(m.Code.Count); Ins x = m.Code[at]; int u = Model.Usage[x.Op];
-		switch (r.Next(22))
+		switch (r.Next(23))
 		{
 			case 0: { byte op = (byte)(r.Next(8) == 0 ? r.Next(256) : r.Next(Model.OpCount)); x.Op = op; return "op@" + at + "=" + op; }
 			case 1: case 2: x.N1 = Num(r, x.N1, m); return "n1@" + at + "=" + x.N1;
@@ -89,6 +89,8 @@ static class Mutate
 			case 17: m.Code[at] = m.Code[r.Next(m.Code.Count)].Clone(); return "copy@" + at;
 			case 18: m.Code[at] = RandomIns(r, m); return "replace@" + at;
 			case 19: { if ((u & 0x8000) == 0) { foreach (Ins j in m.Code) if ((Model.Usage[j.Op] & 0x8000) != 0 && r.Next(3) == 0) { j.N1 = r.Next(m.Code.Count + 1); return "jump=" + j.N1; } return "none"; } x.N1 = r.Next(m.Code.Count + 1); return "jump@" + at + "=" + x.N1; }
+			// A dump that is long in one place: what grows faster than the dump shows as time or memory.
+			case 22: { int n = 1 << r.Next(4, 15); Ins y = r.Next(2) == 0 ? x : RandomIns(r, m); m.Code.InsertRange(at, Enumerable.Range(0, n).Select(_ => y.Clone())); m.Len += n; m.Code[0].N1 += n; Shift(m, at, n); return "many@" + at + "x" + n; }
 			case 20: if (r.Next(8) == 0) { m.Version = 0x15E + r.Next(0x20); return "version=" + m.Version.ToString("X"); } m.Flags ^= (byte)(1 << r.Next(r.Next(4) == 0 ? 8 : 3)); return "flags=" + m.Flags.ToString("X");
 			default: if (m.Tail.Length == 0) return "none"; m.Tail = (byte[])m.Tail.Clone(); m.Tail[r.Next(m.Tail.Length)] = (byte)r.Next(256); return "tail";
 		}

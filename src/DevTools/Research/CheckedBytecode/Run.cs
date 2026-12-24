@@ -62,12 +62,19 @@ class Arena
 			default: return null;
 		}
 	}
+	// The Script has 64 MB and its handler stops a run at its fourth call. The dumps are short, so a second or four
+	// times the limit is far from what a load or such a run needs.
+	const long MaxMilliseconds = 2000, MaxBytes = 256L << 20;
+
 	// "refused", "ran", "error", "interrupted", or a failure that starts with "!".
 	public string Try(byte[] dump)
 	{
 		// Every load adds its code to the Script, which never gives code back: a new one before the memory limit is near.
 		if (++tries % 500 == 0) Make();
 		ticks = 0; Touched = false; TouchedBy = ""; string outcome; bool broken = false;
+		// Time and memory are results too: a load that takes seconds or allocates far beyond the memory limit of the
+		// Script fails, whatever it returned.
+		long allocated = GC.GetAllocatedBytesForCurrentThread(); var clock = System.Diagnostics.Stopwatch.StartNew();
 		// what the mutant may have put into its table is gone with a new table each time
 		var e = new Table(S); foreach (var p in env.Pairs) e.Set(p.Key, p.Value);
 		try
@@ -87,6 +94,9 @@ class Arena
 		catch (SyntaxErrorException ex) { outcome = "!SYNTAX outside load: " + ex.Message; }
 		catch (Exception ex) { outcome = "!EXCEPTION " + ex.GetType().Name + ": " + ex.Message.Split((char)10)[0] + (Environment.GetEnvironmentVariable("TRACE") != null ? ex.ToString() : ""); broken = true; }
 		if (Touched && outcome[0] != '!') outcome = "!TOUCHED " + TouchedBy;
+		allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+		if (outcome[0] != '!' && clock.ElapsedMilliseconds > MaxMilliseconds) outcome = "!SLOW " + clock.ElapsedMilliseconds + " ms after " + outcome;
+		if (outcome[0] != '!' && allocated > MaxBytes) outcome = "!MEMORY " + (allocated >> 20) + " MB allocated after " + outcome;
 		// the Script afterwards
 		try
 		{
@@ -105,19 +115,21 @@ static class Attack
 	public static int Main2(string[] argv)
 	{
 		string mode = argv[1]; int first = int.Parse(argv[2]), count = int.Parse(argv[3]); string progress = argv[4];
-		var seeds = new List<KeyValuePair<LuaVersion, byte[]>>(); var names = new List<string>();
+		var seeds = new List<KeyValuePair<LuaVersion, byte[]>>(); var names = new List<string>(); var luau = new List<bool>();
 		foreach (string file in argv.Skip(5))
 			foreach (string chunk in File.ReadAllText(file).Split(new[] { "\n----\n" }, StringSplitOptions.None))
 				foreach (LuaVersion v in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
 				{
 					var s = new Script(CoreModules.Preset_Complete, v); if (chunk.StartsWith("--luau")) s.Options.LuauFeatures = LuauFeatures.All; DynValue fn; try { fn = s.LoadString(chunk, null, "seed"); } catch (Exception ex) { if (mode == "plain") Console.WriteLine("no seed (" + v + "): " + ex.Message + "  " + chunk.Substring(0, Math.Min(50, chunk.Length))); continue; }
-					foreach (bool locations in new[] { true, false }) { var ms = new MemoryStream(); s.Dump(fn, ms, locations); seeds.Add(new KeyValuePair<LuaVersion, byte[]>(v, ms.ToArray())); names.Add(Path.GetFileName(file) + "#" + seeds.Count); }
+					foreach (bool locations in new[] { true, false }) { var ms = new MemoryStream(); s.Dump(fn, ms, locations); seeds.Add(new KeyValuePair<LuaVersion, byte[]>(v, ms.ToArray())); luau.Add(chunk.StartsWith("--luau")); names.Add(Path.GetFileName(file) + "#" + seeds.Count); }
 				}
-		var arenas = new Dictionary<LuaVersion, Arena> { { LuaVersion.Lua52, new Arena(LuaVersion.Lua52) }, { LuaVersion.Lua55, new Arena(LuaVersion.Lua55) } };
+		// A dump of Luau's syntax loads where the script has that syntax: those seeds have arenas of their own.
+		var made = new Dictionary<string, Arena>();
+		Func<int, Arena> arena = k => { string key = seeds[k].Key + (luau[k] ? " luau" : ""); Arena a; if (!made.TryGetValue(key, out a)) made[key] = a = new Arena(seeds[k].Key, luau[k]); return a; };
 		var tally = new SortedDictionary<string, int>(); int failures = 0;
 		if (mode == "plain")
 		{
-			for (int k = 0; k < seeds.Count; k++) { string o = arenas[seeds[k].Key].Try(seeds[k].Value); if (o != "ran") Console.WriteLine(names[k] + " " + seeds[k].Key + ": " + o + "  " + arenas[seeds[k].Key].TouchedBy); Tally(tally, o); }
+			for (int k = 0; k < seeds.Count; k++) { string o = arena(k).Try(seeds[k].Value); if (o != "ran") Console.WriteLine(names[k] + " " + seeds[k].Key + ": " + o + "  " + arena(k).TouchedBy); Tally(tally, o); }
 		}
 		else for (int seed = first; seed < first + count; seed++)
 		{
@@ -137,7 +149,7 @@ static class Attack
 			if ((seed & 1023) == 0) File.WriteAllText(progress, seed.ToString());
 			File.WriteAllText(progress + ".now", seed + " " + names[which] + " " + what);
 			long differed = Trace.Failures;
-			string o = arenas[seeds[which].Key].Try(dump);
+			string o = arena(which).Try(dump);
 			if (Trace.Failures != differed && o[0] != '!') { o = "!TRACE " + Trace.First; Trace.Clear(); }
 			if (o[0] == '!') { failures++; if (failures <= 400) Console.WriteLine("seed " + seed + " " + names[which] + " " + seeds[which].Key + " [" + what.Trim() + "]: " + o); o = o.Split(' ')[0]; }
 			Tally(tally, o);
@@ -154,7 +166,7 @@ static class Attack
 static class Trace
 {
 	static readonly Type s_Check = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.DumpCheck");
-	static readonly System.Reflection.FieldInfo s_Hits = s_Check.GetField("TraceHits"), s_Failures = s_Check.GetField("TraceFailures"), s_First = s_Check.GetField("TraceFirst");
+	static readonly System.Reflection.FieldInfo s_Hits = s_Check.GetField("TraceHits"), s_Failures = s_Check.GetField("TraceFailures"), s_First = s_Check.GetField("TraceFirst"), s_Shapes = s_Check.GetField("TraceShapes");
 
 	public static long Failures { get { return s_Failures == null ? 0 : (long)s_Failures.GetValue(null); } }
 	public static string First { get { return (string)s_First.GetValue(null); } }
@@ -163,6 +175,7 @@ static class Trace
 	public static void Report()
 	{
 		if (s_Hits != null)
-			Console.WriteLine("trace: " + s_Hits.GetValue(null) + " instructions compared, " + Failures + " differ" + (First == null ? "" : "; first: " + First));
+			Console.WriteLine("trace: " + s_Hits.GetValue(null) + " instructions compared, " + Failures + " differ" + (First == null ? "" : "; first: " + First)
+				+ "; at most " + ((double)s_Shapes.GetValue(null)).ToString("F2") + " shapes of the stack for an instruction of a dump");
 	}
 }

@@ -35,10 +35,23 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue select(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			if (args.TypeAt(0) != DataType.String || args.StringAt(0) != "#")
-				Library55.Integer(args, 0, "select");
+			if (args.TypeAt(0) == DataType.String && args.StringAt(0) == "#")
+				return BasicModule.select(executionContext, args);
 
-			return BasicModule.select(executionContext, args);
+			long n = Library55.Integer(args, 0, "select");
+
+			if (n < 0)
+				n += args.Count;
+
+			if (n < 1)
+				throw ScriptRuntimeException.BadArgumentIndexOutOfRange("select", 0);
+
+			DynValue[] values = new DynValue[Math.Max(0, args.Count - n)];
+
+			for (int i = 0; i < values.Length; i++)
+				values[i] = args[(int)n + i];
+
+			return DynValue.NewTupleNested(values);
 		}
 
 		static DynValue assert(ScriptExecutionContext executionContext, CallbackArguments args)

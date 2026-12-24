@@ -219,7 +219,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				switch (ch)
 				{
 					case 'c':
-						AppendPadded(sb, ToChar(CheckNumber(args, arg)), spec);
+						AppendPadded(sb, ToChar(lua55 ? CheckInteger(args, arg) : CheckNumber(args, arg)), spec);
 						break;
 					case 'd':
 					case 'i':

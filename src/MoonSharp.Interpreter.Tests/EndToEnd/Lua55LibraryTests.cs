@@ -483,5 +483,35 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_IntegerArgumentsAndIndicesPastTheEnd()
+		{
+			Check(new string[]
+			{
+				@"return select(4, ""a"", ""b""), select(""#"", select(3, ""a"", ""b"")), select(""#"", select(2^62, ""a"")), select(""#"", select(math.maxinteger, ""a"")), select(-1, ""a"", ""b""), select(""0xffffffffffffffff"", ""a"", ""b""), (select(2, ""a"", ""b"", ""c""))",
+				@"nil 0 0 0 b b b",
+				@"return select(-3, ""a"", ""b"")",
+				@"error: bad argument #1 to 'select' (index out of range)",
+				@"return select(math.mininteger, ""a"")",
+				@"error: bad argument #1 to 'select' (index out of range)",
+				@"return select(0)",
+				@"error: bad argument #1 to 'select' (index out of range)",
+				@"return tonumber(""10"", 16.0), tonumber(""10"", ""16""), tonumber(""7"", 2)",
+				@"16 16 nil",
+				@"return tonumber(""10"", 2.5)",
+				@"error: bad argument #2 to 'tonumber' (number has no integer representation)",
+				@"return tonumber(""10"", 2^31)",
+				@"error: bad argument #2 to 'tonumber' (base out of range)",
+				@"return tonumber(""10"", 4294967298)",
+				@"error: bad argument #2 to 'tonumber' (base out of range)",
+				@"return tonumber(10, 2.5)",
+				@"error: bad argument #2 to 'tonumber' (number has no integer representation)",
+				@"return string.format(""%c%c"", 65, 66.0), string.format(""%c"", ""67"")",
+				@"AB C",
+				@"return string.format(""%c"", 65.5)",
+				@"error: bad argument #2 to 'format' (number has no integer representation)",
+			});
+		}
+
 	}
 }

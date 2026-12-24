@@ -126,11 +126,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(N, Left(NewScript(), "t, held = weak('k'), {} for i = 1, N do local x = {} t[x] = { owner = x } held[i] = x end"));
 
 			// The value of one entry is the key of the next, through two tables: all stay with the first key.
-			const string chain = "a, t = weak('k'), weak('k') first = {} local x = first for i = 1, N do local y, z = {}, {} a[x] = y t[y] = z x = z end";
+			const string chain = "a, t, first = weak('k'), weak('k'), {} for c = 1, 20 do local x = {} first[c] = x for i = 1, N / 20 do local y, z = {}, {} a[x] = y t[y] = z x = z end end";
 			Script s = NewScript();
 			Assert.AreEqual(N, Left(s, chain));
-			Assert.LessOrEqual(Left(s, "first = nil"), N - 1);
-			Assert.LessOrEqual(Math.Abs(s.DoString("return count(a) - count(t)").Number), 1);
+			Assert.LessOrEqual(Left(s, "first = nil"), N / 2);
+			Assert.LessOrEqual(Math.Abs(s.DoString("return count(a) - count(t)").Number), Few);
 		}
 
 		// Each time an object comes to Lua it gets a new userdata. The object counts, not the userdata.

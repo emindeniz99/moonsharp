@@ -428,6 +428,13 @@ namespace MoonSharp.Interpreter
 			return owner != null;
 		}
 
+		// The table has grown. A word that Mono or IL2CPP finds on the stack may still be the old place of its entries, and would keep all.
+		void ForgetOld(Array old)
+		{
+			if (m_MetaTable != null && WeakMode() != 0)
+				Array.Clear(old, 0, old.Length);
+		}
+
 		// Measure without the entries that are weak.
 		void MeasureHeld(MemoryMeter meter)
 		{
@@ -1239,6 +1246,8 @@ namespace MoonSharp.Interpreter
 
 			if ((m_Flags & RunFlag) != 0)
 				m_Entries[m_Count++] = old[oldCount];
+
+			ForgetOld(old);
 		}
 
 		// Takes an entry out of its bucket chain; it stays in the entry list as a hole until the next Rebuild.
@@ -1484,10 +1493,10 @@ namespace MoonSharp.Interpreter
 			}
 
 			Charge((long)MemoryMeter.ValueBytes * newLen);
-			LuaValue[] grown = new LuaValue[newLen];
+			LuaValue[] old = m_Array, grown = new LuaValue[newLen];
 
 			if (len > 0)
-				Array.Copy(m_Array, grown, len);
+				Array.Copy(old, grown, len);
 
 			m_Array = grown;
 
@@ -1503,6 +1512,9 @@ namespace MoonSharp.Interpreter
 				m_Entries[i].Key = LuaValue.Nil;
 				m_Entries[i].Value = LuaValue.Void;
 			}
+
+			if (old != null)
+				ForgetOld(old);
 
 			return true;
 		}

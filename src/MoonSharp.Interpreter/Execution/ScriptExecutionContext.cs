@@ -535,7 +535,7 @@ namespace MoonSharp.Interpreter
 					DynValue ret = InvokeFromClr(func.Callback, args);
 
 					if (ret.Type == DataType.YieldRequest)
-						throw ScriptRuntimeException.CannotYield().WithoutLuaPosition();
+						throw (ret.YieldRequest.Awaited != null ? ScriptRuntimeException.CannotWait(false) : ScriptRuntimeException.CannotYield()).WithoutLuaPosition();
 
 					if (ret.Type != DataType.TailCallRequest)
 						return ret;

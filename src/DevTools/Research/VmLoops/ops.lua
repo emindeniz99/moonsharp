@@ -101,6 +101,8 @@ case("str_format_05d", 20000, function(n) local s for i=1,n do s=string.format("
 case("tostring_int", 30000, function(n) local s for i=1,n do s=tostring(i) end return s end)
 case("tostring_flt", 20000, function(n) local s for i=1,n do s=tostring(i+0.5) end return s end)
 case("tonumber_str", 30000, function(n) local s for i=1,n do s=tonumber("123") end return s end)
+case("tonumber_float", 30000, function(n) local s for i=1,n do s=tonumber("-12.5e2") end return s end)
+case("tonumber_word", 30000, function(n) local s for i=1,n do s=tonumber("bob") end return s end)
 case("type_check", 50000, function(n) local c=0 for i=1,n do if type(i)=="number" then c=c+1 end end return c end)
 case("tinsert", 300, function(n) for i=1,n do local t={} for j=1,100 do table.insert(t,j) end end end)
 case("tinsert_front", 500, function(n) for i=1,n do local t={} for j=1,20 do table.insert(t,1,j) end end end)

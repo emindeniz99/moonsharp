@@ -399,5 +399,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(cases[k, 2], r.String, cases[k, 0]);
 			}
 		}
+
+		// tonumber reads each character of a numeral once and takes the end of the string for a character 0:
+		// a real character 0, a sign or a prefix with nothing behind it and an exponent without digits are no
+		// numerals. The expected lines are what lua 5.5.1 and lua 5.2.4 print for this program.
+		[EveryLuaVersion]
+		[Test]
+		public void Tonumber_NumeralsAtTheirEdges()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			DynValue r = script.DoString(@"
+				local cases = { ""1\0"", ""\0001"", ""0x"", ""-"", ""+"", ""+ 1"", "" 0x10 "", ""1e"", ""1e+"", ""1e+5 "", ""0x1p"", ""0x.8p1"", ""1 \0"", """", "" "", ""0"", ""-0"", ""0x"", ""0xg"", ""0X1F"", ""-0x10"", ""1."", "".5"", ""."", ""1..2"", ""1e5x"", "" 12 "", ""\t7\n"", ""9223372036854775807"", ""9223372036854775808"", ""-9223372036854775808"", ""-9223372036854775809"", ""00012"", ""0x1.8"", ""1E-2"", ""1e"", ""e1"", ""0x10p-1"", ""0xp1"", ""12a"", ""- 1"", ""--1"", ""1 2"", ""0x 1"", ""5\0005"" }
+				local out = {}
+				for i, c in ipairs(cases) do local v = tonumber(c) out[i] = (math.type and v and math.type(v):sub(1,1) or '') .. tostring(v) end
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual(script.DoString("return math.type ~= nil").Boolean
+				? "nil nil nil nil nil nil i16 nil nil f100000.0 nil f1.0 nil nil nil i0 i0 nil nil i31 i-16 f1.0 f0.5 nil nil nil i12 i7 i9223372036854775807 f9.2233720368547758e+18 i-9223372036854775808 f-9.2233720368547758e+18 i12 f1.5 f0.01 nil nil f8.0 nil nil nil nil nil nil nil"
+				: "nil nil nil nil nil nil 16 nil nil 100000 nil 1 nil nil nil 0 -0 nil nil 31 -16 1 0.5 nil nil nil 12 7 9.2233720368548e+18 9.2233720368548e+18 -9.2233720368548e+18 -9.2233720368548e+18 12 1.5 0.01 nil nil 8 nil nil nil nil nil nil nil", r.String);
+		}
 	}
 }

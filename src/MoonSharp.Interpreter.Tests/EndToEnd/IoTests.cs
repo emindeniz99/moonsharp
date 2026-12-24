@@ -454,5 +454,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual("10123xy 10123xy 10123xy one two three", r.String);
 		}
+
+		// A write after a read went to the end of what the reader had read ahead, mostly the end of the file, and a
+		// read after a write gave the text that was there before.
+		[Test]
+		public void ReadAndWrite_ContinueWhereTheOtherEnded()
+		{
+			DynValue r = InTempDirectory(@"
+				local f = io.open(dir .. 'f', 'w') f:write('0123456789') f:close()
+				local out = {}
+				f = io.open(dir .. 'f', 'r+')
+				out[1] = f:read(2) f:write('AB') out[2] = f:read(1) out[3] = f:seek() f:write('C') out[4] = f:read('*a') f:close()
+				f = io.open(dir .. 'f') out[5] = f:read('*a') f:close()
+				f = io.open(dir .. 'f', 'a+') f:seek('set') out[6] = f:read(1) f:write('!') f:seek('set', 9) out[7] = f:read('*a') f:close()
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual("01 4 5 6789 01AB4C6789 0 9!", r.String);
+		}
 	}
 }

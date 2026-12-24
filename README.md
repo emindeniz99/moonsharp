@@ -123,6 +123,9 @@ Press Play. The Console shows `gold: 5`.
   stay slower; the script can use them.
 - `print` writes to the Console. Without the `try`, Unity logs the error too, with the lines of the script in the
   stack trace.
+- **C# calls a function of the script** with `script.Call(script.Globals["on_hit"], enemy, 5)`, inside the same `try`. A name
+  that the script does not define is nil there, and calling it is an `ArgumentException`, not an `InterpreterException`:
+  that happens to every function of a script that did not load. For a call in each frame see [docs/frames.md](docs/frames.md).
 - Code in an assembly definition of its own must list `MoonSharp.Interpreter` under Assembly Definition References, and
   `MoonSharp.VsCodeDebugger` for the debugger. Without one, scripts under `Assets` see both.
 - With `using UnityEngine` and `using MoonSharp.Interpreter` in one file, write `UnityEngine.Coroutine` in full: both have

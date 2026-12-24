@@ -96,7 +96,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   functions of a script that run over many frames ([src/Unity/Samples](src/Unity/Samples)). Not run in a Unity editor yet.
 - Scripts over many frames ([docs/frames.md](docs/frames.md)): `routines.lua` of the new sample is a scheduler in Lua with
   `routines.start(f, owner)`, `wait(seconds)`, `wait_until(condition)` and `routines.stop(owner)`, called once in a frame.
-  No garbage in a frame, and none for a start after a function has ended.
+  No garbage in a frame, and none for a start after a function has ended. A wait outside of such a function, and a value
+  where `wait_until` or `routines.start` need a function, are errors in the line of the game's script.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
   converted to delegates (`Closure.ToDelegate`), without boxing.
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)

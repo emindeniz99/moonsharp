@@ -126,11 +126,21 @@ namespace DocSamples
 				After = " end) routines.update(1) print(routines.count()) finish() routines.update(1) print(routines.count())",
 				Unchecked = true, Output = "1\ntext of level2\n0",
 			},
-			["frames.md csharp 3"] = new Context
+			["frames.md csharp 4"] = new Context
 			{
 				Before = "UserData.RegisterType<Loader>(); var script = new Script(); script.Options.DebugPrint = Console.WriteLine; script.Globals[\"loader\"] = new Loader();",
 				After = "script.DoString(\"loader:Load('level2', function(text) print(text) end)\");",
 				Output = "the text of level2",
+			},
+			// A script that is loaded again: without the stop there are two routines, and both print.
+			["frames.md csharp 2"] = new Context
+			{
+				Types = FramesUnity,
+				Before = "var script = new Script(); script.Options.DebugPrint = Console.WriteLine; script.DoString(Sample.Text);"
+					+ " string newText = \"routines.start(function() while true do wait(1) print('new') end end)\";"
+					+ " script.DoString(\"routines.start(function() while true do wait(1) print('old') end end)\");",
+				After = "script.DoString(\"routines.update(1) routines.update(1) print(routines.count())\");",
+				Output = "new\nnew\n1",
 			},
 			// Unity calls Start, Update and OnDestroy; here the sample does, with half a second in a frame.
 			["frames.md csharp 1"] = new Context
@@ -141,7 +151,7 @@ namespace DocSamples
 					+ " Send(r, \"Start\"); Send(r, \"Update\"); Send(r, \"Update\");" + FramesSend,
 				Output = "a\nb",
 			},
-			["frames.md csharp 2"] = new Context
+			["frames.md csharp 3"] = new Context
 			{
 				With = "frames.md csharp 1",
 				Types = FramesUnity + " [MoonSharpUserData] public class Lamp { public bool On { get; set; } }",

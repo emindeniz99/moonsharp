@@ -269,6 +269,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("1970-01-02", r.Tuple[3].String);
 		}
 
+		// The answers of Lua 5.2.4. "%", "%E" and "%O" gave "", and %E or %O in front of any conversion was skipped.
+		[Test]
+		public void OsDate_InvalidConversions()
+		{
+			DynValue r = Run(@"
+				local out = {}
+				for _, f in ipairs { '%', '!a%', '%E', '%O', '%Ea', '%Oa', '%EO', 'x%Qy', '%E%', '%5' } do
+					local ok, e = pcall(os.date, f, 0)
+					out[#out + 1] = tostring(ok) .. ' ' .. e:match('%(.*%)$')
+				end
+				return table.concat(out, '\n'), os.date('!%%|%Ey|%Od|%OH|%EY|%Ex|%EX|%Oe|%C%n%t', 0)");
+
+			string expected = "";
+
+			foreach (string specifier in new[] { "%", "%", "%E", "%O", "%Ea", "%Oa", "%EO", "%Qy", "%E%", "%5" })
+				expected += (expected == "" ? "" : "\n") + "false (invalid conversion specifier '" + specifier + "')";
+
+			Assert.AreEqual(expected, r.Tuple[0].String);
+			Assert.AreEqual("%|70|01|00|1970|01/01/70|00:00:00| 1|19\n\t", r.Tuple[1].String);
+		}
+
 		// os.date used the culture of the device: on a Thai phone the year 2000 was 2543, on a Saudi one 1420, so
 		// a script that builds a key from the date got another key there. The expected text is lua5.2's. The dates
 		// are a leap day and days around New Year, where the ISO year (%G) is not the calendar year.

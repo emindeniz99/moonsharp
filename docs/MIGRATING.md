@@ -2698,3 +2698,13 @@ reads what the file has. Other allocations that fail, a table that grows for exa
 `OutOfMemoryException`: MoonSharp catches it only where a function builds one text and has changed nothing yet.
 
 **Affected:** hosts that catch the `OutOfMemoryException` of these functions.
+
+## `os.date` with a wrong conversion
+
+**Before:** `os.date("%")`, `"%E"` and `"%O"` gave an empty string, and `%E` and `%O` were skipped in front of every
+conversion. The message of a wrong conversion named the whole format.
+
+**After:** as in Lua 5.2: "bad argument #1 to 'date' (invalid conversion specifier '%E')". `%E` goes with `cCxXyY`, `%O`
+with `deHImMSuUVwWy`, and the message starts at the `%`.
+
+**Affected:** scripts with such a format.

@@ -179,6 +179,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// Each level returns the values of the one below and one more, so 5,000 levels copy 12.5 million values in 40,000
+		// instructions. A deeper recursion ran for a second between two looks at the handler.
+		[Test]
+		public void Interrupt_CountsTheValuesThatAReturnCopies()
+		{
+			foreach (string f in new[]
+			{
+				"local function f(n) if n == 0 then return end return n, f(n - 1) end",
+				"local f = setmetatable({}, { __call = function(self, n) if n == 0 then return end return n, self(n - 1) end })"
+			})
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				int asked = 0;
+				s.Options.InterruptHandler = n => { asked++; return false; };
+				Assert.AreEqual(5000, s.DoString(f + " return select('#', f(5000))").Number);
+				// a quarter of the values, as for arguments: 3.1 million steps
+				Assert.Greater(asked, 250, f);
+			}
+		}
+
 		// An operation on a long string or a long table takes long too, and between two looks at the handler
 		// there are 10,000 instructions: upper() of a megabyte, 3,000 times, ran for seconds after a time limit.
 		// Each of these loops must ask the handler long before it has run 10,000 instructions.

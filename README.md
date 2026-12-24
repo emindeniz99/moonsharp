@@ -149,7 +149,7 @@ the second folder in `.upm-staging`. It needs the interpreter package. Then [doc
 ### Why generated bindings
 
 In an IL2CPP player (every iOS game, every 64-bit Android game) a type registered with `UserData.RegisterType<T>()` instead
-of `[MoonSharpUserData]` is reached through reflection. Generated bindings are about three times faster, up to six
+of `[MoonSharpUserData]` is reached through reflection. Generated bindings are about three times faster, up to five
 ([docs/unity-setup.md](docs/unity-setup.md#generated-bindings-and-reflection)).
 
 ### Ship bytecode

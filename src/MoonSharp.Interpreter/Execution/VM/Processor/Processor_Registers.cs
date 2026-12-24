@@ -849,6 +849,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			LuaValue[] items = m_ValueStack.Items;
 
+			// { f(), [k] = v } in Lua 5.2, where f returned nothing: it adds nothing.
+			if (last && count > 0 && items[first + count - 1].Type == DataType.Void)
+				count--;
+
 			if (open || last)
 			{
 				table.InitLastArrayKeys(items, first, count);

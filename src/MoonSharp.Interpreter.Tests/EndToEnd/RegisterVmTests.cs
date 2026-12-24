@@ -966,6 +966,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"local a, t = nil, {} a, t[two('k', 'l')] = 1, 2 log(a, t.k, t.l) t[two('m', 'n')], t[two('k')], a = two(7, 8, 9) log(t.m, t.k, a) t[two('m', 'n')] += 1 log(t.m, t.n)",
 				"local m = setmetatable({}, { __newindex = function(t, k, v) log('set', k, v) end, __index = function(t, k) return k end }) m[two(5, 6)], m[two('x')] = m[two(3, 4)], 1",
 				"local t = { two(1, 2, 3), x = two(4) } log(#t, t[2], t.x) t = { two(1, 2), [1] = two('one'), [2] = two('two') } log(t[1], t[2]) t = { two(), x = two(1) } log(#t, t.x) t = { two(nil, 2), x = two(1) } log(t[1], t[2])",
+				"local a, t = 1, nil t = { two(), z = 1, [a] = 2.5, [1] = 'kept' } log(t[1], #t) t = { 9, two(), [a] = 2, [2] = two('kept') } log(t[1], t[2]) t = { two(), 4, z = two(), [a] = 6 } log(t[1], t[2])",
 				"local function v(...) local t = { ..., n = select('#', ...) } log(t[1], t[2], t.n) t = { two(0), ..., [two('k')] = two(2), y = 1 } log(t[2], t[3], t.k) end v('a', 'b') v() v(nil, 1)",
 			};
 

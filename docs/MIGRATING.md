@@ -4075,3 +4075,33 @@ handler gets is unchanged.
 **Before,** these did the hashing without reporting it: 200 of them with a key of a megabyte took 0.2 s between two calls of the handler.
 
 **Affected:** interrupt handlers of scripts with very long keys are called more often. Nothing else.
+
+## `Script.Call` with up to four arguments is generic
+
+`Script.Call(function, a)` to `Script.Call(function, a, b, c, d)` have overloads with type parameters, and a host that is compiled again uses
+them. They pass the same values to the function, without the array, the boxes and the `DynValue` that `params object[]` needs. A `string[]`, or
+an array of any other class, that is the only argument is the list of the arguments, as C# made it before.
+
+**Before,** all of these calls went to `Call(DynValue, params object[])` or `Call(object, params object[])`. Both are still there, and code
+that is not compiled again calls them.
+
+**Affected:** a generic method of the host that passes a value of its own type parameter `T`, alone, where `T` is an array of a class: the
+array was one argument and is the list now. Pass `(object)value`. IL2CPP compiles one method for each combination of argument types that the
+host uses.
+
+## Several results through `ScriptExecutionContext.Return`
+
+A callback can `return context.Return(x, y, z);`, with two to five values, and a script reads them with `local x, y, z = f()`. Nothing is
+allocated for them. Code from the source generator does this for methods with `ref` and `out` parameters, so a generator of this version needs a
+library of this version: with an older one the build stops with error MSUD004.
+
+**Before,** these methods returned a tuple, 216 bytes for three numbers. Bindings that an older generator wrote still do.
+
+**Affected:** no script. The values are those of `DynValue.FromObject`, as before.
+
+## Tables with four or eight fields take less room
+
+A table constructor makes room for the fields it names. **Before,** it made room for one more, so `{ a = 1, b = 2, c = 3, d = 4 }` took the
+memory of eight fields.
+
+**Affected:** `Script.MeasureMemory` and the memory limit count less for these tables, and more once for one that then gets a fifth field.

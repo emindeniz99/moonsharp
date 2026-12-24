@@ -3195,7 +3195,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (i.NumVal == 0)
 					return ReturnValue(ref none);
-				else if (result.IsSingle && result.Type <= DataType.ClrFunction)
+				else if ((result.IsSingle && result.Type <= DataType.ClrFunction) || result.Type == LuaValue.IntegerType)
 					return ReturnValue(ref result);
 				else if (result.Object == m_ValueStack)
 				{

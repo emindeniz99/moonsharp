@@ -4502,7 +4502,11 @@ that register code does not have run as before ([register-code.md](register-code
   function that ran before the continuation.
 - A debugger that attaches while a script runs stops at the beginning of the next statement, not in the rest of the one that runs. Before
   that the functions on the call stack show their locals as they are.
-- The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it.
+- The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it. A recursion without end goes up to
+  three times deeper before "stack overflow", or meets a memory limit first. One that passes on all its arguments and one more,
+  `return f(n + 1, n, ...)`, takes long to get there; an instruction limit stops it.
+- The first chunk that runs costs .NET about 0.1 s once in a process, to compile the loop. Code that is compiled ahead, IL2CPP and
+  NativeAOT, does not have this. A time limit of some milliseconds on the first script sees it.
 
 ## `setmetatable` runs without a call frame
 

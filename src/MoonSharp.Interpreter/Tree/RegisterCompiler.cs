@@ -181,6 +181,7 @@ namespace MoonSharp.Interpreter.Tree
 			if (c.Closes)
 				Emit(ROp.CloseFrom, 0, 0, 0);
 
+			Mark(m_Address); // a debugger stops at 'end'
 			Emit(ROp.Ret0, 0, 0, 0);
 
 			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Caches > short.MaxValue)

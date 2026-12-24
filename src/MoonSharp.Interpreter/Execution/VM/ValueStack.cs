@@ -263,9 +263,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// that function's frame is on this stack: the VM resolves it before the frame goes (a call expands it
 		// in place, return turns it into a DynValue, a store reads one of its values), and DynValue.FromLuaValue
 		// copies it into a DynValue tuple.
-		const double VARARGS_SCALE = 262144; // 2^18, more than the maximum stack size
+		const double VARARGS_SCALE = MaxSize;
 
-		public const int MaxVarArgs = (int)VARARGS_SCALE - 1;
+		/// <summary>
+		/// More than any stack can hold: Processor.STACKS_FIT.
+		/// </summary>
+		internal const int MaxSize = 1 << 21;
 
 		/// <summary>
 		/// A Tuple holding the <paramref name="count"/> values from <paramref name="start"/>.

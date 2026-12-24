@@ -77,5 +77,40 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				+ "add add pow true "
 				+ "false false false false true", got);
 		}
+
+		[Test]
+		public void Lua55_IntegerKeysOfATable()
+		{
+			string got = Run(@"
+				local r = {}
+				local function put(v) r[#r + 1] = tostring(v) end
+
+				local t = {}
+				for j = 1, 5 do t[#t + 1] = j * 10 end
+				put(table.concat(t, ',')) put(#t)
+
+				-- A metatable still sees each new key, and only those.
+				local log = {}
+				local p = setmetatable({}, { __newindex = function(t, k, v) log[#log + 1] = math.type(k) .. ':' .. k rawset(t, k, v) end })
+				p[1] = 'a' p[1] = 'b' p[2] = 'c' p[#p + 1] = 'd'
+				put(table.concat(log, ',')) put(p[1] .. p[2] .. p[3])
+
+				-- Keys outside the array part and outside what an int or a float holds.
+				local b = {}
+				local k53, k31 = 1 << 53, 1 << 31
+				b[math.maxinteger] = 1 b[k53] = 2 b[k53 + 1] = 3 b[0] = 4 b[-1] = 5 b[k31] = 6 b[3] = 7 b[-k31 - 1] = 8
+				put(b[math.maxinteger]) put(b[k53]) put(b[2^53]) put(b[k53 + 1]) put(b[0]) put(b[-1]) put(b[k31])
+				put(b[2147483648.0]) put(b[3.0]) put(b[-2147483649.0]) put(b[math.mininteger]) put(b[2^63]) put(#b)
+				b[3] = nil b[k31] = nil
+				put(b[3]) put(b[k31]) put(rawlen(b))
+
+				local g = { { 1, 2, 3 }, { 4, 5, 6 } }
+				local y = 2
+				put(g[y][3]) put(g[y][4]) put(g[1][y])
+				return table.concat(r, ' ')");
+
+			Assert.AreEqual("10,20,30,40,50 5 integer:1,integer:2,integer:3 bcd "
+				+ "1 2 2 3 4 5 6 6 7 8 nil nil 0 nil nil 0 6 nil 2", got);
+		}
 	}
 }

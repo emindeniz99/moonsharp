@@ -1368,6 +1368,14 @@ namespace MoonSharp.Interpreter
 				case LuaValue.IntegerType:
 					{
 						LuaValue floatKey;
+						int k = (int)key.Integer;
+
+						if (k == key.Integer)
+						{
+							CheckOwnership(ref value);
+							SetInt(k, ref value, k);
+							return;
+						}
 
 						if (FloatKey(ref key, out floatKey))
 						{
@@ -1594,6 +1602,10 @@ namespace MoonSharp.Interpreter
 				case LuaValue.IntegerType:
 					{
 						LuaValue floatKey;
+						int k = (int)key.Integer;
+
+						if (k == key.Integer)
+							return RawGetValue(k);
 
 						if (FloatKey(ref key, out floatKey))
 							return RawGetValue(ref floatKey);

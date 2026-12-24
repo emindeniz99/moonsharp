@@ -3917,10 +3917,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 								return instructionPtr;
 							}
 						}
-						else if (key.Type == LuaValue.IntegerType && array.TrySetArrayValue(key.Integer, ref stored))
+						else if (key.Type == LuaValue.IntegerType)
 						{
-							m_ValueStack.RemoveLast(2);
-							return instructionPtr;
+							bool done = array.TrySetArrayValue(key.Integer, ref stored);
+
+							if (!done && array.MetaTable == null)
+							{
+								array.SetValue(ref key, stored);
+								done = true;
+							}
+
+							if (done)
+							{
+								m_ValueStack.RemoveLast(2);
+								return instructionPtr;
+							}
 						}
 					}
 				}

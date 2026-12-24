@@ -5,10 +5,12 @@
 ---@field Abilities Sample.Abilities
 ---@field Badge Sample.Player.Badge read-only
 ---@field Created number static, read-only
+---@field Current Sample.Player.State
 ---@field Damaged { add: fun(handler: fun(sender: any, e: Sample.DamageEventArgs)), remove: fun(handler: fun(sender: any, e: Sample.DamageEventArgs)) }
 ---@field Health number
 ---@field Id int64 read-only
 ---@field Inventory Sample.Inventory read-only
+---@field Map Sample.Map
 ---@field MaxLevel number static, read-only
 ---@field Mood number
 ---@field Name string
@@ -16,6 +18,7 @@
 ---@field Scaler fun(arg: number): number
 ---@field Score int64
 ---@field Shield number?
+---@field State Sample.Player.State read-only
 ---@field Stats table<string, number> read-only
 ---@field Tags string[] read-only
 ---@field Team Sample.Team

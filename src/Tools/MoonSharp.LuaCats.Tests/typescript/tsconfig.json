@@ -1,0 +1,8 @@
+{
+	"compilerOptions": {
+		"target": "ESNext", "lib": ["ESNext"], "module": "ESNext", "moduleResolution": "bundler", "moduleDetection": "force",
+		"strict": true, "types": ["lua-types/5.2", "@typescript-to-lua/language-extensions"]
+	},
+	"files": ["game.d.ts", "good.ts"],
+	"tstl": { "luaTarget": "5.2", "noImplicitSelf": true, "luaLibImport": "require-minimal", "luaBundle": "good.lua", "luaBundleEntry": "good.ts" }
+}

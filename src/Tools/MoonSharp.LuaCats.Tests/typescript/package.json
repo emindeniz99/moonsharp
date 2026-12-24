@@ -1,0 +1,10 @@
+{
+	"private": true,
+	"description": "TypeScriptToLua for the tests of the TypeScript declarations; installed in a temporary folder.",
+	"dependencies": {
+		"@typescript-to-lua/language-extensions": "1.19.0",
+		"lua-types": "2.15.0",
+		"typescript": "6.0.2",
+		"typescript-to-lua": "1.37.6"
+	}
+}

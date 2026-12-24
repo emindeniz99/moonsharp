@@ -53,6 +53,9 @@ foreach (string warning in result.Warnings)
     Console.Error.WriteLine(warning);
 ```
 
+**For TypeScript** the same program writes one `.d.ts` file instead, for TypeScriptToLua:
+`moonsharp-luacats Host.dll Game.Scripting.ScriptApi.CreateScript --typescript src/game.d.ts`. See [typescript.md](typescript.md).
+
 The library targets netstandard2.0 and C# 7.3, so it can run in a Unity
 Editor. There is no menu item yet (see the roadmap).
 
@@ -152,6 +155,8 @@ what actually works and lists the rest in `Warnings` (the CLI prints them):
   by reference: MoonSharp cannot convert a script function to it unless a
   custom converter is registered. The parameter is declared as an empty
   class, so passing a function is reported.
+- an event whose handler has a value type or by-reference argument, more than 16 arguments or a result: MoonSharp does not
+  register it, so a script does not find it.
 - a standard function LuaLS still offers although the script lacks it.
   LuaLS can only switch whole libraries; the generator declares the global
   functions, `os` and `package` itself, but keeps LuaLS's `io` and `debug`.
@@ -191,7 +196,10 @@ covers every mapping above and registers an explicit type list
 5. with `--luals`, LuaLS finds nothing in the definitions or in `good.lua`,
    and exactly the problems marked `-- expect: <code>` in `scripts/bad.lua`
    (wrong argument types, unknown fields, hidden members, missing and extra
-   arguments, `load`, `io` and `os.execute` in a soft sandbox).
+   arguments, `load`, `io` and `os.execute` in a soft sandbox);
+6. TypeScript's compiler accepts the declarations and finds exactly the marked errors in `typescript/bad.ts`, and
+   `typescript/good.ts` and the sample of [typescript.md](typescript.md), compiled by TypeScriptToLua, run on MoonSharp. This
+   installs the compiler with npm in a temporary folder; without a network it is skipped, or fails with `--require-npm`.
 
 ```sh
 dotnet build -c Release src/Tools/MoonSharp.LuaCats.Tests

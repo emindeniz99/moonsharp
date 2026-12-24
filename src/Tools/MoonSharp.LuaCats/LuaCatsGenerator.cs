@@ -39,14 +39,24 @@ namespace MoonSharp.LuaCats
 		}
 	}
 
-	internal sealed class Emitter
+	/// <summary>Reads the registry and writes LuaCATS; <see cref="TypeScriptEmitter"/> changes only the syntax.</summary>
+	internal class Emitter
 	{
-		sealed class ClassInfo
+		protected sealed class ClassInfo
 		{
 			public Type Type;
 			public string Name;
 			public IUserDataDescriptor Descriptor; // null for a type scripts can only pass, never read
-			public string Body;
+			public CompositeUserDataDescriptor Composite;
+			public bool Known; // the members are the lists below
+			public readonly List<string> Fields = new List<string>();
+			public readonly List<string> Operators = new List<string>();
+			public readonly List<string> Functions = new List<string>();
+
+			// TypeScript only: what the type itself offers, and where a script finds the type.
+			public readonly List<string> Statics = new List<string>();
+			public string StaticName, StaticPath;
+			public ClassInfo Outer;
 		}
 
 		static readonly string[] s_LuaKeywords = { "and", "break", "do", "else", "elseif", "end", "false", "for",
@@ -64,12 +74,12 @@ namespace MoonSharp.LuaCats
 			typeof(long), typeof(ulong), typeof(float), typeof(double), typeof(decimal),
 		};
 
-		readonly Script m_Script;
-		readonly Dictionary<Type, ClassInfo> m_Classes = new Dictionary<Type, ClassInfo>();
+		protected readonly Script m_Script;
+		protected readonly Dictionary<Type, ClassInfo> m_Classes = new Dictionary<Type, ClassInfo>();
 		readonly Queue<ClassInfo> m_Pending = new Queue<ClassInfo>();
-		readonly SortedSet<string> m_Warnings = new SortedSet<string>(StringComparer.Ordinal);
+		protected readonly SortedSet<string> m_Warnings = new SortedSet<string>(StringComparer.Ordinal);
 		List<string> m_ExtensionNames;
-		string m_Context = "";
+		protected string m_Context = "";
 
 		/// <summary>int64 and uint64 values can reach scripts: the module is loaded or CLR long/ulong convert exactly.</summary>
 		internal readonly bool Int64;
@@ -84,7 +94,24 @@ namespace MoonSharp.LuaCats
 		{
 			var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
 
-			foreach (Type t in UserData.GetRegisteredTypes())
+			FindRegisteredTypes();
+
+			var stdlib = new StandardLibrary(m_Script, this);
+			files["_stdlib.lua"] = Header() + stdlib.Emit();
+			files["_globals.lua"] = Header() + EmitGlobals(stdlib);
+
+			ReadMembers();
+
+			foreach (ClassInfo c in m_Classes.Values)
+				files[c.Name + ".lua"] = Header() + EmitClass(c);
+
+			return new LuaCatsResult(files, m_Warnings.ToList(), stdlib.DisabledBuiltins);
+		}
+
+		protected void FindRegisteredTypes()
+		{
+			// In name order: it decides which of two types with one short name keeps it in TypeScript.
+			foreach (Type t in UserData.GetRegisteredTypes().OrderBy(t => t.FullName, StringComparer.Ordinal))
 			{
 				// MoonSharp's own helper types (event facades, iterators, JSON markers) are not host API.
 				if (t.Assembly == typeof(Script).Assembly || t.IsGenericTypeDefinition)
@@ -94,21 +121,13 @@ namespace MoonSharp.LuaCats
 				if (d != null)
 					ClassOf(d);
 			}
+		}
 
-			var stdlib = new StandardLibrary(m_Script, this);
-			files["_stdlib.lua"] = Header() + stdlib.Emit();
-			files["_globals.lua"] = Header() + EmitGlobals(stdlib);
-
+		/// <summary>Members can name further types, which are read too.</summary>
+		protected void ReadMembers()
+		{
 			while (m_Pending.Count > 0)
-			{
-				ClassInfo c = m_Pending.Dequeue();
-				c.Body = (c.Descriptor != null) ? EmitMembers(c) : null;
-			}
-
-			foreach (ClassInfo c in m_Classes.Values)
-				files[c.Name + ".lua"] = Header() + EmitClass(c);
-
-			return new LuaCatsResult(files, m_Warnings.ToList(), stdlib.DisabledBuiltins);
+				ReadMembers(m_Pending.Dequeue());
 		}
 
 		static string Header()
@@ -123,13 +142,13 @@ namespace MoonSharp.LuaCats
 
 		// ---- classes ----------------------------------------------------------------------------------------
 
-		ClassInfo ClassOf(IUserDataDescriptor d)
+		protected ClassInfo ClassOf(IUserDataDescriptor d)
 		{
 			ClassInfo c;
 
 			if (!m_Classes.TryGetValue(d.Type, out c))
 			{
-				c = new ClassInfo { Type = d.Type, Name = TypeName(d.Type), Descriptor = d };
+				c = new ClassInfo { Type = d.Type, Name = NameOf(d.Type), Descriptor = d };
 				m_Classes.Add(d.Type, c);
 				m_Pending.Enqueue(c);
 			}
@@ -143,14 +162,19 @@ namespace MoonSharp.LuaCats
 
 			if (!m_Classes.TryGetValue(t, out c))
 			{
-				c = new ClassInfo { Type = t, Name = TypeName(t) };
+				c = new ClassInfo { Type = t, Name = NameOf(t) };
 				m_Classes.Add(t, c);
 			}
 
 			return c;
 		}
 
-		internal static string TypeName(Type t)
+		protected virtual string NameOf(Type t)
+		{
+			return TypeName(t);
+		}
+
+		static string TypeName(Type t)
 		{
 			if (t.IsArray)
 				return TypeName(t.GetElementType()) + "_Array";
@@ -163,7 +187,7 @@ namespace MoonSharp.LuaCats
 		}
 
 		/// <summary>The C# spelling of a type, for messages.</summary>
-		static string Display(Type t)
+		protected static string Display(Type t)
 		{
 			if (t.IsGenericType)
 				return Regex.Replace(t.GetGenericTypeDefinition().FullName, "`[0-9]+", "").Replace('+', '.') +
@@ -199,9 +223,8 @@ namespace MoonSharp.LuaCats
 					parents.Add(p.Name);
 			}
 
-			var composite = c.Descriptor as CompositeUserDataDescriptor;
-			if (composite != null)
-				parents.AddRange(composite.Descriptors.Select(d => m_Classes[d.Type].Name));
+			if (c.Composite != null)
+				parents.AddRange(c.Composite.Descriptors.Select(d => m_Classes[d.Type].Name));
 
 			parents = parents.Distinct().OrderBy(n => n, StringComparer.Ordinal).ToList();
 
@@ -213,15 +236,23 @@ namespace MoonSharp.LuaCats
 				sb.Append(" : ").Append(string.Join(", ", parents.ToArray()));
 			sb.Append('\n');
 
-			if (c.Body != null)
-				sb.Append(c.Body);
+			if (c.Known)
+			{
+				foreach (string f in c.Fields.Concat(c.Operators.Distinct()))
+					sb.Append(f).Append('\n');
+				sb.Append("local ").Append(LocalName(c)).Append(" = {}\n");
+				foreach (string f in c.Functions)
+					sb.Append('\n').Append(f);
+			}
+			else if (c.Descriptor != null && c.Composite == null)
+				sb.Append("---@field [string] any\n");
 
 			return sb.ToString();
 		}
 
 		// ---- members ----------------------------------------------------------------------------------------
 
-		string EmitMembers(ClassInfo c)
+		void ReadMembers(ClassInfo c)
 		{
 			IUserDataDescriptor d = c.Descriptor;
 
@@ -233,24 +264,21 @@ namespace MoonSharp.LuaCats
 
 			if (dispatching == null)
 			{
-				var composite = d as CompositeUserDataDescriptor;
+				c.Composite = d as CompositeUserDataDescriptor;
 
-				if (composite != null)
+				if (c.Composite != null)
 				{
-					foreach (IUserDataDescriptor inner in composite.Descriptors)
+					foreach (IUserDataDescriptor inner in c.Composite.Descriptors)
 						ClassOf(inner);
 
-					return null;
+					return;
 				}
 
-				Warn(string.Format("{0}: members of a {1} are not known; declared as [string] any", c.Name, d.GetType().Name));
-				return "---@field [string] any\n";
+				Warn(string.Format("{0}: members of a {1} are not known; declared as any", c.Name, d.GetType().Name));
+				return;
 			}
 
-			var fields = new List<string>();
-			var ops = new List<string>();
-			var functions = new List<string>();
-			string self = LocalName(c);
+			c.Known = true;
 
 			foreach (var pair in dispatching.Members.OrderBy(p => p.Key, StringComparer.Ordinal))
 			{
@@ -261,7 +289,8 @@ namespace MoonSharp.LuaCats
 
 				if (overloaded != null)
 				{
-					IOverloadableMemberDescriptor[] overloads = overloaded.Overloads;
+					// Sorted: calls put the overload they used last first.
+					IOverloadableMemberDescriptor[] overloads = overloaded.Overloads.OrderBy(o => o.SortDiscriminant, StringComparer.Ordinal).ToArray();
 
 					// Members added for extension methods have no overloads of their own.
 					if (overloads.Length == 0)
@@ -269,24 +298,24 @@ namespace MoonSharp.LuaCats
 
 					string op;
 					if (s_Operators.TryGetValue(name, out op))
-						ops.AddRange(BinaryOperators(c, op, overloads));
+						AddBinaryOperator(c, op, overloads);
 					else if (name == "op_UnaryNegation")
-						ops.AddRange(overloads.Select(o => "---@operator unm: " + (Out(ReturnType(o)) ?? "nil")));
-					else if (name == "get_Item")
-						fields.AddRange(Indexers(overloads));
+						AddNegation(c, overloads);
+					else if (name == "get_Item" || name == "set_Item")
+						AddIndexer(c, name, overloads);
 					else if (name == "__new")
-						functions.Add(Function(c, self, "__new", overloads, false));
+						AddMethod(c, "__new", overloads, false);
 					else if (name.StartsWith("op_") || name.StartsWith("__") || overloads.All(IsAccessor))
 						continue; // other operators, conversions (__toInt32...) and property or event accessors
-					else if (IsIdentifier(name))
-						functions.Add(Function(c, self, name, overloads, false));
+					else if (IsMemberName(name))
+						AddMethod(c, name, overloads, false);
 					else
 						Warn("not a Lua identifier, not declared");
 
 					continue;
 				}
 
-				if (!IsIdentifier(name))
+				if (!IsMemberName(name))
 				{
 					Warn("not a Lua identifier, not declared");
 					continue;
@@ -296,32 +325,40 @@ namespace MoonSharp.LuaCats
 				if (dynValue != null && dynValue.Value.Type == DataType.ClrFunction && d is StandardEnumUserDataDescriptor)
 				{
 					if (!name.StartsWith("__"))
-						functions.Add(EnumFunction(c, self, name));
+						AddEnumFunction(c, name);
 					continue;
 				}
 
-				string type = MemberType(c, m);
-				fields.Add(string.Format("---@field {0} {1}{2}", name, type, Notes(m)));
+				AddField(c, name, m);
 			}
 
 			m_Context = c.Name + ": ";
-			string len = LengthOperator(c, dispatching);
-			if (len != null)
-				ops.Add(len);
+			AddLength(c, dispatching);
 
 			foreach (string meta in dispatching.MetaMembers.Select(p => p.Key))
 				Warn(string.Format("metamethod {0} (from MoonSharpUserDataMetamethod) is not declared", meta));
 
-			functions.AddRange(ExtensionMethods(c, self, dispatching));
-			m_Context = "";
+			foreach (EventInfo e in dispatching.Type.GetEvents())
+				if (!EventMemberDescriptor.CheckEventIsCompatible(e, false) && !e.IsDefined(typeof(MoonSharpHiddenAttribute), true))
+					Warn(string.Format("event {0} is not there for scripts: its handler has a value type or by-reference argument, too many arguments or a result", e.Name));
 
-			var sb = new StringBuilder();
-			foreach (string f in fields.Concat(ops.Distinct()))
-				sb.Append(f).Append('\n');
-			sb.Append("local ").Append(self).Append(" = {}\n");
-			foreach (string f in functions)
-				sb.Append('\n').Append(f);
-			return sb.ToString();
+			AddExtensionMethods(c, dispatching);
+			m_Context = "";
+		}
+
+		protected virtual bool IsMemberName(string name)
+		{
+			return IsIdentifier(name);
+		}
+
+		protected virtual void AddField(ClassInfo c, string name, IMemberDescriptor m)
+		{
+			c.Fields.Add(string.Format("---@field {0} {1}{2}", name, MemberType(c, m), Notes(m)));
+		}
+
+		protected virtual void AddMethod(ClassInfo c, string name, IEnumerable<IOverloadableMemberDescriptor> overloads, bool asExtension)
+		{
+			c.Functions.Add(Function(c, LocalName(c), name, overloads, asExtension));
 		}
 
 		static bool IsAccessor(IOverloadableMemberDescriptor o)
@@ -334,7 +371,7 @@ namespace MoonSharp.LuaCats
 			return n.StartsWith("get_") || n.StartsWith("set_") || n.StartsWith("add_") || n.StartsWith("remove_");
 		}
 
-		string MemberType(ClassInfo c, IMemberDescriptor m)
+		protected string MemberType(ClassInfo c, IMemberDescriptor m)
 		{
 			var property = m as PropertyMemberDescriptor;
 			if (property != null)
@@ -347,8 +384,7 @@ namespace MoonSharp.LuaCats
 			var ev = m as EventMemberDescriptor;
 			if (ev != null)
 			{
-				string handler = Function(ev.EventInfo.EventHandlerType, true);
-				return string.Format("{{ add: fun(handler: {0}), remove: fun(handler: {0}) }}", handler);
+				return EventOf(Function(ev.EventInfo.EventHandlerType, true));
 			}
 
 			var hardwired = m as HardwiredMemberDescriptor;
@@ -361,6 +397,11 @@ namespace MoonSharp.LuaCats
 
 			Warn(string.Format("member kind {0} is not known; declared as any", m.GetType().Name));
 			return "any";
+		}
+
+		protected virtual string EventOf(string handler)
+		{
+			return string.Format("{{ add: fun(handler: {0}), remove: fun(handler: {0}) }}", handler);
 		}
 
 		static string Notes(IMemberDescriptor m)
@@ -384,35 +425,40 @@ namespace MoonSharp.LuaCats
 			return notes.Count == 0 ? "" : " " + string.Join(", ", notes.ToArray());
 		}
 
-		string ValueType(DynValue v)
+		protected virtual string ValueType(DynValue v)
 		{
 			switch (v.Type)
 			{
 				case DataType.Boolean: return "boolean";
 				case DataType.Number: return "number";
 				case DataType.String: return "string";
-				case DataType.Table: return "table";
+				case DataType.Table: return AnyTable(false);
 				case DataType.Function:
-				case DataType.ClrFunction: return "function";
+				case DataType.ClrFunction: return AnyFunction;
 				case DataType.UserData:
-					return (v.UserData.Descriptor != null) ? ClassOf(v.UserData.Descriptor).Name : "userdata";
+					return (v.UserData.Descriptor != null) ? ClassOf(v.UserData.Descriptor).Name : AnyUserData;
 				default: return "any";
 			}
 		}
 
-		IEnumerable<string> BinaryOperators(ClassInfo c, string op, IEnumerable<IOverloadableMemberDescriptor> overloads)
+		protected virtual void AddBinaryOperator(ClassInfo c, string op, IEnumerable<IOverloadableMemberDescriptor> overloads)
 		{
-			foreach (IOverloadableMemberDescriptor o in overloads)
-			{
-				ParameterDescriptor[] p = o.Parameters;
-
-				// LuaCATS declares an operator on its left operand's class.
-				if (p.Length == 2 && p[0].Type.IsAssignableFrom(c.Type))
-					yield return string.Format("---@operator {0}({1}): {2}", op, In(p[1].Type), Out(ReturnType(o)) ?? "nil");
-			}
+			c.Operators.AddRange(OwnOperators(c, overloads).Select(o =>
+				string.Format("---@operator {0}({1}): {2}", op, In(o.Parameters[1].Type), Out(ReturnType(o)) ?? "nil")));
 		}
 
-		string LengthOperator(ClassInfo c, DispatchingUserDataDescriptor d)
+		protected virtual void AddNegation(ClassInfo c, IEnumerable<IOverloadableMemberDescriptor> overloads)
+		{
+			c.Operators.AddRange(overloads.Select(o => "---@operator unm: " + (Out(ReturnType(o)) ?? "nil")));
+		}
+
+		/// <summary>The overloads with the class on the left: both languages declare an operator there.</summary>
+		protected static IEnumerable<IOverloadableMemberDescriptor> OwnOperators(ClassInfo c, IEnumerable<IOverloadableMemberDescriptor> overloads)
+		{
+			return overloads.Where(o => o.Parameters.Length == 2 && o.Parameters[0].Type.IsAssignableFrom(c.Type));
+		}
+
+		protected virtual void AddLength(ClassInfo c, DispatchingUserDataDescriptor d)
 		{
 			// The same lookup DispatchingUserDataDescriptor uses for __len.
 			foreach (string name in new[] { "Length", "Count" })
@@ -422,52 +468,57 @@ namespace MoonSharp.LuaCats
 				if (m != null && (m.MemberAccess & MemberDescriptorAccess.CanRead) != 0
 					&& (m.MemberAccess & MemberDescriptorAccess.CanExecute) == 0)
 				{
-					return "---@operator len: " + MemberType(c, m);
+					c.Operators.Add("---@operator len: " + MemberType(c, m));
+					return;
 				}
 			}
-
-			return null;
 		}
 
-		IEnumerable<string> Indexers(IEnumerable<IOverloadableMemberDescriptor> overloads)
+		protected virtual void AddIndexer(ClassInfo c, string name, IOverloadableMemberDescriptor[] overloads)
 		{
+			if (name != "get_Item")
+				return;
+
 			foreach (IOverloadableMemberDescriptor o in overloads)
 			{
-				Type[] keys = o.Parameters.Where(p => !IsInjected(p.Type)).Select(p => p.Type).ToArray();
+				Type[] keys = Keys(o);
 
 				if (keys.Length == 1)
-					yield return string.Format("---@field [{0}] {1}", In(keys[0]), Out(ReturnType(o)) ?? "nil");
+					c.Fields.Add(string.Format("---@field [{0}] {1}", In(keys[0]), Out(ReturnType(o)) ?? "nil"));
 			}
 		}
 
-		string EnumFunction(ClassInfo c, string self, string name)
+		protected static Type[] Keys(IOverloadableMemberDescriptor o)
 		{
-			string value = c.Name + "|number";
-
-			switch (name)
-			{
-				case "flagsNot":
-					return string.Format("---@param a {0}\n---@return {1}\nfunction {2}.{3}(a) end\n", value, c.Name, self, name);
-				case "hasAll":
-				case "hasAny":
-					return string.Format("---@param a {0}\n---@param b {0}\n---@return boolean\nfunction {1}.{2}(a, b) end\n", value, self, name);
-				default:
-					return string.Format("---@param a {0}\n---@param b {0}\n---@return {1}\nfunction {2}.{3}(a, b) end\n", value, c.Name, self, name);
-			}
+			return o.Parameters.Where(p => !IsInjected(p.Type)).Select(p => p.Type).ToArray();
 		}
 
-		IEnumerable<string> ExtensionMethods(ClassInfo c, string self, DispatchingUserDataDescriptor d)
+		void AddEnumFunction(ClassInfo c, string name)
+		{
+			bool test = name == "hasAll" || name == "hasAny";
+			AddEnumFunction(c, name, name == "flagsNot" ? new[] { "a" } : new[] { "a", "b" }, test ? "boolean" : c.Name);
+		}
+
+		protected virtual void AddEnumFunction(ClassInfo c, string name, string[] args, string returns)
+		{
+			c.Functions.Add(string.Concat(args.Select(a => string.Format("---@param {0} {1}|number\n", a, c.Name)).ToArray())
+				+ string.Format("---@return {0}\nfunction {1}.{2}({3}) end\n", returns, LocalName(c), name, string.Join(", ", args)));
+		}
+
+		void AddExtensionMethods(ClassInfo c, DispatchingUserDataDescriptor d)
 		{
 			foreach (string name in ExtensionNames())
 			{
-				// A member of the type wins over an extension method with the same name.
-				if (d.HasMember(name))
+				// A member of the type wins over an extension method with the same name. A member without overloads is
+				// the extension method itself, after a script has called it.
+				var known = d.FindMember(name) as OverloadedMethodMemberDescriptor;
+				if (d.HasMember(name) && (known == null || known.Overloads.Length > 0))
 					continue;
 
 				List<IOverloadableMemberDescriptor> methods = UserData.GetExtensionMethodsByNameAndType(name, c.Type);
 
 				if (methods != null && methods.Count > 0)
-					yield return Function(c, self, name, methods, true);
+					AddMethod(c, name, methods, true);
 			}
 		}
 
@@ -508,7 +559,7 @@ namespace MoonSharp.LuaCats
 
 		// ---- functions --------------------------------------------------------------------------------------
 
-		sealed class Signature
+		protected sealed class Signature
 		{
 			public bool IsStatic;
 			public List<KeyValuePair<string, string>> Params = new List<KeyValuePair<string, string>>();  // name ("x", "x?" or "..."), type
@@ -558,7 +609,7 @@ namespace MoonSharp.LuaCats
 			return fun;
 		}
 
-		Signature Sign(ClassInfo c, IOverloadableMemberDescriptor o, bool asExtension)
+		protected Signature Sign(ClassInfo c, IOverloadableMemberDescriptor o, bool asExtension)
 		{
 			var sig = new Signature { IsStatic = o.IsStatic && !asExtension };
 			var extra = new List<KeyValuePair<string, string>>();
@@ -602,19 +653,19 @@ namespace MoonSharp.LuaCats
 			if (retType != null)
 				sig.Returns.Add(new KeyValuePair<string, string>(retType, null));
 			else if (extra.Count > 0)
-				sig.Returns.Add(new KeyValuePair<string, string>("nil", null));
+				sig.Returns.Add(new KeyValuePair<string, string>(Nil, null));
 
 			sig.Returns.AddRange(extra);
 			return sig;
 		}
 
-		static bool IsConstructor(IOverloadableMemberDescriptor o)
+		protected static bool IsConstructor(IOverloadableMemberDescriptor o)
 		{
 			var m = o as MethodMemberDescriptor;
 			return (m != null && m.IsConstructor) || o is ValueTypeDefaultCtorMemberDescriptor;
 		}
 
-		static Type ReturnType(IOverloadableMemberDescriptor o)
+		protected static Type ReturnType(IOverloadableMemberDescriptor o)
 		{
 			var m = o as MethodMemberDescriptor;
 			if (m != null && !m.IsConstructor)
@@ -629,12 +680,17 @@ namespace MoonSharp.LuaCats
 			return t == typeof(Script) || t == typeof(ScriptExecutionContext);
 		}
 
-		static string ParamName(string name, int index)
+		string ParamName(string name, int index)
 		{
 			if (string.IsNullOrEmpty(name))
 				return "arg" + index;
 
-			return IsIdentifier(name) ? name : name + "_";
+			return IsParamName(name) ? name : name + "_";
+		}
+
+		protected virtual bool IsParamName(string name)
+		{
+			return IsIdentifier(name);
 		}
 
 		internal static bool IsIdentifier(string name)
@@ -648,7 +704,7 @@ namespace MoonSharp.LuaCats
 		{
 			MethodInfo invoke = delegateType.GetMethod("Invoke");
 			if (invoke == null)
-				return "function";
+				return AnyFunction;
 
 			ParameterInfo[] ps = invoke.GetParameters();
 			var args = new List<string>();
@@ -656,12 +712,40 @@ namespace MoonSharp.LuaCats
 			for (int i = 0; i < ps.Length; i++)
 				args.Add(ParamName(ps[i].Name, i) + ": " + (calledByClr ? Out(ps[i].ParameterType) : In(ps[i].ParameterType)));
 
-			string fun = "fun(" + string.Join(", ", args.ToArray()) + ")";
+			string returns = invoke.ReturnType == typeof(void) ? null : calledByClr ? In(invoke.ReturnType) : Out(invoke.ReturnType);
+			return FunctionOf(string.Join(", ", args.ToArray()), returns);
+		}
 
-			if (invoke.ReturnType != typeof(void))
-				fun += ": " + (calledByClr ? In(invoke.ReturnType) : Out(invoke.ReturnType));
+		// ---- syntax of types ---------------------------------------------------------------------------------
 
-			return fun;
+		protected virtual string Nil { get { return "nil"; } }
+		protected virtual string AnyFunction { get { return "function"; } }
+		protected virtual string AnyUserData { get { return "userdata"; } }
+
+		protected virtual string AnyTable(bool passed)
+		{
+			return "table";
+		}
+
+		protected virtual string TableOf(string key, string value, bool passed)
+		{
+			return string.Format("table<{0}, {1}>", key, value);
+		}
+
+		protected virtual string IteratorOf(string type)
+		{
+			return "fun(): " + type;
+		}
+
+		/// <summary><paramref name="returns"/> is null for void.</summary>
+		protected virtual string FunctionOf(string args, string returns)
+		{
+			return "fun(" + args + ")" + (returns != null ? ": " + returns : "");
+		}
+
+		protected virtual string Optional(string type)
+		{
+			return IsSimple(type) ? type + "?" : type + "|nil";
 		}
 
 		// ---- type mapping -----------------------------------------------------------------------------------
@@ -694,9 +778,9 @@ namespace MoonSharp.LuaCats
 			if (s_Numeric.Contains(t))
 				return "number";
 			if (t == typeof(Table))
-				return "table";
+				return AnyTable(false);
 			if (t == typeof(Closure) || t == typeof(CallbackFunction))
-				return "function";
+				return AnyFunction;
 			if (t == typeof(LuaInt64))
 				return "int64";
 			if (t == typeof(LuaUInt64))
@@ -718,10 +802,10 @@ namespace MoonSharp.LuaCats
 
 			Type[] kv = DictionaryTypes(t);
 			if (kv != null)
-				return string.Format("table<{0}, {1}>", Out(kv[0]), Out(kv[1]));
+				return TableOf(Out(kv[0]), Out(kv[1]), false);
 
 			if (typeof(IEnumerable).IsAssignableFrom(t) || typeof(IEnumerator).IsAssignableFrom(t))
-				return "fun(): " + Out(ElementType(t));
+				return IteratorOf(Out(ElementType(t)));
 
 			Warn(string.Format("{0} is not registered: a script that reads one gets an error (\"cannot convert clr type\"); declared as any", Display(t)));
 			return "any";
@@ -752,9 +836,9 @@ namespace MoonSharp.LuaCats
 			if (s_Numeric.Contains(t))
 				return "number";
 			if (t == typeof(Table))
-				return "table";
+				return AnyTable(true);
 			if (t == typeof(Closure) || t == typeof(ScriptFunctionDelegate) || t == typeof(CallbackFunction))
-				return "function";
+				return AnyFunction;
 			if (t == typeof(LuaInt64))
 				return "int64";
 			if (t == typeof(LuaUInt64))
@@ -794,7 +878,7 @@ namespace MoonSharp.LuaCats
 		string TableType(Type t)
 		{
 			if (t.IsAssignableFrom(typeof(Dictionary<object, object>)) || t.IsAssignableFrom(typeof(Dictionary<DynValue, DynValue>)))
-				return "table";
+				return AnyTable(true);
 			if (t.IsAssignableFrom(typeof(List<object>)) || t.IsAssignableFrom(typeof(List<DynValue>))
 				|| t.IsAssignableFrom(typeof(object[])) || t.IsAssignableFrom(typeof(DynValue[])))
 				return "any[]";
@@ -807,7 +891,7 @@ namespace MoonSharp.LuaCats
 				if (def == typeof(List<>) || def == typeof(IList<>) || def == typeof(ICollection<>) || def == typeof(IEnumerable<>))
 					return ArrayOf(In(args[0]));
 				if (def == typeof(Dictionary<,>) || def == typeof(IDictionary<,>))
-					return string.Format("table<{0}, {1}>", In(args[0]), In(args[1]));
+					return TableOf(In(args[0]), In(args[1]), true);
 			}
 
 			if (t.IsArray && t.GetArrayRank() == 1)
@@ -847,14 +931,9 @@ namespace MoonSharp.LuaCats
 			return type.IndexOfAny(new[] { '|', ' ', '(' }) < 0;
 		}
 
-		static string ArrayOf(string type)
+		protected static string ArrayOf(string type)
 		{
 			return IsSimple(type) ? type + "[]" : "(" + type + ")[]";
-		}
-
-		static string Optional(string type)
-		{
-			return IsSimple(type) ? type + "?" : type + "|nil";
 		}
 
 		// ---- globals ----------------------------------------------------------------------------------------

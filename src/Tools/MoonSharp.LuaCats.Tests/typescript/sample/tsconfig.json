@@ -1,7 +1,8 @@
 {
 	"compilerOptions": {
 		"target": "ESNext", "lib": ["ESNext"], "module": "ESNext", "moduleResolution": "bundler", "moduleDetection": "force",
-		"strict": true, "types": ["@typescript-to-lua/language-extensions"], "rootDir": "src", "outDir": "../Assets/Resources/MoonSharp/Scripts", "sourceMap": true
+		"strict": true, "types": ["lua-types/5.2", "@typescript-to-lua/language-extensions"],
+		"rootDir": "src", "outDir": "../Assets/Resources/MoonSharp/Scripts"
 	},
 	"include": ["src"],
 	"tstl": { "luaTarget": "5.2", "noImplicitSelf": true, "luaLibImport": "require-minimal", "luaBundle": "game.lua", "luaBundleEntry": "src/main.ts" }

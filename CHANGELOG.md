@@ -36,6 +36,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Added
 
+- Scripts in TypeScript, by way of TypeScriptToLua: `moonsharp-luacats --typescript game.d.ts` writes declarations of the C# types
+  that a script can reach ([docs/typescript.md](docs/typescript.md)).
 - Hosting ([docs/hosting.md](docs/hosting.md)): a JSON host contract with a .NET
   CLI worker, a browser package (.NET WebAssembly, TypeScript API, Web Worker) in
   an interpreter build and an AOT build, a Java client with a worker process and

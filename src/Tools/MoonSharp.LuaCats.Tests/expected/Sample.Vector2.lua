@@ -6,6 +6,7 @@
 ---@field X number
 ---@field Y number
 ---@operator add(Sample.Vector2): Sample.Vector2
+---@operator mul(Sample.Vector2): number
 ---@operator mul(number): Sample.Vector2
 ---@operator unm: Sample.Vector2
 local Sample_Vector2 = {}

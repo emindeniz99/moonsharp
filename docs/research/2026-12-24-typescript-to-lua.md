@@ -114,9 +114,9 @@ The library is 89 KB. A `Script` that loads it holds 1,179 KB, against 50 KB for
 ## 5. The first day of a Unity user
 
 1. Install Node; in a folder `Scripts~` beside `Assets`: `npm install typescript-to-lua typescript@6.0.2 @typescript-to-lua/language-extensions`.
-2. Copy `tsconfig.json` and `src/` of [sample](../../src/DevTools/Research/TypeScript/sample).
+2. Copy `tsconfig.json` and `src/` of [sample](../../src/Tools/MoonSharp.LuaCats.Tests/typescript/sample).
 3. `npx tstl --watch`: each time you save, it writes one `game.lua` into `Assets/Resources/MoonSharp/Scripts`.
-4. Write your types into `game.d.ts` by hand.
+4. Write your types into `game.d.ts` by hand (since then: `moonsharp-luacats --typescript`).
 5. In C#, as for any Lua file:
 
 ```csharp
@@ -127,4 +127,7 @@ var update = script.DoFile("game.lua").Table.Get("update").Function.ToDelegate<A
 The sample compiles, and its Lua (1.2 KB) ran here with a table in place of the C# object [S]. One file (`luaBundle`) avoids that
 `UnityAssetsScriptLoader` knows a script by its file name only, so that two `index.ts` would be one.
 
-**Missing on our side,** in this order: the writer of `game.d.ts`; a line in the documentation on `debug`; source maps for error messages, then in the debugger.
+**Since then:** the writer, the page [typescript.md](../typescript.md) and the small `e` of numbers are done. The writer found one more rule: a
+function in a property or a table needs `this: void`, or it is called with a colon in spite of `@noSelfInFile`.
+
+**Missing on our side** at the time, in this order: the writer of `game.d.ts`; a line in the documentation on `debug`; source maps for error messages, then in the debugger.

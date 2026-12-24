@@ -2,7 +2,8 @@ name: LuaCATS
 
 # Checks the LuaCATS generator (src/Tools/MoonSharp.LuaCats): the committed
 # definitions of the sample host are up to date, and the pinned
-# lua-language-server accepts them and the sample scripts.
+# lua-language-server accepts them and the sample scripts. The TypeScript
+# declarations too, with the pinned TypeScriptToLua (npm ci with a lock file).
 on:
   push:
     branches:
@@ -47,7 +48,7 @@ jobs:
           Sample.SampleApi.CreateScript src/Tools/MoonSharp.LuaCats.Tests/expected --check
 
       # tools/luals/install.sh downloads the pinned release and checks its SHA-256.
-      - name: Generator tests with lua-language-server
+      - name: Generator tests with lua-language-server and TypeScript
         run: |
           luals="$(tools/luals/install.sh "$RUNNER_TEMP/luals")"
-          dotnet src/Tools/MoonSharp.LuaCats.Tests/bin/Release/net10.0/MoonSharp.LuaCats.Tests.dll src/Tools/MoonSharp.LuaCats.Tests/expected --luals "$luals"
+          dotnet src/Tools/MoonSharp.LuaCats.Tests/bin/Release/net10.0/MoonSharp.LuaCats.Tests.dll src/Tools/MoonSharp.LuaCats.Tests/expected --luals "$luals" --require-npm

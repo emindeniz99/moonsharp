@@ -154,6 +154,15 @@ namespace DocSamples
 				Types = "static class ScriptApi { public static Script CreateScript() { var s = new Script(); s.Globals[\"answer\"] = 42; return s; } }",
 				Output = "answer",
 			},
+			["typescript.md csharp 1"] = new Context { After = "Console.WriteLine(ScriptApi.CreateScript().DoString(\"player:Pay(5) return player.Gold\").Number);", Output = "5" },
+			["typescript.md csharp 2"] = new Context
+			{
+				With = "typescript.md csharp 1",
+				Before = "Script.DefaultOptions.ScriptLoader = new MoonSharp.Interpreter.Loaders.FileSystemScriptLoader();",
+				Files = { ["game.lua"] = "return { update = function(dt) player:Say('dt ' .. dt) end }" },
+				Output = "dt 0.5",
+			},
+			["typescript.md lua 1"] = new Context { Before = "debug = nil ", After = " assert(debug.traceback('x') == 'x')", Unchecked = true },
 			["luacats.md lua 1"] = new Context { Unchecked = true },
 			["luacats.md lua 2"] = new Context { Unchecked = true },
 			["source-generator.md csharp 1"] = new Context

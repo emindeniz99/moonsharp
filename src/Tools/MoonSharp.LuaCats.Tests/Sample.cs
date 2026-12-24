@@ -15,7 +15,8 @@ namespace Sample
 		public static readonly Type[] Types =
 		{
 			typeof(Abilities), typeof(DamageEventArgs), typeof(Entity), typeof(Inventory), typeof(Item),
-			typeof(Player), typeof(Player.Badge), typeof(Team), typeof(Vector2),
+			typeof(Map), typeof(Player), typeof(Player.Badge), typeof(Player.State), typeof(Pool<Item>), typeof(Settings),
+			typeof(Team), typeof(Vector2),
 		};
 
 		/// <summary>Classes whose extension methods scripts can call on the types above.</summary>
@@ -40,11 +41,13 @@ namespace Sample
 			script.Globals["Item"] = typeof(Item);
 			script.Globals["Team"] = typeof(Team);
 			script.Globals["Abilities"] = typeof(Abilities);
+			script.Globals["ItemPool"] = typeof(Pool<Item>);
 			script.Globals["hero"] = new Player("hero");
 
 			var game = new Table(script);
 			game["version"] = "1.0";
 			game["log"] = (Action<string>)(s => { });
+			game["Settings"] = typeof(Settings);
 			script.Globals["game"] = game;
 
 			return script;
@@ -100,6 +103,40 @@ namespace Sample
 	/// <summary>Not registered: a member returning it is reported by the generator.</summary>
 	public class Secret { }
 
+	/// <summary>TypeScript has a Map of its own.</summary>
+	public class Map
+	{
+		public string Title { get { return "map"; } }
+	}
+
+	/// <summary>A generic type: scripts reach the closed types that are registered.</summary>
+	public class Pool<T> where T : new()
+	{
+		readonly Stack<T> m_Free = new Stack<T>();
+
+		public int Free { get { return m_Free.Count; } }
+		public T Take() { return m_Free.Count > 0 ? m_Free.Pop() : new T(); }
+		public void Return(T @default) { m_Free.Push(@default); }
+	}
+
+	public class Settings
+	{
+		readonly Dictionary<string, string> m_Values = new Dictionary<string, string>();
+		readonly double[] m_Slots = new double[4];
+
+		public string this[string key]
+		{
+			get { string v; m_Values.TryGetValue(key, out v); return v; }
+			set { m_Values[key] = value; }
+		}
+
+		public double this[int slot]
+		{
+			get { return m_Slots[slot]; }
+			set { m_Slots[slot] = value; }
+		}
+	}
+
 	public struct Vector2
 	{
 		public double X;
@@ -115,6 +152,7 @@ namespace Sample
 
 		public static Vector2 operator +(Vector2 a, Vector2 b) { return new Vector2(a.X + b.X, a.Y + b.Y); }
 		public static Vector2 operator *(Vector2 a, double k) { return new Vector2(a.X * k, a.Y * k); }
+		public static double operator *(Vector2 a, Vector2 b) { return a.X * b.X + a.Y * b.Y; }
 		public static Vector2 operator -(Vector2 a) { return new Vector2(-a.X, -a.Y); }
 	}
 
@@ -169,6 +207,11 @@ namespace Sample
 			public string Title;
 		}
 
+		public enum State { Idle, Running }
+
+		public State Current = State.Running;
+		public Map Map = new Map();
+
 		public Player(string name) : this(name, 100) { }
 
 		public Player(string name, double health)
@@ -202,6 +245,9 @@ namespace Sample
 
 		public event EventHandler<DamageEventArgs> Damaged;
 
+		/// <summary>Not there for scripts, for its number; the generator reports it.</summary>
+		public event Action<double> Healed;
+
 		public static Player Create(string name) { Created++; return new Player(name); }
 
 		public void Damage(double amount)
@@ -214,6 +260,7 @@ namespace Sample
 		public bool Heal(double amount, bool overheal = false)
 		{
 			Health = overheal ? Health + amount : Math.Min(100, Health + amount);
+			Healed?.Invoke(amount);
 			return true;
 		}
 
@@ -238,8 +285,7 @@ namespace Sample
 		public int CountArgs(CallbackArguments args) { return args.Count; }
 		public DynValue Echo(DynValue value) { return value; }
 
-		/// <summary>Scripts cannot pass a function for a delegate parameter; the generator reports it.</summary>
-		public void OnTick(Action<double> callback) { }
+		public void OnTick(Action<double> callback) { callback(0.5); }
 
 		/// <summary>Secret is not registered; the generator reports it.</summary>
 		public Secret GetSecret() { return new Secret(); }

@@ -7,6 +7,9 @@ Abilities = nil
 ---@type Sample.Item
 Item = nil
 
+---@type Sample.Pool_Sample_Item
+ItemPool = nil
+
 ---@type Sample.Player
 Player = nil
 
@@ -18,6 +21,9 @@ Vector2 = nil
 
 ---@class globals.game
 game = {}
+
+---@type Sample.Settings
+game.Settings = nil
 
 ---@param ... any
 ---@return any ...

@@ -10,7 +10,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 	class BinaryOperatorExpression : Expression
 	{
 		[Flags]
-		private enum Operator
+		internal enum Operator
 		{
 			NotAnOperator = 0,
 
@@ -42,20 +42,16 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		}
 
 
-		class Node
+		/// <summary>
+		/// An operand or an operator of the chain that is being parsed: a + b * c is five of them. They stand in one
+		/// buffer of the load (<see cref="ScriptLoadingContext.Chain"/>), those of a chain inside an operand above
+		/// those of the chain around it.
+		/// </summary>
+		internal struct ChainItem
 		{
 			public Expression Expr;
 			public Operator Op;
 			public int Line;
-			public Node Prev;
-			public Node Next;
-		}
-
-		class LinkedList
-		{
-			public Node Nodes;
-			public Node Last;
-			public Operator OperatorMask;
 		}
 
 		const Operator POWER = Operator.Power;
@@ -69,29 +65,29 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		const Operator FOLDED = Operator.Add | Operator.Sub | Operator.Mul | Operator.Div | Operator.FloorDiv;
 
 
-		public static object BeginOperatorChain()
+		public static void AddExpressionToChain(ScriptLoadingContext lcontext, Expression exp)
 		{
-			return new LinkedList();
+			AddItem(lcontext).Expr = exp;
 		}
 
-		public static void AddExpressionToChain(object chain, Expression exp)
+		/// <summary>Adds the operator and returns it, for the mask of the chain's operators.</summary>
+		public static Operator AddOperatorToChain(ScriptLoadingContext lcontext, Token op)
 		{
-			LinkedList list = (LinkedList)chain;
-			Node node = new Node() { Expr = exp };
-			AddNode(list, node);
+			ref ChainItem item = ref AddItem(lcontext);
+			item.Line = op.FromLine;
+			return item.Op = ParseBinaryOperator(op);
 		}
 
-
-		public static void AddOperatorToChain(object chain, Token op)
+		static ref ChainItem AddItem(ScriptLoadingContext lcontext)
 		{
-			LinkedList list = (LinkedList)chain;
-			Node node = new Node() { Op = ParseBinaryOperator(op), Line = op.FromLine };
-			AddNode(list, node);
-		}
+			if (lcontext.Chain == null)
+				lcontext.Chain = new ChainItem[16];
+			else if (lcontext.ChainCount == lcontext.Chain.Length)
+				Array.Resize(ref lcontext.Chain, lcontext.ChainCount * 2);
 
-		public static Expression CommitOperatorChain(object chain, ScriptLoadingContext lcontext)
-		{
-			return CreateSubTree((LinkedList)chain, lcontext);
+			ref ChainItem item = ref lcontext.Chain[lcontext.ChainCount++];
+			item = default(ChainItem);
+			return ref item;
 		}
 
 		public static Expression CreatePowerExpression(Expression op1, Expression op2, int line, ScriptLoadingContext lcontext)
@@ -100,129 +96,109 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		}
 
 
-		private static void AddNode(LinkedList list, Node node)
-		{
-			list.OperatorMask |= node.Op;
-
-			if (list.Nodes == null)
-			{
-				list.Nodes = list.Last = node;
-			}
-			else
-			{
-				list.Last.Next = node;
-				node.Prev = list.Last;
-				list.Last = node;
-			}
-		}
-
-
 		/// <summary>
-		/// Creates a sub tree of binary expressions
+		/// Makes the tree of the chain that begins at item <paramref name="first"/> and has the operators of
+		/// <paramref name="opfound"/>, and takes its items from the buffer.
 		/// </summary>
-		private static Expression CreateSubTree(LinkedList list, ScriptLoadingContext lcontext)
+		public static Expression CommitOperatorChain(ScriptLoadingContext lcontext, int first, Operator opfound)
 		{
-			Operator opfound = list.OperatorMask;
-
-			Node nodes = list.Nodes;
-
 			if ((opfound & POWER) != 0)
-				nodes = PrioritizeRightAssociative(nodes, lcontext, POWER);
+				PrioritizeRightAssociative(lcontext, first, POWER);
 
 			if ((opfound & MUL_DIV_MOD) != 0)
-				nodes = PrioritizeLeftAssociative(nodes, lcontext, MUL_DIV_MOD);
+				PrioritizeLeftAssociative(lcontext, first, MUL_DIV_MOD);
 
 			if ((opfound & ADD_SUB) != 0)
-				nodes = PrioritizeLeftAssociative(nodes, lcontext, ADD_SUB);
+				PrioritizeLeftAssociative(lcontext, first, ADD_SUB);
 
 			if ((opfound & STRCAT) != 0)
-				nodes = PrioritizeRightAssociative(nodes, lcontext, STRCAT);
+				PrioritizeRightAssociative(lcontext, first, STRCAT);
 
 			if ((opfound & SHIFTS) != 0)
-				nodes = PrioritizeLeftAssociative(nodes, lcontext, SHIFTS);
+				PrioritizeLeftAssociative(lcontext, first, SHIFTS);
 
 			if ((opfound & Operator.BAnd) != 0)
-				nodes = PrioritizeLeftAssociative(nodes, lcontext, Operator.BAnd);
+				PrioritizeLeftAssociative(lcontext, first, Operator.BAnd);
 
 			if ((opfound & Operator.BXor) != 0)
-				nodes = PrioritizeLeftAssociative(nodes, lcontext, Operator.BXor);
+				PrioritizeLeftAssociative(lcontext, first, Operator.BXor);
 
 			if ((opfound & Operator.BOr) != 0)
-				nodes = PrioritizeLeftAssociative(nodes, lcontext, Operator.BOr);
+				PrioritizeLeftAssociative(lcontext, first, Operator.BOr);
 
 			if ((opfound & COMPARES) != 0)
-				nodes = PrioritizeLeftAssociative(nodes, lcontext, COMPARES);
+				PrioritizeLeftAssociative(lcontext, first, COMPARES);
 
 			if ((opfound & LOGIC_AND) != 0)
-				nodes = PrioritizeLeftAssociative(nodes, lcontext, LOGIC_AND);
+				PrioritizeLeftAssociative(lcontext, first, LOGIC_AND);
 
 			if ((opfound & LOGIC_OR) != 0)
-				nodes = PrioritizeLeftAssociative(nodes, lcontext, LOGIC_OR);
+				PrioritizeLeftAssociative(lcontext, first, LOGIC_OR);
 
-
-			if (nodes.Next != null || nodes.Prev != null)
+			if (lcontext.ChainCount != first + 1)
 				throw new InternalErrorException("Expression reduction didn't work! - 1");
-			if (nodes.Expr == null)
-				throw new InternalErrorException("Expression reduction didn't work! - 2");
 
-			return nodes.Expr;
+			Expression e = lcontext.Chain[first].Expr;
+			lcontext.Chain[first].Expr = null; // the buffer outlives the tree
+			lcontext.ChainCount = first;
+			return e;
 		}
 
-		private static Node PrioritizeLeftAssociative(Node nodes, ScriptLoadingContext lcontext, Operator operatorsToFind)
+		// Replaces each "a op b" of the chain, from the left, by its expression.
+		private static void PrioritizeLeftAssociative(ScriptLoadingContext lcontext, int first, Operator operatorsToFind)
 		{
-			for (Node N = nodes; N != null; N = N.Next)
+			ChainItem[] chain = lcontext.Chain;
+			int count = lcontext.ChainCount, kept = first;
+
+			for (int i = first + 1; i < count; i += 2)
 			{
-				Operator o = N.Op;
+				Operator o = chain[i].Op;
 
 				if ((o & operatorsToFind) != 0)
 				{
-					N.Op = Operator.NotAnOperator;
-					N.Expr = Create(N.Prev.Expr, N.Next.Expr, o, N.Line, lcontext);
-					N.Prev = N.Prev.Prev;
-					N.Next = N.Next.Next;
-
-					if (N.Next != null)
-						N.Next.Prev = N;
-
-					if (N.Prev != null)
-						N.Prev.Next = N;
-					else
-						nodes = N;
+					chain[kept].Expr = Create(chain[kept].Expr, chain[i + 1].Expr, o, chain[i].Line, lcontext);
+				}
+				else
+				{
+					chain[++kept] = chain[i];
+					chain[++kept] = chain[i + 1];
 				}
 			}
 
-			return nodes;
+			Truncate(lcontext, kept + 1, count);
 		}
 
-		private static Node PrioritizeRightAssociative(Node nodes, ScriptLoadingContext lcontext, Operator operatorsToFind)
+		// The same from the right: a .. b .. c is a .. (b .. c).
+		private static void PrioritizeRightAssociative(ScriptLoadingContext lcontext, int first, Operator operatorsToFind)
 		{
-			Node last;
-			for (last = nodes; last.Next != null; last = last.Next)
-			{
-			}
+			ChainItem[] chain = lcontext.Chain;
+			int count = lcontext.ChainCount, kept = count - 1;
 
-			for (Node N = last; N != null; N = N.Prev)
+			for (int i = count - 2; i > first; i -= 2)
 			{
-				Operator o = N.Op;
+				Operator o = chain[i].Op;
 
 				if ((o & operatorsToFind) != 0)
 				{
-					N.Op = Operator.NotAnOperator;
-					N.Expr = Create(N.Prev.Expr, N.Next.Expr, o, N.Line, lcontext);
-					N.Prev = N.Prev.Prev;
-					N.Next = N.Next.Next;
-
-					if (N.Next != null)
-						N.Next.Prev = N;
-
-					if (N.Prev != null)
-						N.Prev.Next = N;
-					else
-						nodes = N;
+					chain[kept].Expr = Create(chain[i - 1].Expr, chain[kept].Expr, o, chain[i].Line, lcontext);
+				}
+				else
+				{
+					chain[--kept] = chain[i];
+					chain[--kept] = chain[i - 1];
 				}
 			}
 
-			return nodes;
+			if (kept != first)
+				Array.Copy(chain, kept, chain, first, count - kept);
+
+			Truncate(lcontext, first + count - kept, count);
+		}
+
+		static void Truncate(ScriptLoadingContext lcontext, int count, int oldCount)
+		{
+			Array.Clear(lcontext.Chain, count, oldCount - count);
+			lcontext.ChainCount = count;
 		}
 
 
@@ -388,7 +364,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		// An operator chain such as 1+1+...+1 or a..b..c parses in a loop into a tree as deep as the chain.
 		// Compile and Eval walk such trees with this explicit stack instead of recursing, so a chain of
 		// any length needs no native stack.
-		struct Pending
+		internal struct Pending
 		{
 			public BinaryOperatorExpression Node;
 			public bool LeftDone;
@@ -396,16 +372,25 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			public DynValue Left;
 		}
 
+		// A stack with more entries than this is not kept for the next expression.
+		const int PendingKept = 256;
+
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
-			var pending = new System.Collections.Generic.Stack<Pending>();
+			LoopTracker stack = bc.LoopTracker;
+			int first = stack.PendingCount;
 			Expression e = this;
 
 			while (true)
 			{
 				for (var b = e as BinaryOperatorExpression; b != null; b = e as BinaryOperatorExpression)
 				{
-					pending.Push(new Pending { Node = b });
+					if (stack.Pending == null)
+						stack.Pending = new Pending[16];
+					else if (stack.PendingCount == stack.Pending.Length)
+						Array.Resize(ref stack.Pending, stack.PendingCount * 2);
+
+					stack.Pending[stack.PendingCount++] = new Pending { Node = b };
 					e = b.m_Exp1;
 				}
 
@@ -413,29 +398,37 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 				while (true)
 				{
-					if (pending.Count == 0)
-						return;
+					if (stack.PendingCount == first)
+					{
+						if (first == 0 && stack.Pending.Length > PendingKept)
+							stack.Pending = null;
 
-					Pending p = pending.Pop();
+						return;
+					}
+
+					ref Pending p = ref stack.Pending[stack.PendingCount - 1];
+					BinaryOperatorExpression node = p.Node;
 
 					if (!p.LeftDone)
 					{
-						if (p.Node.m_Operator == Operator.Or || p.Node.m_Operator == Operator.And)
+						if (node.m_Operator == Operator.Or || node.m_Operator == Operator.And)
 						{
 							// and/or give one value: (f() or x) is the first result of f, as in (f()).
-							if (p.Node.m_Exp1.IsMultiValue)
+							if (node.m_Exp1.IsMultiValue)
 								bc.Emit_Scalar();
 
-							p.Jump = bc.Emit_Jump(p.Node.m_Operator == Operator.Or ? OpCode.JtOrPop : OpCode.JfOrPop, -1);
+							p.Jump = bc.Emit_Jump(node.m_Operator == Operator.Or ? OpCode.JtOrPop : OpCode.JfOrPop, -1);
 						}
 
 						p.LeftDone = true;
-						pending.Push(p);
-						e = p.Node.m_Exp2;
+						e = node.m_Exp2;
 						break;
 					}
 
-					p.Node.EmitOperator(bc, p.Jump);
+					int jump = p.Jump;
+					p.Node = null; // the stack outlives the tree
+					stack.PendingCount--;
+					node.EmitOperator(bc, jump);
 				}
 			}
 		}

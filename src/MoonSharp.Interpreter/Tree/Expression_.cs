@@ -180,20 +180,21 @@ namespace MoonSharp.Interpreter.Tree
 
 			if (isPrimary && T.IsBinaryOperator())
 			{
-				object chain = BinaryOperatorExpression.BeginOperatorChain();
+				int chain = lcontext.ChainCount;
+				BinaryOperatorExpression.Operator operators = 0;
 
-				BinaryOperatorExpression.AddExpressionToChain(chain, e);
+				BinaryOperatorExpression.AddExpressionToChain(lcontext, e);
 
 				while (T.IsBinaryOperator())
 				{
-					BinaryOperatorExpression.AddOperatorToChain(chain, T);
+					operators |= BinaryOperatorExpression.AddOperatorToChain(lcontext, T);
 					lcontext.Lexer.Next();
 					Expression right = SubExpr(lcontext, false);
-					BinaryOperatorExpression.AddExpressionToChain(chain, right);
+					BinaryOperatorExpression.AddExpressionToChain(lcontext, right);
 					T = lcontext.Lexer.Current;
 				}
 
-				e = BinaryOperatorExpression.CommitOperatorChain(chain, lcontext);
+				e = BinaryOperatorExpression.CommitOperatorChain(lcontext, chain, operators);
 			}
 
 			lcontext.LeaveSyntaxLevel();

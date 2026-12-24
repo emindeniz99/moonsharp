@@ -31,6 +31,10 @@ namespace MoonSharp.Interpreter.Execution
 		// that leaves loops pops the difference (GotoStatement).
 		public int LoopStackValues;
 
+		// The operands and operators of the chains that are being parsed (BinaryOperatorExpression.ChainItem).
+		internal Tree.Expressions.BinaryOperatorExpression.ChainItem[] Chain;
+		internal int ChainCount;
+
 		// Calls parsed so far, without those in the bodies of functions already parsed (TableConstructor).
 		public int CallCount;
 

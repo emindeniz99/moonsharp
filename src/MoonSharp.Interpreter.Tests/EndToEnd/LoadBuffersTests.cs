@@ -69,5 +69,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put((load(""do goto done end local x = 1 ::done:: return 5"")))
 				return table.concat(out, ' ')", expected, expected);
 		}
+
+		[EveryLuaVersion]
+		[Test]
+		public void Load_OperatorChainsKeepTheirOrder()
+		{
+			Check(@"
+				local out = {}
+				local function put(...) for i = 1, select('#', ...) do out[#out + 1] = tostring((select(i, ...))) end end
+				local a, b, c, d = 2, 3, 4, 5
+				put(a + b * c - d, (a + b) * (c - d), a - b - c, 2 ^ 3 ^ 2, -a ^ 2, a .. b .. c, a + b .. c * d)
+				put(a < b == true, a + b < c * d and ""y"" or ""n"", not (a == b) and a ~= b, 1 .. 2 == ""12"", a * b + c * d - a * (b + c * (d - a)))
+				put(a + b > c, a + b >= c + 1, a - b <= -1, ""x"" .. a + b, 7 % 3 * 2, 7 - 3 % 2, 2 * 3 ^ 2, 2 ^ -1)
+				put(nil or false, false or nil, nil and 1, 1 and nil, 1 and 2 or 3, nil and 2 or 3, 1 or error(""no""), false and error(""no""))
+				put(a * b * c * d, a - (b - (c - d)), ((a)), (a + b), a + (b), (a) + b)
+				local parts = {}
+				for i = 1, 300 do parts[i] = ""1"" end
+				put(load(""return "" .. table.concat(parts, "" + ""))(), #load(""return '"" .. table.concat(parts, ""' .. '"", 1, 150) .. ""'"")())
+				put(load(""return "" .. table.concat(parts, "" - ""))(), load(""return 2 ^ 1 ^ 1 ^ 1 ^ 1 ^ 1 ^ 1 ^ 1 ^ 1 ^ 3"")())
+				local function f(x) return x, (x or 0) + 1 end
+				put(f(1) + f(10), (f(1)), f(1) .. f(2), f(1) == f(1), f(1) or f(2), f(nil) == nil, #{f(1), f(1)})
+				local m = setmetatable({}, { __add = function(x, y) return ""add"" end, __concat = function(x, y) return ""cat"" end, __lt = function() return true end })
+				put(m + 1, 1 + m, m .. ""x"", ""x"" .. m .. ""y"", m < m, 1 + 2 .. m)
+				return table.concat(out, ' ')",
+				"9 -5 -5 512 -4 234 520 true y true true -4 true true true x5 2 6 18 0.5 false nil nil nil 2 3 1 false 120 -2 2 5 5 5 300 150 -298 2 11 1 12 true 1 true 3 add add cat xcat true cat",
+				"9 -5 -5 512.0 -4.0 234 520 true y true true -4 true true true x5 2 6 18.0 0.5 false nil nil nil 2 3 1 false 120 -2 2 5 5 5 300 150 -298 2.0 11 1 12 true 1 true 3 add add cat xcat true cat");
+		}
 	}
 }

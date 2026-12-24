@@ -115,6 +115,13 @@ cases, `Call` and `Ret1` among them, had become calls. The slow paths save their
 those are inlined again. Both together took the 105 loops as NativeAOT code from 0.797 to 0.775 of the stack engine (Lua 5.2 mode) and from 0.788
 to 0.772 (5.5 mode). To look: `DOTNET_JitDisasm=RegisterLoop` with `DOTNET_TieredCompilation=0`, and search it for calls of these methods.
 
+**A debugger that attaches in the middle of a run** [S]. `src/DevTools/Research/Debugger/midway` attaches at a random `print` of a random program, steps,
+notes the call stack and the variables of six frames, assigns locals and detaches, on both engines. It found one crash (the view of the value
+stack read registers that calls had used) and four places where register code said too early or too late that a local is in scope: the end of an
+iteration, a closure's local after its block, the closing of a block and of a function. After the fixes 3,750 programs with about 107,000 stops
+are equal but for one, where the stack engine shows a local that `goto` has left. **Running a debugger on register code itself (step 4) brings
+the user nothing while the stack code exists.** It is needed before the stack code can go, not before the switch.
+
 **What Lua 5.5 costs a 5.2 script on the stack engine** [S], 105 loops counted against the version before it. NativeAOT: 3.4% more
 instructions. 2.6 of these points come from the layout of `LuaValue`: `Integer` and `Number` share their bytes, and .NET does not keep the
 fields of such a struct in registers, so every copy goes through memory. The form without that, `MOONSHARP_COMPACT_VALUES`, takes 0.7% more.

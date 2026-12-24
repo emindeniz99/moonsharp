@@ -209,9 +209,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						for (int k = 0; k < p.Locals; k++)
 						{
-							// A closure can still share a local of a block that has ended: the end of the loop closes it.
-							if (!IsInScope(p, k, pc) && !HasOpenUpvalue(frame.BasePointer + k))
-								m_ValueStack.Items[frame.BasePointer + k].SetUndeclared();
+							if (IsInScope(p, k, pc))
+								continue;
+
+							// A closure can still share a local of a block that has ended: register code closes it at the end of
+							// the loop, stack code at the end of the block.
+							CloseUpvalue(frame.BasePointer + k);
+							m_ValueStack.Items[frame.BasePointer + k].SetUndeclared();
 						}
 
 						return s.Address;

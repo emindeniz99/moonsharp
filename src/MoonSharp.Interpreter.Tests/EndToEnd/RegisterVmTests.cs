@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MoonSharp.Interpreter.Debugging;
 using System.Text;
 using NUnit.Framework;
 
@@ -495,6 +496,84 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual(results[0], results[1]);
 			StringAssert.StartsWith("0,b=1,a=x,e=1 4,x=1,1=x,2=1,3=1,4=2 ", results[1]);
+		}
+
+		// Steps from statement to statement and notes the locals of the function.
+		private sealed class Watcher : IDebugger
+		{
+			public readonly System.Text.StringBuilder Text = new System.Text.StringBuilder();
+			DebugService m_Service;
+			int m_Line;
+
+			public DebuggerCaps GetDebuggerCaps() { return DebuggerCaps.CanDebugSourceCode; }
+			public void SetDebugService(DebugService debugService) { m_Service = debugService; }
+			public void SetSourceCode(SourceCode sourceCode) { }
+			public void SetByteCode(string[] byteCode) { }
+			public bool IsPauseRequested() { return false; }
+			public bool SignalRuntimeException(ScriptRuntimeException ex) { Text.Append("error " + ex.Message); return false; }
+			public void SignalExecutionEnded() { }
+			public void Update(WatchType watchType, IEnumerable<WatchItem> items, int stackFrameIndex) { }
+			public List<DynamicExpression> GetWatchItems() { return new List<DynamicExpression>(); }
+			public void RefreshBreakpoints(IEnumerable<SourceRef> refs) { }
+
+			public DebuggerAction GetAction(int ip, SourceRef sourceref)
+			{
+				if (sourceref.FromLine != m_Line)
+				{
+					m_Line = sourceref.FromLine;
+					Text.Append("\n" + m_Line + ":");
+
+					foreach (WatchItem item in m_Service.GetLocals(0))
+						Text.Append(" " + item.Name + "=" + (item.Value == null ? "?" : item.Value.Type == DataType.Function ? "f" : item.Value.ToString()));
+				}
+
+				return new DebuggerAction { Action = DebuggerAction.ActionType.StepIn };
+			}
+		}
+
+		[Test]
+		public void RegisterVm_ADebuggerThatAttachesShowsTheLocals()
+		{
+			string[] sources = {
+				// the end of an iteration, which still has the locals of the body; a local of a block that ended, with a closure
+				"function f(...)\nlocal fs = 0\nfor i = 1, 3 do\nlocal a = i\ndo local b = a fs = function() return b end\nend\nattach()\nend\nreturn fs() + ...\nend",
+				"function f(...)\nlocal n = 0\nwhile n < 3 do\nn = n + 1\nlocal a = n\nattach()\nend\nlocal z = 1\nreturn n\nend",
+				"function f(...)\nlocal n = 0\nrepeat\nlocal a = n\nn = n + 1\nattach()\nuntil n >= 3\nreturn n\nend",
+				"function f(...)\nlocal n = 0\nrepeat\nn = n + 1\nif n == 1 then attach() end\nuntil n >= 3\nreturn n\nend",
+				"function f(...)\nlocal t = { 4, 5 }\nfor k, v in ipairs(t) do\nlocal a = v\nattach()\nend\nreturn ...\nend",
+				// registers that calls have used: the view of the value stack reads them
+				"function g(...) return ... end\nfunction h()\nattach()\nlocal a = 1\nreturn a\nend\nfunction f(...)\nlocal x = select('#', g(1, 2, 3)) + #{ g(4, ...) }\nlocal y = h()\nreturn x + y\nend",
+			};
+
+			foreach (string source in sources)
+			{
+				string[] results = new string[2];
+
+				for (int k = 0; k < 2; k++)
+				{
+					Script s = new Script();
+					s.Options.RegisterVm = k == 1;
+					var watcher = new Watcher();
+					bool attached = false;
+					s.Globals["attach"] = (Action)(() =>
+					{
+						if (!attached)
+							s.AttachDebugger(watcher);
+
+						attached = true;
+					});
+					s.DoString(source);
+					string result = s.Call(s.Globals["f"], 7).ToString();
+					string text = watcher.Text.ToString();
+
+					// The stack engine stops first in what is left of the line that attached.
+					results[k] = result + (k == 0 ? text.Substring(text.IndexOf('\n', 1)) : text);
+				}
+
+				// A function that ran when the debugger came goes on to its next statement, line 10: the stack engine stops in the
+				// rest of line 9 too.
+				Assert.AreEqual(results[0].Replace("\n9: ...=7 x=5 y=?", ""), results[1], source);
+			}
 		}
 
 		[Test]

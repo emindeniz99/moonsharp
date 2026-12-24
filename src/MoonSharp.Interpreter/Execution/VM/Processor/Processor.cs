@@ -510,6 +510,31 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Closes the open upvalue of the value stack slot <paramref name="index"/> alone, if it has one.
+		/// </summary>
+		private void CloseUpvalue(int index)
+		{
+			Upvalue before = null, u = m_OpenUpvalues;
+
+			while (u != null && u.Index > index)
+			{
+				before = u;
+				u = u.NextOpen;
+			}
+
+			if (u == null || u.Index != index)
+				return;
+
+			if (before == null)
+				m_OpenUpvalues = u.NextOpen;
+			else
+				before.NextOpen = u.NextOpen;
+
+			u.Close();
+			u.NextOpen = null;
+		}
+
+		/// <summary>
 		/// Adds this processor's stacks to <paramref name="meter"/>, and on the main one those of the running coroutines.
 		/// </summary>
 		internal void Measure(MemoryMeter meter)

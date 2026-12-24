@@ -3407,6 +3407,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 			}
 
+			StringWork(ref key); // the table hashes the key
 			TableSet((Table)tbl.Object, ref key, val.ToScalar());
 		}
 

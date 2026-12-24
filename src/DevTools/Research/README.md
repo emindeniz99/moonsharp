@@ -21,6 +21,7 @@ has a README with what it measures, the note that cites it, its inputs and the e
 | [ChunkGrowth](ChunkGrowth/README.md) | The memory a `Script` keeps for each chunk it compiled, by part | 2026-12-23-chunk-memory.md |
 | [Debugger](Debugger/README.md) | The debug servers from another process: scenarios, random requests, and every test and program with a debugger attached | 2026-12-24-debuggers.md |
 | [ClrInterop](ClrInterop/README.md) | Random C# classes and the scripts that use them, compared between the binding modes, .NET and Mono, and with C# | 2026-12-23-clr-interop-hunt.md |
+| [OneTest](OneTest/README.md) | Nothing: runs single tests of the unit suite | none |
 
 Rules for this folder:
 

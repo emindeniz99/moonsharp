@@ -152,7 +152,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// A stop does not unwind the frames. Closures that are left see the last values of their upvalues.
 			CloseUpvalues(0);
 			m_ValueStack.ClearUsed();
-			m_ExecutionStack.ClearUsed();
 
 			if (failed && m_ErrorStack != null)
 			{
@@ -162,6 +161,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			else
 			{
+				// A C# function that is the body fails outside of any loop: its frame is still there.
+				if (!failed)
+					m_ExecutionStack.ClearUsed();
+
 				ForgetErrorStack();
 			}
 

@@ -467,6 +467,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Test]
+		public void Chunk_ADeadCoroutineOfACSharpFunctionHasItsTraceback()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.Globals["fail"] = DynValue.NewCallback((c, a) => { throw new ScriptRuntimeException("e"); }, "fail");
+
+			foreach (string body in new[] { "error", "fail" })
+			{
+				DynValue r = s.DoString("local co = coroutine.create(" + body + ") coroutine.resume(co) return debug.traceback(co), co");
+				Assert.AreEqual("stack traceback:\n\t[C]: in function '" + body + "'", r.Tuple[0].String);
+				Assert.AreEqual(1, r.Tuple[1].Coroutine.GetStackTrace(0).Length);
+			}
+
+			Assert.AreEqual("stack traceback:", s.DoString("local co = coroutine.create(tostring) coroutine.resume(co, 1) return debug.traceback(co)").String);
+		}
+
 		// The host stops it, or a C# function throws something that no script can catch.
 		[Test]
 		public void Chunk_AStoppedCoroutineHasItsTraceback()

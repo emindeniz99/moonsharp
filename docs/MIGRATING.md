@@ -2764,6 +2764,17 @@ function is refused. `debug.getupvalue` still reads.
 
 **Affected:** hosts that pass functions between scripts and give those scripts the `debug` module.
 
+## `DynValue.NewString(null)` is the empty string
+
+**Before:** `DynValue.NewString((string)null)` gave a value of type string whose `String` was null. A script that
+used it as a table key (`{[k] = 1}`, `t[k] = 1`, `rawset`), took its length or passed it to most of the library
+ended with a `NullReferenceException` in the host; `k == ''` was false.
+
+**After:** it is the empty string: `String` is `""`, `k == ''` is true, and every use works. A null that should be
+nil in the script is `DynValue.Nil`, or `DynValue.FromObject`, which gives nil for a null reference.
+
+**Affected:** hosts that read `String` back from such a value and compare it with null.
+
 ## A text from the host is a dump only where dumps are allowed
 
 **Before:** `Script.LoadString` and `DoString` (and `LoadStringAsync`, `DoStringAsync`) ran a compiled chunk when the

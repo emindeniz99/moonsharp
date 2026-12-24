@@ -178,11 +178,13 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (args.Count < 1) throw ScriptRuntimeException.BadArgumentValueExpected(0, "tostring");
 
 			DynValue v = args[0];
-			DynValue tail = executionContext.GetMetamethodTailCall(v, "__tostring", v);
+			DynValue meta = executionContext.GetMetamethod(v, "__tostring");
 
-			if (tail == null || tail.IsNil())
+			// Before the call is prepared: its array of arguments would be garbage for every number.
+			if (meta == null)
 				return executionContext.Result(v.ToPrintStringPlain());
 
+			DynValue tail = DynValue.NewTailCallReq(meta, v);
 			tail.TailCallData.Continuation = s_FirstResult;
 
 			return tail;

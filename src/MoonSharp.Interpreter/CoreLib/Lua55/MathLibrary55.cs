@@ -100,8 +100,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			return Rounded(executionContext, v, Math.Ceiling(v.Number));
 		}
 
-		// max and min compare their arguments as '<' does, whatever they are (lua_compare); numbers and
-		// strings are compared here, anything else is an error.
+		// max and min compare their arguments as '<' does, whatever they are (lua_compare).
 		static DynValue Extreme(ScriptExecutionContext executionContext, CallbackArguments args, bool max)
 		{
 			string name = max ? "max" : "min";
@@ -117,12 +116,10 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				LuaValue l = max ? best : v, r = max ? v : best;
 				bool less;
 
-				if (Processor.IsNumber(l.Type) && Processor.IsNumber(r.Type))
-					less = Library55.Less(ref l, ref r);
-				else if (l.Type == DataType.String && r.Type == DataType.String)
+				if (l.Type == DataType.String && r.Type == DataType.String)
 					less = string.CompareOrdinal((string)l.Object, (string)r.Object) < 0;
 				else
-					throw ScriptRuntimeException.CompareInvalidType(l.ToDynValue(), r.ToDynValue());
+					less = TableModule.LessThanOther(executionContext, l, r);
 
 				if (less)
 					best = v;

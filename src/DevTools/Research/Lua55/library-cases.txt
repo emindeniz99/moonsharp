@@ -192,3 +192,8 @@ return os.time({year = 2020})
 return os.time({year = 2020, month = 1.5, day = 1})
 return math.type(os.difftime(10, 5)), os.difftime(10, 5), os.difftime(10), type(os.getenv("HOME_NOT_SET_XYZ")), type(os.tmpname) 
 return os.time({year = 2020, month = 14, day = 35, hour = 12}) == os.time({year = 2021, month = 3, day = 7, hour = 12})
+# values that are no numbers in max and min
+return type(math.max({})), type(math.min(print)), math.max(true), select("#", pcall(math.max, {}))
+local t = setmetatable({}, {__lt = function(a, b) return select("#", a, b, 1, 2, 3) == 5 end}) return math.max(t, 1), math.min(t, 1), rawequal(math.max(1, t), t), rawequal(math.max(1, 2, 3, t), t)
+return math.max(1, {})
+return math.min({}, {})

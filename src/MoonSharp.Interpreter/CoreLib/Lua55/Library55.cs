@@ -167,10 +167,5 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		{
 			return Processor.ToFloat(ref v);
 		}
-
-		public static bool Less(ref LuaValue l, ref LuaValue r)
-		{
-			return Processor.NumberLess(ref l, ref r);
-		}
 	}
 }

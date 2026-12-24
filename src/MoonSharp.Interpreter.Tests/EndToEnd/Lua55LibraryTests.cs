@@ -467,5 +467,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_ValuesThatAreNoNumbersInMaxAndMin()
+		{
+			Check(new string[]
+			{
+				@"return type(math.max({})), type(math.min(print)), math.max(true), select(""#"", pcall(math.max, {}))",
+				@"table function true 2",
+				@"local t = setmetatable({}, {__lt = function(a, b) return select(""#"", a, b, 1, 2, 3) == 5 end}) return math.max(t, 1), math.min(t, 1), rawequal(math.max(1, t), t), rawequal(math.max(1, 2, 3, t), t)",
+				@"1 1 true true",
+				@"return math.max(1, {})",
+				@"error: attempt to compare number with table",
+				@"return math.min({}, {})",
+				@"error: attempt to compare two table values",
+			});
+		}
+
 	}
 }

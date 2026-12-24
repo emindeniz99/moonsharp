@@ -44,6 +44,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			lcontext.Scope.PushBlock();
 			m_VarName = lcontext.Scope.DefineLocal(nameToken.Text);
+			m_VarName.i_Const = lcontext.Script.Lua55; // Lua 5.5: the control variable is read-only
 			m_RefFor = forToken.GetSourceRef(CheckTokenType(lcontext, TokenType.Do));
 			lcontext.LoopStackValues += 3;
 			m_InnerBlock = new CompositeStatement(lcontext);
@@ -110,6 +111,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_RefEnd);
 
+			bc.Emit_CloseBlock(m_StackFrame);
 			bc.Emit_ForLoop(m_VarName, m_StackFrame, start);
 
 			bc.LoopTracker.Loops.Pop();
@@ -144,6 +146,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_RefEnd);
 
+			bc.Emit_CloseBlock(m_StackFrame);
 			bc.Emit_ForLoop(m_VarName, m_StackFrame, start).OpCode = OpCode.ForLoop55;
 
 			bc.LoopTracker.Loops.Pop();

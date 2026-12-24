@@ -63,6 +63,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal void SetScope(RuntimeScopeBlock runtimeScopeBlock)
 		{
 			m_StackFrame = runtimeScopeBlock;
+
+			foreach (var gotostat in m_Gotos)
+				gotostat.SetCloseFromKey(2 * (runtimeScopeBlock.From + DefinedVarsCount));
 		}
 	}
 }

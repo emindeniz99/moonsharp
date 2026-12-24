@@ -32,6 +32,16 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			lcontext.Lexer.Next();
 		}
 
+		/// <summary>
+		/// A statement is about to assign to <paramref name="target"/>, which may be null (not a plain name):
+		/// a compile error if it is a const, a to-be-closed variable or, in Lua 5.5, a loop variable.
+		/// </summary>
+		internal static void CheckAssignable(ScriptLoadingContext lcontext, SymbolRefExpression target)
+		{
+			if (target != null && target.m_Ref != null && target.m_Ref.i_Const)
+				throw new SyntaxErrorException(lcontext.Lexer.Current, "attempt to assign to const variable '{0}'", target.m_VarName);
+		}
+
 		public SymbolRefExpression(ScriptLoadingContext lcontext, SymbolRef refr)
 			: base(lcontext)
 		{

@@ -117,7 +117,13 @@ namespace MoonSharp.Interpreter.CoreLib
 			// As in Lua 5.2, only a string gets a position, and a number with a level above 0, which becomes a
 			// string. Every other value is the error value as it is.
 			if (value.Type != DataType.String && (value.Type != DataType.Number || (level.IsNotNil() && level.Number <= 0)))
-				return executionContext.Raise(new ScriptRuntimeException(value.Type == DataType.Void ? DynValue.Nil : value));
+			{
+				// Lua 5.5: an error is never nil.
+				if (value.IsNil())
+					value = executionContext.Lua55 ? DynValue.NewString("<no error object>") : DynValue.Nil;
+
+				return executionContext.Raise(new ScriptRuntimeException(value));
+			}
 
 			DynValue message = args.AsType(0, "error", DataType.String, false);
 

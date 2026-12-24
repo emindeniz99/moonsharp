@@ -761,6 +761,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 						errorPtr = instructionPtr;
 						ExecIterPrep(i);
 						break;
+					case OpCode.ToClose:
+						errorPtr = instructionPtr;
+						ExecToClose(i, basePointer);
+						break;
+					case OpCode.Close:
+						errorPtr = instructionPtr;
+
+						if (m_PendingCloseCount > 0)
+							ExecClose(i.NumVal);
+
+						break;
 					case OpCode.IterUpd:
 						ExecIterUpd(i);
 						break;
@@ -939,6 +950,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				while (m_ExecutionStack.Count > 0)
 				{
+					if (m_PendingCloseCount > 0)
+						ex = CloseForError(ex);
+
 					// Each frame takes its function and arguments with it (a pending C# frame has none
 					// left), so the value stack ends where the handling frame's result goes.
 					CallStackItem csi = PopToBasePointer();

@@ -45,6 +45,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				m_FuncSymbol = lcontext.Scope.Find(firstName);
 				m_FriendlyName = firstName;
 
+				if (m_FuncSymbol.i_Const && lcontext.Lexer.Current.Type == TokenType.Brk_Open_Round)
+					throw new SyntaxErrorException(name, "attempt to assign to const variable '{0}'", firstName);
+
 				if (lcontext.Lexer.Current.Type != TokenType.Brk_Open_Round)
 				{
 					m_TableAccessors = new List<string>();

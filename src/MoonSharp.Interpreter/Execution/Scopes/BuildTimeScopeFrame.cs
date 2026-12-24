@@ -41,6 +41,7 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 				throw new InternalErrorException("Misaligned scope frames/blocks!");
 
 			m_ScopeFrame.ToFirstBlock = m_ScopeTreeRoot.ScopeBlock.To;
+			m_ScopeFrame.HasToBeClosed = m_ScopeTreeRoot.ScopeBlock.HasToBeClosed;
 
 			return m_ScopeFrame;
 		}
@@ -56,6 +57,11 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			}
 
 			return null;
+		}
+
+		internal BuildTimeScopeBlock CurrentBlock
+		{
+			get { return m_ScopeTreeHead; }
 		}
 
 		internal SymbolRef DefineLocal(string name)

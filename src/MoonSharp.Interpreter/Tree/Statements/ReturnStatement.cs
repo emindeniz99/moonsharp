@@ -10,6 +10,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		Expression m_Expression = null;
 		SourceRef m_Ref;
 
+		// The return is where a value waits to be closed (Lua 5.4).
+		bool m_Closes;
+
 		public ReturnStatement(ScriptLoadingContext lcontext, Expression e, SourceRef sref)
 			: base(lcontext)
 		{
@@ -25,6 +28,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			: base(lcontext)
 		{
 			Token ret = lcontext.Lexer.Current;
+			m_Closes = lcontext.Scope.CurrentBlock.InsideToBeClosed;
 
 			lcontext.Lexer.Next();
 
@@ -52,10 +56,19 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				if (m_Expression != null)
 				{
 					m_Expression.Compile(bc);
+
+					// The values are computed first; then nothing of this function runs but the closing, so
+					// the call that gave them is no tail call.
+					if (m_Closes)
+						bc.Emit_Close(0);
+
 					bc.Emit_Ret(1);
 				}
 				else
 				{
+					if (m_Closes)
+						bc.Emit_Close(0);
+
 					bc.Emit_Ret(0);
 				}
 			}

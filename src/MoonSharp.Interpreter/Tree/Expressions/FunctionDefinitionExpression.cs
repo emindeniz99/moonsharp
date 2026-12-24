@@ -184,6 +184,13 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		public SymbolRef CreateUpvalue(BuildTimeScope scope, SymbolRef symbol)
 		{
+			SymbolRef upvalue = CreateUpvalue(symbol);
+			upvalue.i_Const = symbol.i_Const;
+			return upvalue;
+		}
+
+		SymbolRef CreateUpvalue(SymbolRef symbol)
+		{
 			int index;
 
 			if (m_ClosureIndex != null)
@@ -256,6 +263,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_End);
+
+			if (m_StackFrame.HasToBeClosed)
+				bc.Emit_Close(0);
 
 			bc.Emit_Ret(0);
 

@@ -21,6 +21,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		int m_LoopStackValues;
 		int m_LabelLoopStackValues;
 
+		// The goto is where a value waits to be closed (Lua 5.4), and the first key it closes.
+		bool m_Closes;
+		int m_CloseFromKey;
+
 		public GotoStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{
@@ -32,6 +36,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			Label = name.Text;
 			m_LoopStackValues = lcontext.LoopStackValues;
+			m_Closes = lcontext.Scope.CurrentBlock.InsideToBeClosed;
 
 			lcontext.Scope.RegisterGoto(this);
 		}
@@ -40,6 +45,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		{
 			using (bc.EnterSource(SourceRef))
 			{
+				// The jump leaves the scope of what was declared after the label, in its block and inside it.
+				if (m_Closes)
+					bc.Emit_Close(m_CloseFromKey);
+
 				if (m_LoopStackValues > m_LabelLoopStackValues)
 					bc.Emit_Pop(m_LoopStackValues - m_LabelLoopStackValues);
 
@@ -50,6 +59,17 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal bool IsCompiled
 		{
 			get { return m_Jump != null; }
+		}
+
+		internal bool Closes
+		{
+			get { return m_Closes; }
+		}
+
+		/// <summary>The key from which the values that wait to be closed are out of scope at the label.</summary>
+		internal void SetCloseFromKey(int key)
+		{
+			m_CloseFromKey = key;
 		}
 
 		internal void SetLabelLoopStackValues(int labelLoopStackValues)

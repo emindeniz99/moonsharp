@@ -30,9 +30,26 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 		}
 
 
+		/// <summary>
+		/// Whether code here runs while a value waits to be closed: after a &lt;close&gt; variable of this block or
+		/// of one around it, or inside a generic for of Lua 5.5 (lparser.c, insidetbc). A return, a goto and a
+		/// break from here close first.
+		/// </summary>
+		internal bool InsideToBeClosed { get; set; }
+
+		/// <summary>A &lt;close&gt; variable was declared in this block.</summary>
+		internal void MarkToBeClosed()
+		{
+			InsideToBeClosed = true;
+
+			for (BuildTimeScopeBlock block = this; block != null; block = block.Parent)
+				block.ScopeBlock.HasToBeClosed = true;
+		}
+
 		internal BuildTimeScopeBlock AddChild()
 		{
 			BuildTimeScopeBlock block = new BuildTimeScopeBlock(this);
+			block.InsideToBeClosed = InsideToBeClosed;
 			ChildNodes.Add(block);
 			return block;
 		}

@@ -82,6 +82,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		BNot,		// Bitwise not of the topmost operand on the v-stack
 		ForPrep,	// Starts a numeric for: turns the initial value, the limit and the step on the v-stack into what ForLoop55 works on, and jumps to NumVal when the loop does not run
 		ForLoop55,	// ForLoop for a loop that ForPrep started
+		ToClose,	// Lua 5.4: local NumVal2 (-1: the fourth value of the generic for on the v-stack) waits to be closed, under key NumVal
+		Close,		// Calls __close of the waiting values of this function from key NumVal up, last first
 
 		// Fused opcodes (see InstructionFusion), never in a dump: what an instruction runs in place of its own
 		// opcode and of the instructions after it, up to Next. NumVal and NumVal2 are the left and the right

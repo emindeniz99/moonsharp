@@ -217,12 +217,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return retVal;
 				}
 			}
+			catch (InterpreterException error) when (RememberDeathError(error))
+			{
+				throw; // not reached: the filter only keeps the error for coroutine.close
+			}
 			finally
 			{
 				// An unhandled exception leaves the coroutine dead. A finally block, not catch and rethrow:
 				// see Processing_Loop.
 				if (!completed)
+				{
 					m_State = CoroutineState.Dead;
+					DropPendingCloses(0);
+				}
 
 				if (m_AutoYields)
 					m_Debug.AutoYielding--;

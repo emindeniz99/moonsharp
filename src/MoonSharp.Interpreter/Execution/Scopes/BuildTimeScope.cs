@@ -98,6 +98,12 @@ namespace MoonSharp.Interpreter.Execution
 			return m_Frames.Last().TryDefineLocal(name);
 		}
 
+		/// <summary>The innermost block of the function being parsed.</summary>
+		internal BuildTimeScopeBlock CurrentBlock
+		{
+			get { return m_Frames.Last().CurrentBlock; }
+		}
+
 		public bool CurrentFunctionHasVarArgs()
 		{
 			return m_Frames.Last().HasVarArgs;

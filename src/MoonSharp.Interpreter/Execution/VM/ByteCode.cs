@@ -218,11 +218,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		public Instruction Emit_Leave(RuntimeScopeBlock runtimeScopeBlock)
 		{
+			Emit_CloseBlock(runtimeScopeBlock);
 			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Clean, NumVal = runtimeScopeBlock.From, NumVal2 = runtimeScopeBlock.To });
 		}
 
 		public Instruction Emit_Exit(RuntimeScopeBlock runtimeScopeBlock)
 		{
+			Emit_CloseBlock(runtimeScopeBlock);
 			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Clean, NumVal = runtimeScopeBlock.From, NumVal2 = runtimeScopeBlock.ToInclusive });
 		}
 
@@ -232,6 +234,35 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public Instruction Emit_Clean(RuntimeScopeBlock runtimeScopeBlock, int firstSlot)
 		{
 			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Clean, NumVal = firstSlot, NumVal2 = runtimeScopeBlock.ToInclusive });
+		}
+
+		// A value that waits to be closed has a key: 2 * slot + 1 for a <close> local, 2 * the first slot of the
+		// loop's block for the closing value of a generic for. Close closes the running function's values from
+		// a key up, last first, so a block closes its locals (and those of nested blocks, which sit in higher
+		// slots) without the closing value of its own loop, and the loop's end closes that too.
+
+		/// <summary>Closes the &lt;close&gt; locals of a block that has any, before its slots are cleared.</summary>
+		public void Emit_CloseBlock(RuntimeScopeBlock runtimeScopeBlock)
+		{
+			if (runtimeScopeBlock.HasToBeClosed)
+				Emit_Close(2 * runtimeScopeBlock.From + 1);
+		}
+
+		public Instruction Emit_Close(int fromKey)
+		{
+			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Close, NumVal = fromKey });
+		}
+
+		/// <summary>Makes the local wait to be closed, when it holds a value that can be.</summary>
+		public Instruction Emit_ToClose(SymbolRef local)
+		{
+			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.ToClose, NumVal = 2 * local.i_Index + 1, NumVal2 = local.i_Index, Name = local.i_Name });
+		}
+
+		/// <summary>The same for the fourth value of the generic for whose values are on top of the stack.</summary>
+		public Instruction Emit_ToCloseLoop(RuntimeScopeBlock loop)
+		{
+			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.ToClose, NumVal = 2 * loop.From, NumVal2 = -1, Name = "(for state)" });
 		}
 
 		public Instruction Emit_Closure(SymbolRef[] symbols, int jmpnum)

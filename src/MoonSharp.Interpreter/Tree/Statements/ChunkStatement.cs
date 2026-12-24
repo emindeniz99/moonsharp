@@ -39,6 +39,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.Emit_Pop();
 
 			m_Block.Compile(bc);
+
+			if (m_StackFrame.HasToBeClosed)
+				bc.Emit_Close(0);
+
 			bc.Emit_Ret(0);
 
 			meta.NumVal = bc.GetJumpPointForLastInstruction() - metaip;

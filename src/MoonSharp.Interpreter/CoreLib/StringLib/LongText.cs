@@ -69,7 +69,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 		public static void Append(StringBuilder sb, string s)
 		{
-			if (s == null || s.Length < Long)
+			// A long builder grows by blocks, so a short text can be the one that does not fit.
+			if (s == null || (s.Length < Long && sb.Length < Long))
 				sb.Append(s);
 			else
 				AppendLong(sb, s);

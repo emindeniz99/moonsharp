@@ -282,6 +282,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Fixed
 
+- `string.byte(s, 1, -1)` of a text of many millions of characters and `os.date` with a very long format raise an error that `pcall`
+  catches ("stack overflow (string slice too long)", "not enough memory") instead of an `OutOfMemoryException` of the host.
 - `pcall(string.rep)` names the library in a wrong argument, as Lua does: "bad argument #1 to 'string.rep'", not `'rep'`. The same for
   `xpcall` and for every function of a library table.
 - `json.serialize` of a large table lets the interrupt handler run between values, so a time limit stops it. 200,000 fractions took 0.15 s in

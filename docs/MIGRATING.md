@@ -4845,3 +4845,14 @@ a field of a library table in the globals. A function that a script calls by its
 under `pcall` says `'rep'`), as in Lua, and so do the functions without a library (`setmetatable`) and the functions of a host.
 
 **Affected:** scripts and tests that compare the whole text of such a message.
+
+## `string.byte` refuses a million results
+
+**Before:** `string.byte(s, 1, -1)` made a value for each character of any text. With 50 million characters on a small heap the host got an
+`OutOfMemoryException`, which `pcall` does not catch. `os.date` with a format of millions of conversions ended the same way.
+
+**After:** more than 1,000,000 results are refused before they are made, with Lua's text, "stack overflow (string slice too long)", in both
+language versions; `utf8.codepoint` has the same text now (it said "string slice too long"). `os.date` raises "not enough memory" when its
+result does not fit.
+
+**Affected:** scripts that read a text of more than a million characters with one `string.byte`. Read it in pieces: `s:byte(i, i + 999)`.

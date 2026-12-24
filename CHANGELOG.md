@@ -172,6 +172,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   and field writes are compiled. Indexers, operators and `==` of userdata need no
   callback per use: `list[1]` allocates nothing, 400 bytes before
   ([measurements](docs/research/2026-12-24-clr-calls.md)).
+- With Unity's incremental garbage collector, which is on by default, Lua code in an IL2CPP player takes about 0.7 of the
+  time, calls of Lua functions less than half. With that collector off it takes 1.04 of the time. Measured on x64, not on a
+  phone; [which setting to take](docs/unity-setup.md#the-incremental-garbage-collector).
 - Calls from C# into Lua run fewer instructions, most of all as IL2CPP code: 0.16 of them for a call with
   an object, 0.5 for numbers and strings, 0.77 for a call without arguments; 0.67 to 0.96 on .NET 8 and
   Mono ([measurements](docs/research/2026-12-24-host-calls.md)).

@@ -1,7 +1,8 @@
 # What makes a collection long, and what the incremental collector costs
 
 Date: 2026-12-24. Interpreter: `batch/2026-12-24-i` 76dc1087. A survey with prototypes, to throw away:
-[heap](2026-12-24-collection-length-heap.patch), [barriers](2026-12-24-collection-length-barriers.patch). Nothing here is implemented.
+[heap](2026-12-24-collection-length-heap.patch), [barriers](2026-12-24-collection-length-barriers.patch). Proposal 1 is implemented,
+[below](#implemented-write-barriers); the rest is not.
 
 Marks: [C] read in the code, [S] measured here, [U] an estimate or an assumption. IL2CPP means Unity 6000.0.85f1's own linker, il2cpp and
 libil2cpp in a console program on Linux x64, without the engine. **No phone and no ARM processor was measured.** Harness:
@@ -144,9 +145,38 @@ In this order:
 Not proposed: **tables that share the names of their fields**, as other engines have them. The collector would need about half of the time for them (5.5 ms for 100,000 with 4 values, 10.5 today; shapes in C#
 that stand in for them [S]), but it is a new `Table`, and every access goes through it.
 
+## Implemented: write barriers
+
+Branch `perf/write-barriers`, against 7d8e4ecb. The same machine and `VmLoops`; four programs in turn, the smallest of 8 runs, each linked once, so a mean says
+little below 4% and one row little below 10% ([why](../../src/DevTools/Research/UnityLocal/README.md#comparing-two-builds)) [S]. Time against the old code without the incremental collector:
+
+| | New, without | Old, with | New, with | With: new against old |
+|---|---:|---:|---:|---:|
+| 105 loops | 1.04 | 1.83 | 1.26 | **0.69** |
+| 9 games | 1.05 | 1.82 | 1.27 | **0.70** |
+| 3 calls and `fib18` | 1.00 | 2.98 | 1.31 | **0.44** |
+| loading 5 KB of source | 1.00 | 1.63 | 1.66 | 1.02 |
+
+Barriers per operation, counted in the generated C++ (`barriers.sh`) [S]:
+
+| | Old | New |
+|---|---:|---:|
+| empty loop, field read or write | 2 to 9 | 0 |
+| call without arguments | 13 | 4 |
+| `game_particles` | 1,519 | 176 |
+| `game_entities` | 2,051 | 907 |
+| `game_path` | 27,056 | 6,435 |
+
+- What is left are nearly all stores where the reference changes. A call puts its function onto the stack and into the frame, and clears both.
+- **A second cost came to light.** il2cpp asks in each method of a type with static fields whether the class is initialized, and `LuaValue` had four. With these questions
+  the new code took 1.135 of the time without the incremental collector. Without them 1.04, and 1.002 of the instructions. `DynValue`, `Processor`, `Table` and `ValueStack` still have some.
+- The unit suite as IL2CPP code, in one order of the tests: 2,046 pass and 4 fail, the same 4 as before. With the incremental collector it was run in another order.
+- **Outside IL2CPP the code is nearly the same.** Instructions, 28 loops: Mono 0.999, .NET 8 1.011. Time, 21 loops: Mono 0.99; .NET 8 without tiers 0.98 and
+  1.00 in two series, with them 1.02 in one (the old build against itself was only run without tiers: 1.00 twice). The DLL grows by 512 bytes.
+
 ## For a game
 
-Until a phone has been measured, both settings are worth a try in a project: "Use incremental GC" off makes Lua faster and each collection one pause of its full length. A
+Until a phone has been measured, both settings are worth a try in a project: "Use incremental GC" off makes Lua about a fifth faster (1.27 against 1.05 here) and each collection one pause of its full length. A
 collection behind a loading screen (`GC.Collect()`) costs nothing that a player sees.
 
 ## Not measured

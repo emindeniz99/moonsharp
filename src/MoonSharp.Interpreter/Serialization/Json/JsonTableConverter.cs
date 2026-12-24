@@ -129,7 +129,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 				return key.String;
 
 			if (key.IsInteger)
-				return key.ToPrintString();
+				return key.ToPrintStringPlain();
 
 			if (key.Type == DataType.Number && Math.Floor(key.Number) == key.Number && Math.Abs(key.Number) < 9007199254740992.0)
 				return ((long)key.Number).ToString(CultureInfo.InvariantCulture);
@@ -160,7 +160,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 					break;
 				case DataType.Number:
 					if (value.IsInteger)
-						sb.Append(value.ToPrintString());
+						sb.Append(value.ToPrintStringPlain());
 					else if (double.IsNaN(value.Number) || double.IsInfinity(value.Number))
 						sb.Append("null"); // JSON has no text for them; JSON.stringify writes null too
 					else

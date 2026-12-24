@@ -118,7 +118,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				case DataType.ClrFunction:
 				case DataType.Thread:
 				case DataType.UserData:
-					string text = v.ToPrintString();
+					string text = v.ToPrintStringPlain();
 					return text.Substring(text.LastIndexOf(' ') + 1);
 				default:
 					return "(null)";

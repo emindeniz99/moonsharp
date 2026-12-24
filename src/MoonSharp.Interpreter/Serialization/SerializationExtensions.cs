@@ -99,7 +99,7 @@ namespace MoonSharp.Interpreter.Serialization
 				return (dynValue.Tuple.Any() ? SerializeValue(dynValue.Tuple[0], tabs) : "nil");
 			else if (dynValue.IsInteger)
 				// The digits of the least integer are a float to Lua, with the minus sign before it. Lua 5.2 reads this too.
-				return dynValue.Integer == long.MinValue ? "(-9223372036854775807-1)" : dynValue.ToPrintString();
+				return dynValue.Integer == long.MinValue ? "(-9223372036854775807-1)" : dynValue.ToPrintStringPlain();
 			else if (dynValue.Type == DataType.Number && double.IsNaN(dynValue.Number))
 				return "0/0";
 			else if (dynValue.Type == DataType.Number && double.IsInfinity(dynValue.Number))

@@ -2,7 +2,7 @@
   "name": "@moonsharp/browser",
   "version": "0.1.0",
   "private": true,
-  "description": "MoonSharp (Lua 5.2 for .NET) running in the browser on .NET WebAssembly",
+  "description": "MoonSharp (Lua 5.5 and 5.2 for .NET) running in the browser on .NET WebAssembly",
   "type": "module",
   "main": "wwwroot/js/moonsharp.js",
   "types": "wwwroot/js/moonsharp.d.ts",

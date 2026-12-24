@@ -229,7 +229,7 @@ namespace MoonSharp.Interpreter.CoreLib
 						if (ret.Type != DataType.String && ret.Type != DataType.Number)
 							return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(executionContext.CallerPosition() + "reader function must return a string"));
 
-						string piece = ret.CastToString();
+						string piece = ret.CastToStringPlain();
 
 						if (piece.Length == 0)
 							break;
@@ -246,7 +246,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				}
 				else if (ld.Type == DataType.String || ld.Type == DataType.Number)
 				{
-					script = ld.CastToString();
+					script = ld.CastToStringPlain();
 				}
 				else
 				{

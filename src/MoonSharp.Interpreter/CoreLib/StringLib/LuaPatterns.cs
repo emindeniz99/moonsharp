@@ -530,7 +530,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					else if (k == 0 && m_Level == 0)
 						b.Append(m_Src, s, e - s);
 					else
-						b.Append(GetCapture(k, s, e).ToPrintString());
+						b.Append(GetCapture(k, s, e).ToPrintStringPlain());
 				}
 
 				i++;

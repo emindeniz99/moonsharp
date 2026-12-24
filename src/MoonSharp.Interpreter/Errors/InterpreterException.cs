@@ -165,7 +165,7 @@ namespace MoonSharp.Interpreter
 
 		internal static string ErrorValueText(DynValue value)
 		{
-			return value.CastToString() ?? "(error object is a " + value.Type.ToLuaTypeString() + " value)";
+			return value.CastToStringPlain() ?? "(error object is a " + value.Type.ToLuaTypeString() + " value)";
 		}
 
 		/// <summary>

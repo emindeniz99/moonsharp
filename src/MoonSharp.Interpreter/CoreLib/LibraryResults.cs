@@ -63,7 +63,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (value.Type == DataType.Number && !value.IsInteger && executionContext.Lua55)
 				return NumberFormatting.ToLua55String(value.Number);
 
-			return value.ToPrintString();
+			return value.ToPrintStringPlain();
 		}
 
 		public static DynValue Result(this ScriptExecutionContext executionContext, string str)

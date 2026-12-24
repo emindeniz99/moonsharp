@@ -516,8 +516,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 			else if (m_Operator == Operator.StrConcat)
 			{
-				string s1 = v1.CastToString();
-				string s2 = v2.CastToString();
+				string s1 = v1.CastToStringPlain();
+				string s2 = v2.CastToStringPlain();
 
 				if (s1 == null || s2 == null)
 					throw new DynamicExpressionException("Attempt to perform concatenation on non-strings.");

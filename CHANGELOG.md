@@ -212,6 +212,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   and field writes are compiled. Indexers, operators and `==` of userdata need no
   callback per use: `list[1]` allocates nothing, 400 bytes before
   ([measurements](docs/research/2026-12-24-clr-calls.md)).
+- In a Lua 5.5 script, `table.unpack`, `table.sort`, `table.concat`, `math.modf`, `string.byte`, `string.upper` and the utf8
+  functions allocate no more than in a Lua 5.2 script; a loop over `utf8.codes` allocates nothing.
 - With Unity's incremental garbage collector, which is on by default, Lua code in an IL2CPP player takes about 0.7 of the
   time, calls of Lua functions less than half. With that collector off it takes 1.04 of the time. Measured on x64, not on a
   phone; [which setting to take](docs/unity-setup.md#the-incremental-garbage-collector).

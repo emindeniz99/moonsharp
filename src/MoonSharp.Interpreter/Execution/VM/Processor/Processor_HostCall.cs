@@ -48,10 +48,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				try
 				{
-					ref LuaValue slot = ref m_ValueStack.PushSlot();
-					slot.StoreObject(function);
-					slot.Number = 0;
-					slot.Type = DataType.Function;
+					m_ValueStack.PushObject(DataType.Function, function);
 
 					// As Internal_AdjustTuple: a tuple (only a DynValue argument can be one) gives its first
 					// value, or all of them when it is the last argument.

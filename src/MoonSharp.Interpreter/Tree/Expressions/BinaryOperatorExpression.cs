@@ -310,10 +310,23 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		private static Expression Create(Expression exp1, Expression exp2, Operator op, int line, ScriptLoadingContext lcontext)
 		{
 			double a, b;
+			long ia, ib;
+			bool integer1 = LiteralExpression.IsInteger(exp1, out ia), integer2 = LiteralExpression.IsInteger(exp2, out ib);
 
-			if ((op & FOLDED) != 0 && LiteralExpression.IsNumber(exp1, out a) && LiteralExpression.IsNumber(exp2, out b))
+			// Two integers of a Lua 5.5 chunk give an integer that wraps, except with '/'. A division by zero is
+			// an error for the script to meet when it runs.
+			if (integer1 && integer2 && (op & (FOLDED & ~Operator.Div)) != 0)
 			{
-				double result = Arithmetic(op, a, b);
+				if (op != Operator.FloorDiv)
+					return new LiteralExpression(lcontext, DynValue.FromInteger(unchecked(op == Operator.Add ? ia + ib : op == Operator.Sub ? ia - ib : ia * ib)));
+
+				if (ib != 0)
+					return new LiteralExpression(lcontext, DynValue.FromInteger(Execution.VM.LuaInteger.FloorDivide(ia, ib)));
+			}
+			else if ((op & FOLDED) != 0 && (integer1 | LiteralExpression.IsNumber(exp1, out a)) && (integer2 | LiteralExpression.IsNumber(exp2, out b)))
+			{
+				// An integer beside a float is the float nearest to it, as when the script runs.
+				double result = Arithmetic(op, integer1 ? ia : a, integer2 ? ib : b);
 
 				if (!double.IsNaN(result))
 					return new LiteralExpression(lcontext, DynValue.NewNumber(result).AsReadOnly());

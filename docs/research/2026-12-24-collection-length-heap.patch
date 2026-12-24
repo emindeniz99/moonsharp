@@ -1,0 +1,569 @@
+diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+index b411543b..49504da7 100644
+--- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+@@ -38,10 +38,25 @@ namespace MoonSharp.Interpreter
+ 	/// </remarks>
+ 	public class Table : RefIdObject, IScriptPrivateResource
+ 	{
++		// A key as LuaValue has it, with a number in the four bytes that LuaValue leaves empty.
++		struct EntryKey
++		{
++			public object Object;
++			public double Number;
++			public DataType Type;
++			// 1-based index of the first entry of the chain of the bucket with this entry's number, 0 = empty
++			public int First;
++
++			[MethodImpl(MethodImplOptions.AggressiveInlining)]
++			public void Set(ref LuaValue key) { Object = key.Object; Number = key.Number; Type = key.Type; }
++			public void Clear() { Object = null; Number = 0; Type = DataType.Nil; }
++			public LuaValue Value { get { LuaValue v; v.Object = Object; v.Number = Number; v.Type = Type; return v; } }
++		}
++
+ 		struct Entry
+ 		{
+ 			// Nil in a pointer entry and in a removed entry
+-			public LuaValue Key;
++			public EntryKey Key;
+ 			// Nil: dead key (or removed entry); Void: pointer entry for array key Hash
+ 			public LuaValue Value;
+ 			public int Hash;
+@@ -62,12 +77,13 @@ namespace MoonSharp.Interpreter
+ 
+ 		// m_Array[i] holds key i + 1: absent (nil, not placed in the order), s_DeadSlot, or the value.
+ 		LuaValue[] m_Array;
++		// A list that only ever got numbers, one after the other: keys 1..m_Prefix, all with a value. m_Array is null
++		// then. The collector has nothing to look at in it. Anything else moves the values to m_Array (Promote).
++		double[] m_Numbers;
+ 		// Keys 1..m_Prefix were appended in order while the hash part was empty: they come first in the order
+ 		// without pointer entries. An absent slot among them is a key that was forgotten.
+ 		int m_Prefix;
+ 		Entry[] m_Entries;
+-		// 1-based index of the first entry of each bucket chain, 0 = empty
+-		int[] m_Buckets;
+ 		// entries used, dead and removed ones included
+ 		int m_Count;
+ 		// a byte, so that it and m_Flags take the four bytes of one int and a table does not grow
+@@ -197,7 +213,18 @@ namespace MoonSharp.Interpreter
+ 			LuaValue[] arr = m_Array;
+ 			int k = (int)key;
+ 
+-			if (arr == null || k != key || (uint)(k - 1) >= (uint)arr.Length)
++			if (arr == null)
++			{
++				double[] numbers = m_Numbers;
++
++				if (numbers == null || k != key || (uint)(k - 1) >= (uint)m_Prefix)
++					return false;
++
++				value.SetNumber(numbers[k - 1]);
++				return true;
++			}
++
++			if (k != key || (uint)(k - 1) >= (uint)arr.Length)
+ 				return false;
+ 
+ 			ref LuaValue slot = ref arr[k - 1];
+@@ -218,7 +245,18 @@ namespace MoonSharp.Interpreter
+ 			LuaValue[] arr = m_Array;
+ 			int k = (int)key;
+ 
+-			if (arr == null || k != key || (uint)(k - 1) >= (uint)arr.Length)
++			if (arr == null)
++			{
++				double[] numbers = m_Numbers;
++
++				if (numbers == null || value.Type != DataType.Number || k != key || (uint)(k - 1) >= (uint)m_Prefix || (m_Flags & ReadOnlyFlag) != 0)
++					return false;
++
++				numbers[k - 1] = value.Number;
++				return true;
++			}
++
++			if (k != key || (uint)(k - 1) >= (uint)arr.Length)
+ 				return false;
+ 
+ 			ref LuaValue slot = ref arr[k - 1];
+@@ -290,10 +328,10 @@ namespace MoonSharp.Interpreter
+ 		/// </summary>
+ 		internal void ReserveArray(int count)
+ 		{
+-			if (m_Array == null && m_Entries == null && count > MinCapacity)
++			if (m_Array == null && m_Numbers == null && m_Entries == null && count > MinCapacity)
+ 			{
+-				Charge((long)MemoryMeter.ValueBytes * count);
+-				m_Array = new LuaValue[count];
++				Charge(8L * count);
++				m_Numbers = new double[count];
+ 			}
+ 		}
+ 
+@@ -324,6 +362,9 @@ namespace MoonSharp.Interpreter
+ 			meter.Bytes += MemoryMeter.TableBytes;
+ 			meter.Add(m_MetaTable);
+ 
++			if (m_Numbers != null)
++				meter.Bytes += MemoryMeter.ArrayBytes + 8L * m_Numbers.Length;
++
+ 			if (m_Array != null)
+ 			{
+ 				meter.Bytes += MemoryMeter.ArrayBytes + (long)MemoryMeter.ValueBytes * m_Array.Length;
+@@ -332,11 +373,12 @@ namespace MoonSharp.Interpreter
+ 
+ 			if (m_Entries != null)
+ 			{
+-				meter.Bytes += 2 * MemoryMeter.ArrayBytes + (long)MemoryMeter.EntryBytes * m_Entries.Length;
++				meter.Bytes += MemoryMeter.ArrayBytes + (long)MemoryMeter.EntryBytes * m_Entries.Length;
+ 
+ 				for (int i = 0; i < m_Count; i++)
+ 				{
+-					meter.AddKey(ref m_Entries[i].Key, i);
++					LuaValue key = m_Entries[i].Key.Value;
++					meter.AddKey(ref key, i);
+ 					meter.Add(ref m_Entries[i].Value);
+ 				}
+ 			}
+@@ -406,9 +448,9 @@ namespace MoonSharp.Interpreter
+ 			MetaAbsent = 0;
+ 			Shape++;
+ 			m_Array = null;
++			m_Numbers = null;
+ 			m_Prefix = 0;
+ 			m_Entries = null;
+-			m_Buckets = null;
+ 			m_Count = 0;
+ 			m_Length = 0;
+ 			m_Flags &= unchecked((byte)~(LengthOpenFlag | RunFlag));
+@@ -622,7 +664,7 @@ namespace MoonSharp.Interpreter
+ 			if (entries == null)
+ 				return -1;
+ 
+-			for (int i = m_Buckets[Bucket(hash)] - 1; i >= 0; i = entries[i].Next)
++			for (int i = entries[Bucket(hash)].Key.First - 1; i >= 0; i = entries[i].Next)
+ 			{
+ 				if (entries[i].Hash == hash && entries[i].Key.Type == DataType.String && string.Equals((string)entries[i].Key.Object, s))
+ 					return i;
+@@ -638,7 +680,7 @@ namespace MoonSharp.Interpreter
+ 			if (entries == null)
+ 				return -1;
+ 
+-			for (int i = m_Buckets[Bucket(hash)] - 1; i >= 0; i = entries[i].Next)
++			for (int i = entries[Bucket(hash)].Key.First - 1; i >= 0; i = entries[i].Next)
+ 			{
+ 				if (entries[i].Hash == hash && entries[i].Key.Type == DataType.Number && entries[i].Key.Number == d)
+ 					return i;
+@@ -647,6 +689,8 @@ namespace MoonSharp.Interpreter
+ 			return -1;
+ 		}
+ 
++		static bool EqualKeys(ref EntryKey a, ref LuaValue b) { LuaValue v = a.Value; return LuaValue.RawEquals(ref v, ref b); }
++
+ 		int FindOther(ref LuaValue key, int hash)
+ 		{
+ 			Entry[] entries = m_Entries;
+@@ -654,9 +698,9 @@ namespace MoonSharp.Interpreter
+ 			if (entries == null)
+ 				return -1;
+ 
+-			for (int i = m_Buckets[Bucket(hash)] - 1; i >= 0; i = entries[i].Next)
++			for (int i = entries[Bucket(hash)].Key.First - 1; i >= 0; i = entries[i].Next)
+ 			{
+-				if (entries[i].Hash == hash && entries[i].Key.Type != DataType.Nil && LuaValue.RawEquals(ref entries[i].Key, ref key))
++				if (entries[i].Hash == hash && entries[i].Key.Type != DataType.Nil && EqualKeys(ref entries[i].Key, ref key))
+ 					return i;
+ 			}
+ 
+@@ -670,7 +714,7 @@ namespace MoonSharp.Interpreter
+ 			if (entries == null)
+ 				return -1;
+ 
+-			for (int i = m_Buckets[Bucket(arrayKey)] - 1; i >= 0; i = entries[i].Next)
++			for (int i = entries[Bucket(arrayKey)].Key.First - 1; i >= 0; i = entries[i].Next)
+ 			{
+ 				if (entries[i].Hash == arrayKey && entries[i].Value.Type == DataType.Void)
+ 					return i;
+@@ -700,7 +744,6 @@ namespace MoonSharp.Interpreter
+ 
+ 			Shape++;
+ 			m_Entries = new Entry[capacity];
+-			m_Buckets = new int[capacity];
+ 			m_Shift = (byte)(32 - log2);
+ 			m_Count = 0;
+ 		}
+@@ -719,13 +762,15 @@ namespace MoonSharp.Interpreter
+ 		{
+ 			int i = m_Count++;
+ 			int b = Bucket(hash);
+-			m_Entries[i].Key = key;
++			m_Entries[i].Key.Set(ref key);
+ 			m_Entries[i].Value = value;
+ 			m_Entries[i].Hash = hash;
+-			m_Entries[i].Next = m_Buckets[b] - 1;
+-			m_Buckets[b] = i + 1;
++			m_Entries[i].Next = m_Entries[b].Key.First - 1;
++			m_Entries[b].Key.First = i + 1;
+ 		}
+ 
++		void AppendOld(ref Entry e) { LuaValue key = e.Key.Value; AppendEntry(ref key, e.Hash, ref e.Value); }
++
+ 		void AppendPointer(int arrayKey)
+ 		{
+ 			LuaValue key = LuaValue.Nil, value = LuaValue.Void;
+@@ -762,7 +807,7 @@ namespace MoonSharp.Interpreter
+ 			AddEntry(nil, key, ref pointer);
+ 			// AppendEntry put it into a bucket chain as its first entry
+ 			ref Entry e = ref m_Entries[m_Count - 1];
+-			m_Buckets[Bucket(key)] = e.Next + 1;
++			m_Entries[Bucket(key)].Key.First = e.Next + 1;
+ 			e.Next = key;
+ 			m_Flags |= RunFlag;
+ 		}
+@@ -806,8 +851,8 @@ namespace MoonSharp.Interpreter
+ 			else
+ 			{
+ 				int b = Bucket(first);
+-				m_Entries[last].Next = m_Buckets[b] - 1;
+-				m_Buckets[b] = last + 1;
++				m_Entries[last].Next = m_Entries[b].Key.First - 1;
++				m_Entries[b].Key.First = last + 1;
+ 			}
+ 
+ 			for (int k = first + 1; k <= end; k++)
+@@ -846,24 +891,28 @@ namespace MoonSharp.Interpreter
+ 			for (int i = 0; i < oldCount; i++)
+ 			{
+ 				if (IsLive(ref old[i]))
+-					AppendEntry(ref old[i].Key, old[i].Hash, ref old[i].Value);
++					AppendOld(ref old[i]);
+ 				else if (old[i].Value.Type == DataType.Void)
+ 					m_Array[old[i].Hash - 1] = LuaValue.Nil;
+ 			}
+ 
+ 			if ((m_Flags & RunFlag) != 0)
+-				m_Entries[m_Count++] = old[oldCount];
++				{
++				int first = m_Entries[m_Count].Key.First;
++				m_Entries[m_Count] = old[oldCount];
++				m_Entries[m_Count++].Key.First = first;
++			}
+ 		}
+ 
+ 		// Takes an entry out of its bucket chain; it stays in the entry list as a hole until the next Rebuild.
+ 		void Unlink(int i)
+ 		{
+ 			int b = Bucket(m_Entries[i].Hash);
+-			int j = m_Buckets[b] - 1;
++			int j = m_Entries[b].Key.First - 1;
+ 
+ 			if (j == i)
+ 			{
+-				m_Buckets[b] = m_Entries[i].Next + 1;
++				m_Entries[b].Key.First = m_Entries[i].Next + 1;
+ 			}
+ 			else
+ 			{
+@@ -873,7 +922,7 @@ namespace MoonSharp.Interpreter
+ 				m_Entries[j].Next = m_Entries[i].Next;
+ 			}
+ 
+-			m_Entries[i].Key = LuaValue.Nil;
++			m_Entries[i].Key.Clear();
+ 			m_Entries[i].Value = LuaValue.Nil;
+ 		}
+ 
+@@ -1026,7 +1075,7 @@ namespace MoonSharp.Interpreter
+ 			{
+ 				if (old[i].Key.Type != DataType.Nil || old[i].Value.Type != DataType.Nil)
+ 				{
+-					AppendEntry(ref old[i].Key, old[i].Hash, ref old[i].Value);
++					AppendOld(ref old[i]);
+ 				}
+ 				else
+ 				{
+@@ -1059,6 +1108,53 @@ namespace MoonSharp.Interpreter
+ 
+ 		#region Array part
+ 
++		void Promote()
++		{
++			double[] numbers = m_Numbers;
++			Charge((long)MemoryMeter.ValueBytes * numbers.Length);
++			LuaValue[] arr = new LuaValue[numbers.Length];
++
++			for (int i = 0; i < m_Prefix; i++)
++				arr[i].SetNumber(numbers[i]);
++
++			m_Array = arr;
++			m_Numbers = null;
++		}
++
++		// False: not a list of numbers any more, or never one.
++		bool SetNumberAt(int key, ref LuaValue value)
++		{
++			if (value.Type == DataType.Number)
++			{
++				if (key <= m_Prefix)
++				{
++					m_Numbers[key - 1] = value.Number;
++					return true;
++				}
++
++				if (key == m_Prefix + 1 && m_Count == 0)
++				{
++					if (key > m_Numbers.Length)
++					{
++						Charge(16L * m_Numbers.Length);
++						Array.Resize(ref m_Numbers, m_Numbers.Length * 2);
++					}
++
++					m_Numbers[key - 1] = value.Number;
++					m_Prefix = key;
++
++					if (key == m_Length + 1)
++						OpenLength(key);
++
++					AfterInsert();
++					return true;
++				}
++			}
++
++			Promote();
++			return false;
++		}
++
+ 		bool TryGrowArrayFor(int key)
+ 		{
+ 			int len = (m_Array == null) ? 0 : m_Array.Length;
+@@ -1114,7 +1210,7 @@ namespace MoonSharp.Interpreter
+ 					continue;
+ 
+ 				grown[h - 1] = (m_Entries[i].Value.Type == DataType.Nil) ? s_DeadSlot : m_Entries[i].Value;
+-				m_Entries[i].Key = LuaValue.Nil;
++				m_Entries[i].Key.Clear();
+ 				m_Entries[i].Value = LuaValue.Void;
+ 			}
+ 
+@@ -1231,6 +1327,23 @@ namespace MoonSharp.Interpreter
+ 			{
+ 				LuaValue[] arr = m_Array;
+ 
++				if (arr == null)
++				{
++					if (m_Numbers == null && key == 1 && m_Count == 0 && m_Prefix == 0 && value.Type == DataType.Number)
++					{
++						Charge(8 * MinCapacity);
++						m_Numbers = new double[MinCapacity];
++					}
++
++					if (m_Numbers != null)
++					{
++						if (SetNumberAt(key, ref value))
++							return;
++
++						arr = m_Array;
++					}
++				}
++
+ 				if (arr != null && key <= arr.Length)
+ 				{
+ 					SetArraySlot(key, ref value);
+@@ -1516,6 +1629,9 @@ namespace MoonSharp.Interpreter
+ 
+ 		LuaValue RawGetHashInt(int key)
+ 		{
++			if (m_Numbers != null && (uint)(key - 1) < (uint)m_Prefix)
++				return LuaValue.FromNumber(m_Numbers[key - 1]);
++
+ 			int i = FindNumber(key, key);
+ 			return (i >= 0) ? m_Entries[i].Value : LuaValue.Nil;
+ 		}
+@@ -1662,6 +1778,10 @@ namespace MoonSharp.Interpreter
+ 		public bool Remove(int key)
+ 		{
+ 			CheckWritable();
++
++			if (m_Numbers != null)
++				Promote();
++
+ 			LuaValue[] arr = m_Array;
+ 
+ 			if (arr == null || (uint)(key - 1) >= (uint)arr.Length)
+@@ -1755,6 +1875,13 @@ namespace MoonSharp.Interpreter
+ 			int head = m_Prefix;
+ 			LuaValue[] arr = m_Array;
+ 
++			if (pos < head && m_Numbers != null)
++			{
++				value = LuaValue.FromNumber(m_Numbers[pos++]);
++				key = LuaValue.FromNumber(pos);
++				return true;
++			}
++
+ 			for (; pos < head; pos++)
+ 			{
+ 				if (arr[pos].Type != DataType.Nil)
+@@ -1789,7 +1916,7 @@ namespace MoonSharp.Interpreter
+ 				}
+ 				else
+ 				{
+-					key = entries[i].Key;
++					key = entries[i].Key.Value;
+ 					value = entries[i].Value;
+ 				}
+ 
+@@ -1835,6 +1962,14 @@ namespace MoonSharp.Interpreter
+ 				return (entry >= 0) ? m_Prefix + entry : -1;
+ 			}
+ 
++			if (key.Type == DataType.Number && m_Numbers != null)
++			{
++				int idx = GetIntegralKey(key.Number);
++
++				if (idx > 0 && idx <= m_Prefix)
++					return idx - 1;
++			}
++
+ 			if (key.Type == DataType.Number && m_Array != null)
+ 			{
+ 				int idx = GetIntegralKey(key.Number);
+@@ -2009,12 +2144,14 @@ namespace MoonSharp.Interpreter
+ 		/// </summary>
+ 		internal void InitLastArrayKeys(LuaValue[] values, int first, int count)
+ 		{
+-			ReserveArray(count);
++			if (m_Numbers != null)
++				Promote();
++
+ 			int k = 0;
+ 
+ 			// Into a table without any: {...}.
+ 			if (m_InitArray == 0 && m_Entries == null && m_Prefix == 0 && count > 0 && values[first].Type != DataType.Nil
+-				&& (m_Array != null || TryGrowArrayFor(1)) && m_Array.Length >= count)
++				&& (m_Array != null || (m_Array = new LuaValue[Math.Max(count, MinCapacity)]) != null) && m_Array.Length >= count)
+ 			{
+ 				LuaValue[] array = m_Array;
+ 
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
+index d726c2b8..be857f59 100755
+--- a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
+@@ -21,7 +21,11 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		internal SymbolRef[] Symbols = new SymbolRef[0];
+ 		internal SymbolRef[][] SymbolLists = new SymbolRef[0][];
+ 		string[] m_Names = new string[0];
+-		SourceRef[] m_Sources = new SourceRef[0];
++		// The positions as numbers, which the collector does not look at. A SourceRef is made when one is asked for, and kept.
++		struct Place { public int Source, FromChar, ToChar, FromLine, ToLine; public byte Flags; }
++		Place[] m_Sources = new Place[0];
++		SourceRef[][] m_Made = new SourceRef[0][];
++		SourceRef m_LastSource;
+ 		int[] m_SourceOf = new int[0];
+ 		int m_ConstantCount, m_FieldCount, m_SymbolCount, m_SymbolListCount, m_NameCount, m_SourceCount;
+ 
+@@ -220,8 +224,17 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 		int AddSource(SourceRef source)
+ 		{
+-			if (m_SourceCount == 0 || m_Sources[m_SourceCount - 1] != source)
+-				Append(ref m_Sources, ref m_SourceCount, source);
++			if (m_SourceCount == m_FirstSource || m_LastSource != source)
++			{
++				Place p = new Place();
++
++				if (source != null)
++					p = new Place { Source = source.SourceIdx, FromChar = source.FromChar, ToChar = source.ToChar, FromLine = source.FromLine, ToLine = source.ToLine,
++						Flags = (byte)(1 | (source.IsStepStop ? 2 : 0) | (source.CannotBreakpoint ? 4 : 0)) };
++
++				Append(ref m_Sources, ref m_SourceCount, p);
++				m_LastSource = source;
++			}
+ 
+ 			return m_SourceCount - 1;
+ 		}
+@@ -360,7 +373,28 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 		internal SourceRef SourceOf(int address)
+ 		{
+-			return m_Sources[m_SourceOf[address]];
++			int n = m_SourceOf[address];
++			SourceRef[] made = (n >> 4) < m_Made.Length ? m_Made[n >> 4] : null;
++			return (made != null ? made[n & 15] : null) ?? MakeSource(n);
++		}
++
++		SourceRef MakeSource(int n)
++		{
++			Place p = m_Sources[n];
++
++			if (p.Flags == 0)
++				return null;
++
++			if ((n >> 4) >= m_Made.Length)
++				Array.Resize(ref m_Made, (m_Sources.Length >> 4) + 1);
++
++			SourceRef[] made = m_Made[n >> 4] ?? (m_Made[n >> 4] = new SourceRef[16]);
++			SourceRef source = new SourceRef(p.Source, p.FromChar, p.ToChar, p.FromLine, p.ToLine, (p.Flags & 2) != 0);
++
++			if ((p.Flags & 4) != 0)
++				source.SetNoBreakPoint();
++
++			return made[n & 15] = source;
+ 		}
+ 
+ 		// Removes everything of the chunk that began at an address.
+@@ -376,6 +410,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			Truncate(ref SymbolLists, m_SymbolListCount = m_FirstSymbolList);
+ 			Truncate(ref m_Names, m_NameCount = m_FirstName);
+ 			Truncate(ref m_Sources, m_SourceCount = m_FirstSource);
++			m_LastSource = null;
++			m_Made = new SourceRef[0][];
+ 		}
+ 
+ 		// An array that the chunk made much longer gives its room back: nothing counts that for the memory limit.
+@@ -445,6 +481,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		internal void EndLoad(int first, bool succeeded)
+ 		{
+ 			m_IsLoading = false;
++			m_LastSource = null;
++			m_Made = new SourceRef[0][];
+ 
+ 			if (!succeeded)
+ 			{
+diff --git a/src/MoonSharp.Interpreter/Script.cs b/src/MoonSharp.Interpreter/Script.cs
+index 4161acbd..26d13615 100755
+--- a/src/MoonSharp.Interpreter/Script.cs
++++ b/src/MoonSharp.Interpreter/Script.cs
+@@ -417,6 +417,8 @@ namespace MoonSharp.Interpreter
+ 			SignalSourceCodeChange(source);
+ 			SignalByteCodeChange();
+ 
++			// Prototype: a debugger that is attached later would have to ask the code for them.
++			source.DropRefs();
+ 			return MakeClosure(address, globalTable ?? m_GlobalTable);
+ 		}
+ 
+@@ -556,6 +558,8 @@ namespace MoonSharp.Interpreter
+ 			SignalSourceCodeChange(source);
+ 			SignalByteCodeChange();
+ 
++			// Prototype: a debugger that is attached later would have to ask the code for them.
++			source.DropRefs();
+ 			return MakeClosure(address, globalTable ?? m_GlobalTable);
+ 		}
+ 
+@@ -644,15 +648,6 @@ namespace MoonSharp.Interpreter
+ 				if (TakeBack(source, address))
+ 					return null;
+ 
+-				// The places that can have a breakpoint. For source code, the compiler registers them.
+-				for (int i = address; i < m_ByteCode.Count; i++)
+-				{
+-					SourceRef sref = m_ByteCode.SourceOf(i);
+-
+-					if (sref != null && (source.Refs.Count == 0 || source.Refs[source.Refs.Count - 1] != sref))
+-						source.Refs.Add(sref);
+-				}
+-
+ 				SignalSourceCodeChange(source);
+ 				SignalByteCodeChange();
+ 

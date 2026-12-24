@@ -182,15 +182,15 @@ namespace MoonSharp.Interpreter.Interop
 					continue;
 				}
 				// else, fill types with a supported type
-				else if (parameters[i].Type == typeof(Script))
+				else if (parameters[i].Type == TypeOf<Script>.Value)
 				{
 					pars[i] = script;
 				}
-				else if (parameters[i].Type == typeof(ScriptExecutionContext))
+				else if (parameters[i].Type == TypeOf<ScriptExecutionContext>.Value)
 				{
 					pars[i] = context;
 				}
-				else if (parameters[i].Type == typeof(CallbackArguments))
+				else if (parameters[i].Type == TypeOf<CallbackArguments>.Value)
 				{
 					pars[i] = args.SkipMethodCall();
 				}

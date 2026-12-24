@@ -20,6 +20,9 @@ on:
       head:
         description: "speed: the commit or branch to measure"
         default: next
+      set:
+        description: "speed: measure the head once more with an environment variable, for example REGISTER_VM=1"
+        default: ""
       rounds:
         description: "speed: processes per build, the best time counts"
         type: number
@@ -94,4 +97,5 @@ jobs:
           BASE: ${{ inputs.base }}
           HEAD: ${{ inputs.head }}
           ROUNDS: ${{ inputs.rounds }}
-        run: python3 -u tools/arm64/speed.py --rounds "$ROUNDS" -- "$BASE" "$HEAD"
+          SET: ${{ inputs.set }}
+        run: python3 -u tools/arm64/speed.py --rounds "$ROUNDS" --set "$SET" -- "$BASE" "$HEAD"

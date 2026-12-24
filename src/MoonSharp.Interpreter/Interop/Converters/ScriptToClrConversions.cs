@@ -40,7 +40,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// </summary>
 		internal static object DynValueToObject(DynValue value)
 		{
-			var converter = Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(value.Type, typeof(System.Object));
+			var converter = Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(value.Type, TypeOf<object>.Value);
 			if (converter != null)
 			{
 				var v = converter(value);
@@ -145,10 +145,10 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				if (v != null) return Widened(v, desiredType);
 			}
 
-			if (desiredType == typeof(DynValue))
+			if (desiredType == TypeOf<DynValue>.Value)
 				return value;
 
-			if (desiredType == typeof(object))
+			if (desiredType == TypeOf<object>.Value)
 				return DynValueToObject(value);
 
 			string str = null;
@@ -187,7 +187,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 					}
 					break;
 				case DataType.Boolean:
-					if (desiredType == typeof(bool))
+					if (desiredType == TypeOf<bool>.Value)
 						return value.Boolean;
 					if (stringSubType != StringConversions.StringSubtype.None)
 						str = value.Boolean.ToString();
@@ -204,7 +204,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 					if (NumericConversions.IsNumericType(desiredType))
 					{
 						object d = NumericConversions.DoubleToType(desiredType, value.Number);
-						if (d.GetType() == desiredType)
+						if (!(d is double) || desiredType == TypeOf<double>.Value) // a double is what does not fit
 							return d;
 						break;
 					}
@@ -217,13 +217,13 @@ namespace MoonSharp.Interpreter.Interop.Converters
 						str = value.String;
 					break;
 				case DataType.Function:
-					if (desiredType == typeof(Closure)) return value.Function;
-					else if (desiredType == typeof(ScriptFunctionDelegate)) return value.Function.GetDelegate();
+					if (desiredType == TypeOf<Closure>.Value) return value.Function;
+					else if (desiredType == TypeOf<ScriptFunctionDelegate>.Value) return value.Function.GetDelegate();
 					else if (IsDelegateType(desiredType)) return value.Function.ToDelegate(desiredType);
 					break;
 				case DataType.ClrFunction:
-					if (desiredType == typeof(CallbackFunction)) return value.Callback;
-					else if (desiredType == typeof(Func<ScriptExecutionContext, CallbackArguments, DynValue>)) return value.Callback.ClrCallback;
+					if (desiredType == TypeOf<CallbackFunction>.Value) return value.Callback;
+					else if (desiredType == TypeOf<Func<ScriptExecutionContext, CallbackArguments, DynValue>>.Value) return value.Callback.ClrCallback;
 					break;
 				case DataType.UserData:
 					if (value.UserData.Object != null)
@@ -243,7 +243,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 					}
 					break;
 				case DataType.Table:
-					if (desiredType == typeof(Table) || Framework.Do.IsAssignableFrom(desiredType, typeof(Table)))
+					if (desiredType == TypeOf<Table>.Value || Framework.Do.IsAssignableFrom(desiredType, TypeOf<Table>.Value))
 						return value.Table;
 					else
 					{
@@ -293,37 +293,37 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			switch (value.Type)
 			{
 				case DataType.Boolean:
-					if (desiredType == typeof(bool) || desiredType == typeof(object))
+					if (desiredType == TypeOf<bool>.Value || desiredType == TypeOf<object>.Value)
 						return value.Number != 0;
 					break;
 				case DataType.Number:
 					if (NumericConversions.IsNumericType(desiredType))
 					{
 						object d = NumericConversions.DoubleToType(desiredType, value.Number);
-						if (d.GetType() == desiredType)
+						if (!(d is double) || desiredType == TypeOf<double>.Value) // a double is what does not fit
 							return d;
 					}
-					else if (desiredType == typeof(object))
+					else if (desiredType == TypeOf<object>.Value)
 						return value.Number;
 					break;
 				case DataType.String:
-					if (desiredType == typeof(string) || desiredType == typeof(object))
+					if (desiredType == TypeOf<string>.Value || desiredType == TypeOf<object>.Value)
 						return value.Object;
 					break;
 				case DataType.Table:
-					if (desiredType == typeof(Table) || desiredType == typeof(object))
+					if (desiredType == TypeOf<Table>.Value || desiredType == TypeOf<object>.Value)
 						return value.Object;
 					break;
 				case DataType.Function:
-					if (desiredType == typeof(Closure) || desiredType == typeof(object))
+					if (desiredType == TypeOf<Closure>.Value || desiredType == TypeOf<object>.Value)
 						return value.Object;
 					break;
 				case DataType.UserData:
 					{
 						UserData ud = (UserData)value.Object;
 
-						if (ud.Object != null && desiredType != typeof(DynValue) && Nullable.GetUnderlyingType(desiredType) == null
-							&& (desiredType == typeof(object) || ud.Descriptor.IsTypeCompatible(desiredType, ud.Object)))
+						if (ud.Object != null && desiredType != TypeOf<DynValue>.Value && Nullable.GetUnderlyingType(desiredType) == null
+							&& (desiredType == TypeOf<object>.Value || ud.Descriptor.IsTypeCompatible(desiredType, ud.Object)))
 							return ud.Object;
 					}
 					break;
@@ -346,10 +346,10 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if (customConverter != null)
 				return WEIGHT_CUSTOM_CONVERTER_MATCH;
 
-			if (desiredType == typeof(DynValue))
+			if (desiredType == TypeOf<DynValue>.Value)
 				return WEIGHT_EXACT_MATCH;
 
-			if (desiredType == typeof(object))
+			if (desiredType == TypeOf<object>.Value)
 				return WEIGHT_EXACT_MATCH;
 
 			Type nt = Nullable.GetUnderlyingType(desiredType);
@@ -386,7 +386,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 					}
 					break;
 				case DataType.Boolean:
-					if (desiredType == typeof(bool))
+					if (desiredType == TypeOf<bool>.Value)
 						return WEIGHT_EXACT_MATCH;
 					if (stringSubType != StringConversions.StringSubtype.None)
 						return WEIGHT_BOOL_TO_STRING;
@@ -410,13 +410,13 @@ namespace MoonSharp.Interpreter.Interop.Converters
 						return WEIGHT_STRING_TO_CHAR;
 					break;
 				case DataType.Function:
-					if (desiredType == typeof(Closure)) return WEIGHT_EXACT_MATCH;
-					else if (desiredType == typeof(ScriptFunctionDelegate)) return WEIGHT_EXACT_MATCH;
+					if (desiredType == TypeOf<Closure>.Value) return WEIGHT_EXACT_MATCH;
+					else if (desiredType == TypeOf<ScriptFunctionDelegate>.Value) return WEIGHT_EXACT_MATCH;
 					else if (IsDelegateType(desiredType) && ClosureDelegates.CanCreate(desiredType)) return WEIGHT_FUNCTION_TO_DELEGATE;
 					break;
 				case DataType.ClrFunction:
-					if (desiredType == typeof(CallbackFunction)) return WEIGHT_EXACT_MATCH;
-					else if (desiredType == typeof(Func<ScriptExecutionContext, CallbackArguments, DynValue>)) return WEIGHT_EXACT_MATCH;
+					if (desiredType == TypeOf<CallbackFunction>.Value) return WEIGHT_EXACT_MATCH;
+					else if (desiredType == TypeOf<Func<ScriptExecutionContext, CallbackArguments, DynValue>>.Value) return WEIGHT_EXACT_MATCH;
 					break;
 				case DataType.UserData:
 					if (value.UserData.Object != null)
@@ -436,7 +436,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 					}
 					break;
 				case DataType.Table:
-					if (desiredType == typeof(Table) || Framework.Do.IsAssignableFrom(desiredType, typeof(Table)))
+					if (desiredType == TypeOf<Table>.Value || Framework.Do.IsAssignableFrom(desiredType, TypeOf<Table>.Value))
 						return WEIGHT_EXACT_MATCH;
 					else if (TableConversions.CanConvertTableToType(value.Table, desiredType))
 						return WEIGHT_TABLE_CONVERSION;
@@ -453,7 +453,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// </summary>
 		private static bool IsDelegateType(Type t)
 		{
-			return t != typeof(Delegate) && t != typeof(MulticastDelegate) && Framework.Do.IsAssignableFrom(typeof(Delegate), t);
+			return t != TypeOf<Delegate>.Value && t != TypeOf<MulticastDelegate>.Value && Framework.Do.IsAssignableFrom(TypeOf<Delegate>.Value, t);
 		}
 
 		/// <summary>
@@ -462,11 +462,11 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// </summary>
 		private static int GetNumericTypeWeight(Type desiredType, double number)
 		{
-			if (desiredType == typeof(double))
+			if (desiredType == TypeOf<double>.Value)
 				return WEIGHT_EXACT_MATCH;
-			else if (desiredType == typeof(decimal))
+			else if (desiredType == TypeOf<decimal>.Value)
 				return WEIGHT_NUMBER_TO_DECIMAL;
-			else if (desiredType == typeof(float) || !IsFractional(number))
+			else if (desiredType == TypeOf<float>.Value || !IsFractional(number))
 				return WEIGHT_NUMBER_DOWNCAST;
 			else
 				return WEIGHT_FRACTION_TO_INTEGER;
@@ -489,11 +489,11 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		private static int GetExactIntegerWeight(object udObj, Type desiredType)
 		{
 			if (udObj is LuaInt64)
-				return desiredType == typeof(long) ? WEIGHT_EXACT_MATCH
+				return desiredType == TypeOf<long>.Value ? WEIGHT_EXACT_MATCH
 					: IsIntegralOrDecimal(desiredType) ? WEIGHT_NUMBER_DOWNCAST : WEIGHT_NO_MATCH;
 
 			if (udObj is LuaUInt64)
-				return desiredType == typeof(ulong) ? WEIGHT_EXACT_MATCH
+				return desiredType == TypeOf<ulong>.Value ? WEIGHT_EXACT_MATCH
 					: IsIntegralOrDecimal(desiredType) ? WEIGHT_NUMBER_DOWNCAST : WEIGHT_NO_MATCH;
 
 			return WEIGHT_NO_MATCH;
@@ -501,9 +501,9 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 		private static bool IsIntegralOrDecimal(Type t)
 		{
-			return t == typeof(long) || t == typeof(ulong) || t == typeof(int) || t == typeof(uint)
-				|| t == typeof(short) || t == typeof(ushort) || t == typeof(sbyte) || t == typeof(byte)
-				|| t == typeof(decimal);
+			return t == TypeOf<long>.Value || t == TypeOf<ulong>.Value || t == TypeOf<int>.Value || t == TypeOf<uint>.Value
+				|| t == TypeOf<short>.Value || t == TypeOf<ushort>.Value || t == TypeOf<sbyte>.Value || t == TypeOf<byte>.Value
+				|| t == TypeOf<decimal>.Value;
 		}
 
 		/// <summary>
@@ -520,13 +520,13 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if ((i == null && u == null) || !IsIntegralOrDecimal(desiredType))
 				return false;
 
-			if (i != null && desiredType == typeof(long))
+			if (i != null && desiredType == TypeOf<long>.Value)
 			{
 				result = i.Value;
 				return true;
 			}
 
-			if (u != null && desiredType == typeof(ulong))
+			if (u != null && desiredType == TypeOf<ulong>.Value)
 			{
 				result = u.Value;
 				return true;
@@ -538,14 +538,14 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 			try
 			{
-				if (desiredType == typeof(long)) result = (long)d;
-				else if (desiredType == typeof(ulong)) result = (ulong)d;
-				else if (desiredType == typeof(int)) result = (int)d;
-				else if (desiredType == typeof(uint)) result = (uint)d;
-				else if (desiredType == typeof(short)) result = (short)d;
-				else if (desiredType == typeof(ushort)) result = (ushort)d;
-				else if (desiredType == typeof(sbyte)) result = (sbyte)d;
-				else if (desiredType == typeof(byte)) result = (byte)d;
+				if (desiredType == TypeOf<long>.Value) result = (long)d;
+				else if (desiredType == TypeOf<ulong>.Value) result = (ulong)d;
+				else if (desiredType == TypeOf<int>.Value) result = (int)d;
+				else if (desiredType == TypeOf<uint>.Value) result = (uint)d;
+				else if (desiredType == TypeOf<short>.Value) result = (short)d;
+				else if (desiredType == TypeOf<ushort>.Value) result = (ushort)d;
+				else if (desiredType == TypeOf<sbyte>.Value) result = (sbyte)d;
+				else if (desiredType == TypeOf<byte>.Value) result = (byte)d;
 				else result = d;
 			}
 			catch (OverflowException)

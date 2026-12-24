@@ -3121,3 +3121,12 @@ changes.
 that no integer holds (`1/0`) is 0 too.
 
 **Affected:** hosts that run untrusted scripts; scripts that pass a level with a fraction.
+
+## Long numerals with a large exponent
+
+**Before:** a numeral with an exponent beyond 1000 was 0 or infinity, also when its digits bring it back:
+`tonumber("1" .. ("0"):rep(2000) .. "e-2000")` was 0. Beyond 9999 it could be a wrong number.
+
+**After:** 1, as in Lua 5.2. The same for literals, arithmetic on strings and `file:read("*n")`.
+
+**Affected:** scripts that read numerals with hundreds of digits.

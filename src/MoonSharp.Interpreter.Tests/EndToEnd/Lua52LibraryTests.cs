@@ -35,5 +35,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				fail(function() error('m', 0.9) end)
 				put('m', type(select(2, pcall(error, 5, 0.5))), type(select(2, pcall(error, 5, 1/0))))");
 		}
+
+		// .NET and Mono read a numeral as 0 or infinity when its exponent is beyond 1000, whatever its digits are.
+		[Test]
+		public void Numerals_WithALongExponent()
+		{
+			Check("3.3333333333333336e-291|0.14999999999999999 1.5000000000000001e+299|1|-1|1|0.14999999999999999|0 0|inf|1 1", @"
+				put(tonumber(string.rep('3', 760) .. 'e-1050'))
+				put(tonumber('0.' .. string.rep('0', 1100) .. '15e1100'), tonumber('.' .. string.rep('0', 9990) .. '15e+10290'))
+				put(tonumber('1' .. string.rep('0', 2000) .. 'e-2000'))
+				put(tonumber(' -1' .. string.rep('0', 9990) .. '.0e-9990 '))
+				put(('1' .. string.rep('0', 150000) .. 'e-150000') + 0)
+				put(load('return .' .. string.rep('0', 20000) .. '15e20000')())
+				put(tonumber('0e99999999999'), tonumber('1e-99999999999'))
+				put(tonumber('1e99999999999'))
+				put(tonumber('0x1' .. string.rep('0', 30000) .. 'p-120000'), tonumber('0x.' .. string.rep('0', 30000) .. '1p120004'))");
+		}
 	}
 }

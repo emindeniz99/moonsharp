@@ -315,6 +315,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			int exponent = 0;
 			int digits = 0;
 			bool fraction = false;
+			int start = i;
 
 			for (; i < s.Length; i++)
 			{
@@ -349,6 +350,8 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (digits == 0)
 				return false;
 
+			int end = i;
+
 			if (i < s.Length && (hex ? s[i] == 'p' || s[i] == 'P' : s[i] == 'e' || s[i] == 'E'))
 			{
 				i++;
@@ -363,7 +366,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				int exp = 0;
 
 				for (; i < s.Length && LexerUtils.CharIsDigit(s[i]); i++)
-					exp = Math.Min(exp * 10 + (s[i] - '0'), 100000);
+					exp = Math.Min(exp * 10 + (s[i] - '0'), 100000000);
 
 				exponent += expNeg ? -exp : exp;
 			}
@@ -380,13 +383,40 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (mantissa != 0)
 					result = mantissa * Math.Pow(2, exponent / 2) * Math.Pow(2, exponent - exponent / 2);
 			}
-			else if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out result))
+			else if (!double.TryParse(Math.Abs(exponent) > 999 ? MoveExponent(s, start, end, exponent) : s, NumberStyles.Float, CultureInfo.InvariantCulture, out result))
 			{
 				result = double.PositiveInfinity; // Mono and .NET Framework refuse a numeral that is too large
 			}
 
 			result = neg ? -Math.Abs(result) : result; // and they drop the sign of a zero
 			return true;
+		}
+
+		// .NET takes a numeral for 0 or infinity when its exponent alone is too far out, also when hundreds of digits
+		// bring it back ("1000...e-2000"). The same number as ".1...e5", with the exponent that counts.
+		private static string MoveExponent(string s, int start, int end, int exponent)
+		{
+			StringBuilder text = new StringBuilder(".", end - start + 12);
+			bool fraction = false;
+
+			for (int i = start; i < end; i++)
+			{
+				if (s[i] == '.')
+				{
+					fraction = true;
+				}
+				else if (s[i] != '0' || text.Length > 1)
+				{
+					text.Append(s[i]);
+					exponent += fraction ? 0 : 1;
+				}
+				else
+				{
+					exponent -= fraction ? 1 : 0;
+				}
+			}
+
+			return text.Length == 1 ? "0" : text.Append('e').Append(exponent.ToString(CultureInfo.InvariantCulture)).ToString();
 		}
 
 		// isspace in the C locale, which Lua uses

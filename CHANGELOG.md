@@ -230,6 +230,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 - With a memory limit, a long string that C# hands to a script again and again counts once until the next measurement. A property of
   1.5 million characters used up the room of 8 MB at every second read, and each time everything the script holds was measured.
+- `table.unpack` of many values under a memory limit fails before it makes the list of the results: 900,000 nils were 7 MB under any
+  limit.
 - On .NET 9 and later a script could end the process: a `__tostring` that is `tostring` (or `print`, `string.format`) on a thread with up to
   1.5 MB of stack, .NET's default for all but the main thread. It gives the error "C stack overflow" again, as on .NET 8.
 - More holes in the limits, found by random programs under random limits

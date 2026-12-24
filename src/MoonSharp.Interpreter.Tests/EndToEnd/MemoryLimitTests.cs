@@ -550,6 +550,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(s.MeasureMemory(), Limit + Limit / 4);
 		}
 
+		// 900,000 results that are nil were 7 MB under any limit, and 400,000 of which half are numbers 10 MB.
+		[Test]
+		public void MemoryLimit_StopsUnpackBeforeItMakesTheResults()
+		{
+			AllocationBudgetTests.SkipUnlessMeasurable();
+
+			foreach (string[] c in new[] { new[] { "1", "{}", "900000" }, new[] { "8", "(function() local t = {} for i = 1, 200000 do t[i] = i + 0.5 end return t end)()", "400000" } })
+			{
+				Script s = new Script();
+				DynValue f = s.DoString("local t = " + c[1] + " return function() return select('#', table.unpack(t, 1, " + c[2] + ")) end");
+				s.MemoryLimit = int.Parse(c[0]) * MB;
+
+				long before = AllocationBudgetTests.AllocatedBytes();
+				StringAssert.Contains("not enough memory", Assert.Throws<ScriptRuntimeException>(() => s.Call(f), c[2]).Message);
+				Assert.Less(AllocationBudgetTests.AllocatedBytes() - before, MB, c[2]);
+			}
+		}
+
 		[Test]
 		public void MemoryLimit_StopsACallBeforeItBuildsTheText()
 		{

@@ -238,6 +238,9 @@ jobs:
       - name: Documentation samples compile and run
         run: dotnet run --project src/TestRunners/DocSamples -c Release -v quiet
 
+      - name: Source generator and library in different versions
+        run: dotnet run --project src/TestRunners/GeneratorCheck -c Release -v quiet
+
       - name: Compile and run hardwired descriptors
         working-directory: src/TestRunners/HardwireCheck
         run: |

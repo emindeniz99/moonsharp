@@ -95,6 +95,12 @@ namespace MoonSharp.SourceGenerator
 			if (targets.Count == 0)
 				return;
 
+			if (!known.MembersTakeContext)
+			{
+				context.ReportDiagnostic(Diagnostic.Create(Diagnostics.OldLibrary, targets[0].Location, known.Script.ContainingAssembly.Identity.Version));
+				return;
+			}
+
 			// Stable output whatever the declaration order.
 			targets.Sort((a, b) => string.CompareOrdinal(a.Type.ToDisplayString(Names.Fq), b.Type.ToDisplayString(Names.Fq)));
 
@@ -200,6 +206,14 @@ namespace MoonSharp.SourceGenerator
 			"No descriptor is generated for {0}: {1}",
 			"MoonSharp.SourceGenerator",
 			DiagnosticSeverity.Warning,
+			isEnabledByDefault: true);
+
+		public static readonly DiagnosticDescriptor OldLibrary = new DiagnosticDescriptor(
+			"MSUD003",
+			"MoonSharp is older than its source generator",
+			"MoonSharp.Interpreter {0} is older than this source generator and lacks members that the generated code needs: use the two from the same release",
+			"MoonSharp.SourceGenerator",
+			DiagnosticSeverity.Error,
 			isEnabledByDefault: true);
 	}
 }

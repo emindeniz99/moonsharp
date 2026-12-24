@@ -258,6 +258,13 @@ python3 src/TestRunners/PhoneCheck/check.py --mono
 dotnet run -c Release -p:Generate=true && dotnet run -c Release
 ```
 
+**Source generator with another version of the library** (changes to `src/MoonSharp.SourceGenerator`, or to a public
+member that generated code calls):
+
+```sh
+dotnet run -c Release --project src/TestRunners/GeneratorCheck
+```
+
 **Standing controls** (when you rewrite a test, move a check or add a fast path around one): plants known faults in a
 scratch copy and fails when their tests do not notice; about a minute.
 

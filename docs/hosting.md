@@ -66,15 +66,15 @@ Every call takes and returns JSON text. A result is an envelope:
 
 | Operation | Meaning |
 |---|---|
-| `validate(chunk, source)` | Compile only. Use before publishing a script. |
+| `validate(context, chunk, source)` | Compile only, with the syntax of the context. Use before publishing a script. |
 | `load(moduleId, source)` | Run a module and keep its return value. `require(moduleId)` returns it too. Loading the same id again replaces the module and drops cached functions. |
 | `invoke(moduleId, function, argsJson)` | Call a function of a loaded module. The compiled function is cached. |
 | `run(chunk, source, inputJson)` | Compile and run once. If the chunk returns a function, call it with the input. |
 | `unload(moduleId)`, `dispose(context)` | Free a module or a whole context. |
-| `create(context, options)` | Create a context, replacing one of that name. Contexts are also created on first use, without limits; `create` is for options. With `int64` the context has the `int64` and `uint64` modules ([int64.md](int64.md)); `instructionLimit` and `timeLimitMs` limit each call (see "Limits"). |
+| `create(context, options)` | Create a context, replacing one of that name. Contexts are also created on first use, without limits; `create` is for options. With `int64` the context has the `int64` and `uint64` modules ([int64.md](int64.md)); with `luau` its scripts can use Luau's syntax ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)); `instructionLimit` and `timeLimitMs` limit each call (see "Limits"). |
 
 A context is one `Script` (one Lua state). Globals and modules are per context.
-Every transport creates it through `ScriptHost.Create(int64)`, with
+Every transport creates it through `ScriptHost.Create(int64, luau)`, with
 `ScriptHost.PortableModules` and, when asked, `CoreModules.Int64`. Returning an
 int64 value to the host is an `output` error for now; return
 `tostring(x)` or `json.serialize` it.
@@ -187,7 +187,7 @@ reply per line on stdout, in order:
 
 `args` may also be sent as text in `argsJson`, and `input` (for `run`) as
 `inputJson`.
-`{"id":3,"op":"create","context":"c2","int64":true,"instructionLimit":1000000,"timeLimitMs":100}`
+`{"id":3,"op":"create","context":"c2","int64":true,"luau":true,"instructionLimit":1000000,"timeLimitMs":100}`
 creates a context with options. Run several workers for parallel
 calls: `MoonSharpPool` keeps a fixed set, loads every module into each of them,
 and replaces a worker that dies.
@@ -699,7 +699,7 @@ one, through the operations above.
 - Pass 64-bit IDs as strings. For raw JSON text use `invoke(module, fn, { json })`
   and `runJson(chunk, source, inputJson)`.
 - `runtime.createContext({ int64: true })` creates a context with the int64 and
-  uint64 modules; `instructionLimit` and `timeLimitMs` set the limits. A script
+  uint64 modules, `{ luau: true }` one with Luau's syntax; `instructionLimit` and `timeLimitMs` set the limits. A script
   on the page's main thread blocks the page until it returns, so set a limit
   there, or run it in the Web Worker (`WorkerClient.createContext(options)`).
   The playground uses a 5 s time limit.

@@ -46,8 +46,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   count garbage. `Script.MeasureMemory()` says how much a script holds
   ([docs/hosting.md](docs/hosting.md#memory-limit)).
 - Luau's syntax as an option, `ScriptOptions.LuauFeatures`, off by default: `+=` and the
-  like, `continue`, `` `{x}` ``, if expressions, `//`, `0b1010`, `1_000`, and type annotations,
-  which are read and ignored. `moonsharp --luau` on the command line. Ported from
+  like, `continue`, `` `{x}` ``, if expressions, `//`, `0b1010`, `1_000`, `for k, v in t do` with
+  `__iter`, and type annotations, which are read and ignored. `moonsharp --luau` on the command
+  line and `luau: true` for a context in the .NET, browser and Java hosts. Ported from
   the original project's `luau` branch by Max Hayman
   ([docs/lua-differences.md](docs/lua-differences.md#luaus-syntax-as-an-option)).
 - LuaCATS definitions generated from a configured `Script`

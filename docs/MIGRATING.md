@@ -3364,11 +3364,26 @@ and an infinity or nan is 0. The same for the length that `__len` returns.
 ## Luau's syntax can be turned on
 
 `ScriptOptions.LuauFeatures` is new ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)): compound
-assignment, `continue`, string interpolation, if expressions, `//`, binary literals, digit separators and type annotations. It is
+assignment, `continue`, string interpolation, if expressions, `//`, binary literals, digit separators, type annotations and
+`for k, v in t do`. It is
 `None` unless a host sets it, and then the same code loads, with the same errors and the same bytecode as before.
 
 **After a host sets it:** some texts that were syntax errors are code. Code of Lua 5.2 keeps its meaning. A dump of code with
 `//` or an interpolated string that has an expression is format 0x158, or 0x157 without source locations; versions
 without the feature reject it with "Invalid version". Every other dump stays 0x156 or 0x155.
 
-**Affected:** nobody who does not set the option. The command line has `--luau`.
+`for v in t do` over a table gives the values of the table without the flag `GeneralizedIteration`, and with it the
+keys and values, as in Luau: a script that relies on the first needs `for _, v in t do`. A dump of code with a generic
+`for` has the new format too then.
+
+**In the hosts** the option is `luau`, off by default; the version of the contract stays 1. Signatures that changed:
+
+- .NET: `ScriptHost.Create(int64, luau)`, the second optional.
+- C: `moonsharp_context_create` takes `MOONSHARP_CONTEXT_LUAU` (2) in its options.
+- Java: the record `ContextOptions` has the component `luau`; the constructor with three arguments stays. `MoonSharpHost` has
+  `validate(context, chunk, source)`, which a class outside this repository that implements the interface must add;
+  `validate(chunk, source)` is a default method that calls it. `MoonSharpPool.validate` compiles with the options of the pool.
+- Browser: the export `CreateContext` takes one more boolean; `createContext(options)` in TypeScript keeps working as before.
+- A host that passes `luau` to an older worker gets a context without it, and syntax errors.
+
+**Affected:** nobody who does not set the option, except for those signatures. The command line has `--luau`.

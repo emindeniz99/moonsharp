@@ -103,7 +103,8 @@ namespace MoonSharp.Interpreter.Platforms
 
 			IsRunningOnMono = (Type.GetType("Mono.Runtime") != null);
 
-			IsRunningOnClr4 = (Type.GetType("System.Lazy`1") != null);
+			// It asked for System.Lazy`1 by name, which every runtime that this library runs on has.
+			IsRunningOnClr4 = true;
 
 			m_AutoDetectionsDone = true;
 		}

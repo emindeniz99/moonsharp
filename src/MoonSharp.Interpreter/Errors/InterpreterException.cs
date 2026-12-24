@@ -96,23 +96,17 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// The text of <see cref="Exception.ToString"/> with <see cref="DecoratedMessage"/> in the place of the
-		/// message, so that a log shows where in the Lua code the error was raised.
+		/// The text of the exception as .NET writes it, for example when nothing catches it, with
+		/// <see cref="DecoratedMessage"/> in the place of the message: it says where in the script the error is.
 		/// </summary>
 		public override string ToString()
 		{
 			string text = base.ToString();
-			string decorated = DecoratedMessage, message = Message;
+			string head = GetType() + ": " + Message;
 
-			if (decorated == null || decorated == message)
-				return text;
-
-			string start = GetType().ToString() + ": ";
-
-			if (message != null && text.StartsWith(start + message, StringComparison.Ordinal))
-				return start + decorated + text.Substring(start.Length + message.Length);
-
-			return start + decorated + Environment.NewLine + text;
+			return DecoratedMessage != null && text.StartsWith(head, StringComparison.Ordinal)
+				? GetType() + ": " + DecoratedMessage + text.Substring(head.Length)
+				: text;
 		}
 
 		internal void SetErrorValue(DynValue value)

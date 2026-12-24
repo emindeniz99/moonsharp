@@ -53,8 +53,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (op1.Type == DataType.UserData)
 			{
-				UserData ud = (UserData)op1.Object;
-				DynValue d = ud.Descriptor.MetaIndex(m_Script, ud.Object, eventName);
+				DynValue d = UserDataMetamethod((UserData)op1.Object, eventName, bit);
 
 				if (d != null)
 				{

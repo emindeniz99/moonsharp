@@ -881,8 +881,9 @@ host can see:
   `ScriptOptions.InterruptHandler` calls come after more script work than
   before. A numeric `for` iteration with an empty body was 5 instructions and
   is now 1; the condition `if i < n then` with locals `i` and `n` was 5 and
-  is now 1, and so are `x = x + 1`, `if x then`, `x = t.y`, `t.y = x` and the
-  step of a `pairs` or `ipairs` loop. While a debugger is attached,
+  is now 1, and so are `x = x + 1`, `if x then`, `x = t.y`, `t.y = x`, the
+  step of a `pairs` or `ipairs` loop and a field of a constructor whose value is
+  a local or a constant (`{ x = v, y = 1 }`). While a debugger is attached,
   every instruction runs unfused, so it sees the same instructions
   and stops as before. `-3` and `60 * 60 * 24` are one constant in the
   bytecode, with or without a debugger: the compiler computes `+`, `-`, `*`,
@@ -1511,6 +1512,12 @@ A descriptor class of your own derived from `FunctionMemberDescriptorBase`
 can set the protected `ExecuteKeepsNoContext` when its `Execute` hands the
 context only to a `ScriptExecutionContext` parameter of the member; its calls
 then share the reused context too. Generated descriptors set it.
+
+An indexer (`obj[i]`, `obj[i] = x`) is called the same way: its
+`CallbackArguments` are used again for the next indexer call. This matters only
+to a descriptor class of your own that keeps the arguments after `Execute`
+returns. A C# indexer with a `CallbackArguments` parameter still gets a copy
+that it may keep.
 
 **Affected:** no behaviour changes for host code: every context it can
 receive is its own, as in MoonSharp 2.0. Host callbacks allocate that context
@@ -2149,7 +2156,8 @@ line of each operator, call and index then.
 
 Where the option still differs from Lua: a comparison has the line of its
 operator, and the range or the iterator of a `for` the line of `for`, where Lua
-names the last line it had read. A `goto` without its label and a `break` outside a
+names the last line it had read. An index at the end of a line (`t.x` before `or`, `,` or `)` on the next) has the line
+of the index, where Lua names that of the next token. A `goto` without its label and a `break` outside a
 loop have their own line, where Lua names the end of the block. Names are not cut
 to 60 characters.
 
@@ -2578,7 +2586,8 @@ instead of 1 and 2. The same happened with `pairs` and `ipairs` and a wrong `__p
 `Script.LoadStream`.
 
 **After:** a `SyntaxErrorException` "bad binary format (...)", which `load` returns as `nil` and the message, as it
-does for source with an error. MoonSharp still does not verify the code of a dump that it can read
+does for source with an error. (Until 2026-12-24 a wrong value in the byte that says whether the chunk has upvalues was still
+a `NullReferenceException`.) MoonSharp still does not verify the code of a dump that it can read
 ([hosting.md](hosting.md)).
 
 **Affected:** hosts that catch the old exceptions, "Invalid version" for example.
@@ -2631,6 +2640,15 @@ number 41.
 `json.parse`.
 
 **Affected:** nobody whose script compiled, apart from a string that ended inside such an escape.
+
+## `\z` skips the whitespace right after it only
+
+**Before:** the blanks after a later escape were lost too: `"a\z  \n   b"` gave `a`, a line break and `b`, without the
+three spaces.
+
+**After:** as in Lua 5.2, `\z` skips the whitespace that follows it, up to the next character that is none.
+
+**Affected:** a script whose string has `\z`, then an escape such as `\n` or `\t`, then blanks.
 
 ## A wrong index of a C# array, and a comparison with another type
 
@@ -2883,6 +2901,15 @@ call the static method.
 
 **After:** each of them makes a different entry, and a call gets the same overload whatever was called before it.
 
+## A delegate factory registered after a call counts for the next
+
+**Before:** a method with overloads that a script had called with a Lua function kept its choice when
+`UserData.RegisterDelegateType` added a factory for the delegate that another overload takes.
+
+**After:** the next call chooses again, as after a new custom converter.
+
+**Affected:** a host on an AOT platform that registers factories after its first scripts ran.
+
 ## Overloads count the arguments that a script passes
 
 **Before:** an overload lost points for arguments it has no parameter for, but the object of an extension method,
@@ -3082,6 +3109,16 @@ behind. Modules that require each other loaded their files 15,000 times and more
 **Affected:** a program that restarts itself with `return dofile(...)` more than 200 times. A loop around `dofile` works, in
 Lua as well.
 
+## `require` of a file that cannot be read is a Lua error
+
+**Before:** an exception of the script loader in `require` (a locked file, a lost connection) went through `pcall` to the
+host. `dofile` and `loadfile` turned the same exception into a Lua error.
+
+**After:** `error loading module 'x' from file 'x.lua':` and the reason, as in Lua.
+
+**Affected:** hosts that catch the exceptions of their own `IScriptLoader` around a script. They get a
+`ScriptRuntimeException`.
+
 ## `debug.debug` ends with its input
 
 **Before:** `debug.debug()` asked for the next line for ever. In Unity, where `ScriptOptions.DebugInput` gives null at
@@ -3131,6 +3168,23 @@ With the option, these have no position now, as in Lua 5.2. Without it nothing c
 **Before:** `require({})` failed with a position inside MoonSharp: `libfunc_require:(3,31-55): bad argument #1 ...`.
 
 **After:** the position of the call, with and without `UseLuaErrorLocations`. `pcall(require, {})` has none.
+
+## `UseLuaErrorLocations`: the line of a table field and of a `..` chain
+
+With the option, `table index is nil` (or NaN) of a constructor had the line where the statement starts. It has the line of
+the field now, as in Lua 5.2. An error in a chain of `..` over several lines had the line of the first operator, and has
+that of the last. Without the option nothing changes.
+
+**Affected:** hosts that set the option and read the line out of such a message.
+
+## A comment that starts with `--=[` ends with its line
+
+**Before:** `--=[ section ]=--` was taken for the start of a long comment, and the script failed to load with "unfinished
+long comment", or lost the lines up to the next `]=]`.
+
+**After:** a line comment, as in Lua 5.2. Only `--[`, any number of `=` and `[` start a long comment.
+
+**Affected:** no script that Lua 5.2 loads.
 
 ## A call through a `__call` that is no function blames the value the script calls
 
@@ -3206,6 +3260,45 @@ such as Unity's `Vector3.normalized`. A write-only property or an indexer gave a
 
 **Affected:** nobody whose program worked, unless it relied on more than 200 levels.
 
+## Files: lines, binary mode, append mode and `io.tmpfile`
+
+| | Before | After, as in Lua |
+|---|---|---|
+| `f:read("*L")` of a last line without a line end | a line end was added | the line as it is |
+| `"\r"` inside a line | ended the line and was lost | part of the line |
+| `"\r\n"` in a file opened with `"rb"` | `"*l"` and `"*L"` lost the `"\r"` | kept |
+| A `"rb"` file that begins with the bytes FF FE, FE FF or EF BB BF | read as UTF-16, or without them | the bytes of the file |
+| A write after `f:seek("set")` in mode `"a"` or `"a+"` | `"a"`: the seek failed; `"a+"`: wrote over the text there | goes to the end |
+| `f:write` after `f:read` in mode `"r+"` or `"w+"` | at the end of what was read ahead, mostly the end of the file | where the read ended |
+| `f:read` after `f:write` | the text that was there before | what follows the written text |
+| Two handles that append to one file | the second wrote over the text of the first | both at the end |
+| `io.tmpfile()` | could not be read | opened with `"w+"` |
+| `f:flush`, `f:seek`, `f:setvbuf` or `f:read` when the device fails, a full disk for example | the exception went through `pcall` to the host | nil, the message and C's error number: `nil, "No space left on device", 28`; `f:lines()` raises it |
+| `f:close()` of a file whose last text does not fit | nil and a message; the file stayed open | nil, the message and the number; the file is closed |
+| `f:lines()` of a file opened with `"w"` | an empty loop | error "Bad file descriptor" |
+
+In text mode `"\r\n"` still reads as a line end on every platform. Lua does that on Windows only.
+
+A file that a script writes and does not close stayed empty or short, since its last text waited in memory. Now it is
+closed when the garbage collector finds it, when the process ends normally, or when the host calls
+`IoModule.CloseFiles(script)`. A server or a game that is done with a script should call it, so that the file is complete
+at once.
+
+**Affected:** scripts that read files whose lines end in `"\r"` alone, and scripts that rely on the added line end of
+`"*L"`. A host with its own `IPlatformAccessor` keeps the append mode of the stream it returns.
+
+## `os.rename`, `os.remove`, `os.execute` and `os.exit` follow Lua 5.2
+
+| | Before | After |
+|---|---|---|
+| `os.rename(old, new)` when `new` exists | nil and a message | replaces the file, as Lua does on Linux and macOS |
+| A missing file in `os.rename` and `os.remove` | `"x: No such file or directory."`, -1 | `"x: No such file or directory"`, 2 ([`os.rename` without the name](#osrename-names-no-file-in-its-message)) |
+| `os.execute(command)` with exit code 0 | nil, `"exit"`, 0 | true, `"exit"`, 0 |
+| `os.exit(true)`, `os.exit(false)` | error | exit codes 0 and 1 |
+
+**Affected:** scripts that rely on `os.rename` to refuse a file that exists, and scripts that test the first result of
+`os.execute`: it was nil always.
+
 ## JSON hosts: stricter input, UTF-8 and lost workers
 
 These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
@@ -3216,6 +3309,10 @@ These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
   without the request's id, and the Java pool replaced the worker.
 - `moonsharp-host run` writes its JSON in UTF-8 too. A file that is not there gives a message and exit code 2, not an
   unhandled exception.
+- `args` deeper than the 128 levels are an `input` error with the request's id, and reading a request takes one pass.
+  **Before,** the time grew with the square of the depth.
+- `error.stack` has at most 101 entries: the first 50 frames, `"..."` and the last 50. **Before,** an endless recursion
+  gave 65,000.
 - `01`, `1.` and `"\u 41 "` in the arguments are `input` errors, as in every other JSON reader.
 - A result with the keys `1` and `"1"` in one table is an `output` error. **Before,** the object had the key twice, and
   the reader kept one of the values.
@@ -3437,6 +3534,192 @@ and an infinity or nan is 0. The same for the length that `__len` returns.
 
 **Affected:** scripts that leave out such an argument. `setmetatable(t, f())` passes none when `f` returns nothing.
 
+## Luau's syntax can be turned on
+
+`ScriptOptions.LuauFeatures` is new ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)): compound
+assignment, `continue`, string interpolation, if expressions, `//`, binary literals, digit separators, type annotations and
+`for k, v in t do`. It is
+`None` unless a host sets it, and then the same code loads, with the same errors and the same bytecode as before.
+
+**After a host sets it:** some texts that were syntax errors are code. Code of Lua 5.2 keeps its meaning. A dump of code with
+`//` or an interpolated string that has an expression is format 0x158, or 0x157 without source locations; versions
+without the feature reject it with "Invalid version". Every other dump stays 0x156 or 0x155.
+
+`for v in t do` over a table gives the values of the table without the flag `GeneralizedIteration`, and with it the
+keys and values, as in Luau: a script that relies on the first needs `for _, v in t do`. A dump of code with a generic
+`for` has the new format too then.
+
+**In the hosts** the option is `luau`, off by default; the version of the contract stays 1. Signatures that changed:
+
+- .NET: `ScriptHost.Create(int64, luau)`, the second optional.
+- C: `moonsharp_context_create` takes `MOONSHARP_CONTEXT_LUAU` (2) in its options.
+- Java: the record `ContextOptions` has the component `luau` after `int64`. `MoonSharpHost` has
+  `validate(context, chunk, source)`, which a class outside this repository that implements the interface must add;
+  `validate(chunk, source)` is a default method that calls it. `MoonSharpPool.validate` compiles with the options of the pool.
+- Browser: the export `CreateContext` takes one more boolean; `createContext(options)` in TypeScript keeps working as before.
+- A host that passes `luau` to an older worker gets a context without it, and syntax errors.
+
+**Affected:** nobody who does not set the option, except for those signatures. The command line has `--luau`.
+
+
+## An interrupt handler that calls Lua
+
+**Before:** when `ScriptOptions.InterruptHandler` called a function of the same `Script`, a call that was just giving 64
+results or more could lose them: the caller got another value, for example the function it had called.
+
+**After:** the results arrive.
+
+**Affected:** hosts whose interrupt handler runs Lua code.
+
+## Host contexts can limit their memory
+
+`create` takes a `memoryLimit` in bytes ([hosting.md](hosting.md#memory)). Contexts created without it behave as
+before. The playground of the browser host sets 64 MB. Signatures that changed:
+
+- C: `moonsharp_context_create` has a fourth parameter, `int64_t memory_limit`; pass 0 for no limit.
+- Java: the record `ContextOptions` has the component `memoryLimit` at its end. Code that calls its constructor must pass
+  it; `ContextOptions.DEFAULT.with...` keeps working.
+- Browser: the export `CreateContext` takes one more number; `createContext(options)` in TypeScript keeps working.
+
+## Overloads: `double` beats `decimal`
+
+**Before:** a number weighed the same for a `decimal` parameter as for `double`, and the overload that sorts first won,
+which is `decimal`. With `System.Math` registered, `Math.Abs(1e300)` failed ("cannot convert a number to a clr type
+System.Decimal") and `Math.Max(0.1 + 0.2, 0)` gave 0.3: a `decimal` holds 15 digits of a `double`.
+
+**After:** `double` wins, which holds every number as it is, and as in C#. `decimal` still wins over `float`, the
+integer types, enums and `string`. It no longer wins over `object` and `DynValue`, which take the number as it is.
+
+**Affected:** hosts with overloads for `decimal` and for one of `double`, `object` and `DynValue`. The `double` overload also gets
+NaN and the infinities, which no `decimal` holds: `Math.Sign(0/0)` was the script error "cannot convert" and raises
+.NET's `ArithmeticException` now, which goes to the host like every exception of a host's function.
+
+## Hardwired code calls the override the script chose
+
+**Before:** for a class with an override of `F(int)` and a method `F(long)` of its own, the code that the hardwire
+generator wrote ran `F(long)` where the script had called `F(int)`: C# leaves overrides out when another method of the
+class fits the arguments.
+
+**After:** generated code calls an override through the class that first declared the method, as the source generator's
+code does.
+
+**Affected:** hosts with hardwired types of that shape. Generate the code again to get the fix.
+
+## Arguments of `file:seek`
+
+**Before:** `f:seek("set", "2")` failed with "cannot convert a string to a clr type", and `f:seek("set", 1.5)` went to 2.
+
+**After:** text that is a number counts, and a fraction is an error, "not an integer in proper range", as in Lua 5.2.
+
+**Affected:** scripts that compute an offset with a division and do not round it.
+
+## `file:setvbuf` refuses an unknown mode
+
+**Before:** `f:setvbuf("bad")` and `f:setvbuf()` returned true and buffered everything.
+
+**After:** errors, as in Lua: the mode is `"no"`, `"full"` or `"line"`.
+
+**Affected:** scripts with a wrong mode.
+
+## `file:read` refuses a wrong format at the end of the file
+
+**Before:** `f:read("l")` and `f:read("a")`, which need Lua 5.3, were nil at the end of a file and an error before it.
+
+**After:** always an error, as in Lua 5.2: "invalid option" without the `*`, "invalid format" for an unknown letter.
+
+**Affected:** scripts that read an empty file with such a format.
+
+## `io.close(nil)` is an error
+
+**Before:** it closed the default output, as `io.close()` does.
+
+**After:** "bad argument #1 to 'close'", as in Lua. `io.close()` closes the default output as before.
+
+**Affected:** scripts that close a file that did not open.
+
+## A closed file is refused at once
+
+**Before:** `io.output(f)` and `io.input(f)` took a closed file, and `f:lines()` of one failed in the loop only.
+
+**After:** "attempt to use a closed file" from the call itself, as in Lua. `io.write`, `io.flush` and `io.read` say
+"standard output file is closed" and "standard input file is closed" when the default file is.
+
+**Affected:** scripts that compare these messages.
+
+## `os.rename` names no file in its message
+
+**Before:** `nil, "x: No such file or directory", 2`.
+
+**After:** `nil, "No such file or directory", 2`, as in Lua 5.2, because either file can be the cause. `os.remove` names it.
+
+**Affected:** scripts that show or compare the message.
+
+## `io.open` takes one `b` in its mode
+
+**Before:** `io.open(name, "rbb")` opened the file.
+
+**After:** "bad argument #2 to 'open' (invalid mode)", as in Lua 5.2.4.
+
+**Affected:** scripts with such a mode.
+
+## `select` over `...` counts less work
+
+**Before:** `select(i, ...)` copied the arguments, and with 64 or more of them counted that for
+`ScriptOptions.InterruptHandler`.
+
+**After:** it copies nothing and counts as one call, so the same script reports a lower count.
+
+**Affected:** hosts that compare exact instruction counts.
+
+## Errors of C# interop say what to do
+
+**Before and after:** the old text stays at the start, except where the table shows another one.
+
+| Mistake | Before | Now |
+|---|---|---|
+| An object of a type that is not registered | cannot convert clr type Player | cannot convert clr type Player: it is not registered, call UserData.RegisterType for it first |
+| `typeof(Player)` of such a type | cannot convert clr type System.RuntimeType | the same as for an object |
+| A C# function that returns a task | cannot convert clr type System.Runtime.CompilerServices.AsyncTaskMethodBuilder... | cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function, return the result instead of the task |
+| A missing argument | cannot convert a void to a clr type System.Int32 | cannot convert a void to a clr type System.Int32 (is an argument missing?) |
+| A private or unknown member | cannot access field secret of userdata\<Player> | cannot access field secret of userdata\<Player>: it has no public member of that name |
+| Wrong arguments for a method with overloads | function call doesn't match any overload | function call doesn't match any overload of Add |
+
+Wrong arguments for a method without overloads gave the last error too, in the first call after
+`UserData.RegisterExtensionType`. They give the one about the argument now, as in every other call.
+
+**Affected:** scripts and hosts that compare the whole text.
+
+## An exception's text has the position in the script
+
+**Before:** `InterpreterException.ToString()`, which .NET prints for an exception that nothing catches, had the message
+without the position: "MoonSharp.Interpreter.ScriptRuntimeException: attempt to index local 't' (a nil value)".
+
+**After:** it has `DecoratedMessage`: "MoonSharp.Interpreter.ScriptRuntimeException: main.lua:(2,5-10): attempt to index
+local 't' (a nil value)". `Message` stays without the position. Unity's console shows `Message`, so catch the exception
+there and log `DecoratedMessage`.
+
+Three more texts are longer: `require` without any path to search says so, a second thread in a `Script` is told to use
+its own or a lock, and `Script.Call` names the type of a value that is not a function (it was "function is not a
+function").
+
+**Affected:** hosts that compare these texts, or log `DecoratedMessage` next to `ToString()`.
+
+## Hosts refuse options they do not know
+
+**Before:** the worker ignored a field that it did not know. `{"op":"create","memorylimit":1000000}` answered `"ok":true`
+and made a context without a limit; `load` without `module` failed with "table index is nil". In the browser
+`createContext({ memorylimit: 1000000 })` in JavaScript did the same, and `moonsharp-host run a.lua --luua` looked for an
+input file of that name.
+
+**After:** each is an error that names the option and lists the known ones: kind `host` from the worker, a `TypeError` in
+the browser, exit code 2 on the command line. A worker that is older than its client now refuses an option that it does
+not have, where it made a context without it.
+
+`moonsharp-host run` has `--memory-limit`, `--time-limit` and `--instruction-limit`, and `moonsharp-host --help` ends with 0.
+`MoonSharpWorker.startDll` fails at once when the file does not exist, not in the first call.
+
+**Affected:** programs that send extra fields to the worker, and files of input whose name starts with `--`.
+
 ## `pcall` catches a tail call of a value that is no function
 
 A C# function that returns `DynValue.NewTailCallReq(value)` or the result of `GetMetamethodTailCall` asks the VM to
@@ -3447,18 +3730,6 @@ answers `false, "attempt to call a nil value"`, and the message handler of `xpca
 got a `ScriptRuntimeException`.
 
 **Affected:** hosts whose callbacks return tail calls to values that scripts supply.
-
-## `ToString()` of a script error says where in the Lua code
-
-`InterpreterException.ToString()` (script, syntax and internal errors) prints `DecoratedMessage` where
-`Exception.ToString()` prints the message: `MoonSharp.Interpreter.ScriptRuntimeException: game:(2,0-10): attempt to
-index local 'x' (a nil value)`, then the C# stack trace as before. `Message` and `DecoratedMessage` are unchanged.
-
-**Before,** the text had the message without the position, so a log made from the exception object did not say which
-script or line had failed.
-
-**Affected:** code that parses the text of `ToString()`. Code that reads `Message` or `DecoratedMessage` sees no
-change.
 
 ## `os.time` reads a date table as local time
 
@@ -3519,3 +3790,22 @@ and a table constructor with the keys `"k\u{D800}"` and `"k\u{D801}"` had one ke
 
 **Affected:** builds that ship bytecode of scripts with such literals: the dump step fails where it wrote changed
 data. Build the string at run time (`string.char(0xD800)`) or ship that script as source.
+
+## `pcall` of a C# function catches the memory limit of its result
+
+**Before:** when the result of `pcall(string.gsub, ...)` did not fit in `Script.MemoryLimit`, "not enough memory" was raised
+by `pcall` itself and went on to the next one.
+
+**After:** that `pcall` returns false and the message.
+
+**Affected:** scripts under a memory limit.
+
+## A static field of a type whose static constructor throws
+
+**Before:** reading or writing such a field threw `TargetInvocationException` in
+`Reflection` mode, and in every mode for a write.
+
+**After:** `TypeInitializationException` with the exception of the constructor
+inside, in every binding mode, as C# throws it.
+
+**Affected:** hosts that catch the exception around a script and look at its type.

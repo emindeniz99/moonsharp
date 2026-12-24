@@ -35,6 +35,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)
   with `ScriptExecutionContext.Return` so a C# function can read arguments and
   return values without a `DynValue`.
+- `moonsharp-host run` takes `--memory-limit`, `--time-limit` and `--instruction-limit`. The
+  worker, the browser and the command line refuse an option they do not know; a misspelled
+  limit used to be no limit ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- The errors a new user meets first say what to do: a type that is not registered, a missing
+  argument, an async function, `require` without a path, a second thread. The text of an
+  exception that nothing catches has the position in the script.
 - `InterpreterException.ErrorValue`: the value a script raised with `error`, as
   `pcall` returns it.
 - Read-only tables: `Table.ReadOnly`, and `Script.MakeLibrariesReadOnly()`, after
@@ -44,7 +50,16 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A memory limit per `Script`: `Script.MemoryLimit` raises "not enough memory" in a
   script whose tables, strings, functions and coroutines take more, and does not
   count garbage. `Script.MeasureMemory()` says how much a script holds
-  ([docs/hosting.md](docs/hosting.md#memory-limit)).
+  ([docs/hosting.md](docs/hosting.md#memory-limit)). Every host of the JSON contract
+  takes it as `memoryLimit` when it creates a context.
+- Luau's syntax as an option, `ScriptOptions.LuauFeatures`, off by default: `+=` and the
+  like, `continue`, `` `{x}` ``, if expressions, `//`, `0b1010`, `1_000`, `for k, v in t do` with
+  `__iter`, and type annotations, which are read and ignored. `moonsharp --luau` on the command
+  line and `luau: true` for a context in the .NET, browser and Java hosts. Ported from
+  the original project's `luau` branch by Max Hayman
+  ([docs/lua-differences.md](docs/lua-differences.md#luaus-syntax-as-an-option)).
+- [docs/safe-scripts.md](docs/safe-scripts.md): the settings for scripts that a host
+  does not trust, a table of attacks with the test for each, and what is not protected.
 - LuaCATS definitions generated from a configured `Script`
   (`moonsharp-luacats`), and documented explicit type registration
   ([docs/luacats.md](docs/luacats.md), [docs/registration.md](docs/registration.md)).
@@ -92,11 +107,15 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   (`Script.Call` with up to four arguments, typed calls, delegates from
   `ToDelegate`) allocate about half as much. Methods, properties and fields
   that Lua uses through reflection need no `DynValue` for arguments, results
-  and values read, and no argument array or callback per call: what is left is
-  a box per number and a `UserData` per object from C#.
+  and values read or written, and no argument array or callback per call: what is
+  left is a box per number under reflection and a `UserData` per object from C#.
+  In the optimized access modes a number needs no box either, and constructors
+  and field writes are compiled. Indexers, operators and `==` of userdata need no
+  callback per use: `list[1]` allocates nothing, 400 bytes before
+  ([measurements](docs/research/2026-12-24-clr-calls.md)).
 - Fewer allocations in the standard library: loops over `pairs`, `ipairs` and
-  `next` allocate nothing per step, library functions return numbers and strings
-  without a `DynValue`, and `table.sort`, `table.unpack` and `string.gsub` with a
+  `next` allocate nothing per step, library functions return numbers, strings and
+  several results (`string.find`, `gsub`, `table.unpack`) without a `DynValue`, and `table.sort`, `table.unpack` and `string.gsub` with a
   Lua function make none per element, comparison or capture.
 - Lua 5.2 semantics where MoonSharp differed: empty result lists, `and`/`or`
   results, operator precedence, multiple assignment, `%` with negative divisors,
@@ -137,6 +156,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Fixed
 
+- A call that gives 64 results or more keeps them when the host's interrupt handler
+  calls Lua ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - The debug server works from end to end, with tests that drive it over TCP. It
   reported every breakpoint as a pause, columns from 0 and invalid JSON for control
   characters; it refused breakpoints on lines without code, showed no locals under
@@ -297,6 +318,14 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   that ends in `return dofile(itself)` ran until the memory was gone.
 - `JsonTableConverter.ObjectToJson` of an object that leads back to itself (Unity's `Vector3` does, through
   `normalized`) is an error; it ended the process.
+- Files: a line ends at `"\n"` only and `"*L"` adds none, binary files are read byte for byte, append mode always
+  writes at the end, a read and a write continue where the other ended, and `io.tmpfile` can be read.
+- `os.rename` replaces a file that exists, `os.execute` returns true for a command that worked, and `os.exit`
+  takes a boolean, as in Lua 5.2.
+- Files that a script leaves open are closed with their text, at the latest when the process ends.
+  `IoModule.CloseFiles(script)` closes them at once.
+- A full disk or a failing device is nil and a message in `f:flush`, `f:seek` and `f:read`; it ended the host.
+- `require` makes a Lua error of an exception of the script loader, as `dofile` does.
 - `debug.debug` ends at the end of its input and with `cont`, as in Lua; without a console it never ended.
 - The `moonsharp` command line tool reports errors with exit code 1 and without a .NET stack trace.
 - `__len` and `__unm` get their operand twice, as in Lua 5.2.
@@ -334,6 +363,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   Unity 7), the registries of types, extension methods, delegate types and custom converters drop its types.
 - In Unity, `UnityAssetsScriptLoader` reads the scripts again in every play session. Without a domain reload
   (Unity 7, or Domain Reload turned off) the default loader ran the old text of a changed script.
+- A binary chunk with a wrong value where it says whether it has upvalues is a load error; it ended the host with a
+  `NullReferenceException`.
+- `ScriptOptions.UseLuaErrorLocations` gives a wrong key in a table constructor the line of its field.
+- `--=[ text ]=--` is a line comment, not the start of a long one.
 - A call through a `__call` that is no function names the value the script calls, at the call, as in Lua 5.2.
 - `pcall(error, "m", 5e-324)` ended the host; `error` cuts the fraction of its level.
 - A numeral with hundreds of digits and an exponent beyond 1000 is no longer 0 or infinity.
@@ -346,12 +379,35 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `string.gsub` with a count of `math.huge` replaces every match; it replaced nothing.
 - `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable` refuse a missing
   argument.
+- A number goes to the `double` overload of a method that also has one for `decimal`, as in C#:
+  with `System.Math` registered, `Math.Abs(1e300)` failed and `Math.Max(0.1 + 0.2, 0)` lost digits.
+- Hardwired code runs an override of `F(int)`, not a method `F(long)` of the same class, when a
+  script calls the first.
+- Hardwired code compiles for types with `in` parameters, operators included, and for records.
+- "cannot access field ... of userdata" names a key that is not a string, such as `o[1]`.
+- The source generator accepts operators with `in` parameters; the code it wrote for them did not
+  compile.
+- Types with a method or property that returns a ref struct (`Span<T>`), such as `string` and
+  `Memory<T>`, can be registered with `Preoptimized`, which threw `InvalidProgramException`.
+- A generated descriptor of a closed generic type shows no nested types, as reflection does not.
+- `Type.Method()` for a method that needs an object always says so; after a call on an object that
+  has an extension method of that name it said that no overload matches.
+- `io.open(name, "a")` opens a pipe or a terminal, such as `/dev/stderr`.
+- `file:seek` takes `"2"` for 2 and refuses 1.5, which it rounded.
+- `file:read` refuses a wrong format such as `"l"` at the end of a file too.
+- `io.close(nil)` is an error; it closed the default output.
+- `io.output(f)`, `io.input(f)` and `f:lines()` refuse a closed file.
+- `os.rename("./x", "x")` succeeds.
+- On Mono, `f:read`, `f:flush` and another `f:read` on a file opened with `"r+"` left out a part of it.
+- `\z` in a string skips the whitespace right after it only, not the blanks after a
+  later escape such as `\n`.
+- `string.find` with a long pattern without special characters counts towards a time limit.
+- `UserData.RegisterDelegateType` after a script has called an overloaded method changes the
+  overload that the next call chooses.
 - `pcall` and `xpcall` catch the error when the C# function they call returns a tail call of a
   value that cannot be called. It passed them, to an outer `pcall` or to the host.
 - A `Script` runs its next call after code from a damaged binary chunk failed. Such code can move
   the stack below or past its array, and every later call failed with `IndexOutOfRangeException`.
-- `ToString()` of a script error has the Lua position (`DecoratedMessage`) in the place of the
-  message, so `Debug.LogError(ex)` and other logs say where in the script it was raised.
 - `os.time(table)` reads the fields as local time, as Lua does and as `os.date("*t")` writes
   them, so `os.time(os.date("*t", t))` is `t` in every time zone. It read them as UTC. `os.time`
   also gives whole seconds, and a negative number for a date before 1970 instead of `nil`.

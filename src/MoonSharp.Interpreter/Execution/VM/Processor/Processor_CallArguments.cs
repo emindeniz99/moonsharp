@@ -34,9 +34,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				int first = ValueStack.VarArgsStart(last.Number);
 				int count = ValueStack.VarArgsCount(last.Number);
 
-				// Items is read again on every push, which may move the array.
+				int top = m_ValueStack.Count;
+				m_ValueStack.Resize(top + count);
+
+				// Read after Resize, which may move the array.
+				LuaValue[] source = varArgs.Items, items = m_ValueStack.Items;
+
 				for (int k = 0; k < count; k++)
-					m_ValueStack.Push(varArgs.Items[first + k]);
+					items[top + k] = source[first + k];
 
 				return argsCount + count;
 			}

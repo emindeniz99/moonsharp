@@ -42,6 +42,9 @@ esac
 [ "$(jq -r .unity package.json)" = "2021.3" ] || fail "package.json does not declare Unity 2021.3"
 grep -Fq "<assembly fullname=\"${assembly}\"" Runtime/link.xml || fail "Runtime/link.xml does not name ${assembly}"
 
+# A path of the machine that packed it is of no use to anyone else.
+grep -Eq 'file:(/|[A-Za-z]:)' README.md && fail "README.md names an absolute path"
+
 # Projects store these GUIDs: the .meta of every imported .lua file names LuaImporter.cs, and assembly
 # definitions refer to others by GUID. They must be the same in every release.
 while read -r package guid path; do

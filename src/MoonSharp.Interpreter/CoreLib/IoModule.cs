@@ -120,6 +120,17 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 
+		// The default file of io.read, io.write and io.flush, as Lua 5.2's getiofile.
+		static FileUserDataBase GetOpenDefaultFile(ScriptExecutionContext executionContext, StandardFileType type)
+		{
+			FileUserDataBase file = GetDefaultFile(executionContext, type);
+
+			if (!file.isopen())
+				throw new ScriptRuntimeException("standard {0} file is closed", type == StandardFileType.StdIn ? "input" : "output");
+
+			return file;
+		}
+
 		static void SetDefaultFile(ScriptExecutionContext executionContext, StandardFileType file, FileUserDataBase fileHandle)
 		{
 			SetDefaultFile(executionContext.GetScript(), file, fileHandle);
@@ -140,19 +151,31 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 
+		/// <summary>
+		/// Closes the files that a script has opened and not closed, as Lua does at the end of a state. Call it when
+		/// the script is done: text of the last writes can still wait in memory. Without it the files are closed when
+		/// the garbage collector finds them, or when the process ends.
+		/// </summary>
+		/// <param name="script">The script.</param>
+		public static void CloseFiles(Script script)
+		{
+			FileUserData.CloseFiles(script);
+		}
+
+
 		[MoonSharpModuleMethod]
 		public static DynValue close(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			FileUserDataBase outp = args.AsUserData<FileUserDataBase>(0, "close", true) ?? GetDefaultFile(executionContext, StandardFileType.StdOut);
+			// A nil is a wrong argument, for example a file that did not open: it must not close the default output.
+			FileUserDataBase outp = args.Count > 0 ? args.AsUserData<FileUserDataBase>(0, "close", false) : GetDefaultFile(executionContext, StandardFileType.StdOut);
 			return outp.close(executionContext, args);
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue flush(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			FileUserDataBase outp = args.AsUserData<FileUserDataBase>(0, "close", true) ?? GetDefaultFile(executionContext, StandardFileType.StdOut);
-			outp.Flush();
-			return DynValue.True;
+			FileUserDataBase outp = args.AsUserData<FileUserDataBase>(0, "close", true) ?? GetOpenDefaultFile(executionContext, StandardFileType.StdOut);
+			return outp.FlushAll();
 		}
 
 
@@ -185,7 +208,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			else
 			{
-				inp = args.AsUserData<FileUserDataBase>(0, defaultFiles == StandardFileType.StdIn ? "input" : "output", false);
+				inp = args.AsUserData<FileUserDataBase>(0, defaultFiles == StandardFileType.StdIn ? "input" : "output", false).CheckIsOpen();
 			}
 
 			SetDefaultFile(executionContext, defaultFiles, inp);
@@ -204,7 +227,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue lines(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			if (args.Count == 0 || args[0].IsNil())
-				return GetDefaultFile(executionContext, StandardFileType.StdIn).LinesIterator(args, 1, false);
+				return GetDefaultFile(executionContext, StandardFileType.StdIn).CheckIsOpen().LinesIterator(args, 1, false);
 
 			string filename = args.AsType(0, "lines", DataType.String, false).String;
 			return OpenOrRaise(executionContext, filename, "r").LinesIterator(args, 1, true);
@@ -223,7 +246,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 		}
 
-		// Lua 5.2's l_checkmode: one of r, w, a, then an optional '+', then only 'b's.
+		// Lua 5.2's l_checkmode: one of r, w, a, then an optional '+', then an optional 'b'.
 		private static bool IsValidMode(string mode)
 		{
 			int i = 0;
@@ -234,7 +257,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (i < mode.Length && mode[i] == '+')
 				i++;
 
-			while (i < mode.Length && mode[i] == 'b')
+			if (i < mode.Length && mode[i] == 'b')
 				i++;
 
 			return i == mode.Length;
@@ -306,19 +329,33 @@ namespace MoonSharp.Interpreter.CoreLib
 					return "No such file or directory";
 				case 13:
 					return "Permission denied";
+				case 28:
+					return "No space left on device";
 				default:
-					return ex.Message;
+					// .NET adds the full path to C's text: "Input/output error : '/mnt/x'".
+					int path = ex.HResult > 0 ? ex.Message.IndexOf(" : '", StringComparison.Ordinal) : -1;
+					return path < 0 ? ex.Message : ex.Message.Substring(0, path);
 			}
 		}
 
-		// The errno values for the texts above (the same on Linux, macOS and Windows), and EIO for the rest.
-		static int IoErrorNumber(Exception ex)
+		// The errno values for the texts above (the same on Linux, macOS and Windows), and EIO for what has none.
+		internal static int IoErrorNumber(Exception ex)
 		{
 			// An empty or malformed name is a name no file has.
 			if (ex is FileNotFoundException || ex is DirectoryNotFoundException || ex is ArgumentException)
 				return 2;
 
-			return ex is UnauthorizedAccessException ? 13 : 5;
+			if (ex is UnauthorizedAccessException)
+				return 13;
+
+			// .NET keeps C's errno here on Linux and macOS. ERROR_HANDLE_DISK_FULL and ERROR_DISK_FULL are the codes of
+			// Windows, and of Mono everywhere.
+			int code = ex is IOException ? ex.HResult : 0;
+
+			if (code == unchecked((int)0x80070027) || code == unchecked((int)0x80070070))
+				return 28;
+
+			return code > 0 && code < 256 ? code : 5;
 		}
 
 		[MoonSharpModuleMethod]
@@ -340,23 +377,29 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue read(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			FileUserDataBase file = GetDefaultFile(executionContext, StandardFileType.StdIn);
+			FileUserDataBase file = GetOpenDefaultFile(executionContext, StandardFileType.StdIn);
 			return file.ReadFormats(args);
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue write(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			FileUserDataBase file = GetDefaultFile(executionContext, StandardFileType.StdOut);
+			FileUserDataBase file = GetOpenDefaultFile(executionContext, StandardFileType.StdOut);
 			return file.WriteAll(args);
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue tmpfile(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			string tmpfilename = Script.GlobalOptions.Platform.IO_OS_GetTempFilename();
-			FileUserDataBase file = Open(executionContext, tmpfilename, GetUTF8Encoding(), "w");
-			return UserData.Create(file);
+			try
+			{
+				string tmpfilename = Script.GlobalOptions.Platform.IO_OS_GetTempFilename();
+				return UserData.Create(Open(executionContext, tmpfilename, GetUTF8Encoding(), "w+"));
+			}
+			catch (Exception ex) when (!(ex is InterpreterException))
+			{
+				return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(IoErrorText(ex)), DynValue.NewNumber(IoErrorNumber(ex)));
+			}
 		}
 
 		private static FileUserDataBase Open(ScriptExecutionContext executionContext, string filename, Encoding encoding, string mode)

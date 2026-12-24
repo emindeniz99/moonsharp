@@ -1,0 +1,15 @@
+Fault: [MoonSharpHidden] does not hide a public member, so scripts reach what the host kept from them
+Test: unit InteropModesTests.InteropModes_HiddenAndVisibleAttributesAreInherited
+
+diff --git a/src/MoonSharp.Interpreter/Interop/DescriptorHelpers.cs b/src/MoonSharp.Interpreter/Interop/DescriptorHelpers.cs
+--- a/src/MoonSharp.Interpreter/Interop/DescriptorHelpers.cs
++++ b/src/MoonSharp.Interpreter/Interop/DescriptorHelpers.cs
+@@ -69,7 +69,7 @@ namespace MoonSharp.Interpreter.Interop
+ 			if (va != null && ha != null && va.Visible)
+ 				throw new InvalidOperationException(string.Format("A member ('{0}') can't have discording MoonSharpHiddenAttribute and MoonSharpVisibleAttribute.", mi.Name));
+ 			else if (ha != null)
+-				return false;
++				return null;
+ 			else if (va != null)
+ 				return va.Visible;
+ 			else

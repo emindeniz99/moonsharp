@@ -1,0 +1,16 @@
+Fault: the fused t.x = v writes past __newindex
+Test: unit CompilerFusionTests.Tables_FusedAccessesMatchUnfusedOnes
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -3234,9 +3234,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				}
+ 				else if (!cache.TrySetCached(table, ref value) && !cache.TrySet(table, ref value))
+ 				{
+-					if (!noMetatable)
+-						return false;
+-
+ 					cache.Add(table, value);
+ 				}
+ 			}

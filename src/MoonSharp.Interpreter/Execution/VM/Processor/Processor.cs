@@ -206,7 +206,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (attached != null)
 					attached.Debugger.SignalExecutionEnded();
+
+				if (m_Script.MemoryLimit != 0)
+					ShrinkStacks();
 			}
+		}
+
+		/// <summary>
+		/// Gives back the stacks that a deep recursion left: they count towards <see cref="Script.MemoryLimit"/>, and
+		/// up to 12 MB of them would stay for good.
+		/// </summary>
+		private void ShrinkStacks()
+		{
+			m_ValueStack.Shrink(INITIAL_VALUE_STACK_SIZE);
+			m_ExecutionStack.Shrink(INITIAL_EXECUTION_STACK_SIZE);
+			m_ChargedStack = m_ValueStack.Items.Length;
 		}
 
 		int GetThreadId()
@@ -223,7 +237,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// that ends, does not open it for another thread.
 			if (m_Debug.EntryDepth > 0 && m_Debug.OwningThread != threadID && m_Script.Options.CheckThreadAccess)
 			{
-				string msg = string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}", m_Debug.OwningThread, threadID);
+				string msg = string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}. Use one Script for each thread, or a lock", m_Debug.OwningThread, threadID);
 				throw new InvalidOperationException(msg);
 			}
 

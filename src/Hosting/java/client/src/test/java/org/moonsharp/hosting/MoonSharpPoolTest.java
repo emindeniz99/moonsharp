@@ -83,6 +83,16 @@ class MoonSharpPoolTest {
 
     // A worker is replaced when it is lost, not for a value that is wrong or large.
     @Test
+    void validateUsesTheOptionsOfThePool() {
+        try (MoonSharpPool pool = new MoonSharpPool(1, this::start, ContextOptions.DEFAULT.withLuau(true))) {
+            assertTrue(pool.validate("l", "local n = 7 n //= 2").ok());
+        }
+        try (MoonSharpPool pool = new MoonSharpPool(1, this::start)) {
+            assertEquals("syntax", pool.validate("l", "local n = 7 n //= 2").error().kind());
+        }
+    }
+
+    @Test
     void valuesDoNotCostAWorker() {
         try (MoonSharpPool pool = new MoonSharpPool(1, this::start)) {
             pool.load("m", "return { echo = function(x) return x end, long = function() return ('x'):rep(3e7) end }");

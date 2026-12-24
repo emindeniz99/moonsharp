@@ -38,6 +38,7 @@ namespace MoonSharp.Interpreter.Interop
 		private int m_CacheHits = 0;
 		private int m_ExtensionMethodVersion = 0;
 		private int m_CacheConvertersVersion = 0;
+		private int m_CacheDelegateVersion = 0;
 
 		/// <summary>
 		/// Gets or sets a value indicating whether this instance ignores extension methods.
@@ -149,12 +150,12 @@ namespace MoonSharp.Interpreter.Interop
 		/// <param name="args">The arguments.</param>
 		/// <returns></returns>
 		/// <exception cref="ScriptRuntimeException">function call doesn't match any overload</exception>
-		private DynValue PerformOverloadedCall(Script script, object obj, ScriptExecutionContext context, CallbackArguments args)
+		internal DynValue PerformOverloadedCall(Script script, object obj, ScriptExecutionContext context, CallbackArguments args)
 		{
 			bool extMethodCacheNotExpired = IgnoreExtensionMethods || (obj == null) || Volatile.Read(ref m_ExtensionMethodVersion) == UserData.GetExtensionMethodsChangeVersion();
 
 			// common case, let's optimize for it
-			if (m_Overloads.Count == 1 && m_ExtOverloads.Count == 0 && extMethodCacheNotExpired)
+			if (m_Overloads.Count == 1 && (m_ExtOverloads.Count == 0 || obj == null) && extMethodCacheNotExpired)
 				return Execute(m_Overloads[0], script, obj, context, args);
 
 			// Arguments whose weights depend only on their type (and, for numbers, on having a fraction)
@@ -197,14 +198,17 @@ namespace MoonSharp.Interpreter.Interop
 		/// </summary>
 		private IOverloadableMemberDescriptor Resolve(object obj, ScriptExecutionContext context, CallbackArguments args, bool extMethodCacheNotExpired)
 		{
-			// Custom converters change the weights, so a choice made under other converters is stale.
+			// Custom converters and delegate factories change the weights, so a choice made under others is stale.
 			int convertersVersion = Script.GlobalOptions.CustomConverters.ScriptToClrVersion;
 
-			if (m_CacheConvertersVersion != convertersVersion)
+			int delegateVersion = ClosureDelegates.Version;
+
+			if (m_CacheConvertersVersion != convertersVersion || m_CacheDelegateVersion != delegateVersion)
 			{
 				m_Cache = new OverloadCacheItem[CACHE_SIZE];
 				m_CacheHits = 0;
 				m_CacheConvertersVersion = convertersVersion;
+				m_CacheDelegateVersion = delegateVersion;
 			}
 
 			if (extMethodCacheNotExpired)
@@ -280,7 +284,12 @@ namespace MoonSharp.Interpreter.Interop
 				return bestOverload;
 			}
 
-			throw new ScriptRuntimeException("function call doesn't match any overload");
+			// Nothing to choose from, in the first call after an extension type was registered: the conversion of the
+			// arguments says what is wrong, as in every other call.
+			if (m_Overloads.Count == 1 && m_ExtOverloads.Count == 0 && obj != null)
+				return m_Overloads[0];
+
+			throw new ScriptRuntimeException("function call doesn't match any overload of {0}", this.Name);
 		}
 
 		// The overloads in the order that breaks a tie: the first of equal scores wins. Every script that calls

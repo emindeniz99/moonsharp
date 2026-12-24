@@ -34,3 +34,8 @@ node = "24.22.1"
 # start ("You must install or update .NET"). The shared root may also hold
 # other projects' SDKs; without a global.json the newest one builds here.
 dotnet.isolated = false
+# One tool at a time. The .NET SDK and the .NET runtime run the same downloaded
+# dotnet-install.sh, and side by side one install overwrites it while the other
+# runs it: 3 of 8 first installs failed ("failed to execute command:
+# ~/.cache/mise/dotnet/dotnet-install.sh"), 0 of 3 with this setting.
+jobs = 1

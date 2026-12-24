@@ -35,6 +35,21 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 		}
 
+		public static string Concat(string[] texts, long length)
+		{
+			if (length < Long)
+				return string.Concat(texts);
+
+			try
+			{
+				return string.Concat(texts);
+			}
+			catch (OutOfMemoryException)
+			{
+				throw NotEnoughMemory();
+			}
+		}
+
 		public static string Substring(string s, int start, int length)
 		{
 			return length < Long ? s.Substring(start, length) : SubstringLong(s, start, length);

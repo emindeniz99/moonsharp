@@ -79,6 +79,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Whether <paramref name="key"/> is the string this cache was made for, the same object.
+		/// </summary>
+		internal bool IsFor(object key)
+		{
+			return ReferenceEquals(m_Key, key);
+		}
+
+		/// <summary>
 		/// The value of a lookup of the key starting at <paramref name="t"/>, through tables only: raw reads and
 		/// __index tables. It follows the cached path; where the path does not fit, the lookup goes on from the
 		/// table it reached and caches what it finds. False, with <paramref name="value"/> unchanged, when it meets

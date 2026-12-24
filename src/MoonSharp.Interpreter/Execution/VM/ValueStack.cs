@@ -115,6 +115,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Goes back to <paramref name="capacity"/> slots when the stack is empty and has grown to many times that.
+		/// </summary>
+		public void Shrink(int capacity)
+		{
+			if (Count == 0 && Items.Length > 16 * capacity)
+				Items = new LuaValue[capacity];
+		}
+
+		/// <summary>
 		/// The value <paramref name="idxofs"/> slots below the top (0 is the top).
 		/// </summary>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]

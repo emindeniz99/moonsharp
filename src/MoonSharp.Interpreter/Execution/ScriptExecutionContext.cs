@@ -37,13 +37,22 @@ namespace MoonSharp.Interpreter
 		// the processor (Processor.CallResult), and give it ResultInContext instead of a new DynValue.
 		internal bool LentByProcessor;
 
+		// The same for a function that the processor runs for pcall or xpcall (ProtectedCallOfClrFunction). It is
+		// apart, because the function that pcall calls was not called by Lua code: its messages have no position.
+		internal bool LentForProtectedCall;
+
+		bool IsLent
+		{
+			get { return LentByProcessor || LentForProtectedCall; }
+		}
+
 		/// <summary>
 		/// Whether the processor called one of MoonSharp's own functions with this context. False for the
 		/// context of a host callback, also when that callback passes it on to a library function.
 		/// </summary>
 		internal bool RunsLibraryFunction
 		{
-			get { return LentByProcessor && m_Callback.ReusesContext; }
+			get { return IsLent && m_Callback.ReusesContext; }
 		}
 
 		/// <summary>
@@ -71,7 +80,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public DynValue Return(double number)
 		{
-			if (!LentByProcessor)
+			if (!IsLent)
 				return DynValue.NewNumber(number);
 
 			m_Processor.CallResult = LuaValue.FromNumber(number);
@@ -86,7 +95,7 @@ namespace MoonSharp.Interpreter
 			if (str == null)
 				return DynValue.Nil;
 
-			if (!LentByProcessor)
+			if (!IsLent)
 				return DynValue.NewString(str);
 
 			m_Processor.CallResult = LuaValue.FromString(str);
@@ -98,11 +107,32 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal DynValue Return(LuaValue value)
 		{
-			if (!LentByProcessor)
+			if (!IsLent)
 				return value.ToDynValue();
 
 			m_Processor.CallResult = value;
 			return ResultInContext;
+		}
+
+		/// <summary>
+		/// Counts a string that a library function made as one of several results (<see cref="Script.MemoryLimit"/>),
+		/// before the function reserves their slots: a measurement would count it on the value stack again.
+		/// </summary>
+		internal void ChargeResult(ref LuaValue value)
+		{
+			Script script = m_Processor.GetScript();
+
+			if (script.MemoryLimit != 0 && value.Type == DataType.String)
+				script.Charge(MemoryMeter.StringBytes(((string)value.Object).Length));
+		}
+
+		/// <summary>
+		/// Room for several results of the running library function (<see cref="Processor.ReserveResults"/>), when
+		/// <see cref="RunsLibraryFunction"/>.
+		/// </summary>
+		internal LuaValue[] ReserveResults(int count, out int first)
+		{
+			return m_Processor.ReserveResults(count, out first);
 		}
 
 		/// <summary>
@@ -141,10 +171,10 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal ScriptExecutionContext ToKeep()
 		{
-			if (!LentByProcessor)
+			if (!IsLent)
 				return this;
 
-			CallbackFunction callback = m_Callback.ServesEveryObject ? new CallbackFunction(m_Callback.ClrCallback, m_Callback.Name) : m_Callback;
+			CallbackFunction callback = m_Callback != null && m_Callback.ServesEveryObject ? new CallbackFunction(m_Callback.ClrCallback, m_Callback.Name) : m_Callback;
 			return new ScriptExecutionContext(m_Processor, callback, CallingLocation, IsDynamicExecution, StackFrameIndex);
 		}
 
@@ -167,7 +197,7 @@ namespace MoonSharp.Interpreter
 			if (ReferenceEquals(ret, ErrorInContext))
 				throw m_Processor.TakeRaisedError();
 
-			return ReferenceEquals(ret, ResultInContext) ? TakeResult().ToDynValue() : ret;
+			return ReferenceEquals(ret, ResultInContext) ? m_Processor.TakeResultOffStack().ToDynValue() : ret;
 		}
 
 		/// <summary>

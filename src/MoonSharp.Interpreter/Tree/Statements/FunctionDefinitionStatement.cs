@@ -45,12 +45,12 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				m_FuncSymbol = lcontext.Scope.Find(firstName);
 				m_FriendlyName = firstName;
 
-				if (lcontext.Lexer.Current.Type != TokenType.Brk_Open_Round)
+				if (!IsEndOfName(lcontext.Lexer.Current))
 				{
 					m_TableAccessors = new List<string>();
 					var friendlyName = new System.Text.StringBuilder(firstName);
 
-					while (lcontext.Lexer.Current.Type != TokenType.Brk_Open_Round)
+					while (!IsEndOfName(lcontext.Lexer.Current))
 					{
 						Token separator = lcontext.Lexer.Current;
 
@@ -109,6 +109,12 @@ namespace MoonSharp.Interpreter.Tree.Statements
 					m_FuncDef.Compile(bc, () => SetMethod(bc), m_FriendlyName);
 				}
 			}
+		}
+
+		// A '<' starts Luau's generic parameters, or is the error of the '(' that is missing.
+		private static bool IsEndOfName(Token t)
+		{
+			return t.Type == TokenType.Brk_Open_Round || t.Type == TokenType.Op_LessThan;
 		}
 
 		private int SetMethod(Execution.VM.ByteCode bc)

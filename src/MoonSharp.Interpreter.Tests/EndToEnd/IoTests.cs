@@ -1,8 +1,12 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
+using MoonSharp.Interpreter.CoreLib;
 using MoonSharp.Interpreter.Platforms;
 using NUnit.Framework;
 
@@ -394,6 +398,509 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(r.Tuple[3].Boolean);
 			Assert.IsFalse(r.Tuple[4].Boolean);
 			Assert.AreEqual("bad argument #2 to 'open' (invalid mode)", r.Tuple[5].String);
+		}
+
+		// "*L" added a line end to a last line without one, and every line ended at a "\r" too, which was lost: a
+		// copy of a binary file by lines was not the file. Text mode still reads the line ends of Windows as "\n".
+		[Test]
+		public void Read_ALineEndsAtLineFeedAndKeepsWhatIsInIt()
+		{
+			DynValue r = InTempDirectory(@"
+				local f = io.open(dir .. 'f', 'wb') f:write('a\rb\r\nc\n\nend') f:close()
+				local function read(mode, format)
+					local t = {}
+					local f = io.open(dir .. 'f', mode)
+					for l in f:lines(format) do t[#t + 1] = l end
+					f:close()
+					return (table.concat(t, '|'):gsub('\r', 'R'):gsub('\n', 'N'))
+				end
+				return read('rb', '*l') .. '; ' .. read('rb', '*L') .. '; ' .. read('r', '*l') .. '; ' .. read('r', '*L')");
+
+			Assert.AreEqual("aRbR|c||end; aRbRN|cN|N|end; aRb|c||end; aRbN|cN|N|end", r.String);
+		}
+
+		// FF FE at the start of a file means UTF-16 in a text file only.
+		[Test]
+		public void Read_ABinaryFileThatBeginsLikeAByteOrderMark()
+		{
+			DynValue r = InTempDirectory(@"
+				local out = {}
+				for _, s in ipairs { '\255\254ab', '\254\255ab', '\239\187\191ab' } do
+					local f = io.open(dir .. 'f', 'wb') f:write(s) f:close()
+					f = io.open(dir .. 'f', 'rb') out[#out + 1] = tostring(f:read('*a') == s) f:close()
+				end
+				-- Text mode leaves the mark out, also when the file is read again.
+				local f = io.open(dir .. 'f') out[#out + 1] = f:read('*a') f:seek('set') out[#out + 1] = f:read('*a') f:close()
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual("true true true ab ab", r.String);
+		}
+
+		// The first write after a seek went to the new position, over the text that was there, and so did those of a
+		// second handle on the same file.
+		[Test]
+		public void Write_InAppendModeGoesToTheEndOfTheFile()
+		{
+			DynValue r = InTempDirectory(@"
+				local function put(s) local f = io.open(dir .. 'f', 'w') f:write(s) f:close() end
+				local function get() local f = io.open(dir .. 'f') local s = f:read('*a') f:close() return s end
+				local out = {}
+				for _, mode in ipairs { 'a', 'a+', 'ab' } do
+					put('0123')
+					local f = io.open(dir .. 'f', mode)
+					local at = f:seek('set', 1)
+					f:write('x') f:seek('end', 5) f:write('y') f:close()
+					out[#out + 1] = at .. get()
+				end
+				put('')
+				local f, g = io.open(dir .. 'f', 'a'), io.open(dir .. 'f', 'a')
+				f:write('one ') f:flush() g:write('two ') g:flush() f:write('three') f:close() g:close()
+				out[#out + 1] = get()
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual("10123xy 10123xy 10123xy one two three", r.String);
+		}
+
+		// A write after a read went to the end of what the reader had read ahead, mostly the end of the file, and a
+		// read after a write gave the text that was there before.
+		[Test]
+		public void ReadAndWrite_ContinueWhereTheOtherEnded()
+		{
+			DynValue r = InTempDirectory(@"
+				local f = io.open(dir .. 'f', 'w') f:write('0123456789') f:close()
+				local out = {}
+				f = io.open(dir .. 'f', 'r+')
+				out[1] = f:read(2) f:write('AB') out[2] = f:read(1) out[3] = f:seek() f:write('C') out[4] = f:read('*a') f:close()
+				f = io.open(dir .. 'f') out[5] = f:read('*a') f:close()
+				f = io.open(dir .. 'f', 'a+') f:seek('set') out[6] = f:read(1) f:write('!') f:seek('set', 9) out[7] = f:read('*a') f:close()
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual("01 4 5 6789 01AB4C6789 0 9!", r.String);
+		}
+
+		// As in Lua: io.tmpfile opens with "w+", and lines raises when the file cannot be read.
+		[Test]
+		public void TmpfileCanBeRead_LinesOfAFileThatCannotIsAnError()
+		{
+			DynValue r = InTempDirectory(@"
+				local t = io.tmpfile() t:write('text') t:seek('set') local s = t:read('*a') t:close()
+				local f = io.open(dir .. 'f', 'w')
+				local ok, e = pcall(function() for l in f:lines() do end end)
+				f:close()
+				return s, ok, e");
+
+			Assert.AreEqual("text", r.Tuple[0].String);
+			Assert.IsFalse(r.Tuple[1].Boolean);
+			StringAssert.EndsWith("Bad file descriptor", r.Tuple[2].String);
+		}
+
+		// Writing a new file and renaming it over the old one is how a script saves safely. The rename failed.
+		[Test]
+		public void OsRename_ReplacesAFile_AndFailuresHaveLuasResults()
+		{
+			DynValue r = InTempDirectory(@"
+				local function put(name, s) local f = io.open(dir .. name, 'w') f:write(s) f:close() end
+				put('save', 'old') put('save.new', 'new')
+				local ok = os.rename(dir .. 'save.new', dir .. 'save')
+				local f = io.open(dir .. 'save') local s = f:read('*a') f:close()
+				local function failed(ok, message, number) return tostring(ok) .. ' ' .. message:gsub('^.*:', '') .. ' ' .. number end
+				return tostring(ok) .. ' ' .. s .. ' ' .. tostring(io.open(dir .. 'save.new')) .. ' ' .. tostring(os.rename(dir .. 'save', dir .. 'save'))
+					.. '; ' .. failed(os.rename(dir .. 'none', dir .. 'x')) .. '; ' .. failed(os.remove(dir .. 'none')) .. '; ' .. tostring(os.remove(dir .. 'save'))");
+
+			Assert.AreEqual("true new nil true; nil No such file or directory 2; nil  No such file or directory 2; true", r.String);
+		}
+
+		// A disk that takes ten bytes.
+		private class FullDisk : MemoryStream
+		{
+			public bool Closed;
+
+			public override void Write(byte[] buffer, int offset, int count)
+			{
+				if (Length + count > 10)
+					throw new IOException("disk full");
+
+				base.Write(buffer, offset, count);
+			}
+
+			public override int Read(byte[] buffer, int offset, int count)
+			{
+				throw new IOException("bad sector");
+			}
+
+			protected override void Dispose(bool disposing)
+			{
+				Closed = true;
+				base.Dispose(disposing);
+			}
+		}
+
+		private class FullDiskPlatform : StandardPlatformAccessor
+		{
+			public readonly List<FullDisk> Files = new List<FullDisk>();
+
+			public override Stream IO_OpenFile(Script script, string filename, Encoding encoding, string mode)
+			{
+				Files.Add(new FullDisk());
+				return Files[Files.Count - 1];
+			}
+
+			public override string IO_OS_GetTempFilename()
+			{
+				throw new IOException("no more names");
+			}
+		}
+
+		// The text of a write waits in a buffer, so flush, seek and close are what fails on a full disk. Their
+		// exceptions, and those of a read, went through pcall and ended the host.
+		[Test]
+		public void AFullDisk_IsNilAndAMessage()
+		{
+			var platform = new FullDiskPlatform();
+
+			WithPlatform(platform, () =>
+			{
+				DynValue r = new Script(CoreModules.Preset_Complete).DoString(@"
+					local out = {}
+					local function show(ok, message, number) out[#out + 1] = tostring(ok) .. ' ' .. tostring(message) .. ' ' .. tostring(number) end
+					local function full() local f = io.open('x', 'w') f:write('more than ten') return f end
+					show(full():flush())
+					show(full():seek('set'))
+					show(full():setvbuf('no'))
+					local f = full() show(f:close()) out[#out + 1] = io.type(f)
+					io.output(full()) show(io.flush())
+					show(io.open('x', 'w'):write(('x'):rep(100000)))
+					show(io.open('x'):read(1)) show(io.open('x'):read('*a')) show(io.open('x'):read())
+					show(pcall(function() for l in io.lines('x') do end end))
+					show(io.tmpfile())
+					return table.concat(out, '|')");
+
+				Assert.AreEqual("nil disk full 5|nil disk full 5|nil disk full 5|nil disk full 5|closed file|nil disk full 5|nil disk full 5|"
+					+ "nil bad sector 5|nil bad sector 5|nil bad sector 5|false chunk_1:(12,27-52): bad sector nil|nil no more names 5", r.String);
+			});
+
+			Assert.IsTrue(platform.Files[3].Closed, "a file whose last text does not fit is closed all the same");
+		}
+
+		private static Script WithOpenFile(string file)
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			script.Globals["name"] = file;
+			script.DoString("f = io.open(name, 'w') f:write('text')");
+			return script;
+		}
+
+		// Lua closes the files of a state that ends. Here a file that a script did not close stayed empty: its text
+		// waited in a StreamWriter, which nothing flushed.
+		[Test]
+		public void FilesThatAScriptLeavesOpen_AreClosedWithTheirText()
+		{
+			WithPlatform(new StandardPlatformAccessor(), () =>
+			{
+				string dir = Path.Combine(Path.GetTempPath(), "moonsharp-io-" + Guid.NewGuid().ToString("N"));
+				Directory.CreateDirectory(dir);
+
+				try
+				{
+					Script first = WithOpenFile(Path.Combine(dir, "first")), second = WithOpenFile(Path.Combine(dir, "second"));
+					IoModule.CloseFiles(first);
+
+					Assert.AreEqual("text", File.ReadAllText(Path.Combine(dir, "first")));
+					Assert.AreEqual("closed file false attempt to use a closed file",
+						first.DoString("local ok, e = pcall(f.write, f, 'more') return io.type(f) .. ' ' .. tostring(ok) .. ' ' .. e").String);
+					Assert.AreEqual("file", second.DoString("return io.type(f)").String, "the file of another script");
+					IoModule.CloseFiles(second);
+
+					// Mono's collector may take a number on the stack for a reference, so not every script is found.
+					var thread = new Thread(() =>
+					{
+						for (int i = 0; i < 50; i++)
+							WithOpenFile(Path.Combine(dir, "forgotten" + i));
+					});
+					thread.Start();
+					thread.Join();
+					GC.Collect();
+					GC.WaitForPendingFinalizers();
+
+					int closed = Directory.GetFiles(dir, "forgotten*").Count(f => new FileInfo(f).Length == 4);
+					Assert.IsTrue(closed > 25, closed + " of 50 forgotten files have their text");
+				}
+				finally
+				{
+					GC.Collect();
+					GC.WaitForPendingFinalizers();
+					Directory.Delete(dir, true);
+				}
+			});
+		}
+
+		private class ShellPlatform : StandardPlatformAccessor
+		{
+			public readonly List<int> Exits = new List<int>();
+
+			public override int OS_Execute(string cmdline)
+			{
+				return cmdline.Length;
+			}
+
+			public override void OS_ExitFast(int exitCode)
+			{
+				Exits.Add(exitCode);
+				throw new ScriptRuntimeException("exit");
+			}
+		}
+
+		// os.execute gave nil for a command that worked, and os.exit did not take a boolean.
+		[Test]
+		public void OsExecuteAndExit_FollowLua52()
+		{
+			var platform = new ShellPlatform();
+
+			WithPlatform(platform, () =>
+			{
+				DynValue r = new Script(CoreModules.Preset_Complete).DoString(@"
+					local function show(...) local t = { ... } for i = 1, 3 do t[i] = tostring(t[i]) end return table.concat(t, ' ') end
+					for _, code in ipairs { true, false, 3 } do pcall(os.exit, code) end
+					pcall(os.exit)
+					return show(os.execute('')) .. '; ' .. show(os.execute('12'))");
+
+				Assert.AreEqual("true exit 0; nil exit 2", r.String);
+			});
+
+			Assert.AreEqual("0 1 3 0", string.Join(" ", platform.Exits.Select(e => e.ToString()).ToArray()));
+		}
+
+		// io.open("/dev/stderr", "a") too: appending wants the end of the file, and a pipe has none.
+		[Test]
+		public void AppendMode_OpensAPipe()
+		{
+			if (!File.Exists("/usr/bin/mkfifo"))
+				Assert.Ignore("no mkfifo here");
+
+			string path = Path.GetTempFileName();
+			File.Delete(path);
+
+			using (Process p = Process.Start("/usr/bin/mkfifo", path))
+				p.WaitForExit();
+
+			try
+			{
+				WithPlatform(new StandardPlatformAccessor(), () =>
+				{
+					Script script = new Script(CoreModules.Preset_Complete);
+					script.Globals["path"] = path;
+					Assert.AreEqual("one two", script.DoString(@"
+						local f = assert(io.open(path, 'a+'))
+						f:write('one ') f:write('two\n') f:flush()
+						local s = f:read()
+						f:close()
+						return s").String);
+				});
+			}
+			finally
+			{
+				File.Delete(path);
+			}
+		}
+
+		// put(...) keeps its arguments, fail(f) the message of an error. 'path' is a file that holds "abcdef".
+		private static void CheckLua(string expected, string code)
+		{
+			string path = Path.GetTempFileName();
+
+			try
+			{
+				File.WriteAllText(path, "abcdef");
+
+				WithPlatform(new StandardPlatformAccessor(), () =>
+				{
+					Script script = new Script(CoreModules.Preset_Complete);
+					script.Options.UseLuaErrorLocations = true;
+					script.Globals["path"] = path;
+
+					Assert.AreEqual(expected, script.DoString(@"
+						local out = {}
+						local function put(...)
+							local t = table.pack(...)
+							for i = 1, t.n do t[i] = tostring(t[i]) end
+							out[#out + 1] = table.concat(t, ' ')
+						end
+						local function fail(f) local _, e = pcall(f) put((e:gsub('^%S-:%d+: ', ''))) end
+						" + code + "\nreturn table.concat(out, '|')").String.Replace(path, "PATH"));
+				});
+			}
+			finally
+			{
+				File.Delete(path);
+				File.Delete(path + "2");
+			}
+		}
+
+		// The offset went through the conversions of CLR calls: "2" failed and 1.5 was 2.
+		[Test]
+		public void Seek_ReadsItsArgumentsAsLua()
+		{
+			CheckLua("2 3 6 1|cd|bad argument #2 to 'seek' (not an integer in proper range)|bad argument #2 to 'seek' (not an integer in proper range)|" +
+				"bad argument #2 to 'seek' (number expected, got string)|bad argument #2 to 'seek' (number expected, got boolean)|" +
+				"bad argument #1 to 'seek' (string expected, got table)|bad argument #1 to 'seek' (invalid option 'x')|nil Invalid argument 22", @"
+				local f = io.open(path, 'rb')
+				put(f:seek('set', '2'), f:seek('cur', ' 0x1 '), f:seek('end', nil), f:seek('set', '1e0'))
+				f:seek('set', '2') put(f:read(2))
+				for i, offset in ipairs { 1.5, 1e300, 'x', true } do fail(function() f:seek('set', offset) end) end
+				fail(function() f:seek({}) end)
+				fail(function() f:seek('x', {}) end)
+				put(f:seek('set', -1))
+				f:close()");
+		}
+
+		[Test]
+		public void SetVBuf_ReadsItsArgumentsAsLua()
+		{
+			CheckLua("true true true|bad argument #1 to 'setvbuf' (invalid option 'bad')|bad argument #1 to 'setvbuf' (string expected, got no value)|" +
+				"bad argument #1 to 'setvbuf' (string expected, got table)|bad argument #2 to 'setvbuf' (number expected, got string)", @"
+				local f = io.open(path, 'w')
+				put(f:setvbuf('no'), f:setvbuf('full', 1024), f:setvbuf('line', '16'))
+				fail(function() f:setvbuf('bad') end)
+				fail(function() f:setvbuf() end)
+				fail(function() f:setvbuf({}) end)
+				fail(function() f:setvbuf('full', 'x') end)
+				f:close()");
+		}
+
+		// At the end of the file a wrong format gave nil, as if the file had ended there.
+		[Test]
+		public void Read_RefusesAWrongFormatAtTheEndToo()
+		{
+			const string option = "bad argument #1 to 'read' (invalid option)";
+
+			CheckLua("abcdef|nil nil |" + option + "|" + option + "|" + option + "|" + option + "|bad argument #1 to 'read' (invalid format)|bad argument #2 to 'read' (invalid option)", @"
+				local f = io.open(path)
+				put(f:read('*line'))
+				put(f:read('*l'), f:read('*number'), f:read('*all'))
+				for i, format in ipairs { 'l', 'a', '', {}, '*x' } do fail(function() f:read(format) end) end
+				f:seek('set') fail(function() f:read(1, 'n') end)
+				f:close()");
+		}
+
+		[Test]
+		public void Close_OfNilLeavesTheDefaultOutputOpen()
+		{
+			CheckLua("bad argument #1 to 'close' (userdata expected, got nil) file|true closed file", @"
+				io.output(path)
+				local ok, message = pcall(io.close, nil)
+				put(message, io.type(io.output()))
+				put(io.close(), io.type(io.output()))");
+		}
+
+		// A closed file was taken as the default file, and f:lines() of one failed only in the loop.
+		[Test]
+		public void ClosedFiles_AreRefusedAtOnce()
+		{
+			const string closed = "attempt to use a closed file";
+			string all = string.Join("|", Enumerable.Repeat(closed, 10).ToArray());
+
+			CheckLua(all + "|standard output file is closed|standard output file is closed|standard input file is closed|" + closed, @"
+				local f = io.open(path, 'r+') f:close()
+				for i, call in ipairs { function() io.output(f) end, function() io.input(f) end, function() f:lines() end, function() f:read('bad') end, function() f:write() end,
+					function() f:write({}) end, function() f:seek('bad') end, function() f:setvbuf() end, function() f:flush() end, function() f:close() end } do fail(call) end
+				io.output(path) io.close()
+				fail(function() io.write('x') end) fail(io.flush)
+				io.input(path) io.input():close()
+				fail(function() io.read() end) fail(function() io.lines() end)");
+		}
+
+		[Test]
+		public void Write_OfNothingSucceedsOnAFileOpenForReading()
+		{
+			CheckLua("true|nil Bad file descriptor 9", @"
+				local f = io.open(path)
+				put(f:write() == f)
+				put(f:write('x'))
+				f:close()");
+		}
+
+		// File.Replace refuses two names of one file; C's rename does nothing then.
+		[Test]
+		public void Rename_ToAnotherNameOfTheSameFileDoesNothing()
+		{
+			CheckLua("true|true|abcdef", @"
+				local folder, name = path:match('^(.*[/\\])(.-)$')
+				put(os.rename(path, folder .. './' .. name))
+				put(os.rename(path, path))
+				local f = io.open(path) put(f:read('*a')) f:close()");
+		}
+
+		[Test]
+		public void Rename_NamesNoFileInItsMessage()
+		{
+			CheckLua("nil No such file or directory 2|nil PATH2: No such file or directory 2", @"
+				put(os.rename(path .. '2', path))
+				put(os.remove(path .. '2'))");
+		}
+
+		[Test]
+		public void Open_TakesOneBInItsMode()
+		{
+			CheckLua("file|file|bad argument #2 to 'open' (invalid mode)|bad argument #2 to 'open' (invalid mode)", @"
+				for i, mode in ipairs { 'rb', 'r+b' } do local f = io.open(path, mode) put(io.type(f)) f:close() end
+				fail(function() io.open(path, 'rbb') end)
+				fail(function() io.open(path, 'rb+') end)");
+		}
+
+		[Test]
+		public void AFullDisk_HasTheMessageAndNumberOfC()
+		{
+			if (!File.Exists("/dev/full"))
+				Assert.Ignore("no /dev/full here");
+
+			CheckLua("nil No space left on device 28|nil No space left on device 28|nil No space left on device 28|nil No space left on device 28|" +
+				"No space left on device|nil No space left on device 28", @"
+				local function on(mode) local f = io.open('/dev/full', mode) f:write('x') return f end
+				put(on('w'):flush())
+				put(on('w'):setvbuf('no'))
+				put(on('r+'):read(1))
+				put(io.open('/dev/full', 'w'):write(('x'):rep(100000)))
+				fail(function() for c in on('r+'):lines(1) do end end)
+				put(on('w'):close())");
+		}
+
+		private class NoSeekPlatform : StandardPlatformAccessor
+		{
+			private class NoSeekStream : MemoryStream
+			{
+				public override long Seek(long offset, SeekOrigin loc)
+				{
+					throw new NotSupportedException("no seek after all");
+				}
+			}
+
+			public override Stream IO_OpenFile(Script script, string filename, Encoding encoding, string mode)
+			{
+				return new NoSeekStream();
+			}
+		}
+
+		// A host's stream can fail with any exception; only an IOException was caught here.
+		[Test]
+		public void Seek_OfAStreamThatFailsIsNilAndAMessage()
+		{
+			WithPlatform(new NoSeekPlatform(), () =>
+				Assert.AreEqual("nil no seek after all 5", new Script(CoreModules.Preset_Complete).DoString(@"
+					local ok, message, number = io.open('x', 'r'):seek('set', 1)
+					return tostring(ok) .. ' ' .. tostring(message) .. ' ' .. tostring(number)").String));
+		}
+
+		// On Mono the read after the flush left out a part of the file.
+		[Test]
+		public void Flush_BetweenTwoReadsLosesNothing()
+		{
+			CheckLua("true true true", @"
+				local t = {}
+				for i = 1, 5000 do t[i] = string.char(65 + i % 26) end
+				local rest = table.concat(t)
+				local f = io.open(path, 'wb') f:write('ab\n', rest) f:close()
+				local function read(between) local f = io.open(path, 'r+b') f:read('*l') between(f) local s = f:read('*a') f:close() return s == rest end
+				put(read(function(f) f:flush() end), read(function(f) f:setvbuf('no') end), read(function(f) f:seek('cur') f:flush() end))");
 		}
 	}
 }

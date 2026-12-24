@@ -24,6 +24,7 @@ namespace MoonSharp.Interpreter.Interop
 			indexerParams)
 		{
 			m_IsSetter = isSetter;
+			ExecuteKeepsNoContext = true;
 		}
 
 		/// <summary>
@@ -37,6 +38,7 @@ namespace MoonSharp.Interpreter.Interop
 			isSetter ? (Func<object, ScriptExecutionContext, CallbackArguments, object>)ArrayIndexerSet : (Func<object, ScriptExecutionContext, CallbackArguments, object>)ArrayIndexerGet)
 		{
 			m_IsSetter = isSetter;
+			ExecuteKeepsNoContext = true;
 		}
 
 		/// <summary>
@@ -67,6 +69,12 @@ namespace MoonSharp.Interpreter.Interop
 			}
 		}
 
+		// The usual array, without an array for its index.
+		private static bool HasOneIndex(Array array, int count)
+		{
+			return count == 1 && array.Rank == 1;
+		}
+
 		private static int[] BuildArrayIndices(Array array, CallbackArguments args, int count)
 		{
 			if (count != array.Rank)
@@ -75,27 +83,35 @@ namespace MoonSharp.Interpreter.Interop
 			int[] indices = new int[count];
 
 			for (int i = 0; i < count; i++)
-			{
-				indices[i] = args.AsInt(i, "userdata_array_indexer");
-
-				if (indices[i] < array.GetLowerBound(i) || indices[i] > array.GetUpperBound(i))
-					throw new ScriptRuntimeException("array index out of range ({0})", indices[i]);
-			}
+				indices[i] = ArrayIndex(array, args, i);
 
 			return indices;
+		}
+
+		private static int ArrayIndex(Array array, CallbackArguments args, int i)
+		{
+			// Without a DynValue for the usual index.
+			int index = args.TypeAt(i) == DataType.Number ? NumericConversions.TruncateToInt32(args.NumberAt(i)) : args.AsInt(i, "userdata_array_indexer");
+
+			if (index < array.GetLowerBound(i) || index > array.GetUpperBound(i))
+				throw new ScriptRuntimeException("array index out of range ({0})", index);
+
+			return index;
 		}
 
 		private static object ArrayIndexerSet(object arrayObj, ScriptExecutionContext ctx, CallbackArguments args)
 		{
 			Array array = (Array)arrayObj;
-			int[] indices = BuildArrayIndices(array, args, args.Count - 1);
-			DynValue value = args[args.Count - 1];
+			int last = args.Count - 1;
+			bool oneIndex = HasOneIndex(array, last);
+			int index = oneIndex ? ArrayIndex(array, args, 0) : 0;
+			int[] indices = oneIndex ? null : BuildArrayIndices(array, args, last);
+			object value = ScriptToClrConversions.ArgumentToObject(args, last, array.GetType().GetElementType(), null, false);
 
-			Type elemType = array.GetType().GetElementType();
-
-			object objValue = ScriptToClrConversions.DynValueToObjectOfType(value, elemType, null, false);
-
-			array.SetValue(objValue, indices);
+			if (oneIndex)
+				array.SetValue(value, index);
+			else
+				array.SetValue(value, indices);
 
 			return DynValue.Void;
 		}
@@ -104,9 +120,10 @@ namespace MoonSharp.Interpreter.Interop
 		private static object ArrayIndexerGet(object arrayObj, ScriptExecutionContext ctx, CallbackArguments args)
 		{
 			Array array = (Array)arrayObj;
-			int[] indices = BuildArrayIndices(array, args, args.Count);
 
-			return array.GetValue(indices);
+			return HasOneIndex(array, args.Count)
+				? array.GetValue(ArrayIndex(array, args, 0))
+				: array.GetValue(BuildArrayIndices(array, args, args.Count));
 		}
 
 	}

@@ -101,9 +101,10 @@ namespace MoonSharp.Hosting.Cli
 			JsonNode suite = JsonNode.Parse(File.ReadAllText(suitePath), null, Deep);
 			string baseDir = Path.GetDirectoryName(Path.GetFullPath(suitePath));
 			JsonNode context = suite["context"];
-			var host = ScriptHost.Create((bool?)context?["int64"] ?? false);
+			var host = ScriptHost.Create((bool?)context?["int64"] ?? false, (bool?)context?["luau"] ?? false);
 			host.InstructionLimit = (long?)context?["instructionLimit"] ?? 0;
 			host.TimeLimitMs = (int?)context?["timeLimitMs"] ?? 0;
+			host.MemoryLimit = (long?)context?["memoryLimit"] ?? 0;
 			var cases = new JsonArray();
 
 			foreach (var module in suite["modules"]?.AsObject() ?? new JsonObject())
@@ -130,7 +131,13 @@ namespace MoonSharp.Hosting.Cli
 
 				try
 				{
-					detail = Check(c, JsonNode.Parse(Execute(host, c, bytecode), null, Deep));
+					string envelope = Execute(host, c, bytecode);
+
+					// The result and what the script printed take half of the characters each.
+					if (host.MemoryLimit > 0 && envelope.Length > host.MemoryLimit + 1000)
+						detail = "the reply has " + envelope.Length + " characters, more than the memory limit allows";
+					else
+						detail = Check(c, JsonNode.Parse(envelope, null, Deep));
 				}
 				catch (Exception ex) when (ex is JsonException || ex is InvalidOperationException || ex is ArgumentException)
 				{
@@ -154,6 +161,8 @@ namespace MoonSharp.Hosting.Cli
 			{
 				case "invoke":
 					return host.Invoke((string)c["module"], (string)c["function"], ArgsJson(c));
+				case "load":
+					return host.Load(chunk, (string)c["source"]);
 				case "validate":
 				{
 					string code = Code(host, chunk, (string)c["source"], bytecode, out compileError);
@@ -182,7 +191,7 @@ namespace MoonSharp.Hosting.Cli
 
 			try
 			{
-				return Program.DumpText(Program.Compile(chunk, source));
+				return Program.DumpText(Program.Compile(chunk, source, host.Script.Options.LuauFeatures));
 			}
 			catch (SyntaxErrorException)
 			{
@@ -202,6 +211,10 @@ namespace MoonSharp.Hosting.Cli
 		public static string Check(JsonNode c, JsonNode envelope)
 		{
 			JsonNode expectError = c["expectError"];
+			string output = (string)c["expectOutput"];
+
+			if (output != null && output != (string)envelope["output"])
+				return string.Format("output: expected \"{0}\", got \"{1}\"", output, envelope["output"]);
 
 			if (expectError == null)
 			{
@@ -226,6 +239,11 @@ namespace MoonSharp.Hosting.Cli
 
 			if (expectError["line"] != null && (int)expectError["line"] != ((int?)error["line"] ?? -1))
 				return string.Format("error line: expected {0}, got {1}", expectError["line"], error["line"]?.ToJsonString() ?? "null");
+
+			string chunk = (string)expectError["chunk"];
+
+			if (chunk != null && chunk != (string)error["chunk"])
+				return string.Format("error chunk: expected {0}, got {1}", chunk, error["chunk"]?.ToJsonString() ?? "null");
 
 			return null;
 		}
@@ -289,6 +307,11 @@ namespace MoonSharp.Hosting.Cli
 
 		static bool NumbersEqual(string a, string b)
 		{
+			// 0.3333333333333333 and 0.33333333333333331 are the same double: runtimes print it with 16 or 17
+			// digits. Without a fraction every digit counts: the int64 suite has integers that no double holds.
+			if (a.Contains('.') && b.Contains('.'))
+				return double.Parse(a, CultureInfo.InvariantCulture) == double.Parse(b, CultureInfo.InvariantCulture);
+
 			decimal da, db;
 
 			if (decimal.TryParse(a, NumberStyles.Float, CultureInfo.InvariantCulture, out da) &&

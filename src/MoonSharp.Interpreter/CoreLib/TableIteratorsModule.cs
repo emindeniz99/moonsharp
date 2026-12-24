@@ -13,8 +13,17 @@ namespace MoonSharp.Interpreter.CoreLib
 	public class TableIteratorsModule
 	{
 		// The iterators of pairs and ipairs. A generic for runs them without a call (Processor.IteratorStep).
-		static readonly DynValue s_Next = Iterator(next, Processor.BuiltinNext);
+		internal static readonly DynValue Next = Iterator(next, Processor.BuiltinNext);
 		static readonly DynValue s_NextIndex = Iterator(__next_i, Processor.BuiltinNextIndex);
+
+		/// <summary>
+		/// The iterator of Luau's loop over a table, which works on the state of the loop only. It is called for
+		/// what <see cref="Table.NextInOrder"/> refuses.
+		/// </summary>
+		internal static readonly DynValue InOrder = Iterator((executionContext, args) =>
+		{
+			throw new ScriptRuntimeException("invalid key to 'next'");
+		}, Processor.BuiltinInOrder);
 
 		static DynValue Iterator(Func<ScriptExecutionContext, CallbackArguments, DynValue> function, int builtinId)
 		{
@@ -51,7 +60,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue table = args[0];
 
 			return CallMetamethod(executionContext, table, "__pairs")
-				?? DynValue.NewTuple(s_Next, table.CheckType("pairs", DataType.Table, 0), DynValue.Nil);
+				?? DynValue.NewTuple(Next, table.CheckType("pairs", DataType.Table, 0), DynValue.Nil);
 		}
 
 		static readonly CallbackFunction s_FirstThree = new CallbackFunction(
@@ -94,7 +103,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				throw new ScriptRuntimeException("invalid key to 'next'").WithoutLuaPosition();
 
 			executionContext.LibraryWork(steps);
-			return key.Type == DataType.Nil ? DynValue.Nil : DynValue.NewTuple(key.ToDynValue(), value.ToDynValue());
+			return key.Type == DataType.Nil ? DynValue.Nil : executionContext.Results(key, value);
 		}
 
 		// __next_i (table [, index])

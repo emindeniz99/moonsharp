@@ -74,6 +74,42 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void MemoryLimit_StringsOfAFunctionWithSeveralResults()
+		{
+			// The results are on the value stack, whose slots alone are a few bytes.
+			foreach (string call in new[] {
+				"local a, b = s:gsub('x', 'y', 1) t[i] = a",
+				"local a, b = s:match('(x+)(x)') t[i] = a",
+				"local a, b, c = s:find('(x+)x') t[i] = c",
+				"local a, b = s:gmatch('(x+)(x)')() t[i] = a",
+				"local function f() return s:gsub('x', 'y', 1) end local a, b = f() t[i] = a",
+				"t[i] = { s:gsub('x', 'y', 1) }",
+				"t[i] = s:gsub('x', 'y', 1)",
+				"local ok, a = pcall(string.gsub, s, 'x', 'y', 1) assert(ok, a) t[i] = a",
+			})
+				AssertStopped("local s = ('x'):rep(1e5) local t = {} held = t for i = 1, 200 do " + call + " end");
+		}
+
+		[Test]
+		public void MemoryLimit_AResultOnTheValueStackCountsOnce()
+		{
+			// The text and the result take 2.8 of 4 MB; the result counted twice would not fit.
+			Script s = Limited();
+			s.DoString("local s = ('x'):rep(7e5) for i = 1, 20 do local a, b = s:gsub('x', 'y', 1) end");
+			s.DoString("local s = ('x'):rep(7e5) for i = 1, 20 do local a, b = s:match('(x+)(x)') end");
+		}
+
+		[Test]
+		public void MemoryLimit_MovingValuesMakesNoNewStrings()
+		{
+			// 3 of 4 MB are held: the same strings counted again would not fit.
+			Script s = Limited();
+			s.DoString("t = { ('x'):rep(5e5), ('y'):rep(5e5), ('z'):rep(5e5) }");
+			s.DoString("for i = 1, 100 do local a, b, c = table.unpack(t) end");
+			s.DoString("local function f(...) for i = 1, 100 do local a, b = select(2, ...) end end f(t[1], t[2], t[3])");
+		}
+
+		[Test]
 		public void MemoryLimit_Json()
 		{
 			// 2^40 empty arrays as text
@@ -81,6 +117,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertStopped("local s = ('x'):rep(1e5) local t = {} held = t for i = 1, 1000 do t[i] = s end return json.serialize(t)");
 			AssertStopped("return json.parse('[' .. ('{},'):rep(2e5) .. '1]')");
 			AssertStopped("return json.parse('[[' .. ('{},'):rep(2e5) .. '1]]')");
+			// 8 MB of arrays that only the unfinished one around them holds
+			AssertStopped("return json.parse('[[' .. ('[' .. ('1,'):rep(63) .. '1],'):rep(5000) .. '1]]')");
 		}
 
 		[Test]
@@ -116,6 +154,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertStopped(@"local s = ('x'):rep(10000)
 				local function v() end
 				local function f(n) if n > 0 then v(s:byte(1, -1), f(n - 1)) end end f(5000)");
+		}
+
+		// The stacks of a Script grew and never shrank: after one deep recursion they alone took more than the limit,
+		// so every later call failed.
+		[Test]
+		public void MemoryLimit_ARecursionLeavesNoStack()
+		{
+			foreach (string code in new[] {
+				"local function f() return 1 + f() end f()",
+				"local function f() return 1 + f() end pcall(f)",
+				"local function f() return 1 + f() end coroutine.wrap(function() pcall(f) end)()",
+			})
+			{
+				Script s = Limited();
+				DynValue f = s.LoadString(code);
+				long before = s.MeasureMemory();
+
+				for (int i = 0; i < 3; i++)
+				{
+					try { s.Call(f); }
+					catch (ScriptRuntimeException e) { Assert.AreEqual("not enough memory", e.Message); }
+
+					Assert.Less(s.MeasureMemory(), before + 10000, code);
+				}
+			}
 		}
 
 		[Test]
@@ -310,6 +373,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertAbout(MegaString, "held = ('x'):gmatch(" + big + ")");
 			AssertAbout(MegaString, "held = dynamic.prepare('1') debug.setuservalue(held, { " + big + " })");
 			AssertAbout(MegaString, "local s = " + big + " held = function() return s end");
+			AssertAbout(MegaString, "debug.setmetatable(1, { " + big + " })");
+			AssertAbout(MegaString, "held = setmetatable({}, { " + big + " })");
+			AssertAbout(MegaString, "debug.getregistry().held = " + big);
 			AssertAbout(MegaString, "held = coroutine.create(function() local s = " + big + " coroutine.yield() return s end) coroutine.resume(held)");
 			// the 1,001 arguments of the yield, on the stack and in the buffer the coroutine keeps, and 10 KB for the rest
 			AssertAbout(2 * 1024 * 24 + 10000, "held = coroutine.create(function() coroutine.yield(('x'):byte(1), table.unpack(ones)) end) ones = {} for i = 1, 1000 do ones[i] = 0.5 end coroutine.resume(held) ones = nil");
@@ -322,7 +388,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.Globals["measure"] = (Func<double>)(() => s.MeasureMemory());
 			double before = s.MeasureMemory();
 			DynValue co = s.CreateCoroutine(s.LoadString(code));
-			double measured = co.Coroutine.Resume().Number - before;
+			double measured = co.Coroutine.Resume().ToScalar().Number - before;
 			Assert.IsTrue(Math.Abs(measured - expected) <= 0.05 * expected, code + ": " + measured + " bytes, expected about " + expected);
 		}
 
@@ -331,6 +397,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// Only the host refers to the running coroutine.
 			AssertMeasuredInside(2000000, "local s = ('x'):rep(1000000) return measure()");
+			// upvalues of the functions that run
+			AssertMeasuredInside(2000000, "return (function(s) return function() return measure(), #s end end)(('x'):rep(1000000))()");
+			AssertMeasuredInside(2000000, "local f = (function(s) return function() local m = measure() return m, #s end end)(('x'):rep(1000000)) return f()");
 			// the state of a loop, and a result that waits for the next argument
 			AssertMeasuredInside(2000000, "for k, v in next, { [('x'):rep(1000000)] = 1 } do k = nil return measure() end");
 			AssertMeasuredInside(2000000, "local function two() return ('x'):rep(1000000), 1 end local function second(a, b) return b end return second(two(), measure())");

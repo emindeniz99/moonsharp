@@ -1,0 +1,12 @@
+empty_for             827.3
+add_mul_local         595.8
+compare_if            501.3
+while_loop            279.8
+call_2_ret1          1709.5
+fib18            11509900.0
+field_get            1539.7
+array_read           1241.5
+method_get           2146.0
+game_entities      296440.1
+game_vectors        21925.3
+game_path         4434869.0

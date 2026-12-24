@@ -19,8 +19,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			BuiltinCos = 6, BuiltinExp = 7, BuiltinMax = 8, BuiltinMin = 9, BuiltinLen = 10, BuiltinSub = 11,
 			BuiltinByte = 12, BuiltinType = 13, BuiltinSelect = 14, BuiltinInsert = 15;
 
-		// next, and the iterator of ipairs: fast only as the call of a generic for (IteratorStep).
-		internal const int BuiltinNext = 16, BuiltinNextIndex = 17;
+		// next, the iterator of ipairs and that of a loop over a table in Luau: fast only as the call of a generic for (IteratorStep).
+		internal const int BuiltinNext = 16, BuiltinNextIndex = 17, BuiltinInOrder = 18;
 
 		/// <summary>
 		/// The name of a generic for's call of its iterator, in its Call instruction and in messages. No
@@ -30,7 +30,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		// pcall and xpcall are not fast calls: the VM gives a Lua function it protects a frame of its own
 		// (ProtectedCallOfLuaFunction). They share the guard, the identity of the registered function.
-		internal const int BuiltinProtectedCall = 18, BuiltinProtectedCallWithMessageHandler = 19;
+		internal const int BuiltinProtectedCall = 19, BuiltinProtectedCallWithMessageHandler = 20;
 
 		/// <summary>
 		/// The fast-call id of library function <paramref name="name"/> of module <paramref name="module"/>,
@@ -264,6 +264,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (steps >= 64)
 					LibraryWork(steps);
 			}
+			else if (id == BuiltinInOrder)
+			{
+				if (!StepInOrder(state, out key, out value))
+					return false;
+			}
 			else
 			{
 				if (st[first + 1].Type != DataType.Number)
@@ -286,6 +291,60 @@ namespace MoonSharp.Interpreter.Execution.VM
 			state[IteratorKey] = key;
 			state[IteratorValue] = value;
 			return FastResult(argc, LuaValue.FromObject(DataType.Tuple, state));
+		}
+
+		/// <summary>
+		/// A step of Luau's loop over a table; false when the key of the last step is gone.
+		/// </summary>
+		private bool StepInOrder(LuaValue[] state, out LuaValue key, out LuaValue value)
+		{
+			int steps;
+			int sequence = (int)state[IteratorSequence].Number;
+
+			if (!((Table)state[1].Object).NextInOrder(state[IteratorKey], ref sequence, out key, out value, out steps))
+				return false;
+
+			state[IteratorSequence].Number = sequence;
+
+			if (sequence == ~0)
+				state[0] = CoreLib.TableIteratorsModule.Next.ToLuaValue();
+
+			if (steps >= 64)
+				LibraryWork(steps);
+
+			return true;
+		}
+
+		/// <summary>
+		/// select(n, ...) with a number or '#' and the '...' of the running function, the top two values: the result is a
+		/// part of '...', where it is. False with nothing changed for any other function, and for what the library
+		/// reports or gives no value for.
+		/// </summary>
+		private bool SelectVarArgs()
+		{
+			if (((CallbackFunction)m_ValueStack.Peek(2).Object).BuiltinId != BuiltinSelect)
+				return false;
+
+			ref LuaValue selector = ref m_ValueStack.Peek(1);
+			double packed = m_ValueStack.Peek().Number;
+			int count = ValueStack.VarArgsCount(packed);
+
+			if (selector.Type == DataType.String && (string)selector.Object == "#")
+				return FastResult(2, LuaValue.FromNumber(count));
+
+			if (selector.Type != DataType.Number)
+				return false;
+
+			int n = Interop.Converters.NumericConversions.TruncateToInt32(selector.Number);
+
+			if (n < 0)
+				n += count + 1;
+
+			if (n < 1 || n > count)
+				return false;
+
+			int first = ValueStack.VarArgsStart(packed) + n - 1;
+			return FastResult(2, n == count ? m_ValueStack[first] : m_ValueStack.VarArgs(first, count - n + 1));
 		}
 
 		private bool FastResult(int argc, LuaValue result)

@@ -1,0 +1,15 @@
+Fault: a module that is loaded again stays in package.loaded, so the host serves the old version
+Test: corpus host.suite.json
+
+diff --git a/src/Hosting/MoonSharp.Hosting/ScriptHost.cs b/src/Hosting/MoonSharp.Hosting/ScriptHost.cs
+--- a/src/Hosting/MoonSharp.Hosting/ScriptHost.cs
++++ b/src/Hosting/MoonSharp.Hosting/ScriptHost.cs
+@@ -140,8 +140,6 @@ namespace MoonSharp.Hosting
+ 		{
+ 			Table loaded = PackageLoaded();
+ 
+-			if (loaded != null)
+-				loaded.Set(moduleId, DynValue.Nil);
+ 
+ 			m_FunctionCache.Remove(moduleId);
+ 			return m_Loader.Remove(moduleId);

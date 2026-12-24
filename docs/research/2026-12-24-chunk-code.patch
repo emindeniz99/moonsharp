@@ -1,0 +1,241 @@
+--- a/src/MoonSharp.Interpreter/Script.cs
++++ b/src/MoonSharp.Interpreter/Script.cs
+@@ -628,11 +628,11 @@
+ 				{
+ 					c = new Closure(this, address,
+ 						new SymbolRef[] { SymbolRef.Upvalue(WellKnownSymbols.ENV, 0) },
+-						new DynValue[] { meta.Value });
++						new DynValue[] { meta.Value }) { Code = m_ByteCode.GetCodeArray() };
+ 				}
+ 				else
+ 				{
+-					c = new Closure(this, address, new SymbolRef[0], new DynValue[0]);
++					c = new Closure(this, address, new SymbolRef[0], new DynValue[0]) { Code = m_ByteCode.GetCodeArray() };
+ 				}
+ 			}
+ 			else
+@@ -645,7 +645,7 @@
+ 					DynValue.NewTable(envTable)
+ 				};
+ 
+-				c = new Closure(this, address, syms, vals);
++				c = new Closure(this, address, syms, vals) { Code = m_ByteCode.GetCodeArray() };
+ 			}
+ 
+ 			return DynValue.NewClosure(c);
+--- a/src/MoonSharp.Interpreter/DataTypes/Closure.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/Closure.cs
+@@ -36,6 +36,7 @@
+ 		/// Gets the entry point location in bytecode .
+ 		/// </summary>
+ 		public int EntryPointByteCodeLocation { get; private set; }
++		internal Execution.VM.Instruction[] Code;
+ 
+ 
+ 		/// <summary>
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -70,11 +70,14 @@
+ 				goto trap;
+ 
+ 			// The running frame's base pointer, where its locals start.
+-			basePointer = CurrentBasePointer();
++			{
++				ref CallStackItem running = ref m_ExecutionStack.Peek();
++				basePointer = running.BasePointer;
++				code = running.Function.Code;
++			}
+ 
+ 			// Fetch from an array rather than through List<Instruction>. Code is only appended (load(),
+ 			// string.dump), a function at a time, so this array holds all of the running function.
+-			code = m_RootChunk.GetCodeArray();
+ 
+ 			while (true)
+ 			{
+@@ -210,7 +213,7 @@
+ 					case OpCode.Call:
+ 					case OpCode.ThisCall:
+ 						errorPtr = instructionPtr;
+-						instructionPtr = ExecCall(i, i.NumVal, instructionPtr, code);
++						instructionPtr = ExecCall(i, i.NumVal, instructionPtr);
+ 						goto frame_changed;
+ 					case OpCode.Scalar:
+ 						{
+@@ -281,7 +284,7 @@
+ 						break;
+ 					case OpCode.Ret:
+ 						errorPtr = instructionPtr;
+-						instructionPtr = ExecRet(i, code, ref errorPtr);
++						instructionPtr = ExecRet(i, ref errorPtr);
+ 						if (instructionPtr < 0 && instructionPtr > YIELD_SPECIAL_TRAP)
+ 							goto return_to_native_code;
+ 						goto frame_changed;
+@@ -546,7 +549,7 @@
+ 					case OpCode.ReturnManyF:
+ 						{
+ 							errorPtr = instructionPtr;
+-							int next = FusedReturnMany(i.NumVal, -1, code, ref errorPtr);
++							int next = FusedReturnMany(i.NumVal, -1, ref errorPtr);
+ 
+ 							if (next == NOT_FUSED)
+ 								goto unfused;
+@@ -729,7 +732,7 @@
+ 
+ 			if (instructionPtr == RESULTS_TRAP)
+ 			{
+-				instructionPtr = UseResults(m_RootChunk.GetCodeArray(), ref errorPtr);
++				instructionPtr = UseResults(ref errorPtr);
+ 				goto frame_changed;
+ 			}
+ 
+@@ -1132,7 +1135,7 @@
+ 				}
+ 			}
+ 
+-			m_ValueStack.Push(LuaValue.FromObject(DataType.Function, new Closure(this.m_Script, i.NumVal, symbols, upvalues)));
++			m_ValueStack.Push(LuaValue.FromObject(DataType.Function, new Closure(this.m_Script, i.NumVal, symbols, upvalues) { Code = m_ExecutionStack.Peek().Function.Code }));
+ 		}
+ 
+ 		private void ExecMkTuple(Instruction i)
+@@ -1802,7 +1805,7 @@
+ 		/// Runs a Call or ThisCall. The usual one, of a Lua function with one value per argument, needs none of what
+ 		/// <see cref="Internal_ExecCall"/> looks at.
+ 		/// </summary>
+-		private int ExecCall(Instruction i, int argCount, int instructionPtr, Instruction[] code)
++		private int ExecCall(Instruction i, int argCount, int instructionPtr)
+ 		{
+ 			LuaValue[] items = m_ValueStack.Items;
+ 			int top = m_ValueStack.Count;
+@@ -1816,7 +1819,7 @@
+ 				if (argCount > 0 && items[top - 1].Object == m_ValueStack)
+ 				{
+ 					if (function.Type == DataType.Function && ValueStack.VarArgsCount(items[top - 1].Number) < 32)
+-						return ExecCall(i, ExpandLastArgument(argCount), instructionPtr, code);
++						return ExecCall(i, ExpandLastArgument(argCount), instructionPtr);
+ 
+ 					if (argCount == 2 && function.Type == DataType.ClrFunction && SelectVarArgs())
+ 						return instructionPtr;
+@@ -1839,11 +1842,12 @@
+ 			frame.CCalls = m_ExecutionStack.Peek(1).CCalls;
+ 
+ 			// Start it here too, unless a debugger has to see it or its code is newer than the array.
+-			if ((uint)entryPoint < (uint)code.Length && code[entryPoint] != null && code[entryPoint].FusedOpCode == OpCode.FunctionF
+-				&& m_Debug.ActiveDebugger == null)
++			Instruction start = closure.Code[entryPoint];
++
++			if (start.FusedOpCode == OpCode.FunctionF && m_Debug.ActiveDebugger == null)
+ 			{
+-				StartFunction(code[entryPoint], ref frame);
+-				return code[entryPoint].Next;
++				StartFunction(start, ref frame);
++				return start.Next;
+ 			}
+ 
+ 			return entryPoint;
+@@ -2495,7 +2499,7 @@
+ 		/// top <paramref name="count"/> ones as return lists them when <paramref name="first"/> is negative, else the
+ 		/// results of a C# function, or '...', from that slot on.
+ 		/// </summary>
+-		private int FusedReturnMany(int count, int first, Instruction[] code, ref int errorPtr)
++		private int FusedReturnMany(int count, int first, ref int errorPtr)
+ 		{
+ 			int depth = 0;
+ 
+@@ -2506,7 +2510,7 @@
+ 				if (frame.Handlers != null || frame.ReturnAddress < 0)
+ 					return NOT_FUSED;
+ 
+-				Instruction user = code[frame.ReturnAddress];
++				Instruction user = m_ExecutionStack.Peek(depth + 1).Function.Code[frame.ReturnAddress];
+ 
+ 				if (user.OpCode != OpCode.Ret)
+ 				{
+@@ -2547,7 +2551,7 @@
+ 				m_ExecutionStack.RemoveLast();
+ 			}
+ 
+-			return GiveResults(function, first, count, returnAddress, code, ref errorPtr);
++			return GiveResults(function, first, count, returnAddress, ref errorPtr);
+ 		}
+ 
+ 		// What RESULTS_TRAP is about: the first of the results, which end at the top of the stack, the slot of the
+@@ -2595,19 +2599,19 @@
+ 		/// the functions that return them, as <see cref="FusedReturnMany"/> does. Any other instruction gets one
+ 		/// value that stands for them all.
+ 		/// </summary>
+-		private int UseResults(Instruction[] code, ref int errorPtr)
++		private int UseResults(ref int errorPtr)
+ 		{
+ 			if (m_Debug.ActiveDebugger == null)
+ 			{
+-				Instruction user = code[m_ResultsAddress];
++				Instruction user = m_ExecutionStack.Peek().Function.Code[m_ResultsAddress];
+ 				int count = m_ValueStack.Count - m_FirstResult;
+ 
+ 				if (TakesResults(user))
+-					return GiveResults(m_ResultsFunction, m_FirstResult, count, m_ResultsAddress, code, ref errorPtr);
++					return GiveResults(m_ResultsFunction, m_FirstResult, count, m_ResultsAddress, ref errorPtr);
+ 
+ 				if (user.OpCode == OpCode.Ret)
+ 				{
+-					int next = FusedReturnMany(count, m_FirstResult, code, ref errorPtr);
++					int next = FusedReturnMany(count, m_FirstResult, ref errorPtr);
+ 
+ 					if (next != NOT_FUSED)
+ 						return next;
+@@ -2694,7 +2698,7 @@
+ 		/// function that was called; at least one. Each counts as one value. Returns the address after it. For an
+ 		/// instruction that uses one value, it leaves the first one and returns its address.
+ 		/// </summary>
+-		private int GiveResults(int function, int first, int count, int address, Instruction[] code, ref int errorPtr)
++		private int GiveResults(int function, int first, int count, int address, ref int errorPtr)
+ 		{
+ 			// Every result is copied, as the arguments of a call are. The host's interrupt handler can call Lua, which can
+ 			// move the stack.
+@@ -2703,7 +2707,9 @@
+ 
+ 			ValueStack stack = m_ValueStack;
+ 			LuaValue[] items = stack.Items;
+-			int basePointer = CurrentBasePointer();
++			ref CallStackItem running = ref m_ExecutionStack.Peek();
++			int basePointer = running.BasePointer;
++			Instruction[] code = running.Function.Code;
+ 			Instruction user = code[address];
+ 
+ 			for (int k = first; k < first + count; k++)
+@@ -2763,7 +2769,7 @@
+ 			return Internal_ExecCall(argCount, address + 1, null, null, user.OpCode == OpCode.ThisCall, user);
+ 		}
+ 
+-		private int ExecRet(Instruction i, Instruction[] code, ref int errorPtr)
++		private int ExecRet(Instruction i, ref int errorPtr)
+ 		{
+ 			CallStackItemHandlers handlers;
+ 			int retpoint = 0;
+@@ -2789,7 +2795,7 @@
+ 
+ 					if (count > 0 && count <= 250 && m_Debug.ActiveDebugger == null)
+ 					{
+-						int next = FusedReturnMany(count, first, code, ref errorPtr);
++						int next = FusedReturnMany(count, first, ref errorPtr);
+ 
+ 						if (next != NOT_FUSED)
+ 							return next;
+@@ -2826,7 +2832,7 @@
+ 
+ 			if (handlers != null)
+ 			{
+-				if (handlers.ProtectedLuaCall && retpoint >= 0 && TakesResults(code[retpoint]) && !IsLongList(ref m_ValueStack.Peek()))
++				if (handlers.ProtectedLuaCall && retpoint >= 0 && TakesResults(m_ExecutionStack.Peek().Function.Code[retpoint]) && !IsLongList(ref m_ValueStack.Peek()))
+ 				{
+ 					// pcall: true and the results.
+ 					LuaValue returned = m_ValueStack.Pop();
+@@ -2838,7 +2844,7 @@
+ 						count = ExpandLastArgument(count);
+ 
+ 					int function = m_ValueStack.Count - count;
+-					return GiveResults(function, function, count, retpoint, code, ref errorPtr);
++					return GiveResults(function, function, count, retpoint, ref errorPtr);
+ 				}
+ 
+ 				ApplyReturnHandlers(handlers, i.SourceCodeRef);

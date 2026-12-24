@@ -93,8 +93,8 @@ function args(): { json: string } {
   return { json: text === "" ? "[]" : text };   // passed as text, so large integers are not rounded by JSON.parse
 }
 
-// A script typed here that never returns stops after 5 s instead of freezing the page.
-const limits = { timeLimitMs: 5000 };
+// A script typed here that never returns or that fills the memory stops instead of freezing the page.
+const limits = { timeLimitMs: 5000, memoryLimit: 64 * 1024 * 1024 };
 
 async function useWorker(): Promise<boolean> {
   if (!$<HTMLInputElement>("use-worker").checked) return false;

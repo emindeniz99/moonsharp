@@ -496,6 +496,7 @@ what is left and what "done" means.
 ## Needs the owner
 
 What a first release needs is on a page of its own, with the steps: [release-readiness.md](release-readiness.md).
+- **An hour with a Unity editor and a phone:** [unity-checklist.md](unity-checklist.md), ten steps with what each should show.
 - Unity account secrets for `.github/workflows/unity.yml`. Checklist:
   1. On the Unity account (a Personal licence is enough), turn on two-factor sign-in with an authenticator app, not email. Keep the setup key (the base32 text behind the QR code); that is `UNITY_TOTP_KEY`, not a six-digit code.
   2. Add repository secrets `UNITY_EMAIL`, `UNITY_PASSWORD` and `UNITY_TOTP_KEY` (Settings, Secrets and variables, Actions).

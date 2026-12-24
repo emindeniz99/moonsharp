@@ -4783,8 +4783,6 @@ name. A chunk from `load` still has `_ENV` as upvalue 1.
 
 **After:** both days work, unless the time zone leads out of them, and `%Y`, `%F`, `%G` and `%c` write the year as C does ("1").
 
-**Affected:** hosts that create contexts with int64. Ask for Lua 5.2 too, or leave the option out and use plain integers.
-
 ## What of the public API of MoonSharp 2.0.0 is gone or different
 
 `src/TestRunners/ApiCheck` compares the public members with those of MoonSharp 2.0.0. This is what it finds beside the entries above. The

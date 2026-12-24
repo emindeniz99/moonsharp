@@ -803,6 +803,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"if i == 2 then attach() break end", "if i == 2 then attach() return i end", "if i == 2 then return attach() end",
 				"local z <close> = setmetatable({}, { __close = function() attach() log('z' .. i) end })",
 				"fs[#fs + 1] = function() i = i + 1 return i end attach()", "pcall(function() local z <close> = c('z') attach() error('x') end)",
+				"do local q = i * 10 fs[#fs + 1] = function() return q end end attach()", // register code closes q at the end of the loop
 				"",
 			};
 			int programs = 0;

@@ -17,7 +17,7 @@ namespace MoonSharp.Interpreter.Tree
 		public int Parameters;
 		public int VarArgs = -1; // the local that holds '...'
 		public bool IsChunk;
-		public bool LoadsEnv; // Script.LoadFunction with an environment: _ENV before the parameters
+		public SymbolRef Env; // of Script.LoadFunction: the local after the parameters that gets the environment
 		public SymbolRef VarArgTable; // Lua 5.5: t of function f(...t)
 		public int VarArgTableAddress; // of the instruction that makes it
 		public bool Closes; // Lua 5.5: a local with <close>
@@ -143,9 +143,6 @@ namespace MoonSharp.Interpreter.Tree
 			// BeginFn follows Meta.
 			int symbols = m_Bc.Code[c.Address + 1].Ref;
 
-			if (c.LoadsEnv)
-				throw new Unsupported("LoadFunction");
-
 			Clear();
 			m_Nil = m_True = m_False = -1;
 			m_Caches = m_Depth = 0;
@@ -163,6 +160,12 @@ namespace MoonSharp.Interpreter.Tree
 
 			for (int k = 0; k < c.Parameters + (c.VarArgs >= 0 ? 1 : 0) + (c.IsChunk ? 1 : 0); k++)
 				Declare(k);
+
+			if (c.Env != null)
+			{
+				Emit(ROp.GetUpval, c.Env.i_Index, 0, 0);
+				Declare(c.Env.i_Index);
+			}
 
 			if (c.VarArgTable != null)
 			{

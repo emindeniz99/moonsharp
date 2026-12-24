@@ -883,6 +883,64 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return added;
 		}
 
+		// Script.LoadFunction, with the globals of the Script and with a table of its own, which is a local of the function.
+		[Test]
+		public void RegisterVm_FunctionsOfTheHost()
+		{
+			var cases = new[] {
+				new[] { "function(a, c) b = (b or 0) + a return b, c, x end", "3 2 nil" },
+				new[] { "function() return b end", "1" },
+				new[] { "function(...) local t = { ... } return #t, b, ... end", "3 1 2 2 3" },
+				new[] { "function(a, ...) b = select('#', ...) return function() b = b + a return b end end", "4" },
+				new[] { "function(_ENV, a) return b, a end", "seven 2" },
+				new[] { "function(a) local _ENV = { b = 'mine' } return b, a end", "mine 2" },
+				new[] { "function(a) return _ENV.b, a, debug.getinfo(1, 'u').nparams end", "1 2 1" },
+				new[] { "function(a) return (pcall(function() return a.b.c end)), b end", "false 1" },
+				new[] { "function(a, ...t) return a, t.n, t[1], b end", "2 2 2 1" },
+			};
+
+			foreach (string[] c in cases)
+				foreach (bool own in new[] { false, true })
+					foreach (bool registers in new[] { true, false })
+						foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+						{
+							if (version == LuaVersion.Lua52 && c[0].Contains("...t"))
+								continue;
+
+							Script s = new Script(CoreModules.Preset_Complete, version);
+							s.Options.RegisterVm = registers;
+							Table env = own ? new Table(s) : null;
+
+							if (own)
+							{
+								env.MetaTable = new Table(s);
+								env.MetaTable["__index"] = s.Globals;
+							}
+
+							(env ?? s.Globals)["b"] = 1;
+							object first = 2;
+
+							if (c[0].StartsWith("function(_ENV"))
+								first = new Dictionary<string, object> { { "b", "seven" } };
+							else if (c[0].Contains("a.b.c"))
+								first = new Dictionary<string, object>();
+
+							Assert.IsEmpty(Fallbacks(() =>
+							{
+								DynValue result = s.Call(s.LoadFunction(c[0], env, "f"), first, 2, 3);
+
+								if (result.Type == DataType.Function)
+									result = s.Call(result);
+
+								// "3" and "3.0": numbers of the host
+								Assert.AreEqual(c[1], string.Join(" ", (result.Type == DataType.Tuple ? result.Tuple : new[] { result })
+									.Select(v => v.ToPrintString().Replace(".0", "")).ToArray()), c[0]);
+							}));
+
+							Assert.AreEqual(own, own && s.Globals.Get("b").IsNil(), c[0]);
+						}
+		}
+
 		// The list in docs/register-code.md. Who adds a construct that has no register code adds it to both.
 		[Test]
 		public void RegisterVm_TheFunctionsThatStayStackCode()
@@ -921,14 +979,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				Assert.AreEqual(results[0], results[1], c[0]);
 			}
-
-			// An environment of its own.
-			Script env = new Script();
-			Table globals = new Table(env);
-			globals["b"] = 1;
-			env.Options.RegisterVm = true;
-			var loaded = Fallbacks(() => Assert.AreEqual(3, env.Call(env.LoadFunction("function(a) return a + b end", globals), 2).Number));
-			Assert.AreEqual("LoadFunction", string.Join(", ", loaded.Keys.ToArray()));
 
 			// Nothing else in the programs of the test suite.
 			if (System.IO.Directory.Exists("TestMore"))

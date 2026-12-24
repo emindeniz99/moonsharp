@@ -70,12 +70,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			// create scope
 			lcontext.Scope.PushFunction(this, m_HasVarArgs);
 
-			if (m_UsesGlobalEnv)
-			{
-				m_Env = lcontext.Scope.DefineLocal(WellKnownSymbols.ENV);
-			}
-
 			m_ParamNames = DefineArguments(paramnames, lcontext);
+
+			// After the parameters, which have to be the first registers. One of them can hide it.
+			if (m_UsesGlobalEnv && !paramnames.Contains(WellKnownSymbols.ENV))
+				m_Env = lcontext.Scope.DefineLocal(WellKnownSymbols.ENV);
 
 			if (m_VarArgTableName != null)
 			{
@@ -309,7 +308,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					Body = m_Statement,
 					Parameters = m_ParamNames.Length - (m_HasVarArgs ? 1 : 0),
 					VarArgs = m_HasVarArgs ? m_ParamNames[m_ParamNames.Length - 1].i_Index : -1,
-					LoadsEnv = m_UsesGlobalEnv,
+					Env = m_Env,
 					VarArgTable = m_VarArgTable,
 					Closes = m_StackFrame.HasToBeClosed,
 					Address = meta,
@@ -320,7 +319,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			int entryPoint = bc.GetJumpPointForLastInstruction();
 
-			if (m_UsesGlobalEnv)
+			if (m_Env != null)
 			{
 				bc.Emit_Load(SymbolRef.Upvalue(WellKnownSymbols.ENV, 0));
 				bc.Emit_Store(m_Env, 0, 0);

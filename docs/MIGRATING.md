@@ -4278,8 +4278,8 @@ What a host can see:
 - **`Script.MemoryLimit` and `MeasureMemory`** count a chunk while something that the script can reach holds one of its functions. A script that calls
   `load` in a loop and keeps nothing does not reach the limit with the code any more, only with the names, after far more loads. A chunk that only a C#
   variable holds does not count, as with a table there.
-- **`IDebugger.SetSourceCode`** is not called for a chunk that was gone before the debugger attached. **`SetByteCode`** gets the code of one chunk: of the one that was loaded, and of each chunk there is when the debugger attaches. It got the
-  code of all chunks.
+- **`IDebugger.SetSourceCode`** is not called for a chunk that was gone before the debugger attached. **`SetByteCode`** gets the code of one
+  chunk: of the one that was loaded, and of each chunk there is when the debugger attaches. It got the code of all chunks.
 - **Addresses** count from 0 in each chunk, so they repeat: `Closure.EntryPointByteCodeLocation`, `InterpreterException.InstructionPtr`, the text
   `(Function 0000002A)`.
 - **The interrupt handler can load a chunk** while it runs inside another load. That raised "cannot load a chunk while the interrupt handler runs
@@ -4302,7 +4302,7 @@ hosts whose limit was there to stop scripts that load forever: use an instructio
 `Table.Append` or an indexer of `Table` counts when it is stored, while a script runs; string keys only from 64 characters on. These
 calls can throw a `ScriptRuntimeException` "not enough memory" inside a C# function, as a new or growing table could before. Between two
 calls the host can store what it wants; the next measurement counts it. A failed load leaves no names. A chunk counts its constants, its
-names and 500 bytes for itself.
+names and 500 bytes for itself, while something holds it; a name that several chunks use counts once.
 
 **Affected:** scripts under a memory limit close to what they need: they can reach it earlier. The arrays and lists behind a userdata are
 still not counted. Without a limit nothing changes.

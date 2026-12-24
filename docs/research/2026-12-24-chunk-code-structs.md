@@ -49,6 +49,14 @@ programs could not find it, because they have no C# functions of their own. `Ent
 **Is it right?** 40,000 random programs with a chunk per function give the output of the base; 24,000 of them have loops whose iterator is in another chunk. Three planted faults of the switch are in
 `tools/controls/faults` (`chunk-*`); one of them, a call from C# that leaves its chunk as the running one, went unnoticed until a test for it was written.
 
+**Names.** The strings of identifiers were in one table of the `Script`, which only grew. Chunks need it: with one string per name, a field that
+another module stored is found without comparing characters. So the table stays, and forgets. Each chunk lists the names it uses, 8 bytes each. A
+measurement for the memory limit marks the names of the chunks that the script can reach and drops the others. Without a limit nothing measures; then a
+load does it, with the chunks that the collector has not freed, when the names take 128 KB and twice what the last round left.
+
+**A stop before the first instruction.** Work of caught errors is reported to the interrupt handler when the next function is entered. A coroutine that
+never ran had no running chunk then, and a stop there was a `NullReferenceException` in the host. `limits.sh` found it, not the suites.
+
 **Numbers of sources** are not used again. An exception can outlive its chunk, and its position names the source by number. So a `Script` keeps an
 entry of 88 bytes and the name for each load.
 

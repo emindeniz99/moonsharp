@@ -563,5 +563,121 @@ return y;
 				Assert.AreEqual(7, s.Call(s.LoadFile("f")).Number);
 			}
 		}
+
+		static byte[] DumpOf(string source, bool locations = true)
+		{
+			Script s = new Script();
+			var stream = new MemoryStream();
+			s.Dump(s.LoadString(source), stream, locations);
+			return stream.ToArray();
+		}
+
+		static string LoadError(Script s, byte[] dump, int position, byte value)
+		{
+			byte[] damaged = (byte[])dump.Clone();
+			damaged[position] = value;
+
+			try
+			{
+				s.LoadStream(new MemoryStream(damaged));
+				return "loaded";
+			}
+			catch (SyntaxErrorException ex)
+			{
+				return ex.Message;
+			}
+		}
+
+		// The only position where two dumps of the same length differ.
+		static int Difference(byte[] a, byte[] b)
+		{
+			Assert.AreEqual(a.Length, b.Length);
+			return Enumerable.Range(0, a.Length).Single(i => a[i] != b[i]);
+		}
+
+		// The reader checks everything that the VM later uses without looking: a dump built for the purpose must not
+		// get in with a null or a wrong value there. Each check has its own damage, as another one can hide it.
+		[Test]
+		public void BinDump_EachCheckOfTheReaderRefusesItsDamage()
+		{
+			Script s = new Script();
+
+			// The number of the local that is read, counted from the start of the symbol table.
+			byte[] dump = DumpOf("local a, b = 1, 2 return a", false);
+			int symbol = Difference(dump, DumpOf("local a, b = 1, 2 return b", false));
+			Assert.AreEqual("loaded", LoadError(s, dump, symbol, dump[symbol]));
+
+			foreach (byte index in new byte[] { 40, 100, 0x7D })
+				Assert.AreEqual("bad binary format (" + new IndexOutOfRangeException().Message + ")", LoadError(s, dump, symbol, index), "symbol " + index);
+
+			// A constant: its type, then the number of its string and, the first time, the string.
+			dump = DumpOf("return 'qqq'", false);
+			int text = Enumerable.Range(0, dump.Length - 3).Single(i => dump[i] == 3 && dump[i + 1] == 'q' && dump[i + 2] == 'q' && dump[i + 3] == 'q');
+			Assert.AreEqual((byte)DataType.String, dump[text - 2]);
+
+			foreach (DataType type in new[] { DataType.Function, DataType.ClrFunction, DataType.UserData, DataType.Thread, (DataType)99 })
+				Assert.AreEqual("bad binary format (Unsupported type in chunk dump : " + type + ")", LoadError(s, dump, text - 2, (byte)type));
+
+			Assert.AreEqual("bad binary format (string map failure)", LoadError(s, dump, text - 1, 90));
+
+			// The location of the first instruction follows the last instruction.
+			int locations = dump.Length;
+			dump = DumpOf("return 'qqq'");
+
+			foreach (byte marker in new byte[] { 1, 4, 8, 16 }) // "as the one before" without one, and no known mark
+				Assert.AreEqual("bad binary format (Invalid source location in dump)", LoadError(s, dump, locations, marker), "marker " + marker);
+		}
+
+		// A script that loads damaged dumps in a loop must not fill the memory with the code read before the damage.
+		[Test]
+		public void BinDump_ADamagedDumpLeavesNoCode()
+		{
+			Script s = new Script();
+			byte[] dump = DumpOf("local t = {} " + string.Concat(Enumerable.Repeat("t.x = 1 ", 1000)), false);
+			byte[] cut = dump.Take(dump.Length - 1).ToArray();
+			Assert.Throws<SyntaxErrorException>(() => s.LoadStream(new MemoryStream(cut)));
+			long before = s.MeasureMemory();
+
+			for (int i = 0; i < 20; i++)
+				Assert.Throws<SyntaxErrorException>(() => s.LoadStream(new MemoryStream(cut)));
+
+			Assert.Less(s.MeasureMemory() - before, 20 * 1000);
+		}
+
+		// Bytecode is no slower way to run a script: it gets the fused instructions that its source would.
+		[Test]
+		public void BinDump_RunsAsManyInstructionsAsItsSource()
+		{
+			const string source = "local t = { x = 1 } local s = 0 for i = 1, 20000 do s = s + t.x if s > i then break end t.x = 1 end return s";
+			var counts = new List<long>();
+
+			foreach (bool dumped in new[] { false, true })
+			{
+				Script s = new Script();
+				long last = 0;
+				s.Options.InterruptHandler = n => { last = n; return false; };
+				DynValue chunk = dumped ? s.LoadStream(new MemoryStream(DumpOf(source))) : s.LoadString(source);
+				Assert.AreEqual(20000, s.Call(chunk).Number);
+				counts.Add(last);
+			}
+
+			Assert.Greater(counts[0], 0);
+			Assert.AreEqual(counts[0], counts[1]);
+		}
+
+		// 0x152 dumps have the locations of 0x156.
+		[Test]
+		public void BinDump_LoadsThePreviousFormatWithLocations()
+		{
+			Script s = new Script();
+			var stream = new MemoryStream();
+			s.Dump(s.DoString(DivideSource), stream);
+			byte[] dump = stream.ToArray();
+			dump[9] = 0x52;
+
+			DynValue divide = new Script().LoadStream(new MemoryStream(dump), null, "old.lua");
+			var ex = Assert.Throws<ScriptRuntimeException>(() => divide.Function.Call(1, 0));
+			StringAssert.StartsWith("old.lua:(3,", ex.DecoratedMessage);
+		}
 	}
 }

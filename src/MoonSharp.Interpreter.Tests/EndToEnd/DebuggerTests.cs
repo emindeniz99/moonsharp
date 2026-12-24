@@ -481,5 +481,39 @@ end)(10)", 4);
 			Assert.AreEqual("coroutine #" + script.Globals.Get("co").Coroutine.ReferenceID, shown[1], "the threads that run");
 			Assert.AreEqual("high", shown[2], "a frame there is not leaves the last one on show");
 		}
+
+		[Test]
+		public void Debugger_ADumpHasThePlacesForBreakpointsOfItsSource()
+		{
+			// Every kind of statement, a function and an end on a line of its own.
+			const string code = "local function f(a)\n\tlocal b = a\n\tif b then\n\t\tb = 2\n\telse\n\t\tb = 3\n\tend\n\n\treturn b\nend\n" +
+				"for i = 1, 2 do\n\tf(i)\nend\nwhile not f(1) do\n\tf(2)\nend\nrepeat\n\tlocal x = f(3)\nuntil x\ngoto out\ndo local t = {\n\t1,\n\t2,\n} end\n::out::\nreturn f(\n\tf(1)\n\t+ f(2))";
+			var stops = new List<string>();
+
+			// Lua's error locations give single instructions a line of their own, which is no place to stop.
+			foreach (bool dumped in new[] { false, true, false, true })
+			{
+				var debugger = new TestDebugger() { OnStop = () => DebuggerAction.ActionType.StepIn };
+				Script script = ScriptWith(debugger);
+				script.Options.UseLuaErrorLocations = stops.Count >= 2;
+				DynValue chunk = script.LoadString(code);
+
+				if (dumped)
+				{
+					var stream = new System.IO.MemoryStream();
+					script.Dump(chunk, stream);
+					stream.Position = 0;
+					chunk = script.LoadStream(stream);
+				}
+
+				string places = string.Join(",", debugger.Service.GetBreakpointLines(debugger.Sources.Last()).Select(l => l.ToString()).ToArray());
+				script.Call(chunk);
+				stops.Add(places + " | " + string.Join(",", debugger.Lines.Select(l => l.ToString()).ToArray()));
+			}
+
+			Assert.AreEqual(stops[0], stops[1]);
+			Assert.AreEqual(stops[2], stops[3]);
+			Assert.AreEqual(stops[0], stops[2]);
+		}
 	}
 }

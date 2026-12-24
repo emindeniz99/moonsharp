@@ -35,6 +35,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// the capacity of the value stack that the memory limit has counted
 		int m_ChargedStack = INITIAL_VALUE_STACK_SIZE;
 		int m_SavedInstructionPtr = -1;
+		// Where next or a loop with pairs was last, in whichever table (Table.Next): the loop goes on there.
+		internal int NextPosition;
 		DebugContext m_Debug;
 
 		// Open upvalues of this processor's stack, sorted by stack index, highest first (lfunc.c's openupval).

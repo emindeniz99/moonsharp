@@ -11,6 +11,7 @@ what is different, and http://www.moonsharp.org has the documentation of the ori
 
 - **Unity game:** [put the package into your project](#1-get-the-package), then
   [one script and one type](#2-write-a-script-and-a-type-for-it) and [the build for a phone](#3-build-for-a-phone).
+  [A small game, whole](docs/first-game.md): a tower, waves and a shop in 54 lines of Lua.
 - **.NET application:** [first steps](#first-steps-in-a-net-project).
 - **Not sure that it is the right library?** [MoonSharp or xLua-NG](docs/choosing.md), which runs Lua in C, side by side with
   measured numbers.
@@ -123,6 +124,9 @@ Press Play. The Console shows `gold: 5`.
   stay slower; the script can use them.
 - `print` writes to the Console. Without the `try`, Unity logs the error too, with the lines of the script in the
   stack trace.
+- **C# calls a function of the script** with `script.Call(script.Globals["on_hit"], enemy, 5)`, inside the same `try`. A name
+  that the script does not define is nil there, and calling it is an `ArgumentException`, not an `InterpreterException`:
+  that happens to every function of a script that did not load. For a call in each frame see [docs/frames.md](docs/frames.md).
 - Code in an assembly definition of its own must list `MoonSharp.Interpreter` under Assembly Definition References, and
   `MoonSharp.VsCodeDebugger` for the debugger. Without one, scripts under `Assets` see both.
 - With `using UnityEngine` and `using MoonSharp.Interpreter` in one file, write `UnityEngine.Coroutine` in full: both have

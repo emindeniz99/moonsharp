@@ -20,10 +20,14 @@ namespace MoonSharp.Interpreter.CoreLib
 
 		private const string RANDOM_KEY = "F61E3AA7247D4D1EB7A45430B0C8C9BB_MATH_RANDOM";
 
+		// A table hashes a string key over its whole length each time it is asked: 44 characters for every number.
+		static readonly int s_RandomHash = Table.StringHash(RANDOM_KEY);
+
 		internal static Xoshiro256 GetRandom(Script s)
 		{
 			// Table.Get would create a DynValue per call.
-			UserData ud = (UserData)s.Registry.RawGetValue(RANDOM_KEY).Object;
+			Table registry = s.Registry;
+			UserData ud = (UserData)registry.EntryValue(registry.FindStringEntry(RANDOM_KEY, s_RandomHash)).Object;
 			return ((AnonWrapper<Xoshiro256>)ud.Object).Value;
 		}
 

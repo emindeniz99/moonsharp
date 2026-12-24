@@ -126,11 +126,43 @@ namespace DocSamples
 				After = " end) routines.update(1) print(routines.count()) finish() routines.update(1) print(routines.count())",
 				Unchecked = true, Output = "1\ntext of level2\n0",
 			},
-			["frames.md csharp 3"] = new Context
+			["frames.md csharp 4"] = new Context
 			{
 				Before = "UserData.RegisterType<Loader>(); var script = new Script(); script.Options.DebugPrint = Console.WriteLine; script.Globals[\"loader\"] = new Loader();",
 				After = "script.DoString(\"loader:Load('level2', function(text) print(text) end)\");",
 				Output = "the text of level2",
+			},
+			// The game of first-game.md: its script alone with a tower and a field made of tables, then the whole game for
+			// 40 seconds of 60 frames, with a button of the shop pressed twice and a new version of the script.
+			["first-game.md lua 1"] = new Context
+			{
+				Before = Sample("Routines/routines.lua") + " tower = { Health = 20, Gold = 25, Damage = 5, Reload = 0.25 }"
+					+ " local alive = {} field = setmetatable({ Spawn = function(self, kind, health) alive[#alive + 1] = { Health = health, Reward = 3,"
+					+ " Hit = function(e, damage) e.Health = e.Health - damage if e.Health <= 0 then table.remove(alive, 1) on_enemy_killed(e) end end } end,"
+					+ " Nearest = function() return alive[1] end }, { __index = function(_, k) if k == 'Alive' then return #alive end end }) ",
+				After = " for frame = 1, 2400 do routines.update(1 / 60) end print(tower.Message, tower.Gold, buy('cannon'), buy('moat'))",
+				Unchecked = true, Output = "You win\t121\tbought cannon\tno such thing: moat",
+			},
+			["first-game.md csharp 1"] = new Context
+			{
+				WithText = "first-game.md lua 1",
+				Types = FramesUnity,
+				After = "var game = new Game { scheduler = new TextAsset(Sample.Text), game = new TextAsset(text) }; Send(game, \"Start\"); Time.deltaTime = 1 / 60f;"
+					+ " for (int frame = 1; frame <= 2400; frame++) { Send(game, \"Update\");"
+					+ " if (frame == 300) Console.WriteLine(game.Buy(\"cannon\") + \", \" + game.Buy(\"moat\") + \", damage \" + game.tower.Damage);"
+					+ " if (frame == 600) { Console.WriteLine(game.tower.Message + \", \" + game.field.Alive + \" alive\"); game.Load(text.Replace(\"for number = 1, 3 do\", \"for number = 1, 4 do\")); } }"
+					+ " Console.WriteLine(game.tower.Message + \", health \" + game.tower.Health + \", gold \" + game.tower.Gold + \", \" + game.field.Alive + \" alive\");" + FramesSend,
+				Output = "bought cannon, no such thing: moat, damage 10\nWave 3, 1 alive\nYou win, health 20, gold 215, 0 alive",
+			},
+			// A script that is loaded again: without the stop there are two routines, and both print.
+			["frames.md csharp 2"] = new Context
+			{
+				Types = FramesUnity,
+				Before = "var script = new Script(); script.Options.DebugPrint = Console.WriteLine; script.DoString(Sample.Text);"
+					+ " string newText = \"routines.start(function() while true do wait(1) print('new') end end)\";"
+					+ " script.DoString(\"routines.start(function() while true do wait(1) print('old') end end)\");",
+				After = "script.DoString(\"routines.update(1) routines.update(1) print(routines.count())\");",
+				Output = "new\nnew\n1",
 			},
 			// Unity calls Start, Update and OnDestroy; here the sample does, with half a second in a frame.
 			["frames.md csharp 1"] = new Context
@@ -141,7 +173,7 @@ namespace DocSamples
 					+ " Send(r, \"Start\"); Send(r, \"Update\"); Send(r, \"Update\");" + FramesSend,
 				Output = "a\nb",
 			},
-			["frames.md csharp 2"] = new Context
+			["frames.md csharp 3"] = new Context
 			{
 				With = "frames.md csharp 1",
 				Types = FramesUnity + " [MoonSharpUserData] public class Lamp { public bool On { get; set; } }",

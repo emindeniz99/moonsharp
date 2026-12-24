@@ -1,6 +1,7 @@
 {
   "suite": "numbers",
   "description": "Number to string conversion and arithmetic edges. MoonSharp formats numbers with .NET's shortest round-trip text, not Lua 5.2's %.14g; notes give the Lua 5.2 result where it differs.",
+  "context": { "lua": "5.2" },
   "cases": [
     {"name": "tostring: small integers", "op": "run", "chunk": "numbers.lua", "source": "return { tostring(1), tostring(-1), tostring(0), tostring(100), tostring(2^31), tostring(3.0), tostring(-3.0) }", "expect": ["1", "-1", "0", "100", "2147483648", "3", "-3"]},
     {"name": "tostring: integers up to 2^53 print every digit", "op": "run", "chunk": "numbers.lua", "source": "return { tostring(2^53), tostring(-2^53), tostring(1e15), tostring(1e16), tostring(123456789012345), tostring(2^53 + 2) }", "expect": ["9007199254740992", "-9007199254740992", "1000000000000000", "10000000000000000", "123456789012345", "9007199254740994"], "note": "Lua 5.2 prints %.14g: 9.007199254741e+15, 1e+15, 1.2345678901234e+14"},

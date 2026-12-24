@@ -20,9 +20,17 @@ and `moonsharp --lua 5.2` on the command line. Bytecode from `Script.Dump` loads
 only in the version that compiled it. [lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)
 has the table of what an old script and a C# host see and what to write
 instead. Affected: every host and every script, until the line above is there.
-The hosting contract (`ScriptHost`, the worker, the native library, Java, the
-browser) still creates Lua 5.2 contexts unless asked for 5.5; it follows in a
-change of its own.
+
+The hosting contract follows: `ScriptHost.Create`, a worker's `create` without
+`"lua"`, `moonsharp_context_create` without a version bit, Java's
+`ContextOptions.DEFAULT`, the browser's `createContext()` and `moonsharp-host`
+all make Lua 5.5 contexts. Each can ask for Lua 5.2
+([hosting.md](hosting.md#lua-55-and-lua-52-contexts)). In the C interface the
+bit 8 (`MOONSHARP_CONTEXT_LUA55`) used to choose Lua 5.5 and now changes
+nothing; the new bit 16 (`MOONSHARP_CONTEXT_LUA52`) chooses Lua 5.2. What a
+host notices first: an integer beyond 2^53 in the JSON of a call is no longer
+an `input` error but arrives exactly, and numbers that a script computed with
+`/` leave as JSON floats (`5.0`).
 
 ## One descriptor per CLR type resolved through interfaces
 

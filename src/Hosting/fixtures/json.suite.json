@@ -1,6 +1,7 @@
 {
   "suite": "json",
   "description": "The JSON boundary of the host contract (docs/hosting.md) and the json module: integer precision, null, empty arrays, nesting limits and Unicode.",
+  "context": { "lua": "5.2" },
   "cases": [
     {"name": "input: 2^53 - 1 and -(2^53 - 1) are exact", "op": "run", "chunk": "json.lua", "source": "return function(t) return { t[1] - 9007199254740990, t[2] + 9007199254740990 } end", "inputJson": "[9007199254740991, -9007199254740991]", "expect": [1, -1]},
     {"name": "input: -(2^53) - 1 is rejected", "op": "run", "chunk": "json.lua", "source": "return function(t) return t end", "inputJson": "[-9007199254740993]", "expectError": {"kind": "input", "messageContains": "integer -9007199254740993 is outside +/-2^53 and would lose precision as a Lua number; send it as a string"}},

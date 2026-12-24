@@ -48,7 +48,7 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   and its official test suite (the list per file is in `src/DevTools/Research/Lua55/official-suite.md`). The
   hosts and the command line tools take the version (`"lua": "5.5"` for a context, `moonsharp --lua 5.5`,
   `moonsharp-host run --lua 5.5`), a compiled chunk names the version it was compiled for and the other
-  version refuses it. A Lua 5.2 script behaves as before; the hosting contract still creates Lua 5.2 contexts unless asked
+  version refuses it. A Lua 5.2 script behaves as before; the hosting contract creates Lua 5.5 contexts too unless asked for 5.2
   ([docs/research/2026-12-24-lua-5.5.md](docs/research/2026-12-24-lua-5.5.md)).
 - Hosting ([docs/hosting.md](docs/hosting.md)): a JSON host contract with a .NET
   CLI worker, a browser package (.NET WebAssembly, TypeScript API, Web Worker) in

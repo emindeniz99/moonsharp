@@ -2,7 +2,7 @@
   "suite": "hostile",
   "description": "The attacks of docs/safe-scripts.md, in one context that sets every limit. Each ends with the error the table names, and the last case shows that the context still works. The limits, time-limit and memory-limit suites test each limit in detail.",
   "context": {
-    "instructionLimit": 5000000,
+    "lua": "5.2", "instructionLimit": 5000000,
     "timeLimitMs": 1000,
     "memoryLimit": 4194304
   },

@@ -1,7 +1,7 @@
 {
   "suite": "memory-limit",
   "description": "The memory limit of a context (context.memoryLimit, ScriptHost.MemoryLimit; docs/hosting.md, Limits). A script that needs more than 16 MB gets the error 'not enough memory', which pcall catches; what it prints and the JSON of its result may take as much each. The instruction limit only ends a case when the memory limit does not.",
-  "context": { "memoryLimit": 16777216, "instructionLimit": 10000000 },
+  "context": { "lua": "5.2", "memoryLimit": 16777216, "instructionLimit": 10000000 },
   "cases": [
     {"name": "a script under the limit returns", "op": "run", "chunk": "memory.lua", "source": "local t = {}\nfor i = 1, 100000 do t[i] = i end\nreturn #t", "expect": 100000},
     {"name": "a table that grows forever", "op": "run", "chunk": "memory.lua", "source": "local t = {}\nwhile true do\n  t[#t + 1] = {}\nend", "expectError": {"kind": "runtime", "messageContains": "not enough memory", "line": 3}},

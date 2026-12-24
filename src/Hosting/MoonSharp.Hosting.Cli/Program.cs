@@ -17,18 +17,18 @@ namespace MoonSharp.Hosting.Cli
 	public static class Program
 	{
 		const string Usage = @"usage:
-  moonsharp-host validate [--lua 5.5] <file.lua>...
+  moonsharp-host validate [--lua 5.2] <file.lua>...
                                                   compile without running; exit 1 on any syntax error
-  moonsharp-host compile [--lua 5.5] <file.lua> -o <out>
+  moonsharp-host compile [--lua 5.2] <file.lua> -o <out>
                                                   compile to a binary chunk that keeps source locations
-  moonsharp-host run [--lua 5.5] <file> [input.json]
+  moonsharp-host run [--lua 5.2] <file> [input.json]
                                                   run a chunk (source or compiled); if it returns a function, call it with the input
   moonsharp-host test [--bytecode] [--host name] [--report out.json] <suite.json | directory>...
                                                   run fixture suites against known-failures/<host>.json; exit 1 on any difference
   moonsharp-host worker                           serve JSON requests on stdin, one per line (see docs/hosting.md)
   moonsharp-host version
 validate, compile and run take --luau, for scripts with Luau's syntax (docs/lua-differences.md), and --lua <version>,
-5.2 (the default) or 5.5; a compiled chunk runs only in the version it was compiled for
+5.5 (the default) or 5.2; a compiled chunk runs only in the version it was compiled for
 run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> (docs/hosting.md, ""Limits"")";
 
 		// JSON is UTF-8. Console.In and Console.Out have the encoding of the locale or the Windows code page.
@@ -48,7 +48,7 @@ run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> 
 		}
 
 		// What --lua named.
-		static LuaVersion s_Version = LuaVersion.Lua52;
+		static LuaVersion s_Version = LuaVersion.Lua55;
 
 		static int Execute(string[] args)
 		{
@@ -217,7 +217,7 @@ run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> 
 		/// </summary>
 		public static byte[] Compile(string chunkName, string source, LuauFeatures luau = LuauFeatures.None)
 		{
-			return Compile(chunkName, source, luau, LuaVersion.Lua52);
+			return Compile(chunkName, source, luau, LuaVersion.Lua55);
 		}
 
 		/// <summary><see cref="Compile(string, string, LuauFeatures)"/> for a version of the language; the chunk loads only in that one.</summary>

@@ -2149,7 +2149,8 @@ line of each operator, call and index then.
 
 Where the option still differs from Lua: a comparison has the line of its
 operator, and the range or the iterator of a `for` the line of `for`, where Lua
-names the last line it had read. A `goto` without its label and a `break` outside a
+names the last line it had read. An index at the end of a line (`t.x` before `or`, `,` or `)` on the next) has the line
+of the index, where Lua names that of the next token. A `goto` without its label and a `break` outside a
 loop have their own line, where Lua names the end of the block. Names are not cut
 to 60 characters.
 
@@ -2578,7 +2579,8 @@ instead of 1 and 2. The same happened with `pairs` and `ipairs` and a wrong `__p
 `Script.LoadStream`.
 
 **After:** a `SyntaxErrorException` "bad binary format (...)", which `load` returns as `nil` and the message, as it
-does for source with an error. MoonSharp still does not verify the code of a dump that it can read
+does for source with an error. (Until 2026-12-24 a wrong value in the byte that says whether the chunk has upvalues was still
+a `NullReferenceException`.) MoonSharp still does not verify the code of a dump that it can read
 ([hosting.md](hosting.md)).
 
 **Affected:** hosts that catch the old exceptions, "Invalid version" for example.
@@ -3131,6 +3133,23 @@ With the option, these have no position now, as in Lua 5.2. Without it nothing c
 **Before:** `require({})` failed with a position inside MoonSharp: `libfunc_require:(3,31-55): bad argument #1 ...`.
 
 **After:** the position of the call, with and without `UseLuaErrorLocations`. `pcall(require, {})` has none.
+
+## `UseLuaErrorLocations`: the line of a table field and of a `..` chain
+
+With the option, `table index is nil` (or NaN) of a constructor had the line where the statement starts. It has the line of
+the field now, as in Lua 5.2. An error in a chain of `..` over several lines had the line of the first operator, and has
+that of the last. Without the option nothing changes.
+
+**Affected:** hosts that set the option and read the line out of such a message.
+
+## A comment that starts with `--=[` ends with its line
+
+**Before:** `--=[ section ]=--` was taken for the start of a long comment, and the script failed to load with "unfinished
+long comment", or lost the lines up to the next `]=]`.
+
+**After:** a line comment, as in Lua 5.2. Only `--[`, any number of `=` and `[` start a long comment.
+
+**Affected:** no script that Lua 5.2 loads.
 
 ## A call through a `__call` that is no function blames the value the script calls
 

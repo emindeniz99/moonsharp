@@ -541,7 +541,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			for (char c = CursorCharNext(); CursorNotEof(); c = CursorCharNext())
 			{
-				if (c == '[' && !extraneousFound && text.Length > 0)
+				if (c == '[' && !extraneousFound && text.Length > 0 && text[0] == '[')
 				{
 					text.Append('[');
 					//CursorCharNext();

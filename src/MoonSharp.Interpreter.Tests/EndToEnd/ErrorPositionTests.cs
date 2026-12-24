@@ -59,6 +59,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			LikeLua("false | Hc:1: c:1: x", "local f = coroutine.wrap(function() error('x') end) return xpcall(function() f() end, function(m) return 'H' .. m end)");
 		}
 
+		// The line was that of the statement's start, or of the first '..'.
+		[Test]
+		public void ConstructorAndConcat_OverSeveralLines()
+		{
+			LikeLua("false | c:3: table index is nil", "return pcall(function() local t = {\n a = 1,\n [nil] = 2,\n b = 3\n} end)");
+			LikeLua("false | c:4: table index is nil", "return pcall(function() local f = function() end local t = {\n a = 1, f(),\n [nil] =\n f(),\n b = 3\n} end)");
+			LikeLua("false | c:3: attempt to concatenate local 'a' (a table value)", "return pcall(function() local a = {} return a .. 'x' ..\n 'z'\n .. 'y' end)");
+			LikeLua("false | c:2: attempt to concatenate field 'b' (a nil value)", "return pcall(function() local a = {} return 'x' .. a.b\n .. 'x' end)");
+		}
+
 		// C# code calls the function: there is no call in Lua code to name.
 		[Test]
 		public void CoroutineWrap_CalledFromCSharpKeepsThePositionInTheCoroutine()

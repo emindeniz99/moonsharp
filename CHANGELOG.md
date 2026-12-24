@@ -323,6 +323,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   Unity 7), the registries of types, extension methods, delegate types and custom converters drop its types.
 - In Unity, `UnityAssetsScriptLoader` reads the scripts again in every play session. Without a domain reload
   (Unity 7, or Domain Reload turned off) the default loader ran the old text of a changed script.
+- A binary chunk with a wrong value where it says whether it has upvalues is a load error; it ended the host with a
+  `NullReferenceException`.
+- `ScriptOptions.UseLuaErrorLocations` gives a wrong key in a table constructor the line of its field.
+- `--=[ text ]=--` is a line comment, not the start of a long one.
 - A call through a `__call` that is no function names the value the script calls, at the call, as in Lua 5.2.
 - `pcall(error, "m", 5e-324)` ended the host; `error` cuts the fraction of its level.
 - A numeral with hundreds of digits and an exponent beyond 1000 is no longer 0 or infinity.

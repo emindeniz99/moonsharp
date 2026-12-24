@@ -28,14 +28,24 @@ def norm(l):
         if os.environ.get('NONAMES'):
             l=re.sub(r"(?:local|global|upvalue|field|method|constant) '[^']*' \(a (.*?) value\)",r'a \1 value',l)
     return nn(l)
+def same(lua,ms):
+    x,y=norm(lua),norm(ms)
+    if x==y: return True
+    # Lines that MIGRATING.md lists: the range and the iterator of a 'for' have the line of 'for', and an index at the end
+    # of a line has its own, where Lua names a later one (the line of the next token).
+    if STRICT or not ("must be a number" in ms or "near 'for..in'" in ms or 'attempt to index' in ms or 'loop in gettable' in ms): return False
+    line=re.compile(r'\bc:(\d+): ')
+    return line.sub('c: ',x)==line.sub('c: ',y) and all(int(b)<=int(a) for a,b in zip(line.findall(x),line.findall(y)))
+def equal(x,y): return len(x)==len(y) and all(map(same,x,y))
 if __name__=='__main__':
     a,b=load(sys.argv[1]),load(sys.argv[2]); src=open(sys.argv[3]).read().split('\n--@@@\n')
     show=int(sys.argv[4]) if len(sys.argv)>4 else 5
-    bad=[i for i in a if [norm(x) for x in a[i]]!=[norm(x) for x in b.get(i,['MISSING'])]]
+    bad=[i for i in a if 'LUACRASH' not in a[i] and 'HOOKTIME' not in a[i] and not equal(a[i],b.get(i,['MISSING']))]
     lines=sum(len(v) for v in a.values()); err=sum(1 for v in a.values() if v and v[-1].startswith('END false')); syn=sum(1 for v in a.values() if v and v[0].startswith('SYNTAX'))
     print(f'{len(a)} programs, {lines} lines, {err} end in error, {syn} syntax; {len(bad)} differ',len(b))
     bad.sort(key=lambda i:len(src[i-1]))
     for i in bad[:show]:
-        x,y=[norm(l) for l in a[i]],[norm(l) for l in b.get(i,['MISSING'])]
-        k=next((j for j in range(max(len(x),len(y))) if j>=len(x) or j>=len(y) or x[j]!=y[j]),0)
+        x,y=a[i],b.get(i,['MISSING'])
+        k=next((j for j in range(max(len(x),len(y))) if j>=len(x) or j>=len(y) or not same(x[j],y[j])),0)
+        x,y=[norm(l) for l in x],[norm(l) for l in y]
         print(f'--- #{i} len {len(src[i-1])}\n  lua: {x[k] if k<len(x) else "-"}\n  ms : {y[k] if k<len(y) else "-"}')

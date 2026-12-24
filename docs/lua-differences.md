@@ -46,7 +46,10 @@ These work here and fail in real Lua 5.2, so leave them out of a script that has
 - `|x| x + 1`, a short form of `function(x) return x + 1 end`;
 - `\u{48}` in a string (Lua 5.3 and later have it);
 - the `json` library and functions such as `string.contains`;
-- a comma after the last parameter, as in `function(a, ) end`.
+- a comma after the last parameter, as in `function(a, ) end`;
+- `for v in t do` with a table, which goes over its values;
+- `\[`, `\]` and `\/` in a string;
+- a `__call` that is not a function but a table with a `__call` of its own.
 
 ## Luau's syntax as an option
 

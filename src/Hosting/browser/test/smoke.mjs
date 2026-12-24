@@ -49,9 +49,9 @@ async function smoke(browser, host) {
 
   const suiteFiles = fs.readdirSync(fixtures).filter(f => f.endsWith(".suite.json")).sort();
   const report = await page.evaluate(async files => {
-    const { runtime, runSuite } = window.moonsharp;
+    const { runtime, runSuites } = window.moonsharp;
     const suites = [];
-    for (const f of files) suites.push(await runSuite(runtime, `./fixtures/${f}`));
+    for (const f of files) suites.push(...await runSuites(runtime, `./fixtures/${f}`));
     return { version: runtime.version, suites };
   }, suiteFiles);
 

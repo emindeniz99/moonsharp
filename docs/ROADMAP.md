@@ -461,8 +461,9 @@ What a first release needs is on a page of its own, with the steps: [release-rea
 - Approval before any upstream pull request.
 - Per-script type registries (#181), postponed; details in [upstream-issues.md](upstream-issues.md#decisions-for-the-owner).
 - Lua 5.5 as the default, open after the flip of the library (2026-12-24): the hosting contract makes Lua 5.5 contexts by
-  default too, and the 16 corpus suites that were written for Lua 5.2 say so; the browser build and its tests did not
-  run after that change (no `wasm-tools` on the machine), and seven checks of the phone test fail like the samples. Three documentation samples and three checks of the Unity samples fail because a C# `int` reaches a Lua 5.5
+  default too, and of the 16 corpus suites that were written for Lua 5.2, ten say so and six run in both versions (454 cases
+  in all); the ten are to be read case by case for what also holds in Lua 5.5. The browser build and its tests did not
+  run after these changes (no `wasm-tools` on the machine; the TypeScript compiles), and seven checks of the phone test fail like the samples. Three documentation samples and three checks of the Unity samples fail because a C# `int` reaches a Lua 5.5
   script as a float (`6.0`); they wait for the branch that makes C# integers exact. 175 tests carry `[Lua52]`; after
   that branch, take the label off each one that passes as Lua 5.5. 19 tests of the allocation and memory fixtures run
   only as 5.2 for now: some name `bit32` or `unpack`, some exceed a budget in 5.5 (`table.unpack` 40 bytes per call,

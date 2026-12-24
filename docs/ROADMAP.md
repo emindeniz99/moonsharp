@@ -379,8 +379,19 @@ For app or game logic that a server sends and every client runs. The owner wante
 
 **To decide:**
 
-- **What `new Script()` contains on .NET**: files and processes are in `Preset_Default`. A named safe preset beside it, or another default?
-  Unity leaves them out already ([verdict, part 4](research/2026-12-24-next-engine-verdict.md)).
+- **What `new Script()` contains on .NET.** `Preset_Default` has `io` and `os.exit`, `os.remove`, `os.getenv`; Unity leaves them out already
+  ([verdict, part 4](research/2026-12-24-next-engine-verdict.md)). For strangers' scripts `Script.CreateSandboxed()` is the answer whatever is decided
+  here. Proposed, not built:
+  1. `new Script()` and `new Script(version)` take what Unity takes: `Preset_Default` without `IO` and `OS_System`.
+  2. `Preset_Default` keeps its value, so `new Script(CoreModules.Preset_Default)` has files as before, in a DLL compiled against 2.0.0 too.
+  3. `Script.RunString`, `RunFile` and `DoFile` of such a script follow; the command line names its modules and keeps files.
+  4. `io` stays nil, so `if io then` works. Only the text of the error grows, when `io` or a function of `os` that a preset has is nil: "attempt to
+     index a nil value (global 'io'): this script was created without files; the host can give them with new
+     Script(CoreModules.Preset_Default)", in Unity "...: Unity has no io module".
+  5. It is not a sandbox: `load` stays, and `require` and `dofile` still read Lua files from the disk.
+
+  Who sees it: .NET servers and tools whose scripts use `io` or those functions of `os` after a plain `new Script()`. They change that line, once per
+  place. A plugin in binary form cannot, so it needs a static switch or a new build. After a release the change breaks more hosts than now.
 - **Bytecode from scripts:** `BinaryChunks` starts as `Allowed`. Should it start as `FromScriptLoader`, or stay once dumps are checked?
 - **Decisions on Lua 5.5 that were taken without the owner**, to confirm or change
   ([list](research/2026-12-24-lua-5.5.md#decisions-taken-without-the-owner)): 5.5 and not 5.4; no `|x| expr`; a `ulong` above

@@ -29,6 +29,9 @@ namespace MoonSharp.GeneratorCheck
 			"pcall(function() m.Hp = 1e300 end)", "false cannot convert a number to a clr type System.Int32",
 		};
 
+		// What only the new binding does: a method that returns a task gives its result.
+		static readonly string[] s_NewCalls = { "m:Later() + 1", "42" };
+
 		static int Main(string[] args)
 		{
 			string api = Read("Api.txt");
@@ -43,15 +46,17 @@ namespace MoonSharp.GeneratorCheck
 			// Each file is a syntax tree of its own, as in a project.
 			string[] previous = Read("Previous.txt").Split("//// ", StringSplitOptions.RemoveEmptyEntries).Select(f => f.Substring(f.IndexOf('\n') + 1)).ToArray();
 			int failures = Run("previous binding", Compile("Previous", new[] { api }.Concat(previous).ToArray(), Library()));
-			failures += Run("new binding", Generate(Compile("New", api, Library()), out _));
+			failures += Run("new binding", Generate(Compile("New", api, Library()), out _), s_NewCalls);
 			failures += CheckOldLibrary(api);
 
 			Console.WriteLine(s_Calls.Length / 2 + " calls through the previous and the new binding, and the new generator with an old library: " + failures + " wrong");
 			return failures == 0 ? 0 : 1;
 		}
 
-		static int Run(string name, Compilation compilation)
+		static int Run(string name, Compilation compilation, string[] more = null)
 		{
+			string[] calls = s_Calls.Concat(more ?? new string[0]).ToArray();
+
 			var file = new MemoryStream();
 			var result = compilation.Emit(file);
 
@@ -77,13 +82,13 @@ namespace MoonSharp.GeneratorCheck
 			script.DoString("function set(code, value) load(code)() return load('return ' .. value)() end");
 			int failures = 0;
 
-			for (int i = 0; i < s_Calls.Length; i += 2)
+			for (int i = 0; i < calls.Length; i += 2)
 			{
 				string got;
 
 				try
 				{
-					DynValue v = script.DoString("return " + s_Calls[i], null, "c");
+					DynValue v = script.DoString("return " + calls[i], null, "c");
 					got = string.Join(" ", (v.Type == DataType.Tuple ? v.Tuple : new[] { v }).Select(x => x.ToPrintString()));
 				}
 				catch (Exception ex)
@@ -92,8 +97,8 @@ namespace MoonSharp.GeneratorCheck
 				}
 
 				// An error is compared without its position.
-				if (got != s_Calls[i + 1] && !(got.StartsWith("false ") && got.EndsWith(s_Calls[i + 1].Substring("false ".Length))))
-					failures += Wrong(name + ": " + s_Calls[i] + " gives " + got + ", not " + s_Calls[i + 1]);
+				if (got != calls[i + 1] && !(got.StartsWith("false ") && got.EndsWith(calls[i + 1].Substring("false ".Length))))
+					failures += Wrong(name + ": " + calls[i] + " gives " + got + ", not " + calls[i + 1]);
 			}
 
 			return failures;

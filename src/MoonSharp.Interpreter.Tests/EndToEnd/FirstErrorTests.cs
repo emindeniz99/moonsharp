@@ -25,6 +25,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public int Pick(int n) { return n; }
 			public int Pick(string s) { return s.Length; }
 			public Task Wait() { return Task.Delay(1); }
+			public Task Pending { get { return Task.Delay(1); } }
 		}
 
 		static Script NewScript()
@@ -79,8 +80,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void FirstError_AsyncFunction()
 		{
-			StringAssert.StartsWith("cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function",
+			// in a plain call; with DoStringAsync the script waits (AwaitTests)
+			Assert.AreEqual("attempt to wait for a task in a call that cannot wait (use CallAsync or a coroutine)",
 				MessageOf(() => NewScript().DoString("host:Wait()")));
+			Assert.IsTrue(NewScript().DoStringAsync("host:Wait() return 1").Wait(10000));
+
+			// a task that no method returned
+			StringAssert.StartsWith("cannot convert clr type System.Threading.Tasks.Task: a script waits for a task that a method returns",
+				MessageOf(() => NewScript().DoString("return host.Pending")));
 		}
 
 		[Test]

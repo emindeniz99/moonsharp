@@ -6,8 +6,9 @@ using NUnit.Framework;
 namespace MoonSharp.Interpreter.Tests.EndToEnd
 {
 	/// <summary>
-	/// Events whose handlers get numbers, enums or structs (<c>event Action&lt;int&gt; ScoreChanged</c>): scripts did not find
-	/// them, and nothing said so. Each test runs with the generated bindings and with reflection.
+	/// Events, above all those whose handlers get numbers, enums or structs (<c>event Action&lt;int&gt; ScoreChanged</c>):
+	/// scripts did not find them, and nothing said so. Each test runs with the generated bindings and with reflection, and
+	/// the rules also with an event of objects and with one that has too many parameters for a delegate of a function.
 	/// </summary>
 	[TestFixture]
 	public class ValueEventTests
@@ -25,6 +26,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public class Game
 		{
 			public event Action<int> ScoreChanged;
+			public event Action<string> Named;
+			public event Action<string, string, string, string, string> Listed;
 			public event Action<Mood> MoodChanged;
 			public event Action<double?, long> Numbers;
 			public event Four All;
@@ -41,7 +44,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				remove { m_Counted -= value; }
 			}
 
-			public void Score(int n) { if (ScoreChanged != null) ScoreChanged(n); }
+			public void Score(int n)
+			{
+				if (ScoreChanged != null) ScoreChanged(n);
+				if (Named != null) Named(n.ToString());
+				if (Listed != null) Listed(n.ToString(), null, null, null, null);
+			}
 			public void Feel(Mood m) { if (MoodChanged != null) MoodChanged(m); }
 			public void Two(double? a, long b) { if (Numbers != null) Numbers(a, b); }
 			public void Every() { if (All != null) All(1, true, "s", new Point { X = 4 }); }
@@ -77,6 +85,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					test(script, game);
 				}
 			}
+		}
+
+		static void EachRule(Action<Script, Game, string> test)
+		{
+			foreach (string name in new[] { "ScoreChanged", "Named", "Listed" })
+				Each((s, game) => test(s, game, name));
+		}
+
+		static void On(Script s, string name, string code)
+		{
+			s.DoString(code.Replace("EVENT", name));
 		}
 
 		static string Log(Script s)
@@ -133,18 +152,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void ValueEvent_AddedTwiceRunsTwiceAndRemoveTakesOne()
 		{
-			Each((s, game) =>
+			EachRule((s, game, name) =>
 			{
 				int before = 0, after = 0;
 				game.ScoreChanged += n => before = n;
-				s.DoString("function f(n) put(n) end game.ScoreChanged.add(f) game.ScoreChanged.add(f)");
+				game.Named += n => before = int.Parse(n);
+				game.Listed += (n, b, c, d, e) => before = int.Parse(n);
+				On(s, name, "function f(n) put(n) end game.EVENT.add(f) game.EVENT.add(f)");
 				game.ScoreChanged += n => after = n;
+				game.Named += n => after = int.Parse(n);
+				game.Listed += (n, b, c, d, e) => after = int.Parse(n);
 				game.Score(1);
 				Assert.AreEqual("1 1", Log(s));
-				s.DoString("game.ScoreChanged.remove(f)");
+				On(s, name, "game.EVENT.remove(f)");
 				game.Score(2);
 				Assert.AreEqual("2", Log(s));
-				s.DoString("game.ScoreChanged.remove(f) game.ScoreChanged.remove(f) game.ScoreChanged.remove(function() end)");
+				On(s, name, "game.EVENT.remove(f) game.EVENT.remove(f) game.EVENT.remove(function() end)");
 				game.Score(3);
 				Assert.AreEqual("", Log(s));
 				Assert.AreEqual(3, before);
@@ -153,11 +176,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void ValueEvent_RemoveTakesTheLastOfTwoAsInCSharp()
+		{
+			EachRule((s, game, name) =>
+			{
+				On(s, name, @"
+					function f() put('f') end function g() put('g') end
+					game.EVENT.add(f) game.EVENT.add(g) game.EVENT.add(f) game.EVENT.remove(f)");
+				game.Score(1);
+				Assert.AreEqual("f g", Log(s));
+			});
+		}
+
+		[Test]
 		public void ValueEvent_AHandlerThatThrowsReachesTheHostAndEndsTheEvent()
 		{
-			Each((s, game) =>
+			EachRule((s, game, name) =>
 			{
-				s.DoString("game.ScoreChanged.add(function() put('a') error('boom') end) game.ScoreChanged.add(function() put('b') end)");
+				On(s, name, "game.EVENT.add(function() put('a') error('boom') end) game.EVENT.add(function() put('b') end)");
 				StringAssert.Contains("boom", Assert.Throws<ScriptRuntimeException>(() => game.Score(1)).Message);
 				Assert.AreEqual("a", Log(s));
 
@@ -169,12 +205,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void ValueEvent_AHandlerCanRemoveItselfWhileItRuns()
 		{
-			Each((s, game) =>
+			EachRule((s, game, name) =>
 			{
-				s.DoString(@"
-					function once(n) put('once', n) game.ScoreChanged.remove(once) end
-					game.ScoreChanged.add(once)
-					game.ScoreChanged.add(function(n) put('always', n) end)");
+				On(s, name, @"
+					function once(n) put('once', n) game.EVENT.remove(once) end
+					game.EVENT.add(once)
+					game.EVENT.add(function(n) put('always', n) end)");
 				game.Score(1);
 				game.Score(2);
 				Assert.AreEqual("once 1 always 1 always 2", Log(s));
@@ -227,11 +263,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
-		static WeakReference SubscribeAndDrop(Script s)
+		static WeakReference SubscribeAndDrop(Script s, string name)
 		{
 			var game = new Game();
 			s.Globals["other"] = game;
-			s.DoString("other.ScoreChanged.add(put) other = nil");
+			On(s, name, "other.EVENT.add(put) other = nil");
 			game.Score(1);
 			return new WeakReference(game);
 		}
@@ -239,12 +275,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void ValueEvent_TheScriptAndItsFunctionDoNotKeepTheSender()
 		{
-			Each((s, game) =>
+			EachRule((s, game, name) =>
 			{
 				// Several, since Mono's collector may take what is left on the stack for a reference to the last.
 				var senders = new List<WeakReference>();
 				for (int i = 0; i < 20; i++)
-					senders.Add(SubscribeAndDrop(s));
+					senders.Add(SubscribeAndDrop(s, name));
 
 				s.DoString("collectgarbage()");
 				GC.Collect();
@@ -262,8 +298,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Each((s, game) =>
 			{
-				s.DoString("local sum = 0 for i = 1, 3 do game.ScoreChanged.add(function(n) sum = sum + n end) end game.Numbers.add(function(a, b) end)");
-				AllocationBudgetTests.AssertBudget("event_with_numbers", n => { for (long i = 0; i < n; i++) { game.Score((int)i); game.Two(null, i); } }, 1000, 0);
+				s.DoString("local sum = 0 for i = 1, 3 do game.ScoreChanged.add(function(n) sum = sum + n end) end game.Numbers.add(function(a, b) end)"
+					+ " game.Named.add(function(name) sum = sum + 1 end)");
+				AllocationBudgetTests.AssertBudget("event_with_numbers", n => { for (long i = 0; i < n; i++) { game.Score(1); game.Two(null, i); } }, 1000, 0);
 			});
 		}
 

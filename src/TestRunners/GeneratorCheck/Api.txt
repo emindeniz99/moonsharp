@@ -38,5 +38,7 @@ namespace Game
 		public Mood Annoy() { return Mood = Mood.Angry; }
 		public bool TryGet(string key, out int value) { value = key.Length; return key != ""; }
 		public string Join(params object[] parts) { return string.Join(" ", parts); }
+		// A script waits for a task. The previous binding gave it the task as an object.
+		public System.Threading.Tasks.Task<int> Later() { return System.Threading.Tasks.Task.FromResult(41); }
 	}
 }

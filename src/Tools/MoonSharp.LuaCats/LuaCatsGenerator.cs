@@ -546,6 +546,7 @@ namespace MoonSharp.LuaCats
 			public bool IsStatic;
 			public List<KeyValuePair<string, string>> Params = new List<KeyValuePair<string, string>>();  // name ("x", "x?" or "..."), type
 			public List<KeyValuePair<string, string>> Returns = new List<KeyValuePair<string, string>>(); // type, name or null
+			public bool Waits; // the method returns a task: a script gets the task's result
 		}
 
 		string Function(ClassInfo c, string self, string name, IEnumerable<IOverloadableMemberDescriptor> overloads, bool asExtension)
@@ -562,6 +563,9 @@ namespace MoonSharp.LuaCats
 		{
 			Signature main = sigs[0];
 			var sb = new StringBuilder();
+
+			if (main.Waits)
+				sb.Append("---Waits for C#: the script goes on with the result when the work is done.\n");
 
 			foreach (var p in main.Params)
 				sb.Append("---@param ").Append(p.Key).Append(' ').Append(p.Value).Append('\n');
@@ -638,7 +642,7 @@ namespace MoonSharp.LuaCats
 					sig.Params.Add(new KeyValuePair<string, string>(name + (p.HasDefaultValue ? "?" : ""), Maybe(In(p.Type), nullable[i])));
 			}
 
-			Type ret = ReturnType(o);
+			Type ret = Awaited(ReturnType(o), out sig.Waits);
 			string retType = IsConstructor(o) ? c.Name : Maybe(Out(ret), method != null && !method.IsConstructor && Nullability.Of(((MethodInfo)method.MethodInfo).ReturnParameter));
 
 			if (retType != null)
@@ -663,6 +667,33 @@ namespace MoonSharp.LuaCats
 				return ((MethodInfo)m.MethodInfo).ReturnType;
 
 			return typeof(object);
+		}
+
+		/// <summary>
+		/// What a script gets from a method that returns <paramref name="t"/>: for a task or another type that C#
+		/// can await, the result of the wait (docs/await.md), as the interpreter's AwaitPattern finds it.
+		/// </summary>
+		static Type Awaited(Type t, out bool waits)
+		{
+			waits = false;
+
+			if (t == null || t.IsPrimitive || t.IsEnum || t.IsArray || t.IsByRef || t.IsPointer || t == typeof(void)
+				|| t == typeof(string) || t == typeof(object) || typeof(DynValue).IsAssignableFrom(t))
+				return t;
+
+			MethodInfo getAwaiter = t.GetMethod("GetAwaiter", BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
+
+			if (getAwaiter == null || !typeof(System.Runtime.CompilerServices.INotifyCompletion).IsAssignableFrom(getAwaiter.ReturnType))
+				return t;
+
+			PropertyInfo isCompleted = getAwaiter.ReturnType.GetProperty("IsCompleted", BindingFlags.Public | BindingFlags.Instance);
+			MethodInfo getResult = getAwaiter.ReturnType.GetMethod("GetResult", BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
+
+			if (isCompleted == null || isCompleted.PropertyType != typeof(bool) || getResult == null)
+				return t;
+
+			waits = true;
+			return getResult.ReturnType;
 		}
 
 		static bool IsInjected(Type t)

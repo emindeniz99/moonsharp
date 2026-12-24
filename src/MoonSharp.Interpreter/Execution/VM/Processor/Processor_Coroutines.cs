@@ -109,6 +109,104 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return m_ExecutionStack.Count > 0 && m_ExecutionStack.Peek().ClrFunction != null;
 		}
 
+		// False. The error of the work has no position when a C# function called the one that waited, as in pcall(wait),
+		// and not the script or a metamethod: as without the wait. A filter: see HasNoLuaPosition.
+		private bool HasNoPosition(ScriptRuntimeException ex)
+		{
+			if (!PendingFrameOnTop() || ex.DecoratedMessage != null)
+				return false;
+
+			CallStackItemHandlers handlers = m_ExecutionStack.Peek().Handlers;
+
+			// pcall gives the message as it is, with columns in the positions too
+			if (handlers != null && handlers.ErrorHandler != null)
+				ex.DoNotDecorateMessage = true;
+			else if (handlers == null || !handlers.Metamethod)
+				ex.NoLuaPosition = true;
+
+			return false;
+		}
+
+		// The request of the C# work that this coroutine waits for, or null.
+		DynValue m_AwaitRequest;
+		// What the interrupt handler's count was when the host's outermost resume ended in a wait, and how many
+		// instructions were left until the handler's next call: none, or less, when steps of the compiler or of a memory
+		// measurement went over it, which count between two instructions. 0 executed for a wait inside coroutine.resume.
+		long m_WaitExecuted, m_WaitRemaining;
+
+		internal ScriptAwaitable Awaited { get { return m_AwaitRequest == null ? null : m_AwaitRequest.YieldRequest.Awaited; } }
+
+		private void Wait(DynValue request)
+		{
+			m_AwaitRequest = request;
+
+			if (m_Debug.EntryDepth == 1)
+			{
+				m_WaitExecuted = m_Debug.Executed + m_Debug.Armed - m_Debug.Countdown;
+				m_WaitRemaining = m_Debug.NextInterruptCheck - m_WaitExecuted;
+			}
+			else
+			{
+				m_WaitExecuted = 0;
+			}
+		}
+
+		/// <summary>
+		/// The host resumes a coroutine that waited: the count of instructions goes on where it was, so that a
+		/// budget of the interrupt handler covers the script's work before and after a wait, and a script that
+		/// waits in a loop is stopped too. EnterProcessor has just started a new count.
+		/// </summary>
+		private void ContinueCount()
+		{
+			if (m_WaitExecuted == 0)
+				return;
+
+			m_Debug.Executed = m_WaitExecuted;
+			m_Debug.NextInterruptCheck = m_WaitExecuted + m_WaitRemaining;
+
+			if (m_Debug.ActiveDebugger == null)
+				m_Debug.Armed = m_Debug.Countdown = (int)Math.Max(0, m_WaitRemaining);
+		}
+
+		/// <summary>
+		/// The result of the work that the coroutine waited for, which is done; its exception is thrown as a script
+		/// error. The result can be another request to wait (coroutine.resume of a coroutine that waits again).
+		/// </summary>
+		private DynValue TakeAwaited()
+		{
+			ScriptAwaitable awaited = m_AwaitRequest.YieldRequest.Awaited;
+			m_AwaitRequest = null;
+
+			DynValue result;
+
+			try
+			{
+				result = ScriptAwaitable.Result(m_Script, awaited);
+			}
+			catch (ScriptRuntimeException ex) when (HasNoPosition(ex))
+			{
+				throw; // not reached: the filter only looks
+			}
+
+			if (m_Script.MemoryLimit != 0 && result.Type == DataType.String)
+				m_Script.ChargeString(result.String);
+
+			return result;
+		}
+
+		/// <summary>
+		/// The host stops a coroutine that has not ended: it is dead, and none of its code runs any more, no error
+		/// handler and no close handler. Its stacks stay as they are for the closures that still read them.
+		/// </summary>
+		internal void Coroutine_Abandon()
+		{
+			if (m_State == CoroutineState.NotStarted || m_State == CoroutineState.Suspended || m_State == CoroutineState.ForceSuspended)
+			{
+				m_State = CoroutineState.Dead;
+				m_AwaitRequest = null;
+			}
+		}
+
 		public CoroutineState State { get { return m_State; } }
 		public Coroutine AssociatedCoroutine { get; set; }
 
@@ -138,8 +236,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (m_State == CoroutineState.ForceSuspended && args != null && args.Length > 0)
 				throw new ArgumentException("When resuming a force-suspended coroutine, args must be empty.");
 
+			// A resume before the work is done runs nothing: a loop of the host may ask in every frame.
+			if (m_AwaitRequest != null && !m_AwaitRequest.YieldRequest.Awaited.IsCompleted)
+				return m_AwaitRequest.ToLuaValue();
+
 			NativeThread thread = EnterProcessor();
 			bool completed = false;
+
+			if (m_AwaitRequest != null && m_Debug.EntryDepth == 1)
+				ContinueCount();
+
 			m_AutoYields = AutoYieldCounter > 0;
 			m_AutoYieldExecuted = 0;
 
@@ -175,8 +281,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else if (m_SavedInstructionPtr < 0 && !PendingFrameOnTop())
 				{
 					// A C# body that yielded (coroutine.create(coroutine.yield)) has nothing left to run:
-					// the values of this resume are its results.
-					retVal = DynValue.NewTuple(args).ToLuaValue();
+					// the values of this resume are its results, or the result of the work it waited for.
+					retVal = (m_AwaitRequest != null ? TakeAwaited() : DynValue.NewTuple(args)).ToLuaValue();
+				}
+				else if (m_AwaitRequest != null)
+				{
+					// The loop takes the result of the work: its exception is an error of the call that waited.
+					m_ReturnToPending = true;
+					retVal = Processing_LoopValue(m_SavedInstructionPtr);
 				}
 				else
 				{
@@ -202,6 +314,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (request.YieldRequest.Forced)
 					{
 						m_State = CoroutineState.ForceSuspended;
+
+						if (request.YieldRequest.Awaited != null)
+							Wait(request);
+
 						return retVal;
 					}
 					else

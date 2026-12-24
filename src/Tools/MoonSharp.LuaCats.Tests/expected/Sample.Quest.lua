@@ -29,13 +29,25 @@ function Sample_Quest:GetType() end
 ---@param progress number
 function Sample_Quest:Give(owner, progress) end
 
+---Waits for C#: the script goes on with the result when the work is done.
+---@param name string
+---@return number
+function Sample_Quest:Load(name) end
+
 ---@param kind string
 ---@param currency? string?
 ---@return string?
 function Sample_Quest:Reward(kind, currency) end
 
+---Waits for C#: the script goes on with the result when the work is done.
+function Sample_Quest:Save() end
+
 ---@return string
 function Sample_Quest:ToString() end
+
+---Waits for C#: the script goes on with the result when the work is done.
+---@return Sample.Player
+function Sample_Quest:Winner() end
 
 ---@return Sample.Quest
 function Sample_Quest.__new() end

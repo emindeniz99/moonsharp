@@ -97,6 +97,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				// What the scripts returned: the registered IList<> gave these a descriptor of their own.
 				UserData.UnregisterType<List<RegCollItem>>();
 				UserData.UnregisterType<List<int>>();
+				UserData.UnregisterType<int[]>();
+				UserData.UnregisterType<int[,]>();
 			}
 		}
 

@@ -148,5 +148,92 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			CheckBudgets(InteropAccessMode.Default, 2);
 		}
+
+		[MoonSharpUserData]
+		public class GeneratedHost
+		{
+			public string Seen;
+			public double this[int i] { get { return i; } set { } }
+			public void TakesEnum(Color c) { Seen = c.ToString(); }
+			public void TakesObject(object o) { Seen = o == null ? "null" : o.GetType().Name + " " + o; }
+			public void TakesParams(params string[] a) { Seen = string.Join(",", a); }
+			public void Quiet(Color c) { }
+			public void Quiet(object o, int i) { }
+			public void Quiet2(params string[] a) { }
+		}
+
+		static Script GeneratedScript(out GeneratedHost host)
+		{
+			UserData.RegisterType(MoonSharp.Generated.GeneratedUserData.CreateDescriptor(typeof(GeneratedHost)));
+			UserData.RegisterType<Color>();
+			UserData.RegisterType<Item>();
+			Script script = new Script();
+			script.Globals["o"] = host = new GeneratedHost();
+			script.Globals["c"] = new Item();
+			script.Globals["red"] = Color.Red;
+			return script;
+		}
+
+		[Test]
+		public void AllocationBudget_InteropMembersGenerated()
+		{
+			AllocationBudgetTests.SkipUnlessMeasurable();
+
+			using (new RegistrySnapshot(typeof(GeneratedHost), typeof(Item), typeof(Color)))
+			{
+				GeneratedHost host;
+				Script script = GeneratedScript(out host);
+
+				foreach (object[] row in new[]
+				{
+					new object[] { "o:Quiet(red)", 0 },
+					new object[] { "o:Quiet(c, 1)", 0 },
+					new object[] { "o:Quiet(i, 1)", 24 }, // the box
+					new object[] { "o:Quiet2('a', 'b', 'c')", 48 }, // the array
+					new object[] { "x = o[1]", 0 },
+				})
+				{
+					Action<long> loop = AllocationBudgetTests.LuaLoop(script,
+						"local o, c, red = o, c, red\nreturn function(n) local x for i = 1000, n + 999 do " + row[0] + " end return x end");
+					AllocationBudgetTests.AssertBudget("Generated " + row[0], loop, 1000, (int)row[1]);
+				}
+			}
+		}
+
+		[Test]
+		public void Interop_GeneratedArguments_AreWhatReflectionGives()
+		{
+			using (new RegistrySnapshot(typeof(GeneratedHost), typeof(Item), typeof(Color)))
+			{
+				GeneratedHost host, reflected = new GeneratedHost();
+				Script generated = GeneratedScript(out host);
+				UserData.UnregisterType<GeneratedHost>();
+				UserData.RegisterType<GeneratedHost>(InteropAccessMode.Reflection);
+				Script script = new Script();
+				script.Globals["o"] = reflected;
+				script.Globals["red"] = Color.Red;
+
+				foreach (string[] row in new[]
+				{
+					new[] { "o:TakesEnum(red)", "Red" },
+					new[] { "o:TakesEnum(1)", "Green" },
+					new[] { "o:TakesObject(1.5)", "Double 1.5" },
+					new[] { "o:TakesObject('a')", "String a" },
+					new[] { "o:TakesObject(red)", "Color Red" },
+					new[] { "o:TakesObject(true)", "Boolean True" },
+					new[] { "o:TakesObject(nil)", "null" },
+					new[] { "o:TakesObject()", "null" },
+					new[] { "o:TakesParams()", "" },
+					new[] { "o:TakesParams('a')", "a" },
+					new[] { "o:TakesParams('a', 2, nil)", "a,2," },
+				})
+				{
+					generated.DoString(row[0]);
+					Assert.AreEqual(row[1], host.Seen, row[0]);
+					script.DoString(row[0]);
+					Assert.AreEqual(row[1], reflected.Seen, row[0] + " (reflection)");
+				}
+			}
+		}
 	}
 }

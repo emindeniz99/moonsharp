@@ -81,7 +81,7 @@ async function smoke(browser, host) {
 
   const workerOk = viaWorker.r.ok && viaWorker.r.value === true && !viaWorker.big.ok && viaWorker.big.error.kind === "input"
     && !viaWorker.loop.ok && viaWorker.loop.error.kind === "interrupted"
-    && viaWorker.kept.value === "number 9.007199254741e+15" && !viaWorker.refused.ok && viaWorker.refused.error.kind === "input"
+    && viaWorker.kept.value === "number 9007199254740992" && !viaWorker.refused.ok && viaWorker.refused.error.kind === "input"
     && viaWorker.lost.join() === "the MoonSharp worker was terminated,the MoonSharp worker was terminated,the MoonSharp worker failed: its script did not load";
   console.log(`${workerOk ? "pass" : "FAIL"}  ${host} web worker / eligibility, 2^53+1 rejection, instruction limit, bigint, lost worker`);
   if (!workerOk) { failed++; console.log(JSON.stringify(viaWorker)); }

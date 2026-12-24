@@ -22,6 +22,7 @@ clones are named by repository and commit, not by a local path.
 | [register-vm-spike.md](register-vm-spike.md) | Register VM prototype (branch `spike/register-vm`): gain over fusion and Lua-CSharp, coverage, what a rewrite needs |
 | [lua52-conformance.md](lua52-conformance.md) | Where the fork differs from Lua 5.2.4: the official test suite and 5,710 differential cases, with causes, fix sizes and a top 10 |
 | [2026-12-23-lua52-random-programs.md](2026-12-23-lua52-random-programs.md) | Random programs compared with Lua 5.2.4: the bugs found, two owner questions (patch: [2026-12-23-single-assignment.patch](2026-12-23-single-assignment.patch)) and what stays different |
+| [2026-12-24-lua52-library-calls.md](2026-12-24-lua52-library-calls.md) | Random calls of the standard library compared with Lua 5.2.4: the bugs found, four owner questions and what stays different |
 | [2026-12-23-hostile-scripts.md](2026-12-23-hostile-scripts.md) | Scripts that try to end or hang the host: what did, what is fixed, stack per level on .NET and Mono, what is left (dumps, IL2CPP, memory) |
 | [2026-12-24-debuggers.md](2026-12-24-debuggers.md) | The debug servers and the VM's debugger hooks under odd use: what was wrong, what held, scripts with and without a debugger |
 | [2026-12-23-clr-interop-hunt.md](2026-12-23-clr-interop-hunt.md) | Reflection, compiled expressions, the source generator and Hardwire compared with each other and with C#: the bugs found, four owner questions and what stays different |
@@ -34,4 +35,5 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-24-vm-instructions.md](2026-12-24-vm-instructions.md) | Fewer and shorter VM instructions: the loop without a try block, errors without exceptions, fused table accesses and loops, several results without a tuple |
 | [2026-12-24-vm-designs.md](2026-12-24-vm-designs.md) | Which VM design fits phones with scripts loaded at run time: an opinion with evidence, a path in steps, and what to measure; nothing measured for it |
 | [2026-12-24-unity-scripting-scan.md](2026-12-24-unity-scripting-scan.md) | Every scripting engine for Unity that changed since October 2026: versions, limits, platforms, their own numbers marked as claims; measurements follow |
+| [2026-12-24-independent-review.md](2026-12-24-independent-review.md) | A review of the batch of 2026-12-24 by reviewers new to the code: 15 reproduced bugs with cause and smallest fix (programs in [2026-12-24-independent-review/](2026-12-24-independent-review/)), design, test gaps, misleading documents, five next steps and what to stop |
 | [landscape/LANDSCAPE.md](landscape/LANDSCAPE.md) | Every way to run server-delivered logic on Unity, browsers and the JVM, compared |

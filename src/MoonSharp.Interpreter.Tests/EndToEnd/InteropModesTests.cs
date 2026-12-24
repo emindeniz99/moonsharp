@@ -590,6 +590,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public override object[] GetCustomAttributes(bool inherit) { return m_Property.GetCustomAttributes(inherit); }
 			public override object[] GetCustomAttributes(Type type, bool inherit) { return m_Property.GetCustomAttributes(type, inherit); }
 			public override bool IsDefined(Type type, bool inherit) { return m_Property.IsDefined(type, inherit); }
+			// NativeAOT reads the attributes of a member through this one.
+			public override IList<CustomAttributeData> GetCustomAttributesData() { return m_Property.GetCustomAttributesData(); }
 		}
 
 		[Test]

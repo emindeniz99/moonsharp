@@ -118,7 +118,7 @@ namespace MoonSharp.Interpreter
 			{
 				// error with the level of a C# function: Lua adds no position.
 				if (DoNotDecorateMessage || (script.Options.UseLuaErrorLocations && (NoLuaPosition || (sref != null
-					&& (sref.IsClrLocation || script.GetSourceCode(sref.SourceIdx).IsLibraryCode)))))
+					&& (sref.IsClrLocation || (sref.SourceIdx >= 0 && script.GetSourceCode(sref.SourceIdx).IsLibraryCode)))))) // -1: a dynamic expression
 				{
 					this.DecoratedMessage = this.Message;
 					return;

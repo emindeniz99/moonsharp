@@ -43,6 +43,24 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		internal static readonly Type[] NumericTypesOrdered;
 
 		/// <summary>
+		/// The cast (int)d as x64 gives it up to .NET 8 and on Mono: a number outside the range, or NaN, gives
+		/// int.MinValue. The plain cast saturates on .NET 9 and later and on ARM64, and gives 0 for NaN, so a
+		/// script's out-of-range argument would mean something else on each runtime.
+		/// </summary>
+		internal static int TruncateToInt32(double d)
+		{
+			return d > -2147483649.0 && d < 2147483648.0 ? (int)d : int.MinValue;
+		}
+
+		/// <summary>
+		/// The cast (long)d in the same way: a number outside the range, or NaN, gives long.MinValue.
+		/// </summary>
+		internal static long TruncateToInt64(double d)
+		{
+			return d >= -9223372036854775808.0 && d < 9223372036854775808.0 ? (long)d : long.MinValue;
+		}
+
+		/// <summary>
 		/// Converts a double to another type
 		/// </summary>
 		internal static object DoubleToType(Type type, double d)

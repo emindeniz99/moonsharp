@@ -293,7 +293,7 @@ namespace MoonSharp.Interpreter.Tree
 
 				for (char c = CursorChar(); ; c = CursorCharNext())
 				{
-					if (c == '\0' || !CursorNotEof())
+					if (!CursorNotEof())
 					{
 						throw new SyntaxErrorException(
 							CreateToken(TokenType.Invalid, fromLine, fromCol),
@@ -327,7 +327,7 @@ namespace MoonSharp.Interpreter.Tree
 				if (c == '\r') // XXI century and we still debate on how a newline is made. throw new DeveloperExtremelyAngryException.
 					continue;
 
-				if (c == '\0' || !CursorNotEof())
+				if (!CursorNotEof())
 				{
 					throw new SyntaxErrorException(
 							CreateToken(TokenType.Invalid, fromLine, fromCol),

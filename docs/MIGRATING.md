@@ -4560,3 +4560,13 @@ message for such a function was "Attempt to perform operations with resources ow
 script"; tables and other values of another script keep the old one.
 
 **Affected:** hosts that test `DecoratedMessage` for `null`; `ex.DecoratedMessage ?? ex.Message` works as before.
+
+## A metatable of another script is refused
+
+**Before:** `Table.MetaTable` and `setmetatable` checked the owner of the metatable that a table had, not of the one it got. A script could
+give a table without an owner (`new Table(null)`) a metatable of its own, and other scripts then got its values and functions by it.
+
+**After:** the same rule as for a field: a table takes a metatable of its own script or one without an owner, and a table without an owner
+takes only one without an owner. The errors are the ones that a field gives.
+
+**Affected:** scripts that call `setmetatable` on a shared table. Set its metatable from C#, a `new Table(null)` as well.

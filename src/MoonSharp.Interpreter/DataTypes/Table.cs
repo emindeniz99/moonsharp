@@ -2312,15 +2312,10 @@ namespace MoonSharp.Interpreter
 			set
 			{
 				CheckWritable();
-				this.CheckScriptOwnership(m_MetaTable);
 
-				if (value != null && value.m_Owner == null)
-				{
-					if (m_Owner != null)
-						value.EnterScript(m_Owner);
-					else
-						Hold(value);
-				}
+				// Two tables of one script, the usual case, need no check.
+				if (value != null && (m_Owner == null || value.m_Owner != m_Owner))
+					this.CheckScriptOwnership(value);
 
 				m_MetaTable = value;
 			}

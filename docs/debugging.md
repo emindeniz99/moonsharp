@@ -25,9 +25,11 @@ server.Dispose(); // when the host ends; a stopped script goes on
 - Attach a script before it loads its files. Each attached script is a thread of its own in the
   client: it stops and runs on its own.
 - The client finds a file by the name its chunk was loaded with. When that name is not a path, pass
-  a third argument that gives the path: `AttachToScript(script, name, source => path)`.
+  a third argument that gives the path: `AttachToScript(script, name, source => path)`. `@` in front of
+  the name of a file, as Lua writes it, does not count.
 - A stopped script blocks the thread that called it. In Unity that is the main thread, so the editor
   or player does not respond until the script goes on. A time limit in `InterruptHandler` keeps counting.
+- An attached script counts more instructions than without a debugger, so an instruction limit can stop it earlier.
 - `ReplaceAttachedScript(old, new)` keeps the thread for a new `Script`, for example after a
   hot reload. `Detach(script)` ends debugging and lets the script go on.
 - An attached script runs slower even when no client is connected, since the debugger looks at every
@@ -75,6 +77,7 @@ until then a script that sends it something, such as a log message, waits.
   `<`, `>=`, `<=` and `%` work too) or a log message with `{expressions}`. One on a line without code
   moves to the next line that has some. One in a file that is not loaded yet waits for it. One on the
   line of a function stops at the first statement of each call, and where the function is created.
+  A chunk loaded from bytecode can have breakpoints too, unless it was dumped without source locations.
 - Stops on errors: those that no `pcall`, `xpcall` or `coroutine.resume` catches, or all.
 - Step over, into and out, also across coroutines; pause.
 - Locals, upvalues, globals and table fields, which can be changed while the script is stopped.
@@ -86,4 +89,7 @@ until then a script that sends it something, such as a log message, waits.
 - In a coroutine the call stack shows the frames of that coroutine only.
 - "All errors" does not see an error that a C# function raises directly under `pcall`, as in
   `pcall(error, "x")`.
+- The client gets the first 10,000 characters of a value and the first 10,000 fields of a table. `#t` and `t[15000]`
+  in a watch still see all of it.
+- An exception of a C# function that is not a `ScriptRuntimeException` ends the script without a stop.
 - Source maps are not supported.

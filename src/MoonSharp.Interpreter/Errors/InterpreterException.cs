@@ -105,6 +105,9 @@ namespace MoonSharp.Interpreter
 		internal Script StackScript;
 		internal SourceRef StackLocation;
 
+		// The line of StackLocation, for an error in a chunk that did not compile: the Script forgets its source.
+		internal string StackFirstLine;
+
 		/// <summary>
 		/// Gets the stack trace: the calls of the script, one a line as "  at name () (at chunk:line)", then those of C#.
 		/// Unity's console, test runners and crash reports show it, so the position in the script is there although
@@ -125,8 +128,9 @@ namespace MoonSharp.Interpreter
 				return null;
 
 			// A syntax error is in a chunk that did not run: its line comes before the calls that loaded it.
-			SourceRef first = CallStack == null || this is SyntaxErrorException ? StackLocation : null;
-			return ScriptStackTrace.Format(StackScript, first, CallStack);
+			SourceRef first = StackFirstLine == null && (CallStack == null || this is SyntaxErrorException) ? StackLocation : null;
+			string calls = ScriptStackTrace.Format(StackScript, first, CallStack);
+			return StackFirstLine == null ? calls : StackFirstLine + calls;
 		}
 
 		/// <summary>

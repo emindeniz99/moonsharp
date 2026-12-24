@@ -1137,12 +1137,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return q end");
 			script.Call(fill, 10);
 
-			long before = GC.GetTotalMemory(true);
-			DynValue q = script.Call(fill, 200000);
-			long retained = GC.GetTotalMemory(true) - before;
-			GC.KeepAlive(q);
+			// A measurement can hold memory that is not the queue's: Mono scans the stack conservatively and
+			// kept 199,688 bytes once in six runs. What the queue keeps is in every measurement, so the
+			// lowest of three hides none of it (as AllocationBudgetTests.AssertBudget).
+			long retained = long.MaxValue;
 
-			Assert.AreEqual(32, q.Table.Pairs.Count());
+			for (int again = 0; again < 3 && retained >= 64 * 1024; again++)
+			{
+				long before = GC.GetTotalMemory(true);
+				DynValue q = script.Call(fill, 200000);
+				retained = Math.Min(retained, GC.GetTotalMemory(true) - before);
+				GC.KeepAlive(q);
+
+				Assert.AreEqual(32, q.Table.Pairs.Count());
+			}
+
 			Assert.Less(retained, 64 * 1024, "bytes retained by a queue with 32 live entries after 200k push/pop pairs");
 		}
 

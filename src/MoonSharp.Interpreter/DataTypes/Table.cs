@@ -1868,7 +1868,13 @@ namespace MoonSharp.Interpreter
 
 			int start = pos;
 			Advance(ref pos, out nextKey, out value);
+			steps = Steps(start, pos);
+			return true;
+		}
 
+		// How many places Advance looked at.
+		int Steps(int start, int pos)
+		{
 			if (pos == int.MaxValue)
 			{
 				// the end: every place that was left
@@ -1878,8 +1884,7 @@ namespace MoonSharp.Interpreter
 					pos += m_Entries[m_Count - 1].Next - m_Entries[m_Count - 1].Hash;
 			}
 
-			steps = pos - start;
-			return true;
+			return pos - start;
 		}
 
 		/// <summary>
@@ -1923,7 +1928,7 @@ namespace MoonSharp.Interpreter
 			{
 			}
 
-			steps = Math.Min(pos, m_Prefix + m_Count) - start;
+			steps = Steps(start, pos);
 			return true;
 		}
 

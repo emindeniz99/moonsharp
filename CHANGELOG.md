@@ -97,8 +97,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - Scripts over many frames ([docs/frames.md](docs/frames.md)): `routines.lua` of the new sample is a scheduler in Lua with
   `routines.start(f, owner)`, `wait(seconds)`, `wait_until(condition)` and `routines.stop(owner)`, called once in a frame.
   No garbage in a frame, and none for a start after a function has ended.
-- `ScriptOptions.RegisterVm` compiles scripts to register code as well, which runs game programs in about 0.7 of the
-  time, for more code and time to load. It is new and off by default ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- A new engine runs scripts as register code: game programs take about 0.7 of the time as IL2CPP code. A chunk takes more
+  memory for its code. `ScriptOptions.RegisterVm = false` turns it off ([docs/register-code.md](docs/register-code.md)).
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
   converted to delegates (`Closure.ToDelegate`), without boxing.
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)

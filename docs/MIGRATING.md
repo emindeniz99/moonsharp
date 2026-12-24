@@ -4415,13 +4415,14 @@ used once the project calls `MoonSharp.Generated.GeneratedUserData.RegisterAll()
 **Affected:** a project with such types compiles more code, and gets warning MSUD001 for a member that only reflection can call. With warnings
 as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageReference` leaves the generator out.
 
-## Register code, off unless a host asks for it
+## Scripts run as register code
 
-`ScriptOptions.RegisterVm = true`, set before a chunk is loaded, gives its functions register code next to their stack code. Results,
+**Before:** scripts ran as stack code. **After:** each function has register code next to it and runs that. `ScriptOptions.RegisterVm = false`, set
+before a chunk is loaded, or in `Script.DefaultOptions` for all scripts, brings the old engine back. Results,
 errors and their positions are those of the stack code. A debugger that is attached, chunks from bytecode and functions with something
 that register code does not have run as before ([register-code.md](register-code.md) lists them).
 
-**Affected:** nobody who leaves it off. With it on:
+**Affected:** every host. What it can notice:
 
 - Fewer instructions run, about half in a loop, so `InterruptHandler`, `Coroutine.AutoYieldCounter` and an instruction limit see fewer.
 - A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with

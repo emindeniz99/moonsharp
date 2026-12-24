@@ -186,6 +186,7 @@ jobs:
           set -euo pipefail
           dotnet build src/TestRunners/EmbeddedTestRunner/EmbeddedTestRunner.csproj -c Release -v minimal
           dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net10.0/EmbeddedTestRunner.dll
+          REGISTER_VM=0 dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net10.0/EmbeddedTestRunner.dll
 
       # The app and the script of the phone test (src/Unity/PhoneTest) against stubs of Unity, Xcode and adb.
       - name: Phone test without a phone

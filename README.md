@@ -16,10 +16,10 @@ what is different, and http://www.moonsharp.org has the documentation of the ori
   measured numbers.
 
 What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. It ran on an
-[Android phone](docs/comparison-xlua-ng.md) in October 2026, and since then as IL2CPP code on Linux: for x64
-with Unity 2021.3, 2022.3 and 6000.0 ([about 2,000 tests passed, 3 to 5 failed](docs/research/2026-12-24-il2cpp-older-unity.md)) and, in an
-emulator, for ARM64 ([1,942 passed, 9 failed](docs/research/2026-12-24-il2cpp-arm64.md), three of them from one fault that is
-fixed).
+[Android phone](docs/comparison-xlua-ng.md) in October 2026. Since then it is built and run as IL2CPP code with Unity 2021.3,
+2022.3 and 6000.0, without the engine, on Linux: 3 to 5 of about 2,000 tests fail on x64, for reasons outside the library
+([why](docs/research/2026-12-24-il2cpp-older-unity.md)), and 6 on ARM64 in an emulator with 6000.0
+([why](docs/research/2026-12-24-il2cpp-arm64.md)).
 
 ## Unity Package (UPM)
 
@@ -151,7 +151,7 @@ the second folder in `.upm-staging`. It needs the interpreter package. Then [doc
 ### Why generated bindings
 
 In an IL2CPP player (every iOS game, every 64-bit Android game) a type registered with `UserData.RegisterType<T>()` instead
-of `[MoonSharpUserData]` is reached through reflection. Generated bindings are about three times faster, up to six
+of `[MoonSharpUserData]` is reached through reflection. Generated bindings are about three times faster, up to five
 ([docs/unity-setup.md](docs/unity-setup.md#generated-bindings-and-reflection)).
 
 ### Ship bytecode

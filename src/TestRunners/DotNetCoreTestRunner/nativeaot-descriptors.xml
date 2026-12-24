@@ -14,6 +14,9 @@
   </assembly>
   <!-- ErrorHandlingTests.WithLittleMemory -->
   <assembly fullname="System.Private.CoreLib">
+    <!-- NUnit compares booleans through IEquatable<bool>, whose type argument .NET 10 trims away. -->
+    <type fullname="System.IEquatable`1" preserve="all" />
+    <type fullname="System.Boolean" preserve="all" />
     <type fullname="System.GCMemoryInfo"><property name="TotalCommittedBytes" /></type>
   </assembly>
 </linker>

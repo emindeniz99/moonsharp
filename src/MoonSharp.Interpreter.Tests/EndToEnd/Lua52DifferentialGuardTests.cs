@@ -36,9 +36,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		};
 
 		// The expected files come from x64, where 0/0 is a NaN with its sign bit set, which C prints as "-nan". On ARM64
-		// it has none, and Lua prints "nan" there. Volatile: IL2CPP's C++ compiler divides constants itself, without the sign.
-		static double s_Zero = 0;
-		static readonly bool s_NanHasSign = BitConverter.DoubleToInt64Bits(System.Threading.Volatile.Read(ref s_Zero) / s_Zero) < 0;
+		// it has none, and Lua prints "nan" there. The zero is parsed: from a constant, the C++ compiler of an IL2CPP build
+		// divides itself and gives a NaN without a sign on x64 too.
+		static double s_Zero = double.Parse("0");
+		static readonly bool s_NanHasSign = BitConverter.DoubleToInt64Bits(s_Zero / s_Zero) < 0;
 
 		// A run of a case file that executes this many instructions is reported as a hang of its current case.
 		const long InstructionLimit = 200 * 1000 * 1000;

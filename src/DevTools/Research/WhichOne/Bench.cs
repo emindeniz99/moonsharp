@@ -140,16 +140,17 @@ static class Game
 			f(Count);
 			best = Math.Min(best, (Stopwatch.GetTimestamp() - start) * 1e9 / Stopwatch.Frequency / Count);
 		}
+		// No collection between the rounds: after one, new objects fill the holes in old blocks, and the heap does not grow.
 		var bytes = new double[Rounds];
+		GC.Collect();
+		il2cpp_gc_disable();
 		for (int i = 0; i < Rounds; i++)
 		{
-			GC.Collect();
-			il2cpp_gc_disable();
 			long before = GC.GetTotalMemory(false);
 			f(Count);
 			bytes[i] = (GC.GetTotalMemory(false) - before) / (double)Count;
-			il2cpp_gc_enable();
 		}
+		il2cpp_gc_enable();
 		Array.Sort(bytes);
 		Console.WriteLine(name + "\t" + best.ToString("F1") + "\t" + bytes[Rounds / 2].ToString("F1"));
 	}

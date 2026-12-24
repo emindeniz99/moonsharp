@@ -169,7 +169,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			InterpreterException ex = Assert.Catch<InterpreterException>(() => s.DoStringAsync("\nwork()", null, "main.lua").GetAwaiter().GetResult());
 			Assert.AreEqual(ScriptErrorKind.Host, ex.Kind);
 			Assert.AreEqual("main.lua 2:5-2:7", Position(ex));
-			Assert.IsInstanceOf<InvalidOperationException>(ex.InnerException);
+			Assert.IsTrue(ex.InnerException is InvalidOperationException);
 
 			ex = Assert.Catch<InterpreterException>(() => s.DoStringAsync("pcall(work) " + Failing, null, "main.lua").GetAwaiter().GetResult());
 			Assert.AreEqual(Data, All(ex));

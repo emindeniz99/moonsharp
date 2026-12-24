@@ -30,6 +30,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				lcontext.Lexer.Next();
 				Token name = CheckTokenType(lcontext, TokenType.Name);
 				names.Add(name.Text);
+				TypeAnnotation.SkipAnnotation(lcontext);
 			}
 
 			CheckTokenType(lcontext, TokenType.In);

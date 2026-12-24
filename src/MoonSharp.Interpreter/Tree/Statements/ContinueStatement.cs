@@ -26,7 +26,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 		internal static bool IsAt(ScriptLoadingContext lcontext)
 		{
-			if (lcontext.Lexer.Current.Text != "continue" || !lcontext.Lexer.Has(LuauFeatures.ContinueStatement))
+			if (!lcontext.Lexer.Has(LuauFeatures.ContinueStatement) || lcontext.Lexer.Current.Text != "continue")
 				return false;
 
 			switch (lcontext.Lexer.LookAhead().Type)

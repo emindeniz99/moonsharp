@@ -125,14 +125,28 @@ namespace MoonSharp.Interpreter.Tree
 
 
 		/// <summary>
-		/// The token after the current one. Unlike <see cref="PeekNext"/> it leaves the positions of the tokens that
-		/// follow as they are without it.
+		/// The token after the current one, or with <paramref name="pastName"/> the one after that if it is a name.
+		/// Unlike <see cref="PeekNext"/> it leaves the positions of the tokens that follow as they are without it.
 		/// </summary>
-		internal Token LookAhead()
+		internal Token LookAhead(bool pastName = false)
 		{
 			int prevLine = m_PrevLineTo;
 			int prevCol = m_PrevColTo;
-			Token next = PeekNext();
+			int cursor = m_Cursor;
+			int line = m_Line;
+			int col = m_Col;
+			Token current = m_Current;
+
+			Next();
+
+			if (pastName && m_Current.Type == TokenType.Name)
+				Next();
+
+			Token next = m_Current;
+			m_Current = current;
+			m_Cursor = cursor;
+			m_Line = line;
+			m_Col = col;
 			m_PrevLineTo = prevLine;
 			m_PrevColTo = prevCol;
 			return next;
@@ -322,6 +336,10 @@ namespace MoonSharp.Interpreter.Tree
 						{
 							CursorCharNext();
 							return ReadSimpleStringToken(fromLine, fromCol, c);
+						}
+						else if ((c == '?' || c == '&') && Has(LuauFeatures.TypeAnnotations))
+						{
+							return CreateSingleCharToken(c == '?' ? TokenType.Op_Question : TokenType.Op_Ampersand, fromLine, fromCol);
 						}
 					}
 
@@ -677,7 +695,13 @@ namespace MoonSharp.Interpreter.Tree
 						type = TokenType.Op_FloorDiv;
 					}
 
-					if (CursorChar() == '=' && Has(LuauFeatures.CompoundAssignment))
+					if (type == TokenType.Op_MinusOrSub && CursorChar() == '>' && Has(LuauFeatures.TypeAnnotations))
+					{
+						CursorNext();
+						text = "->";
+						type = TokenType.Op_Arrow;
+					}
+					else if (CursorChar() == '=' && Has(LuauFeatures.CompoundAssignment))
 					{
 						CursorNext();
 						text = (type == TokenType.Op_Concat ? ".." : text) + "=";

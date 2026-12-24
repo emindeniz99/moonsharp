@@ -56,6 +56,8 @@ namespace MoonSharp.Interpreter.Tree
 						forceLast = true;
 						return new ContinueStatement(lcontext);
 					}
+					if (TypeAnnotation.SkipAlias(lcontext))
+						return new EmptyStatement(lcontext);
 					goto default;
 				default:
 					{
@@ -79,6 +81,7 @@ namespace MoonSharp.Interpreter.Tree
 			Token forTkn = CheckTokenType(lcontext, TokenType.For);
 
 			Token name = CheckTokenType(lcontext, TokenType.Name);
+			TypeAnnotation.SkipAnnotation(lcontext);
 
 			if (lcontext.Lexer.Current.Type == TokenType.Op_Assignment)
 				return new ForLoopStatement(lcontext, name, forTkn);

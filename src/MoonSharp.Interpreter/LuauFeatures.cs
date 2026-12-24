@@ -45,8 +45,15 @@ namespace MoonSharp.Interpreter
 		NumberLiterals = 0x20,
 
 		/// <summary>
+		/// Types of variables, parameters and results, generic functions, <c>type</c> and <c>export type</c>, and
+		/// <c>value :: type</c>. They are read and ignored: nothing checks them, and they change no value.
+		/// </summary>
+		TypeAnnotations = 0x40,
+
+		/// <summary>
 		/// Everything above. Later versions can add to it, so a host that wants a fixed syntax names the features.
 		/// </summary>
-		All = CompoundAssignment | ContinueStatement | StringInterpolation | IfExpression | FloorDivision | NumberLiterals,
+		All = CompoundAssignment | ContinueStatement | StringInterpolation | IfExpression | FloorDivision | NumberLiterals
+			| TypeAnnotations,
 	}
 }

@@ -171,6 +171,9 @@ namespace MoonSharp.Interpreter.Tree
 			else
 			{
 				e = SimpleExp(lcontext);
+
+				if (lcontext.Lexer.Current.Type == TokenType.DoubleColon && TypeAnnotation.SkipAssertion(lcontext) && e.IsMultiValue)
+					e = new AdjustmentExpression(lcontext, e); // f() :: number is one value
 			}
 
 			T = lcontext.Lexer.Current;

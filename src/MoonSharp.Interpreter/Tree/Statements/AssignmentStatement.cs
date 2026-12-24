@@ -26,6 +26,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			{
 				Token name = CheckTokenType(lcontext, TokenType.Name);
 				names.Add(name.Text);
+				TypeAnnotation.SkipAnnotation(lcontext);
 
 				if (lcontext.Lexer.Current.Type != TokenType.Comma)
 					break;

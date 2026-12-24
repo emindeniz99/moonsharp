@@ -613,8 +613,10 @@ return y;
 				{
 					{ "LoadString", () => s.Call(s.LoadString(dump)) },
 					{ "DoString", () => s.DoString(dump) },
+#if !UNITY_5_3_OR_NEWER // the Unity package has no AsyncExtensions
 					{ "LoadStringAsync", () => s.Call(s.LoadStringAsync(dump).GetAwaiter().GetResult()) },
 					{ "DoStringAsync", () => s.DoStringAsync(dump).GetAwaiter().GetResult() },
+#endif
 				};
 
 				foreach (var way in ways)

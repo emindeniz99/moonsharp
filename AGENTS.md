@@ -342,8 +342,9 @@ change locally and say what only CI can prove.
 | `unity.yml` | manual (push to `master` once the Unity secrets exist) | Unity editor and IL2CPP player matrix; skipped without the Unity secrets |
 | `upm-release.yml` | `v*` tags | NuGet and UPM branch publishing; tags are the owner's |
 
-Documentation-only changes skip CI. Every workflow costs runner minutes; do not
-start manual runs (`workflow_dispatch`) without the owner.
+Documentation-only changes skip CI. Every workflow costs runner minutes. The owner
+allowed manual runs (`workflow_dispatch`) of test workflows on 2026-12-24, a few per
+day; never start a release or publish workflow.
 
 Workflow rules: pin every `uses:` to a full commit SHA with the tag in a comment,
 resolved from the action's real tag (`git ls-remote https://github.com/<owner>/<repo> refs/tags/<tag>`);

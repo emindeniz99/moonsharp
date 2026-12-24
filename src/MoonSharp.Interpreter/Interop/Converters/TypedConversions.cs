@@ -24,6 +24,22 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			TypedConversions.CheckOwnership(script, ref v);
 			return v;
 		}
+
+		/// <summary>
+		/// Whether an argument of this declared type is the whole list of a <c>params object[]</c>: C# passes a
+		/// string[] as the list, and a value declared as object or IEnumerable as one item, whatever it holds.
+		/// </summary>
+		internal static readonly bool IsArgumentList = typeof(object[]).IsAssignableFrom(typeof(T));
+
+		static readonly bool s_HasNoOwner = typeof(T).IsPrimitive || typeof(T) == typeof(string);
+
+		/// <summary>
+		/// A result of a callback: <see cref="Convert"/> without the check of the owner, which results do not have.
+		/// </summary>
+		internal static LuaValue ConvertResult(Script script, T value)
+		{
+			return s_HasNoOwner ? Convert(script, value) : ClrToScriptConversions.ObjectToLuaValue(script, value);
+		}
 	}
 
 	/// <summary>

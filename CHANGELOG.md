@@ -144,6 +144,11 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Calls from C# into Lua run fewer instructions, most of all as IL2CPP code: 0.16 of them for a call with
   an object, 0.5 for numbers and strings, 0.77 for a call without arguments; 0.67 to 0.96 on .NET 8 and
   Mono ([measurements](docs/research/2026-12-24-host-calls.md)).
+- `Script.Call` of a Lua function with up to four arguments, methods with `ref` and
+  `out` parameters in generated bindings, `coroutine.resume` with one value and
+  `coroutine.status` allocate nothing. A callback returns several results with
+  `context.Return(x, y, z)`. [docs/frame-garbage.md](docs/frame-garbage.md) says how
+  a script makes little garbage.
 - Code from the source generator allocates nothing when a script reads or writes a
   property or field with a number, string, boolean, table or enum (40 bytes before), and
   40 bytes less for an object from C#. For this `HardwiredMemberDescriptor` has two more

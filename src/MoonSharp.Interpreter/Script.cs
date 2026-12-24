@@ -958,17 +958,7 @@ namespace MoonSharp.Interpreter
 				LuaValue a3 = count > 2 ? ClrToScriptConversions.ObjectToLuaValue(this, args[2]) : LuaValue.Nil;
 				LuaValue a4 = count > 3 ? ClrToScriptConversions.ObjectToLuaValue(this, args[3]) : LuaValue.Nil;
 
-				Closure closure = function.Function;
-
-				if (closure.OwnerScript != this)
-					this.CheckScriptOwnership(function);
-
-				if (count > 0) TypedConversions.CheckOwnership(this, ref a1);
-				if (count > 1) TypedConversions.CheckOwnership(this, ref a2);
-				if (count > 2) TypedConversions.CheckOwnership(this, ref a3);
-				if (count > 3) TypedConversions.CheckOwnership(this, ref a4);
-
-				return m_MainProcessor.CallFromHost(closure, count, ref a1, ref a2, ref a3, ref a4).ToDynValue();
+				return CallClosure(function.Function, count, ref a1, ref a2, ref a3, ref a4);
 			}
 
 			DynValue[] dargs = new DynValue[args.Length];
@@ -1000,6 +990,124 @@ namespace MoonSharp.Interpreter
 		public DynValue Call(object function, params object[] args)
 		{
 			return Call(DynValue.FromObject(this, function), args);
+		}
+
+		/// <summary>
+		/// Calls the specified function: <see cref="Call(DynValue, object[])"/> without garbage for the call when it
+		/// is a Lua function, as in <c>script.Call(update, self, deltaTime)</c>.
+		/// </summary>
+		/// <param name="function">The Lua/MoonSharp function to be called</param>
+		/// <returns>
+		/// The return value(s) of the function call.
+		/// </returns>
+		/// <exception cref="System.ArgumentException">Thrown if function is not of DataType.Function</exception>
+		public DynValue Call<T1>(DynValue function, T1 arg1)
+		{
+			return CallValue(function.ToLuaValue(), arg1);
+		}
+
+		/// <inheritdoc cref="Call{T1}(DynValue, T1)"/>
+		public DynValue Call<T1, T2>(DynValue function, T1 arg1, T2 arg2)
+		{
+			return CallValue(function.ToLuaValue(), arg1, arg2);
+		}
+
+		/// <inheritdoc cref="Call{T1}(DynValue, T1)"/>
+		public DynValue Call<T1, T2, T3>(DynValue function, T1 arg1, T2 arg2, T3 arg3)
+		{
+			return CallValue(function.ToLuaValue(), arg1, arg2, arg3);
+		}
+
+		/// <inheritdoc cref="Call{T1}(DynValue, T1)"/>
+		public DynValue Call<T1, T2, T3, T4>(DynValue function, T1 arg1, T2 arg2, T3 arg3, T4 arg4)
+		{
+			return CallValue(function.ToLuaValue(), arg1, arg2, arg3, arg4);
+		}
+
+		/// <summary>
+		/// <see cref="Call{T1}(DynValue, T1)"/> for a <see cref="Closure"/>, or anything else that converts to a function.
+		/// </summary>
+		public DynValue Call<T1>(object function, T1 arg1)
+		{
+			return CallValue(ClrToScriptConversions.ObjectToLuaValue(this, function), arg1);
+		}
+
+		/// <inheritdoc cref="Call{T1}(object, T1)"/>
+		public DynValue Call<T1, T2>(object function, T1 arg1, T2 arg2)
+		{
+			return CallValue(ClrToScriptConversions.ObjectToLuaValue(this, function), arg1, arg2);
+		}
+
+		/// <inheritdoc cref="Call{T1}(object, T1)"/>
+		public DynValue Call<T1, T2, T3>(object function, T1 arg1, T2 arg2, T3 arg3)
+		{
+			return CallValue(ClrToScriptConversions.ObjectToLuaValue(this, function), arg1, arg2, arg3);
+		}
+
+		/// <inheritdoc cref="Call{T1}(object, T1)"/>
+		public DynValue Call<T1, T2, T3, T4>(object function, T1 arg1, T2 arg2, T3 arg3, T4 arg4)
+		{
+			return CallValue(ClrToScriptConversions.ObjectToLuaValue(this, function), arg1, arg2, arg3, arg4);
+		}
+
+		private DynValue CallValue<T1>(LuaValue function, T1 arg1)
+		{
+			// params object[] takes a string[] as the list of the arguments, and so does this.
+			if (ClrToScript<T1>.IsArgumentList)
+				return Call(function.ToDynValue(), (object[])(object)arg1);
+
+			if (function.Type != DataType.Function)
+				return Call(function.ToDynValue(), new object[] { arg1 });
+
+			LuaValue a1 = ClrToScript<T1>.Convert(this, arg1);
+			return CallClosure(function.Function, 1, ref a1, ref a1, ref a1, ref a1);
+		}
+
+		private DynValue CallValue<T1, T2>(LuaValue function, T1 arg1, T2 arg2)
+		{
+			if (function.Type != DataType.Function)
+				return Call(function.ToDynValue(), new object[] { arg1, arg2 });
+
+			LuaValue a1 = ClrToScript<T1>.Convert(this, arg1);
+			LuaValue a2 = ClrToScript<T2>.Convert(this, arg2);
+			return CallClosure(function.Function, 2, ref a1, ref a2, ref a2, ref a2);
+		}
+
+		private DynValue CallValue<T1, T2, T3>(LuaValue function, T1 arg1, T2 arg2, T3 arg3)
+		{
+			if (function.Type != DataType.Function)
+				return Call(function.ToDynValue(), new object[] { arg1, arg2, arg3 });
+
+			LuaValue a1 = ClrToScript<T1>.Convert(this, arg1);
+			LuaValue a2 = ClrToScript<T2>.Convert(this, arg2);
+			LuaValue a3 = ClrToScript<T3>.Convert(this, arg3);
+			return CallClosure(function.Function, 3, ref a1, ref a2, ref a3, ref a3);
+		}
+
+		private DynValue CallValue<T1, T2, T3, T4>(LuaValue function, T1 arg1, T2 arg2, T3 arg3, T4 arg4)
+		{
+			if (function.Type != DataType.Function)
+				return Call(function.ToDynValue(), new object[] { arg1, arg2, arg3, arg4 });
+
+			LuaValue a1 = ClrToScript<T1>.Convert(this, arg1);
+			LuaValue a2 = ClrToScript<T2>.Convert(this, arg2);
+			LuaValue a3 = ClrToScript<T3>.Convert(this, arg3);
+			LuaValue a4 = ClrToScript<T4>.Convert(this, arg4);
+			return CallClosure(function.Function, 4, ref a1, ref a2, ref a3, ref a4);
+		}
+
+		// By reference and past the count unread, as in Processor.CallFromHost.
+		private DynValue CallClosure(Closure function, int count, ref LuaValue a1, ref LuaValue a2, ref LuaValue a3, ref LuaValue a4)
+		{
+			if (function.OwnerScript != this)
+				this.CheckScriptOwnership(function);
+
+			if (count > 0) TypedConversions.CheckOwnership(this, ref a1);
+			if (count > 1) TypedConversions.CheckOwnership(this, ref a2);
+			if (count > 2) TypedConversions.CheckOwnership(this, ref a3);
+			if (count > 3) TypedConversions.CheckOwnership(this, ref a4);
+
+			return m_MainProcessor.CallFromHost(function, count, ref a1, ref a2, ref a3, ref a4).ToDynValue();
 		}
 
 		/// <summary>

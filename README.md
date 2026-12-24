@@ -34,6 +34,8 @@ also turn on [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option):
 
 Please see http://www.moonsharp.org for downloads, infos, tutorials, etc.
 
+For Unity, go to [Unity Package](#unity-package-upm).
+
 ## First steps in a .NET project
 
 This fork is not on NuGet: `dotnet add package MoonSharp` installs the original project, without the changes of this one.
@@ -163,76 +165,56 @@ Framework, and Unity's linker keeps what MoonSharp needs at every stripping leve
 For Unity 7, which replaces Mono with CoreCLR, see [docs/unity7.md](docs/unity7.md): checked on .NET 10, not in an editor.
 
 This fork has no release and no `upm/...` branches yet, so Unity cannot install it from a git URL, and the packages of
-[upstream](docs/upstream.md) do not have the changes of this fork. Use a tarball.
+[upstream](docs/upstream.md) do not have the changes of this fork. Copy the package into your project instead, in four
+steps.
 
-### Get the tarballs
+### 1. Get the package
 
-From CI, with the [GitHub CLI](https://cli.github.com/). This takes the packages of the last green run for `next`
-(GitHub keeps them for 90 days):
+Either from CI, without building anything. In bash (on Windows, Git Bash), with the
+[GitHub CLI](https://cli.github.com/) after `gh auth login`; `MyGame` is the folder of your Unity project, the one that has
+`Assets`. This takes the package of the last green run for `next` (GitHub keeps them for 90 days):
 
 ```bash
 run=$(gh run list -R emindeniz99/moonsharp -w CI -b next -s success -L 1 --json databaseId -q '.[0].databaseId')
-gh run download "$run" -R emindeniz99/moonsharp -n unity-package-tgz -n unity-package-vscode-debugger-tgz
+rm -rf moonsharp-package MyGame/Packages/org.moonsharp.moonsharp
+gh run download "$run" -R emindeniz99/moonsharp -n unity-package-tgz -D moonsharp-package
+mkdir -p MyGame/Packages/org.moonsharp.moonsharp
+tar -xzf moonsharp-package/*.tgz -C MyGame/Packages/org.moonsharp.moonsharp --strip-components 1
 ```
 
-Or build them (macOS or Linux, with `rsync`, in a shell where [mise](mise.toml) is active):
+Or build it, on macOS or Linux with `rsync` and the .NET SDK 10. Of the tools in [mise.toml](mise.toml) this needs no
+other:
 
 ```bash
-tools/upm/stage-local-package.sh 3.0.0-local
-(cd .upm-staging/org.moonsharp.moonsharp && npm pack)
-(cd .upm-staging/org.moonsharp.debugger.vscode && npm pack)
+git clone https://github.com/emindeniz99/moonsharp
+moonsharp/tools/upm/stage-local-package.sh 3.0.0-local
+rm -rf MyGame/Packages/org.moonsharp.moonsharp
+cp -R moonsharp/.upm-staging/org.moonsharp.moonsharp MyGame/Packages/
 ```
 
-This writes `org.moonsharp.moonsharp-3.0.0-local.tgz` and `org.moonsharp.debugger.vscode-3.0.0-local.tgz` into the two
-folders.
+Remove another copy of MoonSharp from the project first, such as the one from the Asset Store: Unity does not accept two
+assemblies with one name.
 
-### Bind your types with generated code
+Unity finds a package in `Packages` by itself, without a line in `manifest.json`
+([embedded packages](https://docs.unity3d.com/2021.3/Documentation/Manual/upm-embed.html)). Commit the folder with your
+game. To update, run the same lines again. The package is in Window > Package Manager, under In Project, with three
+samples to import: a first script, game rules in Lua that change while the game plays, and scripts from players with
+limits ([source](src/Unity/Samples)).
 
-In an IL2CPP player (every iOS game, every 64-bit Android game) a type registered with `UserData.RegisterType<T>()` is reached
-through reflection. Generated bindings are about three times faster, up to six. As IL2CPP code on Linux x64, not on a
-phone, in nanoseconds ([measured](docs/research/2026-12-24-clr-calls.md#as-il2cpp-code)):
+**Do not install it as a tarball in Unity 6.7 or later:** the package has no signature, and by default Unity blocks such
+tarballs ([package security settings](https://docs.unity.com/en-us/engine/6000.7/manual/packages-list/upm-signature-lp/upm-pkg-sec-settings));
+6.3 to 6.6 warn.
 
-| Lua | Generated | Reflection |
-|---|---:|---:|
-| a static method | 166 | 840 |
-| a method with two `int`s | 282 | 1,616 |
-| set an `int` property | 203 | 899 |
+### 2. Write a script and a type for it
 
-The generator is in the package. Mark the type, and register once before anything else does:
+`Assets/Resources/MoonSharp/Scripts/main.lua`, in exactly this folder, where MoonSharp looks for scripts:
 
-```csharp
-[MoonSharpUserData] public class Player { public int Gold { get; set; } }
-
-MoonSharp.Generated.GeneratedUserData.RegisterAll();
+```lua
+player.Gold = player.Gold + 5
+print("gold: " .. player.Gold)
 ```
 
-[docs/source-generator.md](docs/source-generator.md) has the rest, with types that are not yours. In a development build,
-and in play mode when the project builds with IL2CPP, the Console names the first type that goes through reflection. The
-scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns that off.
-
-### Ship bytecode
-
-Loading the source of its scripts is the largest part of a game's start. As bytecode, 200 KB of Lua load in 15 ms instead of
-52 and take half the memory (IL2CPP code on Linux x64, not on a phone). [docs/game-start.md](docs/game-start.md) has the build
-step that compiles the scripts, what to know before a game downloads bytecode, and how to load without a pause.
-
-### Install in Unity
-
-1. Remove another copy of MoonSharp from the project first, such as the one from the Asset Store: Unity does not accept
-   two assemblies with one name.
-2. Window > Package Manager > + > Add package from tarball, and choose `org.moonsharp.moonsharp-....tgz`. Unity keeps the
-   path of the file, so put it where it stays, for example in a folder of the project next to `Assets`. The same in
-   `Packages/manifest.json`, with a path relative to `Packages`:
-   `"org.moonsharp.moonsharp": "file:../LocalPackages/org.moonsharp.moonsharp-3.0.0-local.tgz"`
-3. The debugger, if you want it, in the same way and after the interpreter. It names the interpreter as a dependency,
-   and Unity finds it only in the project.
-
-The package has three samples, under Samples in Window > Package Manager > MoonSharp: a first script, game rules in Lua
-that change while the game plays, and scripts from players with limits. Import one and add its component to an object
-([source](src/Unity/Samples)).
-
-For a script of your own, write `Assets/Resources/MoonSharp/Scripts/main.lua`, and put this component on an object of the
-scene:
+`Assets/Main.cs`, on any object of the scene:
 
 ```csharp
 using MoonSharp.Interpreter;
@@ -242,14 +224,31 @@ public class Main : MonoBehaviour
 {
 	void Start()
 	{
+		// Once, before the first script: the generated bindings of the types with [MoonSharpUserData].
+		MoonSharp.Generated.GeneratedUserData.RegisterAll();
+
 		var script = new Script();
+		script.Globals["player"] = new Player();
 
 		try { script.DoFile("main.lua"); }
 		catch (InterpreterException e) { Debug.LogError(e.DecoratedMessage, this); }
 	}
 }
+
+[MoonSharpUserData]
+public class Player
+{
+	public int Gold { get; set; }
+}
 ```
 
+Press Play. The Console shows `gold: 5`.
+
+- **"The name 'Generated' does not exist in the namespace 'MoonSharp'"**: no type has `[MoonSharpUserData]` yet, or the
+  type is in another assembly definition than this code.
+- **Types of Unity** go into a list, in any file of yours: `[assembly: MoonSharpUserDataTypes(typeof(GameObject),
+  typeof(Transform), typeof(Vector3))]`. A script then reaches all their public members. Warning MSUD003 names the few that
+  stay slower; the script can use them.
 - `print` writes to the Console. Without the `try`, Unity logs the error too, with the lines of the script in the
   stack trace.
 - Code in an assembly definition of its own must list `MoonSharp.Interpreter` under Assembly Definition References, and
@@ -261,6 +260,49 @@ Create a `Script` in `Start` or `Awake`, not in a field: the default loader read
 there. It reads them once in each play session, the first time a script is loaded. A script you change while the game
 plays is read in the next session, also when Domain Reload is turned off or does not exist (Unity 7);
 `script.Options.ScriptLoader = new UnityAssetsScriptLoader()` reads at once.
+
+### 3. Build for a phone
+
+1. Unity Hub, Installs, your version, Add modules: Android Build Support with its SDK, NDK and OpenJDK, or iOS Build
+   Support (and Xcode, on a Mac).
+2. File > Build Settings (Build Profiles in Unity 6): Android or iOS, then Switch Platform.
+3. Android only: Project Settings > Player > Other Settings, Scripting Backend IL2CPP and Target Architectures ARM64. With
+   Mono an Android app is 32-bit only. iOS always uses IL2CPP.
+4. MoonSharp needs no setting: it has no native library, works at every Managed Stripping Level, and the generated bindings
+   are ordinary C#.
+5. Turn on Development Build for the first build, and Build And Run.
+
+On Android, `adb logcat -s Unity` shows `gold: 5`; on iOS, the console of Xcode. The same two files ran as IL2CPP code,
+built with the tools of Unity 6000.0 at stripping level High, on Linux and without the engine. A test of the whole
+interpreter on your own phones is one command per platform: [PHONE.md](src/Unity/PhoneTest/PHONE.md).
+
+### 4. If you want the debugger
+
+`org.moonsharp.debugger.vscode` goes into `Packages` in the same way: the artifact `unity-package-vscode-debugger-tgz`, or
+the second folder in `.upm-staging`. It needs the interpreter package. Then [docs/debugging.md](docs/debugging.md).
+
+### Why generated bindings
+
+In an IL2CPP player (every iOS game, every 64-bit Android game) a type registered with `UserData.RegisterType<T>()` instead
+of `[MoonSharpUserData]` is reached through reflection. Generated bindings are about three times faster, up to six. As
+IL2CPP code on Linux x64, not on a phone, in nanoseconds
+([measured](docs/research/2026-12-24-clr-calls.md#as-il2cpp-code)):
+
+| Lua | Generated | Reflection |
+|---|---:|---:|
+| a static method | 166 | 840 |
+| a method with two `int`s | 282 | 1,616 |
+| set an `int` property | 203 | 899 |
+
+In a development build, and in play mode when the project builds with IL2CPP, the Console names the first type that goes
+through reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns that off. The rest is in
+[docs/source-generator.md](docs/source-generator.md).
+
+### Ship bytecode
+
+Loading the source of its scripts is the largest part of a game's start. As bytecode, 200 KB of Lua load in 15 ms instead of
+52 and take half the memory (IL2CPP code on Linux x64, not on a phone). [docs/game-start.md](docs/game-start.md) has the build
+step that compiles the scripts, what to know before a game downloads bytecode, and how to load without a pause.
 
 ### Managed code stripping
 

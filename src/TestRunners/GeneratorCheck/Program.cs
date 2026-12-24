@@ -120,9 +120,9 @@ namespace MoonSharp.GeneratorCheck
 			Compilation game = Generate(Compile("Game", api, Platform().Append(old.ToMetadataReference())), out var reported);
 			string[] ids = reported.Select(d => d.Id).ToArray();
 
-			return ids.SequenceEqual(new[] { "MSUD003" }) && reported[0].Severity == DiagnosticSeverity.Error && game.SyntaxTrees.Count() == 1
+			return ids.SequenceEqual(new[] { "MSUD004" }) && reported[0].Severity == DiagnosticSeverity.Error && game.SyntaxTrees.Count() == 1
 				? 0
-				: Wrong("old library: the generator reports " + string.Join(", ", reported) + " and writes " + (game.SyntaxTrees.Count() - 1) + " files, not MSUD003 alone");
+				: Wrong("old library: the generator reports " + string.Join(", ", reported) + " and writes " + (game.SyntaxTrees.Count() - 1) + " files, not MSUD004 alone");
 		}
 
 		static int Wrong(string message)

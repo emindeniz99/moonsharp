@@ -9,6 +9,7 @@ namespace DocSamples
 		public string With; // an earlier sample that this one goes on from
 		public string WithText; // an earlier sample that this one gets as the string "text"
 		public string Output; // text that it must print
+		public string Warning; // text of the only warning that the source generator must give
 		public string Skip; // the reason why it is not run
 		public bool Luau; // Lua: ScriptOptions.LuauFeatures
 		public bool Unchecked; // Lua: the comments do not name what it prints
@@ -20,16 +21,16 @@ namespace DocSamples
 		public static readonly Dictionary<string, Context> All = new Dictionary<string, Context>
 		{
 			["README.md csharp 1"] = new Context { Output = "Ann\t6\n1\n" },
-			["README.md csharp 2"] = new Context { After = "Console.WriteLine(UserData.IsTypeRegistered<Player>());", Output = "True" },
-			["README.md csharp 3"] = new Context
+			["README.md lua 1"] = new Context { Before = "player = { Gold = 0 } ", Unchecked = true, Output = "gold: 5" },
+			["README.md csharp 2"] = new Context
 			{
 				Types = "namespace UnityEngine { public class MonoBehaviour { } public static class Debug { public static void LogError(object m, object o) { System.Console.WriteLine(m); } } }",
 				Before = "Script.DefaultOptions.ScriptLoader = new MoonSharp.Interpreter.Loaders.FileSystemScriptLoader(); Script.DefaultOptions.DebugPrint = Console.WriteLine;",
 				After = "typeof(Main).GetMethod(\"Start\", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(new Main(), null);",
-				Files = { ["main.lua"] = "print('hello')" },
-				Output = "hello",
+				Files = { ["main.lua"] = "player.Gold = player.Gold + 5 print('gold: ' .. player.Gold)" },
+				Output = "gold: 5",
 			},
-			["README.md csharp 4"] = new Context
+			["README.md csharp 3"] = new Context
 			{
 				// As in Unity, where the loader finds a module by its name.
 				Before = "Script.DefaultOptions.ScriptLoader = new MoonSharp.Interpreter.Loaders.FileSystemScriptLoader { ModulePaths = new[] { \"?.lua\" } };",
@@ -60,7 +61,7 @@ namespace DocSamples
 				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;",
 				Output = "loaded",
 			},
-			["README.md csharp 5"] = new Context { After = "Console.WriteLine(MoonSharpFactorial());", Output = "120" },
+			["README.md csharp 4"] = new Context { After = "Console.WriteLine(MoonSharpFactorial());", Output = "120" },
 			["MIGRATING.md lua 1"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
 			["MIGRATING.md lua 2"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
 			["MIGRATING.md lua 3"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
@@ -118,7 +119,12 @@ namespace DocSamples
 			},
 			["luacats.md lua 1"] = new Context { Unchecked = true },
 			["luacats.md lua 2"] = new Context { Unchecked = true },
-			["source-generator.md csharp 1"] = new Context { Types = "public struct Vector2 { }" },
+			["source-generator.md csharp 1"] = new Context
+			{
+				// One warning for a struct of another assembly, not one for each member that is written.
+				Usings = "using Vector2 = System.Numerics.Vector2;",
+				Warning = "Scripts can use all of System.Numerics.Vector2, but these members only through reflection, which is slower on IL2CPP: ",
+			},
 			["source-generator.md csharp 2"] = new Context
 			{
 				Types = "[MoonSharpUserData] public class Player { public int Twice(int n) { return 2 * n; } }",

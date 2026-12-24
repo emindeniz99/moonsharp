@@ -122,6 +122,7 @@ namespace MoonSharp.SourceGenerator
 
 			var builder = new Builder(plan, compilation, known, context, target.Location);
 			builder.Fill();
+			builder.ReportForeign();
 			return plan;
 		}
 
@@ -160,6 +161,8 @@ namespace MoonSharp.SourceGenerator
 			readonly GeneratorExecutionContext m_Context;
 			readonly Location m_Location;
 			readonly HashSet<string> m_Hidden;
+			const string Writing = "writing it: ";
+			readonly List<string> m_ForeignByReflection = new List<string>();
 
 			public Builder(TypePlan plan, Compilation compilation, KnownSymbols known, GeneratorExecutionContext context, Location location)
 			{
@@ -818,11 +821,27 @@ namespace MoonSharp.SourceGenerator
 				if (vp.Fallback != null)
 					Report(vp.Name, vp.Fallback);
 				else if (vp.SetFallback != null)
-					Report(vp.Name, "writing it: " + vp.SetFallback);
+					Report(vp.Name, Writing + vp.SetFallback);
+			}
+
+			public void ReportForeign()
+			{
+				if (m_ForeignByReflection.Count > 0)
+					m_Context.ReportDiagnostic(Diagnostic.Create(Diagnostics.ForeignMembersByReflection, m_Location, m_Type.ToDisplayString(), string.Join(", ", m_ForeignByReflection)));
 			}
 
 			void Report(string member, string reason)
 			{
+				// Nobody can change a type of another assembly as the reason advises: one warning for all its members.
+				if (!SymbolEqualityComparer.Default.Equals(m_Type.ContainingAssembly, m_Compilation.Assembly))
+				{
+					if (reason.StartsWith(Writing, System.StringComparison.Ordinal))
+						member += " (writing)";
+					if (!m_ForeignByReflection.Contains(member))
+						m_ForeignByReflection.Add(member);
+					return;
+				}
+
 				m_Context.ReportDiagnostic(Diagnostic.Create(Diagnostics.MemberByReflection, m_Location, m_Type.ToDisplayString(), member, reason));
 			}
 		}

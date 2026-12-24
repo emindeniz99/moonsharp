@@ -30,6 +30,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   extension. `MOONSHARP_NO_LUA_IMPORTER` turns it off, for projects with another
   importer for `.lua` ([README.md](README.md#lua-files-as-assets)). Not run in a Unity
   editor yet, only against a stub of Unity's API.
+- The source generator gives one warning (MSUD003) for a type of another assembly, such as `Vector3`, whose members it cannot
+  all bind, in place of one for each member (MSUD001) with advice that only the author of the type can follow.
 - In Unity, a development build with IL2CPP, and play mode of a project that builds with IL2CPP, write one warning to the
   Console for the first type that scripts reach through reflection: generated bindings are about three
   times faster there, up to six. `MOONSHARP_NO_REFLECTION_WARNING` turns it off.
@@ -139,7 +141,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   property or field with a number, string, boolean, table or enum (40 bytes before), and
   40 bytes less for an object from C#. For this `HardwiredMemberDescriptor` has two more
   protected methods, and `ScriptExecutionContext.Return` takes an object. A source
-  generator that is newer than the library stops the build with error MSUD003; code that
+  generator that is newer than the library stops the build with error MSUD004; code that
   an older generator wrote keeps working
   ([docs/source-generator.md](docs/source-generator.md#versions)).
 - Fewer allocations in the standard library: loops over `pairs`, `ipairs` and

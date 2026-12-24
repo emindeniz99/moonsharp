@@ -17,7 +17,7 @@ One commit each:
 | Constructor fields | `{ x = v, y = 1 }` pushed a key and a value for each field and hashed the key each time. A field whose value is a local or a constant is one instruction, and the instruction keeps the hash |
 | Several results of a library function | The function writes them to the value stack above its arguments. The instruction after the call takes them from there, as it takes `return a, b` of a Lua function |
 
-The DLL grows from 499,712 to 502,784 bytes.
+The DLL grows from 499,712 to 502,784 bytes, before the merge described under "Checked".
 
 ## Load
 
@@ -97,6 +97,26 @@ Bytes per call on 64-bit .NET 8, checked by `AllocationBudgetTests`:
 - `repeat ... until` with locals hardly appears in the game programs, so nobody looked at it.
 - Several results that go to globals, fields or upvalues are still one list.
 
-**Not run: Unity's Mono, IL2CPP, ARM.** Nothing after the first commit was timed. For the library results, only the five
-tests that cover them and the constructors ran, on .NET 8. The unit and embedded suites, the corpus, the Mono and NativeAOT
-suites and the random programs are still to run on this state.
+## With the memory limit
+
+The results lie on the value stack, so `Script.MemoryLimit` counts the strings in those slots too. With the slots alone a
+script kept 40 MB of `gsub` results under a limit of 4 MB. While the script is measured the results are off the
+stack: a measurement goes over the stack and counted them twice.
+
+A string that a C# function returns counts as new, also one that the script holds already. So `table.unpack` of three strings
+of 1 MB fails under a limit of 4 MB. That was so before, with a list.
+
+## A fault that this made frequent
+
+An instruction that takes 64 results or more can ask the interrupt handler of the host. A handler that calls Lua can move
+the value stack, and the instruction then wrote to the old one: a result was lost. `return a, b` had the fault already, with
+`pcall` beside it. `quick.sh` found it, because it moves the stack on purpose.
+
+## Checked
+
+On the branch with the batch of 2026-12-24 merged, Linux x64: unit suite 1,937 (.NET 8), 1,772 on Mono 6.8 (its 58 others
+skip themselves there) and 1,932 as a NativeAOT program; embedded suite 1,864; the corpus in its three modes, 263 each;
+32,000 runs of random programs against the batch, from source and bytecode; three seeds of `quick.sh` against Lua 5.2.4. No failure
+and no difference. The DLL grows by 3,072 bytes to 553,472.
+
+**Not run: Unity's Mono, IL2CPP, ARM.** Nothing after the first commit was timed.

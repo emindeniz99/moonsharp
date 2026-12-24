@@ -193,7 +193,71 @@ On the machine above, x64 Linux, at `7507abea`: the unit suite on .NET 8 and .NE
 bytecode; HostCheck passed. The size of the `netstandard2.0` DLL is 702,464 bytes before and after. Not run:
 Unity and IL2CPP, a phone, ARM64, macOS, Windows, the browser and Java hosts.
 
+## With register code
+
+Added 2026-12-25, after the join with `batch/2026-12-25-a` (`9fd8bc97`), which has the register engine on by default:
+`091b2e12`. Same machine, the 239 KB of `src/DevTools/Research/Parser` (45 sources load, 232 KB, 1,246 functions with the
+chunks; all of them get register code, none falls back). `REGISTER_VM=0` before the harness loads without register code.
+
+Instructions per KB of source (`count.sh`, callgrind) and bytes per KB (`bytes`, .NET 8) [C]:
+
+| | Batch, register code | Batch, without | Joined, register code | Joined, without |
+|---|---:|---:|---:|---:|
+| Mono 6.8, instructions | 724,921 | 734,683 | 649,506 | 665,267 |
+| .NET 8, instructions | 771,966 | 731,295 | 702,076 | 665,404 |
+| .NET 8, bytes | 75,511 | | 64,484 | 58,141 |
+
+So this branch takes 10.4% of the instructions of a load with register code on Mono and 9.1% on .NET, and 14.6% of the
+bytes. Times on this machine vary too much to cite (best of 40 loads of all sources on Mono: 37.2 ms for the batch, 24.2
+joined). IL2CPP and NativeAOT were not measured [U].
+
+Where a load with register code goes on Mono, joined (`phases.py`, which has a phase for the register compiler now) [C]:
+
+| Step | Share | In it |
+|---|---:|---|
+| Lexer and tokens | 29.9% | `NameTable.Get` 3.4%, the token struct 6.8% |
+| Syntax tree | 15.2% | plus the lists that wait for their arrays (`WaitingList`), 3.9% |
+| Scopes | 7.5% | `BuildTimeScopeBlock.IndexOf` 1.7% |
+| Stack code | 21.1% | plus the growth of its arrays, 2.9%; `AddField` and `AddConstant`, which look a name up in a dictionary, 4.1% of it |
+| Register code | 10.7% | plus what it calls in the class library: `Dictionary<string, int>` for the string constants of each function 2.1%, four `List.ToArray` 2.1%, clearing its dictionaries 0.3% |
+| The name of each function | 2.0% | `SourceRef.FormatLocation` and a join for `<file:(line,from-to)>`, made at load for a name that only an error or a debugger reads |
+| Other | 11% | the stack probe of the recursive descent 1.2%, `DynValue.NewString` 0.8% |
+
+Without register code the stack code is fused, 18.5% of that load on Mono (11.9% on .NET); with it fusing does not run, which
+is why the two loads cost nearly the same on Mono.
+
+What the register compiler allocates: 6,343 bytes per KB of source, 1,183 bytes for a function [C]. Per KB: `RInstr[]` 1,612,
+`int[]` (the stack address of each instruction) 1,077, `LuaValue[]` (constants) 977, `RStatement[]` 709, `RegisterProto` 451,
+`SourceRef[]` 384, `RegisterCandidate` 322, `RScope[]` 322, dictionary entries 322, `FieldCache[]` 258.
+
+**Does the stack code have to be made at load?** For none of the 1,246 functions is it run. What making it costs: 21% of
+the instructions of a load on Mono (17% on .NET) and `CodeInstruction[]`, 22.4 KB of the 64.5 KB per KB of source, 35% of
+the bytes of a load. What stands in the way, by reading `RegisterCompiler.cs`, `RegisterProto.cs` and
+`Processor_Registers.cs` [C]:
+
+1. The register compiler runs after the stack compiler and takes addresses from it: each tree node keeps the address of its
+   stack instruction (`Address`, `EndAddress`, the `Address` of a table field), and `RegisterProto.Stack` has one for
+   each register instruction. A function is known by the address of its entry in the stack code (`AddRegisterCode(c.Address)`,
+   the closure instruction).
+2. An error reads stack code: its position (`SourceOf(StackAddress(..))`), the name of the variable in "attempt to index
+   local 'x'" (`Processor_VariableNames` decodes the instructions before the address) and the name of the called function
+   (`CalleeName`). A script that uses `pcall` as control flow would need it at once.
+3. The caches of names are shared with the stack instruction.
+4. A debugger that attaches goes on in stack code at the statement (`RegisterProto.Statements`), and breakpoints are addresses.
+5. A dump is stack code.
+6. The shapes that still leave register code for stack code at run time (asked of the session that lists them).
+7. Making it later needs the tree, which is the larger part of the garbage of a load, or the source and a second parse that
+   gives the same addresses: the work and the memory of a load would then be counted in the middle of an error, under the
+   limits of that moment.
+
+A step between: a pass that only counts addresses, so that the tree gets them and no instruction is stored, keeps the walk
+(most of the 21%) and saves the arrays (the 35% of bytes); the stack code of a chunk would then be made from the source on
+the first error, dump or debugger. Not built; the lead decides.
+
 ## Left
+
+0. [C] With register code (above): the name of each function at load (2.0%), a dictionary of string constants per function
+   in the register compiler (2.1%), four `ToArray` per function (2.1%).
 
 1. [C] The reserve of a chunk's arrays (above): 87.7 KB of the 424 KB.
 2. [C] Source references: 361 objects of 56 bytes and 23 KB of arrays per reload, a tenth of what is left. A

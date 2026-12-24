@@ -152,7 +152,8 @@ in Lua 5.2. The `limits` suite in the corpus checks both on every host.
 
 Lua tables with keys 1..n and nothing else become arrays. An empty table becomes
 `{}`. Return `json.emptyarray()` (built into MoonSharp) for `[]`. Fields set to
-nil do not count, so a table emptied with `table.remove` is still an array.
+nil do not count, so a table emptied with `table.remove` is still an array. A table with both
+`1` and `"1"` as keys is an `output` error, because an object would have the same key twice.
 
 A string with an unpaired surrogate (half of a character outside the BMP, as
 `('👋'):sub(1, 1)` gives) is an `output` error. UTF-8 cannot encode it, and

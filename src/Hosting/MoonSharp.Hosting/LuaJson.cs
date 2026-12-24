@@ -439,6 +439,9 @@ namespace MoonSharp.Hosting
 
 					string key = KeyToString(pair.Key);
 
+					if (pair.Key.Type == DataType.Number && t.Get(key).IsNotNil())
+						throw OutputError("the keys " + key + " and '" + key + "' are the same key in JSON");
+
 					if (!first) sb.Append(',');
 					first = false;
 

@@ -3146,6 +3146,8 @@ changes.
 These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
 
 - `01`, `1.` and `"\u 41 "` in the arguments are `input` errors, as in every other JSON reader.
+- A result with the keys `1` and `"1"` in one table is an `output` error. **Before,** the object had the key twice, and
+  the reader kept one of the values.
 - The TypeScript API sends a `bigint` as a number, as documented. **Before,** Lua got the string
   `"\0bigint:123"`.
 - `WorkerClient` rejects the calls that wait when the worker is terminated or its script does not load, and every later

@@ -101,6 +101,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				fails(function() local none return a .. b .. a .. none end)");
 		}
 
+		[Test]
+		public void Text_NumbersInAChainAreWrittenAsAlone()
+		{
+			AssertLog("7 numbers", @"
+				local texts = { '', 'x', ('y'):rep(199), ('z'):rep(201) }
+				local count = 0
+				for _, v in ipairs{ 0, 1023, 1024, -5, 2^53, 0.1, 1e300 } do
+					local alone = tostring(v)
+					for _, t in ipairs(texts) do
+						local short, long = t .. v, v .. t .. v .. '-' .. v
+						assert(short == t .. alone and long == table.concat({ alone, t, alone, '-', alone }), alone)
+						assert(v .. v == alone .. alone and v .. t == alone .. t, alone)
+					end
+					count = count + 1
+				end
+				log(count .. ' numbers')");
+			Budget("join_numbers", "local a, x = 'hp ', 0.1\nreturn function(n) for i = 1, n do local s = a .. x .. '/' .. 123456 end end", Script.DefaultOptions.RegisterVm ? 56 : 200);
+		}
+
 		// find, match and gmatch from register code write their results where the call wants them.
 		[Test]
 		public void Text_EveryNumberOfResultsIsTheSameAsStackCode()
@@ -173,13 +192,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Script script = new Script(CoreModules.Preset_Complete);
 			script.MemoryLimit = script.MeasureMemory() + 3000000;
 			DynValue r = script.DoString(@"
-				local big, a, b = ('x'):rep(500000), 'a', 'b'
+				local big, a, b, c = ('x'):rep(500000), 'a', 'b', ('c'):rep(150)
 				local ok, e = pcall(function() return a .. b .. a .. big .. big .. big end)
-				return ok, tostring(e):find('not enough memory', 1, true) ~= nil, a .. b .. a, a .. b .. a .. b");
+				return ok, tostring(e):find('not enough memory', 1, true) ~= nil, a .. b .. a, a .. b .. a .. b, #(c .. c .. a)");
 			Assert.AreEqual(false, r.Tuple[0].Boolean);
 			Assert.AreEqual(true, r.Tuple[1].Boolean);
 			Assert.AreEqual("aba", r.Tuple[2].String);
 			Assert.AreEqual("abab", r.Tuple[3].String);
+			Assert.AreEqual(301, r.Tuple[4].Number); // too long for the buffer of short texts
 		}
 
 		[Test]

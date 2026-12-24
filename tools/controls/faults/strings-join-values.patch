@@ -2,15 +2,15 @@ Fault: a chain of concatenations joins a value that is no string instead of aski
 Test: unit LibraryAllocationTests.Text_AChainOfConcatenationsMakesOneString
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterLibrary.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterLibrary.cs
-index 0295011e..72c14e74 100644
+index 8653bb6c..193d91f1 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterLibrary.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterLibrary.cs
-@@ -223,7 +223,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -246,7 +246,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
  			for (int k = more + 1; k >= 0 && joins; k--)
  			{
- 				int from = k > more ? last.C : p.Code[pc - 1 + more - k].B;
--				string text = RegisterText(ref (from >= 0 ? ref items[bp + from] : ref p.K[~from]));
-+				string text = RegisterText(ref (from >= 0 ? ref items[bp + from] : ref p.K[~from])) ?? "";
+-				string text = RegisterText(ref JoinedValue(p, items, pc, bp, k));
++				string text = RegisterText(ref JoinedValue(p, items, pc, bp, k)) ?? "";
  				joins = text != null;
  
  				if (joins)

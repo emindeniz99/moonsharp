@@ -133,6 +133,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void InteropModes_TheOverloadMoonSharpChoosesIsTheOneThatRuns()
+		{
+			Check(typeof(Box), new Type[0],
+				// F(int) overridden next to F(long): C# itself would call F(long).
+				"o:Describe(1)", "int",
+				"o[1]", "item",
+				"tostring(o), o:ToString('f')", "box box f");
+		}
+
+		[Test]
 		public void InteropModes_AnOverrideOfOneAccessorKeepsTheOther()
 		{
 			Check(typeof(Box), new Type[0], "(function() o.Size = 5 return o.Size end)()", "105");

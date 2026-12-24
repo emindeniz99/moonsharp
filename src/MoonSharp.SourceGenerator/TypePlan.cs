@@ -491,12 +491,21 @@ namespace MoonSharp.SourceGenerator
 			string ChooseReceiver(IMethodSymbol m, bool readOnly, out Receiver receiver, out ITypeSymbol receiverType)
 			{
 				INamedTypeSymbol declaring = m.ContainingType;
-				receiverType = declaring;
 				receiver = Receiver.Reference;
 
 				// Classes and interfaces: through the declaring type, so a base method hidden by a derived
-				// one with the same signature is still the one called, as reflection calls it.
-				if (!m_Type.IsValueType)
+				// one with the same signature is still the one called, as reflection calls it. An override
+				// goes through the type that first declared the method: C# does not consider an override when
+				// another method of its type fits the arguments (F(long) next to an override of F(int)).
+				IMethodSymbol first = m;
+				while (first.OverriddenMethod != null)
+					first = first.OverriddenMethod;
+
+				bool sameReturn = SymbolEqualityComparer.Default.Equals(first.ReturnType, m.ReturnType);
+				receiverType = sameReturn ? first.ContainingType : declaring;
+
+				// A struct overrides only methods of object and ValueType: a virtual call on the box.
+				if (!m_Type.IsValueType || !SymbolEqualityComparer.Default.Equals(first, m))
 					return null;
 
 				if (!SymbolEqualityComparer.Default.Equals(declaring, m_Type))
@@ -513,16 +522,6 @@ namespace MoonSharp.SourceGenerator
 					receiver = Receiver.Copy;
 					receiverType = m_Type;
 					return null;
-				}
-
-				// An override of object or ValueType, called as a virtual call on the box.
-				for (IMethodSymbol o = m.OverriddenMethod; o != null; o = o.OverriddenMethod)
-				{
-					if (o.OverriddenMethod == null)
-					{
-						receiverType = o.ContainingType;
-						return null;
-					}
 				}
 
 				// An implicit interface implementation, called through the interface on the box.

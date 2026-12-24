@@ -47,7 +47,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			CheckTokenType(lcontext, TokenType.In);
 
-			m_RValues = Expression.ExprList(lcontext).ToArray();
+			m_RValues = Expression.ExprList(lcontext);
 
 			lcontext.Scope.PushLoopBlock();
 
@@ -198,8 +198,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			bc.Emit_Pop(3);
 
-			foreach (int jump in L.BreakJumps)
-				bc.SetNumVal(jump, exitpointBreaks);
+			L.SetBreakPoint(bc, exitpointBreaks);
 
 			bc.SetNumVal(endjump, exitpointLoopExit);
 

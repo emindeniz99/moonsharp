@@ -40,6 +40,10 @@ positions of errors.
 
 ### Added
 
+- Errors as data: an exception of a script says its kind, its place with columns, the variable it blames and the calls as a list, on every way
+  out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.
+- A list of the types whose API stays for a major version ([docs/features.md](docs/features.md#which-api-stays)). The other public types may change.
+- `tostring({})` and `%p` count the objects of each script from 1, when they are first shown: two equal runs print the same.
 - Unity: **MoonSharp > Compile Scripts at Build** puts bytecode in place of the source of every `.lua` file into a player, without code of
   yours and without files in the project. Off until you turn it on ([docs/game-start.md](docs/game-start.md)).
 - A script waits for C# work ([docs/await.md](docs/await.md)): a call of a registered method, a delegate or a generated
@@ -196,6 +200,13 @@ positions of errors.
   (19% fewer instructions on Mono, 13% on .NET 8), a metamethod's name and the key of the random generator are hashed
   once, a pattern is read from an array, and a string of one character is not allocated again
   ([measurements](docs/research/2026-12-24-string-scan.md)).
+- A load makes fewer objects: the lists of the tree are arrays of their exact
+  length, a block keeps its locals in an array, an operator chain is parsed and
+  compiled over shared stacks, and the lexer reads a character of the source
+  1.39 times instead of 2.76. A reload of a 4.9 KB script allocates 19% fewer
+  bytes on .NET 8 and a third fewer objects (counted on Mono); a load takes 9%
+  fewer instructions
+  ([measurements](docs/research/2026-12-24-load-garbage.md)).
 - Loading a script is faster and makes less garbage: the lexer makes no object
   for a token and no string for a name it has seen, a reserved word, an operator
   or a comment, and a source is split into lines only for a debugger. Per KB of

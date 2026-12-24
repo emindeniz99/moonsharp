@@ -102,7 +102,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			}
 			catch (System.OutOfMemoryException)
 			{
-				throw StringLib.LongText.NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 		}
 

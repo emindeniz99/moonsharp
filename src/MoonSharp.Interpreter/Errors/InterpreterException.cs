@@ -109,12 +109,41 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public const string ScriptStackTraceKey = "MoonSharp.ScriptStackTrace";
 
-		// For StackTrace: the script of CallStack, and the first place the error was given.
-		internal Script StackScript;
-		internal SourceRef StackLocation;
+		/// <summary>
+		/// The key in <see cref="Exception.Data"/> of the same calls as a list of <see cref="ScriptStackFrame"/>
+		/// (<c>IReadOnlyList&lt;ScriptStackFrame&gt;</c>), as in <see cref="ScriptStack"/>.
+		/// </summary>
+		public const string ScriptStackKey = "MoonSharp.ScriptStack";
 
-		// The line of StackLocation, for an error in a chunk that did not compile: the Script forgets its source.
-		internal string StackFirstLine;
+		// For ScriptStack: the script of CallStack.
+		internal Script StackScript;
+
+		// The place of an error in a chunk that did not compile, kept because the Script forgets its source.
+		internal ScriptStackFrame StackFirst;
+
+		private ScriptStackFrame[] m_ScriptStack;
+
+		/// <summary>
+		/// The calls of the script, the innermost first: what <see cref="StackTrace"/> shows as text. A syntax error is in a
+		/// chunk that did not run: its place comes first, then the calls that loaded it. Empty for an exception that no script
+		/// raised. An exception of C# that passed a script has them in its Data (<see cref="ScriptStackKey"/>).
+		/// </summary>
+		public IReadOnlyList<ScriptStackFrame> ScriptStack
+		{
+			get
+			{
+				if (m_ScriptStack != null)
+					return m_ScriptStack;
+
+				ScriptStackFrame[] frames = ScriptStackTrace.Frames(StackScript, StackFirst, CallStack);
+
+				// the calls come when the error leaves the function that raised it
+				if (CallStack != null)
+					m_ScriptStack = frames;
+
+				return frames;
+			}
+		}
 
 		/// <summary>
 		/// Gets the stack trace: the calls of the script, one a line as "  at name () (at chunk:line)", then those of C#.
@@ -132,13 +161,7 @@ namespace MoonSharp.Interpreter
 
 		private string GetScriptStackTrace()
 		{
-			if (StackScript == null)
-				return null;
-
-			// A syntax error is in a chunk that did not run: its line comes before the calls that loaded it.
-			SourceRef first = StackFirstLine == null && (CallStack == null || this is SyntaxErrorException) ? StackLocation : null;
-			string calls = ScriptStackTrace.Format(StackScript, first, CallStack);
-			return StackFirstLine == null ? calls : StackFirstLine + calls;
+			return StackScript == null ? null : ScriptStackTrace.Format(StackScript, ScriptStack);
 		}
 
 		/// <summary>
@@ -177,10 +200,10 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// The name of the chunk whose position the interpreter put in front of the message, or null when it put
-		/// none: an error with level 0, such as a message that a script caught and raises again, or an error that
-		/// a host's C# code raised. A host reads the position here, not from the text of the message, which a
-		/// script writes.
+		/// The name of the chunk with the error: the position that the interpreter put in front of the message. An error value
+		/// that is not a string and an interrupt have no position in the message; they have the place where the script was.
+		/// Null when there is none: an error with level 0, such as a message that a script caught and raises again, or an
+		/// error outside a script. A host reads the position here, not from the text of the message, which a script writes.
 		/// </summary>
 		public string ChunkName { get; internal set; }
 
@@ -190,6 +213,77 @@ namespace MoonSharp.Interpreter
 		public int Line { get; internal set; }
 
 		/// <summary>
+		/// The first column of the code with the error in <see cref="Line"/>, in UTF-16 characters from 1 as in an editor, or 0
+		/// when it is not known. The columns in the text of a message count from 0.
+		/// </summary>
+		public int Column { get; internal set; }
+
+		/// <summary>
+		/// The line of <see cref="EndColumn"/>, or 0 without a position.
+		/// </summary>
+		public int EndLine { get; internal set; }
+
+		/// <summary>
+		/// The column after the last one of the code with the error, from 1, or 0 when it is not known.
+		/// </summary>
+		public int EndColumn { get; internal set; }
+
+		/// <summary>
+		/// What went wrong. The text of a message and the form "main.lua:(3,5-9): " in front of it may change in any version;
+		/// this, the position, the variable and <see cref="ScriptStack"/> do not.
+		/// </summary>
+		public ScriptErrorKind Kind
+		{
+			get
+			{
+				return this is SyntaxErrorException ? ScriptErrorKind.Syntax
+					: this is ScriptInterruptedException ? ScriptErrorKind.Interrupted : m_Kind;
+			}
+			internal set { m_Kind = value; }
+		}
+
+		private ScriptErrorKind m_Kind;
+
+		/// <summary>
+		/// For an error like "attempt to index a nil value (field 'x')", what the variable is, in Lua's words: "global",
+		/// "local", "upvalue", "field", "method" or "constant". Null when the error blames no variable.
+		/// </summary>
+		public string VariableKind { get; internal set; }
+
+		/// <summary>
+		/// The name of that variable, 'x', or null when it has none that is known: the field in <c>t[i].name</c>.
+		/// </summary>
+		public string VariableName { get; internal set; }
+
+		// What an exception made from this one keeps, besides the text.
+		internal void CopyDetails(InterpreterException from)
+		{
+			Kind = from.Kind;
+			VariableKind = from.VariableKind;
+			VariableName = from.VariableName;
+			ChunkName = from.ChunkName;
+			Line = from.Line;
+			Column = from.Column;
+			EndLine = from.EndLine;
+			EndColumn = from.EndColumn;
+			InstructionPtr = from.InstructionPtr;
+			CallStack = from.CallStack;
+			StackScript = from.StackScript;
+			StackFirst = from.StackFirst;
+		}
+
+		internal void SetPosition(Script script, SourceRef at)
+		{
+			int column, endColumn;
+			at.GetColumns(script, out column, out endColumn);
+			ChunkName = script.GetSourceCode(at.SourceIdx).Name;
+			Line = at.FromLine;
+			EndLine = at.ToLine;
+			Column = column;
+			EndColumn = endColumn;
+		}
+
+		/// <summary>
 		/// Gets or sets a value indicating whether the message should not be decorated
 		/// </summary>
 		public bool DoNotDecorateMessage { get; set; }
@@ -197,8 +291,7 @@ namespace MoonSharp.Interpreter
 
 		internal void DecorateMessage(Script script, SourceRef sref, int ip = -1)
 		{
-			StackScript = script;
-			StackLocation = StackLocation ?? sref;
+			StackScript = StackScript ?? script; // the innermost one, whose calls CallStack has
 
 			if (Decoration == null) // "" is the message of error("", 2) in a function that C# called
 			{
@@ -214,10 +307,7 @@ namespace MoonSharp.Interpreter
 					this.DecoratedMessage = string.Format("{0}: {1}", sref.FormatLocation(script), this.Message);
 
 					if (sref.SourceIdx >= 0 && !sref.IsClrLocation)
-					{
-						ChunkName = script.GetSourceCode(sref.SourceIdx).Name;
-						Line = sref.FromLine;
-					}
+						SetPosition(script, sref);
 				}
 				else
 				{

@@ -197,7 +197,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (OutOfMemoryException)
 			{
-				throw LongText.NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
         }
 
@@ -212,7 +212,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (OutOfMemoryException)
 			{
-				throw LongText.NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
         }
 
@@ -266,7 +266,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (OutOfMemoryException)
 			{
-				throw LongText.NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
         }
 
@@ -300,7 +300,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (OutOfMemoryException)
 			{
-				throw LongText.NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
         }
 

@@ -54,6 +54,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				ex.CallStack = Debugger_GetCallStack(sref);
 
+				// Neither has a position in its message.
+				if (ex.ChunkName == null && (ex.ErrorObject != null || ex is ScriptInterruptedException))
+				{
+					foreach (WatchItem call in ex.CallStack)
+					{
+						if (ScriptStackTrace.IsUserCode(m_Script, call.Location))
+						{
+							ex.SetPosition(m_Script, call.Location);
+							break;
+						}
+					}
+				}
+
 				// An exception takes the time of a thousand instructions, more on Mono, and deep in a recursion
 				// this list takes a whole interval, so a script that catches such errors in a loop could run far
 				// past a time limit. The loop looks at this count when it goes on after a pcall.

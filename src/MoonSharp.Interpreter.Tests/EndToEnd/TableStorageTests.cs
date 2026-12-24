@@ -401,18 +401,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// Integer keys stored one after the other need no entry each in the hash part for their place in the
-		// order, also when the table has other keys first.
+		// order, also when the table does not start at 1 or has other keys first.
 		[Test]
 		public void IntegerKeysInARowShareOneEntry()
 		{
 			Script script = new Script();
 			script.DoString(@"
-				from0, field, listed = {}, { n = 0 }, { name = 'x', 1, 2, 3, 4, 5, 6, 7, 8 }
+				from2, from0, field, listed = {}, {}, { n = 0 }, { name = 'x', 1, 2, 3, 4, 5, 6, 7, 8 }
+				for i = 2, 10000 do from2[i] = true end
 				for i = 0, 10000 do from0[i] = i end
 				for i = 1, 10000 do field[i] = i; field.n = i end
 				for i = 9, 10000 do listed[i] = i end
 			");
 
+			Assert.AreEqual(1, EntriesOf(script.Globals.Get("from2").Table));
 			Assert.AreEqual(2, EntriesOf(script.Globals.Get("from0").Table));
 			Assert.AreEqual(2, EntriesOf(script.Globals.Get("field").Table));
 			Assert.AreEqual(2, EntriesOf(script.Globals.Get("listed").Table));

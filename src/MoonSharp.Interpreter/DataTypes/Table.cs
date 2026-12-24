@@ -16,7 +16,7 @@ namespace MoonSharp.Interpreter
 	/// booleans and small integers); changing a <see cref="DynValue"/> after storing it does not change the
 	/// table.</item>
 	/// <item>A key goes to the array part when it is at most max(2 * capacity, 4) and at most 4096 past the
-	/// capacity, and when more than half of the grown array would hold values; on growth, hash keys in the new
+	/// capacity, and when at least half of the grown array would hold values; on growth, hash keys in the new
 	/// range move into the array.</item>
 	/// <item>The hash part is a compact dictionary: entries are appended in insertion order and chained from
 	/// bucket heads. Tables that got the same keys in the same order keep each key in the same entry, which
@@ -1027,7 +1027,9 @@ namespace MoonSharp.Interpreter
 			if (key > newLen || key - len > MaxArrayGap)
 				return false;
 
-			// Lua's rule: grow only when more than half of the new size would hold values. A queue over ever
+			// Lua's rule, with "at least" for its "more than": grow only when half of the new size would hold
+			// values. So a table filled from key 2 on grows like one filled from 1; Lua finds room for it
+			// when its hash part is full, which here would cost an entry for each key. A queue over ever
 			// growing integer keys would otherwise grow the array without bound while few slots are live.
 			// A full sequence (the keys known to have values cover the array) needs no count; after a refusal
 			// the next len checks are skipped, so the count stays amortised O(1) per insert.
@@ -1048,7 +1050,7 @@ namespace MoonSharp.Interpreter
 						live++;
 				}
 
-				if (live + 1 <= newLen / 2)
+				if (live + 1 < newLen / 2)
 				{
 					m_GrowSkip = len;
 					return false;

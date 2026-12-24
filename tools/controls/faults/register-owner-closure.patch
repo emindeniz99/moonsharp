@@ -1,0 +1,17 @@
+Fault: register code: a function of another script runs in this one
+Test: unit ForeignFunctionTests.ForeignFunction_IsAScriptError REGISTER_VM=1
+Test: unit ForeignFunctionTests.ForeignFunction_IsAScriptError REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+index ecc283c0..745fc11f 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+@@ -2798,7 +2798,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		// null for one that has none yet, or that another script owns: the general call finds that out.
+ 		private RegisterProto RegisterCodeOf(Closure closure)
+ 		{
+-			return closure.OwnerScript == m_Script ? closure.Register : null;
++			return closure.Register;
+ 		}
+ 
+ 		private static OpCode StackArithmeticOfIntegers(int op)

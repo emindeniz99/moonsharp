@@ -1,0 +1,18 @@
+Fault: register code: a return of one value does not close the upvalues of the function, so a closure sees values of a later call
+Test: unit ClosureTests.NestedOutOfScopeUpvalues REGISTER_VM=1
+Test: unit ClosureTests.NestedOutOfScopeUpvalues REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+index ecc283c0..ca7c5620 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+@@ -2542,9 +2542,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 								goto leave;
+ 							}
+ 
+-							if (m_OpenUpvalues != null && m_OpenUpvalues.Index >= bp)
+-								CloseUpvalues(bp);
+-
+ 							int function = bp - frame.ArgCount - 1;
+ 							m_ExecutionStack.RemoveRegisterCall();
+ 							frame = ref m_ExecutionStack.Peek();

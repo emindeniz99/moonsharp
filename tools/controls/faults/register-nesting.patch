@@ -1,0 +1,17 @@
+Fault: register code: a call does not pass on how many metamethod calls it is in, so an __index through a helper is not stopped at 200
+Test: unit NativeStackGuardTests.NativeStack_MetamethodRecursionIsACStackOverflow REGISTER_VM=1
+Test: unit NativeStackGuardTests.NativeStack_MetamethodRecursionIsACStackOverflow REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+index ecc283c0..241c461c 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+@@ -2490,7 +2490,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 								frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
+ 								frame.Function = closure;
+ 								frame.Flags = CallStackItemFlags.RegisterCall | CallStackItemFlags.RegisterFrame;
+-								frame.CCalls = cCalls;
++								frame.CCalls = 0;
+ 
+ 								if (callee.VarArgs >= 0)
+ 								{

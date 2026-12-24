@@ -1,0 +1,16 @@
+Fault: register code: after a getter that calls Lua the next instructions read the array that the value stack has left
+Test: unit RegisterVmTests.RegisterVm_TheStackCanGrowInEveryInstruction REGISTER_VM=1
+Test: unit RegisterVmTests.RegisterVm_TheStackCanGrowInEveryInstruction REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+index ecc283c0..fbad8a38 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+@@ -2157,7 +2157,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 							SavePc(pc);
+ 							address = RegisterMember(p, pc, bp + ins.A, ref table, resume);
+-							items = m_ValueStack.Items; // a getter can call Lua, which can need a larger stack
+ 
+ 							if (address == NO_ADDRESS)
+ 								continue;

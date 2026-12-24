@@ -69,6 +69,8 @@ the assemblies of Unity 2021.3.45f2 and 6000.0.85f1, for the editor and for play
 Framework, and Unity's linker keeps what MoonSharp needs at every stripping level
 ([src/DevTools/Research/UnityLocal](src/DevTools/Research/UnityLocal/README.md)).
 
+For Unity 7, which replaces Mono with CoreCLR, see [docs/unity7.md](docs/unity7.md): checked on .NET 10, not in an editor.
+
 This fork has no release and no `upm/...` branches yet, so Unity cannot install it from a git URL, and the packages of
 [upstream](docs/upstream.md) do not have the changes of this fork. Use a tarball.
 

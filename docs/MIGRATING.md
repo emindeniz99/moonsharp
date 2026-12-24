@@ -5426,6 +5426,25 @@ success (dkjson's tests do) now sees that it cannot have it.
 
 **Affected:** scripts that compared the result with "n/a".
 
+## A named field after a call or `...` cuts it to one value in Lua 5.5
+
+**Before:** `{f(), x = 1}` and `{..., n = select("#", ...)}` kept all the values of `f()` and `...`, in every version of the language.
+
+**After:** a Lua 5.5 script gets one value there, as Lua gives, since only the last field of a constructor can give several. In a Lua 5.2 script all of
+them stay.
+
+**Affected:** Lua 5.5 scripts with a call or `...` as the last value of a list and a named field after it. Put the call last, `{x = 1, f()}`, or use
+`table.pack(...)`, which has `n`. There is no error: the other values are missing.
+
+## No parameter after `...`
+
+**Before:** a Lua 5.2 script could write `function(..., a)`. `...` was one argument then, the one at its place, and `a` the next: `f(1, 2, 3)` gave
+1 and 2, and the 3 was lost.
+
+**After:** `')' expected near ','` when the script is loaded, as in Lua and as a Lua 5.5 script got before.
+
+**Affected:** scripts with such a function. `function(x, a)`, with `x` for `...`, does what it did; `function(a, ...)` is mostly what was meant.
+
 ## What the original changed between 2.0.0 and the base of this fork
 
 The entries above start at the fork's base, the original's `master` of 2020. A game that comes from the release 2.0.0 of 2016 also meets what

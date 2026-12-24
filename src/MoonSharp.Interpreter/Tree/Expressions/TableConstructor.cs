@@ -76,7 +76,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			Expression value = Expr(lcontext);
 
-			AddNamedField(key, value, lcontext.CallCount != callsBefore, lcontext.Lexer.Current.PrevLine);
+			AddNamedField(lcontext, key, value, lcontext.CallCount != callsBefore, lcontext.Lexer.Current.PrevLine);
 		}
 
 		private void StructField(ScriptLoadingContext lcontext, int callsBefore)
@@ -88,12 +88,19 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			Expression value = Expr(lcontext);
 
-			AddNamedField(key, value, lcontext.CallCount != callsBefore, lcontext.Lexer.Current.PrevLine);
+			AddNamedField(lcontext, key, value, lcontext.CallCount != callsBefore, lcontext.Lexer.Current.PrevLine);
 		}
 
 
-		private void AddNamedField(Expression key, Expression value, bool hasCall, int line)
+		private void AddNamedField(ScriptLoadingContext lcontext, Expression key, Expression value, bool hasCall, int line)
 		{
+			int last = m_PositionalValues.Count - 1;
+
+			// { f(), x = 1 }: Lua takes one value of a call or '...' that is not the last field. A Lua 5.2 script gets all of them, as it
+			// always did here.
+			if (last >= 0 && lcontext.Script.Lua55 && RegisterCompiler.IsMulti(m_PositionalValues[last]))
+				m_PositionalValues[last] = new AdjustmentExpression(lcontext, m_PositionalValues[last]);
+
 			m_CtorArgs.Add(new KeyValuePair<Expression, Expression>(key, value));
 			m_PositionalBefore.Add(m_PositionalValues.Count);
 			m_Lines.Add(line);

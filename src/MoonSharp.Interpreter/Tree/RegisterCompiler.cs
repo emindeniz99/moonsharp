@@ -421,7 +421,7 @@ namespace MoonSharp.Interpreter.Tree
 		/// <summary>
 		/// Whether the last expression of a list gives all its values.
 		/// </summary>
-		static bool IsMulti(Expression e)
+		internal static bool IsMulti(Expression e)
 		{
 			return e is FunctionCallExpression || IsVarArgs(e);
 		}

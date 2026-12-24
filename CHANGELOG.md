@@ -160,6 +160,10 @@ positions of errors.
 
 ### Changed
 
+- Functions of any length, those of `Script.LoadFunction`, and those with `x[1, 2]`, with more than 120 arguments in a call or 100 variables in a `for` run as
+  register code too.
+- A Lua 5.5 script gets one value of a call or `...` that a named field follows: `{f(), x = 1}`, as in Lua; `function(..., a)` is a syntax error in Lua
+  5.2 scripts too ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - A number becomes text with no garbage but the string, and in fewer steps: `'score ' .. n` makes one string (the text
   of a whole number from 0 to 1023 is kept), `tostring(n)` no array, and the digits of a float no longer go through the
   runtime's formatter and parser. On Mono `'x ' .. i / 3` takes 2,180 instructions where it took 4,162, and in a Lua 5.5

@@ -31,7 +31,7 @@ function Sample_Quest:Give(owner, progress) end
 
 ---Waits for C#: the script goes on with the result when the work is done.
 ---@param name string
----@return number
+---@return integer
 function Sample_Quest:Load(name) end
 
 ---@param kind string

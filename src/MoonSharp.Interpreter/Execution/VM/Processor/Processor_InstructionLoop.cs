@@ -2823,6 +2823,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Mod:
 				case OpCode.Power:
 				case OpCode.IndexN:
+				case OpCode.IterPrep:
+				case OpCode.IterPrepLuau:
 					return true;
 				default: // Index too: userdata[f()] passes every result to the indexer
 					return false;
@@ -2868,6 +2870,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Pop:
 					stack.CropAtCount(function);
 					return address + 1;
+				case OpCode.IterPrep:
+				case OpCode.IterPrepLuau:
+					// for ... in pairs(t): the first three results are what the loop keeps on the stack.
+					if (user.NumVal == 1 && (items[first].Type == DataType.Function || items[first].Type == DataType.ClrFunction))
+					{
+						LuaValue s = count > 1 ? items[first + 1] : LuaValue.Nil, var = count > 2 ? items[first + 2] : LuaValue.Nil;
+						items[function] = items[first];
+						stack.Resize(function + 3);
+						items = stack.Items;
+						items[function + 1] = s;
+						items[function + 2] = var;
+						return address + 1;
+					}
+
+					// anything else, as one value for IterPrep
+					LuaValue list = TakeResultList(first);
+					stack.CropAtCount(function);
+					stack.Push(list);
+					return address;
 				case OpCode.TblInitI:
 				case OpCode.Call:
 				case OpCode.ThisCall:

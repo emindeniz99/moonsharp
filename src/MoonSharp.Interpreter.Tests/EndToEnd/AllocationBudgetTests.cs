@@ -114,17 +114,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// ---------------------------------------------------------------------------------------------
 		// A generic for keeps its iterator, its state and its control variable in three places on the value stack,
-		// as Lua does: the loop made an array for them, 120 bytes, and a tuple of what the expressions gave.
+		// as Lua does: a loop over pairs or ipairs made a tuple and an array, 240 to 290 bytes, however it ended.
 
 		static readonly string[,] GenericForLoops =
 		{
+			{ "pairs", "for k, v in pairs(map) do s = s + v end" },
+			{ "ipairs", "for j, v in ipairs(list) do s = s + v end" },
 			{ "next", "for k, v in next, map do s = s + v end" },
-			{ "next and break", "for k, v in next, map do s = s + v break end" },
-			{ "next and goto", "for k, v in next, map do goto out end ::out::" },
-			{ "next and return", "s = s + first(map)" },
-			{ "nested", "for k, v in next, map do for j, w in next, list do s = s + w end end" },
-			{ "three variables", "for k, v, w in next, map do s = s + v end" },
+			{ "one variable", "for k in pairs(map) do s = s + 1 end" },
+			{ "three variables", "for k, v, w in pairs(map) do s = s + v end" },
+			{ "break", "for k, v in pairs(map) do s = s + v break end" },
+			{ "break in ipairs", "for j, v in ipairs(list) do if j == 2 then break end end" },
+			{ "goto", "for k, v in pairs(map) do goto out end ::out::" },
+			{ "return", "s = s + first(map)" },
+			{ "nested", "for j, v in ipairs(list) do for k, w in pairs(map) do s = s + w end end" },
+			{ "empty", "for k, v in pairs(none) do s = s + v end" },
 			{ "a Lua iterator", "for j in count, 3, 0 do s = s + j end" },
+			{ "Luau: a table", "for k, v in map do s = s + v end" },
+			{ "Luau: a list and break", "for j, v in list do if j == 2 then break end end" },
 		};
 
 		[Test]
@@ -136,9 +143,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			for (int c = 0; c < GenericForLoops.GetLength(0); c++)
 			{
-				Action<long> loop = LuaLoop(new Script(), @"
+				Script script = new Script();
+
+				if (GenericForLoops[c, 0].StartsWith("Luau"))
+					script.Options.LuauFeatures = LuauFeatures.GeneralizedIteration;
+
+				Action<long> loop = LuaLoop(script, @"
 					local map, list, none = { a = 1, b = 2, c = 3 }, { 1, 2, 3 }, {}
-					local function first(t) for k, v in next, t do return v end end
+					local function first(t) for k, v in pairs(t) do return v end end
 					local function count(to, j) if j < to then return j + 1 end end
 					return function(n)
 						local s = 0

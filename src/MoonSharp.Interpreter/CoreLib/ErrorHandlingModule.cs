@@ -62,40 +62,8 @@ namespace MoonSharp.Interpreter.CoreLib
 						Processor.LeaveNative();
 					}
 
-					// Only a function of this script: the call refuses any other value before the frame that
-					// carries these handlers exists, so such a request goes the second way.
-					if (ret.Type == DataType.TailCallRequest && ret.TailCallData.Continuation == null && ret.TailCallData.ErrorHandler == null
-						&& (ret.TailCallData.Function.Type == DataType.ClrFunction || (ret.TailCallData.Function.Type == DataType.Function
-							&& ret.TailCallData.Function.Function.OwnerScript == executionContext.GetScript())))
-					{
-						return DynValue.NewTailCallReq(new TailCallData()
-						{
-							Args = ret.TailCallData.Args,
-							Function = ret.TailCallData.Function,
-							Continuation = new CallbackFunction(pcall_continuation, funcName),
-							ErrorHandler = new CallbackFunction(pcall_onerror, funcName),
-							ErrorHandlerBeforeUnwind = handlerBeforeUnwind
-						});
-					}
-					else if (ret.Type == DataType.TailCallRequest || ret.Type == DataType.YieldRequest)
-					{
-						// The function goes on with handlers of its own (tostring's check of __tostring), asks
-						// for a call of a value that is no function, or yields (pcall(coroutine.yield)). Hand
-						// its request to the VM from a function that
-						// carries pcall's handlers: the VM keeps that frame until the request completes.
-						return DynValue.NewTailCallReq(new TailCallData()
-						{
-							Args = new DynValue[0],
-							Function = CallbackFunction.NewInternal((c, x) => ret, funcName),
-							Continuation = new CallbackFunction(pcall_continuation, funcName),
-							ErrorHandler = new CallbackFunction(pcall_onerror, funcName),
-							ErrorHandlerBeforeUnwind = handlerBeforeUnwind
-						});
-					}
-					else
-					{
-						return DynValue.NewTupleNested(DynValue.True, ret);
-					}
+					return ret.Type == DataType.TailCallRequest || ret.Type == DataType.YieldRequest
+						? ProtectRequest(executionContext.GetScript(), ret, funcName, handlerBeforeUnwind) : DynValue.NewTupleNested(DynValue.True, ret);
 				}
 				catch (ScriptRuntimeException ex)
 				{
@@ -127,6 +95,32 @@ namespace MoonSharp.Interpreter.CoreLib
 					ErrorHandlerBeforeUnwind = handlerBeforeUnwind
 				});
 			}
+		}
+
+		/// <summary>
+		/// The request of a C# function that pcall or xpcall called, with their handlers.
+		/// </summary>
+		internal static DynValue ProtectRequest(Script script, DynValue request, string funcName, DynValue handlerBeforeUnwind)
+		{
+			TailCallData call = request.Type == DataType.TailCallRequest ? request.TailCallData : null;
+
+			// Only a function of this script: the call refuses any other value before the frame that carries pcall's
+			// handlers exists.
+			bool isPlainTailCall = call != null && call.Continuation == null && call.ErrorHandler == null
+				&& (call.Function.Type == DataType.ClrFunction
+					|| (call.Function.Type == DataType.Function && call.Function.Function.OwnerScript == script));
+
+			// A function that goes on with handlers of its own (tostring's check of __tostring), asks for a call of
+			// a value that is no function, or yields (pcall(coroutine.yield)): hand its request to the VM from a
+			// function that carries pcall's handlers. The VM keeps that frame until the request completes.
+			return DynValue.NewTailCallReq(new TailCallData()
+			{
+				Args = isPlainTailCall ? call.Args : new DynValue[0],
+				Function = isPlainTailCall ? call.Function : CallbackFunction.NewInternal((c, x) => request, funcName),
+				Continuation = new CallbackFunction(pcall_continuation, funcName),
+				ErrorHandler = new CallbackFunction(pcall_onerror, funcName),
+				ErrorHandlerBeforeUnwind = handlerBeforeUnwind
+			});
 		}
 
 		private static DynValue ErrorResult(ScriptExecutionContext executionContext, DynValue messageHandler, ScriptRuntimeException ex)

@@ -81,6 +81,33 @@ their text would show, and `documented` in the file lists the known differences 
 `net45` build of `msrun/Program.cs`) runs on Mono, whose last digits of long numerals and `math.sin` of large
 numbers are ignored. The exit code is 1 when something differs.
 
+## Random use of files
+
+`programs/files.py` does the same for `io`, `os.rename`, `os.remove`, `os.tmpname` and `os.getenv`: sequences of
+calls on one or two handles, the default files, every mode and wrong arguments. It compares the results, the error
+messages and the bytes of every file in the end. It writes only into its own folders under `OUT` and removes them
+(`KEEP=1` leaves them).
+
+```sh
+# Short mode, about a minute: three seeds of 10,000 cases each, some 90,000 calls a seed
+for seed in 1 2 3; do OUT=/tmp/l52 python3 $l/programs/files.py run lua5.2 /tmp/l52/msrun/msrun.dll $seed 10000; done
+
+# Only some kinds: file, two, default, open, tmpfile, os
+OUT=/tmp/l52 SHOW=20 python3 $l/programs/files.py run lua5.2 /tmp/l52/msrun/msrun.dll 7 5000 default,os
+```
+
+It leaves out these known differences:
+
+- text mode reads UTF-8 and `"\r\n"` as one line end, so contents with `"\r"` or bytes above 127 are read in binary mode;
+- Lua 5.2 cuts a line at a NUL, so a case has NULs or reads lines;
+- `"a+"` starts to read at the end of the file, glibc at the start: a `seek` follows the opening;
+- C wants a `seek` between a read and a write, so there is one;
+- `"*n"` does not read `inf` and `nan`;
+- `os.execute` runs nothing on Linux and macOS, nor on .NET Core anywhere: `os.execute()` is true and
+  `os.execute("true")` is nil;
+- a path through a file gives "No such file or directory", in C "Not a directory", and `os.remove` and `os.rename` do
+  not take folders.
+
 ## Random programs
 
 `programs/` compares whole programs, as [the 2026-12-23 note](../../../../docs/research/2026-12-23-lua52-random-programs.md)

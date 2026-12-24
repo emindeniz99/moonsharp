@@ -750,13 +750,6 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		/// <exception cref="System.NotImplementedException"></exception>
 		protected virtual DynValue ExecuteIndexer(IMemberDescriptor mdesc, Script script, object obj, DynValue index, DynValue value)
 		{
-			OverloadedMethodMemberDescriptor indexer = AsMethod(mdesc);
-			DynValue result;
-
-			if (indexer != null && (value == null || value.Type != DataType.Void)
-				&& TryCallIndexer(indexer, script, obj, index.ToLuaValue(), value != null ? value.ToLuaValue() : LuaValue.Void, out result))
-				return script.MemberContext.Resolve(result);
-
 			IList<DynValue> values;
 
 			if (index.Type == DataType.Tuple)

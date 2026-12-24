@@ -143,6 +143,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void Interop_IndexFromCSharpGivesAValueToWriteTo()
+		{
+			using (new RegistrySnapshot(typeof(int[]), typeof(System.Collections.Generic.List<bool>)))
+			{
+				UserData.RegisterType<int[]>();
+				UserData.RegisterType<System.Collections.Generic.List<bool>>();
+
+				// 5 and true are values that a script shares.
+				foreach (object o in new object[] { new[] { 5 }, new System.Collections.Generic.List<bool> { true } })
+				{
+					DynValue v = UserData.GetDescriptorForObject(o).Index(new Script(), o, DynValue.NewNumber(0), false);
+					Assert.IsFalse(v.ReadOnly, o.GetType().Name);
+					v.Assign(DynValue.NewString("mine"));
+				}
+			}
+		}
+
+		[Test]
 		public void Interop_CompareWithAnotherTypeIsAScriptError()
 		{
 			Script s = new Script();

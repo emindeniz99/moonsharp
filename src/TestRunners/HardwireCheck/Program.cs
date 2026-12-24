@@ -4,12 +4,13 @@ using System.Linq;
 using MoonSharp.Hardwire;
 using MoonSharp.Hardwire.Languages;
 using MoonSharp.Interpreter;
+using MoonSharp.Interpreter.Tests.EndToEnd;
 
 namespace MoonSharp.HardwireCheck
 {
 	static class Program
 	{
-		static readonly Type[] Types = { typeof(Defaults), typeof(Money), typeof(Level), typeof(Circle), typeof(Person), typeof(Point) };
+		static readonly Type[] Types = new[] { typeof(Defaults), typeof(Money), typeof(Level), typeof(Circle), typeof(Person), typeof(Point) }.Concat(NumberTargets.Types).ToArray();
 
 		// Each call with the result C# gives.
 		static readonly string[] Calls =
@@ -94,9 +95,15 @@ namespace MoonSharp.HardwireCheck
 						Console.WriteLine(mode + ": " + Calls[i] + " gives " + result + ", not " + Calls[i + 1]);
 					}
 				}
+
+				foreach (string wrong in NumberTargets.Check())
+				{
+					failures++;
+					Console.WriteLine(mode + ": " + wrong);
+				}
 			}
 
-			Console.WriteLine(Calls.Length / 2 + " calls through reflection and Hardwire, " + failures + " wrong");
+			Console.WriteLine(Calls.Length / 2 + " calls and " + NumberTargets.Expected.Length / 2 + " numbers through reflection and Hardwire, " + failures + " wrong");
 			return failures == 0 ? 0 : 1;
 		}
 #endif

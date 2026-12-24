@@ -93,7 +93,6 @@ Bytes per call on 64-bit .NET 8, checked by `AllocationBudgetTests`:
   arguments of `next` and `math.modf` (`CallbackArguments.AsType`).
 - Upvalue operands of arithmetic (`count = count + 1` in a closure): 5.6% of the instructions of `game_events`, none
   in the other game programs.
-- `pcall` of a C# function still goes through a tail call request.
 - `repeat ... until` with locals hardly appears in the game programs, so nobody looked at it.
 - Several results that go to globals, fields or upvalues are still one list.
 
@@ -158,16 +157,38 @@ A test runs `select(k, ...)` and `...` in 36 kinds of places, 5,125 checks, agai
 
 `upper`, `lower`, `len`, `rep`, `byte` and `unicode` read their arguments as the pattern functions do, without a `DynValue` of
 40 bytes for each. `byte` and `unicode` also write several results to the value stack. Instructions on Mono and .NET 8: `s:upper()` 0.94 and
-0.93, `s:rep(10)` 0.82 and 0.85, `s:byte(1, 4)` 0.77 and 0.72 (predicted 0.4). The error texts are the same: 82,691 lines of calls with
+0.93, `s:rep(10)` about 0.9 and 0.85, `s:byte(1, 4)` about 0.76 and 0.72 (predicted 0.4). On Mono collections move the last two: the commit
+says 0.82 for `rep`, and scales 0.15 and 0.3 gave 0.89 and 0.92. The error texts are the same: 82,691 lines of calls with
 odd arguments, 37,707 of them errors, match the build before. `reverse` is left out, because another branch rewrites it.
+
+## `pcall` of a C# function
+
+`pcall(string.find, ...)` made no tail call request, as this note said before: only functions that ask for a call themselves do. The library's
+`pcall` called the function, with a `DynValue` for each argument, two arrays, a context and a tuple, and an error was a C# exception.
+
+The VM does it now, in the same frame of `pcall`: the arguments are read where they are, the results go to the instruction after the
+call with the status in front, and `pcall(error, 'x')` throws nothing. An error that a library function throws itself, such as
+"bad argument", still costs a C# exception.
+
+| Operation | Mono | Ratio | .NET 8 | Ratio | Time, Mono | Time, .NET 8 |
+|---|---:|---:|---:|---:|---:|---:|
+| `pcall(floor, i)` | 5,314 to 2,959 | 0.56 | 6,509 to 4,026 | 0.62 | 505 to 249 ns | 339 to 142 ns |
+| `pcall(find, s, '=', 1, true)` | 10,692 to 4,401 | 0.41 | 11,071 to 5,270 | 0.48 | 941 to 731 ns | 625 to 187 ns |
+| `pcall(error, 'x')` | 37,361 to 7,201 | 0.19 | 203,106 to 8,682 | 0.04 | 4.9 to 1.1 µs | 10.2 to 0.6 µs |
+
+Predicted: 0.6, 0.6 and 0.2 of the time. No other loop needs more than 1.004. The times are one run on a shared machine.
+
+216,629 lines of `pcall` and `xpcall` of the library's functions, with 17 kinds of arguments, 9 places for the results, 5 message
+handlers and coroutines, match the build before.
 
 ## Checked
 
-On the branch with the batch of 2026-12-24 merged, Linux x64: unit suite 1,938 (.NET 8), 1,773 on Mono 6.8 (its 58 others
-skip themselves there) and 1,933 as a NativeAOT program; embedded suite 1,865; the corpus in its three modes, 263 each;
-32,000 runs of random programs against the batch, from source and bytecode; three seeds of `quick.sh` against Lua 5.2.4. No failure
-and no difference. The DLL grows by 2,560 bytes to 552,960.
+On the last state, with the batch of 2026-12-24 (`6339e3b`) merged, Linux x64: unit suite 1,966 (.NET 8), 1,799 on Mono 6.8 (its 60 others
+skip themselves there) and 1,961 as a NativeAOT program; embedded suite 1,893; the corpus in its three modes, 298 each;
+32,000 runs of random programs against the step before, from source and bytecode; three seeds of `quick.sh` against
+Lua 5.2.4. No failure and no difference. Each step before it passed the same checks with other seeds.
 
-Instructions of the 91 loops against the batch (`count.sh` at scale 0.04): 0.984 on Mono and 0.986 on .NET 8, none above 1.012.
+The library results took 0.984 (Mono) and 0.986 (.NET 8) of the instructions of the batch over 91 loops, none above 1.012.
+The DLL has 557,056 bytes, 551,936 in the batch.
 
 **Not run: Unity's Mono, IL2CPP, ARM.** Nothing after the first commit was timed.

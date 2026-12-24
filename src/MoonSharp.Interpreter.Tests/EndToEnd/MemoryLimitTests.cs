@@ -85,7 +85,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"local function f() return s:gsub('x', 'y', 1) end local a, b = f() t[i] = a",
 				"t[i] = { s:gsub('x', 'y', 1) }",
 				"t[i] = s:gsub('x', 'y', 1)",
-				"local ok, a = pcall(string.gsub, s, 'x', 'y', 1) t[i] = a",
+				"local ok, a = pcall(string.gsub, s, 'x', 'y', 1) assert(ok, a) t[i] = a",
 			})
 				AssertStopped("local s = ('x'):rep(1e5) local t = {} held = t for i = 1, 200 do " + call + " end");
 		}

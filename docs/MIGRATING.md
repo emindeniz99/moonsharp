@@ -3091,6 +3091,16 @@ behind. Modules that require each other loaded their files 15,000 times and more
 **Affected:** a program that restarts itself with `return dofile(...)` more than 200 times. A loop around `dofile` works, in
 Lua as well.
 
+## `require` of a file that cannot be read is a Lua error
+
+**Before:** an exception of the script loader in `require` (a locked file, a lost connection) went through `pcall` to the
+host. `dofile` and `loadfile` turned the same exception into a Lua error.
+
+**After:** `error loading module 'x' from file 'x.lua':` and the reason, as in Lua.
+
+**Affected:** hosts that catch the exceptions of their own `IScriptLoader` around a script. They get a
+`ScriptRuntimeException`.
+
 ## `debug.debug` ends with its input
 
 **Before:** `debug.debug()` asked for the next line for ever. In Unity, where `ScriptOptions.DebugInput` gives null at
@@ -3245,9 +3255,16 @@ such as Unity's `Vector3.normalized`. A write-only property or an indexer gave a
 | `f:read` after `f:write` | the text that was there before | what follows the written text |
 | Two handles that append to one file | the second wrote over the text of the first | both at the end |
 | `io.tmpfile()` | could not be read | opened with `"w+"` |
+| `f:flush`, `f:seek`, `f:setvbuf` or `f:read` when the device fails, a full disk for example | the exception went through `pcall` to the host | nil, the message, 5; `f:lines()` raises it |
+| `f:close()` of a file whose last text does not fit | nil and a message; the file stayed open | nil, the message, 5; the file is closed |
 | `f:lines()` of a file opened with `"w"` | an empty loop | error "Bad file descriptor" |
 
 In text mode `"\r\n"` still reads as a line end on every platform. Lua does that on Windows only.
+
+A file that a script writes and does not close stayed empty or short, since its last text waited in memory. Now it is
+closed when the garbage collector finds it, when the process ends normally, or when the host calls
+`IoModule.CloseFiles(script)`. A server or a game that is done with a script should call it, so that the file is complete
+at once.
 
 **Affected:** scripts that read files whose lines end in `"\r"` alone, and scripts that rely on the added line end of
 `"*L"`. A host with its own `IPlatformAccessor` keeps the append mode of the stream it returns.
@@ -3380,7 +3397,10 @@ of failing, `string.char(2^31)` gave another character, `table.unpack(t, 1/0, 3)
 **After:** every runtime gives what x64 gave on .NET 8: such a number counts as the lowest integer. This covers
 `select`, `string.char`, `string.byte` and `string.sub` positions, `table.unpack`, `table.concat`, `table.insert`,
 `table.remove`, the base of `tonumber`, the level of `error`, `debug.traceback` and `debug.getinfo`, upvalue numbers,
-`os.exit`, and `CallbackArguments.AsInt` and `AsLong`.
+`os.exit`, and `CallbackArguments.AsInt` and `AsLong`. It also covers the iterator of `ipairs` when a script calls
+it with a number of its own (`f(t, 0/0)`, `for i, v in f, t, 2^31 do`), and the numbers given to the flag functions of
+an enum (`flagsOr`, `hasAll` and the others). There a negative number stands for its bits in an unsigned enum, so `-1`
+is every flag, where .NET 9 and later and ARM64 read no flag at all; 2^64 and above, and nan, are no flag.
 
 **Affected:** scripts that pass such numbers on ARM64 (phones, Apple Silicon) or on .NET 9 and later. Nothing changes
 on x64 with Mono or .NET 8.
@@ -3523,6 +3543,16 @@ keys and values, as in Luau: a script that relies on the first needs `for _, v i
 
 **Affected:** nobody who does not set the option, except for those signatures. The command line has `--luau`.
 
+
+## An interrupt handler that calls Lua
+
+**Before:** when `ScriptOptions.InterruptHandler` called a function of the same `Script`, a call that was just giving 64
+results or more could lose them: the caller got another value, for example the function it had called.
+
+**After:** the results arrive.
+
+**Affected:** hosts whose interrupt handler runs Lua code.
+
 ## Host contexts can limit their memory
 
 `create` takes a `memoryLimit` in bytes ([hosting.md](hosting.md#memory)). Contexts created without it behave as
@@ -3532,6 +3562,7 @@ before. The playground of the browser host sets 64 MB. Signatures that changed:
 - Java: the record `ContextOptions` has the component `memoryLimit` at its end. Code that calls its constructor must pass
   it; `ContextOptions.DEFAULT.with...` keeps working.
 - Browser: the export `CreateContext` takes one more number; `createContext(options)` in TypeScript keeps working.
+
 ## Overloads: `double` beats `decimal`
 
 **Before:** a number weighed the same for a `decimal` parameter as for `double`, and the overload that sorts first won,
@@ -3541,7 +3572,9 @@ System.Decimal") and `Math.Max(0.1 + 0.2, 0)` gave 0.3: a `decimal` holds 15 dig
 **After:** `double` wins, which holds every number as it is, and as in C#. `decimal` still wins over `float`, the
 integer types, enums and `string`. It no longer wins over `object` and `DynValue`, which take the number as it is.
 
-**Affected:** hosts with overloads for `decimal` and for one of `double`, `object` and `DynValue`.
+**Affected:** hosts with overloads for `decimal` and for one of `double`, `object` and `DynValue`. The `double` overload also gets
+NaN and the infinities, which no `decimal` holds: `Math.Sign(0/0)` was the script error "cannot convert" and raises
+.NET's `ArithmeticException` now, which goes to the host like every exception of a host's function.
 
 ## Hardwired code calls the override the script chose
 
@@ -3553,15 +3586,6 @@ class fits the arguments.
 code does.
 
 **Affected:** hosts with hardwired types of that shape. Generate the code again to get the fix.
-
-## An interrupt handler that calls Lua
-
-**Before:** when `ScriptOptions.InterruptHandler` called a function of the same `Script`, a call that was just giving 64
-results or more could lose them: the caller got another value, for example the function it had called.
-
-**After:** the results arrive.
-
-**Affected:** hosts whose interrupt handler runs Lua code.
 
 ## Errors of C# interop say what to do
 

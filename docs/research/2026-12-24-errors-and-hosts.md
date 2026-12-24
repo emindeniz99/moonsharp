@@ -107,6 +107,8 @@ the text of a number, `1E+31` against `1e+31`, which is a known difference.
 | `"rb"` files that begin with FF FE, FE FF or EF BB BF read as text | wrong bytes |
 | `"\r"` ended a line and was lost; `"*L"` added a line end to the last line | wrong bytes |
 | `os.rename` over a file that exists failed | the new save file is not used |
+| A file that a script did not close stayed empty | data lost |
+| `f:flush`, `f:seek` and `f:read` on a full disk or a failing device | ended the host |
 | `io.tmpfile` could not be read, `lines` of a file open for writing only was empty | |
 
 Without a seek between a read and a write, where C promises nothing, 46 and 49 of 3,000 cases differ in another way: glibc
@@ -116,9 +118,6 @@ drops text that was written there, MoonSharp keeps it.
 
 ## Seen, not changed
 
-- A file that a script writes and does not close stays empty or short: the text waits in a `StreamWriter`, which nothing
-  flushes when the script or the process ends. Lua closes its files at the end. `f:setvbuf("no")` avoids it at 13 µs instead
-  of 1 µs per write [S].
 - `io.open(name, "a+")` starts at the end of the file. On Linux C starts reading at the beginning; the standard leaves it open.
 - `os.time{...}` in UTC, as above. A program that wants midnight in UTC may have come to rely on it.
 - An array from the arguments that gets another key loses it in the result: `function(t) t.total = 3 return t end` with

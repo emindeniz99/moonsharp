@@ -99,12 +99,10 @@ Bytes per call on 64-bit .NET 8, checked by `AllocationBudgetTests`:
 
 ## With the memory limit
 
-The results lie on the value stack, so `Script.MemoryLimit` counts the strings in those slots too. With the slots alone a
-script kept 40 MB of `gsub` results under a limit of 4 MB. While the script is measured the results are off the
-stack: a measurement goes over the stack and counted them twice.
-
-A string that a C# function returns counts as new, also one that the script holds already. So `table.unpack` of three strings
-of 1 MB fails under a limit of 4 MB. That was so before, with a list.
+`Script.MemoryLimit` counted a list of results when the VM took it. Results on the value stack are counted in two
+places: the function counts the strings it made before it writes them, the VM counts the slots. With the slots alone a
+script kept 40 MB of `gsub` results under a limit of 4 MB. Counting the strings on the stack was wrong as well: a
+measurement goes over the stack and counts them again, and `table.unpack` and `select` make no strings.
 
 ## A fault that this made frequent
 
@@ -114,9 +112,11 @@ the value stack, and the instruction then wrote to the old one: a result was los
 
 ## Checked
 
-On the branch with the batch of 2026-12-24 merged, Linux x64: unit suite 1,937 (.NET 8), 1,772 on Mono 6.8 (its 58 others
-skip themselves there) and 1,932 as a NativeAOT program; embedded suite 1,864; the corpus in its three modes, 263 each;
+On the branch with the batch of 2026-12-24 merged, Linux x64: unit suite 1,938 (.NET 8), 1,773 on Mono 6.8 (its 58 others
+skip themselves there) and 1,933 as a NativeAOT program; embedded suite 1,865; the corpus in its three modes, 263 each;
 32,000 runs of random programs against the batch, from source and bytecode; three seeds of `quick.sh` against Lua 5.2.4. No failure
-and no difference. The DLL grows by 3,072 bytes to 553,472.
+and no difference. The DLL grows by 2,560 bytes to 552,960.
+
+Instructions of the 91 loops against the batch (`count.sh` at scale 0.04): 0.984 on Mono and 0.986 on .NET 8, none above 1.012.
 
 **Not run: Unity's Mono, IL2CPP, ARM.** Nothing after the first commit was timed.

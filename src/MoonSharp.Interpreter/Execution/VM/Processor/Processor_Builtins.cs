@@ -275,6 +275,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return false;
 
 				int index = (int)st[first + 1].Number + 1;
+
+				// From the second value on the index is 2 or more, and the plain cast is exact. Below that it can be
+				// a number of the script's own (f(t, 0/0), "for i, v in f, t, 2^31"), which each processor casts its way.
+				if (index <= 1)
+					index = Interop.Converters.NumericConversions.TruncateToInt32(st[first + 1].Number) + 1;
+
 				value = table.RawGetValue(index);
 				key = value.Type == DataType.Nil ? LuaValue.Nil : LuaValue.FromNumber(index);
 			}

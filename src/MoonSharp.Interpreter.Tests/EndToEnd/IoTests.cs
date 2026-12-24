@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using MoonSharp.Interpreter.CoreLib;
 using MoonSharp.Interpreter.Platforms;
 using NUnit.Framework;
 
@@ -427,9 +428,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					local f = io.open(dir .. 'f', 'wb') f:write(s) f:close()
 					f = io.open(dir .. 'f', 'rb') out[#out + 1] = tostring(f:read('*a') == s) f:close()
 				end
+				-- Text mode leaves the mark out, also when the file is read again.
+				local f = io.open(dir .. 'f') out[#out + 1] = f:read('*a') f:seek('set') out[#out + 1] = f:read('*a') f:close()
 				return table.concat(out, ' ')");
 
-			Assert.AreEqual("true true true", r.String);
+			Assert.AreEqual("true true true ab ab", r.String);
 		}
 
 		// The first write after a seek went to the new position, over the text that was there, and so did those of a
@@ -504,6 +507,130 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					.. '; ' .. failed(os.rename(dir .. 'none', dir .. 'x')) .. '; ' .. failed(os.remove(dir .. 'none')) .. '; ' .. tostring(os.remove(dir .. 'save'))");
 
 			Assert.AreEqual("true new nil true; nil  No such file or directory 2; nil  No such file or directory 2; true", r.String);
+		}
+
+		// A disk that takes ten bytes.
+		private class FullDisk : MemoryStream
+		{
+			public bool Closed;
+
+			public override void Write(byte[] buffer, int offset, int count)
+			{
+				if (Length + count > 10)
+					throw new IOException("disk full");
+
+				base.Write(buffer, offset, count);
+			}
+
+			public override int Read(byte[] buffer, int offset, int count)
+			{
+				throw new IOException("bad sector");
+			}
+
+			protected override void Dispose(bool disposing)
+			{
+				Closed = true;
+				base.Dispose(disposing);
+			}
+		}
+
+		private class FullDiskPlatform : StandardPlatformAccessor
+		{
+			public readonly List<FullDisk> Files = new List<FullDisk>();
+
+			public override Stream IO_OpenFile(Script script, string filename, Encoding encoding, string mode)
+			{
+				Files.Add(new FullDisk());
+				return Files[Files.Count - 1];
+			}
+
+			public override string IO_OS_GetTempFilename()
+			{
+				throw new IOException("no more names");
+			}
+		}
+
+		// The text of a write waits in a buffer, so flush, seek and close are what fails on a full disk. Their
+		// exceptions, and those of a read, went through pcall and ended the host.
+		[Test]
+		public void AFullDisk_IsNilAndAMessage()
+		{
+			var platform = new FullDiskPlatform();
+
+			WithPlatform(platform, () =>
+			{
+				DynValue r = new Script(CoreModules.Preset_Complete).DoString(@"
+					local out = {}
+					local function show(ok, message, number) out[#out + 1] = tostring(ok) .. ' ' .. tostring(message) .. ' ' .. tostring(number) end
+					local function full() local f = io.open('x', 'w') f:write('more than ten') return f end
+					show(full():flush())
+					show(full():seek('set'))
+					show(full():setvbuf('no'))
+					local f = full() show(f:close()) out[#out + 1] = io.type(f)
+					io.output(full()) show(io.flush())
+					show(io.open('x', 'w'):write(('x'):rep(100000)))
+					show(io.open('x'):read(1)) show(io.open('x'):read('*a')) show(io.open('x'):read())
+					show(pcall(function() for l in io.lines('x') do end end))
+					show(io.tmpfile())
+					return table.concat(out, '|')");
+
+				Assert.AreEqual("nil disk full 5|nil disk full 5|nil disk full 5|nil disk full 5|closed file|nil disk full 5|nil disk full 5|"
+					+ "nil bad sector 5|nil bad sector 5|nil bad sector 5|false chunk_1:(12,27-52): bad sector nil|nil no more names 5", r.String);
+			});
+
+			Assert.IsTrue(platform.Files[3].Closed, "a file whose last text does not fit is closed all the same");
+		}
+
+		private static Script WithOpenFile(string file)
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			script.Globals["name"] = file;
+			script.DoString("f = io.open(name, 'w') f:write('text')");
+			return script;
+		}
+
+		// Lua closes the files of a state that ends. Here a file that a script did not close stayed empty: its text
+		// waited in a StreamWriter, which nothing flushed.
+		[Test]
+		public void FilesThatAScriptLeavesOpen_AreClosedWithTheirText()
+		{
+			WithPlatform(new StandardPlatformAccessor(), () =>
+			{
+				string dir = Path.Combine(Path.GetTempPath(), "moonsharp-io-" + Guid.NewGuid().ToString("N"));
+				Directory.CreateDirectory(dir);
+
+				try
+				{
+					Script first = WithOpenFile(Path.Combine(dir, "first")), second = WithOpenFile(Path.Combine(dir, "second"));
+					IoModule.CloseFiles(first);
+
+					Assert.AreEqual("text", File.ReadAllText(Path.Combine(dir, "first")));
+					Assert.AreEqual("closed file false attempt to use a closed file",
+						first.DoString("local ok, e = pcall(f.write, f, 'more') return io.type(f) .. ' ' .. tostring(ok) .. ' ' .. e").String);
+					Assert.AreEqual("file", second.DoString("return io.type(f)").String, "the file of another script");
+					IoModule.CloseFiles(second);
+
+					// Mono's collector may take a number on the stack for a reference, so not every script is found.
+					var thread = new Thread(() =>
+					{
+						for (int i = 0; i < 50; i++)
+							WithOpenFile(Path.Combine(dir, "forgotten" + i));
+					});
+					thread.Start();
+					thread.Join();
+					GC.Collect();
+					GC.WaitForPendingFinalizers();
+
+					int closed = Directory.GetFiles(dir, "forgotten*").Count(f => new FileInfo(f).Length == 4);
+					Assert.IsTrue(closed > 25, closed + " of 50 forgotten files have their text");
+				}
+				finally
+				{
+					GC.Collect();
+					GC.WaitForPendingFinalizers();
+					Directory.Delete(dir, true);
+				}
+			});
 		}
 
 		private class ShellPlatform : StandardPlatformAccessor

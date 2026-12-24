@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -44,8 +45,14 @@ namespace MoonSharp.CoreClrReloadCheck
 		static readonly string s_Folder = Path.Combine(AppContext.BaseDirectory, "game");
 		static int s_Failures;
 
-		static int Main()
+		static int Main(string[] args)
 		{
+			if (args.Length == 1)
+			{
+				WriteFile(new BytesLoadContext("exit", s_Folder, LIBRARY.Append(GAME), null, true), "held", args[0]);
+				return 0;
+			}
+
 			Console.WriteLine("CoreClrReloadCheck on .NET {0}", Environment.Version);
 
 			// 1. Everything reloads: the library and the game share one collectible context.
@@ -78,6 +85,25 @@ namespace MoonSharp.CoreClrReloadCheck
 			first = null;
 			WeakReference left = PlayAndUnload(null, "debugger leave-server", 1, ref first, "server left running");
 			Console.WriteLine("  note  server left running: the context is {0}", Collected(left) ? "collected" : "kept, as expected of a listening server");
+
+			// 5. A file must not keep the context, also when the script left it open, and must have its text.
+			string file = Path.Combine(Path.GetTempPath(), "moonsharp-reload-" + Guid.NewGuid().ToString("N"));
+			AssemblyLoadContext kept = new BytesLoadContext("library for files", s_Folder, LIBRARY, null, false);
+
+			foreach (string how in new[] { "closed", "dropped", "held" })
+			{
+				Check(Collected(WriteFileAndUnload(null, how, file)), "file " + how + ", library and game reload: the context is collected");
+				Check(File.ReadAllText(file) == "text", "file " + how + ", library and game reload: it has its text");
+				Check(Collected(WriteFileAndUnload(kept, how, file)), "file " + how + ", game reloads: the context is collected");
+				Check(File.ReadAllText(file) == "text", "file " + how + ", game reloads: it has its text");
+			}
+
+			// 6. The process ends while a script holds an open file.
+			File.WriteAllText(file, "");
+			using (Process child = Process.Start(new ProcessStartInfo("dotnet") { ArgumentList = { typeof(Program).Assembly.Location, file } }))
+				child.WaitForExit();
+			Check(File.ReadAllText(file) == "text", "file held at the end of the process: it has its text");
+			File.Delete(file);
 
 			Console.WriteLine(s_Failures == 0 ? "OK" : "FAILED: " + s_Failures);
 			return s_Failures == 0 ? 0 : 1;
@@ -113,6 +139,22 @@ namespace MoonSharp.CoreClrReloadCheck
 
 			MethodInfo play = game.GetType("MoonSharp.CoreClrReloadCheck.Game.Entry").GetMethod("Play");
 			return (string)play.Invoke(null, new object[] { options });
+		}
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		static WeakReference WriteFileAndUnload(AssemblyLoadContext library, string how, string path)
+		{
+			var context = new BytesLoadContext("file " + how, s_Folder, library == null ? LIBRARY.Append(GAME) : new[] { GAME }, library, true);
+			WriteFile(context, how, path);
+			context.Unload();
+			return new WeakReference(context);
+		}
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		static void WriteFile(AssemblyLoadContext context, string how, string path)
+		{
+			Assembly game = context.LoadFromAssemblyName(new AssemblyName(GAME));
+			game.GetType("MoonSharp.CoreClrReloadCheck.Game.Entry").GetMethod("WriteFile").Invoke(null, new object[] { how, path });
 		}
 
 		static bool Collected(WeakReference context)

@@ -101,6 +101,39 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// Lua 5.2: when the module stores its value in package.loaded itself and returns nothing, require
 		// returns that value; only when there is none does it store true.
+		private class BrokenLoader : ScriptLoaderBase
+		{
+			public BrokenLoader()
+			{
+				ModulePaths = new[] { "?.lua" };
+			}
+
+			public override bool ScriptFileExists(string name)
+			{
+				return name == "locked.lua" ? true : throw new InvalidOperationException("no connection");
+			}
+
+			public override object LoadFile(string file, Table globalContext)
+			{
+				throw new UnauthorizedAccessException();
+			}
+		}
+
+		// The loader's own exception went through pcall and ended the host. dofile and loadfile made a Lua error of it.
+		[Test]
+		public void LoaderThatFails_IsALuaError()
+		{
+			var script = new Script();
+			script.Options.ScriptLoader = new BrokenLoader();
+			DynValue r = script.DoString(@"
+				local _, a = pcall(require, 'locked')
+				local _, b = pcall(require, 'other')
+				return a, b");
+
+			Assert.AreEqual("error loading module 'locked' from file 'locked.lua':\n\tPermission denied", r.Tuple[0].String);
+			Assert.AreEqual("error loading module 'other':\n\tno connection", r.Tuple[1].String);
+		}
+
 		[Test]
 		public void Loaded_ModuleThatFillsPackageLoadedItself()
 		{

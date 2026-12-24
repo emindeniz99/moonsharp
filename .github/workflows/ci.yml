@@ -207,6 +207,8 @@ jobs:
           set -euo pipefail
           cat src/MoonSharp/ci-smoke.lua | dotnet run --project src/MoonSharp/MoonSharp.csproj -c Release -f net8.0 > moonsharp-cli-smoke.log
           grep -q "24" moonsharp-cli-smoke.log
+          # The script did not close this file; the end of the process does.
+          grep -q "not closed" moonsharp-cli-smoke.txt
 
       # In a process of its own with a heap of 300 MB: a limit set inside the test suite depended on what other
       # tests had left in memory.

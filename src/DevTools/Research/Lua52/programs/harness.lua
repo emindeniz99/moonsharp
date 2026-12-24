@@ -38,6 +38,12 @@ local function newenv()
   if WRAP then e.P,e.B=WRAP(P),WRAP(B) end
   for _,n in ipairs{"assert","error","getmetatable","ipairs","load","next","pairs","pcall","rawequal","rawget","rawlen","rawset","select","setmetatable","tonumber","type","xpcall"} do e[n]=base[n] end
   for _,n in ipairs{"string","table","math","coroutine","bit32"} do e[n]=copy(base[n]) end
+  if COUNTER then
+    -- Every coroutine of the program gets an AutoYieldCounter, which it must not notice.
+    local create,wrap,running=e.coroutine.create,e.coroutine.wrap,coroutine.running
+    e.coroutine.create=function(...) local co=create(...) COUNTER(co) return co end
+    e.coroutine.wrap=function(f,...) if type(f)~="function" then return wrap(f,...) end return wrap(function(...) COUNTER(running()) return f(...) end) end
+  end
   e.debug={traceback=debug.traceback,getinfo=debug.getinfo}
   e.tostring=function(v) local t=type(v) if (t=="table" and not (getmt(v) and getmt(v).__tostring)) or t=="function" or t=="thread" then return "<"..t..">" end return real_tostring(v) end
   e._G=e

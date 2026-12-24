@@ -109,6 +109,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return coroutinesStack[coroutinesStack.Count - 1].Call(function, args, location);
 
 			NativeThread thread = EnterProcessor();
+			int registers = m_RegisterTop;
 
 			int valueStackBase = m_ValueStack.Count;
 			int executionStackBase = m_ExecutionStack.Count;
@@ -155,8 +156,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			finally
 			{
-				CallResult = pending;
+				CallResult.Set(pending);
 				LeaveProcessor(thread);
+
+				if (m_RegisterTop == 0)
+					m_RegisterTop = registers;
 			}
 		}
 
@@ -198,8 +202,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			frame.ArgCount = argCount;
 			frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
 			frame.ReturnAddress = -1;
-			frame.Function = closure;
-			frame.Upvalues = closure.Upvalues;
+			frame.SetFunction(closure);
 			frame.CallingSourceRef = s_HostCallLocation;
 			frame.Flags = flags;
 
@@ -221,7 +224,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			m_Debug.EntryDepth -= 1;
 			thread.Nesting--;
-			ClearRegisters();
+
+			if (m_RegisterTop != 0)
+				ClearRegisters();
 
 			if (m_Parent != null)
 			{
@@ -500,7 +505,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				u = next;
 			}
 
-			m_OpenUpvalues = u;
+			if (WriteBarrier.IsFree || !ReferenceEquals(m_OpenUpvalues, u))
+				m_OpenUpvalues = u;
 		}
 
 		/// <summary>

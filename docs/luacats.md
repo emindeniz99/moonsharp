@@ -31,7 +31,7 @@ public static method without parameters that returns the configured script:
 
 ```sh
 dotnet build -c Release src/Tools/MoonSharp.LuaCats.Cli
-dotnet src/Tools/MoonSharp.LuaCats.Cli/bin/Release/net8.0/moonsharp-luacats.dll \
+dotnet src/Tools/MoonSharp.LuaCats.Cli/bin/Release/net10.0/moonsharp-luacats.dll \
   path/to/Host.dll Game.Scripting.ScriptApi.CreateScript scripts/types --luarc scripts/.luarc.json
 ```
 
@@ -213,7 +213,7 @@ fraction for a C# `int`.
 ```sh
 dotnet build -c Release src/Tools/MoonSharp.LuaCats.Tests
 luals="$(tools/luals/install.sh /tmp/luals)"
-dotnet src/Tools/MoonSharp.LuaCats.Tests/bin/Release/net8.0/MoonSharp.LuaCats.Tests.dll \
+dotnet src/Tools/MoonSharp.LuaCats.Tests/bin/Release/net10.0/MoonSharp.LuaCats.Tests.dll \
   src/Tools/MoonSharp.LuaCats.Tests/expected --luals "$luals"
 ```
 

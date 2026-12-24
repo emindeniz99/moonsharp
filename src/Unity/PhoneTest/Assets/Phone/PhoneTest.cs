@@ -26,9 +26,7 @@ namespace MoonSharp.PhoneTest
 		readonly List<string> lines = new List<string>();
 		string title = "MoonSharp: running...";
 		Color titleColor = Color.white;
-		string build = "no build id";
-		string stripping = "unknown";
-		bool done;
+		bool done, measuring;
 		Vector2 scroll;
 		GUIStyle big, small, button;
 
@@ -38,21 +36,14 @@ namespace MoonSharp.PhoneTest
 		{
 			Screen.sleepTimeout = SleepTimeout.NeverSleep;
 			Application.targetFrameRate = 60;
+			float began = Time.realtimeSinceStartup;
 			var view = gameObject.AddComponent<Camera>();   // clears the screen
 			view.clearFlags = CameraClearFlags.SolidColor;
 			view.backgroundColor = Color.black;
 
-			// "<build id>\n<stripping level>", written by phone.py before the build.
-			var asset = Resources.Load<TextAsset>("phone-build");
-			if (asset != null)
-			{
-				var parts = asset.text.Split('\n');
-				build = parts[0].Trim();
-				if (parts.Length > 1) stripping = parts[1].Trim();
-			}
 			string crashed = PreviousCrash();
 			try { File.Delete(ResultPath); } catch (Exception) { }
-			Line("MOONSHARP_PHONE_BUILD " + build);
+			Line("MOONSHARP_PHONE_BUILD " + PhoneBuildInfo.Id);
 			Line("MOONSHARP_PHONE_DEVICE " + Device());
 
 			var checks = PhoneChecks.All();
@@ -84,37 +75,61 @@ namespace MoonSharp.PhoneTest
 			}
 
 			string before = PhoneDevice.Thermal();
-			PhoneBench bench = null;
-			string benchError = null;
-			if (crashed == "bench") benchError = "the app ended during it the last time (start it again to retry)";
-			else
+			foreach (KeyValuePair<string, Func<IPhoneMeasure>> part in Measures())
 			{
-				Line("RUNNING bench");
-				try { bench = new PhoneBench(); }
-				catch (Exception e) { benchError = e.Message; }
+				IPhoneMeasure measure = null;
+				string error = null;
+				if (crashed == part.Key) error = "the app ended during it the last time (start it again to retry)";
+				else
+				{
+					title = part.Key;
+					Line("RUNNING " + part.Key);
+					yield return null;
+					try { measure = part.Value(); }
+					catch (Exception e) { error = OneLine(e.Message); }
+				}
+				measuring = true; // OnGUI draws no more than the title
+				while (measure != null && error == null)
+				{
+					title = measure.Progress;
+					yield return null;
+					try { if (!measure.Step()) break; }
+					catch (Exception e) { error = OneLine(e.Message); }
+				}
+				measuring = false;
+				if (error == null)
+					foreach (string line in measure.Results()) Show(line, White);
+				else
+				{
+					failed++;
+					Show("FAIL " + part.Key + ": " + error, Red);
+				}
 			}
-			for (int i = 0; bench != null && benchError == null; i++)
-			{
-				title = "Measuring " + (i + 1) + " of " + bench.Steps;
-				yield return null;
-				try { if (!bench.Step()) break; }
-				catch (Exception e) { benchError = e.Message; }
-			}
-			if (benchError == null)
-				foreach (var line in bench.Results()) Show("BENCH " + line, White);
-			if (benchError != null)
-			{
-				failed++;
-				Show("FAIL bench: " + OneLine(benchError), Red);
-			}
+			Show("The app took " + Mathf.RoundToInt(Time.realtimeSinceStartup - began) + " seconds", White);
 			Show("Thermal state before " + before + ", after " + PhoneDevice.Thermal() + "; " + PhoneDevice.Power(), White);
 
 			string verdict = failed > 0 ? "FAIL" : "PASS";
 			string counts = passed + " passed, " + failed + " failed";
-			title = verdict + "\n" + counts + "\nstripping " + stripping + ", " + SystemInfo.deviceModel;
+			title = verdict + "\n" + counts + "\nstripping " + PhoneBuildInfo.Stripping + ", " + PhoneBuildInfo.Collector + "\n" + SystemInfo.deviceModel;
 			titleColor = failed > 0 ? Red : Green;
-			Line("MOONSHARP_PHONE_RESULT " + verdict + " " + counts + ", stripping " + stripping + ", " + SystemInfo.deviceModel + ", build " + build);
+			Line("MOONSHARP_PHONE_RESULT " + verdict + " " + counts + ", stripping " + PhoneBuildInfo.Stripping + ", " + PhoneBuildInfo.Collector + ", " + SystemInfo.deviceModel + ", build " + PhoneBuildInfo.Id);
 			done = true;
+		}
+
+		// The speed and the frames of each engine; the first one also plays the game that is written with care.
+		static List<KeyValuePair<string, Func<IPhoneMeasure>>> Measures()
+		{
+			var all = new List<KeyValuePair<string, Func<IPhoneMeasure>>>();
+			foreach (PhoneEngine engine in PhoneEngine.All)
+			{
+				PhoneEngine e = engine;
+				bool first = e == PhoneEngine.All[0];
+				all.Add(new KeyValuePair<string, Func<IPhoneMeasure>>("Speed, " + e.Name, () => new PhoneBench(e)));
+				all.Add(new KeyValuePair<string, Func<IPhoneMeasure>>("Frames, " + e.Name, () => new PhoneFrames(e, "normal", "as usual", first ? 600 : 300)));
+				if (first)
+					all.Add(new KeyValuePair<string, Func<IPhoneMeasure>>("Frames with care, " + e.Name, () => new PhoneFrames(e, "careful", "with care", 300)));
+			}
+			return all;
 		}
 
 		// The check the last run ended in without a result, or null.
@@ -145,7 +160,8 @@ namespace MoonSharp.PhoneTest
 			const string backend = "Mono";
 #endif
 			return SystemInfo.deviceModel + " | " + SystemInfo.operatingSystem + " | " + pages + " | Unity " + Application.unityVersion + " "
-				+ backend + (Debug.isDebugBuild ? " Development" : " release") + " | stripping " + stripping + " | " + "MoonSharp " + MoonSharp.Interpreter.Script.VERSION;
+				+ backend + (Debug.isDebugBuild ? " Development" : " release") + " | stripping " + PhoneBuildInfo.Stripping + " | " + PhoneBuildInfo.Collector + " | MoonSharp " + MoonSharp.Interpreter.Script.VERSION
+				+ " " + PhoneBuildInfo.Commit + " | screen " + Screen.width + "x" + Screen.height + ", " + SystemInfo.processorCount + " cores";
 		}
 
 		static string OneLine(string text)
@@ -182,6 +198,11 @@ namespace MoonSharp.PhoneTest
 			GUILayout.BeginArea(new Rect(safe.x + 16, Screen.height - safe.yMax + 16, safe.width - 32, safe.height - 32));
 			big.normal.textColor = titleColor;
 			GUILayout.Label(title, big);
+			if (measuring)
+			{
+				GUILayout.EndArea();
+				return;
+			}
 			if (done && GUILayout.Button("Copy the result", button, GUILayout.Height(button.fontSize * 2)))
 				GUIUtility.systemCopyBuffer = string.Join("\n", lines.ToArray());
 			if (done) GUILayout.Label("Photograph this screen, or paste the copied text into a message.", small);

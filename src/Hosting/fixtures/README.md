@@ -135,8 +135,8 @@ example `browser-firefox: 245 cases, 245 passed, 0 known failures; 0 new,
 
 ```sh
 dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli
-dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll test src/Hosting/fixtures
-dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll test --bytecode src/Hosting/fixtures
+dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll test src/Hosting/fixtures
+dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll test --bytecode src/Hosting/fixtures
 ```
 
 `test` also takes single suite files, and `--report out.json` writes every result

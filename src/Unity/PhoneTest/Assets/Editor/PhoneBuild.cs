@@ -10,7 +10,7 @@ namespace MoonSharp.PhoneTest
 {
 	/// <summary>
 	/// The builds phone.py starts with -executeMethod MoonSharp.PhoneTest.PhoneBuild.Ios or .Android. It passes
-	/// the settings in the environment: MOONSHARP_PHONE_OUTPUT, _STRIPPING, _APP_ID and _PRODUCT.
+	/// the settings in the environment: MOONSHARP_PHONE_OUTPUT, _STRIPPING, _INCREMENTAL, _APP_ID and _PRODUCT.
 	/// </summary>
 	public static class PhoneBuild
 	{
@@ -45,6 +45,8 @@ namespace MoonSharp.PhoneTest
 			PlayerSettings.SetApplicationIdentifier(named, Setting("APP_ID"));
 			PlayerSettings.SetScriptingBackend(named, ScriptingImplementation.IL2CPP);
 			PlayerSettings.SetManagedStrippingLevel(named, (ManagedStrippingLevel)Enum.Parse(typeof(ManagedStrippingLevel), Setting("STRIPPING")));
+			// Not a switch of the player: il2cpp puts the write barriers into the code, or leaves them out.
+			PlayerSettings.gcIncremental = Setting("INCREMENTAL") == "on";
 			EditorUserBuildSettings.development = false;
 
 			var open = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -62,7 +64,7 @@ namespace MoonSharp.PhoneTest
 			if (report.summary.result != BuildResult.Succeeded)
 				throw new Exception("the build ended with " + report.summary.result);
 			Debug.Log("MOONSHARP_PHONE_BUILD_PASS: " + target + ", Unity " + Application.unityVersion + ", stripping "
-				+ PlayerSettings.GetManagedStrippingLevel(named) + ", " + Path.GetFileName(Setting("OUTPUT")));
+				+ PlayerSettings.GetManagedStrippingLevel(named) + ", incremental GC " + (PlayerSettings.gcIncremental ? "on" : "off") + ", " + Path.GetFileName(Setting("OUTPUT")));
 		}
 	}
 }

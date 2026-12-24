@@ -10,7 +10,7 @@ namespace MoonSharp.PhoneCheck
 {
 	/// <summary>
 	/// Runs the phone test app on the stubs: its Start coroutine frame by frame with OnGUI in between, as Unity
-	/// does, twice. The second start finds the file of an app that ended inside a check. phone_check.py copies the
+	/// does, three times. The second and the third find the file of an app that ended inside a check, and in the frames. check.py copies the
 	/// scripts next to this program first.
 	/// </summary>
 	static class Program
@@ -27,6 +27,10 @@ namespace MoonSharp.PhoneCheck
 			File.WriteAllText(file, "MOONSHARP_PHONE_BUILD x\nRUNNING Scripts run\nPASS Scripts run\nRUNNING Deep recursion\n");
 			ok &= Start(file, "FAIL", (checks - 1) + " passed, 1 failed");
 			ok &= Array.IndexOf(File.ReadAllLines(file), "FAIL Deep recursion: the app ended during this check the last time (start it again to retry)") > 0;
+			string frames = "Frames, " + MoonSharp.PhoneTest.PhoneEngine.All[0].Name;
+			File.WriteAllText(file, "MOONSHARP_PHONE_BUILD x\nRUNNING " + frames + "\n");
+			ok &= Start(file, "FAIL", checks + " passed, 1 failed");
+			ok &= Array.IndexOf(File.ReadAllLines(file), "FAIL " + frames + ": the app ended during it the last time (start it again to retry)") > 0;
 			Console.WriteLine(ok ? "MOONSHARP_PHONE_CHECK_PASS: " + checks + " checks" : "MOONSHARP_PHONE_CHECK_FAIL");
 			return ok ? 0 : 1;
 		}

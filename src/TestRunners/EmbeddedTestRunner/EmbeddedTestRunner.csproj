@@ -6,7 +6,7 @@
       file is the reference the Unity CI job compares the editor and player runs with.
     -->
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <OutputType>Exe</OutputType>
         <DefineConstants>$(DefineConstants);EMBEDTEST</DefineConstants>
         <EnableDefaultCompileItems>false</EnableDefaultCompileItems>

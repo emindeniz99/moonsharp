@@ -5,7 +5,7 @@ built CLI:
 
 ```sh
 mise exec -- dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli
-h=src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll
+h=src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll
 python3 src/DevTools/Research/HostFuzz/worker.py $h          # broken requests, scripts that spoil or exhaust a context, locales
 python3 src/DevTools/Research/HostFuzz/json_fuzz.py $h 1 4000 # the two JSON readers against Python's
 ```

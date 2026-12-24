@@ -49,6 +49,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		// The functions of the running load, for RegisterCompiler.CompileAll, and all register code.
 		internal List<Tree.RegisterCandidate> RegisterCandidates = new List<Tree.RegisterCandidate>();
+		// Kept for the next load, with the room of its lists.
+		internal Tree.RegisterCompiler RegisterCompiler;
 		internal RegisterProto[] Registers = new RegisterProto[0];
 		int m_RegisterCount, m_FirstRegister;
 		long m_RegisterBytes, m_BytesBeforeLoad;
@@ -153,7 +155,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 	#endif
 
 		/// <summary>
-		/// Ends a chunk: its instructions become code, fused from <paramref name="fuseFrom"/> on.
+		/// Ends a chunk: its instructions become code, fused from <paramref name="fuseFrom"/> on. With register code the
+		/// RegisterCompiler follows, and fuses the functions that stay stack code.
 		/// </summary>
 		internal void Seal(int fuseFrom)
 		{
@@ -170,7 +173,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Reserve(ref Code, Count + 1);
 			Code[Count].OpCode = OpCode.Invalid; // where fusion stops looking
 
-			InstructionFusion.Fuse(this, fuseFrom);
+			if (RegisterCandidates.Count == 0)
+				InstructionFusion.Fuse(this, fuseFrom, Count);
 		}
 
 		int Emit(OpCode opcode, int numVal = 0, int numVal2 = 0, int numVal3 = 0, int slot = -1, int reference = -1)

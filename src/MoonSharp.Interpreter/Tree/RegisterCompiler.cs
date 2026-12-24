@@ -82,7 +82,9 @@ namespace MoonSharp.Interpreter.Tree
 			if (candidates.Count > 0)
 			{
 				bc.EmitRegisterReturns();
-				var compiler = new RegisterCompiler(bc);
+				RegisterCompiler compiler = bc.RegisterCompiler ?? new RegisterCompiler(bc);
+				bc.RegisterCompiler = null;
+				int work = 0;
 
 				foreach (RegisterCandidate c in candidates)
 				{
@@ -91,9 +93,18 @@ namespace MoonSharp.Interpreter.Tree
 						bc.AddRegisterCode(c.Address, compiler.Compile(c));
 						System.Threading.Interlocked.Increment(ref s_Compiled);
 						bc.Script.CountCode(); // the memory limit can end the load here
+						work += compiler.m_Code.Count;
+
+						if (work >= 4096)
+						{
+							bc.Script.MainProcessor.CountLoadWork(work / 4);
+							work = 0;
+						}
 					}
 					catch (Unsupported e)
 					{
+						InstructionFusion.FuseFunction(bc, c.Address);
+
 						lock (s_Fallbacks)
 						{
 							int count;
@@ -102,7 +113,28 @@ namespace MoonSharp.Interpreter.Tree
 						}
 					}
 				}
+
+				// Not after a long function: nothing counts this memory.
+				if (compiler.m_Code.Capacity <= 1024 && compiler.m_K.Capacity <= 1024)
+				{
+					compiler.Clear();
+					bc.RegisterCompiler = compiler;
+				}
 			}
+		}
+
+		void Clear()
+		{
+			m_Code.Clear();
+			m_Stack.Clear();
+			m_K.Clear();
+			m_Statements.Clear();
+			m_Scopes.Clear();
+			m_Names.Clear();
+			m_Numbers.Clear();
+			m_Integers.Clear();
+			m_Strings.Clear();
+			m_Symbols = null;
 		}
 
 		RegisterProto Compile(RegisterCandidate c)
@@ -116,15 +148,7 @@ namespace MoonSharp.Interpreter.Tree
 			if (c.VarArgTable)
 				throw new Unsupported("named vararg parameter");
 
-			m_Code.Clear();
-			m_Stack.Clear();
-			m_K.Clear();
-			m_Statements.Clear();
-			m_Scopes.Clear();
-			m_Names.Clear();
-			m_Numbers.Clear();
-			m_Integers.Clear();
-			m_Strings.Clear();
+			Clear();
 			m_Nil = m_True = m_False = -1;
 			m_Caches = m_Depth = 0;
 			m_Breaks = m_Continues = -1;
@@ -999,37 +1023,36 @@ namespace MoonSharp.Interpreter.Tree
 			if (variables > 100)
 				throw new Unsupported("for with many variables");
 
-			int state = Temporary(4);
-			int wanted = m_Lua55 ? 4 : 3; // Lua 5.5: and a value to close
-			List<Expression> values = ((ExprListExpression)s.m_RValues).Expressions;
+			int state = Temporary(6);
+			int wanted = s.ToCloseAddress >= 0 ? 4 : 3; // Lua 5.5: and a value to close
+			Expression[] values = s.m_RValues;
 
-			for (int k = 0; k < values.Count; k++)
+			for (int k = 0; k < values.Length; k++)
 			{
 				if (k >= wanted)
 					Discard(values[k]);
-				else if (k == values.Count - 1 && k < wanted - 1 && IsMulti(values[k]))
+				else if (k == values.Length - 1 && k < wanted - 1 && IsMulti(values[k]))
 					Multi(values[k], state + k, wanted - k);
 				else
 					Expr(values[k], state + k);
 			}
 
-			if (!IsMulti(values[values.Count - 1]))
-				for (int k = values.Count; k < wanted; k++)
+			if (!IsMulti(values[values.Length - 1]))
+				for (int k = values.Length; k < wanted; k++)
 					Emit(ROp.LoadNil, state + k, 0, 0);
 
-			if (m_Lua55)
+			if (s.ToCloseAddress >= 0)
 				Emit(s.ToCloseAddress, ROp.ToClose, state + 3, 0, 0);
 
-			// Lua 5.5: IterPrep comes after the ToClose, where it looks for the key.
-			Emit(m_Lua55 ? s.ToCloseAddress + 1 : m_Address, ROp.ForEachPrep, state, 0, 0, s.m_Generalized ? 1 : 0);
+			Emit(s.PrepareAddress, ROp.ForEachPrep, state, 0, 0, s.m_Generalized ? 1 : 0);
 
 			int start = Here;
 			int end = -1;
 			Jump(ref end, ROp.ForEach, state, first, variables);
-			Emit(s.CallAddress, ROp.IterCall, state + 1, first, variables, 2);
+			Emit(s.CallAddress, ROp.IterCall, state + 3, first, variables, 2);
 			Jump(ref end, ROp.IterTest, state, first);
 
-			m_Next = state + 1;
+			m_Next = state + 3;
 			LoopJumps save = EnterLoop();
 			int scopes = m_Scopes.Count;
 

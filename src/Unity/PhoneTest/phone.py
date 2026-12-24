@@ -2,20 +2,22 @@
 """The phone test: prepare, build, install, run and fetch the result (PHONE.md).
 
     python3 src/Unity/PhoneTest/phone.py doctor
-    python3 src/Unity/PhoneTest/phone.py prepare
     python3 src/Unity/PhoneTest/phone.py ios
     python3 src/Unity/PhoneTest/phone.py android
+    python3 src/Unity/PhoneTest/phone.py prepare
 
 doctor    looks for everything that the other commands need, the phones included,
           and says for each thing what to do. It builds and changes nothing; adb
           leaves its server running.
-prepare   stages the Unity package (tools/upm/stage-local-package.sh) and makes a
-          Unity project per platform in --work, with the app of Assets, the
-          conformance corpus and the game programs. It replaces its own old
-          projects.
-ios       builds the app with IL2CPP in release mode twice, with High and with
-android   Medium stripping, installs both on the connected phone, starts them,
-          waits for the result file and prints it. Results stay in WORK/results.
+ios       builds the app twice with IL2CPP in release mode: with Unity's
+android   incremental collector and High stripping, and without that collector and
+          with Medium stripping. Then it installs both on the connected phone, starts
+          them, and writes ONE file to send back: WORK/results/moonsharp-phone-*.txt
+          with every check, the speed of both side by side and what went wrong.
+prepare   what ios and android do first by themselves when the repository has
+          changed: stages the Unity package (tools/upm/stage-local-package.sh) and
+          makes a Unity project per platform in --work, with the app of Assets, the
+          conformance corpus and the game programs. It replaces its own old projects.
 
 Everything that can be missing ends the command with one line that says what to
 do. --dry-run prints each command without running it and needs nothing.
@@ -23,8 +25,10 @@ do. --dry-run prints each command without running it and needs nothing.
 import argparse
 import errno
 import json
+import math
 import os
 from pathlib import Path
+import platform as machine
 import re
 import shlex
 import shutil
@@ -63,6 +67,7 @@ class Commands:
 
     def __init__(self, dry):
         self.dry = dry
+        self.log = None  # of the last program that run started
 
     def show(self, cmd):
         say("+ " + " ".join(shlex.quote(str(c)) for c in cmd))
@@ -75,6 +80,9 @@ class Commands:
             self.show(cmd)
             return 0
         say("  (output in %s)" % log)
+        self.log = log
+        if shutil.which("caffeinate"):  # a Mac that goes to sleep stops the build
+            cmd = ["caffeinate", "-i", *cmd]
         log.parent.mkdir(parents=True, exist_ok=True)
         with open(log, "wb") as out:
             proc = subprocess.Popen([str(c) for c in cmd], stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
@@ -82,7 +90,7 @@ class Commands:
             try:
                 return proc.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
-                raise Problem("%s took longer than %d minutes. See %s" % (cmd[0], timeout // 60, log))
+                raise Problem("%s took longer than %d minutes. See %s" % (log.stem, timeout // 60, log))
             finally:
                 if proc.poll() is None:
                     os.killpg(proc.pid, signal.SIGKILL)
@@ -176,7 +184,7 @@ def unity(a, platforms):
     names = [MODULES[p][1] for p in platforms if not (engines(good[order[0]]) / MODULES[p][0]).is_dir()]
     raise Problem("Unity %s has no %s. In Unity Hub: Installs, the gear of this version, Add modules.%s"
                   % (order[0], " and no ".join(names),
-                     "\nTo test one platform only: phone.py prepare --only ios (or android)" if len(platforms) > 1 else ""))
+                     "\nTo test one platform only: --only ios (or android)" if len(platforms) > 1 else ""))
 
 
 UNITY_ERRORS = [
@@ -186,6 +194,7 @@ UNITY_ERRORS = [
     (r"Android SDK not found|Unable to locate Android SDK|Android NDK not found|JDK not found|Unable to list target platforms",
      "Unity has no Android SDK, NDK or JDK. In Unity Hub: Installs, the gear of this version, Add modules, "
      "Android SDK & NDK Tools and OpenJDK."),
+    (r"Bad CPU type in executable", "a program of this Unity needs Rosetta: softwareupdate --install-rosetta --agree-to-license"),
     (r"No space left on device", "the disk is full."),
 ]
 
@@ -227,7 +236,26 @@ def scripts():
     for file in sorted(FIXTURES.glob("*.suite.json")) + sorted(FIXTURES.glob("scripts/*.lua")):
         found["phone/%s.txt" % file.relative_to(FIXTURES).as_posix()] = file
     found["phone/ops.lua.txt"] = REPO / "src/DevTools/Research/VmLoops/ops.lua"
+    for name in ["normal", "careful"]:
+        found["phone/%s.lua.txt" % name] = REPO / ("src/DevTools/Research/FrameGarbage/%s.lua" % name)
     return found
+
+
+# Switches of the library that the app also runs with (PhoneEngines.cs), when the source has them.
+SWITCHES = {"PHONE_LUA55": r"\benum LuaVersion\b", "PHONE_REGISTER_VM": r"\bbool RegisterVm\b"}
+
+
+def switches():
+    source = "".join(f.read_text(encoding="utf-8-sig", errors="replace") for f in sorted((REPO / "src/MoonSharp.Interpreter").glob("*.cs")))
+    return [name for name, pattern in SWITCHES.items() if re.search(pattern, source)]
+
+
+def commit(c):
+    """The commit of this repository, "+changes" when files differ from it."""
+    code, text = c.read(["git", "rev-parse", "--short=10", "HEAD"], cwd=REPO)
+    if code:
+        return "unknown"
+    return text.strip() + ("+changes" if c.read(["git", "status", "--porcelain"], cwd=REPO)[1].strip() else "")
 
 
 def write_scripts(resources):
@@ -250,6 +278,7 @@ def make_project(project, version):
     for file in sorted((REPO / "src/Hosting/MoonSharp.Hosting").glob("*.cs")):
         shutil.copy2(file, project / "Assets/Hosting" / file.name)
     write_scripts(project / "Assets/Resources")
+    (project / "Assets/csc.rsp").write_text("".join("-define:%s\n" % s for s in switches()))
     (project / "ProjectSettings").mkdir()
     (project / "ProjectSettings/ProjectVersion.txt").write_text("m_EditorVersion: %s\n" % version)
 
@@ -258,6 +287,7 @@ def prepare(a, c):
     platforms = [a.only] if a.only else ["ios", "android"]
     version, _, engines = unity(a, platforms)
     say("Unity " + version)
+    now = commit(c) if not c.dry else ""
     if not c.dry:
         for _, check in prepare_needs(a, c, platforms, engines):
             check()
@@ -278,8 +308,8 @@ def prepare(a, c):
         if project.exists():
             shutil.rmtree(project)
         make_project(project, version)
-        (project / "phone.json").write_text(json.dumps({"unity": version, "editor": str(engines)}) + "\n")
-    say("PREPARED: %s. Next: connect the phone, then phone.py %s" % (a.work, " and phone.py ".join(platforms)))
+        (project / "phone.json").write_text(json.dumps({"unity": version, "editor": str(engines), "commit": now}) + "\n")
+    say("PREPARED: %s" % a.work)
 
 
 # ---------------------------------------------------------------- iPhone
@@ -384,23 +414,26 @@ class Iphone:
 
     def __init__(self, a, c):
         self.c, self.a = c, a
-        xcode(a, c)
+        self.tools = xcode(a, c)
         self.team = team(a, c)
+        self.private = [(self.team, "(team)")]
         if c.dry:
             c.show(["xcrun", "devicectl", "list", "devices", "--json-output", "FILE"])
             self.id = "DEVICE-ID"
             return
-        self.id, self.label = iphone(a, c)
-        say("iPhone: " + self.label)
+        self.id, label = iphone(a, c)
+        self.private += [(self.id, "(phone)"), (label, "(phone)")]
+        say("iPhone: " + label)
 
-    def app_id(self, level):
+    def app_id(self, gc):
         # An identifier belongs to the first team that registers it, so the team is a part of it.
-        return "%s.%s" % (self.a.app_id or "org.moonsharp.phone." + self.team.lower(), level.lower())
+        return "%s.gc%s" % (self.a.app_id or "org.moonsharp.phone." + self.team.lower(), gc)
 
     method, target, built = "MoonSharp.PhoneTest.PhoneBuild.Ios", "iOS", "ios"
 
-    def install(self, level, out):
-        derived, log = out / "DerivedData", self.a.work / "logs" / ("xcodebuild-%s.log" % level.lower())
+    def compile(self, name, app, out):
+        """The app to install."""
+        derived, log = out / "DerivedData", self.a.work / "logs" / ("xcodebuild-%s.log" % name)
         say("Compiling and signing with Xcode. If the Mac asks for a password for codesign, type the one of your Mac account and choose Always Allow.")
         if self.c.run(["xcodebuild", "-project", out / self.built / "Unity-iPhone.xcodeproj", "-scheme", "Unity-iPhone", "-configuration", "Release",
                        "-destination", "id=" + self.id, "-derivedDataPath", derived, "-allowProvisioningUpdates", "CODE_SIGN_STYLE=Automatic",
@@ -409,13 +442,15 @@ class Iphone:
                 (r"No Account for Team|No Accounts?:|Unable to log in|session has expired", "Xcode is not signed in for team %s. In Xcode: Settings, "
                  "Accounts, add your Apple ID or sign in again." % self.team),
                 (r"maximum (number of )?App IDs?|maximum number of apps", "a free Apple ID may make 10 app identifiers in 7 days. Use "
-                 "--stripping High, or the identifier of an app you already have with --app-id."),
+                 "--gc on, or the identifier of an app you already have with --app-id."),
                 (r"cannot be registered to your development team|identifier .* is not available", "the app identifier %s belongs to another team. "
-                 "Choose your own prefix: --app-id com.yourname.moonsharp" % self.app_id(level)),
+                 "Choose your own prefix: --app-id com.yourname.moonsharp" % app),
                 (r"device is not registered|doesn't include the currently selected device", "the phone is not in the team's device list. A paid "
                  "team's admin must add it, or use your own Apple ID with --team."),
                 (r"No profiles for|requires a provisioning profile", "Xcode has no provisioning profile. Open %s once in Xcode and choose your team "
                  "in Signing & Capabilities." % (out / self.built / "Unity-iPhone.xcodeproj")),
+                (r"resource fork, Finder information, or similar detritus", "iCloud or another program keeps notes on the files in %s, and codesign "
+                 "refuses them. Use a folder that is not synchronized: --work ~/moonsharp-phone" % self.a.work),
                 (r"errSecInternalComponent|User interaction is not allowed", "the keychain is locked. Run: security unlock-keychain, then again "
                  "phone.py ios"),
                 (r"is not installed\. (To use with Xcode|Please download)|iOS [\d.]+ Platform Not Installed", "Xcode has no iOS platform: "
@@ -426,8 +461,11 @@ class Iphone:
         apps = sorted((derived / "Build/Products/Release-iphoneos").glob("*.app")) if not self.c.dry else [derived / "Build/Products/Release-iphoneos/MoonSharp.app"]
         if not apps:
             raise Problem("xcodebuild made no app. Log: %s" % log)
-        self.bundle = apps[0].name
-        code, text = self.c.read(["xcrun", "devicectl", "device", "install", "app", "--device", self.id, apps[0]], 600)
+        return apps[0]
+
+    def install(self, file, app):
+        self.bundle = file.name
+        code, text = self.c.read(["xcrun", "devicectl", "device", "install", "app", "--device", self.id, file], 600)
         if code:
             if re.search(r"maximum number of (installed )?apps|MaximumNumberOfFreeAppsReached|0xe8008021", text, re.I):
                 raise Problem("a free Apple ID may have 3 of its apps on the phone. Delete one and run this again.")
@@ -492,7 +530,8 @@ def android_phone(a, c, adb):
             problems.append("%s is %s. Disconnect the cable and connect it again." % (m.group(1), m.group(2)))
     if not ready:
         raise Problem("\n".join(problems) or "No Android phone found. On the phone: Settings, About phone, tap Build number 7 times; then "
-                      "Developer options, USB debugging, on. Connect it by cable and tap Allow. A cable that only charges does not work."
+                      "Developer options, USB debugging, on. Connect it by cable and tap Allow. A cable that only charges does not work. "
+                      "On a Samsung phone also: Settings, Security and privacy, Auto Blocker, off."
                       + ("" if code == 0 else "\nadb says: " + text.strip()))
     serial, model = choose(ready, a.device, "Android phone")
     abis, sdk = (c.read([adb, "-s", serial, "shell", "getprop", p])[1].strip() for p in ["ro.product.cpu.abilist", "ro.build.version.sdk"])
@@ -509,28 +548,34 @@ class Android:
         self.c, self.a = c, a
         self.adb = find_adb(c, engines)
         self.id, model, sdk = android_phone(a, c, self.adb)
+        self.tools, self.private = "", [(self.id, "(phone)")]
         if not c.dry:
             say("Android phone: %s, API %s" % (model, sdk))
 
     def shell(self, *args, timeout=60):
         return self.c.read([self.adb, "-s", self.id, "shell", *args], timeout)[1]
 
-    def app_id(self, level):
-        return "%s.%s" % (self.a.app_id or "org.moonsharp.phone", level.lower())
+    def app_id(self, gc):
+        return "%s.gc%s" % (self.a.app_id or "org.moonsharp.phone", gc)
 
     method, target, built = "MoonSharp.PhoneTest.PhoneBuild.Android", "Android", "phone.apk"
 
-    def install(self, level, out):
-        apk = out / self.built
-        install = [self.adb, "-s", self.id, "install", "-r", apk]
+    def compile(self, name, app, out):
+        return out / self.built
+
+    def install(self, file, app):
+        install = [self.adb, "-s", self.id, "install", "-r", file]
         code, text = self.c.read(install, 600)
         if "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in text or "INSTALL_FAILED_VERSION_DOWNGRADE" in text:
             # An app of the same test, built on another machine.
-            self.c.read([self.adb, "-s", self.id, "uninstall", self.app_id(level)], 120)
+            self.c.read([self.adb, "-s", self.id, "uninstall", app], 120)
             code, text = self.c.read(install, 600)
         if code:
             if "USER_RESTRICTED" in text:
                 raise Problem("The phone refused the app. Turn on Install via USB in Developer options, and tap Install when the phone asks.")
+            if "VERIFICATION_FAILURE" in text:
+                raise Problem("Google Play Protect refused the app. Allow it on the phone, or: %s shell settings put global verifier_verify_adb_installs 0"
+                              % self.adb)
             if "INSUFFICIENT_STORAGE" in text:
                 raise Problem("The phone's storage is full.")
             raise Problem("The app could not be installed:\n" + text.strip()[-1500:])
@@ -564,7 +609,7 @@ def follow(phone, app, build, a):
                 told = todo
             if todo is None:
                 started, changed = True, time.monotonic()
-                say("The app runs. Leave the phone unlocked; it takes about a minute.")
+                say("The app runs. Leave the phone unlocked; it takes one to two minutes.")
             else:
                 time.sleep(a.poll)
                 continue
@@ -588,60 +633,205 @@ def follow(phone, app, build, a):
             else:
                 say("ACTION NEEDED: nothing new since \"%s\". Unlock the phone and bring the app to the front; if it is closed, open it." % last)
         time.sleep(a.poll)
-    raise Problem("No finished result; the app ended %d times. Last lines:\n%s\nPhotograph the phone's screen."
-                  % (crashes, "\n".join(text.splitlines()[-5:]) or "(none)"))
+    problem = Problem("No finished result; the app ended %d times. Last lines:\n%s\nPhotograph the phone's screen."
+                      % (crashes, "\n".join(text.splitlines()[-5:]) or "(none)"))
+    problem.text = text
+    raise problem
+
+
+# (stripping level, incremental collector). Both levels and both collectors in two builds: the level removes code and
+# does not change what is left, so the speed of the two tells about the collector.
+BUILDS = [("High", "on"), ("Medium", "off")]
+
+
+def builds(a):
+    if a.stripping:
+        return [(level, gc) for level in dict.fromkeys(a.stripping) for gc in ([a.gc] if a.gc else ["on", "off"])]
+    return [b for b in BUILDS if a.gc in (None, b[1])]
+
+
+# ---------------------------------------------------------------- the file to send
+
+NUMBER = r"(-?[\d.]+)"
+FRAMES = re.compile(r"garbage {0} KB in a frame; Lua step median {0} ms, longest {0} ms; frame median {0} ms, longest {0} ms; {0} collections".format(NUMBER))
+FRAME_ROWS = ["garbage in a frame, KB", "Lua step, median, ms", "Lua step, longest, ms", "frame, median, ms", "frame, longest, ms", "collections"]
+
+
+def numbers(text):
+    """{(engine, row): value} of an app's BENCH and FRAMES lines."""
+    found = {}
+    for line in text.splitlines():
+        m = re.match(r"BENCH (.+?): (.+) %s ns \(" % NUMBER, line)
+        if m:
+            found[m.group(1), m.group(2) + ", ns"] = float(m.group(3))
+        m = re.match(r"FRAMES (.+?), (.+?): (.*)", line)
+        values = m and FRAMES.match(m.group(3))
+        if values:
+            for row, value in zip(FRAME_ROWS, values.groups()):
+                found[m.group(1), "game %s: %s" % (m.group(2), row)] = float(value)
+    return found
+
+
+def mean(ratios):
+    return math.exp(sum(math.log(r) for r in ratios) / len(ratios)) if ratios else None
+
+
+def table(titles, columns):
+    """The numbers of the apps next to each other, and how the engines compare. The first column is over the second."""
+    rows = list(dict.fromkeys(key for column in columns for key in column))
+    engines = list(dict.fromkeys(engine for engine, _ in rows))
+    both = len(columns) == 2
+    width = max([len(row) for _, row in rows] + [24])
+    out = []
+
+    def ratio(engine, row):
+        one, two = (c.get((engine, row)) for c in columns)
+        return one / two if one and two else None
+
+    for engine in engines:
+        out += ["", engine.ljust(width) + "".join(t.rjust(12) for t in titles) + ("%s/%s" % tuple(titles) if both else "").rjust(18)]
+        games = [row for e, row in rows if e == engine and row.startswith("game_")]
+        together = both and mean([x for x in (ratio(engine, row) for row in games) if x])
+        if together:
+            out.append(("%d game programs together" % len(games)).ljust(width) + "".rjust(12 * len(columns)) + ("%.2f" % together).rjust(18))
+        for e, row in rows:
+            if e == engine:
+                r = ratio(e, row) if both else None
+                out.append(row.ljust(width) + "".join(("%.2f" % c[e, row] if (e, row) in c else "-").rjust(12) for c in columns)
+                           + ("%.2f" % r if r else "").rjust(18 if both else 0))
+    for title, column in zip(titles, columns):
+        for engine in engines[1:]:
+            r = mean([column[engine, row] / column[engines[0], row] for e, row in rows
+                      if e == engine and row.startswith("game_") and column.get((engine, row)) and column.get((engines[0], row))])
+            if r:
+                out.append("%s: %s needs %.2f times as long as %s for the game programs" % (title, engine, r, engines[0]))
+    return out
+
+
+class Report:
+    """The one file to send. Written again after each step, so that it is there whatever ends the command."""
+
+    def __init__(self, a, c, platform, head):
+        self.file = a.work / "results" / ("moonsharp-phone-%s-%s.txt" % (platform, time.strftime("%Y%m%d-%H%M%S")))
+        self.c, self.head, self.apps, self.problems, self.private = c, head, [], [], [(str(Path.home()), "~")]
+        self.write()
+
+    def add(self, title, text):
+        self.apps.append((title, text))
+        self.write()
+
+    def problem(self, text, log=None):
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines() if log and log.is_file() else []
+        errors = [l for l in lines if re.search(r"\berror\b|Exception:", l, re.I)][:20]
+        shown = "\n".join(["PROBLEM: " + text] + (["", "From %s:" % log.name] + errors + ["..."] + lines[-40:] if lines else []))
+        for secret, instead in self.private:
+            shown = shown.replace(secret, instead)
+        # The signing identity in Xcode's log is a name or an address.
+        shown = re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "(address)", shown)
+        self.problems.append(re.sub(r"(Apple Development|iPhone Developer): [^\"\n(]+", r"\1: ... ", shown))
+        self.write()
+
+    def write(self):
+        if self.c.dry:
+            return
+        results = [l for _, text in self.apps for l in text.splitlines() if l.startswith("MOONSHARP_PHONE_RESULT")]
+        devices = [l.partition(" ")[2] for _, text in self.apps for l in text.splitlines() if l.startswith("MOONSHARP_PHONE_DEVICE")]
+        seconds = [int(n) for _, text in self.apps for n in re.findall(r"^The app took (\d+) seconds", text, re.M)]
+        out = ["MoonSharp phone test", *self.head]
+        # Without what differs between the two apps; their results say it.
+        out += ["Phone: " + " | ".join(p for p in d.split(" | ") if not p.startswith(("stripping ", "incremental GC "))) for d in devices[:1]]
+        out += results + (["Time on the phone: %d seconds" % sum(seconds)] if seconds else [])
+        for problem in self.problems:
+            out += ["", problem]
+        columns = [(title, numbers(text)) for title, text in self.apps]
+        columns = [(title, found) for title, found in columns if found]
+        if columns:
+            out += ["", "SPEED. Less is better. The builds also differ in the stripping level, which removes code and does not change what is left."]
+            out += table([title for title, _ in columns], [found for _, found in columns])
+        for title, text in self.apps:
+            out += ["", "=" * 20 + " the app with %s" % title, text.strip()]
+        text = "\n".join(out) + "\n"
+        self.file.parent.mkdir(parents=True, exist_ok=True)
+        self.file.write_text(text, encoding="utf-8")
 
 
 def build_and_run(a, c, platform):
     project = a.work / platform
-    state = {"unity": ""}
-    if not c.dry:
-        if not (project / "phone.json").is_file():
-            raise Problem("Nothing is prepared in %s. Run first: phone.py prepare" % project)
-        state = json.loads((project / "phone.json").read_text())
-    if a.unity is None and state.get("editor"):
+
+    def prepared():
+        return json.loads((project / "phone.json").read_text()) if (project / "phone.json").is_file() else {}
+    state = prepared() if not c.dry else {}
+    if a.unity is None and state.get("editor") and Path(state["editor"]).is_dir():
         a.unity = editor_home(Path(state["editor"]))
     version, exe, engines = unity(a, [platform])
-    if state["unity"] and version != state["unity"]:
-        raise Problem("The project was prepared for Unity %s, and this command found %s. Run phone.py prepare again." % (state["unity"], version))
     # The phone first: a missing one shows before the long build.
     phone = Iphone(a, c) if platform == "ios" else Android(a, c, engines)
-    results, failed = [], False
-    for level in a.stripping:
-        out = a.work / "builds" / platform / level.lower()
-        build = "%s-%s-%s" % (platform, level.lower(), time.strftime("%Y%m%d-%H%M%S"))
-        app = phone.app_id(level)
-        say("\nBuilding %s with %s stripping in Unity %s (the longest step)" % (platform, level, version))
+    if not c.dry:
+        now = commit(c)
+        if state.get("unity") != version or state.get("commit") != now or now.endswith("+changes"):
+            a.only = platform
+            prepare(a, c)
+            state = prepared()
+    report = Report(a, c, platform, ["Commit %s, Unity %s%s, on %s" % (state.get("commit"), version, ", " + phone.tools if phone.tools else "", machine.platform())])
+    report.private += [(secret, shown) for secret, shown in phone.private if secret]
+    try:
+        failed = build_all(a, c, platform, project, state, version, exe, phone, report)
+    except (Problem, OSError) as e:
+        report.problem(str(e), c.log)
+        say("\nPROBLEM: " + str(e))
+        failed = 2
+    if not c.dry:
+        say("\nSEND THIS FILE: %s" % report.file)
+        if sys.platform == "darwin":
+            c.read(["open", "-R", report.file])
+    return failed
+
+
+def build_all(a, c, platform, project, state, version, exe, phone, report):
+    """The exit code: 0, 1 when a check failed, 2 when an app gave no result."""
+    ready = []
+    # Both builds before the first app: the phone and the person are needed only at the end.
+    for level, gc in builds(a):
+        name = "%s-%s-gc%s" % (platform, level.lower(), gc)
+        out, app = a.work / "builds" / name, phone.app_id(gc)
+        build = "%s-%s" % (name, time.strftime("%Y%m%d-%H%M%S"))
+        say("\nBuilding %s with %s stripping, incremental GC %s, in Unity %s (the longest step; you can leave)" % (platform, level, gc, version))
         if not c.dry:
             shutil.rmtree(out, ignore_errors=True)
             out.mkdir(parents=True)
-            (project / "Assets/Resources/phone-build.txt").write_text("%s\n%s\n" % (build, level))
-        env = {"MOONSHARP_PHONE_OUTPUT": str(out / phone.built), "MOONSHARP_PHONE_STRIPPING": level, "MOONSHARP_PHONE_APP_ID": app,
-               "MOONSHARP_PHONE_PRODUCT": "MoonSharp " + level}
-        log = a.work / "logs" / ("unity-%s-%s.log" % (platform, level.lower()))
+            (project / "Assets/Resources/phone-build.txt").write_text("%s\n%s\n%s\n%s\n" % (build, level, gc, state["commit"]))
+        env = {"MOONSHARP_PHONE_OUTPUT": str(out / phone.built), "MOONSHARP_PHONE_STRIPPING": level, "MOONSHARP_PHONE_INCREMENTAL": gc,
+               "MOONSHARP_PHONE_APP_ID": app, "MOONSHARP_PHONE_PRODUCT": "MoonSharp GC " + gc}
+        log = a.work / "logs" / ("unity-%s.log" % name)
         cmd = [exe, "-batchmode", "-quit", "-projectPath", project, "-buildTarget", phone.target, "-executeMethod", phone.method, "-logFile", "-"]
         code = c.run(cmd, log, 5400, env)
         if code or not c.dry and "MOONSHARP_PHONE_BUILD_PASS" not in log.read_text(encoding="utf-8", errors="replace"):
             raise explain(log, UNITY_ERRORS, "The Unity build")
-        phone.install(level, out)
+        ready.append((level, gc, build, app, phone.compile(name, app, out)))
+    c.log = None  # what fails now is in no log
+    say("\nBOTH APPS ARE BUILT. Now the phone: unlock it and leave it unlocked and connected." if len(ready) > 1 else "\nThe app is built. Unlock the phone.")
+    code = 0
+    for level, gc, build, app, file in ready:
+        phone.install(file, app)
         if c.dry:
             phone.start(app)
             phone.fetch(app)
             continue
-        text = follow(phone, app, build, a)
-        file = a.work / "results" / (build + ".txt")
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(text, encoding="utf-8")
+        title = "GC " + gc if len({b[1] for b in ready}) == len(ready) else "%s %s" % (level, gc)
+        try:
+            text = follow(phone, app, build, a)
+        except Problem as e:  # the other app may still run
+            say("\nPROBLEM: " + str(e))
+            report.problem("the app with %s: %s" % (title, e))
+            report.add(title, e.text)
+            code = 2
+            continue
+        report.add(title, text)
         shown = [l for l in text.splitlines() if l.strip() and not l.startswith(("RUNNING ", "MOONSHARP_PHONE_BUILD"))]
         say("\n".join(shown))
-        results.append((shown[-1], file))
-        failed = failed or not shown[-1].startswith("MOONSHARP_PHONE_RESULT PASS")
-    if c.dry:
-        return 0
-    say("\nSend these files (or photograph the phone):")
-    for line, file in results:
-        say("%s\n  %s" % (line, file))
-    return 1 if failed else 0
+        if not shown[-1].startswith("MOONSHARP_PHONE_RESULT PASS"):
+            code = max(code, 1)
+    return code
 
 
 # ---------------------------------------------------------------- doctor
@@ -670,11 +860,46 @@ def ios_sdk(c):
     return "iOS " + found.group(1)
 
 
-def android_tools(engines):
+def keychain(c):
+    code, text = c.read(["security", "show-keychain-info"])
+    if code:
+        raise Unsure("the keychain with the signing key may be locked: security unlock-keychain")
+    return "unlocked"
+
+
+def iphone_ready(a, c, sdk):
+    """What does not stop devicectl from seeing the phone, and may stop the installation."""
+    udid, label = iphone(a, c)
+    d = next(d for d in devicectl(c, ["list", "devices"])["result"]["devices"] if (d.get("hardwareProperties", {}).get("udid") or d["identifier"]) == udid)
+    properties = d.get("deviceProperties", {})
+    system = properties.get("osVersionNumber", "")
+    if sdk and system and version_key(system)[0] > version_key(sdk)[0]:
+        raise Unsure("%s has iOS %s and Xcode knows %s. Update Xcode in the App Store if the app cannot be installed." % (label, system, sdk))
+    if properties.get("ddiServicesAvailable") is False:
+        raise Unsure("Xcode has not prepared %s yet. Unlock it, open Xcode, Window, Devices and Simulators, and wait until it shows no message; or: "
+                     "xcrun devicectl device info details --device %s" % (label, udid))
+    return "%s, iOS %s. Low Power Mode must be off (the app says when it is on)" % (label, system)
+
+
+def android_ready(a, c, adb):
+    serial, model, sdk = android_phone(a, c, adb)
+    shell = [adb, "-s", serial, "shell"]
+    level = re.search(r"level: (\d+)", c.read([*shell, "dumpsys", "battery"])[1])
+    if c.read([*shell, "settings", "get", "global", "low_power"])[1].strip() == "1":
+        raise Unsure("%s has its battery saver on, which makes it slow: %s shell settings put global low_power 0" % (model, adb))
+    if level and int(level.group(1)) < 20:
+        raise Unsure("%s has %s%% of its battery. Below 20 many phones run slower: charge it first." % (model, level.group(1)))
+    return "%s, API %s" % (model, sdk)
+
+
+def android_tools(c, engines):
     missing = [n for n in ["SDK", "NDK", "OpenJDK"] if not (engines / "AndroidPlayer" / n).is_dir()]
     if missing:
         raise Problem("Unity's folder has no %s. In Unity Hub: Installs, the gear of this version, Add modules, Android SDK & NDK Tools and OpenJDK. "
                       "Only if Unity's Settings, External Tools name others, go on without." % " and no ".join(missing))
+    for clang in sorted((engines / "AndroidPlayer/NDK/toolchains/llvm/prebuilt").glob("*/bin/clang")):
+        if "Bad CPU type" in c.read([clang, "--version"])[1]:
+            raise Problem("the NDK of this Unity needs Rosetta: softwareupdate --install-rosetta --agree-to-license")
     return "SDK, NDK and OpenJDK"
 
 
@@ -684,6 +909,14 @@ def disk(a):
     if free < 20:
         raise Unsure("%.0f GB free at %s. Two Unity projects and four builds may need more than that (nobody has measured it)." % (free, folder))
     return "%.0f GB free" % free
+
+
+def folder(a):
+    if not re.fullmatch(r"[\x21-\x7e]+", str(a.work)):
+        raise Unsure("%s has a space or a letter that Android's tools may not take. Use: --work /Users/Shared/moonsharp-phone" % a.work)
+    if any(a.work.is_relative_to(Path.home() / f) for f in ["Desktop", "Documents", "Library/Mobile Documents"]):
+        raise Unsure("%s may be in iCloud, and then Xcode cannot sign the app. Use: --work ~/moonsharp-phone" % a.work)
+    return str(a.work)
 
 
 def doctor(a, c):
@@ -711,40 +944,42 @@ def doctor(a, c):
     if "ios" in platforms:
         if check("Xcode", lambda: xcode(a, c)):
             check("Xcode's first start", lambda: first_launch(c))
-            check("Xcode's iOS platform", lambda: ios_sdk(c))
+            sdk = check("Xcode's iOS platform", lambda: ios_sdk(c))
             check("Signing team", lambda: team(a, c))
-            check("iPhone", lambda: iphone(a, c)[1])
+            check("Keychain", lambda: keychain(c))
+            check("iPhone", lambda: iphone_ready(a, c, sdk))
         else:
             say("      Signing team, iPhone: not looked at, they need Xcode")
     if "android" in platforms:
         if engines:
-            check("Unity's Android tools", lambda: android_tools(engines))
+            check("Unity's Android tools", lambda: android_tools(c, engines))
         # Without Unity, an adb on the PATH can still look for the phone.
         adb = check("adb", lambda: find_adb(c, engines or a.applications))
         if adb:
-            check("Android phone", lambda: "%s, API %s" % android_phone(a, c, adb)[1:])
+            check("Android phone", lambda: android_ready(a, c, adb))
         else:
             say("      Android phone: not looked at, it needs adb")
+    check("Working folder", lambda: folder(a))
     check("Disk", lambda: disk(a))
     if count["FIX"]:
         say("\nDOCTOR: %d to fix, from the top. Then run phone.py doctor again." % count["FIX"])
         return 2
-    prepared = all((a.work / p / "phone.json").is_file() for p in platforms)
     say("\nDOCTOR: nothing to fix%s. Next: phone.py %s" % (
-        ", %d to look at" % count["LOOK"] if count["LOOK"] else "", " and phone.py ".join(platforms) if prepared else "prepare" + (" --only " + a.only if a.only else "")))
+        ", %d to look at" % count["LOOK"] if count["LOOK"] else "", " and phone.py ".join(platforms)))
     return 0
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=["doctor", "prepare", "ios", "android"])
-    p.add_argument("--work", type=Path, default=REPO.parent / "moonsharp-phone", help="the working folder (default: moonsharp-phone next to the repository)")
+    p.add_argument("command", choices=["doctor", "ios", "android", "prepare"])
+    p.add_argument("--work", type=Path, default=Path.home() / "moonsharp-phone", help="the working folder (default: ~/moonsharp-phone)")
     p.add_argument("--unity", type=Path, help="the editor's folder (default: the newest in Unity Hub's folder, 6000.3 first)")
     p.add_argument("--only", choices=["ios", "android"], help="doctor and prepare: one platform")
     p.add_argument("--team", help="ios: the signing team's id (default: the one in the keychain)")
-    p.add_argument("--app-id", help="the start of the app identifiers; the stripping level is added")
+    p.add_argument("--app-id", help="the start of the app identifiers; .gcon and .gcoff are added")
     p.add_argument("--device", help="the phone's id, when several are connected")
-    p.add_argument("--stripping", choices=["High", "Medium"], action="append", help="one level only (default: High, then Medium)")
+    p.add_argument("--stripping", choices=["High", "Medium"], action="append", help="one level, with both collectors (default: High with the incremental one, Medium without)")
+    p.add_argument("--gc", choices=["on", "off"], help="one build only, with or without the incremental collector")
     p.add_argument("--wait", type=float, default=15, help="minutes to wait for one app's result")
     p.add_argument("--stall", type=float, default=45, help=argparse.SUPPRESS)
     p.add_argument("--poll", type=float, default=3, help=argparse.SUPPRESS)
@@ -754,7 +989,6 @@ def main():
     if a.command == "doctor" and a.dry_run:
         p.error("doctor builds, installs and changes nothing; it has no --dry-run")
     a.work = a.work.resolve()
-    a.stripping = a.stripping or ["High", "Medium"]
     c = Commands(a.dry_run)
     try:
         if a.command == "doctor":

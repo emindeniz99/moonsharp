@@ -7,7 +7,7 @@
           dotnet run -c Release                      compiles it and runs the calls
     -->
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <OutputType>Exe</OutputType>
         <LangVersion>9.0</LangVersion>
         <IsPackable>false</IsPackable>

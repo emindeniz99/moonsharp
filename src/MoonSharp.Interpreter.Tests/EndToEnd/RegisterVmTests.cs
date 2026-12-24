@@ -559,6 +559,139 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.DoString("function make(n) local t = { n } if n > 0 then return make(n - 1), { t } end return t end\nfunction run() local a, b = {}, { make(50) } table.sort({ 3, 1, 2 }, function(x, y) local z = { x } return x < y end) local c = { a, b } return 1 end");
 			s.Call(s.Globals["run"]);
 
+			// Calls from C# inside a call from C#, which end with no, one and several values, an error and a tail call,
+			// with objects in the registers of the caller before and after them.
+			s.Globals["typed"] = DynValue.NewCallback((c, a) => { a[0].Function.Call<double, DynValue>(1); return DynValue.Nil; });
+			s.Globals["called"] = DynValue.NewCallback((c, a) => c.GetScript().Call(a[0], 1, "x"));
+			s.DoString(@"function back()
+				local before = { make(3) }
+				for _, call in ipairs{ typed, called } do
+					call(function() end) call(function(x) return { x } end) call(function(x) local a, b = {}, { x } return a, b, make(9) end)
+					call(function(x, ...) local t = { ... } return ... end) call(function(x) return make(x) end)
+					pcall(call, function(x) local t = { x } error(t) end) pcall(call, function(x) local t = { x } typed(function() return t.x.y end) end)
+					call(function(x) call(function() local t = { x } return t end) local t, u = { x }, make(20) return t end)
+				end
+				local after = { make(30), {}, {}, {} }
+				return #before + #after
+			end");
+
+			for (int k = 0; k < 3; k++)
+				Assert.AreEqual(6, s.Call(s.Globals["back"]).Number);
+
+			// A call that fails after the call from C#, with objects in the registers of a block that has ended.
+			foreach (string name in new[] { "typed", "called" })
+			{
+				DynValue fails = s.DoString("return function() do local a, b, c, d, e, f, g, h, i, j, k, l = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {} end " + name + "(function(x) return x end) error('x') end");
+				Assert.Throws<ScriptRuntimeException>(() => s.Call(fails));
+				AssertNoObjects(s);
+			}
+
+			AssertNoObjects(s);
+		}
+
+		[Test]
+		public void RegisterVm_LetsGoOfObjectsWhileTheCallRuns()
+		{
+			// Calls that have returned leave objects in registers until those are used again, or until the script has run
+			// 10,000 instructions more or a coroutine yields.
+			foreach (string wait in new[] { "for i = 1, 30000 do end", "coroutine.wrap(function() d(5) coroutine.yield() end)()" })
+			{
+				Script s = new Script();
+				s.Options.RegisterVm = true;
+				var seen = new System.Collections.Generic.List<WeakReference>();
+				s.Globals["track"] = DynValue.NewCallback((c, a) => { seen.Add(new WeakReference(a[0].Table)); return DynValue.Nil; });
+				s.Globals["alive"] = (Func<int>)(() => { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return seen.FindAll(w => w.IsAlive).Count; });
+
+				if (wait.StartsWith("for"))
+					s.DoString("function d(n) local t = {} track(t) if n > 0 then d(n - 1) end end function run() d(40) " + wait + " return alive() end");
+				else
+					s.DoString("function d(n) local t = {} track(t) if n > 0 then d(n - 1) end end function run() C = " + wait.Substring(0, wait.Length - 2) + " C() return alive() end");
+
+				// The register of the caller that the first of the calls used, and what the runtime itself still holds.
+				Assert.LessOrEqual(s.Call(s.Globals["run"]).Number, 2, wait);
+			}
+		}
+
+		[Test]
+		public void RegisterVm_AMeasurementBetweenTwoInstructionsKeepsWhatTheFirstWrote()
+		{
+			// A handler that calls Lua under a memory limit measures at any instruction, and so does the script while a
+			// coroutine waits that the host made yield at any instruction.
+			for (int every = 1; every < 40; every++)
+			{
+				Script s = new Script();
+				s.Options.RegisterVm = true;
+				s.MemoryLimit = 1 << 26;
+				DynValue body = s.DoString(@"
+					local function f(a, ...) return a, ... end
+					return function()
+						local wrong = 0
+						for i = 1, 30 do
+							local a = (f(i)) if a ~= i then wrong = wrong + 1 end
+							local b, c = f(a, 'c') if b ~= i or c ~= 'c' then wrong = wrong + 1 end
+							local t = { a } if t[1] ~= i then wrong = wrong + 1 end
+							for k, v in pairs({ x = a }) do local w = v if w ~= i or k ~= 'x' then wrong = wrong + 1 end end
+							local u = a .. 'u' do local v = u if v ~= i .. 'u' then wrong = wrong + 1 end end
+						end
+						return wrong
+					end");
+				DynValue coroutine = s.CreateCoroutine(body);
+				s.Globals["running"] = coroutine;
+				Coroutine c = coroutine.Coroutine;
+				c.AutoYieldCounter = every;
+				DynValue result = c.Resume();
+
+				while (c.State == CoroutineState.ForceSuspended)
+				{
+					s.MeasureMemory();
+					result = c.Resume();
+				}
+
+				Assert.AreEqual(0, result.Number, "every " + every);
+			}
+		}
+
+		[Test]
+		public void RegisterVm_AFreeTemporaryDoesNotCountForTheMemoryLimit()
+		{
+			// Each fits with stack code. The strings have 2 MB, the sum of those in use is below the limit.
+			string[] programs =
+			{
+				"local s = ('x'):rep(1e6) local n = 0 for i = 1, 30 do local c = s .. s .. s n = n + #c end return n",
+				"local s = ('x'):rep(1e6) local function f(a, b, c) return #a + #b + #c end return f(s .. 'a', s .. 'b', s .. 'c') + #(s .. 1) + #(s .. 2) + #(s .. 3)",
+				"local s = ('x'):rep(1e6) local t = {} for i = 1, 30 do t.x = nil t.x = s .. i .. s t.y = nil t.y = #(s .. 1) end return t.y",
+			};
+
+			foreach (string program in programs)
+			{
+				int[] least = new int[2];
+
+				for (int k = 0; k < 2; k++)
+				{
+					for (least[k] = 5000; ; least[k] += 128)
+					{
+						Script s = new Script();
+						s.Options.RegisterVm = k == 1;
+						s.MemoryLimit = least[k] * 1024L;
+
+						try
+						{
+							s.DoString(program);
+							s.DoString(program);
+							break;
+						}
+						catch (ScriptRuntimeException)
+						{
+						}
+					}
+				}
+
+				Assert.LessOrEqual(least[1], least[0] + 128, program);
+			}
+		}
+
+		private static void AssertNoObjects(Script s)
+		{
 			var fields = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
 			object processor = typeof(Script).GetField("m_MainProcessor", fields).GetValue(s);
 			object stack = processor.GetType().GetField("m_ValueStack", fields).GetValue(processor);

@@ -8,7 +8,8 @@ and as a NativeAOT program. `numeric.lua` holds the seven numeric loops of the r
 
 Cited by [2026-12-23-values-in-place.md](../../../../docs/research/2026-12-23-values-in-place.md),
 [2026-12-24-vm-instructions.md](../../../../docs/research/2026-12-24-vm-instructions.md) and
-[2026-12-24-register-vm-2.md](../../../../docs/research/2026-12-24-register-vm-2.md).
+[2026-12-24-register-vm-2.md](../../../../docs/research/2026-12-24-register-vm-2.md),
+[2026-12-24-collection-length.md](../../../../docs/research/2026-12-24-collection-length.md).
 
 ## Build and run
 
@@ -30,6 +31,17 @@ python3 src/DevTools/Research/VmLoops/compare.py /tmp/old.txt /tmp/new.txt
 python3 src/DevTools/Research/VmLoops/profile.py $WORK/count/old-mono-1234/o.7 $WORK/count/old-mono-1234/map 25 2000
 lua5.2 src/DevTools/Research/VmLoops/ops.lua "" 5
 ```
+
+`barriers.sh` counts the write barriers that Unity's incremental collector brings into IL2CPP code, per operation of the calls and
+the games, and fails when one has more than `barriers.txt` says. It needs Unity's editor files ([UnityLocal](../UnityLocal/README.md)) and
+no licence; the first build takes about 5 minutes with four compilers. A barrier inside libil2cpp, such as those of `Array.Copy`, is not counted.
+
+```sh
+JOBS=4 src/DevTools/Research/VmLoops/barriers.sh UNITY_DATA_DIR OUT                  # the check
+TOP=10 src/DevTools/Research/VmLoops/barriers.sh UNITY_DATA_DIR OUT pairs,meta_      # other loops, and where their barriers are
+```
+
+`barrier-cost.c` measures what one costs on a processor: `cc -O2 -o cost barrier-cost.c && ./cost`.
 
 [tools/arm64/speed.py](../../../../tools/arm64/README.md) builds two commits, runs these loops and the calls of ClrCalls as NativeAOT
 code and on Mono, and prints one table.

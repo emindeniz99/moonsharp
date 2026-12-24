@@ -64,6 +64,50 @@ What to compile when both exist (steps 1 to 4): only register code, and stack co
 fallback). Today the prototype compiles both at once, which is most of its +11% of load time and +18% of memory [S]. Compiling again
 from the text costs a parse at that moment. The text is there as long as the chunk is [C]. Not tried [U].
 
+## The way to the default
+
+The owner decided on 2026-12-24 (as the lead reports it): the engine becomes the default for everybody when all checks pass and the
+reviewer agrees, and one setting turns it off. The switch is a commit of its own. This list changes the order of the steps above: Lua 5.5
+and bytecode come before the switch.
+
+| # | What stands in the way | What proves it done | State |
+|---|---|---|---|
+| 1 | A call from C# into a Lua function cost 13 to 20% more (NativeAOT, ARM64) | The `host_` and `lua_` loops of `ClrCalls`: no row above 1.05, in instructions and in time on ARM64 | instructions below; ARM64 not run |
+| 2 | Each number written to a register is a write barrier in Unity's default mode (incremental collector) | `numeric_loop` and `float_math` as IL2CPP code with barriers, near their times without | waits for `perf/write-barriers` |
+| 3 | Loading took 15 to 24% longer, because both forms are compiled | `load_tiny` and `load_5kb` not above 1.02, in instructions and as IL2CPP code | instructions below; IL2CPP not run |
+| 4 | Lua 5.5 | Its suites and random programs, engine on against off | on `feat/register-vm-lua55`, all but named vararg parameters |
+| 5 | Chunks from bytecode run as stack code | The corpus in bytecode mode on register code; damaged dumps give script errors only | open: the dump holds register code, or the load makes it |
+| 6 | Functions stay stack code and nobody is told | A list in the documentation with the reasons, a way to ask, and a test that fails when the list grows | open |
+| 7 | The review, and all suites on every runner, engine on and off | The counts in the report | each time |
+
+**Point 1.** `RegisterLoop` passed or held a `LuaValue` by value in some 45 places. .NET and Mono give each a place in the method's frame and clear all
+of them at every entry: 1,056 bytes, 110 of the 233 instructions for an empty function [S]. The loop now passes references, small methods beside
+it hold the copies, and a return to C# does not clear the registers twice. **Rule: no `LuaValue` by value inside `RegisterLoop`.**
+
+Instructions against `next` (`583abeb5`), x64, `ClrCalls` with `REGISTER_VM=1` [S]:
+
+| | Before | Now | Engine off, before | Engine off, now |
+|---|---:|---:|---:|---:|
+| NativeAOT, 26 loops of `host_` and `lua_` | 1.156 | 0.981 | 1.023 | 1.014 |
+| Mono, 26 loops | 1.100 | 0.983 | 1.017 | 1.007 |
+
+The highest row as NativeAOT code is 1.054. A function that adds its two arguments takes 43 instructions fewer than on the stack engine, one that
+returns its argument 62 more. With the engine off, the 105 loops of `VmLoops` take 1.002 of the time on Mono (best of 7
+rounds; the same build against itself 1.001), measured one small step before the last.
+
+**Point 3.** 18% of the instructions of a load went into fusing the stack code, which only its own loop profits from. A function with register code runs
+as stack code only for a debugger, and that runs the original instructions. So only functions that fall back are fused, and the compiler's lists
+stay for the next load. Instructions against `next` at `6d62eacd` [S]:
+
+| | NativeAOT, before | now | Mono, before | now |
+|---|---:|---:|---:|---:|
+| `load_5kb` | 1.122 | 0.958 | 1.137 | 0.985 |
+| `load_tiny` | 1.192 | 0.976 | 1.216 | 1.006 |
+
+Compiling the stack form only when something asks for it would save at most the 13% that its compiler takes, and needs the syntax tree or a second parse,
+and error positions of their own (step 4). Not worth it before that step. One thing gets slower: a function that a debugger moved to the stack code and
+left runs unfused until it returns.
+
 ## Three costs to fix (step 2)
 
 Instructions per operation on Mono [S]:

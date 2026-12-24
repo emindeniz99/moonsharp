@@ -305,13 +305,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return NOT_FUSED;
 
 			Table table = (Table)st[first].Object;
-			LuaValue key, value;
+			LuaValue key = default(LuaValue), value = default(LuaValue);
 
 			if (id == BuiltinNext)
 			{
 				int steps;
 
-				if (!table.Next(st[first + 1], out key, out value, out steps))
+				if (!table.Next(st[first + 1], ref key, ref value, out steps))
 					return NOT_FUSED;
 
 				if (steps >= 64)
@@ -324,7 +324,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				// The loop's own slot of the iterator holds where the walk stands: three below the copy that is called.
 				// Code from a damaged binary chunk can call it from anywhere.
-				if (first < 4 || st[first - 4].Object != st[first - 1].Object || !StepInOrder(st, first - 4, out key, out value))
+				if (first < 4 || st[first - 4].Object != st[first - 1].Object || !StepInOrder(st, first - 4, ref key, ref value))
 					return NOT_FUSED;
 			}
 			else
@@ -361,17 +361,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// A step of Luau's loop over a table, whose iterator, table and key are at <paramref name="state"/>; false
 		/// when the key of the last step is gone.
 		/// </summary>
-		private bool StepInOrder(LuaValue[] items, int state, out LuaValue key, out LuaValue value)
+		private bool StepInOrder(LuaValue[] items, int state, ref LuaValue key, ref LuaValue value)
 		{
 			int steps;
 			int sequence = (int)items[state].Number;
 
-			if (!((Table)items[state + 1].Object).NextInOrder(items[state + 2], ref sequence, out key, out value, out steps))
+			if (!((Table)items[state + 1].Object).NextInOrder(items[state + 2], ref sequence, ref key, ref value, out steps))
 				return false;
 
 			// Once the keys 1, 2, ... are done the rest is next's, which needs no number.
 			if (sequence == ~0)
-				items[state] = CoreLib.TableIteratorsModule.Next.ToLuaValue();
+				items[state].Set(CoreLib.TableIteratorsModule.Next.ToLuaValue());
 			else
 				items[state].Number = sequence;
 
@@ -423,7 +423,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private bool FastResult(int argc, LuaValue result)
 		{
 			m_ValueStack.RemoveLast(argc);
-			m_ValueStack.Peek() = result;
+			m_ValueStack.Peek().Set(result);
 			return true;
 		}
 	}

@@ -7,9 +7,25 @@ on 2026-12-24, and what only an editor can show. **Nobody has run MoonSharp in U
 Source: Unity's upgrade guide, <https://discussions.unity.com/t/path-to-coreclr-2026-upgrade-guide/1714279>,
 pages 1 to 5 as read on 2026-12-24. The guide names the release "6.8" in places and "7.0" in others.
 
+## Which .NET it runs on
+
+.NET 10, as far as Unity has said it in public (read on 2026-12-24). The exact patch version of Unity 7 is not in what we read.
+
+| Unity | CoreCLR in | Runtime | Source |
+|---|---|---|---|
+| 6.7 | desktop players, experimental; the editor stays on Mono | ".NET 10 (`release/10.0`) servicing build" | [release notes of 6000.7.0a4](https://unity.com/releases/editor/alpha/6000.7.0a4), [manual](https://docs.unity.com/en-us/engine/6000.7/manual/programming-environment/scripting-backends/coreclr) |
+| 7.0 | the editor and the desktop players | "CoreCLR, .NET 10, and C# 14" | [Unite Seoul 2026](https://unity.com/blog/unite-seoul-keynote-2026-recap), [manual](https://docs.unity.com/en-us/engine/7000.0/manual/programming-environment/scripting-backends/coreclr) |
+
+The runtime counts here, not the API level: a project that compiles against .NET Standard 2.1 still runs on .NET 10. So what
+only .NET 9 and later do happens there too. One such change let a script end the process until 2026-12-24
+([research/2026-12-24-stack-net10.md](research/2026-12-24-stack-net10.md)): a catch block that throws keeps about 15 KB of stack until
+the exception is caught for good. `__tostring = tostring` was enough on a thread with 1.5 MB of stack or less, and so was a C# method that
+calls itself through `ScriptExecutionContext.Call`. In Unity 7 that would have ended the editor or the desktop player. We saw it on plain
+.NET 10, not in Unity. Mono and IL2CPP, which phones use, have exception code of their own; IL2CPP was not tested for this.
+
 ## What was checked
 
-Two programs run in CI on the .NET 10 runtime (`ci.yml`, "Unity 7 checks on .NET 10"; commands in
+Two programs run in CI on the .NET 10 runtime (`ci.yml`, "Embedded test suite" and "Unity 7 checks"; commands in
 [AGENTS.md](../AGENTS.md)):
 
 - the embedded test suite, which is the test sources compiled as Unity compiles them;

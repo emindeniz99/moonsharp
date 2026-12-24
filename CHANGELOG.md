@@ -90,7 +90,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   IL2CPP matrix for 2021.3, 2022.3 and 6000.0 (waiting for the Unity secrets).
 
 - `Script.CheckString` and `Script.CheckStream` compile a chunk and keep nothing of it, for hosts that check
-  scripts before they store them.
+  scripts before they store them. `InterpreterException.ChunkName` and `Line` give the position of an error
+  without reading its message.
 
 ### Changed
 

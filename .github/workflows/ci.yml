@@ -188,6 +188,10 @@ jobs:
       - name: Phone test without a phone
         run: python3 src/TestRunners/PhoneCheck/check.py
 
+      # Adds, plays, clicks and edits the samples of the Unity package (src/Unity/Samples) on a stub of Unity.
+      - name: Samples of the Unity package
+        run: dotnet run -c Release --project src/TestRunners/UnitySamplesCheck
+
       # What Unity 7 changes for a library (docs/unity7.md), on the .NET 10 runtime of the SDK: the same
       # suite, because casts and the base library differ from .NET 8, then code reload through a
       # collectible AssemblyLoadContext and play mode twice, with a game compiled as C# 14.

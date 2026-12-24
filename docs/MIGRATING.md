@@ -3842,3 +3842,14 @@ while the interrupt handler runs inside another load".
 
 **Affected:** scripts that call `load` under an instruction limit or a memory limit that only just sufficed, hosts that compare exact
 instruction counts, and interrupt handlers that compile Lua code.
+
+## Unity: a warning for types bound by reflection
+
+**Before:** `UserData.RegisterType<T>()` without a generated descriptor said nothing.
+
+**After:** in a development build with IL2CPP, and in play mode of a project that builds with IL2CPP, the first such type gives one
+warning in the Console, with what to add: in an IL2CPP player each call takes three to six times as long as with generated bindings
+([source-generator.md](source-generator.md)). Release builds and projects that build with Mono say nothing.
+
+**Affected:** Unity projects that register types by reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns the
+warning off.

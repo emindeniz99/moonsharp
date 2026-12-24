@@ -67,6 +67,7 @@ namespace UnityEngine
 	{
 		public static bool isDebugBuild { get { return false; } }
 		public static void Log(object message) { Console.WriteLine(message); }
+		public static void LogWarning(object message) { Console.WriteLine("warning: " + message); }
 		public static void LogError(object message) { Console.WriteLine("error: " + message); }
 		public static void LogError(object message, Object context) { LogError(message); }
 		public static void LogErrorFormat(string format, params object[] args) { LogError(string.Format(format, args)); }

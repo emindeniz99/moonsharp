@@ -1,4 +1,5 @@
-// The parts of UnityEditor that the samples use, written from the 2021.3 Scripting API: the assets are files.
+// The parts of UnityEditor that the samples and the interpreter use, written from the 2021.3 Scripting API: the assets
+// are files.
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -14,6 +15,20 @@ namespace UnityEditor
 			string name = behaviour.GetType().Name;
 			return new MonoScript(AssetDatabase.Samples + "/" + name + "/" + name + ".cs");
 		}
+	}
+
+	public enum ScriptingImplementation { Mono2x, IL2CPP }
+	public enum BuildTargetGroup { Android = 7 }
+
+	public static class EditorUserBuildSettings
+	{
+		public static BuildTargetGroup selectedBuildTargetGroup { get { return BuildTargetGroup.Android; } }
+	}
+
+	public static class PlayerSettings
+	{
+		public static ScriptingImplementation Backend = ScriptingImplementation.IL2CPP;
+		public static ScriptingImplementation GetScriptingBackend(Build.NamedBuildTarget target) { return Backend; }
 	}
 
 	public static class AssetDatabase
@@ -34,5 +49,13 @@ namespace UnityEditor
 			s_Paths.Add(asset, path);
 			return (T)(Object)asset;
 		}
+	}
+}
+
+namespace UnityEditor.Build
+{
+	public struct NamedBuildTarget
+	{
+		public static NamedBuildTarget FromBuildTargetGroup(BuildTargetGroup group) { return new NamedBuildTarget(); }
 	}
 }

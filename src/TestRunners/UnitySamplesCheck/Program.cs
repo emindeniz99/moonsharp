@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
+using MoonSharp.Interpreter;
 using MoonSharp.Samples;
 using UnityEditor;
 using UnityEngine;
@@ -35,9 +36,12 @@ namespace MoonSharp.UnitySamplesCheck
 				File.Copy(file, copy);
 			}
 
+			// The samples must not get the warning about reflection, so the project builds with IL2CPP here.
+			PlaySessionStarts();
 			First();
 			Rules();
 			Players();
+			Warning();
 
 			Directory.Delete(AssetDatabase.Samples, true);
 			Console.SetOut(s_Out);
@@ -163,6 +167,45 @@ namespace MoonSharp.UnitySamplesCheck
 			Shown("players: the console", "");
 		}
 
+		public class Coins { }
+		public class Gems { }
+		[MoonSharpUserData(AccessMode = InteropAccessMode.HideMembers)] public class Hidden { }
+		[MoonSharpUserData] public class Marked { }
+
+		// Types without generated bindings: one line, for the first of them.
+		static void Warning()
+		{
+			UserData.RegisterType<DayOfWeek>();
+			UserData.UnregisterType<Hidden>();
+			UserData.RegisterType<Hidden>(InteropAccessMode.HideMembers);
+			new Interpreter.Script(CoreModules.Preset_Complete).DoString("return io, dynamic.prepare('1')");
+			Shown("warning: not for an enum, hidden members or the library's own types", "");
+
+			UserData.RegisterType<Coins>();
+			UserData.RegisterType<Gems>();
+			Contains("warning: the first type only", "warning: MoonSharp: scripts reach MoonSharp.UnitySamplesCheck.Program+Coins through reflection.", "Mark it with [MoonSharpUserData]");
+
+			PlaySessionStarts();
+			UserData.UnregisterType<Marked>(); // the samples registered it with RegisterAll
+			UserData.RegisterType<Marked>();
+			Contains("warning: a marked type", "warning: MoonSharp: scripts reach MoonSharp.UnitySamplesCheck.Program+Marked through", "The type has [MoonSharpUserData], but call");
+
+			PlayerSettings.Backend = ScriptingImplementation.Mono2x;
+			PlaySessionStarts();
+			UserData.UnregisterType<Coins>();
+			UserData.RegisterType<Coins>();
+			Shown("warning: silent for a project that builds with Mono", "");
+		}
+
+		// What Unity does when play mode starts.
+		static void PlaySessionStarts()
+		{
+			foreach (Type type in typeof(Interpreter.Script).Assembly.GetTypes())
+				foreach (MethodInfo method in type.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+					if (method.IsDefined(typeof(RuntimeInitializeOnLoadMethodAttribute), false))
+						method.Invoke(null, null);
+		}
+
 		const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic;
 
 		static T Add<T>() where T : MonoBehaviour, new()
@@ -229,10 +272,11 @@ namespace MoonSharp.UnitySamplesCheck
 			s_Console.GetStringBuilder().Clear();
 		}
 
-		// One message in the Console, with this text at its start.
-		static void Contains(string what, string expected)
+		// One message in the Console, with this text at its start and the other one in it.
+		static void Contains(string what, string expected, string other = "")
 		{
 			string text = s_Console.ToString().TrimEnd();
+			Check(what + ": " + other, "True", text.Contains(other).ToString());
 			Check(what, expected, text.Contains('\n') ? text : text.Substring(0, Math.Min(text.Length, expected.Length)));
 			s_Console.GetStringBuilder().Clear();
 		}

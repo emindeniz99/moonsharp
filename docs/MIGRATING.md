@@ -2850,7 +2850,7 @@ a wrapped coroutine has the line where it was raised.
 
 ## `validate` of a host keeps nothing
 
-**Before:** a `Script` keeps every chunk that it loads, and `validate` loaded one. A source of 24 KB counted 1.6 MB
+**Before:** a `Script` kept every chunk that it loaded, and `validate` loaded one. A source of 24 KB counted 1.6 MB
 of the memory limit for good, so a context with 8 MB answered the sixth `validate` of it with the `runtime` error
 "not enough memory", and every call after it too.
 
@@ -4023,11 +4023,9 @@ while its instructions were written, and got no higher count.
 
 **After:** both are counted in steps of 1,024. The syntax tree counts until the load ends. Inside a call, each token and each
 instruction of a `load` counts as an executed instruction. A load that fails leaves neither instructions nor positions behind.
-When the handler runs in the middle of a load, Lua code that it calls cannot load a chunk itself: that raises "cannot load a chunk
-while the interrupt handler runs inside another load".
 
-**Affected:** scripts that call `load` under an instruction limit or a memory limit that only just sufficed, hosts that compare exact
-instruction counts, and interrupt handlers that compile Lua code.
+**Affected:** scripts that call `load` under an instruction limit or a memory limit that only just sufficed, and hosts that compare exact
+instruction counts.
 
 ## Compiled code counts as the memory it holds
 
@@ -4263,3 +4261,29 @@ after `in`, `__pairs`, `__ipairs`, `__iterator`, `__call`, Luau's `for k, v in t
   at its start.
   `AutoYieldCounter` and instruction limits see that.
 - **Debuggers.** The value stack shows the three values of a running loop where it showed one tuple.
+
+## A chunk goes with its last function
+
+**Before:** a `Script` kept every chunk that it loaded, code and text, until the `Script` itself was gone. A host that reloaded a module and ran a
+line kept 8 KB more each time.
+
+**After:** the functions of a chunk hold it, and so do the calls and coroutines that run them. When none is left, the collector frees the code, the
+positions and the text. The `Script` keeps the name of each chunk, about 85 bytes with it, so that an error raised earlier still says where. While a
+debugger is attached the `Script` holds every chunk that there is, because the breakpoints are in its text.
+
+What a host can see:
+
+- **`Script.GetSourceCode`** of a chunk that is gone gives an object with its name and an empty `Code`. Its `Lines` are the line with the name and an
+  empty one, and `GetCodeSnippet` gives "". `SourceCodeCount` and the numbers stay as they were.
+- **`Script.MemoryLimit` and `MeasureMemory`** count a chunk while something that the script can reach holds one of its functions. A script that calls
+  `load` in a loop and keeps nothing does not reach the limit with the code any more, only with the names, after far more loads. A chunk that only a C#
+  variable holds does not count, as with a table there.
+- **`IDebugger.SetSourceCode`** is not called for a chunk that was gone before the debugger attached. **`SetByteCode`** gets the code of one chunk: of the one that was loaded, and of each chunk there is when the debugger attaches. It got the
+  code of all chunks.
+- **Addresses** count from 0 in each chunk, so they repeat: `Closure.EntryPointByteCodeLocation`, `InterpreterException.InstructionPtr`, the text
+  `(Function 0000002A)`.
+- **The interrupt handler can load a chunk** while it runs inside another load. That raised "cannot load a chunk while the interrupt handler runs
+  inside another load".
+
+**Affected:** hosts that show source text from `GetSourceCode` some time after an error: hold the function, or keep the text that you passed in. And
+hosts whose limit was there to stop scripts that load forever: use an instruction limit as well.

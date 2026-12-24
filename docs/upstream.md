@@ -57,10 +57,11 @@ Planned work and open decisions: [ROADMAP.md](ROADMAP.md).
 Every open upstream issue and pull request, and what the fork does about it:
 [upstream-issues.md](upstream-issues.md).
 
-## Upstream issues found here, not yet fixed
+## Upstream issues found here, not reported
 
 - A `Script` keeps every chunk it compiles. Compiling repeatedly into one
-  long-lived `Script` grows memory without bound.
+  long-lived `Script` grows memory without bound. Fixed in the fork: a chunk
+  goes with its last function.
 
 Fixed in the fork by [#8](https://github.com/emindeniz99/moonsharp/pull/8),
 not yet reported upstream: the `io` module failing on browser WebAssembly,

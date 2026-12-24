@@ -193,11 +193,11 @@ of their own:
   So cap the process as well: a container limit for a worker,
   `DOTNET_GCHeapHardLimit` for a worker or in process.
 
-The limit is for the context, not for a call: globals, loaded modules and
-compiled chunks count until they are gone. `run`, `validate` and a new `load`
-of a module compile a chunk each time, and a context keeps every chunk, so a
-context that serves many of these calls reaches the limit some day. `load` once
-and `invoke`, or create the context again when the error appears.
+The limit is for the context, not for a call: globals and loaded modules count
+until they are gone. The code of `run` goes when nothing holds a function of it,
+and the code of a module when a new `load` replaces it. Its name stays, about
+130 bytes for each `run` or `load`. `load` once and `invoke`, or create the
+context again when the error appears.
 `MoonSharpPool` does not do that by itself: a script that fills a global makes
 the later calls on that worker fail until the pool is made again.
 
@@ -772,15 +772,16 @@ memory and stops that one.
 
 A script that is over its limit cannot run new code that allocates. To go on with
 the same `Script`, clear the globals that hold the memory from C#, or raise the
-limit. The stacks of a deep recursion (up to 12 MB) go when the call from the host ends. Every chunk that a script compiles counts for good, since a `Script` keeps
-it.
+limit. The stacks of a deep recursion (up to 12 MB) go when the call from the host ends. A chunk
+that a script compiles counts while something holds a function of it.
 
 ## Reloading scripts
 
 `load` with an existing id replaces the module, and the next `invoke` uses the
-new code. The old compiled code stays in memory: a MoonSharp `Script` keeps
-every chunk it has compiled. To release it, dispose the context and load the
-new version into a fresh one. A context per published script bundle works well.
+new code. The old code goes with the next garbage collection, unless something
+still holds a function of it, such as a global. What the old version left in
+globals stays. For a clean start, dispose the context and load the new version
+into a fresh one. A context per published script bundle works well.
 
 ## Precompiled scripts
 

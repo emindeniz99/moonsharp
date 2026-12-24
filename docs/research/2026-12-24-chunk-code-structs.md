@@ -1,10 +1,57 @@
 # A chunk with its own code, on struct code
 
-Date: 2026-12-24. Against `f3093699` (batch i). It renews [the chunk-code plan](2026-12-24-chunk-code-plan.md) for today's engine,
-where code is an array of structs with side arrays. The prototype is [a patch](2026-12-24-chunk-code-structs.patch), to throw
-away. It really has one `ByteCode` per chunk and frees it. Marks: [S] measured, [C] read, [U] an estimate.
+Date: 2026-12-24. The plan and its prototype were against `f3093699` (batch i); the branch `perf/chunk-code` is on `fe811043`. It renews
+[the chunk-code plan](2026-12-24-chunk-code-plan.md) for today's engine, where code is an array of structs with side arrays. Marks: [S] measured,
+[C] read, [U] an estimate.
 
-## Answer
+**Built.** ["As built"](#as-built) has what it costs and what the prototype did not show. The sections after it are the plan. The prototype's patch is
+in the history (`155cb50f`).
+
+## As built
+
+New / old, x86-64 instructions; the base is `fe811043`. IL2CPP is Unity 6000.0's with the collector off [S]:
+
+| | IL2CPP | NativeAOT | Mono |
+|---|---:|---:|---:|
+| 9 games | 1.006 | 1.001 | 1.000 |
+| 96 loops | 1.005 | 1.000 | 1.000 |
+| Call without arguments, another chunk | 1.016 | 1.032 | |
+| Call with 2 arguments and a result, another chunk | 1.011 | 1.016 | |
+| Call with 3 results, same chunk | 1.031 | 1.047 | 1.049 |
+| The same, another chunk | 1.041 | 1.062 | |
+| Function of a loaded module, `m.add(1)` | 1.006 | 1.012 | |
+| `load` of one short line | 1.151 | 1.148 | 1.043 |
+| Call from C#, 13 kinds | 1.014 to 1.042 | | |
+
+A call from C# takes about 27 instructions more on IL2CPP. The game that sorts with a function of its own (`inventory`) pays for that: 1.022 there. The game
+with several results per call is at 1.020 to 1.030. Not measured: time, and ARM.
+
+What one chunk keeps, in bytes on .NET 8 (`ChunkGrowth`) [S]:
+
+| Functions, characters of source | Before | Held | Dropped |
+|---|---:|---:|---:|
+| none, 18 | 1,471 | 2,319 | 114 |
+| 1, 361 | 7,404 | 8,080 | 121 |
+| 4, 1,380 | 24,559 | 24,504 | 141 |
+| 40, 13,563 | 268,388 | 225,828 | 2,778 in 100 chunks |
+
+- Reloading a module and running a line keeps 168 bytes per round, 8,377 before.
+- 146 KB of source in 39 modules: 48.3 bytes of garbage and code per character while loading, 62.5 before.
+- A load makes exact copies of its arrays at the end. Without them a held chunk of 1.4 KB takes 27.9 KB, more than before the change; with them, a
+  statement of a long chunk allocates 2,915 bytes instead of 2,482 (2,321 before).
+
+**What the prototype did not show.** An error address means something only with its chunk, so the two have to change together. The prototype
+entered the caller's chunk before the *handlers* of the call ran: when a C# function's continuation raised an error, its position was looked up in the
+caller's code. 192 of 288 combinations of a C# function, a function in another chunk and a use of the result had the wrong line. The random
+programs could not find it, because they have no C# functions of their own. `EnterCallerChunk` moves both now.
+
+**Is it right?** 40,000 random programs with a chunk per function give the output of the base; 24,000 of them have loops whose iterator is in another chunk. Three planted faults of the switch are in
+`tools/controls/faults` (`chunk-*`); one of them, a call from C# that leaves its chunk as the running one, went unnoticed until a test for it was written.
+
+**Numbers of sources** are not used again. An exception can outlive its chunk, and its position names the source by number. So a `Script` keeps an
+entry of 88 bytes and the name for each load.
+
+## Answer of the prototype
 
 **It costs nothing on average, and 1 to 5% for a call into another chunk.** On IL2CPP, NativeAOT and Mono the nine
 games and the 96 loops take 1.000 to 1.003 of the instructions, the games on .NET 8 1.007. A `Script` that reloads a module and runs a line keeps 97 bytes per round instead of 8,377 [S].
@@ -97,7 +144,6 @@ Per-chunk code also takes away the spare room of the shared array (about 0.5 MB 
 ## Repeating it
 
 ```sh
-git apply docs/research/2026-12-24-chunk-code-structs.patch
 P=src/DevTools/Research/Lua52
 python3 $P/programs/chunks.py 1 4000 > /tmp/programs.lua
 LUA_LOCATIONS=1 dotnet <msrun.dll> $P/programs/chunks.lua /tmp/programs.lua split     # on both builds

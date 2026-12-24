@@ -25,4 +25,5 @@ the count of the stack get those values, and the locals that are not in use are 
 ["Between two instructions"](../../../../docs/research/2026-12-24-register-vm-2.md#between-two-instructions) within a minute, and shows the first. It also looks for objects above
 the place where the registers end, which nobody would clear (`STACK STRESS: nobody clears slot ...`); `BinaryDump_AScriptStaysUsableAfterADamagedChunk` reports some, because damaged code runs there.
 Every charge of memory measures, as it can under a memory limit, and every call replaces the call stack.
-Not simulated: the shrink after a message handler (`ValueStack.Limit`) and `MoveBack` after an interrupt handler.
+Two moves are no push. The stack gives back what a message handler grew into (`ValueStack.Limit`): here it moves each time. And it goes back to its old array
+when an interrupt handler has called Lua in the middle of an instruction (`MoveBack`): here it goes there and back at every count of library or string work, for short strings too.

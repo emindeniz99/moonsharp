@@ -71,6 +71,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(i < f) put(f < i) put(i <= 7.0) put(7.0 <= i) put(f <= g) put(g < f)
 				put(big < big + 0.0) put(big + 0.0 <= big) put(big <= 2^63) put(2^63 <= big) put(math.mininteger <= -2^63)
 				put(i == 7.0) put(g == 4) put(f == 0)
+				local e53, f53, nan = 1 << 53, 2^53, 0/0
+				put(e53 + 1 < f53) put(e53 + 1 <= f53) put(f53 < e53 + 1) put(e53 < f53) put(e53 <= f53) put(e53 - 1 < f53)
+				put(-e53 - 1 < -f53) put(-f53 < -e53 + 1) put(i < nan) put(nan <= i) put(i < math.huge) put(-math.huge < big)
+				put(big < math.huge) put(f < 1) put(1 <= f) put(0 < f) put(f < 9007199254740993) put(9007199254740993 <= f53)
 				put(s + i) put(i * s) put(s ^ 2) put(s + f)
 				put(m + i) put(i + m) put(m ^ 2) put(m < m)
 				put(pcall(function() return i + nil end)) put(pcall(function() return {} ^ 2 end))
@@ -85,6 +89,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				+ "false true true true true false "
 				+ "true false true false true "
 				+ "true true false "
+				+ "false false true false true true true true false false true true "
+				+ "true true false true true false "
 				+ "integer:10 integer:21 float:9.0 float:3.5 "
 				+ "add add pow true "
 				+ "false false false false true", got);

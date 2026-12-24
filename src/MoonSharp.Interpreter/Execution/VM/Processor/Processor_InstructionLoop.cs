@@ -844,14 +844,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 						floats:
 							{
 								// One operand at least is no integer. A constant is a number.
-								int integers = 0;
+								int integer = 0; // 1: the left operand is an integer, 2: the right one
 
 								if ((flags & InstructionFusion.LeftConst) != 0)
 								{
 									if (IntegerConstant(flags, i.NumVal, out l))
-										integers = 1;
+										integer = 1;
 
-									lf = integers != 0 || (flags & InstructionFusion.NoInteger) == 0 ? l : m_RootChunk.Constants[i.NumVal].Number;
+									lf = integer != 0 || (flags & InstructionFusion.NoInteger) == 0 ? l : m_RootChunk.Constants[i.NumVal].Number;
 								}
 								else
 								{
@@ -862,18 +862,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 									else if (a.Type == LuaValue.IntegerType)
 									{
 										lf = a.Integer;
-										integers = 1;
+										integer = 1;
 									}
 									else
-										goto other;
+										goto no_number;
 								}
 
 								if ((flags & InstructionFusion.RightConst) != 0)
 								{
 									if (IntegerConstant(flags, i.NumVal2, out r))
-										rf = r;
-									else
-										rf = (flags & InstructionFusion.NoInteger) == 0 ? r : m_RootChunk.Constants[i.NumVal2].Number;
+										integer = 2;
+
+									rf = integer == 2 || (flags & InstructionFusion.NoInteger) == 0 ? r : m_RootChunk.Constants[i.NumVal2].Number;
 								}
 								else
 								{
@@ -884,15 +884,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 									else if (b.Type == LuaValue.IntegerType)
 									{
 										rf = b.Integer;
-										integers = 1;
+										integer = 2;
 									}
 									else
-										goto other;
+										goto no_number;
 								}
 
-								// An integer and a float compare as the numbers they are, not as two floats.
-								if (integers != 0 && i.FusedOpCode <= OpCode.JEqI)
-									goto other;
+								// An integer and a float compare as the numbers they are. Below 2^53 the float
+								// that the integer became is that number.
+								if (integer != 0 && i.FusedOpCode <= OpCode.JEqI)
+								{
+									double converted = integer == 1 ? lf : rf;
+
+									if (!(converted < 9007199254740992.0 && converted > -9007199254740992.0))
+										goto other;
+								}
 
 								top -= flags >> InstructionFusion.PopShift;
 							}
@@ -925,6 +931,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							instructionPtr = i.Next;
 							break;
+
+						no_number:
+							// What the fused instruction replaces knows strings and metamethods; FusedEquals knows
+							// which values are equal without one.
+							if (i.FusedOpCode != OpCode.JEqI)
+								goto unfused;
 
 						other:
 							goto case OpCode.JLt;

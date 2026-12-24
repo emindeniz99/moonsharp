@@ -3583,6 +3583,10 @@ its next `Resume` threw `IndexOutOfRangeException`; `coroutine.resume(co, value)
 **Affected:** hosts that set `AutoYieldCounter` on coroutines that scripts resume. The counter does not limit those
 runs; `ScriptOptions.InterruptHandler` does, for every coroutine.
 
+**With an `AutoYieldCounter` below 10,000 the `InterruptHandler` is not called for that coroutine**, in Lua 5.2 and
+in Lua 5.5 scripts: the handler is asked every 10,000 instructions of one run, and the forced yield ends each run
+before that. A host that slices a coroutine this finely checks its own deadline between two calls of `Resume`.
+
 ## One thread at a time in a `Script`, in all of its coroutines
 
 With `ScriptOptions.CheckThreadAccess` (the default), a thread that enters a `Script` while another thread is inside

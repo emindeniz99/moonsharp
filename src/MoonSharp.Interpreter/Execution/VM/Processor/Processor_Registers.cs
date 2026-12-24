@@ -394,6 +394,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.Move:
 				case ROp.LoadK:
 				case ROp.LoadN:
+				case ROp.LoadKX:
 				case ROp.LoadNil:
 				case ROp.GetUpval:
 				case ROp.GetTabUp:
@@ -1207,6 +1208,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 					case ROp.LoadN:
 						items[bp + ins.A].SetNumber(K[ins.B].Number);
+						continue;
+					case ROp.LoadKX:
+						items[bp + ins.A].Set(ref K[ins.Wide]);
 						continue;
 					case ROp.LoadNil:
 						items[bp + ins.A].SetNil();
@@ -2025,6 +2029,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					case ROp.Jmp:
 						pc += ins.C;
+						continue;
+					case ROp.JmpFar:
+						pc += ins.Wide;
 						continue;
 					case ROp.JmpIf:
 						if (items[bp + ins.A].CastToBool())

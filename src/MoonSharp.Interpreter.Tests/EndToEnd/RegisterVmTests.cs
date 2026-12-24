@@ -941,6 +941,51 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						}
 		}
 
+		// The distance of a jump, a constant and the cache of a name have 16 bits in an instruction. A function with more of them,
+		// as a file of data is, has longer forms.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void RegisterVm_LongFunctions(bool lua55)
+		{
+			string far = new StringBuilder().Insert(0, "z = z + 1 ", 33000).ToString();
+			var many = new StringBuilder();
+
+			for (int k = 0; k < 17000; k++)
+				many.Append("t.a").Append(k).Append(" = ").Append(k).Append(".5 g").Append(k).Append(" = 'v").Append(k).Append("'\n");
+
+			string[] programs = {
+				"for i = 1, 3 do if i == 2 then goto next end " + far + " ::next:: log(i, z) end",
+				"for i = 3.5, 1, -1 do " + far + " if i < 3 then break end end log(z)",
+				"for k, v in ipairs({ 5, 6 }) do " + far + " log(k, v) end for k, v in pairs({ q = 1 }) do " + far + " log(k, v) end",
+				"for a, b in function(s, c) if c < 3 then return c + 1, c end end, nil, 0 do " + far + " log(a, b) end log(z)",
+				"local n = 0 while n < 2 do n = n + 1 " + far + " end log(n) repeat n = n - 1 " + far + " local e = n until e <= 0 log(n, z)",
+				"if x then " + far + " elseif z == 0 then log('no') " + far + " else " + far + " end log(z)",
+				"if x and z == 0 or z == 1 then log('wrong') " + far + " end log(not x and z < 1 or " + "0" + ") ::again:: " + far + " if z < 70000 then goto again end log(z)",
+				// Constants and names past the 32,768th, wherever an instruction can have one.
+				"local t = {} " + many + " log(t.a16999, g16999, t.a3, g3) local late = 123456.75 log(late + 654321.25, 777777.5 - late, late * 3.125, late == 123456.75, late < 9e5, 2e5 > late) "
+					+ "t.late = 7 t.late = t.late + 0.0625 log(t.late) t.sub = { deep = 5, [31999] = 3, 'p', 11998.25 } log(t.sub.deep, t.sub[31999], t.sub[2]) "
+					+ "function t.sub.f(a) return a end function t.sub:g(a) return self.deep, a end log(t.sub.f('late one'), t.sub:g('another')) log(('x'):rep(3), #'some new text' .. 'end') "
+					+ "newglobal = 1 newglobal = newglobal + 1 log(newglobal, pcall(function() return t.none.x end)) log(-z, z ^ 0.125)",
+				"local t = { " + new StringBuilder().Insert(0, "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, ", 4000) + " x = 5 } log(#t, t[40000], t.x)",
+			};
+
+			foreach (string program in programs)
+			{
+				string[] results = new string[2];
+
+				for (int k = 0; k < 2; k++)
+				{
+					Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+					s.Options.RegisterVm = k == 1;
+					Assert.IsEmpty(Fallbacks(() => results[k] = s.DoString("local out = {} local function log(...) for _, v in ipairs({ ... }) do out[#out + 1] = tostring(v) end end local x, z = nil, 0 "
+						+ program + " return table.concat(out, ' ')", null, "long").String));
+				}
+
+				Assert.AreEqual(results[0], results[1]);
+				Assert.Greater(results[0].Length, 3);
+			}
+		}
+
 		// The list in docs/register-code.md. Who adds a construct that has no register code adds it to both.
 		[Test]
 		public void RegisterVm_TheFunctionsThatStayStackCode()
@@ -960,7 +1005,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				new[] { "for with many variables", "for " + names + " in pairs({ 7 }) do return v0, v1, v100 end" },
 				new[] { "nesting depth", "local x = true " + ifs + " x = 8 " + ifs.ToString().Replace("if x then", "end") + " return x" },
 				new[] { "order of the parameters", "local function f(..., a) return a, ..., a end local x, y, z = f(1, 2, 3) return x, y, z" },
-				new[] { "too long", "local x = 0 " + new StringBuilder().Insert(0, "x = x + 1 ", 33000) + " return x" },
 			};
 
 			foreach (string[] c in cases)

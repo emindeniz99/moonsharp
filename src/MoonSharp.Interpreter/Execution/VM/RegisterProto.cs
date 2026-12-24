@@ -13,6 +13,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Move,       // R(A) = R(B)
 		LoadK,      // R(A) = K[B]
 		LoadN,      // R(A) = K[B], a number
+		LoadKX,     // R(A) = K[Wide], for a constant that B does not reach
 		LoadNil,    // R(A) = nil
 		GetUpval,   // R(A) = upvalue B
 		SetUpval,   // upvalue B = RK(A)
@@ -57,16 +58,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 		JoinStr,    // R(A) = the string of the C values from R(B) on
 
 		Jmp,        // to C
+		JmpFar,     // Wide further, for a jump that is too far for C
 		JmpIf,      // if R(A) to C
 		JmpIfNot,   // if not R(A) to C
-		TestSet,    // if (R(B) is true) == (N != 0) then R(A) = R(B), C on
+		TestSet,    // if (R(B) is true) == (N != 0) then R(A) = R(B), to C
 		LtJf, LtJt, // if (RK(A) < RK(B)) is false (Jf) or true (Jt) to C
 		LeJf, LeJt,
 		EqJf, EqJt,
 
 		ForNum,     // R(A) = tonumber(R(A)), or the error of value B of a numeric for
 		ForPrep,    // R(A), R(A+1), R(A+2) are limit, step, counter: R(B) = counter, or to C when the loop is over
-		ForLoop,    // counter += step; while in range R(B) = counter, C on
+		ForLoop,    // counter += step; while in range R(B) = counter, to C
 		ForEachPrep,// what a generic for keeps, iterator, state and control variable, in R(A) .. R(A+2) from its values there; N = 1: as Luau
 		ForEach,    // a step over next or the iterator of ipairs into R(B) .. R(B+N-1), past the next two
 		            // instructions, or to C at the end; the next instruction for any other iterator
@@ -95,6 +97,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public ROp Op;
 		public sbyte N;
 		public short A, B, C;
+
+		// B and C as one number.
+		public int Wide
+		{
+			get { return (ushort)B | C << 16; }
+			set
+			{
+				B = (short)value;
+				C = (short)(value >> 16);
+			}
+		}
 	}
 
 	/// <summary>

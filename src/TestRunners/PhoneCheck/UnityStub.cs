@@ -82,7 +82,12 @@ namespace UnityEngine
 		public static int targetFrameRate { get; set; }
 	}
 
-	public static class Time { public static float deltaTime { get; set; } }
+	public static class Time
+	{
+		static readonly System.Diagnostics.Stopwatch s_Watch = System.Diagnostics.Stopwatch.StartNew();
+		public static float deltaTime { get; set; }
+		public static float realtimeSinceStartup { get { return (float)s_Watch.Elapsed.TotalSeconds; } }
+	}
 
 	public struct Vector2
 	{
@@ -129,6 +134,7 @@ namespace UnityEngine
 	{
 		public static string deviceModel { get { return "Stub1,1"; } }
 		public static string operatingSystem { get { return System.Environment.OSVersion.ToString(); } }
+		public static int processorCount { get { return System.Environment.ProcessorCount; } }
 		public static float batteryLevel { get { return 0.5f; } }
 		public static BatteryStatus batteryStatus { get { return BatteryStatus.Unknown; } }
 	}
@@ -186,5 +192,34 @@ namespace UnityEngine
 		public static Event current { get { return new Event(); } }
 		public EventType type { get { return EventType.MouseDown; } }
 		public Vector2 delta { get { return new Vector2(); } }
+	}
+}
+
+namespace UnityEngine.Scripting
+{
+	public static class GarbageCollector
+	{
+		public enum Mode { Disabled, Enabled, Manual }
+#if ENABLE_IL2CPP
+		// The functions of libil2cpp that the engine calls (src/DevTools/Research/UnityLocal builds such a program).
+		[System.Runtime.InteropServices.DllImport("__Internal")] static extern void il2cpp_gc_enable();
+		[System.Runtime.InteropServices.DllImport("__Internal")] static extern void il2cpp_gc_disable();
+		[System.Runtime.InteropServices.DllImport("__Internal")] static extern bool il2cpp_gc_is_incremental();
+		static Mode s_Mode = Mode.Enabled;
+		public static Mode GCMode
+		{
+			get { return s_Mode; }
+			set
+			{
+				if (value == s_Mode) return;
+				if (value == Mode.Disabled) il2cpp_gc_disable(); else il2cpp_gc_enable();
+				s_Mode = value;
+			}
+		}
+		public static bool isIncremental { get { return il2cpp_gc_is_incremental(); } }
+#else
+		public static Mode GCMode { get; set; }
+		public static bool isIncremental { get { return false; } }
+#endif
 	}
 }

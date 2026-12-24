@@ -13,6 +13,10 @@
 #     without it the collector does its work at once. Not with ARCH. Use another OUT for it: all is compiled again
 #   ARCH (optional): x64 or arm64. Then il2cpp/build.py compiles instead of Unity's driver: the same flags, one more
 #     architecture, and with ccache libil2cpp is compiled once. arm64 needs CROSS_ROOT and RUN, see README.md
+#   DEFINES (optional): more symbols, such as UNITY_6000_0_OR_NEWER, which 6000.0 needs
+#   STUB (optional): the C# file that stands in for the engine
+#   main.cs can be @FILE, a response file with several sources
+#   COUNT_BARRIERS (optional): 1 makes the program count the write barriers of its code, with ARCH=x64; see README.md of VmLoops
 #   RUN (optional): the command that runs the program, such as qemu for arm64
 # Needs the staged package (tools/upm/stage-local-package.sh), clang and lld or ld.
 set -euo pipefail
@@ -44,11 +48,11 @@ fi
 csc() {
   # shellcheck disable=SC2046 # one argument per reference
   dotnet "$U/DotNetSdkRoslyn/csc.dll" -nologo -noconfig -nostdlib -langversion:9.0 -optimize+ -warn:0 \
-    "-define:UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_STANDALONE;UNITY_STANDALONE_LINUX;ENABLE_IL2CPP;NETSTANDARD;NETSTANDARD2_1" \
+    "-define:UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_STANDALONE;UNITY_STANDALONE_LINUX;ENABLE_IL2CPP;NETSTANDARD;NETSTANDARD2_1;${DEFINES:-}" \
     "-r:$U/NetStandard/ref/2.1.0/netstandard.dll" $(find "$U/NetStandard/compat/2.1.0/shims" "$IN" -name '*.dll' | sed 's/^/-r:/') \
     "-analyzer:$CORE/Analyzers/MoonSharp.SourceGenerator.dll" "$@"
 }
-csc -target:library -out:"$IN/UnityEngine.CoreModule.dll" "$HERE/il2cpp/EngineStub.cs"
+csc -target:library -out:"$IN/UnityEngine.CoreModule.dll" "${STUB:-$HERE/il2cpp/EngineStub.cs}"
 find "$CORE" -name '*.cs' > "$OUT/core.rsp"
 csc -target:library -out:"$IN/MoonSharp.Interpreter.dll" "@$OUT/core.rsp"
 find "$DEBUGGER" -name '*.cs' > "$OUT/debugger.rsp"
@@ -58,7 +62,8 @@ keep='<assembly fullname="app" preserve="all"/>'
 if [ -n "$MAIN" ]; then
   csc -target:exe -out:"$IN/app.exe" "$MAIN"
 else
-  find "$TESTS" -name '*.cs' -not -path '*/bin/*' -not -path '*/obj/*' > "$OUT/tests.rsp"
+  # Sorted, because the tests run in the order of the files.
+  find "$TESTS" -name '*.cs' -not -path '*/bin/*' -not -path '*/obj/*' | LC_ALL=C sort > "$OUT/tests.rsp"
   csc -target:exe -out:"$IN/app.exe" "$HERE/il2cpp/Suite.cs" "@$OUT/tests.rsp"
   cp "$TESTS"/TestMore/*.t "$TESTS"/TestMore/Modules/Test/*.lua \
     "$TESTS"/Lua52Differential/{run.lua,known-differences.txt,cases/*.lua,expected/*.txt} "$OUT/scripts/"
@@ -85,6 +90,7 @@ tool UnityLinker "${args[@]}" > "$OUT/link.log"
 if [ -n "${ARCH:-}" ]; then
   tool il2cpp --convert-to-cpp --directory="$OUT/linked" --generatedcppdir="$OUT/cpp" --data-folder="$OUT/build/Data" \
     --dotnetprofile=unityaot-linux --platform=Linux --architecture="$ARCH" --emit-null-checks --enable-array-bounds-check > "$OUT/build.log" 2>&1
+  if [ -n "${COUNT_BARRIERS:-}" ]; then python3 "$HERE/il2cpp/barriers.py" "$OUT/cpp"; fi
   python3 "$HERE/il2cpp/build.py" "$U/il2cpp" "$OUT/cpp" "$OUT/build" "$ARCH" "${CROSS_ROOT:-}" >> "$OUT/build.log" 2>&1 ||
     { grep -m 5 -A 3 'error:' "$OUT/build.log"; exit 1; }
 else

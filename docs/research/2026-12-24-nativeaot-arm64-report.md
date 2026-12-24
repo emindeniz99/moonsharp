@@ -1,6 +1,11 @@
 # Text for a report to dotnet/runtime
 
-**Not sent. The owner decides.** Written on 2026-12-24 for the form "Bug Report" of dotnet/runtime; each heading below is a field of it. The
+**Not sent, decided on 2026-12-24.** The owner agreed to a report if the fault is confirmed and the open issues were looked at again. Both were done, and
+.NET has no use for it: Linux ARM64 is wrong only with .NET 8 and 9, whose support ended on 2026-11-10
+([announcement](https://devblogs.microsoft.com/dotnet/dotnet-8-9-end-of-support)), and macOS is reported already in
+[135616](https://github.com/dotnet/runtime/issues/135616), up to 10.0.15, with a draft of a fix. The text stays as a record.
+
+Written on 2026-12-24 for the form "Bug Report" of dotnet/runtime; each heading below is a field of it. The
 measurements behind it are in [2026-12-24-nativeaot-arm64-doubles.md](2026-12-24-nativeaot-arm64-doubles.md). Before sending, look whether
 [issue 135616](https://github.com/dotnet/runtime/issues/135616) has news. Its cause is in the Mach-O file, so Linux needs a report of its
 own; the macOS line for .NET 8 can go there as a comment.

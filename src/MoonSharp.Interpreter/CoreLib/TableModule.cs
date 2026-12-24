@@ -52,7 +52,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					LuaValue[] results = executionContext.ReserveResults(count, out first);
 
 					for (int i = 0; i < count; i++)
-						results[first + i] = t.RawGetValue(ii + i);
+						results[first + i].Set(t.RawGetValue(ii + i));
 
 					return ScriptExecutionContext.ResultInContext;
 				}

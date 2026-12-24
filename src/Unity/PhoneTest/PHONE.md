@@ -1,84 +1,114 @@
 # The phone test
 
-On a Mac, in this repository, with your iPhone and your Android phone.
+You need a Mac, Unity 6 (or 2021.3 and newer) and an iPhone or an Android phone
+with its cable. In this repository, three steps:
 
-0. **Look what is missing**, as often as you like:
+1. **Look what is missing**, as often as you like. For one platform only, add
+   `--only ios` or `--only android`.
 
    ```sh
    python3 src/Unity/PhoneTest/phone.py doctor
    ```
 
-   It takes a few seconds, changes nothing and prints a line for each thing.
-   `FIX` says what to do, `LOOK` is something it cannot tell for certain. Go from
-   the top and run it again until it ends with `DOCTOR: nothing to fix`. It asks
-   for:
+   It takes a few seconds, builds nothing and prints a line for each thing.
+   `FIX` says what to do, with the command where there is one; `LOOK` is
+   something it cannot tell for certain. Go from the top and run it again until
+   it ends with `DOCTOR: nothing to fix`. It asks for:
 
-   - Unity 2021.3 or newer (best 6000.3) from Unity Hub, signed in, with the iOS
-     and Android modules (with SDK, NDK and OpenJDK);
-   - Xcode 15 or newer, opened once, with your Apple ID (Settings, Accounts; a
-     free one works) and its signing certificate (Manage Certificates);
+   - Unity from Unity Hub (best 6000.3), signed in, with the module of your
+     phone (Android: with SDK, NDK and OpenJDK);
    - the .NET SDK (`mise install dotnet`) and `rsync`;
-   - the phones, on iOS 17 and Android 8 or newer, as in step 2.
+   - for an iPhone, Xcode 15 or newer, opened once, with your Apple ID
+     (Settings, Accounts; a free one works) and its signing certificate (Manage
+     Certificates). On a new Mac install it first: `git` and `python3` come with it;
+   - the phone, connected and unlocked. iPhone with iOS 17 or newer: tap Trust,
+     and turn on Settings, Privacy & Security, Developer Mode (the switch appears
+     when Xcode is open and has seen the phone). Android 8 or newer: turn on USB
+     debugging in Developer options and tap Allow. No Low Power Mode and no
+     battery saver: they make the numbers useless.
 
-   On a new Mac, install Xcode first: `git` and `python3` come with it. Every
-   other command ends with `PROBLEM:` and the same sentences when something is
-   missing.
-
-1. **Prepare**, once: makes two Unity projects in `../moonsharp-phone`.
-
-   ```sh
-   python3 src/Unity/PhoneTest/phone.py prepare
-   ```
-
-   It works when it ends with `PREPARED: ...`. For one platform only, add
-   `--only ios` or `--only android`.
-
-2. **Phones**: connect them by cable and unlock them. iPhone: tap Trust, and
-   turn on Settings, Privacy & Security, Developer Mode (the switch appears when
-   Xcode is open and has seen the phone). Android: turn on USB debugging in
-   Developer options and tap Allow. No Low Power Mode or battery saver. The
-   iPhone needs the internet when you trust your own app on it.
-
-3. **iPhone**:
+2. **Run it** for the phone that is connected:
 
    ```sh
    python3 src/Unity/PhoneTest/phone.py ios
-   ```
-
-4. **Android**:
-
-   ```sh
    python3 src/Unity/PhoneTest/phone.py android
    ```
 
-   Steps 3 and 4 build, install and start two apps, `MoonSharp High` and
-   `MoonSharp Medium` (the stripping levels), one after the other. Leave the
-   phone unlocked. `ACTION NEEDED:` says when you have to tap something; the
-   command goes on by itself. The Mac may ask for a password for `codesign`:
-   type the one of your Mac account and choose Always Allow, or the build waits.
-   On the phone, each check is a line, PASS or FAIL, with a large PASS or FAIL
-   on top at the end. It works when the command prints, for each app:
+   First the computer works alone: it makes the Unity project and builds two apps
+   (nobody has measured how long that takes on a Mac; the first build is the
+   longest). The Mac may ask for a password for `codesign`: type the one of your
+   Mac account and choose Always Allow, or the build waits.
+
+   Then it says `BOTH APPS ARE BUILT`. From here on leave the phone unlocked and
+   connected, without its cover and out of the sun: heat makes it slower. The apps
+   start one after the other and end with a large PASS or FAIL. Together they
+   should need less than four minutes. `ACTION NEEDED:` says when you have to tap
+   something, such as trusting your own app on an iPhone, for which it needs the
+   internet; the command goes on by itself.
+
+3. **Send the file** that the last line names, also when something failed:
 
    ```text
-   MOONSHARP_PHONE_RESULT PASS 35 passed, 0 failed, stripping High, <phone>, build <id>
+   SEND THIS FILE: .../moonsharp-phone/results/moonsharp-phone-ios-<time>.txt
    ```
 
-5. **Send** the four files that the commands name at the end (in
-   `../moonsharp-phone/results`), or a photo of each app's last screen. On the
-   phone, **Copy the result** copies the same text.
+   It holds everything: phone, system, Unity, both results, the speed of both
+   apps next to each other, every check and, after a failure, the end of the
+   build's log. Your home folder, the phone's name and id, the signing team and
+   mail addresses are taken out of the log. If the command could not fetch a
+   result, send a photo of the app's last screen too.
+
+Every command that cannot go on ends with `PROBLEM:` and what to do. Run the same
+command again afterwards.
 
 With a free Apple ID a phone holds 3 apps that you signed yourself, and
 xLua-NG's phone test has two more: delete the apps of one test before you
 run the other.
 
-A check that ends the app counts as FAIL: the app starts again, leaves that
-check out and runs the others. The BENCH lines are the time of one call from Lua
-to C#, or of one round of a game program: the median, then the lowest and
-highest of 7 runs. To print the commands without running them, add `--dry-run`.
+To clean up, delete the two apps and `~/moonsharp-phone`.
 
-The `Threads` checks look for a memory barrier that MoonSharp forgot, which only
-IL2CPP code on a phone can show. "Threads: plain stores" always passes. Its
-number of half-built objects says whether this phone would show the fault: with
-0 the other two prove less.
+## What it runs
 
-To clean up, delete the two apps and `../moonsharp-phone`.
+| App | Incremental collector | Stripping |
+|---|---|---|
+| `MoonSharp GC on` | on, Unity's default | High |
+| `MoonSharp GC off` | off | Medium |
+
+These are two builds because Unity decides at build time whether the C++ code has
+write barriers; an app cannot turn them off. Each app checks that it has the
+collector that its name says. The stripping level removes code and does not change what
+is left, so the two builds also test both levels. To leave no doubt about the speed,
+`--stripping High` builds both with that level, and `--gc on` makes one build only.
+
+- **Checks.** Each is a line, PASS or FAIL. A check that ends the app counts as
+  FAIL: the app starts again, leaves that check out and runs the others.
+- **BENCH.** The time of one call from Lua to C#, of one call from C# to Lua, or of
+  one round of a game program: the median, then the lowest and highest of 5 runs.
+  The three `C# stores` lines run no Lua. A stored object has a write barrier
+  behind it when the collector is incremental, a number has none: this is
+  [barrier-cost.c](../../DevTools/Research/VmLoops/barrier-cost.c) for a phone.
+- **FRAMES.** A small game with 60 objects takes one step in each frame of the app, for ten
+  seconds written [as usual](../../DevTools/Research/FrameGarbage/normal.lua) and
+  for five [with care](../../DevTools/Research/FrameGarbage/careful.lua). The
+  line says how much garbage a frame makes, how long the Lua step takes, how long the frames are
+  and how often the collector ran. It needs the engine's frames, so only a phone gives these numbers.
+- **Threads.** They look for a memory barrier that MoonSharp forgot, which only
+  IL2CPP code on a phone can show. "Threads: plain stores" always passes. Its
+  number of half-built objects says whether this phone would show the fault: with
+  0 the other two prove less.
+
+The game programs, BENCH and FRAMES run once for each engine that the library
+has. Today that is one. When the library gets Lua 5.5 (`LuaVersion`) or the
+register engine (`ScriptOptions.RegisterVm`), `phone.py` finds the option in the
+source, and the same command runs these too and compares them. A new option needs a
+line in `SWITCHES` (`phone.py`) and one in
+[PhoneEngines.cs](Assets/Phone/PhoneEngines.cs).
+
+## For developers
+
+`--dry-run` prints the commands and runs none. `phone.py prepare` only makes the
+projects; `ios` and `android` do it by themselves when the commit has changed.
+[check.py](../../TestRunners/PhoneCheck/check.py) runs the app and the tests of `phone.py` without a phone. To run the app as IL2CPP
+code on Linux, give [unity-il2cpp.sh](../../DevTools/Research/UnityLocal/unity-il2cpp.sh)
+a file with the paths of its sources as `@FILE`, and `UnityStub.cs` of PhoneCheck in place of
+`EngineStub.cs`.

@@ -4347,3 +4347,31 @@ and asks the memory limit, every 16,384 characters. `table.unpack` reports its w
 
 **Affected:** instruction limits of scripts that load wrong texts in a loop, which are reached earlier, and interrupt handlers, which
 are called more often. The JSON text is the same.
+
+## The hosts run on .NET 10
+
+**Before:** the worker and the command line `moonsharp-host`, the CLI `moonsharp` and the CoreCLR component for Java
+(`MoonSharp.Hosting.Native.dll`) needed the .NET 8 runtime, and their builds were in `bin/Release/net8.0`.
+
+**After:** they need the .NET 10 runtime, and the builds are in `bin/Release/net10.0`. .NET 8 gets no security fixes since
+2026-11-10. With only .NET 8 installed they do not start: "You must install or update .NET to run this application."
+
+**Affected:** who runs one of these programs or loads the CoreCLR component. Install the .NET 10 runtime (`dotnet-runtime-10.0`;
+the SDK is not needed) and change paths that contain `net8.0`. A machine with both runtimes is fine. Not affected: the NativeAOT
+library, which needs no .NET on the machine, and the interpreter itself, which stays `netstandard2.0` and `net45` and is still
+tested on .NET 8.
+
+## IL2CPP before Unity 6: errors in place of wrong values and exceptions of the runtime
+
+All three are about types without generated bindings, in a player.
+
+**A Lua function as a delegate over value types** (`Action<int>`), Unity 2021.3. **Before:** the script could pass the function, and the
+player threw an `ExecutionEngineException` when the game called the delegate. **After:** passing it is a script error that names the fix,
+as on NativeAOT: list the delegate type in `[assembly: MoonSharpUserDataTypes]`, or register a factory with `UserData.RegisterDelegateType`.
+
+**A nullable enum parameter with a default** (`Fruit? f = Fruit.Plum`), Unity 2021.3 and 2022.3. **Before:** a call that left it out passed
+a random number: libil2cpp reads memory it did not write. **After:** the call is a script error that names the parameter.
+
+**A generic extension method whose constraints the type does not meet** (`where T : struct` on a `List<string>`), every version. **Before:**
+the script saw the method, and the call ended with an `ExecutionEngineException`, `MethodAccessException` or `MissingMethodException`, which
+`pcall` does not catch. **After:** the method does not exist for that type, as on every other platform.

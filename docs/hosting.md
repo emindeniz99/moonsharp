@@ -21,15 +21,15 @@ against the other hosts, run the fixtures through `ScriptHost` inside a player
 ## Tools
 
 Run `mise install` in the repository root before building. It installs the
-versions pinned in [`mise.toml`](../mise.toml): the .NET 10 SDK with the .NET 8
-runtime, Java 17, Maven, Node and CMake. CI installs the same versions with
+versions pinned in [`mise.toml`](../mise.toml): the .NET 10 SDK,
+Java 17, Maven, Node and CMake. CI installs the same versions with
 `jdx/mise-action`. The NativeAOT build also needs clang and zlib, which come
 from the distribution (`sudo apt-get install clang zlib1g-dev`), as in CI.
 
 ```sh
 mise install
 dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli
-dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll test src/Hosting/fixtures
+dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll test src/Hosting/fixtures
 ```
 
 `moonsharp-host run rules.lua input.json` runs one script and prints the envelope described below. It takes
@@ -288,7 +288,7 @@ dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli
 Then depend on `org.moonsharp.hosting:moonsharp-client:0.1.0-SNAPSHOT`:
 
 ```java
-try (MoonSharpWorker worker = MoonSharpWorker.startDll(".../MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll")) {
+try (MoonSharpWorker worker = MoonSharpWorker.startDll(".../MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll")) {
     // no int64, no Luau, no instruction limit, 100 ms, 64 MB
     worker.create("rules", new ContextOptions(false, false, 0, 100, 64L << 20));
     worker.load("rules", "eligibility", source).valueOrThrow();
@@ -309,7 +309,7 @@ same `HostResult` envelopes and passes the same fixtures. There are two
 backends:
 
 - **CoreCLR**: `libmoonsharp_jni.so` finds `hostfxr` through `nethost`, starts
-  the .NET 8 runtime from `MoonSharp.Hosting.Native.runtimeconfig.json` and binds
+  the .NET 10 runtime from `MoonSharp.Hosting.Native.runtimeconfig.json` and binds
   the `[UnmanagedCallersOnly]` methods of `MoonSharp.Hosting.Native.dll`
   (`load_assembly_and_get_function_pointer`). This is the documented
   [native hosting](https://learn.microsoft.com/en-us/dotnet/core/tutorials/netcore-hosting) API.
@@ -346,8 +346,7 @@ cd src/Hosting/java && mvn test -Dmoonsharp.inprocess.required=true
 ```
 
 **ARM64 Linux needs .NET 10 for the NativeAOT library.** In .NET 8 and 9 a method there can lose a `double` when something it
-calls catches an exception ([why](research/2026-12-24-nativeaot-arm64-doubles.md)). With `-r linux-arm64` the project takes
-.NET 10 by itself, and the library is in `bin/Release/net10.0`.
+calls catches an exception ([why](research/2026-12-24-nativeaot-arm64-doubles.md)). The project builds for .NET 10; do not set it back.
 
 **Do not use the NativeAOT library on ARM64 macOS.** There a method can lose a `double` after a caught error with every .NET that we
 ran, 8.0.32 and 10.0.13, and the fix waits in [dotnet/runtime 135616](https://github.com/dotnet/runtime/issues/135616). Use the
@@ -371,12 +370,23 @@ HostResult r = host.invokeJson("rules", "eligibility", "eligible", "[{\"level\":
 
 | | Worker | In process, CoreCLR | In process, NativeAOT |
 |---|---|---|---|
-| Files | `moonsharp-host.dll` + 2 MoonSharp DLLs + runtimeconfig | `libmoonsharp_jni.so` (81 KB) + `MoonSharp.Hosting.Native.dll`, `.runtimeconfig.json`, `.deps.json` + `MoonSharp.Hosting.dll`, `MoonSharp.Interpreter.dll` (400 KB) | `libmoonsharp_jni.so` (81 KB) + `MoonSharp.Hosting.Native.so` (5.5 MB) |
-| .NET runtime on the host | yes, .NET 8 (`dotnet` on `PATH`) | yes, .NET 8, found through `DOTNET_ROOT`, the default install locations or `/etc/dotnet`; or pass `dotnetRoot` | no |
+| Files | `moonsharp-host.dll` + 2 MoonSharp DLLs + runtimeconfig | `libmoonsharp_jni.so` (81 KB) + `MoonSharp.Hosting.Native.dll`, `.runtimeconfig.json`, `.deps.json` + `MoonSharp.Hosting.dll`, `MoonSharp.Interpreter.dll` (400 KB) | `libmoonsharp_jni.so` (81 KB) + `MoonSharp.Hosting.Native.so` (5.0 MB) |
+| .NET runtime on the host | yes, .NET 10 (`dotnet` on `PATH`) | yes, .NET 10, found through `DOTNET_ROOT`, the default install locations or `/etc/dotnet`; or pass `dotnetRoot` | no |
 | Native dependencies | ICU (as any .NET app) | libc, libstdc++, ICU | libc, libm; ICU is loaded at run time |
-| Platforms | any with .NET 8 | Linux x64 only (built and tested); macOS needs a `.dylib` build, Windows a `wchar_t` port of the shim | Linux x64 only; one `.so` per OS and architecture |
+| Platforms | any with .NET 10 | Linux x64 only (built and tested); macOS needs a `.dylib` build, Windows a `wchar_t` port of the shim | Linux x64 only; one `.so` per OS and architecture |
 
 The JNI shim links `nethost` statically, so no `libnethost.so` is shipped.
+
+The hosts moved from .NET 8 to .NET 10 on 2026-12-24, because .NET 8 gets no security fixes since 2026-11-10. Measured on
+Linux x64 with 8.0.32 and 10.0.13, the two taking turns, twice; the tables below are older and from .NET 8:
+
+| | .NET 8 | .NET 10 |
+|---|--:|--:|
+| `MoonSharp.Hosting.Native.so`, bytes | 5,418,728 | 4,996,728 |
+| The same after `gzip -9`, bytes | 2,498,880 | 2,378,211 |
+| Worker, start to first answer, median of 15 | 111 and 116 ms | 96 and 100 ms |
+| `moonsharp-host test` on the whole corpus, median of 5 | 5.12 and 4.98 s | 4.92 and 4.86 s |
+
 Setting `InvariantGlobalization` in the native project would drop ICU; the
 fixtures already pass with invariant globalization on the CLI, but the
 in-process builds measured here keep the default.
@@ -640,7 +650,7 @@ The worker stays the default, and this branch does not change it:
 - Memory stays per process. A worker can be limited and watched on its own
   (cgroups, RSS); in process one .NET heap serves every context, so one
   script's allocation can make another context's call fail.
-- It runs wherever .NET 8 runs. In process is built and tested on Linux x64
+- It runs wherever .NET 10 runs. In process is built and tested on Linux x64
   only, needs one native library per platform and, for CoreCLR, a .NET runtime
   that the JVM finds through `DOTNET_ROOT`.
 

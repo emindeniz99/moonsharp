@@ -27,8 +27,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		static readonly Func<long> s_AllocatedBytes = FindAllocatedBytesCounter();
 
-		static Func<long> FindAllocatedBytesCounter()
+		/// <summary>null where the runtime does not count.</summary>
+		internal static Func<long> FindAllocatedBytesCounter()
 		{
+#if ENABLE_IL2CPP
+			// It is there, but libil2cpp has no code for it: a call runs into whatever function comes next.
+			return null;
+#else
 			// Not in the netstandard2.0 surface, so bind it at run time.
 			MethodInfo mi = typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
 
@@ -36,6 +41,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return null;
 
 			return (Func<long>)Delegate.CreateDelegate(typeof(Func<long>), mi);
+#endif
 		}
 
 		internal static long AllocatedBytes()

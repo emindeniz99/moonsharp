@@ -80,7 +80,7 @@ def deploy(tree, project, originals):
     built = project.parent / "bin/Release/netstandard2.0" / name
 
     for program in (RUNNER, HOST):
-        target = tree / program / "bin/Release/net8.0" / name
+        target = tree / program / "bin/Release/net10.0" / name
         if target.exists():
             originals.setdefault(target, target.read_bytes())
             shutil.copy2(built, target)
@@ -91,7 +91,7 @@ def run_test(tree, test, timeout):
     kind, name = test
 
     if kind == "corpus":
-        folder = tree / HOST / "bin/Release/net8.0"
+        folder = tree / HOST / "bin/Release/net10.0"
         code, output = run(["dotnet", "moonsharp-host.dll", "test", tree / "src/Hosting/fixtures" / name], folder, timeout)
         if code is None:
             return "hang"
@@ -99,7 +99,7 @@ def run_test(tree, test, timeout):
             return "pass"
         return "fail" if re.search(r"\d+ cases, ", output) else "crash"
 
-    folder = tree / RUNNER / "bin/Release/net8.0"
+    folder = tree / RUNNER / "bin/Release/net10.0"
     code, output = run(["dotnet", "DotNetCoreTestRunner.dll", "/unit", "/test:" + name], folder, timeout)
     if code is None:
         return "hang"

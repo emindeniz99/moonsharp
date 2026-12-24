@@ -123,6 +123,9 @@ namespace MoonSharp.Interpreter.Interop
 
 				// Fails here, not at the first call, when an AOT compiler made no code for these types.
 				Delegate.CreateDelegate(delegateType, new ClosureDelegateBridge(null), method);
+#if ENABLE_IL2CPP
+				ThrowWithoutCode(method, parameters.Length);
+#endif
 
 				return closure => Delegate.CreateDelegate(delegateType, new ClosureDelegateBridge(closure), method);
 			}
@@ -133,6 +136,25 @@ namespace MoonSharp.Interpreter.Interop
 				return null;
 			}
 		}
+
+#if ENABLE_IL2CPP
+		// Unity 2021.3 makes the delegate and throws only when the game calls it. The bridge has no function to call
+		// here, so where there is code this ends with a NullReferenceException.
+		static void ThrowWithoutCode(MethodInfo method, int parameters)
+		{
+			try
+			{
+				method.Invoke(new ClosureDelegateBridge(null), new object[parameters]);
+			}
+			catch (Exception ex)
+			{
+				Exception cause = ex is TargetInvocationException ? ex.InnerException : ex;
+
+				if (!(cause is NullReferenceException))
+					throw cause;
+			}
+		}
+#endif
 	}
 
 	/// <summary>

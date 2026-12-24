@@ -16,8 +16,9 @@ what is different, and http://www.moonsharp.org has the documentation of the ori
   measured numbers.
 
 What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. It ran on an
-[Android phone](docs/comparison-xlua-ng.md) in October 2026, and since then as IL2CPP code on Linux: 2,003 tests passed and 4
-failed on x64, 2,001 and 6 on ARM64 in an emulator ([why](docs/research/2026-12-24-il2cpp-arm64.md)).
+[Android phone](docs/comparison-xlua-ng.md) in October 2026, and since then as IL2CPP code on Linux: about 2,000 tests pass and 3 to
+6 fail, for reasons that are known, on x64 with [Unity 2021.3, 2022.3 and 6000.0](docs/research/2026-12-24-il2cpp-older-unity.md) and on
+[ARM64](docs/research/2026-12-24-il2cpp-arm64.md) in an emulator.
 
 ## Unity Package (UPM)
 
@@ -267,9 +268,9 @@ The whole list is in [docs/features.md](docs/features.md).
 
 ```bash
 dotnet build -c Release src/MoonSharp
-dotnet src/MoonSharp/bin/Release/net8.0/MoonSharp.dll script.lua one two    # runs a script; without one, a prompt
+dotnet src/MoonSharp/bin/Release/net10.0/MoonSharp.dll script.lua one two    # runs a script; without one, a prompt
 dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli
-dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll run script.lua \
+dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll run script.lua \
   --memory-limit 67108864 --time-limit 1000
 ```
 
@@ -285,7 +286,7 @@ run the unit tests:
 ```bash
 mise install
 dotnet build -c Release src/TestRunners/DotNetCoreTestRunner
-cd src/TestRunners/DotNetCoreTestRunner/bin/Release/net8.0
+cd src/TestRunners/DotNetCoreTestRunner/bin/Release/net10.0
 dotnet DotNetCoreTestRunner.dll /unit
 ```
 

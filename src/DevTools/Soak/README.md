@@ -5,9 +5,9 @@ does that: a test ends before 100 bytes per frame show.
 
 ```sh
 dotnet build -c Release src/DevTools/Soak
-dotnet src/DevTools/Soak/bin/Release/net8.0/Soak.dll                  # 1,000,000 frames, about 90 seconds
+dotnet src/DevTools/Soak/bin/Release/net10.0/Soak.dll                  # 1,000,000 frames, about 90 seconds
 mono src/DevTools/Soak/bin/Release/net45/Soak.exe                     # about 3 minutes
-dotnet src/DevTools/Soak/bin/Release/net8.0/Soak.dll 100000 5000 events values   # frames, frames between samples, parts
+dotnet src/DevTools/Soak/bin/Release/net10.0/Soak.dll 100000 5000 events values   # frames, frames between samples, parts
 ```
 
 | Part | What it does in every frame |
@@ -19,6 +19,7 @@ dotnet src/DevTools/Soak/bin/Release/net8.0/Soak.dll 100000 5000 events values  
 | `values` | Tables with new keys all the time, strings, JSON, collections and delegates in both directions |
 | `scripts` | Every 100 frames a new `Script` with an event handler and a waiting coroutine; three stay, the oldest is dropped |
 | `reload` | One `Script` compiles a file again and again. It grows by design (ROADMAP, "A `Script` keeps every chunk"), so it runs only when it is named |
+| `heap` | 500,000 other small objects, of which five are replaced: a table or a collection can cost more beside a heap of a game's size. Only when it is named. On IL2CPP the number then moves by 1 to 2 MB by itself: run 1,000,000 frames or more there |
 
 Every sample is taken after full collections, at a frame where each part keeps what it kept at the sample
 before. The program prints a table and then `SOAK_FLAT`, or `SOAK_GROWS` and exit code 1 when the managed

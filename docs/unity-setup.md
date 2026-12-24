@@ -26,6 +26,20 @@ In a development build, and in play mode when the project builds with IL2CPP, th
 through reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns that off. The rest is in
 [docs/source-generator.md](source-generator.md).
 
+## The incremental garbage collector
+
+Player Settings > Other Settings > "Use incremental GC" is on in a new project. It splits a collection over several frames, and makes
+C# code that stores references slower, MoonSharp's too. As IL2CPP code on Linux x64, not on a phone
+([measured](research/2026-12-24-collection-length.md#implemented-write-barriers)):
+
+| | On | Off |
+|---|---|---|
+| Lua code, nine small games | takes 1.2 times as long | |
+| A full collection of a made-up game of 27 MB | the longest step 0.2 to 1.4 ms | one pause of 5 ms |
+
+Leave it on unless Lua takes much of your frame and [the script makes little garbage](frame-garbage.md). Then try it off on
+the slowest phone you support, and collect behind loading screens with `GC.Collect()`.
+
 ## Managed code stripping
 
 The packages keep the standard library and the debugger at every Managed Stripping Level, and the public members of the

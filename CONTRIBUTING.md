@@ -12,8 +12,7 @@ and the rules agents follow.
 ## Setup
 
 1. Install [mise](https://mise.jdx.dev/) and run `mise install` in the repository
-   root. It installs the pinned .NET SDK with the .NET 8 runtime, Java 17, Maven,
-   Node and CMake listed in [mise.toml](mise.toml).
+   root. It installs the pinned .NET 10 SDK, Java 17, Maven, Node and CMake listed in [mise.toml](mise.toml).
 2. Install from your distribution what mise does not manage: clang and
    `zlib1g-dev` for NativeAOT builds, and Mono for the `net45` test runner.
 3. For the browser package, install the WebAssembly workload:
@@ -26,7 +25,7 @@ Run the commands below in a shell where mise is active, or prefix them with
 
 ```sh
 dotnet build -c Release src/TestRunners/DotNetCoreTestRunner
-cd src/TestRunners/DotNetCoreTestRunner/bin/Release/net8.0
+cd src/TestRunners/DotNetCoreTestRunner/bin/Release/net10.0
 dotnet DotNetCoreTestRunner.dll /unit
 ```
 

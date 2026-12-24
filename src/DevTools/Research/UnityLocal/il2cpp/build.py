@@ -28,6 +28,9 @@ else:
     machine = "--target=x86_64-linux-gnu -msse2 -mcx16"
 
 common = ("-w -fvisibility=hidden -O3 -fPIC -fno-strict-overflow -ffunction-sections -fdata-sections -fmessage-length=0 "
+          # libil2cpp has functions without code (ResolveType). At no size they share the address of the next function and can
+          # hide its unwind entry: an exception through that one ends the process. A call of one stops the program.
+          "-mllvm -trap-unreachable "
           "-pthread -D_FILE_OFFSET_BITS=64 -DNDEBUG -D_GNU_SOURCE -DLINUX -D__STDC_FORMAT_MACROS ") + machine
 runtime = ("-fexceptions -DBASELIB_INLINE_NAMESPACE=il2cpp_baselib -DIL2CPP_MONO_DEBUGGER_DISABLED -DRUNTIME_IL2CPP "
            + " ".join("-I%s" % d for d in (lib / "pch", lib, il2cpp / "external/baselib/Include",
@@ -57,7 +60,7 @@ baselib = "" if arch == "arm64" else il2cpp / "build/baselib/release_linux64/bas
 lines = ["launcher = %s" % (shutil.which("ccache") or ""),
          "rule cc\n  command = $launcher clang -c -MD -MF $out.d $flags $in -o $out\n  depfile = $out.d\n  deps = gcc",
          "rule cxx\n  command = $launcher clang++ -std=c++17 -fno-rtti -c -MD -MF $out.d $flags $in -o $out\n  depfile = $out.d\n  deps = gcc",
-         "rule link\n  command = clang++ %s -fuse-ld=lld %s -pie -pthread -Wl,--gc-sections -Wl,--no-undefined "
+         "rule link\n  command = clang++ %s -rdynamic -fuse-ld=lld %s -pie -pthread -Wl,--gc-sections -Wl,--no-undefined "
          "-Wl,--exclude-libs,ALL @$out.rsp %s -ldl -lm -lrt -o $out\n  rspfile = $out.rsp\n  rspfile_content = $in" % (machine, shuffle, baselib)]
 built = []
 for kind, files in sources.items():

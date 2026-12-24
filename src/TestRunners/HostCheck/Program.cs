@@ -43,12 +43,16 @@ namespace MoonSharp.HostCheck
 		{
 			string error = "none";
 
-			try { ScriptHost.Create(true); }
+			try { ScriptHost.Create(true, false, LuaVersion.Lua55); }
 			catch (ArgumentException ex) { error = ex.Message; }
 
 			Check("a Lua 5.5 context refuses int64", error.StartsWith("int64 is for lua: '5.2'"), error);
 			string r = ScriptHost.Create(true, false, LuaVersion.Lua52).Run("c", "return tostring(int64.max)", null);
 			Check("a Lua 5.2 context has it", r.Contains("9223372036854775807"), r);
+			r = ScriptHost.Create(true).Run("c", "return tostring(int64.max) .. ' ' .. 5.0", null);
+			Check("without a version int64 makes a Lua 5.2 context", r.Contains("9223372036854775807 5\""), r);
+			r = ScriptHost.Create(false).Run("c", "return 5.0 .. ''", null);
+			Check("and none makes a Lua 5.5 one", r.Contains("5.0"), r);
 		}
 
 		// A function of the host that a script calls can call the host again. That call must not take the

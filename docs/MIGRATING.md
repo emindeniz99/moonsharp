@@ -4746,7 +4746,7 @@ takes only one without an owner. The errors are the ones that a field gives.
 
 ## A Lua 5.5 host context refuses `int64`
 
-**Before:** `ScriptHost.Create(true)`, `"int64": true` of the worker, `create(context, true)` in Java, `MOONSHARP_CONTEXT_INT64` and
+**Before:** `ScriptHost.Create(true)`, `"int64": true` of the worker, `withInt64(true)` in Java, `MOONSHARP_CONTEXT_INT64` and
 `createContext({ int64: true })` made a context with the `int64` and `uint64` modules. In a Lua 5.5 context, the default now, those modules
 do not exist: the script's first `int64.new` failed.
 
@@ -4754,4 +4754,7 @@ do not exist: the script's first `int64.new` failed.
 out". It is an `ArgumentException` in .NET, an error of the kind `host` from the worker, an `IllegalArgumentException` in process in Java, a
 `TypeError` in the browser and 0 from the C function.
 
-**Affected:** hosts that create contexts with int64. Ask for Lua 5.2 too, or leave the option out and use plain integers.
+`ScriptHost.Create(true)` and `create(context, true)` in Java, which name no version, make a Lua 5.2 context: scripts that use the modules
+were written for it, and run as before.
+
+**Affected:** hosts that ask for int64 in the other ways. Ask for Lua 5.2 too, or leave the option out and use plain integers.

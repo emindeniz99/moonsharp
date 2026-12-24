@@ -856,6 +856,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						DynValue handled = csi.ErrorHandler.Invoke(new ScriptExecutionContext(this, csi.ErrorHandler, GetCurrentSourceRef(instructionPtr)), cbargs);
 
+						// A handler that asks to wait or to yield: an error of its own, for the next handler.
+						ScriptRuntimeException refused = RefusedRequest(handled);
+
+						if (refused != null)
+						{
+							ex = refused;
+							FillDebugData(ex, instructionPtr);
+							continue;
+						}
+
 						m_ValueStack.Push(handled);
 
 						// The handled frame returned into a pending C# frame: that frame returns next,
@@ -2594,6 +2604,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// What the continuation or the error handler of a callback's tail call returns is a value of the script:
+		/// the frame of that callback is gone, so a request to wait or to yield cannot be carried out there. It was
+		/// handed to the script as a value. Null for anything else.
+		/// </summary>
+		private static ScriptRuntimeException RefusedRequest(DynValue result)
+		{
+			if (result == null || result.Type != DataType.YieldRequest)
+				return null;
+
+			return result.YieldRequest.Awaited != null ? ScriptRuntimeException.CannotWait(false) : ScriptRuntimeException.CannotYield();
+		}
+
+		/// <summary>
 		/// Passes the result on top of the value stack through the handlers of the frame that returned it:
 		/// its continuation, and the one-value adjustment of a metamethod call.
 		/// </summary>
@@ -2602,8 +2625,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (handlers.ProtectedLuaCall)
 				ProtectedCallReturned();
 			else if (handlers.Continuation != null)
-				m_ValueStack.Push(handlers.Continuation.Invoke(new ScriptExecutionContext(this, handlers.Continuation, sourceRef),
-					new DynValue[1] { m_ValueStack.Pop().ToDynValue() }));
+			{
+				DynValue continued = handlers.Continuation.Invoke(new ScriptExecutionContext(this, handlers.Continuation, sourceRef),
+					new DynValue[1] { m_ValueStack.Pop().ToDynValue() });
+				ScriptRuntimeException refused = RefusedRequest(continued);
+
+				if (refused != null)
+					throw refused;
+
+				m_ValueStack.Push(continued);
+			}
 
 			if (handlers.Metamethod)
 			{

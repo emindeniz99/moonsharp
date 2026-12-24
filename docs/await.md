@@ -62,6 +62,8 @@ getResult)` makes one from three delegates, for work that is no task.
 - **A task that is done already** is no wait: the call returns its result like any call, in the same frame and without
   garbage.
 - **A task that fails** is an error of the script in that line, with the message of the exception. `pcall` catches it.
+  The message always starts with the position of the call, `script.lua:(3,13-28): `. A C# function that throws at once
+  has none when `pcall` calls it directly, as in `pcall(wait, 2)`; called from Lua code both have it.
 - **A task as a value** (in a property, in a table, as an argument) is not waited for. Only what a call returns is.
 
 ## The host: three ways to run a script that waits
@@ -120,7 +122,9 @@ Console.WriteLine(six.Number + " " + result.Number);   // 6 8
 
 Where C# code is between the script and the function that waits, the error is "attempt to wait for a task across a
 CLR-call boundary": in the comparison function of `table.sort`, in the function of `string.gsub`, in a function that a
-C# callback calls with `script.Call`, in a Lua function called as a C# delegate. `pcall`, metamethods and `tostring` can wait.
+C# callback calls with `script.Call`, in a Lua function called as a C# delegate, and in the `Continuation` or the
+`ErrorHandler` of a callback's `TailCallData`. `pcall`, metamethods and `tostring` can wait. The message handler of
+`xpcall` cannot, as it cannot yield in Lua: the result is `false, "error in error handling"`.
 
 A coroutine that waits inside `coroutine.resume` or a function of `coroutine.wrap` makes the resuming script wait too,
 and `resume` returns what it would have returned without the wait. So a scheduler written in Lua stands still while one
@@ -137,6 +141,55 @@ A method that returns a task always waits. To give a script the task itself, dec
 
 Everything runs on the main thread. The sample "A script that waits" of the package loads a text in the background, shows
 it and counts down, with `Awaitable` from Unity 2023.1 on and a task before that.
+
+### An object that is destroyed while its script waits
+
+Give the call a token and cancel it in `OnDestroy`. The script then stops where it waits and never runs again, and
+the `await` in your method throws an `OperationCanceledException`: catch it there. Without the token the script goes on
+when the task is done, after its object is gone, and its next call into Unity fails as a script error. Without the
+`catch`, Unity logs the exception of an `async void` method as unhandled.
+
+```csharp
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using MoonSharp.Interpreter;
+using UnityEngine;
+
+public class Shop : MonoBehaviour
+{
+    readonly CancellationTokenSource destroyed = new CancellationTokenSource();
+
+    async void Start()
+    {
+        var script = new Script();
+        script.Globals["wait"] = DynValue.NewCallback((context, args) => context.Await(Task.Delay(1000)));
+
+        try
+        {
+            await script.DoStringAsync("wait() print('a second later')", null, "shop.lua", destroyed.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Destroyed while the script waited: nothing of the script ran after that.
+        }
+        catch (InterpreterException e)
+        {
+            Debug.LogError(e.DecoratedMessage ?? e.Message, this);
+        }
+    }
+
+    void OnDestroy()
+    {
+        destroyed.Cancel();
+    }
+}
+```
+
+From Unity 2022.2 on, `destroyCancellationToken` of the `MonoBehaviour` is such a token without the field and without
+`OnDestroy`.
+
+### In a player
 
 Use the source generator in a player ([unity-setup.md](unity-setup.md)): it compiles `GetAwaiter()`, `IsCompleted` and
 `GetResult()` ahead of time for the type that your method returns. By reflection `Task` and `Task<T>` work as they are.

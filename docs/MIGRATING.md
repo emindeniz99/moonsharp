@@ -4399,6 +4399,20 @@ request, so a loop that resumes until the state changes still ends, but it spins
 **Affected:** hosts that relied on the pool thread of the `...Async` methods, for example to keep a long script off the main
 thread; hosts that gave scripts task objects on purpose (wrap the task in a type of your own); code that compares the error text.
 
+## A continuation or an error handler of a tail call cannot yield
+
+**Before:** when the `Continuation` or the `ErrorHandler` of a callback's `TailCallData` returned a `YieldRequest`, the script
+got the request as a value ("Unexpected LuaType YieldRequest" when it used it), or the call ended without running the code
+after a `pcall`. Only as the last call of a chunk did it yield.
+
+**After:** it is the error "attempt to yield across a CLR-call boundary" ("attempt to wait for a task across a CLR-call
+boundary" for `context.Await`), which `pcall` catches, in every position.
+
+**Affected:** hosts whose own callbacks return such a request from a continuation, also those for which it worked:
+`return callback(f)` as the last call of a chunk, with a continuation that returns `DynValue.NewYieldReq`, suspended the
+coroutine and went on with the resume value, and is an error now. One rule for every position. Nothing in the standard
+library returns a request from a continuation.
+
 ## Numbers as `decimal` on .NET 11
 
 .NET 11 changed its conversion from `double` to `decimal`: it is exact, so `(decimal)0.1` is 0.1000000000000000055511151231. MoonSharp keeps

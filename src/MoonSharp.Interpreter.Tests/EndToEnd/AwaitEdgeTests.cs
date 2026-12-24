@@ -208,6 +208,55 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(plain, before, "a new call that waits");
 		}
 
+		/// <summary>
+		/// What the continuation or the error handler of a callback's tail call returns is a value of the script. A
+		/// request to wait or to yield there was handed to the script as that value, or ended the call silently.
+		/// </summary>
+		[Test]
+		public void AwaitEdge_AContinuationOrAnErrorHandlerCannotWait()
+		{
+			foreach (bool waits in new[] { true, false })
+			{
+				Work work = new Work { Subscribe = (w, action) => { } };
+				Script script = NewScript(work);
+				CallbackFunction request = new CallbackFunction((ctx, args) => waits ? ctx.Await(work) : DynValue.NewYieldReq(new DynValue[0]));
+				script.Globals["tail"] = DynValue.NewCallback((ctx, args) => DynValue.NewTailCallReq(
+					new TailCallData { Function = args[0], Args = new DynValue[0], Continuation = request, ErrorHandler = request }));
+				string expected = waits ? "attempt to wait for a task across a CLR-call boundary" : "attempt to yield across a CLR-call boundary";
+
+				foreach (string body in new[] { "return 7", "error('x')" })
+				{
+					foreach (string code in new[]
+					{
+						"local ok, v = pcall(tail, function() BODY end) return 'got', ok, v",
+						"local ok, v = pcall(function() return tail(function() BODY end) end) return 'got', ok, v",
+						"local ok, v = pcall(function() local v = tail(function() BODY end) return v end) return 'got', ok, v",
+					})
+					{
+						string chunk = code.Replace("BODY", body);
+						Coroutine coroutine = script.CreateCoroutine(script.LoadString(chunk)).Coroutine;
+						DynValue result = coroutine.Resume();
+
+						Assert.AreEqual(DataType.Tuple, result.Type, chunk);
+						Assert.AreEqual("got", result.Tuple[0].String, chunk);
+						Assert.IsFalse(result.Tuple[1].Boolean, chunk);
+						StringAssert.Contains(expected, result.Tuple[2].String, chunk);
+					}
+				}
+			}
+		}
+
+		[Test]
+		public void AwaitEdge_AMessageHandlerOfXpcallCannotWait()
+		{
+			Work work = new Work { Subscribe = (w, action) => { } };
+			Task<DynValue> run = NewScript(work).DoStringAsync("return xpcall(function() error('e') end, function(m) return wait() end)");
+
+			Assert.IsTrue(run.IsCompleted, "nothing waits");
+			Assert.IsFalse(run.Result.Tuple[0].Boolean);
+			StringAssert.Contains("error in error handling", run.Result.Tuple[1].String);
+		}
+
 		// What a stripped player leaves of UniTask: the name, and no GetAwaiter.
 		public struct UniTaskLeftover
 		{
@@ -221,8 +270,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void AwaitEdge_AnAwaitableWithoutGetAwaiterSaysWhatToDo()
 		{
+			// The Mono runner registers every type that a script meets, and a registered type is a value.
+			Interop.RegistrationPolicies.IRegistrationPolicy policy = UserData.RegistrationPolicy;
+
 			foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized })
 			{
+				UserData.RegistrationPolicy = Interop.InteropRegistrationPolicy.Default;
 				UserData.RegisterType<Stripped>(mode);
 
 				try
@@ -243,6 +296,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				{
 					UserData.UnregisterType<Stripped>();
 					UserData.UnregisterType<UniTaskLeftover>();
+					UserData.RegistrationPolicy = policy;
 				}
 			}
 		}

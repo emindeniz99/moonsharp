@@ -280,6 +280,50 @@ APPS=1 src/DevTools/Research/RegisterVm/il2cpp.sh <Unity>/Editor/Data /tmp/regvm
 - `count.sh` includes a fixed part of 1.5 to 10 million instructions per case. At its default scale of 0.04 that pulls ratios
   towards 1. The tables here use 1 and 0.3.
 
+## Calls between C# and Lua
+
+[C] Measured with [ClrCalls](../../src/DevTools/Research/ClrCalls/README.md): 98 loops over the kinds of call, Lua 5.5, generated bindings.
+Register code makes the loop faster, and such a call spends its time outside the loop. So at first it gained nothing. "Before" is
+`a86bd012`; register code against stack code, geometric means:
+
+| | Before | After |
+|---|---:|---:|
+| NativeAOT, time | 0.988 | 0.954 |
+| .NET 8, time | 0.992 | 0.968 |
+| Mono, instructions, generated bindings | 0.991 | 0.969 |
+| Mono, instructions, reflection | 0.997 | 0.985 |
+
+What games run most, NativeAOT, nanoseconds per call:
+
+| | Stack | Register, before | Register, after |
+|---|---:|---:|---:|
+| C# calls a Lua function: `Action`, no argument | 56.8 | 55.1 | 48.5 |
+| C# calls a Lua function: `Action`, one number | 90.4 | 87.6 | 78.9 |
+| C# calls a Lua function: `Func`, two `int`s and an `int` back | 106.6 | 104.3 | 96.9 |
+| Lua calls a method with an `int` | 93.1 | 91.9 | 87.3 |
+| Lua calls a method with an object | 103.1 | 100.7 | 97.3 |
+| Lua reads an `int` property | 73.3 | 72.0 | 66.9 |
+| A C# event with a Lua handler | 81.1 | 77.9 | 70.8 |
+
+Where the instructions went (Mono's profile):
+
+- **The result of every C# call and member** went through `RegisterFinish`, which handles every kind of instruction and clears room for
+  its copies at each entry: 125 instructions. `RegisterFinishCall` does a call that wants no result or one; `RegisterMember` reads a member straight
+  into its register: 107 fewer per member.
+- **A Lua function that gets more arguments than it takes**, as an event handler that ignores them, made the end of the call clear and
+  search the frames: 155 instructions. The extra arguments are dropped at the start now.
+- **The start of a call from C#** looked up the same fields several times: 19 instructions.
+
+What still costs more than on the stack, on NativeAOT: `a.b == c` with objects (1.10), writes of a property that is not a number (1.05 to
+1.09), `Obj.Static()` (1.05). In Mono's instructions also a call from C# of a function that does nothing, with no or one argument (1.03 and
+1.04). The other loops and the game programs of VmLoops stay as they were (0.997 and 0.998), but for `select(i, ...)` in a loop (1.03).
+Tried and dropped: a separate path for functions without `...` in `RegisterStart` (7 instructions), the quick finish for every
+instruction with one result (games 1.005), and the pops of
+`Processing_LoopValue` out of line (1).
+
+The times are the least of 14 (NativeAOT) and 7 (.NET) runs in turns. A single run can be off by a factor of two on this machine: the first
+one here said that register code took 1.7 times as long.
+
 ## Repeating it
 
 ```sh

@@ -978,31 +978,42 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (instructionPtr < 0)
 					return m_ValueStack.Pop();
 
-				LuaValue result;
 				int address = instructionPtr;
 
 				// Register code: straight into register code, without the instruction loop around it.
-				if (m_RootChunk.Registers.Length == 0)
+				ByteCode root = m_RootChunk;
+
+				if (root.Registers.Length != 0)
 				{
-				}
-				else if (address == m_RootChunk.RegisterBase + 1)
-				{
-					address = RegisterLoop(ref instructionPtr, true);
-				}
-				else if (m_RootChunk.Code[address].FusedOpCode == OpCode.RegEnter && m_Debug.ActiveDebugger == null)
-				{
-					instructionPtr = address + 2; // after the BeginFn
-					RegisterStart(m_RootChunk.Registers[m_RootChunk.Code[address].NumVal3]);
-					address = RegisterLoop(ref instructionPtr, false);
+					ref CodeInstruction start = ref root.Code[address];
+
+					if (start.FusedOpCode == OpCode.RegEnter && m_Debug.ActiveDebugger == null)
+					{
+						instructionPtr = address + 2; // after the BeginFn
+						RegisterStart(root.Registers[start.NumVal3]);
+						address = RegisterLoop(ref instructionPtr, false);
+					}
+					else if (address == root.RegisterBase + 1)
+					{
+						address = RegisterLoop(ref instructionPtr, true);
+					}
 				}
 
 				if (address < 0 && address > YIELD_SPECIAL_TRAP)
-					result = m_ValueStack.Pop();
-				else
-					result = ExecuteInstructions(address, ref instructionPtr);
+				{
+					// Without a copy in between: every call from C# ends here.
+					if (m_RaisedError == null)
+						return m_ValueStack.Pop();
 
-				if (m_RaisedError == null)
-					return result;
+					m_ValueStack.Pop();
+				}
+				else
+				{
+					LuaValue result = ExecuteInstructions(address, ref instructionPtr);
+
+					if (m_RaisedError == null)
+						return result;
+				}
 
 				ex = TakeRaisedError();
 			}

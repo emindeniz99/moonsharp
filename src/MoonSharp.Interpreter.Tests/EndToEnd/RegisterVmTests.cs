@@ -1129,6 +1129,59 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return objects;
 		}
 
+		[MoonSharpUserData]
+		public class Caller
+		{
+			public Script Script;
+			public int Deep { get { return (int)Script.Call(Script.Globals.Get("deep"), 30).Number; } }
+			public DynValue Two { get { return DynValue.NewTuple(DynValue.NewNumber(7), DynValue.NewNumber(8)); } }
+			public DynValue None { get { return null; } }
+			public Closure Handler;
+			public int Fire(object o) { return (int)Handler.Call(o, 2, 3, "x").Number; }
+		}
+
+		[Test]
+		public void RegisterVm_AMemberGoesToItsRegister()
+		{
+			// The getter calls Lua 30 levels deep, so the values move to a larger array before the result has its place. (After a long run
+			// a checkpoint would hide a loop that goes on with the old one.)
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+				foreach (bool registers in new[] { false, true })
+				{
+					UserData.RegisterType<Caller>();
+					Script s = new Script(CoreModules.Preset_Complete, version);
+					s.Options.RegisterVm = registers;
+					s.Globals["c"] = new Caller() { Script = s };
+					s.DoString("function deep(n) if n == 0 then return 0 end return 1 + deep(n - 1) end");
+					Assert.AreEqual(42, s.DoString("local function f(x) local a = c.Deep return a + x end return f(12)").Number);
+					Assert.AreEqual("30 1 2 31 7 nil 7 9 30 | 7,nil,1 | false", s.DoString(@"
+						local function f(x, y)
+							local a = c.Deep
+							local b, d = c.Two, c.None
+							local e = c
+							local g = e.Two + 2
+							return a .. ' ' .. x .. ' ' .. y .. ' ' .. a + 1 .. ' ' .. b .. ' ' .. tostring(d) .. ' ' .. e.Two .. ' ' .. g .. ' ' .. c.Deep
+						end
+						local t = { c.Two, c.None, 1 }
+						return f(1, 2) .. ' | ' .. tostring(t[1]) .. ',' .. tostring(t[2]) .. ',' .. t[3] .. ' | ' .. tostring((pcall(function() return c.Missing.x end)))").String);
+				}
+		}
+
+		[Test]
+		public void RegisterVm_ArgumentsThatAHandlerDoesNotTakeAreLetGo()
+		{
+			foreach (string handler in new[] { "function() return 5 end", "function(a) return 5 end", "function(...) return 5 end", "function(a, b, c, d, e) return e == nil and 5 end" })
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.Options.RegisterVm = true;
+				var caller = new Caller() { Handler = s.DoString("return " + handler).Function };
+				s.Globals["fire"] = (Func<int>)(() => caller.Fire(new Table(s)));
+				Assert.AreEqual(5, s.DoString("local a, b = 1, 2 local r = fire() assert(a == 1 and b == 2) return r").Number, handler);
+				Assert.AreEqual(5, caller.Fire(new Table(s)), handler);
+				AssertNoObjects(s);
+			}
+		}
+
 		[Test]
 		public void RegisterVm_RunsFewerInstructionsPerIteration()
 		{

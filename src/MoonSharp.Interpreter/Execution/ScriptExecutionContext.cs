@@ -401,6 +401,34 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// What a callback returns to let the script wait for <paramref name="awaitable"/>: the result when the work
+		/// is done already, and otherwise a request that suspends the coroutine until it is. The result of the work is
+		/// then the result of the call, and its exception a script error of the call. Where the script cannot be
+		/// suspended (C# code is on the stack below, or the host did not call it with <c>CallAsync</c> or in a
+		/// coroutine), the script gets an error; nothing ever waits by blocking.
+		/// </summary>
+		public DynValue Await(ScriptAwaitable awaitable)
+		{
+			return awaitable.IsCompleted ? ScriptAwaitable.Result(GetScript(), awaitable) : DynValue.NewAwaitReq(awaitable);
+		}
+
+		/// <summary>
+		/// <see cref="Await(ScriptAwaitable)"/> for a task without a result.
+		/// </summary>
+		public DynValue Await(System.Threading.Tasks.Task task)
+		{
+			return Await(ScriptAwaitable.FromTask(task));
+		}
+
+		/// <summary>
+		/// <see cref="Await(ScriptAwaitable)"/> for a task with a result.
+		/// </summary>
+		public DynValue Await<T>(System.Threading.Tasks.Task<T> task)
+		{
+			return Await(ScriptAwaitable.FromTask(task));
+		}
+
+		/// <summary>
 		/// A request to yield the values of <paramref name="args"/> from the running coroutine (reused for every
 		/// yield, and the values copied into a buffer the coroutine keeps).
 		/// </summary>

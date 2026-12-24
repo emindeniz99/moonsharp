@@ -736,7 +736,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (m_CanYield)
 				return yieldRequest;
 
-			ScriptRuntimeException cannotYield = this.State == CoroutineState.Main
+			ScriptRuntimeException cannotYield = yieldRequest.ToDynValue().YieldRequest.Awaited != null
+				? ScriptRuntimeException.CannotWait(this.State == CoroutineState.Main)
+				: this.State == CoroutineState.Main
 				? ScriptRuntimeException.CannotYieldMain() : ScriptRuntimeException.CannotYield();
 
 			// Lua raises it in coroutine.yield, a C function, without a position.
@@ -764,7 +766,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (m_ReturnToPending)
 				{
 					m_ReturnToPending = false;
-					ReturnToPendingFrames();
+
+					if (m_AwaitRequest == null)
+					{
+						ReturnToPendingFrames();
+					}
+					else
+					{
+						// The coroutine waited for C# work (Coroutine_ResumeValue): its result is the result of
+						// the call that waited, and its exception an error of that call, raised in this try block.
+						DynValue awaited = TakeAwaited();
+
+						// coroutine.resume of a coroutine that waits once more
+						if (awaited.Type == DataType.YieldRequest)
+							return awaited.ToLuaValue();
+
+						m_ValueStack.Push(awaited);
+
+						if (PendingFrameOnTop())
+							ReturnToPendingFrames();
+					}
 				}
 
 				if (m_Debug.LibraryWork >= INTERRUPT_INTERVAL)

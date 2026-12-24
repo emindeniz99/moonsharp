@@ -498,6 +498,18 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// The error of a function that would wait for C# work (<see cref="ScriptExecutionContext.Await(ScriptAwaitable)"/>)
+		/// where the script cannot be suspended.
+		/// </summary>
+		/// <param name="main">True in a plain call from the host, false where C# code is on the stack below.</param>
+		public static ScriptRuntimeException CannotWait(bool main)
+		{
+			return new ScriptRuntimeException(main
+				? "attempt to wait for a task in a call that cannot wait (use CallAsync or a coroutine)"
+				: "attempt to wait for a task across a CLR-call boundary");
+		}
+
+		/// <summary>
 		/// Creates a ScriptRuntimeException with a predefined error message specifying that
 		/// an attempt to yield from the main coroutine was made.
 		/// </summary>

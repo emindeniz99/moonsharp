@@ -2666,8 +2666,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			goto finish_instruction;
 
 		finish_instruction:
-			RegisterFinish(p, bp, ref pc, ref open);
-			items = m_ValueStack.Items;
+			{
+				// Copies: a variable whose address goes to a method stays in memory for the whole loop, on .NET and in the C++
+				// of il2cpp, and each instruction then waits for the one before it to store pc.
+				int finishedPc = pc, finishedOpen = open;
+				RegisterFinish(p, bp, ref finishedPc, ref finishedOpen);
+				pc = finishedPc;
+				open = finishedOpen;
+				items = m_ValueStack.Items;
+			}
 			goto next;
 		}
 

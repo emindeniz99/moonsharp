@@ -602,7 +602,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			items.SetValue(nothing, 0);
 			items.SetValue(varArgs(0, 2), 1); // of nothing and itself
 			items.SetValue(varArgs(3, 2), 2); // of two values
-			nothing.GetType().GetField("Number", any).SetValue(nothing, 7.0);
+			nothing.GetType().GetField("Number", any).SetValue(nothing, 7.5);
 			nothing.GetType().GetField("Type", any).SetValue(nothing, DataType.Number);
 			items.SetValue(nothing, 3);
 			nothing.GetType().GetField("Type", any).SetValue(nothing, DataType.Boolean);
@@ -611,7 +611,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			stack.GetType().GetField("Count", any).SetValue(stack, 6);
 
 			var view = (List<WatchItem>)processor.GetType().GetMethod("Debugger_RefreshVStack", any).Invoke(processor, null);
-			Assert.AreEqual("nil true 7.0 7.0,true nil nil", string.Join(" ", view.Select(i => i.Value.Type == DataType.Tuple ? string.Join(",", i.Value.Tuple.Select(v => v.ToPrintString()).ToArray()) : i.Value.ToPrintString()).ToArray()));
+			Assert.AreEqual("nil true 7.5 7.5,true nil nil", string.Join(" ", view.Select(i => i.Value.Type == DataType.Tuple ? string.Join(",", i.Value.Tuple.Select(v => v.ToPrintString()).ToArray()) : i.Value.ToPrintString()).ToArray()));
 		}
 
 		// The call stack has entries that are no frame, with the index -1. To ask for their variables left a position where the next
@@ -799,7 +799,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					for (int at = 0; at <= calls; at++)
 						for (int k = at == 0 ? 0 : 1; k < 2; k++)
 						{
-							Script s = new Script();
+							Script s = new Script(CoreModules.Preset_Default, LuaVersion.Lua55);
 							s.Options.RegisterVm = k == 1;
 							int count = 0;
 							s.Globals["attach"] = (Func<bool>)(() =>

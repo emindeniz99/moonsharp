@@ -18,7 +18,8 @@ what is different, and http://www.moonsharp.org has the documentation of the ori
 
 **Coming from MoonSharp 2.0 or from an earlier build of this fork?** A new `Script` runs Lua 5.5, not 5.2.
 [From Lua 5.2 to 5.5](docs/lua-5.2-to-5.5.md) has the one line that keeps your scripts as they are, and what changes
-if you move them.
+if you move them. [Upgrading from MoonSharp 2.0.0](docs/upgrading.md) is one page of what such a game meets, each with its
+symptom and its remedy, most frequent first.
 
 What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. It ran on an
 [Android phone](docs/comparison-xlua-ng.md) in October 2026. Since then its tests run as IL2CPP code of Unity 2021.3, 2022.3 and

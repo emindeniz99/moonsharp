@@ -16,7 +16,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 Scripts and C# mostly run as they are: the namespace, the API and the assembly name are the same. One line comes before
 everything else: a new `Script` runs **Lua 5.5**, so set `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52` once
 to keep scripts as they ran, or read [docs/lua-5.2-to-5.5.md](docs/lua-5.2-to-5.5.md) and move them. Then check these
-ten; [docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour.
+ten; [docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour. [docs/upgrading.md](docs/upgrading.md)
+is the list that came from doing it: a host and the tutorials of 2.0.0 on this package, with the text of each error.
 
 1. **Remove the other MoonSharp** from the project (the Asset Store's, a DLL, a package). Two assemblies of one name do not
    load together.
@@ -183,9 +184,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   source: 36% fewer instructions on Mono and 17% on .NET 8, 32% fewer bytes; on
   Mono a load took 5.5 times Lua 5.2's time and takes 3.6 times
   ([docs/research/2026-12-24-parser.md](docs/research/2026-12-24-parser.md)).
-- A game starts faster ([docs/game-start.md](docs/game-start.md)): the first use of a C# type takes a third of the time with
-  generated bindings and half with reflection, a chunk keeps its text once, and a program that uses the DLL no longer reads
-  the names of all types at its first `Script`.
+- A game starts faster ([docs/game-start.md](docs/game-start.md)): the first `Script` finds its library without
+  reflection, the first use of a C# type takes a third of the time with generated bindings and half with reflection, a
+  chunk keeps its text once, and a program that uses the DLL no longer reads the names of all types at its first `Script`.
 - Integer keys stored one after the other take one entry of a table's hash
   part for their place in the order of `pairs`, not one each, also when the
   table has a named field first or starts at 0; a table filled from key 2 on
@@ -292,6 +293,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Fixed
 
+- A DLL that was compiled against MoonSharp 2.0.0 and is not compiled again finds `Script.Dump(function, stream)`,
+  `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` and `DoStringAsync`, `DoStreamAsync`, `DoFileAsync`
+  without a token: each got an optional parameter since, and such a DLL ended with `MissingMethodException`.
 - `closure.CallAsync(token)`, `script.CallAsync(function, token)` and `coroutine.ResumeAsync(token)` compile in Unity: its
   C# compilers (Roslyn up to 4.8) called a call with a token and no other argument ambiguous (CS0121). Each has an
   overload without `params` now.

@@ -771,7 +771,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			Script lua52 = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
 			Script lua55 = Lua55();
-			byte high = (byte)(lua52.Options.RegisterVm ? 2 : 1); // a dump with register code has a number of its own
+			lua52.Options.RegisterVm = lua55.Options.RegisterVm = false; // with it a dump has one more flag
 
 			foreach (bool locations in new bool[] { true, false })
 			{

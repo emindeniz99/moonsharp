@@ -6,6 +6,7 @@ static class P
 	{
 		if (argv[0] == "time") return Time(argv);
 		if (argv[0] == "attack") return Attack.Main2(argv);
+		if (Environment.GetEnvironmentVariable("REGISTER_VM") is string engine) Script.DefaultOptions.RegisterVm = engine == "1"; // dumps with the block of register code
 		if (argv[0] == "dis") { var sc = new Script(CoreModules.Preset_Complete, (LuaVersion)Enum.Parse(typeof(LuaVersion), argv[2])); sc.LoadString(File.ReadAllText(argv[1]), null, "x"); object bc = typeof(Script).GetField("m_ByteCode", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(sc); bc.GetType().GetMethod("Dump").Invoke(bc, new object[] { argv[3] }); return 0; }
 		var refused = new Dictionary<string, List<string>>(); int ok = 0, nosrc = 0, total = 0;
 		foreach (string file in argv.Skip(1))

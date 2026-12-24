@@ -509,6 +509,7 @@ own (0x15D to 0x164), and the formats of earlier versions (0x151, 0x152,
   with "Invalid version".
 - A flag that this version does not know is "bad binary format (Invalid
   flags)".
+- Source locations take less than half of the bytes they took: with them a dump is about 14% smaller.
 - Who is affected: a host that stored dumps and loads them with a newer
   library. Compile them again; the source is the only thing that lasts.
 - The code that read the old formats is gone, with the two instructions that
@@ -4494,10 +4495,9 @@ that register code does not have run as before ([register-code.md](register-code
 - A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with
   nil and 1. In stack code a C# function gets a value of type `Void` there.
 - The code of a chunk holds more memory, which the memory limit counts.
-- `Script.Dump` and `string.dump` write the register code too, under the version of the format plus 0x100 (0x25E, 0x25D without source
-  locations). A `Script` of this version loads such a dump with the option on or off. Earlier versions refuse it with "Invalid
-  version". Turn the option on where the bytecode is made, or its functions run as stack code. A dump gets larger, by half for many
-  small functions.
+- `Script.Dump` and `string.dump` write the register code too, as the last block of [the one format](#dumps-have-one-format-and-a-dump-of-another-version-is-refused).
+  A load goes over it and the chunk runs as stack code, until the check of dumps knows register code as well. A dump gets larger by about
+  half of what the same dump has without it.
 - An error in the `Continuation` of a `TailCallData` names the statement that called the C# function. Stack code names the last line of the
   function that ran before the continuation.
 - A debugger that attaches while a script runs stops at the beginning of the next statement, not in the rest of the one that runs. Before

@@ -31,6 +31,8 @@ SHOW=1 TRACE=1 dotnet $o/CheckedBytecode.dll attack format 4711 1 /tmp/p $t/seed
 flock /tmp/moonsharp-bench.lock dotnet $o/CheckedBytecode.dll time 21 $(git ls-files '*.lua' '*.t')
 ```
 
+`REGISTER_VM=1` in the environment makes dumps with the block of register code, which a load goes over, and runs the code from source on it.
+
 An attack prints one line per failure and then the counts. What counts as a failure:
 
 | Line | Meaning |

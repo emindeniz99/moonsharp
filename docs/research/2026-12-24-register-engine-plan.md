@@ -76,7 +76,7 @@ and bytecode come before the switch.
 | 2 | Each number written to a register is a write barrier in Unity's default mode (incremental collector) | `numeric_loop` and `float_math` as IL2CPP code with barriers, near their times without | done: the nine games take 0.72 of the time of the stack engine with the incremental collector and 0.65 without (IL2CPP, x64, measured by the lead) |
 | 3 | Loading took 15 to 24% longer, because both forms are compiled | `load_tiny` and `load_5kb` not above 1.02, in instructions and as IL2CPP code | done: instructions below |
 | 4 | Lua 5.5 | Its suites and random programs, engine on against off | done, all of it |
-| 5 | Chunks from bytecode ran as stack code | The corpus in bytecode mode on register code; damaged dumps leave the script usable | built: a dump holds the register code |
+| 5 | Chunks from bytecode ran as stack code | The corpus in bytecode mode on register code; damaged dumps leave the script usable | a dump holds it; a load takes it when a check of it is there |
 | 6 | Functions stay stack code and nobody is told | A list in the documentation with the reasons, and a test that fails when the list grows | done: [register-code.md](../register-code.md). No way to ask at run time: nobody needs one yet |
 | 7 | The review, and all suites on every runner, engine on and off | The counts in the report | each time |
 
@@ -108,22 +108,26 @@ Compiling the stack form only when something asks for it would save at most the 
 and error positions of their own (step 4). Not worth it before that step. One thing gets slower: a function that a debugger moved to the stack code and
 left runs unfused until it returns.
 
-**Point 5.** A dump has the register code after everything else: for each function its instructions, constants, statements, scopes and constructor
-names. A `Script` with the option off reads over it. This differs from step 5 above, where dumps hold only register code: the stack code stays in, so nothing is lost
-for a debugger and there is still a way back. `ops.lua`, 170 small functions, 20 KB of text [S], .NET 8 on x64:
+**Point 5.** A dump has the register code in a block after everything else, with its length in front (flag 8 of the header). This differs from step 5 above,
+where dumps hold only register code: the stack code stays in, so nothing is lost for a debugger and there is still a way back. The block has a version of its own;
+each function has its length and all counts before its arrays, and addresses of stack code count from the start of the function, so that a check can read it
+without trust in anything before it. `Processor_RegisterDump.cs` describes the bytes.
 
-| Dump | Stack code | With register code | Load, ms | Load with register code, ms |
-|---|---:|---:|---:|---:|
-| with lines | 52,049 | 75,926 (+46%) | 0.720 | 0.767 |
-| without lines | 38,870 | 62,747 (+61%) | 0.590 | 0.662 |
+The stack code of a dump is checked at every load (`DumpCheck.cs`). The register code is not yet, so **a load goes over the block**, and the chunk runs as stack
+code. `Processor.s_TakesRegisterCode` lets the tests take it. What a check of it has to prove is open work; a release waits for it.
 
-Where the 25 KB go, for 171 functions with 3,243 register instructions: opcodes and flags 6.5 KB, operands 6.3, far addresses 0.9, statements 3.5, scopes 4.1,
-constants 1.7 without the strings, which are shared. After `gzip` the growth is the same (+54%). Estimate [U]: statements, scopes and constants
-packed bring +47% to about +36%; source locations of the stack part as differences (13 KB of 52 today) can bring the whole to about +25%. The
-check for dumps from outside (`feat/checked-bytecode`) has to agree on the format first.
+Size [S], bytes, every `.lua` file of the repository above 1 KB that compiles, 44 files with 188 KB of text as Lua 5.2:
 
-Loading the text takes 1.3 to 1.4 ms. A dump is not verified, as before: a damaged one can fail in any way, but its arrays cannot be longer than the
-dump and its addresses cannot leave the chunk, and the `Script` runs the next program.
+| Dump | Before | Now, stack code | Now, with register code |
+|---|---:|---:|---:|
+| with lines | 328,191 | 281,666 (-14%) | 414,280 (+26%) |
+| without lines | 246,003 | 245,725 | 378,339 (+54%) |
+| with lines, `gzip` | 138,836 | 137,087 | 209,819 (+51%) |
+
+The first form of the block took 162 KB of the first row, this one takes 133: which operands an instruction has comes from its opcode, a small register shares a byte with
+the step to the next stack address, statements and scopes take one byte in the usual case, and what a function does not have is not there. A location now says how
+many instructions have it. 120,000 dumps with the block, half with random bytes changed and half changed by somebody who knows the format
+(`CheckedBytecode`), did nothing that a script could not do. As Lua 5.5 the numbers are the same within 1%.
 
 **The size of the loop's method matters twice** [S]. (1) Every `ref LuaValue` variable of a case that lives over a call is a place in the frame, and
 all are cleared at each entry: with the instructions of Lua 5.5 there were about 100, 1,040 bytes. The cases share six now, and 336 bytes are left. (2) The compiler of

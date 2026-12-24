@@ -491,11 +491,12 @@ return y;
 		}
 
 		// The byte after the version says what the dump holds. A flag that this version does not know is refused, and
-		// so is a block of more bytes than are there. A block that fits is passed over: nothing reads one yet.
+		// so is a block of more bytes than are there. A block that fits is passed over.
 		[Test]
 		public void BinDump_TheFlagsSayWhatADumpHolds()
 		{
 			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			s.Options.RegisterVm = false; // with it a dump has the block of register code
 			var stream = new MemoryStream();
 			s.Dump(s.DoString(DivideSource), stream);
 			byte[] dump = stream.ToArray();

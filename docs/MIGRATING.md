@@ -4913,6 +4913,66 @@ and `BroadcastMessage`.
 
 **Affected:** scripts that call these methods on a component. Bindings that were generated or hardwired before have to be made again.
 
+## Syntax errors name what is missing, as Lua does
+
+**Before:** most syntax errors said "unexpected symbol near" the token: `if x = 1 then end` gave "unexpected symbol near '='", a block
+without its `end` gave "unexpected symbol near '<eof>'". A closing bracket named its opening one on the same line too
+("')' expected (to close '(' at line 1)"), and `function f(a,) end` loaded.
+
+**After:** the texts of Lua 5.2.4 and 5.5.1, which are the same: "'then' expected near '='", "'do' expected", "<name> expected",
+"'=' or 'in' expected", "function arguments expected near '='", "syntax error near 'x'" for an expression that is no statement,
+"'end' expected (to close 'if' at line 1) near <eof>" for a block (the opening keyword is named when it is on another line, and the end
+of the chunk is `<eof>` without quotes), and "<name> or '...' expected near ')'" for the comma. `SyntaxErrorException` and its
+`IsPrematureStreamTermination` are as before. A template library that passes the message of `load` on to its user (etlua does) now
+passes Lua's.
+
+**Affected:** scripts, tests and tools that compare the text of a syntax error; a chunk with a comma before the `)` of its parameters.
+
+## The levels of `error` do not count a function that ended in a tail call
+
+**Before:** in `local function raise(m) error(m, 2) end` and `local function check(m) return raise(m) end`, an error raised through
+`check("x")` had the position of the `return` in `check`. In Lua 5.2 and 5.5 `check` has no frame any more after its tail call, so level 2
+is the function that called `check`. Here the frame stays (below `ScriptOptions.TailCallOptimizationThreshold`), and `error` counted it.
+
+**After:** `error` steps over a frame of a script's function whose call of another script's function was `return f(...)`: the position is
+the line that called `check`, or none where Lua has none (the caller is `pcall` or the start of a coroutine). `return error(m, 2)` and
+`return pcall(f)` keep their frame, as in Lua, because the function called is a C function there. `debug.traceback` and `debug.getinfo`
+still list the frame ([docs/lua-differences.md](lua-differences.md)).
+
+**Affected:** scripts and tests that compare the position in such a message. The library lunajson reports parse errors this way.
+
+## `require` names the module that does not compile
+
+**Before:** `require "bad"` of a module with a syntax error raised the syntax error alone: "bad.lua:(1,10-11): unexpected symbol near '='".
+
+**After:** "error loading module 'bad' from file 'bad.lua':", a new line, a tab and that message, as in Lua 5.2 and 5.5 and as a file
+that the loader cannot read already had. The same goes for a module that is a dump while `Options.BinaryChunks` refuses dumps. The
+exception is still a `SyntaxErrorException` with the chunk and the line of the module; only its `DecoratedMessage` is longer.
+
+**Affected:** hosts and tests that compare the whole text of such an error.
+
+## `tostring` writes an address with `0x`
+
+**Before:** `tostring({})` was "table: 000000E9": eight hexadecimal digits in capitals. Lua writes "table: 0x5581e3c0a2b0".
+
+**After:** "table: 0x000000e9", and the same for a function, a coroutine, a userdata without `__tostring`, a file ("file (0x000000e9)")
+and `%p` of `string.format` in a Lua 5.5 script. The number is still a count of objects, not a place in memory, and
+`RefIdObject.FormatTypeString` writes it this way for a host too. Tests of libraries look for the shape: the specs of luassert match
+"table: 0x%x+".
+
+**Affected:** scripts, tests and logs that compare the text of such a value.
+
+## `os.setlocale` answers "C" or nil
+
+**Before:** `os.setlocale` returned "n/a" for every call.
+
+**After:** as Lua does where only the C locale is installed: "C" for a query (`os.setlocale()`), for "C", "POSIX" and the empty string,
+and nil for any other locale; a category that Lua does not know is a "bad argument #2 ... (invalid option ...)". The interpreter never
+follows the locale of the machine, so nothing else changes. A library that tries a locale with a decimal comma and takes a name as
+success (dkjson's tests do) now sees that it cannot have it.
+
+**Affected:** scripts that compared the result with "n/a".
+
 ## What the original changed between 2.0.0 and the base of this fork
 
 The entries above start at the fork's base, the original's `master` of 2020. A game that comes from the release 2.0.0 of 2016 also meets what

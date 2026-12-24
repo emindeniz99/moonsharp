@@ -15,12 +15,13 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		public RepeatStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{
-			m_Repeat = CheckTokenType(lcontext, TokenType.Repeat).GetSourceRef();
+			Token opener = CheckTokenType(lcontext, TokenType.Repeat);
+			m_Repeat = opener.GetSourceRef();
 
 			var block = lcontext.Scope.PushLoopBlock();
 			m_Block = new CompositeStatement(lcontext);
 
-			Token until = CheckTokenType(lcontext, TokenType.Until);
+			Token until = CheckBlockEnd(lcontext, TokenType.Until, "repeat", opener.FromLine);
 
 			lcontext.Scope.UntilBlocks.Add(block);
 			m_Condition = Expression.Expr(lcontext);

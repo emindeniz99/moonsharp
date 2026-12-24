@@ -681,6 +681,16 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - `Script.LoadString` and `DoString` refuse a dump as text (`MoonSharp_dump_b64::...`) while
   `Options.BinaryChunks` is not `Allowed`: a text can be a player's, and nothing checks the code of a
   dump. `LoadStream` and `LoadFile` take the host's own dumps as before.
+- **Syntax errors say what is missing**, in Lua's words: "'then' expected near '='", "'end' expected (to close 'if' at line 1)
+  near <eof>". Most of them said "unexpected symbol". `function f(a,) end` is refused, as in Lua.
+- `error(msg, 2)` names the caller that Lua names when the function between them ended in a tail call
+  (`return raise(msg)`): the levels do not count a function whose frame Lua has given away. The JSON library lunajson
+  reports its parse errors that way.
+- `require` of a module that does not compile says "error loading module 'x' from file 'x.lua':" before the syntax error, as Lua does.
+- `tostring` of a table, a function, a coroutine or a file writes its number as Lua writes an address: "table: 0x000000e9",
+  where it was "table: 000000E9". Tests that look for "0x%x+" find it.
+- `os.setlocale` answers "C" for the C locale and nil for any other, as Lua does where no other locale is installed. It said
+  "n/a" to everything, which a library read as success.
 
 ### Removed
 

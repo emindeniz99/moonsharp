@@ -66,6 +66,11 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Changed
 
+- Integer keys stored one after the other take one entry of a table's hash
+  part for their place in the order of `pairs`, not one each, also when the
+  table has a named field first or starts at 0; a table filled from key 2 on
+  uses the array part. Such fills are 1.9 to 3 times faster and take 44 bytes
+  less for each key.
 - Values live in the VM as structs, with struct call frames, Lua-style upvalues
   and stacks that grow on demand: `new Script()` dropped from 2.32 MB to under
   200 KB. Every `DynValue` the VM hands out is read-only, and
@@ -137,6 +142,20 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Fixed
 
+- Tables no longer do work in proportion to their size for one store
+  ([docs/research/2026-12-24-algorithms.md](docs/research/2026-12-24-algorithms.md)):
+  a store next to a hole (`t[1] = nil; t[1] = 0` on a long array) scanned the
+  table, and holes made from the end, or `Table.Remove` of many keys, rebuilt
+  the hash part each time (3.1 s for 16,000 keys, now 24 ms for 128,000).
+- A script can no longer choose keys that all share one bucket of a table:
+  number keys (p × 340573321, p × 4294967297) and, on Mono and other runtimes
+  whose string hash has no seed per process, strings worked out to have one
+  hash. 8,000 such keys took 420 ms (numbers) and 581 ms (strings, Mono); now
+  3 ms and 5 ms. The order of `pairs` does not depend on the secrets.
+- On Mono, a plain `string.find` whose pattern nearly matches everywhere can be
+  stopped by the interrupt handler (it ran for 312 ms on 32,000 characters,
+  quadratic), and `string.reverse` no longer boxes each character (305 ns per
+  character, now 2).
 - The debug server works from end to end, with tests that drive it over TCP. It
   reported every breakpoint as a pause, columns from 0 and invalid JSON for control
   characters; it refused breakpoints on lines without code, showed no locals under

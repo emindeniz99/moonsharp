@@ -2670,6 +2670,32 @@ first, earlier in the same way on every host.
 
 **Affected:** hosts whose handler counts its own calls.
 
+## The interrupt handler runs during a long `#t` and a long plain find
+
+**Before:** a store next to a hole of an array (`t[k] = v` where `t[k + 1]` has a value) followed the values after
+it at once, as one instruction, however many there were. `string.find(s, p, 1, true)`, and `find` with a pattern
+without special characters, was one call of `String.IndexOf`.
+
+**After:** the store does not look further; `#t`, `table.insert(t, v)` and the other readers of the length follow
+the values when they ask, and 64 or more of them count as work, so the handler can run there. A plain find
+that could take more than 2^24 steps (places times pattern length) runs in pieces with the handler between
+them. The values of `#t` and of `Table.Length` are the same as before, the first border; the instruction
+count that the handler receives does not change.
+
+**Affected:** hosts whose handler counts its own calls.
+
+## Tables charge less memory for integer keys in a row
+
+**Before:** an integer key of the array part that was not stored as 1, 2, 3, ... from an empty table had an entry in
+the hash part for its place in the order of `pairs`: every key of `{ n = 0 }` filled from 1, or of a table filled
+from 0. A table filled from 2 kept all its keys in the hash part.
+
+**After:** keys stored one after the other share one entry, and a table filled from 2 uses the array part. The
+order of `pairs` and `next` is the same. Under `Script.MemoryLimit` such a table is charged about 16 bytes
+for a key where it was charged about 60, so a script that stopped at the limit while it filled one gets further.
+
+**Affected:** hosts that compare `Script.MeasureMemory()` or the place of a "not enough memory" error across versions.
+
 ## `..` of strings that are too long
 
 **Before:** a result of more than 1,073,741,791 characters raised an `OutOfMemoryException`.

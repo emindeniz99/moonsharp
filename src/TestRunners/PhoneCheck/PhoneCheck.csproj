@@ -18,6 +18,8 @@
         <ImplicitUsings>disable</ImplicitUsings>
         <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER</DefineConstants>
         <DefineConstants Condition="'$(UnityEngineDir)' != ''">$(DefineConstants);ENABLE_IL2CPP;$(Player)</DefineConstants>
+        <!-- The switches that phone.py finds in the library (check.py passes them, with + between). -->
+        <DefineConstants>$(DefineConstants);$(PhoneSwitches.Replace('+', ';'))</DefineConstants>
         <PhoneAssets>..\..\Unity\PhoneTest\Assets\</PhoneAssets>
         <!-- MSUD001: the event of PhoneApi is bound by reflection, on purpose. 0436: the interpreter brings its trimming attributes. -->
         <NoWarn>$(NoWarn);MSUD001;0436;0168;1591;1587;0618;SYSLIB0050;SYSLIB0051</NoWarn>

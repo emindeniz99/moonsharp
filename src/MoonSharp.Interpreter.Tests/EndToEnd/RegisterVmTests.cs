@@ -1633,5 +1633,103 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.IsTrue(iterations[1] > iterations[0] * 3 / 2, string.Format("register {0}, stack {1}", iterations[1], iterations[0]));
 		}
+
+		[Test]
+		public void RegisterVm_AnIntegerAndAFloatNextToEachOther()
+		{
+			const string Source = @"
+				local values = { 0, -0.0, 1, 1.0, 1.5, -1, -1.5, 2^53, 9007199254740991, 9007199254740992, 9007199254740993, 9007199254740994.0, -2^53, -9007199254740993,
+					2^63, -2^63, 9223372036854774784.0, 9223372036854775296, 9223372036854775295, math.maxinteger, math.mininteger, math.mininteger + 1, 1e300, math.huge, -math.huge, 0/0 }
+				local out = {}
+				for _, x in ipairs(values) do
+					for _, y in ipairs(values) do
+						local bits = ''
+						if x < y then bits = bits .. 1 else bits = bits .. 0 end
+						if x <= y then bits = bits .. 1 else bits = bits .. 0 end
+						if x > y then bits = bits .. 1 else bits = bits .. 0 end
+						if x >= y then bits = bits .. 1 else bits = bits .. 0 end
+						if x < y or bits == '' then bits = bits .. 1 end
+						if x <= y or bits == '' then bits = bits .. 1 end
+						local function op(f) local ok, v = pcall(f) return ok and v == v and string.format('%s %q', math.type(v), v) or ok and 'nan' or v end
+						out[#out + 1] = table.concat({ bits, op(function() return x + y end), op(function() return x - y end), op(function() return x * y end), op(function() return x / y end),
+							op(function() return x % y end), op(function() return x // y end), op(function() return -x end) }, ' ')
+					end
+				end
+				return table.concat(out, '\n')";
+			string[] results = new string[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				s.Options.RegisterVm = k == 1;
+				results[k] = s.DoString(Source).String;
+				// What Lua 5.5.1 says where the nearest float of the integer is the float: 2^53 + 1 and 2^53, maxinteger and 2^63.
+				Assert.AreEqual("false false true true true true false false", s.DoString(@"
+					local i, f, m, g, r = 9007199254740993, 2^53, math.maxinteger, 2^63, {}
+					local function p(x) r[#r + 1] = tostring(x) end
+					if i < f then p(true) else p(false) end if i <= f then p(true) else p(false) end if f < i then p(true) else p(false) end if f <= i then p(true) else p(false) end
+					if m < g then p(true) else p(false) end if m <= g then p(true) else p(false) end if g < m then p(true) else p(false) end if g <= m then p(true) else p(false) end
+					return table.concat(r, ' ')").String);
+			}
+
+			Assert.AreEqual(results[0], results[1]);
+		}
+
+		[Test]
+		public void RegisterVm_AnIntegerAndAFloatNeedNoStackCode()
+		{
+			// The instructions of the stack code take their operands from above the registers. Marks there show whether one ran:
+			// for a comparison that took 543 machine instructions instead of 60.
+			const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.Options.RegisterVm = true;
+			object processor = typeof(Script).GetField("m_MainProcessor", any).GetValue(s);
+			object stack = processor.GetType().GetField("m_ValueStack", any).GetValue(processor);
+			var itemsOf = stack.GetType().GetField("Items", any);
+			var countOf = stack.GetType().GetField("Count", any);
+			Type value = itemsOf.FieldType.GetElementType();
+			var number = value.GetField("Number", any);
+
+			s.Globals["mark"] = (Action<bool>)(set =>
+			{
+				Array items = (Array)itemsOf.GetValue(stack);
+				object v = Activator.CreateInstance(value);
+
+				if (set)
+				{
+					number.SetValue(v, -77.5);
+					value.GetField("Type", any).SetValue(v, DataType.Number);
+				}
+
+				for (int k = (int)countOf.GetValue(stack) + 1; k < items.Length; k++)
+					items.SetValue(v, k);
+			});
+
+			s.Globals["used"] = (Func<bool, int>)(_ =>
+			{
+				Array items = (Array)itemsOf.GetValue(stack);
+				int used = 0;
+
+				for (int k = (int)countOf.GetValue(stack) + 1; k < items.Length; k++)
+					if ((double)number.GetValue(items.GetValue(k)) != -77.5)
+						used++;
+
+				return used;
+			});
+
+			Func<string, string, string, int> run = (x, y, body) => (int)s.DoString("local x, y = " + x + ", " + y
+				+ " local z mark(true) " + body + " local n = used(true) mark(false) return n").Number;
+
+			Assert.AreNotEqual(0, run("'1'", "2", "z = x + y"), "a string takes the way of the stack code");
+
+			foreach (string body in new string[] { "if x < y then z = 1 end", "if x <= y then z = 1 end", "if not (x < y) then z = 1 end", "if x > y or x >= y then z = 1 end",
+				"if x < 1 then z = 1 end", "if 1.0 <= x then z = 1 end", "z = x + y", "z = x - y", "z = x * y", "z = x / y", "z = x % y", "z = x // y", "z = x + 1", "z = x * 0.5", "z = -x" })
+			{
+				Assert.AreEqual(0, run("3", "4", body), body + " with two integers");
+				Assert.AreEqual(0, run("3", "2.5", body), body + " with an integer and a float");
+				Assert.AreEqual(0, run("2.5", "3", body), body + " with a float and an integer");
+				Assert.AreEqual(0, run("3", "3.0", body), body + " with equal numbers");
+			}
+		}
 	}
 }

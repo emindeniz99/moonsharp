@@ -281,7 +281,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`os.setlocale` answers "C" or nil](#ossetlocale-answers-c-or-nil)
 
 </details>
-<details><summary><b>Strings, patterns, numbers and JSON</b> (41)</summary>
+<details><summary><b>Strings, patterns, numbers and JSON</b> (42)</summary>
 
 - [Numbers print the same text on every runtime](#numbers-print-the-same-text-on-every-runtime)
 - [`json.parse` reads nested arrays](#jsonparse-reads-nested-arrays)
@@ -322,6 +322,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Numbers with an exponent have a small e](#numbers-with-an-exponent-have-a-small-e)
 - [`string.byte` refuses a million results](#stringbyte-refuses-a-million-results)
 - [`tostring` writes an address with `0x`](#tostring-writes-an-address-with-0x)
+- [The number in `table: 0x0000001a` is counted by each script](#the-number-in-table-0x0000001a-is-counted-by-each-script)
 - [A Lua 5.2 script writes a number with 14 digits, as Lua 5.2 does](#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)
 - [On Mono a number has the digits that .NET writes](#on-mono-a-number-has-the-digits-that-net-writes)
 
@@ -350,7 +351,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`setmetatable` runs without a call frame](#setmetatable-runs-without-a-call-frame)
 
 </details>
-<details><summary><b>Errors, messages and the debug library</b> (23)</summary>
+<details><summary><b>Errors, messages and the debug library</b> (24)</summary>
 
 - [`xpcall` message handlers only see errors that reach them](#xpcall-message-handlers-only-see-errors-that-reach-them)
 - [`pcall` catches compile errors raised while a script runs](#pcall-catches-compile-errors-raised-while-a-script-runs)
@@ -375,9 +376,10 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`pcall` of a library function names its library in a wrong argument](#pcall-of-a-library-function-names-its-library-in-a-wrong-argument)
 - [Syntax errors name what is missing, as Lua does](#syntax-errors-name-what-is-missing-as-lua-does)
 - [The levels of `error` do not count a function that ended in a tail call](#the-levels-of-error-do-not-count-a-function-that-ended-in-a-tail-call)
+- [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (25)</summary>
+<details><summary><b>The language</b> (26)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
@@ -404,6 +406,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Luau's syntax can be turned on](#luaus-syntax-can-be-turned-on)
 - [A carriage return alone is a line break in source code](#a-carriage-return-alone-is-a-line-break-in-source-code)
 - [A script can run Lua 5.5](#a-script-can-run-lua-55)
+- [`Script.VERSION` and `Script.LUA_VERSION` are fields, not constants](#scriptversion-and-scriptlua_version-are-fields-not-constants)
 
 </details>
 <!-- end of the index -->

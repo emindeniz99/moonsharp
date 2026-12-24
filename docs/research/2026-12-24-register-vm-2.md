@@ -376,6 +376,13 @@ yield, a growth, a measurement, a debugger or a call of C# come before the last 
 | `RegisterReturn` of a `pcall` | nothing: the results are already down | no |
 | `RegisterCheckpoint` for a debugger | temporaries | only at the start of a statement, where none is in use and no list is open |
 
+**Two rules that the table takes for granted:**
+
+- **An instruction stores `SavedPc` before it does anything that can reach a reader:** a call, a charge of memory, an error, a callback. All readers take the place of the function from
+  there. With an old one a measurement would drop locals that are in use since.
+- **`ForgetDeadLocals` looks at the instruction that runs, or at the next one.** While an instruction runs that is `SavedPc - 1`, and it reads `SavedPc`. When the frame says that results wait
+  (`Results > 0`: at a checkpoint, and when a `pcall` has returned into the frame) that instruction is done, and it reads `SavedPc + 1`. Whoever sets `Results` for another reason moves that line.
+
 **A charge can measure too** [C]. Under a memory limit whatever counts bytes can measure: a string, a table, a closure, a larger value stack, and a call, when the call
 stack has to grow for it. The first version of this table missed that for the call of a table. With `getmetatable(t).__call = function(f) return f() end` 110 of 376 memory limits ended in
 a `NullReferenceException` for the host instead of "not enough memory" (another session's count). All charges go through `Script.Charge`, `ChargeString` and `CheckBuffer`: `StackStress`
@@ -403,8 +410,13 @@ again, the function returns or the memory is measured.
 used. It then took the end of the innermost function as the new one. That was too low in two cases: the registers of a caller can end after those of the function
 it called, and values with an open end lie after all of them. *Could a live value be cleared, or not be counted?* No: only what is above the count is cleared, and the registers of a caller
 above its call are free. *Could one stay too long?* Yes: what the caller put there afterwards stayed in the idle `Script` when it had returned, until another call used the
-slot. It takes the highest end of the last 64 calls and of the open values now. `StackStress` checks at each instruction, and when a call from C# has returned, that nothing lies above
-the place that is said to be the end.
+slot. The first repair looked at the last 64 calls, because "one that is 64 calls away would need more than all between them have". That was wrong, and a second reviewer found it: a caller
+with 200 temporaries does need more than 64 small calls. `big() r(66) f({}, ... 100 tables ..., f({}, ... 100 tables ...))` with a `table.sort` at the bottom of `r` left 64 tables in the
+idle `Script`. No measurement counted them either: it clears and counts up to that same place, so a memory limit missed whatever they hold [C, 74 tables after `MeasureMemory` at a
+depth of 62]. Now the search goes on until not even the largest frame of the `Script` (`ByteCode.LargestFrame`) could end higher. To keep the old place instead would be right too,
+but a script that was deep once would clear all of that again at the end of every callback. `table.sort` with a callback takes the same time as before, also below 150 or 9,000 calls with a function
+of 250 registers in the script. `StackStress` checks at each instruction, and when a call from C# has returned, that nothing lies above the place that is said to be the end; it does not look
+below 40 calls, so it could not find this.
 
 **What looks for it now:** `StackStress` does in random bursts, at every instruction, what a checkpoint may do (the unit suite, random programs); `RegisterVm/yields.sh` yields
 after every 1 to 13 instructions and measures there, in CI. With the three faults put back one at a time it prints 41, 1,231 and 46 differences in 2,450 programs. Twelve seeds,

@@ -226,6 +226,9 @@ namespace MoonSharp.Interpreter
 		// Kept for the next load, with the room of its lists.
 		internal Tree.RegisterCompiler RegisterCompiler;
 
+		// No function of any chunk has more registers, also of those that are gone (Processor.ClearRegisters).
+		internal int LargestFrame;
+
 		internal void AllowRegisters()
 		{
 			m_MainProcessor.AllowRegisters();

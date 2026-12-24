@@ -1461,7 +1461,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Counts <paramref name="steps"/> steps of the compiler as instructions, inside a call from the host.
+		/// Starts the clock for a load that no script asked for: compiling a stranger's text has a time limit of its own.
+		/// </summary>
+		internal void BeginLoad()
+		{
+			if (m_Debug.EntryDepth == 0)
+			{
+				m_Debug.LoadWork = 0;
+				m_Debug.LoadDeadline = DeadlineFromNow();
+			}
+		}
+
+		private long DeadlineFromNow()
+		{
+			return m_Script.TimeLimitMs == 0 ? 0 : Stopwatch.GetTimestamp() + Stopwatch.Frequency * m_Script.TimeLimitMs / 1000;
+		}
+
+		/// <summary>
+		/// Counts <paramref name="steps"/> steps of the compiler as instructions, inside a call from the host. Outside one
+		/// only the time limit looks at them.
 		/// </summary>
 		internal void CountLoadWork(int steps)
 		{
@@ -1469,6 +1487,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				m_Debug.Executed += steps;
 				LibraryWork(steps);
+			}
+			else if (m_Debug.LoadDeadline != 0 && (m_Debug.LoadWork += steps) >= INTERRUPT_INTERVAL)
+			{
+				m_Debug.LoadWork = 0;
+
+				if (Stopwatch.GetTimestamp() >= m_Debug.LoadDeadline)
+					throw new ScriptInterruptedException(0);
 			}
 		}
 

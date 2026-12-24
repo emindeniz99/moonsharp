@@ -22,7 +22,7 @@ What it sets, and how to name another value:
 | | Default | Why, and when to change it |
 |---|---|---|
 | `modules` | `Preset_HardSandbox`: the basic functions, `string`, `table`, `math`, `pairs` | The least that is useful. Many mods want `pcall`, `setmetatable`, coroutines, `os.time` and `json` too: `CreateSandboxed(CoreModules.Preset_SoftSandbox)`, which every attack below was tried on. `IO`, `OS_System` and `Debug` are refused with an exception |
-| `timeLimitMs` | 100 for each call from C# | Long enough to load a mod, short enough that a player sees a hitch and not a frozen game. **A frame has 16 ms:** set `script.TimeLimitMs = 5` once the script is loaded and you call its functions in each frame. 0 is no limit |
+| `timeLimitMs` | 100 for each call from C#, and as much for compiling a text that you load | Long enough to load a mod, short enough that a player sees a hitch and not a frozen game. **A frame has 16 ms:** set `script.TimeLimitMs = 5` once the script is loaded and you call its functions in each frame. 0 is no limit |
 | `memoryLimit` | 16 MB | Far more than a mod's own tables take, and little enough for a phone: the attacks below took a process from 37 to 84 MB at most, with 64 MB to 195. A text of 100,000 characters compiles, one of a million does not. 0 is no limit |
 | `languageVersion` | that of `Script.DefaultOptions` | |
 
@@ -130,8 +130,6 @@ run the same files.
   ([hosting.md](hosting.md#memory)).
 - **Your own functions.** A C# function that a script can call has no limits. Memory behind userdata does not count. An
   exception that is not a `ScriptRuntimeException` passes `pcall` and reaches the host as it is.
-- **The time to compile the text of `DoString`.** It comes before the call that the time limit measures, so only the memory limit
-  ends it: with 16 MB after 60 ms at most here, with 64 MB after 0.3 s.
 - **The size of one long `load`.** Compiling is counted while it runs, so the limits of memory, time and instructions stop
   it. But it takes far more than its text: 110 to 210 bytes per character at its peak, and it keeps 60 to 120. With 64 MB, texts of
   0.3 to 0.6 million characters still compile, in 0.3 s, and the managed heap goes to 80 to 140 MB (.NET 8, Linux x64).

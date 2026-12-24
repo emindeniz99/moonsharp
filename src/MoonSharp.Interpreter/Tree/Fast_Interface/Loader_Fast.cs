@@ -46,6 +46,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 
 		private static ScriptLoadingContext CreateLoadingContext(Script script, SourceCode source)
 		{
+			script.MainProcessor.BeginLoad();
 			NameTable names = script.CompiledNames ?? (script.CompiledNames = new NameTable());
 
 			return new ScriptLoadingContext(script)

@@ -30,7 +30,7 @@ clock when the call begins. In the last row the script's memory is measured agai
 **When it stops** (100 ms, 16 MB). An empty loop, a pattern that backtracks, `string.rep` and `table.sort` in a loop: 101 ms each. "not
 enough memory" for small tables after 54 ms, for a doubled string 5 ms, for `table.concat` 9 ms.
 
-**Text of `DoString`** (16 MB). 100,000 characters compile, in 18 to 60 ms by the kind of code. A million characters end with "not enough memory"
+**Text of `DoString`** (16 MB, measured before the time limit covered loads of the host). 100,000 characters compile, in 18 to 60 ms by the kind of code. A million characters end with "not enough memory"
 after 22 to 54 ms, ten million at once. A million characters in one string constant compile, in 2 ms.
 
 **Memory of the process**, MB. .NET collects late when a machine has much memory; a phone's numbers are others.

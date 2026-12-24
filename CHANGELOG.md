@@ -45,7 +45,7 @@ positions of errors.
 - `moonsharp-luacats --reach reach.txt` and **MoonSharp > List What Scripts Reach** in Unity write one sorted line for everything that a script can call,
   with the members marked that take a `Type` or a name as text, are static, come from the engine or return `object`; `--check` fails when it changed
   ([docs/registration.md](docs/registration.md#a-list-of-what-a-script-can-reach)).
-- `Script.TimeLimitMs` stops a call that runs too long, without an `InterruptHandler` of your own and a clock to set before each call.
+- `Script.TimeLimitMs` stops a call, or the compiling of a text, that takes too long, without an `InterruptHandler` of your own and a clock to set before each call.
 - Unity: **MoonSharp > Compile Scripts at Build** puts bytecode in place of the source of every `.lua` file into a player, without code of
   yours and without files in the project. Off until you turn it on ([docs/game-start.md](docs/game-start.md)).
 - A script waits for C# work ([docs/await.md](docs/await.md)): a call of a registered method, a delegate or a generated

@@ -192,7 +192,18 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public void Abandon()
 		{
+			AbandonWork();
+		}
+
+		/// <summary>
+		/// <see cref="Abandon"/>, also for the coroutines that this one resumed and that wait for the same work. Returns
+		/// the work, or null when there is none.
+		/// </summary>
+		internal ScriptAwaitable AbandonWork()
+		{
+			ScriptAwaitable awaited = Awaited;
 			m_Processor.Coroutine_Abandon();
+			return awaited == null ? null : awaited.Abandon();
 		}
 
 		/// <summary>

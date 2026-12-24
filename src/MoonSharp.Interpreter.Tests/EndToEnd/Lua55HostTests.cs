@@ -524,11 +524,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					int point = at;
 
 					script.MemoryLimit = 16 * 1024 * 1024;
-					script.Options.InterruptHandler = n => { if (stop) asked++; return stop = stop || n >= point; };
+					var watch = new System.Diagnostics.Stopwatch();
+					script.Options.InterruptHandler = n =>
+					{
+						if (stop) asked++;
+						stop = stop || n >= point;
+						if (stop) watch.Start();
+						return stop;
+					};
 					script.Globals["mark"] = (Action)(() => { if (stop) after++; });
 					script.Globals["host"] = (Action<Closure>)(f => f.Call());
 
-					var watch = System.Diagnostics.Stopwatch.StartNew();
 					Exception ended = null;
 
 					try
@@ -544,7 +550,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					Assert.IsTrue(ended is ScriptInterruptedException || ended is ScriptRuntimeException, where + ": " + ended);
 					Assert.AreEqual(0, after, where + ": Lua code after the stop");
 					Assert.IsTrue(asked <= 2, where + ": the handler was asked " + asked + " times after it said stop");
-					Assert.IsTrue(watch.ElapsedMilliseconds < 2000, where + ": " + watch.ElapsedMilliseconds + " ms");
+					// Close handlers that ran on took minutes. Mono on a busy machine needs up to 2 s to unwind.
+					Assert.IsTrue(watch.ElapsedMilliseconds < 10000, where + ": ended " + watch.ElapsedMilliseconds + " ms after the stop");
 
 					// The script is usable, and nothing of the stopped run is closed later.
 					script.Options.InterruptHandler = null;

@@ -202,7 +202,7 @@ class WorkerBehaviourTest {
         try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
             w.create("c", ContextOptions.DEFAULT);
             w.load("c", "m", "return { f = function() return 1 end }");
-            w.create("c", ContextOptions.DEFAULT.withInt64(true).withLua52(true));
+            w.create("c", true); // a Lua 5.2 context
             assertEquals("host", w.invoke("c", "m", "f").error().kind());
             assertEquals("9223372036854775807", w.run("c", "max", "return tostring(int64.max)", null).valueOrThrow().asText());
             w.create("c", false);
@@ -214,7 +214,7 @@ class WorkerBehaviourTest {
     @Test
     void int64IsRefusedInALua55Context() {
         try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
-            var error = assertThrows(WorkerException.class, () -> w.create("c", true));
+            var error = assertThrows(WorkerException.class, () -> w.create("c", ContextOptions.DEFAULT.withInt64(true)));
             assertTrue(error.getMessage().contains("int64 is for lua: '5.2'"), error.getMessage());
             w.create("c", ContextOptions.DEFAULT);
             assertEquals("1", w.run("c", "r", "return 1", null).valueOrThrow().asText());

@@ -18,9 +18,9 @@ public interface MoonSharpHost extends AutoCloseable {
      */
     void create(String context, ContextOptions options);
 
-    /** {@link #create(String, ContextOptions)} with only the int64 choice, which has to be false: the context runs Lua 5.5. */
+    /** {@link #create(String, ContextOptions)} with only the int64 choice: with it a Lua 5.2 context, which alone has those modules, else a Lua 5.5 one. */
     default void create(String context, boolean int64) {
-        create(context, ContextOptions.DEFAULT.withInt64(int64));
+        create(context, ContextOptions.DEFAULT.withInt64(int64).withLua52(int64));
     }
 
     HostResult load(String context, String moduleId, String source);

@@ -317,6 +317,52 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		/// <summary>
+		/// The coroutines that the cancelled script resumed end with it. Taking the late result of the work resumed them,
+		/// and their Lua code ran after the cancel.
+		/// </summary>
+		[Test]
+		public void AwaitEdge_ACancelEndsTheCoroutinesInside()
+		{
+			foreach (bool driven in new[] { true, false })
+			{
+				Script script = new Script(CoreModules.Preset_Complete);
+				List<string> log = new List<string>();
+				int results = 0;
+				bool done = false;
+				Action continuation = null;
+				script.Globals["log"] = (Action<string>)log.Add;
+				script.Globals["wait"] = DynValue.NewCallback((ctx, args) => ctx.Await(ScriptAwaitable.Create(() => done, k => continuation = k,
+					() => { results++; return DynValue.NewNumber(1); })));
+				const string code = @"
+					inner = coroutine.create(function() wait() log('inner') end)
+					middle = coroutine.create(function() pcall(coroutine.resume, inner) log('middle') end)
+					coroutine.resume(middle)
+					log('outer')";
+
+				if (driven)
+				{
+					var stop = new CancellationTokenSource();
+					Task<DynValue> run = script.DoStringAsync(code, cancellationToken: stop.Token);
+					stop.Cancel();
+					Assert.IsTrue(run.IsCanceled);
+					done = true;
+					continuation();
+					Assert.AreEqual(1, results, "the late result is taken");
+				}
+				else
+				{
+					Coroutine coroutine = script.CreateCoroutine(script.LoadString(code)).Coroutine;
+					coroutine.Resume();
+					coroutine.Abandon();
+					done = true;
+				}
+
+				Assert.AreEqual("dead dead", script.DoString("return coroutine.status(middle) .. ' ' .. coroutine.status(inner)").String);
+				Assert.AreEqual(0, log.Count, string.Join(",", log.ToArray()));
+			}
+		}
+
 		[Test]
 		public void AwaitEdge_AMessageHandlerOfXpcallCannotWait()
 		{

@@ -22,8 +22,8 @@ static class Program
 	[DllImport("cg")] static extern void cg_zero();
 	[DllImport("cg")] static extern void cg_dump(string label);
 
-	// CLOCK_THREAD_CPUTIME_ID.
-	static readonly int s_Clock = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? 16 : 3;
+	// CLOCK_THREAD_CPUTIME_ID
+	static readonly int s_ThreadClock = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? 16 : 3;
 
 #if NETCOREAPP
 	static readonly bool s_Tiers = System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeCompiled;
@@ -35,12 +35,16 @@ static class Program
 	static double Now()
 	{
 		TimeSpec t;
-		clock_gettime(s_Clock, out t);
+		clock_gettime(s_ThreadClock, out t);
 		return t.Seconds + t.Nanoseconds * 1e-9;
 	}
 
 	static void Main(string[] args)
 	{
+		// REGISTER_VM=1: with register code, on builds that have it.
+		if (Environment.GetEnvironmentVariable("REGISTER_VM") == "1")
+			(typeof(ScriptOptions).GetProperty("RegisterVm") ?? throw new Exception("this build has no register code")).SetValue(Script.DefaultOptions, true, null);
+
 		string mode = args[2], filter = args[3];
 
 		// REGISTER_VM=1: with register code, on builds that have it.

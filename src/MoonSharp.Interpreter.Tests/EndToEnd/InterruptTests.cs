@@ -584,6 +584,62 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Greater(calls, 500);
 		}
 
+		// An error takes longer to leave many levels of C# calls than ten thousand instructions take to run.
+		[Test]
+		public void Interrupt_ErrorsThatLeaveManyLevelsAreWork()
+		{
+			foreach (string code in new[] {
+				"load('return ' .. ('('):rep(300))",
+				"load(('do '):rep(300))",
+				"load('x x')",
+				"pcall(dynamic.eval, ('('):rep(300))",
+				"local function f() return (('x'):gsub('x', f)) end pcall(f)",
+				"local function f() return coroutine.wrap(f)() end pcall(f)",
+			})
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				int calls = 0;
+				s.Options.InterruptHandler = n => { calls++; return false; };
+				s.DoString("for i = 1, 40 do " + code + " end");
+				// one instruction of each turn counts for the time of the error
+				Assert.GreaterOrEqual(calls, code.Contains("x x") ? 4 : 35, code);
+			}
+		}
+
+		// Each went over a million characters or values in one step.
+		[Test]
+		public void Interrupt_EmptyMatchesJsonTextAndUnpackAreWork()
+		{
+			foreach (string code in new[] {
+				"s:gsub('', '')",
+				"s:gsub('', { a = 1 })",
+				"json.serialize({ s })",
+				"json.serialize({ [s] = 1 })",
+				"pcall(table.unpack, { x = 1 }, 1, 900000)",
+				"pcall(table.unpack, { s, s }, 1, 900000)",
+			})
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.DoString("s = ('\\1'):rep(1000000)");
+				int calls = 0;
+				s.Options.InterruptHandler = n => { calls++; return false; };
+				s.DoString(code);
+				Assert.GreaterOrEqual(calls, 10, code);
+			}
+		}
+
+		[Test]
+		public void Interrupt_JsonTextIsTheSameInPieces()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			DynValue r = s.DoString(@"
+				local all = {} for i = 0, 300 do all[#all + 1] = string.char(i % 256) end all = table.concat(all)
+				local long = all:rep(200)
+				return json.parse(json.serialize({ long }))[1] == long, json.serialize({ '\1\31 /\\""\8\9\10\12\13\127e' })");
+			Assert.IsTrue(r.Tuple[0].Boolean);
+			Assert.AreEqual("[\"\\u0001\\u001f \\/\\\\\\\"\\b\\t\\n\\f\\r\u007fe\"]", r.Tuple[1].String);
+		}
+
 		// The matcher is kept for the next match on the thread, in any Script. It kept the steps it had not reported.
 		[Test]
 		public void Interrupt_StepsOfAMatchStayWithTheirScript()

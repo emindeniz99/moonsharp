@@ -933,21 +933,21 @@ namespace MoonSharp.Interpreter.Tree
 			if (variables > 100)
 				throw new Unsupported("for with many variables");
 
-			int state = Temporary(4);
-			List<Expression> values = ((ExprListExpression)s.m_RValues).Expressions;
+			int state = Temporary(6);
+			Expression[] values = s.m_RValues;
 
-			for (int k = 0; k < values.Count; k++)
+			for (int k = 0; k < values.Length; k++)
 			{
 				if (k >= 3)
 					Discard(values[k]);
-				else if (k == values.Count - 1 && k < 2 && IsMulti(values[k]))
+				else if (k == values.Length - 1 && k < 2 && IsMulti(values[k]))
 					Multi(values[k], state + k, 3 - k);
 				else
 					Expr(values[k], state + k);
 			}
 
-			if (!IsMulti(values[values.Count - 1]))
-				for (int k = values.Count; k < 3; k++)
+			if (!IsMulti(values[values.Length - 1]))
+				for (int k = values.Length; k < 3; k++)
 					Emit(ROp.LoadNil, state + k, 0, 0);
 
 			Emit(ROp.ForEachPrep, state, 0, 0, s.m_Generalized ? 1 : 0);
@@ -955,10 +955,10 @@ namespace MoonSharp.Interpreter.Tree
 			int start = Here;
 			int end = -1;
 			Jump(ref end, ROp.ForEach, state, first, variables);
-			Emit(s.CallAddress, ROp.IterCall, state + 1, first, variables, 2);
+			Emit(s.CallAddress, ROp.IterCall, state + 3, first, variables, 2);
 			Jump(ref end, ROp.IterTest, state, first);
 
-			m_Next = state + 1;
+			m_Next = state + 3;
 			LoopJumps save = EnterLoop();
 			int scopes = m_Scopes.Count;
 

@@ -249,6 +249,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private void ForgetDeadRegisters()
 		{
+			// What calls that have returned left above the running one: it is not counted, so it must not stay.
+			if (m_RegisterTop != 0)
+				ClearRegisters();
+
 			for (int level = 0; level < m_ExecutionStack.Count; level++)
 			{
 				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
@@ -581,10 +585,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private void RegisterInitField(RegisterProto p, int pc, Table table, ref LuaValue key, ref LuaValue value)
 		{
-			// { x = v } has the same key object every time.
-			if (key.Type == DataType.String)
+			// { x = v } has the same key object every time. The cache keeps it, so not { [s] = v } with a long s.
+			int site = m_RootChunk.Code[p.Stack[pc - 1]].Ref;
+
+			if (key.Type == DataType.String && (m_RootChunk.Fields[site].Cache != null || ((string)key.Object).Length < 64))
 			{
-				FieldCache cache = InitCache(m_RootChunk.Code[p.Stack[pc - 1]].Ref, key.Object);
+				FieldCache cache = InitCache(site, key.Object);
 
 				if (cache.IsFor(key.Object))
 				{
@@ -616,40 +622,48 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// The state of a generic for in R(A), from its three values there and above.
+		/// What a generic for keeps in three registers, the iterator, its state and the control variable, from its values there.
 		/// </summary>
 		private void RegisterForEachPrep(int at, bool luau)
 		{
-			LuaValue[] items = m_ValueStack.Items;
-			DataType type = items[at].Type;
+			DataType type = m_ValueStack.Items[at].Type;
 
 			if (type == DataType.Function || type == DataType.ClrFunction)
+				return;
+
+			if (luau && type == DataType.Table && ((Table)m_ValueStack.Items[at].Object).MetaTable == null)
 			{
-				LuaValue[] state = new LuaValue[] { items[at], items[at + 1], items[at + 2], LuaValue.Nil };
-				items[at] = LuaValue.FromObject(DataType.Tuple, state);
+				m_ValueStack.Items[at + 1] = m_ValueStack.Items[at];
+				m_ValueStack.Items[at + 2] = LuaValue.Nil;
+				m_ValueStack.Items[at] = CoreLib.TableIteratorsModule.InOrder.ToLuaValue();
 				return;
 			}
 
-			CodeInstruction prepare = new CodeInstruction() { OpCode = luau ? OpCode.IterPrepLuau : OpCode.IterPrep };
-			m_ValueStack.Push(DynValue.NewTuple(items[at].ToDynValue(), items[at + 1].ToDynValue(), items[at + 2].ToDynValue()));
+			CodeInstruction prepare = new CodeInstruction() { OpCode = luau ? OpCode.IterPrepLuau : OpCode.IterPrep, NumVal = 3 };
+
+			for (int k = 0; k < 3; k++)
+				m_ValueStack.Push(m_ValueStack.Items[at + k]);
+
 			ExecIterPrep(ref prepare);
-			LuaValue prepared = m_ValueStack.Pop();
-			m_ValueStack.Items[at] = prepared;
+
+			for (int k = 2; k >= 0; k--)
+				m_ValueStack.Items[at + k] = m_ValueStack.Pop();
 		}
 
 		/// <summary>
 		/// A step of a generic for over next or the iterator of ipairs: 1, 0 at its end, or -1 for any other iterator and
 		/// for what the library reports (see FusedIteratorStep).
 		/// </summary>
-		private int RegisterForEach(LuaValue[] state, int first, int variables)
+		private int RegisterForEach(int state, int first, int variables)
 		{
-			if (state[0].Type != DataType.ClrFunction || state[1].Type != DataType.Table)
+			LuaValue[] items = m_ValueStack.Items;
+
+			if (items[state].Type != DataType.ClrFunction || items[state + 1].Type != DataType.Table)
 				return -1;
 
-			int id = ((CallbackFunction)state[0].Object).BuiltinId;
-			Table table = (Table)state[1].Object;
-			LuaValue[] items = m_ValueStack.Items;
-			ref LuaValue key = ref state[IteratorKey];
+			int id = ((CallbackFunction)items[state].Object).BuiltinId;
+			Table table = (Table)items[state + 1].Object;
+			ref LuaValue key = ref items[state + 2];
 			LuaValue value;
 
 			if (id == BuiltinNext)
@@ -667,7 +681,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return 0;
 
 				key = next;
-				items = m_ValueStack.Items; // the interrupt handler can call Lua
 				items[first] = next;
 
 				if (variables > 1)
@@ -701,14 +714,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				LuaValue next;
 
-				if (id != BuiltinInOrder || !StepInOrder(state, out next, out value))
+				if (id != BuiltinInOrder || !StepInOrder(items, state, out next, out value))
 					return -1;
 
 				if (next.Type == DataType.Nil)
 					return 0;
 
 				key = next;
-				items = m_ValueStack.Items;
 				items[first] = next;
 
 				if (variables > 1)
@@ -774,17 +786,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (result.Type == DataType.Void)
 				return 0;
-
-			LuaValue[] state = result.Object as LuaValue[];
-
-			if (state != null)
-			{
-				// IteratorStep
-				m_ValueStack.Resize(at + 2);
-				m_ValueStack.Items[at] = state[IteratorKey];
-				m_ValueStack.Items[at + 1] = state[IteratorValue];
-				return 2;
-			}
 
 			m_ValueStack.Count = at + 1;
 			int count = ExpandLastArgument(1);
@@ -1546,7 +1547,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.ForEach:
 						{
 							m_ExecutionStack.Peek().SavedPc = pc;
-							LuaValue[] state = (LuaValue[])items[bp + ins.A].Object;
+							int state = bp + ins.A;
 							int step = RegisterForEach(state, bp + ins.B, ins.N);
 
 							if (step > 0)
@@ -1559,9 +1560,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 							else
 							{
-								items[bp + ins.A + 1] = state[0];
-								items[bp + ins.A + 2] = state[1];
-								items[bp + ins.A + 3] = state[IteratorKey];
+								items[state + 3] = items[state];
+								items[state + 4] = items[state + 1];
+								items[state + 5] = items[state + 2];
 							}
 						}
 						continue;
@@ -1569,7 +1570,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (items[bp + ins.B].Type == DataType.Nil)
 							pc = ins.C;
 						else
-							((LuaValue[])items[bp + ins.A].Object)[IteratorKey] = items[bp + ins.B];
+							items[bp + ins.A + 2] = items[bp + ins.B];
 						continue;
 
 					case ROp.Closure:

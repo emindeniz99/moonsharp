@@ -120,7 +120,7 @@ Not supported:
 from left to right and Luau reads locals last. `x += f()` follows Luau.
 
 A dump of a script (`Script.Dump`, `string.dump`) that uses `//`, `{}` in a string or, with `GeneralizedIteration`, any
-`for ... in` loop has the format 0x158, or 0x157
+`for ... in` loop has the format 0x160, or 0x15F
 without locations, which older versions refuse. The option is not needed to load it. LuaCATS
 annotations are comments and can stand beside types, but lua-language-server, which checks them, does not read this syntax; for the editor see [debugging.md](debugging.md#scripts-with-luaus-syntax).
 

@@ -84,16 +84,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (OpAt(code, p + 1) == OpCode.Pop && code[p + 1].NumVal == 2)
 							Fuse(code, p, OpCode.SetPopF, 0, p + 2, 0);
 						break;
-					case OpCode.ExpTuple:
-						FuseForEach(bc, code, p);
-						break;
 					case OpCode.Local:
 					case OpCode.Literal:
 						if (!FuseInitField(bc, code, p) && !FuseTableAccess(bc, code, p) && !FuseBinary(bc, code, p))
 							FuseLoad(bc, code, p);
 						break;
-					case OpCode.Upvalue:
 					case OpCode.Copy:
+						if (!FuseForEach(bc, code, p))
+							FuseTableAccess(bc, code, p);
+
+						break;
+					case OpCode.Upvalue:
 					case OpCode.Index:
 					case OpCode.IndexN:
 						FuseTableAccess(bc, code, p);
@@ -248,27 +249,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// The start of an iteration as ForEachLoopStatement compiles it, with one or two variables: ExpTuple, Call,
+		/// The start of an iteration as ForEachLoopStatement compiles it, with one or two variables: three Copy, Call,
 		/// a StoreLcl for each variable, Pop, Local, IterUpd and JNil.
 		/// </summary>
-		static void FuseForEach(ByteCode bc, CodeInstruction[] code, int p)
+		static bool FuseForEach(ByteCode bc, CodeInstruction[] code, int p)
 		{
-			int q = p + 2;
+			int q = p + 4;
 
-			if (OpAt(code, p + 1) != OpCode.Call || bc.NameOf(ref code[p + 1]) != Processor.IteratorCallName)
-				return;
+			if (OpAt(code, p + 3) != OpCode.Call || bc.NameOf(ref code[p + 3]) != Processor.IteratorCallName)
+				return false;
 
 			while (OpAt(code, q) == OpCode.StoreLcl)
 				q++;
 
-			int variables = q - p - 2;
+			int variables = q - p - 4;
 
 			if (variables < 1 || variables > 2 || OpAt(code, q + 3) != OpCode.JNil)
-				return;
+				return false;
 
 			Fuse(code, p, OpCode.ForEachF, 0, q + 4, code[q + 3].NumVal);
-			code[p].NumVal2 = code[p + 2].Slot;
-			code[p].NumVal3 = variables == 2 ? code[p + 3].Slot : -1;
+			code[p].NumVal2 = code[p + 4].Slot;
+			code[p].NumVal3 = variables == 2 ? code[p + 5].Slot : -1;
+			return true;
 		}
 
 		/// <summary>

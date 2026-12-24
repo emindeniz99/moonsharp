@@ -47,11 +47,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		ForNum,     // R(A) = tonumber(R(A)), or the error of value B of a numeric for
 		ForPrep,    // R(A), R(A+1), R(A+2) are limit, step, counter: R(B) = counter, or to C when the loop is over
 		ForLoop,    // counter += step; while in range R(B) = counter, to C
-		ForEachPrep,// the state of a generic for, from its three values R(A) .. R(A+2), into R(A); N = 1: as Luau
+		ForEachPrep,// what a generic for keeps, iterator, state and control variable, in R(A) .. R(A+2) from its values there; N = 1: as Luau
 		ForEach,    // a step over next or the iterator of ipairs into R(B) .. R(B+N-1), past the next two
 		            // instructions, or to C at the end; the next instruction for any other iterator
-		IterCall,   // Call of the iterator of state R(A - 1) with R(A), R(A+1), R(A+2)
-		IterTest,   // R(B) is the new control value of state R(A): to C when it is nil
+		IterCall,   // Call of R(A) with R(A+1), R(A+2): the copies of R(A-3) .. R(A-1) that ForEach made
+		IterTest,   // R(A+2) = R(B), the new control value; to C when it is nil
 
 		Call,       // C results of R(A)(N values from R(A+1)) into R(B) ..; C = -1: all, from R(A)
 		CallT,      // return R(A)(N values from R(A+1))

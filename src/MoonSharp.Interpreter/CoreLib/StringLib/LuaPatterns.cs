@@ -306,11 +306,11 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		}
 
 		/// <summary>
-		/// The state and the delegate of an iterator of gmatch, or 0 for another function.
+		/// What the state of an iterator of gmatch adds to its function, or 0 for another function.
 		/// </summary>
 		internal static long IteratorBytes(CallbackFunction callback)
 		{
-			return callback != null && callback.ClrCallback.Target is GMatchState ? 56 : 0;
+			return callback != null && callback.ClrCallback.Target is GMatchState ? 24 : 0;
 		}
 
 		internal static DynValue GSub(ScriptExecutionContext executionContext, CallbackArguments args)
@@ -380,7 +380,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					else
 						ms.AddValue(executionContext, b, repl, s, e);
 
-					ms.Step((b.Length - before) >> 4);
+					ms.Step(1 + ((b.Length - before) >> 4)); // an empty pattern has no step of its own
 					LongText.CheckLength(b.Length);
 				}
 

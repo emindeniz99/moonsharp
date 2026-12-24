@@ -438,6 +438,106 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertStopped("local s = ('x'):rep(1000) load(function() return s end)");
 		}
 
+		// The strings in the code of a chunk are another copy of a part of its text.
+		[Test]
+		public void MemoryLimit_TheConstantsAndNamesOfAChunkAreCounted()
+		{
+			const string text = "('x'):rep(100000)"; // 200 KB
+			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load('return \"' .. i .. " + text + " .. '\"') end");
+			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load(" + text + " .. i .. ' = 1') end");
+			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load('return a.' .. " + text + " .. i) end");
+			// the text and the constant of the chunk that is dumped, and the constant of the dump
+			AssertAbout(600000, "local s = " + text + " local d = string.dump(load('return \"' .. s .. '\"')) s = nil held = load(d)");
+			// the script holds the constant itself
+			AssertAbout(400000, "held = load('return \"' .. " + text + " .. '\"')()");
+		}
+
+		public class Texts
+		{
+			static int s_Made;
+			static string Make() { return new string('s', 100000) + s_Made++; }
+			public string Text { get { return Make(); } }
+			public string this[int i] { get { return Make(); } }
+			public Dictionary<string, int> Map { get { return new Dictionary<string, int> { { Make(), 1 } }; } }
+		}
+
+		// What a C# function returned was counted, but not a string that a property gave or that C# put into a table.
+		[Test]
+		public void MemoryLimit_StringsFromCSharpAreCounted()
+		{
+			UserData.RegisterType<Texts>(InteropAccessMode.Reflection);
+
+			foreach (string value in new[] { "o.Text", "o[1]", "o.Map", "list()", "named()" })
+			{
+				Script s = Limited();
+				s.Globals["o"] = new Texts();
+				s.Globals["list"] = DynValue.NewCallback((c, a) => DynValue.NewTable(c.GetScript(), DynValue.NewString(new Texts().Text)));
+				s.Globals["named"] = DynValue.NewCallback((c, a) => { var t = new Table(c.GetScript()); t["x"] = new Texts().Text; return DynValue.NewTable(t); });
+				// 60 MB
+				DynValue r = s.DoString("held = {} return pcall(function() for i = 1, 300 do held[i] = " + value + " end end)");
+				Assert.IsFalse(r.ToScalar().Boolean, value);
+				StringAssert.Contains("not enough memory", r.Tuple[1].String);
+				Assert.Less(s.MeasureMemory(), Limit + Limit / 4, value);
+				// garbage is no reason to stop
+				Assert.AreEqual(300, s.DoString("held = nil local n = 0 for i = 1, 300 do local v = " + value + " n = n + 1 end return n").Number, value);
+			}
+		}
+
+		// Each place in the code with { [s] = v } kept the first s it saw.
+		[Test]
+		public void MemoryLimit_CodeKeepsNoKeysOfTheScript()
+		{
+			Script s = Limited();
+			s.DoString("code = {} for i = 1, 200 do code[i] = 'do local t = { [key(' .. i .. ')] = 1 } end ' end code = load(table.concat(code)) function key(i) return ('x'):rep(100000) .. i end");
+			long before = GC.GetTotalMemory(true);
+			s.DoString("code()");
+			// 40 MB of keys
+			Assert.Less(GC.GetTotalMemory(true) - before, 15 * MB);
+		}
+
+		// The names of a load that failed stayed for as long as the Script, and no measurement found them.
+		[Test]
+		public void MemoryLimit_AFailedLoadKeepsNoNames()
+		{
+			Script s = Limited();
+			s.DoString("old = 1 function make(i) return ('n'):rep(100000) .. i end");
+			long before = GC.GetTotalMemory(true);
+			s.DoString("for i = 1, 200 do assert(not load(make(i))) assert(not pcall(dynamic.eval, make(i) .. ' 1')) dynamic.eval(make(i)) end");
+
+			for (int i = 0; i < 200; i++)
+				s.CheckString(new string('n', 100000) + i + " = 1");
+
+			// 160 MB of names under a limit of 4 MB
+			Assert.Less(GC.GetTotalMemory(true) - before, 30 * MB);
+			// many short ones, so that the table of names grows and shrinks; it still finds those it had
+			s.MemoryLimit = 0;
+			s.DoString("local t = {} for i = 1, 5000 do t[i] = 'n' .. i end t = table.concat(t, ' = 1 ') assert(not load(t)) assert(not load(t))");
+			Assert.AreEqual(6, s.DoString("local n1, new = 2, 3 return old + n1 + new").Number);
+
+			AssertStopped("held = {} for i = 1, 1e6 do held[i] = load('return a' .. i) end");
+		}
+
+		// The context of a C# function's call is used again by the next call at its depth. Until then it kept the last
+		// function, and an iterator of gmatch keeps its text: one text for each depth, which no measurement found.
+		[Test]
+		public void MemoryLimit_AnIteratorThatIsDoneKeepsNoText()
+		{
+			Script s = Limited();
+			var texts = new List<WeakReference>();
+			s.Globals["seen"] = DynValue.NewCallback((c, a) => { texts.Add(new WeakReference(a[0].String)); return DynValue.Void; });
+			s.Globals["alive"] = (Func<double>)(() => { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return texts.FindAll(t => t.IsAlive).Count; });
+			double alive = s.DoString(@"
+				local function at(depth, text)
+					if depth > 0 then local r = at(depth - 1, text) return r end
+					seen(text)
+					for a in text:gmatch('^y') do end
+				end
+				for i = 60, 1, -1 do at(i * 12, ('x'):rep(100000) .. i) end
+				return alive()").Number;
+			// 60 texts of 200 KB under a limit of 4 MB
+			Assert.Less(alive, 30);
+		}
+
 		[Test]
 		public void MemoryLimit_CodeTheHostLoads()
 		{
@@ -637,6 +737,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// The sizes of 64-bit .NET: 24 bytes per value of an array, 2 per character, 104 for a table.
 			AssertAbout(262144 * 24, "held = {} for i = 1, 200000 do held[i] = i end");
+			AssertAbout(16384 * 24 + 10000 * 160, "held = {} for i = 1, 10000 do held[i] = ('a'):gmatch('a') end"); // with their delegates
 			AssertAbout(2000000, "held = ('x'):rep(1000000)");
 			AssertAbout(16384 * 24 + 10000 * 104, "held = {} for i = 1, 10000 do held[i] = {} end");
 			Assert.Less(Growth("('x'):rep(1000000)"), 5000); // garbage: only the chunk itself is kept
@@ -708,8 +809,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// the state of a loop, and a result that waits for the next argument
 			AssertMeasuredInside(2000000, "for k, v in next, { [('x'):rep(1000000)] = 1 } do k = nil return measure() end");
 			AssertMeasuredInside(2000000, "local function two() return ('x'):rep(1000000), 1 end local function second(a, b) return b end return second(two(), measure())");
-			// 8,192 frames of 72 bytes, and 16,384 values of 24
-			AssertMeasuredInside(8192 * 72 + 16384 * 24, "local function f(n) if n == 0 then return measure() end return (f(n - 1)) end return f(5000)");
+			// 8,192 frames of 72 bytes, 16,384 values of 24, and the two arrays for the C# call at the top
+			AssertMeasuredInside(8192 * 72 + 16384 * 24 + 2 * 10000 * 8, "local function f(n) if n == 0 then return measure() end return (f(n - 1)) end return f(5000)");
 		}
 
 		[Test]
@@ -730,6 +831,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual(a.MeasureMemory(), b.MeasureMemory());
 			Assert.AreEqual(a.MeasureMemory(), a.MeasureMemory());
+		}
+
+		// pairs and ipairs make nothing: they return their table and an iterator that every loop shares. Counting
+		// that iterator as a new function at every call, 72 bytes, used up the room to the next measurement twice as
+		// fast as the three values on the stack alone do.
+		[Test]
+		public void MemoryLimit_PairsAndIpairsCountNoFunction()
+		{
+			System.Reflection.FieldInfo left = typeof(Script).GetField("MemoryLeft", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+			foreach (string loop in new[] { "for k, v in pairs(t) do end", "for k, v in ipairs(t) do end", "local f, s, c = pairs(t)", "local f, s, c = ipairs(t)" })
+			{
+				Script s = new Script();
+				DynValue run = s.DoString("local t = { 1, 2, 3 } return function() for i = 1, 1000 do " + loop + " end end");
+				s.MemoryLimit = 64 * MB;
+				s.Call(run);
+
+				long before = (long)left.GetValue(s);
+				s.Call(run);
+				long each = (before - (long)left.GetValue(s)) / 1000;
+
+				Assert.IsTrue(each <= 72, loop + " counts " + each + " bytes");
+			}
 		}
 	}
 }

@@ -64,7 +64,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Incr,		// Performs an add operation, without extracting the operands from the v-stack and assuming the operands are numbers.
 		ToNum,		// Converts the top of the stack to a number
 		ToBool,		// Converts the top of the stack to a boolean
-		ExpTuple,	// Expands a tuple on the stack
+		ExpTuple,	// Not compiled any more: it expanded the state of a generic for, which is three values now
 
 
 		// Iterators

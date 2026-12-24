@@ -89,22 +89,52 @@ namespace MoonSharp.Interpreter.Tree
 		string Add(string name, int hash, TokenType type)
 		{
 			if (m_Count == m_Entries.Length)
-			{
-				Array.Resize(ref m_Entries, m_Count * 2);
-				m_Buckets = new int[m_Count * 4];
-
-				for (int i = 0; i < m_Count; i++)
-				{
-					int b = m_Entries[i].Hash & (m_Buckets.Length - 1);
-					m_Entries[i].Next = m_Buckets[b] - 1;
-					m_Buckets[b] = i + 1;
-				}
-			}
+				Resize(m_Count * 2);
 
 			int bucket = hash & (m_Buckets.Length - 1);
 			m_Entries[m_Count] = new Entry { Name = name, Hash = hash, Next = m_Buckets[bucket] - 1, Type = type };
 			m_Buckets[bucket] = ++m_Count;
 			return name;
+		}
+
+		void Resize(int size)
+		{
+			Array.Resize(ref m_Entries, size);
+			m_Buckets = new int[size * 2];
+
+			for (int i = 0; i < m_Count; i++)
+			{
+				int b = m_Entries[i].Hash & (m_Buckets.Length - 1);
+				m_Entries[i].Next = m_Buckets[b] - 1;
+				m_Buckets[b] = i + 1;
+			}
+		}
+
+		public int Count
+		{
+			get { return m_Count; }
+		}
+
+		/// <summary>
+		/// Removes the names from number <paramref name="first"/> on, of a load that failed: nothing uses them, and a
+		/// script could fill the memory with them.
+		/// </summary>
+		public void RemoveFrom(int first)
+		{
+			while (m_Count > first)
+			{
+				Entry last = m_Entries[--m_Count];
+				m_Entries[m_Count] = default(Entry);
+				m_Buckets[last.Hash & (m_Buckets.Length - 1)] = last.Next + 1; // the newest name leads its chain
+			}
+
+			if (m_Entries.Length >= 1024 && m_Count < m_Entries.Length / 16)
+				Resize(m_Entries.Length / 8);
+		}
+
+		public string this[int number]
+		{
+			get { return m_Entries[number].Name; }
 		}
 	}
 }

@@ -178,6 +178,9 @@ namespace MoonSharp.Interpreter
 			foreach (Table metatable in m_TypeMetatables)
 				meter.Add(metatable);
 
+			foreach (string s in m_ByteCode.LongStrings)
+				meter.Add(s);
+
 			if (Unfinished != null)
 				foreach (Table table in Unfinished)
 					meter.Add(table);
@@ -212,6 +215,18 @@ namespace MoonSharp.Interpreter
 				CheckMemory(bytes, s);
 
 			MemoryLeft -= bytes;
+		}
+
+		/// <summary>
+		/// <see cref="Charge"/> for a value that C# code gives to the script: a string, a function or a userdata. A table
+		/// has counted itself.
+		/// </summary>
+		internal void ChargeValue(ref LuaValue value)
+		{
+			if (value.Type == DataType.String && value.Object != null)
+				ChargeString((string)value.Object);
+			else if (value.Type == DataType.ClrFunction || value.Type == DataType.UserData)
+				Charge(MemoryMeter.ObjectBytes(value.Type, value.Object));
 		}
 
 		/// <summary>
@@ -306,7 +321,7 @@ namespace MoonSharp.Interpreter
 				m_MainProcessor.CheckLoadingThread();
 
 			// The text, and the name with the two instructions that hold it. The lines are counted when they are made.
-			long bytes = MemoryMeter.StringBytes(code.Length) + 3 * MemoryMeter.StringBytes(name.Length);
+			long bytes = MemoryMeter.ChunkBytes + MemoryMeter.StringBytes(code.Length) + 3 * MemoryMeter.StringBytes(name.Length);
 			SourceCode source = new SourceCode(name, code, m_Sources.Count, this);
 			ChargeSource(source, bytes);
 			m_Sources.Add(source);
@@ -373,6 +388,19 @@ namespace MoonSharp.Interpreter
 			m_CodeBytes = bytes;
 			m_CountedCode += added;
 			m_MainProcessor.CountLoadWork(added);
+		}
+
+		/// <summary>
+		/// Counts the names that a load added, from number <paramref name="first"/> on.
+		/// </summary>
+		internal void CountNames(SourceCode source, int first)
+		{
+			long bytes = 0;
+
+			for (int i = first; i < CompiledNames.Count; i++)
+				bytes += MemoryMeter.NameBytes + m_ByteCode.CountString(CompiledNames[i]);
+
+			ChargeSource(source, bytes);
 		}
 
 		/// <summary>
@@ -469,6 +497,10 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public void CheckString(string code, string codeFriendlyName = null)
 		{
+			if (CompiledNames == null)
+				CompiledNames = new Tree.NameTable();
+
+			int names = CompiledNames.Count;
 			m_CheckOnly = true;
 
 			try
@@ -478,6 +510,7 @@ namespace MoonSharp.Interpreter
 			finally
 			{
 				m_CheckOnly = false;
+				CompiledNames.RemoveFrom(names);
 			}
 		}
 

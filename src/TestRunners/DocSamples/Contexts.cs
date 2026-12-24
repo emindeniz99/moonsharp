@@ -62,6 +62,27 @@ namespace DocSamples
 				Output = "loaded",
 			},
 			["README.md csharp 4"] = new Context { After = "Console.WriteLine(MoonSharpFactorial());", Output = "120" },
+			["frame-garbage.md lua 1"] = new Context
+			{
+				Before = "local at = setmetatable({ Length = 1 }, { __sub = function(a, b) return a end }) local near, player = 0, { Position = at }"
+					+ " local enemy = { Position = at, DistanceTo = function() return 1 end } ",
+				After = " print(near)", Unchecked = true, Output = "2",
+			},
+			["frame-garbage.md lua 2"] = new Context
+			{
+				After = " start(function() wait(0.5) print('half') wait(1) print('done') error('oops', 0) end) for i = 1, 20 do update_coroutines(0.1) end print(#running, #wake)",
+				Unchecked = true, Output = "half\ndone\noops\n0\t0",
+			},
+			["frame-garbage.md lua 3"] = new Context
+			{
+				After = " shoot(1, 2) shoot(3, 4) update_bullets(0.5) update_bullets(0.6) print(#bullets, #free) shoot(5, 6) print(#bullets, #free, bullets[1].x)",
+				Unchecked = true, Output = "0\t2\n1\t1\t5",
+			},
+			["frame-garbage.md csharp 1"] = new Context
+			{
+				After = "var script = new Script(); script.Options.DebugPrint = Console.WriteLine; script.DoString(\"function update(dt) print(dt) end\"); var game = new Game(); game.Start(script); game.Update(0.5f);",
+				Output = "0.5",
+			},
 			["MIGRATING.md lua 1"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
 			["MIGRATING.md lua 2"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
 			["MIGRATING.md lua 3"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },

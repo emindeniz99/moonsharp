@@ -121,6 +121,10 @@ export class MoonSharpRuntime {
    * and timeLimitMs stop a call that runs too long, memoryLimit one that takes too much (docs/hosting.md, "Limits").
    */
   createContext(options: ContextOptions = {}): ScriptContext {
+    // A misspelled limit is no limit. TypeScript finds it, JavaScript and options read from JSON do not.
+    const known = ["int64", "luau", "instructionLimit", "timeLimitMs", "memoryLimit"];
+    for (const name of Object.keys(options))
+      if (!known.includes(name)) throw new TypeError(`createContext has no option ${name}, its options are ${known.join(", ")}`);
     const id = this.exports.CreateContext(options.int64 ?? false, options.luau ?? false, options.instructionLimit ?? 0, options.timeLimitMs ?? 0,
       options.memoryLimit ?? 0);
     return new ScriptContext(this.exports, id);

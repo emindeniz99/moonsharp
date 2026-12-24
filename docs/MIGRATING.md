@@ -3595,3 +3595,19 @@ its own or a lock, and `Script.Call` names the type of a value that is not a fun
 function").
 
 **Affected:** hosts that compare these texts, or log `DecoratedMessage` next to `ToString()`.
+
+## Hosts refuse options they do not know
+
+**Before:** the worker ignored a field that it did not know. `{"op":"create","memorylimit":1000000}` answered `"ok":true`
+and made a context without a limit; `load` without `module` failed with "table index is nil". In the browser
+`createContext({ memorylimit: 1000000 })` in JavaScript did the same, and `moonsharp-host run a.lua --luua` looked for an
+input file of that name.
+
+**After:** each is an error that names the option and lists the known ones: kind `host` from the worker, a `TypeError` in
+the browser, exit code 2 on the command line. A worker that is older than its client now refuses an option that it does
+not have, where it made a context without it.
+
+`moonsharp-host run` has `--memory-limit`, `--time-limit` and `--instruction-limit`, and `moonsharp-host --help` ends with 0.
+`MoonSharpWorker.startDll` fails at once when the file does not exist, not in the first call.
+
+**Affected:** programs that send extra fields to the worker, and files of input whose name starts with `--`.

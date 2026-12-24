@@ -394,6 +394,23 @@ namespace MoonSharp.UnitySamplesCheck
 				return table.concat(log, ', ') .. ', ' .. routines.count()");
 			Check("frames: a task in a routine", "attempt to wait for a task in a coroutine that was resumed in a call that cannot wait (use CallAsync for that call), other, 0", task.String);
 
+			// Work of C# that says when it is done: the routine waits for the callback, the others go on.
+			DynValue done = null;
+			script.Globals["fetch"] = DynValue.NewCallback((context, args) => { done = args[1]; return DynValue.Void; });
+			script.Globals["at_once"] = DynValue.NewCallback((context, args) => { context.GetScript().Call(args[0], "now"); return DynValue.Void; });
+			script.DoString(@"
+				log = {}
+				routines.start(function()
+					log[#log + 1] = wait_for(at_once)
+					log[#log + 1] = wait_for(function(done) fetch('level2', done) end)
+				end)
+				routines.start(function() while #log < 3 do wait() log[#log + 1] = 'frame' end end)
+				routines.update(1)");
+			Check("frames: work of C# is not done", "now, frame", script.DoString("return table.concat(log, ', ')").String);
+			script.Call(done, "the level");
+			script.DoString("routines.update(1) routines.update(1)");
+			Check("frames: work of C# is done", "now, frame, frame, the level, 0", script.DoString("return table.concat(log, ', ') .. ', ' .. routines.count()").String);
+
 			// A function that has ended leaves its coroutine to the next one.
 			DynValue made = script.DoString(@"
 				local create, n = coroutine.create, 0

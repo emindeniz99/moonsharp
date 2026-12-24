@@ -779,7 +779,8 @@ one, through the operations above.
   uint64 modules, `{ luau: true }` one with Luau's syntax; `instructionLimit`, `timeLimitMs` and `memoryLimit` set the limits. A script
   on the page's main thread blocks the page until it returns, so set a limit
   there, or run it in the Web Worker (`WorkerClient.createContext(options)`).
-  The playground uses a 5 s time limit and a 64 MB memory limit.
+  The playground uses a 5 s time limit and a 64 MB memory limit. Its button Run runs a script as it is, and a switch turns on
+  Luau's syntax.
 
 ## Two browser builds
 

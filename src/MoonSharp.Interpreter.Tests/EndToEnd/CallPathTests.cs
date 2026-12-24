@@ -667,6 +667,12 @@ nilnilnil".Replace("\r", ""), r.String);
 					"UserData:0:False:-:False:False:True:UserData Void:0:False:-:False:False:False:Void " +
 					"Nil:0:False:-:False:False:False:Nil String:0:False:x:False:False:False:String " +
 					"String:0:False:y:False:False:False:String Void:0:False:-:False:False:False:Void", r.Tuple[0].String, "in place: " + inPlace);
+				// Before the last argument, a call and '...' give their first value.
+				Assert.AreEqual("Number:7:True:-:False:False:False:Number String:0:False:x:False:False:False:String " +
+					"Nil:0:False:-:False:False:False:Nil Number:1:True:-:False:False:False:Number Void:0:False:-:False:False:False:Void", script.DoString(@"
+						local function two() return 'x', 'y' end
+						local function middle(...) return describe(..., two(), nil, 1) end
+						return middle(7, 8)").String, "in place: " + inPlace);
 				Assert.AreEqual(1e10 + 0.5, r.Tuple[1].Number);
 				Assert.AreEqual(true, r.Tuple[2].Boolean);
 				Assert.AreEqual(5, r.Tuple[3].Number);

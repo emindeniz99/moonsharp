@@ -144,15 +144,11 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		}
 
 		/// <summary>
-		/// The result of a method of any other type. One that is not a DynValue already goes to the processor as a VM
-		/// value, without a DynValue around it (40 bytes per call). A call from C#, or of a method that takes the
-		/// context, has a context that is not lent, and gets a new DynValue.
+		/// The result of a method of any other type, by <see cref="ScriptExecutionContext.Return(object)"/>.
 		/// </summary>
 		public static DynValue Return(ScriptExecutionContext context, Script script, object result)
 		{
-			return context != null && context.LentByProcessor && !(result is DynValue)
-				? context.Return(ClrToScriptConversions.ObjectToLuaValue(script, result))
-				: ClrToScriptConversions.ObjectToDynValue(script, result);
+			return context != null ? context.Return(result) : ClrToScriptConversions.ObjectToDynValue(script, result);
 		}
 	}
 }

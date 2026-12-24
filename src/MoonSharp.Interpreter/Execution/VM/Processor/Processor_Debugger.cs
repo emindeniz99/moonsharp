@@ -594,7 +594,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal bool CalledAsTailCall(WatchItem frame)
 		{
-			int address = frame.RetAddress;
+			// A caller with register code returns to an address that stands for all of its calls.
+			int address = frame.FrameIndex < 0 ? -1 : StackAddress(frame.RetAddress - 1, frame.FrameIndex + 1) + 1;
 
 			if (frame.FrameIndex < 0 || frame.Address < 0 || address < 1 || address >= m_RootChunk.Count)
 				return false;

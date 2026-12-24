@@ -6,7 +6,8 @@ instructions, split by phase, in allocated bytes, split by type, and in time aga
 prints the dump or the error of every source, whole and damaged, to compare two builds character for
 character.
 
-Cited by [2026-12-24-parser.md](../../../../docs/research/2026-12-24-parser.md).
+Cited by [2026-12-24-parser.md](../../../../docs/research/2026-12-24-parser.md) and
+[2026-12-24-load-garbage.md](../../../../docs/research/2026-12-24-load-garbage.md).
 
 | File | What it holds |
 |---|---|
@@ -15,6 +16,8 @@ Cited by [2026-12-24-parser.md](../../../../docs/research/2026-12-24-parser.md).
 | `build.sh <name>` | Builds the interpreter of this checkout and the harness for .NET 8 and Mono into `$WORK/<name>` |
 | `count.sh <name> <core\|mono> [rounds]` | Runs `count` under callgrind and prints instructions per KB, the dump and the map of the JIT's functions |
 | `phases.py <dump> <map> [top] [core]` | Gives each function of the JIT its own instructions and those of what it calls outside the JIT (the allocator, the core library), and sums them by phase: lexer and tokens, tree, scopes, emitting, fusing |
+| `allocs.py <report> <loads> [top] [sites]` | Bytes and objects per load by type, with the largest call sites, from Mono's allocation profile |
+| `reads.py <dump> <map> [top]` | Reads of a character of a string per character of source, by the function that reads |
 | `load.lua` | The same loads in Lua 5.2: `lua5.2 load.lua <files>` |
 
 ```sh
@@ -36,6 +39,29 @@ garbage costs is the number of the `bytes` mode. .NET runs with tiered compilati
 function by its class and method; "outside" is the part of a phase that is spent in code the JIT did not
 compile for this program, mostly the allocator. "not attributed" is the stubs between functions.
 
+## Garbage of a reload
+
+`loads reload [loads]` is a hot reload: one Script loads the same 4.9 KB text again and again with `load()`
+and drops the function. It prints the bytes allocated per load (.NET) and the bytes that stay per load.
+For the bytes by type and call site, Mono's profiler (the first three loads are the warm-up, so 203):
+
+```sh
+cd $WORK/new/mono
+mono --profile=log:alloc,nocalls,maxframes=8,output=reload.mlpd loads.exe reload 200
+mprof-report --reports=alloc --traces --maxframes=8 --alloc-sort=bytes reload.mlpd > reload.txt
+python3 $p/allocs.py reload.txt 203 30
+```
+
+## Reads of the source
+
+A JIT inlines the read of a character of a string; il2cpp's C++ calls a function for it. Mono without
+inlining shows the calls, and `reads.py` counts them per character of source:
+
+```sh
+MONO_ENV_OPTIONS="-O=-intrins,-inline" mise exec -- $p/count.sh new mono
+python3 $p/reads.py <dump> <map>
+```
+
 ## The same dumps and errors
 
 ```sh
@@ -51,4 +77,5 @@ removed, one inserted from a list of the characters that mean something to the l
 read with CRLF and with CR line ends and with every part of Luau's syntax on, with a quarter of the damaged
 forms. For random programs, give a list with a pattern of files made by
 [Lua52/programs/programs.py](../Lua52/programs/programs.py) and `/` as the root. To compare with a build that
-is not this checkout, build the harness against its DLL: `-p:MoonSharpDll=<path>`.
+is not this checkout, build the harness against its DLL: `-p:MoonSharpDll=<path>`. With `LOADS_LUA=5.2` in the
+environment the texts are loaded as Lua 5.2.

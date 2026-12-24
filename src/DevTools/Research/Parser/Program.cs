@@ -2,6 +2,9 @@
 // loads time <root> <sources.txt> [runs]         thread CPU time of one load of every source: best and median, ns per KB
 // loads bytes <root> <sources.txt>               bytes allocated by one load of every source, per KB, and the types (.NET only)
 // loads texts <root> <sources.txt> <variants>    one line per source and per damaged form of it: the dump's hash or the error
+//                                               (with LOADS_LUA=5.2 in the environment: loaded as Lua 5.2)
+// loads reload [loads]                           a script loads one 4.9 KB text again and again with load(): bytes
+//                                               allocated per load (.NET only) and bytes kept per load
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.Tracing;
@@ -96,12 +99,14 @@ static class Program
 
 	// The dump of a source (length and hash), or the error as the host sees it.
 	static LuauFeatures s_Luau;
+	// LOADS_LUA=5.2: the texts are loaded as Lua 5.2, not as the version that a Script has when nobody chose one.
+	static readonly bool s_Lua52 = Environment.GetEnvironmentVariable("LOADS_LUA") == "5.2";
 
 	static string Line(string name, string code)
 	{
 		try
 		{
-			Script script = new Script(CoreModules.None);
+			Script script = s_Lua52 ? new Script(CoreModules.None, LuaVersion.Lua52) : new Script(CoreModules.None);
 			script.Options.LuauFeatures = s_Luau;
 			DynValue f = script.LoadString(code, null, name);
 			using (var stream = new MemoryStream())
@@ -120,8 +125,36 @@ static class Program
 		}
 	}
 
+	// What a game does at each hot reload: one Script, the same text loaded again, the function of the last load dropped.
+	static int Reload(int loads)
+	{
+		const string function = "local function f(a, b) local t = { x = a, y = b, 1, 2 } for i = 1, #t do t.x = t.x + t[i] * i end "
+			+ "if t.x > 10 and b then return t.x, 'big' else return -t.y end end ";
+		var text = new System.Text.StringBuilder();
+		while (text.Length < 4900) text.Append(function);
+
+		Script script = new Script(CoreModules.Preset_Complete);
+		script.Globals["text"] = text.ToString();
+		// Each load has another first line, so that no cache of texts could answer.
+		DynValue loader = script.DoString("local n = 0 return function() n = n + 1 return load('local x' .. n .. ' ' .. text) end");
+		for (int i = 0; i < 3; i++) script.Call(loader);
+		long kept = GC.GetTotalMemory(true);
+#if NET8_0_OR_GREATER
+		long before = GC.GetAllocatedBytesForCurrentThread();
+#endif
+		for (int i = 0; i < loads; i++) script.Call(loader);
+#if NET8_0_OR_GREATER
+		Console.WriteLine("{0} loads: {1:F0} bytes each", loads, (GC.GetAllocatedBytesForCurrentThread() - before) / (double)loads);
+#endif
+		Console.WriteLine("kept per load: {0:F0} bytes", (GC.GetTotalMemory(true) - kept) / (double)loads);
+		return 0;
+	}
+
 	static int Main(string[] args)
 	{
+		if (args[0] == "reload")
+			return Reload(args.Length > 1 ? int.Parse(args[1]) : 400);
+
 		string root = Path.GetFullPath(args[1]);
 		var sources = Read(root, args[2]);
 		long chars = sources.Sum(s => (long)s.Value.Length);

@@ -211,6 +211,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Overload resolution does not count `out` parameters, the object of an extension method or a
   `Script` parameter as places for a script's arguments, so it no longer drops an argument
   that another overload takes.
+- Calls of overloaded methods from scripts on several threads no longer run a wrong overload or
+  throw, and equal overloads are chosen in the same order under every culture.
 
 ### Removed
 

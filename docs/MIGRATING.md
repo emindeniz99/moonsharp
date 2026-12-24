@@ -2627,3 +2627,15 @@ exists.
 **After:** only the parameters that take an argument count.
 
 **Affected:** scripts that call such an overload set with more arguments than the chosen overload took.
+
+## Overloaded methods are safe to call from several threads
+
+**Before:** scripts on different threads share the descriptor of a type, and calls of overloaded methods changed
+its list of overloads and its cache in place. A call could run a wrong overload, fail with "function call doesn't
+match any overload" or "cannot convert ...", or throw `ArgumentOutOfRangeException`. In a stress test with six
+threads, 356 of 848 rounds showed one of them.
+
+**After:** the shared data is replaced instead of changed. Each `Script` still belongs to one thread at a time.
+
+Overloads with equal scores are now chosen in the same order under every culture. The order was that of the current
+culture, so `null` for `Open(Chest)` and `Open(Crate)` chose another method under a Czech culture.

@@ -61,6 +61,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string Split(int a, string b) { return "both"; }
 		}
 
+		public class Chest { }
+		public class Crate { }
+
+		[MoonSharpUserData]
+		public class Tie
+		{
+			public string Open(Crate c) { return "crate"; }
+			public string Open(Chest c) { return "chest"; }
+		}
+
 		[MoonSharpUserData]
 		public class Shape
 		{
@@ -298,6 +308,77 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			UserData.RegisterExtensionType(typeof(InteropModesOverloadsExtensions));
 			Check(typeof(Overloads), new Type[0], "o:Greet(), o:Greet(3)", "nobody n3", "o:Fill(3), o:Fill()", "int script", "o:Split(3), o:Split(3, 'x')", "out both");
+		}
+
+		[Test]
+		public void InteropModes_EqualOverloadsAreChosenTheSameWayInEveryCulture()
+		{
+			CultureInfo before = Thread.CurrentThread.CurrentCulture;
+
+			try
+			{
+				// Czech sorts "ch" after "h", so Chest comes after Crate.
+				Thread.CurrentThread.CurrentCulture = new CultureInfo("cs-CZ");
+				Check(typeof(Tie), new Type[0], "o:Open(nil)", "chest");
+			}
+			finally
+			{
+				Thread.CurrentThread.CurrentCulture = before;
+			}
+		}
+
+		[Test]
+		public void InteropModes_ScriptsOnSeveralThreadsShareADescriptor()
+		{
+			const int THREADS = 4;
+			UserData.RegisterExtensionType(typeof(InteropModesOverloadsExtensions));
+			var failures = new List<string>();
+
+			using (new RegistrySnapshot(typeof(Overloads), typeof(Animal)))
+			{
+				var scripts = new Script[THREADS];
+				var functions = new DynValue[THREADS];
+
+				for (int i = 0; i < THREADS; i++)
+				{
+					scripts[i] = new Script();
+					functions[i] = scripts[i].DoString(@"return function(o, b, T, cat, dog)
+						for i = 1, 10 do
+							local r = o:Feed(cat) .. o:Feed(dog) .. o:Pair(b) .. T.Pair(o, b) .. o:Greet(i)
+							if r ~= 'catdogonestatic pairn' .. i then return r end
+						end
+						return 'ok'
+					end");
+				}
+
+				for (int round = 0; round < 150 && failures.Count == 0; round++)
+				{
+					// The first calls after a registration sort the overloads and find the extension method.
+					UserData.UnregisterType<Overloads>();
+					UserData.RegisterType<Overloads>();
+					UserData.RegisterType<Animal>();
+					int waiting = THREADS;
+
+					Thread[] threads = Enumerable.Range(0, THREADS).Select(i => new Thread(() =>
+					{
+						object[] args = { new Overloads(), new Overloads(), typeof(Overloads), new Cat(), new Dog() };
+						string result;
+						Interlocked.Decrement(ref waiting);
+						while (Volatile.Read(ref waiting) > 0) { }
+
+						try { result = scripts[i].Call(functions[i], args).String; }
+						catch (Exception ex) { result = ex.GetType().Name + ": " + ex.Message; }
+
+						if (result != "ok")
+							lock (failures) failures.Add(result);
+					})).ToArray();
+
+					foreach (Thread t in threads) t.Start();
+					foreach (Thread t in threads) t.Join();
+				}
+			}
+
+			Assert.AreEqual("", string.Join("\n", failures.ToArray()));
 		}
 
 		[Test]

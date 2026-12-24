@@ -104,14 +104,13 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		/// <returns></returns>
 		public static List<IOverloadableMemberDescriptor> GetExtensionMethodsByNameAndType(string name, Type extendedType)
 		{
-			List<UnresolvedGenericMethod> unresolvedGenerics = null;
-
 			lock (s_Lock)
-			{
-				unresolvedGenerics = s_UnresolvedGenericsRegistry.Find(name).ToList();
-			}
+				return FindByNameAndType(name, extendedType);
+		}
 
-			foreach (UnresolvedGenericMethod ugm in unresolvedGenerics)
+		private static List<IOverloadableMemberDescriptor> FindByNameAndType(string name, Type extendedType)
+		{
+			foreach (UnresolvedGenericMethod ugm in s_UnresolvedGenericsRegistry.Find(name))
 			{
 				ParameterInfo[] args = ugm.Method.GetParameters();
 				if (args.Length == 0) continue;

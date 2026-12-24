@@ -458,8 +458,14 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			{
 				var ext = new OverloadedMethodMemberDescriptor(indexName, this.Type);
 				ext.SetExtensionMethodsSnapshot(UserData.GetExtensionMethodsChangeVersion(), methods);
-				m_Members.Add(indexName, ext);
-				m_MembersVersion++;
+
+				// A new dictionary, as scripts on other threads may be reading this one.
+				lock (m_FuzzyNamesLock)
+				{
+					m_Members = new Dictionary<string, IMemberDescriptor>(m_Members) { [indexName] = ext };
+					m_MembersVersion++;
+				}
+
 				return CallbackFunction.NewInternal(ext.GetCallback(script, obj));
 			}
 

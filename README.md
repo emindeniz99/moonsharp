@@ -17,7 +17,7 @@ what is different, and http://www.moonsharp.org has the documentation of the ori
 
 What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. It ran on an
 [Android phone](docs/comparison-xlua-ng.md) in October 2026, and since then as IL2CPP code on Linux: for x64
-([1,971 tests passed, 4 failed](docs/research/2026-12-23-il2cpp-without-unity.md#the-test-suite-as-il2cpp-code)) and, in an
+with Unity 2021.3, 2022.3 and 6000.0 ([about 2,000 tests passed, 3 to 5 failed](docs/research/2026-12-24-il2cpp-older-unity.md)) and, in an
 emulator, for ARM64 ([1,942 passed, 9 failed](docs/research/2026-12-24-il2cpp-arm64.md), three of them from one fault that is
 fixed).
 

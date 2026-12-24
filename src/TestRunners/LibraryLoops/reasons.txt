@@ -32,6 +32,9 @@ JsonTableConverter.cs ParseJsonObject: while (L.Current.Type != TokenType.Brk_Cl
 Library55.cs Install: foreach (string gone in new string[] { "bit32", "unpack", "loadstring" }) | a fixed list in the source
 LibraryResults.cs Results: for (int i = 0; i < count; i++) | values that the VM has counted as arguments or results
 LibraryResults.cs Results: new DynValue[count] | values that the VM has counted as arguments or results
+LuaFormatter.cs AppendFloat: for (int zeros = decimals - count; zeros > 0; zeros--) | at most the 99 digits of a width or a precision, or the digits of one number
+LuaFormatter.cs AppendFloat: while (from < count - decimals) | at most the 99 digits of a width or a precision, or the digits of one number
+LuaFormatter.cs AppendFloat: while (from < count) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs AppendField: sb.Append(' ', pad) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs AppendField: sb.Append('0', pad) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs AppendHexFloat: for (int k = digits - 1; k >= 0; k--) | at most the 99 digits of a width or a precision, or the digits of one number
@@ -51,12 +54,12 @@ LuaFormatter.cs DigitBuffer: new char[Math.Max(length, 64)] | at most the 99 dig
 LuaFormatter.cs FormatInto: for (; i < n; i++) | one pass over the format in all: a conversion that is longer than C allows ends the call
 LuaFormatter.cs FormatInto: for (int d = 0; d < 2 && i < n && IsDigit(fmt[i]); d++, i++) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs IsPowerOfTen: for (int k = 1; k < count; k++) | at most the 99 digits of a width or a precision, or the digits of one number
-LuaFormatter.cs RoundedDigits: while ((m & 1) == 0) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs Scratch: new char[Math.Max(length, 128)] | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs SignificantDigits: for (int attempt = 0; ; attempt++) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs SignificantDigits: for (int k = 0; k <= precision; k++) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs TrimZeros: for (int k = start; k < sb.Length; k++) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs TrimZeros: while (end > point + 1 && sb[end - 1] == '0') | at most the 99 digits of a width or a precision, or the digits of one number
+LuaFormatter.cs TryRounded: while ((m & 1) == 0) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs WriteDigits: for (int k = count - 1; k >= 0; k--) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs WriteDigits: for (ulong t = v; t >= 10; t /= 10) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaPatterns.cs AddValue: for (int i = 0; i < n; i++) | at most 32 captures

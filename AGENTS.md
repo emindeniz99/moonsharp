@@ -336,6 +336,7 @@ make it long. A new one is a finding until then; 2 seconds.
 
 ```sh
 dotnet run -c Release --project src/TestRunners/LibraryLoops
+dotnet run -c Release --project src/DevTools/Research/LibraryLimits   # hostile calls on both engines, 45 seconds; a new fast path needs a case
 ```
 
 **A plugin of 2.0.0** (when a public member that MoonSharp 2.0.0 had gets a parameter, another type or goes): a DLL compiled against the NuGet

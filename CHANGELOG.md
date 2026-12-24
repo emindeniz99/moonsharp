@@ -42,7 +42,7 @@ positions of errors.
 
 ### Added
 
-- `Script.CreateSandboxed()` makes a script for code you do not trust in one line: few modules, no bytecode, read-only libraries, no
+- `Script.CreateSandboxed()` makes a script for code you do not trust in one line: no files, no `load`, no bytecode, read-only libraries, no
   files for `require`, 100 ms for each call and 16 MB, each limit by name ([docs/safe-scripts.md](docs/safe-scripts.md)).
 - `moonsharp-luacats --reach reach.txt` and **MoonSharp > List What Scripts Reach** in Unity write one sorted line for everything that a script can call,
   with the members marked that take a `Type` or a name as text, are static, come from the engine or return `object`; `--check` fails when it changed

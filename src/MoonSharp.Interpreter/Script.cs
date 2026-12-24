@@ -176,15 +176,16 @@ namespace MoonSharp.Interpreter
 		/// and what you put into <see cref="Globals"/>: a table that you add there stays writable until you set its
 		/// <see cref="Table.ReadOnly"/>. docs/safe-scripts.md says what is not protected.
 		/// </summary>
-		/// <param name="modules">The modules of the script. <see cref="CoreModules.Preset_SoftSandbox"/> adds pcall,
-		/// metatables, coroutines, the time and json. With <see cref="CoreModules.LoadMethods"/> set
+		/// <param name="modules">The modules of the script. The default is <see cref="CoreModules.Preset_SoftSandbox"/> without
+		/// the module dynamic: all of Lua but load, require, files, programs and debug.
+		/// <see cref="CoreModules.Preset_HardSandbox"/> leaves out pcall, metatables, coroutines, the time and json too. With <see cref="CoreModules.LoadMethods"/> set
 		/// <see cref="ScriptOptions.ScriptLoader"/> too: until then require, dofile and loadfile find nothing, and neither does
 		/// <see cref="DoFile"/>. IO, OS_System and Debug are refused.</param>
 		/// <param name="timeLimitMs"><see cref="TimeLimitMs"/>, 0 for none. The default is for loading a script. Set a few
-		/// milliseconds before you call a function of it in each frame.</param>
+		/// milliseconds before you call a function of it in each frame. A DoString can take up to twice the limit.</param>
 		/// <param name="memoryLimit"><see cref="MemoryLimit"/> in bytes, 0 for none.</param>
 		/// <param name="languageVersion">The version of Lua, or null for that of <see cref="DefaultOptions"/>.</param>
-		public static Script CreateSandboxed(CoreModules modules = CoreModules.Preset_HardSandbox, int timeLimitMs = 100,
+		public static Script CreateSandboxed(CoreModules modules = CoreModules.Preset_SoftSandbox & ~CoreModules.Dynamic, int timeLimitMs = 100,
 			long memoryLimit = 16 * 1024 * 1024, LuaVersion? languageVersion = null)
 		{
 			const CoreModules unsafeModules = CoreModules.IO | CoreModules.OS_System | CoreModules.Debug;
@@ -292,7 +293,8 @@ namespace MoonSharp.Interpreter
 		/// pcall cannot catch, and the next call has the whole time again. The clock is looked at where
 		/// <see cref="ScriptOptions.InterruptHandler"/> is called, which a host can use as well: every 10,000 instructions
 		/// or steps of a library function. A new value holds from the next call on. Compiling a text that the host loads
-		/// (DoString, LoadString, LoadFile) comes before its call and has the same time for itself, with the same exception.
+		/// (DoString, LoadString, LoadFile) comes before its call and has the same time for itself, with the same exception:
+		/// a DoString can take up to twice the limit.
 		/// </summary>
 		public int TimeLimitMs
 		{

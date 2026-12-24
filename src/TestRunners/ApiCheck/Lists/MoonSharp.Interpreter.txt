@@ -1356,7 +1356,7 @@ MoonSharp.Interpreter.Script.CreateCoroutine(DynValue function): public DynValue
 MoonSharp.Interpreter.Script.CreateCoroutine(object function): public DynValue
 MoonSharp.Interpreter.Script.CreateDynamicExecutionContext(CallbackFunction func = null, int stackFrameIndex = -1): public ScriptExecutionContext
 MoonSharp.Interpreter.Script.CreateDynamicExpression(string code): public DynamicExpression
-MoonSharp.Interpreter.Script.CreateSandboxed(CoreModules modules = 1387, int timeLimitMs = 100, long memoryLimit = 16777216, LuaVersion? languageVersion = null): public static Script
+MoonSharp.Interpreter.Script.CreateSandboxed(CoreModules modules = 69615, int timeLimitMs = 100, long memoryLimit = 16777216, LuaVersion? languageVersion = null): public static Script
 MoonSharp.Interpreter.Script.DebuggerEnabled: public bool { get; set; }
 MoonSharp.Interpreter.Script.DefaultOptions: public static ScriptOptions { get; }
 MoonSharp.Interpreter.Script.DetachDebugger(): public void

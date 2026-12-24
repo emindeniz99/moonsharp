@@ -21,16 +21,23 @@ What it sets, and how to name another value:
 
 | | Default | Why, and when to change it |
 |---|---|---|
-| `modules` | `Preset_HardSandbox`: the basic functions, `string`, `table`, `math`, `pairs` | The least that is useful. Many mods want `pcall`, `setmetatable`, coroutines, `os.time` and `json` too: `CreateSandboxed(CoreModules.Preset_SoftSandbox)`, which every attack below was tried on. `IO`, `OS_System` and `Debug` are refused with an exception |
+| `modules` | `Preset_SoftSandbox` without `dynamic` | All of Lua that stays inside the script: `pcall`, metatables, coroutines, `os.time`, `os.date` and `json` too, so that a mod does not miss something and its host does not leave the safe call. `IO`, `OS_System` and `Debug` are refused with an exception |
 | `timeLimitMs` | 100 for each call from C#, and as much for compiling a text that you load | Long enough to load a mod, short enough that a player sees a hitch and not a frozen game. **A frame has 16 ms:** set `script.TimeLimitMs = 5` once the script is loaded and you call its functions in each frame. 0 is no limit |
 | `memoryLimit` | 16 MB | Far more than a mod's own tables take, and little enough for a phone: the attacks below took a process from 37 to 84 MB at most, with 64 MB to 195. A text of 100,000 characters compiles, one of a million does not. 0 is no limit |
 | `languageVersion` | that of `Script.DefaultOptions` | |
 
 ```csharp
-var mod = Script.CreateSandboxed(CoreModules.Preset_SoftSandbox, timeLimitMs: 500, memoryLimit: 32 * 1024 * 1024);
+var mod = Script.CreateSandboxed(timeLimitMs: 500, memoryLimit: 32 * 1024 * 1024);
 mod.DoString(code);        // half a second for loading
 mod.TimeLimitMs = 5;       // from the next call on
+
+var rules = Script.CreateSandboxed(CoreModules.Preset_HardSandbox);   // the short list
 ```
+
+- **The default leaves out** `load`, `require`, `dofile`, `loadfile`, `io`, `debug`, `dynamic` and the functions of `os` that reach the system.
+- **`Preset_HardSandbox` leaves out** `pcall`, `xpcall`, `setmetatable`, `getmetatable`, `rawget` and its kin, `coroutine`, `os` and `json` as well.
+
+A `DoString` can take up to twice the time limit: once for compiling the text and once for running it.
 
 What cannot be named, because a sandbox without it has a hole. Each is a property that you can change on the script afterwards:
 
@@ -79,7 +86,7 @@ time limit, or stands on [a list](../src/TestRunners/LibraryLoops/reasons.txt) w
 
 - **stopped**: `ScriptInterruptedException`, or the error kind `interrupted` from a JSON host. The script sees nothing,
   because `pcall`, `xpcall` and `coroutine.resume` do not catch it.
-- **error**: a `ScriptRuntimeException`, or the kind `runtime`. The script gets the same message from `pcall`.
+- **error**: a `ScriptRuntimeException`, or the kind `runtime` (`memory` for "not enough memory"). The script gets the same message from `pcall`.
 - **syntax error**: a `SyntaxErrorException`, or the kind `syntax`. A script that calls `load` gets nil and the message.
 
 After each of these the same `Script` runs the next call, and other scripts are not affected. Two attacks leave it
@@ -114,7 +121,7 @@ without memory: a script that keeps its table or string in a global (set the glo
 | Metamethod that calls itself | nothing to set: 200 levels | error "C stack overflow" | `Hostile_MetamethodLoops` |
 | Table that is its own `__index` or `__newindex` | nothing to set | error "loop in gettable", "loop in settable" | `Hostile_MetamethodLoops` |
 | Metamethod that never returns | time | stopped | `Hostile_MetamethodLoops` |
-| Files, processes, environment variables | `Preset_SoftSandbox` | the functions are nil | `Hostile_FilesAndProcesses` |
+| Files, processes, environment variables | the modules of `CreateSandboxed` | the functions are nil | `Hostile_FilesAndProcesses` |
 
 The tests are in
 [HostileScriptTests.cs](../src/MoonSharp.Interpreter.Tests/EndToEnd/HostileScriptTests.cs). For the JSON hosts, the
@@ -130,6 +137,10 @@ run the same files.
   ([hosting.md](hosting.md#memory)).
 - **Your own functions.** A C# function that a script can call has no limits. Memory behind userdata does not count. An
   exception that is not a `ScriptRuntimeException` passes `pcall` and reaches the host as it is.
+- **What a script gives to your functions.** Reading a table runs no code of the script: `Get`, the indexer, `RawGet`, `Length`, `Pairs`
+  and the conversions do not ask its metatable. Code of the script runs when you call something of it: `Script.Call`, a function that you took as a delegate, and
+  `CallbackArguments.AsStringUsingMeta`, which calls `__tostring`. The script still chooses every key, type and length, so take numbers and text where you can and check them.
+- **The clock.** A script sees the time and the time zone of the machine, through `os.time`, `os.date` and `os.clock`. `Preset_HardSandbox` has none of the three.
 - **The size of one long `load`.** Compiling is counted while it runs, so the limits of memory, time and instructions stop
   it. But it takes far more than its text: 110 to 210 bytes per character at its peak, and it keeps 60 to 120. With 64 MB, texts of
   0.3 to 0.6 million characters still compile, in 0.3 s, and the managed heap goes to 80 to 140 MB (.NET 8, Linux x64).

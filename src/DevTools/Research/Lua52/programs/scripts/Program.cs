@@ -31,11 +31,19 @@ static class Scripts
 		"return next(G(@))", "for k, v in pairs(G(@)) do v() end", "return setmetatable(G(@), {__index = G(@)}).q", "return getmetatable(G(@))", "local f = G(@) local co = coroutine.create(function() return f(1) end) return coroutine.resume(co), coroutine.resume(co), coroutine.status(co)", "S(@, function(x) return x end) return 1", "S(@, coroutine.create(function() coroutine.yield(1) end)) return 1", "return CS(G(@), 3)", "return select('#', G(@)(CS))",
 		"return debug.traceback(G(@))", "return debug.getupvalue(G(@), 1)", "return debug.sethook and 1 or debug.setmetatable(G(@), {})", "return G(@) .. 'x'", "return -G(@)", "return #G(@)", "return coroutine.wrap(function() return G(@)(coroutine.running()) end)()", "return require(G(@))", "return table.concat({G(@)})", "return string.format('%s', G(@))", "return CT(G(@))", "return CC(G(@), G(@))" };
 
+	static int s_Calls;
+
+	static DynValue Run(Script script, string code)
+	{
+		s_Calls = 0;
+		return script.DoString(code);
+	}
+
 	static int Main(string[] args)
 	{
 		if (args.Length < 2)
 		{
-			Console.Error.WriteLine("usage: scripts seed programs");
+			Console.Error.WriteLine("usage: scripts seed programs [show each, to find one that hangs]");
 			return 64;
 		}
 
@@ -48,7 +56,7 @@ static class Scripts
 			var pool = new List<DynValue>();
 			var log = new List<string>();
 			Script[] both = { NewScript(pool), NewScript(pool) };
-			string[] canary = both.Select(s => s.DoString(Canary).String).ToArray();
+			string[] canary = both.Select(s => Run(s, Canary).String).ToArray();
 
 			for (int k = 0; k < 8; k++)
 			{
@@ -71,9 +79,12 @@ static class Scripts
 				log.Add("in " + where + ": " + code);
 				snippets++;
 
+				if (args.Length > 2)
+					Console.Error.WriteLine(string.Join("\n", log) + "\n==");
+
 				try
 				{
-					string text = both[where].DoString(code).ToString();
+					string text = Run(both[where], code).ToString();
 					refused += text.Contains("another script") ? 1 : 0;
 				}
 				catch (InterpreterException e) when (!(e is InternalErrorException))
@@ -90,7 +101,7 @@ static class Scripts
 				{
 					string now;
 
-					try { now = both[s].DoString(Canary).String; }
+					try { now = Run(both[s], Canary).String; }
 					catch (Exception e) { now = e.GetType().Name + ": " + e.Message; }
 
 					if (now != canary[s])
@@ -123,7 +134,9 @@ static class Scripts
 	{
 		var script = new Script(CoreModules.Preset_Complete);
 		script.Options.DebugPrint = s => { };
-		script.Options.InterruptHandler = n => n > 2000000;
+		// Work inside a library function, such as a load whose reader never ends, does not count as instructions: the calls
+		// of the handler do.
+		script.Options.InterruptHandler = n => ++s_Calls > 300;
 		script.Globals["G"] = DynValue.NewCallback((c, a) => pool[(int)a[0].Number]);
 		script.Globals["S"] = DynValue.NewCallback((c, a) => { pool[(int)a[0].Number] = a[1]; return DynValue.Void; });
 		script.Globals["CS"] = DynValue.NewCallback((c, a) => c.Call(a[0], a[1]));

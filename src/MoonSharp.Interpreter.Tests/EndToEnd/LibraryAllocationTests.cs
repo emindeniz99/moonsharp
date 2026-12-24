@@ -70,6 +70,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// The iterator, once for the 100 characters. Each step had a list of its arguments and the object around it.
 			Budget("gmatch_step", "local s = ('ab '):rep(33)\nreturn function(n) for i = 1, n do for c, d in s:gmatch('((.))') do end end end", 420);
 			Budget("find_pattern", "local s = 'some text = 1'\nreturn function(n) for i = 1, n do local a, b, p = s:find('%s*=()%s*') end end", NoAllocation);
+			Budget("tonumber", "local s, f = '12.5', tonumber\nreturn function(n) for i = 1, n do local x = f(s) + f(i) end end", NoAllocation);
 			Budget("find_same_text", "local s, a, b = 'some text = 1', '%s', '+='\nreturn function(n) for i = 1, n do local x = s:find('[%a]+ t') end end", NoAllocation);
 		}
 
@@ -120,6 +121,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				end
 				log(pcall(s.sub, s)) log(pcall(s.find, s)) log(pcall(function() return s:find({}) end)) log(pcall(function() return (5):x() end))
 				log(('5'):find(5), ('12'):sub('1', '1'))
+				for _, v in ipairs{ '0x10', ' 12 ', '1e2', '1.5', 'x', '', 7, 2.5, true, {}, print, '9223372036854775807', '1e999' } do
+					local a, b = tonumber(v) log(a, b, (tonumber(v))) tonumber(v)
+				end
+				log(tonumber(nil), tonumber('z', 36), pcall(tonumber))
 				local find = string.find
 				string.find = function(...) return 'mine' end
 				log(s:find('k')) string.find = find log(s:find('k'))";

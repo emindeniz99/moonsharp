@@ -4,7 +4,7 @@ using MoonSharp.Interpreter.CoreLib.StringLib;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
-	// Functions of the string library that register code calls with the types they expect: they read their arguments in the
+	// Functions of the string library, and tonumber, that register code calls with the types they expect: they read their arguments in the
 	// registers and write their results to the registers that the call names, with no frame, no context and no list of
 	// arguments or results. What is not of that shape, and every error, is for the general call. The fast calls of stack
 	// code (TryFastCall) use those with one result too.
@@ -18,10 +18,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		private bool RegisterLibrary(int id, int from, int count, int to, int wanted)
 		{
-			if (id < BuiltinLen || id > BuiltinMatch || count == 0)
+			if (id < BuiltinLen || id > BuiltinToNumber || count == 0)
 				return false;
 
 			LuaValue[] items = m_ValueStack.Items;
+
+			if (id == BuiltinToNumber)
+			{
+				if (count != 1)
+					return false;
+
+				LuaValue number = items[from];
+
+				if (!IsNumber(number.Type) && !ParseNumber(number.Object as string, ref number))
+					number = LuaValue.Nil;
+
+				if (wanted > 0)
+					items[to].Set(ref number);
+
+				goto rest;
+			}
 
 			if (items[from].Type != DataType.String)
 				return false;
@@ -102,6 +118,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return true;
 		}
 
+		private bool ParseNumber(string text, ref LuaValue number)
+		{
+			if (text == null)
+				return false;
+
+			RegisterStringWork(text.Length);
+
+			if (m_Lua55)
+				return LuaInteger.TryParseNumber(text, out number);
+
+			double d;
+			bool parsed = BasicModule.TryParseLuaNumber(text, out d);
+			number = LuaValue.FromNumber(d);
+			return parsed;
+		}
+
 		// A whole number that is no further out than a string can be long. The version of Lua decides about the others.
 		private static bool IsPosition(ref LuaValue v, out int position)
 		{
@@ -165,6 +197,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ref RInstr last = ref p.Code[pc - 1];
 			int more = last.N;
 			long length = 0;
+			int longest = 0;
 			bool joins = true;
 
 			for (int k = more + 1; k >= 0 && joins; k--)
@@ -177,17 +210,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					texts[k] = text;
 					length += text.Length;
+					longest = System.Math.Max(longest, text.Length);
 				}
 			}
 
-			for (int k = more + 1; k >= 0 && joins; k--)
-				joins = texts[k].Length != length;
-
-			if (joins && length <= StringModule.MaxStringLength)
+			if (joins && longest < length && length <= StringModule.MaxStringLength)
 			{
 				m_Script.Charge(MemoryMeter.StringBytes((int)length));
 				RegisterStringWork((int)length);
-				items[bp + p.Code[pc - 1 + more].A].SetObject(DataType.String, LongText.Concat(texts, length));
+				items[bp + p.Code[pc - 1 + more].A].SetObject(DataType.String,
+					more <= 2 && length < LongText.Long ? string.Concat(texts[0], texts[1], texts[2], texts[3]) : LongText.Concat(texts, length));
 			}
 			else
 				joins = false;

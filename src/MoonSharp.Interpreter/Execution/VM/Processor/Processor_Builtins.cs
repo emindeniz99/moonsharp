@@ -23,10 +23,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal const int BuiltinType = 14, BuiltinInsert = 15, BuiltinSetMetatable = 16;
 
 		// next, the iterator of ipairs and that of a loop over a table in Luau: fast only as the call of a generic for (IteratorStep).
-		internal const int BuiltinNext = 19, BuiltinNextIndex = 20, BuiltinInOrder = 21;
+		internal const int BuiltinNext = 20, BuiltinNextIndex = 21, BuiltinInOrder = 22;
 
-		// Only register code calls these fast (RegisterLibrary, RegisterForEach): string.find, string.match and an iterator of gmatch.
-		internal const int BuiltinFind = 17, BuiltinMatch = 18, BuiltinGMatch = 22;
+		// Only register code calls these fast (RegisterLibrary, RegisterForEach); the last one is an iterator of gmatch.
+		internal const int BuiltinFind = 17, BuiltinMatch = 18, BuiltinToNumber = 19, BuiltinGMatch = 23;
 
 		/// <summary>
 		/// The name of a generic for's call of its iterator, in its Call instruction and in messages. No
@@ -36,7 +36,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		// pcall and xpcall are not fast calls: the VM gives a Lua function it protects a frame of its own
 		// (ProtectedCallOfLuaFunction). They share the guard, the identity of the registered function.
-		internal const int BuiltinProtectedCall = 23, BuiltinProtectedCallWithMessageHandler = 24;
+		internal const int BuiltinProtectedCall = 24, BuiltinProtectedCallWithMessageHandler = 25;
 
 		/// <summary>
 		/// <see cref="CallbackFunction.MovesValues"/> of library function <paramref name="name"/> of module
@@ -99,6 +99,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					case "type": return BuiltinType;
 					case "select": return BuiltinSelect;
+					case "tonumber": return BuiltinToNumber;
 				}
 			}
 			else if (module == typeof(TableModule) && name == "insert")

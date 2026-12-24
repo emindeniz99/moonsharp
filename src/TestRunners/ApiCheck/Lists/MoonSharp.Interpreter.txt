@@ -1443,6 +1443,7 @@ MoonSharp.Interpreter.Serialization.Json.JsonNull.Create(): public static DynVal
 MoonSharp.Interpreter.Serialization.Json.JsonNull.IsJsonNull(DynValue v): public static bool
 MoonSharp.Interpreter.Serialization.Json.JsonNull.isNull(): public static bool
 MoonSharp.Interpreter.Serialization.Json.JsonNull: sealed class
+MoonSharp.Interpreter.Serialization.Json.JsonTableConverter.JsonToTable(string json, Script script = null): [Obsolete] public static Table
 MoonSharp.Interpreter.Serialization.Json.JsonTableConverter.ObjectToJson(object obj): public static string
 MoonSharp.Interpreter.Serialization.Json.JsonTableConverter.ParseString(string json, Script script = null, bool emptyArrays = false, JsonBigIntegerMode bigIntegers = 0): public static DynValue
 MoonSharp.Interpreter.Serialization.Json.JsonTableConverter.TableToJson(this Table table): public static string

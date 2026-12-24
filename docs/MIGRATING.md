@@ -4354,7 +4354,7 @@ original made most of these changes itself in 3.0.0-beta.1; whoever comes from t
 
 | 2.0.0 | Now |
 |---|---|
-| `JsonTableConverter.JsonToTable(json, script)` | `JsonTableConverter.ParseString(json, script).Table`. JSON can also be an array |
+| `JsonTableConverter.JsonToTable(json, script)` | still there, with a warning of the compiler: `JsonTableConverter.ParseString(json, script).Table` |
 | `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` | one more optional parameter, `valueForEmptyEnumerable`: compile again |
 | `Script.Dump(function, stream)` | one more optional parameter, `includeSourceLocations`: compile again |
 | `IDebugger.Update(watchType, items)` | `Update(watchType, items, stackFrameIndex)` |

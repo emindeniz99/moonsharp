@@ -238,6 +238,18 @@ namespace MoonSharp.Interpreter.Serialization.Json
 		}
 
 		/// <summary>
+		/// The name of <see cref="ParseString"/> in MoonSharp 2.0.
+		/// </summary>
+		/// <param name="json">The json.</param>
+		/// <param name="script">The script to which the table is assigned (null for prime tables).</param>
+		/// <returns>A table containing the representation of the given json.</returns>
+		[Obsolete("Use JsonTableConverter.ParseString(json, script).Table")]
+		public static Table JsonToTable(string json, Script script = null)
+		{
+			return ParseString(json, script).Table;
+		}
+
+		/// <summary>
 		/// Converts a json string, an object or an array, to a table.
 		/// </summary>
 		/// <param name="json">The json.</param>

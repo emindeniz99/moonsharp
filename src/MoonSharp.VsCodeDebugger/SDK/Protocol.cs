@@ -124,9 +124,6 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		/// <summary>True when the client has disconnected or its connection is being ended.</summary>
 		public bool StopRequested => _stopRequested;
 
-		public bool TRACE;
-		public bool TRACE_RESPONSE;
-
 		protected const int BUFFER_SIZE = 4096;
 		protected const int MAX_HEADER_SIZE = 4096;
 		protected const string TWO_CRLF = "\r\n\r\n";
@@ -269,9 +266,6 @@ namespace MoonSharp.VsCodeDebugger.SDK
 				Table request = JsonTableConverter.ParseString(req).Table;
 				if (request != null && request["type"].ToString() == "request")
 				{
-					if (TRACE)
-						Console.Error.WriteLine(string.Format("C {0}: {1}", request["command"], req));
-
 					var response = new Response(request);
 					DispatchRequest(request.Get("command").String, request.Get("arguments").Table, response);
 				}
@@ -292,15 +286,6 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 			message.seq = _sequenceNumber++;
 
-			if (TRACE_RESPONSE && message.type == "response")
-			{
-				Console.Error.WriteLine(string.Format(" R: {0}", JsonTableConverter.ObjectToJson(message)));
-			}
-			if (TRACE && message.type == "event")
-			{
-				Event e = (Event)message;
-				Console.Error.WriteLine(string.Format("E {0}: {1}", e.@event, JsonTableConverter.ObjectToJson(e.body)));
-			}
 
 			var data = ConvertToBytes(message);
 

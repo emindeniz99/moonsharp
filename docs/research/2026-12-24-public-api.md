@@ -5,7 +5,7 @@ MoonSharp 2.0.0 was read and judged: does the author of a game need it, does its
 the same. Marks: [C] read in the code.
 
 [ApiCheck](../../src/TestRunners/ApiCheck/Program.cs) makes the lists and compares them (`-- compare`). Before the review the interpreter
-had 204 members more than 2.0.0, 7 changed and 136 gone; now 177, 7 and 137. The VS Code debugger had 80 more; now 3, because its protocol
+had 204 members more than 2.0.0, 7 changed and 136 gone; now 177, 8 and 136. The VS Code debugger had 80 more; now 3, because its protocol
 classes are not public any more.
 
 ## What went, and why

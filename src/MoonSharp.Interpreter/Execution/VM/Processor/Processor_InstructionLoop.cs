@@ -2482,6 +2482,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (error != null)
 			{
+				ForgetErrorStack();
 				ctx.PerformMessageDecorationBeforeUnwind(messageHandler, error);
 				LibraryWork(1000); // as FillDebugData counts an error
 				result = m_Script.ChargeErrorValue(error.ErrorValue).ToLuaValue();

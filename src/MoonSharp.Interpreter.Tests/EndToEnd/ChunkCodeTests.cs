@@ -522,6 +522,41 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The same through the function of coroutine.wrap: the frame that called it, or the last pcall, still knew it.
+		[Test]
+		public void Chunk_WrappedCoroutinesDoNotGetAroundTheMemoryLimit()
+		{
+			foreach (string run in new[]
+			{
+				"KEEP[i] = coroutine.create(function() pcall(coroutine.wrap(chunk())) coroutine.yield() end) coroutine.resume(KEEP[i])",
+				"KEEP[i] = coroutine.create(function() local c = coroutine.wrap(chunk()) c() end) coroutine.resume(KEEP[i])",
+				"KEEP[i] = coroutine.wrap(function() coroutine.wrap(chunk())() end) pcall(KEEP[i])",
+				"KEEP[i] = coroutine.create(function() local ok, e = pcall(coroutine.wrap(chunk())) error(e) end) coroutine.resume(KEEP[i])",
+				"KEEP[i] = coroutine.create(function() pcall(table.sort, { 1, 2 }, chunk()) coroutine.yield() end) coroutine.resume(KEEP[i])",
+			})
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.MemoryLimit = 16 << 20;
+				long before = GC.GetTotalMemory(true);
+				string error = null;
+				OnAnotherThread(() =>
+				{
+					DynValue r = s.DoString(@"
+						local body = {} for k = 1, 3000 do body[k] = 'G = G + ' .. k end
+						body = table.concat(body, '\n') .. '\nerror(1)'
+						local n = 0
+						local function chunk() n = n + 1 return assert(load('--' .. n .. '\n' .. body)) end
+						KEEP = {}
+						local ok, e = pcall(function() for i = 1, 100 do " + run + " end end) return ok, e");
+					error = r.Tuple[0].Boolean ? null : r.Tuple[1].String;
+				});
+				Assert.IsTrue(error == null || error.Contains("not enough memory"), run + ": " + error);
+				s.MeasureMemory();
+				Assert.Less(GC.GetTotalMemory(true) - before, 40000000, run); // 130 MB with all the chunks
+				GC.KeepAlive(s);
+			}
+		}
+
 		// A load counts its text, which can measure the memory, which asks the interrupt handler, and that loads too: both
 		// sources had one number, and the errors of one chunk named the other.
 		[Test]

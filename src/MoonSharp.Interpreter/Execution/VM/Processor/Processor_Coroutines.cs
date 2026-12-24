@@ -169,6 +169,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (m_RunningChunk != null) m_RunningChunk = null;
 			if (m_CallContexts != null) m_CallContexts = null;
 			if (m_CallArguments != null) m_CallArguments = null;
+			if (m_ProtectedContext != null) m_ProtectedContext = null;
 			if (m_YieldRequest != null) m_YieldRequest = null;
 			if (m_YieldValues != null) m_YieldValues = null;
 			m_YieldCount = -1;

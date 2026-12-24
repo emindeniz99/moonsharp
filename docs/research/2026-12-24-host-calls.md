@@ -64,11 +64,16 @@ Per commit, on IL2CPP:
 | the owner by its type | 1,012 | 1,482 | 1,868 | 2,769 | 1,132 | 2,017 | 3,017 |
 | types that become userdata | 1,012 | 1,482 | 1,868 | 2,043 | 1,132 | 2,017 | 2,292 |
 
+**With the rest of the batch** (7df1008d: code as structs, generic overloads of `Script.Call`) the counts of these calls stay within
+2%, but for two kinds. `script.Call` with numbers needs no array and no box any more: 2,017 to 1,572 with one, 2,600 to 1,886 with
+two, 1,924 to 1,836 with two `DynValue`s. `Func<Obj, int>` went from 2,043 to 2,249: the search for the type `Obj` meets one more
+type in that program (127), and more of the 100 counted calls paid for a new block of the collector (50).
+
 ## Where it went
 
-**`typeof` and `GetType` are not free on IL2CPP.** Each is a lookup in a hash map under a mutex, 260 to 340 instructions in this
-program. The JIT compilers turn `typeof` into a constant, so no profile of .NET or Mono shows it. A call paid it for questions
-whose answer was mostly the same:
+**`typeof` and `GetType` are not free on IL2CPP.** Each is a lookup in a hash map under a mutex, 260 to 390 instructions,
+by how many other types the search meets. The JIT compilers turn `typeof` into a constant, so no profile of .NET or Mono shows
+it. A call paid it for questions whose answer was mostly the same:
 
 | Asked per call | Times |
 |---|---:|
@@ -114,7 +119,7 @@ its `UserData` (168), the search for the descriptor (61) and the tests before th
 In the instruction loop, which this branch did not touch:
 
 - The end of a function without `return`, and `return` alone, take the general path (`ExecRet`, 73 instructions before
-  `ReturnValue`). A fused form, as `return x` has, would skip it. `Update` and `OnClick` end like that.
+  `ReturnValue`, 70 with the code as structs). A fused form, as `return x` has, would skip it. `Update` and `OnClick` end like that.
 - A result for C# goes to the slot of the function on the value stack, and the loop pops it from there. The return address says
   that the caller is C#, so `ReturnValue` could hand it over directly.
 - `Processing_LoopValue` asks three questions that are always false for a call that begins: a pending C# frame, waiting library
@@ -146,11 +151,13 @@ three other orders gave 1, 3 and 6%.
 
 ## Checks
 
-- Unit suite 2,108 of 2,108, embedded suite 2,033 of 2,034 (3 skipped, none failed), NativeAOT 2,103 of 2,103 (7 skipped).
+- After the merge into the batch (7df1008d): unit suite 2,170 of 2,170, embedded suite 2,094 of 2,095 and Mono 1,990 of 2,060 (the
+  others skipped, none failed), NativeAOT 2,161 of 2,161 (11 skipped), the hosting corpus in three modes, and random types and calls
+  under every binding mode (`Interop/run.sh`, two seeds).
 - `quick.sh`, seed 1: no difference from Lua 5.2.4 and none between the ways to run a program, the typed calls from C# among them.
-- 15 planted faults, one for each guard that a cut could have lost: converters, the count of the interrupt handler, a debugger at
-  the first instruction, nesting, owners, tuples, enums, registrations. Four went unnoticed at first and have a test now. A fifth
-  showed that the search for the last types ended too early after a registration, so it found nothing. Two stay in
+- 18 planted faults, one or more for each guard that a cut could have lost: converters, the count of the interrupt handler, a
+  debugger at the first instruction, nesting, owners, tuples, enums, registrations. Four went unnoticed at first and have a test
+  now. A fifth showed that the search for the last types ended too early after a registration, so it found nothing. Two stay in
   [tools/controls](../../tools/controls/README.md).
 
 **Not run:** a Unity player, ARM64, Unity's Mono. The IL2CPP numbers are x64 on Linux.

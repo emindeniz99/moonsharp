@@ -64,6 +64,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			IndexerTest(script, 47);
 		}
 
+		// Of a Lua function, of a C# one and of '...', read as well as written.
+		[Test]
+		public void Interop_Indexer_GetsEveryResultOfACall()
+		{
+			IndexerTest("function f() return 1, 2, 3 end; o[f()] = 47; return o[f()]", 47);
+			IndexerTest("o[table.unpack{ 1, 2, 3 }] = 47; return o[table.unpack{ 1, 2, 3 }]", 47);
+			IndexerTest("local function g(...) return o[...] end; o[1,2,3] = 47; return g(1, 2, 3)", 47);
+			IndexerTest("function f() return 4, 2 end; o[4] = 47; return o[(f())]", 47);
+			IndexerTest("function f() return 4, 2 end; local t = { [4] = 47 }; return t[f()]", 47);
+		}
+
 		[Test]
 		public void Interop_MultiIndexerMetatableGetSet()
 		{

@@ -416,7 +416,8 @@ idle `Script`. No measurement counted them either: it clears and counts up to th
 depth of 62]. Now the search goes on until not even the largest frame of the `Script` (`ByteCode.LargestFrame`) could end higher. To keep the old place instead would be right too,
 but a script that was deep once would clear all of that again at the end of every callback. `table.sort` with a callback takes the same time as before, also below 150 or 9,000 calls with a function
 of 250 registers in the script. `StackStress` checks at each instruction, and when a call from C# has returned, that nothing lies above the place that is said to be the end; it does not look
-below 40 calls, so it could not find this.
+below 40 calls, so it could not find this. **What must stay true:** `LargestFrame` is the largest of all code that a `Script` can run. Register code gets there only through
+`ByteCode.AddRegisterCode`, which raises it; code from a dump and code that is kept for each chunk have to go the same way.
 
 **What looks for it now:** `StackStress` does in random bursts, at every instruction, what a checkpoint may do (the unit suite, random programs); `RegisterVm/yields.sh` yields
 after every 1 to 13 instructions and measures there, in CI. With the three faults put back one at a time it prints 41, 1,231 and 46 differences in 2,450 programs. Twelve seeds,

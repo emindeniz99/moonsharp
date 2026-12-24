@@ -1436,6 +1436,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// A handler in a handler of a stack overflow got more values, and the frames of the first one. Register code has more room for
+		// values and meets the limit of frames: the inner handler had none left and the message was "error in error handling".
+		[Test]
+		public void RegisterVm_AHandlerInAHandlerOfAStackOverflow()
+		{
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			foreach (bool registers in new[] { false, true })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, version);
+				s.Options.RegisterVm = registers;
+				Assert.AreEqual("bottom bottom bottom", s.DoString(@"
+					local function inf(n) return 1 + inf(n) end
+					local function deep(k)
+						if k == 0 then return 'bottom' end
+						return (select(2, xpcall(inf, function() return deep(k - 1) end, 1)))
+					end
+					return deep(1) .. ' ' .. deep(2) .. ' ' .. deep(5)").String);
+			}
+		}
+
 		[Test]
 		public void RegisterVm_LetsGoOfObjectsWhileTheCallRuns()
 		{

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <!--
-      Runs the editor code of the Unity package (src/MoonSharp.UnityImporter) without Unity, against the
+      Runs the editor code of the Unity package (src/MoonSharp.UnityImporter, src/Tools/MoonSharp.LuaCats) without Unity, against the
       few Unity types in UnityStub.cs, and loads imported scripts with UnityAssetsScriptLoader.
       Used as a DLL, that loader looks its types up by name in the assembly UnityEngine, so this program
       has that name. With UnitySources=true the interpreter is compiled in, as Unity compiles the package,
@@ -21,6 +21,7 @@
 
     <ItemGroup>
         <Compile Include="..\..\MoonSharp.UnityImporter\*.cs" />
+        <Compile Include="..\..\Tools\MoonSharp.LuaCats\*.cs" />
         <Compile Condition="'$(UnitySources)' == 'true'" Include="..\..\MoonSharp.Interpreter\**\*.cs" Exclude="..\..\MoonSharp.Interpreter\bin\**;..\..\MoonSharp.Interpreter\obj\**" />
         <ProjectReference Condition="'$(UnitySources)' != 'true'" Include="..\..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />
     </ItemGroup>

@@ -62,8 +62,8 @@ overloads as the reflection one, and the same rules apply: overload
 resolution, extension methods, fuzzy names, metamethods, `__new`, nested
 types, `[MoonSharpHidden]`/`[MoonSharpVisible]`, `[MoonSharpHideMember]`,
 custom converters and `ExactInt64Interop`. The LuaCATS generator
-([luacats.md](luacats.md)) reads the registered descriptor, so its
-declarations do not change either.
+([luacats.md](luacats.md)) reads the registered descriptor and, for results, the
+C# method behind it, so its declarations do not change either.
 
 ### In the NuGet package
 

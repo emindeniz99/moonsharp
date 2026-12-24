@@ -3069,6 +3069,16 @@ Calls of metamethods count towards the same 200, as they do in Lua.
 **Affected:** scripts that recurse through `pcall` more than about 190 levels deep. They fail in Lua 5.2 too.
 `pcall` around a deep recursion of plain calls is as before.
 
+## `dofile` and `require` nest up to 200 levels
+
+**Before:** a file that ends in `return dofile(itself)` ran until the memory was gone, because each round leaves its source
+behind. Modules that require each other loaded their files 15,000 times and more before "stack overflow".
+
+**After:** Lua 5.2's limit, shared with `pcall` and the metamethods: "C stack overflow" after 200 levels.
+
+**Affected:** a program that restarts itself with `return dofile(...)` more than 200 times. A loop around `dofile` works, in
+Lua as well.
+
 ## `__len` and `__unm` get their operand twice
 
 **Before:** the metamethods of `#t` and `-t` got one argument.

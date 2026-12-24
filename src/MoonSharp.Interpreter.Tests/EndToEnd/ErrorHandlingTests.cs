@@ -1019,6 +1019,32 @@ coroutine true yafter".Replace("\r", ""), res.String);
 				return f(190)").String);
 		}
 
+		[Test]
+		public void DoFileAndRequire_RecursionThroughThemEnds()
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			script.Options.ScriptLoader = new MoonSharp.Interpreter.Loaders.UnityAssetsScriptLoader(new Dictionary<string, string>
+			{
+				// The tail call kept the stack from growing, and each round left its source in memory.
+				{ "self", "n = n + 1 return dofile('self')" },
+				{ "deep", "n = n + 1 local r = dofile('deep') return r" },
+				{ "a", "n = n + 1 return require('b')" },
+				{ "b", "n = n + 1 return { require('a') }" },
+				{ "down", "n = n - 1 return n > 0 and dofile('down') or 'done'" },
+			});
+			script.Options.InterruptHandler = executed => executed > 1000000;
+
+			foreach (string call in new[] { "dofile, 'self'", "dofile, 'deep'", "require, 'a'" })
+			{
+				DynValue r = script.DoString("n = 0 local ok, message = pcall(" + call + ") return ok, message, n");
+				Assert.IsFalse(r.Tuple[0].Boolean, call);
+				StringAssert.EndsWith("C stack overflow", r.Tuple[1].String, call);
+				Assert.IsTrue(r.Tuple[2].Number > 150 && r.Tuple[2].Number <= 200, call + ": " + r.Tuple[2].Number);
+			}
+
+			Assert.AreEqual("done", script.DoString("n = 150 return dofile('down')").String);
+		}
+
 		private static void AssertOriginalExceptionFrame(Exception exception, Type declaringType)
 		{
 			var frames = new StackTrace(exception).GetFrames();

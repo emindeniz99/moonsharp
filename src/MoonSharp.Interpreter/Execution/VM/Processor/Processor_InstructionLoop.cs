@@ -1742,7 +1742,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				frame.CCalls = cCalls;
 
 				if (handler != null)
-					CountProtectedCall(ref frame);
+					CountNativeCall(ref frame);
 
 				ScriptExecutionContext ctx = CallContext(depth, callback, sref);
 				var ret = args == null
@@ -1790,7 +1790,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				frame.CCalls = cCalls;
 
 				if (handler != null)
-					CountProtectedCall(ref frame);
+					CountNativeCall(ref frame);
 
 				return closure.EntryPointByteCodeLocation;
 			}
@@ -1914,17 +1914,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 			frame.Handlers = handlers;
 			frame.Flags = CallStackItemFlags.None;
 			frame.CCalls = cCalls;
-			CountProtectedCall(ref frame);
+			CountNativeCall(ref frame);
 			return closure.EntryPointByteCodeLocation;
 		}
 
 		/// <summary>
-		/// Counts the call of pcall's or xpcall's function, which Lua makes from C, against the same limit as
-		/// the metamethods. Without it "local function f() return pcall(f) end" filled the stack, and then
-		/// each of its 65,000 pcalls copied a result one value longer than the last. The new frame is on
-		/// the stack, so this pcall catches the error, as in Lua.
+		/// Counts a call that Lua makes from C (pcall's or xpcall's function, the chunk of dofile, require) against
+		/// the same limit as the metamethods. Without it "local function f() return pcall(f) end" filled the
+		/// stack, and then each of its 65,000 pcalls copied a result one value longer than the last. The new
+		/// frame is on the stack, so that pcall catches the error, as in Lua.
 		/// </summary>
-		private void CountProtectedCall(ref CallStackItem frame)
+		private void CountNativeCall(ref CallStackItem frame)
 		{
 			if (++frame.CCalls >= MAX_NATIVE_NESTING)
 				throw new ScriptRuntimeException("C stack overflow").WithoutLuaPosition();
@@ -2343,6 +2343,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				// The C# function is gone, so the call instruction does not name this callee (debug.getinfo).
 				if (tcd.Continuation == null && m_ExecutionStack.Count > depth)
 					m_ExecutionStack.Peek().Flags |= CallStackItemFlags.TailCall;
+
+				if (tcd.CountsAsNativeCall)
+					CountNativeCall(ref m_ExecutionStack.Peek());
 
 				return next;
 			}

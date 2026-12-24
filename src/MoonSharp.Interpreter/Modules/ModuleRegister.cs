@@ -328,7 +328,7 @@ namespace MoonSharp.Interpreter
 				if (compiled == null)
 					compiled = script.CompileFunctionSource(source, table);
 
-				return DynValue.NewTailCallReq(compiled, args.GetArray());
+				return DynValue.NewTailCallReq(new TailCallData() { Function = compiled, Args = args.GetArray(), CountsAsNativeCall = true });
 			}, name));
 		}
 

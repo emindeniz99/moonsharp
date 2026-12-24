@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Standalone: not part of any solution. Loads new versions of modules while parts of the old ones are in use. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TieredCompilation>false</TieredCompilation>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <LangVersion>9</LangVersion>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../../MoonSharp.Interpreter/MoonSharp.Interpreter.csproj" />
+  </ItemGroup>
+</Project>

@@ -93,8 +93,13 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		// Lua 5.3 and later: an integer, or a float or a numeral with the value of one.
 		static long CheckInteger(CallbackArguments args, int arg)
 		{
-			LuaValue v = Lua55.Library55.Number(args, arg, "format");
+			LuaValue v = args.GetLuaValue(arg);
 			long i;
+
+			if (v.Type == LuaValue.IntegerType)
+				return v.Integer;
+
+			v = Lua55.Library55.Number(args, arg, "format");
 
 			if (!Lua55.Library55.TryInteger(ref v, out i))
 				throw ScriptRuntimeException.BadArgument(args.NumberInMessage(arg), "format", "number has no integer representation");
@@ -137,30 +142,39 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return c >= '0' && c <= '9';
 		}
 
+		// The flags of a conversion as bits, 0 for any other character. string.IndexOf costs more to call
+		// than these comparisons.
+		const int MinusFlag = 1, PlusFlag = 2, SpaceFlag = 4, HashFlag = 8, ZeroFlag = 16;
+
+		static int Flag(char c)
+		{
+			return c == '-' ? MinusFlag : c == '+' ? PlusFlag : c == ' ' ? SpaceFlag : c == '#' ? HashFlag : c == '0' ? ZeroFlag : 0;
+		}
+
 		// Lua 5.4's checkformat: each conversion takes the flags that C defines for it, a width of two digits
 		// that does not start with '0', and a precision where it means something. i is after the '%'.
 		static void CheckSpec55(string fmt, int i, CallbackArguments args, int arg)
 		{
 			int end = i;
 
-			while (end < fmt.Length && (IsDigit(fmt[end]) || "-+ #0.".IndexOf(fmt[end]) >= 0))
+			while (end < fmt.Length && (IsDigit(fmt[end]) || fmt[end] == '.' || Flag(fmt[end]) != 0))
 				end++;
 
 			if (end - i >= 22)
 				throw new ScriptRuntimeException("invalid format string to 'format'");
 
 			char conversion = end < fmt.Length ? fmt[end] : '\0';
-			string flags;
+			int flags;
 			bool precision = true;
 
 			switch (conversion)
 			{
-				case 'c': case 'p': flags = "-"; precision = false; break;
-				case 's': flags = "-"; break;
-				case 'd': case 'i': flags = "-+0 "; break;
-				case 'u': flags = "-0"; break;
-				case 'o': case 'x': case 'X': flags = "-#0"; break;
-				case 'a': case 'A': case 'e': case 'E': case 'f': case 'F': case 'g': case 'G': flags = "-+ #0"; break;
+				case 'c': case 'p': flags = MinusFlag; precision = false; break;
+				case 's': flags = MinusFlag; break;
+				case 'd': case 'i': flags = MinusFlag | PlusFlag | ZeroFlag | SpaceFlag; break;
+				case 'u': flags = MinusFlag | ZeroFlag; break;
+				case 'o': case 'x': case 'X': flags = MinusFlag | HashFlag | ZeroFlag; break;
+				case 'a': case 'A': case 'e': case 'E': case 'f': case 'F': case 'g': case 'G': flags = MinusFlag | PlusFlag | SpaceFlag | HashFlag | ZeroFlag; break;
 				case 'q':
 					if (end != i)
 						throw new ScriptRuntimeException("specifier '%q' cannot have modifiers");
@@ -169,9 +183,13 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					throw new ScriptRuntimeException("invalid conversion '%{0}' to 'format'", fmt.Substring(i, Math.Min(end + 1, fmt.Length) - i));
 			}
 
+			// Nothing between the '%' and the conversion: nothing to check.
+			if (end == i)
+				return;
+
 			int p = i;
 
-			while (flags.IndexOf(fmt[p]) >= 0)
+			while ((Flag(fmt[p]) & flags) != 0)
 				p++;
 
 			if (fmt[p] != '0')

@@ -198,6 +198,8 @@ namespace MoonSharp.Interpreter.CoreLib
 
 						return string.CompareOrdinal(x, y) < 0;
 					}
+					if (a.Type == LuaValue.IntegerType && b.Type == LuaValue.IntegerType)
+						return a.Integer < b.Integer;
 
 					return LessThanOther(Context, a, b);
 				}

@@ -63,10 +63,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			LuaValue[] items = ReserveResults(tuple.Length, out first);
 
 			for (int k = 0; k < tuple.Length; k++)
-				items[first + k] = tuple[k].ToLuaValue(m_Script);
+				items[first + k].Set(tuple[k].ToLuaValue(m_Script));
 
 			result = CallResult;
-			CallResult = default(LuaValue);
+			CallResult.SetNil();
 			inContext = true;
 		}
 
@@ -258,7 +258,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.MulI: op = OpCode.Mul; break;
 				case OpCode.DivI: op = OpCode.Div; break;
 				case OpCode.ModI: op = OpCode.Mod55; break;
-				case OpCode.PowF: op = OpCode.Power; break;
 				default: return -1;
 			}
 
@@ -434,6 +433,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private int ExecUnary55(OpCode op, int instructionPtr)
 		{
+			ref LuaValue top = ref m_ValueStack.Peek();
+
+			if (op == OpCode.Neg && top.Type == LuaValue.IntegerType)
+			{
+				top.Integer = unchecked(-top.Integer);
+				return instructionPtr;
+			}
+
 			LuaValue v = m_ValueStack.Pop().ToScalar();
 			LuaValue n = v;
 			long i;
@@ -584,8 +591,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Ends an iteration of a numeric for of Lua 5.5, as the ForLoop instruction does for Lua 5.2: a loop
-		/// over integers counts its iterations down, so its counter never wraps around.
+		/// Ends an iteration of a numeric for of Lua 5.5 over floats, as the ForLoop instruction does for Lua 5.2.
+		/// The loop over integers is in the instruction loop.
 		/// </summary>
 		private int ExecForLoop55(ref CodeInstruction i, int instructionPtr, int basePointer)
 		{
@@ -600,20 +607,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			int top = m_ValueStack.Count;
 			ref LuaValue counter = ref items[top - 1];
-
-			if (counter.Type == LuaValue.IntegerType)
-			{
-				ulong count = unchecked((ulong)items[top - 3].Integer);
-
-				if (count == 0)
-					return instructionPtr;
-
-				items[top - 3].Integer = unchecked((long)(count - 1));
-				counter.Integer = unchecked(counter.Integer + items[top - 2].Integer);
-				items[basePointer + i.Slot].SetInteger(counter.Integer);
-				return i.NumVal;
-			}
-
 			double step = items[top - 2].Number;
 			double value = counter.Number + step;
 

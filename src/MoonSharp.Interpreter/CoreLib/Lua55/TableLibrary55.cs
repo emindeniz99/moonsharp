@@ -31,12 +31,17 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			return t.Type == DataType.Table ? t : args.AsType(index, function, DataType.Table, false);
 		}
 
-		// The argument when it is a table without a metatable, which the functions of TableModule take as it is: read without
-		// a DynValue. Null for anything else.
-		static Table Plain(CallbackArguments args)
+		// The first argument when it is a table without a metatable, read without a DynValue for it.
+		static Table PlainTable(CallbackArguments args)
 		{
 			Table t = args.TableAt(0);
 			return t != null && t.MetaTable == null ? t : null;
+		}
+
+		// Whether a position is an integer from 1 to last.
+		static bool InRange(LuaValue position, long last)
+		{
+			return position.Type == LuaValue.IntegerType && position.Integer >= 1 && position.Integer <= last;
 		}
 
 		// #t as the library asks for it (luaL_len): what __len gives has to be an integer.
@@ -247,6 +252,12 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue insert(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			Table plain = PlainTable(args);
+
+			// The usual calls first: nothing to check that Lua 5.2's function does not check.
+			if (plain != null && (args.Count == 2 || (args.Count == 3 && InRange(args.GetLuaValue(1), plain.Length + 1))))
+				return TableModule.insert(executionContext, args);
+
 			DynValue t = Checked(args, 0, "insert");
 			long end = Length(executionContext, t) + 1;
 			long position = end;
@@ -283,6 +294,11 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue remove(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			Table plain = PlainTable(args);
+
+			if (plain != null && args.Count == 1 && plain.Length >= 1)
+				return TableModule.remove(executionContext, args);
+
 			DynValue t = Checked(args, 0, "remove");
 			long size = Length(executionContext, t);
 			long position = Optional(args, 1, "remove", size);
@@ -310,7 +326,11 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue unpack(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			Table plain = Plain(args);
+			Table plain = PlainTable(args);
+
+			if (plain != null && args.Count == 1)
+				return TableModule.unpack(executionContext, args);
+
 			DynValue t = plain != null ? null : Checked(args, 0, "unpack");
 			// Lua asks for the length before it reads the range, also when the range has an end.
 			long length = plain != null ? plain.Length : Length(executionContext, t);
@@ -339,7 +359,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue concat(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			Table plain = Plain(args);
+			Table plain = PlainTable(args);
 			DynValue t = plain != null ? null : Checked(args, 0, "concat");
 			// In the order of Lua: the length, the separator, the range.
 			long length = plain != null ? plain.Length : Length(executionContext, t);

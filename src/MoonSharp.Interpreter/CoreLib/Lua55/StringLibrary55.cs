@@ -113,18 +113,21 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			if (i == j)
 				return executionContext.Result(LuaValue.FromInteger(StringModule.Unicode2Ascii(s[(int)i - 1])));
 
-			if (j - i < 250 && executionContext.RunsLibraryFunction)
+			int count = (int)(j - i + 1);
+
+			// On the stack of the script that called, as Lua 5.2's string.byte gives them.
+			if (executionContext.RunsLibraryFunction && count <= 250)
 			{
 				int first;
-				LuaValue[] results = executionContext.ReserveResults((int)(j - i + 1), out first);
+				LuaValue[] results = executionContext.ReserveResults(count, out first);
 
-				for (int k = 0; k <= j - i; k++)
+				for (int k = 0; k < count; k++)
 					results[first + k].SetInteger(StringModule.Unicode2Ascii(s[(int)i - 1 + k]));
 
 				return ScriptExecutionContext.ResultInContext;
 			}
 
-			DynValue[] codes = new DynValue[j - i + 1];
+			DynValue[] codes = new DynValue[count];
 
 			for (int k = 0; k < codes.Length; k++)
 				codes[k] = DynValue.NewInteger(StringModule.Unicode2Ascii(s[(int)i - 1 + k]));

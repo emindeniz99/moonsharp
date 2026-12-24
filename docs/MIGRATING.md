@@ -4303,8 +4303,13 @@ What a host can see:
   variable holds does not count, as with a table there.
 - **`IDebugger.SetSourceCode`** is not called for a chunk that was gone before the debugger attached. **`SetByteCode`** gets the code of one
   chunk: of the one that was loaded, and of each chunk there is when the debugger attaches. It got the code of all chunks.
+- **Breakpoints** of a chunk that is gone are gone when a debugger attaches again.
 - **Addresses** count from 0 in each chunk, so they repeat: `Closure.EntryPointByteCodeLocation`, `InterpreterException.InstructionPtr`, the text
-  `(Function 0000002A)`.
+  `(Function 0000002A)`. The address that `IDebugger.GetAction` gets belongs to the chunk of its `sourceref`; for the few instructions without
+  one a debugger cannot tell.
+- **An interrupt** while a function gives 64 or more results to a caller in another chunk has the position of the call, not of the `return`.
+- **Instruction counts** of a load no longer depend on the loads before it, so two loads of one text count the same, and the interrupt handler is
+  called at other counts than before.
 - **The interrupt handler can load a chunk** while it runs inside another load. That raised "cannot load a chunk while the interrupt handler runs
   inside another load".
 

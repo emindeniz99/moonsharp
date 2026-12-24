@@ -57,6 +57,12 @@ load does it, with the chunks that the collector has not freed, when the names t
 **A stop before the first instruction.** Work of caught errors is reported to the interrupt handler when the next function is entered. A coroutine that
 never ran had no running chunk then, and a stop there was a `NullReferenceException` in the host. `limits.sh` found it, not the suites.
 
+**What the review found.** Addresses that repeat are the trap of this design, and three places were left in it after all the tests above: an operator that
+compared addresses to see whether a metamethod had started, a tail call that changed the running chunk in the middle of an instruction, and a debugger's
+step. The random programs could not show the first: with one function per chunk no two addresses met. The rule since then: an error address belongs to the
+running chunk, an address that is returned to belongs to the chunk of the frame on top, and everything else keeps a `CodeAddress`, chunk and address
+together. The review also found chunks that dead coroutines kept, 1.3 GB under a limit of 16 MB, and texts lost when a debugger detached.
+
 **Numbers of sources** are not used again. An exception can outlive its chunk, and its position names the source by number. So a `Script` keeps an
 entry of 88 bytes and the name for each load.
 

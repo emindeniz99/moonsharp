@@ -52,12 +52,13 @@ namespace MoonSharp.Interpreter.CoreLib
 					LuaValue[] results = executionContext.ReserveResults(count, out first);
 
 					for (int i = 0; i < count; i++)
-						results[first + i].Set(t.RawGetValue(ii + i));
+						if (!t.TryGetArrayValue(ii + i, ref results[first + i]))
+							results[first + i].Set(t.RawGetValue(ii + i));
 
 					return ScriptExecutionContext.ResultInContext;
 				}
 
-				if (IsSmallerAsValues(t, ii, count))
+				if (count <= ValueStack.MaxVarArgs && 40L * UnsharedValues(t, ii, count) > 16L * count)
 				{
 					// The values as a '...' tuple (ValueStack.VarArgs) over an array of their own.
 					executionContext.CheckBuffer(MemoryMeter.ValueBytes / 2 * count);
@@ -75,9 +76,9 @@ namespace MoonSharp.Interpreter.CoreLib
 				}
 			}
 
-			// Before the array is made; in characters. What it holds is counted when the function returns it.
-			if (executionContext != null)
-				executionContext.CheckBuffer(4 * count);
+			// Before the array and what it holds is made; in characters.
+			if (executionContext != null && count > 250)
+				executionContext.CheckBuffer(4 * count + 20 * UnsharedValues(t, ii, count));
 
 			DynValue[] v = new DynValue[count];
 
@@ -93,14 +94,11 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 		/// <summary>
-		/// Whether an array of LuaValues (24 bytes each) holds the values in less memory than an array of
-		/// DynValue references (8) and the DynValues (40): nil, booleans and small integers have a shared one.
+		/// How many of the values need a DynValue of their own: nil, booleans and small integers have a shared one. An array
+		/// of LuaValues takes 24 bytes for each value, one of DynValue references 8, and a DynValue 40.
 		/// </summary>
-		private static bool IsSmallerAsValues(Table t, int first, int count)
+		private static int UnsharedValues(Table t, int first, int count)
 		{
-			if (count > ValueStack.MaxVarArgs)
-				return false;
-
 			int unshared = 0;
 
 			for (int i = 0; i < count; i++)
@@ -111,7 +109,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					unshared++;
 			}
 
-			return 40L * unshared > 16L * count;
+			return unshared;
 		}
 
 		[MoonSharpModuleMethod]
@@ -180,7 +178,10 @@ namespace MoonSharp.Interpreter.CoreLib
 			// Comparisons are counted for the host's interrupt handler, which can stop a long sort.
 			int m_Comparisons;
 
-			bool LessThan(LuaValue a, LuaValue b)
+			// By reference: a number that a list has just written into a LuaValue is slow to copy (the processor has the parts
+			// of it on the way to memory). Copies made a sort of 100 numbers 1.29 times as long on IL2CPP. But the values are
+			// read with an assignment to a local variable: through a reference each string would cost a write barrier.
+			bool LessThan(ref LuaValue a, ref LuaValue b)
 			{
 				if (++m_Comparisons == 1024)
 				{
@@ -214,43 +215,50 @@ namespace MoonSharp.Interpreter.CoreLib
 				return Context.Call(lt, a.ToDynValue(), b.ToDynValue()).CastToBool();
 			}
 
-			void Set(int i, LuaValue vi, int j, LuaValue vj)
+			void Set(int i, ref LuaValue vi, int j, ref LuaValue vj)
 			{
-				List.SetValue(i, vi);
-				List.SetValue(j, vj);
+				if (vi.Type == DataType.Nil || !List.TrySetArrayValue(i, ref vi))
+					List.SetValue(i, vi);
+
+				if (vj.Type == DataType.Nil || !List.TrySetArrayValue(j, ref vj))
+					List.SetValue(j, vj);
 			}
 
 			public void Sort(int l, int u)
 			{
+				LuaValue vl = default(LuaValue), vu = vl, vi = vl, vj = vl, pivot = vl;
+
 				while (l < u)
 				{
-					LuaValue vl = List.RawGetValue(l), vu = List.RawGetValue(u);
+					vl = List.RawGetValue(l);
+					vu = List.RawGetValue(u);
 
-					if (LessThan(vu, vl))
-						Set(l, vu, u, vl);
+					if (LessThan(ref vu, ref vl))
+						Set(l, ref vu, u, ref vl);
 
 					if (u - l == 1)
 						break;
 
 					int i = (int)(((long)l + u) / 2);
-					LuaValue pivot = List.RawGetValue(i);
+					pivot = List.RawGetValue(i);
 					vl = List.RawGetValue(l);
 
-					if (LessThan(pivot, vl))
-						Set(i, vl, l, pivot);
+					if (LessThan(ref pivot, ref vl))
+						Set(i, ref vl, l, ref pivot);
 					else
 					{
 						vu = List.RawGetValue(u);
 
-						if (LessThan(vu, pivot))
-							Set(i, vu, u, pivot);
+						if (LessThan(ref vu, ref pivot))
+							Set(i, ref vu, u, ref pivot);
 					}
 
 					if (u - l == 2)
 						break;
 
 					pivot = List.RawGetValue(i);
-					Set(i, List.RawGetValue(u - 1), u - 1, pivot);
+					vj = List.RawGetValue(u - 1);
+					Set(i, ref vj, u - 1, ref pivot);
 
 					// a[l] <= pivot == a[u - 1] <= a[u]: only l + 1 to u - 2 are left to sort.
 					i = l;
@@ -258,27 +266,35 @@ namespace MoonSharp.Interpreter.CoreLib
 
 					while (true)
 					{
-						LuaValue vi, vj;
+						vi = List.RawGetValue(++i);
 
-						while (LessThan(vi = List.RawGetValue(++i), pivot))
+						while (LessThan(ref vi, ref pivot))
 						{
 							if (i >= u)
 								throw new ScriptRuntimeException("invalid order function for sorting");
+
+							vi = List.RawGetValue(++i);
 						}
 
-						while (LessThan(pivot, vj = List.RawGetValue(--j)))
+						vj = List.RawGetValue(--j);
+
+						while (LessThan(ref pivot, ref vj))
 						{
 							if (j <= l)
 								throw new ScriptRuntimeException("invalid order function for sorting");
+
+							vj = List.RawGetValue(--j);
 						}
 
 						if (j < i)
 							break;
 
-						Set(i, vj, j, vi);
+						Set(i, ref vj, j, ref vi);
 					}
 
-					Set(u - 1, List.RawGetValue(i), i, List.RawGetValue(u - 1));
+					vi = List.RawGetValue(i);
+					vj = List.RawGetValue(u - 1);
+					Set(u - 1, ref vi, i, ref vj);
 
 					// The smaller part goes to a recursive call and the loop goes on with the larger one, which
 					// keeps the depth under log2(n).

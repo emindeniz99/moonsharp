@@ -912,17 +912,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					// The index of ipairs in a Lua 5.5 script, which looks for a missing element with __index.
 					int next = (int)key.Integer + 1;
-					value = table.RawGetValue(next);
 
-					if (value.Type == DataType.Nil)
-						return table.MetaTable != null ? -1 : 0;
+					if (variables < 2 || !table.TryGetArrayValue(next, ref items[first + 1]))
+					{
+						value = table.RawGetValue(next);
+
+						if (value.Type == DataType.Nil)
+							return table.MetaTable != null ? -1 : 0;
+
+						if (variables > 1)
+							items[first + 1].Set(ref value);
+					}
 
 					key.SetInteger(next);
 					items[first].SetInteger(next);
-
-					if (variables > 1)
-						items[first + 1] = value;
-
 					goto rest;
 				}
 

@@ -110,6 +110,11 @@ namespace MoonSharp.Interpreter
 
 		// m_Array[i] holds key i + 1: absent (nil, not placed in the order), s_DeadSlot, or the value.
 		LuaValue[] m_Array;
+		// A list that only ever got numbers of one kind, one after the other: the bits (LuaValue.Integer) of the values of
+		// keys 1..m_Prefix, all floats or, with the IntegerListFlag, all integers. m_Array is null then, m_Length is
+		// m_Prefix, and no key above it is in the hash part. A third of the memory, and nothing in it for the collector to look at.
+		// Anything else moves the values to m_Array, once (LeaveList).
+		long[] m_List;
 		// Keys 1..m_Prefix were appended in order while the hash part was empty: they come first in the order
 		// without pointer entries. An absent slot among them is a key that was forgotten.
 		int m_Prefix;
@@ -118,7 +123,7 @@ namespace MoonSharp.Interpreter
 		int m_Count;
 		// a byte, so that it and m_Flags take the four bytes of one int and a table does not grow
 		byte m_Shift;
-		// ReadOnlyFlag, LengthOpenFlag, RunFlag, IntegersFlag, FloatsFlag
+		// ReadOnlyFlag, LengthOpenFlag, RunFlag, IntegersFlag, FloatsFlag, IntegerListFlag
 		byte m_Flags;
 		// the last measurement that counted this table (MemoryMeter)
 		ushort m_Measured;
@@ -131,14 +136,17 @@ namespace MoonSharp.Interpreter
 		// Of a table without a script: it may hold integers, or tables that do. A Lua 5.2 script gets it without them.
 		const byte IntegersFlag = 8;
 		// Of a table without a script: a Lua 5.2 script has it. From then on it is a table of Lua 5.2, which has floats only.
-		const byte FloatsFlag = 16;
+		const byte FloatsFlag = 32;
+		// The numbers in m_List are integers. The bit in which LuaValue.IntegerType differs from DataType.Number (ListType).
+		const byte IntegerListFlag = 16;
 
 		// 0 or a key with a value. It is the border, t[m_Length + 1] == nil, unless LengthOpenFlag is set.
 		int m_Length;
 		// Keys that died since the last insert, collected by the next one: an entry index (>= 0), or ~key
 		// for an array key.
 		List<int> m_Pending;
-		// array growth checks to skip after the array was found too sparse to grow
+		// array growth checks to skip after the array was found too sparse to grow; or, negative, the size that the array
+		// part gets when it is made (ReserveArray)
 		int m_GrowSkip;
 
 		readonly Script m_Owner;
@@ -252,7 +260,20 @@ namespace MoonSharp.Interpreter
 			LuaValue[] arr = m_Array;
 			int k = (int)key;
 
-			if (arr == null || k != key || (uint)(k - 1) >= (uint)arr.Length)
+			if (arr == null)
+			{
+				long[] list = m_List;
+
+				if (list == null || k != key || (uint)(k - 1) >= (uint)m_Prefix)
+					return false;
+
+				value.StoreObject(null);
+				value.Integer = list[k - 1];
+				value.Type = ListType;
+				return true;
+			}
+
+			if (k != key || (uint)(k - 1) >= (uint)arr.Length)
 				return false;
 
 			ref LuaValue slot = ref arr[k - 1];
@@ -274,7 +295,18 @@ namespace MoonSharp.Interpreter
 			LuaValue[] arr = m_Array;
 			int k = (int)key;
 
-			if (arr == null || k != key || (uint)(k - 1) >= (uint)arr.Length)
+			if (arr == null)
+			{
+				long[] list = m_List;
+
+				if (list == null || k != key || (uint)(k - 1) >= (uint)m_Prefix || value.Type != ListType || (m_Flags & ReadOnlyFlag) != 0)
+					return false;
+
+				list[k - 1] = value.Integer;
+				return true;
+			}
+
+			if (k != key || (uint)(k - 1) >= (uint)arr.Length)
 				return false;
 
 			ref LuaValue slot = ref arr[k - 1];
@@ -389,11 +421,9 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal void ReserveArray(int count)
 		{
-			if (m_Array == null && m_Entries == null && count > MinCapacity)
-			{
-				Charge((long)MemoryMeter.ValueBytes * count);
-				m_Array = new LuaValue[count];
-			}
+			// Made with the first value, which tells of what kind (m_List).
+			if (m_Array == null && m_List == null && m_Entries == null && count > MinCapacity)
+				m_GrowSkip = -count;
 		}
 
 		/// <summary>
@@ -436,6 +466,9 @@ namespace MoonSharp.Interpreter
 		{
 			meter.Bytes += MemoryMeter.TableBytes;
 			meter.Add(m_MetaTable);
+
+			if (m_List != null)
+				meter.Bytes += MemoryMeter.ArrayBytes + (long)sizeof(long) * m_List.Length;
 
 			if (m_Array != null)
 			{
@@ -521,6 +554,7 @@ namespace MoonSharp.Interpreter
 			MetaAbsent = 0;
 			Shape++;
 			m_Array = null;
+			m_List = null;
 			m_Prefix = 0;
 			m_Entries = null;
 			m_Count = 0;
@@ -709,6 +743,19 @@ namespace MoonSharp.Interpreter
 		{
 			List<KeyValuePair<LuaValue, LuaValue>> integerKeys = null;
 			AddSharedTable(m_MetaTable, seen, open);
+
+			if ((m_Flags & IntegerListFlag) != 0 && m_List != null)
+			{
+				LuaValue number = default(LuaValue);
+
+				for (int i = 0; i < m_Prefix; i++)
+				{
+					number.SetNumber(m_List[i]);
+					m_List[i] = number.Integer;
+				}
+
+				m_Flags &= unchecked((byte)~IntegerListFlag);
+			}
 
 			for (int i = 0; m_Array != null && i < m_Array.Length; i++)
 				DropInteger(ref m_Array[i], seen, open);
@@ -1381,10 +1428,85 @@ namespace MoonSharp.Interpreter
 
 		#region Array part
 
+		DataType ListType
+		{
+			[MethodImpl(MethodImplOptions.AggressiveInlining)]
+			get { return (DataType)((int)DataType.Number | (m_Flags & IntegerListFlag)); }
+		}
+
+		static bool IsNumber(ref LuaValue value)
+		{
+			return value.Type == DataType.Number || value.Type == LuaValue.IntegerType;
+		}
+
+		// The first value of the table is a number, with key 1.
+		void StartList(DataType type, int count)
+		{
+			count = Math.Max(Math.Max(count, -m_GrowSkip), MinCapacity);
+			Charge((long)sizeof(long) * count);
+			m_List = new long[count];
+			m_GrowSkip = 0;
+			m_Flags = (byte)(m_Flags & ~IntegerListFlag | ((int)type & IntegerListFlag));
+		}
+
+		// Stores a value in m_List, where key is one of it or the next one, and value a number of its kind. Else false, and
+		// it is m_List no more, unless nothing is to be done.
+		bool SetInList(int key, ref LuaValue value)
+		{
+			if (value.Type == ListType && key <= m_Prefix)
+			{
+				m_List[key - 1] = value.Integer;
+				return true;
+			}
+
+			// Any other key goes behind the entries, in the order.
+			if (value.Type == ListType && key == m_Prefix + 1 && m_Count == 0)
+			{
+				if (key > m_List.Length)
+				{
+					Charge(2L * sizeof(long) * m_List.Length);
+					Array.Resize(ref m_List, 2 * m_List.Length);
+				}
+
+				m_List[key - 1] = value.Integer;
+				m_Prefix = m_Length = key;
+				return true;
+			}
+
+			if (key > m_Prefix && value.IsNil())
+				return true;
+
+			LeaveList();
+			return false;
+		}
+
+		void LeaveList()
+		{
+			long[] list = m_List;
+			Charge((long)MemoryMeter.ValueBytes * list.Length);
+			LuaValue[] array = new LuaValue[list.Length];
+			DataType type = ListType;
+
+			for (int i = 0; i < m_Prefix; i++)
+			{
+				array[i].Integer = list[i];
+				array[i].Type = type;
+			}
+
+			m_Array = array;
+			m_List = null;
+		}
+
 		bool TryGrowArrayFor(int key)
 		{
 			int len = (m_Array == null) ? 0 : m_Array.Length;
 			int newLen = Math.Max(len * 2, MinCapacity);
+
+			if (m_GrowSkip < 0)
+			{
+				newLen = Math.Max(newLen, -m_GrowSkip);
+				m_GrowSkip = 0;
+			}
 
 			if (key > newLen || key - len > MaxArrayGap)
 				return false;
@@ -1552,6 +1674,20 @@ namespace MoonSharp.Interpreter
 			if (key >= 1)
 			{
 				LuaValue[] arr = m_Array;
+
+				if (arr == null)
+				{
+					if (m_List == null && key == 1 && m_Count == 0 && IsNumber(ref value))
+						StartList(value.Type, 0);
+
+					if (m_List != null)
+					{
+						if (SetInList(key, ref value))
+							return;
+
+						arr = m_Array;
+					}
+				}
 
 				if (arr != null && key <= arr.Length)
 				{
@@ -1866,6 +2002,16 @@ namespace MoonSharp.Interpreter
 
 		LuaValue RawGetHashInt(int key)
 		{
+			long[] list = m_List;
+
+			if (list != null && (uint)(key - 1) < (uint)m_Prefix)
+			{
+				LuaValue value = default(LuaValue);
+				value.Integer = list[key - 1];
+				value.Type = ListType;
+				return value;
+			}
+
 			int i = FindNumber(key, key);
 			return (i >= 0) ? m_Entries[i].Value : LuaValue.Nil;
 		}
@@ -2026,6 +2172,10 @@ namespace MoonSharp.Interpreter
 		public bool Remove(int key)
 		{
 			CheckWritable();
+
+			if (m_List != null && (uint)(key - 1) < (uint)m_Prefix)
+				LeaveList();
+
 			LuaValue[] arr = m_Array;
 
 			if (arr == null || (uint)(key - 1) >= (uint)arr.Length)
@@ -2119,6 +2269,15 @@ namespace MoonSharp.Interpreter
 			int head = m_Prefix;
 			LuaValue[] arr = m_Array;
 
+			if (arr == null && pos < head)
+			{
+				value.StoreObject(null);
+				value.Integer = m_List[pos++];
+				value.Type = ListType;
+				key.SetNumber(pos);
+				return true;
+			}
+
 			for (; pos < head; pos++)
 			{
 				if (arr[pos].Type != DataType.Nil)
@@ -2203,7 +2362,14 @@ namespace MoonSharp.Interpreter
 			if (key.Type == LuaValue.IntegerType && FloatKey(ref key, out floatKey))
 				key = floatKey;
 
-			if (key.Type == DataType.Number && m_Array != null)
+			if (key.Type == DataType.Number && m_List != null)
+			{
+				int idx = GetIntegralKey(key.Number);
+
+				if (idx > 0 && idx <= m_Prefix)
+					return idx - 1;
+			}
+			else if (key.Type == DataType.Number && m_Array != null)
 			{
 				int idx = GetIntegralKey(key.Number);
 
@@ -2391,7 +2557,31 @@ namespace MoonSharp.Interpreter
 			int k = 0;
 
 			// Into a table without any: {...}.
-			if (m_InitArray == 0 && m_Entries == null && m_Prefix == 0 && count > 0 && values[first].Type != DataType.Nil
+			if (m_InitArray == 0 && m_Array == null && m_Entries == null && m_Prefix == 0 && count > 0 && IsNumber(ref values[first]))
+			{
+				DataType type = values[first].Type;
+
+				if (type == LuaValue.IntegerType && (m_Flags & FloatsFlag) != 0)
+					type = DataType.Nil; // they become floats, one by one
+
+				while (k < count && values[first + k].Type == type)
+					k++;
+
+				if (k == count)
+				{
+					StartList(type, count);
+
+					for (k = 0; k < count; k++)
+						m_List[k] = values[first + k].Integer;
+
+					m_InitArray = m_Prefix = m_Length = k;
+					return;
+				}
+
+				k = 0;
+			}
+
+			if (m_InitArray == 0 && m_List == null && m_Entries == null && m_Prefix == 0 && count > 0 && values[first].Type != DataType.Nil
 				&& (m_Array != null || TryGrowArrayFor(1)) && m_Array.Length >= count)
 			{
 				LuaValue[] array = m_Array;

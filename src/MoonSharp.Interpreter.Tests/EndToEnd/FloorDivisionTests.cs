@@ -298,7 +298,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// The dynamic expression evaluator takes its own path through the tree
 		// ---------------------------------------------------------------
 
-		[Lua52]
 		[Test]
 		public void FloorDiv_InADynamicExpression()
 		{

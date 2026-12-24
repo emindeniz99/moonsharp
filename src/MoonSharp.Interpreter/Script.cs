@@ -1052,7 +1052,8 @@ namespace MoonSharp.Interpreter
 
 				if (metafunction == null)
 					throw new ArgumentException("a " + function.Type.ToLuaTypeString() + " value is not a function and has no __call metamethod"
-						+ (function.Type == DataType.Thread ? ", call Coroutine.Resume" : ""), "function");
+						+ (function.Type == DataType.Thread ? ", call Coroutine.Resume"
+							: function.Type == DataType.Nil || function.Type == DataType.Void ? ": does the script define the function that you call, and did the script load?" : ""), "function");
 
 				return this.CreateDynamicExecutionContext().Call(function, args);
 			}

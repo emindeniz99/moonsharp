@@ -2164,9 +2164,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Counts the string or the list that <paramref name="callback"/> returned (<see cref="Script.MemoryLimit"/>), while
-		/// its arguments are still the top <paramref name="argsCount"/> values. A library function has counted the strings
-		/// it wrote to the value stack (LibraryResults.Results).
+		/// Counts the string, the list, the function or the userdata that <paramref name="callback"/> returned
+		/// (<see cref="Script.MemoryLimit"/>), while its arguments are still the top <paramref name="argsCount"/> values.
+		/// A library function has counted the strings it wrote to the value stack (LibraryResults.Results).
 		/// </summary>
 		private void ChargeResult(CallbackFunction callback, LuaValue result, int argsCount)
 		{
@@ -2185,9 +2185,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_Script.Charge((long)MemoryMeter.TupleItemBytes * values.Length);
 
 				foreach (DynValue v in values)
+				{
 					if (v.Type == DataType.String && !callback.MovesValues)
 						m_Script.ChargeString(v.String);
+					else if (v.Type == DataType.ClrFunction || v.Type == DataType.UserData)
+						m_Script.Charge(MemoryMeter.ObjectBytes(v.Type, v.ToLuaValue().Object));
+				}
 			}
+			else if (result.Type == DataType.ClrFunction || result.Type == DataType.UserData)
+				m_Script.Charge(MemoryMeter.ObjectBytes(result.Type, result.Object));
 		}
 
 		/// <summary>

@@ -252,6 +252,35 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertStopped("local t = {} held = t for i = 1, 1e7 do t[i] = dynamic.prepare(('1+'):rep(20) .. i) end");
 		}
 
+		// A function or a userdata that a C# function returns is an object as well. Nothing counted them, so a table
+		// of them held several times the limit before the next measurement: its slots are 24 bytes each.
+		[Test]
+		public void MemoryLimit_FunctionsAndUserDataThatACSharpFunctionReturns()
+		{
+			var over = new List<string>();
+
+			foreach (string make in new[] {
+				"('ab'):gmatch('.')",
+				"json.null()",
+				"host()",
+				"select(2, hosts())",
+				"select(2, pcall(json.null))",
+			})
+			{
+				Script s = Limited();
+				s.Globals["host"] = DynValue.NewCallback((c, a) => MoonSharp.Interpreter.Serialization.Json.JsonNull.Create());
+				s.Globals["hosts"] = DynValue.NewCallback((c, a) => DynValue.NewTuple(DynValue.True, MoonSharp.Interpreter.Serialization.Json.JsonNull.Create()));
+				DynValue r = s.DoString("return pcall(function() local t = {} held = t for i = 1, 1e7 do t[i] = " + make + " end end)");
+				Assert.IsFalse(r.Tuple[0].Boolean, make + " did not fail");
+				StringAssert.EndsWith("not enough memory", r.Tuple[1].String, make);
+
+				if (s.MeasureMemory() >= Limit + Limit / 4)
+					over.Add(make + " holds " + s.MeasureMemory());
+			}
+
+			Assert.AreEqual("", string.Join("; ", over.ToArray()));
+		}
+
 		[Test]
 		public void MemoryLimit_Coroutines()
 		{

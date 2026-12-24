@@ -3917,3 +3917,12 @@ warning in the Console, with what to add: in an IL2CPP player generated bindings
 
 **Affected:** Unity projects that register types by reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns the
 warning off.
+
+## Generated descriptors have a class of their own
+
+**Before:** the source generator derived descriptors from `DispatchingUserDataDescriptor`.
+
+**After:** from `GeneratedUserDataDescriptor`, which derives from it. The interpreter does not look for overridden methods there, which
+took most of the first use of a type.
+
+**Affected:** nobody who does not write such classes. Code from an older generator compiles and works; it does not get the gain.

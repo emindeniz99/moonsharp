@@ -491,7 +491,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			List<WatchItem> locals = new List<WatchItem>();
 
-			if (stackFrameIndex >= m_ExecutionStack.Count)
+			if ((uint)stackFrameIndex >= (uint)m_ExecutionStack.Count) // -1: a continuation, no frame
 				return locals;
 
 			ref CallStackItem frame = ref CompleteFrame(stackFrameIndex);
@@ -522,7 +522,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			List<WatchItem> variables = new List<WatchItem>();
 
-			if (stackFrameIndex >= m_ExecutionStack.Count)
+			if ((uint)stackFrameIndex >= (uint)m_ExecutionStack.Count) // -1: a continuation, no frame
 				return variables;
 
 			ref CallStackItem frame = ref CompleteFrame(stackFrameIndex);

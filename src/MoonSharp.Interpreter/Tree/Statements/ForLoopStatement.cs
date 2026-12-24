@@ -115,9 +115,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_RefEnd);
 
+			EndAddress = bc.GetJumpPointForNextInstruction();
 			bc.Emit_CloseBlock(m_StackFrame);
 			bc.Emit_ForLoop(m_VarName, m_StackFrame, start);
-			EndAddress = bc.GetJumpPointForLastInstruction();
 
 			bc.LoopTracker.Loops.Pop();
 
@@ -152,9 +152,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_RefEnd);
 
+			EndAddress = bc.GetJumpPointForNextInstruction();
 			bc.Emit_CloseBlock(m_StackFrame);
 			bc.Emit_ForLoop(m_VarName, m_StackFrame, start, OpCode.ForLoop55);
-			EndAddress = bc.GetJumpPointForLastInstruction();
 
 			bc.LoopTracker.Loops.Pop();
 

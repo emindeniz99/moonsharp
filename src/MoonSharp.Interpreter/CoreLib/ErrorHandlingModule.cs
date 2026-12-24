@@ -50,6 +50,10 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				try
 				{
+					// As the VM counts a call of a C# function: its first argument and a single string result.
+					if (a.Length > 0 && a[0].Type == DataType.String)
+						executionContext.StringWork(a[0].String.Length);
+
 					Processor.EnterNative();
 					DynValue ret;
 
@@ -61,6 +65,9 @@ namespace MoonSharp.Interpreter.CoreLib
 					{
 						Processor.LeaveNative();
 					}
+
+					if (ret.Type == DataType.String)
+						executionContext.StringWork(ret.String.Length);
 
 					return ret.Type == DataType.TailCallRequest || ret.Type == DataType.YieldRequest
 						? ProtectRequest(executionContext.GetScript(), ret, funcName, handlerBeforeUnwind) : DynValue.NewTupleNested(DynValue.True, ret);

@@ -3923,7 +3923,19 @@ by `pcall` itself and went on to the next one.
 
 **After:** that `pcall` returns false and the message.
 
-**Affected:** scripts under a memory limit.
+Two more things changed with it, since the VM runs the C# function in the frame of `pcall`:
+
+- A `pcall` or `xpcall` of a C# function is one instruction less. A host that gives a script an exact number of
+  instructions (`InterruptHandler` with `n => n >= limit`) sees such a script get a little further.
+- Several results of the function are written on the value stack above the arguments before they move down. A
+  script at the very edge of the value stack can get "stack overflow" from such a `pcall` where the results fitted
+  before.
+
+The first argument and a single string result of the function count as work for the interrupt handler, as in a call
+without `pcall` (they did not while the VM ran it; a loop over `pcall(string.upper, long)` kept the handler waiting
+twelve times as long).
+
+**Affected:** scripts under a memory limit; hosts with exact instruction budgets.
 
 ## A static field of a type whose static constructor throws
 

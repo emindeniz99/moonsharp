@@ -93,3 +93,8 @@ assert(quest:Reward("gold") == nil)
 assert(quest:Reward("5", "gold") == "5 in gold")
 quest.Hint = nil
 assert(quest.Name(p, nil) == "ann")
+
+-- A method of C# that returns a task: the script gets the result.
+assert(quest:Load("gold") + 1 == 5)
+assert(quest:Save() == nil)
+assert(quest:Winner().Name == "ann")

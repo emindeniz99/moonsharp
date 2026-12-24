@@ -57,6 +57,8 @@ await script.DoStringAsync("wait(0.05) print('later')");
 `context.Await` takes a `Task`, a `Task<T>` or a `ScriptAwaitable`. `ScriptAwaitable.Create(isCompleted, onCompleted,
 getResult)` makes one from three delegates, for work that is no task.
 
+- **Typed Lua** ([luacats.md](luacats.md)): the definitions declare such a method with the result, `number` for
+  `Task<int>`, and a note that it waits.
 - **A task that is done already** is no wait: the call returns its result like any call, in the same frame and without
   garbage.
 - **A task that fails** is an error of the script in that line, with the message of the exception. `pcall` catches it.

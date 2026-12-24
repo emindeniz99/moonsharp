@@ -340,6 +340,49 @@ instruction with one result (games 1.005), and the pops of
 The times are the least of 14 (NativeAOT) and 7 (.NET) runs in turns. A single run can be off by a factor of two on this machine: the first
 one here said that register code took 1.7 times as long.
 
+### The same as IL2CPP code
+
+[C] 2026-12-24, `9c429441` (before) and `e7f1517b` (after): Unity 6000.0's il2cpp with the incremental collector, Unity's default; clang 18, x64, 4 cores,
+Lua 5.5, generated bindings. Least CPU time of 70 (calls) and 60 (games) runs in 14 and 12 rounds, all variants in turns, in each of four link orders;
+geometric means over the orders.
+
+| Register against stack code | Before | After | After, by link order |
+|---|---:|---:|---|
+| 97 loops of ClrCalls | 0.992 | 0.974 | 0.971, 0.981, 0.974, 0.970 |
+| the 13 in which C# calls Lua | 0.998 | 0.986 | |
+| the other 84 | 0.992 | 0.972 | |
+| nine games of VmLoops | 0.721 | 0.728 | 0.727, 0.736, 0.726, 0.721 |
+
+The change itself, after against before: register code 0.985 in the calls and 1.004 in the games, stack code 1.004 and 0.995.
+
+So the gain is there and about half of NativeAOT's (0.988 to 0.954). Nanoseconds, least of all runs, mean of the four orders:
+
+| | Stack | Register, before | Register, after |
+|---|---:|---:|---:|
+| C# calls a Lua function: `Action`, no argument | 158 | 155 | 155 |
+| C# calls a Lua function: `Action`, one number | 191 | 189 | 186 |
+| C# calls a Lua function: `Func`, two `int`s and an `int` back | 208 | 206 | 202 |
+| Lua calls a method with an `int` | 193 | 195 | 184 |
+| Lua calls a method with an object | 240 | 244 | 232 |
+| Lua reads an `int` property | 203 | 200 | 188 |
+| A C# event with a Lua handler | 173 | 172 | 170 |
+
+Four of the 97 loops take more than 1.05 of the time of stack code, in every link order. The instructions are the slope between two numbers of
+operations, counted with `steps.sh`:
+
+| | Time, stack | Register | | Instructions |
+|---|---:|---:|---:|---:|
+| `Obj.Static2(i, 2)` | 260 | 282 | 1.09 | 1.06 |
+| `Obj.Static0()` | 213 | 229 | 1.07 | 1.06 |
+| `x = o.Thing == item` | 676 | 716 | 1.06 | 1.08 |
+| `new_struct` | | | 1.05 | not counted |
+
+`Obj.Static0()` and `o.Thing` pay for a question: `ExecIndex` asks `IsMethodCall` for each member that it reads, and there `StackAddress` searches the frames for
+the stack instruction, 70 instructions instead of 20. The register instruction knows the answer: only that of `o:f()` reads a method to call it. [S]
+
+The first 7 rounds alone gave 1.012 before and 0.964 after, with single loops off by up to 1.9 in one order: something else ran on the machine. One of 20
+values moved by more than a fifth between the two series. Four link orders that agree are the sign that it is quiet.
+
 ## Repeating it
 
 ```sh

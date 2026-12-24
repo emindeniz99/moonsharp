@@ -365,6 +365,54 @@ def big():
     ks=[table_,table_,locals_,args_,chain,concat,nest,many,stmts]
     return 'local function f(...) return ... end\n'+'\n'.join(f'P(pcall(function(...) {c(ks)()} end, 7, nil, 8))' for _ in range(ri(1,3)))
 
+# --- varargs: '...' is read where the caller put it, so what runs between two uses must not touch those slots
+def varargs():
+    count=lambda:c([0,1,1,2,2,3,4,5]+([30,31,32,33,63,64,65,249,250,251,300] if p(.25) else []))
+    value=lambda:c(['1','2','nil','false','"s"','"10"','"a,b"','T','-3','0.5','none()','two()','(two())'])
+    def lst(n):
+        if n>5: return f'table.unpack(big, {ri(1,3)}, {n})'
+        return ', '.join(value() for _ in range(n))
+    sel=lambda:c(['1','2','2','3','4','-1','-2','-3','"#"','"#"','#T','"2"','1.9','-1.5','2^31','-2^31','n','n + 1','-n','0','nil','31','64','250','select("#", ...)','(...)','{}'])
+    stir=lambda:c(['Y("y")','grow(60)','grow(500)','pcall(error, "e")','pcall(grow, 700, 1)','tail(1, 2, 3)','("abc"):gsub("%w", function(x) Y(x) end)','table.sort({3, 1, 2}, function(a, b) grow(9) return a < b end)','P(#M, M.x)','pcall(string.rep)','(function(...) local a, b, c = ... Y(a) return ... end)(...)','M(...)','coroutine.wrap(function(...) coroutine.yield(...) end)(...)','for _ in pairs({1, 2}) do Y("p") end','do local a, b, c, d, e = 1, 2, 3, 4, 5 end'])
+    def many(d=0):
+        "gives any number of values"
+        if d>2: return '...'
+        return c([lambda:'...']*4+[lambda:f'select({sel()}, ...)']*5+[lambda:f'select({ri(1,3)}, {many(d+1)})',lambda:f'id({args(d+1)})',lambda:f'tail({args(d+1)})',lambda:f'self:m({args(d+1)})',lambda:f'M({args(d+1)})',lambda:f'table.unpack({{{args(d+1)}}})',lambda:f'table.unpack({{{args(d+1)}}}, 1, n)',
+            lambda:f'pcall({c(["id","tail","M","err","select","Yid"])}, {args(d+1)})',lambda:f'(function(...) {c(["",stir()+" "])}return {args(d+1)} end)({args(d+1)})',lambda:f'(function(a, b, ...) return {args(d+1)}, a, ... end)({args(d+1)})',lambda:f'coroutine.wrap(function(...) return {args(d+1)} end)({args(d+1)})',lambda:f'Yid({args(d+1)})',lambda:'("k=v"):find("(%w)=(%w)")',lambda:f'str({many(d+1)})',lambda:f'("abc"):byte({many(d+1)})'])()
+    def one(d=0):
+        return c([lambda:f'({many(d+1)})',lambda:f'select("#", {many(d+1)})',lambda:f'#{{{many(d+1)}}}' if 0 else '#{x = 1}',lambda:value().replace('none()','1'),lambda:'n',lambda:f'(select({sel()}, ...))',lambda:'(...)',lambda:f'type((...))',lambda:f'tostring((...))'])()
+    def args(d=0): return ', '.join([one(d) for _ in range(c([0,0,0,1,1,2]))]+[many(d)])
+    def string_():
+        x=lambda:c(['...','select(2, ...)','(...)','"Ab1"','12','nil','T','1.5','-1','2','"3"','"x"','n','{}'])
+        a=', '.join(x() for _ in range(ri(0,4)))
+        f=c(['upper','lower','len','rep','byte','sub','reverse','format','find','match']) # not char: numbers above 255 are characters here (lua-differences.md)
+        if f=='rep': return f'P(pcall(string.rep, {x()}, {c(["2","3","-1","0","1.9",chr(34)+"2"+chr(34),"nil","T","(...)"])}{c([""," , "+x()])}))'
+        return c([f'P(pcall(string.{f}, {a}))',f'P(("aBc"):{f}({a}))',f'local s = string.{f}({a}) P(s)',f'local a, b, d = ("aBc"):{f}({a}) P(a, b, d)'])
+    def st(d=0):
+        u=lambda:f'st{ri(0,99)}'
+        return c([lambda:f'P({args()})']*3+[lambda:stir(),lambda:stir(),lambda:f'local a, b = {many()} P(a, b)',lambda:f'local a, b, c, d = ... {stir()} P(d, c, b, a)',lambda:f'local a, b = ... local function g() a = b return a, b end b = 5 P(g()) P(...)',lambda:f'local a, a, b = {args()} P(a, b)',
+            lambda:f'local t = {{{many()}}} P(t[1], t[2], t[n], select("#", ...))',lambda:f'local t = {{{args()}}} t[1] = "w" P(t[1], t[2], ...)',lambda:f'local t = {{x = {one()}, {args()}}} P(t.x, t[1], t[2], t[3])',lambda:f'local t = {{{many()}}} for k in pairs(t) do t[k] = nil end t[2] = 1 t[1] = 2 P(#t, t[1], t[2], t[3], next(t, nil) ~= nil)',lambda:f'local t = table.pack({args()}) P(t.n, t[1], t[t.n])',
+            lambda:f'for i = 1, {c(["n","n + 1","3"])} do {c(["",stir()+" "])}{c(["local v = select(i, ...)","local v, w = select(i, ...)","local v = (select(i, ...))","local v = select(-i, ...)"])} if i < 6 then P(i, v) end end',lambda:f'for i, v in ipairs({{{many()}}}) do if i < 5 then {stir()} P(i, v) end end',lambda:f'local s = 0 for i = 1, n do s = s + (tonumber((select(i, ...))) or 0) end P(s)',
+            lambda:f'P(pcall(function(...) {st(d+1)} {stir()} return {args()} end, {args()}))' if d<2 else 'P(...)',lambda:f'if select("#", ...) > {ri(0,3)} then {st(d+1) if d<2 else "P(1)"} end',lambda:f'g1, T.v, g2 = {args()} P(g1, T.v, g2) T.v = nil',lambda:f'local x x, n = {many()} P(x, n) n = select("#", ...)',lambda:f'P({one()} == {one()}, {one()} and {one()})',lambda:f'P(tostring({one()}) .. "x")',lambda:string_(),lambda:string_(),lambda:string_(),
+            lambda:f'local co = coroutine.create(function(...) local a = coroutine.yield({args()}) {stir()} P(a, ...) coroutine.yield(select(2, ...)) return ... end) P(coroutine.resume(co, {args()})) {stir()} P(coroutine.resume(co, {args()})) P(coroutine.resume(co)) P(coroutine.resume(co))',lambda:f'P(xpcall(function(...) {stir()} error((select(1, ...))) end, function(m) return m, 1 end, {args()}))',lambda:f'M[{one()}] = {one()} P(M.x)',lambda:f'P({c(["select","id"])}({sel()}))',lambda:f'local select = function(...) return "mine", ... end P(select({sel()}, ...))',lambda:f'for i, v in id({c(["ipairs","next"])}, {{...}}, {c(["0","nil"])}) do if i ~= nil then P(i, v) end break end'])()
+    def fn(i):
+        params=c(['...','...','a, ...','a, b, ...','self, ...'])
+        return f'local function f{i}({params}) local n = select("#", ...) {" ".join(st() for _ in range(ri(1,4)))} '+c([lambda:f'return {many()}',lambda:f'return {args()}',lambda:f'return ({many()})',lambda:f'if n > {ri(0,4)} then return {f"f{i-1}" if i else "id"}({args()}) end return ...',lambda:'return ...',lambda:''])()+' end'
+    k=ri(1,3); uses=[]
+    for i in range(k):
+        for _ in range(ri(1,2)):
+            a=lst(count()); call=c([f'f{i}, {a}' if a else f'f{i}'])
+            uses.append(c([f'P(pcall({call}))',f'P(pcall({call}))',f'P(drive({call}))',f'P(pcall(function() local a, b, c = f{i}({a}) P(c, b, a) return f{i}({a}) end))'])) 
+    return '''local big = {} for i = 1, 310 do big[i] = i end local T, S, n, g1, g2 = {1, 2}, select, 3
+local function Y(...) if coroutine.running() and select(2, coroutine.running()) == false and DRIVEN then coroutine.yield(DRIVEN) end return ... end
+local function none() end local function two() return "p", "q" end local function id(...) return ... end local function tail(...) return id(...) end local function err(...) error((...), 0) end
+local function Yid(...) Y() return ... end local function str(...) return ("x"):rep(3), ... end
+local function grow(d, e) if d == 0 then if e then error("deep", 0) end return 0 end local a, b, c = d, d, d return 1 + grow(d - 1, e) end
+local M = setmetatable({}, {__call = function(self, ...) return Yid(...) end, __index = function(t, k) return Yid(k, 2) end, __newindex = function(t, ...) P("set", ...) end, __len = function(...) return select("#", ...) end})
+local self = {m = function(s, ...) return select(1, ...) end}
+local function drive(f, ...) DRIVEN = {} local co = coroutine.create(f) local r = table.pack(coroutine.resume(co, ...)) while r[1] and r[2] == DRIVEN and coroutine.status(co) ~= "dead" do r = table.pack(coroutine.resume(co, 1, 2, 3)) end DRIVEN = nil return table.unpack(r, 1, r.n) end
+'''+'\n'.join(fn(i) for i in range(k))+'\n'+'\n'.join(uses)
+
 def broken(text):
     "the program with line breaks in the middle of its statements: an error names the line Lua gives an instruction"
     o=[]; quote=None; q=c([.03,.1,.3])
@@ -375,7 +423,7 @@ def broken(text):
         o.append(x)
     return ''.join(o)
 def library(): return results(True)
-K=dict(fields=fields,library=library,results=results,yields=yields,gotos=gotos,closures=closures,assign=assign,travel=travel,tails=tails,numbers=numbers,errors=errors,logic=logic,big=big)
+K=dict(fields=fields,library=library,results=results,yields=yields,gotos=gotos,closures=closures,assign=assign,travel=travel,tails=tails,numbers=numbers,errors=errors,logic=logic,big=big,varargs=varargs)
 if __name__=='__main__':
     ks=kinds or list(K)
     def program():

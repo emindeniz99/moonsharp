@@ -1,6 +1,6 @@
 # A memory limit per script
 
-Date: 2026-12-23. Branch: `feat/script-sandbox`, based on `8a3cd0a`. Machine: 4-core x86-64 Linux VM shared with
+Date: 2026-12-23. Branch: `feat/script-sandbox`, based on `8a3cd0a`, with `next` at `ab46dd5` merged in. Machine: 4-core x86-64 Linux VM shared with
 other jobs; the times below were taken while those were paused. .NET 8.0.32, Mono 6.8.0.105.
 
 Every number was measured here unless it says otherwise. Unity, IL2CPP and phones were not measured.
@@ -64,36 +64,33 @@ at the last size made the walk over 100,000 records 3 times as fast.
 | 5,000 suspended coroutines | 16.2 | 0.96 | 1.5 | 0.80 | 2.0 |
 | 15,000 frames deep | 3.2 | 0.85 | 0.5 | 0.82 | 1.0 |
 | 100,000 `gmatch` iterators | 19.9 | 1.01 | 18.0 | 0.77 | 33.5 |
-| 2,000 loaded chunks | 13.4 | 0.85 | 0.0 | 0.83 | 0.5 |
+| 2,000 loaded chunks | 13.4 | 0.97 | 0.5 | 0.95 | 0.0 |
 
 The sizes are constants of 64-bit .NET. Mono's objects are a little larger.
 
 ## What it costs
 
 **Off.** 22 loops of [VmLoops](../../src/DevTools/Research/VmLoops/README.md) that allocate or write, CPU time, median
-of the ratio to `8a3cd0a` over alternating processes. "Same" is a second copy of `8a3cd0a`. The branch is
+of the ratio to `next` at `ab46dd5` over alternating processes. "Same" is a second copy of that build. The branch is
 the read-only tables and the memory limit together.
 
 | | Same | Branch, no limit | Branch, limit of 64 MB |
 |---|---:|---:|---:|
-| .NET 8, geometric mean of 12 rounds | 0.996 | 1.010 | 1.058 |
-| Mono, geometric mean of 10 rounds | 1.000 | 1.013 | 1.004 |
+| .NET 8, geometric mean of 12 rounds | 1.002 | 1.004 | 1.026 |
+| Mono, geometric mean of 10 rounds | 1.001 | 1.009 | 1.015 |
 
-These loops hold almost nothing, so the last column is the counting without the walks. On .NET 8 one row (`closure_new`) read
-1.41 there; measured again alone in 9 rounds it read 0.96, and without it the mean is 1.044. Single rows of .NET 8 move by 10%
-between two copies of one build, so its table only says "no large change". On Mono the rows differ by less
-than 1.5%. Slower there without a limit: `str_sub` 1.08, `tconcat100` 1.05,
-`str_gsub` 1.04, `coro_create` 1.03, `concat_num` 1.03. The build with a limit runs the same code and reads 0.99 for `str_sub`
-and `concat_num`, so part of that is the layout of the code. After these runs `table.concat` went
-from an addition and a comparison per value to a comparison, and the charge for a list that a Lua function returns was removed. The table is
-not measured again.
+These loops hold almost nothing, so the last column is the counting without the walks. The rows that got slower without
+a limit are those that make a small object and do little else: on .NET 8 the concatenation of two short strings 1.05 to 1.07 (6 to
+8 ns, the same in a second run) and a table of three elements 1.05; on Mono a table with a metatable 1.03, a coroutine 1.03 and
+appending to an array 1.02. A function call, a store to a field or an array element and arithmetic are within 1% on
+Mono; single rows of .NET 8 differ by up to 2.6% between two copies of one build.
 
-x86-64 instructions per operation (callgrind, .NET 8), which noise does not reach: geometric mean 1.015 without a limit
-and 1.024 with one, over 27 rows; worst `concat_num` 1.05, a new table 1.03, a function call 1.002, a store to a field 1.004.
+x86-64 instructions per operation (callgrind, .NET 8, before the merge with `ab46dd5`): geometric mean 1.015 without a limit
+and 1.024 with one, over 27 rows; a new table 1.03, a function call 1.002, a store to a field 1.004.
 
 Bytes per operation did not change in any allocation budget of the unit suite. A coroutine grew from 2,624 to 2,632 bytes.
 
-**On.** `memlimit cost`: a limit of 32 MB, by how much of it the script holds.
+**On.** `memlimit cost`, before the merge with `ab46dd5`: a limit of 32 MB, by how much of it the script holds.
 
 | Held, share of the limit | Only new tables, .NET 8 | Only new tables, Mono | Game loop, .NET 8 | Game loop, Mono |
 |---:|---:|---:|---:|---:|
@@ -120,17 +117,17 @@ will need several times that [U].
 
 ## No false stops
 
-`MemoryLimitTests` runs ten loops that allocate far more than 1 MB under a limit of 1 MB and hold little, and 40
+`MemoryLimitTests` runs ten loops that allocate far more than 1 MB under a limit of 1 MB and hold little, and 41
 scripts that need too much in one way each.
 
 The whole unit suite also ran with a build that walks after every 0 to 4 KB allocated, under a limit no test reaches,
-to look for walks that crash or change a result. 1,431 of 1,445 tests passed. The 14 others are expected: 11 measure allocated bytes and saw
+to look for walks that crash or change a result (before the merge). 1,431 of 1,445 tests passed. The 14 others are expected: 11 measure allocated bytes and saw
 those of the walks, one checks that the limit is off by default, and two share prime tables between scripts.
 
 ## Decision
 
 Implemented, off by default. It meets the three conditions set for it: no measurable cost without a limit on
-operations that allocate nothing and about 1% on those that allocate; 0 to 2% for a game loop with a limit
+operations that allocate nothing and 0.4 to 0.9% on average on those that allocate (5% for a short `..`); 0 to 2% for a game loop with a limit
 four times what the script holds (14 to 30% for a loop that does nothing else but allocate); and no stop of a script that only makes garbage.
 
 ## Commands

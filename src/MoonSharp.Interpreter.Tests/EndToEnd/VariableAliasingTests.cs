@@ -329,7 +329,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public Dictionary<string, string> Locals;
 
 			public DebuggerCaps GetDebuggerCaps() { return DebuggerCaps.CanDebugSourceCode; }
-			public void SetDebugService(DebugService debugService) { }
+			public DebugService Service;
+			public void SetDebugService(DebugService debugService) { Service = debugService ?? Service; }
 			public void SetSourceCode(SourceCode sourceCode) { }
 			public void SetByteCode(string[] byteCode) { }
 			public bool IsPauseRequested() { return PauseRequested; }
@@ -365,7 +366,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Script s = new Script();
 			var debugger = new LocalsDebugger();
 			s.AttachDebugger(debugger);
-			s.Globals["pause"] = DynValue.NewCallback((ctx, args) => { debugger.PauseRequested = debugger.Record = true; return DynValue.Nil; });
+			s.Globals["pause"] = DynValue.NewCallback((ctx, args) => { debugger.PauseRequested = debugger.Record = true; debugger.Service.Look(); return DynValue.Nil; });
 
 			s.DoString(@"
 				local function f(p)

@@ -205,7 +205,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			m_ExecutionStack.Peek().Results = 0;
 
-			if (m_Debug.ActiveDebugger != null)
+			if (m_Debug.Watcher != null)
 			{
 				foreach (RStatement s in p.Statements)
 				{
@@ -2436,7 +2436,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								int depth = m_ExecutionStack.Count;
 								address = Internal_ExecCall(arguments, ins.Op == ROp.CallT ? resume + 2 : resume, null, null, m_RootChunk.Code[call].OpCode == OpCode.ThisCall, call);
 
-								if (address == RESULTS_TRAP && m_ResultsFunction == a && m_ExecutionStack.Count == depth && debug.ActiveDebugger == null)
+								if (address == RESULTS_TRAP && m_ResultsFunction == a && m_ExecutionStack.Count == depth && debug.Watcher == null)
 								{
 									// The results of a C# function are above its arguments.
 									first = m_FirstResult;
@@ -2710,7 +2710,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					RegisterProto entered = m_RootChunk.RegisterCodeAt(address);
 
-					if (entered != null && debug.ActiveDebugger == null)
+					if (entered != null && debug.Watcher == null)
 					{
 						errorPtr = resume;
 						RegisterStart(entered);

@@ -15,6 +15,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public AttachedDebugger DebuggerAttached = null;
 			// The attached debugger, or null while Script.DebuggerEnabled is false.
 			public AttachedDebugger ActiveDebugger { get { return DebuggerEnabled ? DebuggerAttached : null; } }
+
+			// The active debugger while it has to see every instruction: until its first statement, during a step, while
+			// a pause is asked for, and as long as the script has a breakpoint. Otherwise null, and the script runs as
+			// without a debugger (Processor.LookOrRest); errors still go to ActiveDebugger.
+			public AttachedDebugger Watcher
+			{
+				get
+				{
+					AttachedDebugger attached = DebuggerAttached;
+					return attached != null && attached.Watching && DebuggerEnabled ? attached : null;
+				}
+			}
+
+			// How many SourceRefs have a breakpoint that Processor.SetBreakpoint has set.
+			public int Breakpoints;
 			public List<SourceRef> BreakPoints = new List<SourceRef>();
 
 			// The loop decrements Countdown on every instruction and takes the slow path
@@ -51,6 +66,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public readonly bool LineBased;
 
 			public DebuggerAction.ActionType CurrentAction = DebuggerAction.ActionType.None;
+			// See DebugContext.Watcher. Another thread can ask for a pause or set a breakpoint: the script's thread sees it
+			// when a call of the host begins and every INTERRUPT_INTERVAL instructions.
+			public bool Watching = true;
 			public int ByteCodeTarget = -1;
 			// The frame a step started in: a processor and its number of frames.
 			public Processor StepProcessor;

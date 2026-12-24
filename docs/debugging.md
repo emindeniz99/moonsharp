@@ -28,13 +28,18 @@ server.Dispose(); // when the host ends; a stopped script goes on
   a third argument that gives the path: `AttachToScript(script, name, source => path)`. `@` in front of
   the name of a file, as Lua writes it, does not count.
 - A stopped script blocks the thread that called it. In Unity that is the main thread, so the editor
-  or player does not respond until the script goes on. A time limit in `InterruptHandler` keeps counting.
-- An attached script counts more instructions than without a debugger, so an instruction limit can stop it earlier.
+  or player does not respond until the script goes on, and play mode cannot be left: continue in VS Code
+  first. A time limit in `InterruptHandler` keeps counting.
+- While a breakpoint is set or a step is under way, an attached script counts more instructions than without a
+  debugger, so an instruction limit can stop it earlier.
 - `ReplaceAttachedScript(old, new)` keeps the thread for a new `Script`, for example after a
   hot reload. `Detach(script)` ends debugging and lets the script go on.
-- An attached script runs slower even when no client is connected, since the debugger looks at every
-  instruction. The server lets anyone on the machine read and change the scripts. Leave it out of
-  the builds you ship.
+- An attached script runs as fast as without a debugger while there is nothing to look for: no client, or a
+  client with no breakpoint that waits for errors. From the first breakpoint on, in any file, until the last one
+  is taken away, and during a step, the debugger looks at every instruction and the scripts take about six
+  times as long. A function that runs at that moment stays slow until it returns
+  ([register-code.md](register-code.md#what-still-runs-as-stack-code)).
+- The server lets anyone on the machine read and change the scripts. Leave it out of the builds you ship.
 
 ## In Visual Studio Code
 

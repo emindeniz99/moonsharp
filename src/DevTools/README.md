@@ -24,6 +24,7 @@ says; those without were not tried on that day.
 | Do the debuggers survive random clients? | `dotnet build -c Release -f net8.0 $r/Debugger -o $o/dbg/core && DBG_OUT=$o/dbg python3 $r/Debugger/fuzz.py vscode 1 2` | 31 s |
 | Does the library survive trimming in a browser? | `src/DevTools/TrimTest/run-smoke.sh` | 12 s |
 | Does a long game lose memory? | `dotnet run -c Release -f net10.0 --project src/DevTools/Soak -- 100000 5000` | 16 s; 1,000,000 frames without the numbers |
+| Do the tools of this page still build and run? A new project has to be in it | `python3 tools/check-devtools.py` | 40 s |
 | Would the tests notice a known fault? | `python3 tools/controls/check.py` | 104 s |
 
 ## How fast, and how much memory?
@@ -58,11 +59,7 @@ says; those without were not tried on that day.
 `LuaCSharp`, `OtherEngines`, `EngineScan`, `Profile`, `CompileBisect`, `TableOrder`, `UnityEnhancedPoc`, `RegisterVm` and
 `AotExceptions`. Most need old commits, which their READMEs name.
 
-## Nobody would miss
+## Removed
 
-- `Research/OneTest`: `DotNetCoreTestRunner.dll /unit /test:Fixture.Name` does the same since 2026-12-24.
-- `Research/Review`: each of its findings is fixed and has a test.
-- `Research/ChunkGrowth`: it ends in an exception, because it reads private fields that are gone. Its note is finished.
-- `Playground`: two Lua files that print. CI runs it, and it checks nothing.
-- `PerformanceComparison`: MoonSharp against NLua in a few loops; `Rivals` and `VmLoops` say more. CI runs it, too.
-- `GeneratedInteropBench` and `Research/Loops`: they build, but `ClrCalls` and `VmLoops` measure the same things and more.
+`Playground`, `PerformanceComparison`, `GeneratedInteropBench` and, of `Research`, `OneTest`, `Review`, `ChunkGrowth` and
+`Loops`. The last commit with them is `a67f02f9`. To run one test: `DotNetCoreTestRunner.dll /unit /test:Fixture.Name`.

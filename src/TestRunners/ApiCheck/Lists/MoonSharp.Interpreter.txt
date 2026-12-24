@@ -429,6 +429,7 @@ MoonSharp.Interpreter.Debugging.DebugService.GetBreakpointLines(SourceCode src):
 MoonSharp.Interpreter.Debugging.DebugService.GetLocals(int frameIndex): public List<WatchItem>
 MoonSharp.Interpreter.Debugging.DebugService.GetUpvalues(int frameIndex): public List<WatchItem>
 MoonSharp.Interpreter.Debugging.DebugService.IsErrorCaught(): public bool
+MoonSharp.Interpreter.Debugging.DebugService.Look(): public void
 MoonSharp.Interpreter.Debugging.DebugService.OwnerScript: public Script { get; }
 MoonSharp.Interpreter.Debugging.DebugService.ResetBreakPoints(SourceCode src, Dictionary<int, DynamicExpression> breakpointLines): public Dictionary<int, DynamicExpression>
 MoonSharp.Interpreter.Debugging.DebugService.SetVariable(SymbolRef variable, DynValue value, int frameIndex): public void
@@ -1200,6 +1201,9 @@ MoonSharp.Interpreter.MoonSharpPropertyAttribute..ctor(): public constructor
 MoonSharp.Interpreter.MoonSharpPropertyAttribute..ctor(string name): public constructor
 MoonSharp.Interpreter.MoonSharpPropertyAttribute.Name: public string { get; }
 MoonSharp.Interpreter.MoonSharpPropertyAttribute: sealed class : Attribute
+MoonSharp.Interpreter.MoonSharpShowMemberAttribute..ctor(string memberName): public constructor
+MoonSharp.Interpreter.MoonSharpShowMemberAttribute.MemberName: public string { get; }
+MoonSharp.Interpreter.MoonSharpShowMemberAttribute: sealed class : Attribute
 MoonSharp.Interpreter.MoonSharpUserDataAttribute..ctor(): public constructor
 MoonSharp.Interpreter.MoonSharpUserDataAttribute.AccessMode: public InteropAccessMode { get; set; }
 MoonSharp.Interpreter.MoonSharpUserDataAttribute: sealed class : Attribute

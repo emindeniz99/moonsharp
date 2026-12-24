@@ -896,7 +896,7 @@ on such a member being missing, and Hardwire and LuaCATS output for types
 whose base classes declare public statics: the new members appear on the
 derived type too. For example, a registered Unity component now also exposes
 the public static methods of `UnityEngine.Object`, such as `Destroy` and
-`Instantiate`.
+`Instantiate`. (Those of an engine's classes are [hidden again](#scripts-do-not-see-what-unitys-classes-call-by-name).)
 
 ## Lists and dictionaries become tables under automatic registration
 
@@ -4930,6 +4930,89 @@ with `params DynValue[]` and `params object[]`. The compiler of the .NET SDK tak
 
 **Affected:** nobody has to change code; a game in Unity can drop the `new DynValue[0]` it had to pass.
 
+## Scripts do not see what Unity's classes call by name
+
+**Before:** a registered `MonoBehaviour` showed scripts every public member of its base classes. `hero:SendMessage("Secret")`,
+`hero:Invoke("Secret", 0)` and `hero:StartCoroutine("Secret")` ran any method of the object with that name, also a private one, in every
+sandbox. `Hero.Destroy(x)` and the other static members of `UnityEngine.Object` came with each component too.
+
+**After:** a type that derives from a class of Unity does not show what it inherits from there and what
+
+- reaches C# by a name in text: `SendMessage`, `SendMessageUpwards`, `BroadcastMessage`, `Invoke`, `InvokeRepeating`,
+  `StartCoroutine(string)`. For Godot: `Call`, `Callv`, `CallDeferred`, `Get`, `Set`, `EmitSignal`, `Rpc` and their relatives;
+- is static, but for operators: `Destroy`, `Instantiate`, `FindObjectsOfType`, `DontDestroyOnLoad`.
+
+`name`, `transform`, `enabled`, `gameObject`, `GetComponent`, `CancelInvoke` and the rest stay. The error names the reason and the way back.
+All ways to bind do the same: reflection, generated bindings, Hardwire. LuaCATS lists the same members.
+
+To show one, write `[MoonSharpShowMember("SendMessage")]` on the class, or a public method of your own that sends what scripts may send.
+A class of the engine that you register itself shows what it declares: `UnityEngine.Object` its `Destroy`, and **`GameObject` its
+`SendMessage`**. Take that away with
+`((DispatchingUserDataDescriptor)UserData.RegisterType<GameObject>()).RemoveMember("SendMessage")`, and the same for `SendMessageUpwards`
+and `BroadcastMessage`.
+
+**Affected:** scripts that call these methods on a component. Bindings that were generated or hardwired before have to be made again.
+
+## Syntax errors name what is missing, as Lua does
+
+**Before:** most syntax errors said "unexpected symbol near" the token: `if x = 1 then end` gave "unexpected symbol near '='", a block
+without its `end` gave "unexpected symbol near '<eof>'". A closing bracket named its opening one on the same line too
+("')' expected (to close '(' at line 1)"), and `function f(a,) end` loaded.
+
+**After:** the texts of Lua 5.2.4 and 5.5.1, which are the same: "'then' expected near '='", "'do' expected", "<name> expected",
+"'=' or 'in' expected", "function arguments expected near '='", "syntax error near 'x'" for an expression that is no statement,
+"'end' expected (to close 'if' at line 1) near <eof>" for a block (the opening keyword is named when it is on another line, and the end
+of the chunk is `<eof>` without quotes), and "<name> or '...' expected near ')'" for the comma. `SyntaxErrorException` and its
+`IsPrematureStreamTermination` are as before. A template library that passes the message of `load` on to its user (etlua does) now
+passes Lua's.
+
+**Affected:** scripts, tests and tools that compare the text of a syntax error; a chunk with a comma before the `)` of its parameters.
+
+## The levels of `error` do not count a function that ended in a tail call
+
+**Before:** in `local function raise(m) error(m, 2) end` and `local function check(m) return raise(m) end`, an error raised through
+`check("x")` had the position of the `return` in `check`. In Lua 5.2 and 5.5 `check` has no frame any more after its tail call, so level 2
+is the function that called `check`. Here the frame stays (below `ScriptOptions.TailCallOptimizationThreshold`), and `error` counted it.
+
+**After:** `error` steps over a frame of a script's function whose call of another script's function was `return f(...)`: the position is
+the line that called `check`, or none where Lua has none (the caller is `pcall` or the start of a coroutine). `return error(m, 2)` and
+`return pcall(f)` keep their frame, as in Lua, because the function called is a C function there. `debug.traceback` and `debug.getinfo`
+still list the frame ([docs/lua-differences.md](lua-differences.md)).
+
+**Affected:** scripts and tests that compare the position in such a message. The library lunajson reports parse errors this way.
+
+## `require` names the module that does not compile
+
+**Before:** `require "bad"` of a module with a syntax error raised the syntax error alone: "bad.lua:(1,10-11): unexpected symbol near '='".
+
+**After:** "error loading module 'bad' from file 'bad.lua':", a new line, a tab and that message, as in Lua 5.2 and 5.5 and as a file
+that the loader cannot read already had. The same goes for a module that is a dump while `Options.BinaryChunks` refuses dumps. The
+exception is still a `SyntaxErrorException` with the chunk and the line of the module; only its `DecoratedMessage` is longer.
+
+**Affected:** hosts and tests that compare the whole text of such an error.
+
+## `tostring` writes an address with `0x`
+
+**Before:** `tostring({})` was "table: 000000E9": eight hexadecimal digits in capitals. Lua writes "table: 0x5581e3c0a2b0".
+
+**After:** "table: 0x000000e9", and the same for a function, a coroutine, a userdata without `__tostring`, a file ("file (0x000000e9)")
+and `%p` of `string.format` in a Lua 5.5 script. The number is still a count of objects, not a place in memory, and
+`RefIdObject.FormatTypeString` writes it this way for a host too. Tests of libraries look for the shape: the specs of luassert match
+"table: 0x%x+".
+
+**Affected:** scripts, tests and logs that compare the text of such a value.
+
+## `os.setlocale` answers "C" or nil
+
+**Before:** `os.setlocale` returned "n/a" for every call.
+
+**After:** as Lua does where only the C locale is installed: "C" for a query (`os.setlocale()`), for "C", "POSIX" and the empty string,
+and nil for any other locale; a category that Lua does not know is a "bad argument #2 ... (invalid option ...)". The interpreter never
+follows the locale of the machine, so nothing else changes. A library that tries a locale with a decimal comma and takes a name as
+success (dkjson's tests do) now sees that it cannot have it.
+
+**Affected:** scripts that compared the result with "n/a".
+
 ## What the original changed between 2.0.0 and the base of this fork
 
 The entries above start at the fork's base, the original's `master` of 2020. A game that comes from the release 2.0.0 of 2016 also meets what
@@ -4943,3 +5026,22 @@ the original changed in between. Found by running one host on both ([upgrading.m
 | strings compared by the rules of the device's culture: `"Z" < "a"` was false, and a sorted list was `_x a A b B` | by their characters, as Lua does in the C locale: true, and `A B _x a b` |
 
 **Affected:** scripts that give fractions to integers of C#, and scripts that sort or compare text.
+
+## A debugger is asked for a pause less often
+
+While a debugger is attached, the interpreter called `IDebugger.IsPauseRequested` before every instruction and ran the
+script without fused instructions and without register code: 6 to 12 times the time, also with no client and no
+breakpoint. Now it does that only while there is something to look for: until the first statement after the debugger
+came, during a step, while a pause is asked for, and as long as any breakpoint is set. Otherwise the script runs as
+without a debugger, and `IsPauseRequested` is called when a call of the host begins and every 10,000 instructions.
+
+- A debugger that wants the stop at the next statement calls the new `DebugService.Look()` when its answer to
+  `IsPauseRequested` changes. Both servers of the library do. Without the call the pause comes up to 10,000
+  instructions later, or with the next call of the host.
+- A breakpoint counts when `DebugService.ResetBreakPoints` or a `DebuggerAction` sets it. One written directly into
+  `SourceRef.Breakpoint` is hit only while the debugger looks for another reason.
+- A step from a stop at an error goes on in the next statement of a function that ran as register code. It ended in the
+  rest of the line with `pcall` when the function was stack code from its start.
+- The count that `ScriptOptions.InterruptHandler` gets is that of a script without a debugger while the debugger rests.
+
+**Affected:** hosts with an `IDebugger` of their own. Scripts and the two debug servers: nothing but the speed.

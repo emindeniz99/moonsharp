@@ -350,6 +350,10 @@ namespace MoonSharp.RemoteDebugger
 						break;
 					case "pause":
 						m_RequestPause = true;
+
+						if (m_DebugService != null)
+							m_DebugService.Look();
+
 						break;
 					case "error_rx":
 						m_ErrorRegEx = new Regex(arg.Trim());

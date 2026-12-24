@@ -123,6 +123,15 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				m_LValues.Add(CheckVar(lcontext, e));
 			}
 
+			// An expression that is neither a call nor the start of an assignment: Lua's "syntax error".
+			if (m_LValues.Count == 1 && lcontext.Lexer.Current.Type != TokenType.Op_Assignment)
+			{
+				throw new SyntaxErrorException(lcontext.Lexer.Current, "syntax error near {0}", Near(lcontext.Lexer.Current))
+				{
+					IsPrematureStreamTermination = (lcontext.Lexer.Current.Type == TokenType.Eof)
+				};
+			}
+
 			CheckTokenType(lcontext, TokenType.Op_Assignment);
 
 			m_RValues = Expression.ExprList(lcontext);

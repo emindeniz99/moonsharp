@@ -60,6 +60,7 @@ Console.WriteLine(hp.ToObject().GetType().Name + " " + b + " " + c);
 | Code that looks into the text of an error finds another text | scripts and hosts that match messages | below |
 | `pcall(error, {code = 7})` gives the table; it gave `bad argument #1 to 'error' (string expected, got table)` | scripts with their own error objects | read `e.code` |
 | A script takes another way after `pcall` | scripts that tried what 2.0.0 refused: a Lua function for an `Action` or `Func` of C#, `hero.Hurt.add(f)` on an `event Action<int>`, `for item in hero:Items()` on an `IEnumerable<string>`, `string.format("%s", nil)` | these work now |
+| `SendMessage is a method of UnityEngine.Component that reaches C# by a name in text`, the same for `Invoke`, `InvokeRepeating` and `BroadcastMessage`; `StartCoroutine("Name")` is a bad argument | Unity: scripts that call these on a component | `[MoonSharpShowMember("SendMessage")]` on the class, or a method of your own ([why](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)) |
 | `bad binary format (Invalid version)` | games that ship `Script.Dump` output | dump again; bytecode belongs to one version of the library and of Lua |
 
 ```lua

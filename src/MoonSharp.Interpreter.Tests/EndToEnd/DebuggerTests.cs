@@ -30,7 +30,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public void SetSourceCode(SourceCode sourceCode) { Sources.Add(sourceCode); }
 			public string[] ByteCode;
 			public void SetByteCode(string[] byteCode) { ++ByteCodeCount; ByteCode = byteCode; }
-			public bool IsPauseRequested() { return false; }
+			public int PauseAsked;
+			public Func<bool> OnPause = () => false;
+			public bool IsPauseRequested() { ++PauseAsked; return OnPause(); }
 			public Action<ScriptRuntimeException> OnException = ex => { };
 			public bool SignalRuntimeException(ScriptRuntimeException ex) { OnException(ex); return OnError(); }
 			public int EndedCount;
@@ -105,6 +107,74 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			script.DetachDebugger();
 			Assert.IsFalse(script.DebuggerEnabled);
+		}
+
+		// ---- a debugger with nothing to look for (no breakpoint, no step, no pause) does not look ----------------
+
+		const string LongLoop = "local n = 0\nfor i = 1, 100000 do\n  n = n + i % 7\nend\nreturn n";
+
+		[Test]
+		public void Debugger_WithNothingToLookFor_IsNotAskedAtEachInstruction()
+		{
+			var debugger = new TestDebugger();
+			DynValue result = ScriptWith(debugger).DoString(LongLoop);
+
+			Assert.AreEqual(300000, result.Number);
+			Assert.AreEqual("1", string.Join(",", debugger.Lines)); // the first statement after it was attached
+			// It was asked for a pause before each of 300,000 instructions; now when the call begins and every 10,000.
+			Assert.Less(debugger.PauseAsked, 200);
+		}
+
+		[Test]
+		public void Debugger_APauseThatComesWhileItRests_StopsTheLoop()
+		{
+			var debugger = new TestDebugger();
+			// The pause comes the second time the running loop asks, as from another thread; the stop takes it back.
+			bool running = false, pause = false;
+			int asked = 0;
+			debugger.OnPause = () => pause || (pause = running && ++asked == 2);
+			debugger.OnStop = () => { running = !running; pause = false; return DebuggerAction.ActionType.Run; };
+
+			DynValue result = ScriptWith(debugger).DoString(LongLoop);
+
+			Assert.AreEqual(300000, result.Number);
+			Assert.AreEqual("1,3", string.Join(",", debugger.Lines));
+			Assert.Less(debugger.PauseAsked, 200); // and it rests again after the stop
+		}
+
+		[Test]
+		public void Debugger_ABreakpointSetWhileItRests_IsHitInTheNextLine()
+		{
+			var debugger = new TestDebugger();
+			Script script = ScriptWith(debugger);
+			script.Globals["mark"] = (Action)(() => debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>() { { 4, null } }));
+			// Without breakpoints again from the stop on.
+			debugger.OnStop = () =>
+			{
+				if (debugger.Lines.Count > 1)
+					debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>());
+
+				return DebuggerAction.ActionType.Run;
+			};
+
+			DynValue result = script.DoString("local n = 0\nfor i = 1, 100000 do n = n + i % 7 end\nmark()\nn = n + 1\nfor i = 1, 100000 do n = n + i % 7 end\nreturn n");
+
+			Assert.AreEqual(600001, result.Number);
+			Assert.AreEqual("1,4", string.Join(",", debugger.Lines));
+			Assert.Less(debugger.PauseAsked, 200);
+		}
+
+		[Test]
+		public void Debugger_AStepFromAnErrorStopWhileItRests_StopsInTheNextLine()
+		{
+			var debugger = new TestDebugger() { OnError = () => true };
+			int stops = 0;
+			debugger.OnStop = () => ++stops == 2 ? DebuggerAction.ActionType.StepOver : DebuggerAction.ActionType.Run;
+
+			DynValue result = ScriptWith(debugger).DoString("local n = 0\nfor i = 1, 30000 do n = n + 1 end\nlocal ok = pcall(function()\n  error('x')\nend)\nn = n + 1\nreturn n");
+
+			Assert.AreEqual(30001, result.Number);
+			Assert.AreEqual("1,4,3", string.Join(",", debugger.Lines)); // the error, then the rest of the line with pcall
 		}
 
 		[Test]

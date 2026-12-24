@@ -41,6 +41,47 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
+		/// <summary>
+		/// Sets or takes away a breakpoint and counts it: with none, a debugger that runs does not look at the
+		/// instructions (<see cref="LookOrRest"/>).
+		/// </summary>
+		private void SetBreakpoint(SourceRef source, bool on)
+		{
+			if (source.Breakpoint != on)
+			{
+				source.Breakpoint = on;
+				m_Debug.Breakpoints += on ? 1 : -1;
+
+				// The first one: a running loop takes the slow path at its next instruction, as when a debugger is attached.
+				if (on && m_Debug.Breakpoints == 1)
+					m_Debug.Rearm(0);
+			}
+		}
+
+		/// <summary>
+		/// Decides whether the debugger has to see every instruction from here on. It has nothing to look for when its
+		/// last answer was to run, no breakpoint is set and no pause is asked for: the script then runs its fused
+		/// instructions and its register code, as without a debugger. Called where a call of the host begins, at every
+		/// checkpoint of a debugger that rests (every INTERRUPT_INTERVAL instructions, and at once after the first
+		/// breakpoint is set), so a breakpoint or a pause that another thread brings is seen then.
+		/// </summary>
+		private void LookOrRest(AttachedDebugger attached)
+		{
+			bool watch = attached.CurrentAction != DebuggerAction.ActionType.Run || m_Debug.Breakpoints > 0
+				|| attached.Debugger.IsPauseRequested();
+
+			// What the debugger knew about the frames is old after a rest.
+			if (watch && !attached.Watching)
+				attached.ForgetTraces();
+
+			attached.Watching = watch;
+		}
+
+		internal void LookAtDebugger()
+		{
+			m_Debug.Rearm(0); // a running loop takes the slow path at its next instruction, which asks LookOrRest
+		}
+
 		internal bool DebuggerEnabled
 		{
 			get { return m_Debug.DebuggerEnabled; }
@@ -49,6 +90,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (value && !m_Debug.DebuggerEnabled && m_Debug.DebuggerAttached != null)
 				{
 					m_Debug.DebuggerAttached.ForgetTraces();
+					m_Debug.DebuggerAttached.Watching = true;
 					m_Debug.Rearm(0); // as when a debugger is attached
 				}
 
@@ -164,6 +206,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private void BreakInDebugger(AttachedDebugger attached, int instructionPtr)
 		{
+			WaitForAction(attached, instructionPtr);
+
+			// A step looks at the next instruction, also after a stop at an error, where the debugger may have rested.
+			LookOrRest(attached);
+
+			if (attached.Watching)
+				m_Debug.Rearm(0);
+		}
+
+		private void WaitForAction(AttachedDebugger attached, int instructionPtr)
+		{
 			attached.CurrentAction = DebuggerAction.ActionType.None;
 			RefreshDebugger(attached, false, instructionPtr);
 
@@ -252,14 +305,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (lineBreakpoints.TryGetValue(srf.FromLine, out var condition))
 				{
-					srf.Breakpoint = true;
+					SetBreakpoint(srf, true);
 					srf.BreakpointCondition = condition;
 
 					result[srf.FromLine] = condition; // a line can have several statements
 				}
 				else
 				{
-					srf.Breakpoint = false;
+					SetBreakpoint(srf, false);
 					srf.BreakpointCondition = null;
 				}
 			}
@@ -283,10 +336,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					//System.Diagnostics.Debug.WriteLine(string.Format("BRK: found {0} for {1} on contains", srf, srf.Type));
 
-					if (state == null)
-						srf.Breakpoint = !srf.Breakpoint;
-					else
-						srf.Breakpoint = state.Value;
+					SetBreakpoint(srf, state ?? !srf.Breakpoint);
 
 					if (srf.Breakpoint)
 					{
@@ -322,10 +372,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					//System.Diagnostics.Debug.WriteLine(string.Format("BRK: found {0} for {1} on distance {2}", nearest, nearest.Type, minDistance));
 
-					if (state == null)
-						nearest.Breakpoint = !nearest.Breakpoint;
-					else
-						nearest.Breakpoint = state.Value;
+					SetBreakpoint(nearest, state ?? !nearest.Breakpoint);
 
 					if (nearest.Breakpoint)
 					{
@@ -584,6 +631,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 					Name = dynExpr.ExpressionCode
 				};
 			}
+		}
+
+		/// <summary>
+		/// Whether a call of the script made this frame of a script's function as a tail call: its caller does
+		/// nothing after it but return its results. Lua gives such a caller's frame to the function it calls;
+		/// here the frame stays below the threshold of the tail call optimisation, and the levels of error()
+		/// step over it. A metamethod returns to the same place and is no tail call.
+		/// </summary>
+		internal bool CalledAsTailCall(WatchItem frame)
+		{
+			int address = frame.RetAddress;
+
+			if (frame.FrameIndex < 0 || frame.Address < 0 || address < 1 || address >= m_RootChunk.Count)
+				return false;
+
+			OpCode call = m_RootChunk.Code[address - 1].OpCode;
+			ref CodeInstruction I = ref m_RootChunk.Code[address];
+
+			return (call == OpCode.Call || call == OpCode.ThisCall) && I.OpCode == OpCode.Ret && I.NumVal == 1;
 		}
 
 		internal List<WatchItem> Debugger_GetCallStack(SourceRef startingRef)

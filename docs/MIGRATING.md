@@ -3273,8 +3273,8 @@ such as Unity's `Vector3.normalized`. A write-only property or an indexer gave a
 | `f:read` after `f:write` | the text that was there before | what follows the written text |
 | Two handles that append to one file | the second wrote over the text of the first | both at the end |
 | `io.tmpfile()` | could not be read | opened with `"w+"` |
-| `f:flush`, `f:seek`, `f:setvbuf` or `f:read` when the device fails, a full disk for example | the exception went through `pcall` to the host | nil, the message, 5; `f:lines()` raises it |
-| `f:close()` of a file whose last text does not fit | nil and a message; the file stayed open | nil, the message, 5; the file is closed |
+| `f:flush`, `f:seek`, `f:setvbuf` or `f:read` when the device fails, a full disk for example | the exception went through `pcall` to the host | nil, the message and C's error number: `nil, "No space left on device", 28`; `f:lines()` raises it |
+| `f:close()` of a file whose last text does not fit | nil and a message; the file stayed open | nil, the message and the number; the file is closed |
 | `f:lines()` of a file opened with `"w"` | an empty loop | error "Bad file descriptor" |
 
 In text mode `"\r\n"` still reads as a line end on every platform. Lua does that on Windows only.
@@ -3292,7 +3292,7 @@ at once.
 | | Before | After |
 |---|---|---|
 | `os.rename(old, new)` when `new` exists | nil and a message | replaces the file, as Lua does on Linux and macOS |
-| A missing file in `os.rename` and `os.remove` | `"x: No such file or directory."`, -1 | `"x: No such file or directory"`, 2 |
+| A missing file in `os.rename` and `os.remove` | `"x: No such file or directory."`, -1 | `"x: No such file or directory"`, 2 ([`os.rename` without the name](#osrename-names-no-file-in-its-message)) |
 | `os.execute(command)` with exit code 0 | nil, `"exit"`, 0 | true, `"exit"`, 0 |
 | `os.exit(true)`, `os.exit(false)` | error | exit codes 0 and 1 |
 
@@ -3604,6 +3604,63 @@ class fits the arguments.
 code does.
 
 **Affected:** hosts with hardwired types of that shape. Generate the code again to get the fix.
+
+## Arguments of `file:seek`
+
+**Before:** `f:seek("set", "2")` failed with "cannot convert a string to a clr type", and `f:seek("set", 1.5)` went to 2.
+
+**After:** text that is a number counts, and a fraction is an error, "not an integer in proper range", as in Lua 5.2.
+
+**Affected:** scripts that compute an offset with a division and do not round it.
+
+## `file:setvbuf` refuses an unknown mode
+
+**Before:** `f:setvbuf("bad")` and `f:setvbuf()` returned true and buffered everything.
+
+**After:** errors, as in Lua: the mode is `"no"`, `"full"` or `"line"`.
+
+**Affected:** scripts with a wrong mode.
+
+## `file:read` refuses a wrong format at the end of the file
+
+**Before:** `f:read("l")` and `f:read("a")`, which need Lua 5.3, were nil at the end of a file and an error before it.
+
+**After:** always an error, as in Lua 5.2: "invalid option" without the `*`, "invalid format" for an unknown letter.
+
+**Affected:** scripts that read an empty file with such a format.
+
+## `io.close(nil)` is an error
+
+**Before:** it closed the default output, as `io.close()` does.
+
+**After:** "bad argument #1 to 'close'", as in Lua. `io.close()` closes the default output as before.
+
+**Affected:** scripts that close a file that did not open.
+
+## A closed file is refused at once
+
+**Before:** `io.output(f)` and `io.input(f)` took a closed file, and `f:lines()` of one failed in the loop only.
+
+**After:** "attempt to use a closed file" from the call itself, as in Lua. `io.write`, `io.flush` and `io.read` say
+"standard output file is closed" and "standard input file is closed" when the default file is.
+
+**Affected:** scripts that compare these messages.
+
+## `os.rename` names no file in its message
+
+**Before:** `nil, "x: No such file or directory", 2`.
+
+**After:** `nil, "No such file or directory", 2`, as in Lua 5.2, because either file can be the cause. `os.remove` names it.
+
+**Affected:** scripts that show or compare the message.
+
+## `io.open` takes one `b` in its mode
+
+**Before:** `io.open(name, "rbb")` opened the file.
+
+**After:** "bad argument #2 to 'open' (invalid mode)", as in Lua 5.2.4.
+
+**Affected:** scripts with such a mode.
 
 ## `select` over `...` counts less work
 

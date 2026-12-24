@@ -78,7 +78,12 @@ namespace MoonSharp.Interpreter.CoreLib
 		// nil, the message and C's error number, as io.open returns them.
 		private static DynValue Failure(string fileName, Exception ex)
 		{
-			return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(IoModule.IoExceptionToLuaMessage(ex, fileName)),
+			return Failure(ex, IoModule.IoExceptionToLuaMessage(ex, fileName));
+		}
+
+		private static DynValue Failure(Exception ex, string message)
+		{
+			return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(message),
 				DynValue.NewNumber(IoModule.IoErrorNumber(ex)));
 		}
 
@@ -115,7 +120,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				if (!Script.GlobalOptions.Platform.OS_FileExists(fileNameOld))
 				{
-					return Failure(fileNameOld, new System.IO.FileNotFoundException());
+					throw new System.IO.FileNotFoundException();
 				}
 
 				Script.GlobalOptions.Platform.OS_FileMove(fileNameOld, fileNameNew);
@@ -123,7 +128,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (Exception ex)
 			{
-				return Failure(fileNameOld, ex);
+				return Failure(ex, IoModule.IoErrorText(ex)); // without a name: either file can be the cause
 			}
 		}
 

@@ -84,7 +84,7 @@ namespace MoonSharp.PhoneTest
 	public sealed class PhoneFrames : IPhoneMeasure
 	{
 		const float Dt = 1 / 60f;
-		const int Warm = 120, Counted = 60;
+		const int Warm = 120, Window = 50;
 		readonly string m_Name;
 		readonly bool m_CallsEach;
 		readonly Closure m_Empty;
@@ -136,14 +136,8 @@ namespace MoonSharp.PhoneTest
 			{
 				for (int i = 0; i < Warm; i++) Frame(); // until every list has its size
 				GarbageCollector.Mode before = GarbageCollector.GCMode;
-				GC.Collect();
 				GarbageCollector.GCMode = GarbageCollector.Mode.Disabled;
-				try
-				{
-					long start = GC.GetTotalMemory(false);
-					for (int i = 0; i < Counted; i++) Frame();
-					m_Garbage = (GC.GetTotalMemory(false) - start) / 1024.0 / Counted;
-				}
+				try { m_Garbage = Garbage(); }
 				finally { GarbageCollector.GCMode = before; }
 				GC.Collect();
 				m_At = -1;
@@ -163,6 +157,23 @@ namespace MoonSharp.PhoneTest
 			Frame();
 			m_Steps[m_At] = (Stopwatch.GetTimestamp() - now) * 1000.0 / Stopwatch.Frequency;
 			return true;
+		}
+
+		/// <summary>
+		/// KB in a frame, while nothing is collected. IL2CPP counts whole blocks of 4 KB, so objects that fill the holes
+		/// of old blocks do not count: the game plays until it has filled them, and the last half says how much it makes.
+		/// </summary>
+		double Garbage()
+		{
+			var used = new List<long> { GC.GetTotalMemory(false) };
+			var watch = Stopwatch.StartNew();
+			while (used.Count < 5 || watch.ElapsedMilliseconds < 1500 && used[used.Count - 1] - used[0] < 64 << 20)
+			{
+				for (int i = 0; i < Window; i++) Frame();
+				used.Add(GC.GetTotalMemory(false));
+			}
+			int half = used.Count / 2;
+			return (used[used.Count - 1] - used[half]) / 1024.0 / Window / (used.Count - 1 - half);
 		}
 
 		static string Times(double[] ms)

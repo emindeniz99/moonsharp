@@ -200,7 +200,26 @@ namespace UnityEngine.Scripting
 	public static class GarbageCollector
 	{
 		public enum Mode { Disabled, Enabled, Manual }
+#if ENABLE_IL2CPP
+		// The functions of libil2cpp that the engine calls (src/DevTools/Research/UnityLocal builds such a program).
+		[System.Runtime.InteropServices.DllImport("__Internal")] static extern void il2cpp_gc_enable();
+		[System.Runtime.InteropServices.DllImport("__Internal")] static extern void il2cpp_gc_disable();
+		[System.Runtime.InteropServices.DllImport("__Internal")] static extern bool il2cpp_gc_is_incremental();
+		static Mode s_Mode = Mode.Enabled;
+		public static Mode GCMode
+		{
+			get { return s_Mode; }
+			set
+			{
+				if (value == s_Mode) return;
+				if (value == Mode.Disabled) il2cpp_gc_disable(); else il2cpp_gc_enable();
+				s_Mode = value;
+			}
+		}
+		public static bool isIncremental { get { return il2cpp_gc_is_incremental(); } }
+#else
 		public static Mode GCMode { get; set; }
 		public static bool isIncremental { get { return false; } }
+#endif
 	}
 }

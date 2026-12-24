@@ -197,8 +197,8 @@ namespace MoonSharp.PhoneTest
 		static string Structs()
 		{
 			Script s = NewScript();
-			Is("2 4 6", Lua(s, "(function() local v = Vec.__new() v.X = 1 v.Y = 2 v.Z = 3 v = Api.Scale(v, 2) return v.X .. ' ' .. v.Y .. ' ' .. v.Z end)()"), "fields, argument and result");
-			Is("6", Lua(s, "(function() local v = Vec.__new() v.X = 3 v:Double() return v.X end)()"), "a method that changes the struct");
+			Is("2 4 6", Lua(s, "(function() local v = Vec.__new() v.X = 1 v.Y = 2 v.Z = 3 v = Api.Scale(v, 2) return string.format('%g %g %g', v.X, v.Y, v.Z) end)()"), "fields, argument and result");
+			Is("6", Lua(s, "(function() local v = Vec.__new() v.X = 3 v:Double() return string.format('%g', v.X) end)()"), "a method that changes the struct");
 			return null;
 		}
 

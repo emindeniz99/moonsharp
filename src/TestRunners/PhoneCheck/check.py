@@ -11,6 +11,7 @@ as an iOS and an Android player; give it once per Unity version. What this canno
 show: IL2CPP, stripping, the phone's own stacks.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import subprocess
@@ -43,10 +44,13 @@ for engine in a.unity_engine:
     for player in ["UNITY_IOS", "UNITY_ANDROID"]:
         run(["dotnet", "build", "-c", "Release", "-nologo", "-p:UnityEngineDir=" + str(engine.resolve()), "-p:Player=" + player, SWITCHES])
 hosts = [("net8.0", ["dotnet", "PhoneCheck.dll"])] + ([("net48", ["mono", "PhoneCheck.exe"])] if a.mono else [])
+runs = [([sys.executable, PHONE / "test_phone.py"],)]
 for framework, command in hosts:
     run(["dotnet", "build", "-c", "Release", "-nologo", "-f", framework, SWITCHES])
     out = HERE / "bin/Release" / framework
     phone.write_scripts(out / "Resources")
     (out / "Resources/phone-build.txt").write_text("PhoneCheck\nnone\noff\nthis commit\n")
-    run([command[0], out / command[1]], ("MOONSHARP_PHONE_RESULT", "MOONSHARP_PHONE_CHECK"))
-run([sys.executable, PHONE / "test_phone.py"])
+    runs.append(([command[0], out / command[1]], ("MOONSHARP_PHONE_RESULT", "MOONSHARP_PHONE_CHECK")))
+with ThreadPoolExecutor() as pool:  # nobody reads the times
+    for done in [pool.submit(run, *r) for r in runs]:
+        done.result()

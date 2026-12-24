@@ -34,7 +34,7 @@ def start():
     build = (fake / "installed").read_text()
     n = int((fake / "starts").read_text()) + 1 if (fake / "starts").exists() else 1
     (fake / "starts").write_text(str(n))
-    lines = ["MOONSHARP_PHONE_BUILD " + build, "MOONSHARP_PHONE_DEVICE Fake1,1 | OS 1", "RUNNING Scripts run", "PASS Scripts run", "RUNNING Structs"]
+    lines = ["MOONSHARP_PHONE_BUILD " + build, "MOONSHARP_PHONE_DEVICE Fake1,1 | OS 1 | stripping High | incremental GC on | 6 cores", "RUNNING Scripts run", "PASS Scripts run", "RUNNING Structs"]
     crashed = bad.get("crash") and n == 1 or bad.get("never", "-") + "-" in build
     if not crashed:
         failed = 1 if bad.get("crash") or bad.get("fail") else 0
@@ -213,12 +213,12 @@ class PhoneTests(unittest.TestCase):
         text = self.phone("ios")
         self.assertEqual(2, text.count("MOONSHARP_PHONE_RESULT PASS 1 passed, 0 failed"), text)
         report = self.report(text)
-        for line in ["Commit 0123456789, Unity 6000.3.27f2, Xcode 27.1, on ", "Phone: Fake1,1 | OS 1", "Time on the phone: 100 seconds"]:
+        for line in ["Commit 0123456789, Unity 6000.3.27f2, Xcode 27.1, on ", "Phone: Fake1,1 | OS 1 | 6 cores\n", "Time on the phone: 100 seconds"]:
             self.assertIn("\n" + line, report)
         rows = [" ".join(l.split()) for l in report.splitlines()]
         for row in ["Lua 5.5 GC on GC off GC on/GC off", "static, ns 150.00 100.00 1.50", "game_path, ns 1500.00 1000.00 1.50", "2 game programs together 1.50",
                     "game as usual: Lua step, longest, ms 1.50 1.00 1.50", "game as usual: frame, longest, ms 17.20 17.20 1.00", "Lua 5.2 GC on GC off GC on/GC off",
-                    "GC off: the game programs take 2.00 of the time of Lua 5.5 on Lua 5.2"]:
+                    "GC off: Lua 5.2 needs 2.00 times as long as Lua 5.5 for the game programs"]:
             self.assertIn(row, rows)
         self.assertEqual(2, report.count("PASS Scripts run"))
         calls = [json.loads(l) for l in (self.fake / "calls.txt").read_text().splitlines()]

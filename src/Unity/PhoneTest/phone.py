@@ -690,22 +690,21 @@ def table(titles, columns):
 
     for engine in engines:
         out += ["", engine.ljust(width) + "".join(t.rjust(12) for t in titles) + ("%s/%s" % tuple(titles) if both else "").rjust(18)]
+        games = [row for e, row in rows if e == engine and row.startswith("game_")]
+        together = both and mean([x for x in (ratio(engine, row) for row in games) if x])
+        if together:
+            out.append(("%d game programs together" % len(games)).ljust(width) + "".rjust(12 * len(columns)) + ("%.2f" % together).rjust(18))
         for e, row in rows:
             if e == engine:
                 r = ratio(e, row) if both else None
                 out.append(row.ljust(width) + "".join(("%.2f" % c[e, row] if (e, row) in c else "-").rjust(12) for c in columns)
                            + ("%.2f" % r if r else "").rjust(18 if both else 0))
-        games = [row for e, row in rows if e == engine and row.startswith("game_")]
-        if both:
-            r = mean([x for x in (ratio(engine, row) for row in games) if x])
-            if r:
-                out.append(("%d game programs together" % len(games)).ljust(width) + "".rjust(12 * len(columns)) + ("%.2f" % r).rjust(18))
     for title, column in zip(titles, columns):
         for engine in engines[1:]:
             r = mean([column[engine, row] / column[engines[0], row] for e, row in rows
                       if e == engine and row.startswith("game_") and column.get((engine, row)) and column.get((engines[0], row))])
             if r:
-                out.append("%s: the game programs take %.2f of the time of %s on %s" % (title, r, engines[0], engine))
+                out.append("%s: %s needs %.2f times as long as %s for the game programs" % (title, engine, r, engines[0]))
     return out
 
 
@@ -739,7 +738,8 @@ class Report:
         devices = [l.partition(" ")[2] for _, text in self.apps for l in text.splitlines() if l.startswith("MOONSHARP_PHONE_DEVICE")]
         seconds = [int(n) for _, text in self.apps for n in re.findall(r"^The app took (\d+) seconds", text, re.M)]
         out = ["MoonSharp phone test", *self.head]
-        out += ["Phone: " + d for d in devices[:1]]
+        # Without what differs between the two apps; their results say it.
+        out += ["Phone: " + " | ".join(p for p in d.split(" | ") if not p.startswith(("stripping ", "incremental GC "))) for d in devices[:1]]
         out += results + (["Time on the phone: %d seconds" % sum(seconds)] if seconds else [])
         for problem in self.problems:
             out += ["", problem]

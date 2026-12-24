@@ -154,6 +154,7 @@ Two things that counts alone would have got wrong:
   instructions, and every error a script raises costs 0.8 µs more (9.3 to 10.1 µs for `error('x')` in a `pcall`),
   because .NET pays for each frame between throw and catch. That is more than the 2% this work allowed.
   `AggressiveInlining` does not make .NET inline the method. It is worth another look if only Unity counts.
+  Kept a day later, once errors needed no exception: [2026-12-24-vm-instructions.md](2026-12-24-vm-instructions.md).
 - **A type field of 8 bytes in `LuaValue`**, so that a copy right after a write does not wait for
   store forwarding. 2 to 5% slower on Mono.
 - **Fused comparisons that read their operands by reference.** No difference on Mono.

@@ -69,12 +69,18 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   dump format is now 0x156; 0x152 and 0x151 dumps still load. Arithmetic on
   number literals (`-3`, `60 * 60`) is done by the compiler, and one field read
   or method call over objects of several classes misses its cache less.
+- Conditions, assignments, table reads and writes, `pairs` and `ipairs` loops and
+  the start of a call take one instruction each. A script error that a `pcall`
+  catches throws no C# exception. Small loops and game-style programs need about
+  0.7 of the time on Mono and .NET 8
+  ([measurements](docs/research/2026-12-24-vm-instructions.md)).
 - Lua patterns run a port of Lua 5.2.4's matcher; `string.format` follows Lua 5.2
   and C's printf with exact digits on every runtime.
 - Fewer allocations per call: C# functions read their arguments on the value
   stack, `...` and coroutine yields copy nothing, generated interop calls
-  allocate nothing, and `pcall` and `xpcall` of a Lua function allocate only
-  their result tuple. Calls from C# with objects of registered types as arguments
+  allocate nothing, and neither do `pcall` and `xpcall` of a Lua function or
+  `local a, b = f()`. Table constructors size the table once. Calls from C# with
+  objects of registered types as arguments
   (`Script.Call` with up to four arguments, typed calls, delegates from
   `ToDelegate`) allocate about half as much. Methods, properties and fields
   that Lua uses through reflection need no `DynValue` for arguments, results

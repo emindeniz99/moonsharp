@@ -278,9 +278,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.NewTable, NumVal = fields | (shared ? 1 : 0) });
 		}
 
-		public Instruction Emit_IterPrep()
+		public Instruction Emit_IterPrep(bool luau)
 		{
-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.IterPrep });
+			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = luau ? OpCode.IterPrepLuau : OpCode.IterPrep });
 		}
 
 		public Instruction Emit_ExpTuple(int stackOffset)

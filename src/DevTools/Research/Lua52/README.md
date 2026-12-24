@@ -14,6 +14,7 @@ The unit runners run every case (`Lua52DifferentialGuardTests`) and compare its 
 | `difall.sh` | Runs every differential case file with `msrun` and prints `compare.py`'s totals |
 | `fmtdiff.lua` | One line per `string.format` case (conversions, flags, widths, precisions, values); run on `lua5.2` and on the fork and diff the outputs |
 | `bitfuzz.lua` | Every `bit32` function on a grid of values, with and without a third argument; diff as above |
+| `files/` | `run.sh <lua> <msrun.dll> [seed] [cases]`: random files with random operations on them, and `os.date` and `os.time` in five time zones |
 
 The projects reference this repository's interpreter and are standalone: no solution, test runner or
 Dockerfile builds them.
@@ -91,6 +92,7 @@ describes:
 | `programs/kinds.py SEED COUNT [kind,...]` | Prints small programs of one kind: `constfold`, `forloop`, `lexprog`, `order`, `va`, `meta`, `scope`, `loadp` |
 | `programs/harness.lua` | Runs each program of a file in its own environment, with a limit on steps, and prints what it did |
 | `programs/run.sh` | Runs a file on Lua, on MoonSharp and on MoonSharp from bytecode, and shows the shortest programs that differ |
+| `programs/pair.sh OLD NEW FIRST LAST` | Random programs of the seeds `FIRST` to `LAST` on two builds of `msrun.dll`, from source and from bytecode, error positions included |
 
 ```sh
 python3 $l/programs/programs.py 1 2000 > /tmp/l52/programs.txt

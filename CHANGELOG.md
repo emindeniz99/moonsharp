@@ -47,8 +47,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   ([docs/hosting.md](docs/hosting.md#memory-limit)). Every host of the JSON contract
   takes it as `memoryLimit` when it creates a context.
 - Luau's syntax as an option, `ScriptOptions.LuauFeatures`, off by default: `+=` and the
-  like, `continue`, `` `{x}` ``, if expressions, `//`, `0b1010`, `1_000`, and type annotations,
-  which are read and ignored. `moonsharp --luau` on the command line. Ported from
+  like, `continue`, `` `{x}` ``, if expressions, `//`, `0b1010`, `1_000`, `for k, v in t do` with
+  `__iter`, and type annotations, which are read and ignored. `moonsharp --luau` on the command
+  line and `luau: true` for a context in the .NET, browser and Java hosts. Ported from
   the original project's `luau` branch by Max Hayman
   ([docs/lua-differences.md](docs/lua-differences.md#luaus-syntax-as-an-option)).
 - [docs/safe-scripts.md](docs/safe-scripts.md): the settings for scripts that a host
@@ -100,11 +101,15 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   (`Script.Call` with up to four arguments, typed calls, delegates from
   `ToDelegate`) allocate about half as much. Methods, properties and fields
   that Lua uses through reflection need no `DynValue` for arguments, results
-  and values read, and no argument array or callback per call: what is left is
-  a box per number and a `UserData` per object from C#.
+  and values read or written, and no argument array or callback per call: what is
+  left is a box per number under reflection and a `UserData` per object from C#.
+  In the optimized access modes a number needs no box either, and constructors
+  and field writes are compiled. Indexers, operators and `==` of userdata need no
+  callback per use: `list[1]` allocates nothing, 400 bytes before
+  ([measurements](docs/research/2026-12-24-clr-calls.md)).
 - Fewer allocations in the standard library: loops over `pairs`, `ipairs` and
-  `next` allocate nothing per step, library functions return numbers and strings
-  without a `DynValue`, and `table.sort`, `table.unpack` and `string.gsub` with a
+  `next` allocate nothing per step, library functions return numbers, strings and
+  several results (`string.find`, `gsub`, `table.unpack`) without a `DynValue`, and `table.sort`, `table.unpack` and `string.gsub` with a
   Lua function make none per element, comparison or capture.
 - Lua 5.2 semantics where MoonSharp differed: empty result lists, `and`/`or`
   results, operator precedence, multiple assignment, `%` with negative divisors,
@@ -145,6 +150,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Fixed
 
+- A call that gives 64 results or more keeps them when the host's interrupt handler
+  calls Lua ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - The debug server works from end to end, with tests that drive it over TCP. It
   reported every breakpoint as a pause, columns from 0 and invalid JSON for control
   characters; it refused breakpoints on lines without code, showed no locals under
@@ -305,6 +312,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   that ends in `return dofile(itself)` ran until the memory was gone.
 - `JsonTableConverter.ObjectToJson` of an object that leads back to itself (Unity's `Vector3` does, through
   `normalized`) is an error; it ended the process.
+- Files: a line ends at `"\n"` only and `"*L"` adds none, binary files are read byte for byte, append mode always
+  writes at the end, a read and a write continue where the other ended, and `io.tmpfile` can be read.
+- `os.rename` replaces a file that exists, `os.execute` returns true for a command that worked, and `os.exit`
+  takes a boolean, as in Lua 5.2.
 - `debug.debug` ends at the end of its input and with `cont`, as in Lua; without a console it never ended.
 - The `moonsharp` command line tool reports errors with exit code 1 and without a .NET stack trace.
 - `__len` and `__unm` get their operand twice, as in Lua 5.2.
@@ -320,6 +331,20 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   a dead worker during `load`, an interrupt and `close()` during a call, and reads strings of more
   than 20 million characters. Invalid JSON numbers and escapes are refused, and so is a result with
   the keys `1` and `"1"` in one table.
+- A Lua function of another `Script` is refused with a script error wherever it would be started
+  (calls, metamethods, iterators, `pcall`, `table.sort`, `string.gsub`, `load`, `debug.getinfo`).
+  The script ran one of its own functions in its place, or failed with an `IndexOutOfRangeException`.
+- `coroutine.resume` of a coroutine that runs or waits is refused and changes nothing. It marked the
+  coroutine dead while it ran, and `Script.RecycleCoroutine` then took the stacks of a running
+  coroutine.
+- `coroutine.resume` and `coroutine.wrap` of a coroutine with an `AutoYieldCounter` run it to its
+  next yield or its end. The script got an internal `YieldRequest` value, and the host an
+  `IndexOutOfRangeException` or `ArgumentException` later.
+- The check for two threads in one `Script` holds until the outermost call returns and covers the
+  script's coroutines. A nested call switched it off, and each refused entry used up one of the
+  thread's 200 nesting levels for good.
+- An extension method registered after the first call of a method goes on to win the calls it
+  matches best. It won one call, then the choice cached before it came back, in every `Script`.
 - A number past the integer range (`select(2^31, ...)`, `string.char(1/0)`, `table.unpack(t, 1/0, 3)`) means
   the same on every runtime. .NET 9 and later, and ARM64, gave other results than x64 on .NET 8.
 - Code that is unloaded can be collected: when a collectible `AssemblyLoadContext` unloads (code reload in

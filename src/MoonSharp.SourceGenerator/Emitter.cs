@@ -335,17 +335,15 @@ namespace MoonSharp.SourceGenerator
 			string arr = Names.Of(array);
 			string n = "n" + local.Substring(1);
 			w.Append(indent).Append(arr).Append(" ").Append(local).Append(";\n");
-			w.Append(indent).Append("int ").Append(n).Append(" = 0;\n");
-			w.Append(indent).Append("while (args.RawGet(j + ").Append(n).Append(", false) != null) ").Append(n).Append("++;\n");
+			w.Append(indent).Append("int ").Append(n).Append(" = global::System.Math.Max(0, args.Count - j);\n");
 			// A single userdata that already is a matching array is passed as the array itself.
-			w.Append(indent).Append(MS).Append("DynValue first").Append(local).Append(" = ").Append(n).Append(" == 1 ? args.RawGet(j, false) : null;\n");
-			w.Append(indent).Append("if (first").Append(local).Append(" != null && first").Append(local).Append(".Type == ").Append(MS).Append("DataType.UserData && first")
-				.Append(local).Append(".UserData.Object is ").Append(arr).Append(")\n");
-			w.Append(indent).Append("\t").Append(local).Append(" = (").Append(arr).Append(")first").Append(local).Append(".UserData.Object;\n");
+			w.Append(indent).Append(MS).Append("UserData first").Append(local).Append(" = ").Append(n).Append(" == 1 ? args.UserDataAt(j) : null;\n");
+			w.Append(indent).Append("if (first").Append(local).Append(" != null && first").Append(local).Append(".Object is ").Append(arr).Append(")\n");
+			w.Append(indent).Append("\t").Append(local).Append(" = (").Append(arr).Append(")first").Append(local).Append(".Object;\n");
 			w.Append(indent).Append("else\n").Append(indent).Append("{\n");
 			w.Append(indent).Append("\t").Append(local).Append(" = new ").Append(ArrayNew(array, n)).Append(";\n");
 			w.Append(indent).Append("\tfor (int k = 0; k < ").Append(n).Append("; k++)\n");
-			w.Append(indent).Append("\t\t").Append(local).Append("[k] = ").Append(helpers.ToClr(array.ElementType, "args.RawGet(j + k, false)", prefix)).Append(";\n");
+			w.Append(indent).Append("\t\t").Append(local).Append("[k] = ").Append(helpers.ToClrArgument(array.ElementType, "j + k", prefix)).Append(";\n");
 			w.Append(indent).Append("}\n");
 			w.Append(indent).Append("j += ").Append(n).Append(";\n");
 		}

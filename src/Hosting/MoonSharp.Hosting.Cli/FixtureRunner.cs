@@ -101,7 +101,7 @@ namespace MoonSharp.Hosting.Cli
 			JsonNode suite = JsonNode.Parse(File.ReadAllText(suitePath), null, Deep);
 			string baseDir = Path.GetDirectoryName(Path.GetFullPath(suitePath));
 			JsonNode context = suite["context"];
-			var host = ScriptHost.Create((bool?)context?["int64"] ?? false);
+			var host = ScriptHost.Create((bool?)context?["int64"] ?? false, (bool?)context?["luau"] ?? false);
 			host.InstructionLimit = (long?)context?["instructionLimit"] ?? 0;
 			host.TimeLimitMs = (int?)context?["timeLimitMs"] ?? 0;
 			host.MemoryLimit = (long?)context?["memoryLimit"] ?? 0;
@@ -189,7 +189,7 @@ namespace MoonSharp.Hosting.Cli
 
 			try
 			{
-				return Program.DumpText(Program.Compile(chunk, source));
+				return Program.DumpText(Program.Compile(chunk, source, host.Script.Options.LuauFeatures));
 			}
 			catch (SyntaxErrorException)
 			{

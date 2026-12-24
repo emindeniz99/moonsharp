@@ -326,6 +326,49 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
 		}
 
+		// A handler that calls Lua can move the value stack: the results a call is about to give were then lost.
+		[Test]
+		public void Interrupt_AHandlerThatCallsLuaKeepsTheResultsOfACall()
+		{
+			foreach (string call in new[] { "(select(2, ...))", "(f(...))", "second(pcall(g, ...))", "(select(2, pcall(h, ...)))", "p(...)" })
+			foreach (long limit in new[] { 0L, 16L << 20 })
+			{
+				Script s = new Script();
+				int depth = 1;
+				bool inside = false;
+				DynValue deep = s.DoString("local function deep(n) if n > 0 then return 1 + deep(n - 1) end return 0 end return deep");
+				s.MemoryLimit = limit;
+				s.Options.InterruptHandler = executed =>
+				{
+					// Deeper every time, so many of these calls make the stack grow.
+					if (!inside && depth < 5000)
+					{
+						inside = true;
+						s.Call(deep, depth += 50);
+						inside = false;
+					}
+
+					return false;
+				};
+
+				DynValue wrong = s.DoString(@"
+					local function second(a, b) return b end
+					local function f(a, ...) return a, ... end
+					local function g(a, ...) return a, ... end
+					local function h(...) return ... end
+					local function p(...) global = pcall(g, ...) return global == true and 7 end
+					local function count(...)
+						local wrong = 0
+						for i = 1, 20000 do if " + call + @" ~= 7 then wrong = wrong + 1 end end
+						return wrong
+					end
+					local t = {} for i = 1, 200 do t[i] = 7 end
+					return count(table.unpack(t))");
+				Assert.AreEqual(0, wrong.Number, call);
+				Assert.Greater(depth, 1000);
+			}
+		}
+
 		// Each name was looked for in the list of the names before it: 2 seconds for 20,000.
 		[Test]
 		public void Load_ManyUpvalues()

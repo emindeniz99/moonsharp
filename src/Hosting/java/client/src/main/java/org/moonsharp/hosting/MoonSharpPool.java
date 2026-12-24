@@ -84,7 +84,7 @@ public final class MoonSharpPool implements AutoCloseable {
     }
 
     public HostResult validate(String chunk, String source) {
-        return withWorker(w -> w.validate(chunk, source));
+        return withWorker(w -> w.validate(CONTEXT, chunk, source));
     }
 
     private HostResult withWorker(Function<MoonSharpWorker, HostResult> call) {

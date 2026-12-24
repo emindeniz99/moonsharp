@@ -148,6 +148,22 @@ namespace MoonSharp.Interpreter
 
 
 		/// <summary>
+		/// The resume of coroutine.resume and coroutine.wrap. A yield forced by <see cref="AutoYieldCounter"/> is
+		/// for the host that drives the coroutine. A script has no host to hand it to, so the coroutine goes on
+		/// until it yields or ends, as without a counter. One that the host left in a forced yield is not inside
+		/// a call of coroutine.yield: it goes on as it is, and the values are dropped.
+		/// </summary>
+		internal Execution.VM.LuaValue ResumeFromScript(DynValue[] args)
+		{
+			Execution.VM.LuaValue result = ResumeValue(State == CoroutineState.ForceSuspended ? DynValue.NoValues : args);
+
+			while (result.Type == DataType.YieldRequest)
+				result = ResumeValue(DynValue.NoValues);
+
+			return result;
+		}
+
+		/// <summary>
 		/// Resumes the coroutine.
 		/// </summary>
 		/// <param name="context">The ScriptExecutionContext.</param>

@@ -12,6 +12,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 	{
 		// Texts, which are never empty, and expressions.
 		List<Expression> m_Parts;
+		List<int> m_Lines = new List<int>(); // of each part, for the error of its __tostring
 		int m_Line;
 
 		// A call in an expression after the first one: every expression is evaluated before the first __tostring
@@ -32,7 +33,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			while (true)
 			{
 				if (text.Text.Length > 0)
+				{
+					result.m_Lines.Add(text.FromLine);
 					parts.Add(new LiteralExpression(lcontext, DynValue.NewString(text.Text)));
+				}
 
 				if (text.Type == TokenType.String_Interpolated)
 					break;
@@ -42,6 +46,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				if (lcontext.Lexer.Current.Type == TokenType.Brk_Close_Curly)
 					throw new SyntaxErrorException(lcontext.Lexer.Current, "expression expected inside '{}' of a string");
 
+				result.m_Lines.Add(lcontext.Lexer.Current.FromLine);
 				int callsBefore = lcontext.CallCount;
 				parts.Add(Expr(lcontext));
 				result.m_ConvertLast |= ++expressions > 1 && lcontext.CallCount != callsBefore;
@@ -70,30 +75,32 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		public override void Compile(ByteCode bc)
 		{
-			foreach (Expression part in m_Parts)
+			for (int i = 0; i < m_Parts.Count; i++)
 			{
-				part.CompileScalar(bc);
+				m_Parts[i].CompileScalar(bc);
 
-				if (!m_ConvertLast && !IsText(part))
-					EmitToStr(bc, 0);
+				if (!m_ConvertLast && !IsText(m_Parts[i]))
+					EmitToStr(bc, 0, m_Lines[i]);
 			}
 
 			for (int below = m_Parts.Count - 1; m_ConvertLast && below >= 0; below--)
 			{
-				if (IsText(m_Parts[m_Parts.Count - 1 - below]))
+				int i = m_Parts.Count - 1 - below;
+
+				if (IsText(m_Parts[i]))
 					continue;
 
 				bc.Emit_Swap(0, below);
-				EmitToStr(bc, 0);
+				EmitToStr(bc, 0, m_Lines[i]);
 				bc.Emit_Swap(0, below);
 			}
 
-			EmitToStr(bc, m_Parts.Count);
+			EmitToStr(bc, m_Parts.Count, m_Line);
 		}
 
-		void EmitToStr(ByteCode bc, int parts)
+		void EmitToStr(ByteCode bc, int parts, int line)
 		{
-			bc.SetLuaLine(bc.Emit_ToStr(parts), m_Line);
+			bc.SetLuaLine(bc.Emit_ToStr(parts), line);
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

@@ -1,6 +1,8 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using MoonSharp.Interpreter.Platforms;
@@ -394,6 +396,150 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(r.Tuple[3].Boolean);
 			Assert.IsFalse(r.Tuple[4].Boolean);
 			Assert.AreEqual("bad argument #2 to 'open' (invalid mode)", r.Tuple[5].String);
+		}
+
+		// "*L" added a line end to a last line without one, and every line ended at a "\r" too, which was lost: a
+		// copy of a binary file by lines was not the file. Text mode still reads the line ends of Windows as "\n".
+		[Test]
+		public void Read_ALineEndsAtLineFeedAndKeepsWhatIsInIt()
+		{
+			DynValue r = InTempDirectory(@"
+				local f = io.open(dir .. 'f', 'wb') f:write('a\rb\r\nc\n\nend') f:close()
+				local function read(mode, format)
+					local t = {}
+					local f = io.open(dir .. 'f', mode)
+					for l in f:lines(format) do t[#t + 1] = l end
+					f:close()
+					return (table.concat(t, '|'):gsub('\r', 'R'):gsub('\n', 'N'))
+				end
+				return read('rb', '*l') .. '; ' .. read('rb', '*L') .. '; ' .. read('r', '*l') .. '; ' .. read('r', '*L')");
+
+			Assert.AreEqual("aRbR|c||end; aRbRN|cN|N|end; aRb|c||end; aRbN|cN|N|end", r.String);
+		}
+
+		// FF FE at the start of a file means UTF-16 in a text file only.
+		[Test]
+		public void Read_ABinaryFileThatBeginsLikeAByteOrderMark()
+		{
+			DynValue r = InTempDirectory(@"
+				local out = {}
+				for _, s in ipairs { '\255\254ab', '\254\255ab', '\239\187\191ab' } do
+					local f = io.open(dir .. 'f', 'wb') f:write(s) f:close()
+					f = io.open(dir .. 'f', 'rb') out[#out + 1] = tostring(f:read('*a') == s) f:close()
+				end
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual("true true true", r.String);
+		}
+
+		// The first write after a seek went to the new position, over the text that was there, and so did those of a
+		// second handle on the same file.
+		[Test]
+		public void Write_InAppendModeGoesToTheEndOfTheFile()
+		{
+			DynValue r = InTempDirectory(@"
+				local function put(s) local f = io.open(dir .. 'f', 'w') f:write(s) f:close() end
+				local function get() local f = io.open(dir .. 'f') local s = f:read('*a') f:close() return s end
+				local out = {}
+				for _, mode in ipairs { 'a', 'a+', 'ab' } do
+					put('0123')
+					local f = io.open(dir .. 'f', mode)
+					local at = f:seek('set', 1)
+					f:write('x') f:seek('end', 5) f:write('y') f:close()
+					out[#out + 1] = at .. get()
+				end
+				put('')
+				local f, g = io.open(dir .. 'f', 'a'), io.open(dir .. 'f', 'a')
+				f:write('one ') f:flush() g:write('two ') g:flush() f:write('three') f:close() g:close()
+				out[#out + 1] = get()
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual("10123xy 10123xy 10123xy one two three", r.String);
+		}
+
+		// A write after a read went to the end of what the reader had read ahead, mostly the end of the file, and a
+		// read after a write gave the text that was there before.
+		[Test]
+		public void ReadAndWrite_ContinueWhereTheOtherEnded()
+		{
+			DynValue r = InTempDirectory(@"
+				local f = io.open(dir .. 'f', 'w') f:write('0123456789') f:close()
+				local out = {}
+				f = io.open(dir .. 'f', 'r+')
+				out[1] = f:read(2) f:write('AB') out[2] = f:read(1) out[3] = f:seek() f:write('C') out[4] = f:read('*a') f:close()
+				f = io.open(dir .. 'f') out[5] = f:read('*a') f:close()
+				f = io.open(dir .. 'f', 'a+') f:seek('set') out[6] = f:read(1) f:write('!') f:seek('set', 9) out[7] = f:read('*a') f:close()
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual("01 4 5 6789 01AB4C6789 0 9!", r.String);
+		}
+
+		// As in Lua: io.tmpfile opens with "w+", and lines raises when the file cannot be read.
+		[Test]
+		public void TmpfileCanBeRead_LinesOfAFileThatCannotIsAnError()
+		{
+			DynValue r = InTempDirectory(@"
+				local t = io.tmpfile() t:write('text') t:seek('set') local s = t:read('*a') t:close()
+				local f = io.open(dir .. 'f', 'w')
+				local ok, e = pcall(function() for l in f:lines() do end end)
+				f:close()
+				return s, ok, e");
+
+			Assert.AreEqual("text", r.Tuple[0].String);
+			Assert.IsFalse(r.Tuple[1].Boolean);
+			StringAssert.EndsWith("Bad file descriptor", r.Tuple[2].String);
+		}
+
+		// Writing a new file and renaming it over the old one is how a script saves safely. The rename failed.
+		[Test]
+		public void OsRename_ReplacesAFile_AndFailuresHaveLuasResults()
+		{
+			DynValue r = InTempDirectory(@"
+				local function put(name, s) local f = io.open(dir .. name, 'w') f:write(s) f:close() end
+				put('save', 'old') put('save.new', 'new')
+				local ok = os.rename(dir .. 'save.new', dir .. 'save')
+				local f = io.open(dir .. 'save') local s = f:read('*a') f:close()
+				local function failed(ok, message, number) return tostring(ok) .. ' ' .. message:gsub('^.*:', '') .. ' ' .. number end
+				return tostring(ok) .. ' ' .. s .. ' ' .. tostring(io.open(dir .. 'save.new')) .. ' ' .. tostring(os.rename(dir .. 'save', dir .. 'save'))
+					.. '; ' .. failed(os.rename(dir .. 'none', dir .. 'x')) .. '; ' .. failed(os.remove(dir .. 'none')) .. '; ' .. tostring(os.remove(dir .. 'save'))");
+
+			Assert.AreEqual("true new nil true; nil  No such file or directory 2; nil  No such file or directory 2; true", r.String);
+		}
+
+		private class ShellPlatform : StandardPlatformAccessor
+		{
+			public readonly List<int> Exits = new List<int>();
+
+			public override int OS_Execute(string cmdline)
+			{
+				return cmdline.Length;
+			}
+
+			public override void OS_ExitFast(int exitCode)
+			{
+				Exits.Add(exitCode);
+				throw new ScriptRuntimeException("exit");
+			}
+		}
+
+		// os.execute gave nil for a command that worked, and os.exit did not take a boolean.
+		[Test]
+		public void OsExecuteAndExit_FollowLua52()
+		{
+			var platform = new ShellPlatform();
+
+			WithPlatform(platform, () =>
+			{
+				DynValue r = new Script(CoreModules.Preset_Complete).DoString(@"
+					local function show(...) local t = { ... } for i = 1, 3 do t[i] = tostring(t[i]) end return table.concat(t, ' ') end
+					for _, code in ipairs { true, false, 3 } do pcall(os.exit, code) end
+					pcall(os.exit)
+					return show(os.execute('')) .. '; ' .. show(os.execute('12'))");
+
+				Assert.AreEqual("true exit 0; nil exit 2", r.String);
+			});
+
+			Assert.AreEqual("0 1 3 0", string.Join(" ", platform.Exits.Select(e => e.ToString()).ToArray()));
 		}
 	}
 }

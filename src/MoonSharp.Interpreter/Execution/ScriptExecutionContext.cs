@@ -106,6 +106,15 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// Room for several results of the running library function (<see cref="Processor.ReserveResults"/>), when
+		/// <see cref="RunsLibraryFunction"/>.
+		/// </summary>
+		internal LuaValue[] ReserveResults(int count, out int first)
+		{
+			return m_Processor.ReserveResults(count, out first);
+		}
+
+		/// <summary>
 		/// What <see cref="Raise"/> gives the processor.
 		/// </summary>
 		internal static readonly DynValue ErrorInContext = DynValue.NewNil();
@@ -144,7 +153,7 @@ namespace MoonSharp.Interpreter
 			if (!LentByProcessor)
 				return this;
 
-			CallbackFunction callback = m_Callback.ServesEveryObject ? new CallbackFunction(m_Callback.ClrCallback, m_Callback.Name) : m_Callback;
+			CallbackFunction callback = m_Callback != null && m_Callback.ServesEveryObject ? new CallbackFunction(m_Callback.ClrCallback, m_Callback.Name) : m_Callback;
 			return new ScriptExecutionContext(m_Processor, callback, CallingLocation, IsDynamicExecution, StackFrameIndex);
 		}
 
@@ -167,7 +176,7 @@ namespace MoonSharp.Interpreter
 			if (ReferenceEquals(ret, ErrorInContext))
 				throw m_Processor.TakeRaisedError();
 
-			return ReferenceEquals(ret, ResultInContext) ? TakeResult().ToDynValue() : ret;
+			return ReferenceEquals(ret, ResultInContext) ? m_Processor.TakeResultOffStack().ToDynValue() : ret;
 		}
 
 		/// <summary>

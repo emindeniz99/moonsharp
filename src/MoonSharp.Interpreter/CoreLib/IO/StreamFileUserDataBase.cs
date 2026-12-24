@@ -12,6 +12,8 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		protected StreamReader m_Reader;
 		protected StreamWriter m_Writer;
 		protected bool m_Closed = false;
+		protected bool m_Binary = false;
+		bool m_HasRead, m_HasWritten; // since the last seek
 
 
 		protected void Initialize(Stream stream, StreamReader reader, StreamWriter writer)
@@ -29,9 +31,38 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		}
 
 
-		protected override bool Eof()
+		// The reader has read ahead, and the writer holds text back. C wants a seek between a read and a write of
+		// a file that is open for both. A script that leaves it out would lose text without an error.
+		void StartReading()
 		{
 			CheckFileIsNotClosed();
+
+			if (m_HasWritten)
+			{
+				m_Writer.Flush();
+
+				if (m_Reader != null)
+					m_Reader.DiscardBufferedData();
+			}
+
+			m_HasWritten = false;
+			m_HasRead = true;
+		}
+
+		void StartWriting()
+		{
+			CheckFileIsNotClosed();
+
+			if (m_HasRead && m_Stream.CanSeek)
+				SeekToReadPosition();
+
+			m_HasRead = false;
+			m_HasWritten = true;
+		}
+
+		protected override bool Eof()
+		{
+			StartReading();
 
 			if (m_Reader != null)
 				return m_Reader.EndOfStream;
@@ -41,8 +72,20 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 		protected override string ReadLine()
 		{
-			CheckFileIsNotClosed();
-			return m_Reader.ReadLine();
+			StartReading();
+
+			// StreamReader.ReadLine does not tell "\r", "\r\n", "\n" and the end of the file apart.
+			var line = new StringBuilder();
+			int c = 0;
+
+			while (c != '\n' && (c = m_Reader.Read()) >= 0)
+				line.Append((char)c);
+
+			// As C does on Windows in text mode; here files of Windows are read like that everywhere.
+			if (!m_Binary && c == '\n' && line.Length > 1 && line[line.Length - 2] == '\r')
+				line.Remove(line.Length - 2, 1);
+
+			return line.Length > 0 ? line.ToString() : null;
 		}
 
 		protected override string ReadToEnd()
@@ -84,7 +127,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 		protected override void Write(string value)
 		{
-			CheckFileIsNotClosed();
+			StartWriting();
 			m_Writer.Write(value);
 		}
 
@@ -136,10 +179,11 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 				if (m_Writer != null)
 					m_Writer.Flush();
 
-				if (origin == SeekOrigin.Current && m_Reader != null)
+				if (origin == SeekOrigin.Current && m_HasRead)
 					SeekToReadPosition();
 
 				m_Stream.Seek(offset, origin);
+				m_HasRead = m_HasWritten = false;
 
 				// The reader holds text read ahead from the old position.
 				if (m_Reader != null)

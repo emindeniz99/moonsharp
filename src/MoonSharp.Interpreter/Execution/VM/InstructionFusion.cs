@@ -85,7 +85,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						break;
 					case OpCode.Local:
 					case OpCode.Literal:
-						if (!FuseTableAccess(code, p) && !FuseBinary(code, p))
+						if (!FuseInitField(code, p) && !FuseTableAccess(code, p) && !FuseBinary(code, p))
 							FuseLoad(code, p);
 						break;
 					case OpCode.Upvalue:
@@ -169,6 +169,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 				Fuse(code, p, op, flags | ToBranch, whenTrue, Follow(code, whenFalse));
 			else
 				Fuse(code, p, op, flags, store >= 0 ? q + 2 : q, store);
+		}
+
+		/// <summary>
+		/// { x = v } with the load of v.
+		/// </summary>
+		static bool FuseInitField(Instruction[] code, int p)
+		{
+			if (OpAt(code, p + 2) != OpCode.TblInitN || code[p].OpCode != OpCode.Literal || code[p].Value.Type != DataType.String)
+				return false;
+
+			Instruction value = code[p + 1];
+			bool isLocal = value.OpCode == OpCode.Local && IsSingleLocal(value);
+
+			if (!isLocal && value.OpCode != OpCode.Literal)
+				return false;
+
+			Fuse(code, p, OpCode.InitFieldF, isLocal ? ValueLocal : ValueConst, p + 3, 0);
+			code[p].Name = code[p].Value.String;
+
+			if (isLocal)
+				code[p].NumVal = value.Symbol.i_Index;
+
+			return true;
 		}
 
 		/// <summary>

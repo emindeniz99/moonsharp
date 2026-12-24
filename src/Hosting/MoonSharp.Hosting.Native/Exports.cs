@@ -35,8 +35,11 @@ namespace MoonSharp.Hosting.Native
 		/// <summary>Option bit for <see cref="ContextCreate"/>: the int64 and uint64 modules.</summary>
 		public const int ContextInt64 = 1;
 
+		/// <summary>Option bit for <see cref="ContextCreate"/>: Luau's syntax.</summary>
+		public const int ContextLuau = 2;
+
 		/// <summary>
-		/// Creates a script context with the given options (<see cref="ContextInt64"/>, or 0) and limits
+		/// Creates a script context with the given options (<see cref="ContextInt64"/> and <see cref="ContextLuau"/>, or 0) and limits
 		/// (<see cref="ScriptHost.InstructionLimit"/> and <see cref="ScriptHost.TimeLimitMs"/> for each call,
 		/// <see cref="ScriptHost.MemoryLimit"/> for the context; 0 for none) and
 		/// returns its id (never 0), or 0 if it could not be created.
@@ -47,7 +50,7 @@ namespace MoonSharp.Hosting.Native
 			try
 			{
 				long id = Interlocked.Increment(ref s_NextId);
-				ScriptHost host = ScriptHost.Create((options & ContextInt64) != 0);
+				ScriptHost host = ScriptHost.Create((options & ContextInt64) != 0, (options & ContextLuau) != 0);
 				host.InstructionLimit = instructionLimit;
 				host.TimeLimitMs = timeLimitMs;
 				host.MemoryLimit = memoryLimit;

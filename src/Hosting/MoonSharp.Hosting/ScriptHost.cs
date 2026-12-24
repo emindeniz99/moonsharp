@@ -48,11 +48,17 @@ namespace MoonSharp.Hosting
 
 		/// <summary>
 		/// A context with <see cref="PortableModules"/>, plus the int64 and uint64 modules when int64 is true
-		/// (see docs/int64.md). Every transport creates contexts through this method, so they offer the same choice.
+		/// (see docs/int64.md). With luau, scripts can use Luau's syntax (docs/lua-differences.md). Every transport
+		/// creates contexts through this method, so they offer the same choice.
 		/// </summary>
-		public static ScriptHost Create(bool int64)
+		public static ScriptHost Create(bool int64, bool luau = false)
 		{
-			return new ScriptHost(int64 ? PortableModules | CoreModules.Int64 : PortableModules);
+			var host = new ScriptHost(int64 ? PortableModules | CoreModules.Int64 : PortableModules);
+
+			if (luau)
+				host.Script.Options.LuauFeatures = LuauFeatures.All;
+
+			return host;
 		}
 
 		public ScriptHost(CoreModules modules)
@@ -340,15 +346,23 @@ namespace MoonSharp.Hosting
 				ParseLocation(message, out chunk, out line);
 
 				if (interpreterEx.CallStack != null)
-					foreach (var frame in interpreterEx.CallStack)
-					{
-						// A script chooses how long the names of its functions and chunks are, and there can be 40,000 frames.
-						if (stackLength > max)
-							break;
+				{
+					var frames = interpreterEx.CallStack;
 
-						stack.Add((frame.Name ?? "?") + " " + (frame.Location != null ? frame.Location.FormatLocation(m_Script) : "[clr]"));
+					// A script chooses how long the names of its functions and chunks are.
+					for (int i = 0; i < frames.Count && stackLength <= max; i++)
+					{
+						// Endless recursion has 65,000 frames. The first and the last 50 tell where it began and what it repeats.
+						if (i == 50 && frames.Count > 100)
+						{
+							stack.Add("...");
+							i = frames.Count - 50;
+						}
+
+						stack.Add((frames[i].Name ?? "?") + " " + (frames[i].Location != null ? frames[i].Location.FormatLocation(m_Script) : "[clr]"));
 						stackLength += stack[stack.Count - 1].Length;
 					}
+				}
 
 				// The interruption message has no position; report where the script was stopped. Neither has an
 				// error object (error with a table or nil); report where it was raised.

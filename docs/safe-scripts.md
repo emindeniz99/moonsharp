@@ -36,7 +36,7 @@ loader that knows only your scripts.
 under Linux and macOS: it returns nil. On the .NET Framework and on Mono under Windows it runs the command with `cmd.exe`.
 
 The JSON hosts (command line worker, browser, Java) take `timeLimitMs`, `instructionLimit` and `memoryLimit` when they
-create a context ([hosting.md](hosting.md#limits)). They have `load`, refuse dumps in it, and read modules only
+create a context ([hosting.md](hosting.md#limits)). They have `load`, refuse dumps in it and from the host (unless the context was created with `allowBytecode`), and read modules only
 from the host.
 
 ## Attacks

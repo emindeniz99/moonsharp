@@ -7,7 +7,7 @@ export interface SuiteReport { suite: string; cases: CaseReport[] }
 interface Case {
   name: string; op?: string; module?: string; function?: string;
   args?: unknown[]; argsJson?: string; expect?: unknown;
-  expectError?: { kind?: string; messageContains?: string; line?: number };
+  expectError?: { kind?: string; messageContains?: string; line?: number; chunk?: string };
   chunk?: string; source?: string; input?: unknown; inputJson?: string;
 }
 
@@ -39,6 +39,8 @@ function execute(context: ScriptContext, c: Case): HostResult {
   switch (c.op ?? "invoke") {
     case "invoke":
       return context.invoke(c.module!, c.function!, c.argsJson !== undefined ? { json: c.argsJson } : c.args ?? []);
+    case "load":
+      return context.load(c.chunk ?? c.name, c.source!);
     case "validate":
       return context.validate(c.chunk ?? c.name, c.source!);
     case "run":
@@ -59,6 +61,7 @@ export function check(c: Case, r: HostResult): string | null {
   if (e.messageContains !== undefined && !r.error.message.includes(e.messageContains))
     return `error message: expected to contain "${e.messageContains}", got "${r.error.message}"`;
   if (e.line !== undefined && e.line !== r.error.line) return `error line: expected ${e.line}, got ${r.error.line}`;
+  if (e.chunk !== undefined && e.chunk !== r.error.chunk) return `error chunk: expected ${e.chunk}, got ${r.error.chunk}`;
   return null;
 }
 

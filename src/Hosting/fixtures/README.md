@@ -66,8 +66,9 @@ owner decided for the table rewrite (docs/ROADMAP.md).
   (docs/hosting.md, "Limits").
 - `modules` (optional) maps module ids to files, relative to the suite. Every
   module is loaded into the suite's context, so modules can `require` each other.
-- `op` is `invoke` (the default), `validate` or `run`. `chunk` is the chunk name
-  that error messages show; it defaults to the case name.
+- `op` is `invoke` (the default), `load`, `validate` or `run`. `chunk` is the chunk
+  name that error messages show, and for `load` the id of the module; it defaults
+  to the case name. `load` gives the names of the functions the module exports.
 - `args` is a JSON array, `input` a JSON value. Use `argsJson` or `inputJson`
   (JSON text) for inputs a JSON parser would change or reject on the way, such as
   integers beyond 2^53 or invalid JSON: JavaScript and Jackson would round or
@@ -77,7 +78,7 @@ owner decided for the table rewrite (docs/ROADMAP.md).
   key order, return a string from the script.
 - `expectError` checks `kind` (`syntax`, `runtime`, `input`, `output`, `host`,
   `interrupted`),
-  `messageContains` and `line`. Each field is optional. Most cases put the whole
+  `messageContains`, `line` and `chunk`. Each field is optional. Most cases put the whole
   message in `messageContains`, position included.
 - `note` is for people; runners ignore it.
 - Case names are unique within a suite. A suite name and a case name, joined by

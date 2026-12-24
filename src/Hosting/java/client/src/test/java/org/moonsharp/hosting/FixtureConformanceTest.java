@@ -121,6 +121,7 @@ abstract class FixtureConformanceTest {
         String chunk = c.path("chunk").asText(c.get("name").asText());
         return switch (op) {
             case "invoke" -> host.invokeJson(context, c.get("module").asText(), c.get("function").asText(), Fixtures.argsJson(c));
+            case "load" -> host.load(context, chunk, c.get("source").asText());
             case "validate" -> host.validate(chunk, c.get("source").asText());
             case "run" -> host.run(context, chunk, c.get("source").asText(),
                 c.hasNonNull("inputJson") ? c.get("inputJson").asText()

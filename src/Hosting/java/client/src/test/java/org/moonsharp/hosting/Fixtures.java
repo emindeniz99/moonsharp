@@ -73,6 +73,9 @@ final class Fixtures {
         if (expectError.has("line") && !Integer.valueOf(expectError.get("line").asInt()).equals(r.error().line()))
             return "error line: expected " + expectError.get("line") + ", got " + r.error().line();
 
+        if (expectError.has("chunk") && !expectError.get("chunk").asText().equals(r.error().chunk()))
+            return "error chunk: expected " + expectError.get("chunk").asText() + ", got " + r.error().chunk();
+
         return null;
     }
 

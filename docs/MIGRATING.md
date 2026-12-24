@@ -3997,6 +3997,34 @@ a constant key (its inline cache included, which it gets when it runs), and the 
 
 **Affected:** nobody whose limit held before. `MeasureMemory` returns less, and a script fits more code under its limit.
 
+## Dumps with a wrong instruction count, and streams that cannot seek
+
+**Before:** a damaged dump whose number of instructions was too small, zero or negative loaded, and the call of the function or `Script.Dump`
+raised `IndexOutOfRangeException`. `Script.LoadStream` raised `NotSupportedException` for a stream that cannot seek.
+
+**After:** the dump is refused with "bad binary format (Invalid instruction count)". A stream that cannot seek is read to its end and loaded.
+
+**Affected:** nobody who loads whole dumps from files or memory.
+
+## When the interrupt handler runs during pattern matching
+
+**Before:** the steps of a match that were not reported yet went to the next match on the same thread, in any `Script`. So when
+`ScriptOptions.InterruptHandler` ran depended on what other scripts had matched.
+
+**After:** they stay with their `Script`, and the same script calls the handler at the same places every time.
+
+**Affected:** hosts that compare where the handler was called. Instruction counts do not change.
+
+## A few more or fewer instructions counted at a field access
+
+**Before:** a field access such as `t.x` had two inline caches, one for its fused form and one for the plain instruction it falls back to.
+
+**After:** it has one. An access that meets different kinds of objects finds its field in the cache at other moments, and each time
+it does not, one more instruction counts. 18 of 5,000 random programs count differently, by 1 in 25,572 and 9 in 323,628 in two of them.
+
+**Affected:** hosts that expect an exact number from `ScriptOptions.InterruptHandler`, or a forced yield (`AutoYieldCounter`) at an exact
+instruction. An instruction limit moves by as little.
+
 ## A script cannot resume a coroutine of another `Script`
 
 `coroutine.resume(co)` returns `false, "attempt to resume a coroutine owned by another script"` and a function from

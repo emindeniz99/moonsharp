@@ -7,7 +7,14 @@ using System.Linq;
 	typeof(MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.SByteEnum), typeof(MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.ByteEnum),
 	typeof(MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.Int16Enum), typeof(MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.UInt16Enum),
 	typeof(MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.Int32Enum), typeof(MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.UInt32Enum),
-	typeof(MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.Int64Enum), typeof(MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.UInt64Enum))]
+	typeof(MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.Int64Enum), typeof(MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.UInt64Enum),
+	// For NativeAOT, which cannot make a delegate for a value type that no code names.
+	typeof(System.Func<sbyte>), typeof(System.Func<byte>), typeof(System.Func<short>), typeof(System.Func<ushort>), typeof(System.Func<int>), typeof(System.Func<uint>),
+	typeof(System.Func<long>), typeof(System.Func<ulong>), typeof(System.Func<float>), typeof(System.Func<decimal>), typeof(System.Func<double>),
+	typeof(System.Func<MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.SByteEnum>), typeof(System.Func<MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.ByteEnum>),
+	typeof(System.Func<MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.Int16Enum>), typeof(System.Func<MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.UInt16Enum>),
+	typeof(System.Func<MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.Int32Enum>), typeof(System.Func<MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.UInt32Enum>),
+	typeof(System.Func<MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.Int64Enum>), typeof(System.Func<MoonSharp.Interpreter.Tests.EndToEnd.NumberTargets.UInt64Enum>))]
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
 {

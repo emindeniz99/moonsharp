@@ -3088,6 +3088,16 @@ once, that froze the game. It also printed the interrupt of `InterruptHandler` a
 
 **Affected:** nobody that reads from a console, except for a script variable called `cont`: `= cont` still prints it.
 
+## The `moonsharp` command line tool ends with an error code
+
+**Before:** `moonsharp script.lua` ended with an unhandled .NET exception when the script failed, `!run missing.lua` ended
+the prompt, unknown arguments did nothing with exit code 0, and `-W` had exit code 0 when it failed. `!hardwire`
+asked its questions for ever at the end of the input.
+
+**After:** the message goes to standard error and the exit code is 1. The prompt prints the error and goes on.
+
+**Affected:** build scripts that go on after a failure they did not see.
+
 ## `__len` and `__unm` get their operand twice
 
 **Before:** the metamethods of `#t` and `-t` got one argument.

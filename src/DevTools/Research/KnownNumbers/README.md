@@ -24,3 +24,14 @@ $v/count.sh base aot game_ 0.1 > $WORK/games.txt
 python3 $k/ceiling.py $WORK/known/strict-5.5.tsv $WORK/games.txt 0.1       # the same scale as count.sh
 OPS=$PWD/$k/cost.lua $v/count.sh base aot "" 0.1
 ```
+
+## Mixed numbers
+
+`mixed.lua` has each operation with two integers, two floats and one of each; `count.sh` of VmLoops counts it as above. How often a program mixes them:
+
+```sh
+dotnet $WORK/known/bin/known.dll $v/ops.lua game_ 0.1 5.5 kinds > $WORK/games.kinds && python3 $k/kinds.py games $WORK/games.kinds
+```
+
+Any other program with the counting library (`$WORK/known/dll`) writes such a file for each process when `KNOWN_NUMBERS_OUT` names a folder. The numbers of the 28 libraries
+come from a copy of `src/DevTools/Libraries` beside the counting sources, in `$WORK/known/src/DevTools`, run with `run.py`.

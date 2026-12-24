@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using MoonSharp.Interpreter;
 
-// known <file in the form of ops.lua> <filter> <scale> <5.2|5.5> <strict|generous>
+// known <file in the form of ops.lua> <filter> <scale> <5.2|5.5> <strict|generous|kinds>
 static class Program
 {
 	static void Main(string[] args)
@@ -18,7 +18,11 @@ static class Program
 		{
 			KnownNumbers.Reset();
 			f.Call(DynValue.NewInteger((long)Math.Max(1, Math.Floor(n * scale))));
-			KnownNumbers.Report(name, args[4] == "generous");
+
+			if (args[4] == "kinds")
+				Console.Write(KnownNumbers.KindsText(name));
+			else
+				KnownNumbers.Report(name, args[4] == "generous");
 		});
 
 		script.DoString(File.ReadAllText(args[0]));

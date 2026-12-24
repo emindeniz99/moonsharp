@@ -40,6 +40,7 @@ namespace MoonSharp.Interpreter
 			}
 
 			s_Last.Runs[pc]++;
+			CountKinds(p, ref p.Code[pc], items, bp);
 			int l, r;
 
 			if (Operands(ref p.Code[pc], out l, out r) == null)
@@ -50,8 +51,58 @@ namespace MoonSharp.Interpreter
 			s_Last.Seen[4 * pc + (ai && bi ? 0 : af && bf ? 1 : (ai || af) && (bi || bf) ? 2 : 3)]++;
 		}
 
+		// For each opcode: how often it ran with two integers, two floats, one of each, and anything else.
+		static readonly long[] s_Kinds = new long[4 * 256];
+		static bool s_Exits;
+
+		static void CountKinds(RegisterProto p, ref RInstr i, LuaValue[] items, int bp)
+		{
+			// Of any program: KNOWN_NUMBERS_OUT names a folder that gets a file for each process.
+			if (!s_Exits)
+			{
+				s_Exits = true;
+				string folder = Environment.GetEnvironmentVariable("KNOWN_NUMBERS_OUT");
+
+				if (!string.IsNullOrEmpty(folder))
+					AppDomain.CurrentDomain.ProcessExit += (o, e) => System.IO.File.WriteAllText(System.IO.Path.Combine(folder, Guid.NewGuid().ToString("N")), KindsText("program"));
+			}
+
+			int l, r, at = 4 * (int)i.Op + 3;
+			string row = Operands(ref i, out l, out r);
+
+			if (i.Op == ROp.SetTable || i.Op == ROp.SetTableI)
+				l = r = i.B;
+			else if (i.Op == ROp.ForLoopI)
+				l = r = i.A + 2;
+
+			if (row != null && row != "Move" && (row != "store" || i.Op == ROp.SetTable || i.Op == ROp.SetTableI) || i.Op == ROp.ForLoopI)
+			{
+				DataType a = l >= 0 ? items[bp + l].Type : p.K[~l].Type, b = r >= 0 ? items[bp + r].Type : p.K[~r].Type;
+
+				if (Processor.IsNumber(a) && Processor.IsNumber(b))
+					at = 4 * (int)i.Op + (a != b ? 2 : a == DataType.Number ? 1 : 0);
+			}
+
+			s_Kinds[at]++;
+		}
+
+		/// <summary>
+		/// Lines of name, opcode and the four counts.
+		/// </summary>
+		public static string KindsText(string name)
+		{
+			System.Text.StringBuilder text = new System.Text.StringBuilder();
+
+			for (int op = 0; op < 256; op++)
+				if (s_Kinds[4 * op] + s_Kinds[4 * op + 1] + s_Kinds[4 * op + 2] + s_Kinds[4 * op + 3] != 0)
+					text.Append(name + "\t" + (ROp)op + "\t" + s_Kinds[4 * op] + "\t" + s_Kinds[4 * op + 1] + "\t" + s_Kinds[4 * op + 2] + "\t" + s_Kinds[4 * op + 3] + "\n");
+
+			return text.ToString();
+		}
+
 		public static void Reset()
 		{
+			Array.Clear(s_Kinds, 0, s_Kinds.Length);
 			s_Counts.Clear();
 			s_Last = null;
 		}

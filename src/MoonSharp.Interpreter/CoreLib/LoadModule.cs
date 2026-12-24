@@ -213,6 +213,9 @@ namespace MoonSharp.Interpreter.CoreLib
 							break;
 
 						pieces.Append(piece);
+
+						// A reader that never ends, such as load(os.date), need not run a single instruction.
+						executionContext.LibraryWork(16 + (piece.Length >> 4));
 					}
 
 					script = pieces.ToString();

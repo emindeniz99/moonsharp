@@ -1,0 +1,213 @@
+local R=string.rep local U=table.unpack
+--- fmt reentry
+local t=setmetatable({},{__tostring=function() return string.format('<%d>',5) end}) return string.format('abc %s def %s %d',t,t,7)
+--- fmt reentry gsub
+return (('a b'):gsub('%a',function(c) return (c:gsub('.','%0%0')) end))
+--- concat reentry
+local t=setmetatable({},{__tostring=function() return table.concat{1,2} end}) return string.format('abc %s def %s %d',t,t,7)
+--- iterator single
+local n=0 for x in setmetatable({},{__iterator=function() local i=0 return function() i=i+1 if i<4 then return i end end end}) do n=n+x end return n
+--- iterator uncallable
+return pcall(function() for x in setmetatable({},{__iterator=5}) do end end)
+--- iterator nil
+return pcall(function() for x in setmetatable({},{__iterator=function() end}) do end end)
+--- concat maxint
+local t={} t[2^31-1]='a' return pcall(table.concat,t,'',2^31-1,2^31-1)
+--- concat minint
+return pcall(table.concat,{},'',-2^31,-2^31+1)
+--- concat big
+return pcall(table.concat,{},'',1e300,1e300)
+--- insert maxint
+local t=setmetatable({},{__len=function() return 2^31-2 end}) arm() return pcall(table.insert,t,1,1)
+--- remove maxint
+local t=setmetatable({},{__len=function() return 2^31-2 end}) arm() return pcall(table.remove,t,1)
+--- insert len maxint append
+local t=setmetatable({},{__len=function() return 2^31-1 end}) return pcall(table.insert,t,1)
+--- pcall tostring uncallable
+local a=setmetatable({},{__tostring={}}) return 1,2,pcall(tostring,a)
+--- select huge
+return select('#',string.byte(string.rep('a',1e6),1,-1))
+--- byte huge call
+return pcall(function() return string.char(string.byte(string.rep('a',1e6),1,-1)) end)
+--- string idx
+return pcall(string.sub,'abc',2^31,-2^31), pcall(string.byte,'abc',-2^63,2^63)
+--- os.date
+local r={} for _,f in ipairs{'%','%E','%O','%Ey','*t','!*t','%c%x%X','!','%1','%z%Z'} do r[#r+1]=tostring(select(2,pcall(os.date,f,0))) end return table.concat(r,';')
+--- os.time
+local r={} for _,t in ipairs{{year=1e9,month=1,day=1},{year=2020,month=1e9,day=1},{year=2020,month=1,day=1e18},{year=0/0,month=1,day=1},{year='x',month=1,day=1},{year=-1,month=1,day=1},{year=2020,month=1,day=1,hour=1e300}} do r[#r+1]=tostring(select(2,pcall(os.time,t))) end return table.concat(r,';')
+--- load dump garbage
+local r={} local d=string.dump(load('local a=1 return a+1')) for _,s in ipairs{'MoonSharp_dump_b64::','MoonSharp_dump_b64::AAAA','MoonSharp_dump_b64::!!',d:sub(1,60),d:sub(1,-9),d..'AAAA'} do local f,e=load(s) r[#r+1]=tostring(f and 'fn' or e) end return table.concat(r,';')
+--- require dump garbage
+return pcall(require,'m')
+--@file m
+MoonSharp_dump_b64::AAAAAA
+--- mt gc
+for i=1,1000 do setmetatable({},{__gc=function() error('x') end}) end collectgarbage() return 1
+--- weak
+local t=setmetatable({},{__mode='k'}) for i=1,1e5 do t[{}]=i end collectgarbage() local n=0 for k in pairs(t) do n=n+1 end return n>0
+--- rep empty huge
+return #string.rep('',1e9)
+--- rep sep huge
+return pcall(string.rep,'',2^31,'ab')
+--- string overflow
+local s=string.rep('x',6e8) return pcall(function() return s..s end)
+--- prime cyclic
+local t=${} t[1]=t return pcall(Host.Ser,t)
+--- prime cyclic v
+local t=${} t.x=t return pcall(Host.SerV,t)
+--- prime dag
+local t=${1} for i=1,40 do local u=${} u[1]=t u[2]=t t=u end arm() return pcall(Host.Ser,t)
+--- prime deep
+local t=${1} for i=1,1e5 do local u=${} u[1]=t t=u end return pcall(Host.Ser,t)
+--- prime deep keys
+local t=${1} for i=1,1e4 do local u=${} u[t]=1 t=u end return pcall(Host.Ser,t)
+--- gsub anchor count
+return pcall(string.gsub,R('a',1e5),'',R('b',1e5))
+--- format q ctl
+return #string.format('%q',R('\r\n\0',1e6))
+--- error in error object index
+local e=setmetatable({},{__index=function(t,k) return error(t) end}) return pcall(error,e)
+--- wrap in iterator
+local n=0 for i in coroutine.wrap(function() for i=1,1e5 do coroutine.yield(i) end end) do n=n+1 end return n
+--- resume deep chain
+local function mk(n) if n==0 then return function() coroutine.yield(1) return 2 end end local c=coroutine.wrap(mk(n-1)) return function() while true do coroutine.yield(c()) end end end return pcall(coroutine.wrap(mk(150)))
+--- resume deep chain 250
+local function mk(n) if n==0 then return function() coroutine.yield(1) return 2 end end local c=coroutine.wrap(mk(n-1)) return function() while true do coroutine.yield(c()) end end end return pcall(coroutine.wrap(mk(250)))
+--- cyclic require of dumps
+return pcall(require,'a.b.c')
+--- debug.sethook
+return pcall(debug.sethook,print,'l',1)
+--- upvalues 300
+local t={} for i=1,300 do t[i]='local l'..i..'='..i end t[#t+1]='return function() return l1' for i=2,300 do t[#t+1]='+l'..i end t[#t+1]=' end' return load(table.concat(t,'\n'))()()
+--- varargs 1e5 nested
+local function f(...) return select('#',...) end return pcall(f,U({},1,1.2e5))
+--- varargs chain
+local function g(...) return ... end return pcall(function() return select('#',g(g(g(U({},1,4e4)))),1) end)
+--- tuple bomb
+local function f(n,...) if n==0 then return ... end return f(n-1,...,...) end return pcall(f,40,1,2)
+--- tuple bomb 2
+local function f(...) return f(1,2,3,4,5,6,7,8,9,10,...) end return pcall(f)
+--- concat number storm
+local s='' for i=1,2e5 do s=s..i end return #s
+--- string key flood
+local t={} for i=1,2e5 do t[R('a',1000)..i]=i end return 1
+--- os.date bomb
+return #os.date(R('%c',1e5))
+--- tonumber exp
+return tonumber('1e'..R('9',1e6)), tonumber('0x1p'..R('9',1e5)), tonumber('0x'..R('f',1e6)), tonumber(R('9',1e6)), tonumber('0.'..R('0',1e6)..'1'), tonumber('1'..R('0',1e5)..'e-100000')
+--- format float exact
+return #string.format('%.99f',5e-324), #string.format('%99.99e',1.7e308), #string.format('%.99g',5e-324), #string.format('%.99a',0.1)
+--- int64 storm
+local r={} for _,s in ipairs{R('9',1e6),'-'..R('9',1e6),'0x'..R('f',1e5),'','-','0x'} do r[#r+1]=tostring(select(2,pcall(int64.tonumber or int64.parse or tonumber,s))):sub(1,60) end return table.concat(r,';')
+--- table resize attack
+local t={} for i=1,1e5 do t[i]=i t[i-1]=nil end return #t
+--- table alternating
+local t={} for i=1,3e5 do t[i%1000]=i t[(i+500)%1000]=nil end return 1
+--- table border flip
+local t={} for i=1,1e5 do t[i]=1 end for i=1,3e5 do t[1e5]=nil t[1e5]=1 local x=#t end return 1
+--- table middle nil len
+local t={} for i=1,1e5 do t[i]=1 end for i=1,2e4 do t[5e4]=nil local x=#t t[5e4]=1 x=#t end return 1
+--- remove first loop
+local t={} for i=1,3e4 do t[i]=i end while #t>0 do table.remove(t,1) end return #t
+--- sort bad cmp
+local t={} for i=1,1e5 do t[i]=i end return pcall(table.sort,t,function(a,b) return true end)
+--- sort adversary all equal
+local t={} for i=1,1e5 do t[i]=1 end return pcall(table.sort,t)
+--- sort organ pipe
+local t={} for i=1,5e4 do t[i]=i t[1e5-i+1]=i end return pcall(table.sort,t)
+--- d1
+return dynamic.eval('...')
+--- d2
+return dynamic.eval('x.')
+--- d3
+return dynamic.eval('function() end')
+--- d4
+return dynamic.eval('|x| x')
+--- d5
+return dynamic.eval('a:b()')
+--- d6
+return dynamic.eval('a{}')
+--- d7
+return dynamic.eval('{function() end}')
+--- d8
+return dynamic.eval('a[function() end]')
+--- d9
+return dynamic.eval('_ENV')
+--- d10
+return dynamic.eval('_ENV.x')
+--- d11
+return dynamic.eval('({}).x')
+--- d12
+return dynamic.eval('a[1,2]')
+--- d13
+return dynamic.eval('${}')
+--- d14
+x=setmetatable({},{__index=function() return 1 end,__add=function() return 1 end}) return dynamic.eval('x.y')
+--- d15
+x=setmetatable({},{__add=function() return 1 end}) return dynamic.eval('x+1')
+--- d16
+return dynamic.eval('nil+1')
+--- d17
+return dynamic.eval('nil..1')
+--- d18
+return dynamic.eval('nil<1')
+--- d19
+return dynamic.eval('#nil')
+--- d20
+return dynamic.eval('-{}')
+--- d21
+return dynamic.eval('nil.x')
+--- d22
+return dynamic.eval('1 2')
+--- d23
+return dynamic.eval('-nil')
+--- d24
+return dynamic.eval('(1).x')
+--- d25
+return dynamic.eval('("x").y')
+--- d26
+return dynamic.eval('0/0 == 0/0')
+--- d27
+return dynamic.eval('1 .. ')
+--- d28
+return dynamic.eval(1)
+--- d29
+return dynamic.eval(io.stdout)
+--- d30
+return dynamic.eval(nil)
+--- d31
+return dynamic.eval('2^2^2')
+--- d32
+local a=1 local d=dynamic.prepare('a') a=2 return dynamic.eval(d)
+--- d33
+return dynamic.eval('')
+--- d34
+return dynamic.eval('g[nil]')
+--- d35
+return dynamic.eval('_G[nil]')
+--- d36
+return dynamic.eval('_G[0/0]')
+--- d37
+return dynamic.eval('goto')
+--- d38
+return tostring(dynamic.prepare('1'))
+--- d39
+return dynamic.eval('"a" + 1')
+--- d40
+return dynamic.eval('"10" + 1')
+--- d41
+return dynamic.eval('true and nil or {}')
+--- d42
+return dynamic.eval('a and a.b')
+--- d43
+x=setmetatable({},{__index=print}) return dynamic.eval('x.y')
+--- d44
+x={} setmetatable(x,{__index=x}) return dynamic.eval('x.y')
+--- d45
+return dynamic.eval('"\\q"')
+--- d46
+return dynamic.eval('x[y')
+--- d47
+return dynamic.eval('"x" < 1')
+--- d48
+return dynamic.eval('{} < {}')

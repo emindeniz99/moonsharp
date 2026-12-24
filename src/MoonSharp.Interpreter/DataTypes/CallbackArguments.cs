@@ -361,7 +361,7 @@ namespace MoonSharp.Interpreter
 			if ((this[argNum].Type == DataType.Table) && (this[argNum].Table.MetaTable != null) &&
 				(this[argNum].Table.MetaTable.RawGet("__tostring") != null))
 			{
-				var v = executionContext.GetScript().Call(this[argNum].Table.MetaTable.RawGet("__tostring"), this[argNum]);
+				var v = executionContext.Call(this[argNum].Table.MetaTable.RawGet("__tostring"), this[argNum]);
 
 				if (v.Type != DataType.String && v.Type != DataType.Number)
 					throw new ScriptRuntimeException("'tostring' must return a string to '{0}'", funcName);

@@ -1,0 +1,93 @@
+local pcall,tostring,wrap,setmetatable,ipairs,pairs,resume,create,unpack=pcall,tostring,coroutine.wrap,setmetatable,ipairs,pairs,coroutine.resume,coroutine.create,table.unpack local F={} do local bad={} for _,f in pairs{os.exit,os.execute,os.remove,os.rename,os.tmpname,io.tmpfile,io.popen,io.open,io.lines,io.output,io.input,io.close,debug.debug,os.setlocale,arm} do bad[f]=true end local seen={} local function walk(t,d) if seen[t] or d>3 then return end seen[t]=true for k,v in pairs(t) do if type(v)=='function' and not bad[v] then F[#F+1]=v elseif type(v)=='table' then walk(v,d+1) end end end walk(_G,0) F[#F+1]=function() end F[#F+1]=function(...) return ... end F[#F+1]=function() return coroutine.yield(coroutine.yield()) end F[#F+1]=setmetatable({},{__call=coroutine.yield}) F[#F+1]=coroutine.wrap(coroutine.yield) end local function each(use) local n=0 for _,f in ipairs(F) do for _,a in ipairs{{},{1,2},{'x',{},f}} do pcall(use,f,unpack(a)) local c=create(use) for k=1,3 do resume(c,f,unpack(a)) end n=n+1 end end return n>100 end
+--- every function as __index
+return each(function(f,x,y) local mt={} mt.__index=f local a,b=setmetatable({},mt),setmetatable({},mt) return a.x+1 end)
+--- every function as __newindex
+return each(function(f,x,y) local mt={} mt.__newindex=f local a,b=setmetatable({},mt),setmetatable({},mt) a.x=1 return 1 end)
+--- every function as __call
+return each(function(f,x,y) local mt={} mt.__call=f local a,b=setmetatable({},mt),setmetatable({},mt) return a(b,1) end)
+--- every function as __add
+return each(function(f,x,y) local mt={} mt.__add=f local a,b=setmetatable({},mt),setmetatable({},mt) return a+b end)
+--- every function as __sub
+return each(function(f,x,y) local mt={} mt.__sub=f local a,b=setmetatable({},mt),setmetatable({},mt) return 1-a end)
+--- every function as __concat
+return each(function(f,x,y) local mt={} mt.__concat=f local a,b=setmetatable({},mt),setmetatable({},mt) return 'x'..a..'y' end)
+--- every function as __len
+return each(function(f,x,y) local mt={} mt.__len=f local a,b=setmetatable({},mt),setmetatable({},mt) return #a end)
+--- every function as __unm
+return each(function(f,x,y) local mt={} mt.__unm=f local a,b=setmetatable({},mt),setmetatable({},mt) return -a end)
+--- every function as __lt
+return each(function(f,x,y) local mt={} mt.__lt=f local a,b=setmetatable({},mt),setmetatable({},mt) return a<b or b<a end)
+--- every function as __le
+return each(function(f,x,y) local mt={} mt.__le=f local a,b=setmetatable({},mt),setmetatable({},mt) if a<=b then return 1 end end)
+--- every function as __eq
+return each(function(f,x,y) local mt={} mt.__eq=f local a,b=setmetatable({},mt),setmetatable({},mt) while a==b do return 1 end return a~=b end)
+--- every function as __tostring
+return each(function(f,x,y) local mt={} mt.__tostring=f local a,b=setmetatable({},mt),setmetatable({},mt) return tostring(a) end)
+--- every function as __tostring fmt
+return each(function(f,x,y) local mt={} mt.__tostring=f local a,b=setmetatable({},mt),setmetatable({},mt) return string.format('%s%s',a,a) end)
+--- every function as __pairs
+return each(function(f,x,y) local mt={} mt.__pairs=f local a,b=setmetatable({},mt),setmetatable({},mt) for k in pairs(a) do return k end end)
+--- every function as __ipairs
+return each(function(f,x,y) local mt={} mt.__ipairs=f local a,b=setmetatable({},mt),setmetatable({},mt) for k in ipairs(a) do return k end end)
+--- every function as __iterator
+return each(function(f,x,y) local mt={} mt.__iterator=f local a,b=setmetatable({},mt),setmetatable({},mt) for k in a do return k end end)
+--- every function as __metatable
+return each(function(f,x,y) local mt={} mt.__metatable=f local a,b=setmetatable({},mt),setmetatable({},mt) return getmetatable(a),setmetatable(a,nil) end)
+--- every function as __len lib
+return each(function(f,x,y) local mt={} mt.__len=f local a,b=setmetatable({},mt),setmetatable({},mt) return table.concat(a),table.unpack(a) end)
+--- every function as __lt sort
+return each(function(f,x,y) local mt={} mt.__lt=f local a,b=setmetatable({},mt),setmetatable({},mt) local t={a,b,a} table.sort(t) return t end)
+--- every function as __len insert
+return each(function(f,x,y) local mt={} mt.__len=f local a,b=setmetatable({},mt),setmetatable({},mt) table.insert(a,1) table.remove(a) end)
+--- every function in gsub
+return each(function(f,x,y) return string.gsub('abc','.',f) end)
+--- every function in sort
+return each(function(f,x,y) local t={3,x or 1,2} table.sort(t,f) return t end)
+--- every function in load
+return each(function(f,x,y) return load(f) end)
+--- every function in xpcall handler
+return each(function(f,x,y) return xpcall(error,f,x) end)
+--- every function in xpcall
+return each(function(f,x,y) return xpcall(f,f,x,y) end)
+--- every function in pcall
+return each(function(f,x,y) return pcall(f,x,y) end)
+--- every function in pcall pcall
+return each(function(f,x,y) return pcall(pcall,f,x,y) end)
+--- every function in tail call
+return each(function(f,x,y) return f(x,y) end)
+--- every function in not a tail call
+return each(function(f,x,y) local a,b=f(x,y) return b end)
+--- every function in last argument
+return each(function(f,x,y) return tostring(f(x,y)),f(f(x,y)) end)
+--- every function in table constructor
+return each(function(f,x,y) return {f(x,y),f(x,y)} end)
+--- every function in iterator
+return each(function(f,x,y) for a,b in f,x,y do return a end end)
+--- every function in wrap
+return each(function(f,x,y) local w=wrap(f) return w(x,y),w(1),w() end)
+--- every function in close over
+return each(function(f,x,y) return (f(x,y)) end)
+--- every function in env
+return each(function(f,x,y) local _ENV=setmetatable({},{__index=f}) return x1 end)
+--- every function in searcher
+return each(function(f,x,y) package.searchers={f} return require('q'..tostring(x)) end)
+--- every function in preload
+return each(function(f,x,y) package.preload.z=f package.loaded.z=nil return require('z') end)
+--- every function in host callback
+return each(function(f,x,y) return Host.CallBackD(f) end)
+--- every function in host object
+return each(function(f,x,y) return Host.ToObj(f),Host.TakeObj(f) end)
+--- every function in dynamic
+return each(function(f,x,y) G1=f return dynamic.eval('G1') end)
+--- every function in json
+return each(function(f,x,y) return json.serialize({f(x,y)}) end)
+--- every function in method
+return each(function(f,x,y) local o={m=f} return o:m(x) end)
+--- every function in condition
+return each(function(f,x,y) if f(x,y) and not f(x) then return 1 end end)
+--- every function in arithmetic
+return each(function(f,x,y) return f(x)+1 end)
+--- every function in concat
+return each(function(f,x,y) return f(x)..'x' end)
+--- every function in numeric for
+return each(function(f,x,y) for i=f(x),f(y) do return i end end)

@@ -320,8 +320,15 @@ namespace MoonSharp.Hosting
 			Write(value, sb, new HashSet<Table>(), "$");
 		}
 
+		// Called every 1024 values: a small table that holds itself twice at each of 60 levels is 2^60 values.
+		internal Action CheckTime;
+		int m_Written;
+
 		void Write(DynValue v, StringBuilder sb, HashSet<Table> visiting, string path)
 		{
+			if ((++m_Written & 1023) == 0 && CheckTime != null)
+				CheckTime();
+
 			if (v == null)
 			{
 				sb.Append("null");

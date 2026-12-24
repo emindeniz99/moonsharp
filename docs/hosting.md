@@ -108,11 +108,16 @@ the function, and `run` the chunk and then, with its own budget, the function
 the chunk returns. The time limit covers the whole operation.
 
 Long library calls are checked too: the pattern functions, `string.rep`,
-`table.concat` and `table.sort` ask the same handler every 10,000 steps, so
-`string.rep('a', 2e7):gsub('a', 'b')`, which runs for 0.6–2.6 s in one call,
-stops after 103 ms under a 100 ms time limit (.NET 8, measured with the
-interpreter alone). These steps do not add to the instruction count, so an
-instruction limit alone does not stop such a call. Memory is not limited.
+`table.concat`, `table.sort`, `load` and `json` ask the same handler every
+10,000 steps, so `string.rep('a', 2e7):gsub('a', 'b')`, which runs for 0.6–2.6 s
+in one call, stops after 103 ms under a 100 ms time limit (.NET 8, measured with
+the interpreter alone). An operation that goes over a string once, such as
+`upper`, `..` or a table access with that string as the key, is a step for every
+16 characters. These steps do not add to the instruction count, so an
+instruction limit alone does not stop such a call. The time limit also stops the
+conversion of a result to JSON. It does not stop the compiler while it reads the
+source that `load`, `run` or `validate` brings, whose time grows with the length
+of the source. Memory is not limited.
 
 Which limit to choose: an instruction limit is deterministic, so a script
 that passes in tests passes in production on any machine, but the count per

@@ -387,6 +387,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `Type.Method()` for a method that needs an object always says so; after a call on an object that
   has an extension method of that name it said that no overload matches.
 - `io.open(name, "a")` opens a pipe or a terminal, such as `/dev/stderr`.
+- `file:seek` takes `"2"` for 2 and refuses 1.5, which it rounded.
 
 ### Removed
 

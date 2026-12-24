@@ -256,11 +256,28 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		public DynValue seek(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			FileUserDataBase file = TakeFile(ref args);
-			string whence = args[0].ToObject<string>();
-			long offset = args[1].IsNil() ? 0 : args[1].ToObject<long>();
+			string whence = Option(args, "seek", "cur", "set", "cur", "end");
+			DynValue voffset = args.AsType(1, "seek", DataType.Number, true);
+			double offset = voffset.IsNil() ? 0 : voffset.Number;
+
+			if (!(offset >= long.MinValue && offset < -(double)long.MinValue && Math.Floor(offset) == offset))
+				throw ScriptRuntimeException.BadArgument(1, "seek", "not an integer in proper range");
+
 			DynValue flushed = file.FlushAll();
 
-			return flushed.Type == DataType.Tuple ? flushed : file.Seek(whence, offset);
+			return flushed.Type == DataType.Tuple ? flushed : file.Seek(whence, (long)offset);
+		}
+
+		// luaL_checkoption for the first argument, which only an optional one may leave out.
+		static string Option(CallbackArguments args, string funcName, string defaultValue, params string[] options)
+		{
+			DynValue v = args.AsType(0, funcName, DataType.String, defaultValue != null);
+			string option = v.IsNil() ? defaultValue : v.String;
+
+			if (Array.IndexOf(options, option) < 0)
+				throw ScriptRuntimeException.BadArgument(0, funcName, "invalid option '" + option + "'");
+
+			return option;
 		}
 
 		public DynValue setvbuf(ScriptExecutionContext executionContext, CallbackArguments args)

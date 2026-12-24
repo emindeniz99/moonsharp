@@ -3586,3 +3586,11 @@ class fits the arguments.
 code does.
 
 **Affected:** hosts with hardwired types of that shape. Generate the code again to get the fix.
+
+## Arguments of `file:seek`
+
+**Before:** `f:seek("set", "2")` failed with "cannot convert a string to a clr type", and `f:seek("set", 1.5)` went to 2.
+
+**After:** text that is a number counts, and a fraction is an error, "not an integer in proper range", as in Lua 5.2.
+
+**Affected:** scripts that compute an offset with a division and do not round it.

@@ -173,12 +173,10 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 			if (whence == "set")
 				origin = SeekOrigin.Begin;
-			else if (whence == "cur" || whence == null)
-				origin = SeekOrigin.Current;
 			else if (whence == "end")
 				origin = SeekOrigin.End;
 			else
-				throw ScriptRuntimeException.BadArgument(0, "seek", "invalid option '" + whence + "'");
+				origin = SeekOrigin.Current;
 
 			if (!m_Stream.CanSeek)
 				return DynValue.NewTuple(DynValue.Nil, DynValue.NewString("Illegal seek"), DynValue.NewNumber(29));

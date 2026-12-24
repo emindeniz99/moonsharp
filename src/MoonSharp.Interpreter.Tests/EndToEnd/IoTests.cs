@@ -702,5 +702,55 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				File.Delete(path);
 			}
 		}
+
+		// put(...) keeps its arguments, fail(f) the message of an error. 'path' is a file that holds "abcdef".
+		private static void CheckLua(string expected, string code)
+		{
+			string path = Path.GetTempFileName();
+
+			try
+			{
+				File.WriteAllText(path, "abcdef");
+
+				WithPlatform(new StandardPlatformAccessor(), () =>
+				{
+					Script script = new Script(CoreModules.Preset_Complete);
+					script.Options.UseLuaErrorLocations = true;
+					script.Globals["path"] = path;
+
+					Assert.AreEqual(expected, script.DoString(@"
+						local out = {}
+						local function put(...)
+							local t = table.pack(...)
+							for i = 1, t.n do t[i] = tostring(t[i]) end
+							out[#out + 1] = table.concat(t, ' ')
+						end
+						local function fail(f) local _, e = pcall(f) put((e:gsub('^%S-:%d+: ', ''))) end
+						" + code + "\nreturn table.concat(out, '|')").String.Replace(path, "PATH"));
+				});
+			}
+			finally
+			{
+				File.Delete(path);
+				File.Delete(path + "2");
+			}
+		}
+
+		// The offset went through the conversions of CLR calls: "2" failed and 1.5 was 2.
+		[Test]
+		public void Seek_ReadsItsArgumentsAsLua()
+		{
+			CheckLua("2 3 6 1|cd|bad argument #2 to 'seek' (not an integer in proper range)|bad argument #2 to 'seek' (not an integer in proper range)|" +
+				"bad argument #2 to 'seek' (number expected, got string)|bad argument #2 to 'seek' (number expected, got boolean)|" +
+				"bad argument #1 to 'seek' (string expected, got table)|bad argument #1 to 'seek' (invalid option 'x')|nil Invalid argument 22", @"
+				local f = io.open(path, 'rb')
+				put(f:seek('set', '2'), f:seek('cur', ' 0x1 '), f:seek('end', nil), f:seek('set', '1e0'))
+				f:seek('set', '2') put(f:read(2))
+				for i, offset in ipairs { 1.5, 1e300, 'x', true } do fail(function() f:seek('set', offset) end) end
+				fail(function() f:seek({}) end)
+				fail(function() f:seek('x', {}) end)
+				put(f:seek('set', -1))
+				f:close()");
+		}
 	}
 }

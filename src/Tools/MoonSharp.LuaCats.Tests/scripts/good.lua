@@ -72,3 +72,24 @@ assert(json.serialize(data) ~= "")
 assert(os.time() > 0)
 assert(string.contains("abc", "b"))
 assert(pcall(error, "caught") == false)
+
+-- Functions that the host gave as delegates have their types, also inside a table.
+assert(roll(6, 2) == 12)
+assert(raw("x") == "x")
+local found_player = game.find("dog", true)
+if found_player then
+	assert(found_player.Name == "dog")
+end
+assert(game.find("dog", false) == nil)
+
+-- string? and Player? of C# may be nil, and nil may be passed.
+local quest = Quest.__new()
+local progress = 0
+quest.Progress.add(function(n) progress = progress + n end)
+quest:Give(nil, 1)
+assert(progress == 1)
+assert(quest.Owner == nil)
+assert(quest:Reward("gold") == nil)
+assert(quest:Reward("5", "gold") == "5 in gold")
+quest.Hint = nil
+assert(quest.Name(p, nil) == "ann")

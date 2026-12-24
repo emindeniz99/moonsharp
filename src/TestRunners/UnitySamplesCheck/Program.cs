@@ -21,7 +21,7 @@ namespace MoonSharp.UnitySamplesCheck
 		static readonly TextWriter s_Out = Console.Out;
 		static int s_Checks, s_Failed;
 
-		static int Main()
+		static int Main(string[] args)
 		{
 			// Decimal commas and the dotless i.
 			CultureInfo.DefaultThreadCurrentCulture = Thread.CurrentThread.CurrentCulture = new CultureInfo("tr-TR");
@@ -43,6 +43,7 @@ namespace MoonSharp.UnitySamplesCheck
 			Players();
 			Waits();
 			Warning();
+			Types(args.Length == 2 && args[0] == "--luals" ? args[1] : null);
 
 			Directory.Delete(AssetDatabase.Samples, true);
 			Console.SetOut(s_Out);
@@ -56,6 +57,56 @@ namespace MoonSharp.UnitySamplesCheck
 			while (!File.Exists(Path.Combine(root, "AGENTS.md")))
 				root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("run it inside the repository");
 			return Path.Combine(root, "src/Unity/Samples");
+		}
+
+		// The definitions of each sample, and with "--luals FILE" its script checked with lua-language-server.
+		static void Types(string luals)
+		{
+			MoonSharp.Generated.GeneratedUserData.RegisterAll();
+			Types(luals, "FirstScript", FirstScript.CreateScript(new Turner(null)), "Turner:Turn(degrees) end", "Turner\nturner = nil");
+			Types(luals, "GameRules", GameRules.CreateScript(new Game()), "---@field EnemyName string", "Game\ngame = nil");
+			Types(luals, "PlayerScripts", new Script(CoreModules.Preset_SoftSandbox));
+		}
+
+		static void Types(string luals, string sample, Script script, params string[] expected)
+		{
+			string folder = Path.Combine(AssetDatabase.Samples, sample);
+			MoonSharp.LuaCats.LuaCatsResult result = MoonSharp.LuaCats.LuaCatsGenerator.Generate(script);
+			string all = string.Join("\n", result.Files.Values);
+
+			Check("types: warnings of " + sample, "", string.Join("\n", result.Warnings.Where(w => !w.StartsWith("lua-language-server"))));
+			foreach (string text in expected)
+				Check("types: " + sample + " has " + text, "True", all.Contains(text).ToString());
+
+			if (luals == null)
+				return;
+
+			result.WriteTo(Path.Combine(folder, "LuaTypes"));
+			File.WriteAllText(Path.Combine(folder, ".luarc.json"), result.CreateLuarc("LuaTypes"));
+
+			Check("types: lua-language-server on " + sample, "no problems", RunLuals(luals, folder));
+
+			if (sample == "GameRules")
+			{
+				File.WriteAllText(Path.Combine(folder, "game-rules.lua"), "local g = game g.Gold = 'much'");
+				Check("types: lua-language-server sees a mistake", "True", RunLuals(luals, folder).Contains("assign-type-mismatch").ToString());
+			}
+		}
+
+		static string RunLuals(string luals, string folder)
+		{
+			var info = new System.Diagnostics.ProcessStartInfo(luals, "--check=. --checklevel=Warning --logpath=" + Path.Combine(AssetDatabase.Samples, "log"))
+			{
+				WorkingDirectory = folder,
+				RedirectStandardOutput = true,
+			};
+
+			using (var process = System.Diagnostics.Process.Start(info))
+			{
+				string output = process.StandardOutput.ReadToEnd();
+				process.WaitForExit();
+				return process.ExitCode == 0 ? "no problems" : output;
+			}
 		}
 
 		static void First()
@@ -116,8 +167,8 @@ namespace MoonSharp.UnitySamplesCheck
 			Edit(file, code.Replace("local weapon = {", "local weapon = = {"));
 			Send(sample, "Update");
 			Send(sample, "Update");
-			Contains("rules: syntax error, once", "error: game-rules.lua:(8,");
-			Check("rules: the mistake is on the screen", "True", Draw(sample, null).Last().StartsWith("The rules have a mistake. game-rules.lua:(8,").ToString());
+			Contains("rules: syntax error, once", "error: game-rules.lua:(15,");
+			Check("rules: the mistake is on the screen", "True", Draw(sample, null).Last().StartsWith("The rules have a mistake. game-rules.lua:(15,").ToString());
 			Drawn("rules: old rules go on", sample, "Hit", "Wave 3, 17 gold", "Slime: 10 HP", null);
 			Shown("rules: old rules went on", "Slime is gone, 19 gold\n");
 
@@ -129,7 +180,7 @@ namespace MoonSharp.UnitySamplesCheck
 			Edit(file, code.Replace("weapon.damage", "weapons.damage"));
 			Send(sample, "Update");
 			Draw(sample, "Hit");
-			Contains("rules: error in a click", "error: game-rules.lua:(21,");
+			Contains("rules: error in a click", "error: game-rules.lua:(29,");
 			Drawn("rules: nothing changed", sample, null, "Wave 4, 19 gold", "Knight: 30 HP", null);
 
 			Edit(file, code);

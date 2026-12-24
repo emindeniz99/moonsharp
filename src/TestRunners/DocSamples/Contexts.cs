@@ -161,6 +161,13 @@ namespace DocSamples
 				Types = "static class ScriptApi { public static Script CreateScript() { var s = new Script(); s.Globals[\"answer\"] = 42; return s; } }",
 				Output = "answer",
 			},
+			["luacats.md csharp 2"] = new Context
+			{
+				Types = "static class ScriptApi { public static Script CreateScript() { return new Script(); } }"
+					+ "namespace MoonSharp.Generated { static class GeneratedUserData { public static void RegisterAll() { } } }"
+					+ "namespace MoonSharp.LuaCats { public class LuaCatsScriptAttribute : System.Attribute { } }",
+			},
+			["luacats.md lua 3"] = new Context { Output = "true", Unchecked = true },
 			["luacats.md lua 1"] = new Context { Unchecked = true },
 			["luacats.md lua 2"] = new Context { Unchecked = true },
 			["source-generator.md csharp 1"] = new Context

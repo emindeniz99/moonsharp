@@ -1,5 +1,12 @@
 -- The rules of the game. Change a number and save this file while the game plays in the Editor: the next click uses it.
 
+---@class Enemy
+---@field name string
+---@field hp integer
+---@field gold integer
+---@field armor? integer
+
+---@type Enemy[]
 local enemies = {
     { name = "Slime", hp = 10, gold = 2 },
     { name = "Knight", hp = 30, gold = 15, armor = 3 },
@@ -7,6 +14,7 @@ local enemies = {
 
 local weapon = { name = "sword", damage = 8 }
 
+---@return Enemy
 local function kind()
     return enemies[(game.Wave - 1) % #enemies + 1]
 end
@@ -23,6 +31,7 @@ function hit()
 end
 
 -- A handler of the C# event Killed.
+---@param name string
 function on_killed(name)
     game.Gold = game.Gold + kind().gold
     print(name .. " is gone, " .. game.Gold .. " gold")

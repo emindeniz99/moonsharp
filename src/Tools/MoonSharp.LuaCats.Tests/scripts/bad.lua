@@ -18,3 +18,14 @@ print(hero.Inventory.Size) -- expect: undefined-field
 print(load("return 1")) -- expect: undefined-global
 io.write("x") -- expect: undefined-global
 os.execute("ls") -- expect: undefined-field
+
+roll("6", 2) -- expect: param-type-mismatch
+roll(6) -- expect: missing-parameter
+game.log(5) -- expect: param-type-mismatch
+local dog = game.find("dog", true)
+print(dog.Name) -- expect: need-check-nil
+local quest = Quest.__new()
+quest:Reward(nil) -- expect: param-type-mismatch
+local owner = quest.Owner
+owner:Damage(1) -- expect: need-check-nil
+quest.Progress.add(5) -- expect: param-type-mismatch

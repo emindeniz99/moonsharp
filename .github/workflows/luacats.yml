@@ -47,7 +47,8 @@ jobs:
           Sample.SampleApi.CreateScript src/Tools/MoonSharp.LuaCats.Tests/expected --check
 
       # tools/luals/install.sh downloads the pinned release and checks its SHA-256.
-      - name: Generator tests with lua-language-server
+      - name: Generator tests and Unity samples with lua-language-server
         run: |
           luals="$(tools/luals/install.sh "$RUNNER_TEMP/luals")"
           dotnet src/Tools/MoonSharp.LuaCats.Tests/bin/Release/net10.0/MoonSharp.LuaCats.Tests.dll src/Tools/MoonSharp.LuaCats.Tests/expected --luals "$luals"
+          dotnet run -c Release --project src/TestRunners/UnitySamplesCheck -- --luals "$luals"

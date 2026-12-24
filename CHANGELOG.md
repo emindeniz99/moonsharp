@@ -352,6 +352,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   the stack below or past its array, and every later call failed with `IndexOutOfRangeException`.
 - `ToString()` of a script error has the Lua position (`DecoratedMessage`) in the place of the
   message, so `Debug.LogError(ex)` and other logs say where in the script it was raised.
+- `os.time(table)` reads the fields as local time, as Lua does and as `os.date("*t")` writes
+  them, so `os.time(os.date("*t", t))` is `t` in every time zone. It read them as UTC. `os.time`
+  also gives whole seconds, and a negative number for a date before 1970 instead of `nil`.
 
 ### Removed
 

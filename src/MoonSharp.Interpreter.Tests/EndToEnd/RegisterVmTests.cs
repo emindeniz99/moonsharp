@@ -818,10 +818,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// An object whose members call Lua, deep enough for a larger stack.
+		public class DeepCaller
+		{
+			internal Closure Bigger;
+			public Closure F;
+			public int Plain = 5;
+			public string Text = "text";
+			public double Value { get { return Bigger.Call(F).Number; } set { Bigger.Call(F); } }
+			public double Run(int x) { return Bigger.Call(F).Number + x; }
+			public double this[int x] { get { return Bigger.Call(F).Number * x; } }
+		}
+
 		[Test]
 		public void RegisterVm_TheStackCanGrowInEveryInstruction()
 		{
-			// Each of these runs in a coroutine, whose stack is small, with 0 to 70 more arguments, so that every slot is once
+			// Each of these runs in a coroutine, whose stack is small, with 0 to 140 more arguments, so that every slot is once
 			// the last one before the stack moves to a larger array. big() needs a larger one in any case, and calls change,
 			// which writes to a local of the function that is in the middle of the instruction.
 			string[] bodies = {
@@ -835,6 +847,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"a = function() return x + z end a = a()", "do local c = 3 b = function() return c end end a = b() b = nil", "a = load('return ...')(big(change))", "local p <close> = setmetatable({}, { __close = function() big(change) end }) a = 6",
 				"do local p <close> = setmetatable({}, { __close = function() big(change) end }) end a = 6", "do global gg = z z = z + 1 x = x + 5 gg = nil end", "do global gg = big(change) x = x + 5 gg = nil end",
 				"a = tab // 2", "a = tab & 1", "a = 1 << tab", "a = ~tab", "a = 7 // z", "a = 3 & z", "a = named(change, 1, 2, 3)",
+				// C# between: one result, no result, a member whose getter or setter calls Lua, a method, an index, surplus arguments
+				"a = call(change)", "call(change)", "a = call(change) + call(change)", "hold = change a = obj.Value", "hold = change a = obj.Value + obj.Value", "hold = change obj.Value = 3",
+				"hold = change a = obj:Run(1)", "hold = change a = obj[2]", "a = obj.Plain", "a = obj.Plain b = obj.Text", "a = call(change, 1, 2, 3, 4, 5, 6, 7, 8, 9)", "a = short(1, 2, 3, 4, 5, 6, 7, 8, 9) big(change)",
+				"hold = change a = 1 + obj.Value",
 			};
 
 			var source = new StringBuilder(@"
@@ -843,6 +859,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local function big(change) deep(40) change() return 6, 7, 8 end
 				local function many() local t = {} for i = 1, 90 do t[i] = i end return table.unpack(t) end
 				local function none() end
+				local function short(p) return p end
 				local function named(change, ...rest) big(change) return rest.n, ... end
 				local r = {}
 			");
@@ -881,14 +898,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{
 				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
 				s.Options.RegisterVm = k == 1;
+				UserData.RegisterType<DeepCaller>();
 				s.Globals["host"] = (Func<Closure, DynValue>)(f => f.Call());
+				s.Globals["call"] = DynValue.NewCallback((c, args) => { s.Call(s.Globals["bigger"], args[0]); return DynValue.NewNumber(args.Count); });
+				s.DoString("function bigger(change) local function deep(n) local a, b, c, d = 1, 2, 3, 4 if n == 0 then return 0 end return deep(n - 1) + a end deep(90) change() return 4 end");
+				// hold is set without a push, so that the member is the first to need a slot.
+				s.Globals["obj"] = new DeepCaller() { Bigger = (Closure)s.Globals["bigger"], F = s.DoString("return function() hold() end").Function };
 				s.Globals["host2"] = DynValue.NewCallback((c, args) => { c.Call(args[0]); return DynValue.NewNumber(3); });
 				functions[k] = s.DoString(source.ToString()).Function;
 			}
 
 			for (int k = 0; k < bodies.Length; k++)
 			{
-				for (int extra = 0; extra <= 70; extra++)
+				for (int extra = 0; extra <= 140; extra++)
 				{
 					string expected = functions[0].Call(k + 1, extra).String;
 					StringAssert.StartsWith("true ", expected, bodies[k]);
@@ -1208,6 +1230,59 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 
 			return objects;
+		}
+
+		[MoonSharpUserData]
+		public class Caller
+		{
+			public Script Script;
+			public int Deep { get { return (int)Script.Call(Script.Globals.Get("deep"), 30).Number; } }
+			public DynValue Two { get { return DynValue.NewTuple(DynValue.NewNumber(7), DynValue.NewNumber(8)); } }
+			public DynValue None { get { return null; } }
+			public Closure Handler;
+			public int Fire(object o) { return (int)Handler.Call(o, 2, 3, "x").Number; }
+		}
+
+		[Test]
+		public void RegisterVm_AMemberGoesToItsRegister()
+		{
+			// The getter calls Lua 30 levels deep, so the values move to a larger array before the result has its place. (After a long run
+			// a checkpoint would hide a loop that goes on with the old one.)
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+				foreach (bool registers in new[] { false, true })
+				{
+					UserData.RegisterType<Caller>();
+					Script s = new Script(CoreModules.Preset_Complete, version);
+					s.Options.RegisterVm = registers;
+					s.Globals["c"] = new Caller() { Script = s };
+					s.DoString("function deep(n) if n == 0 then return 0 end return 1 + deep(n - 1) end");
+					Assert.AreEqual(42, s.DoString("local function f(x) local a = c.Deep return a + x end return f(12)").Number);
+					Assert.AreEqual("30 1 2 31 7 nil 7 9 30 | 7,nil,1 | false", s.DoString(@"
+						local function f(x, y)
+							local a = c.Deep
+							local b, d = c.Two, c.None
+							local e = c
+							local g = e.Two + 2
+							return a .. ' ' .. x .. ' ' .. y .. ' ' .. a + 1 .. ' ' .. b .. ' ' .. tostring(d) .. ' ' .. e.Two .. ' ' .. g .. ' ' .. c.Deep
+						end
+						local t = { c.Two, c.None, 1 }
+						return f(1, 2) .. ' | ' .. tostring(t[1]) .. ',' .. tostring(t[2]) .. ',' .. t[3] .. ' | ' .. tostring((pcall(function() return c.Missing.x end)))").String);
+				}
+		}
+
+		[Test]
+		public void RegisterVm_ArgumentsThatAHandlerDoesNotTakeAreLetGo()
+		{
+			foreach (string handler in new[] { "function() return 5 end", "function(a) return 5 end", "function(...) return 5 end", "function(a, b, c, d, e) return e == nil and 5 end" })
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.Options.RegisterVm = true;
+				var caller = new Caller() { Handler = s.DoString("return " + handler).Function };
+				s.Globals["fire"] = (Func<int>)(() => caller.Fire(new Table(s)));
+				Assert.AreEqual(5, s.DoString("local a, b = 1, 2 local r = fire() assert(a == 1 and b == 2) return r").Number, handler);
+				Assert.AreEqual(5, caller.Fire(new Table(s)), handler);
+				AssertNoObjects(s);
+			}
 		}
 
 		[Test]

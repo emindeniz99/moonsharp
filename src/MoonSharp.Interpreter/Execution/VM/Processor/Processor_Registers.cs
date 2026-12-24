@@ -154,8 +154,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			m_ValueStack.Count = top;
 
-			// More arguments than the function takes can lie above its registers.
-			m_RegisterTop = Math.Max(m_RegisterTop, Math.Max(top, from + arguments));
+			// More arguments than the function takes can lie above its registers, as in an event whose handler ignores them.
+			for (int k = top; k < from + arguments; k++)
+				items[k].StoreObject(null);
+
+			if (top > m_RegisterTop)
+				m_RegisterTop = top;
 		}
 
 		private static bool IsInScope(RegisterProto p, int local, int pc)
@@ -509,6 +513,31 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			LuaValue none = default(LuaValue);
 			return RegisterIndex(p, pc, ref table, ref none, resume);
+		}
+
+		/// <summary>
+		/// <see cref="RegisterIndexField"/> for a member of an object, mostly: gives its value to <paramref name="register"/> and
+		/// returns NO_ADDRESS, or the address where the code goes on when the value is not there yet or is not a single one.
+		/// </summary>
+		private int RegisterMember(RegisterProto p, int pc, int register, ref LuaValue table, int resume)
+		{
+			ValueStack stack = m_ValueStack;
+			int top = stack.Count;
+			stack.PushCopy(ref table); // not PushSlot().Set: growing clears the array that table can be in
+			int address = ExecIndex(ref m_RootChunk.Code[p.Stack[pc - 1]], resume);
+
+			if (address != resume || stack.Count != top + 1)
+				return address;
+
+			ref LuaValue result = ref stack.Items[top];
+
+			if (!result.IsSingle)
+				return address;
+
+			stack.Items[register].Set(ref result);
+			result.StoreObject(null);
+			stack.Count = top;
+			return NO_ADDRESS;
 		}
 
 		private int RegisterIndexSelf(RegisterProto p, int pc, ref LuaValue self, ref LuaValue argument, int resume)
@@ -2095,7 +2124,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 
 							SavePc(pc);
-							address = RegisterIndexField(p, pc, ref table, resume);
+							address = RegisterMember(p, pc, bp + ins.A, ref table, resume);
+							items = m_ValueStack.Items; // a getter can call Lua, which can need a larger stack
+
+							if (address == NO_ADDRESS)
+								continue;
 						}
 						goto finish;
 					case ROp.GetTabUp:
@@ -2107,7 +2140,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 
 							SavePc(pc);
-							address = RegisterIndexField(p, pc, ref table, resume);
+							address = RegisterMember(p, pc, bp + ins.A, ref table, resume);
+							items = m_ValueStack.Items; // a getter can call Lua, which can need a larger stack
+
+							if (address == NO_ADDRESS)
+								continue;
 						}
 						goto finish;
 					case ROp.GetTable:
@@ -2659,12 +2696,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		finish_instruction:
 			{
-				// Copies: a variable whose address goes to a method stays in memory for the whole loop, on .NET and in the C++
-				// of il2cpp, and each instruction then waits for the one before it to store pc.
-				int finishedPc = pc, finishedOpen = open;
-				RegisterFinish(p, bp, ref finishedPc, ref finishedOpen);
-				pc = finishedPc;
-				open = finishedOpen;
+				ref RInstr done = ref code[pc - 1];
+
+				if (done.Op != ROp.Call || (uint)done.C > 1u || !RegisterFinishCall(ref done, bp, bp + p.FrameSize))
+				{
+					// Copies: a variable whose address goes to a method stays in memory for the whole loop, on .NET and in the C++
+					// of il2cpp, and each instruction then waits for the one before it to store pc.
+					int finishedPc = pc, finishedOpen = open;
+					RegisterFinish(p, bp, ref finishedPc, ref finishedOpen);
+					pc = finishedPc;
+					open = finishedOpen;
+				}
+
 				items = m_ValueStack.Items;
 			}
 			goto next;
@@ -2751,6 +2794,30 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case 5: return OpCode.Power;
 				default: return OpCode.FloorDiv;
 			}
+		}
+
+		/// <summary>
+		/// <see cref="RegisterFinish"/> for a call that wants no result or one, as most calls of a C# function do. False, with
+		/// nothing changed, when what is there is not that.
+		/// </summary>
+		/// <remarks>Apart, and without a LuaValue of its own: RegisterFinish clears the room of its copies at each entry.</remarks>
+		private bool RegisterFinishCall(ref RInstr ins, int bp, int top)
+		{
+			ValueStack stack = m_ValueStack;
+			ref LuaValue result = ref stack.Items[stack.Count - 1];
+
+			if (!result.IsSingle || m_ExecutionStack.Peek().Results != 0)
+				return false;
+
+			if (ins.C != 0)
+				stack.Items[bp + ins.B].Set(ref result);
+
+			// Resize, without two calls. The room for the registers is there.
+			for (int k = stack.Count - 1; k >= top; k--)
+				stack.Items[k].StoreObject(null);
+
+			stack.Count = top;
+			return true;
 		}
 
 		/// <summary>
@@ -2857,8 +2924,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 					break;
 				default:
 					{
-						LuaValue v = m_ValueStack.Peek();
-						m_ValueStack.Items[bp + ins.A].Set(v.IsSingle ? v : ParameterValue(v));
+						ref LuaValue v = ref m_ValueStack.Peek();
+
+						if (v.IsSingle)
+							m_ValueStack.Items[bp + ins.A].Set(ref v);
+						else
+							m_ValueStack.Items[bp + ins.A].Set(ParameterValue(v));
 					}
 					break;
 			}

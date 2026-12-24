@@ -232,6 +232,21 @@ check takes a tenth of the gain against a budget of a fifth. The interpreter DLL
    run from dumps, none differ. With popped slots poisoned the unit suite passes
    (source never reads above the top), and so do the attacks above.
 4. `CheckedBytecodeTests`: 12 tests, one or more hand-made dumps per rule, each asserting the message.
+5. After the two readers' repairs and the join with the later work (fused instructions with a literal, integer
+   `for` loops, waits across `<close>`, scripts compiled at a build): `CheckedBytecode run` accepts and runs 309
+   of 311 dumps (the same two cannot be dumped), 304,050,780 instructions compared and none differ; the 194
+   seeds run; the corpus from bytecode is 454 of 454. One more million of each kind, with new seeds and both
+   detectors, where a try that takes over two seconds or allocates over 256 MB is a failure too:
+
+   | Changes | Dumps | Refused | Ran | Interrupted | Anything else |
+   |---|---:|---:|---:|---:|---:|
+   | 1 to 4 random bytes (seeds 6,000,001 to 7,000,000) | 1,000,000 | 816,883 | 180,646 | 2,471 | 0 |
+   | By the tool that knows the format, with long dumps (seeds 12,000,001 to 13,000,000) | 1,000,000 | 605,857 | 390,961 | 3,182 | 0 |
+
+   197,847,698 instructions compared, none differ. The dumps of a build (compiled without the library, with the
+   game's Lua version, Luau options, Lua error lines and with or without locations) and a dump that waits for C#
+   between `<close>` variables have a test each (`Checked_TheDumpsOfABuildLoadAndRun`,
+   `AwaitClose_ADumpOfTheScriptDoesWhatItsSourceDoes`). The eight million of point 2 were not run again.
 
 **The sentence.** "A checked dump can do no more than the source it could have come from" holds for what a
 script can reach and break: values, the stacks, the sandbox table, the limits and the kinds of error. It is

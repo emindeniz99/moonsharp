@@ -592,6 +592,39 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.EndsWith("not enough memory", r.String);
 		}
 
+		// A build compiles the scripts of a game with the options of the game (the .lua importer of the Unity
+		// package): every such dump passes the check and gives what its source gives.
+		[Test]
+		public void Checked_TheDumpsOfABuildLoadAndRun()
+		{
+			const string code = @"
+				local t, s = {}, 0
+				for i = 1, 4 do t[#t + 1] = i * 2 end
+				for _, v in ipairs(t) do if v > 2 then s = s + v end end
+				local function f(a, ...) return a + select('#', ...) end
+				return s .. ' ' .. f(1, 2, 3) .. ' ' .. tostring(pcall(error, 'e'))";
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			foreach (LuauFeatures luau in new[] { LuauFeatures.None, LuauFeatures.All })
+			foreach (bool luaLines in new[] { false, true })
+			foreach (bool locations in new[] { false, true })
+			{
+				Script compiler = new Script(CoreModules.None, version);
+				compiler.Options.LuauFeatures = luau;
+				compiler.Options.UseLuaErrorLocations = luaLines;
+				MemoryStream dump = new MemoryStream();
+				compiler.Dump(compiler.LoadString(code, null, "Assets/a.lua"), dump, locations);
+
+				Script game = new Script(CoreModules.Preset_Complete, version);
+				game.Options.LuauFeatures = luau;
+				game.Options.UseLuaErrorLocations = luaLines;
+				string text = "MoonSharp_dump_b64::" + Convert.ToBase64String(dump.ToArray());
+
+				Assert.AreEqual(game.DoString(code).String, game.DoString(text).String, version + " " + luau + " " + luaLines + " " + locations);
+				Assert.AreEqual("18 3 false", game.DoString(text).String);
+			}
+		}
+
 		// What a second and a third reader found in the check, each with the dump that showed it.
 
 		static Dump Nested(int depth)

@@ -70,6 +70,21 @@ the standing ones.
   `Type` with `TypeOf<T>.Value`. Ask first whether there is a custom converter at
   all (`HasClrToScript`, `HasScriptToClr`), and keep what a constructor can know.
   Both are cheap on .NET and Mono, so only an IL2CPP build shows them.
+- **No throw inside a catch block that can be on the stack once per level** of a recursion. Since .NET 9 each keeps about
+  15 KB of stack until the exception is caught for good, and 200 levels end the process
+  ([measured](docs/research/2026-12-24-stack-net10.md)). Use a filter or a `finally`, or throw after the block. A new way
+  for C# to call itself gets a line in `EndlessRecursions.cs`.
+- **Look before you store a reference in code that runs in every call.** With Unity's
+  incremental collector, its default, il2cpp marks the page after each store of a
+  reference, also of null, and after each copy of a `LuaValue`, also of a number: Lua
+  took 1.8 times as long, now 1.3 ([measured](docs/research/2026-12-24-collection-length.md#implemented-write-barriers)).
+  Copy a value into a slot, a field or an array element with `LuaValue.Set`, `SetNil`
+  or `SetNumber`, not with an assignment; into a local variable an assignment is free.
+  For any other field see `WriteBarrier`. `src/DevTools/Research/VmLoops/barriers.sh`
+  counts them and fails when a call or a game has more than before.
+- **No static fields in a type whose small methods run in every instruction.** il2cpp
+  asks in each method of such a type whether the class is initialized. Four of them in
+  `LuaValue` were 9% of the instructions of a script.
 - **No upstream pull requests** to moonsharp-devs/moonsharp without the owner's
   approval.
 

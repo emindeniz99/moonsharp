@@ -662,5 +662,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("bad argument #1 to 'log10' (number expected, got no value)", r.Tuple[5].String);
 			Assert.AreEqual("bad argument #1 to 'log10' (number expected, got string)", r.Tuple[6].String);
 		}
+
+		// lmathlib.c multiplies and divides by the constant PI / 180. Another order of the same operations
+		// rounds differently: math.rad(3) was 0.052359877559829883. The numbers are those of Lua 5.2.4.
+		[Test]
+		public void MathRadAndDeg_RoundAsLua()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+
+			Assert.AreEqual(0.05235987755982989, script.DoString("return math.rad(3)").Number);
+			Assert.AreEqual(5.7295779513082319e+101, script.DoString("return math.deg(1e100)").Number);
+			Assert.AreEqual(System.Math.PI, script.DoString("return math.rad(180)").Number);
+			Assert.AreEqual(180.0, script.DoString("return math.deg(math.pi)").Number);
+		}
 	}
 }

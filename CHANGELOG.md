@@ -362,6 +362,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   System.Int32[,]". It threw `ArgumentException` into the host.
 - An `xpcall` message handler written in Lua runs for a "stack overflow" error. Both stacks were
   full, the handler had no room, and the script got "error in error handling".
+- `math.rad` and `math.deg` round as Lua's do: `math.rad(3)` is `0.05235987755982989`, it was
+  `0.052359877559829883`. About one result in ten moves by its last bit.
 
 ### Removed
 

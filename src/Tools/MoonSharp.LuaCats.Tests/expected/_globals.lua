@@ -19,6 +19,12 @@ Vector2 = nil
 ---@class globals.game
 game = {}
 
+---@type number
+game.gravity = nil
+
+---@type integer
+game.lives = nil
+
 ---@param ... any
 ---@return any ...
 function game.log(...) end

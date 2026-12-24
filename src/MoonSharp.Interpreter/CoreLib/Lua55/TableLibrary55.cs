@@ -68,8 +68,113 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			if (length >= int.MaxValue)
 				throw ScriptRuntimeException.BadArgument(0, "sort", "array too big");
 
-			TableModule.SortThroughMetamethods(executionContext, t, order, (int)length);
+			new MetaSorter { Context = executionContext, List = t, Order = order }.Sort(1, (int)length);
 			return DynValue.Void;
+		}
+
+		// The sort of TableModule (Lua's auxsort, the same comparisons and exchanges in the same order) on a
+		// table that is read and written through its metamethods. A copy, so that the sort of a plain table
+		// stays as it is.
+		struct MetaSorter
+		{
+			public ScriptExecutionContext Context;
+			public DynValue List;
+			public DynValue Order;
+
+			bool LessThan(LuaValue a, LuaValue b)
+			{
+				Context.LibraryWork(1);
+
+				if (Order.IsNotNil())
+					return Context.Call(Order, a.ToDynValue(), b.ToDynValue()).CastToBool();
+
+				if (a.Type == DataType.String && b.Type == DataType.String)
+					return string.CompareOrdinal((string)a.Object, (string)b.Object) < 0;
+
+				return TableModule.LessThanOther(Context, a, b);
+			}
+
+			LuaValue At(int i)
+			{
+				return Get(Context, List, i);
+			}
+
+			void Set(int i, LuaValue vi, int j, LuaValue vj)
+			{
+				TableLibrary55.Set(Context, List, i, vi);
+				TableLibrary55.Set(Context, List, j, vj);
+			}
+
+			public void Sort(int l, int u)
+			{
+				while (l < u)
+				{
+					LuaValue vl = At(l), vu = At(u);
+
+					if (LessThan(vu, vl))
+						Set(l, vu, u, vl);
+
+					if (u - l == 1)
+						break;
+
+					int i = (int)(((long)l + u) / 2);
+					LuaValue pivot = At(i);
+					vl = At(l);
+
+					if (LessThan(pivot, vl))
+						Set(i, vl, l, pivot);
+					else
+					{
+						vu = At(u);
+
+						if (LessThan(vu, pivot))
+							Set(i, vu, u, pivot);
+					}
+
+					if (u - l == 2)
+						break;
+
+					pivot = At(i);
+					Set(i, At(u - 1), u - 1, pivot);
+					i = l;
+					int j = u - 1;
+
+					while (true)
+					{
+						LuaValue vi, vj;
+
+						while (LessThan(vi = At(++i), pivot))
+						{
+							if (i >= u)
+								throw new ScriptRuntimeException("invalid order function for sorting");
+						}
+
+						while (LessThan(pivot, vj = At(--j)))
+						{
+							if (j <= l)
+								throw new ScriptRuntimeException("invalid order function for sorting");
+						}
+
+						if (j < i)
+							break;
+
+						Set(i, vj, j, vi);
+					}
+
+					Set(u - 1, At(i), i, At(u - 1));
+
+					if (i - l < u - i)
+					{
+						Sort(l, i - 1);
+						l = i + 1;
+					}
+					else
+					{
+						Sort(i + 1, u);
+						u = i - 1;
+					}
+				}
+			}
 		}
 
 		static long Optional(CallbackArguments args, int index, string function, long otherwise)

@@ -64,5 +64,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(0x4000000000000000p-1137)
 				put(0x.8000000000000001p-1074)");
 		}
+
+		// The base-n form took Unicode spaces, such as the no-break space, for spaces around the digits.
+		[Test]
+		public void ToNumber_WithABase_SkipsOnlyLuaSpaces()
+		{
+			Check("nil nil 7 10", @"put(tonumber('\1607', 10), tonumber('7\133', 10), tonumber(' \t\n\v\f\r7 \n', 10), tonumber('A\v', 16))");
+		}
 	}
 }

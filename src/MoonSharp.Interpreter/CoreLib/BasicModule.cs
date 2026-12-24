@@ -448,7 +448,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (str == null)
 				return DynValue.Nil;
 
-			string s = str.Trim();
+			string s = str.Trim(' ', '\t', '\n', '\v', '\f', '\r');
 			int i = 0;
 			bool neg = false;
 

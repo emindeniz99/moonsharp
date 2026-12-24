@@ -3138,3 +3138,11 @@ that no integer holds (`1/0`) is 0 too.
 **After:** the nearest double, as in Lua 5.2.
 
 **Affected:** scripts that write such numbers.
+
+## `tonumber(s, base)` and Unicode spaces
+
+**Before:** `tonumber("7\160", 10)` was 7: every Unicode space around the digits was skipped.
+
+**After:** nil, as `tonumber("7\160")` was already. Only space, `\t`, `\n`, `\v`, `\f` and `\r` are skipped, as in Lua.
+
+**Affected:** scripts that pass text with a no-break space, for example copied from a web page.

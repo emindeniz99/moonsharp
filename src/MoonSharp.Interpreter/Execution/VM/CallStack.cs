@@ -70,7 +70,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			int newCapacity = Math.Max(m_Count + 1, Math.Min(m_Items.Length * 2, m_MaxCapacity));
 			m_Script.Charge((long)MemoryMeter.FrameBytes * newCapacity);
-			Array.Resize(ref m_Items, newCapacity);
+			CallStackItem[] old = m_Items, items = new CallStackItem[newCapacity];
+			Array.Copy(old, items, m_Count);
+			m_Items = items;
+
+			// As in ValueStack: a word that Mono or IL2CPP finds somewhere may still point into it, and would keep all functions.
+			Array.Clear(old, 0, m_Count);
 		}
 
 		/// <summary>

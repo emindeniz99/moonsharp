@@ -58,6 +58,10 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | `tostring(-(0/0))`, `string.format("%f", 0/0)` | `-nan` or `nan`, as the processor made it | `nan` on .NET, the sign as the runtime gives it elsewhere |
 | `-0.0 - 0`, as text | `-0.0` | `0.0` where the compiler folds the subtraction |
 | `#t` of a table with holes | one border, by the layout of the table in C | another border, by the layout here; both are allowed |
+| `for i = 1, 0/0, -1 do`, `for i = 1.0, 0/0 do` | 5.5.1 as released: counts toward the smallest integer, runs once | the loop does not run when its limit, start or step is not a number, as in Lua's repository after the release |
+| `getmetatable("").__add` and the other arithmetic metamethods of strings | functions that convert the string; a script can replace them | not there: `"10" + 1` converts in the operator, and nothing can replace that |
+| `coroutine.status(co)` inside a `__close` that `coroutine.close(co)` runs | `running` | `normal`; `coroutine.resume(co)` is refused in both |
+| `local x: T<const> = v` with Luau's type annotations | no such syntax | `<const>` and `<close>` after a type are the attribute of the local |
 | `pairs(nil)`, `ipairs()` | `pairs` returns and `next` fails; "value expected" | "table expected" at the call |
 | `global _ENV` | accepted; an error at the next global name | "_ENV is global when accessing variable '_ENV'" at the declaration |
 | `__close` that yields | the coroutine yields and closes the rest when it is resumed | "attempt to yield across a CLR-call boundary": `__close` is called as the other metamethods are |

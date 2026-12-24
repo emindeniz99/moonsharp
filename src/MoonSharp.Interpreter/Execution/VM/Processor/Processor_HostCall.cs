@@ -75,6 +75,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					completed = true;
 					return result;
 				}
+				catch (System.Exception ex) when (NoteLeaving(ex))
+				{
+					throw; // not reached, as in Call
+				}
 				finally
 				{
 					// As in Call: drop what a failed call left on the stacks.

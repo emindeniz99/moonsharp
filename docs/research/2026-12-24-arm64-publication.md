@@ -62,18 +62,18 @@ generated `GenericMethods` file). So a `Volatile.Write` where something is made 
 ## Cost
 
 Instructions per operation on .NET 8, x64, counted with [ClrCalls](../../src/DevTools/Research/ClrCalls/README.md)' `steps.sh`, members through `Reflection`,
-two runs of each build:
+two runs of each build. Before is `batch/2026-12-24-j` (`575352e`), after is this branch merged with it:
 
 | | Before | After |
 |---|---:|---:|
-| `static_int2` | 3,017 / 3,017 | 3,020 / 3,020 |
-| `over_int2` | 3,078 / 3,078 | 3,081 / 3,084 |
-| `over_object` | 2,821 / 2,821 | 2,738 / 2,738 |
-| `index_set` | 2,880 / 2,882 | 2,888 / 2,883 |
-| `prop_obj_get` | 1,645 / 1,644 | 1,644 / 1,645 |
+| `static_int2` | 2,977 / 2,977 | 2,981 / 2,982 |
+| `over_int2` | 3,042 / 3,042 | 3,047 / 3,047 |
+| `over_object` | 2,809 / 2,809 | 2,730 / 2,730 |
+| `index_set` | 2,854 / 2,860 | 2,866 / 2,866 |
+| `prop_obj_get` | 1,631 / 1,631 | 1,631 / 1,631 |
 
 An earlier pair of runs moved `index_set` by -89 and `prop_obj_get` by +92, so differences between builds under about 100 can be the JIT's.
-Three to six instructions of 3,000 are the price of the object that is read first. As IL2CPP code for ARM64 `PerformOverloadedCall`
+Four to twelve instructions of 3,000 are the price of the object that is read first. As IL2CPP code for ARM64 `PerformOverloadedCall`
 loses the call to the full fence and has 233 lines of assembly instead of 236. IL2CPP was read, not timed.
 
 ## The test
@@ -116,7 +116,7 @@ Two things are not MoonSharp's stores, and concern every C# program on IL2CPP:
 So `Script.WarmUp` does both once, before threads start: it runs the static constructors of all types in the library, and a script that
 uses `math`, `bit32`, enum flags, an overloaded method, conversions and formats. Looked at by reflection afterwards on .NET 8, the
 lambdas that were not cached are those that run under the lock of the type registry, compile code (never on IL2CPP), or belong to debuggers,
-`ToString`, Hardwire and calls that only a host makes. All 26 types that the library asks `TypeOf<T>` for were reached.
+`ToString`, Hardwire and calls that only a host makes. All 27 types that the library asks `TypeOf<T>` for were reached.
 
 The first `WarmUp` took 11 ms as that IL2CPP code and 110 ms on .NET 8; a second one 1 and 2 ms. Before, it took 25 ms on .NET 8 and did much less.
 

@@ -2625,6 +2625,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					int function = bp - frame.ArgCount - 1;
 
+					// As ExecRet: return n, f(n - 1) copies all of them again at every level.
+					if (count >= 64)
+						RegisterWork(count >> 2);
+
 					for (int k = 0; k < count; k++)
 						items[function + k].Set(ref items[first + k]);
 

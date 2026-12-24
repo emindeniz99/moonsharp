@@ -14,6 +14,7 @@ The unit runners run every case (`Lua52DifferentialGuardTests`) and compare its 
 | `difall.sh` | Runs every differential case file with `msrun` and prints `compare.py`'s totals |
 | `fmtdiff.lua` | One line per `string.format` case (conversions, flags, widths, precisions, values); run on `lua5.2` and on the fork and diff the outputs |
 | `bitfuzz.lua` | Every `bit32` function on a grid of values, with and without a third argument; diff as above |
+| `files/` | `run.sh <lua> <msrun.dll> [seed] [cases]`: random files with random operations on them, and `os.date` and `os.time` in five time zones |
 
 The projects reference this repository's interpreter and are standalone: no solution, test runner or
 Dockerfile builds them.

@@ -3226,6 +3226,38 @@ such as Unity's `Vector3.normalized`. A write-only property or an indexer gave a
 
 **Affected:** nobody whose program worked, unless it relied on more than 200 levels.
 
+## Files: lines, binary mode, append mode and `io.tmpfile`
+
+| | Before | After, as in Lua |
+|---|---|---|
+| `f:read("*L")` of a last line without a line end | a line end was added | the line as it is |
+| `"\r"` inside a line | ended the line and was lost | part of the line |
+| `"\r\n"` in a file opened with `"rb"` | `"*l"` and `"*L"` lost the `"\r"` | kept |
+| A `"rb"` file that begins with the bytes FF FE, FE FF or EF BB BF | read as UTF-16, or without them | the bytes of the file |
+| A write after `f:seek("set")` in mode `"a"` or `"a+"` | `"a"`: the seek failed; `"a+"`: wrote over the text there | goes to the end |
+| `f:write` after `f:read` in mode `"r+"` or `"w+"` | at the end of what was read ahead, mostly the end of the file | where the read ended |
+| `f:read` after `f:write` | the text that was there before | what follows the written text |
+| Two handles that append to one file | the second wrote over the text of the first | both at the end |
+| `io.tmpfile()` | could not be read | opened with `"w+"` |
+| `f:lines()` of a file opened with `"w"` | an empty loop | error "Bad file descriptor" |
+
+In text mode `"\r\n"` still reads as a line end on every platform. Lua does that on Windows only.
+
+**Affected:** scripts that read files whose lines end in `"\r"` alone, and scripts that rely on the added line end of
+`"*L"`. A host with its own `IPlatformAccessor` keeps the append mode of the stream it returns.
+
+## `os.rename`, `os.remove`, `os.execute` and `os.exit` follow Lua 5.2
+
+| | Before | After |
+|---|---|---|
+| `os.rename(old, new)` when `new` exists | nil and a message | replaces the file, as Lua does on Linux and macOS |
+| A missing file in `os.rename` and `os.remove` | `"x: No such file or directory."`, -1 | `"x: No such file or directory"`, 2 |
+| `os.execute(command)` with exit code 0 | nil, `"exit"`, 0 | true, `"exit"`, 0 |
+| `os.exit(true)`, `os.exit(false)` | error | exit codes 0 and 1 |
+
+**Affected:** scripts that rely on `os.rename` to refuse a file that exists, and scripts that test the first result of
+`os.execute`: it was nil always.
+
 ## JSON hosts: stricter input, UTF-8 and lost workers
 
 These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
@@ -3236,6 +3268,10 @@ These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
   without the request's id, and the Java pool replaced the worker.
 - `moonsharp-host run` writes its JSON in UTF-8 too. A file that is not there gives a message and exit code 2, not an
   unhandled exception.
+- `args` deeper than the 128 levels are an `input` error with the request's id, and reading a request takes one pass.
+  **Before,** the time grew with the square of the depth.
+- `error.stack` has at most 101 entries: the first 50 frames, `"..."` and the last 50. **Before,** an endless recursion
+  gave 65,000.
 - `01`, `1.` and `"\u 41 "` in the arguments are `input` errors, as in every other JSON reader.
 - A result with the keys `1` and `"1"` in one table is an `output` error. **Before,** the object had the key twice, and
   the reader kept one of the values.

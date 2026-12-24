@@ -106,6 +106,18 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// Counts a string that a library function made as one of several results (<see cref="Script.MemoryLimit"/>),
+		/// before the function reserves their slots: a measurement would count it on the value stack again.
+		/// </summary>
+		internal void ChargeResult(ref LuaValue value)
+		{
+			Script script = m_Processor.GetScript();
+
+			if (script.MemoryLimit != 0 && value.Type == DataType.String)
+				script.Charge(MemoryMeter.StringBytes(((string)value.Object).Length));
+		}
+
+		/// <summary>
 		/// Room for several results of the running library function (<see cref="Processor.ReserveResults"/>), when
 		/// <see cref="RunsLibraryFunction"/>.
 		/// </summary>

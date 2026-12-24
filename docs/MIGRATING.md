@@ -3523,6 +3523,16 @@ keys and values, as in Luau: a script that relies on the first needs `for _, v i
 
 **Affected:** nobody who does not set the option, except for those signatures. The command line has `--luau`.
 
+
+## An interrupt handler that calls Lua
+
+**Before:** when `ScriptOptions.InterruptHandler` called a function of the same `Script`, a call that was just giving 64
+results or more could lose them: the caller got another value, for example the function it had called.
+
+**After:** the results arrive.
+
+**Affected:** hosts whose interrupt handler runs Lua code.
+
 ## Host contexts can limit their memory
 
 `create` takes a `memoryLimit` in bytes ([hosting.md](hosting.md#memory)). Contexts created without it behave as
@@ -3532,6 +3542,7 @@ before. The playground of the browser host sets 64 MB. Signatures that changed:
 - Java: the record `ContextOptions` has the component `memoryLimit` at its end. Code that calls its constructor must pass
   it; `ContextOptions.DEFAULT.with...` keeps working.
 - Browser: the export `CreateContext` takes one more number; `createContext(options)` in TypeScript keeps working.
+
 ## Overloads: `double` beats `decimal`
 
 **Before:** a number weighed the same for a `decimal` parameter as for `double`, and the overload that sorts first won,
@@ -3553,12 +3564,3 @@ class fits the arguments.
 code does.
 
 **Affected:** hosts with hardwired types of that shape. Generate the code again to get the fix.
-
-## An interrupt handler that calls Lua
-
-**Before:** when `ScriptOptions.InterruptHandler` called a function of the same `Script`, a call that was just giving 64
-results or more could lose them: the caller got another value, for example the function it had called.
-
-**After:** the results arrive.
-
-**Affected:** hosts whose interrupt handler runs Lua code.

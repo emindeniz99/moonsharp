@@ -50,7 +50,7 @@ public final class MoonSharpWorker implements MoonSharpHost {
     }
 
     public void create(String context, ContextOptions options) {
-        HostResult r = request(op("create", context).put("int64", options.int64())
+        HostResult r = request(op("create", context).put("int64", options.int64()).put("luau", options.luau())
             .put("instructionLimit", options.instructionLimit()).put("timeLimitMs", options.timeLimitMs()));
         if (!r.ok()) throw new WorkerException("MoonSharp worker could not create context " + context + ": " + r.error(), null);
     }
@@ -81,8 +81,8 @@ public final class MoonSharpWorker implements MoonSharpHost {
         return request(r);
     }
 
-    public HostResult validate(String chunk, String source) {
-        return request(op("validate", "__validate").put("chunk", chunk).put("source", source));
+    public HostResult validate(String context, String chunk, String source) {
+        return request(op("validate", context).put("chunk", chunk).put("source", source));
     }
 
     public boolean dispose(String context) {

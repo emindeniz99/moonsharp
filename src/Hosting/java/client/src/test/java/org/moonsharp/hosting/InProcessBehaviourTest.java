@@ -105,6 +105,17 @@ abstract class InProcessBehaviourTest {
         assertTrue(r.error().message().contains("not loaded"), r.error().message());
     }
 
+    // Luau's syntax is a choice of the context, for validate too; without a context it is Lua 5.2.
+    @Test
+    void luauSyntaxIsAChoiceOfTheContext() {
+        String source = "local n = 7 n //= 2 return `{n}`";
+        host.create("luau", ContextOptions.DEFAULT.withLuau(true));
+        assertTrue(host.validate("luau", "l", source).ok());
+        assertEquals("3", host.run("luau", "l", source, null).valueOrThrow().asText());
+        assertEquals("syntax", host.validate("l", source).error().kind());
+        assertEquals("syntax", host.run("plain", "l", source, null).error().kind());
+    }
+
     // create() replaces a context of the same name, and only a context created with int64 has the module.
     @Test
     void createReplacesTheContextWithTheChosenModules() {

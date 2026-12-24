@@ -738,8 +738,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if ((flags & InstructionFusion.LeftConst) != 0)
 							{
-								if (!IntegerConstant(flags, i.NumVal, out l))
+								// OtherConst: the constant is no float, and what else these instructions have is an integer.
+								if ((flags & InstructionFusion.OtherConst) == 0)
 									goto floats;
+
+								l = (flags & InstructionFusion.NoInteger) == 0 ? i.NumVal : m_RootChunk.Constants[i.NumVal].Integer;
 							}
 							else
 							{
@@ -753,8 +756,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if ((flags & InstructionFusion.RightConst) != 0)
 							{
-								if (!IntegerConstant(flags, i.NumVal2, out r))
+								// OtherConst: the constant is no float, and what else these instructions have is an integer.
+								if ((flags & InstructionFusion.OtherConst) == 0)
 									goto floats;
+
+								r = (flags & InstructionFusion.NoInteger) == 0 ? i.NumVal2 : m_RootChunk.Constants[i.NumVal2].Integer;
 							}
 							else
 							{

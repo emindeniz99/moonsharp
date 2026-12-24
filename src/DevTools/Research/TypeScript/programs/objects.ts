@@ -1,0 +1,1 @@
+const o: any = { b: 1, a: 2, 3: "n", ["c" + 1]: 4, m() { return this.b; } }; out(Object.keys(o).length, o.m(), o.c1, o[3], "b" in o, o.hasOwnProperty("zz"), Object.values({ x: 1 }).join(), JSONish(Object.assign({}, { q: 1 }, { q: 2, r: 3 })), JSONish(Object.fromEntries([["k", 1]]))); delete o.b; out(o.b, "b" in o); const k = Symbol("s"); const sy = { [k]: 5 }; out(sy[k]);

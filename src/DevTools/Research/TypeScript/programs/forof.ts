@@ -1,0 +1,1 @@
+let s = ""; for (const x of [1, 2, 3]) { if (x === 2) continue; s += x; } for (const c of "abc") s += c + "."; for (const k in { a: 1, b: 2 }) s += k; for (const [i, v] of ["p", "q"].entries()) s += i + v; out(s); 

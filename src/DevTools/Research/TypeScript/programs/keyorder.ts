@@ -1,0 +1,1 @@
+const o: Record<string, number> = {}; for (const k of ["zeta", "alpha", "mid", "beta", "x9", "x1"]) o[k] = k.length; out(Object.keys(o).join()); delete o.mid; o.mid = 1; out(Object.keys(o).join()); let s = ""; for (const k in o) s += k + " "; out(s);

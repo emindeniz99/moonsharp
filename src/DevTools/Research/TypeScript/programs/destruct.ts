@@ -1,0 +1,2 @@
+const { a, b: { c = 5, d } = { d: 1 }, ...rest } = { a: 1, b: { d: 2 }, e: 3, f: 4 } as any; const [x, , y = 9, ...z] = [1, 2, 3, 4, 5]; let p = 1, q = 2; [p, q] = [q, p]; out(a, c, d, JSONish(rest), x, y, z.join(), p, q);
+function g({ n = "none", v = [1] as number[] }: { n?: string; v?: number[] } = {}) { return n + v.length; } out(g(), g({ n: "k" }), g({ v: [] })); for (const [k, v] of Object.entries({ q: 1 })) out(k, v);

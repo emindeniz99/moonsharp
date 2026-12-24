@@ -1,0 +1,3 @@
+const wait = (v: number) => new Promise<number>(r => r(v)); async function s(l: number[]) { let t = 0; for (const x of l) t += await wait(x); return t; }
+async function bad() { await wait(1); throw new Error("boom"); }
+(async () => { out(await s([1, 2, 3])); try { await bad(); } catch (e: any) { out("caught", e.message); } finally { out("fin"); } const r = await Promise.all([wait(1), s([4]), 7]); out(r.join()); out((await Promise.allSettled([bad(), wait(2)])).map(x => x.status).join()); out(await Promise.race([wait(5), wait(6)])); try { await Promise.any([bad()]); } catch (e: any) { out("any"); } })(); out("sync first");

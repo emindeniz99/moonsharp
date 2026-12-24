@@ -1,0 +1,1 @@
+let a = 1; const b = (a++, a++, a); out(a, b, a++ + ++a, a--, --a); let o = { n: 1 }; o.n += 5; o.n++; o["n"] -= 2; out(o.n); const arr = [1, 2, 3]; let i = 0; arr[i++] += 10; arr[i++]++; out(arr.join(), i); let x: any, y: any; x = y = 4; out(x + y); let str = "a"; str += 1; str += true; out(str); out("a" + 1 + 2, 1 + 2 + "a", "3" as any * 2);

@@ -1,0 +1,1 @@
+Promise.resolve(1).then(x => { out(x); return x + 1; }).then(x => { throw new Error("e" + x); }).catch((e: Error) => { out(e.message); return "ok"; }).finally(() => out("f")).then(x => out(x)); Promise.reject("r").catch(x => out("rej", x));

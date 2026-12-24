@@ -1,0 +1,1 @@
+type T = [string, number?, ...boolean[]]; const t: T = ["a", 1, true, false]; const [a, b, ...c] = t; out(a, b, c.length, t.length); function two(): [number, string] { return [1, "z"]; } const [m, n] = two(); out(m, n, two()[1]); const ro = [1, 2, 3] as const; out(ro[2]);

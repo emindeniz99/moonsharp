@@ -1,0 +1,1 @@
+const l = Array.from({ length: 50 }, (_, i) => ({ k: i * 7 % 5, i })); l.sort((a, b) => a.k - b.k); out(l.map(x => x.k + "." + x.i).join(" ")); out([5, 3, 8, 1].toSorted((a, b) => b - a).join(), [1, 2, 3].toReversed().join(), [1, 2, 3].with(1, 9).join());

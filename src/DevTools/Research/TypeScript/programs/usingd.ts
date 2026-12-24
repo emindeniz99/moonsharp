@@ -1,0 +1,1 @@
+class R implements Disposable { constructor(private n: string) { out("open", n); } [Symbol.dispose]() { out("close", this.n); } } function f() { using a = new R("a"); using b = new R("b"); out("body"); return "ret"; } out(f());

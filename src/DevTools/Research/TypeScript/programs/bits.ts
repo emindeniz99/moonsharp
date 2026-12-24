@@ -1,0 +1,1 @@
+out(5 & 3, 5 | 3, 5 ^ 3, ~5, 1 << 4, -16 >> 2, -16 >>> 28, 1 << 31, 0xffffffff | 0, 5.9 | 0, -5.9 | 0, ~~7.8, 1 << 33); let h = 0; for (const c of "hash me") h = (h * 31 + c.charCodeAt(0)) | 0; out(h); let u = 0; for (let i = 0; i < 40; i++) u = (u * 1103 + 12345) >>> 0; out(u); let v = 5; v <<= 2; v |= 1; v ^= 3; v &= ~4; out(v);

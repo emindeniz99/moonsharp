@@ -1,0 +1,1 @@
+const log: string[] = []; function d(v: any, c: ClassMethodDecoratorContext) { log.push("d:" + String(c.name)); return function (this: any, ...a: any[]) { return "<" + v.call(this, ...a) + ">"; }; } class X { @d m(a: number) { return "m" + a; } } out(new X().m(3), log.join());

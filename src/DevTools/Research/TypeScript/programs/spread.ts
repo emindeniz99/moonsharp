@@ -1,0 +1,1 @@
+const a = [1, 2, 3], o = { x: 1, y: 2 }; out([0, ...a, ...[4, 5]].join(), Math.max(...a, 7), JSONish({ ...o, y: 3, z: 4 })); function f(a: number, ...r: number[]) { return a + ":" + r.length + ":" + r.join("|"); } out(f(1), f(1, 2, 3), f(...(a as [number, number, number]))); out([..."héj"].join("-"), [...new Set([3, 3, 1])].join());

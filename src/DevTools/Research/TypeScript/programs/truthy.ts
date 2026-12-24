@@ -1,0 +1,1 @@
+function t(x: any) { return x ? "T" : "F"; } out(t(0), t(""), t(null), t(undefined), t(NaN), t([]), t(-1), t("a")); let c = 0; if (c) c = 5; while (c < 3 && !(c as any === 9)) c++; out(c); const s: string = ""; out(s ? "y" : "n", s.length ? "y" : "n");

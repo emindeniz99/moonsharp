@@ -1,0 +1,1 @@
+out(typeof 1, typeof "a", typeof undefined, typeof null, typeof {}, typeof (() => 1), typeof true, typeof Symbol()); const n: any = null, u: any = undefined; out(n == u, n === u, NaN === NaN, !!"", !!0, !!"0", ![], (0 as any) || "d", ("" as any) || "e", n ?? "f"); const o = {}; out(o === o, {} === ({} as any), void 0 === u);

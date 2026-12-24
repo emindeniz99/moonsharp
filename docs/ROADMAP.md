@@ -328,6 +328,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 
 ## Later, and ideas
 
+- **TypeScript** by way of TypeScriptToLua works without a change here, at twice the time of hand-written Lua ([research/2026-12-24-typescript-to-lua.md](research/2026-12-24-typescript-to-lua.md)). If the owner wants it: a writer of `.d.ts` files beside the LuaCATS generator, then a page, then source maps in the debugger. `tostring(1e21)` in a Lua 5.2 script gives `1E+21`, Lua `1e+21`.
 - Luau's syntax: an error in `a.b.c(if x then 1 else 2)` does not name `c`, since the search for the name stops at a branch.
 
 - Pattern follow-ups: a `gsub` whose function is a C# function, or takes more than four captures, still builds a `DynValue[]` and a `DynValue` per capture for each call of it.

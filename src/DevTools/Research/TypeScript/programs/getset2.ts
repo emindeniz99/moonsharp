@@ -1,0 +1,1 @@
+const o = {} as any; Object.defineProperty(o, "x", { get() { return 42; }, configurable: true }); out(o.x); const p = Object.getOwnPropertyDescriptor({ v: 1 }, "v")!; out(p.value, p.writable); class A { static _c = 0; static get next() { return ++A._c; } static { A._c = 10; } } out(A.next, A.next);

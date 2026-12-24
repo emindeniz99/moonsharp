@@ -1,0 +1,2 @@
+const m = new Map<any, any>([["a", 1], [2, "b"]]); m.set("c", 3).set("a", 9); m.delete(2); m.set(2, "z"); out(m.size, [...m.keys()].join(), [...m.values()].join(), m.has("c"), m.get("nope")); m.forEach((v, k) => out(k, v)); const k = {}; const w = new WeakMap(); w.set(k, 1); out(w.get(k), w.has({}));
+const s = new Set([3, 1, 3, 2]); s.add(1); s.delete(3); out(s.size, [...s].join(), s.has(1)); for (const [a, b] of m) out(a, b); m.clear(); out(m.size); const u = new Map([["x", undefined]]); out(u.size, u.has("x"));

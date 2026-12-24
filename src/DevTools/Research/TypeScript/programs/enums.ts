@@ -1,0 +1,1 @@
+enum C { R, G = 5, B } enum S { A = "aa", B = "bb" } const enum K { X = 1 << 3, Y = X | 1 } out(C.R, C.B, C[5], C["G"], S.A, K.Y, Object.keys(S).join()); function n(c: C) { switch (c) { case C.R: return "red"; case C.G: case C.B: return "gb"; default: return "?"; } } out(n(C.R), n(C.B), n(99 as C));

@@ -1,0 +1,1 @@
+type N = { v?: number; n?: N; f?: (x: number) => number; a?: number[] }; const o: N = { n: { v: 0, f: x => x * 2, a: [5] } }; out(o?.n?.v, o.n?.n?.v, o.n?.f?.(4), o.f?.(4), o.n?.a?.[0], o.a?.[0], o.n?.v ?? 7, o.v ?? 7, o.n!.v || 8); let z: any = null; z ??= 3; z &&= z + 1; let e: any = 0; e ||= 6; out(z, e); delete (o as any).n?.v; out(o.n!.v);

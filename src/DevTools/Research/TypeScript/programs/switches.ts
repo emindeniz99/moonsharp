@@ -1,0 +1,1 @@
+function f(x: any) { let s = ""; switch (x) { case 1: s += "1"; case 2: s += "2"; break; default: s += "d"; case 3: { s += "3"; } } return s; } out(f(1), f(2), f(3), f(4)); function g(x: number) { switch (true) { case x > 5: return "big"; case x > 1: return "mid"; } return "small"; } out(g(9), g(3), g(0)); let i = 0; do { i++; if (i === 3) continue; } while (i < 5); out(i);

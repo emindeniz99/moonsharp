@@ -1,0 +1,1 @@
+const s = "k=v;a=b"; const r: Record<string, string> = {}; for (const p of s.split(";")) { const [k, v] = p.split("="); r[k] = v; } out(r.k, r.a); out("a.b.c".split(".").pop(), "x-y".replace("-", "%"), "50%".replace("%", "pct"), "a+b".split("+").length, "(z)".replaceAll("(", "["), "^a$".indexOf("$"));

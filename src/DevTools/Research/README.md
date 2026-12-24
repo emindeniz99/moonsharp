@@ -17,6 +17,7 @@ or set `DOTNET_ROLL_FORWARD=Major` to run them on .NET 10.
 | [UnityLocal](UnityLocal/README.md) | The Unity test bed compiled with Unity's own compiler; workloads on Unity's Mono | register-vm-spike.md |
 | [Profile](Profile/README.md) | CPU samples and allocation sites per workload; the prototype A/B | moonsharp-profile.md, PLAN.md |
 | [TableOrder](TableOrder/README.md) | Table iteration order: probes, fuzzers, variant builds and A/B runs | table-order.md, PLAN.md |
+| [TypeScript](TypeScript/README.md) | TypeScript programs by TypeScriptToLua against node and Lua 5.2, calls to C#, and the nine games in TypeScript | 2026-12-24-typescript-to-lua.md |
 | [Lua52](Lua52/README.md) | Lua 5.2 conformance: the runner, the library fuzzer, format and `bit32` diffs | lua52-conformance.md |
 | [UnityEnhancedPoc](UnityEnhancedPoc/README.md) | Experiment A of the moonsharp-unityenhanced review and its probes | unityenhanced.md |
 | [Browser](Browser/README.md) | Lua speed per browser build and cross-build loading | docs/hosting.md |

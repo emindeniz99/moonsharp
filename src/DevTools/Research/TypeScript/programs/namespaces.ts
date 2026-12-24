@@ -1,0 +1,1 @@
+namespace A { export const x = 1; export namespace B { export function f() { return x + 1; } } export class C { v = B.f(); } } namespace A { export const y = 5; } import Z = A.B; out(A.x, Z.f(), new A.C().v, A.y);

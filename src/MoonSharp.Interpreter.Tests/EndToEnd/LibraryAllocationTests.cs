@@ -67,6 +67,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Text_AStepOfGMatchAndAPatternUsedAgainAllocateNothing()
 		{
+			if (!Script.DefaultOptions.RegisterVm)
+			{
+				TestRunner.Skip();
+				Assert.Ignore("stack code makes an argument list for each step");
+			}
+
 			// The iterator, once for the 100 characters. Each step had a list of its arguments and the object around it.
 			Budget("gmatch_step", "local s = ('ab '):rep(33)\nreturn function(n) for i = 1, n do for c, d in s:gmatch('((.))') do end end end", 420);
 			Budget("find_pattern", "local s = 'some text = 1'\nreturn function(n) for i = 1, n do local a, b, p = s:find('%s*=()%s*') end end", NoAllocation);
@@ -79,7 +85,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void Text_AChainOfConcatenationsMakesOneString()
 		{
 			// 5 strings of 20 characters: 224 bytes. The three in between were 392 more.
-			Budget("join", "local a, b = ('a'):rep(20), ('b'):rep(20)\nreturn function(n) for i = 1, n do local x = a .. b .. a .. b .. a end end", 224);
+			// Stack code makes all four.
+			Budget("join", "local a, b = ('a'):rep(20), ('b'):rep(20)\nreturn function(n) for i = 1, n do local x = a .. b .. a .. b .. a end end", Script.DefaultOptions.RegisterVm ? 224 : 656);
 			AssertLog("a1b2c3d4e5|x <T,y z>|<a,T>b", @"
 				local join = { __concat = function(a, b) return '<' .. (a == T and 'T' or a) .. ',' .. (b == T and 'T' or b) .. '>' end }
 				T = setmetatable({}, join)

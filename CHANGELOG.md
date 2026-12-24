@@ -617,8 +617,12 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - The hosts (`ScriptHost`, worker, browser, Java) refuse a dump as text in `validate`, `load` and
   `run` unless the context was created with the new option `allowBytecode`.
 - `Script.LoadString` and `DoString` refuse a dump as text (`MoonSharp_dump_b64::...`) while
-  `Options.BinaryChunks` is not `Allowed`: a text can be a player's, and nothing checks the code of a
-  dump. `LoadStream` and `LoadFile` take the host's own dumps as before.
+  `Options.BinaryChunks` is not `Allowed`: a text can be a player's. `LoadStream` and `LoadFile` take
+  the host's own dumps as before.
+- The code of a dump is checked when it is loaded. One that was changed so that the compiler could
+  not have written it is refused with "bad binary format (...)"; before, it could fail with any .NET
+  exception, end the process or write into its caller's locals. Dumps that `Script.Dump` wrote load
+  as before, about a tenth slower ([docs/safe-scripts.md](docs/safe-scripts.md), "Dumps are checked").
 
 ### Removed
 

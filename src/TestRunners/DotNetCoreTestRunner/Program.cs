@@ -92,6 +92,18 @@ namespace DotNetCoreTestRunner
 			"Substitutions_StubOnlyMembersThatExist",
 			// It sets the generator's private state by reflection. The sequence tests beside it run everywhere.
 			"MathRandom_GeneratorMatchesReferenceImplementation",
+			// They change dumps one field at a time, and read which fields an instruction has from the interpreter's
+			// internal types. Checked_AChangedByteIsALoadErrorAScriptErrorOrAProgram, which needs none, runs everywhere.
+			"Checked_JumpsStayInTheirFunction",
+			"Checked_OperandsExist",
+			"Checked_ConstantsAreWhatAScriptWrites",
+			"Checked_TheStackIsTheSameOnEveryWay",
+			"Checked_ValuesAreOfTheKindAnInstructionChangesInPlace",
+			"Checked_WhatIsKnownByItsNameOrPlaceIsWhereTheCompilerPutsIt",
+			"Checked_InstructionsBelongToTheFormatOfTheDump",
+			"Checked_Lua55",
+			"Checked_CountsAreNotBelievedBeforeTheyAreUsed",
+			"Checked_WhatWaitsToBeClosedCountsAsMemory",
 			// They read or call private members of the interpreter by reflection.
 			"FirstUse_DescriptorsOverrideWhatTheySayTheyDo",
 			"SourceLines_AreSplitWhenSomebodyAsks",

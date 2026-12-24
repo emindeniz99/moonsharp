@@ -30,8 +30,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else
 			{
 				// '...': what the table holds now (ltm.c, getnumargs).
+				// A dump can take the values of any local this way, so what is no table has no 'n' either.
 				Table table = m_ValueStack.Pop().ToDynValue().Table;
-				DynValue n = table.RawGet("n");
+				DynValue n = table != null ? table.RawGet("n") : null;
 
 				if (n == null || !n.IsInteger || n.Integer < 0 || n.Integer > TableModule.MaxUnpackResults)
 					throw new ScriptRuntimeException("vararg table has no proper 'n'");

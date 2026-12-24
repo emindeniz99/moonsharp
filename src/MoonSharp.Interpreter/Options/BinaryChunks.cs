@@ -1,8 +1,10 @@
 namespace MoonSharp.Interpreter
 {
 	/// <summary>
-	/// Which dumps (string.dump, Script.Dump) the functions of a script load. MoonSharp does not check the code of a
-	/// dump, and one that somebody changed on purpose can end the process.
+	/// Which dumps (string.dump, Script.Dump) the functions of a script load. The code of every dump is checked
+	/// when it is loaded, and one that the compiler could not have written is refused with "bad binary format"
+	/// (docs/safe-scripts.md says what the check covers). A host that needs no dumps from its scripts still
+	/// refuses them here: what is not loaded needs no check.
 	/// See <see cref="ScriptOptions.BinaryChunks"/>.
 	/// </summary>
 	public enum BinaryChunks

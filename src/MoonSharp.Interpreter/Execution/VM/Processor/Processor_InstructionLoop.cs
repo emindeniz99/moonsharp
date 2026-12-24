@@ -3113,7 +3113,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.IterPrep:
 				case OpCode.IterPrepLuau:
 					// for ... in pairs(t): the first three results are what the loop keeps on the stack. In Lua 5.5 a
-					// ToClose stands before the IterPrep, and the fourth result waits to be closed.
+					// ToClose stands before the IterPrep, and the fourth result waits to be closed. DumpCheck holds a
+					// dump to that pair.
 					bool closing = user.OpCode == OpCode.ToClose;
 
 					if ((closing ? code[address + 1].NumVal : user.NumVal) == 1 && (items[first].Type == DataType.Function || items[first].Type == DataType.ClrFunction))

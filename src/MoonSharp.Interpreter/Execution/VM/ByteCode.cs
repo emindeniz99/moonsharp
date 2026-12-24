@@ -248,6 +248,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		int AddSymbolList(SymbolRef[] symbols)
 		{
 			Append(ref SymbolLists, ref m_SymbolListCount, symbols);
+
+			// The list itself, which a dump can make as long as it is: counted with the strings, the other part of
+			// the code without a size of its own.
+			m_StringBytes += 8L * symbols.Length;
 			return m_SymbolListCount - 1;
 		}
 

@@ -244,8 +244,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					version -= DUMP_CHUNK_LUA55;
 
 				bool previous = version <= DUMP_CHUNK_VERSION_0x158;
+				bool luau = version > (previous ? DUMP_CHUNK_VERSION_0x156 : DUMP_CHUNK_VERSION);
 
-				if (version > (previous ? DUMP_CHUNK_VERSION_0x156 : DUMP_CHUNK_VERSION))
+				if (luau)
 					version -= DUMP_CHUNK_LUAU;
 
 				bool hasLocations = version == DUMP_CHUNK_VERSION || version == DUMP_CHUNK_VERSION_0x156 || version == DUMP_CHUNK_VERSION_0x152;
@@ -262,6 +263,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				int len = br.ReadInt32();
 
 				int numSymbs = br.ReadInt32();
+
+				// A symbol takes four bytes or more: the count is not believed before the array is made.
+				if (numSymbs < 0 || numSymbs > (stream.Length - stream.Position) / 4)
+					throw new ArgumentException("Invalid symbol count");
+
 				SymbolRef[] allSymbs = new SymbolRef[numSymbs];
 
 				for (int i = 0; i < numSymbs; i++)
@@ -293,6 +299,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				// its middle or go on after it.
 				if (len < 1 || m_RootChunk.Code[baseAddress].OpCode != OpCode.Meta || m_RootChunk.Code[baseAddress].NumVal != len)
 					throw new ArgumentException("Invalid instruction count");
+
+				// Before any of it runs, and before the fusion pass reads it as code of the compiler.
+				DumpCheck.Check(m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau, previous);
 
 				if (hasLocations)
 					ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);

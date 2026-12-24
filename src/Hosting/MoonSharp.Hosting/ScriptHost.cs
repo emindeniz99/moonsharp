@@ -108,9 +108,9 @@ namespace MoonSharp.Hosting
 
 		/// <summary>
 		/// Whether validate, load and run take a dump as text (docs/hosting.md, "Precompiled scripts") in place of
-		/// source. False by default: nothing checks the code of a dump, and a changed one can end the process, so
-		/// a host that passes on text from other people must not set it. A script's own load refuses dumps
-		/// either way.
+		/// source. False by default: text from other people is source. The code of a dump is checked when it is
+		/// loaded, and one that the compiler could not have written is refused as a syntax error; its names and
+		/// line numbers are whatever the dump says. A script's own load refuses dumps either way.
 		/// </summary>
 		public bool AllowBytecode
 		{

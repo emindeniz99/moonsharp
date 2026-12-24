@@ -1,0 +1,493 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using MoonSharp.Interpreter.IO;
+using NUnit.Framework;
+
+namespace MoonSharp.Interpreter.Tests.EndToEnd
+{
+	// A dump is checked when it is loaded (docs/research/2026-12-24-checked-bytecode.md): code that the compiler
+	// could not have written is refused before any of it runs. Each dump here is one of the compiler with one
+	// change by somebody who knows the format; before the check each of them loaded. Every Script names its version.
+	[TestFixture]
+	public class CheckedBytecodeTests
+	{
+		// A dump as its parts, so that one field changes and the rest stays well formed.
+		class Symbol { public byte Type; public int Index; public string Name; public int Env; }
+
+		class Ins
+		{
+			public byte Op;
+			public int N1, N2, N3;
+			public string Name = "";
+			public bool HasValue;
+			public byte ValueType;
+			public object Value;
+			public int Symbol = -1;
+			public int[] Symbols = new int[0];
+
+			public Ins Clone() { Ins c = (Ins)MemberwiseClone(); c.Symbols = (int[])Symbols.Clone(); return c; }
+		}
+
+		class Dump
+		{
+			const int SYMBOL = 1, SYMBOLS = 2, NAME = 4, VALUE = 8, NUM = 0x10, NUM2 = 0x20, NUM3 = 0x40;
+			const byte INTEGER = 0xFF;
+
+			static readonly Type s_OpCode = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.OpCode");
+			static readonly MethodInfo s_Usage = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.InstructionFieldUsage_Extensions")
+				.GetMethod("GetFieldUsage", BindingFlags.Static | BindingFlags.NonPublic);
+
+			public int Version, Length;
+			public bool HasUpvalues;
+			public List<Symbol> Symbols = new List<Symbol>();
+			public List<Ins> Code = new List<Ins>();
+			byte[] m_Locations;
+
+			public static byte Op(string name) { return (byte)Enum.Parse(s_OpCode, name); }
+
+			static int Usage(byte op) { return (int)s_Usage.Invoke(null, new object[] { Enum.ToObject(s_OpCode, op) }); }
+
+			public Dump(string source, LuaVersion version = LuaVersion.Lua52)
+			{
+				MemoryStream ms = new MemoryStream();
+				Script script = new Script(CoreModules.Preset_Complete, version);
+				script.Dump(script.LoadString(source), ms);
+				ms.Position = 0;
+
+				BinDumpBinaryReader br = new BinDumpBinaryReader(ms, Encoding.UTF8);
+				br.ReadUInt64();
+				Version = br.ReadInt32();
+				HasUpvalues = br.ReadBoolean();
+				Length = br.ReadInt32();
+				int symbols = br.ReadInt32();
+
+				for (int i = 0; i < symbols; i++)
+					Symbols.Add(new Symbol { Type = br.ReadByte(), Index = br.ReadInt32(), Name = br.ReadString() });
+
+				for (int i = 0; i < symbols; i++)
+					Symbols[i].Env = br.ReadInt32();
+
+				for (int i = 0; i <= Length; i++)
+				{
+					Ins x = new Ins { Op = br.ReadByte() };
+					int u = Usage(x.Op);
+
+					if ((u & NUM) != 0) x.N1 = br.ReadInt32();
+					if ((u & NUM2) != 0) x.N2 = br.ReadInt32();
+					if ((u & NUM3) != 0) x.N3 = br.ReadInt32();
+					if ((u & NAME) != 0) x.Name = br.ReadString();
+
+					if ((u & VALUE) != 0 && (x.HasValue = br.ReadBoolean()))
+					{
+						x.ValueType = br.ReadByte();
+
+						if (x.ValueType == INTEGER) x.Value = br.ReadInt64();
+						else if (x.ValueType == (byte)DataType.Boolean) x.Value = br.ReadBoolean();
+						else if (x.ValueType == (byte)DataType.Number) x.Value = br.ReadDouble();
+						else if (x.ValueType == (byte)DataType.String) x.Value = br.ReadString();
+					}
+
+					if ((u & SYMBOL) != 0) x.Symbol = br.ReadInt32();
+
+					if ((u & SYMBOLS) != 0)
+					{
+						x.Symbols = new int[br.ReadInt32()];
+
+						for (int k = 0; k < x.Symbols.Length; k++)
+							x.Symbols[k] = br.ReadInt32();
+					}
+
+					Code.Add(x);
+				}
+
+				m_Locations = br.ReadBytes((int)(ms.Length - ms.Position));
+			}
+
+			public byte[] Write()
+			{
+				MemoryStream ms = new MemoryStream();
+				BinDumpBinaryWriter bw = new BinDumpBinaryWriter(ms, Encoding.UTF8);
+				bw.Write(0x1A0D234E4F4F4D1DUL);
+				bw.Write(Version);
+				bw.Write(HasUpvalues);
+				bw.Write(Length);
+				bw.Write(Symbols.Count);
+
+				foreach (Symbol s in Symbols) { bw.Write(s.Type); bw.Write(s.Index); bw.Write(s.Name); }
+				foreach (Symbol s in Symbols) bw.Write(s.Env);
+
+				foreach (Ins x in Code)
+				{
+					int u = Usage(x.Op);
+					bw.Write(x.Op);
+
+					if ((u & NUM) != 0) bw.Write(x.N1);
+					if ((u & NUM2) != 0) bw.Write(x.N2);
+					if ((u & NUM3) != 0) bw.Write(x.N3);
+					if ((u & NAME) != 0) bw.Write(x.Name);
+
+					if ((u & VALUE) != 0)
+					{
+						bw.Write(x.HasValue);
+
+						if (x.HasValue)
+						{
+							bw.Write(x.ValueType);
+
+							if (x.ValueType == INTEGER) bw.Write((long)x.Value);
+							else if (x.ValueType == (byte)DataType.Boolean) bw.Write((bool)x.Value);
+							else if (x.ValueType == (byte)DataType.Number) bw.Write((double)x.Value);
+							else if (x.ValueType == (byte)DataType.String) bw.Write((string)x.Value);
+						}
+					}
+
+					if ((u & SYMBOL) != 0) bw.Write(x.Symbol);
+
+					if ((u & SYMBOLS) != 0)
+					{
+						bw.Write(x.Symbols.Length);
+
+						foreach (int k in x.Symbols)
+							bw.Write(k);
+					}
+				}
+
+				bw.Write(m_Locations);
+				bw.Flush();
+				return ms.ToArray();
+			}
+
+			// The n-th instruction with this opcode.
+			public int At(string op, int n = 0)
+			{
+				byte code = Op(op);
+
+				for (int i = 0; i < Code.Count; i++)
+					if (Code[i].Op == code && n-- == 0)
+						return i;
+
+				throw new InvalidOperationException("the program has no " + op + " for this test");
+			}
+
+			public Ins First(string op, int n = 0) { return Code[At(op, n)]; }
+
+			public int SymbolNamed(string name) { return Symbols.FindIndex(s => s.Name == name); }
+
+			public int AddSymbol(SymbolRefType type, int index, string name)
+			{
+				Symbols.Add(new Symbol { Type = (byte)type, Index = index, Name = name, Env = -1 });
+				return Symbols.Count - 1;
+			}
+
+			public void Replace(int at, string op, Action<Ins> set = null)
+			{
+				Code[at] = new Ins { Op = Op(op) };
+
+				if (set != null)
+					set(Code[at]);
+			}
+		}
+
+		const string Program = @"
+			local a, b = 1, 2
+			local t = { a, x = b }
+			if a < b then a = a + 1 end
+			if a <= b then b = #t end
+			local function f(x, ...) return type(x), ... end
+			for i = 1, 3 do a = a + i end
+			for k, v in pairs(t) do b = k end
+			local o = { m = function(self) return a end }
+			while b == 0 do b = o:m() end
+			return f(a, b)";
+
+		const string Program55 = @"
+			local function f(...t) return t.n end
+			local n = 0
+			for k in pairs({}) do n = n + 1 end
+			do local c <close> = nil end
+			return f(1, 2) + (7 // 2) + n";
+
+		static string LoadError(byte[] dump, LuaVersion version = LuaVersion.Lua52)
+		{
+			Script script = new Script(CoreModules.Preset_Complete, version);
+
+			try
+			{
+				script.LoadStream(new MemoryStream(dump));
+				return "loaded";
+			}
+			catch (SyntaxErrorException ex)
+			{
+				// The code that was read before the refusal is gone, and the Script goes on.
+				Assert.AreEqual(3.0, script.DoString("return 1 + 2").Number);
+				return ex.Message;
+			}
+		}
+
+		static void Refused(string expected, Action<Dump> change, string program = Program, LuaVersion version = LuaVersion.Lua52)
+		{
+			Dump dump = new Dump(program, version);
+			Assert.AreEqual("loaded", LoadError(dump.Write(), version), "the model writes the dump as the compiler does");
+
+			change(dump);
+			string message = LoadError(dump.Write(), version);
+
+			StringAssert.StartsWith("bad binary format (", message, expected);
+			StringAssert.Contains(expected, message);
+		}
+
+		[Test]
+		public void Checked_JumpsStayInTheirFunction()
+		{
+			Refused("JF: a jump out of the function", d => d.First("Jf").N1 = d.Code.Count + 5);
+			Refused("JF: a jump out of the function", d => d.First("Jf").N1 = 0);
+			Refused("JF: a jump out of the function", d => d.First("Jf").N1 = 1);
+			Refused("JUMP: a jump out of the function", d => d.First("Jump", 1).N1 = d.At("Meta", 1) + 3); // into f
+			Refused("FORLOOP: a jump out of the function", d => d.First("ForLoop").N1 = -4);
+			Refused("CLOSURE: not one function of this function", d => d.First("Closure").N1 += 1);
+			Refused("CLOSURE: not one function of this function", d => d.First("Closure", 1).N1 = d.First("Closure").N1);
+		}
+
+		[Test]
+		public void Checked_OperandsExist()
+		{
+			Refused("a local the function does not have", d => d.Symbols[d.SymbolNamed("a")].Index = 99);
+			Refused("STORELCL: a local the function does not have", d => d.First("StoreLcl", 3).Symbol = d.AddSymbol(SymbolRefType.Local, -1, "q"));
+			Refused("UPVALUE: an upvalue the function does not have", d => d.Symbols[d.First("Upvalue").Symbol].Index = 3);
+			Refused("UPVALUE: an upvalue the function does not have", d => d.Symbols[d.First("Upvalue").Symbol].Type = (byte)SymbolRefType.DefaultEnv);
+			Refused("CLOSURE: an upvalue that is no variable of the function", d => d.First("Closure").Symbols = new[] { d.AddSymbol(SymbolRefType.Local, 99, "q") });
+			Refused("CLOSURE: an upvalue that is no variable of the function", d => d.First("Closure").Symbols = new[] { d.AddSymbol(SymbolRefType.DefaultEnv, 0, "_ENV") });
+			Refused("BEGINFN: more locals than names", d => d.First("BeginFn").N1 = 1000);
+			Refused("FORLOOP: locals the function does not have", d => d.First("ForLoop").N2 = -5);
+			Refused("CLEAN: locals the function does not have", d => d.First("Clean").N2 = 1000);
+			Refused("RET: more than one value", d => d.First("Ret").N1 = 2);
+			Refused("POP: a negative count", d => d.First("Pop").N1 = -1);
+			Refused("a chunk without _ENV", d => d.HasUpvalues = false);
+		}
+
+		[Test]
+		public void Checked_ConstantsAreWhatAScriptWrites()
+		{
+			// The table of a dump is the environment it is loaded with.
+			Refused("LITERAL: a constant that no script writes", d => d.First("Literal").ValueType = (byte)DataType.Table);
+			Refused("LITERAL: a constant that no script writes", d => d.First("Literal").ValueType = (byte)DataType.Void);
+			Refused("INDEX: a constant that no script writes", d => d.First("Index").ValueType = (byte)DataType.Table);
+
+			// An integer in a Lua 5.2 chunk.
+			Refused("LITERAL: a constant that no script writes", d => { d.First("Literal").ValueType = 0xFF; d.First("Literal").Value = 1L; });
+		}
+
+		[Test]
+		public void Checked_TheStackIsTheSameOnEveryWay()
+		{
+			Refused("POP: takes more values than the stack has", d => d.First("Pop").N1 = 9);
+			Refused("STORELCL: takes more values than the stack has", d => d.First("StoreLcl").N1 = 5);
+			Refused("INDEXSET: takes more values than the stack has", d => d.Replace(d.At("Pop"), "IndexSet", i => i.N1 = int.MaxValue));
+			Refused("CALL: takes more values than the stack has", d => d.First("Call").N1 = int.MaxValue);
+
+			// A loop that leaves a value more each time.
+			Refused("the stack differs from the one of another way", d => d.Replace(d.At("ThisCall") + 2, "Nop"));
+
+			// A function without its end runs into what follows it.
+			Refused("the function does not end here", d =>
+			{
+				int end = d.At("Meta", 1) + d.First("Meta", 1).N1;
+				d.Replace(end - 1, "Nop");
+				d.Replace(end, "Nop");
+			});
+		}
+
+		[Test]
+		public void Checked_ValuesAreOfTheKindAnInstructionChangesInPlace()
+		{
+			// The numbers of a numeric for, which its instructions add to where they are.
+			Refused("JFOR: a value that is no number", d => { Ins i = d.Code[d.At("JFor") - 2]; i.ValueType = (byte)DataType.String; i.Value = "x"; });
+
+			// The table of a constructor, which TblInitN writes to without looking.
+			Refused("no table of a constructor below", d => d.Replace(d.At("NewTable"), "Literal", i => { i.HasValue = true; i.ValueType = (byte)DataType.Nil; }));
+
+			// What LessEq leaves for CNot.
+			Refused("LESSEQ: without CNOT", d => d.Replace(d.At("CNot"), "ToBool"));
+			Refused("LESS: without TOBOOL", d => d.Replace(d.At("Less") + 1, "Not"));
+			Refused("CNOT: not after LESSEQ", d => d.Replace(d.At("Not"), "CNot"), "local a = ... return not a");
+		}
+
+		[Test]
+		public void Checked_WhatIsKnownByItsNameOrPlaceIsWhereTheCompilerPutsIt()
+		{
+			// '...' is known by its name: a number with that name would be read as a part of the stack.
+			Refused("the name '...' on another local", d => d.Symbols[d.SymbolNamed("a")].Name = "...");
+			Refused("ARGS: a parameter in the place of '...'", d => d.Symbols[d.SymbolNamed("x")].Index = d.Symbols[d.SymbolNamed("...")].Index);
+			Refused("STORELCL: a store into '...'", d => d.First("StoreLcl", 1).Symbol = d.First("Args").Symbols[0]);
+
+			// The call of an iterator is known by its name.
+			Refused("CALL: the call of an iterator outside its loop", d => d.First("Call").Name = "for..in");
+			Refused("CALL: the call of an iterator outside its loop", d => d.Code[d.Code.FindIndex(i => i.Name == "for..in") - 1].N1 = 1);
+			Refused("CALL: the call of an iterator outside its loop", d => d.Code[d.Code.FindIndex(i => i.Name == "for..in") + 1].N2 = 1);
+
+			// The instructions of a function's start run once.
+			Refused("ARGS: not at the start of the function", d => d.Code[d.At("Clean")] = d.First("Args").Clone());
+			Refused("BEGINFN: inside a function", d => d.Code[d.At("Clean")] = d.First("BeginFn").Clone());
+			Refused("function", d => d.Code[d.At("Clean")] = d.First("Meta", 1).Clone());
+
+			// The return of a list gives its caller the first value without looking whether there is one.
+			Refused("MKTUPLE: a list of fewer than two values", d => d.First("MkTuple").N1 = 1);
+			Refused("MKTUPLE: a list of fewer than two values", d => d.First("MkTuple").N1 = 0);
+
+			// The method of a call.
+			Refused("SWAP: not the one of a method call", d => d.Code[d.At("ThisCall") - 1].N2 = 2);
+		}
+
+		[Test]
+		public void Checked_InstructionsBelongToTheFormatOfTheDump()
+		{
+			Refused("BAND: not an instruction of this format", d => d.Replace(d.At("Add"), "BAnd"));
+			Refused("FORPREP: not an instruction of this format", d => d.Replace(d.At("JFor"), "ForPrep", i => i.N1 = d.Code.Count - 1));
+			Refused("EXPTUPLE: not an instruction of a dump", d => d.Replace(d.At("Clean"), "ExpTuple"));
+			Refused("INCR: not an instruction of this format", d => d.Replace(d.At("Clean"), "Incr"));
+		}
+
+		[Test]
+		public void Checked_Lua55()
+		{
+			Refused("JFOR: not an instruction of this format", d => d.Replace(d.At("ForPrep"), "JFor", i => i.N1 = d.Code.Count - 1),
+				"for i = 1, 2 do end", LuaVersion.Lua55);
+
+			// VarArgTbl reads where '...' is from the value itself.
+			Refused("VARARGTBL: not '...'", d => d.Code[d.At("VarArgTbl") - 1].Symbol = d.SymbolNamed("t"), Program55, LuaVersion.Lua55);
+
+			// A call that returns to the ToClose of a generic for runs the IterPrep after it, too.
+			Refused("TOCLOSE: without ITERPREP", d => d.Replace(d.At("IterPrep"), "Pop", i => i.N1 = 1), Program55, LuaVersion.Lua55);
+			Refused("ITERPREP: without TOCLOSE", d => d.Replace(d.At("IterPrep") - 1, "Nop"), Program55, LuaVersion.Lua55);
+			Refused("TOCLOSE: not a local of the function", d => d.First("ToClose", 1).N2 = 1000, Program55, LuaVersion.Lua55);
+		}
+
+		[Test]
+		public void Checked_CountsAreNotBelievedBeforeTheyAreUsed()
+		{
+			Dump dump = new Dump(Program);
+			MemoryStream ms = new MemoryStream();
+			BinDumpBinaryWriter bw = new BinDumpBinaryWriter(ms, Encoding.UTF8);
+			bw.Write(0x1A0D234E4F4F4D1DUL);
+			bw.Write(dump.Version);
+			bw.Write(true);
+			bw.Write(dump.Length);
+			bw.Write(int.MaxValue); // symbols
+			bw.Flush();
+
+			Assert.AreEqual("bad binary format (Invalid symbol count)", LoadError(ms.ToArray()));
+		}
+
+		// A dump that declares a to-be-closed variable in a loop and never leaves its block: the list of what
+		// waits to be closed counts for the memory limit.
+		[Test]
+		public void Checked_WhatWaitsToBeClosedCountsAsMemory()
+		{
+			Dump dump = new Dump("local m = ... while true do local c <close> = m end", LuaVersion.Lua55);
+
+			for (int i = 0; i < dump.Code.Count; i++)
+				if (dump.Code[i].Op == Dump.Op("Close"))
+					dump.Replace(i, "Nop");
+
+			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			script.MemoryLimit = 4 << 20;
+			script.Globals["dump"] = script.LoadStream(new MemoryStream(dump.Write()));
+
+			DynValue r = script.DoString("return select(2, pcall(dump, setmetatable({}, { __close = function() end })))");
+			StringAssert.EndsWith("not enough memory", r.String);
+		}
+
+		// With every byte of two dumps changed in three ways: a refusal at the load or an error of the script,
+		// never another exception, and the Script runs the next program.
+		[Test]
+		public void Checked_AChangedByteIsALoadErrorAScriptErrorOrAProgram()
+		{
+			string[] programs =
+			{
+				Program,
+				"local function f(...) local a, b = ... return select('#', ...), a, b, ... end local t = {f(1, 2, 3)} return #t, table.concat(t, ','), ('abc'):upper()",
+			};
+
+			int ran = 0, refused = 0, failed = 0;
+
+			foreach (string program in programs)
+			{
+				byte[] dump;
+
+				using (MemoryStream ms = new MemoryStream())
+				{
+					Script compiler = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+					compiler.Dump(compiler.LoadString(program), ms);
+					dump = ms.ToArray();
+				}
+
+				Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+				long limit = 0;
+				script.Options.InterruptHandler = executed => executed > limit;
+
+				for (int position = 8; position < dump.Length; position++)
+				{
+					foreach (byte change in new byte[] { 0x01, 0x80, 0x18, 0xD7 })
+					{
+						byte[] damaged = (byte[])dump.Clone();
+						damaged[position] ^= change;
+						limit = 20000;
+
+						try
+						{
+							script.Call(script.LoadStream(new MemoryStream(damaged)));
+							ran++;
+						}
+						catch (SyntaxErrorException)
+						{
+							refused++;
+						}
+						catch (ScriptRuntimeException)
+						{
+							failed++;
+						}
+						catch (ScriptInterruptedException)
+						{
+							failed++;
+						}
+
+						limit = long.MaxValue;
+						Assert.AreEqual(15.0, script.DoString("local t = {} for i = 1, 10 do t[i] = i end return #t + (function(a) return a end)(5)").Number,
+							"after byte " + position + " xor " + change);
+					}
+				}
+			}
+
+			Assert.Greater(ran, 100);
+			Assert.Greater(refused, 100);
+			Assert.Greater(failed, 10);
+		}
+
+		// The values of a dump that is loaded with a table of its own stay in that table.
+		[Test]
+		public void Checked_ADumpWithItsOwnEnvironmentSeesNoGlobals()
+		{
+			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			script.Globals["secret"] = "s3cret";
+
+			using (MemoryStream ms = new MemoryStream())
+			{
+				script.Dump(script.LoadString("x = secret return secret, _ENV, x"), ms);
+				script.Globals["dump"] = DynValue.NewString("MoonSharp_dump_b64::" + Convert.ToBase64String(ms.ToArray()));
+			}
+
+			// The checked dump and its source: nil for the global, and the table that was given.
+			DynValue r = script.DoString(@"
+				local env = {}
+				local a, e, x = load(dump, 'd', 'b', env)()
+				local b, e2 = load('x = secret return secret, _ENV, x', 's', 't', env)()
+				return a == nil and b == nil and e == env and e2 == env and x == nil and rawget(_G, 'x') == nil");
+
+			Assert.IsTrue(r.Boolean);
+		}
+	}
+}

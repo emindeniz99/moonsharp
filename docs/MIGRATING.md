@@ -494,6 +494,37 @@ can be noticed besides the default:
 - The command line tools take the version: `moonsharp --lua 5.5 ...` and
   `moonsharp-host run|validate|compile --lua 5.5 ...`.
 
+## The code of a dump is checked when it is loaded
+
+Every dump is checked before any of it runs, by `load`, `LoadStream`,
+`LoadFile` and the hosts alike
+([research/2026-12-24-checked-bytecode.md](research/2026-12-24-checked-bytecode.md)).
+Before, only the header and the counts were read with care, and a dump that
+somebody had changed could fail with any .NET exception, end the process or
+write into the locals of its caller. What can be noticed:
+
+- A dump that `Script.Dump` or `string.dump` wrote loads and runs as before.
+  The check costs about a tenth of the load (129 files: 18.4 ms without it,
+  20.3 ms with it, 36.8 ms from source).
+- A dump that was changed, or written by another tool, is refused with
+  `SyntaxErrorException`, "bad binary format (...)", when the compiler could
+  not have written it: a jump out of its function, a local, upvalue or
+  constant that does not exist, a value stack of two depths at one
+  instruction, an instruction of another format, a chunk without `_ENV`. The
+  message names the instruction. Nothing is repaired.
+- Dumps of the older formats (0x151 to 0x158) are held to the same rules. All
+  that this build's tests hold load; one that an older build wrote in a shape
+  the rules do not know is refused, and compiling it again from source is the
+  way out.
+- `ScriptOptions.BinaryChunks` and the hosts' `allowBytecode` are unchanged,
+  with the same defaults.
+- With a memory limit, the values that wait to be closed (`local x <close>`)
+  and the lists of upvalues of a closure count. A limit that a script met by
+  a few bytes can refuse it now.
+- Lua 5.5: a named vararg table (`...t`) whose `n` cannot be read is the
+  error "vararg table has no proper 'n'" in every case; a dump could make it a
+  `NullReferenceException`.
+
 ## `debug.getmetatable` returns nil for values without a metatable
 
 For a table without a metatable, or a type without a type metatable,

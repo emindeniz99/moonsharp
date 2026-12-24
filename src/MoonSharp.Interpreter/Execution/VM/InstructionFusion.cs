@@ -14,6 +14,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 	///
 	/// A fused opcode finds its operands in fields that the original opcode leaves free, listed in OpCode.cs.
 	///
+	/// Some patterns take for granted what the compiler always writes around them: the TOBOOL or CNOT after a
+	/// comparison, the SWAP of a method call, the instructions of a generic for around its call. A dump is held
+	/// to the same by <see cref="DumpCheck"/>, which refuses one where it does not hold. A pattern that starts
+	/// to take more for granted needs its rule there (src/DevTools/Research/CheckedBytecode finds what is missing).
+	///
 	/// Ideas from Luau's JUMPIFLT/JUMPXEQK* compare-and-branch and ADDK..POWK opcodes
 	/// (Bytecode.h#L214-L245), no code copied.
 	/// </summary>

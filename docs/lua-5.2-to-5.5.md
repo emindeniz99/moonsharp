@@ -1,7 +1,7 @@
 # From Lua 5.2 to 5.5
 
-A new `Script` runs Lua 5.5. Until the fork's 3.0 it ran Lua 5.2, and it still can: the version is a choice per
-script, and both can run in one process.
+A new `Script` runs Lua 5.5. MoonSharp 2.0 and builds of this fork from before 2026-12-24 ran Lua 5.2, and a script still
+can: the version is a choice per script, and both can run in one process.
 
 | You want | Write |
 |---|---|
@@ -70,7 +70,8 @@ same table key.
 | `package.loaders` | the same table as `package.searchers` | `nil`; use `package.searchers` |
 | `file:read("*n")` | a numeral of any length | at most 200 characters; a longer one gives `nil` |
 
-Where a Lua 5.5 script here differs from the reference Lua 5.5 is in [lua-differences.md](lua-differences.md#lua-55-mode).
+Where a Lua 5.5 script here differs from the reference Lua 5.5 is in [lua-differences.md](lua-differences.md#lua-55-mode);
+which libraries from LuaRocks run in each version, and what they need, is in [libraries.md](libraries.md).
 The one that a design can depend on: a `__close` handler cannot yield ("attempt to yield across a CLR-call
 boundary"), so a closer must not wait for a coroutine scheduler.
 

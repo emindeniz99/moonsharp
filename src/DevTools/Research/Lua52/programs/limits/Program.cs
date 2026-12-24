@@ -374,10 +374,6 @@ static class Limits
 
 	static int Main(string[] args)
 	{
-		// 1 runs them as register code (docs/register-code.md), 0 as stack code.
-		if (Environment.GetEnvironmentVariable("REGISTER_VM") is string engine)
-			Script.DefaultOptions.RegisterVm = engine == "1";
-
 		if (args.Length < 1)
 		{
 			Console.Error.WriteLine("usage: limits programs.txt [seed] [findings to show of a kind] [only this program]");

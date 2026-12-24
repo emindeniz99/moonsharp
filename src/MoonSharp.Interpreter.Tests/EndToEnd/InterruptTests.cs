@@ -190,12 +190,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"local f = setmetatable({}, { __call = function(self, n) if n == 0 then return end return n, self(n - 1) end })"
 			})
 			{
-				Script s = new Script(CoreModules.Preset_Complete);
-				int asked = 0;
-				s.Options.InterruptHandler = n => { asked++; return false; };
-				Assert.AreEqual(5000, s.DoString(f + " return select('#', f(5000))").Number);
-				// a quarter of the values, as for arguments: 3.1 million steps
-				Assert.Greater(asked, 250, f);
+				foreach (bool registers in new[] { false, true })
+				{
+					Script s = new Script(CoreModules.Preset_Complete);
+					s.Options.RegisterVm = registers;
+					int asked = 0;
+					s.Options.InterruptHandler = n => { asked++; return false; };
+					Assert.AreEqual(5000, s.DoString(f + " return select('#', f(5000))").Number);
+					// a quarter of the values, as for arguments: 3.1 million steps
+					Assert.Greater(asked, 250, f);
+				}
 			}
 		}
 

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using MoonSharp.Interpreter.Interop;
 
 namespace MoonSharp.SourceGenerator
 {
@@ -166,7 +167,7 @@ namespace MoonSharp.SourceGenerator
 			readonly KnownSymbols m_Known;
 			readonly GeneratorExecutionContext m_Context;
 			readonly Location m_Location;
-			readonly HashSet<string> m_Hidden;
+			readonly HashSet<string> m_Hidden, m_Shown;
 			const string Writing = "writing it: ";
 			readonly List<string> m_ForeignByReflection = new List<string>();
 
@@ -181,10 +182,21 @@ namespace MoonSharp.SourceGenerator
 
 				// [MoonSharpHideMember] is inherited.
 				m_Hidden = new HashSet<string>();
+				m_Shown = new HashSet<string>();
 				for (INamedTypeSymbol t = m_Type; t != null; t = t.BaseType)
 					foreach (AttributeData a in t.GetAttributes())
 						if (KnownSymbols.Is(a.AttributeClass, known.HideMemberAttribute) && a.ConstructorArguments.Length == 1 && a.ConstructorArguments[0].Value is string)
 							m_Hidden.Add((string)a.ConstructorArguments[0].Value);
+						else if (known.ShowMemberAttribute != null && KnownSymbols.Is(a.AttributeClass, known.ShowMemberAttribute) && a.ConstructorArguments.Length == 1 && a.ConstructorArguments[0].Value is string)
+							m_Shown.Add((string)a.ConstructorArguments[0].Value);
+
+				// [assembly: MoonSharpShowMember(typeof(GameObject), "SendMessage")], for the type and those that derive from it.
+				if (known.ShowMemberAttribute != null)
+					foreach (AttributeData a in compilation.Assembly.GetAttributes())
+						if (KnownSymbols.Is(a.AttributeClass, known.ShowMemberAttribute) && a.ConstructorArguments.Length == 2 && a.ConstructorArguments[1].Value is string)
+							for (INamedTypeSymbol t = m_Type; t != null; t = t.BaseType)
+								if (SymbolEqualityComparer.Default.Equals(t, a.ConstructorArguments[0].Value as INamedTypeSymbol))
+									m_Shown.Add((string)a.ConstructorArguments[1].Value);
 			}
 
 			public void Fill()
@@ -324,11 +336,15 @@ namespace MoonSharp.SourceGenerator
 				foreach (INamedTypeSymbol cur in TypeAndBases())
 				{
 					bool own = SymbolEqualityComparer.Default.Equals(cur, m_Type);
+					bool engine = m_Type.TypeKind == TypeKind.Class && EngineMemberNames.IsEngine(cur.ContainingNamespace.ToDisplayString());
 					bool coreLibrary = SymbolEqualityComparer.Default.Equals(cur.ContainingAssembly, m_Known.Object.ContainingAssembly);
 
 					foreach (ISymbol m in cur.GetMembers())
 					{
 						if (!own && m.DeclaredAccessibility == Accessibility.Private)
+							continue;
+
+						if (engine && !m_Shown.Contains(m.MetadataName) && IsHiddenEngineMember(cur, m, own))
 							continue;
 
 						string hidingKey = HidingKey(m);
@@ -363,6 +379,22 @@ namespace MoonSharp.SourceGenerator
 						yield return m;
 					}
 				}
+			}
+
+			/// <summary>EngineMembers.IsHidden for a member of an engine's class, which may be the type itself.</summary>
+			static bool IsHiddenEngineMember(INamedTypeSymbol declaring, ISymbol m, bool own)
+			{
+				if (m.IsStatic)
+					return !own && !EngineMemberNames.IsOperator(m.MetadataName);
+
+				var method = m as IMethodSymbol;
+				return method != null && EngineMemberNames.ReachesByName(declaring.ToDisplayString(), method.MetadataName)
+					&& method.Parameters.Any(p => EngineMemberNames.IsName(FullName(p.Type)));
+			}
+
+			static string FullName(ITypeSymbol t)
+			{
+				return t.SpecialType == SpecialType.System_String ? "System.String" : t.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString();
 			}
 
 			/// <summary>The type and its base classes, or the interfaces it extends, derived ones first.</summary>

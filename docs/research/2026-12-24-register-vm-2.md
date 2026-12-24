@@ -274,7 +274,8 @@ Branch `perf/register-il2cpp`, from `feat/register-vm-lua55` 98e70a8f: Unity 600
   orders without the incremental collector, 0.68 with it. The commit before Lua 5.5, 99248545, had 0.62 to 0.65; a first measurement elsewhere said 0.83, which did not come back here.
 - **Clearing at the entry is nothing:** three `CodeInstruction`, 96 bytes. An instruction of register code takes 72 to 104 of the processor, 28 of them to fetch it.
 - **`pc` was in memory.** `RegisterFinish(p, bp, ref pc, ref open)` gave its address away, so each instruction stored it and the next one waited for it, on .NET and Mono too. Now the call gets
-  copies. On ARM64 `pc` is in a register and those two accesses are gone (read in the code, not timed). On x64 clang has too few registers and still puts it on the stack.
+  copies. On ARM64 without the incremental collector `pc` is in a register and those two accesses are gone (read in the code, not timed). With it, Unity's default, and on x64 clang has
+  too few registers and still puts it on the stack: [below](#the-loop-with-lua-55-on-arm64).
 - **A cast to a class that is not sealed** takes ten instructions and four reads; `Table` and `Closure` are sealed now. And the check of a stored value's owner asked for an interface, which is a search in
   il2cpp, also for strings: `game_inventory` 0.92 of the instructions.
 - All of it: the nine games 0.91 to 1.005 of the time in four orders, 0.96 on average; 0.98 with the incremental collector. Instructions on Mono 0.985, on .NET 8 0.999, with register code off 0.997 and 0.999.
@@ -295,6 +296,27 @@ Branch `perf/register-il2cpp`, from `feat/register-vm-lua55` 98e70a8f: Unity 600
   `ab.sh` sets `DOTNET_TC_CallCountingDelayMs=0` now, so that the fast code is there before the first measurement.
 - `count.sh` includes a fixed part of 1.5 to 10 million instructions per case. At its default scale of 0.04 that pulls ratios
   towards 1. The tables here use 1 and 0.3.
+
+### The loop with Lua 5.5 on ARM64
+
+[C] Since Lua 5.5 the loop has 103 instructions instead of 73, and on x64 the register engine took 5 to 10% more time for 2% more instructions. On ARM64 it
+hardly costs anything: 17 small loops, `99248545` against `9c429441`, clang 18 for ARM64, counted under qemu with
+[arm64.py](../../src/DevTools/Research/VmLoops/arm64.py), what `RegisterLoop` does itself. Not timed: no ARM64 machine here has Unity's il2cpp.
+
+| Against `99248545` | Instructions | Memory accesses |
+|---|---:|---:|
+| incremental collector on, scripts in Lua 5.2 | 1.001 | 1.034 |
+| incremental collector on, scripts in Lua 5.5 | 1.006 | 1.104 |
+| off, Lua 5.2 | 0.975 | 0.998 |
+| off, Lua 5.5 | 0.991 | 1.086 |
+
+- **The size of the loop is not what puts variables on the stack.** With the incremental collector the fetch of an instruction reads four of them in the old loop
+  (`debug`, `pc` and two more) and five in the new one, and writes `pc` in both. Nearly each case calls the write barrier, about 12 variables live across
+  those calls, and ARM64 keeps ten registers in a call. Without the collector's barriers the new loop reads four and writes none.
+- So moving the rare cases of Lua 5.5 out of the loop would at best bring back the old loop, with the same write. Not done.
+- **Fewer variables did not help.** Without `resume`, collector off, clang put another variable on the stack, and written again: three writes per
+  iteration of the addition loop instead of none. Without `resume` and `upvalues`, collector on, the fetch reads five as before. Both dropped.
+- What Lua 5.5 adds in memory accesses is mostly the loop: a `for` over integers counts its iterations in a register of its own, four accesses more.
 
 ## Calls between C# and Lua
 
@@ -340,6 +362,48 @@ instruction with one result (games 1.005), and the pops of
 The times are the least of 14 (NativeAOT) and 7 (.NET) runs in turns. A single run can be off by a factor of two on this machine: the first
 one here said that register code took 1.7 times as long.
 
+### The same as IL2CPP code
+
+[C] 2026-12-24, `9c429441` (before) and `e7f1517b` (after): Unity 6000.0's il2cpp with the incremental collector, Unity's default; clang 18, x64, 4 cores,
+Lua 5.5, generated bindings. Least CPU time of 70 (calls) and 60 (games) runs in 14 and 12 rounds, all variants in turns, in each of four link orders;
+geometric means over the orders.
+
+| Register against stack code | Before | After | After, by link order |
+|---|---:|---:|---|
+| 97 loops of ClrCalls | 0.992 | 0.974 | 0.971, 0.981, 0.974, 0.970 |
+| the 13 in which C# calls Lua | 0.998 | 0.986 | |
+| the other 84 | 0.992 | 0.972 | |
+| nine games of VmLoops | 0.721 | 0.728 | 0.727, 0.736, 0.726, 0.721 |
+
+The change itself, after against before: register code 0.985 in the calls and 1.004 in the games, stack code 1.004 and 0.995.
+
+So the gain is there and about half of NativeAOT's (0.988 to 0.954). Nanoseconds, least of all runs, mean of the four orders:
+
+| | Stack | Register, before | Register, after |
+|---|---:|---:|---:|
+| C# calls a Lua function: `Action`, no argument | 158 | 155 | 155 |
+| C# calls a Lua function: `Action`, one number | 191 | 189 | 186 |
+| C# calls a Lua function: `Func`, two `int`s and an `int` back | 208 | 206 | 202 |
+| Lua calls a method with an `int` | 193 | 195 | 184 |
+| Lua calls a method with an object | 240 | 244 | 232 |
+| Lua reads an `int` property | 203 | 200 | 188 |
+| A C# event with a Lua handler | 173 | 172 | 170 |
+
+Four of the 97 loops take more than 1.05 of the time of stack code, in every link order. The instructions are the slope between two numbers of
+operations, counted with `steps.sh`:
+
+| | Time, stack | Register | | Instructions |
+|---|---:|---:|---:|---:|
+| `Obj.Static2(i, 2)` | 260 | 282 | 1.09 | 1.06 |
+| `Obj.Static0()` | 213 | 229 | 1.07 | 1.06 |
+| `x = o.Thing == item` | 676 | 716 | 1.06 | 1.08 |
+| `new_struct` | | | 1.05 | not counted |
+
+`Obj.Static0()` and `o.Thing` pay for a question: `ExecIndex` asks `IsMethodCall` for each member that it reads, and there `StackAddress` searches the frames for
+the stack instruction, 70 instructions instead of 20. The register instruction knows the answer: only that of `o:f()` reads a method to call it. [S]
+
+The first 7 rounds alone gave 1.012 before and 0.964 after, with single loops off by up to 1.9 in one order: something else ran on the machine. One of 20
+values moved by more than a fifth between the two series. Four link orders that agree are the sign that it is quiet.
 ### Members and comparisons of objects
 
 [C] The next step, from `e7f1517b`, with two more loops (a Lua function that C# calls with an `int`, a `float` and a string): 100 loops,
@@ -365,6 +429,30 @@ register code against stack code, as NativeAOT code 0.978 before and 0.898 after
 - The stack engine could read and write members the same way. Not done here.
 
 Not taken: a test before `RegisterFinishCall` for the values of `select(i, ...)`. That loop gained 1.7%, `x // 1` and others lost 1%.
+
+#### As IL2CPP code
+
+[C] 2026-12-24, `545bd522` (before) and `495e5bba` (after), measured as [above](#the-same-as-il2cpp-code): incremental collector on, x64, Lua 5.5, least of 70 runs
+in 14 rounds, four link orders. The 99 loops are those of `495e5bba` in both programs.
+
+| Register against stack code | Before | After | After, by link order |
+|---|---:|---:|---|
+| 99 loops of ClrCalls | 0.987 | 0.898 | 0.901, 0.895, 0.896, 0.900 |
+| the 15 in which C# calls Lua | 0.987 | 0.986 | |
+| the other 84 | 0.987 | 0.883 | |
+| nine games of VmLoops | 0.746 | 0.739 | 0.745, 0.726, 0.747, 0.737 |
+
+The change itself, after against before: register code 0.910 in the calls and 1.000 in the games, stack code 1.000 and 1.010. That is as much as NativeAOT gains.
+
+No loop takes more than 1.05 of the time of stack code. The three above 1.03: `params_3` 1.041, `#list` 1.039, `dlg_text` 1.036. The four that did before, in nanoseconds:
+
+| | Stack, before | Register, before | Stack, after | Register, after |
+|---|---:|---:|---:|---:|
+| `x = o.Thing == item` | 670 | 718 | 407 | 295 |
+| `Obj.Static0()` | 209 | 228 | 213 | 160 |
+| `Obj.Static2(i, 2)` | 249 | 280 | 254 | 210 |
+| `Vec.__new(i, 2, 3)` | 501 | 535 | 501 | 457 |
+| for comparison, `x = o.Int` | 201 | 191 | 202 | 134 |
 
 ## Repeating it
 

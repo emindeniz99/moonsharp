@@ -25,4 +25,5 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-22-constants-and-method-caches.md](2026-12-22-constants-and-method-caches.md) | Constant folding, and one call or field site over objects of several classes: measurements, what was kept and a polymorphic cache that was not |
 | [2026-12-22-userdata-identity-cache.md](2026-12-22-userdata-identity-cache.md) | One userdata per C# object: a prototype, its cost and why it was not adopted |
 | [2026-12-23-values-in-place.md](2026-12-23-values-in-place.md) | 82 common operations against Lua 5.2.4, ranked; numbers, booleans and table values written in place; the instruction loop without a try block, which was not kept |
+| [2026-12-23-memory-limit.md](2026-12-23-memory-limit.md) | A memory limit per `Script`: the designs compared, what the chosen one costs and misses |
 | [landscape/LANDSCAPE.md](landscape/LANDSCAPE.md) | Every way to run server-delivered logic on Unity, browsers and the JVM, compared |

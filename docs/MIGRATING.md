@@ -2591,3 +2591,12 @@ happened with a number that the enum's underlying type cannot hold.
 
 A string could not be passed for a `char?` parameter, field or property ("cannot convert a string to a clr type
 System.Char"). Its first character is taken now, as for `char`.
+
+## Omitted arguments get the default that C# passes
+
+**Before:** leaving out an argument whose parameter is a nullable enum with a default (`Color? c = Color.Red`) threw
+`ArgumentException`, because reflection gives such a default as a number. An `[Optional]` parameter without a
+default got `Type.Missing`, which a struct or class parameter refused with an `ArgumentException` too.
+
+**After:** the parameter gets the enum value, and `default(T)` for `[Optional]`, in every binding mode. Both also
+show in `ParameterDescriptor.DefaultValue`.

@@ -203,6 +203,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A number converts to an enum for `Enum?`, `params Enum[]`, `ref Enum`, lists and dictionaries
   too, and one that does not fit is a script error instead of a CLR exception.
 - `char?` takes a string, as `char` does.
+- An omitted argument with a nullable enum default, or an `[Optional]` one without a default,
+  no longer throws `ArgumentException`.
 
 ### Removed
 

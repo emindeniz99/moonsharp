@@ -134,10 +134,23 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			Name = pi.Name;
 			Type = pi.ParameterType;
 			HasDefaultValue = !(Framework.Do.IsDbNull(pi.DefaultValue));
-			DefaultValue = pi.DefaultValue;
+			DefaultValue = GetDefaultValue(pi);
 			IsOut = pi.IsOut;
 			IsRef = pi.ParameterType.IsByRef;
 			IsVarArgs = (pi.ParameterType.IsArray && pi.GetCustomAttributes(typeof(ParamArrayAttribute), true).Any());
+		}
+
+		// The value C# passes. Reflection gives the default of a nullable enum as a number, and Missing for
+		// [Optional] without a value; a call takes neither.
+		private static object GetDefaultValue(ParameterInfo pi)
+		{
+			object value = pi.DefaultValue;
+			Type t = Nullable.GetUnderlyingType(pi.ParameterType);
+
+			if (value == System.Type.Missing)
+				return null;
+
+			return value != null && t != null && Framework.Do.IsEnum(t) && !Framework.Do.IsDbNull(value) ? Enum.ToObject(t, value) : value;
 		}
 
 

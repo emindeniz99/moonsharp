@@ -38,6 +38,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string List(List<Fruit> fs) { return Many(fs.ToArray()); }
 			public string Keys(Dictionary<Fruit, int> d) { return Many(d.Keys.ToArray()); }
 			public string Letter(char? c) { return c.HasValue ? c.ToString() : "none"; }
+			public string Default(int a, [Optional] int b, Fruit? f = Fruit.Plum) { return a + f.ToString() + b; }
 		}
 
 		[MoonSharpUserData]
@@ -232,6 +233,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void InteropModes_ANullableCharTakesWhatACharTakes()
 		{
 			Check(typeof(Numbers), new Type[0], "o:Letter('x'), o:Letter(nil)", "x none", "o:Letter({})", "ScriptRuntimeException");
+		}
+
+		[Test]
+		public void InteropModes_OmittedArgumentsTakeTheDefaultOfCSharp()
+		{
+			Check(typeof(Numbers), new Type[0], "o:Default(1)", "1Plum0", "o:Default(1, 2)", "1Plum2", "o:Default(1, 2, 0)", "1Apple2", "o:Default(1, nil, nil)", "10");
 		}
 
 		[Test]

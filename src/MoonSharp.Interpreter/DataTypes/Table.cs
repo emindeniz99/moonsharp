@@ -23,7 +23,9 @@ namespace MoonSharp.Interpreter
 	/// the VM's field caches use (<see cref="TryGetEntry"/>).</item>
 	/// <item><c>next</c>, <c>pairs</c> and <see cref="Pairs"/> return keys in insertion order across both parts.
 	/// Keys 1..m_Prefix, appended in order while the hash part was empty, come first; every other array key
-	/// has a pointer entry in the hash part that marks its place.</item>
+	/// has a pointer entry in the hash part that marks its place. A key of the prefix that was forgotten
+	/// leaves a hole there; when it gets a value again it goes to the end of the order, and the keys from
+	/// it on leave the prefix (<see cref="LeavePrefix"/>).</item>
 	/// <item>Assigning nil keeps the key, dead, so <c>next</c> keeps working while a loop clears fields. Dead
 	/// keys are forgotten when the next new key is stored (or by <see cref="CollectDeadKeys"/>), so a key that
 	/// gets a value again after that goes to the end of the order.</item>
@@ -60,7 +62,7 @@ namespace MoonSharp.Interpreter
 		// m_Array[i] holds key i + 1: absent (nil, not placed in the order), s_DeadSlot, or the value.
 		LuaValue[] m_Array;
 		// Keys 1..m_Prefix were appended in order while the hash part was empty: they come first in the order
-		// without pointer entries.
+		// without pointer entries. An absent slot among them is a key that was forgotten.
 		int m_Prefix;
 		Entry[] m_Entries;
 		// 1-based index of the first entry of each bucket chain, 0 = empty
@@ -803,7 +805,6 @@ namespace MoonSharp.Interpreter
 		void Purge()
 		{
 			List<int> pending = m_Pending;
-			int explodeAt = int.MaxValue;
 			s_ScanSteps += pending.Count;
 
 			for (int n = 0; n < pending.Count; n++)
@@ -839,51 +840,43 @@ namespace MoonSharp.Interpreter
 					if (m_Array[k - 1].Type != DataType.Nil || m_Array[k - 1].Object == null)
 						continue;
 
-					if (k <= m_Prefix)
-					{
-						explodeAt = Math.Min(explodeAt, k);
-					}
-					else
+					if (k > m_Prefix)
 					{
 						int p = FindPointer(k);
 
 						if (p >= 0)
 							Unlink(p);
-
-						m_Array[k - 1] = LuaValue.Nil;
 					}
+
+					m_Array[k - 1] = LuaValue.Nil;
 				}
 			}
 
 			pending.Clear();
-
-			if (explodeAt <= m_Prefix)
-				ExplodePrefix(explodeAt, false);
 		}
 
-		// Key k leaves the prefix, with every key after it: k itself is forgotten, the other live keys (and,
-		// with keepDead, the dead ones) become pointer entries placed before every other entry. Entry indices
-		// move by the number of new entries; pending entry indices follow.
-		void ExplodePrefix(int k, bool keepDead)
+		// A forgotten key of the prefix gets a value again and has to go to the end of the order: the keys
+		// from it on leave the prefix and become pointer entries, placed before every other entry. That
+		// moves every entry, so at least as many keys leave as there are entries: a table that brings back
+		// one key after the other, from the end, then does work in proportion to the keys that left, and a
+		// key leaves once. Entry indices move by the number of new entries; pending entry indices follow.
+		void LeavePrefix(int key)
 		{
 			int oldPrefix = m_Prefix;
+			int first = Math.Max(1, Math.Min(key, oldPrefix - m_Count + 1));
 			int moved = 0;
-			s_ScanSteps += oldPrefix - k + 1;
 
-			m_Array[k - 1] = LuaValue.Nil;
-
-			for (int j = k + 1; j <= oldPrefix; j++)
-			{
-				if (m_Array[j - 1].Type != DataType.Nil || keepDead)
+			for (int j = first; j <= oldPrefix; j++)
+				if (m_Array[j - 1].Type != DataType.Nil || m_Array[j - 1].Object != null)
 					moved++;
-				else
-					m_Array[j - 1] = LuaValue.Nil;
-			}
 
-			m_Prefix = k - 1;
+			s_ScanSteps += oldPrefix - first + 1 + m_Count;
 
 			if (moved == 0)
+			{
+				m_Prefix = first - 1;
 				return;
+			}
 
 			Entry[] old = m_Entries;
 			int oldCount = m_Count;
@@ -892,13 +885,12 @@ namespace MoonSharp.Interpreter
 			while (capacity < 2 * (moved + oldCount))
 				capacity *= 2;
 
-			// The table has changed already, so this cannot fail: the next allocation does.
-			if (m_Owner != null)
-				m_Owner.MemoryLeft -= (long)MemoryMeter.EntryBytes * capacity;
-
+			// Before anything changes: it can raise "not enough memory".
+			Charge((long)MemoryMeter.EntryBytes * capacity);
+			m_Prefix = first - 1;
 			Allocate(capacity);
 
-			for (int j = k + 1; j <= oldPrefix; j++)
+			for (int j = first; j <= oldPrefix; j++)
 				if (m_Array[j - 1].Type != DataType.Nil || m_Array[j - 1].Object != null)
 					AppendPointer(j);
 
@@ -1022,6 +1014,9 @@ namespace MoonSharp.Interpreter
 			if (!wasLive && slot.Object == null)
 			{
 				// a new key: place it in the order
+				if (key <= m_Prefix)
+					LeavePrefix(key);
+
 				if (m_Count == 0 && key == m_Prefix + 1)
 				{
 					m_Prefix = key;
@@ -1550,15 +1545,10 @@ namespace MoonSharp.Interpreter
 
 			bool wasLive = arr[key - 1].Type != DataType.Nil;
 
-			if (key <= m_Prefix)
-			{
-				ExplodePrefix(key, true);
-			}
-			else
-			{
+			if (key > m_Prefix)
 				Unlink(FindPointer(key));
-				arr[key - 1] = LuaValue.Nil;
-			}
+
+			arr[key - 1] = LuaValue.Nil;
 
 			if (wasLive && key <= m_Length)
 				CutLength(key);
@@ -1688,7 +1678,7 @@ namespace MoonSharp.Interpreter
 				if (idx > 0 && idx <= m_Array.Length)
 				{
 					if (idx <= m_Prefix)
-						return idx - 1;
+						return (m_Array[idx - 1].Type != DataType.Nil || m_Array[idx - 1].Object != null) ? idx - 1 : -1;
 
 					int p = FindPointer(idx);
 					return (p >= 0) ? m_Prefix + p : -1;

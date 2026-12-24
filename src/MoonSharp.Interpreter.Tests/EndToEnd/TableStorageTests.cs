@@ -223,6 +223,121 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void HolesFromTheEndOfAnArrayDoNotRebuildTheHashPart()
+		{
+			// Each new key after a t[i] = nil moved every entry of the hash part to make room for the keys
+			// after i: quadratic, 640 times Lua 5.2 for 16,000 values on Mono.
+			// The old code allocated a hash part per hole, 2.6 GB here.
+			var script = new Script();
+			DynValue res = null;
+			long bytes = AllocatedBytes(() => res = script.DoString(@"
+				local t = {} for i = 1, 10000 do t[i] = i end
+				for i = 9999, 1, -2 do t[i] = nil t['x' .. i] = true end
+				local n = 0 for k in pairs(t) do n = n + 1 end
+				return n"));
+
+			Assert.AreEqual(10000, res.Number);
+			Assert.Less(bytes, 8 << 20, "bytes allocated");
+		}
+
+		[Test]
+		public void KeysThatComeBackFromTheEndDoLinearWork()
+		{
+			// A forgotten key that gets a value again takes the keys after it out of the ordered prefix. At
+			// least as many keys leave as there are entries to move, so the work is in proportion to the keys.
+			var script = new Script();
+			DynValue res = null;
+			long before = ScanSteps();
+			long bytes = AllocatedBytes(() => res = script.DoString(@"
+				local t = {} for i = 1, 10000 do t[i] = i end
+				for i = 9999, 1, -2 do t[i] = nil t['x' .. i] = true t[i] = -i end
+				local n, last = 0 for k in pairs(t) do n = n + 1 last = k end
+				return n * 100000 + last"));
+
+			Assert.AreEqual(15000.0 * 100000 + 1, res.Number);
+			Assert.Less(ScanSteps() - before, 12 * 10000, "entries visited");
+			Assert.Less(bytes, 16 << 20, "bytes allocated");
+		}
+
+		[Test]
+		public void RemoveOfEverySecondKeyFromTheEndDoesLinearWork()
+		{
+			// The old code allocated a hash part per removal, 2.6 GB here.
+			Table table = null;
+
+			long bytes = AllocatedBytes(() =>
+			{
+				table = new Table(new Script());
+				for (int i = 1; i <= 10000; i++) table.Set(i, DynValue.NewNumber(i));
+				for (int i = 9999; i >= 1; i -= 2) Assert.IsTrue(table.Remove(i));
+			});
+
+			Assert.AreEqual(5000, table.Pairs.Count());
+			Assert.AreEqual(0, table.Length);
+			Assert.Less(bytes, 8 << 20, "bytes allocated");
+		}
+
+		// Stores, nils, removals and a walk with next in a random order, against a list that keeps the order
+		// by the rules of the class: a key that is forgotten and comes back goes to the end.
+		[Test]
+		public void OrderOfPairsUnderRandomStoresAndRemovals()
+		{
+			var random = new Random(4711);
+
+			for (int round = 0; round < 300; round++)
+			{
+				var table = new Table(new Script());
+				var order = new List<object>();
+				var dead = new HashSet<object>();
+				int size = 3 + random.Next(30);
+
+				for (int k = 1; k <= size; k++) { table.Set(k, DynValue.True); order.Add(k); }
+
+				for (int step = 0; step < 200; step++)
+				{
+					object key = random.Next(3) == 0 ? (object)("s" + random.Next(6)) : 1 + random.Next(size + 4);
+					int what = random.Next(6);
+
+					if (what < 2)
+					{
+						// a store: a new key ends the wait of the dead ones
+						bool isNew = !order.Contains(key);
+						table.Set(key, DynValue.True);
+
+						if (isNew || dead.Contains(key))
+						{
+							dead.Remove(key);
+							foreach (object d in dead) order.Remove(d);
+							dead.Clear();
+							if (isNew) order.Add(key);
+						}
+					}
+					else if (what < 4)
+					{
+						table.Set(key, DynValue.Nil);
+						if (order.Contains(key)) dead.Add(key);
+					}
+					else if (what == 4)
+					{
+						table.Remove(key);
+						order.Remove(key);
+						dead.Remove(key);
+					}
+
+					var expected = order.Where(k => !dead.Contains(k)).Select(k => k.ToString()).ToArray();
+					var actual = table.Pairs.Select(p => p.Key.ToObject().ToString()).ToArray();
+					CollectionAssert.AreEqual(expected, actual, "round " + round + ", step " + step);
+
+					// next from every key reaches the same keys
+					var walked = new List<string>();
+					for (TablePair? pair = table.NextKey(DynValue.Nil); pair != null && !pair.Value.Key.IsNil(); pair = table.NextKey(pair.Value.Key))
+						walked.Add(pair.Value.Key.ToObject().ToString());
+					CollectionAssert.AreEqual(expected, walked, "next, round " + round + ", step " + step);
+				}
+			}
+		}
+
+		[Test]
 		public void FindingALengthAgainAndAgainReachesTheInterruptHandler()
 		{
 			// 5,000 instructions: without the scans the handler would not run once.

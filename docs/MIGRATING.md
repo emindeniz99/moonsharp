@@ -3391,3 +3391,13 @@ assignment, `continue`, string interpolation, if expressions, `//`, binary liter
 without the feature reject it with "Invalid version". Every other dump stays 0x156 or 0x155.
 
 **Affected:** nobody who does not set the option. The command line has `--luau`.
+
+## Host contexts can limit their memory
+
+`create` takes a `memoryLimit` in bytes ([hosting.md](hosting.md#memory)). Contexts created without it behave as
+before. The playground of the browser host sets 64 MB. Signatures that changed:
+
+- C: `moonsharp_context_create` has a fourth parameter, `int64_t memory_limit`; pass 0 for no limit.
+- Java: the record `ContextOptions` has a fourth component, `memoryLimit`. Code that calls its constructor must pass
+  it; `ContextOptions.DEFAULT.with...` keeps working.
+- Browser: the export `CreateContext` takes one more number; `createContext(options)` in TypeScript keeps working.

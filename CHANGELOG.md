@@ -50,6 +50,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   which are read and ignored. `moonsharp --luau` on the command line. Ported from
   the original project's `luau` branch by Max Hayman
   ([docs/lua-differences.md](docs/lua-differences.md#luaus-syntax-as-an-option)).
+  ([docs/hosting.md](docs/hosting.md#memory-limit)). Every host of the JSON contract
+  takes it as `memoryLimit` when it creates a context.
+- [docs/safe-scripts.md](docs/safe-scripts.md): the settings for scripts that a host
+  does not trust, a table of attacks with the test for each, and what is not protected.
 - LuaCATS definitions generated from a configured `Script`
   (`moonsharp-luacats`), and documented explicit type registration
   ([docs/luacats.md](docs/luacats.md), [docs/registration.md](docs/registration.md)).

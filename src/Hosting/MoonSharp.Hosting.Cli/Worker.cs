@@ -13,11 +13,12 @@ namespace MoonSharp.Hosting.Cli
 	/// Each request is one line of JSON:
 	///   { "id": 1, "op": "load", "context": "c1", "module": "offers", "source": "..." }
 	///   { "id": 2, "op": "invoke", "context": "c1", "module": "offers", "function": "select", "args": [ ... ] }
-	///   { "id": 3, "op": "create", "context": "c2", "int64": true, "instructionLimit": 1000000, "timeLimitMs": 100 }
+	///   { "id": 3, "op": "create", "context": "c2", "int64": true, "instructionLimit": 1000000, "timeLimitMs": 100,
+	///     "memoryLimit": 67108864 }
 	///   ops: create, load, invoke, run, validate, unload, dispose, version
 	/// A context is created on first use; "create" makes a new one (replacing any context of that name),
-	/// optionally with the int64 and uint64 modules and with limits for each call (ScriptHost.InstructionLimit
-	/// and TimeLimitMs).
+	/// optionally with the int64 and uint64 modules and with limits (ScriptHost.InstructionLimit, TimeLimitMs
+	/// and MemoryLimit).
 	/// Each response is one line: { "id": 1, "result": { ...ScriptHost envelope... } }
 	/// The worker answers requests in order. Run several workers for parallelism.
 	/// </summary>
@@ -87,6 +88,7 @@ namespace MoonSharp.Hosting.Cli
 					var host = ScriptHost.Create((bool?)r["int64"] ?? false);
 					host.InstructionLimit = (long?)r["instructionLimit"] ?? 0;
 					host.TimeLimitMs = (int?)r["timeLimitMs"] ?? 0;
+					host.MemoryLimit = (long?)r["memoryLimit"] ?? 0;
 					m_Contexts[contextId] = host;
 					return Ok("true");
 				case "dispose":

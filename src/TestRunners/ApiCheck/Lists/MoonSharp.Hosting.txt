@@ -1,0 +1,37 @@
+MoonSharp.Hosting.HostException..ctor(string kind, string message): public constructor
+MoonSharp.Hosting.HostException.Kind: public string { get; }
+MoonSharp.Hosting.HostException: sealed class : Exception, ISerializable
+MoonSharp.Hosting.InMemoryScriptLoader..ctor(): public constructor
+MoonSharp.Hosting.InMemoryScriptLoader.Contains(string moduleId): public bool
+MoonSharp.Hosting.InMemoryScriptLoader.LoadFile(string file, Table globalContext): public object
+MoonSharp.Hosting.InMemoryScriptLoader.Remove(string moduleId): public bool
+MoonSharp.Hosting.InMemoryScriptLoader.ResolveFileName(string filename, Table globalContext): public string
+MoonSharp.Hosting.InMemoryScriptLoader.ResolveModuleName(string modname, Table globalContext): public string
+MoonSharp.Hosting.InMemoryScriptLoader.Set(string moduleId, string source): public void
+MoonSharp.Hosting.InMemoryScriptLoader: sealed class : IScriptLoader
+MoonSharp.Hosting.LuaJson..ctor(Script script): public constructor
+MoonSharp.Hosting.LuaJson.ArrayMetatable: public Table { get; }
+MoonSharp.Hosting.LuaJson.MaxExactInteger: public const field double = 9007199254740992
+MoonSharp.Hosting.LuaJson.Parse(string json): public DynValue
+MoonSharp.Hosting.LuaJson.ParseArguments(string json): public DynValue[]
+MoonSharp.Hosting.LuaJson.Serialize(DynValue value): public string
+MoonSharp.Hosting.LuaJson.Write(DynValue value, StringBuilder sb): public void
+MoonSharp.Hosting.LuaJson.WriteString(string s, StringBuilder sb): public static void
+MoonSharp.Hosting.LuaJson: sealed class
+MoonSharp.Hosting.ScriptHost..ctor(): public constructor
+MoonSharp.Hosting.ScriptHost..ctor(CoreModules modules): public constructor
+MoonSharp.Hosting.ScriptHost.AllowBytecode: public bool { get; set; }
+MoonSharp.Hosting.ScriptHost.ContractVersion: public const field int = 1
+MoonSharp.Hosting.ScriptHost.Create(bool int64, bool luau = false, bool allowBytecode = false): public static ScriptHost
+MoonSharp.Hosting.ScriptHost.EngineVersion: public static string { get; }
+MoonSharp.Hosting.ScriptHost.InstructionLimit: public long { get; set; }
+MoonSharp.Hosting.ScriptHost.Invoke(string moduleId, string functionName, string argsJson): public string
+MoonSharp.Hosting.ScriptHost.Load(string moduleId, string source): public string
+MoonSharp.Hosting.ScriptHost.MemoryLimit: public long { get; set; }
+MoonSharp.Hosting.ScriptHost.PortableModules: public const field CoreModules = 102399
+MoonSharp.Hosting.ScriptHost.Run(string chunkName, string source, string inputJson): public string
+MoonSharp.Hosting.ScriptHost.Script: public Script { get; }
+MoonSharp.Hosting.ScriptHost.TimeLimitMs: public int { get; set; }
+MoonSharp.Hosting.ScriptHost.Unload(string moduleId): public bool
+MoonSharp.Hosting.ScriptHost.Validate(string chunkName, string source): public string
+MoonSharp.Hosting.ScriptHost: sealed class

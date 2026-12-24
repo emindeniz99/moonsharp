@@ -27,6 +27,7 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-24-debuggers.md](2026-12-24-debuggers.md) | The debug servers and the VM's debugger hooks under odd use: what was wrong, what held, scripts with and without a debugger |
 | [2026-12-23-clr-interop-hunt.md](2026-12-23-clr-interop-hunt.md) | Reflection, compiled expressions, the source generator and Hardwire compared with each other and with C#: the bugs found in three hunts, fifteen owner questions and limits and what stays different |
 | [2026-12-24-il2cpp-older-unity.md](2026-12-24-il2cpp-older-unity.md) | The test suite, the samples and the soak as IL2CPP code of Unity 2021.3 and 2022.3 at Low and High stripping: three faults of ours on the older versions, and functions of no size in libil2cpp |
+| [2026-12-24-public-api.md](2026-12-24-public-api.md) | Every public member that is new since MoonSharp 2.0.0, judged before the first release: what went, what stays and why |
 | [2026-12-24-soak.md](2026-12-24-soak.md) | A made-up game for 1,000,000 frames on .NET and Mono: what grows, why the table behind event handlers did on Mono and IL2CPP, and its fix |
 | [2026-12-23-chunk-memory.md](2026-12-23-chunk-memory.md) | A `Script` keeps every chunk: 50 KB for a 1.4 KB module, by part, and a design to free them with its cost |
 | [2026-12-22-constants-and-method-caches.md](2026-12-22-constants-and-method-caches.md) | Constant folding, and one call or field site over objects of several classes: measurements, what was kept and a polymorphic cache that was not |

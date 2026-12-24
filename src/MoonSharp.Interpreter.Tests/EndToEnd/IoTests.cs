@@ -675,7 +675,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void AppendMode_OpensAPipe()
 		{
 			if (!File.Exists("/usr/bin/mkfifo"))
-				return;
+				Assert.Ignore("no mkfifo here");
 
 			string path = Path.GetTempFileName();
 			File.Delete(path);

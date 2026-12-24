@@ -2766,6 +2766,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ChargeStack();
 			}
 
+			// The last argument can come to lie one above the registers, and the call that follows can measure the memory.
+			if (m_ValueStack.Count < at + arguments + 1)
+				m_ValueStack.Count = at + arguments + 1;
+
 			LuaValue[] items = m_ValueStack.Items;
 
 			for (int k = at + arguments; k > at; k--)

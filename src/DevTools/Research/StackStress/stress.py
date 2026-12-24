@@ -69,9 +69,9 @@ edit("Execution/VM/ValueStack.cs",
 			Check(m_Look++ & 31);
 		}
 
-		internal void PoisonFree()
+		internal void PoisonFree(int to = int.MaxValue)
 		{
-			for (int k = Count; k < Math.Min(Items.Length, Count + 48); k++)
+			for (int k = Count; k < Math.Min(Math.Min(Items.Length, to), Count + 48); k++)
 				Items[k] = new LuaValue() { Object = s_Poison, Number = 7.7e77, Type = POISON };
 		}
 
@@ -170,4 +170,37 @@ edit("Execution/VM/Processor/Processor.cs",
 				m_ValueStack.CheckRest(m_ValueStack.Count);
 
 			// Last: from here on another thread may be inside.
+""", 1))
+# Whatever charges memory can measure it, so every charge does. And every call replaces the call stack, which charges.
+edit("Script.cs",
+("		internal void Charge(long bytes)\n		{\n", "		internal void Charge(long bytes)\n		{\n			m_MainProcessor?.StressMeasure();\n\n", 1),
+("		internal void ChargeString(string s)\n		{\n", "		internal void ChargeString(string s)\n		{\n			m_MainProcessor?.StressMeasure();\n\n", 1),
+("		internal void CheckBuffer(int length)\n		{\n", "		internal void CheckBuffer(int length)\n		{\n			m_MainProcessor?.StressMeasure();\n\n", 1))
+edit("Execution/VM/Processor/Processor_Registers.cs",
+("		private int RegisterCheckpoint(RegisterProto p, int pc, int open)\n", """		internal void StressMeasure()
+		{
+			if (m_CoroutinesStack != null)
+				for (int k = 0; k < m_CoroutinesStack.Count; k++)
+					m_CoroutinesStack[k].StressMeasure();
+
+			if (m_ExecutionStack.Count > 40 || m_ValueStack.Items.Length > 4096)
+				return;
+
+			int top = m_RegisterTop;
+			ForgetDeadRegisters();
+			m_ValueStack.PoisonFree(top);
+		}
+
+		private int RegisterCheckpoint(RegisterProto p, int pc, int open)
+""", 1))
+edit("Execution/VM/CallStack.cs",
+("			if (m_Count == m_Items.Length)\n				Grow();\n", """			if (m_Count == m_Items.Length)
+				Grow();
+			else if (m_Count < 40)
+			{
+				CallStackItem[] old = m_Items;
+				m_Items = (CallStackItem[])old.Clone();
+				Array.Clear(old, 0, old.Length);
+				m_Script.Charge(0);
+			}
 """, 1))

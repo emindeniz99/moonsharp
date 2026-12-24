@@ -74,6 +74,29 @@ say any of this before.
 3. `UserData.RegisterDelegateType` cleared the table of call signatures, but not the cache behind it, so an overload
    chosen before the factory came stayed.
 
+## The code that came after
+
+The same day, on `batch/2026-12-24-e` 59fcf6d3: 76 hand-made faults in what was new since the survey, the integer keys
+that share one entry of a table, `pcall` of C# functions in its own frame and `...` read where it is. The unit suite
+noticed 42. Of the other 34, 10 were holes with tests now [S], and 24 make no difference that a test could show.
+
+| What could break unseen | Test |
+|---|---|
+| `{ ... }` stores a value of another script | `VarArgsInAConstructorRefuseAValueOfAnotherScript` |
+| The result of a function called by `pcall`, or the entries for keys that leave the ordered prefix, not counted for the memory limit | `MemoryLimit_ResultsOfAProtectedCall`, `MemoryLimit_AKeyThatComesBack` |
+| `pcall()` without arguments calls a function that an earlier call left on the stack | `CallPath_ProtectedCallsReadOnlyTheirOwnArguments` |
+| A look at removed keys up to the end of a table is not told to the limits | `Interrupt_CountsRemovedKeysOfARun` |
+| A context that a host function or method keeps changes with the next `pcall` | `CallPath_AContextThatAHostFunctionKeepsStaysItsOwn`, `CallPath_UserDataMethodsMayKeepTheirContext_*` |
+| `next` goes on from a key that is gone | `AKeyThatIsGoneHasNoNextKey` |
+| `f(2, ...)` gives a part of `...` for any function that the VM runs itself | `CallPath_OnlySelectTakesAPartOfTheVarArgs` |
+
+A bug turned up while reading: `for k in t do`, Luau's loop, did not count the integer keys that share one entry.
+1,000 loops over 100,000 removed keys were one look at the clock, against 1,002 with `pairs` [S]
+(`Table.NextInOrder`). They now count alike.
+
+No test can see that the multiplier of the buckets is the same in every process: it would have to compare two. The
+second round of the string hash of our own runs on Mono and the .NET Framework only, where these faults were not judged.
+
 ## Survivors that are no holes
 
 - **Same result by construction** [C]: values that only have to differ from others or be used alike on both sides (kinds
@@ -99,6 +122,6 @@ say any of this before.
 
 ## Standing controls
 
-`tools/controls/check.py` plants 17 of these faults, one or two per guard, and fails when the test named in the patch
+`tools/controls/check.py` plants 19 of these faults (17 of the survey, 2 of the later ones), one or two per guard, and fails when the test named in the patch
 does not notice. It took 66 seconds on 4 cores that were busy with the survey, 18 of them for the build [S].
 In CI that is about 2 minutes with the SDK's setup [U]. It is in no workflow.

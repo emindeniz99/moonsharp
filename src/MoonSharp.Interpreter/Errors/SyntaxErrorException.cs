@@ -51,7 +51,7 @@ namespace MoonSharp.Interpreter
 
 		internal void DecorateMessage(Script script)
 		{
-			if (Token != null)
+			if (Token.HasValue)
 			{
 				SourceRef sref = Token.GetSourceRef(false);
 

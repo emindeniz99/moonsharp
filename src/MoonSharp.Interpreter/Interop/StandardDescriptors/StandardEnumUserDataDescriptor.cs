@@ -23,8 +23,8 @@ namespace MoonSharp.Interpreter.Interop
 		/// </summary>
 		public bool IsFlags { get; private set; }
 
-		// Read-only values of the named members, by boxed value, filled once by the constructor.
-		readonly Dictionary<object, DynValue> m_NamedValues = new Dictionary<object, DynValue>();
+		// Read-only values of the named members, by number, filled once by the constructor.
+		readonly Dictionary<long, DynValue> m_NamedValues = new Dictionary<long, DynValue>();
 
 		Func<object, ulong> m_EnumToULong = null;
 		Func<object, long> m_EnumToLong = null;
@@ -74,8 +74,8 @@ namespace MoonSharp.Interpreter.Interop
 				base.AddDynValue(name, cvalue);
 
 				// Several names can share a value; the first one wins.
-				if (value != null && !m_NamedValues.ContainsKey(value))
-					m_NamedValues.Add(value, cvalue.AsReadOnly());
+				if (value != null && !m_NamedValues.ContainsKey(ToLong(value)))
+					m_NamedValues.Add(ToLong(value), cvalue.AsReadOnly());
 			}
 
 			var attrs = Framework.Do.GetCustomAttributes(this.Type, typeof(FlagsAttribute), true);
@@ -101,8 +101,28 @@ namespace MoonSharp.Interpreter.Interop
 		/// </summary>
 		internal DynValue FindNamedValue(object obj)
 		{
+			return FindNamedValue(ToLong(obj));
+		}
+
+		/// <summary>
+		/// <see cref="FindNamedValue(object)"/> of the enum value with this number, a ulong by its bits.
+		/// </summary>
+		internal DynValue FindNamedValue(long value)
+		{
 			DynValue v;
-			return m_NamedValues.TryGetValue(obj, out v) ? v : null;
+			return m_NamedValues.TryGetValue(value, out v) ? v : null;
+		}
+
+		private long ToLong(object value)
+		{
+			if (IsUnsigned)
+			{
+				CreateUnsignedConversionFunctions();
+				return unchecked((long)m_EnumToULong(value));
+			}
+
+			CreateSignedConversionFunctions();
+			return m_EnumToLong(value);
 		}
 
 		/// <summary>

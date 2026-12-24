@@ -1,7 +1,7 @@
 # What a phone pays when a game starts
 
-Date: 2026-12-24. Interpreter: `batch/2026-12-24-e` 8f153d10. A survey: nothing here is implemented, but the improvements
-were tried ([patch](2026-12-24-game-start.patch)).
+Date: 2026-12-24. Interpreter: `batch/2026-12-24-e` 8f153d10. A survey: the improvements were tried in a prototype
+([patch](2026-12-24-game-start.patch)). Since then 1, 3 and the search for Unity are done (branch `perf/game-start`, last section).
 
 Marks: [C] read in the code, [S] measured here, [U] an estimate or an assumption. **No phone was measured.** IL2CPP means
 Unity 6000.0.85f1's own linker, il2cpp and libil2cpp in a console program on Linux x64, without the engine
@@ -132,3 +132,28 @@ made up (`inputs.py`): functions, tables of settings, method calls. Another text
 files, `require`, and a load in parts over several frames.
 
 Commands: [GameStart](../../src/DevTools/Research/GameStart/README.md).
+
+## After the change
+
+`perf/game-start` against its base 80ca9662 and a copy of the base, as IL2CPP code, 9 rounds in turn, medians [S]:
+
+| Step | Base | Copy | Changed |
+|---|---:|---:|---:|
+| first use of 50 types, generated: ms, KB kept, KB of heap | 2.84, 268, 612 | 2.88, 268, 612 | 0.84, 24, 0 |
+| first use of 50 types, reflection: the same | 2.58, 32, 768 | 2.53, 32, 768 | 1.20, 16, 24 |
+| 204 KB of source: ms, KB kept | 51.6, 14,924 | 53.5, 14,936 | 54.3, 14,228 |
+| bytecode: ms, KB kept | 15.3, 9,060 | 15.3, 9,060 | 15.8, 9,056 |
+
+The other steps differ by less than the noise, up to 9% here.
+
+What a game can do without a change of the library, on the changed build [S]:
+
+| | Time, ms |
+|---|---:|
+| bytecode as base64 text through `LoadString` | 15.5 |
+| ten chunks of 20 KB, bytecode: the longest, all | 4.5, 18.4 |
+| ten chunks of 20 KB, source: the longest, all | 7.9, 47.4 |
+| bytecode on another thread: the longest pause of a thread that only reads the clock, all | 3.1, 20.2 |
+| source on another thread: the same | 5.4, 57.2 |
+
+The pauses are the collector's [U]. Unity's incremental collector was not there.

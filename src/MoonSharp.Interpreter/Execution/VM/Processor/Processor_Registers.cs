@@ -491,8 +491,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private void RegisterNewObject(ref RInstr ins, ref RNames names, LuaValue[] items, int bp)
 		{
 			Table table = new Table(ins.N == 0 || m_Script.MemoryLimit != 0 ? m_Script : null);
-			table.ReserveArray(names.Positional);
-			table.InitFields(names.Keys, names.Hashes, items, bp + ins.B);
+			table.InitFields(names.Keys, names.Hashes, items, bp + ins.B, names.Positional);
 			items[bp + ins.A] = LuaValue.FromObject(DataType.Table, table);
 		}
 

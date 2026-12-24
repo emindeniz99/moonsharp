@@ -539,6 +539,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}, 168);
 		}
 
+		public class OfType<T> { }
+
+		[Test]
+		public void AllocationBudget_CsToLuaObjectsOfManyTypes()
+		{
+			// The registry remembers the last eight types of objects outside its lock. An object of a ninth type
+			// must not cost an entry of its own at every call. Left: the UserData (56 bytes).
+			SkipUnlessMeasurable();
+
+			object[] objects =
+			{
+				new OfType<int>(), new OfType<uint>(), new OfType<long>(), new OfType<ulong>(), new OfType<short>(),
+				new OfType<ushort>(), new OfType<byte>(), new OfType<sbyte>(), new OfType<float>(), new OfType<double>(),
+			};
+			Type[] types = Array.ConvertAll(objects, o => o.GetType());
+
+			using (new RegistrySnapshot(types))
+			{
+				foreach (Type t in types)
+					UserData.RegisterType(t);
+
+				Closure fn = new Script().DoString("return function(o) return 1 end").Function;
+
+				AssertBudget("cs_to_lua_objects_of_many_types", n =>
+				{
+					for (long i = 0; i < n; i++)
+						fn.Call<object, int>(objects[i % objects.Length]);
+				}, N, 56);
+			}
+		}
+
 		[Test]
 		public void AllocationBudget_CsToLuaStructArgs3Delegate()
 		{

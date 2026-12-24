@@ -39,6 +39,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return s.Globals.Get("package").Table;
 		}
 
+		[Test]
+		public void AModuleThatDoesNotCompileGivesItsOwnChunkAndLine()
+		{
+			Script s = NewScript(new FilesLoader(new Dictionary<string, string> { ["broken"] = "x = 1\ny = = 2" }, "?"));
+			var ex = Assert.Catch<InterpreterException>(() => s.DoString("return require('broken')", null, "main.lua"));
+			Assert.AreEqual("broken", ex.ChunkName);
+			Assert.AreEqual(2, ex.Line);
+		}
+
 		// Hosts register modules written in C# in package.preload, and they are found before any file.
 		[Test]
 		public void Preload_HostFunctionIsTheLoader()

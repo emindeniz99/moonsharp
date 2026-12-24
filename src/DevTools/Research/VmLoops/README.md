@@ -31,6 +31,9 @@ python3 src/DevTools/Research/VmLoops/profile.py $WORK/count/old-mono-1234/o.7 $
 lua5.2 src/DevTools/Research/VmLoops/ops.lua "" 5
 ```
 
+[tools/arm64/speed.py](../../../../tools/arm64/README.md) builds two commits, runs these loops and the calls of ClrCalls as NativeAOT
+code and on Mono, and prints one table.
+
 `count.sh` needs gcc, valgrind and its headers. Two runs of one build agree to 0.5% or better, except where a
 garbage collection falls into one of them: repeat a loop that allocates at another scale. Every
 case has a fixed cost of about 1.5 million instructions on Mono and 10 million on .NET, so do not make the scale small.

@@ -443,6 +443,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void RegisterVm_TheMemoryLimitCountsTheCodeOfALoadAtOnce()
+		{
+			long[] held = new long[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				Script s = new Script(CoreModules.None);
+				s.Options.RegisterVm = k == 1;
+				s.LoadString("local a = 1");
+				long before = s.MeasureMemory();
+				s.LoadString(string.Concat(System.Linq.Enumerable.Repeat("a = a + b ", 1000)));
+				held[k] = s.MeasureMemory() - before;
+			}
+
+			Assert.Greater(held[1], held[0] + 10000);
+		}
+
+		[Test]
 		public void RegisterVm_ConstructorsAndMetatables()
 		{
 			const string source = @"

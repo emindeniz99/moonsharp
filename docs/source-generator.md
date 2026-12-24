@@ -30,7 +30,8 @@ Release DLL grows in 512-byte steps: 0 bytes at `fab3ca7` (404,480 both),
    - .NET: `<ProjectReference Include="path/MoonSharp.SourceGenerator.csproj"
      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />`. For a
      `net4x` project add `SetTargetFramework="TargetFramework=netstandard2.0"`
-     and `SkipGetTargetFrameworkProperties="true"`. The NuGet package does not have the generator.
+     and `SkipGetTargetFrameworkProperties="true"`. The NuGet package brings the generator, see
+     [below](#in-the-nuget-package).
 2. Choose the types. Mark your own with `[MoonSharpUserData]`, and list types
    you do not own at assembly level:
 
@@ -63,6 +64,23 @@ types, `[MoonSharpHidden]`/`[MoonSharpVisible]`, `[MoonSharpHideMember]`,
 custom converters and `ExactInt64Interop`. The LuaCATS generator
 ([luacats.md](luacats.md)) reads the registered descriptor, so its
 declarations do not change either.
+
+### In the NuGet package
+
+`<PackageReference Include="MoonSharp" ... />` is all that a project needs, with the .NET SDK 8 or newer.
+
+- **It runs in the project that references the package, and in no project that uses this one.** A library that wants
+  bindings has them itself; its users call its method that registers them. NuGet alone does not do this: it runs an analyzer in
+  every project above, also where `PrivateAssets` and the nuspec exclude it (seen with .NET SDK 8.0.428 and 10.0.401). The package has a
+  `buildTransitive` file for it.
+- **A project above that wants bindings for types of its own** adds the `PackageReference` itself.
+- **With the generator from source in the same project** the package's copy steps back.
+- **Marked types cost** compile time and code size from the day of the update, even if nothing calls `RegisterAll()`, and
+  a member that cannot be generated gives warning MSUD001. Without marked types nothing is generated. To leave the generator out:
+  `<PackageReference Include="MoonSharp" ExcludeAssets="analyzers" ... />`.
+- `packages.config` does not run it.
+
+`tools/sourcegen/check-nuget.sh` tests this with projects outside the repository, with .NET SDK 8 and 10, and with NativeAOT.
 
 ## What is generated
 
@@ -106,7 +124,8 @@ bytes on 64-bit .NET):
   box (88 together);
 - a number passed to an `object` parameter: its box (24);
 - `params`: the array;
-- `ref` and `out` results: the tuple that holds them.
+- more than five results of a method with `ref` and `out` parameters: the tuple
+  that holds them.
 
 Members are added to the descriptor with `AddMember`, as
 `StandardUserDataDescriptor` adds them, so MoonSharp's own overload

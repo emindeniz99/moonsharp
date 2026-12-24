@@ -96,6 +96,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void MemoryLimit_StringsOfAHostFunctionWithSeveralResults()
+		{
+			foreach (string call in new[] { "local ok, a = two() t[i] = a", "t[i] = { two() }", "local ok, a, b = pcall(two) assert(ok, a) t[i] = b" })
+			{
+				Script s = Limited();
+				s.Globals["two"] = DynValue.NewCallback((c, a) => c.Return(1, new string('x', 100000)));
+				Assert.Throws<ScriptRuntimeException>(() => s.DoString("local t = {} held = t for i = 1, 200 do " + call + " end"), call);
+			}
+		}
+
+		[Test]
 		public void MemoryLimit_AResultOnTheValueStackCountsOnce()
 		{
 			// The text and the result take 2.8 of 4 MB; the result counted twice would not fit.
@@ -649,6 +660,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				text.Append(statement);
 
 			Script s = new Script(CoreModules.Preset_Complete);
+			s.Options.RegisterVm = false; // the stack code alone
 			long before = s.MeasureMemory();
 			s.LoadString(text.ToString());
 			double measured = (double)(s.MeasureMemory() - before) / count - 2 * statement.Length;

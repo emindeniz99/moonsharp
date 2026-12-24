@@ -282,20 +282,22 @@ namespace MoonSharp.Interpreter
 			ReserveArray(positional);
 
 			if (named > 0)
-				ReserveHash(named + 1);
+				ReserveHash(positional > 0 ? named + 1 : named);
 		}
 
 		/// <summary>
 		/// Stores the named fields of a constructor in this new table: <paramref name="keys"/>, which are different
-		/// strings, with their hashes, and the values from <paramref name="first"/> on.
+		/// strings, with their hashes, and the values from <paramref name="first"/> on. <paramref name="positional"/>
+		/// others follow.
 		/// </summary>
-		internal void InitFields(string[] keys, int[] hashes, LuaValue[] values, int first)
+		internal void InitFields(string[] keys, int[] hashes, LuaValue[] values, int first, int positional)
 		{
 			int capacity = MinCapacity;
 
-			while (capacity <= keys.Length)
+			while (capacity < keys.Length + (positional > 0 ? 1 : 0)) // as ReserveFields
 				capacity *= 2;
 
+			ReserveArray(positional);
 			Charge((long)MemoryMeter.EntryBytes * capacity);
 			Allocate(capacity);
 			Entry[] entries = m_Entries;

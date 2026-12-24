@@ -33,6 +33,8 @@ namespace MoonSharp.Hosting
 		readonly Dictionary<string, Dictionary<string, DynValue>> m_FunctionCache = new Dictionary<string, Dictionary<string, DynValue>>();
 		// What the scripts printed, as it stands in the JSON of the envelope.
 		StringBuilder m_Output = new StringBuilder();
+		// The require of the library, taken before a script runs: a script can give the global another value.
+		readonly DynValue m_Require;
 		long m_Deadline;
 		string m_Interruption;
 		// Calls that run. More than one when a function of the host, called by a script, calls this host again.
@@ -75,6 +77,7 @@ namespace MoonSharp.Hosting
 			m_Script.Options.InterruptHandler = CheckLimits;
 			m_Script.Options.BinaryChunks = BinaryChunks.Refused;
 			m_Json = new LuaJson(m_Script) { CheckTime = CheckTime };
+			m_Require = m_Script.Globals.Get("require");
 		}
 
 		/// <summary>
@@ -155,12 +158,20 @@ namespace MoonSharp.Hosting
 				return m_Script.LoadStream(stream, null, chunkName);
 		}
 
-		/// <summary>Compiles source without running it. Use it to reject scripts with syntax errors before publishing.</summary>
+		/// <summary>
+		/// Compiles source without running it. Use it to reject scripts with syntax errors before publishing. The
+		/// context keeps nothing of it, so it can check any number of scripts under a memory limit.
+		/// </summary>
 		public string Validate(string chunkName, string source)
 		{
 			return Execute(() =>
 			{
-				LoadChunk(source, chunkName);
+				if (!AllowBytecode || !source.StartsWith(StringModule.BASE64_DUMP_HEADER, StringComparison.Ordinal))
+					m_Script.CheckString(source, chunkName);
+				else
+					using (var stream = new MemoryStream(Encoding.ASCII.GetBytes(source)))
+						m_Script.CheckStream(stream, chunkName);
+
 				return null;
 			}, true);
 		}
@@ -253,12 +264,10 @@ namespace MoonSharp.Hosting
 
 		DynValue Require(string moduleId)
 		{
-			DynValue require = m_Script.Globals.Get("require");
-
-			if (require.Type != DataType.Function && require.Type != DataType.ClrFunction)
+			if (m_Require.Type != DataType.Function && m_Require.Type != DataType.ClrFunction)
 				throw new HostException("host", "require is not available: enable CoreModules.LoadMethods");
 
-			return m_Script.Call(require, DynValue.NewString(moduleId));
+			return m_Script.Call(m_Require, DynValue.NewString(moduleId));
 		}
 
 		Table PackageLoaded()
@@ -415,7 +424,13 @@ namespace MoonSharp.Hosting
 				kind = ex is SyntaxErrorException ? "syntax" : ex is ScriptInterruptedException ? "interrupted" : "runtime";
 				message = (ex is ScriptInterruptedException ? m_Interruption : interpreterEx.DecoratedMessage) ?? ex.Message;
 
-				ParseLocation(message, out chunk, out line);
+				// The position that the interpreter put in front of the message. The text of a message is the
+				// script's: error("other.lua:(99,1): ...", 0) has no position.
+				if (interpreterEx.ChunkName != null)
+				{
+					chunk = interpreterEx.ChunkName;
+					line = interpreterEx.Line;
+				}
 
 				if (interpreterEx.CallStack != null)
 				{
@@ -479,33 +494,6 @@ namespace MoonSharp.Hosting
 			sb.Append("]}");
 			AppendOutput(sb, printed);
 			sb.Append('}');
-		}
-
-		/// <summary>
-		/// Reads the position MoonSharp puts in front of a message, "chunk:(line,from-to): text": the chunk is
-		/// everything before the first ":(" that is followed by digits and a comma. Plain code rather than a
-		/// Regex keeps System.Text.RegularExpressions (94 KB brotli) out of the browser download.
-		/// </summary>
-		static void ParseLocation(string message, out string chunk, out int line)
-		{
-			for (int at = message.IndexOf(":(", StringComparison.Ordinal); at >= 0; at = message.IndexOf(":(", at + 1, StringComparison.Ordinal))
-			{
-				int end = at + 2;
-				int value = 0;
-
-				while (end < message.Length && message[end] >= '0' && message[end] <= '9' && end - at < 11)
-					value = value * 10 + (message[end++] - '0');
-
-				if (end > at + 2 && end < message.Length && message[end] == ',')
-				{
-					chunk = message.Substring(0, at);
-					line = value;
-					return;
-				}
-			}
-
-			chunk = null;
-			line = -1;
 		}
 
 		static double ElapsedMs(long start)

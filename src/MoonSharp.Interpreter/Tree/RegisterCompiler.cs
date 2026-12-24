@@ -85,6 +85,7 @@ namespace MoonSharp.Interpreter.Tree
 					{
 						bc.AddRegisterCode(c.Address, compiler.Compile(c));
 						System.Threading.Interlocked.Increment(ref s_Compiled);
+						bc.Script.CountCode(); // the memory limit can end the load here
 					}
 					catch (Unsupported e)
 					{

@@ -139,6 +139,35 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		class SwitchedPolicy : MoonSharp.Interpreter.Interop.RegistrationPolicies.DefaultRegistrationPolicy
+		{
+			public bool Automatic;
+
+			public override bool AllowTypeAutoRegistration(Type type)
+			{
+				return Automatic;
+			}
+		}
+
+		[Test]
+		public void Interop_Cache_APolicyThatChangesItsAnswerIsAskedAgain()
+		{
+			using (new RegistrySnapshot(typeof(CachePolicyBase), typeof(CachePolicyDerived)))
+			{
+				var policy = new SwitchedPolicy();
+				UserData.RegistrationPolicy = policy;
+				UserData.RegisterType<CachePolicyBase>();
+				Script s = new Script();
+				Closure own = s.DoString("return function(o) return pcall(function() return o.Own end) end").Function;
+
+				for (int i = 0; i < 2; i++)
+					Assert.IsFalse(own.Call<object, bool>(new CachePolicyDerived()), "the base type has no such member");
+
+				policy.Automatic = true;
+				Assert.IsTrue(own.Call<object, bool>(new CachePolicyDerived()));
+			}
+		}
+
 		[Test]
 		public void Interop_Cache_InterfaceDescriptorsAreResolvedOnce()
 		{
@@ -356,6 +385,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				finally
 				{
 					UserData.UnregisterType<NumericEcho>();
+				}
+			}
+		}
+
+		// Objects of a type that became a userdata once take a short way from then on. An enum must not: a value
+		// without a name becomes a new userdata, and one with a name takes the userdata that the name has.
+		[Test]
+		public void Interop_Cache_ANamedEnumValueKeepsItsUserDataAfterAnUnnamedOne()
+		{
+			using (new RegistrySnapshot(typeof(CacheEnum)))
+			{
+				UserData.RegisterType<CacheEnum>();
+				Script s = new Script();
+				s.Globals["E"] = UserData.CreateStatic<CacheEnum>();
+				Closure same = s.DoString("return function(v) return v end").Function;
+
+				for (int i = 0; i < 2; i++)
+				{
+					Assert.AreEqual((CacheEnum)7, same.Call<object, DynValue>((CacheEnum)7).ToObject());
+					Assert.AreSame(s.DoString("return E.One").UserData, same.Call<object, DynValue>(CacheEnum.One).UserData);
 				}
 			}
 		}

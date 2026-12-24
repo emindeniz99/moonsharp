@@ -26,7 +26,8 @@ namespace MoonSharp.Interpreter
 
 		public static void CheckScriptOwnership(this IScriptPrivateResource containingResource, DynValue value)
 		{
-			if (value != null)
+			// Only these belong to a script. The type is asked first: "as" of an interface is a search.
+			if (value != null && IsPrivate(value.Type))
 			{
 				var otherResource = value.GetAsPrivateResource();
 
@@ -35,6 +36,11 @@ namespace MoonSharp.Interpreter
 					CheckScriptOwnership(containingResource, otherResource);
 				}
 			}
+		}
+
+		internal static bool IsPrivate(DataType type)
+		{
+			return type == DataType.Table || type == DataType.Function || type == DataType.Thread;
 		}
 
 		public static void CheckScriptOwnership(this IScriptPrivateResource resource, Script script)

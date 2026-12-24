@@ -65,6 +65,52 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void LibraryResults_CoroutinesAllocateNothing()
+		{
+			// 312 and 40 bytes before.
+			Budget("resume", "return function(n) local co = coroutine.create(function(x) while true do x = coroutine.yield(x) end end) "
+				+ "for i = 1, n do local ok, v = coroutine.resume(co, i + 5000) end end", NoAllocation);
+			Budget("resume_no_values", "return function(n) local co = coroutine.create(function() while true do coroutine.yield() end end) "
+				+ "for i = 1, n do coroutine.resume(co) end end", NoAllocation);
+			Budget("status", "return function(n) local co = coroutine.create(print) for i = 1, n do local s = coroutine.status(co) end end", NoAllocation);
+		}
+
+		[Test]
+		public void LibraryResults_ResumeGivesWhatItGave()
+		{
+			AssertLog("true 1|true 2 3|true|true nil|true x nil|true 9|false cannot resume dead coroutine|false e|dead"
+				+ "|true true 7|true 5|true 1|true a b|suspended|true running normal|false bad argument #1 to 'resume' (coroutine expected, got number)|true 4",
+				@"
+				local c = coroutine
+				local co = c.create(function(a) local b = c.yield(a) local d, e = c.yield(b, 3) c.yield() c.yield(nil) c.yield(d, e) return (c.yield()) end) local fail = c.create(function() error('e', 0) end)
+				log(c.resume(co, 1)) log(c.resume(co, 2)) log(c.resume(co, 'x')) log(c.resume(co)) log(c.resume(co, 0)) c.resume(co) log(c.resume(co, 9)) log(c.resume(co, 1))
+				log(c.resume(fail, 1)) log(c.status(fail))
+				co = c.create(function() return pcall(c.yield) end) c.resume(co) log(c.resume(co, 7))
+				co = c.create(c.yield) c.resume(co, 1) log(c.resume(co, 5))
+				co = c.create(select) log(c.resume(co, '#', 1))
+				co = c.create(function(...) return ... end) log(c.resume(co, 'a', 'b'))
+				co = c.create(print) log(c.status(co))
+				local outer outer = c.create(function() local inner = c.create(function() return c.status(outer) end) return c.status(outer), select(2, c.resume(inner)) end) log(c.resume(outer))
+				log(pcall(c.resume, 1))
+				co = c.create(function(x) return (c.yield(x)) end) c.resume(co, 1) log(c.resume(co, (function() return 4 end)()))
+				");
+		}
+
+		[Test]
+		public void AllocationBudget_TableConstructorOfFourFields()
+		{
+			AllocationBudgetTests.SkipUnlessMeasurable();
+			Func<string, double> bytes = fields => AllocationBudgetTests.BytesPerIteration(
+				AllocationBudgetTests.LuaLoop(new Script(), "return function(n) for i = 1, n do local t = { " + fields + " } end end"), 1000);
+
+			// Entries come in powers of two, 4 at least; a value by position takes one of them.
+			double four = bytes("a = 1, b = 2, c = 3, d = 4");
+			Assert.IsTrue(Math.Abs(bytes("a = 1") - four) < 1);
+			Assert.IsTrue(four + 100 < bytes("a = 1, b = 2, c = 3, d = 4, e = 5"));
+			Assert.IsTrue(Math.Abs(bytes("a = 1, b = 2, c = 3, d = 4, e = 5") - bytes("a = 1, b = 2, c = 3, d = 4, e = 5, f = 6, g = 7, h = 8")) < 1);
+		}
+
+		[Test]
 		public void LibraryResults_StringResultsAllocateTheString()
 		{
 			// The result string is 32 bytes, a string argument's DynValue 40. 112 bytes before.

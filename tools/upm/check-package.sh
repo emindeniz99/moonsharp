@@ -42,6 +42,15 @@ esac
 [ "$(jq -r .unity package.json)" = "2021.3" ] || fail "package.json does not declare Unity 2021.3"
 grep -Fq "<assembly fullname=\"${assembly}\"" Runtime/link.xml || fail "Runtime/link.xml does not name ${assembly}"
 
+for file in LICENSE THIRD-PARTY-NOTICES.md CHANGELOG.md README.md; do
+  [ -s "${file}" ] || fail "${file} is missing"
+done
+grep -Fq 'Lua.org, PUC-Rio' THIRD-PARTY-NOTICES.md || fail "THIRD-PARTY-NOTICES.md does not name Lua"
+grep -Eq '\]\((docs|src|tools)/' CHANGELOG.md && fail "CHANGELOG.md has links that only work in the repository"
+for link in documentationUrl changelogUrl licensesUrl; do
+  jq -e ".${link}" package.json >/dev/null || fail "package.json has no ${link}"
+done
+
 # A path of the machine that packed it is of no use to anyone else.
 grep -Eq 'file:(/|[A-Za-z]:)' README.md && fail "README.md names an absolute path"
 
@@ -62,6 +71,9 @@ org.moonsharp.debugger.vscode 9b15041abfbc787cccbe1fb0aa1c24b9 Runtime/MoonSharp
 GUIDS
 
 if [ "${name}" = org.moonsharp.moonsharp ]; then
+  # Without it no type gets generated bindings, and nothing else says so.
+  grep -qs '^- RoslynAnalyzer$' Runtime/Analyzers/MoonSharp.SourceGenerator.dll.meta && [ -s Runtime/Analyzers/MoonSharp.SourceGenerator.dll ] ||
+    fail "the source generator is missing"
   [ -f Editor/PackageLinkXml.cs ] || fail "Editor/PackageLinkXml.cs is missing: stripping would not see link.xml"
   # UnityEditor does not exist in a player.
   [ "$(jq -c .includePlatforms Editor/MoonSharp.UnityImporter.asmdef)" = '["Editor"]' ] ||

@@ -19,6 +19,9 @@ namespace MoonSharp.HostCheck
 			OutputIsGivenBack();
 			NegativeLimits();
 			RepeatedFields();
+			ContextsAreCreated();
+			ValidateKeepsNothing();
+			ThePositionIsTheInterpreters();
 
 			Console.WriteLine(s_Failures == 0 ? "host check: all passed" : "host check: " + s_Failures + " failed");
 			return s_Failures;
@@ -113,6 +116,99 @@ namespace MoonSharp.HostCheck
 			var worker = new Worker(TextReader.Null, TextWriter.Null);
 			string r = worker.Handle("{\"id\":1,\"op\":\"version\",\"op\":\"dispose\"}");
 			Check("a field that is there twice is refused", r.Contains("\"ok\":false") && r.Contains("the field 'op' is there twice"), r);
+		}
+
+		// A request that named a context nobody created got a new one without limits: a request that came after
+		// dispose, or a name with a typing mistake, ran without the limits the host had set.
+		static void ContextsAreCreated()
+		{
+			var worker = new Worker(TextReader.Null, TextWriter.Null);
+			const string loop = "\"source\":\"for i = 1, 1e6 do end return 'no limit'\"}";
+
+			string r = worker.Handle("{\"op\":\"run\",\"context\":\"typo\"," + loop);
+			Check("a context that was not created is refused by name", r.Contains("\"kind\":\"host\"") && r.Contains("script context 'typo' does not exist"), r);
+
+			worker.Handle("{\"op\":\"create\",\"context\":\"c\",\"instructionLimit\":100000}");
+			r = worker.Handle("{\"op\":\"run\",\"context\":\"c\"," + loop);
+			Check("the created context has its limit", r.Contains("\"kind\":\"interrupted\""), r);
+
+			worker.Handle("{\"op\":\"dispose\",\"context\":\"c\"}");
+
+			foreach (string op in new[] { "\"run\"", "\"validate\"", "\"load\",\"module\":\"m\"", "\"invoke\",\"module\":\"m\",\"function\":\"f\"", "\"unload\",\"module\":\"m\"" })
+			{
+				r = worker.Handle("{\"op\":" + op + ",\"context\":\"c\"" + (op.Contains("invoke") || op.Contains("unload") ? "}" : "," + loop));
+				Check("after dispose, " + op + " is refused", r.Contains("script context 'c' does not exist"), r);
+			}
+
+			r = worker.Handle("{\"op\":\"run\"," + loop);
+			Check("a request without a context has the default one", r.Contains("\"value\":\"no limit\""), r);
+			r = worker.Handle("{\"op\":\"run\",\"context\":\"default\"," + loop);
+			Check("which has no name", r.Contains("script context 'default' does not exist"), r);
+
+			worker.Handle("{\"op\":\"create\",\"instructionLimit\":100000}");
+			r = worker.Handle("{\"op\":\"run\"," + loop);
+			Check("create without a name gives the default context limits", r.Contains("\"kind\":\"interrupted\""), r);
+			r = worker.Handle("{\"op\":\"dispose\"}") + worker.Handle("{\"op\":\"dispose\"}");
+			Check("and dispose without a name drops it", r.Contains("\"value\":true") && r.Contains("\"value\":false"), r);
+		}
+
+		// A Script keeps every chunk that it loads. A source of 24 KB counts 1.6 MB of the memory limit, so the
+		// sixth validate in a context of 8 MB answered "not enough memory", and so did every call after it.
+		static void ValidateKeepsNothing()
+		{
+			ScriptHost host = ScriptHost.Create(false, false, true);
+			host.MemoryLimit = 8 << 20;
+			var source = new System.Text.StringBuilder("do\n");
+
+			for (int i = 0; i < 2000; i++)
+				source.Append('g').Append(i).Append(" = ").Append(i).Append('\n');
+
+			source.Append("end");
+			long before = host.Script.MeasureMemory();
+			int failed = 0;
+			string r = null;
+
+			for (int i = 0; i < 1000; i++)
+				if (!(r = host.Validate("big.lua", source.ToString())).StartsWith("{\"ok\":true"))
+					failed++;
+
+			Check("1,000 validates of 24 KB fit into 8 MB", failed == 0, failed + " failed, the last: " + r);
+			Check("and leave nothing", host.Script.MeasureMemory() == before, (host.Script.MeasureMemory() - before) + " bytes more");
+
+			var dump = new MemoryStream();
+			var other = new MoonSharp.Interpreter.Script();
+			other.Dump(other.LoadString(source.ToString()), dump);
+			string text = MoonSharp.Interpreter.CoreLib.StringModule.BASE64_DUMP_HEADER + Convert.ToBase64String(dump.ToArray());
+			failed = 0;
+
+			for (int i = 0; i < 1000; i++)
+				if (!(r = host.Validate("big.dump", text)).StartsWith("{\"ok\":true"))
+					failed++;
+
+			Check("nor do 1,000 validates of its dump", failed == 0 && host.Script.MeasureMemory() == before, failed + " failed, the last: " + r);
+
+			r = host.Validate("bad.lua", "x = = 1");
+			Check("a validate that fails says where", r.Contains("\"kind\":\"syntax\"") && r.Contains("\"chunk\":\"bad.lua\",\"line\":1"), r);
+			r = host.Run("after.lua", "return g1", null);
+			Check("and what was validated did not run", r.Contains("\"value\":null"), r);
+		}
+
+		// chunk and line of an error were read from the text of its message, which a script writes.
+		static void ThePositionIsTheInterpreters()
+		{
+			ScriptHost host = ScriptHost.Create(false);
+
+			string r = host.Run("main.lua", "error('evil.lua:(99,1-2): fake', 0)", null);
+			Check("an error with level 0 has no position", r.Contains("\"chunk\":null,\"line\":null"), r);
+
+			r = host.Run("main.lua", "local ok, m = pcall(error, 'deep') error(m, 0)", null);
+			Check("nor has a message that is raised again", r.Contains("\"chunk\":null,\"line\":null"), r);
+
+			r = host.Run("main.lua", "\nerror('evil.lua:(99,1-2): fake')", null);
+			Check("with a level, the position is that of the level", r.Contains("\"chunk\":\"main.lua\",\"line\":2"), r);
+
+			r = host.Run("x:(7,1-2): fake", "\n\nerror('boom')", null);
+			Check("a chunk name that looks like a position is the chunk", r.Contains("\"chunk\":\"x:(7,1-2): fake\",\"line\":3"), r);
 		}
 	}
 }

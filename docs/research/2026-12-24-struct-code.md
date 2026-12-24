@@ -11,7 +11,7 @@ accesses with their inline caches, names, symbols, source positions) is in array
 structs; `Instruction` objects are left for dumps and for the text of the code. A garbage collector has no object per
 instruction to visit.
 
-Three things differ from the patch:
+Four things differ from the patch:
 
 - The compiler appends to the code itself. The patch built each chunk in arrays of its own, which doubled, and copied them.
   Those cost `load` 3 to 11% more instructions than the base. Now it takes 0.73 to 1.04 of them, by where a collection or a
@@ -19,6 +19,8 @@ Three things differ from the patch:
 - The loop forms the reference to an instruction after its checkpoint. Before, the JIT stored and reloaded it for every
   instruction, because it was live across the calls of the checkpoint. The nine game programs as NativeAOT code went from
   1.016 to 1.005 of the instructions of the base.
+- A dump gives the number of its instructions, so the array grows once, and no object is made per instruction. With what the
+  first point does this is the "one array of instructions instead of two" of [2026-12-24-game-start.md](2026-12-24-game-start.md).
 - A load that fails removes its entries from every array, not only from the code.
 
 ## Memory
@@ -31,6 +33,8 @@ Three things differ from the patch:
 | The same, Mono 6.8 | 1,055 KB | 533 KB |
 | Full collection with 200 copies loaded, .NET 8 | 120 to 186 ms | 27 ms |
 | The same, Mono | 124 to 128 ms | 20 to 25 ms |
+| Allocated while 1 MB of bytecode loads, .NET 8 | 21.3 MB | 12.6 MB |
+| The time of that, optimised code | 24 to 26 ms | 22 to 24 ms |
 | `load`, best of 400, .NET 8 | 1.7 to 2.6 ms | 2.3 to 2.4 ms |
 | The same, Mono | 3.2 ms | 3.2 ms |
 

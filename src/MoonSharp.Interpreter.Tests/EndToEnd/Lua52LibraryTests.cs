@@ -71,5 +71,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			Check("nil nil 7 10", @"put(tonumber('\1607', 10), tonumber('7\133', 10), tonumber(' \t\n\v\f\r7 \n', 10), tonumber('A\v', 16))");
 		}
+
+		// The spaces after \z were skipped twice, and the second time an escape such as \n did not end them.
+		[Test]
+		public void EscapeZ_SkipsOnlyTheSpacesInTheSource()
+		{
+			Check("A\n b|\t x|a", @"
+				put('\065\z   \n \z   b')
+				put('\z
+					\t x')
+				put('\z  \z  a')");
+		}
 	}
 }

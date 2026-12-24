@@ -291,6 +291,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `pcall(error, "m", 5e-324)` ended the host; `error` cuts the fraction of its level.
 - A numeral with hundreds of digits and an exponent beyond 1000 is no longer 0 or infinity.
 - `tonumber(s, base)` skips only Lua's spaces, not a no-break space.
+- `"\z\n  b"` keeps the spaces after `\n`.
 
 ### Removed
 

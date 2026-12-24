@@ -3146,3 +3146,11 @@ that no integer holds (`1/0`) is 0 too.
 **After:** nil, as `tonumber("7\160")` was already. Only space, `\t`, `\n`, `\v`, `\f` and `\r` are skipped, as in Lua.
 
 **Affected:** scripts that pass text with a no-break space, for example copied from a web page.
+
+## Spaces after `\z` and another escape
+
+**Before:** `"\z\n  b"` was a line end and `b`: the spaces after `\n` were lost, because `\z` still skipped.
+
+**After:** they stay, as in Lua. `\z` skips only the spaces that come right after it.
+
+**Affected:** scripts with `\z` before `\b`, `\f`, `\n`, `\r`, `\t` or `\v` and then a space.

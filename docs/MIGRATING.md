@@ -5426,6 +5426,52 @@ success (dkjson's tests do) now sees that it cannot have it.
 
 **Affected:** scripts that compared the result with "n/a".
 
+## Errors have fields for what tools read from the text
+
+**Before:** an error had `ChunkName` and `Line`; the columns, the kind, the variable and the calls were in texts only. An error whose value
+is not a string and an interrupt had no `ChunkName`. In the JSON of the hosts, "not enough memory" and a `dofile` or `dynamic.eval` of code
+that does not compile were of the kind `runtime`.
+
+**After:** `InterpreterException` has `Kind`, `Column`, `EndLine`, `EndColumn`, `VariableKind`, `VariableName` and `ScriptStack`
+([features.md](features.md#errors-as-data)), and the JSON of an error `column`, `endLine`, `endColumn`, `variable` and `frames`
+([hosting.md](hosting.md#the-contract-version-1)). They do not change after the first release; the texts may.
+
+- `ChunkName` and `Line` of an error with a table (or another value that is not a string) and of an interrupt say where the script was.
+- The JSON kind of "not enough memory" is `memory`, and of code that `dofile` or `dynamic.eval` cannot compile `syntax`. An exception from
+  host code names the chunk and the line of the call.
+- An error that passes through two scripts keeps the calls of the inner one. `StackTrace` of such an error could throw
+  `ArgumentOutOfRangeException`, or name a wrong chunk.
+- A copy (`new ScriptRuntimeException(scriptRuntimeException)`) has all fields of the original.
+- `StackTrace` counts only the frames that it can show in "... 64900 more", and names the main chunk of a dump "main chunk".
+- The exception ID that VS Code shows is `memory` for that kind; it was `runtime`.
+- Java: the record `HostError` has more components.
+
+**Affected:** hosts that ask the JSON for `runtime` to find a lack of memory, and those that took `ChunkName == null` as the sign of an error object.
+
+## `Script.VERSION` and `Script.LUA_VERSION` are fields, not constants
+
+**Before:** `const string`. The compiler copies a constant into the DLL that uses it, so a plugin showed the version that it was compiled
+against and not the one it runs with.
+
+**After:** `static readonly string` with the same names and values. A DLL compiled before still runs, and still has its old copy.
+
+**Affected:** source code that needs a constant there: an argument of an attribute, a `case`, another `const`, a default value of a parameter
+(`CS0182`, `CS0133` and the like). Write the text there, or a `static readonly` field. No use in this repository needed one.
+
+## The number in `table: 0x0000001a` is counted by each script
+
+**Before:** every table, function, coroutine and C# object took a number of the whole process when it was made. `tostring({})` depended on
+everything that had run before, in any script. `%p` of a string was another number in every process, and `%p` of a C# object the last word
+of its `ToString`.
+
+**After:** an object takes the next number of its script when it is first shown: `table: 0x00000001`. Two equal runs print the same, also in one
+process. `%p` of a string is made from its characters alone, and `%p` of a C# object is its number.
+`ReferenceID` in C# is that number, given when first read. An object that belongs to no script (`new Table(null)`, a C# function or object
+that C# asks about first) has a number of the process, and a script that shows it later gives it one of its own.
+
+**Affected:** hosts that use `ReferenceID` as a key for the objects of several scripts: two objects of two scripts can have the same number.
+Use the object as the key.
+
 ## What the original changed between 2.0.0 and the base of this fork
 
 The entries above start at the fork's base, the original's `master` of 2020. A game that comes from the release 2.0.0 of 2016 also meets what

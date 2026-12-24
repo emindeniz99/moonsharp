@@ -40,6 +40,10 @@ positions of errors.
 
 ### Added
 
+- Errors as data: an exception of a script says its kind, its place with columns, the variable it blames and the calls as a list, on every way
+  out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.
+- A list of the types whose API stays for a major version ([docs/features.md](docs/features.md#which-api-stays)). The other public types may change.
+- `tostring({})` and `%p` count the objects of each script from 1, when they are first shown: two equal runs print the same.
 - Unity: **MoonSharp > Compile Scripts at Build** puts bytecode in place of the source of every `.lua` file into a player, without code of
   yours and without files in the project. Off until you turn it on ([docs/game-start.md](docs/game-start.md)).
 - A script waits for C# work ([docs/await.md](docs/await.md)): a call of a registered method, a delegate or a generated

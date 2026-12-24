@@ -98,6 +98,7 @@ Newest first in each part. "Standing" rules are also in [AGENTS.md](../AGENTS.md
 | What MoonSharp adds to a NativeAOT program: `tools/size/probe` against `tools/size/hello` | The same job, a report without a baseline |
 | What MoonSharp adds to a Linux IL2CPP player, for each Unity version: `src/Unity/SizeProbe` | `unity.yml`. **Not run yet**, it needs the Unity secrets |
 
+| branch `feat/errors-as-data` | Errors as data ([features.md](features.md#errors-as-data)): `InterpreterException` has `Kind`, `Column`, `EndLine`, `EndColumn`, `VariableKind`, `VariableName` and `ScriptStack`, the JSON contract the same and the kind `memory`. Texts may change after the release, these may not. The fields are read when an error is made, so code without errors pays nothing. Which API stays: `ApiCheck` fails for a change in the types of `Lists/promised.txt` (952 of 1,783 types and members) and only prints one in the others. `Script.VERSION` and `LUA_VERSION` are no constants any more. `tostring({})` counts per `Script` and only what is shown: an empty table takes 40.0 ns instead of 44.1 to create (the best of 31 rounds, alternating, .NET 10; the A/A run gave 44.1 and 44.1) and the same bytes |
 | branch `fix/upgrade-from-2` | What `docs/upgrade-from-2` found for the code. A DLL compiled against 2.0.0 and not compiled again runs: the five methods that got an optional parameter (`Script.Dump`, `SerializeObjectToDynValue`, `DoStringAsync`, `DoStreamAsync`, `DoFileAsync`) have their old signature too, hidden from the editor's list; `src/TestRunners/BinaryCompatCheck` compiles a plugin against the NuGet package 2.0.0 and runs it with this library in CI (3 seconds; without the overloads: `MissingMethodException` for `Script.Dump`). Size 704,512 bytes, +512. MIGRATING has an entry for what the original changed between 2.0.0 and the fork's base. The study is kept: `src/DevTools/Research/UpgradeFrom2` with `run.sh` and its six outputs. Open, with the session that does number texts: Lua 5.2 mode prints `100 * 1.1` as `110.00000000000001` on every runtime; when it prints `110` again, the first row of part 2 of [upgrading.md](upgrading.md) goes. |
 | branch `chore/quick-check` | [src/DevTools/README.md](../src/DevTools/README.md): which developer tool answers which question, with a command that ran for each. The switch to Lua 5.5 had broken four of them unseen (the self-check of Benchmarks, TrimTest, Interop and the debugger fuzzer); repaired. |
 | branch `chore/quick-check` | `tools/quick-check.sh`, 3 to 4 minutes to run before every push: the checks that found most red CI runs of 2026-12-24. All suites of AGENTS.md take 22 minutes one after another. `docker-ci` is two jobs, Mono and .NET, because it was the longest at 8 minutes. |
@@ -385,6 +386,17 @@ For app or game logic that a server sends and every client runs. The owner wante
 
 **To decide:**
 
+- **A first line that says the version of a loose file**, `--!lua 5.2`? The design, not built:
+  1. The line is the first of the file, after a byte order mark and a `#` line: exactly `--!lua 5.2` or `--!lua 5.5`. For any other Lua it is a comment.
+  2. It refuses, it does not switch: the numbers of a `Script` belong to one version, so one file in it cannot have another.
+  3. The error is a `SyntaxErrorException` (kind `syntax`) at that line: "this file is for Lua 5.2 and the script runs Lua 5.5".
+  4. The check is where text becomes a chunk, so `DoString`, `require`, `load` and the JSON hosts all have it; it compares a few characters of each chunk.
+  5. A file without the line loads as today. `--!lua 5.6` and `--!lua x` are errors too. `--!strict` and other `--!` lines stay comments.
+  6. `Script.TryReadLanguageVersion(source, out version)` tells a host which `Script` to create for a mod.
+  7. A dump keeps its own mark, and the manifest its line: a file in a download that says something else is refused by 2.
+  8. Cost: half a day with tests and the LuaCATS and Luau sides [U].
+  9. Can it wait? Yes: until then the line is a comment, so a later version adds a refusal only for files that carry it. What cannot be repaired later is a mod of today without a line.
+  10. Advice: name the line in the documentation of the first release, so that mods carry it from day one, and build the check when a game has mods. For scripts that ship with a game or its updates it adds nothing.
 - **What `new Script()` contains on .NET**: files and processes are in `Preset_Default`. A named safe preset beside it, or another default?
   Unity leaves them out already ([verdict, part 4](research/2026-12-24-next-engine-verdict.md)).
 - **Bytecode from scripts:** `BinaryChunks` starts as `Allowed`. Should it start as `FromScriptLoader`, or stay once dumps are checked?

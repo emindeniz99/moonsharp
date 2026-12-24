@@ -197,6 +197,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   fields, properties or events, can be registered.
 - An override of a property marked `[MoonSharpHidden]` stays hidden from scripts, as an
   override of a method does.
+- The source generator accepts members that hide inherited ones, `[Obsolete("...", true)]`
+  members, `dynamic`, generic partial structs, records, `required` members and checked
+  operators; each of them stopped the build, the registration or was skipped.
 
 ### Removed
 

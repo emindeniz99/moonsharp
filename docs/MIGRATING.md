@@ -2561,3 +2561,16 @@ events, and an attribute on the override decides for itself. The same goes for `
 property that is not public.
 
 **Affected:** scripts that used such a property. Put `[MoonSharpVisible(true)]` on the override to keep it.
+
+## The source generator accepts more types
+
+These stopped the build or made `GeneratedUserData.RegisterAll()` throw, although the types work through
+reflection: a member that hides an inherited one with `new`, members with `[Obsolete("...", true)]`, `dynamic`
+members, a generic `partial` struct listed for several type arguments, a constructor of a type with `required`
+members, and checked conversion operators. They work now. In addition:
+
+- Records marked with `[MoonSharpUserData]` get a descriptor; they were skipped without a message.
+- `F(int)` overridden next to `F(long)` calls the override when MoonSharp chose it. C#'s own overload rules made the
+  generated call run `F(long)`.
+- A `[Conditional("X")]` method runs when a script calls it, as through reflection. The C# compiler left the call out
+  of the generated code.

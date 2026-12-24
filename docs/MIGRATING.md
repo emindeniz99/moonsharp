@@ -4408,7 +4408,10 @@ after a `pcall`. Only as the last call of a chunk did it yield.
 **After:** it is the error "attempt to yield across a CLR-call boundary" ("attempt to wait for a task across a CLR-call
 boundary" for `context.Await`), which `pcall` catches, in every position.
 
-**Affected:** hosts whose own callbacks return such a request from a continuation. Nothing in the standard library does.
+**Affected:** hosts whose own callbacks return such a request from a continuation, also those for which it worked:
+`return callback(f)` as the last call of a chunk, with a continuation that returns `DynValue.NewYieldReq`, suspended the
+coroutine and went on with the resume value, and is an error now. One rule for every position. Nothing in the standard
+library returns a request from a continuation.
 
 ## Numbers as `decimal` on .NET 11
 

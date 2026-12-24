@@ -57,7 +57,7 @@ baselib = "" if arch == "arm64" else il2cpp / "build/baselib/release_linux64/bas
 lines = ["launcher = %s" % (shutil.which("ccache") or ""),
          "rule cc\n  command = $launcher clang -c -MD -MF $out.d $flags $in -o $out\n  depfile = $out.d\n  deps = gcc",
          "rule cxx\n  command = $launcher clang++ -std=c++17 -fno-rtti -c -MD -MF $out.d $flags $in -o $out\n  depfile = $out.d\n  deps = gcc",
-         "rule link\n  command = clang++ %s -fuse-ld=lld %s -pie -pthread -Wl,--gc-sections -Wl,--no-undefined "
+         "rule link\n  command = clang++ %s -rdynamic -fuse-ld=lld %s -pie -pthread -Wl,--gc-sections -Wl,--no-undefined "
          "-Wl,--exclude-libs,ALL @$out.rsp %s -ldl -lm -lrt -o $out\n  rspfile = $out.rsp\n  rspfile_content = $in" % (machine, shuffle, baselib)]
 built = []
 for kind, files in sources.items():

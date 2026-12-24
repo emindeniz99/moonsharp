@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""speed.py <base> <head> [--rounds N] [--layouts N] [--work FOLDER]: the time of two commits or branches.
+"""speed.py <base> <head> [--set NAME=VALUE] [--rounds N] [--layouts N] [--work FOLDER]: the time of two commits or branches.
 
 Runs the loops and game programs of src/DevTools/Research/VmLoops and the calls of ClrCalls as NativeAOT programs and on
 Mono (when there is a mono), and prints Markdown tables, under GitHub Actions also into the job summary. README.md beside
@@ -20,9 +20,9 @@ PROGRAMS = {
 ENV = dict(os.environ, DOTNET_gcConcurrent='0', DOTNET_NOLOGO='1')
 
 
-def run(*command, **options):
+def run(*command, env=ENV, **options):
     result = subprocess.run([str(c) for c in command], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                            env=ENV, timeout=1200, **options)
+                            env=env, timeout=1200, **options)
     if result.returncode != 0:
         sys.exit('%s\nfailed (%d):\n%s' % (' '.join(map(str, command)), result.returncode, result.stdout[-6000:]))
     return result.stdout
@@ -110,7 +110,7 @@ def build(work, commits, layouts, runtimes):
     return built
 
 
-def measure(built, rounds):
+def measure(built, rounds, setting):
     """{(program, runtime, mode): {case: {(side, layout): best nanoseconds}}}"""
     best = collections.defaultdict(lambda: collections.defaultdict(dict))
     runs = [(program, runtime, mode, side, layout, command)
@@ -119,8 +119,9 @@ def measure(built, rounds):
     for number in range(rounds):
         # Another order in each round, so that nothing slow on the machine falls on the same build again.
         for program, runtime, mode, side, layout, command in random.Random(number).sample(runs, len(runs)):
+            environment = dict(ENV, **setting) if side == 'set' else ENV
             arguments = ['time', PROGRAMS[program][2]] + ([mode] if mode else []) + ['', 5, 0.5]
-            for line in run(*command, *arguments).splitlines():
+            for line in run(*command, *arguments, env=environment).splitlines():
                 case, time = line.split('\t')[:2]
                 times = best[program, runtime, mode][case]
                 times[side, layout] = min(float(time), times.get((side, layout), float('inf')))
@@ -136,36 +137,47 @@ def group(program, case):
     return 'C# calls Lua' if case.startswith('lua_') else 'Lua calls C#'
 
 
-def report(best, commits):
-    lines = ['| | Cases | head / base | A/A | noise of a row |', '|---|---:|---:|---:|---:|']
+def report(best, setting):
+    # The sides that are compared with the base, the second base last.
+    others = [('head', 'head / base')] + ([('set', setting + ' / base')] if setting else []) + [('again', 'A/A')]
+    lines = ['| | Cases |' + ''.join(' %s |' % title for _, title in others) + ' noise of a row |', '|---|' + '---:|' * (len(others) + 2)]
     details = []
     rows = {}
-    for (program, runtime, mode), cases in best.items():
+    for key, cases in best.items():
         for case, times in cases.items():
-            t = {s: statistics.geometric_mean(v for (side, _), v in times.items() if side == s) for s in SIDES}
-            rows.setdefault((program, runtime, mode), {})[case] = (t['base'], t['head'], t['head'] / t['base'], t['again'] / t['base'])
+            sides = {side for side, _ in times}
+            t = {s: statistics.geometric_mean(v for (side, _), v in times.items() if side == s) for s in sides}
+            rows.setdefault(key, {})[case] = (t['base'], {s: (t[s], t[s] / t['base']) for s, _ in others})
 
     noise = {}
     for key, cases in sorted(rows.items(), key=lambda item: str(item[0])):
         program, runtime, mode = key
-        deviations = sorted(max(r[3], 1 / r[3]) - 1 for r in cases.values())
+        deviations = sorted(max(r['again'][1], 1 / r['again'][1]) - 1 for _, r in cases.values())
         noise[key] = deviations[int(0.95 * (len(deviations) - 1))]
         for name in sorted({group(program, c) for c in cases} - {None}):
-            members = [r for c, r in cases.items() if group(program, c) == name]
-            lines.append('| %s, %s%s | %d | %.3f | %.3f | %.1f%% |' % (
-                name, runtime, ', ' + mode if mode else '', len(members), statistics.geometric_mean(r[2] for r in members),
-                statistics.geometric_mean(r[3] for r in members), 100 * noise[key]))
+            members = [r for c, (_, r) in cases.items() if group(program, c) == name]
+            lines.append('| %s, %s%s | %d |' % (name, runtime, ', ' + mode if mode else '', len(members))
+                         + ''.join(' %.3f |' % statistics.geometric_mean(r[s][1] for r in members) for s, _ in others)
+                         + ' %.1f%% |' % (100 * noise[key]))
 
     for program in PROGRAMS:
         keys = sorted((k for k in rows if k[0] == program), key=str, reverse=True)
-        details += ['', '### ' + program, '', '| ns per operation |' + ''.join(' %s base | head | head / base | A/A |' % ' '.join(filter(None, k[1:])) for k in keys),
-                    '|---|' + '---:|' * (4 * len(keys))]
+        header = ''
+        for key in keys:
+            header += ' %s base |' % ' '.join(filter(None, key[1:]))
+            for side, title in others:
+                header += ' A/A |' if side == 'again' else ' %s | %s |' % (title.split(' / ')[0], title)
+        details += ['', '### ' + program, '', '| ns per operation |' + header, '|---|' + '---:|' * (header.count('|'))]
         for case in rows[keys[0]]:
             line = '| `%s` |' % case
             for key in keys:
-                base, head, ratio, again = rows[key][case]
-                mark = '**' if max(ratio, 1 / ratio) - 1 > noise[key] else ''
-                line += ' %.1f | %.1f | %s%.3f%s | %.3f |' % (base, head, mark, ratio, mark, again)
+                base, r = rows[key][case]
+                line += ' %.1f |' % base
+                for side, _ in others[:-1]:
+                    time, ratio = r[side]
+                    mark = '**' if max(ratio, 1 / ratio) - 1 > noise[key] else ''
+                    line += ' %.1f | %s%.3f%s |' % (time, mark, ratio, mark)
+                line += ' %.3f |' % r['again'][1]
             details.append(line)
     return '\n'.join(lines + details) + '\n'
 
@@ -181,6 +193,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('base')
     parser.add_argument('head')
+    parser.add_argument('--set', default='', metavar='NAME=VALUE',
+                        help='measure the head a second time with this environment variable, for example REGISTER_VM=1')
     parser.add_argument('--rounds', type=int, default=10, help='processes per build; the best time counts')
     parser.add_argument('--layouts', type=int, default=4, help='orders of the functions per build, NativeAOT only')
     parser.add_argument('--work', help='an empty folder for the builds; a temporary one without it')
@@ -189,12 +203,17 @@ def main():
     runtimes = ['NativeAOT'] + (['Mono'] if shutil.which('mono') else [])
     work = pathlib.Path(options.work or tempfile.mkdtemp(prefix='moonsharp-speed-')).resolve()
 
+    setting = dict([options.set.split('=', 1)]) if options.set else {}
     built = build(work, commits, options.layouts, runtimes)
-    best = measure(built, options.rounds)
+    if setting:
+        # The programs of the head again, so its functions are in the same orders.
+        for sides in built.values():
+            sides['set'] = sides['head']
+    best = measure(built, options.rounds, setting)
     text = '## %s %s, %s\n\nbase `%s` (%s), head `%s` (%s); %d rounds, %d layouts; %s\n\n' % (
         platform.system(), platform.machine(), machine(), options.base, commits['base'][:10], options.head, commits['head'][:10],
         options.rounds, options.layouts, run('mono', '--version').splitlines()[0] if 'Mono' in runtimes else 'no Mono')
-    text += report(best, commits)
+    text += report(best, options.set)
     print('\n' + text)
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:

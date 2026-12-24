@@ -16,6 +16,9 @@ tools/arm64/speed.py origin/next my-branch                          # about 15 m
 tools/arm64/speed.py origin/next my-branch --rounds 3 --layouts 2   # about 3 minutes, more noise
 ```
 
+`--set REGISTER_VM=1` measures the head a second time with that environment variable, in the same table. VmLoops and ClrCalls turn
+on register code with it and stop when the build has none.
+
 Without a `mono` on the path both leave Mono out. The programs that measure are those of the checkout, also for an old commit.
 Only the interpreter and the source generator come from the two commits.
 

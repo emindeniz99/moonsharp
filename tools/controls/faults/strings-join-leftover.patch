@@ -1,0 +1,16 @@
+Fault: a join that the memory limit stops leaves its texts to the next one, which puts them at its end
+Test: unit LibraryAllocationTests.Text_AJoinThatFailsLeavesNothingToTheNextOne
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterLibrary.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterLibrary.cs
+index 7f570836..1dbb8c87 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterLibrary.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterLibrary.cs
+@@ -215,7 +215,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			LuaValue[] items = m_ValueStack.Items;
+ 			string[] texts = m_JoinedTexts ?? new string[MaxJoin];
+ 			// An error of the memory limit leaves its texts in the array: that one is not used again.
+-			m_JoinedTexts = null;
++			m_JoinedTexts = texts;
+ 			ref RInstr last = ref p.Code[pc - 1];
+ 			int more = last.N;
+ 			long length = 0;

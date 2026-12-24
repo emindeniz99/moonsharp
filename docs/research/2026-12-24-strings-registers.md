@@ -77,4 +77,6 @@ as many instructions as it has `..`.
 
 `programs/patterns.py` is new: random patterns, broken ones too, on random texts, called as a game calls them. The first version of the change had two mistakes, which the unit
 suite found: captures read after a search without a match, and a long pattern of 50 bytes a character. A third, the memory limit that did not see a pattern while it
-is taken apart, came up with the test written for it. Four faults of this kind are planted by `tools/controls` now.
+is taken apart, came up with the test written for it. A fourth came after the first report: a join that the memory limit stopped left its texts in the array, and the
+next chain got them at its end, a wrong string after a caught "not enough memory". `limits.sh 32 5.2` found it, where seeds 7, 21 and 31 had found nothing. Five faults
+of this kind are planted by `tools/controls` now.

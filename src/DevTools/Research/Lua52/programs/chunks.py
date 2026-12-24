@@ -1,0 +1,40 @@
+# chunks.py SEED COUNT: random programs of 3 to 8 functions that call each other, one string per function, for chunks.lua,
+# which can load each into a chunk of its own: results, varargs, pcall, coroutines and metamethods across chunks.
+import random,sys
+R=random.Random(int(sys.argv[1])); N=int(sys.argv[2])
+def val(ps): return R.choice(ps+['1','2.5','"s"','nil','true','x','#tostring(x)'])
+def call(k,ps,d=0):
+    j=R.randrange(k) if k else None
+    if j is None: return R.choice(['select("#",...)','math.max(3,1)','table.unpack({1,2,3})','("abc"):byte(1,-1)','...'])
+    a=[val(ps) for _ in range(R.randrange(4))]
+    if d<2 and R.random()<.35: a.append(call(k,ps,d+1))
+    if R.random()<.15: a.append('...')
+    c='f%d(%s)'%(j,', '.join(a)); r=R.random()
+    if r<.12: c='pcall(f%d%s)'%(j,''.join(', '+x for x in a))
+    elif r<.18: c='xpcall(f%d, h%s)'%(j,''.join(', '+x for x in a))
+    elif r<.24: c='coroutine.wrap(f%d)(%s)'%(j,', '.join(a))
+    elif r<.28: c='setmetatable({}, {__call=f%d})(%s)'%(j,', '.join(a))
+    elif r<.32: c='setmetatable({}, {__index=f%d}).k'%j
+    return c
+def body(k):
+    ps=['a','b'][:R.randrange(3)]; out=[]
+    for _ in range(R.randrange(1,5)):
+        r=R.random(); c=call(k,ps)
+        if r<.2: out.append('local p, q, r = %s; x = q'%c)
+        elif r<.35: out.append('out(%s)'%c)
+        elif r<.5: out.append('local t = { %s }; out(#t, t[1])'%c)
+        elif r<.6: out.append('if %s then x = 1 else x = 0 end'%(c if c!='...' else '(...)'))
+        elif r<.7: out.append('for i = 1, 3 do x = (%s) end'%c)
+        elif r<.78: out.append('if coroutine.running() and coroutine.isyieldable == nil then out(select(2, coroutine.running())) end')
+        elif r<.86: out.append('local z = %s; if z == 1 then error({}) elseif z == 2.5 then error("e") end'%c)
+        elif r<.92: out.append('x = (%s) + 1'%c)
+        else: out.append('for k, v in pairs({ %s }) do x = v end'%c)
+    r=R.random()
+    out.append('return '+(call(k,ps) if r<.45 else ', '.join([val(ps) for _ in range(R.randrange(4))]+([call(k,ps)] if R.random()<.5 else [])) if r<.9 else '"n", ...'))
+    out[-1]=out[-1].rstrip(' ')
+    return 'function f%d(%s) %s end'%(k,', '.join(ps+['...']),' '.join('do %s end'%s if 'local' in s and R.random()<.3 else s+';' for s in out[:-1])+' '+out[-1])
+print('return {')
+for n in range(N):
+    fs=[body(k) for k in range(R.randrange(3,9))]
+    print('{'+', '.join('[=[%s]=]'%f for f in fs)+'},')
+print('}')

@@ -162,7 +162,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.MulI: op = OpCode.Mul; break;
 				case OpCode.DivI: op = OpCode.Div; break;
 				case OpCode.ModI: op = OpCode.Mod55; break;
-				case OpCode.PowF: op = OpCode.Power; break;
 				default: return -1;
 			}
 

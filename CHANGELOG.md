@@ -6,8 +6,8 @@ yet; the "Unreleased" section covers everything since the fork point, upstream
 commit `fbd0367` (2026-10-14, after MoonSharp `v3.0.0-beta.1`).
 
 Each change that a script or a host can observe, with what it was before and who
-is affected, is in [docs/MIGRATING.md](docs/MIGRATING.md). The measurements behind
-the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
+is affected, is in [docs/MIGRATING.md](docs/MIGRATING.md), with an index by topic. The
+measurements behind the performance work are in [docs/research](docs/research/README.md).
 
 ## Unreleased
 

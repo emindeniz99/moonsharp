@@ -676,7 +676,7 @@ Prefer the NativeAOT backend there: no .NET install, 38 ms start, full speed
 from the first call and the smallest memory. Prefer CoreCLR when scripts call
 registered C# types: under NativeAOT, a conversion to a collection of a value
 type the app never instantiates has no native code
-([ROADMAP.md](ROADMAP.md), "Next: CLR interop").
+([ROADMAP.md](ROADMAP.md#open-c-types-and-calls)).
 
 The worker stays the default, and this branch does not change it:
 

@@ -173,6 +173,13 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   (19% fewer instructions on Mono, 13% on .NET 8), a metamethod's name and the key of the random generator are hashed
   once, a pattern is read from an array, and a string of one character is not allocated again
   ([measurements](docs/research/2026-12-24-string-scan.md)).
+- A load makes fewer objects: the lists of the tree are arrays of their exact
+  length, a block keeps its locals in an array, an operator chain is parsed and
+  compiled over shared stacks, and the lexer reads a character of the source
+  1.39 times instead of 2.76. A reload of a 4.9 KB script allocates 19% fewer
+  bytes on .NET 8 and a third fewer objects (counted on Mono); a load takes 9%
+  fewer instructions
+  ([measurements](docs/research/2026-12-24-load-garbage.md)).
 - Loading a script is faster and makes less garbage: the lexer makes no object
   for a token and no string for a name it has seen, a reserved word, an operator
   or a comment, and a source is split into lines only for a debugger. Per KB of

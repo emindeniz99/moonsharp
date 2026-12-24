@@ -26,6 +26,61 @@ check(table.pack(xpcall(t, function() error('unexpected handler') end, 4, nil, 6
 ");
 		}
 
+		// tostring asks the VM to call __tostring. When that is nothing it can call, the function and its argument
+		// stayed on the value stack below pcall's result, and the values around the call were those: this gave
+		// table, table, false, message.
+		[Test]
+		public void ProtectedCall_ErrorBeforeATailCallLeavesNothingBehind()
+		{
+			DynValue r = new Script().DoString(@"
+				local t = setmetatable({}, { __tostring = {} })
+				local a, b, ok, message = 1, 2, pcall(tostring, t)
+				local packed = { pcall(tostring, t) }
+				return a, b, ok, message, #packed, (select(3, 'x', 'y', pcall(tostring, t)))");
+
+			Assert.AreEqual(1, r.Tuple[0].Number);
+			Assert.AreEqual(2, r.Tuple[1].Number);
+			Assert.IsFalse(r.Tuple[2].Boolean);
+			StringAssert.Contains("attempt to call a table value", r.Tuple[3].String);
+			Assert.AreEqual(2, r.Tuple[4].Number);
+			Assert.IsFalse(r.Tuple[5].Boolean);
+		}
+
+		// A metamethod that the library calls and that cannot be called: an ArgumentException for the host before.
+		[Test]
+		public void ProtectedCall_UncallableMetamethodIsAScriptError()
+		{
+			DynValue r = new Script(CoreModules.Preset_Complete).DoString(@"
+				local mt = { __len = 5, __lt = 5, __tostring = 5, __iterator = 5 }
+				local function new() return setmetatable({}, mt) end
+				local out = {}
+				for _, f in ipairs{
+					function() table.unpack(new()) end, function() table.concat(new()) end,
+					function() mt.__len = nil table.sort{ new(), new() } end,
+					function() print(new()) end, function() for x in new() do end end } do
+					local ok, message = pcall(f)
+					out[#out + 1] = message:match('attempt to call a number value') or message
+				end
+				return table.concat(out, ',')");
+
+			Assert.AreEqual("attempt to call a number value,attempt to call a number value,attempt to call a number value,"
+				+ "attempt to call a number value,attempt to call a number value", r.String);
+		}
+
+		// __iterator that returns only the iterator, as Lua's own iterators do, was a NullReferenceException.
+		[Test]
+		public void ForIn_IteratorMetamethodCanReturnOneValue()
+		{
+			DynValue r = new Script().DoString(@"
+				local mt = { __iterator = function() local i = 0 return function() i = i + 1 if i < 4 then return i end end end }
+				local sum = 0
+				for x in setmetatable({}, mt) do sum = sum + x end
+				return sum, pcall(function() for x in setmetatable({}, { __iterator = function() end }) do end end)");
+
+			Assert.AreEqual(6, r.Tuple[0].Number);
+			Assert.IsFalse(r.Tuple[1].Boolean);
+		}
+
 		[Test]
 		public void ProtectedCall_TableErrorAndHandler()
 		{

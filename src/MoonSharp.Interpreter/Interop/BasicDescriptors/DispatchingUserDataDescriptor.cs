@@ -754,16 +754,26 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		#region MetaMethodsDispatching
 
 
-		private int PerformComparison(object obj, object p1, object p2)
+		private int PerformComparison(object obj, CallbackArguments args)
 		{
 			IComparable comp = (IComparable)obj;
+			object p1 = args[0].ToObject();
+			object p2 = args[1].ToObject();
 
 			if (comp != null)
 			{
-				if (object.ReferenceEquals(obj, p1))
-					return comp.CompareTo(p2);
-				else if (object.ReferenceEquals(obj, p2))
-					return -comp.CompareTo(p1);
+				try
+				{
+					if (object.ReferenceEquals(obj, p1))
+						return comp.CompareTo(p2);
+					else if (object.ReferenceEquals(obj, p2))
+						return -comp.CompareTo(p1);
+				}
+				catch (ArgumentException)
+				{
+					// CompareTo's answer to an object of another type.
+					throw ScriptRuntimeException.CompareInvalidType(args[0], args[1]);
+				}
 			}
 
 			throw new InternalErrorException("unexpected case");
@@ -777,7 +787,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			{
 				return CallbackFunction.NewInternal(
 					(context, args) =>
-						DynValue.NewBoolean(PerformComparison(obj, args[0].ToObject(), args[1].ToObject()) <= 0));
+						DynValue.NewBoolean(PerformComparison(obj, args) <= 0));
 			}
 
 			return null;
@@ -790,7 +800,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			{
 				return CallbackFunction.NewInternal(
 					(context, args) =>
-						DynValue.NewBoolean(PerformComparison(obj, args[0].ToObject(), args[1].ToObject()) < 0));
+						DynValue.NewBoolean(PerformComparison(obj, args) < 0));
 			}
 
 			return null;

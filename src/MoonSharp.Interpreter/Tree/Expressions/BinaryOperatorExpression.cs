@@ -441,6 +441,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					}
 
 					v = p.Node.Apply(p.Left, v);
+
+					// A chain of '..' copies its text again for every operand.
+					context.GetScript().MainProcessor.WorkInCall(1 + (v.Type == DataType.String ? v.String.Length >> 4 : 0));
 				}
 			}
 		}

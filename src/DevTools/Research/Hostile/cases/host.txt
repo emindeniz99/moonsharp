@@ -1,0 +1,53 @@
+local R=string.rep local U=table.unpack local H=Host local V={nil,0,-1,1.5,1e300,-1e300,0/0,1/0,'','x',R('9',400),{},{{}},print,function() end,Host,true} V.n=17 local function T(f,...) local r={pcall(f,...)} for i=1,#r do r[i]=tostring(r[i]):sub(1,80) end return table.concat(r,'|') end local function A(f) for i=1,V.n do pcall(f,V[i]) for j=1,V.n do pcall(f,V[i],V[j]) end end end
+--- array index
+A(function(i,v) return H.Arr[i] end) A(function(i,v) H.Arr[i]=v end) return T(function() return H.Arr[99] end)..T(function() return H.Arr[-1] end)..T(function() H.Arr[99]=1 end)
+--- grid index
+A(function(i,v) return H.Grid[i] end) A(function(i,v) return H.Grid[i,v] end) A(function(i,v) H.Grid[i,v]=v end) return T(function() return H.Grid[9,9] end)..T(function() return H.Grid[1] end)..T(function() return H.Grid[1,1,1] end)
+--- list index
+return T(function() return H.Numbers[99] end)..T(function() H.Numbers[99]=1 end)..T(function() return H.Numbers.nope end)
+--- list odd
+A(function(i,v) return H.Numbers[i] end)
+--- list methods
+return T(function() H.Numbers.RemoveAt(99) end)..T(function() H.Numbers.Insert(99,1) end)..T(function() H.Numbers.Capacity=-1 end)
+--- list modified while iterating
+return T(function() for x in H.Numbers do H.Numbers.Add(1) end end)
+--- map index
+return T(function() return H.Map['nope'] end)..T(function() return H.Map[nil] end)..T(function() H.Map.Add('a',1) end)
+--- length of host objects
+return T(function() return #H.Numbers end)..T(function() return #H.Arr end)..T(function() return #H.Map end)..T(function() return #H.Date end)
+--- enum odd
+local F=H.Flags for i=1,V.n do for _,f in ipairs{function(x) return F+x end,function(x) return F..x end,function(x) return F-x end,function(x) return F<x end,function(x) return F==x end,function(x) return F(x) end,function(x) return F[x] end,function(x) return F.flagsOr(F,x) end,function(x) return F.flagsAnd(x,F) end,function(x) return F.flagsNot(x) end,function(x) return F.hasAll(x,x) end,function(x) H.Flags=x end} do pcall(f,V[i]) end end return T(function() return #F end)
+--- event odd
+A(function(x,y) H.Ev.add(x) end) A(function(x,y) H.Ev.remove(x) end) A(function(x) H.Ev=x end) return T(H.Fire)..T(function() return H.Ev.x end)..T(function() return H.Ev+1 end)..T(tostring,H.Ev)
+--- event recursion
+H.Ev.add(function() H.Fire() end) return T(H.Fire)
+--- event error
+H.Ev.add(function() error({}) end) return T(H.Fire)
+--- property range
+A(function(x) H.Small=x end) return T(function() H.Small=256 end)..T(function() H.Small=-1 end)..T(function() H.Small=0/0 end)
+--- indexer odd
+local h=H.__new() A(function(i,v) return h[i] end) A(function(i,v) h[i]=v end) return T(function() return h[2^40] end)
+--- params odd
+A(H.Params) return T(H.Params,U({},1,250))..T(H.Params,U({},1,1e4))
+--- overloads odd
+A(H.Over) return T(H.Over,U({},1,1e4))..T(H.Over)
+--- ref odd
+A(H.Ref) return T(H.Ref,1)..T(H.Ref,'x')
+--- generic odd
+return T(function() A(H.Generic) return H.Generic(1) end)
+--- every converter
+for _,f in ipairs{H.TakeNode,H.TakeDict,H.TakeList,H.TakeArr,H.TakeStr,H.TakeObj,H.TakeInt,H.Json,H.Ser,H.SerV,H.Dbg,H.Prn,H.TS,H.ToObj} do A(f) end return 1
+--- date odd
+local d=H.Date A(function(x,y) return d.AddYears(x) end) A(function(x) return d+x end) A(function(x) return d<x end) A(function(x) return d-x end) return T(function() return d.AddYears(1e5) end)..T(function() return d.AddDays(1e300) end)..T(function() return d<d end)
+--- static vs instance
+local h=H.__new() return T(h.Fire)..T(function() return h.Arr[1] end)..T(function() return H.Item end)..T(function() return h.Item end)..T(function() return h:get_Item(1) end)
+--- index name odd
+A(function(x) return H[x] end) A(function(x,y) H[x]=y end) return T(function() return H[R('a',1e6)] end)..T(function() return H['get_Small'] end)..T(function() return H['add_Ev'] end)..T(function() return H['op_Addition'] end)
+--- constructors
+A(H.__new) A(H.Date.__new or print) return T(function() return H.Date.__new(1,99,99) end)
+--- iterate everything
+for _,x in ipairs{H,H.Arr,H.Grid,H.Numbers,H.Map,H.Flags,H.Date,H.Ev} do pcall(function() for a,b in x do end end) pcall(function() for a,b in pairs(x) do end end) pcall(next,x) pcall(ipairs,x) pcall(table.concat,x) pcall(table.unpack,x) pcall(table.sort,x) pcall(rawget,x,1) pcall(rawlen,x) pcall(setmetatable,x,{}) pcall(getmetatable,x) pcall(string.format,'%s%d%q',x,x,x) pcall(json.serialize,{x}) pcall(json.serialize,x) end return 1
+--- callback delegate odd
+A(H.CallBackD) return T(H.CallBackD,function() return function() end end)..T(H.CallBackD,function() error({}) end)..T(H.CallBack,function() coroutine.yield() end)
+--- yield across host
+return T(coroutine.wrap(function() return H.CallBack(function() coroutine.yield(1) end) end))

@@ -104,6 +104,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void DynamicExpression_UnsupportedCodeIsAScriptError()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+
+			foreach (string code in new[] { "...", "function() end", "|x| x", "{ function() end }", "a[function() end]" })
+			{
+				Assert.Throws<DynamicExpressionException>(() => s.CreateDynamicExpression(code), code);
+				Assert.IsFalse(s.DoString("return (pcall(dynamic.eval, '" + code + "'))").Boolean, code);
+			}
+
+			DynValue r = s.DoString("local pcall, dynamic, _ENV = pcall, dynamic, 'x' return pcall(dynamic.eval, 'a')");
+			Assert.AreEqual("attempt to index a string value", r.Tuple[1].String);
+		}
+
+		[Test]
 		public void DynamicAccessFromCSharp()
 		{
 			string code = @"

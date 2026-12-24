@@ -314,10 +314,20 @@ namespace MoonSharp.Interpreter
 		{
 			this.CheckScriptOwnership(globalTable);
 
-			if (code.StartsWith(StringModule.BASE64_DUMP_HEADER))
+			if (code.StartsWith(StringModule.BASE64_DUMP_HEADER, StringComparison.Ordinal))
 			{
 				code = code.Substring(StringModule.BASE64_DUMP_HEADER.Length);
-				byte[] data = Convert.FromBase64String(code);
+				byte[] data;
+
+				try
+				{
+					data = Convert.FromBase64String(code);
+				}
+				catch (FormatException ex)
+				{
+					throw BadBinaryFormat(ex);
+				}
+
 				using (MemoryStream ms = new MemoryStream(data))
 					return LoadStream(ms, globalTable, codeFriendlyName, mode);
 			}
@@ -361,6 +371,11 @@ namespace MoonSharp.Interpreter
 				throw new SyntaxErrorException((Tree.Token)null, "attempt to load a {0} chunk (mode is '{1}')", kind, mode);
 		}
 
+		static SyntaxErrorException BadBinaryFormat(Exception reason)
+		{
+			return new SyntaxErrorException((Tree.Token)null, "bad binary format ({0})", reason.Message);
+		}
+
 		DynValue LoadStream(Stream stream, Table globalTable, string codeFriendlyName, string mode)
 		{
 			this.CheckScriptOwnership(globalTable);
@@ -385,9 +400,20 @@ namespace MoonSharp.Interpreter
 					string.Format("-- This script was decoded from a binary dump - dump_{0}", m_Sources.Count));
 
 				bool hasUpvalues;
-				int first = m_ByteCode.Code.Count;
-				int address = m_MainProcessor.Undump(codeStream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, out hasUpvalues);
-				ChargeCode(first);
+				int address = m_ByteCode.Code.Count;
+
+				try
+				{
+					m_MainProcessor.Undump(codeStream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, out hasUpvalues);
+				}
+				catch (Exception ex) when (!(ex is InterpreterException))
+				{
+					// A dump that is cut, corrupt or of another version: the reader fails in many ways.
+					m_ByteCode.Code.RemoveRange(address, m_ByteCode.Code.Count - address);
+					throw BadBinaryFormat(ex);
+				}
+
+				ChargeCode(address);
 
 				SignalSourceCodeChange(source);
 				SignalByteCodeChange();
@@ -648,36 +674,35 @@ namespace MoonSharp.Interpreter
 			{
 				DynValue metafunction = m_MainProcessor.GetMetamethod(function, "__call");
 
-				if (metafunction != null)
-				{
-					DynValue[] metaargs = new DynValue[args.Length + 1];
-					metaargs[0] = function;
-					for (int i = 0; i < args.Length; i++)
-						metaargs[i + 1] = args[i];
-
-					function = metafunction;
-					args = metaargs;
-				}
-				else
-				{
+				if (metafunction == null)
 					throw new ArgumentException("function is not a function and has no __call metamethod.");
-				}
+
+				return this.CreateDynamicExecutionContext().Call(function, args);
 			}
 			else if (function.Type == DataType.ClrFunction)
 			{
-				DynValue ret = function.Callback.ClrCallback(this.CreateDynamicExecutionContext(function.Callback), new CallbackArguments(args, false));
+				Processor.EnterNative();
 
-				// A C# function can end with a plain tail call (dofile, require): finish it rather than
-				// handing the request to the host.
-				if (ret.Type == DataType.TailCallRequest)
+				try
 				{
-					if (ret.TailCallData.Continuation == null && ret.TailCallData.ErrorHandler == null)
-						return Call(ret.TailCallData.Function, ret.TailCallData.Args);
+					DynValue ret = function.Callback.Invoke(this.CreateDynamicExecutionContext(function.Callback), args);
 
-					return FinishTailCall(ret);
+					// A C# function can end with a plain tail call (dofile, require): finish it rather than
+					// handing the request to the host.
+					if (ret.Type == DataType.TailCallRequest)
+					{
+						if (ret.TailCallData.Continuation == null && ret.TailCallData.ErrorHandler == null)
+							return Call(ret.TailCallData.Function, ret.TailCallData.Args);
+
+						return FinishTailCall(ret);
+					}
+
+					return ret;
 				}
-
-				return ret;
+				finally
+				{
+					Processor.LeaveNative();
+				}
 			}
 
 			return m_MainProcessor.Call(function, args);

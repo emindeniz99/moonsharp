@@ -731,6 +731,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (meta == null || meta.IsNil())
 				return value.ToPrintString();
 
+			// It may call string.format, which must not clear the text written so far.
+			t_Builder = null;
 			DynValue r = executionContext.Call(meta, value).ToScalar();
 
 			if (r.Type != DataType.String && r.Type != DataType.Number)

@@ -236,6 +236,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			// As in Lua, a stack of more than 23 levels gives the levels up to 10 and the last 11.
 			int last = processor.CountCallLevels() - 1;
+			executionContext.LibraryWork(last);
 			int cut = last > 22 ? 12 : 0;
 			CallInfo call;
 

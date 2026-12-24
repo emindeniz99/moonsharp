@@ -14,7 +14,7 @@ cd "$root" || exit 1
 
 # The failed tests in the log of a test runner, each with all lines of its message.
 failures() {
-  awk '/^[A-Za-z_][A-Za-z0-9_]* - / { failed = !/ - (ok|skipped.*)$/ } /^$/ { failed = 0 } failed' "$1" | head -n 300
+  awk '/^[A-Za-z_][A-Za-z0-9_]* - / { failed = !/ - (ok|skipped.*)$/ } /^OK : / { failed = 0 } failed' "$1" | head -n 300
 }
 
 # step <name> <pattern of the line with the result> <command...>
@@ -50,6 +50,15 @@ step "Unit suite, .NET and NativeAOT" '^(JIT|NativeAOT): ' $runners/DotNetCoreTe
 for log in jit aot; do
   if [ -f "$out/nativeaot/$log.log" ]; then failures "$out/nativeaot/$log.log"; fi
 done
+
+# A fault of .NET itself, so it is reported and fails nothing: docs/research/2026-12-24-nativeaot-arm64-doubles.md.
+locals_after_exception() {
+  dotnet publish -c Release -f "$1" -o "$out/exceptions-$1" -nologo -v q src/DevTools/Research/AotExceptions || return 1
+  "$out/exceptions-$1/AotExceptions"
+  return 0
+}
+step "Locals after an exception, NativeAOT .NET 8" '(catch|exception), 20 ' locals_after_exception net8.0
+step "Locals after an exception, NativeAOT .NET 10" '(catch|exception), 20 ' locals_after_exception net10.0
 
 if command -v mono > /dev/null; then
   step "Build for Mono" 'Error|Warn' dotnet build -c Release $runners/ConsoleTestRunner

@@ -43,6 +43,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string Letter(char? c) { return c.HasValue ? c.ToString() : "none"; }
 			public string Ages(Dictionary<int, string> d) { return d.Count.ToString(); }
 			public string Default(int a, [Optional] int b, Fruit? f = Fruit.Plum) { return a + f.ToString() + b; }
+			public string NoFruit(int a, [Optional] int b, Fruit? f = null) { return a + f.ToString() + b; }
 		}
 
 		public class Animal { }
@@ -418,7 +419,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void InteropModes_OmittedArgumentsTakeTheDefaultOfCSharp()
 		{
-			Check(typeof(Numbers), new Type[0], "o:Default(1)", "1Plum0", "o:Default(1, 2)", "1Plum2", "o:Default(1, 2, 0)", "1Apple2", "o:Default(1, nil, nil)", "10");
+			Check(typeof(Numbers), new Type[0], "o:Default(1, 2, 0)", "1Apple2", "o:Default(1, nil, nil)", "10", "o:NoFruit(1)", "10");
+
+			foreach (InteropAccessMode? mode in Modes)
+			{
+				using (new RegistrySnapshot(typeof(Numbers)))
+				{
+					Register(typeof(Numbers), mode);
+					Script s = new Script();
+					s.Globals["o"] = new Numbers();
+					string one = "1Plum0", two = "1Plum2";
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+					// Reflection does not know the value there: an error, and not a random number.
+					if (mode.HasValue)
+						one = two = "ScriptRuntimeException";
+#endif
+					Assert.AreEqual(one, Run(s, "o:Default(1)"), mode.ToString());
+					Assert.AreEqual(two, Run(s, "o:Default(1, 2)"), mode.ToString());
+				}
+			}
 		}
 
 		[Test]
@@ -479,6 +498,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual("ScriptRuntimeException", Run(s, "o.OfArray"));
 				Assert.AreEqual("ScriptRuntimeException", Run(s, "o.OfAny"));
 				Assert.AreEqual("ScriptRuntimeException", Run(s, "strings.OfStructs"));
+				Assert.AreEqual("ScriptRuntimeException", Run(s, "ints.OfClasses"));
+				Assert.AreEqual("ScriptRuntimeException", Run(s, "strings.OfNew"));
+				Assert.AreEqual("ScriptRuntimeException", Run(s, "ints.OfTies"));
+				Assert.AreEqual("structs", new List<int>().OfStructs()); // so that IL2CPP has the code
+				Assert.AreEqual("structs", Run(s, "ints:OfStructs()"));
+				Assert.AreEqual("classes", Run(s, "strings:OfClasses()"));
 			}
 		}
 
@@ -919,5 +944,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public static string OfArray<T>(this T[] a) { return "array"; }
 		public static string OfAny<T, U>(this InteropModesTests.Overloads o, U u) { return "any"; }
 		public static string OfStructs<T>(this List<T> l) where T : struct { return "structs"; }
+		public static string OfClasses<T>(this List<T> l) where T : class { return "classes"; }
+		public static string OfNew<T>(this List<T> l) where T : new() { return "new"; }
+		public static string OfTies<T>(this List<T> l) where T : InteropModesTests.Tie { return "ties"; }
 	}
 }

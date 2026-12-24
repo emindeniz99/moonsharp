@@ -487,8 +487,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				// A Lua 5.2 script writes what it wrote before (the format number follows the eight bytes
 				// of the mark, as a 0x7F and 16 bits), and each mode loads its own.
-				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x56 : 0x55), 1 }, new byte[] { dump52[8], dump52[9], dump52[10] });
-				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x5A : 0x59), 1 }, new byte[] { dump55[8], dump55[9], dump55[10] });
+				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x5E : 0x5D), 1 }, new byte[] { dump52[8], dump52[9], dump52[10] });
+				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x62 : 0x61), 1 }, new byte[] { dump55[8], dump55[9], dump55[10] });
 				Assert.AreEqual(2, lua52.Call(lua52.LoadStream(new System.IO.MemoryStream(dump52))).Number);
 				Assert.AreEqual(2, lua55.Call(lua55.LoadStream(new System.IO.MemoryStream(dump55))).Number);
 
@@ -560,6 +560,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(3, r.Tuple[3].Integer);
 
 			Assert.AreEqual(3, Lua52().DoString("return select('#', pairs(setmetatable({}, { __pairs = function(t) return next, t, nil, 4 end })))").Number);
+		}
+
+		// The loop keeps its first three values on the stack. The fourth is closed wherever it comes from: written
+		// out, among the results of a call, in '...', or behind other values; a fifth is evaluated and dropped.
+		[Test]
+		public void Lua55_AGenericForClosesItsFourthValueHoweverItIsWritten()
+		{
+			DynValue r = Lua55().DoString(@"
+				local log = {}
+				local function closer(name) return setmetatable({}, { __close = function() log[#log + 1] = name end }) end
+				local function note(name, v) log[#log + 1] = name return v end
+				local t = { 10, 20 }
+				local function four(name) return next, t, nil, closer(name) end
+				local function rest(name) return t, nil, closer(name) end
+				local function viaVarargs(...) for k in ... do end end
+
+				for k in next, t, nil, closer('written') do end
+				for k in next, t, nil, closer('break') do break end
+				for k in note('f', next), note('s', t), note('c', nil), note('x', closer('fifth')), note('dropped', 1) do end
+				for k in four('call') do end
+				for k in next, rest('tail') do break end
+				viaVarargs(four('varargs'))
+				for k in next, t, nil, nil do end
+				for k in next, t do end
+
+				local ok, e = pcall(function() for k in next, t, nil, 4 do end end)
+				return table.concat(log, ' '), ok, e");
+
+			Assert.AreEqual("written break f s c x dropped fifth call tail varargs", r.Tuple[0].String);
+			Assert.IsFalse(r.Tuple[1].Boolean);
+			StringAssert.EndsWith("variable '(for state)' got a non-closable value", r.Tuple[2].String);
 		}
 
 		// While coroutine.close runs the handlers, the coroutine cannot be resumed or closed again, and it is
@@ -799,7 +830,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (bool locations in new bool[] { true, false })
 			{
 				byte[] dump = DumpOf(script, code, locations);
-				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x5C : 0x5B), 1 }, new byte[] { dump[8], dump[9], dump[10] });
+				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x64 : 0x63), 1 }, new byte[] { dump[8], dump[9], dump[10] });
 
 				// A Lua 5.5 script without the option runs it; a Lua 5.2 script refuses it.
 				Script plain = Lua55();

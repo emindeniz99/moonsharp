@@ -11,22 +11,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 	sealed partial class Processor
 	{
 		const ulong DUMP_CHUNK_MAGIC = 0x1A0D234E4F4F4D1D;
-		// 0x156 carries source locations, 0x155 does not. 0x153 and 0x154, which no release wrote, held fused
+		// 0x15E carries source locations, 0x15D does not. 0x153 and 0x154, which no release wrote, held fused
 		// opcodes and do not load.
-		const int DUMP_CHUNK_VERSION = 0x156;
-		const int DUMP_CHUNK_VERSION_NO_LOCATIONS = 0x155;
+		const int DUMP_CHUNK_VERSION = 0x15E;
+		const int DUMP_CHUNK_VERSION_NO_LOCATIONS = 0x15D;
 
-		// Added to one of the two for a dump with an opcode that only Luau's syntax uses (0x158, 0x157), so readers
+		// Added to one of the two for a dump with an opcode that only Luau's syntax uses (0x160, 0x15F), so readers
 		// without them reject it and every other dump stays as it is.
 		const int DUMP_CHUNK_LUAU = 2;
 
 		// Added to one of the two, and to DUMP_CHUNK_LUAU when that applies, for what a Lua 5.5 script writes
-		// (0x15A and 0x159, 0x15C and 0x15B with Luau's opcodes): the same format, with the opcodes and the
+		// (0x162 and 0x161, 0x164 and 0x163 with Luau's opcodes): the same format, with the opcodes and the
 		// integer constants of that mode. Each mode loads only its own dumps.
 		const int DUMP_CHUNK_LUA55 = 4;
 
-		// The previous formats still load: they hold only opcodes that kept their values. 0x151 dumps
-		// carry no source locations and load with every location at line 0.
+		// The previous formats still load, unless they hold a generic for, whose instructions keep it in three
+		// places on the stack since 0x15D: 0x156 and 0x155, with 0x158 and 0x157 for Luau's opcodes, 0x152 and
+		// 0x151. Their other opcodes kept their values. 0x151 dumps carry no source locations and load with every
+		// location at line 0.
+		const int DUMP_CHUNK_VERSION_0x158 = 0x158;
+		const int DUMP_CHUNK_VERSION_0x156 = 0x156;
+		const int DUMP_CHUNK_VERSION_0x155 = 0x155;
 		const int DUMP_CHUNK_VERSION_0x152 = 0x152;
 		const int DUMP_CHUNK_VERSION_0x151 = 0x151;
 
@@ -238,12 +243,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (lua55)
 					version -= DUMP_CHUNK_LUA55;
 
-				if (version > DUMP_CHUNK_VERSION)
+				bool previous = version <= DUMP_CHUNK_VERSION_0x158;
+
+				if (version > (previous ? DUMP_CHUNK_VERSION_0x156 : DUMP_CHUNK_VERSION))
 					version -= DUMP_CHUNK_LUAU;
 
-				bool hasLocations = version == DUMP_CHUNK_VERSION || version == DUMP_CHUNK_VERSION_0x152;
+				bool hasLocations = version == DUMP_CHUNK_VERSION || version == DUMP_CHUNK_VERSION_0x156 || version == DUMP_CHUNK_VERSION_0x152;
 
-				if (!hasLocations && !lua55 && version != DUMP_CHUNK_VERSION_NO_LOCATIONS && version != DUMP_CHUNK_VERSION_0x151)
+				if (!hasLocations && version != DUMP_CHUNK_VERSION_NO_LOCATIONS && version != DUMP_CHUNK_VERSION_0x155 && version != DUMP_CHUNK_VERSION_0x151)
 					throw new ArgumentException("Invalid version");
 
 				if (lua55 != m_Lua55)
@@ -274,6 +281,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					for (int i = 0; i <= len; i++)
 					{
 						Instruction.ReadBinary(out instruction, br, baseAddress, envTable, allSymbs);
+
+						if (previous && (instruction.OpCode == OpCode.IterPrep || instruction.OpCode == OpCode.IterPrepLuau))
+							throw new ArgumentException("a 'for ... in' loop of an older version: compile the script again");
+
 						m_RootChunk.Add(ref instruction);
 					}
 				}

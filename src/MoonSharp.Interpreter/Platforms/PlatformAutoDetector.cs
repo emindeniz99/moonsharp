@@ -10,8 +10,6 @@ namespace MoonSharp.Interpreter.Platforms
 	/// </summary>
 	public static class PlatformAutoDetector
 	{
-		private static bool? m_IsRunningOnAOT = null;
-
 		private static bool m_AutoDetectionsDone = false;
 
 		/// <summary>
@@ -48,36 +46,40 @@ namespace MoonSharp.Interpreter.Platforms
 #if UNITY_WEBGL || UNITY_IOS || UNITY_TVOS || ENABLE_IL2CPP
 				return true;
 #else
-
-				if (!m_IsRunningOnAOT.HasValue)
-				{
-					// .NET Core 3.0+ and NativeAOT say it directly (read by name: netstandard2.0 lacks it). The
-					// probe below cannot tell NativeAOT apart, where expression trees run interpreted.
-					PropertyInfo dynamicCode = Type.GetType("System.Runtime.CompilerServices.RuntimeFeature")?.GetProperty("IsDynamicCodeSupported");
-
-					if (dynamicCode != null)
-					{
-						m_IsRunningOnAOT = !(bool)dynamicCode.GetValue(null, null);
-						return m_IsRunningOnAOT.Value;
-					}
-
-					try
-					{
-						System.Linq.Expressions.Expression e = System.Linq.Expressions.Expression.Constant(5, typeof(int));
-						var lambda = System.Linq.Expressions.Expression.Lambda<Func<int>>(e);
-						lambda.Compile();
-						m_IsRunningOnAOT = false;
-					}
-					catch (Exception)
-					{
-						m_IsRunningOnAOT = true;
-					}
-				}
-
-				return m_IsRunningOnAOT.Value;
+				return Aot.IsRunning;
 #endif
 			}
 		}
+
+#if !(UNITY_WEBGL || UNITY_IOS || UNITY_TVOS || ENABLE_IL2CPP)
+		// Found on first use, once for all threads.
+		private static class Aot
+		{
+			internal static readonly bool IsRunning = Detect();
+
+			private static bool Detect()
+			{
+				// .NET Core 3.0+ and NativeAOT say it directly (read by name: netstandard2.0 lacks it). The
+				// probe below cannot tell NativeAOT apart, where expression trees run interpreted.
+				PropertyInfo dynamicCode = Type.GetType("System.Runtime.CompilerServices.RuntimeFeature")?.GetProperty("IsDynamicCodeSupported");
+
+				if (dynamicCode != null)
+					return !(bool)dynamicCode.GetValue(null, null);
+
+				try
+				{
+					System.Linq.Expressions.Expression e = System.Linq.Expressions.Expression.Constant(5, typeof(int));
+					var lambda = System.Linq.Expressions.Expression.Lambda<Func<int>>(e);
+					lambda.Compile();
+					return false;
+				}
+				catch (Exception)
+				{
+					return true;
+				}
+			}
+		}
+#endif
 
 		private static void AutoDetectPlatformFlags()
 		{

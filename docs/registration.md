@@ -18,6 +18,8 @@ types that have a descriptor. With the default registration policy
   dictionaries and other enumerables become tables or iterators of their
   elements (each element must convert in turn), delegates become callable
   functions, and unregistered enums become integers (numbers in Lua 5.2).
+- Descriptors belong to all scripts, on every thread. Finish one (`AddMember`,
+  `RemoveMember`) before scripts on other threads use it.
 - `obj:GetType()` returns the registered type's static userdata, not a
   `System.Type` a script could reflect on.
 - A type that is not registered but derives from a registered type, or

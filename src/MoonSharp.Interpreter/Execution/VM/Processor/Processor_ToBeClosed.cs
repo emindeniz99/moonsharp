@@ -31,16 +31,36 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				value = m_ValueStack.Items[basePointer + i.NumVal2];
 			}
+			else if (i.NumVal2 == -2)
+			{
+				// The fourth value of a generic for, written out.
+				value = m_ValueStack.Pop();
+			}
 			else
 			{
-				// The values of a generic for, before IterPrep takes the first three.
+				// The values of a generic for as one value, before IterPrep takes the first three.
 				LuaValue values = m_ValueStack.Peek();
-				DynValue[] tuple = values.Type == DataType.Tuple && values.TupleValue != null ? values.TupleValue.Tuple : null;
 
-				if (tuple == null || tuple.Length < 4)
+				if (values.Type != DataType.Tuple)
 					return;
 
-				value = tuple[3].ToLuaValue();
+				if (values.Object is ValueStack)
+				{
+					// '...', which stays where the call put it
+					if (ValueStack.VarArgsCount(values.Number) < 4)
+						return;
+
+					value = m_ValueStack.Items[ValueStack.VarArgsStart(values.Number) + 3];
+				}
+				else
+				{
+					DynValue[] tuple = values.TupleValue.Tuple;
+
+					if (tuple.Length < 4)
+						return;
+
+					value = tuple[3].ToLuaValue();
+				}
 			}
 
 			AddPendingClose(ref i, value);

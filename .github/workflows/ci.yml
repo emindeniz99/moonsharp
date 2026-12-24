@@ -358,6 +358,10 @@ jobs:
       - name: Build DevTools VsCodeDebugger_Testbed
         run: dotnet build src/DevTools/VsCodeDebugger_Testbed/VsCodeDebugger_Testbed.csproj -c Release -v minimal
 
+      # Memory that the limit does not see, work that never asks the handler, a Script that a stop leaves in disorder.
+      - name: Random programs under random limits
+        run: src/DevTools/Research/Lua52/programs/limits.sh 1
+
       # A short run of a program for hours: src/DevTools/Soak/README.md.
       - name: Run DevTools Soak
         timeout-minutes: 5

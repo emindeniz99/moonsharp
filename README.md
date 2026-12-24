@@ -20,10 +20,9 @@ what is different, and http://www.moonsharp.org has the documentation of the ori
 if you move them.
 
 What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. It ran on an
-[Android phone](docs/comparison-xlua-ng.md) in October 2026, and since then as IL2CPP code on Linux: for x64
-([1,971 tests passed, 4 failed](docs/research/2026-12-23-il2cpp-without-unity.md#the-test-suite-as-il2cpp-code)) and, in an
-emulator, for ARM64 ([1,942 passed, 9 failed](docs/research/2026-12-24-il2cpp-arm64.md), three of them from one fault that is
-fixed).
+[Android phone](docs/comparison-xlua-ng.md) in October 2026, and since then as IL2CPP code on Linux: about 2,000 tests pass and 3 to
+6 fail, for reasons that are known, on x64 with [Unity 2021.3, 2022.3 and 6000.0](docs/research/2026-12-24-il2cpp-older-unity.md) and on
+[ARM64](docs/research/2026-12-24-il2cpp-arm64.md) in an emulator.
 
 ## Unity Package (UPM)
 
@@ -235,7 +234,8 @@ public class Player
 - **Lists and dictionaries** become tables, as copies: a change in the script does not reach C#, unless you register the
   type of the list. Then it has the members of C#: `list[0]`, `list.Count`.
 - **Async.** A script cannot wait for a C# function that returns a `Task`. Return the result.
-- **Threads.** One thread at a time in a `Script`. Give each thread its own.
+- **Threads.** One thread at a time in a `Script`. Give each thread its own. Call `Script.WarmUp()` once, on Unity's main
+  thread, before you start them.
 - **Coroutines.** `script.Call` cannot run a function that yields. Make a coroutine of it with
   `script.CreateCoroutine(function).Coroutine` and call `Resume()` until its `State` is `CoroutineState.Dead`.
 - **Scripts of somebody else** need limits: [docs/safe-scripts.md](docs/safe-scripts.md).

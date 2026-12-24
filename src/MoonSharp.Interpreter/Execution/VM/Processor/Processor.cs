@@ -129,7 +129,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 
 					m_CanYield = canYield;
-					m_RunningChunk = running;
+
+					if (m_RunningChunk != running)
+						m_RunningChunk = running;
 
 					if (stopwatch != null)
 						stopwatch.Dispose();

@@ -322,10 +322,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				Array.Resize(ref items, Math.Max(count, items.Length < 64 ? items.Length * 2 : items.Length + (items.Length >> 1)));
 		}
 
-		// Nothing is added after a chunk is complete.
+		// Nothing is added after a chunk is complete, and it can stay as long as the game: the copy is worth the room.
 		static void Trim<T>(ref T[] items, int count)
 		{
-			if (count < items.Length - (items.Length >> 2))
+			if (items.Length - count > Math.Max(8, items.Length >> 4))
 				Array.Resize(ref items, count);
 		}
 

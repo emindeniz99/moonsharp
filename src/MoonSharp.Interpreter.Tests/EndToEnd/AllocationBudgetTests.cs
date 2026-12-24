@@ -750,7 +750,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// operator, and a StringBuilder for the numeral and for the string. 2,816 with an object per instruction,
 			// 2,778 with a code array that grew from one element. What is left is the tree and the code; whoever
 			// makes those smaller lowers this. The arrays of a chunk get their exact length at its end, a copy.
-			AssertBudget("load_statement", LoadOf("v = f.g(v, 12, 'text')\n"), N, 2483);
+			AssertBudget("load_statement", LoadOf("v = f.g(v, 12, 'text')\n"), N, 2916);
 		}
 	}
 }

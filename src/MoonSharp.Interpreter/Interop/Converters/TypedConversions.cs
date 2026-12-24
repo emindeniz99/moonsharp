@@ -138,10 +138,8 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// </summary>
 		internal static void CheckOwnership(Script script, ref LuaValue v)
 		{
-			IScriptPrivateResource resource = v.Type == DataType.String ? null : v.Object as IScriptPrivateResource;
-
-			if (resource != null)
-				script.CheckScriptOwnership(resource);
+			if (ScriptPrivateResource_Extension.IsPrivate(v.Type))
+				script.CheckScriptOwnership((IScriptPrivateResource)v.Object);
 		}
 
 		internal static Delegate ScriptToClrFor(Type t)

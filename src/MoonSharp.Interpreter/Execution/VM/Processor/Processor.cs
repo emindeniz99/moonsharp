@@ -157,7 +157,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else
 				m_ValueStack.Push(function);  // func val
 
-			if (function.Function.OwnerScript != m_Script)
+			Closure closure = function.Function;
+
+			if (closure.OwnerScript != m_Script)
 				throw FunctionOfAnotherScript();
 
 			int argCount = PushHostArguments(args);
@@ -165,14 +167,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ref CallStackItem frame = ref m_ExecutionStack.Push();
 			frame.BasePointer = m_ValueStack.Count;
 			frame.ArgCount = argCount;
-			frame.Debug_EntryPoint = function.Function.EntryPointByteCodeLocation;
+			frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
 			frame.ReturnAddress = -1;
-			frame.Function = function.Function;
-			frame.Upvalues = function.Function.Upvalues;
+			frame.Function = closure;
+			frame.Upvalues = closure.Upvalues;
 			frame.CallingSourceRef = s_HostCallLocation;
 			frame.Flags = flags;
 
-			return function.Function.EntryPointByteCodeLocation;
+			return closure.EntryPointByteCodeLocation;
 		}
 
 

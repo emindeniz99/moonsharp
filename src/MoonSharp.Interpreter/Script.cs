@@ -718,7 +718,16 @@ namespace MoonSharp.Interpreter
 		/// <exception cref="System.ArgumentException">Thrown if function is not of DataType.Function</exception>
 		public DynValue Call(DynValue function)
 		{
+			if (IsOwnFunction(function))
+				return m_MainProcessor.CallFromHost(function.Function).ToDynValue();
+
 			return Call(function, DynValue.NoValues);
+		}
+
+		// A Lua function of this Script, which needs none of the other checks.
+		private bool IsOwnFunction(DynValue function)
+		{
+			return function != null && function.Type == DataType.Function && function.Function.OwnerScript == this;
 		}
 
 		/// <summary>
@@ -732,7 +741,9 @@ namespace MoonSharp.Interpreter
 		/// <exception cref="System.ArgumentException">Thrown if function is not of DataType.Function</exception>
 		public DynValue Call(DynValue function, params DynValue[] args)
 		{
-			this.CheckScriptOwnership(function);
+			if (!IsOwnFunction(function))
+				this.CheckScriptOwnership(function);
+
 			this.CheckScriptOwnership(args);
 
 			if (function.Type != DataType.Function && function.Type != DataType.ClrFunction)
@@ -840,13 +851,17 @@ namespace MoonSharp.Interpreter
 				LuaValue a3 = count > 2 ? ClrToScriptConversions.ObjectToLuaValue(this, args[2]) : LuaValue.Nil;
 				LuaValue a4 = count > 3 ? ClrToScriptConversions.ObjectToLuaValue(this, args[3]) : LuaValue.Nil;
 
-				this.CheckScriptOwnership(function);
-				TypedConversions.CheckOwnership(this, ref a1);
-				TypedConversions.CheckOwnership(this, ref a2);
-				TypedConversions.CheckOwnership(this, ref a3);
-				TypedConversions.CheckOwnership(this, ref a4);
+				Closure closure = function.Function;
 
-				return m_MainProcessor.CallFromHost(function.Function, count, ref a1, ref a2, ref a3, ref a4).ToDynValue();
+				if (closure.OwnerScript != this)
+					this.CheckScriptOwnership(function);
+
+				if (count > 0) TypedConversions.CheckOwnership(this, ref a1);
+				if (count > 1) TypedConversions.CheckOwnership(this, ref a2);
+				if (count > 2) TypedConversions.CheckOwnership(this, ref a3);
+				if (count > 3) TypedConversions.CheckOwnership(this, ref a4);
+
+				return m_MainProcessor.CallFromHost(closure, count, ref a1, ref a2, ref a3, ref a4).ToDynValue();
 			}
 
 			DynValue[] dargs = new DynValue[args.Length];

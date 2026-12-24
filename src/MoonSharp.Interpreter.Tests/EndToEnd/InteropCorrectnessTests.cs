@@ -49,6 +49,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			typeof(OverloadE), typeof(OverloadF), typeof(OverloadG),
 		};
 
+		// The overloads of Math.Abs, and a method without one for double.
+		public class DecimalOverloads
+		{
+			public decimal Abs(decimal x) { return Math.Abs(x); }
+			public double Abs(double x) { return Math.Abs(x); }
+			public string Kind(decimal x) { return "decimal"; }
+			public string Kind(float x) { return "float"; }
+			public string Kind(byte x) { return "byte"; }
+			public string Kind(string x) { return "string"; }
+		}
+
+		[Test]
+		public void Interop_Overloads_DoubleBeatsDecimal()
+		{
+			UserData.RegisterType<DecimalOverloads>();
+			var script = new Script();
+			script.Globals["o"] = new DecimalOverloads();
+
+			// decimal rounds to 15 digits and ends at 7.9e28.
+			Assert.AreEqual(0.1 + 0.2, script.DoString("return o:Abs(-(0.1 + 0.2))").Number);
+			Assert.AreEqual(1e300, script.DoString("return o:Abs(-1e300)").Number);
+			Assert.IsTrue(double.IsNaN(script.DoString("return o:Abs(0/0)").Number));
+			// Without an overload for double, decimal is still the best for a number.
+			Assert.AreEqual("decimaldecimal", script.DoString("return o:Kind(1) .. o:Kind(1.5)").String);
+		}
+
 		[Test]
 		public void Interop_Hash_DistinctUserDataHashApart()
 		{

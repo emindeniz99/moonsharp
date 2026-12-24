@@ -3401,3 +3401,15 @@ before. The playground of the browser host sets 64 MB. Signatures that changed:
 - Java: the record `ContextOptions` has a fourth component, `memoryLimit`. Code that calls its constructor must pass
   it; `ContextOptions.DEFAULT.with...` keeps working.
 - Browser: the export `CreateContext` takes one more number; `createContext(options)` in TypeScript keeps working.
+**Affected:** hosts that register extension methods or add overloads after scripts have run.
+
+## Overloads: `double` beats `decimal`
+
+**Before:** a number weighed the same for a `decimal` parameter as for `double`, and the overload that sorts first won,
+which is `decimal`. With `System.Math` registered, `Math.Abs(1e300)` failed ("cannot convert a number to a clr type
+System.Decimal") and `Math.Max(0.1 + 0.2, 0)` gave 0.3: a `decimal` holds 15 digits of a `double`.
+
+**After:** `double` wins, which holds every number as it is, and as in C#. `decimal` still wins over `float`, the
+integer types, enums and `string`. It no longer wins over `object` and `DynValue`, which take the number as it is.
+
+**Affected:** hosts with overloads for `decimal` and for one of `double`, `object` and `DynValue`.

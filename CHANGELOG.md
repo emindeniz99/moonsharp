@@ -342,6 +342,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `string.gsub` with a count of `math.huge` replaces every match; it replaced nothing.
 - `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable` refuse a missing
   argument.
+- A number goes to the `double` overload of a method that also has one for `decimal`, as in C#:
+  with `System.Math` registered, `Math.Abs(1e300)` failed and `Math.Max(0.1 + 0.2, 0)` lost digits.
 
 ### Removed
 

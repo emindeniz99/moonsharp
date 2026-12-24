@@ -752,5 +752,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(f:seek('set', -1))
 				f:close()");
 		}
+
+		[Test]
+		public void SetVBuf_ReadsItsArgumentsAsLua()
+		{
+			CheckLua("true true true|bad argument #1 to 'setvbuf' (invalid option 'bad')|bad argument #1 to 'setvbuf' (string expected, got no value)|" +
+				"bad argument #1 to 'setvbuf' (string expected, got table)|bad argument #2 to 'setvbuf' (number expected, got string)", @"
+				local f = io.open(path, 'w')
+				put(f:setvbuf('no'), f:setvbuf('full', 1024), f:setvbuf('line', '16'))
+				fail(function() f:setvbuf('bad') end)
+				fail(function() f:setvbuf() end)
+				fail(function() f:setvbuf({}) end)
+				fail(function() f:setvbuf('full', 'x') end)
+				f:close()");
+		}
 	}
 }

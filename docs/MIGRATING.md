@@ -3594,3 +3594,11 @@ code does.
 **After:** text that is a number counts, and a fraction is an error, "not an integer in proper range", as in Lua 5.2.
 
 **Affected:** scripts that compute an offset with a division and do not round it.
+
+## `file:setvbuf` refuses an unknown mode
+
+**Before:** `f:setvbuf("bad")` and `f:setvbuf()` returned true and buffered everything.
+
+**After:** errors, as in Lua: the mode is `"no"`, `"full"` or `"line"`.
+
+**Affected:** scripts with a wrong mode.

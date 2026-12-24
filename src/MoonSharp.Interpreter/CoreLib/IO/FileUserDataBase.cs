@@ -283,7 +283,8 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		public DynValue setvbuf(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			FileUserDataBase file = TakeFile(ref args);
-			string mode = args[0].ToObject<string>();
+			string mode = Option(args, "setvbuf", null, "no", "full", "line");
+			args.AsType(1, "setvbuf", DataType.Number, true); // the size: a .NET stream gets its own when it opens
 			DynValue flushed = file.FlushAll();
 
 			if (flushed.Type != DataType.Tuple)

@@ -311,7 +311,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				else if (executionContext.Lua55)
 					throw ScriptRuntimeException.BadArgument(0, "tonumber", DataType.String, DataType.Number, false);
 				else
-					ee = DynValue.NewString(NumberFormatting.ToShortestString(args[0].Number));
+					ee = DynValue.NewString(NumberFormatting.ToLua52String(args[0].Number));
 
 				if (bb < 2 || bb > 36)
 					throw new ScriptRuntimeException("bad argument #2 to 'tonumber' (base out of range)");

@@ -582,6 +582,23 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			AppendField(sb, prefix, buf, 0, body.Length, spec, spec.Zero);
 		}
 
+		/// <summary>
+		/// C's "%.<paramref name="precision"/>g" of a finite number, from its exact value, rounded half to even.
+		/// </summary>
+		internal static string General(double d, int precision)
+		{
+			StringBuilder body = t_Body;
+			if (body == null)
+				t_Body = body = new StringBuilder(64);
+			body.Length = 0;
+
+			if (BitConverter.DoubleToInt64Bits(d) < 0)
+				body.Append('-');
+
+			AppendGeneral(body, Math.Abs(d), precision, false, false);
+			return body.ToString();
+		}
+
 		/// <summary>%f: <paramref name="ad"/> rounded to <paramref name="precision"/> decimals.</summary>
 		static void AppendFixed(StringBuilder sb, double ad, int precision, bool alternate)
 		{

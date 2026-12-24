@@ -361,7 +361,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return (string)Object;
 
 			if (Type == DataType.Number)
-				return NumberFormatting.ToShortestString(Number);
+				return NumberFormatting.ToLua52String(Number);
 
 			if (Type == IntegerType)
 				return LuaInteger.ToString(Integer);

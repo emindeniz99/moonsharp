@@ -13,6 +13,7 @@ namespace MoonSharp.Interpreter
 	internal static class NumberFormatting
 	{
 		const double SmallestNormal = 2.2250738585072014E-308;
+		const double TwoPow53 = 9007199254740992.0;
 
 		/// <summary>
 		/// .NET Core's shortest round-trip text in the invariant culture: the fewest significant digits that
@@ -70,6 +71,25 @@ namespace MoonSharp.Interpreter
 			}
 
 			return sb.ToString();
+		}
+
+		/// <summary>
+		/// A number as a Lua 5.2 script writes it: C's "%.14g" (LUA_NUMBER_FMT), so 100 * 1.1 is "110" and 1 / 3 is
+		/// "0.33333333333333". A whole number keeps all its digits up to 2^53, where Lua 5.2 goes to an exponent from
+		/// 1e+15 on: no host that counts in doubles loses a digit of an id or an amount.
+		/// </summary>
+		internal static string ToLua52String(double d)
+		{
+			if (d >= -TwoPow53 && d <= TwoPow53 && Math.Floor(d) == d)
+				return d == 0 && (1 / d) < 0 ? "-0" : ((long)d).ToString(CultureInfo.InvariantCulture);
+
+			if (double.IsNaN(d))
+				return "nan";
+
+			if (double.IsInfinity(d))
+				return d > 0 ? "inf" : "-inf";
+
+			return CoreLib.StringLib.LuaFormatter.General(d, 14);
 		}
 
 		/// <summary>

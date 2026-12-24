@@ -356,6 +356,9 @@ that read back as the same number, in the invariant culture. Output on .NET is u
 
 Who is affected: scripts and hosts that compare printed numbers as text, mostly on Unity.
 
+Since then a Lua 5.2 script writes a number that is not whole with 14 digits, as Lua 5.2 does
+([below](#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)); JSON and `DynValue.ToString` keep the digits that read back.
+
 ## Exceptions from C# methods called through reflection
 
 A C# method that threw, called from Lua through reflection, reached the
@@ -1327,7 +1330,7 @@ Mono and Unity printed `%.2f` of 1.005 as `1.01` and `%.0f` of 2.5 as `3`,
 where Lua and .NET Core print `1.00` and `2`.
 
 Kept on purpose: `%s` and `%q` of a number use MoonSharp's `tostring` text
-(an open question for the owner, see docs/ROADMAP.md); `%c` of 256 to 65535
+(Lua's 14 digits since [the section below](#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)); `%c` of 256 to 65535
 gives that UTF-16 character, where Lua gives the low byte (other values give
 the low byte, as in Lua: `%c` of -1 is `"\255"`); `%#g` keeps its zeros
 after a rounding carry ("1.00000e+06" for 999999.5), as C specifies, where
@@ -1869,8 +1872,9 @@ old behaviour. Set the option on the script.
 The same text comes out of `..`, `string.format("%s")`, `DynValue.ToString`, `DynValue.CastToString`
 and a number passed to a C# `string` parameter. Lua 5.2 on x86-64 Linux prints `-nan` for `0/0`,
 because the C library shows the sign bit; MoonSharp prints `nan` on every processor. Finite numbers
-keep their shortest round-trip digits, as Lua 5.5 prints them too (`%.15g`, or `%.17g` when that does
-not read back).
+kept their shortest round-trip digits then; a Lua 5.2 script now writes 14 digits
+([below](#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)), and a Lua 5.5 script `%.15g`, or `%.17g` when
+that does not read back.
 
 The serializers write text that reads back, or valid JSON: `Table.Serialize` writes `1/0`, `-1/0` and
 `0/0` (it wrote `Infinity` and `NaN`, which Lua reads as nil globals), and `json.serialize` writes
@@ -4885,3 +4889,32 @@ with `params DynValue[]` and `params object[]`. The compiler of the .NET SDK tak
 **After:** three overloads that end with the token. Code compiled before still finds the methods it was compiled against.
 
 **Affected:** nobody has to change code; a game in Unity can drop the `new DynValue[0]` it had to pass.
+
+## A Lua 5.2 script writes a number with 14 digits, as Lua 5.2 does
+
+**Before:** a number that is not whole became text with the fewest digits that read back as the same number: `100 * 1.1` was
+`110.00000000000001`, `0.1 + 0.2` was `0.30000000000000004` and `1 / 3` was `0.3333333333333333`. MoonSharp 2.0.0 on Unity's Mono
+printed `110` (15 digits at most), so a game that came from it saw new digits in its score lines and labels.
+
+**After:** in a Lua 5.2 script such a number is written as Lua 5.2 writes it, with C's `%.14g`: `110`, `0.3`, `0.33333333333333`,
+`2.5e-05`. That is the text of `tostring`, `..`, `print`, `string.format("%s")` and `%q`, `table.concat`, `io.write`, the number that
+`tonumber(n, base)` reads, `DynValue.CastToString` and `ToPrintString`, and a number that a C# `string` parameter takes. The digits are made
+from the exact value of the number and rounded half to even, so they are the same on .NET, Mono, IL2CPP and in a browser.
+
+| | Lua 5.2.4 | Before | After |
+|---|---|---|---|
+| `100 * 1.1` | `110` | `110.00000000000001` | `110` |
+| `1 / 3` | `0.33333333333333` | `0.3333333333333333` | `0.33333333333333` |
+| `2^53`, `1e15`, `123456789012345` | `9.007199254741e+15`, `1e+15`, `1.2345678901234e+14` | all digits | all digits |
+| `2^53 + 2`, `1e16` | `9.007199254741e+15`, `1e+16` | `9007199254740994`, `10000000000000000` | `9.007199254741e+15`, `1e+16` |
+| `2^63` | `9.2233720368548e+18` | `9.223372036854776e+18` | `9.2233720368548e+18` |
+| `5e-324` | `4.9406564584125e-324` | `5e-324` | `4.9406564584125e-324` |
+
+What stays: a whole number up to 2^53 keeps all its digits, where Lua 5.2 goes to an exponent from `1e+15` on, so an id or an amount
+that a double holds exactly is never cut. `json.serialize`, `Table.Serialize`, `DynValue.ToString` and the debuggers keep the digits that
+read back (`110.00000000000001`). `string.format("%.17g", x)` gives every digit to a script that wants them. A Lua 5.5 script writes what
+Lua 5.5.1 writes, as before (`110.00000000000001`, `0.1`, `1e+15`).
+
+**Affected:** Lua 5.2 scripts and hosts that compare or store the text of a number that is not whole, and scripts that turn such a text
+back into a number: `tonumber(tostring(x))` is no longer always `x` (it is not in Lua 5.2 either). Send a number as a number, as JSON, or
+with `%.17g`. Whole numbers above 2^53, which a double holds only in steps, show 14 digits and an exponent.

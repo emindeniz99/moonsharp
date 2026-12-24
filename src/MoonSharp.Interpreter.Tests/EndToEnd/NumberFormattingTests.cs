@@ -12,46 +12,72 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	[TestFixture]
 	public class NumberFormattingTests
 	{
+		// A number, its shortest text that reads back (DynValue.ToString, JSON), and its text in a Lua 5.2 script:
+		// "%.14g" as Lua 5.2.4 prints it, but a whole number with all its digits up to 2^53.
 		static readonly object[][] Cases =
 		{
-			new object[] { 9007199254740992.0, "9007199254740992" },
-			new object[] { 0.1 + 0.2, "0.30000000000000004" },
-			new object[] { 1e15, "1000000000000000" },
-			new object[] { 1e16, "10000000000000000" },
-			new object[] { 1e17, "1e+17" },
-			new object[] { 75987868744874290.0, "75987868744874290" },
-			new object[] { 1e-4, "0.0001" },
-			new object[] { 1e-5, "1e-05" },
-			new object[] { -0.0, "-0" },
-			new object[] { 123456789012345680.0, "1.2345678901234568e+17" },
-			new object[] { 1234567890123456.0, "1234567890123456" },
-			new object[] { 123456789012345.0, "123456789012345" },
-			new object[] { 4.9406564584124654E-324, "5e-324" },
-			new object[] { double.MaxValue, "1.7976931348623157e+308" },
-			new object[] { 1.0 / 3, "0.3333333333333333" },
-			new object[] { 0.1, "0.1" },
-			new object[] { -1.5, "-1.5" },
-			new object[] { 100.0, "100" },
-			new object[] { double.PositiveInfinity, "inf" },
-			new object[] { double.NegativeInfinity, "-inf" },
-			new object[] { double.NaN, "nan" },
-			new object[] { -double.NaN, "nan" },
+			new object[] { 9007199254740992.0, "9007199254740992", "9007199254740992" },
+			new object[] { 9007199254740994.0, "9007199254740994", "9.007199254741e+15" },
+			new object[] { -9007199254740994.0, "-9007199254740994", "-9.007199254741e+15" },
+			new object[] { 0.1 + 0.2, "0.30000000000000004", "0.3" },
+			new object[] { 100 * 1.1, "110.00000000000001", "110" },
+			new object[] { 1e15, "1000000000000000", "1000000000000000" },
+			new object[] { 1e16, "10000000000000000", "1e+16" },
+			new object[] { 1e17, "1e+17", "1e+17" },
+			new object[] { 75987868744874290.0, "75987868744874290", "7.5987868744874e+16" },
+			new object[] { 1e-4, "0.0001", "0.0001" },
+			new object[] { 1e-5, "1e-05", "1e-05" },
+			new object[] { 2.5e-5, "2.5e-05", "2.5e-05" },
+			new object[] { -0.0, "-0", "-0" },
+			new object[] { 123456789012345680.0, "1.2345678901234568e+17", "1.2345678901235e+17" },
+			new object[] { 1234567890123456.0, "1234567890123456", "1234567890123456" },
+			new object[] { 123456789012345.0, "123456789012345", "123456789012345" },
+			// A tie at the fourteenth digit goes to the even digit, as in C.
+			new object[] { 12345678901234.5, "12345678901234.5", "12345678901234" },
+			new object[] { 12345678901235.5, "12345678901235.5", "12345678901236" },
+			new object[] { 4.9406564584124654E-324, "5e-324", "4.9406564584125e-324" },
+			new object[] { double.MaxValue, "1.7976931348623157e+308", "1.7976931348623e+308" },
+			new object[] { 1.0 / 3, "0.3333333333333333", "0.33333333333333" },
+			new object[] { 0.1, "0.1", "0.1" },
+			new object[] { 0.5, "0.5", "0.5" },
+			new object[] { -1.5, "-1.5", "-1.5" },
+			new object[] { 100.0, "100", "100" },
+			new object[] { double.PositiveInfinity, "inf", "inf" },
+			new object[] { double.NegativeInfinity, "-inf", "-inf" },
+			new object[] { double.NaN, "nan", "nan" },
+			new object[] { -double.NaN, "nan", "nan" },
 		};
 
 		[Lua52]
 		[Test]
 		public void Number_PrintsTheSameTextOnEveryRuntime()
 		{
+			string printed = null;
 			Script s = new Script();
+			s.Options.DebugPrint = text => printed = text;
+			s.Globals["take"] = (Func<string, string>)(text => text);
 
 			foreach (object[] c in Cases)
 			{
-				s.Globals["x"] = (double)c[0];
-				string expected = (string)c[1];
+				double x = (double)c[0];
+				s.Globals["x"] = x;
+				string shortest = (string)c[1], lua52 = (string)c[2];
 
-				Assert.AreEqual(expected, s.DoString("return tostring(x)").String, "tostring");
-				Assert.AreEqual(expected, s.DoString("return x .. ''").String, "concatenation");
-				Assert.AreEqual(expected, DynValue.NewNumber((double)c[0]).ToString(), "DynValue.ToString");
+				Assert.AreEqual(lua52, s.DoString("return tostring(x)").String, "tostring");
+				Assert.AreEqual(lua52, s.DoString("return x .. ''").String, "concatenation");
+				Assert.AreEqual("<" + lua52, s.DoString("return '<' .. x").String, "concatenation from the left");
+				Assert.AreEqual(lua52, s.DoString("return string.format('%s', x)").String, "%s");
+				Assert.AreEqual(lua52 + "," + lua52, s.DoString("return table.concat({ x, x }, ',')").String, "table.concat");
+				Assert.AreEqual(lua52, s.DoString("return take(x)").String, "a string parameter of C#");
+				s.DoString("print(x)");
+				Assert.AreEqual(lua52, printed, "print");
+				Assert.AreEqual(lua52, DynValue.NewNumber(x).CastToString(s), "CastToString");
+
+				// What C# and JSON read keeps every digit.
+				Assert.AreEqual(shortest, DynValue.NewNumber(x).ToString(), "DynValue.ToString");
+
+				if (!double.IsNaN(x) && !double.IsInfinity(x))
+					Assert.AreEqual("[" + shortest + "]", s.DoString("return json.serialize({ x })").String, "JSON");
 			}
 		}
 
@@ -131,10 +157,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		[Lua52]
 		[Test]
-		public void Number_ShortestTextMatchesDotNetCoreOnRandomDoubles()
+		public void Number_TextMatchesDotNetCoreOnRandomDoubles()
 		{
-			// .NET Core 3.0+ prints the shortest round-trip text; older runtimes are what the fix is for,
-			// so they cannot serve as the reference.
+			// .NET Core 3.0+ prints the shortest round-trip text, and its "E13" is the exact value rounded half to
+			// even, as C's "%.13e"; older runtimes are what the fix is for, so they cannot serve as the reference.
 			if (Environment.Version.Major < 5)
 				return;
 
@@ -151,9 +177,34 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				if (double.IsNaN(d) || double.IsInfinity(d))
 					continue;
 
+				string bits = "bits " + BitConverter.DoubleToInt64Bits(d).ToString("X16");
 				s.Globals["x"] = d;
-				Assert.AreEqual(d.ToString("R", CultureInfo.InvariantCulture).Replace('E', 'e'), s.DoString("return tostring(x)").String, "bits " + BitConverter.DoubleToInt64Bits(d).ToString("X16"));
+				Assert.AreEqual(d.ToString("R", CultureInfo.InvariantCulture).Replace('E', 'e'), DynValue.NewNumber(d).ToString(), bits);
+				Assert.AreEqual(General14(d), s.DoString("return tostring(x)").String, bits);
 			}
+		}
+
+		// C's "%.14g" from .NET Core's "E13": 1.2345678901234E+005 is 123456.78901234. A whole number up to 2^53 has
+		// all its digits.
+		static string General14(double d)
+		{
+			if (Math.Abs(d) <= 9007199254740992.0 && Math.Floor(d) == d && d != 0)
+				return ((long)d).ToString(CultureInfo.InvariantCulture);
+
+			string e13 = d.ToString("E13", CultureInfo.InvariantCulture);
+			int at = e13.IndexOf('E'), start = e13[0] == '-' ? 1 : 0;
+			int exponent = int.Parse(e13.Substring(at + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+			string digits = e13.Substring(start, at - start).Replace(".", "");
+			string text;
+
+			if (exponent < -4 || exponent >= 14)
+				text = (digits[0] + "." + digits.Substring(1)).TrimEnd('0').TrimEnd('.') + (exponent < 0 ? "e-" : "e+") + Math.Abs(exponent).ToString("00", CultureInfo.InvariantCulture);
+			else if (exponent < 0)
+				text = ("0." + new string('0', -exponent - 1) + digits).TrimEnd('0');
+			else
+				text = (digits.Substring(0, exponent + 1) + "." + digits.Substring(exponent + 1)).TrimEnd('0').TrimEnd('.');
+
+			return (start == 1 ? "-" : "") + text;
 		}
 	}
 }

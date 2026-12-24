@@ -155,6 +155,11 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Changed
 
+- A Lua 5.2 script writes a number that is not whole as Lua 5.2 does, with 14 digits (`%.14g`): `100 * 1.1` is `110`
+  and `1 / 3` is `0.33333333333333`, where they were `110.00000000000001` and `0.3333333333333333`. MoonSharp 2.0.0 on
+  Unity printed `110` too. A whole number keeps all its digits up to 2^53; JSON, `Table.Serialize` and
+  `DynValue.ToString` keep the digits that read back; Lua 5.5 scripts write what Lua 5.5.1 writes
+  ([MIGRATING](docs/MIGRATING.md#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)).
 - An argument that a C# method cannot take names its parameter: "bad argument #2 'health' (int expected, got no value)"
   in place of "cannot convert a void to a clr type System.Int32 (is an argument missing?)", with every kind of binding.
   `script.Call` of nil asks whether the script defines the function and whether it loaded

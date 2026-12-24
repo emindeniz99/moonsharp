@@ -355,7 +355,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   - Dead code in the instruction loop and the coroutines, listed in the note; remove it with the next measured change there.
 - Upstream bugs that reproduce in `string.format`, the VM core and the compiler: each has an ignored test in `UpstreamIssueTests.cs` that fails without the `Ignore` (list in [upstream-issues.md](upstream-issues.md)). Remove the `Ignore` with the fix.
 - Found by the conformance corpus; each is a case with a `note`, so a fix updates its expectation. The owner decides which are bugs to fix (in `legacy` too) and which stay as documented differences:
-  - `tostring` writes shortest round-trip digits where Lua 5.2 writes `%.14g`. Decided 2026-12-22: the digits stay, as Lua 5.5 and Luau print enough digits to read back too, and `string.char` keeps taking code points above 255.
+  - `tostring` wrote shortest round-trip digits where Lua 5.2 writes `%.14g`. Decided 2026-12-22 that the digits stay; decided anew 2026-12-24, after an upgrade of a Unity game from MoonSharp 2.0.0 showed `110.00000000000001` where it had shown `110`: a Lua 5.2 script writes `%.14g`, a whole number keeps all digits up to 2^53, JSON keeps the exact text ([MIGRATING.md](MIGRATING.md#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does), branch `perf/number-text`). `string.char` keeps taking code points above 255.
 
 ## Later, and ideas
 

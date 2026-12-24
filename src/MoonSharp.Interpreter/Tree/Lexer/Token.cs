@@ -6,7 +6,7 @@ namespace MoonSharp.Interpreter.Tree
 	/// A token of the lexer: a value, so reading a source makes no object per token. The default value stands
 	/// for "no token" (<see cref="HasValue"/>).
 	/// </summary>
-	struct Token
+	readonly struct Token
 	{
 		public readonly int SourceId;
 		public readonly int FromCol, ToCol, FromLine, ToLine, PrevCol, PrevLine;

@@ -400,6 +400,36 @@ nilnilnil".Replace("\r", ""), r.String);
 			Assert.AreEqual("outer/outer/inner", r.Tuple[1].String);
 		}
 
+		// The slots above the arguments still hold what an earlier call passed: here a function that pcall could call.
+		[Test]
+		public void CallPath_ProtectedCallsReadOnlyTheirOwnArguments()
+		{
+			foreach (string code in new[] { "type(math.floor) pcall()", "rawequal(1, print) xpcall()", "rawequal(math.floor, print) xpcall(math.floor)" })
+			{
+				ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() => new Script().DoString(code), code);
+				StringAssert.Contains("value expected", ex.Message, code);
+			}
+
+			// xpcall needs its second argument only for an error.
+			DynValue r = new Script().DoString("local a, b = xpcall(math.floor, 5, 1.5) local c, d = xpcall(error, 5, 'x') return a, b, c, d");
+			Assert.AreEqual("true, 1, false", string.Join(", ", r.Tuple[0], r.Tuple[1], r.Tuple[2]));
+		}
+
+		// pcall lends its context to MoonSharp's own functions only: a host function can keep the one it got.
+		[Test]
+		public void CallPath_AContextThatAHostFunctionKeepsStaysItsOwn()
+		{
+			Script script = new Script();
+			var kept = new System.Collections.Generic.List<ScriptExecutionContext>();
+			script.Globals["keep"] = DynValue.NewCallback((ctx, args) => { kept.Add(ctx); return DynValue.Nil; });
+			script.DoString("pcall(keep)\npcall(math.floor, 1)\npcall(keep)\npcall(math.floor, 2)");
+
+			Assert.AreEqual(2, kept.Count);
+			Assert.AreNotSame(kept[0], kept[1]);
+			Assert.AreEqual(1, kept[0].CallingLocation.FromLine);
+			Assert.AreEqual(3, kept[1].CallingLocation.FromLine);
+		}
+
 		[Test]
 		public void CallPath_HostCallbacksMayKeepTheirArguments()
 		{
@@ -567,6 +597,22 @@ nilnilnil".Replace("\r", ""), r.String);
 		public void CallPath_VarArgsShapesFollowLua52()
 		{
 			Assert.AreEqual(VarArgsShapesExpected.TrimEnd('\n'), new Script().DoString(VarArgsShapes).String);
+		}
+
+		[Test]
+		public void CallPath_OnlySelectTakesAPartOfTheVarArgs()
+		{
+			// Every other function that the VM runs itself gets all of them after a number.
+			Assert.AreEqual("", new Script().DoString(@"
+				local function call(f, ...) return f(2, ...) end
+				local bad = ''
+				for _, name in ipairs { 'abs', 'floor', 'ceil', 'max', 'min', 'sqrt', 'type', 'tostring', 'rawequal', 'pcall', 'assert', 'len', 'char', 'rep', 'sub' } do
+					local f = math[name] or _G[name] or string[name]
+					local a, b, c = call(f, 3, 4, 5)
+					local d, e, g = f(2, 3, 4, 5)
+					if a ~= d or b ~= e or c ~= g then bad = bad .. name .. ' ' end
+				end
+				return bad").String);
 		}
 
 		[Test]
@@ -756,6 +802,12 @@ nilnilnil".Replace("\r", ""), r.String);
 				Assert.AreEqual(12, r.Number);
 				Assert.AreEqual(1, keeper.Kept.Count);
 				Assert.AreEqual(1, keeper.Kept[0].CallingLocation.FromLine);
+
+				// pcall lends a context too.
+				script.DoString("\n"
+					+ (path == "delegate" ? "local ok = pcall(keep, 1)" : "local ok = pcall(k.Keep, 1)") + "\npcall(k.Plain, 2)\npcall(tostring, 3)");
+				Assert.AreEqual(2, keeper.Kept.Count);
+				Assert.AreEqual(2, keeper.Kept[1].CallingLocation.FromLine);
 			}
 		}
 

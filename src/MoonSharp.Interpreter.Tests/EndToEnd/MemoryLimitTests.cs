@@ -304,6 +304,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(r.Tuple[3].IsNil());
 		}
 
+		// pcall runs a C# function in its own frame and has to count what comes back, as a plain call does.
+		[Test]
+		public void MemoryLimit_ResultsOfAProtectedCall()
+		{
+			foreach (string call in new[] { "string.upper, s", "string.reverse, s", "host, s" })
+			{
+				Script s = Limited(1 << 20);
+				s.Globals["host"] = DynValue.NewCallback((c, a) => DynValue.NewString(new string('y', a[0].String.Length)));
+				s.DoString("s = ('x'):rep(50000) held = {} n = 0");
+				ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString(@"
+					for i = 1, 200 do
+						local ok, r = pcall(" + call + @")
+						if not ok then error(r, 0) end
+						held[i] = r
+						n = i
+					end"), call);
+				StringAssert.Contains("not enough memory", ex.Message);
+				Assert.Less(s.Globals.Get("n").Number, 12, call);
+			}
+		}
+
 		// A key that was forgotten comes back and takes the keys after it out of the ordered prefix: each gets an entry,
 		// which is several times the memory of its value.
 		[Test]

@@ -135,7 +135,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			Type = pi.ParameterType;
 			HasDefaultValue = !(Framework.Do.IsDbNull(pi.DefaultValue));
 			DefaultValue = GetDefaultValue(pi);
-			IsOut = pi.IsOut;
+			IsOut = pi.IsOut && pi.ParameterType.IsByRef; // [Out] on an array only tells P/Invoke to copy it back
 			IsRef = pi.ParameterType.IsByRef;
 			IsVarArgs = (pi.ParameterType.IsArray && pi.GetCustomAttributes(typeof(ParamArrayAttribute), true).Any());
 		}

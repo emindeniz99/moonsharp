@@ -2600,3 +2600,9 @@ default got `Type.Missing`, which a struct or class parameter refused with an `A
 
 **After:** the parameter gets the enum value, and `default(T)` for `[Optional]`, in every binding mode. Both also
 show in `ParameterDescriptor.DefaultValue`.
+
+## An array marked `[Out]` is an argument
+
+`[Out]` on a parameter that is not by reference, as in `Read([In, Out] byte[] buffer, int index, int count)`, only
+matters to native calls. MoonSharp took it for an `out` parameter: the method got null for the array, and the
+script's arguments moved one place to the left. The array is an ordinary argument now.

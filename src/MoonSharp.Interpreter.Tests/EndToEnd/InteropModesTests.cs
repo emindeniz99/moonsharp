@@ -37,6 +37,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string Many(params Fruit[] fs) { return string.Join("+", fs.Select(f => f.ToString()).ToArray()); }
 			public string List(List<Fruit> fs) { return Many(fs.ToArray()); }
 			public string Keys(Dictionary<Fruit, int> d) { return Many(d.Keys.ToArray()); }
+			public string Buffer([Out] int[] b, int i) { return b[i].ToString(); }
 			public string Letter(char? c) { return c.HasValue ? c.ToString() : "none"; }
 			public string Default(int a, [Optional] int b, Fruit? f = Fruit.Plum) { return a + f.ToString() + b; }
 		}
@@ -239,6 +240,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void InteropModes_OmittedArgumentsTakeTheDefaultOfCSharp()
 		{
 			Check(typeof(Numbers), new Type[0], "o:Default(1)", "1Plum0", "o:Default(1, 2)", "1Plum2", "o:Default(1, 2, 0)", "1Apple2", "o:Default(1, nil, nil)", "10");
+		}
+
+		[Test]
+		public void InteropModes_AnArrayWithAnOutAttributeIsAnArgument()
+		{
+			Check(typeof(Numbers), new Type[0], "o:Buffer({4, 5}, 1)", "5");
 		}
 
 		[Test]

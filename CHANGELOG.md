@@ -205,6 +205,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `char?` takes a string, as `char` does.
 - An omitted argument with a nullable enum default, or an `[Optional]` one without a default,
   no longer throws `ArgumentException`.
+- Array parameters marked `[Out]` get the script's argument instead of null.
 
 ### Removed
 

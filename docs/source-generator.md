@@ -65,7 +65,7 @@ Release DLL grows in 512-byte steps: 0 bytes at `fab3ca7` (404,480 both),
 Scripts see no difference. The descriptor has the same members, names and
 overloads as the reflection one, and the same rules apply: overload
 resolution, extension methods, fuzzy names, metamethods, `__new`, nested
-types, `[MoonSharpHidden]`/`[MoonSharpVisible]`, `[MoonSharpHideMember]`,
+types, `[MoonSharpHidden]`/`[MoonSharpVisible]`, `[MoonSharpHideMember]`, `[MoonSharpShowMember]`,
 custom converters and `ExactInt64Interop`. The LuaCATS generator
 ([luacats.md](luacats.md)) reads the registered descriptor and, for results, the
 C# method behind it, so its declarations do not change either.

@@ -896,7 +896,7 @@ on such a member being missing, and Hardwire and LuaCATS output for types
 whose base classes declare public statics: the new members appear on the
 derived type too. For example, a registered Unity component now also exposes
 the public static methods of `UnityEngine.Object`, such as `Destroy` and
-`Instantiate`.
+`Instantiate`. (Those of an engine's classes are [hidden again](#scripts-do-not-see-what-unitys-classes-call-by-name).)
 
 ## Lists and dictionaries become tables under automatic registration
 
@@ -4889,6 +4889,29 @@ with `params DynValue[]` and `params object[]`. The compiler of the .NET SDK tak
 **After:** three overloads that end with the token. Code compiled before still finds the methods it was compiled against.
 
 **Affected:** nobody has to change code; a game in Unity can drop the `new DynValue[0]` it had to pass.
+
+## Scripts do not see what Unity's classes call by name
+
+**Before:** a registered `MonoBehaviour` showed scripts every public member of its base classes. `hero:SendMessage("Secret")`,
+`hero:Invoke("Secret", 0)` and `hero:StartCoroutine("Secret")` ran any method of the object with that name, also a private one, in every
+sandbox. `Hero.Destroy(x)` and the other static members of `UnityEngine.Object` came with each component too.
+
+**After:** a type that derives from a class of Unity does not show what it inherits from there and what
+
+- reaches C# by a name in text: `SendMessage`, `SendMessageUpwards`, `BroadcastMessage`, `Invoke`, `InvokeRepeating`,
+  `StartCoroutine(string)`. For Godot: `Call`, `Callv`, `CallDeferred`, `Get`, `Set`, `EmitSignal`, `Rpc` and their relatives;
+- is static, but for operators: `Destroy`, `Instantiate`, `FindObjectsOfType`, `DontDestroyOnLoad`.
+
+`name`, `transform`, `enabled`, `gameObject`, `GetComponent`, `CancelInvoke` and the rest stay. The error names the reason and the way back.
+All ways to bind do the same: reflection, generated bindings, Hardwire. LuaCATS lists the same members.
+
+To show one, write `[MoonSharpShowMember("SendMessage")]` on the class, or a public method of your own that sends what scripts may send.
+A class of the engine that you register itself shows what it declares: `UnityEngine.Object` its `Destroy`, and **`GameObject` its
+`SendMessage`**. Take that away with
+`((DispatchingUserDataDescriptor)UserData.RegisterType<GameObject>()).RemoveMember("SendMessage")`, and the same for `SendMessageUpwards`
+and `BroadcastMessage`.
+
+**Affected:** scripts that call these methods on a component. Bindings that were generated or hardwired before have to be made again.
 
 ## What the original changed between 2.0.0 and the base of this fork
 

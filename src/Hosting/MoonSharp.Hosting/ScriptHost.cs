@@ -32,7 +32,7 @@ namespace MoonSharp.Hosting
 		// By module, then by function.
 		readonly Dictionary<string, Dictionary<string, DynValue>> m_FunctionCache = new Dictionary<string, Dictionary<string, DynValue>>();
 		// What the scripts printed, as it stands in the JSON of the envelope.
-		readonly StringBuilder m_Output = new StringBuilder();
+		StringBuilder m_Output = new StringBuilder();
 		long m_Deadline;
 		string m_Interruption;
 		// Calls that run. More than one when a function of the host, called by a script, calls this host again.
@@ -350,7 +350,13 @@ namespace MoonSharp.Hosting
 			finally
 			{
 				m_Depth--;
-				m_Output.Length = printed;
+
+				// A StringBuilder keeps its capacity when its length goes back: without a new one, the context
+				// would hold the longest output of all its calls for good, next to what its memory limit counts.
+				if (printed == 0 && m_Output.Capacity > 4096)
+					m_Output = new StringBuilder();
+				else
+					m_Output.Length = printed;
 			}
 
 			return sb.ToString();

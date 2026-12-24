@@ -14,6 +14,7 @@ namespace MoonSharp.HostCheck
 		static int Main()
 		{
 			CallsInsideACall();
+			OutputIsGivenBack();
 
 			Console.WriteLine(s_Failures == 0 ? "host check: all passed" : "host check: " + s_Failures + " failed");
 			return s_Failures;
@@ -57,6 +58,24 @@ namespace MoonSharp.HostCheck
 
 			r = host.Run("c", "return 1 + 1", null);
 			Check("the context works after it", r.Contains("\"value\":2"), r);
+		}
+
+		// What one call printed is not memory of the context afterwards.
+		static void OutputIsGivenBack()
+		{
+			ScriptHost host = ScriptHost.Create(false);
+			host.Run("c", "return 1", null);
+			long before = GC.GetTotalMemory(true);
+
+			// 16 million characters, 32 MB.
+			string r = host.Run("c", "local line = ('x'):rep(999) for i = 1, 16000 do print(line) end", null);
+			Check("a long output arrives", r.Length > 16000000, r.Length + " characters");
+			r = null;
+			host.Run("c", "return 1", null);
+
+			long kept = GC.GetTotalMemory(true) - before;
+			Check("the context does not keep the buffer of a long output", kept < 4 << 20, kept + " bytes more than before");
+			GC.KeepAlive(host);
 		}
 	}
 }

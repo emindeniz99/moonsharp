@@ -40,7 +40,7 @@ Newest first in each part. "Standing" rules are also in [AGENTS.md](../AGENTS.md
 | Date | Decision | Reason |
 |---|---|---|
 | 2026-12-22 | Error positions keep MoonSharp's format, `script:(3,5-9): message`. `ScriptOptions.UseLuaErrorLocations` gives Lua's, `script:3: message`. | Hosts read the format, and the columns help. |
-| 2026-12-22 | A number prints enough digits to read it back, also in Lua 5.2, which prints 14. In a Lua 5.2 script `string.char` takes codes above 255. | Lua 5.5 and Luau print them too; strings are UTF-16. |
+| 2026-12-22 | A number prints enough digits to read it back, also in Lua 5.2, which prints 14. `string.char` takes codes above 255. `string.byte` gives them back in a Lua 5.5 script; in a Lua 5.2 script it stays at 63, for the hashes in saved data. | Lua 5.5 and Luau print them too; strings are UTF-16. |
 | 2026-10-28 | Where MoonSharp differed from Lua without a reason, it follows Lua, also when that breaks a script. Each change is in MIGRATING.md. | Breaking changes are allowed when they buy speed or correctness. |
 | 2026-10-28 | `pairs` goes in the order in which keys were added. | It costs 0.7% ([measured](research/table-order.md)), and JSON keeps its order from run to run. |
 | 2026-10-28 | `sin`, `cos`, `exp`, `log`, `pow` and `^` use the platform's maths library, so their last bit may differ between platforms. | `+ - * /`, `sqrt` and `floor` are exact everywhere. Nobody has met a problem that a library of our own would solve. |

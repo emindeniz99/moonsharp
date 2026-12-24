@@ -797,7 +797,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (i < 1 || i > s.Length)
 							return false;
 
-						return FastResult(argc, LuaValue.FromInteger(StringModule.Unicode2Ascii(s[i - 1])));
+						return FastResult(argc, LuaValue.FromInteger(s[i - 1]));
 					}
 				default:
 					return false;

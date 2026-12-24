@@ -3182,3 +3182,11 @@ counted as a missing one. On ARM64 and .NET 9 the result could be another one.
 and an infinity or nan is 0. The same for the length that `__len` returns.
 
 **Affected:** scripts that pass such a number.
+
+## `table.insert(t, v)` with a negative `__len`
+
+**Before:** "bad argument #2 to 'insert' (position out of bounds)", although the script gave no position.
+
+**After:** `v` is stored at `#t + 1`, as in Lua 5.2. `table.insert(t, pos, v)` still checks `pos`.
+
+**Affected:** tables whose `__len` gives a number below 0.

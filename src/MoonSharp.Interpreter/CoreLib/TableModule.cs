@@ -275,7 +275,8 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			int pos = Bit32Module.ToInt(vpos.Number);
 
-			if (pos > len + 1 || pos < 1)
+			// Lua checks the position only when the script gives one: it is below 1 for a __len below 0.
+			if (args.Count == 3 && (pos > len + 1 || pos < 1))
 				throw new ScriptRuntimeException("bad argument #2 to 'insert' (position out of bounds)");
 
 			for (int i = len; i >= pos; i--)

@@ -121,5 +121,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(table.remove(L(2^32 + 2)), select('#', table.unpack(L(2^32 + 2))))
 				put(select('#', table.unpack(L(1/0))))");
 		}
+
+		// With two arguments insert does not check the position, which only a __len below 0 can make wrong.
+		[Test]
+		public void TableInsert_AppendsForANegativeLength()
+		{
+			Check("nil x|bad argument #2 to 'insert' (position out of bounds)", @"
+				local t = setmetatable({ 1 }, { __len = function() return -3 end })
+				table.insert(t, 'x')
+				put(t[2], t[-2])
+				fail(table.insert, t, -2, 'y')");
+		}
 	}
 }

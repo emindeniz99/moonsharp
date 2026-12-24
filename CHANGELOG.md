@@ -320,6 +320,20 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   a dead worker during `load`, an interrupt and `close()` during a call, and reads strings of more
   than 20 million characters. Invalid JSON numbers and escapes are refused, and so is a result with
   the keys `1` and `"1"` in one table.
+- A Lua function of another `Script` is refused with a script error wherever it would be started
+  (calls, metamethods, iterators, `pcall`, `table.sort`, `string.gsub`, `load`, `debug.getinfo`).
+  The script ran one of its own functions in its place, or failed with an `IndexOutOfRangeException`.
+- `coroutine.resume` of a coroutine that runs or waits is refused and changes nothing. It marked the
+  coroutine dead while it ran, and `Script.RecycleCoroutine` then took the stacks of a running
+  coroutine.
+- `coroutine.resume` and `coroutine.wrap` of a coroutine with an `AutoYieldCounter` run it to its
+  next yield or its end. The script got an internal `YieldRequest` value, and the host an
+  `IndexOutOfRangeException` or `ArgumentException` later.
+- The check for two threads in one `Script` holds until the outermost call returns and covers the
+  script's coroutines. A nested call switched it off, and each refused entry used up one of the
+  thread's 200 nesting levels for good.
+- An extension method registered after the first call of a method goes on to win the calls it
+  matches best. It won one call, then the choice cached before it came back, in every `Script`.
 - A number past the integer range (`select(2^31, ...)`, `string.char(1/0)`, `table.unpack(t, 1/0, 3)`) means
   the same on every runtime. .NET 9 and later, and ARM64, gave other results than x64 on .NET 8.
 - Code that is unloaded can be collected: when a collectible `AssemblyLoadContext` unloads (code reload in

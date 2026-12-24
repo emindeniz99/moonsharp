@@ -3253,6 +3253,79 @@ These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
 
 **Affected:** callers that sent such JSON, or that caught the old exceptions.
 
+## A Lua function is refused in every script but its own
+
+A Lua function belongs to the `Script` that compiled it. `Script.Call`, `Table.Set` and `Script.Globals` already
+refused one of another script. A function that reached another script as the result of a C# function, as a userdata
+member or inside a table of its own script is now refused where it would be started: a call, a metamethod, an iterator
+of `for`, `pcall` and `xpcall` (function and message handler), `table.sort`, `string.gsub`, `load`, `coroutine.create`
+and `wrap`, `string.dump` and `debug.getinfo`. The error is a script error, `attempt to call a function owned by
+another script`, that `pcall` catches.
+
+**Before,** the script ran the code at that function's address in its own code: another function of its own, without
+an error, or an `IndexOutOfRangeException` or `NullReferenceException` that no `pcall` caught.
+
+**Affected:** hosts that hand Lua functions of one `Script` to another. They never worked. Call the function through
+its own script (`Closure.Call`, or a C# function that calls it), or load the code in the script that uses it.
+
+## A refused `coroutine.resume` leaves the coroutine as it was
+
+`coroutine.resume` of a coroutine that runs, or that waits for a coroutine it resumed, answers
+`false, "cannot resume non-suspended coroutine"`, as before. The coroutine keeps its state: `coroutine.status` goes on
+to say `running` or `normal`, `coroutine.running()` still says that the main coroutine is the main one, and
+`Coroutine.State` in C# is what it was.
+
+**Before,** the refused resume marked the coroutine dead while it went on running. A scheduler that asked for the
+status dropped it, a second resume said `cannot resume dead coroutine`, and `Script.RecycleCoroutine` accepted the
+running coroutine and cleared its stacks, which ended in an `IndexOutOfRangeException` in the host.
+
+**Affected:** nobody whose program relied on the status. A program that resumed the running coroutine by mistake now
+sees the same answer every time.
+
+## A script that resumes a coroutine does not see `AutoYieldCounter`
+
+`Coroutine.AutoYieldCounter` makes a coroutine stop after a number of instructions, so that the host that drives it
+with `Coroutine.Resume` gets control back. When a script resumes such a coroutine with `coroutine.resume` or through
+`coroutine.wrap`, there is no host to hand the forced yield to: the coroutine goes on until it yields or ends, and the
+script gets the same results as without a counter. A coroutine that the host left in a forced yield and a script then
+resumes goes on from where it stopped; the values of that `coroutine.resume` are dropped, because the coroutine is not
+inside a call of `coroutine.yield`. The host's own `Resume` slices as before.
+
+**Before,** `coroutine.resume` returned `true` and an internal value of type `YieldRequest`. Using it raised
+`Unexpected LuaType YieldRequest`; returning it from a coroutine of the host marked that one as force-suspended, and
+its next `Resume` threw `IndexOutOfRangeException`; `coroutine.resume(co, value)` on the coroutine threw an
+`ArgumentException` that `pcall` did not catch.
+
+**Affected:** hosts that set `AutoYieldCounter` on coroutines that scripts resume. The counter does not limit those
+runs; `ScriptOptions.InterruptHandler` does, for every coroutine.
+
+## One thread at a time in a `Script`, in all of its coroutines
+
+With `ScriptOptions.CheckThreadAccess` (the default), a thread that enters a `Script` while another thread is inside
+gets an `InvalidOperationException`. The thread of the outermost call owns the script until that call returns,
+whatever runs in between, and the check covers every way in: `Script.Call`, `DoString`, the typed calls of `Closure`
+and `Coroutine.Resume` of any coroutine of the script.
+
+**Before,** the check was per coroutine, so a second thread could resume a coroutine, or call the script while the
+first thread ran a coroutine. It was also switched off by the first nested call that returned (a C# function that
+calls Lua, `coroutine.resume`, `coroutine.wrap`): two threads then ran on one stack without an error. And every
+refused entry cost that thread one of its 200 levels of nesting into the VM for good: after 200 refusals every
+`Script` on the thread, new ones too, failed with `C stack overflow`.
+
+**Affected:** hosts that use one `Script` from two threads at the same time. That was never safe; they now get the
+exception every time. A thread may still use a script after another thread has left it.
+
+## An extension method registered late keeps its calls
+
+`UserData.RegisterExtensionType` after a method of the same name was called: the calls that the extension method
+matches best go to it from then on, as when the extension type is registered first.
+
+**Before,** it won the first such call. Every later call with the same argument types went back to the overload chosen
+before the registration, in every `Script` of the process.
+
+**Affected:** hosts that register extension types after scripts ran. Calls that reached the old overload by accident
+now reach the extension method.
+
 ## A number past the integer range means the same on every runtime
 
 **Before:** where a library function wants an integer, a number outside the range of an `int` (or infinity, or nan)

@@ -32,9 +32,9 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// </summary>
 		internal static bool IsNumericType(Type t)
 		{
-			return t == typeof(double) || t == typeof(int) || t == typeof(float) || t == typeof(long)
-				|| t == typeof(uint) || t == typeof(short) || t == typeof(ushort) || t == typeof(byte)
-				|| t == typeof(sbyte) || t == typeof(ulong) || t == typeof(decimal);
+			return t == TypeOf<double>.Value || t == TypeOf<int>.Value || t == TypeOf<float>.Value || t == TypeOf<long>.Value
+				|| t == TypeOf<uint>.Value || t == TypeOf<short>.Value || t == TypeOf<ushort>.Value || t == TypeOf<byte>.Value
+				|| t == TypeOf<sbyte>.Value || t == TypeOf<ulong>.Value || t == TypeOf<decimal>.Value;
 		}
 
 		/// <summary>
@@ -81,17 +81,17 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 			try
 			{
-				if (type == typeof(double)) return d;
-				if (type == typeof(sbyte)) return Convert.ToSByte(d);
-				if (type == typeof(byte)) return Convert.ToByte(d);
-				if (type == typeof(short)) return Convert.ToInt16(d);
-				if (type == typeof(ushort)) return Convert.ToUInt16(d);
-				if (type == typeof(int)) return Convert.ToInt32(d);
-				if (type == typeof(uint)) return Convert.ToUInt32(d);
-				if (type == typeof(long)) return ToInt64(d);
-				if (type == typeof(ulong)) return ToUInt64(d);
-				if (type == typeof(float)) return Convert.ToSingle(d);
-				if (type == typeof(decimal)) return Convert.ToDecimal(d);
+				if (type == TypeOf<double>.Value) return d;
+				if (type == TypeOf<sbyte>.Value) return Convert.ToSByte(d);
+				if (type == TypeOf<byte>.Value) return Convert.ToByte(d);
+				if (type == TypeOf<short>.Value) return Convert.ToInt16(d);
+				if (type == TypeOf<ushort>.Value) return Convert.ToUInt16(d);
+				if (type == TypeOf<int>.Value) return Convert.ToInt32(d);
+				if (type == TypeOf<uint>.Value) return Convert.ToUInt32(d);
+				if (type == TypeOf<long>.Value) return ToInt64(d);
+				if (type == TypeOf<ulong>.Value) return ToUInt64(d);
+				if (type == TypeOf<float>.Value) return Convert.ToSingle(d);
+				if (type == TypeOf<decimal>.Value) return Convert.ToDecimal(d);
 			}
 			catch (Exception)
 			{
@@ -130,8 +130,8 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		}
 
 		/// <summary>
-		/// The number in a box of one of the CLR numeric types, as <see cref="TypeToDouble"/> converts it; false for
-		/// every other object, an enum too. A test of a sealed type is a comparison of pointers.
+		/// The number in a box of one of the CLR numeric types; false for every other object, an enum too. "is" with a
+		/// sealed type is a comparison of pointers.
 		/// </summary>
 		internal static bool TryToDouble(object o, out double number)
 		{
@@ -154,30 +154,5 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 			return true;
 		}
-
-		/// <summary>
-		/// Converts a type to double
-		/// </summary>
-		internal static double TypeToDouble(Type type, object d)
-		{
-			if (type != typeof(double) &&
-				type != typeof(sbyte) &&
-				type != typeof(byte) &&
-				type != typeof(short) &&
-				type != typeof(ushort) &&
-				type != typeof(int) &&
-				type != typeof(uint) &&
-				type != typeof(long) &&
-				type != typeof(ulong) &&
-				type != typeof(float) &&
-				type != typeof(decimal))
-			{
-				return (double)d;
-			}
-
-			return Convert.ToDouble(d);
-		}
-
-
 	}
 }

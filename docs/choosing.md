@@ -89,21 +89,22 @@ public static class Level
 ## Facts
 
 A cell names its source. "M" is `docs/` here, "X" is xLua-NG's repository. A cell without a number says why. Rows without a
-source have the one of the game programs: 2026-12-24, one machine, the median of 25 runs.
+source have the one of the game programs: 2026-12-24, one machine, the best of 25 runs.
 
 | | MoonSharp | xLua-NG |
 |---|---|---|
 | Size added to an Android app (APK, ARM64, IL2CPP, October 2026) | 1.37 MB ([M](comparison-xlua-ng.md#apk-size-over-an-empty-project)) | 0.58 MB (minimal preset) to 1.62 MB (default) (same source) |
 | Size added to an iOS app | not measured: needs a Mac with Xcode | 0.39 to 0.77 MB, zipped `.app` ([X](https://github.com/emindeniz99/xlua-ng/blob/main/build/SIZE.md)) |
-| Nine game programs, time per step, Linux x64, IL2CPP code ([numbers](../src/DevTools/Research/WhichOne/README.md)) | 2.8 to 4.5 times that of xLua-NG with Lua 5.5 | with LuaJIT 2.0 to 20 times faster than with Lua 5.5, in eight of the nine; 1.3 to 2.4 times with its compiler off, as on iOS |
+| Nine game programs, time per step, Linux x64, IL2CPP code ([numbers](../src/DevTools/Research/WhichOne/README.md)) | 2.5 to 4.6 times that of xLua-NG with Lua 5.5, **with "Use incremental GC" off**. Unity has it on, and MoonSharp then takes about 1.75 times as long again ([why](research/2026-12-24-collection-length.md#the-price-of-write-barriers)); xLua-NG was not measured with it | with LuaJIT 2.1 to 21 times faster than with Lua 5.5, in eight of the nine; 1.3 to 2.5 times with its compiler off, as on iOS |
 | 18 small loops on an Android phone, October 2026 | 4.8 times that of xLua-NG, geometric mean; 0.8 to 13.8 ([M](comparison-xlua-ng.md#pure-lua-on-the-phone)) | LuaJIT not measured on a phone |
-| Lua calls a C# method with two numbers | 203 ns, 0 bytes of garbage | 60 ns, 0 bytes |
-| Lua reads, writes a C# number property | 214 and 142 ns, 36 and 26 bytes | 68 and 57 ns, 0 bytes |
-| Lua passes a string to C# and gets one back | 158 ns, 0 bytes | 129 ns, 64 bytes |
-| Lua passes a struct of three floats and gets one back | 648 ns, 109 bytes | 146 ns, 0 bytes |
-| C# calls a Lua function: two numbers; an object | 243 ns, 0 bytes; 892 ns, 44 bytes | 38 ns, 0 bytes; 66 ns, 0 bytes |
-| C# reads a number from a Lua table | 21 ns, 0 bytes | 49 ns, 0 bytes |
-| Ran in a Unity player | Android phone, October 2026. No player since; as IL2CPP code on Linux, 1,353 tests passed and 3 failed on 2026-12-23 ([M](research/2026-12-23-il2cpp-without-unity.md)) | Android phone, iOS Simulator, macOS, WebGL; not Windows or Linux ([X](https://github.com/emindeniz99/xlua-ng#supported-versions-and-platforms)) |
+| Lua calls a C# method with two numbers | 266 ns, 0 bytes of garbage | 73 ns, 0 bytes |
+| Lua reads, writes a C# number property | 173 and 176 ns, 0 bytes | 70 and 66 ns, 0 bytes |
+| Lua passes a string to C# and gets one back | 213 ns, 0 bytes | 167 ns, 64 bytes |
+| Lua passes a struct of three floats and gets one back | 369 ns, 96 bytes | 192 ns, 0 bytes |
+| C# calls a Lua function: two numbers; an object | 163 ns, 0 bytes; 192 ns, 64 bytes | 55 ns, 0 bytes; 96 ns, 0 bytes |
+| C# reads a number from a Lua table | 31 ns, 0 bytes | 82 ns, 0 bytes |
+| Start of a game: 50 C# types with generated bindings and 204 KB of Lua, IL2CPP code on Linux x64, medians ([X](https://github.com/emindeniz99/xlua-ng/blob/main/docs/research/2026-12-24-game-start.md)) | 43.3 ms with source, 22.8 ms with bytecode | 15.3 ms with source, 10.7 ms with bytecode |
+| Ran in a Unity player | Android phone, October 2026. No player since; as IL2CPP code on Linux, 2,003 tests passed and 4 failed on x64, 2,001 and 6 on emulated ARM64, on 2026-12-24 ([M](research/2026-12-24-il2cpp-arm64.md)) | Android phone, iOS Simulator, macOS, WebGL; not Windows or Linux ([X](https://github.com/emindeniz99/xlua-ng#supported-versions-and-platforms)) |
 | Ran outside Unity | .NET, Mono, NativeAOT (Linux x64), browser, JVM (Linux x64) ([M](hosting.md)) | .NET and Mono, with a library built for the system |
 | New Lua code after release | yes, as text or bytecode | yes, as text or bytecode |
 | Replace C# methods after release | no | with Lua, methods that were prepared before release ([X](https://github.com/emindeniz99/xlua-ng/blob/main/Assets/XLua/Doc/Hotfix_EN.md)) |

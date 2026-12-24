@@ -174,7 +174,7 @@ function outside and pass it a value.
 
 Arithmetic, reading and writing fields of tables, `for i = 1, #list`, calls between Lua functions, `local a, b = f()`,
 `math.max`, `pcall` of a Lua function, and C# methods, properties and events with numbers, strings, booleans and tables. A
-`for ... in pairs(t)` or `ipairs(t)` costs 304 to 352 bytes once, however long the table is.
+`for ... in pairs(t)`, `ipairs(t)` or `next, t` is free too, however it ends.
 
 ## Find it in your game
 

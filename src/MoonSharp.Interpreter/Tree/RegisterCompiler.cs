@@ -436,6 +436,24 @@ namespace MoonSharp.Interpreter.Tree
 			m_Scopes.Add(new RScope() { Local = local, From = Here, To = int.MaxValue, Written = written >= 0 ? written : Here });
 		}
 
+		/// <summary>
+		/// The address after the first instruction from <paramref name="start"/> on that writes the register. It can have parts of a
+		/// value from there on: a table that is filled, an operand.
+		/// </summary>
+		int FirstWrite(int start, int register)
+		{
+			for (int pc = start; pc < Here; pc++)
+			{
+				RInstr i = m_Code[pc];
+				int from = i.Op == ROp.Call ? i.B : i.A;
+
+				if (register >= from && register < Processor.ResultEnd(ref i, 0))
+					return pc + 1;
+			}
+
+			return Here;
+		}
+
 		void EndScopes(int first)
 		{
 			for (int k = first; k < m_Scopes.Count; k++)
@@ -524,7 +542,7 @@ namespace MoonSharp.Interpreter.Tree
 		}
 
 		/// <summary>
-		/// <paramref name="written"/> is for the new variables: the instruction from which on each can have its value.
+		/// <paramref name="written"/> is for the new variables: the instruction from which on each has its value or a part of it.
 		/// </summary>
 		void Assignment(AssignmentStatement s, int[] written)
 		{
@@ -563,12 +581,9 @@ namespace MoonSharp.Interpreter.Tree
 						}
 						else
 						{
-							// A constructor fills its table in place.
-							written[k] = Here;
+							int start = Here;
 							Expr(values[k], first + k, true);
-
-							if (!(Unwrap(values[k]) is TableConstructor))
-								written[k] = Here;
+							written[k] = FirstWrite(start, first + k);
 						}
 					}
 
@@ -1085,8 +1100,9 @@ namespace MoonSharp.Interpreter.Tree
 			LoopJumps save = EnterLoop(s.m_StackFrame);
 			int scopes = m_Scopes.Count;
 
+			// The IterCall writes them, and the IterTest reads the first.
 			foreach (SymbolRef name in s.m_Names)
-				Declare(name.i_Index);
+				Declare(name.i_Index, start + 2);
 
 			Block(s.m_Block, false);
 

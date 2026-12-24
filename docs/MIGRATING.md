@@ -4307,10 +4307,12 @@ Affected: hosts on 32-bit targets (memory) and hosts that turn the new mode on. 
   `for` closes its fourth value when the loop ends, so `for l in io.lines(name) do break end` closes the file. A
   file has `__close`. `__close` runs at the end of the block, at `break`, `goto` and `return`, and when an error
   unwinds the block; it cannot yield, and a coroutine cannot close itself. An exception that is no script error
-  (an interrupt, an exception of the host that is not a `ScriptRuntimeException`) closes on its way out too, as
-  `using` does in C#: each `__close` gets the exception's message, `pcall` does not catch the exception, and the
-  host gets it unchanged, also when a `__close` raises an error. The limits hold for these handlers: when one of
-  them is interrupted, the ones after it are not run. `error()` and `error(nil)` raise the text `<no error object>`, as Lua 5.5 does;
+  (an interrupt, an exception of the host that is not a `ScriptRuntimeException`) is the host stopping the
+  script, and no Lua code runs after it: a `__close` that is a Lua function is not called, and its variable counts
+  as closed. A `__close` that is a C# function (a file, a lock of the host) is called once, the last declared
+  first, with the exception's message; what it throws is dropped, and a call into the script from it fails with
+  `ScriptInterruptedException`. The host gets its exception unchanged. For a script error the handlers run as in
+  Lua, and their work counts against the limits. `error()` and `error(nil)` raise the text `<no error object>`, as Lua 5.5 does;
 - `global` declarations are there: `global x, y`, `global <const> *`, `global x = 1` (an error when `x` is
   already defined) and `global function f`. Where a declaration is in scope, a name that is neither local nor
   declared is a syntax error ("variable 'x' not declared"). `global` stays an ordinary name where no declaration

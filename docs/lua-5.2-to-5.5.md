@@ -82,8 +82,10 @@ declarations and `goto continue`-free loops with `<close>` values.
 - `DynValue.ToPrintString()` and `CastToString()` still write a float as Lua 5.2 does (`5` for `10 / 2`), because a
   value does not know its script. `ToPrintString(script)` and `CastToString(script)` give what the script's `print`
   shows (`5.0`).
-- An exception of a C# callback that is no `ScriptRuntimeException`, and an interrupt, now run the `__close`
-  handlers of the `<close>` variables on their way out. The host gets its exception unchanged.
+- An exception of a C# callback that is no `ScriptRuntimeException`, and an interrupt, stop the script: no Lua
+  code runs after them, so a `__close` written in Lua is not called. A `__close` that is a C# function is called,
+  once each, the last declared first; put the clean-up that must happen (a file, a lock) there. A call into the
+  script from it is refused. The host gets its exception unchanged.
 - Code that searches `ScriptRuntimeException.Message` for the texts of Lua 5.2 needs a look (table above).
 
 How C# numbers become integers and floats (`int`, `long`, `double`, lists, JSON) is being built on a branch of its

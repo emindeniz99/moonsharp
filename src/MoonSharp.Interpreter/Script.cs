@@ -142,6 +142,10 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal Tree.NameTable CompiledNames;
 
+		// The exception with which the host is stopping this script, while the C# __close functions of what it
+		// leaves run: a call into the script is refused then.
+		internal Exception Stopping;
+
 		/// <summary>
 		/// Gets the default global table for this script. Unless a different table is intentionally passed (or setfenv has been used)
 		/// execution uses this table.

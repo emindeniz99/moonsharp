@@ -113,6 +113,13 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   and field writes are compiled. Indexers, operators and `==` of userdata need no
   callback per use: `list[1]` allocates nothing, 400 bytes before
   ([measurements](docs/research/2026-12-24-clr-calls.md)).
+- Code from the source generator allocates nothing when a script reads or writes a
+  property or field with a number, string, boolean, table or enum (40 bytes before), and
+  40 bytes less for an object from C#. For this `HardwiredMemberDescriptor` has two more
+  protected methods, and `ScriptExecutionContext.Return` takes an object. A source
+  generator that is newer than the library stops the build with error MSUD003; code that
+  an older generator wrote keeps working
+  ([docs/source-generator.md](docs/source-generator.md#versions)).
 - Fewer allocations in the standard library: loops over `pairs`, `ipairs` and
   `next` allocate nothing per step, library functions return numbers, strings and
   several results (`string.find`, `gsub`, `table.unpack`) without a `DynValue`, and `table.sort`, `table.unpack` and `string.gsub` with a

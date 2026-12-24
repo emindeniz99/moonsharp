@@ -78,10 +78,10 @@ namespace MoonSharp.Interpreter.CoreLib
 				{
 					int first;
 					LuaValue[] results = executionContext.ReserveResults(4, out first);
-					results[first] = Next.ToLuaValue();
-					results[first + 1] = plain;
-					results[first + 2] = LuaValue.Nil;
-					results[first + 3] = LuaValue.Nil;
+					results[first].Set(Next.ToLuaValue());
+					results[first + 1].Set(plain);
+					results[first + 2].Set(LuaValue.Nil);
+					results[first + 3].Set(LuaValue.Nil);
 					return ScriptExecutionContext.ResultInContext;
 				}
 			}
@@ -136,10 +136,10 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue table = args.AsType(0, "next", DataType.Table);
 			DynValue index = args[1];
 
-			LuaValue key, value;
+			LuaValue key = default(LuaValue), value = default(LuaValue);
 			int steps;
 
-			if (!table.Table.Next(index.ToLuaValue(), out key, out value, out steps))
+			if (!table.Table.Next(index.ToLuaValue(), ref key, ref value, out steps))
 				throw new ScriptRuntimeException("invalid key to 'next'").WithoutLuaPosition();
 
 			executionContext.LibraryWork(steps);

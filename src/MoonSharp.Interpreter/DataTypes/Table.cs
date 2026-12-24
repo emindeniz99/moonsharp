@@ -157,7 +157,7 @@ namespace MoonSharp.Interpreter
 		internal void SetString(string key, int hash, LuaValue value)
 		{
 			CheckOwnership(ref value);
-			SetString(key, hash, LuaValue.FromString(key), ref value);
+			SetString(key, hash, ref value);
 		}
 
 		/// <summary>
@@ -189,7 +189,7 @@ namespace MoonSharp.Interpreter
 				return false;
 
 			// Field by field: assigning the struct makes t.x 5 to 13% slower on .NET 8.
-			value.Object = e.Value.Object;
+			value.StoreObject(e.Value.Object);
 			value.Number = e.Value.Number;
 			value.Type = e.Value.Type;
 			return true;
@@ -212,7 +212,7 @@ namespace MoonSharp.Interpreter
 			if (slot.Type == DataType.Nil)
 				return false;
 
-			value = slot;
+			value.Set(ref slot);
 			return true;
 		}
 
@@ -234,7 +234,7 @@ namespace MoonSharp.Interpreter
 				return false;
 
 			CheckOwnership(ref value);
-			slot = value;
+			slot.Set(ref value);
 			return true;
 		}
 
@@ -258,7 +258,7 @@ namespace MoonSharp.Interpreter
 				return false;
 
 			CheckOwnership(ref value);
-			e.Value = value;
+			e.Value.Set(ref value);
 			return true;
 		}
 
@@ -886,8 +886,8 @@ namespace MoonSharp.Interpreter
 		{
 			int i = m_Count++;
 			int b = Bucket(hash);
-			m_Entries[i].Key = key;
-			m_Entries[i].Value = value;
+			m_Entries[i].Key.Set(ref key);
+			m_Entries[i].Value.Set(ref value);
 			m_Entries[i].Hash = hash;
 			m_Entries[i].Next = m_Buckets[b] - 1;
 			m_Buckets[b] = i + 1;
@@ -1062,7 +1062,7 @@ namespace MoonSharp.Interpreter
 			}
 			else
 			{
-				m_Entries[i].Value = value;
+				m_Entries[i].Value.Set(ref value);
 
 				if (!wasLive)
 				{
@@ -1323,7 +1323,7 @@ namespace MoonSharp.Interpreter
 			}
 
 			// AddEntry may rebuild the hash part, which writes m_Array but never moves it
-			m_Array[key - 1] = value;
+			m_Array[key - 1].Set(ref value);
 
 			if (!wasLive)
 			{
@@ -1430,7 +1430,7 @@ namespace MoonSharp.Interpreter
 			AfterInsert();
 		}
 
-		void SetString(string s, int hash, LuaValue key, ref LuaValue value)
+		void SetString(string s, int hash, ref LuaValue value)
 		{
 			CheckWritable();
 			MetaAbsent = 0;
@@ -1445,7 +1445,11 @@ namespace MoonSharp.Interpreter
 			if (value.IsNil())
 				return;
 
-			AddEntry(key, hash, ref value);
+			AddEntry(LuaValue.Nil, hash, ref value);
+			// In its place, not in a LuaValue on the way there (LuaValue.StoreObject).
+			ref LuaValue key = ref m_Entries[m_Count - 1].Key;
+			key.StoreObject(s);
+			key.Type = DataType.String;
 			AfterInsert();
 		}
 
@@ -1460,7 +1464,7 @@ namespace MoonSharp.Interpreter
 					{
 						CheckOwnership(ref value);
 						string s = (string)key.Object;
-						SetString(s, HashString(s), key, ref value);
+						SetString(s, HashString(s), ref value);
 						return;
 					}
 				case DataType.Number:
@@ -1560,7 +1564,7 @@ namespace MoonSharp.Interpreter
 			LuaValue k = LuaValue.FromString(key), v = In(value);
 			CheckOwnership(ref v);
 			ChargeGiven(ref k, ref v);
-			SetString(key, HashString(key), k, ref v);
+			SetString(key, HashString(key), ref v);
 		}
 
 		/// <summary>
@@ -1886,7 +1890,7 @@ namespace MoonSharp.Interpreter
 					Unlink(p);
 			}
 
-			arr[key - 1] = LuaValue.Nil;
+			arr[key - 1].SetNil();
 
 			if (wasLive && key <= m_Length)
 				CutLength(key);
@@ -1955,7 +1959,7 @@ namespace MoonSharp.Interpreter
 
 		// Finds the first live key at a position >= pos. Positions [0, m_Prefix) are the prefix keys, the
 		// rest are entries and, from the entry of the run on, its keys.
-		bool Advance(ref int pos, out LuaValue key, out LuaValue value)
+		bool Advance(ref int pos, ref LuaValue key, ref LuaValue value)
 		{
 			int head = m_Prefix;
 			LuaValue[] arr = m_Array;
@@ -1964,8 +1968,8 @@ namespace MoonSharp.Interpreter
 			{
 				if (arr[pos].Type != DataType.Nil)
 				{
-					key = LuaValue.FromNumber(pos + 1);
-					value = arr[pos];
+					key.SetNumber(pos + 1);
+					value.Set(ref arr[pos]);
 					pos++;
 					return true;
 				}
@@ -1989,13 +1993,13 @@ namespace MoonSharp.Interpreter
 					if (arr[k - 1].Type == DataType.Nil)
 						continue;
 
-					key = LuaValue.FromNumber(k);
-					value = arr[k - 1];
+					key.SetNumber(k);
+					value.Set(ref arr[k - 1]);
 				}
 				else
 				{
-					key = entries[i].Key;
-					value = entries[i].Value;
+					key.Set(ref entries[i].Key);
+					value.Set(ref entries[i].Value);
 				}
 
 				pos = head + i + 1;
@@ -2011,16 +2015,16 @@ namespace MoonSharp.Interpreter
 				{
 					if (arr[k - 1].Type != DataType.Nil)
 					{
-						key = LuaValue.FromNumber(k);
-						value = arr[k - 1];
+						key.SetNumber(k);
+						value.Set(ref arr[k - 1]);
 						pos = head + count + k - first + 1;
 						return true;
 					}
 				}
 			}
 
-			key = LuaValue.Nil;
-			value = LuaValue.Nil;
+			key.SetNil();
+			value.SetNil();
 			pos = int.MaxValue;
 			return false;
 		}
@@ -2075,7 +2079,7 @@ namespace MoonSharp.Interpreter
 		/// the end of the table. False when the key is not in the table. <paramref name="steps"/> is how many
 		/// places it looked at: many where a table held keys that are gone.
 		/// </summary>
-		internal bool Next(LuaValue key, out LuaValue nextKey, out LuaValue value, out int steps)
+		internal bool Next(LuaValue key, ref LuaValue nextKey, ref LuaValue value, out int steps)
 		{
 			int pos = 0;
 			steps = 0;
@@ -2086,7 +2090,8 @@ namespace MoonSharp.Interpreter
 
 				if (pos < 0)
 				{
-					nextKey = value = LuaValue.Nil;
+					nextKey.SetNil();
+					value.SetNil();
 					return false;
 				}
 
@@ -2094,7 +2099,7 @@ namespace MoonSharp.Interpreter
 			}
 
 			int start = pos;
-			Advance(ref pos, out nextKey, out value);
+			Advance(ref pos, ref nextKey, ref value);
 			steps += Steps(start, pos);
 			return true;
 		}
@@ -2119,18 +2124,18 @@ namespace MoonSharp.Interpreter
 		/// this table's order. <paramref name="sequence"/> is the loop's: 0 at the start, then how many keys of the
 		/// first kind it had, complemented once those are done; ~0 when <see cref="Next"/> gives none of them again.
 		/// </summary>
-		internal bool NextInOrder(LuaValue key, ref int sequence, out LuaValue nextKey, out LuaValue value, out int steps)
+		internal bool NextInOrder(LuaValue key, ref int sequence, ref LuaValue nextKey, ref LuaValue value, out int steps)
 		{
 			int pos;
 			steps = 0;
 
 			if (sequence >= 0)
 			{
-				value = RawGetValue(sequence + 1);
+				value.Set(RawGetValue(sequence + 1));
 
 				if (value.Type != DataType.Nil)
 				{
-					nextKey = LuaValue.FromNumber(++sequence);
+					nextKey.SetNumber(++sequence);
 					return true;
 				}
 
@@ -2143,14 +2148,15 @@ namespace MoonSharp.Interpreter
 
 				if (pos == 0)
 				{
-					nextKey = value = LuaValue.Nil;
+					nextKey.SetNil();
+					value.SetNil();
 					return false;
 				}
 			}
 
 			int start = pos;
 
-			while (Advance(ref pos, out nextKey, out value) && nextKey.Type == DataType.Number
+			while (Advance(ref pos, ref nextKey, ref value) && nextKey.Type == DataType.Number
 				&& nextKey.Number >= 1 && nextKey.Number <= ~sequence && nextKey.Number == (int)nextKey.Number)
 			{
 			}
@@ -2164,10 +2170,10 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public TablePair? NextKey(DynValue v)
 		{
-			LuaValue key, value;
+			LuaValue key = default(LuaValue), value = default(LuaValue);
 			int steps;
 
-			if (!Next(v.ToLuaValue(m_Owner), out key, out value, out steps))
+			if (!Next(v.ToLuaValue(m_Owner), ref key, ref value, out steps))
 				return null;
 
 			if (m_IntegerKeys)
@@ -2179,9 +2185,9 @@ namespace MoonSharp.Interpreter
 		IEnumerable<TablePair> EnumeratePairs()
 		{
 			int pos = 0;
-			LuaValue key, value;
+			LuaValue key = default(LuaValue), value = default(LuaValue);
 
-			while (Advance(ref pos, out key, out value))
+			while (Advance(ref pos, ref key, ref value))
 			{
 				if (m_IntegerKeys)
 					ToIntegerKey(ref key);

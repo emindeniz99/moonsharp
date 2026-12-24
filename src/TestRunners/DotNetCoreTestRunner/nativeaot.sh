@@ -24,13 +24,13 @@ discovered_tests() {
 }
 
 # The build logs carry the trim and AOT analysis warnings.
-dotnet build "$here" -c Release -nologo > "$out/build.log" 2>&1 || { tail -n 50 "$out/build.log"; exit 1; }
-dotnet publish "$here" -c Release -r "$rid" -p:NativeAot=true -o "$out" -nologo > "$out/publish.log" 2>&1 || { tail -n 50 "$out/publish.log"; exit 1; }
+dotnet build "$here" -c Release -f net10.0 -nologo > "$out/build.log" 2>&1 || { tail -n 50 "$out/build.log"; exit 1; }
+dotnet publish "$here" -c Release -f net10.0 -r "$rid" -p:NativeAot=true -o "$out" -nologo > "$out/publish.log" 2>&1 || { tail -n 50 "$out/publish.log"; exit 1; }
 
 # The runner reads TestMore/ relative to the working directory. Its exit code is the number of
 # failed tests, at most 100; 1 when no test passed; not 0 when it crashes.
 set +e
-(cd "$here/bin/Release/net8.0" && timeout 600 dotnet DotNetCoreTestRunner.dll /unit) > "$out/jit.log" 2>&1
+(cd "$here/bin/Release/net10.0" && timeout 600 dotnet DotNetCoreTestRunner.dll /unit) > "$out/jit.log" 2>&1
 jit_status=$?
 (cd "$out" && timeout 900 ./DotNetCoreTestRunner /unit) > "$out/aot.log" 2>&1
 aot_status=$?

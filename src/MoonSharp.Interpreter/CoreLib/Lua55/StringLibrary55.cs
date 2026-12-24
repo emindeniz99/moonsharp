@@ -45,6 +45,15 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				return s;
 
 			executionContext.StringWork(s.Length);
+			int k = 0;
+
+			while (k < s.Length && s[k] < 0x80)
+				k++;
+
+			// Of ASCII letters alone the invariant culture changes the same ones, without an array in between.
+			if (k == s.Length)
+				return from == 'a' ? s.ToUpperInvariant() : s.ToLowerInvariant();
+
 			char[] chars = s.ToCharArray();
 
 			for (; i < chars.Length; i++)
@@ -113,7 +122,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				LuaValue[] results = executionContext.ReserveResults(count, out first);
 
 				for (int k = 0; k < count; k++)
-					results[first + k] = LuaValue.FromInteger(StringModule.Unicode2Ascii(s[(int)i - 1 + k]));
+					results[first + k].SetInteger(StringModule.Unicode2Ascii(s[(int)i - 1 + k]));
 
 				return ScriptExecutionContext.ResultInContext;
 			}

@@ -6,7 +6,7 @@
         IL2CPP that runs here). See README.md.
     -->
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <OutputType>Exe</OutputType>
         <Optimize>true</Optimize>
         <IsPackable>false</IsPackable>

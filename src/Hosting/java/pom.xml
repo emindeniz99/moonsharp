@@ -25,13 +25,13 @@
          (GHSA-f525-44xv-f2qj, fixed in 11.0.25). -->
     <tomcat.version>11.0.27</tomcat.version>
     <!-- Built by: dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli -->
-    <moonsharp.host.dll>${maven.multiModuleProjectDirectory}/../MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll</moonsharp.host.dll>
+    <moonsharp.host.dll>${maven.multiModuleProjectDirectory}/../MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll</moonsharp.host.dll>
     <moonsharp.fixtures>${maven.multiModuleProjectDirectory}/../fixtures</moonsharp.fixtures>
     <!-- In-process variants (docs/hosting.md, "Java: in process"). Their tests are skipped when these are
          missing, unless -Dmoonsharp.inprocess.required=true. -->
     <moonsharp.jni.lib>${maven.multiModuleProjectDirectory}/../native/build/libmoonsharp_jni.so</moonsharp.jni.lib>
-    <moonsharp.native.dll>${maven.multiModuleProjectDirectory}/../MoonSharp.Hosting.Native/bin/Release/net8.0/MoonSharp.Hosting.Native.dll</moonsharp.native.dll>
-    <moonsharp.aot.lib>${maven.multiModuleProjectDirectory}/../MoonSharp.Hosting.Native/bin/Release/net8.0/linux-x64/publish/MoonSharp.Hosting.Native.so</moonsharp.aot.lib>
+    <moonsharp.native.dll>${maven.multiModuleProjectDirectory}/../MoonSharp.Hosting.Native/bin/Release/net10.0/MoonSharp.Hosting.Native.dll</moonsharp.native.dll>
+    <moonsharp.aot.lib>${maven.multiModuleProjectDirectory}/../MoonSharp.Hosting.Native/bin/Release/net10.0/linux-x64/publish/MoonSharp.Hosting.Native.so</moonsharp.aot.lib>
     <moonsharp.inprocess.required>false</moonsharp.inprocess.required>
   </properties>
 

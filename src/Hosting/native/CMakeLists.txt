@@ -5,7 +5,7 @@
 #   cmake --build src/Hosting/native/build
 #
 # nethost is linked statically, so the .so needs nothing at run time besides libc and, for the CoreCLR
-# path, an installed .NET 8 runtime.
+# path, an installed .NET 10 runtime.
 cmake_minimum_required(VERSION 3.18)
 project(moonsharp_native C)
 

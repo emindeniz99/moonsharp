@@ -14,7 +14,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// The last argument passed no value. The one before it is last now and still passes one value, the
 			// first or nil: its Tuple or Void must not be read as a last argument again (f(g(), h())).
 			if (expanded == argsCount - 1 && expanded > 0)
-				m_ValueStack.Peek() = ParameterValue(m_ValueStack.Peek());
+				m_ValueStack.Peek().Set(ParameterValue(m_ValueStack.Peek()));
 
 			return expanded;
 		}
@@ -41,7 +41,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				LuaValue[] source = varArgs.Items, items = m_ValueStack.Items;
 
 				for (int k = 0; k < count; k++)
-					items[top + k] = source[first + k];
+					items[top + k].Set(ref source[first + k]);
 
 				return argsCount + count;
 			}
@@ -69,7 +69,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			for (int k = m_ValueStack.Count - argsCount; k < m_ValueStack.Count; k++)
 			{
 				if (items[k].Type == DataType.Tuple)
-					items[k] = items[k].ToScalar();
+					items[k].Set(items[k].ToScalar());
 			}
 		}
 	}

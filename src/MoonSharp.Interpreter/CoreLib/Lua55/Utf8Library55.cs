@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 using MoonSharp.Interpreter.Execution.VM;
@@ -16,8 +17,8 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		const string Invalid = "invalid UTF-8 code";
 
 		static readonly uint[] s_Limits = { ~0u, 0x80, 0x800, 0x10000, 0x200000, 0x4000000 };
-		static readonly DynValue s_StrictIterator = DynValue.NewCallback((c, a) => Next(a, true), "codes");
-		static readonly DynValue s_LaxIterator = DynValue.NewCallback((c, a) => Next(a, false), "codes");
+		static readonly DynValue s_StrictIterator = Iterator((c, a) => Next(c, a, true));
+		static readonly DynValue s_LaxIterator = Iterator((c, a) => Next(c, a, false));
 
 		public static void Install(Table globals)
 		{
@@ -118,7 +119,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				int next = Decode(s, (int)posi, !lax, out code);
 
 				if (next < 0)
-					return DynValue.NewTuple(DynValue.Nil, DynValue.NewInteger(posi + 1));
+					return executionContext.Results(LuaValue.Nil, LuaValue.FromInteger(posi + 1));
 
 				posi = next;
 				n++;
@@ -147,7 +148,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			if (pose - posi >= TableModule.MaxUnpackResults)
 				throw new ScriptRuntimeException("string slice too long");
 
-			List<DynValue> codes = new List<DynValue>();
+			List<DynValue> codes = null;
 
 			for (int pos = (int)posi - 1; pos < pose;)
 			{
@@ -157,11 +158,18 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				if (pos < 0)
 					throw new ScriptRuntimeException(Invalid);
 
+				if (codes == null && pos >= pose)
+				{
+					executionContext.LibraryWork(1);
+					return executionContext.Result(LuaValue.FromInteger(code));
+				}
+
+				codes = codes ?? new List<DynValue>();
 				codes.Add(DynValue.NewInteger(code));
 			}
 
 			executionContext.LibraryWork(codes.Count);
-			return codes.Count == 1 ? codes[0] : DynValue.NewTuple(codes.ToArray());
+			return DynValue.NewTuple(codes.ToArray());
 		}
 
 		// The UTF-8 bytes of each code, up to six for a code beyond Unicode, each byte in a char.
@@ -270,10 +278,18 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			}
 
 			executionContext.LibraryWork(s.Length >> 4);
-			return DynValue.NewTuple(DynValue.NewInteger(pos + 1), DynValue.NewInteger(last + 1));
+			return executionContext.Results(LuaValue.FromInteger(pos + 1), LuaValue.FromInteger(last + 1));
 		}
 
-		static DynValue Next(CallbackArguments args, bool strict)
+		// As the functions of the library: no copy of the arguments, the results on the value stack.
+		static DynValue Iterator(Func<ScriptExecutionContext, CallbackArguments, DynValue> next)
+		{
+			DynValue v = CallbackFunction.NewInternal(next, "codes");
+			v.Callback.ReadsArgumentsInPlace = true;
+			return v;
+		}
+
+		static DynValue Next(ScriptExecutionContext executionContext, CallbackArguments args, bool strict)
 		{
 			string s = Library55.String(args, 0, "codes");
 			LuaValue control = args.GetLuaValue(1);
@@ -292,7 +308,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			if (next < 0 || IsContinuation(s, next))
 				throw new ScriptRuntimeException(Invalid);
 
-			return DynValue.NewTuple(DynValue.NewInteger((long)n + 1), DynValue.NewInteger(code));
+			return executionContext.Results(LuaValue.FromInteger((long)n + 1), LuaValue.FromInteger(code));
 		}
 
 		static DynValue codes(ScriptExecutionContext executionContext, CallbackArguments args)
@@ -302,7 +318,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			if (IsContinuation(s, 0))
 				throw ScriptRuntimeException.BadArgument(0, "codes", Invalid);
 
-			return DynValue.NewTuple(args[1].CastToBool() ? s_LaxIterator : s_StrictIterator, DynValue.NewString(s), DynValue.NewInteger(0));
+			return executionContext.Results((args.GetLuaValue(1).CastToBool() ? s_LaxIterator : s_StrictIterator).ToLuaValue(), LuaValue.FromString(s), LuaValue.FromInteger(0));
 		}
 	}
 }

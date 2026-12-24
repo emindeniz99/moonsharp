@@ -16,7 +16,8 @@ frame, a score, ten coroutines, timers, 20 bullets a second. Over 10,000 frames,
 | Longest frame | 10 to 13 ms | 12 to 20 ms | 0.3 to 1.6 ms |
 | Frames that took over 1 ms longer | 21 to 28 | 15 to 22 | 0 to 1 |
 
-A library can make fewer collections, not shorter ones: how long one takes depends on what the game keeps.
+A library can make fewer collections, not shorter ones: how long one takes depends on what the game keeps. Unity's incremental
+collector splits them, and Lua takes about 1.2 times as long with it: [which setting to take](unity-setup.md#the-incremental-garbage-collector).
 
 IL2CPP code from Unity 6000.0's own tools, on a Linux x64 desktop. **Not measured on a phone**, where a collection takes longer,
 and without Unity's engine. How: [research/2026-12-24-frame-garbage.md](research/2026-12-24-frame-garbage.md).

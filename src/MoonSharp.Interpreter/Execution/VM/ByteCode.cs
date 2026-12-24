@@ -22,14 +22,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal SourceText Text;
 
-		internal CodeInstruction[] Code = new CodeInstruction[0];
-		internal LuaValue[] Constants = new LuaValue[0];
-		internal FieldSite[] Fields = new FieldSite[0];
-		internal SymbolRef[] Symbols = new SymbolRef[0];
-		internal SymbolRef[][] SymbolLists = new SymbolRef[0][];
-		string[] m_Names = new string[0];
-		SourceRef[] m_Sources = new SourceRef[0];
-		int[] m_SourceOf = new int[0];
+		// A load gives them their room at once.
+		static readonly CodeInstruction[] s_NoCode = new CodeInstruction[0];
+		static readonly int[] s_NoSources = new int[0];
+
+		internal CodeInstruction[] Code = s_NoCode;
+		internal LuaValue[] Constants = new LuaValue[4];
+		internal FieldSite[] Fields = new FieldSite[4];
+		internal SymbolRef[] Symbols = new SymbolRef[4];
+		internal SymbolRef[][] SymbolLists = new SymbolRef[4][];
+		string[] m_Names = new string[4];
+		SourceRef[] m_Sources = new SourceRef[4];
+		int[] m_SourceOf = s_NoSources;
 		int m_ConstantCount, m_FieldCount, m_SymbolCount, m_SymbolListCount, m_NameCount, m_SourceCount;
 
 		/// <summary>
@@ -110,7 +114,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal void Seal(int fuseFrom)
 		{
 			Script.CountCode(this);
+
+			// Only a load needs these.
 			m_Keys = null;
+			m_SourceRefStack = null;
+			LoopTracker = null;
+
 
 			Reserve(ref Code, Count + 1);
 			Trim(ref Code, Count + 1);
@@ -310,7 +319,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		static void Reserve<T>(ref T[] items, int count)
 		{
 			if (count > items.Length)
-				Array.Resize(ref items, Math.Max(count, items.Length < 4 ? 4 : items.Length < 64 ? items.Length * 2 : items.Length + (items.Length >> 1)));
+				Array.Resize(ref items, Math.Max(count, items.Length < 64 ? items.Length * 2 : items.Length + (items.Length >> 1)));
 		}
 
 		// Nothing is added after a chunk is complete.

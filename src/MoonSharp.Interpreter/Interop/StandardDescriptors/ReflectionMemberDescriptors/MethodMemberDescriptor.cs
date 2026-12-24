@@ -96,8 +96,9 @@ namespace MoonSharp.Interpreter.Interop
 			if (accessMode == InteropAccessMode.HideMembers)
 				throw new ArgumentException("Invalid accessMode");
 
-			// A compiled call takes no ref parameter and cannot return a ref (an array's Address) or a ref struct.
-			if (accessMode != InteropAccessMode.Reflection && (parameters.Any(p => p.Type.IsByRef) || (!IsConstructor && !CanBeObject(((MethodInfo)methodBase).ReturnType))))
+			// A compiled call takes no ref parameter and no __arglist (Mono fails for string's), and cannot return a ref
+			// (an array's Address) or a new ref struct.
+			if (accessMode != InteropAccessMode.Reflection && (parameters.Any(p => p.Type.IsByRef) || (methodBase.CallingConvention & CallingConventions.VarArgs) == CallingConventions.VarArgs || !CanBeObject(IsConstructor ? methodBase.DeclaringType : ((MethodInfo)methodBase).ReturnType)))
 				accessMode = InteropAccessMode.Reflection;
 
 			this.AccessMode = accessMode;
@@ -447,11 +448,11 @@ namespace MoonSharp.Interpreter.Interop
 		}
 
 		/// <summary>
-		/// Whether a compiled call can return a value of the type as an object: not a reference, not a ref struct.
+		/// Whether a compiled call can return a value of the type as an object: not a reference, a pointer or a ref struct.
 		/// </summary>
 		internal static bool CanBeObject(Type type)
 		{
-			return !type.IsByRef && !(Framework.Do.IsValueType(type) && !type.IsPrimitive && IsByRefLike(type));
+			return !type.IsByRef && !type.IsPointer && !(Framework.Do.IsValueType(type) && !type.IsPrimitive && IsByRefLike(type));
 		}
 
 		internal static bool IsInitOnly(MethodInfo setter)

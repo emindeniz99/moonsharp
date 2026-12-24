@@ -2689,6 +2689,32 @@ first, earlier in the same way on every host.
 
 **Affected:** hosts whose handler counts its own calls.
 
+## The interrupt handler runs during a long `#t` and a long plain find
+
+**Before:** a store next to a hole of an array (`t[k] = v` where `t[k + 1]` has a value) followed the values after
+it at once, as one instruction, however many there were. `string.find(s, p, 1, true)`, and `find` with a pattern
+without special characters, was one call of `String.IndexOf`.
+
+**After:** the store does not look further; `#t`, `table.insert(t, v)` and the other readers of the length follow
+the values when they ask, and 64 or more of them count as work, so the handler can run there. A plain find
+that could take more than 2^24 steps (places times pattern length) runs in pieces with the handler between
+them. The values of `#t` and of `Table.Length` are the same as before, the first border; the instruction
+count that the handler receives does not change.
+
+**Affected:** hosts whose handler counts its own calls.
+
+## Tables charge less memory for integer keys in a row
+
+**Before:** an integer key of the array part that was not stored as 1, 2, 3, ... from an empty table had an entry in
+the hash part for its place in the order of `pairs`: every key of `{ n = 0 }` filled from 1, or of a table filled
+from 0. A table filled from 2 kept all its keys in the hash part.
+
+**After:** keys stored one after the other share one entry, and a table filled from 2 uses the array part. The
+order of `pairs` and `next` is the same. Under `Script.MemoryLimit` such a table is charged about 16 bytes
+for a key where it was charged about 60, so a script that stopped at the limit while it filled one gets further.
+
+**Affected:** hosts that compare `Script.MeasureMemory()` or the place of a "not enough memory" error across versions.
+
 ## `..` of strings that are too long
 
 **Before:** a result of more than 1,073,741,791 characters raised an `OutOfMemoryException`.
@@ -3269,11 +3295,13 @@ such as Unity's `Vector3.normalized`. A write-only property or an indexer gave a
 | `"\r\n"` in a file opened with `"rb"` | `"*l"` and `"*L"` lost the `"\r"` | kept |
 | A `"rb"` file that begins with the bytes FF FE, FE FF or EF BB BF | read as UTF-16, or without them | the bytes of the file |
 | A write after `f:seek("set")` in mode `"a"` or `"a+"` | `"a"`: the seek failed; `"a+"`: wrote over the text there | goes to the end |
+| `f:read` of a file just opened with `"a+"` | nil: it started at the end | starts at the beginning, as C does on Linux |
 | `f:write` after `f:read` in mode `"r+"` or `"w+"` | at the end of what was read ahead, mostly the end of the file | where the read ended |
 | `f:read` after `f:write` | the text that was there before | what follows the written text |
 | Two handles that append to one file | the second wrote over the text of the first | both at the end |
 | `io.tmpfile()` | could not be read | opened with `"w+"` |
 | `f:flush`, `f:seek`, `f:setvbuf` or `f:read` when the device fails, a full disk for example | the exception went through `pcall` to the host | nil, the message and C's error number: `nil, "No space left on device", 28`; `f:lines()` raises it |
+| `os.tmpname()` when no file can be made | the exception went through `pcall` to the host | error "unable to generate a unique filename" |
 | `f:close()` of a file whose last text does not fit | nil and a message; the file stayed open | nil, the message and the number; the file is closed |
 | `f:lines()` of a file opened with `"w"` | an empty loop | error "Bad file descriptor" |
 
@@ -3307,6 +3335,10 @@ These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
   Windows console), so text outside ASCII arrived changed under `LC_ALL=en_US.ISO-8859-1`.
 - The worker takes arguments up to the contract's 128 levels. **Before,** `args` with 63 levels or more were answered
   without the request's id, and the Java pool replaced the worker.
+- A call that still runs 5 to 10 seconds after the end of the worker's input ends the process, with exit code 1. **Before,**
+  the worker saw the end of its input after the call, so an endless script without a limit kept a processor busy after
+  its JVM was killed. A program that writes its requests, closes the pipe and then waits longer than that for one
+  answer has to keep the pipe open until it has the answer.
 - `moonsharp-host run` writes its JSON in UTF-8 too. A file that is not there gives a message and exit code 2, not an
   unhandled exception.
 - `args` deeper than the 128 levels are an `input` error with the request's id, and reading a request takes one pass.
@@ -3590,6 +3622,7 @@ System.Decimal") and `Math.Max(0.1 + 0.2, 0)` gave 0.3: a `decimal` holds 15 dig
 
 **After:** `double` wins, which holds every number as it is, and as in C#. `decimal` still wins over `float`, the
 integer types, enums and `string`. It no longer wins over `object` and `DynValue`, which take the number as it is.
+In a call with more arguments than any overload takes, `F()` now wins over `F(decimal)`, as it does over `F(int)`.
 
 **Affected:** hosts with overloads for `decimal` and for one of `double`, `object` and `DynValue`. The `double` overload also gets
 NaN and the infinities, which no `decimal` holds: `Math.Sign(0/0)` was the script error "cannot convert" and raises
@@ -3672,9 +3705,6 @@ code does.
 
 **Affected:** hosts that compare exact instruction counts.
 
-**Affected:** hosts whose interrupt handler runs Lua code.
-
-
 ## Errors of C# interop say what to do
 
 **Before and after:** the old text stays at the start, except where the table shows another one.
@@ -3693,20 +3723,34 @@ Wrong arguments for a method without overloads gave the last error too, in the f
 
 **Affected:** scripts and hosts that compare the whole text.
 
-## An exception's text has the position in the script
+## An exception's stack trace has the calls of the script
 
-**Before:** `InterpreterException.ToString()`, which .NET prints for an exception that nothing catches, had the message
-without the position: "MoonSharp.Interpreter.ScriptRuntimeException: attempt to index local 't' (a nil value)".
+**Before:** `StackTrace` of an `InterpreterException` had the methods of the interpreter only. `ToString()`, which .NET prints
+for an exception that nothing catches, and Unity's console, which prints `Message` and `StackTrace`, did not say where in the
+script the error was.
 
-**After:** it has `DecoratedMessage`: "MoonSharp.Interpreter.ScriptRuntimeException: main.lua:(2,5-10): attempt to index
-local 't' (a nil value)". `Message` stays without the position. Unity's console shows `Message`, so catch the exception
-there and log `DecoratedMessage`.
+**After:** `StackTrace` starts with the calls of the script, one a line, and `Message` stays as it was:
+
+```text
+ScriptRuntimeException: attempt to index local 't' (a nil value)
+  at update () (at main.lua:12)
+  at main chunk () (at main.lua:20)
+   at MoonSharp.Interpreter.Execution.VM.Processor...
+```
+
+- Unity makes a link of the part in the last parentheses. It opens the script when the name of the chunk is its path in the
+  project, `Assets/Scripts/main.lua`, which `DoString(text, null, path)` can give. Read in Unity's published source, not
+  tried in an editor.
+- `ToString()` starts with the type and `DecoratedMessage`, and ends with that stack trace.
+- Of more than 100 calls it has the first and the last 50.
+- An exception that a C# function threw reaches the host unchanged. Its `Data` has the calls of the script as text, under
+  `InterpreterException.ScriptStackTraceKey`. An exception object that is thrown a second time keeps those of the first.
 
 Three more texts are longer: `require` without any path to search says so, a second thread in a `Script` is told to use
 its own or a lock, and `Script.Call` names the type of a value that is not a function (it was "function is not a
 function").
 
-**Affected:** hosts that compare these texts, or log `DecoratedMessage` next to `ToString()`.
+**Affected:** hosts that compare these texts, read `StackTrace`, or log `DecoratedMessage` next to `ToString()`.
 
 ## Hosts refuse options they do not know
 
@@ -3723,6 +3767,16 @@ not have, where it made a context without it.
 `MoonSharpWorker.startDll` fails at once when the file does not exist, not in the first call.
 
 **Affected:** programs that send extra fields to the worker, and files of input whose name starts with `--`.
+
+## The command line gives a script its arguments
+
+**Before:** `moonsharp script.lua a` failed with "Wrong syntax", and `--luau` could stand anywhere.
+
+**After:** what follows the script is in `...` and in the table `arg`, whose field 0 is the script, as for `lua`. `--luau` and
+the new `--memory-limit`, `--time-limit` and `--instruction-limit` stand before the script (or `-X`, `-W`). After it they are
+arguments of the script, with a warning on the error stream.
+
+**Affected:** calls such as `moonsharp script.lua --luau`.
 
 ## `pcall` catches a tail call of a value that is no function
 
@@ -3756,6 +3810,45 @@ moment; compare them with care or build them again. `os.time()` without a table 
 is, without its fraction: a script that used the fraction for a unique name or a seed no longer gets one. A script that
 tested `os.time(t) == nil` to refuse dates before 1970 must compare with 0.
 
+## A number is not converted to a `char`
+
+A script that passes a number where C# takes a `char` (a parameter, a field, a property) gets an error: "cannot
+convert a number to a clr type System.Char", or "function call doesn't match any overload" for a method. Pass a
+one-character string, such as `string.char(65)`. An overload that takes a number is chosen as before.
+
+**Before,** the number was written as text and its first character was passed: `65` arrived as `'6'`, `-1` as `'-'`,
+`0.5` as `'0'`. Nothing reported it.
+
+**Affected:** scripts that pass a single digit `0` to `9` as a number for a `char` and relied on getting that digit's
+character. Every other number was already wrong data.
+
+## A carriage return alone is a line break in source code
+
+The lexer takes `\n`, `\r`, `\r\n` and `\n\r` each as one line break, as Lua's does. For a source with carriage
+returns alone (the line ending of classic Mac OS, or a string built by a tool): a `--` comment ends at the `\r`; a long
+string `[[a\rb]]` is `a\nb`; a backslash before the `\r` in a quoted string is a `\n`; and error positions count the
+line. Sources with `\n` or `\r\n` read as before.
+
+**Before,** the `\r` was dropped: the code after a line comment was part of the comment, without an error, so
+`local a = 1 -- note\rreturn a` returned nothing; `[[a\rb]]` was `ab`; `'\` followed by `\r` failed with "unfinished
+string"; and every line after the first was reported as line 1.
+
+**Affected:** sources with lone carriage returns. A long string that held a `\n\r` pair is unchanged (one `\n`); one
+that held `\r\r\n` now has two line breaks where it had one.
+
+## A function with an unpaired surrogate in a string cannot be dumped
+
+`string.dump(f)` raises "unable to dump a string with an unpaired surrogate (U+D800)" and `Script.Dump` throws
+`ArgumentException` with that message, when a string constant or a name of the function holds half of a surrogate
+pair, as `"\u{D800}"` writes one. Whole pairs (`"\u{1F44B}"`) dump as before. The dump format is unchanged, and so
+is loading.
+
+**Before,** the dump was written with U+FFFD in the place of the half: `"a\u{D800}b"` came back as `"a\u{FFFD}b"`,
+and a table constructor with the keys `"k\u{D800}"` and `"k\u{D801}"` had one key when run from the dump.
+
+**Affected:** builds that ship bytecode of scripts with such literals: the dump step fails where it wrote changed
+data. Build the string at run time (`string.char(0xD800)`) or ship that script as source.
+
 ## `pcall` of a C# function catches the memory limit of its result
 
 **Before:** when the result of `pcall(string.gsub, ...)` did not fit in `Script.MemoryLimit`, "not enough memory" was raised
@@ -3774,3 +3867,30 @@ by `pcall` itself and went on to the next one.
 inside, in every binding mode, as C# throws it.
 
 **Affected:** hosts that catch the exception around a script and look at its type.
+
+## The limits hold while a chunk is compiled
+
+**Before:** `Script.MemoryLimit` counted the instructions of a chunk after it was compiled, and never its syntax tree. Under a limit of
+64 MB one `load` of 9 million characters took 2.4 GB for 7 seconds. `ScriptOptions.InterruptHandler` ran while the text was read, not
+while its instructions were written, and got no higher count.
+
+**After:** both are counted in steps of 1,024. The syntax tree counts until the load ends. Inside a call, each token and each
+instruction of a `load` counts as an executed instruction. A load that fails leaves neither instructions nor positions behind.
+When the handler runs in the middle of a load, Lua code that it calls cannot load a chunk itself: that raises "cannot load a chunk
+while the interrupt handler runs inside another load".
+
+**Affected:** scripts that call `load` under an instruction limit or a memory limit that only just sufficed, hosts that compare exact
+instruction counts, and interrupt handlers that compile Lua code.
+
+## A script cannot resume a coroutine of another `Script`
+
+`coroutine.resume(co)` returns `false, "attempt to resume a coroutine owned by another script"` and a function from
+`coroutine.wrap` raises that error, when the coroutine was made by another `Script` (a C# function handed it over; a
+table of the other script already refuses such a value). The coroutine is left as it was. This is the rule for
+functions of another script ("A Lua function is refused in every script but its own", above), applied to coroutines.
+
+**Before,** the coroutine was resumed: its function ran on the stacks of its own script inside the call of the other
+one, and its errors and yields crossed both.
+
+**Affected:** hosts that pass coroutines between scripts for the scripts to resume. Resume them from C#
+(`Coroutine.Resume`), which is unchanged, or keep each coroutine in the script that made it.

@@ -73,7 +73,7 @@ namespace MoonSharp.Interpreter.Interop
 		/// <param name="accessMode">The <see cref="InteropAccessMode" /> </param>
 		public FieldMemberDescriptor(FieldInfo fi, InteropAccessMode accessMode)
 		{
-			if (Script.GlobalOptions.Platform.IsRunningOnAOT())
+			if (Script.GlobalOptions.Platform.IsRunningOnAOT() || fi.FieldType.IsPointer)
 				accessMode = InteropAccessMode.Reflection;
 
 			this.FieldInfo = fi;

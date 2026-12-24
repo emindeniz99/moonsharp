@@ -88,8 +88,9 @@ run the same files.
   ([hosting.md](hosting.md#memory)).
 - **Your own functions.** A C# function that a script can call has no limits. Memory behind userdata does not count. An
   exception that is not a `ScriptRuntimeException` passes `pcall` and reaches the host as it is.
-- **One long `load`.** The time limit does not stop the compiler inside one call. The memory limit bounds the
-  text: with 64 MB, calls ended up to 0.6 s after their time limit on a busy machine (.NET 8).
+- **The size of one long `load`.** Compiling is counted while it runs, so the limits of memory, time and instructions stop
+  it. But it takes far more than its text: 110 to 210 bytes per character at its peak, and it keeps 60 to 120. With 64 MB, texts of
+  0.3 to 0.6 million characters still compile, in 0.3 s, and the managed heap goes to 80 to 140 MB (.NET 8, Linux x64).
 - **Scripts that share a `Script` or a context.** They share its memory: one that fills it leaves nothing for the
   others. Read-only libraries protect functions, not globals or your own tables inside tables. Use one `Script` for
   each author.

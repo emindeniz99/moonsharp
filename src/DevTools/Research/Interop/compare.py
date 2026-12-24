@@ -7,7 +7,14 @@ LOOSE = re.compile(r"^E:(function call doesn't match any overload|cannot convert
 def load(f): return dict(l.rstrip('\n').split(' ', 1) for l in open(f, encoding='utf-8', errors='replace'))
 def norm(v, loose):
     v = re.sub(r', [\w.]+, Version=[^\]]*?PublicKeyToken=\w+', '', v)
-    return LOOSE.sub('E:mismatch', v) if loose else v
+    # Each runtime words its own exceptions.
+    return LOOSE.sub('E:mismatch', re.sub(r'(X:\w+):[^|]*\|', r'\1 |', v)) if loose else v
+def show(k, a, b):
+    # From a little before the first difference; the script of calls.txt and shapes.lua is at the end.
+    code = a.rpartition('   <- ')[2] if '   <- ' in a else ''
+    i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    i = 0 if i < 200 else i - 100
+    print('   ', k, a[i:i + 330], '\n       ', b[i:i + 330], '\n       <- ' + code[:600] if code else '')
 base = load(sys.argv[1])
 bad = 0
 for f in sys.argv[2:]:
@@ -20,8 +27,8 @@ for f in sys.argv[2:]:
     # A wrong value stays in the state that later lines print: one line per snippet is enough.
     first = {}
     for k in d: first.setdefault(k.split('.')[0], k)
-    for k in list(first.values())[:8]: print('   ', k, base.get(k, base[k.split('!')[0]])[:330], '\n       ', other.get(k, 'MISSING')[:330])
+    for k in list(first.values())[:8]: show(k, base.get(k, base[k.split('!')[0]]), other.get(k, 'MISSING'))
 forms = [k for k in base if '!' in k]
 print('## forms that differ in %s: %d' % (sys.argv[1], len(forms)))
-for k in forms[:10]: print('   ', k, base[k.split('!')[0]][:330], '\n       ', base[k][:330])
+for k in forms[:10]: show(k, base[k.split('!')[0]], base[k])
 sys.exit(1 if bad or forms else 0)

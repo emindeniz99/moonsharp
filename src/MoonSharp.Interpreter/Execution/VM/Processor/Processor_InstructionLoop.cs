@@ -969,6 +969,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Counts <paramref name="steps"/> steps of the compiler as instructions, inside a call from the host.
+		/// </summary>
+		internal void CountLoadWork(int steps)
+		{
+			if (m_Debug.EntryDepth > 0)
+				CountInstructions(steps);
+		}
+
+		/// <summary>
 		/// <see cref="StringWork(int)"/> for a comparison of two strings.
 		/// </summary>
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
@@ -1017,6 +1026,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (sourceRef == null || (m_ExecutionStack.Count > 0 && m_ExecutionStack.Peek().ClrFunction != null))
 				sourceRef = s_HostCallLocation;
 
+			// The handler runs on top of the frames of the error. When the error is a stack overflow there is
+			// no room left for it, so it gets some of its own, as in Lua (LUAI_MAXSTACK + 200 in ldo.c).
+			int valueLimit = m_ValueStack.Limit, frameLimit = m_ExecutionStack.Limit;
+			m_ValueStack.Limit = STACK_SIZE + HANDLER_VALUE_RESERVE;
+			m_ExecutionStack.Limit = STACK_SIZE + HANDLER_FRAME_RESERVE;
+
 			try
 			{
 				DynValue ret;
@@ -1042,6 +1057,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself.
 				return DynValue.NewString("error in error handling");
+			}
+			finally
+			{
+				// Those of a handler that this one runs inside, or the usual ones.
+				m_ValueStack.Limit = valueLimit;
+				m_ExecutionStack.Limit = frameLimit;
 			}
 		}
 
@@ -1217,7 +1238,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (toString == null || toString.IsNil())
 				{
-					m_ValueStack.Push(LuaValue.FromString(value.ToDynValue().ToPrintString()));
+					string printed = value.ToDynValue().ToPrintString();
+					NewString(printed.Length);
+					m_ValueStack.Push(LuaValue.FromString(printed));
 					return instructionPtr;
 				}
 
@@ -1227,6 +1250,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			long length = 0;
+			bool isNew = parts > 1 || m_ValueStack.Peek().Type != DataType.String; // `{s}` is s
 
 			for (int below = parts - 1; below >= 0; below--)
 			{
@@ -1240,9 +1264,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				length += text.Length;
 			}
 
+			if (isNew)
+				NewString((int)Math.Min(length, int.MaxValue));
+
 			if (parts > 1)
 			{
-				NewString((int)Math.Min(length, int.MaxValue));
 				string[] texts = new string[parts];
 
 				for (int k = 0; k < parts; k++)

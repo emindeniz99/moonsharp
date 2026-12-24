@@ -362,6 +362,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				// 'continue' goes past a local that the condition has in scope.
 				"local n = 0 repeat n += 1 local stop = n >= 4 if not stop then continue end local unused = 1 until stop return n",
 				"local n, s = 0, '' repeat n += 1 if n % 2 == 0 then continue end local a, b = n, n * 2 s = s .. a .. b until n > 5 return s",
+				// 'continue' goes past a local of the body of every other loop.
+				"local t, n = { 1, 2, 3 }, 0 for k, v in pairs(t) do n += 1 if n % 2 == 0 then continue end local w = k n += w end return n",
+				"local n = 0 for k = 1, 5 do if k % 2 == 0 then continue end local w = function() return k end n += w() end return n",
+				"local n = 0 while n < 9 do n += 1 if n % 2 == 0 then continue end local a, b = n, 2 n += a * b end return n",
 				// 'goto' goes past a local to a label at the end of the block.
 				"local out = {} for i = 2, 5 do if i % 2 == 0 then goto continue end local x = i * 10 out[#out + 1] = x ::continue:: end return table.concat(out, ',')",
 				"local function f(n) do goto done end local a, b = n, n + 1 n = a + b ::done:: end return n, f(3)",

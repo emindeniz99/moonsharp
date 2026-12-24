@@ -929,8 +929,39 @@ namespace MoonSharp.Interpreter.Tree
 		/// The end of an iteration, where 'continue' goes. A debugger stops there, and the locals of the body still have
 		/// their values: their scopes end after the jump back.
 		/// </summary>
+		/// <summary>
+		/// A jump from <paramref name="first"/> on comes here past the declarations of the locals behind it. Their
+		/// registers hold what an earlier call left, so they are no variables from here on: a debugger that attaches
+		/// here would show that, and take it over into the stack code.
+		/// </summary>
+		void EndScopesPassed(int first)
+		{
+			for (int k = 0; k < m_Scopes.Count; k++)
+			{
+				RScope scope = m_Scopes[k];
+
+				if (scope.To == int.MaxValue && scope.Written > first)
+				{
+					scope.To = Here;
+					m_Scopes[k] = scope;
+				}
+			}
+		}
+
+		int FirstContinue()
+		{
+			int first = int.MaxValue;
+
+			for (int jump = m_Continues; jump >= 0; jump = m_Code[jump].C)
+				first = Math.Min(first, jump);
+
+			return first;
+		}
+
 		void EndIteration(int address)
 		{
+			// 'continue' past a local of the body.
+			EndScopesPassed(FirstContinue());
 			Patch(m_Continues, Here);
 			Mark(address);
 		}
@@ -975,11 +1006,7 @@ namespace MoonSharp.Interpreter.Tree
 		/// </summary>
 		void NilAfterContinue(int scopes)
 		{
-			int first = int.MaxValue;
-
-			for (int jump = m_Continues; jump >= 0; jump = m_Code[jump].C)
-				first = Math.Min(first, jump);
-
+			int first = FirstContinue();
 			int skip = -1;
 
 			for (int k = scopes; k < m_Scopes.Count; k++)
@@ -1164,7 +1191,6 @@ namespace MoonSharp.Interpreter.Tree
 		void Label(LabelStatement s)
 		{
 			// A label that ends its block is outside the locals of the block: a goto may come past their declarations.
-			// Their registers then hold what an earlier call left, so they are no variables at the label.
 			if (s.DefinedVarsCount == 0)
 			{
 				int first = int.MaxValue;
@@ -1173,16 +1199,7 @@ namespace MoonSharp.Interpreter.Tree
 					if (jump.RegisterJump >= 0)
 						first = Math.Min(first, jump.RegisterJump);
 
-				for (int k = 0; k < m_Scopes.Count; k++)
-				{
-					RScope scope = m_Scopes[k];
-
-					if (scope.To == int.MaxValue && scope.Written > first)
-					{
-						scope.To = Here;
-						m_Scopes[k] = scope;
-					}
-				}
+				EndScopesPassed(first);
 			}
 
 			foreach (GotoStatement jump in s.m_Gotos)

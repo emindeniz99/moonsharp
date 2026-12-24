@@ -44,13 +44,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (values.Type != DataType.Tuple)
 					return;
 
-				if (values.Object is ValueStack)
+				ValueStack list = values.Object as ValueStack;
+
+				if (list != null)
 				{
-					// '...', which stays where the call put it
+					// '...', which stays where the call put it, or results in a list of their own (TakeResultList)
 					if (ValueStack.VarArgsCount(values.Number) < 4)
 						return;
 
-					value = m_ValueStack.Items[ValueStack.VarArgsStart(values.Number) + 3];
+					value = list.Items[ValueStack.VarArgsStart(values.Number) + 3];
 				}
 				else
 				{
@@ -136,7 +138,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (handler.Type != DataType.Function && handler.Type != DataType.ClrFunction && GetMetamethod(handler, "__call") == null)
 				throw new ScriptRuntimeException("attempt to call a {0} value (metamethod 'close')", handler.Type.ToLuaTypeString());
 
-			if (location != null && handler.Type == DataType.Function)
+			// The host's own clean-up (a file, a lock) runs at the last level of the native stack too, where a
+			// call is refused: the level that opened the value has room for one C# function.
+			if (handler.Type == DataType.ClrFunction)
+				context.CallClr(handler, error == null ? new[] { v } : new[] { v, error });
+			else if (location != null && handler.Type == DataType.Function)
 				Call(handler, new[] { v }, location);
 			else if (error == null)
 				context.Call(handler, v);
@@ -260,6 +266,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// whose variables are half closed. Dead afterwards, also when an interrupt or an exception of the
 			// host leaves in the middle.
 			m_State = CoroutineState.Running;
+			m_AwaitRequest = null; // of a coroutine that waited for C# work, which goes on
 
 			try
 			{

@@ -20,6 +20,25 @@ namespace DocSamples
 
 	static class Contexts
 	{
+		// The file of a sample of the Unity package.
+		static string Sample(string path)
+		{
+			string root = System.AppContext.BaseDirectory;
+			while (!System.IO.File.Exists(System.IO.Path.Combine(root, "AGENTS.md")))
+				root = System.IO.Path.GetDirectoryName(root);
+			return System.IO.File.ReadAllText(System.IO.Path.Combine(root, "src/Unity/Samples", path));
+		}
+
+		// What the samples of frames.md use of Unity, and routines.lua as Sample.Text.
+		static readonly string FramesUnity = "namespace UnityEngine { public class Object { public string name = \"game\"; public static void DontDestroyOnLoad(Object o) { } }"
+			+ " public class GameObject : Object { } public class MonoBehaviour : Object { public GameObject gameObject; }"
+			+ " public class TextAsset : Object { public string text; public TextAsset(string t) { text = t; } }"
+			+ " public static class Time { public static float deltaTime = 0.5f; }"
+			+ " public static class Debug { public static void LogError(object m, object o) { System.Console.WriteLine(m); } } }"
+			+ " static class Sample { public static string Text = " + Microsoft.CodeAnalysis.CSharp.SyntaxFactory.Literal(Sample("Routines/routines.lua")).ToString() + "; }";
+
+		const string FramesSend = " static void Send(object o, string m) { o.GetType().GetMethod(m, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(o, null); }";
+
 		public static readonly Dictionary<string, Context> All = new Dictionary<string, Context>
 		{
 			["README.md csharp 2"] = new Context { Output = "Ann\t6\n1\n" },
@@ -50,32 +69,75 @@ namespace DocSamples
 				Files = { ["main.lua"] = "print(require 'util')", ["util.lua"] = "return 'from util'" },
 				Output = "from util",
 			},
-			// The build step on a stub of the editor, and what it wrote through the loader that a player has.
+			// The action runs, on a stub of the editor.
 			["game-start.md csharp 1"] = new Context
 			{
-				Types = "namespace UnityEngine { public static class Debug { public static void LogError(object m) { System.Console.WriteLine(m); } } }"
-					+ "namespace UnityEditor { public class AssetPostprocessor { } public static class AssetDatabase { public static void Refresh() { } } }"
-					+ "namespace UnityEditor.Build { public interface IPreprocessBuildWithReport { int callbackOrder { get; } void OnPreprocessBuild(Reporting.BuildReport report); }"
-					+ " public class BuildFailedException : System.Exception { public BuildFailedException(string m) : base(m) { } } }"
-					+ "namespace UnityEditor.Build.Reporting { public class BuildReport { } }",
-				After = "new CompileLua().OnPreprocessBuild(null); var made = new Dictionary<string, string>();"
-					+ "foreach (string f in Directory.GetFiles(\"Assets/Resources/MoonSharp/Scripts\")) made[Path.GetFileNameWithoutExtension(f)] = File.ReadAllText(f);"
-					+ "Script.DefaultOptions.DebugPrint = Console.WriteLine;"
-					+ "var script = new Script(); script.Options.ScriptLoader = new MoonSharp.Interpreter.Loaders.UnityAssetsScriptLoader(made);"
-					+ "try { script.DoFile(\"main.lua\"); } catch (InterpreterException e) { Console.WriteLine(e.DecoratedMessage); }"
-					+ "File.WriteAllText(\"Assets/Lua/main.lua\", \"x =\"); try { new CompileLua().OnPreprocessBuild(null); } catch (UnityEditor.Build.BuildFailedException e) { Console.WriteLine(e.Message); }",
-				Files = { ["Assets/Lua/main.lua"] = "print(require 'util')\nlocal t\nt.x = 1", ["Assets/Lua/util.lua"] = "return 'from util'" },
-				Output = "from util\nmain.lua:(3,0-7): attempt to index a nil value (local 't')\nmain.lua:(1,3): unexpected symbol near '<eof>'",
-				Output52 = "from util\nmain.lua:(3,0-7): attempt to index local 't' (a nil value)\nmain.lua:(1,3): unexpected symbol near '<eof>'",
+				Types = "public enum BuildAssetBundleOptions { None } public static class EditorUserBuildSettings { public static int activeBuildTarget; }"
+					+ "public static class BuildPipeline { public static void BuildAssetBundles(string to, BuildAssetBundleOptions o, int target) { System.Console.WriteLine(to); } }"
+					+ "namespace MoonSharp.UnityImporter { public static class CompiledScripts { public static void ForBuild(System.Action build) { build(); } } }",
+				Output = "Bundles",
 			},
 			["game-start.md csharp 2"] = new Context
+			{
+				After = "Script.DefaultOptions.DebugPrint = Console.WriteLine; string made = Compile(\"print('one')\\nlocal t\\nt.x = 1\", \"main.lua\"); Console.WriteLine(made.Substring(0, 21));"
+					+ "try { new Script().DoString(made, null, \"main.lua\"); } catch (InterpreterException e) { Console.WriteLine(e.DecoratedMessage); }",
+				Output = "MoonSharp_dump_b64::H\none\nmain.lua:(3,0-7): attempt to index a nil value (local 't')",
+				Output52 = "MoonSharp_dump_b64::H\none\nmain.lua:(3,0-7): attempt to index local 't' (a nil value)",
+			},
+			["game-start.md csharp 3"] = new Context
 			{
 				Types = "public class TextAsset { public string text = \"print('loaded')\"; } public static class Resources { public static T Load<T>(string path) where T : new() { return new T(); } }",
 				Usings = "using System.Threading.Tasks;",
 				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;",
 				Output = "loaded",
 			},
+			["await.md lua 1"] = new Context
+			{
+				Before = "local web = { Get = function(self, url) return 'news' end } local show = print ", Unchecked = true, Output = "news",
+			},
+			["await.md csharp 1"] = new Context { Output = "32" },
+			["await.md csharp 2"] = new Context { Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;", Output = "later" },
+			["await.md csharp 3"] = new Context { Output = "6 8" },
+			// Start, then OnDestroy while the script waits: the catch block of the sample takes the cancellation.
+			["await.md csharp 4"] = new Context { Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;", Output = "both started\nfast\nslow" },
+			["await.md csharp 5"] = new Context { Only = "5.5", Output = "waited\ndoor closed\nafter" },
+			["await.md csharp 6"] = new Context
+			{
+				Types = "namespace UnityEngine { public class MonoBehaviour { } public static class Debug { public static void LogError(object m, object o) { System.Console.WriteLine(m); } } }",
+				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;",
+				After = "var shop = new Shop(); var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;"
+					+ "typeof(Shop).GetMethod(\"Start\", flags).Invoke(shop, null); typeof(Shop).GetMethod(\"OnDestroy\", flags).Invoke(shop, null);"
+					+ "System.Threading.Thread.Sleep(1300); Console.WriteLine(\"stopped\");",
+				Output = "stopped",
+			},
 			["features.md csharp 1"] = new Context { After = "Console.WriteLine(MoonSharpFactorial());", Output = "120" },
+			// The scheduler of the Unity sample, then twelve frames of a quarter of a second.
+			["frames.md lua 1"] = new Context
+			{
+				Before = Sample("Routines/routines.lua") + " local door = { Locked = true } ",
+				After = " print(door.Locked, door.Light) for i = 1, 8 do routines.update(0.25) end door.Open = true print(door.Light)"
+					+ " routines.update(0.25) print(door.Light, door.Sound) routines.update(0.25) print(door.Sound, routines.count())",
+				Unchecked = true, Output = "false\tnil\nnil\ngreen\tnil\nclick\t0",
+			},
+			// Unity calls Start, Update and OnDestroy; here the sample does, with half a second in a frame.
+			["frames.md csharp 1"] = new Context
+			{
+				Types = FramesUnity,
+				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;",
+				After = "var r = new Routines { scheduler = new TextAsset(Sample.Text), game = new TextAsset(\"routines.start(function() print('a') wait(1) print('b') end)\") };"
+					+ " Send(r, \"Start\"); Send(r, \"Update\"); Send(r, \"Update\");" + FramesSend,
+				Output = "a\nb",
+			},
+			["frames.md csharp 2"] = new Context
+			{
+				With = "frames.md csharp 1",
+				Types = FramesUnity + " [MoonSharpUserData] public class Lamp { public bool On { get; set; } }",
+				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine; UserData.RegisterType<Lamp>();",
+				After = "var r = new Routines { scheduler = new TextAsset(Sample.Text), game = new TextAsset(\"function blink(lamp) while true do lamp.On = not lamp.On print(lamp.On) wait(1) end end\") };"
+					+ " Send(r, \"Start\"); var lamp = new LampObject { routines = r }; Send(lamp, \"Start\"); Send(r, \"Update\"); Send(r, \"Update\");"
+					+ " Send(lamp, \"OnDestroy\"); Send(r, \"Update\"); Send(r, \"Update\");" + FramesSend,
+				Output = "true\nfalse",
+			},
 			["frame-garbage.md lua 1"] = new Context
 			{
 				Before = "local at = setmetatable({ Length = 1 }, { __sub = function(a, b) return a end }) local near, player = 0, { Position = at }"
@@ -161,6 +223,13 @@ namespace DocSamples
 			},
 			["lua-differences.md lua 1"] = new Context { Before = "local out, f = {}, function() return 1 end ", After = " assert(out[1] == 1)", Unchecked = true },
 			["lua-differences.md lua 2"] = new Context { Luau = true, After = " print(describe({ { name = 'a', count = 5 }, { name = 'b' }, { name = 'c', count = 1 } }))", Unchecked = true, Output = "a: 2, c: one, " },
+			["int64.md csharp 1"] = new Context
+			{
+				Only = "5.5",
+				After = "MoonSharp.Generated.GeneratedUserData.RegisterAll(); Script.DefaultOptions.DebugPrint = Console.WriteLine; var script = new Script(); script.Globals[\"u\"] = new Unit();"
+					+ "script.DoString(\"u.Flags = 1 << 63 | 1 print(string.format('%x', u.Flags), math.ult(1, u.Flags), u.Flags & 1 << 63 ~= 0)\");",
+				Output = "8000000000000001\ttrue\ttrue",
+			},
 			["luacats.md csharp 1"] = new Context
 			{
 				Before = "Directory.CreateDirectory(\"scripts\");",
@@ -170,8 +239,7 @@ namespace DocSamples
 			},
 			["luacats.md csharp 2"] = new Context
 			{
-				Types = "static class ScriptApi { public static Script CreateScript() { return new Script(); } }"
-					+ "namespace MoonSharp.Generated { static class GeneratedUserData { public static void RegisterAll() { } } }"
+				Types = "[MoonSharpUserData] public class Player { public int Gold { get; set; } }"
 					+ "namespace MoonSharp.LuaCats { public class LuaCatsScriptAttribute : System.Attribute { } }",
 			},
 			["luacats.md lua 3"] = new Context { Output = "true", Unchecked = true },
@@ -194,11 +262,12 @@ namespace DocSamples
 			["registration.md csharp 2"] = new Context
 			{
 				With = "registration.md csharp 1",
-				After = "Console.WriteLine(ScriptApi.CreateScript().DoString(\"return Player.Create():Greet()\").String);",
-				Types = "public class Inventory { } public class Team { }"
-					+ "public class Player { public static Player Create() { return new Player(); } }"
+				After = "Console.WriteLine(ScriptApi.CreateScript().DoString(\"return Player.Create():Greet()\").String + \" \""
+					+ " + UserData.GetDescriptorForType<Player>(false).GetType().BaseType.Name + \" \" + UserData.IsTypeRegistered<Hidden>());",
+				Types = "public class Inventory { } public class Team { } [MoonSharpUserData] public class Hidden { }"
+					+ "[MoonSharpUserData] public class Player { public static Player Create() { return new Player(); } }"
 					+ "public static class PlayerExtensions { public static string Greet(this Player p) { return \"hi\"; } }",
-				Output = "hi",
+				Output = "hi GeneratedUserDataDescriptor False",
 			},
 		};
 	}

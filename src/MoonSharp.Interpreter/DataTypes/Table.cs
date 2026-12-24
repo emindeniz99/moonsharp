@@ -160,7 +160,7 @@ namespace MoonSharp.Interpreter
 		internal void SetString(string key, int hash, LuaValue value)
 		{
 			CheckOwnership(ref value);
-			SetString(key, hash, LuaValue.FromString(key), ref value);
+			SetString(key, hash, ref value);
 		}
 
 		/// <summary>
@@ -221,7 +221,8 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// Replaces the value of number key <paramref name="key"/> with <paramref name="value"/> (not nil) when it is in
-		/// the array part and not nil; else false, also for a read-only table, whose error the general path raises.
+		/// the array part and not nil; else false, also for a read-only table, whose error the general path raises, and for
+		/// one with floats only, for which it converts.
 		/// </summary>
 		internal bool TrySetArrayValue(double key, ref LuaValue value)
 		{
@@ -233,7 +234,7 @@ namespace MoonSharp.Interpreter
 
 			ref LuaValue slot = ref arr[k - 1];
 
-			if (slot.Type == DataType.Nil || (m_Flags & ReadOnlyFlag) != 0)
+			if (slot.Type == DataType.Nil || (m_Flags & (ReadOnlyFlag | FloatsFlag)) != 0)
 				return false;
 
 			CheckOwnership(ref value);
@@ -244,7 +245,7 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Replaces the value of entry <paramref name="entry"/> with <paramref name="value"/> (not nil) when the
 		/// entry holds string key <paramref name="key"/> with a value; false otherwise, also for a read-only
-		/// table, whose error the general path raises. A live key is never one of the metamethods MetaAbsent
+		/// table, whose error the general path raises, and for one with floats only, for which it converts. A live key is never one of the metamethods MetaAbsent
 		/// lists, so the bits stay.
 		/// </summary>
 		internal bool TrySetEntry(int entry, string key, ref LuaValue value)
@@ -257,7 +258,7 @@ namespace MoonSharp.Interpreter
 			ref Entry e = ref entries[entry];
 
 			if (e.Value.Type == DataType.Nil || !(object.ReferenceEquals(e.Key.Object, key)
-				|| (e.Key.Type == DataType.String && string.Equals((string)e.Key.Object, key))) || (m_Flags & ReadOnlyFlag) != 0)
+				|| (e.Key.Type == DataType.String && string.Equals((string)e.Key.Object, key))) || (m_Flags & (ReadOnlyFlag | FloatsFlag)) != 0)
 				return false;
 
 			CheckOwnership(ref value);
@@ -579,9 +580,9 @@ namespace MoonSharp.Interpreter
 
 			if (!script.Lua55)
 				BecomeFloats();
-			// The script can put some into it, whatever it was before.
-			else if ((m_Flags & (IntegersFlag | FloatsFlag)) != IntegersFlag)
-				m_Flags = (byte)((m_Flags | IntegersFlag) & ~FloatsFlag);
+			// The script can put some into it. Not into one that a Lua 5.2 script has: that reads it without looking (CheckOwnership).
+			else if ((m_Flags & (IntegersFlag | FloatsFlag)) == 0)
+				m_Flags |= IntegersFlag;
 		}
 
 		void BecomeFloats()
@@ -676,8 +677,18 @@ namespace MoonSharp.Interpreter
 			return (value.Type == DataType.Nil) ? null : value.ToDynValue();
 		}
 
+		// Of a value that is about to be stored, or of a key. value is a copy where the table can have the FloatsFlag: an
+		// integer of a Lua 5.5 script becomes a float in a table that a Lua 5.2 script has.
 		void CheckOwnership(ref LuaValue value)
 		{
+			if (value.Object == null)
+			{
+				if (value.Type == LuaValue.IntegerType && (m_Flags & FloatsFlag) != 0)
+					value.SetNumber(value.Integer);
+
+				return;
+			}
+
 			IScriptPrivateResource resource = value.Object as IScriptPrivateResource;
 
 			if (resource != null)
@@ -748,11 +759,12 @@ namespace MoonSharp.Interpreter
 		}
 
 		// The hash of a key that is neither a string nor a number, consistent with LuaValue.RawEquals.
-		// The float that an integer key is kept as; false for an integer that no double holds exactly.
-		static bool FloatKey(ref LuaValue key, out LuaValue floatKey)
+		// The float that an integer key is kept as; false for an integer that no double holds exactly, except in a table with
+		// floats only.
+		bool FloatKey(ref LuaValue key, out LuaValue floatKey)
 		{
 			floatKey = LuaValue.FromNumber(key.Integer);
-			return LuaInteger.FitsDouble(key.Integer);
+			return LuaInteger.FitsDouble(key.Integer) || (m_Flags & FloatsFlag) != 0;
 		}
 
 		/// <summary>
@@ -1450,7 +1462,7 @@ namespace MoonSharp.Interpreter
 			AfterInsert();
 		}
 
-		void SetString(string s, int hash, LuaValue key, ref LuaValue value)
+		void SetString(string s, int hash, ref LuaValue value)
 		{
 			CheckWritable();
 			MetaAbsent = 0;
@@ -1465,7 +1477,11 @@ namespace MoonSharp.Interpreter
 			if (value.IsNil())
 				return;
 
-			AddEntry(key, hash, ref value);
+			AddEntry(LuaValue.Nil, hash, ref value);
+			// In its place, not in a LuaValue on the way there (LuaValue.StoreObject).
+			ref LuaValue key = ref m_Entries[m_Count - 1].Key;
+			key.StoreObject(s);
+			key.Type = DataType.String;
 			AfterInsert();
 		}
 
@@ -1480,7 +1496,7 @@ namespace MoonSharp.Interpreter
 					{
 						CheckOwnership(ref value);
 						string s = (string)key.Object;
-						SetString(s, HashString(s), key, ref value);
+						SetString(s, HashString(s), ref value);
 						return;
 					}
 				case DataType.Number:
@@ -1521,6 +1537,14 @@ namespace MoonSharp.Interpreter
 				case LuaValue.IntegerType:
 					{
 						LuaValue floatKey;
+						int k = (int)key.Integer;
+
+						if (k == key.Integer)
+						{
+							CheckOwnership(ref value);
+							SetInt(k, ref value, k);
+							return;
+						}
 
 						if (FloatKey(ref key, out floatKey))
 						{
@@ -1572,7 +1596,7 @@ namespace MoonSharp.Interpreter
 			LuaValue k = LuaValue.FromString(key), v = In(value);
 			CheckOwnership(ref v);
 			ChargeGiven(ref k, ref v);
-			SetString(key, HashString(key), k, ref v);
+			SetString(key, HashString(key), ref v);
 		}
 
 		/// <summary>
@@ -1751,6 +1775,10 @@ namespace MoonSharp.Interpreter
 				case LuaValue.IntegerType:
 					{
 						LuaValue floatKey;
+						int k = (int)key.Integer;
+
+						if (k == key.Integer)
+							return RawGetValue(k);
 
 						if (FloatKey(ref key, out floatKey))
 							return RawGetValue(ref floatKey);
@@ -1894,7 +1922,7 @@ namespace MoonSharp.Interpreter
 					Unlink(p);
 			}
 
-			arr[key - 1] = LuaValue.Nil;
+			arr[key - 1].SetNil();
 
 			if (wasLive && key <= m_Length)
 				CutLength(key);
@@ -2302,12 +2330,10 @@ namespace MoonSharp.Interpreter
 			set
 			{
 				CheckWritable();
-				this.CheckScriptOwnership(m_MetaTable);
 
-				if (value != null && m_Owner != null)
-					value.EnterScript(m_Owner);
-				else if (value != null)
-					Hold(value);
+				// Two tables of one script, the usual case, need no check.
+				if (value != null && (m_Owner == null || value.m_Owner != m_Owner))
+					this.CheckScriptOwnership(value);
 
 				m_MetaTable = value;
 			}

@@ -25,7 +25,13 @@ namespace MoonSharp.Hosting.Browser
 			[JSMarshalAs<JSType.Number>] long memoryLimit, bool lua52)
 		{
 			int id = s_NextId++;
-			ScriptHost host = ScriptHost.Create(int64, luau, lua52 ? LuaVersion.Lua52 : LuaVersion.Lua55, allowBytecode);
+			ScriptHost host = new ScriptHost(new ScriptHostOptions
+			{
+				Int64 = int64,
+				Luau = luau,
+				LanguageVersion = lua52 ? LuaVersion.Lua52 : LuaVersion.Lua55,
+				AllowBytecode = allowBytecode,
+			});
 			host.InstructionLimit = instructionLimit;
 			host.TimeLimitMs = timeLimitMs;
 			host.MemoryLimit = memoryLimit;

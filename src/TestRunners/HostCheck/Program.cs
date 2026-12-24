@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using MoonSharp.Hosting;
 using MoonSharp.Hosting.Cli;
+using MoonSharp.Interpreter;
 
 namespace MoonSharp.HostCheck
 {
@@ -16,6 +17,7 @@ namespace MoonSharp.HostCheck
 		static int Main()
 		{
 			CallsInsideACall();
+			Int64NeedsLua52();
 			OutputIsGivenBack();
 			NegativeLimits();
 			RepeatedFields();
@@ -36,11 +38,24 @@ namespace MoonSharp.HostCheck
 			Console.WriteLine("FAILED: " + what + (got != null ? "\n  got " + got : ""));
 		}
 
+		// Lua 5.5 has no int64 module. A context without what its host asked for fails in the first script that uses it.
+		static void Int64NeedsLua52()
+		{
+			string error = "none";
+
+			try { new ScriptHost(new ScriptHostOptions { Int64 = true }); }
+			catch (ArgumentException ex) { error = ex.Message; }
+
+			Check("a Lua 5.5 context refuses int64", error.StartsWith("int64 is for lua: '5.2'"), error);
+			string r = new ScriptHost(new ScriptHostOptions { Int64 = true, LanguageVersion = LuaVersion.Lua52 }).Run("c", "return tostring(int64.max)", null);
+			Check("a Lua 5.2 context has it", r.Contains("9223372036854775807"), r);
+		}
+
 		// A function of the host that a script calls can call the host again. That call must not take the
 		// output or the limits of the call around it.
 		static void CallsInsideACall()
 		{
-			ScriptHost host = ScriptHost.Create(false);
+			ScriptHost host = new ScriptHost();
 			host.Script.Globals["invoke"] = (Func<string, string>)(function => host.Invoke("m", function, "[]"));
 			host.Load("m", @"return {
 				say = function() print('inside') return 5 end,
@@ -70,7 +85,7 @@ namespace MoonSharp.HostCheck
 		// What one call printed is not memory of the context afterwards.
 		static void OutputIsGivenBack()
 		{
-			ScriptHost host = ScriptHost.Create(false);
+			ScriptHost host = new ScriptHost();
 			host.Run("c", "return 1", null);
 			long before = GC.GetTotalMemory(true);
 
@@ -87,7 +102,7 @@ namespace MoonSharp.HostCheck
 
 		static void NegativeLimits()
 		{
-			ScriptHost host = ScriptHost.Create(false);
+			ScriptHost host = new ScriptHost();
 
 			foreach (Action set in new Action[] { () => host.InstructionLimit = -1, () => host.TimeLimitMs = -1, () => host.MemoryLimit = -1 })
 			{
@@ -156,7 +171,7 @@ namespace MoonSharp.HostCheck
 		// sixth validate in a context of 8 MB answered "not enough memory", and so did every call after it.
 		static void ValidateKeepsNothing()
 		{
-			ScriptHost host = ScriptHost.Create(false, false, true);
+			ScriptHost host = new ScriptHost(new ScriptHostOptions { AllowBytecode = true });
 			host.MemoryLimit = 8 << 20;
 			var source = new System.Text.StringBuilder("do\n");
 
@@ -196,7 +211,7 @@ namespace MoonSharp.HostCheck
 		// chunk and line of an error were read from the text of its message, which a script writes.
 		static void ThePositionIsTheInterpreters()
 		{
-			ScriptHost host = ScriptHost.Create(false);
+			ScriptHost host = new ScriptHost();
 
 			string r = host.Run("main.lua", "error('evil.lua:(99,1-2): fake', 0)", null);
 			Check("an error with level 0 has no position", r.Contains("\"chunk\":null,\"line\":null"), r);

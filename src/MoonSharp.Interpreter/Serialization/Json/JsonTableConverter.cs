@@ -41,8 +41,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 
 			// A small table that holds itself twice at each of 60 levels is 2^60 values: let the interrupt handler
 			// of the script that is running stop it.
-			if (table.OwnerScript != null)
-				table.OwnerScript.MainProcessor.WorkInCall(4 + table.Length);
+			CountWork(table, 4);
 
 			bool first = true;
 
@@ -51,6 +50,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 				sb.Append("{");
 				foreach (TablePair pair in table.Pairs)
 				{
+					CountWork(table, 1);
 					CheckBuffer(table, sb);
 					string key = ObjectKey(pair.Key);
 
@@ -73,6 +73,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 				sb.Append("[");
 				for (int i = 1; i <= table.Length; i++)
 				{
+					CountWork(table, 1);
 					CheckBuffer(table, sb);
 					DynValue value = table.Get(i);
 					if (IsValueJsonCompatible(value))
@@ -87,6 +88,13 @@ namespace MoonSharp.Interpreter.Serialization.Json
 				}
 				sb.Append("]");
 			}
+		}
+
+		// For the interrupt handler, which runs every 10,000 units. Each value is one; a number, a string and a table add theirs.
+		private static void CountWork(Table table, int units)
+		{
+			if (table.OwnerScript != null)
+				table.OwnerScript.MainProcessor.WorkInCall(units);
 		}
 
 		// Tables that appear many times make a text much larger than they are.
@@ -116,7 +124,8 @@ namespace MoonSharp.Interpreter.Serialization.Json
 				if (key < 1 || key > length || key != Math.Floor(key))
 					return false;
 
-				++keys;
+				if ((++keys & 3) == 0)
+					CountWork(table, 1);
 			}
 
 			return keys == length;
@@ -159,6 +168,10 @@ namespace MoonSharp.Interpreter.Serialization.Json
 					sb.Append(value.Boolean ? "true" : "false");
 					break;
 				case DataType.Number:
+					// a fraction takes 0.8 us (x64): 2,500 of them are 2 ms
+					if (script != null)
+						script.MainProcessor.WorkInCall(3);
+
 					if (value.IsInteger)
 						sb.Append(value.ToPrintStringPlain());
 					else if (double.IsNaN(value.Number) || double.IsInfinity(value.Number))
@@ -214,6 +227,9 @@ namespace MoonSharp.Interpreter.Serialization.Json
 			}
 
 			sb.Append(s, copied, s.Length - copied).Append('"');
+
+			if (script != null)
+				script.MainProcessor.WorkInCall((s.Length & (Piece - 1)) / 8);
 		}
 
 		private static string Escaped(char c)
@@ -244,27 +260,27 @@ namespace MoonSharp.Interpreter.Serialization.Json
 		}
 
 		/// <summary>
-		/// Converts a json string to a table
+		/// The name of <see cref="ParseString"/> in MoonSharp 2.0.
 		/// </summary>
 		/// <param name="json">The json.</param>
 		/// <param name="script">The script to which the table is assigned (null for prime tables).</param>
-		/// <param name="emptyArrays">Whether empty arrays should be parsed as JsonEmptyArray rather than a Table.</param>
 		/// <returns>A table containing the representation of the given json.</returns>
-		public static DynValue ParseString(string json, Script script = null, bool emptyArrays = false)
+		[Obsolete("Use JsonTableConverter.ParseString(json, script).Table")]
+		public static Table JsonToTable(string json, Script script = null)
 		{
-			return ParseString(json, script, emptyArrays, JsonBigIntegerMode.Number);
+			return ParseString(json, script).Table;
 		}
 
 		/// <summary>
-		/// Converts a json string to a table, choosing how integers that a number cannot hold
-		/// exactly are represented.
+		/// Converts a json string, an object or an array, to a table.
 		/// </summary>
 		/// <param name="json">The json.</param>
 		/// <param name="script">The script to which the table is assigned (null for prime tables).</param>
 		/// <param name="emptyArrays">Whether empty arrays should be parsed as JsonEmptyArray rather than a Table.</param>
 		/// <param name="bigIntegers">How to represent integer literals outside +/-(2^53-1).</param>
 		/// <returns>A table containing the representation of the given json.</returns>
-		public static DynValue ParseString(string json, Script script, bool emptyArrays, JsonBigIntegerMode bigIntegers)
+		public static DynValue ParseString(string json, Script script = null, bool emptyArrays = false,
+			JsonBigIntegerMode bigIntegers = JsonBigIntegerMode.Number)
 		{
 			Lexer L = Lexer.ForJson(json, script != null ? script.MainProcessor : null);
 

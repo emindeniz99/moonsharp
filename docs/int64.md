@@ -1,9 +1,32 @@
 # Exact 64-bit integers: int64 and uint64
 
-A Lua 5.5 script, the default, has 64-bit integers as numbers and needs none of
-this page for a signed value: `9007199254740993` is exact there. The page is for
-scripts that run Lua 5.2 ([lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)) and for unsigned
-64-bit values.
+**This page is for scripts that run Lua 5.2.** A Lua 5.5 script, the default, has
+64-bit integers as numbers: `9007199254740993` is exact there, a C# `long` arrives
+and comes back with all its digits, and JSON keeps them. In such a script
+`CoreModules.Int64` registers nothing, `ExactInt64Interop` has no effect, and there
+is no `int64` or `uint64` ([lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)). Give it a `long`,
+not a `LuaInt64`, which stays a userdata.
+
+### Unsigned 64-bit values in Lua 5.5
+
+A `ulong` above `long.MaxValue` has no integer in Lua and arrives as a float, with
+about 16 digits. When every bit counts, as in a hash or a set of flags, let the C#
+members take and return the same bits as a `long`:
+
+```csharp
+[MoonSharpUserData]
+public class Unit
+{
+    ulong flags;
+    public long Flags { get { return unchecked((long)flags); } set { flags = unchecked((ulong)value); } }
+}
+```
+
+In the script `&`, `|`, `~`, `<<`, `>>`, `+`, `-`, `*` and `==` give the right bits;
+`math.ult(a, b)` compares two of them as unsigned, and `string.format("%x", a)`
+writes one. For decimal digits, or a value that scripts only carry, use a string.
+
+## Why Lua 5.2 needs them
 
 In Lua 5.2 every number is a double, and a float of Lua 5.5 is one too. A double
 holds every integer exactly only up to 2^53-1 (9007199254740991). Above that,
@@ -106,12 +129,7 @@ numbers.
   the second's, so mixed comparisons work in both orders. Lua 5.2 does the
   same (its `luaV_lessthan` uses the binary-handler lookup); Lua 5.1 required
   both operands to share one handler.
-- For `==`, MoonSharp calls `__eq` whenever either side is a userdata, while
-  Lua 5.2 calls it only for two userdata with the same handler. The int64
-  handler returns false for mixed types, so the result matches Lua 5.2.
-- MoonSharp compiles `a >= b` as `not (a < b)` and `a > b` as
-  `not (a <= b)`. Against NaN, `<` and `<=` are false and `>`/`>=` are true,
-  the same as for plain numbers in MoonSharp.
+- Every comparison with NaN is false, except `~=`, as for plain numbers.
 - `==` follows Lua's rule that values of different types are never equal:
   `int64(5) == 5` and `int64(5) == uint64(5)` are false, while two int64
   values with the same value are equal. Use `int64.eq` to compare across types.
@@ -123,9 +141,7 @@ same slot. `t[int64(5)]`, `t[uint64(5)]` and `t[5]` are three different keys,
 in line with `==`. Normalize keys first, for example with `int64(v)`, when
 they can arrive as different types.
 
-`DynValue.GetHashCode` hashes these two types by value. Other userdata keep
-the constant hash code, because their equality can depend on mutable state and
-the hash is cached in the `DynValue`.
+`DynValue.GetHashCode` hashes these two types by value too.
 
 ### Strings
 
@@ -174,7 +190,7 @@ their existing conversion.
 ## JSON
 
 `json.parse(text, emptyArrays, bigIntegers)`. In C#,
-`JsonTableConverter.ParseString(json, script, emptyArrays, JsonBigIntegerMode)`.
+`JsonTableConverter.ParseString(json, script, bigIntegers: JsonBigIntegerMode.Int64)`.
 
 | `bigIntegers` | Integer literals outside +/-(2^53-1) |
 |---|---|
@@ -190,8 +206,8 @@ document and an int64 in another; `int64(v)` accepts both and gives an int64.
 `json.serialize` writes int64 and uint64 values as exact integer literals, so
 `json.parse(json.serialize(t), false, "int64")` returns the same values.
 
-`JsonTableConverter.ObjectToJson` on a CLR object still turns `long` members
-into doubles.
+`JsonTableConverter.ObjectToJson` writes a `long` of a CLR object with all its
+digits, and a `ulong` above `long.MaxValue` rounded.
 
 ## Cost
 
@@ -220,6 +236,4 @@ previous build showed no difference beyond the noise.
 - Only decimal strings are parsed; there is no hex input. There is no
   bit-reinterpreting conversion between int64 and uint64; the conversion
   checks the range.
-- `>` and `>=` against NaN follow MoonSharp's compilation (see above), not
-  IEEE rules.
 - No string coercion in arithmetic: `int64(1) + "1"` is an error.

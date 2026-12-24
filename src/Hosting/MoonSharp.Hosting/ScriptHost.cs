@@ -47,32 +47,30 @@ namespace MoonSharp.Hosting
 		/// </summary>
 		public const CoreModules PortableModules = CoreModules.Preset_SoftSandbox | CoreModules.LoadMethods;
 
+		/// <summary>A context with the default options.</summary>
 		public ScriptHost()
-			: this(PortableModules)
+			: this(new ScriptHostOptions())
 		{
 		}
 
 		/// <summary>
-		/// A context with <see cref="PortableModules"/>, plus the int64 and uint64 modules when int64 is true
-		/// (see docs/int64.md). With luau, scripts can use Luau's syntax (docs/lua-differences.md). With
-		/// allowBytecode, <see cref="AllowBytecode"/> is set. Every transport
-		/// creates contexts through this method, so they offer the same choice.
+		/// A context. Every transport makes its options into a <see cref="ScriptHostOptions"/>, so they offer the same choice.
 		/// </summary>
-		public static ScriptHost Create(bool int64, bool luau = false, bool allowBytecode = false)
+		public ScriptHost(ScriptHostOptions options)
 		{
-			return Create(int64, luau, LuaVersion.Lua55, allowBytecode);
-		}
+			// The modules would not be there, and the script's first int64.new would say so only then.
+			if (options.Int64 && options.LanguageVersion == LuaVersion.Lua55)
+				throw new ArgumentException("int64 is for lua: '5.2'; Lua 5.5 has 64-bit integers of its own, leave the option out");
 
-		/// <summary><see cref="Create(bool, bool, bool)"/> with the version of the language the context runs.</summary>
-		public static ScriptHost Create(bool int64, bool luau, LuaVersion languageVersion, bool allowBytecode = false)
-		{
-			var host = new ScriptHost(int64 ? PortableModules | CoreModules.Int64 : PortableModules, languageVersion);
-			host.AllowBytecode = allowBytecode;
-
-			if (luau)
-				host.Script.Options.LuauFeatures = LuauFeatures.All;
-
-			return host;
+			m_Script = new Script(options.Int64 ? options.Modules | CoreModules.Int64 : options.Modules, options.LanguageVersion);
+			m_Script.Options.ScriptLoader = m_Loader;
+			m_Script.Options.DebugPrint = Print;
+			m_Script.Options.InterruptHandler = CheckLimits;
+			m_Script.Options.LuauFeatures = options.Luau ? LuauFeatures.All : LuauFeatures.None;
+			// The loader holds only what the host passed to Load.
+			m_Script.Options.BinaryChunks = options.AllowBytecode ? BinaryChunks.FromScriptLoader : BinaryChunks.Refused;
+			m_Json = new LuaJson(m_Script) { CheckTime = CheckTime };
+			m_Require = m_Script.Globals.Get("require");
 		}
 
 		/// <summary>
@@ -90,34 +88,7 @@ namespace MoonSharp.Hosting
 			throw new ArgumentException("unknown Lua version '" + text + "' (5.2 or 5.5)");
 		}
 
-		public ScriptHost(CoreModules modules)
-			: this(modules, LuaVersion.Lua55)
-		{
-		}
-
-		public ScriptHost(CoreModules modules, LuaVersion languageVersion)
-		{
-			m_Script = new Script(modules, languageVersion);
-			m_Script.Options.ScriptLoader = m_Loader;
-			m_Script.Options.DebugPrint = Print;
-			m_Script.Options.InterruptHandler = CheckLimits;
-			m_Script.Options.BinaryChunks = BinaryChunks.Refused;
-			m_Json = new LuaJson(m_Script) { CheckTime = CheckTime };
-			m_Require = m_Script.Globals.Get("require");
-		}
-
-		/// <summary>
-		/// Whether validate, load and run take a dump as text (docs/hosting.md, "Precompiled scripts") in place of
-		/// source. False by default: text from other people is source. The code of a dump is checked when it is
-		/// loaded, and one that the compiler could not have written is refused as a syntax error; its names and
-		/// line numbers are whatever the dump says. A script's own load refuses dumps either way.
-		/// </summary>
-		public bool AllowBytecode
-		{
-			// The loader holds only what the host passed to Load.
-			get { return m_Script.Options.BinaryChunks == BinaryChunks.FromScriptLoader; }
-			set { m_Script.Options.BinaryChunks = value ? BinaryChunks.FromScriptLoader : BinaryChunks.Refused; }
-		}
+		bool AllowBytecode { get { return m_Script.Options.BinaryChunks == BinaryChunks.FromScriptLoader; } }
 
 		/// <summary>
 		/// Instructions one call into the script may run, or 0 for no limit. Every operation that runs Lua counts

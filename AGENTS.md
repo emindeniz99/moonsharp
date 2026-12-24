@@ -12,7 +12,7 @@ file adds what an agent needs on top of it.
 |---|---|
 | Interpreter (`netstandard2.0` and `net45`) | `src/MoonSharp.Interpreter`: `Tree/` (parser and compiler), `Execution/` (bytecode and VM), `DataTypes/` (values, `Table`), `CoreLib/` (standard library), `Interop/` (CLR userdata), `ILLink.*.xml` (trimming) |
 | Unit tests | `src/MoonSharp.Interpreter.Tests` (`EndToEnd/`, `Units/`, `TestMore/`), Lua 5.2 differential cases in `Lua52Differential/` |
-| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 10 and .NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityTestSources` (compiles the interpreter and the tests with Unity's defines and framework, runs nothing), `Il2cppInstructions` (searches those assemblies for IL that Unity 2021.3's il2cpp cannot convert), `UnityImporterCheck` (the `.lua` importer and the LuaCATS menu item against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `HardwireCheck` (compiles and runs what Hardwire generates), `HostCheck` (what `ScriptHost` and the worker do that only C# can ask), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `UnitySamplesCheck` (plays the samples of the Unity package, `src/Unity/Samples`, on the same stub), `DocSamples` (compiles and runs the samples of the documentation) |
+| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 10 and .NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityTestSources` (compiles the interpreter and the tests with Unity's defines and framework, runs nothing), `Il2cppInstructions` (searches those assemblies for IL that Unity 2021.3's il2cpp cannot convert), `UnityImporterCheck` (the `.lua` importer and the LuaCATS menu item against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `HardwireCheck` (compiles and runs what Hardwire generates), `ApiCheck` (the public API against its lists), `HostCheck` (what `ScriptHost` and the worker do that only C# can ask), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `UnitySamplesCheck` (plays the samples of the Unity package, `src/Unity/Samples`, on the same stub), `DocSamples` (compiles and runs the samples of the documentation) |
 | Source generator | `src/MoonSharp.SourceGenerator` ([docs/source-generator.md](docs/source-generator.md)) |
 | Hardwire generator, REPL and CLI | `src/MoonSharp.Hardwire`, `src/MoonSharp` |
 | Debuggers | `src/MoonSharp.RemoteDebugger`, `src/MoonSharp.VsCodeDebugger`, `src/moonsharp-vscode-debug` (VS Code extension) |
@@ -291,6 +291,7 @@ python3 src/TestRunners/PhoneCheck/check.py --mono
 
 ```sh
 dotnet run -c Release
+dotnet run -c Release -p:Awaitable=true   # with Unity 2023.1's Awaitable in the stub
 ```
 
 **Hardwire** (changes to `src/MoonSharp.Hardwire` or a `PrepareForWiring`), in `src/TestRunners/HardwireCheck`:
@@ -299,11 +300,27 @@ dotnet run -c Release
 dotnet run -c Release -p:Generate=true && dotnet run -c Release
 ```
 
+**Binding matrix** (changes to the converters between Lua and C# values, to overload resolution, to the source
+generator or to Hardwire): the same 6,136 calls through reflection, generated and Hardwire descriptors must give the
+same results ([README](src/DevTools/BindingMatrix/README.md)):
+
+```sh
+src/DevTools/BindingMatrix/run.sh          # add --aot for NativeAOT with generated descriptors
+```
+
 **Source generator with another version of the library** (changes to `src/MoonSharp.SourceGenerator`, or to a public
 member that generated code calls):
 
 ```sh
 dotnet run -c Release --project src/TestRunners/GeneratorCheck
+```
+
+**Public API** (changes to a public or protected member of the interpreter, `MoonSharp.Hosting` or a debugger). It fails when the members are not
+those in `src/TestRunners/ApiCheck/Lists`. Look at each line that it prints: does a host need it, and does its name fit? Then write the lists
+anew with `-- update`, in the same commit. `-- compare` shows what is new, changed and gone since MoonSharp 2.0.0:
+
+```sh
+dotnet run -c Release --project src/TestRunners/ApiCheck
 ```
 
 **NuGet package with the source generator** (changes to the packing in `MoonSharp.Interpreter.csproj`, `nuget.targets` or the

@@ -138,6 +138,11 @@ namespace Sample
 		public void Give(Player? owner, int progress) { Owner = owner; Before?.Invoke(ref progress); Progress?.Invoke(progress); }
 		public string? Reward(string kind, string? currency = null) { return currency == null ? null : kind + " in " + currency; }
 		public static Player? Find(string name, bool create) { return create ? new Player(name) : null; }
+
+		// A script waits for these and gets the result, not the task (docs/await.md).
+		public System.Threading.Tasks.Task<int> Load(string name) { return System.Threading.Tasks.Task.FromResult(name.Length); }
+		public System.Threading.Tasks.Task Save() { return System.Threading.Tasks.Task.CompletedTask; }
+		public System.Threading.Tasks.ValueTask<Player> Winner() { return new System.Threading.Tasks.ValueTask<Player>(new Player("ann")); }
 	}
 #nullable restore
 

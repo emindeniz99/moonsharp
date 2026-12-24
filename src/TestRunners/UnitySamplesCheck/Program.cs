@@ -58,6 +58,10 @@ namespace MoonSharp.UnitySamplesCheck
 			First();
 			Rules();
 			Players();
+			UpdatesCheck.Run(Path.Combine(AssetDatabase.Samples, "ScriptUpdates"), s_Console, Check, PublishScript);
+			Waits();
+			OverFrames();
+			Scheduler();
 			Types(luals);
 
 			Directory.Delete(AssetDatabase.Samples, true);
@@ -77,7 +81,9 @@ namespace MoonSharp.UnitySamplesCheck
 			MoonSharp.Generated.GeneratedUserData.RegisterAll();
 			Types(luals, "FirstScript", FirstScript.CreateScript(new Turner(null)), "Turner:Turn(degrees) end", "Turner\nturner = nil");
 			Types(luals, "GameRules", GameRules.CreateScript(new Game()), "---@field EnemyName string", "Game\ngame = nil");
+			Types(luals, "ScriptUpdates", ScriptUpdates.CreateScript(new System.Collections.Generic.Dictionary<string, string>(), false), "function require(modname) end");
 			Types(luals, "PlayerScripts", new Script(CoreModules.Preset_SoftSandbox));
+			Types(luals, "Routines", Routines.CreateScript(new Board()), "---@field Message string", "Board\nboard = nil");
 		}
 
 		static void Types(string luals, string sample, Script script, params string[] expected)
@@ -202,6 +208,44 @@ namespace MoonSharp.UnitySamplesCheck
 			Shown("rules: quiet", "");
 		}
 
+		// publish.sh as docs/script-updates.md has it, where there are bash and openssl.
+		static void PublishScript()
+		{
+			string folder = Path.Combine(AssetDatabase.Samples, "publish"), scripts = Path.Combine(folder, "my scripts");
+			Directory.CreateDirectory(scripts);
+			File.Copy(Path.Combine(Source(), "ScriptUpdates/main.lua"), Path.Combine(scripts, "main.lua"));
+			File.WriteAllText(Path.Combine(scripts, "text.lua"), "return { welcome = 'Hello!' }");
+
+			string modulus = Shell(folder, "openssl genrsa -out key.pem 3072 2> log.txt && openssl rsa -in key.pem -noout -modulus | cut -d= -f2");
+			if (modulus == null)
+			{
+				s_Out.WriteLine("SKIP publish.sh: no bash or no openssl");
+				return;
+			}
+
+			Check("updates: publish.sh runs", "", Shell(folder, "bash '" + Path.Combine(Source(), "ScriptUpdates/publish.sh") + "' 1 2 key.pem 'my scripts' out 2>&1"));
+			UpdatesCheck.Published(Path.Combine(folder, "out"), modulus.Trim());
+		}
+
+		static string Shell(string folder, string command)
+		{
+			var info = new System.Diagnostics.ProcessStartInfo("bash") { WorkingDirectory = folder, RedirectStandardOutput = true, ArgumentList = { "-c", command } };
+
+			try
+			{
+				using (var process = System.Diagnostics.Process.Start(info))
+				{
+					string output = process.StandardOutput.ReadToEnd();
+					process.WaitForExit();
+					return process.ExitCode == 0 ? output : output.Length > 0 ? output : null;
+				}
+			}
+			catch (System.ComponentModel.Win32Exception)
+			{
+				return null;
+			}
+		}
+
 		static void Players()
 		{
 			var sample = Add<PlayerScripts>();
@@ -227,8 +271,163 @@ namespace MoonSharp.UnitySamplesCheck
 			var script = new Interpreter.Script();
 			var dump = new MemoryStream();
 			script.Dump(script.LoadString("print('compiled')"), dump);
-			Type("players: no compiled scripts", sample, "MoonSharp_dump_b64::" + Convert.ToBase64String(dump.ToArray()), "Only source code, please.");
+			Type("players: no compiled scripts", sample, "MoonSharp_dump_b64::" + Convert.ToBase64String(dump.ToArray()), "Error: attempt to load a binary chunk (mode is 't')");
 			Shown("players: the console", "");
+		}
+
+		// A script that waits for C#: nothing of it runs but in the frame in which the work is done.
+		static void Waits()
+		{
+			string resources = Path.Combine(Application.dataPath, "Resources");
+			Directory.CreateDirectory(resources);
+			File.Copy(Path.Combine(Source(), "Loading/Resources/moonsharp-sample-level.txt"), Path.Combine(resources, "moonsharp-sample-level.txt"), true);
+
+			var sample = Add<Loading>();
+			Send(sample, "Start");
+			Drawn("waits: before the file is there", sample, null, "Loading...");
+			Frame(sample, 0.5f);
+			Drawn("waits: the file", sample, null, "Level 1: The Cellar\nThree slimes and a key.\n");
+			Frame(sample, 1);
+			Drawn("waits: one second of two", sample, null, "Level 1: The Cellar\nThree slimes and a key.\n");
+			Frame(sample, 1);
+			Frame(sample, 0);
+			Drawn("waits: a task that failed", sample, null, "Not loaded: loading.lua:(11,40-86): there is no text named moonsharp-sample-nothing");
+			Frame(sample, 2);
+			Drawn("waits: countdown", sample, null, "Starts in 3");
+			Frame(sample, 1);
+			Frame(sample, 1);
+			Drawn("waits: countdown goes on", sample, null, "Starts in 1");
+			Frame(sample, 1);
+			Drawn("waits: the end", sample, null, "Go!");
+
+			// An object that is destroyed while its script waits: the script does not go on.
+			sample = Add<Loading>();
+			Send(sample, "Start");
+			Send(sample, "OnDestroy");
+			Frame(sample, 1);
+			Drawn("waits: destroyed", sample, null, "Loading...");
+
+			sample = Add<Loading>();
+			sample.luaFile = new TextAsset("loader:Wait(1)\nlocal a = nothing.here") { name = "broken" };
+			Send(sample, "Start");
+			Frame(sample, 1);
+			Contains("waits: an error after a wait", "error: broken.lua:(2,");
+			Directory.Delete(resources, true);
+		}
+
+		// Functions of a script over many frames: seconds, a condition, several side by side, an object that goes.
+		static void OverFrames()
+		{
+			var sample = Add<Routines>();
+			Send(sample, "Start");
+			Drawn("frames: at the start", sample, null, "0 s, 0 lamps");
+			for (int i = 0; i < 4; i++) Frame(sample, 0.25f);
+			Drawn("frames: a second", sample, "Add a lamp", "1 s, 0 lamps");
+			Drawn("frames: a lamp runs to its first wait", sample, "Add a lamp", "1 s, 1 lamps", "Lamp 1 is on");
+			Frame(sample, 0.5f);
+			Drawn("frames: each lamp in its own time", sample, null, "1 s, 2 lamps", "Lamp 1 is off", "Lamp 2 is on");
+			Frame(sample, 0.5f);
+			Drawn("frames: side by side", sample, "Add a lamp", "2 s, 2 lamps", "Lamp 1 is on", "Lamp 2 is off");
+			Drawn("frames: no condition is asked outside a frame", sample, null, "2 s, 3 lamps", "Lamp 1 is on", "Lamp 2 is off", "Lamp 3 is on");
+			Frame(sample, 0.5f);
+			Drawn("frames: a condition", sample, null, "2 s, 3 lamps: Lamp 3 makes three!", "Lamp 1 is off", "Lamp 2 is off", "Lamp 3 is on");
+
+			// The first lamp is destroyed while its function waits: the function never runs again.
+			Draw(sample, "Remove a lamp");
+			Frame(sample, 0.5f);
+			Frame(sample, 0.5f);
+			Drawn("frames: a lamp that is gone", sample, null, "3 s, 2 lamps: Lamp 3 makes three!", "Lamp 2 is on", "Lamp 3 is off");
+			Frame(sample, 1);
+			Drawn("frames: two seconds later", sample, null, "4 s, 2 lamps", "Lamp 2 is off", "Lamp 3 is off");
+			Shown("frames: no error", "");
+
+			// A mistake in one function ends that function, with its line, and the others go on.
+			sample = Add<Routines>();
+			sample.luaFile = new TextAsset("routines.start(function() wait(1) board.Seconds = 7 end)\nroutines.start(function() wait(0.5) local a = nothing.here end)") { name = "broken" };
+			Send(sample, "Start");
+			Frame(sample, 0.5f);
+			Contains("frames: an error after a wait", "error: broken.lua:(2,");
+			Frame(sample, 0.5f);
+			Drawn("frames: the others go on", sample, null, "7 s, 0 lamps");
+		}
+
+		// routines.lua alone, frame by frame: '|' and the number of routines after each update.
+		static void Scheduler()
+		{
+			var script = new Script();
+			script.DoString(File.ReadAllText(Path.Combine(AssetDatabase.Samples, "Routines/routines.lua")), null, "routines.lua");
+			DynValue log = script.DoString(@"
+				local log = {}
+				routines.on_error = function(m) log[#log + 1] = 'error: ' .. tostring(m):gsub('^.-: ', '') end
+				local door, enemy = { open = false }, {}
+				routines.start(function(d)
+					log[#log + 1] = 'a0' wait(1) log[#log + 1] = 'a1'
+					wait_until(function(o) return o.open end) log[#log + 1] = 'a2'
+					wait() log[#log + 1] = 'a3'
+				end, door)
+				routines.start(function() log[#log + 1] = 'b0' wait(0.5) error('boom') end)
+				routines.start(function()
+					wait(0.25) log[#log + 1] = 'c1'
+					routines.start(function() log[#log + 1] = 'd0' wait(0.25) log[#log + 1] = 'd1' end)
+				end)
+				routines.start(function() while true do wait(0.25) log[#log + 1] = 'e' end end, enemy)
+				-- stops its own owner: it runs on to its next wait, and not after it
+				routines.start(function(e) wait(0.6) routines.stop(e) log[#log + 1] = 'stopped' wait() log[#log + 1] = 'never' end, enemy)
+				for f = 1, 12 do
+					if f == 8 then door.open = true end
+					if f == 11 then routines.start(function() wait_until(function() error('no', 0) end) log[#log + 1] = 'never' end) end
+					routines.update(0.25)
+					log[#log + 1] = '|' .. routines.count()
+				end
+				return table.concat(log, ' ')");
+			Check("frames: the scheduler", "a0 b0 e c1 d0 |5 e d1 error: boom |3 stopped |1 a1 |1 |1 |1 |1 a2 |1 a3 |0 |0 error: no |0 |0", log.String);
+
+			// A C# function that returns a task cannot be waited for here: the function that calls it fails, in its
+			// line, and the others go on.
+			script.Globals["load"] = DynValue.NewCallback((context, args) => context.Await(new System.Threading.Tasks.TaskCompletionSource<int>().Task));
+			DynValue task = script.DoString(@"
+				local log = {}
+				routines.on_error = function(m) log[#log + 1] = tostring(m):gsub('^.-: ', '') end
+				routines.start(function() wait(1) log[#log + 1] = 'other' end)
+				routines.start(function() wait(0.5) load() log[#log + 1] = 'never' end)
+				routines.update(0.5) routines.update(0.5)
+				return table.concat(log, ', ') .. ', ' .. routines.count()");
+			Check("frames: a task in a routine", "attempt to wait for a task in a coroutine that was resumed in a call that cannot wait (use CallAsync for that call), other, 0", task.String);
+
+			// A function that has ended leaves its coroutine to the next one.
+			DynValue made = script.DoString(@"
+				local create, n = coroutine.create, 0
+				coroutine.create = function(f) n = n + 1 return create(f) end
+				for i = 1, 100 do routines.start(function() wait() end) routines.update(1) routines.update(1) end
+				coroutine.create = create
+				return n");
+			Check("frames: coroutines made for 100 starts, one after the other", "0", made.Number.ToString());
+
+			if (script.Options.LanguageVersion != LuaVersion.Lua55)
+				return;
+
+			DynValue closed = script.DoString(@"
+				local log, owner = {}, {}
+				local function closer(name) return setmetatable({}, { __close = function() log[#log + 1] = name end }) end
+				routines.start(function() local a <close> = closer('stopped') wait(10) end, owner)
+				routines.start(function() local b <close> = closer('all') wait(10) end)
+				routines.stop(owner)
+				log[#log + 1] = '|'
+				routines.stop_all()
+				routines.update(1)
+				return table.concat(log, ' ') .. ' ' .. routines.count()");
+			Check("frames: a stop closes the variables of Lua 5.5", "stopped | all 0", closed.String);
+		}
+
+		// What Unity does between two frames, and Update.
+		static void Frame(MonoBehaviour sample, float seconds)
+		{
+			Resources.Frame();
+#if UNITY_2023_1_OR_NEWER
+			Awaitable.Frame(seconds);
+#endif
+			Time.deltaTime = seconds;
+			Send(sample, "Update");
 		}
 
 		public class Coins { }

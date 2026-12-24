@@ -93,10 +93,33 @@ namespace MoonSharp.Interpreter
 
 			if (scaled > -1e15 && scaled < 1e15 && Math.Floor(scaled) == scaled && scaled / 1e6 == d && (d >= 1e-4 || d <= -1e-4))
 			{
+				// The digits from the last one back; a format string and its pieces cost several times as much.
 				long m = Math.Abs((long)scaled);
-				string whole = (m / 1000000).ToString(CultureInfo.InvariantCulture);
-				string fraction = (m % 1000000).ToString("000000", CultureInfo.InvariantCulture).TrimEnd('0');
-				return (d < 0 ? "-" : "") + whole + "." + (fraction.Length == 0 ? "0" : fraction);
+				long whole = m / 1000000;
+				int fraction = (int)(m % 1000000);
+				int decimals = 6;
+				char[] text = new char[18]; // a sign, nine digits, the point, six decimals
+				int at = text.Length;
+
+				for (; decimals > 1 && fraction % 10 == 0; decimals--)
+					fraction /= 10;
+
+				for (; decimals > 0; decimals--, fraction /= 10)
+					text[--at] = (char)('0' + fraction % 10);
+
+				text[--at] = '.';
+
+				do
+				{
+					text[--at] = (char)('0' + whole % 10);
+					whole /= 10;
+				}
+				while (whole != 0);
+
+				if (d < 0)
+					text[--at] = '-';
+
+				return new string(text, at, text.Length - at);
 			}
 
 			int precision = RoundTrips(Scientific(d, 15), d) ? 15 : 17;

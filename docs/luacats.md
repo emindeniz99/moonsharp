@@ -70,7 +70,11 @@ static class LuaTypes
     static Script Create()
     {
         MoonSharp.Generated.GeneratedUserData.RegisterAll(); // or your UserData.RegisterType calls
-        return ScriptApi.CreateScript();                     // what your game calls too
+
+        // Best a method that your game calls too, so that both have the same globals.
+        var script = new Script();
+        script.Globals["player"] = new Player();
+        return script;
     }
 }
 ```
@@ -207,6 +211,7 @@ and properties use what it gives back.
 | other `IEnumerable` | | `fun(): T`, an iterator for `for ... in` |
 | delegate | `fun(...)` when its `Invoke` has up to 4 parameters, none by reference (MoonSharp converts the function, `Closure.ToDelegate`); otherwise not convertible, see warnings | `fun(...)`: MoonSharp returns a callable |
 | event | | `{ add: fun(handler), remove: fun(handler) }`, used as `obj.Event.add(f)` |
+| `Task<T>`, `ValueTask<T>`, `Awaitable<T>` and other types with `GetAwaiter`, as the return type of a method | | `T`, with the note "Waits for C#" ([await.md](await.md)); nothing for `Task` |
 | `out` parameter | left out | an extra return value |
 | `ref` parameter | kept | also an extra return value |
 | `params T[]` | `...: T` | |

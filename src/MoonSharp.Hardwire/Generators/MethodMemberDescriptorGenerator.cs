@@ -49,6 +49,9 @@ namespace MoonSharp.Hardwire.Generators
 				return null;
 			}
 
+			if (table.Get("changes").Boolean)
+				generator.WarnOfCopy(table.Get("decltype").String, memberName);
+
 			// Create the descriptor class
 			string className = m_Prefix + "_" + Guid.NewGuid().ToString("N");
 
@@ -212,6 +215,13 @@ namespace MoonSharp.Hardwire.Generators
 			else
 			{
 				retVal = new CodeMethodInvokeExpression(paramThis, table.Get("name").String, arguments);
+
+				// A task or another awaitable: the script waits for it, as with the other ways of binding.
+				if (table.Get("awaits").CastToBool() && refparCount == 0)
+				{
+					retVal = new CodeMethodInvokeExpression(new CodeTypeReferenceExpression("MoonSharp.Interpreter.ScriptAwaitable"), "Return",
+						new CodeVariableReferenceExpression("script"), retVal, new CodeTypeOfExpression(table.Get("ret").String));
+				}
 			}
 
 			if (retVal != null)

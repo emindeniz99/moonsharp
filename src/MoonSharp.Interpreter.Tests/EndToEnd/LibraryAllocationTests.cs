@@ -51,19 +51,76 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// ---------------------------------------------------------------------------------------------
 		// Results: a number, a string or a boolean goes onto the value stack without a DynValue (40 bytes).
 
-		[Lua52]
 		[Test]
 		public void LibraryResults_NumberAndBooleanResultsAllocateNothing()
 		{
 			// 40 bytes each before.
 			Budget("fmod", "local f = math.fmod\nreturn function(n) for i = 1, n do local x = f(7, 3) end end", NoAllocation);
-			Budget("band", "local f = bit32.band\nreturn function(n) for i = 1, n do local x = f(255, 3) end end", NoAllocation);
 			Budget("os_clock", "local f = os.clock\nreturn function(n) for i = 1, n do local x = f() end end", NoAllocation);
 			Budget("rawequal", "local f = rawequal\nreturn function(n) for i = 1, n do local x = f(1, 2) end end", NoAllocation);
 			Budget("random", "local f = math.random\nreturn function(n) for i = 1, n do local x = f() end end", NoAllocation);
 			Budget("random_range", "local f = math.random\nreturn function(n) for i = 1, n do local x = f(1, 100) end end", NoAllocation);
 			// A new System.Random with its wrapper and userdata, 424 bytes, before.
 			Budget("randomseed", "local f = math.randomseed\nreturn function(n) for i = 1, n do f(1) end end", NoAllocation);
+		}
+
+		[Lua52]
+		[Test]
+		public void LibraryResults_Bit32AllocatesNothing()
+		{
+			Budget("band", "local f = bit32.band\nreturn function(n) for i = 1, n do local x = f(255, 3) end end", NoAllocation);
+		}
+
+		static readonly string[] s_Lua55Results =
+		{
+			"local a, b = math.modf(i + 5000.5) x = a + b",
+			"local a, b = math.modf(i + 5000) x = a + b",
+			"local a, b = math.frexp(i + 5000.5) x = a + b",
+			"local a, b = math.randomseed(i + 5000, 7) x = a + b",
+			"local a, b, c = string.byte('hello', 1, 3) x = a + b + c",
+			"x = utf8.codepoint('hello', 2)",
+			"local a, b = utf8.offset('hello', 3) x = a + b",
+			"for p, c in utf8.codes('hello') do x = p + c end",
+		};
+
+		[Test]
+		public void LibraryResults_OfLua55AllocateNothing()
+		{
+			// 40 to 640 bytes before: a tuple, its array and a DynValue for each number above 4,095.
+			AllocationBudgetTests.SkipUnlessMeasurable();
+
+			foreach (string line in s_Lua55Results)
+			{
+				Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				AllocationBudgetTests.AssertBudget(line, AllocationBudgetTests.LuaLoop(script, "return function(n) local x for i = 1, n do " + line + " end return x end"), 1000, line.Contains("frexp") ? 40 : NoAllocation);
+			}
+		}
+
+		[Test]
+		public void LibraryResults_OfLua55AreTheSameHoweverTheFunctionIsCalled()
+		{
+			// A result on the value stack must reach a tuple, a tail call, pcall, a coroutine and C# too.
+			const string Calls = @"
+				local function tail(f, ...) return f(...) end
+				local function all(f, ...)
+					local t = table.pack(f(...))
+					local s = math.type(t[1]) == 'float' and 'f' or 'i'
+					for i = 1, t.n do s = s .. ' ' .. tostring(t[i]) end
+					for _, u in ipairs({ table.pack(tail(f, ...)), table.pack(select(2, pcall(f, ...))), table.pack(coroutine.wrap(f)(...)), table.pack(cs(f, ...)) }) do
+						assert(u.n == t.n)
+						for i = 1, t.n do assert(u[i] == t[i] and math.type(u[i]) == math.type(t[i])) end
+					end
+					return s
+				end
+				local out = {}
+				for _, s in ipairs({ all(math.modf, -3.5), all(math.modf, 7), all(math.modf, 1 / 0), all(math.frexp, 8), all(math.frexp, 0.0), all(math.randomseed, 5, 6), all(string.byte, 'abc', 1, 3),
+					all(string.byte, 'abc', 2), all(utf8.codepoint, 'abc', 2), all(utf8.codepoint, 'abc', 1, 3), all(utf8.offset, 'abc', 2), all(utf8.len, 'a\u{d800}'),
+					all(string.upper, 'aZ{\u{e4}'), all(string.upper, 'aZ{'), all(string.lower, 'aZ[') }) do out[#out + 1] = s end
+				for p, c in utf8.codes('ab') do out[#out + 1] = p .. c end
+				return table.concat(out, '|')";
+			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			script.Globals["cs"] = DynValue.NewCallback((context, args) => context.Call(args[0], args.GetArray(1)));
+			Assert.AreEqual("i -3 -0.5|i 7 0.0|f inf 0.0|f 0.5 4|f 0.0 0|i 5 6|i 97 98 99|i 98|i 98|i 97 98 99|i 2 2|i nil 2|i AZ{\u00e4|i AZ{|i az[|197|298", script.DoString(Calls).String);
 		}
 
 		[Test]
@@ -112,7 +169,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(Math.Abs(bytes("a = 1, b = 2, c = 3, d = 4, e = 5") - bytes("a = 1, b = 2, c = 3, d = 4, e = 5, f = 6, g = 7, h = 8")) < 1);
 		}
 
-		[Lua52]
 		[Test]
 		public void LibraryResults_StringResultsAllocateTheString()
 		{
@@ -292,7 +348,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// ---------------------------------------------------------------------------------------------
 		// table.unpack and table.sort move LuaValues.
 
-		[Lua52]
 		[Test]
 		public void Unpack_AllocatesOneArray()
 		{
@@ -305,7 +360,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Budget("return_value_and_varargs", "local function f(...) return 1, ... end\nreturn function(n) for i = 1, n do local a, b, c = f(2, 3) end end", 88);
 		}
 
-		[Lua52]
 		[Test]
 		public void Sort_ComparisonsAllocateNothing()
 		{

@@ -894,7 +894,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{ "x = x * ('2' * 3)", "7" },
 		};
 
-		[Lua52]
+		[EveryLuaVersion]
 		[Test]
 		public void Folding_ConstantOperandsAreOneOperand()
 		{

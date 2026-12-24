@@ -69,7 +69,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			for (int k = m_ValueStack.Count - argsCount; k < m_ValueStack.Count; k++)
 			{
 				if (items[k].Type == DataType.Tuple)
-					items[k] = items[k].ToScalar();
+					items[k].Set(items[k].ToScalar());
 			}
 		}
 	}

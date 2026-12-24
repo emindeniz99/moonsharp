@@ -5,7 +5,7 @@ script, and both can run in one process.
 
 | You want | Write |
 |---|---|
-| Every script as before | `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;` once, before the first `new Script(...)` |
+| Every script as before | `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;` once, before the first `new Script(...)`. In Unity: [this file](unity-setup.md#a-project-whose-scripts-are-lua-52) |
 | One script as before | `new Script(CoreModules.Preset_Default, LuaVersion.Lua52)` |
 | The command line | `moonsharp --lua 5.2 file.lua` |
 
@@ -67,14 +67,16 @@ same table key.
 | `string.gsub("abc", "%w*", "-")` | `--`, 2: an empty match right after a match | `-`, 1 |
 | `collectgarbage` | the options of 5.2 | the options of 5.5; an unknown one is an error |
 | `__ipairs` in the metatable of a table | `ipairs` calls it | not looked at: `ipairs` reads the table through `__index`. An object from C# with an `__ipairs` keeps it |
+| `package.loaders` | the same table as `package.searchers` | `nil`; use `package.searchers` |
+| `file:read("*n")` | a numeral of any length | at most 200 characters; a longer one gives `nil` |
 
 Where a Lua 5.5 script here differs from the reference Lua 5.5 is in [lua-differences.md](lua-differences.md#lua-55-mode).
 The one that a design can depend on: a `__close` handler cannot yield ("attempt to yield across a CLR-call
 boundary"), so a closer must not wait for a coroutine scheduler.
 
 New in a Lua 5.5 script: integers and `//`, the bitwise operators, `math.type`, `math.tointeger`, `math.ult`, `utf8`,
-`string.pack` and `unpack`, `table.move`, `coroutine.close`, `warn`, `local x <const>`, `local f <close>`, `global`
-declarations and `goto continue`-free loops with `<close>` values.
+`string.pack` and `unpack`, `table.move`, `coroutine.close`, `warn`, `local x <const>`, `local f <close>` and `global`
+declarations.
 
 ## What a C# host sees
 
@@ -112,7 +114,9 @@ the value is an integer, because the object is a `long`. Write `value.Number` or
 
 - Overloads: an integer takes the smallest integral type that holds it, before `double`; a float takes `double`.
 - `ScriptOptions.ExactInt64Interop` and the `int64` module are not needed and have no effect.
-- One callback serves scripts of both versions: a Lua 5.2 script gets the number it always had, also from a table without
-  a script (`new Table(null)`), whose integers become floats when a Lua 5.2 script gets it.
+- One callback serves scripts of both versions: a Lua 5.2 script gets the number it always had.
+- **A table shared by scripts of both versions** (`new Table(null)`) holds floats from the moment a Lua 5.2 script gets it, for the
+  Lua 5.5 script and for C# too. An id above 2^53 loses digits by it, and also when it only passes through a Lua 5.2 script. Send
+  such ids as text, or keep them out of shared tables.
 
 [MIGRATING.md](MIGRATING.md#c-and-the-integers-of-lua-55) has the rest.

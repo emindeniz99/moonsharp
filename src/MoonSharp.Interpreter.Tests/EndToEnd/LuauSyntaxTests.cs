@@ -534,6 +534,20 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 			message = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local s = 'x' while true do s ..= s end")).Message;
 			Assert.AreEqual("not enough memory", message);
 
+			// The text of one value alone is a new string too. The table without the strings has room.
+			const string fill = "local t = {} for i = 1, 40000 do t[(i - 1) % 16000 + 1] = ";
+			script = NewScript();
+			script.MemoryLimit = 1000000;
+			script.DoString(fill + "true end");
+
+			foreach (string value in new string[] { "i + 0.123456789", "({})", "function() end", "io.stdout" })
+			{
+				script = NewScript();
+				script.MemoryLimit = 1000000;
+				message = Assert.Throws<ScriptRuntimeException>(() => script.DoString(fill + "`{" + value + "}` end")).Message;
+				Assert.AreEqual("not enough memory", message);
+			}
+
 			script = NewScript();
 			message = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local s = string.rep('x', 2 ^ 20) local t = {} s = `{s}{s}{s}{s}` s = `{s}{s}{s}{s}` s = `{s}{s}{s}{s}` for i = 1, 40 do t[i] = '{s}' end return load('local s = ... return `' .. table.concat(t) .. '`')(s)")).Message;
 			Assert.AreEqual("string length overflow", message);

@@ -12,6 +12,9 @@ on:
     paths-ignore:
       - "docs/**"
       - "**/*.md"
+  # For the commit of a release, which changes only CHANGELOG.md: upm-release.yml takes the artifacts of this
+  # workflow for the tagged commit (docs/release-readiness.md).
+  workflow_dispatch:
 
 permissions:
   contents: read

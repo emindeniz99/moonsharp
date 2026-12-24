@@ -223,7 +223,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// that ends, does not open it for another thread.
 			if (m_Debug.EntryDepth > 0 && m_Debug.OwningThread != threadID && m_Script.Options.CheckThreadAccess)
 			{
-				string msg = string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}", m_Debug.OwningThread, threadID);
+				string msg = string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}. Use one Script for each thread, or a lock", m_Debug.OwningThread, threadID);
 				throw new InvalidOperationException(msg);
 			}
 

@@ -3580,3 +3580,18 @@ Wrong arguments for a method without overloads gave the last error too, in the f
 `UserData.RegisterExtensionType`. They give the one about the argument now, as in every other call.
 
 **Affected:** scripts and hosts that compare the whole text.
+
+## An exception's text has the position in the script
+
+**Before:** `InterpreterException.ToString()`, which .NET prints for an exception that nothing catches, had the message
+without the position: "MoonSharp.Interpreter.ScriptRuntimeException: attempt to index local 't' (a nil value)".
+
+**After:** it has `DecoratedMessage`: "MoonSharp.Interpreter.ScriptRuntimeException: main.lua:(2,5-10): attempt to index
+local 't' (a nil value)". `Message` stays without the position. Unity's console shows `Message`, so catch the exception
+there and log `DecoratedMessage`.
+
+Three more texts are longer: `require` without any path to search says so, a second thread in a `Script` is told to use
+its own or a lock, and `Script.Call` names the type of a value that is not a function (it was "function is not a
+function").
+
+**Affected:** hosts that compare these texts, or log `DecoratedMessage` next to `ToString()`.

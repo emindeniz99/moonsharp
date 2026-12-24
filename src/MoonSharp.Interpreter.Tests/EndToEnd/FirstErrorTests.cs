@@ -1,5 +1,7 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
+using MoonSharp.Interpreter.Loaders;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -79,6 +81,52 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			StringAssert.StartsWith("cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function",
 				MessageOf(() => NewScript().DoString("host:Wait()")));
+		}
+
+		[Test]
+		public void FirstError_RequireWithoutPaths()
+		{
+			Script s = new Script();
+			s.Options.ScriptLoader = new FileSystemScriptLoader();
+
+			StringAssert.Contains("\n\tno path to search: set ModulePaths of the script loader", MessageOf(() => s.DoString("require 'util'")));
+		}
+
+		[Test]
+		public void FirstError_CallOfACoroutine()
+		{
+			Script s = new Script();
+			DynValue co = s.DoString("return coroutine.create(function() end)");
+
+			StringAssert.StartsWith("a thread value is not a function and has no __call metamethod, call Coroutine.Resume",
+				Assert.Throws<ArgumentException>(() => s.Call(co)).Message);
+		}
+
+		[Test]
+		public void FirstError_SecondThread()
+		{
+			Script s = new Script();
+			Exception error = null;
+			s.Globals["enter"] = (Action)(() =>
+			{
+				Thread t = new Thread(() => { try { s.DoString("return 1"); } catch (Exception e) { error = e; } });
+				t.Start();
+				t.Join();
+			});
+
+			s.DoString("enter()");
+			Assert.IsTrue(error is InvalidOperationException);
+			StringAssert.EndsWith("Use one Script for each thread, or a lock", error.Message);
+		}
+
+		// What .NET prints for an exception that nothing catches.
+		[Test]
+		public void FirstError_TextOfTheExceptionHasThePosition()
+		{
+			var error = Assert.Throws<ScriptRuntimeException>(() => new Script().DoString("local t\nprint(t.x)", null, "main"));
+
+			Assert.AreEqual("attempt to index local 't' (a nil value)", error.Message);
+			StringAssert.StartsWith("MoonSharp.Interpreter.ScriptRuntimeException: main:(2,5-10): attempt to index local 't' (a nil value)", error.ToString());
 		}
 	}
 }

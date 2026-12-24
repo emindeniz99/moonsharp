@@ -539,10 +539,8 @@ What a first release needs is on a page of its own, with the steps: [release-rea
     script can see; `coroutine.close` of the running coroutine, and arithmetic on strings through the string
     metatable's metamethods; texts: `load` puts a position before its message (`=(load):(1,24-25):`), and an
     argument error of a string function names `format` where Lua says `string.format`.
-  - **Limits:** at the last native level a `__close` handler is refused with "C stack overflow" and its value
-    stays open: a C# handler is skipped (1 of 201 in a plain `gsub` recursion), and `coroutine.close` reports
-    success. Lua keeps some C levels above its limit for error handling; a few levels for close handlers would do
-    the same.
+  - **Limits:** at the last native level a `__close` handler that is a Lua function is refused with "C stack
+    overflow", as in Lua, and the script gets that error; one that is a C# function runs there too.
   - **Kept different on purpose:** a coroutine that dies of an error closes its variables at once; a numeric `for`
     with NaN does not run; `-0.0 - 0` is `-0.0`; error positions carry columns and the chunk name as given; `tostring`
     of `-nan` is `nan`; some message texts (`near '<eof>'`, the `require` search list).

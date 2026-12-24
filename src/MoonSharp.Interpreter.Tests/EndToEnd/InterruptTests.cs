@@ -606,13 +606,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		// It went over a string of a million characters in one step.
+		// Both went over a string of a million characters in one step.
 		[Test]
-		public void Interrupt_EmptyMatchesAreWork()
+		public void Interrupt_EmptyMatchesAndJsonTextAreWork()
 		{
 			foreach (string code in new[] {
 				"s:gsub('', '')",
 				"s:gsub('', { a = 1 })",
+				"json.serialize({ s })",
+				"json.serialize({ [s] = 1 })",
 			})
 			{
 				Script s = new Script(CoreModules.Preset_Complete);
@@ -622,6 +624,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.DoString(code);
 				Assert.GreaterOrEqual(calls, 10, code);
 			}
+		}
+
+		[Test]
+		public void Interrupt_JsonTextIsTheSameInPieces()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			DynValue r = s.DoString(@"
+				local all = {} for i = 0, 300 do all[#all + 1] = string.char(i % 256) end all = table.concat(all)
+				local long = all:rep(200)
+				return json.parse(json.serialize({ long }))[1] == long, json.serialize({ '\1\31 /\\""\8\9\10\12\13\127e' })");
+			Assert.IsTrue(r.Tuple[0].Boolean);
+			Assert.AreEqual("[\"\\u0001\\u001f \\/\\\\\\\"\\b\\t\\n\\f\\r\u007fe\"]", r.Tuple[1].String);
 		}
 	}
 }

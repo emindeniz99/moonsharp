@@ -325,6 +325,8 @@ what is left and what "done" means.
      (`Script.MemoryLimit`; [research/2026-12-23-memory-limit.md](research/2026-12-23-memory-limit.md)), both
      `feat/script-sandbox` and both off by default.
      The hosting contract has the memory limit as `memoryLimit` on every host (`feat/hosting-memory-limit`).
+     The attacks, what stops each and the test for it: [safe-scripts.md](safe-scripts.md), with the `hostile` suite
+     of the corpus for the JSON hosts.
    - Left: the hosting contract has no option for read-only libraries, so the CLI worker, the browser and the
      Java hosts cannot use them. The cost of a memory measurement on a phone (IL2CPP) is not measured [U].
    - Done when: a suite of hostile scripts (replace library functions, grow a table forever, build a

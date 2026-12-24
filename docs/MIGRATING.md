@@ -3364,7 +3364,7 @@ and an infinity or nan is 0. The same for the length that `__len` returns.
 ## Host contexts can limit their memory
 
 `create` takes a `memoryLimit` in bytes ([hosting.md](hosting.md#memory)). Contexts created without it behave as
-before. Signatures that changed:
+before. The playground of the browser host sets 64 MB. Signatures that changed:
 
 - C: `moonsharp_context_create` has a fourth parameter, `int64_t memory_limit`; pass 0 for no limit.
 - Java: the record `ContextOptions` has a fourth component, `memoryLimit`. Code that calls its constructor must pass

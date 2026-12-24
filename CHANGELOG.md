@@ -46,6 +46,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   count garbage. `Script.MeasureMemory()` says how much a script holds
   ([docs/hosting.md](docs/hosting.md#memory-limit)). Every host of the JSON contract
   takes it as `memoryLimit` when it creates a context.
+- [docs/safe-scripts.md](docs/safe-scripts.md): the settings for scripts that a host
+  does not trust, a table of attacks with the test for each, and what is not protected.
 - LuaCATS definitions generated from a configured `Script`
   (`moonsharp-luacats`), and documented explicit type registration
   ([docs/luacats.md](docs/luacats.md), [docs/registration.md](docs/registration.md)).

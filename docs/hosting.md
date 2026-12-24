@@ -147,13 +147,27 @@ misses and what it costs). A script that needs more gets a `runtime` error:
 ```
 
 Unlike `interrupted`, `pcall` catches it, as in Lua, so set a time or
-instruction limit too. The text that one call prints and the JSON of its result
-may take as many bytes each, and raise the same error.
+instruction limit too.
+
+The texts that the host makes are not values of the script, so they have limits
+of their own:
+
+- What one call prints and the JSON of its result may take as many bytes each,
+  at two bytes per character of JSON, and raise the same error.
+- The error of a call (message, chunk and stack) is cut there. A script chooses
+  how long its function names are, and a stack can have 40,000 of them.
+- The arguments become values of the script, which count when it is measured
+  next, not while the host reads them. Their JSON text and the sources of the
+  modules that the host keeps never count.
+- Each text exists several times on its way out (as the reply, as UTF-8). In
+  probes with `memoryLimit` at 64 MB, the worker process peaked at up to 470 MB.
+  So cap the process as well: a container limit for a worker,
+  `DOTNET_GCHeapHardLimit` for a worker or in process.
 
 The limit is for the context, not for a call: globals, loaded modules and
-compiled chunks count until they are gone. `run` compiles a chunk each time,
-and a context keeps every chunk, so a context that serves many `run` calls
-reaches the limit some day. `load` once and `invoke`, or create the context
+compiled chunks count until they are gone. `run`, `validate` and a new `load`
+of a module compile a chunk each time, and a context keeps every chunk, so a
+context that serves many of these calls reaches the limit some day. `load` once and `invoke`, or create the context
 again when the error appears.
 
 Without a limit, a function that builds one long text, such as `string.rep`,
@@ -567,6 +581,9 @@ still pass `CoreModules.Preset_Complete` to the `ScriptHost` constructor.
 
 ## Read-only libraries
 
+[safe-scripts.md](safe-scripts.md) has the settings for scripts that you do not
+trust, and which attack each one stops.
+
 A script can replace `string.format` for every script that runs after it in the
 same `Script`. A .NET or Unity host prevents that with one call:
 
@@ -681,7 +698,7 @@ memory and stops that one.
 
 A script that is over its limit cannot run new code that allocates. To go on with
 the same `Script`, clear the globals that hold the memory from C#, or raise the
-limit. Every chunk that a script compiles counts for good, since a `Script` keeps
+limit. The stacks of a deep recursion (up to 12 MB) go when the call from the host ends. Every chunk that a script compiles counts for good, since a `Script` keeps
 it.
 
 ## Reloading scripts
@@ -727,7 +744,7 @@ one, through the operations above.
   uint64 modules; `instructionLimit`, `timeLimitMs` and `memoryLimit` set the limits. A script
   on the page's main thread blocks the page until it returns, so set a limit
   there, or run it in the Web Worker (`WorkerClient.createContext(options)`).
-  The playground uses a 5 s time limit.
+  The playground uses a 5 s time limit and a 64 MB memory limit.
 
 ## Two browser builds
 

@@ -615,6 +615,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						break;
 					case OpCode.IterPrep:
+					case OpCode.IterPrepLuau:
 						errorPtr = instructionPtr;
 						ExecIterPrep(i);
 						break;
@@ -1304,9 +1305,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				key = next;
 				items[basePointer + i.NumVal2] = next;
 			}
-			else
+			else if (id == BuiltinNextIndex)
 			{
-				if (id != BuiltinNextIndex || key.Type != DataType.Number)
+				if (key.Type != DataType.Number)
 					return -1;
 
 				int index = (int)key.Number + 1;
@@ -1318,6 +1319,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 				key.SetNumber(index);
 				items[basePointer + i.NumVal2].SetNumber(index);
 			}
+			else
+			{
+				LuaValue next;
+
+				if (id != BuiltinInOrder || !StepInOrder(state, out next, out value))
+					return -1;
+
+				if (next.Type == DataType.Nil)
+					return i.Target;
+
+				key = next;
+				items[basePointer + i.NumVal2] = next;
+			}
 
 			if (i.NumVal3 >= 0)
 				items[basePointer + i.NumVal3] = value;
@@ -1327,6 +1341,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private void ExecIterPrep(Instruction i)
 		{
+			bool luau = i.OpCode == OpCode.IterPrepLuau;
+
+			if (luau && m_ValueStack.Peek().Type == DataType.Table && ((Table)m_ValueStack.Peek().Object).MetaTable == null)
+			{
+				PushTableInOrder(m_ValueStack.Pop());
+				return;
+			}
+
 			DynValue v = m_ValueStack.Pop().ToDynValue();
 
 			if (v.Type != DataType.Tuple)
@@ -1342,9 +1364,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// 1) if f is not a function and has a __iterator metamethod, call __iterator to get the triplet
 			// 2) if f is a table with no __call metamethod, use a default table iterator
 
+			// 3) as Luau, for code that uses its syntax: __iter gives the triplet, and such a table its keys and values
+
 			if (f.Type != DataType.Function && f.Type != DataType.ClrFunction)
 			{
-				DynValue meta = this.GetMetamethod(f, "__iterator");
+				DynValue meta = luau ? this.GetMetamethod(f, "__iter") : null;
+
+				if (meta != null && !meta.IsNil())
+				{
+					v = new ScriptExecutionContext(this, null, s_HostCallLocation).Call(meta, f);
+					DynValue[] results = v.Type == DataType.Tuple ? v.Tuple : new DynValue[] { v };
+					PushIteratorState(results.Length > 0 ? results[0].ToScalar() : DynValue.Nil, results.Length > 1 ? results[1] : DynValue.Nil, results.Length > 2 ? results[2] : DynValue.Nil);
+					return;
+				}
+
+				meta = this.GetMetamethod(f, "__iterator");
 
 				if (meta != null && !meta.IsNil())
 				{
@@ -1363,12 +1397,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 					PushIteratorState(f, s, var);
 					return;
 				}
-				else if (f.Type == DataType.Table)
+				else if (f.Type == DataType.Table || luau)
 				{
 					DynValue callmeta = this.GetMetamethod(f, "__call");
 
 					if (callmeta == null || callmeta.IsNil())
 					{
+						if (luau && f.Type != DataType.Table)
+							throw new ScriptRuntimeException("attempt to iterate over a {0} value", f.Type.ToLuaTypeString());
+
+						if (luau)
+						{
+							PushTableInOrder(f.ToLuaValue());
+							return;
+						}
+
 						DynValue[] wrapper = EnumerableWrapper.ConvertTable(f.Table).Tuple;
 						PushIteratorState(wrapper[0], wrapper[1], wrapper[2]);
 						return;
@@ -1390,8 +1433,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ValueStack.Push(LuaValue.FromObject(DataType.Tuple, state));
 		}
 
-		// Positions in the iterator state.
-		private const int IteratorKey = 2, IteratorValue = 3;
+		private void PushTableInOrder(LuaValue table)
+		{
+			LuaValue[] state = new LuaValue[] { CoreLib.TableIteratorsModule.InOrder.ToLuaValue(), table, LuaValue.Nil, LuaValue.Nil, LuaValue.FromNumber(0) };
+			m_ValueStack.Push(LuaValue.FromObject(DataType.Tuple, state));
+		}
+
+		// Positions in the iterator state; the last one only with BuiltinInOrder (Table.NextInOrder).
+		private const int IteratorKey = 2, IteratorValue = 3, IteratorSequence = 4;
 
 
 		/// <summary>

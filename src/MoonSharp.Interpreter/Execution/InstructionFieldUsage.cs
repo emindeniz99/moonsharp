@@ -27,6 +27,7 @@ namespace MoonSharp.Interpreter.Execution
 				case OpCode.Scalar:
 				case OpCode.IterUpd:
 				case OpCode.IterPrep:
+				case OpCode.IterPrepLuau:
 				case OpCode.Concat:
 				case OpCode.LessEq:
 				case OpCode.Less:

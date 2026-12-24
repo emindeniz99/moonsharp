@@ -61,33 +61,77 @@ security reports go through [SECURITY.md](SECURITY.md).
 
 ## Unity Package (UPM)
 
-### Build package locally
+Two packages, for Unity 2021.3 and later: `org.moonsharp.moonsharp` (the interpreter, the source generator and the
+`.lua` importer) and the optional `org.moonsharp.debugger.vscode` ([docs/debugging.md](docs/debugging.md)).
+
+**Nobody has run the steps below in a Unity editor yet.** Without an editor, the packages compile with the compiler and
+the assemblies of Unity 2021.3.45f2 and 6000.0.85f1, for the editor and for players, with .NET Standard 2.1 and .NET
+Framework, and Unity's linker keeps what MoonSharp needs at every stripping level
+([src/DevTools/Research/UnityLocal](src/DevTools/Research/UnityLocal/README.md)).
+
+This fork has no release and no `upm/...` branches yet, so Unity cannot install it from a git URL, and the packages of
+[upstream](docs/upstream.md) do not have the changes of this fork. Use a tarball.
+
+### Get the tarballs
+
+From CI, with the [GitHub CLI](https://cli.github.com/). This takes the packages of the last green run for `next`
+(GitHub keeps them for 90 days):
+
+```bash
+run=$(gh run list -R emindeniz99/moonsharp -w CI -b next -s success -L 1 --json databaseId -q '.[0].databaseId')
+gh run download "$run" -R emindeniz99/moonsharp -n unity-package-tgz -n unity-package-vscode-debugger-tgz
+```
+
+Or build them (macOS or Linux, with `rsync`, in a shell where [mise](mise.toml) is active):
 
 ```bash
 tools/upm/stage-local-package.sh 3.0.0-local
-cd .upm-staging/org.moonsharp.moonsharp
-npm pack
+(cd .upm-staging/org.moonsharp.moonsharp && npm pack)
+(cd .upm-staging/org.moonsharp.debugger.vscode && npm pack)
 ```
 
-This produces a tarball like:
-
-`org.moonsharp.moonsharp-3.0.0-local.tgz`
+This writes `org.moonsharp.moonsharp-3.0.0-local.tgz` and `org.moonsharp.debugger.vscode-3.0.0-local.tgz` into the two
+folders.
 
 ### Install in Unity
 
-Install from version branch:
+1. Remove another copy of MoonSharp from the project first, such as the one from the Asset Store: Unity does not accept
+   two assemblies with one name.
+2. Window > Package Manager > + > Add package from tarball, and choose `org.moonsharp.moonsharp-....tgz`. Unity keeps the
+   path of the file, so put it where it stays, for example in a folder of the project next to `Assets`. The same in
+   `Packages/manifest.json`, with a path relative to `Packages`:
+   `"org.moonsharp.moonsharp": "file:../LocalPackages/org.moonsharp.moonsharp-3.0.0-local.tgz"`
+3. The debugger, if you want it, in the same way and after the interpreter. It names the interpreter as a dependency,
+   and Unity finds it only in the project.
 
-1. In your Unity project's `Packages/manifest.json`, add:
-   `"org.moonsharp.moonsharp": "https://github.com/moonsharp-devs/moonsharp.git?path=/interpreter#upm/v3.0"`
-2. If you just want to pin to a major version (3 instead 3.0), use branches like:
-   `upm/v3`
-3. The VSCode debugger is a separate package and can be added with:
-   `"org.moonsharp.debugger.vscode": "https://github.com/moonsharp-devs/moonsharp.git?path=/debugger/vscode#upm/v3.0"`
+Then write `Assets/Resources/MoonSharp/Scripts/main.lua`, and put this component on an object of the scene:
 
-<blockquote>
-<p>[!NOTE]
-Beta branches are available with names like `upm/beta/v3.0`
-</p></blockquote>
+```csharp
+using MoonSharp.Interpreter;
+using UnityEngine;
+
+public class Main : MonoBehaviour
+{
+	void Start()
+	{
+		var script = new Script();
+		script.Options.DebugPrint = Debug.Log; // without this, print writes nothing to the console
+		script.DoFile("main.lua");
+	}
+}
+```
+
+Create a `Script` in `Start` or `Awake`, not in a field: the default loader reads `Resources`, which Unity does not allow
+there. It reads them once, for the first `Script`. In the editor with Domain Reload turned off (Project Settings >
+Editor), it keeps the old text of a script you change; `script.Options.ScriptLoader = new UnityAssetsScriptLoader()`
+reads again.
+
+### Managed code stripping
+
+The packages keep the standard library and the debugger at every Managed Stripping Level, and the public members of the
+types you name in `UserData.RegisterType<T>()` or `UserData.RegisterType(typeof(T))` (measured with Unity's linker, not in
+a player). At Low, Medium and High, a type that scripts get in another way, such as `RegistrationPolicy.Automatic`, needs
+`[Preserve]` on its members or your own `link.xml` under `Assets`.
 
 ### Lua files as assets
 
@@ -125,9 +169,9 @@ MoonSharp then claims no extension. You can still choose `LuaImporter` for singl
 in the Importer menu of the Inspector or with `AssetDatabase.SetImporterOverride`
 ([Unity's documentation](https://docs.unity3d.com/2021.3/Documentation/ScriptReference/AssetImporters.ScriptedImporterAttribute-overrideFileExtensions.html)).
 
-The importer has not run in a Unity editor yet. CI compiles and runs it against a small
-stub of Unity's API; the Unity workflow will check it on 2021.3, 2022.3 and Unity 6 once
-it has its licence secrets.
+The importer has not run in a Unity editor yet. It compiles against the assemblies of Unity
+2021.3 and Unity 6, and CI runs it against a small stub of Unity's API; the Unity workflow
+will check it on 2021.3, 2022.3 and Unity 6 once it has its licence secrets.
 
 **License**
 

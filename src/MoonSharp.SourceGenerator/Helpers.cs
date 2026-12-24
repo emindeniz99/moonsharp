@@ -13,6 +13,12 @@ namespace MoonSharp.SourceGenerator
 	/// </summary>
 	sealed class Helpers
 	{
+		// NumericConversions.Round: from 2^52 on every double is whole, and IL2CPP's Math.Round, which
+		// Convert.ToInt64 uses, makes an odd one even there.
+		const string Rounded = "(global::System.Math.Abs(d) < 4503599627370496.0 ? global::System.Math.Round(d) : d)";
+		const string WholeToInt64 = "(long)" + Rounded;
+		const string WholeToUInt64 = "(ulong)" + Rounded;
+
 		readonly KnownSymbols m_Known;
 		readonly SortedDictionary<string, string> m_Used = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
 		readonly Dictionary<string, string> m_EnumNames = new Dictionary<string, string>();
@@ -43,8 +49,8 @@ namespace MoonSharp.SourceGenerator
 				case SpecialType.System_SByte: return Use(prefix, "ToSByte", v, NumberHelper("sbyte", "ToSByte", "-128.0", "127.0", "global::System.Convert.ToSByte(d)"));
 				case SpecialType.System_Byte: return Use(prefix, "ToByte", v, NumberHelper("byte", "ToByte", "0.0", "255.0", "global::System.Convert.ToByte(d)"));
 				// 2^63 and 2^64 are exact doubles; below them Convert does not overflow.
-				case SpecialType.System_Int64: return Use(prefix, "ToInt64", v, NumberHelper("long", "ToInt64", "-9223372036854775808.0", null, "global::System.Convert.ToInt64(d)", "d < 9223372036854775808.0"));
-				case SpecialType.System_UInt64: return Use(prefix, "ToUInt64", v, NumberHelper("ulong", "ToUInt64", "0.0", null, "global::System.Convert.ToUInt64(d)", "d < 18446744073709551616.0"));
+				case SpecialType.System_Int64: return Use(prefix, "ToInt64", v, NumberHelper("long", "ToInt64", "-9223372036854775808.0", null, WholeToInt64, "d < 9223372036854775808.0"));
+				case SpecialType.System_UInt64: return Use(prefix, "ToUInt64", v, NumberHelper("ulong", "ToUInt64", "0.0", null, WholeToUInt64, "d < 18446744073709551616.0"));
 				case SpecialType.System_Boolean: return Use(prefix, "ToBoolean", v, Simple("bool", "ToBoolean", "Boolean", "v.Boolean"));
 				case SpecialType.System_String: return Use(prefix, "ToStringValue", v, Simple("string", "ToStringValue", "String", "v.String"));
 				case SpecialType.System_Object: return "(" + v + ").ToObject(typeof(object))";
@@ -94,8 +100,8 @@ namespace MoonSharp.SourceGenerator
 				case SpecialType.System_UInt16: return UseArgument(prefix, "ToUInt16", a, NumberArgumentHelper("ushort", "ToUInt16", "0.0", "65535.0", "global::System.Convert.ToUInt16(d)"));
 				case SpecialType.System_SByte: return UseArgument(prefix, "ToSByte", a, NumberArgumentHelper("sbyte", "ToSByte", "-128.0", "127.0", "global::System.Convert.ToSByte(d)"));
 				case SpecialType.System_Byte: return UseArgument(prefix, "ToByte", a, NumberArgumentHelper("byte", "ToByte", "0.0", "255.0", "global::System.Convert.ToByte(d)"));
-				case SpecialType.System_Int64: return UseArgument(prefix, "ToInt64", a, NumberArgumentHelper("long", "ToInt64", "-9223372036854775808.0", null, "global::System.Convert.ToInt64(d)", "d < 9223372036854775808.0"));
-				case SpecialType.System_UInt64: return UseArgument(prefix, "ToUInt64", a, NumberArgumentHelper("ulong", "ToUInt64", "0.0", null, "global::System.Convert.ToUInt64(d)", "d < 18446744073709551616.0"));
+				case SpecialType.System_Int64: return UseArgument(prefix, "ToInt64", a, NumberArgumentHelper("long", "ToInt64", "-9223372036854775808.0", null, WholeToInt64, "d < 9223372036854775808.0"));
+				case SpecialType.System_UInt64: return UseArgument(prefix, "ToUInt64", a, NumberArgumentHelper("ulong", "ToUInt64", "0.0", null, WholeToUInt64, "d < 18446744073709551616.0"));
 				case SpecialType.System_Boolean: return UseArgument(prefix, "ToBoolean", a, SimpleArgument("bool", "ToBoolean", "Boolean", "args.BooleanAt(i)"));
 				case SpecialType.System_String: return UseArgument(prefix, "ToStringValue", a, SimpleArgument("string", "ToStringValue", "String", "args.StringAt(i)"));
 			}

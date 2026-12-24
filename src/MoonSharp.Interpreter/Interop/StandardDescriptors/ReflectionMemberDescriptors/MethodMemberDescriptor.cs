@@ -34,6 +34,8 @@ namespace MoonSharp.Interpreter.Interop
 		private Action<object, object[]> m_OptimizedAction = null;
 		private bool m_IsAction = false;
 		private readonly bool m_OwnsArguments;
+		// Get, Set or Address, which every array type has.
+		private readonly bool m_IsArrayElementAccess;
 
 		/// <summary>
 		/// Initializes a new instance of the <see cref="MethodMemberDescriptor"/> class.
@@ -54,6 +56,8 @@ namespace MoonSharp.Interpreter.Interop
 				m_IsAction = false;
 			else
 				m_IsAction = ((MethodInfo)methodBase).ReturnType == typeof(void);
+
+			m_IsArrayElementAccess = !IsConstructor && methodBase.DeclaringType != null && methodBase.DeclaringType.IsArray;
 
 			ParameterInfo[] reflectionParams = methodBase.GetParameters();
 			ParameterDescriptor[] parameters;
@@ -198,6 +202,10 @@ namespace MoonSharp.Interpreter.Interop
 					m_OptimizedAction(obj, pars);
 					retv = DynValue.Void;
 				}
+				else if (m_IsArrayElementAccess)
+				{
+					retv = AccessArrayElement((Array)obj, pars);
+				}
 				else if (m_IsAction)
 				{
 					MethodInfo.InvokeUnwrapped(obj, pars);
@@ -225,6 +233,24 @@ namespace MoonSharp.Interpreter.Interop
 			{
 				throw;
 			}
+		}
+
+		/// <summary>
+		/// What Get, Set and Address do. IL2CPP must not call them by reflection: it reads bounds that an array of
+		/// one dimension does not have, which ends the process, and it does not check the indices.
+		/// </summary>
+		private object AccessArrayElement(Array array, object[] pars)
+		{
+			int[] indices = new int[array.Rank];
+
+			for (int i = 0; i < indices.Length; i++)
+				indices[i] = (int)pars[i];
+
+			if (!m_IsAction)
+				return array.GetValue(indices);
+
+			array.SetValue(pars[indices.Length], indices);
+			return DynValue.Void;
 		}
 
 		/// <summary>

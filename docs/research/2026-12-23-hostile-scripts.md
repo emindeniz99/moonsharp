@@ -78,7 +78,9 @@ A level is one entry of the native limit of 200: `string.gsub` that calls a Lua 
   there is not, Mono writes a trace of thousands of frames, 25 ms on a thread of 256 KB, 105 ms with 1 MB [S], so the
   level that failed is remembered until the recursion is back at the eighth.
 - IL2CPP's `SufficientExecutionStack` returns true always, in Unity 2021.3 and 6000.0 [C]. A stack overflow there
-  ends the player. Only the count of 200 protects it. How much stack a level takes on IL2CPP is not measured [U].
+  ends the player. Only the count of 200 protects it. A level takes 1 to 2.6 KB on Linux x64, so
+  200 levels need up to 601 KB: 1 MB is enough, 512 KB is not
+  ([2026-12-23-il2cpp-without-unity.md](2026-12-23-il2cpp-without-unity.md#native-stack)) [S]. ARM64 is not measured.
 
 ## Still open
 
@@ -86,7 +88,7 @@ A level is one entry of the native limit of 200: `string.gsub` that calls a Lua 
   `ValueStack.VarArgsToDynValue` [S]. A script can build such a text and `load` it, also in `ScriptHost`, whose
   modules include `load`. Since `fix/binary-chunks` a host can refuse the dumps of its scripts
   (`ScriptOptions.BinaryChunks`), and `ScriptHost` does. The code of a dump is still not checked.
-- **IL2CPP**, as above.
+- **IL2CPP** on a thread of 512 KB or less, as above.
 - **OutOfMemoryException** passes `pcall`, except in the functions that build one long text (`fix/binary-chunks`). Lua
   5.2 has a catchable "not enough memory" everywhere. `Table.Serialize` of a prime
   table that holds itself twice at 40 levels, which only a host can call, fills the memory.

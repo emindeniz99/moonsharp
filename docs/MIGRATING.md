@@ -2950,3 +2950,47 @@ were numbers for a script, and `Player.Weapon` was missing.
 
 **Affected:** nobody until the code is generated again. Then a host need not register these enums itself, and scripts
 that compared such a value with a number need the enum's value.
+
+## The Unity package calls Unity's API itself
+
+**Before:** the package tested the define `UNITY_5`, which Unity 2017 and later do not set, so it looked up
+`Resources.LoadAll` by name at run time. Managed code stripping removes that method unless the game calls it too,
+and IL2CPP players always strip Unity's assemblies. The default loader then had no scripts: `DoFile` and `require`
+raised "Cannot load script". The reason went to `Console.WriteLine`, which Unity does not show.
+
+**After:** the package tests `UNITY_5_3_OR_NEWER` and calls `Resources.LoadAll` directly.
+
+- When reading the scripts fails, the Unity console shows it. One cause is `new Script()` in a field of a
+  `MonoBehaviour` or on another thread, where Unity does not allow `Resources.LoadAll`. It failed without a word before.
+- `Script.GlobalOptions.Platform.GetPlatformName()` and `_MOONSHARP.platform` name the device and the runtime, for example
+  `limited.unity.android.il2cpp.clr4.aot`. They said `limited.unity.dll.mono` or `limited.unity.dll.unknown` there.
+  `PlatformAutoDetector.IsUnityNative` is true, and `IsUnityIL2CPP` is true on IL2CPP.
+- MoonSharp no longer reads the names of all types of all assemblies once to find out that it runs in Unity.
+
+**Affected:** Unity projects that use the package. A project that uses `MoonSharp.Interpreter.dll` still goes through
+reflection. On IL2CPP it needs its own `link.xml` with `UnityEngine.Resources` and `UnityEngine.TextAsset` of the
+assembly `UnityEngine.CoreModule`.
+
+## Unity's Medium and High stripping keep the standard library
+
+**Before:** an IL2CPP player built with Managed Stripping Level Medium or High had empty `string`, `table`, `math` and
+the other library tables, unless the project had its own `link.xml` for MoonSharp. The one in the package was never
+read: Unity looks for `link.xml` under `Assets` only. The default level, Minimal, does not strip the package.
+
+**After:** editor code in the package gives its `link.xml`, and that of the VS Code debugger package, to every build.
+
+**Affected:** projects that build at Medium or High. The player grows by what was missing. The debugger package, when it
+is installed, stays in such a player whole, also when no code uses it: remove the package for a release build.
+
+## Arrays, large whole numbers and events on IL2CPP
+
+**Before:** in an IL2CPP player,
+
+- `array:Get(i)`, `array:Set(i, v)` and `array:Address(i)` of a registered array type ended the player;
+- odd whole numbers from 2^52 to 2^53 reached `long` and `ulong` parameters as the number next to them, and 2^63 did not
+  raise an error for a `long`;
+- `obj.Event.add(f)` raised `MissingMethodException` when the player was built with Managed Stripping Level High.
+
+**After:** as on .NET and Mono.
+
+**Affected:** Unity projects that build for IL2CPP. .NET and Mono do what they did.

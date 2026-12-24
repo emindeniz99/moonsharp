@@ -21,6 +21,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public int ByteCodeCount;
 			public List<int> Lines = new List<int>();
 			public Func<DebuggerAction.ActionType> OnStop = () => DebuggerAction.ActionType.Run;
+			public Queue<DebuggerAction> Requests = new Queue<DebuggerAction>(); // carried out before OnStop is asked
+			public Dictionary<WatchType, List<WatchItem>> Shown = new Dictionary<WatchType, List<WatchItem>>();
 			public Func<bool> OnError = () => false;
 
 			public DebuggerCaps GetDebuggerCaps() { return Caps; }
@@ -32,12 +34,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public bool SignalRuntimeException(ScriptRuntimeException ex) { OnException(ex); return OnError(); }
 			public int EndedCount;
 			public void SignalExecutionEnded() { ++EndedCount; }
-			public void Update(WatchType watchType, IEnumerable<WatchItem> items, int stackFrameIndex) { }
+			public void Update(WatchType watchType, IEnumerable<WatchItem> items, int stackFrameIndex) { Shown[watchType] = items.ToList(); }
 			public List<DynamicExpression> GetWatchItems() { return new List<DynamicExpression>(); }
-			public void RefreshBreakpoints(IEnumerable<SourceRef> refs) { }
+			public List<int> Breakpoints = new List<int>(); // the lines, as last refreshed
+			public void RefreshBreakpoints(IEnumerable<SourceRef> refs) { Breakpoints = refs.Select(r => r.FromLine).ToList(); }
 
 			public DebuggerAction GetAction(int ip, SourceRef sourceref)
 			{
+				if (Requests.Count > 0)
+					return Requests.Dequeue();
+
 				Lines.Add(sourceref.FromLine);
 				return new DebuggerAction() { Action = OnStop() };
 			}
@@ -371,6 +377,109 @@ end)(10)", 4);
 				// The script goes on as after any other exception.
 				Assert.AreEqual(3, script.DoString("return 1 + 2").Number);
 			}
+		}
+
+		[Test]
+		public void Debugger_IsToldOfEverySourceOnce()
+		{
+			// A debugger can only show and stop in code it was told of: what was loaded before it came, a chunk,
+			// and a function the host compiles from text.
+			var debugger = new TestDebugger() { Caps = DebuggerCaps.CanDebugSourceCode | DebuggerCaps.CanDebugByteCode };
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.DoString("return 1", null, "before");
+			script.AttachDebugger(debugger);
+			Assert.AreEqual("before", debugger.Sources.Last().Name);
+			Assert.AreEqual(1, debugger.ByteCodeCount, "attaching sends the bytecode there is");
+
+			script.LoadString("return 2", null, "chunk");
+			Assert.AreEqual("chunk", debugger.Sources.Last().Name);
+			Assert.AreEqual(2, debugger.ByteCodeCount);
+
+			script.LoadFunction("function() return 3 end", null, "function");
+			StringAssert.EndsWith("function", debugger.Sources.Last().Name);
+			Assert.AreEqual(3, debugger.ByteCodeCount);
+			Assert.AreEqual(debugger.Sources.Count, debugger.Sources.Distinct().Count());
+		}
+
+		static DebuggerAction Request(DebuggerAction.ActionType type, SourceCode source, int line, int column)
+		{
+			return new DebuggerAction() { Action = type, SourceID = source.SourceID, SourceLine = line, SourceCol = column };
+		}
+
+		[Test]
+		public void Debugger_ABreakpointSetAtAPlaceIsInTheStatementsThere()
+		{
+			// The remote debugger names a line and a column. A place inside a statement means that statement;
+			// a place in none means the nearest one, never both.
+			const string code = "local a = 1\n\n\nlocal b = 2\nlocal c = 3";
+
+			foreach (var place in new[] { new[] { 4, 3, 4 }, new[] { 5, 3, 5 }, new[] { 3, 0, 4 } })
+			{
+				var debugger = new TestDebugger();
+				Script script = ScriptWith(debugger);
+				DynValue chunk = script.LoadString(code);
+				SourceCode source = debugger.Sources.Last();
+				Func<string> breakpoints = () => string.Join(",", debugger.Breakpoints.Distinct().Select(l => l.ToString()).ToArray());
+
+				debugger.Requests.Enqueue(Request(DebuggerAction.ActionType.SetBreakpoint, source, place[0], place[1]));
+				script.Call(chunk);
+				Assert.AreEqual(place[2].ToString(), breakpoints(), "at " + place[0]);
+				Assert.AreEqual("1," + place[2], string.Join(",", debugger.Lines.Select(l => l.ToString()).ToArray()), "stops for " + place[0]);
+
+				debugger.Requests.Enqueue(Request(DebuggerAction.ActionType.ToggleBreakpoint, source, place[0], place[1]));
+				script.Call(chunk);
+				Assert.AreEqual("", breakpoints(), "toggled off at " + place[0]);
+			}
+		}
+
+		[Test]
+		public void Debugger_ShowsTheCoroutinesThatRunAndTheFrameAskedFor()
+		{
+			var debugger = new TestDebugger();
+			Script script = ScriptWith(debugger);
+			DynValue chunk = script.LoadString(@"
+				local function inner()
+					local deep = 1
+					deep = 2
+				end
+				local function outer()
+					local high = 1
+					inner()
+				end
+				co = coroutine.create(outer)
+				coroutine.resume(co)");
+			debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>() { { 4, null } });
+			Func<string> locals = () => string.Join(",", debugger.Shown[WatchType.Locals].Select(i => i.Name).ToArray());
+			var shown = new List<string>();
+			int stops = 0;
+
+			debugger.OnStop = () =>
+			{
+				if (++stops == 2)
+				{
+					foreach (int frame in new[] { 0, 1, -1, debugger.Shown[WatchType.CallStack].Count })
+					{
+						int asked = frame;
+						debugger.Requests.Enqueue(new DebuggerAction() { Action = DebuggerAction.ActionType.ViewFrame, StackFrame = asked });
+					}
+
+					Assert.Less(0, debugger.Shown[WatchType.VStack].Count, "the function called is on the stack");
+					shown.Add(locals());
+					shown.Add(string.Join(",", debugger.Shown[WatchType.Threads].Select(i => i.Name).ToArray()));
+					return DebuggerAction.ActionType.Refresh;
+				}
+
+				if (stops == 3)
+					shown.Add(locals());
+
+				return DebuggerAction.ActionType.Run;
+			};
+
+			script.Call(chunk);
+			Assert.AreEqual(3, stops);
+			Assert.AreEqual("deep", shown[0]);
+			Assert.AreEqual("coroutine #" + script.Globals.Get("co").Coroutine.ReferenceID, shown[1], "the threads that run");
+			Assert.AreEqual("high", shown[2], "a frame there is not leaves the last one on show");
 		}
 	}
 }

@@ -61,6 +61,14 @@ the standing ones.
   registration; do not add automatic registration paths they would pay for.
 - **Measure performance changes.** A performance change carries A/B numbers from
   `src/DevTools/Benchmarks` (`ab` mode). A fix carries a test that fails without it.
+- **No `typeof` and no `GetType()` in code that runs in every call.** On IL2CPP
+  both search a hash table under a lock: about 300 instructions, 25 ns. A reflected
+  call with two numbers did it 24 times; without them it takes 804 ns instead of
+  1,408 ([measured](docs/research/2026-12-24-clr-calls.md#third-part-no-search-for-a-type)).
+  Ask an object with `is`, which compares two pointers for a sealed type. Compare a
+  `Type` with `TypeOf<T>.Value`. Ask first whether there is a custom converter at
+  all (`HasClrToScript`, `HasScriptToClr`), and keep what a constructor can know.
+  Both are cheap on .NET and Mono, so only an IL2CPP build shows them.
 - **No upstream pull requests** to moonsharp-devs/moonsharp without the owner's
   approval.
 

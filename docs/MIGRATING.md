@@ -4027,7 +4027,7 @@ and `xpcall` return "not enough memory" as the message. The name of a chunk coun
 **Before:** `UserData.RegisterType<T>()` without a generated descriptor said nothing.
 
 **After:** in a development build with IL2CPP, and in play mode of a project that builds with IL2CPP, the first such type gives one
-warning in the Console, with what to add: in an IL2CPP player generated bindings are about three times faster, up to six
+warning in the Console, with what to add: in an IL2CPP player generated bindings are about three times faster, up to five
 ([source-generator.md](source-generator.md)). Release builds and projects that build with Mono say nothing.
 
 **Affected:** Unity projects that register types by reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns the

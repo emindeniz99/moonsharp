@@ -8,11 +8,13 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 	internal class BuildTimeScopeBlock
 	{
 		internal BuildTimeScopeBlock Parent { get; private set; }
-		internal List<BuildTimeScopeBlock> ChildNodes { get; private set; }
+		// The blocks inside this one, or null: most blocks have none.
+		List<BuildTimeScopeBlock> m_ChildNodes;
 
 		internal RuntimeScopeBlock ScopeBlock { get; private set; }
 
-		Dictionary<string, SymbolRef> m_DefinedNames = new Dictionary<string, SymbolRef>();
+		// The locals of the block, or null: many blocks define none.
+		Dictionary<string, SymbolRef> m_DefinedNames;
 
 		// Of the block of a loop: its first 'continue', and the locals that were defined there.
 		internal bool IsLoop;
@@ -21,10 +23,10 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 
 		internal void RegisterContinue(Token token)
 		{
-			if (m_Continue == null)
+			if (!m_Continue.HasValue)
 			{
 				m_Continue = token;
-				m_DefinedAtContinue = new HashSet<SymbolRef>(m_DefinedNames.Values);
+				m_DefinedAtContinue = m_DefinedNames != null ? new HashSet<SymbolRef>(m_DefinedNames.Values) : new HashSet<SymbolRef>();
 			}
 		}
 
@@ -34,7 +36,7 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 		/// </summary>
 		internal void CheckContinue(SymbolRef local)
 		{
-			if (m_Continue != null && m_DefinedNames.ContainsValue(local) && !m_DefinedAtContinue.Contains(local))
+			if (m_Continue.HasValue && m_DefinedNames != null && m_DefinedNames.ContainsValue(local) && !m_DefinedAtContinue.Contains(local))
 				throw new SyntaxErrorException(m_Continue,
 					"<continue> at line {0} jumps over the local '{1}' that the condition of the loop uses", m_Continue.FromLine, local.Name);
 		}
@@ -51,7 +53,6 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 		internal BuildTimeScopeBlock(BuildTimeScopeBlock parent)
 		{
 			Parent = parent;
-			ChildNodes = new List<BuildTimeScopeBlock>();
 			ScopeBlock = new RuntimeScopeBlock();
 		}
 
@@ -76,13 +77,22 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 		{
 			BuildTimeScopeBlock block = new BuildTimeScopeBlock(this);
 			block.InsideToBeClosed = InsideToBeClosed;
-			ChildNodes.Add(block);
+
+			if (m_ChildNodes == null)
+				m_ChildNodes = new List<BuildTimeScopeBlock>();
+
+			m_ChildNodes.Add(block);
 			return block;
 		}
 
 		internal SymbolRef Find(string name)
 		{
-			return m_DefinedNames.GetOrDefault(name);
+			SymbolRef found = null;
+
+			if (m_DefinedNames != null)
+				m_DefinedNames.TryGetValue(name, out found);
+
+			return found;
 		}
 
 		// The global declarations of Lua 5.5 in this block: the names of 'global x', each with whether it is
@@ -100,7 +110,7 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 				return;
 			}
 
-			if (m_DefinedNames.ContainsKey(name))
+			if (m_DefinedNames != null && m_DefinedNames.ContainsKey(name))
 				Rename(name);
 
 			if (m_Globals == null)
@@ -124,6 +134,9 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 				m_Globals.Remove(name);
 
 			SymbolRef l = SymbolRef.Local(name, -1);
+			if (m_DefinedNames == null)
+				m_DefinedNames = new Dictionary<string, SymbolRef>();
+
 			m_DefinedNames.Add(name, l);
 			m_LastDefinedName = name;
 			return l;
@@ -134,14 +147,17 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			int firstVal = -1;
 			int lastVal = buildTimeScopeFrame.GetPosForNextVar() - 1;
 
-			foreach (SymbolRef lref in m_DefinedNames.Values)
+			if (m_DefinedNames != null)
 			{
-				int pos = buildTimeScopeFrame.AllocVar(lref);
+				foreach (SymbolRef lref in m_DefinedNames.Values)
+				{
+					int pos = buildTimeScopeFrame.AllocVar(lref);
 
-				if (firstVal < 0)
-					firstVal = pos;
+					if (firstVal < 0)
+						firstVal = pos;
 
-				lastVal = pos;
+					lastVal = pos;
+				}
 			}
 
 			this.ScopeBlock.From = firstVal;
@@ -153,9 +169,12 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 				this.ScopeBlock.ToInclusive = this.ScopeBlock.To = this.ScopeBlock.From - 1;
 			}
 
-			foreach (var child in ChildNodes)
+			if (m_ChildNodes != null)
 			{
-				this.ScopeBlock.ToInclusive = Math.Max(this.ScopeBlock.ToInclusive, child.ResolveLRefs(buildTimeScopeFrame));
+				foreach (var child in m_ChildNodes)
+				{
+					this.ScopeBlock.ToInclusive = Math.Max(this.ScopeBlock.ToInclusive, child.ResolveLRefs(buildTimeScopeFrame));
+				}
 			}
 
 			if (m_LocalLabels != null)
@@ -186,7 +205,7 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			}
 
 			m_LocalLabels.Add(label.Label, label);
-			label.SetDefinedVars(m_DefinedNames.Count, m_LastDefinedName);
+			label.SetDefinedVars(m_DefinedNames != null ? m_DefinedNames.Count : 0, m_LastDefinedName);
 		}
 
 		internal void RegisterGoto(GotoStatement gotostat)
@@ -195,7 +214,7 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 				m_PendingGotos = new List<GotoStatement>();
 
 			m_PendingGotos.Add(gotostat);
-			gotostat.SetDefinedVars(m_DefinedNames.Count, m_LastDefinedName);
+			gotostat.SetDefinedVars(m_DefinedNames != null ? m_DefinedNames.Count : 0, m_LastDefinedName);
 		}
 
 		internal void ResolveGotos()

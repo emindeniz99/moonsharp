@@ -316,7 +316,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void MemoryLimit_CodeTheHostLoads()
 		{
-			Assert.Throws<ScriptRuntimeException>(() => Limited().LoadString(new string(' ', 1500000)));
+			Assert.Throws<ScriptRuntimeException>(() => Limited().LoadString(new string(' ', 2500000)));
 
 			// The text of a chunk that does not compile is kept too.
 			Script bad = Limited();
@@ -424,6 +424,48 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(1, r.Tuple[1].Number);
 			Assert.IsTrue(r.Tuple[2].Boolean);
 			Assert.IsTrue(r.Tuple[3].IsNil());
+		}
+
+		// pcall runs a C# function in its own frame and has to count what comes back, as a plain call does.
+		[Test]
+		public void MemoryLimit_ResultsOfAProtectedCall()
+		{
+			foreach (string call in new[] { "string.upper, s", "string.reverse, s", "host, s" })
+			{
+				Script s = Limited(1 << 20);
+				s.Globals["host"] = DynValue.NewCallback((c, a) => DynValue.NewString(new string('y', a[0].String.Length)));
+				s.DoString("s = ('x'):rep(50000) held = {} n = 0");
+				ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString(@"
+					for i = 1, 200 do
+						local ok, r = pcall(" + call + @")
+						if not ok then error(r, 0) end
+						held[i] = r
+						n = i
+					end"), call);
+				StringAssert.Contains("not enough memory", ex.Message);
+				Assert.Less(s.Globals.Get("n").Number, 12, call);
+			}
+		}
+
+		// A key that was forgotten comes back and takes the keys after it out of the ordered prefix: each gets an entry,
+		// which is several times the memory of its value.
+		[Test]
+		public void MemoryLimit_AKeyThatComesBack()
+		{
+			Script s = Limited(2 << 20);
+			DynValue r = s.DoString(@"
+				t = {}
+				for i = 1, 20000 do t[i] = i end
+				t[1] = nil
+				t.x = 1
+				local ok, message = pcall(function() t[1] = 1 end)
+				return ok, message, t[1], t[2], t.x, #t");
+
+			Assert.IsFalse(r.Tuple[0].Boolean);
+			StringAssert.Contains("not enough memory", r.Tuple[1].String);
+			Assert.IsTrue(r.Tuple[2].IsNil());
+			Assert.AreEqual(2, r.Tuple[3].Number);
+			Assert.AreEqual(1, r.Tuple[4].Number);
 		}
 
 		[Test]

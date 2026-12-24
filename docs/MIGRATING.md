@@ -2383,8 +2383,12 @@ calendar. For text in the player's language, format the date in C#.
 ## `#t` of a table built with nils follows Lua 5.2
 
 `#t` stopped at the first nil. A constructor that lists a nil now gives the
-length that Lua 5.2 gives: all the values when the last one is not nil. So a
-table built from the results of a call keeps the error message:
+length that Lua 5.2 gives for up to 16 values: all the values when the last
+one is not nil, else a border found by binary search. From 17 values on Lua
+5.2 rounds the size of the array up, so it can give another border
+(`#{nil, nil, ..., 17}` with 17 values is 0 there and 17 here); the rule here
+stays the same for every size. So a table built from the results of a call
+keeps the error message:
 
 ```lua
 local r = { io.open("missing.txt") }   -- nil, "missing.txt: ...", 2
@@ -3941,6 +3945,37 @@ warning in the Console, with what to add: in an IL2CPP player generated bindings
 
 **Affected:** Unity projects that register types by reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns the
 warning off.
+
+## Unity is recognised by the names of assemblies
+
+**Before:** a program that uses the DLL of the interpreter ran as in Unity (`PlatformAutoDetector.IsRunningOnUnity`,
+`_MOONSHARP.is_unity`, the loader of `Resources`) when any loaded assembly had a type `UnityEngine.X`. To find out, the first `Script`
+read the names of all types.
+
+**After:** it does when an assembly named `UnityEngine` or `UnityEngine.X` is loaded. The first `new Script` of a NativeAOT program takes
+less than half the time.
+
+**Affected:** programs with such a type in an assembly of another name, a stub of Unity for example. Set
+`Script.GlobalOptions.Platform` and `Script.DefaultOptions.ScriptLoader` there. The Unity package is compiled for Unity and does not look.
+
+## The memory limit counts the text of a chunk once
+
+**Before:** a `Script` kept the text of each chunk twice, as a string and as an array of lines, and `Script.MemoryLimit` counted both.
+
+**After:** the lines are made when `SourceCode.Lines` or `GetCodeSnippet` is called for the first time, on any thread, and the limit counts
+the text once. A script under a limit can load more text.
+
+**Affected:** hosts that rely on the exact size at which a chunk is refused.
+
+## Generated descriptors have a class of their own
+
+**Before:** the source generator derived descriptors from `DispatchingUserDataDescriptor`.
+
+**After:** from `GeneratedUserDataDescriptor`, which derives from it. The interpreter does not look for overridden methods there, which
+took most of the first use of a type.
+
+**Affected:** nobody who does not write such classes. Code from an older generator compiles and works; it does not get the gain.
+
 ## A script can run Lua 5.5
 
 `new Script(CoreModules, LuaVersion.Lua55)`, or `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua55` for the
@@ -3967,7 +4002,8 @@ Affected: hosts on 32-bit targets (memory) and hosts that turn the new mode on. 
 - with Luau's syntax on (`ScriptOptions.LuauFeatures`), `//`, `//=`, `%` and `%=` are those of Lua 5.5 (two
   integers give an integer, and a division of integers by zero is an error), and an interpolated string writes a
   float as Lua 5.5 does. `if` expressions, `continue`, type annotations and the generalized `for` are the same
-  in both versions;
+  in both versions, but for one rule: `>>` is an operator of Lua 5.5, so the two `>` that close nested type
+  arguments need a space between them (`Array<Array<number> >`);
 - `local x <const>` and `local x <close>` are there, with `local <const> a, b` of Lua 5.5 and `coroutine.close`.
   The control variable of a `for` loop is read-only: `for i = 1, 3 do i = 5 end` is a syntax error. A generic
   `for` closes its fourth value when the loop ends, so `for l in io.lines(name) do break end` closes the file. A

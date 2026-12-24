@@ -15,8 +15,9 @@ MoonSharp cannot compile its fast paths at run time on IL2CPP, NativeAOT and
 other AOT targets, so there every member access otherwise goes through
 `MethodBase.Invoke` with an `object[]` of boxed arguments.
 
-Nothing changes for code that does not use it. The interpreter gains one
-attribute, `MoonSharpUserDataTypes`, and nothing else. The netstandard2.0
+Nothing changes for code that does not use it. For it the interpreter has one
+attribute, `MoonSharpUserDataTypes`, and a few members that generated code
+calls (see [Versions](#versions)). At its first version the netstandard2.0
 Release DLL grows in 512-byte steps: 0 bytes at `fab3ca7` (404,480 both),
 512 bytes at `2afebc9` (396,288 to 396,800).
 
@@ -65,9 +66,9 @@ declarations do not change either.
 
 ## What is generated
 
-For each type, one class derived from `DispatchingUserDataDescriptor`, with
+For each type, one class derived from `GeneratedUserDataDescriptor`, with
 one nested class for all its methods and one for all its fields and
-properties. Each nested class picks the member with a `switch` on a member
+properties (a `HardwiredMemberDescriptor`). Each nested class picks the member with a `switch` on a member
 number, so a type costs three classes however many members it has. xlua-ng
 measured about 8% less IL2CPP output for one switch per type than for one
 class per member, the shape MoonSharp's Hardwire uses.
@@ -94,12 +95,18 @@ registered for it, and otherwise calls `DynValue.ToObject(typeof(int))` on
 Strings, booleans, tables, Lua functions, userdata, enums, `object` parameters
 and the elements of a `params` array are read in place the same way. Results and
 error messages are therefore the same as with reflection (the tests below
-compare them). A number or string result goes
-back through `ScriptExecutionContext.Return`, which hands it to the VM
-without a `DynValue`; other results are built without boxing where they are
-primitive and go through `DynValue.FromObject` otherwise. A method call from
-Lua with such arguments and result allocates nothing (`AllocationBudgetTests`,
-`clr_interop_generated`).
+compare them). A result, and the value of a property or field, goes back
+through `ScriptExecutionContext.Return`, which hands it to the VM without a
+`DynValue`; a value that a script writes is read as an argument. So on the way
+between Lua and C# a number, string, boolean, table, function or named enum
+value allocates nothing. What still does (`InteropAllocationTests` holds the
+bytes on 64-bit .NET):
+
+- an object from C#: the `UserData` around it (56 bytes), and for a struct its
+  box (88 together);
+- a number passed to an `object` parameter: its box (24);
+- `params`: the array;
+- `ref` and `out` results: the tuple that holds them.
 
 Members are added to the descriptor with `AddMember`, as
 `StandardUserDataDescriptor` adds them, so MoonSharp's own overload
@@ -156,10 +163,14 @@ place (`v.x = 1`, `v:Normalize()`). Safe C# cannot write into a box, so:
   the box through the base type or interface: in place;
 - every other member that may change the struct (setters, non-readonly
   methods of a struct the assembly cannot make partial) is bound by
-  reflection, with warning MSUD001.
+  reflection, with warning MSUD001, or MSUD003 for a type of another assembly.
 
 Property getters are assumed not to change the struct, as the optimized
 reflection modes also assume.
+
+A struct of another assembly, such as Unity's `Vector3`, cannot be made partial. Reading it is generated code, `v.x = 1` and
+`v:Set(1, 2, 3)` are reflection. They change the struct as well, only slower: for a script that does it often, a method
+of your own that takes numbers (`player:MoveTo(x, y, z)`) is faster.
 
 ### Reflection fallback
 
@@ -175,6 +186,9 @@ marked obsolete itself, which is where C# allows the call.
 On IL2CPP or a trimmed NativeAOT app those members must survive stripping
 (`link.xml` or a trimming descriptor).
 
+For a type of another assembly, which you cannot change, one warning (MSUD003)
+names all such members.
+
 A type gets no descriptor (MSUD002) when it is not accessible from the
 generated code, is an open generic type (list closed ones with
 `MoonSharpUserDataTypes`), a delegate, an array, a pointer or a ref struct.
@@ -184,6 +198,19 @@ registers them with MoonSharp's own descriptors.
 A type from another assembly is described as compiled against: if the
 runtime's version of the type has more members (a newer BCL), scripts do not
 see them.
+
+## Versions
+
+Take the generator and MoonSharp from the same release.
+
+- A generator that is newer than the MoonSharp it compiles against stops the
+  build with error MSUD004 and writes nothing. Without it, the build would
+  fail in the generated code.
+- Code from an older generator, for example in an assembly that you do not
+  compile again, works with a newer MoonSharp.
+
+`src/TestRunners/GeneratorCheck` tests both. `Previous.txt` there is the output
+of the generator before its properties and fields returned through the context.
 
 ## Roslyn version
 
@@ -304,7 +331,5 @@ ns per iteration):
 - Delegate factories for `void` delegates discard the result through
   `Call<..., DynValue>`, which creates a `DynValue` when the function returns
   a string, table or large number; the interpreter's own bridge does not.
-- Property and field reads (`obj.Value`) still return a new `DynValue` for
-  a number, string or table: the index path has no context to return through.
 - Emit a `link.xml` fragment for the members bound by reflection, once
   Unity's linker can be fed one from an analyzer (an Editor build callback).

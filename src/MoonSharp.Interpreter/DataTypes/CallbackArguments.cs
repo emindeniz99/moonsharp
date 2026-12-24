@@ -125,11 +125,35 @@ namespace MoonSharp.Interpreter
 			}
 
 			/// <summary>
+			/// The argument of a property or field that is written, on a stack of its own, for <see cref="SetValue"/>.
+			/// The script keeps one (<see cref="Script.FreeValueArguments"/>). The nil after the value keeps one that is
+			/// void or a tuple from counting as no argument or several.
+			/// </summary>
+			internal static StackArguments ForValue()
+			{
+				var args = new StackArguments();
+				args.m_Stack.Items[1] = LuaValue.Nil;
+				args.Reuse(args.m_Stack, 0, 2, false);
+				return args;
+			}
+
+			internal void SetValue(LuaValue value)
+			{
+				m_Stack.Items[0] = value;
+			}
+
+			/// <summary>
 			/// Lets go of the values of <see cref="SetIndexer"/>.
 			/// </summary>
 			internal void Clear()
 			{
 				System.Array.Clear(m_Stack.Items, 0, m_Stack.Items.Length);
+			}
+
+			// The value where it lies, which may be a tuple.
+			internal ref LuaValue Slot(int index)
+			{
+				return ref m_Stack.Items[m_First + index];
 			}
 
 			// The same value RawGet reads in list mode: a tuple (a call or '...' in the middle of the argument
@@ -272,7 +296,16 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public DataType TypeAt(int index)
 		{
-			// An integer of a Lua 5.5 script is a number.
+			// In place where it can: a copy of the value costs more than the read, and generated code reads the type and
+			// the number of each argument. An integer of a Lua 5.5 script is a number.
+			if (m_Args == null && index < m_Count)
+			{
+				DataType type = ((StackArguments)this).Slot(index).Type;
+
+				if (type != DataType.Tuple)
+					return (DataType)((int)type & LuaValue.TypeMask);
+			}
+
 			return (DataType)((int)ValueAt(index).Type & LuaValue.TypeMask);
 		}
 
@@ -282,8 +315,16 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public double NumberAt(int index)
 		{
-			LuaValue v = ValueAt(index);
-			return v.Type == LuaValue.IntegerType ? v.Integer : v.Number;
+			if (m_Args == null && index < m_Count)
+			{
+				ref LuaValue v = ref ((StackArguments)this).Slot(index);
+
+				if (v.Type != DataType.Tuple)
+					return v.Type == LuaValue.IntegerType ? v.Integer : v.Number;
+			}
+
+			LuaValue copy = ValueAt(index);
+			return copy.Type == LuaValue.IntegerType ? copy.Integer : copy.Number;
 		}
 
 		/// <summary>
@@ -292,7 +333,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public bool BooleanAt(int index)
 		{
-			return ValueAt(index).Number != 0;
+			return NumberAt(index) != 0;
 		}
 
 		/// <summary>

@@ -46,7 +46,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				if (name.Type == TokenType.Name)
 					Declare(lcontext, name, false);
 
-				m_Function = new FunctionDefinitionStatement(lcontext, false, null);
+				m_Function = new FunctionDefinitionStatement(lcontext, false, default(Token));
 
 				if (m_Function.AfterName != null)
 					throw new SyntaxErrorException(name, "'(' expected near '{0}'", m_Function.AfterName);

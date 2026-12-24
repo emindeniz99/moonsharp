@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.Linq;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Execution;
 using MoonSharp.Interpreter.Execution.VM;
@@ -41,19 +40,22 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			lcontext.Scope.PushLoopBlock();
 
-			m_Names = names
-				.Select(n => lcontext.Scope.TryDefineLocal(n))
-				.ToArray();
+			m_Names = new SymbolRef[names.Count];
+			m_NameExps = new IVariable[names.Count];
+
+			for (int i = 0; i < m_Names.Length; i++)
+				m_Names[i] = lcontext.Scope.TryDefineLocal(names[i]);
 
 			// Lua 5.5: the control variable is read-only, and the loop holds a value to close (its fourth).
 			m_Lua55 = lcontext.Script.Lua55;
-			m_Names[0].i_Const = m_Lua55;
+
+			if (m_Lua55)
+				lcontext.Scope.MarkConst(m_Names[0]);
+
 			lcontext.Scope.CurrentBlock.InsideToBeClosed |= m_Lua55;
 
-			m_NameExps = m_Names
-				.Select(s => new SymbolRefExpression(lcontext, s))
-				.Cast<IVariable>()
-				.ToArray();
+			for (int i = 0; i < m_Names.Length; i++)
+				m_NameExps[i] = new SymbolRefExpression(lcontext, m_Names[i]);
 
 			m_RefFor = forToken.GetSourceRef(CheckTokenType(lcontext, TokenType.Do));
 

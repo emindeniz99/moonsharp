@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.Linq;
 using MoonSharp.Interpreter.Execution.Scopes;
 using MoonSharp.Interpreter.Tree.Statements;
 
@@ -23,13 +22,13 @@ namespace MoonSharp.Interpreter.Execution
 
 		private void CheckContinue(SymbolRef local)
 		{
-			foreach (BuildTimeScopeBlock block in UntilBlocks)
-				block.CheckContinue(local);
+			for (int i = 0; i < UntilBlocks.Count; i++)
+				UntilBlocks[i].CheckContinue(local);
 		}
 
 		public void PushBlock()
 		{
-			m_Frames.Last().PushBlock();
+			m_Frames[m_Frames.Count - 1].PushBlock();
 		}
 
 		/// <summary>
@@ -37,24 +36,24 @@ namespace MoonSharp.Interpreter.Execution
 		/// </summary>
 		public BuildTimeScopeBlock PushLoopBlock()
 		{
-			BuildTimeScopeBlock block = m_Frames.Last().PushBlock();
+			BuildTimeScopeBlock block = m_Frames[m_Frames.Count - 1].PushBlock();
 			block.IsLoop = true;
 			return block;
 		}
 
 		public bool RegisterContinue(Tree.Token token)
 		{
-			return m_Frames.Last().RegisterContinue(token);
+			return m_Frames[m_Frames.Count - 1].RegisterContinue(token);
 		}
 
 		public RuntimeScopeBlock PopBlock()
 		{
-			return m_Frames.Last().PopBlock();
+			return m_Frames[m_Frames.Count - 1].PopBlock();
 		}
 
 		public RuntimeScopeFrame PopFunction()
 		{
-			var last = m_Frames.Last();
+			var last = m_Frames[m_Frames.Count - 1];
 			last.ResolveLRefs();
 			m_Frames.RemoveAt(m_Frames.Count - 1);
 
@@ -120,15 +119,35 @@ namespace MoonSharp.Interpreter.Execution
 			}
 
 			SymbolRef global = CreateGlobalReference(name);
-			global.i_Const = isConst;
+
+			if (isConst)
+				MarkConst(global);
+
 			return global;
+		}
+
+		// The symbols the script cannot assign to (Lua 5.4's <const> and <close>, the control variable of a loop in
+		// Lua 5.5). Kept here and not in the symbol, which a Lua 5.2 script would pay for in every load.
+		HashSet<SymbolRef> m_Consts;
+
+		internal void MarkConst(SymbolRef symbol)
+		{
+			if (m_Consts == null)
+				m_Consts = new HashSet<SymbolRef>();
+
+			m_Consts.Add(symbol);
+		}
+
+		internal bool IsConst(SymbolRef symbol)
+		{
+			return m_Consts != null && m_Consts.Contains(symbol);
 		}
 
 		/// <summary>The table of the named vararg parameter of the function being parsed, or null.</summary>
 		internal SymbolRef CurrentVarArgTable
 		{
-			get { return m_Frames.Last().VarArgTable; }
-			set { m_Frames.Last().VarArgTable = value; }
+			get { return m_Frames[m_Frames.Count - 1].VarArgTable; }
+			set { m_Frames[m_Frames.Count - 1].VarArgTable = value; }
 		}
 
 		public SymbolRef Find(string name)
@@ -136,7 +155,7 @@ namespace MoonSharp.Interpreter.Execution
 			if (m_GlobalDeclarations && name != WellKnownSymbols.ENV)
 				return FindWithGlobalDeclarations(name);
 
-			SymbolRef local = m_Frames.Last().Find(name);
+			SymbolRef local = m_Frames[m_Frames.Count - 1].Find(name);
 
 			if (local != null)
 			{
@@ -189,33 +208,33 @@ namespace MoonSharp.Interpreter.Execution
 
 		public SymbolRef DefineLocal(string name)
 		{
-			return m_Frames.Last().DefineLocal(name);
+			return m_Frames[m_Frames.Count - 1].DefineLocal(name);
 		}
 
 		public SymbolRef TryDefineLocal(string name)
 		{
-			return m_Frames.Last().TryDefineLocal(name);
+			return m_Frames[m_Frames.Count - 1].TryDefineLocal(name);
 		}
 
 		/// <summary>The innermost block of the function being parsed.</summary>
 		internal BuildTimeScopeBlock CurrentBlock
 		{
-			get { return m_Frames.Last().CurrentBlock; }
+			get { return m_Frames[m_Frames.Count - 1].CurrentBlock; }
 		}
 
 		public bool CurrentFunctionHasVarArgs()
 		{
-			return m_Frames.Last().HasVarArgs;
+			return m_Frames[m_Frames.Count - 1].HasVarArgs;
 		}
 
 		internal void DefineLabel(LabelStatement label, bool uniqueInFunction)
 		{
-			m_Frames.Last().DefineLabel(label, uniqueInFunction);
+			m_Frames[m_Frames.Count - 1].DefineLabel(label, uniqueInFunction);
 		}
 
 		internal void RegisterGoto(GotoStatement gotostat)
 		{
-			m_Frames.Last().RegisterGoto(gotostat);
+			m_Frames[m_Frames.Count - 1].RegisterGoto(gotostat);
 		}
 
 	}

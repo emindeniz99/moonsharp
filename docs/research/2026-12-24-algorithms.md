@@ -17,6 +17,21 @@ those a script can use against a host that sets an instruction limit or a time l
 known structure would win. Each case ran at n, 2n, 4n and 8n; "exponent" is the slope of log time over log n.
 "Gap" is the longest time without a call of the interrupt handler, which is what a time limit waits for.
 
+## Since this note (batch `2026-12-24-e`)
+
+The numbers below are those of `perf/algorithms`. Other branches of the same batch closed some rows after it:
+
+- **(9) `load` without the handler:** fixed by `fix/load-limits` (5a24e95, "hold the limits while a chunk is
+  compiled").
+- **`...`, `{ ... }` and `select(i, ...)`** in the table of constant factors: `perf/load-and-results`
+  ([2026-12-24-load-and-results.md](2026-12-24-load-and-results.md), "Varargs": a loop over `select` of 50
+  values takes 0.16 of its instructions), and the load on Mono 0.65 of them.
+- **Keys stored from n down to 1 or shuffled:** decided, they stay in the hash part (memory before read speed).
+- **The two tests on the NativeAOT skip list** run there now (a descriptor keeps the fields), and the interop
+  test that failed there is fixed.
+- **(8) `..` chains** wait for the port of the instructions to structs.
+- **The time of `load` against Lua** (8.5 and 19 times) is the subject of `perf/parser`.
+
 ## Findings, worst first
 
 Before: b6a9fc7. `x / y`: .NET 8 / Mono 6.8.

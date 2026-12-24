@@ -79,7 +79,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (m_VarArgTableName != null)
 			{
 				m_VarArgTable = lcontext.Scope.DefineLocal(m_VarArgTableName);
-				m_VarArgTable.i_Const = true;
+				lcontext.Scope.MarkConst(m_VarArgTable);
 				lcontext.Scope.CurrentVarArgTable = m_VarArgTable;
 			}
 
@@ -216,7 +216,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		public SymbolRef CreateUpvalue(BuildTimeScope scope, SymbolRef symbol)
 		{
 			SymbolRef upvalue = CreateUpvalue(symbol);
-			upvalue.i_Const = symbol.i_Const;
+
+			if (scope.IsConst(symbol))
+				scope.MarkConst(upvalue);
+
 			return upvalue;
 		}
 

@@ -37,7 +37,7 @@ namespace MoonSharp.Interpreter.Tree
 				case TokenType.Repeat:
 					return new RepeatStatement(lcontext);
 				case TokenType.Function:
-					return new FunctionDefinitionStatement(lcontext, false, null);
+					return new FunctionDefinitionStatement(lcontext, false, default(Token));
 				case TokenType.Local:
 					Token localToken = lcontext.Lexer.Current;
 					lcontext.Lexer.Next();

@@ -24,7 +24,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		{
 			// here lexer must be at the 'function' keyword
 			Token funcKeyword = CheckTokenType(lcontext, TokenType.Function);
-			funcKeyword = localToken ?? funcKeyword; // for debugger purposes
+			funcKeyword = localToken.HasValue ? localToken : funcKeyword; // for debugger purposes
 			
 			m_Local = local;
 
@@ -32,7 +32,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			{
 				Token name = CheckTokenType(lcontext, TokenType.Name);
 				m_FuncSymbol = lcontext.Scope.TryDefineLocal(name.Text);
-				m_FriendlyName = string.Format("{0} (local)", name.Text);
+				m_FriendlyName = name.Text + " (local)";
 				m_SourceRef = funcKeyword.GetSourceRef(name);
 			}
 			else
@@ -45,13 +45,14 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				m_FuncSymbol = lcontext.Scope.Find(name);
 				m_FriendlyName = firstName;
 
-				if (m_FuncSymbol.i_Const && IsEndOfName(lcontext.Lexer.Current))
+				if (lcontext.Scope.IsConst(m_FuncSymbol) && IsEndOfName(lcontext.Lexer.Current))
 					throw new SyntaxErrorException(name, "attempt to assign to const variable '{0}'", firstName);
 
 				if (!IsEndOfName(lcontext.Lexer.Current))
 				{
 					m_TableAccessors = new List<string>();
-					var friendlyName = new System.Text.StringBuilder(firstName);
+					// for a name of more than two parts: a name can have very many
+					System.Text.StringBuilder friendlyName = null;
 
 					while (!IsEndOfName(lcontext.Lexer.Current))
 					{
@@ -64,7 +65,11 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 						Token field = CheckTokenType(lcontext, TokenType.Name);
 
-						friendlyName.Append(separator.Text).Append(field.Text);
+						if (m_TableAccessors.Count == 0)
+							m_FriendlyName = firstName + separator.Text + field.Text;
+						else
+							(friendlyName ?? (friendlyName = new System.Text.StringBuilder(m_FriendlyName))).Append(separator.Text).Append(field.Text);
+
 						m_SourceRef = funcKeyword.GetSourceRef(field);
 
 						if (separator.Type == TokenType.Colon)
@@ -79,7 +84,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 						}
 					}
 
-					m_FriendlyName = friendlyName.ToString();
+					if (friendlyName != null)
+						m_FriendlyName = friendlyName.ToString();
 
 					if (m_MethodName == null && m_TableAccessors.Count > 0)
 					{

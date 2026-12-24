@@ -563,7 +563,7 @@ namespace MoonSharp.Interpreter
 		// Marvin's block (github.com/dotnet/runtime, Marvin.cs, MIT licence): eight operations for two
 		// characters.
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
-		static void Mix(ref uint p0, ref uint p1)
+		internal static void Mix(ref uint p0, ref uint p1)
 		{
 			p1 ^= p0;
 			p0 = (p0 << 20 | p0 >> 12) + p1;
@@ -579,6 +579,12 @@ namespace MoonSharp.Interpreter
 		// of 2^32 / phi, which spreads consecutive integers evenly.
 		static readonly uint s_BucketMultiplier = 2654435769u & 0xFFFF0000u | (uint)Guid.NewGuid().GetHashCode() & 0xFFFFu | 1;
 		static readonly ulong s_NumberSeed = ((ulong)(uint)Guid.NewGuid().GetHashCode() << 32 | (uint)Guid.NewGuid().GetHashCode()) | 1;
+
+		// For the other hashes of text that a script chooses (Tree.NameTable).
+		internal static ulong HashSeed
+		{
+			get { return s_NumberSeed; }
+		}
 
 		static int HashNumber(double d)
 		{
@@ -1929,7 +1935,13 @@ namespace MoonSharp.Interpreter
 
 			int start = pos;
 			Advance(ref pos, out nextKey, out value);
+			steps = Steps(start, pos);
+			return true;
+		}
 
+		// How many places Advance looked at.
+		int Steps(int start, int pos)
+		{
 			if (pos == int.MaxValue)
 			{
 				// the end: every place that was left
@@ -1939,8 +1951,7 @@ namespace MoonSharp.Interpreter
 					pos += m_Entries[m_Count - 1].Next - m_Entries[m_Count - 1].Hash;
 			}
 
-			steps = pos - start;
-			return true;
+			return pos - start;
 		}
 
 		/// <summary>
@@ -1984,7 +1995,7 @@ namespace MoonSharp.Interpreter
 			{
 			}
 
-			steps = Math.Min(pos, m_Prefix + m_Count) - start;
+			steps = Steps(start, pos);
 			return true;
 		}
 
@@ -2082,7 +2093,8 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Ends the positional values of a constructor. When one of them is nil, the length is the one Lua 5.2
 		/// gives (luaH_getn on an array of that size): all of them if the last one has a value, else a border
-		/// found by binary search. So #{f()} counts the values of an f that returns nil and a message.
+		/// found by binary search. So #{f()} counts the values of an f that returns nil and a message. Lua
+		/// rounds the size up from 17 values on and can then give another border; the rule here does not.
 		/// </summary>
 		internal void EndArrayKeys()
 		{

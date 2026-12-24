@@ -32,6 +32,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		// part of the way to an indexer (PLAIN_INDEXER). Found on first use: descriptors are also built only to be
 		// discarded by a repeated registration. PLAIN_META: MetaIndex.
 		private const int PLAIN_KNOWN = 1, PLAIN_INDEX = 2, PLAIN_SET_INDEX = 4, PLAIN_INDEXER = 8, PLAIN_META = 16;
+		private const int PLAIN_ALL = PLAIN_KNOWN | PLAIN_INDEX | PLAIN_SET_INDEX | PLAIN_INDEXER | PLAIN_META;
 		private int m_Plain;
 
 		// Fuzzy lookups: requested name -> member name it resolves to, or null for no match.
@@ -87,13 +88,15 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		private bool IsPlain(int flag)
 		{
+			// Reflection takes longer than the rest of the first use of a type, so it is left out where the answer is
+			// known: these two override nothing.
 			if (m_Plain == 0)
-				FindPlain();
+				m_Plain = this is GeneratedUserDataDescriptor || GetType() == typeof(StandardUserDataDescriptor) ? PLAIN_ALL : FindPlain();
 
 			return (m_Plain & flag) != 0;
 		}
 
-		private void FindPlain()
+		private int FindPlain()
 		{
 			int plain = PLAIN_KNOWN;
 
@@ -113,7 +116,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			if (IsDeclaredHere("MetaIndex", BindingFlags.Public, typeof(Script), typeof(object), typeof(string)))
 				plain |= PLAIN_META;
 
-			m_Plain = plain;
+			return plain;
 		}
 
 		private bool IsDeclaredHere(string name, BindingFlags visibility, params Type[] parameters)

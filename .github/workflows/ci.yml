@@ -196,6 +196,9 @@ jobs:
         run: |
           dotnet run -c Release --project src/TestRunners/UnitySamplesCheck
           dotnet run -c Release --project src/TestRunners/UnitySamplesCheck -p:Awaitable=true   # as Unity 2023.1 and later
+          # With C# compilers as old as Unity's (src/TestRunners/UnityCompiler.props).
+          dotnet run -c Release --project src/TestRunners/UnitySamplesCheck -p:UnityCompiler=3.8.0
+          dotnet run -c Release --project src/TestRunners/UnitySamplesCheck -p:UnityCompiler=4.8.0
 
       # What Unity 7 changes for a library (docs/unity7.md): code reload through a collectible AssemblyLoadContext
       # and play mode twice, with a game compiled as C# 14. The suite before this ran on .NET 10 as well.
@@ -209,6 +212,10 @@ jobs:
           set -euo pipefail
           for option in NoLuaImporter=false NoLuaImporter=true UnitySources=true; do
             dotnet run --project src/TestRunners/UnityImporterCheck -c Release -v quiet -p:"$option"
+          done
+          # The package's sources with C# compilers as old as Unity's (src/TestRunners/UnityCompiler.props).
+          for compiler in 3.8.0 4.8.0; do
+            dotnet run --project src/TestRunners/UnityImporterCheck -c Release -v quiet -p:UnitySources=true -p:UnityCompiler="$compiler"
           done
 
       - name: Smoke test MoonSharp CLI from stdin
@@ -357,8 +364,14 @@ jobs:
         run: dotnet run --project src/DevTools/PerformanceComparison/PerformanceComparison.csproj -c Release
 
       # The .NET runners reference an interpreter that has more than the Unity package.
+      # Also with C# compilers as old as Unity's: they refuse code that the SDK's compiler takes
+      # (src/TestRunners/UnityCompiler.props).
       - name: Compile the test sources as Unity does
-        run: dotnet build src/TestRunners/UnityTestSources -c Release -clp:ErrorsOnly
+        run: |
+          set -euo pipefail
+          dotnet build src/TestRunners/UnityTestSources -c Release -clp:ErrorsOnly
+          dotnet build src/TestRunners/UnityTestSources -c Release -clp:ErrorsOnly -p:UnityCompiler=3.8.0
+          dotnet build src/TestRunners/UnityTestSources -c Release -clp:ErrorsOnly -p:UnityCompiler=4.8.0
 
       # One such instruction stops the build of a whole game with Unity 2021.3.
       - name: No instruction that the il2cpp of Unity 2021.3 cannot convert

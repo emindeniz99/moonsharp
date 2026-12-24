@@ -7,17 +7,39 @@ namespace MoonSharp.Interpreter.Interop.Converters
 {
 	internal static class TableConversions
 	{
+		// How many lists and dictionaries this thread is converting, each inside the one before.
+		[ThreadStatic]
+		static int s_Depth;
+
+		// A collection can contain itself. At this depth the conversion fails instead of overflowing the stack.
+		static void EnterCollection()
+		{
+			if (s_Depth >= Execution.VM.Processor.MAX_NATIVE_NESTING || !Execution.VM.Processor.HasStackLeft(s_Depth))
+				throw new ScriptRuntimeException("collection nesting exceeds {0} levels", Execution.VM.Processor.MAX_NATIVE_NESTING);
+
+			s_Depth++;
+		}
+
 		/// <summary>
 		/// Converts an IList to a Lua table.
 		/// </summary>
 		internal static Table ConvertIListToTable(Script script, System.Collections.IList list)
 		{
-			Table t = new Table(script);
-			for (int i = 0; i < list.Count; i++)
+			EnterCollection();
+
+			try
 			{
-				t[i + 1] = ClrToScriptConversions.ObjectToDynValue(script, list[i]);
+				Table t = new Table(script);
+				for (int i = 0; i < list.Count; i++)
+				{
+					t[i + 1] = ClrToScriptConversions.ObjectToDynValue(script, list[i]);
+				}
+				return t;
 			}
-			return t;
+			finally
+			{
+				s_Depth--;
+			}
 		}
 
 		/// <summary>
@@ -25,16 +47,25 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// </summary>
 		internal static Table ConvertIDictionaryToTable(Script script, System.Collections.IDictionary dict)
 		{
-			Table t = new Table(script);
+			EnterCollection();
 
-			foreach (System.Collections.DictionaryEntry kvp in dict)
+			try
 			{
-				DynValue key = ClrToScriptConversions.ObjectToDynValue(script, kvp.Key);
-				DynValue val = ClrToScriptConversions.ObjectToDynValue(script, kvp.Value);
-				t.Set(key, val);
-			}
+				Table t = new Table(script);
 
-			return t;
+				foreach (System.Collections.DictionaryEntry kvp in dict)
+				{
+					DynValue key = ClrToScriptConversions.ObjectToDynValue(script, kvp.Key);
+					DynValue val = ClrToScriptConversions.ObjectToDynValue(script, kvp.Value);
+					t.Set(key, val);
+				}
+
+				return t;
+			}
+			finally
+			{
+				s_Depth--;
+			}
 		}
 
 		/// <summary>

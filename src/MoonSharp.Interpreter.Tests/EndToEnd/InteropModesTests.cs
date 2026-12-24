@@ -532,6 +532,28 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void InteropModes_AListThatContainsItselfIsAScriptError()
+		{
+			// As a registered type a list stays an object.
+			using (new RegistrySnapshot(RegistrySnapshot.UserTypes()))
+			{
+				var list = new List<object> { 1 };
+				list.Add(new Dictionary<string, object> { { "list", list } });
+				Script s = new Script();
+
+				StringAssert.Contains("200 levels", Assert.Throws<ScriptRuntimeException>(() => DynValue.FromObject(s, list)).Message);
+
+				// Nesting is counted per conversion, and as deep as the limit allows.
+				object nested = 1;
+				for (int i = 0; i < 200; i++)
+					nested = new List<object> { nested };
+
+				for (int i = 0; i < 2; i++)
+					Assert.AreEqual(DataType.Table, DynValue.FromObject(s, nested).Type);
+			}
+		}
+
+		[Test]
 		public void InteropModes_MembersThatAreHardToGenerateWork()
 		{
 			Check(typeof(HardToGenerate), new Type[0],

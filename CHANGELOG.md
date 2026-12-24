@@ -247,6 +247,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   script error, and `SetSubassignerForType(type, null)` removes the subassigner.
 - Hardwired code gets the default values of optional parameters, and compiles for conversion,
   `++`, `--`, `true` and `false` operators and for types with `Span` methods.
+- A C# list or dictionary that contains itself is an error when it is converted to a table; it
+  ended the process with a stack overflow.
 
 ### Removed
 

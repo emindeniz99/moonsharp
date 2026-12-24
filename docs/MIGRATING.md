@@ -2927,3 +2927,11 @@ ambiguous, was another overload, or did not compile next to an `out` parameter. 
 struct parameter or result are left out with a message.
 
 **Affected:** nobody until the code is generated again. Dumps written before still work, as they did.
+
+## A C# list or dictionary that contains itself
+
+**Before:** converting one to a table ended the process with a stack overflow.
+
+**After:** a `ScriptRuntimeException`, "collection nesting exceeds 200 levels", also for lists nested that deep.
+
+**Affected:** hosts that pass lists or dictionaries of unregistered types, nested deeper than 200 levels.

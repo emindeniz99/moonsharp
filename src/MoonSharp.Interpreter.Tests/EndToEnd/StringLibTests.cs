@@ -290,5 +290,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(true, res.Tuple[5].Boolean, culture + " equal");
 			}
 		}
+
+		// A culture skips characters such as the soft hyphen and "\0" when it compares, so "abc" started with "\0", and
+		// a long string that starts with a soft hyphen and a newline lost the hyphen instead of keeping both.
+		[Test]
+		public void String_PrefixAndSuffixAreOrdinal()
+		{
+			DynValue res = Utils.WithCulture("en-US", () => new Script().DoString(
+				"local a = [[\u00ad\nx]] return ('abc'):startsWith('\\0'), ('abc'):endsWith('\\0'), ('abc'):startsWith('ab'), ('abc'):endsWith('bc'), a"));
+
+			Assert.IsFalse(res.Tuple[0].Boolean, "startsWith");
+			Assert.IsFalse(res.Tuple[1].Boolean, "endsWith");
+			Assert.IsTrue(res.Tuple[2].Boolean);
+			Assert.IsTrue(res.Tuple[3].Boolean);
+			Assert.AreEqual("\u00ad\nx", res.Tuple[4].String);
+		}
 	}
 }

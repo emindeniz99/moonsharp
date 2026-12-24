@@ -196,6 +196,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("'package.searchers' must be a table", r.String);
 		}
 
+		// The results of Lua 5.2.4. A loader that does not read package.path does not mind.
+		[Test]
+		public void Path_MustBeAString()
+		{
+			var files = new Dictionary<string, string> { { "5", "return 'five'" }, { "x", "return 'x'" } };
+			const string code = "package.path = {0} local ok, e = pcall(require, 'x') return e";
+			const string error = "'package.path' must be a string";
+
+			Assert.AreEqual(error, NewScript(new FilesLoader(files, "?")).DoString(code.Replace("{0}", "nil")).String);
+			Assert.AreEqual(error, NewScript(new FilesLoader(files, "?")).DoString(code.Replace("{0}", "{ }")).String);
+			Assert.AreEqual("five", NewScript(new FilesLoader(files, "?")).DoString(code.Replace("{0}", "5")).String);
+
+			var ownPaths = new FilesLoader(files, "?") { IgnoreLuaPathGlobal = true };
+			Assert.AreEqual("x", NewScript(ownPaths).DoString(code.Replace("{0}", "nil")).String);
+		}
+
 		// A module can yield while it loads, wherever it comes from.
 		[Test]
 		public void Preload_LoaderCanYield()

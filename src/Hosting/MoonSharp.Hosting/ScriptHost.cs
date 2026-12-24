@@ -59,6 +59,8 @@ namespace MoonSharp.Hosting
 			m_Script.Options.ScriptLoader = m_Loader;
 			m_Script.Options.DebugPrint = s => m_Output.Append(s).Append('\n');
 			m_Script.Options.InterruptHandler = CheckLimits;
+			// The loader holds only what the host passed to Load, which can be a dump.
+			m_Script.Options.BinaryChunks = BinaryChunks.FromScriptLoader;
 			m_Json = new LuaJson(m_Script) { CheckTime = CheckTime };
 		}
 

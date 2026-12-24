@@ -2662,8 +2662,8 @@ could not be stopped at all.
 **After:** what an operation goes over counts too: 16 characters of a string that is copied or hashed, a token that
 `load` or `json.parse` reads, a table that `json.serialize` writes, an argument of a call with 64 or more, an
 element that `table.insert` or `table.remove` moves. An error counts as 1,000, and a frame in its stack trace as one. `collectgarbage()` always
-asks. Not counted: comparing two long strings, and `next` on a table that had many more keys before. The hosts also
-stop writing a result when the time is over (error kind `interrupted`). The instruction count that the handler
+asks. A comparison of two strings counts by the shorter one, and `next` by the places of removed keys that it goes
+over. The hosts also stop writing a result when the time is over (error kind `interrupted`). The instruction count that the handler
 receives does not change, so an instruction limit stops at the same place as before or, when such work comes
 first, earlier in the same way on every host.
 
@@ -2687,3 +2687,69 @@ stack of the VM, and an `IndexOutOfRangeException` reached the host.
 **After:** they yield, as in Lua 5.2, and the value of the next `resume` is the result of the operation.
 
 **Affected:** scripts that got the error.
+
+## A host can refuse the dumps that its scripts load
+
+**Before:** a script could `load` what `string.dump` gave, also after it had changed the bytes. MoonSharp does not check
+the code of a dump, so such a script could end the process.
+
+**After:** the same by default. `script.Options.BinaryChunks` limits the dumps that `load`, `loadstring`, `loadsafe`,
+`loadfile`, `loadfilesafe`, `dofile` and `require` take: `Allowed`, `FromScriptLoader` (only the files that the script
+loader returns) or `Refused`. A refused dump gives the error of `load`'s mode argument, "attempt to load a binary
+chunk (mode is 't')". What the host loads itself with `LoadString`, `LoadStream` and `LoadFile` is not limited.
+
+`ScriptHost` uses `FromScriptLoader`. Modules that the host passes to `Load` can still be dumps, as can the source of
+`Run` and `Validate`.
+
+**Affected:** scripts in a `ScriptHost` that call `load` with a dump. A host that wants it back sets
+`host.Script.Options.BinaryChunks = BinaryChunks.Allowed`.
+
+## "not enough memory" is a Lua error
+
+**Before:** a text that the runtime had no memory for raised an `OutOfMemoryException`, which `pcall` does not catch.
+So did `f:read(2^31 - 1)`, for any file.
+
+**After:** Lua's error "not enough memory" from `string.rep`, `upper`, `lower`, `reverse`, `sub`, `format`, `gsub`,
+`match` and `find`, `table.concat`, `json.serialize`, `file:read("*a")`, the pieces of `load`, and `..`. `f:read(n)`
+reads what the file has. Other allocations that fail, a table that grows for example, still raise an
+`OutOfMemoryException`: MoonSharp catches it only where a function builds one text and has changed nothing yet.
+
+**Affected:** hosts that catch the `OutOfMemoryException` of these functions.
+
+## `os.date` with a wrong conversion
+
+**Before:** `os.date("%")`, `"%E"` and `"%O"` gave an empty string, and `%E` and `%O` were skipped in front of every
+conversion. The message of a wrong conversion named the whole format.
+
+**After:** as in Lua 5.2: "bad argument #1 to 'date' (invalid conversion specifier '%E')". `%E` goes with `cCxXyY`, `%O`
+with `deHImMSuUVwWy`, and the message starts at the `%`.
+
+**Affected:** scripts with such a format.
+
+## `string.startsWith`, `string.endsWith` and long strings compare characters
+
+**Before:** they compared by the rules of the device's culture, which skips some characters: `("abc"):startsWith("\0")`
+was true, and a long string `[[...]]` that begins with a soft hyphen and a newline lost the soft hyphen.
+
+**After:** character by character, on every device.
+
+**Affected:** scripts that relied on it, for example to find "e" followed by an accent with "é".
+
+## File functions take the file as the first argument
+
+**Before:** `f.read(f)`, `f.write(f, "x")`, `f.lines(f)`, `f.seek(f)` and `f.setvbuf(f, "no")` failed, and
+`f.close(g)` closed `f`.
+
+**After:** as in Lua, a file in front of the other arguments is the one they use. `f.read()` without it still reads
+from `f`.
+
+**Affected:** nobody whose scripts ran, apart from a `f.close(g)` that was meant to close `f`.
+
+## `package.path` that is not a string
+
+**Before:** `require` ignored it and looked only in the paths of the host.
+
+**After:** the error of Lua 5.2, "'package.path' must be a string", when the script loader reads `package.path`. A number
+is a path.
+
+**Affected:** scripts that set `package.path = nil`.

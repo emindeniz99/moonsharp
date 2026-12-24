@@ -84,19 +84,16 @@ A level is one entry of the native limit of 200: `string.gsub` that calls a Lua 
 
 - **Dumps.** MoonSharp reads the code of a dump without checking it. The four that ended the process recursed in
   `ValueStack.VarArgsToDynValue` [S]. A script can build such a text and `load` it, also in `ScriptHost`, whose
-  modules include `load`. `load(text, name, "t")` refuses dumps, but a host cannot set that for its scripts. Either
-  an option that refuses dumps in `load`, or a verifier.
+  modules include `load`. Since `fix/binary-chunks` a host can refuse the dumps of its scripts
+  (`ScriptOptions.BinaryChunks`), and `ScriptHost` does. The code of a dump is still not checked.
 - **IL2CPP**, as above.
-- **OutOfMemoryException** passes `pcall`. Lua 5.2 has a catchable "not enough memory". `Table.Serialize` of a prime
+- **OutOfMemoryException** passes `pcall`, except in the functions that build one long text (`fix/binary-chunks`). Lua
+  5.2 has a catchable "not enough memory" everywhere. `Table.Serialize` of a prime
   table that holds itself twice at 40 levels, which only a host can call, fills the memory.
-- Operations that count as one instruction whatever they go over: a comparison of two long strings (0.9 s late with
-  two million characters), `next` on a table that had many more keys (2.5 s with 300,000).
 - An exception of a member of a host object, such as `List<T>` for a wrong index or a `Dictionary` for a missing key,
   passes `pcall` and reaches the host as itself. That is documented ([MIGRATING.md](../MIGRATING.md), "Exceptions from
   C# methods called through reflection"), but it lets a script end a host that registers such types and does not
   catch everything.
-- The compiler looks up upvalues one by one: 20,000 of them in one function take 2 s. A script that calls `load` can be
-  interrupted there, a host that compiles cannot.
 - Number keys that all have the same hash make a table slow (`i * (2^32 + 1)`); the time limit stops it.
 
 ## The last round

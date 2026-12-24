@@ -976,6 +976,5 @@ coroutine true yafter".Replace("\r", ""), res.String);
 				return method != null && method.DeclaringType == declaringType && method.Name == "MethodWithError";
 			}), "Exception should retain the original C# throwing method");
 		}
-
 	}
 }

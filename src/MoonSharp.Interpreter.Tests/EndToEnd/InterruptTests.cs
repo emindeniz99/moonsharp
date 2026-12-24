@@ -261,5 +261,89 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
 		}
+
+		// A comparison goes over both strings, and next over the places of keys that are gone: one instruction each.
+		[Test]
+		public void Interrupt_CountsComparisonsAndNextOverRemovedKeys()
+		{
+			foreach (string code in new[]
+			{
+				"for i = 1, 1000 do local x = a == b end",
+				"for i = 1, 1000 do if a ~= b then break end end",
+				"for i = 1, 1000 do local x = a < b end",
+				"for i = 1, 1000 do if a >= b then x = i end end",
+				"for i = 1, 100 do table.sort({ a, b, a, b }) end",
+				"for i = 1, 1000 do local x = next(t) end",
+				"for i = 1, 1000 do for k in pairs(t) do break end end",
+			})
+			{
+				Script s = new Script();
+				int calls = 0;
+				s.DoString("a = ('x'):rep(160000) .. '1' b = ('x'):rep(160000) .. '1' t = {} for i = 1, 10000 do t['k' .. i] = 1 end for i = 1, 9999 do t['k' .. i] = nil end");
+				s.Options.InterruptHandler = n => { calls++; return false; };
+				s.DoString(code);
+				Assert.Greater(calls, 300, code);
+			}
+		}
+
+		// The same work in the fused instructions: a comparison of locals or with a constant in a condition, and the
+		// step of a loop over pairs. The handler stops it after few instructions, and the error is at its line.
+		[Test]
+		public void Interrupt_InAComparisonOrAStepOfALoopIsAtItsLine()
+		{
+			foreach (string line in new[]
+			{
+				"if a == b then n = 0 end",
+				"if a ~= '" + new string('x', 160000) + "2' then n = n end",
+				"for k in pairs(t) do n = n end",
+				"for k, v in next, t do n = v end",
+			})
+			{
+				Script s = new Script();
+				s.DoString("a = ('x'):rep(160000) .. '1' b = ('x'):rep(160000) .. '1' t = {} for i = 1, 10000 do t['k' .. i] = 1 end for i = 1, 9999 do t['k' .. i] = nil end");
+				s.Options.InterruptHandler = n => true;
+
+				string code = "local a, b, t = a, b, t\nlocal n = 0\nwhile true do\nn = n + 1\n" + line + "\nend";
+				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.DoString(code), line.Substring(0, 12));
+				Assert.Less(ex.Instructions, 100, line.Substring(0, 12));
+				Assert.AreEqual(5, ex.CallStack[0].Location.FromLine, line.Substring(0, 12));
+			}
+		}
+
+		// The pass that fuses instructions looks ahead: along a condition and along a list of variables. It must not
+		// go to the end of a long one from each of its parts (see Load_ManyUpvalues too).
+		[Test]
+		public void Load_ALongCondition()
+		{
+			var code = new System.Text.StringBuilder("local a = false if a");
+
+			for (int i = 0; i < 40000; i++)
+				code.Append(" and a");
+
+			code.Append(" then return 1 end return 2");
+			var clock = System.Diagnostics.Stopwatch.StartNew();
+			Assert.AreEqual(2, new Script().DoString(code.ToString()).Number);
+			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
+		}
+
+		// Each name was looked for in the list of the names before it: 2 seconds for 20,000.
+		[Test]
+		public void Load_ManyUpvalues()
+		{
+			var code = new System.Text.StringBuilder("local ");
+
+			for (int i = 0; i < 60000; i++)
+				code.Append(i > 0 ? ",a" : "a").Append(i);
+
+			code.Append(" = 1 return function() return a0");
+
+			for (int i = 1; i < 60000; i++)
+				code.Append(",a").Append(i);
+
+			code.Append(" end");
+			var clock = System.Diagnostics.Stopwatch.StartNew();
+			new Script().LoadString(code.ToString());
+			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
+		}
 	}
 }

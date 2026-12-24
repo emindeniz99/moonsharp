@@ -147,7 +147,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			bool isDst = false;
 
-			if (format.StartsWith("!"))
+			if (format.StartsWith("!", StringComparison.Ordinal))
 			{
 				format = format.Substring(1);
 			}
@@ -220,36 +220,33 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			StringBuilder sb = new StringBuilder();
 
-			bool isEscapeSequence = false;
-
 			for (int i = 0; i < format.Length; i++)
 			{
 				char c = format[i];
 
-				if (c == '%')
-				{
-					if (isEscapeSequence)
-					{
-						sb.Append('%');
-						isEscapeSequence = false;
-					}
-					else
-						isEscapeSequence = true;
-
-					continue;
-				}
-
-				if (!isEscapeSequence)
+				if (c != '%')
 				{
 					sb.Append(c);
 					continue;
 				}
 
-				if (c == 'O' || c == 'E') continue; // no modifiers
+				// Lua 5.2's LUA_STRFTIMEOPTIONS. The modifiers E and O change nothing in the C locale.
+				int start = i++;
+				string conversions = "aAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYzZ%";
 
-				isEscapeSequence = false;
+				if (i < format.Length && (format[i] == 'E' || format[i] == 'O'))
+					conversions = format[i++] == 'E' ? "cCxXyY" : "deHImMSuUVwWy";
 
-				if (STANDARD_PATTERNS.ContainsKey(c))
+				if (i == format.Length || conversions.IndexOf(format[i]) < 0)
+					throw new ScriptRuntimeException("bad argument #1 to 'date' (invalid conversion specifier '{0}')", format.Substring(start));
+
+				c = format[i];
+
+				if (c == '%')
+				{
+					sb.Append('%');
+				}
+				else if (STANDARD_PATTERNS.ContainsKey(c))
 				{
 					sb.Append(d.ToString(STANDARD_PATTERNS[c], CultureInfo.InvariantCulture));
 				}
@@ -314,14 +311,10 @@ namespace MoonSharp.Interpreter.CoreLib
 				{
 					sb.Append("GMT");
 				}
-				else if (c == 'z' || c == 'Z')
+				else // 'z', or 'Z' in local time
 				{
 					// .NET has no abbreviation of the local time zone for %Z
 					sb.Append(d.ToString("zzz", CultureInfo.InvariantCulture).Replace(":", ""));
-				}
-				else
-				{
-					throw new ScriptRuntimeException("bad argument #1 to 'date' (invalid conversion specifier '{0}')", format);
 				}
 			}
 

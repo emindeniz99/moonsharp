@@ -63,8 +63,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.StoreLcl:
 						if (StoreAt(code, p) >= 0)
 							Fuse(code, p, OpCode.MoveF, 0, p + 2, StoreAt(code, p));
-						else
-							FuseStores(code, p);
+						else if (p == from || code[p - 1].OpCode != OpCode.StoreLcl)
+							FuseStores(code, p); // of a long list, the first one looks at the others
 						break;
 					case OpCode.MkTuple:
 						if (OpAt(code, p + 1) == OpCode.Ret && code[p + 1].NumVal == 1)
@@ -557,7 +557,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		static int Branch(Instruction[] code, int q, bool value)
 		{
-			while (true)
+			// Each part of a long chain of 'and's looks at the rest of it, and a damaged dump can go round.
+			for (int steps = 0; steps < 32; steps++)
 			{
 				switch (OpAt(code, q))
 				{
@@ -574,14 +575,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.JtOrPop:
 						if (value != (code[q].OpCode == OpCode.JtOrPop))
 							return q + 1;
-						if (code[q].NumVal <= q)
-							return -1; // only in a damaged dump: it could go round for ever
 						q = code[q].NumVal;
 						break;
 					default:
 						return -1;
 				}
 			}
+
+			return -1;
 		}
 
 		/// <summary>

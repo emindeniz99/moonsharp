@@ -483,16 +483,36 @@ can be noticed besides the default:
 - Browser: the export `CreateContext` takes a seventh argument. The package's
   own `moonsharp.js` passes it; only code that called the export directly is
   affected.
-- A chunk dumped by a Lua 5.5 script has its own format numbers (0x161 without
-  and 0x162 with source locations; 0x163 and 0x164 when the chunk also uses
-  the opcodes of Luau's syntax). A Lua 5.2 script writes what it wrote
-  before and loads what it loaded before. Loading a chunk of the other
-  version fails with `SyntaxErrorException`, "bad binary format (the chunk
-  was compiled for Lua 5.5 and this script runs Lua 5.2)". Older builds of
-  the interpreter refuse a Lua 5.5 chunk with "bad binary format (Invalid
-  version)".
+- A chunk dumped by a Lua 5.5 script says so in its header (a flag; see
+  "Dumps have one format, and a dump of another version is refused").
+  Loading a chunk of the other version fails with `SyntaxErrorException`,
+  "bad binary format (the chunk was compiled for Lua 5.5 and this script
+  runs Lua 5.2)".
 - The command line tools take the version: `moonsharp --lua 5.5 ...` and
   `moonsharp-host run|validate|compile --lua 5.5 ...`.
+
+## Dumps have one format, and a dump of another version is refused
+
+`Script.Dump` and `string.dump` write one format, number 0x170, and after the
+number one byte of flags that says what the dump holds: 1 source locations,
+2 an instruction that only Luau's syntax compiles to, 4 a Lua 5.5 script,
+8 one more block after everything else, with its length in bytes in front,
+which this version passes over. Before, each combination had a number of its
+own (0x15D to 0x164), and the formats of earlier versions (0x151, 0x152,
+0x155 to 0x158) still loaded unless they held a generic `for`.
+
+- **A dump made by any other version does not load:** `SyntaxErrorException`,
+  "bad binary format (the chunk was made by another version of MoonSharp:
+  compile it again)". A dump belongs to the version of the library that wrote
+  it; ship bytecode with the library that loads it, or ship source
+  ([game-start.md](game-start.md)). Earlier versions refuse the new format
+  with "Invalid version".
+- A flag that this version does not know is "bad binary format (Invalid
+  flags)".
+- Who is affected: a host that stored dumps and loads them with a newer
+  library. Compile them again; the source is the only thing that lasts.
+- The code that read the old formats is gone, with the two instructions that
+  only they used; the library is 512 bytes smaller.
 
 ## The code of a dump is checked when it is loaded
 
@@ -512,10 +532,7 @@ write into the locals of its caller. What can be noticed:
   constant that does not exist, a value stack of two depths at one
   instruction, an instruction of another format, a chunk without `_ENV`. The
   message names the instruction. Nothing is repaired.
-- Dumps of the older formats (0x151 to 0x158) are held to the same rules. All
-  that this build's tests hold load; one that an older build wrote in a shape
-  the rules do not know is refused, and compiling it again from source is the
-  way out.
+- Dumps of the older formats are not read any more (the next section).
 - `ScriptOptions.BinaryChunks` and the hosts' `allowBytecode` are unchanged,
   with the same defaults.
 - With a memory limit, the values that wait to be closed (`local x <close>`)
@@ -4535,9 +4552,8 @@ after `in`, `__pairs`, `__ipairs`, `__iterator`, `__call`, Luau's `for k, v in t
 
 **Affected:**
 
-- **Dumps.** `Script.Dump` and `string.dump` write format 0x15E, or 0x15D without source locations (0x160 and 0x15F with Luau's
-  opcodes). Earlier versions refuse them with "Invalid version". This version still loads the earlier formats, except a dump that holds
-  a generic `for`: "bad binary format (a 'for ... in' loop of an older version: compile the script again)". Bytecode comes from the
+- **Dumps.** The format changed, and dumps of earlier versions do not load (see "Dumps have one format, and a dump of another
+  version is refused"). Bytecode comes from the
   version of the library that loads it ([game-start.md](game-start.md)).
 - **Instruction counts.** A loop that is not run as one fused instruction (three or more variables, an iterator other than `next` or
   that of `ipairs`, a debugger) counts two instructions more in each iteration, and a loop with three expressions after `in` one fewer

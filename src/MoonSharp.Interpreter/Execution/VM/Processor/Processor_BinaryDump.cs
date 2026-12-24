@@ -11,31 +11,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 	sealed partial class Processor
 	{
 		const ulong DUMP_CHUNK_MAGIC = 0x1A0D234E4F4F4D1D;
-		// 0x15E carries source locations, 0x15D does not. 0x153 and 0x154, which no release wrote, held fused
-		// opcodes and do not load.
-		const int DUMP_CHUNK_VERSION = 0x15E;
-		const int DUMP_CHUNK_VERSION_NO_LOCATIONS = 0x15D;
 
-		// Added to one of the two for a dump with an opcode that only Luau's syntax uses (0x160, 0x15F), so readers
-		// without them reject it and every other dump stays as it is.
-		const int DUMP_CHUNK_LUAU = 2;
+		// One format: a dump belongs to the version of MoonSharp that wrote it, and every other number is refused.
+		// The number changes with anything that changes what the bytes mean. After it comes a byte of flags that
+		// says what the dump holds.
+		const int DUMP_CHUNK_VERSION = 0x170;
 
-		// Added to one of the two, and to DUMP_CHUNK_LUAU when that applies, for what a Lua 5.5 script writes
-		// (0x162 and 0x161, 0x164 and 0x163 with Luau's opcodes): the same format, with the opcodes and the
-		// integer constants of that mode. Each mode loads only its own dumps.
-		const int DUMP_CHUNK_LUA55 = 4;
+		const byte DUMP_FLAG_LOCATIONS = 1; // source locations after the instructions
+		const byte DUMP_FLAG_LUAU = 2;      // an opcode that only Luau's syntax uses
+		const byte DUMP_FLAG_LUA55 = 4;     // what a Lua 5.5 script writes: its opcodes and integer constants. Each mode loads only its own dumps.
+		const byte DUMP_FLAG_BLOCK = 8;     // one more block after everything else, with its length in bytes in front. Nothing reads one yet.
+		const byte DUMP_FLAGS = DUMP_FLAG_LOCATIONS | DUMP_FLAG_LUAU | DUMP_FLAG_LUA55 | DUMP_FLAG_BLOCK;
 
-		// The previous formats still load, unless they hold a generic for, whose instructions keep it in three
-		// places on the stack since 0x15D: 0x156 and 0x155, with 0x158 and 0x157 for Luau's opcodes, 0x152 and
-		// 0x151. Their other opcodes kept their values. 0x151 dumps carry no source locations and load with every
-		// location at line 0.
-		const int DUMP_CHUNK_VERSION_0x158 = 0x158;
-		const int DUMP_CHUNK_VERSION_0x156 = 0x156;
-		const int DUMP_CHUNK_VERSION_0x155 = 0x155;
-		const int DUMP_CHUNK_VERSION_0x152 = 0x152;
-		const int DUMP_CHUNK_VERSION_0x151 = 0x151;
-
-		// Per-instruction source location markers (formats 0x152 and 0x156). A new location is
+		// Per-instruction source location markers. A new location is
 		// DUMP_SOURCEREF_NEW plus flag bits, then: line delta from the previous new location,
 		// end line minus start line, start column, end column minus start column.
 		const byte DUMP_SOURCEREF_NONE = 0;
@@ -68,7 +56,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					throw new ArgumentException("baseAddress");
 
 				int length = m_RootChunk.Code[baseAddress].NumVal;
-				int version = includeSourceLocations ? DUMP_CHUNK_VERSION : DUMP_CHUNK_VERSION_NO_LOCATIONS;
+				byte flags = includeSourceLocations ? DUMP_FLAG_LOCATIONS : (byte)0;
+
+				if (m_Lua55)
+					flags |= DUMP_FLAG_LUA55;
 
 				for (int i = 0; i <= length; i++)
 				{
@@ -76,13 +67,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (op >= OpCode.ToStr && op <= OpCode.IterPrepLuau)
 					{
-						version += DUMP_CHUNK_LUAU;
+						flags |= DUMP_FLAG_LUAU;
 						break;
 					}
 				}
 
 				bw.Write(DUMP_CHUNK_MAGIC);
-				bw.Write(m_Lua55 ? version + DUMP_CHUNK_LUA55 : version);
+				bw.Write(DUMP_CHUNK_VERSION);
+				bw.Write(flags);
 				bw.Write(hasUpvalues);
 				bw.Write(length);
 
@@ -236,23 +228,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (headerMark != DUMP_CHUNK_MAGIC)
 					throw new ArgumentException("Not a MoonSharp chunk");
 
-				int version = br.ReadInt32();
+				if (br.ReadInt32() != DUMP_CHUNK_VERSION)
+					throw new ArgumentException("the chunk was made by another version of MoonSharp: compile it again");
 
-				bool lua55 = version > DUMP_CHUNK_VERSION + DUMP_CHUNK_LUAU;
+				byte flags = br.ReadByte();
 
-				if (lua55)
-					version -= DUMP_CHUNK_LUA55;
+				if ((flags & ~DUMP_FLAGS) != 0)
+					throw new ArgumentException("Invalid flags");
 
-				bool previous = version <= DUMP_CHUNK_VERSION_0x158;
-				bool luau = version > (previous ? DUMP_CHUNK_VERSION_0x156 : DUMP_CHUNK_VERSION);
-
-				if (luau)
-					version -= DUMP_CHUNK_LUAU;
-
-				bool hasLocations = version == DUMP_CHUNK_VERSION || version == DUMP_CHUNK_VERSION_0x156 || version == DUMP_CHUNK_VERSION_0x152;
-
-				if (!hasLocations && version != DUMP_CHUNK_VERSION_NO_LOCATIONS && version != DUMP_CHUNK_VERSION_0x155 && version != DUMP_CHUNK_VERSION_0x151)
-					throw new ArgumentException("Invalid version");
+				bool lua55 = (flags & DUMP_FLAG_LUA55) != 0;
+				bool luau = (flags & DUMP_FLAG_LUAU) != 0;
 
 				if (lua55 != m_Lua55)
 					throw new ArgumentException(string.Format("the chunk was compiled for Lua {0} and this script runs Lua {1}",
@@ -287,10 +272,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 					for (int i = 0; i <= len; i++)
 					{
 						Instruction.ReadBinary(out instruction, br, baseAddress, envTable, allSymbs);
-
-						if (previous && (instruction.OpCode == OpCode.IterPrep || instruction.OpCode == OpCode.IterPrepLuau))
-							throw new ArgumentException("a 'for ... in' loop of an older version: compile the script again");
-
 						m_RootChunk.Add(ref instruction);
 					}
 				}
@@ -301,10 +282,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 					throw new ArgumentException("Invalid instruction count");
 
 				// Before any of it runs, and before the fusion pass reads it as code of the compiler.
-				DumpCheck.Check(m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau, previous);
+				DumpCheck.Check(m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau);
 
-				if (hasLocations)
+				if ((flags & DUMP_FLAG_LOCATIONS) != 0)
 					ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);
+
+				if ((flags & DUMP_FLAG_BLOCK) != 0)
+				{
+					// Skipped, never believed: the code above is complete without it.
+					int blockLength = br.ReadInt32();
+
+					if (blockLength < 0 || blockLength > stream.Length - stream.Position)
+						throw new ArgumentException("Invalid block length");
+
+					stream.Seek(blockLength, SeekOrigin.Current);
+				}
 
 				m_RootChunk.Seal(baseAddress);
 

@@ -34,7 +34,7 @@ ten; [docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the
 9. **`os.time(table)` reads local time**, as Lua does. It read UTC.
 10. **Two threads in one `Script`** are refused more reliably. Give each thread its own.
 
-Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump of today keeps the positions of errors.
+Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wrote it, and a dump of today keeps the positions of errors.
 
 ### Added
 
@@ -187,8 +187,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   keep insertion order for `pairs` and JSON.
 - Fused instructions, inline caches for fields, globals, metamethods and methods
   of strings (`s:sub()`), and library functions called without a call frame. The
-  dump format is now 0x15E; older dumps still load unless they hold a generic
-  `for`, which keeps its three values on the stack now and makes no garbage, with
+  dump format changed and dumps of older versions are refused: compile them again. A generic
+  `for` keeps its three values on the stack now and makes no garbage, with
   `pairs`, `ipairs` or `next`, however it ends. Arithmetic on
   number literals (`-3`, `60 * 60`) is done by the compiler, and one field read
   or method call over objects of several classes misses its cache less.
@@ -649,6 +649,10 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - `Script.LoadString` and `DoString` refuse a dump as text (`MoonSharp_dump_b64::...`) while
   `Options.BinaryChunks` is not `Allowed`: a text can be a player's. `LoadStream` and `LoadFile` take
   the host's own dumps as before.
+- Dumps have one format (0x170, with a byte of flags for source locations, Luau's instructions and
+  Lua 5.5). A dump of any other version is refused with "bad binary format (the chunk was made by
+  another version of MoonSharp: compile it again)"; before, the formats of earlier versions loaded
+  unless they held a generic `for` ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - The code of a dump is checked when it is loaded. One that was changed so that the compiler could
   not have written it is refused with "bad binary format (...)"; before, it could fail with any .NET
   exception, end the process or write into its caller's locals. Dumps that `Script.Dump` wrote load

@@ -55,10 +55,8 @@ namespace MoonSharp.Interpreter.Execution
 				case OpCode.NewTable:
 				case OpCode.Copy:
 				case OpCode.TblInitI:
-				case OpCode.ExpTuple:
 				case OpCode.IterPrep:
 				case OpCode.IterPrepLuau:
-				case OpCode.Incr:
 				case OpCode.ToNum:
 				case OpCode.ToStr:
 				case OpCode.Ret:

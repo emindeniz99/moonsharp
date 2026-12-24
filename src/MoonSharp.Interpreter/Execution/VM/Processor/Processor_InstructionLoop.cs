@@ -293,9 +293,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (instructionPtr < 0 && instructionPtr > YIELD_SPECIAL_TRAP)
 							goto return_to_native_code;
 						goto frame_changed;
-					case OpCode.Incr:
-						ExecIncr(ref i);
-						break;
 					case OpCode.ToNum:
 						errorPtr = instructionPtr;
 						ExecToNum(ref i);
@@ -2021,13 +2018,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return instructionPtr;
 		}
 
-
-
-		private void ExecIncr(ref CodeInstruction i)
-		{
-			// The counter is a stack slot of its own (the loop variable gets a copy), so it changes in place.
-			m_ValueStack.Peek(0).Number += m_ValueStack.Peek(i.NumVal).Number;
-		}
 
 
 		private void ExecCNot(ref CodeInstruction i)

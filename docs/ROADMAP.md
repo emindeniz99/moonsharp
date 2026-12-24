@@ -483,7 +483,7 @@ what is left and what "done" means.
    lowest engine version that runs it, plus a signature.
    - Why: the client runs only what the backend built, and an old client rejects a bundle it cannot run
      before the first script starts, instead of failing halfway.
-   - In place: dumps carry a format version (0x15E today) and readers reject a newer one.
+   - In place: dumps carry a format version (0x170 today) and readers reject every other one.
    - Left: the bundle and manifest format and the signature algorithm. It must verify on netstandard2.0,
      Unity Mono and IL2CPP, the browser and Java; which algorithms every one of them ships is not
      checked yet [U]. A host-supplied verifier callback is the fallback.

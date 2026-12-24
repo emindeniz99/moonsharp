@@ -38,7 +38,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		readonly ByteCode m_ByteCode;
 		readonly CodeInstruction[] m_Code;
 		readonly int m_First, m_Last;
-		readonly bool m_Lua55, m_Luau, m_Previous;
+		readonly bool m_Lua55, m_Luau;
 
 		Function[] m_Functions = new Function[4];
 		int m_FunctionCount;
@@ -58,12 +58,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Walks down the stack are counted: a dump that makes them long is refused, not waited for.
 		long m_Work;
 
-		internal static void Check(ByteCode byteCode, int first, int length, bool hasUpvalues, bool lua55, bool luau, bool previous)
+		internal static void Check(ByteCode byteCode, int first, int length, bool hasUpvalues, bool lua55, bool luau)
 		{
-			new DumpCheck(byteCode, first, length, lua55, luau, previous).Run(hasUpvalues);
+			new DumpCheck(byteCode, first, length, lua55, luau).Run(hasUpvalues);
 		}
 
-		DumpCheck(ByteCode byteCode, int first, int length, bool lua55, bool luau, bool previous)
+		DumpCheck(ByteCode byteCode, int first, int length, bool lua55, bool luau)
 		{
 			m_ByteCode = byteCode;
 			m_Code = byteCode.Code;
@@ -71,7 +71,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_Last = first + length;
 			m_Lua55 = lua55;
 			m_Luau = luau;
-			m_Previous = previous;
 			m_FunctionOf = new int[length + 1];
 			m_State = new int[length + 1];
 			m_Done = new bool[length + 1];
@@ -417,11 +416,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (!m_Lua55)
 							throw Bad(p, "not an instruction of this format", op);
 						break;
-					case OpCode.Incr:
-						// The step of a numeric for in the formats before 0x15D.
-						if (!m_Previous || i.NumVal < 0)
-							throw Bad(p, "not an instruction of this format", op);
-						break;
 					case OpCode.Nop:
 					case OpCode.Debug:
 					case OpCode.TblInitN:
@@ -443,8 +437,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.IterUpd:
 						break;
 					default:
-						// Meta inside a function, ExpTuple, which nothing runs,
-						// the fused ones and Invalid.
+						// Meta inside a function, the fused ones and Invalid.
 						throw Bad(p, "not an instruction of a dump", op);
 				}
 
@@ -846,12 +839,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.ForLoop55:
 					RequireNumbers(s, 3, p);
 					Flow(f, p, i.NumVal, s, pending);
-					break;
-				case OpCode.Incr:
-					RequireNumbers(s, 1, p);
-
-					if (KindAt(s, i.NumVal, p) != Num)
-						throw Bad(p, "a value that is no number", op);
 					break;
 				case OpCode.ForPrep:
 					{

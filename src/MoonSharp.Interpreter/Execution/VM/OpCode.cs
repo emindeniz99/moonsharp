@@ -61,18 +61,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Type conversions and manipulations
 		MkTuple,	// Creates a tuple from the topmost n values
 		Scalar,		// Converts the topmost tuple to a scalar
-		Incr,		// Performs an add operation, without extracting the operands from the v-stack and assuming the operands are numbers.
 		ToNum,		// Converts the top of the stack to a number
 		ToBool,		// Converts the top of the stack to a boolean
-		ExpTuple,	// Not compiled any more: it expanded the state of a generic for, which is three values now
 
 
 		// Iterators
 		IterPrep,   // Prepares an iterator for execution 
 		IterUpd,	// Updates the var part of an iterator
 
-		// Opcodes added after the 0x152 dump format; new ones go here, before Invalid, so the values of
-		// older opcodes in dumps keep their meaning.
 		ForLoop,	// Ends an iteration of a numeric for: clears the block's locals (NumVal2..NumVal3) as Clean does, adds the step to the counter and, while it is in range, copies it into the loop variable (Symbol) and jumps to NumVal.
 
 		// Of code that uses Luau's syntax: a dump with one of these has a format of its own.

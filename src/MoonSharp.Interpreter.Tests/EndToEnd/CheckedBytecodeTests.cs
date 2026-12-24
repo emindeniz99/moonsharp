@@ -42,6 +42,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				.GetMethod("GetFieldUsage", BindingFlags.Static | BindingFlags.NonPublic);
 
 			public int Version, Length;
+			public byte Flags;
 			public bool HasUpvalues;
 			public List<Symbol> Symbols = new List<Symbol>();
 			public List<Ins> Code = new List<Ins>();
@@ -61,6 +62,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				BinDumpBinaryReader br = new BinDumpBinaryReader(ms, Encoding.UTF8);
 				br.ReadUInt64();
 				Version = br.ReadInt32();
+				Flags = br.ReadByte();
 				HasUpvalues = br.ReadBoolean();
 				Length = br.ReadInt32();
 				int symbols = br.ReadInt32();
@@ -113,6 +115,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				BinDumpBinaryWriter bw = new BinDumpBinaryWriter(ms, Encoding.UTF8);
 				bw.Write(0x1A0D234E4F4F4D1DUL);
 				bw.Write(Version);
+				bw.Write(Flags);
 				bw.Write(HasUpvalues);
 				bw.Write(Length);
 				bw.Write(Symbols.Count);
@@ -423,8 +426,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			Refused("BAND: not an instruction of this format", d => d.Replace(d.At("Add"), "BAnd"));
 			Refused("FORPREP: not an instruction of this format", d => d.Replace(d.At("JFor"), "ForPrep", i => i.N1 = d.Code.Count - 1));
-			Refused("EXPTUPLE: not an instruction of a dump", d => d.Replace(d.At("Clean"), "ExpTuple"));
-			Refused("INCR: not an instruction of this format", d => d.Replace(d.At("Clean"), "Incr"));
+			Refused("FLOORDIV: not an instruction of this format", d => d.Replace(d.At("Add"), "FloorDiv"));
+			Refused("INVALID: not an instruction of a dump", d => d.Replace(d.At("Clean"), "Invalid"));
+
+			// The flags say which instructions a dump may hold, and a script loads the dumps of its own version of Lua.
+			Refused("the chunk was compiled for Lua 5.5 and this script runs Lua 5.2", d => d.Flags |= 4);
 		}
 
 		[Test]
@@ -450,6 +456,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			BinDumpBinaryWriter bw = new BinDumpBinaryWriter(ms, Encoding.UTF8);
 			bw.Write(0x1A0D234E4F4F4D1DUL);
 			bw.Write(dump.Version);
+			bw.Write(dump.Flags);
 			bw.Write(true);
 			bw.Write(dump.Length);
 			bw.Write(int.MaxValue); // symbols

@@ -3661,3 +3661,13 @@ not have, where it made a context without it.
 `MoonSharpWorker.startDll` fails at once when the file does not exist, not in the first call.
 
 **Affected:** programs that send extra fields to the worker, and files of input whose name starts with `--`.
+
+## The command line gives a script its arguments
+
+**Before:** `moonsharp script.lua a` failed with "Wrong syntax", and `--luau` could stand anywhere.
+
+**After:** what follows the script is in `...` and in the table `arg`, whose field 0 is the script, as for `lua`. `--luau` and
+the new `--memory-limit`, `--time-limit` and `--instruction-limit` stand before the script (or `-X`, `-W`). After it they are
+arguments of the script, with a warning on the error stream.
+
+**Affected:** calls such as `moonsharp script.lua --luau`.

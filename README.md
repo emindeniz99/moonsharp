@@ -110,14 +110,15 @@ have the [source generator](docs/source-generator.md), which needs the source.
 
 ```bash
 dotnet build -c Release src/MoonSharp
-dotnet src/MoonSharp/bin/Release/net8.0/MoonSharp.dll script.lua            # runs a script; without one, a prompt
+dotnet src/MoonSharp/bin/Release/net8.0/MoonSharp.dll script.lua one two    # runs a script; without one, a prompt
 dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli
 dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll run script.lua \
   --memory-limit 67108864 --time-limit 1000
 ```
 
-`moonsharp` has files and processes, for your own scripts. `moonsharp-host` has neither, takes limits and answers in JSON
-([docs/hosting.md](docs/hosting.md)). Both take `--luau`.
+`moonsharp` has files and processes, for your own scripts, and gives them their arguments in `...` and `arg`, as `lua`
+does. `moonsharp-host` has neither and answers in JSON ([docs/hosting.md](docs/hosting.md)). Both take `--luau` and the
+three limits; for `moonsharp` they stand before the script.
 
 ## Building from source
 

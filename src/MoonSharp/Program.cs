@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -19,6 +20,9 @@ namespace MoonSharp
 {
 	class Program
 	{
+		static readonly string[] s_Options = { "--luau", "--memory-limit", "--time-limit", "--instruction-limit" };
+		static int s_MemoryLimit, s_TimeLimit, s_InstructionLimit; // of a script on the command line; 0 for none
+
 		[STAThread]
 		static void Main(string[] args)
 		{
@@ -26,11 +30,28 @@ namespace MoonSharp
 
 			Script.DefaultOptions.ScriptLoader = new ReplInterpreterScriptLoader();
 
-			// For every script that the shell creates, those of its commands too.
-			if (args.Contains("--luau"))
+			// Options come first: what follows the script belongs to the script, as for lua.
+			while (args.Length > 0 && s_Options.Contains(args[0]))
 			{
-				Script.DefaultOptions.LuauFeatures = LuauFeatures.All;
-				args = args.Where(a => a != "--luau").ToArray();
+				int limit = 0;
+
+				if (args[0] != "--luau" && (args.Length == 1 || !int.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out limit)))
+				{
+					Console.Error.WriteLine(args[0] + " needs a whole number, at most " + int.MaxValue);
+					Environment.ExitCode = 1;
+					return;
+				}
+
+				if (args[0] == "--luau")
+					Script.DefaultOptions.LuauFeatures = LuauFeatures.All; // for the scripts of the shell's commands too
+				else if (args[0] == "--memory-limit")
+					s_MemoryLimit = limit;
+				else if (args[0] == "--time-limit")
+					s_TimeLimit = limit;
+				else
+					s_InstructionLimit = limit;
+
+				args = args.Skip(args[0] == "--luau" ? 1 : 2).ToArray();
 			}
 
 			Script script = new Script(CoreModules.Preset_Complete);
@@ -116,12 +137,22 @@ namespace MoonSharp
 
 		private static bool CheckArgs(string[] args, ShellContext shellContext)
 		{
-			if (args.Length == 0)
+			bool hasLimits = s_MemoryLimit + (long)s_TimeLimit + s_InstructionLimit > 0;
+
+			if (args.Length == 0 && !hasLimits)
 				return false;
 
-			if (args.Length == 1 && args[0].Length > 0 && args[0][0] != '-' && args[0] != "/?")
+			if (args.Length > 0 && args[0].Length > 0 && args[0][0] != '-' && args[0] != "/?")
 			{
-				Run(() => new Script().DoFile(args[0]));
+				// Without a word, a script would run without the limit that was meant for it.
+				foreach (string late in args.Skip(1).Where(a => s_Options.Contains(a)))
+					Console.Error.WriteLine("warning: " + late + " after the script is an argument of the script");
+
+				Run(() => RunScript(args));
+			}
+			else if (hasLimits)
+			{
+				WrongSyntax(); // the limits are for a script
 			}
 			else if (args[0] == "-H" || args[0] == "--help" || args[0] == "/?" || args[0] == "-?")
 			{
@@ -185,6 +216,42 @@ namespace MoonSharp
 			return true;
 		}
 
+		// Runs a script with its arguments as lua does: in '...' and in the table arg, with the name of the script at 0.
+		private static void RunScript(string[] args)
+		{
+			var script = new Script();
+			var arg = new Table(script);
+
+			for (int i = 0; i < args.Length; i++)
+				arg[i] = args[i];
+
+			script.Globals["arg"] = arg;
+			script.MemoryLimit = s_MemoryLimit;
+
+			string interruption = null;
+			var clock = Stopwatch.StartNew();
+
+			if (s_TimeLimit > 0 || s_InstructionLimit > 0)
+				script.Options.InterruptHandler = executed =>
+				{
+					if (s_InstructionLimit > 0 && executed >= s_InstructionLimit)
+						interruption = "instruction limit of " + s_InstructionLimit + " exceeded";
+					else if (s_TimeLimit > 0 && clock.ElapsedMilliseconds >= s_TimeLimit)
+						interruption = "time limit of " + s_TimeLimit + " ms exceeded";
+
+					return interruption != null;
+				};
+
+			try
+			{
+				script.Call(script.LoadFile(args[0]), args.Skip(1).Select(a => DynValue.NewString(a)).ToArray());
+			}
+			catch (ScriptInterruptedException)
+			{
+				throw new TimeoutException(args[0] + ": " + interruption);
+			}
+		}
+
 		private static void WrongSyntax()
 		{
 			Console.WriteLine("Wrong syntax.");
@@ -207,18 +274,21 @@ namespace MoonSharp
 
 		private static void ShowCmdLineHelpBig()
 		{
-			Console.WriteLine("usage: moonsharp [--luau] [-H | --help | -X \"command\" | -W <dumpfile> <destfile> [--internals] [--vb] [--class:<name>] [--namespace:<name>] | <script>]");
+			Console.WriteLine("usage: moonsharp [options] [-H | --help | -X \"command\" | -W <dumpfile> <destfile> [--internals] [--vb] [--class:<name>] [--namespace:<name>] | <script> [arguments]]");
 			Console.WriteLine();
 			Console.WriteLine("-H : shows this help");
 			Console.WriteLine("-X : executes the specified command");
 			Console.WriteLine("-W : creates hardwire descriptors");
-			Console.WriteLine("--luau : accepts Luau's syntax (ScriptOptions.LuauFeatures), with any of the others");
+			Console.WriteLine();
+			Console.WriteLine("options, before the rest:");
+			Console.WriteLine("--luau : accepts Luau's syntax (ScriptOptions.LuauFeatures)");
+			Console.WriteLine("--memory-limit <bytes>, --time-limit <ms>, --instruction-limit <n> : stop a <script> that needs more");
 			Console.WriteLine();
 		}
 
 		private static void ShowCmdLineHelp()
 		{
-			Console.WriteLine("usage: moonsharp [--luau] [-H | --help | -X \"command\" | -W <dumpfile> <destfile> [--internals] [--vb] | <script>]");
+			Console.WriteLine("usage: moonsharp [options] [-H | --help | -X \"command\" | -W <dumpfile> <destfile> [--internals] [--vb] | <script> [arguments]]");
 		}
 
 		private static void ExecuteCommand(ShellContext shellContext, string cmdline)

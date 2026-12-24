@@ -235,5 +235,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				UserData.UnregisterType<EventSender>();
 			}
 		}
+
+		public class CharTaker
+		{
+			public char Field;
+			public string C(char c) { return c + "=" + (int)c; }
+			public string Pick(char c) { return "char"; }
+			public string Pick(double d) { return "number"; }
+		}
+
+		// A number for a char was the first character of the number's text: 65 arrived as '6', -1 as '-'.
+		[Test]
+		public void Interop_ANumberIsNoChar()
+		{
+			UserData.RegisterType<CharTaker>();
+			Script s = new Script();
+			s.Globals["o"] = new CharTaker();
+
+			foreach (string call in new[] { "o:C(65)", "o:C(-1)", "o:C(0.5)", "(function() o.Field = 65 end)()" })
+			{
+				DynValue r = s.DoString("return pcall(function() return " + call + " end)");
+				Assert.AreEqual(false, r.Tuple[0].Boolean, call);
+				// The first call of a method finds no overload; a cached one fails in the conversion.
+				string message = r.Tuple[1].String;
+				Assert.IsTrue(message.Contains("cannot convert a number to a clr type System.Char")
+					|| message.Contains("function call doesn't match any overload"), call + ": " + message);
+			}
+
+			Assert.AreEqual("A=65", s.DoString("return o:C('A')").String);
+			Assert.AreEqual("A=65", s.DoString("return o:C(string.char(65))").String);
+			Assert.AreEqual("number", s.DoString("return o:Pick(65)").String);
+			Assert.AreEqual("char", s.DoString("return o:Pick('x')").String);
+			Assert.AreEqual("x", s.DoString("o.Field = 'x' return o.Field").String);
+		}
 	}
 }

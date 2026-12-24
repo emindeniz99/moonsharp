@@ -355,6 +355,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `os.time(table)` reads the fields as local time, as Lua does and as `os.date("*t")` writes
   them, so `os.time(os.date("*t", t))` is `t` in every time zone. It read them as UTC. `os.time`
   also gives whole seconds, and a negative number for a date before 1970 instead of `nil`.
+- A number given for a `char` parameter, field or property is refused. It arrived as the first
+  character of the number's text: `65` as `'6'`, `-1` as `'-'`.
 
 ### Removed
 

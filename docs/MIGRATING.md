@@ -3480,3 +3480,15 @@ offset of that date. Numbers saved earlier from `os.time(table)` (a deadline, a 
 moment; compare them with care or build them again. `os.time()` without a table was the right moment before and still
 is, without its fraction: a script that used the fraction for a unique name or a seed no longer gets one. A script that
 tested `os.time(t) == nil` to refuse dates before 1970 must compare with 0.
+
+## A number is not converted to a `char`
+
+A script that passes a number where C# takes a `char` (a parameter, a field, a property) gets an error: "cannot
+convert a number to a clr type System.Char", or "function call doesn't match any overload" for a method. Pass a
+one-character string, such as `string.char(65)`. An overload that takes a number is chosen as before.
+
+**Before,** the number was written as text and its first character was passed: `65` arrived as `'6'`, `-1` as `'-'`,
+`0.5` as `'0'`. Nothing reported it.
+
+**Affected:** scripts that pass a single digit `0` to `9` as a number for a `char` and relied on getting that digit's
+character. Every other number was already wrong data.

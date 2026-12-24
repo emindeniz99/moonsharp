@@ -115,6 +115,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Goes back to <paramref name="items"/>, the array before the stack grew, which has room for all values.
+		/// </summary>
+		public void MoveBack(LuaValue[] items)
+		{
+			Array.Copy(Items, items, Count); // a closure can have written to a local
+			Array.Clear(items, Count, items.Length - Count);
+			Items = items;
+		}
+
+		/// <summary>
 		/// Goes back to <paramref name="capacity"/> slots when the stack is empty and has grown to many times that.
 		/// </summary>
 		public void Shrink(int capacity)

@@ -401,6 +401,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(seen, 80000);
 		}
 
+		// The function that waits is itself what string.gsub or table.sort calls.
+		[Test]
+		public void Await_AFunctionThatWaitsAsACallbackOfTheLibrary()
+		{
+			Host host = new Host();
+			DynValue r = host.Run("return select(2, pcall(string.gsub, 'a', 'a', get)) .. '|' .. select(2, pcall(table.sort, { 'a', 'b' }, get))").Result;
+			Assert.AreEqual("attempt to wait for a task across a CLR-call boundary|attempt to wait for a task across a CLR-call boundary", r.String);
+		}
+
 		[Test]
 		public void Await_ACoroutineThatTheHostsLoopResumes()
 		{

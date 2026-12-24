@@ -304,7 +304,25 @@ static class Awaits
 	/// </summary>
 	static bool IsEarlier(string program, string free, string text, string printed)
 	{
-		return text == "STOPPED" && program.Contains("load") && free.StartsWith(printed, StringComparison.Ordinal);
+		return text == "STOPPED" && program.Contains("load") && IsPrefix(free, printed);
+	}
+
+	// An error of work has the position of the call that waited, which pcall(f) with an f that throws has not (docs/await.md).
+	static readonly System.Text.RegularExpressions.Regex Position = new System.Text.RegularExpressions.Regex(@"=c:\([^()]*\): ");
+
+	static bool IsSame(string without, string with)
+	{
+		if (without == with)
+			return true;
+
+		string[] a = without.Split('\n'), b = with.Split('\n');
+		return a.Length == b.Length && a.Zip(b, (x, y) => x == y || !Position.IsMatch(x) && x == Position.Replace(y, "")).All(x => x);
+	}
+
+	static bool IsPrefix(string whole, string printed)
+	{
+		int lines = printed.Split('\n').Length - 1;
+		return IsSame(string.Join("\n", whole.Split('\n').Take(lines)), printed.Length == 0 ? "" : printed.Substring(0, printed.Length - 1));
 	}
 
 	static string Stuck(Loop loop, Random random, Func<bool> done)
@@ -439,7 +457,7 @@ static class Awaits
 
 			Action<string, string, string> check = (how, expected, actual) =>
 			{
-				if (expected == actual)
+				if (IsSame(expected, actual))
 					return;
 
 				List<Tuple<int, string, string>> list;
@@ -499,7 +517,7 @@ static class Awaits
 
 			// pcall(f) with an f that waits runs one instruction more, and a wait that goes through coroutine.resume up to ten:
 			// the output at one of the next instructions is fine too.
-			for (int k = 0; k < Near.Length && b + bPrinted != a + aPrinted; k++)
+			for (int k = 0; k < Near.Length && !IsSame(a + aPrinted, b + bPrinted); k++)
 			{
 				set(plain, 0, false);
 				plain.Programs[0].StopAt = Math.Max(1, at + Near[k]);
@@ -526,7 +544,7 @@ static class Awaits
 				{
 					cancelled++;
 
-					if (!free.StartsWith(printed, StringComparison.Ordinal))
+					if (!IsPrefix(free, printed))
 						check("4 cancel, not a prefix", free, printed);
 
 					check("4 cancel, code after it", calls + "\n" + printed, p.Calls + "\n" + p.Printed());
@@ -586,7 +604,7 @@ static class Awaits
 				{
 					string together = (stuck ?? Text(tasks[k])) + "\n" + other.Programs[k].Printed();
 
-					for (int d = 0; d < Near.Length && stopAt != MaxInstructions && together != alone[k]; d++)
+					for (int d = 0; d < Near.Length && stopAt != MaxInstructions && !IsSame(alone[k], together); d++)
 					{
 						set(plain, k, false);
 						plain.Programs[0].StopAt = Math.Max(1, stopAt + Near[d]);

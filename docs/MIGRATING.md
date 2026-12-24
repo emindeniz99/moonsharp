@@ -4395,3 +4395,14 @@ With generated bindings, `add` and `remove` of every accessible event are compil
 **Affected:** a script that asks whether such an event exists (`obj.ScoreChanged` was an error), and code that calls
 `EventMemberDescriptor.CheckEventIsCompatible` to find such events: it accepts them now. Generated bindings need this version of the
 interpreter; those made by an older generator still work.
+
+## Weak tables
+
+**Before:** `__mode` in a metatable did nothing: the table kept its entries for ever.
+
+**After:** `collectgarbage()`, `collectgarbage("collect")` and the new `Script.CollectWeakTablesBlocking()` remove the entries whose weak key or value nothing else
+holds. Nothing goes at any other time ([hosting.md](hosting.md#weak-tables)). They also let go of the keys of cleared fields (`t[k] = nil`), which stay in a table
+until its next new key.
+
+**Affected:** scripts with the word `__mode` in their code. Their `collectgarbage()` is a full collection that blocks, when there is an entry to decide about,
+where it was a request that does not block, and entries that they saw afterwards can be gone, as in Lua. Every other script keeps what it had.

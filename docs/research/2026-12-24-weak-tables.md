@@ -1,6 +1,6 @@
 # Weak tables: what `__mode` would cost
 
-2026-12-24, against batch n (`5b5a37c3`). A design, no code in the interpreter. The probe is [WeakTables](../../src/DevTools/Research/WeakTables/README.md).
+2026-12-24, against batch n (`5b5a37c3`). Design A is built, see [the end](#built). The probe is [WeakTables](../../src/DevTools/Research/WeakTables/README.md).
 
 **Recommendation: build it, but let entries go only in `collectgarbage()` and in a new call for the host, not whenever .NET or Unity collects.**
 Tables stay as they are and hold their keys and values; one blocking collection decides which entries of the weak ones go. A get, a set and a table
@@ -79,15 +79,28 @@ comes on top: 4.5 ms on .NET 8 and 10.5 on Mono for 100,000 small tables ([memor
   enough memory" where Lua would have emptied it. Trying the weak tables once before that error would close this, at the price of a full collection;
   leave it out at first.
 
-## What the owner has to decide
+## Questions before it was built
 
 1. **Is "only when asked" enough?** Documented, it is: "weak tables let go in `collectgarbage()`; call it, or the host's method, where the game loads a level."
 2. **May a script start a blocking collection?** `collectgarbage()` asks for one that does not block today. With weak tables it would stop the whole game for 10 to
    30 ms here, longer on a phone [U]. I suggest yes, only when an entry is in question, and each call counts as work for the time limit as it does now. A
    host with untrusted scripts needs an option to say no.
 
-## If it is built
+## Built
 
-First the walk with weak sides and its tests on every runtime, then the exchange. A test that waits for the collector needs the entries made on another
-thread, or Mono and IL2CPP find them on the stack. To measure before it is merged: the DLL, `collectgarbage()` with no weak table (it must cost no
-more than the walk), and a phone. Not run for this note: Unity's own Mono, older Unity versions, ARM, the incremental collector.
+Branch `feat/weak-tables`, `WeakEntries.cs` and the region "Weak" of `Table.cs`. Decided: only when asked, and `collectgarbage()` blocks only in a script that has
+the word `__mode`. What the design had not seen:
+
+- **No array of the objects in question may exist** when the collection runs. On Mono one old word on the stack that pointed to the set of the walk kept every entry
+  of every cache, for ever: 20,000 of 20,000 [C]. The walk clears its set, and there is no list of owners or boxes. Left are 0 to 2 of 10,000 on Mono and 0 to 4 on
+  IL2CPP, most of them gone in a later call [C].
+- **Two walks.** An entry whose key the script holds stays in its table, also when the table itself is in question. In the box it would live as long as the key, and
+  a value that refers to the table would keep it [C].
+- **The list of tables is weak**, or a weak table with a field that leads to its own key in another one stays [C].
+- **`setmetatable` registers the table.** The walk cannot find one that only a handler of a C# event uses [C].
+- **Keys of cleared fields** are weak in every table: `enemies[obj] = nil` keeps the key until the next new one, and so the entry in the cache [C].
+- **The boxes are emptied** after the collection: .NET keeps those of a dropped `ConditionalWeakTable` until its finalizer ran [C].
+
+Checked: 10,000 random graphs of up to 9 objects and 4 weak tables (`Lua52/programs/weak.py`) leave the same as in Lua 5.2.4, on .NET 8 with optimized code. Unoptimized
+code (tiered compilation) can keep the last object that the interpreter's loop had in hand. On Mono and IL2CPP 3,000 graphs each: nothing was gone that Lua keeps.
+One call for 10,000 or 20,000 entries takes 17 to 51 ms on Mono and 12 to 30 ms on IL2CPP, with the collection (x64). Not run: a phone, the editor, the incremental collector.

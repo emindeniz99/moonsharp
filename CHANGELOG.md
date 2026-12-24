@@ -36,6 +36,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Added
 
+- Weak tables: `__mode` works. Entries whose key or value nothing else holds go when a script calls `collectgarbage()` or the game calls
+  `Script.CollectWeakTablesBlocking()`, best at a change of level ([docs/hosting.md](docs/hosting.md#weak-tables)). Tables without `__mode` cost nothing more.
 - Typed Lua in Unity: **MoonSharp > Generate LuaCATS Definitions** writes what your scripts can use for lua-language-server, for completion
   and a check of all scripts ([docs/luacats.md](docs/luacats.md#in-unity)). Global functions made from delegates have their types now, and
   `string?` of C# is `string?` in Lua.

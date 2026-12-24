@@ -115,7 +115,7 @@ source have the one of the game programs: 2026-12-24, one machine, the best of 2
 
 **MoonSharp**
 
-- Weak tables and `__gc`: a script cannot let go of a value that a table holds ([list](lua-differences.md)).
+- `__gc`, and weak tables that empty themselves: they do when a script or the game asks for it ([hosting.md](hosting.md#weak-tables)).
 - Integers above 2^53 as plain numbers; they need the `int64` library ([int64.md](int64.md)).
 - Strings of bytes: a string is UTF-16 characters, so `#"é"` is 1.
 - Load Lua modules written in C.

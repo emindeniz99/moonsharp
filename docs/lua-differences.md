@@ -21,7 +21,7 @@ real Lua). Each row was run on Lua 5.2.4 and on this interpreter on 2026-12-23. 
 | `loadstring == load` | `true` | `false` |
 | `math.random` after `math.randomseed(1)` | the C library's numbers | Lua 5.4's generator, the same numbers on every platform |
 | `setmetatable(t, {__gc = f})` | `f` runs when `t` is collected | `f` never runs |
-| `setmetatable(t, {__mode = "v"})` | `t` does not keep its values alive | no weak tables: `t` keeps everything |
+| `setmetatable(t, {__mode = "v"})` | `t` does not keep its values alive | `t` keeps them until `collectgarbage()` or a call of the host ([weak tables](hosting.md#weak-tables)) |
 
 The first two rows stay as they are for now: the results here lose no values, and scripts written for this
 interpreter may rely on them. To get the same result everywhere, write the script like this:

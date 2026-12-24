@@ -177,6 +177,9 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 					}
 					else
 					{
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !MOONSHARP_NO_REFLECTION_WARNING
+						ReflectionWarning.Registered(type, accessMode);
+#endif
 						StandardUserDataDescriptor udd = new StandardUserDataDescriptor(type, accessMode, friendlyName);
 
 						if (accessMode == InteropAccessMode.BackgroundOptimized)

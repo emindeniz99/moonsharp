@@ -38,6 +38,11 @@ namespace UnityEngine
 			Console.WriteLine("Log: " + message);
 		}
 
+		public static void LogWarning(object message)
+		{
+			Console.WriteLine("LogWarning: " + message);
+		}
+
 		public static void LogErrorFormat(string format, params object[] args)
 		{
 			Console.WriteLine("LogError: " + format, args);

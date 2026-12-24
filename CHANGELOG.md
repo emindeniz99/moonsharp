@@ -30,6 +30,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   extension. `MOONSHARP_NO_LUA_IMPORTER` turns it off, for projects with another
   importer for `.lua` ([README.md](README.md#lua-files-as-assets)). Not run in a Unity
   editor yet, only against a stub of Unity's API.
+- In Unity, a development build with IL2CPP, and play mode of a project that builds with IL2CPP, write one warning to the
+  Console for the first type that scripts reach through reflection: generated bindings are about three
+  times faster there, up to six. `MOONSHARP_NO_REFLECTION_WARNING` turns it off.
 - Three samples in the Unity package, imported from the Package Manager window: a first script, game rules in Lua that
   change while the game plays, and scripts from players with limits ([src/Unity/Samples](src/Unity/Samples)). Not run in
   a Unity editor yet.

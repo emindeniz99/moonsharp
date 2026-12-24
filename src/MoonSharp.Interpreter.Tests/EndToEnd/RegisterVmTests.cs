@@ -585,6 +585,35 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The view of the value stack also shows registers that calls have used. A '...' in one of them names slots that hold anything
+		// by now: nothing, or that '...' itself, which had no end. (Found by Debugger/midway with programs of RegisterVm/open.py.)
+		[Test]
+		public void RegisterVm_TheViewOfTheStackShowsWhatCallsLeft()
+		{
+			const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+			Script s = new Script();
+			object processor = typeof(Script).GetField("m_MainProcessor", any).GetValue(s);
+			object stack = processor.GetType().GetField("m_ValueStack", any).GetValue(processor);
+			Array items = (Array)stack.GetType().GetField("Items", any).GetValue(stack);
+			Func<int, int, object> varArgs = (start, count) => stack.GetType().GetMethod("VarArgs", any).Invoke(stack, new object[] { start, count });
+			object nothing = Activator.CreateInstance(items.GetType().GetElementType());
+			nothing.GetType().GetField("Type", any).SetValue(nothing, DataType.String);
+
+			items.SetValue(nothing, 0);
+			items.SetValue(varArgs(0, 2), 1); // of nothing and itself
+			items.SetValue(varArgs(3, 2), 2); // of two values
+			nothing.GetType().GetField("Number", any).SetValue(nothing, 7.0);
+			nothing.GetType().GetField("Type", any).SetValue(nothing, DataType.Number);
+			items.SetValue(nothing, 3);
+			nothing.GetType().GetField("Type", any).SetValue(nothing, DataType.Boolean);
+			items.SetValue(nothing, 4);
+			items.SetValue(varArgs(4, 100), 5); // up to a place above the stack
+			stack.GetType().GetField("Count", any).SetValue(stack, 6);
+
+			var view = (List<WatchItem>)processor.GetType().GetMethod("Debugger_RefreshVStack", any).Invoke(processor, null);
+			Assert.AreEqual("nil true 7.0 7.0,true nil nil", string.Join(" ", view.Select(i => i.Value.Type == DataType.Tuple ? string.Join(",", i.Value.Tuple.Select(v => v.ToPrintString()).ToArray()) : i.Value.ToPrintString()).ToArray()));
+		}
+
 		// The call stack has entries that are no frame, with the index -1. To ask for their variables left a position where the next
 		// call has its frame, and that call then seemed to come from there.
 		[Test]
@@ -1330,6 +1359,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				AssertNoObjects(s);
 			}
 
+			AssertNoObjects(s);
+		}
+
+		// A checkpoint in a small function clears what is above it, and forgot that the registers of its caller reach further: what the
+		// caller put there afterwards stayed when it had returned.
+		[Test]
+		public void RegisterVm_LetsGoOfTheRegistersOfTheCallerToo()
+		{
+			Script s = new Script();
+			s.Options.RegisterVm = true;
+			s.DoString("function small() for i = 1, 30000 do end end function big() local a = 1 do local p, q, r, s, t, u, v small() p, q, r, s, t, u, v = {}, {}, {}, {}, {}, {}, {} end return a end function run() return big() + 1 end");
+			Assert.AreEqual(2, s.Call(s.Globals["run"]).Number);
 			AssertNoObjects(s);
 		}
 

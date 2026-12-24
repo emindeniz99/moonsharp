@@ -17,7 +17,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		internal const int BuiltinAbs = 1, BuiltinCeil = 2, BuiltinFloor = 3, BuiltinSqrt = 4, BuiltinSin = 5,
 			BuiltinCos = 6, BuiltinExp = 7, BuiltinMax = 8, BuiltinMin = 9, BuiltinLen = 10, BuiltinSub = 11,
-			BuiltinByte = 12, BuiltinType = 13, BuiltinSelect = 14, BuiltinInsert = 15;
+			BuiltinByte = 12, BuiltinSelect = 13;
+
+		// These two do the same in every version of the language; the ones before them have integers in Lua 5.5.
+		internal const int BuiltinType = 14, BuiltinInsert = 15;
 
 		// next, the iterator of ipairs and that of a loop over a table in Luau: fast only as the call of a generic for (IteratorStep).
 		internal const int BuiltinNext = 16, BuiltinNextIndex = 17, BuiltinInOrder = 18;
@@ -120,10 +123,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private bool TryFastCall(int id, int argc)
 		{
-			// The other fast calls give floats where Lua 5.5 has integers (Processor_Integers.cs).
-			if (m_Lua55 && id != BuiltinType && id != BuiltinInsert)
-				return TryFastCall55(id, argc);
-
 			LuaValue[] st = m_ValueStack.Items;
 			int first = m_ValueStack.Count - argc;
 

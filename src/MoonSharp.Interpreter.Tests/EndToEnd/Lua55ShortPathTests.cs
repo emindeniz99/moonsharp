@@ -328,5 +328,35 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("float:16.0,integer:3,true float:25.0,float:5.25,true float:16.0,float:3.5,true float:16.0,integer:15,true", r.Tuple[1].String);
 			Assert.AreEqual("integer:15", r.Tuple[2].String);
 		}
+
+		// The built-ins that the instruction loop calls itself: floor and ceil give an integer when a long holds
+		// it, and type and table.insert, which are the same in every version. The text is what Lua 5.5.1 prints.
+		[Test]
+		public void Lua55_BuiltinsCalledByTheLoop()
+		{
+			string code = @"
+				local floor, ceil, abs, out = math.floor, math.ceil, math.abs, {}
+				for _, v in ipairs({ 2.5, -2.5, -0.5, 0.5, 2^53 + 2, 2^62, 2^63, -2^63, -2^63 - 2048, 1e308, -1e308, 1/0, -1/0, 3, math.mininteger, -0.0 }) do
+				  local a, b, c = floor(v), ceil(v), abs(v)
+				  out[#out + 1] = math.type(a) .. ':' .. string.format('%.17g', a) .. ',' .. math.type(b) .. ':' .. string.format('%.17g', b) .. ',' .. math.type(c) .. ':' .. string.format('%.17g', c)
+				end
+				local n = floor(0/0)
+				out[#out + 1] = math.type(n) .. ':' .. tostring(n ~= n) .. ' ' .. type(3) .. ' ' .. type('x')
+				local t = {} table.insert(t, 5) table.insert(t, 6) out[#out + 1] = #t
+				return table.concat(out, ' ')";
+
+			Assert.AreEqual("integer:2,integer:3,float:2.5 integer:-3,integer:-2,float:2.5 integer:-1,integer:0,float:0.5 "
+				+ "integer:0,integer:1,float:0.5 "
+				+ "integer:9007199254740994,integer:9007199254740994,float:9007199254740994 "
+				+ "integer:4.6116860184273879e+18,integer:4.6116860184273879e+18,float:4.6116860184273879e+18 "
+				+ "float:9.2233720368547758e+18,float:9.2233720368547758e+18,float:9.2233720368547758e+18 "
+				+ "integer:-9.2233720368547758e+18,integer:-9.2233720368547758e+18,float:9.2233720368547758e+18 "
+				+ "float:-9.2233720368547779e+18,float:-9.2233720368547779e+18,float:9.2233720368547779e+18 "
+				+ "float:1e+308,float:1e+308,float:1e+308 float:-1e+308,float:-1e+308,float:1e+308 "
+				+ "float:inf,float:inf,float:inf float:-inf,float:-inf,float:inf integer:3,integer:3,integer:3 "
+				+ "integer:-9.2233720368547758e+18,integer:-9.2233720368547758e+18,integer:-9.2233720368547758e+18 "
+				+ "integer:0,integer:0,float:0 float:true number string 2",
+				new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(code).String);
+		}
 	}
 }

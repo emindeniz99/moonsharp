@@ -622,7 +622,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// <see cref="TryFastCall"/> for a Lua 5.5 script: the same library functions, with integers where that
-		/// version has them. False, with the stack unchanged, for anything else; the library then does it.
+		/// version has them: the ones before <see cref="BuiltinType"/>. False, with the stack unchanged, for
+		/// anything else; the library then does it.
 		/// </summary>
 		private bool TryFastCall55(int id, int argc)
 		{
@@ -670,7 +671,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 							return FastResult(argc, LuaValue.FromNumber(Math.Abs(d)));
 
 						d = id == BuiltinCeil ? Math.Ceiling(d) : Math.Floor(d);
-						return FastResult(argc, LuaInteger.TryFromDouble(d, out n) ? LuaValue.FromInteger(n) : LuaValue.FromNumber(d));
+
+						// A whole number now, or an infinity or a nan, which fail both comparisons: an integer
+						// when a long holds it, as LuaInteger.TryFromDouble says.
+						if (d >= -9223372036854775808.0 && d < 9223372036854775808.0)
+							return FastResult(argc, LuaValue.FromInteger((long)d));
+
+						return FastResult(argc, LuaValue.FromNumber(d));
 					}
 				case BuiltinSqrt:
 				case BuiltinSin:

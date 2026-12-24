@@ -2430,7 +2430,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					if (callback.BuiltinId < BuiltinNext)
 					{
-						if (TryFastCall(callback.BuiltinId, argsCount))
+						// Lua 5.5 has integers where the fast calls of Lua 5.2 give floats (Processor_Integers.cs).
+						if (m_Lua55 && callback.BuiltinId < BuiltinType ? TryFastCall55(callback.BuiltinId, argsCount) : TryFastCall(callback.BuiltinId, argsCount))
 							return instructionPtr;
 					}
 					else if (call != NO_CALL && m_RootChunk.NameOf(ref m_RootChunk.Code[call]) == IteratorCallName)

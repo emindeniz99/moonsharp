@@ -101,7 +101,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			work.Done = true;
 			work.Continuation();
-			Assert.AreEqual(0, work.Results, "the late answer is nobody's");
+			work.Continuation();
+			Assert.AreEqual(1, work.Results, "the late answer is taken once and dropped");
 			Assert.AreEqual(2, script.DoString("return 1 + 1").Number);
 		}
 
@@ -243,6 +244,76 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						StringAssert.Contains(expected, result.Tuple[2].String, chunk);
 					}
 				}
+			}
+		}
+
+		sealed class Failing : ScriptAwaitable
+		{
+			public bool Done;
+			public int Results;
+			public Action Continuation;
+
+			public override bool IsCompleted { get { return Done; } }
+			public override void OnCompleted(Action continuation) { Continuation = continuation; }
+			public override DynValue GetResult(Script script) { Results++; throw new InvalidOperationException("too late"); }
+		}
+
+		/// <summary>
+		/// Work that fails after its call was cancelled: the failure is taken, so that a task's exception is not
+		/// left unobserved, and it goes to nobody.
+		/// </summary>
+		[Test]
+		public void AwaitEdge_WorkThatFailsAfterACancel()
+		{
+			Failing work = new Failing();
+			Script script = new Script();
+			script.Globals["wait"] = DynValue.NewCallback((ctx, args) => ctx.Await(work));
+			var stop = new CancellationTokenSource();
+			Task<DynValue> run = script.DoStringAsync("wait()", cancellationToken: stop.Token);
+
+			stop.Cancel();
+			Assert.IsTrue(run.IsCanceled);
+			Assert.AreEqual(0, work.Results);
+
+			work.Done = true;
+			work.Continuation();
+			Assert.AreEqual(1, work.Results);
+			Assert.IsTrue(run.IsCanceled);
+
+			// and work that was done when the cancel came
+			work = new Failing();
+			script.Globals["wait"] = DynValue.NewCallback((ctx, args) => ctx.Await(work));
+			stop = new CancellationTokenSource();
+			run = script.DoStringAsync("wait()", cancellationToken: stop.Token);
+			work.Done = true;
+			stop.Cancel();
+			Assert.AreEqual(1, work.Results);
+
+			// a task: its exception has been read
+			var source = new TaskCompletionSource<string>();
+			script.Globals["wait"] = DynValue.NewCallback((ctx, args) => ctx.Await(source.Task));
+			stop = new CancellationTokenSource();
+			run = script.DoStringAsync("wait()", cancellationToken: stop.Token);
+			stop.Cancel();
+
+			bool unobserved = false;
+			EventHandler<UnobservedTaskExceptionEventArgs> seen = (sender, e) => unobserved |= e.Exception.ToString().Contains("too late for a task");
+			TaskScheduler.UnobservedTaskException += seen;
+
+			try
+			{
+				source.SetException(new InvalidOperationException("too late for a task"));
+				script.Globals["wait"] = DynValue.Nil;
+				source = null;
+				GC.Collect();
+				GC.WaitForPendingFinalizers();
+				GC.Collect();
+				GC.WaitForPendingFinalizers();
+				Assert.IsFalse(unobserved, "the exception of the task was observed");
+			}
+			finally
+			{
+				TaskScheduler.UnobservedTaskException -= seen;
 			}
 		}
 

@@ -62,8 +62,8 @@ getResult)` makes one from three delegates, for work that is no task.
 - **A task that is done already** is no wait: the call returns its result like any call, in the same frame and without
   garbage.
 - **A task that fails** is an error of the script in that line, with the message of the exception. `pcall` catches it.
-  The message always starts with the position of the call, `script.lua:(3,13-28): `. A C# function that throws at once
-  has none when `pcall` calls it directly, as in `pcall(wait, 2)`; called from Lua code both have it.
+  The message is the one that the same function gives when it throws at once: with the position of the call,
+  `script.lua:(3,13-28): `, when the script calls it, and without one in `pcall(wait, 2)`.
 - **A task as a value** (in a property, in a table, as an argument) is not waited for. Only what a call returns is.
 
 ## The host: three ways to run a script that waits
@@ -106,6 +106,7 @@ Console.WriteLine(six.Number + " " + result.Number);   // 6 8
 - **Stopping.** Cancelling the token while the script waits ends the call at once with an `OperationCanceledException`.
   **No Lua code runs after that**: no `pcall` handler, no cleanup that the script meant to do after the call. What must
   be closed belongs to C#. The coroutine is dead and stays dead. The C# work is not stopped: give it the same token.
+  When it is done after all, its result is taken and dropped, and an exception of it goes to nobody.
   Without a driver, `coroutine.Abandon()` does the same.
 - **One owner.** A coroutine that `CallAsync` or `ResumeAsync` drives is not the host's to resume until their task is
   done. Several calls of one `Script` may wait at the same time, each with its own limits count; they continue one after
@@ -126,16 +127,45 @@ C# callback calls with `script.Call`, in a Lua function called as a C# delegate,
 `ErrorHandler` of a callback's `TailCallData`. `pcall`, metamethods and `tostring` can wait. The message handler of
 `xpcall` cannot, as it cannot yield in Lua: the result is `false, "error in error handling"`.
 
-A coroutine that waits inside `coroutine.resume` or a function of `coroutine.wrap` makes the resuming script wait too,
-and `resume` returns what it would have returned without the wait. So a scheduler written in Lua stands still while one
-of its coroutines waits. To let scripts wait side by side, start each with its own `CallAsync`.
-
 `coroutine.yield` directly in a function that `CallAsync` runs has nobody to yield to and is the error "attempt to yield
 from outside a coroutine", which names the two ways out: inside a coroutine that the script made (`coroutine.wrap`) a
 yield works as always, and `ResumeAsync` returns what a coroutine yields.
 
 A method that returns a task always waits. To give a script the task itself, declare the method's return type as
 `object` and register the task's type, or put the task into a type of your own.
+
+## Several scripts that wait side by side
+
+A coroutine that waits inside `coroutine.resume` or a function of `coroutine.wrap` makes the resuming script wait too,
+and `resume` returns what it would have returned without the wait: a coroutine never gets a value that it did not yield.
+The price: **a scheduler written in Lua stands still while one of its coroutines waits.** Nothing is wrong and nothing
+is reported; the loop that resumes the others simply does not come back until the work is done.
+
+Let C# start what must run side by side. Each `CallAsync` has its own coroutine, and all of them may wait at once:
+
+```csharp
+using System.Threading.Tasks;
+
+var script = new Script();
+var running = new List<Task>();
+
+script.Globals["wait"] = DynValue.NewCallback((context, args) => context.Await(Task.Delay((int)args[0].Number)));
+script.Globals["start"] = DynValue.NewCallback((context, args) =>
+{
+    running.Add(args[0].Function.CallAsync());   // runs to its first wait, then returns
+    return DynValue.Void;
+});
+
+script.DoString(@"
+    start(function() wait(300) print('slow') end)
+    start(function() wait(20) print('fast') end)
+    print('both started')");
+
+await Task.WhenAll(running);   // both started, fast, slow
+```
+
+A scheduler in Lua that only waits for frames or for seconds needs none of this: it yields with `coroutine.yield`, as
+in [frame-garbage.md](frame-garbage.md), and no task is involved.
 
 ## Unity and IL2CPP
 

@@ -410,9 +410,9 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - **JSON hosts** (`ScriptHost`, worker, browser, Java) run scripts with plain calls: a host function that returns a task is an
   error there. A browser `fetch` is the obvious use.
 - **A wait makes 80 bytes** (a `DynValue` and a `YieldRequest`). Keeping one request per coroutine makes it none.
-- **A scheduler written in Lua stands still** while one of its coroutines waits (`coroutine.resume` passes the wait on). A
-  `coroutine.resume` that returns a third kind of result would need a decision about what scripts see.
-- **A result that arrives after a cancel is not taken**: a task that fails then has an exception that nobody observes.
+- **A scheduler written in Lua stands still** while one of its coroutines waits (`coroutine.resume` passes the wait on). The
+  page shows the pattern that works, one `CallAsync` for each ([await.md](await.md#several-scripts-that-wait-side-by-side)).
+  A `coroutine.resume` that returns a third kind of result would need a decision about what scripts see.
 - **After the merges of `feat/register-vm` and `feat/lua-5.5`**: the error position of a failed task in register code, and that
   abandoning a waiting coroutine runs no close handler (section 6 of the note).
 

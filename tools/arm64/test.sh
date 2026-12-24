@@ -51,6 +51,15 @@ for log in jit aot; do
   if [ -f "$out/nativeaot/$log.log" ]; then failures "$out/nativeaot/$log.log"; fi
 done
 
+# A fault of .NET itself, so it is reported and fails nothing: src/DevTools/Research/AotExceptions/README.md.
+locals_after_exception() {
+  dotnet publish -c Release -f "$1" -o "$out/exceptions-$1" -nologo -v q src/DevTools/Research/AotExceptions || return 1
+  "$out/exceptions-$1/AotExceptions"
+  return 0
+}
+step "Locals after an exception, NativeAOT .NET 8" ' catch, 20 ' locals_after_exception net8.0
+step "Locals after an exception, NativeAOT .NET 10" ' catch, 20 ' locals_after_exception net10.0
+
 if command -v mono > /dev/null; then
   step "Build for Mono" 'Error|Warn' dotnet build -c Release $runners/ConsoleTestRunner
   step "Unit suite, Mono" '^OK : ' in_folder $runners/ConsoleTestRunner/bin/Release/net45 timeout 900 mono ConsoleTestRunner.exe

@@ -368,12 +368,13 @@ static class Modes
 
 	static int Main(string[] args)
 	{
-		// REGISTER_VM=1 runs register code, where this interpreter has that option.
+		// REGISTER_VM=1 or 0: with register code or without, where this interpreter has that option; unset is its default.
 		PropertyInfo registers = typeof(ScriptOptions).GetProperty("RegisterVm");
-		s_Registers = registers != null && Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
 
-		if (s_Registers)
-			registers.SetValue(Script.DefaultOptions, true, null);
+		if (registers != null && Environment.GetEnvironmentVariable("REGISTER_VM") is string engine)
+			registers.SetValue(Script.DefaultOptions, engine == "1", null);
+
+		s_Registers = registers != null && (bool)registers.GetValue(Script.DefaultOptions, null);
 
 		// These programs are compared with the real Lua 5.2.4.
 		Script.DefaultOptions.LanguageVersion = Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52;
@@ -434,7 +435,7 @@ static class Modes
 				Action<string, string, string> check = (mode, expected, actual) =>
 				{
 					// An endless recursion through C# ends at another depth when a mode adds calls of its own, and register
-					// code (REGISTER_VM=1) comes further than bytecode, which has none, before the budget is used up.
+					// code comes further than bytecode, which has none, before the budget is used up.
 					if (expected != actual && !expected.Contains("C stack overflow") && !((actual.Contains("HOOKTIME") || expected.Contains("HOOKTIME")) && (s_Split || s_Registers)))
 						differences.Add(Tuple.Create(n, mode, expected, actual));
 				};

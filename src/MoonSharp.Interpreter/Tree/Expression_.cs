@@ -6,6 +6,10 @@ namespace MoonSharp.Interpreter.Tree
 {
 	abstract class Expression : NodeBase
 	{
+		// Register code: the address of the stack instruction that does the work of this node. Register
+		// code finds its source position, its names in error messages and its inline cache there.
+		internal int Address = -1;
+
 		public Expression(ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{ }

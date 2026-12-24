@@ -12,6 +12,7 @@ Cited by [2026-12-24-debuggers.md](../../../../docs/research/2026-12-24-debugger
 | `dap.py` | That host and a client of the Debug Adapter Protocol, as Python classes. A scenario is a few lines |
 | `fuzz.py` | Random requests, broken messages and lost connections against either server, while scripts run whose results are known |
 | `cost.py`, `../DebuggerAot` | What an attached debugger costs three workloads: no server, no client, breakpoints that are not reached, a condition, a step. The second is the host as NativeAOT code; the note has the commands |
+| `midway/` | A debugger that attaches in the middle of random programs, steps, assigns locals and detaches, on the stack engine and on register code: the same stops, variables and results. `dotnet run -c Release --project midway 5.5 ../Lua55/programs/harness.lua programs.txt 1`. Two differences are known: after a `goto`, the stack engine still shows the locals that ended with it; and register code left at the jump back of a `while` stops at its condition, a stop that the tool does not count for the stack engine |
 | `attached.sh`, `AutoDebugger.cs.txt` | A copy of the repository in which every `Script` has a debugger, to compare the unit tests, the corpus and random programs with a run without one |
 
 ```sh

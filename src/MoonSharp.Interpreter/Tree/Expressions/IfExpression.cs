@@ -10,7 +10,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 	class IfExpression : Expression
 	{
 		// A condition and its value, one after the other, and the value after 'else'.
-		List<Expression> m_Parts = new List<Expression>();
+		internal List<Expression> m_Parts = new List<Expression>();
 
 		public IfExpression(ScriptLoadingContext lcontext)
 			: base(lcontext)

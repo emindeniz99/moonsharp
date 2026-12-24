@@ -1,0 +1,75 @@
+name: ARM64 benchmark
+
+# NOT ACTIVE: it runs only from .github/workflows, and a run needs the owner's yes (AGENTS.md, "CI").
+#
+# Today's stack VM, struct instructions and the register VM as NativeAOT programs on real ARM64 processors: the game
+# programs and the numeric loops in alternating rounds. Two jobs of about 15 minutes. To run it, copy this file to
+# .github/workflows on this branch and push; delete the copy afterwards. The tables are in each job's summary.
+on:
+  push:
+    branches:
+      - spike/register-vm-2
+    paths:
+      - ".github/workflows/arm64-bench.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04-arm
+            rid: linux-arm64
+          - runner: macos-15
+            rid: osx-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      RID: ${{ matrix.rid }}
+      AOT: "1"
+      BASE: a14a943a
+      V: src/DevTools/Research/VmLoops
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The .NET SDK and runtime pinned in mise.toml.
+      - name: Setup tools from mise.toml
+        uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
+        with:
+          # A mise release older than seven days.
+          version: 2026.10.11
+          install_args: dotnet
+
+      - name: Install clang and zlib
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      - name: Build
+        run: |
+          export WORK="$RUNNER_TEMP/work" repo="$PWD"; mkdir -p "$WORK"
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
+          git worktree add --detach "$RUNNER_TEMP/struct" "$BASE"
+          git -C "$RUNNER_TEMP/struct" apply "$repo/docs/research/2026-12-24-struct-code.patch"
+          for tree in base struct; do
+            rm -rf "${RUNNER_TEMP:?}/$tree/$V"; cp -R "$V" "$RUNNER_TEMP/$tree/$V"
+            (cd "$RUNNER_TEMP/$tree" && "$V/build.sh" "$tree")
+          done
+          "$V/build.sh" register
+
+      - name: Measure
+        run: |
+          export WORK="$RUNNER_TEMP/work"
+          {
+            echo '```'; uname -mrs
+            "$V/aba.sh" base struct,register 12 aot game_
+            OPS="$PWD/$V/numeric.lua" "$V/aba.sh" base struct,register 12 aot
+            ls -l "$WORK"/*/aot/ops "$WORK"/*/dll/MoonSharp.Interpreter.dll
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"

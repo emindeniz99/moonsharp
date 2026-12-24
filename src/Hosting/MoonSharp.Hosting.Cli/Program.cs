@@ -36,6 +36,12 @@ run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> 
 
 		public static int Main(string[] args)
 		{
+			// REGISTER_VM=1 or 0 runs everything with register code or without (ScriptOptions.RegisterVm).
+			string registerVm = System.Environment.GetEnvironmentVariable("REGISTER_VM");
+
+			if (!string.IsNullOrEmpty(registerVm))
+				Script.DefaultOptions.RegisterVm = registerVm == "1";
+
 			try
 			{
 				return Execute(args);

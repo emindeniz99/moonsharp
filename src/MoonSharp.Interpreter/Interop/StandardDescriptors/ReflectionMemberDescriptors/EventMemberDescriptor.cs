@@ -23,15 +23,91 @@ namespace MoonSharp.Interpreter.Interop
 
 		object m_Lock = new object();
 
-		// Per sender: the script handlers and the delegate attached to its event. The table holds the
-		// sender weakly, so a sender with handlers (and the scripts they belong to) can still be
-		// collected; while the sender lives, its handlers live too.
-		ConditionalWeakTable<object, Subscription> m_Subscriptions = new ConditionalWeakTable<object, Subscription>();
-
+		// The script handlers of one sender. The delegate on the sender's event holds this, so it lives as
+		// long as that delegate, and nothing else needs to keep it.
 		private sealed class Subscription
 		{
+			public readonly object Sender;
 			public readonly List<Closure> Closures = new List<Closure>();
 			public Delegate Handler;
+
+			public Subscription(object sender)
+			{
+				Sender = sender;
+			}
+		}
+
+		// Finds the subscription of a sender for add and remove. The keys are weak references to the
+		// subscriptions, so a sender with handlers (and the scripts they belong to) can still be collected.
+		// Not a ConditionalWeakTable: Mono's grows with every key it ever had, and each collection reads all of it.
+		Dictionary<object, WeakReference> m_Subscriptions = new Dictionary<object, WeakReference>(SenderComparer.Instance);
+		int m_SweepAt = 32;
+
+		private sealed class SubscriptionReference : WeakReference
+		{
+			public readonly int SenderHash;
+
+			public SubscriptionReference(Subscription subscription) : base(subscription)
+			{
+				SenderHash = RuntimeHelpers.GetHashCode(subscription.Sender);
+			}
+		}
+
+		/// <summary>Compares senders by reference; a key is a sender to look for or a SubscriptionReference.</summary>
+		private sealed class SenderComparer : IEqualityComparer<object>
+		{
+			public static readonly SenderComparer Instance = new SenderComparer();
+
+			static object SenderOf(object key)
+			{
+				SubscriptionReference reference = key as SubscriptionReference;
+
+				if (reference == null)
+					return key;
+
+				Subscription subscription = (Subscription)reference.Target;
+				return subscription != null ? subscription.Sender : reference;
+			}
+
+			bool IEqualityComparer<object>.Equals(object x, object y)
+			{
+				return ReferenceEquals(SenderOf(x), SenderOf(y));
+			}
+
+			int IEqualityComparer<object>.GetHashCode(object key)
+			{
+				SubscriptionReference reference = key as SubscriptionReference;
+				return reference != null ? reference.SenderHash : RuntimeHelpers.GetHashCode(key);
+			}
+		}
+
+		private Subscription FindSubscription(object sender)
+		{
+			WeakReference reference;
+			return m_Subscriptions.TryGetValue(sender, out reference) ? (Subscription)reference.Target : null;
+		}
+
+		private Subscription NewSubscription(object sender)
+		{
+			// Senders that were collected with their handlers still on them.
+			if (m_Subscriptions.Count >= m_SweepAt)
+			{
+				var alive = new Dictionary<object, WeakReference>(SenderComparer.Instance);
+
+				foreach (WeakReference old in m_Subscriptions.Values)
+				{
+					if (old.IsAlive)
+						alive[old] = old;
+				}
+
+				m_Subscriptions = alive;
+				m_SweepAt = Math.Max(32, alive.Count * 2);
+			}
+
+			var subscription = new Subscription(sender);
+			var reference = new SubscriptionReference(subscription);
+			m_Subscriptions[reference] = reference;
+			return subscription;
 		}
 
 		/// <summary>
@@ -186,8 +262,7 @@ namespace MoonSharp.Interpreter.Interop
 				Closure closure = args.AsType(0, string.Format("userdata<{0}>.{1}.add", EventInfo.DeclaringType, EventInfo.Name),
 					DataType.Function, false).Function;
 
-				// Not GetOrCreateValue: it finds the constructor by reflection, and Unity's stripping removes it.
-				Subscription subscription = m_Subscriptions.GetValue(o, _ => new Subscription());
+				Subscription subscription = FindSubscription(o) ?? NewSubscription(o);
 				subscription.Closures.Add(closure);
 
 				if (subscription.Handler == null)
@@ -214,9 +289,9 @@ namespace MoonSharp.Interpreter.Interop
 				Closure closure = args.AsType(0, string.Format("userdata<{0}>.{1}.remove", EventInfo.DeclaringType, EventInfo.Name),
 					DataType.Function, false).Function;
 
-				Subscription subscription;
+				Subscription subscription = FindSubscription(o);
 
-				if (m_Subscriptions.TryGetValue(o, out subscription))
+				if (subscription != null)
 				{
 					subscription.Closures.Remove(closure);
 
@@ -235,66 +310,61 @@ namespace MoonSharp.Interpreter.Interop
 
 		private void RegisterCallback(object o, Subscription subscription)
 		{
-			Delegate d = CreateDelegate(o);
+			Delegate d = CreateDelegate(subscription);
 			Delegate handler = Delegate.CreateDelegate(EventInfo.EventHandlerType, d.Target, d.Method);
 			m_Add.InvokeUnwrapped(o, new object[] { handler });
 			subscription.Handler = handler;
 		}
 
 
-		private Delegate CreateDelegate(object sender)
+		private Delegate CreateDelegate(Subscription subscription)
 		{
 			switch (Framework.Do.GetMethod(EventInfo.EventHandlerType, "Invoke").GetParameters().Length)
 			{
 				case 0:
-					return (EventWrapper00)(() => DispatchEvent(sender));
+					return (EventWrapper00)(() => DispatchEvent(subscription));
 				case 1:
-					return (EventWrapper01)((o1) => DispatchEvent(sender, o1));
+					return (EventWrapper01)((o1) => DispatchEvent(subscription, o1));
 				case 2:
-					return (EventWrapper02)((o1, o2) => DispatchEvent(sender, o1, o2));
+					return (EventWrapper02)((o1, o2) => DispatchEvent(subscription, o1, o2));
 				case 3:
-					return (EventWrapper03)((o1, o2, o3) => DispatchEvent(sender, o1, o2, o3));
+					return (EventWrapper03)((o1, o2, o3) => DispatchEvent(subscription, o1, o2, o3));
 				case 4:
-					return (EventWrapper04)((o1, o2, o3, o4) => DispatchEvent(sender, o1, o2, o3, o4));
+					return (EventWrapper04)((o1, o2, o3, o4) => DispatchEvent(subscription, o1, o2, o3, o4));
 				case 5:
-					return (EventWrapper05)((o1, o2, o3, o4, o5) => DispatchEvent(sender, o1, o2, o3, o4, o5));
+					return (EventWrapper05)((o1, o2, o3, o4, o5) => DispatchEvent(subscription, o1, o2, o3, o4, o5));
 				case 6:
-					return (EventWrapper06)((o1, o2, o3, o4, o5, o6) => DispatchEvent(sender, o1, o2, o3, o4, o5, o6));
+					return (EventWrapper06)((o1, o2, o3, o4, o5, o6) => DispatchEvent(subscription, o1, o2, o3, o4, o5, o6));
 				case 7:
-					return (EventWrapper07)((o1, o2, o3, o4, o5, o6, o7) => DispatchEvent(sender, o1, o2, o3, o4, o5, o6, o7));
+					return (EventWrapper07)((o1, o2, o3, o4, o5, o6, o7) => DispatchEvent(subscription, o1, o2, o3, o4, o5, o6, o7));
 				case 8:
-					return (EventWrapper08)((o1, o2, o3, o4, o5, o6, o7, o8) => DispatchEvent(sender, o1, o2, o3, o4, o5, o6, o7, o8));
+					return (EventWrapper08)((o1, o2, o3, o4, o5, o6, o7, o8) => DispatchEvent(subscription, o1, o2, o3, o4, o5, o6, o7, o8));
 				case 9:
-					return (EventWrapper09)((o1, o2, o3, o4, o5, o6, o7, o8, o9) => DispatchEvent(sender, o1, o2, o3, o4, o5, o6, o7, o8, o9));
+					return (EventWrapper09)((o1, o2, o3, o4, o5, o6, o7, o8, o9) => DispatchEvent(subscription, o1, o2, o3, o4, o5, o6, o7, o8, o9));
 				case 10:
-					return (EventWrapper10)((o1, o2, o3, o4, o5, o6, o7, o8, o9, o10) => DispatchEvent(sender, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10));
+					return (EventWrapper10)((o1, o2, o3, o4, o5, o6, o7, o8, o9, o10) => DispatchEvent(subscription, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10));
 				case 11:
-					return (EventWrapper11)((o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11) => DispatchEvent(sender, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11));
+					return (EventWrapper11)((o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11) => DispatchEvent(subscription, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11));
 				case 12:
-					return (EventWrapper12)((o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12) => DispatchEvent(sender, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12));
+					return (EventWrapper12)((o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12) => DispatchEvent(subscription, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12));
 				case 13:
-					return (EventWrapper13)((o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13) => DispatchEvent(sender, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13));
+					return (EventWrapper13)((o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13) => DispatchEvent(subscription, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13));
 				case 14:
-					return (EventWrapper14)((o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14) => DispatchEvent(sender, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14));
+					return (EventWrapper14)((o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14) => DispatchEvent(subscription, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14));
 				case 15:
-					return (EventWrapper15)((o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14, o15) => DispatchEvent(sender, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14, o15));
+					return (EventWrapper15)((o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14, o15) => DispatchEvent(subscription, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14, o15));
 				case 16:
-					return (EventWrapper16)((o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14, o15, o16) => DispatchEvent(sender, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14, o15, o16));
+					return (EventWrapper16)((o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14, o15, o16) => DispatchEvent(subscription, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14, o15, o16));
 				default:
 					throw new InternalErrorException("too many args in delegate type");
 			}
 		}
 
-		private void DispatchEvent(object sender, params object[] args)
+		private void DispatchEvent(Subscription subscription, params object[] args)
 		{
 			Closure[] closures = null;
 			lock (m_Lock)
 			{
-				Subscription subscription;
-
-				if (!m_Subscriptions.TryGetValue(sender, out subscription))
-					return;
-
 				closures = subscription.Closures.ToArray();
 			}
 

@@ -4001,3 +4001,15 @@ the text once. A script under a limit can load more text.
 took most of the first use of a type.
 
 **Affected:** nobody who does not write such classes. Code from an older generator compiles and works; it does not get the gain.
+
+## The delegate on an event holds the script's handlers
+
+**Before:** the handlers that scripts add to an object's event (`obj.Event.add(f)`) were in a `ConditionalWeakTable`, which kept them as
+long as the object. On Mono and IL2CPP that table grew with every object that ever had a handler, and every collection read all of it.
+
+**After:** the delegate that MoonSharp adds to the event holds them, as with a handler written in C#. The table that finds them again for
+`add` and `remove` follows the number of objects with handlers. For an object that keeps its delegates nothing changes.
+
+**Affected:** an event whose own `add` keeps only a weak reference to the delegate: the script's handlers now end with the next collection, as
+a C# lambda there does. And an object whose C# code clears the event (`Died = null`): the script's old handlers are gone, as before, but an
+`add` after a collection now works again. Before, it never did until the script had removed every old handler.

@@ -95,6 +95,7 @@ namespace DotNetCoreTestRunner
 			// They read or call private members of the interpreter by reflection.
 			"FirstUse_DescriptorsOverrideWhatTheySayTheyDo",
 			"SourceLines_AreSplitWhenSomebodyAsks",
+			"Interop_Event_DroppedSendersLeaveNoEntries",
 			// It builds assemblies at run time.
 			"PlatformDetection_AsksForTheNamesOfAssembliesOnly",
 

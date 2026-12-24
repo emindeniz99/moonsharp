@@ -16,6 +16,7 @@
 
     <ItemGroup>
         <Compile Include="obj/Hardwired.cs" Condition="'$(Generate)' != 'true'" />
+        <Compile Include="..\..\MoonSharp.Interpreter.Tests\EndToEnd\NumberTargets.cs" Link="NumberTargets.cs" />
         <ProjectReference Include="..\..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />
         <ProjectReference Include="..\..\MoonSharp.Hardwire\MoonSharp.Hardwire.csproj" />
     </ItemGroup>

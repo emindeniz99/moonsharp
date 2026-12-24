@@ -128,6 +128,9 @@ Base: `93970b0e` and this note's counter. Lua 5.5.
 | `-x` | 393, now **51** | 49 | | |
 | `t[k]`, `t[k] = v` with a whole float as key | 116, 160 | 141, 231 | | |
 | numeric `for`, a float step | 81 | 77 | | |
+| start of a loop by 1, with its end | 317, now 381 | | | |
+| ... by another step | 906, now 386 | | | |
+| ... with a float bound or step | | 909, now 639 | 909 | **645** |
 | `math.floor`, `math.abs` | 532, 534 | 546, 532 | | |
 | `math.max`, `math.fmod` | 676, 1,697 | 677, 1,690 | 694, 1,728 | 694, 1,728 |
 
@@ -170,6 +173,31 @@ their variables cost calls of functions 2%.
 
 The other loops take 0.997 of the instructions; the worst are `while_loop` with 1.014, `method_get` with 1.012 and `meta_lt` with 1.011. On .NET seven of them were timed: 0.98 to
 1.01, but `pcall_ok` 1.03. A negative integer in `%` or `//` costs 19 instructions more than before. The DLL grows by 512 bytes.
+
+### After `perf/register-numbers`
+
+Another session wrote the comparisons and the start of integer loops by 1 at the same time (`94d17653`). Both are joined here. Its comparisons cost the same (`<` within 5 instructions, `<=` 7
+fewer) and stand in the loop four times; the one place of this branch stays. Of the loop start came this [S]:
+
+- The nine games start 1,301 loops, all by 1. Of the 7.6 million that the libraries start, 38% have another step, one has a float bound.
+- A loop by another step still went through the stack code, 906 instructions with its end. Now `ForIntegers` starts every loop over integers in place, and `ForPrep` all others, for both engines.
+  Neither is in the loop's method, so a loop by 1 costs 64 more than in `94d17653` and every other case 260 to 520 less. The method is smaller for it: 632 bytes of frame on .NET instead of 728.
+- `94d17653` alone also loses the inlining of `RegisterCodeOf` on .NET.
+
+Time as NativeAOT code against `batch/2026-12-25-a` (`ce71c4a8`), best of 9 rounds of 7. `94d17653` against itself: 0.988 to 1.012.
+
+| | `94d17653` | this branch |
+|---|---:|---:|
+| `game_behaviour` | 0.698 | 0.719 |
+| `game_entities` | 0.778 | 0.766 |
+| `game_particles` | 0.808 | 0.774 |
+| `game_events` | 0.819 | 0.814 |
+| `game_results` | 0.929 | 0.856 |
+| `game_vectors` | 0.967 | 0.952 |
+| `game_path`, `game_inventory`, `game_parse` | 0.987 to 1.007 | 0.988 to 0.998 |
+| **Nine games** | **0.880** | **0.867** |
+
+The other loops take 0.991 of the instructions of `94d17653`, the worst 1.008. One thing got slower, on .NET only: an iteration of `while_loop` takes 7.4 ns instead of 6.8.
 
 **The stack engine** has no such path. Its fused instructions for Lua 5.5 handle mixed numbers already (`FusedNumberOp`): 15 to 65 instructions more than two of one kind [S]. Unchanged.
 

@@ -64,9 +64,10 @@ assemblies with one name.
 
 Unity finds a package in `Packages` by itself, without a line in `manifest.json`
 ([embedded packages](https://docs.unity3d.com/2021.3/Documentation/Manual/upm-embed.html)). Commit the folder with your
-game. To update, run the same lines again. The package is in Window > Package Manager, under In Project, with five
+game. To update, run the same lines again. The package is in Window > Package Manager, under In Project, with six
 samples ([source](src/Unity/Samples)): a first script, game rules that change while the game plays, scripts from players with limits,
-new scripts for an app that is in the store, and a script that waits for C#. Import copies one to `Assets/Samples`. Add the component
+new scripts for an app that is in the store, a script that waits for C#, and script functions that run over many frames
+([docs/frames.md](docs/frames.md)). Import copies one to `Assets/Samples`. Add the component
 with the name of its `.cs` file to an object, such as a cube, and press Play.
 
 **Do not install it as a tarball in Unity 6.7 or later:** the package has no signature, and by default Unity blocks such

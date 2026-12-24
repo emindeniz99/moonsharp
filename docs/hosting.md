@@ -560,7 +560,7 @@ The enum, exception and allocation fixes do not depend on the runtime.
 UnityLinker keeps the members that the annotations name, at every stripping
 level. That, and the suite as IL2CPP code without the engine, are in
 [research/2026-12-23-il2cpp-without-unity.md](research/2026-12-23-il2cpp-without-unity.md).
-A Unity player has not run.
+No Unity player has run since the Android phone of October 2026 ([comparison](comparison-xlua-ng.md)).
 
 ### Measurements
 
@@ -1162,7 +1162,7 @@ Measured on 2026-10-28 on a 4-core Intel Xeon 2.1 GHz cloud VM, Ubuntu 24.04.
 | Spring Boot 4.1 sample over HTTP | 4/4 |
 | Fixtures on .NET (default culture and invariant globalization), Chromium, the Java worker, CoreCLR and NativeAOT in process, and the Spring Boot sample, rerun with the `mise.toml` tools (SDK 10.0.402, .NET 8.0.32, Temurin 17.0.20.1, Maven 3.10.0, Node 24.22.1, CMake 4.4.4) | all pass |
 | iOS Safari, Android Chrome, desktop Safari | not run; Playwright's WebKit build on Linux stands in for Safari's engine, not for Safari on a device |
-| Unity Editor, Android/iOS IL2CPP | not run (no Unity licence or devices here) |
+| Unity Editor, iPhone | not run (no Unity licence or devices here); an older state ran on one [Android phone](comparison-xlua-ng.md) in October 2026 |
 | Windows/macOS hosts | not run |
 
 Browser download: see "Browser budget". Cached `invoke` from JavaScript,

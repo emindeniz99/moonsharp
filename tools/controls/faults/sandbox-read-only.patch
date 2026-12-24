@@ -4,9 +4,9 @@ Test: unit ReadOnlyTableTests.ReadOnly_NewField
 diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
 --- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
 +++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
-@@ -1121,7 +1121,6 @@ namespace MoonSharp.Interpreter
+@@ -1464,7 +1464,6 @@ namespace MoonSharp.Interpreter
  
- 		void SetString(string s, int hash, LuaValue key, ref LuaValue value)
+ 		void SetString(string s, int hash, ref LuaValue value)
  		{
 -			CheckWritable();
  			MetaAbsent = 0;

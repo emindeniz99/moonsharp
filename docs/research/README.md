@@ -20,6 +20,7 @@ clones are named by repository and commit, not by a local path.
 | [puerts-quickjs.md](puerts-quickjs.md) | Binding and interpreter techniques from PuerTS and QuickJS |
 | [moonsharp-profile.md](moonsharp-profile.md) | Where MoonSharp spends time and allocations |
 | [UpgradeFrom2](../../src/DevTools/Research/UpgradeFrom2/README.md) | A host and the tutorials of 2016 on MoonSharp 2.0.0 from NuGet and on this library, 2026-12-24: what [upgrading.md](../upgrading.md) lists |
+| [2026-12-24-debugger-traps.md](2026-12-24-debugger-traps.md) | What an attached debugger costs on both engines (6 to 12 times), where the time goes, breakpoints as traps, and a stop that suspends a script in place of freezing the game: what each takes |
 | [table-order.md](table-order.md) | Table array part and `pairs` order, measured |
 | [register-vm-spike.md](register-vm-spike.md) | Register VM prototype (branch `spike/register-vm`): gain over fusion and Lua-CSharp, coverage, what a rewrite needs |
 | [lua52-conformance.md](lua52-conformance.md) | Where the fork differs from Lua 5.2.4: the official test suite and 5,710 differential cases, with causes, fix sizes and a top 10 |
@@ -38,6 +39,7 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-22-userdata-identity-cache.md](2026-12-22-userdata-identity-cache.md) | One userdata per C# object: a prototype, its cost and why it was not adopted |
 | [2026-12-23-values-in-place.md](2026-12-23-values-in-place.md) | 82 common operations against Lua 5.2.4, ranked; numbers, booleans and table values written in place; the instruction loop without a try block, which was not kept |
 | [2026-12-23-memory-limit.md](2026-12-23-memory-limit.md) | A memory limit per `Script`: the designs compared, what the chosen one costs and misses |
+| [2026-12-24-arm64-frame.md](2026-12-24-arm64-frame.md) | Which loops and games will be relatively slower on ARM64 phones than our x64 tables say: instructions counted, cycles modelled for a big and a small core, and three changes, one of them made |
 | [2026-12-24-il2cpp-arm64.md](2026-12-24-il2cpp-arm64.md) | The test suite as IL2CPP code for ARM64 under an emulator: 2,001 tests passed, 6 failed, and why each of them did; what that does not say about a phone |
 | [2026-12-23-il2cpp-without-unity.md](2026-12-23-il2cpp-without-unity.md) | The package through Unity's own linker and il2cpp, without the engine: what stripping removes, the test suite, the debug server and the native stack as IL2CPP code, and the five faults this found |
 | [2026-12-24-clr-calls.md](2026-12-24-clr-calls.md) | What 85 kinds of call between Lua and C# cost per binding mode, in instructions and bytes, and what was removed: callbacks per indexer and operator, boxes, `DynValue`s |
@@ -54,7 +56,6 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-24-independent-review.md](2026-12-24-independent-review.md) | A review of the batch of 2026-12-24 by reviewers new to the code: 15 reproduced bugs with cause and smallest fix (programs in [2026-12-24-independent-review/](2026-12-24-independent-review/)), design, test gaps, misleading documents, five next steps and what to stop |
 | [2026-12-24-vm-random-programs.md](2026-12-24-vm-random-programs.md) | 80,000 random programs in ten ways to run them, against Lua 5.2.4 and each other: no wrong result in the fused instructions, five bugs next to them, and planted bugs to check the tools |
 | [2026-12-24-first-hour.md](2026-12-24-first-hour.md) | Seven walks of a new user from an empty HOME, ten mistakes of a beginner and what each error says, and what is left, by how many users it stops |
-| [2026-12-24-planted-faults.md](2026-12-24-planted-faults.md) | 621 faults planted in the engine one at a time: what the tests noticed, the 88 holes and the tests that close them, three bugs, dead code |
 | [2026-12-24-first-phone-build.md](2026-12-24-first-phone-build.md) | From nothing to a phone build in Unity by the README: what stopped a newcomer, what Unity blocks, and what only an editor can show |
 | [2026-12-24-planted-faults.md](2026-12-24-planted-faults.md) | 545 faults planted in the engine one at a time: what the tests noticed, the 78 holes and the tests that close them, three bugs, dead code |
 | [2026-12-24-algorithms.md](2026-12-24-algorithms.md) | The cost of each operation as its input doubles, against Lua 5.2: what was quadratic or one long instruction (holes in tables, keys built to collide, plain find and reverse on Mono), what was fixed, and the table designs that were tried |
@@ -74,3 +75,4 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-24-next-engine-design.md](2026-12-24-next-engine-design.md) | The engine from first principles: what one instruction, one call and one table cost as IL2CPP code, and seven steps ranked by gain against risk |
 | [2026-12-24-next-engine-world.md](2026-12-24-next-engine-world.md) | What the fastest interpreters do today, ten ideas from them, and what no source could answer |
 | [2026-12-24-next-engine-safe-modern.md](2026-12-24-next-engine-safe-modern.md) | Twelve choices that cannot change after the first release without breaking games |
+| [2026-12-24-number-text.md](2026-12-24-number-text.md) | Numbers as text: `%.14g` in a Lua 5.2 script, digits from the exact value on every runtime (Mono wrote other digits for one number in a hundred), one string and no other garbage for `..`, `tostring` and `%f`, 20 million doubles compared with Lua 5.2.4 and 5.5.1 themselves, instructions on .NET 8, Mono and as NativeAOT code |

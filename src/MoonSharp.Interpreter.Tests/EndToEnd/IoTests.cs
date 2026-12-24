@@ -986,5 +986,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("number 2|nil 3|nil 104|nil 53|number 2", InTempDirectory(code, LuaVersion.Lua55).String);
 			Assert.AreEqual("number 2|number 2|number 2|number 2|number 2", InTempDirectory(code, LuaVersion.Lua52).String);
 		}
+
+		/// <summary>
+		/// Lua writes a file as "file (0x...)", and os.setlocale answers the name of the locale or nil; luassert and
+		/// dkjson read both. Under a full platform, because the default one on Unity leaves io and these functions out.
+		/// </summary>
+		[EveryLuaVersion]
+		[Test]
+		public void FileAsTextAndSetLocale_AreAsInLua()
+		{
+			WithPlatform(new StandardPlatformAccessor(), () =>
+			{
+				DynValue r = new Script(CoreModules.Preset_Complete).DoString(@"
+					local ok, message = pcall(os.setlocale, 'C', 'nonsense')
+					return tostring(io.stdout):match('^file %(0x%x+%)$') ~= nil, os.setlocale(), os.setlocale(nil, 'numeric'),
+						os.setlocale('C'), os.setlocale(''), os.setlocale('xx_YY.UTF8'), os.setlocale('xx_YY.UTF8', 'numeric'), ok, message");
+
+				Assert.AreEqual("true|C|C|C|C|nil|nil|false|bad argument #2 to 'os.setlocale' (invalid option 'nonsense')",
+					string.Join("|", r.Tuple.Select(v => v.ToPrintString())));
+			});
+		}
 	}
 }

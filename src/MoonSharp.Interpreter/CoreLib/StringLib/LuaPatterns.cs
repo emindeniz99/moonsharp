@@ -150,7 +150,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		const int MaxPlainWork = 1 << 24;
 		const int MaxPlainPattern = 1 << 12;
 
-		static int IndexOfPlain(ScriptExecutionContext executionContext, string s, string p, int start)
+		internal static int IndexOfPlain(ScriptExecutionContext executionContext, string s, string p, int start)
 		{
 			long places = (long)s.Length - p.Length - start + 1;
 
@@ -551,6 +551,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				else if (c == '0')
 				{
 					b.Append(m_Src, s, e - s);
+					LongText.CheckLength(b.Length);
+					Step(1 + ((e - s) >> 4));
 				}
 				else
 				{
@@ -562,6 +564,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 						b.Append(m_Src, s, e - s);
 					else
 						b.Append(GetCapture(k, s, e).ToPrintStringPlain());
+
+					// Many captures of a long text: before the next one, not after the whole replacement.
+					LongText.CheckLength(b.Length);
+					Step(1 + (k < m_Level && m_CapLen[k] >= 0 ? m_CapLen[k] >> 4 : 0));
 				}
 
 				i++;
@@ -980,8 +986,13 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			int i = 0;
 			while (SingleMatch(s + i, p, ep))
 			{
-				if ((++i & 63) == 0)
-					Step(8 * Math.Min(ep - p, StepBatch));
+				i++;
+
+				// A long set is looked through for every character.
+				if (ep - p > StepBatch)
+					Step((ep - p) >> 3);
+				else if ((i & 63) == 0)
+					Step(8 * (ep - p));
 			}
 
 			// Try with the most repetitions first, then one fewer each time.
@@ -1004,10 +1015,11 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 				if (res >= 0)
 					return res;
-				if (SingleMatch(s, p, ep))
-					s++;
-				else
+				if (!SingleMatch(s, p, ep))
 					return -1;
+
+				s++;
+				Step((ep - p) >> 3);
 			}
 		}
 
@@ -1054,6 +1066,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				throw new ScriptRuntimeException("invalid capture index %" + (l + 1));
 
 			int len = m_CapLen[l];
+
+			if (len > 0)
+				Step(len >> 4);
 
 			// A position capture has no text and never matches.
 			if (len >= 0 && m_SrcEnd - s >= len && string.CompareOrdinal(m_Src, m_CapInit[l], m_Src, s, len) == 0)

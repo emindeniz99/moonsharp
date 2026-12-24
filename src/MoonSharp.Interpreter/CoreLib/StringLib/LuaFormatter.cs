@@ -288,6 +288,14 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 		}
 
+		// The interrupt handler can call Lua, and that string.format.
+		static void Work(ScriptExecutionContext executionContext, StringBuilder sb, int units)
+		{
+			t_Builder = null;
+			executionContext.LibraryWork(units);
+			t_Builder = sb;
+		}
+
 		static void FormatInto(ScriptExecutionContext executionContext, StringBuilder sb, string fmt, CallbackArguments args)
 		{
 			int n = fmt.Length;
@@ -295,9 +303,13 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			int arg = 0;
 			int argCount = args.Count;
 			bool lua55 = executionContext.Lua55;
+			int turns = 0;
 
 			while (i < n)
 			{
+				if ((++turns & 63) == 0)
+					Work(executionContext, sb, 512); // 1.5 us for a long float
+
 				executionContext.CheckBuffer(sb.Length);
 				int pct = fmt.IndexOf('%', i);
 				if (pct < 0)
@@ -421,7 +433,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 							break;
 						}
 
-						AppendQuoted(sb, LuaPatterns.CheckString(executionContext, args, arg, "format"));
+						AppendQuoted(executionContext, sb, LuaPatterns.CheckString(executionContext, args, arg, "format"));
 						break;
 					case 's':
 						string text = ToLuaString(executionContext, args, arg);
@@ -552,6 +564,35 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 
 			double ad = Math.Abs(d);
+
+			if (conv == 'f')
+			{
+				// %.2f, the most frequent of them: from the digits to the field, without a builder between.
+				int decimals = spec.Precision < 0 ? 6 : spec.Precision;
+				int count = RoundedDigits(ad, -decimals);
+				char[] digits = t_Digits;
+				char[] text = Scratch(count + decimals + 2);
+				int n = 0, from = 0;
+
+				if (count <= decimals)
+					text[n++] = '0';
+
+				while (from < count - decimals)
+					text[n++] = digits[from++];
+
+				if (decimals > 0 || spec.Alternate)
+					text[n++] = '.';
+
+				for (int zeros = decimals - count; zeros > 0; zeros--)
+					text[n++] = '0';
+
+				while (from < count)
+					text[n++] = digits[from++];
+
+				AppendField(sb, sign, text, 0, n, spec, spec.Zero);
+				return;
+			}
+
 			StringBuilder body = t_Body;
 			if (body == null)
 				t_Body = body = new StringBuilder(64);
@@ -560,9 +601,6 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 			switch (conv)
 			{
-				case 'f':
-					AppendFixed(body, ad, spec.Precision < 0 ? 6 : spec.Precision, spec.Alternate);
-					break;
 				case 'e':
 				case 'E':
 					AppendExponential(body, ad, spec.Precision < 0 ? 6 : spec.Precision, spec.Alternate, conv);
@@ -580,12 +618,6 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			char[] buf = Scratch(body.Length);
 			body.CopyTo(0, buf, 0, body.Length);
 			AppendField(sb, prefix, buf, 0, body.Length, spec, spec.Zero);
-		}
-
-		/// <summary>%f: <paramref name="ad"/> rounded to <paramref name="precision"/> decimals.</summary>
-		static void AppendFixed(StringBuilder sb, double ad, int precision, bool alternate)
-		{
-			AppendWithPoint(sb, RoundedDigits(ad, -precision), precision, alternate);
 		}
 
 		// The <count> digits of round(ad * 10^decimals) in t_Digits, with a decimal point before the last
@@ -806,6 +838,37 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		/// </summary>
 		static int RoundedDigits(double ad, int k)
 		{
+			ulong q;
+			BigInteger big;
+
+			if (TryRounded(ad, k, out q, out big))
+				return WriteDigits(q);
+
+			string text = big.ToString(CultureInfo.InvariantCulture);
+			text.CopyTo(0, DigitBuffer(text.Length), 0, text.Length);
+			return text.Length;
+		}
+
+		/// <summary>
+		/// round(<paramref name="ad"/> / 10^<paramref name="k"/>) as <see cref="RoundedDigits"/> rounds it, for a
+		/// result that the caller knows to be below 2^64.
+		/// </summary>
+		internal static ulong Rounded(double ad, int k)
+		{
+			ulong q;
+			BigInteger big;
+			return TryRounded(ad, k, out q, out big) ? q : (ulong)big;
+		}
+
+		internal static ulong Pow10(int exponent)
+		{
+			return s_Pow10[exponent];
+		}
+
+		// The rounded quotient in q when 128 bits are enough for it, otherwise in big.
+		static bool TryRounded(double ad, int k, out ulong q, out BigInteger big)
+		{
+			big = default(BigInteger);
 			long bits = BitConverter.DoubleToInt64Bits(ad);
 			int biased = (int)(bits >> 52) & 0x7FF;
 			ulong m = (ulong)bits & 0xFFFFFFFFFFFFFUL;
@@ -821,8 +884,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				e = biased - 1075;
 			}
 
+			q = 0;
+
 			if (m == 0)
-				return WriteDigits(0);
+				return true;
 
 			while ((m & 1) == 0)
 			{
@@ -830,9 +895,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				e++;
 			}
 
-			ulong q;
 			if (TryRoundSmall(m, e, k, out q))
-				return WriteDigits(q);
+				return true;
 
 			// ad = m * 2^e: num / den = ad / 10^k.
 			BigInteger num = new BigInteger(m), den = BigInteger.One;
@@ -850,9 +914,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (c > 0 || (c == 0 && !quot.IsEven))
 				quot += BigInteger.One;
 
-			string text = quot.ToString(CultureInfo.InvariantCulture);
-			text.CopyTo(0, DigitBuffer(text.Length), 0, text.Length);
-			return text.Length;
+			big = quot;
+			return false;
 		}
 
 		static int WriteDigits(ulong v)
@@ -994,11 +1057,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				return;
 			}
 
-			int len = s.IndexOf('\0');
+			int most = spec.Precision >= 0 ? Math.Min(spec.Precision, s.Length) : s.Length;
+			int len = s.IndexOf('\0', 0, most);
 			if (len < 0)
-				len = s.Length;
-			if (spec.Precision >= 0 && spec.Precision < len)
-				len = spec.Precision;
+				len = most;
 
 			int pad = spec.Width - len;
 			if (!spec.Left && pad > 0)
@@ -1012,11 +1074,17 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		/// %q as Lua 5.2's addquoted: '"', '\\' and a newline get a backslash, other control characters (0-31, 127)
 		/// become \ddd (three digits when a digit follows), and flags, width and precision are ignored.
 		/// </summary>
-		static void AppendQuoted(StringBuilder sb, string s)
+		static void AppendQuoted(ScriptExecutionContext executionContext, StringBuilder sb, string s)
 		{
 			sb.Append('"');
 			for (int k = 0; k < s.Length; k++)
 			{
+				if ((k & 16383) == 16383)
+				{
+					Work(executionContext, sb, 2048);
+					executionContext.CheckBuffer(sb.Length);
+				}
+
 				char c = s[k];
 				if (c == '"' || c == '\\' || c == '\n')
 				{

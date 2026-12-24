@@ -22,7 +22,7 @@ What it sets, and how to name another value:
 | | Default | Why, and when to change it |
 |---|---|---|
 | `modules` | `Preset_HardSandbox`: the basic functions, `string`, `table`, `math`, `pairs` | The least that is useful. Many mods want `pcall`, `setmetatable`, coroutines, `os.time` and `json` too: `CreateSandboxed(CoreModules.Preset_SoftSandbox)`, which every attack below was tried on. `IO`, `OS_System` and `Debug` are refused with an exception |
-| `timeLimitMs` | 100 for each call from C# | Long enough to load a mod, short enough that a player sees a hitch and not a frozen game. **A frame has 16 ms:** set `script.TimeLimitMs = 5` once the script is loaded and you call its functions in each frame. 0 is no limit |
+| `timeLimitMs` | 100 for each call from C#, and as much for compiling a text that you load | Long enough to load a mod, short enough that a player sees a hitch and not a frozen game. **A frame has 16 ms:** set `script.TimeLimitMs = 5` once the script is loaded and you call its functions in each frame. 0 is no limit |
 | `memoryLimit` | 16 MB | Far more than a mod's own tables take, and little enough for a phone: the attacks below took a process from 37 to 84 MB at most, with 64 MB to 195. A text of 100,000 characters compiles, one of a million does not. 0 is no limit |
 | `languageVersion` | that of `Script.DefaultOptions` | |
 
@@ -61,13 +61,17 @@ slots, jumps to anywhere) and not as a Lua error.
 under Linux and macOS: it returns nil. On the .NET Framework and on Mono under Windows it runs the command with `cmd.exe`.
 
 **The types you register are the other half.** A script calls every public member of a registered type, with any argument. Unity's
-components do not show it the methods that call C# by a name in text ([which](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)),
-but a `GameObject` that you register shows its own `SendMessage`. Do not register `System.Type`, `MethodInfo` or another class of
-`System.Reflection`: `Type.InvokeMember` and `MethodInfo.Invoke` call anything.
+classes do not show it the methods that call C# by a name in text ([which](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
+Do not register `System.Type`, `MethodInfo` or another class of `System.Reflection`: `Type.InvokeMember` and `MethodInfo.Invoke` call
+anything. A command and a menu item write [a list of everything that a script can reach](registration.md#a-list-of-what-a-script-can-reach),
+with such members marked; keep it in version control.
 
 The JSON hosts (command line worker, browser, Java) take `timeLimitMs`, `instructionLimit` and `memoryLimit` when they
 create a context ([hosting.md](hosting.md#limits)). They have `load`, refuse dumps in it and from the host (unless the context was created with `allowBytecode`), and read modules only
 from the host.
+
+The [library's loops](../src/TestRunners/LibraryLoops/Program.cs) are read by a test: one whose length a script chooses reports its work to the
+time limit, or stands on [a list](../src/TestRunners/LibraryLoops/reasons.txt) with the reason why no script can make it long. The same holds for buffers.
 
 ## Attacks
 
@@ -95,6 +99,7 @@ without memory: a script that keeps its table or string in a global (set the glo
 | Source nested 100,000 levels deep | nothing to set | syntax error "chunk has too many syntax levels" | `Hostile_DeepNesting` |
 | JSON or tables nested deep, for `json.parse` and `json.serialize` | nothing to set: 200 levels | error "json nesting exceeds 200 levels" | `Hostile_DeepNesting` |
 | Pattern that backtracks for years | time; an instruction limit does not stop it | stopped | `Hostile_PatternBacktracking` |
+| A long text, name or path list for a library function, so that one call works or grows without end | time, memory | stopped, or error "not enough memory" | `Limits_AFunctionAsksForMemoryBeforeItTakesIt` and the rest of `LibraryLimitTests` |
 | Coroutines without end, kept | memory | error "not enough memory" | `Hostile_CoroutineFlood` |
 | Coroutines without end, dropped | time | stopped | `Hostile_CoroutineFlood` |
 | Coroutine that starts a coroutine, and so on | nothing to set: 200 levels | error "C stack overflow" | `Hostile_CoroutineFlood` |
@@ -125,8 +130,6 @@ run the same files.
   ([hosting.md](hosting.md#memory)).
 - **Your own functions.** A C# function that a script can call has no limits. Memory behind userdata does not count. An
   exception that is not a `ScriptRuntimeException` passes `pcall` and reaches the host as it is.
-- **The time to compile the text of `DoString`.** It comes before the call that the time limit measures, so only the memory limit
-  ends it: with 16 MB after 60 ms at most here, with 64 MB after 0.3 s.
 - **The size of one long `load`.** Compiling is counted while it runs, so the limits of memory, time and instructions stop
   it. But it takes far more than its text: 110 to 210 bytes per character at its peak, and it keeps 60 to 120. With 64 MB, texts of
   0.3 to 0.6 million characters still compile, in 0.3 s, and the managed heap goes to 80 to 140 MB (.NET 8, Linux x64).
@@ -139,8 +142,9 @@ run the same files.
 - **Text in errors.** A script chooses its messages, chunk names and function names, and how long they are. An
   exception can hold 40,000 stack frames. Cut them before you log them.
 - **Load on the machine.** A script may use its whole time limit in every call. Limit how often it is called.
-- **The `debug` module and dumps.** Do not give either to a script that you do not trust.
-- **Small thread stacks under IL2CPP.** 200 levels of C# calls need up to 601 KB on Linux x64
-  ([measured](research/2026-12-23-il2cpp-without-unity.md#native-stack)). On a smaller stack the player ends.
+- **The `debug` module, `io` and dumps.** Do not give any of them to a script that you do not trust. Reading a file asks no limit.
+- **Small thread stacks under IL2CPP.** 200 levels of C# calls need up to 637 KB on Linux x64 and 705 KB on ARM64
+  ([measured](research/2026-12-24-il2cpp-arm64.md#native-stack) before the register engine). On a smaller stack the player ends. A thread that
+  you start yourself for scripts gets 1 MB or more.
 
-The tests ran on .NET 8. They are part of the suite that Mono, NativeAOT and Unity run.
+The tests that the tables name are part of the suite that runs on .NET, Mono, NativeAOT and as IL2CPP code.

@@ -190,11 +190,13 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				long size;
 				int padding;
 				Kind kind = format.Next(sb.Length, "pack", out size, out padding);
+				executionContext.LibraryWork(1);
 
 				if (size + padding > int.MaxValue - sb.Length)
 					throw ScriptRuntimeException.BadArgument(arg, "pack", "result too long");
 
 				LongText.CheckLength(sb.Length + size + padding);
+				executionContext.CheckBuffer(sb.Length + (int)size + padding);
 				sb.Append('\0', padding);
 				arg++;
 
@@ -249,6 +251,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 							throw ScriptRuntimeException.BadArgument(arg, "pack", "string length does not fit in given size");
 
 						LongText.CheckLength((long)sb.Length + size + s.Length);
+						executionContext.CheckBuffer(sb.Length + (int)size + s.Length);
 						AppendInteger(sb, (ulong)s.Length, format.Little, (int)size, false);
 						sb.Append(s);
 						break;
@@ -261,6 +264,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 							throw ScriptRuntimeException.BadArgument(arg, "pack", "string contains zeros");
 
 						LongText.CheckLength((long)sb.Length + s.Length + 1);
+						executionContext.CheckBuffer(sb.Length + s.Length + 1);
 						sb.Append(s).Append('\0');
 						break;
 					}
@@ -287,6 +291,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				long size;
 				int padding;
 				Kind kind = format.Next(total, "packsize", out size, out padding);
+				executionContext.LibraryWork(1);
 
 				if (kind == Kind.String || kind == Kind.ZString)
 					throw ScriptRuntimeException.BadArgument(0, "packsize", "variable-length format");
@@ -349,7 +354,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		{
 			Format format = new Format(Library55.String(args, 0, "unpack"));
 			string data = Library55.String(args, 1, "unpack");
-			long first = args.Count > 2 && args.TypeAt(2) != DataType.Nil ? Library55.Integer(args, 2, "unpack") : 1;
+			long first = Library55.IsGiven(args, 2) ? Library55.Integer(args, 2, "unpack") : 1;
 			long start = StringLibrary55.Start(first, data.Length) - 1;
 
 			if (start > data.Length)
@@ -371,6 +376,9 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 				if (results.Count >= TableModule.MaxUnpackResults)
 					throw new ScriptRuntimeException("too many results");
+
+				executionContext.LibraryWork(1);
+				executionContext.CheckResults(results.Count);
 
 				switch (kind)
 				{
@@ -414,7 +422,6 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				pos += (int)size;
 			}
 
-			executionContext.LibraryWork(results.Count);
 			results.Add(DynValue.NewInteger(pos + 1));
 			return DynValue.NewTuple(results.ToArray());
 		}

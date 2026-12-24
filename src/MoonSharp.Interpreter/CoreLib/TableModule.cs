@@ -414,7 +414,10 @@ namespace MoonSharp.Interpreter.CoreLib
 					sb.Append(s);
 
 					if (s != null && s.Length > longValue)
+					{
+						executionContext.StringWork(s.Length + sep.Length);
 						executionContext.CheckBuffer(sb.Length);
+					}
 
 					// Lets the host's interrupt handler stop a concatenation of millions of values.
 					if (((i - start) & 1023) == 1023)
@@ -445,6 +448,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			Table t = args.AsType(0, "maxn", DataType.Table, false).Table;
 			double max = 0;
 			int n = 0;
+			executionContext.LibraryWork(t.Places >> 3); // the places of keys that are gone have no key
 
 			foreach (DynValue key in t.Keys)
 			{

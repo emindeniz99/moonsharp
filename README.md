@@ -15,16 +15,19 @@ what is different, and http://www.moonsharp.org has the documentation of the ori
 - **.NET application:** [first steps](#first-steps-in-a-net-project).
 - **Not sure that it is the right library?** [MoonSharp or xLua-NG](docs/choosing.md), which runs Lua in C, side by side with
   measured numbers.
+- **Know what you look for?** [What to read next](#5-what-to-read-next), by what you want to do.
 
 **Coming from MoonSharp 2.0 or from an earlier build of this fork?** A new `Script` runs Lua 5.5, not 5.2.
 [From Lua 5.2 to 5.5](docs/lua-5.2-to-5.5.md) has the one line that keeps your scripts as they are, and what changes
 if you move them. [Upgrading from MoonSharp 2.0.0](docs/upgrading.md) is one page of what such a game meets, each with its
 symptom and its remedy, most frequent first.
 
-What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. It ran on an
-[Android phone](docs/comparison-xlua-ng.md) in October 2026. Since then its tests run as IL2CPP code of Unity 2021.3, 2022.3 and
-6000.0 on Linux, without the engine: 3 to 6 of about 2,000 fail, for reasons outside the library
-([x64](docs/research/2026-12-24-il2cpp-older-unity.md), [ARM64](docs/research/2026-12-24-il2cpp-arm64.md)).
+What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. An older state ran on an
+[Android phone](docs/comparison-xlua-ng.md) in October 2026, and nothing since. The tests run as IL2CPP code of Unity 2021.3, 2022.3 and
+6000.0 on Linux, without the engine: 2 to 4 of about 2,260 fail, for reasons outside the library
+([numbers](docs/research/2026-12-24-incremental-collector.md#result), [reasons](docs/research/2026-12-24-il2cpp-older-unity.md#result)).
+
+<a id="unity-package"></a>
 
 ## Unity Package (UPM)
 
@@ -155,42 +158,26 @@ phones is one command per platform: [PHONE.md](src/Unity/PhoneTest/PHONE.md).
 `org.moonsharp.debugger.vscode` goes into `Packages` in the same way: the artifact `unity-package-vscode-debugger-tgz`, or
 the second folder in `.upm-staging`. It needs the interpreter package. Then [docs/debugging.md](docs/debugging.md).
 
-### Why generated bindings
+### 5. What to read next
 
-On phones they are about three times faster than `UserData.RegisterType<T>()`, which uses reflection
-([docs/unity-setup.md](docs/unity-setup.md#generated-bindings-and-reflection)).
+In the order in which a game needs it. Each page stands on its own.
 
-### Ship bytecode
-
-Loading the source of its scripts is the largest part of a game's start. As bytecode, 200 KB of Lua load in 16 ms instead of
-45 and take two thirds of the memory (IL2CPP code on Linux x64, not on a phone). **MoonSharp > Compile Scripts at Build** turns it on.
-[docs/game-start.md](docs/game-start.md) has what it does, what to know before a game downloads bytecode, and how to load without a pause.
-
-### Little garbage in each frame
-
-A script written as usual can make 37 KB of garbage in a frame, and the same game 1.2 KB (IL2CPP code on Linux x64, not on a phone).
-[docs/frame-garbage.md](docs/frame-garbage.md) has the rules, by what they save.
-
-### A script over many frames
-
-`wait(2)` and `wait_until(condition)` in a function of a script, several such functions side by side, and the ones of an
-object that end with it: a scheduler of 150 lines of Lua in the sample "Scripts over many frames", one call from C# in a
-frame, no garbage. [docs/frames.md](docs/frames.md) has how to use it.
-
-### Managed code stripping
-
-The packages keep what they need at every Managed Stripping Level. Types that you do not name in code may need `[Preserve]`
-([docs/unity-setup.md](docs/unity-setup.md#managed-code-stripping)).
-
-### Lua files as assets
-
-Unity imports `.lua` files as `TextAsset`s once the package is in the project. How scripts are found, renaming `.txt` files, and
-what to do when another package imports `.lua` too: [docs/unity-setup.md](docs/unity-setup.md#lua-files-as-assets).
-
-### Completion in your code editor
-
-**MoonSharp > Generate LuaCATS Definitions** writes what your scripts can use, for completion and checks in Visual Studio Code and
-others: [docs/luacats.md](docs/luacats.md#in-unity).
+| You want to | Read |
+|---|---|
+| see a whole game | [first-game.md](docs/first-game.md): a tower, waves and a shop, with the messages of the usual mistakes |
+| use your C# types in a script | [csharp-types.md](docs/csharp-types.md): methods, constructors, enums, events, lists. `[MoonSharpUserData]` makes generated bindings, about three times faster in an IL2CPP player than `UserData.RegisterType<T>()`, which uses reflection ([source-generator.md](docs/source-generator.md)) |
+| let scripts reach these types and nothing else | [registration.md](docs/registration.md) |
+| wait in a script: two seconds, or until a door is open | [frames.md](docs/frames.md), without garbage and with one call from C# in a frame |
+| wait for a download or another task of C# | [await.md](docs/await.md) |
+| run scripts from players, such as mods | [safe-scripts.md](docs/safe-scripts.md): limits on time, memory and what a script reaches, all off until you set them |
+| send new scripts to an app that is in the store | [script-updates.md](docs/script-updates.md) |
+| find a mistake | [debugging.md](docs/debugging.md) |
+| have completion and checks in your code editor | [luacats.md](docs/luacats.md#in-unity): **MoonSharp > Generate LuaCATS Definitions** |
+| have no hitches | [frame-garbage.md](docs/frame-garbage.md): the same game with 37 KB of garbage in a frame and with 1.2 |
+| start faster | [game-start.md](docs/game-start.md): when to ship bytecode, and how to load without a pause |
+| know how Unity finds `.lua` files, or what code stripping and the incremental collector do | [unity-setup.md](docs/unity-setup.md) |
+| know where a script behaves otherwise than in real Lua | [lua-differences.md](docs/lua-differences.md) |
+| use a Lua library that you know | [libraries.md](docs/libraries.md): 28 that were tried, and what each needs |
 
 ## First steps in a .NET project
 
@@ -249,8 +236,8 @@ public class Player
   type of the list. Then it has the members of C#: `list[0]`, `list.Count`.
 - **Async.** A script waits for a C# method that returns a `Task`, when you run it with `DoStringAsync` or `CallAsync`
   ([docs/await.md](docs/await.md)). In a plain `DoString` or `Call` such a call is an error.
-- **Threads.** One thread at a time in a `Script`. Give each thread its own. Call `Script.WarmUp()` once, on Unity's main
-  thread, before you start them.
+- **Threads.** One thread at a time in a `Script`. Give each thread its own. Call `Script.WarmUp()` once before you
+  start them, in Unity on its main thread.
 - **Coroutines.** `script.Call` cannot run a function that yields. Make a coroutine of it with
   `script.CreateCoroutine(function).Coroutine` and call `Resume()` until its `State` is `CoroutineState.Dead`.
 - **Scripts of somebody else** need limits: [docs/safe-scripts.md](docs/safe-scripts.md).
@@ -274,17 +261,21 @@ Give the version another number each time you pack: NuGet keeps the first packag
 
 - **Lua 5.5** with 64-bit integers, or **Lua 5.2** per script, coroutines and most of the standard library included.
   Scripts written for MoonSharp's Lua 5.2 need [one line or a few changes](docs/lua-5.2-to-5.5.md). [What differs](docs/lua-differences.md) is written down,
-  and [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option) is an option.
-- **C# from Lua and Lua from C#.** Scripts reach the types that you name and nothing else
-  ([docs/registration.md](docs/registration.md)).
-- **Register code**, a second form of bytecode that the scripts run as: about 0.7 of the time of the engine before it.
-  One option turns it off ([docs/register-code.md](docs/register-code.md)).
+  [28 libraries from LuaRocks](docs/libraries.md) were run against real Lua, and [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option)
+  is an option.
+- **C# from Lua and Lua from C#** ([docs/csharp-types.md](docs/csharp-types.md)). Scripts reach the types that you name and
+  nothing else ([docs/registration.md](docs/registration.md)).
+- **Register code**, a second form of bytecode that the scripts run as: about 0.7 of the time of the engine before it, as IL2CPP
+  code on Linux x64. One option turns it off ([docs/register-code.md](docs/register-code.md)).
 - **Generated bindings**, about three times faster than reflection in an IL2CPP player
   ([docs/source-generator.md](docs/source-generator.md)).
 - **A sandbox in one line** for scripts you do not trust, a mod or a level from a player: `Script.CreateSandboxed()` has no files, no
   bytecode, read-only libraries, 100 ms for each call and 16 MB ([docs/safe-scripts.md](docs/safe-scripts.md)).
-- **Bytecode**, which loads 200 KB of Lua in 16 ms in place of 45 ([docs/game-start.md](docs/game-start.md)).
+- **Bytecode**, which loads in about a third of the time of source and runs on the older engine for now ([docs/game-start.md](docs/game-start.md)).
 - **A debugger** for Visual Studio Code ([docs/debugging.md](docs/debugging.md)).
+
+<!-- LEAD: new numbers of the final engine: "0.7 of the time" above, and one sentence here on the speed against xLua-NG and other C# engines
+(a proposal is in docs/research/2026-12-24-next-engine-verdict.md, part 5). -->
 
 The whole list is in [docs/features.md](docs/features.md).
 

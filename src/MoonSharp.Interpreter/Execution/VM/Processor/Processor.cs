@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using MoonSharp.Interpreter.DataStructs;
@@ -391,7 +390,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (m_Debug.EntryDepth++ == 0)
 			{
 				m_Debug.Executed = 0;
-				m_Debug.Deadline = m_Script.TimeLimitMs == 0 ? 0 : Stopwatch.GetTimestamp() + Stopwatch.Frequency * m_Script.TimeLimitMs / 1000;
+				m_Debug.Deadline = DeadlineFromNow();
 				m_Debug.NextInterruptCheck = INTERRUPT_INTERVAL + 1;
 				m_Debug.Armed = m_Debug.Countdown = INTERRUPT_INTERVAL + 1;
 				m_Debug.AskSoon = false;

@@ -112,7 +112,14 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 					return Context.Call(Order, a.ToDynValue(), b.ToDynValue()).CastToBool();
 
 				if (a.Type == DataType.String && b.Type == DataType.String)
-					return string.CompareOrdinal((string)a.Object, (string)b.Object) < 0;
+				{
+					string x = (string)a.Object, y = (string)b.Object;
+
+					if (x != null && y != null && x.Length >= 1024 && y.Length >= 1024)
+						Context.StringWork(System.Math.Min(x.Length, y.Length));
+
+					return string.CompareOrdinal(x, y) < 0;
+				}
 
 				return TableModule.LessThanOther(Context, a, b);
 			}
@@ -374,7 +381,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			DynValue t = plain != null ? null : Checked(args, 0, "concat");
 			// In the order of Lua: the length, the separator, the range.
 			long length = plain != null ? plain.Length : Length(executionContext, t);
-			string separator = args.Count > 1 && args.TypeAt(1) != DataType.Nil ? Library55.String(args, 1, "concat") : "";
+			string separator = Library55.IsGiven(args, 1) ? Library55.String(args, 1, "concat") : "";
 			long first = Library55.Optional(args, 2, "concat", 1);
 			long last = Library55.Optional(args, 3, "concat", length);
 
@@ -399,6 +406,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				LongText.CheckLength(text.Length + (long)s.Length + separator.Length);
 				LongText.Append(text, s);
 
+				executionContext.StringWork(s.Length + separator.Length);
 				executionContext.CheckBuffer(text.Length);
 
 				// Not in the condition of the loop: the last position can be the largest integer.
@@ -420,7 +428,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			long from = Library55.Integer(args, 1, "move");
 			long end = Library55.Integer(args, 2, "move");
 			long to = Library55.Integer(args, 3, "move");
-			DynValue target = args.Count > 4 && args.TypeAt(4) != DataType.Nil ? Checked(args, 4, "move") : source;
+			DynValue target = Library55.IsGiven(args, 4) ? Checked(args, 4, "move") : source;
 
 			if (end >= from)
 			{

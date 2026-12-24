@@ -1,0 +1,62 @@
+# name || setup || the call || version, where it is not both || megabytes that one call may allocate, where 200 are too few
+
+pack c huge ||  || return string.pack('c400000000', 'x') || 5.5
+pack many z || s = ('x'):rep(1e6) t = {} for i = 1, 200 do t[i] = s end f = ('z'):rep(200) || return #string.pack(f, table.unpack(t)) || 5.5
+unpack pack 1M || d = ('b'):rep(999000) || return (string.unpack(d, d)) || 5.5
+byte 1M || s = ('x'):rep(999000) || return (s:byte(1, -1))
+byte 1M 52 || s = ('x'):rep(999000) || return (s:byte(1, -1)) || 5.2
+unicode 1M 52 || s = ('x'):rep(999000) || return (s:unicode(1, -1)) || 5.2
+codepoint 1M || s = ('x'):rep(999000) || return (utf8.codepoint(s, 1, -1)) || 5.5
+contains || s = ('a'):rep(2e6) p = ('a'):rep(5e5) .. 'b' .. ('a'):rep(5e5) || return string.contains(s, p)
+startsWith || s = ('a'):rep(3e6) p = ('a'):rep(3e6-1)..'b' || return string.startsWith(s, p), string.endsWith(s, p)
+print 2nd || s = ('a'):rep(3e6) || print('', s)
+number 2nd || s = (' '):rep(3e6) .. '1' || return math.max(1, s)
+number 2nd 52 || s = (' '):rep(3e6) .. '1' || return math.max(1, s) || 5.2
+number digits 2nd || s = ('1'):rep(3e6) || return math.fmod(1, s) || 5.5
+arith || s = (' '):rep(3e6) .. '1' || return 1 + s
+metasort || t = setmetatable({}, {}) a = ('a'):rep(1e6) for i = 1, 6 do t[i] = a .. i end || table.sort(t)
+date %c || f = ('%c'):rep(1e6) || return #os.date(f) ||  || 1500
+date %c 52 || f = ('%c'):rep(1e6) || return #os.date(f) || 5.2 || 1500
+date plain || f = ('%d'):rep(5e5) || return #os.date(f)
+q || s = ('\0'):rep(3e6) || return #string.format('%q', s)
+q many || s = ('x'):rep(1e6) t = {} for i = 1, 200 do t[i] = s end f = ('%q'):rep(200) || return #string.format(f, table.unpack(t))
+.99f || t = {} for i = 1, 1e5 do t[i] = 1e300 end f = ('%.99f'):rep(1e5) || return #string.format(f, table.unpack(t))
+.0f || t = {} for i = 1, 1e5 do t[i] = 1e300 end f = ('%.0f'):rep(1e5) || return #string.format(f, table.unpack(t))
+%.1s 2nd || s = ('a'):rep(3e6) || return string.format('%.1s', s)
+%% || f = ('%%'):rep(3e6) || return #string.format(f)
+minexpand || s = ('b'):rep(1e5) p = '[' .. ('a'):rep(1e6) .. 'b]-c' || return s:find(p)
+maxexpand || s = ('b'):rep(63) .. 'x' p = '[' .. ('a'):rep(3e6) .. 'b]*c' || return s:find(p)
+capture back || s = ('a'):rep(4e6) || return s:find('(a*)%1b')
+gsub %0 || s = ('a'):rep(3e6) r = ('%0'):rep(1e5) || return #(s:gsub('.+', r))
+gsub empty caps || s = 'a' r = ('%1'):rep(2e6) || return #(s:gsub('()', r))
+searchpath || n = ('n'):rep(1e5) p = ('?;'):rep(1e5) || return package.searchpath(n, p)
+searchpath replace || n = ('a'):rep(2e6) p = '?' sep = ('a'):rep(5e5) .. 'b' .. ('a'):rep(5e5) || return package.searchpath(n, p, sep)
+LUA_PATH || n = ('n'):rep(1e4) t = {} for i = 1, 20000 do t[i] = i .. '?' end LUA_PATH = table.concat(t, ';') || return require(n) ||  || 1500
+searchers || n = ('n'):rep(1e6) t = package.searchers for i = 1, 500 do t[i] = tostring end || return require(n)
+globals || for i = 1, 5e4 do _G['g' .. i] = 1 end || for i = 1, 100 do pcall(string.rep) end
+json holes || t = {} for i = 1, 2e5 do t[i] = i end for i = 2, 2e5 do t[i] = nil end || json.serialize(t)
+json string || s = ('\1'):rep(3e6) || return #json.serialize({ s })
+json parse digits || s = '[' .. ('1'):rep(3e6) .. ']' || return json.parse(s)
+dynamic long || s = ('1+'):rep(1e5) .. '1' || return dynamic.eval(s)
+dynamic prep || p = dynamic.prepare(('1+'):rep(5e4) .. '1') || return dynamic.eval(p)
+tonumber base || s = ('1'):rep(3e6) || return tonumber(s, 10)
+rep sep || s = ('1'):rep(1e6) || return #(''):rep(2, s)
+error text || s = ('1'):rep(3e6) || error(s)
+string.dump || c = {} for i = 1, 3000 do c[i] = 'x=' .. i end f = load(table.concat(c, ' ')) || return #string.dump(f)
+upper || s = ('a'):rep(3e6) || return #s:upper()
+reverse || s = ('a'):rep(3e6) || return #s:reverse()
+tostring meta || t = setmetatable({}, { __tostring = function() return S end }) S = ('a'):rep(3e6) || print('', t)
+setmeta name || S = ('a'):rep(3e6) t = setmetatable({}, { __name = S }) || return tostring(1, t), string.format('%s', t)
+utf8 char || t = {} for i = 1, 2e5 do t[i] = 65 end || return #utf8.char(table.unpack(t)) || 5.5
+warn || s = ('a'):rep(3e6) || warn('', s) || 5.5
+select || t = {} for i = 1, 2e5 do t[i] = i end || return (select(2, table.unpack(t)))
+bit32 || s = (' '):rep(3e6) .. '1' || return bit32.band(1, s) || 5.2
+rawequal || a = ('a'):rep(3e6) b = ('a'):rep(3e6-1) .. 'a' || return rawequal(1, a)
+gmatch || s = ('a'):rep(3e6) || for w in s:gmatch('b') do end
+frontier || s = ('b'):rep(1e5) p = '%f[' .. ('a'):rep(1e6) .. 'c]' || return s:find(p)
+searchpath sep || n = ('a'):rep(1e6) r = ('b'):rep(1e6) || return package.searchpath(n, '?', 'a', r)
+path list || LUA_PATH = ('?;'):rep(3e6) || return require('x')
+warn on || s = ('a'):rep(3e6) warn('@on') || warn('', s) || 5.5
+maxn holes || t = {} for i = 1, 1e5 do t['k' .. i] = i end for i = 2, 1e5 do t['k' .. i] = nil end || return table.maxn(t) || 5.2
+concat long || s = ('x'):rep(1e6) t = {} for i = 1, 500 do t[i] = s end || return #table.concat(t)
+rep long || s = ('x'):rep(1e6) || return #s:rep(500)

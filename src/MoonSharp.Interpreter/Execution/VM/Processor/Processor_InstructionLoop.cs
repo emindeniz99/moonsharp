@@ -63,6 +63,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			CodeInstruction[] code;
 			ValueStack stack = m_ValueStack;
 			DebugContext debug = m_Debug;
+			CodeInstruction plain = default(CodeInstruction);
 
 			// Instructions that enter or leave a script function, or that end in a trap, come back here.
 			frame_changed:
@@ -77,7 +78,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// running function.
 			code = m_RootChunk.Code;
 
-			ref CodeInstruction i = ref code[instructionPtr];
+			// A reference that starts at a local variable may point to one later; the loop sets it before each use.
+			ref CodeInstruction i = ref plain;
 
 			while (true)
 			{
@@ -95,7 +97,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					// The debugger sees every instruction that a fused one replaces.
 					if (debug.ActiveDebugger != null)
 					{
-						i = ref Unfused(ref code[instructionPtr]);
+						// A copy with the instruction's own opcode, in a local variable: an array for each instruction was
+						// a third to two thirds of the time of a debugged script.
+						plain = code[instructionPtr];
+						plain.FusedOpCode = plain.OpCode;
+						i = ref plain;
 						goto dispatch;
 					}
 				}
@@ -1323,16 +1329,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int INTERRUPT_INTERVAL = 10000;
 
 		/// <summary>
-		/// A copy of an instruction without its fused opcode, for the debugger.
-		/// </summary>
-		private static ref CodeInstruction Unfused(ref CodeInstruction i)
-		{
-			CodeInstruction[] copy = { i };
-			copy[0].FusedOpCode = i.OpCode;
-			return ref copy[0];
-		}
-
-		/// <summary>
 		/// The slow path of the instruction loop, before the instruction at <paramref name="instructionPtr"/> runs.
 		/// True when the coroutine yields here because it ran <see cref="AutoYieldCounter"/> instructions.
 		/// </summary>
@@ -1572,7 +1568,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Counts <paramref name="steps"/> steps of the compiler as instructions, inside a call from the host.
+		/// Starts the clock for a load that no script asked for: compiling a stranger's text has a time limit of its own.
+		/// </summary>
+		internal void BeginLoad()
+		{
+			if (m_Debug.EntryDepth == 0)
+			{
+				m_Debug.LoadWork = 0;
+				m_Debug.LoadDeadline = DeadlineFromNow();
+			}
+		}
+
+		private long DeadlineFromNow()
+		{
+			return m_Script.TimeLimitMs == 0 ? 0 : Stopwatch.GetTimestamp() + Stopwatch.Frequency * m_Script.TimeLimitMs / 1000;
+		}
+
+		/// <summary>
+		/// Counts <paramref name="steps"/> steps of the compiler as instructions, inside a call from the host. Outside one
+		/// only the time limit looks at them.
 		/// </summary>
 		internal void CountLoadWork(int steps)
 		{
@@ -1580,6 +1594,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				m_Debug.Executed += steps;
 				LibraryWork(steps);
+			}
+			else if (m_Debug.LoadDeadline != 0 && (m_Debug.LoadWork += steps) >= INTERRUPT_INTERVAL)
+			{
+				m_Debug.LoadWork = 0;
+
+				if (Stopwatch.GetTimestamp() >= m_Debug.LoadDeadline)
+					throw new ScriptInterruptedException(0);
 			}
 		}
 
@@ -1602,6 +1623,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			CompareWork(a, b);
 			return a == b;
+		}
+
+		/// <summary>
+		/// Counts the long strings among the top <paramref name="count"/> values, the arguments of a C# function: most
+		/// functions over a string go over it once. Not only the first: math.max(1, s) reads a number.
+		/// </summary>
+		private void ArgumentWork(int count)
+		{
+			LuaValue[] items = m_ValueStack.Items;
+			int end = m_ValueStack.Count;
+
+			for (int k = end - count; k < end; k++)
+			{
+				string s = items[k].Object as string;
+
+				if (s != null && s.Length >= 1024)
+					StringWork(s.Length);
+			}
 		}
 
 		private void StringWork(ref LuaValue value)
@@ -2665,9 +2704,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 				}
 
-				// Most functions over a string go over their first argument or the result once.
-				if (argsCount > 0)
-					StringWork(ref m_ValueStack.Peek(argsCount - 1));
+				ArgumentWork(argsCount);
 
 				DynValue[] args = callback.ReadsArgumentsInPlace ? null : CreateArgsListForFunctionCall(argsCount);
 
@@ -2986,9 +3023,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				messageHandler = m_ValueStack[callee + 1].ToDynValue();
 			}
 
-			// As in the call without pcall: most functions over a string go over their first argument or the result once.
-			if (argsCount > skip)
-				StringWork(ref m_ValueStack[callee + skip]);
+			ArgumentWork(argsCount - skip);
 
 			CallbackFunction callback = (CallbackFunction)m_ValueStack[callee].Object;
 			SourceRef sref = GetCurrentSourceRef(instructionPtr - 1);
@@ -4146,6 +4181,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			LuaValue r = m_ValueStack.Pop().ToScalar();
 			LuaValue l = m_ValueStack.Pop().ToScalar();
+
+			// 'score ' .. n: the characters of both in one buffer, so that the text of the number is no garbage.
+			string joined = null;
+
+			if (l.Type == DataType.String)
+			{
+				if (r.Type != DataType.String)
+					joined = NumberFormatting.Concat(m_Script.JoinBuffer(), (string)l.Object, ref r, false, m_Lua55);
+			}
+			else if (r.Type == DataType.String)
+			{
+				joined = NumberFormatting.Concat(m_Script.JoinBuffer(), (string)r.Object, ref l, true, m_Lua55);
+			}
+
+			if (joined != null)
+			{
+				NewString(joined.Length);
+				m_ValueStack.PushObject(DataType.String, joined);
+				return instructionPtr;
+			}
 
 			string rs = r.CastToString();
 			string ls = l.CastToString();

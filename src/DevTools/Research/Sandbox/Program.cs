@@ -112,7 +112,7 @@ static class Program
 		}
 	}
 
-	// The host compiles the text of DoString before the call that the time limit measures: only the memory limit ends it.
+	// How long the host compiles before a limit ends it.
 	static void Text(long bytes)
 	{
 		Console.WriteLine("| text | characters | ends as | ms |\n|---|---:|---|---:|");
@@ -121,7 +121,7 @@ static class Program
 			{
 				string text = new StringBuilder().Insert(0, part, length / part.Length).ToString();
 				if (part == "x") text = "s = '" + text + "'";
-				Script s = Create(100, bytes);
+				Script s = Create(0, bytes);
 				var watch = Stopwatch.StartNew();
 				string end;
 				try { s.LoadString(text); end = "compiled"; }

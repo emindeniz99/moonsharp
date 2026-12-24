@@ -28,6 +28,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public long NextInterruptCheck;
 			// When that call has run for Script.TimeLimitMs, as Stopwatch.GetTimestamp counts. 0 without a limit.
 			public long Deadline;
+			// The same for a load that the host starts outside a call (Processor.BeginLoad), and its steps since the last look.
+			public long LoadDeadline;
+			public int LoadWork;
 			// Coroutines with an AutoYieldCounter that run now: every instruction takes the slow path.
 			public int AutoYielding;
 			// Calls into the Script that have not returned yet (host calls, callbacks, resumes).

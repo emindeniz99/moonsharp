@@ -48,7 +48,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static long OptionalInteger(CallbackArguments args, int index, string function, long defaultValue)
 		{
-			return args.Count > index && args.TypeAt(index) != DataType.Nil ? Library55.Integer(args, index, function) : defaultValue;
+			return Library55.IsGiven(args, index) ? Library55.Integer(args, index, function) : defaultValue;
 		}
 
 		// Decodes the code point at pos; returns the position after it, or -1 for a surrogate without its pair.
@@ -114,6 +114,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			if (pose - posi >= TableModule.MaxUnpackResults)
 				throw new ScriptRuntimeException("stack overflow (string slice too long)");
 
+			executionContext.LibraryWork((int)(pose - posi));
 			List<DynValue> codes = null;
 
 			for (int pos = (int)posi - 1; pos < pose;)
@@ -132,9 +133,9 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 				codes = codes ?? new List<DynValue>();
 				codes.Add(DynValue.NewInteger(code));
+				executionContext.CheckResults(codes.Count);
 			}
 
-			executionContext.LibraryWork(codes.Count);
 			return DynValue.NewTuple(codes.ToArray());
 		}
 

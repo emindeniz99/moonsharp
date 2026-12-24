@@ -69,7 +69,55 @@ namespace MoonSharp.Interpreter.Loaders
 		/// <returns></returns>
 		public virtual string ResolveModuleName(string modname, Table globalContext)
 		{
-			return ResolveModuleName(modname, GetModulePaths(globalContext));
+			string[] paths = GetModulePaths(globalContext);
+
+			if (paths == null || (modname.Length < 256 && paths.Length < 256))
+				return ResolveModuleName(modname, paths);
+
+			// A script chose a long name or many paths: one after the other, so that its limits are asked between them.
+			foreach (string path in paths)
+			{
+				CountPath(globalContext.OwnerScript, path, modname, 0);
+				string file = ResolveModuleName(modname, new[] { path });
+
+				if (file != null)
+					return file;
+			}
+
+			return null;
+		}
+
+		/// <summary>
+		/// Asks the memory limit before a list of paths is split: each part is an object, also one of a character.
+		/// </summary>
+		internal static string CheckPathList(Script script, string path)
+		{
+			if (script != null)
+				script.CheckBuffer((int)Math.Min(20L * path.Length, int.MaxValue));
+
+			return path;
+		}
+
+		/// <summary>
+		/// Asks the limits of the script before <see cref="ExpandPath"/>: the name goes into each '?', so the file name
+		/// can be as long as both multiplied. <paramref name="written"/> is the length of the text that it is added to.
+		/// </summary>
+		internal static void CountPath(Script script, string path, string modname, int written)
+		{
+			long length = path.Length;
+
+			if (modname.Length > 1)
+				foreach (char c in path)
+					if (c == '?')
+						length += modname.Length - 1;
+
+			CoreLib.StringLib.LongText.CheckLength(written + length + 16);
+
+			if (script != null)
+			{
+				script.CheckBuffer(written + (int)length + 16);
+				script.MainProcessor.WorkInCall(16 + (int)(length >> 3));
+			}
 		}
 
 		string[] GetModulePaths(Table globalContext)
@@ -81,7 +129,7 @@ namespace MoonSharp.Interpreter.Loaders
 			DynValue luaPath = globalContext.RawGet("LUA_PATH");
 
 			if (luaPath != null && luaPath.Type == DataType.String)
-				paths = UnpackStringPaths(luaPath.String);
+				paths = UnpackStringPaths(CheckPathList(globalContext.OwnerScript, luaPath.String));
 
 			// package.path holds the script's own paths (it starts empty), searched before the host's.
 			DynValue package = globalContext.RawGet("package");
@@ -94,11 +142,12 @@ namespace MoonSharp.Interpreter.Loaders
 			if (packagePath == null)
 				throw new ScriptRuntimeException("'package.path' must be a string") { DoNotDecorateMessage = true };
 
-			var all = new List<string>(UnpackStringPaths(packagePath));
+			var all = new List<string>(UnpackStringPaths(CheckPathList(globalContext.OwnerScript, packagePath)));
+			var known = new HashSet<string>(all);
 
 			if (paths != null)
 				foreach (string path in paths)
-					if (!all.Contains(path))
+					if (known.Add(path))
 						all.Add(path);
 
 			return all.ToArray();
@@ -114,7 +163,10 @@ namespace MoonSharp.Interpreter.Loaders
 
 			if (paths != null)
 				foreach (string path in paths)
+				{
+					CountPath(globalContext.OwnerScript, path, modname, sb.Length);
 					sb.Append("\n\tno file '").Append(ExpandPath(path, modname)).Append('\'');
+				}
 
 			return sb.Length > 0 ? sb.ToString() : "\n\tno path to search: set ModulePaths of the script loader, to { \"?.lua\" } for example";
 		}

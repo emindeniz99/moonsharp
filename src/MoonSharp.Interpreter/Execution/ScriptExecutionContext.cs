@@ -504,8 +504,16 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="CheckBuffer"/> for an array of <paramref name="count"/> new values, before the VM counts them as results.
+		/// </summary>
+		internal void CheckResults(int count)
+		{
+			CheckBuffer(24 * count); // in characters: a reference and a DynValue
+		}
+
+		/// <summary>
 		/// <see cref="LibraryWork"/> for an operation that goes over <paramref name="length"/> characters once.
-		/// The VM counts the first argument and the result of every library function.
+		/// The VM counts the arguments and the result of every library function.
 		/// </summary>
 		internal void StringWork(int length)
 		{

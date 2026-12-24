@@ -227,7 +227,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 					}
 					// Not for a char: the first digit of the number's text is no answer.
 					if (stringSubType != StringConversions.StringSubtype.None && stringSubType != StringConversions.StringSubtype.Char)
-						str = value.IsInteger ? LuaInteger.ToString(value.Integer) : strict ? NumberFormatting.ToLua55String(value.Number) : NumberFormatting.ToShortestString(value.Number);
+						str = value.IsInteger ? LuaInteger.ToString(value.Integer) : strict ? NumberFormatting.ToLua55String(value.Number) : NumberFormatting.ToLua52String(value.Number);
 					break;
 				case DataType.String:
 					if (stringSubType != StringConversions.StringSubtype.None)

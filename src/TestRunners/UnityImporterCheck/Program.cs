@@ -201,7 +201,7 @@ namespace MoonSharp.UnityImporterCheck
 				Equal("other settings in the next build", "True", Build(() => (AssetDatabase.TextOf(Scripts + "main.lua").Length > without.Length).ToString()));
 				// What the game sets at its start, which the editor runs too (docs/game-start.md).
 				File.WriteAllText(Scripts + "luau.lua", "local n = 1 n += 2 return tostring(n)");
-				Equal("Luau that nobody turned on", Scripts + "luau.lua:(1,14-15): unexpected symbol near '+'", Build(() => "built"));
+				Equal("Luau that nobody turned on", Scripts + "luau.lua:(1,14-15): syntax error near '+'", Build(() => "built"));
 				Script.DefaultOptions.LuauFeatures = LuauFeatures.CompoundAssignment;
 				Equal("Luau", "3", Build(() => Game().DoFile("luau.lua").String));
 
@@ -385,6 +385,11 @@ namespace MoonSharp.UnityImporterCheck
 
 				File.WriteAllText(".luarc.json", "{}");
 				Equal("settings of the user", "warning: .luarc.json is not changed", Generate(typeof(GameScript)).Substring(0, 35));
+				UnityEditor.TypeCache.Project = typeof(GameScript);
+				MoonSharp.LuaCats.UnityMenu.Reach();
+				Debug.Logged.Clear();
+				Equal("what scripts reach", true.ToString(), File.ReadAllText("LuaReach.txt").Contains("\nglobal heal(String who, Int32 amount): Boolean\n").ToString());
+
 				Equal("settings of the user stay", "{}", File.ReadAllText(".luarc.json"));
 			}
 			finally

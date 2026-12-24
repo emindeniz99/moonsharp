@@ -92,7 +92,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if(isLambda)
 				m_Statement = CreateLambdaBody(lcontext);
 			else
-				m_Statement = CreateBody(lcontext);
+				m_Statement = CreateBody(lcontext, openRound.FromLine);
 
 			lcontext.LoopStackValues = loopStackValues;
 			lcontext.CallCount = callCount;
@@ -121,19 +121,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		}
 
 
-		private Statement CreateBody(ScriptLoadingContext lcontext)
+		private Statement CreateBody(ScriptLoadingContext lcontext, int line)
 		{
 			Statement s = new CompositeStatement(lcontext);
 
-			if (lcontext.Lexer.Current.Type != TokenType.End)
-				throw new SyntaxErrorException(lcontext.Lexer.Current, "'end' expected near '{0}'", lcontext.Lexer.Current.Text)
-				{
-					IsPrematureStreamTermination = (lcontext.Lexer.Current.Type == TokenType.Eof)
-				};
-
-			m_End = lcontext.Lexer.Current.GetSourceRef();
-
-			lcontext.Lexer.Next();
+			m_End = CheckBlockEnd(lcontext, TokenType.End, "function", line).GetSourceRef();
 			return s;
 		}
 
@@ -184,6 +176,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 						throw new SyntaxErrorException(t, "')' expected near ','");
 
 					lcontext.Lexer.Next();
+
+					if (lcontext.Lexer.Current.Type == closeToken)
+						throw new SyntaxErrorException(lcontext.Lexer.Current, "<name> or '...' expected near {0}", Near(lcontext.Lexer.Current));
 				}
 				else
 				{

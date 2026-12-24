@@ -256,8 +256,8 @@ namespace MoonSharp.Interpreter
 		/// that calls the script again. A script that runs longer ends with <see cref="ScriptInterruptedException"/>, which
 		/// pcall cannot catch, and the next call has the whole time again. The clock is looked at where
 		/// <see cref="ScriptOptions.InterruptHandler"/> is called, which a host can use as well: every 10,000 instructions
-		/// or steps of a library function. A new value holds from the next call on. Compiling the text of DoString comes
-		/// before its call and is not limited by time, but by <see cref="MemoryLimit"/>.
+		/// or steps of a library function. A new value holds from the next call on. Compiling a text that the host loads
+		/// (DoString, LoadString, LoadFile) comes before its call and has the same time for itself, with the same exception.
 		/// </summary>
 		public int TimeLimitMs
 		{
@@ -307,6 +307,14 @@ namespace MoonSharp.Interpreter
 			meter.Run();
 			m_SeenByMeter = meter.Seen;
 			return meter;
+		}
+
+		// The characters of a text and a number that ".." joins, until they are a string.
+		char[] m_JoinBuffer;
+
+		internal char[] JoinBuffer()
+		{
+			return m_JoinBuffer ?? (m_JoinBuffer = new char[NumberFormatting.JoinBuffer]);
 		}
 
 		/// <summary>

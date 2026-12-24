@@ -111,8 +111,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			b.Globals["x"] = 2;
 			a.Options.ScriptLoader = new ModuleLoader("return x");
 			b.Options.ScriptLoader = new ModuleLoader("return x * 10");
-			Assert.AreEqual(1.0, a.DoString("return (require('m'))").Number);
-			Assert.AreEqual(20.0, b.DoString("return (require('m'))").Number);
+			Assert.AreEqual(1.0, a.DoString("return require('m')").Number);
+			Assert.AreEqual(20.0, b.DoString("return require('m')").Number);
 		}
 
 		sealed class ModuleLoader : Loaders.ScriptLoaderBase

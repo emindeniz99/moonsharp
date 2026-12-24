@@ -389,23 +389,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			var loader = new UnityAssetsScriptLoader(scripts) { ModulePaths = new[] { "scripts/?.lua" } };
 			Script s = NewScript(loader);
 
-			Assert.AreEqual("util.lua", s.DoString("return (require('game.util'))").String);
+			Assert.AreEqual("util.lua", s.DoString("return require('game.util')").String);
 			Assert.AreEqual("util.lua", s.DoFile("scripts/util.lua").String);
 			Assert.AreEqual("main.lua.txt", s.DoFile("main.lua").String, "the exact name comes first");
 			Assert.IsFalse(loader.ScriptFileExists("other.lua"));
 			StringAssert.Contains("'other.lua'", Assert.Throws<Exception>(() => s.DoFile("other.lua")).Message);
 		}
 
-		// Lua 5.4 and later: require returns what the searcher gave besides the loader, and the loader gets it.
+		// Lua 5.4 and later: package.preload gives the loader ':preload:'. require returns the module alone in both versions.
 		[Test]
-		public void Require_ReturnsTheExtraValueInLua55()
+		public void Require_GivesALoaderItsExtraValue()
 		{
 			const string code = @"
 				package.preload.pre = function(name, extra) return name .. tostring(extra) end
 				package.preload.none = function() end
 				local function all(...) local t = { select('#', ...), ... } for i = 1, #t do t[i] = tostring(t[i]) end return table.concat(t, ' ') end
 				return table.concat({ all(require('pre')), all(require('pre')), all(require('none')), tostring(package.loaders == nil) }, '|')";
-			Assert.AreEqual("2 pre:preload: :preload:|1 pre:preload:|2 true :preload:|true", new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(code).String);
+			Assert.AreEqual("1 pre:preload:|1 pre:preload:|1 true|true", new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(code).String);
 			Assert.AreEqual("1 prenil|1 prenil|1 true|false", new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).DoString(code).String);
 		}
 	}

@@ -413,13 +413,14 @@ namespace MoonSharp.Interpreter.CoreLib
 		//how it got the loader. If the loader returns any non-nil value, require assigns the returned value to
 		//package.loaded[modname]. If the loader does not return a non-nil value and has not assigned any value to
 		//package.loaded[modname], then require assigns true to this entry. In any case, require returns the final
-		//value of package.loaded[modname].
+		//value of package.loaded[modname]. Only that, also in Lua 5.5 mode, where Lua returns the extra value too: hosts
+		//read the result of "return require 'm'" (docs/lua-differences.md).
 		//
 		//If there is any error loading or running the module, or if it cannot find any loader for the module, then require
 		//signals an error.
 		//
 		//__require_clr_impl returns the module when package.loaded has it. Otherwise it runs the searchers and returns
-		//package.loaded, the loader, its extra value and whether require returns that too, as since Lua 5.4. require calls the loader in Lua, so that a module can yield
+		//package.loaded, the loader and its extra value. require calls the loader in Lua, so that a module can yield
 		//while it loads and require keeps working under pcall and when the host calls it.
 		[MoonSharpModuleMethod]
 		public static DynValue __require_clr_impl(ScriptExecutionContext executionContext, CallbackArguments args)
@@ -474,7 +475,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (loader.Type == DataType.Function || loader.Type == DataType.ClrFunction)
 				{
 					DynValue extra = (found.Type == DataType.Tuple && found.Tuple.Length > 1) ? found.Tuple[1] : DynValue.Nil;
-					return DynValue.NewTuple(loaded, loader, extra, executionContext.Lua55 ? DynValue.True : DynValue.Nil);
+					return DynValue.NewTuple(loaded, loader, extra);
 				}
 
 				if (loader.Type == DataType.String)
@@ -502,7 +503,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public const string require = @"
 function(name)
-	local loaded, loader, extra, both = __require_clr_impl(name)
+	local loaded, loader, extra = __require_clr_impl(name)
 	if loader == nil then
 		return loaded
 	end
@@ -514,9 +515,6 @@ function(name)
 	if m == nil then
 		m = true
 		loaded[name] = m
-	end
-	if both then
-		return m, extra
 	end
 	return m
 end";

@@ -23,6 +23,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(expected, Run(code, true), code);
 		}
 
+		[Lua52]
 		[Test]
 		public void CoroutineResume_ErrorHasThePositionInTheCoroutine()
 		{
@@ -60,6 +61,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The line was that of the statement's start, or of the first '..'.
+		[Lua52]
 		[Test]
 		public void ConstructorAndConcat_OverSeveralLines()
 		{
@@ -82,6 +84,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			LikeLua("false | m", "return pcall(coroutine.wrap(error), 'm')");
 		}
 
+		[Lua52]
 		[Test]
 		public void Coroutines_PassErrorValuesThatAreNotStringsByIdentity()
 		{
@@ -222,6 +225,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Lua52]
 		[Test]
 		public void MessageHandler_SeesTheLineOfTheFailingOperator()
 		{
@@ -237,6 +241,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			LikeLua("false | c:2: h", "return xpcall(function()\n local x = nil + 1 end, function() local ok, e = pcall(function() error('h', 4) end) return e end)");
 		}
 
+		[Lua52]
 		[Test]
 		public void MessageHandler_BelowACSharpFunctionSeesItWithoutALine()
 		{
@@ -348,6 +353,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Lua52]
 		[Test]
 		public void LuaLocations_LineInsideAStatementOverSeveralLines()
 		{

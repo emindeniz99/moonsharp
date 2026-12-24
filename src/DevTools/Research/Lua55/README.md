@@ -14,6 +14,7 @@ published there.
 | `generate.py` | `generate.py <count> [seed]` writes small random programs in the form of the case files, for a comparison of the two engines on thousands of them |
 | `expected.lua` | Run by Lua 5.5.1 on the cases: the results of each chunk as `tostring` gives them, or its error |
 | `programs/numbers.py SEED COUNT [kind,...]` | Random programs around the limits of integers and floats: `expr`, `cond`, `loops`, `keys`, `maths`, `texts`, `steps`; the library: `pack`, `utf`, `tables`, `strs`, `coros`; the syntax: `close`, `names`. The same value is a constant, a local, an upvalue, a field or an argument |
+| `programs/library.py SEED COUNT`, `programs/library.lua`, `programs/compare_library.py` | Random calls of the whole library with arguments near the edges: integers around 2^31, 2^32 and 2^63, floats with and without an integer value, numerals as strings, tables with metamethods. Left are the differences of docs/lua-differences.md, `os.date` of two moments, and wording |
 | `programs/run/`, `programs/harness.lua` | Run the programs in Lua 5.5 mode: as usual, without fused instructions, in a coroutine that yields every seven instructions, and after the host stopped the same program in the middle. `lua harness.lua FILE` runs them on Lua 5.5.1 |
 | `programs/compare.py` | Compares the two outputs and groups the differences. What is left are the differences of docs/lua-differences.md; `#t` of a table with holes is another border |
 | `number-tests.py` | Writes a test class (`Lua55NumberTests.cs`, `Lua55LibraryTests.cs`, `Lua55CloseTests.cs`, `Lua55SyntaxTests.cs` in `src/MoonSharp.Interpreter.Tests/EndToEnd`) from a case file and its expected lines: one test per group |
@@ -36,6 +37,14 @@ python3 numbers.py 1 1000 expr,cond,loops,maths,steps > /tmp/n.txt
 lua harness.lua /tmp/n.txt > /tmp/n.lua
 dotnet run -c Release -f net8.0 --project run -- harness.lua /tmp/n.txt /tmp/n.ms
 python3 compare.py /tmp/n.lua /tmp/n.ms /tmp/n.txt
+```
+
+```sh
+cd src/DevTools/Research/Lua55/programs
+python3 library.py 1 10000 > /tmp/l.txt
+lua library.lua /tmp/l.txt < /dev/null > /tmp/l.lua.txt
+LUA_LOCATIONS=1 LUA_VERSION=5.5 dotnet msrun.dll library.lua /tmp/l.txt < /dev/null > /tmp/l.fork.txt
+python3 compare_library.py /tmp/l.txt /tmp/l.lua.txt /tmp/l.fork.txt
 ```
 
 A case whose expected line is not what the fork gives is a bug of the fork or a documented difference; the

@@ -47,6 +47,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return new Script(CoreModules.Preset_Complete).DoString(code).String;
 		}
 
+		[Lua52]
 		[Test]
 		public void StringFormat_MatchesGoldenFile()
 		{
@@ -126,6 +127,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("abc <5> def <5> 7", r.String);
 		}
 
+		[Lua52]
 		[Test]
 		public void StringFormat_IntegerRangeIsChecked()
 		{
@@ -147,6 +149,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// %s takes any value through tostring and __tostring, as luaL_tolstring does.
 		[Test]
+		[Lua52]
 		public void StringFormat_StringConversionTakesAnyValue()
 		{
 			Assert.AreEqual("nil|true|T|x 5", Format(@"
@@ -210,7 +213,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void StringFormat_AllocatesLittle()
 		{
-			MethodInfo allocated = typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread", BindingFlags.Public | BindingFlags.Static);
+			Func<long> allocated = AllocationBudgetTests.FindAllocatedBytesCounter();
 			if (allocated == null)
 			{
 				TestRunner.Skip();
@@ -222,9 +225,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return function(n) local s for i = 1, n do s = format('%d:%s|%5.2f|%-4x', i, 'x', 1.5, 255) end return s end");
 
 			script.Call(fn, 100);
-			long before = (long)allocated.Invoke(null, null);
+			long before = allocated();
 			DynValue r = script.Call(fn, 1000);
-			long perCall = ((long)allocated.Invoke(null, null) - before) / 1000;
+			long perCall = (allocated() - before) / 1000;
 
 			Assert.AreEqual("1000:x| 1.50|ff  ", r.String);
 			Assert.Less(perCall, 1500, "bytes allocated per string.format call");

@@ -28,7 +28,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public DebuggerCaps GetDebuggerCaps() { return Caps; }
 			public void SetDebugService(DebugService debugService) { Service = debugService ?? Service; }
 			public void SetSourceCode(SourceCode sourceCode) { Sources.Add(sourceCode); }
-			public void SetByteCode(string[] byteCode) { ++ByteCodeCount; }
+			public string[] ByteCode;
+			public void SetByteCode(string[] byteCode) { ++ByteCodeCount; ByteCode = byteCode; }
 			public bool IsPauseRequested() { return false; }
 			public Action<ScriptRuntimeException> OnException = ex => { };
 			public bool SignalRuntimeException(ScriptRuntimeException ex) { OnException(ex); return OnError(); }
@@ -276,6 +277,32 @@ end)(10)", 4);
 			Assert.AreEqual(16, result.Number); // 5 + 10 + 1
 		}
 
+		// DynValue.NewNumber(5) is an integer, which a Lua 5.2 script does not have (NumberEntryTests).
+		[Test]
+		public void Debugger_SetVariableGivesALua52ScriptAFloat()
+		{
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				var debugger = new TestDebugger();
+				var script = new Script(CoreModules.Preset_Complete, version);
+				script.AttachDebugger(debugger);
+				debugger.OnStop = () =>
+				{
+					foreach (WatchItem item in debugger.Service.GetLocals(0).Concat(debugger.Service.GetUpvalues(0)).Where(i => i.Name == "a" || i.Name == "up"))
+						debugger.Service.SetVariable(item.LValue, DynValue.NewNumber(5), 0);
+
+					return DebuggerAction.ActionType.Run;
+				};
+				DynValue result = debugger.Run(script, @"local up = 1
+local function f(a)
+	return a, up
+end
+return f(1)", 3);
+				Assert.AreEqual("5 5", string.Join(" ", result.Tuple.Select(v => v.Number.ToString()).ToArray()), version.ToString());
+				Assert.IsTrue(result.Tuple.All(v => v.IsInteger == (version == LuaVersion.Lua55)), version.ToString());
+			}
+		}
+
 		[Test]
 		public void Debugger_KnowsWhetherAnErrorIsCaught()
 		{
@@ -327,6 +354,21 @@ end)(10)", 4);
 			debugger.OnStop = () => { script.DetachDebugger(); return DebuggerAction.ActionType.StepIn; };
 			Assert.AreEqual(3, script.DoString("local a = 1\nlocal b = 2\nreturn a + b").Number);
 			Assert.AreEqual(1, debugger.Lines.Count);
+		}
+
+		[Test]
+		public void Debugger_GetsTheBytecodeOfALoopInLuausSyntax()
+		{
+			// The name of the instruction that starts the loop is longer than the column of the names, and it has
+			// an operand to print after it.
+			var debugger = new TestDebugger() { Caps = DebuggerCaps.CanDebugByteCode };
+			Script script = ScriptWith(debugger);
+			script.Options.LuauFeatures = LuauFeatures.GeneralizedIteration;
+
+			Assert.AreEqual(3, script.DoString("local n = 0 for k, v in { 1, 2 } do n = n + v end return n").Number);
+			Assert.IsTrue(debugger.ByteCode.Contains("ITERPREPLUAU 1"));
+			Assert.AreEqual(3, script.DoString("local n = 0 for k, v in next, { 1, 2 } do n = n + v end return n").Number);
+			Assert.IsTrue(debugger.ByteCode.Contains("ITERPREPLUAU 3"));
 		}
 
 		[Test]

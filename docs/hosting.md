@@ -87,19 +87,21 @@ Every transport creates it through `ScriptHost.Create(int64, luau, languageVersi
 int64 value to the host is an `output` error for now; return
 `tostring(x)` or `json.serialize` it.
 
-### Lua 5.5 contexts
+### Lua 5.5 and Lua 5.2 contexts
 
-A context runs one version of the language for its whole life. Lua 5.2 is the
-default; nothing changes for a host that does not ask.
+A context runs one version of the language for its whole life. Lua 5.5 is the
+default on every transport; until the library's default changed it was Lua 5.2
+([lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)). A host whose scripts were written for
+Lua 5.2 asks for it when it creates the context:
 
-| Transport | How to ask for Lua 5.5 |
+| Transport | How to ask for Lua 5.2 |
 |---|---|
-| .NET | `ScriptHost.Create(int64, luau, LuaVersion.Lua55)` or `new ScriptHost(modules, LuaVersion.Lua55)` |
-| Worker (JSON lines) | `"lua": "5.5"` in the `create` request; any other text than `"5.2"` and `"5.5"` is a `host` error |
-| Java | `ContextOptions.DEFAULT.withLua55(true)`; `validate(context, chunk, source)` compiles in that context's version |
-| C (`moonsharp_native.h`) | `MOONSHARP_CONTEXT_LUA55` in the options of `moonsharp_context_create` |
-| Browser | `runtime.createContext({ lua: "5.5" })` |
-| `moonsharp-host` | `--lua 5.5` after `validate`, `compile` or `run`; a fixture suite names it in its `context` |
+| .NET | `ScriptHost.Create(int64, luau, LuaVersion.Lua52)` or `new ScriptHost(modules, LuaVersion.Lua52)` |
+| Worker (JSON lines) | `"lua": "5.2"` in the `create` request; any other text than `"5.2"` and `"5.5"` is a `host` error |
+| Java | `ContextOptions.DEFAULT.withLua52(true)`; `validate(context, chunk, source)` compiles in that context's version |
+| C (`moonsharp_native.h`) | `MOONSHARP_CONTEXT_LUA52` in the options of `moonsharp_context_create` |
+| Browser | `runtime.createContext({ lua: "5.2" })` |
+| `moonsharp-host` | `--lua 5.2` after `validate`, `compile` or `run`; a fixture suite names it in its `context` |
 
 In a Lua 5.5 context the JSON boundary keeps integers: a JSON integer that
 fits in 64 bits arrives as a Lua integer with all its digits (in a Lua 5.2
@@ -141,7 +143,8 @@ and line where it stopped:
 keep running after its budget is spent, and the context stays usable for the
 next call. A call is one entry into Lua: `load` runs the module body, `invoke`
 the function, and `run` the chunk and then, with its own budget, the function
-the chunk returns. The time limit covers the whole operation.
+the chunk returns. The time limit covers the whole operation. After a stop no code of the script runs any more,
+the `__close` handlers of its `<close>` variables included.
 
 Long library calls are checked too: the pattern functions, `string.rep`,
 `table.concat`, `table.sort`, `load` and `json` ask the same handler every
@@ -371,6 +374,14 @@ cmake --build src/Hosting/native/build
 # Tests: worker, CoreCLR and NativeAOT fixtures, one JVM per test class
 cd src/Hosting/java && mvn test -Dmoonsharp.inprocess.required=true
 ```
+
+**ARM64 Linux needs .NET 10 for the NativeAOT library.** In .NET 8 and 9 a method there can lose a `double` when something it
+calls catches an exception ([why](research/2026-12-24-nativeaot-arm64-doubles.md)). With `-r linux-arm64` the project takes
+.NET 10 by itself, and the library is in `bin/Release/net10.0`.
+
+**Do not use the NativeAOT library on ARM64 macOS.** There a method can lose a `double` after a caught error with every .NET that we
+ran, 8.0.32 and 10.0.13, and the fix waits in [dotnet/runtime 135616](https://github.com/dotnet/runtime/issues/135616). Use the
+CoreCLR component, which is compiled by the JIT and not affected. Publishing the library for `osx-arm64` gives a warning.
 
 Without `-Dmoonsharp.inprocess.required=true`, the in-process tests are skipped
 when the native files are missing, so `mvn test` still works with only the
@@ -763,8 +774,8 @@ a script that catches the error and tries again.
 
 **What counts.** Tables, strings, functions, coroutines and their stacks,
 userdata (56 bytes each, not the C# object behind it) and compiled code with its
-text, by their size on 64-bit .NET. The text of a chunk that does not compile is
-not kept. The lines of a source (`SourceCode.Lines`) count from the first time a
+text, by their size on 64-bit .NET. A chunk counts its string
+constants and names too, and one that does not compile leaves nothing behind. The lines of a source (`SourceCode.Lines`) count from the first time a
 debugger or the host reads them. These sizes are constants, so a script counts
 almost the same on every runtime. Compiled code counts 36 bytes per instruction
 and what the instructions refer to: about 350 bytes for `a = 1`, 3 KB for an

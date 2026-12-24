@@ -126,6 +126,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				print(select('#', next(m)) - 1)");
 		}
 
+		[Lua52]
 		[Test]
 		public void Luau_CompoundAssignment_NamesTheVariableOfAnError()
 		{
@@ -221,6 +222,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				print(`{a}|{b}`)");
 		}
 
+		[Lua52]
 		[Test]
 		public void Luau_Interpolation_ReadsNestedStringsCommentsAndEscapes()
 		{
@@ -250,6 +252,7 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 			}
 		}
 
+		[Lua52]
 		[Test]
 		public void Luau_Interpolation_ErrorsHaveTheLineOfTheirExpression()
 		{
@@ -350,6 +353,7 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 			Assert.AreEqual(9, script.DoString("local n = 0 for v in list do n += v end return n").Number);
 		}
 
+		[Lua52]
 		[Test]
 		public void Luau_IfExpression_TakesTheRestOfTheExpressionAndGivesOneValue()
 		{
@@ -363,6 +367,7 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 		}
 
 		// The name of the variable of the other branch would be wrong.
+		[Lua52]
 		[Test]
 		public void Luau_IfExpression_ErrorsDoNotNameTheWrongVariable()
 		{
@@ -371,6 +376,7 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 			Assert.AreEqual("t:1: attempt to index local 'a' (a nil value)", ErrorOf("local c, a, b = 1; return if c then a.x else b"));
 		}
 
+		[Lua52]
 		[Test]
 		public void Luau_FloorDivision_RoundsDownAndDividesByZero()
 		{
@@ -401,6 +407,7 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 			"number | string & nil", "?number", "", "function", "number...", "`a`", "(number -> number)",
 		};
 
+		[Lua52]
 		[Test]
 		public void Luau_Types_AreReadAsLuauReadsThem()
 		{
@@ -414,6 +421,7 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 				Assert.Throws<SyntaxErrorException>(() => NewScript().LoadString("local x: " + type + " = 1"), type);
 		}
 
+		[Lua52]
 		[Test]
 		public void Luau_Types_LeaveLabelsAndLambdasAlone()
 		{
@@ -441,14 +449,15 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 		}
 
 		// Only a dump with an opcode of its own has a format of its own.
+		[Lua52]
 		[Test]
 		public void Luau_Dump_HasItsOwnVersionOnlyWithItsOwnOpcodes()
 		{
-			Assert.AreEqual(0x158, DumpVersion("for k, v in pairs({}) do end", true));
-			Assert.AreEqual(0x156, DumpVersion("local x: number = 0b11 x += 1_0 for i = 1, 2 do if i == x then continue end end return if x then `a` else 4 // 2", true));
-			Assert.AreEqual(0x158, DumpVersion("local x = 1 return x // 2", true));
-			Assert.AreEqual(0x158, DumpVersion("local x = 1 return `{x}`", true));
-			Assert.AreEqual(0x157, DumpVersion("local x = 1 return function() x //= 2 end", false));
+			Assert.AreEqual(0x160, DumpVersion("for k, v in pairs({}) do end", true));
+			Assert.AreEqual(0x15E, DumpVersion("local x: number = 0b11 x += 1_0 for i = 1, 2 do if i == x then continue end end return if x then `a` else 4 // 2", true));
+			Assert.AreEqual(0x160, DumpVersion("local x = 1 return x // 2", true));
+			Assert.AreEqual(0x160, DumpVersion("local x = 1 return `{x}`", true));
+			Assert.AreEqual(0x15F, DumpVersion("local x = 1 return function() x //= 2 end", false));
 		}
 
 		static int DumpVersion(string code, bool locations)
@@ -462,6 +471,7 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 		}
 
 		// Code of Lua 5.2 compiles to the same instructions and locations with the option, but for its generic for loops.
+		[Lua52]
 		[Test]
 		public void Luau_Option_ChangesNothingForLua52()
 		{
@@ -488,6 +498,7 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 			Assert.AreEqual(dumps[0], dumps[1]);
 		}
 
+		[Lua52]
 		[Test]
 		public void Luau_Option_HoldsForLoadAndDynamicExpressions()
 		{
@@ -506,6 +517,7 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 			Assert.AreEqual(LuauFeatures.None, new Script().Options.LuauFeatures);
 		}
 
+		[Lua52]
 		[Test]
 		public void Luau_NestedSyntaxIsLimited()
 		{

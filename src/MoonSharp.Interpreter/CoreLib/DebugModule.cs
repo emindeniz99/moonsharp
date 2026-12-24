@@ -157,7 +157,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (index < 0 || index >= fn.GetUpvaluesCount())
 				return DynValue.Nil;
 
-			return DynValue.NewNumber(fn.Upvalues[index].Id);
+			return executionContext.Whole(fn.Upvalues[index].Id);
 		}
 
 
@@ -235,7 +235,8 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (message.IsNotNil() && message.Type != DataType.String && message.Type != DataType.Number)
 				return message;
 
-			int level = Interop.Converters.NumericConversions.TruncateToInt32(args[arg + 1].CastToNumber() ?? (processor == running ? 1 : 0));
+			int level = script.Lua55 ? unchecked((int)Lua55.Library55.Optional(args, arg + 1, "traceback", processor == running ? 1 : 0))
+				: Interop.Converters.NumericConversions.TruncateToInt32(args[arg + 1].CastToNumber() ?? (processor == running ? 1 : 0));
 
 			// The message handler of xpcall, or called by pcall: there is no frame for level 0.
 			if (processor == running && !executionContext.LentByProcessor)
@@ -336,18 +337,18 @@ namespace MoonSharp.Interpreter.CoreLib
 						t.Set("source", DynValue.NewString(source.Name));
 						t.Set("short_src", DynValue.NewString(shortName));
 						t.Set("what", DynValue.NewString(source.What));
-						t.Set("linedefined", DynValue.NewNumber(source.FirstLine));
-						t.Set("lastlinedefined", DynValue.NewNumber(source.LastLine));
+						t.Set("linedefined", executionContext.Whole(source.FirstLine));
+						t.Set("lastlinedefined", executionContext.Whole(source.LastLine));
 						break;
 					case 'l':
-						t.Set("currentline", DynValue.NewNumber(call.CurrentLine));
+						t.Set("currentline", executionContext.Whole(call.CurrentLine));
 						break;
 					case 'u':
 						bool isVarArg = true;
 						int parameters = closure != null ? processor.GetParameterCount(closure, out isVarArg) : 0;
 
-						t.Set("nups", DynValue.NewNumber(closure != null ? closure.GetUpvaluesCount() : 0));
-						t.Set("nparams", DynValue.NewNumber(parameters));
+						t.Set("nups", executionContext.Whole(closure != null ? closure.GetUpvaluesCount() : 0));
+						t.Set("nparams", executionContext.Whole(parameters));
 						t.Set("isvararg", DynValue.NewBoolean(isVarArg));
 						break;
 					case 'n':

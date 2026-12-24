@@ -291,6 +291,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private NativeThread EnterProcessor()
 		{
+			// The host is stopping the script and its own __close functions run: no Lua code any more.
+			if (m_Script.Stopping != null)
+				throw new ScriptInterruptedException(m_Script.Stopping);
+
 			NativeThread thread = CurrentThread();
 			int threadID = thread.Id;
 
@@ -507,6 +511,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ForgetDeadRegisters();
 			meter.Add(m_ValueStack);
 			m_ExecutionStack.Measure(meter);
+			MeasureCallObjects(meter);
 
 			if (m_YieldValues != null)
 				meter.Bytes += (long)MemoryMeter.ValueBytes * m_YieldValues.Length; // empty between two yields

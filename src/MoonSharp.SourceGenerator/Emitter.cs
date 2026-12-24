@@ -280,7 +280,7 @@ namespace MoonSharp.SourceGenerator
 				else if (p.RefKind == RefKind.Out)
 					w.Append(indent).Append(ptype).Append(" ").Append(local).Append(";\n");
 				else if (i == s.Parameters.Length - 1 && p.IsParams && p.Type.TypeKind == TypeKind.Array)
-					EmitVarArgs(w, (IArrayTypeSymbol)p.Type, local, helpers, prefix, indent);
+					EmitVarArgs(w, (IArrayTypeSymbol)p.Type, p.Name, local, helpers, prefix, indent);
 				else
 					EmitArgument(w, p, local, helpers, prefix, indent, true);
 
@@ -336,10 +336,10 @@ namespace MoonSharp.SourceGenerator
 			if (takesDefault != null)
 				w.Append(takesDefault).Append(" ? ").Append(Literals.Default(p)).Append(" : ");
 
-			w.Append(helpers.ToClrArgument(p.Type, i, prefix)).Append(";\n");
+			w.Append(helpers.ToClrArgument(p.Type, i, prefix, p.Name)).Append(";\n");
 		}
 
-		static void EmitVarArgs(StringBuilder w, IArrayTypeSymbol array, string local, Helpers helpers, string prefix, string indent)
+		static void EmitVarArgs(StringBuilder w, IArrayTypeSymbol array, string parameter, string local, Helpers helpers, string prefix, string indent)
 		{
 			string elem = Names.Of(array.ElementType);
 			string arr = Names.Of(array);
@@ -353,7 +353,7 @@ namespace MoonSharp.SourceGenerator
 			w.Append(indent).Append("else\n").Append(indent).Append("{\n");
 			w.Append(indent).Append("\t").Append(local).Append(" = new ").Append(ArrayNew(array, n)).Append(";\n");
 			w.Append(indent).Append("\tfor (int k = 0; k < ").Append(n).Append("; k++)\n");
-			w.Append(indent).Append("\t\t").Append(local).Append("[k] = ").Append(helpers.ToClrArgument(array.ElementType, "j + k", prefix)).Append(";\n");
+			w.Append(indent).Append("\t\t").Append(local).Append("[k] = ").Append(helpers.ToClrArgument(array.ElementType, "j + k", prefix, parameter)).Append(";\n");
 			w.Append(indent).Append("}\n");
 			w.Append(indent).Append("j += ").Append(n).Append(";\n");
 		}
@@ -483,7 +483,7 @@ namespace MoonSharp.SourceGenerator
 				if (v.SetReceiver == Receiver.StructAccess)
 					w.Append("\t\t\t\t\t\t\t((IStructMembers)obj).Set(").Append(v.StructSetId).Append(", script, args);\n");
 				else
-					w.Append("\t\t\t\t\t\t\t").Append(ValueTarget(v, v.SetReceiver, plan)).Append(" = ").Append(helpers.ToClrArgument(v.ValueType, "0", "")).Append(";\n");
+					w.Append("\t\t\t\t\t\t\t").Append(ValueTarget(v, v.SetReceiver, plan)).Append(" = ").Append(helpers.ToClrArgument(v.ValueType, "0", "", v.Symbol.Name)).Append(";\n");
 
 				w.Append("\t\t\t\t\t\t\treturn;\n");
 			}
@@ -588,7 +588,7 @@ namespace MoonSharp.SourceGenerator
 				if (v.Fallback != null || v.StructSetId < 0)
 					continue;
 				w.Append(indent).Append("\t\tcase ").Append(v.StructSetId).Append(": this.").Append(Names.Escape(v.Symbol.Name)).Append(" = ")
-					.Append(helpers.ToClrArgument(v.ValueType, "0", Registry)).Append("; return;\n");
+					.Append(helpers.ToClrArgument(v.ValueType, "0", Registry, v.Symbol.Name)).Append("; return;\n");
 			}
 			w.Append(indent).Append("\t}\n");
 			w.Append(indent).Append("\tthrow new global::System.InvalidOperationException(\"no generated member \" + id);\n");
@@ -680,6 +680,15 @@ namespace MoonSharp.SourceGenerator
 		}
 ");
 			}
+
+			if (helpers.Code.Any())
+				w.Append(@"
+		// typeof(T) once: on IL2CPP the operator is a search in a hash table under a lock.
+		internal static class TypeOf<T>
+		{
+			public static readonly global::System.Type Value = typeof(T);
+		}
+");
 
 			foreach (string code in helpers.Code)
 				w.Append("\n").Append(code);

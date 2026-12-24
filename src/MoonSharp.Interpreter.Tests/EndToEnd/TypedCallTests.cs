@@ -17,6 +17,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return s.DoString(code).Function;
 		}
 
+		[Lua52]
 		[Test]
 		public void TypedCall_ArgumentsArriveAsTheUntypedCallPassesThem()
 		{
@@ -48,6 +49,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void TypedCall_ResultsConvertAsToObjectConvertsThem()
 		{
 			Script s = new Script();
@@ -109,6 +111,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void TypedCall_LongFollowsExactInt64Interop()
 		{
 			Script s = new Script(CoreModules.Preset_Complete | CoreModules.Int64);

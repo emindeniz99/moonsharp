@@ -164,6 +164,25 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			return i;
 		}
 
+		/// <summary>
+		/// <see cref="Integer"/> for an argument that can be missing or nil.
+		/// </summary>
+		public static long Optional(CallbackArguments args, int index, string function, long otherwise)
+		{
+			return args.Count > index && args.TypeAt(index) != DataType.Nil ? Integer(args, index, function) : otherwise;
+		}
+
+		/// <summary>
+		/// Nil, a message and an error number, which is an integer since Lua 5.3; any other result as it is.
+		/// </summary>
+		public static DynValue Failure(ScriptExecutionContext executionContext, DynValue result)
+		{
+			if (executionContext.Lua55 && result.Type == DataType.Tuple && result.Tuple.Length == 3 && result.Tuple[0].IsNil() && result.Tuple[2].Type == DataType.Number)
+				result.Tuple[2] = DynValue.NewInteger((long)result.Tuple[2].Number);
+
+			return result;
+		}
+
 		public static bool TryInteger(ref LuaValue v, out long i)
 		{
 			return Processor.ToInteger(ref v, out i);

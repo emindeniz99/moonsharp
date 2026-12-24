@@ -94,6 +94,37 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return v.Type == DataType.Number ? v.Number : args.AsType(arg, "format", DataType.Number).Number;
 		}
 
+		static double CheckFloat(ScriptExecutionContext executionContext, CallbackArguments args, int arg)
+		{
+			if (!executionContext.Lua55)
+				return CheckNumber(args, arg);
+
+			LuaValue v = Lua55.Library55.Number(args, arg, "format");
+			return Lua55.Library55.Float(ref v);
+		}
+
+		// %p: the address in the text of the value (or one made of a string's characters), or "(null)" for a value
+		// without one.
+		static string Address(CallbackArguments args, int arg)
+		{
+			DynValue v = args[arg];
+
+			switch (v.Type)
+			{
+				case DataType.String:
+					return "0x" + ((uint)v.String.GetHashCode()).ToString("x12", CultureInfo.InvariantCulture);
+				case DataType.Table:
+				case DataType.Function:
+				case DataType.ClrFunction:
+				case DataType.Thread:
+				case DataType.UserData:
+					string text = v.ToPrintString();
+					return text.Substring(text.LastIndexOf(' ') + 1);
+				default:
+					return "(null)";
+			}
+		}
+
 		// Lua 5.3 and later: an integer, or a float or a numeral with the value of one.
 		static long CheckInteger(CallbackArguments args, int arg)
 		{
@@ -164,7 +195,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				case 'd': case 'i': flags = "-+0 "; break;
 				case 'u': flags = "-0"; break;
 				case 'o': case 'x': case 'X': flags = "-#0"; break;
-				case 'a': case 'A': case 'e': case 'E': case 'f': case 'F': case 'g': case 'G': flags = "-+ #0"; break;
+				case 'a': case 'A': case 'e': case 'E': case 'f': case 'g': case 'G': flags = "-+ #0"; break;
 				case 'q':
 					if (end != i)
 						throw new ScriptRuntimeException("specifier '%q' cannot have modifiers");
@@ -194,9 +225,11 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 			if (p != end)
 			{
-				// Lua reads the argument of an integer conversion before it looks at the flags.
+				// Lua reads the number of most conversions before it looks at the flags.
 				if ("diouxX".IndexOf(conversion) >= 0)
 					CheckInteger(args, arg);
+				else if ("feEgG".IndexOf(conversion) >= 0)
+					Lua55.Library55.Number(args, arg, "format");
 
 				throw new ScriptRuntimeException("invalid conversion specification: '%{0}'", fmt.Substring(i, end + 1 - i));
 			}
@@ -323,7 +356,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					case 'G':
 					case 'a':
 					case 'A':
-						AppendFloat(sb, CheckNumber(args, arg), ch, spec);
+						AppendFloat(sb, CheckFloat(executionContext, args, arg), ch, spec);
+						break;
+					case 'p' when lua55:
+						AppendStringArg(sb, Address(args, arg), spec);
 						break;
 					case 'q':
 						if (lua55 && args.GetLuaValue(arg).Type != DataType.String)
@@ -335,7 +371,19 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 						AppendQuoted(sb, LuaPatterns.CheckString(executionContext, args, arg, "format"));
 						break;
 					case 's':
-						AppendStringArg(sb, ToLuaString(executionContext, args, arg), spec);
+						string text = ToLuaString(executionContext, args, arg);
+
+						// Without a modifier Lua 5.3 and later take the whole string, zeros too.
+						if (lua55 && fmt[i - 2] == '%')
+						{
+							LongText.Append(sb, text);
+							break;
+						}
+
+						if (lua55 && text.IndexOf('\0') >= 0)
+							throw ScriptRuntimeException.BadArgument(args.NumberInMessage(arg), "format", "string contains zeros");
+
+						AppendStringArg(sb, text, spec);
 						break;
 					default:
 						throw new ScriptRuntimeException("invalid option '%" + ch + "' to 'format'");

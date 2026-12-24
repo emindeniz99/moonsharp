@@ -203,7 +203,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			if (mantissa == 0) 
 			{
-				return DynValue.NewTuple(DynValue.NewNumber(0), DynValue.NewNumber(0));
+				return DynValue.NewTuple(DynValue.NewNumber(0.0), DynValue.NewNumber(0.0));
 			}
 
 			/* Normalize */
@@ -229,6 +229,9 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue ldexp(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			if (executionContext.Lua55)
+				return executionContext.Result(ScaleByPowerOfTwo(Argument(executionContext, args, 0, "ldexp"), unchecked((int)Lua55.Library55.Integer(args, 1, "ldexp"))));
+
 			return exec2(executionContext, args, "ldexp", ScaleByPowerOfTwo);
 		}
 

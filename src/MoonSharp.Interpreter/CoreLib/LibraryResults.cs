@@ -52,7 +52,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		/// </summary>
 		public static DynValue Whole(this ScriptExecutionContext executionContext, long integer)
 		{
-			return executionContext != null && executionContext.Lua55 ? DynValue.NewInteger(integer) : DynValue.NewNumber(integer);
+			return executionContext != null && executionContext.Lua55 ? DynValue.NewInteger(integer) : DynValue.NewNumber((double)integer);
 		}
 
 		/// <summary>
@@ -92,6 +92,26 @@ namespace MoonSharp.Interpreter.CoreLib
 			LuaValue[] results = executionContext.ReserveResults(2, out first);
 			results[first] = a;
 			results[first + 1] = b;
+			return ScriptExecutionContext.ResultInContext;
+		}
+
+		/// <summary>
+		/// Three results, as <see cref="Results(ScriptExecutionContext, LuaValue, LuaValue)"/> gives two.
+		/// </summary>
+		public static DynValue Results(this ScriptExecutionContext executionContext, LuaValue a, LuaValue b, LuaValue c)
+		{
+			if (executionContext == null || !executionContext.RunsLibraryFunction)
+				return DynValue.NewTuple(NewResult(a), NewResult(b), NewResult(c));
+
+			executionContext.ChargeResult(ref a);
+			executionContext.ChargeResult(ref b);
+			executionContext.ChargeResult(ref c);
+
+			int first;
+			LuaValue[] results = executionContext.ReserveResults(3, out first);
+			results[first] = a;
+			results[first + 1] = b;
+			results[first + 2] = c;
 			return ScriptExecutionContext.ResultInContext;
 		}
 

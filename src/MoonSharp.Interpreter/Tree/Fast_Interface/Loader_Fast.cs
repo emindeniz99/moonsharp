@@ -33,22 +33,27 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			catch (SyntaxErrorException ex)
 			{
 				ex.DecorateMessage(script);
+				lcontext.CountFailure();
 				ex.Rethrow();
 				throw;
 			}
 			finally
 			{
 				script.LoadBytes = held;
+				script.CompiledNames.RemoveFrom(lcontext.FirstName); // the expression has the ones it uses
 			}
 		}
 
 		private static ScriptLoadingContext CreateLoadingContext(Script script, SourceCode source)
 		{
+			NameTable names = script.CompiledNames ?? (script.CompiledNames = new NameTable());
+
 			return new ScriptLoadingContext(script)
 			{
+				FirstName = names.Count,
 				Scope = new BuildTimeScope(),
 				Source = source,
-				Lexer = new Lexer(source.SourceID, source.Code, true, script.CompiledNames ?? (script.CompiledNames = new NameTable()), script.MainProcessor, script.Options.LuauFeatures) { Lua55 = script.Lua55 }
+				Lexer = new Lexer(source.SourceID, source.Code, true, names, script.MainProcessor, script.Options.LuauFeatures) { Lua55 = script.Lua55 }
 			};
 		}
 
@@ -69,6 +74,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 					int beginIp = compile();
 					bytecode.Seal(beginIp);
 					RegisterCompiler.CompileAll(bytecode);
+					script.CountNames(lcontext.Source, lcontext.FirstName);
 					succeeded = true;
 					return beginIp;
 				}
@@ -105,6 +111,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			catch (SyntaxErrorException ex)
 			{
 				ex.DecorateMessage(script);
+				lcontext.CountFailure();
 				ex.Rethrow();
 				throw;
 			}
@@ -113,7 +120,10 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				script.LoadBytes = held;
 
 				if (address < 0)
+				{
 					source.DropRefs();
+					script.CompiledNames.RemoveFrom(lcontext.FirstName);
+				}
 			}
 		}
 
@@ -143,6 +153,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			catch (SyntaxErrorException ex)
 			{
 				ex.DecorateMessage(script);
+				lcontext.CountFailure();
 				ex.Rethrow();
 				throw;
 			}
@@ -151,7 +162,10 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				script.LoadBytes = held;
 
 				if (address < 0)
+				{
 					source.DropRefs();
+					script.CompiledNames.RemoveFrom(lcontext.FirstName);
+				}
 			}
 
 		}

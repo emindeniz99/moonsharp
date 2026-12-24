@@ -1,0 +1,154 @@
+# What makes a collection long, and what the incremental collector costs
+
+Date: 2026-12-24. Interpreter: `batch/2026-12-24-i` 76dc1087. A survey with prototypes, to throw away:
+[heap](2026-12-24-collection-length-heap.patch), [barriers](2026-12-24-collection-length-barriers.patch). Nothing here is implemented.
+
+Marks: [C] read in the code, [S] measured here, [U] an estimate or an assumption. IL2CPP means Unity 6000.0.85f1's own linker, il2cpp and
+libil2cpp in a console program on Linux x64, without the engine. **No phone and no ARM processor was measured.** Harness:
+[CollectionLength](../../src/DevTools/Research/CollectionLength/README.md).
+
+## Answer
+
+- **A collection looks at each object that lives and at each place for a reference in it.** A made-up game of 27 MB has 155,000 objects
+  with 722,000 places, half of them null, and takes 5.0 ms here. Nearly half of the objects and about half of the time are tables.
+- **Three changes of the heap make it 13% shorter**, and the heap 12% smaller: 5.0 to 4.3 ms.
+- **With the incremental collector, Unity's default, the length matters less.** A full collection is split, only 0.2 to 1.4 ms at its end are not.
+- **But that mode makes our own code slower: Lua takes 1.75 times as long,** because each store of a reference, also of null, marks its page.
+  This was not known here. Asking before such a store brings it to 1.45. That is worth more than the rest of this note.
+
+## What a game keeps
+
+200 scripts (289 KB), 5,000 items of 8 fields with three small tables each, 500 lists of 100 numbers, 1,000 objects with three closures,
+10,000 texts, 100 coroutines, 1,000 C# objects. Counted on .NET with the sizes of IL2CPP [S]; time by adding one part after the other, median of 7 runs [S].
+
+| Part | Collection, ms |
+|---|---:|
+| items: 20,000 tables | 2.74 |
+| 200 scripts | 1.20 |
+| objects with closures | 0.31 |
+| lists of numbers | 0.26 |
+| texts | 0.25 |
+| `new Script` | 0.09 |
+| coroutines, C# objects | 0.05 each |
+
+| Class | Objects | KB | Places for a reference | Null |
+|---|---:|---:|---:|---:|
+| `Table.Entry[]` | 21,217 | 7,900 | 252,400 | 118,112 |
+| `CodeInstruction[]` | 1 | 4,040 | 0 | |
+| `Table` | 26,723 | 3,340 | 160,338 | 84,675 |
+| `LuaValue[]` | 5,708 | 3,229 | 105,079 | 80,345 |
+| `String` | 28,669 | 2,598 | 0 | |
+| `int[]`, nearly all buckets of tables | 21,220 | 2,000 | 0 | |
+| `SourceRef` | 16,271 | 1,016 | 16,271 | 16,271 |
+| `SymbolRef` | 12,045 | 564 | 24,090 | 12,044 |
+| `SymbolRef[]` | 4,024 | 394 | 28,825 | 3,745 |
+| `SourceRef[]` | 204 | 334 | 41,321 | 9,974 |
+| closures, their upvalues and arrays | 11,201 | 738 | 30,403 | 6,602 |
+| everything else | about 8,000 | about 900 | about 63,000 | |
+
+## 100,000 objects of a kind
+
+Milliseconds of one collection [S]. "Shuffled": the list that holds them is in another order than the memory, so the processor's cache helps less, as on
+a phone or in an old heap. The machine has two speeds; two runs differ by up to 1.3, shuffled by up to 2.
+
+| Kind | Bytes each | In order | Shuffled |
+|---|---:|---:|---:|
+| C# object with one null | 48 | 1.1 | 1.8 |
+| `double[100]` | 1,365 | 1.9 | 2.3 |
+| `object[100]` of nulls | 1,365 | 33 | 42 |
+| string of 20 characters | 81 | 1.0 | 1.0 |
+| userdata | 111 | 2.2 | 3.8 |
+| `{}` | 128 | 3.6 | 3.4 |
+| closure without, with one upvalue | 160, 208 | 5.2, 6.8 | 11.7, 21 |
+| table with 2 or 4 fields | 465 | 10.5 | 29 |
+| table with 8 fields | 720 | 12.6 | 20 |
+| list of 4 numbers | 274 | 7.2 | 19 |
+| **list of 100 numbers** | 4,224 | **126** | 135 |
+| coroutine that waits | 4,184 | 80 | 134 |
+
+A place costs about 10 ns in an array of structs (il2cpp has a function of its own for them, `GC_gcj_vector_proc`, `gc/BoehmGC.cpp`) and 3 ns in an
+`object[]`, null or not. An array without a reference field costs nothing for its length [C, S].
+
+## References that need not be there
+
+- **The buckets of a table** are an array of their own: one object in seven of the heap.
+- **A list of numbers** is an array of `LuaValue`, whose `Object` is null for each number. 100 numbers take 1.3 µs, a `double[]` 0.02.
+- **Source positions** are an object each, held by the code and by the list for breakpoints: 16,000 objects and 41,000 places that nothing needs until
+  there is an error, a call of C# or a debugger.
+- **Pointers back to the `Script`** (27,000 in tables, 4,000 in closures) cost a look at a mark that is set already. Not worth a change alone [U].
+- **Code** has none since `perf/struct-code`: 4 MB in one step.
+- With code per chunk (`perf/chunk-code`) the same objects are there while a chunk lives, and go when it goes.
+
+## Unity's incremental collector
+
+`--incremental-g-c-time-slice=3`. As Unity does it, a frame asks for steps until 3 ms are used; Lua writes to its heap in between, and allocates nothing. 600 collections, three runs [S]:
+
+| Tables written to in a frame | Full collection, ms | Its last step, median | Longest |
+|---|---:|---:|---:|
+| 0 | 3.6 to 4.6 | 0.2 to 0.3 | 0.5 |
+| 200 | 3.7 to 6.2 | 0.3 to 0.4 | 0.5 |
+| 2,000 | 4.4 to 7.6 | 0.6 to 1.0 | 1.6 |
+| 10,000 | 4.7 to 7.8 | 0.9 to 1.4 | 1.6 |
+
+- 19 of 20 collections are small ones: what lived before stays marked, and only pages that were written to are looked at again
+  (`GC_full_freq`, `alloc.c`). They took less than 0.01 ms here, where nothing new was made.
+- A step takes 5 µs, so nothing of ours is too large to split, not a large array either [S].
+- **What it cannot split is the last step:** the world stops, all pages written to since the start are looked at again, and
+  the lists of free memory are made new (`GC_stopped_mark`, `GC_finish_collection`) [C]. It grows with the pages a frame writes to.
+
+## The price of write barriers
+
+In this mode il2cpp puts a call after every store of a reference, and after every copy of a struct that has one. It does not look at the
+value [C]: `Il2CppCodeGenWriteBarrier` always marks the page, with an atomic `or`. Copying a number into a local is such a store. `LuaValue.SetNumber` says that "storing null
+needs no GC write barrier"; on IL2CPP that is not so.
+
+`VmLoops`, the same code built without and with the incremental collector, smallest of 6 to 8 runs [S]:
+
+| | Without | With | With, prototype |
+|---|---:|---:|---:|
+| 9 games | 1 | **1.75** | **1.45** |
+| `game_behaviour` | 1 | 2.14 | 1.68 |
+| call without arguments | 1 | 3.17 | 2.14 |
+| call with 2 arguments and a result | 1 | 3.49 | 1.92 |
+| Instructions, 105 loops | 1 | 1.20 | not counted |
+
+With the collector switched off (`GC_DONT_GC=1`) the games take the same 1.77: it is the barriers, not collections. Five instructions in six are the same, so the time is in
+the atomic operation. What that costs on a phone's processor is unknown and decides how much this is worth there [U].
+
+## Three proposals
+
+In this order:
+
+1. **Ask before storing null or the same reference.** `LuaValue.SetNumber`, `SetBoolean`, the copy of a value into a local or onto the stack, clearing a popped slot
+   and a frame. About 50 lines, unit suite 2,183 of 2,183.
+   - *Gain:* Lua in Unity's default mode 17% faster (1.75 to 1.45), calls of Lua functions 33 to 45%.
+   - *Price:* where there are no barriers, 3 to 4% slower: IL2CPP without the incremental collector 1.04, Mono 1.03; on .NET 8 within the noise. `#if ENABLE_IL2CPP` would keep it
+     out of .NET and Mono. DLL about 500 bytes.
+   - *Breaks:* nothing found.
+   - Not clearing popped slots until the call from C# returns gave 3% more (1.40) and keeps objects alive longer: not proposed.
+2. **Tables with less to look at.** The buckets go into four bytes of an entry that are empty today, and a list that only has numbers is a `double[]`
+   until something else is stored.
+   - *Gain:* a table with 4 fields 465 to 401 bytes, with 8 fields 720 to 640; a list of 100 numbers 4,224 to 1,493 bytes and 126 to 6 ms for 100,000 of them.
+   - *Price:* none in time: with 3, 0.99 of the time on IL2CPP and Mono, the same number of instructions. About 200 lines in `Table`, and a second form of the array part that each new
+     function of `Table` must know. A list that starts with numbers and then gets something else is copied once.
+     With 3, the DLL grows by 2 KB.
+   - *Breaks:* what `MeasureMemory` counts. Four tests of sizes and two that read the private bucket array fail as expected.
+3. **Source positions as numbers.** An array of structs without references, and a `SourceRef` when one is asked for.
+   - *Gain:* 16,000 objects and 57,000 places less for 289 KB of source, the scripts' part of a collection 1.20 to 0.91 ms.
+   - *Price:* loading a chunk of one line takes 10% more instructions, 5 KB 2%. The first call of a C# function from each place makes an object.
+   - *Breaks:* the debugger, which marks breakpoints in the shared `SourceRef`: 59 of its tests fail in the prototype. It would have to keep breakpoints by position. `perf/chunk-code` changes the
+     same arrays, so this comes after it.
+
+2 and 3 together, median of 7 runs: collection 4.98 to 4.32 ms, heap 31.2 to 27.5 MB [S]. In the incremental mode a full collection took 3.6 to 4.6 ms before and 2.0 to 3.4 after.
+
+Not proposed: **tables that share the names of their fields**, as other engines have them. The collector would need about half of the time for them (5.5 ms for 100,000 with 4 values, 10.5 today; shapes in C#
+that stand in for them [S]), but it is a new `Table`, and every access goes through it.
+
+## For a game
+
+Until a phone has been measured, both settings are worth a try in a project: "Use incremental GC" off makes Lua faster and each collection one pause of its full length. A
+collection behind a loading screen (`GC.Collect()`) costs nothing that a player sees.
+
+## Not measured
+
+A phone, ARM, Unity's engine and its own calls of the collector, 2021.3 and 2022.3, Unity's Mono (its incremental mode has barriers too [U]), and a real game's heap.

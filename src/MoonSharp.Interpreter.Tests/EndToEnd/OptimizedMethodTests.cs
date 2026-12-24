@@ -76,6 +76,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			InEveryMode("7", "return o.Slot()", new Host());
 		}
 
+		[Lua52]
 		[Test]
 		public void OptimizedMethod_ArrayGetAndSetTakeTheirOwnParameters()
 		{

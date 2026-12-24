@@ -1,0 +1,222 @@
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/CallStackItem.cs b/src/MoonSharp.Interpreter/Execution/VM/CallStackItem.cs
+index bff9c76f..e9895328 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/CallStackItem.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/CallStackItem.cs
+@@ -45,16 +45,16 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		{
+ 			Debug_EntryPoint = 0;
+ 			Debug_Symbols = 0;
+-			CallingSourceRef = null;
+-			ClrFunction = null;
+-			Handlers = null;
++			if (CallingSourceRef != null) CallingSourceRef = null;
++			if (ClrFunction != null) ClrFunction = null;
++			if (Handlers != null) Handlers = null;
+ 			BasePointer = 0;
+ 			ReturnAddress = 0;
+ 			ArgCount = 0;
+ 			Flags = CallStackItemFlags.None;
+ 			CCalls = 0;
+-			Function = null;
+-			Upvalues = null;
++			if (Function != null) Function = null;
++			if (Upvalues != null) Upvalues = null;
+ 		}
+ 
+ 		public CallbackFunction Continuation { get { return Handlers != null ? Handlers.Continuation : null; } }
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/LuaValue.cs b/src/MoonSharp.Interpreter/Execution/VM/LuaValue.cs
+index d80afa5f..e2773b7c 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/LuaValue.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/LuaValue.cs
+@@ -41,11 +41,37 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+ 		public void SetUndeclared()
+ 		{
+-			Object = null;
++			if (Object != null)
++				Object = null;
+ 			Number = 1;
+ 			Type = DataType.Nil;
+ 		}
+ 
++		/// <summary>
++		/// Assigns a value. A copy of the struct marks the slot for the incremental collector (a write barrier) also when
++		/// both hold a number; this does not.
++		/// </summary>
++		[MethodImpl(MethodImplOptions.AggressiveInlining)]
++		public void Set(ref LuaValue v)
++		{
++			object o = v.Object;
++
++			if (!ReferenceEquals(Object, o))
++				Object = o;
++
++			Number = v.Number;
++			Type = v.Type;
++		}
++
++		public void SetNil()
++		{
++			if (Object != null)
++				Object = null;
++
++			Number = 0;
++			Type = DataType.Nil;
++		}
++
+ 		public bool IsUndeclared
+ 		{
+ 			get { return Type == DataType.Nil && Number == 1; }
+@@ -68,7 +94,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+ 		public void SetNumber(double number)
+ 		{
+-			Object = null;
++			if (Object != null)
++				Object = null;
+ 			Number = number;
+ 			Type = DataType.Number;
+ 		}
+@@ -79,7 +106,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+ 		public void SetBoolean(bool value)
+ 		{
+-			Object = null;
++			if (Object != null)
++				Object = null;
+ 			Number = value ? 1 : 0;
+ 			Type = DataType.Boolean;
+ 		}
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+index 96ea9db0..4ccd6533 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -415,12 +415,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 							if ((i.NumVal3 & InstructionFusion.TableLocal) != 0)
+ 							{
+-								local = value;
++								local.Set(ref value);
+ 							}
+ 							else
+ 							{
+ 								if (value.IsSingle)
+-									local = value;
++									local.Set(ref value);
+ 								else
+ 									local = GetStoreValue(ref i);
+ 
+@@ -658,7 +658,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 							errorPtr = instructionPtr;
+ 							ref LuaValue slot = ref stack.PushSlot();
+ 							ref LuaValue local = ref stack.Items[basePointer + i.Slot];
+-							slot = local;
++							slot.Set(ref local);
+ 						}
+ 						break;
+ 					case OpCode.Upvalue:
+@@ -667,7 +667,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 							errorPtr = instructionPtr;
+ 							ref LuaValue slot = ref stack.PushSlot();
+ 							ref LuaValue variable = ref m_ExecutionStack.Peek().Upvalues[i.Slot].Slot;
+-							slot = variable;
++							slot.Set(ref variable);
+ 						}
+ 						break;
+ 					case OpCode.StoreUpv:
+@@ -679,7 +679,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 							ref LuaValue local = ref stack.Items[basePointer + i.Slot];
+ 
+ 							if (i.NumVal2 == 0 && v.IsSingle)
+-								local = v;
++								local.Set(ref v);
+ 							else
+ 								local = GetStoreValue(ref i);
+ 						}
+@@ -1375,7 +1375,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					return i.Target;
+ 
+ 				key = next;
+-				items[basePointer + i.NumVal2] = next;
++				items[basePointer + i.NumVal2].Set(ref next);
+ 			}
+ 			else if (id == BuiltinNextIndex)
+ 			{
+@@ -1408,11 +1408,11 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					return i.Target;
+ 
+ 				key = next;
+-				items[basePointer + i.NumVal2] = next;
++				items[basePointer + i.NumVal2].Set(ref next);
+ 			}
+ 
+ 			if (i.NumVal3 >= 0)
+-				items[basePointer + i.NumVal3] = value;
++				items[basePointer + i.NumVal3].Set(ref value);
+ 
+ 			return i.Next;
+ 		}
+@@ -1686,9 +1686,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			for (int k = 0; k < parameters; k++)
+ 			{
+ 				if (k >= args)
+-					items[basePointer + k] = LuaValue.Nil;
++					items[basePointer + k].SetNil();
+ 				else if (items[first + k].IsSingle)
+-					items[basePointer + k] = items[first + k];
++					items[basePointer + k].Set(ref items[first + k]);
+ 				else
+ 					items[basePointer + k] = ParameterValue(items[first + k]);
+ 			}
+@@ -2143,7 +2143,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
+ 				frame.Function = closure;
+ 				frame.Upvalues = closure.Upvalues;
+-				frame.Handlers = CallStackItemHandlers.Create(continuation, handler, unwindHandler, metamethod, returnsToPending);
++				{ var created = CallStackItemHandlers.Create(continuation, handler, unwindHandler, metamethod, returnsToPending); if (created != null) frame.Handlers = created; }
+ 				frame.Flags = flags;
+ 				frame.CCalls = cCalls;
+ 
+@@ -2885,7 +2885,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				case OpCode.ThisCall:
+ 					break;
+ 				default:
+-					items[function] = items[first];
++					items[function].Set(ref items[first]);
+ 					stack.CropAtCount(function + 1);
+ 					return address;
+ 			}
+@@ -2905,7 +2905,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			// g(x, f()): the results are the last arguments. Without any, the argument before them is the last one,
+ 			// and still passes one value.
+ 			for (int k = 0; k < count; k++)
+-				items[function + k] = items[first + k];
++				items[function + k].Set(ref items[first + k]);
+ 
+ 			stack.CropAtCount(function + count);
+ 			int argCount = user.NumVal - 1 + count;
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
+index 620eb105..61f8edc6 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
+@@ -49,7 +49,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			if (head == Items.Length)
+ 				Grow(head + 1);
+ 
+-			Items[head] = item;
++			Items[head].Set(ref item);
+ 			Count = head + 1;
+ 		}
+ 
+@@ -150,7 +150,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			// Cleared so the stack does not keep popped objects alive.
+ 			for (int i = newTop; i < oldTop; i++)
+-				items[i].Object = null;
++			{
++				if (items[i].Object != null)
++					items[i].Object = null;
++			}
+ 
+ 			Count = newTop;
+ 		}

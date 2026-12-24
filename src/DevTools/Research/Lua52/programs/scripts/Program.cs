@@ -43,6 +43,8 @@ static class Scripts
 	{
 		MoonSharp.Interpreter.Script.DefaultOptions.RegisterVm = System.Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
 
+		// These programs are compared with the real Lua 5.2.4.
+		Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
 		if (args.Length < 2)
 		{
 			Console.Error.WriteLine("usage: scripts seed programs [show each, to find one that hangs]");

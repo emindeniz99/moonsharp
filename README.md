@@ -15,11 +15,14 @@ what is different, and http://www.moonsharp.org has the documentation of the ori
 - **Not sure that it is the right library?** [MoonSharp or xLua-NG](docs/choosing.md), which runs Lua in C, side by side with
   measured numbers.
 
+**Coming from MoonSharp 2.0 or from an earlier build of this fork?** A new `Script` runs Lua 5.5, not 5.2.
+[From Lua 5.2 to 5.5](docs/lua-5.2-to-5.5.md) has the one line that keeps your scripts as they are, and what changes
+if you move them.
+
 What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. It ran on an
-[Android phone](docs/comparison-xlua-ng.md) in October 2026, and since then as IL2CPP code on Linux: for x64
-([1,971 tests passed, 4 failed](docs/research/2026-12-23-il2cpp-without-unity.md#the-test-suite-as-il2cpp-code)) and, in an
-emulator, for ARM64 ([1,942 passed, 9 failed](docs/research/2026-12-24-il2cpp-arm64.md), three of them from one fault that is
-fixed).
+[Android phone](docs/comparison-xlua-ng.md) in October 2026, and since then as IL2CPP code on Linux: about 2,000 tests pass and 3 to
+6 fail, for reasons that are known, on x64 with [Unity 2021.3, 2022.3 and 6000.0](docs/research/2026-12-24-il2cpp-older-unity.md) and on
+[ARM64](docs/research/2026-12-24-il2cpp-arm64.md) in an emulator.
 
 ## Unity Package (UPM)
 
@@ -151,7 +154,7 @@ the second folder in `.upm-staging`. It needs the interpreter package. Then [doc
 ### Why generated bindings
 
 In an IL2CPP player (every iOS game, every 64-bit Android game) a type registered with `UserData.RegisterType<T>()` instead
-of `[MoonSharpUserData]` is reached through reflection. Generated bindings are about three times faster, up to six
+of `[MoonSharpUserData]` is reached through reflection. Generated bindings are about three times faster, up to five
 ([docs/unity-setup.md](docs/unity-setup.md#generated-bindings-and-reflection)).
 
 ### Ship bytecode
@@ -231,7 +234,8 @@ public class Player
 - **Lists and dictionaries** become tables, as copies: a change in the script does not reach C#, unless you register the
   type of the list. Then it has the members of C#: `list[0]`, `list.Count`.
 - **Async.** A script cannot wait for a C# function that returns a `Task`. Return the result.
-- **Threads.** One thread at a time in a `Script`. Give each thread its own.
+- **Threads.** One thread at a time in a `Script`. Give each thread its own. Call `Script.WarmUp()` once, on Unity's main
+  thread, before you start them.
 - **Coroutines.** `script.Call` cannot run a function that yields. Make a coroutine of it with
   `script.CreateCoroutine(function).Coroutine` and call `Resume()` until its `State` is `CoroutineState.Dead`.
 - **Scripts of somebody else** need limits: [docs/safe-scripts.md](docs/safe-scripts.md).
@@ -252,7 +256,8 @@ Give the version another number each time you pack: NuGet keeps the first packag
 
 ## What you get
 
-- **Lua 5.2**, coroutines and most of the standard library included. [What differs](docs/lua-differences.md) is written down,
+- **Lua 5.5** with 64-bit integers, or **Lua 5.2** per script, coroutines and most of the standard library included.
+  Scripts written for MoonSharp's Lua 5.2 need [one line or a few changes](docs/lua-5.2-to-5.5.md). [What differs](docs/lua-differences.md) is written down,
   and [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option) is an option.
 - **C# from Lua and Lua from C#.** Scripts reach the types that you name and nothing else
   ([docs/registration.md](docs/registration.md)).

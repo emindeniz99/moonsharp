@@ -182,15 +182,15 @@ namespace MoonSharp.Interpreter.Interop
 					continue;
 				}
 				// else, fill types with a supported type
-				else if (parameters[i].Type == typeof(Script))
+				else if (parameters[i].Type == TypeOf<Script>.Value)
 				{
 					pars[i] = script;
 				}
-				else if (parameters[i].Type == typeof(ScriptExecutionContext))
+				else if (parameters[i].Type == TypeOf<ScriptExecutionContext>.Value)
 				{
 					pars[i] = context;
 				}
-				else if (parameters[i].Type == typeof(CallbackArguments))
+				else if (parameters[i].Type == TypeOf<CallbackArguments>.Value)
 				{
 					pars[i] = args.SkipMethodCall();
 				}
@@ -225,7 +225,7 @@ namespace MoonSharp.Interpreter.Interop
 
 					for (int ii = 0; ii < extraArgs; ii++)
 					{
-						vararg.SetValue(ScriptToClrConversions.ArgumentToObject(args, j + ii, VarArgsElementType, null, false), ii);
+						vararg.SetValue(ScriptToClrConversions.ArgumentToObject(args, j + ii, VarArgsElementType, parameters[i].Name, null, false), ii);
 					}
 
 					pars[i] = vararg;
@@ -234,7 +234,13 @@ namespace MoonSharp.Interpreter.Interop
 				// else, convert it
 				else
 				{
-					pars[i] = ScriptToClrConversions.ArgumentToObject(args, j, parameters[i].NonByRefType,
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+					if (j >= args.Count && parameters[i].IsDefaultValueUnknown)
+						throw new ScriptRuntimeException("cannot omit argument '{0}' of {1}: IL2CPP before Unity 6 does not tell its default value. Pass it, or use generated bindings",
+							parameters[i].Name, Name);
+#endif
+
+					pars[i] = ScriptToClrConversions.ArgumentToObject(args, j, parameters[i].NonByRefType, parameters[i].Name,
 						parameters[i].DefaultValue, parameters[i].HasDefaultValue);
 					j += 1;
 				}

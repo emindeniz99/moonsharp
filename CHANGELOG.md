@@ -13,8 +13,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Before you move from MoonSharp 2.0 or 3.0 beta
 
-Scripts and C# mostly run as they are: the namespace, the API and the assembly name are the same. Check these ten first;
-[docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour.
+Scripts and C# mostly run as they are: the namespace, the API and the assembly name are the same. One line comes before
+everything else: a new `Script` runs **Lua 5.5**, so set `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52` once
+to keep scripts as they ran, or read [docs/lua-5.2-to-5.5.md](docs/lua-5.2-to-5.5.md) and move them. Then check these
+ten; [docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour.
 
 1. **Remove the other MoonSharp** from the project (the Asset Store's, a DLL, a package). Two assemblies of one name do not
    load together.
@@ -36,8 +38,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Added
 
-- Lua 5.5 as a choice per script, in progress: `new Script(modules, LuaVersion.Lua55)` or
-  `ScriptOptions.LanguageVersion`. So far 64-bit integers as a number subtype (`DynValue.IsInteger`, `Integer`,
+- Lua 5.5, and it is what a new `Script` runs; Lua 5.2 is a choice per script (`new Script(modules, LuaVersion.Lua52)`)
+  or for all of them (`Script.DefaultOptions.LanguageVersion`). [docs/lua-5.2-to-5.5.md](docs/lua-5.2-to-5.5.md) says
+  what an old script and a C# host see. In it: 64-bit integers as a number subtype (`DynValue.IsInteger`, `Integer`,
   `NewInteger`), the operators `//`, `&`, `|`, `~`, `<<`, `>>`, the integer `for` loop, table keys and the
   library of Lua 5.5 (`utf8`, `string.pack`, `table.move`, `warn` with `ScriptOptions.WarningHandler`, integers
   in every result that is a count or a position), `<const>`, `<close>` with `__close` and `coroutine.close`,
@@ -45,8 +48,11 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   and its official test suite (the list per file is in `src/DevTools/Research/Lua55/official-suite.md`). The
   hosts and the command line tools take the version (`"lua": "5.5"` for a context, `moonsharp --lua 5.5`,
   `moonsharp-host run --lua 5.5`), a compiled chunk names the version it was compiled for and the other
-  version refuses it. Lua 5.2 stays the default and behaves as before
+  version refuses it. A Lua 5.2 script behaves as before; the hosting contract creates Lua 5.5 contexts too unless asked for 5.2
   ([docs/research/2026-12-24-lua-5.5.md](docs/research/2026-12-24-lua-5.5.md)).
+- Integers between C# and Lua 5.5 scripts: `sbyte` to `long` arrive as integers and come back exactly, a number that the C# type does not
+  hold is a script error that names the parameter, and `DynValue.NewNumber(int)` and `NewNumber(long)` make integers, which a Lua 5.2 script
+  gets as the number it always had. `ScriptExecutionContext.Return(long)` and `CallbackArguments.TryGetInteger`.
 - Hosting ([docs/hosting.md](docs/hosting.md)): a JSON host contract with a .NET
   CLI worker, a browser package (.NET WebAssembly, TypeScript API, Web Worker) in
   an interpreter build and an AOT build, a Java client with a worker process and
@@ -153,7 +159,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   keep insertion order for `pairs` and JSON.
 - Fused instructions, inline caches for fields, globals, metamethods and methods
   of strings (`s:sub()`), and library functions called without a call frame. The
-  dump format is now 0x156; 0x152 and 0x151 dumps still load. Arithmetic on
+  dump format is now 0x15E; older dumps still load unless they hold a generic
+  `for`, which keeps its three values on the stack now and makes no garbage, with
+  `pairs`, `ipairs` or `next`, however it ends. Arithmetic on
   number literals (`-3`, `60 * 60`) is done by the compiler, and one field read
   or method call over objects of several classes misses its cache less.
 - Conditions, assignments, table reads and writes, `pairs` and `ipairs` loops and
@@ -239,6 +247,22 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Fixed
 
+- On .NET 9 and later a script could end the process: a `__tostring` that is `tostring` (or `print`, `string.format`) on a thread with up to
+  1.5 MB of stack, .NET's default for all but the main thread. It gives the error "C stack overflow" again, as on .NET 8.
+- More holes in the limits, found by random programs under random limits
+  ([docs/MIGRATING.md](docs/MIGRATING.md)). The memory limit counts strings from C#
+  properties and in tables that C# fills (600 MB went under a limit of 8 MB), the
+  constants and names of chunks, and no longer misses the texts of finished
+  `string.gmatch` loops and the names of failed loads. Failed loads, `string.gsub` with an
+  empty pattern and `json.serialize` of a long string let the interrupt handler run.
+- A delegate compiled from an expression tree can be called from Lua in a NativeAOT program of .NET 10. It threw a `TargetException`, because
+  .NET 10 describes such a delegate by a method and a target that do not belong together.
+- Three things on IL2CPP, for types without generated bindings ([docs/MIGRATING.md](docs/MIGRATING.md)). A Lua function passed as `Action<int>` on Unity
+  2021.3 is refused at once with the fix in the message, not when the game calls it. A left out `Fruit? f = Fruit.Plum` was a random
+  number before Unity 6 and is an error now. A generic extension method that does not fit the type is not offered.
+- The message of `assert` has to be a string or a number in Lua 5.2 mode, as in Lua 5.2.4 (a table became the text
+  "table: 0000A1"), `select('#x')` counts as `select('#')` does, and `io.type()` without an argument is an error
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - Event handlers of scripts (`obj.Event.add(f)`) leave nothing behind when their object is gone. On Mono and IL2CPP a table grew with
   every such object, and every collection read all of it: after three million objects a small collection on Mono took 9 ms instead of 0.3
   ([docs/research/2026-12-24-soak.md](docs/research/2026-12-24-soak.md)).
@@ -409,6 +433,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   that another overload takes.
 - Calls of overloaded methods from scripts on several threads no longer run a wrong overload or
   throw, and equal overloads are chosen in the same order under every culture.
+- What Scripts on several threads share (descriptors, their caches, converters) is safe on ARM64 with IL2CPP, where
+  another thread could have seen an object before its fields. Custom converters can be set while scripts run.
+  `Script.WarmUp` prepares everything that is cached on first use: call it once before your threads start.
 - A property that returns a reference no longer stops its type from being registered with
   `Preoptimized`, or a script from reading it with `LazyOptimized`.
 - A table with two keys that convert to the same dictionary key is a script error, not an

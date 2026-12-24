@@ -19,26 +19,41 @@ namespace MoonSharp.Interpreter.Interop
 		const int CACHE_SIZE = 5;
 
 		// Not changed once it is in the cache, except for the last hit: scripts on other threads may read it.
-		private class OverloadCacheItem
+		private sealed class OverloadCacheItem
 		{
 			public bool HasObject;
 			public bool IsMethodCall;
 			public IOverloadableMemberDescriptor Method;
 			public DataType[] ArgsDataType;
 			public Type[] ArgsUserDataType;
-			public bool[] ArgsFractional;
+			public bool Lua55;
+			public int[] ArgsNumber;
 			public int HitIndexAtLastHit;
 		}
 
+		// The extension methods, and the recent choices made with them, under one state of everything else that changes a
+		// choice. When something changed, a new object replaces this one. So a call on another thread never takes an old
+		// choice for a current one, nor adds one to the new cache.
+		private sealed class Choices
+		{
+			// Here, because a static field of the class around it would cost IL2CPP a check in every call.
+			public static readonly Choices None = new Choices() { ExtOverloads = new List<IOverloadableMemberDescriptor>() };
+
+			public int ExtensionMethodVersion;
+			public List<IOverloadableMemberDescriptor> ExtOverloads;
+			public object Converters; // null: made without a cache, for no state
+			public int DelegateVersion;
+			public OverloadCacheItem[] Cache;
+			public int Hits;
+		}
+
+		// Scripts on every thread share this object. What they replace here is stored with Volatile.Write: IL2CPP stores
+		// a reference like any number, and an ARM64 processor may show the store to another thread before the fields of
+		// the new object. A reader needs nothing, because it finds the fields through the reference.
 		private List<IOverloadableMemberDescriptor> m_Overloads = new List<IOverloadableMemberDescriptor>();
-		private List<IOverloadableMemberDescriptor> m_ExtOverloads = new List<IOverloadableMemberDescriptor>();
 		private bool m_Unsorted = true;
 		private readonly object m_SortLock = new object();
-		private OverloadCacheItem[] m_Cache = new OverloadCacheItem[CACHE_SIZE];
-		private int m_CacheHits = 0;
-		private int m_ExtensionMethodVersion = 0;
-		private int m_CacheConvertersVersion = 0;
-		private int m_CacheDelegateVersion = 0;
+		private Choices m_Choices = Choices.None;
 
 		/// <summary>
 		/// Gets or sets a value indicating whether this instance ignores extension methods.
@@ -53,7 +68,13 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			Name = name;
 			DeclaringType = declaringType;
+			IsSubclass = GetType() != typeof(OverloadedMethodMemberDescriptor);
 		}
+
+		/// <summary>
+		/// Whether this is a subclass, which may have a GetValue of its own.
+		/// </summary>
+		internal readonly bool IsSubclass;
 
 		/// <summary>
 		/// Initializes a new instance of the <see cref="OverloadedMethodMemberDescriptor" /> class.
@@ -86,8 +107,7 @@ namespace MoonSharp.Interpreter.Interop
 		/// <param name="extMethods">The ext methods.</param>
 		internal void SetExtensionMethodsSnapshot(int version, List<IOverloadableMemberDescriptor> extMethods)
 		{
-			m_ExtOverloads = extMethods;
-			m_ExtensionMethodVersion = version;
+			m_Choices = new Choices() { ExtensionMethodVersion = version, ExtOverloads = extMethods };
 		}
 
 
@@ -112,6 +132,7 @@ namespace MoonSharp.Interpreter.Interop
 
 		/// <summary>
 		/// Adds an overload.
+		/// Finish a descriptor before scripts on other threads use it: this changes it in place.
 		/// </summary>
 		/// <param name="overload">The overload.</param>
 		public void AddOverload(IOverloadableMemberDescriptor overload)
@@ -119,6 +140,7 @@ namespace MoonSharp.Interpreter.Interop
 			m_Overloads.Add(overload);
 			m_Unsorted = true;
 			m_Signatures = null;
+			m_IntegerKinds = null;
 		}
 
 		/// <summary>
@@ -152,10 +174,11 @@ namespace MoonSharp.Interpreter.Interop
 		/// <exception cref="ScriptRuntimeException">function call doesn't match any overload</exception>
 		internal DynValue PerformOverloadedCall(Script script, object obj, ScriptExecutionContext context, CallbackArguments args)
 		{
-			bool extMethodCacheNotExpired = IgnoreExtensionMethods || (obj == null) || Volatile.Read(ref m_ExtensionMethodVersion) == UserData.GetExtensionMethodsChangeVersion();
+			Choices choices = m_Choices;
+			bool extMethodCacheNotExpired = IgnoreExtensionMethods || (obj == null) || choices.ExtensionMethodVersion == UserData.GetExtensionMethodsChangeVersion();
 
 			// common case, let's optimize for it
-			if (m_Overloads.Count == 1 && (m_ExtOverloads.Count == 0 || obj == null) && extMethodCacheNotExpired)
+			if (m_Overloads.Count == 1 && (choices.ExtOverloads.Count == 0 || obj == null) && extMethodCacheNotExpired)
 				return Execute(m_Overloads[0], script, obj, context, args);
 
 			// Arguments whose weights depend only on their type (and, for numbers, on having a fraction)
@@ -163,22 +186,23 @@ namespace MoonSharp.Interpreter.Interop
 			// while no extension method competes and no custom converter changes the weights.
 			long signature;
 
-			if ((IgnoreExtensionMethods || obj == null || (extMethodCacheNotExpired && m_ExtOverloads.Count == 0))
+			if ((IgnoreExtensionMethods || obj == null || (extMethodCacheNotExpired && choices.ExtOverloads.Count == 0))
 				&& !Script.GlobalOptions.CustomConverters.HasScriptToClrConversions
 				&& TryGetSignature(obj != null, args, out signature))
 			{
-				IOverloadableMemberDescriptor known = FindSignature(signature);
+				int delegateVersion = ClosureDelegates.Version;
+				IOverloadableMemberDescriptor known = FindSignature(signature, delegateVersion);
 
 				if (known == null)
 				{
-					known = Resolve(obj, context, args, extMethodCacheNotExpired);
-					AddSignature(signature, known);
+					known = Resolve(obj, context, args, choices, extMethodCacheNotExpired);
+					AddSignature(signature, delegateVersion, known);
 				}
 
 				return Execute(known, script, obj, context, args);
 			}
 
-			return Execute(Resolve(obj, context, args, extMethodCacheNotExpired), script, obj, context, args);
+			return Execute(Resolve(obj, context, args, choices, extMethodCacheNotExpired), script, obj, context, args);
 		}
 
 		/// <summary>
@@ -196,36 +220,40 @@ namespace MoonSharp.Interpreter.Interop
 		/// The overload MoonSharp's weights choose for these arguments: from the cache of recent argument
 		/// types, or by scoring every overload.
 		/// </summary>
-		private IOverloadableMemberDescriptor Resolve(object obj, ScriptExecutionContext context, CallbackArguments args, bool extMethodCacheNotExpired)
+		private IOverloadableMemberDescriptor Resolve(object obj, ScriptExecutionContext context, CallbackArguments args, Choices choices, bool extMethodCacheNotExpired)
 		{
-			// Custom converters and delegate factories change the weights, so a choice made under others is stale.
-			int convertersVersion = Script.GlobalOptions.CustomConverters.ScriptToClrVersion;
-
+			// Custom converters, delegate factories and extension methods change the weights or what is weighed, so a choice
+			// made under others is stale. Read before the weighing: what changes meanwhile makes this choice stale.
+			object converters = Script.GlobalOptions.CustomConverters.ScriptToClrState;
 			int delegateVersion = ClosureDelegates.Version;
 
-			if (m_CacheConvertersVersion != convertersVersion || m_CacheDelegateVersion != delegateVersion)
+			if (!extMethodCacheNotExpired || choices.Converters != converters || choices.DelegateVersion != delegateVersion)
 			{
-				m_Cache = new OverloadCacheItem[CACHE_SIZE];
-				m_CacheHits = 0;
-				m_CacheConvertersVersion = convertersVersion;
-				m_CacheDelegateVersion = delegateVersion;
+				choices = new Choices()
+				{
+					ExtensionMethodVersion = extMethodCacheNotExpired ? choices.ExtensionMethodVersion : UserData.GetExtensionMethodsChangeVersion(),
+					ExtOverloads = extMethodCacheNotExpired ? choices.ExtOverloads : UserData.GetExtensionMethodsByNameAndType(this.Name, this.DeclaringType),
+					Converters = converters,
+					DelegateVersion = delegateVersion,
+					Cache = new OverloadCacheItem[CACHE_SIZE],
+				};
+
+				Volatile.Write(ref m_Choices, choices);
 			}
 
-			if (extMethodCacheNotExpired)
+			OverloadCacheItem[] cache = choices.Cache;
+
+			for (int i = 0; i < cache.Length; i++)
 			{
-				OverloadCacheItem[] cache = m_Cache;
+				OverloadCacheItem item = cache[i];
 
-				for (int i = 0; i < cache.Length; i++)
+				if (item != null && CheckMatch(obj != null, args, item))
 				{
-					OverloadCacheItem item = cache[i];
-
-					if (item != null && CheckMatch(obj != null, args, item))
-					{
 #if DEBUG_OVERLOAD_RESOLVER
-						System.Diagnostics.Debug.WriteLine(string.Format("[OVERLOAD] : CACHED! slot {0}, hits: {1}", i, m_CacheHits));
+					System.Diagnostics.Debug.WriteLine(string.Format("[OVERLOAD] : CACHED! slot {0}, hits: {1}", i, choices.Hits));
 #endif
-						return item.Method;
-					}
+					item.HitIndexAtLastHit = ++choices.Hits;
+					return item.Method;
 				}
 			}
 
@@ -250,20 +278,7 @@ namespace MoonSharp.Interpreter.Interop
 
 			if (!IgnoreExtensionMethods && (obj != null))
 			{
-				if (!extMethodCacheNotExpired)
-				{
-					// The choices made without the new extension methods are stale, as after a new converter.
-					m_Cache = new OverloadCacheItem[CACHE_SIZE];
-					m_CacheHits = 0;
-					m_Signatures = null;
-
-					// The list first: a call on another thread that sees the version uses the list.
-					int version = UserData.GetExtensionMethodsChangeVersion();
-					m_ExtOverloads = UserData.GetExtensionMethodsByNameAndType(this.Name, this.DeclaringType);
-					Volatile.Write(ref m_ExtensionMethodVersion, version);
-				}
-
-				overloads = m_ExtOverloads;
+				overloads = choices.ExtOverloads;
 
 				for (int i = 0; i < overloads.Count; i++)
 				{
@@ -280,13 +295,13 @@ namespace MoonSharp.Interpreter.Interop
 
 			if (bestOverload != null)
 			{
-				Cache(obj != null, args, bestOverload);
+				Cache(choices, obj != null, args, bestOverload);
 				return bestOverload;
 			}
 
 			// Nothing to choose from, in the first call after an extension type was registered: the conversion of the
 			// arguments says what is wrong, as in every other call.
-			if (m_Overloads.Count == 1 && m_ExtOverloads.Count == 0 && obj != null)
+			if (m_Overloads.Count == 1 && choices.ExtOverloads.Count == 0 && obj != null)
 				return m_Overloads[0];
 
 			throw new ScriptRuntimeException("function call doesn't match any overload of {0}", this.Name);
@@ -300,7 +315,7 @@ namespace MoonSharp.Interpreter.Interop
 			{
 				if (m_Unsorted)
 				{
-					m_Overloads = m_Overloads.OrderBy(o => o.SortDiscriminant, StringComparer.InvariantCulture).ToList();
+					Volatile.Write(ref m_Overloads, m_Overloads.OrderBy(o => o.SortDiscriminant, StringComparer.InvariantCulture).ToList());
 					m_Unsorted = false;
 				}
 
@@ -312,27 +327,76 @@ namespace MoonSharp.Interpreter.Interop
 		// argument, 3 bits for its kind (nil, void, boolean, whole number, fractional number, string, Lua
 		// function, C# function), then the argument count and whether there is an object and a method call.
 		// Tables, userdata and other kinds weigh by their contents or runtime type and are not packed.
+		// A Lua 5.5 script has integers, which weigh by the types that hold them: 5 bits for its kinds, and a bit that
+		// says so, because its floats weigh otherwise too and scripts of both versions share this object (TryGetSignature55).
 		const int MAX_SIGNATURE_ARGS = 16;
+		const int MAX_SIGNATURE_ARGS_55 = 11;
+		const long SIGNATURE_55 = 1L << 62;
 		const int MAX_SIGNATURES = 8;
 
 		sealed class Signature
 		{
 			public long Key;
+			// ClosureDelegates.Version when the choice was made: registering a delegate factory can make a Lua
+			// function match a delegate parameter it did not match before.
+			public int DelegateVersion;
 			public IOverloadableMemberDescriptor Method;
 		}
 
 		// Replaced, never changed in place, so a reader on another thread sees a whole table.
 		Signature[] m_Signatures;
-		// ClosureDelegates.Version when the table was filled: registering a delegate factory can make a Lua
-		// function match a delegate parameter it did not match before.
-		int m_SignaturesDelegateVersion;
 
-		private static bool TryGetSignature(bool hasObject, CallbackArguments args, out long signature)
+		// One integer of each range that some integral type holds and another does not.
+		static readonly long[] s_IntegerRanges = { 0, 128, 256, 32768, 65536, 2147483648, 4294967296, -1, -129, -32769, -2147483649 };
+
+		static int IntegerRange(long i)
+		{
+			if (i >= 0)
+				return i <= sbyte.MaxValue ? 0 : i <= byte.MaxValue ? 1 : i <= short.MaxValue ? 2 : i <= ushort.MaxValue ? 3
+					: i <= int.MaxValue ? 4 : i <= uint.MaxValue ? 5 : 6;
+
+			return i >= sbyte.MinValue ? 7 : i >= short.MinValue ? 8 : i >= int.MinValue ? 9 : 10;
+		}
+
+		// For each range the first one that weighs the same for the parameters of these overloads: with F(int) and
+		// F(string) every int is one signature. Null after a new overload.
+		byte[] m_IntegerKinds;
+
+		private byte[] GetIntegerKinds()
+		{
+			var types = new HashSet<TypeCode>();
+
+			foreach (IOverloadableMemberDescriptor overload in m_Overloads)
+				foreach (ParameterDescriptor p in overload.Parameters)
+				{
+					Type type = p.IsVarArgs ? overload.VarArgsElementType ?? p.NonByRefType : p.NonByRefType;
+					types.Add(IntegerConversions.CodeOf(Nullable.GetUnderlyingType(type) ?? type));
+				}
+
+			var kinds = new byte[s_IntegerRanges.Length];
+
+			for (int i = 0; i < kinds.Length; i++)
+				while (types.Any(t => !WeighsTheSame(s_IntegerRanges[i], s_IntegerRanges[kinds[i]], t)))
+					kinds[i]++;
+
+			Volatile.Write(ref m_IntegerKinds, kinds); // another thread must not see it before its numbers
+			return kinds;
+		}
+
+		static bool WeighsTheSame(long a, long b, TypeCode type)
+		{
+			return IntegerConversions.Fits(a, type) == IntegerConversions.Fits(b, type);
+		}
+
+		private bool TryGetSignature(bool hasObject, CallbackArguments args, out long signature)
 		{
 			int first = args.IsMethodCall ? 1 : 0;
 			int count = args.Count - first;
 			long key = 0;
 			signature = 0;
+
+			if (args.Lua55)
+				return TryGetSignature55(hasObject, args, out signature);
 
 			if (count > MAX_SIGNATURE_ARGS)
 				return false;
@@ -361,48 +425,74 @@ namespace MoonSharp.Interpreter.Interop
 			return true;
 		}
 
-		private IOverloadableMemberDescriptor FindSignature(long signature)
+		private bool TryGetSignature55(bool hasObject, CallbackArguments args, out long signature)
+		{
+			int first = args.IsMethodCall ? 1 : 0;
+			int count = args.Count - first;
+			long key = 0;
+			signature = 0;
+
+			if (count > MAX_SIGNATURE_ARGS_55)
+				return false;
+
+			for (int i = 0; i < count; i++)
+			{
+				LuaValue v = args.ValueAt(first + i);
+				int kind;
+
+				switch (v.Type)
+				{
+					case DataType.Nil: kind = 0; break;
+					case DataType.Void: kind = 1; break;
+					case DataType.Boolean: kind = 2; break;
+					case DataType.Number: kind = ScriptToClrConversions.IsFractional(v.Number) ? 4 : 3; break;
+					case DataType.String: kind = 5; break;
+					case DataType.Function: kind = 6; break;
+					case DataType.ClrFunction: kind = 7; break;
+					case LuaValue.IntegerType: kind = 8 + (m_IntegerKinds ?? GetIntegerKinds())[IntegerRange(v.Integer)]; break;
+					default: return false;
+				}
+
+				key = (key << 5) | (long)kind;
+			}
+
+			signature = (((key << 5) | (long)count) << 2) | (hasObject ? 2L : 0L) | (args.IsMethodCall ? 1L : 0L) | SIGNATURE_55;
+			return true;
+		}
+
+		private IOverloadableMemberDescriptor FindSignature(long signature, int delegateVersion)
 		{
 			Signature[] table = m_Signatures;
 
 			if (table == null)
 				return null;
 
-			if (m_SignaturesDelegateVersion != ClosureDelegates.Version)
-			{
-				m_Signatures = null;
-				return null;
-			}
-
 			for (int i = 0; i < table.Length; i++)
-				if (table[i].Key == signature)
+				if (table[i].Key == signature && table[i].DelegateVersion == delegateVersion)
 					return table[i].Method;
 
 			return null;
 		}
 
-		private void AddSignature(long signature, IOverloadableMemberDescriptor method)
+		private void AddSignature(long signature, int delegateVersion, IOverloadableMemberDescriptor method)
 		{
 			Signature[] table = m_Signatures;
-			int n = table == null ? 0 : table.Length;
+			// The signatures of a table have one version. One of another version starts a new table.
+			int n = table == null || table[0].DelegateVersion != delegateVersion ? 0 : table.Length;
 
 			if (n >= MAX_SIGNATURES)
 				return;
 
 			Signature[] grown = new Signature[n + 1];
 
-			if (table != null)
+			if (n > 0)
 				Array.Copy(table, grown, n);
 
-			grown[n] = new Signature() { Key = signature, Method = method };
-
-			if (table == null)
-				m_SignaturesDelegateVersion = ClosureDelegates.Version;
-
-			m_Signatures = grown;
+			grown[n] = new Signature() { Key = signature, DelegateVersion = delegateVersion, Method = method };
+			Volatile.Write(ref m_Signatures, grown);
 		}
 
-		private void Cache(bool hasObject, CallbackArguments args, IOverloadableMemberDescriptor bestOverload)
+		private static void Cache(Choices choices, bool hasObject, CallbackArguments args, IOverloadableMemberDescriptor bestOverload)
 		{
 			int count = args.Count;
 			OverloadCacheItem item = new OverloadCacheItem()
@@ -412,20 +502,21 @@ namespace MoonSharp.Interpreter.Interop
 				Method = bestOverload,
 				ArgsDataType = new DataType[count],
 				ArgsUserDataType = new Type[count],
-				ArgsFractional = new bool[count],
-				HitIndexAtLastHit = ++m_CacheHits,
+				Lua55 = args.Lua55,
+				ArgsNumber = new int[count],
+				HitIndexAtLastHit = ++choices.Hits,
 			};
 
 			for (int i = 0; i < count; i++)
 			{
 				LuaValue arg = args.GetLuaValue(i); // args[i], without a DynValue
 				item.ArgsDataType[i] = arg.Type;
-				item.ArgsFractional[i] = arg.Type == DataType.Number && ScriptToClrConversions.IsFractional(arg.Number);
+				item.ArgsNumber[i] = NumberKind(ref arg);
 				item.ArgsUserDataType[i] = arg.Type == DataType.UserData ? TypeOfObject(arg.UserData) : null;
 			}
 
 			// An empty slot, or the one whose last hit is oldest.
-			OverloadCacheItem[] cache = m_Cache;
+			OverloadCacheItem[] cache = choices.Cache;
 			int slot = 0;
 			int oldest = int.MaxValue;
 
@@ -441,7 +532,13 @@ namespace MoonSharp.Interpreter.Interop
 				}
 			}
 
-			cache[slot] = item;
+			Volatile.Write(ref cache[slot], item);
+		}
+
+		// What the weight of a number depends on: a fraction, or the types that hold an integer. 0 for anything else.
+		private static int NumberKind(ref LuaValue v)
+		{
+			return v.Type == LuaValue.IntegerType ? 2 + IntegerRange(v.Integer) : v.Type == DataType.Number && ScriptToClrConversions.IsFractional(v.Number) ? 1 : 0;
 		}
 
 		// What a userdata converts to follows the type of its object, not the descriptor's: the descriptor of a
@@ -451,9 +548,9 @@ namespace MoonSharp.Interpreter.Interop
 			return ud.Object == null ? null : ud.Object.GetType();
 		}
 
-		private bool CheckMatch(bool hasObject, CallbackArguments args, OverloadCacheItem overloadCacheItem)
+		private static bool CheckMatch(bool hasObject, CallbackArguments args, OverloadCacheItem overloadCacheItem)
 		{
-			if (overloadCacheItem.HasObject != hasObject || overloadCacheItem.IsMethodCall != args.IsMethodCall)
+			if (overloadCacheItem.HasObject != hasObject || overloadCacheItem.Lua55 != args.Lua55 || overloadCacheItem.IsMethodCall != args.IsMethodCall)
 				return false;
 
 			if (args.Count != overloadCacheItem.ArgsDataType.Length)
@@ -468,7 +565,7 @@ namespace MoonSharp.Interpreter.Interop
 
 				if (arg.Type == DataType.Number)
 				{
-					if (ScriptToClrConversions.IsFractional(arg.Number) != overloadCacheItem.ArgsFractional[i])
+					if (ScriptToClrConversions.IsFractional(arg.Number) != (overloadCacheItem.ArgsNumber[i] == 1))
 						return false;
 				}
 				else if (arg.Type == DataType.UserData)
@@ -476,9 +573,13 @@ namespace MoonSharp.Interpreter.Interop
 					if (TypeOfObject(arg.UserData) != overloadCacheItem.ArgsUserDataType[i])
 						return false;
 				}
+				else if (arg.Type == LuaValue.IntegerType)
+				{
+					if (NumberKind(ref arg) != overloadCacheItem.ArgsNumber[i])
+						return false;
+				}
 			}
 
-			overloadCacheItem.HitIndexAtLastHit = ++m_CacheHits;
 			return true;
 		}
 
@@ -517,13 +618,13 @@ namespace MoonSharp.Interpreter.Interop
 
 				Type parameterType = method.Parameters[i].Type;
 
-				if (parameterType == typeof(Script) || parameterType == typeof(ScriptExecutionContext))
+				if (parameterType == TypeOf<Script>.Value || parameterType == TypeOf<ScriptExecutionContext>.Value)
 				{
 					scriptParams--;
 					continue;
 				}
 
-				if (parameterType == typeof(CallbackArguments))
+				if (parameterType == TypeOf<CallbackArguments>.Value)
 					continue;
 
 				if (i == method.Parameters.Length - 1 && method.VarArgsArrayType != null)
@@ -544,7 +645,7 @@ namespace MoonSharp.Interpreter.Interop
 
 						varargCnt += 1;
 
-						int score = CalcScoreForSingleArgument(method.Parameters[i], method.VarArgsElementType, arg, isOptional: false);
+						int score = CalcScoreForSingleArgument(method.Parameters[i], method.VarArgsElementType, arg, isOptional: false, args.Lua55);
 						totalScore = Math.Min(totalScore, score);
 					}
 
@@ -571,7 +672,7 @@ namespace MoonSharp.Interpreter.Interop
 				{
 					var arg = args.RawGet(argsCnt, false) ?? DynValue.Void;
 
-					int score = CalcScoreForSingleArgument(method.Parameters[i], parameterType, arg, method.Parameters[i].HasDefaultValue);
+					int score = CalcScoreForSingleArgument(method.Parameters[i], parameterType, arg, method.Parameters[i].HasDefaultValue, args.Lua55);
 
 					totalScore = Math.Min(totalScore, score);
 
@@ -593,6 +694,10 @@ namespace MoonSharp.Interpreter.Interop
 				}
 				else
 				{
+					// F(int) beside F(params object[]) for (1, 2): an integer weighs less for object than a number of Lua 5.2 does.
+					if (args.Lua55)
+						totalScore = Math.Max(1, totalScore - ScriptToClrConversions.WEIGHT_DROPPED_ARGUMENTS_MALUS);
+
 					totalScore *= 1000;
 					totalScore -= ScriptToClrConversions.WEIGHT_EXTRA_PARAMS_MALUS * ((args.Count - argsBase) - scriptParams);
 					totalScore = Math.Max(1, totalScore);
@@ -605,10 +710,10 @@ namespace MoonSharp.Interpreter.Interop
 			return totalScore;
 		}
 
-		private static int CalcScoreForSingleArgument(ParameterDescriptor desc, Type parameterType, DynValue arg, bool isOptional)
+		private static int CalcScoreForSingleArgument(ParameterDescriptor desc, Type parameterType, DynValue arg, bool isOptional, bool lua55)
 		{
 			int score = ScriptToClrConversions.DynValueToObjectOfTypeWeight(arg,
-				parameterType, isOptional);
+				parameterType, isOptional, lua55);
 
 			if (parameterType.IsByRef || desc.IsOut || desc.IsRef)
 				score = Math.Max(0, score + ScriptToClrConversions.WEIGHT_BYREF_BONUSMALUS);
@@ -662,10 +767,18 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			get
 			{
-				return m_MethodCallback ?? (m_MethodCallback = new CallbackFunction(
-					(context, args) => PerformOverloadedCall(context.GetScript(), args.UserDataAt(0).Object, context, args), this.Name)
-					{ UsesArgumentsOnlyDuringCall = true, ReusesContext = true, ServesEveryObject = true });
+				return m_MethodCallback ?? NewMethodCallback();
 			}
+		}
+
+		private CallbackFunction NewMethodCallback()
+		{
+			var callback = new CallbackFunction(
+				(context, args) => PerformOverloadedCall(context.GetScript(), args.UserDataAt(0).Object, context, args), this.Name)
+				{ UsesArgumentsOnlyDuringCall = true, ReusesContext = true, ServesEveryObject = true };
+
+			Volatile.Write(ref m_MethodCallback, callback);
+			return callback;
 		}
 
 		/// <summary>

@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using MoonSharp.Interpreter.Interop;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
 using MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors;
@@ -65,6 +67,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Lua52]
 		[Test]
 		public void Interop_Members_AValueOfTheWrongTypeIsStillAScriptError()
 		{
@@ -607,6 +610,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		static object PrivateField(Type type, string name, object of)
+		{
+			return type.GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(of);
+		}
+
 		[Test]
 		public void Interop_Members_WhatADescriptorRemembersIsBounded()
 		{
@@ -627,19 +635,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 							obj:Take(kinds[a + 1], kinds[b + 1], kinds[c + 1], kinds[d + 1], kinds[e + 1], kinds[f + 1])
 						end
 					end");
-				descriptor.Index(s, target, DynValue.NewString("no such name"), true);
-				s.Call(calls, 1);
-				long before = GC.GetTotalMemory(true);
 
 				for (int i = 0; i < 5000; i++)
-					descriptor.Index(s, target, DynValue.NewString(new string('x', 1000) + i), true);
+					descriptor.Index(s, target, DynValue.NewString("name" + i), true);
 
-				long names = GC.GetTotalMemory(true) - before;
 				s.Call(calls, 15625);
-				long signatures = GC.GetTotalMemory(true) - before - names;
-				Assert.Less(names, 5 * 1024 * 1024);
-				Assert.Less(signatures, 200 * 1024);
-				GC.KeepAlive(descriptor);
+
+				// Counted, not measured: the heap of the process moved by up to 3 MB on macOS as NativeAOT code.
+				object take = ((DispatchingUserDataDescriptor)descriptor).FindMember("Take");
+				int names = ((ICollection)PrivateField(typeof(DispatchingUserDataDescriptor), "m_FuzzyNames", descriptor)).Count;
+				int signatures = ((ICollection)PrivateField(typeof(OverloadedMethodMemberDescriptor), "m_Signatures", take)).Count;
+				Assert.Greater(names, 0);
+				Assert.LessOrEqual(names, 1024);
+				Assert.Greater(signatures, 0);
+				Assert.LessOrEqual(signatures, 8);
 			}
 		}
 	}

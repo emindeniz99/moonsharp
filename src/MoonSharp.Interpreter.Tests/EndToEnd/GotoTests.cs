@@ -79,6 +79,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Script.RunString(script);
 		}
 
+		[Lua52]
 		[Test]
 		public void Goto_RedefinedLabel()
 		{
@@ -92,6 +93,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Script.RunString(script);
 		}
 
+		[Lua52]
 		[Test]
 		public void Goto_RedefinedLabel_Goto()
 		{

@@ -43,6 +43,7 @@ namespace MoonSharp.Interpreter.Interop
 
 
 		object m_ConstValue = null;
+		private readonly bool m_IsSubclass; // which may have a GetValue or SetValue of its own
 
 		Func<object, object> m_OptimizedGetter = null;
 		Func<Script, object, LuaValue> m_UnboxedGetter = null; // instead, for the types of CompiledAccess
@@ -76,6 +77,7 @@ namespace MoonSharp.Interpreter.Interop
 			if (Script.GlobalOptions.Platform.IsRunningOnAOT() || fi.FieldType.IsPointer)
 				accessMode = InteropAccessMode.Reflection;
 
+			m_IsSubclass = GetType() != typeof(FieldMemberDescriptor);
 			this.FieldInfo = fi;
 			this.AccessMode = accessMode;
 			this.Name = fi.Name;
@@ -112,7 +114,7 @@ namespace MoonSharp.Interpreter.Interop
 
 		bool IValueMemberDescriptor.TryGetLuaValue(Script script, object obj, out LuaValue value)
 		{
-			if (GetType() != typeof(FieldMemberDescriptor))
+			if (m_IsSubclass)
 			{
 				value = LuaValue.Nil;
 				return false;
@@ -229,18 +231,18 @@ namespace MoonSharp.Interpreter.Interop
 			CheckWrite(obj);
 
 			if (!WriteUnboxed(obj, v.ToLuaValue()))
-				Write(obj, ScriptToClrConversions.DynValueToObjectOfType(v, this.FieldInfo.FieldType, null, false), v.Type);
+				Write(obj, ScriptToClrConversions.LuaValueToObjectOfType(script, v.ToLuaValue(), this.FieldInfo.FieldType, Name), v.Type);
 		}
 
 		bool IValueMemberDescriptor.TrySetLuaValue(Script script, object obj, LuaValue v)
 		{
-			if (GetType() != typeof(FieldMemberDescriptor))
+			if (m_IsSubclass)
 				return false;
 
 			CheckWrite(obj);
 
 			if (!WriteUnboxed(obj, v))
-				Write(obj, ScriptToClrConversions.LuaValueToObjectOfType(v, this.FieldInfo.FieldType), v.Type);
+				Write(obj, ScriptToClrConversions.LuaValueToObjectOfType(script, v, this.FieldInfo.FieldType, Name), (DataType)((int)v.Type & LuaValue.TypeMask));
 
 			return true;
 		}

@@ -326,11 +326,11 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		}
 
 		/// <summary>
-		/// The state and the delegate of an iterator of gmatch, or 0 for another function.
+		/// What the state of an iterator of gmatch adds to its function, or 0 for another function.
 		/// </summary>
 		internal static long IteratorBytes(CallbackFunction callback)
 		{
-			return callback != null && callback.ClrCallback.Target is GMatchState ? 56 : 0;
+			return callback != null && callback.ClrCallback.Target is GMatchState ? 24 : 0;
 		}
 
 		internal static DynValue GSub(ScriptExecutionContext executionContext, CallbackArguments args)
@@ -361,7 +361,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					repl = args[2];
 					break;
 				default:
-					throw ScriptRuntimeException.BadArgument(args.NumberInMessage(2), "gsub", "string/function/table expected");
+					throw ScriptRuntimeException.BadArgument(args.NumberInMessage(2), "gsub", "string/function/table expected"
+						+ (executionContext.Lua55 ? ", got " + (args.Count > 2 ? args[2].Type.ToErrorTypeString() : "no value") : ""));
 			}
 
 			LuaPatterns ms = Rent(executionContext, src, p);
@@ -402,7 +403,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					else
 						ms.AddValue(executionContext, b, repl, s, e);
 
-					ms.Step((b.Length - before) >> 4);
+					ms.Step(1 + ((b.Length - before) >> 4)); // an empty pattern has no step of its own
 					LongText.CheckLength(b.Length);
 
 					// Lua 5.4 and later go on from the end of the match, also of an empty one.
@@ -479,6 +480,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				return StringRange.ToIndex(executionContext, args, arg, name, ref v);
 			if (v.Type == DataType.Nil)
 				return defaultValue;
+
+			if (executionContext != null && executionContext.Lua55)
+			{
+				v = LuaValue.FromInteger(Lua55.Library55.Integer(args, arg, name));
+				return StringRange.ToIndex(executionContext, args, arg, name, ref v);
+			}
 
 			DynValue d = args.AsType(arg, name, DataType.Number, true);
 			return d.IsNil() ? defaultValue : StringRange.ToIndex(d.Number);

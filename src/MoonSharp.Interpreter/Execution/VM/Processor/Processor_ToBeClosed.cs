@@ -30,16 +30,36 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				value = m_ValueStack.Items[basePointer + i.NumVal2];
 			}
+			else if (i.NumVal2 == -2)
+			{
+				// The fourth value of a generic for, written out.
+				value = m_ValueStack.Pop();
+			}
 			else
 			{
-				// The values of a generic for, before IterPrep takes the first three.
+				// The values of a generic for as one value, before IterPrep takes the first three.
 				LuaValue values = m_ValueStack.Peek();
-				DynValue[] tuple = values.Type == DataType.Tuple && values.TupleValue != null ? values.TupleValue.Tuple : null;
 
-				if (tuple == null || tuple.Length < 4)
+				if (values.Type != DataType.Tuple)
 					return;
 
-				value = tuple[3].ToLuaValue();
+				if (values.Object is ValueStack)
+				{
+					// '...', which stays where the call put it
+					if (ValueStack.VarArgsCount(values.Number) < 4)
+						return;
+
+					value = m_ValueStack.Items[ValueStack.VarArgsStart(values.Number) + 3];
+				}
+				else
+				{
+					DynValue[] tuple = values.TupleValue.Tuple;
+
+					if (tuple.Length < 4)
+						return;
+
+					value = tuple[3].ToLuaValue();
+				}
 			}
 
 			AddPendingClose(ref i, value);
@@ -155,35 +175,43 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// An exception that script code does not see (an interrupt, an exception of the host) leaves the frames
-		/// above <paramref name="depth"/>: closes what they have waiting, as C#'s using does and as Lua does for
-		/// an error. The handlers get the exception's message. What they raise is dropped, so that the host gets
-		/// its own exception; when one of them is stopped by an exception that is no script error (a limit
-		/// again), the rest is not closed.
+		/// An exception that script code does not see (an interrupt, the memory limit where it cannot be caught,
+		/// an exception of the host) leaves the frames above <paramref name="depth"/>. The host has stopped the
+		/// script, so no Lua code runs any more: a __close that is a Lua function is not called, and its variable
+		/// counts as closed. A __close that is a C# function is the host's own clean-up and is called, the last
+		/// declared first, with the exception's message; what it throws is dropped, and a call into the script
+		/// from it is refused (<see cref="Script.Stopping"/>).
 		/// </summary>
 		private void CloseForLeaving(int depth)
 		{
-			DynValue error = DynValue.NewString(m_Leaving != null ? m_Leaving.Message : "error");
-			bool stopped = false;
+			Exception leaving = m_Leaving ?? new InvalidOperationException("error");
+			Exception outer = m_Script.Stopping;
+			DynValue error = null;
 
-			while (m_PendingCloseCount > 0 && m_PendingCloses[m_PendingCloseCount - 1].Depth > depth)
+			m_Script.Stopping = leaving;
+
+			try
 			{
-				LuaValue value = TakePendingClose();
+				while (m_PendingCloseCount > 0 && m_PendingCloses[m_PendingCloseCount - 1].Depth > depth)
+				{
+					LuaValue value = TakePendingClose();
+					DynValue handler = GetMetamethod(value, "__close");
 
-				if (stopped)
-					continue;
+					if (handler == null || handler.Type != DataType.ClrFunction)
+						continue;
 
-				try
-				{
-					CallClose(value, error);
+					try
+					{
+						CallClose(value, error ?? (error = DynValue.NewString(leaving.Message)));
+					}
+					catch (Exception)
+					{
+					}
 				}
-				catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
-				{
-				}
-				catch (Exception)
-				{
-					stopped = true;
-				}
+			}
+			finally
+			{
+				m_Script.Stopping = outer;
 			}
 
 			if (m_PendingCloseCount == 0)

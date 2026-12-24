@@ -44,6 +44,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return sb.ToString();
 		}
 
+		[Lua52]
 		[Test]
 		public void NewScript_GlobalsMatchTheRecordedSnapshot()
 		{
@@ -240,7 +241,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void NewScript_AllocatesLittle()
 		{
-			MethodInfo allocated = typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread", BindingFlags.Public | BindingFlags.Static);
+			Func<long> allocated = AllocationBudgetTests.FindAllocatedBytesCounter();
 			if (allocated == null)
 			{
 				TestRunner.Skip();
@@ -248,10 +249,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 
 			new Script();
-			long before = (long)allocated.Invoke(null, null);
+			long before = allocated();
 			for (int i = 0; i < 20; i++)
 				new Script();
-			long perScript = ((long)allocated.Invoke(null, null) - before) / 20;
+			long perScript = (allocated() - before) / 20;
 
 			Assert.Less(perScript, 120 * 1024, "bytes allocated per new Script()");
 		}

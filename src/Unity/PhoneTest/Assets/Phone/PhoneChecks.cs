@@ -43,6 +43,10 @@ namespace MoonSharp.PhoneTest
 				new PhoneCheck("Deep recursion", DeepRecursion),
 				new PhoneCheck("Coroutines", Coroutines),
 				new PhoneCheck("Two scripts", TwoScripts),
+				new PhoneCheck("Threads: a planted fault", PhoneThreads.Planted),
+				new PhoneCheck("Threads: plain stores", PhoneThreads.PlainStores),
+				new PhoneCheck("Threads: first calls, 1", PhoneThreads.FirstCalls), // twice, so that the screen moves in between
+				new PhoneCheck("Threads: first calls, 2", PhoneThreads.FirstCalls),
 				new PhoneCheck("Memory limit", MemoryLimit),
 				new PhoneCheck("Bytecode", Bytecode),
 				new PhoneCheck("Game programs", GamePrograms),
@@ -178,8 +182,8 @@ namespace MoonSharp.PhoneTest
 		static string Structs()
 		{
 			Script s = NewScript();
-			Is("2 4 6", Lua(s, "(function() local v = Vec.__new() v.X = 1 v.Y = 2 v.Z = 3 v = Api.Scale(v, 2) return v.X .. ' ' .. v.Y .. ' ' .. v.Z end)()"), "fields, argument and result");
-			Is("6", Lua(s, "(function() local v = Vec.__new() v.X = 3 v:Double() return v.X end)()"), "a method that changes the struct");
+			Is("2 4 6", Lua(s, "(function() local v = Vec.__new() v.X = 1 v.Y = 2 v.Z = 3 v = Api.Scale(v, 2) return ('%g %g %g'):format(v.X, v.Y, v.Z) end)()"), "fields, argument and result");
+			Is("6", Lua(s, "(function() local v = Vec.__new() v.X = 3 v:Double() return ('%g'):format(v.X) end)()"), "a method that changes the struct");
 			return null;
 		}
 

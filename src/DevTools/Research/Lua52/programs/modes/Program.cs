@@ -309,6 +309,8 @@ static class Modes
 	{
 		MoonSharp.Interpreter.Script.DefaultOptions.RegisterVm = System.Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
 
+		// These programs are compared with the real Lua 5.2.4.
+		Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
 		if (args.Length < 3)
 		{
 			Console.Error.WriteLine("usage: modes harness.lua programs.txt output.txt [differences to show] [seed]");

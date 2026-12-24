@@ -12,12 +12,12 @@ package org.moonsharp.hosting;
  * @param timeLimitMs      milliseconds one call may run before it stops with error kind {@code interrupted}; 0 for no limit
  * @param memoryLimit      bytes the values of the context's scripts may take; a script that needs more gets the error
  *                         "not enough memory" (kind {@code runtime}); 0 for no limit
- * @param lua55            the context runs Lua 5.5 instead of Lua 5.2
+ * @param lua52            the context runs Lua 5.2 instead of Lua 5.5, the default
  */
-public record ContextOptions(boolean int64, boolean luau, boolean allowBytecode, long instructionLimit, int timeLimitMs, long memoryLimit, boolean lua55) {
+public record ContextOptions(boolean int64, boolean luau, boolean allowBytecode, long instructionLimit, int timeLimitMs, long memoryLimit, boolean lua52) {
     public static final ContextOptions DEFAULT = new ContextOptions(false, false, false, 0, 0, 0);
 
-    /** A Lua 5.2 context. */
+    /** A Lua 5.5 context. */
     public ContextOptions(boolean int64, boolean luau, boolean allowBytecode, long instructionLimit, int timeLimitMs, long memoryLimit) {
         this(int64, luau, allowBytecode, instructionLimit, timeLimitMs, memoryLimit, false);
     }
@@ -32,30 +32,30 @@ public record ContextOptions(boolean int64, boolean luau, boolean allowBytecode,
     }
 
     public ContextOptions withLuau(boolean luau) {
-        return new ContextOptions(int64, luau, allowBytecode, instructionLimit, timeLimitMs, memoryLimit, lua55);
+        return new ContextOptions(int64, luau, allowBytecode, instructionLimit, timeLimitMs, memoryLimit, lua52);
     }
 
     public ContextOptions withAllowBytecode(boolean allowBytecode) {
-        return new ContextOptions(int64, luau, allowBytecode, instructionLimit, timeLimitMs, memoryLimit, lua55);
+        return new ContextOptions(int64, luau, allowBytecode, instructionLimit, timeLimitMs, memoryLimit, lua52);
     }
 
     public ContextOptions withInt64(boolean int64) {
-        return new ContextOptions(int64, luau, allowBytecode, instructionLimit, timeLimitMs, memoryLimit, lua55);
+        return new ContextOptions(int64, luau, allowBytecode, instructionLimit, timeLimitMs, memoryLimit, lua52);
     }
 
     public ContextOptions withInstructionLimit(long instructionLimit) {
-        return new ContextOptions(int64, luau, allowBytecode, instructionLimit, timeLimitMs, memoryLimit, lua55);
+        return new ContextOptions(int64, luau, allowBytecode, instructionLimit, timeLimitMs, memoryLimit, lua52);
     }
 
     public ContextOptions withTimeLimitMs(int timeLimitMs) {
-        return new ContextOptions(int64, luau, allowBytecode, instructionLimit, timeLimitMs, memoryLimit, lua55);
+        return new ContextOptions(int64, luau, allowBytecode, instructionLimit, timeLimitMs, memoryLimit, lua52);
     }
 
     public ContextOptions withMemoryLimit(long memoryLimit) {
-        return new ContextOptions(int64, luau, allowBytecode, instructionLimit, timeLimitMs, memoryLimit, lua55);
+        return new ContextOptions(int64, luau, allowBytecode, instructionLimit, timeLimitMs, memoryLimit, lua52);
     }
 
-    public ContextOptions withLua55(boolean lua55) {
-        return new ContextOptions(int64, luau, allowBytecode, instructionLimit, timeLimitMs, memoryLimit, lua55);
+    public ContextOptions withLua52(boolean lua52) {
+        return new ContextOptions(int64, luau, allowBytecode, instructionLimit, timeLimitMs, memoryLimit, lua52);
     }
 }

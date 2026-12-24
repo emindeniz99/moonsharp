@@ -14,15 +14,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	[TestFixture]
 	public class TableStorageTests
 	{
-		// GC.GetAllocatedBytesForCurrentThread exists on .NET Core 3.0+ only; look it up at run time so
-		// this project still builds for netstandard2.0 / net45 and the tests skip elsewhere.
-		static readonly Func<long> s_AllocatedBytes = CreateAllocatedBytesReader();
-
-		static Func<long> CreateAllocatedBytesReader()
-		{
-			MethodInfo mi = typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
-			return mi == null ? null : (Func<long>)Delegate.CreateDelegate(typeof(Func<long>), mi);
-		}
+		static readonly Func<long> s_AllocatedBytes = AllocationBudgetTests.FindAllocatedBytesCounter();
 
 		static long AllocatedBytes(Action action)
 		{
@@ -914,6 +906,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return string.Join(",", t.Pairs.Select(p => p.Key.ToPrintString() + "=" + (p.Value.IsNil() ? "nil" : p.Value.ToPrintString())));
 		}
 
+		[Lua52]
 		[Test]
 		public void PairsOrderMatchesTheInsertionModelUnderRandomEdits()
 		{
@@ -956,6 +949,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Lua52]
 		[Test]
 		public void ContentsLengthAndOrderMatchTheEntryListModelOverEveryKeyKind()
 		{
@@ -1185,6 +1179,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(bytes, 64 * 24, "bytes allocated by 192 number stores and 128 reads: " + bytes);
 		}
 
+		[Lua52]
 		[Test]
 		public void KeysKeepTheirSignAndDeadArrayKeysReadAsAbsent()
 		{
@@ -1207,6 +1202,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(new double[] { 1, 3 }, a.Values.Select(v => v.Number).ToArray());
 		}
 
+		[Lua52]
 		[Test]
 		public void UnpackFollowsLua52ForEmptyAndHugeRanges()
 		{
@@ -1315,6 +1311,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
 		}
 
+		[Lua52]
 		[Test]
 		public void AKeyThatCannotComeBackForMemoryChangesNothing()
 		{

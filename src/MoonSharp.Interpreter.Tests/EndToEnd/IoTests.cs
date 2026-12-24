@@ -98,6 +98,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			"\u0661\u0662|nil|\u0661\u0662", "1\u0662|1|\u0662", "\u00a05|nil|\u00a05",
 		};
 
+		[Lua52]
 		[Test]
 		public void Read_Number_ReadsWhatLua52Reads()
 		{
@@ -563,6 +564,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// The text of a write waits in a buffer, so flush, seek and close are what fails on a full disk. Their
 		// exceptions, and those of a read, went through pcall and ended the host.
+		[Lua52]
 		[Test]
 		public void AFullDisk_IsNilAndAMessage()
 		{
@@ -663,6 +665,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// os.execute gave nil for a command that worked, and os.exit did not take a boolean.
+		[Lua52]
 		[Test]
 		public void OsExecuteAndExit_FollowLua52()
 		{
@@ -749,6 +752,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The offset went through the conversions of CLR calls: "2" failed and 1.5 was 2.
+		[Lua52]
 		[Test]
 		public void Seek_ReadsItsArgumentsAsLua()
 		{
@@ -780,6 +784,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// At the end of the file a wrong format gave nil, as if the file had ended there.
+		[Lua52]
 		[Test]
 		public void Read_RefusesAWrongFormatAtTheEndToo()
 		{
@@ -821,6 +826,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				fail(function() io.read() end) fail(function() io.lines() end)");
 		}
 
+		[Lua52]
 		[Test]
 		public void Write_OfNothingSucceedsOnAFileOpenForReading()
 		{
@@ -842,6 +848,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local f = io.open(path) put(f:read('*a')) f:close()");
 		}
 
+		[Lua52]
 		[Test]
 		public void Rename_NamesNoFileInItsMessage()
 		{
@@ -859,6 +866,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				fail(function() io.open(path, 'rb+') end)");
 		}
 
+		[Lua52]
 		[Test]
 		public void AFullDisk_HasTheMessageAndNumberOfC()
 		{
@@ -893,6 +901,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// A host's stream can fail with any exception; only an IOException was caught here.
+		[Lua52]
 		[Test]
 		public void Seek_OfAStreamThatFailsIsNilAndAMessage()
 		{
@@ -937,6 +946,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			// Lua 5.5: integers stay integers, a float is written as one, io.lines gives the file as a fourth value.
 			Assert.AreEqual("12|16|3.5||line2|line3\n|7 7.0\n|2|4|file", InTempDirectory(code, LuaVersion.Lua55).String);
+
+			// The error number is an integer, and io.type wants an argument.
+			Assert.AreEqual("2 integer integer integer false bad argument #1 to 'type' (value expected)", InTempDirectory(@"
+				local a, b, c = select(3, os.remove('none')), select(3, os.rename('none', 'other')), select(3, io.open('none'))
+				local ok, message = pcall(io.type)
+				return table.concat({ a, math.type(a), math.type(b), math.type(c), tostring(ok), message }, ' ')", LuaVersion.Lua55).String);
 			Assert.AreEqual("integer", InTempDirectory(@"
 				local f = io.open(dir .. 'n', 'w') f:write('12') f:close()
 				f = io.open(dir .. 'n') local n = f:read('n') f:close()

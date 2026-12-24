@@ -42,10 +42,18 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue ipairs(ScriptExecutionContext executionContext, CallbackArguments args) 
 		{
+			LuaValue plain = args.GetLuaValue(0);
+
+			// the usual table: three results on the stack, where a generic for takes them without a tuple
+			if (plain.Type == DataType.Table && ((Table)plain.Object).MetaTable == null)
+				return executionContext.Results(s_NextIndex.ToLuaValue(), plain, executionContext.Lua55 ? LuaValue.FromInteger(0) : LuaValue.FromNumber(0));
+
 			DynValue table = args[0];
 
-			return CallMetamethod(executionContext, table, "__ipairs")
-				?? DynValue.NewTuple(s_NextIndex, table.CheckType("ipairs", DataType.Table, 0), executionContext.Lua55 ? DynValue.NewInteger(0) : DynValue.NewNumber(0));
+			// Lua 5.4 dropped __ipairs: a table is read through __index. An object from C# keeps its own.
+			DynValue result = executionContext.Lua55 && table.Type == DataType.Table ? null : CallMetamethod(executionContext, table, "__ipairs");
+
+			return result ?? DynValue.NewTuple(s_NextIndex, table.CheckType("ipairs", DataType.Table, 0), executionContext.Whole(0));
 		}
 
 		// pairs (t)
@@ -58,6 +66,26 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue pairs(ScriptExecutionContext executionContext, CallbackArguments args) 
 		{
+			LuaValue plain = args.GetLuaValue(0);
+
+			if (plain.Type == DataType.Table && ((Table)plain.Object).MetaTable == null)
+			{
+				if (!executionContext.Lua55)
+					return executionContext.Results(Next.ToLuaValue(), plain, LuaValue.Nil);
+
+				// Lua 5.5: four, the last for a value to close
+				if (executionContext.RunsLibraryFunction)
+				{
+					int first;
+					LuaValue[] results = executionContext.ReserveResults(4, out first);
+					results[first] = Next.ToLuaValue();
+					results[first + 1] = plain;
+					results[first + 2] = LuaValue.Nil;
+					results[first + 3] = LuaValue.Nil;
+					return ScriptExecutionContext.ResultInContext;
+				}
+			}
+
 			DynValue table = args[0];
 
 			DynValue result = CallMetamethod(executionContext, table, "__pairs");
@@ -139,7 +167,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			
 			if (val.IsNotNil())
 			{
-				return DynValue.NewTuple(index.IsInteger ? DynValue.NewInteger(idx) : DynValue.NewNumber(idx), val);
+				return DynValue.NewTuple(index.IsInteger ? DynValue.NewInteger(idx) : DynValue.NewNumber((double)idx), val);
 			}
 			else
 			{

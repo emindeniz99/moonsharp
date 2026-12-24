@@ -176,7 +176,7 @@ namespace MoonSharp.HostCheck
 			Check("and leave nothing", host.Script.MeasureMemory() == before, (host.Script.MeasureMemory() - before) + " bytes more");
 
 			var dump = new MemoryStream();
-			var other = new MoonSharp.Interpreter.Script();
+			var other = new MoonSharp.Interpreter.Script(MoonSharp.Interpreter.CoreModules.Preset_Default, host.Script.Options.LanguageVersion);
 			other.Dump(other.LoadString(source.ToString()), dump);
 			string text = MoonSharp.Interpreter.CoreLib.StringModule.BASE64_DUMP_HEADER + Convert.ToBase64String(dump.ToArray());
 			failed = 0;

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop.Converters;
@@ -127,6 +128,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		/// <summary>
 		/// Adds a member to the meta-members list.
+		/// Finish a descriptor before scripts on other threads use it: this changes it in place.
 		/// </summary>
 		/// <param name="name">The name of the metamethod.</param>
 		/// <param name="desc">The desc.</param>
@@ -142,6 +144,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		/// <summary>
 		/// Adds a DynValue as a member
+		/// Finish a descriptor before scripts on other threads use it: this changes it in place.
 		/// </summary>
 		/// <param name="name">The name.</param>
 		/// <param name="value">The value.</param>
@@ -153,6 +156,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		/// <summary>
 		/// Adds a property to the member list
+		/// Finish a descriptor before scripts on other threads use it: this changes it in place.
 		/// </summary>
 		/// <param name="name">The name.</param>
 		/// <param name="desc">The descriptor.</param>
@@ -193,6 +197,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		/// <summary>
 		/// Removes the member with a given name. In case of overloaded functions, all overloads are removed.
+		/// Finish a descriptor before scripts on other threads use it: this changes it in place.
 		/// </summary>
 		/// <param name="memberName">Name of the member.</param>
 		public void RemoveMember(string memberName)
@@ -228,6 +233,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		/// <summary>
 		/// Removes the meta member with a given name. In case of overloaded functions, all overloads are removed.
+		/// Finish a descriptor before scripts on other threads use it: this changes it in place.
 		/// </summary>
 		/// <param name="memberName">Name of the member.</param>
 		public void RemoveMetaMember(string memberName)
@@ -413,7 +419,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 					// Binding an overload set to an object has no side effect and gives an equivalent callable
 					// every time; overloads and extension methods are resolved when it is called.
-					if (v != null && desc.GetType() == typeof(OverloadedMethodMemberDescriptor))
+					if (v != null && AsMethod(desc) != null)
 					{
 						v = v.AsReadOnly();
 						ud.StoreBoundMember(script, name, version, v);
@@ -425,7 +431,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			if (v == null)
 				v = Index(script, ud.Object, index, true);
 
-			result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
+			result = (v != null) ? v.ToLuaValue(script) : LuaValue.Nil;
 			return v != null;
 		}
 
@@ -449,13 +455,13 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 						return true;
 					}
 
-					result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
+					result = (v != null) ? v.ToLuaValue(script) : LuaValue.Nil;
 					return v != null;
 				}
 			}
 
 			v = Index(script, ud.Object, constant ?? index.ToDynValue(), false);
-			result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
+			result = (v != null) ? v.ToLuaValue(script) : LuaValue.Nil;
 			return v != null;
 		}
 
@@ -502,7 +508,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		private static bool TryCallIndexer(OverloadedMethodMemberDescriptor indexer, Script script, object obj, LuaValue index, LuaValue value, out DynValue result)
 		{
 			// An indexer that runs a script may get here again: that call finds null and makes its own.
-			CallbackArguments.StackArguments args = script.FreeIndexerArguments ?? new CallbackArguments.StackArguments();
+			CallbackArguments.StackArguments args = script.FreeIndexerArguments ?? new CallbackArguments.StackArguments() { Lua55 = script.Lua55 };
 			script.FreeIndexerArguments = null;
 
 			bool called = args.SetIndexer(index, value);
@@ -513,10 +519,10 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			return called;
 		}
 
-		// Not a subclass, which may have a GetValue of its own.
 		private static OverloadedMethodMemberDescriptor AsMethod(IMemberDescriptor desc)
 		{
-			return desc != null && desc.GetType() == typeof(OverloadedMethodMemberDescriptor) ? (OverloadedMethodMemberDescriptor)desc : null;
+			OverloadedMethodMemberDescriptor method = desc as OverloadedMethodMemberDescriptor;
+			return method != null && !method.IsSubclass ? method : null;
 		}
 
 		private IMemberDescriptor FindMemberFuzzy(string name)
@@ -558,11 +564,13 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 				var ext = new OverloadedMethodMemberDescriptor(indexName, this.Type);
 				ext.SetExtensionMethodsSnapshot(UserData.GetExtensionMethodsChangeVersion(), methods);
 
-				// A new dictionary, as scripts on other threads may be reading this one.
+				// A new dictionary, as scripts on other threads may be reading this one, without the lock. Volatile.Write:
+				// see OverloadedMethodMemberDescriptor. A thread that sees the new version next to the old members only
+				// looks for the method here again.
 				lock (m_FuzzyNamesLock)
 				{
-					m_Members = new Dictionary<string, IMemberDescriptor>(m_Members) { [indexName] = ext };
-					m_MembersVersion++;
+					Volatile.Write(ref m_Members, new Dictionary<string, IMemberDescriptor>(m_Members) { [indexName] = ext });
+					Volatile.Write(ref m_MembersVersion, m_MembersVersion + 1);
 				}
 
 				return CallbackFunction.NewInternal(ext.GetCallback(script, obj));
@@ -779,7 +787,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 				}
 			}
 
-			CallbackArguments args = new CallbackArguments(values, false);
+			CallbackArguments args = new CallbackArguments(values, false) { Lua55 = script.Lua55 };
 			ScriptExecutionContext execCtx = script.CreateDynamicExecutionContext();
 
 			DynValue v = mdesc.GetValue(script, obj);
@@ -903,7 +911,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			DynValue callback = NewOperandCallback(metaname);
 			var byName = known != null && known.Version == version ? new Dictionary<string, DynValue>(known.ByName) : new Dictionary<string, DynValue>();
 			byName[metaname] = callback;
-			m_OperandCallbacks = new OperandCallbacks { Version = version, ByName = byName };
+			Volatile.Write(ref m_OperandCallbacks, new OperandCallbacks { Version = version, ByName = byName });
 			return callback;
 		}
 
@@ -958,7 +966,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		{
 			UserData ud = args.UserDataAt(index);
 
-			return ud != null && ud.Object != null && Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(DataType.UserData, typeof(object)) == null
+			return ud != null && ud.Object != null && Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(DataType.UserData, TypeOf<object>.Value) == null
 				? ud.Object
 				: args[index].ToObject();
 		}

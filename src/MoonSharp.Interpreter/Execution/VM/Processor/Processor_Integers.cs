@@ -14,6 +14,102 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Whether the script runs Lua 5.5 (Script.Lua55).
 		readonly bool m_Lua55;
 
+		/// <summary>
+		/// Pushes a value from C# for this script (<see cref="DynValue.ToLuaValue(Script)"/>), a tuple too.
+		/// </summary>
+		private void PushFromHost(DynValue value)
+		{
+			m_ValueStack.Push(value);
+
+			if (value.NeedsEntering)
+				Enter(value, ref m_ValueStack.Peek());
+		}
+
+		private void Enter(DynValue value, ref LuaValue result)
+		{
+			result = value.Type == DataType.Tuple ? Enter(value).ToLuaValue() : value.ToLuaValue(m_Script);
+		}
+
+		/// <summary>
+		/// The result of a C# function that <see cref="DynValue.NeedsEntering"/>, before the script gets it. Integers in a tuple
+		/// go to the value stack as several results do (<see cref="ReserveResults"/>), which makes no garbage; the tuple is
+		/// the host's, and stays.
+		/// </summary>
+		private void EnterResult(ref DynValue returned, ref LuaValue result, ref bool inContext)
+		{
+			if (returned.Type != DataType.Tuple)
+			{
+				result = returned.ToLuaValue(m_Script);
+				inContext = true;
+				return;
+			}
+
+			if (!EnterItems(returned.Tuple))
+				return;
+
+			DynValue[] tuple = returned.Tuple;
+
+			foreach (DynValue v in tuple)
+			{
+				if (v.Type == DataType.Tuple || v.Type == DataType.Void)
+				{
+					returned = Enter(returned);
+					result = returned.ToLuaValue();
+					return;
+				}
+			}
+
+			int first;
+			LuaValue[] items = ReserveResults(tuple.Length, out first);
+
+			for (int k = 0; k < tuple.Length; k++)
+				items[first + k] = tuple[k].ToLuaValue(m_Script);
+
+			result = CallResult;
+			CallResult = default(LuaValue);
+			inContext = true;
+		}
+
+		// Enters the tables. Whether there is an integer that this script does not get as it is.
+		private bool EnterItems(DynValue[] tuple)
+		{
+			bool integers = false;
+
+			for (int k = 0; k < tuple.Length; k++)
+			{
+				DynValue v = tuple[k];
+
+				if (!v.NeedsEntering)
+					continue;
+
+				if (v.Type == DataType.Table)
+					v.Table.EnterScript(m_Script);
+				else
+					integers |= v.Type == DataType.Tuple ? EnterItems(v.Tuple) : !m_Lua55;
+			}
+
+			return integers;
+		}
+
+		private DynValue Enter(DynValue value)
+		{
+			if (value.IsInteger)
+				return m_Lua55 ? value : DynValue.FromNumber(value.Number);
+
+			if (value.Type == DataType.Table)
+				value.Table.EnterScript(m_Script);
+
+			if (value.Type != DataType.Tuple || !EnterItems(value.Tuple))
+				return value;
+
+			var items = (DynValue[])value.Tuple.Clone();
+
+			for (int k = 0; k < items.Length; k++)
+				items[k] = Enter(items[k]);
+
+			return DynValue.NewTuple(items);
+		}
+
 		internal bool Lua55
 		{
 			get { return m_Lua55; }

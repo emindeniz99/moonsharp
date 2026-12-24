@@ -89,7 +89,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			foreach (string chunk in chunks)
 			{
-				Script s = new Script(CoreModules.Preset_Complete);
+				// Lua 5.5 has no __ipairs.
+				Script s = chunk.Contains("__ipairs") ? new Script(CoreModules.Preset_Complete, LuaVersion.Lua52) : new Script(CoreModules.Preset_Complete);
 				DynValue r = s.DoString("return pcall(function() " + chunk + " end)");
 				Assert.IsFalse(r.Tuple[0].Boolean, chunk);
 				StringAssert.EndsWith("C stack overflow", r.Tuple[1].String, chunk);
@@ -113,6 +114,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			// An error object whose __tostring never ends, which the host asks for as the error leaves the script.
 			Assert.Throws<ScriptRuntimeException>(() => new Script().DoString("error(setmetatable({}, { __tostring = tostring }))"));
+		}
+
+		// The main thread has 8 MB on Linux, which hid this: a thread of .NET has 1.5 MB, one of Java 1 MB. The error
+		// needs stack on its way out as well, on .NET 9 and later for every rethrow until it is caught.
+		[Test]
+		public void NativeStack_LibraryFunctionsThatCallEachOtherOnASmallStack()
+		{
+			foreach (int kilobytes in new[] { 1536, 1024, 512, 256 })
+			{
+				System.Exception failure = null;
+				var thread = new System.Threading.Thread(() =>
+				{
+					try
+					{
+						NativeStack_LibraryFunctionsThatCallEachOther();
+					}
+					catch (System.Exception ex)
+					{
+						failure = ex;
+					}
+				}, kilobytes * 1024);
+				thread.Start();
+				thread.Join();
+				Assert.IsNull(failure, kilobytes + " KB: " + failure);
+			}
 		}
 
 		[Test]

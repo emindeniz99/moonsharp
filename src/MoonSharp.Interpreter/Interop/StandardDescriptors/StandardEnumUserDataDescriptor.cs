@@ -56,6 +56,12 @@ namespace MoonSharp.Interpreter.Interop
 					values[i] = Enum.Parse(this.Type, names[i]);
 			}
 
+			// Now, before other threads can use this object. An enum without members would not get them below.
+			if (IsUnsigned)
+				CreateUnsignedConversionFunctions();
+			else
+				CreateSignedConversionFunctions();
+
 			FillMemberList(names, values);
 		}
 
@@ -148,7 +154,7 @@ namespace MoonSharp.Interpreter.Interop
 			CreateSignedConversionFunctions();
 
 			if (dv.Type == DataType.Number)
-				return Converters.NumericConversions.TruncateToInt64(dv.Number);
+				return dv.IsInteger ? dv.Integer : Converters.NumericConversions.TruncateToInt64(dv.Number);
 
 			if ((dv.Type != DataType.UserData) || (dv.UserData.Descriptor != this) || (dv.UserData.Object == null))
 				throw new ScriptRuntimeException("Enum userdata or number expected, or enum is not of the correct type.");
@@ -164,7 +170,7 @@ namespace MoonSharp.Interpreter.Interop
 			CreateUnsignedConversionFunctions();
 
 			if (dv.Type == DataType.Number)
-				return Converters.NumericConversions.TruncateToUInt64(dv.Number);
+				return dv.IsInteger ? unchecked((ulong)dv.Integer) : Converters.NumericConversions.TruncateToUInt64(dv.Number);
 
 			if ((dv.Type != DataType.UserData) || (dv.UserData.Descriptor != this) || (dv.UserData.Object == null))
 				throw new ScriptRuntimeException("Enum userdata or number expected, or enum is not of the correct type.");

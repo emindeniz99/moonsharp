@@ -8,6 +8,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// swallow the stop.
 	/// </summary>
 	[TestFixture]
+	[EveryLuaVersion]
 	public class InterruptTests
 	{
 		const long Budget = 1000000;
@@ -503,6 +504,79 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The handler's call made the stack grow, so the stack moved, and the instruction that it had interrupted wrote its
+		// result into the old array: big + 1 gave big.
+		[Test]
+		public void Interrupt_AHandlerThatCallsLuaKeepsTheInstructionItInterrupts()
+		{
+			string[] programs =
+			{
+				"return big + 1", "return 1 - big", "return big * big", "return big / 2", "return big % 3", "return big ^ 2", "return -big",
+				"local r = big + 1 return r", "local r = 1 - big return r", "return (big + 1) + (big + 2)", "return big < big2",
+				"return big == big2", "local a, b = big, big2 return a == b", "local a, b = big, big2 if a == b then return 1 end", "return big .. ''",
+				"local n = 0 for i = 1, big do n = n + 1 if n > 50 then break end end return n",
+				"local n = 0 for i = big, 1, -1 do n = n + 1 if n > 50 then break end end return n",
+				"local n = 0 for i = 1, 30, big do n = n + 1 end return n",
+				"local t, k = T, key local v = t[k] return v", "local t, k = T, key return t[k]", "local t, k = T, key return t[k] + 1",
+				"local t, k = T, key return pcall(math.max, t[k], t[k], t[1])", "return T[key]", "local k = key return T[k]",
+				"local t, k = T, key if t[k] == 5 then return 1 end", "local t, k = T, key t[k] = 6 local v = t[k] t[k] = 5 return v",
+				"local t, k = {}, key t[k] = 6 return t[k]", "return ({ [key] = 7 })[key]", "return rawget(T, key)", "return rawequal(big, big2)",
+				"local n = 0 for k, v in pairs(sparse) do n = n + (v or -1000000) end return n",
+				"local n = 0 for k, v in next, sparse do n = n + (v or -1000000) end return n",
+				"local k, v = next(sparse) return v", "local n, k, v = 0, next(sparse) while k do n = n + v k, v = next(sparse, k) end return n",
+				"return #big:sub(1)", "return #big:upper()", "return #big:rep(2)", "return tonumber(big)", "return math.max(big + 0, 3)",
+				"local x = 1 local function set(v) x = v end onhandler = function() set(2) end local r = big + 1 onhandler = nil return r, x",
+			};
+
+			foreach (int depth in new[] { 5, 200, 3000 })
+			foreach (long limit in new[] { 0L, 256L << 20 })
+			foreach (string program in programs)
+			{
+				string expected = null;
+
+				foreach (bool calls in new[] { false, true })
+				{
+					Script s = new Script();
+					bool inside = false;
+					int handled = 0;
+					s.DoString(@"
+						function grow(n) if onhandler then onhandler() end if n == 0 then return 0 end return 1 + grow(n - 1) end
+						big = '10' .. (' '):rep(200000) big2 = '10' .. (' '):rep(200000) key = ('k'):rep(200000)
+						T = { 1, [key] = 5 }
+						sparse = {} for i = 1, 60000 do sparse[i] = i end for i = 1, 60000 do if i % 20000 ~= 0 then sparse[i] = nil end end");
+					DynValue grow = s.Globals.Get("grow");
+					s.MemoryLimit = limit;
+					s.Options.InterruptHandler = executed =>
+					{
+						if (inside)
+							return false;
+
+						inside = true;
+						handled++;
+
+						if (calls)
+							s.Call(grow, depth);
+						else if (s.Globals.Get("onhandler").Type == DataType.Function)
+							s.Call(s.Globals.Get("onhandler"));
+
+						inside = false;
+						return false;
+					};
+
+					// A coroutine begins with a small stack.
+					string result = s.DoString("local t = table.pack(coroutine.wrap(function() " + program
+						+ " end)()) for i = 1, t.n do t[i] = tostring(t[i]) end return table.concat(t, ' ')").String;
+
+					if (!calls)
+						expected = result;
+					else
+						Assert.AreEqual(expected, result, program + ", " + depth);
+
+					Assert.Greater(handled, 0, program);
+				}
+			}
+		}
+
 		// Each name was looked for in the list of the names before it: 2 seconds for 20,000.
 		[Test]
 		public void Load_ManyUpvalues()
@@ -582,6 +656,62 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.Globals["s"] = new string('(', 20000);
 			Assert.IsTrue(s.DoString("return s:match('%b()')").IsNil());
 			Assert.Greater(calls, 500);
+		}
+
+		// An error takes longer to leave many levels of C# calls than ten thousand instructions take to run.
+		[Test]
+		public void Interrupt_ErrorsThatLeaveManyLevelsAreWork()
+		{
+			foreach (string code in new[] {
+				"load('return ' .. ('('):rep(300))",
+				"load(('do '):rep(300))",
+				"load('x x')",
+				"pcall(dynamic.eval, ('('):rep(300))",
+				"local function f() return (('x'):gsub('x', f)) end pcall(f)",
+				"local function f() return coroutine.wrap(f)() end pcall(f)",
+			})
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				int calls = 0;
+				s.Options.InterruptHandler = n => { calls++; return false; };
+				s.DoString("for i = 1, 40 do " + code + " end");
+				// one instruction of each turn counts for the time of the error
+				Assert.GreaterOrEqual(calls, code.Contains("x x") ? 4 : 35, code);
+			}
+		}
+
+		// Each went over a million characters or values in one step.
+		[Test]
+		public void Interrupt_EmptyMatchesJsonTextAndUnpackAreWork()
+		{
+			foreach (string code in new[] {
+				"s:gsub('', '')",
+				"s:gsub('', { a = 1 })",
+				"json.serialize({ s })",
+				"json.serialize({ [s] = 1 })",
+				"pcall(table.unpack, { x = 1 }, 1, 900000)",
+				"pcall(table.unpack, { s, s }, 1, 900000)",
+			})
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.DoString("s = ('\\1'):rep(1000000)");
+				int calls = 0;
+				s.Options.InterruptHandler = n => { calls++; return false; };
+				s.DoString(code);
+				Assert.GreaterOrEqual(calls, 10, code);
+			}
+		}
+
+		[Test]
+		public void Interrupt_JsonTextIsTheSameInPieces()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			DynValue r = s.DoString(@"
+				local all = {} for i = 0, 300 do all[#all + 1] = string.char(i % 256) end all = table.concat(all)
+				local long = all:rep(200)
+				return json.parse(json.serialize({ long }))[1] == long, json.serialize({ '\1\31 /\\""\8\9\10\12\13\127e' })");
+			Assert.IsTrue(r.Tuple[0].Boolean);
+			Assert.AreEqual("[\"\\u0001\\u001f \\/\\\\\\\"\\b\\t\\n\\f\\r\u007fe\"]", r.Tuple[1].String);
 		}
 
 		// The matcher is kept for the next match on the thread, in any Script. It kept the steps it had not reported.

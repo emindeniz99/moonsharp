@@ -34,6 +34,22 @@ namespace MoonSharp.Interpreter.Tests
 	[AttributeUsage(AttributeTargets.Class)]
 	internal sealed class NotInTheSuiteAttribute : Attribute { }
 
+	/// <summary>
+	/// On a test, or on a fixture for all its tests: written for Lua 5.2. It runs with
+	/// <see cref="LuaVersion.Lua52"/> as the default of <see cref="Script.DefaultOptions"/>, whatever the default
+	/// of the library is. A test without it runs with the library's default and says so where it needs another version.
+	/// </summary>
+	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+	public sealed class Lua52Attribute : Attribute { }
+
+	/// <summary>
+	/// On a test, or on a fixture for all its tests: holds in every version of the language, and what it checks
+	/// (a count of instructions or of bytes, a limit) has to hold in each. It runs once with Lua 5.2 and once
+	/// with Lua 5.5 as the default.
+	/// </summary>
+	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+	public sealed class EveryLuaVersionAttribute : Attribute { }
+
 	public class TestRunner
 	{
 		Action<TestResult> loggerAction;
@@ -311,32 +327,67 @@ namespace MoonSharp.Interpreter.Tests
 
 
 			Exception ex;
+			// MOONSHARP_TEST_LUA=5.2 runs the tests that name no version as Lua 5.2 too: the suite as it ran
+			// while that was the default.
+			if (Environment.GetEnvironmentVariable("MOONSHARP_TEST_LUA") == "5.2")
+				Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
+
+			LuaVersion libraryDefault = Script.DefaultOptions.LanguageVersion;
+			// What the test says counts before what its fixture says.
+			bool lua52 = mi.GetCustomAttributes(typeof(Lua52Attribute), true).Any();
+			bool everyVersion = !lua52 && mi.GetCustomAttributes(typeof(EveryLuaVersionAttribute), true).Any();
+
+			if (!lua52 && !everyVersion)
+			{
+				lua52 = Framework.Do.GetCustomAttributes(t, typeof(Lua52Attribute), true).Any();
+				everyVersion = !lua52 && Framework.Do.GetCustomAttributes(t, typeof(EveryLuaVersionAttribute), true).Any();
+			}
+			string during = "";
 
 			try
 			{
-				object o = Activator.CreateInstance(t);
-				object returned = mi.Invoke(o, testCase == null ? new object[0] : CaseArguments(mi, testCase));
+				if (everyVersion || lua52)
+					Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
 
-				if (testCase != null && testCase.HasExpectedResult)
-					Assert.AreEqual(testCase.ExpectedResult, returned);
+				if (everyVersion)
+					during = "as Lua 5.2: ";
 
-				if (expectedEx != null)
+#if NETSTANDARD2_0 && !(EMBEDTEST || UNITY_5_3_OR_NEWER || UNITY_EDITOR || UNITY_STANDALONE)
+				// Without a context of its own a test's message also has every failure of the tests before it (since NUnit 3.6).
+				using (new NUnit.Framework.Internal.TestExecutionContext.IsolatedContext())
+#endif
 				{
-					return new TestResult()
+					object o = Activator.CreateInstance(t);
+					object returned = mi.Invoke(o, testCase == null ? new object[0] : CaseArguments(mi, testCase));
+
+					if (everyVersion)
 					{
-						TestName = name,
-						Message = string.Format("Exception {0} expected", expectedEx.ExpectedException),
-						Type = TestResultType.Fail
-					};
-				}
-				else
-				{
-					return new TestResult()
+						during = "as Lua 5.5: ";
+						Script.DefaultOptions.LanguageVersion = LuaVersion.Lua55;
+						returned = mi.Invoke(Activator.CreateInstance(t), testCase == null ? new object[0] : CaseArguments(mi, testCase));
+					}
+
+					if (testCase != null && testCase.HasExpectedResult)
+						Assert.AreEqual(testCase.ExpectedResult, returned);
+
+					if (expectedEx != null)
 					{
-						TestName = name,
-						Message = "ok",
-						Type = TestResultType.Ok
-					};
+						return new TestResult()
+						{
+							TestName = name,
+							Message = string.Format("Exception {0} expected", expectedEx.ExpectedException),
+							Type = TestResultType.Fail
+						};
+					}
+					else
+					{
+						return new TestResult()
+						{
+							TestName = name,
+							Message = "ok",
+							Type = TestResultType.Ok
+						};
+					}
 				}
 			}
 			catch (TargetInvocationException tiex)
@@ -348,8 +399,14 @@ namespace MoonSharp.Interpreter.Tests
 				// arguments that do not fit the method, or a result that is not the expected one
 				ex = notInvoked;
 			}
+			finally
+			{
+				// Also after a test that changed it and failed.
+				Script.DefaultOptions.LanguageVersion = libraryDefault;
+			}
 
-			if (ex is SkipThisTestException)
+			// By name: the builds without NUnit have no IgnoreException, and their Assert.Ignore throws the other one.
+			if (ex is SkipThisTestException || ex.GetType().Name == "IgnoreException")
 			{
 				return new TestResult()
 				{
@@ -373,7 +430,7 @@ namespace MoonSharp.Interpreter.Tests
 				return new TestResult()
 				{
 					TestName = name,
-					Message = BuildExceptionMessage(ex),
+					Message = during + BuildExceptionMessage(ex),
 					Type = TestResultType.Fail,
 					Exception = ex
 				};

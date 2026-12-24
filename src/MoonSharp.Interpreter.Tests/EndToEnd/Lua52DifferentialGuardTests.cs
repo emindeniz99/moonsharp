@@ -16,6 +16,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// ends the host or hangs is a difference like any other: no script error may be one pcall cannot catch.
 	/// </summary>
 	[TestFixture]
+	[Lua52]
 	public class Lua52DifferentialGuardTests
 	{
 		const string Root = "Lua52Differential/";
@@ -36,8 +37,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		};
 
 		// The expected files come from x64, where 0/0 is a NaN with its sign bit set, which C prints as "-nan". On ARM64
-		// it has none, and Lua prints "nan" there.
-		static double s_Zero = 0;
+		// it has none, and Lua prints "nan" there. The zero is parsed: from a constant, the C++ compiler of an IL2CPP build
+		// divides itself and gives a NaN without a sign on x64 too.
+		static double s_Zero = double.Parse("0");
 		static readonly bool s_NanHasSign = BitConverter.DoubleToInt64Bits(s_Zero / s_Zero) < 0;
 
 		// A run of a case file that executes this many instructions is reported as a hang of its current case.

@@ -52,7 +52,7 @@ namespace DocSamples
 					+ "try { script.DoFile(\"main.lua\"); } catch (InterpreterException e) { Console.WriteLine(e.DecoratedMessage); }"
 					+ "File.WriteAllText(\"Assets/Lua/main.lua\", \"x =\"); try { new CompileLua().OnPreprocessBuild(null); } catch (UnityEditor.Build.BuildFailedException e) { Console.WriteLine(e.Message); }",
 				Files = { ["Assets/Lua/main.lua"] = "print(require 'util')\nlocal t\nt.x = 1", ["Assets/Lua/util.lua"] = "return 'from util'" },
-				Output = "from util\nmain.lua:(3,0-7): attempt to index local 't' (a nil value)\nmain.lua:(1,3): unexpected symbol",
+				Output = "from util\nmain.lua:(3,0-7): attempt to index a nil value (local 't')\nmain.lua:(1,3): unexpected symbol near '<eof>'",
 			},
 			["game-start.md csharp 2"] = new Context
 			{
@@ -85,7 +85,7 @@ namespace DocSamples
 			["frame-garbage.md csharp 1"] = new Context
 			{
 				After = "MoonSharp.Generated.GeneratedUserData.RegisterAll(); var script = new Script(); script.Options.DebugPrint = Console.WriteLine; script.Globals[\"enemy\"] = new Enemy { X = 1, Y = 2, Z = 3 }; script.DoString(\"print(enemy:GetPosition())\");",
-				Output = "1\t2\t3",
+				Output = "1.0\t2.0\t3.0",
 			},
 			["frame-garbage.md csharp 2"] = new Context
 			{

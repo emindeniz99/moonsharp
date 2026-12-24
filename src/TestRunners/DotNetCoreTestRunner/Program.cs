@@ -99,6 +99,7 @@ namespace DotNetCoreTestRunner
 			"RegisterVm_KeepsNoObjectAfterTheCall",
 			"RegisterVm_CompilesEveryConstruct",
 			"RegisterVm_CompilesLua55",
+			"MemoryLimit_PairsAndIpairsCountNoFunction",
 			// It builds assemblies at run time.
 			"PlatformDetection_AsksForTheNamesOfAssembliesOnly",
 

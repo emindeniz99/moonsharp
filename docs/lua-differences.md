@@ -39,6 +39,11 @@ out[#out + 1] = value
 A position reads `script:(3,5-9): message`, with columns. With `ScriptOptions.UseLuaErrorLocations` it reads
 `script:3: message`, as in Lua.
 
+The name before the position is the chunk name as it was given, in Lua 5.2 and in Lua 5.5 scripts:
+`load(code, "=p")` reports `=p:(1,5-10): x` and `load(code, "p")` reports `p:(1,5-10): x`, where Lua writes `p:1: x`
+and `[string "p"]:1: x`. With `UseLuaErrorLocations` a name that starts with `=` or `@` is shown without that
+character, as Lua shows it.
+
 ## Lua 5.5 mode
 
 A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5.5 so far as
@@ -62,12 +67,18 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | `getmetatable("").__add` and the other arithmetic metamethods of strings | functions that convert the string; a script can replace them | not there: `"10" + 1` converts in the operator, and nothing can replace that |
 | `coroutine.status(co)` inside a `__close` that `coroutine.close(co)` runs | `running` | `normal`; `coroutine.resume(co)` is refused in both |
 | `local x: T<const> = v` with Luau's type annotations | no such syntax | `<const>` and `<close>` after a type are the attribute of the local |
-| `pairs(nil)`, `ipairs()` | `pairs` returns and `next` fails; "value expected" | "table expected" at the call |
+| `pairs(nil)` | `pairs` returns and `next` fails | "table expected" at the call |
+| `table.concat("x")`, `table.unpack(1)`, `table.move` and the others of `table` on a value that is no table | a string has an `__index` and is read; a number fails later | "table expected" at the call |
+| `os.time`, `os.date` with a year before 1 or after 9999 | works | an error, "time result cannot be represented in this installation": the limit of .NET's `DateTime` |
+| `string.format("%p", "text")` | the address of the string | a number made from its characters, the same for equal strings |
+| `math.log(3, 2)`, the last digit | as the C library's `log2` gives it | can differ by one in the last place; powers of two are exact |
 | `global _ENV` | accepted; an error at the next global name | "_ENV is global when accessing variable '_ENV'" at the declaration |
-| `__close` that yields | the coroutine yields and closes the rest when it is resumed | "attempt to yield across a CLR-call boundary": `__close` is called as the other metamethods are |
+| `__close` that yields | the coroutine yields and closes the rest when it is resumed | "attempt to yield across a CLR-call boundary": `__close` is called as the other metamethods are. The one gap of `<close>`: a closer that has to wait (a coroutine-driven scheduler) cannot |
 | `coroutine.close()` or `coroutine.close(coroutine.running())` inside a coroutine | closes the coroutine, which ends there | "cannot close a running coroutine" |
-| A coroutine dies of an error while a `<close>` variable waits | `__close` runs when `coroutine.close` is called on it, or never | `__close` runs when the error leaves the coroutine; `coroutine.close` still returns `false` and the error |
-| The host's interrupt or a C# exception that is no script error passes a `<close>` variable | does not exist | `__close` is not called: no script code runs after the host stopped the script |
+| A coroutine dies of an error while a `<close>` variable waits | `__close` runs when `coroutine.close` is called on it, or never | `__close` runs when the error leaves the coroutine, so a script that forgets `coroutine.close` still gives its things back; `coroutine.close` still returns `false` and the error |
+| `x - 0` where `x` is `-0.0` | `0.0` | `-0.0`, as IEEE 754 subtracts |
+| The host's interrupt or a C# exception that is no script error passes a `<close>` variable | does not exist | The host has stopped the script, and no Lua code runs any more: a `__close` that is a Lua function is not called. One that is a C# function is called once with the exception's message; what it throws is dropped, a call into the script from it is refused, and the host gets its own exception |
+| Many `<close>` variables in nested calls whose handlers all raise an error | linear in the depth | each handler's error is unwound through the frames above it, so the time grows with the square of the depth; the instruction limit and the interrupt handler count all of it |
 | `for v in next, nil do end` | "bad argument #1 to 'for iterator'" | "bad argument #1 to 'next'" |
 | `_VERSION` | `Lua 5.5` | `MoonSharp` and its version |
 | `load("\27Lua", "b", "t")` | "attempt to load a binary chunk (mode is 't')" | a syntax error: `mode` is not looked at |
@@ -153,7 +164,7 @@ Not supported:
 from left to right and Luau reads locals last. `x += f()` follows Luau.
 
 A dump of a script (`Script.Dump`, `string.dump`) that uses `//`, `{}` in a string or, with `GeneralizedIteration`, any
-`for ... in` loop has the format 0x158, or 0x157
+`for ... in` loop has the format 0x160, or 0x15F
 without locations, which older versions refuse. The option is not needed to load it. LuaCATS
 annotations are comments and can stand beside types, but lua-language-server, which checks them, does not read this syntax; for the editor see [debugging.md](debugging.md#scripts-with-luaus-syntax).
 

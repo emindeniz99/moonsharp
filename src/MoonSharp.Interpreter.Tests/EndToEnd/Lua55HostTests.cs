@@ -11,15 +11,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
 		}
 
-		[Test]
-		public void Lua55_DefaultIsLua52()
+		static Script Lua52()
 		{
-			Script script = new Script();
+			return new Script(CoreModules.Preset_Default, LuaVersion.Lua52);
+		}
 
-			Assert.AreEqual(LuaVersion.Lua52, Script.DefaultOptions.LanguageVersion);
+		[Test]
+		public void Lua55_IsTheDefaultAndLua52AChoice()
+		{
+			// The runner can make Lua 5.2 the default of a whole run (MOONSHARP_TEST_LUA).
+			if (Environment.GetEnvironmentVariable("MOONSHARP_TEST_LUA") == null)
+				Assert.AreEqual(LuaVersion.Lua55, Script.DefaultOptions.LanguageVersion);
+
+			Assert.AreEqual(Script.DefaultOptions.LanguageVersion, new Script().Options.LanguageVersion);
+			Assert.AreEqual(Script.DefaultOptions.LanguageVersion, new Script(CoreModules.Preset_HardSandbox).Options.LanguageVersion);
+
+			Script script = Lua52();
 			Assert.AreEqual(LuaVersion.Lua52, script.Options.LanguageVersion);
 			// What a Lua 5.2 script has and a Lua 5.5 one has not, and the reverse.
 			Assert.AreEqual("function nil nil", script.DoString("return type(bit32.band) .. ' ' .. tostring(math.type) .. ' ' .. tostring(math.maxinteger)").String);
+			Assert.AreEqual("nil function integer", Lua55().DoString("return tostring(bit32) .. ' ' .. type(math.type) .. ' ' .. math.type(math.maxinteger)").String);
 		}
 
 		[Test]
@@ -37,7 +48,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Lua55_Lua52ScriptNeverMakesAnInteger()
 		{
-			Script script = new Script();
+			Script script = Lua52();
 
 			foreach (string code in new string[] { "1", "#'abc'", "3 % 2", "select('#', 1, 2)", "math.floor(2.5)", "tonumber('7')", "string.len('ab')", "#{1, 2}", "({string.find('abc', 'b')})[1]", "math.random(3, 3)", "tonumber('ff', 16)" })
 			{
@@ -123,7 +134,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void Lua55_AnIntegerInALua52ScriptStaysANumber()
 		{
 			// Not a supported mix, but it must not break anything: the script sees a number and computes with it.
-			Script script = new Script();
+			Script script = Lua52();
 			script.Globals["n"] = DynValue.NewInteger(41);
 			DynValue r = script.DoString("local t = {} t[n] = 'x' return type(n), n + 1, n < 42.5, n == 41, tostring(n), t[41], n .. ''");
 
@@ -164,7 +175,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Lua55_Lua52ScriptHasNoLua55Library()
 		{
-			Script script = new Script();
+			Script script = Lua52();
 
 			Assert.AreEqual("nil nil nil nil nil nil function function function",
 				script.DoString("return table.concat({ tostring(utf8), tostring(warn), tostring(string.pack), tostring(math.type), tostring(table.move), tostring(coroutine.isyieldable), type(unpack), type(loadstring), type(table.maxn) }, ' ')").String);
@@ -244,7 +255,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Lua55_AttributesAreNoLua52Syntax()
 		{
-			Script script = new Script();
+			Script script = Lua52();
 
 			Assert.Throws<SyntaxErrorException>(() => script.DoString("local x <const> = 1"));
 			Assert.Throws<SyntaxErrorException>(() => script.DoString("local x <close> = nil"));
@@ -294,9 +305,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			ex = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local x <close> = setmetatable({}, { __close = function() error('closing', 0) end }) error('body', 0)"));
 			Assert.AreEqual("closing", ex.Message);
 
-			// An exception that is no script error closes on its way too, as C#'s using does: the handlers get its
-			// message, the last declared first, through the frames of functions and of pcall, which does not
-			// catch it. The host gets its own exception, also when a handler raises an error.
+			// An exception that is no script error is the host stopping the script: no Lua code runs any more, so the
+			// Lua handlers are not called, through the frames of functions and of pcall, which does not catch it.
 			InvalidOperationException crash = Assert.Throws<InvalidOperationException>(() => script.DoString(@"
 				local outer <close> = mk('outer')
 				local function f()
@@ -307,7 +317,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				pcall(f)
 				ran = true"));
 			Assert.AreEqual("not a script error", crash.Message);
-			Assert.AreEqual("inner:not a script error outer:not a script error| a:nil nil",
+			Assert.AreEqual("| a:nil nil",
 				script.DoString("local s = seen() do local a <close> = mk('a') end return s .. '| ' .. seen() .. ' ' .. tostring(ran)").String);
 
 			// In a coroutine, which is dead afterwards.
@@ -316,13 +326,69 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				coroutine.resume(co)
 				local main <close> = mk('main')
 				coroutine.resume(co)"));
-			Assert.AreEqual("co:not a script error main:not a script error dead", script.DoString("return seen() .. ' ' .. coroutine.status(co)").String);
+			Assert.AreEqual(" dead", script.DoString("return seen() .. ' ' .. coroutine.status(co)").String);
 
 			// A Lua function that the host calls directly.
 			DynValue direct = script.DoString("return function() local d <close> = mk('direct') crash() end");
 			Assert.Throws<InvalidOperationException>(() => script.Call(direct));
 			Assert.Throws<InvalidOperationException>(() => direct.Function.Call());
-			Assert.AreEqual("direct:not a script error direct:not a script error", script.DoString("return seen()").String);
+			Assert.AreEqual("", script.DoString("return seen()").String);
+
+			// A __close that is a C# function is the host's own clean-up: each is called once, the last declared
+			// first, with the exception's message, whatever one of them throws. A call into the script from one
+			// is refused with a stop.
+			var hostLog = new System.Collections.Generic.List<string>();
+			script.Globals["hostClose"] = (Action<Table, string>)((t, e) => hostLog.Add(t.Get("name").String + ":" + e));
+			script.Globals["hostThrows"] = (Action<Table, string>)((t, e) => { hostLog.Add("throws"); throw new InvalidOperationException("in clean-up"); });
+			script.Globals["hostCalls"] = DynValue.NewCallback((context, args) =>
+			{
+				try
+				{
+					context.Call(args[0].Table.Get("fn"));
+					hostLog.Add("called");
+				}
+				catch (ScriptInterruptedException refused)
+				{
+					hostLog.Add("refused:" + refused.Message);
+					throw;
+				}
+
+				return DynValue.Nil;
+			});
+
+			string hostClosers = @"
+				luaRan = false
+				local function h(name, close) return setmetatable({ name = name, fn = function() luaRan = true end }, { __close = close }) end
+				local a <close> = h('a', hostClose)
+				local l <close> = mk('lua')
+				local function f()
+					local b <close> = h('b', hostCalls)
+					local c <close> = h('c', hostThrows)
+					local d <close> = h('d', hostClose)
+					STOP
+				end
+				pcall(f)";
+
+			Assert.Throws<InvalidOperationException>(() => script.DoString(hostClosers.Replace("STOP", "crash()")));
+			Assert.AreEqual("d:not a script error|throws|refused:the script is being stopped: not a script error|a:not a script error", string.Join("|", hostLog));
+			Assert.AreEqual("false ", script.DoString("return tostring(luaRan) .. ' ' .. seen()").String);
+
+			// The same for an interrupt, and the host can call the script again afterwards.
+			hostLog.Clear();
+			script.Options.InterruptHandler = n => n >= 20000;
+			Assert.Throws<ScriptInterruptedException>(() => script.DoString(hostClosers.Replace("STOP", "while true do end")));
+			script.Options.InterruptHandler = null;
+			Assert.AreEqual(4, hostLog.Count);
+			StringAssert.StartsWith("d:script interrupted by the host after ", hostLog[0]);
+			StringAssert.StartsWith("refused:the script is being stopped: script interrupted", hostLog[2]);
+			Assert.AreEqual("false ", script.DoString("return tostring(luaRan) .. ' ' .. seen()").String);
+
+			// For a script error they are called as the Lua ones are, and may call the script.
+			hostLog.Clear();
+			script.Globals["hostThrows"] = script.Globals["hostClose"];
+			Assert.Throws<ScriptRuntimeException>(() => script.DoString(hostClosers.Replace("STOP", "error('e', 0)").Replace("pcall(f)", "f()")));
+			Assert.AreEqual("d:e|c:e|called|a:e", string.Join("|", hostLog));
+			Assert.AreEqual("true lua:e", script.DoString("return tostring(luaRan) .. ' ' .. seen()").String);
 
 			// A function the host calls closes as any other.
 			DynValue f = script.DoString("return function(v) local x <close> = mk('call') return v + 1 end");
@@ -354,11 +420,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(1, script.DoString("do local y <close> = nil end return 1").Number, code);
 			}
 
-			// An interrupt closes what waits, and the handlers are under the same limit: one that does not end is
-			// interrupted, and the ones after it are not run.
+			// After an interrupt no handler runs: the host has stopped the script.
 			Script stopped = Lua55();
-			int calls = 0;
-			stopped.Options.InterruptHandler = n => { calls++; return n >= 100000; };
+			stopped.Options.InterruptHandler = n => n >= 100000;
 			stopped.DoString(@"
 				log = ''
 				function run()
@@ -369,7 +433,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				end");
 			Assert.Throws<ScriptInterruptedException>(() => stopped.DoString("run()"));
 			stopped.Options.InterruptHandler = null;
-			Assert.AreEqual("ctrueb", stopped.DoString("return log").String);
+			Assert.AreEqual("", stopped.DoString("return log").String);
 			Assert.AreEqual(1, stopped.DoString("do local y <close> = nil end return 1").Number);
 
 			// The list of waiting values is counted memory like the stack: a deep recursion that holds one per
@@ -383,10 +447,119 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsFalse(r.Tuple[0].Boolean);
 		}
 
+		// Every way that Lua code could run while a stop by the host travels up: close handlers, the closing value
+		// of a generic for, message handlers, coroutines that wait or run, nested and mutual, inside library
+		// functions that call back. Stopped at every 1,000th instruction, each run ends at once, and no Lua code
+		// runs after the stop: the first shape, which starts itself again from its handler inside gsub, ran for
+		// minutes when the handlers were still called.
+		[Test]
+		public void Lua55_NoLuaCodeRunsAfterAStopByTheHost()
+		{
+			string[] shapes = {
+				@"local function f(s)
+					local x <close> = setmetatable({}, { __close = function() mark() f(s) end })
+					return (s:gsub('.', f))
+				end
+				return f('a')",
+				@"local function f(n)
+					local x <close> = setmetatable({}, { __close = function() mark() while true do end end })
+					local y <close> = setmetatable({}, { __close = function() mark() f(n + 1) end })
+					return f(n + 1) + 1
+				end
+				return f(1)",
+				@"local function f()
+					for i in function() return 1 end, nil, nil, setmetatable({}, { __close = function() mark() f() end }) do
+						table.sort({ 3, 2, 1 }, function(a, b) f() return a < b end)
+					end
+				end
+				f()",
+				@"local function f()
+					return xpcall(function() local x <close> = setmetatable({}, { __close = function() mark() f() end }) error('e') end,
+						function(m) mark() f() error(m) end)
+				end
+				f() while true do end",
+				@"local function f()
+					local co = coroutine.wrap(function()
+						local x <close> = setmetatable({}, { __close = function() mark() f() end })
+						coroutine.yield(1)
+						f()
+					end)
+					local waiting = coroutine.create(function() local w <close> = setmetatable({}, { __close = function() mark() f() end }) coroutine.yield() end)
+					coroutine.resume(waiting)
+					co() co()
+				end
+				f()",
+				@"local g
+				local function f()
+					local x <close> = setmetatable({}, { __close = function() mark() g() end })
+					return pcall(g)
+				end
+				g = function()
+					local co = coroutine.create(function() local y <close> = setmetatable({}, { __close = function() mark() f() end }) f() end)
+					coroutine.resume(co)
+					coroutine.close(co)
+					return setmetatable({}, { __index = function() return f() end }).k
+				end
+				f()",
+				@"local keep = {}
+				local function f()
+					local x <close> = setmetatable({}, { __close = function() mark() for i = 1, 1e9 do keep[#keep + 1] = ('x'):rep(1000) .. i end end })
+					for i = 1, 1e9 do keep[#keep + 1] = { i } if i % 50 == 0 then pcall(f) end end
+				end
+				f()",
+				@"local function f()
+					local x <close> = setmetatable({}, { __close = function() mark() f() end })
+					host(f)
+				end
+				f()",
+			};
+
+			foreach (string shape in shapes)
+			{
+				for (int at = 1000; at <= 40000; at += 1000)
+				{
+					Script script = Lua55();
+					bool stop = false;
+					int after = 0, asked = 0;
+					int point = at;
+
+					script.MemoryLimit = 16 * 1024 * 1024;
+					script.Options.InterruptHandler = n => { if (stop) asked++; return stop = stop || n >= point; };
+					script.Globals["mark"] = (Action)(() => { if (stop) after++; });
+					script.Globals["host"] = (Action<Closure>)(f => f.Call());
+
+					var watch = System.Diagnostics.Stopwatch.StartNew();
+					Exception ended = null;
+
+					try
+					{
+						script.DoString(shape);
+					}
+					catch (Exception ex)
+					{
+						ended = ex;
+					}
+
+					string where = shape.Substring(0, 60) + " stopped at " + at;
+					Assert.IsTrue(ended is ScriptInterruptedException || ended is ScriptRuntimeException, where + ": " + ended);
+					Assert.AreEqual(0, after, where + ": Lua code after the stop");
+					Assert.IsTrue(asked <= 2, where + ": the handler was asked " + asked + " times after it said stop");
+					Assert.IsTrue(watch.ElapsedMilliseconds < 2000, where + ": " + watch.ElapsedMilliseconds + " ms");
+
+					// The script is usable, and nothing of the stopped run is closed later.
+					script.Options.InterruptHandler = null;
+					after = 0;
+					stop = true;
+					Assert.AreEqual(1, script.DoString("do local y <close> = nil end return 1").Number, where);
+					Assert.AreEqual(0, after, where);
+				}
+			}
+		}
+
 		[Test]
 		public void Lua55_DeclarationsAreNoLua52Syntax()
 		{
-			Script script = new Script();
+			Script script = Lua52();
 
 			// 'global' is a name like any other, and a declaration is two names in a row.
 			Assert.AreEqual(3, script.DoString("global = 3 return global").Number);
@@ -466,7 +639,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Lua55_DumpNamesItsLanguageVersion()
 		{
-			Script lua52 = new Script(CoreModules.Preset_Complete);
+			Script lua52 = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
 			Script lua55 = Lua55();
 
 			foreach (bool locations in new bool[] { true, false })
@@ -476,8 +649,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				// A Lua 5.2 script writes what it wrote before (the format number follows the eight bytes
 				// of the mark, as a 0x7F and 16 bits), and each mode loads its own.
-				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x56 : 0x55), 1 }, new byte[] { dump52[8], dump52[9], dump52[10] });
-				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x5A : 0x59), 1 }, new byte[] { dump55[8], dump55[9], dump55[10] });
+				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x5E : 0x5D), 1 }, new byte[] { dump52[8], dump52[9], dump52[10] });
+				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x62 : 0x61), 1 }, new byte[] { dump55[8], dump55[9], dump55[10] });
 				Assert.AreEqual(2, lua52.Call(lua52.LoadStream(new System.IO.MemoryStream(dump52))).Number);
 				Assert.AreEqual(2, lua55.Call(lua55.LoadStream(new System.IO.MemoryStream(dump55))).Number);
 
@@ -509,7 +682,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			code.Append("return M.f499(1) + M.f0(1)");
 
 			Assert.AreEqual(501, Lua55().DoString(code.ToString()).Integer);
-			Assert.AreEqual(501, new Script().DoString(code.ToString()).Number);
+			Assert.AreEqual(501, Lua52().DoString(code.ToString()).Number);
 		}
 
 		// The numeric for of Lua 5.5 had no place for Luau's continue to jump to: an IndexOutOfRangeException
@@ -548,7 +721,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(4, r.Tuple[2].Integer);
 			Assert.AreEqual(3, r.Tuple[3].Integer);
 
-			Assert.AreEqual(3, new Script().DoString("return select('#', pairs(setmetatable({}, { __pairs = function(t) return next, t, nil, 4 end })))").Number);
+			Assert.AreEqual(3, Lua52().DoString("return select('#', pairs(setmetatable({}, { __pairs = function(t) return next, t, nil, 4 end })))").Number);
+		}
+
+		// The loop keeps its first three values on the stack. The fourth is closed wherever it comes from: written
+		// out, among the results of a call, in '...', or behind other values; a fifth is evaluated and dropped.
+		[Test]
+		public void Lua55_AGenericForClosesItsFourthValueHoweverItIsWritten()
+		{
+			DynValue r = Lua55().DoString(@"
+				local log = {}
+				local function closer(name) return setmetatable({}, { __close = function() log[#log + 1] = name end }) end
+				local function note(name, v) log[#log + 1] = name return v end
+				local t = { 10, 20 }
+				local function four(name) return next, t, nil, closer(name) end
+				local function rest(name) return t, nil, closer(name) end
+				local function viaVarargs(...) for k in ... do end end
+
+				for k in next, t, nil, closer('written') do end
+				for k in next, t, nil, closer('break') do break end
+				for k in note('f', next), note('s', t), note('c', nil), note('x', closer('fifth')), note('dropped', 1) do end
+				for k in four('call') do end
+				for k in next, rest('tail') do break end
+				viaVarargs(four('varargs'))
+				for k in next, t, nil, nil do end
+				for k in next, t do end
+
+				local ok, e = pcall(function() for k in next, t, nil, 4 do end end)
+				return table.concat(log, ' '), ok, e");
+
+			Assert.AreEqual("written break f s c x dropped fifth call tail varargs", r.Tuple[0].String);
+			Assert.IsFalse(r.Tuple[1].Boolean);
+			StringAssert.EndsWith("variable '(for state)' got a non-closable value", r.Tuple[2].String);
 		}
 
 		// While coroutine.close runs the handlers, the coroutine cannot be resumed or closed again, and it is
@@ -625,7 +829,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Throws<SyntaxErrorException>(() => script.DoString("local x: number <const> = 1 x = 2"));
 
 			// A Lua 5.2 script reads the same text as type arguments, and its numbers stay floats.
-			var old = new Script();
+			var old = Lua52();
 			old.Options.LuauFeatures = LuauFeatures.All;
 			Assert.AreEqual(7, old.DoString("local x: Foo<const> = 2 return x + 0b101").Number);
 		}
@@ -670,7 +874,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.Throws<InvalidOperationException>(() => { long unused = DynValue.NewNumber(d).Integer; });
 			}
 
-			Script old = new Script(), now = Lua55();
+			Script old = Lua52(), now = Lua55();
 
 			foreach (string[] c in new string[][] {
 				new[] { "1.0", "1", "1.0" }, new[] { "10 / 2", "5", "5.0" }, new[] { "-0.0", "-0", "-0.0" },
@@ -788,12 +992,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (bool locations in new bool[] { true, false })
 			{
 				byte[] dump = DumpOf(script, code, locations);
-				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x5C : 0x5B), 1 }, new byte[] { dump[8], dump[9], dump[10] });
+				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x64 : 0x63), 1 }, new byte[] { dump[8], dump[9], dump[10] });
 
 				// A Lua 5.5 script without the option runs it; a Lua 5.2 script refuses it.
 				Script plain = Lua55();
 				Assert.AreEqual(r.Tuple[0].String, plain.Call(plain.LoadStream(new System.IO.MemoryStream(dump))).Tuple[0].String);
-				Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(new System.IO.MemoryStream(dump)));
+				Assert.Throws<SyntaxErrorException>(() => Lua52().LoadStream(new System.IO.MemoryStream(dump)));
 			}
 		}
 	}

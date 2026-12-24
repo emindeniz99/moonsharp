@@ -72,7 +72,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				case "not":
 					return DynValue.NewBoolean(!v.CastToBool());
 				case "#":
-					return v.GetLength();
+					return DynValue.Whole((long)v.GetLength().Number, context != null ? context.GetScript() : null);
 				case "-":
 					{
 						double? d = v.CastToNumber();

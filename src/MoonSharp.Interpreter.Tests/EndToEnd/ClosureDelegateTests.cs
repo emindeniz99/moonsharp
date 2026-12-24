@@ -59,6 +59,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return s;
 		}
 
+		[Lua52]
 		[Test]
 		public void Delegate_LuaFunctionsAsActionFuncAndCustomDelegateArguments()
 		{
@@ -73,6 +74,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("item 1,item 2,item 3,42,3 apples", host.Logged);
 		}
 
+		[Lua52]
 		[Test]
 		public void Delegate_SameFunctionGivesTheSameDelegate_SoMinusEqualsRemovesIt()
 		{
@@ -95,6 +97,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreNotSame(f.ToDelegate<Func<int, int>>(), s.DoString("return function(x) return x end").Function.ToDelegate<Func<int, int>>());
 		}
 
+		[Lua52]
 		[Test]
 		public void Delegate_ConvertsArgumentsAndResultsAsTheTypedCalls()
 		{
@@ -151,6 +154,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.IsTrue(Script.GlobalOptions.Platform.IsRunningOnAOT(), ex.Message);
 				StringAssert.Contains("MoonSharpUserDataTypes", ex.Message);
 			}
+		}
+
+		public delegate short NotGeneratedNumbers(byte x, char y);
+
+		// Unity 2021.3 has no code for the bridge over value types: it made the delegate, and the call ended in the game with
+		// an ExecutionEngineException.
+		[Test]
+		public void Delegate_OverValueTypesWorksOrIsRefusedAtOnce()
+		{
+			Script s = new Script();
+			Closure f = s.DoString("return function(x, y) return x * 2 + #y end").Function;
+			NotGeneratedNumbers numbers = null;
+
+			try
+			{
+				numbers = f.ToDelegate<NotGeneratedNumbers>();
+			}
+			catch (ScriptRuntimeException ex)
+			{
+				Assert.IsTrue(Script.GlobalOptions.Platform.IsRunningOnAOT(), ex.Message);
+				StringAssert.Contains("MoonSharpUserDataTypes", ex.Message);
+			}
+
+			if (numbers != null)
+				Assert.AreEqual(9, numbers(4, 'a'));
 		}
 
 		public delegate int Registered(int x);

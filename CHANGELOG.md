@@ -312,6 +312,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   a dead worker during `load`, an interrupt and `close()` during a call, and reads strings of more
   than 20 million characters. Invalid JSON numbers and escapes are refused, and so is a result with
   the keys `1` and `"1"` in one table.
+- A number past the integer range (`select(2^31, ...)`, `string.char(1/0)`, `table.unpack(t, 1/0, 3)`) means
+  the same on every runtime. .NET 9 and later, and ARM64, gave other results than x64 on .NET 8.
+- Code that is unloaded can be collected: when a collectible `AssemblyLoadContext` unloads (code reload in
+  Unity 7), the registries of types, extension methods, delegate types and custom converters drop its types.
+- In Unity, `UnityAssetsScriptLoader` reads the scripts again in every play session. Without a domain reload
+  (Unity 7, or Domain Reload turned off) the default loader ran the old text of a changed script.
 
 ### Removed
 

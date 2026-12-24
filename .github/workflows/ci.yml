@@ -184,6 +184,15 @@ jobs:
           dotnet build src/TestRunners/EmbeddedTestRunner/EmbeddedTestRunner.csproj -c Release -v minimal
           dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net8.0/EmbeddedTestRunner.dll
 
+      # What Unity 7 changes for a library (docs/unity7.md), on the .NET 10 runtime of the SDK: the same
+      # suite, because casts and the base library differ from .NET 8, then code reload through a
+      # collectible AssemblyLoadContext and play mode twice, with a game compiled as C# 14.
+      - name: Unity 7 checks on .NET 10
+        run: |
+          set -euo pipefail
+          DOTNET_ROLL_FORWARD=LatestMajor dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net8.0/EmbeddedTestRunner.dll
+          dotnet run --project src/TestRunners/CoreClrReloadCheck -c Release -v quiet
+
       # The .lua importer in the UPM package's Editor folder, compiled and run against a stub of Unity's
       # API, with and without the define that turns it off, and with the interpreter compiled as Unity does.
       - name: Unity .lua importer

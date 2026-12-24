@@ -3222,3 +3222,34 @@ These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
   the pool replaced the worker.
 
 **Affected:** callers that sent such JSON, or that caught the old exceptions.
+
+## A number past the integer range means the same on every runtime
+
+**Before:** where a library function wants an integer, a number outside the range of an `int` (or infinity, or nan)
+went through a C# cast, and that cast differs: x64 gave the lowest integer up to .NET 8 and on Mono, while .NET 9
+and later saturate, as ARM64 always did. On .NET 10, which Unity 7 uses, `select(2^31, ...)` returned nothing instead
+of failing, `string.char(2^31)` gave another character, `table.unpack(t, 1/0, 3)` returned one more `nil`, and
+`table.concat(t, ",", 2^31, 3)` returned `""` instead of failing.
+
+**After:** every runtime gives what x64 gave on .NET 8: such a number counts as the lowest integer. This covers
+`select`, `string.char`, `string.byte` and `string.sub` positions, `table.unpack`, `table.concat`, `table.insert`,
+`table.remove`, the base of `tonumber`, the level of `error`, `debug.traceback` and `debug.getinfo`, upvalue numbers,
+`os.exit`, and `CallbackArguments.AsInt` and `AsLong`.
+
+**Affected:** scripts that pass such numbers on ARM64 (phones, Apple Silicon) or on .NET 9 and later. Nothing changes
+on x64 with Mono or .NET 8.
+
+## `UnityAssetsScriptLoader` reads again in every play session
+
+**Before:** a loader read `Resources` once, when it was created. The loader of `Script.DefaultOptions` is in a
+static field, so in an editor that keeps static fields when play mode starts (Domain Reload turned off; always in
+Unity 7) a changed script ran with its old text until the code was compiled again.
+
+**After:** a loader made from a path reads `Resources` again the first time it is used in a later play session. A
+loader made from a dictionary keeps its dictionary. In a player, and in an editor that reloads the domain, a
+loader lives through one session only and nothing changes. The package does this with
+`[RuntimeInitializeOnLoadMethod(SubsystemRegistration)]`; a prebuilt `MoonSharp.Interpreter.dll` has no reference to
+Unity and behaves as before.
+
+**Affected:** editor code that kept a loader across play sessions and counted on the old text. Not checked in an
+editor: the check runs against a stub of Unity's API (`src/TestRunners/UnityImporterCheck`).

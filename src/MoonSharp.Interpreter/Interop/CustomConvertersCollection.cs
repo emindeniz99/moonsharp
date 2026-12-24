@@ -94,6 +94,7 @@ namespace MoonSharp.Interpreter.Interop
 			}
 			else
 			{
+				UserDataRegistries.UnloadableTypes.Watch(clrDataType);
 				map[clrDataType] = converter;
 			}
 
@@ -162,6 +163,7 @@ namespace MoonSharp.Interpreter.Interop
 			}
 			else
 			{
+				UserDataRegistries.UnloadableTypes.Watch(clrDataType);
 				m_Clr2Script[clrDataType] = converter;
 			}
 		}
@@ -221,6 +223,20 @@ namespace MoonSharp.Interpreter.Interop
 
 			m_Script2ClrCount = 0;
 			m_Script2ClrVersion++;
+		}
+
+		/// <summary>
+		/// Drops the converters of types that are unloading. A converter for another type stays, also when
+		/// its function is code that unloads: the host removes that one.
+		/// </summary>
+		internal void Forget(Func<Type, bool> unloading)
+		{
+			UserDataRegistries.UnloadableTypes.Forget(m_Clr2Script, unloading);
+
+			for (int i = 0; i < m_Script2Clr.Length; i++)
+				UserDataRegistries.UnloadableTypes.Forget(m_Script2Clr[i], unloading);
+
+			CountScriptToClrConversions();
 		}
 
 	}

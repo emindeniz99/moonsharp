@@ -50,6 +50,7 @@ namespace MoonSharp.Interpreter.Interop
 
 
 		private MethodInfo m_Getter, m_Setter;
+		private readonly Type m_Type; // of the property: Mono finds PropertyInfo.PropertyType again at every read
 		Func<object, object> m_OptimizedGetter = null;
 		Func<Script, object, LuaValue> m_UnboxedGetter = null; // instead, for the types of CompiledAccess
 		Func<object, LuaValue, bool> m_UnboxedSetter = null; // for these types, before m_OptimizedSetter
@@ -132,8 +133,10 @@ namespace MoonSharp.Interpreter.Interop
 			if (getter == null && setter == null)
 				throw new ArgumentNullException("getter and setter cannot both be null");
 
+			m_Type = pi.PropertyType;
+
 			// An expression tree cannot read a property that returns a reference.
-			if (Script.GlobalOptions.Platform.IsRunningOnAOT() || pi.PropertyType.IsByRef)
+			if (Script.GlobalOptions.Platform.IsRunningOnAOT() || m_Type.IsByRef)
 				accessMode = InteropAccessMode.Reflection;
 
 			this.PropertyInfo = pi;
@@ -150,7 +153,7 @@ namespace MoonSharp.Interpreter.Interop
 				this.OptimizeGetter();
 				this.OptimizeSetter();
 
-				if (m_Setter != null && CompiledAccess.IsUnboxed(pi.PropertyType))
+				if (m_Setter != null && CompiledAccess.IsUnboxed(m_Type))
 					this.OptimizeUnboxedSetter();
 			}
 		}
@@ -281,7 +284,7 @@ namespace MoonSharp.Interpreter.Interop
 			CheckWrite(obj);
 
 			if (!WriteUnboxed(obj, v.ToLuaValue()))
-				Write(obj, ScriptToClrConversions.DynValueToObjectOfType(v, this.PropertyInfo.PropertyType, null, false), v.Type);
+				Write(obj, ScriptToClrConversions.DynValueToObjectOfType(v, m_Type, null, false), v.Type);
 		}
 
 		bool IValueMemberDescriptor.TrySetLuaValue(Script script, object obj, LuaValue v)
@@ -292,7 +295,7 @@ namespace MoonSharp.Interpreter.Interop
 			CheckWrite(obj);
 
 			if (!WriteUnboxed(obj, v))
-				Write(obj, ScriptToClrConversions.LuaValueToObjectOfType(v, this.PropertyInfo.PropertyType), v.Type);
+				Write(obj, ScriptToClrConversions.LuaValueToObjectOfType(v, m_Type), v.Type);
 
 			return true;
 		}
@@ -301,7 +304,7 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			if (m_UnboxedSetter == null)
 			{
-				if (AccessMode != InteropAccessMode.LazyOptimized || !CompiledAccess.IsUnboxed(PropertyInfo.PropertyType))
+				if (AccessMode != InteropAccessMode.LazyOptimized || !CompiledAccess.IsUnboxed(m_Type))
 					return false;
 
 				OptimizeUnboxedSetter();
@@ -328,7 +331,7 @@ namespace MoonSharp.Interpreter.Interop
 		private void Write(object obj, object value, DataType scriptType)
 		{
 			if (value is double)
-				value = NumericConversions.DoubleToType(PropertyInfo.PropertyType, (double)value);
+				value = NumericConversions.DoubleToType(m_Type, (double)value);
 
 			if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedSetter == null)
 				OptimizeSetter();

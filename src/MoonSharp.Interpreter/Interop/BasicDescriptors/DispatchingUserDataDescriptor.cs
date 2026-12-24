@@ -87,32 +87,33 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		private bool IsPlain(int flag)
 		{
-			int plain = m_Plain;
+			if (m_Plain == 0)
+				FindPlain();
 
-			if (plain == 0)
-			{
-				plain = PLAIN_KNOWN;
+			return (m_Plain & flag) != 0;
+		}
 
-				if (IsDeclaredHere("Index", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(bool))
-					&& IsDeclaredHere("TryIndex", BindingFlags.NonPublic, typeof(Script), typeof(object), typeof(string)))
-					plain |= PLAIN_INDEX;
+		private void FindPlain()
+		{
+			int plain = PLAIN_KNOWN;
 
-				if (IsDeclaredHere("SetIndex", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(DynValue), typeof(bool))
-					&& IsDeclaredHere("TrySetIndex", BindingFlags.NonPublic, typeof(Script), typeof(object), typeof(string), typeof(DynValue)))
-					plain |= PLAIN_SET_INDEX;
+			if (IsDeclaredHere("Index", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(bool))
+				&& IsDeclaredHere("TryIndex", BindingFlags.NonPublic, typeof(Script), typeof(object), typeof(string)))
+				plain |= PLAIN_INDEX;
 
-				if (IsDeclaredHere("Index", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(bool))
-					&& IsDeclaredHere("SetIndex", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(DynValue), typeof(bool))
-					&& IsDeclaredHere("ExecuteIndexer", BindingFlags.NonPublic, typeof(IMemberDescriptor), typeof(Script), typeof(object), typeof(DynValue), typeof(DynValue)))
-					plain |= PLAIN_INDEXER;
+			if (IsDeclaredHere("SetIndex", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(DynValue), typeof(bool))
+				&& IsDeclaredHere("TrySetIndex", BindingFlags.NonPublic, typeof(Script), typeof(object), typeof(string), typeof(DynValue)))
+				plain |= PLAIN_SET_INDEX;
 
-				if (IsDeclaredHere("MetaIndex", BindingFlags.Public, typeof(Script), typeof(object), typeof(string)))
-					plain |= PLAIN_META;
+			if (IsDeclaredHere("Index", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(bool))
+				&& IsDeclaredHere("SetIndex", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(DynValue), typeof(bool))
+				&& IsDeclaredHere("ExecuteIndexer", BindingFlags.NonPublic, typeof(IMemberDescriptor), typeof(Script), typeof(object), typeof(DynValue), typeof(DynValue)))
+				plain |= PLAIN_INDEXER;
 
-				m_Plain = plain;
-			}
+			if (IsDeclaredHere("MetaIndex", BindingFlags.Public, typeof(Script), typeof(object), typeof(string)))
+				plain |= PLAIN_META;
 
-			return (plain & flag) != 0;
+			m_Plain = plain;
 		}
 
 		private bool IsDeclaredHere(string name, BindingFlags visibility, params Type[] parameters)
@@ -463,10 +464,17 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		{
 			if (isDirectIndexing && index.Type == DataType.String && IsPlain(PLAIN_SET_INDEX))
 			{
-				IValueMemberDescriptor member = FindMemberFuzzy((string)index.Object) as IValueMemberDescriptor;
+				IMemberDescriptor desc = FindMemberFuzzy((string)index.Object);
+				IValueMemberDescriptor field = desc as IValueMemberDescriptor;
 
-				if (member != null && member.TrySetLuaValue(script, ud.Object, value))
+				if (field != null && field.TrySetLuaValue(script, ud.Object, value))
 					return true;
+
+				if (desc != null)
+				{
+					desc.SetValue(script, ud.Object, value.ToDynValue());
+					return true;
+				}
 			}
 			else if (!isDirectIndexing && value.Type != DataType.Void && IsPlain(PLAIN_INDEXER))
 			{

@@ -673,8 +673,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		static OpCode OpAt(Instruction[] code, int q)
 		{
-			// The array can be longer than the code.
-			return q < code.Length && code[q] != null ? code[q].OpCode : OpCode.Invalid;
+			// The array can be longer than the code, and a jump that was never given its target has -1.
+			return (uint)q < (uint)code.Length && code[q] != null ? code[q].OpCode : OpCode.Invalid;
 		}
 	}
 }

@@ -453,6 +453,41 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(2, r.Tuple[2].Number);
 		}
 
+		// A block that ends with a return gave back no syntax level, so the 200th return of a chunk was
+		// "chunk has too many syntax levels".
+		[Test]
+		public void Lua55_ManyReturnsInOneChunk()
+		{
+			var code = new System.Text.StringBuilder("local M = {}\n");
+
+			for (int i = 0; i < 500; i++)
+				code.Append("function M.f").Append(i).Append("(x) if x == nil then return end return x + ").Append(i).Append("; end\n");
+
+			code.Append("return M.f499(1) + M.f0(1)");
+
+			Assert.AreEqual(501, Lua55().DoString(code.ToString()).Integer);
+			Assert.AreEqual(501, new Script().DoString(code.ToString()).Number);
+		}
+
+		// The numeric for of Lua 5.5 had no place for Luau's continue to jump to: an IndexOutOfRangeException
+		// while the chunk was compiled.
+		[Test]
+		public void Lua55_ContinueInANumericFor()
+		{
+			Script script = Lua55();
+			script.Options.LuauFeatures = LuauFeatures.ContinueStatement;
+
+			DynValue r = script.DoString(@"
+				local s = 0
+				for i = 1, 10 do if i % 2 == 0 then continue end s = s + i end
+				for i = 1.0, 3 do if i == 2 then continue end s = s + i end
+				for i = 3, 1, -1 do continue end
+				return s, math.type(s)");
+
+			Assert.AreEqual(29, r.Tuple[0].Number);
+			Assert.AreEqual("float", r.Tuple[1].String);
+		}
+
 		// An integer lives in the bits of the value's double. Bits that are a NaN as a double, signaling ones too,
 		// have to come back unchanged from every place a value passes: a runtime that moved them through a
 		// floating-point register which quiets a NaN would change the integer.

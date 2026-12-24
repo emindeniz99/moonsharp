@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Runtime.CompilerServices;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop.LuaStateInterop;
@@ -288,6 +289,17 @@ namespace MoonSharp.Interpreter
 		{
 			if (m_Processor != null)
 				m_Processor.LibraryWork(units);
+		}
+
+		/// <summary>
+		/// Raises "not enough memory" when the text a library function builds is too long for the memory limit
+		/// (<see cref="Script.MemoryLimit"/>). A short one is counted when the function returns it.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		internal void CheckBuffer(int length)
+		{
+			if (length > 4096 && m_Processor != null)
+				m_Processor.GetScript().CheckBuffer(length);
 		}
 
 		/// <summary>

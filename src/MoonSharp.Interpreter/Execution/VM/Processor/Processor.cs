@@ -29,6 +29,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Processor m_Parent = null;
 		CoroutineState m_State;
 		bool m_CanYield = true;
+		// the capacity of the value stack that the memory limit has counted
+		int m_ChargedStack = INITIAL_VALUE_STACK_SIZE;
 		int m_SavedInstructionPtr = -1;
 		DebugContext m_Debug;
 
@@ -39,7 +41,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public Processor(Script script, Table globalContext, ByteCode byteCode)
 		{
 			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE);
-			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE);
+			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE, script);
 			m_CoroutinesStack = new List<Processor>();
 
 			m_Debug = new DebugContext();
@@ -53,7 +55,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private Processor(Processor parentProcessor)
 		{
 			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE);
-			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE);
+			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE, parentProcessor.m_Script);
 			m_Debug = parentProcessor.m_Debug;
 			m_RootChunk = parentProcessor.m_RootChunk;
 			m_GlobalTable = parentProcessor.m_GlobalTable;
@@ -356,6 +358,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			m_OpenUpvalues = u;
+		}
+
+		/// <summary>
+		/// Adds this processor's stacks to <paramref name="meter"/>, and on the main one those of the running coroutines.
+		/// </summary>
+		internal void Measure(MemoryMeter meter)
+		{
+			meter.Add(m_ValueStack);
+			m_ExecutionStack.Measure(meter);
+
+			if (m_YieldValues != null)
+				meter.Bytes += (long)MemoryMeter.ValueBytes * m_YieldValues.Length; // empty between two yields
+
+			if (m_CoroutinesStack != null)
+				foreach (Processor processor in m_CoroutinesStack)
+					meter.Add(processor.AssociatedCoroutine);
 		}
 
 		internal SourceRef GetCoroutineSuspendedLocation()

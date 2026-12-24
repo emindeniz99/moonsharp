@@ -318,12 +318,11 @@ what is left and what "done" means.
    later scripts.
    - In place: `CoreModules` presets choose the modules; time and instruction limits on every host;
      the 200-level guard against C-stack recursion.
-   - Left: the standard library tables are writable, so one chunk can replace `string.format` for every
-     later chunk of the same `Script`. Luau makes its built-in tables read-only for this reason [S];
-     a read-only flag on `Table`, set on the library tables, would do it here. There is no memory
-     limit per context: .NET cannot measure one object graph, so a budget would count what the
-     interpreter allocates (strings, tables, closures, coroutines) where it allocates it. Measure the
-     counting cost; the paths that allocate nothing today must stay at 0 B.
+     Read-only tables (`Table.ReadOnly`, `Script.MakeLibrariesReadOnly()`) and a memory limit per `Script`
+     (`Script.MemoryLimit`; [research/2026-12-23-memory-limit.md](research/2026-12-23-memory-limit.md)), both
+     `feat/script-sandbox` and both off by default.
+   - Left: the hosting contract has no option for either, so the CLI worker, the browser and the Java hosts
+     cannot use them. The cost of a memory measurement on a phone (IL2CPP) is not measured [U].
    - Done when: a suite of hostile scripts (replace library functions, grow a table forever, build a
      huge string, recurse deeply, loop forever) ends each with a catchable error and leaves the host and
      its other contexts working, on every host.

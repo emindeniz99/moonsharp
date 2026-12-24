@@ -38,6 +38,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return (Func<long>)Delegate.CreateDelegate(typeof(Func<long>), mi);
 		}
 
+		internal static long AllocatedBytes()
+		{
+			return s_AllocatedBytes();
+		}
+
 		internal static void SkipUnlessMeasurable()
 		{
 			bool coreClr64 = Environment.Version.Major >= 8 && IntPtr.Size == 8 && Type.GetType("Mono.Runtime") == null;

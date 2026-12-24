@@ -114,6 +114,10 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (lt.Type != DataType.Function && lt.Type != DataType.ClrFunction && lt.IsNotNil())
 				args.AsType(1, "sort", DataType.Function, true); // this throws
 
+			// Not at the first exchange: whether sorting a read-only table fails must not depend on its order.
+			if (vlist.Table.ReadOnly)
+				throw ScriptRuntimeException.ReadOnlyTable();
+
 			new Sorter { Context = executionContext, List = vlist.Table, Comparer = lt }
 				.Sort(1, GetTableLength(executionContext, vlist));
 
@@ -359,6 +363,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				return executionContext.Result(string.Empty);
 
 			StringBuilder sb = new StringBuilder();
+			int longValue = 1024 - sep.Length;
 
 			try
 			{
@@ -379,11 +384,15 @@ namespace MoonSharp.Interpreter.CoreLib
 
 					sb.Append(s);
 
+					if (s != null && s.Length > longValue)
+						executionContext.CheckBuffer(sb.Length);
+
 					// Lets the host's interrupt handler stop a concatenation of millions of values.
 					if (((i - start) & 1023) == 1023)
 					{
 						executionContext.LibraryWork(1024);
 						LongText.CheckLength(sb.Length);
+						executionContext.CheckBuffer(sb.Length);
 					}
 
 					if (i == int.MaxValue)

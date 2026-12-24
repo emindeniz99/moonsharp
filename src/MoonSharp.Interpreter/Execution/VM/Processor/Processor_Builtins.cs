@@ -182,7 +182,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						int i = StringRange.ToIndex(st[first + 1].Number);
 						int j = (argc == 3) ? StringRange.ToIndex(st[first + 2].Number) : -1;
 						string s = StringRange.Apply((string)st[first].Object, i, j);
-						StringWork(s.Length);
+						NewString(s.Length);
 						return FastResult(argc, LuaValue.FromString(s));
 					}
 				case BuiltinByte:

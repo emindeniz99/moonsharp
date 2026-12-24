@@ -20,6 +20,21 @@ namespace MoonSharp.Interpreter.CoreLib
 			UserData.RegisterType<DynamicExprWrapper>(InteropAccessMode.HideMembers);
 		}
 
+		// About what the syntax tree of an expression takes per character.
+		static long BytesOf(DynamicExpression expression)
+		{
+			return 100L * expression.ExpressionCode.Length;
+		}
+
+		/// <summary>
+		/// The memory of a userdata made by dynamic.prepare; 0 for any other.
+		/// </summary>
+		internal static long BytesOf(UserData userData)
+		{
+			DynamicExprWrapper wrapper = userData.Object as DynamicExprWrapper;
+			return wrapper != null ? BytesOf(wrapper.Expr) : 0;
+		}
+
 		[MoonSharpModuleMethod]
 		public static DynValue eval(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
@@ -57,6 +72,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				DynValue vs = args.AsType(0, "dynamic.prepare", DataType.String, false);
 				DynamicExpression expr = executionContext.GetScript().CreateDynamicExpression(vs.String);
+				executionContext.GetScript().Charge(BytesOf(expr));
 				return UserData.Create(new DynamicExprWrapper() { Expr = expr });
 			}
 			catch (SyntaxErrorException ex)

@@ -225,6 +225,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 						LongText.Append(pieces, piece);
 						LongText.CheckLength(pieces.Length);
+						executionContext.CheckBuffer(pieces.Length);
 
 						// A reader that never ends, such as load(os.date), need not run a single instruction.
 						executionContext.LibraryWork(16 + (piece.Length >> 4));

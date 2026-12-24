@@ -594,7 +594,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.NewTable:
 						errorPtr = instructionPtr;
 						{
-							Table table = new Table((i.NumVal & 1) == 0 ? this.m_Script : null);
+							Table table = new Table((i.NumVal & 1) == 0 || m_Script.MemoryLimit != 0 ? this.m_Script : null);
 
 							if (i.NumVal > 1)
 								table.ReserveFields((i.NumVal >> 1) & 4095, (i.NumVal >> 13) & 4095);
@@ -891,6 +891,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Counts <paramref name="steps"/> steps of a memory measurement as instructions, so that an instruction limit
+		/// stops a script that causes one after the other.
+		/// </summary>
+		internal void CountInstructions(int steps)
+		{
+			m_Debug.Executed += steps;
+			LibraryWork(steps);
+		}
+
+		/// <summary>
 		/// Reports an operation that goes over a string once: a step for 16 characters. Without it a script
 		/// could copy a string of a million characters 10,000 times, seconds of work, between two looks at the
 		/// interrupt handler.
@@ -944,6 +954,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (s != null)
 				StringWork(s.Length);
+		}
+
+		/// <summary>
+		/// Counts a string of <paramref name="length"/> characters that the VM is about to make, for the memory limit
+		/// and as work.
+		/// </summary>
+		private void NewString(int length)
+		{
+			m_Script.Charge(MemoryMeter.StringBytes(length));
+			StringWork(length);
 		}
 
 		/// <summary>
@@ -1049,6 +1069,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// Fill the upvalue list directly: no LINQ iterator, no intermediate list, no per-closure name array.
 			SymbolRef[] symbols = i.SymbolList;
 			Upvalue[] upvalues = null;
+			m_Script.Charge(MemoryMeter.ClosureBytes + (MemoryMeter.UpvalueBytes + 8) * symbols.Length);
 
 			if (symbols.Length > 0)
 			{
@@ -1439,6 +1460,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			frame.Debug_Symbols = i.SymbolList;
 			frame.BasePointer = basePointer;
 			frame.ArgCount = 0;
+
+			if (items.Length != m_ChargedStack)
+				ChargeStack();
+
 			return basePointer;
 		}
 
@@ -1451,6 +1476,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// The locals live on the value stack at the base pointer, one slot per local symbol, each
 			// undeclared until its declaration runs.
 			m_ValueStack.PushUndeclared(i.NumVal);
+
+			if (m_ValueStack.Items.Length != m_ChargedStack)
+				ChargeStack();
+		}
+
+		/// <summary>
+		/// Counts a value stack that has grown (<see cref="Script.MemoryLimit"/>): when a function starts, because the
+		/// stack itself does not know the script.
+		/// </summary>
+		private void ChargeStack()
+		{
+			m_ChargedStack = m_ValueStack.Items.Length;
+			m_Script.Charge((long)MemoryMeter.ValueBytes * m_ChargedStack);
 		}
 
 		private CallStackItem PopToBasePointer()
@@ -1758,6 +1796,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					throw TakeRaisedError();
 				}
 
+				if (m_Script.MemoryLimit != 0)
+					ChargeResult(ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) ? CallResult : ret.ToLuaValue());
+
 				m_ValueStack.RemoveLast(argsCount + 1);
 
 				if (ReferenceEquals(ret, ScriptExecutionContext.ResultInContext))
@@ -1827,6 +1868,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			return Raise(NamedTypeError("call", fn.Type, instructionPtr - 1, call.NumVal)
 				?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, string.IsNullOrEmpty(call.Name) ? null : call.Name));
+		}
+
+		/// <summary>
+		/// Counts the strings and tuples that a C# function returned (<see cref="Script.MemoryLimit"/>).
+		/// </summary>
+		private void ChargeResult(LuaValue result)
+		{
+			if (result.Type == DataType.String)
+				m_Script.Charge(MemoryMeter.StringBytes(((string)result.Object).Length));
+			else if (result.Object is ValueStack)
+				m_Script.Charge((long)MemoryMeter.ValueBytes * ValueStack.VarArgsCount(result.Number));
+			else if (result.Type == DataType.Tuple)
+			{
+				DynValue[] values = result.TupleValue.Tuple;
+				m_Script.Charge((long)MemoryMeter.TupleItemBytes * values.Length);
+
+				foreach (DynValue v in values)
+					if (v.Type == DataType.String)
+						m_Script.Charge(MemoryMeter.StringBytes(v.String.Length));
+			}
 		}
 
 		/// <summary>
@@ -2684,7 +2745,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (rs != null && ls != null)
 			{
-				StringWork(ls.Length + rs.Length);
+				NewString(ls.Length + rs.Length);
 				m_ValueStack.Push(LuaValue.FromString(CoreLib.StringLib.LongText.Concat(ls, rs)));
 				return instructionPtr;
 			}

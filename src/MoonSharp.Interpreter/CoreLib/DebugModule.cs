@@ -104,7 +104,15 @@ namespace MoonSharp.Interpreter.CoreLib
 			Script S = executionContext.GetScript();
 
 			if (v.Type.CanHaveTypeMetatables())
+			{
+				Table current = S.GetTypeMetatable(v.Type);
+
+				// Replacing it would change what the read-only one protects: s:format() of every string.
+				if (current != null && current.ReadOnly)
+					throw ScriptRuntimeException.ReadOnlyTable();
+
 				S.SetTypeMetatable(v.Type, m);
+			}
 			else if (v.Type == DataType.Table)
 				v.Table.MetaTable = m;
 			else

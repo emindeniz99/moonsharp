@@ -55,6 +55,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string Pair(Overloads a) { return "one"; }
 			public static string Side(object o) { return "static"; }
 			public string Side(Animal a) { return "instance"; }
+			public string Fill(Script s) { return "script"; }
+			public string Fill(int a) { return "int"; }
+			public string Split(out int a, int b) { a = b; return "out"; }
+			public string Split(int a, string b) { return "both"; }
 		}
 
 		[MoonSharpUserData]
@@ -290,6 +294,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void InteropModes_AnArgumentCountsAgainstTheParametersAScriptPasses()
+		{
+			UserData.RegisterExtensionType(typeof(InteropModesOverloadsExtensions));
+			Check(typeof(Overloads), new Type[0], "o:Greet(), o:Greet(3)", "nobody n3", "o:Fill(3), o:Fill()", "int script", "o:Split(3), o:Split(3, 'x')", "out both");
+		}
+
+		[Test]
 		public void InteropModes_DerivedMembersAreTheOnesCSharpCodeSees()
 		{
 			Check(typeof(Box), new Type[0],
@@ -345,5 +356,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Check(typeof(GenericPair<int>), new Type[0], "(function() o:Set(3) return o:Get(), o.First end)()", "3 3");
 			Check(typeof(GenericPair<string>), new Type[0], "(function() o.First = 'x' return o:Get(), o.First end)()", "x x");
 		}
+	}
+
+	public static class InteropModesOverloadsExtensions
+	{
+		public static string Greet(this InteropModesTests.Overloads o) { return "nobody"; }
+		public static string Greet(this InteropModesTests.Overloads o, int n) { return "n" + n; }
 	}
 }

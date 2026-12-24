@@ -2616,3 +2616,14 @@ by `o:Feed(dog)` failed with "cannot convert a userdata to a clr type Cat". `o:P
 call the static method.
 
 **After:** each of them makes a different entry, and a call gets the same overload whatever was called before it.
+
+## Overloads count the arguments that a script passes
+
+**Before:** an overload lost points for arguments it has no parameter for, but the object of an extension method,
+`out` parameters and `Script` or `ScriptExecutionContext` parameters were counted as if the script passed them. So
+`o:Greet(3)` could call the extension method `Greet(this T o)` and drop the 3, although `Greet(this T o, int n)`
+exists.
+
+**After:** only the parameters that take an argument count.
+
+**Affected:** scripts that call such an overload set with more arguments than the chosen overload took.

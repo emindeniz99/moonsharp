@@ -208,6 +208,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Array parameters marked `[Out]` get the script's argument instead of null.
 - The overload chosen for a call no longer depends on earlier calls with a related argument
   type, or without the colon.
+- Overload resolution does not count `out` parameters, the object of an extension method or a
+  `Script` parameter as places for a script's arguments, so it no longer drops an argument
+  that another overload takes.
 
 ### Removed
 

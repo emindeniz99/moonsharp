@@ -483,19 +483,33 @@ namespace MoonSharp.Interpreter.Interop
 			int argsBase = args.IsMethodCall ? 1 : 0;
 			int argsCnt = argsBase;
 			bool varArgsUsed = false;
-
+			// The parameters a script passes: not the object of an extension method, an out
+			// parameter, nor what MoonSharp fills in.
+			int scriptParams = method.Parameters.Length;
 
 			for (int i = 0; i < method.Parameters.Length; i++)
 			{
 				if (isExtMethod && i == 0)
+				{
+					scriptParams--;
 					continue;
+				}
 
 				if (method.Parameters[i].IsOut)
+				{
+					scriptParams--;
 					continue;
+				}
 
 				Type parameterType = method.Parameters[i].Type;
 
-				if ((parameterType == typeof(Script)) || (parameterType == typeof(ScriptExecutionContext)) || (parameterType == typeof(CallbackArguments)))
+				if (parameterType == typeof(Script) || parameterType == typeof(ScriptExecutionContext))
+				{
+					scriptParams--;
+					continue;
+				}
+
+				if (parameterType == typeof(CallbackArguments))
 					continue;
 
 				if (i == method.Parameters.Length - 1 && method.VarArgsArrayType != null)
@@ -553,7 +567,7 @@ namespace MoonSharp.Interpreter.Interop
 
 			if (totalScore > 0)
 			{
-				if ((args.Count - argsBase) <= method.Parameters.Length)
+				if ((args.Count - argsBase) <= scriptParams)
 				{
 					totalScore += ScriptToClrConversions.WEIGHT_NO_EXTRA_PARAMS_BONUS;
 					totalScore *= 1000;
@@ -566,7 +580,7 @@ namespace MoonSharp.Interpreter.Interop
 				else
 				{
 					totalScore *= 1000;
-					totalScore -= ScriptToClrConversions.WEIGHT_EXTRA_PARAMS_MALUS * ((args.Count - argsBase) - method.Parameters.Length);
+					totalScore -= ScriptToClrConversions.WEIGHT_EXTRA_PARAMS_MALUS * ((args.Count - argsBase) - scriptParams);
 					totalScore = Math.Max(1, totalScore);
 				}
 			}

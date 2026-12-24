@@ -38,6 +38,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Added
 
+- Unity: **MoonSharp > Compile Scripts at Build** puts bytecode in place of the source of every `.lua` file into a player, without code of
+  yours and without files in the project. Off until you turn it on ([docs/game-start.md](docs/game-start.md)).
 - A sample for Unity that brings new scripts to an app in the store: signed, never a part of a version, and back to the last one that works
   ([docs/script-updates.md](docs/script-updates.md)).
 - A script waits for C# work ([docs/await.md](docs/await.md)): a call of a registered method, a delegate or a generated

@@ -79,7 +79,7 @@ namespace MoonSharp.UnitySamplesCheck
 			MoonSharp.Generated.GeneratedUserData.RegisterAll();
 			Types(luals, "FirstScript", FirstScript.CreateScript(new Turner(null)), "Turner:Turn(degrees) end", "Turner\nturner = nil");
 			Types(luals, "GameRules", GameRules.CreateScript(new Game()), "---@field EnemyName string", "Game\ngame = nil");
-			Types(luals, "ScriptUpdates", ScriptUpdates.CreateScript(new System.Collections.Generic.Dictionary<string, string>()), "function require(modname) end");
+			Types(luals, "ScriptUpdates", ScriptUpdates.CreateScript(new System.Collections.Generic.Dictionary<string, string>(), false), "function require(modname) end");
 			Types(luals, "PlayerScripts", new Script(CoreModules.Preset_SoftSandbox));
 		}
 

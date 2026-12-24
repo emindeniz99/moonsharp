@@ -50,25 +50,28 @@ namespace DocSamples
 				Files = { ["main.lua"] = "print(require 'util')", ["util.lua"] = "return 'from util'" },
 				Output = "from util",
 			},
-			// The build step on a stub of the editor, and what it wrote through the loader that a player has.
 			["game-start.md csharp 1"] = new Context
 			{
-				Types = "namespace UnityEngine { public static class Debug { public static void LogError(object m) { System.Console.WriteLine(m); } } }"
-					+ "namespace UnityEditor { public class AssetPostprocessor { } public static class AssetDatabase { public static void Refresh() { } } }"
-					+ "namespace UnityEditor.Build { public interface IPreprocessBuildWithReport { int callbackOrder { get; } void OnPreprocessBuild(Reporting.BuildReport report); }"
-					+ " public class BuildFailedException : System.Exception { public BuildFailedException(string m) : base(m) { } } }"
-					+ "namespace UnityEditor.Build.Reporting { public class BuildReport { } }",
-				After = "new CompileLua().OnPreprocessBuild(null); var made = new Dictionary<string, string>();"
-					+ "foreach (string f in Directory.GetFiles(\"Assets/Resources/MoonSharp/Scripts\")) made[Path.GetFileNameWithoutExtension(f)] = File.ReadAllText(f);"
-					+ "Script.DefaultOptions.DebugPrint = Console.WriteLine;"
-					+ "var script = new Script(); script.Options.ScriptLoader = new MoonSharp.Interpreter.Loaders.UnityAssetsScriptLoader(made);"
-					+ "try { script.DoFile(\"main.lua\"); } catch (InterpreterException e) { Console.WriteLine(e.DecoratedMessage); }"
-					+ "File.WriteAllText(\"Assets/Lua/main.lua\", \"x =\"); try { new CompileLua().OnPreprocessBuild(null); } catch (UnityEditor.Build.BuildFailedException e) { Console.WriteLine(e.Message); }",
-				Files = { ["Assets/Lua/main.lua"] = "print(require 'util')\nlocal t\nt.x = 1", ["Assets/Lua/util.lua"] = "return 'from util'" },
-				Output = "from util\nmain.lua:(3,0-7): attempt to index a nil value (local 't')\nmain.lua:(1,3): unexpected symbol near '<eof>'",
-				Output52 = "from util\nmain.lua:(3,0-7): attempt to index local 't' (a nil value)\nmain.lua:(1,3): unexpected symbol near '<eof>'",
+				Types = "namespace UnityEngine { public enum RuntimeInitializeLoadType { BeforeSceneLoad } public class RuntimeInitializeOnLoadMethodAttribute : System.Attribute { public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType t) { } } }",
+				After = "typeof(LuaOptions).GetMethod(\"Set\", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, null); Console.WriteLine(new Script().DoString(\"local n = 10 n += 2 return tostring(n / 2)\").String);",
+				Output = "6",
 			},
+			// The action runs, on a stub of the editor.
 			["game-start.md csharp 2"] = new Context
+			{
+				Types = "public enum BuildAssetBundleOptions { None } public static class EditorUserBuildSettings { public static int activeBuildTarget; }"
+					+ "public static class BuildPipeline { public static void BuildAssetBundles(string to, BuildAssetBundleOptions o, int target) { System.Console.WriteLine(to); } }"
+					+ "namespace MoonSharp.UnityImporter { public static class CompiledScripts { public static void ForBuild(System.Action build) { build(); } } }",
+				Output = "Bundles",
+			},
+			["game-start.md csharp 3"] = new Context
+			{
+				After = "Script.DefaultOptions.DebugPrint = Console.WriteLine; string made = Compile(\"print('one')\\nlocal t\\nt.x = 1\", \"main.lua\"); Console.WriteLine(made.Substring(0, 21));"
+					+ "try { new Script().DoString(made, null, \"main.lua\"); } catch (InterpreterException e) { Console.WriteLine(e.DecoratedMessage); }",
+				Output = "MoonSharp_dump_b64::H\none\nmain.lua:(3,0-7): attempt to index a nil value (local 't')",
+				Output52 = "MoonSharp_dump_b64::H\none\nmain.lua:(3,0-7): attempt to index local 't' (a nil value)",
+			},
+			["game-start.md csharp 4"] = new Context
 			{
 				Types = "public class TextAsset { public string text = \"print('loaded')\"; } public static class Resources { public static T Load<T>(string path) where T : new() { return new T(); } }",
 				Usings = "using System.Threading.Tasks;",

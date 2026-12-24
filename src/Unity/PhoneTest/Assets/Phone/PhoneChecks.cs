@@ -157,7 +157,11 @@ namespace MoonSharp.PhoneTest
 			var script = new Script();
 			script.Options.ScriptLoader = new UnityAssetsScriptLoader { ModulePaths = new[] { "?.lua" } };
 			Is("main module", script.DoFile("phone-main.lua").String, "DoFile and require of .lua files");
-			return null;
+
+			bool bytecode = Resources.Load<TextAsset>("MoonSharp/Scripts/phone-main").text.StartsWith("MoonSharp_dump_b64::", StringComparison.Ordinal);
+			if (PhoneBuildInfo.Compiled)
+				True(bytecode, "MoonSharp > Compile Scripts at Build was on, and the app has the source of its scripts: what CompiledScripts.cs changes when a build starts did not reach this build");
+			return bytecode ? "they are bytecode" : "they are source";
 		}
 
 		static string Generated()

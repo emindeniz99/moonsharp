@@ -173,9 +173,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			{
 				if (!names.Add(paramnames[i]))
 					paramnames[i] = paramnames[i] + "@" + i.ToString();
-
-				ret[i] = lcontext.Scope.DefineLocal(paramnames[i]);
 			}
+
+			// The first locals, in order: a call leaves the arguments where they are (Processor.StartFunction).
+			for (int i = 0; i < ret.Length; i++)
+				ret[i] = lcontext.Scope.DefineLocal(paramnames[i]);
 
 			return ret;
 		}

@@ -1,10 +1,11 @@
 # Common operations, one loop each
 
-82 small Lua loops (`ops.lua`): calls, methods, field and array access, arithmetic, closures, varargs,
-metamethods, `pcall`, coroutines, strings, `table` functions. They run in Lua 5.2 as well, so the time per
-operation can be compared with the reference interpreter. Measured on .NET 8 and on Mono.
+91 small Lua loops (`ops.lua`): calls, methods, field and array access, arithmetic, closures, varargs,
+metamethods, `pcall`, coroutines, strings, `table` functions, and nine game-style programs (`game_*`). They run
+in Lua 5.2 as well, so the time per operation can be compared with the reference interpreter. Measured on .NET 8 and on Mono.
 
-Cited by [2026-12-23-values-in-place.md](../../../../docs/research/2026-12-23-values-in-place.md).
+Cited by [2026-12-23-values-in-place.md](../../../../docs/research/2026-12-23-values-in-place.md) and
+[2026-12-24-vm-instructions.md](../../../../docs/research/2026-12-24-vm-instructions.md).
 
 ## Build and run
 

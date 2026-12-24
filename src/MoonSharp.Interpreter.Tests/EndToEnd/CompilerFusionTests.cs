@@ -17,7 +17,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// Instructions a coroutine runs for fn(n): with AutoYieldCounter = 1 it yields after every one.
 		static int InstructionsFor(string chunk, int n)
 		{
-			Script s = new Script(CoreModules.None);
+			Script s = new Script(CoreModules.TableIterators);
 			DynValue fn = s.DoString(chunk);
 			DynValue co = s.CreateCoroutine(fn);
 			co.Coroutine.AutoYieldCounter = 1;
@@ -192,7 +192,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{ "if i > n then c = 1 end", "2" },
 			{ "if i == nil then c = 1 end", "2" },
 			{ "if i ~= i then c = 1 end", "2" },
-			{ "if 0 >= i then c = 1 end", "3" },
+			{ "if 0 >= i then c = 1 end", "2" },
 			{ "if (i < 0) then c = 1 end", "2" },
 			{ "if not (i == i) then c = 1 end", "2" },
 			{ "if -i <= -n then c = 1 end", "6" },
@@ -212,8 +212,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void Compare_WhileConditionIsOneInstruction()
 		{
 			// The condition was Local i, Local n, LessEq, CNot, Jf and the body Local, Literal, Add,
-			// StoreLcl, Pop; now each is one instruction, plus the loop's Clean and Jump.
-			Assert.AreEqual(1 + 1 + 2, (InstructionsFor("return function(n) local i = 0 while i <= n do i = i + 1 end end", 200)
+			// StoreLcl, Pop; now each is one instruction, and the body goes on at the condition.
+			Assert.AreEqual(1 + 1, (InstructionsFor("return function(n) local i = 0 while i <= n do i = i + 1 end end", 200)
 				- InstructionsFor("return function(n) local i = 0 while i <= n do i = i + 1 end end", 100)) / 100);
 		}
 
@@ -375,9 +375,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{ "x = x + 1", "2" },
 			{ "x = (x * 31 + i) % 1000003", "4" },
 			{ "local y = x - i", "2" },
-			{ "x = 2 ^ i", "3" },
-			{ "x = t[1] + t[2]", "6" },
-			{ "x = x .. ''", "6" },
+			{ "x = 2 ^ i", "2" },
+			{ "x = t[1] + t[2]", "4" },
+			{ "x = x .. ''", "5" },
 		};
 
 		[Test]
@@ -458,6 +458,303 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("", r.Tuple[1].String);
 		}
 
+		// Reads and assignments of fields and elements, on every kind of object and key, in every place where one
+		// instruction does the work of several: the result (or error) must match the same access through a call,
+		// which is never fused, the first time and when the field caches know the way. Lua 5.2.4 finds no
+		// mismatch either.
+		const string TableDifferential = @"
+			local id = function(...) return ... end
+			local none = function() end
+			local function show(v) local t = type(v) if t == 'table' then local n = rawget(v, 'name') return 'T:' .. (type(n) == 'table' and 'T' or tostring(n)) elseif t == 'function' then return 'function' end return tostring(v) end
+			-- Every kind of object. Each case makes new ones: assignments change them.
+			local objects = {
+			  plain = function() return { name = 'plain', x = 1, f = false, 10, 20, nil, 40, [1.5] = 'half', [-1] = 'minus', [0] = 'zero', m = function(self, a) return self.name, a end } end,
+			  empty = function() return {} end,
+			  inherits = function() return setmetatable({ name = 'inherits' }, { __index = { x = 2, 11, m = function(self, a) return self.name, a end } }) end,
+			  twice = function() return setmetatable({ name = 'twice' }, { __index = setmetatable({}, { __index = { x = 3, y = false } }) }) end,
+			  computed = function() return setmetatable({ name = 'computed' }, { __index = function(t, k) return k ~= 'f' and 'got ' .. type(k), 'second' end, __newindex = function(t, k, v) rawset(t, 'name', type(k) .. '=' .. show(v)) end }) end,
+			  redirects = function() local store = { name = 'store' } return setmetatable({ name = 'redirects', store = store, x = 5 }, { __index = store, __newindex = store }) end,
+			  noindex = function() return setmetatable({ name = 'noindex', x = 6, 30 }, {}) end,
+			  string = function() return 'text' end,
+			  number = function() return 7 end,
+			  nothing = function() return nil end,
+			}
+			local names = {} for k in pairs(objects) do names[#names + 1] = k end table.sort(names)
+			local reads = { '.x', '.f', '.y', '.name', '[1]', '[2]', '[3]', '[4]', '[5]', '[1.5]', '[-1]', '[0]', '[k]', '[""x""]', '.x.y', '[k][k]' }
+			local keys = { '1', '3', '1.5', '""x""', '""name""', 'nil', '0/0', 'true', 'k0' }
+			local env = { id = id, none = none, show = show, select = select, tostring = tostring, setmetatable = setmetatable, rawget = rawget }
+			local out, count = {}, 0
+			local function clean(e) return (tostring(e):gsub('^[^:]*:[%d(),-]+: ', ''):gsub(""(%a+) '[^']*' "", ''):gsub('%(a (%a+) value%)', 'a %1 value')) end
+			local function run(name, key, body)
+			  env.new, env.k0 = objects[name], objects.empty()
+			  local f = assert(load('local new, k = new, ' .. key .. ' local o = new() ' .. body, 'c', 't', env))
+			  count = count + 1
+			  -- The second run finds the fields where the first one did.
+			  local results = {}
+			  for n = 1, 2 do
+			    local r = { pcall(f) }
+			    if r[1] then for i = 1, #r do r[i] = show(r[i]) end else r = { 'error', clean(r[2]) } end
+			    results[n] = table.concat(r, ' ')
+			  end
+			  return table.concat(results, ' then ')
+			end
+			-- The value of a read in every place where the VM treats the instructions around it in one step.
+			local places = {
+			  { 'local r r = @ return show(r)', 'local r = id(@) return show(r)' },
+			  { 'local r = @ return show(r)', 'local r = id(@) return show(r)' },
+			  { 'return show(@)', 'local r = id(@) return show(r)' },
+			  { 'local f = function() return show(@) end return f()', 'local r = id(@) return show(r)' },
+			  { 'local f = function() local r = @ return show(r) end return f()', 'local r = id(@) return show(r)' },
+			  { 'local r = 0 if @ then r = 1 end return r', 'local r = 0 if id(@) then r = 1 end return r' },
+			  { 'local r = 0 if not @ then r = 1 end return r', 'local r = 0 if not id(@) then r = 1 end return r' },
+			  { 'local r = 0 while @ do r = r + 1 if r == 3 then break end end return r', 'local r = 0 while id(@) do r = r + 1 if r == 3 then break end end return r' },
+			  { 'local r = 0 repeat r = r + 1 until @ or r == 3 return r', 'local r = 0 repeat r = r + 1 until id(@) or r == 3 return r' },
+			  { 'local a = true if a and @ then a = 1 else a = 2 end return a', 'local a if id(@) then a = 1 else a = 2 end return a' },
+			  { 'local a = false if a or @ then a = 1 else a = 2 end return a', 'local a if id(@) then a = 1 else a = 2 end return a' },
+			  { 'local r = @ or ""none"" return show(r)', 'local r = id(@) if not r then r = ""none"" end return show(r)' },
+			  { 'local r = @ and ""some"" return show(r)', 'local r = id(@) if r then r = ""some"" end return show(r)' },
+			  { 'local r = 0 if @ == 1 then r = 1 end return r', 'local r = 0 if id(@) == 1 then r = 1 end return r' },
+			  { 'o = @ return show(o)', 'local r = id(@) return show(r)' },
+			  { 'k = @ return show(k)', 'local r = id(@) return show(r)' },
+			}
+			for _, name in ipairs(names) do for _, key in ipairs(keys) do for _, read in ipairs(reads) do
+			  if key == '1' or read:find('k') then
+			    for _, base in ipairs({ 'o', '(id(o))' }) do for _, p in ipairs(places) do
+			      local a, b = run(name, key, (p[1]:gsub('@', function() return base .. read end))), run(name, key, (p[2]:gsub('@', function() return '(id(o))' .. read end)))
+			      if a ~= b then out[#out + 1] = name .. ' ' .. key .. ' ' .. p[1] .. ' ' .. base .. read .. ': ' .. a .. ' / ' .. b end
+			    end end
+			  end
+			end end end
+			-- Assignments, with every kind of value.
+			local values = { '1', '""s""', 'nil', 'false', 'v', 'id(v)', 'none()', 'id(1, 2)', 'o', 'v + 1', '{}' }
+			local targets = { '.x', '.new', '.name', '[1]', '[3]', '[9]', '[1.5]', '[k]', '[""x""]' }
+			local after = ' return show(rawget(o, ""x"")), show(rawget(o, ""new"")), show(rawget(o, ""name"")), show(rawget(o, 1)), show(rawget(o, 3)), show(rawget(o, 9)), show(rawget(o, 1.5)), show(k ~= nil and k == k and rawget(o, k))'
+			for _, name in ipairs(names) do for _, key in ipairs(keys) do for _, target in ipairs(targets) do for _, value in ipairs(values) do
+			  if key == '1' or target:find('k') then
+			    local plain = run(name, key, 'local v = 5 id(o)' .. target .. ' = ' .. value .. after)
+			    for _, form in ipairs({ 'o@ = #', 'local f = function() o@ = # end f()', 'local a a, o@ = 0, #' }) do
+			      local a = run(name, key, 'local v = 5 ' .. form:gsub('[@#]', function(c) return c == '@' and target or value end) .. after)
+			      if a ~= plain then out[#out + 1] = name .. ' ' .. key .. ' ' .. form .. ' ' .. target .. ' ' .. value .. ': ' .. a .. ' / ' .. plain end
+			    end
+			  end
+			end end end end
+			-- Methods.
+			for _, name in ipairs(names) do for _, call in ipairs({ ':m()', ':m(1)', ':m(id(1, 2))', ':name()', ':len()', ':missing()', ':x()' }) do
+			  local plain = run(name, '1', 'local s = id(o) local m = s.' .. call:match('%a+') .. ' return m(s' .. (call:match('%((.+)%)') and ', ' .. call:match('%((.+)%)') or '') .. ')')
+			  for _, form in ipairs({ 'return o' .. call, 'return (id(o))' .. call, 'local f = function() return o' .. call .. ' end return f()', 'o' .. call .. ' return o' .. call }) do
+			    local a = run(name, '1', form)
+			    if a ~= plain then out[#out + 1] = name .. ' ' .. form .. ': ' .. a .. ' / ' .. plain end
+			  end
+			end end
+			return count, table.concat(out, '\n')";
+
+		[Test]
+		public void Tables_FusedAccessesMatchUnfusedOnes()
+		{
+			DynValue r = new Script().DoString(TableDifferential);
+			Assert.Greater(r.Tuple[0].Number, 10000);
+			Assert.AreEqual("", r.Tuple[1].String);
+		}
+
+		// Generic loops over next and the iterator of ipairs, which the VM steps itself, against the same loops over
+		// a script function that calls them. Lua 5.2.4 finds no mismatch either.
+		const string IterationDifferential = @"
+			local step = ipairs({})
+			local function nextCall(t, k) return next(t, k) end
+			local function stepCall(t, k) return step(t, k) end
+			local tables = {
+			  '{}', '{ 1 }', '{ 1, 2, nil, 4 }', '{ x = 1, y = 2 }', '{ 1, 2, x = 3, [1.5] = 4, [true] = 5 }',
+			  'setmetatable({ 1, 2 }, { __index = { 7, 7, 7 }, __newindex = error })', '{ {}, { 1 } }', '{ false, false }',
+			}
+			-- @ is the iterator, its table and its first key.
+			local loops = {
+			  'for k in @ do P(k) end',
+			  'for k, v in @ do P(k, v) end',
+			  'for k, v, w in @ do P(k, v, w) end',
+			  'for k, v in @ do P(k, v) k = nil v = nil end',
+			  'for k, v in @ do P(k, v) if k == 1 then break end end',
+			  'for k, v in @ do if v == 1 then t[k] = nil elseif v == 2 then t[k] = 9 end P(k, v) end',
+			  'local fs = {} for k, v in @ do fs[#fs + 1] = function() v = show(v) .. 1 return k, v end end for i = 1, #fs do P(fs[i]()) P(fs[i]()) end',
+			  'local function f() for k, v in @ do return k, v end return 0 end P(f())',
+			  'for k, v in @ do for l, w in @ do P(k, v, l, w) end end',
+			  'local c = coroutine.wrap(function() for k, v in @ do coroutine.yield(k, v) end return 0 end) P(c()) P(c())',
+			}
+			local firsts = { { 'next', 'nil' }, { 'next', '1' }, { 'next', '""none""' }, { 'next', '0/0' }, { 'step', '0' }, { 'step', '1' }, { 'step', '-5' }, { 'step', '0.5' }, { 'step', 'nil' }, { 'step', '{}' } }
+			local out, count = {}, 0
+			local function show(v) return type(v) == 'table' and 'T' or tostring(v) end
+			local function run(iterator, src)
+			  local log = {}
+			  local function P(...) local r = { ... } for i = 1, select('#', ...) do r[i] = show(r[i]) end log[#log + 1] = table.concat(r, ' ') end
+			  local f = assert(load(src, 'c', 't', { P = P, show = show, iterator = iterator, setmetatable = setmetatable, coroutine = coroutine, error = error }))
+			  local ok = pcall(f)
+			  return tostring(ok) .. ' ' .. table.concat(log, ',')
+			end
+			for _, t in ipairs(tables) do for _, loop in ipairs(loops) do for _, first in ipairs(firsts) do
+			  local src = 'local t = ' .. t .. ' ' .. loop:gsub('@', function() return 'iterator, t, ' .. first[2] end)
+			  local fused, called = run(first[1] == 'next' and next or step, src), run(first[1] == 'next' and nextCall or stepCall, src)
+			  count = count + 1
+			  if fused ~= called then out[#out + 1] = first[1] .. ' ' .. src .. ': ' .. fused .. ' / ' .. called end
+			end end end
+			return count, table.concat(out, '\n')";
+
+		[Test]
+		public void Loops_FusedIterationsMatchCalledOnes()
+		{
+			DynValue r = new Script().DoString(IterationDifferential);
+			Assert.AreEqual(800, r.Tuple[0].Number);
+			Assert.AreEqual("", r.Tuple[1].String);
+		}
+
+		[Test]
+		public void Loops_AnIterationWithoutABodyIsTwoInstructions()
+		{
+			// The step, and the jump back that clears the variables.
+			string loop = "local t = {{}} for i = 1, {0} do t[i] = i end return function(n) for i = 1, n do for k, v in {1} do end end end";
+
+			foreach (string iterator in new[] { "pairs(t)", "ipairs(t)", "next, t" })
+				Assert.AreEqual(20, InstructionsPerIteration(string.Format(loop, 20, iterator)) - InstructionsPerIteration(string.Format(loop, 10, iterator)), iterator);
+		}
+
+		// Functions that return several values, in every place that takes them, against a C# function that returns
+		// the same ones. Lua 5.2.4 finds no mismatch either.
+		const string ReturnDifferential = @"
+			local unpack = table.unpack
+			local id, none = function(...) return ... end, function() end
+			local probe = function(...) return select('#', ...), ... end
+			-- Each makes f, a function that returns the values after it.
+			local producers = {
+			  { 'local function f() return 1, 2 end', 2, 1, 2 },
+			  { 'local function f() return nil, 2 end', 2, nil, 2 },
+			  { 'local function f() return 1, nil end', 2, 1 },
+			  { 'local function f() return nil, nil end', 2 },
+			  { 'local function f() return 1, 2, 3, 4, 5 end', 5, 1, 2, 3, 4, 5 },
+			  { 'local function f() return 1, none() end', 1, 1 },
+			  { 'local function f() return none(), none() end', 1 },
+			  { 'local function f() return id(1, 2), none() end', 1, 1 },
+			  { 'local function f() return id(1, 2), id(3, 4) end', 3, 1, 3, 4 },
+			  { 'local function f() return 1, unpack({ 2, 3 }) end', 3, 1, 2, 3 },
+			  { 'local function f() return 1, unpack({}, 1, 40) end', 41, 1 },
+			  { 'local function f() return 1, unpack({}, 1, 400) end', 401, 1 },
+			  { 'local function f() local function g(...) return 1, ... end return g(2, nil) end', 3, 1, 2 },
+			  { 'local function f() local a, b = 1, 2 local g = function() a = a + 1 end g() return a, b end', 2, 2, 2 },
+			  { 'local function g() return 1, 2 end local function f() return g() end', 2, 1, 2 },
+			  { 'local function r(n) if n == 0 then return 1, 2 end return r(n - 1) end local function f() return r(5) end', 2, 1, 2 },
+			  { 'local a = 5 local function g() local b = 6 local h = function() return a, b end b = 7 return h() end local function f() local c = 1 local k = function() return c end return g() end', 2, 5, 7 },
+			  { 'local function g(n) if n == 0 then return 1, 2 end return (g(n - 1)), 3 end local function f() return g(2) end', 2, 1, 3 },
+			  { 'local g = setmetatable({}, { __call = function() return 1, 2 end }) local function f() return g() end', 2, 1, 2 },
+			  { 'local function f() return probe, 6 end', 2, probe, 6 },
+			  { 'local function f() return false, ""message"" end', 2, false, 'message' },
+			}
+			local consumers = {
+			  'f() return 0', 'return f()', 'return (f())', 'return 5, f()', 'return f(), 5', 'return f(), f()',
+			  'local a = f() return a', 'local a, b = f() return a, b', 'local a, b, c = f() return a, b, c', 'local z, a, b = 0, f() return z, a, b',
+			  'local a a = f() return a', 'local a, b a, b = f() return a, b', 'local a, b, c = 7, 7, 7 a, b, c = f() return a, b, c',
+			  'local a, b b, a = f() return a, b', 'local a, b local g = function() a, b = f() end g() return a, b',
+			  'local a, b local g = function() return a, b end a, b = f() return g()',
+			  'local t = {} t.x, t.y = f() return t.x, t.y', 'local t = {} t.x = f() return t.x', 'local t = {} t[1], t[2] = f() return t[1], t[2]',
+			  'return id(f())', 'return id(9, f())', 'return id(f(), 9)', 'return id(f(), f())', 'return id(none(), f())', 'return id((f()))', 'id(f()) return id(9, f())',
+			  'local g = function(a, b) return b, a end return g(f())', 'local g = function(a, b) return b, a end return g(9, f())', 'local g = function(...) return select(""#"", ...), ... end return g(f())',
+			  'local g = function() return 8, 9 end return g(f())', 'local o = { m = function(self, a, b) return type(self), a, b end } return o:m(f())', 'local o = { m = function(self, ...) return ... end } return o:m(9, f())',
+			  'local t = { f() } return #t, t[1], t[2]', 'local t = { 9, f() } return #t, t[1], t[2], t[3]', 'local t = { f(), 9 } return #t, t[1], t[2]', 'local t = { f(), x = 1 } return t.x, t[1], t[2]', 'local t = { x = f() } return t.x',
+			  'return select(""#"", f())', 'return select(""#"", 1, f())', 'return pcall(f)', 'local a, b, c = pcall(f) return a, b, c', 'local a = pcall(f) return a', 'pcall(f) return 0', 'local t = { pcall(f) } return #t, t[1], t[2], t[3]', 'return id(pcall(f))', 'return id(9, pcall(id, f()))', 'return id(xpcall(f, show))', 'local a, b = pcall(pcall, f) return a, b', 'local a, b, c = pcall(f) return id(a, b, c, pcall(none))', 'return pcall(id, f())', 'return pcall(error, f())', 'return pcall(function() return f(), missing.x end)',
+			  'if f() then return 1 end return 0', 'if not f() then return 1 end return 0', 'return f() == 1', 'return f() and 5', 'return f() or 5', 'local n = 0 while f() do n = n + 1 if n == 3 then break end end return n',
+			  'return pcall(function() return f() + 1 end)', 'return pcall(function() return f() .. ""!"" end)', 'return pcall(function() return missing(f()) end)', 'return pcall(function() local m = {} m(f()) end)',
+			  'return type(f()())', 'return pcall(function() return f()() end)', 'return pcall(function() return f()(4) end)', 'return pcall(function() f()(f()) end)',
+			  'local c = coroutine.wrap(function() return f() end) return c()', 'local c = coroutine.wrap(f) return c()', 'local c = coroutine.wrap(function() local a, b = coroutine.yield(f()) return b, a end) id(c()) return c(f())', 'local c = coroutine.wrap(function() coroutine.yield(9, f()) end) return c()',
+			  'local t = setmetatable({}, { __index = function() return f() end }) return t.x', 'local t = setmetatable({}, { __index = function() return f() end }) local a, b = t.x return a, b', 'local t = setmetatable({}, { __index = function() return f() end }) return id(t.x)',
+			  'local t = setmetatable({}, { __newindex = function() return f() end }) t.x = 1 return 6', 'local t = setmetatable({}, { __add = function() return f() end }) local a, b = t + 1 return a, b', 'local t = setmetatable({}, { __lt = function() return f() end }) return t < t',
+			  'local n = 0 for a, b in function() n = n + 1 if n < 3 then return f() end end do id(a, b) end return n', 'for a, b in f do return a, b end return ""none""',
+			  'return tostring(f())', 'return math.max(9, 9, (tonumber((f())) or 0))', 'local s = """" for i = 1, 3 do local a, b = f() s = s .. show(a) .. show(b) end return s',
+			  'do return f() end', 'local a, b = f() local g = function() return a, b end a = 4 return g()',
+			}
+			local out, count = {}, 0
+			local function show(v) return (type(v) == 'function' or type(v) == 'table') and type(v) or tostring(v) end
+			local function result(...) local r = { ... } for i = 1, select('#', ...) do r[i] = show(r[i]) end return table.concat(r, ' ') end
+			local function run(src, reference)
+			  local env = { id = id, none = none, show = show, probe = probe, reference = reference, unpack = unpack, select = select, type = type, tostring = tostring, tonumber = tonumber, pcall = pcall, error = error, coroutine = coroutine, math = math, setmetatable = setmetatable }
+			  local function outcome(ok, ...) if ok then return result(...) end return 'error ' .. tostring((...)) end
+			  return outcome(pcall(assert(load(src, 'c', 't', env))))
+			end
+			for _, p in ipairs(producers) do for _, consumer in ipairs(consumers) do
+			  local returned = run(p[1] .. '\n' .. consumer)
+			  local reference = run('local f = reference\n' .. consumer, function() return unpack(p, 3, p[2] + 2) end)
+			  count = count + 1
+			  if returned ~= reference then out[#out + 1] = p[1] .. ' ' .. consumer .. ': ' .. returned .. ' / ' .. reference end
+			end end
+			return count, table.concat(out, '\n')";
+
+		[Test]
+		public void Calls_SeveralResultsMatchThoseOfACSharpFunction()
+		{
+			DynValue r = new Script().DoString(ReturnDifferential);
+			Assert.Greater(r.Tuple[0].Number, 1400);
+			Assert.AreEqual("", r.Tuple[1].String);
+		}
+
+		// Constructors of every size, with a last value that gives several, against the fields they list: the order
+		// of pairs (named fields first), the length, and the same after more fields have gone in and out.
+		const string ConstructorSizes = @"
+			local checked, wrong = 0, {}
+			local function check(src, names, count, ...)
+			  for _, dumped in ipairs({ false, true }) do
+			    local f = assert(load(src))
+			    if dumped then f = assert(load(string.dump(f))) end
+			    local t = f(...)
+			    local expected = {}
+			    for i = 1, names do expected[#expected + 1] = 'k' .. i end
+			    for i = 1, count do expected[#expected + 1] = i end
+			    local function same(when)
+			      local n = 0
+			      for k, v in pairs(t) do
+			        n = n + 1
+			        if k ~= expected[n] or v ~= 'v' .. k then wrong[#wrong + 1] = when .. ' ' .. src .. ': ' .. tostring(k) .. ' ' .. tostring(v) end
+			      end
+			      if n ~= #expected or #t ~= count then wrong[#wrong + 1] = when .. ' ' .. src .. ': ' .. n .. ' fields, length ' .. #t end
+			      checked = checked + 1
+			    end
+			    same('new')
+			    for i = count + 1, count + 3 do t[i] = 'v' .. i expected[#expected + 1] = i end
+			    t.last = 'vlast' expected[#expected + 1] = 'last'
+			    count = count + 3 same('grown')
+			    for i = count, count - 2, -1 do t[i] = nil end
+			    expected = { unpack(expected, 1, names + count - 3) } expected[#expected + 1] = 'last'
+			    count = count - 3 same('cut')
+			  end
+			end
+			local values = {} for i = 1, 5000 do values[i] = 'v' .. i end
+			for _, names in ipairs({ 0, 1, 2, 4, 5, 8, 9, 17 }) do for _, listed in ipairs({ 0, 1, 3, 4, 5, 6, 8, 9, 20 }) do for _, more in ipairs({ 0, 1, 4, 5, 30 }) do
+			  local fields = {}
+			  for i = 1, names do fields[i] = 'k' .. i .. ' = ""vk' .. i .. '""' end
+			  for i = 1, listed do fields[#fields + 1] = '""v' .. i .. '""' end
+			  if more > 0 then
+			    fields[#fields + 1] = '...'
+			    check('return { ' .. table.concat(fields, ', ') .. ' }', names, listed + more, unpack(values, listed + 1, listed + more))
+			    fields[#fields] = '(function(...) return ... end)(...)'
+			    check('return { ' .. table.concat(fields, ', ') .. ' }', names, listed + more, unpack(values, listed + 1, listed + more))
+			  else
+			    check('return { ' .. table.concat(fields, ', ') .. ' }', names, listed)
+			  end
+			end end end
+			-- More than NewTable counts.
+			local many = {} for i = 1, 5000 do many[i] = '""v' .. i .. '""' end
+			check('return { ' .. table.concat(many, ', ') .. ' }', 0, 5000)
+			for i = 1, 5000 do many[i] = 'k' .. i .. ' = ""vk' .. i .. '""' end
+			check('return { ' .. table.concat(many, ', ') .. ' }', 5000, 0)
+			-- An element that is stored before the others are counted.
+			for _, key in ipairs({ 3, 6, 9 }) do
+			  local t = load('return { [' .. key .. '] = ""first"", ... }')(unpack(values, 1, 8))
+			  if #t ~= (key == 9 and 9 or 8) or t[key] ~= (key == 9 and 'first' or 'v' .. key) then wrong[#wrong + 1] = 'key ' .. key end
+			end
+			return checked, table.concat(wrong, '\n')";
+
+		[Test]
+		public void Constructors_OfEverySizeListTheirFieldsInOrder()
+		{
+			DynValue r = new Script().DoString(ConstructorSizes);
+			Assert.Greater(r.Tuple[0].Number, 1000);
+			Assert.AreEqual("", r.Tuple[1].String);
+		}
+
 		[Test]
 		public void Arithmetic_ModuloFollowsLua52()
 		{
@@ -519,7 +816,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{ "x = x + (2 + 6) / 2 - 4", "3" },
 			{ "x = x - - -1", "2" },
 			{ "if x == -1 then end", "2" },
-			{ "x = t[-1]", "5" },
+			{ "x = t[-1]", "2" },
 			{ "x = x * (2 ^ 3)", "5" },
 			{ "x = x * (7 % 4)", "5" },
 			{ "x = x * (0 / 0)", "5" },

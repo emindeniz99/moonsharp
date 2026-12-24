@@ -17,7 +17,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			string name = VariableName(address, depth, m_ExecutionStack.Peek().Debug_EntryPoint, out kind);
 
 			// The operands of a + b can be constants of the function in Lua, which have no name.
-			if (name == null || (kind == "constant" && operation == ArithmeticOperation && UnfusedOpCode(m_RootChunk.Code[address]) != OpCode.Neg))
+			if (name == null || (kind == "constant" && operation == ArithmeticOperation && m_RootChunk.Code[address].OpCode != OpCode.Neg))
 				return null;
 
 			return new ScriptRuntimeException("attempt to {0} {1} '{2}' (a {3} value)", operation, kind, name, type.ToLuaTypeString());
@@ -43,7 +43,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Instruction i = code[p];
 			string name;
 
-			switch (UnfusedOpCode(i))
+			switch (i.OpCode)
 			{
 				case OpCode.Local:
 					name = i.Symbol.i_Name;
@@ -67,7 +67,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.IndexN:
 					bool constantKey = i.Value != null;
 					int table = FindProducer(p, constantKey ? 0 : 1, entryPoint);
-					OpCode op = table < 0 ? OpCode.Invalid : UnfusedOpCode(code[table]);
+					OpCode op = table < 0 ? OpCode.Invalid : code[table].OpCode;
 
 					int key = constantKey ? p : FindProducer(p, 0, entryPoint);
 
@@ -126,7 +126,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				int pops = 0;
 				int pushes = 0;
 
-				switch (UnfusedOpCode(i))
+				switch (i.OpCode)
 				{
 					case OpCode.Literal:
 					case OpCode.Local:
@@ -231,32 +231,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			return p;
-		}
-
-		/// <summary>
-		/// The instruction whose work a fused instruction does when it takes its unfused path.
-		/// </summary>
-		private static OpCode UnfusedOpCode(Instruction i)
-		{
-			if (i.OpCode < OpCode.JLt)
-				return i.OpCode;
-
-			switch (i.NumVal2 & InstructionFusion.ModeMask)
-			{
-				case InstructionFusion.RightOnStack:
-					switch (i.OpCode)
-					{
-						case OpCode.JLt: return OpCode.Less;
-						case OpCode.JLe: return OpCode.LessEq;
-						case OpCode.JEq:
-						case OpCode.JNe: return OpCode.Eq;
-						case OpCode.JGt:
-						case OpCode.JGe: return OpCode.Invalid; // a Swap whose operands the fusion overwrote
-						default: return UnfusedArithmetic(i.OpCode);
-					}
-				case InstructionFusion.RightConst: return OpCode.Literal;
-				default: return OpCode.Local;
-			}
 		}
 	}
 }

@@ -105,6 +105,25 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// What <see cref="Raise"/> gives the processor.
+		/// </summary>
+		internal static readonly DynValue ErrorInContext = DynValue.NewNil();
+
+		/// <summary>
+		/// Raises an error of the running library function, as <c>return context.Raise(error);</c>: the processor
+		/// that called the function goes to the pcall that catches it without a C# exception. Throws the error
+		/// when something else called the function.
+		/// </summary>
+		internal DynValue Raise(ScriptRuntimeException error)
+		{
+			if (!RunsLibraryFunction)
+				throw error;
+
+			m_Processor.Raise(error);
+			return ErrorInContext;
+		}
+
+		/// <summary>
 		/// A context for <paramref name="callback"/>, called from the function this context belongs to (pcall,
 		/// <see cref="Call"/>): the same processor and calling location, with the callee's own
 		/// <see cref="AdditionalData"/>.
@@ -139,10 +158,14 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// <paramref name="ret"/>, or the DynValue of the result a callback left with Return.
+		/// <paramref name="ret"/>, or the DynValue of the result a callback left with Return. Throws the error it
+		/// left with Raise.
 		/// </summary>
 		internal DynValue Resolve(DynValue ret)
 		{
+			if (ReferenceEquals(ret, ErrorInContext))
+				throw m_Processor.TakeRaisedError();
+
 			return ReferenceEquals(ret, ResultInContext) ? TakeResult().ToDynValue() : ret;
 		}
 

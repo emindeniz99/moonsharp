@@ -871,15 +871,19 @@ function object, not its name: a script that assigns `math.floor = f` calls
 The compiler emits fewer, larger instructions. Results do not change; what a
 host can see:
 
-- **Binary dumps** (`Script.Dump`, `string.dump`) are format 0x154, or
-  0x153 without source locations. Older MoonSharp versions reject them with
-  "Invalid version". Dumps in the previous formats (0x152, 0x151) still load.
+- **Binary dumps** (`Script.Dump`, `string.dump`) are format 0x156, or
+  0x155 without source locations. Older MoonSharp versions reject them with
+  "Invalid version". Dumps in the formats 0x152 and 0x151 still load. Dumps in
+  0x154 and 0x153, which only development builds of this fork wrote, do not:
+  compile the script again. A dump holds no fused instructions any more; they
+  are found when it is loaded.
 - **Instruction counts** are lower, so `AutoYieldCounter` yields and
   `ScriptOptions.InterruptHandler` calls come after more script work than
   before. A numeric `for` iteration with an empty body was 5 instructions and
   is now 1; the condition `if i < n then` with locals `i` and `n` was 5 and
-  is now 1, and so is `x = x + 1`. While a debugger is attached,
-  comparisons and arithmetic run unfused, so it sees the same instructions
+  is now 1, and so are `x = x + 1`, `if x then`, `x = t.y`, `t.y = x` and the
+  step of a `pairs` or `ipairs` loop. While a debugger is attached,
+  every instruction runs unfused, so it sees the same instructions
   and stops as before. `-3` and `60 * 60 * 24` are one constant in the
   bytecode, with or without a debugger: the compiler computes `+`, `-`, `*`,
   `/` and unary minus on number literals. Results and errors do not change.
@@ -2297,6 +2301,8 @@ the debug server or a host's own `IDebugger`:
 - **`SignalExecutionEnded`** is called when a call from the host returns, with or
   without an error, and when a coroutine that the host resumes is dead. A yield, a
   callback or the end of a coroutine that Lua resumed is not the end.
+- **The locals of a frame** list a function's parameters in the order they are written. The last
+  one came first.
 
 In `MoonSharp.VsCodeDebugger`:
 
@@ -2533,6 +2539,18 @@ cannot be called raises "attempt to call a number value" as a `ScriptRuntimeExce
   message, as in Lua. It was a position alone, `"t:1: "`.
 - `a, (b) = 1` and `(a) = 1` report `unexpected symbol near '=' - not a l-value`. The message had the debug text of
   the token: `near 'Op_Assignment     - 1:7-1:8    - '=''`.
+
+## The C# stack trace of a script error starts in the instruction loop
+
+**Before:** an error that a script or an instruction raised (`error`, `assert`, an index of nil) was thrown as a C#
+exception where it was found. `InterpreterException.StackTrace` listed those methods of the interpreter, and a
+first-chance exception handler saw every error that a `pcall` caught.
+
+**After:** the interpreter goes to the `pcall` without an exception. Only an error that leaves the script is thrown, so
+`StackTrace` starts at the loop that threw it. Exceptions from C# functions keep their trace. Messages, positions,
+`CallStack` and `ErrorValue` are as before.
+
+**Affected:** hosts that log `StackTrace` or count first-chance exceptions.
 
 ## `string.format` in a `__tostring`
 

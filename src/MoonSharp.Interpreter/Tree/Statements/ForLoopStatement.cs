@@ -83,12 +83,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			}
 			else
 			{
-				m_End.Compile(bc);
-				bc.Emit_ToNum(3);
-				m_Step.Compile(bc);
-				bc.Emit_ToNum(2);
-				m_Start.Compile(bc);
-				bc.Emit_ToNum(1);
+				CompileNumber(bc, m_End, 3);
+				CompileNumber(bc, m_Step, 2);
+				CompileNumber(bc, m_Start, 1);
 			}
 
 			// The block's slots are cleared once here; every iteration ends with ForLoop, which closes and
@@ -122,5 +119,13 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.PopSourceRef();
 		}
 
+		static void CompileNumber(ByteCode bc, Expression e, int stage)
+		{
+			double number;
+			e.Compile(bc);
+
+			if (!LiteralExpression.IsNumber(e, out number))
+				bc.Emit_ToNum(stage);
+		}
 	}
 }

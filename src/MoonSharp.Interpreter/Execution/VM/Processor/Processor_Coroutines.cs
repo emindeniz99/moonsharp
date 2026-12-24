@@ -123,6 +123,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			EnterNative();
 			EnterProcessor();
 			bool completed = false;
+			m_AutoYields = AutoYieldCounter > 0;
+			m_AutoYieldExecuted = 0;
+
+			if (m_AutoYields)
+			{
+				m_Debug.AutoYielding++;
+				m_Debug.Rearm(0);
+			}
 
 			try
 			{
@@ -212,6 +220,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				// see Processing_Loop.
 				if (!completed)
 					m_State = CoroutineState.Dead;
+
+				if (m_AutoYields)
+					m_Debug.AutoYielding--;
 
 				LeaveProcessor();
 				t_NativeNesting--;

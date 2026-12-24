@@ -206,7 +206,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (m_Debug.EntryDepth++ == 0)
 			{
 				m_Debug.Executed = m_Debug.Armed = m_Debug.Countdown = 0;
-				m_Debug.NextInterruptCheck = INTERRUPT_INTERVAL;
+				m_Debug.NextInterruptCheck = INTERRUPT_INTERVAL + 1; // after the instruction that reads them
 			}
 
 			if (m_Parent != null)

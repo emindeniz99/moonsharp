@@ -301,7 +301,7 @@ namespace MoonSharp.Interpreter
 				catch (Exception ex) when (!(ex is InterpreterException))
 				{
 					// A dump that is cut, corrupt or of another version: the reader fails in many ways.
-					m_ByteCode.Code.RemoveRange(address, m_ByteCode.Code.Count - address);
+					m_ByteCode.RemoveFrom(address);
 					throw BadBinaryFormat(ex);
 				}
 

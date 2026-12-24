@@ -108,6 +108,9 @@ other orders. NativeAOT is .NET 10. Full tables: [Linux](../../tools/arm64/resul
 - **ARM64 does not hide the cost of the loops that lose on x64.** On the M1 the shortest loops lose most: `while_loop` 1.24, `div_mod` 1.20,
   `add_mul_local` 1.18, `compare_if` 1.15; on the N2 `compare_if` 1.08, `dyn_key_get` 1.08, `grid2d_read` 1.06, and `while_loop` 1.01.
 
+The NativeAOT programs of the Mac are .NET 10, which loses doubles after a caught exception there
+([why](2026-12-24-nativeaot-arm64-doubles.md)). So the rows that catch an error (`pcall_error`, `pcall_err`) are not to be relied on.
+
 IL2CPP, what a phone runs, was not measured on ARM64. For x64 it is in the next section.
 
 ## As IL2CPP code

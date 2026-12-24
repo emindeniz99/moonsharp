@@ -52,12 +52,14 @@ What it means for the interpreter's own methods was not looked at.
 
 ## What we do
 
-NativeAOT builds for ARM64 Linux use .NET 10: the unit suite (`nativeaot.sh`) and `MoonSharp.Hosting.Native`. On a Mac there is
-no version to recommend until .NET has the fix. `tools/arm64/test.sh` runs the program with .NET 8 and 10 on the real machines.
+NativeAOT builds for ARM64 Linux use .NET 10: the unit suite (`nativeaot.sh`) and `MoonSharp.Hosting.Native`. On ARM64 macOS
+no version that we ran is safe: a host there uses the CoreCLR component ([hosting.md](../hosting.md)), and publishing the NativeAOT library warns. `tools/arm64/test.sh` runs the program with .NET 8 and 10 on the real machines.
 
 ## For a report to .NET
 
-Nothing was reported. A report needs `Program.cs`, the table, and:
+Nothing was reported. Two facts are not in issue 135616 as it was read on 2026-12-24: Linux ARM64 has the fault with .NET 8.0.32 and 9.0.21 (not
+with 10.0.13), and macOS ARM64 has it with 8.0.32 too, not only with .NET 10. Both 8.0.32 results are from real processors, 9.0.21 is from qemu.
+A report needs `Program.cs`, the table, and:
 
 ```sh
 dotnet publish -c Release -f net8.0 -r linux-arm64 -o OUT src/DevTools/Research/AotExceptions    # on an ARM64 machine

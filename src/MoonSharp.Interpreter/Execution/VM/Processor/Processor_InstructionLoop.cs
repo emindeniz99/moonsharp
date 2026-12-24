@@ -1648,6 +1648,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return Internal_ExecCall(argCount, instructionPtr, null, null, i.OpCode == OpCode.ThisCall, i);
 
 			Closure closure = (Closure)function.Object;
+
+			if (closure.OwnerScript != m_Script)
+				throw FunctionOfAnotherScript();
+
 			int entryPoint = closure.EntryPointByteCodeLocation;
 			ref CallStackItem frame = ref m_ExecutionStack.Push();
 			frame.BasePointer = top;
@@ -1818,6 +1822,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else if (fn.Type == DataType.Function)
 			{
 				Closure closure = (Closure)fn.Object;
+
+				if (closure.OwnerScript != m_Script)
+					throw FunctionOfAnotherScript();
+
 				ref CallStackItem frame = ref m_ExecutionStack.Push();
 				frame.BasePointer = m_ValueStack.Count;
 				frame.ArgCount = argsCount;
@@ -1934,7 +1942,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int top = m_ValueStack.Count;
 			int callee = top - argsCount;
 
-			if (items[callee].Type != DataType.Function)
+			// The general call refuses a function of another script, inside the protected call.
+			if (items[callee].Type != DataType.Function || ((Closure)items[callee].Object).OwnerScript != m_Script)
 				return -1;
 
 			CallStackItemHandlers handlers = CallStackItemHandlers.ProtectedCall;

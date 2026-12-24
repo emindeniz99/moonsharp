@@ -148,6 +148,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else
 				m_ValueStack.Push(function);  // func val
 
+			if (function.Function.OwnerScript != m_Script)
+				throw FunctionOfAnotherScript();
+
 			int argCount = PushHostArguments(args);
 
 			ref CallStackItem frame = ref m_ExecutionStack.Push();
@@ -163,6 +166,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return function.Function.EntryPointByteCodeLocation;
 		}
 
+
+		/// <summary>
+		/// A Lua function is an address in the code of its own script. Every place that starts one checks the owner
+		/// first: in another script the address is another function, or lies past the code.
+		/// </summary>
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		internal static ScriptRuntimeException FunctionOfAnotherScript()
+		{
+			return new ScriptRuntimeException("attempt to call a function owned by another script");
+		}
 
 		int m_OwningThreadID = -1;
 

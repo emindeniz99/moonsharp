@@ -22,6 +22,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (coroutinesStack.Count > 0 && coroutinesStack[coroutinesStack.Count - 1] != this)
 				return coroutinesStack[coroutinesStack.Count - 1].CallFromHost(function, argCount, a1, a2, a3, a4);
 
+			if (function.OwnerScript != m_Script)
+				throw FunctionOfAnotherScript();
+
 			EnterNative();
 			EnterProcessor();
 

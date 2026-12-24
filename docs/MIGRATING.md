@@ -3222,3 +3222,18 @@ These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
   the pool replaced the worker.
 
 **Affected:** callers that sent such JSON, or that caught the old exceptions.
+
+## A Lua function is refused in every script but its own
+
+A Lua function belongs to the `Script` that compiled it. `Script.Call`, `Table.Set` and `Script.Globals` already
+refused one of another script. A function that reached another script as the result of a C# function, as a userdata
+member or inside a table of its own script is now refused where it would be started: a call, a metamethod, an iterator
+of `for`, `pcall` and `xpcall` (function and message handler), `table.sort`, `string.gsub`, `load`, `coroutine.create`
+and `wrap`, `string.dump` and `debug.getinfo`. The error is a script error, `attempt to call a function owned by
+another script`, that `pcall` catches.
+
+**Before,** the script ran the code at that function's address in its own code: another function of its own, without
+an error, or an `IndexOutOfRangeException` or `NullReferenceException` that no `pcall` caught.
+
+**Affected:** hosts that hand Lua functions of one `Script` to another. They never worked. Call the function through
+its own script (`Closure.Call`, or a C# function that calls it), or load the code in the script that uses it.

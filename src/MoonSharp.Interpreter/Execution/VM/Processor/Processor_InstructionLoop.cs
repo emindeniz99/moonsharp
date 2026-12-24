@@ -290,6 +290,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 						errorPtr = instructionPtr;
 						ExecToNum(i);
 						break;
+					case OpCode.ToStr:
+						{
+							errorPtr = instructionPtr;
+							int next = instructionPtr;
+							instructionPtr = ExecToStr(i.NumVal, instructionPtr);
+
+							// A metamethod written in Lua runs in a new frame.
+							if (instructionPtr != next)
+								goto frame_changed;
+						}
+						break;
 					case OpCode.JFor:
 						instructionPtr = ExecJFor(i, instructionPtr);
 						break;
@@ -1159,6 +1170,59 @@ namespace MoonSharp.Interpreter.Execution.VM
 				top = LuaValue.FromNumber(v.Value);
 			else
 				throw ScriptRuntimeException.ConvertToNumberFailed(i.NumVal);
+		}
+
+
+		private int ExecToStr(int parts, int instructionPtr)
+		{
+			if (parts == 0)
+			{
+				LuaValue value = m_ValueStack.Peek();
+
+				if (value.Type == DataType.String || value.Type == DataType.Number)
+					return instructionPtr;
+
+				DynValue toString = GetMetamethod(value, "__tostring");
+				m_ValueStack.RemoveLast();
+
+				if (toString == null || toString.IsNil())
+				{
+					m_ValueStack.Push(LuaValue.FromString(value.ToDynValue().ToPrintString()));
+					return instructionPtr;
+				}
+
+				m_ValueStack.Push(toString.ToLuaValue());
+				m_ValueStack.Push(value);
+				return Internal_ExecCall(1, instructionPtr, metamethod: true);
+			}
+
+			long length = 0;
+
+			for (int below = parts - 1; below >= 0; below--)
+			{
+				ref LuaValue value = ref m_ValueStack.Peek(below);
+				string text = value.ToScalar().CastToString();
+
+				if (text == null)
+					throw new ScriptRuntimeException("'__tostring' must return a string");
+
+				value = LuaValue.FromString(text);
+				length += text.Length;
+			}
+
+			if (parts > 1)
+			{
+				NewString((int)Math.Min(length, int.MaxValue));
+				string[] texts = new string[parts];
+
+				for (int k = 0; k < parts; k++)
+					texts[k] = (string)m_ValueStack.Peek(parts - 1 - k).Object;
+
+				m_ValueStack.RemoveLast(parts);
+				m_ValueStack.Push(LuaValue.FromString(CoreLib.StringLib.LongText.Concat(texts, length)));
+			}
+
+			return instructionPtr;
 		}
 
 

@@ -85,9 +85,24 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			int start = m_Cursor;
 			m_Current = FetchNewToken();
+			CountWork(start);
+		}
 
+		private void CountWork(int start)
+		{
 			if (m_Processor != null)
 				m_Processor.WorkInCall(1 + ((m_Cursor - start) >> 4));
+		}
+
+		/// <summary>
+		/// Goes on with the text of an interpolated string, after the '}' of an expression, the current token.
+		/// </summary>
+		internal Token NextInterpolatedText()
+		{
+			int start = m_Cursor;
+			m_Current = ReadSimpleStringToken(m_Line, m_Col, '`');
+			CountWork(start);
+			return m_Current;
 		}
 
 		public Token PeekNext()
@@ -285,7 +300,8 @@ namespace MoonSharp.Interpreter.Tree
 					return PotentiallyDoubleCharOperator(':', TokenType.Colon, TokenType.DoubleColon, fromLine, fromCol);
 				case '"':
 				case '\'':
-					return ReadSimpleStringToken(fromLine, fromCol);
+					CursorCharNext();
+					return ReadSimpleStringToken(fromLine, fromCol, c);
 				case '\0':
 					throw new SyntaxErrorException(CreateToken(TokenType.Invalid, fromLine, fromCol), "unexpected symbol near '{0}'", CursorChar())
 					{
@@ -301,6 +317,11 @@ namespace MoonSharp.Interpreter.Tree
 						else if (LexerUtils.CharIsDigit(c))
 						{
 							return ReadNumberToken(fromLine, fromCol, false);
+						}
+						else if (c == '`' && Has(LuauFeatures.StringInterpolation))
+						{
+							CursorCharNext();
+							return ReadSimpleStringToken(fromLine, fromCol, c);
 						}
 					}
 
@@ -518,12 +539,13 @@ namespace MoonSharp.Interpreter.Tree
 			return CreateToken(TokenType.Comment, fromLine, fromCol, text.ToString());
 		}
 
-		private Token ReadSimpleStringToken(int fromLine, int fromCol)
+		// Reads up to the separator, or to the first expression in a string between backticks.
+		private Token ReadSimpleStringToken(int fromLine, int fromCol, char separator)
 		{
 			StringBuilder text = new StringBuilder(32);
-			char separator = CursorChar();
+			bool interpolated = separator == '`';
 
-			for (char c = CursorCharNext(); CursorNotEof(); c = CursorCharNext())
+			for (char c = CursorChar(); CursorNotEof(); c = CursorCharNext())
 			{
 			redo_Loop:
 
@@ -531,6 +553,13 @@ namespace MoonSharp.Interpreter.Tree
 				{
 					text.Append(c);
 					c = CursorCharNext();
+
+					if (interpolated && (c == '{' || c == '}' || c == '`'))
+					{
+						text[text.Length - 1] = c;
+						continue;
+					}
+
 					text.Append(c);
 
 					if (c == '\r')
@@ -552,6 +581,15 @@ namespace MoonSharp.Interpreter.Tree
 
 						goto redo_Loop;
 					}
+					else if (c == 'u' && interpolated)
+					{
+						c = CursorCharNext();
+
+						if (c != '{')
+							goto redo_Loop;
+
+						text.Append(c); // of the escape, not of an expression
+					}
 				}
 				else if (c == '\n' || c == '\r')
 				{
@@ -562,8 +600,19 @@ namespace MoonSharp.Interpreter.Tree
 				else if (c == separator)
 				{
 					CursorCharNext();
-					Token t = CreateToken(TokenType.String, fromLine, fromCol);
+					Token t = CreateToken(interpolated ? TokenType.String_Interpolated : TokenType.String, fromLine, fromCol);
 					t.Text = m_Json ? LexerUtils.UnescapeJsonString(t, text.ToString()) : LexerUtils.UnescapeLuaString(t, text.ToString());
+					return t;
+				}
+				else if (c == '{' && interpolated)
+				{
+					c = CursorCharNext();
+					Token t = CreateToken(TokenType.String_InterpolatedPart, fromLine, fromCol);
+
+					if (c == '{')
+						throw new SyntaxErrorException(t, "'{{' in an interpolated string, use '\\{' for a brace");
+
+					t.Text = LexerUtils.UnescapeLuaString(t, text.ToString());
 					return t;
 				}
 				else

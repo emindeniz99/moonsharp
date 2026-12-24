@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace MoonSharp.Interpreter.Execution.VM
@@ -175,6 +176,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 						break;
 					case OpCode.MkTuple:
 						pops = i.NumVal;
+						pushes = 1;
+						break;
+					case OpCode.ToStr:
+						pops = Math.Max(i.NumVal, 1);
 						pushes = 1;
 						break;
 					case OpCode.TblInitN:

@@ -143,6 +143,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Neg: metamethod = "__unm"; break;
 				case OpCode.Len: metamethod = "__len"; break;
 				case OpCode.Concat: metamethod = "__concat"; break;
+				case OpCode.ToStr: metamethod = "__tostring"; break;
 				default: return null;
 			}
 

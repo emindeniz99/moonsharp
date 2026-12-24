@@ -16,6 +16,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int DUMP_CHUNK_VERSION = 0x156;
 		const int DUMP_CHUNK_VERSION_NO_LOCATIONS = 0x155;
 
+		// Added to one of the two for a dump with an opcode that only Luau's syntax uses (0x158, 0x157), so readers
+		// without them reject it and every other dump stays as it is.
+		const int DUMP_CHUNK_LUAU = 2;
+
 		// The previous formats still load: they hold only opcodes that kept their values. 0x151 dumps
 		// carry no source locations and load with every location at line 0.
 		const int DUMP_CHUNK_VERSION_0x152 = 0x152;
@@ -55,8 +59,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (meta == null)
 					throw new ArgumentException("baseAddress");
 
+				int version = includeSourceLocations ? DUMP_CHUNK_VERSION : DUMP_CHUNK_VERSION_NO_LOCATIONS;
+
+				for (int i = 0; i <= meta.NumVal; i++)
+				{
+					if (m_RootChunk.Code[baseAddress + i].OpCode >= OpCode.ToStr)
+					{
+						version += DUMP_CHUNK_LUAU;
+						break;
+					}
+				}
+
 				bw.Write(DUMP_CHUNK_MAGIC);
-				bw.Write(includeSourceLocations ? DUMP_CHUNK_VERSION : DUMP_CHUNK_VERSION_NO_LOCATIONS);
+				bw.Write(version);
 				bw.Write(hasUpvalues);
 				bw.Write(meta.NumVal);
 
@@ -211,6 +226,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					throw new ArgumentException("Not a MoonSharp chunk");
 
 				int version = br.ReadInt32();
+
+				if (version > DUMP_CHUNK_VERSION)
+					version -= DUMP_CHUNK_LUAU;
 
 				bool hasLocations = version == DUMP_CHUNK_VERSION || version == DUMP_CHUNK_VERSION_0x152;
 

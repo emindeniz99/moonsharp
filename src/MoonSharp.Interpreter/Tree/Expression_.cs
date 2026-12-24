@@ -26,6 +26,25 @@ namespace MoonSharp.Interpreter.Tree
 		}
 
 		/// <summary>
+		/// Whether it is a call or '...', which give all their values unless something cuts them to one.
+		/// </summary>
+		internal bool IsMultiValue
+		{
+			get { return this is FunctionCallExpression || (this is SymbolRefExpression && ((SymbolRefExpression)this).IsVarArgs); }
+		}
+
+		/// <summary>
+		/// Compiles the expression to one value.
+		/// </summary>
+		internal void CompileScalar(Execution.VM.ByteCode bc)
+		{
+			Compile(bc);
+
+			if (IsMultiValue)
+				bc.Emit_Scalar();
+		}
+
+		/// <summary>
 		/// The expression a suffix (a.b, a[i], f(), o:m()) applies to; null for other expressions.
 		/// </summary>
 		internal virtual Expression SuffixBase
@@ -193,6 +212,9 @@ namespace MoonSharp.Interpreter.Tree
 				case TokenType.True:
 				case TokenType.False:
 					return new LiteralExpression(lcontext, t);
+				case TokenType.String_Interpolated:
+				case TokenType.String_InterpolatedPart:
+					return InterpolatedStringExpression.Create(lcontext);
 				case TokenType.VarArgs:
 					return new SymbolRefExpression(t, lcontext);
 				case TokenType.Brk_Open_Curly:

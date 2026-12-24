@@ -71,6 +71,8 @@ namespace MoonSharp.Interpreter.Tree
 
 		// Luau's (LuauFeatures)
 		Op_CompoundAssignment,	// Text says which one
+		String_Interpolated,		// the text of an interpolated string up to its end
+		String_InterpolatedPart,	// and up to a '{'
 	}
 
 

@@ -25,8 +25,13 @@ namespace MoonSharp.Interpreter
 		ContinueStatement = 0x2,
 
 		/// <summary>
+		/// Strings between backticks with expressions in braces: <c>`{name} has {count + 1}`</c>.
+		/// </summary>
+		StringInterpolation = 0x4,
+
+		/// <summary>
 		/// Everything above. Later versions can add to it, so a host that wants a fixed syntax names the features.
 		/// </summary>
-		All = CompoundAssignment | ContinueStatement,
+		All = CompoundAssignment | ContinueStatement | StringInterpolation,
 	}
 }

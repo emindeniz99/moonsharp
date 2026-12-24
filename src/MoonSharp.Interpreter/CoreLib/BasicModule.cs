@@ -181,7 +181,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue tail = executionContext.GetMetamethodTailCall(v, "__tostring", v);
 
 			if (tail == null || tail.IsNil())
-				return executionContext.Result(v.ToPrintString());
+				return executionContext.Result(v.ToPrintStringPlain());
 
 			tail.TailCallData.Continuation = s_FirstResult;
 
@@ -194,7 +194,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue v = args[0];
 
 			if (v.Type == DataType.Number)
-				return DynValue.NewString(v.ToPrintString());
+				return DynValue.NewString(v.ToPrintStringPlain());
 
 			return v.IsVoid() ? DynValue.Nil : v;
 		}, "__tostring");
@@ -229,7 +229,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				LuaValue[] results = executionContext.ReserveResults(args.Count - num, out first);
 
 				for (int i = num; i < args.Count; i++)
-					results[first + i - num] = args.GetLuaValue(i);
+					results[first + i - num].Set(args.GetLuaValue(i));
 
 				return ScriptExecutionContext.ResultInContext;
 			}

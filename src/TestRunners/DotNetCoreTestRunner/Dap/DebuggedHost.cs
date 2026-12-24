@@ -17,7 +17,7 @@ namespace DotNetCoreTestRunner.Dap
 		public const string File = "/work/main.lua";
 
 		public readonly MoonSharpVsCodeDebugServer Server = new MoonSharpVsCodeDebugServer(0);
-		public readonly Script Script = new Script(CoreModules.Preset_Complete);
+		public readonly Script Script;
 		public readonly int Port;
 
 		/// <summary>
@@ -25,7 +25,14 @@ namespace DotNetCoreTestRunner.Dap
 		/// quote, before a client connects.
 		/// </summary>
 		public DebuggedHost(string code = null, string name = File)
+			: this(Script.DefaultOptions.LanguageVersion, code, name)
 		{
+		}
+
+		/// <summary>The same for a test that is about one version of Lua.</summary>
+		public DebuggedHost(LuaVersion version, string code, string name = File)
+		{
+			Script = new Script(CoreModules.Preset_Complete, version);
 			Server.Start();
 			Port = Server.GetSessionsByPortAndName().Single().Key;
 			Server.AttachToScript(Script, "main");

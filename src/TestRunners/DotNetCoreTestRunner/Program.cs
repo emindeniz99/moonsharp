@@ -123,6 +123,15 @@ namespace DotNetCoreTestRunner
 
 		static int Main(string[] args)
 		{
+			if (args.Length == 2 && args[0] == "/recursions")
+			{
+				string failure = EndlessRecursions.Run(int.Parse(args[1]), Console.WriteLine);
+				Console.WriteLine(failure);
+				return failure == null ? 0 : 1;
+			}
+
+			NativeStackGuardTests.RunRecursionsInAProcess = RunRecursions;
+
 			Console.WriteLine("1 - Unit tests");
 			Console.WriteLine("2 - Debugger");
 
@@ -163,6 +172,38 @@ namespace DotNetCoreTestRunner
 				else if (key.Key == ConsoleKey.D2)
 					DebuggerMain(args);
 			}
+		}
+
+		private static string RunRecursions(int kilobytes)
+		{
+			var start = new ProcessStartInfo(Environment.ProcessPath) { RedirectStandardOutput = true, RedirectStandardError = true };
+
+			if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet")
+				start.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);
+
+			start.ArgumentList.Add("/recursions");
+			start.ArgumentList.Add(kilobytes.ToString());
+
+			using (Process p = Process.Start(start))
+			{
+				// "Stack overflow." and thousands of lines
+				System.Threading.Tasks.Task<string> error = p.StandardError.ReadToEndAsync();
+				System.Threading.Tasks.Task<string> output = p.StandardOutput.ReadToEndAsync();
+
+				if (!p.WaitForExit(120000))
+				{
+					p.Kill();
+					return "no end after 120 s, in " + LastLine(output.Result);
+				}
+
+				return p.ExitCode == 0 ? null
+					: string.Format("exit code {0}, in {1}. {2}", p.ExitCode, LastLine(output.Result), error.Result.Split('\n')[0]);
+			}
+		}
+
+		private static string LastLine(string text)
+		{
+			return text.TrimEnd().Split('\n').Last();
 		}
 
 		private static void DebuggerMain(string[] args)

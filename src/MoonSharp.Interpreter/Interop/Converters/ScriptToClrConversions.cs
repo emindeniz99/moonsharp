@@ -40,8 +40,8 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		internal const int WEIGHT_WHOLE_FLOAT_TO_INTEGER = 91;
 		// Above string: the error says what is wrong with the number, where its text would hide it.
 		internal const int WEIGHT_NO_INTEGER = 60;
-		// More than between the first and the last of the integer weights: whoever takes all arguments comes first.
-		internal const int WEIGHT_DROPPED_ARGUMENTS_MALUS = 10;
+		// Added to the score of an overload that takes all arguments; more than any score of one that would drop some.
+		internal const int SCORE_TAKES_ALL_ARGUMENTS = 1000000;
 		// A Lua function as a delegate (upstream #186): below Closure and ScriptFunctionDelegate.
 		internal const int WEIGHT_FUNCTION_TO_DELEGATE = 90;
 		internal const int WEIGHT_NO_MATCH = 0;

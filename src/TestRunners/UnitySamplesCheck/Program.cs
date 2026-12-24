@@ -13,19 +13,38 @@ namespace MoonSharp.UnitySamplesCheck
 {
 	/// <summary>
 	/// Plays each sample of the Unity package as a user would: adds the component, presses Play, clicks, edits the
-	/// Lua file, and compares what the Console and the screen show.
+	/// Lua file, and compares what the Console and the screen show. Once with Lua 5.5 and once with Lua 5.2 as the version of
+	/// the project (docs/unity-setup.md): both show the same.
 	/// </summary>
 	static class Program
 	{
 		static readonly StringWriter s_Console = new StringWriter();
 		static readonly TextWriter s_Out = Console.Out;
 		static int s_Checks, s_Failed;
+		static LuaVersion s_Version;
 
-		static int Main()
+		static int Main(string[] args)
 		{
 			// Decimal commas and the dotless i.
 			CultureInfo.DefaultThreadCurrentCulture = Thread.CurrentThread.CurrentCulture = new CultureInfo("tr-TR");
 			Console.SetOut(s_Console);
+
+			// The samples must not get the warning about reflection, so the project builds with IL2CPP here.
+			PlaySessionStarts();
+			string luals = args.Length == 2 && args[0] == "--luals" ? args[1] : null;
+			Play(LuaVersion.Lua55, luals);
+			Play(LuaVersion.Lua52, luals);
+			Warning();
+
+			Console.SetOut(s_Out);
+			Console.WriteLine((s_Failed == 0 ? "UNITY_SAMPLES_PASS: " : "UNITY_SAMPLES_FAIL: " + s_Failed + " of ") + s_Checks + " checks");
+			return s_Failed == 0 ? 0 : 1;
+		}
+
+		static void Play(LuaVersion version, string luals)
+		{
+			s_Version = version;
+			Interpreter.Script.DefaultOptions.LanguageVersion = version;
 
 			// A copy, since one test edits a file.
 			AssetDatabase.Samples = Directory.CreateTempSubdirectory("unity-samples").FullName;
@@ -36,17 +55,14 @@ namespace MoonSharp.UnitySamplesCheck
 				File.Copy(file, copy);
 			}
 
-			// The samples must not get the warning about reflection, so the project builds with IL2CPP here.
-			PlaySessionStarts();
 			First();
 			Rules();
 			Players();
-			Warning();
+			UpdatesCheck.Run(Path.Combine(AssetDatabase.Samples, "ScriptUpdates"), s_Console, Check, PublishScript);
+			Waits();
+			Types(luals);
 
 			Directory.Delete(AssetDatabase.Samples, true);
-			Console.SetOut(s_Out);
-			Console.WriteLine((s_Failed == 0 ? "UNITY_SAMPLES_PASS: " : "UNITY_SAMPLES_FAIL: " + s_Failed + " of ") + s_Checks + " checks");
-			return s_Failed == 0 ? 0 : 1;
 		}
 
 		static string Source()
@@ -55,6 +71,57 @@ namespace MoonSharp.UnitySamplesCheck
 			while (!File.Exists(Path.Combine(root, "AGENTS.md")))
 				root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("run it inside the repository");
 			return Path.Combine(root, "src/Unity/Samples");
+		}
+
+		// The definitions of each sample, and with "--luals FILE" its script checked with lua-language-server.
+		static void Types(string luals)
+		{
+			MoonSharp.Generated.GeneratedUserData.RegisterAll();
+			Types(luals, "FirstScript", FirstScript.CreateScript(new Turner(null)), "Turner:Turn(degrees) end", "Turner\nturner = nil");
+			Types(luals, "GameRules", GameRules.CreateScript(new Game()), "---@field EnemyName string", "Game\ngame = nil");
+			Types(luals, "ScriptUpdates", ScriptUpdates.CreateScript(new System.Collections.Generic.Dictionary<string, string>()), "function require(modname) end");
+			Types(luals, "PlayerScripts", new Script(CoreModules.Preset_SoftSandbox));
+		}
+
+		static void Types(string luals, string sample, Script script, params string[] expected)
+		{
+			string folder = Path.Combine(AssetDatabase.Samples, sample);
+			MoonSharp.LuaCats.LuaCatsResult result = MoonSharp.LuaCats.LuaCatsGenerator.Generate(script);
+			string all = string.Join("\n", result.Files.Values);
+
+			Check("types: warnings of " + sample, "", string.Join("\n", result.Warnings.Where(w => !w.StartsWith("lua-language-server"))));
+			foreach (string text in expected)
+				Check("types: " + sample + " has " + text, "True", all.Contains(text).ToString());
+
+			if (luals == null)
+				return;
+
+			result.WriteTo(Path.Combine(folder, "LuaTypes"));
+			File.WriteAllText(Path.Combine(folder, ".luarc.json"), result.CreateLuarc("LuaTypes"));
+
+			Check("types: lua-language-server on " + sample, "no problems", RunLuals(luals, folder));
+
+			if (sample == "GameRules")
+			{
+				File.WriteAllText(Path.Combine(folder, "game-rules.lua"), "local g = game g.Gold = 'much'");
+				Check("types: lua-language-server sees a mistake", "True", RunLuals(luals, folder).Contains("assign-type-mismatch").ToString());
+			}
+		}
+
+		static string RunLuals(string luals, string folder)
+		{
+			var info = new System.Diagnostics.ProcessStartInfo(luals, "--check=. --checklevel=Warning --logpath=" + Path.Combine(AssetDatabase.Samples, "log"))
+			{
+				WorkingDirectory = folder,
+				RedirectStandardOutput = true,
+			};
+
+			using (var process = System.Diagnostics.Process.Start(info))
+			{
+				string output = process.StandardOutput.ReadToEnd();
+				process.WaitForExit();
+				return process.ExitCode == 0 ? "no problems" : output;
+			}
 		}
 
 		static void First()
@@ -115,8 +182,8 @@ namespace MoonSharp.UnitySamplesCheck
 			Edit(file, code.Replace("local weapon = {", "local weapon = = {"));
 			Send(sample, "Update");
 			Send(sample, "Update");
-			Contains("rules: syntax error, once", "error: game-rules.lua:(8,");
-			Check("rules: the mistake is on the screen", "True", Draw(sample, null).Last().StartsWith("The rules have a mistake. game-rules.lua:(8,").ToString());
+			Contains("rules: syntax error, once", "error: game-rules.lua:(15,");
+			Check("rules: the mistake is on the screen", "True", Draw(sample, null).Last().StartsWith("The rules have a mistake. game-rules.lua:(15,").ToString());
 			Drawn("rules: old rules go on", sample, "Hit", "Wave 3, 17 gold", "Slime: 10 HP", null);
 			Shown("rules: old rules went on", "Slime is gone, 19 gold\n");
 
@@ -128,7 +195,7 @@ namespace MoonSharp.UnitySamplesCheck
 			Edit(file, code.Replace("weapon.damage", "weapons.damage"));
 			Send(sample, "Update");
 			Draw(sample, "Hit");
-			Contains("rules: error in a click", "error: game-rules.lua:(21,");
+			Contains("rules: error in a click", "error: game-rules.lua:(29,");
 			Drawn("rules: nothing changed", sample, null, "Wave 4, 19 gold", "Knight: 30 HP", null);
 
 			Edit(file, code);
@@ -136,6 +203,44 @@ namespace MoonSharp.UnitySamplesCheck
 			Drawn("rules: mended", sample, "Hit", "Wave 4, 19 gold", "Knight: 30 HP");
 			Drawn("rules: armor", sample, null, "Wave 4, 19 gold", "Knight: 25 HP");
 			Shown("rules: quiet", "");
+		}
+
+		// publish.sh as docs/script-updates.md has it, where there are bash and openssl.
+		static void PublishScript()
+		{
+			string folder = Path.Combine(AssetDatabase.Samples, "publish"), scripts = Path.Combine(folder, "my scripts");
+			Directory.CreateDirectory(scripts);
+			File.Copy(Path.Combine(Source(), "ScriptUpdates/main.lua"), Path.Combine(scripts, "main.lua"));
+			File.WriteAllText(Path.Combine(scripts, "text.lua"), "return { welcome = 'Hello!' }");
+
+			string modulus = Shell(folder, "openssl genrsa -out key.pem 3072 2> log.txt && openssl rsa -in key.pem -noout -modulus | cut -d= -f2");
+			if (modulus == null)
+			{
+				s_Out.WriteLine("SKIP publish.sh: no bash or no openssl");
+				return;
+			}
+
+			Check("updates: publish.sh runs", "", Shell(folder, "bash '" + Path.Combine(Source(), "ScriptUpdates/publish.sh") + "' 1 2 key.pem 'my scripts' out 2>&1"));
+			UpdatesCheck.Published(Path.Combine(folder, "out"), modulus.Trim());
+		}
+
+		static string Shell(string folder, string command)
+		{
+			var info = new System.Diagnostics.ProcessStartInfo("bash") { WorkingDirectory = folder, RedirectStandardOutput = true, ArgumentList = { "-c", command } };
+
+			try
+			{
+				using (var process = System.Diagnostics.Process.Start(info))
+				{
+					string output = process.StandardOutput.ReadToEnd();
+					process.WaitForExit();
+					return process.ExitCode == 0 ? output : output.Length > 0 ? output : null;
+				}
+			}
+			catch (System.ComponentModel.Win32Exception)
+			{
+				return null;
+			}
 		}
 
 		static void Players()
@@ -165,6 +270,57 @@ namespace MoonSharp.UnitySamplesCheck
 			script.Dump(script.LoadString("print('compiled')"), dump);
 			Type("players: no compiled scripts", sample, "MoonSharp_dump_b64::" + Convert.ToBase64String(dump.ToArray()), "Only source code, please.");
 			Shown("players: the console", "");
+		}
+
+		// A script that waits for C#: nothing of it runs but in the frame in which the work is done.
+		static void Waits()
+		{
+			string resources = Path.Combine(Application.dataPath, "Resources");
+			Directory.CreateDirectory(resources);
+			File.Copy(Path.Combine(Source(), "Loading/Resources/moonsharp-sample-level.txt"), Path.Combine(resources, "moonsharp-sample-level.txt"), true);
+
+			var sample = Add<Loading>();
+			Send(sample, "Start");
+			Drawn("waits: before the file is there", sample, null, "Loading...");
+			Frame(sample, 0.5f);
+			Drawn("waits: the file", sample, null, "Level 1: The Cellar\nThree slimes and a key.\n");
+			Frame(sample, 1);
+			Drawn("waits: one second of two", sample, null, "Level 1: The Cellar\nThree slimes and a key.\n");
+			Frame(sample, 1);
+			Frame(sample, 0);
+			Drawn("waits: a task that failed", sample, null, "Not loaded: loading.lua:(11,40-86): there is no text named moonsharp-sample-nothing");
+			Frame(sample, 2);
+			Drawn("waits: countdown", sample, null, "Starts in 3");
+			Frame(sample, 1);
+			Frame(sample, 1);
+			Drawn("waits: countdown goes on", sample, null, "Starts in 1");
+			Frame(sample, 1);
+			Drawn("waits: the end", sample, null, "Go!");
+
+			// An object that is destroyed while its script waits: the script does not go on.
+			sample = Add<Loading>();
+			Send(sample, "Start");
+			Send(sample, "OnDestroy");
+			Frame(sample, 1);
+			Drawn("waits: destroyed", sample, null, "Loading...");
+
+			sample = Add<Loading>();
+			sample.luaFile = new TextAsset("loader:Wait(1)\nlocal a = nothing.here") { name = "broken" };
+			Send(sample, "Start");
+			Frame(sample, 1);
+			Contains("waits: an error after a wait", "error: broken.lua:(2,");
+			Directory.Delete(resources, true);
+		}
+
+		// What Unity does between two frames, and Update.
+		static void Frame(MonoBehaviour sample, float seconds)
+		{
+			Resources.Frame();
+#if UNITY_2023_1_OR_NEWER
+			Awaitable.Frame(seconds);
+#endif
+			Time.deltaTime = seconds;
+			Send(sample, "Update");
 		}
 
 		public class Coins { }
@@ -288,7 +444,7 @@ namespace MoonSharp.UnitySamplesCheck
 			if (expected == actual)
 				return;
 			s_Failed++;
-			s_Out.WriteLine("WRONG " + what + ": expected\n  " + expected + "\ngot\n  " + actual);
+			s_Out.WriteLine("WRONG " + s_Version + " " + what + ": expected\n  " + expected + "\ngot\n  " + actual);
 		}
 	}
 }

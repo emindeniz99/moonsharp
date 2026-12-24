@@ -496,7 +496,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 						break;
 					}
 
-					v = p.Node.Apply(p.Left, v);
+					v = p.Node.Apply(p.Left, v, context.GetScript());
 
 					// A chain of '..' copies its text again for every operand.
 					context.GetScript().MainProcessor.WorkInCall(1 + (v.Type == DataType.String ? v.String.Length >> 4 : 0));
@@ -504,7 +504,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 		}
 
-		private DynValue Apply(DynValue v1, DynValue v2)
+		private DynValue Apply(DynValue v1, DynValue v2, Script script)
 		{
 			if (m_Operator == Operator.Or || m_Operator == Operator.And)
 			{
@@ -516,18 +516,40 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 			else if (m_Operator == Operator.StrConcat)
 			{
-				string s1 = v1.CastToString();
-				string s2 = v2.CastToString();
+				string s1 = v1.CastToString(script);
+				string s2 = v2.CastToString(script);
 
 				if (s1 == null || s2 == null)
 					throw new DynamicExpressionException("Attempt to perform concatenation on non-strings.");
 
 				return DynValue.NewString(s1 + s2);
 			}
+			else if (script.Lua55)
+			{
+				LuaValue l, r, result = default(LuaValue);
+				bool bitwise = m_Operator >= Operator.BAnd && m_Operator <= Operator.Shr;
+
+				if (!TryGetNumber55(v1, !bitwise, out l) || !TryGetNumber55(v2, !bitwise, out r))
+					throw new DynamicExpressionException("Attempt to perform arithmetic on non-numbers.");
+
+				string error = Processor.NumberOperator55(m_Operator == Operator.Mod ? OpCode.Mod55 : OperatorToOpCode(m_Operator), ref l, ref r, ref result);
+
+				if (error != null)
+					throw new DynamicExpressionException(error);
+
+				return result.ToDynValue();
+			}
 			else
 			{
 				return DynValue.NewNumber(EvalArithmetic(v1, v2));
 			}
+		}
+
+		// A number, or for arithmetic a string that reads as one: the bitwise operators of Lua 5.5 take no strings.
+		internal static bool TryGetNumber55(DynValue v, bool orString, out LuaValue number)
+		{
+			number = v.ToLuaValue();
+			return v.Type == DataType.Number || (orString && v.Type == DataType.String && LuaInteger.TryParseNumber(v.String, out number));
 		}
 
 		private double EvalArithmetic(DynValue v1, DynValue v2)
@@ -564,6 +586,12 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 		}
 
+		private static bool Less(DynValue l, DynValue r, bool orEqual)
+		{
+			LuaValue a = l.ToLuaValue(), b = r.ToLuaValue();
+			return orEqual ? Processor.NumberLessEq(ref a, ref b) : Processor.NumberLess(ref a, ref b);
+		}
+
 		private bool EvalComparison(DynValue l, DynValue r, Operator op)
 		{
 			switch (op)
@@ -571,7 +599,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				case Operator.Less:
 					if (l.Type == DataType.Number && r.Type == DataType.Number)
 					{
-						return (l.Number < r.Number);
+						return Less(l, r, false);
 					}
 					else if (l.Type == DataType.String && r.Type == DataType.String)
 					{
@@ -584,7 +612,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				case Operator.LessOrEqual:
 					if (l.Type == DataType.Number && r.Type == DataType.Number)
 					{
-						return (l.Number <= r.Number);
+						return Less(l, r, true);
 					}
 					else if (l.Type == DataType.String && r.Type == DataType.String)
 					{

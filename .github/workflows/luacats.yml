@@ -28,7 +28,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # The .NET SDK and runtime pinned in mise.toml.
+      # The .NET SDK pinned in mise.toml.
       - name: Setup tools from mise.toml
         uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
         with:
@@ -42,18 +42,19 @@ jobs:
 
       - name: Committed sample definitions are up to date (CLI --check)
         run: >
-          dotnet src/Tools/MoonSharp.LuaCats.Cli/bin/Release/net8.0/moonsharp-luacats.dll
-          src/Tools/MoonSharp.LuaCats.Tests/bin/Release/net8.0/MoonSharp.LuaCats.Tests.dll
+          dotnet src/Tools/MoonSharp.LuaCats.Cli/bin/Release/net10.0/moonsharp-luacats.dll
+          src/Tools/MoonSharp.LuaCats.Tests/bin/Release/net10.0/MoonSharp.LuaCats.Tests.dll
           Sample.SampleApi.CreateScript src/Tools/MoonSharp.LuaCats.Tests/expected --check
 
       - name: The same for a host with Lua 5.2
         run: >
-          dotnet src/Tools/MoonSharp.LuaCats.Cli/bin/Release/net8.0/moonsharp-luacats.dll
-          src/Tools/MoonSharp.LuaCats.Tests/bin/Release/net8.0/MoonSharp.LuaCats.Tests.dll
+          dotnet src/Tools/MoonSharp.LuaCats.Cli/bin/Release/net10.0/moonsharp-luacats.dll
+          src/Tools/MoonSharp.LuaCats.Tests/bin/Release/net10.0/MoonSharp.LuaCats.Tests.dll
           Sample.SampleApi.CreateLua52Script src/Tools/MoonSharp.LuaCats.Tests/expected-5.2 --check
 
       # tools/luals/install.sh downloads the pinned release and checks its SHA-256.
-      - name: Generator tests with lua-language-server
+      - name: Generator tests and Unity samples with lua-language-server
         run: |
           luals="$(tools/luals/install.sh "$RUNNER_TEMP/luals")"
-          dotnet src/Tools/MoonSharp.LuaCats.Tests/bin/Release/net8.0/MoonSharp.LuaCats.Tests.dll src/Tools/MoonSharp.LuaCats.Tests/expected --luals "$luals"
+          dotnet src/Tools/MoonSharp.LuaCats.Tests/bin/Release/net10.0/MoonSharp.LuaCats.Tests.dll src/Tools/MoonSharp.LuaCats.Tests/expected --luals "$luals"
+          dotnet run -c Release --project src/TestRunners/UnitySamplesCheck -- --luals "$luals"

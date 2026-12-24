@@ -9,6 +9,33 @@ create a `Script` in `Start` or `Awake`. It reads them once in each play session
 script you change while the game plays is read in the next session, also when Domain Reload is turned off or does not exist
 (Unity 7); `script.Options.ScriptLoader = new UnityAssetsScriptLoader()` reads at once.
 
+## A project whose scripts are Lua 5.2
+
+A new `Script` runs Lua 5.5. A project with scripts for MoonSharp 2 says so once, in a file of its own under `Assets`, and changes no
+other line:
+
+```csharp
+using MoonSharp.Interpreter;
+using UnityEngine;
+
+static class LuaSettings
+{
+#if UNITY_EDITOR
+    [UnityEditor.InitializeOnLoadMethod]
+#endif
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void UseLua52()
+    {
+        Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
+    }
+}
+```
+
+Unity calls it before the first scene loads, in players and in play mode, and in the Editor for your own tools. It counts for every
+`Script` made after it, so make none in the initialiser of a static field. New scripts can move one by one:
+`new Script(CoreModules.Preset_Default, LuaVersion.Lua55)`. [lua-5.2-to-5.5.md](lua-5.2-to-5.5.md) lists what an old script
+sees in Lua 5.5. The samples of the package play the same in both. This has not run in a Unity editor yet.
+
 ## Generated bindings and reflection
 
 In an IL2CPP player (every iOS game, every 64-bit Android game) a type registered with `UserData.RegisterType<T>()` instead
@@ -25,6 +52,20 @@ IL2CPP code on Linux x64, not on a phone, in nanoseconds
 In a development build, and in play mode when the project builds with IL2CPP, the Console names the first type that goes
 through reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns that off. The rest is in
 [docs/source-generator.md](source-generator.md).
+
+## The incremental garbage collector
+
+Player Settings > Other Settings > "Use incremental GC" is on in a new project. It splits a collection over several frames, and makes
+C# code that stores references slower, MoonSharp's too. As IL2CPP code on Linux x64, not on a phone
+([measured](research/2026-12-24-collection-length.md#implemented-write-barriers)):
+
+| | On | Off |
+|---|---|---|
+| Lua code, nine small games | takes 1.2 times as long | |
+| A full collection of a made-up game of 27 MB | the longest step 0.2 to 1.4 ms | one pause of 5 ms |
+
+Leave it on unless Lua takes much of your frame and [the script makes little garbage](frame-garbage.md). Then try it off on
+the slowest phone you support, and collect behind loading screens with `GC.Collect()`.
 
 ## Managed code stripping
 

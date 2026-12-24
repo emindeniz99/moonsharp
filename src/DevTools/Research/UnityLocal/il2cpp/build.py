@@ -53,6 +53,9 @@ sources = {
     "zlib": sorted((il2cpp / "external/zlib").glob("*.c")),
 }
 
+if os.environ.get("INCREMENTAL"):  # the time slice of the incremental collector in ms
+    common += " -DIL2CPP_ENABLE_WRITE_BARRIERS=1 -DIL2CPP_INCREMENTAL_TIME_SLICE=" + os.environ["INCREMENTAL"]
+
 objects = out / "obj"
 order = os.environ.get("ORDER", "0")  # a number: the functions in another order (README.md, "Comparing two builds")
 shuffle = "-Wl,--shuffle-sections=il2cpp=%s -Wl,--shuffle-sections=.text*=%s" % (order, order) if order != "0" else ""
@@ -60,7 +63,7 @@ baselib = "" if arch == "arm64" else il2cpp / "build/baselib/release_linux64/bas
 lines = ["launcher = %s" % (shutil.which("ccache") or ""),
          "rule cc\n  command = $launcher clang -c -MD -MF $out.d $flags $in -o $out\n  depfile = $out.d\n  deps = gcc",
          "rule cxx\n  command = $launcher clang++ -std=c++17 -fno-rtti -c -MD -MF $out.d $flags $in -o $out\n  depfile = $out.d\n  deps = gcc",
-         "rule link\n  command = clang++ %s -fuse-ld=lld %s -pie -pthread -Wl,--gc-sections -Wl,--no-undefined "
+         "rule link\n  command = clang++ %s -rdynamic -fuse-ld=lld %s -pie -pthread -Wl,--gc-sections -Wl,--no-undefined "
          "-Wl,--exclude-libs,ALL @$out.rsp %s -ldl -lm -lrt -o $out\n  rspfile = $out.rsp\n  rspfile_content = $in" % (machine, shuffle, baselib)]
 built = []
 for kind, files in sources.items():

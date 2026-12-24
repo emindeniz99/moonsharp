@@ -1,6 +1,6 @@
 # MoonSharp or xLua-NG
 
-- **MoonSharp** (this repository) is a Lua 5.2 interpreter written in C#. It has no native code.
+- **MoonSharp** (this repository) is a Lua interpreter written in C#: Lua 5.5, or 5.2 by choice. It has no native code.
 - **[xLua-NG](https://github.com/emindeniz99/xlua-ng)** is Lua in C (5.5.1; 5.4, 5.3 or LuaJIT by choice) with a bridge to
   C#. It needs a native library for each platform.
 
@@ -95,7 +95,7 @@ source have the one of the game programs: 2026-12-24, one machine, the best of 2
 |---|---|---|
 | Size added to an Android app (APK, ARM64, IL2CPP, October 2026) | 1.37 MB ([M](comparison-xlua-ng.md#apk-size-over-an-empty-project)) | 0.58 MB (minimal preset) to 1.62 MB (default) (same source) |
 | Size added to an iOS app | not measured: needs a Mac with Xcode | 0.39 to 0.77 MB, zipped `.app` ([X](https://github.com/emindeniz99/xlua-ng/blob/main/build/SIZE.md)) |
-| Nine game programs, time per step, Linux x64, IL2CPP code ([numbers](../src/DevTools/Research/WhichOne/README.md)) | 2.5 to 4.6 times that of xLua-NG with Lua 5.5, **with "Use incremental GC" off**. Unity has it on, and MoonSharp then takes about 1.75 times as long again ([why](research/2026-12-24-collection-length.md#the-price-of-write-barriers)); xLua-NG was not measured with it | with LuaJIT 2.1 to 21 times faster than with Lua 5.5, in eight of the nine; 1.3 to 2.5 times with its compiler off, as on iOS |
+| Nine game programs, time per step, Linux x64, IL2CPP code ([numbers](../src/DevTools/Research/WhichOne/README.md)) | 2.5 to 4.6 times that of xLua-NG with Lua 5.5, **with "Use incremental GC" off**. Unity has it on, and MoonSharp then takes about 1.3 times as long again ([why](research/2026-12-24-collection-length.md#implemented-write-barriers)); xLua-NG was not measured with it | with LuaJIT 2.1 to 21 times faster than with Lua 5.5, in eight of the nine; 1.3 to 2.5 times with its compiler off, as on iOS |
 | 18 small loops on an Android phone, October 2026 | 4.8 times that of xLua-NG, geometric mean; 0.8 to 13.8 ([M](comparison-xlua-ng.md#pure-lua-on-the-phone)) | LuaJIT not measured on a phone |
 | Lua calls a C# method with two numbers | 266 ns, 0 bytes of garbage | 73 ns, 0 bytes |
 | Lua reads, writes a C# number property | 173 and 176 ns, 0 bytes | 70 and 66 ns, 0 bytes |
@@ -116,7 +116,6 @@ source have the one of the game programs: 2026-12-24, one machine, the best of 2
 **MoonSharp**
 
 - Weak tables and `__gc`: a script cannot let go of a value that a table holds ([list](lua-differences.md)).
-- Integers above 2^53 as plain numbers; they need the `int64` library ([int64.md](int64.md)).
 - Strings of bytes: a string is UTF-16 characters, so `#"é"` is 1.
 - Load Lua modules written in C.
 
@@ -128,5 +127,5 @@ source have the one of the game programs: 2026-12-24, one machine, the best of 2
   Windows and Linux cannot load.
 - Pass a string without a copy: each Lua string that reaches C# is a new C# string.
 
-A script moves from one to the other when it stays within what both have. `10 / 2` prints `5` in MoonSharp and `5.0` in Lua
-5.3 and later, and Lua 5.5 does not let a loop change its own counter.
+A script moves from one to the other when it stays within what both have. Both run Lua 5.5 unless you choose another version;
+[lua-5.2-to-5.5.md](lua-5.2-to-5.5.md) has the differences between the versions.

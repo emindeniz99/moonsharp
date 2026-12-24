@@ -210,7 +210,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					: IndexOfPlain(executionContext, s, p, init - 1);
 				if (at < 0)
 					return DynValue.Nil;
-				return executionContext.Results(LibraryResults.Integer(executionContext, at + 1), LibraryResults.Integer(executionContext, at + p.Length));
+				return executionContext.Results((long)at + 1, (long)at + p.Length);
 			}
 
 			LuaPatterns ms = Rent(executionContext, s, p);
@@ -231,8 +231,18 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					if (find)
 					{
 						LuaValue[] values = ms.m_Results;
-						values[0] = LibraryResults.Integer(executionContext, s1 + 1);
-						values[1] = LibraryResults.Integer(executionContext, e);
+
+						if (executionContext != null && executionContext.Lua55)
+						{
+							values[0].SetInteger(s1 + 1);
+							values[1].SetInteger(e);
+						}
+						else
+						{
+							values[0].SetNumber(s1 + 1);
+							values[1].SetNumber(e);
+						}
+
 						for (int i = 0; i < ms.m_Level; i++)
 							values[i + 2] = ms.Capture(i, -1, -1);
 						result = executionContext.Results(values, ms.m_Level + 2);
@@ -530,7 +540,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					else if (k == 0 && m_Level == 0)
 						b.Append(m_Src, s, e - s);
 					else
-						b.Append(GetCapture(k, s, e).ToPrintString());
+						b.Append(GetCapture(k, s, e).ToPrintStringPlain());
 				}
 
 				i++;

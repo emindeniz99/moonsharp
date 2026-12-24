@@ -220,6 +220,15 @@ namespace MoonSharp.SourceGenerator
 			}
 		}
 
+		// A whole number that the type holds, integer or float, which is nearly every argument: the rules for the rest come after
+		// it. Every integer of 32 bits is exact as a double; one of 64 bits is when it is below 2^53.
+		static string WholeFirst(string integral, string type = null)
+		{
+			bool wide = integral == "long" || integral == "ulong";
+			return "				" + integral + " whole = unchecked((" + integral + ")d);\n" +
+				"				if (whole == d" + (wide ? " && d < 9007199254740992.0 && d > -9007199254740992.0" : "") + ") return " + (type == null ? "whole" : "(" + type + ")whole") + ";\n";
+		}
+
 		string NumberArgumentHelper(string type, string name, string min, string max, string convert, string extraTest = null, string integral = null)
 		{
 			NoConv();
@@ -236,8 +245,8 @@ namespace MoonSharp.SourceGenerator
 "		{\n" +
 "			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, TypeOf<" + type + ">.Value))\n" +
 "			{\n" +
-(integral != null ? "				long n;\n				if (args.MayHaveIntegers && args.TryGetIntegral(i, " + integral + ", name, out n)) return (" + type + ")n;\n" : "") +
 "				double d = args.NumberAt(i);\n" +
+(integral != null ? WholeFirst(type) + "				long n;\n				if (args.MayHaveIntegers && args.TryGetIntegral(i, " + integral + ", name, out n)) return unchecked((" + type + ")n);\n" : "") +
 body +
 "			}\n" +
 "			return (" + type + ")args.ToObject(i, TypeOf<" + type + ">.Value, name);\n" +
@@ -414,9 +423,10 @@ first +
 "		{\n" +
 "			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, TypeOf<" + type + ">.Value))\n" +
 "			{\n" +
+"				double d = args.NumberAt(i);\n" +
+WholeFirst(Names.Of(t.EnumUnderlyingType), type) +
 "				long n;\n" +
 "				if (args.MayHaveIntegers && args.TryGetIntegral(i, " + range + ", name, out n)) return unchecked((" + type + ")n);\n" +
-"				double d = args.NumberAt(i);\n" +
 "				if (" + tests + ")\n" +
 "					return (" + type + ")" + convert + ";\n" +
 "			}\n" +

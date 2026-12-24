@@ -12,7 +12,7 @@ file adds what an agent needs on top of it.
 |---|---|
 | Interpreter (`netstandard2.0` and `net45`) | `src/MoonSharp.Interpreter`: `Tree/` (parser and compiler), `Execution/` (bytecode and VM), `DataTypes/` (values, `Table`), `CoreLib/` (standard library), `Interop/` (CLR userdata), `ILLink.*.xml` (trimming) |
 | Unit tests | `src/MoonSharp.Interpreter.Tests` (`EndToEnd/`, `Units/`, `TestMore/`), Lua 5.2 differential cases in `Lua52Differential/` |
-| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityTestSources` (compiles the interpreter and the tests with Unity's defines and framework, runs nothing), `UnityImporterCheck` (the `.lua` importer against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `HardwireCheck` (compiles and runs what Hardwire generates), `HostCheck` (what `ScriptHost` and the worker do that only C# can ask), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `UnitySamplesCheck` (plays the samples of the Unity package, `src/Unity/Samples`, on the same stub), `DocSamples` (compiles and runs the samples of the documentation) |
+| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 10 and .NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityTestSources` (compiles the interpreter and the tests with Unity's defines and framework, runs nothing), `Il2cppInstructions` (searches those assemblies for IL that Unity 2021.3's il2cpp cannot convert), `UnityImporterCheck` (the `.lua` importer and the LuaCATS menu item against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `HardwireCheck` (compiles and runs what Hardwire generates), `HostCheck` (what `ScriptHost` and the worker do that only C# can ask), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `UnitySamplesCheck` (plays the samples of the Unity package, `src/Unity/Samples`, on the same stub), `DocSamples` (compiles and runs the samples of the documentation) |
 | Source generator | `src/MoonSharp.SourceGenerator` ([docs/source-generator.md](docs/source-generator.md)) |
 | Hardwire generator, REPL and CLI | `src/MoonSharp.Hardwire`, `src/MoonSharp` |
 | Debuggers | `src/MoonSharp.RemoteDebugger`, `src/MoonSharp.VsCodeDebugger`, `src/moonsharp-vscode-debug` (VS Code extension) |
@@ -70,6 +70,21 @@ the standing ones.
   `Type` with `TypeOf<T>.Value`. Ask first whether there is a custom converter at
   all (`HasClrToScript`, `HasScriptToClr`), and keep what a constructor can know.
   Both are cheap on .NET and Mono, so only an IL2CPP build shows them.
+- **No throw inside a catch block that can be on the stack once per level** of a recursion. Since .NET 9 each keeps about
+  15 KB of stack until the exception is caught for good, and 200 levels end the process
+  ([measured](docs/research/2026-12-24-stack-net10.md)). Use a filter or a `finally`, or throw after the block. A new way
+  for C# to call itself gets a line in `EndlessRecursions.cs`.
+- **Look before you store a reference in code that runs in every call.** With Unity's
+  incremental collector, its default, il2cpp marks the page after each store of a
+  reference, also of null, and after each copy of a `LuaValue`, also of a number: Lua
+  took 1.8 times as long, now 1.3 ([measured](docs/research/2026-12-24-collection-length.md#implemented-write-barriers)).
+  Copy a value into a slot, a field or an array element with `LuaValue.Set`, `SetNil`
+  or `SetNumber`, not with an assignment; into a local variable an assignment is free.
+  For any other field see `WriteBarrier`. `src/DevTools/Research/VmLoops/barriers.sh`
+  counts them and fails when a call or a game has more than before.
+- **No static fields in a type whose small methods run in every instruction.** il2cpp
+  asks in each method of such a type whether the class is initialized. Four of them in
+  `LuaValue` were 9% of the instructions of a script.
 - **No upstream pull requests** to moonsharp-devs/moonsharp without the owner's
   approval.
 
@@ -138,8 +153,8 @@ the alternative and ask the owner. Do not decide alone.
 
 ## Toolchain
 
-`mise install` in the repository root installs the pinned .NET SDK and .NET 8
-runtime, Java 17, Maven, Node and CMake ([mise.toml](mise.toml) says why each is
+`mise install` in the repository root installs the pinned .NET 10 SDK,
+Java 17, Maven, Node and CMake ([mise.toml](mise.toml) says why each is
 there). Run commands through `mise exec -- <command>` from the repository root, or
 in a shell where mise is active. `mise -C <dir> exec` also runs the command inside
 `<dir>`, so relative paths resolve from there. From the distribution: clang and
@@ -157,8 +172,11 @@ its working directory, so run it from its output folder:
 
 ```sh
 dotnet build -c Release src/TestRunners/DotNetCoreTestRunner
-(cd src/TestRunners/DotNetCoreTestRunner/bin/Release/net8.0 && timeout 600 dotnet DotNetCoreTestRunner.dll /unit)
+(cd src/TestRunners/DotNetCoreTestRunner/bin/Release/net10.0 && timeout 600 dotnet DotNetCoreTestRunner.dll /unit)
 ```
+
+The build also writes `bin/Release/net8.0`, for the servers of games that still run .NET 8. The `docker-ci` job runs it; mise does
+not install that runtime, so run it locally only where .NET 8 is on the machine.
 
 **The other runners** (interpreter changes):
 
@@ -169,7 +187,7 @@ dotnet build -c Release src/TestRunners/ConsoleTestRunner
 
 # The test sources compiled as Unity compiles them, without NUnit
 dotnet build -c Release src/TestRunners/EmbeddedTestRunner
-timeout 600 dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net8.0/EmbeddedTestRunner.dll
+timeout 600 dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net10.0/EmbeddedTestRunner.dll
 
 # NativeAOT, a stand-in for IL2CPP: JIT and AOT runs, checked against nativeaot-known-failures.txt
 timeout 1800 src/TestRunners/DotNetCoreTestRunner/nativeaot.sh
@@ -186,7 +204,7 @@ bytecode:
 
 ```sh
 dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli
-host=src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll
+host=src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll
 timeout 600 dotnet $host test src/Hosting/fixtures
 LANG=tr_TR.UTF-8 timeout 600 dotnet $host test --host dotnet-tr-TR src/Hosting/fixtures
 timeout 600 dotnet $host test --bytecode src/Hosting/fixtures
@@ -240,7 +258,7 @@ rm -rf "$d"
 With a running Docker daemon, `docker build -t moonsharp-ci . && docker run --rm moonsharp-ci`
 runs the whole job, as CI does; without one, the scratch build above is the check.
 
-**Unity package and `.lua` importer** (changes to `tools/upm`, `src/MoonSharp.UnityImporter`
+**Unity package and `.lua` importer** (changes to `tools/upm`, `src/MoonSharp.UnityImporter`, `src/Tools/MoonSharp.LuaCats`
 or `UnityAssetsScriptLoader`; staging needs `rsync`):
 
 ```sh
@@ -250,13 +268,14 @@ tools/upm/check-package.sh .upm-staging/org.moonsharp.debugger.vscode
 dotnet run -c Release --project src/TestRunners/UnityImporterCheck
 dotnet run -c Release --project src/TestRunners/UnityImporterCheck -p:UnitySources=true   # compiled as Unity does
 dotnet build -c Release src/TestRunners/UnityTestSources -clp:ErrorsOnly                  # the tests too
+dotnet run -c Release --project src/TestRunners/Il2cppInstructions                        # IL that Unity 2021.3 converts
 ```
 
 **Unity 7 on .NET 10** (changes to static fields, registries, threads or number conversions in the interpreter
-or the debugger; [docs/unity7.md](docs/unity7.md)): the embedded suite on the .NET 10 runtime, then the reload check:
+or the debugger; [docs/unity7.md](docs/unity7.md)): the embedded suite, which runs on .NET 10, then the reload check:
 
 ```sh
-(cd src/TestRunners/EmbeddedTestRunner/bin/Release/net8.0 && DOTNET_ROLL_FORWARD=LatestMajor timeout 600 dotnet EmbeddedTestRunner.dll)
+(cd src/TestRunners/EmbeddedTestRunner/bin/Release/net10.0 && timeout 600 dotnet EmbeddedTestRunner.dll)
 timeout 600 dotnet run -c Release --project src/TestRunners/CoreClrReloadCheck
 ```
 
@@ -272,12 +291,21 @@ python3 src/TestRunners/PhoneCheck/check.py --mono
 
 ```sh
 dotnet run -c Release
+dotnet run -c Release -p:Awaitable=true   # with Unity 2023.1's Awaitable in the stub
 ```
 
 **Hardwire** (changes to `src/MoonSharp.Hardwire` or a `PrepareForWiring`), in `src/TestRunners/HardwireCheck`:
 
 ```sh
 dotnet run -c Release -p:Generate=true && dotnet run -c Release
+```
+
+**Binding matrix** (changes to the converters between Lua and C# values, to overload resolution, to the source
+generator or to Hardwire): the same 6,136 calls through reflection, generated and Hardwire descriptors must give the
+same results ([README](src/DevTools/BindingMatrix/README.md)):
+
+```sh
+src/DevTools/BindingMatrix/run.sh          # add --aot for NativeAOT with generated descriptors
 ```
 
 **Source generator with another version of the library** (changes to `src/MoonSharp.SourceGenerator`, or to a public
@@ -302,7 +330,7 @@ python3 tools/controls/check.py
 ```
 
 **Size:** `tools/size/size.sh` (add `--nativeaot` for the NativeAOT numbers).
-**LuaCATS:** the commands in `.github/workflows/luacats.yml`.
+**LuaCATS** (also after a change to a `.lua` file of `src/Unity/Samples`): the commands in `.github/workflows/luacats.yml`.
 
 **Unity:** `.github/workflows/unity.yml` runs the suite in the editor and in a
 Linux IL2CPP player on 2021.3, 2022.3 and 6000.0. It needs the Unity secrets
@@ -332,7 +360,7 @@ dotnet run -c Release --project src/TestRunners/DocSamples
 
   ```sh
   dotnet build -c Release src/DevTools/Benchmarks
-  flock /tmp/moonsharp-bench.lock dotnet src/DevTools/Benchmarks/bin/Release/net8.0/Benchmarks.dll workloads 7
+  flock /tmp/moonsharp-bench.lock dotnet src/DevTools/Benchmarks/bin/Release/net10.0/Benchmarks.dll workloads 7
   ```
 
   Never start `dotnet build` (or anything that starts MSBuild or VBCSCompiler

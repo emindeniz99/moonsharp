@@ -66,7 +66,7 @@ owner decided for the table rewrite (docs/ROADMAP.md).
 ```
 
 - Each suite gets one fresh script context. `context.int64` creates it with the
-  int64 and uint64 modules (`ScriptHost.Create(true)`); without it the context has
+  int64 and uint64 modules, which need `"lua": "5.2"`; without it the context has
   `ScriptHost.PortableModules`. `context.lua` is the version of the language, `"5.5"` when it is missing; a suite that was written for Lua 5.2
   says `"lua": "5.2"`. A list, `"lua": ["5.2", "5.5"]`, is for a suite whose answers are the same in each version:
   every host runs it once per version, and reports the runs after the first under the suite's name with `@` and the
@@ -135,8 +135,8 @@ example `browser-firefox: 245 cases, 245 passed, 0 known failures; 0 new,
 
 ```sh
 dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli
-dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll test src/Hosting/fixtures
-dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll test --bytecode src/Hosting/fixtures
+dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll test src/Hosting/fixtures
+dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll test --bytecode src/Hosting/fixtures
 ```
 
 `test` also takes single suite files, and `--report out.json` writes every result

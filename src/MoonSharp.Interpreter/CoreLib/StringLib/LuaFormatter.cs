@@ -62,7 +62,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				t_Builder = sb = new StringBuilder(128);
 			sb.Length = 0;
 
-			string result;
+			string result = null;
 
 			try
 			{
@@ -71,18 +71,14 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 			catch (OutOfMemoryException) when (t_Builder == sb) // no __tostring has run: see ToLuaString
 			{
-				t_Builder = null;
 				throw LongText.NotEnoughMemory();
 			}
-			catch
+			finally
 			{
-				// The thread must not keep a text that was too long for the memory.
-				t_Builder = null;
-				throw;
+				// After an error too: the thread must not keep a text that was too long for the memory.
+				if (result == null || sb.Capacity > 4096)
+					t_Builder = null;
 			}
-
-			if (sb.Capacity > 4096)
-				t_Builder = null;
 
 			return executionContext.Result(result);
 		}
@@ -118,7 +114,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				case DataType.ClrFunction:
 				case DataType.Thread:
 				case DataType.UserData:
-					string text = v.ToPrintString();
+					string text = v.ToPrintStringPlain();
 					return text.Substring(text.LastIndexOf(' ') + 1);
 				default:
 					return "(null)";

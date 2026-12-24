@@ -106,7 +106,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 				if (name != null && meta.RawGetValue("__tostring").Type == DataType.Nil)
 				{
-					string text = value.ToPrintString();
+					string text = value.ToPrintStringPlain();
 					return executionContext.Result(name + text.Substring(text.IndexOf(':')));
 				}
 			}

@@ -165,8 +165,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// A function and a coroutine belong to a script too.
 			Closure function = Fn(other, "return function() end");
 			DynValue coroutine = other.CreateCoroutine(DynValue.NewClosure(function));
-			Assert.AreEqual(expected, Message(() => echo.Call<Closure, object>(function)));
-			Assert.AreEqual(expected, Message(() => echo.Call(function)));
+			Assert.AreEqual("ScriptRuntimeException: attempt to use a function owned by another script", Message(() => echo.Call<Closure, object>(function)));
+			Assert.AreEqual("ScriptRuntimeException: attempt to use a function owned by another script", Message(() => echo.Call(function)));
 			Assert.AreEqual(expected, Message(() => echo.Call<DynValue, object>(coroutine)));
 			Assert.AreEqual(expected, Message(() => echo.Call(coroutine)));
 			Assert.AreEqual(expected, Message(() => s.Call(DynValue.NewClosure(echo), new object[] { coroutine })));

@@ -82,9 +82,12 @@ declarations and `goto continue`-free loops with `<close>` values.
 
 - `DynValue.Type` is `DataType.Number` for both subtypes, and `Number` gives a double for both. `IsInteger` tells
   them apart; `Integer` gives the exact 64-bit value, also of a float that has one, and throws for `1.5`.
-- `DynValue.ToPrintString()` and `CastToString()` still write a float as Lua 5.2 does (`5` for `10 / 2`), because a
-  value does not know its script. `ToPrintString(script)` and `CastToString(script)` give what the script's `print`
-  shows (`5.0`).
+- `DynValue.ToPrintString()` and `CastToString()` write a float as the default version does (`5.0` for `10 / 2`
+  unless `Script.DefaultOptions.LanguageVersion` is Lua 5.2), because a value does not know its script.
+  `ToPrintString(script)` and `CastToString(script)` give what that script's `print` shows.
+- `_VERSION` is `Lua 5.5` in a Lua 5.5 script, as libraries expect it; `_MOONSHARP.version` has the interpreter's
+  version and `_MOONSHARP.luacompat` the script's version of Lua (`5.5` or `5.2`). The constant `Script.LUA_VERSION`
+  names the default, `5.5`.
 - An exception of a C# callback that is no `ScriptRuntimeException`, and an interrupt, stop the script: no Lua
   code runs after them, so a `__close` written in Lua is not called. A `__close` that is a C# function is called,
   once each, the last declared first; put the clean-up that must happen (a file, a lock) there. A call into the
@@ -111,7 +114,9 @@ the value is an integer, because the object is a `long`. Write `value.Number` or
 
 - Overloads: an integer takes the smallest integral type that holds it, before `double`; a float takes `double`.
 - `ScriptOptions.ExactInt64Interop` and the `int64` module are not needed and have no effect.
-- One callback serves scripts of both versions: a Lua 5.2 script gets the number it always had, also from a table without
-  a script (`new Table(null)`), whose integers become floats when a Lua 5.2 script gets it.
+- One callback serves scripts of both versions: a Lua 5.2 script gets the number it always had.
+- **A table shared by scripts of both versions** (`new Table(null)`) holds floats from the moment a Lua 5.2 script gets it, for the
+  Lua 5.5 script and for C# too. An id above 2^53 loses digits by it, and also when it only passes through a Lua 5.2 script. Send
+  such ids as text, or keep them out of shared tables.
 
 [MIGRATING.md](MIGRATING.md#c-and-the-integers-of-lua-55) has the rest.

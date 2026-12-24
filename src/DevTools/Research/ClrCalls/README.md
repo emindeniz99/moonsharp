@@ -35,6 +35,8 @@ cd src/DevTools/Research/ClrCalls
 ../UnityLocal/unity-il2cpp.sh DATA $WORK/il $WORK/main.cs time $PWD/calls.lua Generated "" 5 1
 ```
 
+[tools/arm64/speed.py](../../../../tools/arm64/README.md) compares the time of two commits in one command, as NativeAOT code and on Mono.
+
 `count.sh` needs gcc, valgrind and its headers. It counts .NET without tiered compilation, so without PGO:
 compare two builds with it, not .NET with Mono. The number of operations is in the times and counts of a case,
 the loop around them is too (`empty_loop`).

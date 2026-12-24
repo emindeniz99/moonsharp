@@ -6,7 +6,18 @@
     <AssemblyName>ops</AssemblyName>
     <Nullable>disable</Nullable>
     <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <!-- Also when the output folders are elsewhere. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
   </PropertyGroup>
+  <!-- dotnet publish -p:NativeAot=true. .NET 10, because its compiler takes a file with
+       the order of the functions (MethodOrder); it ignores the file without "Explicit". -->
+  <PropertyGroup Condition="'$(NativeAot)' == 'true'">
+    <TargetFrameworks>net10.0</TargetFrameworks>
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MethodOrder)' != ''">
+    <IlcArg Include="--method-layout:Explicit;--order:$(MethodOrder)" />
+  </ItemGroup>
   <ItemGroup>
     <Reference Include="MoonSharp.Interpreter" HintPath="$(MoonSharpDll)" />
   </ItemGroup>

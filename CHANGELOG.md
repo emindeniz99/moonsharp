@@ -87,8 +87,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   and values read, and no argument array or callback per call: what is left is
   a box per number and a `UserData` per object from C#.
 - Fewer allocations in the standard library: loops over `pairs`, `ipairs` and
-  `next` allocate nothing per step, library functions return numbers and strings
-  without a `DynValue`, and `table.sort`, `table.unpack` and `string.gsub` with a
+  `next` allocate nothing per step, library functions return numbers, strings and
+  several results (`string.find`, `gsub`, `table.unpack`) without a `DynValue`, and `table.sort`, `table.unpack` and `string.gsub` with a
   Lua function make none per element, comparison or capture.
 - Lua 5.2 semantics where MoonSharp differed: empty result lists, `and`/`or`
   results, operator precedence, multiple assignment, `%` with negative divisors,

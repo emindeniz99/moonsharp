@@ -49,6 +49,17 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (count == 1)
 					return executionContext.Return(t.RawGetValue(ii));
 
+				if (count <= 250)
+				{
+					int first;
+					LuaValue[] results = executionContext.ReserveResults(count, out first);
+
+					for (int i = 0; i < count; i++)
+						results[first + i] = t.RawGetValue(ii + i);
+
+					return ScriptExecutionContext.ResultInContext;
+				}
+
 				if (IsSmallerAsValues(t, ii, count))
 				{
 					// The values as a '...' tuple (ValueStack.VarArgs) over an array of their own.

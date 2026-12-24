@@ -279,6 +279,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void AllocationBudget_SeveralResultsOfALibraryFunction()
+		{
+			// The function writes its results to the value stack, where the instruction after the call takes them
+			// (128 to 280 bytes more before: an array, a tuple and a DynValue for each result). What is left are the
+			// strings, one for gsub and two for match, and the DynValue of the argument of next and modf.
+			AssertLuaBudget("find_plain", "local find = string.find\nreturn function(n) local s = 0 for i = 1, n do local a, b = find('key=value', '=', 1, true) s = s + a + b end return s end", NoAllocation);
+			AssertLuaBudget("find_condition", "local find = string.find\nreturn function(n) local s = 0 for i = 1, n do if find('key=value', 'v%a+') then s = s + 1 end end return s end", NoAllocation);
+			AssertLuaBudget("match_captures", "local match = string.match\nreturn function(n) local s = 0 for i = 1, n do local k, v = match('key=value', '(%a+)=(%a+)') s = s + #k + #v end return s end", 64);
+			AssertLuaBudget("gsub", "local gsub = string.gsub\nreturn function(n) local s = 0 for i = 1, n do local r, c = gsub('a b c', ' ', '_') s = s + #r + c end return s end", 32);
+			AssertLuaBudget("next", "local t = { x = 1.5 }\nreturn function(n) local s = 0 for i = 1, n do local k, v = next(t) s = s + v end return s end", 40);
+			AssertLuaBudget("unpack", "local t, unpack = { 1.5, 2.5, 3.5 }, table.unpack\nreturn function(n) local s = 0 for i = 1, n do local a, b, c = unpack(t) s = s + a + b + c end return s end", NoAllocation);
+			AssertLuaBudget("select", "local function f(...) local a, b = select(2, ...) return a + b end\nreturn function(n) local s = 0 for i = 1, n do s = s + f(i, 1.5, 2.5) end return s end", NoAllocation);
+			AssertLuaBudget("modf", "local modf = math.modf\nreturn function(n) local s = 0 for i = 1, n do local a, b = modf(i + 0.5) s = s + a + b end return s end", 40);
+		}
+
+		[Test]
 		public void AllocationBudget_ProtectedCall()
 		{
 			// pcall of a Lua function gets its frame from the VM: no tail call request with its data and

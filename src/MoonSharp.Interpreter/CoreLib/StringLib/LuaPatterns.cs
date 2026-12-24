@@ -62,6 +62,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		ScriptExecutionContext m_Context;
 		readonly int[] m_CapInit = new int[MaxCaptures];
 		readonly int[] m_CapLen = new int[MaxCaptures];
+		readonly LuaValue[] m_Results = new LuaValue[MaxCaptures + 2];
 		readonly StringBuilder m_Buffer = new StringBuilder();
 
 		static byte[] BuildClasses()
@@ -133,7 +134,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				int at = s.IndexOf(p, init - 1, StringComparison.Ordinal);
 				if (at < 0)
 					return DynValue.Nil;
-				return DynValue.NewTuple(DynValue.NewNumber(at + 1), DynValue.NewNumber(at + p.Length));
+				return executionContext.Results(at + 1, at + p.Length);
 			}
 
 			LuaPatterns ms = Rent(executionContext, s, p);
@@ -153,12 +154,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 					if (find)
 					{
-						var values = new DynValue[ms.m_Level + 2];
-						values[0] = DynValue.NewNumber(s1 + 1);
-						values[1] = DynValue.NewNumber(e);
+						LuaValue[] values = ms.m_Results;
+						values[0] = LuaValue.FromNumber(s1 + 1);
+						values[1] = LuaValue.FromNumber(e);
 						for (int i = 0; i < ms.m_Level; i++)
-							values[i + 2] = ms.GetCapture(i, -1, -1);
-						result = DynValue.NewTuple(values);
+							values[i + 2] = ms.Capture(i, -1, -1);
+						result = executionContext.Results(values, ms.m_Level + 2);
 					}
 					else
 					{
@@ -312,7 +313,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				b.Capacity = 256;
 
 			ms.Release();
-			return DynValue.NewTuple(DynValue.NewString(result), DynValue.NewNumber(n));
+			return executionContext.Results(LuaValue.FromString(result), LuaValue.FromNumber(n));
 		}
 
 		// Strings and numbers are read without creating a DynValue; anything else converts or fails as before.
@@ -481,10 +482,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (m_Level <= 1)
 				return executionContext.Result(Capture(0, s, e));
 
-			var values = new DynValue[m_Level];
+			// Read before any goes to the value stack: a capture can raise an error.
 			for (int i = 0; i < m_Level; i++)
-				values[i] = GetCapture(i, s, e);
-			return DynValue.NewTuple(values);
+				m_Results[i] = Capture(i, s, e);
+			return executionContext.Results(m_Results, m_Level);
 		}
 
 		// ---------------------------------------------------------------------------------------

@@ -13,6 +13,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// instruction raised m_RaisedError.
 		const int YIELD_SPECIAL_TRAP = -99;
 		const int ERROR_TRAP = -100;
+		const int RESULTS_TRAP = -101; // several results of a C# function are on the value stack: UseResults
 		const int NOT_FUSED = int.MinValue;
 
 		// The error an instruction raised, on its way from there to Processing_LoopValue. It is thrown only
@@ -526,7 +527,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.ReturnManyF:
 						{
 							errorPtr = instructionPtr;
-							int next = FusedReturnMany(i, code, ref errorPtr);
+							int next = FusedReturnMany(i.NumVal, -1, code, ref errorPtr);
 
 							if (next == NOT_FUSED)
 								goto unfused;
@@ -706,6 +707,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (instructionPtr == ERROR_TRAP)
 				return default(LuaValue);
+
+			if (instructionPtr == RESULTS_TRAP)
+			{
+				instructionPtr = UseResults(m_RootChunk.GetCodeArray(), ref errorPtr);
+				goto frame_changed;
+			}
 
 			LuaValue yieldRequest = m_ValueStack.Pop().ToScalar();
 
@@ -1765,10 +1772,33 @@ namespace MoonSharp.Interpreter.Execution.VM
 					throw TakeRaisedError();
 				}
 
+				bool inContext = ReferenceEquals(ret, ScriptExecutionContext.ResultInContext);
+				LuaValue result = inContext ? ctx.TakeResult() : LuaValue.Nil;
+
+				// Several results, above the arguments (ReserveResults).
+				if (inContext && result.Object == m_ValueStack)
+				{
+					int first = ValueStack.VarArgsStart(result.Number);
+
+					for (int k = first; k < m_ValueStack.Count; k++)
+						StringWork(ref m_ValueStack[k]);
+
+					if (call != null && handlers == null && instructionPtr >= 0)
+					{
+						m_ExecutionStack.RemoveLast();
+						m_FirstResult = first;
+						m_ResultsFunction = first - argsCount - 1;
+						m_ResultsAddress = instructionPtr;
+						return RESULTS_TRAP;
+					}
+
+					result = TakeResultList(first);
+				}
+
 				m_ValueStack.RemoveLast(argsCount + 1);
 
-				if (ReferenceEquals(ret, ScriptExecutionContext.ResultInContext))
-					m_ValueStack.Push(ctx.TakeResult());
+				if (inContext)
+					m_ValueStack.Push(result);
 				else
 					m_ValueStack.Push(ret);
 
@@ -2069,9 +2099,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// return a, b: leaves the function, and every caller that returns this call's results, and gives the values
 		/// to the instruction that takes them. Returns the address after it, or NOT_FUSED with nothing changed when the
-		/// results go to C#, to a frame with handlers or to an instruction that needs them as a tuple.
+		/// results go to C#, to a frame with handlers or to an instruction that needs them as a tuple. The values are the
+		/// top <paramref name="count"/> ones as return lists them when <paramref name="first"/> is negative, else the
+		/// results of a C# function from that slot on.
 		/// </summary>
-		private int FusedReturnMany(Instruction i, Instruction[] code, ref int errorPtr)
+		private int FusedReturnMany(int count, int first, Instruction[] code, ref int errorPtr)
 		{
 			int depth = 0;
 
@@ -2096,15 +2128,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			ValueStack stack = m_ValueStack;
-			int count = i.NumVal;
 
-			if (IsLongList(ref stack.Peek()))
-				return NOT_FUSED;
+			if (first < 0)
+			{
+				if (IsLongList(ref stack.Peek()))
+					return NOT_FUSED;
 
-			if (!stack.Peek().IsSingle)
-				count = ExpandLastArgument(count);
+				if (!stack.Peek().IsSingle)
+					count = ExpandLastArgument(count);
 
-			int first = stack.Count - count;
+				first = stack.Count - count;
+			}
+
 			int function = 0;
 			int returnAddress = 0;
 
@@ -2121,6 +2156,76 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			return GiveResults(function, first, count, returnAddress, code, ref errorPtr);
+		}
+
+		// What RESULTS_TRAP is about: the first of the results, which end at the top of the stack, the slot of the
+		// function that was called and the address after the call.
+		int m_FirstResult, m_ResultsFunction, m_ResultsAddress;
+
+		/// <summary>
+		/// Room on the value stack for <paramref name="count"/> results of the running library function, from
+		/// <paramref name="first"/> in the array it returns. The function writes all of them and then returns
+		/// ResultInContext.
+		/// </summary>
+		internal LuaValue[] ReserveResults(int count, out int first)
+		{
+			first = m_ValueStack.Count;
+			m_ValueStack.Resize(first + count);
+			CallResult = m_ValueStack.VarArgs(first, count);
+			return m_ValueStack.Items;
+		}
+
+		/// <summary>
+		/// Takes the values from <paramref name="first"/> on off the value stack, as one value with an array of its own.
+		/// </summary>
+		internal LuaValue TakeResultList(int first)
+		{
+			int count = m_ValueStack.Count - first;
+			ValueStack list = new ValueStack(count, count);
+			Array.Copy(m_ValueStack.Items, first, list.Items, 0, count);
+			list.Count = count;
+			m_ValueStack.CropAtCount(first);
+			return list.VarArgs(0, count);
+		}
+
+		/// <summary>
+		/// The result a library function left with Return or ReserveResults, for another C# function.
+		/// </summary>
+		internal LuaValue TakeResultOffStack()
+		{
+			LuaValue result = CallResult;
+			CallResult = default(LuaValue);
+			return result.Object == m_ValueStack ? TakeResultList(ValueStack.VarArgsStart(result.Number)) : result;
+		}
+
+		/// <summary>
+		/// Gives the results of a C# function to the instruction after its call, or to the one after the calls of
+		/// the functions that return them, as <see cref="FusedReturnMany"/> does. Any other instruction gets one
+		/// value that stands for them all.
+		/// </summary>
+		private int UseResults(Instruction[] code, ref int errorPtr)
+		{
+			if (m_Debug.ActiveDebugger == null)
+			{
+				Instruction user = code[m_ResultsAddress];
+				int count = m_ValueStack.Count - m_FirstResult;
+
+				if (TakesResults(user))
+					return GiveResults(m_ResultsFunction, m_FirstResult, count, m_ResultsAddress, code, ref errorPtr);
+
+				if (user.OpCode == OpCode.Ret)
+				{
+					int next = FusedReturnMany(count, m_FirstResult, code, ref errorPtr);
+
+					if (next != NOT_FUSED)
+						return next;
+				}
+			}
+
+			LuaValue list = TakeResultList(m_FirstResult);
+			m_ValueStack.CropAtCount(m_ResultsFunction);
+			m_ValueStack.Push(list);
+			return m_ResultsAddress;
 		}
 
 		/// <summary>
@@ -2151,6 +2256,41 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Pop:
 				case OpCode.TblInitI:
 					return user.NumVal == 1;
+
+				// These use the value on top of the stack, one value: the first result.
+				case OpCode.JLt:
+				case OpCode.JLe:
+				case OpCode.JEq:
+				case OpCode.AddF:
+				case OpCode.SubF:
+				case OpCode.MulF:
+				case OpCode.DivF:
+				case OpCode.ModF:
+				case OpCode.PowF:
+					return user.NumVal3 >> InstructionFusion.PopShift > 0;
+				case OpCode.TestF:
+				case OpCode.GetFieldF:
+				case OpCode.GetIndexF:
+				case OpCode.SelfF:
+					return (user.NumVal3 & (InstructionFusion.TableLocal | InstructionFusion.TableUpvalue)) == 0;
+				case OpCode.Scalar:
+				case OpCode.Not:
+				case OpCode.Jf:
+				case OpCode.JfOrPop:
+				case OpCode.JtOrPop:
+				case OpCode.Concat:
+				case OpCode.Less:
+				case OpCode.LessEq:
+				case OpCode.Eq:
+				case OpCode.Add:
+				case OpCode.Sub:
+				case OpCode.Mul:
+				case OpCode.Div:
+				case OpCode.Mod:
+				case OpCode.Power:
+				case OpCode.Index:
+				case OpCode.IndexN:
+					return true;
 				default:
 					return false;
 			}
@@ -2159,7 +2299,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Runs the instruction at <paramref name="address"/>, which takes the results of a call that has returned:
 		/// <paramref name="count"/> values on the value stack from <paramref name="first"/>, above the slot of the
-		/// function that was called. Each counts as one value. Returns the address after it.
+		/// function that was called; at least one. Each counts as one value. Returns the address after it. For an
+		/// instruction that uses one value, it leaves the first one and returns its address.
 		/// </summary>
 		private int GiveResults(int function, int first, int count, int address, Instruction[] code, ref int errorPtr)
 		{
@@ -2193,6 +2334,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Pop:
 					stack.CropAtCount(function);
 					return address + 1;
+				case OpCode.TblInitI:
+				case OpCode.Call:
+				case OpCode.ThisCall:
+					break;
+				default:
+					items[function] = items[first];
+					stack.CropAtCount(function + 1);
+					return address;
 			}
 
 			errorPtr = address + 1;

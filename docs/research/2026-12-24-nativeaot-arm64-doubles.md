@@ -12,7 +12,9 @@ Afterwards the double is another number. No error is raised.
 | Linux ARM64, NativeAOT, .NET 10.0.13 | 0 | 0 | 0 |
 | Linux ARM64, JIT, .NET 8.0.32, optimised | 0 | 0 | 0 |
 
-These ran under qemu-aarch64 8.2.2, built on x64 with the SDK 10.0.402, `clang` and `lld` 18. The eight tests are a catch, a `finally`
+The same on a real processor (Neoverse N2, run 51581036775), in the lines that its log has: 20 of 40 with .NET 8.0.32 and 0 of 40 with 10.0.13. [C]
+
+The table was measured under qemu-aarch64 8.2.2, built on x64 with the SDK 10.0.402, `clang` and `lld` 18. The eight tests are a catch, a `finally`
 before it, a second exception from a catch, and collections on the way, each through 1 and 20 frames. Without an exception nothing
 is wrong. [C]
 
@@ -25,7 +27,7 @@ program without the loop finds nothing. [C]
 `ubuntu-24.04-arm`, .NET 8.0.32, run 51576088940): "Expected: less than -9223372036854763808 But was: 10". The number is
 `long.MinValue` + 12000. The test computes its limit from a `long` as a double, times 0.2, 0.5 and 0.8, in a loop that catches an
 exception each time. In a copy of that loop the compiler has the double in d8. [C] That the garbage in d8 was what made the limit
-`long.MinValue` in that run is the explanation that fits; the register was not seen. The program itself has not run on a real processor yet.
+`long.MinValue` in that run is the explanation that fits; the register was not seen.
 
 **Apple.** .NET 10 has a fault with the same effect on macOS: [dotnet/runtime 135616](https://github.com/dotnet/runtime/issues/135616),
 reported for 10.0.11 to 10.0.15 and open. The unwind data in the Mach-O file has the flags of these registers in the wrong place, by
@@ -41,6 +43,8 @@ No issue for Linux was found with four searches, and what changed between 9 and 
   restored by `stp` and `ldp`. IL2CPP throws with C++ exceptions, whose unwinder restores them. [C]
 - Not .NET with the JIT: it puts the same two locals in d8 and d9, and both stay right. [C]
 - Not x64 on Linux, which has no such registers.
+
+With .NET 10 the whole NativeAOT suite passes on that machine, 2145 of 2145.
 
 What it means for the interpreter's own methods was not looked at.
 

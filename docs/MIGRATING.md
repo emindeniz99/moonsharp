@@ -2935,3 +2935,8 @@ struct parameter or result are left out with a message.
 **After:** a `ScriptRuntimeException`, "collection nesting exceeds 200 levels", also for lists nested that deep.
 
 **Affected:** hosts that pass lists or dictionaries of unregistered types, nested deeper than 200 levels.
+
+## The source generator leaves inherited private setters alone
+
+A protected property with `[MoonSharpVisible(true)]` and a private setter could be written through a derived class when
+the descriptor was generated. It is read-only there now, as with reflection.

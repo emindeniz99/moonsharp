@@ -472,6 +472,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `coroutine.resume` and a `coroutine.wrap` function refuse a coroutine of another `Script`
   ("attempt to resume a coroutine owned by another script"); it ran inside the other script's
   call. The host's `Coroutine.Resume` is unchanged.
+- `Script.LoadString` and `DoString` refuse a dump as text (`MoonSharp_dump_b64::...`) while
+  `Options.BinaryChunks` is not `Allowed`: a text can be a player's, and nothing checks the code of a
+  dump. `LoadStream` and `LoadFile` take the host's own dumps as before.
 
 ### Removed
 

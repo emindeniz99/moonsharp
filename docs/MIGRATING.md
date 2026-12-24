@@ -2746,13 +2746,36 @@ the code of a dump, so such a script could end the process.
 **After:** the same by default. `script.Options.BinaryChunks` limits the dumps that `load`, `loadstring`, `loadsafe`,
 `loadfile`, `loadfilesafe`, `dofile` and `require` take: `Allowed`, `FromScriptLoader` (only the files that the script
 loader returns) or `Refused`. A refused dump gives the error of `load`'s mode argument, "attempt to load a binary
-chunk (mode is 't')". What the host loads itself with `LoadString`, `LoadStream` and `LoadFile` is not limited.
+chunk (mode is 't')". What the host loads itself with `LoadStream` and `LoadFile` is not limited.
 
 `ScriptHost` uses `FromScriptLoader`. Modules that the host passes to `Load` can still be dumps, as can the source of
 `Run` and `Validate`.
 
 **Affected:** scripts in a `ScriptHost` that call `load` with a dump. A host that wants it back sets
 `host.Script.Options.BinaryChunks = BinaryChunks.Allowed`.
+
+## A text from the host is a dump only where dumps are allowed
+
+**Before:** `Script.LoadString` and `DoString` (and `LoadStringAsync`, `DoStringAsync`) ran a compiled chunk when the
+text started with `MoonSharp_dump_b64::`, whatever `Options.BinaryChunks` said. A host that gave a player's text to
+`DoString` ran the player's bytecode, which nothing checks.
+
+**After:** with `BinaryChunks.Allowed`, the default, the same. With `FromScriptLoader` or `Refused` such a text is
+refused with the error of `load`, a `SyntaxErrorException` "attempt to load a binary chunk (mode is 't')". Source is
+compiled as before. `LoadStream`, `DoStream`, `LoadFile` and `DoFile` take every dump, as bytes or as text: they are
+the way for a dump the host made itself.
+
+```csharp
+script.Options.BinaryChunks = BinaryChunks.FromScriptLoader;
+script.DoString(textFromAPlayer);                 // source only
+script.DoStream(new MemoryStream(myOwnDump));     // the host's dump
+```
+
+`ScriptHost` still takes a dump as text in `Validate`, `Load` and `Run`: that is its documented way for precompiled
+scripts, and it reads it as a stream.
+
+**Affected:** hosts that set `BinaryChunks` and pass their own dump as text to `LoadString` or `DoString`. Use
+`LoadStream` or `LoadFile`.
 
 ## "not enough memory" is a Lua error
 

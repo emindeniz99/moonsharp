@@ -586,11 +586,53 @@ return y;
 					+ "loadfile" + file + "loadfilesafe" + file + "dofile" + file + "require" + file + "text 8",
 					s.Call(s.LoadString(code), dump).String);
 
-				// The host's own calls load dumps in any case.
+				// The host's own streams and files load dumps in any case.
 				byte[] bytes = Convert.FromBase64String(dump.Substring("MoonSharp_dump_b64::".Length));
-				Assert.AreEqual(7, s.Call(s.LoadString(dump)).Number);
 				Assert.AreEqual(7, s.Call(s.LoadStream(new MemoryStream(bytes))).Number);
+				Assert.AreEqual(7, s.Call(s.LoadStream(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(dump)))).Number);
+				Assert.AreEqual(7, s.DoStream(new MemoryStream(bytes)).Number);
 				Assert.AreEqual(7, s.Call(s.LoadFile("f")).Number);
+				Assert.AreEqual(7, s.DoFile("f").Number);
+			}
+		}
+
+		// A text that the host gives to DoString can be a player's: it is source, never bytecode, unless the host
+		// allows the dumps of scripts too.
+		[Test]
+		public void BinDump_ATextFromTheHostIsADumpOnlyWhereDumpsAreAllowed()
+		{
+			string dump = new Script().DoString("return string.dump(load('return 7'))").String;
+			const string Refused = "attempt to load a binary chunk (mode is 't')";
+
+			foreach (BinaryChunks option in new[] { BinaryChunks.Allowed, BinaryChunks.FromScriptLoader, BinaryChunks.Refused })
+			{
+				Script s = new Script();
+				s.Options.BinaryChunks = option;
+
+				var ways = new Dictionary<string, Func<DynValue>>
+				{
+					{ "LoadString", () => s.Call(s.LoadString(dump)) },
+					{ "DoString", () => s.DoString(dump) },
+					{ "LoadStringAsync", () => s.Call(s.LoadStringAsync(dump).GetAwaiter().GetResult()) },
+					{ "DoStringAsync", () => s.DoStringAsync(dump).GetAwaiter().GetResult() },
+				};
+
+				foreach (var way in ways)
+				{
+					if (option == BinaryChunks.Allowed)
+					{
+						Assert.AreEqual(7, way.Value().Number, way.Key);
+					}
+					else
+					{
+						var e = Assert.Throws<SyntaxErrorException>(() => way.Value(), way.Key + " with " + option);
+						StringAssert.Contains(Refused, e.Message);
+					}
+				}
+
+				// Source is source under every value, also when it is what the base64 text holds.
+				Assert.AreEqual(8, s.DoString("return 8").Number);
+				Assert.AreEqual(9, s.DoString("MoonSharp_dump_b64::" + Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes("return 9"))).Number);
 			}
 		}
 

@@ -560,6 +560,26 @@ write into the locals of its caller. What can be noticed:
 - Lua 5.5: a named vararg table (`...t`) whose `n` cannot be read is the
   error "vararg table has no proper 'n'" in every case; a dump could make it a
   `NullReferenceException`.
+- A dump with Luau's instructions (the flag in its header: `//`, `{}` in a
+  string, or any `for ... in` loop compiled with `GeneralizedIteration`) loads
+  only in a `Script` that has `LuauFeatures` set. Before, any `Script` loaded
+  it, also one that refuses the same source. Set the option where the dump is
+  loaded, or compile without it.
+- A string or a file is one dump: bytes after its end are "bad binary format
+  (Bytes after the end of the chunk)". Before, they were ignored. A stream that
+  the host passes to `LoadStream` is read up to the end of the dump and can
+  hold more behind it, as before.
+- A text that starts with `MoonSharp_dump_b64::` is a dump: under mode `t` (and
+  for `LoadString` and `DoString` where `BinaryChunks` is not `Allowed`) it is
+  "attempt to load a binary chunk", and when its base64 holds no dump it is
+  "bad binary format (Not a MoonSharp chunk)". Before, source text in that
+  wrapping was compiled as source.
+- What the check needs while it runs counts against `MemoryLimit` and is given
+  back when the load ends: about 13 bytes for an instruction, more for code
+  with deep expressions. A dump whose check needs more than a few times its
+  own length is refused ("the dump takes too much to check").
+- A script that loads a long dump with `load` can be stopped by
+  `InterruptHandler` during the check.
 
 ## `debug.getmetatable` returns nil for values without a metatable
 

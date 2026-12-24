@@ -448,6 +448,12 @@ namespace MoonSharp.Interpreter
 		/// until the load ends, with <paramref name="textLength"/> characters. <paramref name="work"/> goes to the interrupt
 		/// handler, as instructions.
 		/// </summary>
+		internal void ChargeLoad(long bytes)
+		{
+			Charge(bytes);
+			m_LoadBytes += bytes;
+		}
+
 		internal void CountTokens(int tokens, long textLength, int work)
 		{
 			long bytes = (long)MemoryMeter.TokenBytes * tokens + 2 * textLength;
@@ -631,6 +637,8 @@ namespace MoonSharp.Interpreter
 
 			if (code.StartsWith(StringModule.BASE64_DUMP_HEADER, StringComparison.Ordinal))
 			{
+				// With this start it is a dump, whatever follows.
+				CheckMode(mode, "binary");
 				code = code.Substring(StringModule.BASE64_DUMP_HEADER.Length);
 				byte[] data;
 
@@ -644,7 +652,12 @@ namespace MoonSharp.Interpreter
 				}
 
 				using (MemoryStream ms = new MemoryStream(data))
-					return LoadStream(ms, globalTable, codeFriendlyName, mode);
+				{
+					if (!Processor.IsDumpStream(new UndisposableStream(ms)))
+						throw BadBinaryFormat(new ArgumentException("Not a MoonSharp chunk"));
+
+					return LoadStream(ms, globalTable, codeFriendlyName, mode, true);
+				}
 			}
 
 			CheckMode(mode, "text");
@@ -702,7 +715,8 @@ namespace MoonSharp.Interpreter
 			return new SyntaxErrorException(default(Tree.Token), "bad binary format ({0})", reason.Message);
 		}
 
-		DynValue LoadStream(Stream stream, Table globalTable, string codeFriendlyName, string mode)
+		// whole: the stream holds one chunk and nothing else, as a string or a file does.
+		DynValue LoadStream(Stream stream, Table globalTable, string codeFriendlyName, string mode, bool whole = false)
 		{
 			this.CheckScriptOwnership(globalTable);
 
@@ -740,11 +754,12 @@ namespace MoonSharp.Interpreter
 				DynValue function;
 				int address = m_ByteCode.BeginLoad();
 				bool loaded = false;
+				long held = LoadBytes; // what the reader and the check need while they run
 
 				try
 				{
 					bool hasUpvalues;
-					m_MainProcessor.Undump(codeStream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, out hasUpvalues);
+					m_MainProcessor.Undump(codeStream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, whole, out hasUpvalues);
 					function = hasUpvalues ? MakeClosure(address, globalTable ?? m_GlobalTable) : MakeClosure(address);
 					loaded = true;
 				}
@@ -756,6 +771,7 @@ namespace MoonSharp.Interpreter
 				finally
 				{
 					m_ByteCode.EndLoad(address, loaded);
+					LoadBytes = held;
 
 					if (!loaded)
 						DropSource(source);
@@ -846,7 +862,7 @@ namespace MoonSharp.Interpreter
 			else if (code is byte[])
 			{
 				using (MemoryStream ms = new MemoryStream((byte[])code))
-					return LoadStream(ms, globalContext, friendlyFilename ?? filename, mode);
+					return LoadStream(ms, globalContext, friendlyFilename ?? filename, mode, true);
 			}
 			else if (code is Stream)
 			{

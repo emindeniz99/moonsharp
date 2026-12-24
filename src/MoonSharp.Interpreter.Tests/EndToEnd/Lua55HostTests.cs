@@ -1125,9 +1125,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				byte[] dump = DumpOf(script, code, locations);
 				Assert.AreEqual(new byte[] { 0x7F, 0x70, 1, (byte)(locations ? 7 : 6) }, new byte[] { dump[8], dump[9], dump[10], dump[11] });
 
-				// A Lua 5.5 script without the option runs it; a Lua 5.2 script refuses it.
-				Script plain = Lua55();
-				Assert.AreEqual(r.Tuple[0].String, plain.Call(plain.LoadStream(new System.IO.MemoryStream(dump))).Tuple[0].String);
+				// A Lua 5.5 script with the option runs it. One without it refuses the dump as it refuses the source,
+				// and so does a Lua 5.2 script.
+				Script other = Lua55();
+				Assert.Throws<SyntaxErrorException>(() => other.LoadStream(new System.IO.MemoryStream(dump)));
+				other.Options.LuauFeatures = LuauFeatures.All;
+				Assert.AreEqual(r.Tuple[0].String, other.Call(other.LoadStream(new System.IO.MemoryStream(dump))).Tuple[0].String);
 				Assert.Throws<SyntaxErrorException>(() => Lua52().LoadStream(new System.IO.MemoryStream(dump)));
 			}
 		}

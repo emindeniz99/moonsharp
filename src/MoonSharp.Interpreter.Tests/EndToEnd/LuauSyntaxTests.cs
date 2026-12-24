@@ -469,8 +469,15 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 			var dump = new MemoryStream();
 			script.Dump(script.LoadString(code), dump, locations);
 			dump.Position = 0;
-			Assert.AreEqual(DataType.Function, new Script().LoadStream(dump).Type, "a Script without the option loads it");
-			return dump.ToArray()[11] & ~4;
+			int flags = dump.ToArray()[11] & ~4;
+
+			// A Script without the option loads what its own compiler could have written.
+			if ((flags & Luau) == 0)
+				Assert.AreEqual(DataType.Function, new Script().LoadStream(dump).Type);
+			else
+				StringAssert.Contains("the chunk was compiled with Luau syntax", Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(dump)).Message);
+
+			return flags;
 		}
 
 		// Code of Lua 5.2 compiles to the same instructions and locations with the option, but for its generic for loops.

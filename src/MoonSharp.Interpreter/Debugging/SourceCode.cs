@@ -27,10 +27,29 @@ namespace MoonSharp.Interpreter.Debugging
 				// Split when someone asks: a debugger or a message with a snippet. A load does not.
 				if (m_Lines == null)
 				{
-					List<string> lines = new List<string>();
-					lines.Add(string.Format("-- Begin of chunk : {0} ", Name));
-					lines.AddRange(Code.Split('\n'));
-					m_Lines = lines.ToArray();
+					string first = string.Format("-- Begin of chunk : {0} ", Name);
+					int count = 2;
+
+					for (int i = Code.IndexOf('\n'); i >= 0; i = Code.IndexOf('\n', i + 1))
+						count++;
+
+					// Counted before they are made (Script.MemoryLimit): the array, and each line as a string, without
+					// the line breaks.
+					OwnerScript.ChargeSource(this, Execution.VM.MemoryMeter.ArrayBytes + (8L + 24) * count
+						+ 2L * (Code.Length - (count - 2) + first.Length));
+
+					string[] lines = new string[count];
+					lines[0] = first;
+					int start = 0;
+
+					for (int n = 1; n < count; n++)
+					{
+						int end = n == count - 1 ? Code.Length : Code.IndexOf('\n', start);
+						lines[n] = Code.Substring(start, end - start);
+						start = end + 1;
+					}
+
+					m_Lines = lines;
 				}
 
 				return m_Lines;

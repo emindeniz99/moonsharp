@@ -294,8 +294,8 @@ namespace MoonSharp.Interpreter
 
 		SourceCode AddSource(string name, string code)
 		{
-			// The text, and its lines once more, and the name with the two instructions that hold it.
-			long bytes = 2 * MemoryMeter.StringBytes(code.Length) + 3 * MemoryMeter.StringBytes(name.Length);
+			// The text, and the name with the two instructions that hold it. The lines are counted when they are made.
+			long bytes = MemoryMeter.StringBytes(code.Length) + 3 * MemoryMeter.StringBytes(name.Length);
 			SourceCode source = new SourceCode(name, code, m_Sources.Count, this);
 			ChargeSource(source, bytes);
 			m_Sources.Add(source);

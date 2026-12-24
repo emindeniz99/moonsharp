@@ -312,15 +312,54 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// the chunk above stays, and each failed load would be 200 KB
 			Assert.IsTrue(s.MeasureMemory() < before + 16384, "holds " + (s.MeasureMemory() - before) + " bytes more");
 
-			// loads that the limit stops: each chunk is 2.4 MB and counts twice, with its lines
+			// loads that the limit stops: each chunk is 2.4 MB, and the first one stays
 			s.Globals["big"] = new string(' ', 1200000);
 			DynValue r = s.DoString("local t, m = {} for i = 1, 5 do local ok, f, e = pcall(load, big) if ok and f then t[#t + 1] = f else m = e or f end end return #t, m");
-			Assert.AreEqual(0, r.Tuple[0].Number);
+			Assert.AreEqual(1, r.Tuple[0].Number);
 			StringAssert.Contains("not enough memory", r.Tuple[1].String);
 			s.Globals["big"] = DynValue.Nil;
-			long more = s.MeasureMemory() - before;
+			long more = s.MeasureMemory() - before - 2400000;
 			Assert.IsTrue(more < 65536, "holds " + more + " bytes more");
 			Assert.AreEqual(1000, s.DoString("local t = {} for i = 1, 1000 do t[i] = {} end return #t").Number);
+		}
+
+		// The lines of a source are made for whoever asks for them, a debugger or GetCodeSnippet, and are the
+		// script's memory then: 24 bytes and its characters for each line, and the array.
+		[Test]
+		public void MemoryLimit_TheLinesOfASourceAreCountedWhenTheyAreMade()
+		{
+			Script s = Limited();
+			s.LoadString(new System.Text.StringBuilder().Insert(0, "-- 10 chars\n", 1000).ToString(), null, "lines");
+			long before = s.MeasureMemory();
+			string[] lines = s.GetSourceCode(s.SourceCodeCount - 1).Lines;
+
+			Assert.AreEqual(1002, lines.Length);
+			long expected = 24 + 8 * 1002 + 1000 * (24 + 2 * 11) + (24 + 2 * lines[0].Length) + 24;
+			Assert.AreEqual(expected, s.MeasureMemory() - before);
+			Assert.AreSame(lines, s.GetSourceCode(s.SourceCodeCount - 1).Lines);
+			Assert.AreEqual(expected, s.MeasureMemory() - before);
+
+			// 5 million lines in 10 MB of text are 240 MB as strings: over any limit that the text fits in
+			s = Limited(64 * MB);
+			s.LoadString(new System.Text.StringBuilder().Insert(0, " \n", 5000000).ToString(), null, "lines");
+			Debugging.SourceCode source = s.GetSourceCode(s.SourceCodeCount - 1);
+			ScriptRuntimeException e = Assert.Throws<ScriptRuntimeException>(() => GC.KeepAlive(source.Lines));
+			StringAssert.EndsWith("not enough memory", e.Message);
+			Assert.IsTrue(s.MeasureMemory() < 64 * MB);
+		}
+
+		// Every load split its source into lines before it compiled it, and charged the text once more for them:
+		// 10 MB of text in 5 million lines took 240 MB under a limit of 64 MB, and ended a host with a hard cap.
+		[Test]
+		public void MemoryLimit_ALoadDoesNotMakeTheLinesOfItsSource()
+		{
+			AllocationBudgetTests.SkipUnlessMeasurable();
+			Script s = Limited(64 * MB);
+			string code = new System.Text.StringBuilder().Insert(0, " \n", 5000000).ToString();
+			long before = AllocationBudgetTests.AllocatedBytes();
+			s.LoadString(code, null, "lines");
+			long allocated = AllocationBudgetTests.AllocatedBytes() - before;
+			Assert.IsTrue(allocated < 1 * MB, "allocated " + allocated);
 		}
 
 		[Test]
@@ -386,7 +425,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void MemoryLimit_CodeTheHostLoads()
 		{
-			Assert.Throws<ScriptRuntimeException>(() => Limited().LoadString(new string(' ', 1500000)));
+			// the text is counted once: its lines are made, and counted, when somebody asks for them
+			Assert.Throws<ScriptRuntimeException>(() => Limited().LoadString(new string(' ', 2500000)));
+			Limited().LoadString(new string(' ', 1500000));
 
 			Script s = Limited();
 			Assert.Throws<ScriptRuntimeException>(() =>

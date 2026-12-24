@@ -16,6 +16,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public string Name;
 		public string NameWhat;
 		public bool IsTailCall;
+		// With tailCallers: a function that ended in the tail call of the level above. Lua has no such level.
+		public bool TailCaller;
 	}
 
 	/// <summary>
@@ -36,9 +38,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// The call <paramref name="level"/> levels below the top; false when the stack is not that deep. A C#
 		/// function that waits for the result of a call (pcall) is a level of its own. A running Lua function on
-		/// top, which only a message handler written in C# sees, is at <paramref name="location"/>.
+		/// top, which only a message handler written in C# sees, is at <paramref name="location"/>. A Lua function
+		/// that ended in a tail call is a level only with <paramref name="tailCallers"/>.
 		/// </summary>
-		internal bool GetCallInfo(int level, out CallInfo info, SourceRef location = null)
+		internal bool GetCallInfo(int level, out CallInfo info, SourceRef location = null, bool tailCallers = false)
 		{
 			info = new CallInfo() { Function = DynValue.Nil, CurrentLine = -1, NameWhat = "" };
 
@@ -52,6 +55,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				ref CallStackItem c = ref CompleteFrame(i);
 				bool caller = c.Continuation != null;
+				bool ended = EndedInTailCall(i);
+
+				// As in Lua, a function that ended in a tail call is no level: the one it called says so. What is
+				// left of a frame that pcall made is pcall.
+				if (ended && !tailCallers)
+				{
+					if (!caller)
+					{
+						location = CallLocation(ref c, i + 1);
+						continue;
+					}
+
+					level++;
+				}
 
 				if (level == 0)
 				{
@@ -66,7 +83,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						info.Location = location;
 					}
 
-					info.IsTailCall = (c.Flags & CallStackItemFlags.TailCall) != 0;
+					info.IsTailCall = (c.Flags & CallStackItemFlags.TailCall) != 0 || (!tailCallers && EndedInTailCall(i + 1));
+					info.TailCaller = ended;
 				}
 
 				if (level == (caller ? 1 : 0))
@@ -88,6 +106,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			return false;
+		}
+
+		/// <summary>
+		/// The level of debug.getinfo, which does not count a function that ended in a tail call, as a level that
+		/// counts those too: what debug.traceback lists.
+		/// </summary>
+		internal int LevelWithTailCallers(int level)
+		{
+			int all = 0;
+
+			for (int i = 0; i < m_ExecutionStack.Count && level >= 0; i++)
+			{
+				int levels = m_ExecutionStack.Peek(i).Continuation != null ? 2 : 1;
+				int skipped = EndedInTailCall(i) ? 1 : 0;
+
+				if (level < levels - skipped)
+					return all + skipped + level;
+
+				level -= levels - skipped;
+				all += levels;
+			}
+
+			return all + level;
 		}
 
 		internal int CountCallLevels()

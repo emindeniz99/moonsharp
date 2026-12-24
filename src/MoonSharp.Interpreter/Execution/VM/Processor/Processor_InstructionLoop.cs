@@ -406,6 +406,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 							else if (m_Lua55)
 							{
+								// A float instruction of a Lua 5.5 chunk was an integer one that met two floats
+								// (see there). It met something else: it is the integer one again.
+								if (i.FusedOpCode < OpCode.JLtI && i.FusedOpCode != OpCode.ModF)
+								{
+									i.FusedOpCode += OpCode.JLtI - OpCode.JLt;
+									goto case OpCode.JLtI;
+								}
+
 								// Numbers that are not two floats: integers (Processor_Integers.cs). An integer that
 								// a host gave to a Lua 5.2 script takes the instructions that are not fused.
 								errorPtr = instructionPtr;
@@ -898,6 +906,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 									if (!(converted < 9007199254740992.0 && converted > -9007199254740992.0))
 										goto other;
+								}
+
+								// Where two floats were, two floats come again as a rule: the float instruction
+								// takes this place, and gives it back when it meets anything else. It knows no
+								// integer constant and not the remainder of Lua 5.5.
+								if (integer == 0 && (flags & InstructionFusion.OtherConst) == 0 && i.FusedOpCode != OpCode.ModI)
+								{
+									i.FusedOpCode -= OpCode.JLtI - OpCode.JLt;
+									goto case OpCode.JLt;
 								}
 
 								top -= flags >> InstructionFusion.PopShift;

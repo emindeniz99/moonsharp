@@ -130,5 +130,51 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("10,20,30,40,50 5 integer:1,integer:2,integer:3 bcd "
 				+ "1 2 2 3 4 5 6 6 7 8 nil nil 0 nil nil 0 6 nil 2", got);
 		}
+
+		[Test]
+		public void Lua55_AFusedInstructionThatMetFloatsStillKnowsIntegers()
+		{
+			// One instruction each, fed integers, floats, both, strings and tables in turn, and again.
+			string got = Run(@"
+				local r = {}
+				local function put(v) r[#r + 1] = math.type(v) and math.type(v) .. ':' .. tostring(v) or tostring(v) end
+				local function add(a, b) local c = a + b return c end
+				local function sub(a, b) local c = a - b return c end
+				local function mul(a, b) local c = a * b return c end
+				local function div(a, b) local c = a / b return c end
+				local function pow(a, b) local c = a ^ b return c end
+				local function mod(a, b) local c = a % b return c end
+				local function lt(a, b) if a < b then return 'lt' end return 'ge' end
+				local function le(a, b) if a <= b then return 'le' end return 'gt' end
+				local m = setmetatable({}, { __add = function() return 'add' end, __lt = function() return true end,
+					__le = function() return false end })
+				local big = math.maxinteger
+
+				for round = 1, 3 do
+					put(add(1, 2)) put(add(1.5, 2.5)) put(add(1.5, 2.5)) put(add(1, 2)) put(add(1, 2.5)) put(add(big, 1) == math.mininteger)
+					put(add('1', 2)) put(add(m, 1)) put(add(0.5, 0.25)) put(add(3, 4))
+					put(sub(5, 7)) put(sub(5.5, 7)) put(sub(5.5, 0.5)) put(sub(5, 7))
+					put(mul(3, 4)) put(mul(0.5, 4.0)) put(mul(big, 2)) put(mul(0.5, 3))
+					put(div(7, 2)) put(div(7.0, 2.0)) put(div(8, 2)) put(pow(2, 10)) put(pow(2.0, 0.5) == math.sqrt(2)) put(pow(2, 3))
+					put(mod(7, 3)) put(mod(7.5, 2.0)) put(mod(-7.5, 2.0)) put(mod(-7, 3)) put(mod(5.0, math.huge)) put(mod(-5.0, math.huge))
+					put(lt(1, 2)) put(lt(1.5, 0.5)) put(lt(2, 1)) put(lt(big, 2^63)) put(lt(2^63, big)) put(lt('a', 'b')) put(lt(m, m))
+					put(lt(0.5, 1.5)) put(lt(3, 3))
+					put(le(1, 1)) put(le(1.5, 1.5)) put(le(big, big + 0.0)) put(le(big + 0.0, big)) put(le('b', 'a')) put(le(m, m)) put(le(2, 1))
+					put(pcall(add, 1, {})) put(pcall(lt, 1, 'x'))
+				end
+
+				return table.concat(r, ' ')");
+
+			string round = "integer:3 float:4.0 float:4.0 integer:3 float:3.5 true integer:3 add float:0.75 integer:7 "
+				+ "integer:-2 float:-1.5 float:5.0 integer:-2 "
+				+ "integer:12 float:2.0 integer:-2 float:1.5 "
+				+ "float:3.5 float:3.5 float:4.0 float:1024.0 true float:8.0 "
+				+ "integer:1 float:1.5 float:0.5 integer:2 float:5.0 float:inf "
+				+ "lt ge ge lt ge lt lt lt ge "
+				+ "le le le gt gt gt gt "
+				+ "false false";
+
+			Assert.AreEqual(round + " " + round + " " + round, got);
+		}
 	}
 }

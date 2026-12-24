@@ -767,7 +767,7 @@ end");
 		[Test]
 		public void Dap_IntegersAndFloatsAreShownApart()
 		{
-			using var host = new DebuggedHost(@"function f(n, ...)
+			using var host = new DebuggedHost(LuaVersion.Lua55, @"function f(n, ...)
 	local whole, half, big = 5, 5.0, math.maxinteger
 	local limit <const> = n + 1
 	local t = { 1, 2.0, [3.5] = 1.0 }
@@ -811,7 +811,7 @@ end");
 		[Test]
 		public void Dap_ConditionsAndLogPointsUseTheOperatorsOfLua55()
 		{
-			using var host = new DebuggedHost(@"function f(n)
+			using var host = new DebuggedHost(LuaVersion.Lua55, @"function f(n)
 	for i = 1, n do
 		seen = i
 	end
@@ -831,7 +831,7 @@ end");
 		[Test]
 		public void Dap_ToBeClosedVariablesAndTheirHandlers()
 		{
-			using var host = new DebuggedHost(@"function f()
+			using var host = new DebuggedHost(LuaVersion.Lua55, @"function f()
 	local file <close> = setmetatable({ name = 'f' }, { __close = function(v, e)
 		local closing = v.name
 		log = closing

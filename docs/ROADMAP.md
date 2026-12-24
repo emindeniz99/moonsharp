@@ -479,8 +479,10 @@ What a first release needs is on a page of its own, with the steps: [release-rea
 - What Lua 5.5 mode still lacks, in one place (2026-12-24; details in [lua-differences.md](lua-differences.md#lua-55-mode)
   and `src/DevTools/Research/Lua55/official-suite.md`):
   - **Language:** a `__close` handler cannot yield, the one gap of `<close>`. Nothing else of the syntax is missing.
-  - **Library:** the debug library has no hooks (`debug.sethook`, `gethook`) and no `extraargs` or names inside
-    `__close` in `debug.getinfo`, and `debug.upvaluejoin` has no effect; `string.format("%p")`; `collectgarbage`
+  - **Library:** the debug library has no hooks (`debug.sethook`, `gethook`) and no `debug.getlocal` and `setlocal`.
+    `debug.getinfo` has no option `r` (`ftransfer`, `ntransfer`), no `activelines` (`L`), no `extraargs` and no names inside
+    `__close`; `istailcall` is false after an ordinary tail call, and level 0 of a suspended coroutine is its function, where Lua
+    has `yield`. There is no `io.popen`. `collectgarbage`
     takes the options of 5.5 but the collector is .NET's, so `"param"`, `"step"` and the generational mode change
     nothing and `"count"` is the memory the limit counts; numbers have no metatable through `debug.setmetatable`
     until the host branch; a code point above `10FFFF` in `"\u{...}"` is a syntax error (strings are UTF-16).

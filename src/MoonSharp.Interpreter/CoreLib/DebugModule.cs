@@ -125,41 +125,40 @@ namespace MoonSharp.Interpreter.CoreLib
 			return v;
 		}
 
+		// The function at arg and the index after it, from 0, of the functions on upvalues. The function is null, and the index
+		// invalid, for one of C#, which has no upvalues.
+		static Closure UpvalueArgument(ScriptExecutionContext executionContext, CallbackArguments args, int arg, string function, out int index)
+		{
+			long n = executionContext.Lua55 ? Lua55.Library55.Integer(args, arg + 1, function)
+				: Interop.Converters.NumericConversions.TruncateToInt32(args.AsType(arg + 1, function, DataType.Number, false).Number);
+
+			Closure closure = args[arg].Type == DataType.ClrFunction ? null : args.AsType(arg, function, DataType.Function, false).Function;
+			index = closure != null && n >= 1 && n <= closure.GetUpvaluesCount() ? (int)n - 1 : -1;
+			return closure;
+		}
+
 		[MoonSharpModuleMethod]
 		public static DynValue getupvalue(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			var index = Interop.Converters.NumericConversions.TruncateToInt32(args.AsType(1, "getupvalue", DataType.Number, false).Number) - 1;
-
-			if (args[0].Type == DataType.ClrFunction)
-				return DynValue.Nil;
-
-			var fn = args.AsType(0, "getupvalue", DataType.Function, false).Function;
-
-			if (index < 0 || index >= fn.GetUpvaluesCount())
-				return DynValue.Nil;
-
-			return DynValue.NewTuple(
-				DynValue.NewString(fn.GetUpvalueName(index)),
-				fn.GetUpvalue(index));
+			int index;
+			Closure fn = UpvalueArgument(executionContext, args, 0, "getupvalue", out index);
+			return index < 0 ? DynValue.Void : DynValue.NewTuple(DynValue.NewString(fn.GetUpvalueName(index)), fn.GetUpvalue(index));
 		}
-
 
 		[MoonSharpModuleMethod]
 		public static DynValue upvalueid(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			var index = Interop.Converters.NumericConversions.TruncateToInt32(args.AsType(1, "getupvalue", DataType.Number, false).Number) - 1;
+			int index;
+			Closure fn = UpvalueArgument(executionContext, args, 0, "upvalueid", out index);
 
-			if (args[0].Type == DataType.ClrFunction)
+			if (index >= 0)
+				return executionContext.Whole(fn.Upvalues[index].Id);
+
+			if (executionContext.Lua55)
 				return DynValue.Nil;
 
-			var fn = args.AsType(0, "getupvalue", DataType.Function, false).Function;
-
-			if (index < 0 || index >= fn.GetUpvaluesCount())
-				return DynValue.Nil;
-
-			return executionContext.Whole(fn.Upvalues[index].Id);
+			throw ScriptRuntimeException.BadArgument(1, "upvalueid", "invalid upvalue index");
 		}
-
 
 		// A function of another Script, which a C# function of the host can hand over, is not this script's to
 		// change: its upvalues would hold values of this script, or share one with a function here.
@@ -172,15 +171,14 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue setupvalue(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			var index = Interop.Converters.NumericConversions.TruncateToInt32(args.AsType(1, "setupvalue", DataType.Number, false).Number) - 1;
+			if (args.Count < 3)
+				throw ScriptRuntimeException.BadArgumentValueExpected(2, "setupvalue");
 
-			if (args[0].Type == DataType.ClrFunction)
-				return DynValue.Nil;
+			int index;
+			Closure fn = UpvalueArgument(executionContext, args, 0, "setupvalue", out index);
 
-			var fn = args.AsType(0, "setupvalue", DataType.Function, false).Function;
-
-			if (index < 0 || index >= fn.GetUpvaluesCount())
-				return DynValue.Nil;
+			if (index < 0)
+				return DynValue.Void;
 
 			CheckOwner(executionContext, fn);
 			fn.SetUpvalue(index, args[2]);
@@ -188,27 +186,24 @@ namespace MoonSharp.Interpreter.CoreLib
 			return DynValue.NewString(fn.GetUpvalueName(index));
 		}
 
-
+		// upvaluejoin (f1, n1, f2, n2): upvalue n1 of f1 becomes the variable that is upvalue n2 of f2.
 		[MoonSharpModuleMethod]
 		public static DynValue upvaluejoin(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue f1 = args.AsType(0, "upvaluejoin", DataType.Function, false);
-			DynValue f2 = args.AsType(2, "upvaluejoin", DataType.Function, false);
-			int n1 = args.AsInt(1, "upvaluejoin") - 1;
-			int n2 = args.AsInt(3, "upvaluejoin") - 1;
+			int n1, n2;
+			Closure f1 = UpvalueArgument(executionContext, args, 0, "upvaluejoin", out n1);
 
-			Closure c1 = f1.Function;
-			Closure c2 = f2.Function;
-			CheckOwner(executionContext, c1);
-			CheckOwner(executionContext, c2);
-
-			if (n1 < 0 || n1 >= c1.GetUpvaluesCount())
+			if (n1 < 0)
 				throw ScriptRuntimeException.BadArgument(1, "upvaluejoin", "invalid upvalue index");
-			
-			if (n2 < 0 || n2 >= c2.GetUpvaluesCount())
+
+			Closure f2 = UpvalueArgument(executionContext, args, 2, "upvaluejoin", out n2);
+
+			if (n2 < 0)
 				throw ScriptRuntimeException.BadArgument(3, "upvaluejoin", "invalid upvalue index");
 
-			c2.Upvalues[n2] = c1.Upvalues[n1];
+			CheckOwner(executionContext, f1);
+			CheckOwner(executionContext, f2);
+			f1.Upvalues[n1] = f2.Upvalues[n2];
 
 			return DynValue.Void;
 		}

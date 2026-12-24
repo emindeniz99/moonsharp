@@ -2090,7 +2090,7 @@ Where an answer differs from Lua 5.2:
   in front of a file name. `short_src` is the same name without a leading `=` or
   `@`, not cut to 60 characters.
 - Option `L` is accepted and adds no `activelines`.
-- `nups` counts `_ENV` for every function, as `debug.getupvalue` does.
+- `nups` counts `_ENV` for every function, as `debug.getupvalue` does (its last upvalue, when the function uses no global).
 - A tail call keeps the caller's frame, so the caller is still a level and
   `istailcall` is false. It is true once the VM replaced the frame (deep tail
   recursion) and for a file that `dofile` runs.
@@ -4529,3 +4529,16 @@ its arguments when the first one starts with `#`. `io.type()` without an argumen
 it is, so `pcall(assert, false, t)` gives `t`.
 
 **Affected:** scripts that pass a table or a boolean as the message of `assert`: the assertion still fails, with another text.
+
+## Upvalues have the order of Lua, and `debug.upvaluejoin` changes its first function
+
+**Before:** `_ENV` was upvalue 1 of every function. `debug.setupvalue(g, 1, v)` replaced the environment of `g`, not its first captured
+variable. `debug.upvaluejoin(f1, n1, f2, n2)` changed `f2`; `debug.setupvalue(g, 1)` without a value stored nil.
+
+**After:** upvalues are numbered in the order of their first use, as in Lua. `_ENV` has its place where the function first uses a global.
+A function that uses none still has it, as its last upvalue, which Lua does not: `dynamic.eval`, `load` and `require` find the environment
+of their caller there. `upvaluejoin` makes upvalue `n1` of `f1` refer to upvalue `n2` of `f2`. `setupvalue` wants a value, `upvalueid` of an
+index that does not exist is an error (nil in Lua 5.5 mode), and `getupvalue` and `setupvalue` of one give no result.
+
+**Affected:** scripts and hosts (`Closure.GetUpvalue`, `SetUpvalue`, `GetUpvalueName`) that skip upvalue 1 or read `_ENV` there: look for the
+name. A chunk from `load` still has `_ENV` as upvalue 1.

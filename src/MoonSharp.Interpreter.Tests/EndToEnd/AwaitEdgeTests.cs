@@ -1,0 +1,411 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using NUnit.Framework;
+
+namespace MoonSharp.Interpreter.Tests.EndToEnd
+{
+	/// <summary>
+	/// A script that waits for C# work, where it is easy to get wrong: work that answers too early, too often or
+	/// never, a wait together with the other forced yield, what is left of a call that was stopped.
+	/// </summary>
+	[TestFixture]
+	public class AwaitEdgeTests
+	{
+		// Work whose OnCompleted does what the test says with the action.
+		sealed class Work : ScriptAwaitable
+		{
+			public bool Done;
+			public int Results;
+			public Action<Work, Action> Subscribe;
+			public Action Continuation;
+
+			public override bool IsCompleted { get { return Done; } }
+			public override void OnCompleted(Action continuation) { Continuation = continuation; Subscribe(this, continuation); }
+			public override DynValue GetResult(Script script) { Results++; return DynValue.NewNumber(7); }
+		}
+
+		static Script NewScript(Work work, List<string> log = null)
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.Globals["wait"] = DynValue.NewCallback((ctx, args) => { work.Done = false; return ctx.Await(work); });
+			script.Globals["log"] = DynValue.NewCallback((ctx, args) => { log.Add(args[0].ToPrintString()); return DynValue.Void; });
+			return script;
+		}
+
+		[Test]
+		public void AwaitEdge_WorkThatAnswersInsideOnCompleted()
+		{
+			Work work = new Work { Subscribe = (w, action) => { w.Done = true; action(); } };
+			Task<DynValue> run = NewScript(work).DoStringAsync("local n = 0 for i = 1, 50 do n = n + wait() end return n");
+
+			Assert.IsTrue(run.IsCompleted);
+			Assert.AreEqual(350, run.Result.Number);
+			Assert.AreEqual(50, work.Results, "the result of each wait is taken once");
+		}
+
+		[Test]
+		public void AwaitEdge_WorkThatAnswersTwice()
+		{
+			var log = new List<string>();
+			Work work = new Work { Subscribe = (w, action) => { } };
+			Task<DynValue> run = NewScript(work, log).DoStringAsync("log(wait()) log(wait()) return 'end'");
+
+			Action first = work.Continuation;
+			work.Done = true;
+			first();
+			first(); // the second wait is not done: nothing may run
+			Assert.AreEqual("7", string.Join(",", log));
+			Assert.IsFalse(run.IsCompleted);
+
+			work.Done = true;
+			work.Continuation();
+			work.Continuation();
+			Assert.AreEqual("7,7", string.Join(",", log));
+			Assert.AreEqual("end", run.Result.String);
+			Assert.AreEqual(2, work.Results);
+		}
+
+		[Test]
+		public void AwaitEdge_WorkThatAnswersOnAnotherThreadWhileItIsAskedTo()
+		{
+			// The answer races with the end of OnCompleted, 2000 times: the script goes on exactly once each time.
+			Work work = new Work();
+			work.Subscribe = (w, action) => ThreadPool.QueueUserWorkItem(_ => { w.Done = true; action(); });
+			Task<DynValue> run = NewScript(work).DoStringAsync("local n = 0 for i = 1, 2000 do n = n + wait() end return n");
+
+			Assert.IsTrue(run.Wait(TimeSpan.FromSeconds(60)), "the script came to its end");
+			Assert.AreEqual(14000, run.Result.Number);
+			Assert.AreEqual(2000, work.Results);
+		}
+
+		[Test]
+		public void AwaitEdge_WorkThatNeverAnswersCanBeStopped()
+		{
+			Work work = new Work { Subscribe = (w, action) => { } };
+			var stop = new CancellationTokenSource();
+			Script script = NewScript(work);
+			Coroutine coroutine = script.CreateCoroutine(script.LoadString("wait() return 1")).Coroutine;
+			Task<DynValue> run = coroutine.ResumeAsync(stop.Token);
+
+			Assert.IsFalse(run.IsCompleted);
+			stop.Cancel();
+			Assert.IsTrue(run.IsCanceled);
+
+			// dead for good, not a second life
+			Assert.AreEqual(CoroutineState.Dead, coroutine.State);
+			Assert.IsNull(coroutine.Awaited);
+			var error = Assert.Throws<ScriptRuntimeException>(() => coroutine.Resume());
+			StringAssert.Contains("cannot resume dead coroutine", error.Message);
+
+			work.Done = true;
+			work.Continuation();
+			Assert.AreEqual(0, work.Results, "the late answer is nobody's");
+			Assert.AreEqual(2, script.DoString("return 1 + 1").Number);
+		}
+
+		[Test]
+		public void AwaitEdge_AWrappedCoroutineThatWaitsWhereItsCallerCannot()
+		{
+			var log = new List<string>();
+			Work work = new Work { Subscribe = (w, action) => { } };
+			Script script = NewScript(work, log);
+
+			Task<DynValue> run = script.DoStringAsync(@"
+				inner = coroutine.create(function() local v = wait() log('inner ' .. v) return v end)
+				local ok, message = pcall(table.sort, { 2, 1 }, function(a, b) coroutine.resume(inner) return a < b end)
+				log(tostring(ok) .. ' ' .. tostring(message))
+				log(coroutine.status(inner))
+				return 'outer goes on'");
+
+			Assert.IsTrue(run.IsCompleted, "the outer script did not wait");
+			Assert.AreEqual("outer goes on", run.Result.String);
+			StringAssert.Contains("false ", log[0]);
+			StringAssert.Contains("attempt to wait for a task across a CLR-call boundary", log[0]);
+
+			// The inner one still waits, and goes on when somebody who can wait resumes it.
+			Assert.AreEqual("suspended", log[1]);
+			work.Done = true;
+			Assert.AreEqual(7, script.DoStringAsync("return select(2, coroutine.resume(inner))").Result.Number);
+			Assert.AreEqual("inner 7", log[2]);
+		}
+
+		[Test]
+		public void AwaitEdge_AWaitAndTheYieldOfAutoYieldCounter()
+		{
+			foreach (int counter in new[] { 1, 2, 3, 7, 50 })
+			{
+				Work work = new Work { Subscribe = (w, action) => { } };
+				Script script = NewScript(work);
+				Coroutine coroutine = script.CreateCoroutine(script.LoadString("local n = 0 for i = 1, 20 do n = n + wait() + i end return n")).Coroutine;
+				coroutine.AutoYieldCounter = counter;
+
+				DynValue result = coroutine.Resume();
+				int waits = 0, steps = 0;
+
+				while (coroutine.State == CoroutineState.ForceSuspended)
+				{
+					Assert.Less(steps++, 100000, "counter " + counter + ": the coroutine comes to its end");
+
+					if (coroutine.Awaited != null)
+					{
+						Assert.AreSame(work, coroutine.Awaited);
+						Assert.IsFalse(work.Done, "counter " + counter + ": a wait that is over is no longer named");
+						work.Done = true;
+						waits++;
+					}
+
+					result = coroutine.Resume();
+				}
+
+				Assert.AreEqual(20, waits, "counter " + counter);
+				Assert.AreEqual(20 * 7 + 210, result.Number, "counter " + counter);
+			}
+		}
+
+		[Test]
+		public void AwaitEdge_ANewCallStartsItsOwnCount()
+		{
+			Work work = new Work { Subscribe = (w, action) => { } };
+			Script script = NewScript(work);
+			long seen = 0;
+			script.Options.InterruptHandler = n => { seen = Math.Max(seen, n); return false; };
+
+			const string Loop = "for i = 1, 20000 do end";
+			script.DoString(Loop);
+			long plain = seen;
+			Assert.Greater(plain, 0);
+
+			// a call that waits and comes to its end, one that is stopped while it waits, one that fails after a wait
+			seen = 0;
+			Task<DynValue> ended = script.DoStringAsync(Loop + " wait() " + Loop);
+			work.Done = true;
+			work.Continuation();
+			Assert.IsTrue(ended.IsCompleted);
+			Assert.Greater(seen, plain, "the count went on after the wait");
+
+			var stop = new CancellationTokenSource();
+			Task<DynValue> stopped = script.DoStringAsync(Loop + " wait()", cancellationToken: stop.Token);
+			stop.Cancel();
+			Assert.IsTrue(stopped.IsCanceled);
+
+			Task<DynValue> failed = script.DoStringAsync(Loop + " wait() error('x')");
+			work.Done = true;
+			work.Continuation();
+			Assert.IsTrue(failed.IsFaulted);
+
+			seen = 0;
+			script.DoString(Loop);
+			Assert.AreEqual(plain, seen, "a plain call after them");
+
+			seen = 0;
+			Task<DynValue> again = script.DoStringAsync(Loop + " wait()");
+			long before = seen;
+			work.Done = true;
+			work.Continuation();
+			Assert.IsTrue(again.IsCompleted);
+			Assert.AreEqual(plain, before, "a new call that waits");
+		}
+
+		/// <summary>
+		/// What the continuation or the error handler of a callback's tail call returns is a value of the script. A
+		/// request to wait or to yield there was handed to the script as that value, or ended the call silently.
+		/// </summary>
+		[Test]
+		public void AwaitEdge_AContinuationOrAnErrorHandlerCannotWait()
+		{
+			foreach (bool waits in new[] { true, false })
+			{
+				Work work = new Work { Subscribe = (w, action) => { } };
+				Script script = NewScript(work);
+				CallbackFunction request = new CallbackFunction((ctx, args) => waits ? ctx.Await(work) : DynValue.NewYieldReq(new DynValue[0]));
+				script.Globals["tail"] = DynValue.NewCallback((ctx, args) => DynValue.NewTailCallReq(
+					new TailCallData { Function = args[0], Args = new DynValue[0], Continuation = request, ErrorHandler = request }));
+				string expected = waits ? "attempt to wait for a task across a CLR-call boundary" : "attempt to yield across a CLR-call boundary";
+
+				foreach (string body in new[] { "return 7", "error('x')" })
+				{
+					foreach (string code in new[]
+					{
+						"local ok, v = pcall(tail, function() BODY end) return 'got', ok, v",
+						"local ok, v = pcall(function() return tail(function() BODY end) end) return 'got', ok, v",
+						"local ok, v = pcall(function() local v = tail(function() BODY end) return v end) return 'got', ok, v",
+					})
+					{
+						string chunk = code.Replace("BODY", body);
+						Coroutine coroutine = script.CreateCoroutine(script.LoadString(chunk)).Coroutine;
+						DynValue result = coroutine.Resume();
+
+						Assert.AreEqual(DataType.Tuple, result.Type, chunk);
+						Assert.AreEqual("got", result.Tuple[0].String, chunk);
+						Assert.IsFalse(result.Tuple[1].Boolean, chunk);
+						StringAssert.Contains(expected, result.Tuple[2].String, chunk);
+					}
+				}
+			}
+		}
+
+		[Test]
+		public void AwaitEdge_AMessageHandlerOfXpcallCannotWait()
+		{
+			Work work = new Work { Subscribe = (w, action) => { } };
+			Task<DynValue> run = NewScript(work).DoStringAsync("return xpcall(function() error('e') end, function(m) return wait() end)");
+
+			Assert.IsTrue(run.IsCompleted, "nothing waits");
+			Assert.IsFalse(run.Result.Tuple[0].Boolean);
+			StringAssert.Contains("error in error handling", run.Result.Tuple[1].String);
+		}
+
+		// What a stripped player leaves of UniTask: the name, and no GetAwaiter.
+		public struct UniTaskLeftover
+		{
+		}
+
+		public class Stripped
+		{
+			public UniTaskLeftover Load() { return new UniTaskLeftover(); }
+		}
+
+		[Test]
+		public void AwaitEdge_AnAwaitableWithoutGetAwaiterSaysWhatToDo()
+		{
+			// The Mono runner registers every type that a script meets, and a registered type is a value.
+			Interop.RegistrationPolicies.IRegistrationPolicy policy = UserData.RegistrationPolicy;
+
+			foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized })
+			{
+				UserData.RegistrationPolicy = Interop.InteropRegistrationPolicy.Default;
+				UserData.RegisterType<Stripped>(mode);
+
+				try
+				{
+					Script script = new Script();
+					script.Globals["game"] = new Stripped();
+
+					var error = Assert.Throws<ScriptRuntimeException>(() => script.DoString("return game:Load()"));
+					StringAssert.Contains("Stripped.Load returns ", error.Message);
+					StringAssert.Contains("UniTaskLeftover, whose GetAwaiter was removed by code stripping: use generated bindings "
+						+ "([MoonSharpUserData] with the source generator), return a Task, or keep the type in link.xml", error.Message);
+
+					// a registered type of such a name is a value like any other
+					UserData.RegisterType<UniTaskLeftover>(mode);
+					Assert.AreEqual(DataType.UserData, script.DoString("return game:Load()").Type);
+				}
+				finally
+				{
+					UserData.UnregisterType<Stripped>();
+					UserData.UnregisterType<UniTaskLeftover>();
+					UserData.RegistrationPolicy = policy;
+				}
+			}
+		}
+
+		public class Item
+		{
+			public string Name { get; set; }
+		}
+
+		public class Tasks
+		{
+			public readonly TaskCompletionSource<Item> Item = new TaskCompletionSource<Item>();
+			public readonly TaskCompletionSource<int> Number = new TaskCompletionSource<int>();
+
+			public Task Null() { return null; }
+			public Task<string> NullOfT() { return null; }
+			public Task<Item> Later() { return Item.Task; }
+			public Task<int> Fails() { return Number.Task; }
+			public object AsObject() { return Number.Task; }
+		}
+
+		static void WithTasks(Action<Script, Tasks> test)
+		{
+			foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized })
+			{
+				UserData.RegisterType<Tasks>(mode);
+				UserData.RegisterType<Item>(mode);
+
+				try
+				{
+					Script script = new Script();
+					Tasks tasks = new Tasks();
+					script.Globals["tasks"] = tasks;
+					test(script, tasks);
+				}
+				finally
+				{
+					UserData.UnregisterType<Tasks>();
+					UserData.UnregisterType<Item>();
+				}
+			}
+		}
+
+		[Test]
+		public void AwaitEdge_AMethodThatReturnsNullForATask()
+		{
+			WithTasks((script, tasks) =>
+			{
+				// nil, as for any method that returns null, and no wait
+				Assert.AreEqual("nil nil", script.DoString("return tostring(tasks:NullOfT()) .. ' ' .. tostring(tasks:Null())").String);
+			});
+		}
+
+		[Test]
+		public void AwaitEdge_AMethodDeclaredObjectGivesTheTaskItself()
+		{
+			WithTasks((script, tasks) =>
+			{
+				UserData.RegisterType<Task<int>>(InteropAccessMode.Reflection);
+
+				try
+				{
+					DynValue task = script.DoString("return tasks:AsObject()");
+					Assert.AreSame(tasks.Number.Task, task.UserData.Object);
+				}
+				finally
+				{
+					UserData.UnregisterType<Task<int>>();
+				}
+			});
+		}
+
+		[Test]
+		public void AwaitEdge_ATaskOfARegisteredType()
+		{
+			WithTasks((script, tasks) =>
+			{
+				Task<DynValue> run = script.DoStringAsync("return tasks:Later().Name");
+				tasks.Item.SetResult(new Item { Name = "sword" });
+				Assert.AreEqual("sword", run.Result.String);
+			});
+		}
+
+		[Test]
+		public void AwaitEdge_TheErrorIsTheTasksOwnException()
+		{
+			WithTasks((script, tasks) =>
+			{
+				Task<DynValue> run = script.DoStringAsync("return select(2, pcall(function() return tasks:Fails() end))");
+				tasks.Number.SetException(new Exception[] { new InvalidOperationException("the first"), new ArgumentException("the second") });
+
+				StringAssert.Contains("the first", run.Result.String);
+				Assert.IsFalse(run.Result.String.Contains("One or more errors"), run.Result.String);
+			});
+
+			// An error of a script that C# passes on keeps its text, with the position of the call that waited; none when
+			// pcall, a C# function, made that call, as without the wait.
+			Script outer = new Script();
+			var source = new TaskCompletionSource<string>();
+			outer.Globals["get"] = DynValue.NewCallback((ctx, args) => ctx.Await(source.Task));
+			Task<DynValue> call = outer.DoStringAsync("return select(2, pcall(function() return get() end))");
+			source.SetException(new ScriptRuntimeException("from below"));
+			StringAssert.EndsWith(": from below", call.Result.String);
+			Assert.IsFalse(call.Result.String.Contains("Exception"), call.Result.String);
+
+			source = new TaskCompletionSource<string>();
+			call = outer.DoStringAsync("return select(2, pcall(get))");
+			source.SetException(new ScriptRuntimeException("from below"));
+			Assert.AreEqual("from below", call.Result.String);
+		}
+	}
+}

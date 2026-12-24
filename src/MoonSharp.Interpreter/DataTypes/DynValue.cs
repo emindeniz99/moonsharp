@@ -441,6 +441,19 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// A request to suspend the coroutine until <paramref name="awaitable"/> is done: what
+		/// <see cref="ScriptExecutionContext.Await(ScriptAwaitable)"/> returns for work that is not.
+		/// </summary>
+		internal static DynValue NewAwaitReq(ScriptAwaitable awaitable)
+		{
+			return new DynValue()
+			{
+				m_Object = new YieldRequest() { Forced = true, Awaited = awaitable },
+				m_Type = DataType.YieldRequest,
+			};
+		}
+
+		/// <summary>
 		/// Creates a new tuple initialized to the specified values. No values give <see cref="Void"/>, the
 		/// empty result of a function that returns nothing, so <c>select('#', f())</c> is 0 for a C#
 		/// function that returns <c>NewTuple()</c>, as in Lua.

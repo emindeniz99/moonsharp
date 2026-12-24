@@ -11,9 +11,10 @@ using MoonSharp.Interpreter.Interop.StandardDescriptors;
 namespace MoonSharp.Interpreter.Interop
 {
 	/// <summary>
-	/// Gives scripts the add and remove of a CLR event. A handler type with only reference parameters gets one delegate for
-	/// all the script handlers of an object. For any other (<c>Action&lt;int&gt;</c>) each Lua function is a delegate of its
-	/// own (<see cref="Closure.ToDelegate{TDelegate}"/>), so a raised event reaches it without boxes.
+	/// Gives scripts the add and remove of a CLR event. Each Lua function is a delegate of its own on the event
+	/// (<see cref="Closure.ToDelegate{TDelegate}"/>), as with += in C#, so a raised event reaches it without boxes or a list.
+	/// Where the platform cannot make that delegate, or the handler has more than four parameters, a handler type with only
+	/// reference parameters still works: one delegate passes the arguments on to all the script handlers of an object.
 	/// </summary>
 	public class EventMemberDescriptor : IMemberDescriptor
 	{
@@ -176,12 +177,28 @@ namespace MoonSharp.Interpreter.Interop
 			return MethodMemberDescriptor.CheckMethodIsCompatible(invoke, throwException);
 		}
 
-		private static bool NeedsTypedHandler(MethodInfo invoke)
+		/// <summary>
+		/// Whether the functions go on the event as delegates of the event's type. Asked once: remove has to look where add
+		/// put them, also when a factory for the type is registered in between.
+		/// </summary>
+		private bool UsesTypedHandlers()
 		{
-			ParameterInfo[] pars = invoke.GetParameters();
+			lock (m_Lock)
+			{
+				if (m_Typed == null)
+				{
+					MethodInfo invoke = Framework.Do.GetMethod(m_HandlerType, "Invoke");
+					ParameterInfo[] pars = invoke.GetParameters();
 
-			return invoke.ReturnType != typeof(void) || pars.Length > MAX_ARGS_IN_DELEGATE
-				|| Array.Exists(pars, p => p.ParameterType.IsByRef || Framework.Do.IsValueType(p.ParameterType));
+					// The other way passes objects. Without it add says why there is no delegate.
+					bool objects = invoke.ReturnType == typeof(void) && pars.Length <= MAX_ARGS_IN_DELEGATE
+						&& !Array.Exists(pars, p => p.ParameterType.IsByRef || Framework.Do.IsValueType(p.ParameterType));
+
+					m_Typed = !objects || ClosureDelegates.CanCreate(m_HandlerType);
+				}
+
+				return m_Typed.Value;
+			}
 		}
 
 		/// <summary>
@@ -198,7 +215,6 @@ namespace MoonSharp.Interpreter.Interop
 			m_HandlerType = ei.EventHandlerType;
 			m_Add = (o, handler) => add.InvokeUnwrapped(o, new object[] { handler });
 			m_Remove = (o, handler) => remove.InvokeUnwrapped(o, new object[] { handler });
-			m_Typed = NeedsTypedHandler(Framework.Do.GetMethod(m_HandlerType, "Invoke"));
 			Name = ei.Name;
 			IsStatic = add.IsStatic;
 		}
@@ -213,7 +229,6 @@ namespace MoonSharp.Interpreter.Interop
 			m_HandlerType = handlerType;
 			m_Add = add;
 			m_Remove = remove;
-			m_Typed = NeedsTypedHandler(Framework.Do.GetMethod(handlerType, "Invoke"));
 			Name = name;
 			IsStatic = isStatic;
 		}
@@ -242,7 +257,7 @@ namespace MoonSharp.Interpreter.Interop
 		readonly Type m_DeclaringType;
 		readonly Type m_HandlerType;
 		readonly Action<object, Delegate> m_Add, m_Remove;
-		readonly bool m_Typed;
+		bool? m_Typed;
 
 		/// <summary>
 		/// Gets a dynvalue which is a facade supporting add/remove methods which is callable from scripts
@@ -285,7 +300,7 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			Closure closure = HandlerOf(args, "add");
 
-			if (m_Typed)
+			if (UsesTypedHandlers())
 			{
 				m_Add(IsStatic ? null : o, TypedHandler(closure));
 				return DynValue.Void;
@@ -317,7 +332,7 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			Closure closure = HandlerOf(args, "remove");
 
-			if (m_Typed)
+			if (UsesTypedHandlers())
 			{
 				m_Remove(IsStatic ? null : o, TypedHandler(closure));
 				return DynValue.Void;
@@ -329,7 +344,11 @@ namespace MoonSharp.Interpreter.Interop
 
 				if (subscription != null)
 				{
-					subscription.Closures.Remove(closure);
+					// The last one, as Delegate.Remove does.
+					int index = subscription.Closures.LastIndexOf(closure);
+
+					if (index >= 0)
+						subscription.Closures.RemoveAt(index);
 
 					if (subscription.Closures.Count == 0)
 					{

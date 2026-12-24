@@ -220,8 +220,9 @@ namespace MoonSharp.Soak
 			m_Callbacks.Dequeue()(1);
 			m_Seen++;
 
-			if (frame % Program.Period == 0 && Enemy.AnyDiedHandlers > 1)
-				throw new InvalidOperationException(Enemy.AnyDiedHandlers + " handlers stay on the static event");
+			// One for each object that is still watched.
+			if (frame % Program.Period == 0 && Enemy.AnyDiedHandlers != m_Watched.Count)
+				throw new InvalidOperationException(Enemy.AnyDiedHandlers + " handlers on the static event, not " + m_Watched.Count);
 		}
 	}
 

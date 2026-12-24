@@ -111,6 +111,7 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an 
 
 | PR | Change |
 |---|---|
+| branch `feat/await` | A script waits for C# work ([await.md](await.md), design in [research/2026-12-24-await.md](research/2026-12-24-await.md)): a method, delegate, callback or generated binding that returns `Task`, `Task<T>` or anything with `GetAwaiter` (`ValueTask`, Unity's `Awaitable`, UniTask, found by pattern, no reference) stops the script at the call and goes on with the result; `DoStringAsync` and `CallAsync` run it on the caller's thread with a `CancellationToken`, or the game's loop resumes the coroutine. A wait is a forced yield, so the instruction loop has no new instruction and no new check. No garbage for a task that is done, 80 bytes for a wait; the DLL grew by 9,728 bytes to 620,544. Tests on .NET 10, Mono, NativeAOT and the embedded runner, Hardwire and the source generator; a fourth sample in the Unity package on a stub with `Awaitable`. Breaking: the `...Async` methods no longer use the thread pool. Not run in Unity or on IL2CPP |
 | [#1](https://github.com/emindeniz99/moonsharp/pull/1) | A `Script` stays usable after a failed call or a stack overflow. |
 | [#2](https://github.com/emindeniz99/moonsharp/pull/2) | Benchmarks: lifecycle, hot calls, A/B builds, native-Lua workloads. |
 | [#3](https://github.com/emindeniz99/moonsharp/pull/3) | VM stacks grow on demand: `new Script()` 2.32 MB to 182 KB, a coroutine 2 MB to 2.9 KB. |
@@ -208,6 +209,8 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an 
 | branch `fix/il2cpp-2021` | The test suite, the samples and the soak as IL2CPP code of Unity 2021.3.45f2 and 2022.3.62f3 ([research/2026-12-24-il2cpp-older-unity.md](research/2026-12-24-il2cpp-older-unity.md)). Fixed: a Lua function as `Action<int>` failed only when the game called it (2021.3), a left out default of a nullable enum was a random number (both), generic extension methods ignored their constraints (every version), and the test assembly did not compile in Unity. What still fails is the runtime's or the test's. |
 | branch `perf/il2cpp-type-checks` | No search for a type in a call between Lua and C# ([research/2026-12-24-clr-calls.md](research/2026-12-24-clr-calls.md#third-part-no-search-for-a-type)): `typeof` and `GetType()` cost about 300 instructions each on IL2CPP. 98 loops on Unity 6000's IL2CPP take 0.78 of the time with generated code and 0.79 with reflection, `x = o.Int` 266 to 147 ns, a generated call with two `int`s 295 to 208, a reflected one 1,408 to 804. The rule for new code is in AGENTS.md. |
 | branch `perf/loops-without-tuples` | A generic `for` keeps its iterator, its state and its control variable in three places on the value stack, as Lua keeps them in registers, in [research/2026-12-24-loops-without-tuples.md](research/2026-12-24-loops-without-tuples.md). Bytes per loop on 64-bit .NET 8: `pairs` 248 to 0, `ipairs` 288 to 0, `next, t` 280 to 0, an iterator in Lua 248 to 0, Luau's `for k, v in t` 0 as well, whether the loop ends or is left by `break`, `goto`, `return`, an error or a yield. `pairs` and `ipairs` of a table without a metatable give their results on the stack. Instructions per pass, by callgrind: 0.97 to 0.86 of before on .NET 8 and 0.98 to 0.87 on Mono for seven loops; none slower. Dump format 0x15E; an older dump with a generic `for` is refused ([MIGRATING.md](MIGRATING.md)). |
+| branch `test/binding-matrix` | [src/DevTools/BindingMatrix](../src/DevTools/BindingMatrix/README.md): 6,136 calls between Lua and C# (every numeric parameter and return type, eleven overload families, properties, statics, indexers, operators, constructors, delegates, a struct, each with 58 Lua values) through reflection, generated and Hardwire descriptors, compared result by result with one command, optionally as NativeAOT; then scripts on 8 threads at once against the same registered types, registered afresh before every wave, each compared with one thread alone. On `batch/2026-12-24-n`: generated equals reflection in all 6,136, Hardwire in all but the 94 where a script changes a struct, NativeAOT with generated descriptors equals the JIT. Not in CI and not in the unit suite: three builds of one program. |
+| branch `fix/json-gap` | `json.serialize` counted a table once, before its values. Each value, key and text is work now: tables of 200,000 values of 14 kinds leave at most 4.3 ms between two calls of the interrupt handler without the collector's pauses (before: up to 0.27 s; x64, .NET 10), but for one copy of the finished text, 10 to 15 ms for 20 to 30 MB. `json.parse` counted already; its longest piece, 9 ms, is a table that grows to 262,144 keys, as in any script. Hardwire warns once for each struct with methods that can change it |
 
 ## In progress
 
@@ -338,6 +341,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 
 ## Later, and ideas
 
+- The sample for script updates ([script-updates.md](script-updates.md)) has not run on a phone, in a browser or in the Unity editor, and `UnityWebRequest` was a stand-in: one evening with a small server and two devices.
 - Luau's syntax: an error in `a.b.c(if x then 1 else 2)` does not name `c`, since the search for the name stops at a branch.
 
 - Pattern follow-ups: a `gsub` whose function is a C# function, or takes more than four captures, still builds a `DynValue[]` and a `DynValue` per capture for each call of it.
@@ -388,13 +392,26 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - Source generator follow-ups ([source-generator.md](source-generator.md#follow-ups)): run it in the Unity matrix (needs the secrets); a typed call convention for generated members once the VM has one; a `link.xml` fragment for the members it binds by reflection; `void` delegate factories that discard the result without a `DynValue`.
 - Typed calls follow-ups (branch `feat/typed-calls`):
   - `Script.Call<TResult>` for a `DynValue` that may be a C# function or a table with `__call`; today the typed calls are on `Closure` only.
-  - Events with a number, an enum or a struct go through `Closure.ToDelegate`: 66 ns and no bytes for a raised `Action<int>`. Those with objects only (`EventHandler`, `Action<string>`) still have their own subscription list: 103 to 109 ns and 72 to 104 bytes. Moving them changes which one `remove` takes when a function was added twice with another between, and needs the instantiations on IL2CPP.
   - IL2CPP: the delegate factories and typed calls are proven on NativeAOT only; the Unity matrix will show whether IL2CPP needs the factories on 2022.3+ (full generic sharing).
 - The Teal vs TypeScriptToLua trial from the decisions table.
 - Debugger follow-ups ([debugging.md](debugging.md), "Limits"): source maps (upstream #244); parameters in the order they are declared; the frames below a coroutine in its call stack; watches that call functions and read members of C# objects.
 - The debugger package's `link.xml` (`preserve="all"`) keeps the debug server in every IL2CPP player of a project that has the package, also when no code uses it (75 KB of IL). `ignoreIfUnreferenced="1"` changes nothing, because Unity makes every assembly of the project a root (measured with the linker of Unity 2021.3.45f2, `src/DevTools/Research/UnityLocal/unity-link.sh`). At Medium and High without it, an unused server is removed and a used one loses the properties of its messages. An entry per message type that applies only when the type is used would give both.
 - Save and restore a `Script`'s state.
 - A built-in integer subtype, if the struct-value step makes it cheap (see decisions).
+
+### After `feat/await`
+
+- **Run it in Unity**: the sample and the tests in an editor and an IL2CPP player, with `Awaitable` (2023.1 and later) and with
+  UniTask through the source generator and through reflection (stripping of an awaiter's members).
+- **The debuggers do not show "waiting"**: a paused session sees the coroutine as suspended.
+- **JSON hosts** (`ScriptHost`, worker, browser, Java) run scripts with plain calls: a host function that returns a task is an
+  error there. A browser `fetch` is the obvious use.
+- **A wait makes 80 bytes** (a `DynValue` and a `YieldRequest`). Keeping one request per coroutine makes it none.
+- **A scheduler written in Lua stands still** while one of its coroutines waits (`coroutine.resume` passes the wait on). A
+  `coroutine.resume` that returns a third kind of result would need a decision about what scripts see.
+- **A result that arrives after a cancel is not taken**: a task that fails then has an exception that nobody observes.
+- **After the merges of `feat/register-vm` and `feat/lua-5.5`**: the error position of a failed task in register code, and that
+  abandoning a waiting coroutine runs no close handler (section 6 of the note).
 
 ## Later: features for scripts that a backend delivers
 

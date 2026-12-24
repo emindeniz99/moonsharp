@@ -28,7 +28,8 @@ static class Limits
 	const long FreeInstructions = 20000000;
 	// Never reached. Without any limit a Script keeps the stacks of a deep recursion.
 	const long NoLimit = 1L << 40;
-	const double FreeMilliseconds = 3000, LateMilliseconds = 50, HeapOverLimit = 1.5, HeapOverMeasured = 1.5;
+	const double FreeMilliseconds = 1000, LateMilliseconds = 50, HeapOverLimit = 1.5, HeapOverMeasured = 1.5;
+	const double HangsCpuSeconds = 60, HangsWallSeconds = 600;
 	static readonly Encoding Bytes = Encoding.GetEncoding("iso-8859-1");
 	static readonly Regex Address = new Regex(@"(\w+): 0?x?[0-9A-Fa-f]{8,}", RegexOptions.CultureInvariant);
 
@@ -388,17 +389,26 @@ static class Limits
 		// A program that no limit stops, or that ends the process, has to be known by its number.
 		var watchdog = new Thread(() =>
 		{
-			int last = -1, seconds = 0;
+			// In CPU time, because a busy machine can make one second a minute. The wall clock is for a program that waits.
+			int last = -1;
+			TimeSpan cpu = TimeSpan.Zero;
+			var wall = System.Diagnostics.Stopwatch.StartNew();
 
 			while (true)
 			{
 				Thread.Sleep(1000);
-				seconds = now == last ? seconds + 1 : 0;
-				last = now;
+				TimeSpan used = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime;
 
-				if (seconds > 60)
+				if (now != last)
 				{
-					Console.WriteLine("HANGS #" + (now + 1));
+					last = now;
+					cpu = used;
+					wall.Restart();
+				}
+				else if ((used - cpu).TotalSeconds > HangsCpuSeconds || wall.Elapsed.TotalSeconds > HangsWallSeconds)
+				{
+					Console.WriteLine("HANGS #{0} after {1:0} s of CPU time in {2:0} s, seed {3}:", now + 1, (used - cpu).TotalSeconds, wall.Elapsed.TotalSeconds, seed);
+					Console.WriteLine(programs[now]);
 					Environment.Exit(3);
 				}
 			}

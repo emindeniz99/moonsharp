@@ -581,7 +581,10 @@ What a first release needs is on a page of its own, with the steps: [release-rea
     (up to 1.09 per program, measured before the branch `perf/lua55-loops`, which has not run as IL2CPP code).
   - **Hosts:** ten of the seventeen corpus suites run only as Lua 5.2.
   - **Official test suite of 5.5.1:** 12 of 32 files pass to the end, 18 stop at a check that belongs to one of the
-    lines above, one waits for the collector and one fills the memory (counted before the repairs of 2026-12-24; not run again).
+    lines above, one waits for the collector and one fills the memory. Run again on 2026-12-25 with register code and on the
+    stack engine: the same stops and the same output. New from that run: `coroutine.close(co)` inside the `__close` handler
+    that `coroutine.close(co)` itself runs is refused; a `__add` that is no function is not named in the error; `assert(x)`
+    allocates 64 bytes a call.
   - **Libraries:** 28 from LuaRocks ran against Lua 5.5.1 and 5.2.4 ([libraries.md](libraries.md),
     `src/DevTools/Libraries/run.py`). Not tried: libraries with C parts, and the four that have no source rock (lume, moses,
     luafun, tween). The run is not in CI: it downloads from luarocks.org and lua.org.

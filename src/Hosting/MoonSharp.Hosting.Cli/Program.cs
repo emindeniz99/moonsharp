@@ -15,13 +15,18 @@ namespace MoonSharp.Hosting.Cli
 	public static class Program
 	{
 		const string Usage = @"usage:
-  moonsharp-host validate <file.lua>...           compile without running; exit 1 on any syntax error
-  moonsharp-host compile <file.lua> -o <out>      compile to a binary chunk that keeps source locations
-  moonsharp-host run <file> [input.json]          run a chunk (source or compiled); if it returns a function, call it with the input
+  moonsharp-host validate [--lua 5.5] <file.lua>...
+                                                  compile without running; exit 1 on any syntax error
+  moonsharp-host compile [--lua 5.5] <file.lua> -o <out>
+                                                  compile to a binary chunk that keeps source locations
+  moonsharp-host run [--lua 5.5] <file> [input.json]
+                                                  run a chunk (source or compiled); if it returns a function, call it with the input
   moonsharp-host test [--bytecode] [--host name] [--report out.json] <suite.json | directory>...
                                                   run fixture suites against known-failures/<host>.json; exit 1 on any difference
   moonsharp-host worker                           serve JSON requests on stdin, one per line (see docs/hosting.md)
-  moonsharp-host version";
+  moonsharp-host version
+--lua names the version of the language, 5.2 (the default) or 5.5; a compiled chunk runs only in the version
+it was compiled for. A suite names its version in its context.";
 
 		// JSON is UTF-8. Console.In and Console.Out have the encoding of the locale or the Windows code page.
 		static readonly Encoding Utf8 = new UTF8Encoding(false);
@@ -39,12 +44,30 @@ namespace MoonSharp.Hosting.Cli
 			}
 		}
 
+		// What --lua named.
+		static LuaVersion s_Version = LuaVersion.Lua52;
+
 		static int Execute(string[] args)
 		{
 			if (args.Length == 0)
 			{
 				Console.Error.WriteLine(Usage);
 				return 2;
+			}
+
+			if (args.Length >= 2 && args[1] == "--lua" && (args[0] == "validate" || args[0] == "compile" || args[0] == "run"))
+			{
+				try
+				{
+					s_Version = ScriptHost.ParseLuaVersion(args.Length > 2 ? args[2] : "");
+				}
+				catch (ArgumentException ex)
+				{
+					Console.Error.WriteLine(ex.Message);
+					return 2;
+				}
+
+				args = new string[] { args[0] }.Concat(args.Skip(3)).ToArray();
 			}
 
 			switch (args[0])
@@ -80,7 +103,7 @@ namespace MoonSharp.Hosting.Cli
 
 			foreach (string file in files)
 			{
-				JsonNode result = JsonNode.Parse(new ScriptHost().Validate(Path.GetFileName(file), File.ReadAllText(file)));
+				JsonNode result = JsonNode.Parse(ScriptHost.Create(false, s_Version).Validate(Path.GetFileName(file), File.ReadAllText(file)));
 
 				if ((bool)result["ok"])
 				{
@@ -105,7 +128,7 @@ namespace MoonSharp.Hosting.Cli
 			}
 
 			string input = args.Length == 2 ? File.ReadAllText(args[1]) : null;
-			string result = new ScriptHost().Run(Path.GetFileName(args[0]), ReadScript(args[0]), input);
+			string result = ScriptHost.Create(false, s_Version).Run(Path.GetFileName(args[0]), ReadScript(args[0]), input);
 
 			using (var output = new StreamWriter(Console.OpenStandardOutput(), Utf8))
 				output.WriteLine(result);
@@ -125,7 +148,7 @@ namespace MoonSharp.Hosting.Cli
 
 			try
 			{
-				dump = Compile(Path.GetFileName(args[0]), File.ReadAllText(args[0]));
+				dump = Compile(Path.GetFileName(args[0]), File.ReadAllText(args[0]), s_Version);
 			}
 			catch (SyntaxErrorException ex)
 			{
@@ -144,7 +167,13 @@ namespace MoonSharp.Hosting.Cli
 		/// </summary>
 		public static byte[] Compile(string chunkName, string source)
 		{
-			var script = new Script(CoreModules.None);
+			return Compile(chunkName, source, LuaVersion.Lua52);
+		}
+
+		/// <summary><see cref="Compile(string, string)"/> for a version of the language; the chunk loads only in that one.</summary>
+		public static byte[] Compile(string chunkName, string source, LuaVersion languageVersion)
+		{
+			var script = new Script(CoreModules.None, languageVersion);
 			DynValue chunk = script.LoadString(source, null, chunkName);
 
 			using (var stream = new MemoryStream())

@@ -425,6 +425,28 @@ receive `nil`. Affected: hosts that relied on the exception to detect
 such callbacks
 ([upstream #307](https://github.com/moonsharp-devs/moonsharp/issues/307)).
 
+## Hosts can create Lua 5.5 contexts, and a dump names its version
+
+New and optional; a host that does not ask gets Lua 5.2 as before
+([hosting.md](hosting.md), "Lua 5.5 contexts"). What can be noticed:
+
+- Java: the record `ContextOptions` has a fourth component, `lua55`. The
+  constructor with three arguments stays; code that deconstructs the record
+  in a pattern needs the fourth component. `MoonSharpHost` has a second
+  `validate`, with a context: classes that implement the interface need it.
+- Browser: the export `CreateContext` takes a fourth argument. The package's
+  own `moonsharp.js` passes it; only code that called the export directly is
+  affected.
+- A chunk dumped by a Lua 5.5 script has a new format number (0x157 without
+  and 0x158 with source locations). A Lua 5.2 script writes what it wrote
+  before and loads what it loaded before. Loading a chunk of the other
+  version fails with `SyntaxErrorException`, "bad binary format (the chunk
+  was compiled for Lua 5.5 and this script runs Lua 5.2)". Older builds of
+  the interpreter refuse a Lua 5.5 chunk with "bad binary format (Invalid
+  version)".
+- The command line tools take the version: `moonsharp --lua:5.5 ...` and
+  `moonsharp-host run|validate|compile --lua 5.5 ...`.
+
 ## A refused `coroutine.resume` leaves the coroutine as it was
 
 `coroutine.resume` on a coroutine that cannot be resumed (the running

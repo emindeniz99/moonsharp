@@ -32,7 +32,11 @@ public interface MoonSharpHost extends AutoCloseable {
 
     HostResult run(String context, String chunk, String source, String inputJson);
 
+    /** Compiles source without running it, as Lua 5.2. */
     HostResult validate(String chunk, String source);
+
+    /** Compiles source without running it, in the given context and so in its version of the language. */
+    HostResult validate(String context, String chunk, String source);
 
     boolean dispose(String context);
 

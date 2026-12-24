@@ -32,6 +32,7 @@ check follows quickjs-ng's test262 runner.
 | `int64` | The `int64` and `uint64` modules and `json.parse`'s `"int64"` and `"string"` modes |
 | `limits` | The per-call instruction limit (`interrupted` errors that `pcall` cannot catch, a usable context afterwards) and the stack guard for recursion through CLR callbacks |
 | `time-limit` | The per-call time limit |
+| `lua55` | A Lua 5.5 context (`"lua": "5.5"`): integers in the script and at the JSON boundary, the library and syntax of 5.5, a chunk compiled for Lua 5.2 is refused |
 
 The expectations are what MoonSharp does today on every host. Where that differs
 from reference Lua 5.2, the case has a `note` saying what Lua 5.2 does; some of
@@ -45,7 +46,7 @@ owner decided for the table rewrite (docs/ROADMAP.md).
 {
   "suite": "logic",
   "description": "...",
-  "context": { "int64": true, "instructionLimit": 1000000, "timeLimitMs": 100 },
+  "context": { "int64": true, "lua": "5.5", "instructionLimit": 1000000, "timeLimitMs": 100 },
   "modules": { "offers": "scripts/offers.lua" },
   "cases": [
     { "name": "...", "module": "offers", "function": "select_offers", "args": [ ... ], "expect": ... },

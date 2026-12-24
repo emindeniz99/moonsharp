@@ -46,7 +46,8 @@ MOONSHARP_API const char *moonsharp_open_aot(const char *library_path);
 
 /* Options for moonsharp_context_create, combined with |. */
 enum moonsharp_context_option {
-    MOONSHARP_CONTEXT_INT64 = 1 /* the int64 and uint64 modules (docs/int64.md) */
+    MOONSHARP_CONTEXT_INT64 = 1, /* the int64 and uint64 modules (docs/int64.md) */
+    MOONSHARP_CONTEXT_LUA55 = 2  /* the context runs Lua 5.5 instead of Lua 5.2 */
 };
 
 /*

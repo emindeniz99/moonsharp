@@ -84,7 +84,8 @@ abstract class FixtureConformanceTest {
             if (skip == null) {
                 JsonNode context = suite.path("context");
                 host.create(name, new ContextOptions(context.path("int64").asBoolean(false),
-                    context.path("instructionLimit").asLong(0), context.path("timeLimitMs").asInt(0)));
+                    context.path("instructionLimit").asLong(0), context.path("timeLimitMs").asInt(0),
+                    "5.5".equals(context.path("lua").asText("5.2"))));
                 for (Iterator<Map.Entry<String, JsonNode>> it = suite.path("modules").fields(); it.hasNext(); ) {
                     Map.Entry<String, JsonNode> m = it.next();
                     String source = Files.readString(suitePath.getParent().resolve(m.getValue().asText()));
@@ -121,7 +122,7 @@ abstract class FixtureConformanceTest {
         String chunk = c.path("chunk").asText(c.get("name").asText());
         return switch (op) {
             case "invoke" -> host.invokeJson(context, c.get("module").asText(), c.get("function").asText(), Fixtures.argsJson(c));
-            case "validate" -> host.validate(chunk, c.get("source").asText());
+            case "validate" -> host.validate(context, chunk, c.get("source").asText());
             case "run" -> host.run(context, chunk, c.get("source").asText(),
                 c.hasNonNull("inputJson") ? c.get("inputJson").asText()
                     : c.has("input") ? Json.MAPPER.writeValueAsString(c.get("input")) : null);

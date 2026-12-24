@@ -1,3 +1,4 @@
+using MoonSharp.Interpreter;
 using System.Collections.Generic;
 using System.Runtime.InteropServices.JavaScript;
 
@@ -20,10 +21,10 @@ namespace MoonSharp.Hosting.Browser
 		public static string Version() => ScriptHost.EngineVersion;
 
 		[JSExport]
-		public static int CreateContext(bool int64, [JSMarshalAs<JSType.Number>] long instructionLimit, int timeLimitMs)
+		public static int CreateContext(bool int64, [JSMarshalAs<JSType.Number>] long instructionLimit, int timeLimitMs, bool lua55)
 		{
 			int id = s_NextId++;
-			ScriptHost host = ScriptHost.Create(int64);
+			ScriptHost host = ScriptHost.Create(int64, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
 			host.InstructionLimit = instructionLimit;
 			host.TimeLimitMs = timeLimitMs;
 			s_Contexts[id] = host;

@@ -18,6 +18,8 @@ export type HostResult<T = unknown> =
 export interface ContextOptions {
   /** Adds the int64 and uint64 modules (exact 64-bit integers). */
   int64?: boolean;
+  /** The version of the language the context runs: "5.2" (the default) or "5.5". */
+  lua?: "5.2" | "5.5";
   /**
    * Instructions one call may run before it stops with error kind "interrupted" (0 or absent: no limit).
    * Checked every 10,000 instructions; the count is the same on every host.
@@ -32,7 +34,7 @@ export type Args = unknown[] | { json: string };
 
 interface Exports {
   Version(): string;
-  CreateContext(int64: boolean, instructionLimit: number, timeLimitMs: number): number;
+  CreateContext(int64: boolean, instructionLimit: number, timeLimitMs: number, lua55: boolean): number;
   DisposeContext(context: number): boolean;
   Validate(context: number, chunk: string, source: string): string;
   Load(context: number, moduleId: string, source: string): string;
@@ -109,11 +111,13 @@ export class MoonSharpRuntime {
   }
 
   /**
-   * A new Lua state. With int64: true it has the int64 and uint64 modules (docs/int64.md); instructionLimit
-   * and timeLimitMs stop a call that runs too long (docs/hosting.md, "Limits").
+   * A new Lua state. With int64: true it has the int64 and uint64 modules (docs/int64.md); lua: "5.5" makes
+   * it run Lua 5.5; instructionLimit and timeLimitMs stop a call that runs too long (docs/hosting.md, "Limits").
    */
   createContext(options: ContextOptions = {}): ScriptContext {
-    const id = this.exports.CreateContext(options.int64 ?? false, options.instructionLimit ?? 0, options.timeLimitMs ?? 0);
+    const lua = options.lua ?? "5.2";
+    if (lua !== "5.2" && lua !== "5.5") throw new Error(`unknown Lua version '${lua}' (5.2 or 5.5)`);
+    const id = this.exports.CreateContext(options.int64 ?? false, options.instructionLimit ?? 0, options.timeLimitMs ?? 0, lua === "5.5");
     return new ScriptContext(this.exports, id);
   }
 }

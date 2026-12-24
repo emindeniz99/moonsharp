@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using MoonSharp.Interpreter;
 
 namespace MoonSharp.Hosting.Native
 {
@@ -35,8 +36,11 @@ namespace MoonSharp.Hosting.Native
 		/// <summary>Option bit for <see cref="ContextCreate"/>: the int64 and uint64 modules.</summary>
 		public const int ContextInt64 = 1;
 
+		/// <summary>Option bit for <see cref="ContextCreate"/>: the context runs Lua 5.5 instead of Lua 5.2.</summary>
+		public const int ContextLua55 = 2;
+
 		/// <summary>
-		/// Creates a script context with the given options (<see cref="ContextInt64"/>, or 0) and limits for each
+		/// Creates a script context with the given options (<see cref="ContextInt64"/>, <see cref="ContextLua55"/>, or 0) and limits for each
 		/// call (<see cref="ScriptHost.InstructionLimit"/>, <see cref="ScriptHost.TimeLimitMs"/>; 0 for none) and
 		/// returns its id (never 0), or 0 if it could not be created.
 		/// </summary>
@@ -46,7 +50,8 @@ namespace MoonSharp.Hosting.Native
 			try
 			{
 				long id = Interlocked.Increment(ref s_NextId);
-				ScriptHost host = ScriptHost.Create((options & ContextInt64) != 0);
+				ScriptHost host = ScriptHost.Create((options & ContextInt64) != 0,
+					(options & ContextLua55) != 0 ? LuaVersion.Lua55 : LuaVersion.Lua52);
 				host.InstructionLimit = instructionLimit;
 				host.TimeLimitMs = timeLimitMs;
 				s_Contexts[id] = host;

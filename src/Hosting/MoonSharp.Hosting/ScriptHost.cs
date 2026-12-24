@@ -51,12 +51,38 @@ namespace MoonSharp.Hosting
 		/// </summary>
 		public static ScriptHost Create(bool int64)
 		{
-			return new ScriptHost(int64 ? PortableModules | CoreModules.Int64 : PortableModules);
+			return Create(int64, LuaVersion.Lua52);
+		}
+
+		/// <summary><see cref="Create(bool)"/> with the version of the language the context runs.</summary>
+		public static ScriptHost Create(bool int64, LuaVersion languageVersion)
+		{
+			return new ScriptHost(int64 ? PortableModules | CoreModules.Int64 : PortableModules, languageVersion);
+		}
+
+		/// <summary>
+		/// The language version as the transports name it: "5.2", which is also what a missing option means,
+		/// or "5.5".
+		/// </summary>
+		public static LuaVersion ParseLuaVersion(string text)
+		{
+			if (text == null || text == "5.2")
+				return LuaVersion.Lua52;
+
+			if (text == "5.5")
+				return LuaVersion.Lua55;
+
+			throw new ArgumentException("unknown Lua version '" + text + "' (5.2 or 5.5)");
 		}
 
 		public ScriptHost(CoreModules modules)
+			: this(modules, LuaVersion.Lua52)
 		{
-			m_Script = new Script(modules);
+		}
+
+		public ScriptHost(CoreModules modules, LuaVersion languageVersion)
+		{
+			m_Script = new Script(modules, languageVersion);
 			m_Script.Options.ScriptLoader = m_Loader;
 			m_Script.Options.DebugPrint = s => m_Output.Append(s).Append('\n');
 			m_Script.Options.InterruptHandler = CheckLimits;

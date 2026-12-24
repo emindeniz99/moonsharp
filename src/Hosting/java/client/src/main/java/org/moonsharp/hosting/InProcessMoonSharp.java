@@ -101,7 +101,12 @@ public final class InProcessMoonSharp implements MoonSharpHost {
 
     @Override
     public HostResult validate(String chunk, String source) {
-        return call(context("__validate"), NativeBridge.OP_VALIDATE, utf8(chunk), utf8(source), null);
+        return validate("__validate", chunk, source);
+    }
+
+    @Override
+    public HostResult validate(String context, String chunk, String source) {
+        return call(context(context), NativeBridge.OP_VALIDATE, utf8(chunk), utf8(source), null);
     }
 
     @Override
@@ -122,7 +127,7 @@ public final class InProcessMoonSharp implements MoonSharpHost {
     }
 
     private static long newContext(ContextOptions options) {
-        long id = NativeBridge.contextCreate(options.int64() ? NativeBridge.CONTEXT_INT64 : 0,
+        long id = NativeBridge.contextCreate((options.int64() ? NativeBridge.CONTEXT_INT64 : 0) | (options.lua55() ? NativeBridge.CONTEXT_LUA55 : 0),
             options.instructionLimit(), options.timeLimitMs());
         if (id == 0) throw new IllegalStateException("MoonSharp could not create a script context");
         return id;

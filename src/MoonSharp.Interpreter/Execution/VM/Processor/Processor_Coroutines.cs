@@ -232,14 +232,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				throw; // not reached: the filter only keeps the error for coroutine.close
 			}
+			catch (Exception ex) when (NoteLeaving(ex))
+			{
+				throw; // not reached, as in Call
+			}
 			finally
 			{
 				// An unhandled exception leaves the coroutine dead. A finally block, not catch and rethrow:
 				// see Processing_Loop.
 				if (!completed)
 				{
+					if (m_PendingCloseCount > 0)
+						CloseForLeaving(-1);
+
 					m_State = CoroutineState.Dead;
-					DropPendingCloses(0);
 				}
 
 				if (m_AutoYields)

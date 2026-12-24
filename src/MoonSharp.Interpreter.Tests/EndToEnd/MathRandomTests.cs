@@ -67,6 +67,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// Lua 5.4 refuses these seeds. Their sequences are fixed here so that no runtime's cast from double decides
 		// them: before, 0.5 and 0 were one seed, and so were nan, the infinities and everything past 2^31 on x64.
+		[Lua52]
 		[Test]
 		public void MathRandom_SeedsThatAreNoIntegerAreDefined()
 		{
@@ -84,6 +85,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return tostring(first(0) == first(-0.0)) .. ' ' .. tostring(first('42') == first(42))"));
 		}
 
+		[Lua52]
 		[Test]
 		public void MathRandom_RangeResultsIncludeBothBoundsAndNothingElse()
 		{
@@ -99,6 +101,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// Bounds went through a cast to int: random(1, 2^40) and random(2^53, 2^54) returned negative numbers.
+		[Lua52]
 		[Test]
 		public void MathRandom_WideRangesStayInside()
 		{
@@ -120,6 +123,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return 'ok'"));
 		}
 
+		[Lua52]
 		[Test]
 		public void MathRandom_ArgumentsAndResultsAreThoseOfLua52()
 		{

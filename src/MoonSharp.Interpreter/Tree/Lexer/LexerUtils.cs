@@ -26,16 +26,21 @@ namespace MoonSharp.Interpreter.Tree
 					return whole;
 			}
 
-			if (!CoreLib.BasicModule.TryParseLuaNumber(txt, out res) && !TryParseBinary(txt, out res))
+			ulong bits;
+
+			if (CoreLib.BasicModule.TryParseLuaNumber(txt, out res))
+				return res;
+
+			if (!TryParseBinary(txt, out bits))
 				throw new SyntaxErrorException(T, "malformed number near '{0}'", txt);
 
-			return res;
+			return bits;
 		}
 
 		// 0b1010, up to 64 digits after the first 1. Only a Lexer with LuauFeatures.NumberLiterals gives such a text.
-		static bool TryParseBinary(string text, out double number)
+		internal static bool TryParseBinary(string text, out ulong bits)
 		{
-			ulong bits = 0;
+			bits = 0;
 			bool ok = text.Length > 2 && text[1] == 'b';
 
 			for (int i = 2; i < text.Length; i++)
@@ -44,7 +49,6 @@ namespace MoonSharp.Interpreter.Tree
 				bits = bits << 1 | (text[i] == '1' ? 1UL : 0UL);
 			}
 
-			number = bits;
 			return ok;
 		}
 

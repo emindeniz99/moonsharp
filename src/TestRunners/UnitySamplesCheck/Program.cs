@@ -151,7 +151,7 @@ namespace MoonSharp.UnitySamplesCheck
 			sample.instructions = int.MaxValue;
 			Answer("players: memory", sample, "Too much memory", "Error: script:(2,", "not enough memory");
 			sample.instructions = 5000000;
-			Answer("players: a mistake", sample, "Mistake", "one\nError: script:(2,", "(a nil value)");
+			Answer("players: a mistake", sample, "Mistake", "one\nError: script:(2,", "a nil value");
 			Answer("players: no files", sample, "Files", "nil\tnil\tnil\tnil\nFinished.");
 			Type("players: limits hold in pcall", sample, "while true do pcall(function() while true do end end) end", "Stopped: it ran more than");
 			Type("players: endless output", sample, "for i = 1, 1000 do print(('x'):rep(1000)) end", "xxx", "x...\nFinished.");

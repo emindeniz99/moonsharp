@@ -1,6 +1,7 @@
 {
   "suite": "patterns",
   "description": "Lua patterns through string.find, match, gmatch and gsub: captures, anchors, classes and error messages.",
+  "context": { "lua": "5.2" },
   "cases": [
     {"name": "find: plain search ignores magic characters", "op": "run", "chunk": "patterns.lua", "source": "return { ('a.b.c'):find('.', 1, true), ('a.b.c'):find('.', 3, true) }", "expect": [2, 4, 4]},
     {"name": "find: empty pattern at and past the end", "op": "run", "chunk": "patterns.lua", "source": "return { ('abc'):find('', 10) == nil, ('abc'):find('', 4) }", "expect": [true, 4, 3]},

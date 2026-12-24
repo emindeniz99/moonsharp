@@ -49,9 +49,9 @@ async function smoke(browser, host) {
 
   const suiteFiles = fs.readdirSync(fixtures).filter(f => f.endsWith(".suite.json")).sort();
   const report = await page.evaluate(async files => {
-    const { runtime, runSuite } = window.moonsharp;
+    const { runtime, runSuites } = window.moonsharp;
     const suites = [];
-    for (const f of files) suites.push(await runSuite(runtime, `./fixtures/${f}`));
+    for (const f of files) suites.push(...await runSuites(runtime, `./fixtures/${f}`));
     return { version: runtime.version, suites };
   }, suiteFiles);
 
@@ -61,7 +61,8 @@ async function smoke(browser, host) {
   const viaWorker = await page.evaluate(async () => {
     const { WorkerClient } = await import("./js/worker-client.js");
     const w = WorkerClient.start("./js/worker.js");
-    const ctx = await w.createContext();
+    // Lua 5.2, where an integer beyond 2^53 is refused; a Lua 5.5 context keeps it.
+    const ctx = await w.createContext({ lua: "5.2" });
     const src = await (await fetch("./fixtures/scripts/eligibility.lua")).text();
     await w.load(ctx, "eligibility", src);
     const r = await w.invoke(ctx, "eligibility", "eligible", [{ level: 12, country: "DE", flags: { beta: true } }, "offers"]);

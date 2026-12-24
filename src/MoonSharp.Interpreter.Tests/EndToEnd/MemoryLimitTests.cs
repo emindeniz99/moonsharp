@@ -10,6 +10,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// runs on, and MeasureMemory counts what the script can reach, once.
 	/// </summary>
 	[TestFixture]
+	[EveryLuaVersion]
 	public class MemoryLimitTests
 	{
 		const long MB = 1024 * 1024;
@@ -173,6 +174,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			string.byte string.contains string.endsWith string.len string.startsWith string.unicode
 			table.insert table.maxn table.pack table.remove table.sort table.unpack").Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
 
+		[Lua52]
 		[Test]
 		public void MemoryLimit_EveryNewStringOfTheLibraryCounts()
 		{
@@ -202,6 +204,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Lua52]
 		[Test]
 		public void MemoryLimit_EveryLibraryFunctionIsSorted()
 		{
@@ -225,6 +228,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Lua52]
 		[Test]
 		public void MemoryLimit_AStringThatTheScriptHoldsCostsNothing()
 		{
@@ -692,6 +696,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(Math.Abs(measured - expected) <= 0.05 * expected, code + ": " + measured + " bytes, expected about " + expected);
 		}
 
+		[Lua52]
 		[Test]
 		public void MeasureMemory_FindsWhatRunningCodeHolds()
 		{

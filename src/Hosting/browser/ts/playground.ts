@@ -1,5 +1,5 @@
 import { createMoonSharp, HostResult, MoonSharpRuntime, ScriptContext } from "./moonsharp.js";
-import { runSuite } from "./fixtures.js";
+import { runSuite, runSuites } from "./fixtures.js";
 import { WorkerClient } from "./worker-client.js";
 
 const samples: Record<string, { fn: string; args: string; source: string }> = {
@@ -195,7 +195,7 @@ async function main() {
   document.querySelectorAll<HTMLButtonElement | HTMLInputElement>("[disabled]").forEach(control => { control.disabled = false; });
   status.className = "status ok";
   status.textContent = `Runtime ready in ${(performance.now() - start).toFixed(0)} ms`;
-  (window as any).moonsharp = { runtime, runSuite };   // used by the Playwright smoke test
+  (window as any).moonsharp = { runtime, runSuite, runSuites };   // used by the Playwright smoke test
 }
 
 main().catch(err => {

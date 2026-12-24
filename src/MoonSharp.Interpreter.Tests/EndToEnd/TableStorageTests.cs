@@ -914,6 +914,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return string.Join(",", t.Pairs.Select(p => p.Key.ToPrintString() + "=" + (p.Value.IsNil() ? "nil" : p.Value.ToPrintString())));
 		}
 
+		[Lua52]
 		[Test]
 		public void PairsOrderMatchesTheInsertionModelUnderRandomEdits()
 		{
@@ -956,6 +957,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Lua52]
 		[Test]
 		public void ContentsLengthAndOrderMatchTheEntryListModelOverEveryKeyKind()
 		{
@@ -1185,6 +1187,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(bytes, 64 * 24, "bytes allocated by 192 number stores and 128 reads: " + bytes);
 		}
 
+		[Lua52]
 		[Test]
 		public void KeysKeepTheirSignAndDeadArrayKeysReadAsAbsent()
 		{
@@ -1207,6 +1210,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(new double[] { 1, 3 }, a.Values.Select(v => v.Number).ToArray());
 		}
 
+		[Lua52]
 		[Test]
 		public void UnpackFollowsLua52ForEmptyAndHugeRanges()
 		{
@@ -1315,6 +1319,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
 		}
 
+		[Lua52]
 		[Test]
 		public void AKeyThatCannotComeBackForMemoryChangesNothing()
 		{

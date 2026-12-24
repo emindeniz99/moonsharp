@@ -399,7 +399,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (!LuaInteger.TryFromDouble(rounded, out result))
 				{
-					// Beyond every integer (or nan): the loop runs to the end of the integers or not at all.
+					// Not a number: no loop. Lua 5.5.1 as released runs to the end of the integers; Lua's
+					// repository has this since.
+					if (double.IsNaN(f))
+						return true;
+
+					// Beyond every integer: the loop runs to the end of the integers or not at all.
 					if (f > 0)
 					{
 						if (step < 0) return true;
@@ -475,7 +480,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (by == 0)
 					return Raise(new ScriptRuntimeException("'for' step is zero"));
 
-				run = !(by > 0 ? to < start : start < to); // as in Lua, NaN does not skip the loop
+				// With a limit, a start or a step that is not a number the loop does not run (Lua 5.5.1 as
+				// released ran it once).
+				run = by > 0 ? start <= to : by < 0 && to <= start;
 				limit.SetNumber(to);
 				step.SetNumber(by);
 				init.SetNumber(start);

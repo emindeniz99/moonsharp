@@ -186,6 +186,7 @@ end
 			client.Ended(run);
 		}
 
+		[MoonSharp.Interpreter.Tests.Lua52]
 		[Test]
 		public void Dap_BreakpointsInAFileWithALambda()
 		{

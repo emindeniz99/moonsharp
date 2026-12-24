@@ -60,7 +60,7 @@ namespace MoonSharp.Hosting
 		/// </summary>
 		public static ScriptHost Create(bool int64, bool luau = false, bool allowBytecode = false)
 		{
-			return Create(int64, luau, LuaVersion.Lua52, allowBytecode);
+			return Create(int64, luau, LuaVersion.Lua55, allowBytecode);
 		}
 
 		/// <summary><see cref="Create(bool, bool, bool)"/> with the version of the language the context runs.</summary>
@@ -76,22 +76,22 @@ namespace MoonSharp.Hosting
 		}
 
 		/// <summary>
-		/// The language version as the transports name it: "5.2", which is also what a missing option means,
-		/// or "5.5".
+		/// The language version as the transports name it: "5.5", which is also what a missing option means,
+		/// or "5.2".
 		/// </summary>
 		public static LuaVersion ParseLuaVersion(string text)
 		{
-			if (text == null || text == "5.2")
-				return LuaVersion.Lua52;
-
-			if (text == "5.5")
+			if (text == null || text == "5.5")
 				return LuaVersion.Lua55;
+
+			if (text == "5.2")
+				return LuaVersion.Lua52;
 
 			throw new ArgumentException("unknown Lua version '" + text + "' (5.2 or 5.5)");
 		}
 
 		public ScriptHost(CoreModules modules)
-			: this(modules, LuaVersion.Lua52)
+			: this(modules, LuaVersion.Lua55)
 		{
 		}
 

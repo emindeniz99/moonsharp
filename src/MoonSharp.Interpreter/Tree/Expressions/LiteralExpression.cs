@@ -29,11 +29,14 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				case TokenType.Number_HexFloat:
 					{
 						long integer;
+						ulong bits;
 
 						// Lua 5.5: a numeral without a fraction or an exponent is an integer, unless it is a decimal one
 						// too large for 64 bits, which is a float.
 						if (lcontext.Script.Lua55 && t.Type != TokenType.Number_HexFloat && Execution.VM.LuaInteger.TryParse(t.Text, out integer))
 							m_Value = DynValue.FromInteger(integer);
+						else if (lcontext.Script.Lua55 && t.Type == TokenType.Number && LexerUtils.TryParseBinary(t.Text, out bits))
+							m_Value = DynValue.FromInteger(unchecked((long)bits)); // Luau's 0b101, which wraps as a hexadecimal one does
 						else
 							m_Value = DynValue.NewNumber(t.GetNumberValue()).AsReadOnly();
 					}

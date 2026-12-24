@@ -87,19 +87,21 @@ Every transport creates it through `ScriptHost.Create(int64, luau, languageVersi
 int64 value to the host is an `output` error for now; return
 `tostring(x)` or `json.serialize` it.
 
-### Lua 5.5 contexts
+### Lua 5.5 and Lua 5.2 contexts
 
-A context runs one version of the language for its whole life. Lua 5.2 is the
-default; nothing changes for a host that does not ask.
+A context runs one version of the language for its whole life. Lua 5.5 is the
+default on every transport; until the library's default changed it was Lua 5.2
+([lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)). A host whose scripts were written for
+Lua 5.2 asks for it when it creates the context:
 
-| Transport | How to ask for Lua 5.5 |
+| Transport | How to ask for Lua 5.2 |
 |---|---|
-| .NET | `ScriptHost.Create(int64, luau, LuaVersion.Lua55)` or `new ScriptHost(modules, LuaVersion.Lua55)` |
-| Worker (JSON lines) | `"lua": "5.5"` in the `create` request; any other text than `"5.2"` and `"5.5"` is a `host` error |
-| Java | `ContextOptions.DEFAULT.withLua55(true)`; `validate(context, chunk, source)` compiles in that context's version |
-| C (`moonsharp_native.h`) | `MOONSHARP_CONTEXT_LUA55` in the options of `moonsharp_context_create` |
-| Browser | `runtime.createContext({ lua: "5.5" })` |
-| `moonsharp-host` | `--lua 5.5` after `validate`, `compile` or `run`; a fixture suite names it in its `context` |
+| .NET | `ScriptHost.Create(int64, luau, LuaVersion.Lua52)` or `new ScriptHost(modules, LuaVersion.Lua52)` |
+| Worker (JSON lines) | `"lua": "5.2"` in the `create` request; any other text than `"5.2"` and `"5.5"` is a `host` error |
+| Java | `ContextOptions.DEFAULT.withLua52(true)`; `validate(context, chunk, source)` compiles in that context's version |
+| C (`moonsharp_native.h`) | `MOONSHARP_CONTEXT_LUA52` in the options of `moonsharp_context_create` |
+| Browser | `runtime.createContext({ lua: "5.2" })` |
+| `moonsharp-host` | `--lua 5.2` after `validate`, `compile` or `run`; a fixture suite names it in its `context` |
 
 In a Lua 5.5 context the JSON boundary keeps integers: a JSON integer that
 fits in 64 bits arrives as a Lua integer with all its digits (in a Lua 5.2

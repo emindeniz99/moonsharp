@@ -42,12 +42,12 @@ namespace MoonSharp.Hosting.Native
 		/// <summary>Option bit for <see cref="ContextCreate"/>: validate, load and run take a dump as text (<see cref="ScriptHost.AllowBytecode"/>).</summary>
 		public const int ContextAllowBytecode = 4;
 
-		/// <summary>Option bit for <see cref="ContextCreate"/>: the context runs Lua 5.5 instead of Lua 5.2.</summary>
-		public const int ContextLua55 = 8;
+		/// <summary>Option bit for <see cref="ContextCreate"/>: the context runs Lua 5.2 instead of Lua 5.5.</summary>
+		public const int ContextLua52 = 8;
 
 		/// <summary>
 		/// Creates a script context with the given options (<see cref="ContextInt64"/>, <see cref="ContextLuau"/>,
-		/// <see cref="ContextAllowBytecode"/> and <see cref="ContextLua55"/>, or 0) and limits
+		/// <see cref="ContextAllowBytecode"/> and <see cref="ContextLua52"/>, or 0) and limits
 		/// (<see cref="ScriptHost.InstructionLimit"/> and <see cref="ScriptHost.TimeLimitMs"/> for each call,
 		/// <see cref="ScriptHost.MemoryLimit"/> for the context; 0 for none) and
 		/// returns its id (never 0), or 0 if it could not be created: an option that is not known, or a negative limit.
@@ -58,12 +58,12 @@ namespace MoonSharp.Hosting.Native
 			try
 			{
 				// An option that nothing reads is refused, as the worker refuses a field it does not know.
-				if ((options & ~(ContextInt64 | ContextLuau | ContextAllowBytecode)) != 0)
+				if ((options & ~(ContextInt64 | ContextLuau | ContextAllowBytecode | ContextLua52)) != 0)
 					return 0;
 
 				long id = Interlocked.Increment(ref s_NextId);
 				ScriptHost host = ScriptHost.Create((options & ContextInt64) != 0, (options & ContextLuau) != 0,
-					(options & ContextLua55) != 0 ? LuaVersion.Lua55 : LuaVersion.Lua52, (options & ContextAllowBytecode) != 0);
+					(options & ContextLua52) != 0 ? LuaVersion.Lua52 : LuaVersion.Lua55, (options & ContextAllowBytecode) != 0);
 				host.InstructionLimit = instructionLimit;
 				host.TimeLimitMs = timeLimitMs;
 				host.MemoryLimit = memoryLimit;

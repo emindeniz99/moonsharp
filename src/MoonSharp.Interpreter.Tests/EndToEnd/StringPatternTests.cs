@@ -53,6 +53,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				r.Table.Values.Select(v => v.ToObject()).ToArray());
 		}
 
+		[Lua52]
 		[Test]
 		public void Patterns_ClassesCoverCodeUnitsBelow256()
 		{
@@ -64,6 +65,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				r.Table.Values.Select(v => v.ToObject()).ToArray());
 		}
 
+		[Lua52]
 		[Test]
 		public void Patterns_PunctuationIsCIspunct()
 		{
@@ -156,6 +158,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("a111 b222 c333", r.String);
 		}
 
+		[Lua52]
 		[Test]
 		public void Patterns_Gmatch()
 		{
@@ -461,6 +464,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Lua52]
 		[Test]
 		public void Patterns_MatchTheOldMatcherExceptForIntendedDifferences()
 		{

@@ -7,6 +7,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// expected value is what lua5.2 (5.2.4) prints for the same script, unless a comment says otherwise.
 	/// </summary>
 	[TestFixture]
+	[Lua52]
 	public class Lua52ConformanceTests
 	{
 		static DynValue Run(string code)

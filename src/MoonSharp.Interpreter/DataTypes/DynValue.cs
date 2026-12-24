@@ -85,9 +85,25 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public bool IsInteger { get { return m_TypeCode == (byte)Execution.VM.LuaValue.IntegerType; } }
 		/// <summary>
-		/// Gets the value of an integer (valid only if <see cref="IsInteger"/> is true).
+		/// Gets the value of an integer, or of a float that has the value of one (<c>3.0</c>). A float with a
+		/// fraction, beyond 64 bits or not a number throws <see cref="InvalidOperationException"/>, as
+		/// <c>math.tointeger</c> gives nil for it; a value that is no number gives 0, as <see cref="Number"/> does.
 		/// </summary>
-		public long Integer { get { return m_Integer; } }
+		public long Integer
+		{
+			get
+			{
+				long integer;
+
+				if (m_TypeCode == (byte)Execution.VM.LuaValue.IntegerType || Type != DataType.Number)
+					return m_Integer;
+
+				if (!Execution.VM.LuaInteger.TryFromDouble(m_Number, out integer))
+					throw new InvalidOperationException("number has no integer representation");
+
+				return integer;
+			}
+		}
 		/// <summary>
 		/// Gets the values in the tuple (valid only if the <see cref="Type"/> is Tuple).
 		/// This field is currently also used to hold arguments in values whose <see cref="Type"/> is <see cref="DataType.TailCallRequest"/>.
@@ -667,7 +683,31 @@ namespace MoonSharp.Interpreter
 
 
 		/// <summary>
-		/// Returns a string which is what it's expected to be output by the print function applied to this value.
+		/// What print writes for this value in a script of <paramref name="script"/>'s version of Lua: in Lua 5.5 a
+		/// float always shows that it is one (<c>1.0</c>, <c>1e+100</c>, <c>-0.0</c>).
+		/// </summary>
+		public string ToPrintString(Script script)
+		{
+			return IsLua55Float(script) ? NumberFormatting.ToLua55String(m_Number) : ToPrintString();
+		}
+
+		/// <summary>
+		/// <see cref="CastToString()"/> as a script of <paramref name="script"/>'s version of Lua converts a number.
+		/// </summary>
+		public string CastToString(Script script)
+		{
+			DynValue rv = ToScalar();
+			return rv.IsLua55Float(script) ? NumberFormatting.ToLua55String(rv.m_Number) : rv.CastToString();
+		}
+
+		private bool IsLua55Float(Script script)
+		{
+			return script != null && script.Lua55 && m_TypeCode == (byte)DataType.Number;
+		}
+
+		/// <summary>
+		/// Returns a string which is what it's expected to be output by the print function applied to this value,
+		/// in a Lua 5.2 script. <see cref="ToPrintString(Script)"/> follows the script's version.
 		/// </summary>
 		public string ToPrintString()
 		{
@@ -898,7 +938,8 @@ namespace MoonSharp.Interpreter
 
 
 		/// <summary>
-		/// Casts this DynValue to string, using coercion if the type is number.
+		/// Casts this DynValue to string, using coercion if the type is number. A float is written as Lua 5.2
+		/// writes it (<c>1</c>); <see cref="CastToString(Script)"/> follows the script's version.
 		/// </summary>
 		/// <returns>The string representation, or null if not number, not string.</returns>
 		public string CastToString()

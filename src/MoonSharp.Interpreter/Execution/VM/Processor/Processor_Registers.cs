@@ -1678,6 +1678,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
+							if (IsNumber(l.Type) && IsNumber(r.Type))
+							{
+								if (!NumberLess(ref l, ref r))
+									pc = ins.C;
+
+								continue;
+							}
+
 							SavePc(pc);
 							m_ValueStack.PushCopies(ref l, ref r);
 							address = ExecLess(ref m_AnyInstruction, resume);
@@ -1699,6 +1707,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if ((l.Number < r.Number))
+									pc = ins.C;
+
+								continue;
+							}
+
+							if (IsNumber(l.Type) && IsNumber(r.Type))
+							{
+								if (NumberLess(ref l, ref r))
 									pc = ins.C;
 
 								continue;
@@ -1730,6 +1746,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
+							if (IsNumber(l.Type) && IsNumber(r.Type))
+							{
+								if (!NumberLessEq(ref l, ref r))
+									pc = ins.C;
+
+								continue;
+							}
+
 							SavePc(pc);
 							m_ValueStack.PushCopies(ref l, ref r);
 							address = ExecLessEq(ref m_AnyInstruction, resume);
@@ -1751,6 +1775,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if ((l.Number <= r.Number))
+									pc = ins.C;
+
+								continue;
+							}
+
+							if (IsNumber(l.Type) && IsNumber(r.Type))
+							{
+								if (NumberLessEq(ref l, ref r))
 									pc = ins.C;
 
 								continue;
@@ -1849,6 +1881,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto finish;
 					case ROp.ForPrepI:
 						{
+							int a = bp + ins.A;
+							ref LuaValue init = ref items[a], limit = ref items[a + 1], step = ref items[a + 2];
+
+							if (init.Type == LuaValue.IntegerType && limit.Type == LuaValue.IntegerType
+								&& step.Type == LuaValue.IntegerType && step.Integer == 1)
+							{
+								long start = init.Integer, to = limit.Integer;
+
+								if (start > to)
+								{
+									pc = ins.C;
+									continue;
+								}
+
+								// Iterations left, step, counter, as ExecForPrep leaves them.
+								init.Integer = unchecked(to - start);
+								limit.Integer = 1;
+								step.Integer = start;
+								items[bp + ins.B].SetInteger(start);
+								continue;
+							}
+
 							SavePc(pc);
 
 							for (int k = 0; k < 3; k++)

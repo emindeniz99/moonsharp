@@ -3918,6 +3918,18 @@ warning in the Console, with what to add: in an IL2CPP player generated bindings
 **Affected:** Unity projects that register types by reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns the
 warning off.
 
+## Unity is recognised by the names of assemblies
+
+**Before:** a program that uses the DLL of the interpreter ran as in Unity (`PlatformAutoDetector.IsRunningOnUnity`,
+`_MOONSHARP.is_unity`, the loader of `Resources`) when any loaded assembly had a type `UnityEngine.X`. To find out, the first `Script`
+read the names of all types.
+
+**After:** it does when an assembly named `UnityEngine` or `UnityEngine.X` is loaded. The first `new Script` of a NativeAOT program takes
+less than half the time.
+
+**Affected:** programs with such a type in an assembly of another name, a stub of Unity for example. Set
+`Script.GlobalOptions.Platform` and `Script.DefaultOptions.ScriptLoader` there. The Unity package is compiled for Unity and does not look.
+
 ## The memory limit counts the text of a chunk once
 
 **Before:** a `Script` kept the text of each chunk twice, as a string and as an array of lines, and `Script.MemoryLimit` counted both.

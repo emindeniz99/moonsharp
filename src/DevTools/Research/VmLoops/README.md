@@ -8,9 +8,9 @@ and as a NativeAOT program. `numeric.lua` holds the seven numeric loops of the r
 
 Cited by [2026-12-23-values-in-place.md](../../../../docs/research/2026-12-23-values-in-place.md),
 [2026-12-24-vm-instructions.md](../../../../docs/research/2026-12-24-vm-instructions.md),
-[2026-12-24-register-vm-2.md](../../../../docs/research/2026-12-24-register-vm-2.md),
-[2026-12-24-collection-length.md](../../../../docs/research/2026-12-24-collection-length.md) and
-[2026-12-24-string-scan.md](../../../../docs/research/2026-12-24-string-scan.md).
+[2026-12-24-collection-length.md](../../../../docs/research/2026-12-24-collection-length.md),
+[2026-12-24-string-scan.md](../../../../docs/research/2026-12-24-string-scan.md) and
+[2026-12-24-register-vm-2.md](../../../../docs/research/2026-12-24-register-vm-2.md).
 
 ## Build and run
 

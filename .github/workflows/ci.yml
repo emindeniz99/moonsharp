@@ -390,6 +390,10 @@ jobs:
       - name: Random programs under random limits
         run: src/DevTools/Research/Lua52/programs/limits.sh 1
 
+      # Register code against the stack engine: a yield after every 1 to 13 instructions, and measurements of the memory there.
+      - name: Random programs that yield everywhere
+        run: src/DevTools/Research/RegisterVm/yields.sh 1
+
       # The same answers as Lua 5.5.1, built from its pinned source: 3,000 programs of one seed.
       - name: Random programs against Lua 5.5.1
         timeout-minutes: 5

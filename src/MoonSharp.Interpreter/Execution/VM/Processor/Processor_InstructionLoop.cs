@@ -1389,6 +1389,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				debug.NextInterruptCheck = debug.Executed + INTERRUPT_INTERVAL;
 
+				if (m_RegisterTop != 0)
+					ForgetDeadLocals(LET_GO_LEVELS);
+
 				Func<long, bool> handler = m_Script.Options.InterruptHandler;
 
 				if (handler != null && handler(debug.Executed))

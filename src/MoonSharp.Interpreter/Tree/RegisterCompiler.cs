@@ -157,7 +157,7 @@ namespace MoonSharp.Interpreter.Tree
 				throw new Unsupported("too many locals");
 
 			for (int k = 0; k < c.Parameters; k++)
-				if (m_Symbols[k].i_Index != k)
+				if (m_Symbols[k].i_Index != k || m_Symbols[k].i_Name == WellKnownSymbols.VARARGS) // Lua 5.2 here takes f(..., a)
 					throw new Unsupported("order of the parameters");
 
 			for (int k = 0; k < c.Parameters + (c.VarArgs >= 0 ? 1 : 0) + (c.IsChunk ? 1 : 0); k++)
@@ -180,6 +180,7 @@ namespace MoonSharp.Interpreter.Tree
 			if (c.Closes)
 				Emit(ROp.CloseFrom, 0, 0, 0);
 
+			Mark(m_Address); // a debugger stops at 'end'
 			Emit(ROp.Ret0, 0, 0, 0);
 
 			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Caches > short.MaxValue)
@@ -434,6 +435,24 @@ namespace MoonSharp.Interpreter.Tree
 			m_Scopes.Add(new RScope() { Local = local, From = Here, To = int.MaxValue, Written = written >= 0 ? written : Here });
 		}
 
+		/// <summary>
+		/// The address after the first instruction from <paramref name="start"/> on that writes the register. It can have parts of a
+		/// value from there on: a table that is filled, an operand.
+		/// </summary>
+		int FirstWrite(int start, int register)
+		{
+			for (int pc = start; pc < Here; pc++)
+			{
+				RInstr i = m_Code[pc];
+				int from = i.Op == ROp.Call ? i.B : i.A;
+
+				if (register >= from && register < Processor.ResultEnd(ref i, 0))
+					return pc + 1;
+			}
+
+			return Here;
+		}
+
 		void EndScopes(int first)
 		{
 			for (int k = first; k < m_Scopes.Count; k++)
@@ -467,11 +486,17 @@ namespace MoonSharp.Interpreter.Tree
 			if (s is AssignmentStatement)
 			{
 				AssignmentStatement assignment = (AssignmentStatement)s;
-				int[] written = new int[assignment.m_IsLocal ? assignment.m_LValues.Count : 0];
-				Assignment(assignment, written);
+				int start = Here;
+				Assignment(assignment);
 
-				for (int k = 0; k < written.Length; k++)
-					Declare(((SymbolRefExpression)assignment.m_LValues[k]).m_Ref.i_Index, written[k]);
+				if (assignment.m_IsLocal)
+				{
+					foreach (IVariable v in assignment.m_LValues)
+					{
+						int local = ((SymbolRefExpression)v).m_Ref.i_Index;
+						Declare(local, FirstWrite(start, local));
+					}
+				}
 
 				if (assignment.ToCloseAddress >= 0)
 				{
@@ -521,10 +546,7 @@ namespace MoonSharp.Interpreter.Tree
 			m_Next = save;
 		}
 
-		/// <summary>
-		/// <paramref name="written"/> is for the new variables: the instruction from which on each can have its value.
-		/// </summary>
-		void Assignment(AssignmentStatement s, int[] written)
+		void Assignment(AssignmentStatement s)
 		{
 			List<IVariable> targets = s.m_LValues;
 			List<Expression> values = s.m_RValues;
@@ -553,21 +575,10 @@ namespace MoonSharp.Interpreter.Tree
 						else if (k == values.Count - 1 && k < targets.Count - 1 && IsMulti(values[k]))
 						{
 							Multi(values[k], first + k, targets.Count - k);
-
-							for (; k < targets.Count; k++)
-								written[k] = Here;
-
 							return;
 						}
 						else
-						{
-							// A constructor fills its table in place.
-							written[k] = Here;
 							Expr(values[k], first + k, true);
-
-							if (!(Unwrap(values[k]) is TableConstructor))
-								written[k] = Here;
-						}
 					}
 
 					for (int k = values.Count; k < targets.Count; k++)
@@ -1083,8 +1094,9 @@ namespace MoonSharp.Interpreter.Tree
 			LoopJumps save = EnterLoop(s.m_StackFrame);
 			int scopes = m_Scopes.Count;
 
+			// The IterCall writes them, and the IterTest reads the first.
 			foreach (SymbolRef name in s.m_Names)
-				Declare(name.i_Index);
+				Declare(name.i_Index, start + 2);
 
 			Block(s.m_Block, false);
 

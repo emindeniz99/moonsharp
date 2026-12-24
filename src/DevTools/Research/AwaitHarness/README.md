@@ -37,3 +37,30 @@ limit met by the result of a wait, abandon, cancel, a pooled `ValueTask` source,
 frames, 100,000 waits. Read its output; it has no expectations of its own.
 
 Both read private fields of `Script` by reflection to see the stacks, so they follow the interpreter's field names.
+
+## The two engines
+
+`REGISTER_VM=1` in the environment runs the commands above with register code. The corpus and `close.lua` give the
+same lines as without it.
+
+**`Engines.cs`** with **`positions.lua`** compares the stack engine and register code, program by program: 76
+programs, each with a wait where another kind of result goes (a local, an upvalue, a global, a table field and key,
+an argument, a condition, an operand, a return, several targets, the three values of a `for`, an iterator, each
+metamethod, `pcall`, a coroutine, a variable to be closed).
+
+```sh
+dotnet run -c Release -p:Engines=true -- $PWD    # a second argument names the kinds of wait: direct,inner,tail,meta
+```
+
+Each program runs with answers at once, with every wait pending, with the k-th wait failing (also under
+`xpcall` with `debug.traceback`), with the call cancelled at the k-th wait, and with a debugger that comes at the
+k-th wait or leaves there. While a wait is pending, other code of the same script runs: 150 levels of calls and
+coroutines of its own. The wait is a call of C# in the program (direct), in a Lua function (inner), the tail call of
+one (tail), or in `__index` and `__call` (meta). A line `DIFF` shows the program and both results; the stacks of
+the main processor are part of the result. After that: six endless programs under an instruction budget, the
+scheduler of `docs/frames.md` with 1,000 routines over 1,500 frames, and the bytes of each call in both engines.
+`LINES=1` adds the lines a debugger steps through, which differ by design: register code ends the statement it is
+in before the debugger sees a line.
+
+On a copy changed by `../StackStress/stress.py` the value stack moves at every push; the results must be the same
+there (about 15 minutes).

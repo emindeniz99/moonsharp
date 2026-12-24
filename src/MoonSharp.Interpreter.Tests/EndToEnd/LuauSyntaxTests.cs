@@ -495,6 +495,12 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 			script.Globals["n"] = 7;
 			Assert.AreEqual(3, script.DoString("return load('local x = n x //= 2 return x')()").Number);
 			Assert.AreEqual("odd 3", script.CreateDynamicExpression("`{if n % 2 == 1 then 'odd' else 'even'} {n // 0b10 :: number}`").Evaluate().String);
+
+			// A dynamic expression runs no metamethods.
+			script.DoString("plain = {} T = setmetatable({}, { __tostring = function() return 'T' end })");
+			StringAssert.StartsWith("table: ", script.CreateDynamicExpression("`{plain}`").Evaluate().String);
+			Assert.Throws<DynamicExpressionException>(() => script.CreateDynamicExpression("`{T}`").Evaluate());
+
 			script.Options.LuauFeatures = LuauFeatures.None;
 			Assert.Throws<SyntaxErrorException>(() => script.CreateDynamicExpression("n // 2"));
 			Assert.AreEqual(LuauFeatures.None, new Script().Options.LuauFeatures);

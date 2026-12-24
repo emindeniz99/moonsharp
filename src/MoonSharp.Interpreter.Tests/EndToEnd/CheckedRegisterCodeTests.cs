@@ -346,6 +346,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void CheckedRegisters_CodeOfTheCompilerKeepsTheRules()
+		{
+			// Programs whose dumps a rule once refused.
+			foreach (string source in new[]
+			{
+				// 'continue' goes past a local that the condition has in scope.
+				"local n = 0 repeat n += 1 local stop = n >= 4 if not stop then continue end local unused = 1 until stop return n",
+				"local n, s = 0, '' repeat n += 1 if n % 2 == 0 then continue end local a, b = n, n * 2 s = s .. a .. b until n > 5 return s",
+			})
+			{
+				string expected = RegisterScript(LuaVersion.Lua55, true).DoString(source).ToPrintString();
+				Dump dump = Dump.WithRegisterCode(source, LuaVersion.Lua55, true);
+				Script script = RegisterScript(LuaVersion.Lua55, true);
+				Assert.AreEqual(expected, script.Call(script.LoadStream(new MemoryStream(dump.Write()))).ToPrintString(), source);
+			}
+		}
+
+		[Test]
 		public void CheckedRegisters_ARegisterIsInTheFrame()
 		{
 			const string source = "local a = ... local b = a return b";

@@ -981,6 +981,42 @@ namespace MoonSharp.Interpreter.Tree
 			Patch(end, Here);
 		}
 
+		/// <summary>
+		/// 'continue' in a repeat goes past the locals that the rest of the body declares, into the condition, which is in
+		/// their scope. They are nil there, as in the stack code, and not what an earlier call left in their registers:
+		/// a debugger that attaches at the condition shows them and takes them over.
+		/// </summary>
+		void NilAfterContinue(int scopes)
+		{
+			int first = int.MaxValue;
+
+			for (int jump = m_Continues; jump >= 0; jump = m_Code[jump].C)
+				first = Math.Min(first, jump);
+
+			int skip = -1;
+
+			for (int k = scopes; k < m_Scopes.Count; k++)
+			{
+				RScope scope = m_Scopes[k];
+
+				if (scope.To != int.MaxValue || scope.Written <= first)
+					continue;
+
+				if (skip < 0)
+				{
+					// The body goes around.
+					skip = Emit(ROp.Jmp, 0, 0, -1);
+					Patch(m_Continues, Here);
+					m_Continues = -1;
+				}
+
+				Emit(ROp.LoadNil, scope.Local, 0, 0);
+			}
+
+			if (skip >= 0)
+				Patch(skip, Here);
+		}
+
 		void Repeat(RepeatStatement s)
 		{
 			int start = Here;
@@ -992,6 +1028,7 @@ namespace MoonSharp.Interpreter.Tree
 			// The condition sees the locals of the block.
 			int scopes = m_Scopes.Count;
 			Block(s.m_Block, false);
+			NilAfterContinue(scopes);
 			EndIteration(s.EndAddress);
 
 			if (s.m_StackFrame.HasToBeClosed || Captures(s.m_StackFrame, s.m_StackFrame.From))

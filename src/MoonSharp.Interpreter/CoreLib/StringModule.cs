@@ -123,6 +123,10 @@ namespace MoonSharp.Interpreter.CoreLib
 				return ScriptExecutionContext.ResultInContext;
 			}
 
+			// Lua fails when the results do not fit on its stack (LUAI_MAXSTACK slots), before it makes them.
+			if (s.Length >= TableModule.MaxUnpackResults)
+				throw new ScriptRuntimeException("stack overflow (string slice too long)");
+
 			DynValue[] rets = new DynValue[s.Length];
 
 			for (int i = 0; i < s.Length; ++i)

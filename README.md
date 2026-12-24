@@ -11,6 +11,7 @@ what is different, and http://www.moonsharp.org has the documentation of the ori
 
 - **Unity game:** [put the package into your project](#1-get-the-package), then
   [one script and one type](#2-write-a-script-and-a-type-for-it) and [the build for a phone](#3-build-for-a-phone).
+  [A small game, whole](docs/first-game.md): a tower, waves and a shop in 54 lines of Lua.
 - **.NET application:** [first steps](#first-steps-in-a-net-project).
 - **Not sure that it is the right library?** [MoonSharp or xLua-NG](docs/choosing.md), which runs Lua in C, side by side with
   measured numbers.

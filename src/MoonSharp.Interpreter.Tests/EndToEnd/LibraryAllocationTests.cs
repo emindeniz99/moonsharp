@@ -375,6 +375,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				+ "local t, u = {}, {} for j = 1, 64 do u[j] = setmetatable({ v = (j * 37) % 64 }, mt) end\n" + Loop + ") end end", 40);
 		}
 
+		// A value for each character of a text of 50 million was an OutOfMemoryException of the host on a small heap.
+		[EveryLuaVersion]
+		[Test]
+		public void StringByte_RefusesMoreResultsThanLuasStackHolds()
+		{
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				DynValue r = new Script(version).DoString(@"
+					local s = ('x'):rep(1000005)
+					local ok, e = pcall(string.byte, s, 1, -1)
+					local ok2, e2 = pcall(function() return s:byte(5, -1) end)
+					return tostring(ok) .. ' ' .. e .. '|' .. tostring(ok2) .. ' ' .. e2:match('[^:]*$') .. '|' .. select('#', s:byte(1, 300))");
+
+				Assert.AreEqual("false stack overflow (string slice too long)|false  stack overflow (string slice too long)|300", r.String, version.ToString());
+			}
+		}
+
 		// The log of the next test was recorded with a DynValue per element.
 
 		[Lua52]

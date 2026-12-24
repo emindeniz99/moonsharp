@@ -111,7 +111,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				return DynValue.Void;
 
 			if (pose - posi >= TableModule.MaxUnpackResults)
-				throw new ScriptRuntimeException("string slice too long");
+				throw new ScriptRuntimeException("stack overflow (string slice too long)");
 
 			List<DynValue> codes = null;
 

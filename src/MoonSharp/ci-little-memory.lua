@@ -27,6 +27,7 @@ local cases = {
 	{ "reverse", function() sixty(function() return s:reverse() end) end },
 	{ "sub", function() sixty(function() return s:sub(2) end) end },
 	{ "match", function() sixty(function() return s:match('x(x+)') end) end },
+	{ "os.date", function() return os.date(string.rep('%c', 1e7)) end },
 }
 
 if string.pack then -- Lua 5.5

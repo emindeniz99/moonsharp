@@ -112,7 +112,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// The request of the C# work that this coroutine waits for, or null.
 		DynValue m_AwaitRequest;
 		// What the interrupt handler's count was when the host's outermost resume ended in a wait, and how many
-		// instructions were left until the handler's next call.
+		// instructions were left until the handler's next call: none, or less, when steps of the compiler or of a memory
+		// measurement went over it, which count between two instructions. 0 executed for a wait inside coroutine.resume.
 		long m_WaitExecuted, m_WaitRemaining;
 
 		internal ScriptAwaitable Awaited { get { return m_AwaitRequest == null ? null : m_AwaitRequest.YieldRequest.Awaited; } }
@@ -128,7 +129,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			else
 			{
-				m_WaitRemaining = 0;
+				m_WaitExecuted = 0;
 			}
 		}
 
@@ -139,14 +140,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private void ContinueCount()
 		{
-			if (m_WaitRemaining <= 0)
+			if (m_WaitExecuted == 0)
 				return;
 
 			m_Debug.Executed = m_WaitExecuted;
 			m_Debug.NextInterruptCheck = m_WaitExecuted + m_WaitRemaining;
 
 			if (m_Debug.ActiveDebugger == null)
-				m_Debug.Armed = m_Debug.Countdown = (int)m_WaitRemaining;
+				m_Debug.Armed = m_Debug.Countdown = (int)Math.Max(0, m_WaitRemaining);
 		}
 
 		/// <summary>

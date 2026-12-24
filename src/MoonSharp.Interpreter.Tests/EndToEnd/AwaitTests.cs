@@ -376,6 +376,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(seen, 120000);
 		}
 
+		// The steps of a load count between two instructions, so a wait can come after the count has passed the handler's next
+		// call. The count started again then, and no budget stopped this script.
+		[Test]
+		public void Await_TheInstructionCountGoesOnAfterALoadAndAWait()
+		{
+			Host host = new Host();
+			long seen = 0;
+			host.Script.Options.InterruptHandler = n => { seen = n; return n >= 50000; };
+
+			Task<DynValue> run = host.Run(@"
+				local text = ('x = 1 '):rep(3000)
+				while true do
+					load(text)
+					get('a')
+				end");
+
+			for (int i = 0; i < 100 && !run.IsCompleted; i++)
+				host.Pending["a"].SetResult("x");
+
+			Assert.IsTrue(run.IsFaulted, "a script that loads and waits in a loop is stopped");
+			Assert.IsTrue(run.Exception.InnerException is ScriptInterruptedException);
+			Assert.GreaterOrEqual(seen, 50000);
+			Assert.Less(seen, 80000);
+		}
+
 		[Test]
 		public void Await_ACoroutineThatTheHostsLoopResumes()
 		{

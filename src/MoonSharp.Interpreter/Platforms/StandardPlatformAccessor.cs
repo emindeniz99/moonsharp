@@ -135,12 +135,10 @@ namespace MoonSharp.Interpreter.Platforms
 		/// <returns></returns>
 		public override Stream IO_OpenFile(Script script, string filename, Encoding encoding, string mode)
 		{
-			var stream = new FileStream(filename, ParseFileMode(mode), ParseFileAccess(mode), FileShare.ReadWrite | FileShare.Delete);
+			if (mode.StartsWith("a", StringComparison.Ordinal))
+				return new CoreLib.IO.AppendFileStream(filename, ParseFileAccess(mode));
 
-			if (mode.Replace("b", "") == "a+")
-				stream.Seek(0, SeekOrigin.End);
-
-			return stream;
+			return new FileStream(filename, ParseFileMode(mode), ParseFileAccess(mode), FileShare.ReadWrite | FileShare.Delete);
 		}
 
 		/// <summary>

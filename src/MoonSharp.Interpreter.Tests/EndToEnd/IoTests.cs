@@ -429,5 +429,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual("true true true", r.String);
 		}
+
+		// The first write after a seek went to the new position, over the text that was there, and so did those of a
+		// second handle on the same file.
+		[Test]
+		public void Write_InAppendModeGoesToTheEndOfTheFile()
+		{
+			DynValue r = InTempDirectory(@"
+				local function put(s) local f = io.open(dir .. 'f', 'w') f:write(s) f:close() end
+				local function get() local f = io.open(dir .. 'f') local s = f:read('*a') f:close() return s end
+				local out = {}
+				for _, mode in ipairs { 'a', 'a+', 'ab' } do
+					put('0123')
+					local f = io.open(dir .. 'f', mode)
+					local at = f:seek('set', 1)
+					f:write('x') f:seek('end', 5) f:write('y') f:close()
+					out[#out + 1] = at .. get()
+				end
+				put('')
+				local f, g = io.open(dir .. 'f', 'a'), io.open(dir .. 'f', 'a')
+				f:write('one ') f:flush() g:write('two ') g:flush() f:write('three') f:close() g:close()
+				out[#out + 1] = get()
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual("10123xy 10123xy 10123xy one two three", r.String);
+		}
 	}
 }

@@ -4918,3 +4918,18 @@ Lua 5.5.1 writes, as before (`110.00000000000001`, `0.1`, `1e+15`).
 **Affected:** Lua 5.2 scripts and hosts that compare or store the text of a number that is not whole, and scripts that turn such a text
 back into a number: `tonumber(tostring(x))` is no longer always `x` (it is not in Lua 5.2 either). Send a number as a number, as JSON, or
 with `%.17g`. Whole numbers above 2^53, which a double holds only in steps, show 14 digits and an exponent.
+
+## On Mono a number has the digits that .NET writes
+
+**Before:** the digits of a float in a Lua 5.5 script, and the shortest digits of `DynValue.ToString`, `json.serialize` and the hosts'
+JSON, came from the runtime's formatter and were checked with its parser. Mono rounds a tie at the seventeenth digit away from zero and
+misreads numbers below 2.2e-308, so on Mono and in Unity about one number in a hundred of a wide sample had other digits than on .NET:
+`-1207630610.6445313` for `-1207630610.6445312` in a Lua 5.5 script, `5.000000000000002e+103` for `5.0000000000000016e+103` and
+`4.99999999e-315` for `4.999999987e-315` as JSON. Some of those texts read back as another number.
+
+**After:** the digits come from the exact value of the number by integer arithmetic, and whether a text reads back is decided the same
+way. Every runtime writes what .NET wrote, and a Lua 5.5 script what Lua 5.5.1 writes
+([research](research/2026-12-24-number-text.md#mono-wrote-other-digits)).
+
+**Affected:** a host on Mono or Unity that stored or compared such a text with one made before; on .NET nothing changes.
+

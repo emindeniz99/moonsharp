@@ -7,6 +7,15 @@
     <Nullable>disable</Nullable>
     <LangVersion>9.0</LangVersion>
     <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <!-- Also when the output folders are elsewhere. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <!-- dotnet publish -p:NativeAot=true: machine code made ahead of time, the nearest thing to IL2CPP here. -->
+  <PropertyGroup Condition="'$(NativeAot)' == 'true'">
+    <TargetFrameworks></TargetFrameworks>
+    <TargetFramework>net10.0</TargetFramework>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="MoonSharp.Interpreter" HintPath="$(MoonSharpDll)" />

@@ -443,6 +443,43 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void RegisterVm_ConstructorsAndMetatables()
+		{
+			const string source = @"
+				local out = {}
+				local function none() end
+				local function two() return 1, 2 end
+				local function show(t) local s = { #t } for k, v in next, t do s[#s + 1] = tostring(k) .. '=' .. tostring(type(v) == 'table' and #v or v) end out[#out + 1] = table.concat(s, ',') end
+				for i = 1, 2 do
+					local t = { a = 1, b = 'x' }
+					t = { b = t.a, a = t.b, c = nil, d = none(), e = two() } show(t)
+					t = { t.a, t.b, x = t.e, two() } show(t)
+					t = { n = 1, 1, nil, 3, two() } show(t)
+					t = { a = 1, a = 2 } show(t) t.a = nil t.z = 1 show(t)
+					show({ a = 1, b = 2, c = 3, d = 4 }) show({ 1, 2, 3, 4, 5, 6 }) show({ nil, nil, 3 }) show({ x = nil }) show({ {}, { 1 } })
+					local M = {} M.__index = M M.v = i
+					local o = setmetatable({}, M) out[#out + 1] = tostring(o.v) .. tostring(getmetatable(o) == M)
+					out[#out + 1] = tostring(getmetatable(setmetatable(o, { __index = { v = 'other' } })).__index == o.v) .. o.v
+					out[#out + 1] = tostring(getmetatable(setmetatable(o, nil)))
+					local p = setmetatable({}, { __metatable = 'locked' })
+					out[#out + 1] = tostring(select(2, pcall(setmetatable, p, {}))) out[#out + 1] = tostring(select(2, pcall(function() setmetatable(p, {}) end)))
+					out[#out + 1] = tostring(select(2, pcall(function() setmetatable({}, 1) end))) out[#out + 1] = tostring(select(2, pcall(function() setmetatable({}) end)))
+				end
+				return table.concat(out, ' ')";
+			string[] results = new string[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				Script s = new Script();
+				s.Options.RegisterVm = k == 1;
+				results[k] = s.DoString(source).String;
+			}
+
+			Assert.AreEqual(results[0], results[1]);
+			StringAssert.StartsWith("0,b=1,a=x,e=1 4,x=1,1=x,2=1,3=1,4=2 ", results[1]);
+		}
+
+		[Test]
 		public void RegisterVm_CompilesEveryConstruct()
 		{
 			Script s = new Script();

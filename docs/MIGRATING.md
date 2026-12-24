@@ -4137,3 +4137,10 @@ that register code does not have run as before.
   nil and 1. In stack code a C# function gets a value of type `Void` there.
 - The code of a chunk holds more memory, which the memory limit counts.
 - The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it.
+
+## `setmetatable` runs without a call frame
+
+`setmetatable(t, mt)` with two tables is now one of the library functions that run without a call frame, as `math.floor` does. A
+`nil` metatable, a read-only table and one whose metatable has `__metatable` take the ordinary path, with the same errors.
+
+**Affected:** nothing a script can see. A constructor `setmetatable({ x = x, y = y }, Class)` takes a fifth less work.

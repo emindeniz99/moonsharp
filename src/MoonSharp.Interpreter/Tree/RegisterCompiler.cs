@@ -59,6 +59,7 @@ namespace MoonSharp.Interpreter.Tree
 		int m_Depth;
 		int m_Address; // of the stack instruction that the next register instruction stands for
 		readonly List<RScope> m_Scopes = new List<RScope>();
+		readonly List<RNames> m_Names = new List<RNames>();
 		int m_Breaks, m_Continues; // the lists of jumps out of the innermost loop, and to the end of its iteration
 
 		RegisterCompiler(ByteCode bc)
@@ -111,6 +112,7 @@ namespace MoonSharp.Interpreter.Tree
 			m_K.Clear();
 			m_Statements.Clear();
 			m_Scopes.Clear();
+			m_Names.Clear();
 			m_Numbers.Clear();
 			m_Strings.Clear();
 			m_Nil = m_True = m_False = -1;
@@ -149,6 +151,7 @@ namespace MoonSharp.Interpreter.Tree
 				Caches = new FieldCache[m_Caches],
 				Statements = m_Statements.ToArray(),
 				Scopes = m_Scopes.ToArray(),
+				Names = m_Names.ToArray(),
 				SymbolList = symbols,
 				Parameters = c.Parameters,
 				Locals = m_Locals,
@@ -1219,8 +1222,11 @@ namespace MoonSharp.Interpreter.Tree
 			else if (e is TableConstructor)
 			{
 				int save = m_Next;
-				r = to >= m_Locals || (to >= 0 && fresh) ? to : Temporary();
-				Constructor((TableConstructor)e, r);
+				TableConstructor constructor = (TableConstructor)e;
+				string[] names = Names(constructor);
+				bool whole = names != null && constructor.m_PositionalValues.Count == 0; // stored when the values are there
+				r = to >= m_Locals || (to >= 0 && (fresh || whole)) ? to : Temporary();
+				Constructor(constructor, r, names);
 
 				if (to >= 0)
 				{
@@ -1428,13 +1434,55 @@ namespace MoonSharp.Interpreter.Tree
 			m_Next = save;
 		}
 
-		void Constructor(TableConstructor e, int table)
+		/// <summary>
+		/// The names of a constructor whose named fields can be stored in one step, or null.
+		/// </summary>
+		static string[] Names(TableConstructor e)
+		{
+			// More of them would make a large frame.
+			if (e.m_EvaluateAsWritten || e.m_CtorArgs.Count == 0 || e.m_CtorArgs.Count > 32)
+				return null;
+
+			string[] names = new string[e.m_CtorArgs.Count];
+
+			for (int k = 0; k < names.Length; k++)
+			{
+				LiteralExpression key = e.m_CtorArgs[k].Key as LiteralExpression;
+
+				if (key == null || key.Value.Type != DataType.String || Array.IndexOf(names, key.Value.String) >= 0)
+					return null;
+
+				names[k] = key.Value.String;
+			}
+
+			return names;
+		}
+
+		void Constructor(TableConstructor e, int table, string[] names)
 		{
 			if (e.m_CtorArgs.Count > 30000 || e.m_PositionalValues.Count > 30000)
 				throw new Unsupported("long constructor");
 
-			Emit(e.Address, ROp.NewTable, table, e.m_CtorArgs.Count, e.m_PositionalValues.Count, e.m_Shared ? 1 : 0);
 			int save = m_Next;
+
+			if (names != null)
+			{
+				int[] hashes = new int[names.Length];
+
+				for (int k = 0; k < names.Length; k++)
+				{
+					hashes[k] = Interpreter.Table.StringHash(names[k]);
+					Expr(e.m_CtorArgs[k].Value, Temporary());
+				}
+
+				Emit(e.FieldAddresses[names.Length - 1], ROp.NewObject, table, save, m_Names.Count, e.m_Shared ? 1 : 0);
+				m_Names.Add(new RNames() { Keys = names, Hashes = hashes, Positional = e.m_PositionalValues.Count });
+				m_Next = save;
+			}
+			else
+			{
+				Emit(e.Address, ROp.NewTable, table, e.m_CtorArgs.Count, e.m_PositionalValues.Count, e.m_Shared ? 1 : 0);
+			}
 
 			if (e.m_EvaluateAsWritten)
 			{
@@ -1443,7 +1491,7 @@ namespace MoonSharp.Interpreter.Tree
 				return;
 			}
 
-			for (int k = 0; k < e.m_CtorArgs.Count; k++)
+			for (int k = 0; k < e.m_CtorArgs.Count && names == null; k++)
 			{
 				int key = OperandBefore(e.m_CtorArgs[k].Key, e.m_CtorArgs[k].Value);
 				int value = Operand(e.m_CtorArgs[k].Value);

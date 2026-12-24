@@ -286,6 +286,48 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// Stores the named fields of a constructor in this new table: <paramref name="keys"/>, which are different
+		/// strings, with their hashes, and the values from <paramref name="first"/> on.
+		/// </summary>
+		internal void InitFields(string[] keys, int[] hashes, LuaValue[] values, int first)
+		{
+			int capacity = MinCapacity;
+
+			while (capacity <= keys.Length)
+				capacity *= 2;
+
+			Charge((long)MemoryMeter.EntryBytes * capacity);
+			Allocate(capacity);
+			Entry[] entries = m_Entries;
+			int[] buckets = m_Buckets;
+			int count = 0;
+
+			for (int k = 0; k < keys.Length; k++)
+			{
+				ref LuaValue value = ref values[first + k];
+
+				if (value.Type == DataType.Nil)
+					continue;
+
+				if (value.Object != null && value.Type != DataType.String)
+					CheckOwnership(ref value);
+
+				ref Entry e = ref entries[count];
+				ref int bucket = ref buckets[Bucket(hashes[k])];
+				e.Key.Object = keys[k];
+				e.Key.Type = DataType.String;
+				e.Value.Object = value.Object;
+				e.Value.Number = value.Number;
+				e.Value.Type = value.Type;
+				e.Hash = hashes[k];
+				e.Next = bucket - 1;
+				bucket = ++count;
+			}
+
+			m_Count = count;
+		}
+
+		/// <summary>
 		/// Sizes the array part of a table for <paramref name="count"/> values, if it has no part yet.
 		/// </summary>
 		internal void ReserveArray(int count)

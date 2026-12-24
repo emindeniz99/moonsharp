@@ -17,10 +17,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		internal const int BuiltinAbs = 1, BuiltinCeil = 2, BuiltinFloor = 3, BuiltinSqrt = 4, BuiltinSin = 5,
 			BuiltinCos = 6, BuiltinExp = 7, BuiltinMax = 8, BuiltinMin = 9, BuiltinLen = 10, BuiltinSub = 11,
-			BuiltinByte = 12, BuiltinType = 13, BuiltinSelect = 14, BuiltinInsert = 15;
+			BuiltinByte = 12, BuiltinType = 13, BuiltinSelect = 14, BuiltinInsert = 15,
+			BuiltinSetMetatable = 16;
 
 		// next, the iterator of ipairs and that of a loop over a table in Luau: fast only as the call of a generic for (IteratorStep).
-		internal const int BuiltinNext = 16, BuiltinNextIndex = 17, BuiltinInOrder = 18;
+		internal const int BuiltinNext = 17, BuiltinNextIndex = 18, BuiltinInOrder = 19;
 
 		/// <summary>
 		/// The name of a generic for's call of its iterator, in its Call instruction and in messages. No
@@ -30,7 +31,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		// pcall and xpcall are not fast calls: the VM gives a Lua function it protects a frame of its own
 		// (ProtectedCallOfLuaFunction). They share the guard, the identity of the registered function.
-		internal const int BuiltinProtectedCall = 19, BuiltinProtectedCallWithMessageHandler = 20;
+		internal const int BuiltinProtectedCall = 20, BuiltinProtectedCallWithMessageHandler = 21;
 
 		/// <summary>
 		/// <see cref="CallbackFunction.MovesValues"/> of library function <paramref name="name"/> of module
@@ -94,6 +95,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else if (module == typeof(TableModule) && name == "insert")
 			{
 				return BuiltinInsert;
+			}
+			else if (module == typeof(MetaTableModule) && name == "setmetatable")
+			{
+				return BuiltinSetMetatable;
 			}
 			else if (module == typeof(TableIteratorsModule) && name == "next")
 			{
@@ -253,6 +258,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						t.SetValue(t.Length + 1, st[first + 1]);
 						return FastResult(argc, LuaValue.Void);
+					}
+				case BuiltinSetMetatable:
+					{
+						if (argc != 2 || st[first].Type != DataType.Table || st[first + 1].Type != DataType.Table)
+							return false;
+
+						Table t = (Table)st[first].Object;
+
+						// Its errors are the library's.
+						LuaValue protection;
+
+						if (t.ReadOnly || (t.MetaTable != null && RawGetMetamethod(t.MetaTable, "__metatable", 0, out protection)))
+							return false;
+
+						t.MetaTable = (Table)st[first + 1].Object;
+						return FastResult(argc, st[first]);
 					}
 				default:
 					return false;

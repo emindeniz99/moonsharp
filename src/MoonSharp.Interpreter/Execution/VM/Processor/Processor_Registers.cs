@@ -488,6 +488,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			result = LuaValue.FromObject(DataType.Table, table);
 		}
 
+		private void RegisterNewObject(ref RInstr ins, ref RNames names, LuaValue[] items, int bp)
+		{
+			Table table = new Table(ins.N == 0 || m_Script.MemoryLimit != 0 ? m_Script : null);
+			table.ReserveArray(names.Positional);
+			table.InitFields(names.Keys, names.Hashes, items, bp + ins.B);
+			items[bp + ins.A] = LuaValue.FromObject(DataType.Table, table);
+		}
+
 		private void RegisterInitField(RegisterProto p, int pc, Table table, ref LuaValue key, LuaValue value)
 		{
 			// { x = v } has the same key object every time.
@@ -510,7 +518,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			LuaValue[] items = m_ValueStack.Items;
 
-			if (open)
+			if (open || last)
 			{
 				table.InitLastArrayKeys(items, first, count);
 			}
@@ -1509,6 +1517,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 						m_ExecutionStack.Peek().SavedPc = pc;
 						RegisterInitField(p, pc, (Table)items[bp + ins.A].Object, ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]),
 							ins.C >= 0 ? items[bp + ins.C] : K[~ins.C]);
+						continue;
+					case ROp.NewObject:
+						m_ExecutionStack.Peek().SavedPc = pc;
+						RegisterNewObject(ref ins, ref p.Names[ins.C], items, bp);
 						continue;
 					case ROp.InitName:
 						m_ExecutionStack.Peek().SavedPc = pc;

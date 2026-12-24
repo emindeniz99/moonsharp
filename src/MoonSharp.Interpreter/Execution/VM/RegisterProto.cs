@@ -63,6 +63,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Close,      // the locals from R(A) on go out of scope
 		NewTable,   // R(A) = {} for B named and C positional values; N = 1: prime
 		InitField,  // R(A) [RK(B)] = RK(C), without metamethods
+		NewObject,  // R(A) = {}, N = 1: shared; with the names Names[C] and their values from R(B) on
 		InitName,   // R(A)[K[N]] = RK(C), a name, with the cache B
 		InitArray,  // the next C positional values of table R(A) from R(B); N = 1: the last ones
 		VarArg,     // C values of the '...' in R(B) into R(A) ..; C = -1: all
@@ -94,6 +95,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public int Local, From, To, Written;
 	}
 
+	/// <summary>
+	/// The names of the fields of a constructor, all different.
+	/// </summary>
+	internal struct RNames
+	{
+		public string[] Keys;
+		public int[] Hashes;
+		public int Positional; // how many other values follow
+	}
+
 	internal sealed class RegisterProto
 	{
 		public RInstr[] Code;
@@ -104,6 +115,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public FieldCache[] Caches;
 		public RStatement[] Statements;
 		public RScope[] Scopes;
+		public RNames[] Names;
 		// The names of the locals, in ByteCode.SymbolLists.
 		public int SymbolList;
 		// Parameters and locals come first, temporaries after them.
@@ -120,7 +132,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			get
 			{
-				return 256 + (8 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + 8 * Caches.Length + 12 * Statements.Length + 16 * Scopes.Length;
+				int names = 0;
+
+				foreach (RNames n in Names)
+					names += 80 + 12 * n.Keys.Length;
+
+				return 256 + names + (8 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + 8 * Caches.Length + 12 * Statements.Length + 16 * Scopes.Length;
 			}
 		}
 	}

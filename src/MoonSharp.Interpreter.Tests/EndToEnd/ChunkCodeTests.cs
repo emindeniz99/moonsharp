@@ -92,6 +92,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.AttachDebugger(new NoDebugger());
 				s.DoString("return 1", null, "x");
 				s.DetachDebugger();
+				s.DoString("return 1"); // detaching leaves the texts to the next load: it can come from another thread
 			});
 		}
 
@@ -301,6 +302,237 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("inner|middle", s.DoString("local names = {} function inner() for i = 1, 2 do names[i] = debug.getinfo(i, 'n').name end end middle() return table.concat(names, '|')").String);
 		}
 
+		static string Padding(int statements)
+		{
+			return string.Concat(Enumerable.Repeat("local _ = 1 ", statements));
+		}
+
+		static readonly string[][] s_Operators =
+		{
+			new[] { "a + 1", "__add" }, new[] { "1 - a", "__sub" }, new[] { "a * 1", "__mul" }, new[] { "a / 1", "__div" }, new[] { "a % 1", "__mod" },
+			new[] { "a ^ 1", "__pow" }, new[] { "-a", "__unm" }, new[] { "#a", "__len" }, new[] { "a .. 'x'", "__concat" }, new[] { "a.x", "__index" },
+			new[] { "a[1]", "__index" }, new[] { "a()", "__call" }, new[] { "a == b", "__eq" }, new[] { "a < b", "__lt" }, new[] { "a <= b", "__le" }, new[] { "not (a > b)", "__lt" },
+			new[] { "tostring(a)", "__tostring" },
+		};
+
+		// The metamethod can begin at the address where the operator goes on: both count from the start of their chunk. The
+		// padding makes every distance between the two occur.
+		[Test]
+		public void Chunk_AMetamethodAtTheAddressAfterTheOperator()
+		{
+			foreach (int threshold in new[] { 65536, 0 })
+				foreach (string[] op in s_Operators)
+				{
+					bool comparison = op[1] == "__eq" || op[1] == "__lt" || op[1] == "__le", text = op[1] == "__tostring";
+					string result = comparison ? (op[0].StartsWith("not") ? "false" : "true") : text ? "'42'" : "42";
+
+					for (int inMetamethod = 0; inMetamethod < 12; inMetamethod++)
+					{
+						Script s = new Script(CoreModules.Preset_Complete);
+						s.Options.TailCallOptimizationThreshold = threshold;
+						s.DoString(Padding(inMetamethod) + "function meta(x, y) return " + result.Replace("false", "true") + " end");
+						s.DoString("local m = { " + op[1] + " = meta } a, b = setmetatable({}, m), setmetatable({}, m)");
+
+						for (int inCaller = 0; inCaller < 4; inCaller++)
+						{
+							string pad = Padding(inCaller), what = op[0] + ", " + inMetamethod + ", " + inCaller + ", " + threshold;
+							Assert.AreEqual(result.Trim('\''), s.DoString(pad + "local r = " + op[0] + " return tostring(r)").String, what);
+							// a tail call with the threshold of 0, with as many arguments as the metamethod
+							Assert.AreEqual(result.Trim('\''), s.DoString(pad + "local function f(p, q) return " + op[0] + " end local r = f(1, 2) return tostring(r)").String, what);
+						}
+					}
+				}
+		}
+
+		[Test]
+		public void Chunk_AStoreMetamethodAtTheAddressAfterTheOperator()
+		{
+			for (int inMetamethod = 0; inMetamethod < 25; inMetamethod++)
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.DoString(Padding(inMetamethod) + "function meta(t, k, v) stored = v end a = setmetatable({}, { __newindex = meta })");
+
+				// Statements of several lengths, so that every distance occurs.
+				foreach (string pad in new[] { "", "local p ", "local p = q ", "local p = q.r ", "local p = -1 local r = -p ", "local p = q local r = not p " })
+					foreach (string store in new[] { "a.x = 7", "a[1] = 7", "local v = 7 a.x = v", "a.x, y = 7, 8", "a['x' .. 1] = 7" })
+						Assert.AreEqual(8, s.DoString("stored, q = nil, {} " + pad + store + " local r = stored + 1 return r").Number, store + ", " + inMetamethod + ", " + pad);
+			}
+		}
+
+		// The frame of a function that ends in a call of a C# function is gone when that one runs. An error is still at the
+		// call, whichever chunk is below.
+		[Test]
+		public void Chunk_ATailCallOfACSharpFunctionToAnotherChunk()
+		{
+			foreach (int padding in new[] { 0, 3, 400 })
+				foreach (int threshold in new[] { 65536, 10, 0 })
+				{
+					Script s = new Script(CoreModules.Preset_Complete);
+					s.Options.TailCallOptimizationThreshold = threshold;
+					s.DoString(string.Concat(Enumerable.Repeat("pad = 1\n", padding)) + "function step(t, k) return next(t, k) end\nfunction rep(x) return string.rep(x, {}) end\nfunction many() return table.unpack({ 1, 2, 3 }) end", null, "B");
+					s.DoString("function g1(...) local k, v = step(...) return k, v end function g2(...) local r = rep(...) return r end function g3() local a, b, c = many() return a + b + c end", null, "C");
+					s.DoString("function deep(n, f, ...) if n == 0 then return f(...) end local a, b = deep(n - 1, f, ...) return a, b end", null, "D");
+
+					foreach (int depth in new[] { 1, 20 })
+					{
+						Assert.AreEqual("2 20", s.DoString("local k, v = deep(" + depth + ", g1, { 10, 20 }, 1) return k .. ' ' .. v").String);
+						Assert.AreEqual(6, s.DoString("return (deep(" + depth + ", g3))").Number);
+						DynValue r = s.DoString("return pcall(deep, " + depth + ", g2, 'x')");
+						Assert.IsFalse(r.Tuple[0].Boolean);
+						StringAssert.StartsWith("B:(" + (padding + 2) + ",", r.Tuple[1].String, padding + ", " + threshold + ", " + depth);
+					}
+				}
+		}
+
+		// A coroutine that is over holds nothing of its chunk, whichever way it ended.
+		[Test]
+		public void Chunk_GoesWithTheEndOfItsCoroutine()
+		{
+			foreach (string body in new[] { "return 1", "error(1)", "local t = nil return t.x", "coroutine.yield() error({})", "(function() error(1) end)()", "return coroutine.wrap(function() error(1) end)()", "return string.rep()", "local function f() return f() + 1 end return f()" })
+				AssertFreed(body, s => s.DoString("keep = coroutine.create(load([==[" + body + "]==], 'x')) coroutine.resume(keep) coroutine.resume(keep) assert(coroutine.status(keep) == 'dead') string.upper('a')"));
+			AssertFreed("stopped", s =>
+			{
+				s.DoString("keep = coroutine.create(load('while true do end', 'x'))");
+				s.Options.InterruptHandler = executed => true;
+				Assert.Throws<ScriptInterruptedException>(() => s.DoString("coroutine.resume(keep)"));
+				s.Options.InterruptHandler = null;
+				s.DoString("string.upper('a')");
+			});
+		}
+
+		[Test]
+		public void Chunk_DeadCoroutinesDoNotGetAroundTheMemoryLimit()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.MemoryLimit = 16 << 20;
+			long before = GC.GetTotalMemory(true);
+			OnAnotherThread(() => Assert.AreEqual(300, s.DoString(@"
+				local body = {} for k = 1, 3000 do body[k] = 'G = G + ' .. k end
+				body = 'error(1)\n' .. table.concat(body, '\n')
+				KEEP = {}
+				for i = 1, 300 do KEEP[i] = coroutine.create(load('--' .. i .. '\n' .. body)) coroutine.resume(KEEP[i]) end
+				return #KEEP").Number));
+			Assert.Less(GC.GetTotalMemory(true) - before, 40000000); // 390 MB with the chunks
+			GC.KeepAlive(s);
+		}
+
+		// require is compiled when it is called first, so until then only the Script has its text.
+		[Test]
+		public void Chunk_ADetachedDebuggerLeavesTheTextsWithoutCode()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.AttachDebugger(new NoDebugger());
+			s.DetachDebugger();
+
+			for (int i = 0; i < 2; i++)
+			{
+				s.MeasureMemory();
+				GC.Collect();
+				GC.WaitForPendingFinalizers();
+				GC.Collect();
+				StringAssert.Contains("module 'no_such_module' not found", Assert.Throws<ScriptRuntimeException>(() => s.DoString("return require('no_such_module')")).Message);
+			}
+		}
+
+		[Test]
+		public void Chunk_ADebuggerComesAndGoesDuringALoad()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.Globals["text"] = string.Concat(Enumerable.Repeat("x = 1\n", 15000)) + "return 7";
+			int calls = 0;
+			s.Options.InterruptHandler = executed =>
+			{
+				if (++calls % 2 == 0)
+					s.AttachDebugger(new NoDebugger());
+				else
+					s.DetachDebugger();
+
+				s.MeasureMemory();
+				GC.Collect();
+				return false;
+			};
+			Assert.AreEqual(7, s.DoString("return load(text)()").Number);
+			Assert.Greater(calls, 4);
+
+			// and on a thread of its own, as a debugger does
+			s.Options.InterruptHandler = null;
+			bool done = false;
+			Exception error = null;
+			Thread debugger = new Thread(() =>
+			{
+				try { while (!Volatile.Read(ref done)) s.DetachDebugger(); }
+				catch (Exception ex) { error = ex; }
+			});
+			debugger.Start();
+
+			try { Assert.AreEqual(3000, s.DoString("local n = 0 for i = 1, 3000 do n = n + load('return 1')() end return n").Number); }
+			finally { Volatile.Write(ref done, true); debugger.Join(); }
+
+			Assert.IsNull(error, "" + error);
+		}
+
+		[Test]
+		public void Chunk_ABreakpointGoesWithIt()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			var debugger = new NoDebugger();
+			s.AttachDebugger(debugger);
+			DynValue held = s.LoadString("local a = 1\nreturn a", null, "y");
+			OnAnotherThread(() => s.DoString("local a = 1\nreturn a", null, "x"));
+
+			foreach (string name in new[] { "x", "y" })
+				debugger.Requests.Enqueue(new DebuggerAction() { Action = DebuggerAction.ActionType.SetBreakpoint, SourceID = Named(s, name).SourceID, SourceLine = 2, SourceCol = 1 });
+
+			debugger.Step = DebuggerAction.ActionType.StepIn;
+			s.DoString("return 1");
+			Assert.AreEqual(2, debugger.Breakpoints);
+			s.DetachDebugger();
+			s.MeasureMemory();
+			Assert.IsTrue(IsFreed(Named(s, "x")));
+
+			debugger = new NoDebugger() { Step = DebuggerAction.ActionType.StepIn };
+			s.AttachDebugger(debugger);
+			debugger.Requests.Enqueue(new DebuggerAction() { Action = DebuggerAction.ActionType.HardRefresh });
+			s.DoString("return 1");
+			Assert.AreEqual(1, debugger.Breakpoints);
+			GC.KeepAlive(held);
+		}
+
+		[Test]
+		public void Chunk_StepOverStaysInItsChunk()
+		{
+			for (int padding = 0; padding < 10; padding++)
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.DoString(Padding(padding) + "\nfunction fB(a)\n local b = a * 2\n local c = b + 1\n return c\nend", null, "B");
+				var debugger = new NoDebugger() { Script = s, Step = DebuggerAction.ActionType.ByteCodeStepOver };
+				s.AttachDebugger(debugger);
+				Assert.AreEqual(4, s.DoString("local x = 1\nlocal y = fB(x)\nlocal z = y + 1\nreturn z", null, "M").Number);
+				Assert.IsFalse(debugger.Stops.Any(stop => stop.StartsWith("B")), padding + ": " + string.Join(" ", debugger.Stops.ToArray()));
+				Assert.IsTrue(debugger.Stops.Contains("M:4"));
+			}
+		}
+
+		// The handler can load while the memory limit is measured for the text of a chunk that is only checked.
+		[Test]
+		public void Chunk_AHandlerLoadsWhileTheTextOfACheckIsCounted()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.DoString("t = {} for i = 1, 300000 do t[i] = {} end");
+			int loaded = 0;
+			s.Options.InterruptHandler = executed => { Assert.AreEqual(7, s.LoadString("return 7").Function.Call().Number); loaded++; return false; };
+			string text = "return '" + new string('x', 100000) + "'";
+
+			for (int i = 0; i < 20; i++)
+			{
+				s.MemoryLimit = s.MeasureMemory() + 1000000;
+				s.CheckString(text);
+			}
+
+			s.Options.InterruptHandler = null;
+			Assert.AreEqual(5, s.DoString("return 5").Number);
+		}
+
 		// The function that called C# is the running one again after C# called another chunk: for the position of an error
 		// that the C# function raises then, and for the rest of an instruction that the interrupt handler came into.
 		[Test]
@@ -391,13 +623,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public readonly System.Collections.Generic.List<string> Sources = new System.Collections.Generic.List<string>();
 			public void SetSourceCode(SourceCode sourceCode) { Sources.Add(sourceCode.Name); }
 			public void SetByteCode(string[] byteCode) { }
-			public bool IsPauseRequested() { return false; }
+			public bool IsPauseRequested() { return Step != DebuggerAction.ActionType.Run && Stops.Count == 0; }
 			public bool SignalRuntimeException(ScriptRuntimeException ex) { return false; }
-			public DebuggerAction GetAction(int ip, SourceRef sourceref) { return new DebuggerAction() { Action = DebuggerAction.ActionType.Run }; }
+			public DebuggerAction.ActionType Step = DebuggerAction.ActionType.Run;
+			public readonly System.Collections.Generic.List<string> Stops = new System.Collections.Generic.List<string>();
+			public Script Script;
+			public readonly System.Collections.Generic.Queue<DebuggerAction> Requests = new System.Collections.Generic.Queue<DebuggerAction>();
+			public DebuggerAction GetAction(int ip, SourceRef sourceref)
+			{
+				if (Requests.Count > 0)
+					return Requests.Dequeue();
+
+				if (Script != null && sourceref != null)
+					Stops.Add(Script.GetSourceCode(sourceref.SourceIdx).Name + ":" + sourceref.FromLine);
+
+				return new DebuggerAction() { Action = Step };
+			}
 			public void SignalExecutionEnded() { }
 			public void Update(WatchType watchType, System.Collections.Generic.IEnumerable<WatchItem> items, int stackFrameIndex) { }
 			public System.Collections.Generic.List<DynamicExpression> GetWatchItems() { return new System.Collections.Generic.List<DynamicExpression>(); }
-			public void RefreshBreakpoints(System.Collections.Generic.IEnumerable<SourceRef> refs) { }
+			public int Breakpoints;
+			public void RefreshBreakpoints(System.Collections.Generic.IEnumerable<SourceRef> refs) { Breakpoints = refs.Count(); }
 		}
 
 		// A breakpoint belongs to a position in the text, which nobody but the Script may hold.
@@ -425,6 +671,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsFalse(IsFreed(Named(s, "x")));
 			long held = s.MeasureMemory();
 			s.DetachDebugger();
+			s.MeasureMemory(); // lets go of the texts
 			Assert.IsTrue(IsFreed(Named(s, "x")));
 			Assert.Less(s.MeasureMemory(), held);
 		}

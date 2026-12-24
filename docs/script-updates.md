@@ -80,8 +80,7 @@ game, set the time again before each call. A script that ends the time or the me
 An error later, while the game runs, does not bring the old version back: catch it where you call Lua, as the sample **Game rules** does.
 
 **Send source, not bytecode.** Bytecode belongs to one version of MoonSharp, so an old app could not load it, and it is not checked before
-it runs: damaged bytecode can end the app where source gives an error with a line. With `BinaryChunks.Refused`, `DoString` and `require` take source
-only. **`DoFile` and `LoadFile` called from C# take bytecode in any case,** so run downloaded text with `DoString`.
+it runs: damaged bytecode can end the app where source gives an error with a line. With `BinaryChunks.Refused`, as in the sample, nothing loads it.
 
 ## Platforms
 

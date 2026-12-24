@@ -21,6 +21,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[MoonSharpUserData]
 		public class Shape
 		{
+			public int Tag = 1;
+			public string Hidden = "base";
+			public string Method() { return "base"; }
+			public string Field = "base";
 			public virtual int Size { get; set; }
 			public virtual string Describe(int x) { return "base int"; }
 			public virtual string this[int i] { get { return "base item"; } }
@@ -30,6 +34,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[MoonSharpUserData]
 		public class Box : Shape
 		{
+			public new string Tag = "derived";
+			public new int Hidden { get { return 7; } }
+			public new string Method = "field";
+			public new string Field() { return "method"; }
 			public override int Size { get { return base.Size + 100; } }
 			public override string Describe(int x) { return "int"; }
 			public string Describe(long x) { return "long"; }
@@ -52,6 +60,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public override int Value { set { base.Value = value * 2; } }
 			public static string Kind(int i) { return "int"; }
 		}
+
+		[MoonSharpUserData]
+		public class StaticContainer : IntContainer
+		{
+			public static new string Which() { return "derived"; }
+		}
+
+		[MoonSharpUserData]
+		public class LastContainer : StaticContainer { }
 
 		static readonly InteropAccessMode?[] Modes =
 		{
@@ -109,6 +126,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void InteropModes_DerivedMembersAreTheOnesCSharpCodeSees()
+		{
+			Check(typeof(Box), new Type[0],
+				"o.Tag, o.Hidden, o.Method, o:Field()", "derived 7 field method");
+		}
+
+		[Test]
 		public void InteropModes_AnOverrideOfOneAccessorKeepsTheOther()
 		{
 			Check(typeof(Box), new Type[0], "(function() o.Size = 5 return o.Size end)()", "105");
@@ -118,6 +142,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void InteropModes_AnOverrideOfTheSetterAloneCanBeRegistered()
 		{
 			Check(typeof(IntContainer), new Type[0], "(function() o.Value = 4 return o.Value end)()", "8");
+		}
+
+		[Test]
+		public void InteropModes_AStaticMethodHidesOnlyTheSameParameters()
+		{
+			Check(typeof(IntContainer), new Type[0], "T.Kind('s'), T.Kind(1)", "char int");
+			// Of the same parameters, the most derived method.
+			Check(typeof(LastContainer), new Type[0], "o.Which()", "derived");
 		}
 	}
 }

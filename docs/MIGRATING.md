@@ -2541,3 +2541,11 @@ script ("cannot be assigned to"). `InteropAccessMode.Preoptimized` threw `Argume
 class that overrides a setter alone.
 
 **After:** the accessor that the override leaves out is the one of the base class, as in C#.
+
+## A property, field or event that hides an inherited method with `new`, and the reverse
+
+Registering such a type threw "Multiple members named ... are being added to type ...". Scripts now see the member
+that the most derived class declares, as they already did when both were properties, fields or events.
+
+A static method of a base class is hidden only by a derived one with the same parameters. `Kind(char)` of the base
+class disappeared next to a derived `Kind(int)`.

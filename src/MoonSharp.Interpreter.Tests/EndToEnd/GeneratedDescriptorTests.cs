@@ -134,6 +134,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			typeof(InteropParityTests.ForeignPoint),
 			typeof(InteropModesTests.Shape),
 			typeof(InteropModesTests.Box),
+			typeof(InteropModesTests.IntContainer),
+			typeof(InteropModesTests.LastContainer),
 		};
 
 		/// <summary>

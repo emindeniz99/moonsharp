@@ -176,7 +176,8 @@ namespace MoonSharp.SourceGenerator
 
 			public void Fill()
 			{
-				List<ISymbol> members = ReflectionMembers().ToList();
+				List<ISymbol> all = ReflectionMembers().ToList();
+				List<ISymbol> members = all.Where(m => !IsHiddenByDerivedMember(m, all)).ToList();
 				bool isDelegate = m_Type.TypeKind == TypeKind.Delegate;
 
 				if (!isDelegate)
@@ -248,10 +249,7 @@ namespace MoonSharp.SourceGenerator
 
 					m_Plan.Events.Add(ei);
 
-					bool visible = Visibility(ei) ?? (ei.AddMethod != null && ei.AddMethod.DeclaredAccessibility == Accessibility.Public
-						&& ei.RemoveMethod != null && ei.RemoveMethod.DeclaredAccessibility == Accessibility.Public);
-
-					if (visible && !m_Type.IsValueType)
+					if (IsVisible(ei) && !m_Type.IsValueType)
 						Report(ei.MetadataName, "events are bound by MoonSharp's event descriptor");
 				}
 
@@ -326,7 +324,7 @@ namespace MoonSharp.SourceGenerator
 						var prop = m as IPropertySymbol;
 						if (prop != null)
 						{
-							string sig = prop.MetadataName + "(" + string.Join(",", prop.Parameters.Select(p => p.Type.ToDisplayString(Names.Fq))) + ")";
+							string sig = prop.Type.ToDisplayString(Names.Fq) + (prop.IsStatic ? " static " : " ") + prop.MetadataName + "(" + string.Join(",", prop.Parameters.Select(p => p.Type.ToDisplayString(Names.Fq))) + ")";
 							if (!own && propertyNames.Contains(sig))
 								continue;
 							propertyNames.Add(sig);
@@ -355,11 +353,60 @@ namespace MoonSharp.SourceGenerator
 			static string HidingKey(ISymbol m)
 			{
 				var method = m as IMethodSymbol;
-				if (method != null)
-					return method.IsStatic && method.MethodKind == MethodKind.Ordinary
-						? method.MetadataName + "(" + string.Join(",", method.Parameters.Select(p => p.Type.ToDisplayString(Names.Fq))) + ")"
-						: null;
-				return m is IFieldSymbol || m is IPropertySymbol || m is IEventSymbol ? m.MetadataName : null;
+				return method != null && method.IsStatic
+					? method.MetadataName + "(" + string.Join(",", method.Parameters.Select(p => p.Type.ToDisplayString(Names.Fq))) + ")"
+					: null;
+			}
+
+			/// <summary>
+			/// StandardUserDataDescriptor.IsHiddenByDerivedMember: a more derived type declares a visible
+			/// member with the same name, as C# "new" does; methods hide methods by their parameters.
+			/// </summary>
+			bool IsHiddenByDerivedMember(ISymbol m, List<ISymbol> members)
+			{
+				return members.Any(o => o.MetadataName == m.MetadataName && (IsDataMember(o) || IsDataMember(m))
+					&& IsDerivedFrom(o.ContainingType, m.ContainingType) && IsVisible(o));
+			}
+
+			static bool IsDataMember(ISymbol m)
+			{
+				var prop = m as IPropertySymbol;
+				return prop != null ? !prop.IsIndexer : m is IFieldSymbol || m is IEventSymbol;
+			}
+
+			static bool IsDerivedFrom(INamedTypeSymbol type, INamedTypeSymbol baseType)
+			{
+				for (INamedTypeSymbol t = type.BaseType; t != null; t = t.BaseType)
+					if (SymbolEqualityComparer.Default.Equals(t, baseType))
+						return true;
+
+				return false;
+			}
+
+			bool IsVisible(ISymbol m)
+			{
+				var method = m as IMethodSymbol;
+
+				if (method != null && !IsCompatible(method))
+					return false;
+
+				var prop = m as IPropertySymbol;
+
+				if (prop != null)
+				{
+					bool canRead, canWrite;
+					PropertyAccess(prop, out canRead, out canWrite);
+					return canRead || canWrite;
+				}
+
+				var ev = m as IEventSymbol;
+				return Visibility(m) ?? (ev != null ? IsPublicEvent(ev) : m.DeclaredAccessibility == Accessibility.Public);
+			}
+
+			static bool IsPublicEvent(IEventSymbol e)
+			{
+				return e.AddMethod != null && e.AddMethod.DeclaredAccessibility == Accessibility.Public
+					&& e.RemoveMethod != null && e.RemoveMethod.DeclaredAccessibility == Accessibility.Public;
 			}
 
 			static ISymbol Overridden(ISymbol m)

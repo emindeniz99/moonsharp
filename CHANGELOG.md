@@ -193,6 +193,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   options.
 - An override of a property with one accessor keeps the other one of the base class,
   and `Preoptimized` registers classes that override a setter alone.
+- Types whose members hide inherited methods with `new`, or whose methods hide inherited
+  fields, properties or events, can be registered.
 
 ### Removed
 

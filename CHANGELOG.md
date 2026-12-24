@@ -324,6 +324,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - The check for two threads in one `Script` holds until the outermost call returns and covers the
   script's coroutines. A nested call switched it off, and each refused entry used up one of the
   thread's 200 nesting levels for good.
+- An extension method registered after the first call of a method goes on to win the calls it
+  matches best. It won one call, then the choice cached before it came back, in every `Script`.
 
 ### Removed
 

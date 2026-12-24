@@ -3284,3 +3284,14 @@ refused entry cost that thread one of its 200 levels of nesting into the VM for 
 
 **Affected:** hosts that use one `Script` from two threads at the same time. That was never safe; they now get the
 exception every time. A thread may still use a script after another thread has left it.
+
+## An extension method registered late keeps its calls
+
+`UserData.RegisterExtensionType` after a method of the same name was called: the calls that the extension method
+matches best go to it from then on, as when the extension type is registered first.
+
+**Before,** it won the first such call. Every later call with the same argument types went back to the overload chosen
+before the registration, in every `Script` of the process.
+
+**Affected:** hosts that register extension types after scripts ran. Calls that reached the old overload by accident
+now reach the extension method.

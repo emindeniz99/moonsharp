@@ -248,6 +248,11 @@ namespace MoonSharp.Interpreter.Interop
 			{
 				if (!extMethodCacheNotExpired)
 				{
+					// The choices made without the new extension methods are stale, as after a new converter.
+					m_Cache = new OverloadCacheItem[CACHE_SIZE];
+					m_CacheHits = 0;
+					m_Signatures = null;
+
 					// The list first: a call on another thread that sees the version uses the list.
 					int version = UserData.GetExtensionMethodsChangeVersion();
 					m_ExtOverloads = UserData.GetExtensionMethodsByNameAndType(this.Name, this.DeclaringType);

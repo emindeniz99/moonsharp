@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using MoonSharp.Interpreter.Interop;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -73,6 +74,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(double.IsNaN(script.DoString("return o:Abs(0/0)").Number));
 			// Without an overload for double, decimal is still the best for a number.
 			Assert.AreEqual("decimaldecimal", script.DoString("return o:Kind(1) .. o:Kind(1.5)").String);
+		}
+
+		public class WiredBase { public virtual int Size(int x) { return x; } }
+		public class Wired : WiredBase
+		{
+			public override int Size(int x) { return -x; }
+			public int Size(long x) { return 0; }
+		}
+
+		[Test]
+		public void Interop_Wiring_OverrideIsCalledThroughItsFirstType()
+		{
+			var table = new Table(null);
+			new StandardUserDataDescriptor(typeof(Wired), InteropAccessMode.Reflection).PrepareForWiring(table);
+			Table overloads = table.Get("members").Table.Get("Size").Table.Get("overloads").Table;
+
+			// ((Wired)o).Size(1) is Size(long) in C#. HardwireCheck runs the generated code.
+			Assert.AreEqual(typeof(Wired).FullName + " " + typeof(WiredBase).FullName,
+				string.Join(" ", overloads.Values.Select(v => v.Table.Get("decltype").String).OrderBy(x => x.Length).ToArray()));
 		}
 
 		[Test]

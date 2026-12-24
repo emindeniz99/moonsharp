@@ -25,6 +25,18 @@ namespace MoonSharp.HardwireCheck
 		public Unit Weigh(Unit u) { return u; }
 	}
 
+	public class Shape
+	{
+		public virtual string Size(int x) { return "Shape " + x; }
+	}
+
+	// For C#, ((Circle)c).Size(1) is Size(long): it leaves overrides out when another method of the class fits.
+	public class Circle : Shape
+	{
+		public override string Size(int x) { return "int " + x; }
+		public string Size(long x) { return "long " + x; }
+	}
+
 	public struct Money
 	{
 		public int Cents;

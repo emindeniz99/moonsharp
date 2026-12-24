@@ -349,7 +349,10 @@ namespace MoonSharp.Interpreter.Interop
 				t.Set("arraytype", DynValue.NewString(this.MethodInfo.DeclaringType.GetElementType().FullName));
 			}
 
-			t.Set("decltype", DynValue.NewString(this.MethodInfo.DeclaringType.FullName));
+			// Generated code calls an override through the type that first declared the method: C# does not consider
+			// an override when another method of its class fits the arguments (F(long) next to an override of F(int)).
+			Type first = this.IsConstructor ? null : ((MethodInfo)this.MethodInfo).GetBaseDefinition().DeclaringType;
+			t.Set("decltype", DynValue.NewString((first != null && first.IsVisible ? first : this.MethodInfo.DeclaringType).FullName));
 			t.Set("static", DynValue.NewBoolean(this.IsStatic));
 			t.Set("extension", DynValue.NewBoolean(this.ExtensionMethodType != null));
 

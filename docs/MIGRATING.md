@@ -3413,3 +3413,14 @@ System.Decimal") and `Math.Max(0.1 + 0.2, 0)` gave 0.3: a `decimal` holds 15 dig
 integer types, enums and `string`. It no longer wins over `object` and `DynValue`, which take the number as it is.
 
 **Affected:** hosts with overloads for `decimal` and for one of `double`, `object` and `DynValue`.
+
+## Hardwired code calls the override the script chose
+
+**Before:** for a class with an override of `F(int)` and a method `F(long)` of its own, the code that the hardwire
+generator wrote ran `F(long)` where the script had called `F(int)`: C# leaves overrides out when another method of the
+class fits the arguments.
+
+**After:** generated code calls an override through the class that first declared the method, as the source generator's
+code does.
+
+**Affected:** hosts with hardwired types of that shape. Generate the code again to get the fix.

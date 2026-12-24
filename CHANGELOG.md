@@ -344,6 +344,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   argument.
 - A number goes to the `double` overload of a method that also has one for `decimal`, as in C#:
   with `System.Math` registered, `Math.Abs(1e300)` failed and `Math.Max(0.1 + 0.2, 0)` lost digits.
+- Hardwired code runs an override of `F(int)`, not a method `F(long)` of the same class, when a
+  script calls the first.
 
 ### Removed
 

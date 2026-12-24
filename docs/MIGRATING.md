@@ -3111,3 +3111,13 @@ exception then goes on to the host as before: the same object, with its own stac
 changes.
 
 **Affected:** hosts with an `IDebugger` of their own.
+
+## `error` cuts the fraction of its level
+
+**Before:** a level between 0 and 1 counted as 1, and `pcall(error, "m", 5e-324)` ended the host with an
+`IndexOutOfRangeException`.
+
+**After:** as in Lua 5.2, `error("m", 0.5)` is `error("m", 0)`: no position, and a number stays a number. A level
+that no integer holds (`1/0`) is 0 too.
+
+**Affected:** hosts that run untrusted scripts; scripts that pass a level with a fraction.

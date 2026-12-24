@@ -112,11 +112,12 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue error(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			DynValue value = args[0];
-			DynValue level = args.AsType(1, "error", DataType.Number, true);
+			DynValue vlevel = args.AsType(1, "error", DataType.Number, true);
+			int level = vlevel.IsNil() ? 1 : Bit32Module.ToInt(vlevel.Number);
 
 			// As in Lua 5.2, only a string gets a position, and a number with a level above 0, which becomes a
 			// string. Every other value is the error value as it is.
-			if (value.Type != DataType.String && (value.Type != DataType.Number || (level.IsNotNil() && level.Number <= 0)))
+			if (value.Type != DataType.String && (value.Type != DataType.Number || level <= 0))
 				return executionContext.Raise(new ScriptRuntimeException(value.Type == DataType.Void ? DynValue.Nil : value));
 
 			DynValue message = args.AsType(0, "error", DataType.String, false);
@@ -128,17 +129,10 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			var e = new ScriptRuntimeException(message.String);
 
-			if (level.IsNil())
-			{
-				level = DynValue.NewNumber(1); // Default
-			}
-
 			// The frame of the level. pcall calls error without a frame, so level 1, the caller, is on top then.
-			double frame = level.Number - (executionContext.LentByProcessor ? 0 : 1);
+			int frame = level - (executionContext.LentByProcessor ? 0 : 1);
 
-			// Lua allows levels up to max. value of a double, while this has to be cast to int
-			// Probably never will be a problem, just leaving this note here
-			WatchItem wi = level.Number > 0 && frame < stacktrace.Length ? stacktrace[(int)frame] : null;
+			WatchItem wi = level > 0 && frame < stacktrace.Length ? stacktrace[frame] : null;
 
 			// The location of a C# function (address -1) is the call of it, which is not where the error is.
 			if (wi != null && wi.Location != null && (wi.Address >= 0 || wi.Location.IsClrLocation))

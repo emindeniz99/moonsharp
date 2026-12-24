@@ -96,6 +96,7 @@ namespace DotNetCoreTestRunner
 			"FirstUse_DescriptorsOverrideWhatTheySayTheyDo",
 			"SourceLines_AreSplitWhenSomebodyAsks",
 			"Interop_Event_DroppedSendersLeaveNoEntries",
+			"MemoryLimit_PairsAndIpairsCountNoFunction",
 			// It builds assemblies at run time.
 			"PlatformDetection_AsksForTheNamesOfAssembliesOnly",
 

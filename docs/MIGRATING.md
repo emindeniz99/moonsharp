@@ -4167,7 +4167,7 @@ times the limit before the next measurement (437 MB under 64 MB).
 
 **After:** each such result counts what a measurement counts for it: 72 bytes for a function, 128 for an iterator of `gmatch`, 56 for a
 userdata. Whether the object is new is not known, so a function that returns the same userdata every time uses up room until the next
-measurement, as a string does.
+measurement, as a string does. `pairs` and `ipairs` are not counted this way: their iterator is one function for every loop.
 
 **Affected:** scripts under a memory limit that call C# functions returning userdata or functions: a measurement can come earlier. The
 C# object behind a userdata is still not counted.

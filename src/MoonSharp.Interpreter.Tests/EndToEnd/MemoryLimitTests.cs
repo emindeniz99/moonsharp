@@ -726,5 +726,28 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(a.MeasureMemory(), b.MeasureMemory());
 			Assert.AreEqual(a.MeasureMemory(), a.MeasureMemory());
 		}
+
+		// pairs and ipairs make nothing: they return their table and an iterator that every loop shares. Counting
+		// that iterator as a new function at every call, 72 bytes, used up the room to the next measurement twice as
+		// fast as the three values on the stack alone do.
+		[Test]
+		public void MemoryLimit_PairsAndIpairsCountNoFunction()
+		{
+			System.Reflection.FieldInfo left = typeof(Script).GetField("MemoryLeft", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+			foreach (string loop in new[] { "for k, v in pairs(t) do end", "for k, v in ipairs(t) do end", "local f, s, c = pairs(t)", "local f, s, c = ipairs(t)" })
+			{
+				Script s = new Script();
+				DynValue run = s.DoString("local t = { 1, 2, 3 } return function() for i = 1, 1000 do " + loop + " end end");
+				s.MemoryLimit = 64 * MB;
+				s.Call(run);
+
+				long before = (long)left.GetValue(s);
+				s.Call(run);
+				long each = (before - (long)left.GetValue(s)) / 1000;
+
+				Assert.IsTrue(each <= 72, loop + " counts " + each + " bytes");
+			}
+		}
 	}
 }

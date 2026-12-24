@@ -1200,6 +1200,32 @@ end");
 		}
 
 		[Test]
+		public void Dap_AHeaderWithoutAnEndEndsTheConnection()
+		{
+			using var host = new DebuggedHost(Program);
+
+			using (var other = new DapClient(host.Port))
+			{
+				other.SendBytes(new string('x', 5000));
+				other.Closed();
+			}
+
+			using var client = host.Attach();
+			client.Request("threads");
+		}
+
+		[Test]
+		public void Dap_ALargeMessageIsReadAtOnce()
+		{
+			using var host = new DebuggedHost(Program);
+			using var client = host.Attach();
+
+			// Each part that arrived copied all of the message: this took a minute.
+			client.SendRaw("{\"seq\":1,\"type\":\"event\"" + new string(' ', 40000000) + "}");
+			client.Request("threads");
+		}
+
+		[Test]
 		public void Dap_AClientThatIsGoneBeforeItIsServedDoesNotEndTheServer()
 		{
 			// On Mono the server raises this itself when it logs the address of such a client. .NET does not.

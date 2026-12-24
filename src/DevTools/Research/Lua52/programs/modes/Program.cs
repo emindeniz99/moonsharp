@@ -22,6 +22,7 @@ using DynamicExpression = MoonSharp.Interpreter.DynamicExpression;
 ///   yieldN      in a coroutine that AutoYieldCounter interrupts every N instructions, against one that it does not
 ///   tight       with the stacks cut to what they hold before every few instructions, so everything that pushes moves them:
 ///               a reference into one that is kept over a push shows
+///   measured    with the memory measured after every one to thirteen instructions, as under a limit
 ///   poison      with every free slot of the value stack filled with a wrong value: one that is read shows
 ///   coyield     as yieldN, with a counter on the coroutines of the program too
 ///   stop        stopped by the interrupt handler at a random instruction: what was printed so far has to be a prefix
@@ -30,6 +31,7 @@ using DynamicExpression = MoonSharp.Interpreter.DynamicExpression;
 /// </summary>
 static class Modes
 {
+	static bool s_Split, s_Registers;
 	const int MaxInstructions = 3000000;
 	static readonly Encoding Bytes = Encoding.GetEncoding("iso-8859-1");
 
@@ -46,17 +48,19 @@ static class Modes
 		readonly Action<int> m_CutStacks;
 		readonly int m_Slack;
 		readonly Random m_Toggle;
+		readonly bool m_Measure;
 		readonly Random m_Gap = new Random(1);
 		readonly DynValue m_Handler;
 		readonly FieldInfo m_Work;
 		bool m_InHandler;
 
 		/// <param name="slack">Free slots to leave on the value stack before every instruction, or -1 to leave it alone.</param>
-		public Host(string harness, bool unfused = false, int slack = -1, bool columns = true, Random toggle = null, Random callbacks = null, bool luaHandler = false, Random counters = null)
+		public Host(string harness, bool unfused = false, int slack = -1, bool columns = true, Random toggle = null, Random callbacks = null, bool luaHandler = false, Random counters = null, bool measure = false)
 		{
 			m_Toggle = toggle;
 
 			m_Slack = slack;
+			m_Measure = measure;
 			Script = new Script(CoreModules.Preset_Complete);
 			Script.Options.UseLuaErrorLocations = !columns;
 
@@ -75,7 +79,24 @@ static class Modes
 				Script.Globals["COUNTER"] = DynValue.NewCallback((c, a) => { a[0].Coroutine.AutoYieldCounter = counters.Next(1, 20); return DynValue.Void; });
 
 			Script.Globals["HOST"] = (Action)Arm;
-			Script.Globals["ENVIRONMENT"] = (Action<Table>)Border.AddTo;
+			bool split = s_Split;
+			DynValue apart = Script.DoString(@"
+				local load, join, get = load, debug.upvaluejoin, debug.getupvalue
+				return function(f, text)
+					local g, at, i = assert(load(text, '=c'))(), {}, 1
+					while get(f, i) do at[get(f, i)] = i i = i + 1 end
+					i = 1
+					while get(g, i) do if not at[get(g, i)] then return f end i = i + 1 end
+					i = 1
+					while get(g, i) do join(g, i, f, at[get(g, i)]) i = i + 1 end
+					return g
+				end");
+			DynValue x = DynValue.NewCallback((c, a) =>
+			{
+				string text = split ? Apart((int)a[0].Number, a[1]) : null;
+				return text == null ? a[1] : DynValue.NewTailCallReq(apart, a[1], DynValue.NewString(text));
+			});
+			Script.Globals["ENVIRONMENT"] = (Action<Table>)(env => { Border.AddTo(env); env["APART"] = x; });
 			Table functions = Script.DoString(harness, null, "harness.lua").Table;
 			m_Run = functions.Get("run");
 			m_Partial = functions.Get("partial");
@@ -93,6 +114,33 @@ static class Modes
 
 			if (unfused || toggle != null)
 				Script.AttachDebugger(new Unfused());
+		}
+
+		string m_Program;
+		public static int s_Apart, s_Whole;
+
+		/// <summary>The text for a chunk with only the function that has this number of split.py, at the same place.</summary>
+		string Apart(int number, DynValue function)
+		{
+			int start = m_Program.IndexOf("APART(" + number + ",function", StringComparison.Ordinal) + number.ToString().Length + 7;
+			int end = m_Program.IndexOf("--[[" + number + "]])", start, StringComparison.Ordinal);
+			int line = m_Program.LastIndexOf('\n', start) + 1;
+			var names = new List<string>();
+
+			for (int k = 0; k < function.Function.GetUpvaluesCount(); k++)
+				names.Add(function.Function.GetUpvalueName(k));
+
+			names.Remove("_ENV");
+
+			// The names go on the first line, and two variables of one name cannot be told apart.
+			if (line == 0 || names.Distinct().Count() != names.Count)
+			{
+				s_Whole++;
+				return null;
+			}
+
+			s_Apart++;
+			return (names.Count > 0 ? "local " + string.Join(", ", names) + " " : "") + "return" + new string('\n', m_Program.Take(line).Count(ch => ch == '\n')) + new string(' ', start - line) + m_Program.Substring(start, end - start);
 		}
 
 		static DynValue Wrap(DynValue function, Random random)
@@ -124,6 +172,13 @@ static class Modes
 					m_Next.SetValue(m_Debug, executed + m_Gap.Next(1, 4));
 			}
 
+			// A measurement lets go of what only the interpreter still holds, the chunk that ran last too.
+			if (m_Measure && (long)m_Next.GetValue(m_Debug) > executed && s_Copied++ < MaxSwitches)
+			{
+				Script.MeasureMemory();
+				m_Next.SetValue(m_Debug, executed + m_Gap.Next(1, 14));
+			}
+
 			if (m_Handler != null && !m_InHandler && s_Copied++ < MaxSwitches)
 			{
 				m_InHandler = true;
@@ -151,13 +206,44 @@ static class Modes
 		static T[] Cut<T>(T[] items, int count, int slack, T filler)
 		{
 			var cut = new T[Math.Max(1, count + slack)];
-			Array.Copy(items, cut, count);
+			Array.Copy(items, cut, Math.Min(count, items.Length));
 			s_Copied += cut.Length;
 
 			for (int k = count; k < cut.Length; k++)
 				cut[k] = filler;
 
 			return cut;
+		}
+
+		static FieldInfo s_Base, s_Function, s_Register, s_FrameSize;
+
+		// With register code the registers of a caller can go on above the frame that runs.
+		static int Used(int count, Array frames, int depth)
+		{
+			if (!s_Registers)
+				return count;
+
+			const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+
+			if (s_Base == null)
+			{
+				Type frame = frames.GetType().GetElementType();
+				s_Base = frame.GetField("BasePointer", any);
+				s_Function = frame.GetField("Function", any);
+				s_Register = typeof(Closure).GetField("Register", any);
+				s_FrameSize = s_Register.FieldType.GetField("FrameSize", any);
+			}
+
+			for (int k = 0; k < depth; k++)
+			{
+				object frame = frames.GetValue(k), function = s_Function.GetValue(frame);
+				object register = function == null ? null : s_Register.GetValue(function);
+
+				if (register != null)
+					count = Math.Max(count, (int)s_Base.GetValue(frame) + (int)s_FrameSize.GetValue(register));
+			}
+
+			return count;
 		}
 
 		// Compiled, because it runs before every instruction.
@@ -171,8 +257,10 @@ static class Modes
 			MethodInfo cut = typeof(Host).GetMethod("Cut", BindingFlags.Static | BindingFlags.NonPublic);
 			Type value = items.Type.GetElementType(), frame = frameItems.Type.GetElementType();
 			Expression filler = Expression.Call(value.GetMethod("FromString", BindingFlags.Static | any), Expression.Constant("FREE SLOT"));
+			Expression used = Expression.Call(typeof(Host).GetMethod("Used", BindingFlags.Static | BindingFlags.NonPublic),
+				Expression.Field(values, values.Type.GetField("Count", any)), Expression.Convert(frameItems, typeof(Array)), Expression.Field(frames, frames.Type.GetField("m_Count", any)));
 			Delegate run = Expression.Lambda(Expression.Block(
-				Expression.Assign(items, Expression.Call(cut.MakeGenericMethod(value), items, Expression.Field(values, values.Type.GetField("Count", any)), slack, filler)),
+				Expression.Assign(items, Expression.Call(cut.MakeGenericMethod(value), items, used, slack, filler)),
 				Expression.Assign(frameItems, Expression.Call(cut.MakeGenericMethod(frame), frameItems, Expression.Field(frames, frames.Type.GetField("m_Count", any)), Expression.Constant(0), Expression.Default(frame))),
 				Expression.Empty()),
 				p, slack).Compile();
@@ -190,7 +278,7 @@ static class Modes
 
 		void Arm()
 		{
-			bool always = m_Handler != null || m_CutStacks != null || m_Toggle != null;
+			bool always = m_Handler != null || m_CutStacks != null || m_Toggle != null || m_Measure;
 
 			if (StopAt >= MaxInstructions && !always)
 				return;
@@ -229,6 +317,7 @@ static class Modes
 
 		public string Run(string source, bool bytecode)
 		{
+			m_Program = source;
 			return Guard(() => Script.Call(m_Run, source, bytecode));
 		}
 
@@ -240,6 +329,7 @@ static class Modes
 
 		public string RunAsCoroutine(string source, long yieldEvery)
 		{
+			m_Program = source;
 			return Guard(() =>
 			{
 				Coroutine co = Script.CreateCoroutine(m_Run).Coroutine;
@@ -278,6 +368,13 @@ static class Modes
 
 	static int Main(string[] args)
 	{
+		// REGISTER_VM=1 runs register code, where this interpreter has that option.
+		PropertyInfo registers = typeof(ScriptOptions).GetProperty("RegisterVm");
+		s_Registers = registers != null && Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
+
+		if (s_Registers)
+			registers.SetValue(Script.DefaultOptions, true, null);
+
 		// These programs are compared with the real Lua 5.2.4.
 		Script.DefaultOptions.LanguageVersion = Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52;
 		UserData.RegisterType<Border>(Environment.GetEnvironmentVariable("REFLECTION") == "1" ? InteropAccessMode.Reflection : InteropAccessMode.LazyOptimized);
@@ -297,7 +394,7 @@ static class Modes
 		var random = new Random(args.Length > 4 ? int.Parse(args[4]) : 1);
 		var differences = new List<Tuple<int, string, string, string>>();
 		int stopped = 0;
-		Host source = null, lua = null, bytecode = null, unfused = null, unfusedLines = null, coroutine = null, yields = null, stops = null, tight = null, poison = null, toggle = null, callback = null, handler = null, coyield = null;
+		Host source = null, lua = null, bytecode = null, unfused = null, unfusedLines = null, coroutine = null, yields = null, stops = null, tight = null, poison = null, toggle = null, callback = null, handler = null, coyield = null, measured = null;
 
 		using (var output = new StreamWriter(args[2], false, Bytes) { NewLine = "\n" })
 		{
@@ -306,7 +403,10 @@ static class Modes
 				// Code stays in a Script, so take a new one now and then.
 				if (n % 200 == 0)
 				{
+					s_Split = false;
 					source = new Host(harness);
+					s_Split = Environment.GetEnvironmentVariable("SPLIT") == "1";
+					measured = new Host(harness, measure: true);
 					lua = new Host(harness, columns: false);
 					bytecode = new Host(harness);
 					unfused = new Host(harness, unfused: true);
@@ -327,7 +427,7 @@ static class Modes
 				if (n % 200 == 0)
 				{
 					source.Name = "source"; lua.Name = "lines"; bytecode.Name = "bytecode"; unfused.Name = unfusedLines.Name = "unfused";
-					coroutine.Name = "coroutine"; yields.Name = "yield"; stops.Name = "stop"; tight.Name = "tight"; poison.Name = "poison"; toggle.Name = "toggle"; callback.Name = "callback"; handler.Name = "handler"; coyield.Name = "coyield";
+					coroutine.Name = "coroutine"; yields.Name = "yield"; stops.Name = "stop"; tight.Name = "tight"; poison.Name = "poison"; toggle.Name = "toggle"; callback.Name = "callback"; handler.Name = "handler"; coyield.Name = "coyield"; measured.Name = "measured";
 				}
 
 				string program = programs[n] + "\n";
@@ -335,7 +435,7 @@ static class Modes
 				{
 					// An endless recursion through C# ends at another depth when a mode adds calls of its own, and register
 					// code (REGISTER_VM=1) comes further than bytecode, which has none, before the budget is used up.
-					if (expected != actual && !expected.Contains("C stack overflow") && !(actual.Contains("HOOKTIME") && Environment.GetEnvironmentVariable("REGISTER_VM") == "1"))
+					if (expected != actual && !expected.Contains("C stack overflow") && !((actual.Contains("HOOKTIME") || expected.Contains("HOOKTIME")) && (s_Split || s_Registers)))
 						differences.Add(Tuple.Create(n, mode, expected, actual));
 				};
 
@@ -362,6 +462,7 @@ static class Modes
 				check("callback", plain, callback.Run(program, false));
 				check("handler", plain, handler.Run(program, false));
 				check("toggle", plain, toggle.Run(program, false));
+				check("measured", plain, measured.Run(program, false));
 
 				string inCoroutine = coroutine.RunAsCoroutine(program, 0);
 				long every = new[] { 1, 2, 3, 5, 7, 13, 50 }[random.Next(7)];
@@ -370,6 +471,8 @@ static class Modes
 				// The harness starts what coroutine.wrap gets, and an error with a level can name its line.
 				if (!counted.Contains("harness.lua:("))
 					check("coyield" + every, inCoroutine, counted);
+				check("yield" + every, inCoroutine, yields.RunAsCoroutine(program, every));
+				every = random.Next(1, 14);
 				check("yield" + every, inCoroutine, yields.RunAsCoroutine(program, every));
 
 				// The harness itself takes a few hundred instructions.
@@ -394,7 +497,7 @@ static class Modes
 			}
 		}
 
-		Console.WriteLine("{0} programs, {1} stopped halfway, {2} differences between modes", programs.Length, stopped, differences.Count);
+		Console.WriteLine("{0} programs, {1} stopped halfway, {2} differences between modes, {3} functions apart, {4} whole", programs.Length, stopped, differences.Count, Host.s_Apart, Host.s_Whole);
 
 		if (Environment.GetEnvironmentVariable("TIMES") != null)
 			Console.WriteLine(string.Join(", ", Host.Seconds.Select(x => x.Key + " " + x.Value.ToString("0.0") + " s")));

@@ -413,6 +413,47 @@ local self = {m = function(s, ...) return select(1, ...) end}
 local function drive(f, ...) DRIVEN = {} local co = coroutine.create(f) local r = table.pack(coroutine.resume(co, ...)) while r[1] and r[2] == DRIVEN and coroutine.status(co) ~= "dead" do r = table.pack(coroutine.resume(co, 1, 2, 3)) end DRIVEN = nil return table.unpack(r, 1, r.n) end
 '''+'\n'.join(fn(i) for i in range(k))+'\n'+'\n'.join(uses)
 
+# --- lists: what is computed after the first values of a list are there: constructors, arguments, returns and assignments that
+# end in ... or a call, loops over an iterator of any kind. Operands are locals, so a value waits in a register. No length of a
+# table that can have holes, and no fraction that .NET writes with more digits
+def lists():
+    V=os.environ.get('LUA_VERSION')=='5.5'; L=['a','b','d','e','t','s']; n=lambda:c(['1','2','3','9','a','b']); k=lambda:c(['a','b','s','d','e'])
+    def one(d=0):
+        "one value"
+        if d>2: return c(L+['1','"x"','nil','true'])
+        o=lambda:one(d+1); m=lambda:num(d+1)
+        return c([lambda:c(L),lambda:c(['1','6','"x"','nil','false']),lambda:f'{m()} == {m()}',lambda:f'{o()} ~= {o()}',lambda:f'({m()} {c(["<","<=",">",">="])} {m()})',lambda:f'not {o()}',m,m,lambda:f'({o()} and {o()})',lambda:f'({o()} or {o()})',lambda:f'({many(d+1)})',
+            lambda:f't[{k()}]',lambda:'t.x',lambda:'up',lambda:'gl',lambda:f's .. {m()}',lambda:f'id({o()})',lambda:table(d+1),lambda:f'(function(...) return {many(d+1)} end)({o()}, {many(d+1)})',lambda:f'"n" .. {m()} .. s'])()
+    def num(d=0):
+        if d>2: return n()
+        m=lambda:num(d+1)
+        return c([n,n,lambda:f'({m()} {c("+-*")} {m()})',lambda:f'({m()} + {m()}) * f({m()})',lambda:f'f({m()})',lambda:f'-{n()}',lambda:'#l',lambda:f'#{{{m()}, {m()}}}',lambda:'#s',lambda:f'{n()} % 4',lambda:f'O:g({m()})',lambda:'t[1]',lambda:f'({m()} / 2)',lambda:f'({c([n(),m()])} {c(["% 7","^ 2","/ 4","- a","- 2"])})',lambda:f'({ri(1,9)} {c("+-*%^")} {n()})',lambda:f't[{many(d+1)}]']+([lambda:f'({m()} {c(["//","&","|","~","<<",">>"])} {n()})',lambda:f'({n()} // {ri(1,3)})',lambda:f'~{n()}'] if V else []))()
+    def many(d=0):
+        "any number of values"
+        if d>2: return c(['...','two()','none()'])
+        o=lambda:one(d+1)
+        return c([lambda:'...',lambda:'...',lambda:f'id({args(d+1)})',lambda:f'O:m({args(d+1)})',lambda:f't.id({args(d+1)})',lambda:'two()',lambda:'none()',lambda:f'select(2, {args(d+1)})',lambda:f'pcall(id, {args(d+1)})',lambda:f'tail({args(d+1)})',lambda:f'O({args(d+1)})',lambda:f'table.unpack({table(d+1)}, 1, {ri(0,4)})',lambda:f'coroutine.wrap(id)({args(d+1)})']+([lambda:f'(function(...tt) local x = {one(d+1)} {c(["","tt[1] = x","tt.n = 2","local h = tt","P(tt.n, tt[2])"])} return {c(["tt[1], tt.n","...","x, ...","#tt, tt[2], ...","tt"])} end)({args(d+1)})'] if V else []))()
+    def args(d=0): return ', '.join([one(d) for _ in range(c([0,1,1,2,3]))]+[many(d) if p(.8) else one(d)])
+    def table(d=0):
+        f=[c([lambda:one(d),lambda:one(d),lambda:f'[{c([num(d+1),"s","d","id(s)","s .. 1","true"])} or 0] = {one(d)}' if p(.3) else f'[{k()}] = {one(d)}',lambda:f'x = {one(d)}',lambda:f'[{one(d+1)} or 1] = {ri(1,9)}'])() for _ in range(c([0,1,2,3,3,4]))]
+        return '{'+c([', ','; '] if d>1 else [', ']).join(f+([many(d)] if p(.75) else []))+'}'
+    def vs(m): return ', '.join(r.sample(L,m))
+    def loop(d):
+        b=st(d+1) if d<2 else 'P(x)'
+        return c([lambda:f'for x in it({ri(1,4)}) do {b} P(x) end',lambda:f'for x, y in it({ri(1,4)}, {one()}) do {b} P(x, y) end',lambda:f'for x, y, z in it({ri(1,3)}, {args()}) do P(x, y, z) {b} end',lambda:f'for x in coroutine.wrap(function() for i = 1, {ri(1,4)} do coroutine.yield({args()}) end end) do P(x) {b} end',lambda:f'for x, y in O, {n()}, {ri(0,3)} do P(x, y) {b} end',
+            lambda:f'for x, y in next, {table()} do u = u + 1 end P(u)',lambda:f'for x, y in ipairs({table()}) do P(x, y) {b} end',lambda:f'for x = {n()}, {num(2)}, {c(["1","2","a"])} do {b} if x > 4 then break end end',lambda:f'for x in ("a,b;c"):gmatch("%w") do {b} P(x) end'])()
+    def st(d=0):
+        return c([lambda:f'local ok = {one()} P(ok)',lambda:f'local x = {num()} P(x)',lambda:f'local t6 = {table()} P(t6)',lambda:f'local t6 = {table()} P(t6)',lambda:f'P({args()})',lambda:f'P({args()})',lambda:f'local x, y = {args()} P(x, y)',lambda:f'local x, y, z = {args()} P(z, x, y)',lambda:f'{vs(2)} = {args()} P({vs(3)})',lambda:f'{vs(3)} = {args()} P({vs(4)})',
+            lambda:f't[{k()} or 1], {c(L[:4])}, t.x = {args()} P(t)',lambda:f'P((function(...) return {args()} end)({args()}))',lambda:f'P((function(q, w, ...) local h = w return {args()}, q, h end)({args()}))',lambda:f'gl, up = {args()} P(gl, up)',lambda:f'if {one()} then P({one()}) else P({args()}) end',lambda:f'while {one()} do u = u + 1 if u > {ri(2,5)} then u = 0 break end end P(u)',
+            lambda:f'local w = {one()} local h = function() w = {one()} return w, up end P(w, h()) P(w)',lambda:f'repeat local x = {one()} u = u + 1 until x or u > 3 u = 0 P({args()})',lambda:f'P(pcall(function(...) {st(d+1) if d<2 else ""} return {args()} end, {args()}))',lambda:loop(d),lambda:loop(d),lambda:f't[{many()}] = {one()} P(t)',lambda:f't[{many()}], {c(L[:4])} = {args()} P(t)']+([lambda:f'do local z <close> = setmetatable({{}}, {{__close = function(_, er) P(er, {one()}) end}}) {st(d+1) if d<2 else ""} P({args()}) end',lambda:f'local x <const> = {one()} P(x, {args()})',lambda:f'do gx = nil global * global gx = {one()} P(gx, {args()}) end'] if V else []))()
+    fn=lambda i:f'F[{i}] = function(...) local a, b, d, e, s, t = {c("123")}, {c("456")}, {c(["false","nil","2.5"])}, {c(["true","7",chr(34)+"e"+chr(34)])}, "s", {{7, 8, x = "tx", id = id}} local u, l = 0, {{1, 2, 3}} {" ".join(st() for _ in range(ri(1,4)))} return {args()} end'
+    k_=ri(2,5)
+    return f'''local up, F = "up", {{}} gl = "gl"
+local function id(...) return ... end local function two() return 21, 22 end local function none() end local function tail(...) return id(...) end local function f(x) return (tonumber(x) or 0) + 1 end
+local function it(n, ...) local i, k = 0, select("#", ...) local v = {{...}} return function() i = i + 1 if i <= n then return i, v[1], k end end end
+local O = setmetatable({{m = function(self, ...) return ... end, g = function(self, x) return x end}}, {{__call = function(self, s, x) if type(x) == "number" and x < 3 then return x + 1, s end if type(s) ~= "number" then return s, x end end}})
+'''+'\n'.join(fn(i) for i in range(1,k_+1))+'\n'+'\n'.join(f'for i = 1, {c([1,1,3])} do P(pcall(F[{ri(1,k_)}], {", ".join(c(["1","nil","i",chr(34)+"v"+chr(34),"false","9"]) for _ in range(ri(0,4))) or "nil"})) end' for _ in range(ri(2,6)))
+
 def broken(text):
     "the program with line breaks in the middle of its statements: an error names the line Lua gives an instruction"
     o=[]; quote=None; q=c([.03,.1,.3])
@@ -423,7 +464,7 @@ def broken(text):
         o.append(x)
     return ''.join(o)
 def library(): return results(True)
-K=dict(fields=fields,library=library,results=results,yields=yields,gotos=gotos,closures=closures,assign=assign,travel=travel,tails=tails,numbers=numbers,errors=errors,logic=logic,big=big,varargs=varargs)
+K=dict(fields=fields,library=library,results=results,yields=yields,gotos=gotos,closures=closures,assign=assign,travel=travel,tails=tails,numbers=numbers,errors=errors,logic=logic,big=big,varargs=varargs,lists=lists)
 if __name__=='__main__':
     ks=kinds or list(K)
     def program():

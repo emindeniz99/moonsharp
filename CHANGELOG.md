@@ -44,14 +44,13 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A memory limit per `Script`: `Script.MemoryLimit` raises "not enough memory" in a
   script whose tables, strings, functions and coroutines take more, and does not
   count garbage. `Script.MeasureMemory()` says how much a script holds
-  ([docs/hosting.md](docs/hosting.md#memory-limit)).
+  ([docs/hosting.md](docs/hosting.md#memory-limit)). Every host of the JSON contract
+  takes it as `memoryLimit` when it creates a context.
 - Luau's syntax as an option, `ScriptOptions.LuauFeatures`, off by default: `+=` and the
   like, `continue`, `` `{x}` ``, if expressions, `//`, `0b1010`, `1_000`, and type annotations,
   which are read and ignored. `moonsharp --luau` on the command line. Ported from
   the original project's `luau` branch by Max Hayman
   ([docs/lua-differences.md](docs/lua-differences.md#luaus-syntax-as-an-option)).
-  ([docs/hosting.md](docs/hosting.md#memory-limit)). Every host of the JSON contract
-  takes it as `memoryLimit` when it creates a context.
 - [docs/safe-scripts.md](docs/safe-scripts.md): the settings for scripts that a host
   does not trust, a table of attacks with the test for each, and what is not protected.
 - LuaCATS definitions generated from a configured `Script`

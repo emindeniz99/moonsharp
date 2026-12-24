@@ -1,4 +1,4 @@
-# Instructions for known numbers: not built
+# Known numbers: not built. Mixed numbers: built
 
 Date: 2026-12-24. Item 6 of the plan in `2026-12-24-next-engine-verdict.md` (on `batch/2026-12-25-a`). Base: `b0048b0e`, register code, Lua 5.5
 unless it says otherwise. Marks: [S] measured, [C] read in the code, [U] an estimate.
@@ -20,7 +20,8 @@ the tests would do. How much of the work of a game is that?
 3. No `<` or `<=` in the games has two certain operands [S].
 4. Numeric loops are another world (85% certain), and the plan says that they are no reason alone.
 
-What the count found beside it is worth more: [a float that meets an integer](#what-costs-more-a-float-that-meets-an-integer).
+What the count found beside it is worth more: [a float that meets an integer](#what-costs-more-a-float-that-meets-an-integer). That is
+[built](#mixed-numbers-what-was-built): the nine games take 0.92 of the time.
 
 ## The count
 
@@ -107,14 +108,78 @@ program against itself.
 
 The time of `game_particles` is noisy; its instructions are not. `game_vectors` is within the noise in time.
 
-**Proposal, not built:** before the way to the stack engine, the four instructions ask `IsNumber` of both and call `NumberLess` or `NumberLessEq`, which exist and are
-exact for every pair [C, `Processor_Integers.cs`]. Arithmetic does this already (`arithmetic_of_integers`). It needs no analysis, no new instruction and no
-change of the register code, so nothing for the checker of dumps to learn. It adds four cold calls to the loop's method: count the
-other loops too.
+The lead session agreed to a fix. It is on `perf/mixed-numbers`, and the next part describes it.
+
+## Mixed numbers: what was built
+
+Base: `93970b0e` and this note's counter. Lua 5.5.
+
+**What each operation costs**, in machine instructions as NativeAOT code, x64, without the loop's 81 [S] (`mixed.lua`):
+
+| | two integers | two floats | one of each, before | now |
+|---|---:|---:|---:|---:|
+| `<` | 58 | 61 | 543 | **112** |
+| `<=` | 60 | 63 | 627 | **117** |
+| `+` `-` `*` `/` | 58 to 61 | 60 | 180 to 185 | **146 to 150** |
+| `%` | 64 | 264, now 230 | 265 | **230** |
+| `//` | 64 | 175, now 141 | 176 | **141** |
+| `^` | 215 | 213 | 214 | 214 |
+| `==` | 74 | 154 | 176 | 176 |
+| `-x` | 393, now **51** | 49 | | |
+| `t[k]`, `t[k] = v` with a whole float as key | 116, 160 | 141, 231 | | |
+| numeric `for`, a float step | 81 | 77 | | |
+| `math.floor`, `math.abs` | 532, 534 | 546, 532 | | |
+| `math.max`, `math.fmod` | 676, 1,697 | 677, 1,690 | 694, 1,728 | 694, 1,728 |
+
+**How often they are mixed**, in percent of all register instructions [S]. The libraries are the 28 of `src/DevTools/Libraries` (on `batch/2026-12-25-a`) with their
+own tests, 2.0 billion instructions, both language versions together; a Lua 5.2 chunk has none of these instructions and only makes the shares smaller:
+
+| | Nine games | 28 libraries |
+|---|---:|---:|
+| `<`, `<=` | 2.60 | 0.001 |
+| `+` `-` `*` | 1.36 | 0.47 |
+| `/` | 0 | 1.03 |
+| `%` | 0.30 | 0.54 |
+| `//`, `^`, `==`, bits | 0 | 0.000 |
+
+So `<` and `<=` pay in games, `/` and `%` in libraries. `==`, `^`, keys, loops and the library functions are near the cost of their pure forms or are never mixed: left alone.
+`-x` of an integer is rare and was one branch.
+
+**How.** The four comparisons leave to one place in the loop instead of four copies of the slow path. It converts both numbers to floats. If those differ, their
+order is the answer: the float nearest to an integer never lands on the other side of a float, so the rounding can hide a difference but not turn it around. Only when both
+come out equal does the exact `NumberLess` or `NumberLessEq` decide (2^53 + 1 against 2^53, `math.maxinteger` against 2^63). A nan is equal to nothing and less than nothing.
+**This needs nothing from the compiler**: a constant marked as "exactly a float" would save little more than the conversion of one integer [U], and need more
+instructions in the loop.
+
+`+ - * / % //` of two numbers that are not both integers go to one small method. Both helpers stay outside the loop's method, with their type tests. Written into it,
+their variables cost calls of functions 2%.
+
+**.NET's compiler needs a look of its own** [S]. With the type tests in the loop it stopped inlining `RegisterCodeOf`, which every call runs, and `pcall_ok` took 1.09 and
+`while_loop` 1.05 of the time, where NativeAOT showed 1.00 and 1.01. That method is marked for inlining now. `DOTNET_JitDisasm=RegisterLoop` shows the calls that are left.
+
+**What it brings** [S]. Time: x64, the base twice as often as the new build. NativeAOT: 9 rounds of 7; .NET 10 without tiers: 8 rounds of 10.
+
+| | NativeAOT: instructions | best time | median | base against itself | .NET: best time | base against itself |
+|---|---:|---:|---:|---:|---:|---:|
+| `game_entities` | 0.823 | 0.755 | 0.749 | 0.986 | 0.766 | 1.000 |
+| `game_particles` | 0.828 | 0.822 | 0.815 | 0.973 | 0.862 | 0.994 |
+| `game_results` | 0.870 | 0.806 | 0.798 | 0.995 | 0.871 | 0.993 |
+| `game_vectors` | 0.947 | 0.937 | 0.941 | 0.997 | 0.967 | 1.013 |
+| The other five | 0.998 to 1.003 | 0.985 to 1.010 | 0.988 to 1.005 | 0.998 to 1.025 | 0.959 to 1.011 | 0.985 to 1.034 |
+| **Nine games** | **0.938** | **0.920** | **0.914** | | | |
+
+The other loops take 0.997 of the instructions; the worst are `while_loop` with 1.014, `method_get` with 1.012 and `meta_lt` with 1.011. On .NET seven of them were timed: 0.98 to
+1.01, but `pcall_ok` 1.03. A negative integer in `%` or `//` costs 19 instructions more than before. The DLL grows by 512 bytes.
+
+**The stack engine** has no such path. Its fused instructions for Lua 5.5 handle mixed numbers already (`FusedNumberOp`): 15 to 65 instructions more than two of one kind [S]. Unchanged.
+
+**Proof.** Two unit tests: every pair of 26 numbers around 0, 2^53, 2^63, inf and nan gives the same on both engines, and a mixed operation leaves no operand for the
+stack code (this one fails without the change). Random programs: `numbers.py` has a kind `mixed`, an integer and a float next to each other, 40,000 programs equal to Lua 5.5.1 on both
+engines, and 10,000 of it and the older kinds; Lua 5.2, `quick.sh` on both engines; the build that moves the stack, 2,000.
 
 ## What was not done
 
-The instructions by hand, IL2CPP, ARM64, Mono, and games larger than the nine. A larger game could have more arithmetic on locals; its numbers still come from fields.
+The instructions for known numbers by hand; IL2CPP, ARM64 and Mono for both parts; games larger than the nine. A larger game could have more arithmetic on locals; its numbers still come from fields.
 
 ## Again
 

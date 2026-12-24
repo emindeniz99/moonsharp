@@ -120,6 +120,7 @@ namespace DotNetCoreTestRunner
 			"Checked_OnlyItsLoopHasTheIteratorOfATable",
 			"Checked_ADumpIsTheWholeStream",
 			"CheckedRegisters_ADumpWrittenAgainRunsAsItsSource",
+			"CheckedRegisters_CodeOfTheCompilerKeepsTheRules",
 			"CheckedRegisters_AGenericForCallsItsIterator",
 			"CheckedRegisters_ALocalIsReadInItsScope",
 			"CheckedRegisters_ARegisterHasAValueBeforeItIsRead",

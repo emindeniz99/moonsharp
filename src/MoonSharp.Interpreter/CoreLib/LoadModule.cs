@@ -41,11 +41,12 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			Table pkg = package.Table;
 			DynValue searchers = DynValue.NewTable(script);
-			searchers.Table.Set(1, CallbackFunction.NewInternal((context, args) => SearchPreload(pkg, args), "searcher_preload"));
+			searchers.Table.Set(1, CallbackFunction.NewInternal((context, args) => SearchPreload(context, pkg, args), "searcher_preload"));
 			searchers.Table.Set(2, CallbackFunction.NewInternal(SearchLoader, "searcher_loader"));
 			package.Table.Set("searchers", searchers);
 			// The Lua 5.1 name, which Lua 5.2 keeps for compatibility.
-			package.Table.Set("loaders", searchers);
+			if (!script.Lua55)
+				package.Table.Set("loaders", searchers);
 
 			// No C libraries: an empty cpath, and loadlib answers as a Lua 5.2 built without them does.
 			package.Table.Set("cpath", DynValue.NewString(""));
@@ -97,13 +98,16 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 		// package.searchers[1]: the loader stored in package.preload[modname].
-		static DynValue SearchPreload(Table package, CallbackArguments args)
+		static DynValue SearchPreload(ScriptExecutionContext executionContext, Table package, CallbackArguments args)
 		{
 			string name = args.AsType(0, "require", DataType.String, false).String;
 			DynValue preload = package.Get("preload");
 			DynValue loader = preload.Type == DataType.Table ? preload.Table.Get(name) : DynValue.Nil;
 
-			return loader.IsNil() ? DynValue.NewString("\n\tno field package.preload['" + name + "']") : loader;
+			if (loader.IsNil())
+				return DynValue.NewString("\n\tno field package.preload['" + name + "']");
+
+			return executionContext.Lua55 ? DynValue.NewTuple(loader, DynValue.NewString(":preload:")) : loader;
 		}
 
 		// package.searchers[2]: a Lua chunk found by the script loader (through package.path and
@@ -415,7 +419,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		//signals an error.
 		//
 		//__require_clr_impl returns the module when package.loaded has it. Otherwise it runs the searchers and returns
-		//package.loaded, the loader and its extra value. require calls the loader in Lua, so that a module can yield
+		//package.loaded, the loader, its extra value and whether require returns that too, as since Lua 5.4. require calls the loader in Lua, so that a module can yield
 		//while it loads and require keeps working under pcall and when the host calls it.
 		[MoonSharpModuleMethod]
 		public static DynValue __require_clr_impl(ScriptExecutionContext executionContext, CallbackArguments args)
@@ -470,7 +474,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (loader.Type == DataType.Function || loader.Type == DataType.ClrFunction)
 				{
 					DynValue extra = (found.Type == DataType.Tuple && found.Tuple.Length > 1) ? found.Tuple[1] : DynValue.Nil;
-					return DynValue.NewTuple(loaded, loader, extra);
+					return DynValue.NewTuple(loaded, loader, extra, executionContext.Lua55 ? DynValue.True : DynValue.Nil);
 				}
 
 				if (loader.Type == DataType.String)
@@ -498,7 +502,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public const string require = @"
 function(name)
-	local loaded, loader, extra = __require_clr_impl(name)
+	local loaded, loader, extra, both = __require_clr_impl(name)
 	if loader == nil then
 		return loaded
 	end
@@ -510,6 +514,9 @@ function(name)
 	if m == nil then
 		m = true
 		loaded[name] = m
+	end
+	if both then
+		return m, extra
 	end
 	return m
 end";

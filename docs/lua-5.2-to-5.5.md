@@ -67,6 +67,9 @@ same table key.
 | `string.gsub("abc", "%w*", "-")` | `--`, 2: an empty match right after a match | `-`, 1 |
 | `collectgarbage` | the options of 5.2 | the options of 5.5; an unknown one is an error |
 | `__ipairs` in the metatable of a table | `ipairs` calls it | not looked at: `ipairs` reads the table through `__index`. An object from C# with an `__ipairs` keeps it |
+| `require("m")` | one value | two: the module, and what the searcher gave besides the loader (`:preload:`, or the file). `return require("m")` gives the host a tuple; write `return (require("m"))`. A module that is loaded already gives one value |
+| `package.loaders` | the same table as `package.searchers` | `nil`; use `package.searchers` |
+| `file:read("n")` | a numeral of any length | at most 200 characters; a longer one gives `nil` |
 
 Where a Lua 5.5 script here differs from the reference Lua 5.5 is in [lua-differences.md](lua-differences.md#lua-55-mode).
 The one that a design can depend on: a `__close` handler cannot yield ("attempt to yield across a CLR-call

@@ -73,14 +73,14 @@ namespace MoonSharp
 				return false;
 			}
 
-			if (!interpreter.HasPendingCommand && s.StartsWith("!"))
-			{
-				ExecuteCommand(shellContext, s.Substring(1));
-				return true;
-			}
-
 			try
 			{
+				if (!interpreter.HasPendingCommand && s.StartsWith("!"))
+				{
+					ExecuteCommand(shellContext, s.Substring(1));
+					return true;
+				}
+
 				DynValue result = interpreter.Evaluate(s);
 
 				if (result != null && result.Type != DataType.Void)
@@ -112,13 +112,11 @@ namespace MoonSharp
 			if (args.Length == 0)
 				return false;
 
-			if (args.Length == 1 && args[0].Length > 0 && args[0][0] != '-')
+			if (args.Length == 1 && args[0].Length > 0 && args[0][0] != '-' && args[0] != "/?")
 			{
-				Script script = new Script();
-				script.DoFile(args[0]);
+				Run(() => new Script().DoFile(args[0]));
 			}
-
-			if (args[0] == "-H" || args[0] == "--help" || args[0] == "/?" || args[0] == "-?")
+			else if (args[0] == "-H" || args[0] == "--help" || args[0] == "/?" || args[0] == "-?")
 			{
 				ShowCmdLineHelpBig();
 			}
@@ -126,12 +124,11 @@ namespace MoonSharp
 			{
 				if (args.Length == 2)
 				{
-					ExecuteCommand(shellContext, args[1]);
+					Run(() => ExecuteCommand(shellContext, args[1]));
 				}
 				else
 				{
-					Console.WriteLine("Wrong syntax.");
-					ShowCmdLineHelp();
+					WrongSyntax();
 				}
 			}
 			else if (args[0] == "-W")
@@ -166,16 +163,39 @@ namespace MoonSharp
 
 				if (fail)
 				{
-					Console.WriteLine("Wrong syntax.");
-					ShowCmdLineHelp();
+					WrongSyntax();
 				}
 				else
 				{
 					HardWireCommand.Generate(useVb ? "vb" : "cs", dumpfile, destfile, internals, classname, namespacename);
 				}
 			}
+			else
+			{
+				WrongSyntax();
+			}
 
 			return true;
+		}
+
+		private static void WrongSyntax()
+		{
+			Console.WriteLine("Wrong syntax.");
+			ShowCmdLineHelp();
+			Environment.ExitCode = 1;
+		}
+
+		private static void Run(Action action)
+		{
+			try
+			{
+				action();
+			}
+			catch (Exception ex)
+			{
+				Console.Error.WriteLine("{0}", (ex as InterpreterException)?.DecoratedMessage ?? ex.Message);
+				Environment.ExitCode = 1;
+			}
 		}
 
 		private static void ShowCmdLineHelpBig()

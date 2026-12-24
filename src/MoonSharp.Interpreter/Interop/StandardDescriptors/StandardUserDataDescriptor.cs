@@ -74,9 +74,14 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			foreach (MemberInfo other in others)
 			{
-				if (other.Name == member.Name && other.DeclaringType != member.DeclaringType
-					&& Framework.Do.IsAssignableFrom(member.DeclaringType, other.DeclaringType)
-					&& CreateIfVisible(other) != null)
+				if (other.Name != member.Name || other.DeclaringType == member.DeclaringType)
+					continue;
+
+				// Two interfaces, neither of which extends the other, can have the name: C# cannot tell which
+				// member is meant, and both are left out.
+				bool ambiguous = Type.IsInterface && !Framework.Do.IsAssignableFrom(other.DeclaringType, member.DeclaringType);
+
+				if ((ambiguous || Framework.Do.IsAssignableFrom(member.DeclaringType, other.DeclaringType)) && CreateIfVisible(other) != null)
 					return true;
 			}
 
@@ -116,6 +121,18 @@ namespace MoonSharp.Interpreter.Interop
 			Assembly coreLibrary = typeof(object).Assembly;
 			T[] inherited = flattenedStatics.Where(m => m.DeclaringType != Type && m.DeclaringType.Assembly != coreLibrary).ToArray();
 			return inherited.Length == 0 ? members : members.Concat(inherited).OrderByDescending(m => Depth(m.DeclaringType)).ToArray();
+		}
+
+		/// <summary>
+		/// Adds the members of the interfaces that an interface extends, which reflection leaves out: C# finds
+		/// them through the derived interface. Derived interfaces first, as above.
+		/// </summary>
+		private T[] WithBaseInterfaces<T>(T[] members, Func<Type, T[]> get)
+		{
+			if (!Type.IsInterface)
+				return members;
+
+			return members.Concat(Type.GetInterfaces().OrderByDescending(i => i.GetInterfaces().Length).SelectMany(get)).ToArray();
 		}
 
 		private static int Depth(Type type)
@@ -181,10 +198,10 @@ namespace MoonSharp.Interpreter.Interop
 
 
 			// reflection also returns the inherited members a derived type hides with "new"
-			MethodInfo[] methods = WithInheritedStatics(Framework.Do.GetMethods(type), type.GetMethods(INHERITED_STATICS));
-			PropertyInfo[] properties = WithInheritedStatics(Framework.Do.GetProperties(type), type.GetProperties(INHERITED_STATICS));
+			MethodInfo[] methods = WithBaseInterfaces(WithInheritedStatics(Framework.Do.GetMethods(type), type.GetMethods(INHERITED_STATICS)), Framework.Do.GetMethods);
+			PropertyInfo[] properties = WithBaseInterfaces(WithInheritedStatics(Framework.Do.GetProperties(type), type.GetProperties(INHERITED_STATICS)), Framework.Do.GetProperties);
 			FieldInfo[] fields = WithInheritedStatics(Framework.Do.GetFields(type), type.GetFields(INHERITED_STATICS));
-			EventInfo[] events = WithInheritedStatics(Framework.Do.GetEvents(type), type.GetEvents(INHERITED_STATICS));
+			EventInfo[] events = WithBaseInterfaces(WithInheritedStatics(Framework.Do.GetEvents(type), type.GetEvents(INHERITED_STATICS)), Framework.Do.GetEvents);
 			MemberInfo[] data = properties.Concat<MemberInfo>(fields).Concat(events).ToArray();
 			HashSet<string> shared = GetSharedNames(methods, data);
 

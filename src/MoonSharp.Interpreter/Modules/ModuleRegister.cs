@@ -179,12 +179,20 @@ namespace MoonSharp.Interpreter
 				reg = null;
 			}
 
+			Interop.UserDataRegistries.UnloadableTypes.Watch(t);
+
 			lock (s_Registrations)
 			{
 				s_Registrations[t] = reg;
 			}
 
 			return reg;
+		}
+
+		internal static void Forget(Func<Type, bool> unloading)
+		{
+			lock (s_Registrations)
+				Interop.UserDataRegistries.UnloadableTypes.Forget(s_Registrations, unloading);
 		}
 
 		private static ModuleRegistration BuildRegistration(Type t)
@@ -321,6 +329,7 @@ namespace MoonSharp.Interpreter
 			// The source is registered now, as before, so chunk names ("chunk_1") do not change.
 			Script script = table.OwnerScript;
 			SourceCode source = script.AddFunctionSource(code, name);
+			source.IsLibraryCode = true;
 			DynValue compiled = null;
 
 			table.Set(name, CallbackFunction.NewInternal((context, args) =>
@@ -328,7 +337,7 @@ namespace MoonSharp.Interpreter
 				if (compiled == null)
 					compiled = script.CompileFunctionSource(source, table);
 
-				return DynValue.NewTailCallReq(compiled, args.GetArray());
+				return DynValue.NewTailCallReq(new TailCallData() { Function = compiled, Args = args.GetArray(), CountsAsNativeCall = true });
 			}, name));
 		}
 

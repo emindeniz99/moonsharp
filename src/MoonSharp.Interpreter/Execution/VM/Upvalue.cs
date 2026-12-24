@@ -80,6 +80,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_Value = value;
 		}
 
+		internal void Measure(MemoryMeter meter)
+		{
+			// An open upvalue keeps the whole stack of its coroutine alive.
+			if (m_Stack != null)
+				meter.Add(m_Stack);
+			else
+				meter.Add(ref m_Value);
+		}
+
 		internal void Close()
 		{
 			m_Value = m_Stack.Items[m_Index];

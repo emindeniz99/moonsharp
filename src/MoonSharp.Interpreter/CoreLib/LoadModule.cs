@@ -225,6 +225,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 						LongText.Append(pieces, piece);
 						LongText.CheckLength(pieces.Length);
+						executionContext.CheckBuffer(pieces.Length);
 
 						// A reader that never ends, such as load(os.date), need not run a single instruction.
 						executionContext.LibraryWork(16 + (piece.Length >> 4));
@@ -363,7 +364,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 				DynValue fn = S.LoadFile(v.String, null, null, ChunkMode(S, null, BinaryChunks.FromScriptLoader));
 
-				return DynValue.NewTailCallReq(fn); // tail call to dofile
+				return DynValue.NewTailCallReq(new TailCallData() { Function = fn, Args = new DynValue[0], CountsAsNativeCall = true });
 			}
 			catch (SyntaxErrorException ex)
 			{
@@ -372,7 +373,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (Exception ex) when (!(ex is InterpreterException))
 			{
-				throw new ScriptRuntimeException(CannotOpen(ex, args[0].String));
+				throw new ScriptRuntimeException(CannotOpen(ex, args[0].String)).WithoutLuaPosition();
 			}
 		}
 
@@ -409,7 +410,16 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue __require_clr_impl(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			Script S = executionContext.GetScript();
-			DynValue name = args.AsType(0, "require", DataType.String, false);
+			DynValue name;
+
+			try
+			{
+				name = args.AsType(0, "require", DataType.String, false);
+			}
+			catch (ScriptRuntimeException ex)
+			{
+				throw RequireError(executionContext, ex.Message);
+			}
 
 			DynValue package = (executionContext.CurrentGlobalEnv ?? S.Globals).Get("package");
 

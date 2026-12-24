@@ -1008,6 +1008,42 @@ end");
 		}
 
 		[Test]
+		public void Dap_StopsWhereACSharpFunctionThrows()
+		{
+			foreach (string filter in new[] { "uncaught", "all", null })
+			{
+				using var host = new DebuggedHost(@"function f(t)
+	local sum = 1
+	pcall(function()
+		boom(sum)
+	end)
+end");
+				var thrown = new NullReferenceException("nothing there");
+				host.Script.Globals["boom"] = (Action<int>)(_ => throw thrown);
+				using var client = host.Attach();
+				client.Request("setExceptionBreakpoints", Obj(("filters", filter == null ? new JsonArray() : new JsonArray(filter))));
+				Task<DynValue> run = host.Call("f");
+
+				if (filter != null)
+				{
+					JsonObject stopped = client.Stopped(run, "exception");
+					Assert.AreEqual("NullReferenceException: nothing there", (string)stopped["text"]);
+					StringAssert.Contains("4", client.Frames().Split(' ')[0]);
+					StringAssert.Contains("f:3", client.Frames());
+
+					JsonObject info = client.Request("exceptionInfo", Obj(("threadId", 1)));
+					Assert.AreEqual("System.NullReferenceException", (string)info["exceptionId"]);
+					Assert.AreEqual("System.NullReferenceException", (string)info["details"]["fullTypeName"]);
+					StringAssert.Contains(nameof(Dap_StopsWhereACSharpFunctionThrows), (string)info["details"]["stackTrace"]);
+					client.Go("continue");
+				}
+
+				Assert.IsNull(client.StoppedOrEnded(run), "one stop per exception");
+				Assert.AreSame(thrown, run.Exception.InnerException);
+			}
+		}
+
+		[Test]
 		public void Dap_StopsOnCaughtErrorsWhenAsked()
 		{
 			using var host = new DebuggedHost(@"function f()

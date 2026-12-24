@@ -221,6 +221,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 				}
 				else
 				{
+					UnloadableTypes.Watch(type);
 					s_TypeRegistry[type] = result;
 					s_TypeRegistryHistory[type] = result;
 				}
@@ -291,9 +292,25 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 
 				// A generator may register types or answer differently over time, so its results are not kept.
 				if (!usedGenerator)
+				{
+					UnloadableTypes.Watch(type);
 					resolved[type] = typeDescriptor;
+				}
 
 				return typeDescriptor;
+			}
+		}
+
+		/// <summary>
+		/// Drops the types that are unloading, from the history too: nothing can use them again.
+		/// </summary>
+		internal static void Forget(Func<Type, bool> unloading)
+		{
+			lock (s_Lock)
+			{
+				UnloadableTypes.Forget(s_TypeRegistry, unloading);
+				UnloadableTypes.Forget(s_TypeRegistryHistory, unloading);
+				ClearResolvedCache();
 			}
 		}
 

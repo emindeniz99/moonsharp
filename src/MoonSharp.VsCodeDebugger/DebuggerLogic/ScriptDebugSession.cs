@@ -645,8 +645,11 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 			if (error == null)
 				throw new InvalidOperationException("the script did not stop at an error");
 
-			SendResponse(response, new ExceptionInfoResponseBody("runtime", error.Message, StopOnAllErrors ? "always" : "unhandled",
-				new ExceptionDetails(error.DecoratedMessage ?? error.Message, null, null, null, null, null)));
+			// An exception of a C# function, with the C# lines it came through.
+			Exception clr = error.InnerException is InterpreterException ? null : error.InnerException;
+
+			SendResponse(response, new ExceptionInfoResponseBody(clr?.GetType().FullName ?? "runtime", error.Message, StopOnAllErrors ? "always" : "unhandled",
+				new ExceptionDetails(error.DecoratedMessage ?? error.Message, clr?.GetType().Name, clr?.GetType().FullName, null, clr?.StackTrace, null)));
 		}
 
 		void ExecuteRepl(string cmd)

@@ -218,6 +218,43 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.True(JsonEmptyArray.IsJsonEmptyArray(v));
 		}
 
+		private class LinkedNode
+		{
+			public string Name { get { return "n"; } }
+			public LinkedNode Next { get; set; }
+			public int WriteOnly { set { } }
+			public int this[int index] { get { return index; } }
+		}
+
+		// Like Unity's Vector3, whose normalized is a Vector3 again.
+		private struct Direction
+		{
+			public Direction Normalized { get { return new Direction(); } }
+		}
+
+		// These overflowed the native stack, which ends the process.
+		[Test]
+		public void JsonObjectToJson_ObjectsThatDoNotEndAreAnError()
+		{
+			var node = new LinkedNode();
+			node.Next = node;
+			var list = new List<object>();
+			list.Add(list);
+
+			foreach (object o in new object[] { node, list, new Direction() })
+			{
+				var ex = Assert.Throws<ScriptRuntimeException>(() => JsonTableConverter.ObjectToJson(o));
+				Assert.AreEqual("object nesting exceeds 200 levels", ex.Message);
+			}
+		}
+
+		[Test]
+		public void JsonObjectToJson_LeavesOutWriteOnlyPropertiesAndIndexers()
+		{
+			Assert.AreEqual("{\"Name\":\"n\",\"Next\":{\"Name\":\"n\",\"Next\":null}}",
+				JsonTableConverter.ObjectToJson(new LinkedNode { Next = new LinkedNode() }));
+		}
+
 		// German and Turkish use a decimal comma. JSON must not.
 		[Test]
 		public void JsonSerialize_NumbersIgnoreCulture()

@@ -38,7 +38,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		{
 			DynValue metatable = args[1];
 
-			if (metatable.IsNotNil() && metatable.Type != DataType.Table)
+			if (args.Count < 2 || (metatable.IsNotNil() && metatable.Type != DataType.Table))
 				throw ScriptRuntimeException.BadArgument(1, "setmetatable", "nil or table expected");
 
 			return metatable;
@@ -51,6 +51,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue getmetatable(ScriptExecutionContext executionContext, CallbackArguments args)  
 		{
+			CheckAny(args, 0, "getmetatable");
 			DynValue obj = args[0];
 			Table meta = null;
 
@@ -73,6 +74,13 @@ namespace MoonSharp.Interpreter.CoreLib
 				return DynValue.NewTable(meta);
 		}
 
+		// luaL_checkany: nil will do, a missing argument will not.
+		private static void CheckAny(CallbackArguments args, int argNum, string funcName)
+		{
+			if (args.Count <= argNum)
+				throw ScriptRuntimeException.BadArgumentValueExpected(argNum, funcName);
+		}
+
 		// rawget (table, index)
 		// -------------------------------------------------------------------------------------------------------------------
 		// Gets the real value of table[index], without invoking any metamethod. table must be a table; index may be any value.
@@ -80,6 +88,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue rawget(ScriptExecutionContext executionContext, CallbackArguments args)  
 		{
 			DynValue table = args.AsType(0, "rawget", DataType.Table);
+			CheckAny(args, 1, "rawget");
 			DynValue index = args[1];
 
 			return table.Table.Get(index);
@@ -94,7 +103,15 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue rawset(ScriptExecutionContext executionContext, CallbackArguments args)  
 		{
 			DynValue table = args.AsType(0, "rawset", DataType.Table);
+			CheckAny(args, 1, "rawset");
+			CheckAny(args, 2, "rawset");
 			DynValue index = args[1];
+
+			if (index.IsNil())
+				throw ScriptRuntimeException.TableIndexIsNil().WithoutLuaPosition();
+
+			if (index.Type == DataType.Number && double.IsNaN(index.Number))
+				throw ScriptRuntimeException.TableIndexIsNaN().WithoutLuaPosition();
 
 			table.Table.Set(index, args[2]);
 
@@ -107,6 +124,8 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue rawequal(ScriptExecutionContext executionContext, CallbackArguments args)  
 		{
+			CheckAny(args, 0, "rawequal");
+			CheckAny(args, 1, "rawequal");
 			DynValue v1 = args[0];
 			DynValue v2 = args[1];
 

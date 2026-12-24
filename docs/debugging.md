@@ -84,7 +84,9 @@ until then a script that sends it something, such as a log message, waits.
   moves to the next line that has some. One in a file that is not loaded yet waits for it. One on the
   line of a function stops at the first statement of each call, and where the function is created.
   A chunk loaded from bytecode can have breakpoints too, unless it was dumped without source locations.
-- Stops on errors: those that no `pcall`, `xpcall` or `coroutine.resume` catches, or all.
+- Stops on errors: those that no `pcall`, `xpcall` or `coroutine.resume` catches, or all. An exception that a C#
+  function throws, a `NullReferenceException` for example, is one that nothing in the script catches: the stop is at
+  the line that called the function, and the exception then goes on to the host.
 - Step over, into and out, also across coroutines; pause.
 - Locals, upvalues, globals and table fields, which can be changed while the script is stopped.
 
@@ -97,5 +99,4 @@ until then a script that sends it something, such as a log message, waits.
   `pcall(error, "x")`.
 - The client gets the first 10,000 characters of a value, 1,000 when it is a field of an opened table, and the first
   10,000 fields. `#t` and `t[15000]` in a watch still see all of it.
-- An exception of a C# function that is not a `ScriptRuntimeException` ends the script without a stop.
 - Source maps are not supported.

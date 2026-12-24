@@ -1,4 +1,4 @@
-Fault: a coroutine that died with an error keeps its chunk, which the memory limit does not see
+Fault: a coroutine that returned keeps its chunk, which the memory limit does not see
 Test: unit ChunkCodeTests.Chunk_DeadCoroutinesDoNotGetAroundTheMemoryLimit
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Coroutines.cs
@@ -10,7 +10,7 @@ index 9e74344f..ad66577e 100644
  					m_State = CoroutineState.Dead;
  
 -				if (m_State == CoroutineState.Dead)
-+				if (completed && m_State == CoroutineState.Dead)
++				if (!completed && m_State == CoroutineState.Dead)
  					LetGo(!completed);
  
  				if (m_AutoYields)

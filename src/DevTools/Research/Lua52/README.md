@@ -117,6 +117,7 @@ describes:
 | `programs/programs.py SEED COUNT` | Prints big programs: closures, goto, metamethods, coroutines, errors |
 | `programs/kinds.py SEED COUNT [kind,...]` | Prints small programs of one kind: `constfold`, `forloop`, `lexprog`, `order`, `va`, `meta`, `scope`, `loadp` |
 | `programs/chunks.py SEED COUNT`, `programs/chunks.lua PROGRAMS [split]` | Random functions that call each other, and a runner that loads each into a chunk of its own. The other generators put a program into one chunk, so they cannot see a mistake about the chunk of a caller |
+| `programs/tracebacks.py SEED COUNT` | Coroutines that die of an error below random calls, and `debug.traceback` of each. 6,000 were the same as Lua 5.2.4's on 2026-12-24 |
 | `programs/harness.lua` | Runs each program of a file in its own environment, with a limit on steps, and prints what it did |
 | `programs/run.sh` | Runs a file on Lua, on MoonSharp and on MoonSharp from bytecode, and shows the shortest programs that differ |
 | `programs/pair.sh OLD NEW FIRST LAST` | Random programs of the seeds `FIRST` to `LAST` on two builds of `msrun.dll`, from source and from bytecode, error positions included |

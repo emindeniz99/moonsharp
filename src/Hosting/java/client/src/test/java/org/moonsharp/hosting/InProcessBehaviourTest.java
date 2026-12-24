@@ -175,7 +175,7 @@ abstract class InProcessBehaviourTest {
     void createReplacesTheContextWithTheChosenModules() {
         host.create("opts", ContextOptions.DEFAULT);
         host.load("opts", "m", "return { f = function() return 1 end }");
-        host.create("opts", ContextOptions.DEFAULT.withInt64(true).withLua52(true));
+        host.create("opts", true); // a Lua 5.2 context
         assertEquals("host", host.invoke("opts", "m", "f").error().kind());
         assertEquals("9223372036854775807", host.run("opts", "max", "return tostring(int64.max)", null).valueOrThrow().asText());
         host.create("opts", false);
@@ -185,7 +185,7 @@ abstract class InProcessBehaviourTest {
     // The modules are for Lua 5.2. Without the refusal the context had none, and the first script that used them failed.
     @Test
     void int64IsRefusedInALua55Context() {
-        var error = assertThrows(IllegalArgumentException.class, () -> host.create("int64", true));
+        var error = assertThrows(IllegalArgumentException.class, () -> host.create("int64", ContextOptions.DEFAULT.withInt64(true)));
         assertTrue(error.getMessage().startsWith("int64 is for lua: '5.2'"), error.getMessage());
     }
 

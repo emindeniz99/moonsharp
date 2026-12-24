@@ -523,14 +523,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					int after = 0, asked = 0;
 					int point = at;
 
-					script.MemoryLimit = 16 * 1024 * 1024;
+					// From the stop on: what the script does before it is its own time (errors through 100 levels
+					// of xpcall take two seconds on Mono).
 					var watch = new System.Diagnostics.Stopwatch();
+
+					script.MemoryLimit = 16 * 1024 * 1024;
 					script.Options.InterruptHandler = n =>
 					{
-						if (stop) asked++;
-						stop = stop || n >= point;
-						if (stop) watch.Start();
-						return stop;
+						if (stop)
+							asked++;
+						else if (n >= point)
+							watch.Start();
+
+						return stop = stop || n >= point;
 					};
 					script.Globals["mark"] = (Action)(() => { if (stop) after++; });
 					script.Globals["host"] = (Action<Closure>)(f => f.Call());

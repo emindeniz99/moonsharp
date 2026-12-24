@@ -89,9 +89,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void FirstError_MissingArgument()
 		{
-			Assert.AreEqual("cannot convert a void to a clr type System.Int32 (is an argument missing?)",
+			Assert.AreEqual("bad argument #1 'n' (int expected, got no value)",
 				MessageOf(() => NewScript().DoString("host:OneNumber()")));
 			Assert.AreEqual("function call doesn't match any overload of Pick", MessageOf(() => NewScript().DoString("host:Pick({})")));
+		}
+
+		// The parameter, its type as C# writes it, and what the script gave: in each kind of binding the same.
+		[Test]
+		public void FirstError_AnArgumentOfAnotherKind()
+		{
+			Script s = NewScript();
+
+			Assert.AreEqual("bad argument #1 'n' (int expected, got string)", MessageOf(() => s.DoString("host:OneNumber('strong')")));
+			Assert.AreEqual("bad argument #1 'n' (int expected, got table)", MessageOf(() => s.DoString("host:OneNumber({})")));
+			Assert.AreEqual("bad argument #1 'n' (int expected, got Host)", MessageOf(() => s.DoString("host:OneNumber(host)")));
+
+			// A number that does not fit says what is wrong with the number.
+			StringAssert.Contains("out of range", MessageOf(() => s.DoString("host:OneNumber(1 << 40)")));
+		}
+
+		[Test]
+		public void FirstError_CallOfAFunctionThatTheScriptDoesNotDefine()
+		{
+			Script s = new Script();
+
+			StringAssert.StartsWith("a nil value is not a function and has no __call metamethod: does the script define the function that you call, and did the script load?",
+				Assert.Throws<ArgumentException>(() => s.Call(s.Globals["on_hit"], 5)).Message);
 		}
 
 		// The first call after an extension type is registered looks at the overloads again.
@@ -102,7 +125,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.DoString("host:OneNumber(1)");
 			UserData.RegisterExtensionType(typeof(FirstErrorExtensions));
 
-			Assert.AreEqual("cannot convert a void to a clr type System.Int32 (is an argument missing?)",
+			Assert.AreEqual("bad argument #1 'n' (int expected, got no value)",
 				MessageOf(() => s.DoString("host:OneNumber()")));
 		}
 

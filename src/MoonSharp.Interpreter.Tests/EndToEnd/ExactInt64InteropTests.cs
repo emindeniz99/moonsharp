@@ -217,7 +217,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// double would round the value, which is the bug int64 exists to avoid.
 			Assert.Throws<ScriptRuntimeException>(() => s.DoString("api:EchoDouble(int64(1))"));
 
-			StringAssert.Contains("System.Int64", Assert.Throws<ScriptRuntimeException>(() => s.DoString("api:Echo({})")).Message);
+			StringAssert.Contains("long expected, got table", Assert.Throws<ScriptRuntimeException>(() => s.DoString("api:Echo({})")).Message);
 		}
 
 		[Test]

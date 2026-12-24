@@ -155,6 +155,10 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Changed
 
+- An argument that a C# method cannot take names its parameter: "bad argument #2 'health' (int expected, got no value)"
+  in place of "cannot convert a void to a clr type System.Int32 (is an argument missing?)", with every kind of binding.
+  `script.Call` of nil asks whether the script defines the function and whether it loaded
+  ([MIGRATING](docs/MIGRATING.md#an-argument-that-a-c-method-cannot-take-names-its-parameter)).
 - Two errors that a beginner meets first say what to do: a type with `[MoonSharpUserData]` that is not registered names
   `GeneratedUserData.RegisterAll()`, and a fraction for an integer of C# names the number, `//` and `math.floor`.
 - C# events hold each Lua function as a delegate of its own, as with `+=` in C#: raising `Action<string>` makes no garbage (it was 104 bytes) and

@@ -64,6 +64,8 @@ namespace MoonSharp.PhoneTest
 			{
 				case "invoke":
 					return host.Invoke(c.Str("module"), c.Str("function"), c.Str("argsJson") ?? (c["args"] == null ? "[]" : c["args"].Raw));
+				case "load":
+					return host.Load(chunk, c.Str("source"));
 				case "validate":
 					return host.Validate(chunk, c.Str("source"));
 				case "run":
@@ -77,6 +79,9 @@ namespace MoonSharp.PhoneTest
 		{
 			PhoneJson want = c["expectError"], error = envelope["error"];
 			bool ok = envelope.True("ok");
+			string output = c.Str("expectOutput"), errorChunk = want == null ? null : want.Str("chunk");
+			if (output != null && output != envelope.Str("output"))
+				return "output: expected \"" + output + "\", got " + Show(envelope["output"]);
 			if (want == null)
 				return ok ? Diff(c["expect"], envelope["value"], "$") : "unexpected error: " + error.Raw;
 			if (ok)
@@ -89,6 +94,8 @@ namespace MoonSharp.PhoneTest
 				return "error message: expected to contain \"" + contains + "\", got \"" + error.Str("message") + "\"";
 			if (want["line"] != null && (error["line"] == null || error["line"].Raw != want["line"].Raw))
 				return "error line: expected " + want["line"].Raw + ", got " + Show(error["line"]);
+			if (errorChunk != null && errorChunk != error.Str("chunk"))
+				return "error chunk: expected " + errorChunk + ", got " + Show(error["chunk"]);
 			return null;
 		}
 

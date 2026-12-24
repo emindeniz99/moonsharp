@@ -164,13 +164,30 @@ namespace MoonSharp.Interpreter.Interop
 		/// <param name="v">The value to set.</param>
 		public void SetValue(Script script, object obj, DynValue v)
 		{
+			CheckWrite(obj);
+			Write(obj, ScriptToClrConversions.DynValueToObjectOfType(v, this.FieldInfo.FieldType, null, false), v.Type);
+		}
+
+		bool IValueMemberDescriptor.TrySetLuaValue(Script script, object obj, LuaValue v)
+		{
+			if (GetType() != typeof(FieldMemberDescriptor))
+				return false;
+
+			CheckWrite(obj);
+			Write(obj, ScriptToClrConversions.LuaValueToObjectOfType(v, this.FieldInfo.FieldType), v.Type);
+			return true;
+		}
+
+		private void CheckWrite(object obj)
+		{
 			this.CheckAccess(MemberDescriptorAccess.CanWrite, obj);
 
 			if (IsReadonly || IsConst)
 				throw new ScriptRuntimeException("userdata field '{0}.{1}' cannot be written to.", this.FieldInfo.DeclaringType.Name, this.Name);
+		}
 
-			object value = ScriptToClrConversions.DynValueToObjectOfType(v, this.FieldInfo.FieldType, null, false);
-
+		private void Write(object obj, object value, DataType scriptType)
+		{
 			try
 			{
 				if (value is double)
@@ -181,12 +198,12 @@ namespace MoonSharp.Interpreter.Interop
 			catch (ArgumentException)
 			{
 				// non-optimized setters fall here
-				throw ScriptRuntimeException.UserDataArgumentTypeMismatch(v.Type, FieldInfo.FieldType);
+				throw ScriptRuntimeException.UserDataArgumentTypeMismatch(scriptType, FieldInfo.FieldType);
 			}
 			catch (InvalidCastException)
 			{
 				// optimized setters fall here
-				throw ScriptRuntimeException.UserDataArgumentTypeMismatch(v.Type, FieldInfo.FieldType);
+				throw ScriptRuntimeException.UserDataArgumentTypeMismatch(scriptType, FieldInfo.FieldType);
 			}
 			catch (FieldAccessException ex)
 			{

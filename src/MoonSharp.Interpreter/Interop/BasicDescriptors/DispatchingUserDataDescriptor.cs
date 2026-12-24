@@ -28,8 +28,8 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		internal int MembersVersion { get { return m_MembersVersion; } }
 
 		// Whether a subclass overrides neither the get (PLAIN_INDEX) nor the set (PLAIN_SET_INDEX) side of
-		// the name lookup, so the lookups below may be memoized without bypassing an override, nor the way
-		// an indexer is called (PLAIN_INDEXER). Found on first use: descriptors are also built only to be
+		// the name lookup, so the lookups below may be memoized without bypassing an override, nor any
+		// part of the way to an indexer (PLAIN_INDEXER). Found on first use: descriptors are also built only to be
 		// discarded by a repeated registration. PLAIN_META: MetaIndex.
 		private const int PLAIN_KNOWN = 1, PLAIN_INDEX = 2, PLAIN_SET_INDEX = 4, PLAIN_INDEXER = 8, PLAIN_META = 16;
 		private int m_Plain;
@@ -102,6 +102,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 					plain |= PLAIN_SET_INDEX;
 
 				if (IsDeclaredHere("Index", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(bool))
+					&& IsDeclaredHere("SetIndex", BindingFlags.Public, typeof(Script), typeof(object), typeof(DynValue), typeof(DynValue), typeof(bool))
 					&& IsDeclaredHere("ExecuteIndexer", BindingFlags.NonPublic, typeof(IMemberDescriptor), typeof(Script), typeof(object), typeof(DynValue), typeof(DynValue)))
 					plain |= PLAIN_INDEXER;
 
@@ -383,15 +384,16 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		/// <summary>
 		/// Indexes a userdata by name; false when it has no such member. A method member read again from the same
 		/// userdata returns the bound callback kept on the userdata instead of a new one, and a field or
-		/// property gives its value without a <see cref="DynValue"/> where it can.
+		/// property gives its value without a <see cref="DynValue"/> where it can. <paramref name="constant"/> is
+		/// the index when it is a constant of the script, else null.
 		/// </summary>
-		internal bool IndexUserData(Script script, UserData ud, DynValue index, bool isDirectIndexing, out LuaValue result)
+		internal bool IndexUserData(Script script, UserData ud, DynValue constant, LuaValue index, bool isDirectIndexing, out LuaValue result)
 		{
 			DynValue v = null;
 
 			if (isDirectIndexing && index.Type == DataType.String && IsPlain(PLAIN_INDEX))
 			{
-				string name = index.String;
+				string name = (string)index.Object;
 				int version = m_MembersVersion;
 				v = ud.FindBoundMember(script, name, version);
 
@@ -420,7 +422,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			{
 				OverloadedMethodMemberDescriptor indexer = AsMethod(m_Members.GetOrDefault(SPECIALNAME_INDEXER_GET));
 
-				if (indexer != null && TryCallIndexer(indexer, script, ud.Object, index, null, out v))
+				if (indexer != null && TryCallIndexer(indexer, script, ud.Object, index, LuaValue.Void, out v))
 				{
 					if (ReferenceEquals(v, ScriptExecutionContext.ResultInContext))
 					{
@@ -435,10 +437,38 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 			// Not a member under any spelling: the slow path also looks for extension methods.
 			if (v == null)
-				v = Index(script, ud.Object, index, isDirectIndexing);
+				v = Index(script, ud.Object, constant ?? index.ToDynValue(), isDirectIndexing);
 
 			result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
 			return v != null;
+		}
+
+		/// <summary>
+		/// <see cref="SetIndex"/> for the VM, without a <see cref="DynValue"/> for the index and the value where the
+		/// member does not need one. <paramref name="constant"/> as in <see cref="IndexUserData"/>.
+		/// </summary>
+		internal bool SetUserData(Script script, UserData ud, DynValue constant, LuaValue index, LuaValue value, bool isDirectIndexing)
+		{
+			if (isDirectIndexing && index.Type == DataType.String && IsPlain(PLAIN_SET_INDEX))
+			{
+				IValueMemberDescriptor member = FindMemberFuzzy((string)index.Object) as IValueMemberDescriptor;
+
+				if (member != null && member.TrySetLuaValue(script, ud.Object, value))
+					return true;
+			}
+			else if (!isDirectIndexing && value.Type != DataType.Void && IsPlain(PLAIN_INDEXER))
+			{
+				OverloadedMethodMemberDescriptor indexer = AsMethod(m_Members.GetOrDefault(SPECIALNAME_INDEXER_SET));
+				DynValue result;
+
+				if (indexer != null && TryCallIndexer(indexer, script, ud.Object, index, value, out result))
+				{
+					script.MemberContext.Resolve(result);
+					return true;
+				}
+			}
+
+			return SetIndex(script, ud.Object, constant ?? index.ToDynValue(), value.ToDynValue(), isDirectIndexing);
 		}
 
 		/// <summary>
@@ -446,7 +476,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		/// The result may be in <see cref="Script.MemberContext"/>. False, with nothing called, when the
 		/// arguments need the general way.
 		/// </summary>
-		private static bool TryCallIndexer(OverloadedMethodMemberDescriptor indexer, Script script, object obj, DynValue index, DynValue value, out DynValue result)
+		private static bool TryCallIndexer(OverloadedMethodMemberDescriptor indexer, Script script, object obj, LuaValue index, LuaValue value, out DynValue result)
 		{
 			// An indexer that runs a script may get here again: that call finds null and makes its own.
 			CallbackArguments.StackArguments args = script.FreeIndexerArguments ?? new CallbackArguments.StackArguments();
@@ -703,7 +733,8 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			OverloadedMethodMemberDescriptor indexer = AsMethod(mdesc);
 			DynValue result;
 
-			if (indexer != null && TryCallIndexer(indexer, script, obj, index, value, out result))
+			if (indexer != null && (value == null || value.Type != DataType.Void)
+				&& TryCallIndexer(indexer, script, obj, index.ToLuaValue(), value != null ? value.ToLuaValue() : LuaValue.Void, out result))
 				return script.MemberContext.Resolve(result);
 
 			IList<DynValue> values;

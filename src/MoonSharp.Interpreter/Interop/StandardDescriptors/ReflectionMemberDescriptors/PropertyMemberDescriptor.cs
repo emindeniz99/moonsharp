@@ -249,13 +249,30 @@ namespace MoonSharp.Interpreter.Interop
 		/// <param name="v">The value to set.</param>
 		public void SetValue(Script script, object obj, DynValue v)
 		{
+			CheckWrite(obj);
+			Write(obj, ScriptToClrConversions.DynValueToObjectOfType(v, this.PropertyInfo.PropertyType, null, false), v.Type);
+		}
+
+		bool IValueMemberDescriptor.TrySetLuaValue(Script script, object obj, LuaValue v)
+		{
+			if (GetType() != typeof(PropertyMemberDescriptor))
+				return false;
+
+			CheckWrite(obj);
+			Write(obj, ScriptToClrConversions.LuaValueToObjectOfType(v, this.PropertyInfo.PropertyType), v.Type);
+			return true;
+		}
+
+		private void CheckWrite(object obj)
+		{
 			this.CheckAccess(MemberDescriptorAccess.CanWrite, obj);
 
 			if (m_Setter == null)
 				throw new ScriptRuntimeException("userdata property '{0}.{1}' cannot be written to.", this.PropertyInfo.DeclaringType.Name, this.Name);
+		}
 
-			object value = ScriptToClrConversions.DynValueToObjectOfType(v, this.PropertyInfo.PropertyType, null, false);
-
+		private void Write(object obj, object value, DataType scriptType)
+		{
 			if (value is double)
 				value = NumericConversions.DoubleToType(PropertyInfo.PropertyType, (double)value);
 
@@ -275,7 +292,7 @@ namespace MoonSharp.Interpreter.Interop
 					if (IsPropertyValue(value))
 						throw;
 
-					throw ScriptRuntimeException.UserDataArgumentTypeMismatch(v.Type, PropertyInfo.PropertyType);
+					throw ScriptRuntimeException.UserDataArgumentTypeMismatch(scriptType, PropertyInfo.PropertyType);
 				}
 			}
 			else
@@ -294,7 +311,7 @@ namespace MoonSharp.Interpreter.Interop
 				}
 				catch (ArgumentException)
 				{
-					throw ScriptRuntimeException.UserDataArgumentTypeMismatch(v.Type, PropertyInfo.PropertyType);
+					throw ScriptRuntimeException.UserDataArgumentTypeMismatch(scriptType, PropertyInfo.PropertyType);
 				}
 
 				args[0] = null;

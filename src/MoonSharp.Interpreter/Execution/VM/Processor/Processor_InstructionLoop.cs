@@ -2837,8 +2837,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else if (obj.Type == DataType.UserData)
 				{
 					UserData ud = (UserData)obj.Object;
+					var dispatching = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
 
-					if (!ud.Descriptor.SetIndex(this.GetScript(), ud.Object, i.Value ?? originalIdx.ToDynValue(), value.ToDynValue(), isNameIndex))
+					if (!(dispatching != null
+						? dispatching.SetUserData(this.GetScript(), ud, i.Value, originalIdx, value, isNameIndex)
+						: ud.Descriptor.SetIndex(this.GetScript(), ud.Object, i.Value ?? originalIdx.ToDynValue(), value.ToDynValue(), isNameIndex)))
 					{
 						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String));
 					}
@@ -3294,7 +3297,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else if (obj.Type == DataType.UserData)
 				{
 					UserData ud = (UserData)obj.Object;
-					DynValue index = i.Value ?? originalIdx.ToDynValue();
 
 					var dispatching = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
 					LuaValue v = default(LuaValue);
@@ -3302,11 +3304,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (dispatching != null)
 					{
-						found = dispatching.IndexUserData(this.GetScript(), ud, index, isNameIndex, out v);
+						found = dispatching.IndexUserData(this.GetScript(), ud, i.Value, originalIdx, isNameIndex, out v);
 					}
 					else
 					{
-						DynValue d = ud.Descriptor.Index(this.GetScript(), ud.Object, index, isNameIndex);
+						DynValue d = ud.Descriptor.Index(this.GetScript(), ud.Object, i.Value ?? originalIdx.ToDynValue(), isNameIndex);
 						found = d != null;
 
 						if (found)

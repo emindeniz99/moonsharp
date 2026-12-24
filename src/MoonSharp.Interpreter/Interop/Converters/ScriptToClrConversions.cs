@@ -225,47 +225,70 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// </summary>
 		internal static object ArgumentToObject(CallbackArguments args, int index, Type desiredType, object defaultValue, bool isOptional)
 		{
-			LuaValue value = args.ValueAt(index);
+			object result;
 
-			if (Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(value.Type, desiredType) == null)
+			return TryConvertInPlace(args.ValueAt(index), desiredType, out result)
+				? result
+				: DynValueToObjectOfNonByRefType(args.RawGet(index, false) ?? DynValue.Void, desiredType, defaultValue, isOptional);
+		}
+
+		/// <summary>
+		/// <see cref="DynValueToObjectOfType"/> of a VM value, with the same fast path as
+		/// <see cref="ArgumentToObject"/>.
+		/// </summary>
+		internal static object LuaValueToObjectOfType(LuaValue value, Type desiredType)
+		{
+			object result;
+			return TryConvertInPlace(value, desiredType, out result) ? result : DynValueToObjectOfType(value.ToDynValue(), desiredType, null, false);
+		}
+
+		private static bool TryConvertInPlace(LuaValue value, Type desiredType, out object result)
+		{
+			result = null;
+
+			if (Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(value.Type, desiredType) != null)
+				return false;
+
+			switch (value.Type)
 			{
-				switch (value.Type)
-				{
-					case DataType.Number:
-						if (NumericConversions.IsNumericType(desiredType))
-						{
-							object d = NumericConversions.DoubleToType(desiredType, value.Number);
-							if (d.GetType() == desiredType)
-								return d;
-						}
-						else if (desiredType == typeof(object))
-							return value.Number;
-						break;
-					case DataType.String:
-						if (desiredType == typeof(string) || desiredType == typeof(object))
-							return value.Object;
-						break;
-					case DataType.Table:
-						if (desiredType == typeof(Table) || desiredType == typeof(object))
-							return value.Object;
-						break;
-					case DataType.Function:
-						if (desiredType == typeof(Closure) || desiredType == typeof(object))
-							return value.Object;
-						break;
-					case DataType.UserData:
-						{
-							UserData ud = (UserData)value.Object;
+				case DataType.Boolean:
+					if (desiredType == typeof(bool) || desiredType == typeof(object))
+						result = value.Number != 0;
+					break;
+				case DataType.Number:
+					if (NumericConversions.IsNumericType(desiredType))
+					{
+						object d = NumericConversions.DoubleToType(desiredType, value.Number);
+						if (d.GetType() == desiredType)
+							result = d;
+					}
+					else if (desiredType == typeof(object))
+						result = value.Number;
+					break;
+				case DataType.String:
+					if (desiredType == typeof(string) || desiredType == typeof(object))
+						result = value.Object;
+					break;
+				case DataType.Table:
+					if (desiredType == typeof(Table) || desiredType == typeof(object))
+						result = value.Object;
+					break;
+				case DataType.Function:
+					if (desiredType == typeof(Closure) || desiredType == typeof(object))
+						result = value.Object;
+					break;
+				case DataType.UserData:
+					{
+						UserData ud = (UserData)value.Object;
 
-							if (ud.Object != null && desiredType != typeof(DynValue) && Nullable.GetUnderlyingType(desiredType) == null
-								&& (desiredType == typeof(object) || ud.Descriptor.IsTypeCompatible(desiredType, ud.Object)))
-								return ud.Object;
-						}
-						break;
-				}
+						if (ud.Object != null && desiredType != typeof(DynValue) && Nullable.GetUnderlyingType(desiredType) == null
+							&& (desiredType == typeof(object) || ud.Descriptor.IsTypeCompatible(desiredType, ud.Object)))
+							result = ud.Object;
+					}
+					break;
 			}
 
-			return DynValueToObjectOfNonByRefType(args.RawGet(index, false) ?? DynValue.Void, desiredType, defaultValue, isOptional);
+			return result != null;
 		}
 
 		/// <summary>

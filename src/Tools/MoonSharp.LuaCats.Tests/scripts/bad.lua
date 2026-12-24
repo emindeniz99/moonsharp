@@ -29,3 +29,4 @@ quest:Reward(nil) -- expect: param-type-mismatch
 local owner = quest.Owner
 owner:Damage(1) -- expect: need-check-nil
 quest.Progress.add(5) -- expect: param-type-mismatch
+quest:Load("gold"):Wait() -- expect: undefined-field

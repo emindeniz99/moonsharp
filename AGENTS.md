@@ -291,6 +291,7 @@ python3 src/TestRunners/PhoneCheck/check.py --mono
 
 ```sh
 dotnet run -c Release
+dotnet run -c Release -p:Awaitable=true   # with Unity 2023.1's Awaitable in the stub
 ```
 
 **Hardwire** (changes to `src/MoonSharp.Hardwire` or a `PrepareForWiring`), in `src/TestRunners/HardwireCheck`:

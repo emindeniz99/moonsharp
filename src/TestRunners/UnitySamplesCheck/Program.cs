@@ -42,6 +42,7 @@ namespace MoonSharp.UnitySamplesCheck
 			Rules();
 			Players();
 			UpdatesCheck.Run(Path.Combine(AssetDatabase.Samples, "ScriptUpdates"), s_Console, Check, PublishScript);
+			Waits();
 			Warning();
 			Types(args.Length == 2 && args[0] == "--luals" ? args[1] : null);
 
@@ -256,6 +257,57 @@ namespace MoonSharp.UnitySamplesCheck
 			script.Dump(script.LoadString("print('compiled')"), dump);
 			Type("players: no compiled scripts", sample, "MoonSharp_dump_b64::" + Convert.ToBase64String(dump.ToArray()), "Only source code, please.");
 			Shown("players: the console", "");
+		}
+
+		// A script that waits for C#: nothing of it runs but in the frame in which the work is done.
+		static void Waits()
+		{
+			string resources = Path.Combine(Application.dataPath, "Resources");
+			Directory.CreateDirectory(resources);
+			File.Copy(Path.Combine(Source(), "Loading/Resources/moonsharp-sample-level.txt"), Path.Combine(resources, "moonsharp-sample-level.txt"), true);
+
+			var sample = Add<Loading>();
+			Send(sample, "Start");
+			Drawn("waits: before the file is there", sample, null, "Loading...");
+			Frame(sample, 0.5f);
+			Drawn("waits: the file", sample, null, "Level 1: The Cellar\nThree slimes and a key.\n");
+			Frame(sample, 1);
+			Drawn("waits: one second of two", sample, null, "Level 1: The Cellar\nThree slimes and a key.\n");
+			Frame(sample, 1);
+			Frame(sample, 0);
+			Drawn("waits: a task that failed", sample, null, "Not loaded: loading.lua:(11,40-86): there is no text named moonsharp-sample-nothing");
+			Frame(sample, 2);
+			Drawn("waits: countdown", sample, null, "Starts in 3");
+			Frame(sample, 1);
+			Frame(sample, 1);
+			Drawn("waits: countdown goes on", sample, null, "Starts in 1");
+			Frame(sample, 1);
+			Drawn("waits: the end", sample, null, "Go!");
+
+			// An object that is destroyed while its script waits: the script does not go on.
+			sample = Add<Loading>();
+			Send(sample, "Start");
+			Send(sample, "OnDestroy");
+			Frame(sample, 1);
+			Drawn("waits: destroyed", sample, null, "Loading...");
+
+			sample = Add<Loading>();
+			sample.luaFile = new TextAsset("loader:Wait(1)\nlocal a = nothing.here") { name = "broken" };
+			Send(sample, "Start");
+			Frame(sample, 1);
+			Contains("waits: an error after a wait", "error: broken.lua:(2,");
+			Directory.Delete(resources, true);
+		}
+
+		// What Unity does between two frames, and Update.
+		static void Frame(MonoBehaviour sample, float seconds)
+		{
+			Resources.Frame();
+#if UNITY_2023_1_OR_NEWER
+			Awaitable.Frame(seconds);
+#endif
+			Time.deltaTime = seconds;
+			Send(sample, "Update");
 		}
 
 		public class Coins { }

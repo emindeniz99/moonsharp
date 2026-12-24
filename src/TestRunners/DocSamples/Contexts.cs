@@ -61,6 +61,13 @@ namespace DocSamples
 				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;",
 				Output = "loaded",
 			},
+			["await.md lua 1"] = new Context
+			{
+				Before = "local web = { Get = function(self, url) return 'news' end } local show = print ", Unchecked = true, Output = "news",
+			},
+			["await.md csharp 1"] = new Context { Output = "32" },
+			["await.md csharp 2"] = new Context { Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;", Output = "later" },
+			["await.md csharp 3"] = new Context { Output = "6 8" },
 			["features.md csharp 1"] = new Context { After = "Console.WriteLine(MoonSharpFactorial());", Output = "120" },
 			["frame-garbage.md lua 1"] = new Context
 			{

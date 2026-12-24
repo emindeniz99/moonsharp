@@ -37,6 +37,7 @@ namespace MoonSharp.HardwireCheck
 			"(p + p).X, (-p).X, (p:Plus(p))", "4 -2 4",
 			"select(3, p:PlusAll(p, 5))", "6",
 			"Money.op_True(m), Money.op_False(m)", "true false",
+			"o:Later('x'), o:Soon(), select('#', o:Nothing())", "x! 7 0", // tasks that are done
 		};
 
 #if GENERATE
@@ -109,6 +110,19 @@ namespace MoonSharp.HardwireCheck
 						failures++;
 						Console.WriteLine(mode + ": " + Calls[i] + " gives " + result + ", not " + Calls[i + 1]);
 					}
+				}
+
+				// A task that is not done: the script waits and goes on with its result.
+				Defaults waiting = new Defaults();
+				s.Globals["w"] = waiting;
+				System.Threading.Tasks.Task<DynValue> run = s.DoStringAsync("return w:Wait() .. '?'");
+				bool waited = !run.IsCompleted;
+				waiting.Pending.SetResult("late");
+
+				if (!waited || !run.IsCompleted || run.Result.String != "late?")
+				{
+					failures++;
+					Console.WriteLine(mode + ": w:Wait() did not wait, or gave " + (run.IsCompleted ? run.Result.ToPrintString() : "nothing"));
 				}
 
 				foreach (string wrong in NumberTargets.Check())

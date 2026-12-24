@@ -4368,6 +4368,49 @@ a random number: libil2cpp reads memory it did not write. **After:** the call is
 the script saw the method, and the call ended with an `ExecutionEngineException`, `MethodAccessException` or `MissingMethodException`, which
 `pcall` does not catch. **After:** the method does not exist for that type, as on every other platform.
 
+## A script waits for a C# method that returns a task
+
+[await.md](await.md) has the whole of it. What a host or a script that exists can notice:
+
+**`DoStringAsync`, `DoStreamAsync`, `DoFileAsync`, `CallAsync` and `ResumeAsync`.** **Before:** they ran the whole call on a thread
+of the pool, and the Unity package did not have them. **After:** they start the script on the thread that calls them, run it to
+its first wait before they return, and are in every build. A script that never waits is finished when they return. Each has an
+overload with a `CancellationToken`. A host that wants the pool writes `Task.Run(() => script.DoString(code))`.
+`LoadStringAsync` and the other loading methods are unchanged.
+
+**A registered method, a delegate or a generated binding whose return type can be awaited** (`Task`, `Task<T>`, `ValueTask`,
+anything with `GetAwaiter`). **Before:** the script got the task as a userdata when its type was registered, and the error
+"cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function, return the result instead
+of the task" otherwise. **After:** the script waits and gets the result; a task that is done gives it at once. In a plain
+`script.Call` or `DoString` a task that is not done is the error "attempt to wait for a task in a call that cannot wait
+(use CallAsync or a coroutine)". A task as a value, in a property or a table, still gives the first error, which now ends with
+"a script waits for a task that a method returns, not for one that is a value". Hardwire code must be generated again.
+A method whose return type has "Task" or "Awaitable" in its name, has no `GetAwaiter` that reflection finds and is not
+registered gave "cannot convert clr type ...: it is not registered". It now says that code stripping removed the awaiter,
+and what to do.
+
+**In a function that `CallAsync` or `DoStringAsync` runs,** `coroutine.running()` names a coroutine and not the main one.
+`coroutine.yield` there is an error as before, "attempt to yield from outside a coroutine", with what to do after it:
+"(a function that CallAsync runs has nobody to yield to: use coroutine.wrap, or ResumeAsync)".
+
+**`CoroutineState.ForceSuspended`** was the state of a coroutine stopped by `AutoYieldCounter` only. A coroutine that waits has
+it too, and `Coroutine.Awaited` tells them apart. `Resume()` before the work is done runs nothing and returns the same
+request, so a loop that resumes until the state changes still ends, but it spins meanwhile.
+
+**Affected:** hosts that relied on the pool thread of the `...Async` methods, for example to keep a long script off the main
+thread; hosts that gave scripts task objects on purpose (wrap the task in a type of your own); code that compares the error text.
+
+## A continuation or an error handler of a tail call cannot yield
+
+**Before:** when the `Continuation` or the `ErrorHandler` of a callback's `TailCallData` returned a `YieldRequest`, the script
+got the request as a value ("Unexpected LuaType YieldRequest" when it used it), or the call ended without running the code
+after a `pcall`. Only as the last call of a chunk did it yield.
+
+**After:** it is the error "attempt to yield across a CLR-call boundary" ("attempt to wait for a task across a CLR-call
+boundary" for `context.Await`), which `pcall` catches, in every position.
+
+**Affected:** hosts whose own callbacks return such a request from a continuation. Nothing in the standard library does.
+
 ## Numbers as `decimal` on .NET 11
 
 .NET 11 changed its conversion from `double` to `decimal`: it is exact, so `(decimal)0.1` is 0.1000000000000000055511151231. MoonSharp keeps

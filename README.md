@@ -230,7 +230,8 @@ public class Player
 - **`require`** searches the `ModulePaths` of the loader, which are empty until you set them.
 - **Lists and dictionaries** become tables, as copies: a change in the script does not reach C#, unless you register the
   type of the list. Then it has the members of C#: `list[0]`, `list.Count`.
-- **Async.** A script cannot wait for a C# function that returns a `Task`. Return the result.
+- **Async.** A script waits for a C# method that returns a `Task`, when you run it with `DoStringAsync` or `CallAsync`
+  ([docs/await.md](docs/await.md)). In a plain `DoString` or `Call` such a call is an error.
 - **Threads.** One thread at a time in a `Script`. Give each thread its own. Call `Script.WarmUp()` once, on Unity's main
   thread, before you start them.
 - **Coroutines.** `script.Call` cannot run a function that yields. Make a coroutine of it with

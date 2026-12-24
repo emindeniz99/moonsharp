@@ -59,6 +59,8 @@ using NUnit.Framework;
 	typeof(MoonSharp.Interpreter.Tests.EndToEnd.CollectionsRegisteredTests.RegCollItem),
 	typeof(MoonSharp.Interpreter.Tests.EndToEnd.CollectionsRegisteredTests.RegCollMethods),
 	typeof(MoonSharp.Interpreter.Tests.EndToEnd.ExactInt64InteropTests.Int64Api),
+	typeof(MoonSharp.Interpreter.Tests.EndToEnd.AwaitService),
+	typeof(MoonSharp.Interpreter.Tests.EndToEnd.AwaitItem),
 	typeof(System.Collections.Generic.List<int>),
 	typeof(System.Collections.Generic.List<MoonSharp.Interpreter.Tests.EndToEnd.CollectionsRegisteredTests.RegCollItem>),
 	typeof(System.Collections.Generic.Dictionary<string, int>),

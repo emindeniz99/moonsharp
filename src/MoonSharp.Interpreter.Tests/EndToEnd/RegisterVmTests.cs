@@ -550,6 +550,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"function f(...)\nlocal n = 0\nrepeat\nn = n + 1\nif n == 1 then attach() end\nuntil n >= 3\nreturn n\nend",
 				"function f(...)\nlocal t = { 4, 5 }\nfor k, v in ipairs(t) do\nlocal a = v\nattach()\nend\nreturn ...\nend",
 				// registers that calls have used: the view of the value stack reads them
+				"function g()\nlocal b = 2\nattach()\nend\nfunction f(...)\nlocal a = 1\ng()\na = a + ...\nreturn a\nend",
 				"function g(...) return ... end\nfunction h()\nattach()\nlocal a = 1\nreturn a\nend\nfunction f(...)\nlocal x = select('#', g(1, 2, 3)) + #{ g(4, ...) }\nlocal y = h()\nreturn x + y\nend",
 			};
 
@@ -578,9 +579,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					results[k] = result + (k == 0 ? text.Substring(text.IndexOf('\n', 1)) : text);
 				}
 
-				// A function that ran when the debugger came goes on to its next statement, line 10: the stack engine stops in the
-				// rest of line 9 too.
-				Assert.AreEqual(results[0].Replace("\n9: ...=7 x=5 y=?", ""), results[1], source);
+				// A function that ran when the debugger came goes on to its next statement, line 10 or 8: the stack engine stops in the
+				// rest of line 9 or 7 too.
+				Assert.AreEqual(results[0].Replace("\n9: ...=7 x=5 y=?", "").Replace("\n7: ...=7 a=1", ""), results[1], source);
 			}
 		}
 

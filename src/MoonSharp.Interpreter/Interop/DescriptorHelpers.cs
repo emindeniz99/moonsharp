@@ -64,7 +64,7 @@ namespace MoonSharp.Interpreter.Interop
 				return overridden == null ? null : overridden.GetVisibilityFromAttributes();
 			}
 
-			if (inherited && !HasVisibility(mi, true))
+			if (inherited && !(MayInheritAttributes(mi) && HasVisibility(mi, true)))
 				return null;
 
 			Attribute[] attributes = Attribute.GetCustomAttributes(mi, inherited);
@@ -100,6 +100,20 @@ namespace MoonSharp.Interpreter.Interop
 			}
 
 			return found;
+		}
+
+		/// <summary>
+		/// Whether a member may override another, so that a question about inherited attributes can have another answer
+		/// than one about its own. Each question is a search, and a type has many members.
+		/// </summary>
+		private static bool MayInheritAttributes(MemberInfo mi)
+		{
+			MethodInfo method = mi as MethodInfo;
+
+			if (method != null)
+				return method.IsVirtual && (method.Attributes & MethodAttributes.NewSlot) == 0;
+
+			return !(mi is FieldInfo) && !(mi is ConstructorInfo);
 		}
 
 		private static bool HasVisibility(MemberInfo mi, bool inherit)
@@ -236,6 +250,9 @@ namespace MoonSharp.Interpreter.Interop
 		public static List<string> GetMetaNamesFromAttributes(this MethodInfo mi)
 		{
 			var names = new List<string>();
+
+			if (!MayInheritAttributes(mi) && !mi.IsDefined(typeof(MoonSharpUserDataMetamethodAttribute), false))
+				return names;
 
 			foreach (object attribute in mi.GetCustomAttributes(typeof(MoonSharpUserDataMetamethodAttribute), true))
 				names.Add(((MoonSharpUserDataMetamethodAttribute)attribute).Name);

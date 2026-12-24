@@ -231,3 +231,26 @@ numbers, both versions of Lua; 10 rounds in turn, fastest runs) the 14 cases tak
 first C# type, which is why the types are registered later now. Not measured yet with that.
 
 The library is 7 KB larger (710,656 bytes).
+
+## Registering fifty types by reflection
+
+[C] The same 50 types as above, `InteropAccessMode.LazyOptimized`, Linux x64. 99% of the 119 million instructions on NativeAOT are in
+`StandardUserDataDescriptor.FillMemberList`: 42% in the questions for `[MoonSharpVisible]` and `[MoonSharpHidden]`, 25% in the check that
+a method has no pointers and no open generic types, 7% in the question for metamethods. Much of it was asked again and again: each
+attribute twice, with and without the inherited ones, and the check three times for a method. Now a member that overrides nothing is
+asked once, a method is checked once, and the type of a parameter or a result is read once.
+
+| 50 types, before -> after | |
+|---|---:|
+| instructions, NativeAOT | 119.0 -> 89.8 million |
+| NativeAOT, medians of 15 in turn | 11.0 -> 8.3 ms |
+| Mono | 23.4 -> 20.1 ms |
+| KB allocated, NativeAOT | 7,951 -> 6,040 |
+
+**What members that wait would bring** [C counted, not built]: of the 90 million that are left, about 70 are questions about single
+members (the check 28, visibility 26, metamethods 6, the descriptors 12), and 20 are the lists of members and their names. A script that
+uses a third of the members would save about half, 4 of the 8 ms here. What it costs:
+
+- A hidden member, or two attributes that contradict each other, would show at the first use and not at the registration.
+- The public `Members`, `MemberNames`, `HasMember` and the other spellings of a name have to settle the members first.
+- Metamethods are found by attributes, so the first `==` or `tostring` of a type would ask all its methods.

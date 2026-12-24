@@ -222,9 +222,6 @@ namespace MoonSharp.Interpreter.Interop
 
 				if (md != null && !IsHiddenByDerivedMember(mi, shared, methods, data))
 				{
-					if (!MethodMemberDescriptor.CheckMethodIsCompatible(mi, false))
-						continue;
-
 					// transform explicit/implicit conversions to a friendlier name.
 					string name = mi.Name;
 					if (mi.IsSpecialName && (mi.Name == SPECIALNAME_CAST_EXPLICIT || mi.Name == SPECIALNAME_CAST_IMPLICIT))

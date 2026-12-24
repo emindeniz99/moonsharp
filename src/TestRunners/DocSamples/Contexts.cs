@@ -20,9 +20,9 @@ namespace DocSamples
 	{
 		public static readonly Dictionary<string, Context> All = new Dictionary<string, Context>
 		{
-			["README.md csharp 1"] = new Context { Output = "Ann\t6\n1\n" },
+			["README.md csharp 2"] = new Context { Output = "Ann\t6\n1\n" },
 			["README.md lua 1"] = new Context { Before = "player = { Gold = 0 } ", Unchecked = true, Output = "gold: 5" },
-			["README.md csharp 2"] = new Context
+			["README.md csharp 1"] = new Context
 			{
 				Types = "namespace UnityEngine { public class MonoBehaviour { } public static class Debug { public static void LogError(object m, object o) { System.Console.WriteLine(m); } } }",
 				Before = "Script.DefaultOptions.ScriptLoader = new MoonSharp.Interpreter.Loaders.FileSystemScriptLoader(); Script.DefaultOptions.DebugPrint = Console.WriteLine;",
@@ -30,7 +30,7 @@ namespace DocSamples
 				Files = { ["main.lua"] = "player.Gold = player.Gold + 5 print('gold: ' .. player.Gold)" },
 				Output = "gold: 5",
 			},
-			["README.md csharp 3"] = new Context
+			["unity-setup.md csharp 1"] = new Context
 			{
 				// As in Unity, where the loader finds a module by its name.
 				Before = "Script.DefaultOptions.ScriptLoader = new MoonSharp.Interpreter.Loaders.FileSystemScriptLoader { ModulePaths = new[] { \"?.lua\" } };",
@@ -61,7 +61,7 @@ namespace DocSamples
 				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;",
 				Output = "loaded",
 			},
-			["README.md csharp 4"] = new Context { After = "Console.WriteLine(MoonSharpFactorial());", Output = "120" },
+			["features.md csharp 1"] = new Context { After = "Console.WriteLine(MoonSharpFactorial());", Output = "120" },
 			["MIGRATING.md lua 1"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
 			["MIGRATING.md lua 2"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
 			["MIGRATING.md lua 3"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },

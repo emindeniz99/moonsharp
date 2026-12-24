@@ -327,6 +327,8 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			if ((ulong)last - (ulong)first >= TableModule.MaxUnpackResults)
 				throw new ScriptRuntimeException("too many results to unpack");
 
+			// Before the array is made, as TableModule.unpack does.
+			executionContext.CheckBuffer(4 * (int)(last - first + 1));
 			DynValue[] values = new DynValue[last - first + 1];
 			executionContext.LibraryWork(values.Length / 4);
 

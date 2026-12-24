@@ -179,12 +179,20 @@ namespace MoonSharp.Interpreter
 				reg = null;
 			}
 
+			Interop.UserDataRegistries.UnloadableTypes.Watch(t);
+
 			lock (s_Registrations)
 			{
 				s_Registrations[t] = reg;
 			}
 
 			return reg;
+		}
+
+		internal static void Forget(Func<Type, bool> unloading)
+		{
+			lock (s_Registrations)
+				Interop.UserDataRegistries.UnloadableTypes.Forget(s_Registrations, unloading);
 		}
 
 		private static ModuleRegistration BuildRegistration(Type t)

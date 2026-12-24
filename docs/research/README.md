@@ -33,4 +33,5 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-23-il2cpp-without-unity.md](2026-12-23-il2cpp-without-unity.md) | The package through Unity's own linker and il2cpp, without the engine: what stripping removes, the test suite, the debug server and the native stack as IL2CPP code, and the five faults this found |
 | [2026-12-24-vm-instructions.md](2026-12-24-vm-instructions.md) | Fewer and shorter VM instructions: the loop without a try block, errors without exceptions, fused table accesses and loops, several results without a tuple |
 | [2026-12-24-vm-designs.md](2026-12-24-vm-designs.md) | Which VM design fits phones with scripts loaded at run time: an opinion with evidence, a path in steps, and what to measure; nothing measured for it |
+| [2026-12-24-planted-faults.md](2026-12-24-planted-faults.md) | 545 faults planted in the engine one at a time: what the tests noticed, the 78 holes and the tests that close them, three bugs, dead code |
 | [landscape/LANDSCAPE.md](landscape/LANDSCAPE.md) | Every way to run server-delivered logic on Unity, browsers and the JVM, compared |

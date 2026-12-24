@@ -141,16 +141,13 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return c >= '0' && c <= '9';
 		}
 
-		// string.IndexOf for a handful of flags: it costs more to call than these comparisons.
-		static bool Has(string flags, char c)
-		{
-			for (int k = 0; k < flags.Length; k++)
-			{
-				if (flags[k] == c)
-					return true;
-			}
+		// The flags of a conversion as bits, 0 for any other character. string.IndexOf costs more to call
+		// than these comparisons.
+		const int MinusFlag = 1, PlusFlag = 2, SpaceFlag = 4, HashFlag = 8, ZeroFlag = 16;
 
-			return false;
+		static int Flag(char c)
+		{
+			return c == '-' ? MinusFlag : c == '+' ? PlusFlag : c == ' ' ? SpaceFlag : c == '#' ? HashFlag : c == '0' ? ZeroFlag : 0;
 		}
 
 		// Lua 5.4's checkformat: each conversion takes the flags that C defines for it, a width of two digits
@@ -159,24 +156,24 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		{
 			int end = i;
 
-			while (end < fmt.Length && (IsDigit(fmt[end]) || Has("-+ #.", fmt[end])))
+			while (end < fmt.Length && (IsDigit(fmt[end]) || fmt[end] == '.' || Flag(fmt[end]) != 0))
 				end++;
 
 			if (end - i >= 22)
 				throw new ScriptRuntimeException("invalid format string to 'format'");
 
 			char conversion = end < fmt.Length ? fmt[end] : '\0';
-			string flags;
+			int flags;
 			bool precision = true;
 
 			switch (conversion)
 			{
-				case 'c': case 'p': flags = "-"; precision = false; break;
-				case 's': flags = "-"; break;
-				case 'd': case 'i': flags = "-+0 "; break;
-				case 'u': flags = "-0"; break;
-				case 'o': case 'x': case 'X': flags = "-#0"; break;
-				case 'a': case 'A': case 'e': case 'E': case 'f': case 'F': case 'g': case 'G': flags = "-+ #0"; break;
+				case 'c': case 'p': flags = MinusFlag; precision = false; break;
+				case 's': flags = MinusFlag; break;
+				case 'd': case 'i': flags = MinusFlag | PlusFlag | ZeroFlag | SpaceFlag; break;
+				case 'u': flags = MinusFlag | ZeroFlag; break;
+				case 'o': case 'x': case 'X': flags = MinusFlag | HashFlag | ZeroFlag; break;
+				case 'a': case 'A': case 'e': case 'E': case 'f': case 'F': case 'g': case 'G': flags = MinusFlag | PlusFlag | SpaceFlag | HashFlag | ZeroFlag; break;
 				case 'q':
 					if (end != i)
 						throw new ScriptRuntimeException("specifier '%q' cannot have modifiers");
@@ -191,7 +188,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 			int p = i;
 
-			while (Has(flags, fmt[p]))
+			while ((Flag(fmt[p]) & flags) != 0)
 				p++;
 
 			if (fmt[p] != '0')

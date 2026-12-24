@@ -18,16 +18,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			new object[] { 0.1 + 0.2, "0.30000000000000004" },
 			new object[] { 1e15, "1000000000000000" },
 			new object[] { 1e16, "10000000000000000" },
-			new object[] { 1e17, "1E+17" },
+			new object[] { 1e17, "1e+17" },
 			new object[] { 75987868744874290.0, "75987868744874290" },
 			new object[] { 1e-4, "0.0001" },
-			new object[] { 1e-5, "1E-05" },
+			new object[] { 1e-5, "1e-05" },
 			new object[] { -0.0, "-0" },
-			new object[] { 123456789012345680.0, "1.2345678901234568E+17" },
+			new object[] { 123456789012345680.0, "1.2345678901234568e+17" },
 			new object[] { 1234567890123456.0, "1234567890123456" },
 			new object[] { 123456789012345.0, "123456789012345" },
-			new object[] { 4.9406564584124654E-324, "5E-324" },
-			new object[] { double.MaxValue, "1.7976931348623157E+308" },
+			new object[] { 4.9406564584124654E-324, "5e-324" },
+			new object[] { double.MaxValue, "1.7976931348623157e+308" },
 			new object[] { 1.0 / 3, "0.3333333333333333" },
 			new object[] { 0.1, "0.1" },
 			new object[] { -1.5, "-1.5" },
@@ -51,6 +51,41 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(expected, s.DoString("return tostring(x)").String, "tostring");
 				Assert.AreEqual(expected, s.DoString("return x .. ''").String, "concatenation");
 				Assert.AreEqual(expected, DynValue.NewNumber((double)c[0]).ToString(), "DynValue.ToString");
+			}
+		}
+
+		// Lua writes a small e. .NET's text has a large one, so every way from a number to text is here.
+		[Test]
+		public void Number_ExponentIsWrittenAsLuaDoesOnEveryWay()
+		{
+			foreach (string culture in new[] { "", "tr-TR", "ar-SA" })
+			{
+				Utils.WithCulture(culture, () =>
+				{
+					string printed = null;
+					Script s = new Script();
+					s.Options.DebugPrint = text => printed = text;
+					s.Globals["take"] = (Func<string, string>)(text => text);
+
+					Assert.AreEqual("1e+21,-2.5e-07,1e+21,1e+21!,!-2.5e-07,1e+21,-2.5e-07", s.DoString(@"
+						local big, small = 1e21, -2.5e-7
+						print(big, small)
+						return table.concat({ tostring(big), tostring(small), string.format('%s', big), big .. '!', '!' .. small, take(big), small }, ',')").String);
+					Assert.AreEqual("1e+21\t-2.5e-07", printed);
+					Assert.AreEqual("[1e+21,-2.5e-07]", s.DoString("return json.serialize({ 1e21, -2.5e-7 })").String);
+					Table prime = new Table(null);
+					prime.Set(DynValue.NewNumber(1e21), DynValue.NewNumber(-2.5e-7));
+					StringAssert.Contains("-2.5e-07", MoonSharp.Interpreter.Serialization.SerializationExtensions.Serialize(prime, true));
+					Assert.AreEqual("1e+21", DynValue.NewNumber(1e21).ToObject<string>());
+					Assert.AreEqual("1e+21", DynValue.NewNumber(1e21).ToPrintString());
+					Assert.AreEqual("1e+21", DynValue.NewNumber(1e21).CastToString());
+
+					InterpreterException e = Assert.Throws<ScriptRuntimeException>(() => s.DoString("error(1e21, 0)"));
+					Assert.AreEqual("1e+21", e.ErrorValue.CastToString());
+					e = Assert.Throws<ScriptRuntimeException>(() => s.DoString("error('at ' .. 1e21, 0)"));
+					Assert.AreEqual("at 1e+21", e.Message);
+					return true;
+				});
 			}
 		}
 
@@ -115,7 +150,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					continue;
 
 				s.Globals["x"] = d;
-				Assert.AreEqual(d.ToString("R", CultureInfo.InvariantCulture), s.DoString("return tostring(x)").String, "bits " + BitConverter.DoubleToInt64Bits(d).ToString("X16"));
+				Assert.AreEqual(d.ToString("R", CultureInfo.InvariantCulture).Replace('E', 'e'), s.DoString("return tostring(x)").String, "bits " + BitConverter.DoubleToInt64Bits(d).ToString("X16"));
 			}
 		}
 	}

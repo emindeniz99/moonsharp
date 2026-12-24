@@ -8,7 +8,7 @@ namespace MoonSharp.Interpreter
 	/// Turns numbers into text the same way on every runtime. .NET Core 3.0 and later print the shortest
 	/// text that parses back to the same double; .NET Framework, Mono and Unity (Mono and IL2CPP) stop at
 	/// 15 significant digits and print "0" for negative zero, so the same script printed 9007199254740992
-	/// on one host and 9.00719925474099E+15 on another. This reproduces .NET Core's output everywhere.
+	/// on one host and 9.00719925474099E+15 on another. This gives .NET Core's digits everywhere.
 	/// </summary>
 	internal static class NumberFormatting
 	{
@@ -17,8 +17,8 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// .NET Core's shortest round-trip text in the invariant culture: the fewest significant digits that
 		/// parse back to <paramref name="d"/>, written without an exponent when the decimal exponent is
-		/// between -5 and 17 (exclusive), otherwise as 1.5E+17. For example 0.30000000000000004,
-		/// 10000000000000000, 1E+17, 1E-05, -0. Infinities and NaN are "inf", "-inf" and "nan", as in Lua, but
+		/// between -5 and 17 (exclusive), otherwise as 1.5e+17, with the small e of Lua. For example 0.30000000000000004,
+		/// 10000000000000000, 1e+17, 1e-05, -0. Infinities and NaN are "inf", "-inf" and "nan", as in Lua, but
 		/// without C's "-nan", whose sign depends on the processor.
 		/// </summary>
 		internal static string ToShortestString(double d)
@@ -66,7 +66,7 @@ namespace MoonSharp.Interpreter
 				sb.Append(digits[0]);
 				if (digits.Length > 1)
 					sb.Append('.').Append(digits, 1, digits.Length - 1);
-				sb.Append('E').Append(exponent < 0 ? '-' : '+').Append(Math.Abs(exponent).ToString("00", CultureInfo.InvariantCulture));
+				sb.Append('e').Append(exponent < 0 ? '-' : '+').Append(Math.Abs(exponent).ToString("00", CultureInfo.InvariantCulture));
 			}
 
 			return sb.ToString();

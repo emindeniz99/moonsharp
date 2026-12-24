@@ -2947,3 +2947,8 @@ them apart either.
 
 **Affected:** hosts that registered an interface to hide the members of its base interfaces, `Dispose` for example. Put
 `[MoonSharpHideMember("Dispose")]` on the interface to keep one hidden.
+
+## The source generator leaves inherited private setters alone
+
+A protected property with `[MoonSharpVisible(true)]` and a private setter could be written through a derived class when
+the descriptor was generated. It is read-only there now, as with reflection.

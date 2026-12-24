@@ -250,6 +250,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A C# list or dictionary that contains itself is an error when it is converted to a table; it
   ended the process with a stack overflow.
 - A registered interface shows the members of the interfaces it extends, as C# does.
+- A generated descriptor no longer lets a script use the private setter of an inherited property
+  that `[MoonSharpVisible(true)]` shows.
 
 ### Removed
 

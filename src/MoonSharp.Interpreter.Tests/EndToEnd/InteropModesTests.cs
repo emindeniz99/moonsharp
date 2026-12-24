@@ -136,6 +136,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public virtual int Opened { get { return 1; } }
 			[MoonSharpHidden]
 			public virtual int Open() { return 1; }
+			[MoonSharpVisible(true)]
+			protected int Sealed { get; private set; }
 		}
 
 		[MoonSharpUserData]
@@ -560,6 +562,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void InteropModes_HiddenAndVisibleAttributesAreInherited()
 		{
 			Check(typeof(Vault), new Type[0],
+				// Only Safe itself can set it.
+				"o.Sealed", "0", "(pcall(function() o.Sealed = 1 end))", "false",
 				"o.Secret", "ScriptRuntimeException", "o:Spy()", "ScriptRuntimeException", "o.Shown", "4", "o.Opened, o:Open()", "5 6");
 		}
 

@@ -25,7 +25,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (function.OwnerScript != m_Script)
 				throw FunctionOfAnotherScript();
 
-			EnterProcessor();
+			NativeThread thread = EnterProcessor();
 
 			int valueStackBase = m_ValueStack.Count;
 			int executionStackBase = m_ExecutionStack.Count;
@@ -80,7 +80,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			finally
 			{
-				LeaveProcessor();
+				LeaveProcessor(thread);
 			}
 		}
 

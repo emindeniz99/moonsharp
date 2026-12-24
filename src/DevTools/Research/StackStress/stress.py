@@ -3,7 +3,10 @@
 
 Every push that adds a slot moves the value stack of a processor to a new array, which in earnest happens only when the
 array is full. The old array gets values that nothing else has, so code that reads it gives other results, and before each
-instruction the last old arrays are looked at: a write there is a write that the script loses."""
+instruction the last old arrays are looked at: a write there is a write that the script loses.
+
+Before each instruction of register code the slots above the count of the stack get those values too, and the locals that are
+not in use are dropped, as a checkpoint does it at a few instructions of a run."""
 import re, sys
 root = sys.argv[1] + "/src/MoonSharp.Interpreter/"
 
@@ -66,6 +69,12 @@ edit("Execution/VM/ValueStack.cs",
 			Check(m_Look++ & 31);
 		}
 
+		internal void PoisonFree()
+		{
+			for (int k = Count; k < Math.Min(Items.Length, Count + 48); k++)
+				Items[k] = new LuaValue() { Object = s_Poison, Number = 7.7e77, Type = POISON };
+		}
+
 		void Check(int index)
 		{
 			LuaValue[] old = m_Old[index];
@@ -109,4 +118,21 @@ edit("Execution/VM/Processor/Processor_InstructionLoop.cs",
 ("			while (true)\n			{\n				// One countdown, shared", "			while (true)\n			{\n				stack.NextInstruction(s_OpNames[(int)i.OpCode]);\n\n				// One countdown, shared", 1),
 ("		// Instructions between two calls of ScriptOptions.InterruptHandler", "		static readonly string[] s_OpNames = Enum.GetNames(typeof(OpCode)), s_RegisterOpNames = Enum.GetNames(typeof(ROp));\n\n		// Instructions between two calls of ScriptOptions.InterruptHandler", 1))
 edit("Execution/VM/Processor/Processor_Registers.cs",
-("			while (true)\n			{\n				if (--debug.Countdown <= 0)\n				{\n					address = RegisterCheckpoint", "			while (true)\n			{\n				m_ValueStack.NextInstruction(s_RegisterOpNames[(int)code[pc].Op]);\n\n				if (--debug.Countdown <= 0)\n				{\n					address = RegisterCheckpoint", 1))
+("			while (true)\n			{\n				if (--debug.Countdown <= 0)\n				{\n					address = RegisterCheckpoint", "			while (true)\n			{\n				m_ValueStack.NextInstruction(s_RegisterOpNames[(int)code[pc].Op]);\n				RegisterStress(pc, open);\n\n				if (--debug.Countdown <= 0)\n				{\n					address = RegisterCheckpoint", 1),
+("		private int RegisterCheckpoint(RegisterProto p, int pc, int open)\n", """		// What a checkpoint, a yield or a measurement of memory before this instruction may do with the stack: it drops the locals that
+		// are not in use, and what is above the count is gone.
+		private void RegisterStress(int pc, int open)
+		{
+			if (m_ExecutionStack.Count > 40 || m_ValueStack.Items.Length > 4096)
+				return;
+
+			ref CallStackItem frame = ref m_ExecutionStack.Peek();
+			frame.SavedPc = pc;
+			frame.Results = Math.Max(open, 0) + 1;
+			ForgetDeadRegisters();
+			m_ExecutionStack.Peek().Results = 0;
+			m_ValueStack.PoisonFree();
+		}
+
+		private int RegisterCheckpoint(RegisterProto p, int pc, int open)
+""", 1))

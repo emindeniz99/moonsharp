@@ -598,6 +598,64 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("2 9 12", lines, text);
 		}
 
+		// Between two instructions the script can yield, and its memory can be measured, which drops the locals that have no value
+		// yet and all that is above the count of the value stack. (Research/RegisterVm/yields.sh does it with random programs.)
+		[Test]
+		public void RegisterVm_AYieldAndAMeasurementAtEveryInstruction()
+		{
+			const string prelude = "local function id(...) return ... end local function none() end local function iter(n, k) k = (k or 0) + 1 if k <= n then return id(k, 'v' .. k) end end "
+				+ "local mt = { __add = function() return id(7, 8) end, __index = function(t, k) return id(k .. '!', 1) end, __lt = function() return true end } local obj = setmetatable({}, mt) "
+				+ "local function show(t) local o = {} for i = 1, 9 do o[i] = tostring(t[i]) end return table.concat(o, ',') .. tostring(t.x) end ";
+			string[] bodies = {
+				// values with an open end, that wait for others
+				"local k = 1 local t = { id(9), [k] = 6, ... } return show(t)", "local k = 2 return show({ 1, 2, [k] = id(5, 6), x = 4, id(...) }), show({ [k] = 1, ... })",
+				"return show({ none(), ... }), show({ ..., ... }), show({ id(...), nil, id(...) })", "return id(1, id(2, ...)), select('#', id(...), none(), ...)",
+				"local t = {} t[id(2, 3)] = id(4, 5) return t[id(2, 3)], show({ pcall(id, ...) })", "local a, b, c = id(...) return c, b, a, id(id(...), ...)",
+				// a local that holds parts of its value
+				"local ok = a == b local no = not (a < b) return ok, no", "local s = a .. id('-') .. b .. #id({ 1, 2 }) return s", "local n = (a + b) * (a - id(3)) / (b + id(1)) return n",
+				"local x = a > b and id(1) or b == 2 and 'two' or id(3) return x", "local x, y = (a + 1) * 2, { a, id(b), z = { ... } } return x, show(y), show(y.z)",
+				"local x = obj + 1 local y = obj.q .. a local z = obj < obj return x, y, z", "local s = '' for i = 1, 4 do local part = i .. ':' .. (i * 2 + id(1)) s = s .. part end return s",
+				// the variables of a loop
+				"local s = 0 for i, v in iter, 3 do s = s .. i .. v end return s", "local n = 0 for w in ('a b c'):gmatch('%a') do n = n .. w end return n",
+				"local s = '' for i, v in ipairs({ ... }) do local w = v s = s .. i .. tostring(w) end return s", "local s = 0 for i = 5, 1, -2 do local f = function() return i end s = s * 10 + f() end return s",
+			};
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+				foreach (string body in bodies)
+				{
+					string source = prelude + "local function main(a, b, ...) " + body + " end return main(1, 2, 'p', 'q', 'r', 's')";
+					string expected = null;
+
+					for (int k = -1; k <= 13; k++)
+					{
+						Script s = new Script(CoreModules.Preset_Complete, version);
+						s.Options.RegisterVm = k >= 0;
+						DynValue f = s.LoadString(source);
+
+						if (k <= 0)
+						{
+							string usual = f.Function.Call().ToString();
+							Assert.AreEqual(expected ?? usual, usual, body);
+							expected = usual;
+							continue;
+						}
+
+						DynValue co = s.CreateCoroutine(f);
+						s.Globals["waiting"] = co;
+						co.Coroutine.AutoYieldCounter = k;
+						DynValue result = co.Coroutine.Resume();
+
+						while (co.Coroutine.State == CoroutineState.ForceSuspended)
+						{
+							s.MeasureMemory();
+							result = co.Coroutine.Resume();
+						}
+
+						Assert.AreEqual(expected, result.ToString(), body + ", a yield every " + k);
+					}
+				}
+		}
+
 		// The value stack holds more than the 131,072 values that a '...' was made for.
 		[Test]
 		public void RegisterVm_ManyValues()

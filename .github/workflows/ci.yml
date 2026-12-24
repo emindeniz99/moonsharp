@@ -371,6 +371,10 @@ jobs:
       - name: Random programs under random limits
         run: src/DevTools/Research/Lua52/programs/limits.sh 1
 
+      # Register code against the stack engine: a yield after every 1 to 13 instructions, and measurements of the memory there.
+      - name: Random programs that yield everywhere
+        run: src/DevTools/Research/RegisterVm/yields.sh 1
+
       # A short run of a program for hours: src/DevTools/Soak/README.md.
       - name: Run DevTools Soak
         timeout-minutes: 5

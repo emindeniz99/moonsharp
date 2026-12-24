@@ -47,6 +47,7 @@ python3 src/DevTools/Research/VmLoops/chars.py $f $(dirname $f)/map 12 Table:Has
 `barriers.sh` counts the write barriers that Unity's incremental collector brings into IL2CPP code, per operation of the calls and
 the games, and fails when one has more than `barriers.txt` says. It needs Unity's editor files ([UnityLocal](../UnityLocal/README.md)) and
 no licence; the first build takes about 5 minutes with four compilers. A barrier inside libil2cpp, such as those of `Array.Copy`, is not counted.
+Do not set `INCREMENTAL` for it: the counters take the place of the barriers, and the incremental collector then frees objects in use.
 
 ```sh
 JOBS=4 src/DevTools/Research/VmLoops/barriers.sh UNITY_DATA_DIR OUT                  # the check
@@ -57,6 +58,8 @@ TOP=10 src/DevTools/Research/VmLoops/barriers.sh UNITY_DATA_DIR OUT pairs,meta_ 
 
 `next_address.py PROGRAM` reads the ARM64 assembly of the instruction loops, from IL2CPP or NativeAOT, and fails when a conditional
 select computes the address of the next instruction of the script; clang does that on ARM64 only, and the processor cannot predict it.
+Run it after every change of either loop, on an ARM64 program of [UnityLocal](../UnityLocal/README.md). The stack engine has five such places,
+known and left alone: phones run register code, which must print 0.
 
 [tools/arm64/speed.py](../../../../tools/arm64/README.md) builds two commits, runs these loops and the calls of ClrCalls as NativeAOT
 code and on Mono, and prints one table.

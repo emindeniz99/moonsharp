@@ -423,7 +423,7 @@ return y;
 		}
 
 		// A dump without locations, for size-sensitive assets, is the dump with locations without the
-		// location table at its end, under its own version (0x155; 0x156 has locations).
+		// location table at its end, under its own version (0x15D; 0x15E has locations).
 		[Lua52]
 		[Test]
 		public void BinDump_WithoutLocationsLeavesOutTheLocationTable()
@@ -441,14 +441,55 @@ return y;
 				byte[] wo = without.ToArray();
 
 				// The version follows the 8-byte magic as a marker byte (0x7F) and a 16-bit value.
-				Assert.AreEqual(0x156, (int)BitConverter.ToInt16(w, 9));
-				Assert.AreEqual(0x155, (int)BitConverter.ToInt16(wo, 9));
+				Assert.AreEqual(0x15E, (int)BitConverter.ToInt16(w, 9));
+				Assert.AreEqual(0x15D, (int)BitConverter.ToInt16(wo, 9));
 				Assert.Greater(w.Length, wo.Length);
 
 				for (int i = 11; i < wo.Length; i++)
 					Assert.AreEqual(w[i], wo[i], "byte " + i);
 
 				Assert.AreEqual(2.5, new Script().LoadStream(new MemoryStream(wo)).Function.Call(5, 2).Number);
+			}
+		}
+
+		// A dump of the formats before 0x15D loads unless it holds a generic for, which those formats kept in one
+		// value on the stack where there are three now. The format is otherwise the same, so the dumps of today
+		// under the old numbers are what the old versions wrote.
+		[Lua52]
+		[Test]
+		public void BinDump_RefusesAGenericForOfAnOlderFormat()
+		{
+			foreach (int version in new[] { 0x156, 0x155, 0x158, 0x157 })
+			{
+				bool luau = version > 0x156, locations = (version & 1) == 0;
+
+				Script s = new Script();
+				s.Options.LuauFeatures = luau ? LuauFeatures.All : LuauFeatures.None;
+				string floor = luau ? "local a = 7 local h = a // 2 " : "";
+
+				byte[] plain = DumpAs(s, floor + "return function(n) local x = 0 for i = 1, n do x = x + i end return x end", version, locations);
+				Assert.AreEqual(15, new Script().LoadStream(new MemoryStream(plain)).Function.Call().Function.Call(5).Number, version.ToString("X"));
+
+				foreach (string loop in new[] { "for k, v in pairs(t) do x = x + v end", "for k in next, t do x = x + 1 end", luau ? "for k in t do x = x + 1 end" : "for k in ipairs(t) do end" })
+				{
+					byte[] dump = DumpAs(s, floor + "return function(t) local x = 0 " + loop + " return x end", version, locations);
+					var ex = Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(new MemoryStream(dump)), loop);
+					Assert.AreEqual("bad binary format (a 'for ... in' loop of an older version: compile the script again)", ex.Message);
+				}
+			}
+		}
+
+		static byte[] DumpAs(Script s, string code, int version, bool locations)
+		{
+			using (MemoryStream ms = new MemoryStream())
+			{
+				s.Dump(s.LoadString(code), ms, locations);
+				byte[] dump = ms.ToArray();
+				int written = BitConverter.ToInt16(dump, 9);
+				Assert.IsTrue(written >= 0x15D && written <= 0x160, "the version of today");
+				Assert.AreEqual(version > 0x156, written > 0x15E, "Luau's opcodes: " + code);
+				dump[9] = (byte)version;
+				return dump;
 			}
 		}
 

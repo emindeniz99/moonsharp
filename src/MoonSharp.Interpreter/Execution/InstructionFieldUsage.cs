@@ -26,8 +26,6 @@ namespace MoonSharp.Interpreter.Execution
 				case OpCode.TblInitN:
 				case OpCode.Scalar:
 				case OpCode.IterUpd:
-				case OpCode.IterPrep:
-				case OpCode.IterPrepLuau:
 				case OpCode.Concat:
 				case OpCode.LessEq:
 				case OpCode.Less:
@@ -58,6 +56,8 @@ namespace MoonSharp.Interpreter.Execution
 				case OpCode.Copy:
 				case OpCode.TblInitI:
 				case OpCode.ExpTuple:
+				case OpCode.IterPrep:
+				case OpCode.IterPrepLuau:
 				case OpCode.Incr:
 				case OpCode.ToNum:
 				case OpCode.ToStr:

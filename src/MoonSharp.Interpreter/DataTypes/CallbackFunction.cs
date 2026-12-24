@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using MoonSharp.Interpreter.Interop;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace MoonSharp.Interpreter
 {
@@ -201,12 +202,13 @@ namespace MoonSharp.Interpreter
 			// A delegate compiled at run time (an expression tree, a DynamicMethod) points to a method
 			// reflection cannot call as the delegate does: on .NET it has no declaring type, on Mono
 			// it is a static method whose first parameter is bound to the delegate's target (the
-			// closure); on NativeAOT and IL2CPP the expression is interpreted and reading Method throws.
+			// closure); on NativeAOT and IL2CPP the expression is interpreted and reading Method throws,
+			// except on NativeAOT of .NET 10, where it is the delegate's own Invoke and Target another delegate.
 			// A delegate with several targets (a += b) has only the last one's method. Call such delegates
 			// through their own Invoke method instead.
 			MethodInfo method = del.GetInvocationList().Length > 1 ? null : TryGetMethod(del);
 
-			if (method == null || method.DeclaringType == null || (method.IsStatic && del.Target != null))
+			if (method == null || method.DeclaringType == null || method.DeclaringType == del.GetType() || (method.IsStatic && del.Target != null))
 				return GetMethodDescriptor(del.GetType().GetMethod("Invoke"), accessMode).GetCallbackFunction(script, del);
 
 			MethodMemberDescriptor descr = GetMethodDescriptor(method, accessMode);
@@ -253,7 +255,7 @@ namespace MoonSharp.Interpreter
 			if (descr == null)
 			{
 				descr = new MethodMemberDescriptor(mi, accessMode);
-				slots[slot] = descr;
+				Volatile.Write(ref slots[slot], descr);
 			}
 
 			return descr;

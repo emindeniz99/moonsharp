@@ -234,6 +234,12 @@ namespace MoonSharp.Interpreter.Interop
 				// else, convert it
 				else
 				{
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+					if (j >= args.Count && parameters[i].IsDefaultValueUnknown)
+						throw new ScriptRuntimeException("cannot omit argument '{0}' of {1}: IL2CPP before Unity 6 does not tell its default value. Pass it, or use generated bindings",
+							parameters[i].Name, Name);
+#endif
+
 					pars[i] = ScriptToClrConversions.ArgumentToObject(args, j, parameters[i].NonByRefType, parameters[i].Name,
 						parameters[i].DefaultValue, parameters[i].HasDefaultValue);
 					j += 1;

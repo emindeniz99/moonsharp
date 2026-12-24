@@ -185,6 +185,15 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 
 			if (tdefs.Length == defs.Length)
 			{
+#if ENABLE_IL2CPP
+				// MakeGenericMethod checks no constraints there, and the call then fails with an exception that pcall does not catch.
+				for (int i = 0; i < defs.Length; i++)
+				{
+					if (!MeetsConstraints(tdefs[i], defs[i]))
+						return null;
+				}
+#endif
+
 				try
 				{
 					return mi.MakeGenericMethod(tdefs);
@@ -204,6 +213,33 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 
 			return null;
 		}
+
+#if ENABLE_IL2CPP
+		private static bool MeetsConstraints(Type type, Type parameter)
+		{
+			GenericParameterAttributes attributes = parameter.GenericParameterAttributes;
+
+			if ((attributes & GenericParameterAttributes.NotNullableValueTypeConstraint) != 0
+				&& (!type.IsValueType || Nullable.GetUnderlyingType(type) != null))
+				return false;
+
+			if ((attributes & GenericParameterAttributes.ReferenceTypeConstraint) != 0 && type.IsValueType)
+				return false;
+
+			if ((attributes & GenericParameterAttributes.DefaultConstructorConstraint) != 0
+				&& !type.IsValueType && (type.IsAbstract || type.GetConstructor(Type.EmptyTypes) == null))
+				return false;
+
+			foreach (Type constraint in parameter.GetGenericParameterConstraints())
+			{
+				// where T : IComparable<T> is left to the call.
+				if (!constraint.ContainsGenericParameters && !constraint.IsAssignableFrom(type))
+					return false;
+			}
+
+			return true;
+		}
+#endif
 
 		private static Type GetGenericMatch(Type extensionType, Type extendedType)
 		{

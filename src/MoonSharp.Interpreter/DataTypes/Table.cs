@@ -323,6 +323,20 @@ namespace MoonSharp.Interpreter
 				m_Owner.Charge(bytes);
 		}
 
+		// What a C# function that a script called stores: the script may not hold it yet. The library's functions that only
+		// move values use SetValue, and what the host stores between two calls waits for the next measurement.
+		// Short keys are not counted: most are the names that the host uses again and again.
+		void ChargeGiven(ref LuaValue key, ref LuaValue value)
+		{
+			if (m_Owner == null || m_Owner.MemoryLimit == 0 || value.Type == DataType.Nil || !m_Owner.MainProcessor.IsInCall)
+				return;
+
+			if (key.Type == DataType.String && ((string)key.Object).Length >= 64)
+				m_Owner.ChargeValue(ref key);
+
+			m_Owner.ChargeValue(ref value);
+		}
+
 		/// <summary>
 		/// Adds the table's own memory to <paramref name="meter"/>, and what its keys and values refer to.
 		/// </summary>
@@ -1535,9 +1549,10 @@ namespace MoonSharp.Interpreter
 			if (key == null)
 				throw ScriptRuntimeException.TableIndexIsNil();
 
-			LuaValue v = In(value);
+			LuaValue k = LuaValue.FromString(key), v = In(value);
 			CheckOwnership(ref v);
-			SetString(key, HashString(key), LuaValue.FromString(key), ref v);
+			ChargeGiven(ref k, ref v);
+			SetString(key, HashString(key), k, ref v);
 		}
 
 		/// <summary>
@@ -1547,7 +1562,9 @@ namespace MoonSharp.Interpreter
 		/// <param name="value">The value; null is the same as nil.</param>
 		public void Set(int key, DynValue value)
 		{
-			SetValue(key, In(value));
+			LuaValue k = LuaValue.Nil, v = In(value);
+			ChargeGiven(ref k, ref v);
+			SetValue(key, v);
 		}
 
 		/// <summary>
@@ -1557,8 +1574,9 @@ namespace MoonSharp.Interpreter
 		/// <param name="value">The value; null is the same as nil.</param>
 		public void Set(DynValue key, DynValue value)
 		{
-			LuaValue k = In(key);
-			SetValue(ref k, In(value));
+			LuaValue k = In(key), v = In(value);
+			ChargeGiven(ref k, ref v);
+			SetValue(ref k, v);
 		}
 
 		/// <summary>

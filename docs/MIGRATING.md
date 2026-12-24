@@ -469,8 +469,8 @@ can be noticed besides the default:
 - Browser: the export `CreateContext` takes a seventh argument. The package's
   own `moonsharp.js` passes it; only code that called the export directly is
   affected.
-- A chunk dumped by a Lua 5.5 script has its own format numbers (0x159 without
-  and 0x15A with source locations; 0x15B and 0x15C when the chunk also uses
+- A chunk dumped by a Lua 5.5 script has its own format numbers (0x161 without
+  and 0x162 with source locations; 0x163 and 0x164 when the chunk also uses
   the opcodes of Luau's syntax). A Lua 5.2 script writes what it wrote
   before and loads what it loaded before. Loading a chunk of the other
   version fails with `SyntaxErrorException`, "bad binary format (the chunk
@@ -3143,6 +3143,25 @@ threads, 356 of 848 rounds showed one of them.
 Overloads with equal scores are now chosen in the same order under every culture. The order was that of the current
 culture, so `null` for `Open(Chest)` and `Open(Crate)` chose another method under a Czech culture.
 
+## `Script.WarmUp` prepares the whole library
+
+**Before:** it made a `Script` with the basic module and compiled `return 1`.
+
+**After:** it runs the static constructors of the library, makes a `Script` with every module and runs a script that uses what is cached
+on first use. Call it once, on Unity's main thread, before threads of your own run scripts.
+
+**Affected:** hosts that call it. It takes longer, about 110 ms instead of 25 on .NET 8, x64 (11 ms as IL2CPP code on x64, stripping High); the first `Script` after it is faster. It registers only the types of the `io` and `dynamic` modules,
+as every `Script` with these modules does.
+
+## Custom converters can change while scripts run on other threads
+
+**Before:** `Script.GlobalOptions.CustomConverters` changed dictionaries that a script on another thread might be reading, which .NET does
+not allow: such a read can fail or miss an entry.
+
+**After:** a change makes a copy and replaces the old one. A call that is running uses the old converters or the new ones.
+
+**Affected:** no script. Setting many converters copies the ones set so far each time; set them once, at the start.
+
 ## Types with a property that returns a reference can be registered
 
 `ref T Prop { get; }` made `Preoptimized` fail to register its type, and `LazyOptimized`, the default, threw
@@ -3794,7 +3813,11 @@ keys and values, as in Luau: a script that relies on the first needs `for _, v i
 **Before:** when `ScriptOptions.InterruptHandler` called a function of the same `Script`, a call that was just giving 64
 results or more could lose them: the caller got another value, for example the function it had called.
 
-**After:** the results arrive.
+When its call grew the value stack, the instruction that it interrupted could also give a wrong value or end in a
+`NullReferenceException`: `big + 1` gave `big`, `t[k]` gave nil, and a `pairs` loop had no value for a key. It happened with a
+string of 1,024 characters or more in the instruction, or a table with many removed keys.
+
+**After:** the results arrive, and the interrupted instruction goes on with its own values.
 
 **Affected:** hosts whose interrupt handler runs Lua code.
 
@@ -4224,9 +4247,9 @@ and the lines are part of `MeasureMemory` afterwards. A chunk between half the l
 24 bytes in a table. A table of iterators from `string.gmatch`, of `json.null()` or of the userdata of a host's callback held several
 times the limit before the next measurement (437 MB under 64 MB).
 
-**After:** each such result counts what a measurement counts for it: 72 bytes for a function, 128 for an iterator of `gmatch`, 56 for a
+**After:** each such result counts what a measurement counts for it: 136 bytes for a function, 160 for an iterator of `gmatch`, 56 for a
 userdata. Whether the object is new is not known, so a function that returns the same userdata every time uses up room until the next
-measurement, as a string does.
+measurement, as a string does. `pairs` and `ipairs` are not counted this way: their iterator is one function for every loop.
 
 **Affected:** scripts under a memory limit that call C# functions returning userdata or functions: a measurement can come earlier. The
 C# object behind a userdata is still not counted.
@@ -4425,3 +4448,73 @@ In a Lua 5.5 script:
 **Affected:** hosts that turn Lua 5.5 on. Bindings that an older source generator wrote still pass doubles: compile them again. Hosts of Lua 5.2 scripts: `JsonTableConverter.ObjectToJson` writes a
 `long` above 2^53 with all its digits, where it rounded, and a table with two keys that a custom converter makes the same is a
 `ScriptRuntimeException` for `Dictionary<object, object>` too, where it was an `ArgumentException`.
+
+## A generic `for` keeps three values on the stack; dump format 0x15E
+
+**Before:** `for k, v in pairs(t) do` made 248 bytes of garbage each time it started, on 64-bit .NET (288 with `ipairs`, 280 with
+`next, t`): a tuple of the three values after `in`, and an array in which the loop kept them. Dumps were format 0x156 (0x155 without
+source locations, 0x158 and 0x157 with Luau's opcodes).
+
+**After:** the loop keeps its iterator, its state and its control variable in three places on the value stack, as Lua keeps them in
+three registers, and makes no garbage: not when it ends, and not when `break`, `goto`, `return`, an error or a yield leaves it. `pairs`
+and `ipairs` of a table without a metatable give their three results on the stack. What a loop does has not changed: the expressions
+after `in`, `__pairs`, `__ipairs`, `__iterator`, `__call`, Luau's `for k, v in t` and `__iter`, and the errors are as before.
+
+**Affected:**
+
+- **Dumps.** `Script.Dump` and `string.dump` write format 0x15E, or 0x15D without source locations (0x160 and 0x15F with Luau's
+  opcodes). Earlier versions refuse them with "Invalid version". This version still loads the earlier formats, except a dump that holds
+  a generic `for`: "bad binary format (a 'for ... in' loop of an older version: compile the script again)". Bytecode comes from the
+  version of the library that loads it ([game-start.md](game-start.md)).
+- **Instruction counts.** A loop that is not run as one fused instruction (three or more variables, an iterator other than `next` or
+  that of `ipairs`, a debugger) counts two instructions more in each iteration, and a loop with three expressions after `in` one fewer
+  at its start.
+  `AutoYieldCounter` and instruction limits see that.
+- **Debuggers.** The value stack shows the three values of a running loop where it showed one tuple.
+
+## The memory limit counts all strings from C# and what a chunk keeps
+
+**Before:** under `Script.MemoryLimit` these were in memory without being counted, or were counted only at the next measurement:
+
+- the string that a property or an indexer of a C# object gives, and the strings that a C# function stores in a table: 3,000 of 200 KB
+  (600 MB) fitted under a limit of 8 MB;
+- the text of an iterator of `string.gmatch` that was done, one for each depth of the stack (360 MB under 16 MB);
+- the names in a text that did not compile: they stayed as long as the `Script` (300 MB under 16 MB);
+- the string constants and names of a compiled chunk, up to as much again as its text.
+
+**After:** a string, a function or a userdata from a property counts when the script reads it. What C# code stores with `Table.Set`,
+`Table.Append` or an indexer of `Table` counts when it is stored, while a script runs; string keys only from 64 characters on. These
+calls can throw a `ScriptRuntimeException` "not enough memory" inside a C# function, as a new or growing table could before. Between two
+calls the host can store what it wants; the next measurement counts it. A failed load leaves no names. A chunk counts its constants, its
+names and 500 bytes for itself.
+
+**Affected:** scripts under a memory limit close to what they need: they can reach it earlier. The arrays and lists behind a userdata are
+still not counted. Without a limit nothing changes.
+
+## Failed loads, empty matches and long JSON strings count as work
+
+**Before:** a `load` that failed counted only what the parser had read: 3,000 texts of 300 open parentheses ran for 1.1 s between two calls
+of the interrupt handler. `string.gsub` with an empty pattern, and `json.serialize` of one long string, went over any length without a
+call.
+
+**After:** a load that fails counts 1,000 instructions, and 50 for each level of nesting that it leaves. An error that leaves a call from
+C# back into Lua counts as work once more for each such call. Each match of `gsub` is a step, and a long JSON string reports its work,
+and asks the memory limit, every 16,384 characters. `table.unpack` reports its work every 16,384 values instead of all at the start.
+
+**Affected:** instruction limits of scripts that load wrong texts in a loop, which are reached earlier, and interrupt handlers, which
+are called more often. The JSON text is the same.
+
+## IL2CPP before Unity 6: errors in place of wrong values and exceptions of the runtime
+
+All three are about types without generated bindings, in a player.
+
+**A Lua function as a delegate over value types** (`Action<int>`), Unity 2021.3. **Before:** the script could pass the function, and the
+player threw an `ExecutionEngineException` when the game called the delegate. **After:** passing it is a script error that names the fix,
+as on NativeAOT: list the delegate type in `[assembly: MoonSharpUserDataTypes]`, or register a factory with `UserData.RegisterDelegateType`.
+
+**A nullable enum parameter with a default** (`Fruit? f = Fruit.Plum`), Unity 2021.3 and 2022.3. **Before:** a call that left it out passed
+a random number: libil2cpp reads memory it did not write. **After:** the call is a script error that names the parameter.
+
+**A generic extension method whose constraints the type does not meet** (`where T : struct` on a `List<string>`), every version. **Before:**
+the script saw the method, and the call ended with an `ExecutionEngineException`, `MethodAccessException` or `MissingMethodException`, which
+`pcall` does not catch. **After:** the method does not exist for that type, as on every other platform.

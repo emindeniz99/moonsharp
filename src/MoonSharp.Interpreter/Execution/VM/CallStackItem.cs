@@ -21,7 +21,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// function's locals (BeginFn reserves one slot per local symbol), then its temporaries. BasePointer
 		// is the index of the first local, just past the last argument. -1 for a C# function, whose
 		// function and ArgCount arguments are the top of the value stack while it runs; once it has
-		// returned a tail call or a yield, and waits for its result (a pending frame), ArgCount is -1.
+		// returned a tail call or a yield, and waits for its result (a pending frame), ArgCount is -1 and
+		// BasePointer is -2 - n, where n is the height of the value stack its result goes to.
 		public int BasePointer;
 		public int ReturnAddress;
 		public int ArgCount;

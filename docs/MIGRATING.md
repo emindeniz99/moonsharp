@@ -2534,6 +2534,143 @@ cannot be called raises "attempt to call a number value" as a `ScriptRuntimeExce
 - `a, (b) = 1` and `(a) = 1` report `unexpected symbol near '=' - not a l-value`. The message had the debug text of
   the token: `near 'Op_Assignment     - 1:7-1:8    - '=''`.
 
+## `string.format` in a `__tostring`
+
+**Before:** `string.format("%s: %s", name, t)`, where `t`'s `__tostring` calls `string.format` itself, lost the text
+before `t`.
+
+**After:** the whole text, as in Lua.
+
+**Affected:** scripts that got the cut text.
+
+## A failed `__tostring` in `pcall` no longer changes the values before it
+
+**Before:** `f(1, 2, pcall(tostring, t))`, where `t`'s `__tostring` is nothing that can be called, passed two tables
+instead of 1 and 2. The same happened with `pairs` and `ipairs` and a wrong `__pairs` or `__ipairs`.
+
+**After:** 1, 2, `false` and the message.
+
+**Affected:** scripts that got wrong values.
+
+## `load` of a damaged binary chunk returns nil and a message
+
+**Before:** text that starts with `MoonSharp_dump_b64::` and is not a dump raised a `FormatException`,
+`ArgumentException`, `EndOfStreamException` or others, which `pcall` does not catch. So did `Script.LoadString` and
+`Script.LoadStream`.
+
+**After:** a `SyntaxErrorException` "bad binary format (...)", which `load` returns as `nil` and the message, as it
+does for source with an error. MoonSharp still does not verify the code of a dump that it can read
+([hosting.md](hosting.md)).
+
+**Affected:** hosts that catch the old exceptions, "Invalid version" for example.
+
+## Library functions that call each other are limited to 200 levels too
+
+**Before:** the limit of 200 native levels counted calls into Lua code only. C# functions that call each other
+without Lua code between them recursed until the process ended: `tostring(t)` or `print(t)` with
+`__tostring = tostring`, `table.unpack(t)` with `__len = table.unpack`, `a()` with `__call = pcall`,
+`pcall(pcall, pcall, ...)` with 20,000 arguments, `package.searchers = { require }`.
+
+**After:** they raise "C stack overflow", or give it as the result of the innermost `pcall`, as in Lua 5.2. A `pcall`
+of a C# function that calls back into Lua counts as two levels, as in Lua 5.2, so
+`local function f(s) return pcall(string.gsub, s, ".", f) end` stops after 100 calls of `f`, not 200.
+
+**Affected:** scripts and hosts that nest more than 200 such calls. They were close to the end of the stack.
+
+## Metamethods that cannot be called
+
+**Before:** `__len`, `__lt`, `__tostring` and `__iterator` with a value that cannot be called, used by a function of
+the `table` library, by `print` or by a generic `for`, raised an `ArgumentException` for the host. An `__iterator`
+that returned one value, the iterator, raised a `NullReferenceException`. So did `package.searchers = { dofile }`.
+`dynamic.eval` of `...` and of a function definition raised an `InvalidOperationException` and an
+`InternalErrorException`, and of a global where `_ENV` is not a table an `InvalidOperationException`.
+
+**After:** each is a Lua error that `pcall` catches ("attempt to call a number value"), and an `__iterator` can return
+the iterator alone.
+
+**Affected:** hosts that caught these exceptions.
+
+## A thread with a small stack stops earlier on Mono
+
+**Before:** Mono's stack check checks nothing. 200 levels of `string.gsub` calling itself take about 1 MB there, so
+on a thread with 1 MB or less the host got a `StackOverflowException`, or the process ended.
+
+**After:** from the eighth level on, MoonSharp makes sure that 128 KB are left and raises "C stack overflow" when
+they are not: after about 120 levels on a thread with 1 MB, 55 with 512 KB. The compiler ("chunk has too many
+syntax levels") and `json` ("json nesting exceeds 200 levels") ask the same question on .NET and Mono. IL2CPP is as
+before.
+
+**Affected:** nobody who did not come near the end of the stack.
+
+## A `\u{...}` escape without a code point
+
+**Before:** `"\u{}"`, `"\u{zz}"`, `"\u{110000}"` and `"\u{d800}"` raised a `FormatException` or an
+`ArgumentOutOfRangeException`, also in `load`, and `"\u{41"` without the brace was the character with the decimal
+number 41.
+
+**After:** syntax errors, except the surrogates `\u{d800}` to `\u{dfff}`, which give that UTF-16 character as in
+`json.parse`.
+
+**Affected:** nobody whose script compiled, apart from a string that ended inside such an escape.
+
+## A wrong index of a C# array, and a comparison with another type
+
+**Before:** `array[99]` on a C# array of 3 raised an `IndexOutOfRangeException`, a wrong number of indices an
+`ArgumentException`, and so did `date < 1` for an object whose `CompareTo` takes only its own type. `pcall` does not
+catch these, so a script could end a host that did not expect them.
+
+**After:** Lua errors: "array index out of range (99)", "wrong number of indices for an array (2 expected, got 1)",
+"attempt to compare userdata with number". An exception that a member of the host's own object raises, such as
+`List<T>` for a wrong index, reaches the host as itself, as before.
+
+**Affected:** hosts that caught the CLR exceptions.
+
+## `Serialize` of a prime table that holds itself
+
+**Before:** `Table.Serialize` of a table without an owner that holds itself (`local t = ${ } t.x = t`) recursed until
+the process ended.
+
+**After:** a `ScriptRuntimeException`, "table nesting exceeds 200 levels", also for a table that is nested that deep.
+
+**Affected:** hosts that serialize prime tables deeper than 200 levels.
+
+## The interrupt handler runs during more library work
+
+**Before:** `ScriptOptions.InterruptHandler`, and with it the time limit of the hosts, ran every 10,000 instructions
+and during the longest library loops. An operation on a long string or table counted as one instruction:
+`while true do s:upper() end` with a million characters ran for more than two seconds after its time was over, and
+`load` of a reader that never ends or `json.serialize` of a table that holds itself twice at 60 levels (2^60 values)
+could not be stopped at all.
+
+**After:** what an operation goes over counts too: 16 characters of a string that is copied or hashed, a token that
+`load` or `json.parse` reads, a table that `json.serialize` writes, an argument of a call with 64 or more, an
+element that `table.insert` or `table.remove` moves. An error counts as 1,000, and a frame in its stack trace as one. `collectgarbage()` always
+asks. Not counted: comparing two long strings, and `next` on a table that had many more keys before. The hosts also
+stop writing a result when the time is over (error kind `interrupted`). The instruction count that the handler
+receives does not change, so an instruction limit stops at the same place as before or, when such work comes
+first, earlier in the same way on every host.
+
+**Affected:** hosts whose handler counts its own calls.
+
+## `..` of strings that are too long
+
+**Before:** a result of more than 1,073,741,791 characters raised an `OutOfMemoryException`.
+
+**After:** "string length overflow", Lua 5.2's message.
+
+**Affected:** nobody.
+
+## A metamethod that is `coroutine.yield`
+
+**Before:** `__add`, `__concat`, `__unm` and the other arithmetic events with `coroutine.yield`, or a C# function that
+returns a yield request, raised "attempt to perform arithmetic on a table value", and `__lt` and `__le` "attempt to
+compare two table values". `__len` and `__eq` damaged the
+stack of the VM, and an `IndexOutOfRangeException` reached the host.
+
+**After:** they yield, as in Lua 5.2, and the value of the next `resume` is the result of the operation.
+
+**Affected:** scripts that got the error.
+
 ## A property override with one accessor keeps the other
 
 **Before:** `override int Size { get { ... } }` of a property with a getter and a setter could not be written by a

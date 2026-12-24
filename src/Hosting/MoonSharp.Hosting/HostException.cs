@@ -8,7 +8,7 @@ namespace MoonSharp.Hosting
 	/// </summary>
 	public sealed class HostException : Exception
 	{
-		/// <summary>One of "input", "output" or "host".</summary>
+		/// <summary>One of "input", "output", "interrupted" or "host".</summary>
 		public string Kind { get; private set; }
 
 		public HostException(string kind, string message)

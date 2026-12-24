@@ -2,6 +2,7 @@
 #pragma warning disable 1591
 
 using System.Collections.Generic;
+using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.CoreLib
 {
@@ -49,7 +50,18 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				try
 				{
-					DynValue ret = v.Callback.Invoke(executionContext.For(v.Callback), a);
+					Processor.EnterNative();
+					DynValue ret;
+
+					try
+					{
+						ret = v.Callback.Invoke(executionContext.For(v.Callback), a);
+					}
+					finally
+					{
+						Processor.LeaveNative();
+					}
+
 					if (ret.Type == DataType.TailCallRequest && ret.TailCallData.Continuation == null && ret.TailCallData.ErrorHandler == null)
 					{
 						return DynValue.NewTailCallReq(new TailCallData()
@@ -110,6 +122,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		private static DynValue ErrorResult(ScriptExecutionContext executionContext, DynValue messageHandler, ScriptRuntimeException ex)
 		{
 			executionContext.PerformMessageDecorationBeforeUnwind(messageHandler, ex);
+			executionContext.LibraryWork(1000); // as FillDebugData counts an error
 			return DynValue.NewTupleNested(DynValue.False, ex.ErrorValue);
 		}
 

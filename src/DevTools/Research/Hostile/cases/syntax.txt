@@ -1,0 +1,649 @@
+local R=string.rep local function L(s) local f,e=load(s) if not f then return "LOADERR",e end return pcall(f) end
+--- paren 190
+return L([==[return ]==]..R("(",190)..[==[1]==]..R(")",190))
+--- paren-open 190
+return L([==[return ]==]..R("(",190))
+--- table 190
+return L([==[return ]==]..R("{",190)..[==[1]==]..R("}",190))
+--- table-open 190
+return L([==[return ]==]..R("{",190))
+--- tableidx 190
+return L([==[return ]==]..R("{[1]=",190)..[==[1]==]..R("}",190))
+--- tableidx-open 190
+return L([==[return ]==]..R("{[1]=",190))
+--- tablename 190
+return L([==[return ]==]..R("{a=",190)..[==[1]==]..R("}",190))
+--- tablename-open 190
+return L([==[return ]==]..R("{a=",190))
+--- tableexprkey 190
+return L([==[return ]==]..R("{[",190)..[==[1]==]..R("]=1}",190))
+--- tableexprkey-open 190
+return L([==[return ]==]..R("{[",190))
+--- neg 190
+return L([==[return ]==]..R("- ",190)..[==[1]==]..R("",190))
+--- not 190
+return L([==[return ]==]..R("not ",190)..[==[1]==]..R("",190))
+--- len 190
+return L([==[return ]==]..R("#",190)..[==['a']==]..R("",190))
+--- mixunary 190
+return L([==[return ]==]..R("-not#",190)..[==['a']==]..R("",190))
+--- pow_neg 190
+return L([==[return ]==]..R("2^-",190)..[==[1]==]..R("",190))
+--- pow 190
+return L([==[return ]==]..R("2^",190)..[==[1]==]..R("",190))
+--- concat 190
+return L([==[return ]==]..R("'a'..",190)..[==['b']==]..R("",190))
+--- concat_neg 190
+return L([==[return ]==]..R("'a'..-",190)..[==[1]==]..R("",190))
+--- addparen 190
+return L([==[return ]==]..R("1+(",190)..[==[1]==]..R(")",190))
+--- addparen-open 190
+return L([==[return ]==]..R("1+(",190))
+--- and_not 190
+return L([==[return ]==]..R("1 and not ",190)..[==[1]==]..R("",190))
+--- andor 190
+return L([==[return ]==]..R("1 and 2 or ",190)..[==[1]==]..R("",190))
+--- mixprec 190
+return L([==[return ]==]..R("1+2*3^",190)..[==[1]==]..R("",190))
+--- mixprec2 190
+return L([==[return ]==]..R("1 or 2 and 3 < 4 .. 5 + 6 * -7 ^ ",190)..[==[1]==]..R("",190))
+--- cmp 190
+return L([==[return ]==]..R("1==",190)..[==[1]==]..R("",190))
+--- callargs 190
+return L([==[return ]==]..R("f(",190)..[==[1]==]..R(")",190))
+--- callargs-open 190
+return L([==[return ]==]..R("f(",190))
+--- callargs2 190
+return L([==[return ]==]..R("f(1,",190)..[==[1]==]..R(")",190))
+--- callargs2-open 190
+return L([==[return ]==]..R("f(1,",190))
+--- methodargs 190
+return L([==[return ]==]..R("f:m(",190)..[==[1]==]..R(")",190))
+--- methodargs-open 190
+return L([==[return ]==]..R("f:m(",190))
+--- index 190
+return L([==[return ]==]..R("t[",190)..[==[1]==]..R("]",190))
+--- index-open 190
+return L([==[return ]==]..R("t[",190))
+--- funcexpr 190
+return L([==[return ]==]..R("function() return ",190)..[==[1]==]..R(" end",190))
+--- funcexpr-open 190
+return L([==[return ]==]..R("function() return ",190))
+--- funcexprargs 190
+return L([==[return ]==]..R("f(function() return ",190)..[==[1]==]..R(" end)",190))
+--- funcexprargs-open 190
+return L([==[return ]==]..R("f(function() return ",190))
+--- funcstat 190
+return L([==[]==]..R("function f() ",190)..[==[local x]==]..R(" end",190))
+--- funcstat-open 190
+return L([==[]==]..R("function f() ",190))
+--- localfunc 190
+return L([==[]==]..R("local function f() ",190)..[==[local x]==]..R(" end",190))
+--- localfunc-open 190
+return L([==[]==]..R("local function f() ",190))
+--- do 190
+return L([==[]==]..R("do ",190)..[==[local x=1]==]..R(" end",190))
+--- do-open 190
+return L([==[]==]..R("do ",190))
+--- while 190
+return L([==[]==]..R("while true do ",190)..[==[break]==]..R(" end",190))
+--- while-open 190
+return L([==[]==]..R("while true do ",190))
+--- fornum 190
+return L([==[]==]..R("for i=1,1 do ",190)..[==[local x=i]==]..R(" end",190))
+--- fornum-open 190
+return L([==[]==]..R("for i=1,1 do ",190))
+--- forin 190
+return L([==[]==]..R("for k in next,{} do ",190)..[==[local x=k]==]..R(" end",190))
+--- forin-open 190
+return L([==[]==]..R("for k in next,{} do ",190))
+--- repeat 190
+return L([==[]==]..R("repeat ",190)..[==[local x=1]==]..R(" until true",190))
+--- repeat-open 190
+return L([==[]==]..R("repeat ",190))
+--- if 190
+return L([==[]==]..R("if true then ",190)..[==[local x=1]==]..R(" end",190))
+--- if-open 190
+return L([==[]==]..R("if true then ",190))
+--- ifelse 190
+return L([==[]==]..R("if false then else ",190)..[==[local x=1]==]..R(" end",190))
+--- ifelse-open 190
+return L([==[]==]..R("if false then else ",190))
+--- ifcond 190
+return L([==[]==]..R("if (function() ",190)..[==[return 1]==]..R(" end)() then end",190))
+--- ifcond-open 190
+return L([==[]==]..R("if (function() ",190))
+--- elseif 190
+return L("if a then "..R("elseif false then ",190).." end")
+--- callchain 190
+return L([==[f=function() return f end return f]==]..R("()",190)..[==[]==]..R("",190))
+--- strcallchain 190
+return L([==[f=function() return f end return f]==]..R("'a'",190)..[==[]==]..R("",190))
+--- tabcallchain 190
+return L([==[f=function() return f end return f]==]..R("{}",190)..[==[]==]..R("",190))
+--- tabcallnest 190
+return L([==[f=function() return f end return ]==]..R("f{",190)..[==[1]==]..R("}",190))
+--- tabcallnest-open 190
+return L([==[f=function() return f end return ]==]..R("f{",190))
+--- parenindex 190
+return L([==[t={} t.a=t return ]==]..R("(",190)..[==[t]==]..R(").a",190))
+--- parenindex-open 190
+return L([==[t={} t.a=t return ]==]..R("(",190))
+--- parencall 190
+return L([==[f=function() return f end return ]==]..R("(",190)..[==[f]==]..R(")()",190))
+--- parencall-open 190
+return L([==[f=function() return f end return ]==]..R("(",190))
+--- funcname 190
+return L([==[a={} a.a=a function a]==]..R(".a",190)..[==[() end]==]..R("",190))
+--- assignlhs 190
+return L([==[]==]..R("a,",190)..[==[a=1]==]..R("",190))
+--- assignidx 190
+return L([==[t={} ]==]..R("t[1],",190)..[==[a=1]==]..R("",190))
+--- localnames 190
+return L([==[local ]==]..R("a,",190)..[==[a=1]==]..R("",190))
+--- args 190
+return L([==[return f(]==]..R("1,",190)..[==[1]==]..R(")",190))
+--- args-open 190
+return L([==[return f(]==]..R("1,",190))
+--- params 190
+return L([==[return function(]==]..R("a,",190)..[==[a]==]..R(") end",190))
+--- params-open 190
+return L([==[return function(]==]..R("a,",190))
+--- retlist 190
+return L([==[return ]==]..R("1,",190)..[==[1]==]..R("",190))
+--- tableitems 190
+return L([==[return {]==]..R("1,",190)..[==[1]==]..R("}",190))
+--- tableitems-open 190
+return L([==[return {]==]..R("1,",190))
+--- tableitemsf 190
+return L([==[return {]==]..R("a=1,",190)..[==[1]==]..R("}",190))
+--- tableitemsf-open 190
+return L([==[return {]==]..R("a=1,",190))
+--- semis 190
+return L([==[]==]..R(";",190)..[==[]==]..R("",190))
+--- stats 190
+return L([==[]==]..R("a=1 ",190)..[==[]==]..R("",190))
+--- locals 190
+return L([==[]==]..R("local a=1 ",190)..[==[]==]..R("",190))
+--- dos 190
+return L([==[]==]..R("do local a=1 end ",190)..[==[]==]..R("",190))
+--- gotos 190
+return L([==[]==]..R("goto x ",190)..[==[::x::]==]..R("",190))
+--- funcs 190
+return L([==[]==]..R("function f() end ",190)..[==[]==]..R("",190))
+--- openbr 190
+return L([==[return ]==]..R("[",190)..[==[]==]..R("",190))
+--- openlong 190
+return L([==[return []==]..R("=",190)..[==[[a]]==]..R("",190))
+--- esc 190
+return L([==[return ']==]..R("\\a",190)..[==[']==]..R("",190))
+--- decimal 190
+return L([==[return ]==]..R("1",190)..[==[]==]..R("",190))
+--- hex 190
+return L([==[return 0x]==]..R("f",190)..[==[]==]..R("",190))
+--- exp 190
+return L([==[return 1e]==]..R("9",190)..[==[]==]..R("",190))
+--- zeros 190
+return L([==[return 0.]==]..R("0",190)..[==[1]==]..R("",190))
+--- name 190
+return L([==[]==]..R("a",190)..[==[=1]==]..R("",190))
+--- comment 190
+return L([==[--]==]..R("-",190)..[==[]==]..R("",190))
+--- crlf 190
+return L([==[]==]..R("\n",190)..[==[]==]..R("",190))
+--- paren 1000
+return L([==[return ]==]..R("(",1000)..[==[1]==]..R(")",1000))
+--- paren-open 1000
+return L([==[return ]==]..R("(",1000))
+--- table 1000
+return L([==[return ]==]..R("{",1000)..[==[1]==]..R("}",1000))
+--- table-open 1000
+return L([==[return ]==]..R("{",1000))
+--- tableidx 1000
+return L([==[return ]==]..R("{[1]=",1000)..[==[1]==]..R("}",1000))
+--- tableidx-open 1000
+return L([==[return ]==]..R("{[1]=",1000))
+--- tablename 1000
+return L([==[return ]==]..R("{a=",1000)..[==[1]==]..R("}",1000))
+--- tablename-open 1000
+return L([==[return ]==]..R("{a=",1000))
+--- tableexprkey 1000
+return L([==[return ]==]..R("{[",1000)..[==[1]==]..R("]=1}",1000))
+--- tableexprkey-open 1000
+return L([==[return ]==]..R("{[",1000))
+--- neg 1000
+return L([==[return ]==]..R("- ",1000)..[==[1]==]..R("",1000))
+--- not 1000
+return L([==[return ]==]..R("not ",1000)..[==[1]==]..R("",1000))
+--- len 1000
+return L([==[return ]==]..R("#",1000)..[==['a']==]..R("",1000))
+--- mixunary 1000
+return L([==[return ]==]..R("-not#",1000)..[==['a']==]..R("",1000))
+--- pow_neg 1000
+return L([==[return ]==]..R("2^-",1000)..[==[1]==]..R("",1000))
+--- pow 1000
+return L([==[return ]==]..R("2^",1000)..[==[1]==]..R("",1000))
+--- concat 1000
+return L([==[return ]==]..R("'a'..",1000)..[==['b']==]..R("",1000))
+--- concat_neg 1000
+return L([==[return ]==]..R("'a'..-",1000)..[==[1]==]..R("",1000))
+--- addparen 1000
+return L([==[return ]==]..R("1+(",1000)..[==[1]==]..R(")",1000))
+--- addparen-open 1000
+return L([==[return ]==]..R("1+(",1000))
+--- and_not 1000
+return L([==[return ]==]..R("1 and not ",1000)..[==[1]==]..R("",1000))
+--- andor 1000
+return L([==[return ]==]..R("1 and 2 or ",1000)..[==[1]==]..R("",1000))
+--- mixprec 1000
+return L([==[return ]==]..R("1+2*3^",1000)..[==[1]==]..R("",1000))
+--- mixprec2 1000
+return L([==[return ]==]..R("1 or 2 and 3 < 4 .. 5 + 6 * -7 ^ ",1000)..[==[1]==]..R("",1000))
+--- cmp 1000
+return L([==[return ]==]..R("1==",1000)..[==[1]==]..R("",1000))
+--- callargs 1000
+return L([==[return ]==]..R("f(",1000)..[==[1]==]..R(")",1000))
+--- callargs-open 1000
+return L([==[return ]==]..R("f(",1000))
+--- callargs2 1000
+return L([==[return ]==]..R("f(1,",1000)..[==[1]==]..R(")",1000))
+--- callargs2-open 1000
+return L([==[return ]==]..R("f(1,",1000))
+--- methodargs 1000
+return L([==[return ]==]..R("f:m(",1000)..[==[1]==]..R(")",1000))
+--- methodargs-open 1000
+return L([==[return ]==]..R("f:m(",1000))
+--- index 1000
+return L([==[return ]==]..R("t[",1000)..[==[1]==]..R("]",1000))
+--- index-open 1000
+return L([==[return ]==]..R("t[",1000))
+--- funcexpr 1000
+return L([==[return ]==]..R("function() return ",1000)..[==[1]==]..R(" end",1000))
+--- funcexpr-open 1000
+return L([==[return ]==]..R("function() return ",1000))
+--- funcexprargs 1000
+return L([==[return ]==]..R("f(function() return ",1000)..[==[1]==]..R(" end)",1000))
+--- funcexprargs-open 1000
+return L([==[return ]==]..R("f(function() return ",1000))
+--- funcstat 1000
+return L([==[]==]..R("function f() ",1000)..[==[local x]==]..R(" end",1000))
+--- funcstat-open 1000
+return L([==[]==]..R("function f() ",1000))
+--- localfunc 1000
+return L([==[]==]..R("local function f() ",1000)..[==[local x]==]..R(" end",1000))
+--- localfunc-open 1000
+return L([==[]==]..R("local function f() ",1000))
+--- do 1000
+return L([==[]==]..R("do ",1000)..[==[local x=1]==]..R(" end",1000))
+--- do-open 1000
+return L([==[]==]..R("do ",1000))
+--- while 1000
+return L([==[]==]..R("while true do ",1000)..[==[break]==]..R(" end",1000))
+--- while-open 1000
+return L([==[]==]..R("while true do ",1000))
+--- fornum 1000
+return L([==[]==]..R("for i=1,1 do ",1000)..[==[local x=i]==]..R(" end",1000))
+--- fornum-open 1000
+return L([==[]==]..R("for i=1,1 do ",1000))
+--- forin 1000
+return L([==[]==]..R("for k in next,{} do ",1000)..[==[local x=k]==]..R(" end",1000))
+--- forin-open 1000
+return L([==[]==]..R("for k in next,{} do ",1000))
+--- repeat 1000
+return L([==[]==]..R("repeat ",1000)..[==[local x=1]==]..R(" until true",1000))
+--- repeat-open 1000
+return L([==[]==]..R("repeat ",1000))
+--- if 1000
+return L([==[]==]..R("if true then ",1000)..[==[local x=1]==]..R(" end",1000))
+--- if-open 1000
+return L([==[]==]..R("if true then ",1000))
+--- ifelse 1000
+return L([==[]==]..R("if false then else ",1000)..[==[local x=1]==]..R(" end",1000))
+--- ifelse-open 1000
+return L([==[]==]..R("if false then else ",1000))
+--- ifcond 1000
+return L([==[]==]..R("if (function() ",1000)..[==[return 1]==]..R(" end)() then end",1000))
+--- ifcond-open 1000
+return L([==[]==]..R("if (function() ",1000))
+--- elseif 1000
+return L("if a then "..R("elseif false then ",1000).." end")
+--- callchain 1000
+return L([==[f=function() return f end return f]==]..R("()",1000)..[==[]==]..R("",1000))
+--- strcallchain 1000
+return L([==[f=function() return f end return f]==]..R("'a'",1000)..[==[]==]..R("",1000))
+--- tabcallchain 1000
+return L([==[f=function() return f end return f]==]..R("{}",1000)..[==[]==]..R("",1000))
+--- tabcallnest 1000
+return L([==[f=function() return f end return ]==]..R("f{",1000)..[==[1]==]..R("}",1000))
+--- tabcallnest-open 1000
+return L([==[f=function() return f end return ]==]..R("f{",1000))
+--- parenindex 1000
+return L([==[t={} t.a=t return ]==]..R("(",1000)..[==[t]==]..R(").a",1000))
+--- parenindex-open 1000
+return L([==[t={} t.a=t return ]==]..R("(",1000))
+--- parencall 1000
+return L([==[f=function() return f end return ]==]..R("(",1000)..[==[f]==]..R(")()",1000))
+--- parencall-open 1000
+return L([==[f=function() return f end return ]==]..R("(",1000))
+--- funcname 1000
+return L([==[a={} a.a=a function a]==]..R(".a",1000)..[==[() end]==]..R("",1000))
+--- assignlhs 1000
+return L([==[]==]..R("a,",1000)..[==[a=1]==]..R("",1000))
+--- assignidx 1000
+return L([==[t={} ]==]..R("t[1],",1000)..[==[a=1]==]..R("",1000))
+--- localnames 1000
+return L([==[local ]==]..R("a,",1000)..[==[a=1]==]..R("",1000))
+--- args 1000
+return L([==[return f(]==]..R("1,",1000)..[==[1]==]..R(")",1000))
+--- args-open 1000
+return L([==[return f(]==]..R("1,",1000))
+--- params 1000
+return L([==[return function(]==]..R("a,",1000)..[==[a]==]..R(") end",1000))
+--- params-open 1000
+return L([==[return function(]==]..R("a,",1000))
+--- retlist 1000
+return L([==[return ]==]..R("1,",1000)..[==[1]==]..R("",1000))
+--- tableitems 1000
+return L([==[return {]==]..R("1,",1000)..[==[1]==]..R("}",1000))
+--- tableitems-open 1000
+return L([==[return {]==]..R("1,",1000))
+--- tableitemsf 1000
+return L([==[return {]==]..R("a=1,",1000)..[==[1]==]..R("}",1000))
+--- tableitemsf-open 1000
+return L([==[return {]==]..R("a=1,",1000))
+--- semis 1000
+return L([==[]==]..R(";",1000)..[==[]==]..R("",1000))
+--- stats 1000
+return L([==[]==]..R("a=1 ",1000)..[==[]==]..R("",1000))
+--- locals 1000
+return L([==[]==]..R("local a=1 ",1000)..[==[]==]..R("",1000))
+--- dos 1000
+return L([==[]==]..R("do local a=1 end ",1000)..[==[]==]..R("",1000))
+--- gotos 1000
+return L([==[]==]..R("goto x ",1000)..[==[::x::]==]..R("",1000))
+--- funcs 1000
+return L([==[]==]..R("function f() end ",1000)..[==[]==]..R("",1000))
+--- openbr 1000
+return L([==[return ]==]..R("[",1000)..[==[]==]..R("",1000))
+--- openlong 1000
+return L([==[return []==]..R("=",1000)..[==[[a]]==]..R("",1000))
+--- esc 1000
+return L([==[return ']==]..R("\\a",1000)..[==[']==]..R("",1000))
+--- decimal 1000
+return L([==[return ]==]..R("1",1000)..[==[]==]..R("",1000))
+--- hex 1000
+return L([==[return 0x]==]..R("f",1000)..[==[]==]..R("",1000))
+--- exp 1000
+return L([==[return 1e]==]..R("9",1000)..[==[]==]..R("",1000))
+--- zeros 1000
+return L([==[return 0.]==]..R("0",1000)..[==[1]==]..R("",1000))
+--- name 1000
+return L([==[]==]..R("a",1000)..[==[=1]==]..R("",1000))
+--- comment 1000
+return L([==[--]==]..R("-",1000)..[==[]==]..R("",1000))
+--- crlf 1000
+return L([==[]==]..R("\n",1000)..[==[]==]..R("",1000))
+--- paren 100000
+return L([==[return ]==]..R("(",100000)..[==[1]==]..R(")",100000))
+--- paren-open 100000
+return L([==[return ]==]..R("(",100000))
+--- table 100000
+return L([==[return ]==]..R("{",100000)..[==[1]==]..R("}",100000))
+--- table-open 100000
+return L([==[return ]==]..R("{",100000))
+--- tableidx 100000
+return L([==[return ]==]..R("{[1]=",100000)..[==[1]==]..R("}",100000))
+--- tableidx-open 100000
+return L([==[return ]==]..R("{[1]=",100000))
+--- tablename 100000
+return L([==[return ]==]..R("{a=",100000)..[==[1]==]..R("}",100000))
+--- tablename-open 100000
+return L([==[return ]==]..R("{a=",100000))
+--- tableexprkey 100000
+return L([==[return ]==]..R("{[",100000)..[==[1]==]..R("]=1}",100000))
+--- tableexprkey-open 100000
+return L([==[return ]==]..R("{[",100000))
+--- neg 100000
+return L([==[return ]==]..R("- ",100000)..[==[1]==]..R("",100000))
+--- not 100000
+return L([==[return ]==]..R("not ",100000)..[==[1]==]..R("",100000))
+--- len 100000
+return L([==[return ]==]..R("#",100000)..[==['a']==]..R("",100000))
+--- mixunary 100000
+return L([==[return ]==]..R("-not#",100000)..[==['a']==]..R("",100000))
+--- pow_neg 100000
+return L([==[return ]==]..R("2^-",100000)..[==[1]==]..R("",100000))
+--- pow 100000
+return L([==[return ]==]..R("2^",100000)..[==[1]==]..R("",100000))
+--- concat 100000
+return L([==[return ]==]..R("'a'..",100000)..[==['b']==]..R("",100000))
+--- concat_neg 100000
+return L([==[return ]==]..R("'a'..-",100000)..[==[1]==]..R("",100000))
+--- addparen 100000
+return L([==[return ]==]..R("1+(",100000)..[==[1]==]..R(")",100000))
+--- addparen-open 100000
+return L([==[return ]==]..R("1+(",100000))
+--- and_not 100000
+return L([==[return ]==]..R("1 and not ",100000)..[==[1]==]..R("",100000))
+--- andor 100000
+return L([==[return ]==]..R("1 and 2 or ",100000)..[==[1]==]..R("",100000))
+--- mixprec 100000
+return L([==[return ]==]..R("1+2*3^",100000)..[==[1]==]..R("",100000))
+--- mixprec2 100000
+return L([==[return ]==]..R("1 or 2 and 3 < 4 .. 5 + 6 * -7 ^ ",100000)..[==[1]==]..R("",100000))
+--- cmp 100000
+return L([==[return ]==]..R("1==",100000)..[==[1]==]..R("",100000))
+--- callargs 100000
+return L([==[return ]==]..R("f(",100000)..[==[1]==]..R(")",100000))
+--- callargs-open 100000
+return L([==[return ]==]..R("f(",100000))
+--- callargs2 100000
+return L([==[return ]==]..R("f(1,",100000)..[==[1]==]..R(")",100000))
+--- callargs2-open 100000
+return L([==[return ]==]..R("f(1,",100000))
+--- methodargs 100000
+return L([==[return ]==]..R("f:m(",100000)..[==[1]==]..R(")",100000))
+--- methodargs-open 100000
+return L([==[return ]==]..R("f:m(",100000))
+--- index 100000
+return L([==[return ]==]..R("t[",100000)..[==[1]==]..R("]",100000))
+--- index-open 100000
+return L([==[return ]==]..R("t[",100000))
+--- funcexpr 100000
+return L([==[return ]==]..R("function() return ",100000)..[==[1]==]..R(" end",100000))
+--- funcexpr-open 100000
+return L([==[return ]==]..R("function() return ",100000))
+--- funcexprargs 100000
+return L([==[return ]==]..R("f(function() return ",100000)..[==[1]==]..R(" end)",100000))
+--- funcexprargs-open 100000
+return L([==[return ]==]..R("f(function() return ",100000))
+--- funcstat 100000
+return L([==[]==]..R("function f() ",100000)..[==[local x]==]..R(" end",100000))
+--- funcstat-open 100000
+return L([==[]==]..R("function f() ",100000))
+--- localfunc 100000
+return L([==[]==]..R("local function f() ",100000)..[==[local x]==]..R(" end",100000))
+--- localfunc-open 100000
+return L([==[]==]..R("local function f() ",100000))
+--- do 100000
+return L([==[]==]..R("do ",100000)..[==[local x=1]==]..R(" end",100000))
+--- do-open 100000
+return L([==[]==]..R("do ",100000))
+--- while 100000
+return L([==[]==]..R("while true do ",100000)..[==[break]==]..R(" end",100000))
+--- while-open 100000
+return L([==[]==]..R("while true do ",100000))
+--- fornum 100000
+return L([==[]==]..R("for i=1,1 do ",100000)..[==[local x=i]==]..R(" end",100000))
+--- fornum-open 100000
+return L([==[]==]..R("for i=1,1 do ",100000))
+--- forin 100000
+return L([==[]==]..R("for k in next,{} do ",100000)..[==[local x=k]==]..R(" end",100000))
+--- forin-open 100000
+return L([==[]==]..R("for k in next,{} do ",100000))
+--- repeat 100000
+return L([==[]==]..R("repeat ",100000)..[==[local x=1]==]..R(" until true",100000))
+--- repeat-open 100000
+return L([==[]==]..R("repeat ",100000))
+--- if 100000
+return L([==[]==]..R("if true then ",100000)..[==[local x=1]==]..R(" end",100000))
+--- if-open 100000
+return L([==[]==]..R("if true then ",100000))
+--- ifelse 100000
+return L([==[]==]..R("if false then else ",100000)..[==[local x=1]==]..R(" end",100000))
+--- ifelse-open 100000
+return L([==[]==]..R("if false then else ",100000))
+--- ifcond 100000
+return L([==[]==]..R("if (function() ",100000)..[==[return 1]==]..R(" end)() then end",100000))
+--- ifcond-open 100000
+return L([==[]==]..R("if (function() ",100000))
+--- elseif 100000
+return L("if a then "..R("elseif false then ",100000).." end")
+--- callchain 100000
+return L([==[f=function() return f end return f]==]..R("()",100000)..[==[]==]..R("",100000))
+--- strcallchain 100000
+return L([==[f=function() return f end return f]==]..R("'a'",100000)..[==[]==]..R("",100000))
+--- tabcallchain 100000
+return L([==[f=function() return f end return f]==]..R("{}",100000)..[==[]==]..R("",100000))
+--- tabcallnest 100000
+return L([==[f=function() return f end return ]==]..R("f{",100000)..[==[1]==]..R("}",100000))
+--- tabcallnest-open 100000
+return L([==[f=function() return f end return ]==]..R("f{",100000))
+--- parenindex 100000
+return L([==[t={} t.a=t return ]==]..R("(",100000)..[==[t]==]..R(").a",100000))
+--- parenindex-open 100000
+return L([==[t={} t.a=t return ]==]..R("(",100000))
+--- parencall 100000
+return L([==[f=function() return f end return ]==]..R("(",100000)..[==[f]==]..R(")()",100000))
+--- parencall-open 100000
+return L([==[f=function() return f end return ]==]..R("(",100000))
+--- funcname 100000
+return L([==[a={} a.a=a function a]==]..R(".a",100000)..[==[() end]==]..R("",100000))
+--- assignlhs 100000
+return L([==[]==]..R("a,",100000)..[==[a=1]==]..R("",100000))
+--- assignidx 100000
+return L([==[t={} ]==]..R("t[1],",100000)..[==[a=1]==]..R("",100000))
+--- localnames 100000
+return L([==[local ]==]..R("a,",100000)..[==[a=1]==]..R("",100000))
+--- args 100000
+return L([==[return f(]==]..R("1,",100000)..[==[1]==]..R(")",100000))
+--- args-open 100000
+return L([==[return f(]==]..R("1,",100000))
+--- params 100000
+return L([==[return function(]==]..R("a,",100000)..[==[a]==]..R(") end",100000))
+--- params-open 100000
+return L([==[return function(]==]..R("a,",100000))
+--- retlist 100000
+return L([==[return ]==]..R("1,",100000)..[==[1]==]..R("",100000))
+--- tableitems 100000
+return L([==[return {]==]..R("1,",100000)..[==[1]==]..R("}",100000))
+--- tableitems-open 100000
+return L([==[return {]==]..R("1,",100000))
+--- tableitemsf 100000
+return L([==[return {]==]..R("a=1,",100000)..[==[1]==]..R("}",100000))
+--- tableitemsf-open 100000
+return L([==[return {]==]..R("a=1,",100000))
+--- semis 100000
+return L([==[]==]..R(";",100000)..[==[]==]..R("",100000))
+--- stats 100000
+return L([==[]==]..R("a=1 ",100000)..[==[]==]..R("",100000))
+--- locals 100000
+return L([==[]==]..R("local a=1 ",100000)..[==[]==]..R("",100000))
+--- dos 100000
+return L([==[]==]..R("do local a=1 end ",100000)..[==[]==]..R("",100000))
+--- gotos 100000
+return L([==[]==]..R("goto x ",100000)..[==[::x::]==]..R("",100000))
+--- funcs 100000
+return L([==[]==]..R("function f() end ",100000)..[==[]==]..R("",100000))
+--- openbr 100000
+return L([==[return ]==]..R("[",100000)..[==[]==]..R("",100000))
+--- openlong 100000
+return L([==[return []==]..R("=",100000)..[==[[a]]==]..R("",100000))
+--- esc 100000
+return L([==[return ']==]..R("\\a",100000)..[==[']==]..R("",100000))
+--- decimal 100000
+return L([==[return ]==]..R("1",100000)..[==[]==]..R("",100000))
+--- hex 100000
+return L([==[return 0x]==]..R("f",100000)..[==[]==]..R("",100000))
+--- exp 100000
+return L([==[return 1e]==]..R("9",100000)..[==[]==]..R("",100000))
+--- zeros 100000
+return L([==[return 0.]==]..R("0",100000)..[==[1]==]..R("",100000))
+--- name 100000
+return L([==[]==]..R("a",100000)..[==[=1]==]..R("",100000))
+--- comment 100000
+return L([==[--]==]..R("-",100000)..[==[]==]..R("",100000))
+--- crlf 100000
+return L([==[]==]..R("\n",100000)..[==[]==]..R("",100000))
+--- labels 20000
+local t={} for i=1,20000 do t[i]="::l"..i..":: " end return L(table.concat(t))
+--- gotolabels 20000
+local t={} for i=1,20000 do t[i]="goto l"..i.." ::l"..i..":: " end return L(table.concat(t))
+--- gotos fwd 20000
+local t={} for i=1,20000 do t[i]="goto l"..i.." " end for i=1,20000 do t[#t+1]="::l"..i..":: " end return L(table.concat(t))
+--- distinct locals 20000
+local t={} for i=1,20000 do t[i]="local l"..i.."="..i.." " end return L(table.concat(t))
+--- distinct locals 150 x used
+local t={} for i=1,150 do t[i]="local l"..i.."="..i.." " end return L(table.concat(t).." return l1+l150")
+--- distinct globals 100000
+local t={} for i=1,100000 do t[i]="g"..i.."="..i.." " end return L(table.concat(t))
+--- upvalues 20000
+local t={} for i=1,20000 do t[i]="local l"..i.."="..i.." " end t[#t+1]="return function() return 0" for i=1,20000 do t[#t+1]="+l"..i end t[#t+1]=" end" return L(table.concat(t))
+--- params distinct 20000
+local t={} for i=1,20000 do t[i]="p"..i end return L("return function("..table.concat(t,",")..") end")
+--- blocks locals 20000
+local t={} for i=1,20000 do t[i]="do local l"..i.."="..i.." end " end return L(table.concat(t))
+--- closures 20000
+local t={} for i=1,20000 do t[i]="local function f"..i.."() return f"..(i>1 and i-1 or 1).." end " end return L(table.concat(t))
+--- upvalue through 190 functions
+return L("local a=1 return "..R("(function() return ",90).."a"..R(" end)()",90))
+--- nested functions wide
+local s="local x" for i=1,12 do s="local function f() "..s.." "..s.." end" end return L(s)
+--- 5000 returns
+return L(R("if x then return 1 end ",50000))
+--- breaks
+return L("while true do "..R("if x then break end ",50000).." break end")
+--- huge concat consts
+return L("return "..R("1 ..",100000).." 2")
+--- value stack concat calls
+f=function() return "a" end return L("return "..R("f()..",100000).."f()")
+--- value stack args
+return L("return select('#', "..R("f,",70000).." 1)")
+--- value stack nested
+f=function(...) return ... end return L("return "..R("f(1,2,3,4,5,6,7,8,9,",150).."1"..R(")",150))
+--- value stack pow
+x=1 return L("return "..R("x^",100000).."x")
+--- constant folding pow
+return L("return "..R("2^",100000).."1")
+--- unfinished long str
+return L("return [["..R("a",1000000))
+--- unfinished str
+return L("return \""..R("a",1000000))
+--- bad char
+return L(R("$",1000000))
+--- nul
+return L(R("\0",1000000))
+--- many errors
+for i=1,20000 do load("x = = "..i) end return "ok"
+--- dynamic deep paren
+return pcall(dynamic.eval, R("(",100000).."1"..R(")",100000))
+--- dynamic add
+return pcall(dynamic.eval, R("1+",100000).."1")
+--- dynamic pow
+return pcall(dynamic.eval, R("1^",100000).."1")
+--- dynamic concat
+return pcall(dynamic.eval, R("1 ..",100000).."1")
+--- dynamic neg
+return pcall(dynamic.eval, R("- ",150).."1")
+--- dynamic index
+return pcall(dynamic.eval, "_G"..R("._G",100000))
+--- dynamic call
+return pcall(dynamic.eval, "f()")
+--- dynamic table
+return pcall(dynamic.eval, "{1,2}")
+--- dynamic function
+return pcall(dynamic.eval, "function() end")
+--- dynamic garbage
+local r={} for _,s in ipairs{"","1 1","...","x.","(","1+","return 1","nil.x","{}.x","#nil","-{}","1<{}","'a'+1","a:b()","_ENV","1..","'"} do r[#r+1]=tostring(select(2,pcall(dynamic.eval,s))) end return table.concat(r," ; ")
+--- dynamic prepare
+return pcall(dynamic.prepare, R("1+",100000).."1")

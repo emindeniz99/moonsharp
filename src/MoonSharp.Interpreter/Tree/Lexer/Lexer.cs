@@ -17,9 +17,13 @@ namespace MoonSharp.Interpreter.Tree
 		bool m_Json = false;
 		// One string per identifier (Script.CompiledNames); null for JSON.
 		Dictionary<string, string> m_Names;
+		// Takes the steps of the lexer, so that load and json.parse of a long text can be interrupted; or null.
+		Execution.VM.Processor m_Processor;
 
-		public Lexer(int sourceID, string scriptContent, bool autoSkipComments, Dictionary<string, string> names = null)
+		public Lexer(int sourceID, string scriptContent, bool autoSkipComments, Dictionary<string, string> names = null,
+			Execution.VM.Processor processor = null)
 		{
+			m_Processor = processor;
 			m_Code = scriptContent;
 			m_SourceId = sourceID;
 			m_Names = names;
@@ -35,9 +39,9 @@ namespace MoonSharp.Interpreter.Tree
 		/// A lexer for JSON: "[[" opens two arrays instead of a Lua long string, and strings use
 		/// JSON's escapes instead of Lua's.
 		/// </summary>
-		internal static Lexer ForJson(string json)
+		internal static Lexer ForJson(string json, Execution.VM.Processor processor)
 		{
-			return new Lexer(0, json, false) { m_Json = true };
+			return new Lexer(0, json, false, null, processor) { m_Json = true };
 		}
 
 		public Token Current
@@ -66,7 +70,11 @@ namespace MoonSharp.Interpreter.Tree
 
 		public void Next()
 		{
+			int start = m_Cursor;
 			m_Current = FetchNewToken();
+
+			if (m_Processor != null)
+				m_Processor.WorkInCall(1 + ((m_Cursor - start) >> 4));
 		}
 
 		public Token PeekNext()
@@ -277,10 +285,12 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			// here we are at the first '=' or second '['
 			StringBuilder text = new StringBuilder(1024);
-			string end_pattern = "]";
+			string end_pattern;
 
 			if (startpattern == null)
 			{
+				int start = m_Cursor;
+
 				for (char c = CursorChar(); ; c = CursorCharNext())
 				{
 					if (c == '\0' || !CursorNotEof())
@@ -289,14 +299,14 @@ namespace MoonSharp.Interpreter.Tree
 							CreateToken(TokenType.Invalid, fromLine, fromCol),
 							"unfinished long {0} near '<eof>'", subtypeforerrors) { IsPrematureStreamTermination = true };
 					}
-					else if (c == '=')
-					{
-						end_pattern += "=";
-					}
 					else if (c == '[')
 					{
-						end_pattern += "]";
+						end_pattern = "]" + new string('=', m_Cursor - start) + "]";
 						break;
+					}
+					else if (c == '=')
+					{
+						continue;
 					}
 					else
 					{

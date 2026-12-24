@@ -194,7 +194,7 @@ namespace MoonSharp.Interpreter.CoreLib
         }
 
         // The longest string the CLR allocates (String's own limit on 64-bit runtimes).
-        const int MaxStringLength = 0x3FFFFFDF;
+        internal const int MaxStringLength = 0x3FFFFFDF;
 
         [MoonSharpModuleMethod]
         public static DynValue rep(ScriptExecutionContext executionContext, CallbackArguments args)

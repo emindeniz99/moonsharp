@@ -1,0 +1,182 @@
+--- a/src/MoonSharp.Interpreter/Script.cs
++++ b/src/MoonSharp.Interpreter/Script.cs
+@@ -510,11 +510,11 @@
+ 				{
+ 					c = new Closure(this, address,
+ 						new SymbolRef[] { SymbolRef.Upvalue(WellKnownSymbols.ENV, 0) },
+-						new DynValue[] { meta.Value });
++						new DynValue[] { meta.Value }) { Code = m_ByteCode.GetCodeArray() };
+ 				}
+ 				else
+ 				{
+-					c = new Closure(this, address, new SymbolRef[0], new DynValue[0]);
++					c = new Closure(this, address, new SymbolRef[0], new DynValue[0]) { Code = m_ByteCode.GetCodeArray() };
+ 				}
+ 			}
+ 			else
+@@ -527,7 +527,7 @@
+ 					DynValue.NewTable(envTable)
+ 				};
+ 
+-				c = new Closure(this, address, syms, vals);
++				c = new Closure(this, address, syms, vals) { Code = m_ByteCode.GetCodeArray() };
+ 			}
+ 
+ 			return DynValue.NewClosure(c);
+--- a/src/MoonSharp.Interpreter/DataTypes/Closure.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/Closure.cs
+@@ -51,6 +51,7 @@
+ 		/// The captured variables, in the order of the function's upvalue symbols.
+ 		/// </summary>
+ 		internal readonly Upvalue[] Upvalues;
++		internal Execution.VM.Instruction[] Code;
+ 
+ 		// The upvalue symbols of the function prototype (a SymbolRef[]), shared by every closure made from it;
+ 		// only the debugger and the debug library read their names. Once ToDelegate has made a delegate, a
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -66,15 +66,13 @@
+ 				if (instructionPtr < 0)
+ 					goto return_to_native_code;
+ 
++				code = CurrentCode(code);
++
+ 				while (true)
+ 				{
+ 					Instruction i;
+ 
+-					if ((uint)instructionPtr >= (uint)code.Length || (i = code[instructionPtr]) == null)
+-					{
+-						code = m_RootChunk.GetCodeArray();
+-						i = code[instructionPtr];
+-					}
++					i = code[instructionPtr];
+ 
+ 					// One countdown, shared by every loop of this Script, drives the slow path: the
+ 					// interrupt handler every INTERRUPT_INTERVAL instructions, and the debugger on every
+@@ -135,6 +133,7 @@
+ 								{
+ 									if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+ 									basePointer = CurrentBasePointer();
++									code = CurrentCode(code);
+ 								}
+ 							}
+ 							break;
+@@ -148,6 +147,7 @@
+ 								{
+ 									if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+ 									basePointer = CurrentBasePointer();
++									code = CurrentCode(code);
+ 								}
+ 							}
+ 							break;
+@@ -161,6 +161,7 @@
+ 								{
+ 									if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+ 									basePointer = CurrentBasePointer();
++									code = CurrentCode(code);
+ 								}
+ 							}
+ 							break;
+@@ -174,6 +175,7 @@
+ 								{
+ 									if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+ 									basePointer = CurrentBasePointer();
++									code = CurrentCode(code);
+ 								}
+ 							}
+ 							break;
+@@ -187,6 +189,7 @@
+ 								{
+ 									if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+ 									basePointer = CurrentBasePointer();
++									code = CurrentCode(code);
+ 								}
+ 							}
+ 							break;
+@@ -200,6 +203,7 @@
+ 								{
+ 									if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+ 									basePointer = CurrentBasePointer();
++									code = CurrentCode(code);
+ 								}
+ 							}
+ 							break;
+@@ -213,6 +217,7 @@
+ 								{
+ 									if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+ 									basePointer = CurrentBasePointer();
++									code = CurrentCode(code);
+ 								}
+ 							}
+ 							break;
+@@ -221,6 +226,7 @@
+ 							instructionPtr = Internal_ExecCall(i.NumVal, instructionPtr, null, null, i.OpCode == OpCode.ThisCall, i);
+ 							if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+ 							basePointer = CurrentBasePointer();
++							code = CurrentCode(code);
+ 							break;
+ 						case OpCode.Scalar:
+ 							{
+@@ -289,6 +295,7 @@
+ 							if (instructionPtr < 0)
+ 								goto return_to_native_code;
+ 							basePointer = CurrentBasePointer();
++							code = CurrentCode(code);
+ 							break;
+ 						case OpCode.Incr:
+ 							ExecIncr(i);
+@@ -356,6 +363,7 @@
+ 									{
+ 										if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+ 										basePointer = CurrentBasePointer();
++										code = CurrentCode(code);
+ 									}
+ 								}
+ 								else
+@@ -446,6 +454,7 @@
+ 									{
+ 										if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+ 										basePointer = CurrentBasePointer();
++										code = CurrentCode(code);
+ 									}
+ 								}
+ 								else
+@@ -539,6 +548,7 @@
+ 								{
+ 									if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+ 									basePointer = CurrentBasePointer();
++									code = CurrentCode(code);
+ 								}
+ 							}
+ 							break;
+@@ -554,6 +564,7 @@
+ 								{
+ 									if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
+ 									basePointer = CurrentBasePointer();
++									code = CurrentCode(code);
+ 								}
+ 							}
+ 							break;
+@@ -869,7 +880,7 @@
+ 				}
+ 			}
+ 
+-			m_ValueStack.Push(LuaValue.FromObject(DataType.Function, new Closure(this.m_Script, i.NumVal, symbols, upvalues)));
++			m_ValueStack.Push(LuaValue.FromObject(DataType.Function, new Closure(this.m_Script, i.NumVal, symbols, upvalues) { Code = m_ExecutionStack.Peek().Function.Code }));
+ 		}
+ 
+ 		private void ExecMkTuple(Instruction i)
+@@ -1111,6 +1122,12 @@
+ 				case OpCode.JGt: return c > 0 ? 1 : 0;
+ 				default: return c >= 0 ? 1 : 0;
+ 			}
++		}
++
++		private Instruction[] CurrentCode(Instruction[] code)
++		{
++			Closure f = m_ExecutionStack.Peek().Function;
++			return f != null ? f.Code : code;
+ 		}
+ 
+ 		private int CurrentBasePointer()

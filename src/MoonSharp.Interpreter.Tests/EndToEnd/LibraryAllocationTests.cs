@@ -97,6 +97,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void AllocationBudget_TableConstructorOfFourFields()
+		{
+			AllocationBudgetTests.SkipUnlessMeasurable();
+			Func<string, double> bytes = fields => AllocationBudgetTests.BytesPerIteration(
+				AllocationBudgetTests.LuaLoop(new Script(), "return function(n) for i = 1, n do local t = { " + fields + " } end end"), 1000);
+
+			// Entries come in powers of two, 4 at least; a value by position takes one of them.
+			double four = bytes("a = 1, b = 2, c = 3, d = 4");
+			Assert.IsTrue(Math.Abs(bytes("a = 1") - four) < 1);
+			Assert.IsTrue(four + 100 < bytes("a = 1, b = 2, c = 3, d = 4, e = 5"));
+			Assert.IsTrue(Math.Abs(bytes("a = 1, b = 2, c = 3, d = 4, e = 5") - bytes("a = 1, b = 2, c = 3, d = 4, e = 5, f = 6, g = 7, h = 8")) < 1);
+		}
+
+		[Test]
 		public void LibraryResults_StringResultsAllocateTheString()
 		{
 			// The result string is 32 bytes, a string argument's DynValue 40. 112 bytes before.

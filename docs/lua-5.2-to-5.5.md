@@ -12,6 +12,10 @@ script, and both can run in one process.
 A script keeps its version: setting another one on its options throws. A chunk compiled to bytecode (`Script.Dump`)
 loads only in a script of the version that compiled it, so compile again or load it in a Lua 5.2 script.
 
+**The default stays Lua 5.5 for the whole major version of this library.** A newer language can come as a choice in an update, never as the
+default, so an update does not change what the scripts of a game do. What says the version of a script today: the host that creates it, a
+dump (another version refuses it) and the line `lua 5.5` of an [update's manifest](script-updates.md). A loose `.lua` file cannot say it.
+
 Nothing below applies to a script that runs Lua 5.2. [lua-differences.md](lua-differences.md) lists where this
 interpreter differs from the reference Lua of either version, and [MIGRATING.md](MIGRATING.md) has every change
 with its reason.

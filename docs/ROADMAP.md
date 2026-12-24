@@ -553,6 +553,17 @@ What a first release needs is on a page of its own, with the steps: [release-rea
 - `string.char` out of range and `assert` with a message that is not a string: follow Lua 5.2? ([2026-12-24-lua52-library-calls.md](research/2026-12-24-lua52-library-calls.md#left-as-they-are))
 - Luau's library for scripts that use its syntax? About 20 small functions are missing: `string.split`; `table.clear`, `clone`, `create`, `find`, `freeze`, `isfrozen` and `move`; `math.clamp`, `round`, `sign`, `lerp`, `map`, `isnan`, `isinf` and `isfinite`; `bit32.byteswap`, `countlz` and `countrz`; `coroutine.close` and `isyieldable`. Estimated, not built: 4 to 8 KB of `MoonSharp.Interpreter.dll` (today's functions in `math` and `bit32` have 80 to 95 bytes of IL each and those in `table` 380, and their metadata takes about as much again). Not counted: `buffer` (30 functions), `vector` (16), `utf8` (6), `string.pack` (3) and `math.noise`, which are parts of their own. If yes: a `CoreModules` flag of its own, so that nobody else gets the names? `table.freeze` can use `Table.ReadOnly`.
 - From the first hour of a new user ([research/2026-12-24-first-hour.md](research/2026-12-24-first-hour.md#left-by-how-many-users-it-stops)): a NuGet name of its own for this fork, since `dotnet add package MoonSharp` installs the original; whether `require` finds `?.lua` in a new .NET project; whether `UserData.Create` throws for a type that is not registered.
+- A first line that says the version of a loose file, `--!lua 5.2`? The design, not built:
+  1. The line is the first of the file, after a byte order mark and a `#` line: exactly `--!lua 5.2` or `--!lua 5.5`. For any other Lua it is a comment.
+  2. It refuses, it does not switch: the numbers of a `Script` belong to one version, so one file in it cannot have another.
+  3. The error is a `SyntaxErrorException` (kind `syntax`) at that line: "this file is for Lua 5.2 and the script runs Lua 5.5".
+  4. The check is where text becomes a chunk, so `DoString`, `require`, `load` and the JSON hosts all have it; it compares a few characters of each chunk.
+  5. A file without the line loads as today. `--!lua 5.6` and `--!lua x` are errors too. `--!strict` and other `--!` lines stay comments.
+  6. `Script.TryReadLanguageVersion(source, out version)` tells a host which `Script` to create for a mod.
+  7. A dump keeps its own mark, and the manifest its line: a file in a download that says something else is refused by 2.
+  8. Cost: half a day with tests and the LuaCATS and Luau sides [U].
+  9. Can it wait? Yes: until then the line is a comment, so a later version adds a refusal only for files that carry it. What cannot be repaired later is a mod of today without a line.
+  10. Advice: name the line in the documentation of the first release, so that mods carry it from day one, and build the check when a game has mods. For scripts that ship with a game or its updates it adds nothing.
 - Approval before any upstream pull request.
 - Per-script type registries (#181), postponed; details in [upstream-issues.md](upstream-issues.md#decisions-for-the-owner).
 - What Lua 5.5 mode still lacks, in one place (2026-12-24; details in [lua-differences.md](lua-differences.md#lua-55-mode)

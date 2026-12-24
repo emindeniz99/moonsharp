@@ -4291,8 +4291,9 @@ after `in`, `__pairs`, `__ipairs`, `__iterator`, `__call`, Luau's `for k, v in t
 line kept 8 KB more each time.
 
 **After:** the functions of a chunk hold it, and so do the calls and coroutines that run them. When none is left, the collector frees the code, the
-positions and the text. The chunk that ran last stays until the `Script` runs or loads another one. The `Script` keeps the name of each chunk, about 85 bytes with it, so that an error raised earlier still says where. While a
-debugger is attached the `Script` holds every chunk that there is, because the breakpoints are in its text.
+positions and the text. An idle `Script` keeps the code of the chunk that ran last, until it runs or loads another one; `Script.MeasureMemory` lets it
+go. The `Script` keeps the name of each chunk, about 85 bytes with it, so that an error raised earlier still says where. While a debugger is attached the
+`Script` holds every chunk that there is, because the breakpoints are in its text.
 
 What a host can see:
 
@@ -4310,11 +4311,29 @@ What a host can see:
 - **An interrupt** while a function gives 64 or more results to a caller in another chunk has the position of the call, not of the `return`.
 - **Instruction counts** of a load no longer depend on the loads before it, so two loads of one text count the same, and the interrupt handler is
   called at other counts than before.
+- **An assignment that reaches a C# `__newindex`** counts one instruction more: 713 instead of 613 for a loop of 100. A coroutine with
+  `AutoYieldCounter` 1 yields once more there.
 - **The interrupt handler can load a chunk** while it runs inside another load. That raised "cannot load a chunk while the interrupt handler runs
   inside another load".
 
 **Affected:** hosts that show source text from `GetSourceCode` some time after an error: hold the function, or keep the text that you passed in. And
 hosts whose limit was there to stop scripts that load forever: use an instruction limit as well.
+
+## A coroutine that an error ended keeps its stack
+
+**Before:** `debug.traceback(co)`, `debug.getinfo(co, level)` and `Coroutine.GetStackTrace` of a coroutine that died of an error found nothing, so this usual
+line printed no place but that of the error:
+
+```lua
+local ok, err = coroutine.resume(co)
+if not ok then print(debug.traceback(co, err)) end
+```
+
+**After:** they give the calls as they were when the error was raised, as in Lua 5.2. The same for a coroutine that the interrupt handler or
+an exception of a C# function ended. The locals are gone, and a coroutine that returned has no stack, as before.
+
+**Affected:** a script that keeps coroutines that failed: each holds the functions that it was in and their chunks, and the memory limit counts them. Drop
+the coroutine, or give it to `Script.RecycleCoroutine`.
 
 ## The memory limit counts all strings from C# and what a chunk keeps
 

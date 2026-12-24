@@ -13,6 +13,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private ScriptRuntimeException NamedTypeError(string operation, DataType type, int address, int depth)
 		{
+			address = StackAddress(address);
 			string kind;
 			string name = VariableName(address, depth, m_ExecutionStack.Peek().Debug_EntryPoint, out kind);
 

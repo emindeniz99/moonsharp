@@ -15,6 +15,8 @@ namespace MoonSharp.Interpreter
 		internal SymbolRef i_Env;
 		internal int i_Index;
 		internal string i_Name;
+		// SPIKE (register VM): a local that a closure captures.
+		internal bool i_Captured;
 
 		/// <summary>
 		/// Gets the type of this symbol reference

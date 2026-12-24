@@ -59,6 +59,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			{
 				foreach (Statement s in m_Statements)
 				{
+					s.Address = bc.GetJumpPointForNextInstruction();
 					s.Compile(bc);
 				}
 			}

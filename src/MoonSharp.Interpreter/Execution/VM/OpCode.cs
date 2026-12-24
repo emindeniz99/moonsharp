@@ -113,6 +113,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		FunctionF,
 		// SPIKE (register VM): the resume trampoline of a register instruction's slow path (Processor_Registers.cs).
 		RegResume,
+		RegCont,
 		// SPIKE (register VM): the fused opcode of the Meta of a function that has register code.
 		RegEnter,
 

@@ -52,6 +52,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 
 			bc.SetLuaLine(bc.GetLastInstruction(), m_Line);
+			Address = bc.GetJumpPointForLastInstruction();
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

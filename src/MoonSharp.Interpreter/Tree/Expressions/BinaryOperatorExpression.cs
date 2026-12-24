@@ -395,10 +395,12 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (m_Operator == Operator.Greater || m_Operator == Operator.GreaterOrEqual)
 			{
 				bc.Emit_Swap(0, 1);
+				Address = bc.GetJumpPointForNextInstruction();
 				bc.SetLuaLine(bc.Emit_Operator(m_Operator == Operator.Greater ? OpCode.Less : OpCode.LessEq), m_Line);
 				return;
 			}
 
+			Address = bc.GetJumpPointForNextInstruction();
 			bc.SetLuaLine(bc.Emit_Operator(OperatorToOpCode(m_Operator)), m_Line);
 
 			if (ShouldInvertBoolean(m_Operator))

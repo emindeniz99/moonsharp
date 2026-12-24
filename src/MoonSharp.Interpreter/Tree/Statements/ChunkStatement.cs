@@ -36,11 +36,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.RegisterCandidates.Add(new RegisterCandidate()
 			{
 				Body = m_Block,
-				Params = new SymbolRef[0],
-				NumLocals = m_StackFrame.Count,
-				EnvLocal = m_Env,
-				BeginFn = beginFn,
-				Meta = meta,
+				VarArgs = m_VarArgs.i_Index,
+				IsChunk = true,
+				Symbols = beginFn.SymbolList,
+				Address = metaip,
 			});
 			bc.Emit_Args(m_VarArgs);
 

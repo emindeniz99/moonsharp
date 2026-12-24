@@ -58,6 +58,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				{
 					bc.Emit_Ret(0);
 				}
+
+				EndAddress = bc.GetJumpPointForLastInstruction();
 			}
 		}
 	}

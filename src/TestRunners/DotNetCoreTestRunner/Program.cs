@@ -212,7 +212,16 @@ namespace DotNetCoreTestRunner
 				Type[] types = typeof(TestRunner).Assembly.GetTypes().Concat(typeof(Program).Assembly.GetTypes())
 					.Where(t => t.IsDefined(typeof(TestFixtureAttribute), true)).ToArray();
 
-				foreach (TestResult result in T.IterateOnTests(RESTRICT_TEST, SKIPLIST.ToArray(), types))
+				// TEST_SHARD=1/4 runs every fourth fixture from the second on; TEST_ONLY=name one test.
+				string shard = Environment.GetEnvironmentVariable("TEST_SHARD");
+
+				if (shard != null)
+				{
+					string[] of = shard.Split('/');
+					types = types.Where((t, k) => k % int.Parse(of[1]) == int.Parse(of[0])).ToArray();
+				}
+
+				foreach (TestResult result in T.IterateOnTests(Environment.GetEnvironmentVariable("TEST_ONLY") ?? RESTRICT_TEST, SKIPLIST.ToArray(), types))
 					Log(result);
 
 				if (Debugger.IsAttached)

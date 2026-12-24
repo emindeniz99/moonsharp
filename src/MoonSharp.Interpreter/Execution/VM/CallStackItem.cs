@@ -34,6 +34,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		// SPIKE (register VM): a register frame's next pc while it waits for a call or a slow path.
 		public int SavedPc;
+		// SPIKE (register VM): 1 + the number of results that stand in a register frame from the function on, 0 when
+		// the top of the value stack is the result.
+		public int Results;
 
 		// The running closure and its upvalues (the same array; kept here to save a load per access).
 		public Closure Function;
@@ -54,6 +57,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ArgCount = 0;
 			Flags = CallStackItemFlags.None;
 			CCalls = 0;
+			SavedPc = 0;
+			Results = 0;
 			Function = null;
 			Upvalues = null;
 		}

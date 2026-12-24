@@ -49,12 +49,14 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
 			bc.Emit_Load(m_Ref);
+			Address = bc.GetJumpPointForLastInstruction();
 		}
 
 
 		public void CompileAssignment(Execution.VM.ByteCode bc, int stackofs, int tupleidx)
 		{
 			bc.Emit_Store(m_Ref, stackofs, tupleidx);
+			Address = bc.GetJumpPointForLastInstruction();
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

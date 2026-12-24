@@ -318,7 +318,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// A handler made per call: its closure, new handlers for the frame and the handler's DynValue
 			// (960 bytes before).
-			AssertLuaBudget("xpcall_new_handler", "local t = { v = 0 }\nlocal function f(x) t.v = x end\nreturn function(n) for i = 1, n do xpcall(f, function(m) return m end, i + 5000) end return t.v end", 168);
+			AssertLuaBudget("xpcall_new_handler", "local t = { v = 0 }\nlocal function f(x) t.v = x end\nreturn function(n) for i = 1, n do xpcall(f, function(m) return m end, i + 5000) end return t.v end", 176); // SPIKE: 168 without Closure.Register
 		}
 
 		[Test]

@@ -25,6 +25,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// SPIKE (register VM): functions compiled since the last RegisterCompiler.CompileAll.
 		internal List<Tree.RegisterCandidate> RegisterCandidates = new List<Tree.RegisterCandidate>();
 
+		// SPIKE (register VM): where the stack code goes on in register code, once for all functions. A call that
+		// register code makes returns to RegisterBase + 1 (RegResume) or, a tail call, to RegisterBase + 3 (Ret);
+		// a coroutine that yielded by itself goes on at RegisterBase + 5 (RegCont). The Nop before each is
+		// what "the instruction before the return address" finds (Processor.StackAddress).
+		internal int RegisterBase = int.MinValue / 2;
+
+		internal void EmitRegisterReturns()
+		{
+			if (RegisterBase >= 0)
+				return;
+
+			RegisterBase = Code.Count;
+			Emit_Nop("register call");
+			AppendInstruction(new Instruction(null) { OpCode = OpCode.RegResume });
+			Emit_Nop("register tail call");
+			Emit_Ret(1);
+			Emit_Nop("register yield");
+			AppendInstruction(new Instruction(null) { OpCode = OpCode.RegCont });
+		}
+
 		public ByteCode(Script script)
 		{
 			Script = script;

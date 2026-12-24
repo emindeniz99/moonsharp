@@ -9,7 +9,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 	{
 		internal Expression m_Condition;
 		internal Statement m_Block;
-		RuntimeScopeBlock m_StackFrame;
+		internal RuntimeScopeBlock m_StackFrame;
 		internal SourceRef m_Repeat, m_Until;
 
 		public RepeatStatement(ScriptLoadingContext lcontext)
@@ -51,6 +51,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_Until);
+			EndAddress = bc.GetJumpPointForNextInstruction();
 			bc.Emit_Debug("..end");
 
 			m_Condition.Compile(bc);

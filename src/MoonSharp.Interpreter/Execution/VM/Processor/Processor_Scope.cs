@@ -39,9 +39,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case SymbolRefType.Global:
 					return GetGlobalSymbol(GetGenericSymbol(symref.i_Env), symref.i_Name);
 				case SymbolRefType.Local:
-					return m_ValueStack[LocalSlot(ref m_ExecutionStack.Peek(GetStackNonClrFunction(stackFrameIndex)), symref.i_Index)].ToDynValue();
+					return m_ValueStack[m_ExecutionStack.Peek(GetStackNonClrFunction(stackFrameIndex)).BasePointer + symref.i_Index].ToDynValue();
 				case SymbolRefType.Upvalue:
-					return m_ExecutionStack.Peek(GetStackNonClrFunction(stackFrameIndex)).Upvalues[symref.i_Index].Get().ToDynValue();
+					return CompleteFrame(GetStackNonClrFunction(stackFrameIndex)).Upvalues[symref.i_Index].Get().ToDynValue();
 				default:
 					throw new InternalErrorException("Unexpected {0} LRef at resolution: {1}", symref.i_Type, symref.i_Name);
 			}
@@ -73,13 +73,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 					break;
 				case SymbolRefType.Local:
 					{
-						ref CallStackItem stackframe = ref m_ExecutionStack.Peek(GetStackNonClrFunction(stackFrameIndex));
-						m_ValueStack[LocalSlot(ref stackframe, symref.i_Index)] = value.ToLuaValue();
+						ref CallStackItem stackframe = ref CompleteFrame(GetStackNonClrFunction(stackFrameIndex));
+						m_ValueStack[stackframe.BasePointer + symref.i_Index] = value.ToLuaValue();
 					}
 					break;
 				case SymbolRefType.Upvalue:
 					{
-						ref CallStackItem stackframe = ref m_ExecutionStack.Peek(GetStackNonClrFunction(stackFrameIndex));
+						ref CallStackItem stackframe = ref CompleteFrame(GetStackNonClrFunction(stackFrameIndex));
 						stackframe.Upvalues[symref.i_Index].Set(value.ToLuaValue());
 					}
 					break;
@@ -90,18 +90,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				default:
 					throw new InternalErrorException("Unexpected {0} LRef at resolution: {1}", symref.i_Type, symref.i_Name);
 			}
-		}
-
-		/// <summary>
-		/// The value stack slot of the local with symbol index <paramref name="index"/> in a frame. SPIKE: a
-		/// register frame keeps its locals in register order (parameters first).
-		/// </summary>
-		private int LocalSlot(ref CallStackItem frame, int index)
-		{
-			if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
-				return frame.BasePointer + frame.Function.Register.RegOf[index];
-
-			return frame.BasePointer + index;
 		}
 
 		/// <summary>
@@ -141,7 +129,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (frameIndex >= 0)
 				{
-					ref CallStackItem stackframe = ref m_ExecutionStack.Peek(frameIndex);
+					ref CallStackItem stackframe = ref CompleteFrame(frameIndex);
 
 					if (stackframe.Debug_Symbols != null)
 					{
@@ -149,7 +137,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							var l = stackframe.Debug_Symbols[i];
 
-							if (l.i_Name == name && !m_ValueStack[LocalSlot(ref stackframe, i)].IsUndeclared)
+							if (l.i_Name == name && IsDeclared(ref stackframe, i))
 								return l;
 						}
 					}

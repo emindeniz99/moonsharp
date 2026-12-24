@@ -5,14 +5,14 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 {
 	class TableConstructor : Expression
 	{
-		bool m_Shared = false;
-		List<Expression> m_PositionalValues = new List<Expression>();
-		List<KeyValuePair<Expression, Expression>> m_CtorArgs = new List<KeyValuePair<Expression, Expression>>();
-		List<int> m_PositionalBefore = new List<int>(); // for each of m_CtorArgs, the positional values written before it
+		internal bool m_Shared = false;
+		internal List<Expression> m_PositionalValues = new List<Expression>();
+		internal List<KeyValuePair<Expression, Expression>> m_CtorArgs = new List<KeyValuePair<Expression, Expression>>();
+		internal List<int> m_PositionalBefore = new List<int>(); // for each of m_CtorArgs, the positional values written before it
 
 		// Lua evaluates the fields as they are written. The code below evaluates and stores the named ones first
 		// (pairs gives that order), unless a call could tell the difference, as in { f(), x = g() }.
-		bool m_EvaluateAsWritten;
+		internal bool m_EvaluateAsWritten;
 		bool m_PositionalCall, m_PositionalVariable;
 
 		public TableConstructor(ScriptLoadingContext lcontext, bool shared)
@@ -112,6 +112,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
 			bc.Emit_NewTable(m_Shared, m_CtorArgs.Count, m_PositionalValues.Count);
+			Address = bc.GetJumpPointForLastInstruction();
 
 			if (m_EvaluateAsWritten)
 			{

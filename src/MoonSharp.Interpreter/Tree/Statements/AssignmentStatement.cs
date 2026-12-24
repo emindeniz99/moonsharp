@@ -12,12 +12,14 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal List<IVariable> m_LValues = new List<IVariable>();
 		internal List<Expression> m_RValues;
 		internal SourceRef m_Ref;
+		internal bool m_IsLocal;
 
 
 		public AssignmentStatement(ScriptLoadingContext lcontext, Token startToken)
 			: base(lcontext)
 		{
 			List<string> names = new List<string>();
+			m_IsLocal = true;
 
 			Token first = startToken;
 

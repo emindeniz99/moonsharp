@@ -10,6 +10,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		internal Expression m_Function;
 		internal string m_Name;
 		internal string m_DebugErr;
+		internal int SelfAddress = -1;
 		internal int m_Line; // where the expression starts, the line of a call in Lua
 
 		internal SourceRef SourceRef { get; private set; }
@@ -89,6 +90,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				bc.Emit_Copy(0);
 				bc.Emit_Index(DynValue.NewString(m_Name), true);
 				bc.SetLuaLine(bc.GetLastInstruction(), SourceRef.FromLine);
+				SelfAddress = bc.GetJumpPointForLastInstruction();
 				bc.Emit_Swap(0, 1);
 				++argslen;
 			}
@@ -106,6 +108,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 
 			bc.SetLuaLine(bc.GetLastInstruction(), m_Line);
+			Address = bc.GetJumpPointForLastInstruction();
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

@@ -264,12 +264,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 						instructionPtr = i.Next;
 						break;
 					case OpCode.RegEnter:
-						errorPtr = instructionPtr;
-						instructionPtr = RegisterEnter(i);
+						errorPtr = instructionPtr + 1; // after the BeginFn
+						RegisterStart(i.Register);
+						instructionPtr = RegisterLoop(ref errorPtr, false);
 						goto register_returned;
 					case OpCode.RegResume:
-						errorPtr = instructionPtr;
-						instructionPtr = RegisterResume();
+						instructionPtr = RegisterLoop(ref errorPtr, true);
+						goto register_returned;
+					case OpCode.RegCont:
+						m_AutoYieldExecuted--; // or a coroutine that may run one instruction would never go on
+						instructionPtr = RegisterLoop(ref errorPtr, false);
 					register_returned:
 						if (instructionPtr < 0 && instructionPtr > YIELD_SPECIAL_TRAP)
 							goto return_to_native_code;
@@ -2166,6 +2170,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			switch (user.FusedOpCode)
 			{
 				case OpCode.StoreManyF:
+				case OpCode.RegResume:
 					return true;
 				case OpCode.Call:
 				case OpCode.ThisCall:
@@ -2204,6 +2209,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			switch (user.FusedOpCode)
 			{
+				case OpCode.RegResume:
+					// SPIKE (register VM): the values take the place of the function in the frame of register code.
+					for (int k = 0; k < count; k++)
+						items[function + k] = items[first + k];
+
+					stack.CropAtCount(function + count);
+					m_ExecutionStack.Peek().Results = count + 1;
+					return address;
 				case OpCode.StoreManyF:
 					for (int p = address; p < address + user.NumVal3; p++)
 						items[basePointer + code[p].Symbol.i_Index] = code[p].NumVal2 < count ? items[first + code[p].NumVal2] : LuaValue.Nil;
@@ -2941,6 +2954,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private bool IsMethodCall(int address)
 		{
+			address = StackAddress(address);
 			var code = m_RootChunk.Code;
 			return address > 0 && code[address - 1].OpCode == OpCode.Copy && code[address + 1].OpCode == OpCode.Swap;
 		}

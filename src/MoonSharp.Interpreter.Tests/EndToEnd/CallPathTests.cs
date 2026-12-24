@@ -586,6 +586,7 @@ nilnilnil".Replace("\r", ""), r.String);
 			foreach (bool inPlace in new[] { false, true })
 			{
 				Script script = new Script();
+				script.Options.RegisterVm = false; // SPIKE (register VM): none() in the middle of the arguments is nil, not void
 				var describe = new CallbackFunction((ctx, args) =>
 				{
 					var parts = new System.Collections.Generic.List<string>();

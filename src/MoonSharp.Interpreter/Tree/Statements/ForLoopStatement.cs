@@ -9,7 +9,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 	class ForLoopStatement : Statement
 	{
 		//for' NAME '=' exp ',' exp (',' exp)? 'do' block 'end'
-		RuntimeScopeBlock m_StackFrame;
+		internal RuntimeScopeBlock m_StackFrame;
 		internal Statement m_InnerBlock;
 		internal SymbolRef m_VarName;
 		internal Expression m_Start, m_End, m_Step;
@@ -105,6 +105,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.PushSourceRef(m_RefEnd);
 
 			bc.Emit_ForLoop(m_VarName, m_StackFrame, start);
+			EndAddress = bc.GetJumpPointForLastInstruction();
 
 			bc.LoopTracker.Loops.Pop();
 

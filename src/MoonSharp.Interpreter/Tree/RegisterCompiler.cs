@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Execution;
+using MoonSharp.Interpreter.Execution.Scopes;
 using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Tree.Expressions;
 using MoonSharp.Interpreter.Tree.Statements;
@@ -9,31 +9,26 @@ using MoonSharp.Interpreter.Tree.Statements;
 namespace MoonSharp.Interpreter.Tree
 {
 	/// <summary>
-	/// SPIKE (branch spike/register-vm): a function body the register compiler may take. The stack
-	/// compiler records one per function (and per chunk) as it emits its BeginFn.
+	/// SPIKE (branch spike/register-vm-2): a function that the stack compiler has compiled.
 	/// </summary>
 	internal sealed class RegisterCandidate
 	{
 		public Statement Body;
-		public SymbolRef[] Params;
-		public int NumLocals;
-		public bool VarArgs;
-		public SymbolRef EnvLocal;
-		public SourceRef End;
-		public Instruction BeginFn;
-		public Instruction Meta;
+		public int Parameters;
+		public int VarArgs = -1; // the local that holds '...'
+		public bool IsChunk;
+		public bool LoadsEnv; // Script.LoadFunction with an environment: _ENV before the parameters
+		public SymbolRef[] Symbols;
+		public int Address; // of its Meta
 	}
 
 	/// <summary>
-	/// SPIKE (branch spike/register-vm): compiles a function to register code (RegisterProto.cs) when
-	/// every statement and expression in it is in the supported subset; otherwise the function keeps
-	/// only its stack code (a whole-function fallback). The stack code is always there: a debugger,
-	/// coroutines and binary dumps use it.
+	/// SPIKE (branch spike/register-vm-2): compiles functions to register code (RegisterProto.cs) after the stack
+	/// compiler. A function with something in it that is not supported keeps only its stack code.
 	///
-	/// Register allocation follows Lua 5.2's lcode.c in spirit (ideas only, no code): locals keep one
-	/// register each for the whole function (parameters first), temporaries are allocated as a stack
-	/// above them, and a call places the function and its arguments in consecutive registers at the top,
-	/// so a register callee's frame starts at its first argument.
+	/// Register allocation follows Lua 5.2's lcode.c in spirit (ideas only, no code): temporaries are a stack
+	/// above the locals, and a call has its function and arguments in consecutive registers at the top, so the
+	/// frame of the callee starts at its first argument.
 	/// </summary>
 	internal sealed class RegisterCompiler
 	{
@@ -42,136 +37,148 @@ namespace MoonSharp.Interpreter.Tree
 			public Unsupported(string reason) : base(reason) { }
 		}
 
-		// SPIKE instrumentation: functions compiled, and why the others stayed on the stack VM (read by
-		// reflection from the coverage probe in the write-up).
+		// Functions compiled, and why the others were not. The probe t1 reads them by reflection.
 		internal static int s_Compiled;
 		internal static readonly Dictionary<string, int> s_Fallbacks = new Dictionary<string, int>();
 
+		const int MaxDepth = 100;
+		const int MaxRegisters = 8000;
+		const int Open = -1; // all the values of a call or '...'
+
 		readonly ByteCode m_Bc;
 		readonly List<RInstr> m_Code = new List<RInstr>();
-		readonly List<SourceRef> m_Refs = new List<SourceRef>();
+		readonly List<int> m_Stack = new List<int>();
 		readonly List<LuaValue> m_K = new List<LuaValue>();
-		readonly Dictionary<long, int> m_NumK = new Dictionary<long, int>();
-		readonly Dictionary<string, int> m_StrK = new Dictionary<string, int>();
-		readonly List<Instruction> m_Aux = new List<Instruction>();
-		readonly List<int> m_SlowSites = new List<int>();
-		readonly Stack<List<int>> m_Breaks = new Stack<List<int>>();
-		readonly int[] m_RegOf;
-		readonly int m_NumLocals;
-		int m_Next, m_Max;
-		// Nesting of the recursive walk; deeper trees (long operator chains) stay on the stack VM, whose
-		// compiler walks them without recursion.
+		readonly List<RStatement> m_Statements = new List<RStatement>();
+		readonly Dictionary<double, int> m_Numbers = new Dictionary<double, int>();
+		readonly Dictionary<string, int> m_Strings = new Dictionary<string, int>();
+		int m_Nil, m_True, m_False;
+		SymbolRef[] m_Symbols;
+		int m_Locals;
+		int m_Caches;
+		int m_Next, m_Max; // registers
 		int m_Depth;
-		const int MaxDepth = 100;
-		SourceRef m_Ref;
+		int m_Address; // of the stack instruction that the next register instruction stands for
+		readonly List<RScope> m_Scopes = new List<RScope>();
+		int m_Breaks; // the list of jumps out of the innermost loop
 
-		RegisterCompiler(ByteCode bc, RegisterCandidate c)
+		RegisterCompiler(ByteCode bc)
 		{
 			m_Bc = bc;
-			m_NumLocals = c.NumLocals;
-			m_RegOf = new int[c.NumLocals];
-
-			for (int k = 0; k < m_RegOf.Length; k++)
-				m_RegOf[k] = -1;
-
-			int next = 0;
-
-			foreach (SymbolRef p in c.Params)
-				m_RegOf[p.i_Index] = next++;
-
-			for (int k = 0; k < m_RegOf.Length; k++)
-				if (m_RegOf[k] < 0)
-					m_RegOf[k] = next++;
-
-			m_Next = m_Max = m_NumLocals;
 		}
 
 		/// <summary>
-		/// Compiles the candidates the last load recorded and attaches the register code to their BeginFn.
+		/// Compiles the functions of the last load.
 		/// </summary>
 		internal static void CompileAll(ByteCode bc)
 		{
 			List<RegisterCandidate> candidates = bc.RegisterCandidates;
-			bc.RegisterCandidates = new List<RegisterCandidate>();
 
-			if (!bc.Script.Options.RegisterVm)
-				return;
-
-			foreach (RegisterCandidate c in candidates)
+			if (bc.Script.Options.RegisterVm)
 			{
-				try
-				{
-					if (c.VarArgs)
-						throw new Unsupported("function with ...");
+				bc.EmitRegisterReturns();
+				var compiler = new RegisterCompiler(bc);
 
-					c.Meta.Register = new RegisterCompiler(bc, c).Compile(c);
-					c.Meta.FusedOpCode = OpCode.RegEnter;
-					System.Threading.Interlocked.Increment(ref s_Compiled);
-				}
-				catch (Unsupported e)
+				foreach (RegisterCandidate c in candidates)
 				{
-					lock (s_Fallbacks)
+					try
 					{
-						int count;
-						s_Fallbacks.TryGetValue(e.Message, out count);
-						s_Fallbacks[e.Message] = count + 1;
+						Instruction meta = bc.Code[c.Address];
+						meta.Register = compiler.Compile(c, meta);
+						meta.FusedOpCode = OpCode.RegEnter;
+						s_Compiled++;
+					}
+					catch (Unsupported e)
+					{
+						lock (s_Fallbacks)
+						{
+							int count;
+							s_Fallbacks.TryGetValue(e.Message, out count);
+							s_Fallbacks[e.Message] = count + 1;
+						}
 					}
 				}
 			}
+
+			candidates.Clear();
 		}
 
-		RegisterProto Compile(RegisterCandidate c)
+		RegisterProto Compile(RegisterCandidate c, Instruction meta)
 		{
-			Block(c.Body);
+			if (c.LoadsEnv)
+				throw new Unsupported("LoadFunction");
 
-			m_Ref = c.End;
+			m_Code.Clear();
+			m_Stack.Clear();
+			m_K.Clear();
+			m_Statements.Clear();
+			m_Scopes.Clear();
+			m_Numbers.Clear();
+			m_Strings.Clear();
+			m_Nil = m_True = m_False = -1;
+			m_Caches = m_Depth = 0;
+			m_Breaks = -1;
+			m_Symbols = c.Symbols;
+			m_Next = m_Max = m_Locals = c.Symbols.Length;
+			m_Address = c.Address;
+
+			if (m_Locals > MaxRegisters)
+				throw new Unsupported("too many locals");
+
+			for (int k = 0; k < c.Parameters; k++)
+				if (c.Symbols[k].i_Index != k)
+					throw new Unsupported("order of the parameters");
+
+			for (int k = 0; k < c.Parameters + (c.VarArgs >= 0 ? 1 : 0) + (c.IsChunk ? 1 : 0); k++)
+				Declare(k);
+
+			if (c.Body is CompositeStatement)
+				Block(c.Body);
+			else
+				Statement(c.Body); // |x| x
+
+			m_Address = c.Address + meta.NumVal; // the last Ret
 			Emit(ROp.Ret0, 0, 0, 0);
 
-			var p = new RegisterProto()
+			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Caches > short.MaxValue)
+				throw new Unsupported("too long");
+
+			return new RegisterProto()
 			{
 				Code = m_Code.ToArray(),
+				Stack = m_Stack.ToArray(),
 				K = m_K.ToArray(),
-				Aux = m_Aux.ToArray(),
-				Refs = m_Refs.ToArray(),
-				NumParams = c.Params.Length,
-				RegOf = m_RegOf,
-				Symbols = c.BeginFn.SymbolList,
+				Caches = new FieldCache[m_Caches],
+				Statements = m_Statements.ToArray(),
+				Scopes = m_Scopes.ToArray(),
+				Symbols = c.Symbols,
+				Parameters = c.Parameters,
+				Locals = m_Locals,
 				FrameSize = m_Max,
-				EnvReg = c.EnvLocal != null ? m_RegOf[c.EnvLocal.i_Index] : -1,
-				IndexAux = new Instruction(null) { OpCode = OpCode.Index },
-				IndexSetAux = new Instruction(null) { OpCode = OpCode.IndexSet },
+				VarArgs = c.VarArgs,
+				IsChunk = c.IsChunk,
 			};
-
-			// One resume trampoline per slow site, after everything the load emitted: a Nop that carries the
-			// site's position (the stack VM reads the call position at the return address - 1), then RegResume.
-			foreach (int pc in m_SlowSites)
-			{
-				m_Bc.Code.Add(new Instruction(p.Refs[pc]) { OpCode = OpCode.Nop, Name = "register resume" });
-
-				if (p.Code[pc].Op == ROp.CallT)
-					m_Bc.Code.Add(new Instruction(p.Refs[pc]) { OpCode = OpCode.Ret, NumVal = 1 });
-				else
-					m_Bc.Code.Add(new Instruction(p.Refs[pc]) { OpCode = OpCode.RegResume });
-
-				p.Code[pc].D = m_Bc.Code.Count - 1;
-			}
-
-			return p;
 		}
 
 		// ---- emission ----
 
-		int Emit(ROp op, int a, int b, int c)
+		int Emit(ROp op, int a, int b, int c, int n = 0)
 		{
-			m_Code.Add(new RInstr() { Op = op, A = a, B = b, C = c, D = -1 });
-			m_Refs.Add(m_Ref);
+			// A list of jumps goes through their targets while the function is compiled: they have to fit too.
+			if (m_Code.Count > short.MaxValue)
+				throw new Unsupported("too long");
+
+			m_Code.Add(new RInstr() { Op = op, A = (short)a, B = (short)b, C = (short)c, N = (sbyte)n });
+			m_Stack.Add(m_Address);
 			return m_Code.Count - 1;
 		}
 
-		int EmitSlow(ROp op, int a, int b, int c)
+		int Emit(int address, ROp op, int a, int b, int c, int n = 0)
 		{
-			int pc = Emit(op, a, b, c);
-			m_SlowSites.Add(pc);
+			int save = m_Address;
+			m_Address = address;
+			int pc = Emit(op, a, b, c, n);
+			m_Address = save;
 			return pc;
 		}
 
@@ -180,471 +187,806 @@ namespace MoonSharp.Interpreter.Tree
 			get { return m_Code.Count; }
 		}
 
-		void Patch(int pc, int target)
+		/// <summary>
+		/// Emits a jump and puts it at the head of the list <paramref name="jumps"/>, linked through C.
+		/// </summary>
+		void Jump(ref int jumps, ROp op, int a, int b, int n = 0)
 		{
-			RInstr i = m_Code[pc];
-
-			switch (i.Op)
-			{
-				case ROp.Jmp: i.A = target; break;
-				case ROp.JmpIf:
-				case ROp.JmpIfNot: i.B = target; break;
-				default: i.C = target; break;
-			}
-
-			m_Code[pc] = i;
+			jumps = Emit(op, a, b, jumps, n);
 		}
 
-		int AllocTemp()
+		void Patch(int jumps, int target)
 		{
-			int r = m_Next++;
+			while (jumps >= 0)
+			{
+				RInstr i = m_Code[jumps];
+				int next = i.C;
+				i.C = (short)target;
+				m_Code[jumps] = i;
+				jumps = next;
+			}
+		}
+
+		int Temporary(int count = 1)
+		{
+			int r = m_Next;
+			m_Next += count;
 
 			if (m_Next > m_Max)
 				m_Max = m_Next;
 
+			if (m_Next > MaxRegisters)
+				throw new Unsupported("too many registers");
+
 			return r;
 		}
 
-		int Const(DynValue v)
+		int Constant(DynValue v)
 		{
 			int k;
 
 			switch (v.Type)
 			{
 				case DataType.Number:
-					if (!m_NumK.TryGetValue(BitConverter.DoubleToInt64Bits(v.Number), out k))
-					{
-						k = m_K.Count;
-						m_K.Add(LuaValue.FromNumber(v.Number));
-						m_NumK[BitConverter.DoubleToInt64Bits(v.Number)] = k;
-					}
+					// 0 and -0 are one key of a dictionary, and a nan is found again.
+					if (v.Number == 0)
+						return AddConstant(LuaValue.FromNumber(v.Number));
+
+					if (!m_Numbers.TryGetValue(v.Number, out k))
+						m_Numbers[v.Number] = k = AddConstant(LuaValue.FromNumber(v.Number));
+
 					return k;
 				case DataType.String:
-					if (!m_StrK.TryGetValue(v.String, out k))
-					{
-						k = m_K.Count;
-						m_K.Add(LuaValue.FromString(v.String));
-						m_StrK[v.String] = k;
-					}
+					if (!m_Strings.TryGetValue(v.String, out k))
+						m_Strings[v.String] = k = AddConstant(LuaValue.FromString(v.String));
+
 					return k;
 				case DataType.Nil:
+					return m_Nil >= 0 ? m_Nil : m_Nil = AddConstant(LuaValue.Nil);
 				case DataType.Boolean:
-					m_K.Add(v.ToLuaValue());
-					return m_K.Count - 1;
+					if (v.Boolean)
+						return m_True >= 0 ? m_True : m_True = AddConstant(LuaValue.True);
+
+					return m_False >= 0 ? m_False : m_False = AddConstant(LuaValue.False);
 				default:
 					throw new Unsupported("constant type");
 			}
 		}
 
-		int FieldAux(string key, OpCode op)
+		int AddConstant(LuaValue v)
 		{
-			m_Aux.Add(new Instruction(m_Ref) { OpCode = op, Value = DynValue.NewString(key), Cache = new FieldCache(key) });
-			return m_Aux.Count - 1;
+			m_K.Add(v);
+			return m_K.Count - 1;
 		}
 
-		int Reg(SymbolRef local)
+		void Load(int register, DynValue v)
 		{
-			return m_RegOf[local.i_Index];
+			if (v.Type == DataType.Nil)
+				Emit(ROp.LoadNil, register, 0, 0);
+			else
+				Emit(v.Type == DataType.Number ? ROp.LoadN : ROp.LoadK, register, Constant(v), 0);
+		}
+
+		void Move(int to, int from)
+		{
+			if (to != from)
+				Emit(ROp.Move, to, from, 0);
+		}
+
+		// ---- expressions, by kind ----
+
+		static Expression Unwrap(Expression e)
+		{
+			while (e is AdjustmentExpression)
+				e = ((AdjustmentExpression)e).expression;
+
+			return e;
+		}
+
+		static bool IsVarArgs(Expression e)
+		{
+			SymbolRefExpression s = e as SymbolRefExpression;
+			return s != null && s.IsVarArgs;
+		}
+
+		/// <summary>
+		/// Whether the last expression of a list gives all its values.
+		/// </summary>
+		static bool IsMulti(Expression e)
+		{
+			return e is FunctionCallExpression || IsVarArgs(e);
+		}
+
+		static SymbolRef LocalOf(Expression e)
+		{
+			SymbolRefExpression s = Unwrap(e) as SymbolRefExpression;
+			return s != null && !s.IsVarArgs && s.m_Ref != null && s.m_Ref.i_Type == SymbolRefType.Local ? s.m_Ref : null;
+		}
+
+		/// <summary>
+		/// Whether no script code can run when the expression is evaluated.
+		/// </summary>
+		static bool IsQuiet(Expression e)
+		{
+			e = Unwrap(e);
+			SymbolRefExpression s = e as SymbolRefExpression;
+			return e is LiteralExpression || (s != null && s.m_Ref != null && s.m_Ref.i_Type != SymbolRefType.Global);
+		}
+
+		/// <summary>
+		/// An operand that is read after <paramref name="later"/> was evaluated. The stack code reads it before, so a
+		/// local that a closure can change in between is copied.
+		/// </summary>
+		int OperandBefore(Expression e, Expression later, bool constants = true)
+		{
+			SymbolRef local = LocalOf(e);
+
+			if (local != null && local.i_Captured && later != null && !IsQuiet(later))
+				return Expr(e, Temporary());
+
+			return constants ? Operand(e) : Expr(e, -1);
+		}
+
+		/// <summary>
+		/// A constant (~k) for a literal, otherwise a register.
+		/// </summary>
+		int Operand(Expression e)
+		{
+			LiteralExpression literal = e as LiteralExpression;
+			return literal != null ? ~Constant(literal.Value) : Expr(e, -1);
+		}
+
+		static bool IsNumber(Expression e)
+		{
+			double number;
+			return LiteralExpression.IsNumber(e, out number);
+		}
+
+		static DynValue ConstantKey(IndexExpression e)
+		{
+			LiteralExpression literal = e.m_IndexExp as LiteralExpression;
+			return literal != null ? literal.Value : null;
+		}
+
+		static bool IsFieldName(IndexExpression e)
+		{
+			return e.m_Name != null || (ConstantKey(e) != null && ConstantKey(e).Type == DataType.String);
 		}
 
 		// ---- statements ----
 
-		void Block(Statement s)
+		void Enter()
 		{
 			if (++m_Depth > MaxDepth)
 				throw new Unsupported("nesting depth");
+		}
 
-			BlockCore(s);
+		void Block(Statement s)
+		{
+			Enter();
+			int scopes = m_Scopes.Count;
+
+			foreach (Statement x in ((CompositeStatement)s).m_Statements)
+				Statement(x);
+
+			EndScopes(scopes);
 			m_Depth--;
 		}
 
-		void BlockCore(Statement s)
+		/// <summary>
+		/// From here on names and the debugger find the local.
+		/// </summary>
+		void Declare(int local)
 		{
-			if (s is CompositeStatement)
+			m_Scopes.Add(new RScope() { Local = local, From = Here, To = int.MaxValue });
+		}
+
+		void EndScopes(int first)
+		{
+			for (int k = first; k < m_Scopes.Count; k++)
 			{
-				foreach (Statement x in ((CompositeStatement)s).m_Statements)
-					Block(x);
+				RScope s = m_Scopes[k];
+
+				if (s.To == int.MaxValue)
+				{
+					s.To = Here;
+					m_Scopes[k] = s;
+				}
 			}
-			else if (s is ScopeBlockStatement)
-			{
-				Block(((ScopeBlockStatement)s).m_Block);
-			}
-			else if (s is EmptyStatement)
-			{
-			}
-			else if (s is AssignmentStatement)
+		}
+
+		void Mark(int address)
+		{
+			m_Address = address;
+			m_Statements.Add(new RStatement() { Pc = Here, Address = address, Temporaries = m_Next - m_Locals });
+		}
+
+		void Statement(Statement s)
+		{
+			if (s is EmptyStatement)
+				return;
+
+			if (s.Address >= 0)
+				Mark(s.Address);
+
+			int save = m_Next;
+
+			if (s is AssignmentStatement)
 			{
 				Assignment((AssignmentStatement)s);
+
+				if (((AssignmentStatement)s).m_IsLocal)
+					foreach (IVariable v in ((AssignmentStatement)s).m_LValues)
+						Declare(((SymbolRefExpression)v).m_Ref.i_Index);
 			}
 			else if (s is FunctionCallStatement)
-			{
-				FunctionCallExpression fc = ((FunctionCallStatement)s).m_FunctionCallExpression;
-				m_Ref = fc.SourceRef;
-				int save = m_Next;
-				Call(fc, false, -1);
-				m_Next = save;
-			}
+				Call(((FunctionCallStatement)s).m_FunctionCallExpression, 0, 0);
 			else if (s is IfStatement)
-			{
 				If((IfStatement)s);
-			}
-			else if (s is WhileStatement)
-			{
-				While((WhileStatement)s);
-			}
-			else if (s is RepeatStatement)
-			{
-				Repeat((RepeatStatement)s);
-			}
-			else if (s is ForLoopStatement)
-			{
-				NumericFor((ForLoopStatement)s);
-			}
 			else if (s is ReturnStatement)
-			{
 				Return((ReturnStatement)s);
-			}
+			else if (s is ForLoopStatement)
+				NumericFor((ForLoopStatement)s);
+			else if (s is ForEachLoopStatement)
+				GenericFor((ForEachLoopStatement)s);
+			else if (s is WhileStatement)
+				While((WhileStatement)s);
+			else if (s is RepeatStatement)
+				Repeat((RepeatStatement)s);
+			else if (s is ScopeBlockStatement)
+				Block(((ScopeBlockStatement)s).m_Block);
+			else if (s is FunctionDefinitionStatement)
+				Function((FunctionDefinitionStatement)s);
 			else if (s is BreakStatement)
-			{
-				m_Ref = ((BreakStatement)s).m_Ref;
-
-				if (m_Breaks.Count == 0)
-					throw new Unsupported("break outside a loop");
-
-				m_Breaks.Peek().Add(Emit(ROp.Jmp, -1, 0, 0));
-			}
+				Jump(ref m_Breaks, ROp.Jmp, 0, 0);
+			else if (s is GotoStatement)
+				Goto((GotoStatement)s);
+			else if (s is LabelStatement)
+				Label((LabelStatement)s);
 			else
-			{
 				throw new Unsupported("statement: " + s.GetType().Name);
-			}
+
+			m_Next = save;
 		}
 
 		void Assignment(AssignmentStatement s)
 		{
-			m_Ref = s.m_Ref;
-			List<IVariable> lvalues = s.m_LValues;
-			List<Expression> rvalues = s.m_RValues;
-			Expression lastR = rvalues[rvalues.Count - 1];
+			List<IVariable> targets = s.m_LValues;
+			List<Expression> values = s.m_RValues;
 
-			// A call or '...' that would supply several values.
-			if (rvalues.Count < lvalues.Count && (lastR is FunctionCallExpression || IsVarArgs(lastR)))
-				throw new Unsupported("multiple values from a call or ...");
-
-			int save = m_Next;
-
-			if (lvalues.Count == 1 && rvalues.Count == 1)
+			if (s.m_IsLocal)
 			{
-				SymbolRefExpression target = lvalues[0] as SymbolRefExpression;
+				// The new locals are in consecutive slots and no value can see them.
+				int first = ((SymbolRefExpression)targets[0]).m_Ref.i_Index;
+				bool consecutive = true;
 
-				if (target != null && target.m_Ref != null && target.m_Ref.i_Type == SymbolRefType.Local)
-					Expr(rvalues[0], Reg(target.m_Ref));
-				else
-					Store(lvalues[0], Expr(rvalues[0], -1));
+				for (int k = 1; k < targets.Count; k++)
+					consecutive &= ((SymbolRefExpression)targets[k]).m_Ref.i_Index == first + k;
 
-				m_Next = save;
+				if (consecutive)
+				{
+					for (int k = 0; k < values.Count; k++)
+					{
+						if (k >= targets.Count)
+							Discard(values[k]);
+						else if (k == values.Count - 1 && k < targets.Count - 1 && IsMulti(values[k]))
+						{
+							Multi(values[k], first + k, targets.Count - k);
+							return;
+						}
+						else
+							Expr(values[k], first + k, true);
+					}
+
+					for (int k = values.Count; k < targets.Count; k++)
+						Emit(ROp.LoadNil, first + k, 0, 0);
+
+					return;
+				}
+			}
+
+			if (targets.Count == 1 && values.Count == 1)
+			{
+				SymbolRefExpression target = targets[0] as SymbolRefExpression;
+
+				if (target != null)
+				{
+					if (target.m_Ref.i_Type == SymbolRefType.Local)
+						Expr(values[0], target.m_Ref.i_Index);
+					else
+						Store(target.m_Ref, Operand(values[0]), target.Address);
+
+					return;
+				}
+
+				IndexExpression e = (IndexExpression)targets[0];
+				SymbolRef value = LocalOf(values[0]);
+				int single = value != null && value.i_Captured && !(IsQuiet(e.m_BaseExp) && (IsFieldName(e) || IsQuiet(e.m_IndexExp)))
+					? Expr(values[0], Temporary()) : Operand(values[0]);
+				int k0 = 0;
+				int t0 = Table(e, ref k0, false);
+				Store(e, t0, k0, single);
 				return;
 			}
 
-			// Every value first, then the stores, left to right.
-			int[] values = new int[lvalues.Count];
-
-			for (int k = 0; k < rvalues.Count; k++)
+			// t.x = a, b: the values, then the target.
+			if (targets.Count == 1 && targets[0] is IndexExpression)
 			{
-				if (k < lvalues.Count)
-				{
-					values[k] = AllocTemp();
-					Expr(rvalues[k], values[k]);
-				}
-				else if (rvalues[k] is FunctionCallExpression)
-				{
-					int s2 = m_Next;
-					Call((FunctionCallExpression)rvalues[k], false, -1);
-					m_Next = s2;
-				}
+				int source = Expr(values[0], Temporary());
+
+				for (int k = 1; k < values.Count; k++)
+					Discard(values[k]);
+
+				int key = 0;
+				int table = Table((IndexExpression)targets[0], ref key, false);
+				Store((IndexExpression)targets[0], table, key, source);
+				return;
+			}
+
+			// The tables and keys of the targets, the values, then the stores from the last target to the first.
+			int[] tables = new int[targets.Count];
+			int[] keys = new int[targets.Count];
+
+			for (int k = 0; k < targets.Count; k++)
+			{
+				if (targets[k] is IndexExpression)
+					tables[k] = Table((IndexExpression)targets[k], ref keys[k], true);
+			}
+
+			int from = Temporary(targets.Count);
+
+			for (int k = 0; k < values.Count; k++)
+			{
+				if (k >= targets.Count)
+					Discard(values[k]);
+				else if (k == values.Count - 1 && k < targets.Count - 1 && IsMulti(values[k]))
+					Multi(values[k], from + k, targets.Count - k);
 				else
-				{
-					int s2 = m_Next;
-					Expr(rvalues[k], -1);
-					m_Next = s2;
-				}
+					Expr(values[k], from + k);
 			}
 
-			for (int k = rvalues.Count; k < lvalues.Count; k++)
+			if (values.Count < targets.Count && !IsMulti(values[values.Count - 1]))
+				for (int k = values.Count; k < targets.Count; k++)
+					Emit(ROp.LoadNil, from + k, 0, 0);
+
+			for (int k = targets.Count - 1; k >= 0; k--)
 			{
-				values[k] = AllocTemp();
-				Emit(ROp.LoadK, values[k], Const(DynValue.Nil), 0);
+				if (targets[k] is IndexExpression)
+					Store((IndexExpression)targets[k], tables[k], keys[k], from + k);
+				else
+					Store(((SymbolRefExpression)targets[k]).m_Ref, from + k, ((SymbolRefExpression)targets[k]).Address);
 			}
+		}
 
-			for (int k = 0; k < lvalues.Count; k++)
-				Store(lvalues[k], values[k]);
+		void Discard(Expression e)
+		{
+			int save = m_Next;
+
+			if (e is FunctionCallExpression)
+				Call((FunctionCallExpression)e, 0, 0);
+			else
+				Expr(e, -1);
 
 			m_Next = save;
 		}
 
-		void Store(IVariable lvalue, int src)
+		/// <summary>
+		/// The registers of the table and the key of an assignment. With <paramref name="copy"/> they are no locals:
+		/// the assignment has other targets.
+		/// </summary>
+		int Table(IndexExpression e, ref int key, bool copy)
 		{
-			SymbolRefExpression sym = lvalue as SymbolRefExpression;
+			if (e.m_IndexExp is ExprListExpression)
+				throw new Unsupported("multi-index");
 
-			if (sym != null)
-			{
-				SymbolRef r = sym.m_Ref;
+			int table = copy ? Expr(e.m_BaseExp, Temporary()) : OperandBefore(e.m_BaseExp, e.m_IndexExp, false);
 
-				if (r == null)
-					throw new Unsupported("unresolved symbol");
+			if (!IsFieldName(e))
+				key = copy && LocalOf(e.m_IndexExp) != null ? Expr(e.m_IndexExp, Temporary()) : Operand(e.m_IndexExp);
 
-				switch (r.i_Type)
-				{
-					case SymbolRefType.Local:
-						if (Reg(r) != src)
-							Emit(ROp.Move, Reg(r), src, 0);
-						return;
-					case SymbolRefType.Upvalue:
-						Emit(ROp.SetUpval, src, r.i_Index, 0);
-						return;
-					case SymbolRefType.Global:
-						{
-							SymbolRef env = r.i_Env;
-							int aux = FieldAux(r.i_Name, OpCode.IndexSetN);
+			return table;
+		}
 
-							if (env != null && env.i_Type == SymbolRefType.Upvalue)
-								EmitSlow(ROp.SetTabUp, env.i_Index, aux, src);
-							else if (env != null && env.i_Type == SymbolRefType.Local)
-								EmitSlow(ROp.SetField, Reg(env), aux, src);
-							else
-								throw new Unsupported("global without _ENV");
-						}
-						return;
-					default:
-						throw new Unsupported("symbol type");
-				}
-			}
-
-			IndexExpression ie = lvalue as IndexExpression;
-
-			if (ie == null)
-				throw new Unsupported("assignment target");
-
-			int save = m_Next;
-			int obj = Expr(ie.m_BaseExp, -1);
-			string name = ConstantName(ie);
-
-			if (name != null)
-			{
-				EmitSlow(ROp.SetField, obj, FieldAux(name, OpCode.IndexSetN), src);
-			}
+		void Store(IndexExpression e, int table, int key, int source)
+		{
+			if (IsFieldName(e))
+				Emit(e.Address, ROp.SetField, table, m_Caches++, source);
 			else
+				Emit(e.Address, ROp.SetTable, table, key, source);
+		}
+
+		void Store(SymbolRef symbol, int source, int address)
+		{
+			switch (symbol.i_Type)
 			{
-				int key = Operand(ie.m_IndexExp);
-				EmitSlow(ROp.SetTable, obj, key, src);
+				case SymbolRefType.Local:
+					Move(symbol.i_Index, source);
+					break;
+				case SymbolRefType.Upvalue:
+					Emit(ROp.SetUpval, source, symbol.i_Index, 0);
+					break;
+				default:
+					if (symbol.i_Env.i_Type == SymbolRefType.Upvalue)
+						Emit(address, ROp.SetTabUp, symbol.i_Env.i_Index, m_Caches++, source);
+					else
+						Emit(address, ROp.SetField, symbol.i_Env.i_Index, m_Caches++, source);
+					break;
+			}
+		}
+
+		void Function(FunctionDefinitionStatement s)
+		{
+			if (s.m_Local)
+			{
+				// The function can capture its own variable, which has a value already for the closure to share.
+				Emit(ROp.LoadNil, s.m_FuncSymbol.i_Index, 0, 0);
+				Declare(s.m_FuncSymbol.i_Index);
+				Emit(s.m_FuncDef.Address, ROp.Closure, s.m_FuncSymbol.i_Index, 0, 0);
+				return;
 			}
 
-			m_Next = save;
+			int f = Temporary();
+			Emit(s.m_FuncDef.Address, ROp.Closure, f, 0, 0);
+
+			if (s.m_MethodName == null)
+			{
+				Store(s.m_FuncSymbol, f, s.StoreAddress);
+				return;
+			}
+
+			// The stack code: the load of the symbol, one or two instructions, an Index for each accessor and IndexSet.
+			int address = s.StoreAddress + (s.m_FuncSymbol.i_Type == SymbolRefType.Global ? 1 : 0);
+			int table = Symbol(s.m_FuncSymbol, -1, address);
+
+			foreach (string accessor in s.m_TableAccessors)
+			{
+				int next = Temporary();
+				Emit(++address, ROp.GetField, next, table, m_Caches++);
+				table = next;
+			}
+
+			Emit(address + 1, ROp.SetField, table, m_Caches++, f);
 		}
 
 		void If(IfStatement s)
 		{
-			var ends = new List<int>();
+			int ends = -1;
 
 			for (int k = 0; k < s.m_Ifs.Count; k++)
 			{
-				IfStatement.IfBlock b = s.m_Ifs[k];
-				m_Ref = b.Source;
-				var falseJumps = new List<int>();
-				Condition(b.Exp, false, falseJumps);
-				Block(b.Block);
+				int otherwise = -1;
+				Condition(s.m_Ifs[k].Exp, false, ref otherwise);
+				Block(s.m_Ifs[k].Block);
 
 				if (k < s.m_Ifs.Count - 1 || s.m_Else != null)
-				{
-					m_Ref = s.m_End;
-					ends.Add(Emit(ROp.Jmp, -1, 0, 0));
-				}
+					Jump(ref ends, ROp.Jmp, 0, 0);
 
-				foreach (int j in falseJumps)
-					Patch(j, Here);
+				Patch(otherwise, Here);
 			}
 
 			if (s.m_Else != null)
 				Block(s.m_Else.Block);
 
-			foreach (int j in ends)
-				Patch(j, Here);
+			Patch(ends, Here);
+		}
+
+		bool Captures(RuntimeScopeBlock scope, int from)
+		{
+			for (int k = from; k <= scope.ToInclusive; k++)
+				if (m_Symbols[k].i_Captured)
+					return true;
+
+			return false;
+		}
+
+		/// <summary>
+		/// The end of an iteration, and of a loop: closures keep the values of the locals. The slots of a block are
+		/// not used again before the innermost loop around it starts again, so other blocks need no Close.
+		/// </summary>
+		void Close(RuntimeScopeBlock scope)
+		{
+			if (Captures(scope, scope.From))
+				Emit(ROp.Close, scope.From, 0, 0);
+		}
+
+		int EnterLoop()
+		{
+			int save = m_Breaks;
+			m_Breaks = -1;
+			return save;
+		}
+
+		void LeaveLoop(int save, RuntimeScopeBlock scope)
+		{
+			if (m_Breaks >= 0)
+			{
+				Patch(m_Breaks, Here);
+				Close(scope);
+			}
+
+			m_Breaks = save;
 		}
 
 		void While(WhileStatement s)
 		{
-			m_Ref = s.m_Start;
 			int start = Here;
-			var exits = new List<int>();
-			Condition(s.m_Condition, false, exits);
+			int end = -1;
+			Condition(s.m_Condition, false, ref end);
 
-			m_Breaks.Push(exits);
+			int save = EnterLoop();
 			Block(s.m_Block);
-			m_Breaks.Pop();
 
-			m_Ref = s.m_End;
-			Emit(ROp.Jmp, start, 0, 0);
-
-			foreach (int j in exits)
-				Patch(j, Here);
+			Mark(s.EndAddress);
+			Close(s.m_StackFrame);
+			Emit(ROp.Jmp, 0, 0, start);
+			LeaveLoop(save, s.m_StackFrame);
+			Patch(end, Here);
 		}
 
 		void Repeat(RepeatStatement s)
 		{
-			m_Ref = s.m_Repeat;
 			int start = Here;
-			var exits = new List<int>();
-
-			m_Breaks.Push(exits);
+			int save = EnterLoop();
 			Block(s.m_Block);
-			m_Breaks.Pop();
+			Mark(s.EndAddress);
 
-			m_Ref = s.m_Until;
-			var again = new List<int>();
-			Condition(s.m_Condition, false, again);
+			if (Captures(s.m_StackFrame, s.m_StackFrame.From))
+			{
+				int condition = Expr(s.m_Condition, Temporary());
+				Close(s.m_StackFrame);
+				Emit(ROp.JmpIfNot, condition, 0, start);
+			}
+			else
+			{
+				int again = -1;
+				Condition(s.m_Condition, false, ref again);
+				Patch(again, start);
+			}
 
-			foreach (int j in again)
-				Patch(j, start);
-
-			foreach (int j in exits)
-				Patch(j, Here);
+			LeaveLoop(save, s.m_StackFrame);
 		}
 
 		void NumericFor(ForLoopStatement s)
 		{
-			m_Ref = s.m_RefFor;
-			int save = m_Next;
-			int b = AllocTemp();
-			AllocTemp();
-			AllocTemp();
+			// limit, step, counter, as the stack code has them.
+			int b = Temporary(3);
 
-			// The stack compiler's order: limit, step, then the initial value, each checked as it comes.
-			Expr(s.m_End, b + 1);
-			Emit(ROp.ForNum, b + 1, 3, 0);
-			Expr(s.m_Step, b + 2);
-			Emit(ROp.ForNum, b + 2, 2, 0);
-			Expr(s.m_Start, b);
-			Emit(ROp.ForNum, b, 1, 0);
+			if (s.m_EvaluateAsWritten)
+			{
+				Expr(s.m_Start, b + 2);
+				Expr(s.m_End, b);
+				Expr(s.m_Step, b + 1);
+				ToNumber(s.m_Start, b + 2, 1);
+				ToNumber(s.m_End, b, 3);
+				ToNumber(s.m_Step, b + 1, 2);
+			}
+			else
+			{
+				Expr(s.m_End, b);
+				ToNumber(s.m_End, b, 3);
+				Expr(s.m_Step, b + 1);
+				ToNumber(s.m_Step, b + 1, 2);
+				Expr(s.m_Start, b + 2);
+				ToNumber(s.m_Start, b + 2, 1);
+			}
 
-			int var = Reg(s.m_VarName);
-			int prep = Emit(ROp.ForPrep, b, var, -1);
+			int end = -1;
+			Jump(ref end, ROp.ForPrep, b, s.m_VarName.i_Index);
 			int body = Here;
-
-			var exits = new List<int>();
-			m_Breaks.Push(exits);
+			int save = EnterLoop();
+			int scopes = m_Scopes.Count;
+			Declare(s.m_VarName.i_Index);
 			Block(s.m_InnerBlock);
-			m_Breaks.Pop();
+			EndScopes(scopes);
 
-			m_Ref = s.m_RefEnd;
-			Emit(ROp.ForLoop, b, var, body);
+			Mark(s.EndAddress);
+			Close(s.m_StackFrame);
+			Emit(ROp.ForLoop, b, s.m_VarName.i_Index, body);
+			LeaveLoop(save, s.m_StackFrame);
+			Patch(end, Here);
+		}
 
-			Patch(prep, Here);
+		void ToNumber(Expression e, int register, int stage)
+		{
+			if (!IsNumber(e))
+				Emit(ROp.ForNum, register, stage, 0);
+		}
 
-			foreach (int j in exits)
-				Patch(j, Here);
+		void GenericFor(ForEachLoopStatement s)
+		{
+			int variables = s.m_Names.Length;
+			int first = s.m_Names[0].i_Index;
 
-			m_Next = save;
+			for (int k = 1; k < variables; k++)
+				if (s.m_Names[k].i_Index != first + k)
+					throw new Unsupported("order of the variables of for");
+
+			if (variables > 100)
+				throw new Unsupported("for with many variables");
+
+			int state = Temporary(4);
+			List<Expression> values = ((ExprListExpression)s.m_RValues).Expressions;
+
+			for (int k = 0; k < values.Count; k++)
+			{
+				if (k >= 3)
+					Discard(values[k]);
+				else if (k == values.Count - 1 && k < 2 && IsMulti(values[k]))
+					Multi(values[k], state + k, 3 - k);
+				else
+					Expr(values[k], state + k);
+			}
+
+			if (!IsMulti(values[values.Count - 1]))
+				for (int k = values.Count; k < 3; k++)
+					Emit(ROp.LoadNil, state + k, 0, 0);
+
+			Emit(ROp.ForEachPrep, state, 0, 0);
+
+			int start = Here;
+			int end = -1;
+			Jump(ref end, ROp.ForEach, state, first, variables);
+			Emit(s.CallAddress, ROp.IterCall, state + 1, first, variables, 2);
+			Jump(ref end, ROp.IterTest, state, first);
+
+			m_Next = state + 1;
+			int save = EnterLoop();
+			int scopes = m_Scopes.Count;
+
+			foreach (SymbolRef name in s.m_Names)
+				Declare(name.i_Index);
+
+			Block(s.m_Block);
+			EndScopes(scopes);
+
+			Mark(s.EndAddress);
+			Close(s.m_StackFrame);
+			Emit(ROp.Jmp, 0, 0, start);
+			LeaveLoop(save, s.m_StackFrame);
+			Patch(end, Here);
+		}
+
+		void Goto(GotoStatement s)
+		{
+			if (s.RegisterLabel >= 0)
+				Emit(ROp.Jmp, 0, 0, s.RegisterLabel);
+			else
+				s.RegisterJump = Emit(ROp.Jmp, 0, 0, -1);
+		}
+
+		void Label(LabelStatement s)
+		{
+			foreach (GotoStatement jump in s.m_Gotos)
+			{
+				if (jump.RegisterJump >= 0)
+					Patch(jump.RegisterJump, Here);
+				else
+					jump.RegisterLabel = Here;
+			}
+
+			if (Captures(s.m_StackFrame, s.CleanFrom))
+				Emit(ROp.Close, s.CleanFrom, 0, 0);
 		}
 
 		void Return(ReturnStatement s)
 		{
-			m_Ref = s.m_Ref;
-
 			if (s.m_Expression == null)
 			{
-				Emit(ROp.Ret0, 0, 0, 0);
+				Emit(s.EndAddress, ROp.Ret0, 0, 0, 0);
 				return;
 			}
 
-			Expression e = s.m_Expression;
-			ExprListExpression list = e as ExprListExpression;
+			ExprListExpression list = s.m_Expression as ExprListExpression;
 
-			if (list != null)
+			if (list == null || list.Expressions.Count == 1)
 			{
-				Expression[] es = list.GetExpressions();
+				Expression e = list == null ? s.m_Expression : list.Expressions[0];
 
-				if (es.Length != 1)
-					throw new Unsupported("return of several values");
+				if (e is FunctionCallExpression)
+					Call((FunctionCallExpression)e, 0, 0, ROp.CallT);
+				else if (IsVarArgs(e))
+					Emit(s.EndAddress, ROp.RetN, Multi(e, -1, Open), 0, -1);
+				else
+					Emit(s.EndAddress, ROp.Ret1, Operand(e), 0, 0);
 
-				e = es[0];
-			}
-
-			if (IsVarArgs(e))
-				throw new Unsupported("return ...");
-
-			if (e is FunctionCallExpression)
-			{
-				int s1 = m_Next;
-				CallInto((FunctionCallExpression)e, ROp.CallT, -1);
-				m_Next = s1;
 				return;
 			}
 
-			int save = m_Next;
-			Emit(ROp.Ret1, Expr(e, -1), 0, 0);
-			m_Next = save;
+			int first = m_Next;
+			Emit(s.EndAddress, ROp.RetN, first, 0, List(list.Expressions));
+		}
+
+		/// <summary>
+		/// Compiles a list into consecutive new registers and returns its count, as the instructions have it.
+		/// </summary>
+		int List(List<Expression> list)
+		{
+			for (int k = 0; k < list.Count; k++)
+			{
+				if (k == list.Count - 1 && IsMulti(list[k]))
+				{
+					Multi(list[k], -1, Open);
+					return -1 - k;
+				}
+
+				Expr(list[k], Temporary());
+			}
+
+			return list.Count;
 		}
 
 		// ---- conditions ----
 
 		/// <summary>
-		/// Jumps (patch list) when the truth of e equals jumpIf; falls through otherwise.
+		/// Jumps when the truth of e is <paramref name="jumpIf"/>, else goes on.
 		/// </summary>
-		void Condition(Expression e, bool jumpIf, List<int> jumps)
+		void Condition(Expression e, bool jumpIf, ref int jumps)
 		{
-			if (++m_Depth > MaxDepth)
-				throw new Unsupported("nesting depth");
-
-			ConditionCore(e, jumpIf, jumps);
-			m_Depth--;
-		}
-
-		void ConditionCore(Expression e, bool jumpIf, List<int> jumps)
-		{
-			while (e is AdjustmentExpression)
-				e = ((AdjustmentExpression)e).expression;
-
+			Enter();
+			int save = m_Next;
+			e = Unwrap(e);
 			UnaryOperatorExpression u = e as UnaryOperatorExpression;
+			BinaryOperatorExpression b = e as BinaryOperatorExpression;
+			LiteralExpression literal = e as LiteralExpression;
 
 			if (u != null && u.m_OpText == "not")
 			{
-				Condition(u.m_Exp, !jumpIf, jumps);
-				return;
+				Condition(u.m_Exp, !jumpIf, ref jumps);
 			}
-
-			BinaryOperatorExpression b = e as BinaryOperatorExpression;
-
-			if (b != null && IsComparison(b.m_Operator))
+			else if (literal != null)
 			{
-				int save = m_Next;
-				int l = Operand(b.m_Exp1);
+				if (literal.Value.CastToBool() == jumpIf)
+					Jump(ref jumps, ROp.Jmp, 0, 0);
+			}
+			else if (b != null && IsComparison(b.m_Operator))
+			{
+				int l = OperandBefore(b.m_Exp1, b.m_Exp2);
 				int r = Operand(b.m_Exp2);
-				m_Next = save;
-
 				ROp op;
-				bool sense = jumpIf;
 
 				switch (b.m_Operator)
 				{
 					case BinaryOperatorExpression.Operator.Less: op = ROp.LtJf; break;
 					case BinaryOperatorExpression.Operator.LessOrEqual: op = ROp.LeJf; break;
-					// a > b is b < a, a >= b is b <= a (Lua 5.2 3.4.3), as the stack compiler does.
+					// a > b is b < a, as in the stack code.
 					case BinaryOperatorExpression.Operator.Greater: op = ROp.LtJf; Swap(ref l, ref r); break;
 					case BinaryOperatorExpression.Operator.GreaterOrEqual: op = ROp.LeJf; Swap(ref l, ref r); break;
-					case BinaryOperatorExpression.Operator.Equal: op = ROp.EqJf; break;
-					default: op = ROp.EqJf; sense = !sense; break;
+					default: op = ROp.EqJf; break;
 				}
 
-				if (sense)
-					op = op + 1;
+				if (jumpIf != (b.m_Operator == BinaryOperatorExpression.Operator.NotEqual))
+					op++;
 
-				jumps.Add(EmitSlow(op, l, r, -1));
-				return;
+				int address = m_Address;
+				m_Address = b.Address;
+				Jump(ref jumps, op, l, r);
+				m_Address = address;
+			}
+			else if (b != null && (b.m_Operator == BinaryOperatorExpression.Operator.And || b.m_Operator == BinaryOperatorExpression.Operator.Or))
+			{
+				// 'and' is false, 'or' is true as soon as its left operand is.
+				bool decides = b.m_Operator == BinaryOperatorExpression.Operator.Or;
+
+				if (decides == jumpIf)
+				{
+					Condition(b.m_Exp1, jumpIf, ref jumps);
+					Condition(b.m_Exp2, jumpIf, ref jumps);
+				}
+				else
+				{
+					int skip = -1;
+					Condition(b.m_Exp1, decides, ref skip);
+					Condition(b.m_Exp2, jumpIf, ref jumps);
+					Patch(skip, Here);
+				}
+			}
+			else
+			{
+				Jump(ref jumps, jumpIf ? ROp.JmpIf : ROp.JmpIfNot, Expr(e, -1), 0);
 			}
 
-			int save2 = m_Next;
-			int v = Expr(e, -1);
-			m_Next = save2;
-			jumps.Add(Emit(jumpIf ? ROp.JmpIf : ROp.JmpIfNot, v, -1, 0));
+			m_Next = save;
+			m_Depth--;
 		}
 
 		static void Swap(ref int a, ref int b)
@@ -656,289 +998,397 @@ namespace MoonSharp.Interpreter.Tree
 
 		static bool IsComparison(BinaryOperatorExpression.Operator op)
 		{
-			switch (op)
-			{
-				case BinaryOperatorExpression.Operator.Less:
-				case BinaryOperatorExpression.Operator.LessOrEqual:
-				case BinaryOperatorExpression.Operator.Greater:
-				case BinaryOperatorExpression.Operator.GreaterOrEqual:
-				case BinaryOperatorExpression.Operator.Equal:
-				case BinaryOperatorExpression.Operator.NotEqual:
-					return true;
-				default:
-					return false;
-			}
+			const BinaryOperatorExpression.Operator comparisons = BinaryOperatorExpression.Operator.Less | BinaryOperatorExpression.Operator.LessOrEqual
+				| BinaryOperatorExpression.Operator.Greater | BinaryOperatorExpression.Operator.GreaterOrEqual
+				| BinaryOperatorExpression.Operator.Equal | BinaryOperatorExpression.Operator.NotEqual;
+			return (op & comparisons) != 0;
+		}
+
+		/// <summary>
+		/// Whether the value of e is a boolean that a condition finds without making it.
+		/// </summary>
+		static bool IsTest(Expression e)
+		{
+			e = Unwrap(e);
+			UnaryOperatorExpression u = e as UnaryOperatorExpression;
+			BinaryOperatorExpression b = e as BinaryOperatorExpression;
+			return (u != null && u.m_OpText == "not") || (b != null && IsComparison(b.m_Operator));
 		}
 
 		// ---- expressions ----
 
-		static bool IsVarArgs(Expression e)
-		{
-			SymbolRefExpression s = e as SymbolRefExpression;
-			return s != null && (s.m_VarName == WellKnownSymbols.VARARGS || (s.m_Ref != null && s.m_Ref.i_Name == WellKnownSymbols.VARARGS));
-		}
-
-		static string ConstantName(IndexExpression ie)
-		{
-			if (ie.m_Name != null)
-				return ie.m_Name;
-
-			LiteralExpression lit = ie.m_IndexExp as LiteralExpression;
-
-			if (lit != null && lit.Value.Type == DataType.String)
-				return lit.Value.String;
-
-			return null;
-		}
-
 		/// <summary>
-		/// An RK operand: a constant (encoded as ~k) for a literal, otherwise a register.
+		/// Compiles e and returns the register of its one value: <paramref name="to"/>, or with -1 a new temporary or
+		/// the register of a local. Nothing but the value is ever stored in <paramref name="to"/>, and only when e is
+		/// evaluated, unless it is <paramref name="fresh"/>: a new variable that e cannot see.
 		/// </summary>
-		int Operand(Expression e)
+		int Expr(Expression e, int to, bool fresh = false)
 		{
-			LiteralExpression lit = e as LiteralExpression;
+			Enter();
+			e = Unwrap(e);
+			int r;
 
-			if (lit != null)
-				return ~Const(lit.Value);
+			if (e is LiteralExpression)
+			{
+				r = to >= 0 ? to : Temporary();
+				Load(r, ((LiteralExpression)e).Value);
+			}
+			else if (IsVarArgs(e))
+			{
+				r = Multi(e, to >= 0 ? to : Temporary(), 1);
+			}
+			else if (e is SymbolRefExpression)
+			{
+				r = Symbol(((SymbolRefExpression)e).m_Ref, to, e.Address);
+			}
+			else if (e is IndexExpression)
+			{
+				IndexExpression i = (IndexExpression)e;
+				int save = m_Next;
+				int key = 0;
+				int table = Table(i, ref key, false);
+				m_Next = save;
+				r = to >= 0 ? to : Temporary();
 
-			return Expr(e, -1);
-		}
+				if (IsFieldName(i))
+					Emit(i.Address, ROp.GetField, r, table, m_Caches++);
+				else
+					Emit(i.Address, ROp.GetTable, r, table, key);
+			}
+			else if (e is BinaryOperatorExpression)
+			{
+				r = Binary((BinaryOperatorExpression)e, to);
+			}
+			else if (e is UnaryOperatorExpression)
+			{
+				UnaryOperatorExpression u = (UnaryOperatorExpression)e;
+				int save = m_Next;
+				int v = Expr(u.m_Exp, -1);
+				m_Next = save;
+				r = to >= 0 ? to : Temporary();
+				Emit(e.Address, u.m_OpText == "-" ? ROp.Unm : u.m_OpText == "#" ? ROp.Len : ROp.Not, r, v, 0);
+			}
+			else if (e is FunctionCallExpression)
+			{
+				r = Call((FunctionCallExpression)e, to, 1);
+			}
+			else if (e is FunctionDefinitionExpression)
+			{
+				r = to >= 0 ? to : Temporary();
+				Emit(e.Address, ROp.Closure, r, 0, 0);
+			}
+			else if (e is TableConstructor)
+			{
+				int save = m_Next;
+				r = to >= m_Locals || (to >= 0 && fresh) ? to : Temporary();
+				Constructor((TableConstructor)e, r);
 
-		/// <summary>
-		/// A constant operand (~k) for a number literal, which the arithmetic opcodes read without a type
-		/// check; any other expression in a register.
-		/// </summary>
-		int ArithmeticOperand(Expression e)
-		{
-			LiteralExpression lit = e as LiteralExpression;
+				if (to >= 0)
+				{
+					Move(to, r);
+					r = to;
+					m_Next = save;
+				}
+				else
+				{
+					m_Next = r + 1;
+				}
+			}
+			else
+			{
+				throw new Unsupported("expression: " + e.GetType().Name);
+			}
 
-			if (lit != null && lit.Value.Type == DataType.Number)
-				return ~Const(lit.Value);
-
-			return Expr(e, -1);
-		}
-
-		/// <summary>
-		/// Compiles e and returns the register that holds its value; with dst >= 0 the value goes there.
-		/// A local is returned as its own register (no copy) when dst is -1.
-		/// </summary>
-		int Expr(Expression e, int dst)
-		{
-			if (++m_Depth > MaxDepth)
-				throw new Unsupported("nesting depth");
-
-			int r = ExprCore(e, dst);
 			m_Depth--;
 			return r;
 		}
 
-		int ExprCore(Expression e, int dst)
+		int Symbol(SymbolRef symbol, int to, int address)
 		{
-			if (e is LiteralExpression)
+			if (symbol.i_Type == SymbolRefType.Local)
 			{
-				int r = dst >= 0 ? dst : AllocTemp();
-				Emit(ROp.LoadK, r, Const(((LiteralExpression)e).Value), 0);
+				if (to < 0)
+					return symbol.i_Index;
+
+				Move(to, symbol.i_Index);
+				return to;
+			}
+
+			int r = to >= 0 ? to : Temporary();
+
+			if (symbol.i_Type == SymbolRefType.Upvalue)
+				Emit(ROp.GetUpval, r, symbol.i_Index, 0);
+			else if (symbol.i_Env.i_Type == SymbolRefType.Upvalue)
+				Emit(address, ROp.GetTabUp, r, symbol.i_Env.i_Index, m_Caches++);
+			else
+				Emit(address, ROp.GetField, r, symbol.i_Env.i_Index, m_Caches++);
+
+			return r;
+		}
+
+		int Binary(BinaryOperatorExpression e, int to)
+		{
+			int save = m_Next;
+
+			if (e.m_Operator == BinaryOperatorExpression.Operator.And || e.m_Operator == BinaryOperatorExpression.Operator.Or)
+				return AndOr(e, to >= 0 ? to : Temporary());
+
+			if (IsComparison(e.m_Operator))
+			{
+				int r = to >= 0 ? to : Temporary();
+				int otherwise = -1, end = -1;
+				Condition(e, false, ref otherwise);
+				Load(r, DynValue.True);
+				Jump(ref end, ROp.Jmp, 0, 0);
+				Patch(otherwise, Here);
+				Load(r, DynValue.False);
+				Patch(end, Here);
 				return r;
 			}
 
-			if (e is SymbolRefExpression)
+			int left, right;
+			int op = 0;
+
+			switch (e.m_Operator)
 			{
-				SymbolRefExpression s = (SymbolRefExpression)e;
-				SymbolRef sym = s.m_Ref;
-
-				if (sym == null || IsVarArgs(e))
-					throw new Unsupported("... or unresolved symbol");
-
-				switch (sym.i_Type)
-				{
-					case SymbolRefType.Local:
-						{
-							int reg = Reg(sym);
-
-							if (dst < 0 || dst == reg)
-								return reg;
-
-							Emit(ROp.Move, dst, reg, 0);
-							return dst;
-						}
-					case SymbolRefType.Upvalue:
-						{
-							int r = dst >= 0 ? dst : AllocTemp();
-							Emit(ROp.GetUpval, r, sym.i_Index, 0);
-							return r;
-						}
-					case SymbolRefType.Global:
-						{
-							SymbolRef env = sym.i_Env;
-							int r = dst >= 0 ? dst : AllocTemp();
-							int aux = FieldAux(sym.i_Name, OpCode.IndexN);
-
-							if (env != null && env.i_Type == SymbolRefType.Upvalue)
-								EmitSlow(ROp.GetTabUp, r, env.i_Index, aux);
-							else if (env != null && env.i_Type == SymbolRefType.Local)
-								EmitSlow(ROp.GetField, r, Reg(env), aux);
-							else
-								throw new Unsupported("global without _ENV");
-
-							return r;
-						}
-					default:
-						throw new Unsupported("symbol type");
-				}
+				case BinaryOperatorExpression.Operator.StrConcat:
+					left = OperandBefore(e.m_Exp1, e.m_Exp2);
+					right = Operand(e.m_Exp2);
+					m_Next = save;
+					int s = to >= 0 ? to : Temporary();
+					Emit(e.Address, ROp.Concat, s, left, right);
+					return s;
+				case BinaryOperatorExpression.Operator.Add: op = 0; break;
+				case BinaryOperatorExpression.Operator.Sub: op = 1; break;
+				case BinaryOperatorExpression.Operator.Mul: op = 2; break;
+				case BinaryOperatorExpression.Operator.Div: op = 3; break;
+				case BinaryOperatorExpression.Operator.Mod: op = 4; break;
+				case BinaryOperatorExpression.Operator.Power: op = 5; break;
 			}
 
-			if (e is IndexExpression)
+			// Only a number is a constant operand, and one of the two.
+			bool leftConstant = IsNumber(e.m_Exp1) && !IsNumber(e.m_Exp2);
+			bool rightConstant = IsNumber(e.m_Exp2);
+			left = leftConstant ? Constant(((LiteralExpression)e.m_Exp1).Value) : OperandBefore(e.m_Exp1, e.m_Exp2, false);
+			right = rightConstant ? Constant(((LiteralExpression)e.m_Exp2).Value) : Expr(e.m_Exp2, -1);
+			m_Next = save;
+			int result = to >= 0 ? to : Temporary();
+			Emit(e.Address, (ROp)((int)(leftConstant ? ROp.AddKR : rightConstant ? ROp.AddRK : ROp.AddRR) + op), result, left, right);
+			return result;
+		}
+
+		int AndOr(BinaryOperatorExpression e, int to)
+		{
+			bool isOr = e.m_Operator == BinaryOperatorExpression.Operator.Or;
+			Expression left = Unwrap(e.m_Exp1);
+			BinaryOperatorExpression and = left as BinaryOperatorExpression;
+			int save = m_Next;
+			int end = -1;
+
+			if (isOr && and != null && and.m_Operator == BinaryOperatorExpression.Operator.And)
 			{
-				IndexExpression ie = (IndexExpression)e;
-
-				if (ie.m_IndexExp is ExprListExpression)
-					throw new Unsupported("multi-index");
-
-				int save = m_Next;
-				int obj = Expr(ie.m_BaseExp, -1);
-				string name = ConstantName(ie);
-				int key = name == null ? Operand(ie.m_IndexExp) : 0;
-				m_Next = save;
-				int r = dst >= 0 ? dst : AllocTemp();
-
-				if (name != null)
-					EmitSlow(ROp.GetField, r, obj, FieldAux(name, OpCode.IndexN));
-				else
-					EmitSlow(ROp.GetTable, r, obj, key);
-
-				return r;
+				// c and x or y: y when c is false, whatever c is.
+				int otherwise = -1;
+				Condition(and.m_Exp1, false, ref otherwise);
+				Value(and.m_Exp2, true, to, ref end);
+				Patch(otherwise, Here);
+			}
+			else
+			{
+				Value(left, isOr, to, ref end);
 			}
 
-			if (e is BinaryOperatorExpression)
-			{
-				BinaryOperatorExpression b = (BinaryOperatorExpression)e;
-
-				if (IsComparison(b.m_Operator))
-				{
-					// A comparison as a value: branch to load true or false.
-					int r = dst >= 0 ? dst : AllocTemp();
-					var whenFalse = new List<int>();
-					Condition(b, false, whenFalse);
-					Emit(ROp.LoadK, r, Const(DynValue.True), 0);
-					int end = Emit(ROp.Jmp, -1, 0, 0);
-
-					foreach (int j in whenFalse)
-						Patch(j, Here);
-
-					Emit(ROp.LoadK, r, Const(DynValue.False), 0);
-					Patch(end, Here);
-					return r;
-				}
-
-				int op;
-
-				switch (b.m_Operator)
-				{
-					case BinaryOperatorExpression.Operator.Add: op = 0; break;
-					case BinaryOperatorExpression.Operator.Sub: op = 1; break;
-					case BinaryOperatorExpression.Operator.Mul: op = 2; break;
-					case BinaryOperatorExpression.Operator.Div: op = 3; break;
-					case BinaryOperatorExpression.Operator.Mod: op = 4; break;
-					case BinaryOperatorExpression.Operator.Power: op = 5; break;
-					default: throw new Unsupported("operator: " + b.m_Operator); // and, or, ..
-				}
-
-				int save = m_Next;
-				int l = ArithmeticOperand(b.m_Exp1);
-				int rr = ArithmeticOperand(b.m_Exp2);
-
-				// Two constants: the left one goes to a register.
-				if (l < 0 && rr < 0)
-				{
-					int t = AllocTemp();
-					Emit(ROp.LoadK, t, ~l, 0);
-					l = t;
-				}
-
-				m_Next = save;
-				int res = dst >= 0 ? dst : AllocTemp();
-
-				if (rr < 0)
-					EmitSlow((ROp)((int)ROp.AddRK + op), res, l, ~rr);
-				else if (l < 0)
-					EmitSlow((ROp)((int)ROp.AddKR + op), res, ~l, rr);
-				else
-					EmitSlow((ROp)((int)ROp.AddRR + op), res, l, rr);
-
-				return res;
-			}
-
-			if (e is UnaryOperatorExpression)
-			{
-				UnaryOperatorExpression u = (UnaryOperatorExpression)e;
-
-				if (u.m_OpText != "-" && u.m_OpText != "not")
-					throw new Unsupported("operator: " + u.m_OpText);
-
-				int save = m_Next;
-				int v = Expr(u.m_Exp, -1);
-				m_Next = save;
-				int r = dst >= 0 ? dst : AllocTemp();
-
-				if (u.m_OpText == "-")
-					EmitSlow(ROp.Unm, r, v, 0);
-				else
-					Emit(ROp.Not, r, v, 0);
-
-				return r;
-			}
-
-			if (e is AdjustmentExpression)
-				return Expr(((AdjustmentExpression)e).expression, dst);
-
-			if (e is FunctionCallExpression)
-			{
-				int r = Call((FunctionCallExpression)e, true, dst);
-
-				if (dst >= 0 && dst != r)
-				{
-					Emit(ROp.Move, dst, r, 0);
-					return dst;
-				}
-
-				return r;
-			}
-
-			throw new Unsupported("expression: " + e.GetType().Name);
+			m_Next = save;
+			Expr(e.m_Exp2, to);
+			m_Next = save;
+			Patch(end, Here);
+			return to;
 		}
 
 		/// <summary>
-		/// Calls with the function and its arguments in consecutive registers on top of the temporaries;
-		/// the one result (scalar) lands in the function's register, which stays allocated.
+		/// The left operand of 'and' and 'or': when its truth is <paramref name="decides"/> it is the value, and a jump
+		/// of <paramref name="end"/> leaves.
 		/// </summary>
-		int Call(FunctionCallExpression fc, bool scalar, int dst)
+		void Value(Expression e, bool decides, int to, ref int end)
 		{
-			return CallInto(fc, scalar ? ROp.CallS : ROp.CallD, dst);
+			LiteralExpression literal = Unwrap(e) as LiteralExpression;
+			int save = m_Next;
+
+			if (literal != null)
+			{
+				if (literal.Value.CastToBool() == decides)
+				{
+					Load(to, literal.Value);
+					Jump(ref end, ROp.Jmp, 0, 0);
+				}
+			}
+			else if (IsTest(e))
+			{
+				int otherwise = -1;
+				Condition(e, !decides, ref otherwise);
+				Load(to, DynValue.NewBoolean(decides));
+				Jump(ref end, ROp.Jmp, 0, 0);
+				Patch(otherwise, Here);
+			}
+			else
+			{
+				int v = Expr(e, -1);
+
+				if (v == to)
+					Jump(ref end, decides ? ROp.JmpIf : ROp.JmpIfNot, v, 0);
+				else
+					Jump(ref end, ROp.TestSet, to, v, decides ? 1 : 0);
+			}
+
+			m_Next = save;
 		}
 
-		int CallInto(FunctionCallExpression fc, ROp op, int dst)
+		void Constructor(TableConstructor e, int table)
 		{
-			// Method calls (o:m()) are not in the subset.
-			if (fc.m_Name != null)
-				throw new Unsupported("method call");
+			if (e.m_CtorArgs.Count > 30000 || e.m_PositionalValues.Count > 30000)
+				throw new Unsupported("long constructor");
 
-			List<Expression> args = fc.m_Arguments;
+			Emit(e.Address, ROp.NewTable, table, e.m_CtorArgs.Count, e.m_PositionalValues.Count, e.m_Shared ? 1 : 0);
+			int save = m_Next;
 
-			if (args.Count > 0 && (args[args.Count - 1] is FunctionCallExpression || IsVarArgs(args[args.Count - 1])))
-				throw new Unsupported("call with several values as last argument");
+			if (e.m_EvaluateAsWritten)
+			{
+				ConstructAsWritten(e, table);
+				m_Next = save;
+				return;
+			}
 
-			// The result can go straight into dst when dst is the newest temporary.
-			int fn = (dst >= m_NumLocals && dst == m_Next - 1) ? dst : AllocTemp();
-			Expr(fc.m_Function, fn);
+			foreach (var field in e.m_CtorArgs)
+			{
+				int key = OperandBefore(field.Key, field.Value);
+				Emit(e.Address, ROp.InitField, table, key, Operand(field.Value));
+				m_Next = save;
+			}
 
-			foreach (Expression a in args)
-				Expr(a, AllocTemp());
+			// 50 at a time, as in Lua.
+			List<Expression> values = e.m_PositionalValues;
 
-			m_Aux.Add(new Instruction(m_Ref) { OpCode = OpCode.Call, Name = fc.m_DebugErr });
-			EmitSlow(op, fn, args.Count, m_Aux.Count - 1);
+			for (int k = 0; k < values.Count;)
+			{
+				int first = m_Next;
+				int count = 0;
 
-			m_Next = fn + 1;
-			return fn;
+				for (; k < values.Count && count < 50; k++, count++)
+				{
+					if (k == values.Count - 1 && IsMulti(values[k]))
+					{
+						Multi(values[k], -1, Open);
+						count = -2 - count;
+					}
+					else
+					{
+						Expr(values[k], Temporary());
+					}
+				}
+
+				Emit(e.Address, ROp.InitArray, table, first, count, k == values.Count ? 1 : 0);
+				m_Next = save;
+			}
+		}
+
+		void ConstructAsWritten(TableConstructor e, int table)
+		{
+			int named = e.m_CtorArgs.Count;
+			List<Expression> values = e.m_PositionalValues;
+			int[] keys = new int[named], fields = new int[named];
+			int positional = 0;
+			int from = Temporary(values.Count);
+			int count = values.Count;
+
+			// All the values of a last call come after the registers of the others.
+			for (int k = 0; k <= named; k++)
+			{
+				for (int before = k < named ? e.m_PositionalBefore[k] : values.Count; positional < before; positional++)
+				{
+					if (positional == values.Count - 1 && IsMulti(values[positional]))
+					{
+						if (k < named)
+							throw new Unsupported("call before a named field"); // { f(), x = g() }
+
+						count = -1;
+						break;
+					}
+
+					Expr(values[positional], from + positional);
+				}
+
+				if (k < named)
+				{
+					keys[k] = Expr(e.m_CtorArgs[k].Key, Temporary());
+					fields[k] = Expr(e.m_CtorArgs[k].Value, Temporary());
+				}
+			}
+
+			int open = count < 0 ? Multi(values[values.Count - 1], -1, Open) : 0;
+
+			for (int k = 0; k < named; k++)
+				Emit(e.Address, ROp.InitField, table, keys[k], fields[k]);
+
+			if (count < 0)
+			{
+				if (values.Count > 1)
+					Emit(e.Address, ROp.InitArray, table, from, values.Count - 1);
+
+				Emit(e.Address, ROp.InitArray, table, open, -1, 1);
+			}
+			else if (count > 0)
+			{
+				Emit(e.Address, ROp.InitArray, table, from, count, 1);
+			}
+		}
+
+		/// <summary>
+		/// Several values of a call or '...': <paramref name="count"/> of them into <paramref name="to"/> .., or all of
+		/// them into the registers from the returned one on.
+		/// </summary>
+		int Multi(Expression e, int to, int count)
+		{
+			if (e is FunctionCallExpression)
+				return Call((FunctionCallExpression)e, to, count);
+
+			int r = to >= 0 ? to : Temporary();
+			Emit(ROp.VarArg, r, ((SymbolRefExpression)e).m_Ref.i_Index, count);
+			return r;
+		}
+
+		int Call(FunctionCallExpression e, int to, int results, ROp op = ROp.Call)
+		{
+			List<Expression> arguments = e.m_Arguments;
+			int function = Temporary();
+			int count = 0;
+
+			if (string.IsNullOrEmpty(e.m_Name))
+			{
+				Expr(e.m_Function, function);
+			}
+			else
+			{
+				int self = Temporary();
+				int o = LocalOf(e.m_Function) != null ? LocalOf(e.m_Function).i_Index : Expr(e.m_Function, self);
+				Emit(e.SelfAddress, ROp.Self, function, o, m_Caches++);
+				count = 1;
+			}
+
+			int listed = List(arguments);
+			count = listed < 0 ? listed - count : listed + count;
+
+			if (count > 120 || count < -120)
+				throw new Unsupported("call with many arguments");
+
+			if (op == ROp.Call && results == 1 && to < 0)
+				to = function;
+
+			if (results == Open)
+				to = function;
+
+			Emit(e.Address, op, function, to, results, count);
+			m_Next = to == function ? function + 1 : function;
+			return to;
 		}
 	}
 }

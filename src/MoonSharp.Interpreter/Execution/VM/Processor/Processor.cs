@@ -168,6 +168,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			m_Debug.EntryDepth -= 1;
 			m_OwningThreadID = -1;
+			ClearRegisters();
 
 			if (m_Parent != null)
 			{

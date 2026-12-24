@@ -109,6 +109,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static int AutoYieldCycles(long counter)
 		{
 			Script s = new Script(CoreModules.None);
+			s.Options.RegisterVm = false; // SPIKE (register VM): this counts instructions of the stack code
 			DynValue fn = s.DoString(AutoYieldCode);
 			DynValue co = s.CreateCoroutine(fn);
 			co.Coroutine.AutoYieldCounter = counter;
@@ -266,6 +267,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// A slot is not always wiped when its value goes, so the object in it must be: the stack would keep
 			// it alive. The same holds for a slot that changes from an object to a number.
 			Script s = new Script();
+			s.Options.RegisterVm = false; // SPIKE (register VM): registers keep what they held until the call from C# ends
 			int checks = 0;
 
 			s.Globals["check"] = (System.Action)(() =>

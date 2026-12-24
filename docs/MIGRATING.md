@@ -3614,9 +3614,6 @@ code does.
 
 **Affected:** hosts that compare exact instruction counts.
 
-**Affected:** hosts whose interrupt handler runs Lua code.
-
-
 ## Errors of C# interop say what to do
 
 **Before and after:** the old text stays at the start, except where the table shows another one.

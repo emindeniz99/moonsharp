@@ -1,0 +1,95 @@
+using System;
+using System.IO;
+using System.Linq;
+using MoonSharp.Hardwire;
+using MoonSharp.Hardwire.Languages;
+using MoonSharp.Interpreter;
+
+namespace MoonSharp.HardwireCheck
+{
+	static class Program
+	{
+		static readonly Type[] Types = { typeof(Defaults), typeof(Money), typeof(Level) };
+
+		// Each call with the result C# gives.
+		static readonly string[] Calls =
+		{
+			"o:Middle(1)", "1textHigh",
+			"o:Middle(1, nil, 0)", "1Low", // null for a string that is nil
+			"o:Middle(1, 's')", "1sHigh",
+			"o:Kinds()", "True True c True High True True",
+			"o:Kinds(nil, nil, 'd')", "True True d True High True True",
+			"o:Empty()", "0null0True",
+			"o:Which(1, 2, 3)", "float",
+			"o:Same('y')", "y1",
+			"o:Out()", "5 4",
+			"o:Out(6)", "7 6",
+			"o:Span('s')", "s",
+			"Money.__toInt32(m)", "12",
+			"Money.__toString(m)", "12c",
+			"(m + m).Cents, (-m).Cents", "24 -12",
+			"Money.op_Increment(m).Cents, Money.op_Decrement(m).Cents, m.Cents", "13 11 12",
+			"Money.op_True(m), Money.op_False(m)", "true false",
+		};
+
+#if GENERATE
+		sealed class Logger : ICodeGenerationLogger
+		{
+			public void LogError(string message) { Console.WriteLine(message); }
+			public void LogWarning(string message) { Console.WriteLine(message); }
+			public void LogMinor(string message) { }
+		}
+
+		static int Main()
+		{
+			foreach (Type t in Types)
+				UserData.RegisterType(t, InteropAccessMode.Reflection);
+
+			HardwireGeneratorRegistry.RegisterPredefined();
+			var generator = new HardwireGenerator("MoonSharp.HardwireCheck", "Hardwired", new Logger(), HardwireCodeGenerationLanguage.CSharp);
+			generator.BuildCodeModel(UserData.GetDescriptionOfRegisteredTypes());
+			File.WriteAllText("obj/Hardwired.cs", generator.GenerateSourceCode());
+			return 0;
+		}
+#else
+		static int Main()
+		{
+			int failures = 0;
+
+			foreach (string mode in new[] { "reflection", "hardwired" })
+			{
+				foreach (Type t in Types)
+					UserData.UnregisterType(t);
+
+				if (mode == "hardwired")
+					Hardwired.Initialize();
+
+				foreach (Type t in Types.Where(t => !UserData.IsTypeRegistered(t)))
+					UserData.RegisterType(t, InteropAccessMode.Reflection);
+
+				Script s = new Script();
+				s.Globals["o"] = new Defaults();
+				s.Globals["m"] = new Money(12);
+				s.Globals["Money"] = typeof(Money);
+
+				for (int i = 0; i < Calls.Length; i += 2)
+				{
+					string result;
+
+					try { result = string.Join(" ", s.DoString("return " + Calls[i]).Tuple?.Select(v => v.ToPrintString()) ?? new[] { s.DoString("return " + Calls[i]).ToPrintString() }); }
+					catch (Exception ex) { result = ex.GetType().Name + ": " + ex.Message; }
+
+					if (result != Calls[i + 1])
+					{
+						failures++;
+						Console.WriteLine(mode + ": " + Calls[i] + " gives " + result + ", not " + Calls[i + 1]);
+					}
+				}
+			}
+
+			Console.WriteLine(Calls.Length / 2 + " calls through reflection and Hardwire, " + failures + " wrong");
+			return failures == 0 ? 0 : 1;
+		}
+#endif
+	}
+}

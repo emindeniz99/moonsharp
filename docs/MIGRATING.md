@@ -2712,3 +2712,15 @@ not registered; after a failed `remove` it still is.
   when the table has a value for it. It was a `NullReferenceException`.
 - `SetSubassignerForType(type, null)` removes the subassigner, as its documentation says. The next table for such a
   property raised a `NullReferenceException`.
+
+## Hardwired methods get the default values
+
+**Before:** the generated code did not know the values of optional parameters. Leaving one out in the middle
+(`o:F(1, nil, 3)`) threw `InvalidCastException`, and with other overloads the call without the last arguments was
+ambiguous, was another overload, or did not compile next to an `out` parameter. The code for conversion operators,
+`++`, `--`, `true` and `false` operators did not compile either, nor for methods with `Span` parameters.
+
+**After:** the dump has the default values and the generated code passes them; operators compile; methods with a ref
+struct parameter or result are left out with a message.
+
+**Affected:** nobody until the code is generated again. Dumps written before still work, as they did.

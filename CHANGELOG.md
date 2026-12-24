@@ -230,6 +230,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   leaves MoonSharp's list of handlers as the event's.
 - `PropertyTableAssigner` passes on what a setter throws, names a property without a setter in a
   script error, and `SetSubassignerForType(type, null)` removes the subassigner.
+- Hardwired code gets the default values of optional parameters, and compiles for conversion,
+  `++`, `--`, `true` and `false` operators and for types with `Span` methods.
 
 ### Removed
 

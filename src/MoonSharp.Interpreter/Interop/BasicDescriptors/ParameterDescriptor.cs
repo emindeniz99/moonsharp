@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using MoonSharp.Interpreter.Compatibility;
@@ -209,10 +210,34 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 				table.Set("origtype", DynValue.NewString(OriginalType.FullName));
 
 			table.Set("default", DynValue.NewBoolean(HasDefaultValue));
+
+			if (HasDefaultValue)
+				PrepareDefaultForWiring(table);
+
 			table.Set("out", DynValue.NewBoolean(IsOut));
 			table.Set("ref", DynValue.NewBoolean(IsRef));
 			table.Set("varargs", DynValue.NewBoolean(IsVarArgs));
 			table.Set("restricted", DynValue.NewBoolean(HasBeenRestricted));
+		}
+
+		// The default as its type and its text, for the generated code to pass. A default that is not a
+		// constant of a C# type code (a DateTime) is left out.
+		private void PrepareDefaultForWiring(Table table)
+		{
+			TypeCode code = Convert.GetTypeCode(DefaultValue); // of an enum: its underlying type
+
+			if (code == TypeCode.Object || code == TypeCode.DateTime)
+				return;
+
+			table.Set("defaultcode", DynValue.NewString(code.ToString()));
+
+			if (code == TypeCode.Empty)
+				return;
+
+			object value = Convert.ChangeType(DefaultValue, code, CultureInfo.InvariantCulture);
+			bool floating = code == TypeCode.Double || code == TypeCode.Single;
+			table.Set("defaulttype", DynValue.NewString(DefaultValue.GetType().FullName));
+			table.Set("defaultvalue", DynValue.NewString(floating ? ((IFormattable)value).ToString("R", CultureInfo.InvariantCulture) : Convert.ToString(value, CultureInfo.InvariantCulture)));
 		}
 	}
 }

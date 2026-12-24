@@ -72,6 +72,13 @@ structs changed that by 0.6 points at most and was not kept. ARM64 can fold the 
 Calls take less, because a frame no longer stores the location of its call and the names of its locals: `call_0` 0.96 on
 .NET 8.
 
+**As IL2CPP code** (Unity 6000.0's il2cpp, C++ read, nothing timed): the fetch of an instruction had a null check and a bounds
+check of the array before, and has the same two now. The null check of the instruction object is gone, there and at every field
+that is read: the loop has 102 null checks where the one before had 182 [C]. A fetch without the bounds check is in
+[2026-12-24-struct-code-no-bounds-check.patch](2026-12-24-struct-code-no-bounds-check.patch), with Unity's `Il2CppSetOption` on one
+method; il2cpp writes `GetAddressAtUnchecked` for it [C]. It is for measuring only: with a wrong address, from a damaged dump for
+example, the loop would read memory outside the array, against the rule that a bug surfaces as an exception.
+
 **Time could not be measured.** On this machine a second process of the same build took 0.68 to 1.41 of the time of the first,
 row by row. The study before measured 0.96 on Mono and 0.99 as NativeAOT code for the same change on `a14a943`.
 
@@ -79,11 +86,11 @@ The DLL grows from 583,168 to 586,752 bytes, a NativeAOT program with the interp
 
 ## Checked
 
-- Unit suite: .NET 8 2107 of 2107, NativeAOT 2102 of 2102, Mono 1936 of 1998 and the embedded runner 2032 of 2033 on .NET 8 and .NET 10,
+- Unit suite, merged with the batch: .NET 8 2118 of 2118, NativeAOT 2113 of 2113, Mono 1947 of 2009 and the embedded runner 2043 of 2044,
   the rest skipped, none failed. Java: 1046 and 4 tests.
 - Corpus: 331 of 331 from source, from bytecode, under a decimal comma, and through the three Java transports.
-- 36,000 runs of 18,000 random programs (`pair.sh`, seeds 1 to 9) give the output of the base, from source and from bytecode.
-- 1,628 dumps of the Lua files of this repository and its test output, with and without positions, are the same byte for byte.
+- 36,000 runs of 18,000 random programs (`pair.sh`, seeds 1 to 9), and 16,000 more on the merged code (seeds 21 to 24), give the output of the base, from source and from bytecode.
+- 1,648 dumps of the Lua files of this repository and its test output, with and without positions, are the same byte for byte.
 
 Not run: Unity, IL2CPP, ARM, Windows, macOS, a browser.
 

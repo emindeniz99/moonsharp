@@ -301,8 +301,8 @@ namespace MoonSharp.Interpreter.Interop
 			}
 		}
 
-		// Whether the cast in the compiled setter accepts the value. A number converts to the integer type
-		// under an enum, which unboxes as the enum.
+		// Whether the cast in the compiled setter accepts the value. A custom converter can give the integer
+		// type under an enum, which unboxes as the enum.
 		private bool IsPropertyValue(object value)
 		{
 			Type t = PropertyInfo.PropertyType;

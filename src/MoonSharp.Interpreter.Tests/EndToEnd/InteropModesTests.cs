@@ -22,6 +22,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	[TestFixture]
 	public partial class InteropModesTests
 	{
+		public enum Fruit { Apple, Pear, Plum = 5 }
+		public enum Tiny : byte { A = 1 }
+
+		[MoonSharpUserData]
+		public class Numbers
+		{
+			public Fruit? MaybeField;
+			public Fruit? MaybeProperty { get; set; }
+
+			public string One(Fruit f) { return f.ToString(); }
+			public string Small(Tiny t) { return t.ToString(); }
+			public string Maybe(Fruit? f) { return f.HasValue ? f.ToString() : "none"; }
+			public string Many(params Fruit[] fs) { return string.Join("+", fs.Select(f => f.ToString()).ToArray()); }
+			public string List(List<Fruit> fs) { return Many(fs.ToArray()); }
+			public string Keys(Dictionary<Fruit, int> d) { return Many(d.Keys.ToArray()); }
+		}
+
 		[MoonSharpUserData]
 		public class Shape
 		{
@@ -187,6 +204,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{
 				return ex.GetType().Name;
 			}
+		}
+
+		[Test]
+		public void InteropModes_NumbersConvertToEnumsWhereverAnEnumGoes()
+		{
+			Check(typeof(Numbers), new[] { typeof(Fruit) },
+				"o:One(5)", "Plum",
+				"o:Maybe(5)", "Plum",
+				"o:Maybe(Fruit.Pear), o:Maybe(nil)", "Pear none",
+				"o:Many(1, Fruit.Apple, 5)", "Pear+Apple+Plum",
+				"o:List({1, 5})", "Pear+Plum",
+				"o:Keys({[5] = 1})", "Plum",
+				"(function() o.MaybeField = 1 o.MaybeProperty = 5 return o.MaybeField, o.MaybeProperty end)()", "Pear Plum",
+				// A number the enum cannot hold is a script error, which pcall catches.
+				"o:Small(300)", "ScriptRuntimeException",
+				"o:Many(1e30)", "ScriptRuntimeException",
+				"(pcall(function() o.MaybeField = 1e30 end))", "false");
+
+			Script script = new Script();
+			Assert.AreEqual(Fruit.Plum, script.DoString("return 5").ToObject(typeof(Fruit)));
+			Assert.AreEqual(Fruit.Plum, script.DoString("return function() return 5 end").Function.Call<Fruit?>());
 		}
 
 		[Test]

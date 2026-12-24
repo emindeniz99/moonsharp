@@ -151,7 +151,10 @@ namespace MoonSharp.Interpreter.Interop.Converters
 					if (Framework.Do.IsEnum(desiredType))
 					{	// number to enum conv
 						Type underType = Enum.GetUnderlyingType(desiredType);
-						return NumericConversions.DoubleToType(underType, value.Number);
+						object n = NumericConversions.DoubleToType(underType, value.Number);
+						if (n.GetType() == underType)
+							return Enum.ToObject(desiredType, n);
+						break;
 					}
 					if (NumericConversions.IsNumericType(desiredType))
 					{

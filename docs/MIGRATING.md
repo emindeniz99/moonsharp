@@ -2574,3 +2574,15 @@ members, and checked conversion operators. They work now. In addition:
   generated call run `F(long)`.
 - A `[Conditional("X")]` method runs when a script calls it, as through reflection. The C# compiler left the call out
   of the generated code.
+
+## Numbers convert to enums wherever C# takes one
+
+**Before:** a number converted to an enum parameter only. For `Color?`, `params Color[]`, `ref Color`, a list or
+dictionary of enums, a field or property of type `Color?` and `ToObject(typeof(Color))` the conversion gave a boxed
+`int`, and the host got an `InvalidCastException` or `ArgumentException` that `pcall` does not catch. The same
+happened with a number that the enum's underlying type cannot hold.
+
+**After:** the conversion gives a value of the enum in every position. A number that does not fit is a script error,
+"cannot convert a number to a clr type Color".
+
+**Affected:** hosts that read the boxed `int` from `DynValue.ToObject(typeof(SomeEnum))`.

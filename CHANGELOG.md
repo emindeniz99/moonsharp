@@ -200,6 +200,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - The source generator accepts members that hide inherited ones, `[Obsolete("...", true)]`
   members, `dynamic`, generic partial structs, records, `required` members and checked
   operators; each of them stopped the build, the registration or was skipped.
+- A number converts to an enum for `Enum?`, `params Enum[]`, `ref Enum`, lists and dictionaries
+  too, and one that does not fit is a script error instead of a CLR exception.
 
 ### Removed
 

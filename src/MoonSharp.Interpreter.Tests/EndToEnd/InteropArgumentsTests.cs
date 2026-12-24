@@ -412,5 +412,44 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				}
 			}
 		}
+
+		// Its static constructor fails, so every use of a static member does.
+		[MoonSharpUserData]
+		public class Broken
+		{
+			public static int Number;
+			public static string Text;
+			public static int Property { get; set; }
+			public static void Method() { }
+			static Broken() { throw new InvalidOperationException("broken"); }
+		}
+
+		[Test]
+		public void InteropArguments_AFailedStaticConstructorIsTheSameErrorInEveryMode()
+		{
+			using (new RegistrySnapshot(typeof(Broken)))
+			{
+				foreach (InteropAccessMode? mode in s_Modes)
+				{
+					UserData.UnregisterType<Broken>();
+					Register(typeof(Broken), mode);
+					Script script = new Script();
+					script.Globals["B"] = UserData.CreateStatic(typeof(Broken));
+
+					foreach (string use in new[] { "B.Number = 1", "B.Text = 'a'", "return B.Number", "return B.Text", "B.Property = 1", "return B.Property", "B.Method()" })
+					{
+						string which = (mode.HasValue ? mode.ToString() : "generated") + " " + use;
+						Exception error = null;
+
+						try { script.DoString(use); }
+						catch (Exception ex) { error = ex; }
+
+						Assert.IsNotNull(error, which);
+						Assert.AreEqual(typeof(TypeInitializationException), error.GetType(), which);
+						Assert.AreEqual("broken", error.InnerException.Message, which);
+					}
+				}
+			}
+		}
 	}
 }

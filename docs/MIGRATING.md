@@ -3586,3 +3586,13 @@ class fits the arguments.
 code does.
 
 **Affected:** hosts with hardwired types of that shape. Generate the code again to get the fix.
+
+## A static field of a type whose static constructor throws
+
+**Before:** reading or writing such a field threw `TargetInvocationException` in
+`Reflection` mode, and in every mode for a write.
+
+**After:** `TypeInitializationException` with the exception of the constructor
+inside, in every binding mode, as C# throws it.
+
+**Affected:** hosts that catch the exception around a script and look at its type.

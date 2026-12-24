@@ -176,6 +176,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		// The flags of a conversion as bits, 0 for any other character. string.IndexOf costs more to call
 		// than these comparisons.
 		const int MinusFlag = 1, PlusFlag = 2, SpaceFlag = 4, HashFlag = 8, ZeroFlag = 16;
+		const int PrecisionSeen = 32; // beside the flags: the conversion had a '.'
 
 		static int Flag(char c)
 		{
@@ -186,6 +187,44 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		// that does not start with '0', and a precision where it means something. i is after the '%'.
 		static void CheckSpec55(string fmt, int i, CallbackArguments args, int arg)
 		{
+			// First the usual shape in one pass: flags, a width, a precision, the conversion. Anything that
+			// this does not accept is looked at again below, which finds the error or accepts it after all.
+			int at = i, seen = 0, allowed = 0;
+
+			// Every flag is at or below '0'; a digit of a width and a conversion are above it.
+			for (int flag; at < fmt.Length && fmt[at] <= '0' && (flag = Flag(fmt[at])) != 0; at++)
+				seen |= flag;
+
+			int digits = at;
+
+			while (at < fmt.Length && IsDigit(fmt[at]))
+				at++;
+
+			digits = at - digits;
+
+			if (at < fmt.Length && fmt[at] == '.')
+			{
+				int from = ++at;
+
+				while (at < fmt.Length && IsDigit(fmt[at]))
+					at++;
+
+				digits = Math.Max(digits, at - from);
+				seen |= PrecisionSeen;
+			}
+
+			switch (at < fmt.Length ? fmt[at] : '\0')
+			{
+				case 's': allowed = MinusFlag | PrecisionSeen; break;
+				case 'd': case 'i': allowed = MinusFlag | PlusFlag | ZeroFlag | SpaceFlag | PrecisionSeen; break;
+				case 'x': case 'X': allowed = MinusFlag | HashFlag | ZeroFlag | PrecisionSeen; break;
+				case 'f': case 'g': case 'e': allowed = MinusFlag | PlusFlag | SpaceFlag | HashFlag | ZeroFlag | PrecisionSeen; break;
+				default: seen = -1; break; // the rarer conversions, and what is none
+			}
+
+			if ((seen & ~allowed) == 0 && digits <= 2 && at - i < 22)
+				return;
+
 			int end = i;
 
 			while (end < fmt.Length && (IsDigit(fmt[end]) || fmt[end] == '.' || Flag(fmt[end]) != 0))

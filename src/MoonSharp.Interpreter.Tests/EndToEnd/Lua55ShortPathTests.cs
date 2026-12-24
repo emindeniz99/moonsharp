@@ -358,5 +358,46 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				+ "integer:0,integer:0,float:0 float:true number string 2",
 				new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(code).String);
 		}
+
+		// string.format looks at the usual shape of a conversion in one pass and at every other shape as before:
+		// a conversion, its argument, and whether it formats and to what. The same text as before the fast pass.
+		[Test]
+		public void Lua55_FormatChecksEveryShapeOfAConversion()
+		{
+			string[,] cases =
+			{
+				{ "%5.2f", "2.5", "true [ 2.50]" },
+				{ "%-5d", "42", "true [42   ]" },
+				{ "%05d", "42", "true [00042]" },
+				{ "%+ d", "42", "true [+42]" },
+				{ "%#x", "42", "true [0x2a]" },
+				{ "%.3s", "'str'", "true [str]" },
+				{ "%12.12g", "2.5", "true [         2.5]" },
+				{ "%123d", "42", "false invalid conversion specification: '%123d'" },
+				{ "%.123f", "2.5", "false invalid conversion specification: '%.123f'" },
+				{ "%05s", "'str'", "false invalid conversion specification: '%05s'" },
+				{ "%#d", "42", "false invalid conversion specification: '%#d'" },
+				{ "%5.c", "42", "false invalid conversion specification: '%5.c'" },
+				{ "%.3.2f", "2.5", "false invalid conversion specification: '%.3.2f'" },
+				{ "%5-d", "42", "false invalid conversion specification: '%5-d'" },
+				{ "%1 2d", "42", "false invalid conversion specification: '%1 2d'" },
+				{ "%z", "42", "false invalid conversion '%z' to 'format'" },
+				{ "%---------------------d", "42", "false invalid format (repeated flags)" },
+				{ "%000000000000000000000000000000d", "42", "false invalid format string to 'format'" },
+				{ "%-0d", "42", "true [42]" },
+				{ "%00d", "42", "true [42]" },
+				{ "%5.e", "2.5", "true [2e+00]" },
+				{ "% s", "'str'", "false invalid conversion specification: '% s'" },
+				{ "%.d", "42", "true [42]" }
+			};
+
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+
+			for (int k = 0; k < cases.GetLength(0); k++)
+			{
+				DynValue r = s.DoString("local ok, r = pcall(string.format, '[" + cases[k, 0] + "]', " + cases[k, 1] + ") return tostring(ok) .. ' ' .. tostring(r)");
+				Assert.AreEqual(cases[k, 2], r.String, cases[k, 0]);
+			}
+		}
 	}
 }

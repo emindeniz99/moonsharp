@@ -93,8 +93,8 @@ namespace MoonSharp.Interpreter.Interop
 			if (accessMode == InteropAccessMode.HideMembers)
 				throw new ArgumentException("Invalid accessMode");
 
-			// A compiled call takes no ref parameter and cannot return a ref (an array's Address).
-			if (parameters.Any(p => p.Type.IsByRef) || (!IsConstructor && ((MethodInfo)methodBase).ReturnType.IsByRef))
+			// A compiled call takes no ref parameter and cannot return a ref (an array's Address) or a ref struct.
+			if (accessMode != InteropAccessMode.Reflection && (parameters.Any(p => p.Type.IsByRef) || (!IsConstructor && !CanBeObject(((MethodInfo)methodBase).ReturnType))))
 				accessMode = InteropAccessMode.Reflection;
 
 			this.AccessMode = accessMode;
@@ -372,6 +372,14 @@ namespace MoonSharp.Interpreter.Interop
 			// Arguments and results pass as objects, which a Span cannot be.
 			if (this.MethodInfo.GetParameters().Any(p => IsByRefLike(p.ParameterType)) || (!this.IsConstructor && IsByRefLike(((MethodInfo)this.MethodInfo).ReturnType)))
 				t.Set("error", DynValue.NewString("a ref struct cannot pass between a script and C#"));
+		}
+
+		/// <summary>
+		/// Whether a compiled call can return a value of the type as an object: not a reference, not a ref struct.
+		/// </summary>
+		internal static bool CanBeObject(Type type)
+		{
+			return !type.IsByRef && !(Framework.Do.IsValueType(type) && !type.IsPrimitive && IsByRefLike(type));
 		}
 
 		private static bool IsByRefLike(Type type)

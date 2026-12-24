@@ -248,6 +248,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public int Plain { get { return m_Value; } }
 		}
 
+		public ref struct Slice { public int Length; }
+
+		public class SliceReader
+		{
+			public Slice First { get { return new Slice(); } }
+			public Slice Read(int from) { return new Slice(); }
+			public int Plain { get { return 3; } }
+		}
+
 		[MoonSharpUserData]
 		public readonly struct InOperands
 		{
@@ -684,6 +693,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					// Mono's reflection cannot call it.
 					string value = Run(s, "o.Value");
 					Assert.IsTrue(value == "3" || value == "NotSupportedException", mode + ": " + value);
+				}
+			}
+		}
+
+		[Test]
+		public void InteropModes_AMemberThatReturnsARefStructDoesNotStopItsType()
+		{
+			foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized })
+			{
+				using (new RegistrySnapshot(typeof(SliceReader)))
+				{
+					UserData.RegisterType<SliceReader>(mode);
+					Script s = new Script();
+					s.Globals["o"] = new SliceReader();
+					Assert.AreEqual("3", Run(s, "o.Plain"), mode.ToString());
+
+					// A ref struct cannot become an object. The compiled call was an InvalidProgramException.
+					foreach (string code in new[] { "o.First", "o:Read(1)" })
+						Assert.AreNotEqual("InvalidProgramException", Run(s, code), mode + ": " + code);
 				}
 			}
 		}

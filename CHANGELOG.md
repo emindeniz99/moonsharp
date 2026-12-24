@@ -349,6 +349,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - "cannot access field ... of userdata" names a key that is not a string, such as `o[1]`.
 - The source generator accepts operators with `in` parameters; the code it wrote for them did not
   compile.
+- Types with a method or property that returns a ref struct (`Span<T>`), such as `string` and
+  `Memory<T>`, can be registered with `Preoptimized`, which threw `InvalidProgramException`.
 
 ### Removed
 

@@ -422,6 +422,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertStopped("local s = ('x'):rep(1000) load(function() return s end)");
 		}
 
+		// The strings in the code of a chunk are another copy of a part of its text.
+		[Test]
+		public void MemoryLimit_TheConstantsAndNamesOfAChunkAreCounted()
+		{
+			const string text = "('x'):rep(100000)"; // 200 KB
+			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load('return \"' .. i .. " + text + " .. '\"') end");
+			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load(" + text + " .. i .. ' = 1') end");
+			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load('return a.' .. " + text + " .. i) end");
+			// the text and the constant of the chunk that is dumped, and the constant of the dump
+			AssertAbout(600000, "local s = " + text + " local d = string.dump(load('return \"' .. s .. '\"')) s = nil held = load(d)");
+			// the script holds the constant itself
+			AssertAbout(400000, "held = load('return \"' .. " + text + " .. '\"')()");
+		}
+
+		// The names of a load that failed stayed for as long as the Script, and no measurement found them.
+		[Test]
+		public void MemoryLimit_AFailedLoadKeepsNoNames()
+		{
+			Script s = Limited();
+			s.DoString("old = 1 function make(i) return ('n'):rep(100000) .. i end");
+			long before = GC.GetTotalMemory(true);
+			s.DoString("for i = 1, 200 do assert(not load(make(i))) assert(not pcall(dynamic.eval, make(i) .. ' 1')) dynamic.eval(make(i)) end");
+			// 120 MB of names under a limit of 4 MB
+			Assert.Less(GC.GetTotalMemory(true) - before, 30 * MB);
+			// many short ones, so that the table of names grows and shrinks; it still finds those it had
+			s.MemoryLimit = 0;
+			s.DoString("local t = {} for i = 1, 5000 do t[i] = 'n' .. i end t = table.concat(t, ' = 1 ') assert(not load(t)) assert(not load(t))");
+			Assert.AreEqual(6, s.DoString("local n1, new = 2, 3 return old + n1 + new").Number);
+
+			AssertStopped("held = {} for i = 1, 1e6 do held[i] = load('return a' .. i) end");
+		}
+
 		[Test]
 		public void MemoryLimit_CodeTheHostLoads()
 		{

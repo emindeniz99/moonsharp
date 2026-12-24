@@ -39,16 +39,20 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			finally
 			{
 				script.LoadBytes = held;
+				script.CompiledNames.RemoveFrom(lcontext.FirstName); // the expression has the ones it uses
 			}
 		}
 
 		private static ScriptLoadingContext CreateLoadingContext(Script script, SourceCode source)
 		{
+			NameTable names = script.CompiledNames ?? (script.CompiledNames = new NameTable());
+
 			return new ScriptLoadingContext(script)
 			{
+				FirstName = names.Count,
 				Scope = new BuildTimeScope(),
 				Source = source,
-				Lexer = new Lexer(source.SourceID, source.Code, true, script.CompiledNames ?? (script.CompiledNames = new NameTable()), script.MainProcessor, script.Options.LuauFeatures)
+				Lexer = new Lexer(source.SourceID, source.Code, true, names, script.MainProcessor, script.Options.LuauFeatures)
 			};
 		}
 
@@ -67,6 +71,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 					int beginIp = compile();
 					script.CountCode();
 					InstructionFusion.Fuse(bytecode, beginIp);
+					script.CountConstants(lcontext.Source, first, lcontext.FirstName);
 					succeeded = true;
 					return beginIp;
 				}
@@ -111,7 +116,10 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				script.LoadBytes = held;
 
 				if (address < 0)
+				{
 					source.DropRefs();
+					script.CompiledNames.RemoveFrom(lcontext.FirstName);
+				}
 			}
 		}
 
@@ -149,7 +157,10 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				script.LoadBytes = held;
 
 				if (address < 0)
+				{
 					source.DropRefs();
+					script.CompiledNames.RemoveFrom(lcontext.FirstName);
+				}
 			}
 
 		}

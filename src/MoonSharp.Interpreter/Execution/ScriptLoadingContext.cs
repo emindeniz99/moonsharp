@@ -11,6 +11,8 @@ namespace MoonSharp.Interpreter.Execution
 		public bool Anonymous { get; set; }
 		public bool IsDynamicExpression { get; set; }
 		public Lexer Lexer { get; set; }
+		// How many names the Script had before this load (NameTable).
+		public int FirstName;
 
 		// Nesting of the expressions and blocks being parsed. After an error the context is dropped, so nothing
 		// needs to leave its level.

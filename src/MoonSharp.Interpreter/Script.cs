@@ -49,6 +49,8 @@ namespace MoonSharp.Interpreter
 		// What the syntax trees of the running loads hold, and how many instructions the memory limit has counted.
 		long m_LoadBytes;
 		int m_ChargedCode;
+		// The long strings in the compiled code. The script can hold them too, so a measurement visits them.
+		readonly List<string> m_LongConstants = new List<string>();
 		int m_SeenByMeter;
 		// With a memory limit: the tables json.parse is filling, which nothing refers to yet.
 		internal List<Table> Unfinished;
@@ -171,6 +173,9 @@ namespace MoonSharp.Interpreter
 
 			foreach (Table metatable in m_TypeMetatables)
 				meter.Add(metatable);
+
+			foreach (string constant in m_LongConstants)
+				meter.Add(constant);
 
 			if (Unfinished != null)
 				foreach (Table table in Unfinished)
@@ -300,7 +305,7 @@ namespace MoonSharp.Interpreter
 				m_MainProcessor.CheckLoadingThread();
 
 			// The text, and the name with the two instructions that hold it. The lines are counted when they are made.
-			long bytes = MemoryMeter.StringBytes(code.Length) + 3 * MemoryMeter.StringBytes(name.Length);
+			long bytes = MemoryMeter.ChunkBytes + MemoryMeter.StringBytes(code.Length) + 3 * MemoryMeter.StringBytes(name.Length);
 			SourceCode source = new SourceCode(name, code, m_Sources.Count, this);
 			ChargeSource(source, bytes);
 			m_Sources.Add(source);
@@ -365,6 +370,55 @@ namespace MoonSharp.Interpreter
 			Charge((long)MemoryMeter.InstructionBytes * added);
 			m_ChargedCode += added;
 			m_MainProcessor.CountLoadWork(added);
+		}
+
+		/// <summary>
+		/// Counts the strings that a chunk keeps, the last step of its load: the constants in the instructions from
+		/// <paramref name="first"/> on, and the names from number <paramref name="firstName"/> on, or those in the
+		/// instructions of a dump (-1).
+		/// </summary>
+		internal void CountConstants(SourceCode source, int first, int firstName)
+		{
+			int longConstants = m_LongConstants.Count;
+			long bytes = 0;
+
+			try
+			{
+				for (int i = first; i < m_ByteCode.Code.Count; i++)
+				{
+					Instruction instruction = m_ByteCode.Code[i];
+
+					if (instruction.Value != null && instruction.Value.Type == DataType.String)
+						bytes += CountConstant(instruction.Value.String);
+
+					if (firstName < 0)
+						bytes += CountConstant(instruction.Name);
+				}
+
+				for (int i = firstName; i >= 0 && i < CompiledNames.Count; i++)
+					bytes += MemoryMeter.NameBytes + CountConstant(CompiledNames[i]);
+
+				ChargeSource(source, bytes);
+			}
+			catch (ScriptRuntimeException)
+			{
+				m_LongConstants.RemoveRange(longConstants, m_LongConstants.Count - longConstants);
+				throw;
+			}
+		}
+
+		// The bytes of a short string, which are the chunk's: when the script holds it too, it counts twice.
+		long CountConstant(string s)
+		{
+			if (s == null)
+				return 0;
+
+			if (s.Length < 64)
+				return MemoryMeter.StringBytes(s.Length);
+
+			Charge(MemoryMeter.StringBytes(s.Length));
+			m_LongConstants.Add(s);
+			return 0;
 		}
 
 		/// <summary>

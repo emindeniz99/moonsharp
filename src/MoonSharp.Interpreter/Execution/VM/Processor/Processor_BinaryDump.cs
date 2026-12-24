@@ -259,6 +259,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				m_Script.CountCode();
 				InstructionFusion.Fuse(m_RootChunk, baseAddress);
+				m_Script.CountConstants(m_Script.GetSourceCode(sourceID), baseAddress, -1);
 
 				return baseAddress;
 			}

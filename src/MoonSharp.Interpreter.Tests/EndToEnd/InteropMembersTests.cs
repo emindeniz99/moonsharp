@@ -544,5 +544,44 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.IsTrue(DescriptorHelpers.IsValidSimpleIdentifier(pair[1]));
 			}
 		}
+
+		public class EveryVisibility
+		{
+			public int A() { return 1; }
+			protected int B() { return 1; }
+			internal int C() { return 1; }
+			protected internal int D() { return 1; }
+			private int E() { return J; }
+			public int F = 1;
+			protected int G = 1;
+			internal int H = 1;
+			protected internal int I = 1;
+			private int J = 1;
+		}
+
+		[Test]
+		public void Interop_Members_DescriptorsNameTypesAndVisibilities()
+		{
+			// The visibility decides which members Hardwire writes code for; the short name is for hosts that list types.
+			string all = "";
+
+			foreach (string name in new[] { "A", "B", "C", "D", "E" })
+				all += typeof(EveryVisibility).GetMethod(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public
+					| System.Reflection.BindingFlags.NonPublic).GetClrVisibility() + " ";
+
+			Assert.AreEqual("public protected internal protected-internal private ", all);
+
+			all = "";
+
+			foreach (string name in new[] { "F", "G", "H", "I", "J" })
+				all += typeof(EveryVisibility).GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public
+					| System.Reflection.BindingFlags.NonPublic).GetClrVisibility() + " ";
+
+			Assert.AreEqual("public protected internal protected-internal private ", all);
+
+			var descriptor = new StandardUserDataDescriptor(typeof(EveryVisibility), InteropAccessMode.Reflection);
+			Assert.AreEqual("EveryVisibility", descriptor.FriendlyName);
+			Assert.AreEqual("Shown", new StandardUserDataDescriptor(typeof(EveryVisibility), InteropAccessMode.Reflection, "Shown").FriendlyName);
+		}
 	}
 }

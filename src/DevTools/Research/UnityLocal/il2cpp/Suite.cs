@@ -9,6 +9,8 @@ static class Program
 {
 	static int Main(string[] args)
 	{
+		// REGISTER_VM=1 runs everything with register code (ScriptOptions.RegisterVm).
+		Script.DefaultOptions.RegisterVm = Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
 		Console.WriteLine("Platform: " + Script.GlobalOptions.Platform.GetPlatformName());
 		var scripts = new Dictionary<string, string>();
 

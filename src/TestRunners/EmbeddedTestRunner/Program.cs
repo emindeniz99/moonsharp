@@ -15,6 +15,9 @@ namespace EmbeddedTestRunner
 			// What MoonSharp picks on Unity: no io or os.execute, no environment.
 			Script.GlobalOptions.Platform = new LimitedPlatformAccessor();
 
+			// REGISTER_VM=1 runs everything with register code (ScriptOptions.RegisterVm).
+			Script.DefaultOptions.RegisterVm = System.Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
+
 			var scripts = new Dictionary<string, string>();
 			foreach (string dir in new[] { "TestMore", "Lua52Differential" })
 				foreach (string file in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, dir), "*", SearchOption.AllDirectories))

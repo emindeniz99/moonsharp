@@ -9,7 +9,7 @@ namespace MoonSharp.Interpreter
 	/// <summary>
 	/// A class representing a script coroutine
 	/// </summary>
-	public class Coroutine : RefIdObject, IScriptPrivateResource
+	public sealed class Coroutine : RefIdObject, IScriptPrivateResource
 	{
 		/// <summary>
 		/// Possible types of coroutine

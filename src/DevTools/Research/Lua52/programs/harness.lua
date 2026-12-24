@@ -31,7 +31,7 @@ local function P(...)
   return ...
 end
 local function B() fuel=fuel-1 if fuel<0 then error("fuel",0) end end
-local function copy(t) local r={} for k,v in next,t do r[k]=v end return r end
+local function copy(t) local r={} for k,v in next,t or {} do r[k]=v end return r end
 local base=_G
 local function newenv()
   local e={P=P,B=B}

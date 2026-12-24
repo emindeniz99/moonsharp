@@ -15,9 +15,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Slots are 24-byte structs (values) and frames are structs too, so the initial arrays stay small:
 		// 64 values and 8 frames are 1.5 KB and about 0.6 KB, as much as 256 and 64 references were.
 		const int STACK_SIZE = 131072;
+		// The registers of a call are all on the value stack, as in Lua (LUAI_MAXSTACK).
+		const int REGISTER_STACK_SIZE = 1000000;
 		// What a message handler (xpcall) may use past STACK_SIZE while it handles a stack overflow.
 		const int HANDLER_VALUE_RESERVE = 256;
 		const int HANDLER_FRAME_RESERVE = 64;
+		// Handlers in handlers each add to the limit, 200 at most (C stack overflow). Does not compile when the number is negative.
+		const uint STACKS_FIT = ValueStack.MaxSize - REGISTER_STACK_SIZE - 200 * HANDLER_VALUE_RESERVE;
 		const int INITIAL_VALUE_STACK_SIZE = 64;
 		const int INITIAL_EXECUTION_STACK_SIZE = 8;
 
@@ -58,9 +62,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 			DynValue.NewCoroutine(new Coroutine(this)); // creates an associated coroutine for the main processor
 		}
 
+		/// <summary>
+		/// The first register code has been compiled.
+		/// </summary>
+		internal void AllowRegisters()
+		{
+			m_ValueStack.Limit = REGISTER_STACK_SIZE;
+		}
+
 		private Processor(Processor parentProcessor)
 		{
-			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE);
+			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit);
 			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE, parentProcessor.m_Script);
 			m_Debug = parentProcessor.m_Debug;
 			m_RootChunk = parentProcessor.m_RootChunk;
@@ -101,6 +113,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return coroutinesStack[coroutinesStack.Count - 1].Call(function, args, location);
 
 			NativeThread thread = EnterProcessor();
+			int registers = m_RegisterTop;
 
 			int valueStackBase = m_ValueStack.Count;
 			int executionStackBase = m_ExecutionStack.Count;
@@ -149,6 +162,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				CallResult.Set(pending);
 				LeaveProcessor(thread);
+
+				if (m_RegisterTop == 0)
+					m_RegisterTop = registers;
 			}
 		}
 
@@ -212,6 +228,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			m_Debug.EntryDepth -= 1;
 			thread.Nesting--;
+
+			if (m_RegisterTop != 0)
+			{
+				ClearRegisters();
+
+				if (m_State == CoroutineState.Suspended || m_State == CoroutineState.ForceSuspended)
+					ForgetDeadLocals(LET_GO_LEVELS);
+			}
 
 			if (m_Parent != null)
 			{
@@ -495,10 +519,36 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Closes the open upvalue of the value stack slot <paramref name="index"/> alone, if it has one.
+		/// </summary>
+		private void CloseUpvalue(int index)
+		{
+			Upvalue before = null, u = m_OpenUpvalues;
+
+			while (u != null && u.Index > index)
+			{
+				before = u;
+				u = u.NextOpen;
+			}
+
+			if (u == null || u.Index != index)
+				return;
+
+			if (before == null)
+				m_OpenUpvalues = u.NextOpen;
+			else
+				before.NextOpen = u.NextOpen;
+
+			u.Close();
+			u.NextOpen = null;
+		}
+
+		/// <summary>
 		/// Adds this processor's stacks to <paramref name="meter"/>, and on the main one those of the running coroutines.
 		/// </summary>
 		internal void Measure(MemoryMeter meter)
 		{
+			ForgetDeadRegisters();
 			meter.Add(m_ValueStack);
 			m_ExecutionStack.Measure(meter);
 			MeasureCallObjects(meter);

@@ -30,6 +30,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int valueStackBase = m_ValueStack.Count;
 			int executionStackBase = m_ExecutionStack.Count;
 
+			// A callback that made its result with ScriptExecutionContext.Return and calls Lua before it returns:
+			// the functions of that call leave their results in the same place.
+			LuaValue pending = CallResult;
+
 			try
 			{
 				var stopwatch = this.m_Script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.Execution);
@@ -80,6 +84,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			finally
 			{
+				CallResult = pending;
 				LeaveProcessor();
 			}
 		}

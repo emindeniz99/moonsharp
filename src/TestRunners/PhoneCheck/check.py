@@ -16,11 +16,13 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import unittest
 
 HERE = Path(__file__).resolve().parent
 PHONE = HERE.parents[1] / "Unity/PhoneTest"
 sys.path.insert(0, str(PHONE))
 import phone  # noqa: E402
+import test_phone  # noqa: E402
 
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 p.add_argument("--mono", action="store_true", help="also run on Mono (the net48 build)")
@@ -30,12 +32,17 @@ a = p.parse_args()
 SWITCHES = "-p:PhoneSwitches=" + "+".join(phone.switches())
 
 
+def ran(output):
+    """What Python's unittest says of a group: "Ran 9 tests in 20.1s"."""
+    return "".join(l + " of phone.py" for l in output.splitlines() if l.startswith("Ran "))
+
+
 def run(cmd, start="", env=None):
     r = subprocess.run([str(c) for c in cmd], cwd=str(HERE), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
                        timeout=900, env=dict(os.environ, **(env or {})))
     if r.returncode:
         sys.exit("%s\n%s failed" % (r.stdout[-6000:], " ".join(str(c) for c in cmd)))
-    print("\n".join(l for l in r.stdout.splitlines() if start and l.startswith(start)) or "ok: " + " ".join(str(c) for c in cmd[-3:]), flush=True)
+    print("\n".join(l for l in r.stdout.splitlines() if start and l.startswith(start)) or "ok: " + (ran(r.stdout) or " ".join(str(c) for c in cmd[-3:])), flush=True)
 
 
 for engine in a.unity_engine:
@@ -44,13 +51,17 @@ for engine in a.unity_engine:
     for player in ["UNITY_IOS", "UNITY_ANDROID"]:
         run(["dotnet", "build", "-c", "Release", "-nologo", "-p:UnityEngineDir=" + str(engine.resolve()), "-p:Player=" + player, SWITCHES])
 hosts = [("net10.0", ["dotnet", "PhoneCheck.dll"])] + ([("net48", ["mono", "PhoneCheck.exe"])] if a.mono else [])
-runs = [([sys.executable, PHONE / "test_phone.py"],)]
+# Three groups beside each other: the test that stages the real Unity package takes as long as half of the others.
+names = ["PhoneTests." + n for n in unittest.defaultTestLoader.getTestCaseNames(test_phone.PhoneTests)]
+others = [n for n in names if n != "PhoneTests.test_prepare_makes_both_projects"]
+groups = [[n for n in names if n not in others], others[::2], others[1::2]]
+runs = [([sys.executable, PHONE / "test_phone.py", *tests],) for tests in groups if tests]
 for framework, command in hosts:
     run(["dotnet", "build", "-c", "Release", "-nologo", "-f", framework, SWITCHES])
     out = HERE / "bin/Release" / framework
     phone.write_scripts(out / "Resources")
     (out / "Resources/phone-build.txt").write_text("PhoneCheck\nnone\noff\nthis commit\n")
-    runs.append(([command[0], out / command[1]], ("MOONSHARP_PHONE_RESULT", "MOONSHARP_PHONE_CHECK")))
+    runs += [([command[0], out / command[1], start], ("MOONSHARP_PHONE_RESULT", "MOONSHARP_PHONE_CHECK", "WRONG")) for start in "123"]
 with ThreadPoolExecutor() as pool:  # nobody reads the times
     for done in [pool.submit(run, *r) for r in runs]:
         done.result()

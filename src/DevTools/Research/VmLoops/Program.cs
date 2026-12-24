@@ -88,9 +88,9 @@ static class Program
 
 		if (version != null)
 			version.SetValue(Script.DefaultOptions, Enum.ToObject(version.PropertyType, Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? 55 : 52));
-		// REGISTER_VM=1: with register code, on builds that have it.
-		if (Environment.GetEnvironmentVariable("REGISTER_VM") == "1")
-			(typeof(ScriptOptions).GetProperty("RegisterVm") ?? throw new Exception("this build has no register code")).SetValue(Script.DefaultOptions, true, null);
+		// REGISTER_VM=1 or 0: with register code or without, on builds that have it.
+		if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("REGISTER_VM")))
+			(typeof(ScriptOptions).GetProperty("RegisterVm") ?? throw new Exception("this build has no register code")).SetValue(Script.DefaultOptions, Environment.GetEnvironmentVariable("REGISTER_VM") == "1", null);
 
 		for (int i = int.Parse(Environment.GetEnvironmentVariable("BALLAST") ?? "0"); i > 0; i--)
 			s_Ballast = new object[] { s_Ballast, s_Ballast };

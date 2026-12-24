@@ -20,6 +20,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// What a message handler (xpcall) may use past STACK_SIZE while it handles a stack overflow.
 		const int HANDLER_VALUE_RESERVE = 256;
 		const int HANDLER_FRAME_RESERVE = 64;
+		// Handlers in handlers each add to the limit, 200 at most (C stack overflow). Does not compile when the number is negative.
+		const uint STACKS_FIT = ValueStack.MaxSize - REGISTER_STACK_SIZE - 200 * HANDLER_VALUE_RESERVE;
 		const int INITIAL_VALUE_STACK_SIZE = 64;
 		const int INITIAL_EXECUTION_STACK_SIZE = 8;
 
@@ -37,6 +39,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// the capacity of the value stack that the memory limit has counted
 		int m_ChargedStack = INITIAL_VALUE_STACK_SIZE;
 		int m_SavedInstructionPtr = -1;
+		// Where next or a loop with pairs was last, in whichever table (Table.Next): the loop goes on there.
+		internal int NextPosition;
 		DebugContext m_Debug;
 
 		// Open upvalues of this processor's stack, sorted by stack index, highest first (lfunc.c's openupval).
@@ -226,7 +230,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			thread.Nesting--;
 
 			if (m_RegisterTop != 0)
+			{
 				ClearRegisters();
+
+				if (m_State == CoroutineState.Suspended || m_State == CoroutineState.ForceSuspended)
+					ForgetDeadLocals(LET_GO_LEVELS);
+			}
 
 			if (m_Parent != null)
 			{
@@ -259,6 +268,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ValueStack.Shrink(INITIAL_VALUE_STACK_SIZE);
 			m_ExecutionStack.Shrink(INITIAL_EXECUTION_STACK_SIZE);
 			m_ChargedStack = m_ValueStack.Items.Length;
+
+			// They grow with the depth of the calls too.
+			if (m_CallContexts != null && m_CallContexts.Length > INITIAL_VALUE_STACK_SIZE)
+				m_CallContexts = null;
+
+			if (m_CallArguments != null && m_CallArguments.Length > INITIAL_VALUE_STACK_SIZE)
+				m_CallArguments = null;
 		}
 
 		static InvalidOperationException TwoThreads(int owner, int threadID)

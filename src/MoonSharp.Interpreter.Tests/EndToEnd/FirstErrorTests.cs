@@ -17,6 +17,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	{
 		class NotRegistered { }
 
+		[MoonSharpUserData]
+		class MarkedOnly { }
+
 		internal class Host
 		{
 			string Secret() { return "s"; }
@@ -52,6 +55,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(expected, MessageOf(() => s.Globals["X"] = typeof(NotRegistered)));
 		}
 
+		// The type of a game that forgot the call: MoonSharp.Generated is what the source generator writes.
+		[Test]
+		public void FirstError_AMarkedTypeNamesTheCallThatRegistersAll()
+		{
+			string expected = "cannot convert clr type " + typeof(MarkedOnly) + ": it has [MoonSharpUserData] but is not registered, "
+				+ "call MoonSharp.Generated.GeneratedUserData.RegisterAll() once at the start, or UserData.RegisterType for it";
+			Script s = new Script();
+
+			Assert.AreEqual(expected, MessageOf(() => s.Globals["x"] = new MarkedOnly()));
+			Assert.AreEqual(expected, MessageOf(() => s.Globals["X"] = typeof(MarkedOnly)));
+		}
+
+		// Half of an odd number, for an int of C#: it works for every even one.
+		[Test]
+		public void FirstError_AFractionForAnIntNamesTheNumberAndTheWayOut()
+		{
+			UserData.RegisterType<Host>();
+			Script s = new Script(LuaVersion.Lua55);
+			s.Globals["host"] = new Host();
+
+			s.DoString("host:OneNumber(4 / 2)");
+			StringAssert.EndsWith("(number 2.5 has no integer representation: use // or math.floor)", MessageOf(() => s.DoString("host:OneNumber(5 / 2)")));
+			s.DoString("host:OneNumber(5 // 2)");
+		}
+
 		[Test]
 		public void FirstError_PrivateMember()
 		{
@@ -61,9 +89,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void FirstError_MissingArgument()
 		{
-			Assert.AreEqual("cannot convert a void to a clr type System.Int32 (is an argument missing?)",
+			Assert.AreEqual("bad argument #1 'n' (int expected, got no value)",
 				MessageOf(() => NewScript().DoString("host:OneNumber()")));
 			Assert.AreEqual("function call doesn't match any overload of Pick", MessageOf(() => NewScript().DoString("host:Pick({})")));
+		}
+
+		// The parameter, its type as C# writes it, and what the script gave: in each kind of binding the same.
+		[Test]
+		public void FirstError_AnArgumentOfAnotherKind()
+		{
+			Script s = NewScript();
+
+			Assert.AreEqual("bad argument #1 'n' (int expected, got string)", MessageOf(() => s.DoString("host:OneNumber('strong')")));
+			Assert.AreEqual("bad argument #1 'n' (int expected, got table)", MessageOf(() => s.DoString("host:OneNumber({})")));
+			Assert.AreEqual("bad argument #1 'n' (int expected, got Host)", MessageOf(() => s.DoString("host:OneNumber(host)")));
+
+			// A number that does not fit says what is wrong with the number.
+			StringAssert.Contains(s.Options.LanguageVersion == LuaVersion.Lua55 ? "out of range" : "cannot convert a number to a clr type System.Int32", MessageOf(() => s.DoString("host:OneNumber(1099511627776)")));
+		}
+
+		[Test]
+		public void FirstError_CallOfAFunctionThatTheScriptDoesNotDefine()
+		{
+			Script s = new Script();
+
+			StringAssert.StartsWith("a nil value is not a function and has no __call metamethod: does the script define the function that you call, and did the script load?",
+				Assert.Throws<ArgumentException>(() => s.Call(s.Globals["on_hit"], 5)).Message);
 		}
 
 		// The first call after an extension type is registered looks at the overloads again.
@@ -74,7 +125,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.DoString("host:OneNumber(1)");
 			UserData.RegisterExtensionType(typeof(FirstErrorExtensions));
 
-			Assert.AreEqual("cannot convert a void to a clr type System.Int32 (is an argument missing?)",
+			Assert.AreEqual("bad argument #1 'n' (int expected, got no value)",
 				MessageOf(() => s.DoString("host:OneNumber()")));
 		}
 

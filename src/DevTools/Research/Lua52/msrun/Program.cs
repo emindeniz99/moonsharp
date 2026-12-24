@@ -28,7 +28,7 @@ static class P
         var s = new Script(CoreModules.Preset_Complete,
             Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52);
         s.Options.UseLuaErrorLocations = Environment.GetEnvironmentVariable("LUA_LOCATIONS") == "1";
-        s.Options.RegisterVm = Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
+        s.Options.RegisterVm = Environment.GetEnvironmentVariable("REGISTER_VM") != "0";
         if (Environment.GetEnvironmentVariable("LUAU") == "1") s.Options.LuauFeatures = LuauFeatures.All;
         var argt = new Table(s);
         argt[0] = args[0];

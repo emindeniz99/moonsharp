@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.CoreLib.IO;
+using MoonSharp.Interpreter.Interop.UserDataRegistries;
 using MoonSharp.Interpreter.Platforms;
 
 namespace MoonSharp.Interpreter.CoreLib
@@ -20,16 +21,24 @@ namespace MoonSharp.Interpreter.CoreLib
 	{
 		public static void MoonSharpInit(Table globalTable, Table ioTable)
 		{
-			UserData.RegisterType<FileUserDataBase>(InteropAccessMode.Default, "file");
-
 			Table meta = new Table(ioTable.OwnerScript);
 			DynValue __index = CallbackFunction.NewInternal(__index_callback, "__index_callback");
 			meta.Set("__index", __index);
 			ioTable.MetaTable = meta;
 
-			SetStandardFile(globalTable.OwnerScript, StandardFileType.StdIn, GetOptionsStream(globalTable.OwnerScript, StandardFileType.StdIn));
-			SetStandardFile(globalTable.OwnerScript, StandardFileType.StdOut, GetOptionsStream(globalTable.OwnerScript, StandardFileType.StdOut));
-			SetStandardFile(globalTable.OwnerScript, StandardFileType.StdErr, GetOptionsStream(globalTable.OwnerScript, StandardFileType.StdErr));
+			TypeDescriptorRegistry.RegisterLater<FileUserDataBase>(InteropAccessMode.Default, "file");
+
+			// The platform's files are made on first use: most scripts use none, and the type of a file takes longer to
+			// register than the rest of the library.
+			Script script = globalTable.OwnerScript;
+
+			for (StandardFileType file = StandardFileType.StdIn; file <= StandardFileType.StdErr; file++)
+			{
+				Stream stream = GetOptionsStream(script, file);
+
+				if (stream != null)
+					SetStandardFile(script, file, stream);
+			}
 		}
 
 		private static DynValue __index_callback(ScriptExecutionContext executionContext, CallbackArguments args)
@@ -55,7 +64,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			// The host may set Script.Options.Stdin/Stdout/Stderr after the script was created.
 			Stream optionsStream = GetOptionsStream(S, file);
 
-			if (optionsStream != null && !ff.CheckUserDataType<StandardIOFileUserDataBase>("getstandardfile").Wraps(optionsStream))
+			if (ff.IsNil() || optionsStream != null && !ff.CheckUserDataType<StandardIOFileUserDataBase>("getstandardfile").Wraps(optionsStream))
 			{
 				SetStandardFile(S, file, optionsStream);
 				ff = R.Get("853BEAAF298648839E2C99D005E1DF94_STD_" + file.ToString());

@@ -503,6 +503,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		private sealed class Watcher : IDebugger
 		{
 			public readonly System.Text.StringBuilder Text = new System.Text.StringBuilder();
+			public bool AsksForNoFrame;
 			DebugService m_Service;
 			int m_Line;
 
@@ -519,6 +520,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			public DebuggerAction GetAction(int ip, SourceRef sourceref)
 			{
+				if (AsksForNoFrame)
+				{
+					Assert.AreEqual(0, m_Service.GetLocals(-1).Count);
+					Assert.AreEqual(0, m_Service.GetUpvalues(-1).Count);
+				}
+
 				if (sourceref.FromLine != m_Line)
 				{
 					m_Line = sourceref.FromLine;
@@ -543,6 +550,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"function f(...)\nlocal n = 0\nrepeat\nn = n + 1\nif n == 1 then attach() end\nuntil n >= 3\nreturn n\nend",
 				"function f(...)\nlocal t = { 4, 5 }\nfor k, v in ipairs(t) do\nlocal a = v\nattach()\nend\nreturn ...\nend",
 				// registers that calls have used: the view of the value stack reads them
+				"function g()\nlocal b = 2\nattach()\nend\nfunction f(...)\nlocal a = 1\ng()\na = a + ...\nreturn a\nend",
 				"function g(...) return ... end\nfunction h()\nattach()\nlocal a = 1\nreturn a\nend\nfunction f(...)\nlocal x = select('#', g(1, 2, 3)) + #{ g(4, ...) }\nlocal y = h()\nreturn x + y\nend",
 			};
 
@@ -571,10 +579,258 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					results[k] = result + (k == 0 ? text.Substring(text.IndexOf('\n', 1)) : text);
 				}
 
-				// A function that ran when the debugger came goes on to its next statement, line 10: the stack engine stops in the
-				// rest of line 9 too.
-				Assert.AreEqual(results[0].Replace("\n9: ...=7 x=5 y=?", ""), results[1], source);
+				// A function that ran when the debugger came goes on to its next statement, line 10 or 8: the stack engine stops in the
+				// rest of line 9 or 7 too.
+				Assert.AreEqual(results[0].Replace("\n9: ...=7 x=5 y=?", "").Replace("\n7: ...=7 a=1", ""), results[1], source);
 			}
+		}
+
+		// The view of the value stack also shows registers that calls have used. A '...' in one of them names slots that hold anything
+		// by now: nothing, or that '...' itself, which had no end. (Found by Debugger/midway with programs of RegisterVm/open.py.)
+		[Test]
+		public void RegisterVm_TheViewOfTheStackShowsWhatCallsLeft()
+		{
+			const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+			Script s = new Script();
+			object processor = typeof(Script).GetField("m_MainProcessor", any).GetValue(s);
+			object stack = processor.GetType().GetField("m_ValueStack", any).GetValue(processor);
+			Array items = (Array)stack.GetType().GetField("Items", any).GetValue(stack);
+			Func<int, int, object> varArgs = (start, count) => stack.GetType().GetMethod("VarArgs", any).Invoke(stack, new object[] { start, count });
+			object nothing = Activator.CreateInstance(items.GetType().GetElementType());
+			nothing.GetType().GetField("Type", any).SetValue(nothing, DataType.String);
+
+			items.SetValue(nothing, 0);
+			items.SetValue(varArgs(0, 2), 1); // of nothing and itself
+			items.SetValue(varArgs(3, 2), 2); // of two values
+			nothing.GetType().GetField("Number", any).SetValue(nothing, 7.0);
+			nothing.GetType().GetField("Type", any).SetValue(nothing, DataType.Number);
+			items.SetValue(nothing, 3);
+			nothing.GetType().GetField("Type", any).SetValue(nothing, DataType.Boolean);
+			items.SetValue(nothing, 4);
+			items.SetValue(varArgs(4, 100), 5); // up to a place above the stack
+			stack.GetType().GetField("Count", any).SetValue(stack, 6);
+
+			var view = (List<WatchItem>)processor.GetType().GetMethod("Debugger_RefreshVStack", any).Invoke(processor, null);
+			Assert.AreEqual("nil true 7.0 7.0,true nil nil", string.Join(" ", view.Select(i => i.Value.Type == DataType.Tuple ? string.Join(",", i.Value.Tuple.Select(v => v.ToPrintString()).ToArray()) : i.Value.ToPrintString()).ToArray()));
+		}
+
+		// The call stack has entries that are no frame, with the index -1. To ask for their variables left a position where the next
+		// call has its frame, and that call then seemed to come from there.
+		[Test]
+		public void RegisterVm_ADebuggerThatAsksForNoFrameChangesNothing()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.Options.RegisterVm = true;
+			s.Globals["attach"] = (Action)(() => s.AttachDebugger(new Watcher() { AsksForNoFrame = true }));
+			string text = s.DoString("local function deep()\nlocal t = debug.traceback('')\nreturn t\nend\nlocal function last() attach() end local function f()\n\nlast()\nlocal a = 1\nlocal t = deep()\nreturn t\nend\nlocal t = f()\nreturn t", null, "program").String;
+			string lines = string.Join(" ", System.Text.RegularExpressions.Regex.Matches(text, @"program:\(?(\d+)").Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value).ToArray());
+			Assert.AreEqual("2 9 12", lines, text);
+		}
+
+		// Between two instructions the script can yield, and its memory can be measured, which drops the locals that have no value
+		// yet and all that is above the count of the value stack. (Research/RegisterVm/yields.sh does it with random programs.)
+		[Test]
+		public void RegisterVm_AYieldAndAMeasurementAtEveryInstruction()
+		{
+			const string prelude = "local function id(...) return ... end local function none() end local function iter(n, k) k = (k or 0) + 1 if k <= n then return id(k, 'v' .. k) end end "
+				+ "local mt = { __add = function() return id(7, 8) end, __index = function(t, k) return id(k .. '!', 1) end, __lt = function() return true end } local obj = setmetatable({}, mt) "
+				+ "local function show(t) local o = {} for i = 1, 9 do o[i] = tostring(t[i]) end return table.concat(o, ',') .. tostring(t.x) end ";
+			string[] bodies = {
+				// values with an open end, that wait for others
+				"local k = 1 local t = { id(9), [k] = 6, ... } return show(t)", "local k = 2 return show({ 1, 2, [k] = id(5, 6), x = 4, id(...) }), show({ [k] = 1, ... })",
+				"return show({ none(), ... }), show({ ..., ... }), show({ id(...), nil, id(...) })", "return id(1, id(2, ...)), select('#', id(...), none(), ...)",
+				"local t = {} t[id(2, 3)] = id(4, 5) return t[id(2, 3)], show({ pcall(id, ...) })", "local a, b, c = id(...) return c, b, a, id(id(...), ...)",
+				// a local that holds parts of its value
+				"local ok = a == b local no = not (a < b) return ok, no", "local s = a .. id('-') .. b .. #id({ 1, 2 }) return s", "local n = (a + b) * (a - id(3)) / (b + id(1)) return n",
+				"local x = a > b and id(1) or b == 2 and 'two' or id(3) return x", "local x, y = (a + 1) * 2, { a, id(b), z = { ... } } return x, show(y), show(y.z)",
+				"local x = obj + 1 local y = obj.q .. a local z = obj < obj return x, y, z", "local s = '' for i = 1, 4 do local part = i .. ':' .. (i * 2 + id(1)) s = s .. part end return s",
+				// the variables of a loop
+				"local s = 0 for i, v in iter, 3 do s = s .. i .. v end return s", "local n = 0 for w in ('a b c'):gmatch('%a') do n = n .. w end return n",
+				"local s = '' for i, v in ipairs({ ... }) do local w = v s = s .. i .. tostring(w) end return s", "local s = 0 for i = 5, 1, -2 do local f = function() return i end s = s * 10 + f() end return s",
+			};
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+				foreach (string body in bodies)
+				{
+					string source = prelude + "local function main(a, b, ...) " + body + " end return main(1, 2, 'p', 'q', 'r', 's')";
+					string expected = null;
+
+					for (int k = -1; k <= 13; k++)
+					{
+						Script s = new Script(CoreModules.Preset_Complete, version);
+						s.Options.RegisterVm = k >= 0;
+						DynValue f = s.LoadString(source);
+
+						if (k <= 0)
+						{
+							string usual = f.Function.Call().ToString();
+							Assert.AreEqual(expected ?? usual, usual, body);
+							expected = usual;
+							continue;
+						}
+
+						DynValue co = s.CreateCoroutine(f);
+						s.Globals["waiting"] = co;
+						co.Coroutine.AutoYieldCounter = k;
+						DynValue result = co.Coroutine.Resume();
+
+						while (co.Coroutine.State == CoroutineState.ForceSuspended)
+						{
+							s.MeasureMemory();
+							result = co.Coroutine.Resume();
+						}
+
+						Assert.AreEqual(expected, result.ToString(), body + ", a yield every " + k);
+					}
+				}
+		}
+
+		// The value stack holds more than the 131,072 values that a '...' was made for.
+		[Test]
+		public void RegisterVm_ManyValues()
+		{
+			string[] cases = {
+				"local function f(...) local a = ... return select('#', ...), a, (select(-1, ...)) end return f(values(1, N))",
+				"local function f(x, ...) local a, b = ... return x, a, b, select('#', ...), (select(N // 2, ...)) end return f(0, values(1, N))",
+				"local function f(...) return ... end return select('#', f(values(1, N))), (f(values(1, N))), (select(-1, f(values(1, N))))",
+				"local function f(...) local t = { ... } return #t, t[1], t[N], t[N // 2] end return f(values(1, N))",
+				"local function f(...) local t = table.pack(...) return t.n, t[1], t[N] end return f(values(1, N))",
+				"local function f(...) return select('#', ...), ... end local function g(...) return (f(...)) end return g(values(1, N))",
+				"local function f(...) return select('#', select(3, ...)), (select(3, ...)) end return f(values(1, N))",
+				"local t = { values(1, N) } return #t, t[1], t[N]",
+				"local co = coroutine.wrap(function(...) local a = coroutine.yield(...) return a end) return select('#', co(values(1, N))), co(7)",
+				"local function f(...) return pcall(select, '#', ...) end return f(values(1, N))",
+				"local function f(...) return pcall(function(...) return select('#', ...), (select(-1, ...)) end, ...) end return f(values(1, N))",
+				"return count(values(1, N))", "local function f(...) return count(...) end return f(values(1, N))",
+				"local function f(...) local s = 0 for i = N - 2, N do s = s + (select(i, ...)) end return s end return f(values(1, N))",
+				"return select('#', string.byte(string.rep('b', N), 1, -1)), (select(-1, string.byte(string.rep('b', N), 1, -1)))",
+			};
+			int right = 0;
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+				foreach (int n in version == LuaVersion.Lua52 ? new[] { 262143, 262144, 262145, 999000 } : new[] { 1000, 300000, 999990 })
+					foreach (string c in cases)
+					{
+						string[] results = new string[3];
+
+						// Stack code with few values says what is right; with many it can say "stack overflow".
+						for (int k = 0; k < 3; k++)
+						{
+							int count = k == 0 ? 1000 : n;
+							Script s = new Script(CoreModules.Preset_Complete, version);
+							s.Options.RegisterVm = k == 2;
+							s.Globals["count"] = DynValue.NewCallback((x, args) => DynValue.NewTuple(DynValue.NewNumber(args.Count), args[args.Count - 1]));
+							s.DoString("local t = {} for i = 1, " + count + " do t[i] = i end local unpack = table.unpack function values(i, j) return unpack(t, i, j) end");
+
+							try
+							{
+								results[k] = s.DoString(c.Replace("N // 2", (count / 2).ToString()).Replace("N", count.ToString())).ToPrintString().Replace(".0", "");
+							}
+							catch (ScriptRuntimeException e)
+							{
+								results[k] = e.Message;
+							}
+						}
+
+						string many = System.Text.RegularExpressions.Regex.Replace(results[0], @"\b(1000|500|998|999|2997)\b", m =>
+							m.Value == "500" ? (n / 2).ToString() : m.Value == "2997" ? (3L * n - 3).ToString() : (n - 1000 + int.Parse(m.Value)).ToString());
+						string what = c + " with " + n + ", " + version;
+
+						if (results[1] != "stack overflow" && !results[1].Contains("too many"))
+							Assert.AreEqual(many, results[1], what + ", stack code");
+
+						if (results[2].Contains("stack overflow") || results[2].Contains("too many"))
+						{
+							Assert.Greater(n, 300000, what + ": " + results[2]);
+							continue;
+						}
+
+						Assert.AreEqual(many, results[2], what);
+						right++;
+					}
+
+			Assert.Greater(right, 70);
+		}
+
+		// The stack code goes on where the register code stops: a block that ends there still closes its variables, once and in order.
+		[Test]
+		public void RegisterVm_ADebuggerThatAttachesAtTheEndOfABlock()
+		{
+			string[][] blocks = {
+				new[] { "for i = 1, 3 do", "end" }, new[] { "for i = 1.5, 3.5 do", "end" }, new[] { "for i = 3, 1, -1 do", "end" },
+				new[] { "for _, i in ipairs({ 1, 2, 3 }) do", "end" }, new[] { "for i in next, { 1, 2, 3 }, nil, c('loop') do", "end" },
+				new[] { "local i = 0 while i < 3 do i = i + 1", "end" }, new[] { "local i = 0 repeat i = i + 1", "until i >= 3" },
+				new[] { "local i = 1 do", "end" }, new[] { "local i = 1 if i == 1 then", "else log('no') end" },
+				new[] { "for h = 1, 2 do for i = 1, 2 do", "end end" }, new[] { "for h = 1, 2 do local x <close> = c('x' .. h) for i = 1, 2 do", "end end" },
+			};
+			string[] ends = {
+				"attach()", "local v = attach()", "if attach() then end", "if attach() then goto continue end log('not') ::continue::",
+				"do local z <close> = c('z') attach() end", "if attach() then local z <close> = c('z') attach() end",
+				"while true do local z <close> = c('z') attach() break end", "repeat local z <close> = c('z') attach() until attach()",
+				"for j = 1, 2 do local z <close> = c('z' .. j) attach() end", "for j in next, { 1, 2 }, nil, c('inner') do attach() end",
+				"for j = 1, 2 do local z <close> = c('z' .. j) for k = 1, 2 do local w <close> = c('w' .. k) attach() if k == 2 then goto continue end end end ::continue::",
+				"for j = 1, 2 do for k = 1, 2 do local w <close> = c('w' .. k) attach() if k == 1 then break end end attach() end",
+				"if i == 2 then attach() break end", "if i == 2 then attach() return i end", "if i == 2 then return attach() end",
+				"local z <close> = setmetatable({}, { __close = function() attach() log('z' .. i) end })",
+				"fs[#fs + 1] = function() i = i + 1 return i end attach()", "pcall(function() local z <close> = c('z') attach() error('x') end)",
+				"",
+			};
+			int programs = 0;
+
+			foreach (string[] block in blocks)
+				foreach (string end in ends)
+				{
+					string source = @"
+						local text, fs = {}, {}
+						local function log(s) text[#text + 1] = s end
+						local function c(name) return setmetatable({}, { __close = function() log(name) end }) end
+						local function run()
+							" + block[0] + " local y <close> = c('y' .. i) fs[#fs + 1] = function() return i end " + end + " " + block[1] + @"
+							log('after') attach()
+						end
+						log(tostring((run())))
+						for k = 1, #fs do log(tostring(fs[k]())) end
+						return table.concat(text, ' ')";
+
+					string expected = null;
+					int calls = 1;
+
+					// Without a debugger, then with one that comes at each call of attach. The first of all is the stack engine.
+					for (int at = 0; at <= calls; at++)
+						for (int k = at == 0 ? 0 : 1; k < 2; k++)
+						{
+							Script s = new Script();
+							s.Options.RegisterVm = k == 1;
+							int count = 0;
+							s.Globals["attach"] = (Func<bool>)(() =>
+							{
+								if (++count == at)
+									s.AttachDebugger(new Watcher());
+
+								return true;
+							});
+
+							DynValue f;
+
+							try
+							{
+								f = s.LoadString(source);
+							}
+							catch (SyntaxErrorException) // break outside a loop, or a label before 'until'
+							{
+								at = calls;
+								break;
+							}
+
+							string result = f.Function.Call().String;
+							Assert.AreEqual(expected ?? result, result, block[0] + " " + end + " " + block[1] + ", at call " + at + (k == 1 ? "" : ", stack code"));
+							expected = result;
+							calls = count;
+							programs++;
+						}
+				}
+
+			Assert.Greater(programs, 1000);
 		}
 
 		private static Dictionary<string, int> Fallbacks(Action compile)
@@ -615,6 +871,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				new[] { "call with many arguments", "return select('#', " + arguments + ")" },
 				new[] { "for with many variables", "for " + names + " in pairs({ 7 }) do return v0, v1, v100 end" },
 				new[] { "nesting depth", "local x = true " + ifs + " x = 8 " + ifs.ToString().Replace("if x then", "end") + " return x" },
+				new[] { "order of the parameters", "local function f(..., a) return a, ..., a end local x, y, z = f(1, 2, 3) return x, y, z" },
 				new[] { "too long", "local x = 0 " + new StringBuilder().Insert(0, "x = x + 1 ", 33000) + " return x" },
 			};
 
@@ -624,7 +881,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				for (int k = 0; k < 2; k++)
 				{
-					Script s = new Script();
+					Script s = new Script(CoreModules.Preset_Complete, c[0] == "order of the parameters" ? LuaVersion.Lua52 : LuaVersion.Lua55);
 					s.Options.RegisterVm = k == 1;
 					var fallbacks = Fallbacks(() => results[k] = Show(s.DoString(c[1])));
 
@@ -1105,6 +1362,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertNoObjects(s);
 		}
 
+		// A checkpoint in a small function clears what is above it, and forgot that the registers of its caller reach further: what the
+		// caller put there afterwards stayed when it had returned.
+		[Test]
+		public void RegisterVm_LetsGoOfTheRegistersOfTheCallerToo()
+		{
+			Script s = new Script();
+			s.Options.RegisterVm = true;
+			s.DoString("function small() for i = 1, 30000 do end end function big() local a = 1 do local p, q, r, s, t, u, v small() p, q, r, s, t, u, v = {}, {}, {}, {}, {}, {}, {} end return a end function run() return big() + 1 end");
+			Assert.AreEqual(2, s.Call(s.Globals["run"]).Number);
+			AssertNoObjects(s);
+		}
+
 		[Test]
 		public void RegisterVm_LetsGoOfObjectsWhileTheCallRuns()
 		{
@@ -1127,6 +1396,67 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				// The registers of the caller that the first of the calls used.
 				Assert.LessOrEqual(s.Call(s.Globals["run"]).Number, 2, wait);
 			}
+		}
+
+		// The call of a table moves the arguments up by one, and the call stack that grows for it can measure the memory. At one limit in
+		// three the last argument was gone then.
+		[Test]
+		public void RegisterVm_AMemoryLimitInTheCallOfATable()
+		{
+			string[] programs = {
+				"local t = setmetatable({}, {}) getmetatable(t).__call = function(f) return f() end t()",
+				"local t = setmetatable({}, {}) getmetatable(t).__call = function(f) return 1 + f() end t()",
+				"local t = setmetatable({}, {}) getmetatable(t).__call = function(f, a, b) if b.x ~= 1 then error('lost') end return 1 + f(a, { x = 1 }) end t({}, { x = 1 })",
+				"local t = setmetatable({}, {}) getmetatable(t).__call = function(f, n, ...) local a, b = ... if b.x ~= 1 then error('lost') end return 1 + f(n + 1, ...) end t(1, {}, { x = 1 })",
+			};
+
+			foreach (string program in programs)
+				for (double limit = 300000; limit < 3000000; limit *= 1.05)
+				{
+					Script s = new Script();
+					s.Options.RegisterVm = true;
+					s.MemoryLimit = (long)limit;
+					var ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString(program), program + " with " + limit);
+					StringAssert.Contains("not enough memory", ex.Message);
+				}
+		}
+
+		// The variables of a block that has ended: a coroutine that yields for the rest of the game, or a loop without an end, must
+		// not keep what they held. Stack code clears them at the end of the block.
+		[Test]
+		public void RegisterVm_LetsGoOfWhatBlocksHeld()
+		{
+			string[] programs = {
+				"do local t = new() use(t) end WAIT", "use(new(), new()) WAIT", "for i = 1, 3 do local t = new() use(t) end WAIT", "for k, v in pairs({ new(), new() }) do use(v) end WAIT",
+				"do local t = new() keep = function() return t end end keep = nil WAIT", "if new() then local a, b = new(), new() use(a, b) end WAIT",
+				"local function late() WAIT end do local t = new() end late()", "local function middle() do local t = new() end WAIT end middle()", "local t = new() t = nil local n = #{ new(), x = new() } WAIT",
+				"local function deep(n) local t = new() if n > 0 then deep(n - 1) end end deep(20) local a, b, c = 1 WAIT",
+				"repeat local t = new() local f = function() return t end until f() WAIT",
+			};
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+				foreach (string program in programs)
+					foreach (string wait in new[] { "coroutine.yield()", "for i = 1, 30000 do end look()", "measure() look()" })
+					{
+						Script s = new Script(CoreModules.Preset_Complete, version);
+						s.Options.RegisterVm = true;
+						var made = new List<Table>();
+						Coroutine co = null;
+						int held = -1;
+						Action look = () => held = ObjectsInSlots(co).FindAll(o => o is Table && made.Contains((Table)o)).Count;
+						s.Globals["new"] = (Func<Table>)(() => { var t = new Table(s); made.Add(t); return t; });
+						s.Globals["use"] = DynValue.NewCallback((c, a) => DynValue.Nil);
+						s.Globals["measure"] = (Action)(() => s.MeasureMemory());
+						s.Globals["look"] = look;
+						co = s.CreateCoroutine(s.LoadString(program.Replace("WAIT", wait))).Coroutine;
+						co.Resume();
+
+						if (co.State == CoroutineState.Suspended)
+							look();
+
+						Assert.Greater(made.Count, 0);
+						Assert.AreEqual(0, held, program.Replace("WAIT", wait) + ", " + version);
+					}
 		}
 
 		[Test]
@@ -1212,10 +1542,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(0, ObjectsInSlots(s).Count);
 		}
 
-		private static System.Collections.Generic.List<object> ObjectsInSlots(Script s)
+		private static System.Collections.Generic.List<object> ObjectsInSlots(object owner)
 		{
 			var fields = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
-			object processor = typeof(Script).GetField("m_MainProcessor", fields).GetValue(s);
+			object processor = owner.GetType().GetField(owner is Script ? "m_MainProcessor" : "m_Processor", fields).GetValue(owner); // or of a coroutine
 			object stack = processor.GetType().GetField("m_ValueStack", fields).GetValue(processor);
 			Array items = (Array)stack.GetType().GetField("Items", fields).GetValue(stack);
 

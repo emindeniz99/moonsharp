@@ -225,7 +225,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		[Lua52]
 		[Test]
 		public void MessageHandler_SeesTheLineOfTheFailingOperator()
 		{
@@ -241,7 +240,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			LikeLua("false | c:2: h", "return xpcall(function()\n local x = nil + 1 end, function() local ok, e = pcall(function() error('h', 4) end) return e end)");
 		}
 
-		[Lua52]
 		[Test]
 		public void MessageHandler_BelowACSharpFunctionSeesItWithoutALine()
 		{

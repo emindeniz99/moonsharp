@@ -1,5 +1,7 @@
 // Looks in compiled assemblies for the IL instructions that the il2cpp of Unity 2021.3 cannot convert. One of them
 // stops the build of a whole game. Each was tried on il2cpp itself, as were 35 others that convert and run.
+// Also strings in the code with half a surrogate pair: every il2cpp keeps strings as UTF-8, so the player reads
+// U+FFFD there, and nothing says so (utf8.charpattern, 2026-12-24).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -21,10 +23,10 @@ static class Program
 			s_OpCodes[(ushort)code.Value] = code;
 		}
 
-		// The two methods at the end, or this search finds nothing anywhere.
+		// The three methods at the end, or this search finds nothing anywhere.
 		string self = string.Join(", ", Find(typeof(Program).Assembly.Location));
 
-		if (self != "Program.TypedReferences: refanyval, Program.VariableArguments: arglist")
+		if (self != "Program.TypedReferences: refanyval, Program.VariableArguments: arglist, Program.HalfAPair: ldstr with half a surrogate pair")
 		{
 			Console.WriteLine("The search is broken. In its own assembly it found: " + self);
 			return 2;
@@ -39,7 +41,7 @@ static class Program
 		{
 			List<string> places = Find(file);
 			found += places.Count;
-			Console.WriteLine("{0}: {1} instructions that Unity 2021.3's il2cpp cannot convert", Path.GetFileName(file), places.Count);
+			Console.WriteLine("{0}: {1} instructions that il2cpp cannot convert", Path.GetFileName(file), places.Count);
 			places.ForEach(place => Console.WriteLine("  " + place));
 		}
 
@@ -72,6 +74,7 @@ static class Program
 
 					OpCode code = s_OpCodes[value];
 					bool refused = code == OpCodes.Refanyval || code == OpCodes.Arglist || code == OpCodes.Jmp || code == OpCodes.Ckfinite;
+					string name = code.Name;
 
 					switch (code.OperandType)
 					{
@@ -88,17 +91,34 @@ static class Program
 							var signature = (StandaloneSignatureHandle)MetadataTokens.EntityHandle(il.ReadInt32());
 							refused = metadata.GetBlobReader(metadata.GetStandaloneSignature(signature).Signature).ReadSignatureHeader().IsInstance;
 							break;
+						case OperandType.InlineString:
+							refused = HasHalfAPair(metadata.GetUserString((UserStringHandle)MetadataTokens.Handle(il.ReadInt32())));
+							name += " with half a surrogate pair";
+							break;
 						default: il.ReadInt32(); break;
 					}
 
 					if (refused)
 						places.Add(metadata.GetString(metadata.GetTypeDefinition(method.GetDeclaringType()).Name) + "."
-							+ metadata.GetString(method.Name) + ": " + code.Name);
+							+ metadata.GetString(method.Name) + ": " + name);
 				}
 			}
 		}
 
 		return places;
+	}
+
+	static bool HasHalfAPair(string text)
+	{
+		for (int i = 0; i < text.Length; i++)
+		{
+			if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+				i++;
+			else if (char.IsSurrogate(text[i]))
+				return true;
+		}
+
+		return false;
 	}
 
 	static int TypedReferences(int value)
@@ -109,5 +129,10 @@ static class Program
 	static int VariableArguments(__arglist)
 	{
 		return new ArgIterator(__arglist).GetRemainingCount();
+	}
+
+	static string HalfAPair()
+	{
+		return "[\uDC00]";
 	}
 }

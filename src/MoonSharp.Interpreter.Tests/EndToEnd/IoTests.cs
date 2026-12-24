@@ -403,7 +403,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(r.Tuple[2].IsNil());
 			Assert.IsTrue(r.Tuple[3].Boolean);
 			Assert.IsFalse(r.Tuple[4].Boolean);
-			Assert.AreEqual("bad argument #2 to 'open' (invalid mode)", r.Tuple[5].String);
+			Assert.AreEqual("bad argument #2 to 'io.open' (invalid mode)", r.Tuple[5].String);
 		}
 
 		// "*L" added a line end to a last line without one, and every line ended at a "\r" too, which was lost: a
@@ -564,7 +564,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// The text of a write waits in a buffer, so flush, seek and close are what fails on a full disk. Their
 		// exceptions, and those of a read, went through pcall and ended the host.
-		[Lua52]
 		[Test]
 		public void AFullDisk_IsNilAndAMessage()
 		{
@@ -665,7 +664,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// os.execute gave nil for a command that worked, and os.exit did not take a boolean.
-		[Lua52]
 		[Test]
 		public void OsExecuteAndExit_FollowLua52()
 		{
@@ -752,7 +750,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The offset went through the conversions of CLR calls: "2" failed and 1.5 was 2.
-		[Lua52]
 		[Test]
 		public void Seek_ReadsItsArgumentsAsLua()
 		{
@@ -802,7 +799,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Close_OfNilLeavesTheDefaultOutputOpen()
 		{
-			CheckLua("bad argument #1 to 'close' (userdata expected, got nil) file|true closed file", @"
+			CheckLua("bad argument #1 to 'io.close' (userdata expected, got nil) file|true closed file", @"
 				io.output(path)
 				local ok, message = pcall(io.close, nil)
 				put(message, io.type(io.output()))
@@ -826,7 +823,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				fail(function() io.read() end) fail(function() io.lines() end)");
 		}
 
-		[Lua52]
 		[Test]
 		public void Write_OfNothingSucceedsOnAFileOpenForReading()
 		{
@@ -848,7 +844,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local f = io.open(path) put(f:read('*a')) f:close()");
 		}
 
-		[Lua52]
 		[Test]
 		public void Rename_NamesNoFileInItsMessage()
 		{
@@ -866,7 +861,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				fail(function() io.open(path, 'rb+') end)");
 		}
 
-		[Lua52]
 		[Test]
 		public void AFullDisk_HasTheMessageAndNumberOfC()
 		{
@@ -901,7 +895,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// A host's stream can fail with any exception; only an IOException was caught here.
-		[Lua52]
 		[Test]
 		public void Seek_OfAStreamThatFailsIsNilAndAMessage()
 		{
@@ -948,7 +941,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("12|16|3.5||line2|line3\n|7 7.0\n|2|4|file", InTempDirectory(code, LuaVersion.Lua55).String);
 
 			// The error number is an integer, and io.type wants an argument.
-			Assert.AreEqual("2 integer integer integer false bad argument #1 to 'type' (value expected)", InTempDirectory(@"
+			Assert.AreEqual("2 integer integer integer false bad argument #1 to 'io.type' (value expected)", InTempDirectory(@"
 				local a, b, c = select(3, os.remove('none')), select(3, os.rename('none', 'other')), select(3, io.open('none'))
 				local ok, message = pcall(io.type)
 				return table.concat({ a, math.type(a), math.type(b), math.type(c), tostring(ok), message }, ' ')", LuaVersion.Lua55).String);
@@ -986,8 +979,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			const string code = @"
 				local out = {}
 				for _, text in ipairs { ('1'):rep(200) .. ' x', ('1'):rep(201) .. ' x', '0.' .. ('3'):rep(300) .. ' x', ('0'):rep(250) .. '7 y', (' '):rep(500) .. '12 x' } do
-					local f = io.open('n', 'w') f:write(text) f:close()
-					f = io.open('n') local n = f:read('*n') out[#out + 1] = (n and 'number ' or 'nil ') .. #f:read('*a') f:close()
+					local f = io.open(dir .. 'n', 'w') f:write(text) f:close()
+					f = io.open(dir .. 'n') local n = f:read('*n') out[#out + 1] = (n and 'number ' or 'nil ') .. #f:read('*a') f:close()
 				end
 				return table.concat(out, '|')";
 			Assert.AreEqual("number 2|nil 3|nil 104|nil 53|number 2", InTempDirectory(code, LuaVersion.Lua55).String);

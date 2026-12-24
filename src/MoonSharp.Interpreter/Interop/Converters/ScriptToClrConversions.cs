@@ -296,7 +296,62 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if (error != null)
 				throw IntegerConversions.BadArgument(args, index, name, error);
 
-			return DynValueToObjectOfNonByRefType(args.RawGet(index, false) ?? DynValue.Void, desiredType, defaultValue, isOptional, args.Lua55);
+			DynValue value = args.RawGet(index, false) ?? DynValue.Void;
+
+			// An argument that is missing or of another kind: the error names the parameter and what it takes. The
+			// throw is after the block, see AGENTS.md. A number that does not fit keeps its own text.
+			try
+			{
+				return DynValueToObjectOfNonByRefType(value, desiredType, defaultValue, isOptional, args.Lua55);
+			}
+			catch (ScriptRuntimeException e) when (name != null && !args.IsValue && e.ConversionTo == desiredType && e.ConversionFrom != DataType.Number)
+			{
+			}
+
+			throw IntegerConversions.BadArgument(args, index, name, TypeText(desiredType) + " expected, got " + ValueText(value));
+		}
+
+		// For an error: the type as C# code writes it.
+		private static string TypeText(Type type)
+		{
+			Type inner = Nullable.GetUnderlyingType(type);
+
+			if (inner != null)
+				return TypeText(inner) + "?";
+
+			if (Framework.Do.IsEnum(type))
+				return type.Name;
+
+			switch (Type.GetTypeCode(type))
+			{
+				case TypeCode.Boolean: return "bool";
+				case TypeCode.Char: return "char";
+				case TypeCode.SByte: return "sbyte";
+				case TypeCode.Byte: return "byte";
+				case TypeCode.Int16: return "short";
+				case TypeCode.UInt16: return "ushort";
+				case TypeCode.Int32: return "int";
+				case TypeCode.UInt32: return "uint";
+				case TypeCode.Int64: return "long";
+				case TypeCode.UInt64: return "ulong";
+				case TypeCode.Single: return "float";
+				case TypeCode.Double: return "double";
+				case TypeCode.Decimal: return "decimal";
+				case TypeCode.String: return "string";
+				default: return type.Name;
+			}
+		}
+
+		// For an error: what the script gave, a userdata with the name of its type.
+		private static string ValueText(DynValue value)
+		{
+			if (value.Type == DataType.Void)
+				return "no value";
+
+			if (value.Type == DataType.UserData && value.UserData.Descriptor != null)
+				return value.UserData.Descriptor.Type.Name;
+
+			return value.Type.ToLuaTypeString();
 		}
 
 		/// <summary>

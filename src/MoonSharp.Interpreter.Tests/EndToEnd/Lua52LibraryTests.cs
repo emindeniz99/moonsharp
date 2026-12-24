@@ -127,7 +127,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void TableInsert_AppendsForANegativeLength()
 		{
-			Check("nil x|bad argument #2 to 'insert' (position out of bounds)", @"
+			Check("nil x|bad argument #2 to 'table.insert' (position out of bounds)", @"
 				local t = setmetatable({ 1 }, { __len = function() return -3 end })
 				table.insert(t, 'x')
 				put(t[2], t[-2])

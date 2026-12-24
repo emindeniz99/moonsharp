@@ -12,6 +12,7 @@ real Lua). Each row was run on Lua 5.2.4 and on this interpreter on 2026-12-23. 
 | `{..., n = 3}`, with `a, b, c` as `...` | `a` only: a named field after `...` cuts it to one value | `a`, `b` and `c` |
 | `out[#out + 1] = f()`, where `f` appends to `out` too | the index is computed before the call, so the value of `f` overwrites what `f` appended | the index is computed after the call, so both stay |
 | `{o.x, k = u.x}`, where `__index` can tell which is read first | as written | `u.x` first, then `o.x`: named fields come first, but function calls run as written |
+| `{[k] = 1, {f()}, ["n" .. k] = 2}`, where `k` is nil | "table index is nil", and `f` does not run: each field is stored before the next is read | `f` runs, and the error is the one of `"n" .. k`: with a call between the values, all are computed before they are stored |
 | `tostring(0.1 + 0.2)`, `tostring(1e15)` | `0.3`, `1e+15` (14 digits) | `0.30000000000000004`, `1000000000000000` (enough digits to read the number back) |
 | `#"é"`, `string.byte("é")` | `2` and `195`: strings are bytes | `1` and `233`: strings are UTF-16 characters |
 | `string.char(256)` | error, "value out of range" | the character U+0100 |
@@ -63,6 +64,7 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | `string.pack("j", 1)` on a big-endian or 32-bit machine | the machine's order and sizes | always little-endian, with the sizes of a 64-bit C compiler |
 | `string.pack("!i16", 1)`, `"!"` without a number | the alignment of the platform's C compiler, 8 or 16 | 16 on every platform, as on Linux x64, macOS and Android ARM64 |
 | `("é"):upper()`, `%a`, `%l`, `%u`, `%s`, `%p`, `%c` with a char above 127 | what the C locale says, nothing in the "C" locale | only the letters and classes of ASCII, as in the "C" locale |
+| `for i = 0/0, 5 do`, `for i = 1.5, 0/0 do`: a NaN as the start or the limit of a loop over floats; `for i = 1, 0/0, -1 do` | the body runs once; the last one counts down without end | the body does not run |
 | `tostring(-(0/0))`, `string.format("%f", 0/0)` | `-nan` or `nan`, as the processor made it | `nan` on .NET, the sign as the runtime gives it elsewhere |
 | `-0.0 - 0`, as text | `-0.0` | `0.0` where the compiler folds the subtraction |
 | `#t` of a table with holes | one border, by the layout of the table in C | another border, by the layout here; both are allowed |
@@ -96,7 +98,9 @@ These work here and fail in real Lua 5.2, so leave them out of a script that has
 - a comma after the last parameter, as in `function(a, ) end`;
 - `for v in t do` with a table, which goes over its values;
 - `\[`, `\]` and `\/` in a string;
-- a `__call` that is not a function but a table with a `__call` of its own.
+- a `__call` that is not a function but a table with a `__call` of its own;
+- a name or keyword right after a number, as in `return 1and 2`: "malformed number" in Lua. Lua 5.2 takes `x = 4y = 1` and `1or 2`,
+  Lua 5.5 takes none of them.
 
 ## Luau's syntax as an option
 

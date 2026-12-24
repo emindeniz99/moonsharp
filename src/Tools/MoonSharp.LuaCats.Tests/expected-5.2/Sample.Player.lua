@@ -4,13 +4,13 @@
 ---@class Sample.Player : Sample.Entity, Sample.IDamageable
 ---@field Abilities Sample.Abilities
 ---@field Badge Sample.Player.Badge read-only
----@field Created integer static, read-only
+---@field Created number static, read-only
 ---@field Damaged { add: fun(handler: fun(sender: any, e: Sample.DamageEventArgs)), remove: fun(handler: fun(sender: any, e: Sample.DamageEventArgs)) }
 ---@field Health number
 ---@field Id int64 read-only
 ---@field Inventory Sample.Inventory read-only
----@field MaxLevel integer static, read-only
----@field Mood integer
+---@field MaxLevel number static, read-only
+---@field Mood number
 ---@field Name string
 ---@field Position Sample.Vector2
 ---@field Scaler fun(arg: number): number
@@ -21,7 +21,7 @@
 ---@field Team Sample.Team
 local Sample_Player = {}
 
----@param points integer|int64|uint64
+---@param points number|int64|uint64
 function Sample_Player:AddScore(points) end
 
 ---@param stats table<string, number>
@@ -33,7 +33,7 @@ function Sample_Player:AddStats(stats) end
 function Sample_Player:Clamp(value) end
 
 ---@param ... any
----@return integer
+---@return number
 function Sample_Player:CountArgs(...) end
 
 ---@param name string
@@ -59,7 +59,7 @@ function Sample_Player:Equals(obj) end
 ---@return string
 function Sample_Player:Format(format, ...) end
 
----@return integer
+---@return number
 function Sample_Player:GetHashCode() end
 
 ---@return any
@@ -87,7 +87,7 @@ function Sample_Player:OnTick(callback) end
 ---@return int64
 function Sample_Player.PeekNextId() end
 
----@param mood integer
+---@param mood number
 function Sample_Player:SetMood(mood) end
 
 ---@param tags string[]

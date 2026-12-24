@@ -3492,3 +3492,17 @@ one-character string, such as `string.char(65)`. An overload that takes a number
 
 **Affected:** scripts that pass a single digit `0` to `9` as a number for a `char` and relied on getting that digit's
 character. Every other number was already wrong data.
+
+## A carriage return alone is a line break in source code
+
+The lexer takes `\n`, `\r`, `\r\n` and `\n\r` each as one line break, as Lua's does. For a source with carriage
+returns alone (the line ending of classic Mac OS, or a string built by a tool): a `--` comment ends at the `\r`; a long
+string `[[a\rb]]` is `a\nb`; a backslash before the `\r` in a quoted string is a `\n`; and error positions count the
+line. Sources with `\n` or `\r\n` read as before.
+
+**Before,** the `\r` was dropped: the code after a line comment was part of the comment, without an error, so
+`local a = 1 -- note\rreturn a` returned nothing; `[[a\rb]]` was `ab`; `'\` followed by `\r` failed with "unfinished
+string"; and every line after the first was reported as line 1.
+
+**Affected:** sources with lone carriage returns. A long string that held a `\n\r` pair is unchanged (one `\n`); one
+that held `\r\r\n` now has two line breaks where it had one.

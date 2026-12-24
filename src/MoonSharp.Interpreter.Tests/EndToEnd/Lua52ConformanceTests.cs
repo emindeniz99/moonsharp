@@ -675,5 +675,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(System.Math.PI, script.DoString("return math.rad(180)").Number);
 			Assert.AreEqual(180.0, script.DoString("return math.deg(math.pi)").Number);
 		}
+
+		// llex.c takes \n, \r, \r\n and \n\r each as one line break. A carriage return alone was no line break:
+		// a line comment ran on over the code after it, a long string dropped it, a backslash before it failed.
+		// The expected values are those of Lua 5.2.4.
+		[Test]
+		public void Lexer_ACarriageReturnAloneIsALineBreak()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+
+			string[,] cases =
+			{
+				{ "local a = 1 -- comment\rreturn a", "1" },
+				{ "return #[[a\rb]]", "3" },
+				{ "return #'\\\r'", "1" },
+				{ "return [[\ra\r\nb\n\rc\rd]]", "aNbNcNd" },
+				{ "return 'a\\\n\rb\\\r\nc\\\rd'", "aNbNcNd" },
+				{ "local a = 1 --[[ long\rcomment ]] return a + 1", "2" },
+				{ "local a = 1\r\n-- c\r\nreturn a + 2", "3" },
+			};
+
+			for (int i = 0; i < cases.GetLength(0); i++)
+			{
+				DynValue r = script.LoadString(cases[i, 0]).Function.Call();
+				Assert.AreEqual(cases[i, 1], r.CastToString().Replace("\n", "N").Replace("\r", "R"), "case " + i);
+			}
+
+			// Lines are counted the same way: Lua says "c:3: x".
+			ScriptRuntimeException error = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local a = 1\rlocal b = 2\rerror('x')", null, "c"));
+			StringAssert.StartsWith("c:(3,", error.DecoratedMessage);
+
+			Assert.Throws<SyntaxErrorException>(() => script.LoadString("return 'a\rb'"));
+		}
 	}
 }

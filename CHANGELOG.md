@@ -364,6 +364,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   full, the handler had no room, and the script got "error in error handling".
 - `math.rad` and `math.deg` round as Lua's do: `math.rad(3)` is `0.05235987755982989`, it was
   `0.052359877559829883`. About one result in ten moves by its last bit.
+- A carriage return alone is a line break, as in Lua: a line comment ends at it (it ran on over
+  the code after it), a long string keeps it as `\n`, a backslash before it is a `\n`, and
+  lines are counted at it.
 
 ### Removed
 

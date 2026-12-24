@@ -22,6 +22,7 @@ clones are named by repository and commit, not by a local path.
 | [register-vm-spike.md](register-vm-spike.md) | Register VM prototype (branch `spike/register-vm`): gain over fusion and Lua-CSharp, coverage, what a rewrite needs |
 | [lua52-conformance.md](lua52-conformance.md) | Where the fork differs from Lua 5.2.4: the official test suite and 5,710 differential cases, with causes, fix sizes and a top 10 |
 | [2026-12-23-lua52-random-programs.md](2026-12-23-lua52-random-programs.md) | Random programs compared with Lua 5.2.4: the bugs found, two owner questions (patch: [2026-12-23-single-assignment.patch](2026-12-23-single-assignment.patch)) and what stays different |
+| [2026-12-24-lua52-library-calls.md](2026-12-24-lua52-library-calls.md) | Random calls of the standard library compared with Lua 5.2.4: the bugs found, four owner questions and what stays different |
 | [2026-12-23-hostile-scripts.md](2026-12-23-hostile-scripts.md) | Scripts that try to end or hang the host: what did, what is fixed, stack per level on .NET and Mono, what is left (dumps, IL2CPP, memory) |
 | [2026-12-24-debuggers.md](2026-12-24-debuggers.md) | The debug servers and the VM's debugger hooks under odd use: what was wrong, what held, scripts with and without a debugger |
 | [2026-12-23-clr-interop-hunt.md](2026-12-23-clr-interop-hunt.md) | Reflection, compiled expressions, the source generator and Hardwire compared with each other and with C#: the bugs found, four owner questions and what stays different |

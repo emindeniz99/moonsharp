@@ -51,6 +51,21 @@ instruction at a time.
 them, so they never keep a script above its limit. A long pattern counts while it is taken apart. A step of the matcher counts as before; a joined chain counts
 as many instructions as it has `..`.
 
+**What may run in the middle of these steps:**
+
+- *A string metatable or a `string.find` that the script or the host replaced.* The method is looked up at each call as before, and the fast step hangs on the function
+  object of the library, not on its name. An `__index` that is a function takes the general way.
+- *The interrupt handler in the middle of a match.* It may call Lua, also the string library: the match state is taken from the script while a match uses it, so the inner
+  call makes its own, and the registers stay in the same array. When the handler stops the script, that state is dropped. `find` and `match` have written no result then.
+- *A yield, or anything else, in `__concat`.* The join looks at all its values before it does anything. With one that is no string or number it does nothing, and the
+  instructions run one by one, each with its metamethod.
+- *The memory limit in the middle.* A measurement drops the kept patterns; the match that runs holds its own. An error leaves neither texts nor a half-made pattern behind.
+- *A second script.* Patterns, match state and buffers are fields of the `Script`. An iterator of gmatch that a host carries into another script brings its own pattern, with
+  the classes of the script that made it.
+
+**Work.** As `feat/safe-by-default` counts it: a set with characters from 256 on is looked through for each such character, `%1` counts its length, a replacement each `%0`,
+taking a pattern apart its length and 256 characters for each class in a set. For characters below 256 the length of a set costs nothing any more, and is counted as before.
+
 **Size.** `MoonSharp.Interpreter.dll`: 771,072 to 777,728 bytes, 6.5 KB more.
 
 ## What is left
@@ -63,6 +78,13 @@ as many instructions as it has `..`.
 - **Numbers as text** in `..` and `format`: another branch.
 - `#s` and `s:byte(i)` as instructions: not worth it by the counts. The loop does `#s` itself, and of the 660 instructions of `s:byte(2)` 118 are the function; the rest
   is the method lookup, the loading of the argument and the loop.
+
+## Joined with the batch of 2026-12-25
+
+`perf/number-text` had put a text and a number into one string for stack code only. Register code does it now, and a chain of at most 200 characters is written into the same
+buffer. `string.byte` gives the UTF-16 unit in Lua 5.5. The times above are from before that. Again after the merge, against batch/2026-12-25-b bb0cdb37, 15 runs in 3
+processes: 0.634 for the eight programs (the base again 1.000), 1.42 times Lua's time: `game_parse` 0.57, `text_csv` 0.47, `text_dialogue` 0.55, `text_hud` 0.95,
+`text_concat` 0.78, `text_json` 0.58, `text_find_sub` 0.50, `text_bytes` 0.82. The DLL is 7,168 bytes larger than that batch's.
 
 ## Checks
 

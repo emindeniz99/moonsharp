@@ -32,9 +32,11 @@ namespace MoonSharp.Hosting
 		// By module, then by function.
 		readonly Dictionary<string, Dictionary<string, DynValue>> m_FunctionCache = new Dictionary<string, Dictionary<string, DynValue>>();
 		// What the scripts printed, as it stands in the JSON of the envelope.
-		readonly StringBuilder m_Output = new StringBuilder();
+		StringBuilder m_Output = new StringBuilder();
 		long m_Deadline;
 		string m_Interruption;
+		// Calls that run. More than one when a function of the host, called by a script, calls this host again.
+		int m_Depth;
 
 		/// <summary>
 		/// The modules every host supports: everything except io, os system calls and debug, which have
@@ -94,14 +96,34 @@ namespace MoonSharp.Hosting
 		/// returns. A script over the limit stops with error kind "interrupted"; pcall cannot catch it, and the
 		/// context stays usable. The VM checks every 10,000 instructions, and the count is the same on every host.
 		/// </summary>
-		public long InstructionLimit { get; set; }
+		public long InstructionLimit
+		{
+			get { return m_InstructionLimit; }
+			set { m_InstructionLimit = Limit(value); }
+		}
 
 		/// <summary>
 		/// Milliseconds one operation may run Lua, or 0 for no limit. Checked with the instruction limit, every
 		/// 10,000 instructions, and every 10,000 steps of a long library call (pattern matching, string.rep,
 		/// table.concat, table.sort).
 		/// </summary>
-		public int TimeLimitMs { get; set; }
+		public int TimeLimitMs
+		{
+			get { return m_TimeLimitMs; }
+			set { m_TimeLimitMs = (int)Limit(value); }
+		}
+
+		long m_InstructionLimit;
+		int m_TimeLimitMs;
+
+		// A negative limit is a mistake of the host, such as a budget that ran out, and must not mean "no limit".
+		static long Limit(long value)
+		{
+			if (value < 0)
+				throw new ArgumentOutOfRangeException("value", "a limit is 0 (none) or positive");
+
+			return value;
+		}
 
 		/// <summary>
 		/// Bytes the values of the context may take, or 0 for no limit: <see cref="Interpreter.Script.MemoryLimit"/>.
@@ -111,7 +133,7 @@ namespace MoonSharp.Hosting
 		public long MemoryLimit
 		{
 			get { return m_Script.MemoryLimit; }
-			set { m_Script.MemoryLimit = value; }
+			set { m_Script.MemoryLimit = Limit(value); }
 		}
 
 		/// <summary>The underlying script, for hosts that also expose CLR objects or call functions directly.</summary>
@@ -150,12 +172,14 @@ namespace MoonSharp.Hosting
 		/// </summary>
 		public string Load(string moduleId, string source)
 		{
+			// A load that fails leaves no module: its source would run again with the next invoke or require, and
+			// a module that the host was told is not there could answer.
 			return Execute(() =>
 			{
 				Unload(moduleId);
 				m_Loader.Set(moduleId, source);
 				return Describe(moduleId, Require(moduleId));
-			}, false);
+			}, false, () => Unload(moduleId));
 		}
 
 		DynValue Describe(string moduleId, DynValue module)
@@ -312,14 +336,20 @@ namespace MoonSharp.Hosting
 			}
 		}
 
-		string Execute(Func<DynValue> action, bool compileOnly)
+		string Execute(Func<DynValue> action, bool compileOnly, Action failed = null)
 		{
-			m_Output.Length = 0;
-			m_Interruption = null;
-			m_Json.MaxLength = MaxText;
 			var sb = new StringBuilder();
 			long start = Stopwatch.GetTimestamp();
-			m_Deadline = TimeLimitMs > 0 ? start + TimeLimitMs * Stopwatch.Frequency / 1000 : 0;
+			int printed = m_Output.Length;
+
+			// A call inside a call leaves the outer one its output and its limits: a script that reaches such a
+			// function of the host would otherwise get a new time limit with every call of it.
+			if (m_Depth++ == 0)
+			{
+				m_Interruption = null;
+				m_Json.MaxLength = MaxText;
+				m_Deadline = TimeLimitMs > 0 ? start + TimeLimitMs * Stopwatch.Frequency / 1000 : 0;
+			}
 
 			try
 			{
@@ -330,25 +360,40 @@ namespace MoonSharp.Hosting
 				string valueJson = value == null ? "null" : m_Json.Serialize(value);
 
 				sb.Append("{\"ok\":true,\"value\":").Append(valueJson);
-				AppendOutput(sb);
+				AppendOutput(sb, printed);
 				sb.Append(",\"timing\":{\"").Append(compileOnly ? "compileMs" : "runMs").Append("\":")
 					.Append(elapsedMs.ToString("0.###", CultureInfo.InvariantCulture)).Append("}}");
 			}
 			catch (Exception ex)
 			{
+				if (failed != null)
+					failed();
+
 				sb.Length = 0;
-				AppendError(sb, ex);
+				AppendError(sb, ex, printed);
+			}
+			finally
+			{
+				m_Depth--;
+
+				// A StringBuilder keeps its capacity when its length goes back: without a new one, the context
+				// would hold the longest output of all its calls for good, next to what its memory limit counts.
+				if (printed == 0 && m_Output.Capacity > 4096)
+					m_Output = new StringBuilder();
+				else
+					m_Output.Length = printed;
 			}
 
 			return sb.ToString();
 		}
 
-		void AppendOutput(StringBuilder sb)
+		// What the call printed: the text from the given position on.
+		void AppendOutput(StringBuilder sb, int from)
 		{
-			sb.Append(",\"output\":\"").Append(m_Output.ToString()).Append('"');
+			sb.Append(",\"output\":\"").Append(m_Output.ToString(from, m_Output.Length - from)).Append('"');
 		}
 
-		void AppendError(StringBuilder sb, Exception ex)
+		void AppendError(StringBuilder sb, Exception ex, int printed)
 		{
 			string kind;
 			string message = ex.Message;
@@ -432,7 +477,7 @@ namespace MoonSharp.Hosting
 			}
 
 			sb.Append("]}");
-			AppendOutput(sb);
+			AppendOutput(sb, printed);
 			sb.Append('}');
 		}
 

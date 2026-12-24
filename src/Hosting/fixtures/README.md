@@ -36,7 +36,7 @@ check follows quickjs-ng's test262 runner.
 | `time-limit` | The per-call time limit |
 | `memory-limit` | The memory limit of a context, and of the texts the host makes for it |
 | `hostile` | The attacks of [safe-scripts.md](../../../docs/safe-scripts.md) in one context that sets every limit |
-| `host` | What a context keeps between calls: modules loaded again, printed output, no files or processes for scripts |
+| `host` | What a context keeps between calls: modules loaded again, printed output, no files or processes for scripts, no module after a load that failed |
 
 The expectations are what MoonSharp does today on every host. Where that differs
 from reference Lua 5.2, the case has a `note` saying what Lua 5.2 does; some of

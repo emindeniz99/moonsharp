@@ -14,6 +14,13 @@
     {"name": "printed text comes with the result", "op": "run", "chunk": "print.lua", "source": "print('one', 2) print() return 1", "expect": 1, "expectOutput": "one\t2\n\n"},
     {"name": "printed text comes with an error", "op": "run", "chunk": "print.lua", "source": "print('before') error('stop')", "expectError": {"kind": "runtime", "messageContains": "stop"}, "expectOutput": "before\n"},
     {"name": "the next call has its own output", "op": "run", "chunk": "print.lua", "source": "return 1", "expect": 1, "expectOutput": ""},
-    {"name": "scripts reach no files, processes or debug functions", "op": "run", "chunk": "sandbox.lua", "source": "local names = {} for k in pairs(os) do names[#names + 1] = k end table.sort(names) return { io == nil, debug == nil, not pcall(loadfile, 'host.suite.json'), table.concat(names, ',') }", "expect": [true, true, true, "clock,date,difftime,time"]}
+    {"name": "scripts reach no files, processes or debug functions", "op": "run", "chunk": "sandbox.lua", "source": "local names = {} for k in pairs(os) do names[#names + 1] = k end table.sort(names) return { io == nil, debug == nil, not pcall(loadfile, 'host.suite.json'), table.concat(names, ',') }", "expect": [true, true, true, "clock,date,difftime,time"]},
+    {"name": "a module whose load fails", "op": "load", "chunk": "broken", "source": "loads = (loads or 0) + 1 error('no') return { f = function() return 1 end }", "expectError": {"kind": "runtime", "messageContains": "): no"}},
+    {"name": "is not loaded for invoke", "module": "broken", "function": "f", "args": [], "expectError": {"kind": "host", "messageContains": "module 'broken' is not loaded"}},
+    {"name": "nor for require, and did not run again", "op": "run", "chunk": "broken.lua", "source": "return { (pcall(require, 'broken')), loads }", "expect": [false, 1]},
+    {"name": "a module whose function names JSON cannot carry", "op": "load", "chunk": "odd", "source": "return { [string.char(0xD800)] = function() end, g = function() return 1 end }", "expectError": {"kind": "output", "messageContains": "unpaired surrogate"}},
+    {"name": "is not loaded either", "module": "odd", "function": "g", "args": [], "expectError": {"kind": "host", "messageContains": "module 'odd' is not loaded"}},
+    {"name": "a new version that fails takes the old one away", "op": "load", "chunk": "price", "source": "error('v3')", "expectError": {"kind": "runtime", "messageContains": "v3"}},
+    {"name": "and the old version is gone", "module": "price", "function": "get", "args": [], "expectError": {"kind": "host", "messageContains": "module 'price' is not loaded"}}
   ]
 }

@@ -72,7 +72,7 @@ Every call takes and returns JSON text. A result is an envelope:
 | Operation | Meaning |
 |---|---|
 | `validate(context, chunk, source)` | Compile only, with the syntax of the context. Use before publishing a script. |
-| `load(moduleId, source)` | Run a module and keep its return value. `require(moduleId)` returns it too. Loading the same id again replaces the module and drops cached functions. |
+| `load(moduleId, source)` | Run a module and keep its return value. `require(moduleId)` returns it too. Loading the same id again replaces the module and drops cached functions. A load that answers with an error leaves no module of that id, also when an older version was loaded: `invoke` then answers "module ... is not loaded". |
 | `invoke(moduleId, function, argsJson)` | Call a function of a loaded module. The compiled function is cached. |
 | `run(chunk, source, inputJson)` | Compile and run once. If the chunk returns a function, call it with the input. |
 | `unload(moduleId)`, `dispose(context)` | Free a module or a whole context. |
@@ -159,6 +159,17 @@ misses and what it costs). A script that needs more gets a `runtime` error:
 Unlike `interrupted`, `pcall` catches it, as in Lua, so set a time or
 instruction limit too.
 
+A limit below 0 is refused on every host (`ArgumentOutOfRangeException` from
+`ScriptHost`, a `host` error from the worker, no context from the native
+library, an exception in Java and the browser): a budget that ran out must not
+become a context without a limit.
+
+In .NET a function that the host gave to its scripts may call the same
+`ScriptHost` again (`host.Invoke` from a callback). That call has its own
+output, and the limits of the outermost call go on: it gets no time of its own.
+When it is interrupted, its envelope says so, and the call around it stops at
+its next check.
+
 The texts that the host makes are not values of the script, so they have limits
 of their own:
 
@@ -184,7 +195,10 @@ the later calls on that worker fail until the pool is made again.
 
 Without a limit, a function that builds one long text, such as `string.rep`,
 raises the same error when the runtime has no memory for it. Other allocations
-that fail end the call with a `host` error.
+that fail end the call with a `host` error, or end the process: at
+`DOTNET_GCHeapHardLimit` a table that grew without end ended a worker with "Out
+of memory." So the cap is for the process, and `memoryLimit`, below the cap, for
+the scripts.
 
 ### Value mapping
 
@@ -235,7 +249,8 @@ reply per line on stdout, in order:
 ```
 
 `args` may also be sent as text in `argsJson`, and `input` (for `run`) as
-`inputJson`. A field that an operation does not have is an error of the kind `host`.
+`inputJson`. A field that an operation does not have is an error of the kind `host`,
+and so is a field that is there twice and a limit below 0.
 `{"id":3,"op":"create","context":"c2","int64":true,"luau":true,"allowBytecode":true,"instructionLimit":1000000,"timeLimitMs":100,"memoryLimit":67108864}`
 creates a context with options. Run several workers for parallel
 calls: `MoonSharpPool` keeps a fixed set, loads every module into each of them,

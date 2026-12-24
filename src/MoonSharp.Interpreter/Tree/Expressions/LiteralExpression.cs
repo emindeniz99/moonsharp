@@ -75,6 +75,15 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			return isNumber;
 		}
 
+		// An integer literal, which only a Lua 5.5 chunk has.
+		internal static bool IsInteger(Expression e, out long integer)
+		{
+			LiteralExpression literal = e as LiteralExpression;
+			bool isInteger = literal != null && literal.m_Value.IsInteger;
+			integer = isInteger ? literal.m_Value.Integer : 0;
+			return isInteger;
+		}
+
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
 			bc.Emit_Literal(m_Value);

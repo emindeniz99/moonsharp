@@ -896,7 +896,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual("InvalidOperationException", Run(s, "o.FirstRemoveFails.remove(h)"));
 				s.DoString("o.FirstRemoveFails.add(h)");
 				signals.Fire();
-				Assert.AreEqual("1", s.Globals.Get("log").String, "the event still holds the first delegate");
+				Assert.AreEqual("11", s.Globals.Get("log").String, "the remove failed, so the event has the first one too");
 			}
 		}
 

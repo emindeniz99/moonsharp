@@ -78,10 +78,10 @@ namespace MoonSharp.Interpreter.CoreLib
 				{
 					int first;
 					LuaValue[] results = executionContext.ReserveResults(4, out first);
-					results[first] = Next.ToLuaValue();
-					results[first + 1] = plain;
-					results[first + 2] = LuaValue.Nil;
-					results[first + 3] = LuaValue.Nil;
+					results[first].Set(Next.ToLuaValue());
+					results[first + 1].Set(plain);
+					results[first + 2].Set(LuaValue.Nil);
+					results[first + 3].Set(LuaValue.Nil);
 					return ScriptExecutionContext.ResultInContext;
 				}
 			}

@@ -47,6 +47,10 @@ namespace MoonSharp.Interpreter
 		long m_MemoryLimit;
 		// The bytes the script may allocate before CheckMemory measures what it holds.
 		internal long MemoryLeft = long.MaxValue;
+		// The last long strings charged since the last measurement (ChargeString). Weak: the script may be done with them.
+		const int REMEMBERED_LENGTH = 1024;
+		WeakReference<string>[] m_Charged;
+		int m_ChargedCount;
 		// The text of the compiled chunks, which m_Sources keeps.
 		long m_SourceBytes;
 
@@ -201,6 +205,7 @@ namespace MoonSharp.Interpreter
 			{
 				m_MemoryLimit = value;
 				MemoryLeft = value > 0 ? 0 : long.MaxValue;
+				m_ChargedCount = 0;
 			}
 		}
 
@@ -255,16 +260,44 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// <see cref="Charge"/> for a string that a function gave. One that the script holds already costs nothing. Only
-		/// a measurement knows, so it uses up the room until the next one.
+		/// a measurement knows, so it uses up the room until the next one. A long one that C# code gives again and again
+		/// uses it up once.
 		/// </summary>
 		internal void ChargeString(string s)
 		{
+			bool remember = s.Length >= REMEMBERED_LENGTH && m_MemoryLimit != 0;
+
+			if (remember && IsCharged(s))
+				return;
+
 			long bytes = MemoryMeter.StringBytes(s.Length);
 
 			if (bytes > MemoryLeft)
 				CheckMemory(bytes, s);
 
 			MemoryLeft -= bytes;
+
+			if (remember)
+				Remember(s);
+		}
+
+		bool IsCharged(string s)
+		{
+			for (int i = Math.Min(m_ChargedCount, 4) - 1; i >= 0; i--)
+				if (m_Charged[i].TryGetTarget(out string charged) && ReferenceEquals(charged, s))
+					return true;
+
+			return false;
+		}
+
+		void Remember(string s)
+		{
+			if (m_Charged == null)
+				m_Charged = new[] { new WeakReference<string>(null), new WeakReference<string>(null), new WeakReference<string>(null), new WeakReference<string>(null) };
+
+			// The oldest goes. The count passes 4 and stays small enough not to overflow.
+			m_Charged[m_ChargedCount & 3].SetTarget(s);
+			m_ChargedCount = m_ChargedCount == 7 ? 4 : m_ChargedCount + 1;
 		}
 
 		/// <summary>
@@ -320,6 +353,7 @@ namespace MoonSharp.Interpreter
 		void CheckMemory(long bytes, string given = null)
 		{
 			MemoryMeter meter = Measure();
+			m_ChargedCount = 0;
 
 			if (given != null && meter.Has(given))
 				bytes = 0;
@@ -700,6 +734,9 @@ namespace MoonSharp.Interpreter
 			{
 				CheckMode(mode, "binary");
 
+				if (Options.BinaryChunks == BinaryChunks.Refused)
+					throw new SyntaxErrorException(default(Tree.Token), "attempt to load a binary chunk (ScriptOptions.BinaryChunks is Refused)");
+
 				string chunkName = string.Format("{0}", codeFriendlyName ?? "dump_" + m_Sources.Count.ToString());
 
 				SourceCode source = AddSource(codeFriendlyName ?? chunkName,
@@ -753,23 +790,6 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		/// <param name="function">The function.</param>
 		/// <param name="stream">The stream.</param>
-		/// <exception cref="System.ArgumentException">
-		/// function arg is not a function!
-		/// or
-		/// stream is readonly!
-		/// or
-		/// function arg has upvalues other than _ENV
-		/// </exception>
-		public void Dump(DynValue function, Stream stream)
-		{
-			Dump(function, stream, true);
-		}
-
-		/// <summary>
-		/// Dumps on the specified stream.
-		/// </summary>
-		/// <param name="function">The function.</param>
-		/// <param name="stream">The stream.</param>
 		/// <param name="includeSourceLocations">If true, the dump keeps each instruction's source location, so
 		/// errors and the debugger report real line numbers. If false, the dump is smaller and every
 		/// location loads as line 0, as in dumps from older MoonSharp versions.</param>
@@ -780,7 +800,7 @@ namespace MoonSharp.Interpreter
 		/// or
 		/// function arg has upvalues other than _ENV
 		/// </exception>
-		public void Dump(DynValue function, Stream stream, bool includeSourceLocations)
+		public void Dump(DynValue function, Stream stream, bool includeSourceLocations = true)
 		{
 			this.CheckScriptOwnership(function);
 
@@ -1290,6 +1310,8 @@ namespace MoonSharp.Interpreter
 		/// <returns>
 		/// The new coroutine handle.
 		/// </returns>
+		/// <exception cref="InvalidOperationException">The coroutine is not dead or was not made from a Lua function, or
+		/// the new function is not a Lua function.</exception>
 		public DynValue RecycleCoroutine(Coroutine coroutine, DynValue function)
 		{
 			this.CheckScriptOwnership(coroutine);
@@ -1355,7 +1377,6 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Detach the attached debugger. This usually should be called by the debugger itself and not by user code.
 		/// </summary>
-		/// <param name="debugger">The debugger object.</param>
 		public void DetachDebugger()
 		{
 			DebuggerEnabled = false;
@@ -1574,6 +1595,9 @@ namespace MoonSharp.Interpreter
 		/// those cases where the execution engine is not really running - for example for dynamic expression
 		/// or calls from CLR to CLR callbacks
 		/// </summary>
+		/// <param name="func">The callback that gets the context, or null.</param>
+		/// <param name="stackFrameIndex">While a debugger has stopped the script, the frame whose local variables a dynamic
+		/// expression reads (<see cref="Debugging.WatchItem.FrameIndex"/>), or -1 for the innermost.</param>
 		public ScriptExecutionContext CreateDynamicExecutionContext(CallbackFunction func = null, int stackFrameIndex = -1)
 		{
 			return new ScriptExecutionContext(m_MainProcessor, func, null, true, stackFrameIndex);

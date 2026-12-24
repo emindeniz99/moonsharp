@@ -34,6 +34,8 @@ namespace System.Diagnostics.CodeAnalysis
 		PublicParameterlessConstructor = 0x0001,
 		PublicMethods = 0x0008,
 		NonPublicMethods = 0x0010,
+		PublicEvents = 0x0800,
+		NonPublicEvents = 0x1000,
 		All = ~0,
 	}
 }

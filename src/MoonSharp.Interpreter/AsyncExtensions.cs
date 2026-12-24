@@ -1,23 +1,285 @@
-﻿#if HASDYNAMIC
-using System;
-using System.Collections.Generic;
+﻿using System;
 using System.IO;
-using System.Linq;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using MoonSharp.Interpreter.Execution;
 using MoonSharp.Interpreter.REPL;
 
 namespace MoonSharp.Interpreter
 {
 	/// <summary>
-	/// This class contains extension methods providing async wrappers of many methods.
-	/// Asynchronous execution is performed by scheduling the method on the thread pool (through a Task.Factory.StartNew).
+	/// Calls of a script that return a task.
 	///
-	/// This type is supported only on .NET 4.x.
+	/// <c>CallAsync</c>, <c>DoStringAsync</c>, <c>DoStreamAsync</c>, <c>DoFileAsync</c> and <c>ResumeAsync</c> start
+	/// the script on the calling thread, as their synchronous forms do. A script that calls a C# function which
+	/// waits (a function that returns a task, or <see cref="ScriptExecutionContext.Await(ScriptAwaitable)"/>) is
+	/// suspended there, the call returns its task, and the script goes on when the work is done: on the caller's
+	/// <see cref="SynchronizationContext"/> when there is one (Unity's main thread), and otherwise on the thread
+	/// that completed the work. The task is done when the script is. An error of the script is the task's
+	/// exception. To run a whole script on the thread pool instead, write <c>Task.Run(() => script.DoString(code))</c>.
+	///
+	/// The loading methods (<c>LoadStringAsync</c> and the others, .NET only) run on the thread pool.
 	/// </summary>
 	public static class AsyncExtensions
 	{
+		private static Task<DynValue> Start(Script script, DynValue function, DynValue[] args, CancellationToken token)
+		{
+			try
+			{
+				return AsyncCall.Start(script.CreateCoroutine(function).Coroutine, args, false, token);
+			}
+			catch (Exception ex)
+			{
+				var failed = new TaskCompletionSource<DynValue>();
+				failed.SetException(ex);
+				return failed.Task;
+			}
+		}
+
+		private static DynValue[] Convert(Script script, object[] args)
+		{
+			DynValue[] values = new DynValue[args.Length];
+
+			for (int i = 0; i < values.Length; i++)
+				values[i] = DynValue.FromObject(script, args[i]);
+
+			return values;
+		}
+
+		private static Task<DynValue> Load(Func<DynValue> load, Script script, CancellationToken token)
+		{
+			DynValue function;
+
+			try
+			{
+				function = load();
+			}
+			catch (Exception ex)
+			{
+				var failed = new TaskCompletionSource<DynValue>();
+				failed.SetException(ex);
+				return failed.Task;
+			}
+
+			return Start(script, function, DynValue.NoValues, token);
+		}
+
+		/// <summary>
+		/// Calls this function; the script can wait for C# work on the way (see <see cref="AsyncExtensions"/>).
+		/// </summary>
+		public static Task<DynValue> CallAsync(this Closure function)
+		{
+			return Start(function.OwnerScript, DynValue.NewClosure(function), DynValue.NoValues, CancellationToken.None);
+		}
+
+		/// <summary>
+		/// Calls this function with the specified args; the script can wait for C# work on the way
+		/// (see <see cref="AsyncExtensions"/>).
+		/// </summary>
+		public static Task<DynValue> CallAsync(this Closure function, params object[] args)
+		{
+			return Start(function.OwnerScript, DynValue.NewClosure(function), Convert(function.OwnerScript, args), CancellationToken.None);
+		}
+
+		/// <summary>
+		/// Calls this function with the specified args; the script can wait for C# work on the way
+		/// (see <see cref="AsyncExtensions"/>).
+		/// </summary>
+		public static Task<DynValue> CallAsync(this Closure function, params DynValue[] args)
+		{
+			return Start(function.OwnerScript, DynValue.NewClosure(function), args, CancellationToken.None);
+		}
+
+		/// <summary>
+		/// Calls this function with the specified args; the script can wait for C# work on the way
+		/// (see <see cref="AsyncExtensions"/>).
+		/// </summary>
+		/// <param name="function">The function.</param>
+		/// <param name="cancellationToken">Cancelling ends a script that waits at once: the task is cancelled and no
+		/// code of the script runs any more, no error handler either. The work it waited for is not stopped: give it
+		/// the same token. A script that runs is stopped before it goes on after its next wait.</param>
+		/// <param name="args">The arguments to pass to the function.</param>
+		public static Task<DynValue> CallAsync(this Closure function, CancellationToken cancellationToken, params DynValue[] args)
+		{
+			return Start(function.OwnerScript, DynValue.NewClosure(function), args, cancellationToken);
+		}
+
+		/// <summary>
+		/// <see cref="CallAsync(Closure, CancellationToken, DynValue[])"/> with arguments that are converted.
+		/// </summary>
+		public static Task<DynValue> CallAsync(this Closure function, CancellationToken cancellationToken, params object[] args)
+		{
+			return Start(function.OwnerScript, DynValue.NewClosure(function), Convert(function.OwnerScript, args), cancellationToken);
+		}
+
+		/// <summary>
+		/// Loads and runs a string containing a Lua/MoonSharp script; the script can wait for C# work on the way
+		/// (see <see cref="AsyncExtensions"/>).
+		/// </summary>
+		/// <param name="script">The script.</param>
+		/// <param name="code">The code.</param>
+		/// <param name="globalContext">The global context.</param>
+		/// <param name="codeFriendlyName">Name of the code - used to report errors, etc. Also used by debuggers to locate the original source file.</param>
+		/// <param name="cancellationToken">As for <see cref="CallAsync(Closure, CancellationToken, DynValue[])"/>.</param>
+		public static Task<DynValue> DoStringAsync(this Script script, string code, Table globalContext = null, string codeFriendlyName = null, CancellationToken cancellationToken = default(CancellationToken))
+		{
+			return Load(() => script.LoadString(code, globalContext, codeFriendlyName), script, cancellationToken);
+		}
+
+		/// <summary>
+		/// Loads and runs a stream containing a Lua/MoonSharp script; the script can wait for C# work on the way
+		/// (see <see cref="AsyncExtensions"/>).
+		/// </summary>
+		public static Task<DynValue> DoStreamAsync(this Script script, Stream stream, Table globalContext = null, string codeFriendlyName = null, CancellationToken cancellationToken = default(CancellationToken))
+		{
+			return Load(() => script.LoadStream(stream, globalContext, codeFriendlyName), script, cancellationToken);
+		}
+
+		/// <summary>
+		/// Loads and runs a file containing a Lua/MoonSharp script; the script can wait for C# work on the way
+		/// (see <see cref="AsyncExtensions"/>).
+		/// </summary>
+		public static Task<DynValue> DoFileAsync(this Script script, string filename, Table globalContext = null, string codeFriendlyName = null, CancellationToken cancellationToken = default(CancellationToken))
+		{
+			return Load(() => script.LoadFile(filename, globalContext, codeFriendlyName), script, cancellationToken);
+		}
+
+		/// <summary>
+		/// Calls the specified function; the script can wait for C# work on the way (see <see cref="AsyncExtensions"/>).
+		/// </summary>
+		public static Task<DynValue> CallAsync(this Script script, DynValue function)
+		{
+			return Start(script, function, DynValue.NoValues, CancellationToken.None);
+		}
+
+		/// <summary>
+		/// Calls the specified function; the script can wait for C# work on the way (see <see cref="AsyncExtensions"/>).
+		/// </summary>
+		public static Task<DynValue> CallAsync(this Script script, DynValue function, params DynValue[] args)
+		{
+			return Start(script, function, args, CancellationToken.None);
+		}
+
+		/// <summary>
+		/// Calls the specified function; the script can wait for C# work on the way (see <see cref="AsyncExtensions"/>).
+		/// </summary>
+		public static Task<DynValue> CallAsync(this Script script, DynValue function, params object[] args)
+		{
+			return Start(script, function, Convert(script, args), CancellationToken.None);
+		}
+
+		/// <summary>
+		/// Calls the specified function; the script can wait for C# work on the way (see <see cref="AsyncExtensions"/>).
+		/// </summary>
+		/// <param name="script">The script.</param>
+		/// <param name="function">The function, of Lua or C#.</param>
+		/// <param name="cancellationToken">As for <see cref="CallAsync(Closure, CancellationToken, DynValue[])"/>.</param>
+		/// <param name="args">The arguments to pass to the function.</param>
+		public static Task<DynValue> CallAsync(this Script script, DynValue function, CancellationToken cancellationToken, params DynValue[] args)
+		{
+			return Start(script, function, args, cancellationToken);
+		}
+
+		/// <summary>
+		/// <see cref="CallAsync(Script, DynValue, CancellationToken, DynValue[])"/> with arguments that are converted.
+		/// </summary>
+		public static Task<DynValue> CallAsync(this Script script, DynValue function, CancellationToken cancellationToken, params object[] args)
+		{
+			return Start(script, function, Convert(script, args), cancellationToken);
+		}
+
+		/// <summary>
+		/// Calls the specified function; the script can wait for C# work on the way (see <see cref="AsyncExtensions"/>).
+		/// </summary>
+		public static Task<DynValue> CallAsync(this Script script, object function)
+		{
+			return Start(script, DynValue.FromObject(script, function), DynValue.NoValues, CancellationToken.None);
+		}
+
+		/// <summary>
+		/// Calls the specified function; the script can wait for C# work on the way (see <see cref="AsyncExtensions"/>).
+		/// </summary>
+		public static Task<DynValue> CallAsync(this Script script, object function, params object[] args)
+		{
+			return Start(script, DynValue.FromObject(script, function), Convert(script, args), CancellationToken.None);
+		}
+
+		/// <summary>
+		/// <see cref="CallAsync(Script, DynValue, CancellationToken, DynValue[])"/> for a function as an object, such as
+		/// <c>script.Globals["main"]</c>, with arguments that are converted.
+		/// </summary>
+		public static Task<DynValue> CallAsync(this Script script, object function, CancellationToken cancellationToken, params object[] args)
+		{
+			return CallAsync(script, DynValue.FromObject(script, function), cancellationToken, args);
+		}
+
+		/// <summary>
+		/// Resumes the coroutine. The task is done when the coroutine yields or ends; when it waits for C# work, it
+		/// is resumed again by itself (see <see cref="AsyncExtensions"/>).
+		/// </summary>
+		public static Task<DynValue> ResumeAsync(this Coroutine cor, params DynValue[] args)
+		{
+			return AsyncCall.Start(cor, args, true, CancellationToken.None);
+		}
+
+		/// <summary>
+		/// <see cref="ResumeAsync(Coroutine, DynValue[])"/> that a token can stop while the coroutine waits, as for
+		/// <see cref="CallAsync(Closure, CancellationToken, DynValue[])"/>.
+		/// </summary>
+		public static Task<DynValue> ResumeAsync(this Coroutine cor, CancellationToken cancellationToken, params DynValue[] args)
+		{
+			return AsyncCall.Start(cor, args, true, cancellationToken);
+		}
+
+		/// <summary>
+		/// <see cref="ResumeAsync(Coroutine, CancellationToken, DynValue[])"/> with arguments that are converted.
+		/// </summary>
+		public static Task<DynValue> ResumeAsync(this Coroutine cor, CancellationToken cancellationToken, params object[] args)
+		{
+			return AsyncCall.Start(cor, Convert(cor.OwnerScript, args), true, cancellationToken);
+		}
+
+		/// <summary>
+		/// Resumes the coroutine, as <see cref="ResumeAsync(Coroutine, DynValue[])"/>.
+		/// </summary>
+		public static Task<DynValue> ResumeAsync(this Coroutine cor, ScriptExecutionContext context, params DynValue[] args)
+		{
+			return AsyncCall.Start(cor, args, true, CancellationToken.None);
+		}
+
+		/// <summary>
+		/// Resumes the coroutine, as <see cref="ResumeAsync(Coroutine, DynValue[])"/>.
+		/// </summary>
+		public static Task<DynValue> ResumeAsync(this Coroutine cor)
+		{
+			return AsyncCall.Start(cor, DynValue.NoValues, true, CancellationToken.None);
+		}
+
+		/// <summary>
+		/// Resumes the coroutine, as <see cref="ResumeAsync(Coroutine, DynValue[])"/>.
+		/// </summary>
+		public static Task<DynValue> ResumeAsync(this Coroutine cor, ScriptExecutionContext context)
+		{
+			return AsyncCall.Start(cor, DynValue.NoValues, true, CancellationToken.None);
+		}
+
+		/// <summary>
+		/// Resumes the coroutine, as <see cref="ResumeAsync(Coroutine, DynValue[])"/>.
+		/// </summary>
+		public static Task<DynValue> ResumeAsync(this Coroutine cor, params object[] args)
+		{
+			return AsyncCall.Start(cor, Convert(cor.OwnerScript, args), true, CancellationToken.None);
+		}
+
+		/// <summary>
+		/// Resumes the coroutine, as <see cref="ResumeAsync(Coroutine, DynValue[])"/>.
+		/// </summary>
+		public static Task<DynValue> ResumeAsync(this Coroutine cor, ScriptExecutionContext context, params object[] args)
+		{
+			return AsyncCall.Start(cor, Convert(cor.OwnerScript, args), true, CancellationToken.None);
+		}
+
+#if HASDYNAMIC
 		private static Task<T> ExecAsync<T>(Func<T> func)
 		{
 			return Task.Factory.StartNew<T>(func);
@@ -26,102 +288,6 @@ namespace MoonSharp.Interpreter
 		private static Task ExecAsyncVoid(Action func)
 		{
 			return Task.Factory.StartNew(func);
-		}
-
-
-
-		/// <summary>
-		/// Asynchronously calls this function with the specified args
-		///
-		/// This method is supported only on .NET 4.x.
-		/// </summary>
-		/// <param name="function">The function.</param>
-		/// <returns></returns>
-		/// <exception cref="System.ArgumentException">Thrown if function is not of DataType.Function</exception>
-		public static Task<DynValue> CallAsync(this Closure function)
-		{
-			return ExecAsync(() => function.Call());
-		}
-
-		/// <summary>
-		/// Asynchronously calls this function with the specified args
-		///
-		/// This method is supported only on .NET 4.x.
-		/// </summary>
-		/// <param name="function">The function.</param>
-		/// <param name="args">The arguments to pass to the function.</param>
-		/// <returns></returns>
-		/// <exception cref="System.ArgumentException">Thrown if function is not of DataType.Function</exception>
-		public static Task<DynValue> CallAsync(this Closure function, params object[] args)
-		{
-			return ExecAsync(() => function.Call(args));
-		}
-
-		/// <summary>
-		/// Asynchronously calls this function with the specified args
-		///
-		/// This method is supported only on .NET 4.x.
-		/// </summary>
-		/// <param name="function">The function.</param>
-		/// <param name="args">The arguments to pass to the function.</param>
-		/// <returns></returns>
-		/// <exception cref="System.ArgumentException">Thrown if function is not of DataType.Function</exception>
-		public static Task<DynValue> CallAsync(this Closure function, params DynValue[] args)
-		{
-			return ExecAsync(() => function.Call(args));
-		}
-
-		/// <summary>
-		/// Asynchronously loads and executes a string containing a Lua/MoonSharp script.
-		///
-		/// This method is supported only on .NET 4.x.
-		/// </summary>
-		/// <param name="script">The script.</param>
-		/// <param name="code">The code.</param>
-		/// <param name="globalContext">The global context.</param>
-		/// <param name="codeFriendlyName">Name of the code - used to report errors, etc. Also used by debuggers to locate the original source file.</param>
-		/// <returns>
-		/// A DynValue containing the result of the processing of the loaded chunk.
-		/// </returns>
-		public static Task<DynValue> DoStringAsync(this Script script, string code, Table globalContext = null, string codeFriendlyName = null)
-		{
-			return ExecAsync(() => script.DoString(code, globalContext, codeFriendlyName));
-		}
-
-
-		/// <summary>
-		/// Asynchronously loads and executes a stream containing a Lua/MoonSharp script.
-		///
-		/// This method is supported only on .NET 4.x.
-		/// </summary>
-		/// <param name="script">The script.</param>
-		/// <param name="stream">The stream.</param>
-		/// <param name="globalContext">The global context.</param>
-		/// <param name="codeFriendlyName">Name of the code - used to report errors, etc. Also used by debuggers to locate the original source file.</param>
-		/// <returns>
-		/// A DynValue containing the result of the processing of the loaded chunk.
-		/// </returns>
-		public static Task<DynValue> DoStreamAsync(this Script script, Stream stream, Table globalContext = null, string codeFriendlyName = null)
-		{
-			return ExecAsync(() => script.DoStream(stream, globalContext, codeFriendlyName));
-		}
-
-
-		/// <summary>
-		/// Asynchronously loads and executes a file containing a Lua/MoonSharp script.
-		///
-		/// This method is supported only on .NET 4.x.
-		/// </summary>
-		/// <param name="script">The script.</param>
-		/// <param name="filename">The filename.</param>
-		/// <param name="globalContext">The global context.</param>
-		/// <param name="codeFriendlyName">Name of the code - used to report errors, etc. Also used by debuggers to locate the original source file.</param>
-		/// <returns>
-		/// A DynValue containing the result of the processing of the loaded chunk.
-		/// </returns>
-		public static Task<DynValue> DoFileAsync(this Script script, string filename, Table globalContext = null, string codeFriendlyName = null)
-		{
-			return ExecAsync(() => script.DoFile(filename, globalContext, codeFriendlyName));
 		}
 
 		/// <summary>
@@ -142,7 +308,6 @@ namespace MoonSharp.Interpreter
 		}
 
 
-
 		/// <summary>
 		/// Asynchronously loads a string containing a Lua/MoonSharp script.
 		///
@@ -159,7 +324,6 @@ namespace MoonSharp.Interpreter
 		{
 			return ExecAsync(() => script.LoadString(code, globalTable, codeFriendlyName));
 		}
-
 
 
 		/// <summary>
@@ -199,7 +363,6 @@ namespace MoonSharp.Interpreter
 		}
 
 
-
 		/// <summary>
 		/// Asynchronously loads a string containing a Lua/MoonSharp script.
 		/// This method is supported only on .NET 4.x.
@@ -217,88 +380,6 @@ namespace MoonSharp.Interpreter
 		}
 
 
-
-		/// <summary>
-		/// Calls the specified function.
-		/// This method is supported only on .NET 4.x.
-		/// </summary>
-		/// <param name="script">The script.</param>
-		/// <param name="function">The Lua/MoonSharp function to be called</param>
-		/// <returns>
-		/// The return value(s) of the function call.
-		/// </returns>
-		/// <exception cref="System.ArgumentException">Thrown if function is not of DataType.Function</exception>
-		public static Task<DynValue> CallAsync(this Script script, DynValue function)
-		{
-			return ExecAsync(() => script.Call(function));
-		}
-
-
-		/// <summary>
-		/// Asynchronously calls the specified function.
-		/// This method is supported only on .NET 4.x.
-		/// </summary>
-		/// <param name="script">The script.</param>
-		/// <param name="function">The Lua/MoonSharp function to be called</param>
-		/// <param name="args">The arguments to pass to the function.</param>
-		/// <returns>
-		/// The return value(s) of the function call.
-		/// </returns>
-		/// <exception cref="System.ArgumentException">Thrown if function is not of DataType.Function</exception>
-		public static Task<DynValue> CallAsync(this Script script, DynValue function, params DynValue[] args)
-		{
-			return ExecAsync(() => script.Call(function, args));
-		}
-
-
-
-		/// <summary>
-		/// Asynchronously calls the specified function.
-		/// This method is supported only on .NET 4.x.
-		/// </summary>
-		/// <param name="script">The script.</param>
-		/// <param name="function">The Lua/MoonSharp function to be called</param>
-		/// <param name="args">The arguments to pass to the function.</param>
-		/// <returns>
-		/// The return value(s) of the function call.
-		/// </returns>
-		/// <exception cref="System.ArgumentException">Thrown if function is not of DataType.Function</exception>
-		public static Task<DynValue> CallAsync(this Script script, DynValue function, params object[] args)
-		{
-			return ExecAsync(() => script.Call(function, args));
-		}
-
-
-
-		/// <summary>
-		/// Asynchronously calls the specified function.
-		/// This method is supported only on .NET 4.x.
-		/// </summary>
-		/// <param name="script">The script.</param>
-		/// <param name="function">The Lua/MoonSharp function to be called</param>
-		/// <returns></returns>
-		/// <exception cref="System.ArgumentException">Thrown if function is not of DataType.Function</exception>
-		public static Task<DynValue> CallAsync(this Script script, object function)
-		{
-			return ExecAsync(() => script.Call(function));
-		}
-
-
-		/// <summary>
-		/// Asynchronously calls the specified function.
-		///
-		/// This method is supported only on .NET 4.x.
-		/// </summary>
-		/// <param name="script">The script.</param>
-		/// <param name="function">The Lua/MoonSharp function to be called</param>
-		/// <param name="args">The arguments to pass to the function.</param>
-		/// <returns></returns>
-		/// <exception cref="System.ArgumentException">Thrown if function is not of DataType.Function</exception>
-		public static Task<DynValue> CallAsync(this Script script, object function, params object[] args)
-		{
-			return ExecAsync(() => script.Call(function, args));
-		}
-
 		/// <summary>
 		/// Asynchronously creates a new dynamic expression.
 		///
@@ -311,6 +392,7 @@ namespace MoonSharp.Interpreter
 		{
 			return ExecAsync(() => script.CreateDynamicExpression(code));
 		}
+
 
 		/// <summary>
 		/// Asynchronously evaluates a REPL command.
@@ -328,94 +410,6 @@ namespace MoonSharp.Interpreter
 		{
 			return ExecAsync(() => interpreter.Evaluate(input));
 		}
-
-		/// <summary>
-		/// Resumes the coroutine.
-		/// Only non-CLR coroutines can be resumed with this overload of the Resume method. Use the overload accepting a ScriptExecutionContext instead.
-		///
-		/// This method is supported only on .NET 4.x.
-		/// </summary>
-		/// <param name="cor">The coroutine</param>
-		/// <param name="args">The arguments.</param>
-		/// <returns></returns>
-		/// <exception cref="System.InvalidOperationException">Only non-CLR coroutines can be resumed with this overload of the Resume method. Use the overload accepting a ScriptExecutionContext instead</exception>
-		public static Task<DynValue> ResumeAsync(this Coroutine cor, params DynValue[] args)
-		{
-			return ExecAsync(() => cor.Resume(args));
-		}
-
-
-		/// <summary>
-		/// Resumes the coroutine.
-		///
-		/// This method is supported only on .NET 4.x.
-		/// </summary>
-		/// <param name="cor">The coroutine</param>
-		/// <param name="context">The ScriptExecutionContext.</param>
-		/// <param name="args">The arguments.</param>
-		/// <returns></returns>
-		public static Task<DynValue> ResumeAsync(this Coroutine cor, ScriptExecutionContext context, params DynValue[] args)
-		{
-			return ExecAsync(() => cor.Resume(context, args));
-		}
-
-		/// <summary>
-		/// Resumes the coroutine.
-		/// Only non-CLR coroutines can be resumed with this overload of the Resume method. Use the overload accepting a ScriptExecutionContext instead.
-		///
-		/// This method is supported only on .NET 4.x.
-		/// </summary>
-		/// <param name="cor">The coroutine</param>
-		/// <returns></returns>
-		/// <exception cref="System.InvalidOperationException">Only non-CLR coroutines can be resumed with this overload of the Resume method. Use the overload accepting a ScriptExecutionContext instead</exception>
-		public static Task<DynValue> ResumeAsync(this Coroutine cor)
-		{
-			return ExecAsync(() => cor.Resume());
-		}
-
-
-		/// <summary>
-		/// Resumes the coroutine.
-		///
-		/// This method is supported only on .NET 4.x.
-		/// </summary>
-		/// <param name="cor">The coroutine</param>
-		/// <param name="context">The ScriptExecutionContext.</param>
-		/// <returns></returns>
-		public static Task<DynValue> ResumeAsync(this Coroutine cor, ScriptExecutionContext context)
-		{
-			return ExecAsync(() => cor.Resume(context));
-		}
-
-		/// <summary>
-		/// Resumes the coroutine.
-		/// Only non-CLR coroutines can be resumed with this overload of the Resume method. Use the overload accepting a ScriptExecutionContext instead.
-		///
-		/// This method is supported only on .NET 4.x.
-		/// </summary>
-		/// <param name="cor">The coroutine</param>
-		/// <param name="args">The arguments.</param>
-		/// <returns></returns>
-		/// <exception cref="System.InvalidOperationException">Only non-CLR coroutines can be resumed with this overload of the Resume method. Use the overload accepting a ScriptExecutionContext instead.</exception>
-		public static Task<DynValue> ResumeAsync(this Coroutine cor, params object[] args)
-		{
-			return ExecAsync(() => cor.Resume(args));
-		}
-
-
-		/// <summary>
-		/// Resumes the coroutine
-		///
-		/// This method is supported only on .NET 4.x.
-		/// </summary>
-		/// <param name="cor">The coroutine</param>
-		/// <param name="context">The ScriptExecutionContext.</param>
-		/// <param name="args">The arguments.</param>
-		/// <returns></returns>
-		public static Task<DynValue> ResumeAsync(this Coroutine cor, ScriptExecutionContext context, params object[] args)
-		{
-			return ExecAsync(() => cor.Resume(context, args));
-		}
+#endif
 	}
 }
-#endif

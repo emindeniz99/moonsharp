@@ -173,18 +173,21 @@ namespace MoonSharp.Interpreter
 		/// for later calls. The count is the same on every platform, so <c>n =&gt; n &gt;= limit</c> is a
 		/// deterministic budget; a handler can also check a deadline or a CancellationToken.
 		/// Long library loops (pattern matching, string.rep, table.concat, table.sort) also call it every
-		/// 10,000 steps, with the count unchanged: their steps are not instructions.
+		/// 10,000 steps, with the count unchanged: their steps are not instructions. A handler that stops by
+		/// the count alone therefore does not bound one library call that works for long, such as
+		/// <c>s:find(('a*'):rep(20) .. 'b')</c>: stop by time as well.
 		/// </summary>
 		public Func<long, bool> InterruptHandler { get; set; }
 
 		/// <summary>
 		/// Gets or sets which dumps the functions of a script (load, loadfile, dofile, require and their variants)
-		/// load. A script gets the error of load's mode argument for a refused one, "attempt to load a binary chunk
+		/// and the host load. A script gets the error of load's mode argument for a refused one, "attempt to load a binary chunk
 		/// (mode is 't')". So does the host for a dump as text that it gives to
 		/// <see cref="Script.LoadString(string, Table, string)"/> or <see cref="Script.DoString(string, Table, string)"/>
 		/// while the value is not <see cref="BinaryChunks.Allowed"/>: such a text can be a player's. The host's own
-		/// calls of <see cref="Script.LoadStream(Stream, Table, string)"/> and
-		/// <see cref="Script.LoadFile(string, Table, string)"/> take every dump.
+		/// calls of <see cref="Script.LoadStream(Stream, Table, string)"/>, <see cref="Script.LoadFile(string, Table, string)"/>
+		/// and what uses them (DoStream, DoFile, RequireModule, CheckStream) take every dump, but none while the value is
+		/// <see cref="BinaryChunks.Refused"/>.
 		/// </summary>
 		public BinaryChunks BinaryChunks { get; set; }
 

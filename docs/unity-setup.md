@@ -63,6 +63,7 @@ C# code that stores references slower, MoonSharp's too. As IL2CPP code on Linux 
 |---|---|---|
 | Lua code, nine small games | takes 1.2 times as long | |
 | A full collection of a made-up game of 27 MB | the longest step 0.2 to 1.4 ms | one pause of 5 ms |
+| Managed memory of a made-up game with 76 MB of live objects ([measured](research/2026-12-24-incremental-collector.md#memory)) | 114 MB | 92 MB |
 
 Leave it on unless Lua takes much of your frame and [the script makes little garbage](frame-garbage.md). Then try it off on
 the slowest phone you support, and collect behind loading screens with `GC.Collect()`.
@@ -105,6 +106,7 @@ script.DoFile("main.lua");   // main.lua may call require 'util'
 - When you rename a script from `.txt` to `.lua`, rename its `.meta` file with it, and
   assign the `TextAsset` fields that point to it again: Unity is expected to give the
   imported script another ID inside the file (not checked in an editor).
+- While a player is built, the files can be bytecode: [game-start.md](game-start.md#compile-the-scripts-when-you-build).
 - Unity copies files in [`StreamingAssets`](https://docs.unity3d.com/2021.3/Documentation/Manual/StreamingAssets.html)
   as they are. A `.lua` file there is not a `TextAsset`; read it with `File` or, on Android
   and WebGL, with `UnityWebRequest`.

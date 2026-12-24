@@ -68,19 +68,28 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 		public string Message => m_Error ?? (Verified ? null : m_NoCode ? "No code at or after this line" : "No script has loaded this file yet");
 
 		/// <summary>
-		/// Finds an error in an expression without the debugged script, whose thread may be running.
+		/// Finds an error in an expression without the debugged script, whose thread may be running. A file can belong
+		/// to scripts of both versions of Lua, so only what neither version reads is an error here; the other errors
+		/// come when the breakpoint is reached.
 		/// </summary>
 		static string CheckExpression(string expression, string what)
 		{
-			try
+			string error = null;
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua55, LuaVersion.Lua52 })
 			{
-				new Script(CoreModules.None).CreateDynamicExpression(expression);
-				return null;
+				try
+				{
+					new Script(CoreModules.None, version).CreateDynamicExpression(expression);
+					return null;
+				}
+				catch (InterpreterException ex)
+				{
+					error = error ?? "Invalid " + what + ": " + (ex.DecoratedMessage ?? ex.Message);
+				}
 			}
-			catch (InterpreterException ex)
-			{
-				return "Invalid " + what + ": " + (ex.DecoratedMessage ?? ex.Message);
-			}
+
+			return error;
 		}
 
 		/// <param name="lines">The lines with code, in order.</param>

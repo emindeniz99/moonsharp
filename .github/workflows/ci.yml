@@ -193,7 +193,9 @@ jobs:
 
       # Adds, plays, clicks and edits the samples of the Unity package (src/Unity/Samples) on a stub of Unity.
       - name: Samples of the Unity package
-        run: dotnet run -c Release --project src/TestRunners/UnitySamplesCheck
+        run: |
+          dotnet run -c Release --project src/TestRunners/UnitySamplesCheck
+          dotnet run -c Release --project src/TestRunners/UnitySamplesCheck -p:Awaitable=true   # as Unity 2023.1 and later
 
       # What Unity 7 changes for a library (docs/unity7.md): code reload through a collectible AssemblyLoadContext
       # and play mode twice, with a game compiled as C# 14. The suite before this ran on .NET 10 as well.
@@ -236,8 +238,11 @@ jobs:
       - name: Not enough memory is a Lua error
         run: |
           set -euo pipefail
-          DOTNET_GCHeapHardLimit=12000000 dotnet src/MoonSharp/bin/Release/net10.0/MoonSharp.dll src/MoonSharp/ci-little-memory.lua > moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
-          grep "not enough memory: 16 cases caught" moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
+          for run in "5.5 21" "5.2 16"; do
+            read -r version cases <<< "$run"
+            DOTNET_GCHeapHardLimit=12000000 dotnet src/MoonSharp/bin/Release/net10.0/MoonSharp.dll --lua "$version" src/MoonSharp/ci-little-memory.lua > moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
+            grep "not enough memory: $cases cases caught" moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
+          done
 
       - name: Hardwire codegen smoke (dump -> -W)
         run: |
@@ -254,6 +259,10 @@ jobs:
       # documentation does not run this workflow: run it locally (AGENTS.md, "Documentation samples").
       - name: Documentation samples compile and run
         run: dotnet run --project src/TestRunners/DocSamples -c Release -v quiet
+
+      # A public name of a release stays, so none comes or goes unseen (src/TestRunners/ApiCheck/Lists).
+      - name: Public API against its lists
+        run: dotnet run --project src/TestRunners/ApiCheck -c Release -v quiet
 
       - name: Source generator and library in different versions
         run: dotnet run --project src/TestRunners/GeneratorCheck -c Release -v quiet
@@ -350,6 +359,10 @@ jobs:
       # The .NET runners reference an interpreter that has more than the Unity package.
       - name: Compile the test sources as Unity does
         run: dotnet build src/TestRunners/UnityTestSources -c Release -clp:ErrorsOnly
+
+      # One such instruction stops the build of a whole game with Unity 2021.3.
+      - name: No instruction that the il2cpp of Unity 2021.3 cannot convert
+        run: dotnet run -c Release --project src/TestRunners/Il2cppInstructions
 
       - name: Build DevTools VsCodeDebugger_Testbed
         run: dotnet build src/DevTools/VsCodeDebugger_Testbed/VsCodeDebugger_Testbed.csproj -c Release -v minimal

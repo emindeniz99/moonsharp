@@ -1,5 +1,6 @@
 using System;
 using System.Text;
+using MoonSharp.Interpreter.CoreLib.StringLib;
 using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.CoreLib.Lua55
@@ -160,10 +161,10 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		// Warnings are off until a script or the host sends "@on".
 		DynValue warn(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			StringBuilder message = new StringBuilder(Library55.String(args, 0, "warn"));
+			StringBuilder message = new StringBuilder();
 
-			for (int i = 1; i < args.Count; i++)
-				message.Append(Library55.String(args, i, "warn"));
+			for (int i = 0; i < Math.Max(1, args.Count); i++)
+				LongText.Append(message, Library55.String(args, i, "warn"));
 
 			if (args.Count == 1 && message.Length > 0 && message[0] == '@')
 			{
@@ -177,7 +178,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			else if (m_WarningsOn)
 			{
 				ScriptOptions options = executionContext.GetScript().Options;
-				(options.WarningHandler ?? options.DebugPrint)("Lua warning: " + message);
+				(options.WarningHandler ?? options.DebugPrint)(LongText.Concat("Lua warning: ", LongText.ToString(message)));
 			}
 
 			return DynValue.Void;

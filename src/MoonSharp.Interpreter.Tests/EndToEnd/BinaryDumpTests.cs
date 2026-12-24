@@ -632,13 +632,33 @@ return y;
 					+ "loadfile" + file + "loadfilesafe" + file + "dofile" + file + "require" + file + "text 8",
 					s.Call(s.LoadString(code), dump).String);
 
-				// The host's own streams and files load dumps in any case.
+				// The host's own streams and files load dumps too, but for Refused.
 				byte[] bytes = Convert.FromBase64String(dump.Substring("MoonSharp_dump_b64::".Length));
-				Assert.AreEqual(7, s.Call(s.LoadStream(new MemoryStream(bytes))).Number);
-				Assert.AreEqual(7, s.Call(s.LoadStream(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(dump)))).Number);
-				Assert.AreEqual(7, s.DoStream(new MemoryStream(bytes)).Number);
-				Assert.AreEqual(7, s.Call(s.LoadFile("f")).Number);
-				Assert.AreEqual(7, s.DoFile("f").Number);
+				byte[] text = System.Text.Encoding.ASCII.GetBytes(dump);
+				var ways = new Dictionary<string, Func<DynValue>>
+				{
+					{ "LoadStream", () => s.Call(s.LoadStream(new MemoryStream(bytes))) },
+					{ "LoadStream, text", () => s.Call(s.LoadStream(new MemoryStream(text))) },
+					{ "DoStream", () => s.DoStream(new MemoryStream(bytes)) },
+					{ "CheckStream", () => { s.CheckStream(new MemoryStream(bytes)); return DynValue.NewNumber(7); } },
+					{ "LoadFile", () => s.Call(s.LoadFile("f")) },
+					{ "DoFile", () => s.DoFile("f") },
+					{ "RequireModule", () => s.Call(s.RequireModule("f")) },
+				};
+
+				foreach (var way in ways)
+				{
+					if (option != BinaryChunks.Refused)
+					{
+						Assert.AreEqual(7, way.Value().Number, way.Key + " with " + option);
+						continue;
+					}
+
+					var e = Assert.Throws<SyntaxErrorException>(() => way.Value(), way.Key);
+					Assert.AreEqual("attempt to load a binary chunk (ScriptOptions.BinaryChunks is Refused)", e.Message, way.Key);
+				}
+
+				Assert.AreEqual(9, s.DoStream(new MemoryStream(System.Text.Encoding.ASCII.GetBytes("return 9"))).Number, "source");
 			}
 		}
 

@@ -37,7 +37,7 @@ namespace MoonSharp.Interpreter
 	/// looked at when the length is asked for, so a store next to a hole does not scan the table.</item>
 	/// </list>
 	/// </remarks>
-	public class Table : RefIdObject, IScriptPrivateResource
+	public sealed class Table : RefIdObject, IScriptPrivateResource
 	{
 		struct Entry
 		{
@@ -160,7 +160,7 @@ namespace MoonSharp.Interpreter
 		internal void SetString(string key, int hash, LuaValue value)
 		{
 			CheckOwnership(ref value);
-			SetString(key, hash, LuaValue.FromString(key), ref value);
+			SetString(key, hash, ref value);
 		}
 
 		/// <summary>
@@ -733,10 +733,13 @@ namespace MoonSharp.Interpreter
 				return;
 			}
 
-			IScriptPrivateResource resource = value.Object as IScriptPrivateResource;
+			// The type and the usual owner first: il2cpp answers "as" of an interface with a search.
+			if (!ScriptPrivateResource_Extension.IsPrivate(value.Type)
+				|| (value.Type == DataType.Table && m_Owner != null && ((Table)value.Object).m_Owner == m_Owner)
+				|| (value.Type == DataType.Function && m_Owner != null && ((Closure)value.Object).OwnerScript == m_Owner))
+				return;
 
-			if (resource != null)
-				this.CheckScriptOwnership(resource);
+			this.CheckScriptOwnership((IScriptPrivateResource)value.Object);
 		}
 
 		#region Hash part
@@ -1506,7 +1509,7 @@ namespace MoonSharp.Interpreter
 			AfterInsert();
 		}
 
-		void SetString(string s, int hash, LuaValue key, ref LuaValue value)
+		void SetString(string s, int hash, ref LuaValue value)
 		{
 			CheckWritable();
 			MetaAbsent = 0;
@@ -1521,7 +1524,11 @@ namespace MoonSharp.Interpreter
 			if (value.IsNil())
 				return;
 
-			AddEntry(key, hash, ref value);
+			AddEntry(LuaValue.Nil, hash, ref value);
+			// In its place, not in a LuaValue on the way there (LuaValue.StoreObject).
+			ref LuaValue key = ref m_Entries[m_Count - 1].Key;
+			key.StoreObject(s);
+			key.Type = DataType.String;
 			AfterInsert();
 		}
 
@@ -1536,7 +1543,7 @@ namespace MoonSharp.Interpreter
 					{
 						CheckOwnership(ref value);
 						string s = (string)key.Object;
-						SetString(s, HashString(s), key, ref value);
+						SetString(s, HashString(s), ref value);
 						return;
 					}
 				case DataType.Number:
@@ -1577,6 +1584,14 @@ namespace MoonSharp.Interpreter
 				case LuaValue.IntegerType:
 					{
 						LuaValue floatKey;
+						int k = (int)key.Integer;
+
+						if (k == key.Integer)
+						{
+							CheckOwnership(ref value);
+							SetInt(k, ref value, k);
+							return;
+						}
 
 						if (FloatKey(ref key, out floatKey))
 						{
@@ -1628,7 +1643,7 @@ namespace MoonSharp.Interpreter
 			LuaValue k = LuaValue.FromString(key), v = In(value);
 			CheckOwnership(ref v);
 			ChargeGiven(ref k, ref v);
-			SetString(key, HashString(key), k, ref v);
+			SetString(key, HashString(key), ref v);
 		}
 
 		/// <summary>
@@ -1807,6 +1822,10 @@ namespace MoonSharp.Interpreter
 				case LuaValue.IntegerType:
 					{
 						LuaValue floatKey;
+						int k = (int)key.Integer;
+
+						if (k == key.Integer)
+							return RawGetValue(k);
 
 						if (FloatKey(ref key, out floatKey))
 							return RawGetValue(ref floatKey);
@@ -1950,7 +1969,7 @@ namespace MoonSharp.Interpreter
 					Unlink(p);
 			}
 
-			arr[key - 1] = LuaValue.Nil;
+			arr[key - 1].SetNil();
 
 			if (wasLive && key <= m_Length)
 				CutLength(key);
@@ -2306,7 +2325,7 @@ namespace MoonSharp.Interpreter
 					if (values[first + k].Object != null)
 						CheckOwnership(ref values[first + k]);
 
-					array[k] = values[first + k];
+					array[k].Set(ref values[first + k]);
 				}
 
 				m_InitArray = m_Prefix = m_Length = k;
@@ -2358,15 +2377,10 @@ namespace MoonSharp.Interpreter
 			set
 			{
 				CheckWritable();
-				this.CheckScriptOwnership(m_MetaTable);
 
-				if (value != null && value.m_Owner == null)
-				{
-					if (m_Owner != null)
-						value.EnterScript(m_Owner);
-					else
-						Hold(value);
-				}
+				// Two tables of one script, the usual case, need no check.
+				if (value != null && (m_Owner == null || value.m_Owner != m_Owner))
+					this.CheckScriptOwnership(value);
 
 				m_MetaTable = value;
 			}

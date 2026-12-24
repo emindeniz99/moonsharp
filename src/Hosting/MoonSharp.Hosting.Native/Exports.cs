@@ -33,7 +33,7 @@ namespace MoonSharp.Hosting.Native
 		static readonly ConcurrentDictionary<long, ScriptHost> s_Contexts = new ConcurrentDictionary<long, ScriptHost>();
 		static long s_NextId;
 
-		/// <summary>Option bit for <see cref="ContextCreate"/>: the int64 and uint64 modules.</summary>
+		/// <summary>Option bit for <see cref="ContextCreate"/>: the int64 and uint64 modules, only with <see cref="ContextLua52"/>.</summary>
 		public const int ContextInt64 = 1;
 
 		/// <summary>Option bit for <see cref="ContextCreate"/>: Luau's syntax.</summary>
@@ -50,7 +50,7 @@ namespace MoonSharp.Hosting.Native
 		/// <see cref="ContextAllowBytecode"/> and <see cref="ContextLua52"/>, or 0) and limits
 		/// (<see cref="ScriptHost.InstructionLimit"/> and <see cref="ScriptHost.TimeLimitMs"/> for each call,
 		/// <see cref="ScriptHost.MemoryLimit"/> for the context; 0 for none) and
-		/// returns its id (never 0), or 0 if it could not be created: an option that is not known, or a negative limit.
+		/// returns its id (never 0), or 0 if it could not be created: an option that is not known, int64 without Lua 5.2, or a negative limit.
 		/// </summary>
 		[UnmanagedCallersOnly(EntryPoint = "moonsharp_managed_context_create")]
 		public static long ContextCreate(int options, long instructionLimit, int timeLimitMs, long memoryLimit)
@@ -62,8 +62,13 @@ namespace MoonSharp.Hosting.Native
 					return 0;
 
 				long id = Interlocked.Increment(ref s_NextId);
-				ScriptHost host = ScriptHost.Create((options & ContextInt64) != 0, (options & ContextLuau) != 0,
-					(options & ContextLua52) != 0 ? LuaVersion.Lua52 : LuaVersion.Lua55, (options & ContextAllowBytecode) != 0);
+				ScriptHost host = new ScriptHost(new ScriptHostOptions
+				{
+					Int64 = (options & ContextInt64) != 0,
+					Luau = (options & ContextLuau) != 0,
+					LanguageVersion = (options & ContextLua52) != 0 ? LuaVersion.Lua52 : LuaVersion.Lua55,
+					AllowBytecode = (options & ContextAllowBytecode) != 0,
+				});
 				host.InstructionLimit = instructionLimit;
 				host.TimeLimitMs = timeLimitMs;
 				host.MemoryLimit = memoryLimit;

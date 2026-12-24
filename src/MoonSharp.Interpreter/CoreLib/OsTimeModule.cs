@@ -17,7 +17,24 @@ namespace MoonSharp.Interpreter.CoreLib
 	{
 		static DateTime Time0 = DateTime.UtcNow;
 		static DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-		const double MinUnixTime = -62135596800.0 + 86400.0, MaxUnixTime = 253402300799.0 - 86400.0;
+		const double MinUnixTime = -62135596800.0, MaxUnixTime = 253402300799.0;
+
+		// In the first and the last hours that DateTime holds, the time zone can lead out of them.
+		static bool HasLocalTime(double t)
+		{
+			if (t >= MinUnixTime + 86400 && t <= MaxUnixTime - 86400)
+				return true;
+
+			try
+			{
+				double local = t + TimeZoneInfo.Local.GetUtcOffset(FromUnixTime(t)).TotalSeconds;
+				return local >= MinUnixTime && local <= MaxUnixTime;
+			}
+			catch (TimeZoneNotFoundException)
+			{
+				return true; // as UTC, see ToLocal
+			}
+		}
 
 		private static DateTime FromUnixTime(double unixtime)
 		{
@@ -223,9 +240,9 @@ namespace MoonSharp.Interpreter.CoreLib
 		{
 			try
 			{
-				DateTime local = TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneInfo.Local);
-				isDst = local.IsDaylightSavingTime();
-				return local;
+				// Asked with the UTC time: in the hour that comes twice the local time does not tell on .NET 11.
+				isDst = TimeZoneInfo.Local.IsDaylightSavingTime(utc);
+				return TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneInfo.Local);
 			}
 			catch (TimeZoneNotFoundException)
 			{
@@ -253,9 +270,9 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (Math.Floor(t) != t && executionContext.Lua55)
 					throw ScriptRuntimeException.BadArgument(1, "date", "number has no integer representation");
 
-				// Not a time DateTime holds, with a day to spare for the time zone (or NaN): nil, as Lua 5.2
-				// returns for a time gmtime and localtime cannot convert, and an error since Lua 5.3.
-				if (!(t >= MinUnixTime && t <= MaxUnixTime))
+				// Not a time DateTime holds, in the time zone asked for (or NaN): nil, as Lua 5.2 returns for a time
+				// gmtime and localtime cannot convert, and an error since Lua 5.3.
+				if (!(t >= MinUnixTime && t <= MaxUnixTime) || !(format.StartsWith("!", StringComparison.Ordinal) || HasLocalTime(t)))
 				{
 					if (executionContext.Lua55)
 						throw new ScriptRuntimeException("date result cannot be represented in this installation");
@@ -304,7 +321,6 @@ namespace MoonSharp.Interpreter.CoreLib
 				{ 'B', "MMMM" },
 				{ 'd', "dd" },
 				{ 'D', "MM/dd/yy" },
-				{ 'F', "yyyy-MM-dd" },
 				{ 'h', "MMM" },
 				{ 'H', "HH" },
 				{ 'I', "hh" },
@@ -316,7 +332,6 @@ namespace MoonSharp.Interpreter.CoreLib
 				{ 'S', "ss" },
 				{ 'T', "HH:mm:ss" },
 				{ 'y', "yy" },
-				{ 'Y', "yyyy" },
 				{ 'x', "MM/dd/yy" },
 				{ 'X', "HH:mm:ss" },
 			};
@@ -353,6 +368,14 @@ namespace MoonSharp.Interpreter.CoreLib
 				else if (STANDARD_PATTERNS.ContainsKey(c))
 				{
 					sb.Append(d.ToString(STANDARD_PATTERNS[c], CultureInfo.InvariantCulture));
+				}
+				else if (c == 'Y' || c == 'F')
+				{
+					// Year 1 is "1" in C, and "0001" in .NET.
+					sb.Append(d.Year.ToString(CultureInfo.InvariantCulture));
+
+					if (c == 'F')
+						sb.Append(d.ToString("-MM-dd", CultureInfo.InvariantCulture));
 				}
 				else if (c == 'c')
 				{
@@ -409,7 +432,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					if (c == 'V')
 						sb.Append(((thursday.DayOfYear + 6) / 7).ToString("00", CultureInfo.InvariantCulture));
 					else
-						sb.Append(thursday.ToString(c == 'G' ? "yyyy" : "yy", CultureInfo.InvariantCulture));
+						sb.Append(c == 'G' ? thursday.Year.ToString(CultureInfo.InvariantCulture) : thursday.ToString("yy", CultureInfo.InvariantCulture));
 				}
 				else if (c == 'Z' && d.Kind == DateTimeKind.Utc)
 				{

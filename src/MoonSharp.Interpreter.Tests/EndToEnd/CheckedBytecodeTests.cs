@@ -93,6 +93,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{
 				MemoryStream ms = new MemoryStream();
 				Script script = new Script(CoreModules.Preset_Complete, version);
+				script.Options.RegisterVm = false; // stack code alone: WithRegisterCode is for the other
 				script.Dump(script.LoadString(source), ms);
 				ms.Position = 0;
 				return ms;

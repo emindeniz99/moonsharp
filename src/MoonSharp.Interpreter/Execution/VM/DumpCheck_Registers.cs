@@ -1306,6 +1306,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (m_Waits != 0 && i.A < m_Waits)
 						m_Waits = 0;
 
+					// Before a return of all the values of a call: they stay where they are, the calls of __close run above them.
+					m_OpenAt = openAt;
+					m_OpenKind = openKind;
 					return true;
 				default:
 					throw RBad(pc, "an unknown instruction");

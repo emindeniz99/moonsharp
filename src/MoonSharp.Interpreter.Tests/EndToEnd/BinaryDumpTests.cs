@@ -510,12 +510,17 @@ return y;
 				Assert.AreEqual("bad binary format (Invalid flags)", ex.Message);
 			}
 
-			// One more block of three bytes, with its length in front.
+			// One more block of three bytes, with its length in front. A script without register code goes over it; one with
+			// it reads the block, which these bytes are not (CheckedRegisterCodeTests.cs).
 			byte[] block = new byte[dump.Length + 4];
 			dump.CopyTo(block, 0);
 			block[11] |= 8;
 			block[dump.Length] = 3;
-			Assert.AreEqual(2.5, new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).LoadStream(new MemoryStream(block)).Function.Call(5, 2).Number);
+			Script loader = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			loader.Options.RegisterVm = false;
+			Assert.AreEqual(2.5, loader.LoadStream(new MemoryStream(block)).Function.Call(5, 2).Number);
+			loader.Options.RegisterVm = true;
+			Assert.AreEqual("bad binary format (Invalid register code)", Assert.Throws<SyntaxErrorException>(() => loader.LoadStream(new MemoryStream(block))).Message);
 
 			block[dump.Length] = 4;
 			var tooLong = Assert.Throws<SyntaxErrorException>(() => new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).LoadStream(new MemoryStream(block)));

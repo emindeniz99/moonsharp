@@ -354,6 +354,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				// 'continue' goes past a local that the condition has in scope.
 				"local n = 0 repeat n += 1 local stop = n >= 4 if not stop then continue end local unused = 1 until stop return n",
 				"local n, s = 0, '' repeat n += 1 if n % 2 == 0 then continue end local a, b = n, n * 2 s = s .. a .. b until n > 5 return s",
+				// The values that wait are closed between a call and the return of all its values.
+				"local log = {} local function f(...) local x <close> = setmetatable({}, { __close = function() log[#log + 1] = 'closed' end }) return ... end return select('#', f(1, nil, 3)), #log",
+				"local t = { 5 } for k in pairs(t) do return k, math.type(k) end",
 			})
 			{
 				string expected = RegisterScript(LuaVersion.Lua55, true).DoString(source).ToPrintString();

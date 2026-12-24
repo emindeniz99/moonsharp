@@ -4322,12 +4322,12 @@ hosts whose limit was there to stop scripts that load forever: use an instructio
 ## A coroutine that an error ended keeps its stack
 
 **Before:** `debug.traceback(co)`, `debug.getinfo(co, level)` and `Coroutine.GetStackTrace` of a coroutine that died of an error found nothing, so this usual
-line printed no place but that of the error:
+line gave no place but that of the error:
 
 ```lua
 local co = coroutine.create(function() error("lost") end)
 local ok, err = coroutine.resume(co)
-if not ok then print(debug.traceback(co, err)) end
+local text = ok or debug.traceback(co, err)   -- the error and its calls, for the log
 ```
 
 **After:** they give the calls as they were when the error was raised, as in Lua 5.2. The same for a coroutine that the interrupt handler or

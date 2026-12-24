@@ -353,7 +353,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			DynValue res = script.DoString("local s = 0 for i = 1, 500 do t[1] = nil t[1] = i s = s + #t end return s");
 
 			Assert.AreEqual(500 * 20000, res.Number);
-			Assert.GreaterOrEqual(calls, 500, "interrupt handler calls for 10,000,000 keys looked at");
+			Assert.IsTrue(calls >= 500, "interrupt handler calls for 10,000,000 keys looked at" + ": " + calls);
 		}
 
 		// Stores, removals and lengths in a random order, against a dictionary: the length is the first border
@@ -498,7 +498,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 
 			Assert.AreEqual(4096, table.Pairs.Count());
-			Assert.LessOrEqual(LongestChain(table), 16);
+			Assert.IsTrue(LongestChain(table) <= 16, "longest chain: " + LongestChain(table));
 		}
 
 		[Test]

@@ -187,6 +187,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Fixed
 
+- More holes in the limits, found by random programs under random limits
+  ([docs/MIGRATING.md](docs/MIGRATING.md)). The memory limit counts strings from C#
+  properties and in tables that C# fills (600 MB went under a limit of 8 MB), the
+  constants and names of chunks, and no longer misses the texts of finished
+  `string.gmatch` loops and the names of failed loads. Failed loads, `string.gsub` with an
+  empty pattern and `json.serialize` of a long string let the interrupt handler run.
 - Four holes in the limits ([docs/MIGRATING.md](docs/MIGRATING.md)). The memory limit
   counts a function or a userdata that a C# function returns (a table of `gmatch`
   iterators reached 437 MB under 64 MB). A load that fails keeps neither its text nor

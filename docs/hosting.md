@@ -717,7 +717,8 @@ a script that catches the error and tries again.
 
 **What counts.** Tables, strings, functions, coroutines and their stacks, userdata
 (56 bytes each, not the C# object behind it) and compiled code with its text, by
-their size on 64-bit .NET. The text of a chunk that does not compile is not kept.
+their size on 64-bit .NET. A chunk counts its string constants and names too, and one that does not compile
+leaves nothing behind.
 The lines of a source (`SourceCode.Lines`) count from the first time a debugger or
 the host reads them. These sizes are constants, so a
 script counts almost the same on every runtime. Memory that the script no longer

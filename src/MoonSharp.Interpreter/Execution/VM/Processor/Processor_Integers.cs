@@ -174,9 +174,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			stack.Count = top;
 
 			if (i.Target >= 0)
-				items[basePointer + i.Target] = result;
+				items[basePointer + i.Target].Set(ref result);
 			else
-				stack.PushSlot() = result;
+				stack.PushSlot().Set(ref result);
 
 			return i.Next;
 		}
@@ -305,8 +305,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return Raise(new ScriptRuntimeException(op == OpCode.IDiv ? "attempt to divide by zero" : "attempt to perform 'n%0'"));
 				}
 
-				items[top - 1] = LuaValue.Nil;
-				items[top - 2] = result;
+				items[top - 1].SetNil();
+				items[top - 2].Set(result);
 				m_ValueStack.Count = top - 1;
 				return instructionPtr;
 			}
@@ -362,7 +362,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (!ToInteger(ref n, out i))
 					return Raise(new ScriptRuntimeException("number has no integer representation"));
 
-				m_ValueStack.Push(LuaValue.FromInteger(~i));
+				m_ValueStack.PushSlot().SetInteger(~i);
 				return instructionPtr;
 			}
 
@@ -481,9 +481,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				init.SetNumber(start);
 			}
 
-			items[top - 3] = limit;
-			items[top - 2] = step;
-			items[top - 1] = init;
+			items[top - 3].Set(limit);
+			items[top - 2].Set(step);
+			items[top - 1].Set(init);
 			return run ? instructionPtr : i.NumVal;
 		}
 

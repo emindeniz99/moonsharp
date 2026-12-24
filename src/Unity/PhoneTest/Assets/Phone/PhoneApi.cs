@@ -4,7 +4,8 @@ using System.Collections.Generic;
 using MoonSharp.Interpreter;
 
 // The delegate types this program converts Lua functions to itself; IL2CPP needs their code.
-[assembly: MoonSharpUserDataTypes(typeof(Func<int, int>), typeof(Func<string, string>))]
+[assembly: MoonSharpUserDataTypes(typeof(Func<int, int>), typeof(Func<string, string>),
+	typeof(MoonSharp.PhoneTest.GameTick), typeof(MoonSharp.PhoneTest.GameHit), typeof(EventHandler<MoonSharp.PhoneTest.GameHitArgs>))]
 
 namespace MoonSharp.PhoneTest
 {

@@ -132,6 +132,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Changed
 
+- The hosting worker, the command lines and the CoreCLR component for Java need the .NET 10 runtime instead of .NET 8, which gets
+  no security fixes any more. The library itself is unchanged.
 - Loading a script is faster and makes less garbage: the lexer makes no object
   for a token and no string for a name it has seen, a reserved word, an operator
   or a comment, and a source is split into lines only for a debugger. Per KB of
@@ -184,6 +186,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   and field writes are compiled. Indexers, operators and `==` of userdata need no
   callback per use: `list[1]` allocates nothing, 400 bytes before
   ([measurements](docs/research/2026-12-24-clr-calls.md)).
+- With Unity's incremental garbage collector, which is on by default, Lua code in an IL2CPP player takes about 0.7 of the
+  time, calls of Lua functions less than half. With that collector off it takes 1.04 of the time. Measured on x64, not on a
+  phone; [which setting to take](docs/unity-setup.md#the-incremental-garbage-collector).
 - Calls from C# into Lua run fewer instructions, most of all as IL2CPP code: 0.16 of them for a call with
   an object, 0.5 for numbers and strings, 0.77 for a call without arguments; 0.67 to 0.96 on .NET 8 and
   Mono ([measurements](docs/research/2026-12-24-host-calls.md)).
@@ -243,7 +248,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 ### Fixed
 
 - On .NET 9 and later a script could end the process: a `__tostring` that is `tostring` (or `print`, `string.format`) on a thread with up to
-  1.5 MB of stack, .NET's default for all but the main thread. It gives the error "C stack overflow" again, as on .NET 8.
+  1.5 MB of stack, .NET's default for all but the main thread. So could C# that calls itself through `ScriptExecutionContext.Call`: a
+  callback, a registered method, a userdata with `__call`. They give the error "C stack overflow" again, as on .NET 8.
 - More holes in the limits, found by random programs under random limits
   ([docs/MIGRATING.md](docs/MIGRATING.md)). The memory limit counts strings from C#
   properties and in tables that C# fills (600 MB went under a limit of 8 MB), the

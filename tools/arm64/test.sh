@@ -43,7 +43,7 @@ in_folder() (cd "$1" && shift && "$@")
   echo "|---|---|---|"
 } > "$report"
 
-host="src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll"
+host="src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll"
 runners=src/TestRunners
 
 step "Unit suite, .NET and NativeAOT" '^(JIT|NativeAOT): ' $runners/DotNetCoreTestRunner/nativeaot.sh "$out/nativeaot"

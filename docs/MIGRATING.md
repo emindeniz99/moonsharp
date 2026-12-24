@@ -3190,3 +3190,11 @@ and an infinity or nan is 0. The same for the length that `__len` returns.
 **After:** `v` is stored at `#t + 1`, as in Lua 5.2. `table.insert(t, pos, v)` still checks `pos`.
 
 **Affected:** tables whose `__len` gives a number below 0.
+
+## `string.gsub` with a count of `math.huge`
+
+**Before:** `("aaa"):gsub("a", "b", math.huge)` replaced nothing, as any count from 2^63 on.
+
+**After:** it replaces every match, as in Lua 5.2. A negative count still replaces nothing.
+
+**Affected:** scripts that write `math.huge` for "no limit".

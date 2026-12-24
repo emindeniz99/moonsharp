@@ -296,6 +296,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `math.ldexp` cuts the fraction of its exponent, and `math.ldexp(0, 1731)` is 0, not nan.
 - `table.concat` and the lengths from `__len` read numbers beyond 32 bits the same on every
   processor.
+- `string.gsub` with a count of `math.huge` replaces every match; it replaced nothing.
 
 ### Removed
 

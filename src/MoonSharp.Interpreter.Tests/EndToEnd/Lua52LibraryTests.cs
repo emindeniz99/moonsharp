@@ -132,5 +132,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(t[2], t[-2])
 				fail(table.insert, t, -2, 'y')");
 		}
+
+		// A count beyond 2^63 became the most negative integer, and gsub replaced nothing.
+		[Test]
+		public void Gsub_ReplacesEverythingForAHugeCount()
+		{
+			Check("bbb 3|bbb 3|bbb 3|aaa 0", @"
+				put(('aaa'):gsub('a', 'b', math.huge))
+				put(('aaa'):gsub('a', 'b', 1e30))
+				put(('aaa'):gsub('a', 'b', '1e30'))
+				put(('aaa'):gsub('a', 'b', 0))");
+		}
 	}
 }

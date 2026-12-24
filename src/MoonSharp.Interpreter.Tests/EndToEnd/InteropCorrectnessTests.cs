@@ -307,6 +307,65 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		public class CharAndGrid
+		{
+			public char Field;
+			public DateTime[,] Grid = new DateTime[2, 2]; // int[,] is a userdata in other fixtures
+			public int[] Row = { 1, 2 };
+			public string C(char c) { return c + "=" + (int)c; }
+			public string Pick(char c) { return "char"; }
+			public string Pick(double d) { return "number"; }
+		}
+
+		// A number for a char was the first character of the number's text: 65 arrived as '6', -1 as '-'.
+		[Test]
+		public void Interop_ANumberIsNoChar()
+		{
+			UserData.RegisterType<CharAndGrid>();
+			Script s = new Script();
+			s.Globals["o"] = new CharAndGrid();
+
+			foreach (string call in new[] { "o:C(65)", "o:C(-1)", "o:C(0.5)", "(function() o.Field = 65 end)()" })
+			{
+				DynValue r = s.DoString("return pcall(function() return " + call + " end)");
+				Assert.AreEqual(false, r.Tuple[0].Boolean, call);
+				// The first call of a method finds no overload; a cached one fails in the conversion.
+				string message = r.Tuple[1].String;
+				Assert.IsTrue(message.Contains("cannot convert a number to a clr type System.Char")
+					|| message.Contains("function call doesn't match any overload"), call + ": " + message);
+			}
+
+			Assert.AreEqual("A=65", s.DoString("return o:C('A')").String);
+			Assert.AreEqual("A=65", s.DoString("return o:C(string.char(65))").String);
+			Assert.AreEqual("number", s.DoString("return o:Pick(65)").String);
+			Assert.AreEqual("char", s.DoString("return o:Pick('x')").String);
+			Assert.AreEqual("x", s.DoString("o.Field = 'x' return o.Field").String);
+		}
+
+		// Every array is an IList, but the indexer of one with two dimensions throws ArgumentException.
+		[Test]
+		public void Interop_AnArrayOfRankTwoIsAScriptError()
+		{
+			UserData.RegisterType<CharAndGrid>();
+			Script s = new Script();
+			s.Globals["o"] = new CharAndGrid();
+
+			// Where another fixture of the run left System.Array registered (the hardwired descriptors of the
+			// Mono runner), or automatic registration on, an array is a userdata and nothing is converted.
+			if (UserData.GetDescriptorForObject(new DateTime[1, 1]) == null
+				&& !UserData.RegistrationPolicy.AllowTypeAutoRegistration(typeof(DateTime[,])))
+			{
+				DynValue r = s.DoString("return pcall(function() return o.Grid end)");
+				Assert.AreEqual(false, r.Tuple[0].Boolean);
+				StringAssert.Contains("cannot convert clr type System.DateTime[,]", r.Tuple[1].String);
+
+				Assert.Throws<ScriptRuntimeException>(() => DynValue.FromObject(s, new DateTime[1, 1]));
+
+				Assert.AreEqual(2.0, s.DoString("return #o.Row").Number);
+				Assert.AreEqual(2.0, DynValue.FromObject(s, new[] { new[] { 1 }, new[] { 2 } }).Table.Length);
+			}
+		}
+
 		public class FractionPicker
 		{
 			public string Pick(OverloadA a, int n) { return "int"; }

@@ -64,6 +64,24 @@ compilation. Base `f3093699`, new `6176128`. A second run of the new build gave 
 The short loops gain most: what is saved is the start and the end of a loop. The last row is there because the start of a call
 of a C# function changed shape; it did not move beyond the noise.
 
+## As IL2CPP code
+
+Time, the batch with this change (`98e57a47`) against the one before it (`583abeb5`), which also has the
+[cheaper type checks](2026-12-24-clr-calls.md#third-part-no-search-for-a-type). Unity 6000.0.85f1's linker and il2cpp, Linux x64, no engine, four orders of
+the functions per side, best of 4 processes each (3 with 200 MB of other objects); the base against itself lies between 0.97 and 1.03.
+
+| Loop of [VmLoops](../../src/DevTools/Research/VmLoops/README.md) | New / old |
+|---|---:|
+| `ipairs100` | 0.75 |
+| `pairs20` | 0.84 |
+| `str_gmatch` | 0.93 |
+| `next_while20`, no generic `for` | 1.00 |
+| `game_path`, path finding | 0.70; 0.86 with 200 MB of other objects |
+| `game_parse` | 0.97; 0.92 |
+| The other seven games | 0.97 to 1.03; 0.97 to 1.02 |
+
+The bytes were not counted there [U]: the two objects that made them are gone from the code.
+
 ## What it costs
 
 - The netstandard2.0 DLL: 596,992 to 597,504 bytes.
@@ -76,8 +94,6 @@ of a C# function changed shape; it did not move beyond the noise.
 - `pairs` and `ipairs` of a table with a metatable, with or without `__pairs`, still make their tuple, and so does a host
   function that returns the three values as a tuple.
 - Under a debugger a step that is a call makes a list of its results.
-- IL2CPP was not measured [U]: the 304 to 352 bytes of the earlier note should be gone as they are here, since the same two
-  objects made them.
 
 ## Tests
 

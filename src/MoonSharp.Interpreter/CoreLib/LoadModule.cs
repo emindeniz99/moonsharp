@@ -364,7 +364,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 				DynValue fn = S.LoadFile(v.String, null, null, ChunkMode(S, null, BinaryChunks.FromScriptLoader));
 
-				return DynValue.NewTailCallReq(fn); // tail call to dofile
+				return DynValue.NewTailCallReq(new TailCallData() { Function = fn, Args = new DynValue[0], CountsAsNativeCall = true });
 			}
 			catch (SyntaxErrorException ex)
 			{

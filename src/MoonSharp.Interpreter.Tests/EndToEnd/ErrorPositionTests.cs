@@ -400,6 +400,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void LuaLocations_ACFunctionThatACFunctionCalledHasNoPosition()
 		{
 			LikeLua("false | bad argument #1 to 'sin' (number expected, got string)", "return pcall(function() string.gsub('a', 'a', math.sin) end)");
+			LikeLua("false | bad argument #1 to 'sin' (number expected, got table)", "return pcall(function() tostring(setmetatable({}, { __tostring = math.sin })) end)");
+			LikeLua("false | bad argument #1 to 'sin' (number expected, got table)", "return pcall(function() pairs(setmetatable({}, { __pairs = math.sin })) end)");
+			LikeLua("false | bad argument #1 to 'sin' (number expected, got string)", "package.preload.m = math.sin return pcall(function() require('m') end)");
 			LikeLua("false | m", "return pcall(function() table.sort({ 'm', 'm' }, function(a) error(a, 0) end) end)");
 			LikeLua("false | c:1: m", "return pcall(function() string.gsub('a', 'a', function() assert(false, 'm') end) end)");
 

@@ -33,6 +33,10 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				string s = script.Options.DebugInput(interpreter.ClassicPrompt + " ");
 
+				// As in Lua. A platform without a console, such as Unity, gives null at once.
+				if (s == null || (s == "cont" && !interpreter.HasPendingCommand))
+					return DynValue.Void;
+
 				try
 				{
 					DynValue result = interpreter.Evaluate(s);
@@ -40,11 +44,11 @@ namespace MoonSharp.Interpreter.CoreLib
 					if (result != null && result.Type != DataType.Void)
 						script.Options.DebugPrint(string.Format("{0}", result));
 				}
-				catch (InterpreterException ex)
+				catch (InterpreterException ex) when (!(ex is ScriptInterruptedException))
 				{
 					script.Options.DebugPrint(string.Format("{0}", ex.DecoratedMessage ?? ex.Message));
 				}
-				catch (Exception ex)
+				catch (Exception ex) when (!(ex is ScriptInterruptedException))
 				{
 					script.Options.DebugPrint(string.Format("{0}", ex.Message));
 				}
@@ -124,7 +128,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue getupvalue(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			var index = (int)args.AsType(1, "getupvalue", DataType.Number, false).Number - 1;
+			var index = Interop.Converters.NumericConversions.TruncateToInt32(args.AsType(1, "getupvalue", DataType.Number, false).Number) - 1;
 
 			if (args[0].Type == DataType.ClrFunction)
 				return DynValue.Nil;
@@ -143,7 +147,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue upvalueid(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			var index = (int)args.AsType(1, "getupvalue", DataType.Number, false).Number - 1;
+			var index = Interop.Converters.NumericConversions.TruncateToInt32(args.AsType(1, "getupvalue", DataType.Number, false).Number) - 1;
 
 			if (args[0].Type == DataType.ClrFunction)
 				return DynValue.Nil;
@@ -160,7 +164,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue setupvalue(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			var index = (int)args.AsType(1, "setupvalue", DataType.Number, false).Number - 1;
+			var index = Interop.Converters.NumericConversions.TruncateToInt32(args.AsType(1, "setupvalue", DataType.Number, false).Number) - 1;
 
 			if (args[0].Type == DataType.ClrFunction)
 				return DynValue.Nil;
@@ -220,7 +224,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (message.IsNotNil() && message.Type != DataType.String && message.Type != DataType.Number)
 				return message;
 
-			int level = (int)(args[arg + 1].CastToNumber() ?? (processor == running ? 1 : 0));
+			int level = Interop.Converters.NumericConversions.TruncateToInt32(args[arg + 1].CastToNumber() ?? (processor == running ? 1 : 0));
 
 			// The message handler of xpcall, or called by pcall: there is no frame for level 0.
 			if (processor == running && !executionContext.LentByProcessor)
@@ -299,7 +303,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (!level.HasValue)
 					throw ScriptRuntimeException.BadArgument(arg, "getinfo", "function or level expected");
 
-				if (!processor.GetCallInfo((int)level.Value, out call))
+				if (!processor.GetCallInfo(Interop.Converters.NumericConversions.TruncateToInt32(level.Value), out call))
 					return DynValue.Nil;
 			}
 

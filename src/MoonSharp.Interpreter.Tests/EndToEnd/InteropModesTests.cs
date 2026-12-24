@@ -11,6 +11,7 @@ using MoonSharp.Interpreter.Interop;
 using NUnit.Framework;
 
 [assembly: MoonSharp.Interpreter.MoonSharpUserDataTypes(
+	typeof(MoonSharp.Interpreter.Tests.EndToEnd.InteropModesTests.IBag),
 	typeof(MoonSharp.Interpreter.Tests.EndToEnd.InteropModesTests.GenericPair<int>),
 	typeof(MoonSharp.Interpreter.Tests.EndToEnd.InteropModesTests.GenericPair<string>))]
 
@@ -174,6 +175,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		[MoonSharpUserData]
 		public class LastContainer : StaticContainer { }
+
+		public interface INamed
+		{
+			string Name { get; }
+			string Hello();
+			string Hello(int n);
+			event Action Renamed;
+		}
+
+		public interface ICounted { int Count { get; } int Limit { get; } }
+		public interface ISized { int Count { get; } string Limit(); int Size { get; set; } }
+
+		public interface IBag : INamed, ICounted, ISized
+		{
+			new string Hello();
+			string Own();
+		}
+
+		class Bag : IBag
+		{
+			public string Name { get { return "bag"; } }
+			string INamed.Hello() { return "INamed"; }
+			public string Hello() { return "IBag"; }
+			public string Hello(int n) { return "n" + n; }
+			public event Action Renamed { add { } remove { } }
+			public int Count { get { return 1; } }
+			int ICounted.Limit { get { return 1; } }
+			string ISized.Limit() { return "limit"; }
+			public int Size { get; set; }
+			public string Own() { return "own"; }
+		}
 
 		// Only generated code can get these wrong: each one used to stop the build or the registration.
 		[MoonSharpUserData]
@@ -567,6 +599,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.IsTrue(descriptor.CanRead);
 			Assert.IsFalse(descriptor.CanWrite);
+		}
+
+		[Test]
+		public void InteropModes_AnInterfaceHasTheMembersOfTheInterfacesItExtends()
+		{
+			foreach (InteropAccessMode? mode in Modes)
+			{
+				using (new RegistrySnapshot(typeof(IBag)))
+				{
+					Register(typeof(IBag), mode);
+					Script s = new Script();
+					s.Globals["o"] = new Bag();
+
+					Assert.AreEqual("bag n2 own 7", Run(s, "o.Name, o:Hello(2), o:Own(), (function() o.Size = 7 return o.Size end)()"), mode.ToString());
+					Assert.AreEqual("IBag", Run(s, "o:Hello()"), mode.ToString());
+					Assert.AreEqual("userdata", Run(s, "type(o.Renamed)"), mode.ToString());
+					// Two interfaces have them, and neither extends the other: an error in C# as well.
+					Assert.AreEqual("ScriptRuntimeException", Run(s, "o.Count"), mode.ToString());
+					Assert.AreEqual("ScriptRuntimeException", Run(s, "o.Limit"), mode.ToString());
+				}
+			}
 		}
 
 		[Test]

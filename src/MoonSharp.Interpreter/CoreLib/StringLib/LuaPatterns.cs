@@ -239,6 +239,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			DataType replType = args.GetLuaValue(2).Type;
 			int maxN = OptInt(args, 3, "gsub", src.Length + 1);
 
+			// OptInt gives the most negative int for infinity and anything else past 2^63.
+			if (maxN == int.MinValue && args[3].CastToNumber() > 0)
+				maxN = int.MaxValue;
+
 			// Everything is read from args before the first callback runs: the arguments may be a view
 			// of the VM's stack, which a callback reuses.
 			string replString = null;

@@ -294,11 +294,43 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Hardwired code registers enums, nested ones included.
 - Recursion through `pcall` or `xpcall` ends with "C stack overflow" at 200 levels, as in Lua 5.2;
   `local function f() return pcall(f) end f()` did not end.
+- `dofile` and `require` end with "C stack overflow" at 200 nested levels, as in Lua 5.2; a file
+  that ends in `return dofile(itself)` ran until the memory was gone.
+- `JsonTableConverter.ObjectToJson` of an object that leads back to itself (Unity's `Vector3` does, through
+  `normalized`) is an error; it ended the process.
+- `debug.debug` ends at the end of its input and with `cont`, as in Lua; without a console it never ended.
+- The `moonsharp` command line tool reports errors with exit code 1 and without a .NET stack trace.
 - `__len` and `__unm` get their operand twice, as in Lua 5.2.
 - `ScriptOptions.UseLuaErrorLocations` leaves out the position where Lua 5.2 has none: `next`,
   `rawset`, comparisons in `table.sort`, C# functions called by C# functions, and others.
 - A wrong argument of `require` is reported at the call of `require`, not inside it.
 - The VS Code debugger stops where a C# function throws an exception that is not a script error.
+- A registered interface shows the members of the interfaces it extends, as C# does.
+- `print` writes to the Unity console in a project that compiles the package. It wrote nowhere until
+  the host set `ScriptOptions.DebugPrint`.
+- Hosts: the worker speaks UTF-8 under every locale and takes arguments of 128 levels; `bigint`
+  arguments arrive as numbers; calls to a lost browser worker are rejected; the Java pool survives
+  a dead worker during `load`, an interrupt and `close()` during a call, and reads strings of more
+  than 20 million characters. Invalid JSON numbers and escapes are refused, and so is a result with
+  the keys `1` and `"1"` in one table.
+- A number past the integer range (`select(2^31, ...)`, `string.char(1/0)`, `table.unpack(t, 1/0, 3)`) means
+  the same on every runtime. .NET 9 and later, and ARM64, gave other results than x64 on .NET 8.
+- Code that is unloaded can be collected: when a collectible `AssemblyLoadContext` unloads (code reload in
+  Unity 7), the registries of types, extension methods, delegate types and custom converters drop its types.
+- In Unity, `UnityAssetsScriptLoader` reads the scripts again in every play session. Without a domain reload
+  (Unity 7, or Domain Reload turned off) the default loader ran the old text of a changed script.
+- A call through a `__call` that is no function names the value the script calls, at the call, as in Lua 5.2.
+- `pcall(error, "m", 5e-324)` ended the host; `error` cuts the fraction of its level.
+- A numeral with hundreds of digits and an exponent beyond 1000 is no longer 0 or infinity.
+- `tonumber(s, base)` skips only Lua's spaces, not a no-break space.
+- `"\z\n  b"` keeps the spaces after `\n`.
+- A long string or comment may hold a NUL character.
+- `math.ldexp` cuts the fraction of its exponent, and `math.ldexp(0, 1731)` is 0, not nan.
+- `table.concat` and the lengths from `__len` read numbers beyond 32 bits the same on every
+  processor.
+- `string.gsub` with a count of `math.huge` replaces every match; it replaced nothing.
+- `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable` refuse a missing
+  argument.
 
 ### Removed
 

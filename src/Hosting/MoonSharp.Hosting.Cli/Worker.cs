@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace MoonSharp.Hosting.Cli
@@ -57,7 +58,9 @@ namespace MoonSharp.Hosting.Cli
 
 			try
 			{
-				JsonNode request = JsonNode.Parse(line);
+				// The default limit of 64 levels is lower than that of the values (LuaJson), and a request that
+				// is not read at all is answered without its id, which a client takes for a broken worker.
+				JsonNode request = JsonNode.Parse(line, null, new JsonDocumentOptions { MaxDepth = int.MaxValue });
 				id = request["id"]?.ToJsonString() ?? "null";
 				result = Dispatch(request);
 			}

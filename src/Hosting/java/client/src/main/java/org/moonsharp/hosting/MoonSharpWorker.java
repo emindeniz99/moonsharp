@@ -108,10 +108,17 @@ public final class MoonSharpWorker implements MoonSharpHost {
     private synchronized HostResult request(ObjectNode request) {
         long id = nextId++;
         request.put("id", id);
+        String line;
         String reply;
 
         try {
-            in.write(Json.MAPPER.writeValueAsString(request));
+            line = Json.MAPPER.writeValueAsString(request);
+        } catch (JsonProcessingException e) {
+            throw new IllegalArgumentException("arguments cannot be written as JSON", e); // the worker is fine
+        }
+
+        try {
+            in.write(line);
             in.write('\n');
             in.flush();
             reply = out.readLine();

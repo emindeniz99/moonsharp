@@ -23,6 +23,7 @@ public final class MoonSharpPool implements AutoCloseable {
     private final BlockingQueue<MoonSharpWorker> idle;
     private final List<MoonSharpWorker> all = Collections.synchronizedList(new ArrayList<>());
     private final Map<String, String> modules = Collections.synchronizedMap(new LinkedHashMap<>());
+    private volatile boolean closed;
 
     public MoonSharpPool(int size, Supplier<MoonSharpWorker> factory) {
         this(size, factory, ContextOptions.DEFAULT);
@@ -40,20 +41,36 @@ public final class MoonSharpPool implements AutoCloseable {
         }
     }
 
-    /** Loads or replaces a module in every worker. Returns the first error, if any worker reports one. */
+    /**
+     * Loads or replaces a module in every worker. Returns the first error, if any worker reports one. A worker
+     * that died is replaced first, so that no worker keeps the old version.
+     */
     public synchronized HostResult load(String moduleId, String source) {
         modules.put(moduleId, source);
         List<MoonSharpWorker> workers = borrowAll();
         HostResult first = null;
+        WorkerException failure = null;
 
         try {
-            for (MoonSharpWorker w : workers) {
-                HostResult r = w.load(CONTEXT, moduleId, source);
-                if (first == null || (first.ok() && !r.ok())) first = r;
+            for (int i = 0; i < workers.size(); i++) {
+                try {
+                    HostResult r;
+                    try {
+                        r = workers.get(i).load(CONTEXT, moduleId, source);
+                    } catch (WorkerException e) {
+                        workers.set(i, replace(workers.get(i)));
+                        r = workers.get(i).load(CONTEXT, moduleId, source);
+                    }
+                    if (first == null || (first.ok() && !r.ok())) first = r;
+                } catch (WorkerException e) {
+                    failure = e; // the others get the module all the same
+                }
             }
         } finally {
             idle.addAll(workers);
         }
+
+        if (failure != null) throw failure;
 
         return first;
     }
@@ -83,6 +100,7 @@ public final class MoonSharpPool implements AutoCloseable {
     }
 
     private MoonSharpWorker take() {
+        if (closed) throw new WorkerException("the MoonSharp pool is closed", null);
         try {
             return idle.take();
         } catch (InterruptedException e) {
@@ -93,7 +111,12 @@ public final class MoonSharpPool implements AutoCloseable {
 
     private List<MoonSharpWorker> borrowAll() {
         List<MoonSharpWorker> workers = new ArrayList<>();
-        for (int i = 0; i < all.size(); i++) workers.add(take());
+        try {
+            for (int i = 0; i < all.size(); i++) workers.add(take());
+        } catch (WorkerException e) {
+            idle.addAll(workers); // interrupted while another call has a worker
+            throw e;
+        }
         return workers;
     }
 
@@ -107,23 +130,37 @@ public final class MoonSharpPool implements AutoCloseable {
             snapshot = new LinkedHashMap<>(modules);
         }
 
-        snapshot.forEach((id, source) -> fresh.load(CONTEXT, id, source));
+        try {
+            snapshot.forEach((id, source) -> fresh.load(CONTEXT, id, source));
 
-        synchronized (all) {
-            all.set(all.indexOf(dead), fresh);
+            synchronized (all) {
+                if (closed) throw new WorkerException("the MoonSharp pool is closed", null);
+                all.set(all.indexOf(dead), fresh);
+            }
+        } catch (WorkerException e) {
+            fresh.close();
+            throw e;
         }
 
         return fresh;
     }
 
     private MoonSharpWorker start() {
+        if (closed) throw new WorkerException("the MoonSharp pool is closed", null);
         MoonSharpWorker w = factory.get();
-        w.create(CONTEXT, options);
+        try {
+            w.create(CONTEXT, options);
+        } catch (WorkerException e) {
+            w.close();
+            throw e;
+        }
         return w;
     }
 
+    /** Ends the workers. A call that is still running fails with a {@link WorkerException}, and so does every later one. */
     @Override
     public void close() {
+        closed = true;
         synchronized (all) {
             all.forEach(MoonSharpWorker::close);
         }

@@ -105,7 +105,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue table = args.AsType(0, "!!next_i!!", DataType.Table);
 			DynValue index = args.AsType(1, "!!next_i!!", DataType.Number);
 
-			int idx = ((int)index.Number) + 1;
+			int idx = Interop.Converters.NumericConversions.TruncateToInt32(index.Number) + 1;
 			DynValue val = table.Table.Get(idx);
 			
 			if (val.Type != DataType.Nil)

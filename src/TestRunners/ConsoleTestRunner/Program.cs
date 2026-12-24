@@ -152,7 +152,9 @@ namespace MoonSharpTests
 					OnTestEnded(dumpTypesPath);
 				}
 
-				return T.Fail;
+				// A run in which no test passed is a failure, and Linux keeps only the low byte of the
+				// exit code: 256 failures would read as 0.
+				return T.Ok == 0 ? 1 : Math.Min(T.Fail, 100);
 			}
 			catch (Exception ex)
 			{

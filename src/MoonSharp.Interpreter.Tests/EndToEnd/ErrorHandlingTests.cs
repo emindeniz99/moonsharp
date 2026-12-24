@@ -1019,6 +1019,63 @@ coroutine true yafter".Replace("\r", ""), res.String);
 				return f(190)").String);
 		}
 
+		[Test]
+		public void DoFileAndRequire_RecursionThroughThemEnds()
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			script.Options.ScriptLoader = new MoonSharp.Interpreter.Loaders.UnityAssetsScriptLoader(new Dictionary<string, string>
+			{
+				// The tail call kept the stack from growing, and each round left its source in memory.
+				{ "self", "n = n + 1 return dofile('self')" },
+				{ "deep", "n = n + 1 local r = dofile('deep') return r" },
+				{ "a", "n = n + 1 return require('b')" },
+				{ "b", "n = n + 1 return { require('a') }" },
+				{ "down", "n = n - 1 return n > 0 and dofile('down') or 'done'" },
+			});
+			script.Options.InterruptHandler = executed => executed > 1000000;
+
+			foreach (string call in new[] { "dofile, 'self'", "dofile, 'deep'", "require, 'a'" })
+			{
+				DynValue r = script.DoString("n = 0 local ok, message = pcall(" + call + ") return ok, message, n");
+				Assert.IsFalse(r.Tuple[0].Boolean, call);
+				StringAssert.EndsWith("C stack overflow", r.Tuple[1].String, call);
+				Assert.IsTrue(r.Tuple[2].Number > 150 && r.Tuple[2].Number <= 200, call + ": " + r.Tuple[2].Number);
+			}
+
+			Assert.AreEqual("done", script.DoString("n = 150 return dofile('down')").String);
+		}
+
+		// debug.debug reads until the end of the input or "cont". Unity has no console: its input is null at once,
+		// and debug.debug asked for it forever. An interrupt must end it too, not be printed as an error.
+		[Test]
+		public void DebugDebug_EndsWithTheInputWithContAndWithAnInterrupt()
+		{
+			Assert.AreEqual("x = 1|done", DebugConsole("x = 1", "print('x = ' .. x)"));
+			Assert.AreEqual("stdin:1: oops|2|done", DebugConsole("error('oops')", "= 1 +", "1", "cont", "print('not read')"));
+
+			var script = new Script(CoreModules.Preset_Complete);
+			bool stop = false;
+			script.Options.InterruptHandler = executed => stop;
+			script.Options.DebugInput = prompt => { Assert.IsFalse(stop, "asked again after the interrupt"); stop = true; return "while true do end"; };
+			Assert.Throws<ScriptInterruptedException>(() => script.DoString("debug.debug()"));
+		}
+
+		private static string DebugConsole(params string[] lines)
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			var printed = new List<string>();
+			int next = 0;
+			script.Options.UseLuaErrorLocations = true;
+			script.Options.DebugPrint = printed.Add;
+			script.Options.DebugInput = prompt =>
+			{
+				Assert.IsTrue(next <= lines.Length, "asked again after the end of the input");
+				return next++ < lines.Length ? lines[next - 1] : null;
+			};
+			script.DoString("debug.debug() print('done')");
+			return string.Join("|", printed.ToArray());
+		}
+
 		private static void AssertOriginalExceptionFrame(Exception exception, Type declaringType)
 		{
 			var frames = new StackTrace(exception).GetFrames();

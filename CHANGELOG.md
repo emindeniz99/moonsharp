@@ -293,6 +293,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Hardwired code registers enums, nested ones included.
 - Recursion through `pcall` or `xpcall` ends with "C stack overflow" at 200 levels, as in Lua 5.2;
   `local function f() return pcall(f) end f()` did not end.
+- `dofile` and `require` end with "C stack overflow" at 200 nested levels, as in Lua 5.2; a file
+  that ends in `return dofile(itself)` ran until the memory was gone.
+- `JsonTableConverter.ObjectToJson` of an object that leads back to itself (Unity's `Vector3` does, through
+  `normalized`) is an error; it ended the process.
+- `debug.debug` ends at the end of its input and with `cont`, as in Lua; without a console it never ended.
+- The `moonsharp` command line tool reports errors with exit code 1 and without a .NET stack trace.
 - `__len` and `__unm` get their operand twice, as in Lua 5.2.
 - `ScriptOptions.UseLuaErrorLocations` leaves out the position where Lua 5.2 has none: `next`,
   `rawset`, comparisons in `table.sort`, C# functions called by C# functions, and others.
@@ -301,6 +307,11 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A registered interface shows the members of the interfaces it extends, as C# does.
 - `print` writes to the Unity console in a project that compiles the package. It wrote nowhere until
   the host set `ScriptOptions.DebugPrint`.
+- Hosts: the worker speaks UTF-8 under every locale and takes arguments of 128 levels; `bigint`
+  arguments arrive as numbers; calls to a lost browser worker are rejected; the Java pool survives
+  a dead worker during `load`, an interrupt and `close()` during a call, and reads strings of more
+  than 20 million characters. Invalid JSON numbers and escapes are refused, and so is a result with
+  the keys `1` and `"1"` in one table.
 
 ### Removed
 

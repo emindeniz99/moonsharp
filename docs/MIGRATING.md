@@ -3071,6 +3071,35 @@ Calls of metamethods count towards the same 200, as they do in Lua.
 **Affected:** scripts that recurse through `pcall` more than about 190 levels deep. They fail in Lua 5.2 too.
 `pcall` around a deep recursion of plain calls is as before.
 
+## `dofile` and `require` nest up to 200 levels
+
+**Before:** a file that ends in `return dofile(itself)` ran until the memory was gone, because each round leaves its source
+behind. Modules that require each other loaded their files 15,000 times and more before "stack overflow".
+
+**After:** Lua 5.2's limit, shared with `pcall` and the metamethods: "C stack overflow" after 200 levels.
+
+**Affected:** a program that restarts itself with `return dofile(...)` more than 200 times. A loop around `dofile` works, in
+Lua as well.
+
+## `debug.debug` ends with its input
+
+**Before:** `debug.debug()` asked for the next line for ever. In Unity, where `ScriptOptions.DebugInput` gives null at
+once, that froze the game. It also printed the interrupt of `InterruptHandler` as an error and went on.
+
+**After:** null from `DebugInput` ends it, and so does the line `cont`, as in Lua. An interrupt ends the script.
+
+**Affected:** nobody that reads from a console, except for a script variable called `cont`: `= cont` still prints it.
+
+## The `moonsharp` command line tool ends with an error code
+
+**Before:** `moonsharp script.lua` ended with an unhandled .NET exception when the script failed, `!run missing.lua` ended
+the prompt, unknown arguments did nothing with exit code 0, and `-W` had exit code 0 when it failed. `!hardwire`
+asked its questions for ever at the end of the input.
+
+**After:** the message goes to standard error and the exit code is 1. The prompt prints the error and goes on.
+
+**Affected:** build scripts that go on after a failure they did not see.
+
 ## `__len` and `__unm` get their operand twice
 
 **Before:** the metamethods of `#t` and `-t` got one argument.
@@ -3154,3 +3183,42 @@ them apart either.
 
 **Affected:** games whose scripts print often. `Debug.Log` collects a stack trace for each line, also in a release
 player. Set `script.Options.DebugPrint = s => { }`, or give the lines to a log of your own.
+
+## `ObjectToJson` of an object that leads back to itself is an error
+
+**Before:** `JsonTableConverter.ObjectToJson` and `ObjectValueConverter.SerializeObjectToDynValue` ended the process with a
+stack overflow for an object that holds itself, and for a type with a property of its own type that makes a new value,
+such as Unity's `Vector3.normalized`. A write-only property or an indexer gave a `NullReferenceException` or a
+`TargetParameterCountException`.
+
+**After:** a `ScriptRuntimeException`, "object nesting exceeds 200 levels". Write-only properties and indexers are left out.
+
+**Affected:** nobody whose program worked, unless it relied on more than 200 levels.
+
+## JSON hosts: stricter input, UTF-8 and lost workers
+
+These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
+
+- The worker reads and writes UTF-8 under every locale. **Before,** it used the encoding of the locale (or of the
+  Windows console), so text outside ASCII arrived changed under `LC_ALL=en_US.ISO-8859-1`.
+- The worker takes arguments up to the contract's 128 levels. **Before,** `args` with 63 levels or more were answered
+  without the request's id, and the Java pool replaced the worker.
+- `moonsharp-host run` writes its JSON in UTF-8 too. A file that is not there gives a message and exit code 2, not an
+  unhandled exception.
+- `01`, `1.` and `"\u 41 "` in the arguments are `input` errors, as in every other JSON reader.
+- A result with the keys `1` and `"1"` in one table is an `output` error. **Before,** the object had the key twice, and
+  the reader kept one of the values.
+- The TypeScript API sends a `bigint` as a number, as documented. **Before,** Lua got the string
+  `"\0bigint:123"`.
+- `WorkerClient` rejects the calls that wait when the worker is terminated or its script does not load, and every later
+  call. **Before,** those promises never settled.
+- `MoonSharpPool.load` replaces a dead worker and still reaches the others. **Before,** it threw a `WorkerException`
+  and left the other workers with the old module.
+- After `MoonSharpPool.close()`, calls throw a `WorkerException`. **Before,** a call that was running, or a later one,
+  started a new worker process that nobody ended.
+- `MoonSharpWorker.invoke` with a value that JSON cannot hold throws an `IllegalArgumentException`, as
+  `InProcessMoonSharp` does. A `WorkerException` now always means that the worker is lost.
+- The Java clients read a string of more than 20 million characters in a result. **Before,** Jackson refused it, and
+  the pool replaced the worker.
+
+**Affected:** callers that sent such JSON, or that caught the old exceptions.

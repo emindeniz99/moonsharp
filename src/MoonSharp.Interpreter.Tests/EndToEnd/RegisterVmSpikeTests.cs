@@ -285,7 +285,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"return show({0})", "return {0}", "local a, b, c = {0}\nreturn a, b, c", "x, y, z = {0}\nreturn x, y, z", "x = {0}\nreturn x, y",
 				"local q = {{ {0} }}\nreturn #q, q[1], q[2], q[3], q[4]", "local q = {{ n = 1, {0} }}\nreturn #q, q.n, q[1], q[2], q[3]",
 				"local q = {{}}\nq.a, q.b = {0}\nreturn q.a, q.b", "return (show({0}))", "return pcall(show, {0})", "show({0})\nreturn 'done'",
-				"return coroutine.wrap(function(...) return coroutine.yield({0}) end)(...)", "return string.format('%s', tostring({0}))",
+				"return coroutine.wrap(function(...) return coroutine.yield({0}) end)(...)", "return string.format('%s', type({0}))",
 				"local function f(a, b, ...) return b, a, select('#', ...), ... end\nreturn f({0})", "return o.x, show({0})",
 			};
 

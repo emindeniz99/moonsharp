@@ -80,9 +80,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ref CallStackItem frame = ref m_Items[--m_Count];
 			frame.Function = null;
 			frame.Flags = CallStackItemFlags.None;
-			frame.BasePointer = 0;
-			frame.ReturnAddress = 0;
-			frame.ArgCount = 0;
 			frame.CCalls = 0;
 			frame.SavedPc = 0;
 			frame.Debug_EntryPoint = 0;

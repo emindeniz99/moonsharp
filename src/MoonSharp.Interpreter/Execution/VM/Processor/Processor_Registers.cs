@@ -556,7 +556,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ret = code[p.Stack[pc - 1] + 1]; // return f(): the Ret follows the call
 
 			if (count == 0)
-				m_ValueStack.Push(LuaValue.Void);
+				m_ValueStack.Push(p.Code[pc - 1].Op == ROp.RetN ? DynValue.EmptyTuple.ToLuaValue() : LuaValue.Void); // return ... is an empty tuple
 			else if (count == 1 && m_ExecutionStack.Peek().Handlers == null)
 				return ReturnValue(ref m_ValueStack.Items[first]);
 
@@ -1010,6 +1010,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 							{
 								equal = l.Number == r.Number ? 1 : 0;
 							}
+							else if (l.Type != r.Type && l.Type != DataType.UserData && r.Type != DataType.UserData)
+							{
+								equal = 0; // x == nil
+							}
 							else
 							{
 								m_ExecutionStack.Peek().SavedPc = pc;
@@ -1161,14 +1165,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 					case ROp.ForLoop:
 						{
+							// References, so that the bounds of the array are checked once per value.
 							int a = bp + ins.A;
 							double step = items[a + 1].Number;
-							double counter = items[a + 2].Number + step;
-							items[a + 2].Number = counter;
+							double limit = items[a].Number;
+							ref LuaValue counter = ref items[a + 2];
+							double next = counter.Number + step;
+							counter.Number = next;
 
-							if (step > 0 ? counter <= items[a].Number : counter >= items[a].Number)
+							if (step > 0 ? next <= limit : next >= limit)
 							{
-								items[bp + ins.B].SetNumber(counter);
+								items[bp + ins.B].SetNumber(next);
 								pc = ins.C;
 							}
 						}
@@ -1338,7 +1345,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							// One value, the usual return, goes straight to where the caller wants it.
 							ref LuaValue result = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
 
-							if (m_OpenUpvalues != null)
+							if (m_OpenUpvalues != null && m_OpenUpvalues.Index >= bp)
 								CloseUpvalues(bp);
 
 							int function = bp - frame.ArgCount - 1;
@@ -1400,7 +1407,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto transfer;
 					}
 
-					if (m_OpenUpvalues != null)
+					if (m_OpenUpvalues != null && m_OpenUpvalues.Index >= bp)
 						CloseUpvalues(bp);
 
 					int function = bp - frame.ArgCount - 1;

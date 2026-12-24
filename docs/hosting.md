@@ -133,6 +133,10 @@ source that the host itself brings with `load`, `run` or `validate` is compiled
 before the call into Lua starts: its time grows with the length of the source,
 and only the memory limit stops it.
 
+The time that a function of the host takes, which a script called, counts only
+at the next check after it returns: a script that calls a function that waits
+30 ms a hundred times runs for 3 s under a 300 ms limit. Give such a function its
+own timeout.
 
 Which limit to choose: an instruction limit is deterministic, so a script
 that passes in tests passes in production on any machine, but the count per

@@ -174,12 +174,11 @@ the days, the risk, and the cheapest experiment that could stop it.
    ([numbers](../tools/arm64/results/2026-12-24-register-vm-linux.md)).
 3. **One unit for limits**: counted for each block and weighted, so that a budget means the same in both engines and in later versions.
 4. **The call from register code into C#** without the way through the stack engine.
-5. **Lua calls**: a short case for a fixed number of arguments.
-6. **Floats and integers together**: done ([numbers](research/2026-12-24-known-numbers.md#mixed-numbers-what-was-built)), not measured on ARM64 or Mono. Instructions for
-   numbers whose kind is known would win 1% at most, so they are not built.
-7. **`self.pos.x` as one instruction**, so that the table between the two reads needs no write barrier. A guess: 150 to 250 of the 465
-   barriers of `game_entities` ([ARM64 note](research/2026-12-24-arm64-frame.md)). The same note finds five places of the stack engine
-   where clang computes the next address with a `csel`; the register engine has none.
+5. **No stack code at load**: it is 21% of the work and 35% of the memory of a load, and none of it runs when each function has register
+   code. Errors, the debugger and dumps read it today.
+6. **Reading again on a phone**: `self.pos.x` as one instruction (branch `perf/register-paths`) takes 119 of the 405 write barriers out of
+   `game_entities` and gains less than 3% on x64, and a shorter Lua call (`perf/register-calls`) 2.6% over the nine games, which is what
+   the layout of the code moves by itself. Neither is built. A phone on which a barrier or a call costs more would change that.
 
 Not done, with the reasons there: C# from Lua in the build, a value of 16 bytes, a heap of our own, lists of numbers as `double[]`, fused
 pairs, Lua functions inlined into Lua functions.

@@ -2727,3 +2727,12 @@ was true, and a long string `[[...]]` that begins with a soft hyphen and a newli
 from `f`.
 
 **Affected:** nobody whose scripts ran, apart from a `f.close(g)` that was meant to close `f`.
+
+## `package.path` that is not a string
+
+**Before:** `require` ignored it and looked only in the paths of the host.
+
+**After:** the error of Lua 5.2, "'package.path' must be a string", when the script loader reads `package.path`. A number
+is a path.
+
+**Affected:** scripts that set `package.path = nil`.

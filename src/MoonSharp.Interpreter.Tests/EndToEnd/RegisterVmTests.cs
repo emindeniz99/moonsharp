@@ -668,6 +668,156 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// Detaches at its n-th stop.
+		private sealed class Leaver : IDebugger
+		{
+			public Script Script;
+			public int Stops;
+
+			public DebuggerCaps GetDebuggerCaps() { return DebuggerCaps.CanDebugSourceCode; }
+			public void SetDebugService(DebugService debugService) { }
+			public void SetSourceCode(SourceCode sourceCode) { }
+			public void SetByteCode(string[] byteCode) { }
+			public bool IsPauseRequested() { return false; }
+			public bool SignalRuntimeException(ScriptRuntimeException ex) { return false; }
+			public void SignalExecutionEnded() { }
+			public void Update(WatchType watchType, IEnumerable<WatchItem> items, int stackFrameIndex) { }
+			public List<DynamicExpression> GetWatchItems() { return new List<DynamicExpression>(); }
+			public void RefreshBreakpoints(IEnumerable<SourceRef> refs) { }
+
+			public DebuggerAction GetAction(int ip, SourceRef sourceref)
+			{
+				if (--Stops <= 0)
+				{
+					Script.DetachDebugger();
+					return new DebuggerAction { Action = DebuggerAction.ActionType.Run };
+				}
+
+				return new DebuggerAction { Action = DebuggerAction.ActionType.StepIn };
+			}
+		}
+
+		[Test]
+		public void RegisterVm_BothKindsOfCodeCallEachOther()
+		{
+			// even has no register code (docs/register-code.md), odd has. 200 calls deep, with something of each frame still
+			// to do after its call: arguments, results, varargs and locals of both have to survive what happens at the bottom.
+			const string src = @"
+				local even, odd
+				local function none() end
+				local steps = 0
+				local up = 0
+				function even(n, bottom, ...)
+					if n < 0 then local _ = { none(), x = none() } end
+					local a, b = n * 2, ...
+					if n == 0 then return bottom(...) end
+					local function add() up = up + a end
+					local x, y, z = odd(n - 1, bottom, b, n, ...)
+					steps = steps + 1 add()
+					return x, (y or 0) + a, z, select('#', ...)
+				end
+				function odd(n, bottom, ...)
+					local a, b = n * 3, ...
+					if n == 0 then return bottom(...) end
+					local t = { even(n - 1, bottom, b, ...) }
+					steps = steps + 1
+					if n % 7 == 0 then return (table.unpack(t)), t[2] + a, #t end
+					return t[1], (t[2] or 0) + a, ...
+				end
+				local function show(...)
+					local o = {} for i = 1, math.min(select('#', ...), 12) do o[i] = tostring((select(i, ...))) end
+					return select('#', ...) .. ':' .. table.concat(o, ',') .. ' steps ' .. steps .. ' up ' .. up
+				end
+				function run(how, n)
+					if how == 'plain' then return show(even(n, function(...) return ... end, 'p', nil, 'q')) end
+					if how == 'error' then return show(pcall(even, n, function(...) error('bottom') end, 1)) end
+					if how == 'type' then return show(pcall(even, n, function(...) return nil + 1 end, 1)) end
+					if how == 'handler' then return show(xpcall(even, debug.traceback, n, function(...) error('bottom') end, 1)) end
+					if how == 'caught' then
+						return show(even(n, function(...) return select(2, pcall(even, n, function() error({}, 0) end)) and 5, 6 end, 1)) end
+					if how == 'host' then return show(even(n, function(...) return host(function(x) return (even(20, function(y) return y end, x)) end, 9) end, 1)) end
+					if how == 'yield' then
+						local co = coroutine.create(even)
+						local out = { show(coroutine.resume(co, n, function(...) local r = 0 for i = 1, 3 do r = r + coroutine.yield(i, r) end return r end, 1)) }
+						for i = 1, 4 do out[#out + 1] = show(coroutine.resume(co, i * 10)) end
+						return table.concat(out, ';') .. coroutine.status(co)
+					end
+					if how == 'yielderror' then
+						local co = coroutine.wrap(function() return pcall(even, n, function(...) error(coroutine.yield('y'), 0) end, 1) end)
+						return show(co()) .. show(co('late'))
+					end
+					if how == 'endless' then return show(even(n, function(...) while true do end end)) end
+					if how == 'debug' then return show(even(n, function(...) debugit() local s = 0 for i = 1, 5 do s = s + i end return s, ... end, 1)) end
+					if how == 'debugout' then return show(even(n, function(...) return even(5, function() debugit() return 1, 2 end) end, 1)) end
+					if how == 'memory' then return show(pcall(even, n, function(...) local t = {} while true do t[#t + 1] = { ... } end end, 1)) end
+				end";
+
+			var runs = new List<string[]>();
+
+			foreach (string how in new[] { "plain", "error", "type", "handler", "caught", "host", "yield", "yielderror", "endless", "memory" })
+				foreach (int depth in new[] { 1, 2, 199, 200 })
+					runs.Add(new[] { how, depth.ToString(), "0" });
+
+			foreach (string how in new[] { "debug", "debugout" })
+				foreach (int stops in new[] { 1, 2, 5, 9, 14, 30, 200, 100000 })
+					runs.Add(new[] { how, "200", stops.ToString() });
+
+			foreach (string[] run in runs)
+			{
+				string[] results = new string[4];
+
+				// Engine off and on, then both with a yield every few instructions. Each Resume by the host counts anew, so
+				// no limit ends the endless loop there.
+				for (int k = 0; k < (run[0] == "endless" ? 2 : 4); k++)
+				{
+					Script s = new Script(CoreModules.Preset_Complete);
+					s.Options.RegisterVm = k % 2 == 1;
+					s.Options.UseLuaErrorLocations = true;
+					bool stop = run[0] == "endless";
+					s.Options.InterruptHandler = n => stop && n > 100000;
+					s.Globals["host"] = (Func<Closure, double, DynValue>)((f, x) => f.Call(x));
+					s.Globals["debugit"] = (Action)(() => s.AttachDebugger(new Leaver { Script = s, Stops = int.Parse(run[2]) }));
+					s.DoString(src);
+
+					if (run[0] == "memory")
+						s.MemoryLimit = s.MeasureMemory() + 2000000;
+
+					for (int twice = 0; twice < 2; twice++)
+					{
+						try
+						{
+							if (k < 2)
+								results[k] += s.Call(s.Globals["run"], run[0], int.Parse(run[1])).String + "\n";
+							else
+							{
+								Coroutine co = s.CreateCoroutine(s.Globals.Get("run")).Coroutine;
+								co.AutoYieldCounter = 7;
+								DynValue result = co.Resume(DynValue.NewString(run[0]), DynValue.NewNumber(int.Parse(run[1])));
+
+								while (co.State == CoroutineState.ForceSuspended)
+									result = co.Resume();
+
+								results[k] += result.String + "\n";
+							}
+						}
+						catch (Exception ex) when (ex is ScriptInterruptedException || ex is ScriptRuntimeException)
+						{
+							results[k] += ex.GetType().Name + "\n";
+						}
+
+						// Nothing is left behind.
+						stop = false;
+						results[k] += s.DoString("return 1 + 1").Number + "\n";
+						stop = run[0] == "endless";
+					}
+				}
+
+				string name = string.Join(" ", run);
+				Assert.AreEqual(results[0], results[1], name);
+				Assert.AreEqual(results[2], results[3], name + " with yields");
+			}
+		}
+
 		[Test]
 		public void RegisterVm_ClosesOnTheLineOfTheStackCode()
 		{

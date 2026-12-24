@@ -4425,6 +4425,8 @@ that register code does not have run as before ([register-code.md](register-code
 - A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with
   nil and 1. In stack code a C# function gets a value of type `Void` there.
 - The code of a chunk holds more memory, which the memory limit counts.
+- An error in the `Continuation` of a `TailCallData` names the statement that called the C# function. Stack code names the last line of the
+  function that ran before the continuation.
 - A debugger that attaches while a script runs stops at the beginning of the next statement, not in the rest of the one that runs. Before
   that the functions on the call stack show their locals as they are.
 - The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it.

@@ -187,6 +187,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Fixed
 
+- Three things on IL2CPP, for types without generated bindings ([docs/MIGRATING.md](docs/MIGRATING.md)). A Lua function passed as `Action<int>` on Unity
+  2021.3 is refused at once with the fix in the message, not when the game calls it. A left out `Fruit? f = Fruit.Plum` was a random
+  number before Unity 6 and is an error now. A generic extension method that does not fit the type is not offered.
 - Event handlers of scripts (`obj.Event.add(f)`) leave nothing behind when their object is gone. On Mono and IL2CPP a table grew with
   every such object, and every collection read all of it: after three million objects a small collection on Mono took 9 ms instead of 0.3
   ([docs/research/2026-12-24-soak.md](docs/research/2026-12-24-soak.md)).

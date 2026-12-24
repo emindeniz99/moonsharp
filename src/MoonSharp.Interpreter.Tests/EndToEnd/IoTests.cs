@@ -781,5 +781,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				f:seek('set') fail(function() f:read(1, 'n') end)
 				f:close()");
 		}
+
+		[Test]
+		public void Close_OfNilLeavesTheDefaultOutputOpen()
+		{
+			CheckLua("bad argument #1 to 'close' (userdata expected, got nil) file|true closed file", @"
+				io.output(path)
+				local ok, message = pcall(io.close, nil)
+				put(message, io.type(io.output()))
+				put(io.close(), io.type(io.output()))");
+		}
 	}
 }

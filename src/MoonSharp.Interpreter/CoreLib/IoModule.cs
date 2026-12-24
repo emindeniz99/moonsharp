@@ -155,7 +155,8 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue close(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			FileUserDataBase outp = args.AsUserData<FileUserDataBase>(0, "close", true) ?? GetDefaultFile(executionContext, StandardFileType.StdOut);
+			// A nil is a wrong argument, for example a file that did not open: it must not close the default output.
+			FileUserDataBase outp = args.Count > 0 ? args.AsUserData<FileUserDataBase>(0, "close", false) : GetDefaultFile(executionContext, StandardFileType.StdOut);
 			return outp.close(executionContext, args);
 		}
 

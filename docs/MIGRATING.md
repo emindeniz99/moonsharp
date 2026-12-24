@@ -3610,3 +3610,11 @@ code does.
 **After:** always an error, as in Lua 5.2: "invalid option" without the `*`, "invalid format" for an unknown letter.
 
 **Affected:** scripts that read an empty file with such a format.
+
+## `io.close(nil)` is an error
+
+**Before:** it closed the default output, as `io.close()` does.
+
+**After:** "bad argument #1 to 'close'", as in Lua. `io.close()` closes the default output as before.
+
+**Affected:** scripts that close a file that did not open.

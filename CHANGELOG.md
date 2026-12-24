@@ -389,6 +389,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   The same for the iterator of `ipairs` called with a number of the script's own, and for the numbers
   given to the flag functions of an enum (`-1` is every flag of an unsigned enum on every runtime).
 - `new StandardUserDataDescriptor(...)` for a type with nested types works as the first use of the library.
+- A custom converter may give a type that C# widens to the one asked for, such as an `int` for a `long`, in
+  every access mode and in generated code. Only `Reflection` took it.
 - Code that is unloaded can be collected: when a collectible `AssemblyLoadContext` unloads (code reload in
   Unity 7), the registries of types, extension methods, delegate types and custom converters drop its types.
 - In Unity, `UnityAssetsScriptLoader` reads the scripts again in every play session. Without a domain reload

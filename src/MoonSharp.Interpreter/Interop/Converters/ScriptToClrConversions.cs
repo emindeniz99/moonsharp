@@ -92,6 +92,48 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		}
 
 		/// <summary>
+		/// What a custom converter gave, as the type it was asked for when the CLR widens it to that: an int for a long,
+		/// a number for an enum. Reflection does so when it calls a method; compiled and generated code casts.
+		/// </summary>
+		static object Widened(object v, Type desiredType)
+		{
+			Type to = Nullable.GetUnderlyingType(desiredType) ?? desiredType;
+
+			if (v.GetType() == to)
+				return v;
+
+			// Storing into an array widens by the same rule. The type code of an enum is that of its base type.
+			Array one;
+
+			switch (Type.GetTypeCode(to))
+			{
+				case TypeCode.Char: one = new char[1]; break;
+				case TypeCode.Int16: one = new short[1]; break;
+				case TypeCode.UInt16: one = new ushort[1]; break;
+				case TypeCode.Int32: one = new int[1]; break;
+				case TypeCode.UInt32: one = new uint[1]; break;
+				case TypeCode.Int64: one = new long[1]; break;
+				case TypeCode.UInt64: one = new ulong[1]; break;
+				case TypeCode.Single: one = new float[1]; break;
+				case TypeCode.Double: one = new double[1]; break;
+				case TypeCode.SByte: one = new sbyte[1]; break;
+				case TypeCode.Byte: one = new byte[1]; break;
+				default: return v;
+			}
+
+			try
+			{
+				one.SetValue(v, 0);
+			}
+			catch (Exception ex) when (ex is ArgumentException || ex is InvalidCastException)
+			{
+				return v; // nothing that widens: the call reports it
+			}
+
+			return Framework.Do.IsEnum(to) ? Enum.ToObject(to, one.GetValue(0)) : one.GetValue(0);
+		}
+
+		/// <summary>
 		/// <see cref="DynValueToObjectOfType"/> for a type already known not to be by-reference.
 		/// </summary>
 		internal static object DynValueToObjectOfNonByRefType(DynValue value, Type desiredType, object defaultValue, bool isOptional)
@@ -100,7 +142,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if (converter != null)
 			{
 				var v = converter(value);
-				if (v != null) return v;
+				if (v != null) return Widened(v, desiredType);
 			}
 
 			if (desiredType == typeof(DynValue))

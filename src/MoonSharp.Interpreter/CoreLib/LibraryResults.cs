@@ -52,7 +52,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		/// </summary>
 		public static DynValue Whole(this ScriptExecutionContext executionContext, long integer)
 		{
-			return executionContext != null && executionContext.Lua55 ? DynValue.NewInteger(integer) : DynValue.NewNumber(integer);
+			return executionContext != null && executionContext.Lua55 ? DynValue.NewInteger(integer) : DynValue.NewNumber((double)integer);
 		}
 
 		/// <summary>

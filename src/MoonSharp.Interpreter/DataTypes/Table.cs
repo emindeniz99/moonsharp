@@ -72,7 +72,7 @@ namespace MoonSharp.Interpreter
 		int m_Count;
 		// a byte, so that it and m_Flags take the four bytes of one int and a table does not grow
 		byte m_Shift;
-		// ReadOnlyFlag, LengthOpenFlag
+		// ReadOnlyFlag, LengthOpenFlag, RunFlag, IntegersFlag
 		byte m_Flags;
 		// the last measurement that counted this table (MemoryMeter)
 		ushort m_Measured;
@@ -82,6 +82,8 @@ namespace MoonSharp.Interpreter
 		// The last entry is a run: array keys Hash..Next, stored one after the other, follow in the order
 		// without an entry each. It is in no bucket chain.
 		const byte RunFlag = 4;
+		// Of a table without a script: it may hold integers, or tables that do. A Lua 5.2 script gets it without them.
+		const byte IntegersFlag = 8;
 
 		// 0 or a key with a value. It is the border, t[m_Length + 1] == nil, unless LengthOpenFlag is set.
 		int m_Length;
@@ -96,7 +98,7 @@ namespace MoonSharp.Interpreter
 		// The table of a Lua 5.5 script: next and pairs give a key with an integer value as an integer. The
 		// table itself keeps such a key as before, as an array index or as a float; only an integer that no
 		// double holds exactly (beyond 2^53) is a key of its own type.
-		bool m_IntegerKeys { get { return m_Owner != null && m_Owner.Lua55; } }
+		bool m_IntegerKeys { get { return m_Owner != null ? m_Owner.Lua55 : (m_Flags & IntegersFlag) != 0; } }
 
 		int m_InitArray = 0;
 
@@ -526,10 +528,127 @@ namespace MoonSharp.Interpreter
 		}
 
 		// The value a DynValue argument stands for: null is nil.
-		static LuaValue In(DynValue value)
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		LuaValue In(DynValue value)
 		{
-			return (value == null) ? LuaValue.Nil : value.ToLuaValue();
+			if (value == null)
+				return LuaValue.Nil;
+
+			// As DynValue.ToLuaValue(Script), which costs a script's table.insert a call. The check of the owner enters tables.
+			return value.IsInteger ? InInteger(value.Integer) : value.ToLuaValue();
 		}
+
+		LuaValue InInteger(long integer)
+		{
+			if (m_Owner == null)
+				m_Flags |= IntegersFlag;
+			else if (!m_Owner.Lua55)
+				return LuaValue.FromNumber(integer);
+
+			return LuaValue.FromInteger(integer);
+		}
+
+		#region Tables without a script
+
+		internal void MayHoldIntegers()
+		{
+			m_Flags |= IntegersFlag;
+		}
+
+		static readonly object s_EnterLock = new object();
+
+		/// <summary>
+		/// A script gets this table. If the table belongs to no script and the script runs Lua 5.2, its integers become floats,
+		/// with those of the tables in it: the VM of Lua 5.2 has none. Free for a table that nobody put an integer or a table into.
+		/// </summary>
+		internal void EnterScript(Script script)
+		{
+			if (m_Owner != null || script == null)
+				return;
+
+			if (script.Lua55)
+			{
+				// The script can put some into it.
+				if ((m_Flags & IntegersFlag) == 0)
+					m_Flags |= IntegersFlag;
+			}
+			else if ((m_Flags & IntegersFlag) != 0)
+				DropIntegers();
+		}
+
+		void DropIntegers()
+		{
+			// Scripts on several threads can share a table that nobody writes into: the first one converts it.
+			lock (s_EnterLock)
+			{
+				if ((m_Flags & IntegersFlag) == 0)
+					return;
+
+				var seen = new HashSet<Table>() { this };
+				var open = new Stack<Table>(seen);
+
+				while (open.Count > 0)
+					open.Pop().DropOwnIntegers(seen, open);
+
+				foreach (Table t in seen)
+					t.m_Flags &= unchecked((byte)~IntegersFlag);
+			}
+		}
+
+		void DropOwnIntegers(HashSet<Table> seen, Stack<Table> open)
+		{
+			List<KeyValuePair<LuaValue, LuaValue>> integerKeys = null;
+			AddSharedTable(m_MetaTable, seen, open);
+
+			for (int i = 0; m_Array != null && i < m_Array.Length; i++)
+				DropInteger(ref m_Array[i], seen, open);
+
+			for (int i = 0; i < m_Count; i++)
+			{
+				ref Entry e = ref m_Entries[i];
+				DropInteger(ref e.Value, seen, open);
+				AddSharedTable(e.Key.Object as Table, seen, open);
+
+				if (e.Key.Type == LuaValue.IntegerType && e.Value.Type != DataType.Nil)
+				{
+					integerKeys = integerKeys ?? new List<KeyValuePair<LuaValue, LuaValue>>();
+					integerKeys.Add(new KeyValuePair<LuaValue, LuaValue>(e.Key, e.Value));
+				}
+			}
+
+			if (integerKeys == null)
+				return;
+
+			// Only an integer beyond 2^53 is a key of its own type (FloatKey). The later of two that become one double wins.
+			byte readOnly = (byte)(m_Flags & ReadOnlyFlag);
+			m_Flags &= unchecked((byte)~ReadOnlyFlag);
+
+			foreach (KeyValuePair<LuaValue, LuaValue> pair in integerKeys)
+			{
+				LuaValue key = pair.Key;
+				RemoveEntry(FindKey(ref key), 0);
+				key.SetNumber(key.Integer);
+				SetValue(ref key, pair.Value);
+			}
+
+			m_Flags |= readOnly;
+		}
+
+		static void DropInteger(ref LuaValue value, HashSet<Table> seen, Stack<Table> open)
+		{
+			if (value.Type == LuaValue.IntegerType)
+				value.SetNumber(value.Integer);
+			else if (value.Type == DataType.Table)
+				AddSharedTable((Table)value.Object, seen, open);
+		}
+
+		static void AddSharedTable(Table table, HashSet<Table> seen, Stack<Table> open)
+		{
+			if (table != null && table.m_Owner == null && seen.Add(table))
+				open.Push(table);
+		}
+
+		#endregion
 
 		// A stored value for the public API: null when absent or nil.
 		static DynValue Out(ref LuaValue value)
@@ -1455,7 +1574,7 @@ namespace MoonSharp.Interpreter
 		/// <param name="value">The value; null is the same as nil.</param>
 		public void Set(DynValue key, DynValue value)
 		{
-			LuaValue k = key.ToLuaValue(), v = In(value);
+			LuaValue k = In(key), v = In(value);
 			ChargeGiven(ref k, ref v);
 			SetValue(ref k, v);
 		}
@@ -1656,7 +1775,7 @@ namespace MoonSharp.Interpreter
 		/// <param name="key">The key.</param>
 		public DynValue RawGet(DynValue key)
 		{
-			LuaValue k = key.ToLuaValue();
+			LuaValue k = key.ToLuaValue(m_Owner);
 			LuaValue v = RawGetValue(ref k);
 			return Out(ref v);
 		}
@@ -1783,7 +1902,7 @@ namespace MoonSharp.Interpreter
 				return Remove(key.String);
 
 			CheckWritable();
-			LuaValue lk = key.ToLuaValue();
+			LuaValue lk = key.ToLuaValue(m_Owner);
 			return RemoveEntry(FindKey(ref lk), 0);
 		}
 
@@ -2036,7 +2155,7 @@ namespace MoonSharp.Interpreter
 			LuaValue key, value;
 			int steps;
 
-			if (!Next(v.ToLuaValue(), out key, out value, out steps))
+			if (!Next(v.ToLuaValue(m_Owner), out key, out value, out steps))
 				return null;
 
 			if (m_IntegerKeys)
@@ -2158,7 +2277,18 @@ namespace MoonSharp.Interpreter
 		public Table MetaTable
 		{
 			get { return m_MetaTable; }
-			set { CheckWritable(); this.CheckScriptOwnership(m_MetaTable); m_MetaTable = value; }
+			set
+			{
+				CheckWritable();
+				this.CheckScriptOwnership(m_MetaTable);
+
+				if (value != null && m_Owner != null)
+					value.EnterScript(m_Owner);
+				else if (value != null)
+					MayHoldIntegers();
+
+				m_MetaTable = value;
+			}
 		}
 		private Table m_MetaTable;
 

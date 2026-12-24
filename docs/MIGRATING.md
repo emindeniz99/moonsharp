@@ -4399,6 +4399,58 @@ used once the project calls `MoonSharp.Generated.GeneratedUserData.RegisterAll()
 **Affected:** a project with such types compiles more code, and gets warning MSUD001 for a member that only reflection can call. With warnings
 as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageReference` leaves the generator out.
 
+## C# and the integers of Lua 5.5
+
+**Before,** the border between a Lua 5.5 script and C# knew doubles only: `Globals["hp"] = 100` printed `100.0`, a `long` lost digits both ways
+and `math.maxinteger` could not reach a `long` at all. **Now** both sides keep integers. For a Lua 5.2 script nothing changes.
+
+**You meet this first:** `(double)value.ToObject()` and `(double)script.Globals["hp"]` throw `InvalidCastException` when the value is an integer, because the object
+is a `long`. Write `value.Number` or `value.ToObject<double>()`. An `Equals(object)` or `CompareTo(object)` that scripts reach with `==` and `<`
+gets a `long` in the same way. The same holds for a value that C# makes with `DynValue.NewNumber(5)` and reads itself, whatever the
+version.
+
+In a Lua 5.5 script:
+
+| C# | The script gets |
+|---|---|
+| `sbyte` to `long`, a `ulong` up to `long.MaxValue`, an enum that is not registered | an integer |
+| `float`, `double`, `decimal`, a larger `ulong` | a float |
+
+| The script gives | C# gets |
+|---|---|
+| an integer, for an integral type or an enum | that number; a script error when the type does not hold it: `integer 300 is out of range for Byte` |
+| an integer, for `object`, or `value.ToObject()` | a `long` |
+| an integer, for `string` or `decimal` | all its digits |
+| a float with the value of an integer (`3.0`), for an integral type | that number |
+| a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' (number has no integer representation)` |
+| any number, for `double` or `float` | the nearest one |
+
+- **Overloads.** An integer takes the smallest integral type that holds it, and `double`, `decimal`, `float` and `object`, in this order, only
+  where there is none. `F(int)` beside `F(double)` with 9007199254740993 takes `double` and rounds it, as C# does with a `long`; no
+  integer reaches an `object` or `decimal` overload that has a `double` beside it. An overload that takes all arguments comes before one that
+  would drop some. A float takes `double`. When no numeric overload fits (`F(byte)` beside `F(string)` for 300), the
+  script gets the error about the number, not the overload for its text.
+- **`ulong`** above `long.MaxValue` has no exact number in Lua: it is rounded to a float, as before.
+- **`ExactInt64Interop`** is always false, and `CoreModules.Int64` registers nothing: the language has these integers itself. `json.parse(text,
+  false, "int64")` is the same as without the mode.
+- **JSON** has integers with all their digits. The float `1.0` is written as `1`, as the hosting layer writes it, and parsing that text gives an integer.
+- **`CallbackArguments.AsInt` and `AsLong`** are exact, and an error for a fraction; for a Lua 5.2 script they cut it off.
+- **`DynValue.NewNumber(5)`** makes an integer: C# takes the new overload for an `int`, a `long` and what is smaller, and `return
+  DynValue.NewNumber(count);` prints `5`. `NewNumber(5.0)` makes a float and prints `5.0`. A Lua 5.2 script turns the integer into the
+  number it always had where it gets it, so one callback serves both versions.
+- **A table without a script** (`new Table(null)`, a prime table, JSON parsed without a script) keeps integers. When a Lua 5.2 script gets such a table,
+  its integers become floats, with those of the tables in it. Fill a table that you share before you give it away: what C# or a Lua 5.5 script puts
+  into it afterwards is not converted.
+- **`value.ToObject<int>()`** on a value that C# holds knows no script: 2.5 is an error when `Script.DefaultOptions.LanguageVersion` is Lua 5.5, and
+  rounded to 2 as before when it is Lua 5.2. Nothing else follows the default options.
+- **`Table.Serialize` and `SerializeValue`** write a float with the value of an integer as `1.0`, where they wrote `1`. Lua 5.2 reads the same number.
+
+**New for callbacks:** `context.Return(long)`, and `args.TryGetInteger(i, out n)`, which reads an integer without a `DynValue`.
+
+**Affected:** hosts that turn Lua 5.5 on. Bindings that an older source generator wrote still pass doubles: compile them again. Hosts of Lua 5.2 scripts: `JsonTableConverter.ObjectToJson` writes a
+`long` above 2^53 with all its digits, where it rounded, and a table with two keys that a custom converter makes the same is a
+`ScriptRuntimeException` for `Dictionary<object, object>` too, where it was an `ArgumentException`.
+
 ## A generic `for` keeps three values on the stack; dump format 0x15E
 
 **Before:** `for k, v in pairs(t) do` made 248 bytes of garbage each time it started, on 64-bit .NET (288 with `ipairs`, 280 with

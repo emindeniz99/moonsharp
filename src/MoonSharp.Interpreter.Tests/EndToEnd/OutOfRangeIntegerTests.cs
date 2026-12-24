@@ -51,6 +51,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void OutOfRange_CallbackArgumentsGiveTheLowestInteger()
 		{
 			Script script = new Script();

@@ -63,6 +63,13 @@ namespace MoonSharp.Interpreter
 				{
 					throw new ScriptRuntimeException("Attempt to perform operations with a script private resource on a shared resource.");
 				}
+				else if (itemResource.OwnerScript == null && itemResource is Table)
+				{
+					if (containingResource.OwnerScript != null)
+						((Table)itemResource).EnterScript(containingResource.OwnerScript);
+					else if (containingResource is Table)
+						((Table)containingResource).MayHoldIntegers();
+				}
 			}
 		}
 	}

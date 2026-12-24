@@ -203,7 +203,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			if (mantissa == 0) 
 			{
-				return DynValue.NewTuple(DynValue.NewNumber(0), DynValue.NewNumber(0));
+				return DynValue.NewTuple(DynValue.NewNumber(0.0), DynValue.NewNumber(0.0));
 			}
 
 			/* Normalize */

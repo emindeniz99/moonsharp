@@ -36,7 +36,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			}
 			else
 			{
-				m_Step = new LiteralExpression(lcontext, lcontext.Script.Lua55 ? DynValue.FromInteger(1) : DynValue.NewNumber(1));
+				m_Step = new LiteralExpression(lcontext, lcontext.Script.Lua55 ? DynValue.FromInteger(1) : DynValue.NewNumber(1.0));
 			}
 
 			int constants = (m_Start.IsConstant ? 1 : 0) + (m_End.IsConstant ? 1 : 0) + (m_Step.IsConstant ? 1 : 0);

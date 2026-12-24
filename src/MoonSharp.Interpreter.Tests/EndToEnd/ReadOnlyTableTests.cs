@@ -216,6 +216,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void MakeLibrariesReadOnly_LibraryFunctionsCannotBeReplaced()
 		{
 			Script s = WithReadOnlyLibraries();

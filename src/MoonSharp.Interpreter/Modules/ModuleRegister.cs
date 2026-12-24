@@ -42,10 +42,13 @@ namespace MoonSharp.Interpreter
 			if (modules.Has(CoreModules.IO)) RegisterModuleType<IoModule>(table);
 			if (modules.Has(CoreModules.Debug)) RegisterModuleType<DebugModule>(table);
 			if (modules.Has(CoreModules.Json)) RegisterModuleType<JsonModule>(table);
-			if (modules.Has(CoreModules.Int64)) RegisterModuleType<Int64Module>(table);
-			if (modules.Has(CoreModules.Int64)) RegisterModuleType<UInt64Module>(table);
+			// A Lua 5.5 script has integers of its own.
+			bool lua55 = table.OwnerScript != null && table.OwnerScript.Lua55;
 
-			if (table.OwnerScript != null && table.OwnerScript.Lua55)
+			if (modules.Has(CoreModules.Int64) && !lua55) RegisterModuleType<Int64Module>(table);
+			if (modules.Has(CoreModules.Int64) && !lua55) RegisterModuleType<UInt64Module>(table);
+
+			if (lua55)
 				CoreLib.Lua55.Library55.Install(table);
 
 			return table;

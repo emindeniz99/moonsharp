@@ -26,7 +26,8 @@ namespace MoonSharp.Interpreter.Interop
 			public IOverloadableMemberDescriptor Method;
 			public DataType[] ArgsDataType;
 			public Type[] ArgsUserDataType;
-			public bool[] ArgsFractional;
+			public bool Lua55;
+			public int[] ArgsNumber;
 			public int HitIndexAtLastHit;
 		}
 
@@ -139,6 +140,7 @@ namespace MoonSharp.Interpreter.Interop
 			m_Overloads.Add(overload);
 			m_Unsorted = true;
 			m_Signatures = null;
+			m_IntegerKinds = null;
 		}
 
 		/// <summary>
@@ -325,7 +327,11 @@ namespace MoonSharp.Interpreter.Interop
 		// argument, 3 bits for its kind (nil, void, boolean, whole number, fractional number, string, Lua
 		// function, C# function), then the argument count and whether there is an object and a method call.
 		// Tables, userdata and other kinds weigh by their contents or runtime type and are not packed.
+		// A Lua 5.5 script has integers, which weigh by the types that hold them: 5 bits for its kinds, and a bit that
+		// says so, because its floats weigh otherwise too and scripts of both versions share this object (TryGetSignature55).
 		const int MAX_SIGNATURE_ARGS = 16;
+		const int MAX_SIGNATURE_ARGS_55 = 11;
+		const long SIGNATURE_55 = 1L << 62;
 		const int MAX_SIGNATURES = 8;
 
 		sealed class Signature
@@ -340,12 +346,57 @@ namespace MoonSharp.Interpreter.Interop
 		// Replaced, never changed in place, so a reader on another thread sees a whole table.
 		Signature[] m_Signatures;
 
-		private static bool TryGetSignature(bool hasObject, CallbackArguments args, out long signature)
+		// One integer of each range that some integral type holds and another does not.
+		static readonly long[] s_IntegerRanges = { 0, 128, 256, 32768, 65536, 2147483648, 4294967296, -1, -129, -32769, -2147483649 };
+
+		static int IntegerRange(long i)
+		{
+			if (i >= 0)
+				return i <= sbyte.MaxValue ? 0 : i <= byte.MaxValue ? 1 : i <= short.MaxValue ? 2 : i <= ushort.MaxValue ? 3
+					: i <= int.MaxValue ? 4 : i <= uint.MaxValue ? 5 : 6;
+
+			return i >= sbyte.MinValue ? 7 : i >= short.MinValue ? 8 : i >= int.MinValue ? 9 : 10;
+		}
+
+		// For each range the first one that weighs the same for the parameters of these overloads: with F(int) and
+		// F(string) every int is one signature. Null after a new overload.
+		byte[] m_IntegerKinds;
+
+		private byte[] GetIntegerKinds()
+		{
+			var types = new HashSet<TypeCode>();
+
+			foreach (IOverloadableMemberDescriptor overload in m_Overloads)
+				foreach (ParameterDescriptor p in overload.Parameters)
+				{
+					Type type = p.IsVarArgs ? overload.VarArgsElementType ?? p.NonByRefType : p.NonByRefType;
+					types.Add(IntegerConversions.CodeOf(Nullable.GetUnderlyingType(type) ?? type));
+				}
+
+			var kinds = new byte[s_IntegerRanges.Length];
+
+			for (int i = 0; i < kinds.Length; i++)
+				while (types.Any(t => !WeighsTheSame(s_IntegerRanges[i], s_IntegerRanges[kinds[i]], t)))
+					kinds[i]++;
+
+			Volatile.Write(ref m_IntegerKinds, kinds); // another thread must not see it before its numbers
+			return kinds;
+		}
+
+		static bool WeighsTheSame(long a, long b, TypeCode type)
+		{
+			return IntegerConversions.Fits(a, type) == IntegerConversions.Fits(b, type);
+		}
+
+		private bool TryGetSignature(bool hasObject, CallbackArguments args, out long signature)
 		{
 			int first = args.IsMethodCall ? 1 : 0;
 			int count = args.Count - first;
 			long key = 0;
 			signature = 0;
+
+			if (args.Lua55)
+				return TryGetSignature55(hasObject, args, out signature);
 
 			if (count > MAX_SIGNATURE_ARGS)
 				return false;
@@ -371,6 +422,41 @@ namespace MoonSharp.Interpreter.Interop
 			}
 
 			signature = (((key << 5) | (long)count) << 2) | (hasObject ? 2L : 0L) | (args.IsMethodCall ? 1L : 0L);
+			return true;
+		}
+
+		private bool TryGetSignature55(bool hasObject, CallbackArguments args, out long signature)
+		{
+			int first = args.IsMethodCall ? 1 : 0;
+			int count = args.Count - first;
+			long key = 0;
+			signature = 0;
+
+			if (count > MAX_SIGNATURE_ARGS_55)
+				return false;
+
+			for (int i = 0; i < count; i++)
+			{
+				LuaValue v = args.ValueAt(first + i);
+				int kind;
+
+				switch (v.Type)
+				{
+					case DataType.Nil: kind = 0; break;
+					case DataType.Void: kind = 1; break;
+					case DataType.Boolean: kind = 2; break;
+					case DataType.Number: kind = ScriptToClrConversions.IsFractional(v.Number) ? 4 : 3; break;
+					case DataType.String: kind = 5; break;
+					case DataType.Function: kind = 6; break;
+					case DataType.ClrFunction: kind = 7; break;
+					case LuaValue.IntegerType: kind = 8 + (m_IntegerKinds ?? GetIntegerKinds())[IntegerRange(v.Integer)]; break;
+					default: return false;
+				}
+
+				key = (key << 5) | (long)kind;
+			}
+
+			signature = (((key << 5) | (long)count) << 2) | (hasObject ? 2L : 0L) | (args.IsMethodCall ? 1L : 0L) | SIGNATURE_55;
 			return true;
 		}
 
@@ -416,7 +502,8 @@ namespace MoonSharp.Interpreter.Interop
 				Method = bestOverload,
 				ArgsDataType = new DataType[count],
 				ArgsUserDataType = new Type[count],
-				ArgsFractional = new bool[count],
+				Lua55 = args.Lua55,
+				ArgsNumber = new int[count],
 				HitIndexAtLastHit = ++choices.Hits,
 			};
 
@@ -424,7 +511,7 @@ namespace MoonSharp.Interpreter.Interop
 			{
 				LuaValue arg = args.GetLuaValue(i); // args[i], without a DynValue
 				item.ArgsDataType[i] = arg.Type;
-				item.ArgsFractional[i] = arg.Type == DataType.Number && ScriptToClrConversions.IsFractional(arg.Number);
+				item.ArgsNumber[i] = NumberKind(ref arg);
 				item.ArgsUserDataType[i] = arg.Type == DataType.UserData ? TypeOfObject(arg.UserData) : null;
 			}
 
@@ -448,6 +535,12 @@ namespace MoonSharp.Interpreter.Interop
 			Volatile.Write(ref cache[slot], item);
 		}
 
+		// What the weight of a number depends on: a fraction, or the types that hold an integer. 0 for anything else.
+		private static int NumberKind(ref LuaValue v)
+		{
+			return v.Type == LuaValue.IntegerType ? 2 + IntegerRange(v.Integer) : v.Type == DataType.Number && ScriptToClrConversions.IsFractional(v.Number) ? 1 : 0;
+		}
+
 		// What a userdata converts to follows the type of its object, not the descriptor's: the descriptor of a
 		// registered base class serves every type derived from it. Null for a type (static) userdata.
 		private static Type TypeOfObject(UserData ud)
@@ -457,7 +550,7 @@ namespace MoonSharp.Interpreter.Interop
 
 		private static bool CheckMatch(bool hasObject, CallbackArguments args, OverloadCacheItem overloadCacheItem)
 		{
-			if (overloadCacheItem.HasObject != hasObject || overloadCacheItem.IsMethodCall != args.IsMethodCall)
+			if (overloadCacheItem.HasObject != hasObject || overloadCacheItem.Lua55 != args.Lua55 || overloadCacheItem.IsMethodCall != args.IsMethodCall)
 				return false;
 
 			if (args.Count != overloadCacheItem.ArgsDataType.Length)
@@ -472,12 +565,17 @@ namespace MoonSharp.Interpreter.Interop
 
 				if (arg.Type == DataType.Number)
 				{
-					if (ScriptToClrConversions.IsFractional(arg.Number) != overloadCacheItem.ArgsFractional[i])
+					if (ScriptToClrConversions.IsFractional(arg.Number) != (overloadCacheItem.ArgsNumber[i] == 1))
 						return false;
 				}
 				else if (arg.Type == DataType.UserData)
 				{
 					if (TypeOfObject(arg.UserData) != overloadCacheItem.ArgsUserDataType[i])
+						return false;
+				}
+				else if (arg.Type == LuaValue.IntegerType)
+				{
+					if (NumberKind(ref arg) != overloadCacheItem.ArgsNumber[i])
 						return false;
 				}
 			}
@@ -547,7 +645,7 @@ namespace MoonSharp.Interpreter.Interop
 
 						varargCnt += 1;
 
-						int score = CalcScoreForSingleArgument(method.Parameters[i], method.VarArgsElementType, arg, isOptional: false);
+						int score = CalcScoreForSingleArgument(method.Parameters[i], method.VarArgsElementType, arg, isOptional: false, args.Lua55);
 						totalScore = Math.Min(totalScore, score);
 					}
 
@@ -574,7 +672,7 @@ namespace MoonSharp.Interpreter.Interop
 				{
 					var arg = args.RawGet(argsCnt, false) ?? DynValue.Void;
 
-					int score = CalcScoreForSingleArgument(method.Parameters[i], parameterType, arg, method.Parameters[i].HasDefaultValue);
+					int score = CalcScoreForSingleArgument(method.Parameters[i], parameterType, arg, method.Parameters[i].HasDefaultValue, args.Lua55);
 
 					totalScore = Math.Min(totalScore, score);
 
@@ -596,6 +694,10 @@ namespace MoonSharp.Interpreter.Interop
 				}
 				else
 				{
+					// F(int) beside F(params object[]) for (1, 2): an integer weighs less for object than a number of Lua 5.2 does.
+					if (args.Lua55)
+						totalScore = Math.Max(1, totalScore - ScriptToClrConversions.WEIGHT_DROPPED_ARGUMENTS_MALUS);
+
 					totalScore *= 1000;
 					totalScore -= ScriptToClrConversions.WEIGHT_EXTRA_PARAMS_MALUS * ((args.Count - argsBase) - scriptParams);
 					totalScore = Math.Max(1, totalScore);
@@ -608,10 +710,10 @@ namespace MoonSharp.Interpreter.Interop
 			return totalScore;
 		}
 
-		private static int CalcScoreForSingleArgument(ParameterDescriptor desc, Type parameterType, DynValue arg, bool isOptional)
+		private static int CalcScoreForSingleArgument(ParameterDescriptor desc, Type parameterType, DynValue arg, bool isOptional, bool lua55)
 		{
 			int score = ScriptToClrConversions.DynValueToObjectOfTypeWeight(arg,
-				parameterType, isOptional);
+				parameterType, isOptional, lua55);
 
 			if (parameterType.IsByRef || desc.IsOut || desc.IsRef)
 				score = Math.Max(0, score + ScriptToClrConversions.WEIGHT_BYREF_BONUSMALUS);

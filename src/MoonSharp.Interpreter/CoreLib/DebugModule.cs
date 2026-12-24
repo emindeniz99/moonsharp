@@ -157,7 +157,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (index < 0 || index >= fn.GetUpvaluesCount())
 				return DynValue.Nil;
 
-			return DynValue.NewNumber(fn.Upvalues[index].Id);
+			return executionContext.Whole(fn.Upvalues[index].Id);
 		}
 
 

@@ -10,6 +10,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// either that a value survives exactly or that an inexact conversion fails loudly.
 	/// </summary>
 	[TestFixture]
+	[Lua52]
 	public class ExactInt64Tests
 	{
 		private static Script NewScript()

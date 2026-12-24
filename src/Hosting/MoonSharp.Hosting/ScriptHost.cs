@@ -424,7 +424,13 @@ namespace MoonSharp.Hosting
 				kind = ex is SyntaxErrorException ? "syntax" : ex is ScriptInterruptedException ? "interrupted" : "runtime";
 				message = (ex is ScriptInterruptedException ? m_Interruption : interpreterEx.DecoratedMessage) ?? ex.Message;
 
-				ParseLocation(message, out chunk, out line);
+				// The position that the interpreter put in front of the message. The text of a message is the
+				// script's: error("other.lua:(99,1): ...", 0) has no position.
+				if (interpreterEx.ChunkName != null)
+				{
+					chunk = interpreterEx.ChunkName;
+					line = interpreterEx.Line;
+				}
 
 				if (interpreterEx.CallStack != null)
 				{
@@ -488,33 +494,6 @@ namespace MoonSharp.Hosting
 			sb.Append("]}");
 			AppendOutput(sb, printed);
 			sb.Append('}');
-		}
-
-		/// <summary>
-		/// Reads the position MoonSharp puts in front of a message, "chunk:(line,from-to): text": the chunk is
-		/// everything before the first ":(" that is followed by digits and a comma. Plain code rather than a
-		/// Regex keeps System.Text.RegularExpressions (94 KB brotli) out of the browser download.
-		/// </summary>
-		static void ParseLocation(string message, out string chunk, out int line)
-		{
-			for (int at = message.IndexOf(":(", StringComparison.Ordinal); at >= 0; at = message.IndexOf(":(", at + 1, StringComparison.Ordinal))
-			{
-				int end = at + 2;
-				int value = 0;
-
-				while (end < message.Length && message[end] >= '0' && message[end] <= '9' && end - at < 11)
-					value = value * 10 + (message[end++] - '0');
-
-				if (end > at + 2 && end < message.Length && message[end] == ',')
-				{
-					chunk = message.Substring(0, at);
-					line = value;
-					return;
-				}
-			}
-
-			chunk = null;
-			line = -1;
 		}
 
 		static double ElapsedMs(long start)

@@ -61,7 +61,10 @@ Every call takes and returns JSON text. A result is an envelope:
 - `runtime`: the script raised an error. When its value is not a string
   (`error({ code = 7 })`, `error()`), `message` is what the value's `__tostring`
   gives, else "(error object is a table value)"; `chunk` and `line` say where it
-  was raised. The value itself is not in the envelope.
+  was raised. The value itself is not in the envelope. `chunk` and `line` are the
+  position that the interpreter gave the error, not a reading of `message`, whose
+  text is the script's: `error("other.lua:(99,1): x", 0)` and a message that a script
+  caught and raises again with level 0 have `null` for both.
 - `input`: the arguments are not valid for the contract (bad JSON, an integer beyond 2^53).
 - `output`: the result cannot be expressed as JSON (a function, a cycle, NaN).
 - `host`: an unknown module or function, or an exception from host code.

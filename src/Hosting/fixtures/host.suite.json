@@ -31,6 +31,17 @@
     { "name": "nor what invoke calls", "module": "honest", "function": "get", "args": [], "expect": "honest" },
     { "name": "a script that removes require", "op": "run", "chunk": "remove.lua", "source": "require = nil return type(require)", "expect": "nil" },
     { "name": "does not stop the host's load", "op": "load", "chunk": "later", "source": "return { f = function() return 3 end }",
-      "expect": { "module": "later", "functions": ["f"] } }
+      "expect": { "module": "later", "functions": ["f"] } },
+    { "name": "an error message that looks like a position, with a level", "op": "run", "chunk": "real.lua",
+      "source": "\n\nerror('evil.lua:(99,1-2): made up')",
+      "expectError": { "kind": "runtime", "messageContains": "real.lua:(3,5-35): evil.lua:(99,1-2): made up", "chunk": "real.lua", "line": 3 } },
+    { "name": "a chunk name that looks like a position", "op": "run", "chunk": "evil.lua:(99,1-2): made up",
+      "source": "\nerror('boom')",
+      "expectError": { "kind": "runtime", "chunk": "evil.lua:(99,1-2): made up", "line": 2 } },
+    { "name": "the position of an error in a coroutine", "op": "run", "chunk": "co.lua",
+      "source": "local f = coroutine.wrap(function()\n error('inside') end)\n\nf()",
+      "expectError": { "kind": "runtime", "messageContains": "co.lua:(2,", "chunk": "co.lua", "line": 2 } },
+    { "name": "the position of a syntax error in a module", "op": "load", "chunk": "nosyntax", "source": "x = 1\ny = = 2",
+      "expectError": { "kind": "syntax", "chunk": "nosyntax", "line": 2 } }
   ]
 }

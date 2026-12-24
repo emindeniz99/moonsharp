@@ -2833,6 +2833,21 @@ or by a `create` without a name; it has no name, so `"context":"default"` is a c
 
 **Affected:** clients that never called `create`: call it once for each context, or name none.
 
+## `chunk` and `line` of a host's error come from the interpreter
+
+**Before:** the hosts read `chunk` and `line` of an error envelope from the text of the message, up to the first
+`:(line,`. A script writes that text: `error("other.lua:(99,1): x", 0)` gave `"chunk":"other.lua","line":99`, and so
+did a chunk name of that form. An error that left `coroutine.wrap` had the line of the call of the wrapped
+function.
+
+**After:** they are the position that the interpreter put in front of the message
+(`InterpreterException.ChunkName` and `Line`, new). An error with level 0 has `null` for both, also a message
+with a position that a script caught and raises again with `error(m, 0)`; the message is unchanged. An error in
+a wrapped coroutine has the line where it was raised.
+
+**Affected:** hosts that show `line` for errors that scripts raise again with level 0: the position is still in
+`message`.
+
 ## `validate` of a host keeps nothing
 
 **Before:** a `Script` keeps every chunk that it loads, and `validate` loaded one. A source of 24 KB counted 1.6 MB

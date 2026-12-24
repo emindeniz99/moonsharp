@@ -21,6 +21,7 @@ namespace MoonSharp.HostCheck
 			RepeatedFields();
 			ContextsAreCreated();
 			ValidateKeepsNothing();
+			ThePositionIsTheInterpreters();
 
 			Console.WriteLine(s_Failures == 0 ? "host check: all passed" : "host check: " + s_Failures + " failed");
 			return s_Failures;
@@ -190,6 +191,24 @@ namespace MoonSharp.HostCheck
 			Check("a validate that fails says where", r.Contains("\"kind\":\"syntax\"") && r.Contains("\"chunk\":\"bad.lua\",\"line\":1"), r);
 			r = host.Run("after.lua", "return g1", null);
 			Check("and what was validated did not run", r.Contains("\"value\":null"), r);
+		}
+
+		// chunk and line of an error were read from the text of its message, which a script writes.
+		static void ThePositionIsTheInterpreters()
+		{
+			ScriptHost host = ScriptHost.Create(false);
+
+			string r = host.Run("main.lua", "error('evil.lua:(99,1-2): fake', 0)", null);
+			Check("an error with level 0 has no position", r.Contains("\"chunk\":null,\"line\":null"), r);
+
+			r = host.Run("main.lua", "local ok, m = pcall(error, 'deep') error(m, 0)", null);
+			Check("nor has a message that is raised again", r.Contains("\"chunk\":null,\"line\":null"), r);
+
+			r = host.Run("main.lua", "\nerror('evil.lua:(99,1-2): fake')", null);
+			Check("with a level, the position is that of the level", r.Contains("\"chunk\":\"main.lua\",\"line\":2"), r);
+
+			r = host.Run("x:(7,1-2): fake", "\n\nerror('boom')", null);
+			Check("a chunk name that looks like a position is the chunk", r.Contains("\"chunk\":\"x:(7,1-2): fake\",\"line\":3"), r);
 		}
 	}
 }

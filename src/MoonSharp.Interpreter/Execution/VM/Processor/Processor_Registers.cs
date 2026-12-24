@@ -2634,6 +2634,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					int function = bp - frame.ArgCount - 1;
 
+					// As stack code counts them (ExecMkTuple).
+					if (count >= 64)
+						RegisterWork(count >> 2);
+
 					for (int k = 0; k < count; k++)
 						items[function + k].Set(ref items[first + k]);
 

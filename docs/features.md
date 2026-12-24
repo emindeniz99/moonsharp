@@ -6,9 +6,8 @@ The list of the original project, brought up to date for this fork.
 * Strings are text in UTF-16, for good: `#"é"` is 1 and `#"😀"` is 2 ([why and what else](lua-differences.md#strings-are-text-in-utf-16-for-good))
 * Support for metalua style anonymous functions (lambda-style), in Lua 5.2
 * **Debugger** support via Debug Adapter Protocol e.g. Visual Studio Code ([docs/debugging.md](debugging.md))
-* Runs on .NET 4.5, .NET Platform (formerly Core), Mono, Xamarin and Unity
-* Runs on Ahead-of-time platforms like iOS
-* Runs on IL2CPP converted code
+* One library for `netstandard2.0` and `net45`: tested on .NET, Mono and NativeAOT, in browsers (WebAssembly), and as IL2CPP code
+  of Unity 2021.3, 2022.3 and 6000.0 on Linux ([where it runs](ROADMAP.md#where-it-runs)); no Unity editor and no iPhone has run this fork yet
 * No external dependencies, implemented in as few targets as possible
 * Interop with CLR objects, with code generated at run time where the platform allows it, and at compile time by the [source generator](source-generator.md)
 * Interop with methods, extension methods, overloads, fields, properties and indexers supported

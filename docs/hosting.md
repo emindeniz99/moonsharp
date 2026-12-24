@@ -182,11 +182,9 @@ own timeout.
 
 Which limit to choose: an instruction limit is deterministic, so a script
 that passes in tests passes in production on any machine, but the count per
-statement changes when the compiler does (the [register engine](register-code.md) counts fewer than the stack engine did): a numeric `for` loop that adds to a
-local costs 2 instructions per iteration since the fused loop opcode (10
-before). 1,000,000 instructions of that loop take 7.5 ms on the machine in
-"Status" (warm worker, median of 30); library calls cost more time per
-instruction. A time limit bounds latency whatever the
+statement changes when the compiler does, and the [register engine](register-code.md) counts fewer than the stack engine did, about half
+in a loop. So measure your own scripts with room to spare, and measure again after an update. Library calls cost more time per
+instruction than a loop. A time limit bounds latency whatever the
 script does between checks, and a context can set both.
 
 The stack guard needs no option: recursion that passes through C# code (a
@@ -572,7 +570,7 @@ The enum, exception and allocation fixes do not depend on the runtime.
 UnityLinker keeps the members that the annotations name, at every stripping
 level. That, and the suite as IL2CPP code without the engine, are in
 [research/2026-12-23-il2cpp-without-unity.md](research/2026-12-23-il2cpp-without-unity.md).
-A Unity player has not run.
+No Unity player has run since the Android phone of October 2026 ([comparison](comparison-xlua-ng.md)).
 
 ### Measurements
 
@@ -686,7 +684,7 @@ Prefer the NativeAOT backend there: no .NET install, 38 ms start, full speed
 from the first call and the smallest memory. Prefer CoreCLR when scripts call
 registered C# types: under NativeAOT, a conversion to a collection of a value
 type the app never instantiates has no native code
-([ROADMAP.md](ROADMAP.md), "Next: CLR interop").
+([ROADMAP.md](ROADMAP.md#open-c-types-and-calls)).
 
 The worker stays the default, and this branch does not change it:
 
@@ -806,7 +804,7 @@ constants and names too, and one that does not compile leaves nothing behind. Th
 debugger or the host reads them. These sizes are constants, so a script counts
 almost the same on every runtime. Compiled code counts 36 bytes per instruction
 and what the instructions refer to: about 350 bytes for `a = 1`, 3 KB for an
-average function. Memory that the script no longer refers to does not count.
+average function, and its [register code](register-code.md) on top. Memory that the script no longer refers to does not count.
 When a script has allocated as much as its limit leaves, MoonSharp walks over
 everything the script can reach, adds it up, and lets the script go on if that
 fits. A long-running script that only makes garbage is never stopped.
@@ -1174,7 +1172,7 @@ Measured on 2026-10-28 on a 4-core Intel Xeon 2.1 GHz cloud VM, Ubuntu 24.04.
 | Spring Boot 4.1 sample over HTTP | 4/4 |
 | Fixtures on .NET (default culture and invariant globalization), Chromium, the Java worker, CoreCLR and NativeAOT in process, and the Spring Boot sample, rerun with the `mise.toml` tools (SDK 10.0.402, .NET 8.0.32, Temurin 17.0.20.1, Maven 3.10.0, Node 24.22.1, CMake 4.4.4) | all pass |
 | iOS Safari, Android Chrome, desktop Safari | not run; Playwright's WebKit build on Linux stands in for Safari's engine, not for Safari on a device |
-| Unity Editor, Android/iOS IL2CPP | not run (no Unity licence or devices here) |
+| Unity Editor, iPhone | not run (no Unity licence or devices here); an older state ran on one [Android phone](comparison-xlua-ng.md) in October 2026 |
 | Windows/macOS hosts | not run |
 
 Browser download: see "Browser budget". Cached `invoke` from JavaScript,

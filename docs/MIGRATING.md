@@ -896,7 +896,7 @@ on such a member being missing, and Hardwire and LuaCATS output for types
 whose base classes declare public statics: the new members appear on the
 derived type too. For example, a registered Unity component now also exposes
 the public static methods of `UnityEngine.Object`, such as `Destroy` and
-`Instantiate`.
+`Instantiate`. (Those of an engine's classes are [hidden again](#scripts-do-not-see-what-unitys-classes-call-by-name).)
 
 ## Lists and dictionaries become tables under automatic registration
 
@@ -4929,6 +4929,89 @@ with `params DynValue[]` and `params object[]`. The compiler of the .NET SDK tak
 **After:** three overloads that end with the token. Code compiled before still finds the methods it was compiled against.
 
 **Affected:** nobody has to change code; a game in Unity can drop the `new DynValue[0]` it had to pass.
+
+## Scripts do not see what Unity's classes call by name
+
+**Before:** a registered `MonoBehaviour` showed scripts every public member of its base classes. `hero:SendMessage("Secret")`,
+`hero:Invoke("Secret", 0)` and `hero:StartCoroutine("Secret")` ran any method of the object with that name, also a private one, in every
+sandbox. `Hero.Destroy(x)` and the other static members of `UnityEngine.Object` came with each component too.
+
+**After:** a type that derives from a class of Unity does not show what it inherits from there and what
+
+- reaches C# by a name in text: `SendMessage`, `SendMessageUpwards`, `BroadcastMessage`, `Invoke`, `InvokeRepeating`,
+  `StartCoroutine(string)`. For Godot: `Call`, `Callv`, `CallDeferred`, `Get`, `Set`, `EmitSignal`, `Rpc` and their relatives;
+- is static, but for operators: `Destroy`, `Instantiate`, `FindObjectsOfType`, `DontDestroyOnLoad`.
+
+`name`, `transform`, `enabled`, `gameObject`, `GetComponent`, `CancelInvoke` and the rest stay. The error names the reason and the way back.
+All ways to bind do the same: reflection, generated bindings, Hardwire. LuaCATS lists the same members.
+
+To show one, write `[MoonSharpShowMember("SendMessage")]` on the class, or a public method of your own that sends what scripts may send.
+A class of the engine that you register itself shows what it declares: `UnityEngine.Object` its `Destroy`, and **`GameObject` its
+`SendMessage`**. Take that away with
+`((DispatchingUserDataDescriptor)UserData.RegisterType<GameObject>()).RemoveMember("SendMessage")`, and the same for `SendMessageUpwards`
+and `BroadcastMessage`.
+
+**Affected:** scripts that call these methods on a component. Bindings that were generated or hardwired before have to be made again.
+
+## Syntax errors name what is missing, as Lua does
+
+**Before:** most syntax errors said "unexpected symbol near" the token: `if x = 1 then end` gave "unexpected symbol near '='", a block
+without its `end` gave "unexpected symbol near '<eof>'". A closing bracket named its opening one on the same line too
+("')' expected (to close '(' at line 1)"), and `function f(a,) end` loaded.
+
+**After:** the texts of Lua 5.2.4 and 5.5.1, which are the same: "'then' expected near '='", "'do' expected", "<name> expected",
+"'=' or 'in' expected", "function arguments expected near '='", "syntax error near 'x'" for an expression that is no statement,
+"'end' expected (to close 'if' at line 1) near <eof>" for a block (the opening keyword is named when it is on another line, and the end
+of the chunk is `<eof>` without quotes), and "<name> or '...' expected near ')'" for the comma. `SyntaxErrorException` and its
+`IsPrematureStreamTermination` are as before. A template library that passes the message of `load` on to its user (etlua does) now
+passes Lua's.
+
+**Affected:** scripts, tests and tools that compare the text of a syntax error; a chunk with a comma before the `)` of its parameters.
+
+## The levels of `error` do not count a function that ended in a tail call
+
+**Before:** in `local function raise(m) error(m, 2) end` and `local function check(m) return raise(m) end`, an error raised through
+`check("x")` had the position of the `return` in `check`. In Lua 5.2 and 5.5 `check` has no frame any more after its tail call, so level 2
+is the function that called `check`. Here the frame stays (below `ScriptOptions.TailCallOptimizationThreshold`), and `error` counted it.
+
+**After:** `error` steps over a frame of a script's function whose call of another script's function was `return f(...)`: the position is
+the line that called `check`, or none where Lua has none (the caller is `pcall` or the start of a coroutine). `return error(m, 2)` and
+`return pcall(f)` keep their frame, as in Lua, because the function called is a C function there. `debug.traceback` and `debug.getinfo`
+still list the frame ([docs/lua-differences.md](lua-differences.md)).
+
+**Affected:** scripts and tests that compare the position in such a message. The library lunajson reports parse errors this way.
+
+## `require` names the module that does not compile
+
+**Before:** `require "bad"` of a module with a syntax error raised the syntax error alone: "bad.lua:(1,10-11): unexpected symbol near '='".
+
+**After:** "error loading module 'bad' from file 'bad.lua':", a new line, a tab and that message, as in Lua 5.2 and 5.5 and as a file
+that the loader cannot read already had. The same goes for a module that is a dump while `Options.BinaryChunks` refuses dumps. The
+exception is still a `SyntaxErrorException` with the chunk and the line of the module; only its `DecoratedMessage` is longer.
+
+**Affected:** hosts and tests that compare the whole text of such an error.
+
+## `tostring` writes an address with `0x`
+
+**Before:** `tostring({})` was "table: 000000E9": eight hexadecimal digits in capitals. Lua writes "table: 0x5581e3c0a2b0".
+
+**After:** "table: 0x000000e9", and the same for a function, a coroutine, a userdata without `__tostring`, a file ("file (0x000000e9)")
+and `%p` of `string.format` in a Lua 5.5 script. The number is still a count of objects, not a place in memory, and
+`RefIdObject.FormatTypeString` writes it this way for a host too. Tests of libraries look for the shape: the specs of luassert match
+"table: 0x%x+".
+
+**Affected:** scripts, tests and logs that compare the text of such a value.
+
+## `os.setlocale` answers "C" or nil
+
+**Before:** `os.setlocale` returned "n/a" for every call.
+
+**After:** as Lua does where only the C locale is installed: "C" for a query (`os.setlocale()`), for "C", "POSIX" and the empty string,
+and nil for any other locale; a category that Lua does not know is a "bad argument #2 ... (invalid option ...)". The interpreter never
+follows the locale of the machine, so nothing else changes. A library that tries a locale with a decimal comma and takes a name as
+success (dkjson's tests do) now sees that it cannot have it.
+
+**Affected:** scripts that compared the result with "n/a".
 
 ## What the original changed between 2.0.0 and the base of this fork
 

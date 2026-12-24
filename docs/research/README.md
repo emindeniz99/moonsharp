@@ -20,6 +20,7 @@ clones are named by repository and commit, not by a local path.
 | [puerts-quickjs.md](puerts-quickjs.md) | Binding and interpreter techniques from PuerTS and QuickJS |
 | [moonsharp-profile.md](moonsharp-profile.md) | Where MoonSharp spends time and allocations |
 | [UpgradeFrom2](../../src/DevTools/Research/UpgradeFrom2/README.md) | A host and the tutorials of 2016 on MoonSharp 2.0.0 from NuGet and on this library, 2026-12-24: what [upgrading.md](../upgrading.md) lists |
+| [2026-12-24-debugger-traps.md](2026-12-24-debugger-traps.md) | What an attached debugger costs on both engines (6 to 12 times), where the time goes, breakpoints as traps, and a stop that suspends a script in place of freezing the game: what each takes |
 | [table-order.md](table-order.md) | Table array part and `pairs` order, measured |
 | [register-vm-spike.md](register-vm-spike.md) | Register VM prototype (branch `spike/register-vm`): gain over fusion and Lua-CSharp, coverage, what a rewrite needs |
 | [lua52-conformance.md](lua52-conformance.md) | Where the fork differs from Lua 5.2.4: the official test suite and 5,710 differential cases, with causes, fix sizes and a top 10 |
@@ -70,3 +71,7 @@ clones are named by repository and commit, not by a local path.
 | [landscape/LANDSCAPE.md](landscape/LANDSCAPE.md) | Every way to run server-delivered logic on Unity, browsers and the JVM, compared |
 | [2026-12-24-loops-without-tuples.md](2026-12-24-loops-without-tuples.md) | A generic `for` with its three values on the stack: 248 to 288 bytes a loop to 0, the instructions of seven loops on .NET 8 and Mono, what is left |
 | [2026-12-24-await.md](2026-12-24-await.md) | A script that waits for a C# task: the design (a wait is a forced yield that carries the work), where a script cannot wait, limits and cancellation, IL2CPP and threads, and what was built and measured |
+| [2026-12-24-next-engine-verdict.md](2026-12-24-next-engine-verdict.md) | The plan after the register engine: seven steps with the experiment that stops each, what is not done, and which of the three studies below is right where they differ. Read this one first |
+| [2026-12-24-next-engine-design.md](2026-12-24-next-engine-design.md) | The engine from first principles: what one instruction, one call and one table cost as IL2CPP code, and seven steps ranked by gain against risk |
+| [2026-12-24-next-engine-world.md](2026-12-24-next-engine-world.md) | What the fastest interpreters do today, ten ideas from them, and what no source could answer |
+| [2026-12-24-next-engine-safe-modern.md](2026-12-24-next-engine-safe-modern.md) | Twelve choices that cannot change after the first release without breaking games |

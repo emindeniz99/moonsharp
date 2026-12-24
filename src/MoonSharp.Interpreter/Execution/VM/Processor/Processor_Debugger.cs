@@ -586,6 +586,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
+		/// <summary>
+		/// Whether a call of the script made this frame of a script's function as a tail call: its caller does
+		/// nothing after it but return its results. Lua gives such a caller's frame to the function it calls;
+		/// here the frame stays below the threshold of the tail call optimisation, and the levels of error()
+		/// step over it. A metamethod returns to the same place and is no tail call.
+		/// </summary>
+		internal bool CalledAsTailCall(WatchItem frame)
+		{
+			int address = frame.RetAddress;
+
+			if (frame.FrameIndex < 0 || frame.Address < 0 || address < 1 || address >= m_RootChunk.Count)
+				return false;
+
+			OpCode call = m_RootChunk.Code[address - 1].OpCode;
+			ref CodeInstruction I = ref m_RootChunk.Code[address];
+
+			return (call == OpCode.Call || call == OpCode.ThisCall) && I.OpCode == OpCode.Ret && I.NumVal == 1;
+		}
+
 		internal List<WatchItem> Debugger_GetCallStack(SourceRef startingRef)
 		{
 			List<WatchItem> wis = new List<WatchItem>();

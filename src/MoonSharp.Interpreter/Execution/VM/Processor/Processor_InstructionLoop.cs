@@ -62,6 +62,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			CodeInstruction[] code;
 			ValueStack stack = m_ValueStack;
 			DebugContext debug = m_Debug;
+			CodeInstruction plain = default(CodeInstruction);
 
 			// Instructions that enter or leave a script function, or that end in a trap, come back here.
 			frame_changed:
@@ -76,7 +77,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// running function.
 			code = m_RootChunk.Code;
 
-			ref CodeInstruction i = ref code[instructionPtr];
+			// A reference that starts at a local variable may point to one later; the loop sets it before each use.
+			ref CodeInstruction i = ref plain;
 
 			while (true)
 			{
@@ -94,7 +96,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					// The debugger sees every instruction that a fused one replaces.
 					if (debug.ActiveDebugger != null)
 					{
-						i = ref Unfused(ref code[instructionPtr]);
+						// A copy with the instruction's own opcode, in a local variable: an array for each instruction was
+						// a third to two thirds of the time of a debugged script.
+						plain = code[instructionPtr];
+						plain.FusedOpCode = plain.OpCode;
+						i = ref plain;
 						goto dispatch;
 					}
 				}
@@ -1310,16 +1316,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		// Instructions between two calls of ScriptOptions.InterruptHandler (QuickJS polls as often).
 		const int INTERRUPT_INTERVAL = 10000;
-
-		/// <summary>
-		/// A copy of an instruction without its fused opcode, for the debugger.
-		/// </summary>
-		private static ref CodeInstruction Unfused(ref CodeInstruction i)
-		{
-			CodeInstruction[] copy = { i };
-			copy[0].FusedOpCode = i.OpCode;
-			return ref copy[0];
-		}
 
 		/// <summary>
 		/// The slow path of the instruction loop, before the instruction at <paramref name="instructionPtr"/> runs.
@@ -4282,7 +4278,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						? dispatching.SetUserData(this.GetScript(), ud, constantKey, originalIdx, value, isNameIndex)
 						: ud.Descriptor.SetIndex(this.GetScript(), ud.Object, constantKey ?? originalIdx.ToDynValue(), value.ToDynValue(), isNameIndex)))
 					{
-						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String ?? idx.ToDynValue().ToPrintStringPlain()));
+						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor, idx.String ?? idx.ToDynValue().ToPrintStringPlain()));
 					}
 
 					return instructionPtr;
@@ -4778,7 +4774,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (!found)
 					{
-						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String ?? idx.ToDynValue().ToPrintStringPlain()));
+						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor, idx.String ?? idx.ToDynValue().ToPrintStringPlain()));
 					}
 
 					if (m_Script.MemoryLimit != 0)

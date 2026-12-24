@@ -436,6 +436,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertAbout(400000, "held = load('return \"' .. " + text + " .. '\"')()");
 		}
 
+		// Each place in the code with { [s] = v } kept the first s it saw.
+		[Test]
+		public void MemoryLimit_CodeKeepsNoKeysOfTheScript()
+		{
+			Script s = Limited();
+			s.DoString("code = {} for i = 1, 200 do code[i] = 'do local t = { [key(' .. i .. ')] = 1 } end ' end code = load(table.concat(code)) function key(i) return ('x'):rep(100000) .. i end");
+			long before = GC.GetTotalMemory(true);
+			s.DoString("code()");
+			// 40 MB of keys
+			Assert.Less(GC.GetTotalMemory(true) - before, 15 * MB);
+		}
+
 		// The names of a load that failed stayed for as long as the Script, and no measurement found them.
 		[Test]
 		public void MemoryLimit_AFailedLoadKeepsNoNames()
@@ -452,6 +464,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(6, s.DoString("local n1, new = 2, 3 return old + n1 + new").Number);
 
 			AssertStopped("held = {} for i = 1, 1e6 do held[i] = load('return a' .. i) end");
+		}
+
+		// The context of a C# function's call is used again by the next call at its depth. Until then it kept the last
+		// function, and an iterator of gmatch keeps its text: one text for each depth, which no measurement found.
+		[Test]
+		public void MemoryLimit_AnIteratorThatIsDoneKeepsNoText()
+		{
+			Script s = Limited();
+			var texts = new List<WeakReference>();
+			s.Globals["seen"] = DynValue.NewCallback((c, a) => { texts.Add(new WeakReference(a[0].String)); return DynValue.Void; });
+			s.Globals["alive"] = (Func<double>)(() => { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return texts.FindAll(t => t.IsAlive).Count; });
+			double alive = s.DoString(@"
+				local function at(depth, text)
+					if depth > 0 then local r = at(depth - 1, text) return r end
+					seen(text)
+					for a in text:gmatch('^y') do end
+				end
+				for i = 60, 1, -1 do at(i * 12, ('x'):rep(100000) .. i) end
+				return alive()").Number;
+			// 60 texts of 200 KB under a limit of 4 MB
+			Assert.Less(alive, 30);
 		}
 
 		[Test]
@@ -699,8 +732,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// the state of a loop, and a result that waits for the next argument
 			AssertMeasuredInside(2000000, "for k, v in next, { [('x'):rep(1000000)] = 1 } do k = nil return measure() end");
 			AssertMeasuredInside(2000000, "local function two() return ('x'):rep(1000000), 1 end local function second(a, b) return b end return second(two(), measure())");
-			// 8,192 frames of 72 bytes, and 16,384 values of 24
-			AssertMeasuredInside(8192 * 72 + 16384 * 24, "local function f(n) if n == 0 then return measure() end return (f(n - 1)) end return f(5000)");
+			// 8,192 frames of 72 bytes, 16,384 values of 24, and the two arrays for the C# call at the top
+			AssertMeasuredInside(8192 * 72 + 16384 * 24 + 2 * 10000 * 8, "local function f(n) if n == 0 then return measure() end return (f(n - 1)) end return f(5000)");
 		}
 
 		[Test]

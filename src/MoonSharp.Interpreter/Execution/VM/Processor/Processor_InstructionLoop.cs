@@ -3401,8 +3401,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (tbl.Type != DataType.Table)
 				throw new InternalErrorException("Unexpected type in table ctor : {0}", tbl);
 
-			// { x = v } has the same key object every time.
-			if (key.Type == DataType.String)
+			// { x = v } has the same key object every time. The cache keeps it, so not { [s] = v } with a long s.
+			if (key.Type == DataType.String && (i.Cache != null || ((string)key.Object).Length < 64))
 			{
 				FieldCache cache = i.Cache ?? (i.Cache = new FieldCache((string)key.Object));
 

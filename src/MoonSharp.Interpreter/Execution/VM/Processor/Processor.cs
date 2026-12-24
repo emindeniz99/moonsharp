@@ -450,6 +450,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			meter.Add(m_ValueStack);
 			m_ExecutionStack.Measure(meter);
+			MeasureCallObjects(meter);
 
 			if (m_YieldValues != null)
 				meter.Bytes += (long)MemoryMeter.ValueBytes * m_YieldValues.Length; // empty between two yields

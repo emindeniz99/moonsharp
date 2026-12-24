@@ -84,7 +84,8 @@ namespace DocSamples
 			["await.md csharp 3"] = new Context { Output = "6 8" },
 			// Start, then OnDestroy while the script waits: the catch block of the sample takes the cancellation.
 			["await.md csharp 4"] = new Context { Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;", Output = "both started\nfast\nslow" },
-			["await.md csharp 5"] = new Context
+			["await.md csharp 5"] = new Context { Only = "5.5", Output = "waited\ndoor closed\nafter" },
+			["await.md csharp 6"] = new Context
 			{
 				Types = "namespace UnityEngine { public class MonoBehaviour { } public static class Debug { public static void LogError(object m, object o) { System.Console.WriteLine(m); } } }",
 				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;",

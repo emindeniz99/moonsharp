@@ -413,11 +413,13 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - **A scheduler written in Lua stands still** while one of its coroutines waits (`coroutine.resume` passes the wait on). The
   page shows the pattern that works, one `CallAsync` for each ([await.md](await.md#several-scripts-that-wait-side-by-side)).
   A `coroutine.resume` that returns a third kind of result would need a decision about what scripts see.
-- **After the merges of `feat/register-vm` and `feat/lua-5.5`**: the error position of a failed task in register code, and that
-  abandoning a waiting coroutine runs no close handler (section 6 of the note).
-  With `feat/lua-5.5`, `m_ValueStack.Push(awaited)` in `Processing_LoopValue` must become `PushFromHost(awaited)`: git reports
-  no conflict there, and a C# integer would stay an integer in a Lua 5.2 script (found by the fuzzing session). And a wait
-  inside a function with a `<close>` variable: the closer runs after the wait, or when the coroutine is closed while it waits.
+- **After the merge of `feat/register-vm`**: the error position of a failed task in register code (section 6 of the note).
+- **`ValueTask<T>` by reflection in an IL2CPP player** is the stripped-awaiter error at every level ([await.md](await.md#in-a-player),
+  measured with Unity's linker). Not tried: Low and Medium, whether link.xml repairs it as the text says, generated bindings.
+  Keeping `ValueTask`1` in the package's link.xml was decided against (no entries for types the library does not use).
+- **Work whose coroutine a script closed** (`coroutine.close` of a coroutine that waits): its result is taken by nobody, so a
+  failed task of it stays unobserved. After a cancel and after `Abandon` through `CallAsync` it is taken and dropped.
+- **A `__close` handler cannot wait**, as it cannot yield: the same gap as under "What Lua 5.5 mode still lacks".
 
 ## Later: features for scripts that a backend delivers
 

@@ -8,6 +8,11 @@ local text = web:Get("https://example.com/news")   -- waits here
 show(text)
 ```
 
+**In an IL2CPP player generate the bindings of types whose methods return `ValueTask`, UniTask or `Awaitable`**
+([source-generator.md](source-generator.md)). By reflection only `Task` and `Task<T>` are safe there: code stripping
+removes what reflection needs of the others, at every stripping level for `ValueTask`, and the call is then an error
+that says so ([In a player](#in-a-player)).
+
 The design, with the reasons, is in [research/2026-12-24-await.md](research/2026-12-24-await.md).
 
 ## C#: a method that returns a task
@@ -65,6 +70,8 @@ getResult)` makes one from three delegates, for work that is no task.
   The message is the one that the same function gives when it throws at once: with the position of the call,
   `script.lua:(3,13-28): `, when the script calls it, and without one in `pcall(wait, 2)`.
 - **A task as a value** (in a property, in a table, as an argument) is not waited for. Only what a call returns is.
+- **The result is converted as the result of any call**: a `Task<int>` gives an integer in a Lua 5.5 script and a float
+  in a Lua 5.2 script ([MIGRATING.md](MIGRATING.md#c-and-the-integers-of-lua-55)).
 
 ## The host: three ways to run a script that waits
 
@@ -104,8 +111,8 @@ Console.WriteLine(six.Number + " " + result.Number);   // 6 8
   when it completes on another thread. Without one (a console program, a server) it continues where the task completed,
   as `await` does in C#. Until the task of the call is done, nothing else may use the `Script`.
 - **Stopping.** Cancelling the token while the script waits ends the call at once with an `OperationCanceledException`.
-  **No Lua code runs after that**: no `pcall` handler, no cleanup that the script meant to do after the call. What must
-  be closed belongs to C#. The coroutine is dead and stays dead. The C# work is not stopped: give it the same token.
+  **No Lua code runs after that**: no `pcall` handler, no cleanup that the script meant to do after the call, no
+  `__close` written in Lua. What must be closed belongs to C# ([below](#variables-to-be-closed-lua-55)). The coroutine is dead and stays dead. The C# work is not stopped: give it the same token.
   When it is done after all, its result is taken and dropped, and an exception of it goes to nobody.
   Without a driver, `coroutine.Abandon()` does the same.
 - **One owner.** A coroutine that `CallAsync` or `ResumeAsync` drives is not the host's to resume until their task is
@@ -167,6 +174,44 @@ await Task.WhenAll(running);   // both started, fast, slow
 A scheduler in Lua that only waits for frames or for seconds needs none of this: it yields with `coroutine.yield`, as
 in [frame-garbage.md](frame-garbage.md), and no task is involved.
 
+## Variables to be closed (Lua 5.5)
+
+A `local x <close>` and the closing value of a generic `for` work across a wait as they do across a yield. Nothing is
+closed while the script waits; the variable is closed when its scope ends afterwards, also when the task fails, and
+then its `__close` gets the error.
+
+```csharp
+using System.Threading.Tasks;
+
+var script = new Script();
+script.Options.DebugPrint = Console.WriteLine;
+script.Globals["wait"] = DynValue.NewCallback((context, args) => context.Await(Task.Delay(20)));
+
+await script.DoStringAsync(@"
+    local function door(name)
+        return setmetatable({}, { __close = function() print(name .. ' closed') end })
+    end
+
+    do
+        local d <close> = door('door')
+        wait()
+        print('waited')
+    end
+    print('after')");   // waited, door closed, after
+```
+
+- **A `__close` cannot wait**, as it cannot yield in this interpreter: it gets the error "attempt to wait for a task
+  across a CLR-call boundary". Do the work that waits before the scope ends.
+- **A cancel, and `coroutine.Abandon()`,** run no Lua code, so a `__close` that is a Lua function is not called and its
+  variable counts as closed. A `__close` that is a C# function is the host's own clean-up and is called, the last
+  declared first and the coroutines that wait with the call before it, on the thread that cancels, with the text of an `OperationCanceledException` as the error. A lock or
+  a file that must not stay open when a call is cancelled belongs in such a value.
+- **`coroutine.close(co)`** of a coroutine that waits for C# work closes its variables, Lua handlers included, and
+  leaves it dead. The work is not stopped. A script that waits with that coroutine, inside `coroutine.resume(co)`,
+  continues when the work is done and gets `false, "cannot resume dead coroutine"`.
+- **`for page in coroutine.wrap(f), nil, nil, closer do`**: the iterator may wait in every round, and the closing value
+  is closed when the loop ends or is left with `break`.
+
 ## Unity and IL2CPP
 
 Everything runs on the main thread. The sample "A script that waits" of the package loads a text in the background, shows
@@ -224,11 +269,21 @@ From Unity 2022.2 on, `destroyCancellationToken` of the `MonoBehaviour` is such 
 Use the source generator in a player ([unity-setup.md](unity-setup.md)): it compiles `GetAwaiter()`, `IsCompleted` and
 `GetResult()` ahead of time for the type that your method returns. By reflection `Task` and `Task<T>` work as they are.
 Another awaitable (`ValueTask<int>`, `Awaitable`, UniTask) is found by reflection only when its `GetAwaiter` survived
-code stripping. When it did not, the call is the error "Loader.Get returns ...ValueTask`1[System.Int32], whose
-GetAwaiter was removed by code stripping: use generated bindings ([MoonSharpUserData] with the source generator),
-return a Task, or keep the type in link.xml". Measured with NativeAOT, which removes it even when C# code of the
-program awaits the same type (`ValueTaskTests`; there `[DynamicDependency]` on one `ValueTask<T>` keeps it for all); not measured in an IL2CPP
-player. By reflection each call also boxes the awaiter. A `GetAwaiter` that
+code stripping, and **in an IL2CPP player a `ValueTask<T>` of the framework does not survive it at any level**: the
+linker always strips the framework, also at Minimal. The call is then the error "Loader.Get returns
+...ValueTask`1[System.Int32], whose GetAwaiter was removed by code stripping: use generated bindings
+([MoonSharpUserData] with the source generator), return a Task, or keep the type in link.xml".
+
+| Method registered by reflection returns | Stripping level High | Minimal |
+|---|---|---|
+| `Task<int>` | works | works |
+| `ValueTask<int>` | the error above | the error above |
+| an awaitable of the game's own assembly | the error above | works |
+
+Measured with Unity's linker and il2cpp of 2021.3.45f2, 2022.3.62f3 and 6000.0.85f1 on Linux x64, without the engine;
+Low and Medium, the repair by link.xml and generated bindings were not tried there. NativeAOT removes the method too,
+even when C# code of the program awaits the same type (`ValueTaskTests`; there `[DynamicDependency]` on one
+`ValueTask<T>` keeps it for all). By reflection each call also boxes the awaiter. A `GetAwaiter` that
 is an extension method (Unity's `AsyncOperation`) is not found, by reflection or by the generator: return a task or an
 `Awaitable` from a method of your own.
 

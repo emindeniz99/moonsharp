@@ -91,6 +91,7 @@ static class P
 	static int LastCount;
 	static int Main(string[] argv)
 	{
+		if (Environment.GetEnvironmentVariable("LUA") == "5.2") Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52; 
 		UserData.RegisterType<ObjA>(); UserData.RegisterType<ObjS>(); UserData.RegisterType<H>();
 		string[] progs = System.IO.File.ReadAllText(argv[0]).Split(new[] { "\n----\n" }, StringSplitOptions.None).Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
 		bool boundary = argv.Length > 1 && argv[1] == "boundary"; int bad = 0, runs = 0; var modes = new[] { "done", "manual", "manual-early", "async", "async-inline", "async-pool" };

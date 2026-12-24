@@ -129,7 +129,7 @@ namespace DotNetCoreTestRunner.Dap
 
 			// The error was raised on a thread of the pool. A web page can make a browser send such messages.
 			foreach (string message in new[] { "POST / HTTP/1.1", "<Command", "<Command cmd=\"error_rx\" arg=\"(\" />",
-				"<Command cmd=\"breakpoint\" src=\"x\" line=\"\" col=\"\" />" })
+				"<Command cmd=\"breakpoint\" src=\"x\" line=\"\" col=\"\" />", "<Command cmd=\"breakpoint\" src=\"99\" line=\"1\" col=\"1\" />" })
 			{
 				using var other = new Client(port);
 				other.Send(message);

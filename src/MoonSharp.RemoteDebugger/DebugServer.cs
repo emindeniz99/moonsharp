@@ -376,10 +376,16 @@ namespace MoonSharp.RemoteDebugger
 						if (arg == "set") action = DebuggerAction.ActionType.SetBreakpoint;
 						else if (arg == "clear") action = DebuggerAction.ActionType.ClearBreakpoint;
 
+						int source = int.Parse(xdoc.DocumentElement.GetAttribute("src"));
+
+						// In the queue it would raise an error in the script.
+						if (source < 0 || source >= m_Script.SourceCodeCount)
+							throw new ArgumentException("unknown source");
+
 						QueueAction(new DebuggerAction()
 						{
 							Action = action,
-							SourceID = int.Parse(xdoc.DocumentElement.GetAttribute("src")),
+							SourceID = source,
 							SourceLine = int.Parse(xdoc.DocumentElement.GetAttribute("line")),
 							SourceCol = int.Parse(xdoc.DocumentElement.GetAttribute("col")),
 						});

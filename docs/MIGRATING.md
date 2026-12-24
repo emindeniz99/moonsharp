@@ -3706,3 +3706,13 @@ by `pcall` itself and went on to the next one.
 **After:** that `pcall` returns false and the message.
 
 **Affected:** scripts under a memory limit.
+
+## A static field of a type whose static constructor throws
+
+**Before:** reading or writing such a field threw `TargetInvocationException` in
+`Reflection` mode, and in every mode for a write.
+
+**After:** `TypeInitializationException` with the exception of the constructor
+inside, in every binding mode, as C# throws it.
+
+**Affected:** hosts that catch the exception around a script and look at its type.

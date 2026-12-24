@@ -2,9 +2,10 @@ Fault: the memory limit does not see the tables that json.parse is filling
 Test: unit MemoryLimitTests.MemoryLimit_Json
 
 diff --git a/src/MoonSharp.Interpreter/Script.cs b/src/MoonSharp.Interpreter/Script.cs
+index 26a4828d..e3614372 100755
 --- a/src/MoonSharp.Interpreter/Script.cs
 +++ b/src/MoonSharp.Interpreter/Script.cs
-@@ -168,9 +168,6 @@ namespace MoonSharp.Interpreter
+@@ -170,9 +170,6 @@ namespace MoonSharp.Interpreter
  			foreach (Table metatable in m_TypeMetatables)
  				meter.Add(metatable);
  
@@ -12,5 +13,5 @@ diff --git a/src/MoonSharp.Interpreter/Script.cs b/src/MoonSharp.Interpreter/Scr
 -				foreach (Table table in Unfinished)
 -					meter.Add(table);
  
- 			m_MainProcessor.Measure(meter);
- 			meter.Run();
+ 			if (m_Debugger != null)
+ 				foreach (SourceCode source in m_Sources)

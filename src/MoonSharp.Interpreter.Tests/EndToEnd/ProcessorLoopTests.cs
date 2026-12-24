@@ -222,6 +222,45 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void ProcessorLoop_ANilIsANilWhateverItsSlotHeldBefore()
+		{
+			// The slot of a local that is not declared yet holds a nil the debugger can tell from others. No
+			// comparison, key or library function may see a difference.
+			DynValue r = new Script().DoString(@"
+				local out, n = {}, 0
+				local function late() return nothing end
+				local function none() end
+				do local x, y = 5, 'text' end
+				do
+					::again::
+					local a
+					local b = nil
+					local c = late()
+					local d = none()
+					local e = select(1, a)
+					local t = {}
+					for _, v in ipairs({ 'a == b', 'a == c', 'a == d', 'b == nil', 'a == nil' }) do t[#t + 1] = dynamic.eval(v) and 'T' or 'F' end
+					t[#t + 1] = (a == b and a == c and a == d and a == e and nil == a) and 'T' or 'F'
+					t[#t + 1] = rawequal(a, c) and rawequal(nil, a) and 'T' or 'F'
+					if a ~= b or b ~= d or a ~= nil then t[#t + 1] = 'different' end
+					t[#t + 1] = type(a) .. tostring(b) .. select('#', a, b, c, d, e)
+					t[#t + 1] = tostring(pcall(function() local u = {} u[a] = 1 end)) .. tostring(({})[a])
+					t[#t + 1] = tostring(dynamic.eval('notDeclaredYet'))
+					out[#out + 1] = table.concat(t)
+					n = n + 1
+					local notDeclaredYet = n
+					a, b, c, d, e = n, {}, 'x', true, n
+					if n < 3 then goto again end
+				end
+				local i = 0
+				repeat local p, q i = i + 1 out[#out + 1] = tostring(p == q and p == nil) p, q = i, 'q' until i == 2
+				return table.concat(out, ' ')");
+
+			const string round = "TTTTTTTnilnil5falsenilnil";
+			Assert.AreEqual(round + " " + round + " " + round + " true true", r.String);
+		}
+
+		[Test]
 		public void ProcessorLoop_LeavesNoObjectInAFreeSlot()
 		{
 			// A slot is not always wiped when its value goes, so the object in it must be: the stack would keep

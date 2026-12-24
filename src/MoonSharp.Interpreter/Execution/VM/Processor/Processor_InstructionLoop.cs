@@ -374,6 +374,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if (i.FusedOpCode == OpCode.JEq)
 							{
+								errorPtr = instructionPtr;
 								int equal = FusedEquals(i, basePointer);
 
 								if (equal >= 0)
@@ -537,6 +538,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto frame_changed;
 					case OpCode.ForEachF:
 						{
+							errorPtr = instructionPtr;
 							int next = FusedIteratorStep(i, basePointer);
 
 							if (next < 0)

@@ -161,7 +161,8 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		{
 			CheckFileIsNotClosed();
 
-			if (m_Writer != null)
+			// After a read there is no text to write, and Mono's FileStream loses what it has read ahead.
+			if (m_Writer != null && !m_HasRead)
 				m_Writer.Flush();
 		}
 
@@ -252,8 +253,18 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		protected override void SetBuffering(string mode)
 		{
 			CheckFileIsNotClosed();
-			if (m_Writer != null)
-				m_Writer.AutoFlush = (mode == "no" || mode == "line");
+
+			if (m_Writer == null)
+				return;
+
+			// AutoFlush flushes the stream, see Flush.
+			if (m_HasRead && m_Stream.CanSeek)
+			{
+				SeekToReadPosition();
+				m_HasRead = false;
+			}
+
+			m_Writer.AutoFlush = (mode == "no" || mode == "line");
 		}
 
 		protected internal override bool isopen()

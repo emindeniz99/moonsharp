@@ -307,10 +307,17 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			args.AsType(1, "setvbuf", DataType.Number, true); // the size: a .NET stream gets its own when it opens
 			DynValue flushed = file.FlushAll();
 
-			if (flushed.Type != DataType.Tuple)
-				file.SetBuffering(mode);
+			try
+			{
+				if (flushed.Type != DataType.Tuple)
+					file.SetBuffering(mode);
 
-			return flushed;
+				return flushed;
+			}
+			catch (Exception ex) when (IsDeviceError(ex))
+			{
+				return Failure(ex);
+			}
 		}
 
 		/// <summary>

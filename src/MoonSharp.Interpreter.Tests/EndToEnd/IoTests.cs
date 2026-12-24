@@ -889,5 +889,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					local ok, message, number = io.open('x', 'r'):seek('set', 1)
 					return tostring(ok) .. ' ' .. tostring(message) .. ' ' .. tostring(number)").String));
 		}
+
+		// On Mono the read after the flush left out a part of the file.
+		[Test]
+		public void Flush_BetweenTwoReadsLosesNothing()
+		{
+			CheckLua("true true true", @"
+				local t = {}
+				for i = 1, 5000 do t[i] = string.char(65 + i % 26) end
+				local rest = table.concat(t)
+				local f = io.open(path, 'wb') f:write('ab\n', rest) f:close()
+				local function read(between) local f = io.open(path, 'r+b') f:read('*l') between(f) local s = f:read('*a') f:close() return s == rest end
+				put(read(function(f) f:flush() end), read(function(f) f:setvbuf('no') end), read(function(f) f:seek('cur') f:flush() end))");
+		}
 	}
 }

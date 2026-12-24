@@ -392,6 +392,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `io.close(nil)` is an error; it closed the default output.
 - `io.output(f)`, `io.input(f)` and `f:lines()` refuse a closed file.
 - `os.rename("./x", "x")` succeeds.
+- On Mono, `f:read`, `f:flush` and another `f:read` on a file opened with `"r+"` left out a part of it.
 
 ### Removed
 

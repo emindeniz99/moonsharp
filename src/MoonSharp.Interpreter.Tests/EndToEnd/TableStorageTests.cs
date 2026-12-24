@@ -461,6 +461,46 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return longest;
 		}
 
+		// 4,096 strings that Mono 6.8 gives one hash: its String.GetHashCode is Marvin with a seed written
+		// in mscorlib (12874512). Each row is four characters in two forms that leave Marvin's state the
+		// same. The table must not put them into one chain. (Ordinary strings where the runtime's hash has
+		// a seed of its own, as on .NET 8.)
+		[Test]
+		public void StringKeysWithOneHashOnMonoAreSpread()
+		{
+			int[,] stages =
+			{
+				{ 26590, 49959, 7032, 46326, 38930, 22161, 65, 65 },
+				{ 12553, 38730, 23328, 615, 50259, 42862, 65, 65 },
+				{ 32767, 1088, 49544, 24836, 52198, 35341, 65, 65 },
+				{ 53780, 38202, 1172, 38259, 44237, 52233, 65, 65 },
+				{ 45696, 1969, 36474, 48912, 46941, 29586, 65, 65 },
+				{ 12110, 23377, 45873, 38371, 18941, 25575, 65, 65 },
+				{ 51321, 13080, 42416, 43938, 48624, 7266, 65, 65 },
+				{ 17826, 53271, 21753, 11890, 23126, 19194, 65, 65 },
+				{ 37595, 49687, 34061, 15870, 51856, 1587, 65, 65 },
+				{ 26730, 47527, 54345, 19317, 1578, 12378, 65, 65 },
+				{ 44387, 49799, 29992, 31006, 34453, 18945, 65, 65 },
+				{ 34438, 37820, 6751, 8675, 10220, 29155, 65, 65 }
+			};
+
+			Table table = new Table(new Script());
+
+			for (int i = 0; i < 4096; i++)
+			{
+				char[] key = new char[48];
+
+				for (int stage = 0; stage < 12; stage++)
+					for (int c = 0; c < 4; c++)
+						key[stage * 4 + c] = (char)stages[stage, (i >> stage & 1) * 4 + c];
+
+				table.Set(new string(key), DynValue.True);
+			}
+
+			Assert.AreEqual(4096, table.Pairs.Count());
+			Assert.LessOrEqual(LongestChain(table), 16);
+		}
+
 		[Test]
 		public void NumberKeysChosenForOneBucketAreSpread()
 		{

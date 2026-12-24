@@ -5497,3 +5497,38 @@ way. Every runtime writes what .NET wrote, and a Lua 5.5 script what Lua 5.5.1 w
 
 **Affected:** a host on Mono or Unity that stored or compared such a text with one made before; on .NET nothing changes.
 
+## A stop holds until the host's call has returned
+
+**Before:** when `ScriptOptions.InterruptHandler` returned true or `Script.TimeLimitMs` was over, the VM threw `ScriptInterruptedException`
+once. A C# function between the script and the host, as in `try { f.Call(); } catch (Exception) { }`, could catch it, and the script went on. With a
+handler that says it once, it went on for good.
+
+**After:** the stop holds until the host's outermost call into the `Script` has returned. Whatever catches the exception, it is thrown
+again at the next check: the next function that starts, the next call of the script from C#, the next resume of a coroutine and the next long library
+step. That call ends with `ScriptInterruptedException` also when the C# function was the last thing in it, or asks to wait. C# `__close`
+functions run as before. The next call from outside, and a coroutine that the host resumes, start anew.
+
+**Affected:** hosts that caught `ScriptInterruptedException` inside a callback to stop only a part of a script. Run that part in a `Script` of its own.
+
+## The limits see the time in C# functions
+
+**Before:** the handler and the time limit were asked every 10,000 instructions or library steps. `for i = 1, 50 do slow() end` with a C#
+function of 20 ms ran for a second under a limit of 100 ms.
+
+**After:** they are asked as well when 10 ms or more have gone by between two looks at a clock, which the VM takes after calls of C#
+functions, methods and properties: after each one while they are slow, after every fourth while they are fast. The handler gets **the count of its last call
+again** then, 1 before the first, so a budget such as `n => n >= limit` stops a script at the same instruction as before. A single call of a C#
+function is never cut short.
+
+With a handler or a time limit a call of a C# function costs 5 to 10 ns more, of 60 to 120. Without one nothing changed that could be measured.
+
+**Affected:** handlers that count how often they are called, or that expect a higher count each time.
+
+## A script can go on after a recursion that ran out of memory
+
+**Before:** under `Script.MemoryLimit` a `pcall` caught the "not enough memory" of a deep recursion, but the stacks that it had filled still counted.
+With some limits (one in ten in a test) every allocation after it failed too, until the host's call returned.
+
+**After:** the stacks are given back when the error is caught, as Lua does.
+
+**Affected:** nobody who relied on it; such scripts work now.

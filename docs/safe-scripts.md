@@ -47,7 +47,11 @@ more than half of its limit and makes garbage all the time took three times as l
 holds. On a phone nothing of this is measured yet.
 
 The same limits are there for a script that you create yourself: `TimeLimitMs`, `MemoryLimit`. `Options.InterruptHandler` is for
-what they cannot say, such as a number of instructions, which is the same on every device, or a button "stop". It works next to the time limit. A script that [waits for C#](await.md) has the whole time again when it goes on.
+what they cannot say, such as a number of instructions, which is the same on every device, or a button "stop". It works next to the time limit.
+Both see the time in your own C# functions, but only between two calls of them: a function that takes a second is not cut short. A stop is final:
+when your function calls the script again and catches every exception, the script still ends, and the next call from outside starts anew.
+The error of `MemoryLimit` is a Lua error, which a script and your code can catch; the next allocation raises it again when nothing was given back.
+A script that [waits for C#](await.md) has the whole time again when it goes on.
 
 **Bytecode.** A text from a player is source, never bytecode, and with the default `Allowed` a text that starts with `MoonSharp_dump_b64::` runs as a dump.
 `Refused` holds for your own `DoFile`, `LoadFile`, `LoadStream` and `RequireModule` too. If you ship bytecode, `FromScriptLoader` allows it there,

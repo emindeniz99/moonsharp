@@ -250,6 +250,10 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
   loop is listed in [planted faults](research/2026-12-24-planted-faults.md); remove it with the next measured change there.
 - **Suites that say Lua 5.2:** ten of the seventeen corpus suites and 158 `[Lua52]` labels in the tests. Read the suites case by case for
   what holds in Lua 5.5 too. The benchmarks create scripts with the default version and cannot be told another.
+- **Count calls and backward jumps in place of instructions?** `InterruptHandler` gets a number that is another one in register code and in stack code, so
+  a budget does not mean the same after an update. Calls and turns of loops would be the same in both and in later versions. A long straight piece of
+  code has neither, so each start of a function would add its length as the source gives it (statements), and steps of the library stay apart as
+  now. It changes what every budget means, so it belongs in the release that makes register code the default, or nowhere.
 
 ### What Lua 5.5 mode still lacks
 

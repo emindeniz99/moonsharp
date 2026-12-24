@@ -315,6 +315,12 @@ positions of errors.
 
 ### Fixed
 
+- **A script could outlive its stop.** When a C# function called the script again and caught every exception, a stop by
+  `InterruptHandler` or `TimeLimitMs` was over and the script went on. Now it holds until the host's call has returned
+  ([MIGRATING](docs/MIGRATING.md#a-stop-holds-until-the-hosts-call-has-returned)).
+- **The limits did not see the time in C# functions.** Fifty calls of 20 ms ran for a second under a limit of 100 ms. The handler and the time limit are
+  asked after 10 ms in them now ([MIGRATING](docs/MIGRATING.md#the-limits-see-the-time-in-c-functions)).
+- Under a memory limit a script goes on after a `pcall` that caught a deep recursion; with some limits everything after it was "not enough memory".
 - **A library call of a script could work for seconds past the time limit, or take gigabytes past the memory limit**: `string.pack`,
   `require` and `package.searchpath` with long names and paths, patterns with very long sets, `os.date` with a long format, and any function with a long
   string as its second argument ([MIGRATING](docs/MIGRATING.md#library-calls-that-worked-for-seconds-now-ask-the-limits)). A check in CI

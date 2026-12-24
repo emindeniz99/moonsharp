@@ -256,7 +256,8 @@ namespace MoonSharp.Interpreter
 		/// that calls the script again. A script that runs longer ends with <see cref="ScriptInterruptedException"/>, which
 		/// pcall cannot catch, and the next call has the whole time again. The clock is looked at where
 		/// <see cref="ScriptOptions.InterruptHandler"/> is called, which a host can use as well: every 10,000 instructions
-		/// or steps of a library function. A new value holds from the next call on. Compiling a text that the host loads
+		/// or steps of a library function, and after 10 ms in C# functions. A stop holds until the call has returned, also
+		/// when a C# function in between catches the exception. A new value holds from the next call on. Compiling a text that the host loads
 		/// (DoString, LoadString, LoadFile) comes before its call and has the same time for itself, with the same exception.
 		/// </summary>
 		public int TimeLimitMs

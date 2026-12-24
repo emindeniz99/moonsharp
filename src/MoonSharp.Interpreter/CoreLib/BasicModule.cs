@@ -379,6 +379,18 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			if (hex)
 			{
+				// Below 2^-1022 a double has fewer bits: the mantissa is rounded to them (a half to the even one)
+				// here, because rounding it to a double and then the result again can go the wrong way.
+				int extra = -1074 - exponent;
+
+				if (extra > 0 && extra < 64 && mantissa >> extra < 1L << 52)
+				{
+					ulong unit = 1UL << extra, rest = (ulong)mantissa & (unit - 1);
+					bool up = rest > unit / 2 || (rest == unit / 2 && ((ulong)mantissa & unit) != 0);
+					mantissa = (mantissa >> extra) + (up ? 1 : 0);
+					exponent = -1074;
+				}
+
 				// in two steps, because 2^exponent alone can be too small for a double when the result is not
 				if (mantissa != 0)
 					result = mantissa * Math.Pow(2, exponent / 2) * Math.Pow(2, exponent - exponent / 2);

@@ -3130,3 +3130,11 @@ that no integer holds (`1/0`) is 0 too.
 **After:** 1, as in Lua 5.2. The same for literals, arithmetic on strings and `file:read("*n")`.
 
 **Affected:** scripts that read numerals with hundreds of digits.
+
+## Hexadecimal numerals below 2^-1022
+
+**Before:** a hexadecimal numeral of more than 13 digits below 2^-1022 could be one unit in the last place off.
+
+**After:** the nearest double, as in Lua 5.2.
+
+**Affected:** scripts that write such numbers.

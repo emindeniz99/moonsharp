@@ -51,5 +51,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(tonumber('1e99999999999'))
 				put(tonumber('0x1' .. string.rep('0', 30000) .. 'p-120000'), tonumber('0x.' .. string.rep('0', 30000) .. '1p120004'))");
 		}
+
+		// A result below 2^-1022 was rounded twice, first to 53 bits and then to the bits that are left there.
+		[Test]
+		public void HexadecimalNumerals_RoundOnceBelowTheNormalNumbers()
+		{
+			Check("1.7268207497225584e-308|1.9762625833649862e-323|2.2250738585072014e-308|4.9406564584124654e-324|0|4.9406564584124654e-324", @"
+				put(0x.C6AcbfEe77C0CAfEeb9Ap-1022)
+				put(0x3.8000000000000001p-1074)
+				put(0x3ffffffffffffep-1076)
+				put(0x4000000000000001p-1137)
+				put(0x4000000000000000p-1137)
+				put(0x.8000000000000001p-1074)");
+		}
 	}
 }

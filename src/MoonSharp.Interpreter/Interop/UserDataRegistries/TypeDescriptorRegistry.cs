@@ -19,7 +19,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		private static Dictionary<Type, IUserDataDescriptor> s_TypeRegistry = new Dictionary<Type, IUserDataDescriptor>();
 		private static Dictionary<Type, IUserDataDescriptor> s_TypeRegistryHistory = new Dictionary<Type, IUserDataDescriptor>();
 		private static InteropAccessMode s_DefaultAccessMode;
-		private static IRegistrationPolicy s_RegistrationPolicy;
+		private static IRegistrationPolicy s_RegistrationPolicy = InteropRegistrationPolicy.Default;
 
 		// Descriptors resolved through base types or interfaces for types that are not registered
 		// themselves, including negative (null) results, keyed by searchInterfaces. Cleared whenever a

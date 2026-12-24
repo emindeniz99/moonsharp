@@ -372,9 +372,14 @@ yield, a growth, a measurement, a debugger or a call of C# come before the last 
 | `RegisterIndexMany`, `RegisterIndexSetMany` | the keys of `t[f()]` | a metamethod can run anything: the keys are copied before |
 | `RegisterMember`, `RegisterFinishCall`, `RegisterFinish` | the result | no: copied to its register, then the count goes down |
 | `ForPrepI`, `RegisterForEachPrep` | the three values of the loop | `__iter` can run anything, on copies below the count; after it, no |
-| `RegisterCallable` | the last argument, moved up by one | no: the count follows before anything can come |
+| `RegisterCallable`: the call of a table | the last argument, moved up by one, one above the registers | yes, the fourth fault, below: the call stack can grow; the count covers it now |
 | `RegisterReturn` of a `pcall` | nothing: the results are already down | no |
 | `RegisterCheckpoint` for a debugger | temporaries | only at the start of a statement, where none is in use and no list is open |
+
+**A charge can measure too** [C]. Under a memory limit whatever counts bytes can measure: a string, a table, a closure, a larger value stack, and a call, when the call
+stack has to grow for it. The first version of this table missed that for the call of a table. With `getmetatable(t).__call = function(f) return f() end` 110 of 376 memory limits ended in
+a `NullReferenceException` for the host instead of "not enough memory" (another session's count). All charges go through `Script.Charge`, `ChargeString` and `CheckBuffer`: `StackStress`
+measures at every one of them, and replaces the call stack at every call. It shows the fault at the first such call, and no other in the unit suite and the random programs.
 
 **Who asks what is in use** (`RegisterProto.Scopes`: `From` to `To` is where a name means the local, `Written` the first instruction that writes it):
 

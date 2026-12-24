@@ -425,6 +425,18 @@ receive `nil`. Affected: hosts that relied on the exception to detect
 such callbacks
 ([upstream #307](https://github.com/moonsharp-devs/moonsharp/issues/307)).
 
+## A refused `coroutine.resume` leaves the coroutine as it was
+
+`coroutine.resume` on a coroutine that cannot be resumed (the running
+one, the main one, one that waits for a coroutine it resumed) returns
+`false, "cannot resume non-suspended coroutine"`, and it also marked
+that coroutine dead: after `coroutine.resume(coroutine.running())` at
+the top of a script, `coroutine.running()` no longer reported the main
+coroutine, and a coroutine that tried to resume itself had the status
+`dead` while it went on running. The state now stays as it was, as in
+Lua. Affected: scripts that read `coroutine.status` or
+`coroutine.running` after such a call.
+
 ## `debug.getmetatable` returns nil for values without a metatable
 
 For a table without a metatable, or a type without a type metatable,

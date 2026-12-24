@@ -115,8 +115,8 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue level = args.AsType(1, "error", DataType.Number, true);
 
 			// As in Lua 5.2, only a string gets a position, and a number with a level above 0, which becomes a
-			// string. Every other value is the error value as it is.
-			if (value.Type != DataType.String && (value.Type != DataType.Number || (level.IsNotNil() && level.Number <= 0)))
+			// string (since Lua 5.4 a number stays a number). Every other value is the error value as it is.
+			if (value.Type != DataType.String && (value.Type != DataType.Number || executionContext.Lua55 || (level.IsNotNil() && level.Number <= 0)))
 			{
 				// Lua 5.5: an error is never nil.
 				if (value.IsNil())

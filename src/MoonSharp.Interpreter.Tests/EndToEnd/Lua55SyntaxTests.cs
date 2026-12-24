@@ -341,5 +341,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_Statements()
+		{
+			Check(new string[]
+			{
+				@"return;;",
+				@"syntax: <eof> expected near ';'",
+				@"return 1; ;",
+				@"syntax: <eof> expected near ';'",
+				@"return 1;",
+				@"1",
+				@"do return end;;; return 2;",
+				@"",
+				@"do return 3; end",
+				@"3",
+				@"if true then return 4; end;",
+				@"4",
+				@"local function f() return 5; end return f()",
+				@"5",
+				@"goto l1; local aa ::l1:: ::l2:: return 3",
+				@"syntax: <goto l1> at line 1 jumps into the scope of 'aa'",
+				@"do goto l1 local aa ::l1:: return aa end",
+				@"syntax: <goto l1> at line 1 jumps into the scope of 'aa'",
+			});
+		}
+
 	}
 }

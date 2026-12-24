@@ -18,8 +18,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `NewInteger`), the operators `//`, `&`, `|`, `~`, `<<`, `>>`, the integer `for` loop, table keys and the
   library of Lua 5.5 (`utf8`, `string.pack`, `table.move`, `warn` with `ScriptOptions.WarningHandler`, integers
   in every result that is a count or a position), `<const>`, `<close>` with `__close` and `coroutine.close`,
-  read-only loop variables, `global` declarations and named varargs (`function f(...t)`), checked against Lua 5.5.1. Lua 5.2 stays the default and
-  behaves as before
+  read-only loop variables, `global` declarations and named varargs (`function f(...t)`), checked against Lua 5.5.1
+  and its official test suite (the list per file is in `src/DevTools/Research/Lua55/official-suite.md`). Lua 5.2
+  stays the default and behaves as before
   ([docs/research/2026-12-24-lua-5.5.md](docs/research/2026-12-24-lua-5.5.md)).
 - Hosting ([docs/hosting.md](docs/hosting.md)): a JSON host contract with a .NET
   CLI worker, a browser package (.NET WebAssembly, TypeScript API, Web Worker) in
@@ -147,6 +148,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Fixed
 
+- `coroutine.resume` on a coroutine that cannot be resumed (the running or the main one) no longer marks it
+  dead ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - The debug server works from end to end, with tests that drive it over TCP. It
   reported every breakpoint as a pause, columns from 0 and invalid JSON for control
   characters; it refused breakpoints on lines without code, showed no locals under

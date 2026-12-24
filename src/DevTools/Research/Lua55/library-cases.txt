@@ -192,3 +192,20 @@ return os.time({year = 2020})
 return os.time({year = 2020, month = 1.5, day = 1})
 return math.type(os.difftime(10, 5)), os.difftime(10, 5), os.difftime(10), type(os.getenv("HOME_NOT_SET_XYZ")), type(os.tmpname) 
 return os.time({year = 2020, month = 14, day = 35, hour = 12}) == os.time({year = 2021, month = 3, day = 7, hour = 12})
+# what the official suite found
+return string.gsub("a b cd", " *", "-")
+return string.gsub("abc", "b*", "x")
+return string.gsub("", "", "x"), string.gsub("abc", "", "-"), string.gsub("hello world", "o*", "0")
+return string.gsub("abc", "^", "x"), string.gsub("abc", "$", "x"), string.gsub("a  b", "%s*", "_", 2)
+local t = {} for m in string.gmatch("abc", "b*") do t[#t + 1] = "[" .. m .. "]" end return table.concat(t)
+local t = {} for a, b in string.gmatch("a b cd", "()( *)") do t[#t + 1] = a .. "[" .. b .. "]" end return table.concat(t)
+local t = {} for m in string.gmatch("one two", "%a*") do t[#t + 1] = "[" .. m .. "]" end return table.concat(t)
+local t = {} for m in string.gmatch("abc", "") do t[#t + 1] = "." end return #t
+return string.sub("123456789", math.mininteger, -4), string.sub("123456789", math.mininteger, math.maxinteger), string.sub("123456789", math.maxinteger, math.mininteger) == ""
+return ("abc"):byte(-10), ("abc"):byte(0), ("abc"):byte(-1), ("abc"):byte(10), ("abc"):byte(2), ("abc"):byte(-10, 2), ("abc"):byte(0, 0), ("x"):byte(math.mininteger)
+local ok, e = pcall(error, 23) return ok, e, math.type(e)
+local ok, e = pcall(error, 23, 2) return ok, e, math.type(e)
+local ok, e = pcall(error, 2.5, 1) return ok, e
+local main = coroutine.running() local a, b = coroutine.resume(main) return a, b, select(2, coroutine.running()), coroutine.isyieldable(), coroutine.isyieldable(main)
+local co = coroutine.create(function() end) return coroutine.isyieldable(co), coroutine.wrap(function() return coroutine.isyieldable() end)()
+local co co = coroutine.create(function() local a, b = coroutine.resume(co) coroutine.yield(a, b, coroutine.status(co)) return "end" end) local r = {coroutine.resume(co)} local s = {coroutine.resume(co)} return r[1], r[2], r[3], r[4], s[1], s[2], coroutine.status(co)

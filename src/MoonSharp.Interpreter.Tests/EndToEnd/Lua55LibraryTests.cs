@@ -467,5 +467,45 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_WhatTheOfficialSuiteFound()
+		{
+			Check(new string[]
+			{
+				@"return string.gsub(""a b cd"", "" *"", ""-"")",
+				@"-a-b-c-d- 5",
+				@"return string.gsub(""abc"", ""b*"", ""x"")",
+				@"xaxcx 3",
+				@"return string.gsub("""", """", ""x""), string.gsub(""abc"", """", ""-""), string.gsub(""hello world"", ""o*"", ""0"")",
+				@"x -a-b-c- 0h0e0l0l0 0w0r0l0d0 10",
+				@"return string.gsub(""abc"", ""^"", ""x""), string.gsub(""abc"", ""$"", ""x""), string.gsub(""a  b"", ""%s*"", ""_"", 2)",
+				@"xabc abcx _a_b 2",
+				@"local t = {} for m in string.gmatch(""abc"", ""b*"") do t[#t + 1] = ""["" .. m .. ""]"" end return table.concat(t)",
+				@"[][b][]",
+				@"local t = {} for a, b in string.gmatch(""a b cd"", ""()( *)"") do t[#t + 1] = a .. ""["" .. b .. ""]"" end return table.concat(t)",
+				@"1[]2[ ]4[ ]6[]7[]",
+				@"local t = {} for m in string.gmatch(""one two"", ""%a*"") do t[#t + 1] = ""["" .. m .. ""]"" end return table.concat(t)",
+				@"[one][two]",
+				@"local t = {} for m in string.gmatch(""abc"", """") do t[#t + 1] = ""."" end return #t",
+				@"4",
+				@"return string.sub(""123456789"", math.mininteger, -4), string.sub(""123456789"", math.mininteger, math.maxinteger), string.sub(""123456789"", math.maxinteger, math.mininteger) == """"",
+				@"123456 123456789 true",
+				@"return (""abc""):byte(-10), (""abc""):byte(0), (""abc""):byte(-1), (""abc""):byte(10), (""abc""):byte(2), (""abc""):byte(-10, 2), (""abc""):byte(0, 0), (""x""):byte(math.mininteger)",
+				@"nil nil 99 nil 98 97 nil",
+				@"local ok, e = pcall(error, 23) return ok, e, math.type(e)",
+				@"false 23 integer",
+				@"local ok, e = pcall(error, 23, 2) return ok, e, math.type(e)",
+				@"false 23 integer",
+				@"local ok, e = pcall(error, 2.5, 1) return ok, e",
+				@"false 2.5",
+				@"local main = coroutine.running() local a, b = coroutine.resume(main) return a, b, select(2, coroutine.running()), coroutine.isyieldable(), coroutine.isyieldable(main)",
+				@"false cannot resume non-suspended coroutine true false false",
+				@"local co = coroutine.create(function() end) return coroutine.isyieldable(co), coroutine.wrap(function() return coroutine.isyieldable() end)()",
+				@"true true",
+				@"local co co = coroutine.create(function() local a, b = coroutine.resume(co) coroutine.yield(a, b, coroutine.status(co)) return ""end"" end) local r = {coroutine.resume(co)} local s = {coroutine.resume(co)} return r[1], r[2], r[3], r[4], s[1], s[2], coroutine.status(co)",
+				@"true false cannot resume non-suspended coroutine running true end dead",
+			});
+		}
+
 	}
 }

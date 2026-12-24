@@ -606,6 +606,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 							|| (argc == 3 && st[first + 2].Type != LuaValue.IntegerType))
 							return false;
 
+						// Positions far outside any string (math.mininteger) go the ordinary way, which
+						// does not narrow them.
+						if (FarPosition(st[first + 1].Integer) || (argc == 3 && FarPosition(st[first + 2].Integer)))
+							return false;
+
 						int i = StringRange.ToIndex(st[first + 1].Integer);
 						int j = (argc == 3) ? StringRange.ToIndex(st[first + 2].Integer) : -1;
 						string s = StringRange.Apply((string)st[first].Object, i, j);
@@ -632,6 +637,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				default:
 					return false;
 			}
+		}
+
+		static bool FarPosition(long position)
+		{
+			return position < -(int.MaxValue / 2) || position > int.MaxValue / 2;
 		}
 	}
 }

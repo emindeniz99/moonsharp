@@ -25,7 +25,19 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				Statement s = Statement.CreateStatement(lcontext, out forceLast);
 				m_Statements.Add(s);
 
-				if (forceLast) break;
+				if (forceLast)
+				{
+					// Lua 5.5 mode, as Lua: one ';' may follow a return, and the block ends there.
+					if (lcontext.Script.Lua55)
+					{
+						if (lcontext.Lexer.Current.Type == TokenType.SemiColon)
+							lcontext.Lexer.Next();
+
+						return;
+					}
+
+					break;
+				}
 			}
 
 			// eat away all superfluos ';'s

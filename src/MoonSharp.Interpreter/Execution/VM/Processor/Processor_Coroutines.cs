@@ -126,6 +126,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			EnterNative();
 			EnterProcessor();
 			bool completed = false;
+			bool started = false; // a resume that is refused leaves the coroutine as it was
 			m_AutoYields = AutoYieldCounter > 0;
 			m_AutoYieldExecuted = 0;
 
@@ -145,6 +146,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				CoroutineState previous = m_State;
 				m_State = CoroutineState.Running;
+				started = true;
 				LuaValue retVal;
 
 				if (previous == CoroutineState.NotStarted && m_ValueStack.Peek().Type == DataType.ClrFunction)
@@ -217,7 +219,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return retVal;
 				}
 			}
-			catch (InterpreterException error) when (RememberDeathError(error))
+			catch (InterpreterException error) when (started && RememberDeathError(error))
 			{
 				throw; // not reached: the filter only keeps the error for coroutine.close
 			}
@@ -225,7 +227,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				// An unhandled exception leaves the coroutine dead. A finally block, not catch and rethrow:
 				// see Processing_Loop.
-				if (!completed)
+				if (!completed && started)
 				{
 					m_State = CoroutineState.Dead;
 					DropPendingCloses(0);

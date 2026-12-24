@@ -10,6 +10,7 @@ published there.
 | `library-cases.txt` | The same for the library: `string`, `utf8`, `table`, the basic functions, `math`, `coroutine`, `os`. Only chunks whose result is the same here and in Lua 5.5.1; the note lists what was left out and why |
 | `close-cases.txt` | The same for `<const>`, `<close>`, `coroutine.close` and the read-only loop variables |
 | `syntax-cases.txt` | The same for `global`, named varargs, the label rule and the metamethod rules of 5.3 and 5.4 |
+| `official-suite.md` | The official test suite of Lua 5.5.1 file by file: what passes, where the others stop and why, and how it was run |
 | `expected.lua` | Run by Lua 5.5.1 on the cases: the results of each chunk as `tostring` gives them, or its error |
 | `number-tests.py` | Writes a test class (`Lua55NumberTests.cs`, `Lua55LibraryTests.cs`, `Lua55CloseTests.cs`, `Lua55SyntaxTests.cs` in `src/MoonSharp.Interpreter.Tests/EndToEnd`) from a case file and its expected lines: one test per group |
 
@@ -29,4 +30,5 @@ A case whose expected line is not what the fork gives is a bug of the fork or a 
 expected line is never edited by hand.
 
 The existing tools take the mode from the environment: `LUA_VERSION=5.5` for `Lua52/msrun` and for
-`VmLoops` (`count.sh`, `ab.sh`).
+`VmLoops` (`count.sh`, `ab.sh`). `msrun` also reads `LUA_LOCATIONS=1` (positions as `chunk:line:`),
+`MS_STACK=1` (the Lua calls of an error) and `MS_BYTES=1` (the source one byte into each char).

@@ -185,9 +185,9 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 				{
 					if (label.DefinedVarsCount > gotostat.DefinedVarsCount)
 						throw new SyntaxErrorException(gotostat.GotoToken,
-							"<goto {0}> at line {1} jumps into the scope of local '{2}'", gotostat.Label, 
+							"<goto {0}> at line {1} jumps into the scope of {3}'{2}'", gotostat.Label, 
 							gotostat.GotoToken.FromLine,
-							label.LastDefinedVarName);
+							label.LastDefinedVarName, label.Lua55 ? "" : "local ");
 
 					label.RegisterGoto(gotostat);
 				}

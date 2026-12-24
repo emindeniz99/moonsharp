@@ -186,6 +186,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			public string Pat;
 			public int Pos;
 
+			// Lua 5.4: the end of the last match, where a match cannot end again ("a b" with " *" matches
+			// before 'a', the space, and at the end: not the empty string after the space). -2 in Lua 5.2.
+			public int LastMatch = -2;
+
 			public DynValue Step(ScriptExecutionContext executionContext, CallbackArguments args)
 			{
 				LuaPatterns ms = Rent(executionContext, Src, Pat);
@@ -196,10 +200,13 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					ms.m_Depth = MaxCalls;
 					int e = ms.Match(src, 0);
 
-					if (e >= 0)
+					if (e >= 0 && e != LastMatch)
 					{
-						// An empty match moves on by one position.
-						Pos = (e == src) ? e + 1 : e;
+						if (LastMatch != -2)
+							Pos = LastMatch = e;
+						else
+							Pos = (e == src) ? e + 1 : e; // an empty match moves on by one position
+
 						DynValue result = ms.GetCaptures(executionContext, src, e);
 						ms.Release();
 						return result;
@@ -224,7 +231,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				start = init > 0 ? Math.Min(init - 1, s.Length + 1) : init == 0 || -init > s.Length ? 0 : s.Length + init;
 			}
 
-			var state = new GMatchState { Src = s, Pat = p, Pos = start };
+			var state = new GMatchState { Src = s, Pat = p, Pos = start, LastMatch = executionContext != null && executionContext.Lua55 ? -1 : -2 };
 			return CallbackFunction.NewInternal(state.Step, "gmatch");
 		}
 
@@ -275,6 +282,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			bool anchor = p.Length > 0 && p[0] == '^';
 			int pstart = anchor ? 1 : 0;
 			int s = 0, n = 0;
+			bool lua55 = executionContext != null && executionContext.Lua55;
+			int lastMatch = -2;
 			// src[copied..s) has not been written to the buffer yet: text between matches is copied in
 			// one piece, and a subject without matches is returned as it is.
 			int copied = 0;
@@ -285,7 +294,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				ms.m_Depth = MaxCalls;
 				int e = ms.Match(s, pstart);
 
-				if (e >= 0)
+				// Lua 5.4: a match cannot end where the last one did (see GMatchState.LastMatch); the position
+				// then moves on as after no match, since that end is never after it.
+				if (e >= 0 && e != lastMatch)
 				{
 					n++;
 					b.Append(src, copied, s - copied);
@@ -308,6 +319,20 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 					ms.Step((b.Length - before) >> 4);
 					LongText.CheckLength(b.Length);
+
+					if (lua55)
+					{
+						lastMatch = e;
+
+						// An empty match: the next one is looked for from the same place.
+						if (e == s)
+						{
+							if (anchor)
+								break;
+
+							continue;
+						}
+					}
 				}
 
 				if (e > s)

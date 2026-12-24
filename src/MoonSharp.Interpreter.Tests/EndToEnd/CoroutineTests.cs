@@ -513,5 +513,28 @@ checkresume(6, false, 'cannot resume dead coroutine');
 
 			Assert.AreEqual(expected, r.String);
 		}
+
+		// A resume that is refused changed the coroutine's state to dead: the main coroutine was no longer
+		// the main one, and a coroutine that resumed itself was dead while it ran.
+		[Test]
+		public void Coroutine_RefusedResumeLeavesTheCoroutineAsItWas()
+		{
+			DynValue r = new Script().DoString(@"
+				local main = coroutine.running()
+				local ok, message = coroutine.resume(main)
+				local stillMain = select(2, coroutine.running())
+				local co
+				co = coroutine.create(function()
+					local ok2 = coroutine.resume(co)
+					coroutine.yield(ok2, coroutine.status(co))
+					return 'end'
+				end)
+				local a, b, c = coroutine.resume(co)
+				local d, e = coroutine.resume(co)
+				return ok, message, stillMain, a, b, c, coroutine.status(co), d, e");
+
+			Assert.AreEqual("false|cannot resume non-suspended coroutine|true|true|false|running|dead|true|end",
+				string.Join("|", System.Linq.Enumerable.Select(r.Tuple, v => v.ToPrintString())));
+		}
 	}
 }

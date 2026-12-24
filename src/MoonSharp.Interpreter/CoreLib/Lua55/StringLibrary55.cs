@@ -56,8 +56,11 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		static DynValue @byte(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			string s = Library55.String(args, 0, "byte");
-			long i = Start(args.Count > 1 && args.TypeAt(1) != DataType.Nil ? Library55.Integer(args, 1, "byte") : 1, s.Length);
-			long j = End(args, 2, "byte", i, s.Length);
+			// The end defaults to the position as given (str_byte in lstrlib.c), so a position before the
+			// string gives nothing.
+			long position = args.Count > 1 && args.TypeAt(1) != DataType.Nil ? Library55.Integer(args, 1, "byte") : 1;
+			long i = Start(position, s.Length);
+			long j = End(args, 2, "byte", position, s.Length);
 
 			if (i > j)
 				return DynValue.Void;

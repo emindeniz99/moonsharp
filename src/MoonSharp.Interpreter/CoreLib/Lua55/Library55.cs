@@ -75,9 +75,11 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			}
 		}
 
+		// coroutine.isyieldable([co]): whether the coroutine, by default the running one, is not the main one.
 		static DynValue isyieldable(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return DynValue.NewBoolean(executionContext.GetCallingCoroutine().State != CoroutineState.Main);
+			Coroutine coroutine = args.Count == 0 ? executionContext.GetCallingCoroutine() : args.AsType(0, "isyieldable", DataType.Thread).Coroutine;
+			return DynValue.NewBoolean(coroutine.State != CoroutineState.Main);
 		}
 
 		// A float as Lua 5.5 writes it; everything else as before.

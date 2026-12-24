@@ -352,6 +352,10 @@ jobs:
       - name: Compile the test sources as Unity does
         run: dotnet build src/TestRunners/UnityTestSources -c Release -clp:ErrorsOnly
 
+      # One such instruction stops the build of a whole game with Unity 2021.3.
+      - name: No instruction that the il2cpp of Unity 2021.3 cannot convert
+        run: dotnet run -c Release --project src/TestRunners/Il2cppInstructions
+
       - name: Build DevTools VsCodeDebugger_Testbed
         run: dotnet build src/DevTools/VsCodeDebugger_Testbed/VsCodeDebugger_Testbed.csproj -c Release -v minimal
 

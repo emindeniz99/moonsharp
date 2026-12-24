@@ -67,11 +67,16 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				string name = entries[i].Name;
 
-				// One call for the name, not two reads for each of its characters.
-				if (entries[i].Hash == hash && name.Length == length && string.CompareOrdinal(name, 0, code, start, length) == 0)
+				if (entries[i].Hash == hash && name.Length == length)
 				{
-					type = entries[i].Type;
-					return name;
+					// One call for the name, not two reads for each of its characters.
+					int k = string.CompareOrdinal(name, 0, code, start, length) == 0 ? length : 0;
+
+					if (k == length)
+					{
+						type = entries[i].Type;
+						return name;
+					}
 				}
 			}
 

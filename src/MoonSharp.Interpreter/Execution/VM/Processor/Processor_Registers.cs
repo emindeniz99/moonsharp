@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
@@ -577,6 +578,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			items[bp + p.VarArgs].Set(m_ValueStack.VarArgs(from + p.Parameters, Math.Max(0, count - p.Parameters)));
 		}
 
+		// Not inlined: the compilers of .NET stop inlining in a method that has inlined so much, and the instructions that run
+		// all the time come after many that rarely do.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		private void SavePc(int pc)
+		{
+			m_ExecutionStack.Peek().SavedPc = pc;
+		}
+
 		private void RegisterToNumber(ref LuaValue v, int stage)
 		{
 			RegisterStringWork(ref v);
@@ -1039,6 +1048,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int address;        // where a method of the stack code goes on
 			int first, count;   // the results of a return
 
+			// The operands of the instruction. One set for all: .NET and Mono have a place for each such variable in the
+			// frame of the method and clear all of them at every entry, which is every call from C#.
+			ref LuaValue l = ref m_ValueStack.Items[0];
+			ref LuaValue r = ref l;
+			ref LuaValue v = ref l;
+			ref LuaValue table = ref l;
+			ref LuaValue key = ref l;
+			ref LuaValue value = ref l;
+
 			errorPtr = resume;
 
 			if (finishes)
@@ -1098,8 +1116,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					case ROp.AddRR:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref items[bp + ins.C];
+							l = ref items[bp + ins.B];
+							r = ref items[bp + ins.C];
 
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
@@ -1110,8 +1128,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.SubRR:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref items[bp + ins.C];
+							l = ref items[bp + ins.B];
+							r = ref items[bp + ins.C];
 
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
@@ -1122,8 +1140,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.MulRR:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref items[bp + ins.C];
+							l = ref items[bp + ins.B];
+							r = ref items[bp + ins.C];
 
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
@@ -1134,8 +1152,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.DivRR:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref items[bp + ins.C];
+							l = ref items[bp + ins.B];
+							r = ref items[bp + ins.C];
 
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
@@ -1146,8 +1164,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.ModRR:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref items[bp + ins.C];
+							l = ref items[bp + ins.B];
+							r = ref items[bp + ins.C];
 
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
@@ -1158,8 +1176,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.PowRR:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref items[bp + ins.C];
+							l = ref items[bp + ins.B];
+							r = ref items[bp + ins.C];
 
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
@@ -1170,8 +1188,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.FloorDivRR:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref items[bp + ins.C];
+							l = ref items[bp + ins.B];
+							r = ref items[bp + ins.C];
 
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
@@ -1182,7 +1200,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.AddRK:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
+							l = ref items[bp + ins.B];
 
 							if (l.Type == DataType.Number)
 							{
@@ -1193,7 +1211,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.SubRK:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
+							l = ref items[bp + ins.B];
 
 							if (l.Type == DataType.Number)
 							{
@@ -1204,7 +1222,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.MulRK:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
+							l = ref items[bp + ins.B];
 
 							if (l.Type == DataType.Number)
 							{
@@ -1215,7 +1233,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.DivRK:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
+							l = ref items[bp + ins.B];
 
 							if (l.Type == DataType.Number)
 							{
@@ -1226,7 +1244,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.ModRK:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
+							l = ref items[bp + ins.B];
 
 							if (l.Type == DataType.Number)
 							{
@@ -1237,7 +1255,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.PowRK:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
+							l = ref items[bp + ins.B];
 
 							if (l.Type == DataType.Number)
 							{
@@ -1248,7 +1266,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.FloorDivRK:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
+							l = ref items[bp + ins.B];
 
 							if (l.Type == DataType.Number)
 							{
@@ -1259,7 +1277,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.AddKR:
 						{
-							ref LuaValue r = ref items[bp + ins.C];
+							r = ref items[bp + ins.C];
 
 							if (r.Type == DataType.Number)
 							{
@@ -1270,7 +1288,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.SubKR:
 						{
-							ref LuaValue r = ref items[bp + ins.C];
+							r = ref items[bp + ins.C];
 
 							if (r.Type == DataType.Number)
 							{
@@ -1281,7 +1299,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.MulKR:
 						{
-							ref LuaValue r = ref items[bp + ins.C];
+							r = ref items[bp + ins.C];
 
 							if (r.Type == DataType.Number)
 							{
@@ -1292,7 +1310,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.DivKR:
 						{
-							ref LuaValue r = ref items[bp + ins.C];
+							r = ref items[bp + ins.C];
 
 							if (r.Type == DataType.Number)
 							{
@@ -1303,7 +1321,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.ModKR:
 						{
-							ref LuaValue r = ref items[bp + ins.C];
+							r = ref items[bp + ins.C];
 
 							if (r.Type == DataType.Number)
 							{
@@ -1314,7 +1332,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.PowKR:
 						{
-							ref LuaValue r = ref items[bp + ins.C];
+							r = ref items[bp + ins.C];
 
 							if (r.Type == DataType.Number)
 							{
@@ -1325,7 +1343,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.FloorDivKR:
 						{
-							ref LuaValue r = ref items[bp + ins.C];
+							r = ref items[bp + ins.C];
 
 							if (r.Type == DataType.Number)
 							{
@@ -1336,8 +1354,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic;
 					case ROp.AddI:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref items[bp + ins.C];
+							l = ref items[bp + ins.B];
+							r = ref items[bp + ins.C];
 
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
@@ -1354,8 +1372,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic_of_integers;
 					case ROp.SubI:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref items[bp + ins.C];
+							l = ref items[bp + ins.B];
+							r = ref items[bp + ins.C];
 
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
@@ -1372,8 +1390,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic_of_integers;
 					case ROp.MulI:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref items[bp + ins.C];
+							l = ref items[bp + ins.B];
+							r = ref items[bp + ins.C];
 
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
@@ -1390,8 +1408,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic_of_integers;
 					case ROp.DivI:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref items[bp + ins.C];
+							l = ref items[bp + ins.B];
+							r = ref items[bp + ins.C];
 
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
@@ -1408,8 +1426,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic_of_integers;
 					case ROp.ModI:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref items[bp + ins.C];
+							l = ref items[bp + ins.B];
+							r = ref items[bp + ins.C];
 
 							// Of two numbers that are not negative, C#'s result is Lua's.
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType && l.Integer >= 0 && r.Integer > 0)
@@ -1421,8 +1439,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic_of_integers;
 					case ROp.FloorDivI:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref items[bp + ins.C];
+							l = ref items[bp + ins.B];
+							r = ref items[bp + ins.C];
 
 							// Of two numbers that are not negative, C#'s result is Lua's.
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType && l.Integer >= 0 && r.Integer > 0)
@@ -1434,8 +1452,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic_of_integers;
 					case ROp.AddIK:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref K[ins.C];
+							l = ref items[bp + ins.B];
+							r = ref K[ins.C];
 
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
@@ -1452,8 +1470,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic_of_integers;
 					case ROp.SubIK:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref K[ins.C];
+							l = ref items[bp + ins.B];
+							r = ref K[ins.C];
 
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
@@ -1470,8 +1488,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic_of_integers;
 					case ROp.MulIK:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref K[ins.C];
+							l = ref items[bp + ins.B];
+							r = ref K[ins.C];
 
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
@@ -1488,8 +1506,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic_of_integers;
 					case ROp.DivIK:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref K[ins.C];
+							l = ref items[bp + ins.B];
+							r = ref K[ins.C];
 
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
@@ -1506,8 +1524,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic_of_integers;
 					case ROp.ModIK:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref K[ins.C];
+							l = ref items[bp + ins.B];
+							r = ref K[ins.C];
 
 							// Of two numbers that are not negative, C#'s result is Lua's.
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType && l.Integer >= 0 && r.Integer > 0)
@@ -1519,8 +1537,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic_of_integers;
 					case ROp.FloorDivIK:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref K[ins.C];
+							l = ref items[bp + ins.B];
+							r = ref K[ins.C];
 
 							// Of two numbers that are not negative, C#'s result is Lua's.
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType && l.Integer >= 0 && r.Integer > 0)
@@ -1532,8 +1550,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto arithmetic_of_integers;
 					case ROp.PowI:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref items[bp + ins.C];
+							l = ref items[bp + ins.B];
+							r = ref items[bp + ins.C];
 
 							if (IsNumber(l.Type) && IsNumber(r.Type))
 							{
@@ -1541,7 +1559,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							m_ValueStack.PushCopy(ref l);
 							m_ValueStack.PushCopy(ref m_ValueStack.Items[bp + ins.C]);
 							address = ExecArithmetic55(OpCode.Power, resume);
@@ -1549,8 +1567,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto finish;
 					case ROp.LtIJf:
 						{
-							ref LuaValue l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
-							ref LuaValue r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
+							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
+							r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
 
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
@@ -1568,7 +1586,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							m_ValueStack.PushCopy(ref l);
 							m_ValueStack.PushCopy(ref r);
 							address = ExecLess(ref m_AnyInstruction, resume);
@@ -1576,8 +1594,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto finish;
 					case ROp.LtIJt:
 						{
-							ref LuaValue l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
-							ref LuaValue r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
+							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
+							r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
 
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
@@ -1595,7 +1613,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							m_ValueStack.PushCopy(ref l);
 							m_ValueStack.PushCopy(ref r);
 							address = ExecLess(ref m_AnyInstruction, resume);
@@ -1603,8 +1621,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto finish;
 					case ROp.LeIJf:
 						{
-							ref LuaValue l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
-							ref LuaValue r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
+							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
+							r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
 
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
@@ -1622,7 +1640,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							m_ValueStack.PushCopy(ref l);
 							m_ValueStack.PushCopy(ref r);
 							address = ExecLessEq(ref m_AnyInstruction, resume);
@@ -1630,8 +1648,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto finish;
 					case ROp.LeIJt:
 						{
-							ref LuaValue l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
-							ref LuaValue r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
+							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
+							r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
 
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
@@ -1649,7 +1667,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							m_ValueStack.PushCopy(ref l);
 							m_ValueStack.PushCopy(ref r);
 							address = ExecLessEq(ref m_AnyInstruction, resume);
@@ -1658,8 +1676,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.EqIJf:
 					case ROp.EqIJt:
 						{
-							ref LuaValue l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
-							ref LuaValue r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
+							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
+							r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
 							int equal;
 
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
@@ -1668,7 +1686,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 							else
 							{
-								m_ExecutionStack.Peek().SavedPc = pc;
+								SavePc(pc);
 								equal = RegisterEquals(ref l, ref r);
 							}
 
@@ -1687,7 +1705,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto finish;
 					case ROp.LenI:
 						{
-							ref LuaValue v = ref items[bp + ins.B];
+							v = ref items[bp + ins.B];
 
 							if (v.Type == DataType.Table && ((Table)v.Object).MetaTable == null)
 								items[bp + ins.A].SetInteger(((Table)v.Object).Length);
@@ -1699,8 +1717,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 					case ROp.GetTableI:
 						{
-							ref LuaValue table = ref items[bp + ins.B];
-							ref LuaValue key = ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]);
+							table = ref items[bp + ins.B];
+							key = ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]);
 
 							if (table.Type != DataType.Table || key.Type != LuaValue.IntegerType
 								|| !((Table)table.Object).TryGetArrayValue(key.Integer, ref items[bp + ins.A]))
@@ -1709,9 +1727,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 					case ROp.SetTableI:
 						{
-							ref LuaValue table = ref items[bp + ins.A];
-							ref LuaValue key = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
-							ref LuaValue value = ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]);
+							table = ref items[bp + ins.A];
+							key = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
+							value = ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]);
 
 							// Storing the value can raise an error.
 							m_ExecutionStack.Peek().SavedPc = pc;
@@ -1723,8 +1741,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 					case ROp.Bits:
 						{
-							ref LuaValue l = ref items[bp + ins.B];
-							ref LuaValue r = ref items[bp + ins.C];
+							l = ref items[bp + ins.B];
+							r = ref items[bp + ins.C];
 
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
@@ -1732,20 +1750,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							m_ValueStack.PushCopy(ref l);
 							m_ValueStack.PushCopy(ref m_ValueStack.Items[bp + ins.C]);
 							address = ExecArithmetic55((OpCode)((int)OpCode.BAnd + ins.N), resume);
 						}
 						goto finish;
 					case ROp.BitNot:
-						m_ExecutionStack.Peek().SavedPc = pc;
+						SavePc(pc);
 						m_ValueStack.PushCopy(ref items[bp + ins.B]);
 						address = ExecUnary55(OpCode.BNot, resume);
 						goto finish;
 					case ROp.ForPrepI:
 						{
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 
 							for (int k = 0; k < 3; k++)
 								m_ValueStack.PushCopy(ref m_ValueStack.Items[bp + ins.A + k]);
@@ -1805,7 +1823,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 					case ROp.ToClose:
 						{
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							CodeInstruction mark = m_RootChunk.Code[p.Stack[pc - 1]];
 							mark.NumVal2 = ins.A;
 							ExecToClose(ref mark, bp);
@@ -1815,20 +1833,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (m_PendingCloseCount > 0)
 						{
 							// The calls run above the values that a return has ready.
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							ExecClose(ins.A);
 							items = m_ValueStack.Items;
 						}
 						continue;
 					case ROp.GlobalDef:
-						m_ExecutionStack.Peek().SavedPc = pc;
+						SavePc(pc);
 						m_ValueStack.PushCopy(ref items[bp + ins.A]);
 						ExecDeclaration55(ref m_RootChunk.Code[p.Stack[pc - 1]]);
 						continue;
 
 					case ROp.Unm:
 						{
-							ref LuaValue v = ref items[bp + ins.B];
+							v = ref items[bp + ins.B];
 
 							if (v.Type == DataType.Number)
 							{
@@ -1836,7 +1854,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							m_ValueStack.PushCopy(ref v);
 							address = ExecNeg(ref m_AnyInstruction, resume);
 						}
@@ -1846,7 +1864,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 					case ROp.Len:
 						{
-							ref LuaValue v = ref items[bp + ins.B];
+							v = ref items[bp + ins.B];
 
 							if (v.Type == DataType.Table && ((Table)v.Object).MetaTable == null)
 							{
@@ -1860,16 +1878,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							m_ValueStack.PushCopy(ref v);
 							address = ExecLen(ref m_AnyInstruction, resume);
 						}
 						goto finish;
 					case ROp.Concat:
 						{
-							ref LuaValue l = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
-							ref LuaValue r = ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]);
-							m_ExecutionStack.Peek().SavedPc = pc;
+							l = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
+							r = ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]);
+							SavePc(pc);
 
 							if (RegisterConcat(ref l, ref r, ref items[bp + ins.A]))
 								continue;
@@ -1881,7 +1899,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto finish;
 					case ROp.ToStr:
 						{
-							ref LuaValue v = ref items[bp + ins.B];
+							v = ref items[bp + ins.B];
 
 							if (v.Type == DataType.String || v.Type == DataType.Number)
 							{
@@ -1889,13 +1907,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							m_ValueStack.PushCopy(ref v);
 							address = ExecToStr(0, resume);
 						}
 						goto finish;
 					case ROp.JoinStr:
-						m_ExecutionStack.Peek().SavedPc = pc;
+						SavePc(pc);
 
 						for (int k = 0; k < ins.C; k++)
 							m_ValueStack.PushCopy(ref m_ValueStack.Items[bp + ins.B + k]);
@@ -1923,8 +1941,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 					case ROp.LtJf:
 						{
-							ref LuaValue l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
-							ref LuaValue r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
+							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
+							r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
 
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
@@ -1934,7 +1952,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							m_ValueStack.PushCopy(ref l);
 							m_ValueStack.PushCopy(ref r);
 							address = ExecLess(ref m_AnyInstruction, resume);
@@ -1942,8 +1960,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto finish;
 					case ROp.LtJt:
 						{
-							ref LuaValue l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
-							ref LuaValue r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
+							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
+							r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
 
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
@@ -1953,7 +1971,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							m_ValueStack.PushCopy(ref l);
 							m_ValueStack.PushCopy(ref r);
 							address = ExecLess(ref m_AnyInstruction, resume);
@@ -1961,8 +1979,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto finish;
 					case ROp.LeJf:
 						{
-							ref LuaValue l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
-							ref LuaValue r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
+							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
+							r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
 
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
@@ -1972,7 +1990,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							m_ValueStack.PushCopy(ref l);
 							m_ValueStack.PushCopy(ref r);
 							address = ExecLessEq(ref m_AnyInstruction, resume);
@@ -1980,8 +1998,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto finish;
 					case ROp.LeJt:
 						{
-							ref LuaValue l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
-							ref LuaValue r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
+							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
+							r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
 
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
@@ -1991,7 +2009,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							m_ValueStack.PushCopy(ref l);
 							m_ValueStack.PushCopy(ref r);
 							address = ExecLessEq(ref m_AnyInstruction, resume);
@@ -2000,8 +2018,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.EqJf:
 					case ROp.EqJt:
 						{
-							ref LuaValue l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
-							ref LuaValue r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
+							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
+							r = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
 							int equal;
 
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
@@ -2014,7 +2032,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 							else
 							{
-								m_ExecutionStack.Peek().SavedPc = pc;
+								SavePc(pc);
 								equal = RegisterEquals(ref l, ref r);
 							}
 
@@ -2034,32 +2052,32 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					case ROp.GetField:
 						{
-							ref LuaValue table = ref items[bp + ins.B];
+							table = ref items[bp + ins.B];
 
 							if (table.Type == DataType.Table
 								&& (p.Caches[ins.C] ?? RegisterCache(p, pc, ins.C)).TryGet((Table)table.Object, ref items[bp + ins.A]))
 								continue;
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							address = RegisterIndexField(p, pc, ref table, resume);
 						}
 						goto finish;
 					case ROp.GetTabUp:
 						{
-							ref LuaValue table = ref upvalues[ins.B].Slot;
+							table = ref upvalues[ins.B].Slot;
 
 							if (table.Type == DataType.Table
 								&& (p.Caches[ins.C] ?? RegisterCache(p, pc, ins.C)).TryGet((Table)table.Object, ref items[bp + ins.A]))
 								continue;
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							address = RegisterIndexField(p, pc, ref table, resume);
 						}
 						goto finish;
 					case ROp.GetTable:
 						{
-							ref LuaValue table = ref items[bp + ins.B];
-							ref LuaValue key = ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]);
+							table = ref items[bp + ins.B];
+							key = ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]);
 
 							if (table.Type == DataType.Table)
 							{
@@ -2078,21 +2096,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto finish;
 					case ROp.GetTableM:
 						{
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							address = RegisterIndexMany(p, pc, bp, open, ref items[bp + ins.B], resume);
 						}
 						goto finish;
 					case ROp.SetTableM:
 						{
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							address = RegisterIndexSetMany(p, pc, bp, open, ref items[bp + ins.A], ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]), resume);
 						}
 						goto finish;
 					case ROp.SetField:
 					case ROp.SetTabUp:
 						{
-							ref LuaValue table = ref (ins.Op == ROp.SetField ? ref items[bp + ins.A] : ref upvalues[ins.A].Slot);
-							ref LuaValue value = ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]);
+							table = ref (ins.Op == ROp.SetField ? ref items[bp + ins.A] : ref upvalues[ins.A].Slot);
+							value = ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]);
 
 							if (table.Type == DataType.Table)
 							{
@@ -2101,21 +2119,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 								if (value.Type != DataType.Nil && cache.TrySetCached((Table)table.Object, ref value))
 									continue;
 
-								m_ExecutionStack.Peek().SavedPc = pc;
+								SavePc(pc);
 
 								if (RegisterSetField(cache, (Table)table.Object, ref value))
 									continue;
 							}
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							address = RegisterIndexSetField(p, pc, ref table, ref value, resume);
 						}
 						goto finish;
 					case ROp.SetTable:
 						{
-							ref LuaValue table = ref items[bp + ins.A];
-							ref LuaValue key = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
-							ref LuaValue value = ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]);
+							table = ref items[bp + ins.A];
+							key = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
+							value = ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]);
 							m_ExecutionStack.Peek().SavedPc = pc;
 
 							if (table.Type == DataType.Table && RegisterSetTable((Table)table.Object, ref key, ref value))
@@ -2138,19 +2156,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							address = RegisterIndexSelf(p, pc, ref self, ref items[bp + ins.A + 1], resume);
 						}
 						goto finish;
 
 					case ROp.ForNum:
 						{
-							ref LuaValue v = ref items[bp + ins.A];
+							v = ref items[bp + ins.A];
 
 							if (v.Type == DataType.Number)
 								continue;
 
-							m_ExecutionStack.Peek().SavedPc = pc;
+							SavePc(pc);
 							RegisterToNumber(ref v, ins.B);
 						}
 						continue;
@@ -2183,7 +2201,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						continue;
 					case ROp.ForEachPrep:
-						m_ExecutionStack.Peek().SavedPc = pc;
+						SavePc(pc);
 						RegisterForEachPrep(bp + ins.A, ins.N != 0, p.Stack[pc - 1] + 1);
 						items = m_ValueStack.Items;
 						continue;
@@ -2217,7 +2235,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 
 					case ROp.Closure:
-						m_ExecutionStack.Peek().SavedPc = pc;
+						SavePc(pc);
 						RegisterClosure(ref m_RootChunk.Code[p.Stack[pc - 1]], bp, ins.A);
 						continue;
 					case ROp.Close:
@@ -2229,7 +2247,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						RegisterNewTable(ref ins, ref items[bp + ins.A]);
 						continue;
 					case ROp.InitField:
-						m_ExecutionStack.Peek().SavedPc = pc;
+						SavePc(pc);
 						RegisterInitField(p, pc, (Table)items[bp + ins.A].Object, ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]),
 							ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]));
 						continue;
@@ -2238,17 +2256,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 						RegisterNewObject(ref ins, ref p.Names[ins.C], items, bp);
 						continue;
 					case ROp.InitName:
-						m_ExecutionStack.Peek().SavedPc = pc;
+						SavePc(pc);
 						(p.Caches[ins.B] ?? (p.Caches[ins.B] = InitCache(m_RootChunk.Code[p.Stack[pc - 1]].Ref, K[ins.N].Object)))
 							.Add((Table)items[bp + ins.A].Object, ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]));
 						continue;
 					case ROp.InitArray:
-						m_ExecutionStack.Peek().SavedPc = pc;
+						SavePc(pc);
 						RegisterInitArray((Table)items[bp + ins.A].Object, bp + ins.B, ins.C >= 0 ? ins.C : open - 1 - ins.C, ins.C < 0, ins.N != 0);
 						m_ValueStack.Count = bp + p.FrameSize;
 						continue;
 					case ROp.VarArg:
-						m_ExecutionStack.Peek().SavedPc = pc;
+						SavePc(pc);
 						open = RegisterVarArg(items[bp + ins.B].Number, bp + ins.A, ins.C, bp + p.FrameSize);
 						items = m_ValueStack.Items;
 						continue;
@@ -2457,7 +2475,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						goto leave;
 					case ROp.RetN:
-						m_ExecutionStack.Peek().SavedPc = pc;
+						SavePc(pc);
 						first = bp + ins.A;
 						count = ins.C >= 0 ? ins.C : open - 1 - ins.C;
 						goto leave;
@@ -2470,7 +2488,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					// Not two numbers: strings, metamethods and errors.
 					int op = ins.Op - ROp.AddRR;
-					m_ExecutionStack.Peek().SavedPc = pc;
+					SavePc(pc);
 					m_ValueStack.PushCopy(ref (op >= 14 ? ref K[ins.B] : ref items[bp + ins.B]));
 					m_ValueStack.PushCopy(ref (op >= 7 && op < 14 ? ref K[ins.C] : ref m_ValueStack.Items[bp + ins.C]));
 					address = ExecArithmetic(StackArithmetic(op % 7), resume);
@@ -2481,14 +2499,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					// An integer and a float, or as above.
 					int op = ins.Op - ROp.AddI;
-					ref LuaValue l = ref items[bp + ins.B];
-					ref LuaValue r = ref (op >= 6 ? ref K[ins.C] : ref items[bp + ins.C]);
+					l = ref items[bp + ins.B];
+					r = ref (op >= 6 ? ref K[ins.C] : ref items[bp + ins.C]);
 					OpCode operation = StackArithmeticOfIntegers(op % 6);
 
 					if (IsNumber(l.Type) && IsNumber(r.Type) && NumberArithmetic(operation, ref l, ref r, ref items[bp + ins.A]))
 						continue;
 
-					m_ExecutionStack.Peek().SavedPc = pc;
+					SavePc(pc);
 					m_ValueStack.PushCopy(ref l);
 					m_ValueStack.PushCopy(ref (op >= 6 ? ref K[ins.C] : ref m_ValueStack.Items[bp + ins.C]));
 					address = ExecArithmetic55(operation, resume);

@@ -108,6 +108,13 @@ Compiling the stack form only when something asks for it would save at most the 
 and error positions of their own (step 4). Not worth it before that step. One thing gets slower: a function that a debugger moved to the stack code and
 left runs unfused until it returns.
 
+**The size of the loop's method matters twice** [S]. (1) Every `ref LuaValue` variable of a case that lives over a call is a place in the frame, and
+all are cleared at each entry: with the instructions of Lua 5.5 there were about 100, 1,040 bytes. The cases share six now, and 336 bytes are left. (2) The compiler of
+.NET stops inlining after a budget. With 5.5 it ran out in the middle of the method: 40 `Peek`, 12 `Set` and four `SetNumber` in the later
+cases, `Call` and `Ret1` among them, had become calls. The slow paths save their position with a method that is not inlined, and all of
+those are inlined again. Both together took the 105 loops as NativeAOT code from 0.797 to 0.775 of the stack engine (Lua 5.2 mode) and from 0.788
+to 0.772 (5.5 mode). To look: `DOTNET_JitDisasm=RegisterLoop` with `DOTNET_TieredCompilation=0`, and search it for calls of these methods.
+
 ## Three costs to fix (step 2)
 
 Instructions per operation on Mono [S]:

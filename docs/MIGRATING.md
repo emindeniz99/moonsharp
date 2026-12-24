@@ -4402,8 +4402,7 @@ In a Lua 5.5 script:
 
 - **Overloads.** An integer takes the smallest integral type that holds it, and `double`, `decimal`, `float` and `object`, in this order, only
   where there is none. `F(int)` beside `F(double)` with 9007199254740993 takes `double` and rounds it, as C# does with a `long`; no
-  integer reaches an `object` or `decimal` overload that has a `double` beside it. An overload that takes all arguments comes before one that
-  would drop some. A float takes `double`. When no numeric overload fits (`F(byte)` beside `F(string)` for 300), the
+  integer reaches an `object` or `decimal` overload that has a `double` beside it. A float takes `double`. When no numeric overload fits (`F(byte)` beside `F(string)` for 300), the
   script gets the error about the number, not the overload for its text.
 - **`ulong`** above `long.MaxValue` has no exact number in Lua: it is rounded to a float, as before.
 - **`ExactInt64Interop`** is always false, and `CoreModules.Int64` registers nothing: the language has these integers itself. `json.parse(text,
@@ -4414,10 +4413,12 @@ In a Lua 5.5 script:
   DynValue.NewNumber(count);` prints `5`. `NewNumber(5.0)` makes a float and prints `5.0`. A Lua 5.2 script turns the integer into the
   number it always had where it gets it, so one callback serves both versions.
 - **A table without a script** (`new Table(null)`, a prime table, JSON parsed without a script) keeps integers. When a Lua 5.2 script gets such a table,
-  its integers become floats, with those of the tables in it. Fill a table that you share before you give it away: what C# or a Lua 5.5 script puts
-  into it afterwards is not converted.
-- **`value.ToObject<int>()`** on a value that C# holds knows no script: 2.5 is an error when `Script.DefaultOptions.LanguageVersion` is Lua 5.5, and
-  rounded to 2 as before when it is Lua 5.2. Nothing else follows the default options.
+  its integers become floats, with those of the tables in it. From then on it is a table of Lua 5.2: what C# puts
+  into it becomes a float at once, and C# reads floats back, so an integer beyond 2^53 is rounded. Do not let scripts of both
+  versions write into one table.
+- **`value.ToObject<int>()` and `value.ToObject<string>()`** on a value that C# holds know no script and follow
+  `Script.DefaultOptions.LanguageVersion`: 2.5 is an error for `int` and `1.0` is the text `1.0` when that is Lua 5.5; 2.5 is rounded to 2 and `1.0` is
+  `1` when it is Lua 5.2. **A host whose scripts run Lua 5.2 therefore sets the default options once, not only the argument of the constructor.**
 - **`Table.Serialize` and `SerializeValue`** write a float with the value of an integer as `1.0`, where they wrote `1`. Lua 5.2 reads the same number.
 
 **New for callbacks:** `context.Return(long)`, and `args.TryGetInteger(i, out n)`, which reads an integer without a `DynValue`.
@@ -4443,3 +4444,15 @@ that for every host that sets `HandleClassicExprsSyntax`, and so `debug.debug()`
 
 **Affected:** programs that read the output of the shell, and hosts with a console built on `ReplInterpreter` whose scripts run
 Lua 5.5.
+
+## An overload that drops arguments comes last
+
+**Before:** the overload whose types fitted best was called, even when it had fewer parameters than the script gave arguments, and the
+rest was lost without a word. `F(string)` beside `F(params object[])` with `("a", "b")` ran `F(string)`; `F(double)` beside
+`F(double, params int[])` with `(1.0, 2, 3)` lost the 2 and the 3.
+
+**After:** an overload that takes all the arguments is called when there is one, in both versions of Lua. `nil` counts as an argument.
+Where every overload is too short, the choice is as before.
+
+**Affected:** calls with more arguments than one overload takes, to a method that has an overload with `params`, or with
+`CallbackArguments`, that takes them all.

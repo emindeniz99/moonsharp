@@ -103,7 +103,7 @@ source have the one of the game programs: 2026-12-24, one machine, the median of
 | Lua passes a struct of three floats and gets one back | 648 ns, 109 bytes | 146 ns, 0 bytes |
 | C# calls a Lua function: two numbers; an object | 243 ns, 0 bytes; 892 ns, 44 bytes | 38 ns, 0 bytes; 66 ns, 0 bytes |
 | C# reads a number from a Lua table | 21 ns, 0 bytes | 49 ns, 0 bytes |
-| Ran in a Unity player | Android phone, October 2026. No player since; as IL2CPP code on Linux, 1,353 tests passed and 3 failed on 2026-12-23 ([M](research/2026-12-23-il2cpp-without-unity.md)) | Android phone, iOS Simulator, macOS, WebGL; not Windows or Linux ([X](https://github.com/emindeniz99/xlua-ng#supported-versions-and-platforms)) |
+| Ran in a Unity player | Android phone, October 2026. No player since; as IL2CPP code on Linux, 2,003 tests passed and 4 failed on x64, 2,001 and 6 on emulated ARM64, on 2026-12-24 ([M](research/2026-12-24-il2cpp-arm64.md)) | Android phone, iOS Simulator, macOS, WebGL; not Windows or Linux ([X](https://github.com/emindeniz99/xlua-ng#supported-versions-and-platforms)) |
 | Ran outside Unity | .NET, Mono, NativeAOT (Linux x64), browser, JVM (Linux x64) ([M](hosting.md)) | .NET and Mono, with a library built for the system |
 | New Lua code after release | yes, as text or bytecode | yes, as text or bytecode |
 | Replace C# methods after release | no | with Lua, methods that were prepared before release ([X](https://github.com/emindeniz99/xlua-ng/blob/main/Assets/XLua/Doc/Hotfix_EN.md)) |

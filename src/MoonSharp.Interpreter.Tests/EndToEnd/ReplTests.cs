@@ -47,7 +47,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// A syntax error of code that the expression loads does not make it a statement: it would run twice.
 			int calls = 0;
 			script.Globals["bad"] = DynValue.NewCallback((c, a) => { ++calls; return script.DoString("x = = 1"); });
-			Assert.Throws(Is.InstanceOf<InterpreterException>(), () => repl.Evaluate("bad()"));
+			Assert.Throws<SyntaxErrorException>(() => repl.Evaluate("bad()"));
 			Assert.AreEqual(1, calls);
 			Assert.IsFalse(repl.HasPendingCommand);
 		}

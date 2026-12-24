@@ -825,8 +825,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				end
 				return select(2, pcall(atReturn)), select(2, pcall(atEnd))", null, "c");
 
-			StringAssert.IsMatch(@"^c:\(5,.*\): late$", r.Tuple[0].String);
-			StringAssert.IsMatch(@"^c:\(10,.*\): late$", r.Tuple[1].String);
+			Assert.IsTrue(r.Tuple[0].String.StartsWith("c:(5,") && r.Tuple[0].String.EndsWith("): late"), r.Tuple[0].String);
+			Assert.IsTrue(r.Tuple[1].String.StartsWith("c:(10,") && r.Tuple[1].String.EndsWith("): late"), r.Tuple[1].String);
 		}
 
 		[Test]

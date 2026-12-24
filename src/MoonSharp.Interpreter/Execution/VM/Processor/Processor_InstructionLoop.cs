@@ -700,7 +700,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 							else if (i.OpCode == OpCode.Mul)
 								l.Integer = unchecked(l.Integer * r);
 							else
-								l.SetBoolean(l.Integer < r);
+							{
+								// Not SetBoolean: it clears the object, which as IL2CPP code with the incremental
+								// collector is a write barrier, and an integer has none.
+								l.Number = l.Integer < r ? 1 : 0;
+								l.Type = DataType.Boolean;
+							}
 
 							stack.Count = top - 1;
 						}

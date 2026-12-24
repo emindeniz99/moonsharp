@@ -46,6 +46,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		ForLoopI,   // the next value into R(B), then to C
 		ToClose,    // R(A) waits to be closed (Processor_ToBeClosed.cs)
 		CloseFrom,  // closes what waits from key A on
+		VarArgTbl,  // N = 1: R(A) = the table of the arguments of '...' in R(B), of function f(...t); N = 0: C values that the
+		            // table in R(B) holds into R(A) ..; C = -1: all
 		GlobalDef,  // 'global x = v': an error unless R(A), its value, is nil
 		Unm,        // R(A) = -R(B)
 		Not,        // R(A) = not R(B)

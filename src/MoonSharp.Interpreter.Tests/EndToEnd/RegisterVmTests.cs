@@ -523,6 +523,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					repeat local q <close> = C('repeat') until true
 					while true do local w <close> = C('while') goto done end ::done::
 					do global <const> * global x, y = 1, 2 P(x, y) end
+					local function named(a, ...t)
+						local b, c, d = ... P(a, t.n, #t, b, c, d) P(...) P((...)) t[1] = 'new' t.n = 2 P(..., select('#', ...)) local u = { ... } P(#u, u[1])
+						local function inner() return t[1] end t[1] = inner() .. '!' t.n = t[3] and 1 or t.n return ...
+					end
+					P(named('a', 'b', nil, 'c')) P(named()) P(select('#', named(1, 2))) P(pcall(function(...t) t.n = 'x' return ... end, 1)) P((named(1, 2)))
 					for i, v in ipairs({ 'a' }) do P(i, v) end for k, v in pairs({ [2^53] = 1 }) do P(k, v) end
 					return table.concat(out, ' '), ...
 				end");

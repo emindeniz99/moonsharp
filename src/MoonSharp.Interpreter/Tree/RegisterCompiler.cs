@@ -18,7 +18,8 @@ namespace MoonSharp.Interpreter.Tree
 		public int VarArgs = -1; // the local that holds '...'
 		public bool IsChunk;
 		public bool LoadsEnv; // Script.LoadFunction with an environment: _ENV before the parameters
-		public bool VarArgTable; // Lua 5.5: function f(...t)
+		public SymbolRef VarArgTable; // Lua 5.5: t of function f(...t)
+		public int VarArgTableAddress; // of the instruction that makes it
 		public bool Closes; // Lua 5.5: a local with <close>
 		public int Address; // of its Meta
 	}
@@ -145,9 +146,6 @@ namespace MoonSharp.Interpreter.Tree
 			if (c.LoadsEnv)
 				throw new Unsupported("LoadFunction");
 
-			if (c.VarArgTable)
-				throw new Unsupported("named vararg parameter");
-
 			Clear();
 			m_Nil = m_True = m_False = -1;
 			m_Caches = m_Depth = 0;
@@ -165,6 +163,12 @@ namespace MoonSharp.Interpreter.Tree
 
 			for (int k = 0; k < c.Parameters + (c.VarArgs >= 0 ? 1 : 0) + (c.IsChunk ? 1 : 0); k++)
 				Declare(k);
+
+			if (c.VarArgTable != null)
+			{
+				Emit(c.VarArgTableAddress, ROp.VarArgTbl, c.VarArgTable.i_Index, c.VarArgs, 1, 1);
+				Declare(c.VarArgTable.i_Index);
+			}
 
 			if (c.Body is CompositeStatement)
 				Block(c.Body);
@@ -1203,7 +1207,7 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				if (k == list.Count - 1 && IsMulti(list[k]))
 				{
-					if (arguments && IsVarArgs(list[k]))
+					if (arguments && IsVarArgs(list[k]) && !((SymbolRefExpression)list[k]).m_FromVarArgTable)
 						Emit(ROp.LastArgs, Temporary(), ((SymbolRefExpression)list[k]).m_Ref.i_Index, 0);
 					else
 						Multi(list[k], -1, Open);
@@ -1812,8 +1816,14 @@ namespace MoonSharp.Interpreter.Tree
 			if (e is FunctionCallExpression)
 				return Call((FunctionCallExpression)e, to, count);
 
+			SymbolRefExpression varArgs = (SymbolRefExpression)e;
 			int r = to >= 0 ? to : Temporary();
-			Emit(ROp.VarArg, r, ((SymbolRefExpression)e).m_Ref.i_Index, count);
+
+			if (varArgs.m_FromVarArgTable)
+				Emit(varArgs.Address + 1, ROp.VarArgTbl, r, varArgs.m_Ref.i_Index, count);
+			else
+				Emit(ROp.VarArg, r, varArgs.m_Ref.i_Index, count);
+
 			return r;
 		}
 

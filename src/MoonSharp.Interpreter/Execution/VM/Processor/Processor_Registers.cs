@@ -349,6 +349,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.IterCall:
 					return i.C < 0 ? all : i.B + i.C;
 				case ROp.VarArg:
+				case ROp.VarArgTbl:
 					return i.C < 0 ? all : i.A + i.C;
 				case ROp.Self:
 					return i.A + 2;
@@ -926,6 +927,43 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			return count;
+		}
+
+		/// <summary>
+		/// function f(...t): its table, or the values that '...' gives, which are those of the table. Returns their number
+		/// when all are wanted.
+		/// </summary>
+		private int RegisterVarArgTable(RegisterProto p, int pc, int bp)
+		{
+			RInstr ins = p.Code[pc - 1];
+			int top = bp + p.FrameSize;
+
+			// All of the values go to R(A), which is above all that is in use. A number of them can go to locals.
+			int at = ins.C < 0 ? bp + ins.A : top;
+			LuaValue source = m_ValueStack.Items[bp + ins.B];
+			m_ValueStack.Count = at;
+			m_ValueStack.Push(source);
+			ExecDeclaration55(ref m_RootChunk.Code[p.Stack[pc - 1]]);
+			int count = RegisterSpread(at);
+
+			if (ins.C < 0)
+			{
+				m_ValueStack.Resize(Math.Max(top, at + count));
+				return count;
+			}
+
+			LuaValue[] items = m_ValueStack.Items;
+
+			for (int k = 0; k < ins.C; k++)
+			{
+				if (k < count)
+					items[bp + ins.A + k].Set(ref items[at + k]);
+				else
+					items[bp + ins.A + k].SetNil();
+			}
+
+			m_ValueStack.Resize(top);
+			return 0;
 		}
 
 		/// <summary>
@@ -1837,6 +1875,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 							ExecClose(ins.A);
 							items = m_ValueStack.Items;
 						}
+						continue;
+					case ROp.VarArgTbl:
+						SavePc(pc);
+						open = RegisterVarArgTable(p, pc, bp);
+						items = m_ValueStack.Items;
 						continue;
 					case ROp.GlobalDef:
 						SavePc(pc);

@@ -275,15 +275,17 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			bc.Emit_BeginFn(m_StackFrame);
 
+			RegisterCandidate candidate = null;
+
 			if (bc.Script.Options.RegisterVm)
 			{
-				bc.RegisterCandidates.Add(new RegisterCandidate()
+				bc.RegisterCandidates.Add(candidate = new RegisterCandidate()
 				{
 					Body = m_Statement,
 					Parameters = m_ParamNames.Length - (m_HasVarArgs ? 1 : 0),
 					VarArgs = m_HasVarArgs ? m_ParamNames[m_ParamNames.Length - 1].i_Index : -1,
 					LoadsEnv = m_UsesGlobalEnv,
-					VarArgTable = m_VarArgTable != null,
+					VarArgTable = m_VarArgTable,
 					Closes = m_StackFrame.HasToBeClosed,
 					Address = meta,
 				});
@@ -306,7 +308,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (m_VarArgTable != null)
 			{
 				bc.Emit_Load(m_ParamNames[m_ParamNames.Length - 1]);
-				bc.Emit_VarArgTable(true);
+				int pack = bc.Emit_VarArgTable(true);
+
+				if (candidate != null)
+					candidate.VarArgTableAddress = pack;
+
 				bc.Emit_Store(m_VarArgTable, 0, 0);
 				bc.Emit_Pop();
 			}

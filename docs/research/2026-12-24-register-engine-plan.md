@@ -75,7 +75,7 @@ and bytecode come before the switch.
 | 1 | A call from C# into a Lua function cost 13 to 20% more (NativeAOT, ARM64) | The `host_` and `lua_` loops of `ClrCalls`: no row above 1.05, in instructions and in time on ARM64 | instructions below; ARM64 not run |
 | 2 | Each number written to a register is a write barrier in Unity's default mode (incremental collector) | `numeric_loop` and `float_math` as IL2CPP code with barriers, near their times without | waits for `perf/write-barriers` |
 | 3 | Loading took 15 to 24% longer, because both forms are compiled | `load_tiny` and `load_5kb` not above 1.02, in instructions and as IL2CPP code | instructions below; IL2CPP not run |
-| 4 | Lua 5.5 | Its suites and random programs, engine on against off | on `feat/register-vm-lua55`, all but named vararg parameters |
+| 4 | Lua 5.5 | Its suites and random programs, engine on against off | done, all of it |
 | 5 | Chunks from bytecode run as stack code | The corpus in bytecode mode on register code; damaged dumps give script errors only | open: the dump holds register code, or the load makes it |
 | 6 | Functions stay stack code and nobody is told | A list in the documentation with the reasons, a way to ask, and a test that fails when the list grows | open |
 | 7 | The review, and all suites on every runner, engine on and off | The counts in the report | each time |

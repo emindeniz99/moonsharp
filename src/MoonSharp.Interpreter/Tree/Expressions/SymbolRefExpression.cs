@@ -8,7 +8,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		internal string m_VarName;
 
 		// For '...' in a function of Lua 5.5 with a named vararg parameter ('...t'): m_Ref is that table.
-		bool m_FromVarArgTable;
+		internal bool m_FromVarArgTable;
 
 		public SymbolRefExpression(Token T, ScriptLoadingContext lcontext)
 			: base(lcontext)

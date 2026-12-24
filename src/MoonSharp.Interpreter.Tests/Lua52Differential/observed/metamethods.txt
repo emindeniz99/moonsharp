@@ -41,8 +41,8 @@ setmetatable non table	OK	1	false
 setmetatable returns table	OK	1	true
 getmetatable number	OK	1	nil
 __gc absent	OK	1	false
-__mode weak keys	OK	1	false
-__mode weak values	OK	1	false
+__mode weak keys	OK	1	true
+__mode weak values	OK	1	true
 rawequal	OK	4	false true true true
 rawset returns table	OK	2	true 1
 rawset bad key	OK	2	false "table index is nil"

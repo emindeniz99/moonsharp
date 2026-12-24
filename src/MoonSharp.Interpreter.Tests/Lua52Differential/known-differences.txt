@@ -181,8 +181,6 @@ coroutines	yield across table.sort	OK	2	false "=c:(1,91-93): attempt to yield ac
 load	module absent	OK	1	"nil"
 load	_VERSION	*
 metamethods	__gc absent	OK	1	false
-metamethods	__mode weak keys	OK	1	false
-metamethods	__mode weak values	OK	1	false
 strings	upper lower	OK	2	"ABC\200XYZ" "abc\232xyz"
 syntax	return with semicolons	OK	1	function
 syntax	two varargs	OK	1	function

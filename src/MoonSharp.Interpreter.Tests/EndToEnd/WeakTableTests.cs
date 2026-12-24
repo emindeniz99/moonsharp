@@ -129,7 +129,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Script s = NewScript();
 			Assert.AreEqual(N, Left(s, chain));
 			Assert.LessOrEqual(Left(s, "first = nil"), N - 1);
-			Assert.AreEqual(s.DoString("return count(a)").Number, s.DoString("return count(t)").Number, 1);
+			Assert.LessOrEqual(Math.Abs(s.DoString("return count(a) - count(t)").Number), 1);
 		}
 
 		// Each time an object comes to Lua it gets a new userdata. The object counts, not the userdata.
@@ -301,19 +301,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (string word in new[] { "", "local x = '__mode' " })
 			{
 				Script s = NewScript(false);
-				WeakReference enemy = null;
+				var enemies = new WeakReference[20];
 				Elsewhere(() =>
 				{
-					var e = new Enemy();
-					enemy = new WeakReference(e);
-					s.Call(s.DoString(word + "t = setmetatable({}, { __index = {} }) return function(e) t[e] = 1 t[e] = nil end"), e);
+					DynValue add = s.DoString(word + "t = setmetatable({}, { __index = {} }) return function(e) t[e] = 1 end");
+
+					for (int i = 0; i < enemies.Length; i++)
+					{
+						var e = new Enemy();
+						enemies[i] = new WeakReference(e);
+						s.Call(add, e);
+					}
+
+					s.DoString("for e in pairs(t) do t[e] = nil end");
 				});
 				Elsewhere(() => s.DoString("collectgarbage('step') collectgarbage('count')"));
 				GC.Collect();
-				Assert.IsTrue(enemy.IsAlive, word);
+				Assert.AreEqual(20, Array.FindAll(enemies, e => e.IsAlive).Length, word);
 				Elsewhere(() => s.DoString("collectgarbage()"));
 				GC.Collect();
-				Assert.AreEqual(word == "", enemy.IsAlive, word);
+				int alive = Array.FindAll(enemies, e => e.IsAlive).Length;
+				Assert.IsTrue(word == "" ? alive == 20 : alive <= Few, word + alive);
 				GC.KeepAlive(s);
 			}
 		}

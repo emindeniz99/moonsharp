@@ -811,6 +811,7 @@ Here such a table holds its entries like any other until somebody asks. Then tho
 - **A script calls `collectgarbage()`**. In a script without weak tables that does what it always did and does not block.
 
 ```csharp
+var script = new Script();   // the one of the game
 int gone = script.CollectWeakTablesBlocking();   // how many entries went
 ```
 

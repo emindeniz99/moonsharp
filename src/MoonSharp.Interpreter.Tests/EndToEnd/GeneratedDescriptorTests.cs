@@ -399,10 +399,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// (the NativeAOT build runs the fixtures in another order).
 			"Interop_Bound_CallFormsTreatAsColon",
 			"Interop_SEvent_DetachAndDeregister",
-			// On Mono it passes only the first time it runs in a process, with any descriptor (measured:
-			// reflection, then generated, then reflection again fails the last two), so a second run here
-			// would fail the main run's.
-			"Interop_Event_SubscribedSenderCanBeCollected",
 		};
 
 		[Test]

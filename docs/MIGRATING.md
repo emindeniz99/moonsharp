@@ -2746,7 +2746,8 @@ the code of a dump, so such a script could end the process.
 **After:** the same by default. `script.Options.BinaryChunks` limits the dumps that `load`, `loadstring`, `loadsafe`,
 `loadfile`, `loadfilesafe`, `dofile` and `require` take: `Allowed`, `FromScriptLoader` (only the files that the script
 loader returns) or `Refused`. A refused dump gives the error of `load`'s mode argument, "attempt to load a binary
-chunk (mode is 't')". What the host loads itself with `LoadStream` and `LoadFile` is not limited.
+chunk (mode is 't')". What the host loads itself with `LoadStream` and `LoadFile` is limited by `Refused` only (see
+"`BinaryChunks.Refused` holds for the host too").
 
 `ScriptHost` uses `Refused`, and `FromScriptLoader` when the context was created with `allowBytecode` (see "A
 `ScriptHost` takes a dump only with `allowBytecode`").
@@ -2783,8 +2784,8 @@ text started with `MoonSharp_dump_b64::`, whatever `Options.BinaryChunks` said. 
 
 **After:** with `BinaryChunks.Allowed`, the default, the same. With `FromScriptLoader` or `Refused` such a text is
 refused with the error of `load`, a `SyntaxErrorException` "attempt to load a binary chunk (mode is 't')". Source is
-compiled as before. `LoadStream`, `DoStream`, `LoadFile` and `DoFile` take every dump, as bytes or as text: they are
-the way for a dump the host made itself.
+compiled as before. Unless the value is `Refused`, `LoadStream`, `DoStream`, `LoadFile` and `DoFile` take every dump, as
+bytes or as text: they are the way for a dump the host made itself.
 
 ```csharp
 script.Options.BinaryChunks = BinaryChunks.FromScriptLoader;
@@ -4430,7 +4431,6 @@ why. The same for an event whose handler returns a value or has a `ref` paramete
 to the C# code that raises the event. Each Lua function is on the event as a delegate of its own, as with `+=` in C#. Raising it makes no
 garbage, but for a struct or enum that becomes userdata. The rules are those of other events: a function added twice runs twice, `remove`
 takes one and does nothing for a function that is not there, and an error in a handler reaches the C# code that raised the event.
-When a function was added twice with another one between, `remove` takes the last of the two, as in C#; other events take the first.
 
 Where a Lua function cannot be such a handler, `add` is a script error that names the event and the reason: more than four parameters, a `ref`
 or `out` parameter, or, on IL2CPP and NativeAOT, a type without generated bindings whose delegate has no compiled code. For the last,
@@ -4441,3 +4441,44 @@ With generated bindings, `add` and `remove` of every accessible event are compil
 **Affected:** a script that asks whether such an event exists (`obj.ScoreChanged` was an error), and code that calls
 `EventMemberDescriptor.CheckEventIsCompatible` to find such events: it accepts them now. Generated bindings need this version of the
 interpreter; those made by an older generator still work.
+
+## Script handlers are on the event like C# handlers
+
+**Before:** MoonSharp put one delegate on an event for all the script handlers of an object, and kept a list of them.
+
+**After:** each Lua function is on the event as a delegate of its own, as with `+=` in C#. Raising an `Action<string>` takes 62 ns and makes no
+garbage; it was 106 ns and 104 bytes. An `EventHandler` takes 109 ns instead of 168, and 112 bytes instead of 224, for the two objects that
+Lua gets. What a script or a host can notice:
+
+- A function that was added twice with another one between: `remove` takes the last of the two, as in C#. It took the first.
+- C# and Lua handlers run in the order in which they were added. All Lua handlers ran where the first of them was.
+- An event with its own `add` and `remove` gets a call for each Lua function, also a `remove` for one that was never added. It got one `add`
+  for the first handler and one `remove` for the last.
+- When such a `remove` throws, the function is still on the event, and adding it again makes two.
+
+An event whose handler has 5 to 16 parameters works as before, but for the first point, and so does one on a platform that cannot make the delegate.
+
+**Affected:** scripts that rely on that order, and events with accessors that count their calls.
+
+## `json.serialize` asks the interrupt handler between values
+
+**Before:** a table counted as work once, before its values were written, and only by its numbered part. 200,000 fractions took 0.15 s, and as
+many short texts 0.08 s, without a call of the interrupt handler (x64, .NET 10). A key that is not in the numbered part, and a text of less
+than 16,384 characters, did not count at all.
+
+**After:** each value counts as a step, a number as four, and each text by its length. The handler runs at least every 4 ms or so for the
+same tables. The end, where the finished text is copied once, is still one step: about 10 ms for 20 MB.
+
+**Affected:** interrupt handlers, which are called more often during `json.serialize`. The JSON text and the instruction count are the same.
+
+## `BinaryChunks.Refused` holds for the host too
+
+**Before:** with `script.Options.BinaryChunks = BinaryChunks.Refused`, a script could load no dump, but the host's own `DoFile`,
+`LoadFile`, `RequireModule`, `LoadStream`, `DoStream` and `CheckStream` still took one. A game that downloads scripts and
+starts them with `DoFile` ran bytecode, which nothing checks, in spite of the setting.
+
+**After:** they raise a `SyntaxErrorException`, "attempt to load a binary chunk (ScriptOptions.BinaryChunks is Refused)". Source
+loads as before, and so does everything with `Allowed`, the default, and with `FromScriptLoader`.
+
+**Affected:** hosts that set `Refused` and load their own bytecode from C#. Set `FromScriptLoader`: it takes what the host and
+its script loader load, and still refuses `load` with a dump and a dump as text for `DoString`.

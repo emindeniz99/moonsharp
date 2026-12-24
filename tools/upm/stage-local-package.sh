@@ -75,8 +75,8 @@ In IL2CPP players, bind your types with generated code: put \`[MoonSharpUserData
 \`MoonSharp.Generated.GeneratedUserData.RegisterAll()\` once at the start. That is about three times faster than
 \`UserData.RegisterType<T>()\` alone, up to six.
 
-Four samples, in Window > Package Manager > MoonSharp > Samples: a first script, game rules in Lua, scripts from players,
-a script that waits for C#.
+Five samples, in Window > Package Manager > MoonSharp > Samples: a first script, game rules in Lua, scripts from players, new
+scripts for an app that is in the store, a script that waits for C#.
 README
 
   generate_unity_metas_recursive "$CORE_OUT_DIR" "org.moonsharp.moonsharp"

@@ -681,6 +681,9 @@ namespace MoonSharp.Interpreter
 			{
 				CheckMode(mode, "binary");
 
+				if (Options.BinaryChunks == BinaryChunks.Refused)
+					throw new SyntaxErrorException(default(Tree.Token), "attempt to load a binary chunk (ScriptOptions.BinaryChunks is Refused)");
+
 				string chunkName = string.Format("{0}", codeFriendlyName ?? "dump_" + m_Sources.Count.ToString());
 
 				SourceCode source = AddSource(codeFriendlyName ?? chunkName,

@@ -2639,3 +2639,9 @@ threads, 356 of 848 rounds showed one of them.
 
 Overloads with equal scores are now chosen in the same order under every culture. The order was that of the current
 culture, so `null` for `Open(Chest)` and `Open(Crate)` chose another method under a Czech culture.
+
+## Types with a property that returns a reference can be registered
+
+`ref T Prop { get; }` made `Preoptimized` fail to register its type, and `LazyOptimized`, the default, threw
+`ArgumentException` when a script read it. It is read by reflection in every mode now. Mono's reflection cannot call
+it and throws `NotSupportedException`.

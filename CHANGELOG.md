@@ -213,6 +213,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   that another overload takes.
 - Calls of overloaded methods from scripts on several threads no longer run a wrong overload or
   throw, and equal overloads are chosen in the same order under every culture.
+- A property that returns a reference no longer stops its type from being registered with
+  `Preoptimized`, or a script from reading it with `LazyOptimized`.
 
 ### Removed
 

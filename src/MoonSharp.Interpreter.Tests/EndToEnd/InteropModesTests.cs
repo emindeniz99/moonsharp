@@ -183,6 +183,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public void Set(T value) { First = value; }
 		}
 
+		public class ByReference
+		{
+			int m_Value = 3;
+			public ref int Value { get { return ref m_Value; } }
+			public int Plain { get { return m_Value; } }
+		}
+
 		static readonly InteropAccessMode?[] Modes =
 		{
 			InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized, null, // null: generated
@@ -436,6 +443,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Check(typeof(ObsoleteStruct), new Type[0], "(function() o.X = 1 return o:Old(), o.X end)()", "2 2");
 			Check(typeof(GenericPair<int>), new Type[0], "(function() o:Set(3) return o:Get(), o.First end)()", "3 3");
 			Check(typeof(GenericPair<string>), new Type[0], "(function() o.First = 'x' return o:Get(), o.First end)()", "x x");
+		}
+
+		[Test]
+		public void InteropModes_AReferenceReturningPropertyDoesNotStopItsType()
+		{
+			foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized })
+			{
+				using (new RegistrySnapshot(typeof(ByReference)))
+				{
+					UserData.RegisterType<ByReference>(mode);
+					Script s = new Script();
+					s.Globals["o"] = new ByReference();
+					Assert.AreEqual("3", Run(s, "o.Plain"), mode.ToString());
+					// Mono's reflection cannot call it.
+					string value = Run(s, "o.Value");
+					Assert.IsTrue(value == "3" || value == "NotSupportedException", mode + ": " + value);
+				}
+			}
 		}
 	}
 

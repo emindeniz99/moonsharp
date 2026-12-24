@@ -440,6 +440,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// Ends what <see cref="BeginLoad"/> started at <paramref name="first"/>. A load that failed leaves nothing.
+		/// Calling it again with false takes back the last load, for <see cref="Script.CheckString"/>.
 		/// </summary>
 		internal void EndLoad(int first, bool succeeded)
 		{

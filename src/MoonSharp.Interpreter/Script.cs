@@ -499,7 +499,7 @@ namespace MoonSharp.Interpreter
 			if (!m_CheckOnly)
 				return false;
 
-			DropCode(address);
+			m_ByteCode.EndLoad(address, false);
 			DropSource(source);
 			return true;
 		}

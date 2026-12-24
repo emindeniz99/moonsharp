@@ -9,6 +9,7 @@ measure on IL2CPP" ("Checked without Unity"):
 | `unity-link.sh` | Strips the package with Unity's own linker (`il2cpp/build/deploy/UnityLinker`) at one stripping level and says whether the members that only reflection reaches are left |
 | `unity-il2cpp.sh`, `il2cpp/` | Builds a console program from the package with Unity's own linker, il2cpp and libil2cpp, and runs it: the test suite, or a `main.cs` of yours. `il2cpp/EngineStub.cs` stands in for the engine types the package uses |
 | `il2cpp/build.py`, `il2cpp/Baselib.cpp` | With `ARCH=x64` or `ARCH=arm64`, `unity-il2cpp.sh` compiles il2cpp's C++ with these instead of Unity's build driver |
+| `il2cpp/Samples.cs` | Plays the samples of the package as a player does: `STUB=src/TestRunners/PhoneCheck/UnityStub.cs unity-il2cpp.sh DATA OUT @FILES src/Unity/Samples`, where `FILES` lists this file and `src/Unity/Samples/*/*.cs` with full paths |
 | `il2cpp/EventTable.cs` | What event handlers of scripts, or a plain `ConditionalWeakTable`, leave behind after millions of objects ([soak.md](../../../../docs/research/2026-12-24-soak.md)) |
 | `stack.sh`, `il2cpp/Stack.cs` | The native stack that nested calls into C# take, on a program that `unity-il2cpp.sh DATA OUT il2cpp/Stack.cs gsub 90` built (`OUT/build/app`) |
 | `mono/` | `bench.exe`: the `workloads-tsv` runner of `src/DevTools/Benchmarks` (the same three files the test bed compiles) as a net48 executable, to run on Unity's Mono |
@@ -48,6 +49,8 @@ The project is standalone: no solution, test runner or Dockerfile builds it.
   There il2cpp wrote the program and then did not end, in both full builds (its `bee_backend` waits), and a build after a
   change did not start. End it and run `OUT/build/app` yourself, for the suite with `OUT/scripts results.tsv`. Delete
   `OUT/cache` before the next build.
+  With `ARCH=x64` the build of 2021.3 ends by itself: only il2cpp's own driver waits. 2022.3 needs no copy.
+- For the soak, `@FILES` with `src/DevTools/Soak/*.cs`, and `300000 15000 objects coroutines events errors values scripts heap`.
 - The staged package and the synced test bed: `tools/upm/stage-local-package.sh` (writes `.upm-staging/`)
   and `src/Unity/UnityTestBed/sync.sh`.
 - Unity's Mono for `bench.exe`: `unity-mono-linux-2026-02-24.3.tar.gz` from

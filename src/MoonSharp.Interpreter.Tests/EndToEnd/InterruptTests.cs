@@ -503,6 +503,79 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The handler's call made the stack grow, so the stack moved, and the instruction that it had interrupted wrote its
+		// result into the old array: big + 1 gave big.
+		[Test]
+		public void Interrupt_AHandlerThatCallsLuaKeepsTheInstructionItInterrupts()
+		{
+			string[] programs =
+			{
+				"return big + 1", "return 1 - big", "return big * big", "return big / 2", "return big % 3", "return big ^ 2", "return -big",
+				"local r = big + 1 return r", "local r = 1 - big return r", "return (big + 1) + (big + 2)", "return big < big2",
+				"return big == big2", "local a, b = big, big2 return a == b", "local a, b = big, big2 if a == b then return 1 end", "return big .. ''",
+				"local n = 0 for i = 1, big do n = n + 1 if n > 50 then break end end return n",
+				"local n = 0 for i = big, 1, -1 do n = n + 1 if n > 50 then break end end return n",
+				"local n = 0 for i = 1, 30, big do n = n + 1 end return n",
+				"local t, k = T, key local v = t[k] return v", "local t, k = T, key return t[k]", "local t, k = T, key return t[k] + 1",
+				"local t, k = T, key return pcall(math.max, t[k], t[k], t[1])", "return T[key]", "local k = key return T[k]",
+				"local t, k = T, key if t[k] == 5 then return 1 end", "local t, k = T, key t[k] = 6 local v = t[k] t[k] = 5 return v",
+				"local t, k = {}, key t[k] = 6 return t[k]", "return ({ [key] = 7 })[key]", "return rawget(T, key)", "return rawequal(big, big2)",
+				"local n = 0 for k, v in pairs(sparse) do n = n + (v or -1000000) end return n",
+				"local n = 0 for k, v in next, sparse do n = n + (v or -1000000) end return n",
+				"local k, v = next(sparse) return v", "local n, k, v = 0, next(sparse) while k do n = n + v k, v = next(sparse, k) end return n",
+				"return #big:sub(1)", "return #big:upper()", "return #big:rep(2)", "return tonumber(big)", "return math.max(big + 0, 3)",
+				"local x = 1 local function set(v) x = v end onhandler = function() set(2) end local r = big + 1 onhandler = nil return r, x",
+			};
+
+			foreach (int depth in new[] { 5, 200, 3000 })
+			foreach (long limit in new[] { 0L, 256L << 20 })
+			foreach (string program in programs)
+			{
+				string expected = null;
+
+				foreach (bool calls in new[] { false, true })
+				{
+					Script s = new Script();
+					bool inside = false;
+					int handled = 0;
+					s.DoString(@"
+						function grow(n) if onhandler then onhandler() end if n == 0 then return 0 end return 1 + grow(n - 1) end
+						big = '10' .. (' '):rep(200000) big2 = '10' .. (' '):rep(200000) key = ('k'):rep(200000)
+						T = { 1, [key] = 5 }
+						sparse = {} for i = 1, 60000 do sparse[i] = i end for i = 1, 60000 do if i % 20000 ~= 0 then sparse[i] = nil end end");
+					DynValue grow = s.Globals.Get("grow");
+					s.MemoryLimit = limit;
+					s.Options.InterruptHandler = executed =>
+					{
+						if (inside)
+							return false;
+
+						inside = true;
+						handled++;
+
+						if (calls)
+							s.Call(grow, depth);
+						else if (s.Globals.Get("onhandler").Type == DataType.Function)
+							s.Call(s.Globals.Get("onhandler"));
+
+						inside = false;
+						return false;
+					};
+
+					// A coroutine begins with a small stack.
+					string result = s.DoString("local t = table.pack(coroutine.wrap(function() " + program
+						+ " end)()) for i = 1, t.n do t[i] = tostring(t[i]) end return table.concat(t, ' ')").String;
+
+					if (!calls)
+						expected = result;
+					else
+						Assert.AreEqual(expected, result, program + ", " + depth);
+
+					Assert.Greater(handled, 0, program);
+				}
+			}
+		}
+
 		// Each name was looked for in the list of the names before it: 2 seconds for 20,000.
 		[Test]
 		public void Load_ManyUpvalues()

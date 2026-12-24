@@ -240,6 +240,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   empty pattern and `json.serialize` of a long string let the interrupt handler run.
 - A delegate compiled from an expression tree can be called from Lua in a NativeAOT program of .NET 10. It threw a `TargetException`, because
   .NET 10 describes such a delegate by a method and a target that do not belong together.
+- Three things on IL2CPP, for types without generated bindings ([docs/MIGRATING.md](docs/MIGRATING.md)). A Lua function passed as `Action<int>` on Unity
+  2021.3 is refused at once with the fix in the message, not when the game calls it. A left out `Fruit? f = Fruit.Plum` was a random
+  number before Unity 6 and is an error now. A generic extension method that does not fit the type is not offered.
 - Event handlers of scripts (`obj.Event.add(f)`) leave nothing behind when their object is gone. On Mono and IL2CPP a table grew with
   every such object, and every collection read all of it: after three million objects a small collection on Mono took 9 ms instead of 0.3
   ([docs/research/2026-12-24-soak.md](docs/research/2026-12-24-soak.md)).
@@ -410,6 +413,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   that another overload takes.
 - Calls of overloaded methods from scripts on several threads no longer run a wrong overload or
   throw, and equal overloads are chosen in the same order under every culture.
+- What Scripts on several threads share (descriptors, their caches, converters) is safe on ARM64 with IL2CPP, where
+  another thread could have seen an object before its fields. Custom converters can be set while scripts run.
+  `Script.WarmUp` prepares everything that is cached on first use: call it once before your threads start.
 - A property that returns a reference no longer stops its type from being registered with
   `Preoptimized`, or a script from reading it with `LazyOptimized`.
 - A table with two keys that convert to the same dictionary key is a script error, not an

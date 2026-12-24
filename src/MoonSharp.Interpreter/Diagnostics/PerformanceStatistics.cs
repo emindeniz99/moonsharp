@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Text;
+using System.Threading;
 using MoonSharp.Interpreter.Diagnostics.PerformanceCounters;
 
 namespace MoonSharp.Interpreter.Diagnostics
@@ -28,7 +29,7 @@ namespace MoonSharp.Interpreter.Diagnostics
 				if (value && !m_Enabled)
 				{
 					if (m_GlobalStopwatches[(int)PerformanceCounter.AdaptersCompilation] == null)
-						m_GlobalStopwatches[(int)PerformanceCounter.AdaptersCompilation] = new GlobalPerformanceStopwatch(PerformanceCounter.AdaptersCompilation);
+						Volatile.Write(ref m_GlobalStopwatches[(int)PerformanceCounter.AdaptersCompilation], new GlobalPerformanceStopwatch(PerformanceCounter.AdaptersCompilation));
 
 					for (int i = 0; i < (int)PerformanceCounter.LastValue; i++)
 						m_Stopwatches[i] = m_GlobalStopwatches[i] ?? new PerformanceStopwatch((PerformanceCounter)i);
@@ -36,7 +37,7 @@ namespace MoonSharp.Interpreter.Diagnostics
 				else if (!value && m_Enabled)
 				{
 					m_Stopwatches = new IPerformanceStopwatch[(int)PerformanceCounter.LastValue];
-					m_GlobalStopwatches = new IPerformanceStopwatch[(int)PerformanceCounter.LastValue];
+					Volatile.Write(ref m_GlobalStopwatches, new IPerformanceStopwatch[(int)PerformanceCounter.LastValue]);
 				}
 
 				m_Enabled = value;

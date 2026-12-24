@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Threading;
 
 namespace MoonSharp.Interpreter.Interop
 {
@@ -9,15 +10,19 @@ namespace MoonSharp.Interpreter.Interop
 	/// </summary>
 	public class CustomConvertersCollection 
 	{
-		private Dictionary<Type, Func<DynValue, object>>[] m_Script2Clr = new Dictionary<Type, Func<DynValue, object>>[(int)LuaTypeExtensions.MaxConvertibleTypes + 1];
-		private Dictionary<Type, Func<Script, object, DynValue>> m_Clr2Script = new Dictionary<Type, Func<Script, object, DynValue>>();
+		// Scripts on every thread read these without a lock. So a change makes a copy and replaces the array or the
+		// dictionary, with Volatile.Write for the reason that OverloadedMethodMemberDescriptor gives.
+		private readonly object m_Lock = new object();
+
+		// One for each script type, and a last one that is always empty and new in each array (ScriptToClrState).
+		private Dictionary<Type, Func<DynValue, object>>[] m_Script2Clr;
+		private Dictionary<Type, Func<Script, object, DynValue>> m_Clr2Script;
 
 
 
 		internal CustomConvertersCollection()
 		{
-			for (int i = 0; i < m_Script2Clr.Length; i++)
-				m_Script2Clr[i] = new Dictionary<Type, Func<DynValue, object>>();
+			Clear();
 		}
 
 		// This needs to be evaluated further (doesn't work well with inheritance)
@@ -82,23 +87,30 @@ namespace MoonSharp.Interpreter.Interop
 		/// <param name="converter">The converter, or null.</param>
 		public void SetScriptToClrCustomConversion(DataType scriptDataType, Type clrDataType, Func<DynValue, object> converter = null)
 		{
-			if ((int)scriptDataType >= m_Script2Clr.Length)
+			if ((int)scriptDataType > (int)LuaTypeExtensions.MaxConvertibleTypes)
 				throw new ArgumentException("scriptDataType");
 
-			Dictionary<Type, Func<DynValue, object>> map = m_Script2Clr[(int)scriptDataType];
+			if (converter != null)
+				UserDataRegistries.UnloadableTypes.Watch(clrDataType);
+
+			lock (m_Lock)
+			{
+				var maps = (Dictionary<Type, Func<DynValue, object>>[])m_Script2Clr.Clone();
+				maps[(int)scriptDataType] = Changed(maps[(int)scriptDataType], clrDataType, converter);
+				ReplaceScriptToClr(maps);
+			}
+		}
+
+		private static Dictionary<Type, T> Changed<T>(Dictionary<Type, T> map, Type type, T converter) where T : class
+		{
+			map = new Dictionary<Type, T>(map);
 
 			if (converter == null)
-			{
-				if (map.ContainsKey(clrDataType))
-					map.Remove(clrDataType);
-			}
+				map.Remove(type);
 			else
-			{
-				UserDataRegistries.UnloadableTypes.Watch(clrDataType);
-				map[clrDataType] = converter;
-			}
+				map[type] = converter;
 
-			CountScriptToClrConversions();
+			return map;
 		}
 
 		/// <summary>
@@ -111,25 +123,28 @@ namespace MoonSharp.Interpreter.Interop
 		}
 
 		/// <summary>
-		/// Changes whenever a converter from a script type to a CLR type is set, removed or cleared, so
-		/// overload resolution can forget choices made under other converters.
+		/// Another object whenever a converter from a script type to a CLR type is set, removed or cleared, so
+		/// overload resolution can forget choices made under other converters. Found through the array, so a thread that
+		/// sees the new one sees the new converters. Not the array itself, which would keep the types of unloaded code.
 		/// </summary>
-		internal int ScriptToClrVersion
+		internal object ScriptToClrState
 		{
-			get { return m_Script2ClrVersion; }
+			get { return m_Script2Clr[STATE]; }
 		}
 
-		int m_Script2ClrCount;
-		int m_Script2ClrVersion;
+		const int STATE = (int)LuaTypeExtensions.MaxConvertibleTypes + 1;
 
-		void CountScriptToClrConversions()
+		int m_Script2ClrCount;
+
+		void ReplaceScriptToClr(Dictionary<Type, Func<DynValue, object>>[] maps)
 		{
 			int count = 0;
-			m_Script2ClrVersion++;
+			maps[STATE] = new Dictionary<Type, Func<DynValue, object>>();
 
-			foreach (var map in m_Script2Clr)
+			foreach (var map in maps)
 				count += map.Count;
 
+			Volatile.Write(ref m_Script2Clr, maps);
 			m_Script2ClrCount = count;
 		}
 
@@ -166,7 +181,7 @@ namespace MoonSharp.Interpreter.Interop
 		/// <returns>The converter function, or null if not found</returns>
 		public Func<DynValue, object> GetScriptToClrCustomConversion(DataType scriptDataType, Type clrDataType)
 		{
-			if ((int)scriptDataType >= m_Script2Clr.Length)
+			if ((int)scriptDataType > (int)LuaTypeExtensions.MaxConvertibleTypes)
 				return null;
 
 			// Checked on every argument conversion: an empty map answers without hashing the type.
@@ -181,16 +196,11 @@ namespace MoonSharp.Interpreter.Interop
 		/// <param name="converter">The converter, or null.</param>
 		public void SetClrToScriptCustomConversion(Type clrDataType, Func<Script, object, DynValue> converter = null)
 		{
-			if (converter == null)
-			{
-				if (m_Clr2Script.ContainsKey(clrDataType))
-					m_Clr2Script.Remove(clrDataType);
-			}
-			else
-			{
+			if (converter != null)
 				UserDataRegistries.UnloadableTypes.Watch(clrDataType);
-				m_Clr2Script[clrDataType] = converter;
-			}
+
+			lock (m_Lock)
+				Volatile.Write(ref m_Clr2Script, Changed(m_Clr2Script, clrDataType, converter));
 		}
 
 		/// <summary>
@@ -241,13 +251,16 @@ namespace MoonSharp.Interpreter.Interop
 		/// </summary>
 		public void Clear()
 		{
-			m_Clr2Script.Clear();
+			var maps = new Dictionary<Type, Func<DynValue, object>>[STATE + 1];
 
-			for (int i = 0; i < m_Script2Clr.Length; i++)
-				m_Script2Clr[i].Clear();
+			for (int i = 0; i < STATE; i++)
+				maps[i] = new Dictionary<Type, Func<DynValue, object>>();
 
-			m_Script2ClrCount = 0;
-			m_Script2ClrVersion++;
+			lock (m_Lock)
+			{
+				Volatile.Write(ref m_Clr2Script, new Dictionary<Type, Func<Script, object, DynValue>>());
+				ReplaceScriptToClr(maps);
+			}
 		}
 
 		/// <summary>
@@ -256,12 +269,19 @@ namespace MoonSharp.Interpreter.Interop
 		/// </summary>
 		internal void Forget(Func<Type, bool> unloading)
 		{
-			UserDataRegistries.UnloadableTypes.Forget(m_Clr2Script, unloading);
+			lock (m_Lock)
+			{
+				var toScript = new Dictionary<Type, Func<Script, object, DynValue>>(m_Clr2Script);
+				UserDataRegistries.UnloadableTypes.Forget(toScript, unloading);
+				Volatile.Write(ref m_Clr2Script, toScript);
 
-			for (int i = 0; i < m_Script2Clr.Length; i++)
-				UserDataRegistries.UnloadableTypes.Forget(m_Script2Clr[i], unloading);
+				var maps = Array.ConvertAll(m_Script2Clr, map => new Dictionary<Type, Func<DynValue, object>>(map));
 
-			CountScriptToClrConversions();
+				foreach (var map in maps)
+					UserDataRegistries.UnloadableTypes.Forget(map, unloading);
+
+				ReplaceScriptToClr(maps);
+			}
 		}
 
 	}

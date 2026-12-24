@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using MoonSharp.Interpreter.Interop;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace MoonSharp.Interpreter
 {
@@ -254,7 +255,7 @@ namespace MoonSharp.Interpreter
 			if (descr == null)
 			{
 				descr = new MethodMemberDescriptor(mi, accessMode);
-				slots[slot] = descr;
+				Volatile.Write(ref slots[slot], descr);
 			}
 
 			return descr;

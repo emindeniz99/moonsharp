@@ -48,6 +48,9 @@ a caught error can fail without a fault of ours, and so can a number in the tabl
 
 ## What it does not show
 
+A missing barrier before the store of a reference. .NET, NativeAOT and the Mono that is installed here have one of their own, IL2CPP does not
+([research](../../docs/research/2026-12-24-arm64-publication.md)).
+
 NativeAOT stands in for IL2CPP. The compiler, the collector and the way a generic method is shared are different, so a ratio
 here is a hint for a phone, not its number. The program is built with .NET 10, because the NativeAOT compiler of .NET 8 cannot
 change the order of functions. A machine of GitHub is shared and its processor can differ from run to run: compare inside one

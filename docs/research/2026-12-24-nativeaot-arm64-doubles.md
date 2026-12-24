@@ -57,5 +57,5 @@ no version that we ran is safe: a host there uses the CoreCLR component ([hostin
 
 ## For a report to .NET
 
-Nothing was reported. The text is ready in [2026-12-24-nativeaot-arm64-report.md](2026-12-24-nativeaot-arm64-report.md), with a program of 49 lines that
+Nothing was reported, and nothing will be: .NET 8 and 9 have no support any more, and macOS is reported already. The text is in [2026-12-24-nativeaot-arm64-report.md](2026-12-24-nativeaot-arm64-report.md), with a program of 49 lines that
 shows the fault for Linux ARM64 with .NET 8.0.32 and 9.0.21. It also has what issue 135616 lacks: Linux, and macOS with .NET 8.

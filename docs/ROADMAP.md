@@ -548,8 +548,10 @@ What a first release needs is on a page of its own, with the steps: [release-rea
     more than 200 characters; `os.time` does not normalise the fields of its table and `os.date` takes years that
     Lua refuses; `require` gives a `package.preload` loader no second argument; a file has no metatable that a
     script can see; `coroutine.close` of the running coroutine, and arithmetic on strings through the string
-    metatable's metamethods; texts: `load` puts a position before its message (`=(load):(1,24-25):`), and an
-    argument error of a string function names `format` where Lua says `string.format`.
+    metatable's metamethods. The two texts of that list are done or no fault: an argument error of a function that
+    `pcall` calls itself names the library (`string.format`), in both versions; the position before `load`'s
+    message (`=(load):(1,24-25):`) is the fork's format, and `UseLuaErrorLocations` gives Lua's
+    `[string "..."]:1:`.
   - **Limits:** at the last native level a `__close` handler that is a Lua function is refused with "C stack
     overflow", as in Lua, and the script gets that error; one that is a C# function runs there too.
   - **Kept different on purpose:** a coroutine that dies of an error closes its variables at once; a numeric `for`

@@ -162,6 +162,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue rep(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			LuaPatterns.CheckString(executionContext, args, 0, "rep"); // the first wrong argument is the one named
 			Library55.Integer(args, 1, "rep");
 			return StringModule.rep(executionContext, args);
 		}

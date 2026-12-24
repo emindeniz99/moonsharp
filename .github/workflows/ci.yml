@@ -371,6 +371,11 @@ jobs:
       - name: Random programs under random limits
         run: src/DevTools/Research/Lua52/programs/limits.sh 1
 
+      # The same answers as Lua 5.5.1, built from its pinned source: 3,000 programs of one seed.
+      - name: Random programs against Lua 5.5.1
+        timeout-minutes: 5
+        run: src/DevTools/Research/Lua55/programs/against-lua.sh 1
+
       # A short run of a program for hours: src/DevTools/Soak/README.md.
       - name: Run DevTools Soak
         timeout-minutes: 5

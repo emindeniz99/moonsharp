@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- dotnet build -p:Engine=MoonSharp|LuaCSharp|Lunil|NovaSharp -p:Lib=<folder with its DLLs> -p:Generator=<its source generator> -o OUT -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>app</AssemblyName>
+    <RootNamespace>Rivals</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Optimize>true</Optimize>
+    <DebugType>none</DebugType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoWarn>$(NoWarn);CS0436</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../src/Main.cs;../src/Host.$(Engine).cs" />
+    <Reference Include="$(Lib)/*.dll" Exclude="$(Lib)/*SourceGenerator*.dll" />
+    <Analyzer Include="$(Generator)" />
+  </ItemGroup>
+</Project>

@@ -28,6 +28,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void FusedGuard_TheClosingValueOfACallableTable()
+		{
+			// Without a debugger, the results are such a list when the iterator is called through __call. The loop then
+			// closed the first local variable of the outermost function.
+			Assert.AreEqual("body 1, loop closed, done, outer closed", new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(@"
+				local out = {}
+				local function closes(text) return setmetatable({}, { __close = function() out[#out + 1] = text end }) end
+				local function outer()
+					local first <close> = closes('outer closed')
+					local function inner()
+						local once = setmetatable({}, { __call = function(self, s, c) if not c then return 1 end end })
+						for i in (function() return once, nil, nil, closes('loop closed') end)() do out[#out + 1] = 'body ' .. i end
+						out[#out + 1] = 'done'
+					end
+					inner()
+				end
+				outer()
+				return table.concat(out, ', ')").String);
+		}
+
+		[Test]
 		public void FusedGuard_TheClosingValueOfPairsUnderADebugger()
 		{
 			// pairs has four results in Lua 5.5. With a debugger they are a list, not values on the stack of the VM, where

@@ -306,8 +306,21 @@ namespace MoonSharp.Hosting
 				ParseLocation(message, out chunk, out line);
 
 				if (interpreterEx.CallStack != null)
-					foreach (var frame in interpreterEx.CallStack)
-						stack.Add((frame.Name ?? "?") + " " + (frame.Location != null ? frame.Location.FormatLocation(m_Script) : "[clr]"));
+				{
+					var frames = interpreterEx.CallStack;
+
+					for (int i = 0; i < frames.Count; i++)
+					{
+						// Endless recursion has 65,000 frames. The first and the last 50 tell where it began and what it repeats.
+						if (i == 50 && frames.Count > 100)
+						{
+							stack.Add("...");
+							i = frames.Count - 50;
+						}
+
+						stack.Add((frames[i].Name ?? "?") + " " + (frames[i].Location != null ? frames[i].Location.FormatLocation(m_Script) : "[clr]"));
+					}
+				}
 
 				// The interruption message has no position; report where the script was stopped. Neither has an
 				// error object (error with a table or nil); report where it was raised.

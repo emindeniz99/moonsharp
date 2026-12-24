@@ -69,6 +69,20 @@ class WorkerBehaviourTest {
         }
     }
 
+    // Every endless recursion was a reply of 2 MB, with the same frame 65,000 times.
+    @Test
+    void theStackOfAnEndlessRecursionIsCut() {
+        try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
+            HostResult r = w.run("c", "t", "local function f(n) return 1 + f(n) end\nlocal function g() return 1 + f(1) end\nreturn g()", null);
+            assertTrue(r.error().message().endsWith("stack overflow"), r.error().message());
+            List<String> stack = r.error().stack();
+            assertEquals(101, stack.size());
+            assertTrue(stack.get(0).startsWith("f "), stack.get(0));
+            assertEquals("...", stack.get(50));
+            assertTrue(stack.get(99).startsWith("g "), stack.get(99));
+        }
+    }
+
     // Java BigInteger arguments travel as exact JSON integers, so the host can reject what a double would round.
     @Test
     void bigIntegerBeyond2pow53IsRejectedNotRounded() {

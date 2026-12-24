@@ -3164,6 +3164,8 @@ These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
   unhandled exception.
 - `args` deeper than the 128 levels are an `input` error with the request's id, and reading a request takes one pass.
   **Before,** the time grew with the square of the depth.
+- `error.stack` has at most 101 entries: the first 50 frames, `"..."` and the last 50. **Before,** an endless recursion
+  gave 65,000.
 - `01`, `1.` and `"\u 41 "` in the arguments are `input` errors, as in every other JSON reader.
 - A result with the keys `1` and `"1"` in one table is an `output` error. **Before,** the object had the key twice, and
   the reader kept one of the values.

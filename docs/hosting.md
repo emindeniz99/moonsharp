@@ -50,6 +50,8 @@ Every call takes and returns JSON text. A result is an envelope:
                           "line": 34, "stack": ["fail config:(34,1-20)"] }, "output": "" }
 ```
 
+`stack` names the frames from the error outwards. Of more than 100 it has the first 50, `"..."` and the last 50.
+
 `kind` is one of:
 
 - `syntax`: the source does not compile.

@@ -3154,3 +3154,11 @@ that no integer holds (`1/0`) is 0 too.
 **After:** they stay, as in Lua. `\z` skips only the spaces that come right after it.
 
 **Affected:** scripts with `\z` before `\b`, `\f`, `\n`, `\r`, `\t` or `\v` and then a space.
+
+## NUL characters in long strings and comments
+
+**Before:** `load("return [[a\0b]]")` failed with "unfinished long string near 'a'".
+
+**After:** a string of three characters, as in Lua and as with `"a\0b"`.
+
+**Affected:** scripts that generate code with binary data in it.

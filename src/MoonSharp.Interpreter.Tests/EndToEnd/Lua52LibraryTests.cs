@@ -82,5 +82,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					\t x')
 				put('\z  \z  a')");
 		}
+
+		// A long string or comment ended at a NUL character with 'unfinished long string'.
+		[Test]
+		public void LongStringsAndComments_HoldNulCharacters()
+		{
+			Check("a\0b 3|2", @"
+				local s = load('return [[a\0b]]')()
+				put(s, #s)
+				put(load('return --[==[ \0 ]==] 2')())");
+		}
 	}
 }

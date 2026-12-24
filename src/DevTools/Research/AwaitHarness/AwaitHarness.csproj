@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Lua programs whose C# callbacks answer at once, then wait in every way a host can drive a wait. See README.md. -->
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <LangVersion>9.0</LangVersion>
+        <IsPackable>false</IsPackable>
+        <!-- -p:Targeted=true builds the single cases of Targeted.cs instead of the corpus runner. -->
+        <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="Program.cs" Condition="'$(Targeted)' != 'true'" />
+        <Compile Include="Targeted.cs" Condition="'$(Targeted)' == 'true'" />
+        <ProjectReference Include="..\..\..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />
+    </ItemGroup>
+
+</Project>

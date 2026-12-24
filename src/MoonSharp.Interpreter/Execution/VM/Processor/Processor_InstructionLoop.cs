@@ -263,6 +263,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 						basePointer = StartFunction(i, ref m_ExecutionStack.Peek());
 						instructionPtr = i.Next;
 						break;
+					case OpCode.RegEnter:
+						errorPtr = instructionPtr;
+						instructionPtr = RegisterEnter(i);
+						goto register_returned;
+					case OpCode.RegResume:
+						errorPtr = instructionPtr;
+						instructionPtr = RegisterResume();
+					register_returned:
+						if (instructionPtr < 0 && instructionPtr > YIELD_SPECIAL_TRAP)
+							goto return_to_native_code;
+						goto frame_changed;
 					case OpCode.BeginFn:
 						errorPtr = instructionPtr;
 						ExecBeginFn(i);
@@ -854,7 +865,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			AttachedDebugger attached = debug.ActiveDebugger;
 
 			if (attached != null)
-				ListenDebugger(attached, instruction, instructionPtr);
+				{ if (instruction != null) ListenDebugger(attached, instruction, instructionPtr); }
 			else if (debug.AutoYielding == 0)
 				debug.Rearm((int)(debug.NextInterruptCheck - debug.Executed));
 

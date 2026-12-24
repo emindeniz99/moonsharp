@@ -10,11 +10,11 @@ namespace MoonSharp.Interpreter.Tree.Statements
 	{
 		//for' NAME '=' exp ',' exp (',' exp)? 'do' block 'end'
 		RuntimeScopeBlock m_StackFrame;
-		Statement m_InnerBlock;
-		SymbolRef m_VarName;
-		Expression m_Start, m_End, m_Step;
-		SourceRef m_RefFor, m_RefEnd;
-		bool m_EvaluateAsWritten; // a call in one of the three values could change or see what another one reads
+		internal Statement m_InnerBlock;
+		internal SymbolRef m_VarName;
+		internal Expression m_Start, m_End, m_Step;
+		internal SourceRef m_RefFor, m_RefEnd;
+		internal bool m_EvaluateAsWritten; // a call in one of the three values could change or see what another one reads
 
 		public ForLoopStatement(ScriptLoadingContext lcontext, Token nameToken, Token forToken)
 			: base(lcontext)

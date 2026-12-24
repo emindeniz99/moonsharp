@@ -6,11 +6,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 {
 	class FunctionCallExpression : Expression
 	{
-		List<Expression> m_Arguments;
-		Expression m_Function;
-		string m_Name;
-		string m_DebugErr;
-		int m_Line; // where the expression starts, the line of a call in Lua
+		internal List<Expression> m_Arguments;
+		internal Expression m_Function;
+		internal string m_Name;
+		internal string m_DebugErr;
+		internal int m_Line; // where the expression starts, the line of a call in Lua
 
 		internal SourceRef SourceRef { get; private set; }
 

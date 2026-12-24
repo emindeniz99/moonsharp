@@ -5,9 +5,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 {
 	class UnaryOperatorExpression : Expression
 	{
-		Expression m_Exp;
-		string m_OpText;
-		int m_Line;
+		internal Expression m_Exp;
+		internal string m_OpText;
+		internal int m_Line;
 
 		/// <summary>
 		/// The operator applied to <paramref name="subExpression"/>, or its value when it negates a number literal.

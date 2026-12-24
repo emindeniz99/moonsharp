@@ -6,8 +6,8 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; A=$1 B=$2 N=$3 R=$4 F=${5:-} P=${6:-3} S=${7:-0.5}
 T="$(mktemp -d "${WORK:?}/ab.XXXXXX")"
 run() {
-  if [ "$R" = core ]; then DOTNET_TieredCompilation=${TC:-1} dotnet "$WORK/$1/core/ops.dll" time "$here/ops.lua" "$F" "$P" "$S"
-  else mono "$WORK/$1/mono/ops.exe" time "$here/ops.lua" "$F" "$P" "$S"; fi
+  if [ "$R" = core ]; then DOTNET_TC_CallCountingDelayMs=0 DOTNET_TieredCompilation=${TC:-1} dotnet "$WORK/$1/core/ops.dll" time "${OPS:-$here/ops.lua}" "$F" "$P" "$S"
+  else mono "$WORK/$1/mono/ops.exe" time "${OPS:-$here/ops.lua}" "$F" "$P" "$S"; fi
 }
 for k in $(seq "$N"); do
   if [ $((k % 2)) = 1 ]; then run "$A" > "$T/a$k"; run "$B" > "$T/b$k"; else run "$B" > "$T/b$k"; run "$A" > "$T/a$k"; fi

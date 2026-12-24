@@ -5,10 +5,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 {
 	class IndexExpression : Expression, IVariable
 	{
-		Expression m_BaseExp;
-		Expression m_IndexExp;
-		string m_Name;
-		int m_Line; // of the key's last token, the line of the access in Lua
+		internal Expression m_BaseExp;
+		internal Expression m_IndexExp;
+		internal string m_Name;
+		internal int m_Line; // of the key's last token, the line of the access in Lua
 
 
 		public IndexExpression(Expression baseExp, Expression indexExp, ScriptLoadingContext lcontext)

@@ -7,7 +7,7 @@ here="$(cd "$(dirname "$0")" && pwd)"; bin="${WORK:?}/$1/$2"; D="$WORK/count/$1-
 export LD_LIBRARY_PATH="$bin" DOTNET_TieredCompilation=0 DOTNET_EnableWriteXorExecute=0 DOTNET_gcConcurrent=0
 if [ "$2" = core ]; then host=("$(command -v dotnet)" "$bin/ops.dll"); else host=(mono --jitmap "$bin/ops.exe"); fi
 valgrind --tool=callgrind --smc-check=all-non-file --dump-instr=yes --callgrind-out-file="$D/o" \
-  "${host[@]}" count "$here/ops.lua" "${3:-}" "${4:-0.04}" > "$D/log" 2>&1
+  "${host[@]}" count "${OPS:-$here/ops.lua}" "${3:-}" "${4:-0.04}" > "$D/log" 2>&1
 if [ "$2" = mono ]; then mv "/tmp/perf-$(sed -n 's/^==\([0-9]*\)==.*/\1/p' "$D/log" | head -1).map" "$D/map"; fi
 for f in $(ls "$D"/o.* | sort -t. -k2 -n); do
   t=$(sed -n 's/^desc: Trigger: Client Request: //p' "$f")

@@ -39,6 +39,7 @@ abstract class InProcessBehaviourTest {
 
     @Test
     void reloadingAModuleReplacesItsFunctions() {
+        host.create("reload", ContextOptions.DEFAULT);
         assertTrue(host.load("reload", "rules", "return { limit = function() return 5 end }").ok());
         assertEquals(5, host.invoke("reload", "rules", "limit").valueOrThrow().asInt());
         assertTrue(host.load("reload", "rules", "return { limit = function() return 7 end }").ok());
@@ -47,7 +48,9 @@ abstract class InProcessBehaviourTest {
 
     @Test
     void contextsDoNotShareGlobals() {
+        host.create("a", ContextOptions.DEFAULT);
         host.load("a", "m", "counter = 41; return { get = function() return counter end }");
+        host.create("b", ContextOptions.DEFAULT);
         host.load("b", "m", "return { get = function() return counter end }");
         assertEquals(41, host.invoke("a", "m", "get").valueOrThrow().asInt());
         assertTrue(host.invoke("b", "m", "get").valueOrThrow().isNull());
@@ -55,6 +58,7 @@ abstract class InProcessBehaviourTest {
 
     @Test
     void bigIntegerBeyond2pow53IsRejectedNotRounded() {
+        host.create("big", ContextOptions.DEFAULT);
         host.load("big", "m", "return { echo = function(x) return x end }");
         HostResult r = host.invoke("big", "m", "echo", new BigInteger("9007199254740993"));
         assertFalse(r.ok());
@@ -66,6 +70,7 @@ abstract class InProcessBehaviourTest {
     @Test
     void textOutsideTheBmpCrossesTheBoundaryIntact() {
         String text = "Grüße, İstanbul 😀 \u0000 end";
+        host.create("utf", ContextOptions.DEFAULT);
         host.load("utf", "m", "return { echo = function(s) return s, #s end, len = function(s) return #s end }");
         assertEquals(text, host.invoke("utf", "m", "echo", text).valueOrThrow().asText());
         // MoonSharp strings are UTF-16: the emoji counts as two code units (docs/hosting.md, "Strings").
@@ -78,6 +83,7 @@ abstract class InProcessBehaviourTest {
     // checked it; it is now a Lua error, as in Lua 5.2, and the context keeps working.
     @Test
     void oversizedResultsAreLuaErrors() {
+        host.create("exc", ContextOptions.DEFAULT);
         HostResult r = host.run("exc", "rep", "return string.rep('x', 2^31)", null);
         assertFalse(r.ok());
         assertEquals("runtime", r.error().kind());
@@ -87,6 +93,7 @@ abstract class InProcessBehaviourTest {
 
     @Test
     void scriptErrorsAndUnknownFunctionsAreEnvelopes() {
+        host.create("err", ContextOptions.DEFAULT);
         host.load("err", "m", "return { fail = function() error('nope') end }");
         for (int i = 0; i < 100; i++) assertEquals("runtime", host.invoke("err", "m", "fail").error().kind());
         assertEquals("host", host.invoke("err", "m", "missing").error().kind());
@@ -94,15 +101,39 @@ abstract class InProcessBehaviourTest {
         assertEquals("syntax", host.validate("broken.lua", "return (").error().kind());
     }
 
-    // A disposed context is gone: the same name later gets a fresh Lua state without the old modules.
+    // A disposed context is gone: a call that still names it is refused, and does not run in a new context
+    // without the limits of the old one. The same name, created again, is a fresh Lua state without the old modules.
     @Test
     void disposeDropsTheContext() {
+        host.create("gone", ContextOptions.DEFAULT.withInstructionLimit(100_000));
         host.load("gone", "m", "return { f = function() return 1 end }");
         assertTrue(host.dispose("gone"));
         assertFalse(host.dispose("gone"));
+        for (HostResult r : List.of(host.invoke("gone", "m", "f"), host.run("gone", "t", "for i = 1, 1e6 do end return 1", null),
+            host.load("gone", "m", "return {}"), host.validate("gone", "t", "return 1"), host.run("never made", "t", "return 1", null))) {
+            assertEquals("host", r.error().kind());
+            assertTrue(r.error().message().contains("does not exist"), r.error().message());
+        }
+        assertTrue(host.invoke("gone", "m", "f").error().message().contains("script context 'gone'"));
+        assertFalse(host.unload("gone", "m"));
+        host.create("gone", ContextOptions.DEFAULT);
         HostResult r = host.invoke("gone", "m", "f");
         assertEquals("host", r.error().kind());
         assertTrue(r.error().message().contains("not loaded"), r.error().message());
+    }
+
+    // The name null is the default context: there from its first use, and with limits only when create made it.
+    @Test
+    void theDefaultContextHasNoName() {
+        host.dispose(null);
+        assertEquals(3, host.run(null, "t", "x = 3 return x", null).valueOrThrow().asInt());
+        assertEquals(3, host.run(null, "t", "return x", null).valueOrThrow().asInt());
+        assertEquals("host", host.run("default", "t", "return x", null).error().kind());
+        host.create(null, ContextOptions.DEFAULT.withInstructionLimit(100_000));
+        assertEquals("interrupted", host.run(null, "t", "while true do end", null).error().kind());
+        assertTrue(host.dispose(null));
+        assertFalse(host.dispose(null));
+        assertTrue(host.run(null, "t", "return x", null).valueOrThrow().isNull());
     }
 
     // The library makes no context from what it cannot read: a negative limit would be no limit, and an option
@@ -127,12 +158,14 @@ abstract class InProcessBehaviourTest {
         assertTrue(host.validate("luau", "l", source).ok());
         assertEquals("3", host.run("luau", "l", source, null).valueOrThrow().asText());
         assertEquals("syntax", host.validate("l", source).error().kind());
+        host.create("plain", ContextOptions.DEFAULT);
         assertEquals("syntax", host.run("plain", "l", source, null).error().kind());
     }
 
     // create() replaces a context of the same name, and only a context created with int64 has the module.
     @Test
     void createReplacesTheContextWithTheChosenModules() {
+        host.create("opts", ContextOptions.DEFAULT);
         host.load("opts", "m", "return { f = function() return 1 end }");
         host.create("opts", true);
         assertEquals("host", host.invoke("opts", "m", "f").error().kind());
@@ -183,6 +216,7 @@ abstract class InProcessBehaviourTest {
     void recursionThroughACallbackIsAnErrorOnASmallJavaStack() throws Exception {
         HostResult[] r = new HostResult[2];
         Thread t = new Thread(null, () -> {
+            host.create("guard", ContextOptions.DEFAULT);
             r[0] = host.run("guard", "gsub.lua", "local function f(s) return (string.gsub(s, '.', f)) end return f('x')", null);
             r[1] = host.run("guard", "after", "return 1 + 1", null);
         }, "small-stack", 256 * 1024);
@@ -200,6 +234,7 @@ abstract class InProcessBehaviourTest {
         List<Future<Integer>> results = new ArrayList<>();
         for (int t = 0; t < 8; t++) {
             String ctx = "par" + t;
+            host.create(ctx, ContextOptions.DEFAULT);
             int base = t * 1000;
             results.add(exec.submit(() -> {
                 host.load(ctx, "sum", "return { add = function(a, b) return a + b end }").valueOrThrow();
@@ -217,6 +252,7 @@ abstract class InProcessBehaviourTest {
     // different threads") and calls fail at random.
     @Test
     void callsOnOneContextFromManyThreadsAreSerialized() throws Exception {
+        host.create("shared", ContextOptions.DEFAULT);
         host.load("shared", "counter", "local n = 0; return { inc = function() n = n + 1; return n end, get = function() return n end }");
         ExecutorService exec = Executors.newFixedThreadPool(8);
         List<Future<?>> fs = new ArrayList<>();

@@ -2421,7 +2421,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			catch (SyntaxErrorException ex)
 			{
 				// A compile error raised while running (require of a broken module) is an error like any other.
-				error = new ScriptRuntimeException(ex.DecoratedMessage ?? ex.Message);
+				error = new ScriptRuntimeException(ex.DecoratedMessage ?? ex.Message) { ChunkName = ex.ChunkName, Line = ex.Line };
 			}
 
 			if (callback.ReusesContext)

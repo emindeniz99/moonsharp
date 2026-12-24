@@ -61,7 +61,10 @@ Every call takes and returns JSON text. A result is an envelope:
 - `runtime`: the script raised an error. When its value is not a string
   (`error({ code = 7 })`, `error()`), `message` is what the value's `__tostring`
   gives, else "(error object is a table value)"; `chunk` and `line` say where it
-  was raised. The value itself is not in the envelope.
+  was raised. The value itself is not in the envelope. `chunk` and `line` are the
+  position that the interpreter gave the error, not a reading of `message`, whose
+  text is the script's: `error("other.lua:(99,1): x", 0)` and a message that a script
+  caught and raises again with level 0 have `null` for both.
 - `input`: the arguments are not valid for the contract (bad JSON, an integer beyond 2^53).
 - `output`: the result cannot be expressed as JSON (a function, a cycle, NaN).
 - `host`: an unknown module or function, or an exception from host code.
@@ -71,12 +74,12 @@ Every call takes and returns JSON text. A result is an envelope:
 
 | Operation | Meaning |
 |---|---|
-| `validate(context, chunk, source)` | Compile only, with the syntax of the context. Use before publishing a script. |
+| `validate(context, chunk, source)` | Compile only, with the syntax of the context. Use before publishing a script. The context keeps nothing of the source, so one context checks any number of scripts under its memory limit. |
 | `load(moduleId, source)` | Run a module and keep its return value. `require(moduleId)` returns it too. Loading the same id again replaces the module and drops cached functions. A load that answers with an error leaves no module of that id, also when an older version was loaded: `invoke` then answers "module ... is not loaded". |
 | `invoke(moduleId, function, argsJson)` | Call a function of a loaded module. The compiled function is cached. |
 | `run(chunk, source, inputJson)` | Compile and run once. If the chunk returns a function, call it with the input. |
 | `unload(moduleId)`, `dispose(context)` | Free a module or a whole context. |
-| `create(context, options)` | Create a context, replacing one of that name. Contexts are also created on first use, without limits; `create` is for options. With `int64` the context has the `int64` and `uint64` modules ([int64.md](int64.md)); with `luau` its scripts can use Luau's syntax ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)); with `allowBytecode` its `validate`, `load` and `run` take a dump as text (see "Precompiled scripts"; never for text that other people wrote); `instructionLimit` and `timeLimitMs` limit each call, `memoryLimit` limits what the scripts hold (see "Limits"). |
+| `create(context, options)` | Create a context, replacing one of that name. A call that names a context that was not created, or was disposed, is an error of the kind `host` ("script context 'c9' does not exist"). With `int64` the context has the `int64` and `uint64` modules ([int64.md](int64.md)); with `luau` its scripts can use Luau's syntax ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)); with `allowBytecode` its `validate`, `load` and `run` take a dump as text (see "Precompiled scripts"; never for text that other people wrote); `instructionLimit` and `timeLimitMs` limit each call, `memoryLimit` limits what the scripts hold (see "Limits"). |
 
 A context is one `Script` (one Lua state). Globals and modules are per context.
 Every transport creates it through `ScriptHost.Create(int64, luau, allowBytecode)`, with
@@ -129,6 +132,11 @@ count as instructions, so an instruction limit stops a long `load` as well. The
 source that the host itself brings with `load`, `run` or `validate` is compiled
 before the call into Lua starts: its time grows with the length of the source,
 and only the memory limit stops it.
+
+The time that a function of the host takes, which a script called, counts only
+at the next check after it returns: a script that calls a function that waits
+30 ms a hundred times runs for 3 s under a 300 ms limit. Give such a function its
+own timeout.
 
 Which limit to choose: an instruction limit is deterministic, so a script
 that passes in tests passes in production on any machine, but the count per
@@ -243,15 +251,25 @@ every MoonSharp host.
 reply per line on stdout, in order:
 
 ```json
-{"id":1,"op":"load","context":"c1","module":"offers","source":"..."}
-{"id":1,"result":{"ok":true,"value":{},"output":"","timing":{"runMs":1.9}}}
-{"id":2,"op":"invoke","context":"c1","module":"offers","function":"select_offers","args":[...]}
+{"id":1,"op":"create","context":"c1","instructionLimit":1000000,"timeLimitMs":100,"memoryLimit":67108864}
+{"id":1,"result":{"ok":true,"value":true,"output":"","timing":{}}}
+{"id":2,"op":"load","context":"c1","module":"offers","source":"..."}
+{"id":2,"result":{"ok":true,"value":{},"output":"","timing":{"runMs":1.9}}}
+{"id":3,"op":"invoke","context":"c1","module":"offers","function":"select_offers","args":[...]}
 ```
+
+A context exists from its `create` to its `dispose`. A request that names any
+other context is an error of the kind `host`, so a request that arrives after
+`dispose`, or with a mistake in the name, does not run in a new context without
+limits. A request without `context` goes to the default context, which is there
+from its first use and **has no limits**, unless a `create` without `context`
+made it: do not run a stranger's script there. In Java the default context is
+the name `null`.
 
 `args` may also be sent as text in `argsJson`, and `input` (for `run`) as
 `inputJson`. A field that an operation does not have is an error of the kind `host`,
 and so is a field that is there twice and a limit below 0.
-`{"id":3,"op":"create","context":"c2","int64":true,"luau":true,"allowBytecode":true,"instructionLimit":1000000,"timeLimitMs":100,"memoryLimit":67108864}`
+`{"id":4,"op":"create","context":"c2","int64":true,"luau":true,"allowBytecode":true,"instructionLimit":1000000,"timeLimitMs":100,"memoryLimit":67108864}`
 creates a context with options. Run several workers for parallel
 calls: `MoonSharpPool` keeps a fixed set, loads every module into each of them,
 and replaces a worker that dies.
@@ -336,6 +354,7 @@ MoonSharpHost host = InProcessMoonSharp.nativeAot(
     Path.of("/opt/moonsharp/libmoonsharp_jni.so"),
     Path.of("/opt/moonsharp/MoonSharp.Hosting.Native.so"));
 // or InProcessMoonSharp.coreClr(jniLib, Path.of(".../MoonSharp.Hosting.Native.dll"), null)
+host.create("rules", new ContextOptions(false, false, 0, 100, 64L << 20));
 host.load("rules", "eligibility", source).valueOrThrow();
 HostResult r = host.invokeJson("rules", "eligibility", "eligible", "[{\"level\":12}]");
 ```

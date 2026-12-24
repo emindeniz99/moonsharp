@@ -112,6 +112,10 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - CI for NativeAOT, the hosts and the corpus, LuaCATS, and a Unity editor and
   IL2CPP matrix for 2021.3, 2022.3 and 6000.0 (waiting for the Unity secrets).
 
+- `Script.CheckString` and `Script.CheckStream` compile a chunk and keep nothing of it, for hosts that check
+  scripts before they store them. `InterpreterException.ChunkName` and `Line` give the position of an error
+  without reading its message.
+
 ### Changed
 
 - Loading a script is faster and makes less garbage: the lexer makes no object
@@ -229,6 +233,10 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   count when a debugger or the host reads them, not at every load. `rawget`, `rawset`,
   `next`, `pairs` and table constructors count the hash of a long string key as work,
   so the interrupt handler runs between two of them.
+- Hosts: a request that named a context nobody had created, or one that was disposed, ran in a new context
+  without limits, and is an error now; `validate` no longer counts against the memory limit of its context;
+  a script that gives `require` another value no longer changes what the host loads; `chunk` and `line` of an
+  error are the interpreter's, not read from the message ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - Hosts: a `ScriptHost` whose scripts call a function of the host that calls the host again kept neither the
   output nor the time limit of the outer call; a context held the buffer of its longest output for good; a
   `load` that answered with an error could run later; a negative limit meant no limit

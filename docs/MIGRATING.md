@@ -2818,6 +2818,48 @@ answers a request with a repeated field with a `host` error.
 
 **Affected:** hosts that passed -1 for "no limit": pass 0.
 
+## The worker and `InProcessMoonSharp` have a context only after `create`
+
+**Before:** a request of the worker, or a call of `InProcessMoonSharp`, that named a context nobody had created
+made one, with the default options and no limits. So did a request that came after `dispose`, and one with a
+mistake in the name: it ran without the limits that the host had given the context it meant. A request without
+`context` used a context with the name `default`. `MoonSharpHost.validate(chunk, source)` used one with the name
+`__validate`.
+
+**After:** such a request gets an error of the kind `host`: "script context 'c9' does not exist". A request without
+`context`, in Java the name `null`, goes to the default context, which is made at its first use, without limits,
+or by a `create` without a name; it has no name, so `"context":"default"` is a context like any other.
+`validate(chunk, source)` uses the default context. `unload` of a context that does not exist is `false` in Java.
+
+**Affected:** clients that never called `create`: call it once for each context, or name none.
+
+## `chunk` and `line` of a host's error come from the interpreter
+
+**Before:** the hosts read `chunk` and `line` of an error envelope from the text of the message, up to the first
+`:(line,`. A script writes that text: `error("other.lua:(99,1): x", 0)` gave `"chunk":"other.lua","line":99`, and so
+did a chunk name of that form. An error that left `coroutine.wrap` had the line of the call of the wrapped
+function.
+
+**After:** they are the position that the interpreter put in front of the message
+(`InterpreterException.ChunkName` and `Line`, new). An error with level 0 has `null` for both, also a message
+with a position that a script caught and raises again with `error(m, 0)`; the message is unchanged. An error in
+a wrapped coroutine has the line where it was raised.
+
+**Affected:** hosts that show `line` for errors that scripts raise again with level 0: the position is still in
+`message`.
+
+## `validate` of a host keeps nothing
+
+**Before:** a `Script` keeps every chunk that it loads, and `validate` loaded one. A source of 24 KB counted 1.6 MB
+of the memory limit for good, so a context with 8 MB answered the sixth `validate` of it with the `runtime` error
+"not enough memory", and every call after it too.
+
+**After:** `validate` compiles with `Script.CheckString` or `Script.CheckStream` (new), which take back the
+source, the code and what they counted. The chunk names of later chunks without a name (`chunk_3`) count on from
+where they were.
+
+**Affected:** nobody who did not rely on the limit being reached.
+
 ## A `ScriptHost` takes a dump only with `allowBytecode`
 
 **Before:** `validate`, `load` and `run` of every host (the .NET `ScriptHost`, the worker, the browser package, the

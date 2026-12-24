@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      Compiles the interpreter and the test sources with the defines, the C# version and the framework that
+      Unity gives them, so that an API which the Unity package does not have stops the build here and not in
+      Unity. It runs nothing. EngineStub.cs stands in for the few engine types.
+    -->
+    <PropertyGroup>
+        <TargetFramework>netstandard2.1</TargetFramework>
+        <LangVersion>9.0</LangVersion>
+        <IsPackable>false</IsPackable>
+        <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+        <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_STANDALONE;ENABLE_IL2CPP</DefineConstants>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="..\..\MoonSharp.Interpreter\**\*.cs" Exclude="..\..\MoonSharp.Interpreter\bin\**;..\..\MoonSharp.Interpreter\obj\**" LinkBase="Interpreter" />
+        <Compile Include="..\..\MoonSharp.Interpreter.Tests\**\*.cs" Exclude="..\..\MoonSharp.Interpreter.Tests\bin\**;..\..\MoonSharp.Interpreter.Tests\obj\**" LinkBase="Tests" />
+        <Compile Include="..\..\DevTools\Research\UnityLocal\il2cpp\EngineStub.cs" />
+        <ProjectReference Include="..\..\MoonSharp.SourceGenerator\MoonSharp.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    </ItemGroup>
+
+</Project>

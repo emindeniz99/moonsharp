@@ -39,6 +39,11 @@ out[#out + 1] = value
 A position reads `script:(3,5-9): message`, with columns. With `ScriptOptions.UseLuaErrorLocations` it reads
 `script:3: message`, as in Lua.
 
+The name before the position is the chunk name as it was given, in Lua 5.2 and in Lua 5.5 scripts:
+`load(code, "=p")` reports `=p:(1,5-10): x` and `load(code, "p")` reports `p:(1,5-10): x`, where Lua writes `p:1: x`
+and `[string "p"]:1: x`. With `UseLuaErrorLocations` a name that starts with `=` or `@` is shown without that
+character, as Lua shows it.
+
 ## Lua 5.5 mode
 
 A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5.5 so far as
@@ -64,9 +69,10 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | `local x: T<const> = v` with Luau's type annotations | no such syntax | `<const>` and `<close>` after a type are the attribute of the local |
 | `pairs(nil)`, `ipairs()` | `pairs` returns and `next` fails; "value expected" | "table expected" at the call |
 | `global _ENV` | accepted; an error at the next global name | "_ENV is global when accessing variable '_ENV'" at the declaration |
-| `__close` that yields | the coroutine yields and closes the rest when it is resumed | "attempt to yield across a CLR-call boundary": `__close` is called as the other metamethods are |
+| `__close` that yields | the coroutine yields and closes the rest when it is resumed | "attempt to yield across a CLR-call boundary": `__close` is called as the other metamethods are. The one gap of `<close>`: a closer that has to wait (a coroutine-driven scheduler) cannot |
 | `coroutine.close()` or `coroutine.close(coroutine.running())` inside a coroutine | closes the coroutine, which ends there | "cannot close a running coroutine" |
-| A coroutine dies of an error while a `<close>` variable waits | `__close` runs when `coroutine.close` is called on it, or never | `__close` runs when the error leaves the coroutine; `coroutine.close` still returns `false` and the error |
+| A coroutine dies of an error while a `<close>` variable waits | `__close` runs when `coroutine.close` is called on it, or never | `__close` runs when the error leaves the coroutine, so a script that forgets `coroutine.close` still gives its things back; `coroutine.close` still returns `false` and the error |
+| `x - 0` where `x` is `-0.0` | `0.0` | `-0.0`, as IEEE 754 subtracts |
 | The host's interrupt or a C# exception that is no script error passes a `<close>` variable | does not exist | `__close` is called with the exception's message, as for an error; what a handler raises is dropped and the host gets its own exception; a handler that the interrupt stops again ends the closing |
 | Many `<close>` variables in nested calls whose handlers all raise an error | linear in the depth | each handler's error is unwound through the frames above it, so the time grows with the square of the depth; the instruction limit and the interrupt handler count all of it |
 | `for v in next, nil do end` | "bad argument #1 to 'for iterator'" | "bad argument #1 to 'next'" |

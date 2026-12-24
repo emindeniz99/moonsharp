@@ -113,6 +113,7 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an 
 
 | PR | Change |
 |---|---|
+| branch `test/controls-registers` | Planted faults for register code: 29 new patches in `tools/controls`, each noticed in Lua 5.5 and 5.2. Four old ones had gone quiet when register code became the default; the three that damage stack code run with `REGISTER_VM=0`. 53 faults were tried and 13 not noticed: 8 were holes and have a test now, 5 make no difference that matters. `check.py` plants three at a time: 58 faults in 134 s on 4 cores. |
 | branch `chore/remove-old-tools` | Seven developer tools removed that others replace ([src/DevTools/README.md](../src/DevTools/README.md#removed)). `tools/check-devtools.py` builds the other 39 projects that need nothing from outside and runs 26 programs in 40 seconds; the CI job `developer-tools` runs it, the binding matrix and the standing controls. |
 
 | branch `fix/upgrade-from-2` | What `docs/upgrade-from-2` found for the code. A DLL compiled against 2.0.0 and not compiled again runs: the five methods that got an optional parameter (`Script.Dump`, `SerializeObjectToDynValue`, `DoStringAsync`, `DoStreamAsync`, `DoFileAsync`) have their old signature too, hidden from the editor's list; `src/TestRunners/BinaryCompatCheck` compiles a plugin against the NuGet package 2.0.0 and runs it with this library in CI (3 seconds; without the overloads: `MissingMethodException` for `Script.Dump`). Size 704,512 bytes, +512. MIGRATING has an entry for what the original changed between 2.0.0 and the fork's base. The study is kept: `src/DevTools/Research/UpgradeFrom2` with `run.sh` and its six outputs. Open, with the session that does number texts: Lua 5.2 mode prints `100 * 1.1` as `110.00000000000001` on every runtime; when it prints `110` again, the first row of part 2 of [upgrading.md](upgrading.md) goes. |
@@ -369,7 +370,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   - Owner decision: whether a registered interface shows the members of the interfaces it extends. `feat/base-interface-members` has it ready; it would show scripts more than before.
   - Hardwire: a write to a struct does nothing and members that are not public are left out; it warns about both.
 - From `test/planted-faults` ([research/2026-12-24-planted-faults.md](research/2026-12-24-planted-faults.md)):
-  - Decide whether `tools/controls/check.py` runs in CI: about two minutes with the SDK's setup, best only when `src/MoonSharp.Interpreter`, `src/Hosting` or a test changes.
+  - Stack code does not count the values that `{ ... }` and `{ f() }` of a C# function copy. With 50,000 of them a loop runs for 1 to 2 seconds between two checks of a time limit; register code stops it after 8 ms (`test/controls-registers`).
   - Nothing measures that a coroutine with `AutoYieldCounter` gives the fast path of the VM back when it ends.
   - Dead code in the instruction loop and the coroutines, listed in the note; remove it with the next measured change there.
 - Upstream bugs that reproduce in `string.format`, the VM core and the compiler: each has an ignored test in `UpstreamIssueTests.cs` that fails without the `Ignore` (list in [upstream-issues.md](upstream-issues.md)). Remove the `Ignore` with the fix.

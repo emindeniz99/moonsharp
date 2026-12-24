@@ -2708,3 +2708,12 @@ conversion. The message of a wrong conversion named the whole format.
 with `deHImMSuUVwWy`, and the message starts at the `%`.
 
 **Affected:** scripts with such a format.
+
+## `string.startsWith`, `string.endsWith` and long strings compare characters
+
+**Before:** they compared by the rules of the device's culture, which skips some characters: `("abc"):startsWith("\0")`
+was true, and a long string `[[...]]` that begins with a soft hyphen and a newline lost the soft hyphen.
+
+**After:** character by character, on every device.
+
+**Affected:** scripts that relied on it, for example to find "e" followed by an accent with "é".

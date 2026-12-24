@@ -315,7 +315,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (arg_s1.IsNil() || arg_s2.IsNil())
 				return DynValue.False;
 
-			return executionContext.Result(arg_s1.String.StartsWith(arg_s2.String));
+			return executionContext.Result(arg_s1.String.StartsWith(arg_s2.String, StringComparison.Ordinal));
 		}
 
 		[MoonSharpModuleMethod]
@@ -327,7 +327,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (arg_s1.IsNil() || arg_s2.IsNil())
 				return DynValue.False;
 
-			return executionContext.Result(arg_s1.String.EndsWith(arg_s2.String));
+			return executionContext.Result(arg_s1.String.EndsWith(arg_s2.String, StringComparison.Ordinal));
 		}
 
 		[MoonSharpModuleMethod]

@@ -97,9 +97,9 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 						if (Eof())
 						{
-							v = opt.StartsWith("*a") ? DynValue.NewString("") : DynValue.Nil;
+							v = opt.StartsWith("*a", StringComparison.Ordinal) ? DynValue.NewString("") : DynValue.Nil;
 						}
-						else if (opt.StartsWith("*n"))
+						else if (opt.StartsWith("*n", StringComparison.Ordinal))
 						{
 							double? d = ReadNumber();
 
@@ -108,18 +108,18 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 							else
 								v = DynValue.Nil;
 						}
-						else if (opt.StartsWith("*a"))
+						else if (opt.StartsWith("*a", StringComparison.Ordinal))
 						{
 							string str = ReadToEnd();
 							v = DynValue.NewString(str);
 						}
-						else if (opt.StartsWith("*l"))
+						else if (opt.StartsWith("*l", StringComparison.Ordinal))
 						{
 							string str = ReadLine();
 							str = str.TrimEnd('\n', '\r');
 							v = DynValue.NewString(str);
 						}
-						else if (opt.StartsWith("*L"))
+						else if (opt.StartsWith("*L", StringComparison.Ordinal))
 						{
 							string str = ReadLine();
 

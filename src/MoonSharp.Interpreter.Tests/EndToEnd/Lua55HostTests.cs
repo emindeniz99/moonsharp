@@ -294,10 +294,35 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			ex = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local x <close> = setmetatable({}, { __close = function() error('closing', 0) end }) error('body', 0)"));
 			Assert.AreEqual("closing", ex.Message);
 
-			// An exception that is no script error ends the call without running script code; what waited is
-			// forgotten, and the script runs on.
-			Assert.Throws<InvalidOperationException>(() => script.DoString("local x <close> = mk('lost') crash()"));
-			Assert.AreEqual("| a:nil", script.DoString("local s = seen() do local a <close> = mk('a') end return s .. '| ' .. seen()").String);
+			// An exception that is no script error closes on its way too, as C#'s using does: the handlers get its
+			// message, the last declared first, through the frames of functions and of pcall, which does not
+			// catch it. The host gets its own exception, also when a handler raises an error.
+			InvalidOperationException crash = Assert.Throws<InvalidOperationException>(() => script.DoString(@"
+				local outer <close> = mk('outer')
+				local function f()
+					local inner <close> = mk('inner')
+					local failing <close> = setmetatable({}, { __close = function() error('in a handler') end })
+					crash()
+				end
+				pcall(f)
+				ran = true"));
+			Assert.AreEqual("not a script error", crash.Message);
+			Assert.AreEqual("inner:not a script error outer:not a script error| a:nil nil",
+				script.DoString("local s = seen() do local a <close> = mk('a') end return s .. '| ' .. seen() .. ' ' .. tostring(ran)").String);
+
+			// In a coroutine, which is dead afterwards.
+			Assert.Throws<InvalidOperationException>(() => script.DoString(@"
+				co = coroutine.create(function() local c <close> = mk('co') coroutine.yield() crash() end)
+				coroutine.resume(co)
+				local main <close> = mk('main')
+				coroutine.resume(co)"));
+			Assert.AreEqual("co:not a script error main:not a script error dead", script.DoString("return seen() .. ' ' .. coroutine.status(co)").String);
+
+			// A Lua function that the host calls directly.
+			DynValue direct = script.DoString("return function() local d <close> = mk('direct') crash() end");
+			Assert.Throws<InvalidOperationException>(() => script.Call(direct));
+			Assert.Throws<InvalidOperationException>(() => direct.Function.Call());
+			Assert.AreEqual("direct:not a script error direct:not a script error", script.DoString("return seen()").String);
 
 			// A function the host calls closes as any other.
 			DynValue f = script.DoString("return function(v) local x <close> = mk('call') return v + 1 end");
@@ -328,6 +353,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				// Nothing of the interrupted run is closed later.
 				Assert.AreEqual(1, script.DoString("do local y <close> = nil end return 1").Number, code);
 			}
+
+			// An interrupt closes what waits, and the handlers are under the same limit: one that does not end is
+			// interrupted, and the ones after it are not run.
+			Script stopped = Lua55();
+			int calls = 0;
+			stopped.Options.InterruptHandler = n => { calls++; return n >= 100000; };
+			stopped.DoString(@"
+				log = ''
+				function run()
+					local a <close> = setmetatable({}, { __close = function() log = log .. 'a' end })
+					local b <close> = setmetatable({}, { __close = function() log = log .. 'b' while true do end end })
+					local c <close> = setmetatable({}, { __close = function(_, e) log = log .. 'c' .. tostring(e ~= nil) end })
+					while true do end
+				end");
+			Assert.Throws<ScriptInterruptedException>(() => stopped.DoString("run()"));
+			stopped.Options.InterruptHandler = null;
+			Assert.AreEqual("ctrueb", stopped.DoString("return log").String);
+			Assert.AreEqual(1, stopped.DoString("do local y <close> = nil end return 1").Number);
 
 			// The list of waiting values is counted memory like the stack: a deep recursion that holds one per
 			// frame ends as a stack overflow or as not enough memory, never as a crash of the host.

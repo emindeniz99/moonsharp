@@ -143,9 +143,55 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return error;
 		}
 
+		// The exception that is leaving the script, for the values that still wait to be closed.
+		Exception m_Leaving;
+
+		private bool NoteLeaving(Exception ex)
+		{
+			if (m_PendingCloseCount > 0)
+				m_Leaving = ex;
+
+			return false;
+		}
+
 		/// <summary>
-		/// Forgets what the frames above <paramref name="depth"/> had waiting, without closing: those frames are
-		/// gone, with an interrupt or another exception that script code does not see.
+		/// An exception that script code does not see (an interrupt, an exception of the host) leaves the frames
+		/// above <paramref name="depth"/>: closes what they have waiting, as C#'s using does and as Lua does for
+		/// an error. The handlers get the exception's message. What they raise is dropped, so that the host gets
+		/// its own exception; when one of them is stopped by an exception that is no script error (a limit
+		/// again), the rest is not closed.
+		/// </summary>
+		private void CloseForLeaving(int depth)
+		{
+			DynValue error = DynValue.NewString(m_Leaving != null ? m_Leaving.Message : "error");
+			bool stopped = false;
+
+			while (m_PendingCloseCount > 0 && m_PendingCloses[m_PendingCloseCount - 1].Depth > depth)
+			{
+				LuaValue value = TakePendingClose();
+
+				if (stopped)
+					continue;
+
+				try
+				{
+					CallClose(value, error);
+				}
+				catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
+				{
+				}
+				catch (Exception)
+				{
+					stopped = true;
+				}
+			}
+
+			if (m_PendingCloseCount == 0)
+				m_Leaving = null;
+		}
+
+		/// <summary>
+		/// Forgets what the frames above <paramref name="depth"/> had waiting, without closing.
 		/// </summary>
 		private void DropPendingCloses(int depth)
 		{

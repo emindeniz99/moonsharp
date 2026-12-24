@@ -678,7 +678,37 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						break;
 					case OpCode.ForLoop55:
-						instructionPtr = ExecForLoop55(ref i, instructionPtr, basePointer);
+						{
+							// stack: the iterations left, step, counter (integers), or limit, step, counter (floats)
+							LuaValue[] items = stack.Items;
+							int top = stack.Count;
+
+							if (items[top - 1].Type != LuaValue.IntegerType)
+							{
+								instructionPtr = ExecForLoop55(ref i, instructionPtr, basePointer);
+								break;
+							}
+
+							int from = i.NumVal2;
+
+							if (m_OpenUpvalues != null && m_OpenUpvalues.Index >= basePointer + from)
+								CloseUpvalues(basePointer + from);
+
+							for (int k = from; k <= i.NumVal3; k++)
+								items[basePointer + k].SetUndeclared();
+
+							// The loop counts its iterations down, so the counter never wraps around.
+							long left = items[top - 3].Integer;
+
+							if (left != 0)
+							{
+								long counter = unchecked(items[top - 1].Integer + items[top - 2].Integer);
+								items[top - 3].Integer = unchecked(left - 1);
+								items[top - 1].Integer = counter;
+								items[basePointer + i.Slot].SetInteger(counter);
+								instructionPtr = i.NumVal;
+							}
+						}
 						break;
 					case OpCode.JLtI:
 					case OpCode.JLeI:

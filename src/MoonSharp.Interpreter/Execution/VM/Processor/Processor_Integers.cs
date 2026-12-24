@@ -481,8 +481,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Ends an iteration of a numeric for of Lua 5.5, as the ForLoop instruction does for Lua 5.2: a loop
-		/// over integers counts its iterations down, so its counter never wraps around.
+		/// Ends an iteration of a numeric for of Lua 5.5 over floats, as the ForLoop instruction does for Lua 5.2.
+		/// The loop over integers is in the instruction loop.
 		/// </summary>
 		private int ExecForLoop55(ref CodeInstruction i, int instructionPtr, int basePointer)
 		{
@@ -497,20 +497,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			int top = m_ValueStack.Count;
 			ref LuaValue counter = ref items[top - 1];
-
-			if (counter.Type == LuaValue.IntegerType)
-			{
-				ulong count = unchecked((ulong)items[top - 3].Integer);
-
-				if (count == 0)
-					return instructionPtr;
-
-				items[top - 3].Integer = unchecked((long)(count - 1));
-				counter.Integer = unchecked(counter.Integer + items[top - 2].Integer);
-				items[basePointer + i.Slot].SetInteger(counter.Integer);
-				return i.NumVal;
-			}
-
 			double step = items[top - 2].Number;
 			double value = counter.Number + step;
 

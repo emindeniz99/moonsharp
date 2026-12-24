@@ -1,0 +1,86 @@
+=== Chapter01.MoonSharpFactorial
+-> 120
+=== Chapter02.MoonSharpFactorial2
+-> 24
+=== Chapter03.MoonSharpFactorial
+-> 24
+=== Chapter03.MoonSharpFactorial2
+-> 24
+=== Chapter04.TableTest1
+-> 55
+=== Chapter04.TableTest2
+-> 55
+=== Chapter04.TableTestReverse
+-> 55
+=== Chapter04.TableTestReverseSafer
+-> 0
+=== Chapter04.TableTestReverseWithTable
+-> 55
+=== Chapter05.StringBuilderCustomConverter
+myString!
+MYSTRING!
+=== Chapter06.ByRefParams
+-> CIAO, CiAohello, ciao
+=== Chapter06.CallMyClass1
+-> 5
+=== Chapter06.CallMyClass2
+-> 5
+=== Chapter06.Events
+handled!	Tutorials.Chapters.Chapter06+MyClass	System.EventArgs
+=== Chapter06.IndexerTests
+19
+24
+19
+24
+=== Chapter06.MyClassStaticThroughInstance
+-> 5
+=== Chapter06.MyClassStaticThroughPlaceholder
+-> 5
+=== Chapter06.OperatorsAndMetaMethods_Comparisons
+o == 1 ?	false
+1 == o ?	false
+o == 5 ?	false
+o != 1 ?	true
+o <  1 ?	false
+o <= 1 ?	false
+o <  6 ?	false
+o <= 6 ?	false
+o >  1 ?	true
+o >= 1 ?	true
+o >  6 ?	true
+o >= 6 ?	true
+=== Chapter06.OperatorsAndMetaMethods_ForEach
+6
+=== Chapter06.OperatorsAndMetaMethods_Length
+#o + o ?	122
+=== Chapter06.OperatorsAndMetaMethods_WithAttributes
+6
+6
+10
+=== Chapter06.OperatorsAndMetaMethods_WithOperatorsOverloads
+6
+6
+10
+=== Chapter07.ErrorGen
+-> This is an exceptional message, no pun intended.
+=== Chapter07.ErrorHandling
+Doh! An error occured! chunk_1:(2,5-36): attempt to index a nil value (global 'obj')
+=== Chapter08.CustomScriptLoader
+A request to load 'somemodule_module.lua' has been made
+A request to load 'someothermodule.lua' has been made
+=== Chapter08.EmbeddedResourceScriptLoader
+!! InvalidCastException: Unexpected null from IScriptLoader.LoadFile
+=== Chapter09.ChangePlatform
+function
+nil
+=== Chapter10.OverriddenPrint
+hello, world!
+HELLO, WORLD!
+=== Chapter11.DebuggerDemo
+(skipped)
+=== Chapter12.CoroutinesAsCSharpIterator
+1234567
+=== Chapter12.CoroutinesFromCSharp
+(skipped)
+=== X1.BreakAfterManyInstructions
+..................................................Done. x = 16666

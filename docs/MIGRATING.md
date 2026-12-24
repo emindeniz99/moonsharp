@@ -4798,9 +4798,9 @@ original made most of these changes itself in 3.0.0-beta.1; whoever comes from t
 | 2.0.0 | Now |
 |---|---|
 | `JsonTableConverter.JsonToTable(json, script)` | still there, with a warning of the compiler: `JsonTableConverter.ParseString(json, script).Table` |
-| `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` | one more optional parameter, `valueForEmptyEnumerable`: compile again |
-| `Script.Dump(function, stream)` | one more optional parameter, `includeSourceLocations`: compile again |
-| `DoStringAsync`, `DoStreamAsync`, `DoFileAsync` | one more optional parameter, `cancellationToken`: compile again |
+| `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` | one more optional parameter, `valueForEmptyEnumerable` |
+| `Script.Dump(function, stream)` | one more optional parameter, `includeSourceLocations` |
+| `DoStringAsync`, `DoStreamAsync`, `DoFileAsync` | one more optional parameter, `cancellationToken` |
 | `Script.LUA_VERSION` is "5.2" | "5.5", the version of a new `Script`. That of one script is `script.Options.LanguageVersion` |
 | `IDebugger.Update(watchType, items)` | `Update(watchType, items, stackFrameIndex)` |
 | `DebugService.ResetBreakPoints(source, HashSet<int>)` | `ResetBreakPoints(source, Dictionary<int, DynamicExpression>)`: a condition for each line, or null |
@@ -4810,7 +4810,8 @@ original made most of these changes itself in 3.0.0-beta.1; whoever comes from t
 | `MoonSharpVsCodeDebugServer.Current` and `CurrentId` | gone: a client sees every attached script |
 | `MoonSharp.VsCodeDebugger.SDK` | not public, see below |
 
-**Affected:** C# code that uses one of these.
+**Affected:** C# code that uses one of these. A DLL that was compiled against 2.0.0 and is not compiled again finds the five methods of the
+second to fourth row: each still has its signature of 2.0.0, hidden from the editor's list (`src/TestRunners/BinaryCompatCheck` runs such a DLL).
 
 ## The public API before the first release: members that go
 
@@ -4888,3 +4889,17 @@ with `params DynValue[]` and `params object[]`. The compiler of the .NET SDK tak
 **After:** three overloads that end with the token. Code compiled before still finds the methods it was compiled against.
 
 **Affected:** nobody has to change code; a game in Unity can drop the `new DynValue[0]` it had to pass.
+
+## What the original changed between 2.0.0 and the base of this fork
+
+The entries above start at the fork's base, the original's `master` of 2020. A game that comes from the release 2.0.0 of 2016 also meets what
+the original changed in between. Found by running one host on both ([upgrading.md](upgrading.md),
+`src/DevTools/Research/UpgradeFrom2`):
+
+| 2.0.0 | Now |
+|---|---|
+| a fraction for an `int`, `long`, `byte` or another integral type of C# was cut off: 99.9 gave 99, 2.5 gave 2 | rounded, halves to the even number: 100 and 2 (3.5 gives 4). A Lua 5.5 script gets an error instead |
+| a number outside the type wrapped: 300 for a `byte` gave 44, -1 for a `uint` 4294967295 | a script error, `cannot convert a number to a clr type System.Byte` |
+| strings compared by the rules of the device's culture: `"Z" < "a"` was false, and a sorted list was `_x a A b B` | by their characters, as Lua does in the C locale: true, and `A B _x a b` |
+
+**Affected:** scripts that give fractions to integers of C#, and scripts that sort or compare text.

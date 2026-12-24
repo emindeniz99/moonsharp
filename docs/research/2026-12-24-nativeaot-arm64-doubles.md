@@ -36,7 +36,9 @@ No issue for Linux was found with four searches, and what changed between 9 and 
 
 - NativeAOT programs for ARM64: our own library for the JVM, and a host that publishes its game server this way. A script causes
   a caught exception with `pcall` and an error.
-- Not IL2CPP as far as we know: it makes C++, whose compiler has its own unwinding. [U] The program can be compiled there too.
+- Not IL2CPP as far as we know: it makes C++, whose compiler has its own unwinding. The first version of the program (`c73dec56`)
+  as code of Unity 6000.0.85f1, ARM64 under qemu and x64, had nothing wrong in its eight tests. [C] Whether the compiler kept the doubles
+  in d8 to d15 there was not looked at, and the present version has not run there. [U]
 - Not .NET with the JIT: it puts the same two locals in d8 and d9, and both stay right. [C]
 - Not x64 on Linux, which has no such registers.
 

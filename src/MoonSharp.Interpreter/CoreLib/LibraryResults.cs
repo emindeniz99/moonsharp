@@ -31,12 +31,13 @@ namespace MoonSharp.Interpreter.CoreLib
 		/// </summary>
 		public static DynValue Result(this ScriptExecutionContext executionContext, long integer)
 		{
-			return Result(executionContext, Integer(executionContext, integer));
+			return executionContext != null && executionContext.RunsLibraryFunction
+				? executionContext.Return(integer) : NewValue(Integer(executionContext, integer));
 		}
 
 		public static DynValue Result(this ScriptExecutionContext executionContext, int integer)
 		{
-			return Result(executionContext, Integer(executionContext, integer));
+			return Result(executionContext, (long)integer);
 		}
 
 		/// <summary>
@@ -44,7 +45,10 @@ namespace MoonSharp.Interpreter.CoreLib
 		/// </summary>
 		public static LuaValue Integer(ScriptExecutionContext executionContext, long integer)
 		{
-			return executionContext != null && executionContext.Lua55 ? LuaValue.FromInteger(integer) : LuaValue.FromNumber(integer);
+			if (executionContext != null && executionContext.Lua55)
+				return LuaValue.FromInteger(integer);
+
+			return LuaValue.FromNumber(integer);
 		}
 
 		/// <summary>
@@ -119,6 +123,31 @@ namespace MoonSharp.Interpreter.CoreLib
 		{
 			return value.Type == DataType.Number || value.Type == DataType.Boolean || value.Type == DataType.String
 				? NewValue(value) : value.ToDynValue();
+		}
+
+		/// <summary>
+		/// Two whole numbers, integers for a Lua 5.5 script (<see cref="Integer"/>).
+		/// </summary>
+		public static DynValue Results(this ScriptExecutionContext executionContext, long a, long b)
+		{
+			if (executionContext == null || !executionContext.RunsLibraryFunction)
+				return DynValue.NewTuple(Whole(executionContext, a), Whole(executionContext, b));
+
+			int first;
+			LuaValue[] results = executionContext.ReserveResults(2, out first);
+
+			if (executionContext.Lua55)
+			{
+				results[first].SetInteger(a);
+				results[first + 1].SetInteger(b);
+			}
+			else
+			{
+				results[first].SetNumber(a);
+				results[first + 1].SetNumber(b);
+			}
+
+			return ScriptExecutionContext.ResultInContext;
 		}
 
 		public static DynValue Results(this ScriptExecutionContext executionContext, double a, double b)

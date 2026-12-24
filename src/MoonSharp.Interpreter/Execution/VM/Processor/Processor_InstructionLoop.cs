@@ -1745,10 +1745,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			bool equal;
 
-			if (constant)
+			if (constant && (flags & InstructionFusion.NoInteger) == 0)
 			{
-				int at = (flags & InstructionFusion.LeftConst) != 0 ? i.NumVal : i.NumVal2;
-				LuaValue c = FusedConstant(flags, at);
+				// The number is in the instruction itself.
+				int number = (flags & InstructionFusion.LeftConst) != 0 ? i.NumVal : i.NumVal2;
+
+				if (l.Type == DataType.Tuple || l.Type == DataType.UserData)
+					return -1;
+
+				equal = l.Type == LuaValue.IntegerType ? l.Integer == number : l.Type == DataType.Number && l.Number == number;
+			}
+			else if (constant)
+			{
+				ref LuaValue c = ref m_RootChunk.Constants[(flags & InstructionFusion.LeftConst) != 0 ? i.NumVal : i.NumVal2];
 				DataType type = c.Type;
 
 				if (l.Type == DataType.Tuple || l.Type == DataType.UserData)
@@ -3265,7 +3274,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>Marks an error that a C# function raised which another one asked for (__tostring = math.sin). False.</summary>
 		private static bool HasNoLuaPosition(ScriptRuntimeException ex)
 		{
-			if (ex.DecoratedMessage == null)
+			if (ex.Decoration == null)
 				ex.NoLuaPosition = true;
 
 			return false;

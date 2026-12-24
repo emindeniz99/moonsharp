@@ -233,11 +233,20 @@ namespace MoonSharp.Interpreter.Tree
 		}
 
 		/// <summary>
-		/// Emits a jump and puts it at the head of the list <paramref name="jumps"/>, linked through C.
+		/// Emits a jump and puts it at the head of the list <paramref name="jumps"/>, linked through C: how far back the next
+		/// one of the list is, or 0.
 		/// </summary>
 		void Jump(ref int jumps, ROp op, int a, int b, int n = 0)
 		{
-			jumps = Emit(op, a, b, jumps, n);
+			jumps = Emit(op, a, b, jumps < 0 ? 0 : Here - jumps, n);
+		}
+
+		/// <summary>
+		/// Emits a jump to an instruction that is there already.
+		/// </summary>
+		int JumpTo(int target, ROp op, int a, int b)
+		{
+			return Emit(op, a, b, target - Here - 1);
 		}
 
 		void Patch(int jumps, int target)
@@ -246,9 +255,9 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				RInstr i = m_Code[jumps];
 				int next = i.C;
-				i.C = (short)target;
+				i.C = (short)(target - jumps - 1);
 				m_Code[jumps] = i;
-				jumps = next;
+				jumps = next == 0 ? -1 : jumps - next;
 			}
 		}
 
@@ -962,7 +971,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			EndIteration(s.EndAddress);
 			Close(s.m_StackFrame);
-			Emit(ROp.Jmp, 0, 0, start);
+			JumpTo(start, ROp.Jmp, 0, 0);
 			EndScopes(scopes);
 			LeaveLoop(save, s.m_StackFrame);
 			Patch(end, Here);
@@ -985,7 +994,7 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				int condition = Expr(s.m_Condition, Temporary());
 				Close(s.m_StackFrame);
-				Emit(ROp.JmpIfNot, condition, 0, start);
+				JumpTo(start, ROp.JmpIfNot, condition, 0);
 			}
 			else
 			{
@@ -1038,7 +1047,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			EndIteration(s.EndAddress);
 			Close(s.m_StackFrame);
-			Emit(m_Lua55 ? ROp.ForLoopI : ROp.ForLoop, b, s.m_VarName.i_Index, body);
+			JumpTo(body, m_Lua55 ? ROp.ForLoopI : ROp.ForLoop, b, s.m_VarName.i_Index);
 			EndScopes(scopes);
 			LeaveLoop(save, s.m_StackFrame);
 			Patch(end, Here);
@@ -1103,7 +1112,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			EndIteration(s.EndAddress);
 			Close(s.m_StackFrame);
-			Emit(ROp.Jmp, 0, 0, start);
+			JumpTo(start, ROp.Jmp, 0, 0);
 			EndScopes(scopes);
 			LeaveLoop(save, s.m_StackFrame);
 			Patch(end, Here);
@@ -1119,9 +1128,9 @@ namespace MoonSharp.Interpreter.Tree
 				CloseFrom(s.m_CloseFromKey);
 
 			if (s.RegisterLabel >= 0)
-				Emit(ROp.Jmp, 0, 0, s.RegisterLabel);
+				JumpTo(s.RegisterLabel, ROp.Jmp, 0, 0);
 			else
-				s.RegisterJump = Emit(ROp.Jmp, 0, 0, -1);
+				Jump(ref s.RegisterJump, ROp.Jmp, 0, 0);
 		}
 
 		void Label(LabelStatement s)

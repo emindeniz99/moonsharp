@@ -6,7 +6,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 	// R(x) is the slot base + x of the value stack. A local has the slot that the stack code gives it, and the
 	// state of a loop stands where the stack code keeps it, so between two statements a register frame is a
 	// stack frame, and a debugger that is attached goes on in the stack code (RegisterProto.Statements).
-	// RK(x) is R(x), or the constant K[~x] when x < 0. A jump has its target in C. A list that ends in a call
+	// RK(x) is R(x), or the constant K[~x] when x < 0. A jump has in C how far it goes from the next instruction. A list that ends in a call
 	// or '...' has the count -1 - n, n being the values before it: the last call left the number of the others.
 	internal enum ROp : byte
 	{
@@ -59,14 +59,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Jmp,        // to C
 		JmpIf,      // if R(A) to C
 		JmpIfNot,   // if not R(A) to C
-		TestSet,    // if (R(B) is true) == (N != 0) then R(A) = R(B), to C
+		TestSet,    // if (R(B) is true) == (N != 0) then R(A) = R(B), C on
 		LtJf, LtJt, // if (RK(A) < RK(B)) is false (Jf) or true (Jt) to C
 		LeJf, LeJt,
 		EqJf, EqJt,
 
 		ForNum,     // R(A) = tonumber(R(A)), or the error of value B of a numeric for
 		ForPrep,    // R(A), R(A+1), R(A+2) are limit, step, counter: R(B) = counter, or to C when the loop is over
-		ForLoop,    // counter += step; while in range R(B) = counter, to C
+		ForLoop,    // counter += step; while in range R(B) = counter, C on
 		ForEachPrep,// what a generic for keeps, iterator, state and control variable, in R(A) .. R(A+2) from its values there; N = 1: as Luau
 		ForEach,    // a step over next or the iterator of ipairs into R(B) .. R(B+N-1), past the next two
 		            // instructions, or to C at the end; the next instruction for any other iterator

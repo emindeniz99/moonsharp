@@ -53,6 +53,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ref CallStackItem c = ref CompleteFrame(i);
 				bool caller = c.Continuation != null;
 
+				// As in Lua, a function that ended in a tail call is no level: the one it called says so. What is
+				// left of a frame that pcall made is pcall.
+				if (EndedInTailCall(i))
+				{
+					if (!caller)
+					{
+						location = CallLocation(ref c);
+						continue;
+					}
+
+					level++;
+				}
+
 				if (level == 0)
 				{
 					if (c.ClrFunction != null)
@@ -66,7 +79,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						info.Location = location;
 					}
 
-					info.IsTailCall = (c.Flags & CallStackItemFlags.TailCall) != 0;
+					info.IsTailCall = (c.Flags & CallStackItemFlags.TailCall) != 0 || EndedInTailCall(i + 1);
 				}
 
 				if (level == (caller ? 1 : 0))
@@ -92,7 +105,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int levels = 0;
 
 			for (int i = 0; i < m_ExecutionStack.Count; i++)
-				levels += m_ExecutionStack.Peek(i).Continuation != null ? 2 : 1;
+				levels += (m_ExecutionStack.Peek(i).Continuation != null ? 2 : 1) - (EndedInTailCall(i) ? 1 : 0);
 
 			return levels;
 		}

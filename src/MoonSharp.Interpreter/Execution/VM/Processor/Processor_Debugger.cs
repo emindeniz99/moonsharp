@@ -594,19 +594,38 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal bool CalledAsTailCall(WatchItem frame)
 		{
-			int address = frame.RetAddress;
+			return frame.FrameIndex >= 0 && frame.Address >= 0 && ReturnsFromTailCall(frame.RetAddress);
+		}
 
-			if (frame.FrameIndex < 0 || frame.Address < 0 || address < 1 || address >= m_RootChunk.Count)
-				return false;
-
+		private bool ReturnsFromTailCall(int address)
+		{
 			// Register code returns from a tail call to one place, the Ret behind RegisterBase.
 			if (address == m_RootChunk.RegisterBase + 3)
 				return true;
+
+			if (address < 1 || address >= m_RootChunk.Count)
+				return false;
 
 			OpCode call = m_RootChunk.Code[address - 1].OpCode;
 			ref CodeInstruction I = ref m_RootChunk.Code[address];
 
 			return (call == OpCode.Call || call == OpCode.ThisCall) && I.OpCode == OpCode.Ret && I.NumVal == 1;
+		}
+
+		/// <summary>
+		/// True when the frame <paramref name="level"/> levels below the top is a Lua function whose last act was the
+		/// tail call of the Lua function above it. Lua has no such frame; debug.getinfo and debug.traceback pass over it.
+		/// </summary>
+		private bool EndedInTailCall(int level)
+		{
+			if (level < 1 || level >= m_ExecutionStack.Count)
+				return false;
+
+			ref CallStackItem callee = ref m_ExecutionStack.Peek(level - 1);
+			ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
+
+			return callee.ClrFunction == null && callee.Continuation == null && frame.ClrFunction == null
+				&& ReturnsFromTailCall(callee.ReturnAddress);
 		}
 
 		internal List<WatchItem> Debugger_GetCallStack(SourceRef startingRef)

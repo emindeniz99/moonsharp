@@ -563,8 +563,7 @@ What a first release needs is on a page of its own, with the steps: [release-rea
   [lua-differences.md](lua-differences.md#lua-55-mode) and `src/DevTools/Research/Lua55/official-suite.md`):
   - **Language:** a `__close` handler cannot yield, the one gap of `<close>`. Nothing else of the syntax is missing.
   - **Library:** the debug library has no hooks (`debug.sethook`, `gethook`) and no `debug.getlocal` and `setlocal`.
-    `debug.getinfo` has no option `r` (`ftransfer`, `ntransfer`), no `activelines` (`L`) and no `extraargs`; `istailcall` is
-    false after a tail call, whose caller keeps its frame in `debug.traceback` too; level 0 of a suspended coroutine is its
+    `debug.getinfo` has no option `r` (`ftransfer`, `ntransfer`), no `activelines` (`L`) and no `extraargs`; level 0 of a suspended coroutine is its
     function, where Lua has `yield`. There is no `io.popen`, and `io.stdin`, `stdout` and `stderr` are not fields that `pairs(io)`
     lists. A file has no metatable that a script can see. `coroutine.close` refuses the running coroutine. Strings have no
     arithmetic metamethods (`"10" + 1` converts in the operator). `collectgarbage` takes the options of 5.5 but the collector is

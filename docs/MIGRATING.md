@@ -4976,10 +4976,23 @@ is the function that called `check`. Here the frame stays (below `ScriptOptions.
 
 **After:** `error` steps over a frame of a script's function whose call of another script's function was `return f(...)`: the position is
 the line that called `check`, or none where Lua has none (the caller is `pcall` or the start of a coroutine). `return error(m, 2)` and
-`return pcall(f)` keep their frame, as in Lua, because the function called is a C function there. `debug.traceback` and `debug.getinfo`
-still list the frame ([docs/lua-differences.md](lua-differences.md)).
+`return pcall(f)` keep their frame, as in Lua, because the function called is a C function there.
 
 **Affected:** scripts and tests that compare the position in such a message. The library lunajson reports parse errors this way.
+
+## `debug.traceback` and `debug.getinfo` pass over a function that ended in a tail call
+
+**Before:** after `local function log(m) return write(m) end`, a `debug.traceback()` inside `write` had a line for `log`, and
+`debug.getinfo(2, "Sl")` there was `log` at its `return`; `debug.getinfo(1, "t").istailcall` was false. In Lua 5.2 and 5.5 `log` has no
+frame any more.
+
+**After:** as in Lua, and as `error` counts its levels (above): `log` is no level, the traceback has the line `(...tail calls...)` where
+it was, and `write` says `istailcall = true` and has no name (`in function <file:line>`). So `debug.getinfo(2, "Sl")` in `write` is the
+function that called `log`, with the line of that call. The same with register code and on the stack engine. A debugger still shows
+the frame of `log`, with its local variables.
+
+**Affected:** scripts that read a level of `debug.getinfo` or the text of a traceback through such a call: a helper written for Lua
+that reports "the caller's line" now reports the line Lua reports; one written against the old levels is one level off.
 
 ## `require` names the module that does not compile
 

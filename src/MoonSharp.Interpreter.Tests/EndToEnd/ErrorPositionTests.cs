@@ -640,6 +640,41 @@ return table.concat(lines, '\n')";
 			}
 		}
 
+		// Lua 5.5.1 and 5.2.4 for the same chunk. A function that ended in 'return f()' has no level in debug.getinfo
+		// and no line in debug.traceback, which writes '(...tail calls...)' in its place, and f says istailcall: after
+		// a plain call, through pcall, in a coroutine, from a metamethod and after five tail calls of itself.
+		[EveryLuaVersion]
+		[Test]
+		public void GetInfoAndTraceback_PassOverAFunctionThatEndedInATailCall()
+		{
+			LikeLua("Lua4t Lua15 / 8 (...tail calls...) 15 | Lua4t C-1 / 8 (...tail calls...) | Lua4t Lua19 / 8 (...tail calls...) 19"
+				+ " | Lua4t / 8 (...tail calls...) | Lua4t / 8 (...tail calls...) | Lua4 Lua23 / 8 23", @"local function lvl()
+  local t = {}
+  for i = 1, 6 do
+    local d = debug.getinfo(i, 'Slt')
+    if not d or d.what == 'main' then break end
+    t[#t + 1] = d.what .. d.currentline .. (d.istailcall and 't' or '')
+  end
+  local tb = debug.traceback('', 1):gsub('\n[^\n]*in main chunk.*', ''):gsub('\n\t%[C%][^\n]*', '')
+  return table.concat(t, ' ') .. ' /' .. tb:gsub('[^\n]*:(%d+): in [^\n]*', '%1'):gsub('%s+', ' '):gsub('stack traceback: ', '')
+end
+local function t1() return lvl() end
+local function t2()
+  return t1() end
+local function t3()
+  local r = t2() return r end
+local out = { t3() }
+out[#out + 1] = select(2, pcall(function() return lvl() end))
+out[#out + 1] = coroutine.wrap(function() local function inner() return lvl() end
+  local r = inner() coroutine.yield(r) end)()
+out[#out + 1] = setmetatable({}, { __index = function(t, k) return lvl() end }).x
+local function deep(n) if n == 0 then return lvl() end return deep(n - 1) end
+out[#out + 1] = deep(5)
+local function plain() local r = lvl() return r end
+out[#out + 1] = plain()
+return table.concat(out, ' | ')");
+		}
+
 		// Lua writes the address of a table, a function, a coroutine and a file as "0x" and hexadecimal digits. Tests of
 		// libraries look for exactly that ("table: 0x%x+" in the specs of luassert 1.9.0); here the digits came alone.
 		[EveryLuaVersion]

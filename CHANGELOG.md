@@ -690,6 +690,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - `error(msg, 2)` names the caller that Lua names when the function between them ended in a tail call
   (`return raise(msg)`): the levels do not count a function whose frame Lua has given away. The JSON library lunajson
   reports its parse errors that way.
+- `debug.traceback` and `debug.getinfo(level)` do the same: such a function is no level, the traceback has "(...tail calls...)" in
+  its place and the function it called says `istailcall`. A helper that reads `debug.getinfo(2, "Sl")` finds the line that Lua finds.
 - `require` of a module that does not compile says "error loading module 'x' from file 'x.lua':" before the syntax error, as Lua does.
 - `tostring` of a table, a function, a coroutine or a file writes its number as Lua writes an address: "table: 0x000000e9",
   where it was "table: 000000E9". Tests that look for "0x%x+" find it.

@@ -24,7 +24,6 @@ real Lua). Each row was run on Lua 5.2.4 and on this interpreter on 2026-12-23. 
 | `for k in pairs(io)`, `rawget(io, "stdout")` | `stdin`, `stdout` and `stderr` are fields | they come through `__index`, so that a host can change the stream: `io.stdout` works, `pairs` does not list it. serpent finds the name of `io.stdin` by searching `io` and cannot write it |
 | `io.popen` | starts a program | not there. 19 tests of argparse start the script with it |
 | `math.random` after `math.randomseed(1)` | the C library's numbers | Lua 5.4's generator, the same numbers on every platform |
-| `debug.traceback()` and `debug.getinfo(level)` in a function that was called with `return f()` | the caller has no frame any more: "(...tail calls...)", and the levels skip it | the caller is listed and counts as a level, and `istailcall` is false. The levels of `error(msg, 2)` skip it, as in Lua |
 | `setmetatable(t, {__gc = f})` | `f` runs when `t` is collected | `f` never runs |
 | `setmetatable(t, {__mode = "v"})` | `t` does not keep its values alive | no weak tables: `t` keeps everything |
 

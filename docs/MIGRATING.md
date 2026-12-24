@@ -3057,6 +3057,18 @@ is installed, stays in such a player whole, also when no code uses it: remove th
 
 **Affected:** Unity projects that build for IL2CPP. .NET and Mono do what they did.
 
+## `pcall` and `xpcall` nest up to 200 levels
+
+**Before:** a function that called itself through `pcall` or `xpcall` went on to the end of the stack, 65,000 levels.
+Each level then caught an error and copied a result one value longer than the level below, or its call stack, so
+`local function f() return pcall(f) end f()` did not end in a time that anybody waits for.
+
+**After:** Lua 5.2's limit: the 200th nested call is the error "C stack overflow", which the innermost `pcall` returns.
+Calls of metamethods count towards the same 200, as they do in Lua.
+
+**Affected:** scripts that recurse through `pcall` more than about 190 levels deep. They fail in Lua 5.2 too.
+`pcall` around a deep recursion of plain calls is as before.
+
 ## `UseLuaErrorLocations`: errors that have no position in Lua
 
 With the option, these have no position now, as in Lua 5.2. Without it nothing changes.

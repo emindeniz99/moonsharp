@@ -68,6 +68,16 @@ namespace DocSamples
 			["await.md csharp 1"] = new Context { Output = "32" },
 			["await.md csharp 2"] = new Context { Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;", Output = "later" },
 			["await.md csharp 3"] = new Context { Output = "6 8" },
+			// Start, then OnDestroy while the script waits: the catch block of the sample takes the cancellation.
+			["await.md csharp 4"] = new Context
+			{
+				Types = "namespace UnityEngine { public class MonoBehaviour { } public static class Debug { public static void LogError(object m, object o) { System.Console.WriteLine(m); } } }",
+				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;",
+				After = "var shop = new Shop(); var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;"
+					+ "typeof(Shop).GetMethod(\"Start\", flags).Invoke(shop, null); typeof(Shop).GetMethod(\"OnDestroy\", flags).Invoke(shop, null);"
+					+ "System.Threading.Thread.Sleep(1300); Console.WriteLine(\"stopped\");",
+				Output = "stopped",
+			},
 			["features.md csharp 1"] = new Context { After = "Console.WriteLine(MoonSharpFactorial());", Output = "120" },
 			["frame-garbage.md lua 1"] = new Context
 			{

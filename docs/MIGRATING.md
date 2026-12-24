@@ -2606,3 +2606,13 @@ show in `ParameterDescriptor.DefaultValue`.
 `[Out]` on a parameter that is not by reference, as in `Read([In, Out] byte[] buffer, int index, int count)`, only
 matters to native calls. MoonSharp took it for an `out` parameter: the method got null for the array, and the
 script's arguments moved one place to the left. The array is an ordinary argument now.
+
+## Overload choices are remembered for the same kind of call
+
+**Before:** the choice between overloads is remembered by the types of the arguments, and three differences were
+not part of it: whether the call had a colon, whether it had an object, and the class of an object whose registered
+descriptor is a base class's. With `Feed(Cat)` and `Feed(Dog)` and only `Animal` registered, `o:Feed(cat)` followed
+by `o:Feed(dog)` failed with "cannot convert a userdata to a clr type Cat". `o:Pair(b)` after `T.Pair(o, b)` could
+call the static method.
+
+**After:** each of them makes a different entry, and a call gets the same overload whatever was called before it.

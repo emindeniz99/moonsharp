@@ -206,6 +206,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - An omitted argument with a nullable enum default, or an `[Optional]` one without a default,
   no longer throws `ArgumentException`.
 - Array parameters marked `[Out]` get the script's argument instead of null.
+- The overload chosen for a call no longer depends on earlier calls with a related argument
+  type, or without the colon.
 
 ### Removed
 

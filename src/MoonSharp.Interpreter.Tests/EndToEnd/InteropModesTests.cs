@@ -42,6 +42,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string Default(int a, [Optional] int b, Fruit? f = Fruit.Plum) { return a + f.ToString() + b; }
 		}
 
+		public class Animal { }
+		public class Cat : Animal { }
+		public class Dog : Animal { }
+
+		[MoonSharpUserData]
+		public class Overloads
+		{
+			public string Feed(Cat c) { return "cat"; }
+			public string Feed(Dog d) { return "dog"; }
+			public static string Pair(Overloads a, Overloads b) { return "static pair"; }
+			public string Pair(Overloads a) { return "one"; }
+			public static string Side(object o) { return "static"; }
+			public string Side(Animal a) { return "instance"; }
+		}
+
 		[MoonSharpUserData]
 		public class Shape
 		{
@@ -246,6 +261,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void InteropModes_AnArrayWithAnOutAttributeIsAnArgument()
 		{
 			Check(typeof(Numbers), new Type[0], "o:Buffer({4, 5}, 1)", "5");
+		}
+
+		[Test]
+		public void InteropModes_CachedOverloadsAreForTheSameKindOfCall()
+		{
+			// Cat and Dog share the descriptor of their registered base class.
+			foreach (InteropAccessMode? mode in Modes)
+			{
+				using (new RegistrySnapshot(typeof(Overloads), typeof(Animal)))
+				{
+					Register(typeof(Overloads), mode);
+					UserData.RegisterType<Animal>();
+					Script s = new Script();
+					s.Globals["o"] = new Overloads();
+					s.Globals["b"] = new Overloads();
+					s.Globals["T"] = typeof(Overloads);
+					s.Globals["cat"] = new Cat();
+					s.Globals["dog"] = new Dog();
+
+					Assert.AreEqual("cat dog cat", Run(s, "o:Feed(cat), o:Feed(dog), o:Feed(cat)"));
+					// Both calls have two userdata arguments, but the object before the colon is not one of them.
+					Assert.AreEqual("one static pair one", Run(s, "o:Pair(b), T.Pair(o, b), o:Pair(b)"));
+					// The same argument without an object, and with one.
+					Assert.AreEqual("static instance static", Run(s, "T.Side(cat), o.Side(cat), T.Side(cat)"));
+				}
+			}
 		}
 
 		[Test]

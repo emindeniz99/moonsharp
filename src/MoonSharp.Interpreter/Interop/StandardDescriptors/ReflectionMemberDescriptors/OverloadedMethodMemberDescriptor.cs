@@ -32,6 +32,7 @@ namespace MoonSharp.Interpreter.Interop
 		private class OverloadCacheItem
 		{
 			public bool HasObject;
+			public bool IsMethodCall;
 			public IOverloadableMemberDescriptor Method;
 			public List<DataType> ArgsDataType;
 			public List<Type> ArgsUserDataType;
@@ -411,6 +412,7 @@ namespace MoonSharp.Interpreter.Interop
 			found.ArgsUserDataType.Clear();
 			found.ArgsFractional.Clear();
 			found.HasObject = hasObject;
+			found.IsMethodCall = args.IsMethodCall;
 
 			for (int i = 0; i < args.Count; i++)
 			{
@@ -419,7 +421,7 @@ namespace MoonSharp.Interpreter.Interop
 
 				if (args[i].Type == DataType.UserData)
 				{
-					found.ArgsUserDataType.Add(args[i].UserData.Descriptor.Type);
+					found.ArgsUserDataType.Add(TypeOfObject(args[i].UserData));
 				}
 				else
 				{
@@ -428,9 +430,16 @@ namespace MoonSharp.Interpreter.Interop
 			}
 		}
 
+		// What a userdata converts to follows the type of its object, not the descriptor's: the descriptor of a
+		// registered base class serves every type derived from it. Null for a type (static) userdata.
+		private static Type TypeOfObject(UserData ud)
+		{
+			return ud.Object == null ? null : ud.Object.GetType();
+		}
+
 		private bool CheckMatch(bool hasObject, CallbackArguments args, OverloadCacheItem overloadCacheItem)
 		{
-			if (overloadCacheItem.HasObject && !hasObject)
+			if (overloadCacheItem.HasObject != hasObject || overloadCacheItem.IsMethodCall != args.IsMethodCall)
 				return false;
 
 			if (args.Count != overloadCacheItem.ArgsDataType.Count)
@@ -450,7 +459,7 @@ namespace MoonSharp.Interpreter.Interop
 				}
 				else if (arg.Type == DataType.UserData)
 				{
-					if (arg.UserData.Descriptor.Type != overloadCacheItem.ArgsUserDataType[i])
+					if (TypeOfObject(arg.UserData) != overloadCacheItem.ArgsUserDataType[i])
 						return false;
 				}
 			}

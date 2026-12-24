@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using MoonSharp.Interpreter.Debugging;
+using System.Linq;
 using System.Text;
 using NUnit.Framework;
 
@@ -573,6 +574,97 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				// A function that ran when the debugger came goes on to its next statement, line 10: the stack engine stops in the
 				// rest of line 9 too.
 				Assert.AreEqual(results[0].Replace("\n9: ...=7 x=5 y=?", ""), results[1], source);
+			}
+		}
+
+		private static Dictionary<string, int> Fallbacks(Action compile)
+		{
+			var all = (Dictionary<string, int>)typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Tree.RegisterCompiler")
+				.GetField("s_Fallbacks", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
+			var before = new Dictionary<string, int>(all);
+			compile();
+			var added = new Dictionary<string, int>();
+
+			foreach (KeyValuePair<string, int> reason in all)
+			{
+				int count;
+				before.TryGetValue(reason.Key, out count);
+
+				if (reason.Value != count)
+					added.Add(reason.Key, reason.Value - count);
+			}
+
+			return added;
+		}
+
+		// The list in docs/register-code.md. Who adds a construct that has no register code adds it to both.
+		[Test]
+		public void RegisterVm_TheFunctionsThatStayStackCode()
+		{
+			string arguments = string.Join(", ", new string[130].Select((x, k) => k.ToString()).ToArray());
+			string names = string.Join(", ", new string[101].Select((x, k) => "v" + k).ToArray());
+			var ifs = new StringBuilder();
+
+			for (int k = 0; k < 110; k++)
+				ifs.Append("if x then ");
+
+			var cases = new[] {
+				new[] { "call before a named field", "local function two() return 1, 2 end local t = { two(), x = two() } return t[1], t[2], t.x" },
+				new[] { "t[f()] among several targets", "local function one() return 1 end local t, a = {} a, t[one()] = 5, 6 return a, t[1]" },
+				new[] { "multi-index", "local x = false if x then x[1, 2] = 3 end return 4" },
+				new[] { "call with many arguments", "return select('#', " + arguments + ")" },
+				new[] { "for with many variables", "for " + names + " in pairs({ 7 }) do return v0, v1, v100 end" },
+				new[] { "nesting depth", "local x = true " + ifs + " x = 8 " + ifs.ToString().Replace("if x then", "end") + " return x" },
+				new[] { "too long", "local x = 0 " + new StringBuilder().Insert(0, "x = x + 1 ", 33000) + " return x" },
+			};
+
+			foreach (string[] c in cases)
+			{
+				string[] results = new string[2];
+
+				for (int k = 0; k < 2; k++)
+				{
+					Script s = new Script();
+					s.Options.RegisterVm = k == 1;
+					var fallbacks = Fallbacks(() => results[k] = Show(s.DoString(c[1])));
+
+					if (k == 1)
+						Assert.AreEqual(c[0] + " 1", string.Join(", ", fallbacks.Select(f => f.Key + " " + f.Value).ToArray()));
+				}
+
+				Assert.AreEqual(results[0], results[1], c[0]);
+			}
+
+			// An environment of its own.
+			Script env = new Script();
+			Table globals = new Table(env);
+			globals["b"] = 1;
+			env.Options.RegisterVm = true;
+			var loaded = Fallbacks(() => Assert.AreEqual(3, env.Call(env.LoadFunction("function(a) return a + b end", globals), 2).Number));
+			Assert.AreEqual("LoadFunction", string.Join(", ", loaded.Keys.ToArray()));
+
+			// Nothing else in the programs of the test suite.
+			if (System.IO.Directory.Exists("TestMore"))
+			{
+				var rest = Fallbacks(() =>
+				{
+					foreach (string file in System.IO.Directory.GetFiles("TestMore", "*.t", System.IO.SearchOption.AllDirectories))
+					{
+						Script s = new Script();
+						s.Options.RegisterVm = true;
+
+						try
+						{
+							s.LoadString(System.IO.File.ReadAllText(file));
+						}
+						catch (SyntaxErrorException)
+						{
+						}
+					}
+				});
+
+				foreach (string reason in rest.Keys)
+					Assert.IsTrue(cases.Any(c => c[0] == reason), reason);
 			}
 		}
 

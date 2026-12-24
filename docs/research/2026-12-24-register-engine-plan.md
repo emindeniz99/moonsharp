@@ -76,8 +76,8 @@ and bytecode come before the switch.
 | 2 | Each number written to a register is a write barrier in Unity's default mode (incremental collector) | `numeric_loop` and `float_math` as IL2CPP code with barriers, near their times without | waits for `perf/write-barriers` |
 | 3 | Loading took 15 to 24% longer, because both forms are compiled | `load_tiny` and `load_5kb` not above 1.02, in instructions and as IL2CPP code | instructions below; IL2CPP not run |
 | 4 | Lua 5.5 | Its suites and random programs, engine on against off | done, all of it |
-| 5 | Chunks from bytecode run as stack code | The corpus in bytecode mode on register code; damaged dumps give script errors only | open: the dump holds register code, or the load makes it |
-| 6 | Functions stay stack code and nobody is told | A list in the documentation with the reasons, a way to ask, and a test that fails when the list grows | open |
+| 5 | Chunks from bytecode run as stack code | Corpus in bytecode mode on register code; damaged dumps give script errors only | not a condition, the lead decided; built on the branch `feat/register-vm-dumps`, for after the switch |
+| 6 | Functions stay stack code and nobody is told | A list in the documentation with the reasons, and a test that fails when the list grows | done: [register-code.md](../register-code.md). No way to ask at run time: nobody needs one yet |
 | 7 | The review, and all suites on every runner, engine on and off | The counts in the report | each time |
 
 **Point 1.** `RegisterLoop` passed or held a `LuaValue` by value in some 45 places. .NET and Mono give each a place in the method's frame and clear all

@@ -4417,7 +4417,7 @@ as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageRefer
 
 `ScriptOptions.RegisterVm = true`, set before a chunk is loaded, gives its functions register code next to their stack code. Results,
 errors and their positions are those of the stack code. A debugger that is attached, chunks from bytecode and functions with something
-that register code does not have run as before.
+that register code does not have run as before ([register-code.md](register-code.md) lists them).
 
 **Affected:** nobody who leaves it off. With it on:
 

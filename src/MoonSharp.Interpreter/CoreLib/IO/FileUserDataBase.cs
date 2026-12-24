@@ -278,7 +278,14 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 			DynValue flushed = file.FlushAll();
 
-			return flushed.Type == DataType.Tuple ? flushed : file.Seek(whence, (long)offset);
+			try
+			{
+				return flushed.Type == DataType.Tuple ? flushed : file.Seek(whence, (long)offset);
+			}
+			catch (Exception ex) when (IsDeviceError(ex))
+			{
+				return Failure(ex);
+			}
 		}
 
 		// luaL_checkoption for the first argument, which only an optional one may leave out.

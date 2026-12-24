@@ -863,5 +863,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				fail(function() for c in on('r+'):lines(1) do end end)
 				put(on('w'):close())");
 		}
+
+		private class NoSeekPlatform : StandardPlatformAccessor
+		{
+			private class NoSeekStream : MemoryStream
+			{
+				public override long Seek(long offset, SeekOrigin loc)
+				{
+					throw new NotSupportedException("no seek after all");
+				}
+			}
+
+			public override Stream IO_OpenFile(Script script, string filename, Encoding encoding, string mode)
+			{
+				return new NoSeekStream();
+			}
+		}
+
+		// A host's stream can fail with any exception; only an IOException was caught here.
+		[Test]
+		public void Seek_OfAStreamThatFailsIsNilAndAMessage()
+		{
+			WithPlatform(new NoSeekPlatform(), () =>
+				Assert.AreEqual("nil no seek after all 5", new Script(CoreModules.Preset_Complete).DoString(@"
+					local ok, message, number = io.open('x', 'r'):seek('set', 1)
+					return tostring(ok) .. ' ' .. tostring(message) .. ' ' .. tostring(number)").String));
+		}
 	}
 }

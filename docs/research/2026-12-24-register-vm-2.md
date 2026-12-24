@@ -266,6 +266,22 @@ src/DevTools/Research/RegisterVm/il2cpp.sh <Unity>/Editor/Data /tmp/regvm       
 APPS=1 src/DevTools/Research/RegisterVm/il2cpp.sh <Unity>/Editor/Data /tmp/regvm   # measure again
 ```
 
+### What the C++ of the loop does
+
+Branch `perf/register-il2cpp`, from `feat/register-vm-lua55` 98e70a8f: Unity 6000.0's il2cpp, clang 18, x64, `VmLoops` with Lua 5.5, no other objects in the heap unless said [S].
+
+- **It does nearly what .NET does.** Register code needs 0.70 of the instructions of stack code in the nine games (.NET 0.67), and 0.68 to 0.70 of the time in four link
+  orders without the incremental collector, 0.68 with it. The commit before Lua 5.5, 99248545, had 0.62 to 0.65; a first measurement elsewhere said 0.83, which did not come back here.
+- **Clearing at the entry is nothing:** three `CodeInstruction`, 96 bytes. An instruction of register code takes 72 to 104 of the processor, 28 of them to fetch it.
+- **`pc` was in memory.** `RegisterFinish(p, bp, ref pc, ref open)` gave its address away, so each instruction stored it and the next one waited for it, on .NET and Mono too. Now the call gets
+  copies. On ARM64 `pc` is in a register and those two accesses are gone (read in the code, not timed). On x64 clang has too few registers and still puts it on the stack.
+- **A cast to a class that is not sealed** takes ten instructions and four reads; `Table` and `Closure` are sealed now. And the check of a stored value's owner asked for an interface, which is a search in
+  il2cpp, also for strings: `game_inventory` 0.92 of the instructions.
+- All of it: the nine games 0.91 to 1.005 of the time in four orders, 0.96 on average; 0.98 with the incremental collector. Instructions on Mono 0.985, on .NET 8 0.999, with register code off 0.997 and 0.999.
+- **`game_parse` gains little because it is the library:** 0.96 of the instructions. Of its 42,000, the loop has 5,000; patterns, `tonumber`, strings and the call of C# functions are the rest and the same in both engines.
+- **The collector does not mark more because of registers.** With these small programs alone in the heap there were 25% more collections for the same allocations. With 7 MB of other objects it is the other way round: 32 collections
+  with stack code and 17 with register code in `game_inventory`, 40 and 22 in `game_vectors`. A collection is 3 to 8% longer.
+
 ## Lessons
 
 - **Measure the reason, not only the result.** October's reason (cheap operands) would have led to a struct array on the stack VM. It took an

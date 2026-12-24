@@ -157,6 +157,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - `DoStringAsync`, `DoFileAsync`, `DoStreamAsync`, `CallAsync` and `ResumeAsync` start the script on the caller's thread and
   no longer on the thread pool, and the Unity package has them too. A method that returns a task makes the script wait
   instead of giving it the task object ([docs/MIGRATING.md](docs/MIGRATING.md#a-script-waits-for-a-c-method-that-returns-a-task)).
+- `Table`, `Closure`, `Coroutine` and `UserData` are sealed, which makes casts to them faster in IL2CPP players
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - The hosting worker, the command lines and the CoreCLR component for Java need the .NET 10 runtime instead of .NET 8, which gets
   no security fixes any more. The library itself is unchanged.
 - An overload that takes all the arguments of a call comes before one that drops some, in both versions of Lua: `F(string)` beside

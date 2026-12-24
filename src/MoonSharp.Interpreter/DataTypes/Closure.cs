@@ -10,7 +10,7 @@ namespace MoonSharp.Interpreter
 	/// <summary>
 	/// A class representing a script function
 	/// </summary>
-	public class Closure : RefIdObject, IScriptPrivateResource
+	public sealed class Closure : RefIdObject, IScriptPrivateResource
 	{
 		/// <summary>
 		/// Type of closure based on upvalues

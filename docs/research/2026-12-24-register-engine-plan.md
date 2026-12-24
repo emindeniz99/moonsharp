@@ -73,8 +73,8 @@ and bytecode come before the switch.
 | # | What stands in the way | What proves it done | State |
 |---|---|---|---|
 | 1 | A call from C# into a Lua function cost 13 to 20% more (NativeAOT, ARM64) | The `host_` and `lua_` loops of `ClrCalls`: no row above 1.05, in instructions and in time on ARM64 | instructions below; ARM64 not run |
-| 2 | Each number written to a register is a write barrier in Unity's default mode (incremental collector) | `numeric_loop` and `float_math` as IL2CPP code with barriers, near their times without | waits for `perf/write-barriers` |
-| 3 | Loading took 15 to 24% longer, because both forms are compiled | `load_tiny` and `load_5kb` not above 1.02, in instructions and as IL2CPP code | instructions below; IL2CPP not run |
+| 2 | Each number written to a register is a write barrier in Unity's default mode (incremental collector) | `numeric_loop` and `float_math` as IL2CPP code with barriers, near their times without | done: the nine games take 0.72 of the time of the stack engine with the incremental collector and 0.65 without (IL2CPP, x64, measured by the lead) |
+| 3 | Loading took 15 to 24% longer, because both forms are compiled | `load_tiny` and `load_5kb` not above 1.02, in instructions and as IL2CPP code | done: instructions below |
 | 4 | Lua 5.5 | Its suites and random programs, engine on against off | done, all of it |
 | 5 | Chunks from bytecode run as stack code | Corpus in bytecode mode on register code; damaged dumps give script errors only | not a condition, the lead decided; built on the branch `feat/register-vm-dumps`, for after the switch |
 | 6 | Functions stay stack code and nobody is told | A list in the documentation with the reasons, and a test that fails when the list grows | done: [register-code.md](../register-code.md). No way to ask at run time: nobody needs one yet |
@@ -114,6 +114,19 @@ all are cleared at each entry: with the instructions of Lua 5.5 there were about
 cases, `Call` and `Ret1` among them, had become calls. The slow paths save their position with a method that is not inlined, and all of
 those are inlined again. Both together took the 105 loops as NativeAOT code from 0.797 to 0.775 of the stack engine (Lua 5.2 mode) and from 0.788
 to 0.772 (5.5 mode). To look: `DOTNET_JitDisasm=RegisterLoop` with `DOTNET_TieredCompilation=0`, and search it for calls of these methods.
+
+**The state for the switch** [S]: `batch/2026-12-24-p` (`c48d529f`) joined, instructions of the engine on and off against that batch.
+
+| | All 105 loops, on | Nine games, on | All, off |
+|---|---:|---:|---:|
+| Lua 5.2 mode, NativeAOT | 0.776 | 0.664 | 0.997 |
+| Lua 5.5 mode, NativeAOT | 0.773 | 0.715 | 0.997 |
+| Lua 5.2 mode, Mono | 0.747 | 0.633 | 0.995 |
+| Lua 5.5 mode, Mono | 0.743 | 0.669 | 0.995 |
+
+Dearer than on the stack engine: `coro_switch` (1.04 to 1.09), `pcall_err` (1.02 to 1.06), `coro_create` (1.02 to 1.04), `str_upper` (up to 1.09), and by 2% or less `tinsert_front`, `str_byte4`, `load_tiny` and a few calls of C#
+functions. `grid2d_read` shows 2.1 on Mono in the 5.5 series: a collection of what the loops before it left falls into it, and its own code runs
+the same instructions as alone (0.60).
 
 **A debugger that attaches in the middle of a run** [S]. `src/DevTools/Research/Debugger/midway` attaches at a random `print` of a random program, steps,
 notes the call stack and the variables of six frames, assigns locals and detaches, on both engines. It found one crash (the view of the value

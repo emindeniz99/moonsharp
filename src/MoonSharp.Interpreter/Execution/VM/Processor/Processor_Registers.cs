@@ -2711,10 +2711,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ref RInstr done = ref code[pc - 1];
 
 				if (done.Op != ROp.Call || (uint)done.C > 1u || !RegisterFinishCall(ref done, bp, bp + p.FrameSize))
-					RegisterFinish(p, bp, ref pc, ref open);
-			}
+				{
+					// Copies: a variable whose address goes to a method stays in memory for the whole loop, on .NET and in the C++
+					// of il2cpp, and each instruction then waits for the one before it to store pc.
+					int finishedPc = pc, finishedOpen = open;
+					RegisterFinish(p, bp, ref finishedPc, ref finishedOpen);
+					pc = finishedPc;
+					open = finishedOpen;
+				}
 
-			items = m_ValueStack.Items;
+				items = m_ValueStack.Items;
+			}
 			goto next;
 		}
 

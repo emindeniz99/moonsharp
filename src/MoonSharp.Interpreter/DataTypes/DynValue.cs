@@ -9,6 +9,7 @@ namespace MoonSharp.Interpreter
 	/// <summary>
 	/// A class representing a value in a Lua/MoonSharp script.
 	/// </summary>
+	[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit)]
 	public sealed class DynValue
 	{
 		static int s_RefIDCounter = 0;
@@ -16,11 +17,15 @@ namespace MoonSharp.Interpreter
 		// 40 bytes on 64-bit runtimes: the object, the number, the reference id, the type as a byte and the
 		// read-only flag. The reference id is assigned on first read, so creating a value writes no shared
 		// counter, and the hash code is computed when asked instead of cached.
-		private object m_Object;
-		private double m_Number;
-		private int m_RefID;
-		private byte m_TypeCode;
-		private bool m_ReadOnly;
+		// An integer (Lua 5.5 scripts only) shares the eight bytes of the number and has its own type code,
+		// which Type reports as Number. The fields overlap, as in LuaValue, so that an integer never passes
+		// through a floating-point register.
+		[System.Runtime.InteropServices.FieldOffset(0)] private object m_Object;
+		[System.Runtime.InteropServices.FieldOffset(8)] private double m_Number;
+		[System.Runtime.InteropServices.FieldOffset(8)] private long m_Integer;
+		[System.Runtime.InteropServices.FieldOffset(16)] private int m_RefID;
+		[System.Runtime.InteropServices.FieldOffset(20)] private byte m_TypeCode;
+		[System.Runtime.InteropServices.FieldOffset(21)] private bool m_ReadOnly;
 
 		private DataType m_Type
 		{
@@ -47,7 +52,7 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Gets the type of the value.
 		/// </summary>
-		public DataType Type { get { return m_Type; } }
+		public DataType Type { get { return (DataType)(m_TypeCode & Execution.VM.LuaValue.TypeMask); } }
 		/// <summary>
 		/// Gets the function (valid only if the <see cref="Type"/> is <see cref="DataType.Function"/>)
 		/// </summary>
@@ -55,7 +60,18 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Gets the numeric value (valid only if the <see cref="Type"/> is <see cref="DataType.Number"/>)
 		/// </summary>
-		public double Number { get { return m_Number; } }
+		public double Number { get { return m_TypeCode != (byte)Execution.VM.LuaValue.IntegerType ? m_Number : (double)m_Integer; } }
+		// The number of a value that is not an integer, without the test that Number makes.
+		internal double Float { get { return m_Number; } }
+		/// <summary>
+		/// Whether the value is a number of the integer subtype. Only scripts of Lua 5.3 and later
+		/// (<see cref="ScriptOptions.LanguageVersion"/>) and <see cref="NewInteger"/> create such numbers.
+		/// </summary>
+		public bool IsInteger { get { return m_TypeCode == (byte)Execution.VM.LuaValue.IntegerType; } }
+		/// <summary>
+		/// Gets the value of an integer (valid only if <see cref="IsInteger"/> is true).
+		/// </summary>
+		public long Integer { get { return m_Integer; } }
 		/// <summary>
 		/// Gets the values in the tuple (valid only if the <see cref="Type"/> is Tuple).
 		/// This field is currently also used to hold arguments in values whose <see cref="Type"/> is <see cref="DataType.TailCallRequest"/>.
@@ -136,9 +152,9 @@ namespace MoonSharp.Interpreter
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		internal Execution.VM.LuaValue ToLuaValue()
 		{
-			Execution.VM.LuaValue v;
+			Execution.VM.LuaValue v = default(Execution.VM.LuaValue);
 			v.Type = m_Type;
-			v.Number = m_Number;
+			v.Integer = m_Integer;
 
 			if (m_Type == DataType.Tuple || m_Type == DataType.TailCallRequest || m_Type == DataType.YieldRequest)
 				v.Object = this;
@@ -201,6 +217,8 @@ namespace MoonSharp.Interpreter
 					return v.Number != 0 ? True : False;
 				case DataType.Number:
 					return FromNumber(v.Number);
+				case Execution.VM.LuaValue.IntegerType:
+					return FromInteger(v.Integer);
 				case DataType.Tuple:
 				case DataType.TailCallRequest:
 				case DataType.YieldRequest:
@@ -240,6 +258,48 @@ namespace MoonSharp.Interpreter
 				m_Number = num,
 				m_Type = DataType.Number,
 			};
+		}
+
+		/// <summary>
+		/// Creates a new writable value initialized to the specified integer: a number of the integer subtype
+		/// of Lua 5.3 and later, exact over all 64 bits. Meant for scripts of those versions; a Lua 5.2 script
+		/// that gets one computes with it as they do.
+		/// </summary>
+		public static DynValue NewInteger(long num)
+		{
+			return new DynValue()
+			{
+				m_Integer = num,
+				m_Type = Execution.VM.LuaValue.IntegerType,
+			};
+		}
+
+		// Read-only integers, shared for the same range as the numbers of FromNumber.
+		static DynValue[] s_SmallIntegers;
+
+		/// <summary>
+		/// A read-only integer value, shared for small ones.
+		/// </summary>
+		internal static DynValue FromInteger(long num)
+		{
+			if (num >= SMALL_INT_MIN && num <= SMALL_INT_MAX)
+			{
+				DynValue[] shared = s_SmallIntegers;
+
+				if (shared == null)
+				{
+					shared = new DynValue[SMALL_INT_MAX - SMALL_INT_MIN + 1];
+
+					for (int i = 0; i < shared.Length; i++)
+						shared[i] = new DynValue() { m_Integer = i + SMALL_INT_MIN, m_Type = Execution.VM.LuaValue.IntegerType, m_ReadOnly = true };
+
+					s_SmallIntegers = shared;
+				}
+
+				return shared[(int)num - SMALL_INT_MIN];
+			}
+
+			return new DynValue() { m_Integer = num, m_Type = Execution.VM.LuaValue.IntegerType, m_ReadOnly = true };
 		}
 
 		/// <summary>
@@ -535,7 +595,7 @@ namespace MoonSharp.Interpreter
 		{
 			DynValue v = new DynValue();
 			v.m_Object = this.m_Object;
-			v.m_Number = this.m_Number;
+			v.m_Integer = this.m_Integer;
 			v.m_Type = this.m_Type;
 			v.m_ReadOnly = readOnly;
 			return v;
@@ -677,7 +737,7 @@ namespace MoonSharp.Interpreter
 				case DataType.Boolean:
 					return Boolean.ToString().ToLower();
 				case DataType.Number:
-					return NumberFormatting.ToShortestString(Number);
+					return IsInteger ? Execution.VM.LuaInteger.ToString(m_Integer) : NumberFormatting.ToShortestString(m_Number);
 				case DataType.String:
 					return "\"" + String + "\"";
 				case DataType.Function:
@@ -775,6 +835,12 @@ namespace MoonSharp.Interpreter
 				case DataType.Boolean:
 					return Boolean == other.Boolean;
 				case DataType.Number:
+					if (IsInteger || other.IsInteger)
+					{
+						Execution.VM.LuaValue a = ToLuaValue(), b = other.ToLuaValue();
+						return Execution.VM.LuaValue.RawEquals(ref a, ref b);
+					}
+
 					return Number == other.Number;
 				case DataType.String:
 					return String == other.String;
@@ -823,7 +889,7 @@ namespace MoonSharp.Interpreter
 			DynValue rv = ToScalar();
 			if (rv.Type == DataType.Number)
 			{
-				return NumberFormatting.ToShortestString(rv.Number);
+				return rv.IsInteger ? Execution.VM.LuaInteger.ToString(rv.m_Integer) : NumberFormatting.ToShortestString(rv.m_Number);
 			}
 			else if (rv.Type == DataType.String)
 			{
@@ -901,9 +967,9 @@ namespace MoonSharp.Interpreter
 			if (this.ReadOnly)
 				throw new ScriptRuntimeException("Assigning on r-value");
 
-			this.m_Number = value.m_Number;
+			this.m_Integer = value.m_Integer;
 			this.m_Object = value.m_Object;
-			this.m_Type = value.Type;
+			this.m_Type = value.m_Type;
 		}
 
 

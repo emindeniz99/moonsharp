@@ -261,6 +261,12 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (e.Type != DataType.String)
 					return DynValue.Nil;
 
+				if (executionContext.GetScript().Lua55)
+				{
+					Execution.VM.LuaValue number;
+					return Execution.VM.LuaInteger.TryParseNumber(e.String, out number) ? executionContext.Result(number) : DynValue.Nil;
+				}
+
 				double d;
 				if (TryParseLuaNumber(e.String, out d))
 				{
@@ -426,6 +432,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				return DynValue.Nil;
 
 			double value = 0.0;
+			long integer = 0;
 
 			for (; i < s.Length; i++)
 			{
@@ -445,7 +452,12 @@ namespace MoonSharp.Interpreter.CoreLib
 					return DynValue.Nil;
 
 				value = value * numBase + digit;
+				integer = unchecked(integer * numBase + digit);
 			}
+
+			// Lua 5.3 and later give an integer, which wraps around.
+			if (executionContext.GetScript().Lua55)
+				return executionContext.Result(Execution.VM.LuaValue.FromInteger(neg ? unchecked(-integer) : integer));
 
 			return executionContext.Result(neg ? -value : value);
 		}

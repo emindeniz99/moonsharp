@@ -371,11 +371,11 @@ namespace MoonSharp.Interpreter
 				if (v.Type != DataType.String && v.Type != DataType.Number)
 					throw new ScriptRuntimeException("'tostring' must return a string to '{0}'", funcName);
 
-				return v.ToPrintString();
+				return CoreLib.LibraryResults.ToPrintString(executionContext, v);
 			}
 			else
 			{
-				return (this[argNum].ToPrintString());
+				return CoreLib.LibraryResults.ToPrintString(executionContext, this[argNum]);
 			}
 		}
 

@@ -3222,3 +3222,26 @@ These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
   the pool replaced the worker.
 
 **Affected:** callers that sent such JSON, or that caught the old exceptions.
+
+## A script can run Lua 5.5
+
+`new Script(CoreModules, LuaVersion.Lua55)`, or `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua55` for the
+scripts made after it, gives a script the language of Lua 5.5: numbers are 64-bit integers or floats, with the
+operators `//`, `&`, `|`, `~`, `<<` and `>>`. The work is in progress on its branch; the research note
+[2026-12-24-lua-5.5.md](research/2026-12-24-lua-5.5.md) lists what is there. A script keeps the version it was made
+with: setting another one on its `Options` throws `InvalidOperationException`.
+
+Before: every script ran Lua 5.2. Now: the same, unless the host asks. For a Lua 5.2 script and its host nothing
+changes, with these exceptions:
+
+- `DynValue` has `IsInteger`, `Integer` and `NewInteger(long)`. `IsInteger` is false for every value that a Lua
+  5.2 script makes. An integer has `Type == DataType.Number`, and `Number` gives it as a double.
+- The VM's value and `DynValue` place their fields explicitly, so that an integer shares the eight bytes of the
+  double. On a 32-bit runtime a value in a table or on the stack takes 24 bytes, where it took 16.
+- A dump (`Script.Dump`) of a chunk compiled by a Lua 5.5 script does not yet say so, and loses integer constants.
+  Do not ship dumps of Lua 5.5 scripts until the dump names its version.
+
+Affected: hosts on 32-bit targets (memory), and hosts that turn the new mode on. In the new mode the fork's
+`|x| expr` lambda is not available, `bit32` and the mathematical functions that Lua 5.3 removed are gone, and a
+float prints as Lua 5.5 prints it (`1.0`, not `1`).
+

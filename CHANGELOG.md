@@ -13,6 +13,11 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Added
 
+- Lua 5.5 as a choice per script, in progress: `new Script(modules, LuaVersion.Lua55)` or
+  `ScriptOptions.LanguageVersion`. So far 64-bit integers as a number subtype (`DynValue.IsInteger`, `Integer`,
+  `NewInteger`), the operators `//`, `&`, `|`, `~`, `<<`, `>>`, the integer `for` loop, table keys, the math library
+  and `string.format` of Lua 5.5, checked against Lua 5.5.1. Lua 5.2 stays the default and behaves as before
+  ([docs/research/2026-12-24-lua-5.5.md](docs/research/2026-12-24-lua-5.5.md)).
 - Hosting ([docs/hosting.md](docs/hosting.md)): a JSON host contract with a .NET
   CLI worker, a browser package (.NET WebAssembly, TypeScript API, Web Worker) in
   an interpreter build and an AOT build, a Java client with a worker process and

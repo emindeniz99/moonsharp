@@ -75,6 +75,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// older opcodes in dumps keep their meaning.
 		ForLoop,	// Ends an iteration of a numeric for: clears the block's locals (NumVal2..NumVal3) as Clean does, adds the step to the counter and, while it is in range, copies it into the loop variable (Symbol) and jumps to NumVal.
 
+		// Lua 5.5 scripts only (ScriptOptions.LanguageVersion). Their code is in Processor_Integers.cs.
+		Mod55,		// Modulo as Lua 5.4 defines it for floats
+		IDiv,		// Floor division of the two topmost operands on the v-stack
+		BAnd, BOr, BXor, Shl, Shr,	// Bitwise operators on the two topmost operands on the v-stack
+		BNot,		// Bitwise not of the topmost operand on the v-stack
+		ForPrep,	// Starts a numeric for: turns the initial value, the limit and the step on the v-stack into what ForLoop55 works on, and jumps to NumVal when the loop does not run
+		ForLoop55,	// ForLoop for a loop that ForPrep started
+
 		// Fused opcodes (see InstructionFusion), never in a dump: what an instruction runs in place of its own
 		// opcode and of the instructions after it, up to Next. NumVal and NumVal2 are the left and the right
 		// operand, NumVal3 says where they are.

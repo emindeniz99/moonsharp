@@ -313,7 +313,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if ((flags & InstructionFusion.LeftConst) != 0)
 							{
-								l = i.Value.Number;
+								l = i.Value.Float;
 							}
 							else
 							{
@@ -327,7 +327,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if ((flags & InstructionFusion.RightConst) != 0)
 							{
-								r = i.Value.Number;
+								r = i.Value.Float;
 							}
 							else
 							{
@@ -380,6 +380,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 								if (equal >= 0)
 								{
 									instructionPtr = equal != 0 ? i.Next : i.Target;
+									break;
+								}
+							}
+							else if (m_Lua55)
+							{
+								// Numbers that are not two floats: integers (Processor_Integers.cs). An integer that
+								// a host gave to a Lua 5.2 script takes the instructions that are not fused.
+								errorPtr = instructionPtr;
+								int next = FusedIntegerOp(i, basePointer);
+
+								if (next >= 0)
+								{
+									instructionPtr = next;
 									break;
 								}
 							}
@@ -590,6 +603,37 @@ namespace MoonSharp.Interpreter.Execution.VM
 								instructionPtr = i.NumVal;
 							}
 						}
+						break;
+					case OpCode.Mod55:
+					case OpCode.IDiv:
+					case OpCode.BAnd:
+					case OpCode.BOr:
+					case OpCode.BXor:
+					case OpCode.Shl:
+					case OpCode.Shr:
+					case OpCode.BNot:
+						{
+							errorPtr = instructionPtr;
+							int next = instructionPtr;
+							instructionPtr = i.OpCode == OpCode.BNot ? ExecUnary55(OpCode.BNot, instructionPtr) : ExecArithmetic55(i.OpCode, instructionPtr);
+
+							if (instructionPtr != next)
+								goto frame_changed;
+						}
+						break;
+					case OpCode.ForPrep:
+						{
+							errorPtr = instructionPtr;
+							int next = instructionPtr;
+							instructionPtr = ExecForPrep(i, instructionPtr);
+
+							// The loop does not run, or an error went to its handler.
+							if (instructionPtr != next)
+								goto frame_changed;
+						}
+						break;
+					case OpCode.ForLoop55:
+						instructionPtr = ExecForLoop55(i, instructionPtr, basePointer);
 						break;
 					case OpCode.NewTable:
 						errorPtr = instructionPtr;
@@ -1236,14 +1280,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (next.Type == DataType.Nil)
 					return i.Target;
 
+				if (m_Lua55)
+					Table.ToIntegerKey(ref next);
+
 				key = next;
 				items[basePointer + i.NumVal2] = next;
 			}
-			else
+			else if (id == BuiltinNextIndex && key.Type == DataType.Number)
 			{
-				if (id != BuiltinNextIndex || key.Type != DataType.Number)
-					return -1;
-
 				int index = (int)key.Number + 1;
 				value = table.RawGetValue(index);
 
@@ -1252,6 +1296,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				key.SetNumber(index);
 				items[basePointer + i.NumVal2].SetNumber(index);
+			}
+			else
+			{
+				if (id != BuiltinNextIndex || key.Type != LuaValue.IntegerType)
+					return -1;
+
+				// The index of ipairs in a Lua 5.5 script.
+				int index = (int)key.Integer + 1;
+				value = table.RawGetValue(index);
+
+				if (value.Type == DataType.Nil)
+					return i.Target;
+
+				key.SetInteger(index);
+				items[basePointer + i.NumVal2].SetInteger(index);
 			}
 
 			if (i.NumVal3 >= 0)
@@ -1355,11 +1414,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (l.Type == DataType.Tuple || l.Type == DataType.UserData)
 					return -1;
 				else if (l.Type != type)
-					equal = type == DataType.Nil && l.Type == DataType.Void;
+					equal = (type == DataType.Nil && l.Type == DataType.Void) || (l.Type == LuaValue.IntegerType && IntegerEqualsConstant(ref l, i.Value));
 				else if (type == DataType.String)
 					equal = StringEquals((string)l.Object, i.Value.String);
 				else
-					equal = type == DataType.Nil || l.Number == i.Value.Number;
+					equal = type == DataType.Nil || (i.Value.IsInteger ? IntegerEqualsConstant(ref l, i.Value) : l.Number == i.Value.Float);
 			}
 			else
 			{
@@ -2475,6 +2534,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			else
 			{
+				if (m_Lua55 || l.Type == LuaValue.IntegerType || r.Type == LuaValue.IntegerType)
+					return ExecArithmetic55(op, instructionPtr);
+
 				LuaValue ls = l.ToScalar();
 				LuaValue rs = r.ToScalar();
 				StringWork(ref ls);
@@ -2560,6 +2622,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return instructionPtr;
 			}
 
+			if (m_Lua55 || top.Type == LuaValue.IntegerType)
+				return ExecUnary55(OpCode.Neg, instructionPtr);
+
 			LuaValue r = m_ValueStack.Pop().ToScalar();
 			StringWork(ref r);
 			double? rn = r.CastToNumber();
@@ -2610,7 +2675,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// then if types are different, ret false
 			if (r.Type != l.Type)
 			{
-				if ((l.Type == DataType.Nil && r.Type == DataType.Void) || (l.Type == DataType.Void && r.Type == DataType.Nil))
+				if (l.Type == LuaValue.IntegerType || r.Type == LuaValue.IntegerType)
+					m_ValueStack.Push(LuaValue.FromBoolean(LuaValue.RawEquals(ref l, ref r)));
+				else if ((l.Type == DataType.Nil && r.Type == DataType.Void) || (l.Type == DataType.Void && r.Type == DataType.Nil))
 					m_ValueStack.Push(LuaValue.True);
 				else
 					m_ValueStack.Push(LuaValue.False);
@@ -2670,6 +2737,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				m_ValueStack.Push(LuaValue.FromBoolean(ls.Number < rs.Number));
 			}
+			else if (IsNumber(ls.Type) && IsNumber(rs.Type))
+			{
+				m_ValueStack.Push(LuaValue.FromBoolean(NumberLess(ref ls, ref rs)));
+			}
 			else if (ls.Type == DataType.String && rs.Type == DataType.String)
 			{
 				CompareWork((string)ls.Object, (string)rs.Object);
@@ -2696,6 +2767,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				m_ValueStack.Push(LuaValue.False);
 				m_ValueStack.Push(LuaValue.FromBoolean(l.Number <= r.Number));
+			}
+			else if (IsNumber(l.Type) && IsNumber(r.Type))
+			{
+				m_ValueStack.Push(LuaValue.False);
+				m_ValueStack.Push(LuaValue.FromBoolean(NumberLessEq(ref l, ref r)));
 			}
 			else if (l.Type == DataType.String && r.Type == DataType.String)
 			{
@@ -2727,14 +2803,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 			LuaValue r = m_ValueStack.Pop().ToScalar();
 
 			if (r.Type == DataType.String)
+			{
 				m_ValueStack.Push(LuaValue.FromNumber(((string)r.Object).Length));
+
+				if (m_Lua55)
+					LengthToInteger();
+			}
 			else
 			{
 				int ip = Internal_InvokeUnaryMetaMethod(r, "__len", MetaLen, instructionPtr);
 				if (ip != -1)
 					return ip;
 				else if (r.Type == DataType.Table)
+				{
 					m_ValueStack.Push(LuaValue.FromNumber(((Table)r.Object).Length));
+
+					if (m_Lua55)
+						LengthToInteger();
+				}
 
 				else return Raise(NamedTypeError("get length of", r.Type, instructionPtr - 1, 0)
 					?? ScriptRuntimeException.LenOnInvalidType(r.ToDynValue()));
@@ -2751,6 +2837,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			string rs = r.CastToString();
 			string ls = l.CastToString();
+
+			if (m_Lua55)
+			{
+				if (r.Type == DataType.Number) rs = NumberFormatting.ToLua55String(r.Number);
+				if (l.Type == DataType.Number) ls = NumberFormatting.ToLua55String(l.Number);
+			}
 
 			if (rs != null && ls != null)
 			{
@@ -3134,6 +3226,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (key.Type == DataType.Number && table.TryGetArrayValue(key.Number, ref value))
 					return true;
 
+				if (key.Type == LuaValue.IntegerType && table.TryGetArrayValue(key.Integer, ref value))
+					return true;
+
 				StringWork(ref key);
 				element = table.RawGetValue(ref key);
 			}
@@ -3248,7 +3343,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if ((flags & InstructionFusion.KeyConst) == 0)
 					key = ref stack.Items[basePointer + i.NumVal2];
 
-				if (key.Type != DataType.Number || value.Type == DataType.Nil || !table.TrySetArrayValue(key.Number, ref value))
+				if ((key.Type != DataType.Number || value.Type == DataType.Nil || !table.TrySetArrayValue(key.Number, ref value))
+					&& (key.Type != LuaValue.IntegerType || value.Type == DataType.Nil || !table.TrySetArrayValue(key.Integer, ref value)))
 				{
 					// Without a metatable there is no __newindex to find for a key without a value.
 					if (!noMetatable)
@@ -3307,6 +3403,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (key.Type == DataType.Number && table.Type == DataType.Table
 					&& ((Table)table.Object).TryGetArrayValue(key.Number, ref table))
+				{
+					m_ValueStack.Count--;
+					return instructionPtr;
+				}
+
+				if (key.Type == LuaValue.IntegerType && table.Type == DataType.Table
+					&& ((Table)table.Object).TryGetArrayValue(key.Integer, ref table))
 				{
 					m_ValueStack.Count--;
 					return instructionPtr;

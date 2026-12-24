@@ -161,6 +161,10 @@ namespace MoonSharp.Interpreter.CoreLib
 						return string.CompareOrdinal(x, y) < 0;
 					}
 
+					// Integers, among themselves or with floats.
+					if (Processor.IsNumber(a.Type) && Processor.IsNumber(b.Type))
+						return Processor.NumberLess(ref a, ref b);
+
 					LuaValue meta = Context.GetLessThanMetamethod(a, b);
 
 					if (meta.Type == DataType.Nil)
@@ -364,6 +368,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			StringBuilder sb = new StringBuilder();
 			int longValue = 1024 - sep.Length;
+			bool lua55 = executionContext.GetScript().Lua55;
 
 			try
 			{
@@ -371,10 +376,12 @@ namespace MoonSharp.Interpreter.CoreLib
 				{
 					LuaValue v = list.RawGetValue(i);
 
-					if (v.Type != DataType.Number && v.Type != DataType.String)
+					if (v.Type != DataType.Number && v.Type != DataType.String && v.Type != LuaValue.IntegerType)
 						throw new ScriptRuntimeException("invalid value ({1}) at index {0} in table for 'concat'", i, v.Type.ToLuaTypeString());
 
-					string s = v.CastToString();
+					// A float of a Lua 5.5 script is written as that version writes it.
+					string s = v.Type == DataType.String ? (string)v.Object
+						: lua55 && v.Type == DataType.Number ? NumberFormatting.ToLua55String(v.Number) : v.CastToString();
 
 					if (s != null && s.Length + sep.Length >= LongText.Long)
 						LongText.CheckLength(sb.Length + (long)s.Length + sep.Length);

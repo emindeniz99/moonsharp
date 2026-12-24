@@ -1,0 +1,493 @@
+using System;
+
+namespace MoonSharp.Interpreter.Execution.VM
+{
+	// The number model of Lua 5.3 and later: what the instruction loop does when an operand is an integer, and
+	// the instructions that only a Lua 5.5 script has. A Lua 5.2 script holds no integer, so its instructions
+	// find floats, as before, and never come here.
+	sealed partial class Processor
+	{
+		const string BitwiseOperation = "perform bitwise operation on";
+
+		// Whether the script runs Lua 5.5 (Script.Lua55).
+		readonly bool m_Lua55;
+
+		void LengthToInteger()
+		{
+			ref LuaValue top = ref m_ValueStack.Peek();
+			top.SetInteger((long)top.Number);
+		}
+
+		// l == constant where one of the two is an integer and the other a number.
+		static bool IntegerEqualsConstant(ref LuaValue l, DynValue constant)
+		{
+			LuaValue c = constant.ToLuaValue();
+			return LuaValue.RawEquals(ref l, ref c);
+		}
+
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		internal static bool IsNumber(DataType type)
+		{
+			return (type | (DataType)16) == LuaValue.IntegerType;
+		}
+
+		internal static double ToFloat(ref LuaValue v)
+		{
+			return v.Type == LuaValue.IntegerType ? (double)v.Integer : v.Number;
+		}
+
+		/// <summary>
+		/// The result of an arithmetic operator on two numbers of which at least one may be an integer. False
+		/// for an integer division or modulo by zero.
+		/// </summary>
+		static bool NumberArithmetic(OpCode op, ref LuaValue l, ref LuaValue r, ref LuaValue result)
+		{
+			if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
+			{
+				long a = l.Integer, b = r.Integer;
+
+				switch (op)
+				{
+					case OpCode.Add: result.SetInteger(unchecked(a + b)); return true;
+					case OpCode.Sub: result.SetInteger(unchecked(a - b)); return true;
+					case OpCode.Mul: result.SetInteger(unchecked(a * b)); return true;
+					case OpCode.Mod:
+					case OpCode.Mod55:
+						if (b == 0) return false;
+						result.SetInteger(LuaInteger.Modulo(a, b));
+						return true;
+					case OpCode.IDiv:
+						if (b == 0) return false;
+						result.SetInteger(LuaInteger.FloorDivide(a, b));
+						return true;
+				}
+			}
+
+			double x = ToFloat(ref l), y = ToFloat(ref r);
+
+			switch (op)
+			{
+				case OpCode.Add: x += y; break;
+				case OpCode.Sub: x -= y; break;
+				case OpCode.Mul: x *= y; break;
+				case OpCode.Div: x /= y; break;
+				case OpCode.Mod: x = Modulo(x, y); break;
+				case OpCode.Mod55: x = LuaInteger.Modulo(x, y); break;
+				case OpCode.IDiv: x = Math.Floor(x / y); break;
+				default: x = Math.Pow(x, y); break;
+			}
+
+			result.SetNumber(x);
+			return true;
+		}
+
+		internal static bool NumberLess(ref LuaValue l, ref LuaValue r)
+		{
+			if (l.Type == LuaValue.IntegerType)
+				return r.Type == LuaValue.IntegerType ? l.Integer < r.Integer : LuaInteger.Less(l.Integer, r.Number);
+
+			return r.Type == LuaValue.IntegerType ? LuaInteger.Less(l.Number, r.Integer) : l.Number < r.Number;
+		}
+
+		internal static bool NumberLessEq(ref LuaValue l, ref LuaValue r)
+		{
+			if (l.Type == LuaValue.IntegerType)
+				return r.Type == LuaValue.IntegerType ? l.Integer <= r.Integer : LuaInteger.LessEq(l.Integer, r.Number);
+
+			return r.Type == LuaValue.IntegerType ? LuaInteger.LessEq(l.Number, r.Integer) : l.Number <= r.Number;
+		}
+
+		/// <summary>
+		/// A fused comparison or arithmetic instruction whose operands are numbers but not two floats: the
+		/// address of the next instruction, or -1 with nothing changed when an operand is no number or the
+		/// operation fails, which the instructions it replaces then report.
+		/// </summary>
+		private int FusedIntegerOp(Instruction i, int basePointer)
+		{
+			ValueStack stack = m_ValueStack;
+			LuaValue[] items = stack.Items;
+			int top = stack.Count;
+			int flags = i.NumVal3;
+
+			// One operand at most is a constant; then it is a number.
+			bool leftConst = (flags & InstructionFusion.LeftConst) != 0, rightConst = (flags & InstructionFusion.RightConst) != 0;
+			int leftAt = ((flags & InstructionFusion.LeftLocal) != 0 ? basePointer : top) + i.NumVal;
+			int rightAt = ((flags & InstructionFusion.RightLocal) != 0 ? basePointer : top) + i.NumVal2;
+
+			// Two integers first: what a Lua 5.5 script counts and indexes with.
+			if ((leftConst ? i.Value.IsInteger : items[leftAt].Type == LuaValue.IntegerType)
+				&& (rightConst ? i.Value.IsInteger : items[rightAt].Type == LuaValue.IntegerType))
+			{
+				long a = leftConst ? i.Value.Integer : items[leftAt].Integer;
+				long b = rightConst ? i.Value.Integer : items[rightAt].Integer;
+				int newTop = top - (flags >> InstructionFusion.PopShift);
+
+				switch (i.FusedOpCode)
+				{
+					case OpCode.JLt: stack.Count = newTop; return a < b ? i.Next : i.Target;
+					case OpCode.JLe: stack.Count = newTop; return a <= b ? i.Next : i.Target;
+					case OpCode.AddF: a = unchecked(a + b); break;
+					case OpCode.SubF: a = unchecked(a - b); break;
+					case OpCode.MulF: a = unchecked(a * b); break;
+					default: return FusedNumberOp(i, basePointer, leftAt, rightAt);
+				}
+
+				stack.Count = newTop;
+
+				if (i.Target >= 0)
+					items[basePointer + i.Target].SetInteger(a);
+				else
+					stack.PushSlot().SetInteger(a);
+
+				return i.Next;
+			}
+
+			if ((!leftConst && !IsNumber(items[leftAt].Type)) || (!rightConst && !IsNumber(items[rightAt].Type)))
+				return -1;
+
+			return FusedNumberOp(i, basePointer, leftAt, rightAt);
+		}
+
+		private int FusedNumberOp(Instruction i, int basePointer, int leftAt, int rightAt)
+		{
+			ValueStack stack = m_ValueStack;
+			LuaValue[] items = stack.Items;
+			int top = stack.Count;
+			int flags = i.NumVal3;
+			LuaValue l = (flags & InstructionFusion.LeftConst) != 0 ? i.Value.ToLuaValue() : items[leftAt];
+			LuaValue r = (flags & InstructionFusion.RightConst) != 0 ? i.Value.ToLuaValue() : items[rightAt];
+
+			top -= flags >> InstructionFusion.PopShift;
+			OpCode op;
+
+			switch (i.FusedOpCode)
+			{
+				case OpCode.JLt: stack.Count = top; return NumberLess(ref l, ref r) ? i.Next : i.Target;
+				case OpCode.JLe: stack.Count = top; return NumberLessEq(ref l, ref r) ? i.Next : i.Target;
+				case OpCode.AddF: op = OpCode.Add; break;
+				case OpCode.SubF: op = OpCode.Sub; break;
+				case OpCode.MulF: op = OpCode.Mul; break;
+				case OpCode.DivF: op = OpCode.Div; break;
+				case OpCode.ModF: op = OpCode.Mod; break;
+				case OpCode.PowF: op = OpCode.Power; break;
+				default: return -1;
+			}
+
+			LuaValue result = default(LuaValue);
+
+			if (!NumberArithmetic(op, ref l, ref r, ref result))
+				return -1;
+
+			stack.Count = top;
+
+			if (i.Target >= 0)
+				items[basePointer + i.Target] = result;
+			else
+				stack.PushSlot() = result;
+
+			return i.Next;
+		}
+
+		static string ArithmeticEvent55(OpCode op)
+		{
+			switch (op)
+			{
+				case OpCode.Mod55: return "__mod";
+				case OpCode.IDiv: return "__idiv";
+				case OpCode.BAnd: return "__band";
+				case OpCode.BOr: return "__bor";
+				case OpCode.BXor: return "__bxor";
+				case OpCode.Shl: return "__shl";
+				case OpCode.Shr: return "__shr";
+				default: return ArithmeticEvent(op);
+			}
+		}
+
+		// A string that reads as a numeral becomes that number, an integer where the numeral is one.
+		void StringToNumber(ref LuaValue v)
+		{
+			if (v.Type == DataType.String)
+			{
+				LuaValue n;
+				StringWork(ref v);
+
+				if (LuaInteger.TryParseNumber((string)v.Object, out n))
+					v = n;
+			}
+		}
+
+		internal static bool ToInteger(ref LuaValue v, out long i)
+		{
+			if (v.Type == LuaValue.IntegerType)
+			{
+				i = v.Integer;
+				return true;
+			}
+
+			i = 0;
+			return v.Type == DataType.Number && LuaInteger.TryFromDouble(v.Number, out i);
+		}
+
+		/// <summary>
+		/// A binary arithmetic or bitwise operator on the two values on top of the stack where the short path
+		/// of <see cref="ExecArithmetic"/> does not apply: integers, the strings of a Lua 5.5 script and the
+		/// operators that only Lua 5.5 has.
+		/// </summary>
+		private int ExecArithmetic55(OpCode op, int instructionPtr)
+		{
+			LuaValue[] items = m_ValueStack.Items;
+			int top = m_ValueStack.Count;
+			LuaValue ls = items[top - 2].ToScalar();
+			LuaValue rs = items[top - 1].ToScalar();
+			bool bitwise = op >= OpCode.BAnd && op <= OpCode.Shr;
+			LuaValue ln = ls, rn = rs;
+
+			if (!bitwise)
+			{
+				StringToNumber(ref ln);
+				StringToNumber(ref rn);
+			}
+
+			if (IsNumber(ln.Type) && IsNumber(rn.Type))
+			{
+				LuaValue result = default(LuaValue);
+
+				if (bitwise)
+				{
+					long a, b;
+
+					if (!ToInteger(ref ln, out a) || !ToInteger(ref rn, out b))
+						return Raise(new ScriptRuntimeException("number has no integer representation"));
+
+					switch (op)
+					{
+						case OpCode.BAnd: a &= b; break;
+						case OpCode.BOr: a |= b; break;
+						case OpCode.BXor: a ^= b; break;
+						case OpCode.Shl: a = LuaInteger.ShiftLeft(a, b); break;
+						default: a = LuaInteger.ShiftRight(a, b); break;
+					}
+
+					result.SetInteger(a);
+				}
+				else if (!NumberArithmetic(op, ref ln, ref rn, ref result))
+				{
+					return Raise(new ScriptRuntimeException(op == OpCode.IDiv ? "attempt to divide by zero" : "attempt to perform 'n%0'"));
+				}
+
+				items[top - 1] = LuaValue.Nil;
+				items[top - 2] = result;
+				m_ValueStack.Count = top - 1;
+				return instructionPtr;
+			}
+
+			m_ValueStack.RemoveLast(2);
+			int ip = Internal_InvokeBinaryMetaMethod(ls, rs, ArithmeticEvent55(op), op <= OpCode.Power ? ArithmeticBit(op) : 0, instructionPtr);
+			if (ip != -1) return ip;
+
+			// The arithmetic metamethods of strings report a string that is no numeral.
+			if (!bitwise && (ls.Type == DataType.String || rs.Type == DataType.String))
+				return Raise(new ScriptRuntimeException("attempt to {0} a '{1}' with a '{2}'", ArithmeticEvent55(op).Substring(2), ls.Type.ToLuaTypeString(), rs.Type.ToLuaTypeString()));
+
+			// Lua blames the first operand that is no number; for a bitwise operator, a string before others.
+			bool leftWrong = !IsNumber(ln.Type);
+			LuaValue wrong = leftWrong ? ls : rs;
+
+			if (bitwise && !leftWrong && rs.Type != DataType.String && ls.Type == DataType.String)
+			{
+				wrong = ls;
+				leftWrong = true;
+			}
+
+			return Raise(NamedTypeError(bitwise ? BitwiseOperation : ArithmeticOperation, wrong.Type, instructionPtr - 1, leftWrong ? 1 : 0)
+				?? new ScriptRuntimeException("attempt to {0} a {1} value", bitwise ? BitwiseOperation : ArithmeticOperation, wrong.Type.ToLuaTypeString()));
+		}
+
+		/// <summary>
+		/// Unary minus and bitwise not where the short path of <see cref="ExecNeg"/> does not apply.
+		/// </summary>
+		private int ExecUnary55(OpCode op, int instructionPtr)
+		{
+			LuaValue v = m_ValueStack.Pop().ToScalar();
+			LuaValue n = v;
+			long i;
+
+			if (op == OpCode.Neg)
+			{
+				StringToNumber(ref n);
+
+				if (IsNumber(n.Type))
+				{
+					if (n.Type == LuaValue.IntegerType)
+						n.SetInteger(unchecked(-n.Integer));
+					else
+						n.SetNumber(-n.Number);
+
+					m_ValueStack.Push(n);
+					return instructionPtr;
+				}
+			}
+			else if (IsNumber(n.Type))
+			{
+				if (!ToInteger(ref n, out i))
+					return Raise(new ScriptRuntimeException("number has no integer representation"));
+
+				m_ValueStack.Push(LuaValue.FromInteger(~i));
+				return instructionPtr;
+			}
+
+			int ip = Internal_InvokeUnaryMetaMethod(v, op == OpCode.Neg ? "__unm" : "__bnot", op == OpCode.Neg ? MetaUnm : 0, instructionPtr);
+			if (ip != -1) return ip;
+
+			string what = op == OpCode.Neg ? ArithmeticOperation : BitwiseOperation;
+			return Raise(NamedTypeError(what, v.Type, instructionPtr - 1, 0)
+				?? new ScriptRuntimeException("attempt to {0} a {1} value", what, v.Type.ToLuaTypeString()));
+		}
+
+		// The limit of a for loop over integers (forlimit in lvm.c). True when the loop does not run.
+		static bool ForLimit(long init, ref LuaValue limit, long step, out long result)
+		{
+			if (limit.Type == LuaValue.IntegerType)
+			{
+				result = limit.Integer;
+			}
+			else
+			{
+				double f = limit.Number;
+				double rounded = step < 0 ? Math.Ceiling(f) : Math.Floor(f);
+
+				if (!LuaInteger.TryFromDouble(rounded, out result))
+				{
+					// Beyond every integer (or nan): the loop runs to the end of the integers or not at all.
+					if (f > 0)
+					{
+						if (step < 0) return true;
+						result = long.MaxValue;
+					}
+					else
+					{
+						if (step > 0) return true;
+						result = long.MinValue;
+					}
+				}
+			}
+
+			return step > 0 ? init > result : init < result;
+		}
+
+		static ScriptRuntimeException ForError(string what, ref LuaValue value)
+		{
+			return new ScriptRuntimeException("bad 'for' {0} (number expected, got {1})", what, value.Type.ToLuaTypeString());
+		}
+
+		/// <summary>
+		/// Starts a numeric for of Lua 5.5 (forprep in lvm.c). The stack holds the initial value, the limit and
+		/// the step, as written; it leaves what <see cref="ExecForLoop55"/> works on: for a loop over
+		/// integers the number of iterations left, the step and the counter; else the limit, the step and
+		/// the counter as floats. Jumps to NumVal when the loop does not run.
+		/// </summary>
+		private int ExecForPrep(Instruction i, int instructionPtr)
+		{
+			LuaValue[] items = m_ValueStack.Items;
+			int top = m_ValueStack.Count;
+			LuaValue init = items[top - 3].ToScalar();
+			LuaValue limit = items[top - 2].ToScalar();
+			LuaValue step = items[top - 1].ToScalar();
+			bool run;
+
+			if (init.Type == LuaValue.IntegerType && step.Type == LuaValue.IntegerType)
+			{
+				long start = init.Integer, by = step.Integer, to;
+
+				if (by == 0)
+					return Raise(new ScriptRuntimeException("'for' step is zero"));
+
+				StringToNumber(ref limit);
+
+				if (!IsNumber(limit.Type))
+					return Raise(ForError("limit", ref limit));
+
+				run = !ForLimit(start, ref limit, by, out to);
+
+				if (run)
+				{
+					ulong count = by > 0 ? unchecked((ulong)to - (ulong)start) : unchecked((ulong)start - (ulong)to);
+
+					if (by != 1)
+						count /= by > 0 ? (ulong)by : unchecked((ulong)(-(by + 1)) + 1UL);
+
+					limit.SetInteger(unchecked((long)count));
+				}
+			}
+			else
+			{
+				StringToNumber(ref limit);
+				StringToNumber(ref step);
+				StringToNumber(ref init);
+
+				if (!IsNumber(limit.Type)) return Raise(ForError("limit", ref limit));
+				if (!IsNumber(step.Type)) return Raise(ForError("step", ref step));
+				if (!IsNumber(init.Type)) return Raise(ForError("initial value", ref init));
+
+				double to = ToFloat(ref limit), by = ToFloat(ref step), start = ToFloat(ref init);
+
+				if (by == 0)
+					return Raise(new ScriptRuntimeException("'for' step is zero"));
+
+				run = by > 0 ? start <= to : to <= start;
+				limit.SetNumber(to);
+				step.SetNumber(by);
+				init.SetNumber(start);
+			}
+
+			items[top - 3] = limit;
+			items[top - 2] = step;
+			items[top - 1] = init;
+			return run ? instructionPtr : i.NumVal;
+		}
+
+		/// <summary>
+		/// Ends an iteration of a numeric for of Lua 5.5, as the ForLoop instruction does for Lua 5.2: a loop
+		/// over integers counts its iterations down, so its counter never wraps around.
+		/// </summary>
+		private int ExecForLoop55(Instruction i, int instructionPtr, int basePointer)
+		{
+			LuaValue[] items = m_ValueStack.Items;
+			int from = i.NumVal2;
+
+			if (m_OpenUpvalues != null && m_OpenUpvalues.Index >= basePointer + from)
+				CloseUpvalues(basePointer + from);
+
+			for (int k = from; k <= i.NumVal3; k++)
+				items[basePointer + k].SetUndeclared();
+
+			int top = m_ValueStack.Count;
+			ref LuaValue counter = ref items[top - 1];
+
+			if (counter.Type == LuaValue.IntegerType)
+			{
+				ulong count = unchecked((ulong)items[top - 3].Integer);
+
+				if (count == 0)
+					return instructionPtr;
+
+				items[top - 3].Integer = unchecked((long)(count - 1));
+				counter.Integer = unchecked(counter.Integer + items[top - 2].Integer);
+				items[basePointer + i.Symbol.i_Index].SetInteger(counter.Integer);
+				return i.NumVal;
+			}
+
+			double step = items[top - 2].Number;
+			double value = counter.Number + step;
+
+			if (step > 0 ? value <= items[top - 3].Number : items[top - 3].Number <= value)
+			{
+				counter.Number = value;
+				items[basePointer + i.Symbol.i_Index].SetNumber(value);
+				return i.NumVal;
+			}
+
+			return instructionPtr;
+		}
+	}
+}

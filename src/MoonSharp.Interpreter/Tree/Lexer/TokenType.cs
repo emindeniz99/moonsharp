@@ -68,6 +68,14 @@ namespace MoonSharp.Interpreter.Tree
 
 		Brk_Open_Curly_Shared,
 		Op_Dollar,
+
+		// Lua 5.5 scripts only
+		Op_IDiv,
+		Op_BAnd,
+		Op_BOr,
+		Op_BXorOrNot,
+		Op_Shl,
+		Op_Shr,
 	}
 
 

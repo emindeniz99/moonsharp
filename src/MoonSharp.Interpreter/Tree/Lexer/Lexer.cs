@@ -20,6 +20,9 @@ namespace MoonSharp.Interpreter.Tree
 		// Takes the steps of the lexer, so that load and json.parse of a long text can be interrupted; or null.
 		Execution.VM.Processor m_Processor;
 
+		// The script runs Lua 5.5: '//', '&', '|', '~', '<<' and '>>' are operators.
+		internal bool Lua55;
+
 		public Lexer(int sourceID, string scriptContent, bool autoSkipComments, Dictionary<string, string> names = null,
 			Execution.VM.Processor processor = null)
 		{
@@ -176,19 +179,39 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				case '|':
 					CursorCharNext();
-					return CreateToken(TokenType.Lambda, fromLine, fromCol, "|");
+					return CreateToken(Lua55 ? TokenType.Op_BOr : TokenType.Lambda, fromLine, fromCol, "|");
+				case '&':
+					if (!Lua55)
+						goto default;
+
+					return CreateSingleCharToken(TokenType.Op_BAnd, fromLine, fromCol);
 				case ';':
 					CursorCharNext();
 					return CreateToken(TokenType.SemiColon, fromLine, fromCol, ";");
 				case '=':
 					return PotentiallyDoubleCharOperator('=', TokenType.Op_Assignment, TokenType.Op_Equal, fromLine, fromCol);
 				case '<':
+					if (Lua55 && m_Cursor + 1 < m_Code.Length && m_Code[m_Cursor + 1] == '<')
+					{
+						CursorCharNext();
+						return CreateSingleCharToken(TokenType.Op_Shl, fromLine, fromCol);
+					}
+
 					return PotentiallyDoubleCharOperator('=', TokenType.Op_LessThan, TokenType.Op_LessThanEqual, fromLine, fromCol);
 				case '>':
+					if (Lua55 && m_Cursor + 1 < m_Code.Length && m_Code[m_Cursor + 1] == '>')
+					{
+						CursorCharNext();
+						return CreateSingleCharToken(TokenType.Op_Shr, fromLine, fromCol);
+					}
+
 					return PotentiallyDoubleCharOperator('=', TokenType.Op_GreaterThan, TokenType.Op_GreaterThanEqual, fromLine, fromCol);
 				case '~':
 				case '!':
-					if (CursorCharNext() != '=')
+					if (CursorCharNext() != '=' && Lua55 && c == '~')
+						return CreateToken(TokenType.Op_BXorOrNot, fromLine, fromCol, "~");
+
+					if (CursorChar() != '=')
 						throw new SyntaxErrorException(CreateToken(TokenType.Invalid, fromLine, fromCol), "unexpected symbol near '{0}'", c);
 
 					CursorCharNext();
@@ -220,6 +243,9 @@ namespace MoonSharp.Interpreter.Tree
 				case '*':
 					return CreateSingleCharToken(TokenType.Op_Mul, fromLine, fromCol);
 				case '/':
+					if (Lua55)
+						return PotentiallyDoubleCharOperator('/', TokenType.Op_Div, TokenType.Op_IDiv, fromLine, fromCol);
+
 					return CreateSingleCharToken(TokenType.Op_Div, fromLine, fromCol);
 				case '%':
 					return CreateSingleCharToken(TokenType.Op_Mod, fromLine, fromCol);

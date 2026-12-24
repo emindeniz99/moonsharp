@@ -130,7 +130,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				throw ScriptRuntimeException.BadArgument(0, "rawlen", "table or string", args[0].Type.ToErrorTypeString(), false);
 			}
 
-			return args[0].GetLength();
+			return executionContext.Result(args[0].Type == DataType.Table ? args[0].Table.Length : args[0].String.Length);
 		}
 
 

@@ -19,7 +19,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 		private const string RANDOM_KEY = "F61E3AA7247D4D1EB7A45430B0C8C9BB_MATH_RANDOM";
 
-		private static Xoshiro256 GetRandom(Script s)
+		internal static Xoshiro256 GetRandom(Script s)
 		{
 			// Table.Get would create a DynValue per call.
 			UserData ud = (UserData)s.Registry.RawGetValue(RANDOM_KEY).Object;

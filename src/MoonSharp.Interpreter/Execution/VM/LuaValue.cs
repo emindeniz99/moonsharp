@@ -22,11 +22,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 	/// https://github.com/nuskey8/Lua-CSharp/blob/a8d84c7c5e858a6118e2a9747f08856f5224793a/src/Lua/LuaValue.cs#L23-L37
 	/// https://github.com/WattleScript/wattlescript/commit/abbf807d0aa013a1cfc2292b7be02d23a04886b1
 	/// </summary>
+	[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit)]
 	internal struct LuaValue
 	{
-		public object Object;
-		public double Number;
-		public DataType Type;
+		[System.Runtime.InteropServices.FieldOffset(0)] public object Object;
+		[System.Runtime.InteropServices.FieldOffset(8)] public double Number;
+		[System.Runtime.InteropServices.FieldOffset(8)] public long Integer;
+		[System.Runtime.InteropServices.FieldOffset(16)] public DataType Type;
+
+		/// <summary>
+		/// The type of a number of the integer subtype, which only scripts of Lua 5.3 and later and
+		/// <see cref="DynValue.NewInteger"/> create. It is not a member of <see cref="DataType"/>: the public
+		/// type of an integer is Number (<see cref="TypeMask"/>). The value is in <see cref="Integer"/>, which
+		/// shares its bytes with <see cref="Number"/>; a test for DataType.Number therefore finds floats only.
+		/// </summary>
+		public const DataType IntegerType = (DataType)(16 | (int)DataType.Number);
+		public const int TypeMask = 15;
 
 		public static readonly LuaValue Nil = default(LuaValue);
 		public static readonly LuaValue Void = new LuaValue() { Type = DataType.Void };
@@ -54,7 +65,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public static LuaValue FromNumber(double number)
 		{
-			LuaValue v;
+			LuaValue v = default(LuaValue);
 			v.Object = null;
 			v.Number = number;
 			v.Type = DataType.Number;
@@ -71,6 +82,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Object = null;
 			Number = number;
 			Type = DataType.Number;
+		}
+
+		/// <summary>
+		/// Makes this slot an integer, as <see cref="SetNumber"/> does.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void SetInteger(long number)
+		{
+			Object = null;
+			Integer = number;
+			Type = IntegerType;
+		}
+
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public static LuaValue FromInteger(long number)
+		{
+			LuaValue v = default(LuaValue);
+			v.Integer = number;
+			v.Type = IntegerType;
+			return v;
 		}
 
 		/// <summary>
@@ -92,7 +123,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		public static LuaValue FromObject(DataType type, object obj)
 		{
-			LuaValue v;
+			LuaValue v = default(LuaValue);
 			v.Object = obj;
 			v.Number = 0;
 			v.Type = type;
@@ -194,6 +225,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (Type == DataType.Number)
 				return Number;
 
+			if (Type == IntegerType)
+				return Integer;
+
 			if (Type == DataType.String)
 			{
 				double num;
@@ -215,6 +249,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (Type == DataType.Number)
 				return NumberFormatting.ToShortestString(Number);
 
+			if (Type == IntegerType)
+				return LuaInteger.ToString(Integer);
+
 			return null;
 		}
 
@@ -225,7 +262,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public static bool RawEquals(ref LuaValue a, ref LuaValue b)
 		{
 			if (a.Type != b.Type)
+			{
+				// An integer and a float are equal when they have the same value (Lua 5.3 and later).
+				if (a.Type == IntegerType)
+					return b.Type == DataType.Number && LuaInteger.Equals(a.Integer, b.Number);
+
+				if (b.Type == IntegerType)
+					return a.Type == DataType.Number && LuaInteger.Equals(b.Integer, a.Number);
+
 				return (a.Type == DataType.Nil && b.Type == DataType.Void) || (a.Type == DataType.Void && b.Type == DataType.Nil);
+			}
 
 			switch (a.Type)
 			{
@@ -235,6 +281,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case DataType.Boolean:
 				case DataType.Number:
 					return a.Number == b.Number;
+				case IntegerType:
+					return a.Integer == b.Integer;
 				case DataType.String:
 					return (string)a.Object == (string)b.Object;
 				case DataType.UserData:

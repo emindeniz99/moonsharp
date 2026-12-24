@@ -490,6 +490,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Instruction constant = left != null && left.OpCode == OpCode.Literal ? left
 				: right != null && right.OpCode == OpCode.Literal ? right : null;
 			bool isNumber = constant == null || constant.Value.Type == DataType.Number;
+			// An integer (Lua 5.5) is not what the short path of the fused instruction reads: OtherConst sends it
+			// to the path that knows integers.
+			bool isFloat = isNumber && (constant == null || !constant.Value.IsInteger);
 
 			if (op <= OpCode.JEq)
 			{
@@ -532,7 +535,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (constant != null)
 				i.Value = constant.Value;
 
-			Fuse(code, p, op, flags | (isNumber ? 0 : OtherConst) | (stack << PopShift), next, op <= OpCode.JEq ? Follow(code, target) : target);
+			Fuse(code, p, op, flags | (isFloat ? 0 : OtherConst) | (stack << PopShift), next, op <= OpCode.JEq ? Follow(code, target) : target);
 			i.NumVal = leftAt;
 			i.NumVal2 = rightAt;
 			return true;

@@ -31,6 +31,32 @@ namespace MoonSharp.Interpreter
 			this.ExactInt64Interop = defaults.ExactInt64Interop;
 			this.InterruptHandler = defaults.InterruptHandler;
 			this.BinaryChunks = defaults.BinaryChunks;
+			this.m_LanguageVersion = defaults.m_LanguageVersion;
+		}
+
+		LuaVersion m_LanguageVersion = LuaVersion.Lua52;
+		internal bool VersionFixed;
+
+		/// <summary>
+		/// Gets or sets the version of the Lua language. A script takes it when it is created, from
+		/// <see cref="Script.DefaultOptions"/> or from its constructor, and keeps it: its libraries, its
+		/// compiled chunks and its values follow that version, so setting another one on the options of an
+		/// existing script throws <see cref="InvalidOperationException"/>. Defaults to
+		/// <see cref="LuaVersion.Lua52"/>.
+		/// </summary>
+		public LuaVersion LanguageVersion
+		{
+			get { return m_LanguageVersion; }
+			set
+			{
+				if (value != LuaVersion.Lua52 && value != LuaVersion.Lua55)
+					throw new ArgumentOutOfRangeException("value");
+
+				if (VersionFixed && value != m_LanguageVersion)
+					throw new InvalidOperationException("The language version of a script cannot change after the script is created.");
+
+				m_LanguageVersion = value;
+			}
 		}
 
 		/// <summary>

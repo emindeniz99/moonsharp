@@ -40,6 +40,14 @@ namespace MoonSharp.Interpreter.Execution
 				case OpCode.Len:
 				case OpCode.Neg:
 				case OpCode.Power:
+				case OpCode.Mod55:
+				case OpCode.IDiv:
+				case OpCode.BAnd:
+				case OpCode.BOr:
+				case OpCode.BXor:
+				case OpCode.Shl:
+				case OpCode.Shr:
+				case OpCode.BNot:
 				case OpCode.CNot:
 				case OpCode.ToBool:
 					return InstructionFieldUsage.None;
@@ -57,6 +65,7 @@ namespace MoonSharp.Interpreter.Execution
 				case OpCode.Jf:
 				case OpCode.JNil:
 				case OpCode.JFor:
+				case OpCode.ForPrep:
 				case OpCode.JtOrPop:
 				case OpCode.JfOrPop:
 					return InstructionFieldUsage.NumValAsCodeAddress;
@@ -94,6 +103,7 @@ namespace MoonSharp.Interpreter.Execution
 				case OpCode.Meta:
 					return InstructionFieldUsage.NumVal | InstructionFieldUsage.NumVal2 | InstructionFieldUsage.Value | InstructionFieldUsage.Name;
 				case OpCode.ForLoop:
+				case OpCode.ForLoop55:
 					return InstructionFieldUsage.NumValAsCodeAddress | InstructionFieldUsage.NumVal2 | InstructionFieldUsage.NumVal3 | InstructionFieldUsage.Symbol;
 				default:
 					throw new NotImplementedException(string.Format("InstructionFieldUsage for instruction {0}", (int)op));

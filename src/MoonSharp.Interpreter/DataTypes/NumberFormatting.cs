@@ -72,6 +72,55 @@ namespace MoonSharp.Interpreter
 			return sb.ToString();
 		}
 
+		/// <summary>
+		/// A float as Lua 5.5 writes it (tostringbuffFloat in lobject.c): C's "%.15g", or "%.17g" when 15
+		/// digits do not read back as <paramref name="d"/>, and ".0" after a text that looks like an integer.
+		/// </summary>
+		internal static string ToLua55String(double d)
+		{
+			if (double.IsNaN(d))
+				return "nan";
+
+			if (double.IsInfinity(d))
+				return d > 0 ? "inf" : "-inf";
+
+			if (d == 0)
+				return (1 / d) < 0 ? "-0.0" : "0.0";
+
+			int precision = RoundTrips(Scientific(d, 15), d) ? 15 : 17;
+			string sci = Scientific(d, precision);
+			int ePos = sci.IndexOf('E');
+			int start = sci[0] == '-' ? 1 : 0;
+			string digits = sci.Substring(start, ePos - start).Replace(".", "").TrimEnd('0');
+			int exponent = int.Parse(sci.Substring(ePos + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+
+			StringBuilder sb = new StringBuilder(digits.Length + 8);
+			if (start == 1)
+				sb.Append('-');
+
+			if (exponent < -4 || exponent >= precision)
+			{
+				sb.Append(digits[0]);
+				if (digits.Length > 1)
+					sb.Append('.').Append(digits, 1, digits.Length - 1);
+				sb.Append('e').Append(exponent < 0 ? '-' : '+').Append(Math.Abs(exponent).ToString("00", CultureInfo.InvariantCulture));
+			}
+			else if (exponent < 0)
+			{
+				sb.Append("0.").Append('0', -exponent - 1).Append(digits);
+			}
+			else if (digits.Length <= exponent + 1)
+			{
+				sb.Append(digits).Append('0', exponent + 1 - digits.Length).Append(".0");
+			}
+			else
+			{
+				sb.Append(digits, 0, exponent + 1).Append('.').Append(digits, exponent + 1, digits.Length - exponent - 1);
+			}
+
+			return sb.ToString();
+		}
+
 		// The fewest significant digits whose rounding reads back as d. For normal numbers a 15-digit
 		// rounding already ends in zeros when fewer digits suffice; subnormals carry fewer digits, so a
 		// 15-digit rounding can round-trip without being the shortest (5E-324).

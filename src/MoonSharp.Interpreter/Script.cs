@@ -50,6 +50,8 @@ namespace MoonSharp.Interpreter
 		internal List<Table> Unfinished;
 		// Where the VM last found "__index" in the string metatable: a hint, checked on every use.
 		internal int StringIndexEntry;
+		// Whether the script runs Lua 5.5 (ScriptOptions.LanguageVersion): numbers have the integer subtype.
+		internal readonly bool Lua55;
 
 		/// <summary>
 		/// Initializes the <see cref="Script"/> class.
@@ -81,8 +83,21 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		/// <param name="coreModules">The core modules to be pre-registered in the default global table.</param>
 		public Script(CoreModules coreModules)
+			: this(coreModules, DefaultOptions.LanguageVersion)
+		{
+		}
+
+		/// <summary>
+		/// Initializes a new instance of the <see cref="Script"/> class that runs the given version of Lua.
+		/// </summary>
+		/// <param name="coreModules">The core modules to be pre-registered in the default global table.</param>
+		/// <param name="languageVersion">The version of the language (see <see cref="ScriptOptions.LanguageVersion"/>).</param>
+		public Script(CoreModules coreModules, LuaVersion languageVersion)
 		{
 			Options = new ScriptOptions(DefaultOptions);
+			Options.LanguageVersion = languageVersion;
+			Options.VersionFixed = true;
+			Lua55 = languageVersion == LuaVersion.Lua55;
 			PerformanceStats = new PerformanceStatistics();
 			Registry = new Table(this);
 

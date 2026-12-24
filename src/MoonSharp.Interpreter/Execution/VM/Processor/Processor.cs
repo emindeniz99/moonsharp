@@ -48,6 +48,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_RootChunk = byteCode;
 			m_GlobalTable = globalContext;
 			m_Script = script;
+			m_Lua55 = script.Lua55;
 			m_State = CoroutineState.Main;
 			DynValue.NewCoroutine(new Coroutine(this)); // creates an associated coroutine for the main processor
 		}
@@ -60,6 +61,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_RootChunk = parentProcessor.m_RootChunk;
 			m_GlobalTable = parentProcessor.m_GlobalTable;
 			m_Script = parentProcessor.m_Script;
+			m_Lua55 = parentProcessor.m_Lua55;
 			m_Parent = parentProcessor;
 			m_State = CoroutineState.NotStarted;
 		}
@@ -74,6 +76,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_RootChunk = parentProcessor.m_RootChunk;
 			m_GlobalTable = parentProcessor.m_GlobalTable;
 			m_Script = parentProcessor.m_Script;
+			m_Lua55 = parentProcessor.m_Lua55;
 			m_Parent = parentProcessor;
 			m_State = CoroutineState.NotStarted;
 		}

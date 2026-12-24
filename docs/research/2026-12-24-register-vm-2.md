@@ -340,6 +340,32 @@ instruction with one result (games 1.005), and the pops of
 The times are the least of 14 (NativeAOT) and 7 (.NET) runs in turns. A single run can be off by a factor of two on this machine: the first
 one here said that register code took 1.7 times as long.
 
+### Members and comparisons of objects
+
+[C] The next step, from `e7f1517b`, with two more loops (a Lua function that C# calls with an `int`, a `float` and a string): 100 loops,
+register code against stack code, as NativeAOT code 0.978 before and 0.898 after, on .NET 8 0.978 and 0.888. NativeAOT, nanoseconds:
+
+| | Stack, before | Register, before | Stack, after | Register, after |
+|---|---:|---:|---:|---:|
+| `o.Thing == item`, two objects | 274.0 | 307.2 | 146.0 | 117.2 |
+| `o.Text = str` | 78.0 | 81.3 | 74.2 | 57.6 |
+| `o.Position = v`, a struct | 78.9 | 85.8 | 81.5 | 61.3 |
+| `o.Int = i` | 77.2 | 73.5 | 78.5 | 50.3 |
+| `x = o.Int` | 68.1 | 67.9 | 70.3 | 48.8 |
+| `x = o.Position.x` | 183.5 | 196.4 | 187.3 | 155.4 |
+| `Action<int, float, string>` | 118.1 | 111.5 | 118.3 | 110.1 |
+| the same with an `int` back | 111.1 | 107.0 | 110.4 | 105.4 |
+
+- **A member by its name** went over the stack to `ExecIndex` and `ExecIndexSet`, which start with everything that a table can need. For
+  an object, register code asks its descriptor at once: about 465 of 1,976 instructions less for a read of an `int` on Mono, 540 of 2,237
+  for a write of a string.
+- **`==` of two objects** was a call of a C# function, with its frame, context and arguments, that called `Equals`. Both engines call
+  `Equals` directly now, unless the type has an `__eq` of its own or the host a converter for objects: 3,140 of 6,529 instructions less
+  on the stack engine. An exception in `Equals` has the same message; its Lua call stack no longer shows the place twice.
+- The stack engine could read and write members the same way. Not done here.
+
+Not taken: a test before `RegisterFinishCall` for the values of `select(i, ...)`. That loop gained 1.7%, `x // 1` and others lost 1%.
+
 ## Repeating it
 
 ```sh

@@ -425,8 +425,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case DataType.String:
 					return StringEquals((string)l.Object, (string)r.Object) ? 1 : 0;
 				case DataType.Table:
-				case DataType.UserData:
 					return ReferenceEquals(l.Object, r.Object) ? 1 : -1;
+				case DataType.UserData:
+					return ReferenceEquals(l.Object, r.Object) ? 1 : ObjectsEqual(ref l, ref r);
 				default:
 					return LuaValue.RawEquals(ref l, ref r) ? 1 : 0;
 			}
@@ -522,8 +523,37 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			ValueStack stack = m_ValueStack;
 			int top = stack.Count;
+			ref CodeInstruction i = ref m_RootChunk.Code[p.Stack[pc - 1]];
+
+			if (table.Type == DataType.UserData && i.OpCode == OpCode.IndexN)
+			{
+				UserData ud = (UserData)table.Object;
+				var descriptor = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
+
+				if (descriptor != null)
+				{
+					DynValue name = m_RootChunk.Fields[i.Ref].Key;
+					LuaValue member;
+
+					if (!descriptor.IndexUserData(m_Script, ud, name, out member))
+						return Raise(ScriptRuntimeException.UserDataMissingField(descriptor.Name, name.String));
+
+					if (m_Script.MemoryLimit != 0)
+						m_Script.ChargeValue(ref member);
+
+					if (member.IsSingle)
+					{
+						stack.Items[register].Set(ref member);
+						return NO_ADDRESS;
+					}
+
+					stack.Push(member);
+					return resume;
+				}
+			}
+
 			stack.PushSlot().Set(ref table);
-			int address = ExecIndex(ref m_RootChunk.Code[p.Stack[pc - 1]], resume);
+			int address = ExecIndex(ref i, resume);
 
 			if (address != resume || stack.Count != top + 1)
 				return address;
@@ -546,8 +576,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return RegisterIndexField(p, pc, ref o, resume);
 		}
 
+		/// <summary>
+		/// t.name = value for what is no table with that field. NO_ADDRESS when it is done, else where the code goes on.
+		/// </summary>
 		private int RegisterIndexSetField(RegisterProto p, int pc, ref LuaValue table, ref LuaValue value, int resume)
 		{
+			// A member of an object, straight from the registers.
+			if (table.Type == DataType.UserData && value.IsSingle)
+			{
+				UserData ud = (UserData)table.Object;
+				var descriptor = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
+				ref CodeInstruction i = ref m_RootChunk.Code[p.Stack[pc - 1]];
+
+				if (descriptor != null && i.OpCode == OpCode.IndexSetN)
+				{
+					DynValue name = m_RootChunk.Fields[i.Ref].Key;
+
+					return descriptor.SetUserData(m_Script, ud, name, name.ToLuaValue(), value, true)
+						? NO_ADDRESS
+						: Raise(ScriptRuntimeException.UserDataMissingField(descriptor.Name, name.String));
+				}
+			}
+
 			LuaValue none = default(LuaValue);
 			return RegisterIndexSet(p, pc, ref table, ref none, ref value, resume);
 		}
@@ -2211,6 +2261,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							SavePc(pc);
 							address = RegisterIndexSetField(p, pc, ref table, ref value, resume);
+							items = m_ValueStack.Items; // as a getter, a setter can call Lua
+
+							if (address == NO_ADDRESS)
+								continue;
 						}
 						goto finish;
 					case ROp.SetTable:

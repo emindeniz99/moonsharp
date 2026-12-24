@@ -72,6 +72,8 @@ static class Program
 			UserData.RegisterDelegateType<Func<double, double, double>>(f => (a, b) => f.Call<double, double, double>(a, b));
 			UserData.RegisterDelegateType<Action<float>>(f => a => f.Call<float, DynValue>(a));
 			UserData.RegisterDelegateType<Action<Table, float>>(f => (a, b) => f.Call<Table, float, DynValue>(a, b));
+			UserData.RegisterDelegateType<Action<int, float, string>>(f => (a, b, c) => f.Call<int, float, string, DynValue>(a, b, c));
+			UserData.RegisterDelegateType<OnHit>(f => (a, b, c) => f.Call<int, float, string, int>(a, b, c));
 			UserData.RegisterDelegateType<TwoInts>(f => (a, b) => f.Call<int, int, int>(a, b));
 			UserData.RegisterDelegateType<OneObject>(f => a => f.Call<Obj, int>(a));
 		}
@@ -170,7 +172,8 @@ static class Program
 	static void HostCalls(Script script, Action<string, double, Action<double>> add)
 	{
 		script.DoString(@"function nothing() end function update(dt) end function step(self, dt) end
-			function same(a) return a end function sum(a, b) return a + b end function hit(o) return 5 end");
+			function same(a) return a end function sum(a, b) return a + b end function hit(o) return 5 end
+			function shot(damage, distance, weapon) end function damage(damage, distance, weapon) return damage end");
 		DynValue nothing = script.Globals.Get("nothing"), same = script.Globals.Get("same"), sum = script.Globals.Get("sum"), hit = script.Globals.Get("hit");
 		DynValue one = DynValue.NewNumber(1.5), two = DynValue.NewNumber(2.5);
 		Table self = new Table(script);
@@ -181,6 +184,9 @@ static class Program
 		TwoInts twoInts = sum.Function.ToDelegate<TwoInts>();
 		OneObject oneObject = hit.Function.ToDelegate<OneObject>();
 		Func<string, string> text = same.Function.ToDelegate<Func<string, string>>();
+
+		Action<int, float, string> shot = script.Globals.Get("shot").Function.ToDelegate<Action<int, float, string>>();
+		OnHit damage = script.Globals.Get("damage").Function.ToDelegate<OnHit>();
 
 		add("host_call0", 20000, n => { for (int i = 0; i < n; i++) script.Call(nothing); });
 		add("host_call1", 20000, n => { for (int i = 0; i < n; i++) script.Call(same, 1.5); });
@@ -193,6 +199,8 @@ static class Program
 		add("host_action1", 20000, n => { for (int i = 0; i < n; i++) update(0.02f); });
 		add("host_action_self", 20000, n => { for (int i = 0; i < n; i++) step(self, 0.02f); });
 		add("host_func2", 20000, n => { for (int i = 0; i < n; i++) twoInts(i, 2); });
+		add("host_action3", 20000, n => { for (int i = 0; i < n; i++) shot(i, 0.5f, "bow"); });
+		add("host_func3", 20000, n => { for (int i = 0; i < n; i++) damage(i, 0.5f, "bow"); });
 		add("host_func_object", 20000, n => { for (int i = 0; i < n; i++) oneObject(o); });
 		add("host_func_string", 20000, n => { for (int i = 0; i < n; i++) text("hello"); });
 	}

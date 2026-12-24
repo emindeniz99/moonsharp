@@ -127,7 +127,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal void Add(LuaValue[] values, int count)
 		{
-			for (int i = 0; i < count; i++)
+			Add(values, 0, count);
+		}
+
+		void Add(LuaValue[] values, int from, int to)
+		{
+			for (int i = from; i < to; i++)
 				Add(ref values[i]);
 		}
 
@@ -214,7 +219,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					break;
 				case ValueStack stack:
 					Bytes += (long)ValueBytes * stack.Items.Length;
-					Add(stack.Items, stack.Count);
+					Add(stack.Items, 0, Math.Min(stack.DeadFrom, stack.Count));
+					Add(stack.Items, stack.DeadTo, stack.Count);
 					break;
 				case Coroutine coroutine:
 					Bytes += CoroutineBytes;

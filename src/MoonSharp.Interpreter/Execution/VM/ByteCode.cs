@@ -58,9 +58,64 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal LoopTracker LoopTracker = new LoopTracker();
 
+		// The functions of the running load, for RegisterCompiler.CompileAll.
+		internal List<Tree.RegisterCandidate> RegisterCandidates = new List<Tree.RegisterCandidate>();
+		// The register code of the chunk's functions.
+		internal RegisterProto[] Registers = new RegisterProto[0];
+		int m_RegisterCount;
+		long m_RegisterBytes;
+
+		// Every chunk starts with the places where the stack code goes on in register code, also a chunk that has none:
+		// so these addresses mean nothing else in any chunk. The Nop before each is what "the instruction before the return
+		// address" finds (Processor.StackAddress).
+		internal const int RegisterReturns = 6;
+		// A call that register code makes returns here (RegResume), a tail call here (Ret), and a coroutine that yielded by
+		// itself goes on here (RegCont).
+		internal const int RegisterResume = 1, RegisterTailReturn = 3, RegisterContinue = 5;
+
+		void EmitRegisterReturns()
+		{
+			Reserve(RegisterReturns);
+			Emit(OpCode.Nop);
+			Emit(OpCode.RegResume);
+			Emit(OpCode.Nop);
+			Emit_Ret(1);
+			Emit(OpCode.Nop);
+			Emit(OpCode.RegCont);
+		}
+
+		/// <summary>
+		/// Gives the function whose Meta is at <paramref name="meta"/> its register code.
+		/// </summary>
+		internal void AddRegisterCode(int meta, RegisterProto code)
+		{
+			Append(ref Registers, ref m_RegisterCount, code);
+			m_RegisterBytes += code.Bytes;
+			Code[meta].FusedOpCode = OpCode.RegEnter;
+			Code[meta].NumVal3 = m_RegisterCount - 1;
+		}
+
+		/// <summary>
+		/// Ends what <see cref="Tree.RegisterCompiler.CompileAll"/> did.
+		/// </summary>
+		internal void SealRegisters()
+		{
+			RegisterCandidates = null;
+			Trim(ref Registers, m_RegisterCount);
+		}
+
+		/// <summary>
+		/// The register code of the function that starts at <paramref name="address"/>, or null.
+		/// </summary>
+		internal RegisterProto RegisterCodeAt(int address)
+		{
+			return Code[address].FusedOpCode == OpCode.RegEnter ? Registers[Code[address].NumVal3] : null;
+		}
+
 		public ByteCode(Script script)
 		{
 			Script = script;
+			EmitRegisterReturns();
 		}
 
 
@@ -117,7 +172,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 	#endif
 
 		/// <summary>
-		/// Ends a chunk: its instructions become code, fused from <paramref name="fuseFrom"/> on.
+		/// Ends a chunk: its instructions become code, fused from <paramref name="fuseFrom"/> on. With register code the
+		/// RegisterCompiler follows, and fuses the functions that stay stack code.
 		/// </summary>
 		internal void Seal(int fuseFrom)
 		{
@@ -142,7 +198,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Trim(ref m_Sources, m_SourceCount);
 			Code[Count].OpCode = OpCode.Invalid; // where fusion stops looking
 
-			InstructionFusion.Fuse(this, fuseFrom);
+			if (RegisterCandidates.Count == 0)
+				InstructionFusion.Fuse(this, fuseFrom, Count);
 		}
 
 		int Emit(OpCode opcode, int numVal = 0, int numVal2 = 0, int numVal3 = 0, int slot = -1, int reference = -1)
@@ -441,7 +498,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				return (long)MemoryMeter.InstructionBytes * Count + (long)MemoryMeter.ValueBytes * m_ConstantCount
 					+ (long)MemoryMeter.FieldSiteBytes * m_FieldCount + (long)MemoryMeter.SymbolBytes * (m_SymbolCount + m_SymbolListCount)
-					+ (long)MemoryMeter.SourceRefBytes * m_SourceCount + 8L * m_NameCount + m_StringBytes + MemoryMeter.ChunkBytes + 8L * Names.Count;
+					+ (long)MemoryMeter.SourceRefBytes * m_SourceCount + 8L * m_NameCount + m_RegisterBytes + m_StringBytes + MemoryMeter.ChunkBytes + 8L * Names.Count;
 			}
 		}
 
@@ -575,7 +632,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public void Emit_CloseBlock(RuntimeScopeBlock runtimeScopeBlock)
 		{
 			if (runtimeScopeBlock.HasToBeClosed)
-				Emit_Close(2 * runtimeScopeBlock.From + 1);
+				runtimeScopeBlock.CloseAddress = Emit_Close(2 * runtimeScopeBlock.From + 1);
 		}
 
 		public int Emit_Close(int fromKey)

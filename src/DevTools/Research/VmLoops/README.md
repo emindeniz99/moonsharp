@@ -2,10 +2,13 @@
 
 110 small Lua loops (`ops.lua`): calls, methods, field and array access, arithmetic, closures, varargs,
 metamethods, `pcall`, coroutines, strings, `table` functions, and nine game-style programs (`game_*`). They run
-in Lua 5.2 as well, so the time per operation can be compared with the reference interpreter. Measured on .NET 8 and on Mono.
+in Lua 5.2 as well, so the time per operation can be compared with the reference interpreter. Measured on .NET 8, on Mono
+and as a NativeAOT program. `numeric.lua` holds the seven numeric loops of the register VM notes; `OPS=<file>` runs it instead.
+`vectors.lua` holds `game_vectors` alone, for the share of the garbage collector.
 
 Cited by [2026-12-23-values-in-place.md](../../../../docs/research/2026-12-23-values-in-place.md),
 [2026-12-24-vm-instructions.md](../../../../docs/research/2026-12-24-vm-instructions.md),
+[2026-12-24-register-vm-2.md](../../../../docs/research/2026-12-24-register-vm-2.md),
 [2026-12-24-collection-length.md](../../../../docs/research/2026-12-24-collection-length.md) and
 [2026-12-24-string-scan.md](../../../../docs/research/2026-12-24-string-scan.md).
 
@@ -17,10 +20,11 @@ commits to compare from two worktrees that both hold this folder.
 ```sh
 export WORK=/tmp/vmloops
 src/DevTools/Research/VmLoops/build.sh old        # in the worktree of the old commit
-src/DevTools/Research/VmLoops/build.sh new
+AOT=1 src/DevTools/Research/VmLoops/build.sh new  # also the NativeAOT program (needs clang)
 
 src/DevTools/Research/VmLoops/ab.sh old new 12 mono                      # all cases, 12 rounds
 src/DevTools/Research/VmLoops/ab.sh old new 12 core method_,field_ 5     # some cases, 5 repetitions
+src/DevTools/Research/VmLoops/aba.sh old new,other 12 mono game_         # several builds, and the old one twice
 src/DevTools/Research/VmLoops/count.sh old mono                          # instructions per operation
 src/DevTools/Research/VmLoops/count.sh old core array_
 src/DevTools/Research/VmLoops/count.sh old mono str_ 0.1 > /tmp/old.txt  # and new.txt: two builds side by side
@@ -55,6 +59,8 @@ TOP=10 src/DevTools/Research/VmLoops/barriers.sh UNITY_DATA_DIR OUT pairs,meta_ 
 code and on Mono, and prints one table.
 
 `count.sh` needs gcc, valgrind and its headers. Two runs of one build agree to 0.5% or better, except where a
+garbage collection falls into one of them: repeat a loop that allocates at another scale. Every
+case has a fixed cost of about 1.5 million instructions on Mono and 10 million on .NET, so do not make the scale small.
 garbage collection falls into one of them: repeat a loop that allocates at another scale.
 `sim.sh <build> <core|mono>` is `count.sh` with callgrind's cache and branch simulation: an estimate of cycles
 per operation for a machine whose timings are too noisy. `LUA_VERSION=5.5` runs the cases as a Lua 5.5 script on a

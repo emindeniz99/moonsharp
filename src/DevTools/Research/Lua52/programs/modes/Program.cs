@@ -147,13 +147,44 @@ static class Modes
 		static T[] Cut<T>(T[] items, int count, int slack, T filler)
 		{
 			var cut = new T[Math.Max(1, count + slack)];
-			Array.Copy(items, cut, count);
+			Array.Copy(items, cut, Math.Min(count, items.Length));
 			s_Copied += cut.Length;
 
 			for (int k = count; k < cut.Length; k++)
 				cut[k] = filler;
 
 			return cut;
+		}
+
+		static FieldInfo s_Base, s_Function, s_Register, s_FrameSize;
+
+		// With register code the registers of a caller can go on above the frame that runs.
+		static int Used(int count, Array frames, int depth)
+		{
+			if (!Script.DefaultOptions.RegisterVm)
+				return count;
+
+			const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+
+			if (s_Base == null)
+			{
+				Type frame = frames.GetType().GetElementType();
+				s_Base = frame.GetField("BasePointer", any);
+				s_Function = frame.GetField("Function", any);
+				s_Register = typeof(Closure).GetField("Register", any);
+				s_FrameSize = s_Register.FieldType.GetField("FrameSize", any);
+			}
+
+			for (int k = 0; k < depth; k++)
+			{
+				object frame = frames.GetValue(k), function = s_Function.GetValue(frame);
+				object register = function == null ? null : s_Register.GetValue(function);
+
+				if (register != null)
+					count = Math.Max(count, (int)s_Base.GetValue(frame) + (int)s_FrameSize.GetValue(register));
+			}
+
+			return count;
 		}
 
 		// Compiled, because it runs before every instruction.
@@ -167,8 +198,10 @@ static class Modes
 			MethodInfo cut = typeof(Host).GetMethod("Cut", BindingFlags.Static | BindingFlags.NonPublic);
 			Type value = items.Type.GetElementType(), frame = frameItems.Type.GetElementType();
 			Expression filler = Expression.Call(value.GetMethod("FromString", BindingFlags.Static | any), Expression.Constant("FREE SLOT"));
+			Expression used = Expression.Call(typeof(Host).GetMethod("Used", BindingFlags.Static | BindingFlags.NonPublic),
+				Expression.Field(values, values.Type.GetField("Count", any)), Expression.Convert(frameItems, typeof(Array)), Expression.Field(frames, frames.Type.GetField("m_Count", any)));
 			Delegate run = Expression.Lambda(Expression.Block(
-				Expression.Assign(items, Expression.Call(cut.MakeGenericMethod(value), items, Expression.Field(values, values.Type.GetField("Count", any)), slack, filler)),
+				Expression.Assign(items, Expression.Call(cut.MakeGenericMethod(value), items, used, slack, filler)),
 				Expression.Assign(frameItems, Expression.Call(cut.MakeGenericMethod(frame), frameItems, Expression.Field(frames, frames.Type.GetField("m_Count", any)), Expression.Constant(0), Expression.Default(frame))),
 				Expression.Empty()),
 				p, slack).Compile();
@@ -274,6 +307,8 @@ static class Modes
 
 	static int Main(string[] args)
 	{
+		MoonSharp.Interpreter.Script.DefaultOptions.RegisterVm = System.Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
+
 		// These programs are compared with the real Lua 5.2.4.
 		Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
 		if (args.Length < 3)

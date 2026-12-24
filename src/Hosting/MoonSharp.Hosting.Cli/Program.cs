@@ -36,6 +36,9 @@ run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> 
 
 		public static int Main(string[] args)
 		{
+			// REGISTER_VM=1 runs everything with register code (ScriptOptions.RegisterVm).
+			Script.DefaultOptions.RegisterVm = System.Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
+
 			try
 			{
 				return Execute(args);

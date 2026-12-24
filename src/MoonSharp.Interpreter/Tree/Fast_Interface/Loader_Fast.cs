@@ -68,6 +68,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 					beginIp = compile();
 
 				bytecode.Seal(beginIp);
+				RegisterCompiler.CompileAll(bytecode);
 				return beginIp;
 			}
 		}

@@ -10,7 +10,7 @@ namespace MoonSharp.Interpreter
 	/// <summary>
 	/// A class representing a script function
 	/// </summary>
-	public class Closure : RefIdObject, IScriptPrivateResource
+	public sealed class Closure : RefIdObject, IScriptPrivateResource
 	{
 		/// <summary>
 		/// Type of closure based on upvalues
@@ -58,6 +58,9 @@ namespace MoonSharp.Interpreter
 		/// The captured variables, in the order of the function's upvalue symbols.
 		/// </summary>
 		internal readonly Upvalue[] Upvalues;
+
+		// Register code: the function's register code, once it was entered through the stack loop.
+		internal Execution.VM.RegisterProto Register;
 
 		// The upvalue symbols of the function prototype (a SymbolRef[]), shared by every closure made from it;
 		// only the debugger and the debug library read their names. Once ToDelegate has made a delegate, a

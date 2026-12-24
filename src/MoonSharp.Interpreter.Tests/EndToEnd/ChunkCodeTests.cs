@@ -314,6 +314,59 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// Register code goes from a function to one of another chunk and back without the loop of the stack code. Every chunk
+		// here has its names, constants and strings at other places.
+		[Test]
+		public void Chunk_RegisterCodeOfSeveralChunks()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.Options.RegisterVm = true;
+			s.DoString("local pad = { 'p', 'q' } function add(a, b) return a.first + b.first + 1000 end function three(x) return x, x .. 'three', { x } end", null, "A");
+			s.DoString("local v, w, u = 1, 2, 3 function maker(n) local count = n return function(...) count = count + 77 return count, ... end end function none() end", null, "B");
+			s.DoString(@"local t = { first = 5, second = 'zwei', third = 0.25 } function bad(x) return x.missing.field end
+				function use(n)
+					local sum = 0
+					for i = 1, n do
+						sum = sum + add(t, t) + t.third
+						local a, b, c = three(t.second)
+						sum = sum + #a + #b + #c
+						none(i)
+					end
+					return sum, t.second
+				end", null, "C");
+			s.DoString("function tail(f, ...) return f(...) end function deep(f, n, ...) if n > 0 then return (deep(f, n - 1, ...)) end return (f(...)) end", null, "D");
+
+			// 5 + 5 + 1000 + 0.25 + 4 + 9 + 1
+			Assert.AreEqual("102425.0 zwei", s.DoString("local a, b = use(100) return string.format('%.1f', a) .. ' ' .. b").String);
+			Assert.AreEqual("177 x y|254 z|102425.0", s.DoString(@"local f = tail(maker, 100) local a, b, c = tail(f, 'x', 'y') local d, e = f('z')
+				return a .. ' ' .. b .. ' ' .. c .. '|' .. d .. ' ' .. e .. '|' .. string.format('%.1f', deep(use, 30, 100))").String);
+			Assert.AreEqual("end 102425.0", s.DoString("local co = coroutine.wrap(function() coroutine.yield(use(1)) return 'end', use(100) end) co() local a, b = co() return a .. string.format(' %.1f', b)").String);
+			Assert.AreEqual("3 1 8", s.DoString(@"local t = setmetatable({}, { __index = function(_, k) return #k end, __add = add, __lt = function() return true end })
+				return t.abc .. ' ' .. (t < t and 1 or 0) .. ' ' .. (pcall(add, t, t) and 8 or 9)").String);
+
+			foreach (string call in new[] { "bad({})", "local x = bad({}) return x", "tail(bad, {})", "deep(bad, 5, {})", "table.sort({ 1, 2 }, function() bad({}) end)", "coroutine.wrap(bad)({})" })
+			{
+				var ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString("local one, two\nuse(1)\n" + call, null, "E"));
+				Assert.IsTrue(ex.DecoratedMessage.Contains("C:(1,") && ex.DecoratedMessage.Contains("missing"), call + ": " + ex.DecoratedMessage);
+			}
+		}
+
+		// Its code, its constants and what it remembers of the tables.
+		[Test]
+		public void Chunk_RegisterCodeGoesWithItsChunk()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.Options.RegisterVm = true;
+			s.DoString("function outer(f) return f() end");
+			long before = s.MeasureMemory();
+			OnAnotherThread(() => s.DoString("t = { x = 1 } local function f() local s = 0 " + string.Concat(Enumerable.Repeat("s = s + t.x * 2.5 ", 300)) + " return s end held = f return outer(f)", null, "reloaded"));
+			long with = s.MeasureMemory() - before;
+			Assert.Greater(with, 300 * 4 * 12);
+			OnAnotherThread(() => s.DoString("held = nil t = nil return outer(function() return 1 end)"));
+			Assert.IsTrue(IsFreed(Named(s, "reloaded")));
+			Assert.Less(s.MeasureMemory() - before, with / 20);
+		}
+
 		// Each frame of a trace has its line in the chunk of the frame below it.
 		[Test]
 		public void Chunk_StackTraceThroughSeveralChunks()

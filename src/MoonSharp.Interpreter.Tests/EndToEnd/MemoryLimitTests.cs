@@ -25,9 +25,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// Each script needs far more than the limit, in one way.
-		static void AssertStopped(string code, bool frees = true)
+		static void AssertStopped(string code, bool frees = true, bool stackCode = false)
 		{
 			Script s = Limited();
+
+			if (stackCode)
+				s.Options.RegisterVm = false;
+
 			DynValue r = s.DoString("return pcall(function() " + code + " end)");
 			Assert.IsFalse(r.Tuple[0].Boolean, code + " did not fail");
 			StringAssert.EndsWith("not enough memory", r.Tuple[1].String, code);
@@ -399,10 +403,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// the values of an argument list wait on the stack while its next argument runs
 			AssertStopped(@"local t = {} held = t for i = 1, 1000 do t[i] = i + 0.5 end
 				local function v(...) return ... end
-				local function f(n) if n > 0 then v(v(table.unpack(t)), f(n - 1)) end end f(5000)");
+				local function f(n) if n > 0 then v(v(table.unpack(t)), f(n - 1)) end end f(5000)", stackCode: true); // register code keeps one value of the first call
 			AssertStopped(@"local s = ('x'):rep(10000)
 				local function v() end
-				local function f(n) if n > 0 then v(s:byte(1, -1), f(n - 1)) end end f(5000)");
+				local function f(n) if n > 0 then v(s:byte(1, -1), f(n - 1)) end end f(5000)", stackCode: true); // register code keeps one value of the first call
 		}
 
 		// The stacks of a Script grew and never shrank: after one deep recursion they alone took more than the limit,
@@ -823,6 +827,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				text.Append(statement);
 
 			Script s = new Script(CoreModules.Preset_Complete);
+			s.Options.RegisterVm = false; // the stack code alone
 			long before = s.MeasureMemory();
 			s.Globals["held"] = s.LoadString(text.ToString());
 			double measured = (double)(s.MeasureMemory() - before) / count - 2 * statement.Length;
@@ -844,8 +849,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertAbout(MegaString, "held = setmetatable({}, { " + big + " })");
 			AssertAbout(MegaString, "debug.getregistry().held = " + big);
 			AssertAbout(MegaString, "held = coroutine.create(function() local s = " + big + " coroutine.yield() return s end) coroutine.resume(held)");
-			// the 1,001 arguments of the yield, on the stack and in the buffer the coroutine keeps, and 7 KB for the rest
-			AssertAbout(2 * 1024 * 24 + 7000, "held = coroutine.create(function() coroutine.yield(('x'):byte(1), table.unpack(ones)) end) ones = {} for i = 1, 1000 do ones[i] = 0.5 end coroutine.resume(held) ones = nil");
+			// the 1,001 arguments of the yield, on the stack and in the buffer the coroutine keeps, and 8 KB for the rest, 1 KB more with register code
+			AssertAbout(2 * 1024 * 24 + 8500, "held = coroutine.create(function() coroutine.yield(('x'):byte(1), table.unpack(ones)) end) ones = {} for i = 1, 1000 do ones[i] = 0.5 end coroutine.resume(held) ones = nil");
 			AssertAbout(MegaString, "held = coroutine.create(function(...) coroutine.yield() return ... end) coroutine.resume(held, " + big + ", 1)");
 		}
 

@@ -128,6 +128,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_Items[--m_Count].Clear();
 		}
 
+		/// <summary>
+		/// Register code: removes the top frame, one that register code pushed. Only these fields are set.
+		/// </summary>
+		public void RemoveRegisterCall()
+		{
+			ref CallStackItem frame = ref m_Items[--m_Count];
+			frame.Function = null;
+			frame.Flags = CallStackItemFlags.None;
+			frame.CCalls = 0;
+			frame.SavedPc = 0;
+			frame.Debug_EntryPoint = 0;
+
+			if (frame.Debug_Symbols != 0)
+				frame.Clear(); // Processor.CompleteFrame
+		}
+
 		public void CropAtCount(int count)
 		{
 			while (m_Count > count)

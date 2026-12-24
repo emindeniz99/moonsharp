@@ -101,6 +101,8 @@ namespace MoonSharp.Interpreter.Execution
 				case OpCode.Closure:
 					return InstructionFieldUsage.SymbolList | InstructionFieldUsage.NumValAsCodeAddress;
 				case OpCode.Nop:
+				case OpCode.RegResume:
+				case OpCode.RegCont:
 				case OpCode.Debug:
 				case OpCode.Invalid:
 				case OpCode.GlobalDef:

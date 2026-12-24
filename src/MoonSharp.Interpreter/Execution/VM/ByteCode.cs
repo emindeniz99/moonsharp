@@ -31,7 +31,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal int Count;
 
 		// The counts above when the chunk began that is being compiled or read.
-		int m_FirstConstant, m_FirstField, m_FirstSymbol, m_FirstSymbolList, m_FirstName, m_FirstSource;
+		int m_FirstConstant, m_FirstField, m_FirstSymbol, m_FirstSymbolList, m_FirstName, m_FirstSource, m_FirstLongString;
+		long m_FirstStringBytes;
+		// The long strings among the constants, the keys and the names. The script can hold them too, so a measurement
+		// visits them. The bytes of the short ones are the chunk's: when the script holds one too, it counts twice.
+		internal readonly List<string> LongStrings = new List<string>();
+		long m_StringBytes;
 		Dictionary<string, DynValue> m_Keys;
 		// Instructions between two counts for the limits of the Script.
 		const int CountInterval = 1024;
@@ -196,6 +201,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					break;
 				case OpCode.Meta:
 					slot = i.Value != null ? AddConstant(i.Value) : -1;
+					AddString(i.Name);
 					reference = AddName(i.Name);
 					break;
 				case OpCode.Call:
@@ -203,6 +209,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Nop:
 				case OpCode.Debug:
 				case OpCode.Invalid:
+					AddString(i.Name);
 					reference = AddName(i.Name);
 					break;
 			}
@@ -254,6 +261,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return k;
 			}
 
+			AddString(value.Object as string);
 			Append(ref Constants, ref m_ConstantCount, value);
 			return m_ConstantCount - 1;
 		}
@@ -270,11 +278,35 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (m_Keys.TryGetValue(key.String, out same))
 					key = same;
 				else
+				{
+					AddString(key.String);
 					m_Keys.Add(key.String, key);
+				}
 			}
 
 			Append(ref Fields, ref m_FieldCount, new FieldSite() { Key = key });
 			return m_FieldCount - 1;
+		}
+
+		void AddString(string s)
+		{
+			m_StringBytes += CountString(s);
+		}
+
+		/// <summary>
+		/// The bytes of a string that the code holds, when it is short. A long one goes to <see cref="LongStrings"/>.
+		/// </summary>
+		internal long CountString(string s)
+		{
+			if (s == null)
+				return 0;
+
+			if (s.Length < 64)
+				return MemoryMeter.StringBytes(s.Length);
+
+			Script.Charge(MemoryMeter.StringBytes(s.Length));
+			LongStrings.Add(s);
+			return 0;
 		}
 
 		// { [k] = v } has a cache for the case that k is the same string every time, as in { x = v }.
@@ -376,6 +408,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Truncate(ref SymbolLists, m_SymbolListCount = m_FirstSymbolList);
 			Truncate(ref m_Names, m_NameCount = m_FirstName);
 			Truncate(ref m_Sources, m_SourceCount = m_FirstSource);
+			LongStrings.RemoveRange(m_FirstLongString, LongStrings.Count - m_FirstLongString);
+			m_StringBytes = m_FirstStringBytes;
 		}
 
 		// An array that the chunk made much longer gives its room back: nothing counts that for the memory limit.
@@ -397,7 +431,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				return (long)MemoryMeter.InstructionBytes * Count + (long)MemoryMeter.ValueBytes * m_ConstantCount
 					+ (long)MemoryMeter.FieldSiteBytes * m_FieldCount + (long)MemoryMeter.SymbolBytes * (m_SymbolCount + m_SymbolListCount)
-					+ (long)MemoryMeter.SourceRefBytes * m_SourceCount + 8L * m_NameCount;
+					+ (long)MemoryMeter.SourceRefBytes * m_SourceCount + 8L * m_NameCount + m_StringBytes;
 			}
 		}
 
@@ -434,6 +468,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_FirstSymbolList = m_SymbolListCount;
 			m_FirstName = m_NameCount;
 			m_FirstSource = m_SourceCount;
+			m_FirstLongString = LongStrings.Count;
+			m_FirstStringBytes = m_StringBytes;
 			m_Keys = new Dictionary<string, DynValue>();
 			return Count;
 		}

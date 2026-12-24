@@ -77,7 +77,9 @@ namespace MoonSharp.Interpreter.Tree
 			if (candidates.Count > 0)
 			{
 				bc.EmitRegisterReturns();
-				var compiler = new RegisterCompiler(bc);
+				RegisterCompiler compiler = bc.RegisterCompiler ?? new RegisterCompiler(bc);
+				bc.RegisterCompiler = null;
+				int work = 0;
 
 				foreach (RegisterCandidate c in candidates)
 				{
@@ -86,9 +88,18 @@ namespace MoonSharp.Interpreter.Tree
 						bc.AddRegisterCode(c.Address, compiler.Compile(c));
 						System.Threading.Interlocked.Increment(ref s_Compiled);
 						bc.Script.CountCode(); // the memory limit can end the load here
+						work += compiler.m_Code.Count;
+
+						if (work >= 4096)
+						{
+							bc.Script.MainProcessor.CountLoadWork(work / 4);
+							work = 0;
+						}
 					}
 					catch (Unsupported e)
 					{
+						InstructionFusion.FuseFunction(bc, c.Address);
+
 						lock (s_Fallbacks)
 						{
 							int count;
@@ -97,7 +108,27 @@ namespace MoonSharp.Interpreter.Tree
 						}
 					}
 				}
+
+				// Not after a long function: nothing counts this memory.
+				if (compiler.m_Code.Capacity <= 1024 && compiler.m_K.Capacity <= 1024)
+				{
+					compiler.Clear();
+					bc.RegisterCompiler = compiler;
+				}
 			}
+		}
+
+		void Clear()
+		{
+			m_Code.Clear();
+			m_Stack.Clear();
+			m_K.Clear();
+			m_Statements.Clear();
+			m_Scopes.Clear();
+			m_Names.Clear();
+			m_Numbers.Clear();
+			m_Strings.Clear();
+			m_Symbols = null;
 		}
 
 		RegisterProto Compile(RegisterCandidate c)
@@ -108,14 +139,7 @@ namespace MoonSharp.Interpreter.Tree
 			if (c.LoadsEnv)
 				throw new Unsupported("LoadFunction");
 
-			m_Code.Clear();
-			m_Stack.Clear();
-			m_K.Clear();
-			m_Statements.Clear();
-			m_Scopes.Clear();
-			m_Names.Clear();
-			m_Numbers.Clear();
-			m_Strings.Clear();
+			Clear();
 			m_Nil = m_True = m_False = -1;
 			m_Caches = m_Depth = 0;
 			m_Breaks = m_Continues = -1;

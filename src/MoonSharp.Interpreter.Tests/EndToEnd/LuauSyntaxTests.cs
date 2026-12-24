@@ -245,6 +245,40 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 		}
 
 		[Test]
+		public void Luau_Interpolation_ErrorsHaveTheLineOfTheirExpression()
+		{
+			const string start = "local x\nlocal s = `a {1} {\n";
+			Assert.AreEqual("t:4: attempt to index local 'x' (a nil value)", ErrorOf(start + "2} {\nx.y} {\n3}`"));
+			Assert.AreEqual("t:5: attempt to perform arithmetic on local 'x' (a nil value)", ErrorOf(start + "2} {\n1\n+ x} {\n3}`"));
+			Assert.AreEqual("t:4: attempt to call local 'x' (a nil value)", ErrorOf(start + "2} {\nx()} {\n3}`"));
+			Assert.AreEqual("t:4: attempt to call a number value", ErrorOf(start + "2} {\nsetmetatable({}, { __tostring = 5 })} {\n3}`"));
+			Assert.AreEqual("t:4: ')' expected (to close '(' at line 3) near '}'", ErrorOf(start + "(2\n} {3}`"));
+
+			// Without the option an error has the range of its statement, as every other one.
+			Script script = NewScript();
+			ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() => script.DoString(start + "x.y}` print(s)", null, "t"));
+			Assert.AreEqual("t:(2,0-3,5): attempt to index local 'x' (a nil value)", ex.DecoratedMessage);
+		}
+
+		// An annotation of LuaCATS is a comment, which can stand in a string's expression and beside types.
+		[Test]
+		public void Luau_AnnotationsOfLuaCatsStayComments()
+		{
+			Prints("a1 2", @"
+				---@class Item
+				---@field name string
+				---@param x number?
+				---@return string `{x}`
+				local function f(x: number?): string --[[@as string]]
+					---@type string
+					local s: string = `a{ ---@diagnostic disable-line: undefined-global
+						x --[[@as number]] }`
+					return s
+				end
+				print(f(1), 0b10 --[[@as integer]])");
+		}
+
+		[Test]
 		public void Luau_GeneralizedIteration_GoesOver1ToTheLengthFirst()
 		{
 			Prints("1=1 2=2 3=3 x=9 \n1=5 2=6 n=1 \n1=b 2=a \n1=1 2=2 4=4 5=5 \n10=10 11=11 ", @"

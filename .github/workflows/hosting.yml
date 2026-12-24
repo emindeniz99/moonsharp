@@ -159,13 +159,14 @@ jobs:
           npx tsc -p tsconfig.json
           dotnet publish -c Release ${{ matrix.publish }}
 
-      # The browser builds pinned by the Playwright version in package-lock.json.
+      # The browser builds pinned by the Playwright version in package-lock.json. The limit is for a slow mirror of
+      # Ubuntu's packages: on 2026-12-24 one runner got 93 kB/s, 25 minutes instead of 2 seconds. Run the job again then.
       - name: Install Chromium, Firefox and WebKit
         timeout-minutes: 5
         working-directory: src/Hosting/browser
         run: npx playwright install --with-deps chromium firefox webkit
 
-      # The three browsers run beside each other. On 2026-12-24 a run stood still where they were installed and run.
+      # The three browsers run beside each other.
       - name: Fixtures in headless Chromium, Firefox and WebKit
         timeout-minutes: 5
         working-directory: src/Hosting/browser

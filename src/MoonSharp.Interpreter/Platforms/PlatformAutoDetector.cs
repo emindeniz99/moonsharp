@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Linq;
 using System.Reflection;
-using MoonSharp.Interpreter.Interop;
 using MoonSharp.Interpreter.Loaders;
 
 namespace MoonSharp.Interpreter.Platforms
@@ -93,10 +92,11 @@ namespace MoonSharp.Interpreter.Platforms
 					IsUnityIL2CPP = true;
 	#endif
 	#else
+			// By name: asking all assemblies for their types takes most of the first new Script.
 			IsRunningOnUnity = AppDomain.CurrentDomain
 				.GetAssemblies()
-				.SelectMany(a => a.SafeGetTypes())
-				.Any(t => t.FullName.StartsWith("UnityEngine."));
+				.Select(a => a.GetName().Name)
+				.Any(name => name == "UnityEngine" || name.StartsWith("UnityEngine.", StringComparison.Ordinal));
 	#endif
 
 			IsRunningOnMono = (Type.GetType("Mono.Runtime") != null);

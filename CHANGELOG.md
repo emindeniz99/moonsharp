@@ -30,6 +30,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   extension. `MOONSHARP_NO_LUA_IMPORTER` turns it off, for projects with another
   importer for `.lua` ([README.md](README.md#lua-files-as-assets)). Not run in a Unity
   editor yet, only against a stub of Unity's API.
+- The source generator gives one warning (MSUD003) for a type of another assembly, such as `Vector3`, whose members it cannot
+  all bind, in place of one for each member (MSUD001) with advice that only the author of the type can follow.
 - In Unity, a development build with IL2CPP, and play mode of a project that builds with IL2CPP, write one warning to the
   Console for the first type that scripts reach through reflection: generated bindings are about three
   times faster there, up to six. `MOONSHARP_NO_REFLECTION_WARNING` turns it off.
@@ -89,6 +91,15 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Changed
 
+- Loading a script is faster and makes less garbage: the lexer makes no object
+  for a token and no string for a name it has seen, a reserved word, an operator
+  or a comment, and a source is split into lines only for a debugger. Per KB of
+  source: 36% fewer instructions on Mono and 17% on .NET 8, 32% fewer bytes; on
+  Mono a load took 5.5 times Lua 5.2's time and takes 3.6 times
+  ([docs/research/2026-12-24-parser.md](docs/research/2026-12-24-parser.md)).
+- A game starts faster ([docs/game-start.md](docs/game-start.md)): the first use of a C# type takes a third of the time with
+  generated bindings and half with reflection, a chunk keeps its text once, and a program that uses the DLL no longer reads
+  the names of all types at its first `Script`.
 - Integer keys stored one after the other take one entry of a table's hash
   part for their place in the order of `pairs`, not one each, also when the
   table has a named field first or starts at 0; a table filled from key 2 on
@@ -126,6 +137,13 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   and field writes are compiled. Indexers, operators and `==` of userdata need no
   callback per use: `list[1]` allocates nothing, 400 bytes before
   ([measurements](docs/research/2026-12-24-clr-calls.md)).
+- Code from the source generator allocates nothing when a script reads or writes a
+  property or field with a number, string, boolean, table or enum (40 bytes before), and
+  40 bytes less for an object from C#. For this `HardwiredMemberDescriptor` has two more
+  protected methods, and `ScriptExecutionContext.Return` takes an object. A source
+  generator that is newer than the library stops the build with error MSUD004; code that
+  an older generator wrote keeps working
+  ([docs/source-generator.md](docs/source-generator.md#versions)).
 - Fewer allocations in the standard library: loops over `pairs`, `ipairs` and
   `next` allocate nothing per step, library functions return numbers, strings and
   several results (`string.find`, `gsub`, `table.unpack`) without a `DynValue`, and `table.sort`, `table.unpack` and `string.gsub` with a

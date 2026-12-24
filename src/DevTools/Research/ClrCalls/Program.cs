@@ -12,7 +12,13 @@ static class Program
 {
 	struct TimeSpec { public long Seconds, Nanoseconds; }
 
-	[DllImport("libc")] static extern int clock_gettime(int clock, out TimeSpec time);
+#if ENABLE_IL2CPP
+	[DllImport("__Internal")] static extern void il2cpp_gc_disable();
+	[DllImport("__Internal")] static extern void il2cpp_gc_enable();
+	[DllImport("__Internal")] static extern long il2cpp_gc_get_used_size();
+#endif
+
+	[DllImport("libc.so.6")] static extern int clock_gettime(int clock, out TimeSpec time);
 	[DllImport("cg")] static extern void cg_zero();
 	[DllImport("cg")] static extern void cg_dump(string label);
 
@@ -121,6 +127,14 @@ static class Program
 		long before = GC.GetAllocatedBytesForCurrentThread();
 		f.Call(n);
 		return (GC.GetAllocatedBytesForCurrentThread() - before) / n;
+#elif ENABLE_IL2CPP
+		// The collector counts what it hands out, which is a multiple of 16 bytes per object.
+		il2cpp_gc_disable();
+		long before = il2cpp_gc_get_used_size();
+		f.Call(n);
+		long used = il2cpp_gc_get_used_size() - before;
+		il2cpp_gc_enable();
+		return used / n;
 #else
 		return 0;
 #endif

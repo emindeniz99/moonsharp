@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.Linq;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Execution;
 using MoonSharp.Interpreter.Execution.VM;
@@ -40,14 +39,14 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			lcontext.Scope.PushLoopBlock();
 
-			m_Names = names
-				.Select(n => lcontext.Scope.TryDefineLocal(n))
-				.ToArray();
+			m_Names = new SymbolRef[names.Count];
+			m_NameExps = new IVariable[names.Count];
 
-			m_NameExps = m_Names
-				.Select(s => new SymbolRefExpression(lcontext, s))
-				.Cast<IVariable>()
-				.ToArray();
+			for (int i = 0; i < m_Names.Length; i++)
+				m_Names[i] = lcontext.Scope.TryDefineLocal(names[i]);
+
+			for (int i = 0; i < m_Names.Length; i++)
+				m_NameExps[i] = new SymbolRefExpression(lcontext, m_Names[i]);
 
 			m_RefFor = forToken.GetSourceRef(CheckTokenType(lcontext, TokenType.Do));
 

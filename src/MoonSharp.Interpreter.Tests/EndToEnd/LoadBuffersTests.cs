@@ -95,5 +95,53 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"9 -5 -5 512 -4 234 520 true y true true -4 true true true x5 2 6 18 0.5 false nil nil nil 2 3 1 false 120 -2 2 5 5 5 300 150 -298 2 11 1 12 true 1 true 3 add add cat xcat true cat",
 				"9 -5 -5 512.0 -4.0 234 520 true y true true -4 true true true x5 2 6 18.0 0.5 false nil nil nil 2 3 1 false 120 -2 2 5 5 5 300 150 -298 2.0 11 1 12 true 1 true 3 add add cat xcat true cat");
 		}
+
+		[EveryLuaVersion]
+		[Test]
+		public void Load_ListsOfValuesTargetsAndStatements()
+		{
+			const string expected = "1 2 3 nil 1 nil nil 2 1 1 nil nil 1 2 3 2 1 2 20 nil 0 1 3 4 1 1 1 1 3 4 1 xxx 5 0 1 4 1 1 2 2 1 1 2 3";
+			Check(@"
+				local out = {}
+				local function put(...) for i = 1, select('#', ...) do out[#out + 1] = tostring((select(i, ...))) end end
+				local function three() return 1, 2, 3 end
+				local function count(...) return select('#', ...) end
+				local a, b, c, d = three()
+				put(a, b, c, d)
+				local e, f = 1
+				put(e, f)
+				local g
+				put(g)
+				a, b = b, a
+				put(a, b)
+				a, b, c = (three())
+				put(a, b, c)
+				local t = {}
+				t.x, t.y, t[1] = three()
+				put(t.x, t.y, t[1])
+				t.x, t.y = t.y, t.x
+				put(t.x, t.y)
+				local i = 1
+				i, t[i] = i + 1, 20
+				put(i, t[1], t[2])
+				put(count(), count(nil), count(three()), count(three(), three()), count((three())), count ""s"", count { 1 }, count [[long]])
+				put(#{ three() }, #{ three(), three() }, #{ (three()) }, (""x""):rep(3), #(""x""):rep(3, "",""))
+				local function r0() return end
+				local function r1() return 1 end
+				local function r2() return 1, three() end
+				put(count(r0()), count(r1()), count(r2()))
+				do end
+				do ; end
+				do local x = 1; ; ; put(x) end
+				if a then elseif b then else end
+				while false do end
+				repeat local done = true until done
+				for _ = 1, 0 do end
+				local function nested() do do do return 1, 2 end end end end
+				put(nested())
+				local function args(...) local a, b = ... return b, a, ... end
+				put(args(1, 2, 3))
+				return table.concat(out, ' ')", expected, expected);
+		}
 	}
 }

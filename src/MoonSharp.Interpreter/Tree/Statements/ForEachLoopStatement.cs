@@ -36,7 +36,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			CheckTokenType(lcontext, TokenType.In);
 
-			m_RValues = Expression.ExprList(lcontext).ToArray();
+			m_RValues = Expression.ExprList(lcontext);
 
 			lcontext.Scope.PushLoopBlock();
 

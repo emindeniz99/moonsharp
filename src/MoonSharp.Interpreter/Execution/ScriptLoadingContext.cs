@@ -35,6 +35,39 @@ namespace MoonSharp.Interpreter.Execution
 		internal Tree.Expressions.BinaryOperatorExpression.ChainItem[] Chain;
 		internal int ChainCount;
 
+		// The nodes and names of the lists that are being parsed: the arguments of a call, the statements of a
+		// block. Those of a list inside another stand above it. A list is then one array of its exact length.
+		object[] m_Waiting = new object[32];
+		public int WaitingCount;
+
+		public void Wait(object item)
+		{
+			if (WaitingCount == m_Waiting.Length)
+				System.Array.Resize(ref m_Waiting, WaitingCount * 2);
+
+			m_Waiting[WaitingCount++] = item;
+		}
+
+		public object Waiting(int index)
+		{
+			return m_Waiting[index];
+		}
+
+		/// <summary>The items that wait from number <paramref name="first"/> on, which wait no longer.</summary>
+		public T[] Take<T>(int first) where T : class
+		{
+			T[] items = new T[WaitingCount - first];
+			System.Array.Copy(m_Waiting, first, items, 0, items.Length);
+			Release(first);
+			return items;
+		}
+
+		public void Release(int first)
+		{
+			System.Array.Clear(m_Waiting, first, WaitingCount - first);
+			WaitingCount = first;
+		}
+
 		// Calls parsed so far, without those in the bodies of functions already parsed (TableConstructor).
 		public int CallCount;
 

@@ -746,6 +746,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				ex = thrown;
 			}
+			catch (Exception thrown) when (ShowClrException(thrown, instructionPtr))
+			{
+				throw; // not reached: the filter only looks
+			}
 
 			bool isNew = ex.CallStack == null; // not from a nested loop, which has shown it to the debugger
 			FillDebugData(ex, instructionPtr);

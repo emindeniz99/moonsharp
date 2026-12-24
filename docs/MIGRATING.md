@@ -3056,3 +3056,15 @@ is installed, stays in such a player whole, also when no code uses it: remove th
 **After:** as on .NET and Mono.
 
 **Affected:** Unity projects that build for IL2CPP. .NET and Mono do what they did.
+
+## A debugger hears of C# exceptions
+
+**Before:** an exception of a C# function that is not a `ScriptRuntimeException` passed an attached debugger by.
+
+**After:** `IDebugger.SignalRuntimeException` gets it, once, as the `InnerException` of a `ScriptRuntimeException` with
+the type and the message, while the script's frames are still there. The VS Code debugger stops at the calling line
+when "Uncaught errors" or "All errors" is on; no `pcall` catches such an exception, so it is always an uncaught one. The
+exception then goes on to the host as before: the same object, with its own stack trace. Without a debugger nothing
+changes.
+
+**Affected:** hosts with an `IDebugger` of their own.

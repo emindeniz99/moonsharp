@@ -289,7 +289,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   - Event handlers (`obj.Event.add(f)`) still go through `EventMemberDescriptor`'s own subscription list, not `Closure.ToDelegate`.
   - IL2CPP: the delegate factories and typed calls are proven on NativeAOT only; the Unity matrix will show whether IL2CPP needs the factories on 2022.3+ (full generic sharing).
 - The Teal vs TypeScriptToLua trial from the decisions table.
-- Debugger follow-ups ([debugging.md](debugging.md), "Limits"): source maps (upstream #244); a stop on exceptions of C# functions; parameters in the order they are declared; the frames below a coroutine in its call stack; watches that call functions and read members of C# objects.
+- Debugger follow-ups ([debugging.md](debugging.md), "Limits"): source maps (upstream #244); parameters in the order they are declared; the frames below a coroutine in its call stack; watches that call functions and read members of C# objects.
 - The debugger package's `link.xml` (`preserve="all"`) keeps the debug server in every IL2CPP player of a project that has the package, also when no code uses it (75 KB of IL). `ignoreIfUnreferenced="1"` changes nothing, because Unity makes every assembly of the project a root (measured with the linker of Unity 2021.3.45f2, `src/DevTools/Research/UnityLocal/unity-link.sh`). At Medium and High without it, an unused server is removed and a used one loses the properties of its messages. An entry per message type that applies only when the type is used would give both.
 - Save and restore a `Script`'s state.
 - A built-in integer subtype, if the struct-value step makes it cheap (see decisions).

@@ -33,6 +33,14 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// What a debugger gets for an exception that is not an <see cref="InterpreterException"/>.
+		/// </summary>
+		internal ScriptRuntimeException(Exception ex, string message)
+			: base(ex, message)
+		{
+		}
+
+		/// <summary>
 		/// An error whose value is not a string: error called with a table, nil, ...
 		/// </summary>
 		internal ScriptRuntimeException(DynValue errorValue)

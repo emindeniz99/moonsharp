@@ -223,6 +223,20 @@ reflection cost the same 20 to 25 ms on the first version, because 185 more meth
 needs. Generated bindings do not need them.
 
 [S] IL2CPP, the first version, Unity 6000.0, x64, least of 21: the first `Script` 7.1 -> 3.3 ms, and 2.7 to 3.0 ms of it moved to the
-first C# type, which is why the types are registered later now. Not measured yet with that.
+first C# type, which is why the types are registered later now. With that, all three states in turn, microseconds, least of 21 (scripts)
+and of 15 (types), on the same machine later the same evening:
+
+| | Before (aaae08b4) | First version (7eeb0128) | Now (46b496e0) |
+|---|---:|---:|---:|
+| first `Script`, default modules | 6,809 | 3,027 | 2,893 |
+| first `Script`, hard sandbox | 6,454 | 3,039 | 2,497 |
+| later ones, default modules, median | 50.0 | 44.7 | 41.7 |
+| then the types of a game, generated bindings | 3,188 | 5,943 | 4,065 |
+| then the types of a game, `LazyOptimized` | 13,888 | 16,784 | 16,260 |
+| first `Script` and generated types | 9,997 | 8,970 | 6,958 |
+| first `Script` and `LazyOptimized` types | 20,697 | 19,811 | 19,153 |
+
+Half of what the first `Script` still costs is IL2CPP setting up classes at their first use. The sort of all generic methods is not in it
+any more.
 
 The library is 7 KB larger (710,656 bytes).

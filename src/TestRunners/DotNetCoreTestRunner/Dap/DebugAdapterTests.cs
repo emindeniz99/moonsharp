@@ -862,6 +862,39 @@ end");
 		}
 
 		[Test]
+		public void Dap_PausesAtTheStartOfAStatement()
+		{
+			using var host = new DebuggedHost(@"function f()
+	local n = 1
+	n = n + inside()
+	return n
+end");
+			using var client = host.Attach();
+			using var inside = new ManualResetEventSlim();
+			using var paused = new ManualResetEventSlim();
+
+			host.Script.Globals["inside"] = (Func<int>)(() =>
+			{
+				inside.Set();
+				paused.Wait(TimeSpan.FromSeconds(20));
+				return 1;
+			});
+
+			Task<DynValue> run = host.Call("f");
+			Assert.IsTrue(inside.Wait(TimeSpan.FromSeconds(20)));
+			client.Go("pause");
+			paused.Set();
+
+			// Not on line 3: its sum has read the old n, and would write over what the user sets.
+			client.Stopped(run, "pause");
+			Assert.AreEqual("f:4", client.Frames());
+			client.Request("setVariable", Obj(("variablesReference", client.Scopes(client.FrameId(0))["Local"]), ("name", "n"), ("value", "10")));
+			client.Go("continue");
+			client.Ended(run);
+			Assert.AreEqual(10, run.Result.Number);
+		}
+
+		[Test]
 		public void Dap_StopsOnAnUncaughtErrorWhereItHappens()
 		{
 			using var host = new DebuggedHost(@"function f(t)

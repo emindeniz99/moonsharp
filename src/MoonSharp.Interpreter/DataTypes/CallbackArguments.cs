@@ -297,16 +297,16 @@ namespace MoonSharp.Interpreter
 		public DataType TypeAt(int index)
 		{
 			// In place where it can: a copy of the value costs more than the read, and generated code reads the type and
-			// the number of each argument.
+			// the number of each argument. An integer of a Lua 5.5 script is a number.
 			if (m_Args == null && index < m_Count)
 			{
 				DataType type = ((StackArguments)this).Slot(index).Type;
 
 				if (type != DataType.Tuple)
-					return type;
+					return (DataType)((int)type & LuaValue.TypeMask);
 			}
 
-			return ValueAt(index).Type;
+			return (DataType)((int)ValueAt(index).Type & LuaValue.TypeMask);
 		}
 
 		/// <summary>
@@ -320,10 +320,11 @@ namespace MoonSharp.Interpreter
 				ref LuaValue v = ref ((StackArguments)this).Slot(index);
 
 				if (v.Type != DataType.Tuple)
-					return v.Number;
+					return v.Type == LuaValue.IntegerType ? v.Integer : v.Number;
 			}
 
-			return ValueAt(index).Number;
+			LuaValue copy = ValueAt(index);
+			return copy.Type == LuaValue.IntegerType ? copy.Integer : copy.Number;
 		}
 
 		/// <summary>
@@ -459,11 +460,11 @@ namespace MoonSharp.Interpreter
 				if (v.Type != DataType.String && v.Type != DataType.Number)
 					throw new ScriptRuntimeException("'tostring' must return a string to '{0}'", funcName);
 
-				return v.ToPrintString();
+				return CoreLib.LibraryResults.ToPrintString(executionContext, v);
 			}
 			else
 			{
-				return (this[argNum].ToPrintString());
+				return CoreLib.LibraryResults.ToPrintString(executionContext, this[argNum]);
 			}
 		}
 

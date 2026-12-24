@@ -1,0 +1,660 @@
+using System;
+using NUnit.Framework;
+
+namespace MoonSharp.Interpreter.Tests.EndToEnd
+{
+	[TestFixture]
+	public class Lua55HostTests
+	{
+		static Script Lua55()
+		{
+			return new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+		}
+
+		[Test]
+		public void Lua55_DefaultIsLua52()
+		{
+			Script script = new Script();
+
+			Assert.AreEqual(LuaVersion.Lua52, Script.DefaultOptions.LanguageVersion);
+			Assert.AreEqual(LuaVersion.Lua52, script.Options.LanguageVersion);
+			// What a Lua 5.2 script has and a Lua 5.5 one has not, and the reverse.
+			Assert.AreEqual("function nil nil", script.DoString("return type(bit32.band) .. ' ' .. tostring(math.type) .. ' ' .. tostring(math.maxinteger)").String);
+		}
+
+		[Test]
+		public void Lua55_ScriptKeepsItsVersion()
+		{
+			Script script = Lua55();
+
+			Assert.AreEqual(LuaVersion.Lua55, script.Options.LanguageVersion);
+			Assert.Throws<InvalidOperationException>(() => script.Options.LanguageVersion = LuaVersion.Lua52);
+			Assert.Throws<ArgumentOutOfRangeException>(() => new Script(CoreModules.None, (LuaVersion)53));
+			// Setting the version it has is not a change.
+			script.Options.LanguageVersion = LuaVersion.Lua55;
+		}
+
+		[Test]
+		public void Lua55_Lua52ScriptNeverMakesAnInteger()
+		{
+			Script script = new Script();
+
+			foreach (string code in new string[] { "1", "#'abc'", "3 % 2", "select('#', 1, 2)", "math.floor(2.5)", "tonumber('7')", "string.len('ab')", "#{1, 2}", "({string.find('abc', 'b')})[1]", "math.random(3, 3)", "tonumber('ff', 16)" })
+			{
+				DynValue v = script.DoString("return " + code);
+
+				Assert.AreEqual(DataType.Number, v.Type, code);
+				Assert.IsFalse(v.IsInteger, code);
+			}
+
+			DynValue keys = script.DoString("local t = {10, 20, x = 1} local n = 0 for k in pairs(t) do if type(k) == 'number' then n = n + k end end return n, (next({5}))");
+			Assert.IsFalse(keys.Tuple[0].IsInteger);
+			Assert.IsFalse(keys.Tuple[1].IsInteger);
+
+			// The operators of Lua 5.3 are no syntax here: '|' starts the fork's lambda, '//' is nothing.
+			Assert.Throws<SyntaxErrorException>(() => script.DoString("return 7 // 2"));
+			Assert.Throws<SyntaxErrorException>(() => script.DoString("return 1 << 2"));
+		}
+
+		[Test]
+		public void Lua55_IntegerIsANumberForTheHost()
+		{
+			Script script = Lua55();
+			DynValue i = script.DoString("return 9007199254740993");
+			DynValue f = script.DoString("return 3.0");
+
+			Assert.AreEqual(DataType.Number, i.Type);
+			Assert.IsTrue(i.IsInteger);
+			Assert.AreEqual(9007199254740993L, i.Integer);
+			// The nearest double, as a host that knows only doubles has always got.
+			Assert.AreEqual(9007199254740992.0, i.Number);
+			Assert.AreEqual("9007199254740993", i.ToPrintString());
+
+			Assert.AreEqual(DataType.Number, f.Type);
+			Assert.IsFalse(f.IsInteger);
+			Assert.AreEqual(3.0, f.Number);
+		}
+
+		[Test]
+		public void Lua55_HostGivesIntegers()
+		{
+			Script script = Lua55();
+			script.Globals["big"] = DynValue.NewInteger(long.MaxValue);
+			script.Globals["three"] = DynValue.NewInteger(3);
+			script.Globals["half"] = DynValue.NewNumber(0.5);
+
+			Assert.AreEqual("integer 9223372036854775807 -9223372036854775808 integer 6 float 3.5",
+				script.DoString("return math.type(big) .. ' ' .. big .. ' ' .. big + 1 .. ' ' .. math.type(three * 2) .. ' ' .. three * 2 .. ' ' .. math.type(three + half) .. ' ' .. three + half").String);
+
+			Assert.IsTrue(DynValue.NewInteger(3).Equals(DynValue.NewNumber(3)));
+			Assert.IsFalse(DynValue.NewInteger(9007199254740993L).Equals(DynValue.NewNumber(9007199254740992.0)));
+			Assert.AreEqual(DynValue.NewInteger(3).GetHashCode(), DynValue.NewNumber(3).GetHashCode());
+		}
+
+		[Test]
+		public void Lua55_TableKeysFromTheHost()
+		{
+			Script script = Lua55();
+			Table t = script.DoString("return { 'a', 'b', [2^53] = 'c', [1.5] = 'd' }").Table;
+
+			Assert.AreEqual("a", t.Get(1).String);
+			Assert.AreEqual("a", t.Get(DynValue.NewInteger(1)).String);
+			Assert.AreEqual("b", t.Get(DynValue.NewNumber(2.0)).String);
+			Assert.AreEqual("c", t.Get(DynValue.NewInteger(9007199254740992L)).String);
+			Assert.AreEqual(2, t.Length);
+
+			int integers = 0, floats = 0;
+
+			foreach (TablePair pair in t.Pairs)
+			{
+				if (pair.Key.IsInteger) integers++; else floats++;
+			}
+
+			// 1, 2 and 2^53 come back as integers, as next gives them to the script; 1.5 stays a float.
+			Assert.AreEqual(3, integers);
+			Assert.AreEqual(1, floats);
+
+			t.Set(DynValue.NewInteger(long.MaxValue), DynValue.NewString("max"));
+			Assert.AreEqual("max", script.Call(script.DoString("return function(t) return t[math.maxinteger] end"), t).String);
+			Assert.IsTrue(t.Get(DynValue.NewNumber(9223372036854775808.0)).IsNil());
+		}
+
+		[Test]
+		public void Lua55_AnIntegerInALua52ScriptStaysANumber()
+		{
+			// Not a supported mix, but it must not break anything: the script sees a number and computes with it.
+			Script script = new Script();
+			script.Globals["n"] = DynValue.NewInteger(41);
+			DynValue r = script.DoString("local t = {} t[n] = 'x' return type(n), n + 1, n < 42.5, n == 41, tostring(n), t[41], n .. ''");
+
+			Assert.AreEqual("number", r.Tuple[0].String);
+			Assert.AreEqual(42, r.Tuple[1].Number);
+			Assert.IsTrue(r.Tuple[2].Boolean);
+			Assert.IsTrue(r.Tuple[3].Boolean);
+			Assert.AreEqual("41", r.Tuple[4].String);
+			Assert.AreEqual("x", r.Tuple[5].String);
+			Assert.AreEqual("41", r.Tuple[6].String);
+		}
+
+		[Test]
+		public void Lua55_LimitsCountIntegerCode()
+		{
+			// The integer instructions are instructions like the others: the host's budget stops them, in the
+			// loop of Lua 5.5 and in its operators.
+			foreach (string code in new string[] {
+				"local s = 0 for i = 1, math.maxinteger do s = (s + i * 3) // 2 | 1 end",
+				"local i = 0 while true do i = i + 1 end",
+				"for i = math.maxinteger, math.mininteger, -1 do end" })
+			{
+				Script script = Lua55();
+				script.Options.InterruptHandler = n => n >= 100000;
+
+				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => script.DoString(code), code);
+				Assert.Less(ex.Instructions, 110000, code);
+			}
+
+			Script limited = Lua55();
+			limited.MemoryLimit = 4 * 1024 * 1024;
+			DynValue r = limited.DoString("return pcall(function() local t = {} for i = 1, math.maxinteger do t[i] = i << 3 end end)");
+
+			Assert.IsFalse(r.Tuple[0].Boolean);
+			StringAssert.EndsWith("not enough memory", r.Tuple[1].String);
+		}
+
+		[Test]
+		public void Lua55_Lua52ScriptHasNoLua55Library()
+		{
+			Script script = new Script();
+
+			Assert.AreEqual("nil nil nil nil nil nil function function function",
+				script.DoString("return table.concat({ tostring(utf8), tostring(warn), tostring(string.pack), tostring(math.type), tostring(table.move), tostring(coroutine.isyieldable), type(unpack), type(loadstring), type(table.maxn) }, ' ')").String);
+			Assert.AreEqual(DataType.Table, script.Globals.Get("bit32").Type);
+		}
+
+		[Test]
+		public void Lua55_SandboxPresetsKeepTheirShape()
+		{
+			// The Lua 5.5 library replaces what a preset holds and adds utf8 next to string; it adds no module.
+			Script script = new Script(CoreModules.Preset_HardSandbox, LuaVersion.Lua55);
+
+			Assert.AreEqual("table nil nil nil nil nil function",
+				script.DoString("return table.concat({ type(utf8), type(os), type(io), type(load), type(coroutine), type(bit32), type(string.pack) }, ' ')").String);
+
+			Script bare = new Script(CoreModules.None, LuaVersion.Lua55);
+			Assert.AreEqual(DataType.Nil, bare.Globals.Get("utf8").Type);
+			Assert.AreEqual(DataType.Nil, bare.Globals.Get("warn").Type);
+			Assert.AreEqual(3, bare.DoString("return 7 // 2").Integer);
+		}
+
+		[Test]
+		public void Lua55_WarningsGoToTheHost()
+		{
+			Script script = Lua55();
+			string printed = "", warned = "";
+			script.Options.DebugPrint = s => printed += s + "|";
+
+			script.DoString("warn('off by default') warn('@on') warn('a', 'b', 1) warn('@unknown') warn('@off') warn('c')");
+			Assert.AreEqual("Lua warning: ab1|", printed);
+
+			script.Options.WarningHandler = s => warned += s + "|";
+			script.DoString("warn('@on') warn('to the handler')");
+			Assert.AreEqual("Lua warning: to the handler|", warned);
+			Assert.AreEqual("Lua warning: ab1|", printed);
+		}
+
+		[Test]
+		public void Lua55_Utf8ReadsBytesAndText()
+		{
+			Script script = Lua55();
+
+			// What utf8.char writes is UTF-8, one byte in each char.
+			Assert.AreEqual("\u00E2\u0082\u00AC", script.DoString("return utf8.char(0x20AC)").String);
+			Assert.AreEqual(3, script.DoString("return #utf8.char(0x20AC)").Integer);
+
+			// Text from the host and from a literal is UTF-16: a char from 256 on is one code point, a
+			// surrogate pair is one, and a char below 256 is a byte.
+			script.Globals["text"] = "a\u20AC\U0001F600";
+			Assert.AreEqual("3 97 8364 128512", script.DoString("return utf8.len(text) .. ' ' .. table.concat({ utf8.codepoint(text, 1, -1) }, ' ')").String);
+			Assert.AreEqual("1:97 2:8364 3:128512 ", script.DoString("local r = '' for p, c in utf8.codes(text) do r = r .. p .. ':' .. c .. ' ' end return r").String);
+			Assert.AreEqual(DataType.Nil, script.DoString("return utf8.len('\u00E9')").Tuple[0].Type);
+			Assert.AreEqual(1, script.DoString(@"return utf8.len('\u{20AC}')").Integer);
+		}
+
+		[Test]
+		public void Lua55_LibraryWorkCountsForTheLimits()
+		{
+			foreach (string code in new string[] {
+				"local s = ('a'):rep(100000) while true do utf8.len(s) end",
+				"local s = ('a'):rep(100000) while true do string.unpack(('b'):rep(1000), s) end",
+				"local t = setmetatable({}, { __index = function(t, i) return i end }) for i, v in ipairs(t) do end",
+				"local t = {} while true do table.move({1, 2, 3}, 1, 3, 1, t) end" })
+			{
+				Script script = Lua55();
+				script.Options.InterruptHandler = n => n >= 100000;
+
+				Assert.Throws<ScriptInterruptedException>(() => script.DoString(code), code);
+			}
+		}
+
+		const string Closer = @"
+			log = {}
+			function mk(name) return setmetatable({}, { __close = function(_, e) log[#log + 1] = name .. ':' .. tostring(e) end }) end
+			function seen() local s = table.concat(log, ' ') log = {} return s end";
+
+		[Test]
+		public void Lua55_AttributesAreNoLua52Syntax()
+		{
+			Script script = new Script();
+
+			Assert.Throws<SyntaxErrorException>(() => script.DoString("local x <const> = 1"));
+			Assert.Throws<SyntaxErrorException>(() => script.DoString("local x <close> = nil"));
+			// The loop variable of Lua 5.2 is an ordinary local.
+			Assert.AreEqual(12, script.DoString("local s = 0 for i = 1, 2 do i = i * 4 s = s + i end for k in pairs({ 1 }) do k = 5 end return s").Number);
+			Assert.IsTrue(script.DoString("return coroutine.close == nil").Boolean);
+		}
+
+		[Test]
+		public void Lua55_ToBeClosedSurvivesADump()
+		{
+			Script script = Lua55();
+			script.DoString(Closer);
+			DynValue f = script.LoadString(@"
+				local c <const> = '2'
+				for v in function(_, i) if not i then return 1 end end, nil, nil, mk('loop') do
+					local x <close> = mk('x' .. c)
+					if v == 1 then break end
+				end
+				local function g() local y <close> = mk('y') return 'r' end
+				return g() .. ' ' .. seen()");
+
+			using (System.IO.MemoryStream ms = new System.IO.MemoryStream())
+			{
+				script.Dump(f, ms);
+				ms.Seek(0, System.IO.SeekOrigin.Begin);
+
+				Assert.AreEqual("r x2:nil loop:nil y:nil", script.Call(script.LoadStream(ms)).String);
+			}
+		}
+
+		[Test]
+		public void Lua55_ClosingAndTheHost()
+		{
+			Script script = Lua55();
+			script.DoString(Closer);
+			script.Globals["fail"] = (Action)(() => { throw new ScriptRuntimeException("from the host"); });
+			script.Globals["crash"] = (Action)(() => { throw new InvalidOperationException("not a script error"); });
+
+			// An error that leaves the script for the host closes on its way.
+			ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local x <close> = mk('x') fail()"));
+			StringAssert.Contains("from the host", ex.Message);
+			StringAssert.Contains("x:", script.DoString("return seen()").String);
+			StringAssert.Contains("from the host", script.DoString("return (select(2, pcall(function() local y <close> = mk('y') fail() end))) .. seen()").String);
+
+			// The error of a __close is the error the host gets.
+			ex = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local x <close> = setmetatable({}, { __close = function() error('closing', 0) end }) error('body', 0)"));
+			Assert.AreEqual("closing", ex.Message);
+
+			// An exception that is no script error ends the call without running script code; what waited is
+			// forgotten, and the script runs on.
+			Assert.Throws<InvalidOperationException>(() => script.DoString("local x <close> = mk('lost') crash()"));
+			Assert.AreEqual("| a:nil", script.DoString("local s = seen() do local a <close> = mk('a') end return s .. '| ' .. seen()").String);
+
+			// A function the host calls closes as any other.
+			DynValue f = script.DoString("return function(v) local x <close> = mk('call') return v + 1 end");
+			Assert.AreEqual(8, script.Call(f, 7).Number);
+			Assert.AreEqual("call:nil", script.DoString("return seen()").String);
+
+			// __close is called from C#, as a metamethod of the fork is: it cannot yield.
+			DynValue r = script.DoString(@"
+				local co = coroutine.create(function() local x <close> = setmetatable({}, { __close = function() coroutine.yield(1) end }) end)
+				return coroutine.resume(co)");
+			Assert.IsFalse(r.Tuple[0].Boolean);
+			StringAssert.Contains("yield", r.Tuple[1].String);
+		}
+
+		[Test]
+		public void Lua55_ClosingCountsForTheLimits()
+		{
+			foreach (string code in new string[] {
+				"local x <close> = setmetatable({}, { __close = function() while true do end end })",
+				"while true do local x <close> = setmetatable({}, { __close = function() end }) end",
+				"for v in function() return 1 end, nil, nil, setmetatable({}, { __close = function() end }) do end",
+				"local x <close> = setmetatable({}, { __close = function() while true do end end }) error('e')" })
+			{
+				Script script = Lua55();
+				script.Options.InterruptHandler = n => n >= 100000;
+
+				Assert.Throws<ScriptInterruptedException>(() => script.DoString(code), code);
+				// Nothing of the interrupted run is closed later.
+				Assert.AreEqual(1, script.DoString("do local y <close> = nil end return 1").Number, code);
+			}
+
+			// The list of waiting values is counted memory like the stack: a deep recursion that holds one per
+			// frame ends as a stack overflow or as not enough memory, never as a crash of the host.
+			Script limited = Lua55();
+			limited.MemoryLimit = 8 * 1024 * 1024;
+			DynValue r = limited.DoString(@"
+				local m = { __close = function() end }
+				local function f(n) local x <close> = setmetatable({}, m) return f(n + 1) end
+				return pcall(f, 1)");
+			Assert.IsFalse(r.Tuple[0].Boolean);
+		}
+
+		[Test]
+		public void Lua55_DeclarationsAreNoLua52Syntax()
+		{
+			Script script = new Script();
+
+			// 'global' is a name like any other, and a declaration is two names in a row.
+			Assert.AreEqual(3, script.DoString("global = 3 return global").Number);
+			Assert.Throws<SyntaxErrorException>(() => script.DoString("global x"));
+			Assert.Throws<SyntaxErrorException>(() => script.DoString("global function f() end"));
+			Assert.Throws<SyntaxErrorException>(() => script.DoString("local function f(...t) end"));
+
+			// What Lua 5.4 changed stays as Lua 5.2 has it: a label may repeat one of a block around it,
+			// 'a <= b' falls back to 'not (b < a)', and __eq is asked only when both operands share it.
+			Assert.AreEqual(1, script.DoString("::a:: do ::a:: end return 1").Number);
+			Assert.IsTrue(script.DoString("local m = { __lt = function() return false end } return setmetatable({}, m) <= setmetatable({}, m)").Boolean);
+			Assert.IsFalse(script.DoString("return setmetatable({}, { __eq = function() return true end }) == {}").Boolean);
+		}
+
+		[Test]
+		public void Lua55_DeclarationsSurviveADump()
+		{
+			Script script = Lua55();
+			DynValue f = script.LoadString(@"
+				global <const> *
+				global total = 'sum'
+				local function count(...values) values.n = select('#', 'a', 'b') return select('#', ...), values[1] end
+				local a, b = count('x', 'y', 'z')
+				return total .. ' ' .. a .. ' ' .. b .. ' ' .. tostring(pcall(load, 'global total = 2'))");
+
+			using (System.IO.MemoryStream ms = new System.IO.MemoryStream())
+			{
+				script.Dump(f, ms);
+				ms.Seek(0, System.IO.SeekOrigin.Begin);
+
+				DynValue loaded = script.LoadStream(ms);
+				Assert.AreEqual("sum 2 x true", script.Call(loaded).String);
+
+				// The definition runs again: the global is there now.
+				ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() => script.Call(loaded));
+				StringAssert.Contains("global 'total' already defined", ex.Message);
+			}
+
+			// The table of a named vararg parameter is counted memory.
+			Script limited = Lua55();
+			limited.MemoryLimit = 4 * 1024 * 1024;
+			DynValue r = limited.DoString(@"
+				local keep = {}
+				local function f(...t) keep[#keep + 1] = t end
+				return pcall(function() while true do f(1, 2, 3, 4, 5, 6, 7, 8) end end)");
+			Assert.IsFalse(r.Tuple[0].Boolean);
+			StringAssert.EndsWith("not enough memory", r.Tuple[1].String);
+		}
+
+		static byte[] DumpOf(Script script, string code, bool locations)
+		{
+			using (System.IO.MemoryStream ms = new System.IO.MemoryStream())
+			{
+				script.Dump(script.LoadString(code), ms, locations);
+				return ms.ToArray();
+			}
+		}
+
+		[Test]
+		public void Lua55_DumpKeepsIntegers()
+		{
+			Script script = Lua55();
+
+			foreach (bool locations in new bool[] { true, false })
+			{
+				byte[] dump = DumpOf(script, @"
+					local n = 0
+					for i = math.maxinteger - 2, math.maxinteger do n = n + 1 end
+					return n, math.type(3), math.type(3.0), 9007199254740993, 7 // 2, 1 << 62, math.type(2^53)", locations);
+
+				DynValue r = script.Call(script.LoadStream(new System.IO.MemoryStream(dump)));
+				Assert.AreEqual("3|integer|float|9007199254740993|3|4611686018427387904|float",
+					string.Join("|", System.Linq.Enumerable.Select(r.Tuple, v => v.ToPrintString())));
+			}
+		}
+
+		[Test]
+		public void Lua55_DumpNamesItsLanguageVersion()
+		{
+			Script lua52 = new Script(CoreModules.Preset_Complete);
+			Script lua55 = Lua55();
+
+			foreach (bool locations in new bool[] { true, false })
+			{
+				byte[] dump52 = DumpOf(lua52, "return 1 + 1", locations);
+				byte[] dump55 = DumpOf(lua55, "return 1 + 1", locations);
+
+				// A Lua 5.2 script writes what it wrote before (the format number follows the eight bytes
+				// of the mark, as a 0x7F and 16 bits), and each mode loads its own.
+				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x56 : 0x55), 1 }, new byte[] { dump52[8], dump52[9], dump52[10] });
+				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x5A : 0x59), 1 }, new byte[] { dump55[8], dump55[9], dump55[10] });
+				Assert.AreEqual(2, lua52.Call(lua52.LoadStream(new System.IO.MemoryStream(dump52))).Number);
+				Assert.AreEqual(2, lua55.Call(lua55.LoadStream(new System.IO.MemoryStream(dump55))).Number);
+
+				SyntaxErrorException e = Assert.Throws<SyntaxErrorException>(() => lua52.LoadStream(new System.IO.MemoryStream(dump55)));
+				StringAssert.Contains("bad binary format (the chunk was compiled for Lua 5.5 and this script runs Lua 5.2)", e.Message);
+
+				e = Assert.Throws<SyntaxErrorException>(() => lua55.LoadStream(new System.IO.MemoryStream(dump52)));
+				StringAssert.Contains("bad binary format (the chunk was compiled for Lua 5.2 and this script runs Lua 5.5)", e.Message);
+			}
+
+			// A refused dump leaves nothing behind, and load reports it as Lua does.
+			lua52.Globals["other"] = "MoonSharp_dump_b64::" + Convert.ToBase64String(DumpOf(lua55, "return 1", true));
+			DynValue r = lua52.DoString("local f, message = load(other) return f == nil, message, 1 + 1");
+			Assert.IsTrue(r.Tuple[0].Boolean);
+			StringAssert.Contains("compiled for Lua 5.5", r.Tuple[1].String);
+			Assert.AreEqual(2, r.Tuple[2].Number);
+		}
+
+		// A block that ends with a return gave back no syntax level, so the 200th return of a chunk was
+		// "chunk has too many syntax levels".
+		[Test]
+		public void Lua55_ManyReturnsInOneChunk()
+		{
+			var code = new System.Text.StringBuilder("local M = {}\n");
+
+			for (int i = 0; i < 500; i++)
+				code.Append("function M.f").Append(i).Append("(x) if x == nil then return end return x + ").Append(i).Append("; end\n");
+
+			code.Append("return M.f499(1) + M.f0(1)");
+
+			Assert.AreEqual(501, Lua55().DoString(code.ToString()).Integer);
+			Assert.AreEqual(501, new Script().DoString(code.ToString()).Number);
+		}
+
+		// The numeric for of Lua 5.5 had no place for Luau's continue to jump to: an IndexOutOfRangeException
+		// while the chunk was compiled.
+		[Test]
+		public void Lua55_ContinueInANumericFor()
+		{
+			Script script = Lua55();
+			script.Options.LuauFeatures = LuauFeatures.ContinueStatement;
+
+			DynValue r = script.DoString(@"
+				local s = 0
+				for i = 1, 10 do if i % 2 == 0 then continue end s = s + i end
+				for i = 1.0, 3 do if i == 2 then continue end s = s + i end
+				for i = 3, 1, -1 do continue end
+				return s, math.type(s)");
+
+			Assert.AreEqual(29, r.Tuple[0].Number);
+			Assert.AreEqual("float", r.Tuple[1].String);
+		}
+
+		// pairs gives four values since Lua 5.4; the fourth, from __pairs, is closed when the loop ends.
+		[Test]
+		public void Lua55_PairsGivesTheValueToClose()
+		{
+			DynValue r = Lua55().DoString(@"
+				local closed = 0
+				local closer = setmetatable({}, { __close = function() closed = closed + 1 end })
+				local t = setmetatable({}, { __pairs = function(t) return next, t, nil, closer end })
+				for k, v in pairs(t) do end
+				for k, v in pairs(t) do break end
+				return closed, select('#', pairs({})), select('#', pairs(t)), select('#', ipairs({}))");
+
+			Assert.AreEqual(2, r.Tuple[0].Integer);
+			Assert.AreEqual(4, r.Tuple[1].Integer);
+			Assert.AreEqual(4, r.Tuple[2].Integer);
+			Assert.AreEqual(3, r.Tuple[3].Integer);
+
+			Assert.AreEqual(3, new Script().DoString("return select('#', pairs(setmetatable({}, { __pairs = function(t) return next, t, nil, 4 end })))").Number);
+		}
+
+		// While coroutine.close runs the handlers, the coroutine cannot be resumed or closed again, and it is
+		// dead afterwards whatever left the handlers.
+		[Test]
+		public void Lua55_ACoroutineBeingClosedCannotBeResumed()
+		{
+			Script script = Lua55();
+
+			DynValue r = script.DoString(@"
+				local log = {}
+				local function mk(f) return setmetatable({}, { __close = f }) end
+				local co
+				co = coroutine.create(function()
+					local a <close> = mk(function()
+						log[#log + 1] = coroutine.status(co)
+						log[#log + 1] = tostring(select(2, coroutine.resume(co)))
+						log[#log + 1] = tostring(pcall(coroutine.close, co))
+					end)
+					coroutine.yield()
+					log[#log + 1] = 'resumed!'
+				end)
+				coroutine.resume(co)
+				log[#log + 1] = tostring(coroutine.close(co))
+				log[#log + 1] = coroutine.status(co)
+				log[#log + 1] = tostring(select(2, coroutine.resume(co)))
+				return table.concat(log, '|')");
+
+			// Lua says "running" where this says "normal": the handlers run on the thread that called close.
+			Assert.AreEqual("normal|cannot resume non-suspended coroutine|false|true|dead|cannot resume dead coroutine", r.String);
+
+			// An exception of the host in the middle of the handlers.
+			script.Globals["fail"] = (System.Action)(() => { throw new System.InvalidOperationException("host"); });
+			script.DoString(@"
+				co2 = coroutine.create(function()
+					local a <close> = setmetatable({}, { __close = function() ran = true end })
+					local b <close> = setmetatable({}, { __close = function() fail() end })
+					coroutine.yield()
+					ran = 'body'
+				end)
+				coroutine.resume(co2)");
+
+			Assert.Throws<System.InvalidOperationException>(() => script.DoString("coroutine.close(co2)"));
+			Assert.AreEqual("dead|cannot resume dead coroutine|nil", script.DoString("return coroutine.status(co2) .. '|' .. select(2, coroutine.resume(co2)) .. '|' .. tostring(ran)").String);
+		}
+
+		// An integer lives in the bits of the value's double. Bits that are a NaN as a double, signaling ones too,
+		// have to come back unchanged from every place a value passes: a runtime that moved them through a
+		// floating-point register which quiets a NaN would change the integer.
+		[Test]
+		public void Lua55_IntegersWithTheBitsOfANaNKeepThem()
+		{
+			Script script = Lua55();
+
+			const string code = @"
+				local x = ...
+				local t = { x, [x] = x }
+				local function id(...) return ... end
+				local viaCoroutine = coroutine.wrap(function(v) local w = coroutine.yield(v) return w end)
+				local a = viaCoroutine(x)
+				local b = viaCoroutine(a)
+				local up = x
+				local function closure() return up end
+				local packed = string.unpack('j', string.pack('j', x))
+				return x, t[1], t[x], id(x), a, b, closure(), packed, x + 0, x | 0, x ~ 0, -(-x), math.tointeger(x),
+					select(2, pcall(error, x)), table.unpack({ x }), tonumber(tostring(x)), load('return ' .. string.format('0x%x', x))(),
+					next({ [x] = true }), math.max(x, x), (x << 1) >> 1 == x & math.maxinteger";
+
+			foreach (long bits in new long[] { 0x7FF0000000000001, 0x7FF4000000000000, 0x7FF8000000000000, 0x7FFFFFFFFFFFFFFF,
+				unchecked((long)0xFFF0000000000001UL), unchecked((long)0xFFF8000000000001UL), unchecked((long)0xFFFFFFFFFFFFFFFFUL) })
+			{
+				DynValue given = DynValue.NewInteger(bits);
+				Assert.AreEqual(bits, given.Integer);
+				Assert.AreEqual(bits, given.Clone().Integer);
+
+				DynValue[] results = script.Call(script.LoadString(code), given).Tuple;
+
+				for (int i = 0; i < results.Length - 1; i++)
+				{
+					Assert.IsTrue(results[i].IsInteger, "result {0} of {1:X}", i, bits);
+					Assert.AreEqual(bits, results[i].Integer, "result {0} of {1:X}", i, bits);
+				}
+
+				Assert.IsTrue(results[results.Length - 1].Boolean);
+				Assert.AreEqual(19, results.Length - 1);
+
+				// From a dump: the constant is written as an integer.
+				string constant = "return " + (bits < 0 ? "-" : "") + "0x" + (bits < 0 ? unchecked((ulong)(-bits)) : (ulong)bits).ToString("x");
+				var dump = new System.IO.MemoryStream();
+				script.Dump(script.LoadString(constant), dump);
+				dump.Position = 0;
+				Assert.AreEqual(bits, script.Call(script.LoadStream(dump)).Integer);
+			}
+		}
+
+		// The memory limit counts what a Lua 5.5 script makes: integers in a table, and the texts of the
+		// functions that only this version has.
+		[Test]
+		public void Lua55_MemoryLimitCounts()
+		{
+			foreach (string value in new string[] {
+				"i // 1 | 0",
+				"string.pack('i8 c100', i, 'z')",
+				"string.pack('z', ('q'):rep(100) .. i)",
+				"utf8.char(65, 66, i % 1000 + 256) .. ('u'):rep(100)",
+				"table.concat({ ('y'):rep(100), i })",
+				"tostring(i + 0.5) .. ('w'):rep(100)" })
+			{
+				Script script = Lua55();
+				script.MemoryLimit = script.MeasureMemory() + (4 << 20);
+
+				ScriptRuntimeException e = Assert.Throws<ScriptRuntimeException>(
+					() => script.DoString("local t = {} for i = 1, 400000 do t[i] = " + value + " end"), value);
+				StringAssert.Contains("not enough memory", e.Message, value);
+				Assert.AreEqual(2, script.DoString("t = nil return 1 + 1").Integer, value);
+			}
+		}
+
+		// Luau's syntax in a Lua 5.5 script: // and % and their compound forms are those of Lua 5.5 (integers
+		// stay integers, a division by zero is an error), and a dump names both.
+		[Test]
+		public void Lua55_WithLuauSyntax()
+		{
+			Script script = Lua55();
+			script.Options.LuauFeatures = LuauFeatures.All;
+
+			const string code = @"
+				type Both = { a: number } & { b: string }
+				local a: number | string, b, c, d = 7, 7, 7.5, -7
+				a //= 2  b %= 4  c //= 2  d %= 3
+				local s: Array<Array<number> > = 0
+				for _, v in { 1, 2, 3 } do s += v end
+				local ok, message = pcall(function() local z = 1 z //= 0 end)
+				return `{a} {math.type(a)} {b} {c} {d} {s} {math.type(s)} {7 // 2} {(a & 3) | 8} {ok}`, message";
+
+			DynValue r = script.DoString(code);
+			Assert.AreEqual("3 integer 3 3.0 2 6 integer 3 11 false", r.Tuple[0].String);
+			StringAssert.Contains("attempt to divide by zero", r.Tuple[1].String);
+
+			foreach (bool locations in new bool[] { true, false })
+			{
+				byte[] dump = DumpOf(script, code, locations);
+				Assert.AreEqual(new byte[] { 0x7F, (byte)(locations ? 0x5C : 0x5B), 1 }, new byte[] { dump[8], dump[9], dump[10] });
+
+				// A Lua 5.5 script without the option runs it; a Lua 5.2 script refuses it.
+				Script plain = Lua55();
+				Assert.AreEqual(r.Tuple[0].String, plain.Call(plain.LoadStream(new System.IO.MemoryStream(dump))).Tuple[0].String);
+				Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(new System.IO.MemoryStream(dump)));
+			}
+		}
+	}
+}

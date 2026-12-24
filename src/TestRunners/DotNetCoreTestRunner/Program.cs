@@ -98,6 +98,7 @@ namespace DotNetCoreTestRunner
 			"Interop_Event_DroppedSendersLeaveNoEntries",
 			"RegisterVm_KeepsNoObjectAfterTheCall",
 			"RegisterVm_CompilesEveryConstruct",
+			"RegisterVm_CompilesLua55",
 			// It builds assemblies at run time.
 			"PlatformDetection_AsksForTheNamesOfAssembliesOnly",
 

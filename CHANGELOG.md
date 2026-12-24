@@ -36,6 +36,17 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Added
 
+- Lua 5.5 as a choice per script, in progress: `new Script(modules, LuaVersion.Lua55)` or
+  `ScriptOptions.LanguageVersion`. So far 64-bit integers as a number subtype (`DynValue.IsInteger`, `Integer`,
+  `NewInteger`), the operators `//`, `&`, `|`, `~`, `<<`, `>>`, the integer `for` loop, table keys and the
+  library of Lua 5.5 (`utf8`, `string.pack`, `table.move`, `warn` with `ScriptOptions.WarningHandler`, integers
+  in every result that is a count or a position), `<const>`, `<close>` with `__close` and `coroutine.close`,
+  read-only loop variables, `global` declarations and named varargs (`function f(...t)`), checked against Lua 5.5.1
+  and its official test suite (the list per file is in `src/DevTools/Research/Lua55/official-suite.md`). The
+  hosts and the command line tools take the version (`"lua": "5.5"` for a context, `moonsharp --lua 5.5`,
+  `moonsharp-host run --lua 5.5`), a compiled chunk names the version it was compiled for and the other
+  version refuses it. Lua 5.2 stays the default and behaves as before
+  ([docs/research/2026-12-24-lua-5.5.md](docs/research/2026-12-24-lua-5.5.md)).
 - Hosting ([docs/hosting.md](docs/hosting.md)): a JSON host contract with a .NET
   CLI worker, a browser package (.NET WebAssembly, TypeScript API, Web Worker) in
   an interpreter build and an AOT build, a Java client with a worker process and

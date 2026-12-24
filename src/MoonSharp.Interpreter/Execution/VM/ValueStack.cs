@@ -196,7 +196,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		public LuaValue VarArgs(int start, int count)
 		{
-			LuaValue v;
+			LuaValue v = default(LuaValue);
 			v.Object = this;
 			v.Number = start * VARARGS_SCALE + count;
 			v.Type = DataType.Tuple;

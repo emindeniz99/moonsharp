@@ -20,6 +20,8 @@ export interface ContextOptions {
   int64?: boolean;
   /** Scripts can use Luau's syntax (docs/lua-differences.md). */
   luau?: boolean;
+  /** The version of the language the context runs: "5.2" (the default) or "5.5". */
+  lua?: "5.2" | "5.5";
   /**
    * validate, load and run take a dump as text (moonsharp-host compile) in place of source. Off by default:
    * nothing checks the code of a dump and a changed one can end the process, so never set it for text that
@@ -45,7 +47,7 @@ export type Args = unknown[] | { json: string };
 
 interface Exports {
   Version(): string;
-  CreateContext(int64: boolean, luau: boolean, allowBytecode: boolean, instructionLimit: number, timeLimitMs: number, memoryLimit: number): number;
+  CreateContext(int64: boolean, luau: boolean, allowBytecode: boolean, instructionLimit: number, timeLimitMs: number, memoryLimit: number, lua55: boolean): number;
   DisposeContext(context: number): boolean;
   Validate(context: number, chunk: string, source: string): string;
   Load(context: number, moduleId: string, source: string): string;
@@ -123,17 +125,19 @@ export class MoonSharpRuntime {
 
   /**
    * A new Lua state. With int64: true it has the int64 and uint64 modules (docs/int64.md), with
-   * luau: true scripts can use Luau's syntax (docs/lua-differences.md), with allowBytecode: true validate, load
-   * and run take a dump as text; instructionLimit
-   * and timeLimitMs stop a call that runs too long, memoryLimit one that takes too much (docs/hosting.md, "Limits").
+   * luau: true scripts can use Luau's syntax (docs/lua-differences.md), with lua: "5.5" it runs Lua 5.5, with
+   * allowBytecode: true validate, load and run take a dump as text; instructionLimit and timeLimitMs stop a call
+   * that runs too long, memoryLimit one that takes too much (docs/hosting.md, "Limits").
    */
   createContext(options: ContextOptions = {}): ScriptContext {
     // A misspelled limit is no limit. TypeScript finds it, JavaScript and options read from JSON do not.
-    const known = ["int64", "luau", "allowBytecode", "instructionLimit", "timeLimitMs", "memoryLimit"];
+    const known = ["int64", "luau", "lua", "allowBytecode", "instructionLimit", "timeLimitMs", "memoryLimit"];
     for (const name of Object.keys(options))
       if (!known.includes(name)) throw new TypeError(`createContext has no option ${name}, its options are ${known.join(", ")}`);
-    const id = this.exports.CreateContext(options.int64 ?? false, options.luau ?? false, options.allowBytecode ?? false, options.instructionLimit ?? 0, options.timeLimitMs ?? 0,
-      options.memoryLimit ?? 0);
+    const lua = options.lua ?? "5.2";
+    if (lua !== "5.2" && lua !== "5.5") throw new TypeError(`unknown Lua version '${lua}' (5.2 or 5.5)`);
+    const id = this.exports.CreateContext(options.int64 ?? false, options.luau ?? false, options.allowBytecode ?? false, options.instructionLimit ?? 0,
+      options.timeLimitMs ?? 0, options.memoryLimit ?? 0, lua === "5.5");
     return new ScriptContext(this.exports, id);
   }
 }

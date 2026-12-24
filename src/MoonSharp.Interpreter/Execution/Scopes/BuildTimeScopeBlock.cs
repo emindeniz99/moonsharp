@@ -57,9 +57,27 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 		}
 
 
+		/// <summary>
+		/// Whether code here runs while a value waits to be closed: after a &lt;close&gt; variable of this block or
+		/// of one around it, or inside a generic for of Lua 5.5 (lparser.c, insidetbc). A return, a goto and a
+		/// break from here close first.
+		/// </summary>
+		internal bool InsideToBeClosed { get; set; }
+
+		/// <summary>A &lt;close&gt; variable was declared in this block.</summary>
+		internal void MarkToBeClosed()
+		{
+			InsideToBeClosed = true;
+
+			for (BuildTimeScopeBlock block = this; block != null; block = block.Parent)
+				block.ScopeBlock.HasToBeClosed = true;
+		}
+
 		internal BuildTimeScopeBlock AddChild()
 		{
 			BuildTimeScopeBlock block = new BuildTimeScopeBlock(this);
+			block.InsideToBeClosed = InsideToBeClosed;
+
 			if (m_ChildNodes == null)
 				m_ChildNodes = new List<BuildTimeScopeBlock>();
 
@@ -77,8 +95,44 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			return found;
 		}
 
+		// The global declarations of Lua 5.5 in this block: the names of 'global x', each with whether it is
+		// const; whether one was ever made here; and the last 'global *' (1) or 'global <const> *' (2).
+		Dictionary<string, bool> m_Globals;
+		internal bool HasNamedGlobal { get; private set; }
+		internal int CollectiveGlobal { get; private set; }
+
+		/// <summary>'global name', or 'global *' when <paramref name="name"/> is null. Hides a local of the name.</summary>
+		internal void DeclareGlobal(string name, bool isConst)
+		{
+			if (name == null)
+			{
+				CollectiveGlobal = isConst ? 2 : 1;
+				return;
+			}
+
+			if (m_DefinedNames != null && m_DefinedNames.ContainsKey(name))
+				Rename(name);
+
+			if (m_Globals == null)
+				m_Globals = new Dictionary<string, bool>();
+
+			m_Globals[name] = isConst;
+			HasNamedGlobal = true;
+		}
+
+		/// <summary>Whether the name is declared global in this block, and const.</summary>
+		internal bool FindDeclaredGlobal(string name, out bool isConst)
+		{
+			isConst = false;
+			return m_Globals != null && m_Globals.TryGetValue(name, out isConst);
+		}
+
 		internal SymbolRef Define(string name)
 		{
+			// A local hides a global declaration of its name made before it in the block.
+			if (m_Globals != null)
+				m_Globals.Remove(name);
+
 			SymbolRef l = SymbolRef.Local(name, -1);
 			if (m_DefinedNames == null)
 				m_DefinedNames = new Dictionary<string, SymbolRef>();
@@ -135,20 +189,23 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 		Dictionary<string, LabelStatement> m_LocalLabels;
 		string m_LastDefinedName;
 
-		internal void DefineLabel(LabelStatement label)
+		/// <summary>
+		/// Defines a label of this block. <paramref name="uniqueInFunction"/>: since Lua 5.4 a label cannot
+		/// repeat one that is visible from here, in a block around this one.
+		/// </summary>
+		internal void DefineLabel(LabelStatement label, bool uniqueInFunction)
 		{
 			if (m_LocalLabels == null)
 				m_LocalLabels = new Dictionary<string, LabelStatement>();
 
-			if (m_LocalLabels.ContainsKey(label.Label))
+			for (BuildTimeScopeBlock block = this; block != null; block = uniqueInFunction ? block.Parent : null)
 			{
-				throw new SyntaxErrorException(label.NameToken, "label '{0}' already defined on line {1}", label.Label, m_LocalLabels[label.Label].SourceRef.FromLine);
+				if (block.m_LocalLabels != null && block.m_LocalLabels.ContainsKey(label.Label))
+					throw new SyntaxErrorException(label.NameToken, "label '{0}' already defined on line {1}", label.Label, block.m_LocalLabels[label.Label].SourceRef.FromLine);
 			}
-			else
-			{
-				m_LocalLabels.Add(label.Label, label);
-				label.SetDefinedVars(m_DefinedNames != null ? m_DefinedNames.Count : 0, m_LastDefinedName);
-			}
+
+			m_LocalLabels.Add(label.Label, label);
+			label.SetDefinedVars(m_DefinedNames != null ? m_DefinedNames.Count : 0, m_LastDefinedName);
 		}
 
 		internal void RegisterGoto(GotoStatement gotostat)
@@ -173,9 +230,9 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 				{
 					if (label.DefinedVarsCount > gotostat.DefinedVarsCount)
 						throw new SyntaxErrorException(gotostat.GotoToken,
-							"<goto {0}> at line {1} jumps into the scope of local '{2}'", gotostat.Label, 
+							"<goto {0}> at line {1} jumps into the scope of {3}'{2}'", gotostat.Label, 
 							gotostat.GotoToken.FromLine,
-							label.LastDefinedVarName);
+							label.LastDefinedVarName, label.Lua55 ? "" : "local ");
 
 					label.RegisterGoto(gotostat);
 				}

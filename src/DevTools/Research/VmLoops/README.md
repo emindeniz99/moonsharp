@@ -37,6 +37,10 @@ code and on Mono, and prints one table.
 `count.sh` needs gcc, valgrind and its headers. Two runs of one build agree to 0.5% or better, except where a
 garbage collection falls into one of them: repeat a loop that allocates at another scale. Every
 case has a fixed cost of about 1.5 million instructions on Mono and 10 million on .NET, so do not make the scale small.
+garbage collection falls into one of them: repeat a loop that allocates at another scale.
+`sim.sh <build> <core|mono>` is `count.sh` with callgrind's cache and branch simulation: an estimate of cycles
+per operation for a machine whose timings are too noisy. `LUA_VERSION=5.5` runs the cases as a Lua 5.5 script on a
+build that has the mode.
 
 `ab.sh` on .NET with few repetitions compares compilation tiers when the machine is busy. `TC=0` turns
 tiering off.

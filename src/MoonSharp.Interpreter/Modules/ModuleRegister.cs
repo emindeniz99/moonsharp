@@ -45,6 +45,9 @@ namespace MoonSharp.Interpreter
 			if (modules.Has(CoreModules.Int64)) RegisterModuleType<Int64Module>(table);
 			if (modules.Has(CoreModules.Int64)) RegisterModuleType<UInt64Module>(table);
 
+			if (table.OwnerScript != null && table.OwnerScript.Lua55)
+				CoreLib.Lua55.Library55.Install(table);
+
 			return table;
 		}
 

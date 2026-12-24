@@ -498,6 +498,43 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void RegisterVm_CompilesLua55()
+		{
+			// Integers, the operators, both kinds of loops, <close>, goto out of a block that closes, and global.
+			var register = typeof(Closure).GetField("Register", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+			string[] results = new string[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				s.Options.RegisterVm = k == 1;
+				DynValue f = s.DoString(@"return function(...)
+					local out, t = {}, {}
+					local function P(...) for i = 1, select('#', ...) do out[#out + 1] = tostring((select(i, ...))) end end
+					local function C(n) return setmetatable({}, { __close = function(_, e) P('close ' .. n, e) end }) end
+					for i = 1, 3 do t[i] = i * 2 end for i = 3, 1, -1 do P(t[i]) end for i = 1, 2.5 do P(i) end for i = 1.0, 2 do P(i) end for i = 1, 0 do P('no') end
+					P(#t, 7 // 2, -7 // 2, 7 % -3, 7 / 2, 2 ^ 2, 1 == 1.0, 1 < 1.5, 3 | 4, 3 & 6, 3 ~ 1, ~5, 1 << 3, 256 >> 4, 7.0 // 2, '10' + 1, 1.0 .. '')
+					P(math.maxinteger + 1 == math.mininteger, 3 % math.huge, t[1.0])
+					P(pcall(function() return 1 // 0 end)) P(pcall(function() return 1.5 | 1 end)) P(pcall(function() for i = 1, 2, 0 do end end))
+					do local a <close> = C(1) local b <close> = C(2) P('in') end
+					local function r(x) local a <close> = C(3) if x then return 'r', x end for i = 1, 2 do local b <close> = C(i) if i == 2 then break end end return select('#', 1, 2) end
+					P(r(1)) P(r()) P(pcall(function() local a <close> = C('e') error('boom', 0) end))
+					for k, v in next, { 10 }, nil, C('for') do P(k, v) end
+					repeat local q <close> = C('repeat') until true
+					while true do local w <close> = C('while') goto done end ::done::
+					do global <const> * global x, y = 1, 2 P(x, y) end
+					for i, v in ipairs({ 'a' }) do P(i, v) end for k, v in pairs({ [2^53] = 1 }) do P(k, v) end
+					return table.concat(out, ' '), ...
+				end");
+				Assert.AreEqual(k == 1, register.GetValue(f.Function) != null);
+				results[k] = s.Call(f).String;
+			}
+
+			Assert.AreEqual(results[0], results[1]);
+			StringAssert.StartsWith("6 4 2 1 2 1.0 2.0 3 3 -4 -2 3.5 4.0 true true 7 2 2 -6 8 16 3.0 11 1.0 true 3.0 2 false ", results[1]);
+		}
+
+		[Test]
 		public void RegisterVm_CompilesEveryConstruct()
 		{
 			Script s = new Script();

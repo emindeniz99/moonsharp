@@ -86,6 +86,12 @@ static class Program
 		if (Environment.GetEnvironmentVariable("REGISTER_VM") == "1")
 			typeof(ScriptOptions).GetProperty("RegisterVm")?.SetValue(Script.DefaultOptions, true, null);
 
+		// LUA_VERSION=5.5 runs the loops as Lua 5.5, in a build that has ScriptOptions.LanguageVersion.
+		var version = typeof(ScriptOptions).GetProperty("LanguageVersion");
+
+		if (Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" && version != null)
+			version.SetValue(Script.DefaultOptions, Enum.ToObject(version.PropertyType, 55));
+
 		for (int i = int.Parse(Environment.GetEnvironmentVariable("BALLAST") ?? "0"); i > 0; i--)
 			s_Ballast = new object[] { s_Ballast, s_Ballast };
 

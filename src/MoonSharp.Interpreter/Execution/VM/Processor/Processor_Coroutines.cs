@@ -139,7 +139,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw new ArgumentException("When resuming a force-suspended coroutine, args must be empty.");
 
 			NativeThread thread = EnterProcessor();
-			bool completed = false;
+			bool completed = false, started = false;
 			m_AutoYields = AutoYieldCounter > 0;
 			m_AutoYieldExecuted = 0;
 
@@ -153,6 +153,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				CoroutineState previous = m_State;
 				m_State = CoroutineState.Running;
+				started = true;
 				LuaValue retVal;
 
 				if (previous == CoroutineState.NotStarted && m_ValueStack.Peek().Type == DataType.ClrFunction)
@@ -227,12 +228,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return retVal;
 				}
 			}
+			catch (InterpreterException error) when (started && RememberDeathError(error)) // not of a resume that is refused
+			{
+				throw; // not reached: the filter only keeps the error for coroutine.close
+			}
 			finally
 			{
 				// An unhandled exception leaves the coroutine dead. A finally block, not catch and rethrow:
 				// see Processing_Loop.
 				if (!completed)
+				{
 					m_State = CoroutineState.Dead;
+					DropPendingCloses(0);
+				}
 
 				if (m_AutoYields)
 					m_Debug.AutoYielding--;

@@ -425,6 +425,30 @@ receive `nil`. Affected: hosts that relied on the exception to detect
 such callbacks
 ([upstream #307](https://github.com/moonsharp-devs/moonsharp/issues/307)).
 
+## Hosts can create Lua 5.5 contexts, and a dump names its version
+
+New and optional; a host that does not ask gets Lua 5.2 as before
+([hosting.md](hosting.md), "Lua 5.5 contexts"). What can be noticed:
+
+- Java: the record `ContextOptions` has a seventh component, `lua55`. The
+  constructors with five and six arguments stay; code that deconstructs the
+  record in a pattern needs the seventh component.
+- C: `moonsharp_context_create` takes `MOONSHARP_CONTEXT_LUA55` (8) in its
+  options.
+- Browser: the export `CreateContext` takes a seventh argument. The package's
+  own `moonsharp.js` passes it; only code that called the export directly is
+  affected.
+- A chunk dumped by a Lua 5.5 script has its own format numbers (0x159 without
+  and 0x15A with source locations; 0x15B and 0x15C when the chunk also uses
+  the opcodes of Luau's syntax). A Lua 5.2 script writes what it wrote
+  before and loads what it loaded before. Loading a chunk of the other
+  version fails with `SyntaxErrorException`, "bad binary format (the chunk
+  was compiled for Lua 5.5 and this script runs Lua 5.2)". Older builds of
+  the interpreter refuse a Lua 5.5 chunk with "bad binary format (Invalid
+  version)".
+- The command line tools take the version: `moonsharp --lua 5.5 ...` and
+  `moonsharp-host run|validate|compile --lua 5.5 ...`.
+
 ## `debug.getmetatable` returns nil for values without a metatable
 
 For a table without a metatable, or a type without a type metatable,
@@ -4181,6 +4205,68 @@ handler gets is unchanged.
 **Before,** these did the hashing without reporting it: 200 of them with a key of a megabyte took 0.2 s between two calls of the handler.
 
 **Affected:** interrupt handlers of scripts with very long keys are called more often. Nothing else.
+## A script can run Lua 5.5
+
+`new Script(CoreModules, LuaVersion.Lua55)`, or `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua55` for the
+scripts made after it, gives a script the language of Lua 5.5: numbers are 64-bit integers or floats, with the
+operators `//`, `&`, `|`, `~`, `<<` and `>>`. The work is in progress on its branch; the research note
+[2026-12-24-lua-5.5.md](research/2026-12-24-lua-5.5.md) lists what is there. A script keeps the version it was made
+with: setting another one on its `Options` throws `InvalidOperationException`.
+
+Before: every script ran Lua 5.2. Now: the same, unless the host asks. For a Lua 5.2 script and its host nothing
+changes, with these exceptions:
+
+- `DynValue` has `IsInteger`, `Integer` and `NewInteger(long)`. `IsInteger` is false for every value that a Lua
+  5.2 script makes. An integer has `Type == DataType.Number`, and `Number` gives it as a double.
+- The VM's value and `DynValue` place their fields explicitly, so that an integer shares the eight bytes of the
+  double. On a 32-bit runtime a value in a table or on the stack takes 24 bytes, where it took 16. A build from
+  source with the scripting define `MOONSHARP_COMPACT_VALUES` keeps the 16 bytes: it has no explicit layout and
+  keeps an integer in the bits of the double. Meant for Unity players that include ARMv7; the same build runs on
+  64-bit targets, where a value takes 24 bytes either way. Not for 32-bit x86, whose x87 registers can change
+  such bits. The NuGet package is built without it.
+- `ScriptOptions.WarningHandler` receives the warnings of `warn` in a Lua 5.5 script; when it is null they go to
+  `DebugPrint`, each as "Lua warning: " and the message. Warnings are off until the script calls `warn("@on")`.
+
+Affected: hosts on 32-bit targets (memory) and hosts that turn the new mode on. In the new mode:
+
+- the fork's `|x| expr` lambda is not available, and a float prints as Lua 5.5 prints it (`1.0`, not `1`);
+- `file:read`, `io.read` and `io.lines` take a format without its `*` (`"n"`, `"l"`, `"L"`, `"a"`), which is an
+  error in a Lua 5.2 script;
+- with Luau's syntax on (`ScriptOptions.LuauFeatures`), `//`, `//=`, `%` and `%=` are those of Lua 5.5 (two
+  integers give an integer, and a division of integers by zero is an error), and an interpolated string writes a
+  float as Lua 5.5 does. `if` expressions, `continue`, type annotations and the generalized `for` are the same
+  in both versions, but for one rule: `>>` is an operator of Lua 5.5, so the two `>` that close nested type
+  arguments need a space between them (`Array<Array<number> >`);
+- `local x <const>` and `local x <close>` are there, with `local <const> a, b` of Lua 5.5 and `coroutine.close`.
+  The control variable of a `for` loop is read-only: `for i = 1, 3 do i = 5 end` is a syntax error. A generic
+  `for` closes its fourth value when the loop ends, so `for l in io.lines(name) do break end` closes the file. A
+  file has `__close`. `__close` runs at the end of the block, at `break`, `goto` and `return`, and when an error
+  unwinds the block; it cannot yield, a coroutine cannot close itself, and an exception that is no script error
+  (an interrupt, an exception of the host that is not a `ScriptRuntimeException`) ends the call without running
+  it. `error()` and `error(nil)` raise the text `<no error object>`, as Lua 5.5 does;
+- `global` declarations are there: `global x, y`, `global <const> *`, `global x = 1` (an error when `x` is
+  already defined) and `global function f`. Where a declaration is in scope, a name that is neither local nor
+  declared is a syntax error ("variable 'x' not declared"). `global` stays an ordinary name where no declaration
+  starts with it. `function f(...t)` gives the extra arguments as a table with their count in `t.n`;
+- a label cannot repeat a label of a block around it; `a <= b` no longer falls back to `not (b < a)` when there
+  is no `__le`; `==` calls the `__eq` of either operand, where Lua 5.2 wants both to share it; no parameter can
+  follow `...`, which the fork's Lua 5.2 allows;
+- the library is that of Lua 5.5: `bit32`, `unpack`, `loadstring`, `table.maxn`, `math.pow`, `math.atan2`,
+  `math.cosh`, `math.sinh`, `math.tanh` and `math.log10` are gone; `utf8`, `string.pack`, `string.unpack`,
+  `string.packsize`, `table.move`, `table.create`, `math.type`, `math.tointeger`, `math.ult`, `warn` and
+  `coroutine.isyieldable` are there; lengths, counts, positions, `os.time` and the fields of `os.date("*t")` are
+  integers; a position or a count has to be an integer or a float with the value of one
+  (`("x"):rep(1.5)` is an error); `table.insert`, `table.remove`, `table.concat`, `table.unpack` and `ipairs`
+  use `__index` and `__newindex`; `os.difftime` needs both times; `collectgarbage` has the options of Lua 5.5;
+  `io.lines` returns the file as a fourth value;
+- `string.upper`, `string.lower` and the classes of patterns (`%a`, `%l`, `%u`, `%s`, `%p`, `%c`, `%w`, `%g`)
+  know the letters of ASCII only, as Lua does in the "C" locale; a Lua 5.2 script still gets those of Latin-1.
+  `string.format` refuses flags that a conversion does not take (`%#d`, `%+x`, `% s`, `%05c`). `table.sort`
+  uses `__index` and `__newindex` like the other table functions, and they all want an integer from `__len`
+  ("object length is not an integer");
+- `string.pack` writes one byte into each char, with the sizes of a 64-bit C compiler and little-endian as the
+  native order on every platform; `"!"` without a number aligns to 16. `utf8` reads a char below 256 as a byte of UTF-8 and a char from 256 on as one
+  code point, because a string here is UTF-16 text ([lua-differences.md](lua-differences.md#lua-55-mode)).
 
 ## The delegate on an event holds the script's handlers
 

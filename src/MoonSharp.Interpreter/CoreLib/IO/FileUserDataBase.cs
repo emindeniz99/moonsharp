@@ -1,4 +1,5 @@
 ﻿using System;
+using MoonSharp.Interpreter.Execution.VM;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -36,7 +37,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 		public DynValue lines(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return TakeFile(ref args).LinesIterator(args, 0, false);
+			return TakeFile(ref args).LinesIterator(args, 0, false, executionContext.Lua55);
 		}
 
 		/// <summary>
@@ -45,7 +46,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		/// nothing at the end of the file, closing it if <paramref name="closeAtEnd"/>. It reads as it goes, so
 		/// a file that does not end (or a "*a" format, which never returns nil) does not fill the memory.
 		/// </summary>
-		internal DynValue LinesIterator(CallbackArguments args, int firstFormat, bool closeAtEnd)
+		internal DynValue LinesIterator(CallbackArguments args, int firstFormat, bool closeAtEnd, bool lua55)
 		{
 			var formats = new List<DynValue>();
 
@@ -57,7 +58,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 				if (!isopen())
 					throw new ScriptRuntimeException("file is already closed");
 
-				DynValue r = ReadFormats(new CallbackArguments(formats, false));
+				DynValue r = ReadFormats(new CallbackArguments(formats, false), lua55);
 				DynValue first = r.Type == DataType.Tuple ? (r.Tuple.Length > 0 ? r.Tuple[0] : DynValue.Nil) : r;
 
 				if (first.IsNotNil())
@@ -99,14 +100,14 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 		public DynValue read(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return TakeFile(ref args).ReadFormats(args);
+			return TakeFile(ref args).ReadFormats(args, executionContext.Lua55);
 		}
 
-		internal DynValue ReadFormats(CallbackArguments args)
+		internal DynValue ReadFormats(CallbackArguments args, bool lua55)
 		{
 			try
 			{
-				return ReadAll(args);
+				return ReadAll(args, lua55);
 			}
 			catch (Exception ex) when (IsDeviceError(ex))
 			{
@@ -114,7 +115,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			}
 		}
 
-		DynValue ReadAll(CallbackArguments args)
+		DynValue ReadAll(CallbackArguments args, bool lua55)
 		{
 			// The reader of a write-only file is null: a NullReferenceException ended the host.
 			if (isopen() && !CanRead)
@@ -147,6 +148,9 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 						{
 							double howmany = args[i].Number;
 
+							if (lua55 && Math.Floor(howmany) != howmany)
+								throw ScriptRuntimeException.BadArgument(i, "read", "number has no integer representation");
+
 							// Lua 5.2 reads up to (size_t)n characters: a negative count reads the rest of the file.
 							string str = howmany >= 0 && howmany <= int.MaxValue ? ReadBuffer((int)howmany) : ReadToEnd();
 							v = DynValue.NewString(str);
@@ -155,6 +159,11 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 					else 
 					{
 						string opt = args[i].Type == DataType.String ? args[i].String : "";
+
+						// Lua 5.3 dropped the '*' of a format and still takes it.
+						if (lua55 && opt.Length > 0 && opt[0] != '*')
+							opt = "*" + opt;
+
 						char format = opt.Length > 1 ? opt[1] : '\0';
 
 						if (opt.Length == 0 || opt[0] != '*')
@@ -169,12 +178,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 						}
 						else if (format == 'n')
 						{
-							double? d = ReadNumber();
-
-							if (d.HasValue)
-								v = DynValue.NewNumber(d.Value);
-							else
-								v = DynValue.Nil;
+							v = ReadNumber(lua55);
 						}
 						else if (format == 'a')
 						{
@@ -205,10 +209,10 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 		public DynValue write(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return TakeFile(ref args).WriteAll(args);
+			return TakeFile(ref args).WriteAll(args, executionContext.Lua55);
 		}
 
-		internal DynValue WriteAll(CallbackArguments args)
+		internal DynValue WriteAll(CallbackArguments args, bool lua55)
 		{
 			// Without arguments nothing is written, so nothing fails.
 			if (!CanWrite && args.Count > 0)
@@ -219,7 +223,13 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 				for (int i = 0; i < args.Count; i++)
 				{
 					//string str = args.AsStringUsingMeta(executionContext, i, "file:write");
-					string str = args.AsType(i, "write", DataType.String, false).String;
+					string str;
+
+					// A float as Lua 5.5 writes it: "1.0".
+					if (lua55 && args.TypeAt(i) == DataType.Number && !args[i].IsInteger)
+						str = NumberFormatting.ToLua55String(args[i].Number);
+					else
+						str = args.AsType(i, "write", DataType.String, false).String;
 					Write(str);
 				}
 
@@ -229,6 +239,18 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			{
 				return Failure(ex);
 			}
+		}
+
+		/// <summary>
+		/// __close: a file is a to-be-closed value in Lua 5.5 ('local f &lt;close&gt; = io.open(name)', and the file
+		/// that io.lines hands to its loop). A file that is closed already stays so.
+		/// </summary>
+		[MoonSharpUserDataMetamethod("__close")]
+		public DynValue toclose(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			FileUserDataBase file = args.Count > 0 && args[0].Type == DataType.UserData ? args[0].UserData.Object as FileUserDataBase : null;
+			file = file ?? this;
+			return file.isopen() ? file.close(executionContext, new CallbackArguments(new DynValue[0], false)) : DynValue.Nil;
 		}
 
 		public DynValue close(ScriptExecutionContext executionContext, CallbackArguments args)
@@ -280,7 +302,13 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 			try
 			{
-				return flushed.Type == DataType.Tuple ? flushed : file.Seek(whence, (long)offset);
+				DynValue position = flushed.Type == DataType.Tuple ? flushed : file.Seek(whence, (long)offset);
+
+				// The position is an integer since Lua 5.3.
+				if (position.Type == DataType.Number && executionContext.Lua55)
+					return DynValue.NewInteger((long)position.Number);
+
+				return position;
 			}
 			catch (Exception ex) when (IsDeviceError(ex))
 			{
@@ -326,7 +354,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		/// Unlike scanf it does not read "inf" and "nan": tonumber and later Lua versions refuse them, and it would
 		/// take the first letters of other words.
 		/// </summary>
-		double? ReadNumber()
+		DynValue ReadNumber(bool lua55)
 		{
 			while (!Eof() && BasicModule.IsLuaSpace(Peek()))
 				ReadBuffer(1);
@@ -361,8 +389,15 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 					length = text.Length;
 			}
 
+			// Lua 5.5 reads the whole numeral, and an integer where it is one.
+			if (lua55)
+			{
+				LuaValue number;
+				return LuaInteger.TryParseNumber(text.ToString(), out number) ? number.ToDynValue() : DynValue.Nil;
+			}
+
 			double d;
-			return BasicModule.TryParseLuaNumber(text.ToString(0, length), out d) ? d : (double?)null;
+			return BasicModule.TryParseLuaNumber(text.ToString(0, length), out d) ? DynValue.NewNumber(d) : DynValue.Nil;
 		}
 
 		/// <summary>Moves the next character to <paramref name="text"/> if it is one of these.</summary>

@@ -2,6 +2,7 @@
 #pragma warning disable 1591
 
 using System;
+using MoonSharp.Interpreter.Execution.VM;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -37,7 +38,13 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue t1 = args.AsType(1, "difftime", DataType.Number, true);
 
 			if (t1.IsNil())
+			{
+				// Lua 5.4 dropped the default of the second time.
+				if (executionContext.Lua55)
+					args.AsType(1, "difftime", DataType.Number, false);
+
 				return executionContext.Result(t2.Number);
+			}
 
 			return executionContext.Result(t2.Number - t1.Number);
 		}
@@ -52,7 +59,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				DynValue vt = args.AsType(0, "time", DataType.Table, true);
 				if (vt.Type == DataType.Table)
 				{
-					DateTime? parsed = ParseTimeTable(vt.Table);
+					DateTime? parsed = ParseTimeTable(vt.Table, executionContext.Lua55);
 
 					// A date DateTime cannot hold: nil, as Lua 5.2 returns when mktime fails.
 					if (parsed == null)
@@ -68,7 +75,10 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 
 			// Whole seconds, as C's time_t; before 1970 they are negative, as os.date reads them.
-			return executionContext.Result(Math.Floor((date - Epoch).TotalSeconds));
+			double seconds = Math.Floor((date - Epoch).TotalSeconds);
+
+			// An integer since Lua 5.3.
+			return executionContext.Lua55 ? executionContext.Result((long)seconds) : executionContext.Result(seconds);
 		}
 
 		/// <summary>
@@ -113,8 +123,28 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 		}
 
-		static DateTime? ParseTimeTable(Table t)
+		static DateTime? ParseTimeTable(Table t, bool lua55)
 		{
+			// Lua 5.3 and later read the year first and want integers.
+			if (lua55)
+			{
+				foreach (string field in s_DateFields)
+				{
+					DynValue v = t.Get(field);
+					LuaValue number = v.ToLuaValue();
+					long whole;
+
+					if (v.Type == DataType.String && !LuaInteger.TryParseNumber(v.String, out number))
+						number = LuaValue.Nil;
+
+					if (v.IsNil() && (field == "year" || field == "month" || field == "day"))
+						throw new ScriptRuntimeException("field '{0}' missing in date table", field);
+
+					if (v.IsNotNil() && !Processor.ToInteger(ref number, out whole))
+						throw new ScriptRuntimeException("field '{0}' is not an integer", field);
+				}
+			}
+
 			int sec = GetTimeTableField(t, "sec") ?? 0;
 			int min = GetTimeTableField(t, "min") ?? 0;
 			int hour = GetTimeTableField(t, "hour") ?? 12;
@@ -148,6 +178,8 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 
+		static readonly string[] s_DateFields = { "year", "month", "day", "hour", "min", "sec" };
+
 		private static int? GetTimeTableField(Table t, string key)
 		{
 			DynValue v = t.Get(key);
@@ -173,6 +205,9 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (vtime.IsNotNil())
 			{
 				double t = vtime.Number;
+
+				if (Math.Floor(t) != t && executionContext.Lua55)
+					throw ScriptRuntimeException.BadArgument(1, "date", "number has no integer representation");
 
 				// Not a time DateTime holds, with a day to spare for the time zone (or NaN): nil, as Lua 5.2
 				// returns for a time gmtime and localtime cannot convert.
@@ -207,14 +242,14 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				Table t = new Table(executionContext.GetScript());
 
-				t.Set("year", DynValue.NewNumber(reference.Year));
-				t.Set("month", DynValue.NewNumber(reference.Month));
-				t.Set("day", DynValue.NewNumber(reference.Day));
-				t.Set("hour", DynValue.NewNumber(reference.Hour));
-				t.Set("min", DynValue.NewNumber(reference.Minute));
-				t.Set("sec", DynValue.NewNumber(reference.Second));
-				t.Set("wday", DynValue.NewNumber(((int)reference.DayOfWeek) + 1));
-				t.Set("yday", DynValue.NewNumber(reference.DayOfYear));
+				t.Set("year", executionContext.Whole(reference.Year));
+				t.Set("month", executionContext.Whole(reference.Month));
+				t.Set("day", executionContext.Whole(reference.Day));
+				t.Set("hour", executionContext.Whole(reference.Hour));
+				t.Set("min", executionContext.Whole(reference.Minute));
+				t.Set("sec", executionContext.Whole(reference.Second));
+				t.Set("wday", executionContext.Whole(((int)reference.DayOfWeek) + 1));
+				t.Set("yday", executionContext.Whole(reference.DayOfYear));
 				t.Set("isdst", DynValue.NewBoolean(isDst));
 
 				return DynValue.NewTable(t);

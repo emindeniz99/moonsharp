@@ -103,7 +103,7 @@ namespace MoonSharp.Hosting.Cli
 			JsonNode context = suite["context"];
 			// In bytecode mode the host gets the dumps this runner compiles, unless the suite is about refusing them.
 			var host = ScriptHost.Create((bool?)context?["int64"] ?? false, (bool?)context?["luau"] ?? false,
-				(bool?)context?["allowBytecode"] ?? bytecode);
+				ScriptHost.ParseLuaVersion((string)context?["lua"]), (bool?)context?["allowBytecode"] ?? bytecode);
 			host.InstructionLimit = (long?)context?["instructionLimit"] ?? 0;
 			host.TimeLimitMs = (int?)context?["timeLimitMs"] ?? 0;
 			host.MemoryLimit = (long?)context?["memoryLimit"] ?? 0;
@@ -193,7 +193,7 @@ namespace MoonSharp.Hosting.Cli
 
 			try
 			{
-				return Program.DumpText(Program.Compile(chunk, source, host.Script.Options.LuauFeatures));
+				return Program.DumpText(Program.Compile(chunk, source, host.Script.Options.LuauFeatures, host.Script.Options.LanguageVersion));
 			}
 			catch (SyntaxErrorException)
 			{

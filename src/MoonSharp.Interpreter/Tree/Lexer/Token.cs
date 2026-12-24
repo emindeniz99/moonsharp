@@ -126,7 +126,7 @@ namespace MoonSharp.Interpreter.Tree
 
 		public bool IsUnaryOperator()
 		{
-			return Type == TokenType.Op_MinusOrSub || Type == TokenType.Not || Type == TokenType.Op_Len;
+			return Type == TokenType.Op_MinusOrSub || Type == TokenType.Not || Type == TokenType.Op_Len || Type == TokenType.Op_BXorOrNot;
 		}
 
 		public bool IsBinaryOperator()
@@ -149,6 +149,12 @@ namespace MoonSharp.Interpreter.Tree
 				case TokenType.Op_Mul:
 				case TokenType.Op_MinusOrSub:
 				case TokenType.Op_Add:
+				case TokenType.Op_IDiv:
+				case TokenType.Op_BAnd:
+				case TokenType.Op_BOr:
+				case TokenType.Op_BXorOrNot:
+				case TokenType.Op_Shl:
+				case TokenType.Op_Shr:
 					return true;
 				default:
 					return false;

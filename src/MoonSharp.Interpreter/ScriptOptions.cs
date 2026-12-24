@@ -17,6 +17,7 @@ namespace MoonSharp.Interpreter
 		{
 			this.DebugInput = defaults.DebugInput;
 			this.DebugPrint = defaults.DebugPrint;
+			this.WarningHandler = defaults.WarningHandler;
 
 			this.UseLuaErrorLocations = defaults.UseLuaErrorLocations;
 			this.ColonOperatorClrCallbackBehaviour = defaults.ColonOperatorClrCallbackBehaviour;
@@ -33,6 +34,32 @@ namespace MoonSharp.Interpreter
 			this.BinaryChunks = defaults.BinaryChunks;
 			this.LuauFeatures = defaults.LuauFeatures;
 			this.RegisterVm = defaults.RegisterVm;
+			this.m_LanguageVersion = defaults.m_LanguageVersion;
+		}
+
+		LuaVersion m_LanguageVersion = LuaVersion.Lua52;
+		internal bool VersionFixed;
+
+		/// <summary>
+		/// Gets or sets the version of the Lua language. A script takes it when it is created, from
+		/// <see cref="Script.DefaultOptions"/> or from its constructor, and keeps it: its libraries, its
+		/// compiled chunks and its values follow that version, so setting another one on the options of an
+		/// existing script throws <see cref="InvalidOperationException"/>. Defaults to
+		/// <see cref="LuaVersion.Lua52"/>.
+		/// </summary>
+		public LuaVersion LanguageVersion
+		{
+			get { return m_LanguageVersion; }
+			set
+			{
+				if (value != LuaVersion.Lua52 && value != LuaVersion.Lua55)
+					throw new ArgumentOutOfRangeException("value");
+
+				if (VersionFixed && value != m_LanguageVersion)
+					throw new InvalidOperationException("The language version of a script cannot change after the script is created.");
+
+				m_LanguageVersion = value;
+			}
 		}
 
 		/// <summary>
@@ -51,6 +78,13 @@ namespace MoonSharp.Interpreter
 		/// Gets or sets the debug print handler
 		/// </summary>
 		public Action<string> DebugPrint { get; set; }
+
+		/// <summary>
+		/// Gets or sets what receives the warnings of <c>warn</c> in a Lua 5.5 script, each as one line that
+		/// starts with "Lua warning: ". Null, the default, sends them to <see cref="DebugPrint"/>. Warnings are
+		/// off until the script calls <c>warn("@on")</c>.
+		/// </summary>
+		public Action<string> WarningHandler { get; set; }
 
 		/// <summary>
 		/// Gets or sets the debug input handler (takes a prompt as an input, for interactive interpreters, like debug.debug).

@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using MoonSharp.Interpreter;
 
 namespace MoonSharp.Hosting.Native
 {
@@ -41,8 +42,12 @@ namespace MoonSharp.Hosting.Native
 		/// <summary>Option bit for <see cref="ContextCreate"/>: validate, load and run take a dump as text (<see cref="ScriptHost.AllowBytecode"/>).</summary>
 		public const int ContextAllowBytecode = 4;
 
+		/// <summary>Option bit for <see cref="ContextCreate"/>: the context runs Lua 5.5 instead of Lua 5.2.</summary>
+		public const int ContextLua55 = 8;
+
 		/// <summary>
-		/// Creates a script context with the given options (<see cref="ContextInt64"/>, <see cref="ContextLuau"/> and <see cref="ContextAllowBytecode"/>, or 0) and limits
+		/// Creates a script context with the given options (<see cref="ContextInt64"/>, <see cref="ContextLuau"/>,
+		/// <see cref="ContextAllowBytecode"/> and <see cref="ContextLua55"/>, or 0) and limits
 		/// (<see cref="ScriptHost.InstructionLimit"/> and <see cref="ScriptHost.TimeLimitMs"/> for each call,
 		/// <see cref="ScriptHost.MemoryLimit"/> for the context; 0 for none) and
 		/// returns its id (never 0), or 0 if it could not be created: an option that is not known, or a negative limit.
@@ -57,7 +62,8 @@ namespace MoonSharp.Hosting.Native
 					return 0;
 
 				long id = Interlocked.Increment(ref s_NextId);
-				ScriptHost host = ScriptHost.Create((options & ContextInt64) != 0, (options & ContextLuau) != 0, (options & ContextAllowBytecode) != 0);
+				ScriptHost host = ScriptHost.Create((options & ContextInt64) != 0, (options & ContextLuau) != 0,
+					(options & ContextLua55) != 0 ? LuaVersion.Lua55 : LuaVersion.Lua52, (options & ContextAllowBytecode) != 0);
 				host.InstructionLimit = instructionLimit;
 				host.TimeLimitMs = timeLimitMs;
 				host.MemoryLimit = memoryLimit;

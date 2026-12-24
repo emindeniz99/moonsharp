@@ -1,0 +1,198 @@
+using System;
+
+namespace MoonSharp.Interpreter.Execution.VM
+{
+	// The to-be-closed variables of Lua 5.4: 'local x <close>' and the fourth value of a generic for. The
+	// compiler emits ToClose where one is declared and Close where its scope ends (a block's end, break, goto,
+	// return); an error closes those of the frames it unwinds. A function without such a variable has neither
+	// instruction, and its frames carry nothing for them.
+	sealed partial class Processor
+	{
+		struct PendingClose
+		{
+			public int Depth;       // the call stack's size while the function that declared it runs
+			public int Key;         // see ByteCode.Emit_Close
+			public LuaValue Value;
+		}
+
+		// The values that wait, of every running function of this coroutine, in the order they were declared.
+		PendingClose[] m_PendingCloses;
+		int m_PendingCloseCount;
+
+		// The error a coroutine died of, until coroutine.close takes it.
+		DynValue m_DeathError;
+
+		private void ExecToClose(ref CodeInstruction i, int basePointer)
+		{
+			LuaValue value;
+
+			if (i.NumVal2 >= 0)
+			{
+				value = m_ValueStack.Items[basePointer + i.NumVal2];
+			}
+			else
+			{
+				// The values of a generic for, before IterPrep takes the first three.
+				LuaValue values = m_ValueStack.Peek();
+				DynValue[] tuple = values.Type == DataType.Tuple && values.TupleValue != null ? values.TupleValue.Tuple : null;
+
+				if (tuple == null || tuple.Length < 4)
+					return;
+
+				value = tuple[3].ToLuaValue();
+			}
+
+			// nil and false are not closed.
+			if (!value.CastToBool())
+				return;
+
+			if (GetMetamethod(value, "__close") == null)
+				throw new ScriptRuntimeException("variable '{0}' got a non-closable value", m_RootChunk.NameOf(ref i));
+
+			if (m_PendingCloses == null)
+				m_PendingCloses = new PendingClose[4];
+			else if (m_PendingCloseCount == m_PendingCloses.Length)
+				Array.Resize(ref m_PendingCloses, m_PendingCloseCount * 2);
+
+			m_PendingCloses[m_PendingCloseCount++] = new PendingClose { Depth = m_ExecutionStack.Count, Key = i.NumVal, Value = value };
+		}
+
+		/// <summary>
+		/// Closes what the running function has waiting from <paramref name="fromKey"/> up, the last declared
+		/// first. An error of a __close leaves the others waiting: the error closes them as it unwinds.
+		/// </summary>
+		private void ExecClose(int fromKey)
+		{
+			int depth = m_ExecutionStack.Count;
+
+			while (m_PendingCloseCount > 0)
+			{
+				ref PendingClose top = ref m_PendingCloses[m_PendingCloseCount - 1];
+
+				if (top.Depth != depth || top.Key < fromKey)
+					break;
+
+				CallClose(TakePendingClose(), null);
+			}
+		}
+
+		private LuaValue TakePendingClose()
+		{
+			LuaValue value = m_PendingCloses[--m_PendingCloseCount].Value;
+			m_PendingCloses[m_PendingCloseCount].Value = default(LuaValue);
+			return value;
+		}
+
+		// __close(value) or __close(value, error): called as a C# function calls a script function, so it
+		// cannot yield.
+		private void CallClose(LuaValue value, DynValue error)
+		{
+			CallClose(new ScriptExecutionContext(this, null, s_HostCallLocation), value, error);
+		}
+
+		private void CallClose(ScriptExecutionContext context, LuaValue value, DynValue error)
+		{
+			DynValue v = value.ToDynValue();
+			DynValue handler = GetMetamethod(v, "__close") ?? DynValue.Nil;
+
+			if (handler.Type != DataType.Function && handler.Type != DataType.ClrFunction && GetMetamethod(handler, "__call") == null)
+				throw new ScriptRuntimeException("attempt to call a {0} value (metamethod 'close')", handler.Type.ToLuaTypeString());
+
+			if (error == null)
+				context.Call(handler, v);
+			else
+				context.Call(handler, v, error);
+		}
+
+		/// <summary>
+		/// An error unwinds the frame on top of the call stack: closes what that frame has waiting, with the
+		/// error value. The error of a __close takes the place of the one that was on its way, as in Lua:
+		/// returns the error that goes on.
+		/// </summary>
+		private InterpreterException CloseForError(InterpreterException error)
+		{
+			int depth = m_ExecutionStack.Count;
+
+			while (m_PendingCloseCount > 0 && m_PendingCloses[m_PendingCloseCount - 1].Depth >= depth)
+			{
+				LuaValue value = TakePendingClose();
+				InterpreterException raised = null;
+
+				try
+				{
+					CallClose(value, error.ErrorValue);
+				}
+				catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
+				{
+					raised = ex;
+				}
+
+				if (raised != null)
+				{
+					error = raised;
+					RunMessageHandlers(error);
+				}
+			}
+
+			return error;
+		}
+
+		/// <summary>
+		/// Forgets what the frames above <paramref name="depth"/> had waiting, without closing: those frames are
+		/// gone, with an interrupt or another exception that script code does not see.
+		/// </summary>
+		private void DropPendingCloses(int depth)
+		{
+			while (m_PendingCloseCount > 0 && m_PendingCloses[m_PendingCloseCount - 1].Depth > depth)
+				TakePendingClose();
+		}
+
+		private bool RememberDeathError(InterpreterException error)
+		{
+			m_DeathError = error.ErrorValue;
+			return false;
+		}
+
+		/// <summary>
+		/// coroutine.close for this coroutine, which is suspended, not started or dead: closes what it has
+		/// waiting and leaves it dead. Returns the error it died of or that a __close raised, or null.
+		/// </summary>
+		internal DynValue Coroutine_Close(ScriptExecutionContext caller)
+		{
+			DynValue error = m_DeathError;
+			m_DeathError = null;
+
+			// Not resumable from the first __close on: a handler that resumed it would run the rest of a body
+			// whose variables are half closed. Dead afterwards, also when an interrupt or an exception of the
+			// host leaves in the middle.
+			m_State = CoroutineState.Running;
+
+			try
+			{
+				while (m_PendingCloseCount > 0)
+				{
+					LuaValue value = TakePendingClose();
+
+					try
+					{
+						CallClose(caller, value, error);
+					}
+					catch (InterpreterException raised) when (raised is ScriptRuntimeException || raised is SyntaxErrorException)
+					{
+						error = raised.ErrorValue;
+					}
+				}
+			}
+			finally
+			{
+				m_State = CoroutineState.Dead;
+				DropPendingCloses(-1);
+				CloseUpvalues(0);
+				m_ValueStack.ClearUsed();
+				m_ExecutionStack.ClearUsed();
+			}
+
+			return error;
+		}
+	}
+}

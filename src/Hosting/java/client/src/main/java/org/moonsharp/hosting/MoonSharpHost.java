@@ -36,7 +36,8 @@ public interface MoonSharpHost extends AutoCloseable {
 
     HostResult run(String context, String chunk, String source, String inputJson);
 
-    /** Compiles source without running it, as the named context does: with Luau's syntax if it was created with that. */
+    /** Compiles source without running it, as the named context does: in its version of the language, and with Luau's
+     *  syntax if it was created with that. */
     HostResult validate(String context, String chunk, String source);
 
     /** {@link #validate(String, String, String)} in the default context. */

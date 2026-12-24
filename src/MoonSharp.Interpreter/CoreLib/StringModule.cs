@@ -105,9 +105,9 @@ namespace MoonSharp.Interpreter.CoreLib
 
 		private static DynValue PerformByteLike(ScriptExecutionContext executionContext, CallbackArguments args, string name, bool ascii)
 		{
-			string s = LuaPatterns.CheckString(args, 0, name);
-			int start = LuaPatterns.OptInt(args, 1, name, 1);
-			s = StringRange.Apply(s, start, LuaPatterns.OptInt(args, 2, name, start));
+			string s = LuaPatterns.CheckString(executionContext, args, 0, name);
+			int start = LuaPatterns.OptInt(executionContext, args, 1, name, 1);
+			s = StringRange.Apply(s, start, LuaPatterns.OptInt(executionContext, args, 2, name, start));
 
 			if (s.Length == 1)
 				return executionContext.Result(ascii ? Unicode2Ascii(s[0]) : s[0]);
@@ -151,7 +151,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue len(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return executionContext.Result(LuaPatterns.CheckString(args, 0, "len").Length);
+			return executionContext.Result(LuaPatterns.CheckString(executionContext, args, 0, "len").Length);
 		}
 
 
@@ -166,7 +166,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue gmatch(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return LuaPatterns.GMatch(args);
+			return LuaPatterns.GMatch(executionContext, args);
 		}
 
 		[MoonSharpModuleMethod]
@@ -185,7 +185,7 @@ namespace MoonSharp.Interpreter.CoreLib
         [MoonSharpModuleMethod]
         public static DynValue lower(ScriptExecutionContext executionContext, CallbackArguments args)
         {
-            string s = LuaPatterns.CheckString(args, 0, "lower");
+            string s = LuaPatterns.CheckString(executionContext, args, 0, "lower");
 
 			try
 			{
@@ -200,7 +200,7 @@ namespace MoonSharp.Interpreter.CoreLib
         [MoonSharpModuleMethod]
         public static DynValue upper(ScriptExecutionContext executionContext, CallbackArguments args)
         {
-            string s = LuaPatterns.CheckString(args, 0, "upper");
+            string s = LuaPatterns.CheckString(executionContext, args, 0, "upper");
 
 			try
 			{
@@ -218,10 +218,10 @@ namespace MoonSharp.Interpreter.CoreLib
         [MoonSharpModuleMethod]
         public static DynValue rep(ScriptExecutionContext executionContext, CallbackArguments args)
         {
-			string s = LuaPatterns.CheckString(args, 0, "rep");
+			string s = LuaPatterns.CheckString(executionContext, args, 0, "rep");
 			LuaValue arg_n = args.GetLuaValue(1);
 			double n = arg_n.Type == DataType.Number ? arg_n.Number : args.AsType(1, "rep", DataType.Number, false).Number;
-			string sep = args.GetLuaValue(2).Type != DataType.Nil ? LuaPatterns.CheckString(args, 2, "rep") : null;
+			string sep = args.GetLuaValue(2).Type != DataType.Nil ? LuaPatterns.CheckString(executionContext, args, 2, "rep") : null;
 
 			// Not n >= 1 is also NaN; Lua 5.2 gives "" for an infinite count too.
 			if (!(n >= 1) || double.IsInfinity(n))
@@ -276,7 +276,7 @@ namespace MoonSharp.Interpreter.CoreLib
         [MoonSharpModuleMethod]
         public static DynValue reverse(ScriptExecutionContext executionContext, CallbackArguments args)
         {
-            string s = LuaPatterns.CheckString(args, 0, "reverse");
+            string s = LuaPatterns.CheckString(executionContext, args, 0, "reverse");
 
             if (String.IsNullOrEmpty(s))
             {

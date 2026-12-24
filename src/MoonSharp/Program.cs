@@ -20,7 +20,7 @@ namespace MoonSharp
 {
 	class Program
 	{
-		static readonly string[] s_Options = { "--luau", "--memory-limit", "--time-limit", "--instruction-limit" };
+		static readonly string[] s_Options = { "--luau", "--lua", "--memory-limit", "--time-limit", "--instruction-limit" };
 		static int s_MemoryLimit, s_TimeLimit, s_InstructionLimit; // of a script on the command line; 0 for none
 
 		[STAThread]
@@ -34,6 +34,23 @@ namespace MoonSharp
 			while (args.Length > 0 && s_Options.Contains(args[0]))
 			{
 				int limit = 0;
+
+				// The version of the language for the scripts of this run, those of the shell's commands too.
+				if (args[0] == "--lua")
+				{
+					string version = args.Length > 1 ? args[1] : "";
+
+					if (version != "5.2" && version != "5.5")
+					{
+						Console.Error.WriteLine("unknown Lua version '{0}' (5.2 or 5.5)", version);
+						Environment.ExitCode = 1;
+						return;
+					}
+
+					Script.DefaultOptions.LanguageVersion = version == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52;
+					args = args.Skip(2).ToArray();
+					continue;
+				}
 
 				if (args[0] != "--luau" && (args.Length == 1 || !int.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out limit)))
 				{
@@ -282,6 +299,7 @@ namespace MoonSharp
 			Console.WriteLine();
 			Console.WriteLine("options, before the rest:");
 			Console.WriteLine("--luau : accepts Luau's syntax (ScriptOptions.LuauFeatures)");
+			Console.WriteLine("--lua <version> : the version of the language, 5.2 (the default) or 5.5");
 			Console.WriteLine("--memory-limit <bytes>, --time-limit <ms>, --instruction-limit <n> : stop a <script> that needs more");
 			Console.WriteLine();
 		}

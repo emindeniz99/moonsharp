@@ -33,7 +33,7 @@ dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll t
 ```
 
 `moonsharp-host run rules.lua input.json` runs one script and prints the envelope described below. It takes
-`--luau`, `--memory-limit <bytes>`, `--time-limit <ms>` and `--instruction-limit <n>`.
+`--luau`, `--lua <version>`, `--memory-limit <bytes>`, `--time-limit <ms>` and `--instruction-limit <n>`.
 
 `test` runs the conformance corpus in `src/Hosting/fixtures` and checks the
 results against `known-failures/dotnet.json`; the browser smoke test and the
@@ -79,13 +79,40 @@ Every call takes and returns JSON text. A result is an envelope:
 | `invoke(moduleId, function, argsJson)` | Call a function of a loaded module. The compiled function is cached. |
 | `run(chunk, source, inputJson)` | Compile and run once. If the chunk returns a function, call it with the input. |
 | `unload(moduleId)`, `dispose(context)` | Free a module or a whole context. |
-| `create(context, options)` | Create a context, replacing one of that name. A call that names a context that was not created, or was disposed, is an error of the kind `host` ("script context 'c9' does not exist"). With `int64` the context has the `int64` and `uint64` modules ([int64.md](int64.md)); with `luau` its scripts can use Luau's syntax ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)); with `allowBytecode` its `validate`, `load` and `run` take a dump as text (see "Precompiled scripts"; never for text that other people wrote); `instructionLimit` and `timeLimitMs` limit each call, `memoryLimit` limits what the scripts hold (see "Limits"). |
+| `create(context, options)` | Create a context, replacing one of that name. A call that names a context that was not created, or was disposed, is an error of the kind `host` ("script context 'c9' does not exist"). With `int64` the context has the `int64` and `uint64` modules ([int64.md](int64.md)); with `luau` its scripts can use Luau's syntax ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)); `lua` names the version of the language, `"5.2"` (the default) or `"5.5"` (see "Lua 5.5 contexts"); with `allowBytecode` its `validate`, `load` and `run` take a dump as text (see "Precompiled scripts"; never for text that other people wrote); `instructionLimit` and `timeLimitMs` limit each call, `memoryLimit` limits what the scripts hold (see "Limits"). |
 
 A context is one `Script` (one Lua state). Globals and modules are per context.
-Every transport creates it through `ScriptHost.Create(int64, luau, allowBytecode)`, with
+Every transport creates it through `ScriptHost.Create(int64, luau, languageVersion, allowBytecode)`, with
 `ScriptHost.PortableModules` and, when asked, `CoreModules.Int64`. Returning an
 int64 value to the host is an `output` error for now; return
 `tostring(x)` or `json.serialize` it.
+
+### Lua 5.5 contexts
+
+A context runs one version of the language for its whole life. Lua 5.2 is the
+default; nothing changes for a host that does not ask.
+
+| Transport | How to ask for Lua 5.5 |
+|---|---|
+| .NET | `ScriptHost.Create(int64, luau, LuaVersion.Lua55)` or `new ScriptHost(modules, LuaVersion.Lua55)` |
+| Worker (JSON lines) | `"lua": "5.5"` in the `create` request; any other text than `"5.2"` and `"5.5"` is a `host` error |
+| Java | `ContextOptions.DEFAULT.withLua55(true)`; `validate(context, chunk, source)` compiles in that context's version |
+| C (`moonsharp_native.h`) | `MOONSHARP_CONTEXT_LUA55` in the options of `moonsharp_context_create` |
+| Browser | `runtime.createContext({ lua: "5.5" })` |
+| `moonsharp-host` | `--lua 5.5` after `validate`, `compile` or `run`; a fixture suite names it in its `context` |
+
+In a Lua 5.5 context the JSON boundary keeps integers: a JSON integer that
+fits in 64 bits arrives as a Lua integer with all its digits (in a Lua 5.2
+context an integer beyond 2^53 is an `input` error), and a Lua integer leaves
+as a JSON integer with all its digits. A consumer that reads JSON numbers as
+doubles (JavaScript) still loses digits beyond 2^53: return `tostring(x)` for
+those.
+
+A compiled chunk (`moonsharp-host compile`, `Script.Dump`) names the version
+it was compiled for. A context of the other version refuses it with a
+`syntax` error: "bad binary format (the chunk was compiled for Lua 5.5 and
+this script runs Lua 5.2)". Chunks compiled before this change are Lua 5.2
+chunks and load as before.
 A context is not thread-safe: the browser has one thread per runtime, and the
 Java pool gives each worker process its own contexts.
 
@@ -269,7 +296,7 @@ the name `null`.
 `args` may also be sent as text in `argsJson`, and `input` (for `run`) as
 `inputJson`. A field that an operation does not have is an error of the kind `host`,
 and so is a field that is there twice and a limit below 0.
-`{"id":4,"op":"create","context":"c2","int64":true,"luau":true,"allowBytecode":true,"instructionLimit":1000000,"timeLimitMs":100,"memoryLimit":67108864}`
+`{"id":4,"op":"create","context":"c2","int64":true,"luau":true,"lua":"5.5","allowBytecode":true,"instructionLimit":1000000,"timeLimitMs":100,"memoryLimit":67108864}`
 creates a context with options. Run several workers for parallel
 calls: `MoonSharpPool` keeps a fixed set, loads every module into each of them,
 and replaces a worker that dies.
@@ -832,7 +859,7 @@ operations above.
 - Pass 64-bit IDs as strings. For raw JSON text use `invoke(module, fn, { json })`
   and `runJson(chunk, source, inputJson)`.
 - `runtime.createContext({ int64: true })` creates a context with the int64 and
-  uint64 modules, `{ luau: true }` one with Luau's syntax, `{ allowBytecode: true }` one that takes dumps as text; `instructionLimit`, `timeLimitMs` and `memoryLimit` set the limits. A script
+  uint64 modules, `{ luau: true }` one with Luau's syntax, `{ lua: "5.5" }` a Lua 5.5 context, `{ allowBytecode: true }` one that takes dumps as text; `instructionLimit`, `timeLimitMs` and `memoryLimit` set the limits. A script
   on the page's main thread blocks the page until it returns, so set a limit
   there, or run it in the Web Worker (`WorkerClient.createContext(options)`).
   The playground uses a 5 s time limit and a 64 MB memory limit. Its button Run runs a script as it is, and a switch turns on

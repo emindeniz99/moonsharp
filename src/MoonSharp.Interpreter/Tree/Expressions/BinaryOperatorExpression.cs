@@ -31,6 +31,14 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			Div = 0x2000,
 			Mod = 0x4000,
 			Power = 0x8000,
+
+			// Lua 5.5 scripts only
+			IDiv = 0x10000,
+			BAnd = 0x20000,
+			BOr = 0x40000,
+			BXor = 0x80000,
+			Shl = 0x100000,
+			Shr = 0x200000,
 		}
 
 
@@ -51,7 +59,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		}
 
 		const Operator POWER = Operator.Power;
-		const Operator MUL_DIV_MOD = Operator.Mul | Operator.Div | Operator.FloorDiv | Operator.Mod;
+		const Operator MUL_DIV_MOD = Operator.Mul | Operator.Div | Operator.FloorDiv | Operator.Mod | Operator.IDiv;
+		const Operator SHIFTS = Operator.Shl | Operator.Shr;
 		const Operator ADD_SUB = Operator.Add | Operator.Sub;
 		const Operator STRCAT = Operator.StrConcat;
 		const Operator COMPARES = Operator.Less | Operator.Greater | Operator.GreaterOrEqual | Operator.LessOrEqual | Operator.Equal | Operator.NotEqual;
@@ -128,6 +137,18 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			if ((opfound & STRCAT) != 0)
 				nodes = PrioritizeRightAssociative(nodes, lcontext, STRCAT);
+
+			if ((opfound & SHIFTS) != 0)
+				nodes = PrioritizeLeftAssociative(nodes, lcontext, SHIFTS);
+
+			if ((opfound & Operator.BAnd) != 0)
+				nodes = PrioritizeLeftAssociative(nodes, lcontext, Operator.BAnd);
+
+			if ((opfound & Operator.BXor) != 0)
+				nodes = PrioritizeLeftAssociative(nodes, lcontext, Operator.BXor);
+
+			if ((opfound & Operator.BOr) != 0)
+				nodes = PrioritizeLeftAssociative(nodes, lcontext, Operator.BOr);
 
 			if ((opfound & COMPARES) != 0)
 				nodes = PrioritizeLeftAssociative(nodes, lcontext, COMPARES);
@@ -241,6 +262,18 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					return Operator.Mod;
 				case TokenType.Op_Pwr:
 					return Operator.Power;
+				case TokenType.Op_IDiv:
+					return Operator.IDiv;
+				case TokenType.Op_BAnd:
+					return Operator.BAnd;
+				case TokenType.Op_BOr:
+					return Operator.BOr;
+				case TokenType.Op_BXorOrNot:
+					return Operator.BXor;
+				case TokenType.Op_Shl:
+					return Operator.Shl;
+				case TokenType.Op_Shr:
+					return Operator.Shr;
 				default:
 					throw new InternalErrorException("Unexpected binary operator '{0}'", token.Text);
 			}
@@ -321,6 +354,18 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					return OpCode.Mod;
 				case Operator.Power:
 					return OpCode.Power;
+				case Operator.IDiv:
+					return OpCode.IDiv;
+				case Operator.BAnd:
+					return OpCode.BAnd;
+				case Operator.BOr:
+					return OpCode.BOr;
+				case Operator.BXor:
+					return OpCode.BXor;
+				case Operator.Shl:
+					return OpCode.Shl;
+				case Operator.Shr:
+					return OpCode.Shr;
 				default:
 					throw new InternalErrorException("Unsupported operator {0}", op);
 			}
@@ -405,8 +450,14 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				return;
 			}
 
+			OpCode opcode = OperatorToOpCode(m_Operator);
+
+			// The modulo of Lua 5.4 and later differs from that of Lua 5.2 for floats.
+			if (opcode == OpCode.Mod && bc.Script.Lua55)
+				opcode = OpCode.Mod55;
+
 			Address = bc.GetJumpPointForNextInstruction();
-			bc.SetLuaLine(bc.Emit_Operator(OperatorToOpCode(m_Operator)), m_Line);
+			bc.SetLuaLine(bc.Emit_Operator(opcode), m_Line);
 
 			if (ShouldInvertBoolean(m_Operator))
 				bc.Emit_Operator(OpCode.Not);

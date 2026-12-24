@@ -117,9 +117,15 @@ namespace MoonSharp.Interpreter.CoreLib
 			int level = vlevel.IsNil() ? 1 : Bit32Module.ToInt(vlevel.Number);
 
 			// As in Lua 5.2, only a string gets a position, and a number with a level above 0, which becomes a
-			// string. Every other value is the error value as it is.
-			if (value.Type != DataType.String && (value.Type != DataType.Number || level <= 0))
-				return executionContext.Raise(new ScriptRuntimeException(value.Type == DataType.Void ? DynValue.Nil : value));
+			// string (since Lua 5.4 a number stays a number). Every other value is the error value as it is.
+			if (value.Type != DataType.String && (value.Type != DataType.Number || executionContext.Lua55 || level <= 0))
+			{
+				// Lua 5.5: an error is never nil.
+				if (value.IsNil())
+					value = executionContext.Lua55 ? DynValue.NewString("<no error object>") : DynValue.Nil;
+
+				return executionContext.Raise(new ScriptRuntimeException(value));
+			}
 
 			DynValue message = args.AsType(0, "error", DataType.String, false);
 
@@ -268,6 +274,12 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (e.Type != DataType.String)
 					return DynValue.Nil;
 
+				if (executionContext.Lua55)
+				{
+					Execution.VM.LuaValue number;
+					return Execution.VM.LuaInteger.TryParseNumber(e.String, out number) ? executionContext.Result(number) : DynValue.Nil;
+				}
+
 				double d;
 				if (TryParseLuaNumber(e.String, out d))
 				{
@@ -278,18 +290,19 @@ namespace MoonSharp.Interpreter.CoreLib
 			else
 			{
 				DynValue ee;
+				long bb = executionContext.Lua55 ? Lua55.Library55.Integer(args, 1, "tonumber") : (int)b.Number;
 
 				if (args[0].Type != DataType.Number)
 					ee = args.AsType(0, "tonumber", DataType.String, false);
+				else if (executionContext.Lua55)
+					throw ScriptRuntimeException.BadArgument(0, "tonumber", DataType.String, DataType.Number, false);
 				else
 					ee = DynValue.NewString(NumberFormatting.ToShortestString(args[0].Number));
-
-				int bb = Interop.Converters.NumericConversions.TruncateToInt32(b.Number);
 
 				if (bb < 2 || bb > 36)
 					throw new ScriptRuntimeException("bad argument #2 to 'tonumber' (base out of range)");
 
-				return StringToNumberInBase(executionContext, ee.String, bb);
+				return StringToNumberInBase(executionContext, ee.String, (int)bb);
 			}
 		}
 
@@ -475,6 +488,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				return DynValue.Nil;
 
 			double value = 0.0;
+			long integer = 0;
 
 			for (; i < s.Length; i++)
 			{
@@ -494,7 +508,12 @@ namespace MoonSharp.Interpreter.CoreLib
 					return DynValue.Nil;
 
 				value = value * numBase + digit;
+				integer = unchecked(integer * numBase + digit);
 			}
+
+			// Lua 5.3 and later give an integer, which wraps around.
+			if (executionContext.Lua55)
+				return executionContext.Result(Execution.VM.LuaValue.FromInteger(neg ? unchecked(-integer) : integer));
 
 			return executionContext.Result(neg ? -value : value);
 		}

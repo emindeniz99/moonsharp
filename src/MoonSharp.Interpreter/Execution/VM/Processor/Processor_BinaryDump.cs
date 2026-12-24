@@ -20,6 +20,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// without them reject it and every other dump stays as it is.
 		const int DUMP_CHUNK_LUAU = 2;
 
+		// Added to one of the two, and to DUMP_CHUNK_LUAU when that applies, for what a Lua 5.5 script writes
+		// (0x15A and 0x159, 0x15C and 0x15B with Luau's opcodes): the same format, with the opcodes and the
+		// integer constants of that mode. Each mode loads only its own dumps.
+		const int DUMP_CHUNK_LUA55 = 4;
+
 		// The previous formats still load: they hold only opcodes that kept their values. 0x151 dumps
 		// carry no source locations and load with every location at line 0.
 		const int DUMP_CHUNK_VERSION_0x152 = 0x152;
@@ -62,7 +67,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				for (int i = 0; i <= length; i++)
 				{
-					if (m_RootChunk.Code[baseAddress + i].OpCode >= OpCode.ToStr)
+					OpCode op = m_RootChunk.Code[baseAddress + i].OpCode;
+
+					if (op >= OpCode.ToStr && op <= OpCode.IterPrepLuau)
 					{
 						version += DUMP_CHUNK_LUAU;
 						break;
@@ -70,7 +77,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 
 				bw.Write(DUMP_CHUNK_MAGIC);
-				bw.Write(version);
+				bw.Write(m_Lua55 ? version + DUMP_CHUNK_LUA55 : version);
 				bw.Write(hasUpvalues);
 				bw.Write(length);
 
@@ -226,13 +233,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				int version = br.ReadInt32();
 
+				bool lua55 = version > DUMP_CHUNK_VERSION + DUMP_CHUNK_LUAU;
+
+				if (lua55)
+					version -= DUMP_CHUNK_LUA55;
+
 				if (version > DUMP_CHUNK_VERSION)
 					version -= DUMP_CHUNK_LUAU;
 
 				bool hasLocations = version == DUMP_CHUNK_VERSION || version == DUMP_CHUNK_VERSION_0x152;
 
-				if (!hasLocations && version != DUMP_CHUNK_VERSION_NO_LOCATIONS && version != DUMP_CHUNK_VERSION_0x151)
+				if (!hasLocations && !lua55 && version != DUMP_CHUNK_VERSION_NO_LOCATIONS && version != DUMP_CHUNK_VERSION_0x151)
 					throw new ArgumentException("Invalid version");
+
+				if (lua55 != m_Lua55)
+					throw new ArgumentException(string.Format("the chunk was compiled for Lua {0} and this script runs Lua {1}",
+						lua55 ? "5.5" : "5.2", m_Lua55 ? "5.5" : "5.2"));
 
 				hasUpvalues = br.ReadBoolean();
 

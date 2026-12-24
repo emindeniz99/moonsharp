@@ -16,7 +16,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal Statement m_Block;
 		internal int CallAddress = -1;
 		SourceRef m_RefFor, m_RefEnd;
+		internal bool m_Lua55;
 		internal bool m_Generalized;
+		internal int ToCloseAddress = -1;
 
 		public ForEachLoopStatement(ScriptLoadingContext lcontext, Token firstNameToken, Token forToken)
 			: base(lcontext)
@@ -45,6 +47,14 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			for (int i = 0; i < m_Names.Length; i++)
 				m_Names[i] = lcontext.Scope.TryDefineLocal(names[i]);
+
+			// Lua 5.5: the control variable is read-only, and the loop holds a value to close (its fourth).
+			m_Lua55 = lcontext.Script.Lua55;
+
+			if (m_Lua55)
+				lcontext.Scope.MarkConst(m_Names[0]);
+
+			lcontext.Scope.CurrentBlock.InsideToBeClosed |= m_Lua55;
 
 			for (int i = 0; i < m_Names.Length; i++)
 				m_NameExps[i] = new SymbolRefExpression(lcontext, m_Names[i]);
@@ -79,6 +89,12 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			// get iterator tuple
 			m_RValues.Compile(bc);
+
+			if (m_Lua55)
+			{
+				bc.Emit_ToCloseLoop(m_StackFrame);
+				ToCloseAddress = bc.GetJumpPointForLastInstruction();
+			}
 
 			// prepares iterator tuple - stack : iterator-tuple
 			bc.Emit_IterPrep(m_Generalized);
@@ -130,6 +146,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.Emit_Leave(m_StackFrame);
 
 			int exitpointBreaks = bc.GetJumpPointForNextInstruction();
+
+			// The closing value, and after a break what the body left to close.
+			if (m_Lua55)
+				bc.Emit_Close(2 * m_StackFrame.From);
 
 			bc.Emit_Pop();
 

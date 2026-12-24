@@ -22,8 +22,11 @@ static class P
             Console.Error.WriteLine("usage: msrun <file.lua> [args...]");
             return 64;
         }
-        Script.DefaultOptions.ScriptLoader = new FileSystemScriptLoader();
-        var s = new Script(CoreModules.Preset_Complete);
+        // Modules next to the script's working directory, as the stock lua finds them ("./?.lua").
+        Script.DefaultOptions.ScriptLoader = new FileSystemScriptLoader { ModulePaths = new[] { "?.lua", "?" } };
+        // LUA_VERSION=5.5 runs the file as Lua 5.5 (ScriptOptions.LanguageVersion).
+        var s = new Script(CoreModules.Preset_Complete,
+            Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52);
         s.Options.UseLuaErrorLocations = Environment.GetEnvironmentVariable("LUA_LOCATIONS") == "1";
         s.Options.RegisterVm = Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
         if (Environment.GetEnvironmentVariable("LUAU") == "1") s.Options.LuauFeatures = LuauFeatures.All;
@@ -34,7 +37,12 @@ static class P
         if (Environment.GetEnvironmentVariable("REGISTER_STATS") == "1") AppDomain.CurrentDomain.ProcessExit += (o, e) => RegisterStats();
         try
         {
-            s.DoFile(args[0]);
+            // MS_BYTES=1 reads the file as bytes, one in each char, as the stock lua holds a source: the
+            // official test suite has literals that are no UTF-8.
+            if (Environment.GetEnvironmentVariable("MS_BYTES") == "1")
+                s.DoString(File.ReadAllText(args[0], System.Text.Encoding.GetEncoding("iso-8859-1")), null, args[0]);
+            else
+                s.DoFile(args[0]);
             Console.Out.Flush();
             return 0;
         }
@@ -42,6 +50,11 @@ static class P
         {
             Console.Out.Flush();
             Console.Error.WriteLine("MSERR " + ex.GetType().Name + ": " + (ex.DecoratedMessage ?? ex.Message));
+
+            // MS_STACK=1 lists the calls that led there: a failed assert inside a helper names only the helper.
+            if (Environment.GetEnvironmentVariable("MS_STACK") == "1" && ex.CallStack != null)
+                foreach (var frame in ex.CallStack)
+                    Console.Error.WriteLine("  at " + frame.Name + " " + (frame.Location != null ? frame.Location.FormatLocation(s) : "[clr]"));
             return 1;
         }
         catch (Exception ex)

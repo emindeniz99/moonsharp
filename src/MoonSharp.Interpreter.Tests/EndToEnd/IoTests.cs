@@ -241,6 +241,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		/// <summary>Runs <paramref name="code"/> with a full platform and the global "dir", a new empty directory.</summary>
 		private static DynValue InTempDirectory(string code)
 		{
+			return InTempDirectory(code, LuaVersion.Lua52);
+		}
+
+		private static DynValue InTempDirectory(string code, LuaVersion version)
+		{
 			string dir = Path.Combine(Path.GetTempPath(), "moonsharp-io-" + Guid.NewGuid().ToString("N"));
 			Directory.CreateDirectory(dir);
 
@@ -250,7 +255,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				WithPlatform(new StandardPlatformAccessor(), () =>
 				{
-					Script script = new Script(CoreModules.Preset_Complete);
+					Script script = new Script(CoreModules.Preset_Complete, version);
 					script.Globals.Set("dir", DynValue.NewString(dir + Path.DirectorySeparatorChar));
 					result = script.DoString(code);
 				});
@@ -908,6 +913,55 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local f = io.open(path, 'wb') f:write('ab\n', rest) f:close()
 				local function read(between) local f = io.open(path, 'r+b') f:read('*l') between(f) local s = f:read('*a') f:close() return s == rest end
 				put(read(function(f) f:flush() end), read(function(f) f:setvbuf('no') end), read(function(f) f:seek('cur') f:flush() end))");
+		}
+
+		// Lua 5.3 dropped the '*' of a read format: a Lua 5.5 script reads with both spellings.
+		[Test]
+		public void Read_FormatsWithoutTheStar()
+		{
+			const string code = @"
+				local f = io.open(dir .. 'n', 'w') f:write('12 0x10 3.5\nline2\nline3\n', 7, ' ', 7.0, '\n') f:close()
+				f = io.open(dir .. 'n')
+				local a, b, c = f:read('n', '*n', 'n')
+				local l1, l2, l3, rest = f:read('l', 'l', 'L', 'a')
+				local position = f:seek('set', 2)
+				f:close()
+				local count, fourth = select('#', io.lines(dir .. 'n')), select(4, io.lines(dir .. 'n'))
+				return table.concat({ tostring(a), tostring(b), tostring(c), l1, l2, l3, rest, tostring(position), tostring(count), io.type(fourth) or 'nil' }, '|')";
+
+			// A Lua 5.2 script writes the star, and the same reads give the same text.
+			string starred = code.Replace("'n'", "'*n'").Replace("'l'", "'*l'").Replace("'L'", "'*L'").Replace("'a'", "'*a'");
+			Assert.AreEqual("12|16|3.5||line2|line3\n|7 7\n|2|1|nil", InTempDirectory(starred).String);
+			Assert.AreEqual("bad argument #1 to 'read' (invalid option)",
+				InTempDirectory("local f = io.open(dir .. 'n', 'w') f:close() f = io.open(dir .. 'n') local ok, e = pcall(f.read, f, 'n') f:close() return e").String);
+
+			// Lua 5.5: integers stay integers, a float is written as one, io.lines gives the file as a fourth value.
+			Assert.AreEqual("12|16|3.5||line2|line3\n|7 7.0\n|2|4|file", InTempDirectory(code, LuaVersion.Lua55).String);
+			Assert.AreEqual("integer", InTempDirectory(@"
+				local f = io.open(dir .. 'n', 'w') f:write('12') f:close()
+				f = io.open(dir .. 'n') local n = f:read('n') f:close()
+				return math.type(n)", LuaVersion.Lua55).String);
+		}
+
+		// Lua 5.5: a file is a to-be-closed value, and io.lines closes its file when the loop ends early.
+		[Test]
+		public void File_IsClosedAtTheEndOfItsScope()
+		{
+			Assert.AreEqual("file|closed file|a|closed file|a,b|closed file|closed file", InTempDirectory(@"
+				local f = io.open(dir .. 'c', 'w') f:write('a\nb\n') f:close()
+				local kept, inside
+				do local g <close> = io.open(dir .. 'c') kept = g inside = io.type(g) end
+				local first, file
+				for l in io.lines(dir .. 'c') do first, file = l, select(4, io.lines(dir .. 'c')) break end
+				local it, _, _, handle = io.lines(dir .. 'c')
+				for l in it, nil, nil, handle do first = l break end
+				local all = {}
+				local it2, _, _, handle2 = io.lines(dir .. 'c')
+				for l in it2, nil, nil, handle2 do all[#all + 1] = l end
+				local closedTwice
+				do local h <close> = io.open(dir .. 'c') closedTwice = h h:close() end
+				file:close()
+				return table.concat({ inside, io.type(kept), first, io.type(handle), table.concat(all, ','), io.type(handle2), io.type(closedTwice) }, '|')", LuaVersion.Lua55).String);
 		}
 	}
 }

@@ -7,6 +7,7 @@
     {"name": "run reads a dump as text", "op": "run", "chunk": "r.luac", "source": "MoonSharp_dump_b64::HU1PT04jDRp/VgEB", "expectError": {"kind": "syntax", "messageContains": "bad binary format"}},
     {"name": "load reads a dump as text", "op": "load", "chunk": "m", "source": "MoonSharp_dump_b64::HU1PT04jDRp/VgEB", "expectError": {"kind": "syntax", "messageContains": "bad binary format"}},
     {"name": "a script's own load refuses a dump", "op": "run", "chunk": "own.lua", "source": "local f, message = load(string.dump(function() return 1 end)) return { f == nil, message }", "expect": [true, "attempt to load a binary chunk (mode is 't')"]},
-    {"name": "source runs as ever", "op": "run", "chunk": "source.lua", "source": "return 1 + 1", "expect": 2}
+    {"name": "source runs as ever", "op": "run", "chunk": "source.lua", "source": "return 1 + 1", "expect": 2},
+    {"name": "a chunk compiled for Lua 5.5 is refused", "op": "run", "chunk": "other.luac", "source": "MoonSharp_dump_b64::HU1PT04jDRp/WgEBCAMAAAAEX0VOVgABAQMuLi4BAAD///8VCAACDDxjaHVuay1yb290PgAWAgECAAEXAQENAgoAAAACAQUB/wEAAAAAAAAAGgEaAAAAAAAAAAYBAAAIAQA=", "expectError": {"kind": "syntax", "messageContains": "bad binary format (the chunk was compiled for Lua 5.5 and this script runs Lua 5.2)"}, "note": "The source is `return 1` compiled by `moonsharp-host compile --lua 5.5`."}
   ]
 }

@@ -33,7 +33,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.Emit_BeginFn(m_StackFrame);
 
 			if (bc.Script.Options.RegisterVm)
-				bc.RegisterCandidates.Add(new RegisterCandidate() { Body = m_Block, VarArgs = m_VarArgs.i_Index, IsChunk = true, Address = meta });
+				bc.RegisterCandidates.Add(new RegisterCandidate() { Body = m_Block, VarArgs = m_VarArgs.i_Index, IsChunk = true, Address = meta, Closes = m_StackFrame.HasToBeClosed });
 
 			bc.Emit_Args(m_VarArgs);
 
@@ -42,6 +42,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.Emit_Pop();
 
 			m_Block.Compile(bc);
+
+			if (m_StackFrame.HasToBeClosed)
+				bc.Emit_Close(0);
+
 			bc.Emit_Ret(0);
 
 			bc.SetNumVal(meta, bc.GetJumpPointForLastInstruction() - meta);

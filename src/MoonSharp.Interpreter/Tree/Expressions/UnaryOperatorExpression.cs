@@ -19,6 +19,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (unaryOpToken.Type == TokenType.Op_MinusOrSub && LiteralExpression.IsNumber(subExpression, out number))
 				return new LiteralExpression(lcontext, DynValue.NewNumber(-number).AsReadOnly());
 
+			LiteralExpression literal = subExpression as LiteralExpression;
+
+			if (unaryOpToken.Type == TokenType.Op_MinusOrSub && literal != null && literal.Value.IsInteger)
+				return new LiteralExpression(lcontext, DynValue.FromInteger(unchecked(-literal.Value.Integer)));
+
 			return new UnaryOperatorExpression(lcontext, subExpression, unaryOpToken);
 		}
 
@@ -46,6 +51,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					break;
 				case "-":
 					bc.Emit_Operator(OpCode.Neg);
+					break;
+				case "~":
+					bc.Emit_Operator(OpCode.BNot);
 					break;
 				default:
 					throw new InternalErrorException("Unexpected unary operator '{0}'", m_OpText);

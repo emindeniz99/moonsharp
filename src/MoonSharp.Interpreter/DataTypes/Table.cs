@@ -93,6 +93,11 @@ namespace MoonSharp.Interpreter
 
 		readonly Script m_Owner;
 
+		// The table of a Lua 5.5 script: next and pairs give a key with an integer value as an integer. The
+		// table itself keeps such a key as before, as an array index or as a float; only an integer that no
+		// double holds exactly (beyond 2^53) is a key of its own type.
+		bool m_IntegerKeys { get { return m_Owner != null && m_Owner.Lua55; } }
+
 		int m_InitArray = 0;
 
 		// Bits of metamethods this table, used as a metatable, is known not to have (Processor.Meta*).
@@ -634,10 +639,30 @@ namespace MoonSharp.Interpreter
 		}
 
 		// The hash of a key that is neither a string nor a number, consistent with LuaValue.RawEquals.
+		// The float that an integer key is kept as; false for an integer that no double holds exactly.
+		static bool FloatKey(ref LuaValue key, out LuaValue floatKey)
+		{
+			floatKey = LuaValue.FromNumber(key.Integer);
+			return LuaInteger.FitsDouble(key.Integer);
+		}
+
+		/// <summary>
+		/// Makes a key that <see cref="Next"/> gave what a Lua 5.5 script gets: an integer where it has the value of one.
+		/// </summary>
+		internal static void ToIntegerKey(ref LuaValue key)
+		{
+			long i;
+
+			if (key.Type == DataType.Number && LuaInteger.TryFromDouble(key.Number, out i))
+				key.SetInteger(i);
+		}
+
 		static int HashOther(ref LuaValue key)
 		{
 			switch (key.Type)
 			{
+				case LuaValue.IntegerType:
+					return key.Integer.GetHashCode();
 				case DataType.Boolean:
 					return (key.Number != 0) ? 1 : 2;
 				case DataType.UserData:
@@ -732,6 +757,15 @@ namespace MoonSharp.Interpreter
 					return FindString((string)key.Object, HashString((string)key.Object));
 				case DataType.Number:
 					return FindNumber(key.Number, HashNumber(key.Number));
+				case LuaValue.IntegerType:
+					{
+						LuaValue floatKey;
+
+						if (FloatKey(ref key, out floatKey))
+							return FindNumber(floatKey.Number, HashNumber(floatKey.Number));
+
+						return FindOther(ref key, HashOther(ref key));
+					}
 				default:
 					return FindOther(ref key, HashOther(ref key));
 			}
@@ -1375,6 +1409,18 @@ namespace MoonSharp.Interpreter
 				case DataType.Nil:
 				case DataType.Void:
 					throw ScriptRuntimeException.TableIndexIsNil();
+				case LuaValue.IntegerType:
+					{
+						LuaValue floatKey;
+
+						if (FloatKey(ref key, out floatKey))
+						{
+							SetValue(ref floatKey, value);
+							return;
+						}
+
+						break;
+					}
 			}
 
 			CheckWritable();
@@ -1589,6 +1635,16 @@ namespace MoonSharp.Interpreter
 				case DataType.Nil:
 				case DataType.Void:
 					return LuaValue.Nil;
+				case LuaValue.IntegerType:
+					{
+						LuaValue floatKey;
+
+						if (FloatKey(ref key, out floatKey))
+							return RawGetValue(ref floatKey);
+
+						i = FindOther(ref key, HashOther(ref key));
+						break;
+					}
 				default:
 					i = FindOther(ref key, HashOther(ref key));
 					break;
@@ -1878,6 +1934,10 @@ namespace MoonSharp.Interpreter
 				int entry = FindString(s, HashString(s));
 				return (entry >= 0) ? m_Prefix + entry : -1;
 			}
+			LuaValue floatKey;
+
+			if (key.Type == LuaValue.IntegerType && FloatKey(ref key, out floatKey))
+				key = floatKey;
 
 			if (key.Type == DataType.Number && m_Array != null)
 			{
@@ -2005,6 +2065,9 @@ namespace MoonSharp.Interpreter
 			if (!Next(v.ToLuaValue(), out key, out value, out steps))
 				return null;
 
+			if (m_IntegerKeys)
+				ToIntegerKey(ref key);
+
 			return key.Type == DataType.Nil ? TablePair.Nil : new TablePair(key.ToDynValue(), value.ToDynValue());
 		}
 
@@ -2014,7 +2077,12 @@ namespace MoonSharp.Interpreter
 			LuaValue key, value;
 
 			while (Advance(ref pos, out key, out value))
+			{
+				if (m_IntegerKeys)
+					ToIntegerKey(ref key);
+
 				yield return new TablePair(key.ToDynValue(), value.ToDynValue());
+			}
 		}
 
 		#endregion

@@ -75,14 +75,59 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// ---------------------------------------------------------------
+		// 'continue' is off by default, in which case it is only an identifier
+		// ---------------------------------------------------------------
+
+		[Test]
+		[ExpectedException(typeof(SyntaxErrorException))]
+		public void Continue_IsSyntaxErrorWhenDisabled()
+		{
+			NewScript(LuauFeatures.None).DoString("for i = 1, 3 do continue end");
+		}
+
+		[Test]
+		public void Continue_IsStillAnIdentifierWhenDisabled()
+		{
+			DynValue res = NewScript(LuauFeatures.None).DoString("local continue = 7; return continue + 1;");
+			Assert.AreEqual(8, res.Number);
+		}
+
+		[Test]
+		public void Continue_WorksWhenEnabled()
+		{
+			DynValue res = NewScript(LuauFeatures.ContinueStatement).DoString(@"
+				local s = 0
+				for i = 1, 4 do
+					if i == 2 then continue end
+					s = s + i
+				end
+				return s;");
+			Assert.AreEqual(8, res.Number);
+		}
+
+		// ---------------------------------------------------------------
 		// The flags are independent
 		// ---------------------------------------------------------------
+
+		[Test]
+		[ExpectedException(typeof(SyntaxErrorException))]
+		public void ContinueEnabled_DoesNotEnableCompoundAssignment()
+		{
+			NewScript(LuauFeatures.ContinueStatement).DoString("local x = 1; x += 1; return x;");
+		}
 
 		[Test]
 		[ExpectedException(typeof(SyntaxErrorException))]
 		public void CompoundAssignmentEnabled_DoesNotEnableContinue()
 		{
 			NewScript(LuauFeatures.CompoundAssignment).DoString("for i = 1, 3 do continue end");
+		}
+
+		[Test]
+		[ExpectedException(typeof(SyntaxErrorException))]
+		public void ContinueEnabled_DoesNotEnableIfExpression()
+		{
+			NewScript(LuauFeatures.ContinueStatement).DoString("return if true then 1 else 2;");
 		}
 
 		// ---------------------------------------------------------------

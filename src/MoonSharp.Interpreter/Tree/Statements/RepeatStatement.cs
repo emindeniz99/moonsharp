@@ -17,12 +17,15 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		{
 			m_Repeat = CheckTokenType(lcontext, TokenType.Repeat).GetSourceRef();
 
-			lcontext.Scope.PushBlock();
+			var block = lcontext.Scope.PushLoopBlock();
 			m_Block = new CompositeStatement(lcontext);
 
 			Token until = CheckTokenType(lcontext, TokenType.Until);
 
+			var outerUntilBlock = lcontext.Scope.UntilBlock;
+			lcontext.Scope.UntilBlock = block;
 			m_Condition = Expression.Expr(lcontext);
+			lcontext.Scope.UntilBlock = outerUntilBlock;
 
 			m_Until = until.GetSourceRefUpTo(lcontext.Lexer.Current);
 
@@ -48,6 +51,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			int start = bc.GetJumpPointForNextInstruction();
 
 			m_Block.Compile(bc);
+			L.SetContinuePoint(bc);
 
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_Until);

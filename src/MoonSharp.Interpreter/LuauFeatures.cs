@@ -20,8 +20,13 @@ namespace MoonSharp.Interpreter
 		CompoundAssignment = 0x1,
 
 		/// <summary>
+		/// The <c>continue</c> statement. <c>continue</c> stays an ordinary name everywhere else.
+		/// </summary>
+		ContinueStatement = 0x2,
+
+		/// <summary>
 		/// Everything above. Later versions can add to it, so a host that wants a fixed syntax names the features.
 		/// </summary>
-		All = CompoundAssignment,
+		All = CompoundAssignment | ContinueStatement,
 	}
 }

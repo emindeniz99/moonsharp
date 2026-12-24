@@ -109,6 +109,20 @@ namespace MoonSharp.Interpreter.Tree
 		}
 
 
+		/// <summary>
+		/// The token after the current one. Unlike <see cref="PeekNext"/> it leaves the positions of the tokens that
+		/// follow as they are without it.
+		/// </summary>
+		internal Token LookAhead()
+		{
+			int prevLine = m_PrevLineTo;
+			int prevCol = m_PrevColTo;
+			Token next = PeekNext();
+			m_PrevLineTo = prevLine;
+			m_PrevColTo = prevCol;
+			return next;
+		}
+
 		private void CursorNext()
 		{
 			if (CursorNotEof())

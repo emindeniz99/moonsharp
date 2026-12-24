@@ -50,6 +50,13 @@ namespace MoonSharp.Interpreter.Tree
 					return new ReturnStatement(lcontext);
 				case TokenType.Break:
 					return new BreakStatement(lcontext);
+				case TokenType.Name:
+					if (ContinueStatement.IsAt(lcontext))
+					{
+						forceLast = true;
+						return new ContinueStatement(lcontext);
+					}
+					goto default;
 				default:
 					{
 						Token l = lcontext.Lexer.Current;

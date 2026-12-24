@@ -16,9 +16,9 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			m_ScopeTreeHead = m_ScopeTreeRoot = new BuildTimeScopeBlock(null);
 		}
 
-		internal void PushBlock()
+		internal BuildTimeScopeBlock PushBlock()
 		{
-			m_ScopeTreeHead = m_ScopeTreeHead.AddChild();
+			return m_ScopeTreeHead = m_ScopeTreeHead.AddChild();
 		}
 
 		internal RuntimeScopeBlock PopBlock()
@@ -95,6 +95,22 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 		internal void DefineLabel(LabelStatement label)
 		{
 			m_ScopeTreeHead.DefineLabel(label);
+		}
+
+		/// <summary>
+		/// False when no loop of the function is around the statement.
+		/// </summary>
+		internal bool RegisterContinue(Tree.Token token)
+		{
+			var tree = m_ScopeTreeHead;
+
+			while (tree != null && !tree.IsLoop)
+				tree = tree.Parent;
+
+			if (tree != null)
+				tree.RegisterContinue(token);
+
+			return tree != null;
 		}
 
 		internal void RegisterGoto(GotoStatement gotostat)

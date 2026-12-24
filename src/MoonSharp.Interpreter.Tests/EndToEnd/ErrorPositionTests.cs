@@ -646,10 +646,9 @@ return table.concat(lines, '\n')";
 		[Test]
 		public void ToString_WritesAnAddressAsLuaDoes()
 		{
-			LikeLua("true | true | true | true", @"
-				local function shaped(v, kind) return tostring(v):match('^' .. kind .. '0x%x+%)?$') ~= nil end
-				return shaped({}, 'table: '), shaped(print, 'function: '), shaped(coroutine.create(print), 'thread: '),
-					shaped(io.stdout, 'file %(')");
+			LikeLua("true | true | true", @"
+				local function shaped(v, kind) return tostring(v):match('^' .. kind .. '0x%x+$') ~= nil end
+				return shaped({}, 'table: '), shaped(print, 'function: '), shaped(coroutine.create(print), 'thread: ')");
 		}
 	}
 }

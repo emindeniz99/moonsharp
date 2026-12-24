@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using MoonSharp.Interpreter.Interop;
+using MoonSharp.Interpreter.Interop.RegistrationPolicies;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -180,11 +181,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void SharedState_WarmUpRegistersNoType()
 		{
-			new Script(CoreModules.Preset_Complete); // registers the types of its own modules
-			int before = new List<Type>(UserData.GetRegisteredTypes()).Count;
-			Script.WarmUp();
-			Script.WarmUp();
-			Assert.AreEqual(before, new List<Type>(UserData.GetRegisteredTypes()).Count);
+			IRegistrationPolicy policy = UserData.RegistrationPolicy;
+			HashSet<Type> before;
+
+			try
+			{
+				UserData.RegistrationPolicy = InteropRegistrationPolicy.Automatic; // registers every type that a script gets
+				new Script(CoreModules.Preset_Complete); // registers the types of its own modules
+				before = new HashSet<Type>(UserData.GetRegisteredTypes());
+				Script.WarmUp();
+				Script.WarmUp();
+			}
+			finally
+			{
+				UserData.RegistrationPolicy = policy;
+			}
+
+			var added = new List<string>();
+			foreach (Type type in UserData.GetRegisteredTypes())
+				if (!before.Contains(type)) added.Add(type.ToString());
+
+			Assert.AreEqual("", string.Join(", ", added.ToArray()));
 		}
 
 		static void Register(InteropAccessMode mode)

@@ -1410,6 +1410,8 @@ namespace MoonSharp.Interpreter
 			// Descriptors that are not registered, so that no type becomes known to scripts.
 			script.Globals["signed"] = UserData.CreateStatic(new StandardEnumUserDataDescriptor(typeof(SignedFlags)));
 			script.Globals["unsigned"] = UserData.CreateStatic(new StandardEnumUserDataDescriptor(typeof(UnsignedFlags)));
+			script.Globals["reflected"] = CallbackFunction.FromDelegate(script, (Func<int, int>)(x => x), InteropAccessMode.Reflection);
+
 			// Two overloads: more than one are sorted.
 			script.Globals["overloaded"] = new OverloadedMethodMemberDescriptor("overloaded", typeof(Script),
 				new[] { new ObjectCallbackMemberDescriptor("overloaded"), new ObjectCallbackMemberDescriptor("overloaded") }).GetValue(script, script);
@@ -1426,6 +1428,7 @@ namespace MoonSharp.Interpreter
 					pcall(unsigned[name], 1, 1)
 				end
 
+				reflected(1)
 				overloaded()
 				do goto done end
 				::done::
@@ -1436,10 +1439,14 @@ namespace MoonSharp.Interpreter
 			{
 				foreach (DynValue value in values.Tuple)
 				{
-					try { DynValue.FromObject(script, value.ToObject(type)); }
+					try { value.ToObject(type); }
 					catch (ScriptRuntimeException) { }
 				}
 			}
+
+			// Only what never becomes userdata: a policy may register every type that a script gets.
+			foreach (object value in new object[] { 1, 1.5m, 'a', "a", true, new StringBuilder(), values })
+				DynValue.FromObject(script, value);
 
 			values.ToString();
 			values.ToPrintString();

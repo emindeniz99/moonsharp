@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using MoonSharp.Interpreter.Debugging;
 using NUnit.Framework;
 
@@ -240,22 +241,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Aliasing_RecycledCoroutineDoesNotChangeTheDeadOnesUpvalues()
 		{
-			Script s = new Script();
-			DynValue body = s.DoString(@"
-				return function()
-					local v = 'old'
-					captured = function() return v end
-					error('boom')
-				end");
-			DynValue other = s.DoString("return function(a, b, c) local x, y, z = 'new', 'new', 'new' coroutine.yield(x) end");
+			// An error of the script unwinds the frames of the coroutine. An exception of a C# function does not.
+			foreach (string stop in new[] { "error('boom')", "throw()" })
+			{
+				Script s = new Script();
+				s.Globals["throw"] = (Action)(() => { throw new InvalidOperationException(); });
+				DynValue body = s.DoString(@"
+					return function()
+						local v = 'old'
+						captured = function() return v end
+						" + stop + @"
+					end");
+				DynValue other = s.DoString("return function(a, b, c) local x, y, z = 'new', 'new', 'new' coroutine.yield(x) end");
 
-			DynValue co = s.CreateCoroutine(body);
-			Assert.Throws<ScriptRuntimeException>(() => co.Coroutine.Resume());
+				DynValue co = s.CreateCoroutine(body);
+				Assert.Catch<System.Exception>(() => co.Coroutine.Resume());
 
-			DynValue recycled = s.RecycleCoroutine(co.Coroutine, other);
-			recycled.Coroutine.Resume(1, 2, 3);
+				DynValue recycled = s.RecycleCoroutine(co.Coroutine, other);
+				recycled.Coroutine.Resume(1, 2, 3);
 
-			Assert.AreEqual("old", s.Call(s.Globals.Get("captured")).String);
+				Assert.AreEqual("old", s.Call(s.Globals.Get("captured")).String, stop);
+			}
 		}
 
 		[Test]

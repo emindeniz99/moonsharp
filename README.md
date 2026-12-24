@@ -115,7 +115,6 @@ public class Main : MonoBehaviour
 	void Start()
 	{
 		var script = new Script();
-		script.Options.DebugPrint = Debug.Log; // without this, print writes nothing to the console
 		script.DoFile("main.lua");
 	}
 }

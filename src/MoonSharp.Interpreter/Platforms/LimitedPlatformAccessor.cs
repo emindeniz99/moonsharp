@@ -158,7 +158,11 @@ namespace MoonSharp.Interpreter.Platforms
 		/// <exception cref="System.NotImplementedException"></exception>
 		public override void DefaultPrint(string content)
 		{
+#if UNITY_5_3_OR_NEWER
+			UnityEngine.Debug.Log(content);
+#else
 			System.Diagnostics.Debug.WriteLine(content);
+#endif
 		}
 	}
 }

@@ -3132,3 +3132,25 @@ unless a host sets it.
 also in C# code that fills one of the script's tables. The memory that is measured counts as instructions for
 `ScriptOptions.InterruptHandler`, one for each table, string or function. A prime table that the script creates
 (`${ }`) belongs to that `Script`, so another one cannot use it.
+
+## A registered interface has the members of the interfaces it extends
+
+**Before:** a type registered as `interface IBag : INamed` showed only what `IBag` declares itself. `Count` was missing
+from a registered `IList<int>`, because `ICollection<int>` declares it.
+
+**After:** the members of the extended interfaces are there too, by reflection and with the source generator. A property
+or event is left out when two extended interfaces have the name and neither extends the other, as C# cannot tell
+them apart either.
+
+**Affected:** hosts that registered an interface to hide the members of its base interfaces, `Dispose` for example. Put
+`[MoonSharpHideMember("Dispose")]` on the interface to keep one hidden.
+
+## `print` writes to the Unity console
+
+**Before:** in a Unity project that compiles the package, `print` and the output of `debug.debug` went to
+`System.Diagnostics.Debug`, which shows them nowhere, until the host set `ScriptOptions.DebugPrint`.
+
+**After:** they go to `UnityEngine.Debug.Log`. A `DebugPrint` that the host sets wins, as before.
+
+**Affected:** games whose scripts print often. `Debug.Log` collects a stack trace for each line, also in a release
+player. Set `script.Options.DebugPrint = s => { }`, or give the lines to a log of your own.

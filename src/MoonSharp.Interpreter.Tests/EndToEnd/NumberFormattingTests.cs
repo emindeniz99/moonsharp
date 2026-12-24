@@ -81,6 +81,43 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// Numbers whose digits the formatter and the parser of Mono get wrong: a tie at the seventeenth digit, which
+		// it rounds away from zero; numbers below 2.2e-308, which it misreads; and numbers just below a power of ten.
+		// Their shortest text, their text in Lua 5.2.4 and in Lua 5.5.1.
+		static readonly object[][] HardCases =
+		{
+			new object[] { -1207630610.6445312, "-1207630610.6445312", "-1207630610.6445", "-1207630610.6445312" },
+			new object[] { 1450923348986973.2, "1450923348986973.2", "1.450923348987e+15", "1450923348986973.2" },
+			new object[] { -5.0000000171117e-315, "-5.000000017e-315", "-5.0000000171117e-315", "-5.0000000171117e-315" },
+			new object[] { 4.999999987e-315, "4.999999987e-315", "4.9999999874678e-315", "4.99999998746776e-315" },
+			new object[] { 7.4550379608848e-309, "7.4550379608848e-309", "7.4550379608848e-309", "7.4550379608848e-309" },
+			new object[] { 5.0000000000000016e+103, "5.0000000000000016e+103", "5e+103", "5.0000000000000016e+103" },
+			new object[] { 9.9999999999999978e-206, "9.999999999999998e-206", "1e-205", "9.9999999999999978e-206" },
+			new object[] { 9.9999999999996e-206, "9.9999999999996e-206", "9.9999999999996e-206", "9.9999999999996e-206" },
+			new object[] { 99999999999999.6, "99999999999999.6", "1e+14", "99999999999999.6" },
+			new object[] { 0.000099999999999996, "9.9999999999996e-05", "9.9999999999996e-05", "9.9999999999996e-05" },
+		};
+
+		[Test]
+		public void Number_DigitsNeedNoFormatterOfTheRuntime()
+		{
+			Script lua52 = new Script(CoreModules.Preset_Default, LuaVersion.Lua52), lua55 = new Script(CoreModules.Preset_Default, LuaVersion.Lua55);
+
+			foreach (object[] c in HardCases)
+			{
+				double x = (double)c[0];
+				lua52.Globals["x"] = x;
+				lua55.Globals["x"] = x;
+
+				Assert.AreEqual((string)c[1], DynValue.NewNumber(x).ToString(), "DynValue.ToString");
+				Assert.AreEqual("[" + c[1] + "]", lua52.DoString("return json.serialize({ x })").String, "JSON");
+				Assert.AreEqual((string)c[2], lua52.DoString("return tostring(x)").String, "Lua 5.2");
+				Assert.AreEqual("<" + c[2], lua52.DoString("return '<' .. x").String, "Lua 5.2, ..");
+				Assert.AreEqual((string)c[3], lua55.DoString("return tostring(x)").String, "Lua 5.5");
+				Assert.AreEqual("<" + c[3], lua55.DoString("return '<' .. x").String, "Lua 5.5, ..");
+			}
+		}
+
 		// Lua writes a small e. .NET's text has a large one, so every way from a number to text is here.
 		[Test]
 		public void Number_ExponentIsWrittenAsLuaDoesOnEveryWay()

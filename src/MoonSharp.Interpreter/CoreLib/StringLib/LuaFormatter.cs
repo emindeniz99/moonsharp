@@ -582,23 +582,6 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			AppendField(sb, prefix, buf, 0, body.Length, spec, spec.Zero);
 		}
 
-		/// <summary>
-		/// C's "%.<paramref name="precision"/>g" of a finite number, from its exact value, rounded half to even.
-		/// </summary>
-		internal static string General(double d, int precision)
-		{
-			StringBuilder body = t_Body;
-			if (body == null)
-				t_Body = body = new StringBuilder(64);
-			body.Length = 0;
-
-			if (BitConverter.DoubleToInt64Bits(d) < 0)
-				body.Append('-');
-
-			AppendGeneral(body, Math.Abs(d), precision, false, false);
-			return body.ToString();
-		}
-
 		/// <summary>%f: <paramref name="ad"/> rounded to <paramref name="precision"/> decimals.</summary>
 		static void AppendFixed(StringBuilder sb, double ad, int precision, bool alternate)
 		{
@@ -823,6 +806,37 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		/// </summary>
 		static int RoundedDigits(double ad, int k)
 		{
+			ulong q;
+			BigInteger big;
+
+			if (TryRounded(ad, k, out q, out big))
+				return WriteDigits(q);
+
+			string text = big.ToString(CultureInfo.InvariantCulture);
+			text.CopyTo(0, DigitBuffer(text.Length), 0, text.Length);
+			return text.Length;
+		}
+
+		/// <summary>
+		/// round(<paramref name="ad"/> / 10^<paramref name="k"/>) as <see cref="RoundedDigits"/> rounds it, for a
+		/// result that the caller knows to be below 2^64.
+		/// </summary>
+		internal static ulong Rounded(double ad, int k)
+		{
+			ulong q;
+			BigInteger big;
+			return TryRounded(ad, k, out q, out big) ? q : (ulong)big;
+		}
+
+		internal static ulong Pow10(int exponent)
+		{
+			return s_Pow10[exponent];
+		}
+
+		// The rounded quotient in q when 128 bits are enough for it, otherwise in big.
+		static bool TryRounded(double ad, int k, out ulong q, out BigInteger big)
+		{
+			big = default(BigInteger);
 			long bits = BitConverter.DoubleToInt64Bits(ad);
 			int biased = (int)(bits >> 52) & 0x7FF;
 			ulong m = (ulong)bits & 0xFFFFFFFFFFFFFUL;
@@ -838,8 +852,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				e = biased - 1075;
 			}
 
+			q = 0;
+
 			if (m == 0)
-				return WriteDigits(0);
+				return true;
 
 			while ((m & 1) == 0)
 			{
@@ -847,9 +863,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				e++;
 			}
 
-			ulong q;
 			if (TryRoundSmall(m, e, k, out q))
-				return WriteDigits(q);
+				return true;
 
 			// ad = m * 2^e: num / den = ad / 10^k.
 			BigInteger num = new BigInteger(m), den = BigInteger.One;
@@ -867,9 +882,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (c > 0 || (c == 0 && !quot.IsEven))
 				quot += BigInteger.One;
 
-			string text = quot.ToString(CultureInfo.InvariantCulture);
-			text.CopyTo(0, DigitBuffer(text.Length), 0, text.Length);
-			return text.Length;
+			big = quot;
+			return false;
 		}
 
 		static int WriteDigits(ulong v)

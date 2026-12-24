@@ -1,6 +1,7 @@
 using System;
-using System.Globalization;
-using System.Text;
+using System.Numerics;
+using System.Threading;
+using MoonSharp.Interpreter.CoreLib.StringLib;
 
 namespace MoonSharp.Interpreter
 {
@@ -8,12 +9,78 @@ namespace MoonSharp.Interpreter
 	/// Turns numbers into text the same way on every runtime. .NET Core 3.0 and later print the shortest
 	/// text that parses back to the same double; .NET Framework, Mono and Unity (Mono and IL2CPP) stop at
 	/// 15 significant digits and print "0" for negative zero, so the same script printed 9007199254740992
-	/// on one host and 9.00719925474099E+15 on another. This gives .NET Core's digits everywhere.
+	/// on one host and 9.00719925474099E+15 on another. The digits here come from the exact value of the
+	/// double by integer arithmetic (<see cref="LuaFormatter.Rounded"/>), and whether a text reads back as the
+	/// number is decided the same way: no runtime formats or parses a number for them. Mono rounds the
+	/// seventeenth digit of a tie away from zero and misreads numbers below 2.2e-308.
 	/// </summary>
 	internal static class NumberFormatting
 	{
-		const double SmallestNormal = 2.2250738585072014E-308;
 		const double TwoPow53 = 9007199254740992.0;
+
+		// The powers of ten that a double holds exactly.
+		static readonly double[] s_Exact =
+		{
+			1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
+		};
+
+		// The texts of the whole numbers from 0 to 1023, each made when it is first asked for: a score, a level, an
+		// index or a count is written again and again.
+		static readonly string[] s_Small = new string[1024];
+
+		// One buffer for the characters of a number. A thread takes it and puts it back; a second thread that
+		// comes meanwhile makes its own.
+		static char[] s_Buffer;
+
+		const int BufferLength = 48; // the longest text: a sign, 17 digits, a point, "e-324"; or 16 zeros after "0."
+
+		static char[] Rent()
+		{
+			return Interlocked.Exchange(ref s_Buffer, null) ?? new char[BufferLength];
+		}
+
+		static string Take(char[] buffer, int start, int end)
+		{
+			string text = new string(buffer, start, end - start);
+			Volatile.Write(ref s_Buffer, buffer);
+			return text;
+		}
+
+		/// <summary>
+		/// The decimal digits of an integer, as C's "%lld".
+		/// </summary>
+		internal static string ToString(long i)
+		{
+			if ((ulong)i < (ulong)s_Small.Length)
+			{
+				string small = s_Small[i];
+
+				if (small != null)
+					return small;
+			}
+
+			char[] buffer = Rent();
+			int at = buffer.Length;
+			ulong magnitude = i < 0 ? (ulong)(-i) : (ulong)i; // the least integer is its own negative, and 2^63 as ulong
+
+			do
+			{
+				ulong tenth = magnitude / 10;
+				buffer[--at] = (char)('0' + (int)(magnitude - tenth * 10));
+				magnitude = tenth;
+			}
+			while (magnitude != 0);
+
+			if (i < 0)
+				buffer[--at] = '-';
+
+			string text = Take(buffer, at, buffer.Length);
+
+			if ((ulong)i < (ulong)s_Small.Length)
+				s_Small[i] = text;
+
+			return text;
+		}
 
 		/// <summary>
 		/// .NET Core's shortest round-trip text in the invariant culture: the fewest significant digits that
@@ -34,44 +101,27 @@ namespace MoonSharp.Interpreter
 				return d > 0 ? "inf" : "-inf";
 
 			if (d > -1e15 && d < 1e15 && Math.Floor(d) == d)
-				return ((long)d).ToString(CultureInfo.InvariantCulture);
+				return ToString((long)d);
 
-			// Scientific text with the shortest precision, for example -7.598786874487429E+016.
-			string sci = Scientific(d, ShortestPrecision(d));
-			int ePos = sci.IndexOf('E');
-			int start = sci[0] == '-' ? 1 : 0;
-			string digits = sci.Substring(start, ePos - start).Replace(".", "").TrimEnd('0');
-			int exponent = int.Parse(sci.Substring(ePos + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+			double ad = Math.Abs(d);
+			int exponent, count;
+			ulong digits = 0;
 
-			StringBuilder sb = new StringBuilder(digits.Length + 8);
-			if (start == 1)
-				sb.Append('-');
-
-			if (exponent > -5 && exponent < 17)
+			// For normal numbers a 15-digit rounding already ends in zeros when fewer digits suffice; subnormals
+			// carry fewer digits, so a 15-digit rounding can read back without being the shortest (5e-324).
+			for (count = ad < SmallestNormal ? 1 : 15; ; count++)
 			{
-				if (exponent < 0)
-				{
-					sb.Append("0.").Append('0', -exponent - 1).Append(digits);
-				}
-				else if (digits.Length <= exponent + 1)
-				{
-					sb.Append(digits).Append('0', exponent + 1 - digits.Length);
-				}
-				else
-				{
-					sb.Append(digits, 0, exponent + 1).Append('.').Append(digits, exponent + 1, digits.Length - exponent - 1);
-				}
-			}
-			else
-			{
-				sb.Append(digits[0]);
-				if (digits.Length > 1)
-					sb.Append('.').Append(digits, 1, digits.Length - 1);
-				sb.Append('e').Append(exponent < 0 ? '-' : '+').Append(Math.Abs(exponent).ToString("00", CultureInfo.InvariantCulture));
+				digits = Digits(ad, count, out exponent);
+
+				if (count == 17 || ReadsBack(digits, exponent - (count - 1), ad))
+					break;
 			}
 
-			return sb.ToString();
+			char[] buffer = Rent();
+			return Take(buffer, 0, Write(buffer, d < 0, digits, count, exponent, exponent > -5 && exponent < 17, false));
 		}
+
+		const double SmallestNormal = 2.2250738585072014E-308;
 
 		/// <summary>
 		/// A number as a Lua 5.2 script writes it: C's "%.14g" (LUA_NUMBER_FMT), so 100 * 1.1 is "110" and 1 / 3 is
@@ -81,7 +131,7 @@ namespace MoonSharp.Interpreter
 		internal static string ToLua52String(double d)
 		{
 			if (d >= -TwoPow53 && d <= TwoPow53 && Math.Floor(d) == d)
-				return d == 0 && (1 / d) < 0 ? "-0" : ((long)d).ToString(CultureInfo.InvariantCulture);
+				return d == 0 && (1 / d) < 0 ? "-0" : ToString((long)d);
 
 			if (double.IsNaN(d))
 				return "nan";
@@ -89,7 +139,10 @@ namespace MoonSharp.Interpreter
 			if (double.IsInfinity(d))
 				return d > 0 ? "inf" : "-inf";
 
-			return CoreLib.StringLib.LuaFormatter.General(d, 14);
+			int exponent;
+			ulong digits = Digits(Math.Abs(d), 14, out exponent);
+			char[] buffer = Rent();
+			return Take(buffer, 0, Write(buffer, d < 0, digits, 14, exponent, exponent >= -4 && exponent < 14, false));
 		}
 
 		/// <summary>
@@ -107,6 +160,8 @@ namespace MoonSharp.Interpreter
 			if (d == 0)
 				return (1 / d) < 0 ? "-0.0" : "0.0";
 
+			char[] buffer;
+
 			// At most six decimals and below 1e9, which is most of what a script prints: the quotient of an
 			// integer of fewer than 16 digits and 1e6 is the double nearest to it, so those digits are "%.15g".
 			double scaled = d * 1e6;
@@ -118,91 +173,232 @@ namespace MoonSharp.Interpreter
 				long whole = m / 1000000;
 				int fraction = (int)(m % 1000000);
 				int decimals = 6;
-				char[] text = new char[18]; // a sign, nine digits, the point, six decimals
-				int at = text.Length;
+				buffer = Rent();
+				int at = buffer.Length;
 
 				for (; decimals > 1 && fraction % 10 == 0; decimals--)
 					fraction /= 10;
 
 				for (; decimals > 0; decimals--, fraction /= 10)
-					text[--at] = (char)('0' + fraction % 10);
+					buffer[--at] = (char)('0' + fraction % 10);
 
-				text[--at] = '.';
+				buffer[--at] = '.';
 
 				do
 				{
-					text[--at] = (char)('0' + whole % 10);
+					buffer[--at] = (char)('0' + whole % 10);
 					whole /= 10;
 				}
 				while (whole != 0);
 
 				if (d < 0)
-					text[--at] = '-';
+					buffer[--at] = '-';
 
-				return new string(text, at, text.Length - at);
+				return Take(buffer, at, buffer.Length);
 			}
 
-			int precision = RoundTrips(Scientific(d, 15), d) ? 15 : 17;
-			string sci = Scientific(d, precision);
-			int ePos = sci.IndexOf('E');
-			int start = sci[0] == '-' ? 1 : 0;
-			string digits = sci.Substring(start, ePos - start).Replace(".", "").TrimEnd('0');
-			int exponent = int.Parse(sci.Substring(ePos + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+			double ad = Math.Abs(d);
+			int exponent, count = 15;
+			ulong digits = Digits(ad, 15, out exponent);
 
-			StringBuilder sb = new StringBuilder(digits.Length + 8);
-			if (start == 1)
-				sb.Append('-');
+			if (!ReadsBack(digits, exponent - 14, ad))
+				digits = Digits(ad, count = 17, out exponent);
 
-			if (exponent < -4 || exponent >= precision)
-			{
-				sb.Append(digits[0]);
-				if (digits.Length > 1)
-					sb.Append('.').Append(digits, 1, digits.Length - 1);
-				sb.Append('e').Append(exponent < 0 ? '-' : '+').Append(Math.Abs(exponent).ToString("00", CultureInfo.InvariantCulture));
-			}
-			else if (exponent < 0)
-			{
-				sb.Append("0.").Append('0', -exponent - 1).Append(digits);
-			}
-			else if (digits.Length <= exponent + 1)
-			{
-				sb.Append(digits).Append('0', exponent + 1 - digits.Length).Append(".0");
-			}
-			else
-			{
-				sb.Append(digits, 0, exponent + 1).Append('.').Append(digits, exponent + 1, digits.Length - exponent - 1);
-			}
-
-			return sb.ToString();
+			buffer = Rent();
+			return Take(buffer, 0, Write(buffer, d < 0, digits, count, exponent, exponent >= -4 && exponent < count, true));
 		}
 
-		// The fewest significant digits whose rounding reads back as d. For normal numbers a 15-digit
-		// rounding already ends in zeros when fewer digits suffice; subnormals carry fewer digits, so a
-		// 15-digit rounding can round-trip without being the shortest (5E-324).
-		static int ShortestPrecision(double d)
+		/// <summary>
+		/// The <paramref name="count"/> significant digits (1 to 17) of <paramref name="ad"/>, a finite number above
+		/// zero, rounded half to even from its exact value, and the decimal exponent of the first of them.
+		/// </summary>
+		static ulong Digits(double ad, int count, out int exponent)
 		{
-			int from = (d > -SmallestNormal && d < SmallestNormal) ? 1 : 15;
+			long bits = BitConverter.DoubleToInt64Bits(ad);
+			int binary = (int)(bits >> 52) - 1023;
 
-			for (int precision = from; precision < 17; precision++)
+			if (binary == -1023)
 			{
-				if (RoundTrips(Scientific(d, precision), d))
-					return precision;
+				// A subnormal: the place of its highest bit.
+				binary = -1075;
+
+				for (long m = bits; m != 0; m >>= 1)
+					binary++;
 			}
 
-			return 17;
+			// log10(2) is a little more than 1233/4096: an estimate that is at most one too low or too high for the
+			// power of two below the number, whose own exponent is that or one more. The count of digits settles it.
+			exponent = (binary * 1233) >> 12;
+
+			while (true)
+			{
+				ulong digits = LuaFormatter.Rounded(ad, exponent - (count - 1));
+
+				if (digits >= LuaFormatter.Pow10(count))
+				{
+					exponent++;
+				}
+				else if (digits < LuaFormatter.Pow10(count - 1))
+				{
+					exponent--;
+				}
+				else if (digits == LuaFormatter.Pow10(count - 1))
+				{
+					// 1000...: the number itself, or a number just below it with an exponent that was estimated one
+					// too high, so that it was rounded up one digit too early (9.999999999999998e-206 with 16 digits).
+					ulong lower = LuaFormatter.Rounded(ad, exponent - count);
+
+					if (lower >= LuaFormatter.Pow10(count))
+						return digits;
+
+					exponent--;
+					return lower;
+				}
+				else
+				{
+					return digits;
+				}
+			}
 		}
 
-		static string Scientific(double d, int precision)
+		/// <summary>
+		/// Whether the decimal <paramref name="digits"/> * 10^<paramref name="scale"/> is read as
+		/// <paramref name="ad"/>: whether no other double is nearer to it (and at the middle between two, whether
+		/// <paramref name="ad"/> is the one with the even mantissa).
+		/// </summary>
+		static bool ReadsBack(ulong digits, int scale, double ad)
 		{
-			return d.ToString("E" + (precision - 1).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+			// Both operands are exact, so the one multiplication or division rounds as a reader of the text must.
+			if (digits <= (ulong)TwoPow53 && scale >= -22 && scale <= 22)
+				return (scale >= 0 ? (long)digits * s_Exact[scale] : (long)digits / s_Exact[-scale]) == ad;
+
+			long bits = BitConverter.DoubleToInt64Bits(ad);
+			int biased = (int)(bits >> 52);
+			long mantissa = bits & 0xFFFFFFFFFFFFFL;
+			int binary = biased == 0 ? -1074 : biased - 1075;
+
+			if (biased != 0)
+				mantissa |= 1L << 52;
+
+			// The decimal, the number and the distance to the next double, all times 10^-scale and 2^-binary
+			// where those are fractions.
+			BigInteger tens = BigInteger.Pow(10, Math.Abs(scale));
+			BigInteger text = digits, number = mantissa, step = BigInteger.One;
+
+			if (scale >= 0) text *= tens;
+			else { number *= tens; step = tens; }
+
+			if (binary >= 0) { number <<= binary; step <<= binary; }
+			else text <<= -binary;
+
+			BigInteger off = text - number;
+
+			if (off.Sign == 0)
+				return true;
+
+			// Below a power of two the doubles are half as far apart.
+			if (off.Sign < 0 && mantissa == 1L << 52 && biased > 1)
+				return BigInteger.Abs(off) * 4 <= step;
+
+			int side = (BigInteger.Abs(off) * 2).CompareTo(step);
+			return side < 0 || (side == 0 && (mantissa & 1) == 0);
 		}
 
-		// TryParse, not Parse: Mono and .NET Framework throw on a rounding above double.MaxValue
-		// (1.79769313486232E+308) where .NET Core returns infinity.
-		static bool RoundTrips(string s, double d)
+		/// <summary>
+		/// Writes <paramref name="digits"/>, which has <paramref name="count"/> digits and whose first digit stands
+		/// for 10^<paramref name="exponent"/>, without the zeros at its end: as C's "%g" writes it, with a point
+		/// inside (<paramref name="plain"/>) or as 1.5e+17. <paramref name="float55"/> adds the ".0" of Lua 5.5 to
+		/// a text that would look like an integer. Returns the length.
+		/// </summary>
+		static int Write(char[] buffer, bool negative, ulong digits, int count, int exponent, bool plain, bool float55)
 		{
-			double r;
-			return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out r) && r == d;
+			int at = 0;
+
+			if (negative)
+				buffer[at++] = '-';
+
+			while (count > 1 && digits % 10 == 0)
+			{
+				digits /= 10;
+				count--;
+			}
+
+			if (!plain)
+			{
+				// d.ddde+XX: the digits one place to the right, then the first of them before the point.
+				Put(buffer, at + 1, digits, count);
+				buffer[at] = buffer[at + 1];
+
+				if (count > 1)
+				{
+					buffer[at + 1] = '.';
+					at += count + 1;
+				}
+				else
+				{
+					at++;
+				}
+
+				buffer[at++] = 'e';
+				buffer[at++] = exponent < 0 ? '-' : '+';
+
+				int e = Math.Abs(exponent);
+
+				if (e >= 100)
+					buffer[at++] = (char)('0' + e / 100);
+
+				buffer[at++] = (char)('0' + e / 10 % 10);
+				buffer[at++] = (char)('0' + e % 10);
+				return at;
+			}
+
+			if (exponent < 0)
+			{
+				buffer[at++] = '0';
+				buffer[at++] = '.';
+
+				for (int zeros = -exponent - 1; zeros > 0; zeros--)
+					buffer[at++] = '0';
+
+				Put(buffer, at, digits, count);
+				return at + count;
+			}
+
+			if (count <= exponent + 1)
+			{
+				Put(buffer, at, digits, count);
+				at += count;
+
+				for (int zeros = exponent + 1 - count; zeros > 0; zeros--)
+					buffer[at++] = '0';
+
+				if (float55)
+				{
+					buffer[at++] = '.';
+					buffer[at++] = '0';
+				}
+
+				return at;
+			}
+
+			// The digits one place to the right, then those before the point back by one.
+			Put(buffer, at + 1, digits, count);
+
+			for (int k = 0; k <= exponent; k++)
+				buffer[at + k] = buffer[at + k + 1];
+
+			buffer[at + exponent + 1] = '.';
+			return at + count + 1;
+		}
+
+		static void Put(char[] buffer, int at, ulong digits, int count)
+		{
+			for (int k = at + count - 1; k >= at; k--)
+			{
+				ulong tenth = digits / 10;
+				buffer[k] = (char)('0' + (int)(digits - tenth * 10));
+				digits = tenth;
+			}
 		}
 	}
 }

@@ -141,13 +141,25 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return c >= '0' && c <= '9';
 		}
 
+		// string.IndexOf for a handful of flags: it costs more to call than these comparisons.
+		static bool Has(string flags, char c)
+		{
+			for (int k = 0; k < flags.Length; k++)
+			{
+				if (flags[k] == c)
+					return true;
+			}
+
+			return false;
+		}
+
 		// Lua 5.4's checkformat: each conversion takes the flags that C defines for it, a width of two digits
 		// that does not start with '0', and a precision where it means something. i is after the '%'.
 		static void CheckSpec55(string fmt, int i, CallbackArguments args, int arg)
 		{
 			int end = i;
 
-			while (end < fmt.Length && (IsDigit(fmt[end]) || "-+ #0.".IndexOf(fmt[end]) >= 0))
+			while (end < fmt.Length && (IsDigit(fmt[end]) || Has("-+ #.", fmt[end])))
 				end++;
 
 			if (end - i >= 22)
@@ -173,9 +185,13 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					throw new ScriptRuntimeException("invalid conversion '%{0}' to 'format'", fmt.Substring(i, Math.Min(end + 1, fmt.Length) - i));
 			}
 
+			// Nothing between the '%' and the conversion: nothing to check.
+			if (end == i)
+				return;
+
 			int p = i;
 
-			while (flags.IndexOf(fmt[p]) >= 0)
+			while (Has(flags, fmt[p]))
 				p++;
 
 			if (fmt[p] != '0')

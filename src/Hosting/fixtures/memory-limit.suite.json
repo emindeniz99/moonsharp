@@ -1,0 +1,16 @@
+{
+  "suite": "memory-limit",
+  "description": "The memory limit of a context (context.memoryLimit, ScriptHost.MemoryLimit; docs/hosting.md, Limits). A script that needs more than 16 MB gets the error 'not enough memory', which pcall catches; what it prints and the JSON of its result may take as much each. The instruction limit only ends a case when the memory limit does not.",
+  "context": { "memoryLimit": 16777216, "instructionLimit": 10000000 },
+  "cases": [
+    {"name": "a script under the limit returns", "op": "run", "chunk": "memory.lua", "source": "local t = {}\nfor i = 1, 100000 do t[i] = i end\nreturn #t", "expect": 100000},
+    {"name": "a table that grows forever", "op": "run", "chunk": "memory.lua", "source": "local t = {}\nwhile true do\n  t[#t + 1] = {}\nend", "expectError": {"kind": "runtime", "messageContains": "not enough memory", "line": 3}},
+    {"name": "a string that doubles forever", "op": "run", "chunk": "memory.lua", "source": "local s = 'x'\nwhile true do s = s .. s end", "expectError": {"kind": "runtime", "messageContains": "not enough memory", "line": 2}},
+    {"name": "garbage does not count", "op": "run", "chunk": "memory.lua", "source": "local n = 0\nfor i = 1, 1000 do n = n + #string.rep('x', 100000) end\nreturn n", "expect": 100000000, "note": "200 MB in all"},
+    {"name": "pcall catches the error and the memory comes back", "op": "run", "chunk": "memory.lua", "source": "local function fill()\n  local t = {}\n  while true do t[#t + 1] = {} end\nend\nlocal n = 0\nfor i = 1, 3 do\n  local ok, message = pcall(fill)\n  if not ok and message:find('not enough memory', 1, true) then n = n + 1 end\nend\nreturn n", "expect": 3},
+    {"name": "output longer than the limit", "op": "run", "chunk": "memory.lua", "source": "local s = string.rep('x', 1000000)\nfor i = 1, 100 do print(s) end", "expectError": {"kind": "runtime", "messageContains": "not enough memory", "line": 2}, "note": "the output is not a value of the script"},
+    {"name": "a result that holds one long string many times", "op": "run", "chunk": "memory.lua", "source": "local s, t = string.rep('x', 1000000), {}\nfor i = 1, 100 do t[i] = s end\nreturn t", "expectError": {"kind": "runtime", "messageContains": "not enough memory"}, "note": "100 MB of JSON from 2 MB of values"},
+    {"name": "a result that holds itself twice at 22 levels", "op": "run", "chunk": "memory.lua", "source": "local t = { 1 }\nfor i = 1, 22 do t = { t, t } end\nreturn t", "expectError": {"kind": "runtime", "messageContains": "not enough memory"}},
+    {"name": "the context works after the errors", "op": "run", "chunk": "memory.lua", "source": "return 1 + 1", "expect": 2}
+  ]
+}

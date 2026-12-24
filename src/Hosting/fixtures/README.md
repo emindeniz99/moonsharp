@@ -32,6 +32,7 @@ check follows quickjs-ng's test262 runner.
 | `int64` | The `int64` and `uint64` modules and `json.parse`'s `"int64"` and `"string"` modes |
 | `limits` | The per-call instruction limit (`interrupted` errors that `pcall` cannot catch, a usable context afterwards) and the stack guard for recursion through CLR callbacks |
 | `time-limit` | The per-call time limit |
+| `memory-limit` | The memory limit of a context |
 
 The expectations are what MoonSharp does today on every host. Where that differs
 from reference Lua 5.2, the case has a `note` saying what Lua 5.2 does; some of
@@ -45,7 +46,7 @@ owner decided for the table rewrite (docs/ROADMAP.md).
 {
   "suite": "logic",
   "description": "...",
-  "context": { "int64": true, "instructionLimit": 1000000, "timeLimitMs": 100 },
+  "context": { "int64": true, "instructionLimit": 1000000, "timeLimitMs": 100, "memoryLimit": 16777216 },
   "modules": { "offers": "scripts/offers.lua" },
   "cases": [
     { "name": "...", "module": "offers", "function": "select_offers", "args": [ ... ], "expect": ... },
@@ -61,8 +62,8 @@ owner decided for the table rewrite (docs/ROADMAP.md).
 
 - Each suite gets one fresh script context. `context.int64` creates it with the
   int64 and uint64 modules (`ScriptHost.Create(true)`); without it the context has
-  `ScriptHost.PortableModules`. `context.instructionLimit` and
-  `context.timeLimitMs` set the context's limits for each call
+  `ScriptHost.PortableModules`. `context.instructionLimit`,
+  `context.timeLimitMs` and `context.memoryLimit` set the context's limits
   (docs/hosting.md, "Limits").
 - `modules` (optional) maps module ids to files, relative to the suite. Every
   module is loaded into the suite's context, so modules can `require` each other.

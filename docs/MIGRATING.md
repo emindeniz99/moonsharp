@@ -3132,3 +3132,13 @@ unless a host sets it.
 also in C# code that fills one of the script's tables. The memory that is measured counts as instructions for
 `ScriptOptions.InterruptHandler`, one for each table, string or function. A prime table that the script creates
 (`${ }`) belongs to that `Script`, so another one cannot use it.
+
+## Host contexts can limit their memory
+
+`create` takes a `memoryLimit` in bytes ([hosting.md](hosting.md#memory)). Contexts created without it behave as
+before. Signatures that changed:
+
+- C: `moonsharp_context_create` has a fourth parameter, `int64_t memory_limit`; pass 0 for no limit.
+- Java: the record `ContextOptions` has a fourth component, `memoryLimit`. Code that calls its constructor must pass
+  it; `ContextOptions.DEFAULT.with...` keeps working.
+- Browser: the export `CreateContext` takes one more number; `createContext(options)` in TypeScript keeps working.

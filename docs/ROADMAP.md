@@ -273,7 +273,6 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - Publish per-host corpus results over time, as JsonLogic's compat tables do.
 - Hosting limits follow-ups ([hosting.md](hosting.md), "Limits"):
   - steps inside library calls are not instructions, so an instruction limit alone does not stop one long `gsub` or `sort` (a time limit does since `fix/vm-correctness`, and what goes over a long string or table counts since `fix/hostile-scripts`);
-  - no memory limit per context: in process one capped .NET heap serves every context;
   - cancelling a running call from another thread (for example a Java `Future.cancel` reaching the context), on top of the time limit;
   - in-process builds for macOS and Windows, which the default would need.
 - Browser budget ([hosting.md](hosting.md), "Browser budget"): `InvariantTimezone` stays off, so `os.date` keeps the user's local time (owner, 2026-10-29; it would save 67 KB brotli). Still open: which assumption replaces the 5 s target, which the 1.10 MB download alone misses (5.2 s at 1.6 Mbit/s).
@@ -321,8 +320,9 @@ what is left and what "done" means.
      Read-only tables (`Table.ReadOnly`, `Script.MakeLibrariesReadOnly()`) and a memory limit per `Script`
      (`Script.MemoryLimit`; [research/2026-12-23-memory-limit.md](research/2026-12-23-memory-limit.md)), both
      `feat/script-sandbox` and both off by default.
-   - Left: the hosting contract has no option for either, so the CLI worker, the browser and the Java hosts
-     cannot use them. The cost of a memory measurement on a phone (IL2CPP) is not measured [U].
+     The hosting contract has the memory limit as `memoryLimit` on every host (`feat/hosting-memory-limit`).
+   - Left: the hosting contract has no option for read-only libraries, so the CLI worker, the browser and the
+     Java hosts cannot use them. The cost of a memory measurement on a phone (IL2CPP) is not measured [U].
    - Done when: a suite of hostile scripts (replace library functions, grow a table forever, build a
      huge string, recurse deeply, loop forever) ends each with a catchable error and leaves the host and
      its other contexts working, on every host.

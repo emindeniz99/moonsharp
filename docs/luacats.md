@@ -44,6 +44,8 @@ longer produced.
 From C#, for example in an editor tool:
 
 ```csharp
+using MoonSharp.LuaCats;
+
 LuaCatsResult result = LuaCatsGenerator.Generate(ScriptApi.CreateScript());
 result.WriteTo("scripts/types");
 File.WriteAllText("scripts/.luarc.json", result.CreateLuarc("types"));

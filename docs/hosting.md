@@ -32,6 +32,9 @@ dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli
 dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll test src/Hosting/fixtures
 ```
 
+`moonsharp-host run rules.lua input.json` runs one script and prints the envelope described below. It takes
+`--luau`, `--memory-limit <bytes>`, `--time-limit <ms>` and `--instruction-limit <n>`.
+
 `test` runs the conformance corpus in `src/Hosting/fixtures` and checks the
 results against `known-failures/dotnet.json`; the browser smoke test and the
 Java conformance tests do the same for their hosts. The corpus format and the
@@ -227,11 +230,31 @@ reply per line on stdout, in order:
 ```
 
 `args` may also be sent as text in `argsJson`, and `input` (for `run`) as
-`inputJson`.
+`inputJson`. A field that an operation does not have is an error of the kind `host`.
 `{"id":3,"op":"create","context":"c2","int64":true,"luau":true,"instructionLimit":1000000,"timeLimitMs":100,"memoryLimit":67108864}`
 creates a context with options. Run several workers for parallel
 calls: `MoonSharpPool` keeps a fixed set, loads every module into each of them,
 and replaces a worker that dies.
+
+The client is not in a Maven repository. Install it from the source, and build the worker:
+
+```sh
+mvn -f src/Hosting/java/pom.xml install -DskipTests -pl client -am
+dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli
+```
+
+Then depend on `org.moonsharp.hosting:moonsharp-client:0.1.0-SNAPSHOT`:
+
+```java
+try (MoonSharpWorker worker = MoonSharpWorker.startDll(".../MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll")) {
+    // no int64, no Luau, no instruction limit, 100 ms, 64 MB
+    worker.create("rules", new ContextOptions(false, false, 0, 100, 64L << 20));
+    worker.load("rules", "eligibility", source).valueOrThrow();
+    boolean ok = worker.invoke("rules", "eligibility", "eligible", Map.of("level", 12)).valueOrThrow().asBoolean();
+}
+```
+
+`src/Hosting/java/spring-sample` is a Spring Boot application with a pool of workers.
 
 The worker is the default. The next section describes the in-process
 alternative, when to use it and why the worker stays the default.
@@ -734,6 +757,14 @@ one, through the operations above.
 
 ## Browser notes
 
+- To try it, build the playground and serve it. A page that is opened as a file cannot start the runtime.
+
+  ```sh
+  cd src/Hosting/browser
+  dotnet workload install wasm-tools --version 10.0.402
+  npm ci && npx tsc -p tsconfig.json && dotnet publish -c Release
+  node test/serve.mjs bin/Release/net10.0/publish/wwwroot ../fixtures   # http://127.0.0.1:8080/
+  ```
 - The build trims `MoonSharp.Interpreter` like any other assembly. MoonSharp
   registers its standard library through reflection; the interpreter's
   embedded `ILLink.Descriptors.xml` keeps those methods, which trimming would

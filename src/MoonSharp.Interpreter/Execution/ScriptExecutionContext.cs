@@ -417,7 +417,8 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public DynValue Await(System.Threading.Tasks.Task task)
 		{
-			return Await(ScriptAwaitable.FromTask(task));
+			// done, as most are in some games: no object for the wait
+			return task.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? DynValue.Void : Await(ScriptAwaitable.FromTask(task));
 		}
 
 		/// <summary>
@@ -425,7 +426,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public DynValue Await<T>(System.Threading.Tasks.Task<T> task)
 		{
-			return Await(ScriptAwaitable.FromTask(task));
+			return task.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? Return((object)task.Result) : Await(ScriptAwaitable.FromTask(task));
 		}
 
 		/// <summary>

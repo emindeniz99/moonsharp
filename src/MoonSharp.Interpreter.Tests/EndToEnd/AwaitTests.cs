@@ -104,7 +104,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsNotNull(ex, run.Exception.InnerException.ToString());
 			StringAssert.Contains("no network", ex.Message);
 			StringAssert.Contains(":(2,", ex.DecoratedMessage);
-			Assert.IsInstanceOf<InvalidOperationException>(ex.InnerException);
+			Assert.IsTrue(ex.InnerException is InvalidOperationException);
 		}
 
 		[Test]
@@ -271,8 +271,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			Host host = new Host();
 
-			Assert.IsInstanceOf<ScriptRuntimeException>(host.Run("error('boom')").Exception.InnerException);
-			Assert.IsInstanceOf<SyntaxErrorException>(host.Run("this is no lua").Exception.InnerException);
+			Assert.IsTrue(host.Run("error('boom')").Exception.InnerException is ScriptRuntimeException);
+			Assert.IsTrue(host.Run("this is no lua").Exception.InnerException is SyntaxErrorException);
 		}
 
 		[Test]
@@ -366,7 +366,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				host.Pending["a"].SetResult("x");
 
 			Assert.IsTrue(run.IsFaulted, "a script that waits in a loop is stopped");
-			Assert.IsInstanceOf<ScriptInterruptedException>(run.Exception.InnerException);
+			Assert.IsTrue(run.Exception.InnerException is ScriptInterruptedException);
 			Assert.GreaterOrEqual(seen, 100000);
 			Assert.Less(seen, 120000);
 		}

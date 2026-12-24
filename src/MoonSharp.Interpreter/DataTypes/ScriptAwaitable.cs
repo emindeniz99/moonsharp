@@ -81,7 +81,7 @@ namespace MoonSharp.Interpreter
 		public static DynValue Wait(Script script, object awaitable, Type declaredType)
 		{
 			AwaitPattern pattern = AwaitPattern.For(declaredType);
-			return pattern == null ? DynValue.FromObject(script, awaitable) : pattern.Return(script, awaitable);
+			return pattern == null ? DynValue.FromObject(script, awaitable) : pattern.Return(null, script, awaitable);
 		}
 
 		/// <summary>
@@ -212,7 +212,9 @@ namespace MoonSharp.Interpreter
 		/// What a function returns for <paramref name="awaitable"/>: its result when the work is done, a request to
 		/// wait otherwise.
 		/// </summary>
-		public DynValue Return(Script script, object awaitable)
+		/// <param name="context">The context of the call, or null: a result that is there goes back through it,
+		/// without a DynValue.</param>
+		public DynValue Return(ScriptExecutionContext context, Script script, object awaitable)
 		{
 			if (awaitable == null)
 				return DynValue.Nil;
@@ -220,7 +222,7 @@ namespace MoonSharp.Interpreter
 			Task task = awaitable as Task;
 
 			if (task != null && task.Status == TaskStatus.RanToCompletion)
-				return TaskResult(script, task);
+				return TaskResult(context, script, task);
 
 			return ScriptAwaitable.Wait(script, Awaitable(awaitable));
 		}
@@ -234,7 +236,7 @@ namespace MoonSharp.Interpreter
 		}
 
 		// The common results without a box. A Task<int> is no Task<object>, so each type is asked for.
-		private DynValue TaskResult(Script script, Task task)
+		private DynValue TaskResult(ScriptExecutionContext context, Script script, Task task)
 		{
 			if (!m_HasResult)
 				return DynValue.Void;
@@ -242,7 +244,7 @@ namespace MoonSharp.Interpreter
 			Task<string> text = task as Task<string>;
 
 			if (text != null)
-				return text.Result == null ? DynValue.Nil : DynValue.NewString(text.Result);
+				return context != null ? context.Return(text.Result) : text.Result == null ? DynValue.Nil : DynValue.NewString(text.Result);
 
 			Task<DynValue> value = task as Task<DynValue>;
 
@@ -252,19 +254,19 @@ namespace MoonSharp.Interpreter
 			Task<double> number = task as Task<double>;
 
 			if (number != null)
-				return DynValue.NewNumber(number.Result);
+				return context != null ? context.Return(number.Result) : DynValue.NewNumber(number.Result);
 
 			Task<int> integer = task as Task<int>;
 
 			if (integer != null)
-				return DynValue.NewNumber(integer.Result);
+				return context != null ? context.Return(integer.Result) : DynValue.NewNumber(integer.Result);
 
 			Task<bool> flag = task as Task<bool>;
 
 			if (flag != null)
 				return DynValue.FromBoolean(flag.Result);
 
-			return ClrToScriptConversions.ObjectToDynValue(script, m_TaskResult.GetValue(task, null));
+			return CompiledAccess.Return(context, script, m_TaskResult.GetValue(task, null));
 		}
 
 		private sealed class Reflected : ScriptAwaitable
@@ -302,7 +304,7 @@ namespace MoonSharp.Interpreter
 				{
 					Task task = (Task)m_Awaiter;
 					task.GetAwaiter().GetResult(); // throws the task's exception, not an AggregateException
-					return m_Pattern.TaskResult(script, task);
+					return m_Pattern.TaskResult(null, script, task);
 				}
 
 				object result = m_Pattern.m_GetResult.InvokeUnwrapped(m_Awaiter, null);

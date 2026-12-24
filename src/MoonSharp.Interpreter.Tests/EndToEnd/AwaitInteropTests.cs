@@ -309,6 +309,108 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		public class Cached
+		{
+			static readonly Task<string> s_Text = Task.FromResult("cached");
+			static readonly Task<double> s_Number = Task.FromResult(1.5);
+			static readonly Task s_Nothing = Task.FromResult(0);
+
+			public Task<string> Text() { return s_Text; }
+			public Task<double> Number() { return s_Number; }
+			public Task Nothing() { return s_Nothing; }
+			public override string ToString() { return "cached"; }
+		}
+
+		// Called in a loop, so that the garbage of one call can be told from that of the loop.
+		static double BytesPerCall(Script script, string call)
+		{
+			DynValue loop = script.LoadString("local n = ... for i = 1, n do " + call + " end");
+			return AllocationBudgetTests.BytesPerIteration(n => script.Call(loop, DynValue.NewNumber(n)), 2000);
+		}
+
+		[Test]
+		public void AwaitInterop_ATaskThatIsDoneMakesNoGarbage()
+		{
+			AllocationBudgetTests.SkipUnlessMeasurable();
+			UserData.RegisterType<Cached>(InteropAccessMode.Reflection);
+
+			try
+			{
+				Script script = new Script();
+				script.Globals["c"] = new Cached();
+				Task<string> text = Task.FromResult("cached");
+				Task nothing = Task.FromResult(0);
+				script.Globals["text"] = DynValue.NewCallback((ctx, args) => ctx.Await(text));
+				script.Globals["nothing"] = DynValue.NewCallback((ctx, args) => ctx.Await(nothing));
+
+				script.Globals["same"] = DynValue.NewCallback((ctx, args) => ctx.Return("cached"));
+
+				// A callback: what the same call makes without a task.
+				double callback = BytesPerCall(script, "local s = same()");
+				Assert.AreEqual(callback, BytesPerCall(script, "local s = text()"), "ctx.Await(Task<string>)");
+				Assert.AreEqual(callback, BytesPerCall(script, "nothing()"), "ctx.Await(Task)");
+
+				// A reflected method: the same.
+				double plain = BytesPerCall(script, "local s = c:ToString()");
+				Assert.AreEqual(plain, BytesPerCall(script, "local s = c:Text()"), "Task<string>");
+				Assert.AreEqual(plain, BytesPerCall(script, "local x = c:Number()"), "Task<double>");
+				Assert.AreEqual(plain, BytesPerCall(script, "c:Nothing()"), "Task");
+			}
+			finally
+			{
+				UserData.UnregisterType<Cached>();
+			}
+		}
+
+		// Work that makes no object of its own, so that a measurement shows what the wait itself makes.
+		sealed class Reusable : ScriptAwaitable
+		{
+			public bool Done;
+			public Action Continuation;
+
+			public override bool IsCompleted { get { return Done; } }
+			public override void OnCompleted(Action continuation) { Continuation = continuation; }
+			public override DynValue GetResult(Script script) { return DynValue.Void; }
+		}
+
+		/// <summary>
+		/// What one wait costs on top of the work itself: the request (two objects, 80 bytes on 64-bit .NET). The
+		/// driver of CallAsync, its task and its continuation are made once per call that waits, not per wait.
+		/// </summary>
+		[Test]
+		public void AwaitInterop_AWaitMakesOneRequest()
+		{
+			AllocationBudgetTests.SkipUnlessMeasurable();
+
+			Script script = new Script();
+			Reusable work = new Reusable();
+			script.Globals["wait"] = DynValue.NewCallback((ctx, args) =>
+			{
+				work.Done = false;
+				return ctx.Await(work);
+			});
+			script.Globals["same"] = DynValue.NewCallback((ctx, args) => DynValue.Void);
+			DynValue waits = script.LoadString("local n = ... for i = 1, n do wait() end");
+			DynValue calls = script.LoadString("local n = ... for i = 1, n do same() end");
+
+			Func<DynValue, Action<long>> run = loop => n =>
+			{
+				Task<DynValue> task = script.CallAsync(loop, DynValue.NewNumber(n));
+
+				while (!task.IsCompleted)
+				{
+					work.Done = true;
+					work.Continuation();
+				}
+			};
+
+			double perCall = AllocationBudgetTests.BytesPerIteration(run(calls), 2000);
+			double perWait = AllocationBudgetTests.BytesPerIteration(run(waits), 2000);
+
+			Assert.LessOrEqual(perWait - perCall, 80, "bytes for one wait");
+			Assert.Greater(perWait - perCall, 0, "the measurement sees the request");
+		}
+
 		[Test]
 		public void AwaitInterop_ADelegateThatReturnsATaskWaits()
 		{

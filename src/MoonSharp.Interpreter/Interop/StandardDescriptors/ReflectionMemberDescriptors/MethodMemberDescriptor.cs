@@ -256,7 +256,7 @@ namespace MoonSharp.Interpreter.Interop
 			if (outParams == null && m_OwnsArguments)
 				ReleaseArguments(pars);
 
-			return m_Await.Return(script, awaitable);
+			return m_Await.Return(context, script, awaitable);
 		}
 
 		/// <summary>

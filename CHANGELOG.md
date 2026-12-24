@@ -36,6 +36,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Added
 
+- A sample for Unity that brings new scripts to an app in the store: signed, never a part of a version, and back to the last one that works
+  ([docs/script-updates.md](docs/script-updates.md)).
 - Typed Lua in Unity: **MoonSharp > Generate LuaCATS Definitions** writes what your scripts can use for lua-language-server, for completion
   and a check of all scripts ([docs/luacats.md](docs/luacats.md#in-unity)). Global functions made from delegates have their types now, and
   `string?` of C# is `string?` in Lua.

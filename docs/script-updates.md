@@ -1,0 +1,126 @@
+# New scripts for an app that is in the store
+
+A game whose rules are in Lua can get new rules without a new version of the app: at the start it asks your server, and runs what it
+got. The sample **Script updates** (Window > Package Manager > MoonSharp > Samples) does that:
+[ScriptUpdates.cs](../src/Unity/Samples/ScriptUpdates/ScriptUpdates.cs), one file to copy and change, and
+[publish.sh](../src/Unity/Samples/ScriptUpdates/publish.sh) for your side. Nothing of it is in the library, and without a URL it asks nobody.
+
+- **The app always starts.** It has scripts of its own, and it waits for the server for 3 seconds at most. What comes later is for the next start.
+- **Never a part of a version.** A new version counts when all its files are there and checked.
+- **A bad version does no harm.** If one of its scripts does not load, the app runs the last version that did, or its own scripts, and does not
+  try that version again. The same when the app ended while it tried it.
+- **Nobody else's scripts.** The app takes only what is signed with your key.
+
+## Set it up
+
+1. Make a key, once. Keep the file away from the server and from the repository. Who has it can send scripts to every player; if you lose it, only a
+   new app can take updates again.
+
+   ```bash
+   openssl genrsa -out scripts-key.pem 3072
+   openssl rsa -in scripts-key.pem -noout -modulus | cut -d= -f2     # the public key: into the field publicKey
+   ```
+
+2. Publish a version: the number of the API (below), the version, the key, the folder with the `.lua` files, the folder for the result.
+
+   ```bash
+   bash publish.sh 1 2 scripts-key.pem Assets/Scripts/Lua public
+   ```
+
+3. Upload `public` to any web server or CDN: **the scripts first, `manifest.txt` last.** Tell the server not to let `manifest.txt` be cached
+   (`Cache-Control: no-cache`); the other files never change, since their hash is their name.
+4. Put the address of that folder into the field `url`, with `https`. Phones refuse `http` by
+   default, and Unity from 2022 on.
+
+`manifest.txt` is text: the signature in the first line, then what is signed.
+
+```
+kS0bq3...
+api 1
+version 2
+035dd63d87be... main.lua
+9f2c1a40e7d1... text.lua
+```
+
+**A version was bad?** Publish the old scripts again with a higher number. The number may only go up, or somebody could send players an old
+version with its right signature. When you put newer scripts into the app itself, raise `ownVersion`: a download that is not newer is not used.
+
+**Try each version yourself first,** with a second folder on the server and a test app that has its address. Loading is checked on
+the phone, but a wrong price is not a script that fails.
+
+## Scripts for old apps
+
+Players keep old apps for months, and a script that calls a C# function which an old app does not have fails there. So the app has a number, `Api`, for what
+its C# offers to scripts, and asks only for that folder: `https://.../1/manifest.txt`. The manifest says the number too, so files in the wrong
+folder are not used.
+
+- C# changed so that scripts must change with it: raise `Api` in the new app, and publish for the new number too.
+- A correction for everybody: publish it for each number that players still have.
+- You want to stop with an old number: do nothing. Those apps stay with their last version.
+
+## HTTPS, hashes and the signature
+
+| | What it gives | What it does not |
+|---|---|---|
+| HTTPS alone | Nobody on the way, such as a Wi-Fi, reads or changes the download. | Whoever can write to your server or CDN, or has its password, sends scripts to all players. |
+| SHA-256 of each file | A file that is cut off, damaged or from another version is noticed. | A hash from the same server proves nothing about who wrote it. |
+| The signature (RSA, SHA-256) | The hashes are yours: a server that was broken into can hold back a version, but not make one. | Secrecy: anyone can read your scripts. Protection from the player, who can change the app itself. |
+
+One gap is left: a new installation has not seen a version yet, so somebody with your server can give it an old one of yours. If that
+matters, raise `ownVersion` with each app.
+
+The files are checked again at each start, not only after the download.
+
+## Limits
+
+They are your scripts, but a mistake reaches every phone at once. So the sample gives them what
+[Running scripts you do not trust](safe-scripts.md) recommends: no files and no programs (`Preset_SoftSandbox`), 16 MB, and one second for loading. In your
+game, set the time again before each call. A script that ends the time or the memory while it loads counts as one that fails.
+
+An error later, while the game runs, does not bring the old version back: catch it where you call Lua, as the sample **Game rules** does.
+
+**Send source, not bytecode.** Bytecode belongs to one version of MoonSharp, so an old app could not load it, and it is not checked before
+it runs: damaged bytecode can end the app where source gives an error with a line. With `BinaryChunks.Refused`, `DoString` and `require` take source
+only. **`DoFile` and `LoadFile` called from C# take bytecode in any case,** so run downloaded text with `DoString`.
+
+## Platforms
+
+| | |
+|---|---|
+| Android | Nothing to do. |
+| iOS | Nothing to do. The sample tells iOS not to put the downloads into the player's backup (`SetNoBackupFlag`): they can be loaded again. |
+| Web | No updates in the sample: a page loads its build from your server at each visit, so publish the build. For scripts without a new build, load them as text at each start (`UnityWebRequest`) and give them to the script without the folder on disk, since a browser stores files later than you write them. |
+| Windows, macOS, Linux | As on phones. |
+
+## What the stores write
+
+Read on 2026-12-24. They change these texts, and how they apply to your game is between you and them.
+
+**Apple,** [Developer Program License Agreement](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/), 3.3.1 B
+(Schedule 1 last updated October 29, 2026):
+
+> Interpreted code may be downloaded to an Application but only so long as such code: (a) does not change the primary purpose of the Application by
+> providing features or functionality that are inconsistent with the intended and advertised purpose of the Application (b) does not bypass signing,
+> sandbox, or other security features of the OS; and (c) for Applications distributed on the App Store, does not create a store or storefront for other
+> Applications.
+
+**Apple,** [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/), 2.5.2 (last updated October 16, 2026):
+
+> Apps should be self-contained in their bundles, and may not read or write data outside the designated container area, nor may they download, install,
+> or execute code which introduces or changes features or functionality of the app, including other apps.
+
+The two texts are not the same. Apple answers questions about them, also before you submit.
+
+**Google,** [Device and Network Abuse](https://support.google.com/googleplay/android-developer/answer/16559646):
+
+> an app may not download executable code (such as dex, JAR, .so files) from a source other than Google Play. This restriction does not apply to code
+> that runs in a virtual machine or an interpreter where either provides indirect access to Android APIs (such as JavaScript in a webview or browser).
+> Apps or third-party code, like SDKs, with interpreted languages (JavaScript, Python, Lua, etc.) loaded at run time (for example, not packaged with the
+> app) must not allow potential violations of Google Play policies.
+
+## What was tested
+
+`src/TestRunners/UnitySamplesCheck` runs the sample against a server on the same machine, on a stub of Unity: a changed file, a wrong hash, a wrong
+signature, a cut and a stalled download, no network, scripts with mistakes, a disk that takes nothing, an old manifest and an old app; also a version made by
+`publish.sh`. The same checks ran as IL2CPP code of Unity 2021.3 and 6.0 on Linux. **No phone and no Unity editor ran it yet,** and
+`UnityWebRequest` itself was a stand-in: try it on your devices before you rely on it.

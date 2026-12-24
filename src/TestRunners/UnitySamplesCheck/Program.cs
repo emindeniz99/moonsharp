@@ -41,6 +41,7 @@ namespace MoonSharp.UnitySamplesCheck
 			First();
 			Rules();
 			Players();
+			UpdatesCheck.Run(Path.Combine(AssetDatabase.Samples, "ScriptUpdates"), s_Console, Check, PublishScript);
 			Warning();
 			Types(args.Length == 2 && args[0] == "--luals" ? args[1] : null);
 
@@ -64,6 +65,7 @@ namespace MoonSharp.UnitySamplesCheck
 			MoonSharp.Generated.GeneratedUserData.RegisterAll();
 			Types(luals, "FirstScript", FirstScript.CreateScript(new Turner(null)), "Turner:Turn(degrees) end", "Turner\nturner = nil");
 			Types(luals, "GameRules", GameRules.CreateScript(new Game()), "---@field EnemyName string", "Game\ngame = nil");
+			Types(luals, "ScriptUpdates", ScriptUpdates.CreateScript(new System.Collections.Generic.Dictionary<string, string>()), "function require(modname) end");
 			Types(luals, "PlayerScripts", new Script(CoreModules.Preset_SoftSandbox));
 		}
 
@@ -187,6 +189,44 @@ namespace MoonSharp.UnitySamplesCheck
 			Drawn("rules: mended", sample, "Hit", "Wave 4, 19 gold", "Knight: 30 HP");
 			Drawn("rules: armor", sample, null, "Wave 4, 19 gold", "Knight: 25 HP");
 			Shown("rules: quiet", "");
+		}
+
+		// publish.sh as docs/script-updates.md has it, where there are bash and openssl.
+		static void PublishScript()
+		{
+			string folder = Path.Combine(AssetDatabase.Samples, "publish"), scripts = Path.Combine(folder, "my scripts");
+			Directory.CreateDirectory(scripts);
+			File.Copy(Path.Combine(Source(), "ScriptUpdates/main.lua"), Path.Combine(scripts, "main.lua"));
+			File.WriteAllText(Path.Combine(scripts, "text.lua"), "return { welcome = 'Hello!' }");
+
+			string modulus = Shell(folder, "openssl genrsa -out key.pem 3072 2> log.txt && openssl rsa -in key.pem -noout -modulus | cut -d= -f2");
+			if (modulus == null)
+			{
+				s_Out.WriteLine("SKIP publish.sh: no bash or no openssl");
+				return;
+			}
+
+			Check("updates: publish.sh runs", "", Shell(folder, "bash '" + Path.Combine(Source(), "ScriptUpdates/publish.sh") + "' 1 2 key.pem 'my scripts' out 2>&1"));
+			UpdatesCheck.Published(Path.Combine(folder, "out"), modulus.Trim());
+		}
+
+		static string Shell(string folder, string command)
+		{
+			var info = new System.Diagnostics.ProcessStartInfo("bash") { WorkingDirectory = folder, RedirectStandardOutput = true, ArgumentList = { "-c", command } };
+
+			try
+			{
+				using (var process = System.Diagnostics.Process.Start(info))
+				{
+					string output = process.StandardOutput.ReadToEnd();
+					process.WaitForExit();
+					return process.ExitCode == 0 ? output : output.Length > 0 ? output : null;
+				}
+			}
+			catch (System.ComponentModel.Win32Exception)
+			{
+				return null;
+			}
 		}
 
 		static void Players()

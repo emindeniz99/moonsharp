@@ -12,6 +12,11 @@ src/DevTools/BindingMatrix/run.sh          # builds the three, runs them, compar
 src/DevTools/BindingMatrix/run.sh --aot    # also as a NativeAOT program with generated descriptors (needs clang and zlib)
 ```
 
+After the comparison it runs scripts of every language version on 8 threads at the same instant against one set of
+registered types, 10 seconds for each kind of descriptor (`MATRIX_THREAD_SECONDS=240` for a longer run, `0` to skip
+it): the types are registered afresh before every wave, so the first use of each member happens on all threads at
+once, and every thread must get the text its version gets alone. That is `Threads.cs`.
+
 It prints one line per comparison and exits with 1 when one differs, with the first differing results. The result
 files stay in `obj/matrix` (or the folder given as the last argument), one line per call: `take TByte 256 => ERR ...`.
 It runs once for every language version the interpreter has.

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Builds the matrix with reflection, generated and Hardwire descriptors, runs it in every language version the
 # interpreter has, and compares the results. With --aot also as a NativeAOT program with generated descriptors.
+# Then scripts of every version on 8 threads at once against the same registered types (Threads.cs), 10 s for each
+# kind of descriptor; MATRIX_THREAD_SECONDS changes that, 0 skips it.
 #   src/DevTools/BindingMatrix/run.sh [--aot] [output folder]
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -54,4 +56,11 @@ for version in $(dotnet "$out/bin-reflection/BindingMatrix.dll" versions); do
         fi
     fi
 done
+
+seconds="${MATRIX_THREAD_SECONDS:-10}"
+if [ "$seconds" != "0" ]; then
+    for mode in reflection generated hardwired; do
+        dotnet "$out/bin-$mode/BindingMatrix.dll" threads "$seconds" 8 || failed=1
+    done
+fi
 exit $failed

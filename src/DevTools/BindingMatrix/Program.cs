@@ -1,6 +1,6 @@
 // Calls every member of Types.cs with the same Lua values and writes one line per result. The descriptors come from
 // reflection, from MoonSharp.SourceGenerator (-p:Mode=generated) or from Hardwire (-p:Mode=hardwired, after
-// -p:Mode=generate has written obj/Hardwired.cs). run.sh builds, runs and compares them.
+// -p:Mode=generate has written obj/Hardwired.cs). run.sh builds, runs and compares them. "threads" is in Threads.cs.
 using System; using System.Collections.Generic; using System.Linq; using System.IO; using MoonSharp.Interpreter; using MoonSharp.Interpreter.Interop;
 static class P
 {
@@ -15,13 +15,8 @@ static class P
 		g.BuildCodeModel(UserData.GetDescriptionOfRegisteredTypes()); File.WriteAllText(argv[0], g.GenerateSourceCode()); return 0;
 	}
 #else
-	static int Main(string[] argv)
+	static void Register()
 	{
-		// The language version is set by reflection: the tool also builds where a script has one version only.
-		System.Reflection.PropertyInfo version = typeof(ScriptOptions).GetProperty("LanguageVersion");
-		if (argv.Length == 1 && argv[0] == "versions") { Console.WriteLine(version == null ? "default" : string.Join(" ", Enum.GetNames(version.PropertyType))); return 0; }
-		if (argv.Length != 2) { Console.Error.WriteLine("usage: BindingMatrix versions | BindingMatrix <version or default> <output file>"); return 2; }
-		if (argv[0] != "default") version.SetValue(Script.DefaultOptions, Enum.Parse(version.PropertyType, argv[0]), null);
 #if GENERATED
 		MoonSharp.Generated.GeneratedUserData.RegisterDelegateTypes();
 		foreach (Type t in Types) { var d = MoonSharp.Generated.GeneratedUserData.CreateDescriptor(t); if (d != null) UserData.RegisterType(d); else UserData.RegisterType(t, InteropAccessMode.Reflection); }
@@ -30,6 +25,16 @@ static class P
 #else
 		foreach (Type t in Types) UserData.RegisterType(t, InteropAccessMode.Reflection);
 #endif
+	}
+	static int Main(string[] argv)
+	{
+		// The language version is set by reflection: the tool also builds where a script has one version only.
+		System.Reflection.PropertyInfo version = typeof(ScriptOptions).GetProperty("LanguageVersion");
+		if (argv.Length == 1 && argv[0] == "versions") { Console.WriteLine(version == null ? "default" : string.Join(" ", Enum.GetNames(version.PropertyType))); return 0; }
+		if (argv.Length == 3 && argv[0] == "threads") return Threads.Run(int.Parse(argv[1]), int.Parse(argv[2]), Types, Register);
+		if (argv.Length != 2) { Console.Error.WriteLine("usage: BindingMatrix versions | BindingMatrix <version or default> <output file> | BindingMatrix threads <seconds> <threads>"); return 2; }
+		if (argv[0] != "default") version.SetValue(Script.DefaultOptions, Enum.Parse(version.PropertyType, argv[0]), null);
+		Register();
 		var s = new Script(CoreModules.Preset_Complete); var c = new C(); s.Globals["c"] = c; s.Globals["C"] = UserData.CreateStatic<C>(); s.Globals["Shade"] = UserData.CreateStatic<Shade>(); s.Globals["Bits"] = UserData.CreateStatic<Bits>(); s.Globals["Big"] = UserData.CreateStatic<Big>(); s.Globals["Pt"] = UserData.CreateStatic<Pt>();
 		s.Globals["csharp"] = (Func<string, string>)(n => { var p = typeof(C).GetProperty(n); if (p != null) return C.F(p.GetValue(c, null)); var f = typeof(C).GetField(n); return C.F(f.GetValue(f.IsStatic ? null : c)); });
 		var outp = new List<string>(); s.Globals["emit"] = (Action<string>)(x => outp.Add(x));

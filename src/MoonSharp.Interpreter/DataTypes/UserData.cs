@@ -97,12 +97,12 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal int GetHashCodeForEquals()
 		{
-			object o = Object;
+			return RuntimeHelpers.GetHashCode(IsComparedByReference ? Object : Descriptor);
+		}
 
-			if (o != null && UsesReferenceEquality(o.GetType()))
-				return RuntimeHelpers.GetHashCode(o);
-
-			return RuntimeHelpers.GetHashCode(Descriptor);
+		internal bool IsComparedByReference
+		{
+			get { return Object != null && UsesReferenceEquality(Object.GetType()); }
 		}
 
 		private static bool UsesReferenceEquality(Type t)

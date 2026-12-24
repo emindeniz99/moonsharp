@@ -335,6 +335,12 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal void Measure(MemoryMeter meter)
 		{
+			if (meter.Weak != null)
+			{
+				MeasureHeld(meter);
+				return;
+			}
+
 			meter.Bytes += MemoryMeter.TableBytes;
 			meter.Add(m_MetaTable);
 
@@ -356,9 +362,190 @@ namespace MoonSharp.Interpreter
 			}
 		}
 
+		#region Weak
+
+		// The letters of __mode.
+		const int WeakKeys = 1, WeakValues = 2;
+
+		int WeakMode()
+		{
+			LuaValue mode;
+
+			if (m_MetaTable == null || !Processor.RawGetMetamethod(m_MetaTable, "__mode", Processor.MetaMode, out mode) || mode.Type != DataType.String)
+				return 0;
+
+			string letters = (string)mode.Object;
+			return (letters.IndexOf('k') >= 0 ? WeakKeys : 0) | (letters.IndexOf('v') >= 0 ? WeakValues : 0);
+		}
+
+		internal object WeakOwner(ref WeakEntries.Part part)
+		{
+			if (part.Slot < 0)
+				return WeakOwner(ref m_Array[~part.Slot]);
+
+			return part.IsKey ? WeakOwner(ref m_Entries[part.Slot].Key) : WeakOwner(ref m_Entries[part.Slot].Value);
+		}
+
+		// The object whose end takes an entry with it, or null for a value that has none: strings and what else a script can
+		// make again at any time, as in Lua. For a userdata the C# object: each time that comes to Lua it gets a new userdata.
+		static object WeakOwner(ref LuaValue value)
+		{
+			switch (value.Type)
+			{
+				case DataType.Table:
+				case DataType.Function:
+				case DataType.Thread:
+					return value.Object;
+				case DataType.UserData:
+					UserData userData = (UserData)value.Object;
+					return userData != null && userData.IsComparedByReference ? userData.Object : null;
+				default:
+					return null;
+			}
+		}
+
+		// The key of a field that is nil stays until the next new key, for next, and is weak in every table.
+		static bool IsWeakKey(ref Entry e, int mode, out object owner)
+		{
+			owner = (mode & WeakKeys) != 0 || e.Value.Type == DataType.Nil ? WeakOwner(ref e.Key) : null;
+			return owner != null;
+		}
+
+		static bool IsWeakValue(ref LuaValue value, int mode, out object owner)
+		{
+			owner = (mode & WeakValues) != 0 ? WeakOwner(ref value) : null;
+			return owner != null;
+		}
+
+		// Measure without the entries that are weak.
+		void MeasureHeld(MemoryMeter meter)
+		{
+			int mode = WeakMode();
+			bool isWeak = false;
+			object owner;
+			meter.Add(m_MetaTable);
+
+			for (int i = 0; m_Array != null && i < m_Array.Length; i++)
+			{
+				if (IsWeakValue(ref m_Array[i], mode, out owner))
+					isWeak = true;
+				else
+					meter.Add(ref m_Array[i]);
+			}
+
+			for (int i = 0; i < m_Count; i++)
+			{
+				ref Entry e = ref m_Entries[i];
+				bool weakKey = IsWeakKey(ref e, mode, out owner), weakValue = IsWeakValue(ref e.Value, mode, out owner);
+				isWeak |= weakKey | weakValue;
+
+				if (!weakKey)
+					meter.Add(ref e.Key);
+
+				if (!weakKey && !weakValue)
+					meter.Add(ref e.Value);
+			}
+
+			if (isWeak)
+				meter.Weak.Add(this);
+		}
+
+		/// <summary>
+		/// Lists the weak keys and values that the walk did not reach.
+		/// </summary>
+		internal void FindWeakParts(WeakEntries weak)
+		{
+			int mode = WeakMode();
+			object owner;
+
+			for (int i = 0; m_Array != null && i < m_Array.Length; i++)
+				if (IsWeakValue(ref m_Array[i], mode, out owner) && !weak.IsHeld(m_Array[i].Object))
+					weak.Parts.Add(new WeakEntries.Part { Slot = ~i });
+
+			for (int i = 0; i < m_Count; i++)
+			{
+				ref Entry e = ref m_Entries[i];
+
+				if (IsWeakKey(ref e, mode, out owner) && !weak.IsHeld(e.Key.Object))
+					weak.Parts.Add(new WeakEntries.Part { Slot = i, IsKey = true });
+
+				if (IsWeakValue(ref e.Value, mode, out owner) && !weak.IsHeld(e.Value.Object))
+					weak.Parts.Add(new WeakEntries.Part { Slot = i });
+			}
+		}
+
+		/// <summary>
+		/// Follows what <see cref="MeasureHeld"/> left out, one after the other: no list of all of it (<see cref="WeakEntries"/>).
+		/// </summary>
+		internal void FollowWeakParts(MemoryMeter meter)
+		{
+			for (int i = 0; m_Array != null && i < m_Array.Length; i++)
+			{
+				meter.Add(ref m_Array[i]);
+				meter.Run();
+			}
+
+			for (int i = 0; i < m_Count; i++)
+			{
+				meter.Add(ref m_Entries[i].Key);
+				meter.Add(ref m_Entries[i].Value);
+				meter.Run();
+			}
+		}
+
+		/// <summary>
+		/// Reads what is in the place of <paramref name="part"/>, or writes it. The key of an entry whose value is not weak
+		/// comes with the value, which lives as long as the key.
+		/// </summary>
+		internal void WeakPlace(ref WeakEntries.Part part, ref object o, ref object value, bool write)
+		{
+			if (part.Slot >= 0 && part.IsKey && (WeakMode() & WeakValues) == 0)
+				WeakObject(ref m_Entries[part.Slot].Value, ref value, write);
+
+			if (part.Slot < 0)
+				WeakObject(ref m_Array[~part.Slot], ref o, write);
+			else if (part.IsKey)
+				WeakObject(ref m_Entries[part.Slot].Key, ref o, write);
+			else
+				WeakObject(ref m_Entries[part.Slot].Value, ref o, write);
+		}
+
+		static void WeakObject(ref LuaValue slot, ref object o, bool write)
+		{
+			if (write)
+				slot.Object = o;
+			else
+				o = slot.Object;
+		}
+
+		/// <summary>
+		/// Makes the field at a place of <see cref="WeakPlace"/> nil. False when it was.
+		/// </summary>
+		internal bool RemoveWeak(int slot)
+		{
+			LuaValue nil = LuaValue.Nil;
+
+			if ((slot < 0 ? m_Array[~slot] : m_Entries[slot].Value).Type == DataType.Nil)
+				return false;
+
+			if (slot < 0)
+				SetArraySlot(~slot + 1, ref nil);
+			else
+				UpdateEntry(slot, ref nil, m_Entries[slot].Key.Type == DataType.Number ? GetIntegralKey(m_Entries[slot].Key.Number) : 0);
+
+			return true;
+		}
+
+		#endregion
+
 		/// <summary>
 		/// Whether measurement <paramref name="number"/> has not counted this table yet; it has then.
 		/// </summary>
+		internal bool HasBeenMeasured(ushort number)
+		{
+			return m_Measured == number;
+		}
+
 		internal bool IsNewTo(ushort number)
 		{
 			if (m_Measured == number)
@@ -2092,9 +2279,25 @@ namespace MoonSharp.Interpreter
 		public Table MetaTable
 		{
 			get { return m_MetaTable; }
-			set { CheckWritable(); this.CheckScriptOwnership(m_MetaTable); m_MetaTable = value; }
+			set
+			{
+				CheckWritable();
+				this.CheckScriptOwnership(m_MetaTable);
+				m_MetaTable = value;
+
+				if (value != null && (value.MetaAbsent & Processor.MetaMode) == 0)
+					NewMode();
+			}
 		}
 		private Table m_MetaTable;
+
+		void NewMode()
+		{
+			LuaValue mode;
+
+			if (Processor.RawGetMetamethod(m_MetaTable, "__mode", Processor.MetaMode, out mode) && m_Owner != null)
+				m_Owner.AddWeakTable(this);
+		}
 
 
 

@@ -53,6 +53,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal long Bytes;
 
+		// Set for a walk that is not a measurement: it leaves out what is weak.
+		internal WeakEntries Weak;
+
+		// Another walk, whose objects this one passes by.
+		internal MemoryMeter Before;
+
 		// Objects visited, for the interrupt handler (Script.CheckMemory).
 		internal int Steps;
 
@@ -85,6 +91,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal void Add(object o)
 		{
+			if (Before != null && o != null && Before.HasSeen(o))
+				return;
+
 			Table table = o as Table;
 
 			if (table != null ? table.IsNewTo(m_Number) : o != null && IsNew(o))
@@ -136,6 +145,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return !IsNew(s);
 		}
 
+		/// <summary>
+		/// Whether the walk reached <paramref name="o"/>.
+		/// </summary>
+		internal bool HasSeen(object o)
+		{
+			Table table = o as Table;
+
+			if (table != null)
+				return table.HasBeenMeasured(m_Number);
+
+			int i = (int)((uint)RuntimeHelpers.GetHashCode(o) * 2654435769u >> m_Shift);
+
+			while (m_Seen[i] != null && !ReferenceEquals(m_Seen[i], o))
+				i = (i + 1) & (m_Seen.Length - 1);
+
+			return m_Seen[i] != null;
+		}
+
 		bool IsNew(object o)
 		{
 			object[] seen = m_Seen;
@@ -160,9 +187,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 				foreach (object other in seen)
 					if (other != null)
 						IsNew(other);
+
+				if (Weak != null)
+					Array.Clear(seen, 0, seen.Length);
 			}
 
 			return true;
+		}
+
+		/// <summary>
+		/// Clears what the walk saw.
+		/// </summary>
+		internal void Forget()
+		{
+			Array.Clear(m_Seen, 0, m_Seen.Length);
+			Array.Clear(m_LastKeys, 0, m_LastKeys.Length);
 		}
 
 		/// <summary>

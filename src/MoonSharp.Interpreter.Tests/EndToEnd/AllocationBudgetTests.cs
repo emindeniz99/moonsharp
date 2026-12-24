@@ -113,6 +113,62 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// ---------------------------------------------------------------------------------------------
+		// A generic for keeps its iterator, its state and its control variable in three places on the value stack,
+		// as Lua does: a loop over pairs or ipairs made a tuple and an array, 240 to 290 bytes, however it ended.
+
+		static readonly string[,] GenericForLoops =
+		{
+			{ "pairs", "for k, v in pairs(map) do s = s + v end" },
+			{ "ipairs", "for j, v in ipairs(list) do s = s + v end" },
+			{ "next", "for k, v in next, map do s = s + v end" },
+			{ "one variable", "for k in pairs(map) do s = s + 1 end" },
+			{ "three variables", "for k, v, w in pairs(map) do s = s + v end" },
+			{ "break", "for k, v in pairs(map) do s = s + v break end" },
+			{ "break in ipairs", "for j, v in ipairs(list) do if j == 2 then break end end" },
+			{ "goto", "for k, v in pairs(map) do goto out end ::out::" },
+			{ "return", "s = s + first(map)" },
+			{ "nested", "for j, v in ipairs(list) do for k, w in pairs(map) do s = s + w end end" },
+			{ "empty", "for k, v in pairs(none) do s = s + v end" },
+			{ "a Lua iterator", "for j in count, 3, 0 do s = s + j end" },
+			{ "Luau: a table", "for k, v in map do s = s + v end" },
+			{ "Luau: a list and break", "for j, v in list do if j == 2 then break end end" },
+		};
+
+		[Test]
+		public void AllocationBudget_AGenericForMakesNoGarbage()
+		{
+			SkipUnlessMeasurable();
+
+			var over = new System.Collections.Generic.List<string>();
+
+			for (int c = 0; c < GenericForLoops.GetLength(0); c++)
+			{
+				Script script = new Script();
+
+				if (GenericForLoops[c, 0].StartsWith("Luau"))
+					script.Options.LuauFeatures = LuauFeatures.GeneralizedIteration;
+
+				Action<long> loop = LuaLoop(script, @"
+					local map, list, none = { a = 1, b = 2, c = 3 }, { 1, 2, 3 }, {}
+					local function first(t) for k, v in pairs(t) do return v end end
+					local function count(to, j) if j < to then return j + 1 end end
+					return function(n)
+						local s = 0
+						for i = 1, n do " + GenericForLoops[c, 1] + @" end
+						return s
+					end");
+
+				// the lowest of three, as AssertBudget takes it
+				double bytes = Math.Min(BytesPerIteration(loop, N), Math.Min(BytesPerIteration(loop, N), BytesPerIteration(loop, N)));
+
+				if (bytes > OneOffAllocations)
+					over.Add(GenericForLoops[c, 0] + " " + bytes.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
+			}
+
+			Assert.AreEqual(0, over.Count, "bytes per loop: " + string.Join(", ", over.ToArray()));
+		}
+
+		// ---------------------------------------------------------------------------------------------
 		// The harness itself
 
 		[Test]
@@ -538,6 +594,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}, 168);
 		}
 
+		public class OfType<T> { }
+
+		[Test]
+		public void AllocationBudget_CsToLuaObjectsOfManyTypes()
+		{
+			// The registry remembers the last eight types of objects outside its lock. An object of a ninth type
+			// must not cost an entry of its own at every call. Left: the UserData (56 bytes).
+			SkipUnlessMeasurable();
+
+			object[] objects =
+			{
+				new OfType<int>(), new OfType<uint>(), new OfType<long>(), new OfType<ulong>(), new OfType<short>(),
+				new OfType<ushort>(), new OfType<byte>(), new OfType<sbyte>(), new OfType<float>(), new OfType<double>(),
+			};
+			Type[] types = Array.ConvertAll(objects, o => o.GetType());
+
+			using (new RegistrySnapshot(types))
+			{
+				foreach (Type t in types)
+					UserData.RegisterType(t);
+
+				Closure fn = new Script().DoString("return function(o) return 1 end").Function;
+
+				AssertBudget("cs_to_lua_objects_of_many_types", n =>
+				{
+					for (long i = 0; i < n; i++)
+						fn.Call<object, int>(objects[i % objects.Length]);
+				}, N, 56);
+			}
+		}
+
 		[Test]
 		public void AllocationBudget_CsToLuaStructArgs3Delegate()
 		{
@@ -716,9 +803,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			SkipUnlessMeasurable();
 			// 4,071 bytes before: an object of 56 bytes for each of the ten tokens, a string for each name and
-			// operator, and a StringBuilder for the numeral and for the string. What is left is the tree and the
-			// code; whoever makes those smaller lowers this.
-			AssertBudget("load_statement", LoadOf("v = f.g(v, 12, 'text')\n"), N, 2816);
+			// operator, and a StringBuilder for the numeral and for the string. 2,816 with an object per instruction,
+			// 2,778 with a code array that grew from one element. What is left is the tree and the code; whoever
+			// makes those smaller lowers this.
+			AssertBudget("load_statement", LoadOf("v = f.g(v, 12, 'text')\n"), N, 2321);
 		}
 	}
 }

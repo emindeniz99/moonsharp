@@ -12,7 +12,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		RuntimeScopeBlock m_StackFrame;
 		SymbolRef[] m_Names;
 		IVariable[] m_NameExps;
-		Expression m_RValues;
+		Expression[] m_RValues;
 		Statement m_Block;
 		SourceRef m_RefFor, m_RefEnd;
 		bool m_Generalized;
@@ -35,7 +35,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			CheckTokenType(lcontext, TokenType.In);
 
-			m_RValues = new ExprListExpression(Expression.ExprList(lcontext), lcontext);
+			m_RValues = Expression.ExprList(lcontext).ToArray();
 
 			lcontext.Scope.PushLoopBlock();
 
@@ -50,9 +50,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			m_RefFor = forToken.GetSourceRef(CheckTokenType(lcontext, TokenType.Do));
 
-			lcontext.LoopStackValues += 1;
+			lcontext.LoopStackValues += 3;
 			m_Block = new CompositeStatement(lcontext);
-			lcontext.LoopStackValues -= 1;
+			lcontext.LoopStackValues -= 3;
 
 			m_RefEnd = CheckTokenType(lcontext, TokenType.End).GetSourceRef();
 
@@ -76,48 +76,77 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			};
 			bc.LoopTracker.Loops.Push(L);
 
-			// get iterator tuple
-			m_RValues.Compile(bc);
+			// The iterator, its state and the control variable stay on the stack while the loop runs, as Lua keeps
+			// them in three registers - stack : f, s, var
+			if (m_RValues.Length == 1 || (m_RValues.Length == 2 && m_RValues[1].IsMultiValue))
+			{
+				// one value, or the values of a call or of '...', which IterPrep takes apart
+				foreach (Expression e in m_RValues)
+					e.Compile(bc);
 
-			// prepares iterator tuple - stack : iterator-tuple
-			bc.Emit_IterPrep(m_Generalized);
+				if (m_RValues.Length == 2)
+					bc.Emit_MkTuple(2);
+
+				bc.Emit_IterPrep(m_Generalized, 1);
+			}
+			else
+			{
+				for (int i = 0; i < 3; i++)
+				{
+					if (i < m_RValues.Length)
+						m_RValues[i].CompileScalar(bc);
+					else
+						bc.Emit_Literal(DynValue.Nil);
+				}
+
+				// more than three: evaluated, and dropped
+				for (int i = 3; i < m_RValues.Length; i++)
+				{
+					m_RValues[i].Compile(bc);
+					bc.Emit_Pop();
+				}
+
+				bc.Emit_IterPrep(m_Generalized, 3);
+			}
 
 			// Cleared once; each iteration ends with Emit_Leave (see ForLoopStatement).
 			bc.Emit_Enter(m_StackFrame);
 
-			// loop start - stack : iterator-tuple
+			// loop start - stack : f, s, var
 			int start = bc.GetJumpPointForNextInstruction();
 
-			// expand the tuple - stack : iterator-tuple, f, var, s
-			bc.Emit_ExpTuple(0);
+			// copies of the three - stack : f, s, var, f, s, var
+			bc.Emit_Copy(2);
+			bc.Emit_Copy(2);
+			bc.Emit_Copy(2);
 
-			// calls f(s, var) - stack : iterator-tuple, iteration result
+			// calls f(s, var) - stack : f, s, var, iteration result
 			bc.Emit_Call(2, Processor.IteratorCallName);
 
-			// perform assignment of iteration result- stack : iterator-tuple, iteration result
+			// perform assignment of iteration result- stack : f, s, var, iteration result
 			for (int i = 0; i < m_NameExps.Length; i++)
 				m_NameExps[i].CompileAssignment(bc, 0, i);
 
-			// pops  - stack : iterator-tuple
+			// pops  - stack : f, s, var
 			bc.Emit_Pop();
 
-			// repushes the main iterator var - stack : iterator-tuple, main-iterator-var
+			// repushes the main iterator var - stack : f, s, var, main-iterator-var
 			bc.Emit_Load(m_Names[0]);
 
-			// updates the iterator tuple - stack : iterator-tuple, main-iterator-var
+			// the control variable takes it - stack : f, s, var, main-iterator-var
 			bc.Emit_IterUpd();
 
-			// checks head, jumps if nil - stack : iterator-tuple, main-iterator-var
+			// checks head, jumps if nil - stack : f, s, var, main-iterator-var
 			var endjump = bc.Emit_Jump(OpCode.JNil, -1);
 
-			// executes the stuff - stack : iterator-tuple
+			// executes the stuff - stack : f, s, var
 			m_Block.Compile(bc);
 			L.SetContinuePoint(bc);
 
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_RefEnd);
 
-			// loop back again - stack : iterator-tuple
+			// loop back again - stack : f, s, var
 			bc.Emit_Leave(m_StackFrame);
 			bc.Emit_Jump(OpCode.Jump, start);
 
@@ -128,12 +157,12 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			int exitpointBreaks = bc.GetJumpPointForNextInstruction();
 
-			bc.Emit_Pop();
+			bc.Emit_Pop(3);
 
-			foreach (Instruction i in L.BreakJumps)
-				i.NumVal = exitpointBreaks;
+			foreach (int jump in L.BreakJumps)
+				bc.SetNumVal(jump, exitpointBreaks);
 
-			endjump.NumVal = exitpointLoopExit;
+			bc.SetNumVal(endjump, exitpointLoopExit);
 
 			bc.PopSourceRef();
 		}

@@ -30,6 +30,8 @@ namespace MoonSharp.Interpreter
 			this.DecoratedMessage = Message;
 			this.DoNotDecorateMessage = true;
 			this.ErrorObject = ex.ErrorObject;
+			this.ChunkName = ex.ChunkName;
+			this.Line = ex.Line;
 		}
 
 		/// <summary>

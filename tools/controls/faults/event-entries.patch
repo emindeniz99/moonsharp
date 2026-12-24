@@ -1,0 +1,15 @@
+Fault: event handlers of scripts leave an entry for every object that is gone
+Test: unit InteropCorrectnessTests.Interop_Event_DroppedSendersLeaveNoEntries
+
+diff --git a/src/MoonSharp.Interpreter/Interop/StandardDescriptors/ReflectionMemberDescriptors/EventMemberDescriptor.cs b/src/MoonSharp.Interpreter/Interop/StandardDescriptors/ReflectionMemberDescriptors/EventMemberDescriptor.cs
+--- a/src/MoonSharp.Interpreter/Interop/StandardDescriptors/ReflectionMemberDescriptors/EventMemberDescriptor.cs
++++ b/src/MoonSharp.Interpreter/Interop/StandardDescriptors/ReflectionMemberDescriptors/EventMemberDescriptor.cs
+@@ -96,7 +96,7 @@
+ 
+ 				foreach (WeakReference old in m_Subscriptions.Values)
+ 				{
+-					if (old.IsAlive)
++					if (old != null)
+ 						alive[old] = old;
+ 				}
+ 

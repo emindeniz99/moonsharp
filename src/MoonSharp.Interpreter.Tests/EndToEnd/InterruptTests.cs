@@ -639,5 +639,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(r.Tuple[0].Boolean);
 			Assert.AreEqual("[\"\\u0001\\u001f \\/\\\\\\\"\\b\\t\\n\\f\\r\u007fe\"]", r.Tuple[1].String);
 		}
+
+		// The matcher is kept for the next match on the thread, in any Script. It kept the steps it had not reported.
+		[Test]
+		public void Interrupt_StepsOfAMatchStayWithTheirScript()
+		{
+			List<int> alone = HandlerCallsWhileMatching(0);
+			Assert.Greater(alone.Count, 20);
+
+			foreach (int before in new[] { 100, 500, 900 })
+				CollectionAssert.AreEqual(alone, HandlerCallsWhileMatching(before), "after " + before);
+		}
+
+		static List<int> HandlerCallsWhileMatching(int lengthInAnotherScript)
+		{
+			new Script().DoString("return ('" + new string('a', lengthInAnotherScript) + "'):find('a-b')");
+
+			Script s = new Script();
+			List<int> calls = new List<int>();
+			int round = 0;
+			s.Globals["round"] = (System.Action<int>)(n => round = n);
+			s.Options.InterruptHandler = n => { calls.Add(round); return false; };
+			s.DoString("local t = ('a'):rep(50) for i = 1, 3000 do round(i) t:find('a-b') end");
+			return calls;
+		}
 	}
 }

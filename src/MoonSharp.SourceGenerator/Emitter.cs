@@ -308,6 +308,15 @@ namespace MoonSharp.SourceGenerator
 				return;
 			}
 
+			// Without a tuple when the VM calls (ScriptExecutionContext.Return takes up to five).
+			if (byRef.Count < 5)
+			{
+				string first = resultType == null ? MS + "DynValue.Nil" : resultType.TypeKind == TypeKind.Dynamic ? "(object)r" : "r";
+				var values = byRef.Select(i => s.Parameters[i].Type.TypeKind == TypeKind.Dynamic ? "(object)a" + i : "a" + i);
+				w.Append(indent).Append("return ").Append(helpers.ReturnSeveral(new[] { first }.Concat(values).ToArray(), prefix)).Append(";\n");
+				return;
+			}
+
 			var parts = new List<string> { resultType != null ? helpers.FromClr(resultType, "r", prefix) : MS + "DynValue.Nil" };
 			foreach (int i in byRef)
 				parts.Add(helpers.FromClr(s.Parameters[i].Type, "a" + i, prefix));
@@ -671,6 +680,15 @@ namespace MoonSharp.SourceGenerator
 		}
 ");
 			}
+
+			if (helpers.Code.Any())
+				w.Append(@"
+		// typeof(T) once: on IL2CPP the operator is a search in a hash table under a lock.
+		internal static class TypeOf<T>
+		{
+			public static readonly global::System.Type Value = typeof(T);
+		}
+");
 
 			foreach (string code in helpers.Code)
 				w.Append("\n").Append(code);

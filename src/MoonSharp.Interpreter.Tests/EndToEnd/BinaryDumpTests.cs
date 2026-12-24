@@ -423,7 +423,7 @@ return y;
 		}
 
 		// A dump without locations, for size-sensitive assets, is the dump with locations without the
-		// location table at its end, under its own version (0x155; 0x156 has locations).
+		// location table at its end, under its own version (0x15D; 0x15E has locations).
 		[Test]
 		public void BinDump_WithoutLocationsLeavesOutTheLocationTable()
 		{
@@ -440,14 +440,54 @@ return y;
 				byte[] wo = without.ToArray();
 
 				// The version follows the 8-byte magic as a marker byte (0x7F) and a 16-bit value.
-				Assert.AreEqual(0x156, (int)BitConverter.ToInt16(w, 9));
-				Assert.AreEqual(0x155, (int)BitConverter.ToInt16(wo, 9));
+				Assert.AreEqual(0x15E, (int)BitConverter.ToInt16(w, 9));
+				Assert.AreEqual(0x15D, (int)BitConverter.ToInt16(wo, 9));
 				Assert.Greater(w.Length, wo.Length);
 
 				for (int i = 11; i < wo.Length; i++)
 					Assert.AreEqual(w[i], wo[i], "byte " + i);
 
 				Assert.AreEqual(2.5, new Script().LoadStream(new MemoryStream(wo)).Function.Call(5, 2).Number);
+			}
+		}
+
+		// A dump of the formats before 0x15D loads unless it holds a generic for, which those formats kept in one
+		// value on the stack where there are three now. The format is otherwise the same, so the dumps of today
+		// under the old numbers are what the old versions wrote.
+		[Test]
+		public void BinDump_RefusesAGenericForOfAnOlderFormat()
+		{
+			foreach (int version in new[] { 0x156, 0x155, 0x158, 0x157 })
+			{
+				bool luau = version > 0x156, locations = (version & 1) == 0;
+
+				Script s = new Script();
+				s.Options.LuauFeatures = luau ? LuauFeatures.All : LuauFeatures.None;
+				string floor = luau ? "local a = 7 local h = a // 2 " : "";
+
+				byte[] plain = DumpAs(s, floor + "return function(n) local x = 0 for i = 1, n do x = x + i end return x end", version, locations);
+				Assert.AreEqual(15, new Script().LoadStream(new MemoryStream(plain)).Function.Call().Function.Call(5).Number, version.ToString("X"));
+
+				foreach (string loop in new[] { "for k, v in pairs(t) do x = x + v end", "for k in next, t do x = x + 1 end", luau ? "for k in t do x = x + 1 end" : "for k in ipairs(t) do end" })
+				{
+					byte[] dump = DumpAs(s, floor + "return function(t) local x = 0 " + loop + " return x end", version, locations);
+					var ex = Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(new MemoryStream(dump)), loop);
+					Assert.AreEqual("bad binary format (a 'for ... in' loop of an older version: compile the script again)", ex.Message);
+				}
+			}
+		}
+
+		static byte[] DumpAs(Script s, string code, int version, bool locations)
+		{
+			using (MemoryStream ms = new MemoryStream())
+			{
+				s.Dump(s.LoadString(code), ms, locations);
+				byte[] dump = ms.ToArray();
+				int written = BitConverter.ToInt16(dump, 9);
+				Assert.IsTrue(written >= 0x15D && written <= 0x160, "the version of today");
+				Assert.AreEqual(version > 0x156, written > 0x15E, "Luau's opcodes: " + code);
+				dump[9] = (byte)version;
+				return dump;
 			}
 		}
 
@@ -613,8 +653,10 @@ return y;
 				{
 					{ "LoadString", () => s.Call(s.LoadString(dump)) },
 					{ "DoString", () => s.DoString(dump) },
+#if !UNITY_5_3_OR_NEWER // the Unity package has no AsyncExtensions
 					{ "LoadStringAsync", () => s.Call(s.LoadStringAsync(dump).GetAwaiter().GetResult()) },
 					{ "DoStringAsync", () => s.DoStringAsync(dump).GetAwaiter().GetResult() },
+#endif
 				};
 
 				foreach (var way in ways)
@@ -698,6 +740,50 @@ return y;
 
 			foreach (byte marker in new byte[] { 1, 4, 8, 16 }) // "as the one before" without one, and no known mark
 				Assert.AreEqual("bad binary format (Invalid source location in dump)", LoadError(s, dump, locations, marker), "marker " + marker);
+		}
+
+		// A dump with a wrong number of instructions loaded, and then the call or Script.Dump raised IndexOutOfRangeException.
+		[Test]
+		public void BinDump_AWrongInstructionCountIsRefused()
+		{
+			Script s = new Script();
+
+			foreach (bool locations in new[] { true, false })
+			{
+				byte[] dump = DumpOf("local a = 1 return a", locations);
+				// After the mark (8 bytes), the version (2: a marker and a short, or 1) and hasUpvalues.
+				int count = Enumerable.Range(9, 6).First(i => LoadError(s, dump, i, (byte)(dump[i] - 1)) == "bad binary format (Invalid instruction count)");
+				Assert.AreEqual("loaded", LoadError(s, dump, count, dump[count]));
+
+				foreach (sbyte wrong in new sbyte[] { 0, 1, (sbyte)(dump[count] - 2), (sbyte)(dump[count] - 1), -1, -100 })
+					Assert.AreEqual("bad binary format (Invalid instruction count)", LoadError(s, dump, count, (byte)wrong), "count " + wrong);
+
+				StringAssert.StartsWith("bad binary format (", LoadError(s, dump, count, (byte)(dump[count] + 1)));
+
+				// What follows a dump in its stream is not part of it.
+				var stream = new MemoryStream(dump.Concat(dump).ToArray());
+				Assert.AreEqual(1, s.Call(s.LoadStream(stream)).Number);
+				Assert.AreEqual(dump.Length, stream.Position);
+				Assert.AreEqual(1, s.Call(s.LoadStream(stream)).Number);
+			}
+		}
+
+		sealed class ForwardStream : MemoryStream
+		{
+			public ForwardStream(byte[] bytes) : base(bytes) { }
+			public override bool CanSeek { get { return false; } }
+			public override long Length { get { throw new NotSupportedException(); } }
+			public override long Position { get { throw new NotSupportedException(); } set { throw new NotSupportedException(); } }
+			public override long Seek(long offset, SeekOrigin origin) { throw new NotSupportedException(); }
+		}
+
+		[Test]
+		public void LoadStream_AStreamThatCannotSeek()
+		{
+			Script s = new Script();
+			Assert.AreEqual(1, s.Call(s.LoadStream(new ForwardStream(DumpOf("return 1")))).Number);
+			Assert.AreEqual(2, s.Call(s.LoadStream(new ForwardStream(System.Text.Encoding.UTF8.GetBytes("return 2")))).Number);
+			Assert.AreEqual(DataType.Void, s.Call(s.LoadStream(new ForwardStream(new byte[0]))).Type);
 		}
 
 		// A script that loads damaged dumps in a loop must not fill the memory with the code read before the damage.

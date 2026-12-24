@@ -151,7 +151,7 @@ namespace MoonSharp.Interpreter
 		/// </remarks>
 		public TResult Call<TResult>()
 		{
-			return Result<TResult>(OwnerScript.MainProcessor.CallFromHost(this, 0, LuaValue.Nil, LuaValue.Nil, LuaValue.Nil, LuaValue.Nil));
+			return ScriptToClr<TResult>.ConvertResult(OwnerScript.MainProcessor.CallFromHost(this));
 		}
 
 		/// <summary>
@@ -162,7 +162,7 @@ namespace MoonSharp.Interpreter
 		{
 			Script s = OwnerScript;
 			LuaValue a1 = ClrToScript<T1>.Convert(s, arg1);
-			return Result<TResult>(s.MainProcessor.CallFromHost(this, 1, a1, LuaValue.Nil, LuaValue.Nil, LuaValue.Nil));
+			return ScriptToClr<TResult>.ConvertResult(s.MainProcessor.CallFromHost(this, 1, ref a1, ref a1, ref a1, ref a1));
 		}
 
 		/// <summary>
@@ -174,7 +174,7 @@ namespace MoonSharp.Interpreter
 			Script s = OwnerScript;
 			LuaValue a1 = ClrToScript<T1>.Convert(s, arg1);
 			LuaValue a2 = ClrToScript<T2>.Convert(s, arg2);
-			return Result<TResult>(s.MainProcessor.CallFromHost(this, 2, a1, a2, LuaValue.Nil, LuaValue.Nil));
+			return ScriptToClr<TResult>.ConvertResult(s.MainProcessor.CallFromHost(this, 2, ref a1, ref a2, ref a2, ref a2));
 		}
 
 		/// <summary>
@@ -187,7 +187,7 @@ namespace MoonSharp.Interpreter
 			LuaValue a1 = ClrToScript<T1>.Convert(s, arg1);
 			LuaValue a2 = ClrToScript<T2>.Convert(s, arg2);
 			LuaValue a3 = ClrToScript<T3>.Convert(s, arg3);
-			return Result<TResult>(s.MainProcessor.CallFromHost(this, 3, a1, a2, a3, LuaValue.Nil));
+			return ScriptToClr<TResult>.ConvertResult(s.MainProcessor.CallFromHost(this, 3, ref a1, ref a2, ref a3, ref a3));
 		}
 
 		/// <summary>
@@ -201,12 +201,7 @@ namespace MoonSharp.Interpreter
 			LuaValue a2 = ClrToScript<T2>.Convert(s, arg2);
 			LuaValue a3 = ClrToScript<T3>.Convert(s, arg3);
 			LuaValue a4 = ClrToScript<T4>.Convert(s, arg4);
-			return Result<TResult>(s.MainProcessor.CallFromHost(this, 4, a1, a2, a3, a4));
-		}
-
-		static TResult Result<TResult>(LuaValue result)
-		{
-			return ScriptToClr<TResult>.Convert(typeof(TResult) == typeof(DynValue) ? result : result.ToScalar());
+			return ScriptToClr<TResult>.ConvertResult(s.MainProcessor.CallFromHost(this, 4, ref a1, ref a2, ref a3, ref a4));
 		}
 
 		/// <summary>

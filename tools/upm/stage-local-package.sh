@@ -37,6 +37,7 @@ stage_core_package() {
     "name": "MoonSharp Contributors"
   },
   "license": "BSD-3-Clause",
+$(upm_links_json)
   "samples": $(upm_samples_json)
 }
 JSON
@@ -58,7 +59,8 @@ JSON
 }
 JSON
 
-  cp "$REPO_ROOT/LICENSE" "$CORE_OUT_DIR/LICENSE"
+  cp "$REPO_ROOT/LICENSE" "$REPO_ROOT/THIRD-PARTY-NOTICES.md" "$CORE_OUT_DIR/"
+  upm_changelog > "$CORE_OUT_DIR/CHANGELOG.md"
 
   cat > "$CORE_OUT_DIR/README.md" <<README
 # MoonSharp Unity Package
@@ -98,6 +100,7 @@ stage_vscode_debugger_package() {
     "name": "MoonSharp Contributors"
   },
   "license": "BSD-3-Clause",
+$(upm_links_json)
   "dependencies": {
     "org.moonsharp.moonsharp": "$VERSION"
   }
@@ -123,7 +126,8 @@ JSON
 }
 JSON
 
-  cp "$REPO_ROOT/LICENSE" "$DEBUG_OUT_DIR/LICENSE"
+  cp "$REPO_ROOT/LICENSE" "$REPO_ROOT/THIRD-PARTY-NOTICES.md" "$DEBUG_OUT_DIR/"
+  upm_changelog > "$DEBUG_OUT_DIR/CHANGELOG.md"
 
   cat > "$DEBUG_OUT_DIR/README.md" <<README
 # MoonSharp VSCode Debugger Unity Package

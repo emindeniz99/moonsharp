@@ -1,0 +1,17 @@
+# MoonSharp, a fork
+
+A Lua 5.2 interpreter in C# for .NET and Unity: a fork of [MoonSharp](https://github.com/moonsharp-devs/moonsharp) by
+Marco Mastropaolo and contributors, with its namespace and API.
+
+```csharp
+using MoonSharp.Interpreter;
+
+var script = new Script();
+script.Globals["roll"] = (System.Func<int, int>)(sides => 4);
+System.Console.WriteLine(script.DoString("return roll(6) * 2").Number);   // 8
+```
+
+- [First steps in a .NET project](https://github.com/emindeniz99/moonsharp#first-steps-in-a-net-project)
+- [What is different from the original](https://github.com/emindeniz99/moonsharp/blob/master/CHANGELOG.md)
+- [Limits for scripts you do not trust](https://github.com/emindeniz99/moonsharp/blob/master/docs/safe-scripts.md)
+- For Unity there is a package of its own: [First steps in Unity](https://github.com/emindeniz99/moonsharp#unity-package)

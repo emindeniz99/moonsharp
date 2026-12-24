@@ -53,6 +53,7 @@ note of its own: [2026-12-24-il2cpp-arm64.md](2026-12-24-il2cpp-arm64.md).
 | .NET 8 (EmbeddedTestRunner), with `next` `345f57b` | 1414 | 0 | 3 |
 | IL2CPP 6000.0.85f1, `batch/2026-12-24` at `9b4fffb` | 1423 | 3 | 64 |
 | IL2CPP 6000.0.85f1, x64, `batch/2026-12-24-f` at `9d00839` with `e03f9f7` | 1971 | 4 | 69 |
+| IL2CPP 6000.0.85f1, x64, `batch/2026-12-24-i` at `1bc8cdb` | 2003 | 4 | 73 |
 
 What still fails comes from the runtime or the test:
 

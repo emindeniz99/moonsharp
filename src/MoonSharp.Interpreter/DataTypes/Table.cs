@@ -282,7 +282,7 @@ namespace MoonSharp.Interpreter
 			ReserveArray(positional);
 
 			if (named > 0)
-				ReserveHash(named + 1);
+				ReserveHash(positional > 0 ? named + 1 : named);
 		}
 
 		/// <summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -88,6 +89,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"local ok, a = pcall(string.gsub, s, 'x', 'y', 1) assert(ok, a) t[i] = a",
 			})
 				AssertStopped("local s = ('x'):rep(1e5) local t = {} held = t for i = 1, 200 do " + call + " end");
+		}
+
+		[Test]
+		public void MemoryLimit_StringsOfAHostFunctionWithSeveralResults()
+		{
+			foreach (string call in new[] { "local ok, a = two() t[i] = a", "t[i] = { two() }", "local ok, a, b = pcall(two) assert(ok, a) t[i] = b" })
+			{
+				Script s = Limited();
+				s.Globals["two"] = DynValue.NewCallback((c, a) => c.Return(1, new string('x', 100000)));
+				Assert.Throws<ScriptRuntimeException>(() => s.DoString("local t = {} held = t for i = 1, 200 do " + call + " end"), call);
+			}
 		}
 
 		[Test]
@@ -487,7 +499,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.DoString("old = 1 function make(i) return ('n'):rep(100000) .. i end");
 			long before = GC.GetTotalMemory(true);
 			s.DoString("for i = 1, 200 do assert(not load(make(i))) assert(not pcall(dynamic.eval, make(i) .. ' 1')) dynamic.eval(make(i)) end");
-			// 120 MB of names under a limit of 4 MB
+
+			for (int i = 0; i < 200; i++)
+				s.CheckString(new string('n', 100000) + i + " = 1");
+
+			// 160 MB of names under a limit of 4 MB
 			Assert.Less(GC.GetTotalMemory(true) - before, 30 * MB);
 			// many short ones, so that the table of names grows and shrinks; it still finds those it had
 			s.MemoryLimit = 0;
@@ -724,6 +740,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void MeasureMemory_CountsCompiledCode()
+		{
+			// Three and four instructions, and what they refer to. .NET 8 held 372 and 534 bytes, before the 144 of the two
+			// caches that x.y=z gets once it runs; and the text, 2 bytes per character.
+			AssertAboutCode(350, "a=1 ");
+			AssertAboutCode(413 + 144, "x.y=z ");
+		}
+
+		static void AssertAboutCode(double expected, string statement)
+		{
+			const int count = 5000;
+			StringBuilder text = new StringBuilder();
+
+			for (int i = 0; i < count; i++)
+				text.Append(statement);
+
+			Script s = new Script(CoreModules.Preset_Complete);
+			long before = s.MeasureMemory();
+			s.LoadString(text.ToString());
+			double measured = (double)(s.MeasureMemory() - before) / count - 2 * statement.Length;
+			Assert.IsTrue(Math.Abs(measured - expected) <= 0.1 * expected, statement + ": " + measured + " bytes, expected about " + expected);
+		}
+
+		[Test]
 		public void MeasureMemory_FindsWhatOneObjectAloneHolds()
 		{
 			const double MegaString = 2000000;
@@ -738,8 +778,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertAbout(MegaString, "held = setmetatable({}, { " + big + " })");
 			AssertAbout(MegaString, "debug.getregistry().held = " + big);
 			AssertAbout(MegaString, "held = coroutine.create(function() local s = " + big + " coroutine.yield() return s end) coroutine.resume(held)");
-			// the 1,001 arguments of the yield, on the stack and in the buffer the coroutine keeps, and 10 KB for the rest
-			AssertAbout(2 * 1024 * 24 + 10000, "held = coroutine.create(function() coroutine.yield(('x'):byte(1), table.unpack(ones)) end) ones = {} for i = 1, 1000 do ones[i] = 0.5 end coroutine.resume(held) ones = nil");
+			// the 1,001 arguments of the yield, on the stack and in the buffer the coroutine keeps, and 7 KB for the rest
+			AssertAbout(2 * 1024 * 24 + 7000, "held = coroutine.create(function() coroutine.yield(('x'):byte(1), table.unpack(ones)) end) ones = {} for i = 1, 1000 do ones[i] = 0.5 end coroutine.resume(held) ones = nil");
 			AssertAbout(MegaString, "held = coroutine.create(function(...) coroutine.yield() return ... end) coroutine.resume(held, " + big + ", 1)");
 		}
 
@@ -786,6 +826,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual(a.MeasureMemory(), b.MeasureMemory());
 			Assert.AreEqual(a.MeasureMemory(), a.MeasureMemory());
+		}
+
+		// pairs and ipairs make nothing: they return their table and an iterator that every loop shares. Counting
+		// that iterator as a new function at every call, 72 bytes, used up the room to the next measurement twice as
+		// fast as the three values on the stack alone do.
+		[Test]
+		public void MemoryLimit_PairsAndIpairsCountNoFunction()
+		{
+			System.Reflection.FieldInfo left = typeof(Script).GetField("MemoryLeft", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+			foreach (string loop in new[] { "for k, v in pairs(t) do end", "for k, v in ipairs(t) do end", "local f, s, c = pairs(t)", "local f, s, c = ipairs(t)" })
+			{
+				Script s = new Script();
+				DynValue run = s.DoString("local t = { 1, 2, 3 } return function() for i = 1, 1000 do " + loop + " end end");
+				s.MemoryLimit = 64 * MB;
+				s.Call(run);
+
+				long before = (long)left.GetValue(s);
+				s.Call(run);
+				long each = (before - (long)left.GetValue(s)) / 1000;
+
+				Assert.IsTrue(each <= 72, loop + " counts " + each + " bytes");
+			}
 		}
 	}
 }

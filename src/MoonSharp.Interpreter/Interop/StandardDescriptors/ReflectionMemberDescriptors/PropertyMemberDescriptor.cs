@@ -50,6 +50,7 @@ namespace MoonSharp.Interpreter.Interop
 
 
 		private MethodInfo m_Getter, m_Setter;
+		private readonly bool m_IsSubclass; // which may have a GetValue or SetValue of its own
 		private readonly Type m_Type; // of the property: Mono finds PropertyInfo.PropertyType again at every read
 		Func<object, object> m_OptimizedGetter = null;
 		Func<Script, object, LuaValue> m_UnboxedGetter = null; // instead, for the types of CompiledAccess
@@ -133,6 +134,7 @@ namespace MoonSharp.Interpreter.Interop
 			if (getter == null && setter == null)
 				throw new ArgumentNullException("getter and setter cannot both be null");
 
+			m_IsSubclass = GetType() != typeof(PropertyMemberDescriptor);
 			m_Type = pi.PropertyType;
 
 			// An expression tree cannot read a property that returns a reference, a pointer or a ref struct.
@@ -172,7 +174,7 @@ namespace MoonSharp.Interpreter.Interop
 
 		bool IValueMemberDescriptor.TryGetLuaValue(Script script, object obj, out LuaValue value)
 		{
-			if (GetType() != typeof(PropertyMemberDescriptor))
+			if (m_IsSubclass)
 			{
 				value = LuaValue.Nil;
 				return false;
@@ -289,7 +291,7 @@ namespace MoonSharp.Interpreter.Interop
 
 		bool IValueMemberDescriptor.TrySetLuaValue(Script script, object obj, LuaValue v)
 		{
-			if (GetType() != typeof(PropertyMemberDescriptor))
+			if (m_IsSubclass)
 				return false;
 
 			CheckWrite(obj);

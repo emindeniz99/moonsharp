@@ -205,8 +205,9 @@ static class Limits
 		{
 			const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic;
 			Func<string, long> field = name => Convert.ToInt64(typeof(Script).GetField(name, any).GetValue(Script));
-			var constants = (List<string>)typeof(Script).GetField("m_LongConstants", any).GetValue(Script);
-			return Script.MeasureMemory() - field("m_SourceBytes") - field("m_LoadBytes") - 116 * field("m_ChargedCode") - constants.Sum(c => 24 + 2L * c.Length);
+			object code = typeof(Script).GetField("m_ByteCode", any).GetValue(Script);
+			var constants = (List<string>)code.GetType().GetField("LongStrings", any).GetValue(code);
+			return Script.MeasureMemory() - field("m_SourceBytes") - field("m_LoadBytes") - field("m_CodeBytes") - constants.Sum(c => 24 + 2L * c.Length);
 		}
 
 		void Sample()

@@ -48,6 +48,19 @@ costs more on a phone than an instruction count shows [U]. Step 1 below can be m
   another chunk is called, which `require` makes common. Each has to take the array of the frame it looks at. The prototype does this.
 - `Internal_ExecCall` looks for a `Ret` after the call (tail calls past the threshold), in the running frame's chunk [C].
 
+## One more reason: spare room and garbage
+
+Added on 2026-12-24, on branch `perf/struct-code` at `1fd7d06`, where code is an array of structs
+([2026-12-24-struct-code.md](2026-12-24-struct-code.md)) that all chunks still share. It grows by halves, so what it keeps spare depends on
+where the last step fell. After 200 KB of source in modules, in 200 random loading orders of 46 scripts, the arrays of the `ByteCode` use 1,968 KB
+and keep 487 KB spare in the middle case, 793 at the 90th percentile and 1,053 at worst; loaded from bytecode 473 and 957.
+After 50 KB of source it is 104 and 291 beside 538 [S, 64-bit .NET 8]. Each step also leaves the old array as garbage: 46 scripts in one `Script`
+allocate 5% more per KB of source than with an object per instruction, one large chunk 18% less [S].
+
+Trimming the shared array was considered and not done. The smaller copy has to exist beside the old array, about 1.8 MB here, and Unity's
+heap does not compact, so the peak could rise to save 0.5 MB [U]. An array per chunk has neither cost: nothing that is
+loaded later copies it, and it can get its exact size when its chunk ends.
+
 ## Steps
 
 Each is a commit that passes all suites. Only the third frees memory, and the first two can stay without it.

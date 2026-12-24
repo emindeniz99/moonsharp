@@ -1,0 +1,101 @@
+name: ARM64
+
+# Started by hand only: the tests and the speed of the interpreter on real ARM64 processors, a Linux server and Apple
+# silicon, the closest thing to the core of a phone that GitHub has. The scripts run on any machine, see
+# tools/arm64/README.md. Nothing here uses Unity, and nothing is uploaded: the results are in the log and the job summary.
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: What to run
+        type: choice
+        options:
+          - test
+          - speed
+          - both
+        default: test
+      base:
+        description: "speed: the commit or branch to compare with"
+        default: master
+      head:
+        description: "speed: the commit or branch to measure"
+        default: next
+      set:
+        description: "speed: measure the head once more with an environment variable, for example REGISTER_VM=1"
+        default: ""
+      rounds:
+        description: "speed: processes per build, the best time counts"
+        type: number
+        default: 10
+
+permissions:
+  contents: read
+
+# The tests and the programs that measure come from the branch that the run is started on.
+jobs:
+  test:
+    if: inputs.run != 'speed'
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04-arm
+          - macos-15
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      # The .NET SDK and runtime pinned in mise.toml.
+      - name: Setup tools from mise.toml
+        uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
+        with:
+          # A mise release older than seven days.
+          version: 2026.10.11
+          install_args: dotnet
+
+      - name: Install Mono and what NativeAOT links with
+        run: tools/arm64/install.sh
+
+      - name: Unit suite and corpus
+        run: tools/arm64/test.sh
+
+  speed:
+    if: inputs.run != 'test'
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04-arm
+          - macos-15
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          # Both commits, on whatever branch they are.
+          fetch-depth: 0
+
+      # The .NET SDK and runtime pinned in mise.toml.
+      - name: Setup tools from mise.toml
+        uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
+        with:
+          # A mise release older than seven days.
+          version: 2026.10.11
+          install_args: dotnet
+
+      - name: Install Mono and what NativeAOT links with
+        run: tools/arm64/install.sh
+
+      - name: Loops, games and calls of two commits
+        env:
+          BASE: ${{ inputs.base }}
+          HEAD: ${{ inputs.head }}
+          ROUNDS: ${{ inputs.rounds }}
+          SET: ${{ inputs.set }}
+        run: python3 -u tools/arm64/speed.py --rounds "$ROUNDS" --set "$SET" -- "$BASE" "$HEAD"

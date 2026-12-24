@@ -47,6 +47,8 @@ namespace MoonSharp.Interpreter
 		{
 			this.Token = syntaxErrorException.Token;
 			this.DecoratedMessage = Message;
+			this.ChunkName = syntaxErrorException.ChunkName;
+			this.Line = syntaxErrorException.Line;
 		}
 
 		internal void DecorateMessage(Script script)

@@ -16,10 +16,8 @@ what is different, and http://www.moonsharp.org has the documentation of the ori
   measured numbers.
 
 What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. It ran on an
-[Android phone](docs/comparison-xlua-ng.md) in October 2026, and since then as IL2CPP code on Linux: for x64
-([1,971 tests passed, 4 failed](docs/research/2026-12-23-il2cpp-without-unity.md#the-test-suite-as-il2cpp-code)) and, in an
-emulator, for ARM64 ([1,942 passed, 9 failed](docs/research/2026-12-24-il2cpp-arm64.md), three of them from one fault that is
-fixed).
+[Android phone](docs/comparison-xlua-ng.md) in October 2026, and since then as IL2CPP code on Linux: 2,003 tests passed and 4
+failed on x64, 2,001 and 6 on ARM64 in an emulator ([why](docs/research/2026-12-24-il2cpp-arm64.md)).
 
 ## Unity Package (UPM)
 
@@ -151,7 +149,7 @@ the second folder in `.upm-staging`. It needs the interpreter package. Then [doc
 ### Why generated bindings
 
 In an IL2CPP player (every iOS game, every 64-bit Android game) a type registered with `UserData.RegisterType<T>()` instead
-of `[MoonSharpUserData]` is reached through reflection. Generated bindings are about three times faster, up to six
+of `[MoonSharpUserData]` is reached through reflection. Generated bindings are about three times faster, up to five
 ([docs/unity-setup.md](docs/unity-setup.md#generated-bindings-and-reflection)).
 
 ### Ship bytecode
@@ -162,7 +160,7 @@ step that compiles the scripts, what to know before a game downloads bytecode, a
 
 ### Little garbage in each frame
 
-A script written as usual can make 50 KB of garbage in a frame, and the same game 1.3 KB (IL2CPP code on Linux x64, not on a phone).
+A script written as usual can make 37 KB of garbage in a frame, and the same game 1.2 KB (IL2CPP code on Linux x64, not on a phone).
 [docs/frame-garbage.md](docs/frame-garbage.md) has the rules, by what they save.
 
 ### Managed code stripping
@@ -246,8 +244,9 @@ dotnet nuget add source ../packages -n local
 dotnet add package MoonSharp --version 3.0.0-local
 ```
 
-Give the version another number each time you pack: NuGet keeps the first package of a version. The package does not
-have the [source generator](docs/source-generator.md), which needs the source.
+Give the version another number each time you pack: NuGet keeps the first package of a version. The package brings the
+[source generator](docs/source-generator.md#in-the-nuget-package): mark a type with `[MoonSharpUserData]` and call
+`MoonSharp.Generated.GeneratedUserData.RegisterAll()`.
 
 ## What you get
 
@@ -296,6 +295,12 @@ from the distribution. [docs/hosting.md](docs/hosting.md) covers the browser and
 Java hosts. [docs/luacats.md](docs/luacats.md) generates LuaCATS definitions of a
 host's C# API for lua-language-server, and [docs/registration.md](docs/registration.md)
 shows how a host exposes only the types it lists.
+
+## Questions and bugs
+
+What changed against the original is in [CHANGELOG.md](CHANGELOG.md), in full in [docs/MIGRATING.md](docs/MIGRATING.md). A bug of
+this fork belongs into [its issues](https://github.com/emindeniz99/moonsharp/issues), with a script that shows it, not to the
+original project. A security problem: [SECURITY.md](SECURITY.md).
 
 ## For contributors and agents
 

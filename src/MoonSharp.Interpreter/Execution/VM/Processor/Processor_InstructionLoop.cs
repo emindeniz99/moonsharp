@@ -15,6 +15,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int ERROR_TRAP = -100;
 		const int RESULTS_TRAP = -101; // several results of a C# function are on the value stack: UseResults
 		const int NOT_FUSED = int.MinValue;
+		const int NO_CALL = -1;
 
 		// The error an instruction raised, on its way from there to Processing_LoopValue. It is thrown only
 		// when no pcall of that loop catches it: an exception costs .NET about 10 µs.
@@ -59,7 +60,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			int instructionPtr = errorPtr;
 			int basePointer;
-			Instruction[] code;
+			CodeInstruction[] code;
 			ValueStack stack = m_ValueStack;
 			DebugContext debug = m_Debug;
 
@@ -72,14 +73,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// The running frame's base pointer, where its locals start.
 			basePointer = CurrentBasePointer();
 
-			// Fetch from an array rather than through List<Instruction>. Code is only appended (load(),
-			// string.dump), a function at a time, so this array holds all of the running function.
-			code = m_RootChunk.GetCodeArray();
+			// Code is only appended (load(), string.dump), a chunk at a time, so these arrays hold all of the
+			// running function.
+			code = m_RootChunk.Code;
+
+			ref CodeInstruction i = ref code[instructionPtr];
 
 			while (true)
 			{
-				Instruction i = code[instructionPtr];
-
 				// One countdown, shared by every loop of this Script, drives the slow path: the interrupt
 				// handler every INTERRUPT_INTERVAL instructions, and on every instruction the debugger while
 				// one is attached (attaching sets the countdown to zero, so it stops at the next instruction)
@@ -88,14 +89,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					errorPtr = instructionPtr;
 
-					if (ExecutionCheckpoint(i, instructionPtr))
+					if (ExecutionCheckpoint(instructionPtr))
 						return DynValue.NewForcedYieldReq().ToLuaValue();
 
 					// The debugger sees every instruction that a fused one replaces.
 					if (debug.ActiveDebugger != null)
-						i = i.Unfused();
+					{
+						i = ref Unfused(ref code[instructionPtr]);
+						goto dispatch;
+					}
 				}
 
+				// Not before the calls above: the JIT would write it to the stack for them, for every instruction.
+				i = ref code[instructionPtr];
+
+				dispatch:
 				++instructionPtr;
 
 				switch (i.FusedOpCode)
@@ -113,12 +121,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 						stack.Push(stack.Peek(i.NumVal));
 						break;
 					case OpCode.Swap:
-						ExecSwap(i);
+						ExecSwap(ref i);
 						break;
 					case OpCode.Literal:
 					literal:
 						errorPtr = instructionPtr;
-						stack.PushSlot() = i.Value.ToLuaValue();
+						stack.PushSlot() = m_RootChunk.Constants[i.Ref];
 						break;
 					case OpCode.Add:
 					case OpCode.Sub:
@@ -142,7 +150,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							errorPtr = instructionPtr;
 							int next = instructionPtr;
-							instructionPtr = ExecConcat(i, instructionPtr);
+							instructionPtr = ExecConcat(ref i, instructionPtr);
 
 							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
@@ -153,7 +161,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							errorPtr = instructionPtr;
 							int next = instructionPtr;
-							instructionPtr = ExecNeg(i, instructionPtr);
+							instructionPtr = ExecNeg(ref i, instructionPtr);
 
 							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
@@ -165,7 +173,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							errorPtr = instructionPtr;
 							int next = instructionPtr;
-							instructionPtr = ExecEq(i, instructionPtr);
+							instructionPtr = ExecEq(ref i, instructionPtr);
 
 							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
@@ -177,7 +185,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							errorPtr = instructionPtr;
 							int next = instructionPtr;
-							instructionPtr = ExecLessEq(i, instructionPtr);
+							instructionPtr = ExecLessEq(ref i, instructionPtr);
 
 							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
@@ -189,7 +197,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							errorPtr = instructionPtr;
 							int next = instructionPtr;
-							instructionPtr = ExecLess(i, instructionPtr);
+							instructionPtr = ExecLess(ref i, instructionPtr);
 
 							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
@@ -200,7 +208,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							errorPtr = instructionPtr;
 							int next = instructionPtr;
-							instructionPtr = ExecLen(i, instructionPtr);
+							instructionPtr = ExecLen(ref i, instructionPtr);
 
 							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
@@ -210,7 +218,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Call:
 					case OpCode.ThisCall:
 						errorPtr = instructionPtr;
-						instructionPtr = ExecCall(i, i.NumVal, instructionPtr, code);
+						instructionPtr = ExecCall(ref i, i.NumVal, instructionPtr, code);
 						goto frame_changed;
 					case OpCode.Scalar:
 						{
@@ -225,14 +233,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						break;
 					case OpCode.Not:
-						ExecNot(i);
+						ExecNot(ref i);
 						break;
 					case OpCode.CNot:
-						ExecCNot(i);
+						ExecCNot(ref i);
 						break;
 					case OpCode.JfOrPop:
 					case OpCode.JtOrPop:
-						instructionPtr = ExecShortCircuitingOperator(i, instructionPtr);
+						instructionPtr = ExecShortCircuitingOperator(ref i, instructionPtr);
 						break;
 					case OpCode.JNil:
 						{
@@ -243,7 +251,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						break;
 					case OpCode.Jf:
-						instructionPtr = JumpBool(i, false, instructionPtr);
+						instructionPtr = JumpBool(ref i, false, instructionPtr);
 						break;
 					case OpCode.Jump:
 						instructionPtr = i.NumVal;
@@ -251,23 +259,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.MkTuple:
 					make_tuple:
 						errorPtr = instructionPtr;
-						ExecMkTuple(i);
+						ExecMkTuple(ref i);
 						break;
 					case OpCode.Clean:
-						ClearBlockData(i, basePointer);
+						ClearBlockData(ref i, basePointer);
 						break;
 					case OpCode.Closure:
 						errorPtr = instructionPtr;
-						ExecClosure(i);
+						ExecClosure(ref i);
 						break;
 					case OpCode.FunctionF:
 						errorPtr = instructionPtr;
-						basePointer = StartFunction(i, ref m_ExecutionStack.Peek());
+						basePointer = StartFunction(ref i, code[instructionPtr].Ref, ref m_ExecutionStack.Peek());
 						instructionPtr = i.Next;
 						break;
 					case OpCode.BeginFn:
 						errorPtr = instructionPtr;
-						ExecBeginFn(i);
+						ExecBeginFn(ref i);
 						break;
 					case OpCode.ToBool:
 						{
@@ -277,20 +285,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 						break;
 					case OpCode.Args:
 						errorPtr = instructionPtr;
-						ExecArgs(i);
+						ExecArgs(ref i);
 						break;
 					case OpCode.Ret:
 						errorPtr = instructionPtr;
-						instructionPtr = ExecRet(i, code, ref errorPtr);
+						instructionPtr = ExecRet(ref i, instructionPtr - 1, code, ref errorPtr);
 						if (instructionPtr < 0 && instructionPtr > YIELD_SPECIAL_TRAP)
 							goto return_to_native_code;
 						goto frame_changed;
 					case OpCode.Incr:
-						ExecIncr(i);
+						ExecIncr(ref i);
 						break;
 					case OpCode.ToNum:
 						errorPtr = instructionPtr;
-						ExecToNum(i);
+						ExecToNum(ref i);
 						break;
 					case OpCode.ToStr:
 						{
@@ -304,7 +312,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						break;
 					case OpCode.JFor:
-						instructionPtr = ExecJFor(i, instructionPtr);
+						instructionPtr = ExecJFor(ref i, instructionPtr);
 						break;
 					case OpCode.JLt:
 					case OpCode.JLe:
@@ -326,7 +334,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if ((flags & InstructionFusion.LeftConst) != 0)
 							{
-								l = i.Value.Number;
+								l = (flags & InstructionFusion.NoInteger) == 0 ? i.NumVal : m_RootChunk.Constants[i.NumVal].Number;
 							}
 							else
 							{
@@ -340,7 +348,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if ((flags & InstructionFusion.RightConst) != 0)
 							{
-								r = i.Value.Number;
+								r = (flags & InstructionFusion.NoInteger) == 0 ? i.NumVal2 : m_RootChunk.Constants[i.NumVal2].Number;
 							}
 							else
 							{
@@ -388,7 +396,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (i.FusedOpCode == OpCode.JEq)
 							{
 								errorPtr = instructionPtr;
-								int equal = FusedEquals(i, basePointer);
+								int equal = FusedEquals(ref i, basePointer);
 
 								if (equal >= 0)
 								{
@@ -414,7 +422,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								if (value.IsSingle)
 									local = value;
 								else
-									local = GetStoreValue(i);
+									local = GetStoreValue(ref i);
 
 								value.Object = null;
 								stack.Count--;
@@ -424,14 +432,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						break;
 					case OpCode.ConstF:
-						stack.Items[basePointer + i.Target] = i.Value.ToLuaValue();
+						stack.Items[basePointer + i.Target] = m_RootChunk.Constants[i.Ref];
 						instructionPtr = i.Next;
 						break;
 					case OpCode.JumpF:
 						instructionPtr = i.Next;
 						break;
 					case OpCode.CleanF:
-						ClearBlockData(i, basePointer);
+						ClearBlockData(ref i, basePointer);
 						instructionPtr = i.Next;
 						break;
 					case OpCode.TestF:
@@ -475,13 +483,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 							int next;
 
 							if (i.FusedOpCode == OpCode.SelfF)
-								next = FusedSelf(i, basePointer);
+								next = FusedSelf(ref i, basePointer);
 							else if ((i.NumVal3 & InstructionFusion.ToBranch) != 0)
-								next = FusedTest(i, basePointer);
+								next = FusedTest(ref i, basePointer);
 							else if (i.FusedOpCode == OpCode.GetFieldF)
-								next = FusedGetField(i, basePointer);
+								next = FusedGetField(ref i, basePointer);
 							else
-								next = FusedGetElement(i, basePointer);
+								next = FusedGetElement(ref i, basePointer);
 
 							if (next < 0)
 								goto unfused;
@@ -493,7 +501,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.SetIndexF:
 						errorPtr = i.Next - 1;
 
-						if (!FusedSet(i, basePointer))
+						if (!FusedSet(ref i, basePointer))
 							goto unfused;
 
 						instructionPtr = i.Next;
@@ -502,7 +510,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							errorPtr = instructionPtr;
 							int next = instructionPtr;
-							instructionPtr = ExecIndexSet(i, instructionPtr);
+							instructionPtr = ExecIndexSet(ref i, instructionPtr);
 
 							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
@@ -516,28 +524,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							// Its two loads cannot fail: the value that belongs to another script fails at TblInitN.
 							errorPtr = instructionPtr + 2;
-							LuaValue constant = default(LuaValue);
-
-							if (i.NumVal3 == InstructionFusion.ValueConst)
-								constant = code[instructionPtr].Value.ToLuaValue();
-
-							(i.Cache ?? (i.Cache = new FieldCache(i.Name))).Add((Table)stack.Peek().Object,
-								i.NumVal3 == InstructionFusion.ValueConst ? constant : stack.Items[basePointer + i.NumVal]);
+							InitCache(i.NumVal2, m_RootChunk.Constants[i.Ref].Object).Add((Table)stack.Peek().Object,
+								i.NumVal3 == InstructionFusion.ValueConst ? m_RootChunk.Constants[i.Target] : stack.Items[basePointer + i.Target]);
 							instructionPtr = i.Next;
 						}
 						break;
 					case OpCode.StoreManyF:
 						if (stack.Peek().Object == stack)
 						{
-							StoreVarArgs(i, instructionPtr - 1, code, basePointer);
+							StoreVarArgs(ref i, instructionPtr - 1, code, basePointer);
 							instructionPtr = i.Next;
 							break;
 						}
 
 						for (int k = 0; k < i.NumVal3; k++)
 						{
-							Instruction store = code[instructionPtr - 1 + k];
-							stack.Items[basePointer + store.Symbol.i_Index] = GetStoreValue(store);
+							ref CodeInstruction store = ref code[instructionPtr - 1 + k];
+							stack.Items[basePointer + store.Slot] = GetStoreValue(ref store);
 						}
 
 						stack.RemoveLast();
@@ -562,7 +565,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							LuaValue constant = default(LuaValue);
 
 							if (i.NumVal3 == InstructionFusion.ValueConst)
-								constant = i.Value.ToLuaValue();
+								constant = m_RootChunk.Constants[i.Ref];
 
 							instructionPtr = ReturnValue(ref (i.NumVal3 == InstructionFusion.ValueConst ? ref constant : ref stack.Items[basePointer + i.NumVal]));
 
@@ -573,7 +576,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.ForEachF:
 						{
 							errorPtr = instructionPtr;
-							int next = FusedIteratorStep(i, basePointer);
+							int next = FusedIteratorStep(ref i, basePointer);
 
 							if (next < 0)
 								goto unfused;
@@ -593,7 +596,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 							case OpCode.LessEq: goto less_eq;
 							case OpCode.Upvalue: goto upvalue;
 							case OpCode.Copy: goto copy;
-							case OpCode.ExpTuple: goto exp_tuple;
 							case OpCode.MkTuple: goto make_tuple;
 							case OpCode.Index:
 							case OpCode.IndexN: goto index;
@@ -620,7 +622,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if (step > 0 ? counter <= items[top - 3].Number : counter >= items[top - 3].Number)
 							{
-								items[basePointer + i.Symbol.i_Index].SetNumber(counter);
+								items[basePointer + i.Slot].SetNumber(counter);
 								instructionPtr = i.NumVal;
 							}
 						}
@@ -639,22 +641,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.IterPrep:
 					case OpCode.IterPrepLuau:
 						errorPtr = instructionPtr;
-						ExecIterPrep(i);
+						ExecIterPrep(ref i);
 						break;
 					case OpCode.IterUpd:
-						ExecIterUpd(i);
-						break;
-					case OpCode.ExpTuple:
-					exp_tuple:
-						errorPtr = instructionPtr;
-						ExecExpTuple(i);
+						ExecIterUpd(ref i);
 						break;
 					case OpCode.Local:
 					local:
 						{
 							errorPtr = instructionPtr;
 							ref LuaValue slot = ref stack.PushSlot();
-							ref LuaValue local = ref stack.Items[basePointer + i.Symbol.i_Index];
+							ref LuaValue local = ref stack.Items[basePointer + i.Slot];
 							slot = local;
 						}
 						break;
@@ -663,31 +660,31 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							errorPtr = instructionPtr;
 							ref LuaValue slot = ref stack.PushSlot();
-							ref LuaValue variable = ref m_ExecutionStack.Peek().Upvalues[i.Symbol.i_Index].Slot;
+							ref LuaValue variable = ref m_ExecutionStack.Peek().Upvalues[i.Slot].Slot;
 							slot = variable;
 						}
 						break;
 					case OpCode.StoreUpv:
-						ExecStoreUpv(i);
+						ExecStoreUpv(ref i);
 						break;
 					case OpCode.StoreLcl:
 						{
 							ref LuaValue v = ref stack.Peek(i.NumVal);
-							ref LuaValue local = ref stack.Items[basePointer + i.Symbol.i_Index];
+							ref LuaValue local = ref stack.Items[basePointer + i.Slot];
 
 							if (i.NumVal2 == 0 && v.IsSingle)
 								local = v;
 							else
-								local = GetStoreValue(i);
+								local = GetStoreValue(ref i);
 						}
 						break;
 					case OpCode.TblInitN:
 						errorPtr = instructionPtr;
-						ExecTblInitN(i);
+						ExecTblInitN(ref i);
 						break;
 					case OpCode.TblInitI:
 						errorPtr = instructionPtr;
-						ExecTblInitI(i);
+						ExecTblInitI(ref i);
 						break;
 					case OpCode.Index:
 					case OpCode.IndexN:
@@ -696,7 +693,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							errorPtr = instructionPtr;
 							int next = instructionPtr;
-							instructionPtr = ExecIndex(i, instructionPtr);
+							instructionPtr = ExecIndex(ref i, instructionPtr);
 
 							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
@@ -709,7 +706,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							errorPtr = instructionPtr;
 							int next = instructionPtr;
-							instructionPtr = ExecIndexSet(i, instructionPtr);
+							instructionPtr = ExecIndexSet(ref i, instructionPtr);
 
 							// A metamethod written in Lua runs in a new frame.
 							if (instructionPtr != next)
@@ -717,7 +714,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						break;
 					case OpCode.Invalid:
-						throw new NotImplementedException(string.Format("Invalid opcode : {0}", i.Name));
+						throw new NotImplementedException(string.Format("Invalid opcode : {0}", m_RootChunk.NameOf(ref i)));
 					default:
 						throw new NotImplementedException(string.Format("Execution for {0} not implented yet!", i.OpCode));
 				}
@@ -730,7 +727,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (instructionPtr == RESULTS_TRAP)
 			{
-				instructionPtr = UseResults(m_RootChunk.GetCodeArray(), ref errorPtr);
+				instructionPtr = UseResults(m_RootChunk.Code, ref errorPtr);
 				goto frame_changed;
 			}
 
@@ -802,10 +799,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				AttachedDebugger attached = m_Debug.ActiveDebugger;
 
 				if (attached != null && isNew && ex is ScriptRuntimeException
-					&& ex.InstructionPtr >= 0 && ex.InstructionPtr < m_RootChunk.Code.Count
+					&& ex.InstructionPtr >= 0 && ex.InstructionPtr < m_RootChunk.Count
 					&& attached.Debugger.SignalRuntimeException((ScriptRuntimeException)ex))
 				{
-					BreakInDebugger(attached, m_RootChunk.Code[ex.InstructionPtr], ex.InstructionPtr);
+					BreakInDebugger(attached, ex.InstructionPtr);
 				}
 
 				// Message handlers (xpcall) of the frames this error unwinds: down to the frame that
@@ -875,10 +872,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int INTERRUPT_INTERVAL = 10000;
 
 		/// <summary>
+		/// A copy of an instruction without its fused opcode, for the debugger.
+		/// </summary>
+		private static ref CodeInstruction Unfused(ref CodeInstruction i)
+		{
+			CodeInstruction[] copy = { i };
+			copy[0].FusedOpCode = i.OpCode;
+			return ref copy[0];
+		}
+
+		/// <summary>
 		/// The slow path of the instruction loop, before the instruction at <paramref name="instructionPtr"/> runs.
 		/// True when the coroutine yields here because it ran <see cref="AutoYieldCounter"/> instructions.
 		/// </summary>
-		private bool ExecutionCheckpoint(Instruction instruction, int instructionPtr)
+		private bool ExecutionCheckpoint(int instructionPtr)
 		{
 			DebugContext debug = m_Debug;
 			debug.Rearm(1);
@@ -896,7 +903,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			AttachedDebugger attached = debug.ActiveDebugger;
 
 			if (attached != null)
-				ListenDebugger(attached, instruction, instructionPtr);
+				ListenDebugger(attached, instructionPtr);
 			else if (debug.AutoYielding == 0)
 				debug.Rearm((int)(debug.NextInterruptCheck - debug.Executed));
 
@@ -930,6 +937,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (handler != null && handler(executed))
 				throw new ScriptInterruptedException(executed);
+		}
+
+		internal void AddLibraryWork(int units)
+		{
+			m_Debug.LibraryWork += units;
 		}
 
 		/// <summary>
@@ -1086,13 +1098,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ValueStack[m_ExecutionStack.Peek().BasePointer + symref.i_Index] = value;
 		}
 
-		private void ExecStoreUpv(Instruction i)
+		private void ExecStoreUpv(ref CodeInstruction i)
 		{
-			LuaValue value = GetStoreValue(i);
-			m_ExecutionStack.Peek().Upvalues[i.Symbol.i_Index].Set(value);
+			LuaValue value = GetStoreValue(ref i);
+			m_ExecutionStack.Peek().Upvalues[i.Slot].Set(value);
 		}
 
-		private void ExecSwap(Instruction i)
+		private void ExecSwap(ref CodeInstruction i)
 		{
 			ref LuaValue v1 = ref m_ValueStack.Peek(i.NumVal);
 			ref LuaValue v2 = ref m_ValueStack.Peek(i.NumVal2);
@@ -1103,7 +1115,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
-		private LuaValue GetStoreValue(Instruction i)
+		private LuaValue GetStoreValue(ref CodeInstruction i)
 		{
 			int stackofs = i.NumVal;
 			int tupleidx = i.NumVal2;
@@ -1116,11 +1128,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (varArgs != null)
 					return ParameterValue(varArgs.VarArg(v.Number, tupleidx));
-
-				LuaValue[] iteratorState = v.Object as LuaValue[];
-
-				if (iteratorState != null)
-					return tupleidx < 2 ? iteratorState[IteratorKey + tupleidx] : LuaValue.Nil;
 
 				DynValue[] tuple = v.TupleValue.Tuple;
 				DynValue e = (tupleidx < tuple.Length) ? tuple[tupleidx] : null;
@@ -1135,10 +1142,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return v;
 		}
 
-		private void ExecClosure(Instruction i)
+		private void ExecClosure(ref CodeInstruction i)
 		{
 			// Fill the upvalue list directly: no LINQ iterator, no intermediate list, no per-closure name array.
-			SymbolRef[] symbols = i.SymbolList;
+			SymbolRef[] symbols = m_RootChunk.SymbolLists[i.Ref];
 			Upvalue[] upvalues = null;
 			m_Script.Charge(MemoryMeter.ClosureBytes + (MemoryMeter.UpvalueBytes + 8) * symbols.Length);
 
@@ -1166,7 +1173,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ValueStack.Push(LuaValue.FromObject(DataType.Function, new Closure(this.m_Script, i.NumVal, symbols, upvalues)));
 		}
 
-		private void ExecMkTuple(Instruction i)
+		private void ExecMkTuple(ref CodeInstruction i)
 		{
 			int count = i.NumVal;
 			int first = m_ValueStack.Count - count;
@@ -1220,7 +1227,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ValueStack.Push(DynValue.NewTuple(values).ToLuaValue());
 		}
 
-		private void ExecToNum(Instruction i)
+		private void ExecToNum(ref CodeInstruction i)
 		{
 			ref LuaValue top = ref m_ValueStack.Peek();
 			StringWork(ref top);
@@ -1291,46 +1298,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
-		private void ExecIterUpd(Instruction i)
+		private void ExecIterUpd(ref CodeInstruction i)
 		{
-			// stack: iterator state (PushIteratorState), new value of var
-			LuaValue v = m_ValueStack.Peek(0);
-			LuaValue[] state = (LuaValue[])m_ValueStack.Peek(1).Object;
-			state[IteratorKey] = v;
-		}
-
-		private void ExecExpTuple(Instruction i)
-		{
-			LuaValue t = m_ValueStack.Peek(i.NumVal);
-
-			if (t.Type == DataType.Tuple)
-			{
-				LuaValue[] state = t.Object as LuaValue[];
-				ValueStack varArgs = t.Object as ValueStack;
-
-				if (state != null)
-				{
-					for (int idx = 0; idx < IteratorValue; idx++)
-						m_ValueStack.Push(state[idx]);
-				}
-				else if (varArgs != null)
-				{
-					for (int idx = 0; idx < ValueStack.VarArgsCount(t.Number); idx++)
-						m_ValueStack.Push(varArgs.VarArg(t.Number, idx));
-				}
-				else
-				{
-					DynValue[] tuple = t.TupleValue.Tuple;
-
-					for (int idx = 0; idx < tuple.Length; idx++)
-						m_ValueStack.Push(tuple[idx].ToLuaValue());
-				}
-			}
-			else
-			{
-				m_ValueStack.Push(t);
-			}
-
+			// stack: f, s, var and the new value of var
+			m_ValueStack.Peek(1) = m_ValueStack.Peek(0);
 		}
 
 		/// <summary>
@@ -1338,17 +1309,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// the address of the body or of the loop's end, or -1 with nothing changed for any other iterator and for
 		/// what the library reports: not a table, or a key that is not in it.
 		/// </summary>
-		private int FusedIteratorStep(Instruction i, int basePointer)
+		private int FusedIteratorStep(ref CodeInstruction i, int basePointer)
 		{
-			LuaValue[] state = m_ValueStack.Peek().Object as LuaValue[];
+			// stack: f, s, var
+			LuaValue[] items = m_ValueStack.Items;
+			int state = m_ValueStack.Count - 3;
 
-			if (state == null || state[0].Type != DataType.ClrFunction || state[1].Type != DataType.Table)
+			if (items[state].Type != DataType.ClrFunction || items[state + 1].Type != DataType.Table)
 				return -1;
 
-			int id = ((CallbackFunction)state[0].Object).BuiltinId;
-			Table table = (Table)state[1].Object;
-			LuaValue[] items = m_ValueStack.Items;
-			ref LuaValue key = ref state[IteratorKey];
+			int id = ((CallbackFunction)items[state].Object).BuiltinId;
+			Table table = (Table)items[state + 1].Object;
+			ref LuaValue key = ref items[state + 2];
 			LuaValue value;
 
 			if (id == BuiltinNext)
@@ -1392,7 +1364,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				LuaValue next;
 
-				if (id != BuiltinInOrder || !StepInOrder(state, out next, out value))
+				if (id != BuiltinInOrder || !StepInOrder(items, state, out next, out value))
 					return -1;
 
 				if (next.Type == DataType.Nil)
@@ -1408,17 +1380,40 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return i.Next;
 		}
 
-		private void ExecIterPrep(Instruction i)
+		private void ExecIterPrep(ref CodeInstruction i)
 		{
 			bool luau = i.OpCode == OpCode.IterPrepLuau;
+			ValueStack stack = m_ValueStack;
+			DynValue v;
 
-			if (luau && m_ValueStack.Peek().Type == DataType.Table && ((Table)m_ValueStack.Peek().Object).MetaTable == null)
+			if (i.NumVal == 3)
 			{
-				PushTableInOrder(m_ValueStack.Pop());
-				return;
-			}
+				// f, s and var as the loop wants them: the usual 'for k, v in next, t'
+				if (stack.Peek(2).Type == DataType.Function || stack.Peek(2).Type == DataType.ClrFunction)
+					return;
 
-			DynValue v = m_ValueStack.Pop().ToDynValue();
+				DynValue third = stack.Pop().ToDynValue(), second = stack.Pop().ToDynValue();
+				v = DynValue.NewTuple(stack.Pop().ToDynValue(), second, third);
+			}
+			else
+			{
+				DataType type = stack.Peek().Type;
+
+				if (type == DataType.Function || type == DataType.ClrFunction)
+				{
+					stack.Push(LuaValue.Nil);
+					stack.Push(LuaValue.Nil);
+					return;
+				}
+
+				if (luau && type == DataType.Table && ((Table)stack.Peek().Object).MetaTable == null)
+				{
+					PushTableInOrder(stack.Pop());
+					return;
+				}
+
+				v = stack.Pop().ToDynValue();
+			}
 
 			if (v.Type != DataType.Tuple)
 			{
@@ -1492,31 +1487,32 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Pushes the generic for's state: a LuaValue[4] with f, s and the control variable, which the loop
-		/// updates in place every iteration (IterUpd) without creating a DynValue for it, and room for the
-		/// second value of a step that runs without a call (<see cref="IteratorStep"/>).
+		/// Pushes what a generic for keeps on the stack while it runs: the iterator, its state and the control
+		/// variable, which the loop writes in place every iteration (IterUpd).
 		/// </summary>
 		private void PushIteratorState(DynValue f, DynValue s, DynValue var)
 		{
-			LuaValue[] state = new LuaValue[] { f.ToLuaValue(), s.ToLuaValue(), var.ToLuaValue(), LuaValue.Nil };
-			m_ValueStack.Push(LuaValue.FromObject(DataType.Tuple, state));
+			m_ValueStack.Push(f.ToLuaValue());
+			m_ValueStack.Push(s.ToLuaValue());
+			m_ValueStack.Push(var.ToLuaValue());
 		}
 
+		// Luau's loop over a table. The number of its iterator, which nothing else reads in a function, is where the
+		// walk stands (Table.NextInOrder): 0 at the start.
 		private void PushTableInOrder(LuaValue table)
 		{
-			LuaValue[] state = new LuaValue[] { CoreLib.TableIteratorsModule.InOrder.ToLuaValue(), table, LuaValue.Nil, LuaValue.Nil, LuaValue.FromNumber(0) };
-			m_ValueStack.Push(LuaValue.FromObject(DataType.Tuple, state));
+			m_ValueStack.Push(CoreLib.TableIteratorsModule.InOrder.ToLuaValue());
+			m_ValueStack.Push(table);
+			m_ValueStack.Push(LuaValue.Nil);
 		}
 
-		// Positions in the iterator state; the last one only with BuiltinInOrder (Table.NextInOrder).
-		private const int IteratorKey = 2, IteratorValue = 3, IteratorSequence = 4;
 
 
 		/// <summary>
 		/// The result of a fused == (1 true, 0 false), with its operands popped, or -1 with nothing changed when
 		/// a metamethod could decide it: when a table, a userdata or several values are involved.
 		/// </summary>
-		private int FusedEquals(Instruction i, int basePointer)
+		private int FusedEquals(ref CodeInstruction i, int basePointer)
 		{
 			ValueStack stack = m_ValueStack;
 			LuaValue[] items = stack.Items;
@@ -1533,16 +1529,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (constant)
 			{
-				DataType type = i.Value.Type;
+				int at = (flags & InstructionFusion.LeftConst) != 0 ? i.NumVal : i.NumVal2;
+				LuaValue c = (flags & InstructionFusion.NoInteger) == 0 ? LuaValue.FromNumber(at) : m_RootChunk.Constants[at];
+				DataType type = c.Type;
 
 				if (l.Type == DataType.Tuple || l.Type == DataType.UserData)
 					return -1;
 				else if (l.Type != type)
 					equal = type == DataType.Nil && l.Type == DataType.Void;
 				else if (type == DataType.String)
-					equal = StringEquals((string)l.Object, i.Value.String);
+					equal = StringEquals((string)l.Object, (string)c.Object);
 				else
-					equal = type == DataType.Nil || l.Number == i.Value.Number;
+					equal = type == DataType.Nil || l.Number == c.Number;
 			}
 			else
 			{
@@ -1566,7 +1564,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return m_ExecutionStack.Count > 0 ? m_ExecutionStack.Peek().BasePointer : -1;
 		}
 
-		private int ExecJFor(Instruction i, int instructionPtr)
+		private int ExecJFor(ref CodeInstruction i, int instructionPtr)
 		{
 			double val = m_ValueStack.Peek(0).Number;
 			double step = m_ValueStack.Peek(1).Number;
@@ -1582,14 +1580,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 
-		private void ExecIncr(Instruction i)
+		private void ExecIncr(ref CodeInstruction i)
 		{
 			// The counter is a stack slot of its own (the loop variable gets a copy), so it changes in place.
 			m_ValueStack.Peek(0).Number += m_ValueStack.Peek(i.NumVal).Number;
 		}
 
 
-		private void ExecCNot(Instruction i)
+		private void ExecCNot(ref CodeInstruction i)
 		{
 			LuaValue v = m_ValueStack.Pop().ToScalar();
 			LuaValue not = m_ValueStack.Pop().ToScalar();
@@ -1603,7 +1601,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_ValueStack.Push(LuaValue.FromBoolean(v.CastToBool()));
 		}
 
-		private void ExecNot(Instruction i)
+		private void ExecNot(ref CodeInstruction i)
 		{
 			ref LuaValue top = ref m_ValueStack.Peek();
 			top.SetBoolean(!top.ToScalar().CastToBool());
@@ -1612,9 +1610,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Gives the function of <paramref name="frame"/>, which a call has just entered, its locals: Meta, BeginFn and
 		/// Args in one step. The parameters are the first locals, so the arguments stay where the caller pushed
-		/// them and the frame begins there. Returns its base pointer.
+		/// them and the frame begins there. <paramref name="symbols"/> is the Ref of BeginFn. Returns its base pointer.
 		/// </summary>
-		private int StartFunction(Instruction i, ref CallStackItem frame)
+		private int StartFunction(ref CodeInstruction i, int symbols, ref CallStackItem frame)
 		{
 			ValueStack stack = m_ValueStack;
 			int args = frame.ArgCount;
@@ -1623,7 +1621,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int locals = i.Target;
 
 			if (parameters < 0)
-				return StartVarArgsFunction(i, ref frame, ~parameters);
+				return StartVarArgsFunction(ref i, symbols, ref frame, ~parameters);
 
 			// Arguments without a parameter go, those a parameter has no argument for are nil.
 			stack.Resize(basePointer + locals);
@@ -1643,7 +1641,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			for (; k < locals; k++)
 				items[basePointer + k].SetUndeclared();
 
-			frame.Debug_Symbols = i.SymbolList;
+			frame.Debug_Symbols = symbols + 1;
 			frame.BasePointer = basePointer;
 			frame.ArgCount = 0;
 
@@ -1657,7 +1655,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <see cref="StartFunction"/> for a function with '...': its arguments stay below the locals, and those that have
 		/// a parameter are copied. '...' is the others, where they are: no array, no DynValue.
 		/// </summary>
-		private int StartVarArgsFunction(Instruction i, ref CallStackItem frame, int parameters)
+		private int StartVarArgsFunction(ref CodeInstruction i, int symbols, ref CallStackItem frame, int parameters)
 		{
 			ValueStack stack = m_ValueStack;
 			int args = frame.ArgCount;
@@ -1693,7 +1691,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			for (int k = basePointer + parameters + 1; k < basePointer + locals; k++)
 				items[k].SetUndeclared();
 
-			frame.Debug_Symbols = i.SymbolList;
+			frame.Debug_Symbols = symbols + 1;
 
 			if (items.Length != m_ChargedStack)
 				ChargeStack();
@@ -1704,7 +1702,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// local a, b = ...: the stores from <paramref name="address"/> on, and the pop after them.
 		/// </summary>
-		private void StoreVarArgs(Instruction i, int address, Instruction[] code, int basePointer)
+		private void StoreVarArgs(ref CodeInstruction i, int address, CodeInstruction[] code, int basePointer)
 		{
 			LuaValue[] items = m_ValueStack.Items;
 			double packed = m_ValueStack.Peek().Number;
@@ -1713,22 +1711,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			for (int k = 0; k < i.NumVal3; k++)
 			{
-				Instruction store = code[address + k];
+				ref CodeInstruction store = ref code[address + k];
 
 				if (store.NumVal2 < count)
-					items[basePointer + store.Symbol.i_Index] = items[first + store.NumVal2];
+					items[basePointer + store.Slot] = items[first + store.NumVal2];
 				else
-					items[basePointer + store.Symbol.i_Index] = LuaValue.Nil;
+					items[basePointer + store.Slot] = LuaValue.Nil;
 			}
 
 			m_ValueStack.RemoveLast();
 		}
 
-		private void ExecBeginFn(Instruction i)
+		private void ExecBeginFn(ref CodeInstruction i)
 		{
 			ref CallStackItem cur = ref m_ExecutionStack.Peek();
 
-			cur.Debug_Symbols = i.SymbolList;
+			cur.Debug_Symbols = i.Ref + 1;
 
 			// The locals live on the value stack at the base pointer, one slot per local symbol, each
 			// undeclared until its declaration runs.
@@ -1818,7 +1816,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
-		private void ExecArgs(Instruction I)
+		private void ExecArgs(ref CodeInstruction I)
 		{
 			// The arguments sit right below the frame's base pointer; the count is in the frame. The caller
 			// expanded a last argument holding several values (Internal_ExecCall, PushHostArguments), so only
@@ -1827,7 +1825,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int numargs = frame.ArgCount;
 			int basePointer = frame.BasePointer;
 			int argsBase = basePointer - numargs;
-			SymbolRef[] symbols = I.SymbolList;
+			SymbolRef[] symbols = m_RootChunk.SymbolLists[I.Ref];
 			int fixedCount = symbols.Length;
 			bool hasVarArgs = fixedCount > 0 && symbols[fixedCount - 1].i_Name == WellKnownSymbols.VARARGS;
 
@@ -1892,7 +1890,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// Runs a Call or ThisCall. The usual one, of a Lua function with one value per argument, needs none of what
 		/// <see cref="Internal_ExecCall"/> looks at.
 		/// </summary>
-		private int ExecCall(Instruction i, int argCount, int instructionPtr, Instruction[] code)
+		private int ExecCall(ref CodeInstruction i, int argCount, int instructionPtr, CodeInstruction[] code)
 		{
 			LuaValue[] items = m_ValueStack.Items;
 			int top = m_ValueStack.Count;
@@ -1906,13 +1904,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (argCount > 0 && items[top - 1].Object == m_ValueStack)
 				{
 					if (function.Type == DataType.Function && ValueStack.VarArgsCount(items[top - 1].Number) < 32)
-						return ExecCall(i, ExpandLastArgument(argCount), instructionPtr, code);
+						return ExecCall(ref i, ExpandLastArgument(argCount), instructionPtr, code);
 
 					if (argCount == 2 && function.Type == DataType.ClrFunction && SelectVarArgs())
 						return instructionPtr;
 				}
 
-				return Internal_ExecCall(argCount, instructionPtr, null, null, i.OpCode == OpCode.ThisCall, i);
+				return Internal_ExecCall(argCount, instructionPtr, null, null, i.OpCode == OpCode.ThisCall, instructionPtr - 1);
 			}
 
 			Closure closure = (Closure)function.Object;
@@ -1926,17 +1924,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			frame.ArgCount = argCount;
 			frame.ReturnAddress = instructionPtr;
 			frame.Debug_EntryPoint = entryPoint;
-			frame.CallingSourceRef = i.SourceCodeRef;
 			frame.Function = closure;
 			frame.Upvalues = closure.Upvalues;
 			frame.Flags = i.OpCode == OpCode.ThisCall ? CallStackItemFlags.MethodCall : CallStackItemFlags.None;
 			frame.CCalls = m_ExecutionStack.Peek(1).CCalls;
 
 			// Start it here too, unless a debugger has to see it or its code is newer than the array.
-			if ((uint)entryPoint < (uint)code.Length && code[entryPoint] != null && code[entryPoint].FusedOpCode == OpCode.FunctionF
+			if ((uint)entryPoint < (uint)code.Length && code[entryPoint].FusedOpCode == OpCode.FunctionF
 				&& m_Debug.ActiveDebugger == null)
 			{
-				StartFunction(code[entryPoint], ref frame);
+				StartFunction(ref code[entryPoint], code[entryPoint + 1].Ref, ref frame);
 				return code[entryPoint].Next;
 			}
 
@@ -1947,12 +1944,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// Calls the function below the top <paramref name="argsCount"/> values. A Lua function gets a frame
 		/// and the returned address is its entry point; a C# function runs here. <paramref name="metamethod"/>
 		/// counts the call against the nesting limit and adjusts its result to one value;
-		/// <paramref name="call"/> is the call instruction, null for a call that is not one of the script's;
+		/// <paramref name="call"/> is the address of the call instruction, NO_CALL for a call that is not one of the script's;
 		/// <paramref name="returnsToPending"/> says that the frame below is a pending C# frame that takes the
 		/// result (see <see cref="ClrCallWithHandlersReturned"/>).
 		/// </summary>
 		private int Internal_ExecCall(int argsCount, int instructionPtr, CallbackFunction handler = null,
-			CallbackFunction continuation = null, bool thisCall = false, Instruction call = null, DynValue unwindHandler = null,
+			CallbackFunction continuation = null, bool thisCall = false, int call = NO_CALL, DynValue unwindHandler = null,
 			bool metamethod = false, bool returnsToPending = false)
 		{
 			// A last argument holding several values (a call's results, '...') passes them all, and a call
@@ -1985,9 +1982,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				|| (m_ValueStack.Count > this.m_Script.Options.TailCallOptimizationThreshold && m_ValueStack.Count > 1))
 			{
 				// and the "will-be" return address is valid (we don't want to crash here)
-				if (instructionPtr >= 0 && instructionPtr < this.m_RootChunk.Code.Count)
+				if (instructionPtr >= 0 && instructionPtr < this.m_RootChunk.Count)
 				{
-					Instruction I = this.m_RootChunk.Code[instructionPtr];
+					ref CodeInstruction I = ref this.m_RootChunk.Code[instructionPtr];
 
 					// and we are followed *exactly* by a RET 1
 					if (I.OpCode == OpCode.Ret && I.NumVal == 1)
@@ -2021,17 +2018,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 					bool withMessageHandler = callback.BuiltinId == BuiltinProtectedCallWithMessageHandler;
 					int next = ProtectedCallOfLuaFunction(argsCount, instructionPtr, cCalls, withMessageHandler);
 
-					if (next < 0 && call != null)
+					if (next < 0 && call != NO_CALL)
 						next = ProtectedCallOfClrFunction(callback, argsCount, instructionPtr, cCalls, withMessageHandler, flags);
 
 					if (next != NOT_FUSED)
 						return next;
 				}
-				else if (callback.BuiltinId != 0 && handlers == null
-					&& (callback.BuiltinId < BuiltinNext
-						? TryFastCall(callback.BuiltinId, argsCount)
-						: call != null && call.Name == IteratorCallName && IteratorStep(callback.BuiltinId, argsCount)))
-					return instructionPtr;
+				else if (callback.BuiltinId != 0 && handlers == null)
+				{
+					if (callback.BuiltinId < BuiltinNext)
+					{
+						if (TryFastCall(callback.BuiltinId, argsCount))
+							return instructionPtr;
+					}
+					else if (call != NO_CALL && m_RootChunk.NameOf(ref m_RootChunk.Code[call]) == IteratorCallName)
+					{
+						int next = IteratorStep(callback.BuiltinId, argsCount, instructionPtr);
+
+						if (next != NOT_FUSED)
+							return next;
+					}
+				}
 
 				// Most functions over a string go over their first argument or the result once.
 				if (argsCount > 0)
@@ -2058,6 +2065,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					CountNativeCall(ref frame);
 
 				ScriptExecutionContext ctx = CallContext(depth, callback, sref);
+				int top = m_ValueStack.Count;
 				var ret = args == null
 					? callback.InvokeOnStack(ctx, CallArguments(depth), m_ValueStack, m_ValueStack.Count - argsCount, argsCount, thisCall)
 					: callback.InvokeFromProcessor(ctx, args, thisCall);
@@ -2065,7 +2073,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (ReferenceEquals(ret, ScriptExecutionContext.ErrorInContext))
 				{
 					// Only the loop's own call instruction can go on with the address of no instruction.
-					if (call != null)
+					if (call != NO_CALL)
 						return ERROR_TRAP;
 
 					throw TakeRaisedError();
@@ -2073,6 +2081,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				bool inContext = ReferenceEquals(ret, ScriptExecutionContext.ResultInContext);
 				LuaValue result = inContext ? ctx.TakeResult() : LuaValue.Nil;
+
+				// Several results begin where the arguments end. Anything else above the arguments is what a callback
+				// reserved with Return(x, y) and then did not return.
+				if (m_ValueStack.Count > top && !(inContext && result.Object == m_ValueStack && ValueStack.VarArgsStart(result.Number) == top))
+					result = DropAbandonedResults(top, inContext, result);
 
 				if (m_Script.MemoryLimit != 0)
 					ChargeResult(callback, inContext ? result : ret.ToLuaValue(), argsCount);
@@ -2085,7 +2098,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					for (int k = first; k < m_ValueStack.Count; k++)
 						StringWork(ref m_ValueStack[k]);
 
-					if (call != null && handlers == null && instructionPtr >= 0)
+					if (call != NO_CALL && handlers == null && instructionPtr >= 0)
 					{
 						m_ExecutionStack.RemoveLast();
 						m_FirstResult = first;
@@ -2111,7 +2124,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				m_ExecutionStack.RemoveLast();
 
-				return Internal_CheckForTailRequests(null, instructionPtr);
+				return Internal_CheckForTailRequests(instructionPtr);
 			}
 			else if (fn.Type == DataType.Function)
 			{
@@ -2125,7 +2138,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				frame.ArgCount = argsCount;
 				frame.ReturnAddress = instructionPtr;
 				frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
-				frame.CallingSourceRef = GetCurrentSourceRef(instructionPtr - 1); // See right above in GetCurrentSourceRef(instructionPtr - 1)
 				frame.Function = closure;
 				frame.Upvalues = closure.Upvalues;
 				frame.Handlers = CallStackItemHandlers.Create(continuation, handler, unwindHandler, metamethod, returnsToPending);
@@ -2152,7 +2164,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				for (int i = argsCount; i >= 0; i--)
 					m_ValueStack.Push(tmp[i]);
 
-				return Internal_ExecCall(argsCount + 1, instructionPtr, handler, continuation, false, null, unwindHandler, metamethod, returnsToPending);
+				return Internal_ExecCall(argsCount + 1, instructionPtr, handler, continuation, false, NO_CALL, unwindHandler, metamethod, returnsToPending);
 			}
 
 			// f()(): the function is the first value f returned, nil when it returned none.
@@ -2162,14 +2174,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return Internal_ExecCall(argsCount, instructionPtr, handler, continuation, thisCall, call, unwindHandler, metamethod, returnsToPending);
 			}
 
-			if (call == null)
+			if (call == NO_CALL)
 			{
 				ScriptRuntimeException error = ScriptRuntimeException.AttemptToCallNonFunc(fn.Type);
 				throw metamethod ? error : error.WithoutLuaPosition(); // a C# function asked for the call
 			}
 
-			return Raise(NamedTypeError("call", fn.Type, instructionPtr - 1, call.NumVal)
-				?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, string.IsNullOrEmpty(call.Name) ? null : call.Name));
+			string name = m_RootChunk.NameOf(ref m_RootChunk.Code[call]);
+
+			return Raise(NamedTypeError("call", fn.Type, instructionPtr - 1, m_RootChunk.Code[call].NumVal)
+				?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, string.IsNullOrEmpty(name) ? null : name));
 		}
 
 		/// <summary>
@@ -2286,7 +2300,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			frame.ArgCount = argsCount - skip;
 			frame.ReturnAddress = instructionPtr;
 			frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
-			frame.CallingSourceRef = GetCurrentSourceRef(instructionPtr - 1);
 			frame.Function = closure;
 			frame.Upvalues = closure.Upvalues;
 			frame.Handlers = handlers;
@@ -2405,7 +2418,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			catch (SyntaxErrorException ex)
 			{
 				// A compile error raised while running (require of a broken module) is an error like any other.
-				error = new ScriptRuntimeException(ex.DecoratedMessage ?? ex.Message);
+				error = new ScriptRuntimeException(ex.DecoratedMessage ?? ex.Message) { ChunkName = ex.ChunkName, Line = ex.Line };
 			}
 
 			if (callback.ReusesContext)
@@ -2425,7 +2438,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_ValueStack.CropAtCount(callee - 1);
 				m_ValueStack.Push(CoreLib.ErrorHandlingModule.ProtectRequest(m_Script, ret, protector.Name, messageHandler));
 				m_ExecutionStack.RemoveLast();
-				return Internal_CheckForTailRequests(null, instructionPtr);
+				return Internal_CheckForTailRequests(instructionPtr);
 			}
 			else if (result.Object == m_ValueStack)
 			{
@@ -2518,7 +2531,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ref CallStackItem frame = ref m_ExecutionStack.Peek();
 				frame.ArgCount = -1;
 				frame.BasePointer = -1 - m_ValueStack.Count; // the request is still on the stack
-				return Internal_CheckForTailRequests(null, instructionPtr, true);
+				return Internal_CheckForTailRequests(instructionPtr, true);
 			}
 
 			ReturnToPendingFrames();
@@ -2538,7 +2551,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				CallStackItem csi = m_ExecutionStack.Pop();
 				handlers = csi.Handlers;
-				ApplyReturnHandlers(handlers, csi.CallingSourceRef);
+				ApplyReturnHandlers(handlers, CallLocation(ref csi));
 			}
 			while (handlers.ReturnsToPending);
 		}
@@ -2612,7 +2625,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// top <paramref name="count"/> ones as return lists them when <paramref name="first"/> is negative, else the
 		/// results of a C# function, or '...', from that slot on.
 		/// </summary>
-		private int FusedReturnMany(int count, int first, Instruction[] code, ref int errorPtr)
+		private int FusedReturnMany(int count, int first, CodeInstruction[] code, ref int errorPtr)
 		{
 			int depth = 0;
 
@@ -2623,11 +2636,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (frame.Handlers != null || frame.ReturnAddress < 0)
 					return NOT_FUSED;
 
-				Instruction user = code[frame.ReturnAddress];
+				ref CodeInstruction user = ref code[frame.ReturnAddress];
 
 				if (user.OpCode != OpCode.Ret)
 				{
-					if (!TakesResults(user))
+					if (!TakesResults(ref user))
 						return NOT_FUSED;
 
 					break;
@@ -2685,6 +2698,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Takes away what a callback reserved above <paramref name="top"/> with ScriptExecutionContext.Return(x, y)
+		/// and did not return: it returned another value, or called Return again. The results it did return, if they
+		/// are on the stack, move down to <paramref name="top"/>.
+		/// </summary>
+		private LuaValue DropAbandonedResults(int top, bool inContext, LuaValue result)
+		{
+			if (inContext && result.Object == m_ValueStack)
+			{
+				int first = ValueStack.VarArgsStart(result.Number);
+				int count = m_ValueStack.Count - first;
+				Array.Copy(m_ValueStack.Items, first, m_ValueStack.Items, top, count);
+				m_ValueStack.CropAtCount(top + count);
+				return m_ValueStack.VarArgs(top, count);
+			}
+
+			m_ValueStack.CropAtCount(top);
+			CallResult = default(LuaValue);
+			return result;
+		}
+
+		/// <summary>
 		/// Takes the values from <paramref name="first"/> on off the value stack, as one value with an array of its own.
 		/// </summary>
 		internal LuaValue TakeResultList(int first)
@@ -2712,14 +2746,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// the functions that return them, as <see cref="FusedReturnMany"/> does. Any other instruction gets one
 		/// value that stands for them all.
 		/// </summary>
-		private int UseResults(Instruction[] code, ref int errorPtr)
+		private int UseResults(CodeInstruction[] code, ref int errorPtr)
 		{
 			if (m_Debug.ActiveDebugger == null)
 			{
-				Instruction user = code[m_ResultsAddress];
+				ref CodeInstruction user = ref code[m_ResultsAddress];
 				int count = m_ValueStack.Count - m_FirstResult;
 
-				if (TakesResults(user))
+				if (TakesResults(ref user))
 					return GiveResults(m_ResultsFunction, m_FirstResult, count, m_ResultsAddress, code, ref errorPtr);
 
 				if (user.OpCode == OpCode.Ret)
@@ -2751,7 +2785,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Whether <see cref="GiveResults"/> knows what an instruction does with the results of a call.
 		/// </summary>
-		private static bool TakesResults(Instruction user)
+		private static bool TakesResults(ref CodeInstruction user)
 		{
 			switch (user.FusedOpCode)
 			{
@@ -2798,6 +2832,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Mod:
 				case OpCode.Power:
 				case OpCode.IndexN:
+				case OpCode.IterPrep:
+				case OpCode.IterPrepLuau:
 					return true;
 				default: // Index too: userdata[f()] passes every result to the indexer
 					return false;
@@ -2810,7 +2846,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// function that was called; at least one. Each counts as one value. Returns the address after it. For an
 		/// instruction that uses one value, it leaves the first one and returns its address.
 		/// </summary>
-		private int GiveResults(int function, int first, int count, int address, Instruction[] code, ref int errorPtr)
+		private int GiveResults(int function, int first, int count, int address, CodeInstruction[] code, ref int errorPtr)
 		{
 			// Every result is copied, as the arguments of a call are. The host's interrupt handler can call Lua, which can
 			// move the stack.
@@ -2820,7 +2856,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ValueStack stack = m_ValueStack;
 			LuaValue[] items = stack.Items;
 			int basePointer = CurrentBasePointer();
-			Instruction user = code[address];
+			ref CodeInstruction user = ref code[address];
 
 			for (int k = first; k < first + count; k++)
 			{
@@ -2832,7 +2868,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				case OpCode.StoreManyF:
 					for (int p = address; p < address + user.NumVal3; p++)
-						items[basePointer + code[p].Symbol.i_Index] = code[p].NumVal2 < count ? items[first + code[p].NumVal2] : LuaValue.Nil;
+						items[basePointer + code[p].Slot] = code[p].NumVal2 < count ? items[first + code[p].NumVal2] : LuaValue.Nil;
 
 					stack.CropAtCount(function);
 					return user.Next;
@@ -2843,6 +2879,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Pop:
 					stack.CropAtCount(function);
 					return address + 1;
+				case OpCode.IterPrep:
+				case OpCode.IterPrepLuau:
+					// for ... in pairs(t): the first three results are what the loop keeps on the stack.
+					if (user.NumVal == 1 && (items[first].Type == DataType.Function || items[first].Type == DataType.ClrFunction))
+					{
+						LuaValue s = count > 1 ? items[first + 1] : LuaValue.Nil, var = count > 2 ? items[first + 2] : LuaValue.Nil;
+						items[function] = items[first];
+						stack.Resize(function + 3);
+						items = stack.Items;
+						items[function + 1] = s;
+						items[function + 2] = var;
+						return address + 1;
+					}
+
+					// anything else, as one value for IterPrep
+					LuaValue list = TakeResultList(first);
+					stack.CropAtCount(function);
+					stack.Push(list);
+					return address;
 				case OpCode.TblInitI:
 				case OpCode.Call:
 				case OpCode.ThisCall:
@@ -2876,10 +2931,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (count == 0 && argCount > 0)
 				stack.Peek() = ParameterValue(stack.Peek());
 
-			return Internal_ExecCall(argCount, address + 1, null, null, user.OpCode == OpCode.ThisCall, user);
+			return Internal_ExecCall(argCount, address + 1, null, null, user.OpCode == OpCode.ThisCall, address);
 		}
 
-		private int ExecRet(Instruction i, Instruction[] code, ref int errorPtr)
+		private int ExecRet(ref CodeInstruction i, int address, CodeInstruction[] code, ref int errorPtr)
 		{
 			CallStackItemHandlers handlers;
 			int retpoint = 0;
@@ -2933,7 +2988,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				retpoint = PopScriptFrame(out handlers);
 				m_ValueStack.Push(retval);
-				retpoint = Internal_CheckForTailRequests(i, retpoint);
+				retpoint = Internal_CheckForTailRequests(retpoint);
 			}
 			else
 			{
@@ -2942,7 +2997,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (handlers != null)
 			{
-				if (handlers.ProtectedLuaCall && retpoint >= 0 && TakesResults(code[retpoint]) && !IsLongList(ref m_ValueStack.Peek()))
+				if (handlers.ProtectedLuaCall && retpoint >= 0 && TakesResults(ref code[retpoint]) && !IsLongList(ref m_ValueStack.Peek()))
 				{
 					// pcall: true and the results.
 					LuaValue returned = m_ValueStack.Pop();
@@ -2957,7 +3012,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return GiveResults(function, function, count, retpoint, code, ref errorPtr);
 				}
 
-				ApplyReturnHandlers(handlers, i.SourceCodeRef);
+				ApplyReturnHandlers(handlers, m_RootChunk.SourceOf(address));
 
 				if (handlers.ReturnsToPending)
 					ReturnToPendingFrames();
@@ -2968,7 +3023,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 
-		private int Internal_CheckForTailRequests(Instruction i, int instructionPtr, bool returnsToPending = false)
+		private int Internal_CheckForTailRequests(int instructionPtr, bool returnsToPending = false)
 		{
 			ref LuaValue tail = ref m_ValueStack.Peek(0);
 
@@ -2991,7 +3046,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				try
 				{
-					next = Internal_ExecCall(tcd.Args.Length, instructionPtr, tcd.ErrorHandler, tcd.Continuation, false, null, tcd.ErrorHandlerBeforeUnwind,
+					next = Internal_ExecCall(tcd.Args.Length, instructionPtr, tcd.ErrorHandler, tcd.Continuation, false, NO_CALL, tcd.ErrorHandlerBeforeUnwind,
 						false, returnsToPending);
 				}
 				catch (ScriptRuntimeException ex) when (ex.DecoratedMessage == null)
@@ -3026,7 +3081,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 
-		private int JumpBool(Instruction i, bool expectedValueForJump, int instructionPtr)
+		private int JumpBool(ref CodeInstruction i, bool expectedValueForJump, int instructionPtr)
 		{
 			ref LuaValue op = ref m_ValueStack.Peek();
 			bool value = op.IsSingle ? op.CastToBool() : op.ToScalar().CastToBool();
@@ -3038,7 +3093,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return instructionPtr;
 		}
 
-		private int ExecShortCircuitingOperator(Instruction i, int instructionPtr)
+		private int ExecShortCircuitingOperator(ref CodeInstruction i, int instructionPtr)
 		{
 			bool expectedValToShortCircuit = i.OpCode == OpCode.JtOrPop;
 
@@ -3151,7 +3206,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return a - Math.Floor(a / b) * b;
 		}
 
-		private int ExecNeg(Instruction i, int instructionPtr)
+		private int ExecNeg(ref CodeInstruction i, int instructionPtr)
 		{
 			ref LuaValue top = ref m_ValueStack.Peek();
 
@@ -3180,7 +3235,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
-		private int ExecEq(Instruction i, int instructionPtr)
+		private int ExecEq(ref CodeInstruction i, int instructionPtr)
 		{
 			LuaValue r = m_ValueStack.Pop().ToScalar();
 			LuaValue l = m_ValueStack.Pop().ToScalar();
@@ -3250,7 +3305,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return LuaValue.RawEquals(ref la, ref lb);
 		}
 
-		private int ExecLess(Instruction i, int instructionPtr)
+		private int ExecLess(ref CodeInstruction i, int instructionPtr)
 		{
 			LuaValue[] items = m_ValueStack.Items;
 			int top = m_ValueStack.Count;
@@ -3288,7 +3343,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return instructionPtr;
 		}
 
-		private int ExecLessEq(Instruction i, int instructionPtr)
+		private int ExecLessEq(ref CodeInstruction i, int instructionPtr)
 		{
 			LuaValue r = m_ValueStack.Pop().ToScalar();
 			LuaValue l = m_ValueStack.Pop().ToScalar();
@@ -3323,7 +3378,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return instructionPtr;
 		}
 
-		private int ExecLen(Instruction i, int instructionPtr)
+		private int ExecLen(ref CodeInstruction i, int instructionPtr)
 		{
 			LuaValue r = m_ValueStack.Pop().ToScalar();
 
@@ -3345,7 +3400,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
-		private int ExecConcat(Instruction i, int instructionPtr)
+		private int ExecConcat(ref CodeInstruction i, int instructionPtr)
 		{
 			LuaValue r = m_ValueStack.Pop().ToScalar();
 			LuaValue l = m_ValueStack.Pop().ToScalar();
@@ -3375,7 +3430,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
-		private void ExecTblInitI(Instruction i)
+		private void ExecTblInitI(ref CodeInstruction i)
 		{
 			// stack: tbl - val
 			LuaValue val = m_ValueStack.Pop();
@@ -3400,7 +3455,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				((Table)tbl.Object).EndArrayKeys();
 		}
 
-		private void ExecTblInitN(Instruction i)
+		private void ExecTblInitN(ref CodeInstruction i)
 		{
 			// stack: tbl - key - val
 			LuaValue val = m_ValueStack.Pop();
@@ -3411,9 +3466,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw new InternalErrorException("Unexpected type in table ctor : {0}", tbl);
 
 			// { x = v } has the same key object every time. The cache keeps it, so not { [s] = v } with a long s.
-			if (key.Type == DataType.String && (i.Cache != null || ((string)key.Object).Length < 64))
+			if (key.Type == DataType.String && (m_RootChunk.Fields[i.Ref].Cache != null || ((string)key.Object).Length < 64))
 			{
-				FieldCache cache = i.Cache ?? (i.Cache = new FieldCache((string)key.Object));
+				FieldCache cache = InitCache(i.Ref, key.Object);
 
 				if (cache.IsFor(key.Object))
 				{
@@ -3442,15 +3497,39 @@ namespace MoonSharp.Interpreter.Execution.VM
 			t.SetValue(ref key, value);
 		}
 
-		private int ExecIndexSet(Instruction i, int instructionPtr)
+		/// <summary>
+		/// The inline cache of the field site <paramref name="site"/>, whose key is a string.
+		/// </summary>
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		private FieldCache CacheOf(int site)
+		{
+			ref FieldSite field = ref m_RootChunk.Fields[site];
+			return field.Cache ?? NewCache(ref field);
+		}
+
+		/// <summary>
+		/// The inline cache of a TblInitN, whose key is the string <paramref name="key"/> now.
+		/// </summary>
+		private FieldCache InitCache(int site, object key)
+		{
+			ref FieldSite field = ref m_RootChunk.Fields[site];
+			return field.Cache ?? (field.Cache = new FieldCache((string)key));
+		}
+
+		private static FieldCache NewCache(ref FieldSite field)
+		{
+			return field.Cache = new FieldCache(field.Key.String);
+		}
+
+		private int ExecIndexSet(ref CodeInstruction i, int instructionPtr)
 		{
 			int nestedMetaOps = MaxIndexLoop; // sanity check, to avoid potential infinite loop here
 
 			// stack: vals.. - base - index
 			// One value for a field or an array element that has a value already: it is replaced in place.
-			FieldCache fieldCache = i.Cache;
+			FieldCache fieldCache = i.Ref >= 0 ? m_RootChunk.Fields[i.Ref].Cache : null;
 
-			if (i.NumVal2 == 0 && (fieldCache != null || (i.Value == null && i.OpCode != OpCode.IndexSetL)))
+			if (i.NumVal2 == 0 && (fieldCache != null || (i.Ref < 0 && i.OpCode != OpCode.IndexSetL)))
 			{
 				int popped = (fieldCache != null) ? 1 : 2;
 				ref LuaValue stored = ref m_ValueStack.Peek(i.NumVal + popped);
@@ -3495,21 +3574,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 			bool isNameIndex = i.OpCode == OpCode.IndexSetN;
 			bool isMultiIndex = (i.OpCode == OpCode.IndexSetL);
 
-			LuaValue originalIdx = i.Value != null ? i.Value.ToLuaValue() : m_ValueStack.Pop();
+			DynValue constantKey = i.Ref >= 0 ? m_RootChunk.Fields[i.Ref].Key : null;
+			LuaValue originalIdx = constantKey != null ? constantKey.ToLuaValue() : m_ValueStack.Pop();
 			LuaValue idx = originalIdx.ToScalar();
 			LuaValue obj = m_ValueStack.Pop().ToScalar();
-			LuaValue value = GetStoreValue(i);
+			LuaValue value = GetStoreValue(ref i);
 			LuaValue h;
 
-			if (i.Value == null)
+			if (constantKey == null)
 				StringWork(ref idx);
 
 			// A constant string key stored into a table: write the cached entry in place, or find it and
 			// cache it. A new key goes straight in when there is no metatable, else the general path runs.
-			if (obj.Type == DataType.Table && idx.Type == DataType.String && i.Value != null && !isMultiIndex && value.IsNotNil())
+			if (obj.Type == DataType.Table && idx.Type == DataType.String && constantKey != null && !isMultiIndex && value.IsNotNil())
 			{
 				Table table = (Table)obj.Object;
-				FieldCache cache = i.Cache ?? (i.Cache = new FieldCache((string)idx.Object));
+				FieldCache cache = CacheOf(i.Ref);
 
 				if (cache.TrySet(table, ref value))
 					return instructionPtr;
@@ -3553,8 +3633,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					var dispatching = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
 
 					if (!(dispatching != null
-						? dispatching.SetUserData(this.GetScript(), ud, i.Value, originalIdx, value, isNameIndex)
-						: ud.Descriptor.SetIndex(this.GetScript(), ud.Object, i.Value ?? originalIdx.ToDynValue(), value.ToDynValue(), isNameIndex)))
+						? dispatching.SetUserData(this.GetScript(), ud, constantKey, originalIdx, value, isNameIndex)
+						: ud.Descriptor.SetIndex(this.GetScript(), ud.Object, constantKey ?? originalIdx.ToDynValue(), value.ToDynValue(), isNameIndex)))
 					{
 						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String ?? idx.ToDynValue().ToPrintString()));
 					}
@@ -3564,7 +3644,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else
 				{
 					if (!GetMetamethodRaw(obj, "__newindex", MetaNewIndex, out h))
-						return Raise(IndexError(i, obj, instructionPtr - 1, nestedMetaOps));
+						return Raise(IndexError(ref i, obj, instructionPtr - 1, nestedMetaOps));
 				}
 
 				if (h.Type == DataType.Function || h.Type == DataType.ClrFunction)
@@ -3627,7 +3707,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// The table (or object) of a fused access: a local, an upvalue or the top of the stack.
 		/// </summary>
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		private ref LuaValue FusedTable(Instruction i, int flags, int basePointer)
+		private ref LuaValue FusedTable(ref CodeInstruction i, int flags, int basePointer)
 		{
 			if ((flags & InstructionFusion.TableLocal) != 0)
 				return ref m_ValueStack.Items[basePointer + i.NumVal];
@@ -3642,16 +3722,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// t.x with the load of t, and the store into a local when that takes the value. Returns the next address, or
 		/// -1 with nothing changed when t is no table or a metamethod is involved.
 		/// </summary>
-		private int FusedGetField(Instruction i, int basePointer)
+		private int FusedGetField(ref CodeInstruction i, int basePointer)
 		{
 			ValueStack stack = m_ValueStack;
-			ref LuaValue source = ref FusedTable(i, i.NumVal3, basePointer);
+			ref LuaValue source = ref FusedTable(ref i, i.NumVal3, basePointer);
 
 			if (source.Type != DataType.Table)
 				return -1;
 
 			Table table = (Table)source.Object;
-			FieldCache cache = i.Cache ?? (i.Cache = new FieldCache(i.Name));
+			FieldCache cache = CacheOf(i.NumVal2);
 
 			if (i.Target >= 0)
 			{
@@ -3674,10 +3754,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// t[k] as <see cref="FusedGetField"/> runs t.x; t can also be on the stack, and the element then takes its
 		/// place.
 		/// </summary>
-		private int FusedGetElement(Instruction i, int basePointer)
+		private int FusedGetElement(ref CodeInstruction i, int basePointer)
 		{
 			ValueStack stack = m_ValueStack;
-			ref LuaValue source = ref FusedTable(i, i.NumVal3, basePointer);
+			ref LuaValue source = ref FusedTable(ref i, i.NumVal3, basePointer);
 
 			if (source.Type != DataType.Table)
 				return -1;
@@ -3687,7 +3767,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (i.Target >= 0)
 			{
-				if (!FusedReadElement(i, table, basePointer, ref stack.Items[basePointer + i.Target]))
+				if (!FusedReadElement(ref i, table, basePointer, ref stack.Items[basePointer + i.Target]))
 					return -1;
 
 				if (popsTable)
@@ -3695,10 +3775,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			else if (popsTable)
 			{
-				if (!FusedReadElement(i, table, basePointer, ref source))
+				if (!FusedReadElement(ref i, table, basePointer, ref source))
 					return -1;
 			}
-			else if (!FusedReadElement(i, table, basePointer, ref stack.PushSlot()))
+			else if (!FusedReadElement(ref i, table, basePointer, ref stack.PushSlot()))
 			{
 				stack.Count--;
 				return -1;
@@ -3711,9 +3791,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// t.x or t[k] in a condition, with its operands. Returns the address it goes on at, or -1 as
 		/// <see cref="FusedGetField"/> does.
 		/// </summary>
-		private int FusedTest(Instruction i, int basePointer)
+		private int FusedTest(ref CodeInstruction i, int basePointer)
 		{
-			ref LuaValue source = ref FusedTable(i, i.NumVal3, basePointer);
+			ref LuaValue source = ref FusedTable(ref i, i.NumVal3, basePointer);
 
 			if (source.Type != DataType.Table)
 				return -1;
@@ -3721,8 +3801,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Table table = (Table)source.Object;
 			LuaValue condition = default(LuaValue);
 
-			if (!(i.FusedOpCode == OpCode.GetFieldF ? (i.Cache ?? (i.Cache = new FieldCache(i.Name))).TryGet(table, ref condition)
-				: FusedReadElement(i, table, basePointer, ref condition)))
+			if (!(i.FusedOpCode == OpCode.GetFieldF ? CacheOf(i.NumVal2).TryGet(table, ref condition)
+				: FusedReadElement(ref i, table, basePointer, ref condition)))
 				return -1;
 
 			if ((i.NumVal3 & (InstructionFusion.TableLocal | InstructionFusion.TableUpvalue)) == 0)
@@ -3735,7 +3815,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// Reads the element of a fused access into <paramref name="value"/>; false, with it unchanged, when a
 		/// metamethod could give the value.
 		/// </summary>
-		private bool FusedReadElement(Instruction i, Table table, int basePointer, ref LuaValue value)
+		private bool FusedReadElement(ref CodeInstruction i, Table table, int basePointer, ref LuaValue value)
 		{
 			LuaValue element;
 
@@ -3773,10 +3853,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// o:m: pushes the method and the object. Returns the next address, or -1 with nothing changed when the
 		/// field caches do not cover the lookup.
 		/// </summary>
-		private int FusedSelf(Instruction i, int basePointer)
+		private int FusedSelf(ref CodeInstruction i, int basePointer)
 		{
-			ref LuaValue source = ref FusedTable(i, i.NumVal3, basePointer);
-			FieldCache cache = i.Cache ?? (i.Cache = new FieldCache(i.Name));
+			ref LuaValue source = ref FusedTable(ref i, i.NumVal3, basePointer);
+			FieldCache cache = CacheOf(i.NumVal2);
 			LuaValue method = default(LuaValue);
 
 			if (source.Type == DataType.UserData)
@@ -3819,17 +3899,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// The assignment t.x = v or t[k] = v with its operands; false, with nothing changed, when t is no table, v is
 		/// not one value or a metamethod could take the assignment.
 		/// </summary>
-		private bool FusedSet(Instruction i, int basePointer)
+		private bool FusedSet(ref CodeInstruction i, int basePointer)
 		{
 			ValueStack stack = m_ValueStack;
 			int flags = i.NumVal3;
-			ref LuaValue source = ref FusedTable(i, flags, basePointer);
+			ref LuaValue source = ref FusedTable(ref i, flags, basePointer);
 
 			if (source.Type != DataType.Table)
 				return false;
 
 			Table table = (Table)source.Object;
-			LuaValue constant = (flags & InstructionFusion.ValueConst) != 0 ? i.Value.ToLuaValue() : default(LuaValue);
+			LuaValue constant = (flags & InstructionFusion.ValueConst) != 0 ? m_RootChunk.Constants[i.Target] : default(LuaValue);
 			ref LuaValue value = ref constant;
 
 			if ((flags & InstructionFusion.ValueConst) == 0)
@@ -3842,7 +3922,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (i.FusedOpCode == OpCode.SetFieldF)
 			{
-				FieldCache cache = i.Cache ?? (i.Cache = new FieldCache(i.Name));
+				FieldCache cache = CacheOf(i.NumVal2);
 
 				if (value.Type == DataType.Nil)
 				{
@@ -3884,10 +3964,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return true;
 		}
 
-		private int ExecIndex(Instruction i, int instructionPtr)
+		private int ExecIndex(ref CodeInstruction i, int instructionPtr)
 		{
 			// A field read whose cache hits replaces the table on top of the stack with the value.
-			FieldCache fieldCache = i.Cache;
+			FieldCache fieldCache = i.Ref >= 0 ? m_RootChunk.Fields[i.Ref].Cache : null;
 
 			if (fieldCache != null)
 			{
@@ -3918,7 +3998,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 				}
 			}
-			else if (i.Value == null && i.OpCode != OpCode.IndexL)
+			else if (i.Ref < 0 && i.OpCode != OpCode.IndexL)
 			{
 				// An array element read replaces the table below the index.
 				ref LuaValue key = ref m_ValueStack.Peek();
@@ -3939,21 +4019,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			bool isMultiIndex = (i.OpCode == OpCode.IndexL);
 
-			LuaValue originalIdx = i.Value != null ? i.Value.ToLuaValue() : m_ValueStack.Pop();
+			DynValue constantKey = i.Ref >= 0 ? m_RootChunk.Fields[i.Ref].Key : null;
+			LuaValue originalIdx = constantKey != null ? constantKey.ToLuaValue() : m_ValueStack.Pop();
 			LuaValue idx = originalIdx.ToScalar();
 			LuaValue obj = m_ValueStack.Pop().ToScalar();
 
 			LuaValue h;
 
-			if (i.Value == null)
+			if (constantKey == null)
 				StringWork(ref idx); // the table hashes the key
 
 			// A constant string key read from a table: the cached path, or a lookup through __index tables
 			// that caches it. A string is read as the table its metatable's __index names, when it names one.
-			if ((obj.Type == DataType.Table || obj.Type == DataType.String) && idx.Type == DataType.String && i.Value != null && !isMultiIndex)
+			if ((obj.Type == DataType.Table || obj.Type == DataType.String) && idx.Type == DataType.String && constantKey != null && !isMultiIndex)
 			{
 				Table table = (obj.Type == DataType.Table) ? (Table)obj.Object : StringIndexTable();
-				FieldCache cache = (table == null) ? null : i.Cache ?? (i.Cache = new FieldCache((string)idx.Object));
+				FieldCache cache = (table == null) ? null : CacheOf(i.Ref);
 
 				if (cache != null && !cache.Disabled)
 				{
@@ -3972,7 +4053,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (obj.Type == DataType.UserData && isNameIndex && IsMethodCall(instructionPtr - 1))
 			{
 				var descriptor = ((UserData)obj.Object).Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
-				FieldCache cache = i.Cache ?? (i.Cache = new FieldCache((string)idx.Object));
+				FieldCache cache = CacheOf(i.Ref);
 				CallbackFunction method = descriptor != null ? cache.LookupMethod(descriptor) : null;
 
 				if (method != null)
@@ -4018,12 +4099,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (dispatching != null)
 					{
 						found = isNameIndex
-							? dispatching.IndexUserData(this.GetScript(), ud, i.Value ?? originalIdx.ToDynValue(), out v)
-							: dispatching.IndexUserData(this.GetScript(), ud, i.Value, originalIdx, out v);
+							? dispatching.IndexUserData(this.GetScript(), ud, constantKey ?? originalIdx.ToDynValue(), out v)
+							: dispatching.IndexUserData(this.GetScript(), ud, constantKey, originalIdx, out v);
 					}
 					else
 					{
-						DynValue d = ud.Descriptor.Index(this.GetScript(), ud.Object, i.Value ?? originalIdx.ToDynValue(), isNameIndex);
+						DynValue d = ud.Descriptor.Index(this.GetScript(), ud.Object, constantKey ?? originalIdx.ToDynValue(), isNameIndex);
 						found = d != null;
 
 						if (found)
@@ -4044,7 +4125,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else
 				{
 					if (!GetMetamethodRaw(obj, "__index", MetaIndex, out h))
-						return Raise(IndexError(i, obj, instructionPtr - 1, nestedMetaOps));
+						return Raise(IndexError(ref i, obj, instructionPtr - 1, nestedMetaOps));
 				}
 
 				if (h.Type == DataType.Function || h.Type == DataType.ClrFunction)

@@ -53,7 +53,13 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			Name = name;
 			DeclaringType = declaringType;
+			IsSubclass = GetType() != typeof(OverloadedMethodMemberDescriptor);
 		}
+
+		/// <summary>
+		/// Whether this is a subclass, which may have a GetValue of its own.
+		/// </summary>
+		internal readonly bool IsSubclass;
 
 		/// <summary>
 		/// Initializes a new instance of the <see cref="OverloadedMethodMemberDescriptor" /> class.
@@ -517,13 +523,13 @@ namespace MoonSharp.Interpreter.Interop
 
 				Type parameterType = method.Parameters[i].Type;
 
-				if (parameterType == typeof(Script) || parameterType == typeof(ScriptExecutionContext))
+				if (parameterType == TypeOf<Script>.Value || parameterType == TypeOf<ScriptExecutionContext>.Value)
 				{
 					scriptParams--;
 					continue;
 				}
 
-				if (parameterType == typeof(CallbackArguments))
+				if (parameterType == TypeOf<CallbackArguments>.Value)
 					continue;
 
 				if (i == method.Parameters.Length - 1 && method.VarArgsArrayType != null)

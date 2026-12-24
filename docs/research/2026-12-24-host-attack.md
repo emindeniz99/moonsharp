@@ -33,6 +33,13 @@ suite, `InProcessBehaviourTest.aNegativeLimitOrAnUnknownOptionMakesNoContext`.
 
 ## Not fixed, by weight
 
+Fixed since, in `fix/host-hardening-2`: 1 (a named context must have been created; a request without a name has
+the default context, without limits), 4 for `validate` (it keeps nothing: 1,000 validates of the 24 KB source in
+an 8 MB context; `run` and `load` keep their chunks as before), 5 for `require` itself (the hosts call the one
+they had before any script ran; `package.preload`, `package.searchers` and the global `__require_clr_impl` are
+still the script's, and decide what a later `load` gets) and 6 (`chunk` and `line` are the interpreter's
+position; an error with level 0 has none).
+
 1. **A context that does not exist is made on first use, without limits** (worker, `InProcessMoonSharp`;
    documented in hosting.md). [S] `create` D with `instructionLimit` 100000, `dispose` D, then
    `{"op":"run","context":"D","source":"for i=1,1e7 do end return 'NO LIMIT'"}` answers `NO LIMIT`. A request that

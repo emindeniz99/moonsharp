@@ -72,7 +72,7 @@ Every call takes and returns JSON text. A result is an envelope:
 | Operation | Meaning |
 |---|---|
 | `validate(context, chunk, source)` | Compile only, with the syntax of the context. Use before publishing a script. |
-| `load(moduleId, source)` | Run a module and keep its return value. `require(moduleId)` returns it too. Loading the same id again replaces the module and drops cached functions. |
+| `load(moduleId, source)` | Run a module and keep its return value. `require(moduleId)` returns it too. Loading the same id again replaces the module and drops cached functions. A load that answers with an error leaves no module of that id, also when an older version was loaded: `invoke` then answers "module ... is not loaded". |
 | `invoke(moduleId, function, argsJson)` | Call a function of a loaded module. The compiled function is cached. |
 | `run(chunk, source, inputJson)` | Compile and run once. If the chunk returns a function, call it with the input. |
 | `unload(moduleId)`, `dispose(context)` | Free a module or a whole context. |

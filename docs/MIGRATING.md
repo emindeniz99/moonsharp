@@ -2792,6 +2792,19 @@ script.DoString(textFromAPlayer);                 // source only
 script.DoStream(new MemoryStream(myOwnDump));     // the host's dump
 ```
 
+## A `load` of the hosts that fails leaves no module
+
+**Before:** when `load` of a host (`ScriptHost.Load`, the worker, the browser, Java) answered with an error, the
+source stayed registered under the id. The next `invoke` or a `require` of another script ran it again: a module
+whose load was interrupted by the time limit, or whose list of functions could not be written as JSON, answered
+calls although the host had been told that the load failed, and a module that raises an error ran once more with
+every `invoke`.
+
+**After:** the id is not loaded: `invoke` answers with the `host` error "module '...' is not loaded" and `require`
+does not find it. As before, the older version of that id is gone too.
+
+**Affected:** hosts that call `invoke` after a failed `load` and read the module's own error from it.
+
 ## A `ScriptHost` takes a dump only with `allowBytecode`
 
 **Before:** `validate`, `load` and `run` of every host (the .NET `ScriptHost`, the worker, the browser package, the

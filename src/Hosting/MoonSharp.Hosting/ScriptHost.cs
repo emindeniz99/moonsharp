@@ -152,12 +152,14 @@ namespace MoonSharp.Hosting
 		/// </summary>
 		public string Load(string moduleId, string source)
 		{
+			// A load that fails leaves no module: its source would run again with the next invoke or require, and
+			// a module that the host was told is not there could answer.
 			return Execute(() =>
 			{
 				Unload(moduleId);
 				m_Loader.Set(moduleId, source);
 				return Describe(moduleId, Require(moduleId));
-			}, false);
+			}, false, () => Unload(moduleId));
 		}
 
 		DynValue Describe(string moduleId, DynValue module)
@@ -314,7 +316,7 @@ namespace MoonSharp.Hosting
 			}
 		}
 
-		string Execute(Func<DynValue> action, bool compileOnly)
+		string Execute(Func<DynValue> action, bool compileOnly, Action failed = null)
 		{
 			var sb = new StringBuilder();
 			long start = Stopwatch.GetTimestamp();
@@ -344,6 +346,9 @@ namespace MoonSharp.Hosting
 			}
 			catch (Exception ex)
 			{
+				if (failed != null)
+					failed();
+
 				sb.Length = 0;
 				AppendError(sb, ex, printed);
 			}

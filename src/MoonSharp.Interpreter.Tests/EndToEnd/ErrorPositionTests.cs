@@ -639,5 +639,17 @@ return table.concat(lines, '\n')";
 					Assert.AreEqual(expected[i], System.Text.RegularExpressions.Regex.Replace(lines[i], @"c:(\d+):", m => "c:" + (int.Parse(m.Groups[1].Value) - 2) + ":"), version.ToString());
 			}
 		}
+
+		// Lua writes the address of a table, a function, a coroutine and a file as "0x" and hexadecimal digits. Tests of
+		// libraries look for exactly that ("table: 0x%x+" in the specs of luassert 1.9.0); here the digits came alone.
+		[EveryLuaVersion]
+		[Test]
+		public void ToString_WritesAnAddressAsLuaDoes()
+		{
+			LikeLua("true | true | true | true", @"
+				local function shaped(v, kind) return tostring(v):match('^' .. kind .. '0x%x+%)?$') ~= nil end
+				return shaped({}, 'table: '), shaped(print, 'function: '), shaped(coroutine.create(print), 'thread: '),
+					shaped(io.stdout, 'file %(')");
+		}
 	}
 }

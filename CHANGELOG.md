@@ -676,6 +676,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   (`return raise(msg)`): the levels do not count a function whose frame Lua has given away. The JSON library lunajson
   reports its parse errors that way.
 - `require` of a module that does not compile says "error loading module 'x' from file 'x.lua':" before the syntax error, as Lua does.
+- `tostring` of a table, a function, a coroutine or a file writes its number as Lua writes an address: "table: 0x000000e9",
+  where it was "table: 000000E9". Tests that look for "0x%x+" find it.
 
 ### Removed
 

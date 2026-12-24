@@ -443,7 +443,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		public override string ToString()
 		{
 			if (isopen())
-				return string.Format("file ({0:X8})", base.ReferenceID);
+				return string.Format("file (0x{0:x8})", base.ReferenceID);
 			else
 				return "file (closed)";
 		}

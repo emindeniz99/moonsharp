@@ -26,6 +26,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// A dump that is cut, corrupt or of another version ended the host of a script that loads it: load gives
+		// nil and a message, as Lua does for "truncated precompiled chunk", and the code of the Script is as before.
+		[Test]
+		public void BinDump_BadDumpIsALoadError()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.DoString("good = string.dump(load('local t = { a = 1 } for i = 1, 3 do t[i] = t.a + i end return t[3]'))");
+
+			DynValue r = s.DoString(@"
+				local prefix = 'MoonSharp_dump_b64::'
+				local out = {}
+				for _, dump in ipairs{ prefix .. '!!', prefix .. 'AAA', good:sub(1, 48), good:sub(1, 180), good:sub(1, 20 + 11) .. 'AAAA' .. good:sub(20 + 16) } do
+					local ok, f, e = pcall(load, dump)
+					out[#out + 1] = tostring(ok) .. ' ' .. tostring(f) .. ' ' .. tostring(e and e:match('^bad binary format'))
+				end
+				return table.concat(out, ',')");
+
+			Assert.AreEqual("true nil bad binary format,true nil bad binary format,true nil bad binary format,"
+				+ "true nil bad binary format,true nil bad binary format", r.String);
+			Assert.AreEqual(4, s.DoString("return load(good)()").Number);
+			Assert.Throws<SyntaxErrorException>(() => s.LoadString("MoonSharp_dump_b64::!!"));
+		}
+
 		private DynValue Script_LoadFunc(string script, string funcname)
 		{
 			Script s1 = new Script();
@@ -419,15 +442,15 @@ return y;
 		public void BinDump_RefusesTheFormatWithFusedOpcodes()
 		{
 			byte[] dump = Convert.FromBase64String(DivideDump0x154);
-			var ex = Assert.Throws<ArgumentException>(() => new Script().LoadStream(new MemoryStream(dump)));
-			Assert.AreEqual("Invalid version", ex.Message);
+			var ex = Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(new MemoryStream(dump)));
+			Assert.AreEqual("bad binary format (Invalid version)", ex.Message);
 
 			dump[9] = 0x53; // the same without locations
-			Assert.Throws<ArgumentException>(() => new Script().LoadStream(new MemoryStream(dump)));
+			Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(new MemoryStream(dump)));
 
 			// A dump of the current version with such an opcode is damaged, not run.
 			dump[9] = 0x56;
-			Assert.Throws<NotImplementedException>(() => new Script().LoadStream(new MemoryStream(dump)));
+			Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(new MemoryStream(dump)));
 		}
 	}
 }

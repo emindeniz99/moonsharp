@@ -66,6 +66,115 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.EndsWith("C stack overflow", r.Tuple[1].String);
 		}
 
+		// C# library functions that call each other nest on the native stack without a loop of the VM between
+		// them. Each of these scripts ended the process. Lua 5.2 raises "C stack overflow" for them (it counts
+		// every call that C makes), or, where a pcall is in the chain, gives that error as its result.
+		[Test]
+		public void NativeStack_LibraryFunctionsThatCallEachOther()
+		{
+			string[] chunks =
+			{
+				"return tostring(setmetatable({}, { __tostring = tostring }))",
+				"return print(setmetatable({}, { __tostring = print }))",
+				"return string.format('%s', setmetatable({}, { __tostring = tostring }))",
+				"return pairs(setmetatable({}, { __pairs = pairs }))",
+				"return ipairs(setmetatable({}, { __ipairs = ipairs }))",
+				"return table.unpack(setmetatable({}, { __len = table.unpack }))",
+				"return table.concat(setmetatable({}, { __len = table.concat }))",
+				"return table.remove(setmetatable({}, { __len = table.remove }))",
+				"return table.sort(setmetatable({}, { __len = table.sort }))",
+				"package.searchers = { require } return require('m')",
+			};
+
+			foreach (string chunk in chunks)
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				DynValue r = s.DoString("return pcall(function() " + chunk + " end)");
+				Assert.IsFalse(r.Tuple[0].Boolean, chunk);
+				StringAssert.EndsWith("C stack overflow", r.Tuple[1].String, chunk);
+				Assert.AreEqual(3, s.DoString("return 1 + 2").Number, chunk);
+			}
+
+			// The innermost pcall catches the error: true from all pcalls but one, then false and the message.
+			string[] caught =
+			{
+				"local a = setmetatable({}, { __call = pcall }) return a()",
+				"local t = {} for i = 1, 20000 do t[i] = pcall end return pcall(table.unpack(t))",
+				"local t = {} for i = 1, 20000 do t[i] = pcall end t[#t + 1] = function() end return pcall(table.unpack(t))",
+			};
+
+			foreach (string chunk in caught)
+			{
+				DynValue[] r = new Script(CoreModules.Preset_Complete).DoString(chunk).Tuple;
+				Assert.IsFalse(r[r.Length - 2].Boolean, chunk);
+				Assert.AreEqual("C stack overflow", r[r.Length - 1].String, chunk);
+			}
+
+			// An error object whose __tostring never ends, which the host asks for as the error leaves the script.
+			Assert.Throws<ScriptRuntimeException>(() => new Script().DoString("error(setmetatable({}, { __tostring = tostring }))"));
+		}
+
+		[Test]
+		public void NativeStack_SerializeOfACyclicPrimeTableIsAScriptError()
+		{
+			Table cycle = new Script().DoString("local t = ${ } t.self = t return t").Table;
+
+			ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() => Serialization.SerializationExtensions.Serialize(cycle));
+			Assert.AreEqual("table nesting exceeds 200 levels", ex.Message);
+		}
+
+		// A thread with a small stack: secondary threads have 512 KB on iOS, and Mono takes about 5 KB for a
+		// level, so 200 levels do not fit in 1 MB there. Mono's own stack check checks nothing, and running out
+		// of stack in native code ended the process.
+		[Test]
+		public void NativeStack_SmallThreadStackIsAScriptError()
+		{
+			string[] chunks =
+			{
+				"local function f(s) return (string.gsub(s, '.', f)) end return f('a')",
+				"local t = { 3, 2, 1 } local function f(a, b) table.sort(t, f) return a < b end return f(1, 2)",
+				"local function f() return (coroutine.wrap(f)()) end return f()",
+				"local function f() return call(f) end return f()",
+				"local function f(m) json.parse(json.serialize(deep)) return (string.gsub(m, '.', f)) end return f('a')",
+				"local function f(m) assert(load(nested)) return (string.gsub(m, '.', f)) end return f('a')",
+			};
+			string failure = null;
+
+			var thread = new System.Threading.Thread(() =>
+			{
+				try
+				{
+					Script s = new Script(CoreModules.Preset_Complete);
+					s.Globals["call"] = (System.Func<Closure, object>)(f => f.Call().ToObject());
+					s.Globals["nested"] = "return " + Nest("{ f(", "1", ") }", 60);
+					s.DoString("deep = {} for i = 1, 150 do deep = { deep } end");
+
+					foreach (string chunk in chunks)
+					{
+						try
+						{
+							s.DoString(chunk);
+							failure = failure ?? "no error from " + chunk;
+						}
+						catch (InterpreterException)
+						{
+						}
+
+						if (s.DoString("return 1 + 2").Number != 3)
+							failure = failure ?? "broken after " + chunk;
+					}
+				}
+				catch (System.Exception ex)
+				{
+					failure = ex.ToString();
+				}
+			}, 512 * 1024);
+
+			thread.Start();
+			thread.Join();
+			Assert.IsNull(failure, failure);
+		}
+
 		static void AssertTooDeep(string code)
 		{
 			SyntaxErrorException ex = Assert.Throws<SyntaxErrorException>(() => new Script().LoadString(code));

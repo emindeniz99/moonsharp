@@ -37,6 +37,9 @@ Each has a test in `Lua52ProgramTests`; [MIGRATING.md](../MIGRATING.md) says who
 
 ## Owner questions
 
+Both stay as they are for now (2026-12-23, the lead session's proposal to the owner, who had not decided) and are
+explained to script authors in [lua-differences.md](../lua-differences.md).
+
 Both change what an existing script does without an error, so they are not changed here.
 
 1. **`{ ..., n = 3 }` keeps every value of `...`.** Lua cuts a call or `...` to one value unless it is the last

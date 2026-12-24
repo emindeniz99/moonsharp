@@ -1,0 +1,429 @@
+local R=string.rep local U=table.unpack local function P(f,...) local r=table.pack(pcall(f,...)) return U(r,1,math.min(r.n,3)) end local function many(v,n) local t={} for i=1,n do t[i]=v end return t end
+--- pcall chain 100
+return P(U(many(pcall,100)))
+--- pcall chain 3000
+return P(U(many(pcall,3000)))
+--- pcall chain 20000
+return P(U(many(pcall,20000)))
+--- pcall chain 20000 to f
+local t=many(pcall,20000) t[#t+1]=function() return 7 end return P(U(t))
+--- xpcall chain 20000
+local t={} for i=1,20000,2 do t[i]=xpcall t[i+1]=print end return P(U(t))
+--- pcall metatable call self
+local a={} setmetatable(a,{__call=pcall}) return P(function() return a() end)
+--- xpcall __call self
+local a={} setmetatable(a,{__call=xpcall}) return P(function() return a(print) end)
+--- xpcall __call self handler
+local a={} setmetatable(a,{__call=xpcall}) return P(function() return a(a,a,a) end)
+--- pcall pcalls table a
+local a={} setmetatable(a,{__call=pcall}) return pcall(a)
+--- tostring __tostring self
+local a=setmetatable({},{__tostring=tostring}) return P(tostring,a)
+--- tostring __tostring lua
+local a a=setmetatable({},{__tostring=function(x) return tostring(x) end}) return P(tostring,a)
+--- tostring __tostring lua nontail
+local a a=setmetatable({},{__tostring=function(x) return tostring(x)..'x' end}) return P(tostring,a)
+--- print __tostring self
+local a=setmetatable({},{__tostring=print}) return P(print,a)
+--- format %s __tostring self tostring
+local a=setmetatable({},{__tostring=tostring}) return P(string.format,'%s',a)
+--- format %s __tostring format
+local a a=setmetatable({},{__tostring=function(x) return string.format('%s',x) end}) return P(string.format,'%s',a)
+--- format tostring as __tostring for string mt
+local m=getmetatable('') m.__tostring=tostring return P(string.format,'%s','a')
+--- error with __tostring self
+error(setmetatable({},{__tostring=tostring}))
+--- error with __tostring lua self
+error(setmetatable({},{__tostring=function(x) return tostring(x) end}))
+--- error with __tostring error
+error(setmetatable({},{__tostring=function(x) error(x) end}))
+--- error with __tostring endless
+error(setmetatable({},{__tostring=function(x) while true do end end}))
+--- error with __tostring yield
+error(setmetatable({},{__tostring=coroutine.yield}))
+--- error with __tostring non string
+error(setmetatable({},{__tostring=function() return {} end}))
+--- error with __tostring wrap
+error(setmetatable({},{__tostring=coroutine.wrap(function(x) error(x) end)}))
+--- len unpack self
+local a=setmetatable({},{__len=table.unpack}) return P(table.unpack,a)
+--- len concat self
+local a=setmetatable({},{__len=table.concat}) return P(table.concat,a)
+--- len insert self
+local a=setmetatable({},{__len=table.insert}) return P(table.insert,a,1)
+--- len remove self
+local a=setmetatable({},{__len=table.remove}) return P(table.remove,a)
+--- len sort self
+local a=setmetatable({},{__len=table.sort}) return P(table.sort,a)
+--- len huge sort
+local a=setmetatable({},{__len=function() return 2^31 end}) return P(table.sort,a)
+--- len huge sort cmp
+local a=setmetatable({},{__len=function() return 2^31-1 end}) return P(table.sort,a,function() return true end)
+--- len huge unpack
+local a=setmetatable({},{__len=function() return 2^40 end}) return P(table.unpack,a)
+--- len huge insert
+local a=setmetatable({},{__len=function() return 2^31-1 end}) return P(table.insert,a,1,1)
+--- len huge insert 2
+local a=setmetatable({},{__len=function() return 1e15 end}) return P(table.insert,a,1)
+--- len huge remove
+local a=setmetatable({},{__len=function() return 2^31-1 end}) return P(table.remove,a,1)
+--- len nan
+local a=setmetatable({},{__len=function() return 0/0 end}) return P(table.concat,a)
+--- len string
+local a=setmetatable({},{__len=function() return "zz" end}) return P(table.concat,a)
+--- pairs self
+local a=setmetatable({},{__pairs=pairs}) return P(pairs,a)
+--- pairs lua self
+local a=setmetatable({},{__pairs=function(t) return pairs(t) end}) return P(pairs,a)
+--- pairs lua self nontail
+local a=setmetatable({},{__pairs=function(t) local x=pairs(t) return x end}) return P(pairs,a)
+--- ipairs self
+local a=setmetatable({},{__ipairs=ipairs}) return P(ipairs,a)
+--- ipairs lua self
+local a=setmetatable({},{__ipairs=function(t) return ipairs(t) end}) return P(ipairs,a)
+--- index = rawget etc
+local a=setmetatable({},{__index=next}) return P(function() return a.x end)
+--- index chain 1e5
+local a={} for i=1,1e5 do a=setmetatable({},{__index=a}) end return P(function() return a.x end)
+--- index self
+local a={} setmetatable(a,{__index=a}) return P(function() return a.x end)
+--- newindex self
+local a={} setmetatable(a,{__newindex=a}) return P(function() a.x=1 end)
+--- newindex chain 1e5
+local a={} for i=1,1e5 do a=setmetatable({},{__newindex=a}) end return P(function() a.x=1 end)
+--- call chain 1e5
+local a=function() end for i=1,1e5 do a=setmetatable({},{__call=a}) end return P(function() return a() end)
+--- call chain 1e5 pcall
+local a=function() end for i=1,1e5 do a=setmetatable({},{__call=a}) end return P(a)
+--- call chain 1e5 gsub
+local a=function() end for i=1,1e5 do a=setmetatable({},{__call=a}) end return P(string.gsub,'a','a',a)
+--- call tostring chain
+local a=function() end for i=1,1e5 do a=setmetatable({},{__call=a}) end return P(tostring,setmetatable({},{__tostring=a}))
+--- call wrap chain
+local a=function() end for i=1,300 do a=setmetatable({},{__call=a}) end return P(coroutine.wrap,a)
+--- call for iterator
+local a={} setmetatable(a,{__call=a}) return P(function() for x in a do end end)
+--- eq chain
+local m={} m.__eq=function(a,b) return a==b end local a,b=setmetatable({},m),setmetatable({},m) return P(function() return a==b end)
+--- eq clr rawequal in m
+local m={} m.__eq=rawequal local a,b=setmetatable({},m),setmetatable({},m) return P(function() return a==b end)
+--- lt sort recursion
+local m={} local t={} m.__lt=function(a,b) table.sort(t) return true end for i=1,5 do t[i]=setmetatable({},m) end return P(table.sort,t)
+--- sort comparer recursion
+local t={3,2,1} local function f(a,b) table.sort(t,f) return a<b end return P(table.sort,t,f)
+--- sort comparer pcall recursion
+local t={3,2,1} local n=0 local function f(a,b) n=n+1 pcall(table.sort,t,f) return a<b end return P(table.sort,t,f)
+--- sort comparer = sort
+local t={{2},{1},{3}} return P(table.sort,t,table.sort)
+--- sort comparer yields
+return P(coroutine.wrap(function() table.sort({3,2,1},coroutine.yield) end))
+--- gsub pcall recursion exponential
+local function f(s) pcall(string.gsub,s,'.',f) return nil end return P(f,'a')
+--- gsub pcall recursion exponential 2
+local function f(s) pcall(string.gsub,s,'.',f) pcall(string.gsub,s,'.',f) return nil end return P(f,'a')
+--- gsub repl gsub
+return P(string.gsub,'aaa','a',string.gsub)
+--- load reader recursion
+local function f() return load(f) end return P(load,f)
+--- load reader endless
+return P(load,function() return 'a' end)
+--- load reader endless empty comment
+return P(load,function() return '--' end)
+--- load reader load
+return P(load,load)
+--- load reader wrap
+return P(load,coroutine.wrap(function() for i=1,10 do coroutine.yield('a=1 ') end end))
+--- load recursion
+local s s='local s=... return load(s)(s)' return P(load(s),s)
+--- load recursion nontail
+local s s='local s=... local x=load(s)(s) return x' return P(load(s),s)
+--- require self
+package.preload.x=require return P(require,'x')
+--- require cyc
+package.preload.a=function() return require'b' end package.preload.b=function() return require'a' end return P(require,'a')
+--- require searcher self
+package.searchers={require} return P(require,'zz')
+--- require searcher pcall
+package.searchers={pcall,xpcall,print} return P(require,'zz')
+--- require searchers weird
+package.searchers=setmetatable({},{__index=function(t,k) return require end}) return P(require,'zz')
+--- require searchers nil
+package.searchers=nil return P(require,'zz')
+--- require searchers number
+package.searchers={1,2} return P(require,'zz')
+--- require searchers return garbage
+package.searchers={function() return {} end, function() return 1 end, function() return coroutine.create(print) end} return P(require,'zz')
+--- require loaded nil
+package.loaded=nil return P(require,'zz')
+--- require loaded weird
+package.loaded=setmetatable({},{__index=function(t,k) return require(k) end}) return P(require,'zz')
+--- require loaded 2
+for k in pairs(package.loaded) do package.loaded[k]=nil end return P(require,'zz')
+--- require preload weird
+package.preload=setmetatable({},{__index=function(t,k) return require(k) end}) return P(require,'zz')
+--- require path weird
+package.path=R('?;',10000) return P(require,R('a.',1000))
+--- require path nonstring
+package.path={} return P(require,'zz')
+--- require file cyc
+return P(require,'m1')
+--@file m1
+return require 'm2'
+--@file m2
+return require 'm1'
+--- require file broken
+return P(require,'m1')
+--@file m1
+return return
+--- dofile self
+return P(dofile,'m1')
+--@file m1
+return dofile 'm1'
+--- dofile self nontail
+return P(dofile,'m1')
+--@file m1
+local x= dofile 'm1' return x
+--- loadfile self
+return P(loadfile('m1'))
+--@file m1
+local x= loadfile 'm1'() return x
+--- coroutine wrap nest
+local function f() return coroutine.wrap(f)() end return P(f)
+--- coroutine wrap nest pcall
+local function f() return pcall(coroutine.wrap(f)) end return P(f)
+--- coroutine wrap of wrap 1e4
+local w=function() return 1 end for i=1,1e4 do w=coroutine.wrap(w) end return P(w)
+--- coroutine self
+local w w=coroutine.wrap(function() return w() end) return P(w)
+--- coroutine co create resume chain
+return P(U(many(coroutine.resume,1000)))
+--- coroutine create pcall chain
+local c=coroutine.create(pcall) return coroutine.resume(c,U(many(pcall,20000)))
+--- coroutine wrap yield deep pcall
+local c=coroutine.wrap(function() return pcall(pcall,pcall,coroutine.yield,1) end) return c(),c(2)
+--- coroutines alive 20000
+local t={} for i=1,20000 do local c=coroutine.wrap(function() coroutine.yield() end) c() t[i]=c end return #t
+--- coroutines alive deep 1000
+local t={} for i=1,1000 do local function r(n) if n==0 then coroutine.yield() return 0 end return 1+r(n-1) end local c=coroutine.wrap(r) c(1000) t[i]=c end return #t
+--- coroutine resume running
+local c c=coroutine.create(function() return coroutine.resume(c) end) return coroutine.resume(c)
+--- coroutine resume main
+return coroutine.resume((coroutine.running()))
+--- coroutine status etc on garbage
+return P(coroutine.status,1)
+--- xpcall handler error
+return xpcall(error,error)
+--- xpcall handler recursion
+local function h(e) return error(e) end return xpcall(error,h,1)
+--- xpcall handler xpcall
+local function h(e) return xpcall(error,h,e) end return xpcall(error,h,1)
+--- xpcall handler xpcall nontail
+local function h(e) local a,b=xpcall(error,h,e) return b end return xpcall(error,h,1)
+--- xpcall handler not function
+return P(xpcall,error,1)
+--- xpcall handler nil
+return P(xpcall,error)
+--- xpcall handler yields
+return P(coroutine.wrap(function() return xpcall(error,coroutine.yield) end))
+--- xpcall handler lua yields
+return P(coroutine.wrap(function() return xpcall(error,function(e) return coroutine.yield(e) end) end))
+--- xpcall handler stack overflow
+local function f(n) return 1+f(n+1) end return xpcall(f,function(e) return f(1) end,1)
+--- xpcall handler stack overflow traceback
+local function f(n) return 1+f(n+1) end local a,b= xpcall(f,debug.traceback,1) return a,#b
+--- lua recursion
+local function f(n) return 1+f(n+1) end return P(f,1)
+--- lua recursion pcall
+local function f(n) return pcall(f,n+1) end return P(f,1)
+--- lua recursion pcall nontail
+local function f(n) local a,b,c=pcall(f,n+1) return a,b,c end return P(f,1)
+--- lua recursion pcall twice
+local n=0 local function f() n=n+1 pcall(f) pcall(f) end return P(f)
+--- lua recursion varargs grow
+local function f(...) return f(1,...) end return P(f)
+--- lua recursion varargs grow nontail
+local function f(...) local x=f(1,...) return x end return P(f)
+--- lua recursion big args
+local t=many(1,1000) local function f(...) local x=f(...) return x end return P(f,U(t))
+--- unpack 1e6 args
+return P(function(...) return select('#',...) end, U({},1,999999))
+--- unpack 2e5 args
+return P(function(...) return select('#',...) end, U({},1,200000))
+--- unpack concat args
+return P(string.char, U(many(65,200000)))
+--- pack huge
+return P(table.pack, U({},1,999999))
+--- table ctor huge unpack
+return P(function() return {U({},1,999999)} end)
+--- many returns nested
+local function f() return U({},1,900000) end return P(function() return f(),f() end)
+--- math max huge
+return P(math.max, U(many(1,900000)))
+--- metamethod C recursion __index gsub
+local t t=setmetatable({},{__index=function(t,k) return (string.gsub(k,'.',function(c) return t[c] end)) end}) return P(function() return t.x end)
+--- metamethod recursion + pcall
+local t t=setmetatable({},{__index=function(t,k) return select(2,pcall(function() return t[k] end)) end}) return P(function() return t.x end)
+--- gsub table __index recursion
+local t t=setmetatable({},{__index=function(t,k) return (string.gsub(k,'.',t)) end}) return P(string.gsub,'a','.',t)
+--- gsub table __index gsub C
+local t t=setmetatable({},{__index=string.gsub}) return P(string.gsub,'a','.',t)
+--- concat metamethod long
+local m={} m.__concat=function(a,b) return a end local a=setmetatable({},m) return P(load('local a=... return '..R('a..',5000)..'a'),a)
+--- metatable self
+local a={} setmetatable(a,a) a.__index=a a.__newindex=a a.__call=a a.__tostring=a a.__len=a a.__eq=a a.__concat=a return P(function() return tostring(a) end)
+--- metatable self ops
+local a={} setmetatable(a,a) a.__len=a a.__concat=a a.__add=a a.__lt=a a.__le=a a.__unm=a local r={} for _,f in ipairs{function() return #a end,function() return a..a end,function() return a+1 end,function() return a<a end,function() return a<=a end,function() return -a end} do r[#r+1]=tostring(select(2,pcall(f))) end return table.concat(r,' ; ')
+--- __metatable
+local a=setmetatable({},{__metatable=error}) return P(getmetatable,a)
+--- gmatch iterator recursion
+local function f() for w in string.gmatch('a','.') do f() end end return P(f)
+--- for in with C callbacks
+return P(function() for k in coroutine.wrap(function() error('x') end) do end end)
+--- cyclic table json
+local t={} t.t=t return P(json.serialize,t)
+--- dag json
+local t={1} for i=1,60 do t={t,t} end return P(json.serialize,t)
+--- dag json objects
+local t={a=1} for i=1,60 do t={a=t,b=t} end return P(json.serialize,t)
+--- json unterminated array
+return P(json.parse,'[1,',true)
+--- json unterminated array 2
+return P(json.parse,'[',false)
+--- json unterminated obj
+return P(json.parse,'{',false)
+--- json unterminated obj2
+return P(json.parse,'{"a"',false)
+--- json unterminated obj3
+return P(json.parse,'{"a":1',false)
+--- json commas
+return P(json.parse,'['..R(',',100000)..']',false)
+--- json garbage
+local r={} for _,s in ipairs{'','{','[','nul','"a"','1','[1 2]','{"a" 1}','{a:1}','[-]','[--1]','[+1]','[1e999]','[0x10]','["\\u12"]','["\\uZZZZ"]','["\\q"]','["a','[[=[x]=]]','[[[1]]]','{"a":}','[tru]','[-true]','\0','[\0]','[--[[x]]1]','[1e]','[.5]','[5.]','[1..2]','["\\999"]','["\\x"]','["\\u{110000000}"]','[9999999999999999999999]','[function]','[...]','{"a":1,"a":2}', '\239\187\191[1]','[1]x','[1]]'} do local ok,e=pcall(json.parse,s,false) r[#r+1]=s..'=>'..tostring(ok and type(e) or e) end return table.concat(r,' ; ')
+--- json int64 garbage
+local r={} for _,s in ipairs{'[99999999999999999999999]','[-9223372036854775809]','[18446744073709551616]','[1e400]','[-]'} do local ok,e=pcall(json.parse,s,false,'int64') r[#r+1]=s..'=>'..tostring(ok and tostring(e[1]) or e) end return table.concat(r,' ; ')
+--- json serialize odd
+local r={} for i,s in ipairs{1,'a',true,print,coroutine.create(print),{print},{[print]=1},{[1e300]=1},{[0/0==0]=1},io.stdout or 1,json.null(),{[1]=1,[3]=3},{[2^53]=1},{[-1]=1},{[0.5]=1}} do local ok,e=pcall(json.serialize,s) r[#r+1]=tostring(e) end return table.concat(r,' ; ')
+--- json serialize nil
+return P(json.serialize,nil)
+--- json serialize none
+return P(json.serialize)
+--- json __pairs len
+local a=setmetatable({1},{__len=function() return 1e9 end,__index=function() return 1 end}) return P(json.serialize,a)
+--- traceback deep
+local function f(n) if n==0 then return debug.traceback() end return (f(n-1)) end return #f(10000)
+--- traceback coroutine
+local c=coroutine.create(function() local function f(n) if n==0 then coroutine.yield() end return 1+f(n-1) end f(1000) end) coroutine.resume(c) return #debug.traceback(c)
+--- debug weird
+local r={} local vals={nil,0/0,-1,1e300,'x',print,{},coroutine.create(print)} for name,f in pairs(debug) do if name~='debug' then for i=0,8 do for j=0,8 do local ok,e=pcall(f,vals[i],vals[j]) end local ok,e=pcall(f) end r[#r+1]=name end end return #r
+--- debug metatables on types
+debug.setmetatable(1,{__index=function(a,b) return a[b] end}) return P(function() return (1).x end)
+--- debug metatable nil
+debug.setmetatable(nil,{__index=function(a,b) return b end,__call=function(...) return ... end}) return P(function() local n return n.x,n(5) end)
+--- debug metatable function __call
+debug.setmetatable(print,{__call=print,__index=print,__tostring=tostring}) return P(tostring,print)
+--- debug string mt call
+getmetatable('').__call=pcall return P(function() return ('x')() end)
+--- debug string mt index self
+getmetatable('').__index=function(s,k) return s[k] end return P(function() return ('x').y end)
+--- getmetatable string nil
+debug.setmetatable('',nil) return P(function() return ('x'):rep(3) end)
+--- stdlib replaced
+string=nil table=nil return P(function() return ('x'):rep(3) end)
+--- _G nil
+_G=nil _ENV=nil return P2
+--- _ENV number
+local _ENV=5 return x
+--- setfenv like upvalue
+local f=function() return x end debug.setupvalue(f,1,5) return P(f)
+--- upvaluejoin garbage
+local f=function() return x end local g=function() return P,f end return P(debug.upvaluejoin,f,1,g,2)
+--- setlocal garbage
+local a=1 return P(debug.setlocal,1,1,error)
+--- goto endless
+goto a ::a:: ::b:: goto b
+--- repeat endless pcall
+repeat pcall(error) until false
+--- error objects
+return P(error,setmetatable({},{__index=error,__tostring=error,__concat=error}))
+--- error nil
+error()
+--- error nil 2
+error(nil)
+--- error huge string
+error(R('x',1e7))
+--- error level odd
+local r={} for _,l in ipairs{-1,0,1,2,3,1e9,-1e9,2^53,0/0,1/0} do r[#r+1]=tostring(select(2,pcall(error,'m',l))) end return table.concat(r,';')
+--- host node cyclic
+local t={} t[1]=t return P(Host.TakeNode,t)
+--- host dict cyclic
+local t={} t.x=t return P(Host.TakeDict,t)
+--- host list cyclic
+local t={} t[1]=t return P(Host.TakeList,t)
+--- host arr cyclic
+local t={} t[1]=t return P(Host.TakeArr,t)
+--- host obj cyclic
+local t={} t[1]=t return P(Host.TakeObj,t)
+--- host ser cyclic
+local t={} t[1]=t return P(Host.Ser,t)
+--- host serv cyclic
+local t={} t[1]=t return P(Host.SerV,t)
+--- host json cyclic
+local t={} t[1]=t return P(Host.Json,t)
+--- host json dag
+local t={1} for i=1,60 do t={t,t} end return P(Host.Json,t)
+--- host dbg cyclic
+local t={} t[1]=t return P(Host.Dbg,t)
+--- host prn tostring self
+local a=setmetatable({},{__tostring=tostring}) return P(Host.Prn,a)
+--- host ts
+local a=setmetatable({},{__tostring=tostring}) return P(Host.TS,a)
+--- host toobj cyclic
+local t={} t[1]=t return P(Host.ToObj,t)
+--- host int odd
+local r={} for _,v in ipairs{0/0,1/0,1e300,-1e300,2^31,'x','1',true,print} do r[#r+1]=tostring(select(2,pcall(Host.TakeInt,v))) end return table.concat(r,' ; ')
+--- host str odd
+return P(Host.TakeStr,nil)
+--- host callback recursion
+local function f() return Host.CallBack(f) end return P(f)
+--- host callbackd recursion
+local function f() return Host.CallBackD(f) end return P(f)
+--- host callback self
+return P(Host.CallBack,Host.CallBack)
+--- host calldyn odd
+return P(Host.CallDyn,print)
+--- host calldyn nil
+return P(Host.CallDyn,nil)
+--- host odd members
+local r={} for _,n in ipairs{'x','__index','new','__new','ctor','GetType','ToString',1,true,{}} do r[#r+1]=tostring(select(2,pcall(function() return Host[n] end)))..tostring(select(2,pcall(function() return Host[n]() end))) end return table.concat(r,' ; ')
+--- host set
+return P(function() Host.TakeInt=5 end)
+--- host userdata ops
+local r={} for _,f in ipairs{function() return Host+1 end,function() return -Host end,function() return #Host end,function() return Host..'x' end,function() return Host<Host end,function() return Host() end,function() return Host==1 end,function() for k in pairs(Host) do end end,function() for k in Host do end end} do r[#r+1]=tostring(select(2,pcall(f))) end return table.concat(r,' ; ')
+--- upvalue linked list deep
+local f=function() return 0 end for i=1,1e5 do local g=f f=function() return g() end end return P(f)
+--- upvalue list nontail
+local f=function() return 0 end for i=1,1e5 do local g=f f=function() return 1+g() end end return P(f)
+--- closures gc deep
+local t for i=1,1e6 do t={t} end return 'ok'
+--- next invalid key
+return P(next,{},1)
+--- modify during traversal
+local t={} for i=1,100 do t[i]=i end return P(function() for k in pairs(t) do t[k]=nil t[k+1000]=1 end end)
+--- table many hash collisions numbers
+local t={} for i=1,200000 do t[i*2^32]=i end return 'ok'
+--- table many hash collisions doubles
+local t={} for i=1,200000 do t[i*2^-20]=i end return 'ok'
+--- table many hash collisions pow
+local t={} for i=1,200000 do t[1+i*2^-52]=i end return 'ok'
+--- table many hash collisions xor
+local t={} for i=1,100000 do t[(i)*(2^32+1)]=i end return 'ok'
+--- table huge index
+local t={} t[2^53]=1 t[2^31]=1 t[2^31-1]=1 t[-2^31]=1 return #t
+--- table sparse length
+local t={} for i=0,40 do t[2^i]=1 end return #t
+--- table nil nan key
+local t={} return P(function() t[0/0]=1 end)
+--- table set nil key
+local t={} return P(function() t[nil]=1 end)
+--- select odd
+local r={} for _,v in ipairs{-1,0,1e300,-1e300,0/0,'#','x',2^31,2^32+1} do r[#r+1]=tostring(select(2,pcall(select,v,1,2))) end return table.concat(r,' ; ')

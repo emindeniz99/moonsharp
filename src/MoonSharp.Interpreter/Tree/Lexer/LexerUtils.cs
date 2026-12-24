@@ -161,8 +161,17 @@ namespace MoonSharp.Interpreter.Tree
 						{
 							if (c == '}')
 							{
-								int i = int.Parse(val, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-								sb.Append(ConvertUtf32ToChar(i));
+								int i;
+
+								if (!int.TryParse(val, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out i) || i < 0 || i > 0x10FFFF)
+									throw new SyntaxErrorException(token, "invalid unicode code point near '\\u{{{0}}}'", val);
+
+								// A surrogate is one UTF-16 character, as in json.
+								if (i < 0x10000)
+									sb.Append((char)i);
+								else
+									sb.Append(ConvertUtf32ToChar(i));
+
 								unicode_state = 0;
 								val = string.Empty;
 								escape = false;
@@ -238,7 +247,7 @@ namespace MoonSharp.Interpreter.Tree
 				}
 			}
 
-			if (escape && !hex && val.Length > 0)
+			if (escape && !hex && unicode_state == 0 && val.Length > 0)
 			{
 				int i = int.Parse(val, CultureInfo.InvariantCulture);
 				sb.Append(ConvertUtf32ToChar(i));

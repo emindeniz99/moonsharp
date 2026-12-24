@@ -82,6 +82,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			switch (opt)
 			{
 				case "collect":
+					executionContext.LibraryWork(10000); // work that grows with the heap: ask the interrupt handler each time
 					GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
 					return DynValue.NewNumber(0);
 				case "count":
@@ -123,6 +124,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			Coroutine cor = executionContext.GetCallingCoroutine();
 
 			WatchItem[] stacktrace = cor.GetStackTrace(0, executionContext.CallingLocation);
+			executionContext.LibraryWork(stacktrace.Length);
 
 			var e = new ScriptRuntimeException(message.String);
 

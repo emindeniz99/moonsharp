@@ -40,6 +40,9 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			int count = ij - ii + 1;
 
+			if (executionContext != null)
+				executionContext.LibraryWork(count / 4);
+
 			if (executionContext != null && executionContext.RunsLibraryFunction)
 			{
 				if (count == 1)
@@ -159,7 +162,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				else if (lt.Type == DataType.Function)
 					return Context.CallFunction(lt.Function, 2, a, b).ToScalar().CastToBool();
 
-				return Context.GetScript().Call(lt, a.ToDynValue(), b.ToDynValue()).CastToBool();
+				return Context.Call(lt, a.ToDynValue(), b.ToDynValue()).CastToBool();
 			}
 
 			void Set(int i, LuaValue vi, int j, LuaValue vj)
@@ -276,6 +279,9 @@ namespace MoonSharp.Interpreter.CoreLib
 			for (int i = len; i >= pos; i--)
 			{
 				list.SetValue(i + 1, list.RawGetValue(i));
+
+				if ((i & 1023) == 0)
+					executionContext.LibraryWork(1024);
 			}
 
 			list.Set(pos, vvalue);
@@ -303,7 +309,12 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue ret = list.Get(pos);
 
 			for (; pos < len; pos++)
+			{
 				list.SetValue(pos, list.RawGetValue(pos + 1));
+
+				if ((pos & 1023) == 0)
+					executionContext.LibraryWork(1024);
+			}
 
 			list.SetValue(pos, LuaValue.Nil);
 			return ret;
@@ -359,6 +370,8 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (((i - start) & 1023) == 1023)
 					executionContext.LibraryWork(1024);
 
+				if (i == int.MaxValue)
+					break;
 			}
 
 			return executionContext.Result(sb.ToString());
@@ -397,7 +410,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			if (__len != null)
 			{
-				DynValue lenv = executionContext.GetScript().Call(__len, vlist);
+				DynValue lenv = executionContext.Call(__len, vlist);
 
 				double? len = lenv.CastToNumber();
 

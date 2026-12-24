@@ -35,6 +35,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		private FunctionDefinitionExpression(ScriptLoadingContext lcontext, bool pushSelfParam, bool usesGlobalEnv, bool isLambda)
 			: base(lcontext)
 		{
+			if (lcontext.IsDynamicExpression)
+				throw new DynamicExpressionException("Dynamic Expressions cannot define new functions.");
+
 			if (m_UsesGlobalEnv = usesGlobalEnv)
 				CheckTokenType(lcontext, TokenType.Function);
 

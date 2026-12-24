@@ -727,6 +727,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					ReturnToPendingFrames();
 				}
 
+				if (m_Debug.LibraryWork >= INTERRUPT_INTERVAL)
+					LibraryWork(0);
+
 				if (instructionPtr < 0)
 					return m_ValueStack.Pop();
 
@@ -879,6 +882,41 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (handler != null && handler(executed))
 				throw new ScriptInterruptedException(executed);
+		}
+
+		/// <summary>
+		/// Reports an operation that goes over a string once: a step for 16 characters. Without it a script
+		/// could copy a string of a million characters 10,000 times, seconds of work, between two looks at the
+		/// interrupt handler.
+		/// </summary>
+		internal void StringWork(int length)
+		{
+			if (length < 1024)
+				return;
+
+			// Longer than a CLR string can be ('..' of two long strings): not an OutOfMemoryException.
+			if (length > CoreLib.StringModule.MaxStringLength)
+				throw new ScriptRuntimeException("string length overflow");
+
+			LibraryWork(length >> 4);
+		}
+
+		/// <summary>
+		/// <see cref="LibraryWork"/> for what a host can also call while no script runs, the compiler and JSON:
+		/// the limits of the last call do not apply to that.
+		/// </summary>
+		internal void WorkInCall(int units)
+		{
+			if (m_Debug.EntryDepth > 0)
+				LibraryWork(units);
+		}
+
+		private void StringWork(ref LuaValue value)
+		{
+			string s = value.Object as string;
+
+			if (s != null)
+				StringWork(s.Length);
 		}
 
 		/// <summary>
@@ -1066,6 +1104,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private void ExecToNum(Instruction i)
 		{
 			ref LuaValue top = ref m_ValueStack.Peek();
+			StringWork(ref top);
 			double? v = top.ToScalar().CastToNumber();
 
 			if (v.HasValue)
@@ -1193,9 +1232,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (meta != null && !meta.IsNil())
 				{
 					if (meta.Type != DataType.Tuple)
-						v = this.GetScript().Call(meta, f, s, var);
+						v = new ScriptExecutionContext(this, null, s_HostCallLocation).Call(meta, f, s, var);
 					else
 						v = meta;
+
+					if (v.Type != DataType.Tuple)
+						v = DynValue.NewTuple(v, DynValue.Nil, DynValue.Nil);
 
 					f = v.Tuple.Length >= 1 ? v.Tuple[0] : DynValue.Nil;
 					s = v.Tuple.Length >= 2 ? v.Tuple[1] : DynValue.Nil;
@@ -1386,6 +1428,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 				CloseUpvalues(csi.BasePointer);
 				m_ValueStack.CropAtCount(csi.BasePointer);
 			}
+			else if (csi.BasePointer < -1)
+			{
+				// A pending C# frame. An error before the call it asked for had a frame, such as "attempt to
+				// call a table value", leaves the function and arguments of that call here.
+				m_ValueStack.CropAtCount(-2 - csi.BasePointer);
+			}
 			return csi;
 		}
 
@@ -1574,6 +1622,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					argsCount = ExpandLastArgument(argsCount);
 			}
 
+			// Every callee goes over its arguments.
+			if (argsCount >= 64)
+				LibraryWork(argsCount >> 2);
+
 			LuaValue fn = m_ValueStack.Peek(argsCount);
 			CallStackItemFlags flags = (thisCall ? CallStackItemFlags.MethodCall : CallStackItemFlags.None);
 
@@ -1635,6 +1687,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 						: call != null && call.Name == IteratorCallName && IteratorStep(callback.BuiltinId, argsCount)))
 					return instructionPtr;
 
+				// Most functions over a string go over their first argument or the result once.
+				if (argsCount > 0)
+					StringWork(ref m_ValueStack.Peek(argsCount - 1));
+
 				DynValue[] args = callback.ReadsArgumentsInPlace ? null : CreateArgsListForFunctionCall(argsCount);
 
 				// instructionPtr - 1: instructionPtr already points to the next instruction at this moment
@@ -1672,6 +1728,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					m_ValueStack.Push(ctx.TakeResult());
 				else
 					m_ValueStack.Push(ret);
+
+				StringWork(ref m_ValueStack.Peek());
 
 				if (handlers != null)
 					return ClrCallWithHandlersReturned(instructionPtr);
@@ -1832,6 +1890,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				// Each result is one value, as the continuation reads it (CallbackArguments.RawGet).
 				DynValue[] results = result.Tuple;
+				LibraryWork(results.Length >> 2);
 				values = new DynValue[results.Length + 1];
 
 				for (int k = 0; k < results.Length; k++)
@@ -1874,7 +1933,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (type == DataType.TailCallRequest || type == DataType.YieldRequest)
 			{
-				m_ExecutionStack.Peek().ArgCount = -1;
+				ref CallStackItem frame = ref m_ExecutionStack.Peek();
+				frame.ArgCount = -1;
+				frame.BasePointer = -1 - m_ValueStack.Count; // the request is still on the stack
 				return Internal_CheckForTailRequests(null, instructionPtr, true);
 			}
 
@@ -2064,6 +2125,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int basePointer = CurrentBasePointer();
 			Instruction user = code[address];
 
+			// Every result is copied, as the arguments of a call are.
+			if (count >= 64)
+				LibraryWork(count >> 2);
+
 			for (int k = first; k < first + count; k++)
 			{
 				if (!items[k].IsSingle)
@@ -2204,8 +2269,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 					m_ValueStack.Push(tcd.Args[ii]);
 
 				int depth = m_ExecutionStack.Count;
-				int next = Internal_ExecCall(tcd.Args.Length, instructionPtr, tcd.ErrorHandler, tcd.Continuation, false, null, tcd.ErrorHandlerBeforeUnwind,
-					false, returnsToPending);
+				int next;
+
+				// A C# function that ends in a tail call of a C# function recurses here.
+				EnterNative();
+
+				try
+				{
+					next = Internal_ExecCall(tcd.Args.Length, instructionPtr, tcd.ErrorHandler, tcd.Continuation, false, null, tcd.ErrorHandlerBeforeUnwind,
+						false, returnsToPending);
+				}
+				finally
+				{
+					LeaveNative();
+				}
 
 				// The C# function is gone, so the call instruction does not name this callee (debug.getinfo).
 				if (tcd.Continuation == null && m_ExecutionStack.Count > depth)
@@ -2274,6 +2351,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				LuaValue ls = l.ToScalar();
 				LuaValue rs = r.ToScalar();
+				StringWork(ref ls);
+				StringWork(ref rs);
 				double? lc = ls.CastToNumber();
 				double? rc = rs.CastToNumber();
 
@@ -2281,7 +2360,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					m_ValueStack.RemoveLast(2);
 					int ip = Internal_InvokeBinaryMetaMethod(ls, rs, ArithmeticEvent(op), ArithmeticBit(op), instructionPtr);
-					if (ip >= 0) return ip;
+					if (ip != -1) return ip;
 
 					// Lua blames the first operand that does not convert to a number.
 					LuaValue wrong = lc.HasValue ? rs : ls;
@@ -2356,6 +2435,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			LuaValue r = m_ValueStack.Pop().ToScalar();
+			StringWork(ref r);
 			double? rn = r.CastToNumber();
 
 			if (rn.HasValue)
@@ -2366,7 +2446,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else
 			{
 				int ip = Internal_InvokeUnaryMetaMethod(r, "__unm", MetaUnm, instructionPtr);
-				if (ip >= 0) return ip;
+				if (ip != -1) return ip;
 				else return Raise(NamedTypeError(ArithmeticOperation, r.Type, instructionPtr - 1, 0)
 					?? ScriptRuntimeException.ArithmeticOnNonNumber(r.ToDynValue()));
 			}
@@ -2396,7 +2476,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (l.Type == DataType.UserData || r.Type == DataType.UserData)
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(l, r, "__eq", MetaEq, instructionPtr);
-				if (ip >= 0) return ip;
+				if (ip != -1) return ip;
 			}
 
 			// then if types are different, ret false
@@ -2420,7 +2500,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (mr != null && (ml == mr || SameEqHandler(ml, mr)))
 				{
 					int ip = Internal_InvokeBinaryMetaMethod(l, r, "__eq", MetaEq, instructionPtr);
-					if (ip >= 0) return ip;
+					if (ip != -1) return ip;
 				}
 			}
 
@@ -2469,7 +2549,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(ls, rs, "__lt", MetaLt, instructionPtr);
-				if (ip < 0)
+				if (ip == -1)
 					return Raise(ScriptRuntimeException.CompareInvalidType(ls.ToDynValue(), rs.ToDynValue()));
 				else
 					return ip;
@@ -2496,11 +2576,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(l, r, "__le", MetaLe, instructionPtr, LuaValue.False);
-				if (ip < 0)
+				if (ip == -1)
 				{
 					ip = Internal_InvokeBinaryMetaMethod(r, l, "__lt", MetaLt, instructionPtr, LuaValue.True);
 
-					if (ip < 0)
+					if (ip == -1)
 						return Raise(ScriptRuntimeException.CompareInvalidType(l.ToDynValue(), r.ToDynValue()));
 					else
 						return ip;
@@ -2521,7 +2601,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else
 			{
 				int ip = Internal_InvokeUnaryMetaMethod(r, "__len", MetaLen, instructionPtr);
-				if (ip >= 0)
+				if (ip != -1)
 					return ip;
 				else if (r.Type == DataType.Table)
 					m_ValueStack.Push(LuaValue.FromNumber(((Table)r.Object).Length));
@@ -2544,13 +2624,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (rs != null && ls != null)
 			{
+				StringWork(ls.Length + rs.Length);
 				m_ValueStack.Push(LuaValue.FromString(ls + rs));
 				return instructionPtr;
 			}
 			else
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(l, r, "__concat", MetaConcat, instructionPtr);
-				if (ip >= 0) return ip;
+				if (ip != -1) return ip;
 				else return Raise(NamedTypeError("concatenate", ls == null ? l.Type : r.Type, instructionPtr - 1, ls == null ? 1 : 0)
 					?? ScriptRuntimeException.ConcatOnNonString(l.ToDynValue(), r.ToDynValue()));
 			}
@@ -2673,6 +2754,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			LuaValue obj = m_ValueStack.Pop().ToScalar();
 			LuaValue value = GetStoreValue(i);
 			LuaValue h;
+
+			if (i.Value == null)
+				StringWork(ref idx);
 
 			// A constant string key stored into a table: write the cached entry in place, or find it and
 			// cache it. A new key goes straight in when there is no metatable, else the general path runs.
@@ -2920,6 +3004,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (key.Type == DataType.Number && table.TryGetArrayValue(key.Number, ref value))
 					return true;
 
+				StringWork(ref key);
 				element = table.RawGetValue(ref key);
 			}
 
@@ -3039,6 +3124,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (!noMetatable)
 						return false;
 
+					StringWork(ref key);
 					table.SetValue(ref key, value);
 				}
 			}
@@ -3109,6 +3195,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			LuaValue obj = m_ValueStack.Pop().ToScalar();
 
 			LuaValue h;
+
+			if (i.Value == null)
+				StringWork(ref idx); // the table hashes the key
 
 			// A constant string key read from a table: the cached path, or a lookup through __index tables
 			// that caches it. A string is read as the table its metatable's __index names, when it names one.

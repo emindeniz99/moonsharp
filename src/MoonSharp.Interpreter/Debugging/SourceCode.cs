@@ -25,6 +25,9 @@ namespace MoonSharp.Interpreter.Debugging
 		/// Gets the script owning this resource.
 		/// </summary>
 		public Script OwnerScript { get; private set; }
+
+		// A library function that is C in Lua and Lua here: require. Its lines are not for a user's eyes.
+		internal bool IsLibraryCode;
 		/// <summary>
 		/// Gets the source identifier inside a script
 		/// </summary>

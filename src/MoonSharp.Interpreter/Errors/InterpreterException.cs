@@ -117,7 +117,8 @@ namespace MoonSharp.Interpreter
 			if (this.DecoratedMessage == null) // "" is the message of error("", 2) in a function that C# called
 			{
 				// error with the level of a C# function: Lua adds no position.
-				if (DoNotDecorateMessage || (script.Options.UseLuaErrorLocations && (NoLuaPosition || (sref != null && sref.IsClrLocation))))
+				if (DoNotDecorateMessage || (script.Options.UseLuaErrorLocations && (NoLuaPosition || (sref != null
+					&& (sref.IsClrLocation || script.GetSourceCode(sref.SourceIdx).IsLibraryCode)))))
 				{
 					this.DecoratedMessage = this.Message;
 					return;

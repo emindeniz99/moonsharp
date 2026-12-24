@@ -2335,6 +2335,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 					next = Internal_ExecCall(tcd.Args.Length, instructionPtr, tcd.ErrorHandler, tcd.Continuation, false, null, tcd.ErrorHandlerBeforeUnwind,
 						false, returnsToPending);
 				}
+				catch (ScriptRuntimeException ex) when (ex.DecoratedMessage == null)
+				{
+					// Raised by a C# function that another one asked for: __tostring = math.sin.
+					ex.NoLuaPosition = true;
+					throw;
+				}
 				finally
 				{
 					LeaveNative();

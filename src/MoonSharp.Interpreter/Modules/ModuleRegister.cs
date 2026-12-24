@@ -321,6 +321,7 @@ namespace MoonSharp.Interpreter
 			// The source is registered now, as before, so chunk names ("chunk_1") do not change.
 			Script script = table.OwnerScript;
 			SourceCode source = script.AddFunctionSource(code, name);
+			source.IsLibraryCode = true;
 			DynValue compiled = null;
 
 			table.Set(name, CallbackFunction.NewInternal((context, args) =>

@@ -4147,6 +4147,12 @@ library of this version: with an older one the build stops with error MSUD004.
 
 **Affected:** no script. The values are those of `DynValue.FromObject`, as before.
 
+`Return` is the last thing a callback does (`return context.Return(...);`). A callback that does it differently gets no error and no surprise in the
+script: one that calls `Return` and then returns another value gives that other value, one that calls `Return` twice gives the values of the
+second, and a result made with `Return` is still there after the callback called Lua (`Script.Call`, `Closure.Call`) before it returned. The one
+thing that does not work is to call another callback's delegate (`CallbackFunction.ClrCallback`) and to put what it returns into a table or a
+tuple: that value can be the placeholder. `CallbackFunction.Invoke` gives the real value.
+
 ## Tables with four or eight fields take less room
 
 A table constructor makes room for the fields it names. **Before,** it made room for one more, so `{ a = 1, b = 2, c = 3, d = 4 }` took the

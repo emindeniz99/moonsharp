@@ -49,7 +49,7 @@ Console.WriteLine(hp.ToObject().GetType().Name + " " + b + " " + c);
 
 | Symptom | Who | Remedy |
 |---|---|---|
-| `100 * 1.1` shows as `110.00000000000001`, it was `110`; `1/3` has 16 digits, it had 15 | Unity and Mono only (.NET printed it so before): scripts that show a computed number | `string.format("%.2f", x)` |
+| `1/3` shows as `0.33333333333333`, it was `0.333333333333333`: a number that is not whole has the 14 digits of Lua 5.2, it had 15. `100 * 1.1` is `110` as before | Unity and Mono: text of a computed number that is saved or compared. On .NET it had up to 17 digits (`110.00000000000001`) | nothing, or `string.format("%.2f", x)`; `"%.15g"` gives the 15 digits |
 | `1E+15`, `Infinity`, `NaN` are `1000000000000000`, `inf`, `nan`; `2^53` has all its digits | Unity and Mono only: text that is saved or compared | nothing, or `string.format` |
 | A fraction for an `int`, `long` or `byte` of C# is rounded, halves to the even number: 99.9 gives 100, 2.5 gives 2, 3.5 gives 4. It was cut off: 99, 2, 3 | scripts that set `hero.Health = hp * 0.9` | `math.floor(x)` in the script |
 | `cannot convert a number to a clr type System.Byte` for 300, `System.UInt32` for -1; they wrapped to 44 and 4294967295 | the same, with a number outside the type | a wider type, or clamp in the script |

@@ -281,6 +281,8 @@ is in [lua-differences.md](lua-differences.md#lua-55-mode).
   less, because generated code cannot see the VM's own value type.
 - **Public API before the first release** ([note](research/2026-12-24-public-api.md)): the remote debugger shows its web server;
   `IoModule.CloseFiles(script)` is where nobody looks for it.
+- **Numbers as text** ([what is left](research/2026-12-24-number-text.md#left)): `string.format` builds in a `StringBuilder`, whose calls are 30%
+  of `format('%d', i)` on Mono; `tostring(x)` is two thirds call and one third digits; `print` of one number leaves 273 bytes.
 
 **Scripts that wait** ([await.md](await.md)): the debuggers do not show "waiting". A host function of the JSON hosts cannot return a task; a
 browser's `fetch` is the obvious use. A wait makes 80 bytes, and one request kept for each coroutine would make it none. A scheduler in Lua

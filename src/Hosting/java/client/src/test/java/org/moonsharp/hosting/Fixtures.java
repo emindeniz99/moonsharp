@@ -57,6 +57,9 @@ final class Fixtures {
     static String check(JsonNode c, HostResult r) {
         JsonNode expectError = c.get("expectError");
 
+        if (c.has("expectOutput") && !c.get("expectOutput").asText().equals(r.output()))
+            return "output: expected \"" + c.get("expectOutput").asText() + "\", got \"" + r.output() + "\"";
+
         if (expectError == null) {
             if (!r.ok()) return "unexpected error: " + r.error();
             return diff(c.get("expect"), r.value(), "$");

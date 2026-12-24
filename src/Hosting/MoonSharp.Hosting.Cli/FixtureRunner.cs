@@ -204,6 +204,10 @@ namespace MoonSharp.Hosting.Cli
 		public static string Check(JsonNode c, JsonNode envelope)
 		{
 			JsonNode expectError = c["expectError"];
+			string output = (string)c["expectOutput"];
+
+			if (output != null && output != (string)envelope["output"])
+				return string.Format("output: expected \"{0}\", got \"{1}\"", output, envelope["output"]);
 
 			if (expectError == null)
 			{

@@ -6,7 +6,7 @@ export interface SuiteReport { suite: string; cases: CaseReport[] }
 
 interface Case {
   name: string; op?: string; module?: string; function?: string;
-  args?: unknown[]; argsJson?: string; expect?: unknown;
+  args?: unknown[]; argsJson?: string; expect?: unknown; expectOutput?: string;
   expectError?: { kind?: string; messageContains?: string; line?: number; chunk?: string };
   chunk?: string; source?: string; input?: unknown; inputJson?: string;
 }
@@ -51,6 +51,7 @@ function execute(context: ScriptContext, c: Case): HostResult {
 }
 
 export function check(c: Case, r: HostResult): string | null {
+  if (c.expectOutput !== undefined && c.expectOutput !== r.output) return `output: expected "${c.expectOutput}", got "${r.output}"`;
   if (!c.expectError) {
     if (!r.ok) return `unexpected error: ${JSON.stringify(r.error)}`;
     return diff(c.expect, r.value, "$");

@@ -32,6 +32,7 @@ check follows quickjs-ng's test262 runner.
 | `int64` | The `int64` and `uint64` modules and `json.parse`'s `"int64"` and `"string"` modes |
 | `limits` | The per-call instruction limit (`interrupted` errors that `pcall` cannot catch, a usable context afterwards) and the stack guard for recursion through CLR callbacks |
 | `time-limit` | The per-call time limit |
+| `host` | What a context keeps between calls: modules loaded again, printed output, no files or processes for scripts |
 
 The expectations are what MoonSharp does today on every host. Where that differs
 from reference Lua 5.2, the case has a `note` saying what Lua 5.2 does; some of
@@ -80,6 +81,7 @@ owner decided for the table rewrite (docs/ROADMAP.md).
   `interrupted`),
   `messageContains`, `line` and `chunk`. Each field is optional. Most cases put the whole
   message in `messageContains`, position included.
+- `expectOutput` (optional) is what the script printed, exactly.
 - `note` is for people; runners ignore it.
 - Case names are unique within a suite. A suite name and a case name, joined by
   `" / "`, identify a case in the known-failures files.

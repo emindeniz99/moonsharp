@@ -252,6 +252,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A registered interface shows the members of the interfaces it extends, as C# does.
 - A generated descriptor no longer lets a script use the private setter of an inherited property
   that `[MoonSharpVisible(true)]` shows.
+- Hardwired code registers enums, nested ones included.
 
 ### Removed
 

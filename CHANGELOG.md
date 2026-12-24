@@ -44,7 +44,15 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A memory limit per `Script`: `Script.MemoryLimit` raises "not enough memory" in a
   script whose tables, strings, functions and coroutines take more, and does not
   count garbage. `Script.MeasureMemory()` says how much a script holds
-  ([docs/hosting.md](docs/hosting.md#memory-limit)).
+  ([docs/hosting.md](docs/hosting.md#memory-limit)). Every host of the JSON contract
+  takes it as `memoryLimit` when it creates a context.
+- Luau's syntax as an option, `ScriptOptions.LuauFeatures`, off by default: `+=` and the
+  like, `continue`, `` `{x}` ``, if expressions, `//`, `0b1010`, `1_000`, and type annotations,
+  which are read and ignored. `moonsharp --luau` on the command line. Ported from
+  the original project's `luau` branch by Max Hayman
+  ([docs/lua-differences.md](docs/lua-differences.md#luaus-syntax-as-an-option)).
+- [docs/safe-scripts.md](docs/safe-scripts.md): the settings for scripts that a host
+  does not trust, a table of attacks with the test for each, and what is not protected.
 - LuaCATS definitions generated from a configured `Script`
   (`moonsharp-luacats`), and documented explicit type registration
   ([docs/luacats.md](docs/luacats.md), [docs/registration.md](docs/registration.md)).
@@ -312,6 +320,41 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   a dead worker during `load`, an interrupt and `close()` during a call, and reads strings of more
   than 20 million characters. Invalid JSON numbers and escapes are refused, and so is a result with
   the keys `1` and `"1"` in one table.
+- A number past the integer range (`select(2^31, ...)`, `string.char(1/0)`, `table.unpack(t, 1/0, 3)`) means
+  the same on every runtime. .NET 9 and later, and ARM64, gave other results than x64 on .NET 8.
+- Code that is unloaded can be collected: when a collectible `AssemblyLoadContext` unloads (code reload in
+  Unity 7), the registries of types, extension methods, delegate types and custom converters drop its types.
+- In Unity, `UnityAssetsScriptLoader` reads the scripts again in every play session. Without a domain reload
+  (Unity 7, or Domain Reload turned off) the default loader ran the old text of a changed script.
+- A binary chunk with a wrong value where it says whether it has upvalues is a load error; it ended the host with a
+  `NullReferenceException`.
+- `ScriptOptions.UseLuaErrorLocations` gives a wrong key in a table constructor the line of its field.
+- `--=[ text ]=--` is a line comment, not the start of a long one.
+- A call through a `__call` that is no function names the value the script calls, at the call, as in Lua 5.2.
+- `pcall(error, "m", 5e-324)` ended the host; `error` cuts the fraction of its level.
+- A numeral with hundreds of digits and an exponent beyond 1000 is no longer 0 or infinity.
+- `tonumber(s, base)` skips only Lua's spaces, not a no-break space.
+- `"\z\n  b"` keeps the spaces after `\n`.
+- A long string or comment may hold a NUL character.
+- `math.ldexp` cuts the fraction of its exponent, and `math.ldexp(0, 1731)` is 0, not nan.
+- `table.concat` and the lengths from `__len` read numbers beyond 32 bits the same on every
+  processor.
+- `string.gsub` with a count of `math.huge` replaces every match; it replaced nothing.
+- `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable` refuse a missing
+  argument.
+- A number goes to the `double` overload of a method that also has one for `decimal`, as in C#:
+  with `System.Math` registered, `Math.Abs(1e300)` failed and `Math.Max(0.1 + 0.2, 0)` lost digits.
+- Hardwired code runs an override of `F(int)`, not a method `F(long)` of the same class, when a
+  script calls the first.
+- Hardwired code compiles for types with `in` parameters, operators included, and for records.
+- "cannot access field ... of userdata" names a key that is not a string, such as `o[1]`.
+- The source generator accepts operators with `in` parameters; the code it wrote for them did not
+  compile.
+- Types with a method or property that returns a ref struct (`Span<T>`), such as `string` and
+  `Memory<T>`, can be registered with `Preoptimized`, which threw `InvalidProgramException`.
+- A generated descriptor of a closed generic type shows no nested types, as reflection does not.
+- `Type.Method()` for a method that needs an object always says so; after a call on an object that
+  has an extension method of that name it said that no overload matches.
 
 ### Removed
 

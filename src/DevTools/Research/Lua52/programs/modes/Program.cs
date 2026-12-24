@@ -1,0 +1,372 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Linq.Expressions;
+using System.Reflection;
+using System.Text;
+using MoonSharp.Interpreter;
+using MoonSharp.Interpreter.Debugging;
+using DynamicExpression = MoonSharp.Interpreter.DynamicExpression;
+
+/// <summary>
+/// Runs each program of a file from source and in every other way the VM has, and compares what they print:
+///   bytecode    through string.dump
+///   unfused     with a debugger attached that never stops, so no fused instruction runs; every other program with
+///               Lua's positions, which tell the lines of one statement apart
+///   toggle      with that debugger turned on and off at random between instructions, so a statement that starts with
+///               its original instructions can go on with a fused one in its middle
+///   callback    with the functions that a program prints and counts with behind C# functions that call them back
+///   yieldN      in a coroutine that AutoYieldCounter interrupts every N instructions, against one that it does not
+///   tight       with the stacks cut to what they hold before every instruction, so everything that pushes moves them:
+///               a reference into one that is kept over a push shows
+///   poison      with every free slot of the value stack filled with a wrong value: one that is read shows
+///   stop        stopped by the interrupt handler at a random instruction: what was printed so far has to be a prefix
+/// Positions of errors have columns in these runs, to tell one instruction of a line from another. The output of a run
+/// with Lua's positions goes to a file, for compare.py.
+/// </summary>
+static class Modes
+{
+	const int MaxInstructions = 3000000;
+	static readonly Encoding Bytes = Encoding.GetEncoding("iso-8859-1");
+
+	// Stops the script when it has run StopAt instructions, or runs without an end.
+	sealed class Host
+	{
+		public readonly Script Script;
+		public long StopAt = MaxInstructions;
+		public long Executed;
+		readonly DynValue m_Run, m_Partial;
+		readonly object m_Debug;
+		readonly FieldInfo m_Next;
+		readonly MethodInfo m_Rearm;
+		readonly Action<int> m_CutStacks;
+		readonly int m_Slack;
+		readonly Random m_Toggle;
+
+		/// <param name="slack">Free slots to leave on the value stack before every instruction, or -1 to leave it alone.</param>
+		public Host(string harness, bool unfused = false, int slack = -1, bool columns = true, Random toggle = null, Random callbacks = null)
+		{
+			m_Toggle = toggle;
+			m_Slack = slack;
+			Script = new Script(CoreModules.Preset_Complete);
+			Script.Options.UseLuaErrorLocations = !columns;
+
+			if (Environment.GetEnvironmentVariable("LUAU") != null)
+				Script.Options.LuauFeatures = LuauFeatures.All;
+
+			Script.Options.InterruptHandler = Interrupt;
+
+			if (callbacks != null)
+				Script.Globals["WRAP"] = DynValue.NewCallback((c, a) => Wrap(a[0], callbacks));
+
+			Script.Globals["HOST"] = (Action)Arm;
+			Table functions = Script.DoString(harness, null, "harness.lua").Table;
+			m_Run = functions.Get("run");
+			m_Partial = functions.Get("partial");
+
+			// The handler is asked every 10,000 instructions; the programs are shorter than that.
+			const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+			object processor = typeof(Script).GetField("m_MainProcessor", any).GetValue(Script);
+			m_Debug = processor.GetType().GetField("m_Debug", any).GetValue(processor);
+			m_Next = m_Debug.GetType().GetField("NextInterruptCheck", any);
+			m_Rearm = m_Debug.GetType().GetMethod("Rearm", any);
+
+			if (slack >= 0)
+				m_CutStacks = StackCutter(processor);
+
+			if (unfused || toggle != null)
+				Script.AttachDebugger(new Unfused());
+		}
+
+		static DynValue Wrap(DynValue function, Random random)
+		{
+			return DynValue.NewCallback((context, args) =>
+			{
+				switch (random.Next(3))
+				{
+					case 0: return context.Call(function, args.GetArray());
+					case 1: return function.Function.Call(args.GetArray());
+					default: return DynValue.NewTailCallReq(function, args.GetArray());
+				}
+			});
+		}
+
+		bool Interrupt(long executed)
+		{
+			Executed = executed;
+
+			// Not between the steps of a library function (NextInterruptCheck is then what this method left): there
+			// nothing moves the stacks.
+			if (m_CutStacks != null && (long)m_Next.GetValue(m_Debug) > executed)
+			{
+				m_CutStacks(m_Slack);
+
+				if (s_Copied < MaxCopied)
+					m_Next.SetValue(m_Debug, 0L);
+			}
+
+			if (m_Toggle != null && s_Copied++ < MaxSwitches)
+			{
+				Script.DebuggerEnabled = m_Toggle.Next(2) == 0;
+				m_Next.SetValue(m_Debug, 0L);
+			}
+
+			return executed >= StopAt;
+		}
+
+		// Values copied for this program: a deep recursion would copy its whole stack before every instruction. Turning the
+		// debugger on takes a time that grows with the depth too.
+		const long MaxCopied = 1000000;
+		const long MaxSwitches = 5000;
+		static long s_Copied;
+
+		static T[] Cut<T>(T[] items, int count, int slack, T filler)
+		{
+			var cut = new T[Math.Max(1, count + slack)];
+			Array.Copy(items, cut, count);
+			s_Copied += cut.Length;
+
+			for (int k = count; k < cut.Length; k++)
+				cut[k] = filler;
+
+			return cut;
+		}
+
+		// Compiled, because it runs before every instruction.
+		static Action<int> StackCutter(object processor)
+		{
+			const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+			Type type = processor.GetType();
+			ParameterExpression p = Expression.Parameter(type), slack = Expression.Parameter(typeof(int));
+			Expression values = Expression.Field(p, type.GetField("m_ValueStack", any)), frames = Expression.Field(p, type.GetField("m_ExecutionStack", any));
+			Expression items = Expression.Field(values, values.Type.GetField("Items", any)), frameItems = Expression.Field(frames, frames.Type.GetField("m_Items", any));
+			MethodInfo cut = typeof(Host).GetMethod("Cut", BindingFlags.Static | BindingFlags.NonPublic);
+			Type value = items.Type.GetElementType(), frame = frameItems.Type.GetElementType();
+			Expression filler = Expression.Call(value.GetMethod("FromString", BindingFlags.Static | any), Expression.Constant("FREE SLOT"));
+			Delegate run = Expression.Lambda(Expression.Block(
+				Expression.Assign(items, Expression.Call(cut.MakeGenericMethod(value), items, Expression.Field(values, values.Type.GetField("Count", any)), slack, filler)),
+				Expression.Assign(frameItems, Expression.Call(cut.MakeGenericMethod(frame), frameItems, Expression.Field(frames, frames.Type.GetField("m_Count", any)), Expression.Constant(0), Expression.Default(frame))),
+				Expression.Empty()),
+				p, slack).Compile();
+			var running = (System.Collections.IList)type.GetField("m_CoroutinesStack", any).GetValue(processor);
+			MethodInfo invoke = typeof(Host).GetMethod("Typed", BindingFlags.Static | BindingFlags.NonPublic).MakeGenericMethod(type);
+			var typed = (Action<object, int>)invoke.Invoke(null, new object[] { run });
+			return n => typed(running.Count > 0 ? running[running.Count - 1] : processor, n);
+		}
+
+		static Action<object, int> Typed<T>(Delegate run)
+		{
+			var action = (Action<T, int>)run;
+			return (processor, n) => action((T)processor, n);
+		}
+
+		void Arm()
+		{
+			bool always = m_CutStacks != null || m_Toggle != null;
+
+			if (StopAt >= MaxInstructions && !always)
+				return;
+
+			s_Copied = 0;
+			m_Next.SetValue(m_Debug, always ? 0L : StopAt);
+			m_Rearm.Invoke(m_Debug, new object[] { 0 });
+		}
+
+		public static readonly Dictionary<string, double> Seconds = new Dictionary<string, double>();
+		public string Name = "?";
+
+		string Guard(Func<DynValue> body)
+		{
+			var watch = System.Diagnostics.Stopwatch.StartNew();
+
+			try
+			{
+				return body().String;
+			}
+			catch (ScriptInterruptedException)
+			{
+				return StopAt >= MaxInstructions ? "HOOKTIME\nEND \n" : null;
+			}
+			catch (Exception e)
+			{
+				return "HOST " + e.GetType().Name + ": " + e.Message + (e is InterpreterException ? "" : "\n" + e.StackTrace) + "\n";
+			}
+			finally
+			{
+				double before;
+				Seconds.TryGetValue(Name, out before);
+				Seconds[Name] = before + watch.Elapsed.TotalSeconds;
+			}
+		}
+
+		public string Run(string source, bool bytecode)
+		{
+			return Guard(() => Script.Call(m_Run, source, bytecode));
+		}
+
+		/// <summary>What the program printed before it was stopped.</summary>
+		public string Partial()
+		{
+			return Script.Call(m_Partial).String;
+		}
+
+		public string RunAsCoroutine(string source, long yieldEvery)
+		{
+			return Guard(() =>
+			{
+				Coroutine co = Script.CreateCoroutine(m_Run).Coroutine;
+				co.AutoYieldCounter = yieldEvery;
+				DynValue result = co.Resume(source, false);
+				long resumes = 0;
+
+				while (co.State == CoroutineState.ForceSuspended)
+				{
+					if (++resumes * yieldEvery > MaxInstructions)
+						return DynValue.NewString("HOOKTIME\nEND \n");
+
+					result = co.Resume();
+				}
+
+				return result;
+			});
+		}
+	}
+
+	sealed class Unfused : IDebugger
+	{
+		static readonly DebuggerAction s_Run = new DebuggerAction { Action = DebuggerAction.ActionType.Run };
+		public DebuggerCaps GetDebuggerCaps() { return 0; }
+		public void SetDebugService(DebugService debugService) { }
+		public void SetSourceCode(SourceCode sourceCode) { }
+		public void SetByteCode(string[] byteCode) { }
+		public bool IsPauseRequested() { return false; }
+		public bool SignalRuntimeException(ScriptRuntimeException ex) { return false; }
+		public DebuggerAction GetAction(int ip, SourceRef sourceref) { return s_Run; }
+		public void SignalExecutionEnded() { }
+		public void Update(WatchType watchType, IEnumerable<WatchItem> items, int stackFrameIndex) { }
+		public List<DynamicExpression> GetWatchItems() { return new List<DynamicExpression>(); }
+		public void RefreshBreakpoints(IEnumerable<SourceRef> refs) { }
+	}
+
+	static int Main(string[] args)
+	{
+		if (args.Length < 3)
+		{
+			Console.Error.WriteLine("usage: modes harness.lua programs.txt output.txt [differences to show] [seed]");
+			return 64;
+		}
+
+		string harness = File.ReadAllText(args[0], Bytes);
+		string all = File.ReadAllText(args[1], Bytes);
+		// Each program ends in a newline, as harness.lua reads it.
+		string[] programs = all.Substring(0, all.Length - (all.EndsWith("\n") ? 1 : 0)).Split(new[] { "\n--@@@\n" }, StringSplitOptions.None);
+		int show = args.Length > 3 ? int.Parse(args[3]) : 5;
+		var random = new Random(args.Length > 4 ? int.Parse(args[4]) : 1);
+		var differences = new List<Tuple<int, string, string, string>>();
+		int stopped = 0;
+		Host source = null, lua = null, bytecode = null, unfused = null, unfusedLines = null, coroutine = null, yields = null, stops = null, tight = null, poison = null, toggle = null, callback = null;
+
+		using (var output = new StreamWriter(args[2], false, Bytes) { NewLine = "\n" })
+		{
+			for (int n = 0; n < programs.Length; n++)
+			{
+				// Code stays in a Script, so take a new one now and then.
+				if (n % 200 == 0)
+				{
+					source = new Host(harness);
+					lua = new Host(harness, columns: false);
+					bytecode = new Host(harness);
+					unfused = new Host(harness, unfused: true);
+					unfusedLines = new Host(harness, unfused: true, columns: false);
+					coroutine = new Host(harness);
+					yields = new Host(harness);
+					stops = new Host(harness);
+					tight = new Host(harness, slack: 0);
+					poison = new Host(harness, slack: 60);
+					callback = new Host(harness, callbacks: random);
+					toggle = new Host(harness, toggle: random);
+				}
+
+				if (n % 200 == 0)
+				{
+					source.Name = "source"; lua.Name = "lines"; bytecode.Name = "bytecode"; unfused.Name = unfusedLines.Name = "unfused";
+					coroutine.Name = "coroutine"; yields.Name = "yield"; stops.Name = "stop"; tight.Name = "tight"; poison.Name = "poison"; toggle.Name = "toggle"; callback.Name = "callback";
+				}
+
+				string program = programs[n] + "\n";
+				Action<string, string, string> check = (mode, expected, actual) =>
+				{
+					if (expected != actual)
+						differences.Add(Tuple.Create(n, mode, expected, actual));
+				};
+
+				source.Executed = 0;
+				string plain = source.Run(program, false);
+				string withLines = lua.Run(program, false);
+				output.Write("#" + (n + 1) + "\n" + withLines);
+
+				if (plain.StartsWith("SYNTAX") || plain.StartsWith("HOOKTIME"))
+					continue;
+
+				if (plain.StartsWith("HOST"))
+				{
+					check("source", "no exception", plain);
+					source = new Host(harness);
+					continue;
+				}
+
+				check("bytecode", plain, bytecode.Run(program, true));
+				check("unfused", n % 2 == 0 ? plain : withLines, (n % 2 == 0 ? unfused : unfusedLines).Run(program, false));
+
+				check("tight", plain, tight.Run(program, false));
+				check("poison", plain, poison.Run(program, false));
+				check("callback", plain, callback.Run(program, false));
+				check("toggle", plain, toggle.Run(program, false));
+
+				string inCoroutine = coroutine.RunAsCoroutine(program, 0);
+				long every = new[] { 1, 2, 3, 5, 7, 13, 50 }[random.Next(7)];
+				check("yield" + every, inCoroutine, yields.RunAsCoroutine(program, every));
+
+				// The harness itself takes a few hundred instructions.
+				long stopAt = stops.StopAt = random.Next(1, 1 << random.Next(8, 15));
+				string whole = stops.Run(program, false);
+
+				if (whole != null)
+				{
+					check("stop, not reached", plain, whole);
+				}
+				else
+				{
+					stopped++;
+					stops.StopAt = MaxInstructions;
+					string partial = stops.Partial();
+
+					if (!plain.StartsWith(partial, StringComparison.Ordinal))
+						check("stop at " + stopAt, plain, partial);
+				}
+
+				stops.StopAt = MaxInstructions;
+			}
+		}
+
+		Console.WriteLine("{0} programs, {1} stopped halfway, {2} differences between modes", programs.Length, stopped, differences.Count);
+
+		if (Environment.GetEnvironmentVariable("TIMES") != null)
+			Console.WriteLine(string.Join(", ", Host.Seconds.Select(x => x.Key + " " + x.Value.ToString("0.0") + " s")));
+
+		foreach (var d in differences.OrderBy(x => programs[x.Item1].Length).Take(show))
+		{
+			string[] a = d.Item3.Split('\n'), b = d.Item4.Split('\n');
+			int k = 0;
+
+			while (k < a.Length && k < b.Length && a[k] == b[k])
+				k++;
+
+			Console.WriteLine("--- #{0} {1}, {2} characters, line {3}\n  source: {4}\n  other : {5}", d.Item1 + 1, d.Item2, programs[d.Item1].Length, k + 1,
+				k < a.Length ? a[k] : "-", k < b.Length ? string.Join(" | ", b.Skip(k).Take(6)) : "-");
+		}
+
+		return differences.Count == 0 ? 0 : 1;
+	}
+}

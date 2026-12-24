@@ -1662,6 +1662,7 @@ Conformance entry 23 ([research/lua52-conformance.md](research/lua52-conformance
   with exponent 0 (was a mantissa of magnitude 0.5-0.75 and exponent 1025).
 - `math.ldexp` rounds its exponent to an integer, and an infinite or nan exponent counts as 0:
   `math.ldexp(7, 0.5)` is 7 (was 9.899...), `math.ldexp(2, 1/0)` is 2 (was inf).
+  Later changed: [the fraction is cut](#mathldexp-cuts-its-exponent).
 - `math.max` and `math.min` keep a value only when `>` or `<` picks it, as Lua 5.2 does:
   `math.max(1, 0/0, 3)` is 3 (was nan); a nan first argument still gives nan.
 - `math.random` raises "bad argument #1 to 'random' (interval is empty)" for `m < 1`, the same for
@@ -2148,7 +2149,8 @@ line of each operator, call and index then.
 
 Where the option still differs from Lua: a comparison has the line of its
 operator, and the range or the iterator of a `for` the line of `for`, where Lua
-names the last line it had read. A `goto` without its label and a `break` outside a
+names the last line it had read. An index at the end of a line (`t.x` before `or`, `,` or `)` on the next) has the line
+of the index, where Lua names that of the next token. A `goto` without its label and a `break` outside a
 loop have their own line, where Lua names the end of the block. Names are not cut
 to 60 characters.
 
@@ -2577,7 +2579,8 @@ instead of 1 and 2. The same happened with `pairs` and `ipairs` and a wrong `__p
 `Script.LoadStream`.
 
 **After:** a `SyntaxErrorException` "bad binary format (...)", which `load` returns as `nil` and the message, as it
-does for source with an error. MoonSharp still does not verify the code of a dump that it can read
+does for source with an error. (Until 2026-12-24 a wrong value in the byte that says whether the chunk has upvalues was still
+a `NullReferenceException`.) MoonSharp still does not verify the code of a dump that it can read
 ([hosting.md](hosting.md)).
 
 **Affected:** hosts that catch the old exceptions, "Invalid version" for example.
@@ -3131,6 +3134,33 @@ With the option, these have no position now, as in Lua 5.2. Without it nothing c
 
 **After:** the position of the call, with and without `UseLuaErrorLocations`. `pcall(require, {})` has none.
 
+## `UseLuaErrorLocations`: the line of a table field and of a `..` chain
+
+With the option, `table index is nil` (or NaN) of a constructor had the line where the statement starts. It has the line of
+the field now, as in Lua 5.2. An error in a chain of `..` over several lines had the line of the first operator, and has
+that of the last. Without the option nothing changes.
+
+**Affected:** hosts that set the option and read the line out of such a message.
+
+## A comment that starts with `--=[` ends with its line
+
+**Before:** `--=[ section ]=--` was taken for the start of a long comment, and the script failed to load with "unfinished
+long comment", or lost the lines up to the next `]=]`.
+
+**After:** a line comment, as in Lua 5.2. Only `--[`, any number of `=` and `[` start a long comment.
+
+**Affected:** no script that Lua 5.2 loads.
+
+## A call through a `__call` that is no function blames the value the script calls
+
+**Before:** after `a = setmetatable({}, {__call = 5})`, `a()` failed with "attempt to call a number value". With
+`UseLuaErrorLocations` the message had no position.
+
+**After:** "attempt to call local 'a' (a table value)" at the call, as in Lua 5.2. A `__call` that is a table with a
+`__call` function of its own still works.
+
+**Affected:** scripts that match on the text.
+
 ## A debugger hears of C# exceptions
 
 **Before:** an exception of a C# function that is not a `ScriptRuntimeException` passed an attached debugger by.
@@ -3222,3 +3252,173 @@ These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
   the pool replaced the worker.
 
 **Affected:** callers that sent such JSON, or that caught the old exceptions.
+
+## A number past the integer range means the same on every runtime
+
+**Before:** where a library function wants an integer, a number outside the range of an `int` (or infinity, or nan)
+went through a C# cast, and that cast differs: x64 gave the lowest integer up to .NET 8 and on Mono, while .NET 9
+and later saturate, as ARM64 always did. On .NET 10, which Unity 7 uses, `select(2^31, ...)` returned nothing instead
+of failing, `string.char(2^31)` gave another character, `table.unpack(t, 1/0, 3)` returned one more `nil`, and
+`table.concat(t, ",", 2^31, 3)` returned `""` instead of failing.
+
+**After:** every runtime gives what x64 gave on .NET 8: such a number counts as the lowest integer. This covers
+`select`, `string.char`, `string.byte` and `string.sub` positions, `table.unpack`, `table.concat`, `table.insert`,
+`table.remove`, the base of `tonumber`, the level of `error`, `debug.traceback` and `debug.getinfo`, upvalue numbers,
+`os.exit`, and `CallbackArguments.AsInt` and `AsLong`.
+
+**Affected:** scripts that pass such numbers on ARM64 (phones, Apple Silicon) or on .NET 9 and later. Nothing changes
+on x64 with Mono or .NET 8.
+
+## `UnityAssetsScriptLoader` reads again in every play session
+
+**Before:** a loader read `Resources` once, when it was created. The loader of `Script.DefaultOptions` is in a
+static field, so in an editor that keeps static fields when play mode starts (Domain Reload turned off; always in
+Unity 7) a changed script ran with its old text until the code was compiled again.
+
+**After:** a loader made from a path reads `Resources` again the first time it is used in a later play session. A
+loader made from a dictionary keeps its dictionary. In a player, and in an editor that reloads the domain, a
+loader lives through one session only and nothing changes. The package does this with
+`[RuntimeInitializeOnLoadMethod(SubsystemRegistration)]`; a prebuilt `MoonSharp.Interpreter.dll` has no reference to
+Unity and behaves as before.
+
+**Affected:** editor code that kept a loader across play sessions and counted on the old text. Not checked in an
+editor: the check runs against a stub of Unity's API (`src/TestRunners/UnityImporterCheck`).
+
+## `error` cuts the fraction of its level
+
+**Before:** a level between 0 and 1 counted as 1, and `pcall(error, "m", 5e-324)` ended the host with an
+`IndexOutOfRangeException`.
+
+**After:** as in Lua 5.2, `error("m", 0.5)` is `error("m", 0)`: no position, and a number stays a number. A level
+that no integer holds (`1/0`) is 0 too.
+
+**Affected:** hosts that run untrusted scripts; scripts that pass a level with a fraction.
+
+## Long numerals with a large exponent
+
+**Before:** a numeral with an exponent beyond 1000 was 0 or infinity, also when its digits bring it back:
+`tonumber("1" .. ("0"):rep(2000) .. "e-2000")` was 0. Beyond 9999 it could be a wrong number.
+
+**After:** 1, as in Lua 5.2. The same for literals, arithmetic on strings and `file:read("*n")`.
+
+**Affected:** scripts that read numerals with hundreds of digits.
+
+## Hexadecimal numerals below 2^-1022
+
+**Before:** a hexadecimal numeral of more than 13 digits below 2^-1022 could be one unit in the last place off.
+
+**After:** the nearest double, as in Lua 5.2.
+
+**Affected:** scripts that write such numbers.
+
+## `tonumber(s, base)` and Unicode spaces
+
+**Before:** `tonumber("7\160", 10)` was 7: every Unicode space around the digits was skipped.
+
+**After:** nil, as `tonumber("7\160")` was already. Only space, `\t`, `\n`, `\v`, `\f` and `\r` are skipped, as in Lua.
+
+**Affected:** scripts that pass text with a no-break space, for example copied from a web page.
+
+## Spaces after `\z` and another escape
+
+**Before:** `"\z\n  b"` was a line end and `b`: the spaces after `\n` were lost, because `\z` still skipped.
+
+**After:** they stay, as in Lua. `\z` skips only the spaces that come right after it.
+
+**Affected:** scripts with `\z` before `\b`, `\f`, `\n`, `\r`, `\t` or `\v` and then a space.
+
+## NUL characters in long strings and comments
+
+**Before:** `load("return [[a\0b]]")` failed with "unfinished long string near 'a'".
+
+**After:** a string of three characters, as in Lua and as with `"a\0b"`.
+
+**Affected:** scripts that generate code with binary data in it.
+
+## `math.ldexp` cuts its exponent
+
+**Before:** `math.ldexp(1, 2.9)` was 8: the exponent was rounded. `math.ldexp(0, 1731)` was nan and
+`math.ldexp(2^1000, -1080)` was 0, because `2^exponent` was computed first.
+
+**After:** 4, 0 and `8.27e-25`, as in Lua 5.2.4. The fraction of the exponent is cut, and the result is infinite or 0
+only when the number itself is.
+
+**Affected:** scripts that pass an exponent with a fraction of .5 or more, or far beyond 1000.
+
+## Positions of `table.concat` beyond 32 bits
+
+**Before:** `table.concat(t, ",", 1e16)` failed with "invalid value (nil) at index -2147483648", and a nan position
+counted as a missing one. On ARM64 and .NET 9 the result could be another one.
+
+**After:** as `table.insert`, `remove` and `unpack`, and as Lua 5.2 on x86-64: the low 32 bits of the number count,
+and an infinity or nan is 0. The same for the length that `__len` returns.
+
+**Affected:** scripts that pass such a number.
+
+## `table.insert(t, v)` with a negative `__len`
+
+**Before:** "bad argument #2 to 'insert' (position out of bounds)", although the script gave no position.
+
+**After:** `v` is stored at `#t + 1`, as in Lua 5.2. `table.insert(t, pos, v)` still checks `pos`.
+
+**Affected:** tables whose `__len` gives a number below 0.
+
+## `string.gsub` with a count of `math.huge`
+
+**Before:** `("aaa"):gsub("a", "b", math.huge)` replaced nothing, as any count from 2^63 on.
+
+**After:** it replaces every match, as in Lua 5.2. A negative count still replaces nothing.
+
+**Affected:** scripts that write `math.huge` for "no limit".
+
+## Missing arguments of `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable`
+
+**Before:** a missing argument was nil: `rawequal(1)` was false and `setmetatable(t)` removed the metatable.
+
+**After:** Lua 5.2's errors: "bad argument #2 to 'rawequal' (value expected)", and "(nil or table expected)" for
+`setmetatable`. A nil that the script passes is still allowed. This holds for `debug.setmetatable` too.
+
+**Affected:** scripts that leave out such an argument. `setmetatable(t, f())` passes none when `f` returns nothing.
+
+## Luau's syntax can be turned on
+
+`ScriptOptions.LuauFeatures` is new ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)): compound
+assignment, `continue`, string interpolation, if expressions, `//`, binary literals, digit separators and type annotations. It is
+`None` unless a host sets it, and then the same code loads, with the same errors and the same bytecode as before.
+
+**After a host sets it:** some texts that were syntax errors are code. Code of Lua 5.2 keeps its meaning. A dump of code with
+`//` or an interpolated string that has an expression is format 0x158, or 0x157 without source locations; versions
+without the feature reject it with "Invalid version". Every other dump stays 0x156 or 0x155.
+
+**Affected:** nobody who does not set the option. The command line has `--luau`.
+
+## Host contexts can limit their memory
+
+`create` takes a `memoryLimit` in bytes ([hosting.md](hosting.md#memory)). Contexts created without it behave as
+before. The playground of the browser host sets 64 MB. Signatures that changed:
+
+- C: `moonsharp_context_create` has a fourth parameter, `int64_t memory_limit`; pass 0 for no limit.
+- Java: the record `ContextOptions` has a fourth component, `memoryLimit`. Code that calls its constructor must pass
+  it; `ContextOptions.DEFAULT.with...` keeps working.
+- Browser: the export `CreateContext` takes one more number; `createContext(options)` in TypeScript keeps working.
+## Overloads: `double` beats `decimal`
+
+**Before:** a number weighed the same for a `decimal` parameter as for `double`, and the overload that sorts first won,
+which is `decimal`. With `System.Math` registered, `Math.Abs(1e300)` failed ("cannot convert a number to a clr type
+System.Decimal") and `Math.Max(0.1 + 0.2, 0)` gave 0.3: a `decimal` holds 15 digits of a `double`.
+
+**After:** `double` wins, which holds every number as it is, and as in C#. `decimal` still wins over `float`, the
+integer types, enums and `string`. It no longer wins over `object` and `DynValue`, which take the number as it is.
+
+**Affected:** hosts with overloads for `decimal` and for one of `double`, `object` and `DynValue`.
+
+## Hardwired code calls the override the script chose
+
+**Before:** for a class with an override of `F(int)` and a method `F(long)` of its own, the code that the hardwire
+generator wrote ran `F(long)` where the script had called `F(int)`: C# leaves overrides out when another method of the
+class fits the arguments.
+
+**After:** generated code calls an override through the class that first declared the method, as the source generator's
+code does.
+
+**Affected:** hosts with hardwired types of that shape. Generate the code again to get the fix.

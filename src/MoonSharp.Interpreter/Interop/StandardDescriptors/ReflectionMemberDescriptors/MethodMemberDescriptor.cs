@@ -93,8 +93,8 @@ namespace MoonSharp.Interpreter.Interop
 			if (accessMode == InteropAccessMode.HideMembers)
 				throw new ArgumentException("Invalid accessMode");
 
-			// A compiled call takes no ref parameter and cannot return a ref (an array's Address).
-			if (parameters.Any(p => p.Type.IsByRef) || (!IsConstructor && ((MethodInfo)methodBase).ReturnType.IsByRef))
+			// A compiled call takes no ref parameter and cannot return a ref (an array's Address) or a ref struct.
+			if (accessMode != InteropAccessMode.Reflection && (parameters.Any(p => p.Type.IsByRef) || (!IsConstructor && !CanBeObject(((MethodInfo)methodBase).ReturnType))))
 				accessMode = InteropAccessMode.Reflection;
 
 			this.AccessMode = accessMode;
@@ -349,7 +349,10 @@ namespace MoonSharp.Interpreter.Interop
 				t.Set("arraytype", DynValue.NewString(this.MethodInfo.DeclaringType.GetElementType().FullName));
 			}
 
-			t.Set("decltype", DynValue.NewString(this.MethodInfo.DeclaringType.FullName));
+			// Generated code calls an override through the type that first declared the method: C# does not consider
+			// an override when another method of its class fits the arguments (F(long) next to an override of F(int)).
+			Type first = this.IsConstructor ? null : ((MethodInfo)this.MethodInfo).GetBaseDefinition().DeclaringType;
+			t.Set("decltype", DynValue.NewString((first != null && first.IsVisible ? first : this.MethodInfo.DeclaringType).FullName));
 			t.Set("static", DynValue.NewBoolean(this.IsStatic));
 			t.Set("extension", DynValue.NewBoolean(this.ExtensionMethodType != null));
 
@@ -362,6 +365,7 @@ namespace MoonSharp.Interpreter.Interop
 			foreach (var p in Parameters)
 			{
 				DynValue pt = DynValue.NewPrimeTable();
+				pt.Table.Set("in", DynValue.NewBoolean(IsInParameter(this.MethodInfo.GetParameters()[i])));
 				pars.Table.Set(++i, pt);
 				p.PrepareForWiring(pt.Table);
 			}
@@ -369,6 +373,26 @@ namespace MoonSharp.Interpreter.Interop
 			// Arguments and results pass as objects, which a Span cannot be.
 			if (this.MethodInfo.GetParameters().Any(p => IsByRefLike(p.ParameterType)) || (!this.IsConstructor && IsByRefLike(((MethodInfo)this.MethodInfo).ReturnType)))
 				t.Set("error", DynValue.NewString("a ref struct cannot pass between a script and C#"));
+			else if (IsInitOnly(this.MethodInfo as MethodInfo))
+				t.Set("error", DynValue.NewString("C# sets an init-only property in an initializer only"));
+		}
+
+		/// <summary>
+		/// Whether a compiled call can return a value of the type as an object: not a reference, not a ref struct.
+		/// </summary>
+		internal static bool CanBeObject(Type type)
+		{
+			return !type.IsByRef && !(Framework.Do.IsValueType(type) && !type.IsPrimitive && IsByRefLike(type));
+		}
+
+		internal static bool IsInitOnly(MethodInfo setter)
+		{
+			return setter != null && setter.ReturnParameter.GetRequiredCustomModifiers().Any(m => m.FullName == "System.Runtime.CompilerServices.IsExternalInit");
+		}
+
+		private static bool IsInParameter(ParameterInfo p)
+		{
+			return p.GetCustomAttributesData().Any(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.IsReadOnlyAttribute");
 		}
 
 		private static bool IsByRefLike(Type type)

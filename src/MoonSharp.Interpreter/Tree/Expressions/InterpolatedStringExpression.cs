@@ -1,0 +1,109 @@
+using System.Collections.Generic;
+using System.Text;
+using MoonSharp.Interpreter.Execution;
+using MoonSharp.Interpreter.Execution.VM;
+
+namespace MoonSharp.Interpreter.Tree.Expressions
+{
+	/// <summary>
+	/// Luau's `text {expression} text`: each expression as tostring gives it.
+	/// </summary>
+	class InterpolatedStringExpression : Expression
+	{
+		// Texts, which are never empty, and expressions.
+		List<Expression> m_Parts;
+		int m_Line;
+
+		// A call in an expression after the first one: every expression is evaluated before the first __tostring
+		// runs, as in Luau.
+		bool m_ConvertLast;
+
+		private InterpolatedStringExpression(ScriptLoadingContext lcontext)
+			: base(lcontext)
+		{ }
+
+		internal static Expression Create(ScriptLoadingContext lcontext)
+		{
+			Token text = lcontext.Lexer.Current;
+			var parts = new List<Expression>();
+			var result = new InterpolatedStringExpression(lcontext) { m_Parts = parts, m_Line = text.FromLine };
+			int expressions = 0;
+
+			while (true)
+			{
+				if (text.Text.Length > 0)
+					parts.Add(new LiteralExpression(lcontext, DynValue.NewString(text.Text)));
+
+				if (text.Type == TokenType.String_Interpolated)
+					break;
+
+				lcontext.Lexer.Next();
+
+				if (lcontext.Lexer.Current.Type == TokenType.Brk_Close_Curly)
+					throw new SyntaxErrorException(lcontext.Lexer.Current, "expression expected inside '{}' of a string");
+
+				int callsBefore = lcontext.CallCount;
+				parts.Add(Expr(lcontext));
+				result.m_ConvertLast |= ++expressions > 1 && lcontext.CallCount != callsBefore;
+
+				Token close = lcontext.Lexer.Current;
+
+				if (close.Type != TokenType.Brk_Close_Curly)
+					throw new SyntaxErrorException(close, "'}}' expected near '{0}'", close.Text) { IsPrematureStreamTermination = (close.Type == TokenType.Eof) };
+
+				text = lcontext.Lexer.NextInterpolatedText();
+			}
+
+			lcontext.Lexer.Next();
+
+			if (expressions > 0)
+				return result;
+
+			return parts.Count > 0 ? parts[0] : new LiteralExpression(lcontext, DynValue.NewString(""));
+		}
+
+		static bool IsText(Expression part)
+		{
+			LiteralExpression literal = part as LiteralExpression;
+			return literal != null && (literal.Value.Type == DataType.String || literal.Value.Type == DataType.Number);
+		}
+
+		public override void Compile(ByteCode bc)
+		{
+			foreach (Expression part in m_Parts)
+			{
+				part.CompileScalar(bc);
+
+				if (!m_ConvertLast && !IsText(part))
+					EmitToStr(bc, 0);
+			}
+
+			for (int below = m_Parts.Count - 1; m_ConvertLast && below >= 0; below--)
+			{
+				if (IsText(m_Parts[m_Parts.Count - 1 - below]))
+					continue;
+
+				bc.Emit_Swap(0, below);
+				EmitToStr(bc, 0);
+				bc.Emit_Swap(0, below);
+			}
+
+			EmitToStr(bc, m_Parts.Count);
+		}
+
+		void EmitToStr(ByteCode bc, int parts)
+		{
+			bc.SetLuaLine(bc.Emit_ToStr(parts), m_Line);
+		}
+
+		public override DynValue Eval(ScriptExecutionContext context)
+		{
+			var text = new StringBuilder();
+
+			foreach (Expression part in m_Parts)
+				text.Append(part.Eval(context).ToScalar().ToPrintString());
+
+			return DynValue.NewString(text.ToString());
+		}
+	}
+}

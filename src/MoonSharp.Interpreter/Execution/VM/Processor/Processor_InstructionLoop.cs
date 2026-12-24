@@ -125,6 +125,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Div:
 					case OpCode.Mod:
 					case OpCode.Power:
+					case OpCode.FloorDiv:
 					arithmetic:
 						{
 							errorPtr = instructionPtr;
@@ -289,6 +290,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.ToNum:
 						errorPtr = instructionPtr;
 						ExecToNum(i);
+						break;
+					case OpCode.ToStr:
+						{
+							errorPtr = instructionPtr;
+							int next = instructionPtr;
+							instructionPtr = ExecToStr(i.NumVal, instructionPtr);
+
+							// A metamethod written in Lua runs in a new frame.
+							if (instructionPtr != next)
+								goto frame_changed;
+						}
 						break;
 					case OpCode.JFor:
 						instructionPtr = ExecJFor(i, instructionPtr);
@@ -1162,6 +1174,59 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
+		private int ExecToStr(int parts, int instructionPtr)
+		{
+			if (parts == 0)
+			{
+				LuaValue value = m_ValueStack.Peek();
+
+				if (value.Type == DataType.String || value.Type == DataType.Number)
+					return instructionPtr;
+
+				DynValue toString = GetMetamethod(value, "__tostring");
+				m_ValueStack.RemoveLast();
+
+				if (toString == null || toString.IsNil())
+				{
+					m_ValueStack.Push(LuaValue.FromString(value.ToDynValue().ToPrintString()));
+					return instructionPtr;
+				}
+
+				m_ValueStack.Push(toString.ToLuaValue());
+				m_ValueStack.Push(value);
+				return Internal_ExecCall(1, instructionPtr, metamethod: true);
+			}
+
+			long length = 0;
+
+			for (int below = parts - 1; below >= 0; below--)
+			{
+				ref LuaValue value = ref m_ValueStack.Peek(below);
+				string text = value.ToScalar().CastToString();
+
+				if (text == null)
+					throw new ScriptRuntimeException("'__tostring' must return a string");
+
+				value = LuaValue.FromString(text);
+				length += text.Length;
+			}
+
+			if (parts > 1)
+			{
+				NewString((int)Math.Min(length, int.MaxValue));
+				string[] texts = new string[parts];
+
+				for (int k = 0; k < parts; k++)
+					texts[k] = (string)m_ValueStack.Peek(parts - 1 - k).Object;
+
+				m_ValueStack.RemoveLast(parts);
+				m_ValueStack.Push(LuaValue.FromString(CoreLib.StringLib.LongText.Concat(texts, length)));
+			}
+
+			return instructionPtr;
+		}
+
+
 		private void ExecIterUpd(Instruction i)
 		{
 			// stack: iterator state (PushIteratorState), new value of var
@@ -1839,7 +1904,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// fallback to __call metamethod
 			var m = GetMetamethod(fn, "__call", MetaCall);
 
-			if (m != null && m.IsNotNil() && !IsCallLoop(m))
+			if (m != null && m.IsNotNil() && LeadsToFunction(m))
 			{
 				LuaValue[] tmp = new LuaValue[argsCount + 1];
 				for (int i = 0; i < argsCount + 1; i++)
@@ -1891,19 +1956,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Whether a __call metamethod leads to no function because the __call of its tables is a loop.
+		/// Whether a __call metamethod is a function, or a value whose own __call leads to one. If not, the error
+		/// is about the value that the script calls.
 		/// </summary>
-		private bool IsCallLoop(DynValue metamethod)
+		private bool LeadsToFunction(DynValue metamethod)
 		{
-			for (int i = 0; i < MaxIndexLoop; i++)
+			for (int i = 0; i < MaxIndexLoop && metamethod != null; i++)
 			{
-				if (metamethod == null || metamethod.Type == DataType.Function || metamethod.Type == DataType.ClrFunction)
-					return false;
+				if (metamethod.Type == DataType.Function || metamethod.Type == DataType.ClrFunction)
+					return true;
 
 				metamethod = GetMetamethod(metamethod, "__call");
 			}
 
-			return true;
+			return false;
 		}
 
 		// The handlers of the frame that xpcall last protected on this processor, and the message handler
@@ -2508,6 +2574,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Mul: result = ln * rn; break;
 				case OpCode.Div: result = ln / rn; break;
 				case OpCode.Mod: result = Modulo(ln, rn); break;
+				case OpCode.FloorDiv: result = Math.Floor(ln / rn); break;
 				default: result = Math.Pow(ln, rn); break;
 			}
 
@@ -2525,6 +2592,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Mul: return "__mul";
 				case OpCode.Div: return "__div";
 				case OpCode.Mod: return "__mod";
+				case OpCode.FloorDiv: return "__idiv";
 				default: return "__pow";
 			}
 		}
@@ -2538,6 +2606,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Mul: return MetaMul;
 				case OpCode.Div: return MetaDiv;
 				case OpCode.Mod: return MetaMod;
+				case OpCode.FloorDiv: return MetaIDiv;
 				default: return MetaPow;
 			}
 		}
@@ -2937,7 +3006,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (!ud.Descriptor.SetIndex(this.GetScript(), ud.Object, i.Value ?? originalIdx.ToDynValue(), value.ToDynValue(), isNameIndex))
 					{
-						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String));
+						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String ?? idx.ToDynValue().ToPrintString()));
 					}
 
 					return instructionPtr;
@@ -3412,7 +3481,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (!found)
 					{
-						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String));
+						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String ?? idx.ToDynValue().ToPrintString()));
 					}
 
 					m_ValueStack.Push(v);

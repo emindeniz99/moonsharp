@@ -26,6 +26,13 @@ namespace MoonSharp
 
 			Script.DefaultOptions.ScriptLoader = new ReplInterpreterScriptLoader();
 
+			// For every script that the shell creates, those of its commands too.
+			if (args.Contains("--luau"))
+			{
+				Script.DefaultOptions.LuauFeatures = LuauFeatures.All;
+				args = args.Where(a => a != "--luau").ToArray();
+			}
+
 			Script script = new Script(CoreModules.Preset_Complete);
 
 			script.Globals["makestatic"] = (Func<string, DynValue>)(MakeStatic);
@@ -200,17 +207,18 @@ namespace MoonSharp
 
 		private static void ShowCmdLineHelpBig()
 		{
-			Console.WriteLine("usage: moonsharp [-H | --help | -X \"command\" | -W <dumpfile> <destfile> [--internals] [--vb] [--class:<name>] [--namespace:<name>] | <script>]");
+			Console.WriteLine("usage: moonsharp [--luau] [-H | --help | -X \"command\" | -W <dumpfile> <destfile> [--internals] [--vb] [--class:<name>] [--namespace:<name>] | <script>]");
 			Console.WriteLine();
 			Console.WriteLine("-H : shows this help");
 			Console.WriteLine("-X : executes the specified command");
 			Console.WriteLine("-W : creates hardwire descriptors");
+			Console.WriteLine("--luau : accepts Luau's syntax (ScriptOptions.LuauFeatures), with any of the others");
 			Console.WriteLine();
 		}
 
 		private static void ShowCmdLineHelp()
 		{
-			Console.WriteLine("usage: moonsharp [-H | --help | -X \"command\" | -W <dumpfile> <destfile> [--internals] [--vb] | <script>]");
+			Console.WriteLine("usage: moonsharp [--luau] [-H | --help | -X \"command\" | -W <dumpfile> <destfile> [--internals] [--vb] | <script>]");
 		}
 
 		private static void ExecuteCommand(ShellContext shellContext, string cmdline)

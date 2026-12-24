@@ -318,6 +318,7 @@ namespace MoonSharp.Hosting
 		{
 			var sb = new StringBuilder();
 			Write(value, sb);
+			CheckLength(sb);
 			return sb.ToString();
 		}
 
@@ -331,6 +332,15 @@ namespace MoonSharp.Hosting
 		internal Action CheckTime;
 		int m_Written;
 
+		// Characters the text may take: the memory limit of the context.
+		internal int MaxLength = int.MaxValue;
+
+		void CheckLength(StringBuilder sb)
+		{
+			if (sb.Length > MaxLength)
+				throw new ScriptRuntimeException("not enough memory");
+		}
+
 		// The keys and the array indexes (with a null key) that lead to the value being written, for errors. As
 		// text it would be copied for every value, and a script chooses how long a key is.
 		readonly List<KeyValuePair<string, int>> m_Path = new List<KeyValuePair<string, int>>();
@@ -340,10 +350,15 @@ namespace MoonSharp.Hosting
 			var path = new StringBuilder("$");
 
 			foreach (KeyValuePair<string, int> step in m_Path)
+			{
+				if (path.Length > MaxLength)
+					break;
+
 				if (step.Key != null)
 					path.Append('.').Append(step.Key);
 				else
 					path.Append('[').Append(step.Value.ToString(CultureInfo.InvariantCulture)).Append(']');
+			}
 
 			return new HostException("output", path + ": " + message);
 		}
@@ -352,6 +367,8 @@ namespace MoonSharp.Hosting
 		{
 			if ((++m_Written & 1023) == 0 && CheckTime != null)
 				CheckTime();
+
+			CheckLength(sb);
 
 			if (v == null)
 			{
@@ -373,7 +390,7 @@ namespace MoonSharp.Hosting
 					return;
 				case DataType.String:
 					CheckSurrogates(v.String);
-					WriteString(v.String, sb);
+					WriteString(v.String, sb, MaxLength);
 					return;
 				case DataType.Tuple:
 					// A function returning several values: the first one is the result, as in Lua assignments.
@@ -445,7 +462,7 @@ namespace MoonSharp.Hosting
 					if (!first) sb.Append(',');
 					first = false;
 
-					WriteString(key, sb);
+					WriteString(key, sb, MaxLength);
 					sb.Append(':');
 					m_Path.Add(new KeyValuePair<string, int>(key, 0));
 					Write(pair.Value, sb, visiting);
@@ -524,10 +541,27 @@ namespace MoonSharp.Hosting
 
 		public static void WriteString(string s, StringBuilder sb)
 		{
-			sb.Append('"');
+			WriteString(s, sb, int.MaxValue);
+		}
 
+		internal static void WriteString(string s, StringBuilder sb, int maxLength)
+		{
+			sb.Append('"');
+			Escape(s, sb, maxLength);
+			sb.Append('"');
+		}
+
+		/// <summary>
+		/// Appends s as it stands between the quotes of a JSON string, and leaves out the rest when the text gets
+		/// longer than maxLength: an escaped character takes up to six.
+		/// </summary>
+		internal static void Escape(string s, StringBuilder sb, int maxLength)
+		{
 			foreach (char c in s)
 			{
+				if (sb.Length > maxLength)
+					return;
+
 				switch (c)
 				{
 					case '"': sb.Append("\\\""); break;
@@ -545,8 +579,6 @@ namespace MoonSharp.Hosting
 						break;
 				}
 			}
-
-			sb.Append('"');
 		}
 	}
 }

@@ -16,12 +16,6 @@ namespace MoonSharp.Interpreter.CoreLib
 	{
 		const int MaxUnpackResults = 1000000;
 
-		// A number as luaL_optint reads it: through a 64-bit integer, keeping the low 32 bits.
-		static int ToInt(double d)
-		{
-			return unchecked((int)(long)d);
-		}
-
 		[MoonSharpModuleMethod]
 		public static DynValue unpack(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
@@ -29,8 +23,8 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue vi = args.AsType(1, "unpack", DataType.Number, true);
 			DynValue vj = args.AsType(2, "unpack", DataType.Number, true);
 
-			int ii = vi.IsNil() ? 1 : ToInt(vi.Number);
-			int ij = vj.IsNil() ? GetTableLength(executionContext, t) : ToInt(vj.Number);
+			int ii = vi.IsNil() ? 1 : Bit32Module.ToInt(vi.Number);
+			int ij = vj.IsNil() ? GetTableLength(executionContext, t) : Bit32Module.ToInt(vj.Number);
 
 			if (ii > ij)
 				return DynValue.Void;
@@ -283,9 +277,10 @@ namespace MoonSharp.Interpreter.CoreLib
 				vpos = args.AsType(1, "insert", DataType.Number, false);
 			}
 
-			int pos = ToInt(vpos.Number);
+			int pos = Bit32Module.ToInt(vpos.Number);
 
-			if (pos > len + 1 || pos < 1)
+			// Lua checks the position only when the script gives one: it is below 1 for a __len below 0.
+			if (args.Count == 3 && (pos > len + 1 || pos < 1))
 				throw new ScriptRuntimeException("bad argument #2 to 'insert' (position out of bounds)");
 
 			for (int i = len; i >= pos; i--)
@@ -311,7 +306,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			int len = GetTableLength(executionContext, vlist);
 			Table list = vlist.Table;
 
-			int pos = vpos.IsNil() ? len : ToInt(vpos.Number);
+			int pos = vpos.IsNil() ? len : Bit32Module.ToInt(vpos.Number);
 
 			// Lua 5.2's tremove: a position other than #t must be in 1..#t + 1. It returns t[pos], moves
 			// the elements after it down and clears the last one (t[0] for an empty table).
@@ -347,17 +342,8 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			Table list = vlist.Table;
 			string sep = vsep.IsNil() ? "" : vsep.String;
-			int start = vstart.IsNilOrNan() ? 1 : (int)vstart.Number;
-			int end; 
-
-			if (vend.IsNilOrNan())
-			{
-				end = GetTableLength(executionContext, vlist);
-			}
-			else 
-			{
-				end = (int)vend.Number;
-			}
+			int start = vstart.IsNil() ? 1 : Bit32Module.ToInt(vstart.Number);
+			int end = vend.IsNil() ? GetTableLength(executionContext, vlist) : Bit32Module.ToInt(vend.Number);
 
 			if (end < start)
 				return executionContext.Result(string.Empty);
@@ -447,7 +433,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (len == null)
 					throw new ScriptRuntimeException("object length is not a number");
 
-				return (int)len;
+				return Bit32Module.ToInt(len.Value);
 			}
 			else
 			{

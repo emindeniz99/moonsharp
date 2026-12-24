@@ -71,7 +71,7 @@ Every call takes and returns JSON text. A result is an envelope:
 | `invoke(moduleId, function, argsJson)` | Call a function of a loaded module. The compiled function is cached. |
 | `run(chunk, source, inputJson)` | Compile and run once. If the chunk returns a function, call it with the input. |
 | `unload(moduleId)`, `dispose(context)` | Free a module or a whole context. |
-| `create(context, options)` | Create a context, replacing one of that name. Contexts are also created on first use, without limits; `create` is for options. With `int64` the context has the `int64` and `uint64` modules ([int64.md](int64.md)); `instructionLimit` and `timeLimitMs` limit each call (see "Limits"). |
+| `create(context, options)` | Create a context, replacing one of that name. Contexts are also created on first use, without limits; `create` is for options. With `int64` the context has the `int64` and `uint64` modules ([int64.md](int64.md)); `instructionLimit` and `timeLimitMs` limit each call, `memoryLimit` limits what the scripts hold (see "Limits"). |
 
 A context is one `Script` (one Lua state). Globals and modules are per context.
 Every transport creates it through `ScriptHost.Create(int64)`, with
@@ -83,8 +83,9 @@ Java pool gives each worker process its own contexts.
 
 ### Limits
 
-A context can stop a call that runs too long. Both limits are off (0) unless
-`create` sets them, and each applies to every call on its own:
+A context can stop a call that runs too long, and [limit its memory](#memory).
+All limits are off (0) unless `create` sets them. The first two apply to every
+call on its own:
 
 | Option | Stops a call after | Same on every host |
 |---|---|---|
@@ -117,10 +118,7 @@ the interpreter alone). An operation that goes over a string once, such as
 instruction limit alone does not stop such a call. The time limit also stops the
 conversion of a result to JSON. It does not stop the compiler while it reads the
 source that `load`, `run` or `validate` brings, whose time grows with the length
-of the source. The contract has no memory limit yet; a .NET or Unity host that uses
-`Script` itself can set one ([Memory limit](#memory-limit)). A function that builds one long text, such
-as `string.rep`, raises "not enough memory" when there is none, which `pcall`
-catches; other allocations that fail end the call with a `host` error.
+of the source.
 
 Which limit to choose: an instruction limit is deterministic, so a script
 that passes in tests passes in production on any machine, but the count per
@@ -136,6 +134,47 @@ The stack guard needs no option: recursion that passes through C# code (a
 calls Lua) fails with a `runtime` error "C stack overflow" after 200 nested
 calls, or earlier when the thread's stack runs low, and `pcall` catches it as
 in Lua 5.2. The `limits` suite in the corpus checks both on every host.
+
+#### Memory
+
+`memoryLimit` is the number of bytes that the values of the context may take
+(`Script.MemoryLimit`; [Memory limit](#memory-limit) says what counts, what it
+misses and what it costs). A script that needs more gets a `runtime` error:
+
+```json
+{ "ok": false, "error": { "kind": "runtime", "message": "rules:(3,15-27): not enough memory",
+                          "chunk": "rules", "line": 3, "stack": ["fill (local) rules:(3,15-27)"] }, "output": "" }
+```
+
+Unlike `interrupted`, `pcall` catches it, as in Lua, so set a time or
+instruction limit too.
+
+The texts that the host makes are not values of the script, so they have limits
+of their own:
+
+- What one call prints and the JSON of its result may take as many bytes each,
+  at two bytes per character of JSON, and raise the same error.
+- The error of a call (message, chunk and stack) is cut there. A script chooses
+  how long its function names are, and a stack can have 40,000 of them.
+- The arguments become values of the script, which count when it is measured
+  next, not while the host reads them. Their JSON text and the sources of the
+  modules that the host keeps never count.
+- Each text exists several times on its way out (as the reply, as UTF-8). In
+  probes with `memoryLimit` at 64 MB, the worker process peaked at up to 470 MB.
+  So cap the process as well: a container limit for a worker,
+  `DOTNET_GCHeapHardLimit` for a worker or in process.
+
+The limit is for the context, not for a call: globals, loaded modules and
+compiled chunks count until they are gone. `run`, `validate` and a new `load`
+of a module compile a chunk each time, and a context keeps every chunk, so a
+context that serves many of these calls reaches the limit some day. `load` once
+and `invoke`, or create the context again when the error appears.
+`MoonSharpPool` does not do that by itself: a script that fills a global makes
+the later calls on that worker fail until the pool is made again.
+
+Without a limit, a function that builds one long text, such as `string.rep`,
+raises the same error when the runtime has no memory for it. Other allocations
+that fail end the call with a `host` error.
 
 ### Value mapping
 
@@ -187,7 +226,7 @@ reply per line on stdout, in order:
 
 `args` may also be sent as text in `argsJson`, and `input` (for `run`) as
 `inputJson`.
-`{"id":3,"op":"create","context":"c2","int64":true,"instructionLimit":1000000,"timeLimitMs":100}`
+`{"id":3,"op":"create","context":"c2","int64":true,"instructionLimit":1000000,"timeLimitMs":100,"memoryLimit":67108864}`
 creates a context with options. Run several workers for parallel
 calls: `MoonSharpPool` keeps a fixed set, loads every module into each of them,
 and replaces a worker that dies.
@@ -502,7 +541,9 @@ option on Linux x64, no longer an experiment, under these conditions:
    for NativeAOT), set before the JVM starts. Without a cap, a script that
    allocates without bound grows the JVM process until the OS ends it; with
    one, it gets a `host` error and the JVM lives on. The cap covers every
-   context in the process.
+   context in the process. A `memoryLimit` for each context stops the script
+   that used the memory before the others notice, but it does not count
+   everything, so keep the cap.
 3. Use a time limit for library-heavy scripts: an instruction limit does not
    count the steps inside one library call (one `gsub` over 20 million
    characters ran 2.6–3.4 s above, before library loops checked the time
@@ -541,6 +582,9 @@ a script from passing on the server and failing in the browser. A .NET host can
 still pass `CoreModules.Preset_Complete` to the `ScriptHost` constructor.
 
 ## Read-only libraries
+
+[safe-scripts.md](safe-scripts.md) has the settings for scripts that you do not
+trust, and which attack each one stops.
 
 A script can replace `string.format` for every script that runs after it in the
 same `Script`. A .NET or Unity host prevents that with one call:
@@ -656,7 +700,7 @@ memory and stops that one.
 
 A script that is over its limit cannot run new code that allocates. To go on with
 the same `Script`, clear the globals that hold the memory from C#, or raise the
-limit. Every chunk that a script compiles counts for good, since a `Script` keeps
+limit. The stacks of a deep recursion (up to 12 MB) go when the call from the host ends. Every chunk that a script compiles counts for good, since a `Script` keeps
 it.
 
 ## Reloading scripts
@@ -699,10 +743,10 @@ one, through the operations above.
 - Pass 64-bit IDs as strings. For raw JSON text use `invoke(module, fn, { json })`
   and `runJson(chunk, source, inputJson)`.
 - `runtime.createContext({ int64: true })` creates a context with the int64 and
-  uint64 modules; `instructionLimit` and `timeLimitMs` set the limits. A script
+  uint64 modules; `instructionLimit`, `timeLimitMs` and `memoryLimit` set the limits. A script
   on the page's main thread blocks the page until it returns, so set a limit
   there, or run it in the Web Worker (`WorkerClient.createContext(options)`).
-  The playground uses a 5 s time limit.
+  The playground uses a 5 s time limit and a 64 MB memory limit.
 
 ## Two browser builds
 

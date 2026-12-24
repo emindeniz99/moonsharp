@@ -70,6 +70,10 @@ the standing ones.
   `Type` with `TypeOf<T>.Value`. Ask first whether there is a custom converter at
   all (`HasClrToScript`, `HasScriptToClr`), and keep what a constructor can know.
   Both are cheap on .NET and Mono, so only an IL2CPP build shows them.
+- **No throw inside a catch block that can be on the stack once per level** of a recursion. Since .NET 9 each keeps about
+  15 KB of stack until the exception is caught for good, and 200 levels end the process
+  ([measured](docs/research/2026-12-24-stack-net10.md)). Use a filter or a `finally`, or throw after the block. A new way
+  for C# to call itself gets a line in `EndlessRecursions.cs`.
 - **No upstream pull requests** to moonsharp-devs/moonsharp without the owner's
   approval.
 

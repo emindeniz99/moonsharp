@@ -69,6 +69,18 @@ jobs:
       - name: Unit suite and corpus
         run: tools/arm64/test.sh
 
+      # One table with the atomics that the compiler takes by itself and one with those of ARMv8.1.
+      - name: What a write barrier costs
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          cc --version | head -n 1
+          for flags in "" -march=armv8.1-a; do
+            cc -O2 ${flags:+"$flags"} -o "$RUNNER_TEMP/barrier-cost" src/DevTools/Research/VmLoops/barrier-cost.c
+            echo "flags: $flags"
+            "$RUNNER_TEMP/barrier-cost"
+          done
+
   speed:
     if: inputs.run != 'test'
     strategy:

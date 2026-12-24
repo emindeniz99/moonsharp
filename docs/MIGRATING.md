@@ -2746,13 +2746,57 @@ the code of a dump, so such a script could end the process.
 **After:** the same by default. `script.Options.BinaryChunks` limits the dumps that `load`, `loadstring`, `loadsafe`,
 `loadfile`, `loadfilesafe`, `dofile` and `require` take: `Allowed`, `FromScriptLoader` (only the files that the script
 loader returns) or `Refused`. A refused dump gives the error of `load`'s mode argument, "attempt to load a binary
-chunk (mode is 't')". What the host loads itself with `LoadString`, `LoadStream` and `LoadFile` is not limited.
+chunk (mode is 't')". What the host loads itself with `LoadStream` and `LoadFile` is not limited.
 
 `ScriptHost` uses `FromScriptLoader`. Modules that the host passes to `Load` can still be dumps, as can the source of
 `Run` and `Validate`.
 
 **Affected:** scripts in a `ScriptHost` that call `load` with a dump. A host that wants it back sets
 `host.Script.Options.BinaryChunks = BinaryChunks.Allowed`.
+
+## `debug.setupvalue` and `debug.upvaluejoin` leave the functions of another `Script` alone
+
+**Before:** a script that got a function of another `Script` from a C# function of the host could set its upvalues
+or join them with its own. The other script then held a value of this one, or shared a variable with it.
+
+**After:** both raise "attempt to change an upvalue of a function owned by another script", as a call of such a
+function is refused. `debug.getupvalue` still reads.
+
+**Affected:** hosts that pass functions between scripts and give those scripts the `debug` module.
+
+## `DynValue.NewString(null)` is the empty string
+
+**Before:** `DynValue.NewString((string)null)` gave a value of type string whose `String` was null. A script that
+used it as a table key (`{[k] = 1}`, `t[k] = 1`, `rawset`), took its length or passed it to most of the library
+ended with a `NullReferenceException` in the host; `k == ''` was false.
+
+**After:** it is the empty string: `String` is `""`, `k == ''` is true, and every use works. A null that should be
+nil in the script is `DynValue.Nil`, or `DynValue.FromObject`, which gives nil for a null reference.
+
+**Affected:** hosts that read `String` back from such a value and compare it with null.
+
+## A text from the host is a dump only where dumps are allowed
+
+**Before:** `Script.LoadString` and `DoString` (and `LoadStringAsync`, `DoStringAsync`) ran a compiled chunk when the
+text started with `MoonSharp_dump_b64::`, whatever `Options.BinaryChunks` said. A host that gave a player's text to
+`DoString` ran the player's bytecode, which nothing checks.
+
+**After:** with `BinaryChunks.Allowed`, the default, the same. With `FromScriptLoader` or `Refused` such a text is
+refused with the error of `load`, a `SyntaxErrorException` "attempt to load a binary chunk (mode is 't')". Source is
+compiled as before. `LoadStream`, `DoStream`, `LoadFile` and `DoFile` take every dump, as bytes or as text: they are
+the way for a dump the host made itself.
+
+```csharp
+script.Options.BinaryChunks = BinaryChunks.FromScriptLoader;
+script.DoString(textFromAPlayer);                 // source only
+script.DoStream(new MemoryStream(myOwnDump));     // the host's dump
+```
+
+`ScriptHost` still takes a dump as text in `Validate`, `Load` and `Run`: that is its documented way for precompiled
+scripts, and it reads it as a stream.
+
+**Affected:** hosts that set `BinaryChunks` and pass their own dump as text to `LoadString` or `DoString`. Use
+`LoadStream` or `LoadFile`.
 
 ## "not enough memory" is a Lua error
 
@@ -3426,6 +3470,12 @@ calls Lua, `coroutine.resume`, `coroutine.wrap`): two threads then ran on one st
 refused entry cost that thread one of its 200 levels of nesting into the VM for good: after 200 refusals every
 `Script` on the thread, new ones too, failed with `C stack overflow`. Two threads that entered at the same moment
 could both get in.
+
+Loading code is covered too: `LoadString`, `LoadStream`, `LoadFile`, `LoadFunction` and the compile step of
+`DoString` on a second thread are refused while another thread is inside. **Before,** `DoString` compiled its text
+into the script first and was refused at the call, so the thread inside could fail with a
+`NullReferenceException`. While no call runs, any thread may load, and a callback may load on the thread of its
+call.
 
 **Affected:** hosts that use one `Script` from two threads at the same time. That was never safe; they now get the
 exception every time. A thread may still use a script after another thread has left it.

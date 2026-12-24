@@ -294,6 +294,11 @@ namespace MoonSharp.Interpreter
 
 		SourceCode AddSource(string name, string code)
 		{
+			// Every load comes through here before it changes anything. Not yet there while the constructor
+			// registers the modules.
+			if (m_MainProcessor != null)
+				m_MainProcessor.CheckLoadingThread();
+
 			// The text, and the name with the two instructions that hold it.
 			long bytes = MemoryMeter.StringBytes(code.Length) + 3 * MemoryMeter.StringBytes(name.Length);
 			Charge(bytes);
@@ -386,7 +391,9 @@ namespace MoonSharp.Interpreter
 
 
 		/// <summary>
-		/// Loads a string containing a Lua/MoonSharp script.
+		/// Loads a string containing a Lua/MoonSharp script. A dump as text (string.dump's result) is loaded only
+		/// while <see cref="ScriptOptions.BinaryChunks"/> is <see cref="BinaryChunks.Allowed"/>: a text can come
+		/// from a player, and nothing checks the code of a dump.
 		/// </summary>
 		/// <param name="code">The code.</param>
 		/// <param name="globalTable">The global table to bind to this chunk.</param>
@@ -396,7 +403,7 @@ namespace MoonSharp.Interpreter
 		/// </returns>
 		public DynValue LoadString(string code, Table globalTable = null, string codeFriendlyName = null)
 		{
-			return LoadString(code, globalTable, codeFriendlyName, null);
+			return LoadString(code, globalTable, codeFriendlyName, Options.BinaryChunks == BinaryChunks.Allowed ? null : "t");
 		}
 
 		/// <summary>

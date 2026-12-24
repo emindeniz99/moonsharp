@@ -753,8 +753,9 @@ and parsing off their start-up; the bytecode is still interpreted.
 `moonsharp-host run rules.luac` runs it. A .NET or Unity host loads the file
 with `Script.LoadFile` or `LoadStream`. Every `ScriptHost` operation that takes
 source (`validate`, `load`, `run`) also takes a dump as text:
-`MoonSharp_dump_b64::` followed by the file in base64, the form
-`Script.LoadString` accepts.
+`MoonSharp_dump_b64::` followed by the file in base64, the form of
+`string.dump`. So do not pass a text you did not write to these operations
+without checking how it starts.
 
 `moonsharp-host test --bytecode` runs the whole corpus this way, so CI shows
 that compiled and source chunks give the same results, error lines included.

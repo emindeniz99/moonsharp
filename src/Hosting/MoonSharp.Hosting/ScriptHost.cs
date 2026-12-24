@@ -2,8 +2,10 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Text;
 using MoonSharp.Interpreter;
+using MoonSharp.Interpreter.CoreLib;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Hosting
@@ -106,12 +108,23 @@ namespace MoonSharp.Hosting
 			get { return string.Format(CultureInfo.InvariantCulture, "moonsharp {0} (lua {1}, contract {2})", Script.VERSION, Script.LUA_VERSION, ContractVersion); }
 		}
 
+		// Source, or a dump as text (docs/hosting.md, "Precompiled scripts"). The dump is the host's own, so it
+		// goes the way of the host's dumps: Script.LoadString refuses one under BinaryChunks.FromScriptLoader.
+		DynValue LoadChunk(string source, string chunkName)
+		{
+			if (!source.StartsWith(StringModule.BASE64_DUMP_HEADER, StringComparison.Ordinal))
+				return m_Script.LoadString(source, null, chunkName);
+
+			using (var stream = new MemoryStream(Encoding.ASCII.GetBytes(source)))
+				return m_Script.LoadStream(stream, null, chunkName);
+		}
+
 		/// <summary>Compiles source without running it. Use it to reject scripts with syntax errors before publishing.</summary>
 		public string Validate(string chunkName, string source)
 		{
 			return Execute(() =>
 			{
-				m_Script.LoadString(source, null, chunkName);
+				LoadChunk(source, chunkName);
 				return null;
 			}, true);
 		}
@@ -187,7 +200,7 @@ namespace MoonSharp.Hosting
 		{
 			return Execute(() =>
 			{
-				DynValue chunk = m_Script.LoadString(source, null, chunkName);
+				DynValue chunk = LoadChunk(source, chunkName);
 				DynValue result = m_Script.Call(chunk);
 
 				if (result.Type == DataType.Function || result.Type == DataType.ClrFunction)

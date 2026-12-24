@@ -151,5 +151,73 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual("fine", new Script(CoreModules.Preset_Complete).DoString("return 'fine'").String);
 			});
 		}
+
+		// A load changes the code and the sources of the Script, which the thread inside reads.
+		[Test]
+		public void ThreadGuard_ASecondThreadCannotLoadCode()
+		{
+			byte[] dump;
+
+			using (var stream = new System.IO.MemoryStream())
+			{
+				Script other = new Script();
+				other.Dump(other.LoadString("return 7"), stream);
+				dump = stream.ToArray();
+			}
+
+			foreach (bool inACoroutine in new[] { false, true })
+			{
+				WhileAnotherThreadIsInside("plain", inACoroutine, script =>
+				{
+					int sources = script.SourceCodeCount;
+
+					var loads = new Action[]
+					{
+						() => script.LoadString("return 1"),
+						() => script.DoString("return 1"),
+						() => script.LoadFunction("function() return 1 end"),
+						() => script.LoadStream(new System.IO.MemoryStream(System.Text.Encoding.ASCII.GetBytes("return 1"))),
+						() => script.LoadStream(new System.IO.MemoryStream(dump)),
+					};
+
+					foreach (Action load in loads)
+					{
+						var e = Assert.Throws<InvalidOperationException>(() => load());
+						StringAssert.Contains("two different threads", e.Message);
+					}
+
+					Assert.AreEqual(sources, script.SourceCodeCount);
+				});
+			}
+		}
+
+		[Test]
+		public void ThreadGuard_ALoadIsFreeWhileNoCallRuns()
+		{
+			Script script = new Script();
+			DynValue f = script.LoadString("return 1");
+			DynValue g = null;
+			Exception failure = null;
+
+			Thread thread = new Thread(() =>
+			{
+				try { g = script.LoadString("return 2"); }
+				catch (Exception ex) { failure = ex; }
+			});
+
+			thread.Start();
+			thread.Join();
+
+			Assert.IsNull(failure);
+			Assert.AreEqual(3, script.Call(f).Number + script.Call(g).Number);
+
+			// Inside a call, on the call's thread: a callback that loads, and load itself.
+			script.Globals["compile"] = (Func<string, DynValue>)(code => script.LoadString(code));
+			Assert.AreEqual(9, script.DoString("return compile('return 4')() + load('return 5')()").Number);
+
+			// Without the check, as before.
+			script.Options.CheckThreadAccess = false;
+			Assert.AreEqual(6, script.DoString("return compile('return 6')()").Number);
+		}
 	}
 }

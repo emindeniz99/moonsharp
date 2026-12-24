@@ -24,6 +24,11 @@ catch (InterpreterException e) { Log(e.DecoratedMessage); }
 ```
 
 When the scripts need `load`, add `CoreModules.LoadMethods` and set `script.Options.BinaryChunks = BinaryChunks.Refused`.
+Set it too when the text you give to `DoString` or `LoadString` comes from a player: a text from a player is source,
+never bytecode, and with the default `Allowed` a text that starts with `MoonSharp_dump_b64::` runs as a dump.
+A host that loads dumps it did not make itself has no protection: MoonSharp does not check the code of a dump, and
+`pcall` and the limits do not catch what broken code does, because it fails inside the interpreter (wrong stack
+slots, jumps to anywhere) and not as a Lua error.
 The same module has `dofile`, `loadfile` and `require`, which read through `script.Options.ScriptLoader`: set a
 loader that knows only your scripts.
 
@@ -69,6 +74,7 @@ without memory: a script that keeps its table or string in a global (set the glo
 | `load` of a long text, or of a function that never ends | memory | error "not enough memory" | `Hostile_LongLoad` |
 | `load` of short texts in a loop | memory | error "not enough memory", from then on in every call: a `Script` keeps the code of every chunk. Make a new one. | `Hostile_LongLoad` |
 | `load` of a changed dump | `BinaryChunks.Refused` | `load` returns nil | `Hostile_LongLoad` |
+| A dump as the text for `DoString` | `BinaryChunks.Refused` or `FromScriptLoader` | error "attempt to load a binary chunk (mode is 't')" | `BinDump_ATextFromTheHostIsADumpOnlyWhereDumpsAreAllowed` |
 | Metamethod that calls itself | nothing to set: 200 levels | error "C stack overflow" | `Hostile_MetamethodLoops` |
 | Table that is its own `__index` or `__newindex` | nothing to set | error "loop in gettable", "loop in settable" | `Hostile_MetamethodLoops` |
 | Metamethod that never returns | time | stopped | `Hostile_MetamethodLoops` |

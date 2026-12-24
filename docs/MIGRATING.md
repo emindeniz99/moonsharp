@@ -4,6 +4,9 @@ Changes in this fork that a script or a host can observe, newest last. Each
 entry says what changed, what it was before and who is affected. The one change
 that every host meets comes first.
 
+Coming from MoonSharp 2.0.0? [upgrading.md](upgrading.md) has one page of what a game meets first, with the symptom and
+the remedy of each.
+
 ## Lua 5.5 is the default
 
 `new Script()` runs Lua 5.5: numbers are 64-bit integers or floats, `10 / 2`

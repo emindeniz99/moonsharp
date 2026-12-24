@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Collections.Generic;
+using System.Text;
 using MoonSharp.Interpreter.Serialization.Json;
 using NUnit.Framework;
 
@@ -298,6 +299,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// json 150 levels deep round-trips.
 			// (Spaces keep "[[" from reading as a Lua long string in the json lexer.)
 			Assert.AreEqual(Nest("[", "1", "]", 150), JsonTableConverter.ParseString(Nest("[ ", "1", " ]", 150)).Table.TableToJson());
+
+			// The limit itself, 200 levels, still passes in both directions, so that what one side writes the
+			// other can read.
+			Assert.AreEqual(Nest("[", "1", "]", 200), JsonTableConverter.ParseString(Nest("[ ", "1", " ]", 200)).Table.TableToJson());
+			object nested = 1;
+			for (int i = 0; i < 200; i++) nested = new List<object> { nested };
+			Assert.AreEqual(Nest("[", "1", "]", 200), JsonTableConverter.ObjectToJson(nested));
 		}
 
 		// Lua 5.2 counts metamethod calls as C calls (luaD_call) and raises "C stack overflow" at 200 nested

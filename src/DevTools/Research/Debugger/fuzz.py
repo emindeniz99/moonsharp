@@ -117,7 +117,7 @@ def fuzz_remote(h,seed,secs=14):
         q=p+r.randint(0,1); c=RemoteClient(q); 
         for _ in range(r.randint(1,60)):
             for i in '12':
-                if i in jobs and h.ended(jobs[i]): x=h.result(jobs.pop(i)); assert x=='OK 45150',x; runs+=1
+                if i in jobs and h.ended(jobs[i]): x=h.result(jobs.pop(i)); assert x=='OK 45150.0',x; runs+=1
                 if i not in jobs: jobs[i]=h.call('work',i)
             x=r.random(); n+=1
             try:

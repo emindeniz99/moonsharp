@@ -21,7 +21,7 @@ file adds what an agent needs on top of it.
 | LuaCATS generator | `src/Tools/MoonSharp.LuaCats*`, `tools/luals` ([docs/luacats.md](docs/luacats.md)) |
 | Unity test bed, size probe, package | `src/Unity`, `tools/upm` (`check-package.sh` checks the staged package) |
 | Unity importer for `.lua` files (editor code of the package) | `src/MoonSharp.UnityImporter` ([README](README.md#lua-files-as-assets)) |
-| Benchmarks and other developer tools | `src/DevTools` ([Benchmarks README](src/DevTools/Benchmarks/README.md)); memory over 1,000,000 frames of a made-up game: `Soak` ([README](src/DevTools/Soak/README.md)) |
+| Benchmarks and other developer tools | `src/DevTools` ([which tool answers which question](src/DevTools/README.md), [Benchmarks README](src/DevTools/Benchmarks/README.md)); memory over 1,000,000 frames of a made-up game: `Soak` ([README](src/DevTools/Soak/README.md)) |
 | Size tracking | `tools/size` (ROADMAP, "Size tracking") |
 | Tests and speed of two commits on ARM64 machines (or on any other) | `tools/arm64` ([README](tools/arm64/README.md)) |
 | Standing controls: planted faults that a test must notice | `tools/controls` ([README](tools/controls/README.md)) |

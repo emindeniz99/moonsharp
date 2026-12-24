@@ -81,8 +81,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		};
 
 		// A number of a script and what it is as sbyte, byte, short, ushort, int, uint, long, ulong, float and decimal;
-		// "-" where the call is a script error, "a|b" where
-		// .NET 11 gives b: the runtimes before it round to 15 digits twice. A double takes every number as it is.
+		// "-" where the call is a script error. A double takes every number as it is.
 		public static readonly string[] Expected =
 		{
 			"0", "0 0 0 0 0 0 0 0 0 0",
@@ -115,9 +114,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			"4294967295.5", "- - - - - - 4294967296 4294967296 4.2949673E+09 4294967295.5",
 			"4503599627370497", "- - - - - - 4503599627370497 4503599627370497 4.50359963E+15 4503599627370500",
 			"9007199254740992", "- - - - - - 9007199254740992 9007199254740992 9.00719925E+15 9007199254740990",
-			"9.223372036854775e18", "- - - - - - 9223372036854774784 9223372036854774784 9.22337204E+18 9223372036854780000|9223372036854770000",
+			"9.223372036854775e18", "- - - - - - 9223372036854774784 9223372036854774784 9.22337204E+18 9223372036854780000",
 			"9.223372036854776e18", "- - - - - - - 9223372036854775808 9.22337204E+18 9223372036854780000",
-			"1.844674407370955e19", "- - - - - - - 18446744073709549568 1.84467441E+19 18446744073709600000|18446744073709500000",
+			"1.844674407370955e19", "- - - - - - - 18446744073709549568 1.84467441E+19 18446744073709600000",
 			"1.8446744073709552e19", "- - - - - - - - 1.84467441E+19 18446744073709600000",
 			"-9.223372036854776e18", "- - - - - - -9223372036854775808 - -9.22337204E+18 -9223372036854780000",
 			"-9.223372036854778e18", "- - - - - - - - -9.22337204E+18 -9223372036854780000",
@@ -162,8 +161,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				{
 					DynValue n = script.DoString("return " + Expected[i]);
 					string text = column < 0 ? null : Expected[i + 1].Split(' ')[column];
-					string[] either = (text ?? "").Split('|');
-					object expected = text == null ? n.Number : text == "-" ? null : Parse(either[0], number);
+					object expected = text == null ? n.Number : text == "-" ? null : Parse(text, number);
 
 					for (int w = 0; w < ways.Length; w++)
 					{
@@ -184,7 +182,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						if (got != null && value.IsEnum)
 							got = Convert.ChangeType(got, number, CultureInfo.InvariantCulture);
 
-						if (error != null ? expected != null || !error.StartsWith("cannot convert a number to a clr type") : !Equals(got, expected) && !(either.Length == 2 && Equals(got, Parse(either[1], number))))
+						if (error != null ? expected != null || !error.StartsWith("cannot convert a number to a clr type") : !Equals(got, expected))
 							wrong.Add(string.Format(CultureInfo.InvariantCulture, "{0}: {1} with n = {2} gives {3}, not {4}", t.Name, s_Ways[w], Expected[i], error ?? got ?? "nothing", expected ?? "an error"));
 					}
 				}

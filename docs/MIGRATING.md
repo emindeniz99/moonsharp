@@ -3450,6 +3450,12 @@ refused entry cost that thread one of its 200 levels of nesting into the VM for 
 `Script` on the thread, new ones too, failed with `C stack overflow`. Two threads that entered at the same moment
 could both get in.
 
+Loading code is covered too: `LoadString`, `LoadStream`, `LoadFile`, `LoadFunction` and the compile step of
+`DoString` on a second thread are refused while another thread is inside. **Before,** `DoString` compiled its text
+into the script first and was refused at the call, so the thread inside could fail with a
+`NullReferenceException`. While no call runs, any thread may load, and a callback may load on the thread of its
+call.
+
 **Affected:** hosts that use one `Script` from two threads at the same time. That was never safe; they now get the
 exception every time. A thread may still use a script after another thread has left it.
 

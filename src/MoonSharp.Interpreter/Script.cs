@@ -294,6 +294,11 @@ namespace MoonSharp.Interpreter
 
 		SourceCode AddSource(string name, string code)
 		{
+			// Every load comes through here before it changes anything. Not yet there while the constructor
+			// registers the modules.
+			if (m_MainProcessor != null)
+				m_MainProcessor.CheckLoadingThread();
+
 			// The text, and its lines once more, and the name with the two instructions that hold it.
 			long bytes = 2 * MemoryMeter.StringBytes(code.Length) + 3 * MemoryMeter.StringBytes(name.Length);
 			Charge(bytes);

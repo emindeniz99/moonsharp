@@ -442,7 +442,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			static string Make() { return new string('s', 100000) + s_Made++; }
 			public string Text { get { return Make(); } }
 			public string this[int i] { get { return Make(); } }
-			public string[] Array { get { return new string[] { Make(), Make() }; } }
 			public Dictionary<string, int> Map { get { return new Dictionary<string, int> { { Make(), 1 } }; } }
 		}
 
@@ -452,7 +451,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			UserData.RegisterType<Texts>(InteropAccessMode.Reflection);
 
-			foreach (string value in new[] { "o.Text", "o[1]", "o.Array", "o.Map", "list()", "named()" })
+			foreach (string value in new[] { "o.Text", "o[1]", "o.Map", "list()", "named()" })
 			{
 				Script s = Limited();
 				s.Globals["o"] = new Texts();

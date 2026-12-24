@@ -4,6 +4,10 @@ The programs and scripts behind the measurements in [docs/research](../../../doc
 so that a later session can reproduce or extend a published number from the repository alone. Each folder
 has a README with what it measures, the note that cites it, its inputs and the exact commands.
 
+The programs stay on `net8.0`, because most published numbers come from .NET 8, while the rest of the repository moved to
+.NET 10 on 2026-12-24. `mise install` does not bring that runtime: install .NET 8 beside the SDK to compare with a published number,
+or set `DOTNET_ROLL_FORWARD=Major` to run them on .NET 10.
+
 | Folder | Measures | Cited by |
 |---|---|---|
 | [LuaCSharp](LuaCSharp/README.md) | MoonSharp against Lua-CSharp on the fork's workloads, Lua-CSharp versions against each other, Lua-CSharp's own BenchmarkDotNet suites | lua-csharp-measured.md, lua-csharp-own-bench.md, wattlescript-measured.md, PLAN.md |

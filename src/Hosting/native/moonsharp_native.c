@@ -68,7 +68,7 @@ static const char *open_coreclr_locked(const char *runtime_config_path, const ch
     struct get_hostfxr_parameters find = {sizeof find, assembly_path, dotnet_root};
     int rc = get_hostfxr_path(hostfxr_path, &size, &find);
     if (rc != 0)
-        return fail("cannot find hostfxr; install the .NET 8 runtime or set DOTNET_ROOT", NULL, rc);
+        return fail("cannot find hostfxr; install the .NET 10 runtime or set DOTNET_ROOT", NULL, rc);
 
     void *lib = dlopen(hostfxr_path, RTLD_NOW | RTLD_LOCAL);
     if (lib == NULL)

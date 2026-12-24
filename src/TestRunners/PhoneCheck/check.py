@@ -43,7 +43,7 @@ for engine in a.unity_engine:
         sys.exit("no UnityEngine*.dll in %s" % engine)
     for player in ["UNITY_IOS", "UNITY_ANDROID"]:
         run(["dotnet", "build", "-c", "Release", "-nologo", "-p:UnityEngineDir=" + str(engine.resolve()), "-p:Player=" + player, SWITCHES])
-hosts = [("net8.0", ["dotnet", "PhoneCheck.dll"])] + ([("net48", ["mono", "PhoneCheck.exe"])] if a.mono else [])
+hosts = [("net10.0", ["dotnet", "PhoneCheck.dll"])] + ([("net48", ["mono", "PhoneCheck.exe"])] if a.mono else [])
 runs = [([sys.executable, PHONE / "test_phone.py"],)]
 for framework, command in hosts:
     run(["dotnet", "build", "-c", "Release", "-nologo", "-f", framework, SWITCHES])

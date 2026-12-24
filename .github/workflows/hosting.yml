@@ -32,7 +32,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # Installs the .NET SDK and runtime, Java, Maven, Node and CMake pinned in
+      # Installs the .NET SDK, Java, Maven, Node and CMake pinned in
       # mise.toml, and puts them on PATH (with DOTNET_ROOT and JAVA_HOME) for
       # the steps below.
       - name: Setup tools from mise.toml
@@ -48,12 +48,12 @@ jobs:
         run: dotnet run -c Release -v quiet --project src/TestRunners/HostCheck
 
       - name: Validate fixture scripts
-        run: dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll validate src/Hosting/fixtures/scripts/*.lua
+        run: dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll validate src/Hosting/fixtures/scripts/*.lua
 
       - name: CLI run in another locale, with a file that is not there, and a worker whose client is gone
         run: |
           set -euo pipefail
-          host=src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll
+          host=src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll
           echo 'return "ş👋"' > utf8.lua
           LC_ALL=en_US.ISO-8859-1 dotnet $host run utf8.lua | grep '"value":"ş👋"'
           code=0; dotnet $host run missing.lua || code=$?
@@ -64,13 +64,13 @@ jobs:
       - name: Fixtures on .NET
         run: |
           set -o pipefail
-          dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll test src/Hosting/fixtures | tee fixtures.log
+          dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll test src/Hosting/fixtures | tee fixtures.log
           grep '^dotnet: ' fixtures.log | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Fixtures on .NET, invariant globalization
         env:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
-        run: dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll test src/Hosting/fixtures
+        run: dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll test src/Hosting/fixtures
 
       # A culture with a decimal comma; known-failures/dotnet-tr-TR.json lists what still depends on it.
       - name: Fixtures on .NET, Turkish culture
@@ -78,14 +78,14 @@ jobs:
           LANG: tr_TR.UTF-8
         run: |
           set -o pipefail
-          dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll test --host dotnet-tr-TR src/Hosting/fixtures | tee fixtures.log
+          dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll test --host dotnet-tr-TR src/Hosting/fixtures | tee fixtures.log
           grep '^dotnet-tr-TR: ' fixtures.log | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
 
       # Every chunk compiled as `moonsharp-host compile` does at publish time, then loaded as bytecode.
       - name: Fixtures on .NET from precompiled bytecode
         run: |
           set -o pipefail
-          dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll test --bytecode src/Hosting/fixtures | tee fixtures.log
+          dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll test --bytecode src/Hosting/fixtures | tee fixtures.log
           grep '^dotnet-bytecode: ' fixtures.log | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
 
       # The browser package relinks dotnet.native.wasm (WasmBuildNative), which needs Emscripten from

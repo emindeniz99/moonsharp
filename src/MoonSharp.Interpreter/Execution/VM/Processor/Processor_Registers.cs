@@ -31,6 +31,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 				Array.Clear(m_ValueStack.Items, count, Math.Min(m_RegisterTop, m_ValueStack.Items.Length) - count);
 
 			m_RegisterTop = 0;
+
+			// A callback from C# has ended, or a coroutine waits: the frame below goes on with its registers.
+			for (int level = 0; level < m_ExecutionStack.Count; level++)
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
+
+				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
+				{
+					m_RegisterTop = frame.BasePointer + frame.Function.Register.FrameSize;
+					break;
+				}
+			}
 		}
 
 		/// <summary>
@@ -432,6 +444,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return 0;
 
 				key = next;
+				items = m_ValueStack.Items; // the interrupt handler can call Lua
 				items[first] = next;
 
 				if (variables > 1)
@@ -555,9 +568,44 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (ret.OpCode != OpCode.Ret)
 				ret = code[p.Stack[pc - 1] + 1]; // return f(): the Ret follows the call
 
+			ref CallStackItem frame = ref m_ExecutionStack.Peek();
+			CallStackItemHandlers handlers = frame.Handlers;
+
+			if (handlers != null && !handlers.ReturnsToPending)
+			{
+				if (handlers.ProtectedLuaCall && frame.ReturnAddress == m_RootChunk.RegisterBase + 1)
+				{
+					// pcall of register code: true and the results take the place of the function.
+					LuaValue[] items = m_ValueStack.Items;
+					int function = frame.BasePointer - frame.ArgCount - 1;
+
+					if (count >= 64)
+						LibraryWork(count >> 2);
+
+					if (m_OpenUpvalues != null)
+						CloseUpvalues(frame.BasePointer);
+
+					for (int k = 0; k < count; k++)
+						items[function + 1 + k] = items[first + k];
+
+					items[function].SetBoolean(true);
+					m_ExecutionStack.RemoveLast();
+					m_ExecutionStack.Peek().Results = count + 2;
+					m_ValueStack.CropAtCount(function + 1 + count);
+					return m_RootChunk.RegisterBase + 1;
+				}
+
+				if (handlers.Metamethod && handlers.Continuation == null)
+				{
+					// The one value of a metamethod.
+					LuaValue value = count > 0 ? m_ValueStack.Items[first] : LuaValue.Nil;
+					return ReturnValue(ref value);
+				}
+			}
+
 			if (count == 0)
 				m_ValueStack.Push(p.Code[pc - 1].Op == ROp.RetN ? DynValue.EmptyTuple.ToLuaValue() : LuaValue.Void); // return ... is an empty tuple
-			else if (count == 1 && m_ExecutionStack.Peek().Handlers == null)
+			else if (count == 1 && handlers == null)
 				return ReturnValue(ref m_ValueStack.Items[first]);
 
 			for (int k = 0; k < count; k++)
@@ -1563,7 +1611,33 @@ namespace MoonSharp.Interpreter.Execution.VM
 						frame.Results = 0;
 
 						if (count < 0)
-							count = wanted == 0 ? 0 : RegisterSpread(m_ValueStack.Count - 1);
+						{
+							ref LuaValue result = ref m_ValueStack.Peek();
+
+							if (wanted == 0)
+								break;
+
+							if (wanted == 1 && result.IsSingle)
+							{
+								m_ValueStack.Items[bp + ins.B] = result;
+								break;
+							}
+
+							DynValue tuple = result.Type == DataType.Tuple ? result.Object as DynValue : null;
+
+							if (wanted > 0 && tuple != null)
+							{
+								// The results of a library function, without a copy in between.
+								DynValue[] values = tuple.Tuple;
+
+								for (int k = 0; k < wanted; k++)
+									m_ValueStack.Items[bp + ins.B + k] = k < values.Length ? ParameterValue(values[k].ToLuaValue()) : LuaValue.Nil;
+
+								break;
+							}
+
+							count = RegisterSpread(m_ValueStack.Count - 1);
+						}
 
 						if (wanted < 0)
 						{

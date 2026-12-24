@@ -90,6 +90,9 @@ namespace DotNetCoreTestRunner
 			"Substitutions_StubOnlyMembersThatExist",
 			// It sets the generator's private state by reflection. The sequence tests beside it run everywhere.
 			"MathRandom_GeneratorMatchesReferenceImplementation",
+			// They look at private fields of the register VM prototype.
+			"RegisterVm_KeepsNoObjectAfterTheCall",
+			"RegisterVm_CompilesEveryConstruct",
 
 			//"RegCollGen_List_ExtMeth_Last",
 			//"VInterop_NIntPropertySetter_None",

@@ -523,6 +523,25 @@ namespace MoonSharp.Interpreter.Tree
 				return;
 			}
 
+			// a, b = f() with consecutive locals: the call has read all it needs when it stores its results.
+			if (values.Count == 1 && IsMulti(values[0]))
+			{
+				SymbolRef first = LocalOf(targets[0] as Expression);
+				bool consecutive = first != null;
+
+				for (int k = 1; consecutive && k < targets.Count; k++)
+				{
+					SymbolRef local = LocalOf(targets[k] as Expression);
+					consecutive = local != null && local.i_Index == first.i_Index + k;
+				}
+
+				if (consecutive)
+				{
+					Multi(values[0], first.i_Index, targets.Count);
+					return;
+				}
+			}
+
 			// The tables and keys of the targets, the values, then the stores from the last target to the first.
 			int[] tables = new int[targets.Count];
 			int[] keys = new int[targets.Count];

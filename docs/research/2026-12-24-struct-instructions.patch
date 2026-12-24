@@ -1,0 +1,1835 @@
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
+index 5957cb38..02a8407d 100755
+--- a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
+@@ -1,4 +1,4 @@
+-﻿#define EMIT_DEBUG_OPS
++#define EMIT_DEBUG_OPS
+ 
+ using System;
+ using System.Collections.Generic;
+@@ -17,6 +17,24 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		// The instructions as a plain array for the processor's fetch (see GetCodeArray).
+ 		Instruction[] m_CodeArray = new Instruction[0];
+ 		int m_CodeArrayCount = 0;
++		HotInstruction[] m_Hot = new HotInstruction[0];
++
++		internal HotInstruction[] GetHotArray()
++		{
++			GetCodeArray();
++			return m_Hot;
++		}
++
++		/// <summary>
++		/// Takes the fused opcodes over, once InstructionFusion has given them.
++		/// </summary>
++		internal void UpdateHot(int from)
++		{
++			GetCodeArray();
++
++			for (int i = from; i < m_CodeArrayCount; i++)
++				m_Hot[i] = HotInstruction.From(m_CodeArray[i]);
++		}
+ 		private List<SourceRef> m_SourceRefStack = new List<SourceRef>();
+ 		private SourceRef m_CurrentSourceRef = null;
+ 
+@@ -95,10 +113,16 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			int count = Code.Count;
+ 
+ 			if (count > m_CodeArray.Length)
++			{
+ 				Array.Resize(ref m_CodeArray, Math.Max(count, m_CodeArray.Length * 2));
++				Array.Resize(ref m_Hot, m_CodeArray.Length);
++			}
+ 
+ 			for (int i = m_CodeArrayCount; i < count; i++)
++			{
+ 				m_CodeArray[i] = Code[i];
++				m_Hot[i] = HotInstruction.From(Code[i]);
++			}
+ 
+ 			m_CodeArrayCount = count;
+ 			return m_CodeArray;
+@@ -114,6 +138,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			if (m_CodeArrayCount > address)
+ 			{
+ 				Array.Clear(m_CodeArray, address, m_CodeArrayCount - address);
++				Array.Clear(m_Hot, address, m_CodeArrayCount - address);
+ 				m_CodeArrayCount = address;
+ 			}
+ 		}
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Instruction.cs b/src/MoonSharp.Interpreter/Execution/VM/Instruction.cs
+index 2e43cae1..30fb5508 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Instruction.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Instruction.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.Collections.Generic;
+ using System.IO;
+ using System.Linq;
+@@ -6,6 +6,65 @@ using MoonSharp.Interpreter.Debugging;
+ 
+ namespace MoonSharp.Interpreter.Execution.VM
+ {
++	/// <summary>
++	/// PROTOTYPE: what the instruction loop reads of an <see cref="Instruction"/>, in an array of structs
++	/// (ByteCode.GetHotArray), with the same field names. Symbol is the slot of its variable, Constant its Value.
++	/// </summary>
++	internal struct HotInstruction
++	{
++		internal OpCode FusedOpCode;
++		internal int NumVal;
++		internal int NumVal2;
++		internal int NumVal3;
++		internal int Next;
++		internal int Target;
++		internal LuaValue Constant;
++		internal FieldCache Cache;
++		internal Instruction Cold;
++		internal int Symbol;
++
++		internal static HotInstruction From(Instruction i)
++		{
++			return new HotInstruction()
++			{
++				FusedOpCode = Specialize(i), NumVal = i.NumVal, NumVal2 = i.NumVal2, NumVal3 = i.NumVal3, Next = i.Next, Target = i.Target,
++				Constant = i.Value != null ? i.Value.ToLuaValue() : default(LuaValue), Cache = i.Cache, Cold = i,
++				Symbol = i.Symbol != null ? i.Symbol.i_Index : 0,
++			};
++		}
++
++		static OpCode Specialize(Instruction i)
++		{
++			int op;
++
++			switch (i.FusedOpCode)
++			{
++				case OpCode.AddF: op = 0; break;
++				case OpCode.SubF: op = 1; break;
++				case OpCode.MulF: op = 2; break;
++				case OpCode.JLt: op = 3; break;
++				case OpCode.JLe: op = 4; break;
++				case OpCode.JEq: op = 5; break;
++				default: return i.FusedOpCode;
++			}
++
++			int f = i.NumVal3;
++
++			if ((f & InstructionFusion.OtherConst) != 0)
++				return i.FusedOpCode;
++
++			int left = (f & InstructionFusion.LeftConst) != 0 ? 2 : (f & InstructionFusion.LeftLocal) != 0 ? 0 : 1;
++			int right = (f & InstructionFusion.RightConst) != 0 ? 1 : (f & InstructionFusion.RightLocal) != 0 ? 0 : 2;
++			int mode = left == 2 ? (right == 0 ? 6 : 7) : left * 3 + right;
++			return (OpCode)(op < 3 ? (int)OpCode.AddLLPush + op * 16 + mode * 2 + (i.Target >= 0 ? 1 : 0) : (int)OpCode.JLtLL + (op - 3) * 8 + mode);
++		}
++
++		internal FieldCache MakeCache()
++		{
++			return Cache = Cold.Cache ?? (Cold.Cache = new FieldCache(Cold.Name));
++		}
++	}
++
+ 	internal class Instruction
+ 	{
+ 		OpCode m_OpCode;
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/InstructionFusion.cs b/src/MoonSharp.Interpreter/Execution/VM/InstructionFusion.cs
+index a813c189..0f489e80 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/InstructionFusion.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/InstructionFusion.cs
+@@ -1,4 +1,4 @@
+-﻿
++
+ namespace MoonSharp.Interpreter.Execution.VM
+ {
+ 	/// <summary>
+@@ -107,6 +107,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						break;
+ 				}
+ 			}
++
++			byteCode.UpdateHot(from);
+ 		}
+ 
+ 		static void Fuse(Instruction[] code, int p, OpCode op, int flags, int next, int target)
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/OpCode.cs b/src/MoonSharp.Interpreter/Execution/VM/OpCode.cs
+index 2ebb563c..c01a2e23 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/OpCode.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/OpCode.cs
+@@ -1,4 +1,4 @@
+-﻿
++
+ namespace MoonSharp.Interpreter.Execution.VM
+ {
+ 	internal enum OpCode : byte
+@@ -112,6 +112,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		// locals in all.
+ 		FunctionF,
+ 
++		// PROTOTYPE: fused opcodes for one combination of operands each: L local, K constant, S stack.
++		AddLLPush, AddLLStore, AddLKPush, AddLKStore, AddLSPush, AddLSStore, AddSLPush, AddSLStore, AddSKPush, AddSKStore, AddSSPush, AddSSStore, AddKLPush, AddKLStore, AddKSPush, AddKSStore, SubLLPush, SubLLStore, SubLKPush, SubLKStore, SubLSPush, SubLSStore, SubSLPush, SubSLStore, SubSKPush, SubSKStore, SubSSPush, SubSSStore, SubKLPush, SubKLStore, SubKSPush, SubKSStore, MulLLPush, MulLLStore, MulLKPush, MulLKStore, MulLSPush, MulLSStore, MulSLPush, MulSLStore, MulSKPush, MulSKStore, MulSSPush, MulSSStore, MulKLPush, MulKLStore, MulKSPush, MulKSStore, JLtLL, JLtLK, JLtLS, JLtSL, JLtSK, JLtSS, JLtKL, JLtKS, JLeLL, JLeLK, JLeLS, JLeSL, JLeSK, JLeSS, JLeKL, JLeKS, JEqLL, JEqLK, JEqLS, JEqSL, JEqSK, JEqSS, JEqKL, JEqKS,
++
+ 		// Meta
+ 		Invalid,	// Crashes the executor with an unrecoverable NotImplementedException. This MUST always be the last opcode in enum
+ 	}
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+index 8dcd2c80..c5e7fd07 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -1,4 +1,4 @@
+-﻿﻿using System;
++using System;
+ using System.Collections.Generic;
+ using System.Runtime.ExceptionServices;
+ using MoonSharp.Interpreter.DataStructs;
+@@ -59,6 +59,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			int instructionPtr = errorPtr;
+ 			int basePointer;
+ 			Instruction[] code;
++			HotInstruction[] hot;
+ 			ValueStack stack = m_ValueStack;
+ 			DebugContext debug = m_Debug;
+ 
+@@ -74,10 +75,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			// Fetch from an array rather than through List<Instruction>. Code is only appended (load(),
+ 			// string.dump), a function at a time, so this array holds all of the running function.
+ 			code = m_RootChunk.GetCodeArray();
++			hot = m_RootChunk.GetHotArray();
+ 
+ 			while (true)
+ 			{
+-				Instruction i = code[instructionPtr];
++				ref HotInstruction i = ref hot[instructionPtr];
++				OpCode opcode = i.FusedOpCode;
+ 
+ 				// One countdown, shared by every loop of this Script, drives the slow path: the interrupt
+ 				// handler every INTERRUPT_INTERVAL instructions, and on every instruction the debugger while
+@@ -87,17 +90,17 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				{
+ 					errorPtr = instructionPtr;
+ 
+-					if (ExecutionCheckpoint(i, instructionPtr))
++					if (ExecutionCheckpoint(i.Cold, instructionPtr))
+ 						return DynValue.NewForcedYieldReq().ToLuaValue();
+ 
+ 					// The debugger sees every instruction that a fused one replaces.
+ 					if (debug.ActiveDebugger != null)
+-						i = i.Unfused();
++						opcode = i.Cold.OpCode;
+ 				}
+ 
+ 				++instructionPtr;
+ 
+-				switch (i.FusedOpCode)
++				switch (opcode)
+ 				{
+ 					case OpCode.Nop:
+ 					case OpCode.Debug:
+@@ -112,12 +115,12 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						stack.Push(stack.Peek(i.NumVal));
+ 						break;
+ 					case OpCode.Swap:
+-						ExecSwap(i);
++						ExecSwap(i.Cold);
+ 						break;
+ 					case OpCode.Literal:
+ 					literal:
+ 						errorPtr = instructionPtr;
+-						stack.PushSlot() = i.Value.ToLuaValue();
++						stack.PushSlot() = i.Constant;
+ 						break;
+ 					case OpCode.Add:
+ 					case OpCode.Sub:
+@@ -129,7 +132,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecArithmetic(i.OpCode, instructionPtr);
++							instructionPtr = ExecArithmetic(i.Cold.OpCode, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -140,7 +143,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecConcat(i, instructionPtr);
++							instructionPtr = ExecConcat(i.Cold, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -151,7 +154,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecNeg(i, instructionPtr);
++							instructionPtr = ExecNeg(i.Cold, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -163,7 +166,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecEq(i, instructionPtr);
++							instructionPtr = ExecEq(i.Cold, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -175,7 +178,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecLessEq(i, instructionPtr);
++							instructionPtr = ExecLessEq(i.Cold, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -187,7 +190,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecLess(i, instructionPtr);
++							instructionPtr = ExecLess(i.Cold, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -198,7 +201,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecLen(i, instructionPtr);
++							instructionPtr = ExecLen(i.Cold, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -208,7 +211,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					case OpCode.Call:
+ 					case OpCode.ThisCall:
+ 						errorPtr = instructionPtr;
+-						instructionPtr = ExecCall(i, instructionPtr, code);
++						instructionPtr = ExecCall(i.Cold, instructionPtr, code);
+ 						goto frame_changed;
+ 					case OpCode.Scalar:
+ 						{
+@@ -223,14 +226,14 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						}
+ 						break;
+ 					case OpCode.Not:
+-						ExecNot(i);
++						ExecNot(i.Cold);
+ 						break;
+ 					case OpCode.CNot:
+-						ExecCNot(i);
++						ExecCNot(i.Cold);
+ 						break;
+ 					case OpCode.JfOrPop:
+ 					case OpCode.JtOrPop:
+-						instructionPtr = ExecShortCircuitingOperator(i, instructionPtr);
++						instructionPtr = ExecShortCircuitingOperator(i.Cold, instructionPtr);
+ 						break;
+ 					case OpCode.JNil:
+ 						{
+@@ -241,7 +244,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						}
+ 						break;
+ 					case OpCode.Jf:
+-						instructionPtr = JumpBool(i, false, instructionPtr);
++						instructionPtr = JumpBool(i.Cold, false, instructionPtr);
+ 						break;
+ 					case OpCode.Jump:
+ 						instructionPtr = i.NumVal;
+@@ -249,23 +252,23 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					case OpCode.MkTuple:
+ 					make_tuple:
+ 						errorPtr = instructionPtr;
+-						ExecMkTuple(i);
++						ExecMkTuple(i.Cold);
+ 						break;
+ 					case OpCode.Clean:
+-						ClearBlockData(i, basePointer);
++						ClearBlockData(ref i, basePointer);
+ 						break;
+ 					case OpCode.Closure:
+ 						errorPtr = instructionPtr;
+-						ExecClosure(i);
++						ExecClosure(i.Cold);
+ 						break;
+ 					case OpCode.FunctionF:
+ 						errorPtr = instructionPtr;
+-						basePointer = StartFunction(i, ref m_ExecutionStack.Peek());
++						basePointer = StartFunction(i.Cold, ref m_ExecutionStack.Peek());
+ 						instructionPtr = i.Next;
+ 						break;
+ 					case OpCode.BeginFn:
+ 						errorPtr = instructionPtr;
+-						ExecBeginFn(i);
++						ExecBeginFn(i.Cold);
+ 						break;
+ 					case OpCode.ToBool:
+ 						{
+@@ -275,23 +278,1013 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						break;
+ 					case OpCode.Args:
+ 						errorPtr = instructionPtr;
+-						ExecArgs(i);
++						ExecArgs(i.Cold);
+ 						break;
+ 					case OpCode.Ret:
+ 						errorPtr = instructionPtr;
+-						instructionPtr = ExecRet(i, code, ref errorPtr);
++						instructionPtr = ExecRet(i.Cold, code, ref errorPtr);
+ 						if (instructionPtr < 0 && instructionPtr > YIELD_SPECIAL_TRAP)
+ 							goto return_to_native_code;
+ 						goto frame_changed;
+ 					case OpCode.Incr:
+-						ExecIncr(i);
++						ExecIncr(i.Cold);
+ 						break;
+ 					case OpCode.ToNum:
+ 						errorPtr = instructionPtr;
+-						ExecToNum(i);
++						ExecToNum(i.Cold);
+ 						break;
+ 					case OpCode.JFor:
+-						instructionPtr = ExecJFor(i, instructionPtr);
++						instructionPtr = ExecJFor(i.Cold, instructionPtr);
++						break;
++					case OpCode.AddLLPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number + b.Number;
++							errorPtr = instructionPtr;
++							stack.PushSlot().SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.AddLLStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number + b.Number;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.AddLKPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number + i.Constant.Number;
++							errorPtr = instructionPtr;
++							stack.PushSlot().SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.AddLKStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number + i.Constant.Number;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.AddLSPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number + b.Number;
++							items[stack.Count - 1].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.AddLSStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number + b.Number;
++							stack.Count -= 1;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.AddSLPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number + b.Number;
++							items[stack.Count - 1].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.AddSLStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number + b.Number;
++							stack.Count -= 1;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.AddSKPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number + i.Constant.Number;
++							items[stack.Count - 1].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.AddSKStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number + i.Constant.Number;
++							stack.Count -= 1;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.AddSSPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number + b.Number;
++							stack.Count--;
++							items[stack.Count - 1].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.AddSSStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number + b.Number;
++							stack.Count -= 2;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.AddKLPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							double result = i.Constant.Number + b.Number;
++							errorPtr = instructionPtr;
++							stack.PushSlot().SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.AddKLStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							double result = i.Constant.Number + b.Number;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.AddKSPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							double result = i.Constant.Number + b.Number;
++							items[stack.Count - 1].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.AddKSStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							double result = i.Constant.Number + b.Number;
++							stack.Count -= 1;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.SubLLPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number - b.Number;
++							errorPtr = instructionPtr;
++							stack.PushSlot().SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.SubLLStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number - b.Number;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.SubLKPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number - i.Constant.Number;
++							errorPtr = instructionPtr;
++							stack.PushSlot().SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.SubLKStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number - i.Constant.Number;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.SubLSPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number - b.Number;
++							items[stack.Count - 1].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.SubLSStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number - b.Number;
++							stack.Count -= 1;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.SubSLPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number - b.Number;
++							items[stack.Count - 1].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.SubSLStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number - b.Number;
++							stack.Count -= 1;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.SubSKPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number - i.Constant.Number;
++							items[stack.Count - 1].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.SubSKStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number - i.Constant.Number;
++							stack.Count -= 1;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.SubSSPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number - b.Number;
++							stack.Count--;
++							items[stack.Count - 1].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.SubSSStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number - b.Number;
++							stack.Count -= 2;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.SubKLPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							double result = i.Constant.Number - b.Number;
++							errorPtr = instructionPtr;
++							stack.PushSlot().SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.SubKLStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							double result = i.Constant.Number - b.Number;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.SubKSPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							double result = i.Constant.Number - b.Number;
++							items[stack.Count - 1].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.SubKSStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							double result = i.Constant.Number - b.Number;
++							stack.Count -= 1;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.MulLLPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number * b.Number;
++							errorPtr = instructionPtr;
++							stack.PushSlot().SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.MulLLStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number * b.Number;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.MulLKPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number * i.Constant.Number;
++							errorPtr = instructionPtr;
++							stack.PushSlot().SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.MulLKStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number * i.Constant.Number;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.MulLSPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number * b.Number;
++							items[stack.Count - 1].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.MulLSStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number * b.Number;
++							stack.Count -= 1;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.MulSLPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number * b.Number;
++							items[stack.Count - 1].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.MulSLStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number * b.Number;
++							stack.Count -= 1;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.MulSKPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number * i.Constant.Number;
++							items[stack.Count - 1].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.MulSKStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number * i.Constant.Number;
++							stack.Count -= 1;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.MulSSPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number * b.Number;
++							stack.Count--;
++							items[stack.Count - 1].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.MulSSStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							double result = a.Number * b.Number;
++							stack.Count -= 2;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.MulKLPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							double result = i.Constant.Number * b.Number;
++							errorPtr = instructionPtr;
++							stack.PushSlot().SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.MulKLStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							double result = i.Constant.Number * b.Number;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.MulKSPush:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							double result = i.Constant.Number * b.Number;
++							items[stack.Count - 1].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.MulKSStore:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							double result = i.Constant.Number * b.Number;
++							stack.Count -= 1;
++							items[basePointer + i.Target].SetNumber(result);
++							instructionPtr = i.Next;
++						}
++						break;
++					case OpCode.JLtLL:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number < b.Number;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JLtLK:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number < i.Constant.Number;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JLtLS:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number < b.Number;
++							stack.Count -= 1;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JLtSL:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number < b.Number;
++							stack.Count -= 1;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JLtSK:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number < i.Constant.Number;
++							stack.Count -= 1;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JLtSS:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number < b.Number;
++							stack.Count -= 2;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JLtKL:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = i.Constant.Number < b.Number;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JLtKS:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = i.Constant.Number < b.Number;
++							stack.Count -= 1;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JLeLL:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number <= b.Number;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JLeLK:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number <= i.Constant.Number;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JLeLS:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number <= b.Number;
++							stack.Count -= 1;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JLeSL:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number <= b.Number;
++							stack.Count -= 1;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JLeSK:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number <= i.Constant.Number;
++							stack.Count -= 1;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JLeSS:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number <= b.Number;
++							stack.Count -= 2;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JLeKL:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = i.Constant.Number <= b.Number;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JLeKS:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = i.Constant.Number <= b.Number;
++							stack.Count -= 1;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JEqLL:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number == b.Number;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JEqLK:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number == i.Constant.Number;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JEqLS:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[basePointer + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number == b.Number;
++							stack.Count -= 1;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JEqSL:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number == b.Number;
++							stack.Count -= 1;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JEqSK:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++
++							if (a.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number == i.Constant.Number;
++							stack.Count -= 1;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JEqSS:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue a = ref items[stack.Count + i.NumVal];
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (a.Type != DataType.Number || b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = a.Number == b.Number;
++							stack.Count -= 2;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JEqKL:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[basePointer + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = i.Constant.Number == b.Number;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
++						break;
++					case OpCode.JEqKS:
++						{
++							LuaValue[] items = stack.Items;
++							ref LuaValue b = ref items[stack.Count + i.NumVal2];
++
++							if (b.Type != DataType.Number)
++								goto numbers;
++
++							bool holds = i.Constant.Number == b.Number;
++							stack.Count -= 1;
++							instructionPtr = holds ? i.Next : i.Target;
++						}
+ 						break;
+ 					case OpCode.JLt:
+ 					case OpCode.JLe:
+@@ -302,6 +1295,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					case OpCode.DivF:
+ 					case OpCode.ModF:
+ 					case OpCode.PowF:
++					numbers:
+ 						{
+ 							LuaValue[] items = stack.Items;
+ 							int top = stack.Count;
+@@ -313,7 +1307,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 							if ((flags & InstructionFusion.LeftConst) != 0)
+ 							{
+-								l = i.Value.Number;
++								l = i.Constant.Number;
+ 							}
+ 							else
+ 							{
+@@ -327,7 +1321,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 							if ((flags & InstructionFusion.RightConst) != 0)
+ 							{
+-								r = i.Value.Number;
++								r = i.Constant.Number;
+ 							}
+ 							else
+ 							{
+@@ -342,7 +1336,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 							// The operands on the stack are numbers: their slots hold no object to clear.
+ 							top -= flags >> InstructionFusion.PopShift;
+ 
+-							switch (i.FusedOpCode)
++							switch (i.Cold.FusedOpCode)
+ 							{
+ 								case OpCode.JLt: stack.Count = top; instructionPtr = l < r ? i.Next : i.Target; continue;
+ 								case OpCode.JLe: stack.Count = top; instructionPtr = l <= r ? i.Next : i.Target; continue;
+@@ -372,10 +1366,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 						not_numbers:
+ 
+-							if (i.FusedOpCode == OpCode.JEq)
++							if (i.Cold.FusedOpCode == OpCode.JEq)
+ 							{
+ 								errorPtr = instructionPtr;
+-								int equal = FusedEquals(i, basePointer);
++								int equal = FusedEquals(ref i, basePointer);
+ 
+ 								if (equal >= 0)
+ 								{
+@@ -401,7 +1395,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 								if (value.IsSingle)
+ 									local = value;
+ 								else
+-									local = GetStoreValue(i);
++									local = GetStoreValue(i.Cold);
+ 
+ 								value.Object = null;
+ 								stack.Count--;
+@@ -411,14 +1405,14 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						}
+ 						break;
+ 					case OpCode.ConstF:
+-						stack.Items[basePointer + i.Target] = i.Value.ToLuaValue();
++						stack.Items[basePointer + i.Target] = i.Constant;
+ 						instructionPtr = i.Next;
+ 						break;
+ 					case OpCode.JumpF:
+ 						instructionPtr = i.Next;
+ 						break;
+ 					case OpCode.CleanF:
+-						ClearBlockData(i, basePointer);
++						ClearBlockData(ref i, basePointer);
+ 						instructionPtr = i.Next;
+ 						break;
+ 					case OpCode.TestF:
+@@ -462,13 +1456,13 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 							int next;
+ 
+ 							if (i.FusedOpCode == OpCode.SelfF)
+-								next = FusedSelf(i, basePointer);
++								next = FusedSelf(ref i, basePointer);
+ 							else if ((i.NumVal3 & InstructionFusion.ToBranch) != 0)
+-								next = FusedTest(i, basePointer);
++								next = FusedTest(ref i, basePointer);
+ 							else if (i.FusedOpCode == OpCode.GetFieldF)
+-								next = FusedGetField(i, basePointer);
++								next = FusedGetField(ref i, basePointer);
+ 							else
+-								next = FusedGetElement(i, basePointer);
++								next = FusedGetElement(ref i, basePointer);
+ 
+ 							if (next < 0)
+ 								goto unfused;
+@@ -480,7 +1474,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					case OpCode.SetIndexF:
+ 						errorPtr = i.Next - 1;
+ 
+-						if (!FusedSet(i, basePointer))
++						if (!FusedSet(ref i, basePointer))
+ 							goto unfused;
+ 
+ 						instructionPtr = i.Next;
+@@ -489,7 +1483,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecIndexSet(i, instructionPtr);
++							instructionPtr = ExecIndexSet(i.Cold, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -512,7 +1506,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					case OpCode.ReturnManyF:
+ 						{
+ 							errorPtr = instructionPtr;
+-							int next = FusedReturnMany(i, code, ref errorPtr);
++							int next = FusedReturnMany(i.Cold, code, ref errorPtr);
+ 
+ 							if (next == NOT_FUSED)
+ 								goto unfused;
+@@ -528,7 +1522,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 							LuaValue constant = default(LuaValue);
+ 
+ 							if (i.NumVal3 == InstructionFusion.ValueConst)
+-								constant = i.Value.ToLuaValue();
++								constant = i.Constant;
+ 
+ 							instructionPtr = ReturnValue(ref (i.NumVal3 == InstructionFusion.ValueConst ? ref constant : ref stack.Items[basePointer + i.NumVal]));
+ 
+@@ -539,7 +1533,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					case OpCode.ForEachF:
+ 						{
+ 							errorPtr = instructionPtr;
+-							int next = FusedIteratorStep(i, basePointer);
++							int next = FusedIteratorStep(ref i, basePointer);
+ 
+ 							if (next < 0)
+ 								goto unfused;
+@@ -550,7 +1544,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 					// A fused opcode whose operands are not what it handles changed nothing: the opcode it replaces runs.
+ 					unfused:
+-						switch (i.OpCode)
++						switch (i.Cold.OpCode)
+ 						{
+ 							case OpCode.Local: goto local;
+ 							case OpCode.Literal: goto literal;
+@@ -586,7 +1580,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 							if (step > 0 ? counter <= items[top - 3].Number : counter >= items[top - 3].Number)
+ 							{
+-								items[basePointer + i.Symbol.i_Index].SetNumber(counter);
++								items[basePointer + i.Symbol].SetNumber(counter);
+ 								instructionPtr = i.NumVal;
+ 							}
+ 						}
+@@ -604,22 +1598,22 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						break;
+ 					case OpCode.IterPrep:
+ 						errorPtr = instructionPtr;
+-						ExecIterPrep(i);
++						ExecIterPrep(i.Cold);
+ 						break;
+ 					case OpCode.IterUpd:
+-						ExecIterUpd(i);
++						ExecIterUpd(i.Cold);
+ 						break;
+ 					case OpCode.ExpTuple:
+ 					exp_tuple:
+ 						errorPtr = instructionPtr;
+-						ExecExpTuple(i);
++						ExecExpTuple(i.Cold);
+ 						break;
+ 					case OpCode.Local:
+ 					local:
+ 						{
+ 							errorPtr = instructionPtr;
+ 							ref LuaValue slot = ref stack.PushSlot();
+-							ref LuaValue local = ref stack.Items[basePointer + i.Symbol.i_Index];
++							ref LuaValue local = ref stack.Items[basePointer + i.Symbol];
+ 							slot = local;
+ 						}
+ 						break;
+@@ -628,31 +1622,31 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							ref LuaValue slot = ref stack.PushSlot();
+-							ref LuaValue variable = ref m_ExecutionStack.Peek().Upvalues[i.Symbol.i_Index].Slot;
++							ref LuaValue variable = ref m_ExecutionStack.Peek().Upvalues[i.Symbol].Slot;
+ 							slot = variable;
+ 						}
+ 						break;
+ 					case OpCode.StoreUpv:
+-						ExecStoreUpv(i);
++						ExecStoreUpv(i.Cold);
+ 						break;
+ 					case OpCode.StoreLcl:
+ 						{
+ 							ref LuaValue v = ref stack.Peek(i.NumVal);
+-							ref LuaValue local = ref stack.Items[basePointer + i.Symbol.i_Index];
++							ref LuaValue local = ref stack.Items[basePointer + i.Symbol];
+ 
+ 							if (i.NumVal2 == 0 && v.IsSingle)
+ 								local = v;
+ 							else
+-								local = GetStoreValue(i);
++								local = GetStoreValue(i.Cold);
+ 						}
+ 						break;
+ 					case OpCode.TblInitN:
+ 						errorPtr = instructionPtr;
+-						ExecTblInitN(i);
++						ExecTblInitN(i.Cold);
+ 						break;
+ 					case OpCode.TblInitI:
+ 						errorPtr = instructionPtr;
+-						ExecTblInitI(i);
++						ExecTblInitI(i.Cold);
+ 						break;
+ 					case OpCode.Index:
+ 					case OpCode.IndexN:
+@@ -661,7 +1655,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecIndex(i, instructionPtr);
++							instructionPtr = ExecIndex(i.Cold, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -674,7 +1668,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						{
+ 							errorPtr = instructionPtr;
+ 							int next = instructionPtr;
+-							instructionPtr = ExecIndexSet(i, instructionPtr);
++							instructionPtr = ExecIndexSet(i.Cold, instructionPtr);
+ 
+ 							// A metamethod written in Lua runs in a new frame.
+ 							if (instructionPtr != next)
+@@ -682,9 +1676,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						}
+ 						break;
+ 					case OpCode.Invalid:
+-						throw new NotImplementedException(string.Format("Invalid opcode : {0}", i.Name));
++						throw new NotImplementedException(string.Format("Invalid opcode : {0}", i.Cold.Name));
+ 					default:
+-						throw new NotImplementedException(string.Format("Execution for {0} not implented yet!", i.OpCode));
++						throw new NotImplementedException(string.Format("Execution for {0} not implented yet!", i.Cold.OpCode));
+ 				}
+ 			}
+ 
+@@ -1188,7 +2182,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// the address of the body or of the loop's end, or -1 with nothing changed for any other iterator and for
+ 		/// what the library reports: not a table, or a key that is not in it.
+ 		/// </summary>
+-		private int FusedIteratorStep(Instruction i, int basePointer)
++		private int FusedIteratorStep(ref HotInstruction i, int basePointer)
+ 		{
+ 			LuaValue[] state = m_ValueStack.Peek().Object as LuaValue[];
+ 
+@@ -1312,7 +2306,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// The result of a fused == (1 true, 0 false), with its operands popped, or -1 with nothing changed when
+ 		/// a metamethod could decide it: when a table, a userdata or several values are involved.
+ 		/// </summary>
+-		private int FusedEquals(Instruction i, int basePointer)
++		private int FusedEquals(ref HotInstruction i, int basePointer)
+ 		{
+ 			ValueStack stack = m_ValueStack;
+ 			LuaValue[] items = stack.Items;
+@@ -1329,16 +2323,16 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			if (constant)
+ 			{
+-				DataType type = i.Value.Type;
++				DataType type = i.Constant.Type;
+ 
+ 				if (l.Type == DataType.Tuple || l.Type == DataType.UserData)
+ 					return -1;
+ 				else if (l.Type != type)
+ 					equal = type == DataType.Nil && l.Type == DataType.Void;
+ 				else if (type == DataType.String)
+-					equal = StringEquals((string)l.Object, i.Value.String);
++					equal = StringEquals((string)l.Object, (string)i.Constant.Object);
+ 				else
+-					equal = type == DataType.Nil || l.Number == i.Value.Number;
++					equal = type == DataType.Nil || l.Number == i.Constant.Number;
+ 			}
+ 			else
+ 			{
+@@ -2938,7 +3932,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// The table (or object) of a fused access: a local, an upvalue or the top of the stack.
+ 		/// </summary>
+ 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+-		private ref LuaValue FusedTable(Instruction i, int flags, int basePointer)
++		private ref LuaValue FusedTable(ref HotInstruction i, int flags, int basePointer)
+ 		{
+ 			if ((flags & InstructionFusion.TableLocal) != 0)
+ 				return ref m_ValueStack.Items[basePointer + i.NumVal];
+@@ -2953,16 +3947,16 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// t.x with the load of t, and the store into a local when that takes the value. Returns the next address, or
+ 		/// -1 with nothing changed when t is no table or a metamethod is involved.
+ 		/// </summary>
+-		private int FusedGetField(Instruction i, int basePointer)
++		private int FusedGetField(ref HotInstruction i, int basePointer)
+ 		{
+ 			ValueStack stack = m_ValueStack;
+-			ref LuaValue source = ref FusedTable(i, i.NumVal3, basePointer);
++			ref LuaValue source = ref FusedTable(ref i, i.NumVal3, basePointer);
+ 
+ 			if (source.Type != DataType.Table)
+ 				return -1;
+ 
+ 			Table table = (Table)source.Object;
+-			FieldCache cache = i.Cache ?? (i.Cache = new FieldCache(i.Name));
++			FieldCache cache = i.Cache ?? i.MakeCache();
+ 
+ 			if (i.Target >= 0)
+ 			{
+@@ -2985,10 +3979,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// t[k] as <see cref="FusedGetField"/> runs t.x; t can also be on the stack, and the element then takes its
+ 		/// place.
+ 		/// </summary>
+-		private int FusedGetElement(Instruction i, int basePointer)
++		private int FusedGetElement(ref HotInstruction i, int basePointer)
+ 		{
+ 			ValueStack stack = m_ValueStack;
+-			ref LuaValue source = ref FusedTable(i, i.NumVal3, basePointer);
++			ref LuaValue source = ref FusedTable(ref i, i.NumVal3, basePointer);
+ 
+ 			if (source.Type != DataType.Table)
+ 				return -1;
+@@ -2998,7 +3992,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			if (i.Target >= 0)
+ 			{
+-				if (!FusedReadElement(i, table, basePointer, ref stack.Items[basePointer + i.Target]))
++				if (!FusedReadElement(ref i, table, basePointer, ref stack.Items[basePointer + i.Target]))
+ 					return -1;
+ 
+ 				if (popsTable)
+@@ -3006,10 +4000,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			}
+ 			else if (popsTable)
+ 			{
+-				if (!FusedReadElement(i, table, basePointer, ref source))
++				if (!FusedReadElement(ref i, table, basePointer, ref source))
+ 					return -1;
+ 			}
+-			else if (!FusedReadElement(i, table, basePointer, ref stack.PushSlot()))
++			else if (!FusedReadElement(ref i, table, basePointer, ref stack.PushSlot()))
+ 			{
+ 				stack.Count--;
+ 				return -1;
+@@ -3022,9 +4016,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// t.x or t[k] in a condition, with its operands. Returns the address it goes on at, or -1 as
+ 		/// <see cref="FusedGetField"/> does.
+ 		/// </summary>
+-		private int FusedTest(Instruction i, int basePointer)
++		private int FusedTest(ref HotInstruction i, int basePointer)
+ 		{
+-			ref LuaValue source = ref FusedTable(i, i.NumVal3, basePointer);
++			ref LuaValue source = ref FusedTable(ref i, i.NumVal3, basePointer);
+ 
+ 			if (source.Type != DataType.Table)
+ 				return -1;
+@@ -3032,8 +4026,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			Table table = (Table)source.Object;
+ 			LuaValue condition = default(LuaValue);
+ 
+-			if (!(i.FusedOpCode == OpCode.GetFieldF ? (i.Cache ?? (i.Cache = new FieldCache(i.Name))).TryGet(table, ref condition)
+-				: FusedReadElement(i, table, basePointer, ref condition)))
++			if (!(i.FusedOpCode == OpCode.GetFieldF ? (i.Cache ?? i.MakeCache()).TryGet(table, ref condition)
++				: FusedReadElement(ref i, table, basePointer, ref condition)))
+ 				return -1;
+ 
+ 			if ((i.NumVal3 & (InstructionFusion.TableLocal | InstructionFusion.TableUpvalue)) == 0)
+@@ -3046,7 +4040,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// Reads the element of a fused access into <paramref name="value"/>; false, with it unchanged, when a
+ 		/// metamethod could give the value.
+ 		/// </summary>
+-		private bool FusedReadElement(Instruction i, Table table, int basePointer, ref LuaValue value)
++		private bool FusedReadElement(ref HotInstruction i, Table table, int basePointer, ref LuaValue value)
+ 		{
+ 			LuaValue element;
+ 
+@@ -3084,10 +4078,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// o:m: pushes the method and the object. Returns the next address, or -1 with nothing changed when the
+ 		/// field caches do not cover the lookup.
+ 		/// </summary>
+-		private int FusedSelf(Instruction i, int basePointer)
++		private int FusedSelf(ref HotInstruction i, int basePointer)
+ 		{
+-			ref LuaValue source = ref FusedTable(i, i.NumVal3, basePointer);
+-			FieldCache cache = i.Cache ?? (i.Cache = new FieldCache(i.Name));
++			ref LuaValue source = ref FusedTable(ref i, i.NumVal3, basePointer);
++			FieldCache cache = i.Cache ?? i.MakeCache();
+ 			LuaValue method = default(LuaValue);
+ 
+ 			if (source.Type == DataType.UserData)
+@@ -3130,17 +4124,17 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// The assignment t.x = v or t[k] = v with its operands; false, with nothing changed, when t is no table, v is
+ 		/// not one value or a metamethod could take the assignment.
+ 		/// </summary>
+-		private bool FusedSet(Instruction i, int basePointer)
++		private bool FusedSet(ref HotInstruction i, int basePointer)
+ 		{
+ 			ValueStack stack = m_ValueStack;
+ 			int flags = i.NumVal3;
+-			ref LuaValue source = ref FusedTable(i, flags, basePointer);
++			ref LuaValue source = ref FusedTable(ref i, flags, basePointer);
+ 
+ 			if (source.Type != DataType.Table)
+ 				return false;
+ 
+ 			Table table = (Table)source.Object;
+-			LuaValue constant = (flags & InstructionFusion.ValueConst) != 0 ? i.Value.ToLuaValue() : default(LuaValue);
++			LuaValue constant = (flags & InstructionFusion.ValueConst) != 0 ? i.Constant : default(LuaValue);
+ 			ref LuaValue value = ref constant;
+ 
+ 			if ((flags & InstructionFusion.ValueConst) == 0)
+@@ -3153,7 +4147,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			if (i.FusedOpCode == OpCode.SetFieldF)
+ 			{
+-				FieldCache cache = i.Cache ?? (i.Cache = new FieldCache(i.Name));
++				FieldCache cache = i.Cache ?? i.MakeCache();
+ 
+ 				if (value.Type == DataType.Nil)
+ 				{
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Scope.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Scope.cs
+index d70cfdb6..f3e9fc98 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Scope.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Scope.cs
+@@ -1,10 +1,10 @@
+-﻿using System;
++using System;
+ 
+ namespace MoonSharp.Interpreter.Execution.VM
+ {
+ 	sealed partial class Processor
+ 	{
+-		private void ClearBlockData(Instruction I, int basePointer)
++		private void ClearBlockData(ref HotInstruction I, int basePointer)
+ 		{
+ 			int from = I.NumVal;
+ 			int to = I.NumVal2;

@@ -96,10 +96,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					mismatches.Add(src.Replace("\n", " | ") + "\n    stack:    " + a + "\n    register: " + b);
 			}
 
-			Assert.GreaterOrEqual(checkedCount, minimum);
+			Assert.IsTrue(checkedCount >= minimum);
 
 			if (mismatches.Count > 0)
-				Assert.Fail("{0} of {1} differ:\n{2}", mismatches.Count, checkedCount, string.Join("\n", mismatches.GetRange(0, Math.Min(40, mismatches.Count)).ToArray()));
+				Assert.Fail(string.Format("{0} of {1} differ:\n{2}", mismatches.Count, checkedCount, string.Join("\n", mismatches.GetRange(0, Math.Min(40, mismatches.Count)).ToArray())));
 		}
 
 		static readonly string[] Literals = { "1", "2.5", "-3", "0", "\"10\"", "\"0x10\"", "\" 5 \"", "\"a\"", "nil", "true" };
@@ -428,6 +428,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void RegisterVm_KeepsNoObjectAfterTheCall()
+		{
+			// Registers keep what they held until the call from C# ends, also when C# called back in between.
+			Script s = new Script();
+			s.DoString("function make(n) local t = { n } if n > 0 then return make(n - 1), { t } end return t end\nfunction run() local a, b = {}, { make(50) } table.sort({ 3, 1, 2 }, function(x, y) local z = { x } return x < y end) local c = { a, b } return 1 end");
+			s.Call(s.Globals["run"]);
+
+			var fields = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+			object processor = typeof(Script).GetField("m_MainProcessor", fields).GetValue(s);
+			object stack = processor.GetType().GetField("m_ValueStack", fields).GetValue(processor);
+			Array items = (Array)stack.GetType().GetField("Items", fields).GetValue(stack);
+
+			foreach (object item in items)
+				Assert.IsNull(item.GetType().GetField("Object").GetValue(item));
+		}
+
+		[Test]
 		public void RegisterVm_RunsFewerInstructionsPerIteration()
 		{
 			// The interrupt handler first runs after 10000 instructions: the loop has then run 10000 divided
@@ -443,7 +460,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				iterations[k] = (int)s.Globals.Get("c").Number;
 			}
 
-			Assert.Greater(iterations[1], iterations[0] * 3 / 2, "register {0}, stack {1}", iterations[1], iterations[0]);
+			Assert.IsTrue(iterations[1] > iterations[0] * 3 / 2, string.Format("register {0}, stack {1}", iterations[1], iterations[0]));
 		}
 	}
 }

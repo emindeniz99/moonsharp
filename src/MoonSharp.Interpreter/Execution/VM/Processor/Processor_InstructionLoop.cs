@@ -51,12 +51,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// block in memory, never in a register. errorPtr is where Processing_LoopValue reads the address of
 		// a failure, the one after the failing instruction or YIELD_SPECIAL_TRAP: every instruction that can
 		// throw writes it first, and one that pushes a value can (stack overflow).
-		private LuaValue ExecuteInstructions(ref int errorPtr)
+		private LuaValue ExecuteInstructions(int instructionPtr, ref int errorPtr)
 		{
 			// This is the main loop of the processor, has a weird control flow and needs to be as fast as possible.
 			// This sentence is just a convoluted way to say "don't complain about gotos".
 
-			int instructionPtr = errorPtr;
 			int basePointer;
 			Instruction[] code;
 			ValueStack stack = m_ValueStack;
@@ -750,7 +749,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (instructionPtr < 0)
 					return m_ValueStack.Pop();
 
-				LuaValue result = ExecuteInstructions(ref instructionPtr);
+				LuaValue result;
+				int address = instructionPtr;
+
+				// SPIKE (register VM): straight into register code, without the instruction loop around it.
+				if (address == m_RootChunk.RegisterBase + 1)
+				{
+					address = RegisterLoop(ref instructionPtr, true);
+				}
+				else if (m_RootChunk.Code[address].FusedOpCode == OpCode.RegEnter && m_Debug.ActiveDebugger == null)
+				{
+					instructionPtr = address + 2; // after the BeginFn
+					RegisterStart(m_RootChunk.Code[address].Register);
+					address = RegisterLoop(ref instructionPtr, false);
+				}
+
+				if (address < 0 && address > YIELD_SPECIAL_TRAP)
+					result = m_ValueStack.Pop();
+				else
+					result = ExecuteInstructions(address, ref instructionPtr);
 
 				if (m_RaisedError == null)
 					return result;

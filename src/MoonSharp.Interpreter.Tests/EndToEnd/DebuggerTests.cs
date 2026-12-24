@@ -543,5 +543,25 @@ end)(10)", 4);
 				Assert.AreEqual("|", string.Join("|", seen.ToArray()), head);
 			}
 		}
+
+		[Test]
+		public void Debugger_ResetBreakPointsTakesTheOnesBeforeAway()
+		{
+			var debugger = new TestDebugger();
+			Script script = ScriptWith(debugger);
+			DynValue chunk = script.LoadString("local a = 1\nlocal b = 2\nlocal c = 3");
+			var stops = new List<string>();
+
+			foreach (int[] lines in new[] { new[] { 2, 3 }, new[] { 3 }, new int[0] })
+			{
+				debugger.Service.ResetBreakPoints(debugger.Sources.Last(), lines.ToDictionary(l => l, l => (DynamicExpression)null));
+				debugger.Lines.Clear();
+				script.Call(chunk);
+				stops.Add(string.Join(",", debugger.Lines.Select(l => l.ToString()).ToArray()));
+			}
+
+			// The first run also stops at its first statement, as the debugger has just been attached.
+			Assert.AreEqual("1,2,3|3|", string.Join("|", stops.ToArray()));
+		}
 	}
 }

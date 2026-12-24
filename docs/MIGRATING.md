@@ -4384,7 +4384,6 @@ why. The same for an event whose handler returns a value or has a `ref` paramete
 to the C# code that raises the event. Each Lua function is on the event as a delegate of its own, as with `+=` in C#. Raising it makes no
 garbage, but for a struct or enum that becomes userdata. The rules are those of other events: a function added twice runs twice, `remove`
 takes one and does nothing for a function that is not there, and an error in a handler reaches the C# code that raised the event.
-When a function was added twice with another one between, `remove` takes the last of the two, as in C#; other events take the first.
 
 Where a Lua function cannot be such a handler, `add` is a script error that names the event and the reason: more than four parameters, a `ref`
 or `out` parameter, or, on IL2CPP and NativeAOT, a type without generated bindings whose delegate has no compiled code. For the last,
@@ -4395,3 +4394,21 @@ With generated bindings, `add` and `remove` of every accessible event are compil
 **Affected:** a script that asks whether such an event exists (`obj.ScoreChanged` was an error), and code that calls
 `EventMemberDescriptor.CheckEventIsCompatible` to find such events: it accepts them now. Generated bindings need this version of the
 interpreter; those made by an older generator still work.
+
+## Script handlers are on the event like C# handlers
+
+**Before:** MoonSharp put one delegate on an event for all the script handlers of an object, and kept a list of them.
+
+**After:** each Lua function is on the event as a delegate of its own, as with `+=` in C#. Raising an `Action<string>` takes 62 ns and makes no
+garbage; it was 106 ns and 104 bytes. An `EventHandler` takes 109 ns instead of 168, and 112 bytes instead of 224, for the two objects that
+Lua gets. What a script or a host can notice:
+
+- A function that was added twice with another one between: `remove` takes the last of the two, as in C#. It took the first.
+- C# and Lua handlers run in the order in which they were added. All Lua handlers ran where the first of them was.
+- An event with its own `add` and `remove` gets a call for each Lua function, also a `remove` for one that was never added. It got one `add`
+  for the first handler and one `remove` for the last.
+- When such a `remove` throws, the function is still on the event, and adding it again makes two.
+
+An event whose handler has 5 to 16 parameters works as before, but for the first point, and so does one on a platform that cannot make the delegate.
+
+**Affected:** scripts that rely on that order, and events with accessors that count their calls.

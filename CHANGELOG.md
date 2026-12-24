@@ -121,6 +121,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Changed
 
+- C# events hold each Lua function as a delegate of its own, as with `+=` in C#: raising `Action<string>` makes no garbage (it was 104 bytes) and
+  takes 62 ns instead of 106, an `EventHandler` half of its 224 bytes. When a function was added twice, `remove` takes the last one.
 - The hosting worker, the command lines and the CoreCLR component for Java need the .NET 10 runtime instead of .NET 8, which gets
   no security fixes any more. The library itself is unchanged.
 - Loading a script is faster and makes less garbage: the lexer makes no object

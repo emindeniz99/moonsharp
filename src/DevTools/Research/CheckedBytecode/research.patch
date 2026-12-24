@@ -1,18 +1,6 @@
---- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
-+++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
-@@ -104,6 +104,9 @@
- 				i = ref code[instructionPtr];
- 
- 				dispatch:
-+				if (m_RootChunk.Trace != null && instructionPtr < m_RootChunk.Trace.Length && m_RootChunk.Trace[instructionPtr] != 0)
-+					DumpCheck.Compare(m_RootChunk.Trace[instructionPtr] - 1, stack.Count - CurrentBasePointer(), instructionPtr, ref i);
-+
- 				++instructionPtr;
- 
- 				switch (i.FusedOpCode)
 --- a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
-@@ -108,8 +108,18 @@
+@@ -108,8 +108,18 @@ namespace MoonSharp.Interpreter.Execution.VM
  		/// <summary>
  		/// Ends a chunk: its instructions become code, fused from <paramref name="fuseFrom"/> on.
  		/// </summary>
@@ -33,7 +21,7 @@
  
 --- a/src/MoonSharp.Interpreter/Execution/VM/DumpCheck.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/DumpCheck.cs
-@@ -20,7 +20,7 @@
+@@ -20,7 +20,7 @@ namespace MoonSharp.Interpreter.Execution.VM
  	/// One pass over each function in the order of the addresses, and one more from each jump that goes back to
  	/// code no way had reached: linear in the size of the dump.
  	/// </summary>
@@ -42,7 +30,7 @@
  	{
  		// What is known of a value on the stack.
  		const byte Any = 0;      // a value or the results of a call
-@@ -30,6 +30,36 @@
+@@ -30,6 +30,36 @@ namespace MoonSharp.Interpreter.Execution.VM
  		const byte LeFlag = 4;   // what LessEq leaves for CNot
  		const int Kinds = 5;
  
@@ -79,7 +67,7 @@
  		struct Function
  		{
  			public int Start, End, Parent, Upvalues, Locals, VarArgs;
-@@ -106,6 +136,9 @@
+@@ -105,6 +135,9 @@ namespace MoonSharp.Interpreter.Execution.VM
  				CheckOperands(f);
  				CheckFlow(f);
  			}
@@ -89,41 +77,9 @@
  		}
  
  		// ---- functions ----
---- a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
-+++ b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
-@@ -10,6 +10,10 @@
- 	/// </summary>
- 	internal sealed class ValueStack
- 	{
-+		// Research (src/DevTools/Research/CheckedBytecode): a popped slot becomes a list without values, which fails
-+		// when anything reads it as a value.
-+		internal static readonly bool Poison = Environment.GetEnvironmentVariable("MOONSHARP_STACKPOISON") != null;
-+
- 		internal LuaValue[] Items;
- 		internal int Count;
- 		int m_MaxCapacity;
-@@ -162,6 +166,8 @@
- 			if (WriteBarrier.IsFree || v.Object != null)
- 				slot.Object = null;
- 
-+			if (Poison) { slot.Type = DataType.Tuple; slot.Object = null; }
-+
- 			return v;
- 		}
- 
-@@ -177,6 +183,9 @@
- 				if (WriteBarrier.IsFree || items[i].Object != null)
- 					items[i].Object = null;
- 
-+			if (Poison)
-+				for (int i = newTop; i < oldTop; i++) { items[i].Type = DataType.Tuple; items[i].Object = null; }
-+
- 			Count = newTop;
- 		}
- 
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
-@@ -224,9 +224,15 @@
+@@ -216,9 +216,15 @@ namespace MoonSharp.Interpreter.Execution.VM
  				symbolMap.Add(s, symbolMap.Count);
  		}
  
@@ -139,26 +95,87 @@
  			SourceRef sourceRef = new SourceRef(sourceID, 0, 0, 0, 0, false);
  
  			using (BinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8))
-@@ -301,10 +307,19 @@
+@@ -282,20 +288,29 @@ namespace MoonSharp.Interpreter.Execution.VM
  					throw new ArgumentException("Invalid instruction count");
  
  				// Before any of it runs, and before the fusion pass reads it as code of the compiler.
--				DumpCheck.Check(m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau, previous);
+-				DumpCheck.Check(m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau);
 +				if (s_CheckDumps)
-+					DumpCheck.Check(m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau, previous);
++					DumpCheck.Check(m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau);
  
--				if (hasLocations)
+-				if ((flags & DUMP_FLAG_LOCATIONS) != 0)
 -					ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);
+-
+-				if ((flags & DUMP_FLAG_BLOCK) != 0)
 +				try
-+				{
-+					if (hasLocations)
+ 				{
+-					// Skipped, never believed: the code above is complete without it.
+-					int blockLength = br.ReadInt32();
++					if ((flags & DUMP_FLAG_LOCATIONS) != 0)
 +						ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);
++
++					if ((flags & DUMP_FLAG_BLOCK) != 0)
++					{
++						// Skipped, never believed: the code above is complete without it.
++						int blockLength = br.ReadInt32();
+ 
+-					if (blockLength < 0 || blockLength > stream.Length - stream.Position)
+-						throw new ArgumentException("Invalid block length");
++						if (blockLength < 0 || blockLength > stream.Length - stream.Position)
++							throw new ArgumentException("Invalid block length");
+ 
+-					stream.Seek(blockLength, SeekOrigin.Current);
++						stream.Seek(blockLength, SeekOrigin.Current);
++					}
 +				}
 +				catch
 +				{
 +					m_RootChunk.TraceKeep = false;
 +					throw;
-+				}
+ 				}
  
  				m_RootChunk.Seal(baseAddress);
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -104,6 +104,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				i = ref code[instructionPtr];
+ 
+ 				dispatch:
++				if (m_RootChunk.Trace != null && instructionPtr < m_RootChunk.Trace.Length && m_RootChunk.Trace[instructionPtr] != 0)
++					DumpCheck.Compare(m_RootChunk.Trace[instructionPtr] - 1, stack.Count - CurrentBasePointer(), instructionPtr, ref i);
++
+ 				++instructionPtr;
+ 
+ 				switch (i.FusedOpCode)
+--- a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
+@@ -10,6 +10,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 	/// </summary>
+ 	internal sealed class ValueStack
+ 	{
++		// Research (src/DevTools/Research/CheckedBytecode): a popped slot becomes a list without values, which fails
++		// when anything reads it as a value.
++		internal static readonly bool Poison = Environment.GetEnvironmentVariable("MOONSHARP_STACKPOISON") != null;
++
+ 		internal LuaValue[] Items;
+ 		internal int Count;
+ 		int m_MaxCapacity;
+@@ -159,6 +163,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			if (WriteBarrier.IsFree || v.Object != null)
+ 				slot.Object = null;
+ 
++			if (Poison) { slot.Type = DataType.Tuple; slot.Object = null; }
++
+ 			return v;
+ 		}
+ 
+@@ -174,6 +180,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				if (WriteBarrier.IsFree || items[i].Object != null)
+ 					items[i].Object = null;
+ 
++			if (Poison)
++				for (int i = newTop; i < oldTop; i++) { items[i].Type = DataType.Tuple; items[i].Object = null; }
++
+ 			Count = newTop;
+ 		}
  

@@ -184,9 +184,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   source: 36% fewer instructions on Mono and 17% on .NET 8, 32% fewer bytes; on
   Mono a load took 5.5 times Lua 5.2's time and takes 3.6 times
   ([docs/research/2026-12-24-parser.md](docs/research/2026-12-24-parser.md)).
-- A game starts faster ([docs/game-start.md](docs/game-start.md)): the first use of a C# type takes a third of the time with
-  generated bindings and half with reflection, a chunk keeps its text once, and a program that uses the DLL no longer reads
-  the names of all types at its first `Script`.
+- A game starts faster ([docs/game-start.md](docs/game-start.md)): the first `Script` finds its library without
+  reflection, the first use of a C# type takes a third of the time with generated bindings and half with reflection, a
+  chunk keeps its text once, and a program that uses the DLL no longer reads the names of all types at its first `Script`.
 - Integer keys stored one after the other take one entry of a table's hash
   part for their place in the order of `pairs`, not one each, also when the
   table has a named field first or starts at 0; a table filled from key 2 on

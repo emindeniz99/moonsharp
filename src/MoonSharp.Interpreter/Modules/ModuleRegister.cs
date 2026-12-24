@@ -12,7 +12,7 @@ namespace MoonSharp.Interpreter
 	/// <summary>
 	/// Class managing modules (mostly as extension methods)
 	/// </summary>
-	public static class ModuleRegister
+	public static partial class ModuleRegister
 	{
 		/// <summary>
 		/// Register the core modules to a table
@@ -117,13 +117,19 @@ namespace MoonSharp.Interpreter
 						table.Set(m.Name, cb);
 						break;
 					case ModuleMemberKind.Init:
-						m.Method.Invoke(null, new object[2] { gtable, table });
+						if (m.Init != null)
+							m.Init(gtable, table);
+						else
+							m.Method.Invoke(null, new object[2] { gtable, table });
 						break;
 					case ModuleMemberKind.LuaFunction:
-						RegisterLazyScriptField(m.Field, table, m.Name);
+						RegisterLazyScriptField(m.Code ?? (string)m.Field.GetValue(null), table, m.Name);
 						break;
 					case ModuleMemberKind.Constant:
-						RegisterScriptFieldAsConst(m.Field, null, table, t, m.Name);
+						if (m.Field != null)
+							RegisterScriptFieldAsConst(m.Field, null, table, t, m.Name);
+						else
+							table.Set(m.Name, DynValue.NewNumber(m.Number));
 						break;
 				}
 			}
@@ -160,6 +166,10 @@ namespace MoonSharp.Interpreter
 			public bool MovesValues;
 			public MethodInfo Method;
 			public FieldInfo Field;
+			// Of the standard library, in place of Method and Field.
+			public Action<Table, Table> Init;
+			public string Code;
+			public double Number;
 		}
 
 		private static readonly Dictionary<Type, ModuleRegistration> s_Registrations = new Dictionary<Type, ModuleRegistration>();
@@ -179,17 +189,22 @@ namespace MoonSharp.Interpreter
 					return reg;
 			}
 
-			try
-			{
-				reg = BuildRegistration(t);
-			}
-			catch (Exception)
-			{
-				// Reflection failed somewhere: the uncached path rethrows it where it always did.
-				reg = null;
-			}
+			reg = LibraryRegistration(t);
 
-			Interop.UserDataRegistries.UnloadableTypes.Watch(t);
+			if (reg == null)
+			{
+				try
+				{
+					reg = BuildRegistration(t);
+				}
+				catch (Exception)
+				{
+					// Reflection failed somewhere: the uncached path rethrows it where it always did.
+					reg = null;
+				}
+
+				Interop.UserDataRegistries.UnloadableTypes.Watch(t);
+			}
 
 			lock (s_Registrations)
 			{
@@ -225,7 +240,7 @@ namespace MoonSharp.Interpreter
 
 					var func = (Func<ScriptExecutionContext, CallbackArguments, DynValue>)Delegate.CreateDelegate(typeof(Func<ScriptExecutionContext, CallbackArguments, DynValue>), mi);
 					string name = (!string.IsNullOrEmpty(attr.Name)) ? attr.Name : mi.Name;
-					members.Add(new ModuleMember { Kind = ModuleMemberKind.Callback, Name = name, Callback = func, IsLibrary = t.Assembly == typeof(ModuleRegister).Assembly, BuiltinId = Execution.VM.Processor.BuiltinId(t, name), MovesValues = Execution.VM.Processor.MovesValues(t, name) });
+					members.Add(t.Assembly == typeof(ModuleRegister).Assembly ? LibraryFunction(t, name, func) : new ModuleMember { Kind = ModuleMemberKind.Callback, Name = name, Callback = func });
 				}
 				else if (mi.Name == "MoonSharpInit")
 				{
@@ -254,6 +269,12 @@ namespace MoonSharp.Interpreter
 			}
 
 			return new ModuleRegistration { Namespace = moduleAttr.Namespace, Members = members.ToArray() };
+		}
+
+		private static ModuleMember LibraryFunction(Type module, string name, Func<ScriptExecutionContext, CallbackArguments, DynValue> function)
+		{
+			return new ModuleMember { Kind = ModuleMemberKind.Callback, Name = name, Callback = function, IsLibrary = true,
+				BuiltinId = Execution.VM.Processor.BuiltinId(module, name), MovesValues = Execution.VM.Processor.MovesValues(module, name) };
 		}
 
 		/// <summary>
@@ -332,10 +353,8 @@ namespace MoonSharp.Interpreter
 		/// on its first call instead of in every new Script. It is a C# function whose calls tail-call the
 		/// compiled function, so the Lua code runs exactly as if it had been registered compiled.
 		/// </summary>
-		private static void RegisterLazyScriptField(FieldInfo fi, Table table, string name)
+		private static void RegisterLazyScriptField(string code, Table table, string name)
 		{
-			string code = fi.GetValue(null) as string;
-
 			// The source is registered now, as before, so chunk names ("chunk_1") do not change.
 			Script script = table.OwnerScript;
 			SourceCode source = script.AddFunctionSource(code, name);

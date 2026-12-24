@@ -17,7 +17,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 		public static void MoonSharpInit(Table globalTable, Table stringTable)
 		{
-			UserData.RegisterType<DynamicExprWrapper>(InteropAccessMode.HideMembers);
+			Interop.UserDataRegistries.TypeDescriptorRegistry.RegisterLater<DynamicExprWrapper>(InteropAccessMode.HideMembers);
 		}
 
 		// About what the syntax tree of an expression takes per character.

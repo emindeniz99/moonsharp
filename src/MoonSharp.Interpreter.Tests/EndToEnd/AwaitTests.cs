@@ -407,17 +407,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			string[] calls = { "pcall(f)", "pcall(function() f() end)", "pcall(function() return f() end)", "pcall(pcall, f)", "xpcall(f, function(m) return m end)",
 				"coroutine.resume(coroutine.create(f))", "pcall(coroutine.wrap(f))", "pcall(tostring, setmetatable({}, { __tostring = f }))",
-				"pcall(function() return setmetatable({}, { __index = f }).x end)", "pcall(ipairs, setmetatable({}, { __ipairs = f }))" };
+				"pcall(function() return setmetatable({}, { __index = f }).x end)", "pcall(ipairs, setmetatable({}, { __ipairs = f }))" }; // the last one: Lua 5.5 has no __ipairs
 
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
 			foreach (bool luaPositions in new[] { false, true })
 			{
-				foreach (string call in calls)
+				foreach (string call in version == LuaVersion.Lua52 ? calls : calls.Take(calls.Length - 1))
 				{
 					string[] results = new string[2];
 
 					for (int wait = 0; wait < 2; wait++)
 					{
-						Script s = new Script(CoreModules.Preset_Complete);
+						Script s = new Script(CoreModules.Preset_Complete, version);
 						s.Options.UseLuaErrorLocations = luaPositions;
 						TaskCompletionSource<DynValue> work = new TaskCompletionSource<DynValue>();
 						s.Globals["f"] = DynValue.NewCallback((c, a) =>

@@ -344,5 +344,73 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					Assert.AreEqual("thread " + i, results[i]);
 			}
 		}
+
+		static readonly InteropAccessMode?[] s_Modes = { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized, null };
+
+		// Null: the descriptor of the source generator.
+		static void Register(Type t, InteropAccessMode? mode)
+		{
+			if (mode == null)
+				UserData.RegisterType(MoonSharp.Generated.GeneratedUserData.CreateDescriptor(t));
+			else
+				UserData.RegisterType(t, mode.Value);
+		}
+
+		[MoonSharpUserData]
+		public class BoxSink
+		{
+			internal List<object> Seen = new List<object>();
+			public object Field;
+			public object Property { set { Seen.Add(value); } }
+			public object this[object key] { get { Seen.Add(key); return null; } set { Seen.Add(value); } }
+			public void Two(object a, object b) { Seen.Add(a); Seen.Add(b); }
+			public void Params(params object[] a) { Seen.AddRange(a); }
+			public void Array(object[] a) { Seen.AddRange(a); }
+		}
+
+		// Two threads that lock the arguments of Two(true, false) and Two(false, true) hang when every true is one
+		// object, and a host that writes into its box would change true for every script.
+		[Test]
+		public void InteropArguments_EveryObjectArgumentHasABoxOfItsOwn()
+		{
+			using (new RegistrySnapshot(typeof(BoxSink), typeof(object[])))
+			{
+				UserData.RegisterType<object[]>();
+
+				foreach (InteropAccessMode? mode in s_Modes)
+				{
+					UserData.UnregisterType<BoxSink>();
+					Register(typeof(BoxSink), mode);
+
+					foreach (string value in new[] { "true", "false", "1", "255" })
+					{
+						var sink = new BoxSink();
+						var items = new object[2];
+						Script script = new Script();
+						script.Globals["o"] = sink;
+						script.Globals["items"] = items;
+						script.DoString("local x = " + value + @"
+							o:Two(x, x) o:Params(x, x) o:Array({ x, x })
+							o.Property = x o.Property = x
+							local _ = o[x] _ = o[x] o[1.5] = x
+							items[0] = x items[1] = x");
+						sink.Seen.AddRange(items);
+
+						for (int i = 0; i < 2; i++)
+						{
+							script.DoString("o.Field = " + value);
+							sink.Seen.Add(sink.Field);
+						}
+
+						string which = (mode.HasValue ? mode.ToString() : "generated") + " " + value;
+						Assert.AreEqual(15, sink.Seen.Count, which);
+
+						for (int i = 0; i < sink.Seen.Count; i++)
+							for (int k = 0; k < i; k++)
+								Assert.AreNotSame(sink.Seen[k], sink.Seen[i], which + ", " + k + " and " + i);
+					}
+				}
+			}
+		}
 	}
 }

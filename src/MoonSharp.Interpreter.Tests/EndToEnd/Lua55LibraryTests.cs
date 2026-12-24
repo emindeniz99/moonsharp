@@ -513,5 +513,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_GmatchFromAPositionBeforeTheText()
+		{
+			Check(new string[]
+			{
+				@"local n = 0 for m in (""hello""):gmatch(""%a+"", math.mininteger) do n = n + #m end for m in (""hello""):gmatch(""%a"", -2^40) do n = n + 1 end for m in (""hello""):gmatch(""%a"", math.maxinteger) do n = n + 100 end return n",
+				@"10",
+			});
+		}
+
 	}
 }

@@ -209,3 +209,5 @@ return tonumber("10", 4294967298)
 return tonumber(10, 2.5)
 return string.format("%c%c", 65, 66.0), string.format("%c", "67")
 return string.format("%c", 65.5)
+# gmatch from a position before the text
+local n = 0 for m in ("hello"):gmatch("%a+", math.mininteger) do n = n + #m end for m in ("hello"):gmatch("%a", -2^40) do n = n + 1 end for m in ("hello"):gmatch("%a", math.maxinteger) do n = n + 100 end return n

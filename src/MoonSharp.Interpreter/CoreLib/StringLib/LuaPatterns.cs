@@ -221,7 +221,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (executionContext != null && executionContext.Lua55)
 			{
 				int init = OptInt(executionContext, args, 2, "gmatch", 1);
-				start = init > 0 ? Math.Min(init - 1, s.Length + 1) : init == 0 || -init > s.Length ? 0 : s.Length + init;
+				start = init > 0 ? Math.Min(init - 1, s.Length + 1) : init == 0 || init < -s.Length ? 0 : s.Length + init;
 			}
 
 			var state = new GMatchState { Src = s, Pat = p, Pos = start };

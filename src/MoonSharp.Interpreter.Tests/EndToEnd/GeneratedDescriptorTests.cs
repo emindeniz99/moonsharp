@@ -137,6 +137,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			typeof(InteropModesTests.Vault),
 			typeof(InteropModesTests.IntContainer),
 			typeof(InteropModesTests.LastContainer),
+			typeof(InteropModesTests.HardToGenerate),
+			typeof(InteropModesTests.ObsoleteStruct),
 		};
 
 		/// <summary>

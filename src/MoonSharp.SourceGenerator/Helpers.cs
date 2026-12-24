@@ -57,7 +57,7 @@ namespace MoonSharp.SourceGenerator
 			if (KnownSymbols.Is(t, m_Known.Closure))
 				return Use(prefix, "ToClosure", v, Simple("global::MoonSharp.Interpreter.Closure", "ToClosure", "Function", "v.Function"));
 
-			if (t.TypeKind == TypeKind.Enum)
+			if (t.TypeKind == TypeKind.Enum && !KnownSymbols.IsObsoleteError(t))
 				return Use(prefix, EnumHelperName(t), v, EnumHelper((INamedTypeSymbol)t));
 
 			bool nullable = t.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
@@ -100,7 +100,7 @@ namespace MoonSharp.SourceGenerator
 				case SpecialType.System_String: return UseArgument(prefix, "ToStringValue", a, SimpleArgument("string", "ToStringValue", "String", "args.StringAt(i)"));
 			}
 
-			if (t.TypeKind == TypeKind.Enum)
+			if (t.TypeKind == TypeKind.Enum && !KnownSymbols.IsObsoleteError(t))
 				return UseArgument(prefix, EnumHelperName(t), a, EnumHelper((INamedTypeSymbol)t, true));
 
 			if (KnownSymbols.Is(t, m_Known.Table))

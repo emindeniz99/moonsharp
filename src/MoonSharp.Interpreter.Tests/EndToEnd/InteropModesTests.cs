@@ -96,6 +96,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[MoonSharpUserData]
 		public class LastContainer : StaticContainer { }
 
+		// Only generated code can get these wrong: each one used to stop the build or the registration.
+		[MoonSharpUserData]
+		public class HardToGenerate
+		{
+			public int Count;
+
+			[Obsolete("an error for C# code", true)]
+			public int Old() { return 1; }
+			[Obsolete("an error for C# code", true)]
+			public int OldValue { get; set; }
+		}
+
+		[MoonSharpUserData]
+		public partial struct ObsoleteStruct
+		{
+			public int X;
+			[Obsolete("an error for C# code", true)]
+			public int Old() { return ++X; }
+		}
+
 		static readonly InteropAccessMode?[] Modes =
 		{
 			InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized, null, // null: generated
@@ -193,6 +213,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			Check(typeof(Vault), new Type[0],
 				"o.Secret", "ScriptRuntimeException", "o:Spy()", "ScriptRuntimeException", "o.Shown", "4", "o.Opened, o:Open()", "5 6");
+		}
+
+		[Test]
+		public void InteropModes_MembersThatAreHardToGenerateWork()
+		{
+			Check(typeof(HardToGenerate), new Type[0],
+				"o:Old(), (function() o.OldValue = 4 return o.OldValue end)()", "1 4");
+			Check(typeof(ObsoleteStruct), new Type[0], "(function() o.X = 1 return o:Old(), o.X end)()", "2 2");
 		}
 	}
 }

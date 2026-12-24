@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      A made-up game that runs for hours in minutes: README.md. net45 is for Mono.
+    -->
+    <PropertyGroup>
+        <TargetFrameworks>net8.0;net45</TargetFrameworks>
+        <OutputType>Exe</OutputType>
+        <LangVersion>9.0</LangVersion>
+        <Optimize>true</Optimize>
+        <IsPackable>false</IsPackable>
+        <!-- One generation 2 at a time, and none that is still running when the memory is read. -->
+        <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(TargetFramework)' == 'net45'">
+        <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    </ItemGroup>
+
+</Project>

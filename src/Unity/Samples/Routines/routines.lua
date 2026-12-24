@@ -14,7 +14,8 @@
 
 routines = {}
 
--- One routine is one index in these lists.
+-- One routine is one index in these lists. No owner and no condition are false, not nil: a nil in the middle of a
+-- list that is filled again later costs memory each time.
 local threads, owners, wakes, conditions = {}, {}, {}, {}
 local count, now = 0, 0
 
@@ -30,7 +31,7 @@ local function worker()
 	while true do
 		local f, owner = next_function, next_owner
 		next_function, next_owner = nil, nil
-		f(owner)
+		f(owner or nil)
 		coroutine.yield(finished)
 	end
 end
@@ -60,7 +61,7 @@ local function step(i)
 	elseif type(wait) == "function" then
 		conditions[i] = wait
 	else
-		conditions[i] = nil
+		conditions[i] = false
 		wakes[i] = now + (wait or 0)
 	end
 end
@@ -77,14 +78,15 @@ function routines.start(f, owner)
 		thread = coroutine.create(worker)
 	end
 
-	next_function, next_owner = f, owner
+	next_function, next_owner = f, owner or false
 	count = count + 1
-	threads[count], owners[count], wakes[count] = thread, owner, now
+	threads[count], owners[count], wakes[count], conditions[count] = thread, owner or false, now, false
 	step(count)
 end
 
 --- Ends the routines of an owner where they wait. In Lua 5.5 their variables to be closed are closed.
 function routines.stop(owner)
+	if owner == nil then return end -- routines without an owner end with routines.stop_all
 	for i = 1, count do
 		if owners[i] == owner and threads[i] then
 			local thread = threads[i]
@@ -119,10 +121,10 @@ function routines.update(dt)
 		else
 			local condition = conditions[i]
 
-			if condition == nil then
+			if not condition then
 				if wakes[i] <= now then step(i) end
 			else
-				local ok, met = pcall(condition, owners[i])
+				local ok, met = pcall(condition, owners[i] or nil)
 
 				if not ok then
 					local thread = threads[i]

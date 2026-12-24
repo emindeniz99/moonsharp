@@ -28,45 +28,49 @@ folder and name it in `LD_LIBRARY_PATH`. `BENCH_LUA="jit.off()"` turns its compi
 
 ## Result, 2026-12-24
 
-MoonSharp `155419a`, xLua-NG `97445951`, both built with Unity 6000.0.85f1's tools, stripping Minimal, clang 18, on a shared
-virtual machine (Xeon, 2.3 GHz, Linux x64). 25 runs of each in turn, on one core. A cell is the median of the 25.
+MoonSharp `a92c9969`, xLua-NG `dcca5e2a`, both built with Unity 6000.0.85f1's tools, stripping Minimal, clang 18, on a shared
+virtual machine (Xeon, 2.1 GHz, Linux x64). 25 runs of each in turn, on one core, while other programs used the other three. A
+cell is the best of the 25. MoonSharp's medians are 3 to 7% higher, for `csharp_reads_field` 20%.
 
 Nanoseconds per step:
 
 | Program | MoonSharp | xLua-NG, Lua 5.5.1 | LuaJIT | LuaJIT, compiler off |
 |---|---:|---:|---:|---:|
-| `game_entities` | 7,965 | 2,550 | 243 | 1,779 |
-| `game_vectors` | 1,321 | 349 | 1.3 | 186 |
-| `game_particles` | 5,639 | 1,727 | 136 | 1,300 |
-| `game_path` | 185,355 | 52,995 | 21,500 | 30,158 |
-| `game_events` | 683 | 153 | 7.6 | 87.1 |
-| `game_inventory` | 13,448 | 4,858 | 1,785 | 2,385 |
-| `game_results` | 226 | 74.6 | 3.9 | 30.6 |
-| `game_behaviour` | 593 | 174 | 65.2 | 109 |
-| `game_parse` | 4,023 | 1,029 | 512 | 548 |
+| `game_entities` | 10,754 | 3,247 | 310 | 2,325 |
+| `game_vectors` | 1,543 | 464 | 1.6 | 243 |
+| `game_particles` | 6,960 | 2,181 | 168 | 1,657 |
+| `game_path` | 229,562 | 69,778 | 24,222 | 38,498 |
+| `game_events` | 912 | 197 | 9.6 | 111 |
+| `game_inventory` | 16,196 | 6,554 | 2,275 | 3,161 |
+| `game_results` | 282 | 98.5 | 5.0 | 40.1 |
+| `game_behaviour` | 754 | 223 | 77.2 | 141 |
+| `game_parse` | 5,238 | 1,370 | 659 | 720 |
 
-LuaJIT's compiler leaves out work whose result nothing reads, so 1.3 ns for `game_vectors` is not the cost of that work.
+LuaJIT's compiler leaves out work whose result nothing reads, so 1.6 ns for `game_vectors` is not the cost of that work.
 docs/choosing.md leaves that program out of its LuaJIT range.
 
 Calls, against Lua 5.5.1:
 
 | Call | MoonSharp, ns | xLua-NG, ns | MoonSharp, bytes | xLua-NG, bytes |
 |---|---:|---:|---:|---:|
-| `call_method` | 203 | 59.7 | 0 | 0 |
-| `read_property` | 214 | 68.0 | 36 | 0 |
-| `write_property` | 142 | 56.5 | 26 | 0 |
-| `call_string` | 158 | 129 | 0 | 64 |
-| `call_struct` | 648 | 146 | 109 | 0 |
-| `csharp_calls_numbers` | 243 | 37.6 | 0 | 0 |
-| `csharp_calls_object` | 892 | 66.2 | 44 | 0 |
-| `csharp_calls_string` | 195 | 93.9 | 0 | 64 |
-| `csharp_reads_field` | 21.0 | 48.7 | 0 | 0 |
+| `call_method` | 266 | 73.1 | 0 | 0 |
+| `read_property` | 173 | 70.4 | 0 | 0 |
+| `write_property` | 176 | 66.3 | 0 | 0 |
+| `call_string` | 213 | 167 | 0 | 64 |
+| `call_struct` | 369 | 192 | 96 | 0 |
+| `csharp_calls_numbers` | 163 | 55.0 | 0 | 0 |
+| `csharp_calls_object` | 192 | 96.0 | 64 | 0 |
+| `csharp_calls_string` | 118 | 137 | 0 | 64 |
+| `csharp_reads_field` | 30.7 | 82.4 | 0 | 0 |
 
-- MoonSharp's three `csharp_calls_*` rows are from a second run of 25, with `2464ffe`. In the first one `Bench.cs` did not
-  list its delegate types, so they had no generated bindings: 309, 904 and 209 ns. xLua-NG's calls differed by at most 3%
-  between the two runs, although the machine compiled something else during part of the second.
-- `write_property` in MoonSharp allocates a `DynValue` for the number (.NET 8 counts 32 bytes), except for small whole numbers,
-  which are cached. A benchmark that writes a constant shows 0.
+- **Compare the columns, not this table with an older one.** On the morning of the same day the machine was faster: the medians
+  of the LuaJIT column are 1.34 times what they were then, those of MoonSharp's programs 1.31 times.
+- Against xLua-NG, MoonSharp's calls got faster since that morning (`155419a`, `2464ffe`): a Lua function with two numbers took
+  6.5 times as long and takes 3.0 now, one with an object 13.5 and 2.0, a struct there and back 4.4 and 1.9.
+  [What was cut](../../../../docs/research/2026-12-24-host-calls.md).
+- MoonSharp's bytes are a `UserData` for each object from C#, and for a struct its box as well. The first
+  version of this program collected before every round. New objects then filled holes in old blocks, the heap grew less, and it
+  showed 44 bytes for the 64 of a `UserData`.
 - xLua-NG makes a C# string for each Lua string that reaches C#. Structs and objects stay in Lua's own memory, which the
   byte columns do not count.
 
@@ -83,6 +87,6 @@ with generated bindings and of one without. 25 runs of each library in turn, the
 | `read_property` | 209 | 712 | 3.4 | 70.5 | 604 | 8.6 |
 | `write_property` | 161 | 644 | 4.0 | 59.2 | 614 | 10.4 |
 
-MoonSharp `759adf3`, xLua-NG as in "Result".
+MoonSharp `759adf3`, xLua-NG `97445951`, in the morning of 2026-12-24. Not run again since.
 
 **Not measured:** ARM, phones, Windows, macOS, Unity's Mono, LuaJIT on ARM, reflection bindings, Lua's own garbage collector.

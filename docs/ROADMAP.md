@@ -64,7 +64,7 @@ chat or a pull request.
 | Target | State in this fork |
 |---|---|
 | .NET 10 | Tested in CI (unit tests, fixtures); the hosts run on it. |
-| .NET 11 | Unit and embedded suite, corpus, NativeAOT and the recursions of `EndlessRecursions` run by hand with 11.0.1 on 2026-12-24, all passed. Not in CI. |
+| .NET 11 | Unit and embedded suite, corpus, NativeAOT and the recursions of `EndlessRecursions` run by hand with 11.0.1 on 2026-12-24, all passed. The unit suite runs in CI (`docker-ci`). |
 | .NET 8 | Without security fixes since 2026-11-10. The unit suite runs on it in CI (`docker-ci`), for games whose servers still use it. |
 | Browser (.NET 10 WebAssembly) | Two builds, interpreter (default) and AOT; each tested in CI in Chromium, Firefox and WebKit with Playwright (the whole corpus and the Web Worker path), with its own first-load budget check ([hosting.md](hosting.md), "Browser budget"). Real phones and Safari not tested. |
 | Java 17+ (worker process) | Tested in CI, with a Spring Boot 4 sample. |

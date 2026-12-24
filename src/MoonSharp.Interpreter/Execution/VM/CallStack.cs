@@ -13,6 +13,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		CallStackItem[] m_Items;
 		int m_Count;
 		int m_MaxCapacity;
+		// Below this, frames above the count can hold what a register call set: its return clears nothing, and the next one sets it again.
+		int m_Used;
 		readonly Script m_Script;
 
 		public CallStack(int initialCapacity, int maxCapacity, Script script)
@@ -30,6 +32,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			get { return m_MaxCapacity; }
 			set
 			{
+				ClearUnused();
 				m_MaxCapacity = value;
 
 				if (m_Items.Length > value && m_Count <= value)
@@ -47,10 +50,49 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		public ref CallStackItem Push()
 		{
+			if (m_Count < m_Used)
+				ClearUnused();
+
 			if (m_Count == m_Items.Length)
 				Grow();
 
 			return ref m_Items[m_Count++];
+		}
+
+		/// <summary>
+		/// Register code: adds a frame for <see cref="RemoveRegisterCall"/> and returns it. The caller sets BasePointer, ArgCount,
+		/// ReturnAddress and CCalls, which are those of an earlier call.
+		/// </summary>
+		public ref CallStackItem PushRegisterCall(Closure function)
+		{
+			if (m_Count == m_Items.Length)
+				Grow();
+
+			ref CallStackItem frame = ref m_Items[m_Count++];
+
+			// A store of a reference costs more than this look, and a loop calls the same function again and again.
+			if (!ReferenceEquals(frame.Function, function))
+				frame.Function = function;
+
+			frame.Debug_EntryPoint = function.EntryPointByteCodeLocation;
+			frame.Flags = CallStackItemFlags.RegisterCall | CallStackItemFlags.RegisterFrame;
+			frame.SavedPc = 0;
+
+			if (m_Count > m_Used)
+				m_Used = m_Count;
+
+			return ref frame;
+		}
+
+		/// <summary>
+		/// Clears what <see cref="RemoveRegisterCall"/> left: the functions there would stay alive.
+		/// </summary>
+		public void ClearUnused()
+		{
+			if (m_Used > m_Count)
+				Array.Clear(m_Items, m_Count, m_Used - m_Count);
+
+			m_Used = 0;
 		}
 
 		private void Grow()
@@ -68,6 +110,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		public void Shrink(int capacity)
 		{
+			ClearUnused();
+
 			if (m_Count == 0 && m_Items.Length > 16 * capacity)
 				m_Items = new CallStackItem[capacity];
 		}
@@ -109,16 +153,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Register code: removes the top frame, one that register code pushed. Only these fields are set.
+		/// Register code: removes the top frame, one of <see cref="PushRegisterCall"/>.
 		/// </summary>
 		public void RemoveRegisterCall()
 		{
 			ref CallStackItem frame = ref m_Items[--m_Count];
-			frame.Function = null;
-			frame.Flags = CallStackItemFlags.None;
-			frame.CCalls = 0;
-			frame.SavedPc = 0;
-			frame.Debug_EntryPoint = 0;
 
 			if (frame.Debug_Symbols != 0)
 				frame.Clear(); // Processor.CompleteFrame
@@ -133,11 +172,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>After <see cref="CropAtCount"/>, for a count that fell below <paramref name="count"/>.</summary>
 		public void RestoreCount(int count)
 		{
+			ClearUnused();
 			m_Count = count;
 		}
 
 		public void ClearUsed()
 		{
+			ClearUnused();
 			Array.Clear(m_Items, 0, m_Count);
 			m_Count = 0;
 		}

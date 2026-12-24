@@ -232,6 +232,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (m_RegisterTop != 0)
 			{
 				ClearRegisters();
+				m_ExecutionStack.ClearUnused();
 
 				if (m_State == CoroutineState.Suspended || m_State == CoroutineState.ForceSuspended)
 					ForgetDeadLocals(LET_GO_LEVELS);

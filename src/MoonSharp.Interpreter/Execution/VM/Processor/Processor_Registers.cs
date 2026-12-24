@@ -2375,6 +2375,46 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 
 					case ROp.Call:
+						// The usual call: a Lua function with a fixed number of arguments and parameters, for which there is room.
+						if ((uint)ins.N < 64 && items[bp + ins.A].Type == DataType.Function)
+						{
+							int function = bp + ins.A;
+							Closure closure = (Closure)items[function].Object;
+							RegisterProto callee = RegisterCodeOf(closure);
+
+							if (callee != null && callee.VarArgs < 0 && function + 1 + callee.FrameSize <= items.Length)
+							{
+								int arguments = ins.N;
+								ref CallStackItem caller = ref m_ExecutionStack.Peek();
+								caller.SavedPc = pc;
+								int cCalls = caller.CCalls;
+
+								bp = function + 1;
+								ref CallStackItem frame = ref m_ExecutionStack.PushRegisterCall(closure);
+								frame.BasePointer = bp;
+								frame.ArgCount = 0;
+								frame.ReturnAddress = resume;
+								frame.CCalls = cCalls;
+
+								p = callee;
+								code = p.Code;
+								K = p.K;
+								pc = 0;
+								upvalues = closure.Upvalues;
+
+								for (int k = arguments; k < p.Parameters; k++)
+									items[bp + k].SetNil();
+
+								int top = bp + p.FrameSize;
+								m_ValueStack.Count = top;
+
+								if (top > m_RegisterTop)
+									m_RegisterTop = top;
+
+								continue;
+							}
+						}
+						goto case ROp.CallT;
 					case ROp.IterCall:
 					case ROp.CallT:
 						{
@@ -2472,13 +2512,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 
 							{
-								ref CallStackItem frame = ref m_ExecutionStack.Push();
+								ref CallStackItem frame = ref m_ExecutionStack.PushRegisterCall(closure);
 								frame.BasePointer = a + 1;
 								frame.ArgCount = 0;
 								frame.ReturnAddress = ins.Op == ROp.CallT ? resume + 2 : resume;
-								frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
-								frame.Function = closure;
-								frame.Flags = CallStackItemFlags.RegisterCall | CallStackItemFlags.RegisterFrame;
 								frame.CCalls = cCalls;
 
 								if (callee.VarArgs >= 0)

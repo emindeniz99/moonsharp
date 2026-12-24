@@ -411,6 +411,30 @@ after every 1 to 13 instructions and measures there, in CI. With the three fault
 29,400 programs and 30 million yields, print none now. It also compares at each line that a program prints how many tables and functions the value stack refers to: register
 code may not hold more than stack code. Without the letting go that failed at 1,840 of 3,121 places, now at none of 19,812 (six seeds).
 
+## A shorter way for the usual call
+
+The plan for the next engine asks for a quick case for a fixed number of arguments and a frame without stores of references, and says to stop below 10%. Branch
+`perf/register-calls`, against `b6e1ce36`. Best time / best time of the base, geometric means, [C]:
+
+| Programs | NativeAOT: both | the quick case alone | Mono: both | the quick case alone |
+|---|---:|---:|---:|---:|
+| `call_2_ret1`: `s = f(s, i)` in a loop | 0.91 | 0.93 | 0.91 | 0.93 |
+| nine cases of `call_` (five are `pcall`) | 0.97 | 0.98 | 0.96 | 0.98 |
+| `fib18` | 0.94 | 0.94 | 0.92 | 0.97 |
+| three cases of `method_` | 0.94 | 0.97 | 0.94 | 0.96 |
+| the nine games | 0.99 | 1.00 | 0.98 | 0.98 |
+
+"Both" is one run of six rounds; one of seven before it gave the same within 0.02. The base against itself was 0.99 to 1.01 in these means. `game_events` got slower in every run,
+1.03 to 1.05; why is not known.
+
+- **The quick case** sends `Call` with a function that has register code, at most 63 arguments and room on the stack past the tests for the others.
+- **The frame:** a return leaves the frame as it is, and the next call stores the function only when it is another one. What is left is cleared before any other frame goes there and when
+  the call from C# returns. Until then a function that nobody refers to any more stays alive.
+
+**Verdict: stopped, not for merging.** A plain call gains 9%, the games 1 to 2%. The rest of a call is work that it needs: the frame's numbers, the registers of the callee, the way back.
+A store of a reference costs more as IL2CPP code, so a measurement there could still change this; none was made. The unit suite (2,490) and 300 random programs with yields
+and measurements pass with it; the stress build, NativeAOT's suite and Mono's were not run.
+
 ## Repeating it
 
 ```sh

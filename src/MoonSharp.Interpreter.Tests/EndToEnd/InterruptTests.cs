@@ -605,5 +605,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.GreaterOrEqual(calls, code.Contains("x x") ? 4 : 35, code);
 			}
 		}
+
+		// It went over a string of a million characters in one step.
+		[Test]
+		public void Interrupt_EmptyMatchesAreWork()
+		{
+			foreach (string code in new[] {
+				"s:gsub('', '')",
+				"s:gsub('', { a = 1 })",
+			})
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.DoString("s = ('\\1'):rep(1000000)");
+				int calls = 0;
+				s.Options.InterruptHandler = n => { calls++; return false; };
+				s.DoString(code);
+				Assert.GreaterOrEqual(calls, 10, code);
+			}
+		}
 	}
 }

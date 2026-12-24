@@ -375,7 +375,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					else
 						ms.AddValue(executionContext, b, repl, s, e);
 
-					ms.Step((b.Length - before) >> 4);
+					ms.Step(1 + ((b.Length - before) >> 4)); // an empty pattern has no step of its own
 					LongText.CheckLength(b.Length);
 				}
 

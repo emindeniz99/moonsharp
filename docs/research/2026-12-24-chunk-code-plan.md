@@ -96,7 +96,7 @@ used again, because old error objects hold them.
 - The other direction: a closure, a suspended coroutine, a `gmatch` callback and a `ToDelegate` delegate each keep their chunk.
 - Results, `return ...`, `pcall` and errors across two chunks. The random programs put everything into one chunk, so `kinds.py` needs a mode that
   loads its functions one by one. **Without that mode the suites would not see the mistake described above** [U].
-- `ChunkGrowth` at 1,000 and 10,000 chunks: flat, apart from the 100 bytes.
+- `ChunkGrowth` (last in `a67f02f9`) at 1,000 and 10,000 chunks: flat, apart from the 100 bytes.
 - `CompileChunks` and `load` of a small script: a `ByteCode` and an array per chunk cost something, but nobody fills one shared array and list twice any
   more. Not measured.
 

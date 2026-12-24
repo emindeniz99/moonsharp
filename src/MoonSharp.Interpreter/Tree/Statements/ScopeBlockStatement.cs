@@ -14,11 +14,12 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		{
 			lcontext.Scope.PushBlock();
 
-			m_Do = CheckTokenType(lcontext, TokenType.Do).GetSourceRef();
+			Token opener = CheckTokenType(lcontext, TokenType.Do);
+			m_Do = opener.GetSourceRef();
 
 			m_Block = new CompositeStatement(lcontext);
 
-			m_End = CheckTokenType(lcontext, TokenType.End).GetSourceRef();
+			m_End = CheckBlockEnd(lcontext, TokenType.End, "do", opener.FromLine).GetSourceRef();
 
 			m_StackFrame = lcontext.Scope.PopBlock();
 			lcontext.Source.Refs.Add(m_Do);

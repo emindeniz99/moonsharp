@@ -135,8 +135,22 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue setlocale(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return DynValue.NewString("n/a");
+			// The interpreter has one locale, that of C: numbers and dates never follow the machine. As in Lua, the
+			// answer is the name of the locale, or nil for one that cannot be set; a library that tries another
+			// locale and got a name ran its test for a decimal comma (dkjson does).
+			DynValue locale = args.AsType(0, "setlocale", DataType.String, true);
+			DynValue category = args.AsType(1, "setlocale", DataType.String, true);
+
+			if (category.IsNotNil() && Array.IndexOf(s_LocaleCategories, category.String) < 0)
+				throw new ScriptRuntimeException("bad argument #2 to 'setlocale' (invalid option '{0}')", category.String);
+
+			if (locale.IsNil() || locale.String == "" || locale.String == "C" || locale.String == "POSIX")
+				return DynValue.NewString("C");
+
+			return DynValue.Nil;
 		}
+
+		static readonly string[] s_LocaleCategories = { "all", "collate", "ctype", "monetary", "numeric", "time" };
 
 		[MoonSharpModuleMethod]
 		public static DynValue tmpname(ScriptExecutionContext executionContext, CallbackArguments args)

@@ -1,4 +1,9 @@
-# MoonSharp compared with xLua-NG
+# MoonSharp compared with xLua-NG, October 2026
+
+**Old numbers, kept because they are the only ones from a phone.** They were measured before most of the work on speed, before Lua 5.5 and before
+the [register engine](register-code.md). [choosing.md](choosing.md) has newer ones, from a Linux machine, and what to choose.
+
+<!-- LEAD: new numbers from a phone (PHONE.md) belong in choosing.md; this page stays as the record of October. -->
 
 Two measurements:
 
@@ -188,8 +193,7 @@ the same script: native uses `table.move`, MoonSharp-ng the copy loop.
   changes of 2026-10-30, which also made its string calls 17 to 45% faster.
 - **Size:** 1.37 MB of APK, all of it IL2CPP output and metadata; between
   xLua-NG strict minimal (0.58 MB) and legacy (1.62 MB).
-- **Not measured here:** reflection mode, the register VM prototype
-  (`spike/register-vm-unity`), start-up cost and memory per `Script`,
+- **Not measured here:** reflection mode, start-up cost and memory per `Script`,
   managed GC pauses, iOS, High stripping.
 
 ## Desktop interpreter speed, upstream MoonSharp (2026-10-28)

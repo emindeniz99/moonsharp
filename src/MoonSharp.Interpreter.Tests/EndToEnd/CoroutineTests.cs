@@ -722,18 +722,33 @@ checkresume(6, false, 'cannot resume dead coroutine');
 		public void Coroutine_ASuspendedOneDoesNotKeepWhatItYielded()
 		{
 			// Coroutines that wait can be many and wait for long; what they handed over is the receiver's.
+			// Many: Unity's and Mono's collectors take whatever is left on the stack for a reference, so they may keep a few.
 			Script s = new Script();
-			DynValue co = s.CreateCoroutine(s.DoString("return function() coroutine.yield((make())) coroutine.yield() end"));
-			System.WeakReference yielded = YieldAnObject(s, co);
+			DynValue function = s.DoString("return function() coroutine.yield((make())) coroutine.yield() end");
+			var coroutines = new DynValue[20];
+			var yielded = new System.WeakReference[coroutines.Length];
 
-			for (int i = 0; i < 5 && yielded.IsAlive; i++)
+			for (int i = 0; i < coroutines.Length; i++)
 			{
-				System.GC.Collect();
-				System.GC.WaitForPendingFinalizers();
+				coroutines[i] = s.CreateCoroutine(function);
+				yielded[i] = YieldAnObject(s, coroutines[i]);
 			}
 
-			Assert.IsFalse(yielded.IsAlive);
-			Assert.AreEqual(CoroutineState.Suspended, co.Coroutine.State);
+			System.GC.Collect();
+			System.GC.WaitForPendingFinalizers();
+			System.GC.Collect();
+
+			int alive = 0;
+
+			foreach (System.WeakReference one in yielded)
+				if (one.IsAlive)
+					alive++;
+
+			Assert.Less(alive, 5, "objects that a suspended coroutine keeps");
+
+			foreach (DynValue one in coroutines)
+				Assert.AreEqual(CoroutineState.Suspended, one.Coroutine.State);
+
 			System.GC.KeepAlive(s);
 		}
 	}

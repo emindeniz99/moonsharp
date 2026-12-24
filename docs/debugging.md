@@ -32,8 +32,8 @@ server.Dispose(); // when the host ends; a stopped script goes on
 - An attached script counts more instructions than without a debugger, so an instruction limit can stop it earlier.
 - `ReplaceAttachedScript(old, new)` keeps the thread for a new `Script`, for example after a
   hot reload. `Detach(script)` ends debugging and lets the script go on.
-- An attached script runs slower even when no client is connected, since the debugger looks at every
-  instruction. The server lets anyone on the machine read and change the scripts. Leave it out of
+- An attached script takes 6 to 12 times as long, also when no client is connected, since the debugger looks at every
+  instruction and the script runs on the stack engine ([measured](research/2026-12-24-debugger-traps.md#1-what-it-costs-today)). The server lets anyone on the machine read and change the scripts. Leave it out of
   the builds you ship.
 
 ## In Visual Studio Code

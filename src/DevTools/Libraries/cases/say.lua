@@ -1,0 +1,10 @@
+local say = require 'say'
+say:set_namespace('en')
+say:set('greeting', 'Hello %s, you have %d items')
+say:set('plain', 'no arguments')
+print(say('greeting', { 'Ann', 3 }), say('plain'), say('missing'))
+say:set_namespace('fr')
+say:set('greeting', 'Bonjour %s, %d objets')
+print(say('greeting', { 'Ann', 3 }), say('plain'))
+say:set_fallback('en')
+print(say('plain'), say('missing'), pcall(say, 'greeting', { 'only one' }))

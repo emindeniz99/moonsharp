@@ -26,7 +26,7 @@ namespace MoonSharp.Samples
 	{
 		[Tooltip("The folder that publish.sh wrote, such as https://example.com/scripts. Empty: no updates.")]
 		public string url = "";
-		[Tooltip("The same as the APP of publish.sh. Another name for a test app: it then takes no version of the real one, or the reverse.")]
+		[Tooltip("The same as the APP of publish.sh, which refuses my-game. Another name for a test app: it then takes no version of the real one, or the reverse.")]
 		public string appName = "my-game";
 		[Tooltip("What \"openssl rsa -in KEY.pem -noout -modulus\" prints after the =. Better two: the second key replaces a lost or stolen one.")]
 		public string[] publicKeys = { };
@@ -41,7 +41,7 @@ namespace MoonSharp.Samples
 		const int MaxBytes = 1024 * 1024;
 
 		string folder, language, greeting = "", status = "";
-		bool downloadEnded, ranOutOfTime;
+		bool downloadEnded, ranOutOfTime, keysAreRight;
 
 		/// <summary>One published version: a manifest with the right signature.</summary>
 		class Release
@@ -57,6 +57,11 @@ namespace MoonSharp.Samples
 		{
 			folder = Path.Combine(Application.persistentDataPath, "moonsharp-script-updates"); // DeleteOldFiles empties it
 			language = CreateScript(new Dictionary<string, string>(), true).Globals.Get("_MOONSHARP").Table.Get("luacompat").String;
+			keysAreRight = CheckKeys();
+#if UNITY_EDITOR
+			if (url.Length > 0 && (appName == "my-game" || appName.Length == 0))
+				Debug.LogWarning("Scripts: give the game a name of its own in appName, or versions of other games fit this one");
+#endif
 			float end = Time.realtimeSinceStartup + waitSeconds;
 			StartCoroutine(Download());
 
@@ -230,9 +235,8 @@ namespace MoonSharp.Samples
 				byte[] signature = Convert.FromBase64String(lines[1]);
 				byte[] signed = manifest.Take(first).Concat(manifest.Skip(second)).ToArray();
 
-				foreach (string key in publicKeys)
-					if (4 * key.Length < 2048)
-						throw new FormatException("a public key has " + 4 * key.Length + " bits, and needs 2048 or more");
+				if (!keysAreRight)
+					throw new FormatException("a public key is wrong");
 				if (!publicKeys.Any(key => IsSigned(signed, signature, FromHex(key))))
 					throw new FormatException("the signature is wrong");
 
@@ -290,6 +294,21 @@ namespace MoonSharp.Samples
 		static string ToHex(byte[] data)
 		{
 			return BitConverter.ToString(data).Replace("-", "").ToLowerInvariant();
+		}
+
+		// All of them, before any is used: a mistake in the second key would show on the day when it is needed.
+		bool CheckKeys()
+		{
+			bool right = true;
+			for (int i = 0; i < publicKeys.Length; i++)
+			{
+				if (Regex.IsMatch(publicKeys[i], "^([0-9A-Fa-f]{2}){255,}[0-9A-Fa-f][13579BDFbdf]\\z"))
+					continue;
+				right = false;
+				Debug.LogError("Scripts: element " + i + " of publicKeys is no public key, so no update is used: 512 hex digits (2048 bits) or more, "
+					+ "an even number of them, the last one odd. It has " + publicKeys[i].Length + " characters");
+			}
+			return right;
 		}
 
 		static byte[] FromHex(string hex)

@@ -528,9 +528,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Closes the open upvalue of the value stack slot <paramref name="index"/> alone, if it has one.
 		/// </summary>
-		private void CloseUpvalue(int index)
+		private void CloseUpvalue(int index, Upvalue before = null)
 		{
-			Upvalue before = null, u = m_OpenUpvalues;
+			Upvalue u = before == null ? m_OpenUpvalues : before.NextOpen;
 
 			while (u != null && u.Index > index)
 			{

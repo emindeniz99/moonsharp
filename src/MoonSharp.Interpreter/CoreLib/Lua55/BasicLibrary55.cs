@@ -11,6 +11,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 	internal sealed class BasicLibrary55
 	{
 		bool m_WarningsOn;
+		bool m_Stopped;
 		string m_CollectorMode = "generational";
 
 		public static void Install(Table globals)
@@ -26,6 +27,13 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			if (globals.RawGetValue("print").Type != DataType.Nil)
 				Library55.Add(globals, "warn", state.warn);
 
+			if (globals.RawGetValue("ipairs").Type != DataType.Nil)
+			{
+				Library55.Add(globals, "ipairs", ipairs);
+				// As the one it replaces: it makes nothing, so the memory limit counts nothing for its results.
+				((CallbackFunction)globals.RawGetValue("ipairs").Object).MovesValues = true;
+			}
+
 			if (globals.RawGetValue("assert").Type != DataType.Nil)
 				Library55.Add(globals, "assert", assert);
 
@@ -35,7 +43,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue select(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			if (args.TypeAt(0) == DataType.String && args.StringAt(0) == "#")
+			if (args.TypeAt(0) == DataType.String && args.StringAt(0).StartsWith("#", StringComparison.Ordinal))
 				return BasicModule.select(executionContext, args);
 
 			// An index past the last value gives nothing, also one that no int holds.
@@ -58,18 +66,46 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			return DynValue.NewTupleNested(values);
 		}
 
+		// Any value: the loop reads its elements as v[i] does. A table takes the shared way, which has a fast loop, and so
+		// does an object from C# that says itself how it is walked.
+		static DynValue ipairs(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			if (args.Count == 0)
+				throw ScriptRuntimeException.BadArgumentValueExpected(0, "ipairs");
+
+			if (args.TypeAt(0) == DataType.Table || executionContext.GetMetamethod(args[0], "__ipairs") != null)
+				return TableIteratorsModule.ipairs(executionContext, args);
+
+			return DynValue.NewTuple(s_NextElement, args[0], DynValue.NewInteger(0));
+		}
+
+		static readonly DynValue s_NextElement = CallbackFunction.NewInternal((executionContext, args) =>
+		{
+			long i = unchecked(Library55.Integer(args, 1, "for iterator") + 1);
+			DynValue value = StringLib.LuaPatterns.Index(executionContext, args[0], DynValue.NewInteger(i));
+			return value.IsNil() ? DynValue.Nil : DynValue.NewTuple(DynValue.NewInteger(i), value);
+		}, "ipairs_next");
+
 		static DynValue assert(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			if (args.Count == 0)
 				throw ScriptRuntimeException.BadArgumentValueExpected(0, "assert");
 
-			return BasicModule.assert(executionContext, args);
+			if (args.GetLuaValue(0).CastToBool() || args.Count == 1 || args.TypeAt(1) == DataType.String)
+				return BasicModule.assert(executionContext, args);
+
+			// Any other message is the error as it is, as with error; nil is not an error's value.
+			DynValue message = args[1];
+			return executionContext.Raise(new ScriptRuntimeException(message.IsNil() ? DynValue.NewString("<no error object>") : message));
 		}
 
 		static DynValue setmetatable(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			if (args.Count < 2)
+			if (args.Count == 1 && args.TypeAt(0) == DataType.Table)
 				throw ScriptRuntimeException.BadArgument(1, "setmetatable", "nil or table expected, got no value");
+
+			if (args.TypeAt(0) == DataType.Table && args.TypeAt(1) != DataType.Nil && args.TypeAt(1) != DataType.Table)
+				throw ScriptRuntimeException.BadArgument(1, "setmetatable", "nil or table expected, got " + args[1].Type.ToErrorTypeString());
 
 			return MetaTableModule.setmetatable(executionContext, args);
 		}
@@ -86,20 +122,20 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			switch (option)
 			{
 				case "collect":
-					BasicModule.collectgarbage(executionContext, args);
+					BasicModule.Collect(executionContext);
 					return executionContext.Result(0L);
 				case "count":
 					return executionContext.Result(GC.GetTotalMemory(false) / 1024.0);
 				case "stop":
 				case "restart":
+					// The collector of .NET runs on; isrunning tells what the script asked for.
+					m_Stopped = option == "stop";
 					return executionContext.Result(0L);
 				case "step":
-					if (args.Count > 1 && args.TypeAt(1) != DataType.Nil)
-						Library55.Number(args, 1, "collectgarbage");
-
+					Library55.Optional(args, 1, "collectgarbage", 0);
 					return DynValue.True;
 				case "isrunning":
-					return DynValue.True;
+					return m_Stopped ? DynValue.False : DynValue.True;
 				case "incremental":
 				case "generational":
 					string previous = m_CollectorMode;
@@ -109,7 +145,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 					int parameter = Array.IndexOf(s_Parameters, Library55.String(args, 1, "collectgarbage"));
 
 					if (parameter < 0)
-						throw ScriptRuntimeException.BadArgument(1, "collectgarbage", "invalid option '" + args.StringAt(1) + "'");
+						throw ScriptRuntimeException.BadArgument(1, "collectgarbage", "invalid option '" + Library55.String(args, 1, "collectgarbage") + "'");
 
 					if (args.Count > 2 && args.TypeAt(2) != DataType.Nil)
 						Library55.Integer(args, 2, "collectgarbage");

@@ -314,8 +314,8 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (Exception ex)
 			{
-				return DynValue.NewTuple(DynValue.Nil,
-					DynValue.NewString(IoExceptionToLuaMessage(ex, filename)), DynValue.NewNumber(IoErrorNumber(ex)));
+				return Lua55.Library55.Failure(executionContext, DynValue.NewTuple(DynValue.Nil,
+					DynValue.NewString(IoExceptionToLuaMessage(ex, filename)), DynValue.NewNumber(IoErrorNumber(ex))));
 			}
 
 		}
@@ -368,6 +368,9 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue type(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			if (args.Count == 0)
+				throw ScriptRuntimeException.BadArgumentValueExpected(0, "type");
+
 			if (args[0].Type != DataType.UserData)
 				return DynValue.Nil;
 
@@ -385,14 +388,14 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue read(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			FileUserDataBase file = GetOpenDefaultFile(executionContext, StandardFileType.StdIn);
-			return file.ReadFormats(args, executionContext.Lua55);
+			return Lua55.Library55.Failure(executionContext, file.ReadFormats(args, executionContext.Lua55));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue write(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			FileUserDataBase file = GetOpenDefaultFile(executionContext, StandardFileType.StdOut);
-			return file.WriteAll(args, executionContext.Lua55);
+			return Lua55.Library55.Failure(executionContext, file.WriteAll(args, executionContext.Lua55));
 		}
 
 		[MoonSharpModuleMethod]
@@ -405,7 +408,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (Exception ex) when (!(ex is InterpreterException))
 			{
-				return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(IoErrorText(ex)), DynValue.NewNumber(IoErrorNumber(ex)));
+				return Lua55.Library55.Failure(executionContext, DynValue.NewTuple(DynValue.Nil, DynValue.NewString(IoErrorText(ex)), DynValue.NewNumber(IoErrorNumber(ex))));
 			}
 		}
 

@@ -66,6 +66,7 @@ same table key.
 | `a == b` with different `__eq` | no metamethod is called | the first operand's `__eq`, or the second's |
 | `string.gsub("abc", "%w*", "-")` | `--`, 2: an empty match right after a match | `-`, 1 |
 | `collectgarbage` | the options of 5.2 | the options of 5.5; an unknown one is an error |
+| `__ipairs` in the metatable of a table | `ipairs` calls it | not looked at: `ipairs` reads the table through `__index`. An object from C# with an `__ipairs` keeps it |
 
 Where a Lua 5.5 script here differs from the reference Lua 5.5 is in [lua-differences.md](lua-differences.md#lua-55-mode).
 The one that a design can depend on: a `__close` handler cannot yield ("attempt to yield across a CLR-call

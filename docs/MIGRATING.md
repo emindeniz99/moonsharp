@@ -4520,3 +4520,12 @@ a random number: libil2cpp reads memory it did not write. **After:** the call is
 **A generic extension method whose constraints the type does not meet** (`where T : struct` on a `List<string>`), every version. **Before:**
 the script saw the method, and the call ended with an `ExecutionEngineException`, `MethodAccessException` or `MissingMethodException`, which
 `pcall` does not catch. **After:** the method does not exist for that type, as on every other platform.
+## `assert`, `select` and `io.type` check their arguments as Lua 5.2 does
+
+**Before:** `assert(false, {})` raised the text of the table ("table: 0000A1"), `select('#x')` failed, and `io.type()` returned nil.
+
+**After:** the message of `assert` has to be a string or a number: "bad argument #2 to 'assert' (string expected, got table)". `select` counts
+its arguments when the first one starts with `#`. `io.type()` without an argument is an error. In Lua 5.5 mode `assert` raises any value as
+it is, so `pcall(assert, false, t)` gives `t`.
+
+**Affected:** scripts that pass a table or a boolean as the message of `assert`: the assertion still fails, with another text.

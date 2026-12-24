@@ -47,7 +47,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (message.IsNil())
 					return executionContext.Raise(new ScriptRuntimeException("assertion failed!")); // { DoNotDecorateMessage = true };
 				else
-					return executionContext.Raise(new ScriptRuntimeException(message.ToPrintString())); // { DoNotDecorateMessage = true };
+					return executionContext.Raise(new ScriptRuntimeException(args.AsType(1, "assert", DataType.String, false).String)); // { DoNotDecorateMessage = true };
 			}
 
 			return DynValue.NewTupleNested(args.GetArray());
@@ -83,8 +83,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			switch (opt)
 			{
 				case "collect":
-					executionContext.LibraryWork(10000); // work that grows with the heap: ask the interrupt handler each time
-					GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
+					Collect(executionContext);
 					return executionContext.Whole(0);
 				case "count":
 					long bytes = GC.GetTotalMemory(false);
@@ -101,6 +100,12 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 		}
 
+		internal static void Collect(ScriptExecutionContext executionContext)
+		{
+			executionContext.LibraryWork(10000); // work that grows with the heap: ask the interrupt handler each time
+			GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
+		}
+
 		// error (message [, level])
 		// ----------------------------------------------------------------------------------------------------------------
 		// Terminates the last protected function called and returns message as the error message. Function error never returns.
@@ -113,8 +118,17 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue error(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			DynValue value = args[0];
-			DynValue vlevel = args.AsType(1, "error", DataType.Number, true);
-			int level = vlevel.IsNil() ? 1 : Bit32Module.ToInt(vlevel.Number);
+			int level;
+
+			if (executionContext.Lua55)
+			{
+				level = unchecked((int)Lua55.Library55.Optional(args, 1, "error", 1));
+			}
+			else
+			{
+				DynValue vlevel = args.AsType(1, "error", DataType.Number, true);
+				level = vlevel.IsNil() ? 1 : Bit32Module.ToInt(vlevel.Number);
+			}
 
 			// As in Lua 5.2, only a string gets a position, and a number with a level above 0, which becomes a
 			// string (since Lua 5.4 a number stays a number). Every other value is the error value as it is.
@@ -193,7 +207,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue select(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			if (args[0].Type == DataType.String && args[0].String == "#")
+			if (args[0].Type == DataType.String && args[0].String.StartsWith("#", StringComparison.Ordinal))
 			{
 				if (args[args.Count - 1].Type == DataType.Tuple)
 				{

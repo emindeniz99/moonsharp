@@ -68,8 +68,8 @@ namespace MoonSharp.Interpreter.Interop
 				VarArgsElementType = Parameters[Parameters.Length - 1].Type.GetElementType();
 			}
 
-			SortDiscriminant = string.Join(":", Parameters.Select(pi => pi.Type.FullName).ToArray());
-			m_TakesCallObjects = Parameters.Any(pi => pi.Type == typeof(ScriptExecutionContext) || pi.Type == typeof(CallbackArguments));
+			SortDiscriminant = string.Join(":", Array.ConvertAll(parameters, pi => pi.Type.FullName));
+			m_TakesCallObjects = Array.Exists(parameters, pi => pi.Type == typeof(ScriptExecutionContext) || pi.Type == typeof(CallbackArguments));
 		}
 
 		bool m_TakesCallObjects;

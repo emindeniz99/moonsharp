@@ -129,17 +129,6 @@ namespace MoonSharp.Interpreter
 				UnloadableTypes.Forget(s_ReferenceEqualityTypes, unloading);
 		}
 
-		static UserData()
-		{
-			RegisterType<EventFacade>(InteropAccessMode.NoReflectionAllowed);
-			RegisterType<AnonWrapper>(InteropAccessMode.HideMembers);
-			RegisterType<EnumerableWrapper>(InteropAccessMode.NoReflectionAllowed);
-			RegisterType<JsonNull>(InteropAccessMode.Reflection);
-			RegisterType<JsonEmptyArray>(InteropAccessMode.Reflection);
-
-			DefaultAccessMode = InteropAccessMode.LazyOptimized;
-		}
-
 		/// <summary>
 		/// Registers a type for userdata interop
 		/// </summary>

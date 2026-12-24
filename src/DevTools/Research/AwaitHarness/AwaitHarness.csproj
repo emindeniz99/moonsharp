@@ -11,7 +11,8 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <Compile Include="Program.cs" Condition="'$(Targeted)' != 'true'" />
+        <Compile Include="Program.cs" Condition="'$(Targeted)' != 'true' And '$(Engines)' != 'true'" />
+        <Compile Include="Engines.cs" Condition="'$(Engines)' == 'true'" />
         <Compile Include="Targeted.cs" Condition="'$(Targeted)' == 'true'" />
         <ProjectReference Include="..\..\..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />
     </ItemGroup>

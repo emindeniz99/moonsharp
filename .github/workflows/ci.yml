@@ -25,9 +25,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The unit suite on Unity's Mono, .NET 11 and .NET 8. On .NET 10 nativeaot-unit runs it.
+  # The unit suite on Unity's Mono, and on .NET 11 and .NET 8 (ci.sh), each on a machine of its own because some tests
+  # measure time. On .NET 10 nativeaot-unit runs it.
   docker-ci:
+    name: docker-ci (${{ matrix.suite }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [mono, dotnet]
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -38,7 +45,7 @@ jobs:
         run: docker build --platform linux/amd64 -t moonsharp-ci .
 
       - name: Run CI
-        run: docker run --rm --platform linux/amd64 moonsharp-ci
+        run: docker run --rm --platform linux/amd64 moonsharp-ci ${{ matrix.suite }}
 
   # The unit suite compiled with NativeAOT, a stand-in for IL2CPP until Unity CI runs: no code
   # generation at run time, only the generic instantiations seen at build time, a trimmed class
@@ -193,6 +200,7 @@ jobs:
           set -euo pipefail
           dotnet build src/TestRunners/EmbeddedTestRunner/EmbeddedTestRunner.csproj -c Release -v minimal
           dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net10.0/EmbeddedTestRunner.dll
+          REGISTER_VM=0 dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net10.0/EmbeddedTestRunner.dll
 
       # The app and the script of the phone test (src/Unity/PhoneTest) against stubs of Unity, Xcode and adb.
       - name: Phone test without a phone
@@ -273,6 +281,10 @@ jobs:
       # documentation does not run this workflow: run it locally (AGENTS.md, "Documentation samples").
       - name: Documentation samples compile and run
         run: dotnet run --project src/TestRunners/DocSamples -c Release -v quiet
+
+      # A plugin that was compiled against the NuGet package MoonSharp 2.0.0 and is not compiled again.
+      - name: A DLL compiled against MoonSharp 2.0.0 runs
+        run: dotnet run --project src/TestRunners/BinaryCompatCheck -c Release -v quiet
 
       # A public name of a release stays, so none comes or goes unseen (src/TestRunners/ApiCheck/Lists).
       - name: Public API against its lists
@@ -380,7 +392,7 @@ jobs:
           dotnet build src/TestRunners/UnityTestSources -c Release -clp:ErrorsOnly -p:UnityCompiler=4.3.0
 
       # One such instruction stops the build of a whole game with Unity 2021.3.
-      - name: No instruction that the il2cpp of Unity 2021.3 cannot convert
+      - name: No instruction or string that il2cpp cannot convert
         run: dotnet run -c Release --project src/TestRunners/Il2cppInstructions
 
       - name: Build DevTools VsCodeDebugger_Testbed
@@ -389,6 +401,10 @@ jobs:
       # Memory that the limit does not see, work that never asks the handler, a Script that a stop leaves in disorder.
       - name: Random programs under random limits
         run: src/DevTools/Research/Lua52/programs/limits.sh 1
+
+      # Register code against the stack engine: a yield after every 1 to 13 instructions, and measurements of the memory there.
+      - name: Random programs that yield everywhere
+        run: src/DevTools/Research/RegisterVm/yields.sh 1
 
       # The same answers as Lua 5.5.1, built from its pinned source: 3,000 programs of one seed.
       - name: Random programs against Lua 5.5.1

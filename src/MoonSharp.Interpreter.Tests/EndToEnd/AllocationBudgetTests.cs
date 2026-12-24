@@ -817,7 +817,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// 2,778 with a code array that grew from one element. What is left is the tree and the code; whoever
 			// makes those smaller lowers this. The arrays of a chunk get their exact length at its end, a copy. Every chunk
 			// starts with the return addresses of register code, and the nodes have the address of their code.
-			AssertBudget("load_statement", LoadOf("v = f.g(v, 12, 'text')\n"), N, 2941);
+			// 2,939 when the JIT of .NET 10 puts one object of 24 bytes on the stack, which it decides anew in each run.
+			AssertBudget("load_statement", LoadOf("v = f.g(v, 12, 'text')\n"), N, 2964);
 		}
 
 		// A script that loads short texts one after the other: the arrays that a load fills are those of the one before it.

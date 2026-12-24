@@ -15,8 +15,11 @@ MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Script script, object funct
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Script script, object function, params object[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CreateDynamicExpressionAsync(this Script script, string code): public static Task<DynamicExpression>
 MoonSharp.Interpreter.AsyncExtensions.DoFileAsync(this Script script, string filename, Table globalContext = null, string codeFriendlyName = null, CancellationToken cancellationToken = null): public static Task<DynValue>
+MoonSharp.Interpreter.AsyncExtensions.DoFileAsync(this Script script, string filename, Table globalContext, string codeFriendlyName): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.DoStreamAsync(this Script script, Stream stream, Table globalContext = null, string codeFriendlyName = null, CancellationToken cancellationToken = null): public static Task<DynValue>
+MoonSharp.Interpreter.AsyncExtensions.DoStreamAsync(this Script script, Stream stream, Table globalContext, string codeFriendlyName): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.DoStringAsync(this Script script, string code, Table globalContext = null, string codeFriendlyName = null, CancellationToken cancellationToken = null): public static Task<DynValue>
+MoonSharp.Interpreter.AsyncExtensions.DoStringAsync(this Script script, string code, Table globalContext, string codeFriendlyName): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.DumpAsync(this Script script, DynValue function, Stream stream): public static Task
 MoonSharp.Interpreter.AsyncExtensions.EvaluateAsync(this ReplInterpreter interpreter, string input): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.LoadFileAsync(this Script script, string filename, Table globalContext = null, string friendlyFilename = null): public static Task<DynValue>
@@ -1346,6 +1349,7 @@ MoonSharp.Interpreter.Script.DetachDebugger(): public void
 MoonSharp.Interpreter.Script.DoFile(string filename, Table globalContext = null, string codeFriendlyName = null): public DynValue
 MoonSharp.Interpreter.Script.DoStream(Stream stream, Table globalContext = null, string codeFriendlyName = null): public DynValue
 MoonSharp.Interpreter.Script.DoString(string code, Table globalContext = null, string codeFriendlyName = null): public DynValue
+MoonSharp.Interpreter.Script.Dump(DynValue function, Stream stream): public void
 MoonSharp.Interpreter.Script.Dump(DynValue function, Stream stream, bool includeSourceLocations = true): public void
 MoonSharp.Interpreter.Script.GetBanner(string subproduct = null): public static string
 MoonSharp.Interpreter.Script.GetSourceCode(int sourceCodeID): public SourceCode
@@ -1495,6 +1499,7 @@ MoonSharp.Interpreter.Serialization.Json.JsonTableConverter.ParseString(string j
 MoonSharp.Interpreter.Serialization.Json.JsonTableConverter.TableToJson(this Table table): public static string
 MoonSharp.Interpreter.Serialization.Json.JsonTableConverter: static class
 MoonSharp.Interpreter.Serialization.ObjectValueConverter.SerializeObjectToDynValue(Script script, object o, DynValue valueForNulls = null, DynValue valueForEmptyEnumerable = null): public static DynValue
+MoonSharp.Interpreter.Serialization.ObjectValueConverter.SerializeObjectToDynValue(Script script, object o, DynValue valueForNulls): public static DynValue
 MoonSharp.Interpreter.Serialization.ObjectValueConverter: static class
 MoonSharp.Interpreter.Serialization.SerializationExtensions.Serialize(this Table table, bool prefixReturn = false, int tabs = 0): public static string
 MoonSharp.Interpreter.Serialization.SerializationExtensions.SerializeValue(this DynValue dynValue, int tabs = 0): public static string

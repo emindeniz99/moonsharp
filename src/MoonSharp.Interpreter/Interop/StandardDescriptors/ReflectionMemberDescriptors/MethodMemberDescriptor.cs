@@ -47,22 +47,24 @@ namespace MoonSharp.Interpreter.Interop
 		/// <param name="accessMode">The interop access mode.</param>
 		/// <exception cref="System.ArgumentException">Invalid accessMode</exception>
 		public MethodMemberDescriptor(MethodBase methodBase, InteropAccessMode accessMode = InteropAccessMode.Default)
+			: this(methodBase, accessMode, CompatibleParameters(methodBase, true))
 		{
-			CheckMethodIsCompatible(methodBase, true);
+		}
 
+		// The parameters are those of a method that CompatibleParameters has checked.
+		private MethodMemberDescriptor(MethodBase methodBase, InteropAccessMode accessMode, ParameterInfo[] reflectionParams)
+		{
 			IsConstructor = (methodBase is ConstructorInfo);
 			this.MethodInfo = methodBase;
 
 			bool isStatic = methodBase.IsStatic || IsConstructor;
 
-			if (IsConstructor)
-				m_IsAction = false;
-			else
-				m_IsAction = ((MethodInfo)methodBase).ReturnType == typeof(void);
+			// Each question to reflection for a type is a search on some runtimes.
+			Type returnType = IsConstructor ? methodBase.DeclaringType : ((MethodInfo)methodBase).ReturnType;
+			m_IsAction = !IsConstructor && returnType == typeof(void);
 
 			m_IsArrayElementAccess = !IsConstructor && methodBase.DeclaringType != null && methodBase.DeclaringType.IsArray;
 
-			ParameterInfo[] reflectionParams = methodBase.GetParameters();
 			ParameterDescriptor[] parameters;
 			
 			if (IsConstructor && this.MethodInfo.DeclaringType.IsArray)
@@ -76,11 +78,11 @@ namespace MoonSharp.Interpreter.Interop
 			}
 			else
 			{
-				parameters = reflectionParams.Select(pi => new ParameterDescriptor(pi)).ToArray();
+				parameters = Array.ConvertAll(reflectionParams, pi => new ParameterDescriptor(pi));
 			}
 		
 			
-			bool isExtensionMethod = (methodBase.IsStatic && parameters.Length > 0 && methodBase.GetCustomAttributes(typeof(ExtensionAttribute), false).Any());
+			bool isExtensionMethod = (methodBase.IsStatic && parameters.Length > 0 && methodBase.IsDefined(typeof(ExtensionAttribute), false));
 
 			base.Initialize(methodBase.Name, isStatic, parameters, isExtensionMethod);
 			// A subclass may override Execute and keep the context.
@@ -98,7 +100,7 @@ namespace MoonSharp.Interpreter.Interop
 
 			// A compiled call takes no ref parameter and no __arglist (Mono fails for string's), and cannot return a ref
 			// (an array's Address) or a new ref struct.
-			if (accessMode != InteropAccessMode.Reflection && (parameters.Any(p => p.Type.IsByRef) || (methodBase.CallingConvention & CallingConventions.VarArgs) == CallingConventions.VarArgs || !CanBeObject(IsConstructor ? methodBase.DeclaringType : ((MethodInfo)methodBase).ReturnType)))
+			if (accessMode != InteropAccessMode.Reflection && (Array.Exists(parameters, p => p.Type.IsByRef) || (methodBase.CallingConvention & CallingConventions.VarArgs) == CallingConventions.VarArgs || !CanBeObject(returnType)))
 				accessMode = InteropAccessMode.Reflection;
 
 			this.AccessMode = accessMode;
@@ -106,13 +108,13 @@ namespace MoonSharp.Interpreter.Interop
 			// A method that returns a task or another type with the awaiter pattern: the script waits for it. Decided
 			// here, once, from the declared type; Execute finds the call where it looks for a compiled one, so a
 			// method that does not wait pays nothing.
-			m_Await = IsConstructor ? null : AwaitPattern.For(((MethodInfo)methodBase).ReturnType);
+			m_Await = IsConstructor ? null : AwaitPattern.For(returnType);
 
 			if (m_Await != null)
 			{
 				this.AccessMode = InteropAccessMode.Reflection;
 				m_OptimizedCall = WaitingCall;
-			}			else if (!IsConstructor && AwaitPattern.LooksStripped(((MethodInfo)methodBase).ReturnType))
+			}			else if (!IsConstructor && AwaitPattern.LooksStripped(returnType))
 			{
 				this.AccessMode = InteropAccessMode.Reflection;
 				m_OptimizedCall = StrippedCall;
@@ -135,11 +137,13 @@ namespace MoonSharp.Interpreter.Interop
 		/// </returns>
 		public static MethodMemberDescriptor TryCreateIfVisible(MethodBase methodBase, InteropAccessMode accessMode, bool forceVisibility = false)
 		{
-			if (!CheckMethodIsCompatible(methodBase, false))
+			ParameterInfo[] parameters = CompatibleParameters(methodBase, false);
+
+			if (parameters == null)
 				return null;
 
 			if (forceVisibility || (methodBase.GetVisibilityFromAttributes() ?? methodBase.IsPublic))
-				return new MethodMemberDescriptor(methodBase, accessMode);
+				return new MethodMemberDescriptor(methodBase, accessMode, parameters);
 
 			return null;
 		}
@@ -158,36 +162,46 @@ namespace MoonSharp.Interpreter.Interop
 		/// </exception>
 		public static bool CheckMethodIsCompatible(MethodBase methodBase, bool throwException)
 		{
+			return CompatibleParameters(methodBase, throwException) != null;
+		}
+
+		// The parameters of a method for CheckMethodIsCompatible, or null when it is not compatible.
+		private static ParameterInfo[] CompatibleParameters(MethodBase methodBase, bool throwException)
+		{
 			if (methodBase.ContainsGenericParameters)
 			{
 				if (throwException) throw new ArgumentException("Method cannot contain unresolved generic parameters");
-				return false;
+				return null;
 			}
 
-			if (methodBase.GetParameters().Any(p => p.ParameterType.IsPointer))
+			ParameterInfo[] parameters = methodBase.GetParameters();
+
+			if (Array.Exists(parameters, p => p.ParameterType.IsPointer))
 			{
 				if (throwException) throw new ArgumentException("Method cannot contain pointer parameters");
-				return false;
+				return null;
 			}
 
 			MethodInfo mi = methodBase as MethodInfo;
 
 			if (mi != null)
 			{
-				if (mi.ReturnType.IsPointer)
+				Type returnType = mi.ReturnType;
+
+				if (returnType.IsPointer)
 				{
 					if (throwException) throw new ArgumentException("Method cannot have a pointer return type");
-					return false;
+					return null;
 				}
 
-				if (Framework.Do.IsGenericTypeDefinition(mi.ReturnType))
+				if (Framework.Do.IsGenericTypeDefinition(returnType))
 				{
 					if (throwException) throw new ArgumentException("Method cannot have an unresolved generic return type");
-					return false;
+					return null;
 				}
 			}
 
-			return true;
+			return parameters;
 		}
 
 		/// <summary>

@@ -26,6 +26,13 @@ public static partial class Smoke
     [JSExport]
     public static string RunLibraries()
     {
+        string lua55 = RunLibraries(LuaVersion.Lua55, "'utf8.char', 'string.pack', 'table.move', 'coroutine.close', 'warn'");
+        string lua52 = RunLibraries(LuaVersion.Lua52, "'bit32.band', 'unpack'");
+        return lua55 == "ok" && lua52 == "ok" ? "ok" : "Lua 5.5 " + lua55 + ", Lua 5.2 " + lua52;
+    }
+
+    private static string RunLibraries(LuaVersion version, string own)
+    {
         return Execute(@"
             local problems = {}
             local function need(path)
@@ -40,7 +47,7 @@ public static partial class Smoke
                 'assert', 'error', 'ipairs', 'pairs', 'next', 'pcall', 'select', 'setmetatable', 'tostring', 'tonumber',
                 'load', 'loadsafe', 'require', 'dofile', 'xpcall', 'rawget', 'print',
                 'string.format', 'string.gsub', 'string.rep', 'table.sort', 'table.insert', 'math.floor', 'math.random',
-                'os.time', 'os.date', 'os.clock', 'coroutine.wrap', 'coroutine.create', 'bit32.band',
+                'os.time', 'os.date', 'os.clock', 'coroutine.wrap', 'coroutine.create', " + own + @",
                 'json.parse', 'json.serialize', 'debug.traceback', 'dynamic.eval', 'io.open', 'io.read', 'io.write',
                 'io.stdin', 'io.stdout', 'io.stderr', 'package.loaded',
             } do need(path) end
@@ -62,14 +69,14 @@ public static partial class Smoke
 
             if #problems == 0 then return 'ok' end
             return 'missing: ' .. table.concat(problems, ', ')
-        ");
+        ", version);
     }
 
-    private static string Execute(string code)
+    private static string Execute(string code, LuaVersion version = LuaVersion.Lua55)
     {
         try
         {
-            Script script = new Script(CoreModules.Preset_Complete);
+            Script script = new Script(CoreModules.Preset_Complete, version);
             return script.DoString(code).CastToString();
         }
         catch (Exception ex)

@@ -30,7 +30,7 @@ if [ "${APPS:-0}" != 1 ]; then
 fi
 
 rm -rf "$out/runs"; mkdir -p "$out/runs"
-run() { (cd "$out/$1/build" && REGISTER_VM=$([ "$2" = this ] && echo 1) ./app "$3" "$4" 5 0.5) >> "$out/runs/$2.$5"; }
+run() { (cd "$out/$1/build" && REGISTER_VM=$([ "$2" = this ] && echo 1 || echo 0) ./app "$3" "$4" 5 0.5) >> "$out/runs/$2.$5"; }
 for k in $(seq "$rounds"); do
   order=(base this again off)
   for i in 0 1 2 3; do

@@ -120,7 +120,7 @@ static class Program
 			if (mode == "gen") UserData.RegisterType(MoonSharp.Generated.GeneratedUserData.CreateDescriptor(t));
 			else UserData.RegisterType(t, (InteropAccessMode)Enum.Parse(typeof(InteropAccessMode), mode));
 			dynamic o = Activator.CreateInstance(t);
-			var s = new Script();
+			var s = new Script(CoreModules.Preset_Default, LuaVersion.Lua52);
 			s.Globals["o"] = UserData.Create((object)o);
 			Closure f = s.DoString("return function(...) return o:F(...) end").Function;
 			foreach (object[] args in new[] { new object[0] }.Concat(values.SelectMany(a => new[] { new[] { a } }.Concat(values.Select(b => new[] { a, b })))))
@@ -144,7 +144,7 @@ static class Program
 		else foreach (Type t in Shapes.All.Types) UserData.RegisterType(t, (InteropAccessMode)Enum.Parse(typeof(InteropAccessMode), mode));
 		UserData.RegisterType<Shapes.EU>();
 		UserData.RegisterType<Shapes.EN>();
-		var s = new Script();
+		var s = new Script(CoreModules.Preset_Default, LuaVersion.Lua52);
 		s.Globals["EU"] = typeof(Shapes.EU);
 		s.Globals["abs"] = Shapes.Abs.Make();
 		s.Globals["idef"] = UserData.Create(new Shapes.Impl(), UserData.GetDescriptorForType(typeof(Shapes.IDef), false));
@@ -192,7 +192,7 @@ static class Program
 			foreach (string code in File.ReadAllLines(lua))
 			{
 				line++;
-				var s = new Script(CoreModules.Preset_Complete | CoreModules.Int64);
+				var s = new Script(CoreModules.Preset_Complete | CoreModules.Int64, LuaVersion.Lua52);
 				s.Options.ExactInt64Interop = s_Exact;
 				foreach (Type t in all) if (!t.IsInterface && !t.IsGenericType) s.Globals[t.Name] = t;
 				var objects = new List<object>();
@@ -277,7 +277,7 @@ static class Program
 		G.Trace.Length = 0;
 		s_Results = new List<string>();
 		s_Watched = new List<DynValue>();
-		var s = new Script(CoreModules.Preset_Complete | CoreModules.Int64);
+		var s = new Script(CoreModules.Preset_Complete | CoreModules.Int64, LuaVersion.Lua52);
 		s.Options.ExactInt64Interop = s_Exact;
 		foreach (var kv in Named) if (!kv.Value.IsInterface && !kv.Value.IsGenericType) s.Globals[kv.Key] = kv.Value;
 		s.Globals["new"] = (Func<string, DynValue>)(t => { DynValue v = UserData.Create(New(t)); s_Watched.Add(v); return v; });

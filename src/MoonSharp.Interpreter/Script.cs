@@ -94,7 +94,8 @@ namespace MoonSharp.Interpreter
 				DebugInput = s => { return Script.GlobalOptions.Platform.DefaultInput(s); },
 				CheckThreadAccess = true,
 				ScriptLoader = PlatformAutoDetector.GetDefaultScriptLoader(),
-				TailCallOptimizationThreshold = 65536
+				TailCallOptimizationThreshold = 65536,
+				RegisterVm = true
 			};
 		}
 
@@ -175,6 +176,9 @@ namespace MoonSharp.Interpreter
 		/// reference. Created by the first compile.
 		/// </summary>
 		internal readonly Tree.NameTable CompiledNames;
+
+		// The generator of math.random and math.randomseed. Null without the math module.
+		internal CoreLib.Xoshiro256 Random;
 
 		// The exception with which the host is stopping this script, while the C# __close functions of what it
 		// leaves run: a call into the script is refused then.
@@ -870,6 +874,16 @@ namespace MoonSharp.Interpreter
 					return function;
 				}, checkOnly);
 			}
+		}
+
+		/// <summary>
+		/// The signature of MoonSharp 2.0.0, for a DLL that was compiled against it; new code gets the method
+		/// with one more optional parameter.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public void Dump(DynValue function, Stream stream)
+		{
+			Dump(function, stream, true);
 		}
 
 		/// <summary>

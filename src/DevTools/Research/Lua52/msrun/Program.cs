@@ -31,7 +31,7 @@ static class P
         int tailCalls;
         if (int.TryParse(Environment.GetEnvironmentVariable("TAIL_CALLS"), out tailCalls))
             s.Options.TailCallOptimizationThreshold = tailCalls;
-        s.Options.RegisterVm = Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
+        s.Options.RegisterVm = Environment.GetEnvironmentVariable("REGISTER_VM") != "0";
         if (Environment.GetEnvironmentVariable("LUAU") == "1") s.Options.LuauFeatures = LuauFeatures.All;
         var argt = new Table(s);
         argt[0] = args[0];

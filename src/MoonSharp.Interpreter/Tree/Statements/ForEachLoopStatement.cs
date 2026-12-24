@@ -185,8 +185,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			bc.Emit_Pop(3);
 
-			foreach (int jump in L.BreakJumps)
-				bc.SetNumVal(jump, exitpointBreaks);
+			L.SetBreakPoint(bc, exitpointBreaks);
 
 			bc.SetNumVal(endjump, exitpointLoopExit);
 

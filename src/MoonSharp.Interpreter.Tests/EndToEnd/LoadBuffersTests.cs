@@ -194,5 +194,41 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(rec(10), (function(f, n) return f(n) end)(rec, 4))
 				return table.concat(out, ' ')", expected, expected);
 		}
+
+		[EveryLuaVersion]
+		[Test]
+		public void Load_JumpsOfIfAndBreak()
+		{
+			const string expected = "one two three many a b c none yes else 6 8 10 5 3 25 2";
+			Check(@"
+				local out = {}
+				local function put(...) for i = 1, select('#', ...) do out[#out + 1] = tostring((select(i, ...))) end end
+				local function pick(n)
+				  if n == 1 then return 'one' elseif n == 2 then return 'two' elseif n == 3 then local x = 'three' return x else return 'many' end
+				end
+				local function pick2(n) local r = 'none' if n == 1 then r = 'a' elseif n == 2 then r = 'b' elseif n == 3 then r = 'c' end return r end
+				put(pick(1), pick(2), pick(3), pick(4), pick2(1), pick2(2), pick2(3), pick2(4))
+				if false then put('no') end
+				if true then put('yes') else put('no') end
+				if nil then elseif false then else put('else') end
+				local n = 0
+				for i = 1, 10 do if i == 4 then break end n = n + i end
+				put(n)
+				for i = 1, 3 do for j = 1, 3 do if j == 2 then break end n = n + 1 end if i == 2 then break end end
+				put(n)
+				for k, v in ipairs({ 5, 6, 7 }) do if v == 6 then n = n + k break end end
+				put(n)
+				local w = 0
+				while true do w = w + 1 if w > 2 then if w > 4 then break end end end
+				put(w)
+				repeat w = w - 1 if w == 3 then break end until w == 0
+				put(w)
+				for i = 1, 3 do local c = i while true do c = c + 1 if c > 5 then break end if c > 4 then break end end n = n + c end
+				put(n)
+				for i = 1, 2 do end
+				while false do break end
+				put((function() for i = 1, 3 do if i == 2 then return i end end end)())
+				return table.concat(out, ' ')", expected, expected);
+		}
 	}
 }

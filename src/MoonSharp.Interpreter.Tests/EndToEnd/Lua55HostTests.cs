@@ -485,15 +485,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			script.Options.LuauFeatures = LuauFeatures.All;
 
 			const string code = @"
-				local a: number, b, c, d = 7, 7, 7.5, -7
+				type Both = { a: number } & { b: string }
+				local a: number | string, b, c, d = 7, 7, 7.5, -7
 				a //= 2  b %= 4  c //= 2  d %= 3
-				local s = 0
+				local s: Array<Array<number> > = 0
 				for _, v in { 1, 2, 3 } do s += v end
 				local ok, message = pcall(function() local z = 1 z //= 0 end)
-				return `{a} {math.type(a)} {b} {c} {d} {s} {math.type(s)} {7 // 2} {ok}`, message";
+				return `{a} {math.type(a)} {b} {c} {d} {s} {math.type(s)} {7 // 2} {(a & 3) | 8} {ok}`, message";
 
 			DynValue r = script.DoString(code);
-			Assert.AreEqual("3 integer 3 3.0 2 6 integer 3 false", r.Tuple[0].String);
+			Assert.AreEqual("3 integer 3 3.0 2 6 integer 3 11 false", r.Tuple[0].String);
 			StringAssert.Contains("attempt to divide by zero", r.Tuple[1].String);
 
 			foreach (bool locations in new bool[] { true, false })

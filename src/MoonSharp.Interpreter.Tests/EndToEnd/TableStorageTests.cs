@@ -201,6 +201,82 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(steps, 10 * 2000, "entries visited by length scans and dead-key sweeps");
 		}
 
+		[Test]
+		public void AStoreNextToAHoleDoesNotScanTheTable()
+		{
+			// t[1] = v after t[1] = nil walked the 10,000 values after it to find the length again, on every
+			// store: 2,000 times slower than Lua 5.2 for a table of 40,000.
+			var script = new Script();
+			script.DoString("t, h = {}, {} for i = 1, 10000 do t[i] = i end for i = 10000, 1, -1 do h[i] = i end");
+
+			DynValue res;
+			long steps = ScanStepsOf(script, @"
+				for i = 1, 1000 do
+					t[1] = nil t[1] = i
+					t[5000] = nil t[5000] = i
+					h[1] = nil h[1] = i
+				end
+				return #t + #h", out res);
+
+			Assert.AreEqual(20000, res.Number);
+			Assert.Less(steps, 3 * 10000, "entries visited by length scans");
+		}
+
+		[Test]
+		public void FindingALengthAgainAndAgainReachesTheInterruptHandler()
+		{
+			// 5,000 instructions: without the scans the handler would not run once.
+			var script = new Script();
+			int calls = 0;
+			script.Options.InterruptHandler = executed => { calls++; return false; };
+			script.DoString("t = {} for i = 1, 20000 do t[i] = i end");
+			calls = 0;
+
+			DynValue res = script.DoString("local s = 0 for i = 1, 500 do t[1] = nil t[1] = i s = s + #t end return s");
+
+			Assert.AreEqual(500 * 20000, res.Number);
+			Assert.GreaterOrEqual(calls, 500, "interrupt handler calls for 10,000,000 keys looked at");
+		}
+
+		// Stores, removals and lengths in a random order, against a dictionary: the length is the first border
+		// whenever it is asked for, in the array part and in the hash part.
+		[Test]
+		public void LengthIsTheFirstBorderUnderRandomStores()
+		{
+			var random = new Random(20261224);
+
+			for (int round = 0; round < 200; round++)
+			{
+				var script = new Script();
+				var table = new Table(script);
+				var model = new HashSet<int>();
+				int size = 2 + random.Next(40);
+
+				if (round % 3 == 1)
+					for (int k = size; k >= 1; k--) { table.Set(k, DynValue.True); model.Add(k); }
+				else if (round % 3 == 2)
+					for (int k = 1; k <= size; k++) { table.Set(k, DynValue.True); model.Add(k); }
+
+				for (int step = 0; step < 300; step++)
+				{
+					int k = 1 + random.Next(size + 3);
+					int what = random.Next(8);
+
+					if (what < 3) { table.Set(k, DynValue.True); model.Add(k); }
+					else if (what < 5) { table.Set(k, DynValue.Nil); model.Remove(k); }
+					else if (what == 5) { table.Remove(k); model.Remove(k); }
+					else if (what == 6) { table.Append(DynValue.True); int n = 0; while (model.Contains(n + 1)) n++; model.Add(n + 1); }
+
+					if (what == 7 || random.Next(4) == 0)
+					{
+						int border = 0;
+						while (model.Contains(border + 1)) border++;
+						Assert.AreEqual(border, table.Length, "round " + round + ", step " + step);
+					}
+				}
+			}
+		}
+
 		// ---- Border semantics: #t is the first border from 1 (the smallest n with t[n] ~= nil and t[n+1] == nil),
 		// but for a constructor that lists a nil, which gives the border that Lua 5.2 gives ----
 

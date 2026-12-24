@@ -27,9 +27,10 @@ namespace MoonSharp.Interpreter
 	/// <item>Assigning nil keeps the key, dead, so <c>next</c> keeps working while a loop clears fields. Dead
 	/// keys are forgotten when the next new key is stored (or by <see cref="CollectDeadKeys"/>), so a key that
 	/// gets a value again after that goes to the end of the order.</item>
-	/// <item><see cref="Length"/> is a border, kept up to date on every store: the first one (the smallest n
-	/// with t[n + 1] == nil), except in a table whose constructor listed a nil, which starts with the border
-	/// Lua finds (<see cref="EndArrayKeys"/>).</item>
+	/// <item><see cref="Length"/> is a border: the first one (the smallest n with t[n + 1] == nil), except in
+	/// a table whose constructor listed a nil, which starts with the border Lua finds
+	/// (<see cref="EndArrayKeys"/>). A store only moves a lower bound of it; the keys after the bound are
+	/// looked at when the length is asked for, so a store next to a hole does not scan the table.</item>
 	/// </list>
 	/// </remarks>
 	public class Table : RefIdObject, IScriptPrivateResource
@@ -66,12 +67,17 @@ namespace MoonSharp.Interpreter
 		int[] m_Buckets;
 		// entries used, dead and removed ones included
 		int m_Count;
-		// a byte, so that it and m_ReadOnly take the four bytes of one int and a table does not grow
+		// a byte, so that it and m_Flags take the four bytes of one int and a table does not grow
 		byte m_Shift;
-		bool m_ReadOnly;
+		// ReadOnlyFlag, LengthOpenFlag
+		byte m_Flags;
 		// the last measurement that counted this table (MemoryMeter)
 		ushort m_Measured;
-		// a border: 0 or a key with a value, and t[m_Length + 1] == nil
+		const byte ReadOnlyFlag = 1;
+		// Key m_Length + 1 may have a value: the border is at m_Length or after it (FindBorder).
+		const byte LengthOpenFlag = 2;
+
+		// 0 or a key with a value. It is the border, t[m_Length + 1] == nil, unless LengthOpenFlag is set.
 		int m_Length;
 		// Keys that died since the last insert, collected by the next one: an entry index (>= 0), or ~key
 		// for an array key.
@@ -211,7 +217,7 @@ namespace MoonSharp.Interpreter
 
 			ref LuaValue slot = ref arr[k - 1];
 
-			if (slot.Type == DataType.Nil || m_ReadOnly)
+			if (slot.Type == DataType.Nil || (m_Flags & ReadOnlyFlag) != 0)
 				return false;
 
 			CheckOwnership(ref value);
@@ -235,7 +241,7 @@ namespace MoonSharp.Interpreter
 			ref Entry e = ref entries[entry];
 
 			if (e.Value.Type == DataType.Nil || !(object.ReferenceEquals(e.Key.Object, key)
-				|| (e.Key.Type == DataType.String && string.Equals((string)e.Key.Object, key))) || m_ReadOnly)
+				|| (e.Key.Type == DataType.String && string.Equals((string)e.Key.Object, key))) || (m_Flags & ReadOnlyFlag) != 0)
 				return false;
 
 			CheckOwnership(ref value);
@@ -375,13 +381,13 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public bool ReadOnly
 		{
-			get { return m_ReadOnly; }
-			set { m_ReadOnly = value; }
+			get { return (m_Flags & ReadOnlyFlag) != 0; }
+			set { m_Flags = (byte)(value ? m_Flags | ReadOnlyFlag : m_Flags & ~ReadOnlyFlag); }
 		}
 
 		void CheckWritable()
 		{
-			if (m_ReadOnly)
+			if ((m_Flags & ReadOnlyFlag) != 0)
 				throw ScriptRuntimeException.ReadOnlyTable();
 		}
 
@@ -399,6 +405,7 @@ namespace MoonSharp.Interpreter
 			m_Buckets = null;
 			m_Count = 0;
 			m_Length = 0;
+			m_Flags &= unchecked((byte)~LengthOpenFlag);
 			m_Pending = null;
 			m_GrowSkip = 0;
 		}
@@ -490,7 +497,7 @@ namespace MoonSharp.Interpreter
 		/// <param name="value">The value.</param>
 		public void Append(DynValue value)
 		{
-			Set(m_Length + 1, value);
+			Set(Length + 1, value);
 		}
 
 		// The value a DynValue argument stands for: null is nil.
@@ -766,7 +773,7 @@ namespace MoonSharp.Interpreter
 				if (!wasLive)
 				{
 					if (intKey > 0 && intKey == m_Length + 1)
-						ExtendLength();
+						OpenLength(intKey);
 
 					AfterInsert();
 				}
@@ -942,8 +949,8 @@ namespace MoonSharp.Interpreter
 
 			// Lua's rule: grow only when more than half of the new size would hold values. A queue over ever
 			// growing integer keys would otherwise grow the array without bound while few slots are live.
-			// A full sequence (#t covers the array) needs no count; after a refusal the next len checks are
-			// skipped, so the count stays amortised O(1) per insert.
+			// A full sequence (the keys known to have values cover the array) needs no count; after a refusal
+			// the next len checks are skipped, so the count stays amortised O(1) per insert.
 			if (len > 0 && m_Length < len)
 			{
 				if (m_GrowSkip > 0)
@@ -1032,7 +1039,7 @@ namespace MoonSharp.Interpreter
 			if (!wasLive)
 			{
 				if (key == m_Length + 1)
-					ExtendLength();
+					OpenLength(key);
 
 				AfterInsert();
 			}
@@ -1051,13 +1058,22 @@ namespace MoonSharp.Interpreter
 			}
 
 			m_Length = n;
+			m_Flags &= unchecked((byte)~LengthOpenFlag);
 		}
 
-		// Key m_Length + 1 got a value: move the border past the run that starts there.
-		void ExtendLength()
+		// Key m_Length + 1 got a value. The run that starts there is not followed now: a table that gets and
+		// loses a value next to a long run would walk the run on every store.
+		void OpenLength(int key)
+		{
+			m_Length = key;
+			m_Flags |= LengthOpenFlag;
+		}
+
+		// Moves m_Length past the run of values after it, to the border.
+		int FindBorder()
 		{
 			int n = m_Length;
-			long steps = 0;
+			int steps = 0;
 
 			while (true)
 			{
@@ -1070,7 +1086,13 @@ namespace MoonSharp.Interpreter
 			}
 
 			m_Length = n;
+			m_Flags &= unchecked((byte)~LengthOpenFlag);
 			s_ScanSteps += steps;
+
+			if (steps >= 64 && m_Owner != null)
+				m_Owner.TableWork(steps);
+
+			return n;
 		}
 
 		#endregion
@@ -1114,7 +1136,7 @@ namespace MoonSharp.Interpreter
 			AddEntry(LuaValue.FromNumber(keyNumber), key, ref value);
 
 			if (key >= 1 && key == m_Length + 1)
-				ExtendLength();
+				OpenLength(key);
 
 			AfterInsert();
 		}
@@ -1736,7 +1758,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public int Length
 		{
-			get { return m_Length; }
+			get { return (m_Flags & LengthOpenFlag) == 0 ? m_Length : FindBorder(); }
 		}
 
 		internal void InitNextArrayKeys(LuaValue val, bool lastpos)
@@ -1773,8 +1795,7 @@ namespace MoonSharp.Interpreter
 
 			if (RawGetValue(j).Type != DataType.Nil)
 			{
-				m_Length = j;
-				ExtendLength();
+				OpenLength(j);
 				return;
 			}
 
@@ -1789,6 +1810,7 @@ namespace MoonSharp.Interpreter
 			}
 
 			m_Length = i;
+			m_Flags &= unchecked((byte)~LengthOpenFlag);
 		}
 
 		/// <summary>

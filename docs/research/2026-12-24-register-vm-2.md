@@ -20,7 +20,7 @@ Every statement was measured or tested here unless it says otherwise.
 7. What is left is mostly the debugger and the dump format: roughly 1,500 lines, beside the 3,100 that exist.
 8. **There is a cheap step before it, for memory and not for speed:** the stack VM with its code in 32-byte structs without references. A chunk keeps
    half of the memory, a full garbage collection with 200 large chunks loaded takes a tenth of the time, speed is that of today or a
-   little better, and the DLL grows by 2.5 KB. It is finished and tested: [2026-12-24-struct-code.patch](2026-12-24-struct-code.patch).
+   little better, `load` takes 4% longer, and the DLL grows by 2.5 KB. It is finished and tested: [2026-12-24-struct-code.patch](2026-12-24-struct-code.patch).
 9. Against that step registers still take 0.64 of the time of the game programs on Mono and 0.70 as a NativeAOT program.
 10. **As IL2CPP code** (Linux x64, no engine) the game programs take 0.66 of the time and the loops 0.65, for 2.7% more program. Below the 0.8 that I would
     ask for. Recommendation: take the struct code, then build the register VM on top of it. ARM64 is not measured; a run is prepared
@@ -92,10 +92,10 @@ integer in an array beside it. Nothing in it is a reference. The compiler writes
 | `ops.lua`, 147 functions: memory it keeps, .NET 8 | 879 KB | 471 KB | 1,034 KB |
 | The same, Mono | 944 KB | 496 KB | 1,067 KB |
 | Memory per function (that divided by 147), .NET 8 | 6.0 KB | 3.2 KB | 7.0 KB |
-| Full collection with 200 copies loaded, .NET 8 | 125 ms | 13 ms | 152 ms |
-| The same, Mono | 97 ms | 15 ms | 106 ms |
-| `load` of `ops.lua`, .NET 8 | 1,646 µs | 1,645 µs | 1,941 µs |
-| The same, Mono | 3,308 µs | 3,507 µs | 3,844 µs |
+| Full collection with 200 copies loaded, .NET 8 | 129 ms | 14 ms | 152 ms |
+| The same, Mono | 93 ms | 16 ms | 106 ms |
+| `load` of `ops.lua`, .NET 8 | 1,618 µs | 1,684 µs | 1,941 µs |
+| The same, Mono | 3,344 µs | 3,488 µs | 3,844 µs |
 | DLL | 501,248 | 503,808 | 562,688 |
 | MoonSharp's share of a NativeAOT program | 2,905,000 | 2,930,456 | 3,012,792 |
 

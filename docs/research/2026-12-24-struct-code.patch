@@ -5,8 +5,8 @@ accesses, names, symbols and source locations are in arrays beside it,
 and the compiler writes the structs without an object per instruction.
 
 A loaded chunk of 147 functions keeps 471 KB instead of 879 KB on .NET 8,
-and a full collection with 200 of them loaded takes 13 ms instead of
-125 ms. The nine game programs take 0.96 of the time on Mono and 0.99 as
+and a full collection with 200 of them loaded takes 14 ms instead of
+129 ms, and `load` takes 4% longer. The nine game programs take 0.96 of the time on Mono and 0.99 as
 NativeAOT code, with noise of 1.00. DLL 501,248 to 503,808 bytes.
 
 Dumps are byte for byte the same. Unit suite 1515 on .NET 8 and 1510 as
@@ -16,7 +16,7 @@ in three modes, 72,000 random programs as before.
 Against a14a943: git apply docs/research/2026-12-24-struct-code.patch
 
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index fdf7b0fa..f21a2801 100644
+index fdf7b0fa..a31b3279 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
 @@ -74,6 +74,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
@@ -25,20 +25,20 @@ index fdf7b0fa..f21a2801 100644
    ([measurements](docs/research/2026-12-24-vm-instructions.md)).
 +- Loaded code takes about half the memory, 471 KB instead of 879 KB for a chunk of
 +  147 functions on .NET 8, and its instructions hold no references for a garbage
-+  collector to follow: with 200 such chunks loaded a full collection takes 13 ms
-+  instead of 125 ms.
++  collector to follow: with 200 such chunks loaded a full collection takes 14 ms
++  instead of 129 ms.
  - Lua patterns run a port of Lua 5.2.4's matcher; `string.format` follows Lua 5.2
    and C's printf with exact digits on every runtime.
  - Fewer allocations per call: C# functions read their arguments on the value
 diff --git a/docs/ROADMAP.md b/docs/ROADMAP.md
-index 7dfa449c..0837c4c2 100644
+index 7dfa449c..b29ff24d 100644
 --- a/docs/ROADMAP.md
 +++ b/docs/ROADMAP.md
 @@ -164,6 +164,7 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an
  | branch `fix/debugger-hunt` | The debuggers under odd use, in [research/2026-12-24-debuggers.md](research/2026-12-24-debuggers.md). Fixed, among others: breakpoints in files with a lambda and in chunks from bytecode, `a = 5` as a condition, huge values, and a remote debugger that ended the application on a message that is not XML. The unit suite, the corpus and 1,650 random programs run the same with a debugger attached, apart from instruction and allocation counts. Not run: Unity, VS Code itself. |
  | branch `fix/unity-package` | The Unity package checked with Unity's own compiler, linker and il2cpp ([research/2026-12-23-il2cpp-without-unity.md](research/2026-12-23-il2cpp-without-unity.md)) and fixed: the default script loader found nothing in IL2CPP players; the packages' `link.xml` was never read, so Medium and High stripping removed the standard library; `array:Set` ended the player; odd numbers above 2^52 reached `long` parameters as the number next to them; events failed at High. The README installs this fork from a tarball. Not run in Unity. |
  | branch `perf/vm-instructions` | Fewer and shorter instructions, in [research/2026-12-24-vm-instructions.md](research/2026-12-24-vm-instructions.md): the loop outside its try block, script errors without a C# exception, arguments in place, fused conditions, table accesses and `pairs` steps, several results without a tuple, constructors that size their table. Dump format 0x156, with the original instructions only, so later fusions need no new one. 91 small loops need 0.71 of the time on Mono and 0.70 on .NET 8, nine game-style programs 0.61 on both. |
-+| branch `perf/struct-instructions` | The code of a chunk is an array of 32-byte structs without references (`CodeInstruction`); constants, field accesses, names, symbols and source locations are in arrays of the `ByteCode`. The compiler writes the structs; `Instruction` objects are left for dumps and the text of the code. A frame finds its call location and the names of its locals when somebody asks. Memory that a loaded chunk of 147 functions keeps: 879 to 471 KB on .NET 8, 944 to 496 KB on Mono; a full collection with 200 of them loaded: 125 to 13 ms and 97 to 15 ms. Time of the nine game programs: 0.96 on Mono, 0.99 as NativeAOT code (noise 1.00); a call 0.97 and 0.87. x86 instructions of the game programs: 0.98 on Mono, 1.00 as NativeAOT code. `load` as before on .NET, 6% slower on Mono for the large chunk. DLL 501,248 to 503,808 bytes, MoonSharp's NativeAOT share 2,905,000 to 2,930,456. Dumps are byte for byte the same. Nothing changes for a script or a host. Not run: Unity, ARM. |
++| branch `perf/struct-instructions` | The code of a chunk is an array of 32-byte structs without references (`CodeInstruction`); constants, field accesses, names, symbols and source locations are in arrays of the `ByteCode`. The compiler writes the structs; `Instruction` objects are left for dumps and the text of the code. A frame finds its call location and the names of its locals when somebody asks. Memory that a loaded chunk of 147 functions keeps: 879 to 471 KB on .NET 8, 944 to 496 KB on Mono; a full collection with 200 of them loaded: 129 to 14 ms and 93 to 16 ms. Time of the nine game programs: 0.96 on Mono, 0.99 as NativeAOT code (noise 1.00); a call 0.97 and 0.87. x86 instructions of the game programs: 0.98 on Mono, 1.00 as NativeAOT code. `load` 4% slower. DLL 501,248 to 503,808 bytes, MoonSharp's NativeAOT share 2,905,000 to 2,930,456. Dumps are byte for byte the same. Nothing changes for a script or a host. Not run: Unity, ARM. |
  
  ## In progress
  

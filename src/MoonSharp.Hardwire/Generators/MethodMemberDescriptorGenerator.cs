@@ -49,6 +49,9 @@ namespace MoonSharp.Hardwire.Generators
 				return null;
 			}
 
+			if (table.Get("changes").Boolean)
+				generator.WarnOfCopy(table.Get("decltype").String, memberName);
+
 			// Create the descriptor class
 			string className = m_Prefix + "_" + Guid.NewGuid().ToString("N");
 

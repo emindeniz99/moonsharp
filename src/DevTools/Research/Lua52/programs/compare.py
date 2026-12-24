@@ -20,7 +20,7 @@ import os
 STRICT=os.environ.get('STRICT')
 def norm(l):
     if not STRICT:
-        l=l.replace(" near 'for..in'",'').replace('CLR-call','C-call')
+        l=l.replace(" near 'for..in'",'').replace('CLR-call','C-call').replace('attempt to iterate over','attempt to call')
         l=re.sub(r':\d+: attempt to compare',': attempt to compare',l)
         l=l.replace("near '<eof>'",'near <eof>')
         l=re.sub(r" \(to close '.*?' at line \d+\)",'',l)

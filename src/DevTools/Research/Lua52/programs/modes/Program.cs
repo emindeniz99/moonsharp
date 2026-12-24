@@ -17,10 +17,13 @@ using DynamicExpression = MoonSharp.Interpreter.DynamicExpression;
 ///   toggle      with that debugger turned on and off at random between instructions, so a statement that starts with
 ///               its original instructions can go on with a fused one in its middle
 ///   callback    with the functions that a program prints and counts with behind C# functions that call them back
+///   handler     with an interrupt handler that runs Lua and makes the stack grow, before every instruction and wherever
+///               a library function reports its work
 ///   yieldN      in a coroutine that AutoYieldCounter interrupts every N instructions, against one that it does not
 ///   tight       with the stacks cut to what they hold before every instruction, so everything that pushes moves them:
 ///               a reference into one that is kept over a push shows
 ///   poison      with every free slot of the value stack filled with a wrong value: one that is read shows
+///   coyield     as yieldN, with a counter on the coroutines of the program too
 ///   stop        stopped by the interrupt handler at a random instruction: what was printed so far has to be a prefix
 /// Positions of errors have columns in these runs, to tell one instruction of a line from another. The output of a run
 /// with Lua's positions goes to a file, for compare.py.
@@ -43,11 +46,15 @@ static class Modes
 		readonly Action<int> m_CutStacks;
 		readonly int m_Slack;
 		readonly Random m_Toggle;
+		readonly DynValue m_Handler;
+		readonly FieldInfo m_Work;
+		bool m_InHandler;
 
 		/// <param name="slack">Free slots to leave on the value stack before every instruction, or -1 to leave it alone.</param>
-		public Host(string harness, bool unfused = false, int slack = -1, bool columns = true, Random toggle = null, Random callbacks = null)
+		public Host(string harness, bool unfused = false, int slack = -1, bool columns = true, Random toggle = null, Random callbacks = null, bool luaHandler = false, Random counters = null)
 		{
 			m_Toggle = toggle;
+
 			m_Slack = slack;
 			Script = new Script(CoreModules.Preset_Complete);
 			Script.Options.UseLuaErrorLocations = !columns;
@@ -60,6 +67,12 @@ static class Modes
 			if (callbacks != null)
 				Script.Globals["WRAP"] = DynValue.NewCallback((c, a) => Wrap(a[0], callbacks));
 
+			if (luaHandler)
+				m_Handler = Script.DoString("local function f(n, ...) if n == 0 then return ... end return (f(n - 1, n, ...)) end return function() return f(12, 1, 2, 3) end");
+
+			if (counters != null)
+				Script.Globals["COUNTER"] = DynValue.NewCallback((c, a) => { a[0].Coroutine.AutoYieldCounter = counters.Next(1, 20); return DynValue.Void; });
+
 			Script.Globals["HOST"] = (Action)Arm;
 			Table functions = Script.DoString(harness, null, "harness.lua").Table;
 			m_Run = functions.Get("run");
@@ -70,6 +83,7 @@ static class Modes
 			object processor = typeof(Script).GetField("m_MainProcessor", any).GetValue(Script);
 			m_Debug = processor.GetType().GetField("m_Debug", any).GetValue(processor);
 			m_Next = m_Debug.GetType().GetField("NextInterruptCheck", any);
+			m_Work = m_Debug.GetType().GetField("LibraryWork", any);
 			m_Rearm = m_Debug.GetType().GetMethod("Rearm", any);
 
 			if (slack >= 0)
@@ -104,6 +118,15 @@ static class Modes
 
 				if (s_Copied < MaxCopied)
 					m_Next.SetValue(m_Debug, 0L);
+			}
+
+			if (m_Handler != null && !m_InHandler && s_Copied++ < MaxSwitches * 4)
+			{
+				m_InHandler = true;
+				Script.Call(m_Handler);
+				m_InHandler = false;
+				m_Next.SetValue(m_Debug, 0L);
+				m_Work.SetValue(m_Debug, 9999); // the next step of a library function calls the handler
 			}
 
 			if (m_Toggle != null && s_Copied++ < MaxSwitches)
@@ -163,7 +186,7 @@ static class Modes
 
 		void Arm()
 		{
-			bool always = m_CutStacks != null || m_Toggle != null;
+			bool always = m_Handler != null || m_CutStacks != null || m_Toggle != null;
 
 			if (StopAt >= MaxInstructions && !always)
 				return;
@@ -265,7 +288,7 @@ static class Modes
 		var random = new Random(args.Length > 4 ? int.Parse(args[4]) : 1);
 		var differences = new List<Tuple<int, string, string, string>>();
 		int stopped = 0;
-		Host source = null, lua = null, bytecode = null, unfused = null, unfusedLines = null, coroutine = null, yields = null, stops = null, tight = null, poison = null, toggle = null, callback = null;
+		Host source = null, lua = null, bytecode = null, unfused = null, unfusedLines = null, coroutine = null, yields = null, stops = null, tight = null, poison = null, toggle = null, callback = null, handler = null, coyield = null;
 
 		using (var output = new StreamWriter(args[2], false, Bytes) { NewLine = "\n" })
 		{
@@ -285,13 +308,15 @@ static class Modes
 					tight = new Host(harness, slack: 0);
 					poison = new Host(harness, slack: 60);
 					callback = new Host(harness, callbacks: random);
+					handler = new Host(harness, luaHandler: true);
+					coyield = new Host(harness, counters: random);
 					toggle = new Host(harness, toggle: random);
 				}
 
 				if (n % 200 == 0)
 				{
 					source.Name = "source"; lua.Name = "lines"; bytecode.Name = "bytecode"; unfused.Name = unfusedLines.Name = "unfused";
-					coroutine.Name = "coroutine"; yields.Name = "yield"; stops.Name = "stop"; tight.Name = "tight"; poison.Name = "poison"; toggle.Name = "toggle"; callback.Name = "callback";
+					coroutine.Name = "coroutine"; yields.Name = "yield"; stops.Name = "stop"; tight.Name = "tight"; poison.Name = "poison"; toggle.Name = "toggle"; callback.Name = "callback"; handler.Name = "handler"; coyield.Name = "coyield";
 				}
 
 				string program = programs[n] + "\n";
@@ -322,10 +347,12 @@ static class Modes
 				check("tight", plain, tight.Run(program, false));
 				check("poison", plain, poison.Run(program, false));
 				check("callback", plain, callback.Run(program, false));
+				check("handler", plain, handler.Run(program, false));
 				check("toggle", plain, toggle.Run(program, false));
 
 				string inCoroutine = coroutine.RunAsCoroutine(program, 0);
 				long every = new[] { 1, 2, 3, 5, 7, 13, 50 }[random.Next(7)];
+				check("coyield" + every, inCoroutine, coyield.RunAsCoroutine(program, every));
 				check("yield" + every, inCoroutine, yields.RunAsCoroutine(program, every));
 
 				// The harness itself takes a few hundred instructions.

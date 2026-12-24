@@ -236,9 +236,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		public class CharTaker
+		public class CharAndGrid
 		{
 			public char Field;
+			public int[,] Grid = new int[2, 2];
+			public int[] Row = { 1, 2 };
 			public string C(char c) { return c + "=" + (int)c; }
 			public string Pick(char c) { return "char"; }
 			public string Pick(double d) { return "number"; }
@@ -248,9 +250,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Interop_ANumberIsNoChar()
 		{
-			UserData.RegisterType<CharTaker>();
+			UserData.RegisterType<CharAndGrid>();
 			Script s = new Script();
-			s.Globals["o"] = new CharTaker();
+			s.Globals["o"] = new CharAndGrid();
 
 			foreach (string call in new[] { "o:C(65)", "o:C(-1)", "o:C(0.5)", "(function() o.Field = 65 end)()" })
 			{
@@ -267,6 +269,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("number", s.DoString("return o:Pick(65)").String);
 			Assert.AreEqual("char", s.DoString("return o:Pick('x')").String);
 			Assert.AreEqual("x", s.DoString("o.Field = 'x' return o.Field").String);
+		}
+
+		// Every array is an IList, but the indexer of one with two dimensions throws ArgumentException.
+		[Test]
+		public void Interop_AnArrayOfRankTwoIsAScriptError()
+		{
+			UserData.RegisterType<CharAndGrid>();
+			Script s = new Script();
+			s.Globals["o"] = new CharAndGrid();
+
+			DynValue r = s.DoString("return pcall(function() return o.Grid end)");
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("cannot convert clr type System.Int32[,]", r.Tuple[1].String);
+
+			Assert.Throws<ScriptRuntimeException>(() => DynValue.FromObject(s, new int[1, 1]));
+			Assert.AreEqual(2.0, s.DoString("return #o.Row").Number);
+			Assert.AreEqual(2.0, DynValue.FromObject(s, new[] { new[] { 1 }, new[] { 2 } }).Table.Length);
 		}
 	}
 }

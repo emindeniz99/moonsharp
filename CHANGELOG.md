@@ -357,6 +357,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   also gives whole seconds, and a negative number for a date before 1970 instead of `nil`.
 - A number given for a `char` parameter, field or property is refused. It arrived as the first
   character of the number's text: `65` as `'6'`, `-1` as `'-'`.
+- An array with two or more dimensions that reaches a script (a field, a return value,
+  `DynValue.FromObject`) is a script error that `pcall` catches, "cannot convert clr type
+  System.Int32[,]". It threw `ArgumentException` into the host.
 
 ### Removed
 

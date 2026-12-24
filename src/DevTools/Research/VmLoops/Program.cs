@@ -19,12 +19,15 @@ static class Program
 
 	static readonly bool s_Mono = Type.GetType("Mono.Runtime") != null;
 
+	// CLOCK_THREAD_CPUTIME_ID
+	static readonly int s_ThreadClock = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? 16 : 3;
+
 	static object[] s_Ballast;
 
 	static double Now()
 	{
 		TimeSpec t;
-		clock_gettime(3, out t);
+		clock_gettime(s_ThreadClock, out t);
 		return t.Seconds + t.Nanoseconds * 1e-9;
 	}
 
@@ -75,6 +78,10 @@ static class Program
 
 	static void Main(string[] args)
 	{
+		// REGISTER_VM=1: with register code, on builds that have it.
+		if (Environment.GetEnvironmentVariable("REGISTER_VM") == "1")
+			typeof(ScriptOptions).GetProperty("RegisterVm")?.SetValue(Script.DefaultOptions, true, null);
+
 		for (int i = int.Parse(Environment.GetEnvironmentVariable("BALLAST") ?? "0"); i > 0; i--)
 			s_Ballast = new object[] { s_Ballast, s_Ballast };
 

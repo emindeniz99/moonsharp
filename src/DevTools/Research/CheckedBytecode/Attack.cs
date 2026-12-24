@@ -6,7 +6,7 @@ class Ins { public byte Op; public int N1, N2, N3; public string Name = ""; publ
 	public Ins Clone() { var c = (Ins)MemberwiseClone(); c.Syms = (int[])Syms.Clone(); return c; } }
 class Model
 {
-	public int Version; public byte Flags; public byte[] Release; // the release that wrote the dump, as text public bool HasUpvalues; public int Len; public List<Sym> Syms = new List<Sym>(); public List<Ins> Code = new List<Ins>(); public byte[] Tail; public Block Block;
+	public int Version; public byte Flags; public byte[] Release; public bool HasUpvalues; public int Len; public List<Sym> Syms = new List<Sym>(); public List<Ins> Code = new List<Ins>(); public byte[] Tail; public Block Block;
 	public static int[] Usage; public static int OpCount;
 	const int SYMBOL = 1, SYMLIST = 2, NAME = 4, VALUE = 8, NUM = 0x10, NUM2 = 0x20, NUM3 = 0x40, ADDR = 0x8010;
 	static Model()

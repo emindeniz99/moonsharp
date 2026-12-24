@@ -111,9 +111,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertLooks(100, "n = ('n'):rep(2e5) for i = 1, 100 do package.searchers[i] = tostring end", "pcall(require, n)");
 		}
 
+		// One look before a long call works is not enough.
+		[Test]
+		public void Limits_OneCallLooksOnTheWay()
+		{
+			AssertLooks(12, "s = ('a'):rep(2e6)", "s:upper()");
+			AssertLooks(12, "s = ('A'):rep(2e6)", "s:lower()");
+			AssertLooks(40, "t = {} for i = 1, 999000 do t[i] = i end", "local first = table.unpack(t)");
+		}
+
 		[Test]
 		public void Limits_AFunctionAsksForMemoryBeforeItTakesIt()
 		{
+			// A short name and one path, which is long.
+			AssertRefusedEarly(12, "LUA_PATH = ('?'):rep(5e4) n = ('n'):rep(255)", "require(n)");
 			AssertRefusedEarly(1, "", "string.pack('c400000000', 'x')");
 			AssertRefusedEarly(12, "s = ('x'):rep(1e5) t = {} for i = 1, 200 do t[i] = s end f = ('z'):rep(200)", "string.pack(f, table.unpack(t))");
 			AssertRefusedEarly(12, "s = ('x'):rep(9e5)", "string.unpack(('b'):rep(9e5), s)");
@@ -141,6 +152,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("dir/" + name + ".lua", s.DoString("return (package.searchpath(n, 'x?;;dir/?.lua'))").String);
 			Assert.AreEqual("dir/" + name + ".lua", s.DoString("return (package.searchpath((n:gsub('n', 'bb')), 'x?;dir/?.lua', 'bb', 'n'))").String);
 			Assert.AreEqual(7, s.DoString("LUA_PATH = 'x?;dir/?.lua' return (require(n))").Number);
+			Assert.IsTrue(s.DoString("local t = ('aZ\\u{e9}[`{'):rep(3e5) return t:upper() == ('AZ\\u{e9}[`{'):rep(3e5) and t:lower() == ('az\\u{e9}[`{'):rep(3e5)").Boolean);
 			Assert.AreEqual("a|abc|", Sandbox(LuaVersion.Lua52, 0).DoString("return string.format('%.3s|%.3s|', 'a\\0bc', 'abcd')").String);
 			Assert.IsTrue(s.DoString("return string.contains(('a'):rep(3e4) .. 'b', ('a'):rep(1e4) .. 'b') and string.contains('a', '') and not string.contains('a', 'b')").Boolean);
 		}

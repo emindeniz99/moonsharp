@@ -57,7 +57,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					return ScriptExecutionContext.ResultInContext;
 				}
 
-				if (IsSmallerAsValues(t, ii, count))
+				if (IsSmallerAsValues(executionContext, t, ii, count))
 				{
 					// The values as a '...' tuple (ValueStack.VarArgs) over an array of their own.
 					executionContext.CheckBuffer(MemoryMeter.ValueBytes / 2 * count);
@@ -96,12 +96,15 @@ namespace MoonSharp.Interpreter.CoreLib
 		/// Whether an array of LuaValues (24 bytes each) holds the values in less memory than an array of
 		/// DynValue references (8) and the DynValues (40): nil, booleans and small integers have a shared one.
 		/// </summary>
-		private static bool IsSmallerAsValues(Table t, int first, int count)
+		private static bool IsSmallerAsValues(ScriptExecutionContext executionContext, Table t, int first, int count)
 		{
 			int unshared = 0;
 
 			for (int i = 0; i < count; i++)
 			{
+				if ((i & 4095) == 4095)
+					executionContext.LibraryWork(1024);
+
 				LuaValue v = t.RawGetValue(first + i);
 
 				if (v.Type != DataType.Nil && v.Type != DataType.Boolean && !(v.Type == DataType.Number && DynValue.IsSharedNumber(v.Number)))

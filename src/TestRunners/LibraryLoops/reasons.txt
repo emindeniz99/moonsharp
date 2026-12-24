@@ -90,19 +90,19 @@ PackLibrary55.cs ReadBytes: for (int i = 0; i < size; i++) | at most 16 bytes of
 PackLibrary55.cs ReadBytes: new byte[size] | at most 16 bytes of one number
 PackLibrary55.cs ReadInteger: for (int i = limit - 1; i >= 0; i--) | at most 16 bytes of one number
 PackLibrary55.cs ReadInteger: for (int i = limit; i < size; i++) | at most 16 bytes of one number
-ScriptLoaderBase.cs CountPath: foreach (char c in path) | one pass over a path, once; it reports the longer file name after
+ScriptLoaderBase.cs FileNameLength: foreach (char c in path) | one pass over a path, whose text the memory limit has checked with 40 bytes a character
 ScriptLoaderBase.cs GetModulePaths: foreach (string path in paths) | the parts of LUA_PATH, whose text the memory limit has checked with 40 bytes a character
-ScriptLoaderBase.cs ResolveModuleName: foreach (string path in paths) | fewer than 256 paths and a name of fewer than 256 characters, or one path after CountPath
+ScriptLoaderBase.cs ResolveModuleName: foreach (string path in paths) | file names of 65,536 characters together at most, or one path after CountPath; the first loop only adds their lengths
 StreamFileUserDataBase.cs ReadBuffer: new char[System.Math.Min(p, 4096)] | files only: a script that has io is trusted (docs/safe-scripts.md)
 StreamFileUserDataBase.cs ReadBuffer: while (p > 0 && (length = m_Reader.ReadBlock(buffer, 0, System.Math.Min(p, buffer.Length))) > 0) | files only: a script that has io is trusted (docs/safe-scripts.md)
 StreamFileUserDataBase.cs ReadLine: while (c != '\n' && (c = m_Reader.Read()) >= 0) | files only: a script that has io is trusted (docs/safe-scripts.md)
 StreamFileUserDataBase.cs SplitCharacterBytes: for (int count = 1; count <= 3 && count <= position; count++) | files only: a script that has io is trusted (docs/safe-scripts.md)
 StringLibrary55.cs @byte: for (int k = 0; k < codes.Length; k++) | at most a million values of the first argument, after CheckResults
 StringLibrary55.cs @byte: for (int k = 0; k < count; k++) | at most 250 values
-StringLibrary55.cs ChangeCase: for (; i < chars.Length; i++) | one pass over the first argument, which the VM has counted by its length
-StringLibrary55.cs ChangeCase: new string(chars) | one pass over the first argument, which the VM has counted by its length
-StringLibrary55.cs ChangeCase: while (i < s.Length && (uint)(s[i] - from) > 25) | one pass over the first argument, which the VM has counted by its length
-StringLibrary55.cs ChangeCase: while (k < s.Length && s[k] < 0x80) | one pass over the first argument, which the VM has counted by its length
+StringLibrary55.cs ChangeCase: for (; i < chars.Length; i++) | at most 1,048,576 characters, which the VM has counted
+StringLibrary55.cs ChangeCase: new string(chars) | at most 1,048,576 characters, which the VM has counted
+StringLibrary55.cs ChangeCase: while (i < s.Length && (uint)(s[i] - from) > 25) | at most 1,048,576 characters, which the VM has counted
+StringLibrary55.cs ChangeCase: while (k < s.Length && s[k] < 0x80) | at most 1,048,576 characters, which the VM has counted
 StringModule.cs PerformByteLike: for (int i = 0; i < s.Length; ++i) | at most a million values of the first argument, after CheckResults
 StringModule.cs PerformByteLike: for (int i = 0; i < s.Length; i++) | at most a million values of the first argument, after CheckResults
 StringModule.cs reverse: for (int i = 0, j = s.Length - 1; j >= 0; i++, j--) | one pass over the first argument, which the VM has counted by its length
@@ -110,7 +110,6 @@ StringModule.cs reverse: new String(elements) | one pass over the first argument
 StringModule.cs reverse: new char[s.Length] | one pass over the first argument, which the VM has counted by its length
 TableLibrary55.cs MetaSorter.Sort: while (true) | each turn compares in a loop inside it, and LessThan reports
 TableLibrary55.cs unpack: for (int i = 0; i < values.Length; i++) | values that the VM has counted as arguments or results
-TableModule.cs IsSmallerAsValues: for (int i = 0; i < count; i++) | at most ValueStack.MaxVarArgs values, which unpack has reported
 TableModule.cs Sorter.Sort: while (true) | each turn compares in a loop inside it, and LessThan reports
 TableModule.cs unpack: for (int i = 0; i < count; i++) | at most 250 values
 UnityAssetsScriptLoader.cs LoadResourcesWithReflection: for (int i = 0; i < array.Length; i++) | what the host put into its program, read when it makes the loader

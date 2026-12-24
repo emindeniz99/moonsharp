@@ -181,7 +181,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		{
 			// 2^63 is an exact double; below it Convert does not overflow.
 			if (v.Type == DataType.Number && NoConv(DataType.Number, typeof(long)) && v.Number >= -9223372036854775808.0 && v.Number < 9223372036854775808.0)
-				return System.Convert.ToInt64(v.Number);
+				return NumericConversions.ToInt64(v.Number);
 			return ScriptToClr<long>.ToObject(v);
 		}
 

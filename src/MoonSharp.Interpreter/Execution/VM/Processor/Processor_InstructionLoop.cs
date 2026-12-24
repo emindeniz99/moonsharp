@@ -960,6 +960,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Whether a call from the host runs.
+		/// </summary>
+		internal bool IsInCall
+		{
+			get { return m_Debug.EntryDepth > 0; }
+		}
+
+		/// <summary>
 		/// <see cref="LibraryWork"/> for what a host can also call while no script runs, the compiler and JSON:
 		/// the limits of the last call do not apply to that.
 		/// </summary>
@@ -4026,6 +4034,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					{
 						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String ?? idx.ToDynValue().ToPrintString()));
 					}
+
+					if (m_Script.MemoryLimit != 0)
+						m_Script.ChargeValue(ref v);
 
 					m_ValueStack.Push(v);
 					return instructionPtr;

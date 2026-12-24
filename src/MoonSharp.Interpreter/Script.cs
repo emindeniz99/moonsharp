@@ -214,6 +214,18 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="Charge"/> for a value that C# code gives to the script: a string, a function or a userdata. A table
+		/// has counted itself.
+		/// </summary>
+		internal void ChargeValue(ref LuaValue value)
+		{
+			if (value.Type == DataType.String && value.Object != null)
+				ChargeString((string)value.Object);
+			else if (value.Type == DataType.ClrFunction || value.Type == DataType.UserData)
+				Charge(MemoryMeter.ObjectBytes(value.Type, value.Object));
+		}
+
+		/// <summary>
 		/// The value of an error that pcall catches: when its text does not fit in the memory limit, "not enough memory".
 		/// </summary>
 		internal DynValue ChargeErrorValue(DynValue value)

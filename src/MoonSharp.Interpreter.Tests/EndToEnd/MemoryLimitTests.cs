@@ -436,6 +436,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertAbout(400000, "held = load('return \"' .. " + text + " .. '\"')()");
 		}
 
+		public class Texts
+		{
+			static int s_Made;
+			static string Make() { return new string('s', 100000) + s_Made++; }
+			public string Text { get { return Make(); } }
+			public string this[int i] { get { return Make(); } }
+			public string[] Array { get { return new string[] { Make(), Make() }; } }
+			public Dictionary<string, int> Map { get { return new Dictionary<string, int> { { Make(), 1 } }; } }
+		}
+
+		// What a C# function returned was counted, but not a string that a property gave or that C# put into a table.
+		[Test]
+		public void MemoryLimit_StringsFromCSharpAreCounted()
+		{
+			UserData.RegisterType<Texts>(InteropAccessMode.Reflection);
+
+			foreach (string value in new[] { "o.Text", "o[1]", "o.Array", "o.Map", "list()", "named()" })
+			{
+				Script s = Limited();
+				s.Globals["o"] = new Texts();
+				s.Globals["list"] = DynValue.NewCallback((c, a) => DynValue.NewTable(c.GetScript(), DynValue.NewString(new Texts().Text)));
+				s.Globals["named"] = DynValue.NewCallback((c, a) => { var t = new Table(c.GetScript()); t["x"] = new Texts().Text; return DynValue.NewTable(t); });
+				// 60 MB
+				DynValue r = s.DoString("held = {} return pcall(function() for i = 1, 300 do held[i] = " + value + " end end)");
+				Assert.IsFalse(r.ToScalar().Boolean, value);
+				StringAssert.Contains("not enough memory", r.Tuple[1].String);
+				Assert.Less(s.MeasureMemory(), Limit + Limit / 4, value);
+				// garbage is no reason to stop
+				Assert.AreEqual(300, s.DoString("held = nil local n = 0 for i = 1, 300 do local v = " + value + " n = n + 1 end return n").Number, value);
+			}
+		}
+
 		// Each place in the code with { [s] = v } kept the first s it saw.
 		[Test]
 		public void MemoryLimit_CodeKeepsNoKeysOfTheScript()

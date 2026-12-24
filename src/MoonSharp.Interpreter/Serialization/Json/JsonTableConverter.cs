@@ -335,14 +335,6 @@ namespace MoonSharp.Interpreter.Serialization.Json
 			return emptyArray && t.Length == 0 ? JsonEmptyArray.Create() : array;
 		}
 
-		private static string NewString(Lexer L, Script script)
-		{
-			if (script != null)
-				script.ChargeString(L.Current.Text);
-
-			return L.Current.Text;
-		}
-
 		private static DynValue ParseJsonObject(Lexer L, Script script, bool emptyArray, JsonBigIntegerMode bigIntegers, int depth)
 		{
 			CheckDepth(L, depth);
@@ -353,7 +345,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 			while (L.Current.Type != TokenType.Brk_Close_Curly)
 			{
 				AssertToken(L, TokenType.String);
-				string key = NewString(L, script);
+				string key = L.Current.Text;
 				L.Next();
 				AssertToken(L, TokenType.Colon);
 				L.Next();
@@ -380,7 +372,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 			}
 			else if (L.Current.Type == TokenType.String)
 			{
-				return DynValue.NewString(NewString(L, script));
+				return DynValue.NewString(L.Current.Text);
 			}
 			else if (L.Current.Type == TokenType.Number || L.Current.Type == TokenType.Op_MinusOrSub)
 			{

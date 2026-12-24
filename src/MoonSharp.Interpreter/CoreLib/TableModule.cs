@@ -103,7 +103,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue v = DynValue.NewTable(t);
 
 			for (int i = 0; i < args.Count; i++)
-				t.Set(i + 1, args[i]);
+				t.SetValue(i + 1, args[i].ToLuaValue());
 
 			t.Set("n", DynValue.NewNumber(args.Count));
 
@@ -302,7 +302,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					executionContext.LibraryWork(1024);
 			}
 
-			list.Set(pos, vvalue);
+			list.SetValue(pos, vvalue.ToLuaValue());
 
 			return DynValue.Void;
 		}

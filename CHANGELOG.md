@@ -289,6 +289,17 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A wrong argument of `require` is reported at the call of `require`, not inside it.
 - The VS Code debugger stops where a C# function throws an exception that is not a script error.
 - A call through a `__call` that is no function names the value the script calls, at the call, as in Lua 5.2.
+- `pcall(error, "m", 5e-324)` ended the host; `error` cuts the fraction of its level.
+- A numeral with hundreds of digits and an exponent beyond 1000 is no longer 0 or infinity.
+- `tonumber(s, base)` skips only Lua's spaces, not a no-break space.
+- `"\z\n  b"` keeps the spaces after `\n`.
+- A long string or comment may hold a NUL character.
+- `math.ldexp` cuts the fraction of its exponent, and `math.ldexp(0, 1731)` is 0, not nan.
+- `table.concat` and the lengths from `__len` read numbers beyond 32 bits the same on every
+  processor.
+- `string.gsub` with a count of `math.huge` replaces every match; it replaced nothing.
+- `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable` refuse a missing
+  argument.
 
 ### Removed
 

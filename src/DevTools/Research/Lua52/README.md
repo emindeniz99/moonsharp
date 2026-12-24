@@ -59,6 +59,27 @@ python3 -I src/MoonSharp.Interpreter.Tests/Lua52Differential/suite/soften.py <lu
 `difall.sh` print their usage when called without arguments. Give every run a timeout: a crash or hang is a
 finding.
 
+## Random library calls
+
+`programs/library.py` writes one Lua file with thousands of calls of the standard library, runs it on both
+interpreters and shows what differs, the shortest first
+([the 2026-12-24 note](../../../../docs/research/2026-12-24-lua52-library-calls.md)). Results and error messages both
+count. The kinds are `format`, `pattern`, `string`, `tonumber`, `literal`, `tostring`, `math`, `bit32`, `table`,
+`base`, `os` and `nested` (calls inside calls and callbacks).
+
+```sh
+# Short mode, about a minute: five seeds of 50,000 calls each. A seed always gives the same file.
+for seed in 1 2 3 4 5; do OUT=/tmp/l52 python3 $l/programs/library.py run lua5.2 /tmp/l52/msrun/msrun.dll $seed 50000; done
+
+# Only some kinds, with 20 differences of each; the documented ones too with ALL=1
+SHOW=20 python3 $l/programs/library.py run lua5.2 /tmp/l52/msrun/msrun.dll 6 20000 pattern,nested
+```
+
+The generator leaves out arguments that the two read differently on purpose, such as numbers in places where
+their text would show, and `documented` in the file lists the known differences that remain. An `msrun.exe` (a
+`net45` build of `msrun/Program.cs`) runs on Mono, whose last digits of long numerals and `math.sin` of large
+numbers are ignored. The exit code is 1 when something differs.
+
 ## Random programs
 
 `programs/` compares whole programs, as [the 2026-12-23 note](../../../../docs/research/2026-12-23-lua52-random-programs.md)

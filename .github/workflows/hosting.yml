@@ -47,6 +47,13 @@ jobs:
       - name: Validate fixture scripts
         run: dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll validate src/Hosting/fixtures/scripts/*.lua
 
+      - name: CLI run in another locale
+        run: |
+          set -euo pipefail
+          host=src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net8.0/moonsharp-host.dll
+          echo 'return "ş👋"' > utf8.lua
+          LC_ALL=en_US.ISO-8859-1 dotnet $host run utf8.lua | grep '"value":"ş👋"'
+
       - name: Fixtures on .NET
         run: |
           set -o pipefail

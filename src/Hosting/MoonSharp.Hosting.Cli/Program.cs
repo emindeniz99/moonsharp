@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json.Nodes;
 using MoonSharp.Interpreter;
 using MoonSharp.Interpreter.CoreLib;
@@ -22,6 +23,9 @@ namespace MoonSharp.Hosting.Cli
   moonsharp-host worker                           serve JSON requests on stdin, one per line (see docs/hosting.md)
   moonsharp-host version";
 
+		// JSON is UTF-8. Console.In and Console.Out have the encoding of the locale or the Windows code page.
+		static readonly Encoding Utf8 = new UTF8Encoding(false);
+
 		public static int Main(string[] args)
 		{
 			if (args.Length == 0)
@@ -41,7 +45,7 @@ namespace MoonSharp.Hosting.Cli
 				case "test":
 					return FixtureRunner.Run(args.Skip(1).ToArray());
 				case "worker":
-					return new Worker(Console.In, Console.Out).Serve();
+					return new Worker(new StreamReader(Console.OpenStandardInput(), Utf8), new StreamWriter(Console.OpenStandardOutput(), Utf8)).Serve();
 				case "version":
 					Console.WriteLine(ScriptHost.EngineVersion);
 					return 0;
@@ -89,7 +93,10 @@ namespace MoonSharp.Hosting.Cli
 
 			string input = args.Length == 2 ? File.ReadAllText(args[1]) : null;
 			string result = new ScriptHost().Run(Path.GetFileName(args[0]), ReadScript(args[0]), input);
-			Console.WriteLine(result);
+
+			using (var output = new StreamWriter(Console.OpenStandardOutput(), Utf8))
+				output.WriteLine(result);
+
 			return (bool)JsonNode.Parse(result)["ok"] ? 0 : 1;
 		}
 

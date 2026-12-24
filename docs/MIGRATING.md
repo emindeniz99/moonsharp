@@ -3145,8 +3145,11 @@ changes.
 
 These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
 
+- The worker reads and writes UTF-8 under every locale. **Before,** it used the encoding of the locale (or of the
+  Windows console), so text outside ASCII arrived changed under `LC_ALL=en_US.ISO-8859-1`.
 - The worker takes arguments up to the contract's 128 levels. **Before,** `args` with 63 levels or more were answered
   without the request's id, and the Java pool replaced the worker.
+- `moonsharp-host run` writes its JSON in UTF-8 too.
 - `01`, `1.` and `"\u 41 "` in the arguments are `input` errors, as in every other JSON reader.
 - A result with the keys `1` and `"1"` in one table is an `output` error. **Before,** the object had the key twice, and
   the reader kept one of the values.

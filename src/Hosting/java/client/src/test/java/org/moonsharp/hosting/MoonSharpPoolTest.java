@@ -101,6 +101,15 @@ class MoonSharpPoolTest {
         }
     }
 
+    // The protocol is UTF-8, whatever the locale of the server says.
+    @Test
+    void textIsUtf8UnderAnotherLocale() {
+        try (MoonSharpWorker w = MoonSharpWorker.start(List.of("env", "LC_ALL=en_US.ISO-8859-1", "dotnet", Fixtures.hostDll(), "worker"))) {
+            HostResult r = w.run("c", "t", "return function(s) return 'ş' .. s .. #s end", "\"é日👋\"");
+            assertEquals("şé日👋4", r.valueOrThrow().asText());
+        }
+    }
+
     private static Object nested(int depth) {
         Object v = 1;
         for (int i = 0; i < depth; i++) {

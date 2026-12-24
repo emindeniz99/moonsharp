@@ -304,5 +304,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(-4, r.Tuple[5].Number);
 			Assert.AreEqual(double.PositiveInfinity, r.Tuple[6].Number);
 		}
+
+		// A dump holds the instructions as the compiler wrote them: the integer instructions, the one that
+		// became a float instruction while it ran and the folded literals are not in it, so the number
+		// of the format (0x162, 0x161) stays. The dump of a function is the same bytes before and after it ran with floats.
+		[Test]
+		public void Lua55_ADumpDoesNotHoldWhatAnInstructionBecame()
+		{
+			string code = @"
+				local function f(a, b, t) local x = a + 1 if a < 2 then x = x * 2 end return x ^ 2, a + b * a, t[1] - t[2] < a end
+				local before = string.dump(f)
+				local r = {}
+				for _, v in ipairs({ { 1, 2 }, { 1.5, 2.5 }, { 1, 2.5 }, { 3, 4 } }) do
+					local p, q, c = f(v[1], v[2], v)
+					r[#r + 1] = math.type(p) .. ':' .. p .. ',' .. math.type(q) .. ':' .. q .. ',' .. tostring(c)
+				end
+				local g = load(before, 'dump', 'b')
+				local p, q, c = g(3, 4, { 3, 4 })
+				return before == string.dump(f), table.concat(r, ' '), math.type(q) .. ':' .. q";
+
+			DynValue r = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(code);
+			Assert.AreEqual(true, r.Tuple[0].Boolean);
+			Assert.AreEqual("float:16.0,integer:3,true float:25.0,float:5.25,true float:16.0,float:3.5,true float:16.0,integer:15,true", r.Tuple[1].String);
+			Assert.AreEqual("integer:15", r.Tuple[2].String);
+		}
 	}
 }

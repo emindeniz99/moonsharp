@@ -41,4 +41,6 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-24-vm-random-programs.md](2026-12-24-vm-random-programs.md) | 80,000 random programs in ten ways to run them, against Lua 5.2.4 and each other: no wrong result in the fused instructions, five bugs next to them, and planted bugs to check the tools |
 | [2026-12-24-first-hour.md](2026-12-24-first-hour.md) | Seven walks of a new user from an empty HOME, ten mistakes of a beginner and what each error says, and what is left, by how many users it stops |
 | [2026-12-24-planted-faults.md](2026-12-24-planted-faults.md) | 545 faults planted in the engine one at a time: what the tests noticed, the 78 holes and the tests that close them, three bugs, dead code |
+| [2026-12-24-first-hour.md](2026-12-24-first-hour.md) | Seven walks of a new user from an empty HOME, ten mistakes of a beginner and what each error says, and what is left, by how many users it stops |
+| [2026-12-24-vm-random-programs.md](2026-12-24-vm-random-programs.md) | 80,000 random programs in ten ways to run them, against Lua 5.2.4 and each other: no wrong result in the fused instructions, five bugs next to them, and planted bugs to check the tools |
 | [landscape/LANDSCAPE.md](landscape/LANDSCAPE.md) | Every way to run server-delivered logic on Unity, browsers and the JVM, compared |

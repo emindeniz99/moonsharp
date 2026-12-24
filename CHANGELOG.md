@@ -292,6 +292,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Fixed
 
+- A script with a debugger attached makes no garbage for its instructions: the loop allocated an array of 56 bytes for
+  each, a third to two thirds of the time of a debugged run.
 - `closure.CallAsync(token)`, `script.CallAsync(function, token)` and `coroutine.ResumeAsync(token)` compile in Unity: its
   C# compilers (Roslyn up to 4.8) called a call with a token and no other argument ambiguous (CS0121). Each has an
   overload without `params` now.

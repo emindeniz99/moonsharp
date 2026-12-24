@@ -1,5 +1,5 @@
 # chunks.py SEED COUNT: random programs of 3 to 8 functions that call each other, one string per function, for chunks.lua,
-# which can load each into a chunk of its own: results, varargs, pcall, coroutines and metamethods across chunks.
+# which can load each into a chunk of its own: results, varargs, pcall, coroutines, metamethods and iterators across chunks.
 import random,sys
 R=random.Random(int(sys.argv[1])); N=int(sys.argv[2])
 def val(ps): return R.choice(ps+['1','2.5','"s"','nil','true','x','#tostring(x)'])
@@ -27,7 +27,8 @@ def body(k):
         elif r<.7: out.append('for i = 1, 3 do x = (%s) end'%c)
         elif r<.78: out.append('if coroutine.running() and coroutine.isyieldable == nil then out(select(2, coroutine.running())) end')
         elif r<.86: out.append('local z = %s; if z == 1 then error({}) elseif z == 2.5 then error("e") end'%c)
-        elif r<.92: out.append('x = (%s) + 1'%c)
+        elif r<.89: out.append('x = (%s) + 1'%c)
+        elif r<.95: out.append('local n = 0; for p, q, r in %s do n = n + 1; out(p, q, r); if n > 3 then break end end'%(c if R.random()<.5 else 'f%d, %s'%(R.randrange(k),val(ps)) if k else c))
         else: out.append('for k, v in pairs({ %s }) do x = v end'%c)
     r=R.random()
     out.append('return '+(call(k,ps) if r<.45 else ', '.join([val(ps) for _ in range(R.randrange(4))]+([call(k,ps)] if R.random()<.5 else [])) if r<.9 else '"n", ...'))

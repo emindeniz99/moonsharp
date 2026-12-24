@@ -121,8 +121,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <see cref="Coroutine_Resume"/> with the result as a VM value, so coroutine.wrap hands one yielded or
 		/// returned value to its caller without a DynValue.
 		/// </summary>
-		internal LuaValue Coroutine_ResumeValue(DynValue[] args)
+		/// <param name="args">The arguments, or null for the one value <paramref name="single"/>.</param>
+		/// <param name="single">One argument. After a yield it goes onto the stack as it is.</param>
+		internal LuaValue Coroutine_ResumeValue(DynValue[] args, LuaValue single = default(LuaValue))
 		{
+			bool isSingle = args == null && m_State == CoroutineState.Suspended && (m_SavedInstructionPtr >= 0 || PendingFrameOnTop());
+
+			if (args == null && !isSingle)
+				args = new[] { single.ToDynValue() };
+
 			// A resume that is refused changes nothing: the coroutine may be the one that runs, or one that
 			// waits for the coroutine it resumed.
 			if (m_State != CoroutineState.NotStarted && m_State != CoroutineState.Suspended && m_State != CoroutineState.ForceSuspended)
@@ -175,7 +182,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					// The values of this resume are the results of the yield call; none is no value, so
 					// select('#', coroutine.yield()) is 0 and a local assigned from it is nil.
-					if (previous == CoroutineState.Suspended)
+					if (isSingle)
+						m_ValueStack.Push(single);
+					else if (previous == CoroutineState.Suspended)
 						m_ValueStack.Push(DynValue.NewTuple(args));
 
 					// A C# function that yielded with handlers (pcall(coroutine.yield), a continuation)

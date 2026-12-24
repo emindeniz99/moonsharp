@@ -903,6 +903,11 @@ namespace MoonSharp.Interpreter
 		internal CallbackArguments.StackArguments FreeIndexerArguments;
 
 		/// <summary>
+		/// The same for a property or field that is written (<see cref="CallbackArguments.StackArguments.ForValue"/>).
+		/// </summary>
+		internal CallbackArguments.StackArguments FreeValueArguments;
+
+		/// <summary>
 		/// Calls the specified function.
 		/// </summary>
 		/// <param name="function">The Lua/MoonSharp function to be called</param>

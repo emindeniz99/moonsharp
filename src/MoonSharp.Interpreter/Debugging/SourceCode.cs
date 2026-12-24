@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
 
 namespace MoonSharp.Interpreter.Debugging
 {
@@ -18,45 +19,14 @@ namespace MoonSharp.Interpreter.Debugging
 		/// </summary>
 		public string Code { get; private set; }
 		/// <summary>
-		/// Gets the source code lines.
+		/// Gets the source code lines. The first one names the chunk, so that the others stand at their line number.
 		/// </summary>
 		public string[] Lines
 		{
-			get
-			{
-				// Split when someone asks: a debugger or a message with a snippet. A load does not.
-				if (m_Lines == null)
-				{
-					string first = string.Format("-- Begin of chunk : {0} ", Name);
-					int count = 2;
-
-					for (int i = Code.IndexOf('\n'); i >= 0; i = Code.IndexOf('\n', i + 1))
-						count++;
-
-					// Counted before they are made (Script.MemoryLimit): the array, and each line as a string, without
-					// the line breaks.
-					OwnerScript.ChargeSource(this, Execution.VM.MemoryMeter.ArrayBytes + (8L + 24) * count
-						+ 2L * (Code.Length - (count - 2) + first.Length));
-
-					string[] lines = new string[count];
-					lines[0] = first;
-					int start = 0;
-
-					for (int n = 1; n < count; n++)
-					{
-						int end = n == count - 1 ? Code.Length : Code.IndexOf('\n', start);
-						lines[n] = Code.Substring(start, end - start);
-						start = end + 1;
-					}
-
-					m_Lines = lines;
-				}
-
-				return m_Lines;
-			}
+			// Only debuggers ask, so the text is split when one does. That can be on a thread of its own.
+			get { return m_Lines ?? SplitLines(); }
 		}
-
-		string[] m_Lines;
+		private string[] m_Lines;
 
 		// What the Script counts for this source (Script.MemoryLimit).
 		internal long ChargedBytes;
@@ -88,9 +58,42 @@ namespace MoonSharp.Interpreter.Debugging
 
 			Name = name;
 			Code = code;
-
 			OwnerScript = ownerScript;
 			SourceID = sourceID;
+		}
+
+		private string[] SplitLines()
+		{
+			string first = string.Format("-- Begin of chunk : {0} ", Name);
+			int count = 2;
+
+			for (int i = Code.IndexOf('\n'); i >= 0; i = Code.IndexOf('\n', i + 1))
+				count++;
+
+			// Counted before they are made (Script.MemoryLimit): the array, and each line as a string, without
+			// the line breaks.
+			long bytes = Execution.VM.MemoryMeter.ArrayBytes + (8L + 24) * count + 2L * (Code.Length - (count - 2) + first.Length);
+			OwnerScript.ChargeSource(this, bytes);
+
+			string[] lines = new string[count];
+			lines[0] = first;
+			int start = 0;
+
+			for (int n = 1; n < count; n++)
+			{
+				int end = n == count - 1 ? Code.Length : Code.IndexOf('\n', start);
+				lines[n] = Code.Substring(start, end - start);
+				start = end + 1;
+			}
+
+			string[] made = Interlocked.CompareExchange(ref m_Lines, lines, null);
+
+			if (made == null)
+				return lines;
+
+			// another thread made them meanwhile
+			OwnerScript.ChargeSource(this, -bytes);
+			return made;
 		}
 
 		/// <summary>

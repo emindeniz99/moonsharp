@@ -364,7 +364,7 @@ namespace MoonSharp.Interpreter.Interop
 				}
 				catch (TargetInvocationException ex)
 				{
-					ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+					ExceptionDispatchInfo.Capture(ex.InnerException ?? ex).Throw();
 				}
 				catch (ArgumentException)
 				{

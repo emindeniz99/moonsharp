@@ -3922,6 +3922,36 @@ warning in the Console, with what to add: in an IL2CPP player generated bindings
 **Affected:** Unity projects that register types by reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns the
 warning off.
 
+## Unity is recognised by the names of assemblies
+
+**Before:** a program that uses the DLL of the interpreter ran as in Unity (`PlatformAutoDetector.IsRunningOnUnity`,
+`_MOONSHARP.is_unity`, the loader of `Resources`) when any loaded assembly had a type `UnityEngine.X`. To find out, the first `Script`
+read the names of all types.
+
+**After:** it does when an assembly named `UnityEngine` or `UnityEngine.X` is loaded. The first `new Script` of a NativeAOT program takes
+less than half the time.
+
+**Affected:** programs with such a type in an assembly of another name, a stub of Unity for example. Set
+`Script.GlobalOptions.Platform` and `Script.DefaultOptions.ScriptLoader` there. The Unity package is compiled for Unity and does not look.
+
+## The memory limit counts the text of a chunk once
+
+**Before:** a `Script` kept the text of each chunk twice, as a string and as an array of lines, and `Script.MemoryLimit` counted both.
+
+**After:** the lines are made when `SourceCode.Lines` or `GetCodeSnippet` is called for the first time, on any thread, and the limit counts
+the text once. A script under a limit can load more text.
+
+**Affected:** hosts that rely on the exact size at which a chunk is refused.
+
+## Generated descriptors have a class of their own
+
+**Before:** the source generator derived descriptors from `DispatchingUserDataDescriptor`.
+
+**After:** from `GeneratedUserDataDescriptor`, which derives from it. The interpreter does not look for overridden methods there, which
+took most of the first use of a type.
+
+**Affected:** nobody who does not write such classes. Code from an older generator compiles and works; it does not get the gain.
+
 ## A load that fails leaves no source behind
 
 **Before:** `Script.LoadString`, `LoadStream`, `LoadFunction` and Lua's `load` registered the source before they compiled it, and
@@ -3938,15 +3968,15 @@ default chunk name. Keep the text you passed in.
 
 ## The memory limit counts source lines when they are read
 
-**Before:** under `Script.MemoryLimit` a chunk counted its text twice, once for `SourceCode.Lines`. Since `Lines` is made on its first
-read, that was memory nobody held; when it was read, the lines of a text with short lines took several times more than was counted (24
-bytes for each string and 8 in the array).
+**Before:** the lines that `SourceCode.Lines` makes on its first read were not counted by `Script.MemoryLimit`. Those of a text with
+short lines take several times the text: 10 MB in 5 million lines are 240 MB of strings and an array of 40 MB.
 
-**After:** a chunk counts its text once. The first read of `SourceCode.Lines` counts the array and every line before it makes them, and
-throws a `ScriptRuntimeException` "not enough memory" when they do not fit. `GetCodeSnippet` reads `Lines`. Without a limit nothing changes.
+**After:** the first read of `SourceCode.Lines` counts the array and every line (24 bytes and two for each character) before it makes
+them, and throws a `ScriptRuntimeException` "not enough memory" when they do not fit. `GetCodeSnippet` reads `Lines`. Without a limit
+nothing changes.
 
 **Affected:** hosts and debuggers that read `SourceCode.Lines` or `GetCodeSnippet` of a script under a memory limit: the read can throw,
-and the lines are part of `MeasureMemory` afterwards. A chunk between half the limit and the limit loads now.
+and the lines are part of `MeasureMemory` afterwards.
 
 ## The memory limit counts functions and userdata from C#
 

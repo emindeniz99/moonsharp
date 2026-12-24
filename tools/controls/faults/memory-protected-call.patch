@@ -2,16 +2,16 @@ Fault: the result of a function that pcall calls is not counted for the memory l
 Test: unit MemoryLimitTests.MemoryLimit_ResultsOfAProtectedCall
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+index a050af94..cd47e904 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
-@@ -2380,9 +2380,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -2374,9 +2374,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				else
  				{
  					result = ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) ? ctx.TakeResult() : ret.ToLuaValue();
- 
+-
 -					if (m_Script.MemoryLimit != 0)
 -						ChargeResult(callback, result, argsCount - skip);
--				}
-+					}
+ 				}
  			}
  			catch (ScriptRuntimeException ex)
- 			{

@@ -3101,6 +3101,15 @@ With the option, these have no position now, as in Lua 5.2. Without it nothing c
 
 **After:** the position of the call, with and without `UseLuaErrorLocations`. `pcall(require, {})` has none.
 
+## A comment that starts with `--=[` ends with its line
+
+**Before:** `--=[ section ]=--` was taken for the start of a long comment, and the script failed to load with "unfinished
+long comment", or lost the lines up to the next `]=]`.
+
+**After:** a line comment, as in Lua 5.2. Only `--[`, any number of `=` and `[` start a long comment.
+
+**Affected:** no script that Lua 5.2 loads.
+
 ## A call through a `__call` that is no function blames the value the script calls
 
 **Before:** after `a = setmetatable({}, {__call = 5})`, `a()` failed with "attempt to call a number value". With

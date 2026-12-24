@@ -122,9 +122,9 @@ public class Main : MonoBehaviour
 ```
 
 Create a `Script` in `Start` or `Awake`, not in a field: the default loader reads `Resources`, which Unity does not allow
-there. It reads them once, for the first `Script`. In the editor with Domain Reload turned off (Project Settings >
-Editor), it keeps the old text of a script you change; `script.Options.ScriptLoader = new UnityAssetsScriptLoader()`
-reads again.
+there. It reads them once in each play session, the first time a script is loaded. A script you change while the game
+plays is read in the next session, also when Domain Reload is turned off or does not exist (Unity 7);
+`script.Options.ScriptLoader = new UnityAssetsScriptLoader()` reads at once.
 
 ### Managed code stripping
 

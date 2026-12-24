@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -86,6 +87,21 @@ namespace MoonSharp.UnityImporterCheck
 			foreach (string paths in new[] { "?", "?.lua", "scripts/?.lua" })
 				foreach (string file in new[] { "main", "main.lua" })
 					Equal($"DoFile(\"{file}\") that requires with the path {paths}", "game.util", RunFile(file, paths));
+
+#if UNITY_5_3_OR_NEWER
+			// Play mode a second time, with the static fields of the first: always so in Unity 7, and before it
+			// with Domain Reload turned off. A script changed in between must run with its new text.
+			var kept = new UnityAssetsScriptLoader();
+			int main = Resources.Assets.FindIndex(a => a.name == "main");
+			Resources.Assets[main] = new TextAsset("return 'changed'") { name = "main" };
+			Equal("default loader before play mode starts again", "return require('game.util').name", (string)loader.LoadFile("main.lua", null));
+			RuntimeInitializeOnLoadMethodAttribute.Run(typeof(Script).Assembly, RuntimeInitializeLoadType.SubsystemRegistration);
+			Equal("default loader in the second play session", "changed", new Script().DoFile("main.lua").String);
+			Equal("a loader kept from the first play session", "return 'changed'", (string)kept.LoadFile("main", null));
+			Equal("a loader made from a dictionary", "x", (string)new UnityAssetsScriptLoader(new Dictionary<string, string> { { "main", "x" } }).LoadFile("main", null));
+			Resources.Assets[main] = Import(dir, "main.lua", "return require('game.util').name", utf8);
+			RuntimeInitializeOnLoadMethodAttribute.Run(typeof(Script).Assembly, RuntimeInitializeLoadType.SubsystemRegistration);
+#endif
 
 			// A project that kept a .txt copy next to its .lua file has two assets with one name.
 			Resources.Assets.Insert(1, new TextAsset("return 'copy'") { name = "main" });

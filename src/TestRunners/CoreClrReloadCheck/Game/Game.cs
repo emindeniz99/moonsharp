@@ -80,6 +80,12 @@ namespace MoonSharp.CoreClrReloadCheck.Game
 			script.Globals["Element"] = UserData.CreateStatic<Element>();
 			script.Globals["twice"] = (Func<int, int>)(x => x * 2);
 
+			// The descriptor of a .NET type outlives the game. It keeps the choice between its overloads that these converters led to.
+			UserData.RegisterType(typeof(Math));
+			Script.GlobalOptions.CustomConverters.SetScriptToClrCustomConversion(DataType.Table, typeof(Money), v => new Money());
+			script.Globals["Math"] = typeof(Math);
+			script.DoString("print(Math.Max(3, 4))");
+
 			script.DoString(@"
 				print(player.Name, player.Level, player:Add(1, 2), player:Add('a', 'b'), player:Sum(1, 2, 3.5))
 				print(player:Apply(function(x) return x * x end, 7), twice(21), player:Shout())

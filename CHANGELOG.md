@@ -396,6 +396,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   that another overload takes.
 - Calls of overloaded methods from scripts on several threads no longer run a wrong overload or
   throw, and equal overloads are chosen in the same order under every culture.
+- What Scripts on several threads share (descriptors, their caches, converters) is safe on ARM64 with IL2CPP, where
+  another thread could have seen an object before its fields. Custom converters can be set while scripts run.
 - A property that returns a reference no longer stops its type from being registered with
   `Preoptimized`, or a script from reading it with `LazyOptimized`.
 - A table with two keys that convert to the same dictionary key is a script error, not an

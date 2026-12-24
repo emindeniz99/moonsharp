@@ -3088,6 +3088,15 @@ threads, 356 of 848 rounds showed one of them.
 Overloads with equal scores are now chosen in the same order under every culture. The order was that of the current
 culture, so `null` for `Open(Chest)` and `Open(Crate)` chose another method under a Czech culture.
 
+## Custom converters can change while scripts run on other threads
+
+**Before:** `Script.GlobalOptions.CustomConverters` changed dictionaries that a script on another thread might be reading, which .NET does
+not allow: such a read can fail or miss an entry.
+
+**After:** a change makes a copy and replaces the old one. A call that is running uses the old converters or the new ones.
+
+**Affected:** no script. Setting many converters copies the ones set so far each time; set them once, at the start.
+
 ## Types with a property that returns a reference can be registered
 
 `ref T Prop { get; }` made `Preoptimized` fail to register its type, and `LazyOptimized`, the default, threw

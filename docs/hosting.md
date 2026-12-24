@@ -629,15 +629,16 @@ much as its limit leaves, MoonSharp walks over everything the script can reach,
 adds it up, and lets the script go on if that fits. A long-running script that
 only makes garbage is never stopped.
 
-**What it costs.** Without a limit, about 1% on code that does little but make
-small tables and strings, and nothing measurable elsewhere. With one, 1 to 3% on
-such code for the counting, and the walk: 0.1 to 1 ms per MB that the script
-holds on .NET 8, up to 2 ms on Mono (desktop, not measured on a phone), in one
-piece, each time the script has allocated the rest of its limit. A game loop
-needed 0 to 2% more time while it held up to half of its limit; a loop that does
-nothing but make tables needed 10 to 30% more at a quarter. So set the limit to
-at least four times what the script normally holds (`MeasureMemory`). The
-measurements are in
+**What it costs.** Without a limit, 2 to 4% more instructions for a new small
+table or a short `..`, 1 to 3% for a new function and for library functions that
+make a string or move elements (`string.sub`, `table.concat`, `table.sort`), and
+at most 1.2% for calls, reads, writes and arithmetic. With one, the walk as
+well: 0.1 to 1 ms per MB that the script holds on .NET 8, up to 2 ms on Mono
+(desktop, not measured on a phone), in one piece, each time the script has
+allocated the rest of its limit. A game loop needed 0 to 2% more time while it
+held up to half of its limit; a loop that does nothing but make tables needed 10
+to 30% more at a quarter. So set the limit to at least four times what the
+script normally holds (`MeasureMemory`). The measurements are in
 [research/2026-12-23-memory-limit.md](research/2026-12-23-memory-limit.md).
 
 **What it misses:**

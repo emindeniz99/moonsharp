@@ -1,6 +1,6 @@
 # A memory limit per script
 
-Date: 2026-12-23. Branch: `feat/script-sandbox`, based on `8a3cd0a`, with `next` at `ab46dd5` merged in. Machine: 4-core x86-64 Linux VM shared with
+Date: 2026-12-23. Branch: `feat/script-sandbox`, based on `8a3cd0a`, with `next` at `48ef511` merged in. Machine: 4-core x86-64 Linux VM shared with
 other jobs; the times below were taken while those were paused. .NET 8.0.32, Mono 6.8.0.105.
 
 Every number was measured here unless it says otherwise. Unity, IL2CPP and phones were not measured.
@@ -70,23 +70,46 @@ The sizes are constants of 64-bit .NET. Mono's objects are a little larger.
 
 ## What it costs
 
-**Off.** 22 loops of [VmLoops](../../src/DevTools/Research/VmLoops/README.md) that allocate or write, CPU time, median
-of the ratio to `next` at `ab46dd5` over alternating processes. "Same" is a second copy of that build. The branch is
-the read-only tables and the memory limit together.
+**Off.** x86-64 instructions per operation (callgrind) of the 91 loops of
+[VmLoops](../../src/DevTools/Research/VmLoops/README.md) against `next` at `10ec04e`. The branch is the read-only
+tables and the memory limit together.
 
-| | Same | Branch, no limit | Branch, limit of 64 MB |
-|---|---:|---:|---:|
-| .NET 8, geometric mean of 12 rounds | 1.002 | 1.004 | 1.026 |
-| Mono, geometric mean of 10 rounds | 1.001 | 1.009 | 1.015 |
+| | .NET 8, no limit | .NET 8, limit of 64 MB | Mono, no limit | Mono, limit of 64 MB |
+|---|---:|---:|---:|---:|
+| All 91, geometric mean | 1.006 | 1.014 | 1.006 | 1.012 |
+| Call of a function with 2 arguments | 1.003 | 1.003 | 1.004 | 1.004 |
+| Read a field | 1.000 | 1.000 | 1.000 | 1.001 |
+| Store to a field | 1.012 | 1.010 | 1.009 | 1.007 |
+| Read an array element | 1.000 | 1.000 | 1.000 | 1.001 |
+| Store to an array element | 1.005 | 1.005 | 1.003 | 1.002 |
+| `{}` | 1.035 | 1.038 | 1.020 | 1.019 |
+| `{x=, y=, z=}` | 1.021 | 1.026 | 1.033 | 1.031 |
+| `..` of two short strings | 1.037 | 1.037 | 1.019 | 1.020 |
+| `..` of a string and numbers | 1.041 | 1.041 | 1.016 | 1.017 |
+| `table.sort` of 100 numbers | 1.017 | 1.017 | 1.023 | 1.023 |
+| `game_inventory` | 1.018 | 1.020 | 1.017 | 1.017 |
+| `game_vectors` | 1.011 | 1.022 | 1.010 | 1.020 |
+| `game_particles` | 1.003 | 1.004 | 1.003 | 1.003 |
+| `game_path` | 1.006 | 1.012 | 1.005 | 1.011 |
 
-These loops hold almost nothing, so the last column is the counting without the walks. The rows that got slower without
-a limit are those that make a small object and do little else: on .NET 8 the concatenation of two short strings 1.05 to 1.07 (6 to
-8 ns, the same in a second run) and a table of three elements 1.05; on Mono a table with a metatable 1.03, a coroutine 1.03 and
-appending to an array 1.02. A function call, a store to a field or an array element and arithmetic are within 1% on
-Mono; single rows of .NET 8 differ by up to 2.6% between two copies of one build.
+These loops hold almost nothing, so the columns with a limit are the counting without the walks. An empty table costs
+22 more instructions on .NET 8, one `..` 44, a store to a field 10. 20 of the 91 loops are over 1.01 without a limit on
+.NET 8 and 17 on Mono: all but the field store make tables, strings,
+functions or coroutines, or go over the elements of a table in a library function.
 
-x86-64 instructions per operation (callgrind, .NET 8, before the merge with `ab46dd5`): geometric mean 1.015 without a limit
-and 1.024 with one, over 27 rows; a new table 1.03, a function call 1.002, a store to a field 1.004.
+Sixteen of the loops on .NET 8 and twelve on Mono were counted again after the merge with `48ef511`. The ratios
+without a limit differ from the table by at most 0.6%, except `{x=, y=, z=}` on Mono, 1.017.
+
+Tried and not kept: `Charge` that reads `MemoryLeft` once. It took 6 more instructions for `{}`. Skipping the call that
+counts a short `..` as work saved 8 of its 42 instructions. What is left is the counting
+itself. An idea that was not tried: compile instructions that count only when a limit is set before the code is loaded.
+
+The DLL has 531,968 bytes, `next` 500,224. About 5.6 KB are this branch. The other 26 KB come from the names in the
+metadata, which pass 64 KB together (65,588 bytes, `next` 65,032): each reference to a name then takes 4 bytes instead of 2.
+
+CPU time of 22 of these loops before the merge with the faster VM (`next` at `ab46dd5`), median of alternating processes: .NET 8
+1.004 without a limit and 1.026 with one, Mono 1.009 and 1.015; two copies of one build differed by 1.002 and 1.001.
+Against `10ec04e` the machine was too busy for times: two copies of one build differed by up to 78% in single loops.
 
 Bytes per operation did not change in any allocation budget of the unit suite. A coroutine grew from 2,624 to 2,632 bytes.
 
@@ -118,7 +141,8 @@ will need several times that [U].
 ## No false stops
 
 `MemoryLimitTests` runs ten loops that allocate far more than 1 MB under a limit of 1 MB and hold little, and 41
-scripts that need too much in one way each.
+scripts that need too much in one way each. `FusedGuardTests` runs 29 more both fused and one instruction at a time
+under a debugger; both stop in the same iteration with the same message.
 
 The whole unit suite also ran with a build that walks after every 0 to 4 KB allocated, under a limit no test reaches,
 to look for walks that crash or change a result (before the merge). 1,431 of 1,445 tests passed. The 14 others are expected: 11 measure allocated bytes and saw
@@ -126,8 +150,8 @@ those of the walks, one checks that the limit is off by default, and two share p
 
 ## Decision
 
-Implemented, off by default. It meets the three conditions set for it: no measurable cost without a limit on
-operations that allocate nothing and 0.4 to 0.9% on average on those that allocate (5% for a short `..`); 0 to 2% for a game loop with a limit
+Implemented, off by default. It meets the three conditions set for it: without a limit 0.6% more
+instructions on average, at most 4% for a short `..` or an empty table, and 0.1 to 1.8% for the nine game loops; 0 to 2% for a game loop with a limit
 four times what the script holds (14 to 30% for a loop that does nothing else but allocate); and no stop of a script that only makes garbage.
 
 ## Commands

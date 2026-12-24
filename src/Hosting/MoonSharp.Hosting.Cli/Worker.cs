@@ -224,7 +224,13 @@ namespace MoonSharp.Hosting.Cli
 				case "version":
 					return Ok("\"" + ScriptHost.EngineVersion + "\"");
 				case "create":
-					var host = ScriptHost.Create(Flag(r, "int64"), Flag(r, "luau"), ScriptHost.ParseLuaVersion(Text(r, "lua")), Flag(r, "allowBytecode"));
+					var host = new ScriptHost(new ScriptHostOptions
+					{
+						Int64 = Flag(r, "int64"),
+						Luau = Flag(r, "luau"),
+						LanguageVersion = ScriptHost.ParseLuaVersion(Text(r, "lua")),
+						AllowBytecode = Flag(r, "allowBytecode"),
+					});
 					host.InstructionLimit = Integer(r, "instructionLimit");
 					host.TimeLimitMs = checked((int)Integer(r, "timeLimitMs"));
 					host.MemoryLimit = Integer(r, "memoryLimit");

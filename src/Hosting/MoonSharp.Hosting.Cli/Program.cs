@@ -151,7 +151,7 @@ run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> 
 
 			foreach (string file in files)
 			{
-				JsonNode result = JsonNode.Parse(ScriptHost.Create(false, luau, s_Version).Validate(Path.GetFileName(file), File.ReadAllText(file)));
+				JsonNode result = JsonNode.Parse(new ScriptHost(new ScriptHostOptions { Luau = luau, LanguageVersion = s_Version }).Validate(Path.GetFileName(file), File.ReadAllText(file)));
 
 				if ((bool)result["ok"])
 				{
@@ -177,7 +177,7 @@ run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> 
 
 			string input = args.Length == 2 ? File.ReadAllText(args[1]) : null;
 			// The file is the caller's own, so it may be one that compile wrote.
-			ScriptHost host = ScriptHost.Create(false, luau, s_Version, true);
+			ScriptHost host = new ScriptHost(new ScriptHostOptions { Luau = luau, LanguageVersion = s_Version, AllowBytecode = true });
 			host.MemoryLimit = limits["--memory-limit"];
 			host.TimeLimitMs = (int)limits["--time-limit"];
 			host.InstructionLimit = limits["--instruction-limit"];

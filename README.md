@@ -20,26 +20,20 @@ what is different, and http://www.moonsharp.org has the documentation of the ori
 if you move them.
 
 What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. It ran on an
-[Android phone](docs/comparison-xlua-ng.md) in October 2026. Since then it is built and run as IL2CPP code with Unity 2021.3,
-2022.3 and 6000.0, without the engine, on Linux: 3 to 5 of about 2,000 tests fail on x64, for reasons outside the library
-([why](docs/research/2026-12-24-il2cpp-older-unity.md)), and 6 on ARM64 in an emulator with 6000.0
-([why](docs/research/2026-12-24-il2cpp-arm64.md)).
+[Android phone](docs/comparison-xlua-ng.md) in October 2026. Since then its tests run as IL2CPP code of Unity 2021.3, 2022.3 and
+6000.0 on Linux, without the engine: 3 to 6 of about 2,000 fail, for reasons outside the library
+([x64](docs/research/2026-12-24-il2cpp-older-unity.md), [ARM64](docs/research/2026-12-24-il2cpp-arm64.md)).
 
 ## Unity Package (UPM)
 
 Two packages, for Unity 2021.3 and later: `org.moonsharp.moonsharp` (the interpreter, the source generator and the
 `.lua` importer) and the optional `org.moonsharp.debugger.vscode` ([docs/debugging.md](docs/debugging.md)).
 
-**Nobody has run the steps below in a Unity editor yet.** Without an editor, the packages compile with the compiler and
-the assemblies of Unity 2021.3.45f2 and 6000.0.85f1, for the editor and for players, with .NET Standard 2.1 and .NET
-Framework, and Unity's linker keeps what MoonSharp needs at every stripping level
-([src/DevTools/Research/UnityLocal](src/DevTools/Research/UnityLocal/README.md)).
+The steps below were checked with the compiler, the assemblies and the linker of Unity 2021.3 and 6000.0, not in an editor
+([what an editor has to show](docs/unity-checklist.md)). For Unity 7 see [docs/unity7.md](docs/unity7.md).
 
-For Unity 7, which replaces Mono with CoreCLR, see [docs/unity7.md](docs/unity7.md): checked on .NET 10, not in an editor.
-
-This fork has no release and no `upm/...` branches yet, so Unity cannot install it from a git URL, and the packages of
-[upstream](docs/upstream.md) do not have the changes of this fork. Copy the package into your project instead, in four
-steps.
+Unity cannot install this fork from a git URL yet, and [upstream's](docs/upstream.md) packages do not have its changes. Copy the
+package into your project instead.
 
 ### 1. Get the package
 
@@ -70,9 +64,11 @@ assemblies with one name.
 
 Unity finds a package in `Packages` by itself, without a line in `manifest.json`
 ([embedded packages](https://docs.unity3d.com/2021.3/Documentation/Manual/upm-embed.html)). Commit the folder with your
-game. To update, run the same lines again. The package is in Window > Package Manager, under In Project, with four
-samples to import: a first script, game rules in Lua that change while the game plays, scripts from players with
-limits, and new scripts for an app that is in the store ([source](src/Unity/Samples)).
+game. To update, run the same lines again. The package is in Window > Package Manager, under In Project, with six
+samples ([source](src/Unity/Samples)): a first script, game rules that change while the game plays, scripts from players with limits,
+new scripts for an app that is in the store, a script that waits for C#, and script functions that run over many frames
+([docs/frames.md](docs/frames.md)). Import copies one to `Assets/Samples`. Add the component
+with the name of its `.cs` file to an object, such as a cube, and press Play.
 
 **Do not install it as a tarball in Unity 6.7 or later:** the package has no signature, and by default Unity blocks such
 tarballs ([package security settings](https://docs.unity.com/en-us/engine/6000.7/manual/packages-list/upm-signature-lp/upm-pkg-sec-settings));
@@ -80,14 +76,15 @@ tarballs ([package security settings](https://docs.unity.com/en-us/engine/6000.7
 
 ### 2. Write a script and a type for it
 
-`Assets/Resources/MoonSharp/Scripts/main.lua`, in exactly this folder, where MoonSharp looks for scripts:
+`Assets/Resources/MoonSharp/Scripts/main.lua`, in exactly this folder, where MoonSharp looks for scripts. Make the file in your code
+editor, since Unity's Create menu has no Lua script:
 
 ```lua
 player.Gold = player.Gold + 5
 print("gold: " .. player.Gold)
 ```
 
-`Assets/Main.cs`, on any object of the scene:
+`Assets/Main.cs`, which you then add to any object of the scene (Add Component > Main):
 
 ```csharp
 using MoonSharp.Interpreter;
@@ -119,6 +116,9 @@ Press Play. The Console shows `gold: 5`.
 
 - **"The name 'Generated' does not exist in the namespace 'MoonSharp'"**: no type has `[MoonSharpUserData]` yet, or the
   type is in another assembly definition than this code.
+- **"cannot convert clr type Player: it is not registered"**: `RegisterAll()` did not run before, or the type has no
+  `[MoonSharpUserData]`.
+- **"number has no integer representation"**: `player.Gold` is an `int`, and `player.Gold / 2` can be 2.5. Write `player.Gold // 2`.
 - **Types of Unity** go into a list, in any file of yours: `[assembly: MoonSharpUserDataTypes(typeof(GameObject),
   typeof(Transform), typeof(Vector3))]`. A script then reaches all their public members. Warning MSUD003 names the few that
   stay slower; the script can use them.
@@ -143,9 +143,8 @@ there. When it reads a changed script again, and more about `.lua` files: [docs/
    are ordinary C#.
 5. Turn on Development Build for the first build, and Build And Run.
 
-On Android, `adb logcat -s Unity` shows `gold: 5`; on iOS, the console of Xcode. The same two files ran as IL2CPP code,
-built with the tools of Unity 6000.0 at stripping level High, on Linux and without the engine. A test of the whole
-interpreter on your own phones is one command per platform: [PHONE.md](src/Unity/PhoneTest/PHONE.md).
+On Android, `adb logcat -s Unity` shows `gold: 5`; on iOS, the console of Xcode. A test of the whole interpreter on your own
+phones is one command per platform: [PHONE.md](src/Unity/PhoneTest/PHONE.md).
 
 ### 4. If you want the debugger
 
@@ -154,20 +153,25 @@ the second folder in `.upm-staging`. It needs the interpreter package. Then [doc
 
 ### Why generated bindings
 
-In an IL2CPP player (every iOS game, every 64-bit Android game) a type registered with `UserData.RegisterType<T>()` instead
-of `[MoonSharpUserData]` is reached through reflection. Generated bindings are about three times faster, up to five
+On phones they are about three times faster than `UserData.RegisterType<T>()`, which uses reflection
 ([docs/unity-setup.md](docs/unity-setup.md#generated-bindings-and-reflection)).
 
 ### Ship bytecode
 
 Loading the source of its scripts is the largest part of a game's start. As bytecode, 200 KB of Lua load in 16 ms instead of
-45 and take two thirds of the memory (IL2CPP code on Linux x64, not on a phone). [docs/game-start.md](docs/game-start.md) has the build
-step that compiles the scripts, what to know before a game downloads bytecode, and how to load without a pause.
+45 and take two thirds of the memory (IL2CPP code on Linux x64, not on a phone). **MoonSharp > Compile Scripts at Build** turns it on.
+[docs/game-start.md](docs/game-start.md) has what it does, what to know before a game downloads bytecode, and how to load without a pause.
 
 ### Little garbage in each frame
 
 A script written as usual can make 37 KB of garbage in a frame, and the same game 1.2 KB (IL2CPP code on Linux x64, not on a phone).
 [docs/frame-garbage.md](docs/frame-garbage.md) has the rules, by what they save.
+
+### A script over many frames
+
+`wait(2)` and `wait_until(condition)` in a function of a script, several such functions side by side, and the ones of an
+object that end with it: a scheduler of 150 lines of Lua in the sample "Scripts over many frames", one call from C# in a
+frame, no garbage. [docs/frames.md](docs/frames.md) has how to use it.
 
 ### Managed code stripping
 
@@ -178,6 +182,11 @@ The packages keep what they need at every Managed Stripping Level. Types that yo
 
 Unity imports `.lua` files as `TextAsset`s once the package is in the project. How scripts are found, renaming `.txt` files, and
 what to do when another package imports `.lua` too: [docs/unity-setup.md](docs/unity-setup.md#lua-files-as-assets).
+
+### Completion in your code editor
+
+**MoonSharp > Generate LuaCATS Definitions** writes what your scripts can use, for completion and checks in Visual Studio Code and
+others: [docs/luacats.md](docs/luacats.md#in-unity).
 
 ## First steps in a .NET project
 
@@ -267,7 +276,7 @@ Give the version another number each time you pack: NuGet keeps the first packag
 - **Generated bindings**, about three times faster than reflection in an IL2CPP player
   ([docs/source-generator.md](docs/source-generator.md)).
 - **Limits** on time, instructions and memory for scripts you do not trust ([docs/safe-scripts.md](docs/safe-scripts.md)).
-- **Bytecode**, which loads 200 KB of Lua in 15 ms in place of 52 ([docs/game-start.md](docs/game-start.md)).
+- **Bytecode**, which loads 200 KB of Lua in 16 ms in place of 45 ([docs/game-start.md](docs/game-start.md)).
 - **A debugger** for Visual Studio Code ([docs/debugging.md](docs/debugging.md)).
 
 The whole list is in [docs/features.md](docs/features.md).

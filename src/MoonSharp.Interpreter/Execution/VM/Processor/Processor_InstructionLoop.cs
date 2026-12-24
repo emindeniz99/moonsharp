@@ -379,22 +379,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							switch (i.FusedOpCode)
 							{
-								case OpCode.JLt:
-								case OpCode.JLtI: stack.Count = top; instructionPtr = l < r ? i.Next : i.Target; continue;
-								case OpCode.JLe:
-								case OpCode.JLeI: stack.Count = top; instructionPtr = l <= r ? i.Next : i.Target; continue;
-								case OpCode.JEq:
-								case OpCode.JEqI: stack.Count = top; instructionPtr = l == r ? i.Next : i.Target; continue;
-								case OpCode.AddF:
-								case OpCode.AddI: l += r; break;
-								case OpCode.SubF:
-								case OpCode.SubI: l -= r; break;
-								case OpCode.MulF:
-								case OpCode.MulI: l *= r; break;
-								case OpCode.DivF:
-								case OpCode.DivI: l /= r; break;
+								case OpCode.JLt: stack.Count = top; instructionPtr = l < r ? i.Next : i.Target; continue;
+								case OpCode.JLe: stack.Count = top; instructionPtr = l <= r ? i.Next : i.Target; continue;
+								case OpCode.JEq: stack.Count = top; instructionPtr = l == r ? i.Next : i.Target; continue;
+								case OpCode.AddF: l += r; break;
+								case OpCode.SubF: l -= r; break;
+								case OpCode.MulF: l *= r; break;
+								case OpCode.DivF: l /= r; break;
 								case OpCode.ModF: l = Modulo(l, r); break;
-								case OpCode.ModI: l = LuaInteger.Modulo(l, r); break;
 								default: l = Math.Pow(l, r); break;
 							}
 
@@ -428,6 +420,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 							else if (m_Lua55)
 							{
+								// A float instruction of a Lua 5.5 chunk was an integer one that met two floats
+								// (see there). It met something else: it is the integer one again.
+								if (i.FusedOpCode < OpCode.JLtI && i.FusedOpCode != OpCode.ModF)
+								{
+									i.FusedOpCode += OpCode.JLtI - OpCode.JLt;
+									goto case OpCode.JLtI;
+								}
+
 								// Numbers that are not two floats: integers (Processor_Integers.cs). An integer that
 								// a host gave to a Lua 5.2 script takes the instructions that are not fused.
 								errorPtr = instructionPtr;
@@ -690,8 +690,72 @@ namespace MoonSharp.Interpreter.Execution.VM
 								goto frame_changed;
 						}
 						break;
+					case OpCode.StackI:
+						{
+							LuaValue[] items = stack.Items;
+							int top = stack.Count;
+							ref LuaValue l = ref items[top - 2];
+
+							if (l.Type != LuaValue.IntegerType || items[top - 1].Type != LuaValue.IntegerType)
+							{
+								if (i.OpCode == OpCode.Less)
+									goto less;
+
+								goto arithmetic;
+							}
+
+							// In place, as ExecArithmetic and ExecLess do it: an integer holds no object to clear.
+							long r = items[top - 1].Integer;
+
+							if (i.OpCode == OpCode.Add)
+								l.Integer = unchecked(l.Integer + r);
+							else if (i.OpCode == OpCode.Sub)
+								l.Integer = unchecked(l.Integer - r);
+							else if (i.OpCode == OpCode.Mul)
+								l.Integer = unchecked(l.Integer * r);
+							else
+							{
+								// Not SetBoolean: it clears the object, which as IL2CPP code with the incremental
+								// collector is a write barrier, and an integer has none.
+								l.Number = l.Integer < r ? 1 : 0;
+								l.Type = DataType.Boolean;
+							}
+
+							stack.Count = top - 1;
+						}
+						break;
 					case OpCode.ForLoop55:
-						instructionPtr = ExecForLoop55(ref i, instructionPtr, basePointer);
+						{
+							// stack: the iterations left, step, counter (integers), or limit, step, counter (floats)
+							LuaValue[] items = stack.Items;
+							int top = stack.Count;
+
+							if (items[top - 1].Type != LuaValue.IntegerType)
+							{
+								instructionPtr = ExecForLoop55(ref i, instructionPtr, basePointer);
+								break;
+							}
+
+							int from = i.NumVal2;
+
+							if (m_OpenUpvalues != null && m_OpenUpvalues.Index >= basePointer + from)
+								CloseUpvalues(basePointer + from);
+
+							for (int k = from; k <= i.NumVal3; k++)
+								items[basePointer + k].SetUndeclared();
+
+							// The loop counts its iterations down, so the counter never wraps around.
+							long left = items[top - 3].Integer;
+
+							if (left != 0)
+							{
+								long counter = unchecked(items[top - 1].Integer + items[top - 2].Integer);
+								items[top - 3].Integer = unchecked(left - 1);
+								items[top - 1].Integer = counter;
+								items[basePointer + i.Slot].SetInteger(counter);
+								instructionPtr = i.NumVal;
+							}
+						}
 						break;
 					case OpCode.JLtI:
 					case OpCode.JLeI:
@@ -701,40 +765,49 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.MulI:
 					case OpCode.DivI:
 					case OpCode.ModI:
+					case OpCode.PowI:
 						{
-							// A fused comparison or arithmetic instruction of a Lua 5.5 chunk on two integers. Two
-							// floats are the case above; Processor_Integers.cs has the rest.
+							// A fused comparison or arithmetic instruction of a Lua 5.5 chunk on two numbers: two
+							// integers first, then floats, with an integer among them as the float it converts to.
+							// Processor_Integers.cs has the rest, by way of the case above.
 							LuaValue[] items = stack.Items;
 							int top = stack.Count;
 							int flags = i.NumVal3;
 							long l, r;
+							double lf, rf;
 
 							if ((flags & InstructionFusion.LeftConst) != 0)
 							{
-								if (!IntegerConstant(flags, i.NumVal, out l))
-									goto case OpCode.JLt;
+								// OtherConst: the constant is no float, and what else these instructions have is an integer.
+								if ((flags & InstructionFusion.OtherConst) == 0)
+									goto floats;
+
+								l = (flags & InstructionFusion.NoInteger) == 0 ? i.NumVal : m_RootChunk.Constants[i.NumVal].Integer;
 							}
 							else
 							{
 								ref LuaValue a = ref items[((flags & InstructionFusion.LeftLocal) != 0 ? basePointer : top) + i.NumVal];
 
 								if (a.Type != LuaValue.IntegerType)
-									goto case OpCode.JLt;
+									goto floats;
 
 								l = a.Integer;
 							}
 
 							if ((flags & InstructionFusion.RightConst) != 0)
 							{
-								if (!IntegerConstant(flags, i.NumVal2, out r))
-									goto case OpCode.JLt;
+								// OtherConst: the constant is no float, and what else these instructions have is an integer.
+								if ((flags & InstructionFusion.OtherConst) == 0)
+									goto floats;
+
+								r = (flags & InstructionFusion.NoInteger) == 0 ? i.NumVal2 : m_RootChunk.Constants[i.NumVal2].Integer;
 							}
 							else
 							{
 								ref LuaValue b = ref items[((flags & InstructionFusion.RightLocal) != 0 ? basePointer : top) + i.NumVal2];
 
 								if (b.Type != LuaValue.IntegerType)
-									goto case OpCode.JLt;
+									goto floats;
 
 								r = b.Integer;
 							}
@@ -749,6 +822,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 								case OpCode.AddI: l = unchecked(l + r); break;
 								case OpCode.SubI: l = unchecked(l - r); break;
 								case OpCode.MulI: l = unchecked(l * r); break;
+								case OpCode.ModI:
+									// The remainder the processor computes is the one of Lua for these.
+									if (l < 0 || r <= 0)
+										goto other;
+
+									l %= r;
+									break;
 								case OpCode.DivI:
 									// The quotient of two integers is a float.
 									if (i.Target >= 0)
@@ -766,12 +846,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 									instructionPtr = i.Next;
 									continue;
 								default:
-									// Of two numbers that are not negative, C#'s remainder is Lua's.
-									if (l < 0 || r <= 0)
-										goto other_integers;
-
-									l %= r;
-									break;
+									// And so is the power.
+									lf = l;
+									rf = r;
+									goto float_result;
 							}
 
 							if (i.Target >= 0)
@@ -789,7 +867,113 @@ namespace MoonSharp.Interpreter.Execution.VM
 							instructionPtr = i.Next;
 							break;
 
-						other_integers:
+						floats:
+							{
+								// One operand at least is no integer. A constant is a number.
+								int integer = 0; // 1: the left operand is an integer, 2: the right one
+
+								if ((flags & InstructionFusion.LeftConst) != 0)
+								{
+									if (IntegerConstant(flags, i.NumVal, out l))
+										integer = 1;
+
+									lf = integer != 0 || (flags & InstructionFusion.NoInteger) == 0 ? l : m_RootChunk.Constants[i.NumVal].Number;
+								}
+								else
+								{
+									ref LuaValue a = ref items[((flags & InstructionFusion.LeftLocal) != 0 ? basePointer : top) + i.NumVal];
+
+									if (a.Type == DataType.Number)
+										lf = a.Number;
+									else if (a.Type == LuaValue.IntegerType)
+									{
+										lf = a.Integer;
+										integer = 1;
+									}
+									else
+										goto no_number;
+								}
+
+								if ((flags & InstructionFusion.RightConst) != 0)
+								{
+									if (IntegerConstant(flags, i.NumVal2, out r))
+										integer = 2;
+
+									rf = integer == 2 || (flags & InstructionFusion.NoInteger) == 0 ? r : m_RootChunk.Constants[i.NumVal2].Number;
+								}
+								else
+								{
+									ref LuaValue b = ref items[((flags & InstructionFusion.RightLocal) != 0 ? basePointer : top) + i.NumVal2];
+
+									if (b.Type == DataType.Number)
+										rf = b.Number;
+									else if (b.Type == LuaValue.IntegerType)
+									{
+										rf = b.Integer;
+										integer = 2;
+									}
+									else
+										goto no_number;
+								}
+
+								// An integer and a float compare as the numbers they are. Below 2^53 the float
+								// that the integer became is that number.
+								if (integer != 0 && i.FusedOpCode <= OpCode.JEqI)
+								{
+									double converted = integer == 1 ? lf : rf;
+
+									if (!(converted < 9007199254740992.0 && converted > -9007199254740992.0))
+										goto other;
+								}
+
+								// Where two floats were, two floats come again as a rule: the float instruction
+								// takes this place, and gives it back when it meets anything else. It knows no
+								// integer constant and not the remainder of Lua 5.5.
+								if (integer == 0 && (flags & InstructionFusion.OtherConst) == 0 && i.FusedOpCode != OpCode.ModI)
+								{
+									i.FusedOpCode -= OpCode.JLtI - OpCode.JLt;
+									goto case OpCode.JLt;
+								}
+
+								top -= flags >> InstructionFusion.PopShift;
+							}
+
+						float_result:
+							switch (i.FusedOpCode)
+							{
+								case OpCode.JLtI: stack.Count = top; instructionPtr = lf < rf ? i.Next : i.Target; continue;
+								case OpCode.JLeI: stack.Count = top; instructionPtr = lf <= rf ? i.Next : i.Target; continue;
+								case OpCode.JEqI: stack.Count = top; instructionPtr = lf == rf ? i.Next : i.Target; continue;
+								case OpCode.AddI: lf += rf; break;
+								case OpCode.SubI: lf -= rf; break;
+								case OpCode.MulI: lf *= rf; break;
+								case OpCode.DivI: lf /= rf; break;
+								case OpCode.ModI: lf = LuaInteger.Modulo(lf, rf); break;
+								default: lf = Math.Pow(lf, rf); break;
+							}
+
+							if (i.Target >= 0)
+							{
+								stack.Count = top;
+								items[basePointer + i.Target].SetNumber(lf);
+							}
+							else
+							{
+								errorPtr = instructionPtr;
+								stack.Count = top;
+								stack.PushSlot().SetNumber(lf);
+							}
+
+							instructionPtr = i.Next;
+							break;
+
+						no_number:
+							// What the fused instruction replaces knows strings and metamethods; FusedEquals knows
+							// which values are equal without one.
+							if (i.FusedOpCode != OpCode.JEqI)
+								goto unfused;
+
+						other:
 							goto case OpCode.JLt;
 						}
 					case OpCode.NewTable:
@@ -917,11 +1101,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			LuaValue yieldRequest = m_ValueStack.Pop().ToScalar();
 
-			if (m_CanYield)
+			// A coroutine can always yield to the script that resumed it, but that script may be unable to wait.
+			if (m_CanYield && !(ResumerCannotWait && yieldRequest.ToDynValue().YieldRequest.Awaited != null))
 				return yieldRequest;
 
 			ScriptRuntimeException cannotYield = yieldRequest.ToDynValue().YieldRequest.Awaited != null
-				? ScriptRuntimeException.CannotWait(this.State == CoroutineState.Main)
+				? (m_CanYield ? ScriptRuntimeException.CannotWaitResumed() : ScriptRuntimeException.CannotWait(this.State == CoroutineState.Main))
 				: this.State == CoroutineState.Main
 				? ScriptRuntimeException.CannotYieldMain() : ScriptRuntimeException.CannotYield();
 
@@ -1561,7 +1746,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (text == null)
 					throw new ScriptRuntimeException("'__tostring' must return a string");
 
-				value = LuaValue.FromString(text);
+				value.SetObject(DataType.String, text);
 				length += text.Length;
 			}
 
@@ -2348,7 +2533,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					if (callback.BuiltinId < BuiltinNext)
 					{
-						if (TryFastCall(callback.BuiltinId, argsCount))
+						// Lua 5.5 has integers where the fast calls of Lua 5.2 give floats (Processor_Integers.cs).
+						if (m_Lua55 && callback.BuiltinId < BuiltinType ? TryFastCall55(callback.BuiltinId, argsCount) : TryFastCall(callback.BuiltinId, argsCount))
 							return instructionPtr;
 					}
 					else if (call != NO_CALL && m_RootChunk.NameOf(ref m_RootChunk.Code[call]) == IteratorCallName)
@@ -3167,6 +3353,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.DivF:
 				case OpCode.ModF:
 				case OpCode.PowF:
+				case OpCode.JLtI:
+				case OpCode.JLeI:
+				case OpCode.JEqI:
+				case OpCode.AddI:
+				case OpCode.SubI:
+				case OpCode.MulI:
+				case OpCode.DivI:
+				case OpCode.ModI:
+				case OpCode.PowI:
 					return user.NumVal3 >> InstructionFusion.PopShift > 0;
 				case OpCode.TestF:
 				case OpCode.GetFieldF:
@@ -3188,6 +3383,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Div:
 				case OpCode.Mod:
 				case OpCode.Power:
+				case OpCode.StackI:
 				case OpCode.IndexN:
 				case OpCode.IterPrep:
 				case OpCode.IterPrepLuau:
@@ -3993,10 +4189,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 								return instructionPtr;
 							}
 						}
-						else if (key.Type == LuaValue.IntegerType && array.TrySetArrayValue(key.Integer, ref stored))
+						else if (key.Type == LuaValue.IntegerType)
 						{
-							m_ValueStack.RemoveLast(2);
-							return instructionPtr;
+							bool done = array.TrySetArrayValue(key.Integer, ref stored);
+
+							if (!done && array.MetaTable == null)
+							{
+								array.SetValue(ref key, stored);
+								done = true;
+							}
+
+							if (done)
+							{
+								m_ValueStack.RemoveLast(2);
+								return instructionPtr;
+							}
 						}
 					}
 				}
@@ -4436,7 +4643,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (method != null)
 					{
-						top = LuaValue.FromObject(DataType.ClrFunction, method);
+						top.SetObject(DataType.ClrFunction, method);
 						return instructionPtr;
 					}
 				}

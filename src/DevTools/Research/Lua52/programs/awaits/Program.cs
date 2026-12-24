@@ -330,7 +330,7 @@ static class Awaits
 			coroutine.AutoYieldCounter = autoYield;
 			DynValue result = coroutine.Resume(program, false);
 
-			for (long k = 0; coroutine.State == CoroutineState.ForceSuspended; k++)
+			for (long k = 0; coroutine.State == CoroutineState.ForceSuspended;)
 			{
 				if (k * Math.Max(1, autoYield) > MaxInstructions)
 					return "TOO LONG";
@@ -360,6 +360,9 @@ static class Awaits
 				}
 
 				result = coroutine.Resume();
+
+				if (coroutine.Awaited == null)
+					k++;
 			}
 
 			return coroutine.State == CoroutineState.Suspended ? "HOST ScriptRuntimeException: yield" : result.String;
@@ -499,7 +502,7 @@ static class Awaits
 
 			// pcall(f) with an f that waits runs one instruction more, and a wait that goes through coroutine.resume up to ten:
 			// the output at one of the next instructions is fine too.
-			for (int k = 0; k < Near.Length && b + bPrinted != a + aPrinted; k++)
+			for (int k = 0; k < Near.Length && a + aPrinted != b + bPrinted; k++)
 			{
 				set(plain, 0, false);
 				plain.Programs[0].StopAt = Math.Max(1, at + Near[k]);
@@ -586,7 +589,7 @@ static class Awaits
 				{
 					string together = (stuck ?? Text(tasks[k])) + "\n" + other.Programs[k].Printed();
 
-					for (int d = 0; d < Near.Length && stopAt != MaxInstructions && together != alone[k]; d++)
+					for (int d = 0; d < Near.Length && stopAt != MaxInstructions && alone[k] != together; d++)
 					{
 						set(plain, k, false);
 						plain.Programs[0].StopAt = Math.Max(1, stopAt + Near[d]);

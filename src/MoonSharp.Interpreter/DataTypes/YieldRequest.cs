@@ -21,6 +21,6 @@ namespace MoonSharp.Interpreter
 		/// for. Resume the coroutine without arguments when <see cref="ScriptAwaitable.IsCompleted"/> is true; a
 		/// resume before that runs nothing.
 		/// </summary>
-		public ScriptAwaitable Awaited { get; internal set; }
+		internal ScriptAwaitable Awaited { get; set; }
 	}
 }

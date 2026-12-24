@@ -38,6 +38,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Added
 
+- Unity: **MoonSharp > Compile Scripts at Build** puts bytecode in place of the source of every `.lua` file into a player, without code of
+  yours and without files in the project. Off until you turn it on ([docs/game-start.md](docs/game-start.md)).
 - A sample for Unity that brings new scripts to an app in the store: signed, never a part of a version, and back to the last one that works
   ([docs/script-updates.md](docs/script-updates.md)).
 - A script waits for C# work ([docs/await.md](docs/await.md)): a call of a registered method, a delegate or a generated
@@ -45,7 +47,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   stops the script in that line, without blocking and without a thread, and goes on with the result; the task's exception is
   a script error there, which `pcall` catches. A callback writes `return context.Await(task)`. The host runs such a script
   with `DoStringAsync` or `CallAsync`, now with a `CancellationToken`, or resumes a coroutine itself (`Coroutine.Awaited`,
-  `Coroutine.Abandon`). No garbage for a task that is done already, 80 bytes for a wait. Not run in Unity yet.
+  `Coroutine.Abandon`). No garbage for a task that is done already, 80 bytes for a wait. A `<close>` variable of Lua 5.5
+  stays open across a wait; a cancel closes those whose `__close` is a C# function. Not run in Unity yet.
 - Lua 5.5, and it is what a new `Script` runs; Lua 5.2 is a choice per script (`new Script(modules, LuaVersion.Lua52)`)
   or for all of them (`Script.DefaultOptions.LanguageVersion`). [docs/lua-5.2-to-5.5.md](docs/lua-5.2-to-5.5.md) says
   what an old script and a C# host see. In it: 64-bit integers as a number subtype (`DynValue.IsInteger`, `Integer`,
@@ -88,9 +91,12 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - In Unity, a development build with IL2CPP, and play mode of a project that builds with IL2CPP, write one warning to the
   Console for the first type that scripts reach through reflection: generated bindings are about three
   times faster there, up to six. `MOONSHARP_NO_REFLECTION_WARNING` turns it off.
-- Four samples in the Unity package, imported from the Package Manager window: a first script, game rules in Lua that
-  change while the game plays, scripts from players with limits, and a script that waits for C# while it loads
-  ([src/Unity/Samples](src/Unity/Samples)). Not run in a Unity editor yet.
+- Five samples in the Unity package, imported from the Package Manager window: a first script, game rules in Lua that
+  change while the game plays, scripts from players with limits, a script that waits for C# while it loads, and
+  functions of a script that run over many frames ([src/Unity/Samples](src/Unity/Samples)). Not run in a Unity editor yet.
+- Scripts over many frames ([docs/frames.md](docs/frames.md)): `routines.lua` of the new sample is a scheduler in Lua with
+  `routines.start(f, owner)`, `wait(seconds)`, `wait_until(condition)` and `routines.stop(owner)`, called once in a frame.
+  No garbage in a frame, and none for a start after a function has ended.
 - `ScriptOptions.RegisterVm` compiles scripts to register code as well, which runs game programs in about 0.7 of the
   time, for more code and time to load. It is new and off by default ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
@@ -215,6 +221,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   and field writes are compiled. Indexers, operators and `==` of userdata need no
   callback per use: `list[1]` allocates nothing, 400 bytes before
   ([measurements](docs/research/2026-12-24-clr-calls.md)).
+- In a Lua 5.5 script, `table.unpack`, `table.sort`, `table.concat`, `math.modf`, `string.byte`, `string.upper` and the utf8
+  functions allocate no more than in a Lua 5.2 script; a loop over `utf8.codes` allocates nothing.
 - With Unity's incremental garbage collector, which is on by default, Lua code in an IL2CPP player takes about 0.7 of the
   time, calls of Lua functions less than half. With that collector off it takes 1.04 of the time. Measured on x64, not on a
   phone; [which setting to take](docs/unity-setup.md#the-incremental-garbage-collector).
@@ -287,6 +295,11 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   1.5 million characters used up the room of 8 MB at every second read, and each time everything the script holds was measured.
 - `table.unpack` of many values under a memory limit fails before it makes the list of the results: 900,000 nils were 7 MB under any
   limit.
+- `debug.getupvalue`, `setupvalue`, `upvalueid` and `upvaluejoin` number the upvalues as Lua does: `_ENV` was the first of every
+  function, so `debug.setupvalue(f, 1, v)` replaced the environment of `f`. `upvaluejoin` changed the wrong one of its two functions
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- `os.date` works in the first and the last day that .NET has. In Lua 5.5 mode `package.loaders` is gone
+  and `file:read("n")` stops after 200 characters ([docs/lua-5.2-to-5.5.md](docs/lua-5.2-to-5.5.md)).
 - On .NET 9 and later a script could end the process: a `__tostring` that is `tostring` (or `print`, `string.format`) on a thread with up to
   1.5 MB of stack, .NET's default for all but the main thread. So could C# that calls itself through `ScriptExecutionContext.Call`: a
   callback, a registered method, a userdata with `__call`. They give the error "C stack overflow" again, as on .NET 8.
@@ -645,3 +658,5 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 - The public `LuaBase`, `CharPtr` and `LuaLBuffer` classes (KopiLua's string
   helpers).
+- Public names that no host needs: the protocol classes of the VS Code debugger, two methods that `MoonSharpVsCodeDebugServer.Port`
+  replaces, and a few of the interpreter ([docs/MIGRATING.md](docs/MIGRATING.md#the-public-api-before-the-first-release-members-that-go)).

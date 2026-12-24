@@ -173,7 +173,9 @@ namespace MoonSharp.Interpreter
 		/// for later calls. The count is the same on every platform, so <c>n =&gt; n &gt;= limit</c> is a
 		/// deterministic budget; a handler can also check a deadline or a CancellationToken.
 		/// Long library loops (pattern matching, string.rep, table.concat, table.sort) also call it every
-		/// 10,000 steps, with the count unchanged: their steps are not instructions.
+		/// 10,000 steps, with the count unchanged: their steps are not instructions. A handler that stops by
+		/// the count alone therefore does not bound one library call that works for long, such as
+		/// <c>s:find(('a*'):rep(20) .. 'b')</c>: stop by time as well.
 		/// </summary>
 		public Func<long, bool> InterruptHandler { get; set; }
 

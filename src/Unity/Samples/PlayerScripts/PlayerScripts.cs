@@ -1,4 +1,3 @@
-using System;
 using System.Diagnostics;
 using System.Text;
 using MoonSharp.Interpreter;
@@ -41,10 +40,6 @@ namespace MoonSharp.Samples
 
 		string Run(string code)
 		{
-			// DoString also runs compiled scripts, which nothing checks: a changed one can end the game.
-			if (code.StartsWith("MoonSharp_dump_b64::", StringComparison.Ordinal))
-				return "Only source code, please.";
-
 			// A new Script for each run: no script finds what another one left. SoftSandbox has no files, no programs and
 			// no load.
 			var script = new Script(CoreModules.Preset_SoftSandbox);
@@ -56,6 +51,9 @@ namespace MoonSharp.Samples
 					output.AppendLine(line.Length <= 200 ? line : line.Substring(0, 200) + "...");
 			};
 			script.MemoryLimit = memory;
+
+			// Source only: nothing checks bytecode, and a changed one can end the game.
+			script.Options.BinaryChunks = BinaryChunks.Refused;
 
 			long end = Stopwatch.GetTimestamp() + Stopwatch.Frequency * milliseconds / 1000;
 			bool late = false;

@@ -116,14 +116,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Push(LuaValue.FromObject(type, value)), without a LuaValue in between, whose field has a write barrier too.
+		/// Pushes an object, as <see cref="LuaValue.SetObject"/> says.
 		/// </summary>
 		public void PushObject(DataType type, object value)
 		{
-			ref LuaValue slot = ref PushSlot();
-			slot.StoreObject(value);
-			slot.Number = 0;
-			slot.Type = type;
+			PushSlot().SetObject(type, value);
 		}
 
 		public void Push(DynValue item)

@@ -17,6 +17,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		// The index of each name in m_Closure, once there are more than 32: looking through the list took seconds for
 		// a function with 50,000 upvalues.
 		Dictionary<string, int> m_ClosureIndex;
+		// _ENV as an upvalue of functions in this one, whose place here is known at its end (AddEnv).
+		List<SymbolRef> m_InnerEnvs;
 		bool m_HasVarArgs = false;
 
 		// The named vararg parameter of Lua 5.5 ('...t'): its name and the local that holds the table.
@@ -61,16 +63,16 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			m_Begin = openRound.GetSourceRefUpTo(lcontext.Lexer.Current);
 
+			// A function with _ENV as a local (Script.LoadFunction) has none around it.
+			IClosureBuilder outer = null;
+			SymbolRef env = m_UsesGlobalEnv ? null : lcontext.Scope.FindLocalEnv(out outer);
+
 			// create scope
 			lcontext.Scope.PushFunction(this, m_HasVarArgs);
 
 			if (m_UsesGlobalEnv)
 			{
 				m_Env = lcontext.Scope.DefineLocal(WellKnownSymbols.ENV);
-			}
-			else
-			{
-				lcontext.Scope.ForceEnvUpValue();
 			}
 
 			m_ParamNames = DefineArguments(paramnames, lcontext);
@@ -96,6 +98,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			lcontext.CallCount = callCount;
 
 			m_StackFrame = lcontext.Scope.PopFunction();
+
+			if (!m_UsesGlobalEnv)
+				AddEnv(env, outer);
 
 			lcontext.Source.Refs.Add(m_Begin);
 
@@ -210,6 +215,31 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				ret[i] = lcontext.Scope.DefineLocal(paramnames[i]);
 
 			return ret;
+		}
+
+		/// <summary>
+		/// Gives a function that uses no global _ENV too, as its last upvalue: dynamic.eval, load and require find the
+		/// environment of their caller there. One that uses a global has it where Lua has it, at the first use. The place
+		/// in the function around it (<paramref name="outer"/>), unless _ENV is a local there, is known at the end of that one.
+		/// </summary>
+		void AddEnv(SymbolRef env, IClosureBuilder outer)
+		{
+			SymbolRef symbol = env ?? SymbolRef.Upvalue(WellKnownSymbols.ENV, -1);
+			int index = CreateUpvalue(symbol).i_Index;
+
+			if (env == null && ReferenceEquals(m_Closure[index], symbol))
+			{
+				FunctionDefinitionExpression function = (FunctionDefinitionExpression)outer;
+
+				if (function.m_InnerEnvs == null)
+					function.m_InnerEnvs = new List<SymbolRef>();
+
+				function.m_InnerEnvs.Add(symbol);
+			}
+
+			if (m_InnerEnvs != null)
+				foreach (SymbolRef inner in m_InnerEnvs)
+					inner.i_Index = index;
 		}
 
 		public SymbolRef CreateUpvalue(BuildTimeScope scope, SymbolRef symbol)

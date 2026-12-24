@@ -7,7 +7,7 @@ published there.
 | File | What it does |
 |---|---|
 | `number-cases.txt` | One chunk per line, grouped by `# title` lines: integers and operators, conversions, comparisons, `for` loops, table keys |
-| `library-cases.txt` | The same for the library: `string`, `utf8`, `table`, the basic functions, `math`, `coroutine`, `os`. Only chunks whose result is the same here and in Lua 5.5.1; the note lists what was left out and why |
+| `library-cases.txt` | The same for the library: `string`, `utf8`, `table`, the basic functions, `math`, `coroutine`, `os`. Only chunks whose result is the same here and in Lua 5.5.1; the note lists what was left out and why. `utf8` only on ASCII: the fork reads text where Lua reads bytes, and `Lua55_Utf8ReadsText` in `Lua55HostTests.cs` has the rest |
 | `close-cases.txt` | The same for `<const>`, `<close>`, `coroutine.close` and the read-only loop variables |
 | `syntax-cases.txt` | The same for `global`, named varargs, the label rule and the metamethod rules of 5.3 and 5.4 |
 | `official-suite.md` | The official test suite of Lua 5.5.1 file by file: what passes, where the others stop and why, and how it was run |

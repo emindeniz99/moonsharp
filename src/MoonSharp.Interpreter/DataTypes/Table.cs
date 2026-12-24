@@ -160,7 +160,7 @@ namespace MoonSharp.Interpreter
 		internal void SetString(string key, int hash, LuaValue value)
 		{
 			CheckOwnership(ref value);
-			SetString(key, hash, LuaValue.FromString(key), ref value);
+			SetString(key, hash, ref value);
 		}
 
 		/// <summary>
@@ -1509,7 +1509,7 @@ namespace MoonSharp.Interpreter
 			AfterInsert();
 		}
 
-		void SetString(string s, int hash, LuaValue key, ref LuaValue value)
+		void SetString(string s, int hash, ref LuaValue value)
 		{
 			CheckWritable();
 			MetaAbsent = 0;
@@ -1524,7 +1524,11 @@ namespace MoonSharp.Interpreter
 			if (value.IsNil())
 				return;
 
-			AddEntry(key, hash, ref value);
+			AddEntry(LuaValue.Nil, hash, ref value);
+			// In its place, not in a LuaValue on the way there (LuaValue.StoreObject).
+			ref LuaValue key = ref m_Entries[m_Count - 1].Key;
+			key.StoreObject(s);
+			key.Type = DataType.String;
 			AfterInsert();
 		}
 
@@ -1539,7 +1543,7 @@ namespace MoonSharp.Interpreter
 					{
 						CheckOwnership(ref value);
 						string s = (string)key.Object;
-						SetString(s, HashString(s), key, ref value);
+						SetString(s, HashString(s), ref value);
 						return;
 					}
 				case DataType.Number:
@@ -1580,6 +1584,14 @@ namespace MoonSharp.Interpreter
 				case LuaValue.IntegerType:
 					{
 						LuaValue floatKey;
+						int k = (int)key.Integer;
+
+						if (k == key.Integer)
+						{
+							CheckOwnership(ref value);
+							SetInt(k, ref value, k);
+							return;
+						}
 
 						if (FloatKey(ref key, out floatKey))
 						{
@@ -1631,7 +1643,7 @@ namespace MoonSharp.Interpreter
 			LuaValue k = LuaValue.FromString(key), v = In(value);
 			CheckOwnership(ref v);
 			ChargeGiven(ref k, ref v);
-			SetString(key, HashString(key), k, ref v);
+			SetString(key, HashString(key), ref v);
 		}
 
 		/// <summary>
@@ -1810,6 +1822,10 @@ namespace MoonSharp.Interpreter
 				case LuaValue.IntegerType:
 					{
 						LuaValue floatKey;
+						int k = (int)key.Integer;
+
+						if (k == key.Integer)
+							return RawGetValue(k);
 
 						if (FloatKey(ref key, out floatKey))
 							return RawGetValue(ref floatKey);
@@ -1953,7 +1969,7 @@ namespace MoonSharp.Interpreter
 					Unlink(p);
 			}
 
-			arr[key - 1] = LuaValue.Nil;
+			arr[key - 1].SetNil();
 
 			if (wasLive && key <= m_Length)
 				CutLength(key);

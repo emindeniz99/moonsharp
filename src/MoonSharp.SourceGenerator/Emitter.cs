@@ -361,7 +361,7 @@ namespace MoonSharp.SourceGenerator
 			w.Append(indent).Append("var w = r.GetAwaiter();\n");
 			w.Append(indent).Append("if (!w.IsCompleted)\n").Append(indent).Append("{\n");
 			w.Append(indent).Append("\tvar c = w;\n");
-			w.Append(indent).Append("\treturn ").Append(MS).Append("ScriptAwaitable.Wait(script, ").Append(MS).Append("ScriptAwaitable.Create(() => c.IsCompleted, k => c.")
+			w.Append(indent).Append("\treturn ").Append(MS).Append("ScriptAwaitable.Return(script, ").Append(MS).Append("ScriptAwaitable.Create(() => c.IsCompleted, k => c.")
 				.Append(onCompleted).Append("(k), () => ").Append(late).Append("));\n");
 			w.Append(indent).Append("}\n");
 

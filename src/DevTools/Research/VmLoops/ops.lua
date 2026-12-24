@@ -6,9 +6,11 @@ local scale = tonumber(arg and arg[3]) or 1
 local clock = os.clock
 local function sel(n) for w in filter:gmatch("[^,]+") do if n:find(w) then return true end end end
 local cases = {}
--- The host gives the count as a float; a program of Lua 5.3 or later counts with an integer.
+-- The host gives the count as a float; a program of Lua 5.3 or later counts with an integer. The function
+-- around the case is there in Lua 5.2 too: a frame more makes the call stack of each error longer, which
+-- showed as 14% on pcall_error between the versions.
 local toint = math.tointeger
-local function case(name, n, f) cases[#cases+1] = {name, n, toint and function(n) return f(toint(n) or n) end or f} end
+local function case(name, n, f) cases[#cases+1] = {name, n, function(n) return f(toint and toint(n) or n) end} end
 
 case("empty_for", 300000, function(n) for i=1,n do end end)
 case("add_mul_local", 100000, function(n) local s=0 for i=1,n do s = s + i*2 end return s end)
@@ -23,6 +25,7 @@ case("math_builtin", 50000, function(n) local s=0 for i=1,n do s=s+math.max(i,5)
 case("math_random", 50000, function(n) local s=0 for i=1,n do s=s+math.random(1,10) end return s end)
 case("call_0", 50000, function(n) local function f() end for i=1,n do f() end end)
 case("call_2_ret1", 50000, function(n) local function f(a,b) return a+b end local s=0 for i=1,n do s=f(s,i) end return s end)
+case("call_ret2_use1", 50000, function(n) local function f(a) return a,a end local s=0 for i=1,n do local x=f(i)+1 if f(x)<0 then s=s+1 end end return s end)
 case("call_ret3", 50000, function(n) local function f(a) return a,a,a end local x,y,z for i=1,n do x,y,z=f(i) end return z end)
 case("tailcall", 50000, function(n) local function g(a) return a end local function f(a) return g(a) end local x for i=1,n do x=f(i) end return x end)
 case("fib18", 2, function(n) local function fib(k) if k<2 then return k end return fib(k-1)+fib(k-2) end for i=1,n do fib(18) end end)

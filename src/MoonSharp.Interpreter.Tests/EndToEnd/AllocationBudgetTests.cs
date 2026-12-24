@@ -352,7 +352,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertLuaBudget("results_dropped", "local function f(i) return i + 5000, i + 6000 end\nreturn function(n) for i = 1, n do f(i) end return n end", NoAllocation);
 		}
 
-		[Lua52]
 		[Test]
 		public void AllocationBudget_SeveralResultsOfALibraryFunction()
 		{
@@ -369,7 +368,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertLuaBudget("modf", "local modf = math.modf\nreturn function(n) local s = 0 for i = 1, n do local a, b = modf(i + 0.5) s = s + a + b end return s end", 40);
 		}
 
-		[Lua52]
 		[Test]
 		public void AllocationBudget_ArgumentsOfStringFunctions()
 		{
@@ -606,7 +604,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		public class OfType<T> { }
 
-		[Lua52]
 		[Test]
 		public void AllocationBudget_CsToLuaObjectsOfManyTypes()
 		{
@@ -759,7 +756,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertMethodResultBudget("lua_to_cs_method_ret_struct0", "o:RetStruct0()", 88);
 		}
 
-		[Lua52]
 		[Test]
 		public void AllocationBudget_ClrInteropReflection()
 		{

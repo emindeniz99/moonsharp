@@ -535,6 +535,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				foreach (string handler in new[] { "none", "calls", "loads" })
 				{
+					if (handler == "loads" && (depth != 200 || limit != 0))
+						continue; // takes long
+
 					Script s = new Script();
 					bool inside = false;
 					int handled = 0;

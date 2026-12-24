@@ -119,7 +119,7 @@ once more in turns on one core; the least of three rounds in each of four link o
 | 30 small loops, geometric mean | | 0.935 | 1.002 |
 | nine games, geometric mean | | 0.988 | 1.010 |
 
-No loop lost more than its own repetition did, but for `str_rep` and `str_sub` (1.03 and 1.02 against 1.01 and 0.99), which this work did not touch.
+The largest losses beyond the repetition are `str_sub` 1.02 (0.99 again) and `str_rep` 1.03 (1.01 again), within what these runs can tell apart.
 
 ## What is left, and the forms that were weighed
 

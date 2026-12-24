@@ -3442,3 +3442,12 @@ code does.
 **After:** it copies nothing and counts as one call, so the same script reports a lower count.
 
 **Affected:** hosts that compare exact instruction counts.
+
+## `pcall` of a C# function catches the memory limit of its result
+
+**Before:** when the result of `pcall(string.gsub, ...)` did not fit in `Script.MemoryLimit`, "not enough memory" was raised
+by `pcall` itself and went on to the next one.
+
+**After:** that `pcall` returns false and the message.
+
+**Affected:** scripts under a memory limit.

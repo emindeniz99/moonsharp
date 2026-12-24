@@ -325,6 +325,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// status value for the continuation (768 bytes before). The (true, result) tuple, its array and
 			// the result's DynValue (120 bytes) are gone too: the results go to the two locals.
 			AssertLuaBudget("pcall", "local function f(x) return x end\nreturn function(n) local s = 0 for i = 1, n do local ok, v = pcall(f, i + 5000) s = s + v end return s end", NoAllocation);
+
+			// A C# function runs in the frame of pcall, and its results go to the locals (688 bytes before: a context, two
+			// arrays, a tuple and a DynValue for each value).
+			AssertLuaBudget("pcall_find", "local pcall, find = pcall, string.find\nreturn function(n) local s = 0 for i = 1, n do local ok, a, b = pcall(find, 'key=value', '=', 1, true) s = s + b end return s end", NoAllocation);
 		}
 
 		[Test]

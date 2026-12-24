@@ -62,35 +62,8 @@ namespace MoonSharp.Interpreter.CoreLib
 						Processor.LeaveNative();
 					}
 
-					if (ret.Type == DataType.TailCallRequest && ret.TailCallData.Continuation == null && ret.TailCallData.ErrorHandler == null)
-					{
-						return DynValue.NewTailCallReq(new TailCallData()
-						{
-							Args = ret.TailCallData.Args,
-							Function = ret.TailCallData.Function,
-							Continuation = new CallbackFunction(pcall_continuation, funcName),
-							ErrorHandler = new CallbackFunction(pcall_onerror, funcName),
-							ErrorHandlerBeforeUnwind = handlerBeforeUnwind
-						});
-					}
-					else if (ret.Type == DataType.TailCallRequest || ret.Type == DataType.YieldRequest)
-					{
-						// The function goes on with handlers of its own (tostring's check of __tostring) or
-						// yields (pcall(coroutine.yield)). Hand its request to the VM from a function that
-						// carries pcall's handlers: the VM keeps that frame until the request completes.
-						return DynValue.NewTailCallReq(new TailCallData()
-						{
-							Args = new DynValue[0],
-							Function = CallbackFunction.NewInternal((c, x) => ret, funcName),
-							Continuation = new CallbackFunction(pcall_continuation, funcName),
-							ErrorHandler = new CallbackFunction(pcall_onerror, funcName),
-							ErrorHandlerBeforeUnwind = handlerBeforeUnwind
-						});
-					}
-					else
-					{
-						return DynValue.NewTupleNested(DynValue.True, ret);
-					}
+					return ret.Type == DataType.TailCallRequest || ret.Type == DataType.YieldRequest
+						? ProtectRequest(ret, funcName, handlerBeforeUnwind) : DynValue.NewTupleNested(DynValue.True, ret);
 				}
 				catch (ScriptRuntimeException ex)
 				{
@@ -117,6 +90,27 @@ namespace MoonSharp.Interpreter.CoreLib
 					ErrorHandlerBeforeUnwind = handlerBeforeUnwind
 				});
 			}
+		}
+
+		/// <summary>
+		/// The request of a C# function that pcall or xpcall called, with their handlers.
+		/// </summary>
+		internal static DynValue ProtectRequest(DynValue request, string funcName, DynValue handlerBeforeUnwind)
+		{
+			bool isPlainTailCall = request.Type == DataType.TailCallRequest && request.TailCallData.Continuation == null
+				&& request.TailCallData.ErrorHandler == null;
+
+			// A function that goes on with handlers of its own (tostring's check of __tostring) or yields
+			// (pcall(coroutine.yield)): hand its request to the VM from a function that carries pcall's handlers.
+			// The VM keeps that frame until the request completes.
+			return DynValue.NewTailCallReq(new TailCallData()
+			{
+				Args = isPlainTailCall ? request.TailCallData.Args : new DynValue[0],
+				Function = isPlainTailCall ? request.TailCallData.Function : CallbackFunction.NewInternal((c, x) => request, funcName),
+				Continuation = new CallbackFunction(pcall_continuation, funcName),
+				ErrorHandler = new CallbackFunction(pcall_onerror, funcName),
+				ErrorHandlerBeforeUnwind = handlerBeforeUnwind
+			});
 		}
 
 		private static DynValue ErrorResult(ScriptExecutionContext executionContext, DynValue messageHandler, ScriptRuntimeException ex)

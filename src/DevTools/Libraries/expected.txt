@@ -1,0 +1,28 @@
+middleclass	5.5: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 135 lines); 5.2: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 135 lines)
+classic	5.5: Lua ok, complete same, soft same, hard needs setmetatable; 5.2: Lua ok, complete same, soft same, hard needs setmetatable
+30log	5.5: Lua ok, complete same, soft same, hard needs setmetatable; 5.2: Lua ok, complete same, soft same, hard needs setmetatable
+inspect	5.5: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 47 lines); 5.2: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 47 lines)
+serpent	5.5: Lua ok, complete same, soft 12 lines differ, hard 12 lines differ, tests needs loadstring (of 40 lines, 1 failures in Lua); 5.2: Lua ok, complete same, soft 12 lines differ, hard 12 lines differ, tests 6 lines differ (of 44 lines, 1 failures in Lua)
+dkjson	5.5: Lua ok, complete same, soft same, hard needs pcall, tests same (of 9 lines); 5.2: Lua ok, complete same, soft same, hard needs pcall, tests same (of 9 lines)
+lua-messagepack	5.5: Lua ok, complete same, soft same, hard needs pcall; 5.2: Lua ok, complete same, soft same, hard needs pcall
+penlight	5.5: Lua ok, complete same, soft needs config, hard needs config; 5.2: Lua ok, complete same, soft needs config, hard needs config
+luaunit	5.5: Lua ok, complete same, soft needs getenv, hard needs rawget; 5.2: Lua ok, complete same, soft needs getenv, hard needs rawget, tests 10 lines differ (of 12 lines)
+tableshape	5.5: Lua ok, complete same, soft same, hard needs setmetatable; 5.2: Lua ok, complete same, soft same, hard needs setmetatable
+date	5.5: Lua ok, complete same, soft same, hard needs os, tests same (of 47 lines); 5.2: Lua ok, complete same, soft same, hard needs os, tests same (of 47 lines)
+etlua	5.5: Lua ok, complete same, soft needs load, hard needs setmetatable; 5.2: Lua ok, complete same, soft needs load, hard needs setmetatable
+lustache	5.5: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 77 lines); 5.2: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 77 lines)
+ftcsv	5.5: Lua ok, complete same, soft needs load, hard needs setmetatable, tests same (of 405 lines, 1 failures in Lua); 5.2: Lua ok, complete same, soft needs load, hard needs setmetatable, tests same (of 405 lines, 1 failures in Lua)
+i18n	5.5: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 14 lines, 3 failures in Lua); 5.2: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 14 lines, 3 failures in Lua)
+basexx	5.5: Lua ok, complete same, soft same, hard same, tests 2 lines differ (of 29 lines); 5.2: Lua ok, complete same, soft same, hard same, tests 2 lines differ (of 29 lines)
+binser	5.5: Lua ok, complete same, soft needs loadstring, hard needs loadstring, tests 2 lines differ (of 36 lines); 5.2: Lua ok, complete same, soft same, hard needs getmetatable, tests 2 lines differ (of 34 lines)
+lunajson	5.5: Lua ok, complete same, soft needs io, hard needs io; 5.2: Lua ok, complete same, soft needs io, hard needs io
+say	5.5: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 9 lines); 5.2: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 9 lines)
+luassert	5.5: Lua ok, complete same, soft needs io, hard needs setmetatable, tests same (of 210 lines, 4 failures in Lua); 5.2: Lua ok, complete same, soft needs io, hard needs setmetatable, tests 2 lines differ (of 210 lines)
+ansicolors	5.5: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 14 lines); 5.2: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 14 lines)
+argparse	5.5: Lua ok, complete same, soft same, hard needs setmetatable, tests 19 lines differ (of 193 lines); 5.2: Lua ok, complete same, soft same, hard needs setmetatable, tests 19 lines differ (of 193 lines)
+sha1	5.5: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 5 lines); 5.2: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 5 lines)
+lua-lru	5.5: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 16 lines); 5.2: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 16 lines)
+bint	5.5: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 0 lines); 5.2: Lua fails, complete same, soft same, hard same, tests same (of 1 lines, 1 failures in Lua)
+xml2lua	5.5: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 68 lines); 5.2: Lua ok, complete same, soft same, hard needs setmetatable, tests same (of 68 lines)
+vstruct	5.5: Lua fails, complete same, soft 2 lines differ, hard needs setmetatable, tests same (of 2 lines, 1 failures in Lua); 5.2: Lua ok, complete same, soft needs preload, hard needs setmetatable, tests 3 lines differ (of 36 lines)
+base64	5.5: Lua ok, complete same, soft needs load, hard needs load, tests 1 lines differ (of 0 lines); 5.2: Lua ok, complete same, soft same, hard same, tests 1 lines differ (of 0 lines)

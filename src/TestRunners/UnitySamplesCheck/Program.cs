@@ -223,8 +223,26 @@ namespace MoonSharp.UnitySamplesCheck
 				return;
 			}
 
-			Check("updates: publish.sh runs", "", Shell(folder, "bash '" + Path.Combine(Source(), "ScriptUpdates/publish.sh") + "' 1 2 key.pem 'my scripts' out 2>&1"));
+			// A folder in the folder, and what is no script.
+			Directory.CreateDirectory(Path.Combine(scripts, "ui"));
+			File.Move(Path.Combine(scripts, "text.lua"), Path.Combine(scripts, "ui/text.lua"));
+			File.WriteAllText(Path.Combine(scripts, "notes.txt"), "");
+			File.WriteAllText(Path.Combine(scripts, "main.lua.meta"), "");
+			string publish = "LUA=" + (Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? "5.5" : "5.2") + " bash '" + Path.Combine(Source(), "ScriptUpdates/publish.sh") + "' my-game 1 ", rest = " key.pem 'my scripts' out 2>&1";
+
+			Check("updates: publish.sh runs", "Not published, no .lua file: my scripts/notes.txt\n", Shell(folder, publish + 2 + rest));
 			UpdatesCheck.Published(Path.Combine(folder, "out"), modulus.Trim());
+
+			foreach (string version in new[] { "2", "1", "0", "-3", "two", "''", "1234567890" })
+				Check("updates: publish.sh refuses version " + version, "publish.sh: version " + version.Trim('\'') + " is no number above 2, the last one in out/1\n",
+					Shell(folder, publish + version + rest));
+			File.WriteAllText(Path.Combine(scripts, "ui/main.lua"), "");
+			Check("updates: publish.sh: two files with one name", "publish.sh: two files have the name main.lua\n", Shell(folder, publish + 3 + rest));
+			Check("updates: publish.sh: nothing written", "version 2\n", Shell(folder, "grep -h version out/1/manifest.txt; ls out/1 | grep tmp"));
+			File.Delete(Path.Combine(scripts, "ui/main.lua"));
+			File.Delete(Path.Combine(scripts, "notes.txt"));
+			Check("updates: publish.sh: the next version", "", Shell(folder, publish + 3 + rest));
+			Check("updates: publish.sh: the next version is there", "version 3\n", Shell(folder, "grep -h version out/1/manifest.txt"));
 		}
 
 		static string Shell(string folder, string command)
@@ -381,6 +399,31 @@ namespace MoonSharp.UnitySamplesCheck
 				end
 				return table.concat(log, ' ')");
 			Check("frames: the scheduler", "a0 b0 e c1 d0 |5 e d1 error: boom |3 stopped |1 a1 |1 |1 |1 |1 a2 |1 a3 |0 |0 error: no |0 |0", log.String);
+
+			// A wait where nothing runs it, and a value where a function belongs: an error in the line of the game's script.
+			DynValue wrong = script.DoString(@"
+				local log = {}
+				local function try(f) local ok, m = pcall(f) log[#log + 1] = tostring(m) end
+				routines.on_error = function(m) log[#log + 1] = tostring(m) end
+				function waves() wait(1) end
+				try(function() wait(1) end)
+				try(function() routines.start(waves()) end)
+				try(function() wait_until(function() return true end) end)
+				try(function() wait_for(function(done) done(1) end) end)
+				try(function() routines.start('waves') end)
+				routines.start(function() local open = false
+					wait_until(open) end)
+				routines.start(function() routines.start(function() end) wait() log[#log + 1] = 'a wait after a start inside' end)
+				routines.update(1)
+				return table.concat(log, '\n')", null, "game.lua");
+			Check("frames: a wait in the wrong place says where", string.Join("\n",
+				"game.lua:(6,23-26): wait outside of a function that routines.start runs",
+				"game.lua:(5,25-28): wait outside of a function that routines.start runs",
+				"game.lua:(8,29-57): wait_until outside of a function that routines.start runs",
+				"game.lua:(9,27-55): wait_for outside of a function that routines.start runs",
+				"game.lua:(10,33-42): routines.start needs a function and got a string",
+				"game.lua:(12,15-21): wait_until needs a function, as in wait_until(function() return door.Open end), and got a boolean",
+				"a wait after a start inside"), wrong.String);
 
 			// A C# function that returns a task cannot be waited for here: the function that calls it fails, in its
 			// line, and the others go on.

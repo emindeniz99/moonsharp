@@ -8,6 +8,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	[TestFixture]
 	public class Lua55LibraryTests
 	{
+		// It gave "number expected, got nil", while a nil written there was the default.
+		[Test]
+		public void Lua55_ACallWithoutAResultIsAnOptionalArgumentLeftOut()
+		{
+			foreach (string[] c in new[]
+			{
+				new[] { "('aBc'):byte(2, none(), 12)", "66" }, new[] { "('aBc'):byte(none(), none(), 2)", "97" }, new[] { "('aBc'):sub(2, none(), 12)", "Bc" }, new[] { "table.concat({1, 2}, none(), 2)", "2" },
+				new[] { "table.unpack({1, 2, 3}, none(), 1)", "1" }, new[] { "utf8.len('abc', none(), 2)", "2" }, new[] { "utf8.codepoint('abc', none(), 1)", "97" }, new[] { "math.atan(0, none(), 1)", "0.0" },
+				new[] { "math.log(1, none(), 1)", "0.0" }, new[] { "string.unpack('b', '\\1', none(), 1)", "1" }, new[] { "#table.move({1, 2}, 1, 2, 1, none(), 1)", "2" }, new[] { "('abc'):find('b', none(), true)", "2" },
+				new[] { "('aB'):rep(2, none(), 1)", "aBaB" }, new[] { "tonumber('10', none(), 1)", "10" }
+			})
+			{
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				Assert.AreEqual(c[1], s.DoString("local function none() end return tostring((" + c[0] + "))").String, c[0]);
+			}
+		}
+
 		// The results of a chunk as tostring gives them, or its error without the position; the second time
 		// from a dump of the chunk.
 		const string Driver = @"
@@ -200,6 +217,28 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				@"Hi ",
 				@"return utf8.char(-1)",
 				@"error: bad argument #1 to 'char' (value out of range)",
+				@"return pcall(utf8.char, -1)",
+				@"false bad argument #1 to 'utf8.char' (value out of range)",
+				@"return pcall(utf8.codepoint, ('x'):rep(1000005), 1, -1)",
+				@"false stack overflow (string slice too long)",
+				@"return pcall(string.byte, ('x'):rep(1000005), 1, -1)",
+				@"false stack overflow (string slice too long)",
+				@"return select('#', string.byte(('x'):rep(300), 1, -1)), select('#', utf8.codepoint(('x'):rep(300), 1, -1))",
+				@"300 300",
+				@"return pcall(string.rep)",
+				@"false bad argument #1 to 'string.rep' (string expected, got no value)",
+				@"return select(2, pcall(string.rep)):match(""#%d.*""), select(2, pcall(string.rep, ""x"")):match(""#%d.*"")",
+				@"#1 to 'string.rep' (string expected, got no value) #2 to 'string.rep' (number expected, got no value)",
+				@"return pcall(math.floor, {})",
+				@"false bad argument #1 to 'math.floor' (number expected, got table)",
+				@"local f = string.format return pcall(f, ""%d"", ""x"")",
+				@"false bad argument #2 to 'string.format' (number expected, got string)",
+				@"return select(2, pcall(function() return string.format(""%d"", ""x"") end)):match(""bad argument.*"")",
+				@"bad argument #2 to 'format' (number expected, got string)",
+				@"return pcall(setmetatable, 1)",
+				@"false bad argument #1 to 'setmetatable' (table expected, got number)",
+				@"return xpcall(table.concat, function(m) return m end, 1)",
+				@"false bad argument #1 to 'table.concat' (table expected, got number)",
 				@"return utf8.char(0x80000000)",
 				@"error: bad argument #1 to 'char' (value out of range)",
 				@"return (""x""):rep(3):len(), utf8.char(65):byte(1, -1)",

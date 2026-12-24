@@ -18,6 +18,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request ends the run of the one before it. Every push to master runs to its end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   luacats:
     runs-on: ubuntu-latest

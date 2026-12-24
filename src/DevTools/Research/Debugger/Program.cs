@@ -11,6 +11,8 @@ static class P {
   static string Dec(string b) { return b == "-" ? null : Encoding.UTF8.GetString(Convert.FromBase64String(b)); }
   static void Main(string[] a) {
     UserData.RegisterAssembly(typeof(P).Assembly);
+    // REGVM=1: the register engine, where the library has one (cost.py).
+    if (Environment.GetEnvironmentVariable("REGVM") == "1") typeof(ScriptOptions).GetProperty("RegisterVm").SetValue(Script.DefaultOptions, true);
     MoonSharpVsCodeDebugServer srv = null; RemoteDebuggerService rem = null; var scripts = new Dictionary<string, Script>(); int n = 0;
     CultureInfo culture = null;
     string line;
@@ -20,9 +22,9 @@ static class P {
         switch (p[0]) {
           case "culture": culture = new CultureInfo(p[1]); Thread.CurrentThread.CurrentCulture = culture; Thread.CurrentThread.CurrentUICulture = culture; CultureInfo.DefaultThreadCurrentCulture = culture; Say("OK"); break;
           case "server": srv = new MoonSharpVsCodeDebugServer(p.Length > 1 ? int.Parse(p[1]) : 0); srv.Logger = s => Say("LOG " + s); Say("OK"); break;
-          case "start": srv.Start(); Say("PORT " + srv.GetSessionsByPortAndName().Single().Key); break;
+          case "start": srv.Start(); Say("PORT " + srv.Port); break;
           case "dispose": srv.Dispose(); Say("OK"); break;
-          case "new": { var s = new Script(CoreModules.Preset_Complete); string id = p[1]; scripts[id] = s;
+          case "new": { var s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52); string id = p[1]; scripts[id] = s;
             s.Options.DebugPrint = t => Say("PRINT " + id + " " + t);
             s.Globals["Evil"] = (Func<Evil>)(() => new Evil()); s.Globals["Fine"] = (Func<Fine>)(() => new Fine());
             s.Globals["Luaish"] = (Func<DynValue, Luaish>)(f => new Luaish { F = f });

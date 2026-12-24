@@ -141,21 +141,21 @@ namespace MoonSharp.Benchmarks
 				};
 			}),
 			// Lua -> C#: a Lua loop calling a CallbackFunction with one argument.
-			Host("lua_to_cs_call1", 1000 * K, "500001500000", null, script =>
+			Host("lua_to_cs_call1", 1000 * K, "500001500000.0", null, script =>
 			{
 				script.Globals["f"] = DynValue.NewCallback((ctx, args) => DynValue.NewNumber(args[0].Number + 1));
 				DynValue fn = script.DoString("local f = f\nreturn function(n) local s = 0 for i = 1, n do s = s + f(i) end return s end");
 				return n => script.Call(fn, DynValue.NewNumber(n)).ToPrintString();
 			}),
 			// Lua-CSharp's host-calls case as a loop: a host callback with two number arguments.
-			Host("host_calls", 1000 * K, "500000500000", "Lua-CSharp's host-calls", script =>
+			Host("host_calls", 1000 * K, "500000500000.0", "Lua-CSharp's host-calls", script =>
 			{
 				script.Globals["host_add"] = DynValue.NewCallback((ctx, args) => DynValue.NewNumber(args[0].Number + args[1].Number));
 				DynValue fn = script.DoString("local add = host_add\nreturn function(n) local s = 0 for i = 1, n do s = add(s, i) end return s end");
 				return n => script.Call(fn, DynValue.NewNumber(n)).ToPrintString();
 			}),
 			// The same callback, declared to use its arguments only during the call (read in place).
-			Host("host_calls_in_place", 1000 * K, "500000500000", "CallbackFunction.UsesArgumentsOnlyDuringCall", script =>
+			Host("host_calls_in_place", 1000 * K, "500000500000.0", "CallbackFunction.UsesArgumentsOnlyDuringCall", script =>
 			{
 				script.Globals["host_add"] = new CallbackFunction((ctx, args) => DynValue.NewNumber(args[0].Number + args[1].Number)) { UsesArgumentsOnlyDuringCall = true };
 				DynValue fn = script.DoString("local add = host_add\nreturn function(n) local s = 0 for i = 1, n do s = add(s, i) end return s end");

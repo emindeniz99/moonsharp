@@ -58,7 +58,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					return ScriptExecutionContext.ResultInContext;
 				}
 
-				if (count <= ValueStack.MaxVarArgs && 40L * UnsharedValues(t, ii, count) > 16L * count)
+				if (40L * UnsharedValues(t, ii, count) > 16L * count)
 				{
 					// The values as a '...' tuple (ValueStack.VarArgs) over an array of their own.
 					executionContext.CheckBuffer(MemoryMeter.ValueBytes / 2 * count);

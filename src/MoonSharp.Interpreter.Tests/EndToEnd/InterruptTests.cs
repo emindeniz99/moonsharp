@@ -179,6 +179,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// Each level returns the values of the one below and one more, so 5,000 levels copy 12.5 million values in 40,000
+		// instructions. A deeper recursion ran for a second between two looks at the handler.
+		[Test]
+		public void Interrupt_CountsTheValuesThatAReturnCopies()
+		{
+			foreach (string f in new[]
+			{
+				"local function f(n) if n == 0 then return end return n, f(n - 1) end",
+				"local f = setmetatable({}, { __call = function(self, n) if n == 0 then return end return n, self(n - 1) end })"
+			})
+			{
+				foreach (bool registers in new[] { false, true })
+				{
+					Script s = new Script(CoreModules.Preset_Complete);
+					s.Options.RegisterVm = registers;
+					int asked = 0;
+					s.Options.InterruptHandler = n => { asked++; return false; };
+					Assert.AreEqual(5000, s.DoString(f + " return select('#', f(5000))").Number);
+					// a quarter of the values, as for arguments: 3.1 million steps
+					Assert.Greater(asked, 250, f);
+				}
+			}
+		}
+
 		// An operation on a long string or a long table takes long too, and between two looks at the handler
 		// there are 10,000 instructions: upper() of a megabyte, 3,000 times, ran for seconds after a time limit.
 		// Each of these loops must ask the handler long before it has run 10,000 instructions.
@@ -228,7 +252,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"up[upbig] = i", "local x = up[upbig]", "rawset(t, big, i)", "local x = rawget(t, big)", "local x = { [i % 2 == 0 and big or other] = i }",
 				"next(t, big)", "local x = t[big] or i", "if t[big] then end", "t[big], t[i] = i, i", "t[big] = t",
 				"setmetatable(t, nil)[big] = i", "local x = #t + (t[big] or 0)", "m[big] = i", "local x = m[big]",
-				"for k, v in next, t, big do break end", "for k, v in pairs(long) do end",
+				"for k, v in next, t, big do break end", "for k, v in pairs(long) do next(long) end",
 			})
 			{
 				Script s = new Script(CoreModules.Preset_Complete);
@@ -243,13 +267,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						local t, big, other = { [BIG] = 1 }, BIG, OTHER
 						local m = setmetatable({}, { __index = function() end, __newindex = function() end })
 						local long = { [BIG] = 1, [OTHER] = 2, x = 3 }
-						for i = 1, 200 do " + use + @" end
+						for i = 1, 25 do " + use + @" end
 					end");
 				looks = 0;
 				s.Call(s.Globals.Get("run"));
 
-				// the constructor hashes every other key: it remembers the first one
-				if (looks < (use.Contains("other") ? 100 : 200))
+				// The constructor hashes every other key: it remembers the first one. The loop with pairs hashes a
+				// key only because the call of next in its body moved the place that the thread remembers; alone it
+				// finds each key where it left it.
+				if (looks < (use.Contains("other") ? 12 : 25))
 					missed.Add(use + ": " + looks);
 			}
 
@@ -497,10 +523,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						for i = 1, 40000 do if " + call + @" ~= 7 then wrong = wrong + 1 end end
 						return wrong
 					end
-					values = {} for i = 1, 200 do values[i] = 7 end
+					values = {} for i = 1, 70 do values[i] = 7 end
 					return count(table.unpack(values))");
 				Assert.AreEqual(0, wrong.Number, call);
-				Assert.Greater(depth, 1000);
+				Assert.Greater(depth, 1000, call);
 			}
 		}
 
@@ -542,8 +568,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					s.DoString(@"
 						function grow(n) if onhandler then onhandler() end if n == 0 then return 0 end return 1 + grow(n - 1) end
 						big = '10' .. (' '):rep(200000) big2 = '10' .. (' '):rep(200000) key = ('k'):rep(200000)
-						T = { 1, [key] = 5 }
-						sparse = {} for i = 1, 60000 do sparse[i] = i end for i = 1, 60000 do if i % 20000 ~= 0 then sparse[i] = nil end end");
+						T = { 1, [key] = 5 }" + (program.Contains("sparse") ? @"
+						sparse = {} for i = 1, 60000 do sparse[i] = i end for i = 1, 60000 do if i % 20000 ~= 0 then sparse[i] = nil end end" : ""));
 					DynValue grow = s.Globals.Get("grow");
 					s.MemoryLimit = limit;
 					s.Options.InterruptHandler = executed =>

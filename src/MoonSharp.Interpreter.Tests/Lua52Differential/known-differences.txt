@@ -192,25 +192,15 @@ syntax	shebang in load	OK	1	function
 syntax	many locals limit	OK	1	true
 syntax	many upvalues limit	OK	1	true
 
-# A function that pcall calls itself has no name at the call; Lua 5.2 then finds it in package.loaded ("string.rep").
-# Called by its name it is 'rep' in both. The two coroutine functions also name the type they got.
-bit32	extract errors	OK	5	false false false false "bad argument #3 to 'extract' (width must be positive)"
-bit32	non number argument	OK	3	true false "bad argument #1 to 'band' (number expected, got table)"
+# The two coroutine functions also name the type they got.
 coroutines	resume non coroutine	ERR	"bad argument #1 to 'resume' (coroutine expected, got number)"
-coroutines	create non function	OK	2	false "bad argument #1 to 'create' (function expected, got number)"
-coroutines	status bad arg	OK	2	false "bad argument #1 to 'status' (coroutine expected, got table)"
-errors	bad argument message	OK	2	false "bad argument #1 to 'rep' (string expected, got no value)"
-hostcrash	open invalid mode	OK	2	false "bad argument #2 to 'open' (invalid mode)"
-misc	string.len non string	OK	3	true false "bad argument #1 to 'len' (string expected, got nil)"
+coroutines	status bad arg	OK	2	false "bad argument #1 to 'coroutine.status' (coroutine expected, got table)"
 
 # Open.
-load	loadstring chunkname	OK	1	"=name:(1,2-3): unexpected symbol near 'x'"
+load	loadstring chunkname	OK	1	"=name:(1,2-3): syntax error near 'x'"
 load	loadstring is load	OK	1	false
 load	string.dump with upvalues	OK	2	false "function arg has upvalues other than _ENV"
 misc	next is pairs iterator	OK	1	false
-misc	os.date invalid conversion	*
-misc	os.setlocale unknown	OK	1	"n/a"
-misc	os.setlocale query	OK	1	"n/a"
 syntax	bitwise operators absent	OK	2	nil "=(load):(1,9): unexpected symbol near '&'"
 tables	unpack global alias	OK	2	false 7
 

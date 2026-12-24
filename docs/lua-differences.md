@@ -12,14 +12,19 @@ real Lua). Each row was run on Lua 5.2.4 and on this interpreter on 2026-12-23. 
 | `{..., n = 3}`, with `a, b, c` as `...` | `a` only: a named field after `...` cuts it to one value | `a`, `b` and `c` |
 | `out[#out + 1] = f()`, where `f` appends to `out` too | the index is computed before the call, so the value of `f` overwrites what `f` appended | the index is computed after the call, so both stay |
 | `{o.x, k = u.x}`, where `__index` can tell which is read first | as written | `u.x` first, then `o.x`: named fields come first, but function calls run as written |
+| `{[k] = 1, {f()}, ["n" .. k] = 2}`, where `k` is nil | "table index is nil", and `f` does not run: each field is stored before the next is read | `f` runs, and the error is the one of `"n" .. k`: with a call between the values, all are computed before they are stored |
 | `tostring(0.1 + 0.2)`, `tostring(1e15)` | `0.3`, `1e+15` (14 digits) | `0.30000000000000004`, `1000000000000000` (enough digits to read the number back) |
-| `#"é"`, `string.byte("é")` | `2` and `195`: strings are bytes | `1` and `233`: strings are UTF-16 characters |
-| `string.char(256)` | error, "value out of range" | the character U+0100 |
+| `#"é"`, `string.byte("é")` | `2` and `195`: strings are bytes | `1` and `233`: strings are UTF-16 characters. A library that encodes bytes gives another result for text outside ASCII: one test of basexx and the test of base64 |
+| `string.char(256)` | error, "value out of range" | the character U+0100. One test of vstruct expects the error |
 | `("aaa"):gsub("a", "b", -1)` | `bbb`; Lua 5.1, 5.3 and later: `aaa` | `aaa` |
-| `pairs(t)` | any order | the order in which the keys were added |
+| `pairs(t)` | any order | the order in which the keys were added. The tests of middleclass, ftcsv, xml2lua, dkjson and luaunit print or compare in Lua's order |
 | In a `pairs` loop: `t[k] = nil` for the current key, then a value for a key that the loop cleared before | goes on (the manual calls a store into a cleared key undefined) | error "invalid key to 'next'": that store forgets every cleared key, the current one too. Clearing alone, and a new value for a key that still has one, are fine |
 | `loadstring == load` | `true` | `false` |
+| `_VERSION` | `Lua 5.2` | `MoonSharp` and its version in a Lua 5.2 script; `Lua 5.5` in a Lua 5.5 script. A library that asks `_VERSION < "Lua 5.3"` takes the wrong branch in a Lua 5.2 script: one test of luassert |
+| `for k in pairs(io)`, `rawget(io, "stdout")` | `stdin`, `stdout` and `stderr` are fields | they come through `__index`, so that a host can change the stream: `io.stdout` works, `pairs` does not list it. serpent finds the name of `io.stdin` by searching `io` and cannot write it |
+| `io.popen` | starts a program | not there. 19 tests of argparse start the script with it |
 | `math.random` after `math.randomseed(1)` | the C library's numbers | Lua 5.4's generator, the same numbers on every platform |
+| `debug.traceback()` and `debug.getinfo(level)` in a function that was called with `return f()` | the caller has no frame any more: "(...tail calls...)", and the levels skip it | the caller is listed and counts as a level, and `istailcall` is false. The levels of `error(msg, 2)` skip it, as in Lua |
 | `setmetatable(t, {__gc = f})` | `f` runs when `t` is collected | `f` never runs |
 | `setmetatable(t, {__mode = "v"})` | `t` does not keep its values alive | no weak tables: `t` keeps everything |
 
@@ -63,9 +68,10 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | `string.pack("j", 1)` on a big-endian or 32-bit machine | the machine's order and sizes | always little-endian, with the sizes of a 64-bit C compiler |
 | `string.pack("!i16", 1)`, `"!"` without a number | the alignment of the platform's C compiler, 8 or 16 | 16 on every platform, as on Linux x64, macOS and Android ARM64 |
 | `("é"):upper()`, `%a`, `%l`, `%u`, `%s`, `%p`, `%c` with a char above 127 | what the C locale says, nothing in the "C" locale | only the letters and classes of ASCII, as in the "C" locale |
+| `for i = 0/0, 5 do`, `for i = 1.5, 0/0 do`: a NaN as the start or the limit of a loop over floats; `for i = 1, 0/0, -1 do` | the body runs once; the last one counts down without end | the body does not run |
 | `tostring(-(0/0))`, `string.format("%f", 0/0)` | `-nan` or `nan`, as the processor made it | `nan` on .NET, the sign as the runtime gives it elsewhere |
-| `-0.0 - 0`, as text | `-0.0` | `0.0` where the compiler folds the subtraction |
-| `#t` of a table with holes | one border, by the layout of the table in C | another border, by the layout here; both are allowed |
+| `-0.0 - 0`, and `-z - 0` with `z = 0.0`, as text | `0.0`: Lua adds the integer `-0` | `-0.0`, as the subtraction of floats gives |
+| `#t` of a table with holes | one border, by the layout of the table in C | another border, by the layout here; both are allowed. binser (a template with a nil value) and serpent (a list with holes) count on Lua's |
 | `for i = 1, 0/0, -1 do`, `for i = 1.0, 0/0 do` | 5.5.1 as released: counts toward the smallest integer, runs once | the loop does not run when its limit, start or step is not a number, as in Lua's repository after the release |
 | `getmetatable("").__add` and the other arithmetic metamethods of strings | functions that convert the string; a script can replace them | not there: `"10" + 1` converts in the operator, and nothing can replace that |
 | `coroutine.status(co)` inside a `__close` that `coroutine.close(co)` runs | `running` | `normal`; `coroutine.resume(co)` is refused in both |
@@ -96,7 +102,9 @@ These work here and fail in real Lua 5.2, so leave them out of a script that has
 - a comma after the last parameter, as in `function(a, ) end`;
 - `for v in t do` with a table, which goes over its values;
 - `\[`, `\]` and `\/` in a string;
-- a `__call` that is not a function but a table with a `__call` of its own.
+- a `__call` that is not a function but a table with a `__call` of its own;
+- a name or keyword right after a number, as in `return 1and 2`: "malformed number" in Lua. Lua 5.2 takes `x = 4y = 1` and `1or 2`,
+  Lua 5.5 takes none of them.
 
 ## Luau's syntax as an option
 

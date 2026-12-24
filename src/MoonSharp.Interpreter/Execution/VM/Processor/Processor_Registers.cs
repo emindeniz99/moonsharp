@@ -46,19 +46,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 			}
 
-			m_RegisterTop = 0;
+			// The functions that still run go on with their registers, and nothing says so again. Those of an outer one can end after those
+			// of all that it called: the search ends where not even the largest frame would. Values with an open end lie below the count.
+			int top = count;
 
-			// A callback from C# has ended, or a coroutine waits: the frame below goes on with its registers.
 			for (int level = 0; level < m_ExecutionStack.Count; level++)
 			{
 				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
 
 				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
-				{
-					m_RegisterTop = frame.BasePointer + frame.Function.Register.FrameSize;
+					top = Math.Max(top, frame.BasePointer + frame.Function.Register.FrameSize);
+
+				// -1 and less: a C# function
+				if (frame.BasePointer >= 0 && frame.BasePointer + m_RootChunk.LargestFrame <= top)
 					break;
-				}
 			}
+
+			m_RegisterTop = m_ExecutionStack.Count == 0 ? 0 : top;
 		}
 
 		/// <summary>
@@ -257,17 +261,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 				RegisterStringWork(s.Length);
 		}
 
-		/// <summary>
-		/// Drops what the locals of register code held that are not in use now: for a measurement of the memory. A local
-		/// that a closure shares keeps its value.
-		/// </summary>
-		private void ForgetDeadRegisters()
-		{
-			// What calls that have returned left above the running one: it is not counted, so it must not stay.
-			if (m_RegisterTop != 0)
-				ClearRegisters();
+		// A yield and the interrupt check look at so many calls: in a deep recursion all would take longer than what runs between.
+		const int LET_GO_LEVELS = 16;
 
-			for (int level = 0; level < m_ExecutionStack.Count; level++)
+		/// <summary>
+		/// Drops what the locals of register code held that are not in use now, in the last <paramref name="levels"/> calls: stack code
+		/// clears the variables of a block at its end, and a coroutine can wait for long after it.
+		/// </summary>
+		private void ForgetDeadLocals(int levels)
+		{
+			levels = Math.Min(levels, m_ExecutionStack.Count);
+
+			// The open upvalues are in the order of their slots, the highest first, and so are the calls: the last one above the
+			// call at hand is where the search for its own begins. From the top each time, 13,000 calls took a second.
+			Upvalue above = null;
+
+			for (int level = 0; level < levels; level++)
 			{
 				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
 
@@ -275,7 +284,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 					continue;
 
 				RegisterProto p = frame.Function.Register;
-				SymbolRef[] symbols = m_RootChunk.SymbolLists[p.SymbolList];
 
 				// SavedPc is after the instruction that runs. At a checkpoint that instruction is done, its result
 				// written, and the next one has not begun.
@@ -283,10 +291,31 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				foreach (RScope s in p.Scopes)
 				{
-					if ((pc <= s.Written || pc > s.To) && !symbols[s.Local].i_Captured)
-						m_ValueStack.Items[frame.BasePointer + s.Local].SetUndeclared();
+					if (pc > s.Written && pc <= s.To)
+						continue;
+
+					// Closures keep the value of a block that has ended. Its Close comes only at the end of the loop.
+					if (m_OpenUpvalues != null)
+						CloseUpvalue(frame.BasePointer + s.Local, above);
+
+					m_ValueStack.Items[frame.BasePointer + s.Local].SetUndeclared();
 				}
+
+				for (Upvalue u = above == null ? m_OpenUpvalues : above.NextOpen; u != null && u.Index >= frame.BasePointer; u = u.NextOpen)
+					above = u;
 			}
+		}
+
+		/// <summary>
+		/// For a measurement of the memory: drops what is not in use, and says which registers are not to be counted.
+		/// </summary>
+		private void ForgetDeadRegisters()
+		{
+			// What calls that have returned left above the running one: it is not counted, so it must not stay.
+			if (m_RegisterTop != 0)
+				ClearRegisters();
+
+			ForgetDeadLocals(int.MaxValue);
 
 			// Temporaries of the running instruction: it has read its operands when it asks for memory, and the stack
 			// code has popped them there. Not cleared, only not counted: the instruction can still go on with them.
@@ -347,9 +376,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// The register after the results of an instruction, 0 for one that has none.
+		/// The register after the results of an instruction, 0 for one that has none. <paramref name="all"/> is that of a call or
+		/// '...' that leaves all it has.
 		/// </summary>
-		private static int ResultEnd(ref RInstr i, int all)
+		internal static int ResultEnd(ref RInstr i, int all)
 		{
 			switch (i.Op)
 			{
@@ -537,7 +567,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					LuaValue member;
 
 					if (!descriptor.IndexUserData(m_Script, ud, name, out member))
-						return Raise(ScriptRuntimeException.UserDataMissingField(descriptor.Name, name.String));
+						return Raise(ScriptRuntimeException.UserDataMissingField(descriptor, name.String));
 
 					if (m_Script.MemoryLimit != 0)
 						m_Script.ChargeValue(ref member);
@@ -595,7 +625,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					return descriptor.SetUserData(m_Script, ud, name, name.ToLuaValue(), value, true)
 						? NO_ADDRESS
-						: Raise(ScriptRuntimeException.UserDataMissingField(descriptor.Name, name.String));
+						: Raise(ScriptRuntimeException.UserDataMissingField(descriptor, name.String));
 				}
 			}
 
@@ -888,7 +918,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				LuaValue next = default(LuaValue);
 				int steps;
 
-				if (!table.Next(key, ref next, ref value, out steps))
+				if (!table.Next(key, ref next, ref value, out steps, ref NextPosition))
 					return -1;
 
 				if (steps >= 64)
@@ -1169,7 +1199,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			LuaValue[] items;
 			Upvalue[] upvalues;
 			int bp, pc;
-			int open = 0;       // the number of values that the last instruction left, when it left all of them
+			// The number of values that the last instruction left, when it left all of them. Until one takes them the count of the
+			// stack is their end: a checkpoint can come before every instruction, and what is above the count is gone then.
+			int open = 0;
 			int address;        // where a method of the stack code goes on
 			int first, count;   // the results of a return
 
@@ -2393,7 +2425,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.InitArray:
 						SavePc(pc);
 						RegisterInitArray((Table)items[bp + ins.A].Object, bp + ins.B, ins.C >= 0 ? ins.C : open - 1 - ins.C, ins.C < 0, ins.N != 0);
-						m_ValueStack.Count = bp + p.FrameSize;
+
+						// { f(), [k] = v, ... }: the values of the '...' are there before the f() goes in, and stay until their turn.
+						if (ins.C < 0)
+							m_ValueStack.Count = bp + p.FrameSize;
+
 						continue;
 					case ROp.VarArg:
 						SavePc(pc);
@@ -2657,6 +2693,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					int function = bp - frame.ArgCount - 1;
 
+					// As ExecRet: return n, f(n - 1) copies all of them again at every level.
+					if (count >= 64)
+						RegisterWork(count >> 2);
+
 					for (int k = 0; k < count; k++)
 						items[function + k].Set(ref items[first + k]);
 
@@ -2797,6 +2837,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_ValueStack.Resize(at + arguments + 1);
 				ChargeStack();
 			}
+
+			// The last argument can come to lie one above the registers, and the call that follows can measure the memory.
+			if (m_ValueStack.Count < at + arguments + 1)
+				m_ValueStack.Count = at + arguments + 1;
 
 			LuaValue[] items = m_ValueStack.Items;
 

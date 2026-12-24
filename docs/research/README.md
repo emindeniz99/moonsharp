@@ -13,11 +13,14 @@ clones are named by repository and commit, not by a local path.
 | [PLAN.md](PLAN.md) | Ranked optimisation plan (Group A done, Group B in progress) |
 | [lua-csharp.md](lua-csharp.md), [lua-csharp-measured.md](lua-csharp-measured.md) | Lua-CSharp's design, unsafe inventory, measured comparison |
 | [lua-csharp-own-bench.md](lua-csharp-own-bench.md) | Lua-CSharp's own benchmark suite with the fork added (patch: [lua-csharp-own-bench.patch](lua-csharp-own-bench.patch)), the control-flow compile result, Lua-CSharp main against 0.5.8 |
+| [Rivals](../../src/DevTools/Research/Rivals/README.md) | Four Lua engines in C#, one program, 2026-12-24: MoonSharp, Lua-CSharp, Lunil and NovaSharp as IL2CPP code and on .NET 10: speed, garbage, size, correctness, and where a rival is faster |
 | [luau.md](luau.md), [jint.md](jint.md), [xlua.md](xlua.md) | Techniques from Luau, Jint, xLua and xlua-ng |
 | [other-managed.md](other-managed.md), [unityenhanced.md](unityenhanced.md) | WattleScript, SolarSharp, UniLua, NeoLua, moonsharp-unityenhanced |
 | [wattlescript-measured.md](wattlescript-measured.md) | WattleScript measured against the fork and Lua-CSharp, plus its history checkpoints |
 | [puerts-quickjs.md](puerts-quickjs.md) | Binding and interpreter techniques from PuerTS and QuickJS |
 | [moonsharp-profile.md](moonsharp-profile.md) | Where MoonSharp spends time and allocations |
+| [UpgradeFrom2](../../src/DevTools/Research/UpgradeFrom2/README.md) | A host and the tutorials of 2016 on MoonSharp 2.0.0 from NuGet and on this library, 2026-12-24: what [upgrading.md](../upgrading.md) lists |
+| [2026-12-24-debugger-traps.md](2026-12-24-debugger-traps.md) | What an attached debugger costs on both engines (6 to 12 times), where the time goes, breakpoints as traps, and a stop that suspends a script in place of freezing the game: what each takes |
 | [table-order.md](table-order.md) | Table array part and `pairs` order, measured |
 | [register-vm-spike.md](register-vm-spike.md) | Register VM prototype (branch `spike/register-vm`): gain over fusion and Lua-CSharp, coverage, what a rewrite needs |
 | [lua52-conformance.md](lua52-conformance.md) | Where the fork differs from Lua 5.2.4: the official test suite and 5,710 differential cases, with causes, fix sizes and a top 10 |
@@ -39,6 +42,7 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-24-il2cpp-arm64.md](2026-12-24-il2cpp-arm64.md) | The test suite as IL2CPP code for ARM64 under an emulator: 2,001 tests passed, 6 failed, and why each of them did; what that does not say about a phone |
 | [2026-12-23-il2cpp-without-unity.md](2026-12-23-il2cpp-without-unity.md) | The package through Unity's own linker and il2cpp, without the engine: what stripping removes, the test suite, the debug server and the native stack as IL2CPP code, and the five faults this found |
 | [2026-12-24-clr-calls.md](2026-12-24-clr-calls.md) | What 85 kinds of call between Lua and C# cost per binding mode, in instructions and bytes, and what was removed: callbacks per indexer and operator, boxes, `DynValue`s |
+| [2026-12-24-string-scan.md](2026-12-24-string-scan.md) | Characters that IL2CPP code reads with one call each: where they were (the pattern of a match, numerals, the hash of a key that `next`, a metamethod or `math.random` asks for), what was cut, what is left and why `fixed` is not proposed |
 | [2026-12-24-host-calls.md](2026-12-24-host-calls.md) | What a call from C# into Lua costs, part by part, on IL2CPP, .NET and Mono: `typeof` is a lookup under a lock on IL2CPP, and why callgrind's counts for .NET were wrong |
 | [2026-12-24-vm-instructions.md](2026-12-24-vm-instructions.md) | Fewer and shorter VM instructions: the loop without a try block, errors without exceptions, fused table accesses and loops, several results without a tuple |
 | [2026-12-24-load-and-results.md](2026-12-24-load-and-results.md) | A cheaper stack check in `load` on Mono, constructor fields in one instruction, library functions with several results without a tuple |
@@ -67,3 +71,7 @@ clones are named by repository and commit, not by a local path.
 | [landscape/LANDSCAPE.md](landscape/LANDSCAPE.md) | Every way to run server-delivered logic on Unity, browsers and the JVM, compared |
 | [2026-12-24-loops-without-tuples.md](2026-12-24-loops-without-tuples.md) | A generic `for` with its three values on the stack: 248 to 288 bytes a loop to 0, the instructions of seven loops on .NET 8 and Mono, what is left |
 | [2026-12-24-await.md](2026-12-24-await.md) | A script that waits for a C# task: the design (a wait is a forced yield that carries the work), where a script cannot wait, limits and cancellation, IL2CPP and threads, and what was built and measured |
+| [2026-12-24-next-engine-verdict.md](2026-12-24-next-engine-verdict.md) | The plan after the register engine: seven steps with the experiment that stops each, what is not done, and which of the three studies below is right where they differ. Read this one first |
+| [2026-12-24-next-engine-design.md](2026-12-24-next-engine-design.md) | The engine from first principles: what one instruction, one call and one table cost as IL2CPP code, and seven steps ranked by gain against risk |
+| [2026-12-24-next-engine-world.md](2026-12-24-next-engine-world.md) | What the fastest interpreters do today, ten ideas from them, and what no source could answer |
+| [2026-12-24-next-engine-safe-modern.md](2026-12-24-next-engine-safe-modern.md) | Twelve choices that cannot change after the first release without breaking games |

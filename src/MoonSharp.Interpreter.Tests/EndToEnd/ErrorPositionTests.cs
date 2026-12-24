@@ -225,7 +225,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		[Lua52]
 		[Test]
 		public void MessageHandler_SeesTheLineOfTheFailingOperator()
 		{
@@ -241,7 +240,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			LikeLua("false | c:2: h", "return xpcall(function()\n local x = nil + 1 end, function() local ok, e = pcall(function() error('h', 4) end) return e end)");
 		}
 
-		[Lua52]
 		[Test]
 		public void MessageHandler_BelowACSharpFunctionSeesItWithoutALine()
 		{
@@ -416,7 +414,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void LuaLocations_ADynamicExpressionHasNoSourceOfItsOwn()
 		{
 			// Looking for its source ended the host with an ArgumentOutOfRangeException.
-			LikeLua("false | unexpected symbol near '<eof>'", "return pcall(dynamic.eval, '1 +')");
+			LikeLua("false | unexpected symbol near <eof>", "return pcall(dynamic.eval, '1 +')");
 		}
 
 		[Test]
@@ -439,6 +437,218 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			LikeLua("false | c:2: bad argument #1 to 'require' (string expected, got table)", "return pcall(function()\n require({}) end)");
 			LikeLua("false | bad argument #1 to 'require' (string expected, got table)", "return pcall(require, {})");
 			Assert.AreEqual("false | c:(1,31-35): bad argument #1 to 'require' (string expected, got table)", Run("return pcall(function() require({}) end)", false));
+		}
+		// The messages of Lua 5.2.4 and 5.5.1, which are the same for these chunks. The fork said "unexpected symbol"
+		// for most of them, and took a comma before the ')' of a parameter list.
+		[EveryLuaVersion]
+		[Test]
+		public void SyntaxErrors_NameWhatIsMissing()
+		{
+			string[] cases =
+			{
+				"if x = 1 then end", "'then' expected near '='",
+				"while x = 1 do end", "'do' expected near '='",
+				"for i = 1 x do end", "',' expected near 'x'",
+				"local t = { 1, 2", "'}' expected near <eof>",
+				"f(", "unexpected symbol near <eof>",
+				"x = = 2", "unexpected symbol near '='",
+				"for i in x y end", "'do' expected near 'y'",
+				"repeat x = 1 untl x", "syntax error near 'x'",
+				"local function f() return 1", "'end' expected near <eof>",
+				"if x then else elseif y then end", "'end' expected near 'elseif'",
+				"x = }", "unexpected symbol near '}'",
+				"local 1 = 2", "<name> expected near '1'",
+				"goto 1", "<name> expected near '1'",
+				"x = function() end end", "<eof> expected near 'end'",
+				"a.b:c = 1", "function arguments expected near '='",
+				"x = 1 +", "unexpected symbol near <eof>",
+				"return return", "unexpected symbol near 'return'",
+				"for 1 = 1, 2 do end", "<name> expected near '1'",
+				"t = { a = }", "unexpected symbol near '}'",
+				"x = (1", "')' expected near <eof>",
+				"x = a[1", "']' expected near <eof>",
+				"function f(a,) end", "<name> or '...' expected near ')'",
+				"if true then\n  return 1\n", "'end' expected (to close 'if' at line 1) near <eof>",
+				"while true do\n x = 1\n", "'end' expected (to close 'while' at line 1) near <eof>",
+				"for i = 1, 2 do\n x = 1\n", "'end' expected (to close 'for' at line 1) near <eof>",
+				"for k in pairs(t) do\n x = 1\n", "'end' expected (to close 'for' at line 1) near <eof>",
+				"function f()\n x = 1\n", "'end' expected (to close 'function' at line 1) near <eof>",
+				"local function f()\n x = 1\n", "'end' expected (to close 'function' at line 1) near <eof>",
+				"local f = function()\n x = 1\n", "'end' expected (to close 'function' at line 1) near <eof>",
+				"do\n x = 1\n", "'end' expected (to close 'do' at line 1) near <eof>",
+				"repeat\n x = 1\n", "'until' expected (to close 'repeat' at line 1) near <eof>",
+				"if x then\n elseif y then\n else\n", "'end' expected (to close 'if' at line 1) near <eof>",
+				"x = {\n 1,\n", "unexpected symbol near <eof>",
+				"f(\n 1\n", "')' expected (to close '(' at line 1) near <eof>",
+				"x = t[\n 1\n", "']' expected near <eof>",
+				"if x then end end", "<eof> expected near 'end'",
+				"x", "syntax error near <eof>",
+				"x.y", "syntax error near <eof>",
+				"x, y", "'=' expected near <eof>",
+				"x = 1 y", "syntax error near <eof>",
+				"::a", "'::' expected near <eof>",
+				"for i do end", "'=' or 'in' expected near 'do'",
+				"for i, j = 1, 2 do end", "'in' expected near '='",
+				"x = function(a b) end", "')' expected near 'b'",
+				"f{1, 2", "'}' expected near <eof>",
+				"return 1,", "unexpected symbol near <eof>",
+				"local function 1() end", "<name> expected near '1'",
+				"x = a.", "<name> expected near <eof>",
+				"x = a:b", "function arguments expected near <eof>",
+				"local t = {a b}", "'}' expected near 'b'",
+			};
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				Script script = new Script(version);
+
+				for (int i = 0; i < cases.Length; i += 2)
+				{
+					SyntaxErrorException e = Assert.Throws<SyntaxErrorException>(() => script.LoadString(cases[i]), cases[i]);
+					Assert.AreEqual(cases[i + 1], e.Message, version + ": " + cases[i]);
+				}
+			}
+		}
+
+		// What Lua 5.2.4 and 5.5.1 print for this chunk. A function that ends in a tail call of a script's function
+		// has no frame in Lua, so the levels of error() do not count it; here it kept its frame and got the blame.
+		[EveryLuaVersion]
+		[Test]
+		public void Error_LevelsStepOverTailCalls()
+		{
+			string code = @"local lines = {}
+local function print(...) lines[#lines + 1] = table.concat({ tostring((...)), tostring((select(2, ...))), tostring((select(3, ...))) }, ' ') end
+local function raise(msg, level) error(msg, level) end
+local function helper(msg, level)
+  return raise(msg, level)
+end
+print(1, pcall(function()
+  helper('x', 2)
+end))
+print(2, pcall(function() return
+  helper('y', 2) end))
+local function direct(msg, level)
+  return error(msg, level)
+end
+print(3, pcall(function()
+  direct('a')
+end))
+print(4, pcall(function()
+  direct('a', 2)
+  return 1
+end))
+local function outer()
+  direct('b', 2)
+end
+print(5, pcall(function()
+  outer()
+end))
+local function notail(msg)
+  local r = raise(msg, 2)
+  return r
+end
+print(6, pcall(function()
+  notail('c')
+end))
+local function paren(msg)
+  return (raise(msg, 2))
+end
+print(7, pcall(function()
+  paren('d')
+end))
+local function two(msg)
+  return raise(msg, 2), 1
+end
+print(8, pcall(function()
+  two('e')
+end))
+local function chain3(msg) return helper(msg, 3) end
+print(9, pcall(function()
+  chain3('f')
+end))
+local function viapcall(msg)
+  return pcall(raise, msg, 2)
+end
+print(10, (function()
+  local a, b = viapcall('g')
+  return a, b
+end)())
+local function inner_pcall(msg)
+  return pcall(function() return raise(msg, 2) end)
+end
+print(11, inner_pcall('h'))
+local t = setmetatable({}, { __index = function(_, k) return error('no field ' .. k, 2) end })
+print(12, pcall(function()
+  return t.x
+end))
+print(13, pcall(function()
+  local v = t.x
+  return v
+end))
+local obj = { check = function(self, v) if not v then return error('bad', 3) end end }
+local function api(v)
+  obj:check(v)
+end
+print(14, pcall(function()
+  api(false)
+end))
+local co = coroutine.wrap(function()
+  return helper('k', 2)
+end)
+print(15, pcall(co))
+print(16, pcall(function()
+  local ok, e = pcall(direct, 'm', 1)
+  return e
+end))
+print(17, pcall(function()
+  return select(2, pcall(direct, 'n', 2))
+end))
+return table.concat(lines, '\n')";
+
+			string[] expected =
+			{
+				"1 false c:6: x",
+				"2 false y",
+				"3 false c:11: a",
+				"4 false c:17: a",
+				"5 false c:21: b",
+				"6 false c:27: c",
+				"7 false c:34: d",
+				"8 false c:40: e",
+				"9 false f",
+				"10 false g",
+				"11 false h",
+				"12 false c:62: no field x",
+				"13 false c:65: no field x",
+				"14 false c:73: bad",
+				"15 false k",
+				"16 true c:11: m",
+				"17 true n",
+			};
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				Script script = new Script(CoreModules.Preset_Complete, version);
+				script.Options.UseLuaErrorLocations = true;
+
+				// Two lines before the chunk, which the positions do not count.
+				string[] lines = script.DoString(code, null, "c").String.Split('\n');
+				Assert.AreEqual(expected.Length, lines.Length);
+
+				for (int i = 0; i < expected.Length; i++)
+					Assert.AreEqual(expected[i], System.Text.RegularExpressions.Regex.Replace(lines[i], @"c:(\d+):", m => "c:" + (int.Parse(m.Groups[1].Value) - 2) + ":"), version.ToString());
+			}
+		}
+
+		// Lua writes the address of a table, a function, a coroutine and a file as "0x" and hexadecimal digits. Tests of
+		// libraries look for exactly that ("table: 0x%x+" in the specs of luassert 1.9.0); here the digits came alone.
+		[EveryLuaVersion]
+		[Test]
+		public void ToString_WritesAnAddressAsLuaDoes()
+		{
+			LikeLua("true | true | true", @"
+				local function shaped(v, kind) return tostring(v):match('^' .. kind .. '0x%x+$') ~= nil end
+				return shaped({}, 'table: '), shaped(print, 'function: '), shaped(coroutine.create(print), 'thread: ')");
 		}
 	}
 }

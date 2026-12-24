@@ -70,7 +70,8 @@ same table key.
 | `package.loaders` | the same table as `package.searchers` | `nil`; use `package.searchers` |
 | `file:read("*n")` | a numeral of any length | at most 200 characters; a longer one gives `nil` |
 
-Where a Lua 5.5 script here differs from the reference Lua 5.5 is in [lua-differences.md](lua-differences.md#lua-55-mode).
+Where a Lua 5.5 script here differs from the reference Lua 5.5 is in [lua-differences.md](lua-differences.md#lua-55-mode);
+which libraries from LuaRocks run in each version, and what they need, is in [libraries.md](libraries.md).
 The one that a design can depend on: a `__close` handler cannot yield ("attempt to yield across a CLR-call
 boundary"), so a closer must not wait for a coroutine scheduler.
 
@@ -108,7 +109,7 @@ the value is an integer, because the object is a `long`. Write `value.Number` or
 |---|---|
 | an integer, for `int`, `long`, `byte` and so on, an enum, `decimal`, `string` | exactly that number, or an error that names the parameter: `integer 300 is out of range for Byte` |
 | `3.0`, for an integral type | 3 |
-| `2.5`, for an integral type | an error: `number has no integer representation`. In Lua 5.2 it was rounded to 2 |
+| `2.5`, for an integral type | an error: `number 2.5 has no integer representation: use // or math.floor`. In Lua 5.2 it was rounded to 2 |
 | an integer, for `object` or `ToObject()` | a `long` |
 | the float `1.0`, for JSON | `1`, which is an integer when it is read again |
 

@@ -26,7 +26,8 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			Library55.Add(utf8, "codes", codes);
 			Library55.Add(utf8, "len", len);
 			Library55.Add(utf8, "offset", offset);
-			utf8.Set("charpattern", DynValue.NewString("[^\uDC00-\uDFFF][\uDC00-\uDFFF]*"));
+			// [^\uDC00-\uDFFF][\uDC00-\uDFFF]* made of chars: il2cpp keeps a string of the code as UTF-8, which has no half of a pair.
+			utf8.Set("charpattern", DynValue.NewString(new string(new[] { '[', '^', '\uDC00', '-', '\uDFFF', ']', '[', '\uDC00', '-', '\uDFFF', ']', '*' })));
 			globals.Set("utf8", DynValue.NewTable(utf8));
 		}
 
@@ -47,7 +48,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static long OptionalInteger(CallbackArguments args, int index, string function, long defaultValue)
 		{
-			return args.Count > index && args.TypeAt(index) != DataType.Nil ? Library55.Integer(args, index, function) : defaultValue;
+			return Library55.IsGiven(args, index) ? Library55.Integer(args, index, function) : defaultValue;
 		}
 
 		// Decodes the code point at pos; returns the position after it, or -1 for a surrogate without its pair.
@@ -111,7 +112,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				return DynValue.Void;
 
 			if (pose - posi >= TableModule.MaxUnpackResults)
-				throw new ScriptRuntimeException("string slice too long");
+				throw new ScriptRuntimeException("stack overflow (string slice too long)");
 
 			List<DynValue> codes = null;
 

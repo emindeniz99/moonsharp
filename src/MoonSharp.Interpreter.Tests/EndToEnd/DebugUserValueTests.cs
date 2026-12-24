@@ -40,9 +40,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void SetUserValue_RefusesOtherTypes()
 		{
-			Assert.AreEqual("false\tbad argument #1 to 'setuservalue' (userdata expected, got table)",
+			Assert.AreEqual("false\tbad argument #1 to 'debug.setuservalue' (userdata expected, got table)",
 				Run("return pcall(debug.setuservalue, {}, {})"));
-			Assert.AreEqual("false\tbad argument #2 to 'setuservalue' (table expected, got boolean)",
+			Assert.AreEqual("false\tbad argument #2 to 'debug.setuservalue' (table expected, got boolean)",
 				Run("return pcall(debug.setuservalue, u, true)"));
 		}
 	}

@@ -65,7 +65,7 @@ Release DLL grows in 512-byte steps: 0 bytes at `fab3ca7` (404,480 both),
 Scripts see no difference. The descriptor has the same members, names and
 overloads as the reflection one, and the same rules apply: overload
 resolution, extension methods, fuzzy names, metamethods, `__new`, nested
-types, `[MoonSharpHidden]`/`[MoonSharpVisible]`, `[MoonSharpHideMember]`,
+types, `[MoonSharpHidden]`/`[MoonSharpVisible]`, `[MoonSharpHideMember]`, `[MoonSharpShowMember]`,
 custom converters and `ExactInt64Interop`. The LuaCATS generator
 ([luacats.md](luacats.md)) reads the registered descriptor and, for results, the
 C# method behind it, so its declarations do not change either.
@@ -292,7 +292,7 @@ compiler packages). Generated code is C# 7.3.
 
 ## Measurements
 
-`src/DevTools/GeneratedInteropBench`, 2026-10-28, commit `e0c1ed4`, Linux x64,
+`src/DevTools/GeneratedInteropBench` (removed since; the last commit with it is `a67f02f9`), 2026-10-28, commit `e0c1ed4`, Linux x64,
 Intel Xeon 2.1 GHz (4 cores, shared machine), .NET 8.0.33, median of 7 runs of
 one million iterations. `loop` is the same Lua loop without interop; subtract
 it to get the interop part.

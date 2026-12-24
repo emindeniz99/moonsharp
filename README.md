@@ -11,13 +11,15 @@ what is different, and http://www.moonsharp.org has the documentation of the ori
 
 - **Unity game:** [put the package into your project](#1-get-the-package), then
   [one script and one type](#2-write-a-script-and-a-type-for-it) and [the build for a phone](#3-build-for-a-phone).
+  [A small game, whole](docs/first-game.md): a tower, waves and a shop in 54 lines of Lua.
 - **.NET application:** [first steps](#first-steps-in-a-net-project).
 - **Not sure that it is the right library?** [MoonSharp or xLua-NG](docs/choosing.md), which runs Lua in C, side by side with
   measured numbers.
 
 **Coming from MoonSharp 2.0 or from an earlier build of this fork?** A new `Script` runs Lua 5.5, not 5.2.
 [From Lua 5.2 to 5.5](docs/lua-5.2-to-5.5.md) has the one line that keeps your scripts as they are, and what changes
-if you move them.
+if you move them. [Upgrading from MoonSharp 2.0.0](docs/upgrading.md) is one page of what such a game meets, each with its
+symptom and its remedy, most frequent first.
 
 What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. It ran on an
 [Android phone](docs/comparison-xlua-ng.md) in October 2026. Since then its tests run as IL2CPP code of Unity 2021.3, 2022.3 and
@@ -30,7 +32,7 @@ Two packages, for Unity 2021.3 and later: `org.moonsharp.moonsharp` (the interpr
 `.lua` importer) and the optional `org.moonsharp.debugger.vscode` ([docs/debugging.md](docs/debugging.md)).
 
 The steps below were checked with the compiler, the assemblies and the linker of Unity 2021.3 and 6000.0, not in an editor
-([what an editor has to show](docs/unity-checklist.md)). For Unity 7 see [docs/unity7.md](docs/unity7.md).
+([what an editor has to show](src/Unity/PhoneTest/PHONE.md#in-the-editor)). For Unity 7 see [docs/unity7.md](docs/unity7.md).
 
 Unity cannot install this fork from a git URL yet, and [upstream's](docs/upstream.md) packages do not have its changes. Copy the
 package into your project instead.
@@ -116,14 +118,16 @@ Press Play. The Console shows `gold: 5`.
 
 - **"The name 'Generated' does not exist in the namespace 'MoonSharp'"**: no type has `[MoonSharpUserData]` yet, or the
   type is in another assembly definition than this code.
-- **"cannot convert clr type Player: it is not registered"**: `RegisterAll()` did not run before, or the type has no
-  `[MoonSharpUserData]`.
-- **"number has no integer representation"**: `player.Gold` is an `int`, and `player.Gold / 2` can be 2.5. Write `player.Gold // 2`.
+- **"number 2.5 has no integer representation"**: `player.Gold` is an `int`, and `/` gives a fraction for every odd number. Write
+  `player.Gold // 2`.
 - **Types of Unity** go into a list, in any file of yours: `[assembly: MoonSharpUserDataTypes(typeof(GameObject),
   typeof(Transform), typeof(Vector3))]`. A script then reaches all their public members. Warning MSUD003 names the few that
   stay slower; the script can use them.
 - `print` writes to the Console. Without the `try`, Unity logs the error too, with the lines of the script in the
   stack trace.
+- **C# calls a function of the script** with `script.Call(script.Globals["on_hit"], enemy, 5)`, inside the same `try`. A name
+  that the script does not define is nil there, and calling it is an `ArgumentException`, not an `InterpreterException`:
+  that happens to every function of a script that did not load. For a call in each frame see [docs/frames.md](docs/frames.md).
 - Code in an assembly definition of its own must list `MoonSharp.Interpreter` under Assembly Definition References, and
   `MoonSharp.VsCodeDebugger` for the debugger. Without one, scripts under `Assets` see both.
 - With `using UnityEngine` and `using MoonSharp.Interpreter` in one file, write `UnityEngine.Coroutine` in full: both have
@@ -270,9 +274,12 @@ Give the version another number each time you pack: NuGet keeps the first packag
 
 - **Lua 5.5** with 64-bit integers, or **Lua 5.2** per script, coroutines and most of the standard library included.
   Scripts written for MoonSharp's Lua 5.2 need [one line or a few changes](docs/lua-5.2-to-5.5.md). [What differs](docs/lua-differences.md) is written down,
-  and [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option) is an option.
+  [28 libraries from LuaRocks](docs/libraries.md) were run against real Lua, and [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option)
+  is an option.
 - **C# from Lua and Lua from C#.** Scripts reach the types that you name and nothing else
   ([docs/registration.md](docs/registration.md)).
+- **Register code**, a second form of bytecode that the scripts run as: about 0.7 of the time of the engine before it.
+  One option turns it off ([docs/register-code.md](docs/register-code.md)).
 - **Generated bindings**, about three times faster than reflection in an IL2CPP player
   ([docs/source-generator.md](docs/source-generator.md)).
 - **Limits** on time, instructions and memory for scripts you do not trust ([docs/safe-scripts.md](docs/safe-scripts.md)).

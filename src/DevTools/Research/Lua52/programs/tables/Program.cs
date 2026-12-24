@@ -214,7 +214,7 @@ static class Tables
 
 	static int Main(string[] args)
 	{
-		MoonSharp.Interpreter.Script.DefaultOptions.RegisterVm = System.Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
+		MoonSharp.Interpreter.Script.DefaultOptions.RegisterVm = System.Environment.GetEnvironmentVariable("REGISTER_VM") != "0";
 
 		// As Lua 5.2 unless LUA_VERSION=5.5, whose integers a table keeps apart from floats.
 		Script.DefaultOptions.LanguageVersion = Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52;

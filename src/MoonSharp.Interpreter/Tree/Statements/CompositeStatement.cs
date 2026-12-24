@@ -49,7 +49,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				}
 			}
 
-			lcontext.SyntaxDepth--;
+			lcontext.LeaveSyntaxLevel();
 		}
 
 

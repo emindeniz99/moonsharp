@@ -264,10 +264,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// Whether the thread has the stack for more recursion, in code that is <paramref name="depth"/> levels
 		/// deep: 128 KB on 64-bit .NET. Mono's EnsureSufficientExecutionStack checks nothing, but Mono raises an
 		/// exception when managed code runs out of stack (native code that does ends the process), and lets a
-		/// frame at least 64 KB above catch it. So there a method uses 128 KB, less than 0.1 ms, at every
-		/// fourth level from the eighth on: four levels take less than the 64 KB between. IL2CPP has neither.
+		/// frame at least 64 KB above catch it. So there a method uses 96 KB, less than 0.1 ms, at every
+		/// fourth level from the eighth on: four levels take less than the 32 KB between. IL2CPP has neither.
 		/// </summary>
 		internal static bool HasStackLeft(int depth)
+		{
+			return HasStackLeft(depth >= 8 && (depth & 3) == 0);
+		}
+
+		/// <summary>
+		/// <see cref="HasStackLeft(int)"/> for a recursion that knows itself at which levels Mono needs the probe.
+		/// </summary>
+		internal static bool HasStackLeft(bool probe)
 		{
 			try
 			{
@@ -278,7 +286,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return false;
 			}
 
-			if (depth < 8 || (depth & 3) != 0 || !PlatformAutoDetector.IsRunningOnMono || PlatformAutoDetector.IsRunningOnAOT)
+			if (!probe || !PlatformAutoDetector.IsRunningOnMono || PlatformAutoDetector.IsRunningOnAOT)
 				return true;
 
 			try
@@ -291,7 +299,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
-		// At least 64 bytes of stack a level.
+		// 48 bytes of stack a level on Mono 6.8, x64.
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		private static long StackProbe(int levels, long a, long b, long c)
 		{

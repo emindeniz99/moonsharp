@@ -285,5 +285,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.Greater(calls, 300, code);
 			}
 		}
+
+		// Each name was looked for in the list of the names before it: 2 seconds for 20,000.
+		[Test]
+		public void Load_ManyUpvalues()
+		{
+			var code = new System.Text.StringBuilder("local ");
+
+			for (int i = 0; i < 60000; i++)
+				code.Append(i > 0 ? ",a" : "a").Append(i);
+
+			code.Append(" = 1 return function() return a0");
+
+			for (int i = 1; i < 60000; i++)
+				code.Append(",a").Append(i);
+
+			code.Append(" end");
+			var clock = System.Diagnostics.Stopwatch.StartNew();
+			new Script().LoadString(code.ToString());
+			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
+		}
 	}
 }

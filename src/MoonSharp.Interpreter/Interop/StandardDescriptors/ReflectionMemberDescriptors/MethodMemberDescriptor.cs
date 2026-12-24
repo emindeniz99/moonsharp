@@ -198,44 +198,37 @@ namespace MoonSharp.Interpreter.Interop
 			object[] pars = base.BuildArgumentList(script, obj, context, args, out outParams);
 			object retv = null;
 
-			try
+			if (m_OptimizedFunc != null)
 			{
-				if (m_OptimizedFunc != null)
-				{
-					retv = m_OptimizedFunc(obj, pars);
-				}
-				else if (m_OptimizedAction != null)
-				{
-					m_OptimizedAction(obj, pars);
-					retv = DynValue.Void;
-				}
-				else if (m_IsArrayElementAccess)
-				{
-					retv = AccessArrayElement((Array)obj, pars);
-				}
-				else if (m_IsAction)
-				{
-					MethodInfo.InvokeUnwrapped(obj, pars);
-					retv = DynValue.Void;
-				}
-				else
-				{
-					retv = MethodInfo.InvokeUnwrapped(obj, pars);
-				}
-
-				// Reflection and the compiled adapter read the values out of the array. A subclass may have
-				// built one of its own; an out parameter is still to be read from it.
-				if (outParams == null && m_OwnsArguments)
-					ReleaseArguments(pars);
-
-				return outParams == null
-					? CompiledAccess.Return(context, script, retv)
-					: BuildReturnValue(script, outParams, pars, retv);
+				retv = m_OptimizedFunc(obj, pars);
 			}
-			catch
+			else if (m_OptimizedAction != null)
 			{
-				throw;
+				m_OptimizedAction(obj, pars);
+				retv = DynValue.Void;
 			}
+			else if (m_IsArrayElementAccess)
+			{
+				retv = AccessArrayElement((Array)obj, pars);
+			}
+			else if (m_IsAction)
+			{
+				MethodInfo.InvokeUnwrapped(obj, pars);
+				retv = DynValue.Void;
+			}
+			else
+			{
+				retv = MethodInfo.InvokeUnwrapped(obj, pars);
+			}
+
+			// Reflection and the compiled adapter read the values out of the array. A subclass may have
+			// built one of its own; an out parameter is still to be read from it.
+			if (outParams == null && m_OwnsArguments)
+				ReleaseArguments(pars);
+
+			return outParams == null
+				? CompiledAccess.Return(context, script, retv)
+				: BuildReturnValue(script, outParams, pars, retv);
 		}
 
 		/// <summary>

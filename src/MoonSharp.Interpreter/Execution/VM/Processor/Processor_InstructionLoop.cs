@@ -3037,7 +3037,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 		/// <summary>Marks an error that a C# function raised which another one asked for (__tostring = math.sin). False.</summary>
-		private static bool HasNoLuaPosition(ScriptRuntimeException ex)
+		/// <remarks>
+		/// A filter and not a catch block that throws again: since .NET 9 such a block keeps about 15 KB of the stack until
+		/// the exception is finally caught. C# functions that call each other 200 levels deep then need 3 MB, HasStackLeft
+		/// leaves 128 KB, and the process ends. So no code that can be on the stack once per level may throw inside a catch
+		/// block. NativeStackGuardTests.NativeStack_OnASmallStack has them all.
+		/// </remarks>
+		internal static bool HasNoLuaPosition(ScriptRuntimeException ex)
 		{
 			if (ex.DecoratedMessage == null)
 				ex.NoLuaPosition = true;
@@ -3073,8 +3079,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 				catch (ScriptRuntimeException ex) when (HasNoLuaPosition(ex))
 				{
-					// Since .NET 9 each rethrow on the way out keeps its part of the stack, and one at every level of
-					// __tostring = tostring took more than HasStackLeft leaves: the process ended.
 					throw; // not reached: the filter only looks
 				}
 				finally

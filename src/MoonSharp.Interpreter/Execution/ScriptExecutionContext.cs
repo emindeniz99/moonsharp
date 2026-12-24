@@ -556,10 +556,9 @@ namespace MoonSharp.Interpreter
 			{
 				return callback.Invoke(For(callback), args, false);
 			}
-			catch (ScriptRuntimeException ex) when (ex.DecoratedMessage == null && GetScript().Options.UseLuaErrorLocations)
+			catch (ScriptRuntimeException ex) when (GetScript().Options.UseLuaErrorLocations && Processor.HasNoLuaPosition(ex))
 			{
-				ex.NoLuaPosition = true;
-				throw;
+				throw; // not reached: the filter only looks
 			}
 		}
 

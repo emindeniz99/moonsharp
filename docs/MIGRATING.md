@@ -4421,6 +4421,36 @@ used once the project calls `MoonSharp.Generated.GeneratedUserData.RegisterAll()
 **Affected:** a project with such types compiles more code, and gets warning MSUD001 for a member that only reflection can call. With warnings
 as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageReference` leaves the generator out.
 
+## Scripts run as register code
+
+**Before:** scripts ran as stack code. **After:** each function has register code next to it and runs that. `ScriptOptions.RegisterVm = false`, set
+before a chunk is loaded, or in `Script.DefaultOptions` for all scripts, brings the old engine back. Results,
+errors and their positions are those of the stack code. A debugger that is attached, chunks from bytecode and functions with something
+that register code does not have run as before ([register-code.md](register-code.md) lists them).
+
+**Affected:** every host. What it can notice:
+
+- Fewer instructions run, about half in a loop, so `InterruptHandler`, `Coroutine.AutoYieldCounter` and an instruction limit see fewer.
+- A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with
+  nil and 1. In stack code a C# function gets a value of type `Void` there.
+- The code of a chunk holds more memory, which the memory limit counts.
+- An error in the `Continuation` of a `TailCallData` names the statement that called the C# function. Stack code names the last line of the
+  function that ran before the continuation.
+- A debugger that attaches while a script runs stops at the beginning of the next statement, not in the rest of the one that runs. Before
+  that the functions on the call stack show their locals as they are.
+- The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it. A recursion without end goes up to
+  three times deeper before "stack overflow", or meets a memory limit first. One that passes on all its arguments and one more,
+  `return f(n + 1, n, ...)`, takes long to get there; an instruction limit stops it.
+- The first chunk that runs costs .NET about 0.1 s once in a process, to compile the loop. Code that is compiled ahead, IL2CPP and
+  NativeAOT, does not have this. A time limit of some milliseconds on the first script sees it.
+
+## `setmetatable` runs without a call frame
+
+`setmetatable(t, mt)` with two tables is now one of the library functions that run without a call frame, as `math.floor` does. A
+`nil` metatable, a read-only table and one whose metatable has `__metatable` take the ordinary path, with the same errors.
+
+**Affected:** nothing a script can see. A constructor `setmetatable({ x = x, y = y }, Class)` takes a fifth less work.
+
 ## C# and the integers of Lua 5.5
 
 **Before,** the border between a Lua 5.5 script and C# knew doubles only: `Globals["hp"] = 100` printed `100.0`, a `long` lost digits both ways
@@ -4770,6 +4800,16 @@ out". It is an `ArgumentException` in .NET, an error of the kind `host` from the
 run as before. `ScriptHost.Create` is gone ([members that go](#the-public-api-before-the-first-release-members-that-go)).
 
 **Affected:** hosts that ask for int64 in the other ways. Ask for Lua 5.2 too, or leave the option out and use plain integers.
+
+## `Table`, `Closure`, `Coroutine` and `UserData` are sealed
+
+**Before:** a C# class could derive from them.
+
+**After:** it cannot (CS0509). None has a member that a subclass could override, so such a class only added its own.
+
+**Who is affected:** a host with a class that derives from one of them. Keep the table in a field of your class, or the other
+way round, your object in the table. The reason is speed: il2cpp compares one pointer in a cast to a sealed class and searches
+the class hierarchy for any other.
 
 ## Upvalues have the order of Lua, and `debug.upvaluejoin` changes its first function
 

@@ -374,6 +374,10 @@ static class Limits
 
 	static int Main(string[] args)
 	{
+		// 1 runs them as register code (docs/register-code.md), 0 as stack code.
+		if (Environment.GetEnvironmentVariable("REGISTER_VM") is string engine)
+			Script.DefaultOptions.RegisterVm = engine == "1";
+
 		if (args.Length < 1)
 		{
 			Console.Error.WriteLine("usage: limits programs.txt [seed] [findings to show of a kind] [only this program]");
@@ -383,12 +387,6 @@ static class Limits
 		string[] programs = File.ReadAllText(args[0], Bytes).TrimEnd('\n').Split(new[] { "\n--@@@\n" }, StringSplitOptions.None);
 		int seed = args.Length > 1 ? int.Parse(args[1]) : 1, show = args.Length > 2 ? int.Parse(args[2]) : 5, only = args.Length > 3 ? int.Parse(args[3]) - 1 : -1;
 		UserData.RegisterType<Thing>(InteropAccessMode.Reflection);
-		// REGISTER_VM=1 runs register code, where this interpreter has that option.
-		PropertyInfo registers = typeof(ScriptOptions).GetProperty("RegisterVm");
-
-		if (registers != null && Environment.GetEnvironmentVariable("REGISTER_VM") == "1")
-			registers.SetValue(Script.DefaultOptions, true, null);
-
 		Script.DefaultOptions.LanguageVersion = Environment.GetEnvironmentVariable("LUA_VERSION") == "5.2" ? LuaVersion.Lua52 : LuaVersion.Lua55;
 		int now = 0, stops = 0, refusals = 0;
 		double worstLate = 0;

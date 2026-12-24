@@ -97,7 +97,7 @@ MoonSharp.Interpreter.Closure.UpvaluesType.Closure:  = 2
 MoonSharp.Interpreter.Closure.UpvaluesType.Environment:  = 1
 MoonSharp.Interpreter.Closure.UpvaluesType.None:  = 0
 MoonSharp.Interpreter.Closure.UpvaluesType: enum : int
-MoonSharp.Interpreter.Closure: class : RefIdObject, IScriptPrivateResource
+MoonSharp.Interpreter.Closure: sealed class : RefIdObject, IScriptPrivateResource
 MoonSharp.Interpreter.ColonOperatorBehaviour.TreatAsColon:  = 2
 MoonSharp.Interpreter.ColonOperatorBehaviour.TreatAsDot:  = 0
 MoonSharp.Interpreter.ColonOperatorBehaviour.TreatAsDotOnUserData:  = 1
@@ -402,7 +402,7 @@ MoonSharp.Interpreter.Coroutine.Resume(params DynValue[] args): public DynValue
 MoonSharp.Interpreter.Coroutine.Resume(params object[] args): public DynValue
 MoonSharp.Interpreter.Coroutine.State: public CoroutineState { get; }
 MoonSharp.Interpreter.Coroutine.Type: public Coroutine.CoroutineType { get; }
-MoonSharp.Interpreter.Coroutine: class : RefIdObject, IScriptPrivateResource
+MoonSharp.Interpreter.Coroutine: sealed class : RefIdObject, IScriptPrivateResource
 MoonSharp.Interpreter.CoroutineState.Dead:  = 5
 MoonSharp.Interpreter.CoroutineState.ForceSuspended:  = 3
 MoonSharp.Interpreter.CoroutineState.Main:  = 0
@@ -1437,6 +1437,7 @@ MoonSharp.Interpreter.ScriptOptions.ExactInt64Interop: public bool { get; set; }
 MoonSharp.Interpreter.ScriptOptions.InterruptHandler: public Func<long, bool> { get; set; }
 MoonSharp.Interpreter.ScriptOptions.LanguageVersion: public LuaVersion { get; set; }
 MoonSharp.Interpreter.ScriptOptions.LuauFeatures: public LuauFeatures { get; set; }
+MoonSharp.Interpreter.ScriptOptions.RegisterVm: public bool { get; set; }
 MoonSharp.Interpreter.ScriptOptions.ScriptLoader: public IScriptLoader { get; set; }
 MoonSharp.Interpreter.ScriptOptions.Stderr: public Stream { get; set; }
 MoonSharp.Interpreter.ScriptOptions.Stdin: public Stream { get; set; }
@@ -1559,7 +1560,7 @@ MoonSharp.Interpreter.Table.Set(object key, DynValue value): public void
 MoonSharp.Interpreter.Table.Set(object[] keys, DynValue value): public void
 MoonSharp.Interpreter.Table.Set(string key, DynValue value): public void
 MoonSharp.Interpreter.Table.Values: public IEnumerable<DynValue> { get; }
-MoonSharp.Interpreter.Table: class : RefIdObject, IScriptPrivateResource
+MoonSharp.Interpreter.Table: sealed class : RefIdObject, IScriptPrivateResource
 MoonSharp.Interpreter.TablePair..ctor(DynValue key, DynValue val): public constructor
 MoonSharp.Interpreter.TablePair.Key: public DynValue { get; }
 MoonSharp.Interpreter.TablePair.Nil: public static TablePair { get; }
@@ -1608,7 +1609,7 @@ MoonSharp.Interpreter.UserData.RegistrationPolicy: public static IRegistrationPo
 MoonSharp.Interpreter.UserData.UnregisterType(Type t): public static void
 MoonSharp.Interpreter.UserData.UnregisterType<T>(): public static void
 MoonSharp.Interpreter.UserData.UserValue: public DynValue { get; set; }
-MoonSharp.Interpreter.UserData: class : RefIdObject
+MoonSharp.Interpreter.UserData: sealed class : RefIdObject
 MoonSharp.Interpreter.WellKnownSymbols.ENV: public const field string = "_ENV"
 MoonSharp.Interpreter.WellKnownSymbols.VARARGS: public const field string = "..."
 MoonSharp.Interpreter.WellKnownSymbols: static class

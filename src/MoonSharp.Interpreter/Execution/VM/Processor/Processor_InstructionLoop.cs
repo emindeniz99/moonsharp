@@ -2091,7 +2091,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				// instructionPtr - 1: instructionPtr already points to the next instruction at this moment
 				// but we need the current instruction here
-				SourceRef sref = GetCurrentSourceRef(instructionPtr - 1);
+				// (register code returns to an address of its own and says where its call is)
+				SourceRef sref = GetCurrentSourceRef(call != NO_CALL && instructionPtr == m_RootChunk.RegisterBase + 1 && (flags & CallStackItemFlags.TailCall) == 0
+					? call : instructionPtr - 1);
 
 				int depth = m_ExecutionStack.Count;
 				ref CallStackItem frame = ref m_ExecutionStack.Push();

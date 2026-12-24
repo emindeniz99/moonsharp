@@ -32,7 +32,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int count = m_ValueStack.Count;
 
 			if (m_RegisterTop > count)
-				Array.Clear(m_ValueStack.Items, count, Math.Min(m_RegisterTop, m_ValueStack.Items.Length) - count);
+			{
+				LuaValue[] items = m_ValueStack.Items;
+				int length = Math.Min(m_RegisterTop, items.Length) - count;
+
+				// Array.Clear costs more than a few values, and a callback ends here every time.
+				if (length > 16)
+				{
+					Array.Clear(items, count, length);
+				}
+				else
+				{
+					for (int k = count; k < count + length; k++)
+						items[k] = default(LuaValue);
+				}
+			}
 
 			m_RegisterTop = 0;
 
@@ -1527,6 +1541,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 							RegisterProto callee = function.Type == DataType.Function ? RegisterCodeOf((Closure)function.Object) : null;
 							m_ExecutionStack.Peek().SavedPc = pc;
 
+							if (callee == null && function.Type == DataType.Table)
+							{
+								callee = RegisterCallable(a, ref arguments, bp + p.FrameSize);
+								items = m_ValueStack.Items;
+								function = ref items[a];
+							}
+
 							if (callee == null || (ins.Op == ROp.CallT && (a > m_Script.Options.TailCallOptimizationThreshold
 								|| m_ExecutionStack.Count > m_Script.Options.TailCallOptimizationThreshold)))
 							{
@@ -1829,6 +1850,44 @@ namespace MoonSharp.Interpreter.Execution.VM
 			goto next;
 		}
 
+		/// <summary>
+		/// A call of a table whose __call is a function with register code: puts that function in the table's place and
+		/// the table before the arguments, and returns the code. Null, with nothing changed, for all others.
+		/// </summary>
+		private RegisterProto RegisterCallable(int at, ref int arguments, int top)
+		{
+			LuaValue function;
+
+			if (!GetMetamethodRaw(m_ValueStack.Items[at], "__call", MetaCall, out function) || function.Type != DataType.Function)
+				return null;
+
+			RegisterProto callee = RegisterCodeOf((Closure)function.Object);
+
+			if (callee == null)
+				return null;
+
+			// The last argument can be '...' (LastArgs).
+			if (arguments > 0 && !m_ValueStack.Items[at + arguments].IsSingle)
+				arguments += RegisterVarArg(m_ValueStack.Items[at + arguments], at + arguments, -1, top) - 1;
+
+			arguments++;
+
+			if (at + arguments >= m_ValueStack.Items.Length)
+			{
+				m_ValueStack.Resize(at + arguments + 1);
+				ChargeStack();
+			}
+
+			LuaValue[] items = m_ValueStack.Items;
+
+			for (int k = at + arguments; k > at; k--)
+				items[k] = items[k - 1];
+
+			items[at] = function;
+			m_RegisterTop = Math.Max(m_RegisterTop, at + arguments + 1);
+			return callee;
+		}
+
 		// null for one that has none yet, or that another script owns: the general call finds that out.
 		private RegisterProto RegisterCodeOf(Closure closure)
 		{
@@ -1900,6 +1959,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (wanted == 1 && result.IsSingle)
 							{
 								m_ValueStack.Items[bp + ins.B] = result;
+								break;
+							}
+
+							if (wanted > 0 && result.Object == m_ValueStack)
+							{
+								// The part of '...' that select gives: only what is asked for.
+								RegisterVarArg(result, bp + ins.B, wanted, top);
 								break;
 							}
 

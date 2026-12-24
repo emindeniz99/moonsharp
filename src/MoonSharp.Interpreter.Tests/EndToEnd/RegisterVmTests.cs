@@ -413,6 +413,36 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void RegisterVm_CallableTablesAndPartsOfVarArgs()
+		{
+			const string source = @"
+				local out = {}
+				local function P(...) local s = {} for i = 1, select('#', ...) do s[i] = tostring((select(i, ...))) end out[#out + 1] = table.concat(s, ',') end
+				local self
+				local c = setmetatable({}, { __call = function(o, ...) return o == self, select('#', ...), ... end }) self = c
+				local two = setmetatable({}, { __call = function(o, a, b) return b end })
+				local function pass(...) return c(...) end
+				for i = 1, 2 do
+					P(c()) P(c(1, nil)) P(pass(1, 2, 3)) P(pass()) P((c(5))) P(pcall(c, 7)) P(two(1, 2), two(1), two())
+				end
+				for x in setmetatable({}, { __call = function(_, s, i) if not i then return 1 end end }) do P(x) end
+				local function parts(...) for i = 1, select('#', ...) do local a, b, c = select(i, ...) P(a, b, c) end end
+				parts() parts(1) parts(1, nil, 3, 4)
+				return table.concat(out, ' ')";
+			string[] results = new string[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				Script s = new Script();
+				s.Options.RegisterVm = k == 1;
+				results[k] = s.DoString(source).String;
+			}
+
+			Assert.AreEqual(results[0], results[1]);
+			StringAssert.StartsWith("true,0 true,2,1,nil true,3,1,2,3 true,0 true true,true,1,7 2,nil,nil ", results[1]);
+		}
+
+		[Test]
 		public void RegisterVm_CompilesEveryConstruct()
 		{
 			Script s = new Script();

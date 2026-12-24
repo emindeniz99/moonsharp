@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter
@@ -72,7 +73,7 @@ namespace MoonSharp.Interpreter
 		int m_Count;
 		// a byte, so that it and m_Flags take the four bytes of one int and a table does not grow
 		byte m_Shift;
-		// ReadOnlyFlag, LengthOpenFlag, RunFlag, IntegersFlag
+		// ReadOnlyFlag, LengthOpenFlag, RunFlag, IntegersFlag, FloatsFlag
 		byte m_Flags;
 		// the last measurement that counted this table (MemoryMeter)
 		ushort m_Measured;
@@ -84,6 +85,8 @@ namespace MoonSharp.Interpreter
 		const byte RunFlag = 4;
 		// Of a table without a script: it may hold integers, or tables that do. A Lua 5.2 script gets it without them.
 		const byte IntegersFlag = 8;
+		// Of a table without a script: a Lua 5.2 script has it. From then on it is a table of Lua 5.2, which has floats only.
+		const byte FloatsFlag = 16;
 
 		// 0 or a key with a value. It is the border, t[m_Length + 1] == nil, unless LengthOpenFlag is set.
 		int m_Length;
@@ -540,48 +543,65 @@ namespace MoonSharp.Interpreter
 
 		LuaValue InInteger(long integer)
 		{
+			if (m_Owner != null ? !m_Owner.Lua55 : (m_Flags & FloatsFlag) != 0)
+				return LuaValue.FromNumber(integer);
+
 			if (m_Owner == null)
 				m_Flags |= IntegersFlag;
-			else if (!m_Owner.Lua55)
-				return LuaValue.FromNumber(integer);
 
 			return LuaValue.FromInteger(integer);
 		}
 
 		#region Tables without a script
 
-		internal void MayHoldIntegers()
+		/// <summary>
+		/// A table without a script gets another one, as a value, a key or its metatable.
+		/// </summary>
+		internal void Hold(Table table)
 		{
-			m_Flags |= IntegersFlag;
+			if ((m_Flags & FloatsFlag) != 0)
+				table.BecomeFloats();
+			else
+				m_Flags |= IntegersFlag;
 		}
 
 		static readonly object s_EnterLock = new object();
 
 		/// <summary>
 		/// A script gets this table. If the table belongs to no script and the script runs Lua 5.2, its integers become floats,
-		/// with those of the tables in it: the VM of Lua 5.2 has none. Free for a table that nobody put an integer or a table into.
+		/// with those of the tables in it: the VM of Lua 5.2 has none. That happens once: what C# puts into such a table later
+		/// becomes a float at once.
 		/// </summary>
 		internal void EnterScript(Script script)
 		{
 			if (m_Owner != null || script == null)
 				return;
 
-			if (script.Lua55)
-			{
-				// The script can put some into it.
-				if ((m_Flags & IntegersFlag) == 0)
-					m_Flags |= IntegersFlag;
-			}
-			else if ((m_Flags & IntegersFlag) != 0)
-				DropIntegers();
+			if (!script.Lua55)
+				BecomeFloats();
+			// The script can put some into it, whatever it was before.
+			else if ((m_Flags & (IntegersFlag | FloatsFlag)) != IntegersFlag)
+				m_Flags = (byte)((m_Flags | IntegersFlag) & ~FloatsFlag);
 		}
 
-		void DropIntegers()
+		void BecomeFloats()
 		{
+			byte flags = Volatile.Read(ref m_Flags);
+
+			if (m_Owner != null || (flags & FloatsFlag) != 0)
+				return;
+
+			// Then there is no table in it either.
+			if ((flags & IntegersFlag) == 0)
+			{
+				m_Flags |= FloatsFlag;
+				return;
+			}
+
 			// Scripts on several threads can share a table that nobody writes into: the first one converts it.
 			lock (s_EnterLock)
 			{
-				if ((m_Flags & IntegersFlag) == 0)
+				if ((m_Flags & FloatsFlag) != 0)
 					return;
 
 				var seen = new HashSet<Table>() { this };
@@ -591,7 +611,7 @@ namespace MoonSharp.Interpreter
 					open.Pop().DropOwnIntegers(seen, open);
 
 				foreach (Table t in seen)
-					t.m_Flags &= unchecked((byte)~IntegersFlag);
+					Volatile.Write(ref t.m_Flags, (byte)((t.m_Flags | FloatsFlag) & ~IntegersFlag));
 			}
 		}
 
@@ -2287,7 +2307,7 @@ namespace MoonSharp.Interpreter
 				if (value != null && m_Owner != null)
 					value.EnterScript(m_Owner);
 				else if (value != null)
-					MayHoldIntegers();
+					Hold(value);
 
 				m_MetaTable = value;
 			}

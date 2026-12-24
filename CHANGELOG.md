@@ -56,6 +56,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - Typed Lua in Unity: **MoonSharp > Generate LuaCATS Definitions** writes what your scripts can use for lua-language-server, for completion
   and a check of all scripts ([docs/luacats.md](docs/luacats.md#in-unity)). Global functions made from delegates have their types now, and
   `string?` of C# is `string?` in Lua.
+- The tools follow the version of the script: LuaCATS definitions with `integer` and the library of Lua 5.5, `5` and `5.0` apart in the
+  debuggers, watches and conditions with `//` and the bitwise operators, and a shell that names its version and prints as `print` does.
 - Hosting ([docs/hosting.md](docs/hosting.md)): a JSON host contract with a .NET
   CLI worker, a browser package (.NET WebAssembly, TypeScript API, Web Worker) in
   an interpreter build and an AOT build, a Java client with a worker process and
@@ -140,6 +142,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 - The hosting worker, the command lines and the CoreCLR component for Java need the .NET 10 runtime instead of .NET 8, which gets
   no security fixes any more. The library itself is unchanged.
+- An overload that takes all the arguments of a call comes before one that drops some, in both versions of Lua: `F(string)` beside
+  `F(params object[])` with `("a", "b")` lost the `"b"`.
 - Loading a script is faster and makes less garbage: the lexer makes no object
   for a token and no string for a name it has seen, a reserved word, an operator
   or a comment, and a source is split into lines only for a debugger. Per KB of

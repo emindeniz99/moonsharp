@@ -93,14 +93,15 @@ or `Lua 5.2`), so LuaLS accepts and offers what that version has; it lists the
 definitions folder as a library and turns off the LuaLS standard libraries the
 script does not have. For Lua 5.5 it also sets `type.castNumberToInteger` to
 `false`: a C# `int` refuses `2.5` there, so LuaLS then reports a number that can
-have a fraction, such as a `double` field, where an integer is expected
-(`math.floor(x)` and `x // 1 | 0` give one). Remove that line if you do not want
-the reports.
+have a fraction, such as a `double` field, where an integer is expected. For a
+whole division write `a // b` of two integers, or `math.floor(a / b)`, which gives
+an integer for floats too. To turn the reports off, delete the line
+`"type.castNumberToInteger": false`. Merge the file into an existing `.luarc.json`
+if the workspace has one.
 
 LuaLS 3.19.1, the version that the tests pin, knows Lua 5.5: `//` and the bitwise
-operators, `<const>`, `<close>`, named varargs (`...t`), and `global`: after such
-a declaration it reports every global that the file does not declare, as Lua 5.5 does. Merge it into an existing `.luarc.json` if the workspace has
-one.
+operators, `<const>`, `<close>`, named varargs (`...t`), and `global`. After such a
+declaration it reports every global that the file does not declare, as Lua 5.5 does.
 
 ## Example
 

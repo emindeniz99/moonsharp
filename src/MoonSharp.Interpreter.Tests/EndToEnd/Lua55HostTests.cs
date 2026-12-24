@@ -1039,5 +1039,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.Throws<SyntaxErrorException>(() => Lua52().LoadStream(new System.IO.MemoryStream(dump)));
 			}
 		}
+
+		[Test]
+		public void Lua55_ACloserIsCalledFromTheLineThatEndsTheScope()
+		{
+			// error(message, 2) blames that line, as in Lua; it had no position.
+			DynValue r = Lua55().DoString(@"
+				local late = { __close = function() error('late', 2) end }
+				local function atReturn()
+					local a <close> = setmetatable({}, late)
+					return 1
+				end
+				local function atEnd()
+					do
+						local a <close> = setmetatable({}, late)
+					end
+				end
+				return select(2, pcall(atReturn)), select(2, pcall(atEnd))", null, "c");
+
+			Assert.IsTrue(r.Tuple[0].String.StartsWith("c:(5,") && r.Tuple[0].String.EndsWith("): late"), r.Tuple[0].String);
+			Assert.IsTrue(r.Tuple[1].String.StartsWith("c:(10,") && r.Tuple[1].String.EndsWith("): late"), r.Tuple[1].String);
+		}
+
+		[Test]
+		public void Lua55_PrintStringsOfSeveralValuesFollowTheVersion()
+		{
+			Script script = Lua55();
+			DynValue several = script.DoString("return 5.0, 5, 'a'");
+			Assert.AreEqual("5.0\t5\ta", several.ToPrintString(script));
+			Assert.AreEqual("5.0\t5\ta", several.ToDebugPrintString(script));
+			Assert.AreEqual("5.0", several.Tuple[0].ToDebugPrintString(script));
+			Assert.AreEqual("\"a\"", several.Tuple[2].ToDebugPrintString(script));
+			Assert.AreEqual("5\t5\ta", several.ToPrintString(Lua52()));
+		}
 	}
 }

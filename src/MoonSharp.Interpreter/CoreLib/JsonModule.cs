@@ -53,6 +53,10 @@ namespace MoonSharp.Interpreter.CoreLib
 				string s = JsonTableConverter.ObjectToJson(args[0]);
 				return DynValue.NewString(s);
 			}
+			catch (OutOfMemoryException)
+			{
+				throw StringLib.LongText.NotEnoughMemory();
+			}
 			catch (SyntaxErrorException ex)
 			{
 				throw new ScriptRuntimeException(ex);

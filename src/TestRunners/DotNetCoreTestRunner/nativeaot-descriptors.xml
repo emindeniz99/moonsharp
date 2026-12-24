@@ -9,4 +9,8 @@
     <!-- ProcessorLoop_ClearResetsEveryFieldOfACallFrame -->
     <type fullname="MoonSharp.Interpreter.Execution.VM.CallStackItem" preserve="all" />
   </assembly>
+  <!-- ErrorHandlingTests.WithLittleMemory -->
+  <assembly fullname="System.Private.CoreLib">
+    <type fullname="System.GCMemoryInfo"><property name="TotalCommittedBytes" /></type>
+  </assembly>
 </linker>

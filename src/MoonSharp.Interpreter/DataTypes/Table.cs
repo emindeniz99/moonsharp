@@ -1562,11 +1562,13 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// The pair after <paramref name="key"/> (the first pair for nil); a nil <paramref name="nextKey"/> at
-		/// the end of the table. False when the key is not in the table.
+		/// the end of the table. False when the key is not in the table. <paramref name="steps"/> is how many
+		/// places it looked at: many where a table held keys that are gone.
 		/// </summary>
-		internal bool Next(LuaValue key, out LuaValue nextKey, out LuaValue value)
+		internal bool Next(LuaValue key, out LuaValue nextKey, out LuaValue value, out int steps)
 		{
 			int pos = 0;
+			steps = 0;
 
 			if (key.Type != DataType.Nil && key.Type != DataType.Void)
 			{
@@ -1581,7 +1583,9 @@ namespace MoonSharp.Interpreter
 				pos++;
 			}
 
+			int start = pos;
 			Advance(ref pos, out nextKey, out value);
+			steps = Math.Min(pos, m_Prefix + m_Count) - start;
 			return true;
 		}
 
@@ -1591,8 +1595,9 @@ namespace MoonSharp.Interpreter
 		public TablePair? NextKey(DynValue v)
 		{
 			LuaValue key, value;
+			int steps;
 
-			if (!Next(v.ToLuaValue(), out key, out value))
+			if (!Next(v.ToLuaValue(), out key, out value, out steps))
 				return null;
 
 			return key.Type == DataType.Nil ? TablePair.Nil : new TablePair(key.ToDynValue(), value.ToDynValue());

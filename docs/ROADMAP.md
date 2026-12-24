@@ -232,7 +232,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - From `fix/vm-correctness`:
   - A cyclic `require` reports its "stack overflow" at the module's first statement or, depending on which stack fills first, inside `require`'s own Lua code (`libfunc_require:(7,1-30)`); Lua 5.2 reports "C stack overflow" at the `require` call. Counting `require` against the 200-level limit would match it.
 - From `fix/hostile-scripts` ([research/2026-12-23-hostile-scripts.md](research/2026-12-23-hostile-scripts.md)):
-  - A damaged dump can still end the process, and a hosted script can build one and `load` it. Owner decision: an option that refuses dumps in `load` (and whether `ScriptHost` sets it), or a verifier.
+  - A damaged dump can still end the process. `ScriptOptions.BinaryChunks` lets a host refuse the dumps of its scripts, and `ScriptHost` does (`fix/binary-chunks`); a verifier would let scripts load their own again.
   - On IL2CPP only the count of 200 levels protects a small stack. Measure the stack a level takes in a player, then lower the count or document the thread size a host needs.
 - Event accessors (`EventMemberDescriptor.cs`, `m_Add.Invoke` and `m_Remove.Invoke`) and the setters `PropertyTableAssigner` calls still wrap what they throw in `TargetInvocationException`; methods, getters and setters of userdata no longer do. Read in the code, not reproduced.
 - `PlatformAutoDetector` and `UnityAssetsScriptLoader` test `UNITY_5`, which Unity 2017 and later no longer define, so the package always takes the reflection path (`IsUnityNative` is false). The Unity test bed checks the default loader; replace the checks with `UNITY_5_3_OR_NEWER` if it fails or once the matrix is green.
@@ -269,7 +269,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - The JSON contract for int64 results (the decision above): today a context with int64 returns them as an `output` error.
 - Publish per-host corpus results over time, as JsonLogic's compat tables do.
 - Hosting limits follow-ups ([hosting.md](hosting.md), "Limits"):
-  - steps inside library calls are not instructions, so an instruction limit alone does not stop one long `gsub` or `sort` (a time limit does since `fix/vm-correctness`, and what goes over a long string or table counts since `fix/hostile-scripts`). Two operations still count as one instruction whatever their length: a comparison of two long strings, and `next` on a table that held many more keys before;
+  - steps inside library calls are not instructions, so an instruction limit alone does not stop one long `gsub` or `sort` (a time limit does since `fix/vm-correctness`, and what goes over a long string or table counts since `fix/hostile-scripts`);
   - no memory limit per context: in process one capped .NET heap serves every context;
   - cancelling a running call from another thread (for example a Java `Future.cancel` reaching the context), on top of the time limit;
   - in-process builds for macOS and Windows, which the default would need.

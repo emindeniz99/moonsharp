@@ -4366,7 +4366,8 @@ of the task" otherwise. **After:** the script waits and gets the result; a task 
 "a script waits for a task that a method returns, not for one that is a value". Hardwire code must be generated again.
 
 **In a function that `CallAsync` or `DoStringAsync` runs,** `coroutine.running()` names a coroutine and not the main one.
-`coroutine.yield` there is the error "attempt to yield from outside a coroutine", as before.
+`coroutine.yield` there is an error as before, "attempt to yield from outside a coroutine", with what to do after it:
+"(a function that CallAsync runs has nobody to yield to: use coroutine.wrap, or ResumeAsync)".
 
 **`CoroutineState.ForceSuspended`** was the state of a coroutine stopped by `AutoYieldCounter` only. A coroutine that waits has
 it too, and `Coroutine.Awaited` tells them apart. `Resume()` before the work is done runs nothing and returns the same

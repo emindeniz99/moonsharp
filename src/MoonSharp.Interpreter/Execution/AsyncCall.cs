@@ -85,7 +85,7 @@ namespace MoonSharp.Interpreter.Execution
 
 			// coroutine.yield where the main coroutine of a plain call would be
 			coroutine.Abandon();
-			throw ScriptRuntimeException.CannotYieldMain();
+			throw new ScriptRuntimeException("attempt to yield from outside a coroutine (a function that CallAsync runs has nobody to yield to: use coroutine.wrap, or ResumeAsync)");
 		}
 
 		// On the script's thread, in the state Running, with what the last resume returned, or null to resume first.

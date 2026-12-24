@@ -264,6 +264,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.IsTrue(run.IsFaulted);
 			StringAssert.Contains("attempt to yield from outside a coroutine", run.Exception.InnerException.Message);
+			StringAssert.Contains("use coroutine.wrap, or ResumeAsync", run.Exception.InnerException.Message);
+
+			// and both do what the text says
+			Assert.AreEqual(1, host.Run("return coroutine.wrap(function() coroutine.yield(1) end)()").Result.Number);
+			Assert.AreEqual(1, host.Script.CreateCoroutine(host.Script.LoadString("coroutine.yield(1)")).Coroutine.ResumeAsync().Result.Number);
 		}
 
 		[Test]

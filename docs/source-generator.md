@@ -44,9 +44,14 @@ Release DLL grows in 512-byte steps: 0 bytes at `fab3ca7` (404,480 both),
 
    ```csharp
    MoonSharp.Generated.GeneratedUserData.RegisterAll();
-   // or one at a time:
+   // or one at a time, and once the delegates that their members take:
    UserData.RegisterType(MoonSharp.Generated.GeneratedUserData.CreateDescriptor(typeof(Player)));
+   MoonSharp.Generated.GeneratedUserData.RegisterDelegateTypes();
    ```
+
+   `RegisterAll` calls `RegisterDelegateTypes` itself. Without that call a script on NativeAOT or IL2CPP cannot pass
+   a function to a method that takes an `Action<int>` ([below](#lua-functions-as-delegates)). It is there, and
+   empty, when no type takes a delegate.
 
    Without a marked type in the assembly the class does not exist ("the name 'Generated' does not exist in the
    namespace 'MoonSharp'"). `GeneratedUserData` is internal to each assembly, so call it from code in

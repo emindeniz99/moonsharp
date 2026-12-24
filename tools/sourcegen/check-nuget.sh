@@ -10,7 +10,9 @@ set -euo pipefail
 export DOTNET_ROLL_FORWARD=Major
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-WORK="${1:-$(mktemp -d)}"
+WORK="${1:-}"
+# A folder that the script made itself holds 350 MB: name one to look into it afterwards.
+[ -n "$WORK" ] || { WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT; }
 VERSION="0.0.0-check"
 
 case "$WORK/" in "$REPO_ROOT"/*) echo "WORK_DIR must be outside the repository, whose build files would apply." >&2; exit 1 ;; esac

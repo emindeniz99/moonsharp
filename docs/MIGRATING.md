@@ -4453,8 +4453,8 @@ In a Lua 5.5 script:
   number it always had where it gets it, so one callback serves both versions.
 - **A table without a script** (`new Table(null)`, a prime table, JSON parsed without a script) keeps integers. When a Lua 5.2 script gets such a table,
   its integers become floats, with those of the tables in it. From then on it is a table of Lua 5.2: what C# puts
-  into it becomes a float at once, and C# reads floats back, so an integer beyond 2^53 is rounded. Do not let scripts of both
-  versions write into one table.
+  into it becomes a float at once, and so does what a Lua 5.5 script writes. C# and the Lua 5.5 script read floats back, so an
+  integer beyond 2^53 is rounded.
 - **`value.ToObject<int>()` and `value.ToObject<string>()`** on a value that C# holds know no script and follow
   `Script.DefaultOptions.LanguageVersion`: 2.5 is an error for `int` and `1.0` is the text `1.0` when that is Lua 5.5; 2.5 is rounded to 2 and `1.0` is
   `1` when it is Lua 5.2. **A host whose scripts run Lua 5.2 therefore sets the default options once, not only the argument of the constructor.**
@@ -4635,3 +4635,24 @@ Where every overload is too short, the choice is as before.
 
 **Affected:** calls with more arguments than one overload takes, to a method that has an overload with `params`, or with
 `CallbackArguments`, that takes them all.
+
+## `DecoratedMessage` is never null, and a foreign function is named
+
+**Before:** `InterpreterException.DecoratedMessage` was `null` for an error with no place in a script, such as `script.Call(f)` with a
+function of another `Script`. A host that logs that property logged nothing, and the copy that `Rethrow` makes had no text. The
+message for such a function was "Attempt to perform operations with resources owned by different scripts."
+
+**After:** `DecoratedMessage` is `Message` where there is no place to name. The message is "attempt to use a function owned by another
+script"; tables and other values of another script keep the old one.
+
+**Affected:** hosts that test `DecoratedMessage` for `null`; `ex.DecoratedMessage ?? ex.Message` works as before.
+
+## A metatable of another script is refused
+
+**Before:** `Table.MetaTable` and `setmetatable` checked the owner of the metatable that a table had, not of the one it got. A script could
+give a table without an owner (`new Table(null)`) a metatable of its own, and other scripts then got its values and functions by it.
+
+**After:** the same rule as for a field: a table takes a metatable of its own script or one without an owner, and a table without an owner
+takes only one without an owner. The errors are the ones that a field gives.
+
+**Affected:** scripts that call `setmetatable` on a shared table. Set its metatable from C#, a `new Table(null)` as well.

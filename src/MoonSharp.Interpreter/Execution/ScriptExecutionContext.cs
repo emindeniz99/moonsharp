@@ -100,7 +100,11 @@ namespace MoonSharp.Interpreter
 			if (!IsLent)
 				return DynValue.NewNumber(number);
 
-			m_Processor.CallResult = m_Processor.Lua55 ? LuaValue.FromInteger(number) : LuaValue.FromNumber(number);
+			if (m_Processor.Lua55)
+				m_Processor.CallResult.SetInteger(number);
+			else
+				m_Processor.CallResult.SetNumber(number);
+
 			return ResultInContext;
 		}
 

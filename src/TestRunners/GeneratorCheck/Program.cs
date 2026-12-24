@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using MoonSharp.Interpreter;
@@ -45,9 +46,31 @@ namespace MoonSharp.GeneratorCheck
 			int failures = Run("previous binding", Compile("Previous", new[] { api }.Concat(previous).ToArray(), Library()));
 			failures += Run("new binding", Generate(Compile("New", api, Library()), out _));
 			failures += CheckOldLibrary(api);
+			failures += CheckOneAtATime();
 
 			Console.WriteLine(s_Calls.Length / 2 + " calls through the previous and the new binding, and the new generator with an old library: " + failures + " wrong");
 			return failures == 0 ? 0 : 1;
+		}
+
+		// "One at a time" of docs/source-generator.md: the same start-up code with a type that takes a delegate and without one.
+		static int CheckOneAtATime()
+		{
+			const string start = @"using MoonSharp.Interpreter; using MoonSharp.Generated;
+public static class Start { public static void Up() { UserData.RegisterType(GeneratedUserData.CreateDescriptor(typeof(One))); GeneratedUserData.RegisterDelegateTypes(); } }
+[MoonSharpUserData] public class One { ";
+			int failures = 0;
+
+			foreach (var (member, factories) in new[] { ("public int Hp;", 0), ("public void Each(System.Action<int> f) { f(1); }", 1) })
+			{
+				Compilation with = Generate(Compile("One", start + member + " }", Library()), out _);
+				var errors = with.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+				int written = with.SyntaxTrees.Skip(1).Sum(t => t.ToString().Split("UserData.RegisterDelegateType<").Length - 1);
+
+				if (errors.Length > 0 || written != factories)
+					failures += Wrong("one at a time, " + member + ": " + written + " delegate types; " + string.Join("\n", errors.Take(3)));
+			}
+
+			return failures;
 		}
 
 		static int Run(string name, Compilation compilation)
@@ -62,7 +85,12 @@ namespace MoonSharp.GeneratorCheck
 			game.GetType("MoonSharp.Generated.GeneratedUserData").GetMethod("RegisterAll").Invoke(null, null);
 			UserData.RegisterType(game.GetType("Game.Mood"));
 
-			var script = new Script();
+			return Run(name, game, LuaVersion.Lua52) + Run(name, game, LuaVersion.Lua55);
+		}
+
+		static int Run(string name, Assembly game, LuaVersion version)
+		{
+			var script = new Script(version);
 			object monster = Activator.CreateInstance(game.GetType("Game.Monster")), item = Activator.CreateInstance(game.GetType("Game.Item"));
 			object vec = Activator.CreateInstance(game.GetType("Game.Vec"), 1f, 2f);
 			item.GetType().GetProperty("Name").SetValue(item, "axe");
@@ -84,7 +112,11 @@ namespace MoonSharp.GeneratorCheck
 				try
 				{
 					DynValue v = script.DoString("return " + s_Calls[i], null, "c");
-					got = string.Join(" ", (v.Type == DataType.Tuple ? v.Tuple : new[] { v }).Select(x => x.ToPrintString()));
+					got = string.Join(" ", (v.Type == DataType.Tuple ? v.Tuple : new[] { v }).Select(x => x.ToPrintString(script)));
+
+					// Lua 5.5 shows that a number is a float; what it is depends on the binding: the previous one gives floats alone.
+					if (version == LuaVersion.Lua55)
+						got = Regex.Replace(got, @"(\d)\.0(?!\d)", "$1");
 				}
 				catch (Exception ex)
 				{
@@ -93,7 +125,7 @@ namespace MoonSharp.GeneratorCheck
 
 				// An error is compared without its position.
 				if (got != s_Calls[i + 1] && !(got.StartsWith("false ") && got.EndsWith(s_Calls[i + 1].Substring("false ".Length))))
-					failures += Wrong(name + ": " + s_Calls[i] + " gives " + got + ", not " + s_Calls[i + 1]);
+					failures += Wrong(name + ", " + version + ": " + s_Calls[i] + " gives " + got + ", not " + s_Calls[i + 1]);
 			}
 
 			return failures;

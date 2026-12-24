@@ -205,7 +205,8 @@ namespace MoonSharp.Interpreter
 			[MethodImpl(MethodImplOptions.AggressiveInlining)]
 			get
 			{
-				return ((1 << m_TypeCode) & (1 << (int)Execution.VM.LuaValue.IntegerType | 1 << (int)DataType.Tuple | 1 << (int)DataType.Table)) != 0
+				// The first comparison is all that nil, a boolean, a float, a string and a function pay.
+				return m_TypeCode >= (byte)DataType.Table && ((1 << m_TypeCode) & (1 << (int)Execution.VM.LuaValue.IntegerType | 1 << (int)DataType.Tuple | 1 << (int)DataType.Table)) != 0
 					&& (m_TypeCode != (byte)DataType.Table || ((Table)m_Object).OwnerScript == null);
 			}
 		}

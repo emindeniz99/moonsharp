@@ -92,6 +92,39 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The setter looked at the metatable that the table had, not at the one it got.
+		[Test]
+		public void ForeignMetatable_IsRefusedAsAForeignValueIs()
+		{
+			Script owner = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			Script other = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			var shared = new Table(null);
+			var mine = new Table(owner);
+			var foreign = new Table(other);
+
+			Assert.AreEqual(Assert.Throws<ScriptRuntimeException>(() => mine["x"] = foreign).Message, Assert.Throws<ScriptRuntimeException>(() => mine.MetaTable = foreign).Message);
+			Assert.AreEqual(Assert.Throws<ScriptRuntimeException>(() => shared["x"] = mine).Message, Assert.Throws<ScriptRuntimeException>(() => shared.MetaTable = mine).Message);
+
+			// A script cannot give a table that it shares a metatable of its own: another script would get its values and functions by it.
+			other.Globals["t"] = shared;
+			owner.Globals["t"] = shared;
+			Assert.AreEqual("false\tAttempt to perform operations with a script private resource on a shared resource.",
+				owner.DoString("return pcall(setmetatable, t, { __index = { z = 9007199254740993 } })").ToPrintString());
+			Assert.IsNull(shared.MetaTable);
+
+			// One without an owner is fine for both, and none removes it.
+			var index = new Table(null);
+			index["z"] = 9007199254740993L;
+			owner.Globals["mt"] = new Table(null);
+			owner.Globals["index"] = index;
+			Assert.AreEqual(true, owner.DoString("mt.__index = index return setmetatable(t, mt) == t").Boolean);
+			Assert.AreEqual(true, other.DoString("return t.z == 9007199254740992 and t.z + 1 == t.z").Boolean);
+			owner.DoString("setmetatable(t, nil)");
+			Assert.IsNull(shared.MetaTable);
+			mine.MetaTable = new Table(owner);
+			mine.MetaTable = new Table(owner);
+		}
+
 		[Test]
 		public void ForeignFunction_FromTheHost()
 		{
@@ -99,8 +132,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Script other = Other(out owner);
 			DynValue f = owner.Globals.Get("f");
 
-			foreach (Action call in new Action[] { () => other.Call(f), () => other.Call(f, DynValue.True), () => other.Call(f, 1, "x"), () => other.CreateCoroutine(f) })
-				Assert.AreEqual("Attempt to perform operations with resources owned by different scripts.", Assert.Throws<ScriptRuntimeException>(() => call()).Message);
+			DynValue run = other.DoString("return function(g) return g() end");
+
+			foreach (Action call in new Action[] { () => other.Call(f), () => other.Call(f, DynValue.True), () => other.Call(f, 1, "x"), () => other.CreateCoroutine(f),
+				() => other.Call(run, f), () => other.Call(owner.Globals["f"]), () => other.Globals["g"] = owner.Globals["f"], () => other.Globals.Set("g", f) })
+			{
+				var error = Assert.Throws<ScriptRuntimeException>(() => call());
+				Assert.AreEqual("attempt to use a function owned by another script", error.Message);
+				// Raised by a call from C#, it has no place in a script. These were null, and the copy had no text at all.
+				Assert.AreEqual(error.Message, error.DecoratedMessage);
+				Assert.AreEqual(error.Message, new ScriptRuntimeException(error).Message);
+			}
 
 			Assert.AreEqual("ran in the owner", f.Function.Call().String, "a closure calls its own script");
 			Assert.AreEqual(0.0, other.Globals.Get("ran").Number);

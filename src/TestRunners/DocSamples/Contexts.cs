@@ -161,6 +161,13 @@ namespace DocSamples
 			},
 			["lua-differences.md lua 1"] = new Context { Before = "local out, f = {}, function() return 1 end ", After = " assert(out[1] == 1)", Unchecked = true },
 			["lua-differences.md lua 2"] = new Context { Luau = true, After = " print(describe({ { name = 'a', count = 5 }, { name = 'b' }, { name = 'c', count = 1 } }))", Unchecked = true, Output = "a: 2, c: one, " },
+			["int64.md csharp 1"] = new Context
+			{
+				Only = "5.5",
+				After = "MoonSharp.Generated.GeneratedUserData.RegisterAll(); Script.DefaultOptions.DebugPrint = Console.WriteLine; var script = new Script(); script.Globals[\"u\"] = new Unit();"
+					+ "script.DoString(\"u.Flags = 1 << 63 | 1 print(string.format('%x', u.Flags), math.ult(1, u.Flags), u.Flags & 1 << 63 ~= 0)\");",
+				Output = "8000000000000001\ttrue\ttrue",
+			},
 			["luacats.md csharp 1"] = new Context
 			{
 				Before = "Directory.CreateDirectory(\"scripts\");",

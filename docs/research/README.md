@@ -32,7 +32,7 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-22-userdata-identity-cache.md](2026-12-22-userdata-identity-cache.md) | One userdata per C# object: a prototype, its cost and why it was not adopted |
 | [2026-12-23-values-in-place.md](2026-12-23-values-in-place.md) | 82 common operations against Lua 5.2.4, ranked; numbers, booleans and table values written in place; the instruction loop without a try block, which was not kept |
 | [2026-12-23-memory-limit.md](2026-12-23-memory-limit.md) | A memory limit per `Script`: the designs compared, what the chosen one costs and misses |
-| [2026-12-24-il2cpp-arm64.md](2026-12-24-il2cpp-arm64.md) | The test suite as IL2CPP code for ARM64 under an emulator: 1,942 tests passed, 9 failed, and why each of them did; what that does not say about a phone |
+| [2026-12-24-il2cpp-arm64.md](2026-12-24-il2cpp-arm64.md) | The test suite as IL2CPP code for ARM64 under an emulator: 2,001 tests passed, 6 failed, and why each of them did; what that does not say about a phone |
 | [2026-12-23-il2cpp-without-unity.md](2026-12-23-il2cpp-without-unity.md) | The package through Unity's own linker and il2cpp, without the engine: what stripping removes, the test suite, the debug server and the native stack as IL2CPP code, and the five faults this found |
 | [2026-12-24-clr-calls.md](2026-12-24-clr-calls.md) | What 85 kinds of call between Lua and C# cost per binding mode, in instructions and bytes, and what was removed: callbacks per indexer and operator, boxes, `DynValue`s |
 | [2026-12-24-host-calls.md](2026-12-24-host-calls.md) | What a call from C# into Lua costs, part by part, on IL2CPP, .NET and Mono: `typeof` is a lookup under a lock on IL2CPP, and why callgrind's counts for .NET were wrong |

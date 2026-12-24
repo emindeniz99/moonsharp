@@ -431,6 +431,11 @@ namespace MoonSharp.Interpreter.Tree
 					text.Append(CursorChar());
 					CursorCharNext();
 				}
+				else if ((secondChar == 'b' || secondChar == 'B') && Has(LuauFeatures.NumberLiterals))
+				{
+					text.Append('b'); // LexerUtils.ParseNumber
+					CursorCharNext();
+				}
 			}
 
 			for (char c = CursorChar(); CursorNotEof(); c = CursorCharNext())
@@ -460,6 +465,10 @@ namespace MoonSharp.Interpreter.Tree
 					exponentPart = true;
 					exponentSignAllowed = true;
 					dotAdded = true;
+				}
+				else if (c == '_' && Has(LuauFeatures.NumberLiterals))
+				{
+					continue;
 				}
 				else
 				{

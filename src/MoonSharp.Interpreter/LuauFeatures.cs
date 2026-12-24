@@ -40,8 +40,13 @@ namespace MoonSharp.Interpreter
 		FloorDivision = 0x10,
 
 		/// <summary>
+		/// Binary integers and '_' between the digits of any number: <c>0b1010</c>, <c>1_000_000</c>, <c>0xFF_FF</c>.
+		/// </summary>
+		NumberLiterals = 0x20,
+
+		/// <summary>
 		/// Everything above. Later versions can add to it, so a host that wants a fixed syntax names the features.
 		/// </summary>
-		All = CompoundAssignment | ContinueStatement | StringInterpolation | IfExpression | FloorDivision,
+		All = CompoundAssignment | ContinueStatement | StringInterpolation | IfExpression | FloorDivision | NumberLiterals,
 	}
 }

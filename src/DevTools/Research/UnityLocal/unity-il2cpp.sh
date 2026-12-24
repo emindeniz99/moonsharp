@@ -10,7 +10,7 @@
 #   JOBS (optional): compilers at once, default 2. The first build takes about 25 minutes with 2, a build
 #     after a change of the package a few minutes.
 #   INCREMENTAL (optional): the time slice in ms of the incremental collector, which Unity's projects turn on by default;
-#     without it the collector does its work at once. Not with ARCH. Use another OUT for it: all is compiled again
+#     without it the collector does its work at once. Use another OUT for it: all is compiled again
 #   ARCH (optional): x64 or arm64. Then il2cpp/build.py compiles instead of Unity's driver: the same flags, one more
 #     architecture, and with ccache libil2cpp is compiled once. arm64 needs CROSS_ROOT and RUN, see README.md
 #   COUNT_BARRIERS (optional): 1 makes the program count the write barriers of its code, with ARCH=x64; see README.md of VmLoops

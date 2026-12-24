@@ -50,6 +50,9 @@ sources = {
     "zlib": sorted((il2cpp / "external/zlib").glob("*.c")),
 }
 
+if os.environ.get("INCREMENTAL"):  # the time slice of the incremental collector in ms
+    common += " -DIL2CPP_ENABLE_WRITE_BARRIERS=1 -DIL2CPP_INCREMENTAL_TIME_SLICE=" + os.environ["INCREMENTAL"]
+
 objects = out / "obj"
 order = os.environ.get("ORDER", "0")  # a number: the functions in another order (README.md, "Comparing two builds")
 shuffle = "-Wl,--shuffle-sections=il2cpp=%s -Wl,--shuffle-sections=.text*=%s" % (order, order) if order != "0" else ""

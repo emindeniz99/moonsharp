@@ -22,8 +22,9 @@ Every statement was measured or tested here unless it says otherwise.
    half of the memory, a full garbage collection with 200 large chunks loaded takes a tenth of the time, speed is that of today or a
    little better, and the DLL grows by 2.5 KB. It is finished and tested: [2026-12-24-struct-code.patch](2026-12-24-struct-code.patch).
 9. Against that step registers still take 0.64 of the time of the game programs on Mono and 0.70 as a NativeAOT program.
-10. Recommendation: take the struct code now. Then run the IL2CPP script: if the game programs stay below about 0.8 there, build the register VM on
-    top of it. A run on ARM64 processors is prepared too (`arm64-bench.yml`) and has not been started.
+10. **As IL2CPP code** (Linux x64, no engine) the game programs take 0.66 of the time and the loops 0.65, for 2.7% more program. Below the 0.8 that I would
+    ask for. Recommendation: take the struct code, then build the register VM on top of it. ARM64 is not measured; a run is prepared
+    (`arm64-bench.yml`) and has not been started.
 
 ## Speed
 
@@ -222,22 +223,47 @@ The parts that would go away (loop, fusion, `Compile` methods, bytecode and dump
 its own. Coming from there, the order would be: register code on by default with the stack code behind it, the debugger, the dump format,
 then remove the stack code. The whole-function fallback and the comparison with the stack code hold until the last step.
 
-## Before the decision: IL2CPP
+## IL2CPP
 
-The owner decided on 2026-10-29 to wait for a real IL2CPP player. NativeAOT is the nearest thing here and shows 0.70 on the game programs and 0.60 on the loops,
-but it is not IL2CPP: Unity turns the loop into C++ and leaves the `switch` and the struct copies to clang.
+The owner decided on 2026-10-29 to wait for a real IL2CPP player. This is the nearest thing without a licence: `il2cpp.sh` builds both VMs with
+Unity's own linker, il2cpp and libil2cpp and runs them without the engine ([UnityLocal/README.md](../../src/DevTools/Research/UnityLocal/README.md)).
+The lead session of this work ran it with Unity 6000.0.85f1 on Linux x64, stripping Minimal, `42ef7c5d` against `a14a943`, 9 rounds on a core of its own.
+The numbers are as it reported them; this session has not seen the raw files.
 
-`src/DevTools/Research/RegisterVm/il2cpp.sh` builds both VMs with Unity's own linker, il2cpp and libil2cpp, runs the game
-programs and the numeric loops in turn, and writes times, noise and sizes into one report. It needs the editor's files
-but no licence and no engine ([UnityLocal/README.md](../../src/DevTools/Research/UnityLocal/README.md)):
+| Loop | Register / stack |
+|---|---:|
+| `game_entities` | 0.55 |
+| `game_vectors` | 1.00 |
+| `game_particles` | 0.60 |
+| `game_path` | 0.66 |
+| `game_events` | 0.47 |
+| `game_inventory` | 0.87 |
+| `game_results` | 0.62 |
+| `game_behaviour` | 0.48 |
+| `game_parse` | 0.92 |
+| **Game programs, geometric mean** | **0.66** |
+| `empty_loop` | 0.81 |
+| `int_math` | 0.73 |
+| `float_math` | 0.61 |
+| `function_call` | 0.62 |
+| `fib_recursive` | 0.62 |
+| `numeric_loop` | 0.71 |
+| `nbody` | 0.52 |
+| **Numeric loops, geometric mean** | **0.65** |
+| Two processes of the base | 0.99 to 1.03 |
+
+An earlier run of 2 rounds gave 0.67 and 0.65. The program grows from 13,101,816 to 13,456,344 bytes (+2.7%; gzip -9 +97 KB) and `global-metadata.dat` by
+12,468 bytes.
+
+So NativeAOT (0.70 and 0.60) was a fair stand-in. One row was not: `game_vectors` gains nothing (1.00, against 0.77 on Mono and 0.79 as a NativeAOT program).
+The reason is open and should be looked for in the C++ of the loop. It was not measured with the struct code, on ARM or in an engine.
+
+To run it again:
 
 ```sh
 src/DevTools/Research/RegisterVm/il2cpp.sh <Unity>/Editor/Data /tmp/regvm          # about an hour with 2 jobs
 APPS=1 src/DevTools/Research/RegisterVm/il2cpp.sh <Unity>/Editor/Data /tmp/regvm   # measure again
 ```
-
-The script was tested here with two NativeAOT programs in the place of the IL2CPP ones, so its measuring and its report work. The build with
-Unity's tools was not run. The programs run the same Lua sources as the tables above.
 
 ## Lessons
 
@@ -274,4 +300,4 @@ Intel Xeon at 2.1 GHz, 4 cores, Linux x64, a virtual machine of its own. .NET SD
 **ARM64:** `src/DevTools/Research/RegisterVm/arm64-bench.yml` runs the three builds as NativeAOT programs on `ubuntu-24.04-arm` and `macos-15`. It lies
 outside `.github/workflows`, so it does not run, and it has never run. Checked here: its patch applies and its commands work on Linux x64.
 
-**Not run:** Unity, IL2CPP, Unity's Mono, ARM, Windows, macOS, the browser and Java hosts.
+**Not run here:** Unity, IL2CPP (see there), Unity's Mono, ARM, Windows, macOS, the browser and Java hosts.

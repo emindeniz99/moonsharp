@@ -7,9 +7,9 @@ the output was compared line by line (the order of `pairs` set aside, which chan
 
 **With all modules, every use prints what Lua prints, in both versions.** Where a library does not load, it does not load in that
 Lua either. Of the 21 test suites, 13 print the same; each line that differs in the other eight is one of the
-[documented differences](lua-differences.md), named in the last column. Four differences that the libraries showed were repaired on
-the way: the text of syntax errors (etlua), the level of `error` through a tail call (lunajson), `tostring` of a table
-(luassert) and `os.setlocale` (dkjson).
+[documented differences](lua-differences.md), named in the last column. Five differences that the libraries showed were repaired on
+the way: the text of syntax errors (etlua), the level of `error` through a tail call (lunajson), the module's name in the error of `require`
+(vstruct), `tostring` of a table (luassert) and `os.setlocale` (dkjson).
 
 | Library | Rock | Licence | Use, 5.5 and 5.2 | Own tests | Soft sandbox | What to know |
 |---|---|---|---|---|---|---|

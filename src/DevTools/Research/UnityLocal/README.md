@@ -74,6 +74,33 @@ src/DevTools/Research/UnityLocal/unity-il2cpp.sh <Editor/Data> /tmp/il2cpp-arm64
 qemu shows what ARM64 code computes and how much stack it takes. It says nothing about speed.
 Everything that is built this way contains Unity's libil2cpp: keep it on your machine.
 
+## Comparing two builds
+
+The order in which the linker lays out the functions changes how they share the instruction cache, and any change of the
+code changes that order. So before you say that a commit made something slower as IL2CPP code, link both builds in three
+more orders and compare those. This takes a second per order and compiles nothing:
+
+```sh
+# after: ARCH=x64 unity-il2cpp.sh DATA OUT main.cs
+for n in 1 2 3; do
+  ORDER=$n python3 src/DevTools/Research/UnityLocal/il2cpp/build.py DATA/il2cpp OUT/cpp OUT/build x64 && cp OUT/build/app OUT/build/app-$n
+done
+```
+
+Measured on 2026-12-24 with one build in four orders, the 84 loops of [ClrCalls](../ClrCalls/README.md), best of 8 runs, an
+Intel Xeon at 2.10 GHz. The numbers hold the noise of the measurement too:
+
+| | `Reflection` | Generated |
+|---|---:|---:|
+| Slowest order against fastest, median loop | 3.5% | 6% |
+| the same, worst loop | 16% | 41% |
+| Loops with more than 10% | 3 | 15 |
+| Geometric mean of all loops, between the orders | 2% | 4% |
+
+So one row of one build says little below 10%, and a mean of a whole table little below 4%. Counts do not have this
+problem: `valgrind --tool=callgrind --cache-sim=yes --branch-sim=yes` on the program shows whether the instructions or
+the misses of the instruction cache changed.
+
 ## Build and run
 
 From the repository root:

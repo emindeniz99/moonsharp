@@ -3091,6 +3091,16 @@ behind. Modules that require each other loaded their files 15,000 times and more
 **Affected:** a program that restarts itself with `return dofile(...)` more than 200 times. A loop around `dofile` works, in
 Lua as well.
 
+## `require` of a file that cannot be read is a Lua error
+
+**Before:** an exception of the script loader in `require` (a locked file, a lost connection) went through `pcall` to the
+host. `dofile` and `loadfile` turned the same exception into a Lua error.
+
+**After:** `error loading module 'x' from file 'x.lua':` and the reason, as in Lua.
+
+**Affected:** hosts that catch the exceptions of their own `IScriptLoader` around a script. They get a
+`ScriptRuntimeException`.
+
 ## `debug.debug` ends with its input
 
 **Before:** `debug.debug()` asked for the next line for ever. In Unity, where `ScriptOptions.DebugInput` gives null at
@@ -3245,9 +3255,16 @@ such as Unity's `Vector3.normalized`. A write-only property or an indexer gave a
 | `f:read` after `f:write` | the text that was there before | what follows the written text |
 | Two handles that append to one file | the second wrote over the text of the first | both at the end |
 | `io.tmpfile()` | could not be read | opened with `"w+"` |
+| `f:flush`, `f:seek`, `f:setvbuf` or `f:read` when the device fails, a full disk for example | the exception went through `pcall` to the host | nil, the message, 5; `f:lines()` raises it |
+| `f:close()` of a file whose last text does not fit | nil and a message; the file stayed open | nil, the message, 5; the file is closed |
 | `f:lines()` of a file opened with `"w"` | an empty loop | error "Bad file descriptor" |
 
 In text mode `"\r\n"` still reads as a line end on every platform. Lua does that on Windows only.
+
+A file that a script writes and does not close stayed empty or short, since its last text waited in memory. Now it is
+closed when the garbage collector finds it, when the process ends normally, or when the host calls
+`IoModule.CloseFiles(script)`. A server or a game that is done with a script should call it, so that the file is complete
+at once.
 
 **Affected:** scripts that read files whose lines end in `"\r"` alone, and scripts that rely on the added line end of
 `"*L"`. A host with its own `IPlatformAccessor` keeps the append mode of the stream it returns.

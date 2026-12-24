@@ -1785,12 +1785,93 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreNotEqual(0, run("'1'", "2", "z = x + y"), "a string takes the way of the stack code");
 
 			foreach (string body in new string[] { "if x < y then z = 1 end", "if x <= y then z = 1 end", "if not (x < y) then z = 1 end", "if x > y or x >= y then z = 1 end",
-				"if x < 1 then z = 1 end", "if 1.0 <= x then z = 1 end", "z = x + y", "z = x - y", "z = x * y", "z = x / y", "z = x % y", "z = x // y", "z = x + 1", "z = x * 0.5", "z = -x" })
+				"if x < 1 then z = 1 end", "if 1.0 <= x then z = 1 end", "z = x + y", "z = x - y", "z = x * y", "z = x / y", "z = x % y", "z = x // y", "z = x + 1", "z = x * 0.5", "z = -x",
+				"for i = x, y do z = i break end", "for i = x, 1, -1 do z = i break end", "for i = y, x, 1 do z = i break end", "for i = 1, x, 2 do z = i break end" })
 			{
 				Assert.AreEqual(0, run("3", "4", body), body + " with two integers");
 				Assert.AreEqual(0, run("3", "2.5", body), body + " with an integer and a float");
 				Assert.AreEqual(0, run("2.5", "3", body), body + " with a float and an integer");
 				Assert.AreEqual(0, run("3", "3.0", body), body + " with equal numbers");
+			}
+		}
+
+		// Loops at the ends of the integers, each left after three rounds: r(...) runs one and notes what its variable was.
+		const string LoopStarts = @"
+			local max, min, out = math.maxinteger, math.mininteger, {}
+			local function r(a, b, c)
+				local seen = {}
+				local ok, e = pcall(function() for i = a, b, c do seen[#seen + 1] = string.format('%s:%q', math.type(i), i) if #seen == 3 then break end end end)
+				out[#out + 1] = table.concat(seen, ' ') .. (ok and '' or ' ' .. e:gsub('^.-:%d+: ', ''))
+			end
+			r(min, max, 1) r(max, min, -1) r(min, max, max) r(max, min, min) r(min, max, min) r(max - 1, max, 1) r(min + 1, min, -1)
+			r(max, max, 1) r(min, min, -1) r(max, min, 1) r(min, max, -1) r(max - 1, max, 2) r(min + 1, min, -2) r(1, max, max) r(-1, min, min) r(0, -1, 1) r(0, 1, -1)
+			r(5, 1, -2) r(1, 6, 2) r(1, 2.5, 1) r(1, 2^53, 1) r(max - 1, math.huge, 1) r(min + 1, -math.huge, -1) r(1, -math.huge, 1) r(max - 1, 2^63, 1) r(min + 1, -2^63, -1)
+			r(1.0, 3, 1) r(1, 3, 1.0) r(2^53, 2^53 + 4, 1) r(1, 2, 0.5) r(3, 1.0, -1) r(1, 0/0, 1) r(0/0, 1, 1) r(1, 2, 0/0) r(1, 2, 0) r(1, 2, 0.0) r(1.0, 2, 0)
+			r('1', 2, 1) r(1, '2', 1) r(1, 'x', 1) r(1, 2, {}) r(nil, 2, 1)
+			local n = 0 for i = 1, 10, 3 do n = n * 100 + i end out[#out + 1] = tostring(n)
+			n = 0 for i = #out, 1, -1 do n = n + i end out[#out + 1] = tostring(n)
+			return table.concat(out, '\n')";
+
+		[Test]
+		public void RegisterVm_StartsLoopsAtTheEndsOfTheIntegers()
+		{
+			string[] results = new string[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				s.Options.RegisterVm = k == 1;
+				results[k] = s.DoString(LoopStarts).String;
+			}
+
+			Assert.AreEqual(results[0], results[1]);
+			string[] lines = results[1].Split('\n');
+			// The first runs 2^64 times, and counts 2^64 - 1 more after its start.
+			Assert.AreEqual("integer:0x8000000000000000 integer:-9223372036854775807 integer:-9223372036854775806", lines[0]);
+			Assert.AreEqual("integer:9223372036854775807 integer:9223372036854775806 integer:9223372036854775805", lines[1]);
+			Assert.AreEqual("integer:0x8000000000000000 integer:-1 integer:9223372036854775806", lines[2]);
+			Assert.AreEqual("integer:9223372036854775807 integer:-1", lines[3]);
+			Assert.AreEqual("", lines[4]);
+			Assert.AreEqual("integer:9223372036854775806 integer:9223372036854775807", lines[5]);
+			Assert.AreEqual("integer:5 integer:3 integer:1", lines[17]);
+			Assert.AreEqual("1040710", lines[lines.Length - 2]);
+		}
+
+		[Test]
+		public void RegisterVm_StopsInsideMixedNumbersAndLoopStarts()
+		{
+			const string Source = @"
+				local out, x, y, n = {}, 9007199254740993, 2.0^53, 0/0
+				local function p(v) out[#out + 1] = tostring(v) end
+				for i = 3, 1, -1 do if i < 1.5 then p(i) end if 2.5 <= i then p(i + 0.5) end end
+				for i = 1, 2.5 do p(i % 1.5) end for i = 1, 2, 0.5 do p(i // 1) end for i = 1, 3 do p(-i) end for i = 3, 1 do p('no') end
+				if x < y then p(1) end if y < x then p(2) end if x <= y then p(3) end if x > n or x <= n or n >= x then p(4) end
+				p(x + 1.0) p(x * 0.5) p(x / 2.0) p(math.mininteger < -2^63) p(math.maxinteger < 2^63) p(-math.mininteger)
+				return table.concat(out, ' ')";
+
+			for (int k = 0; k < 2; k++)
+			{
+				// A limit that ends the script after every number of instructions, and a script in order after it.
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				s.Options.RegisterVm = k == 1;
+				DynValue f = s.LoadString(Source);
+				string expected = s.Call(f).String;
+				Assert.AreEqual("3.5 1 1.0 0.5 1.0 1.0 2.0 -1 -2 -3 2 9007199254740992.0 4503599627370496.0 4503599627370496.0 false true -9223372036854775808", expected);
+
+				for (int limit = 1; limit < 400; limit++)
+				{
+					Coroutine co = s.CreateCoroutine(f).Coroutine;
+					co.AutoYieldCounter = limit;
+					DynValue v = co.Resume();
+
+					if (limit % 2 == 0) // the others are left where the limit stopped them
+						while (v.Type == DataType.YieldRequest)
+							v = co.Resume();
+
+					Assert.IsTrue(v.Type == DataType.YieldRequest || v.String == expected, "after " + limit);
+				}
+
+				Assert.AreEqual(expected, s.Call(f).String);
 			}
 		}
 	}

@@ -1845,48 +1845,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.ForPrepI:
 						{
 							int a = bp + ins.A;
-							ref LuaValue init = ref items[a], limit = ref items[a + 1], step = ref items[a + 2];
+							int runs = ForIntegers(ref items[a], ref items[a + 1], ref items[a + 2]);
 
-							if (init.Type == LuaValue.IntegerType && limit.Type == LuaValue.IntegerType
-								&& step.Type == LuaValue.IntegerType && step.Integer == 1)
+							if (runs < 0)
 							{
-								long start = init.Integer, to = limit.Integer;
+								SavePc(pc);
+								address = ForPrep(a, resume, NO_ADDRESS);
 
-								if (start > to)
-								{
-									pc = ins.C;
-									continue;
-								}
+								if (address != resume && address != NO_ADDRESS)
+									goto transfer; // an error
 
-								// Iterations left, step, counter, as ExecForPrep leaves them.
-								init.Integer = unchecked(to - start);
-								limit.Integer = 1;
-								step.Integer = start;
-								items[bp + ins.B].SetInteger(start);
-								continue;
+								items = m_ValueStack.Items;
+								runs = address == resume ? 1 : 0;
 							}
 
-							SavePc(pc);
-
-							for (int k = 0; k < 3; k++)
-								m_ValueStack.PushCopy(ref m_ValueStack.Items[bp + ins.A + k]);
-
-							CodeInstruction prepare = new CodeInstruction() { NumVal = NO_ADDRESS };
-							address = ExecForPrep(ref prepare, resume);
-
-							if (address != resume && address != NO_ADDRESS)
-								goto transfer; // an error
-
-							items = m_ValueStack.Items;
-							int top = m_ValueStack.Count;
-
-							for (int k = 0; k < 3; k++)
-								items[bp + ins.A + k].Set(ref items[top - 3 + k]);
-
-							m_ValueStack.Count = bp + p.FrameSize;
-
-							if (address == resume)
-								items[bp + ins.B].Set(ref items[bp + ins.A + 2]);
+							if (runs != 0)
+								items[bp + ins.B].Set(ref items[a + 2]);
 							else
 								pc = ins.C;
 						}

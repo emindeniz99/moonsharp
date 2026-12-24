@@ -692,7 +692,8 @@ namespace MoonSharp.Interpreter
 				DynValue metafunction = m_MainProcessor.GetMetamethod(function, "__call");
 
 				if (metafunction == null)
-					throw new ArgumentException("function is not a function and has no __call metamethod.");
+					throw new ArgumentException("a " + function.Type.ToLuaTypeString() + " value is not a function and has no __call metamethod"
+						+ (function.Type == DataType.Thread ? ", call Coroutine.Resume" : ""), "function");
 
 				return this.CreateDynamicExecutionContext().Call(function, args);
 			}

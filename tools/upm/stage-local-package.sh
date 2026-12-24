@@ -34,7 +34,7 @@ stage_core_package() {
   "author": {
     "name": "MoonSharp Contributors"
   },
-  "license": "MIT"
+  "license": "BSD-3-Clause"
 }
 JSON
 
@@ -62,8 +62,8 @@ JSON
 
 Install options:
 
-1. Local path in Unity \`manifest.json\`:
-   \`"org.moonsharp.moonsharp": "file:$CORE_OUT_DIR"\`
+1. A copy of this folder in the project, in \`Packages/manifest.json\` with a path relative to \`Packages\`:
+   \`"org.moonsharp.moonsharp": "file:../LocalPackages/org.moonsharp.moonsharp"\`
 2. Tarball via Unity Package Manager:
    Use "Add package from tarball..." and select a release \`.tgz\` asset.
 README
@@ -91,7 +91,7 @@ stage_vscode_debugger_package() {
   "author": {
     "name": "MoonSharp Contributors"
   },
-  "license": "MIT",
+  "license": "BSD-3-Clause",
   "dependencies": {
     "org.moonsharp.moonsharp": "$VERSION"
   }
@@ -124,8 +124,8 @@ JSON
 
 Install options:
 
-1. Local path in Unity \`manifest.json\`:
-   \`"org.moonsharp.debugger.vscode": "file:$DEBUG_OUT_DIR"\`
+1. A copy of this folder in the project, in \`Packages/manifest.json\` with a path relative to \`Packages\`:
+   \`"org.moonsharp.debugger.vscode": "file:../LocalPackages/org.moonsharp.debugger.vscode"\`
 2. Tarball via Unity Package Manager:
    Use "Add package from tarball..." and select a release \`.tgz\` asset.
 README

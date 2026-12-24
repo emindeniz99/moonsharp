@@ -35,6 +35,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)
   with `ScriptExecutionContext.Return` so a C# function can read arguments and
   return values without a `DynValue`.
+- `moonsharp-host run` takes `--memory-limit`, `--time-limit` and `--instruction-limit`. The
+  worker, the browser and the command line refuse an option they do not know; a misspelled
+  limit used to be no limit ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- The errors a new user meets first say what to do: a type that is not registered, a missing
+  argument, an async function, `require` without a path, a second thread. The text of an
+  exception that nothing catches has the position in the script.
 - `InterpreterException.ErrorValue`: the value a script raised with `error`, as
   `pcall` returns it.
 - Read-only tables: `Table.ReadOnly`, and `Script.MakeLibrariesReadOnly()`, after

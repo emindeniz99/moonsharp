@@ -21,7 +21,7 @@ Release DLL grows in 512-byte steps: 0 bytes at `fab3ca7` (404,480 both),
    - .NET: `<ProjectReference Include="path/MoonSharp.SourceGenerator.csproj"
      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />`. For a
      `net4x` project add `SetTargetFramework="TargetFramework=netstandard2.0"`
-     and `SkipGetTargetFrameworkProperties="true"`.
+     and `SkipGetTargetFrameworkProperties="true"`. The NuGet package does not have the generator.
 2. Choose the types. Mark your own with `[MoonSharpUserData]`, and list types
    you do not own at assembly level:
 
@@ -38,7 +38,8 @@ Release DLL grows in 512-byte steps: 0 bytes at `fab3ca7` (404,480 both),
    UserData.RegisterType(MoonSharp.Generated.GeneratedUserData.CreateDescriptor(typeof(Player)));
    ```
 
-   `GeneratedUserData` is internal to each assembly, so call it from code in
+   Without a marked type in the assembly the class does not exist ("the name 'Generated' does not exist in the
+   namespace 'MoonSharp'"). `GeneratedUserData` is internal to each assembly, so call it from code in
    that assembly. There is no module initializer and no
    `[RuntimeInitializeOnLoadMethod]`: following the decision that mobile hosts
    register only the types they choose, registration stays an explicit call.

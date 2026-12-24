@@ -3595,3 +3595,54 @@ code does.
 **After:** it copies nothing and counts as one call, so the same script reports a lower count.
 
 **Affected:** hosts that compare exact instruction counts.
+
+**Affected:** hosts whose interrupt handler runs Lua code.
+
+## Errors of C# interop say what to do
+
+**Before and after:** the old text stays at the start, except where the table shows another one.
+
+| Mistake | Before | Now |
+|---|---|---|
+| An object of a type that is not registered | cannot convert clr type Player | cannot convert clr type Player: it is not registered, call UserData.RegisterType for it first |
+| `typeof(Player)` of such a type | cannot convert clr type System.RuntimeType | the same as for an object |
+| A C# function that returns a task | cannot convert clr type System.Runtime.CompilerServices.AsyncTaskMethodBuilder... | cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function, return the result instead of the task |
+| A missing argument | cannot convert a void to a clr type System.Int32 | cannot convert a void to a clr type System.Int32 (is an argument missing?) |
+| A private or unknown member | cannot access field secret of userdata\<Player> | cannot access field secret of userdata\<Player>: it has no public member of that name |
+| Wrong arguments for a method with overloads | function call doesn't match any overload | function call doesn't match any overload of Add |
+
+Wrong arguments for a method without overloads gave the last error too, in the first call after
+`UserData.RegisterExtensionType`. They give the one about the argument now, as in every other call.
+
+**Affected:** scripts and hosts that compare the whole text.
+
+## An exception's text has the position in the script
+
+**Before:** `InterpreterException.ToString()`, which .NET prints for an exception that nothing catches, had the message
+without the position: "MoonSharp.Interpreter.ScriptRuntimeException: attempt to index local 't' (a nil value)".
+
+**After:** it has `DecoratedMessage`: "MoonSharp.Interpreter.ScriptRuntimeException: main.lua:(2,5-10): attempt to index
+local 't' (a nil value)". `Message` stays without the position. Unity's console shows `Message`, so catch the exception
+there and log `DecoratedMessage`.
+
+Three more texts are longer: `require` without any path to search says so, a second thread in a `Script` is told to use
+its own or a lock, and `Script.Call` names the type of a value that is not a function (it was "function is not a
+function").
+
+**Affected:** hosts that compare these texts, or log `DecoratedMessage` next to `ToString()`.
+
+## Hosts refuse options they do not know
+
+**Before:** the worker ignored a field that it did not know. `{"op":"create","memorylimit":1000000}` answered `"ok":true`
+and made a context without a limit; `load` without `module` failed with "table index is nil". In the browser
+`createContext({ memorylimit: 1000000 })` in JavaScript did the same, and `moonsharp-host run a.lua --luua` looked for an
+input file of that name.
+
+**After:** each is an error that names the option and lists the known ones: kind `host` from the worker, a `TypeError` in
+the browser, exit code 2 on the command line. A worker that is older than its client now refuses an option that it does
+not have, where it made a context without it.
+
+`moonsharp-host run` has `--memory-limit`, `--time-limit` and `--instruction-limit`, and `moonsharp-host --help` ends with 0.
+`MoonSharpWorker.startDll` fails at once when the file does not exist, not in the first call.
+
+**Affected:** programs that send extra fields to the worker, and files of input whose name starts with `--`.

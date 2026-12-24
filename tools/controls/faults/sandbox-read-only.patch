@@ -1,0 +1,14 @@
+Fault: a new string key goes into a read-only table, so a script can replace a library function for the next one
+Test: unit ReadOnlyTableTests.ReadOnly_NewField
+
+diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+--- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+@@ -1121,7 +1121,6 @@ namespace MoonSharp.Interpreter
+ 
+ 		void SetString(string s, int hash, LuaValue key, ref LuaValue value)
+ 		{
+-			CheckWritable();
+ 			MetaAbsent = 0;
+ 			int i = FindString(s, hash);
+ 

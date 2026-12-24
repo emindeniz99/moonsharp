@@ -1,0 +1,15 @@
+Fault: metamethod calls are not counted, so an __index that indexes its own table ends the process
+Test: unit NativeStackGuardTests.NativeStack_MetamethodRecursionIsACStackOverflow
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -1705,7 +1705,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			// tail call optimisation below kept the stacks from growing.
+ 			int cCalls = m_ExecutionStack.Count > 0 ? m_ExecutionStack.Peek().CCalls : 0;
+ 
+-			if (metamethod && ++cCalls >= MAX_NATIVE_NESTING)
++			if (metamethod && cCalls >= MAX_NATIVE_NESTING)
+ 				throw new ScriptRuntimeException("C stack overflow");
+ 
+ 			// if TCO threshold reached

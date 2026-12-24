@@ -212,7 +212,13 @@ namespace DotNetCoreTestRunner
 				Type[] types = typeof(TestRunner).Assembly.GetTypes().Concat(typeof(Program).Assembly.GetTypes())
 					.Where(t => t.IsDefined(typeof(TestFixtureAttribute), true)).ToArray();
 
-				foreach (TestResult result in T.IterateOnTests(RESTRICT_TEST, SKIPLIST.ToArray(), types))
+				// /test:Fixture.Name runs one test (tools/controls).
+				string one = args.Where(a => a.StartsWith("/test:", StringComparison.OrdinalIgnoreCase)).Select(a => a.Substring(6)).FirstOrDefault();
+
+				if (one != null)
+					types = types.Where(t => one.StartsWith(t.Name + ".", StringComparison.Ordinal)).ToArray();
+
+				foreach (TestResult result in T.IterateOnTests(one != null ? one.Substring(one.IndexOf('.') + 1) : RESTRICT_TEST, SKIPLIST.ToArray(), types))
 					Log(result);
 
 				if (Debugger.IsAttached)

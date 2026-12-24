@@ -11,6 +11,8 @@ static class P {
   static string Dec(string b) { return b == "-" ? null : Encoding.UTF8.GetString(Convert.FromBase64String(b)); }
   static void Main(string[] a) {
     UserData.RegisterAssembly(typeof(P).Assembly);
+    // REGVM=1: the register engine, where the library has one (cost.py).
+    if (Environment.GetEnvironmentVariable("REGVM") == "1") typeof(ScriptOptions).GetProperty("RegisterVm").SetValue(Script.DefaultOptions, true);
     MoonSharpVsCodeDebugServer srv = null; RemoteDebuggerService rem = null; var scripts = new Dictionary<string, Script>(); int n = 0;
     CultureInfo culture = null;
     string line;

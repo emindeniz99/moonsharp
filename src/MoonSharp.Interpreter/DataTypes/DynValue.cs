@@ -807,6 +807,8 @@ namespace MoonSharp.Interpreter
 			{
 				case DataType.String:
 					return String;
+				case DataType.Number:
+					return IsInteger ? Execution.VM.LuaInteger.ToString(m_Integer) : NumberFormatting.ToLua52String(m_Number);
 				case DataType.Tuple:
 					return string.Join("\t", Tuple.Select(t => t.ToPrintStringPlain()).ToArray());
 				case DataType.TailCallRequest:
@@ -1029,7 +1031,7 @@ namespace MoonSharp.Interpreter
 			DynValue rv = ToScalar();
 			if (rv.Type == DataType.Number)
 			{
-				return rv.IsInteger ? Execution.VM.LuaInteger.ToString(rv.m_Integer) : NumberFormatting.ToShortestString(rv.m_Number);
+				return rv.IsInteger ? Execution.VM.LuaInteger.ToString(rv.m_Integer) : NumberFormatting.ToLua52String(rv.m_Number);
 			}
 			else if (rv.Type == DataType.String)
 			{

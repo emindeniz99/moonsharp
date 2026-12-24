@@ -1,0 +1,17 @@
+Fault: register code: a countdown below zero never ends, so no limit, yield or debugger stops the script
+Test: unit ProcessorLoopTests.ProcessorLoop_AutoYieldCountsAfterAnInnerLoop REGISTER_VM=1
+Test: unit ProcessorLoopTests.ProcessorLoop_AutoYieldCountsAfterAnInnerLoop REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+index ecc283c0..f4351f17 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+@@ -1185,7 +1185,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		next:
+ 			while (true)
+ 			{
+-				if (--debug.Countdown <= 0)
++				if (--debug.Countdown == 0)
+ 				{
+ 					address = RegisterCheckpoint(p, pc, open);
+ 

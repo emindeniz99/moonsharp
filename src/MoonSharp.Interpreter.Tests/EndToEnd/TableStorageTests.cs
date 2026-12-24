@@ -525,7 +525,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void NumberKeysChosenForOneBucketAreSpread()
 		{
 			// Each family had one bucket for all its keys: 4,096 stores walked 8 million entries, 117 to 195
-			// times the time of Lua 5.2. 340573321 is the inverse of the multiplier the bucket function uses.
+			// times the time of Lua 5.2. 340573321 is the inverse of the multiplier that the bucket function used.
 			string[] families =
 			{
 				"local k = (p * 340573321) % 4294967296 if k >= 2147483648 then k = k - 4294967296 end t[k] = p",
@@ -536,10 +536,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			foreach (string family in families)
 			{
-				Table table = new Script().DoString("local t = {} for p = 1, 4096 do " + family + " end return t").Table;
+				// The multiplier is drawn when the process starts, and 7 of the 32,768 give the first family a chain of 64 or more:
+				// one bad draw is chance, and a script cannot know of it. So the keys are asked with a second step too. A table
+				// whose buckets can be chosen fails with both, and of the draws only the old multiplier itself does.
+				int longest = int.MaxValue;
 
-				Assert.AreEqual(4096, table.Pairs.Count(), family);
-				Assert.Less(LongestChain(table), 64, family);
+				foreach (int step in new[] { 1, 7 })
+				{
+					Table table = new Script().DoString("local t = {} for p = " + step + ", " + 4096 * step + ", " + step + " do " + family + " end return t").Table;
+
+					Assert.AreEqual(4096, table.Pairs.Count(), family);
+					longest = Math.Min(longest, LongestChain(table));
+				}
+
+				Assert.Less(longest, 64, family);
 			}
 		}
 

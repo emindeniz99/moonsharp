@@ -1,0 +1,17 @@
+Fault: register code: the results of a call do not count as written, so a measurement takes them for free registers
+Test: unit CompilerFusionTests.Loops_FusedIterationsMatchCalledOnes REGISTER_VM=1
+Test: unit CompilerFusionTests.Loops_FusedIterationsMatchCalledOnes REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+index ecc283c0..1bdd0ced 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+@@ -385,7 +385,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			{
+ 				case ROp.Call:
+ 				case ROp.IterCall:
+-					return i.C < 0 ? all : i.B + i.C;
++					return i.C < 0 ? all : 0;
+ 				case ROp.VarArg:
+ 				case ROp.VarArgTbl:
+ 					return i.C < 0 ? all : i.A + i.C;

@@ -81,6 +81,28 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("decimaldecimal", script.DoString("return o:Kind(1) .. o:Kind(1.5)").String);
 		}
 
+		// The processor decides what a cast of NaN or of a huge number to int gives: 0 or the largest int on ARM64, so
+		// that a[0/0] = 99 wrote the first element there.
+		[Test]
+		public void Interop_ArrayIndexThatIsNoIndex()
+		{
+			UserData.RegisterType<int[]>();
+			UserData.RegisterType<int[,]>();
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua55, LuaVersion.Lua52 })
+			{
+				var script = new Script(CoreModules.Preset_Complete, version);
+				var array = new[] { 10, 20, 30 };
+				script.Globals["a"] = array;
+				script.Globals["g"] = new int[2, 2];
+
+				foreach (string code in new[] { "return a[0/0]", "a[0/0] = 99", "return a[1e300]", "a[-1e300] = 99", "return g[0/0, 1]", "g[1, 0/0] = 99" })
+					Assert.Throws<ScriptRuntimeException>(() => script.DoString(code), version + ": " + code);
+
+				CollectionAssert.AreEqual(new[] { 10, 20, 30 }, array);
+			}
+		}
+
 		[Test]
 		public void Interop_MissingField_NamesAKeyThatIsNoString()
 		{

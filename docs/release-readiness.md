@@ -1,6 +1,7 @@
 # Ready for a first release?
 
-State of 2026-12-24, from `batch/2026-12-24-i` (308596a). Nothing is released, tagged or registered. **What is missing is the
+State of 2026-12-24; the proofs below are from `batch/2026-12-24-i` (308596a), before Lua 5.5 and the register engine became
+the defaults. Nothing is released, tagged or registered. **What is missing is the
 owner's:** a phone run, four decisions and about an hour of clicks. Times are estimates for a person, not measured.
 
 ## Only the owner
@@ -68,7 +69,7 @@ what is missing and builds nothing. Send the result files; nobody needs to read 
    files that CI made for exactly this commit. Wait until it is green.
 4. **Dry run:** Actions, **UPM Release**, Run workflow on `master`, version `0.1.0`. It publishes nothing. Look at the
    artifacts `dry-run-release` (with the release notes) and `dry-run-nuget`. Put the Unity package into a project as the
-   README says, press Play with the first sample, and import the other two.
+   README says, press Play with the first sample, and import the other five.
 5. `git tag v0.1.0 <commit of step 2> && git push origin v0.1.0`. **This publishes**: the branches `upm/v0` and `upm/v0.1`, the
    GitHub release, and last NuGet.
 6. Look at the release page and install from it once.

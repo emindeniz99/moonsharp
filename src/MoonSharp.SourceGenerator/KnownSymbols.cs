@@ -7,7 +7,7 @@ namespace MoonSharp.SourceGenerator
 	sealed class KnownSymbols
 	{
 		public INamedTypeSymbol UserDataAttribute, UserDataTypesAttribute, HiddenAttribute, VisibleAttribute,
-			HideMemberAttribute, MetamethodAttribute, UserDataType;
+			HideMemberAttribute, ShowMemberAttribute, MetamethodAttribute, UserDataType;
 		public INamedTypeSymbol DynValue, Script, ScriptExecutionContext, CallbackArguments, Table, Closure;
 		public INamedTypeSymbol Object, ValueType, Delegate, ExtensionAttribute;
 		// Null in a library that is too old for a script to wait, or without these types.
@@ -29,6 +29,7 @@ namespace MoonSharp.SourceGenerator
 				HiddenAttribute = c.GetTypeByMetadataName("MoonSharp.Interpreter.MoonSharpHiddenAttribute"),
 				VisibleAttribute = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.MoonSharpVisibleAttribute"),
 				HideMemberAttribute = c.GetTypeByMetadataName("MoonSharp.Interpreter.MoonSharpHideMemberAttribute"),
+				ShowMemberAttribute = c.GetTypeByMetadataName("MoonSharp.Interpreter.MoonSharpShowMemberAttribute"), // null in an older interpreter
 				MetamethodAttribute = c.GetTypeByMetadataName("MoonSharp.Interpreter.MoonSharpUserDataMetamethodAttribute"),
 				UserDataType = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.IUserDataType"),
 				DynValue = c.GetTypeByMetadataName("MoonSharp.Interpreter.DynValue"),

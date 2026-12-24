@@ -84,7 +84,7 @@
       "enabled": false
     },
     {
-      "description": "NLua is the old comparison baseline of PerformanceComparison.",
+      "description": "NLua is referenced by the old tutorials (src/Tutorial), which nothing builds.",
       "matchManagers": ["nuget"],
       "matchPackageNames": ["NLua"],
       "enabled": false

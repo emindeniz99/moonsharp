@@ -177,6 +177,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Greater(rounds, 0);
 		}
 
+		[Test]
+		public void SharedState_WarmUpRegistersNoType()
+		{
+			new Script(CoreModules.Preset_Complete); // registers the types of its own modules
+			int before = new List<Type>(UserData.GetRegisteredTypes()).Count;
+			Script.WarmUp();
+			Script.WarmUp();
+			Assert.AreEqual(before, new List<Type>(UserData.GetRegisteredTypes()).Count);
+		}
+
 		static void Register(InteropAccessMode mode)
 		{
 			UserData.UnregisterType<Shared>();

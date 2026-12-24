@@ -128,6 +128,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		/// <summary>
 		/// Adds a member to the meta-members list.
+		/// Finish a descriptor before scripts on other threads use it: this changes it in place.
 		/// </summary>
 		/// <param name="name">The name of the metamethod.</param>
 		/// <param name="desc">The desc.</param>
@@ -143,6 +144,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		/// <summary>
 		/// Adds a DynValue as a member
+		/// Finish a descriptor before scripts on other threads use it: this changes it in place.
 		/// </summary>
 		/// <param name="name">The name.</param>
 		/// <param name="value">The value.</param>
@@ -154,6 +156,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		/// <summary>
 		/// Adds a property to the member list
+		/// Finish a descriptor before scripts on other threads use it: this changes it in place.
 		/// </summary>
 		/// <param name="name">The name.</param>
 		/// <param name="desc">The descriptor.</param>
@@ -194,6 +197,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		/// <summary>
 		/// Removes the member with a given name. In case of overloaded functions, all overloads are removed.
+		/// Finish a descriptor before scripts on other threads use it: this changes it in place.
 		/// </summary>
 		/// <param name="memberName">Name of the member.</param>
 		public void RemoveMember(string memberName)
@@ -229,6 +233,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		/// <summary>
 		/// Removes the meta member with a given name. In case of overloaded functions, all overloads are removed.
+		/// Finish a descriptor before scripts on other threads use it: this changes it in place.
 		/// </summary>
 		/// <param name="memberName">Name of the member.</param>
 		public void RemoveMetaMember(string memberName)

@@ -3088,6 +3088,16 @@ threads, 356 of 848 rounds showed one of them.
 Overloads with equal scores are now chosen in the same order under every culture. The order was that of the current
 culture, so `null` for `Open(Chest)` and `Open(Crate)` chose another method under a Czech culture.
 
+## `Script.WarmUp` prepares the whole library
+
+**Before:** it made a `Script` with the basic module and compiled `return 1`.
+
+**After:** it runs the static constructors of the library, makes a `Script` with every module and runs a script that uses what is cached
+on first use. Call it once, on Unity's main thread, before threads of your own run scripts.
+
+**Affected:** hosts that call it. It takes longer, about 110 ms instead of 25 on .NET 8, x64 (11 ms as IL2CPP code on x64, stripping High); the first `Script` after it is faster. It registers only the types of the `io` and `dynamic` modules,
+as every `Script` with these modules does.
+
 ## Custom converters can change while scripts run on other threads
 
 **Before:** `Script.GlobalOptions.CustomConverters` changed dictionaries that a script on another thread might be reading, which .NET does

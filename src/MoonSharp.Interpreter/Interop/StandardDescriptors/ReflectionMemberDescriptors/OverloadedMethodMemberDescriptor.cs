@@ -131,6 +131,7 @@ namespace MoonSharp.Interpreter.Interop
 
 		/// <summary>
 		/// Adds an overload.
+		/// Finish a descriptor before scripts on other threads use it: this changes it in place.
 		/// </summary>
 		/// <param name="overload">The overload.</param>
 		public void AddOverload(IOverloadableMemberDescriptor overload)

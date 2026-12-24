@@ -58,11 +58,7 @@ says; those without were not tried on that day.
 `LuaCSharp`, `OtherEngines`, `EngineScan`, `Profile`, `CompileBisect`, `TableOrder`, `UnityEnhancedPoc`, `RegisterVm` and
 `AotExceptions`. Most need old commits, which their READMEs name.
 
-## Nobody would miss
+## Removed
 
-- `Research/OneTest`: `DotNetCoreTestRunner.dll /unit /test:Fixture.Name` does the same since 2026-12-24.
-- `Research/Review`: each of its findings is fixed and has a test.
-- `Research/ChunkGrowth`: it ends in an exception, because it reads private fields that are gone. Its note is finished.
-- `Playground`: two Lua files that print. CI runs it, and it checks nothing.
-- `PerformanceComparison`: MoonSharp against NLua in a few loops; `Rivals` and `VmLoops` say more. CI runs it, too.
-- `GeneratedInteropBench` and `Research/Loops`: they build, but `ClrCalls` and `VmLoops` measure the same things and more.
+`Playground`, `PerformanceComparison`, `GeneratedInteropBench` and, of `Research`, `OneTest`, `Review`, `ChunkGrowth` and
+`Loops`. The last commit with them is `a67f02f9`. To run one test: `DotNetCoreTestRunner.dll /unit /test:Fixture.Name`.

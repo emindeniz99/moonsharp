@@ -367,19 +367,6 @@ jobs:
           version: 2026.10.11
           install_args: dotnet
 
-      - name: Build DevTools Playground
-        run: dotnet build src/DevTools/Playground/Playground.csproj -c Release -v minimal
-
-      - name: Run DevTools Playground
-        run: mono bin/Release/net45/Playground.exe
-        working-directory: src/DevTools/Playground
-
-      - name: Build DevTools PerformanceComparison
-        run: dotnet build src/DevTools/PerformanceComparison/PerformanceComparison.csproj -c Release -v minimal
-
-      - name: Run DevTools PerformanceComparison (MoonSharp vs NLua)
-        run: dotnet run --project src/DevTools/PerformanceComparison/PerformanceComparison.csproj -c Release
-
       # The .NET runners reference an interpreter that has more than the Unity package.
       # Also with C# compilers as old as Unity's: they refuse code that the SDK's compiler takes
       # (src/TestRunners/UnityCompiler.props).

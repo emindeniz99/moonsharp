@@ -292,7 +292,7 @@ compiler packages). Generated code is C# 7.3.
 
 ## Measurements
 
-`src/DevTools/GeneratedInteropBench`, 2026-10-28, commit `e0c1ed4`, Linux x64,
+`src/DevTools/GeneratedInteropBench` (removed since; the last commit with it is `a67f02f9`), 2026-10-28, commit `e0c1ed4`, Linux x64,
 Intel Xeon 2.1 GHz (4 cores, shared machine), .NET 8.0.33, median of 7 runs of
 one million iterations. `loop` is the same Lua loop without interop; subtract
 it to get the interop part.

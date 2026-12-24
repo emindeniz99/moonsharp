@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 
@@ -76,12 +77,36 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			return DynValue.NewTuple(DynValue.Nil, DynValue.NewString("Bad file descriptor"), DynValue.NewNumber(9));
 		}
 
+		// Whether a stream raises it for what goes wrong with the file itself: a full disk, a drive that is gone.
+		static bool IsFileError(Exception ex)
+		{
+			return ex is IOException || ex is UnauthorizedAccessException;
+		}
+
+		// What Lua's luaL_fileresult returns for it. No pcall catches a CLR exception, so none may leave a method.
+		static DynValue Failure(Exception ex)
+		{
+			return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(IoModule.IoErrorText(ex)), DynValue.NewNumber(IoModule.IoErrorNumber(ex)));
+		}
+
 		public DynValue read(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			return TakeFile(ref args).ReadFormats(args);
 		}
 
 		internal DynValue ReadFormats(CallbackArguments args)
+		{
+			try
+			{
+				return ReadAll(args);
+			}
+			catch (Exception ex) when (IsFileError(ex))
+			{
+				return Failure(ex);
+			}
+		}
+
+		DynValue ReadAll(CallbackArguments args)
 		{
 			// The reader of a write-only file is null: a NullReferenceException ended the host.
 			if (isopen() && !CanRead)
@@ -194,7 +219,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			}
 			catch (Exception ex)
 			{
-				return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(ex.Message));
+				return Failure(ex);
 			}
 		}
 
@@ -214,27 +239,59 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			}
 			catch (Exception ex)
 			{
-				return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(ex.Message));
+				return Failure(ex);
 			}
 		}
 
 
 		public DynValue flush(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			TakeFile(ref args).Flush();
-			return DynValue.True;
+			return TakeFile(ref args).FlushText();
+		}
+
+		internal DynValue FlushText()
+		{
+			try
+			{
+				Flush();
+				return DynValue.True;
+			}
+			catch (Exception ex) when (IsFileError(ex))
+			{
+				return Failure(ex);
+			}
 		}
 
 		public DynValue seek(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			FileUserDataBase file = TakeFile(ref args);
-			return file.Seek(args[0].ToObject<string>(), args[1].IsNil() ? 0 : args[1].ToObject<long>());
+			string whence = args[0].ToObject<string>();
+			long offset = args[1].IsNil() ? 0 : args[1].ToObject<long>();
+
+			try
+			{
+				return file.Seek(whence, offset);
+			}
+			catch (Exception ex) when (IsFileError(ex))
+			{
+				return Failure(ex);
+			}
 		}
 
 		public DynValue setvbuf(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			TakeFile(ref args).SetBuffering(args[0].ToObject<string>());
-			return DynValue.True;
+			FileUserDataBase file = TakeFile(ref args);
+			string mode = args[0].ToObject<string>();
+
+			try
+			{
+				file.SetBuffering(mode);
+				return DynValue.True;
+			}
+			catch (Exception ex) when (IsFileError(ex))
+			{
+				return Failure(ex);
+			}
 		}
 
 		/// <summary>

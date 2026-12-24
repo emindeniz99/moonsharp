@@ -138,7 +138,7 @@ namespace MoonSharp.Interpreter.Platforms
 			if (mode.StartsWith("a", StringComparison.Ordinal))
 				return new CoreLib.IO.AppendFileStream(filename, ParseFileAccess(mode));
 
-			return new FileStream(filename, ParseFileMode(mode), ParseFileAccess(mode), FileShare.ReadWrite | FileShare.Delete);
+			return new CoreLib.IO.ScriptFileStream(filename, ParseFileMode(mode), ParseFileAccess(mode));
 		}
 
 		/// <summary>

@@ -3562,3 +3562,15 @@ results or more could lose them: the caller got another value, for example the f
 **After:** the results arrive.
 
 **Affected:** hosts whose interrupt handler runs Lua code.
+
+## A disk that fails is a result for the script
+
+**Before:** an `IOException` ended the host when the disk was full or a drive was gone: from `f:flush`, `f:read`,
+`f:lines`, `f:setvbuf`, `io.flush`, `io.read` and `io.lines`. No `pcall` catches it. On Mono a finalizer could throw it
+later. `f:write` and `f:close` gave .NET's message without a number, and `f:seek` "Invalid argument".
+
+**After:** nil, the message and the error number, as in Lua: `nil, "No space left on device", 28`. A loop over lines
+raises the message. A file is closed after `f:close` also when its last text could not be written.
+
+**Affected:** hosts that caught the exception, and scripts that compare the message of `f:write`. The streams that the
+standard platform accessors return are now a subclass of `FileStream`.

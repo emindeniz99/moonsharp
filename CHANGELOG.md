@@ -380,6 +380,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A generated descriptor of a closed generic type shows no nested types, as reflection does not.
 - `Type.Method()` for a method that needs an object always says so; after a call on an object that
   has an extension method of that name it said that no overload matches.
+- A full disk or a drive that is gone ended the host when a script read or flushed a file; the
+  script now gets nil, the message and the error number, as in Lua.
 
 ### Removed
 

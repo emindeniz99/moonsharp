@@ -135,15 +135,21 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		{
 			CheckFileIsNotClosed();
 
-			if (m_Writer != null)
-				m_Writer.Dispose();
-
-			if (m_Reader != null)
-				m_Reader.Dispose();
-
-			m_Stream.Dispose();
-
+			// Closed also when the last text cannot be written, as in C.
 			m_Closed = true;
+
+			try
+			{
+				if (m_Writer != null)
+					m_Writer.Dispose();
+			}
+			finally
+			{
+				if (m_Reader != null)
+					m_Reader.Dispose();
+
+				m_Stream.Dispose();
+			}
 
 			return null;
 		}
@@ -174,14 +180,14 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			if (!m_Stream.CanSeek)
 				return DynValue.NewTuple(DynValue.Nil, DynValue.NewString("Illegal seek"), DynValue.NewNumber(29));
 
+			if (m_Writer != null)
+				m_Writer.Flush();
+
+			if (origin == SeekOrigin.Current && m_HasRead)
+				SeekToReadPosition();
+
 			try
 			{
-				if (m_Writer != null)
-					m_Writer.Flush();
-
-				if (origin == SeekOrigin.Current && m_HasRead)
-					SeekToReadPosition();
-
 				m_Stream.Seek(offset, origin);
 				m_HasRead = m_HasWritten = false;
 

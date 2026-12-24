@@ -151,8 +151,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue flush(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			FileUserDataBase outp = args.AsUserData<FileUserDataBase>(0, "close", true) ?? GetDefaultFile(executionContext, StandardFileType.StdOut);
-			outp.Flush();
-			return DynValue.True;
+			return outp.FlushText();
 		}
 
 
@@ -306,19 +305,33 @@ namespace MoonSharp.Interpreter.CoreLib
 					return "No such file or directory";
 				case 13:
 					return "Permission denied";
+				case 28:
+					return "No space left on device";
 				default:
-					return ex.Message;
+					// .NET adds the full path to C's text: "Input/output error : '/mnt/x'".
+					int path = ex.HResult > 0 ? ex.Message.IndexOf(" : '", StringComparison.Ordinal) : -1;
+					return path < 0 ? ex.Message : ex.Message.Substring(0, path);
 			}
 		}
 
-		// The errno values for the texts above (the same on Linux, macOS and Windows), and EIO for the rest.
+		// The errno values for the texts above (the same on Linux, macOS and Windows), and EIO for what has none.
 		internal static int IoErrorNumber(Exception ex)
 		{
 			// An empty or malformed name is a name no file has.
 			if (ex is FileNotFoundException || ex is DirectoryNotFoundException || ex is ArgumentException)
 				return 2;
 
-			return ex is UnauthorizedAccessException ? 13 : 5;
+			if (ex is UnauthorizedAccessException)
+				return 13;
+
+			// .NET keeps C's errno here on Linux and macOS. ERROR_HANDLE_DISK_FULL and ERROR_DISK_FULL are the codes of
+			// Windows, and of Mono everywhere.
+			int code = ex is IOException ? ex.HResult : 0;
+
+			if (code == unchecked((int)0x80070027) || code == unchecked((int)0x80070070))
+				return 28;
+
+			return code > 0 && code < 256 ? code : 5;
 		}
 
 		[MoonSharpModuleMethod]

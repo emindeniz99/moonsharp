@@ -541,5 +541,130 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual("0 1 3 0", string.Join(" ", platform.Exits.Select(e => e.ToString()).ToArray()));
 		}
+
+		/// <summary>A disk that fails: what the flags say raises an exception.</summary>
+		private class FailingStream : MemoryStream
+		{
+			public bool FailRead, FailWrite, FailFlush;
+			public Exception Error = new IOException("The disk is gone");
+
+			public override int Read(byte[] buffer, int offset, int count)
+			{
+				if (FailRead) throw Error;
+				return base.Read(buffer, offset, count);
+			}
+
+			public override void Write(byte[] buffer, int offset, int count)
+			{
+				if (FailWrite) throw Error;
+				base.Write(buffer, offset, count);
+			}
+
+			public override void Flush()
+			{
+				if (FailFlush) throw Error;
+				base.Flush();
+			}
+		}
+
+		private class FailingPlatform : StandardPlatformAccessor
+		{
+			public FailingStream Stream;
+
+			public override Stream IO_OpenFile(Script script, string filename, Encoding encoding, string mode)
+			{
+				return Stream;
+			}
+		}
+
+		// The results of the function body 'code' on a file 'f' of that stream, and then what io.type says of f.
+		private static string RunOnFailingStream(FailingStream stream, string code)
+		{
+			DynValue result = null;
+
+			WithPlatform(new FailingPlatform { Stream = stream }, () =>
+			{
+				result = new Script(CoreModules.Preset_Complete).DoString(
+					"local f = io.open('x', 'r+b')\n" +
+					"local r = table.pack(pcall(function() " + code + " end))\n" +
+					"for i = 1, r.n do r[i] = tostring(r[i]) end\n" +
+					"return table.concat(r, '|') .. '|' .. io.type(f)");
+			});
+
+			return result.String;
+		}
+
+		// Every one of these but write and close ended the host: no pcall catches an IOException.
+		[Test]
+		public void AStreamThatFails_IsNilAndAMessageForTheScript()
+		{
+			const string failed = "true|nil|The disk is gone|5|file";
+
+			foreach (string code in new[] { "f:write('x') return f:flush()", "f:write('x') return io.flush(f)", "f:write('x') return f:seek('set')",
+				"f:write('x') return f:read(1)", "f:write('x') return f:read('*a')", "f:write('x') return f:setvbuf('no')", "return f:write(('x'):rep(100000))",
+				"f:setvbuf('no') return f:write('x')", "io.output(f) io.write('x') return io.flush()", "io.output(f) return io.write(('x'):rep(100000))" })
+			{
+				Assert.AreEqual(failed, RunOnFailingStream(new FailingStream { FailWrite = true }, code), code);
+			}
+
+			foreach (string code in new[] { "f:write('x') return f:flush()", "f:write('x') return f:read('*l')", "return f:seek('end')" })
+				Assert.AreEqual(failed, RunOnFailingStream(new FailingStream { FailFlush = true }, code), code);
+
+			foreach (string code in new[] { "return f:read()", "return f:read(1)", "return f:read('*n')", "return f:read('*a')", "return f:read('*L')", "io.input(f) return io.read(0)" })
+				Assert.AreEqual(failed, RunOnFailingStream(new FailingStream { FailRead = true }, code), code);
+
+			// A drive that Windows reports as an access that is denied.
+			Assert.AreEqual("true|nil|Permission denied|13|file",
+				RunOnFailingStream(new FailingStream { FailWrite = true, Error = new UnauthorizedAccessException() }, "f:write('x') return f:flush()"));
+		}
+
+		[Test]
+		public void AStreamThatFails_IsAnErrorInALoopOverLines()
+		{
+			StringAssert.EndsWith("The disk is gone|file", RunOnFailingStream(new FailingStream { FailRead = true }, "for l in f:lines() do end"));
+			StringAssert.EndsWith("The disk is gone|file", RunOnFailingStream(new FailingStream { FailWrite = true }, "f:write('x') for l in f:lines(1) do end"));
+			StringAssert.StartsWith("false|", RunOnFailingStream(new FailingStream { FailRead = true }, "for l in io.lines('x') do end"));
+		}
+
+		// As with C's fclose, the file is closed also when its last text is lost.
+		[Test]
+		public void AStreamThatFails_IsClosedByClose()
+		{
+			Assert.AreEqual("true|nil|The disk is gone|5|closed file", RunOnFailingStream(new FailingStream { FailWrite = true }, "f:write('x') return f:close()"));
+			Assert.AreEqual("true|nil|The disk is gone|5|closed file", RunOnFailingStream(new FailingStream { FailWrite = true }, "io.output(f) io.write('x') return io.close()"));
+		}
+
+		// Linux has a device that is always full. On Mono the finalizer of such a file ended the process.
+		[Test]
+		public void AFullDisk_HasTheMessageOfC()
+		{
+			if (!File.Exists("/dev/full"))
+				return;
+
+			WithPlatform(new StandardPlatformAccessor(), () =>
+			{
+				string result = new Script(CoreModules.Preset_Complete).DoString(@"
+					local function on(mode, f) local h = io.open('/dev/full', mode) return table.concat({ tostring((select(1, f(h)))), select(2, f(h)) }, ' ') end
+					local full = 'nil No space left on device 28'
+					local r = {}
+					for i, f in ipairs {
+						function(h) h:write('x') return h:flush() end,
+						function(h) h:write('x') return h:read(1) end,
+						function(h) h:setvbuf('no') return h:write('x') end,
+						function(h) return h:write(('x'):rep(100000)) end,
+					} do
+						local s = on('r+', f)
+						r[i] = s == full and 'ok' or s
+					end
+					local h = io.open('/dev/full', 'w') h:write('x')
+					r[#r + 1] = table.concat({ tostring((h:close())), io.type(h) }, ' ')
+					return table.concat(r, '|')").String;
+
+				Assert.AreEqual("ok|ok|ok|ok|nil closed file", result);
+			});
+
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+		}
 	}
 }

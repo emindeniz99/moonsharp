@@ -157,7 +157,7 @@ namespace MoonSharp.Interpreter.Interop
 			catch (TargetInvocationException ex)
 			{
 				// What the static constructor of the type threw, as the compiled getter throws it.
-				ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+				ExceptionDispatchInfo.Capture(ex.InnerException ?? ex).Throw();
 				throw;
 			}
 		}
@@ -305,7 +305,7 @@ namespace MoonSharp.Interpreter.Interop
 			}
 			catch (TargetInvocationException ex)
 			{
-				ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+				ExceptionDispatchInfo.Capture(ex.InnerException ?? ex).Throw();
 			}
 		}
 

@@ -90,6 +90,10 @@ namespace DotNetCoreTestRunner
 			"Substitutions_StubOnlyMembersThatExist",
 			// It sets the generator's private state by reflection. The sequence tests beside it run everywhere.
 			"MathRandom_GeneratorMatchesReferenceImplementation",
+			// They walk the bucket chains of a table by reflection on its private entry struct, whose fields
+			// NativeAOT keeps no metadata for. The chains are the same code in every build.
+			"NumberKeysChosenForOneBucketAreSpread",
+			"StringKeysWithOneHashOnMonoAreSpread",
 
 			//"RegCollGen_List_ExtMeth_Last",
 			//"VInterop_NIntPropertySetter_None",

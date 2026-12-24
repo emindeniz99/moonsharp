@@ -166,6 +166,10 @@ Here a key enters the array part when it is stored: at most twice the capacity, 
 |---|---|
 | Unit suite, .NET 8 | 1571/1571, 2 skipped (1560 before; 11 new tests) |
 | Unit suite, Mono 6.8 (`ConsoleTestRunner`) | 1407/1464, 94 skipped, 0 failed |
+| `EmbeddedTestRunner` | 1498/1499, 3 skipped, 0 failed |
+| Conformance corpus, .NET 8: source, `tr-TR`, bytecode | 263/263 each |
+| NativeAOT (`nativeaot.sh`) | 1563/1564, 9 skipped; the two tests that walk bucket chains by reflection are on its skip list. The one failure, `InteropModes_ThePrivateSetterOfABaseClassIsOutOfReachOnIl2Cpp` (`NotImplementedException` in `GetCustomAttributesData`), is in a test and code that this branch does not touch [U: the base was not built under NativeAOT here] |
+| Not run | the Java hosting tests, the browser builds, Unity, IL2CPP |
 | Each fix has a test that fails without it | yes: counters of steps, entries, chain lengths, allocated bytes and handler calls, no times. The Mono string test fails only on Mono before. Two model tests (order, length) pass before and after by design |
 | 91 loops, instructions, before all commits against after | see the table below |
 | DLL (`netstandard2.0` Release) | 534,528 → 537,088 bytes (+2,560: the run 2,048, the string hash 512) |

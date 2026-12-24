@@ -120,6 +120,7 @@ jobs:
 
   # The two builds of the browser package beside each other: each needs its own publish and nothing of the other.
   browser:
+    name: browser (${{ matrix.build }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:

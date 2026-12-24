@@ -71,7 +71,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private string GenSpaces()
 		{
-			return new string(' ', 10 - this.OpCode.ToString().Length);
+			// IterPrepLuau and ReturnManyF are longer than the column
+			return new string(' ', Math.Max(0, 10 - this.OpCode.ToString().Length));
 		}
 
 		internal void WriteBinary(BinaryWriter wr, int baseAddress, Dictionary<SymbolRef, int> symbolMap)

@@ -43,4 +43,13 @@ namespace UnityEngine
 			Console.WriteLine("LogError: " + format, args);
 		}
 	}
+
+	public enum RuntimeInitializeLoadType { AfterSceneLoad, BeforeSceneLoad, AfterAssembliesLoaded, BeforeSplashScreen, SubsystemRegistration }
+
+	// The engine calls these methods; here nothing does.
+	[System.AttributeUsage(System.AttributeTargets.Method)]
+	public class RuntimeInitializeOnLoadMethodAttribute : System.Attribute
+	{
+		public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType loadType) { }
+	}
 }

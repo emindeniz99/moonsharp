@@ -1251,6 +1251,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					{
 						instructionPtr = csi.ReturnAddress;
 
+						if (m_Script.MemoryLimit != 0)
+							ShrinkStacksAfterError();
+
 						var cbargs = new DynValue[] { m_Script.ChargeErrorValue(ex.ErrorValue) };
 
 						DynValue handled = csi.ErrorHandler.Invoke(new ScriptExecutionContext(this, csi.ErrorHandler, GetCurrentSourceRef(instructionPtr)), cbargs);

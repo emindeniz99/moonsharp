@@ -285,6 +285,37 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_CallArguments = null;
 		}
 
+		/// <summary>
+		/// The same when a script catches an error, as Lua does: with the empty stacks of a recursion that ran out of memory
+		/// still counted, nothing after the pcall could allocate.
+		/// </summary>
+		private void ShrinkStacksAfterError()
+		{
+			m_ExecutionStack.ShrinkToUsed(INITIAL_EXECUTION_STACK_SIZE);
+			int length = m_ValueStack.Items.Length;
+
+			if (length <= 16 * INITIAL_VALUE_STACK_SIZE || m_ValueStack.Count >= length / 4)
+				return;
+
+			int used = m_ValueStack.Count;
+
+			// Register code goes on to the end of its frame without a check.
+			for (int i = 0; i < m_ExecutionStack.Count; i++)
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek(i);
+
+				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
+					used = Math.Max(used, frame.BasePointer + frame.Function.Register.FrameSize);
+			}
+
+			if (used >= length / 4)
+				return;
+
+			m_ValueStack.ShrinkTo(Math.Max(INITIAL_VALUE_STACK_SIZE, 2 * used));
+			m_ChargedStack = m_ValueStack.Items.Length;
+			m_RegisterTop = Math.Min(m_RegisterTop, m_ChargedStack);
+		}
+
 		static InvalidOperationException TwoThreads(int owner, int threadID)
 		{
 			return new InvalidOperationException(string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}. Use one Script for each thread, or a lock", owner, threadID));

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -10,8 +11,9 @@ using MoonSharp.Interpreter.Interop.StandardDescriptors;
 namespace MoonSharp.Interpreter.Interop
 {
 	/// <summary>
-	/// Class providing easier marshalling of CLR events. Handling is limited to a narrow range of handler signatures, which,
-	/// however, covers in practice most of all available events.
+	/// Gives scripts the add and remove of a CLR event. A handler type with only reference parameters gets one delegate for
+	/// all the script handlers of an object. For any other (<c>Action&lt;int&gt;</c>) each Lua function is a delegate of its
+	/// own (<see cref="Closure.ToDelegate{TDelegate}"/>), so a raised event reaches it without boxes.
 	/// </summary>
 	public class EventMemberDescriptor : IMemberDescriptor
 	{
@@ -146,12 +148,6 @@ namespace MoonSharp.Interpreter.Interop
 		/// or
 		/// The event handler type doesn't implement a public Invoke method
 		/// or
-		/// The event handler has a return type which is not System.Void
-		/// or
-		/// The event handler has more than MAX_ARGS_IN_DELEGATE parameters
-		/// or
-		/// The event handler has a value type parameter or a by ref parameter
-		/// or
 		/// The event handler signature is not a valid method according to <see cref="MethodMemberDescriptor.CheckMethodIsCompatible"/>
 		/// </exception>
 		public static bool CheckEventIsCompatible(EventInfo ei, bool throwException)
@@ -176,40 +172,17 @@ namespace MoonSharp.Interpreter.Interop
 				return false;
 			}
 
-			if (!MethodMemberDescriptor.CheckMethodIsCompatible(invoke, throwException))
-				return false;
-
-			if (invoke.ReturnType != typeof(void))
-			{
-				if (throwException) throw new ArgumentException("Event handler cannot have a return type");
-				return false;
-			}
-
-			ParameterInfo[] pars = invoke.GetParameters();
-
-			if (pars.Length > MAX_ARGS_IN_DELEGATE)
-			{
-				if (throwException) throw new ArgumentException(string.Format("Event handler cannot have more than {0} parameters", MAX_ARGS_IN_DELEGATE));
-				return false;
-			}
-
-			foreach (ParameterInfo pi in pars)
-			{
-				if (Framework.Do.IsValueType(pi.ParameterType))
-				{
-					if (throwException) throw new ArgumentException("Event handler cannot have value type parameters");
-					return false;
-				}
-				else if (pi.ParameterType.IsByRef)
-				{
-					if (throwException) throw new ArgumentException("Event handler cannot have by-ref type parameters");
-					return false;
-				}
-			}
-
-			return true;
+			// Whether a Lua function can be such a handler shows in add, whose error says why not.
+			return MethodMemberDescriptor.CheckMethodIsCompatible(invoke, throwException);
 		}
 
+		private static bool NeedsTypedHandler(MethodInfo invoke)
+		{
+			ParameterInfo[] pars = invoke.GetParameters();
+
+			return invoke.ReturnType != typeof(void) || pars.Length > MAX_ARGS_IN_DELEGATE
+				|| Array.Exists(pars, p => p.ParameterType.IsByRef || Framework.Do.IsValueType(p.ParameterType));
+		}
 
 		/// <summary>
 		/// Initializes a new instance of the <see cref="EventMemberDescriptor"/> class.
@@ -219,10 +192,30 @@ namespace MoonSharp.Interpreter.Interop
 		public EventMemberDescriptor(EventInfo ei, InteropAccessMode accessMode = InteropAccessMode.Default)
 		{
 			CheckEventIsCompatible(ei, true);
-			EventInfo = ei;
-			m_Add = Framework.Do.GetAddMethod(ei);
-			m_Remove = Framework.Do.GetRemoveMethod(ei);
-			IsStatic = m_Add.IsStatic;
+			MethodInfo add = Framework.Do.GetAddMethod(ei), remove = Framework.Do.GetRemoveMethod(ei);
+			m_EventInfo = ei;
+			m_DeclaringType = ei.DeclaringType;
+			m_HandlerType = ei.EventHandlerType;
+			m_Add = (o, handler) => add.InvokeUnwrapped(o, new object[] { handler });
+			m_Remove = (o, handler) => remove.InvokeUnwrapped(o, new object[] { handler });
+			m_Typed = NeedsTypedHandler(Framework.Do.GetMethod(m_HandlerType, "Invoke"));
+			Name = ei.Name;
+			IsStatic = add.IsStatic;
+		}
+
+		/// <summary>
+		/// For generated bindings: an event whose add and remove are compiled code. The object is null for a static event.
+		/// </summary>
+		public EventMemberDescriptor([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicEvents | DynamicallyAccessedMemberTypes.NonPublicEvents)] Type declaringType,
+			string name, Type handlerType, bool isStatic, Action<object, Delegate> add, Action<object, Delegate> remove)
+		{
+			m_DeclaringType = declaringType;
+			m_HandlerType = handlerType;
+			m_Add = add;
+			m_Remove = remove;
+			m_Typed = NeedsTypedHandler(Framework.Do.GetMethod(handlerType, "Invoke"));
+			Name = name;
+			IsStatic = isStatic;
 		}
 
 
@@ -230,13 +223,26 @@ namespace MoonSharp.Interpreter.Interop
 		/// <summary>
 		/// Gets the EventInfo object of the event described by this descriptor
 		/// </summary>
-		public EventInfo EventInfo { get; private set; }
+		public EventInfo EventInfo
+		{
+			get
+			{
+				return m_EventInfo ?? (m_EventInfo = m_DeclaringType.GetEvent(Name, BindingFlags.Public | BindingFlags.NonPublic
+					| BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly));
+			}
+		}
+
 		/// <summary>
 		/// Gets a value indicating whether the event described by this descriptor is static.
 		/// </summary>
 		public bool IsStatic { get; private set; }
 
-		private MethodInfo m_Add, m_Remove;
+		EventInfo m_EventInfo;
+		[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicEvents | DynamicallyAccessedMemberTypes.NonPublicEvents)]
+		readonly Type m_DeclaringType;
+		readonly Type m_HandlerType;
+		readonly Action<object, Delegate> m_Add, m_Remove;
+		readonly bool m_Typed;
 
 		/// <summary>
 		/// Gets a dynvalue which is a facade supporting add/remove methods which is callable from scripts
@@ -255,13 +261,38 @@ namespace MoonSharp.Interpreter.Interop
 		}
 
 
+		Closure HandlerOf(CallbackArguments args, string function)
+		{
+			return args.AsType(0, string.Format("userdata<{0}>.{1}.{2}", m_DeclaringType, Name, function), DataType.Function, false).Function;
+		}
+
+		/// <summary>
+		/// The function as a delegate for the event: the same one each time, so that remove finds it. No list is kept
+		/// here: the event holds it, as it holds a handler of C#.
+		/// </summary>
+		Delegate TypedHandler(Closure closure)
+		{
+			string error;
+			Delegate handler = closure.TryToDelegate(m_HandlerType, out error);
+
+			if (handler == null)
+				throw new ScriptRuntimeException("event {0}.{1}: {2}", m_DeclaringType, Name, error);
+
+			return handler;
+		}
+
 		internal DynValue AddCallback(object o, ScriptExecutionContext context, CallbackArguments args)
 		{
+			Closure closure = HandlerOf(args, "add");
+
+			if (m_Typed)
+			{
+				m_Add(IsStatic ? null : o, TypedHandler(closure));
+				return DynValue.Void;
+			}
+
 			lock (m_Lock)
 			{
-				Closure closure = args.AsType(0, string.Format("userdata<{0}>.{1}.add", EventInfo.DeclaringType, EventInfo.Name),
-					DataType.Function, false).Function;
-
 				Subscription subscription = FindSubscription(o) ?? NewSubscription(o);
 				subscription.Closures.Add(closure);
 
@@ -284,11 +315,16 @@ namespace MoonSharp.Interpreter.Interop
 
 		internal DynValue RemoveCallback(object o, ScriptExecutionContext context, CallbackArguments args)
 		{
+			Closure closure = HandlerOf(args, "remove");
+
+			if (m_Typed)
+			{
+				m_Remove(IsStatic ? null : o, TypedHandler(closure));
+				return DynValue.Void;
+			}
+
 			lock (m_Lock)
 			{
-				Closure closure = args.AsType(0, string.Format("userdata<{0}>.{1}.remove", EventInfo.DeclaringType, EventInfo.Name),
-					DataType.Function, false).Function;
-
 				Subscription subscription = FindSubscription(o);
 
 				if (subscription != null)
@@ -299,7 +335,7 @@ namespace MoonSharp.Interpreter.Interop
 					{
 						// In this order: when the event's remove throws, the handler is still attached and a
 						// later add uses it.
-						m_Remove.InvokeUnwrapped(o, new object[] { subscription.Handler });
+						m_Remove(o, subscription.Handler);
 						m_Subscriptions.Remove(o);
 					}
 				}
@@ -311,15 +347,15 @@ namespace MoonSharp.Interpreter.Interop
 		private void RegisterCallback(object o, Subscription subscription)
 		{
 			Delegate d = CreateDelegate(subscription);
-			Delegate handler = Delegate.CreateDelegate(EventInfo.EventHandlerType, d.Target, d.Method);
-			m_Add.InvokeUnwrapped(o, new object[] { handler });
+			Delegate handler = Delegate.CreateDelegate(m_HandlerType, d.Target, d.Method);
+			m_Add(o, handler);
 			subscription.Handler = handler;
 		}
 
 
 		private Delegate CreateDelegate(Subscription subscription)
 		{
-			switch (Framework.Do.GetMethod(EventInfo.EventHandlerType, "Invoke").GetParameters().Length)
+			switch (Framework.Do.GetMethod(m_HandlerType, "Invoke").GetParameters().Length)
 			{
 				case 0:
 					return (EventWrapper00)(() => DispatchEvent(subscription));
@@ -396,10 +432,7 @@ namespace MoonSharp.Interpreter.Interop
 		/// <summary>
 		/// Gets the name of the member
 		/// </summary>
-		public string Name
-		{
-			get { return this.EventInfo.Name; }
-		}
+		public string Name { get; private set; }
 
 		/// <summary>
 		/// Gets the types of access supported by this member

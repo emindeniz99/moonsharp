@@ -238,8 +238,8 @@ what actually works and lists the rest in `Warnings` (the CLI prints them):
   by reference: MoonSharp cannot convert a script function to it unless a
   custom converter is registered. The parameter is declared as an empty
   class, so passing a function is reported.
-- an event whose handler has a value type or by-reference parameter, or a result: MoonSharp does not register it, so scripts do not
-  find it.
+- an event whose handler has a by-reference parameter, or more than four parameters with a number, an enum or a struct among them: its
+  `add` is an error for a script.
 - a standard function LuaLS still offers although the script lacks it.
   LuaLS can only switch whole libraries; the generator declares the global
   functions, `os` and `package` itself, but keeps LuaLS's `io` and `debug`.

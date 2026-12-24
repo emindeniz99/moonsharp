@@ -4375,3 +4375,24 @@ number that lies near the middle between two such values can get the other one o
 
 **Affected:** nobody who used MoonSharp on .NET 10 or older, on Mono or on IL2CPP. C# code of your own that casts a `double` from a script
 to `decimal` gets .NET 11's digits there.
+
+## Events with numbers, enums and structs
+
+**Before:** an event such as `event Action<int> ScoreChanged` was not registered: `obj.ScoreChanged` was an unknown member, and nothing said
+why. The same for an event whose handler returns a value or has a `ref` parameter.
+
+**After:** `obj.ScoreChanged.add(f)` and `remove(f)` work, for handlers with up to four parameters, with a result too: the last handler's goes
+to the C# code that raises the event. Each Lua function is on the event as a delegate of its own, as with `+=` in C#. Raising it makes no
+garbage, but for a struct or enum that becomes userdata. The rules are those of other events: a function added twice runs twice, `remove`
+takes one and does nothing for a function that is not there, and an error in a handler reaches the C# code that raised the event.
+When a function was added twice with another one between, `remove` takes the last of the two, as in C#; other events take the first.
+
+Where a Lua function cannot be such a handler, `add` is a script error that names the event and the reason: more than four parameters, a `ref`
+or `out` parameter, or, on IL2CPP and NativeAOT, a type without generated bindings whose delegate has no compiled code. For the last,
+list the delegate type in `[assembly: MoonSharpUserDataTypes(typeof(...))]` and call `GeneratedUserData.RegisterAll()`.
+
+With generated bindings, `add` and `remove` of every accessible event are compiled code, and warning MSUD001 is gone for them.
+
+**Affected:** a script that asks whether such an event exists (`obj.ScoreChanged` was an error), and code that calls
+`EventMemberDescriptor.CheckEventIsCompatible` to find such events: it accepts them now. Generated bindings need this version of the
+interpreter; those made by an older generator still work.

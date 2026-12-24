@@ -84,8 +84,20 @@ namespace MoonSharp.SourceGenerator
 			foreach (ValuePlan v in plan.Fields)
 				w.Append("\t\t\t\tAddMember(").Append(Names.Literal(v.Name)).Append(", ").Append(ValueDescriptor(plan, v, false)).Append(");\n");
 
-			foreach (IEventSymbol e in plan.Events)
+			foreach (EventPlan ep in plan.Events)
 			{
+				IEventSymbol e = ep.Symbol;
+
+				if (ep.Fallback == null)
+				{
+					string owner = Names.Of(e.ContainingType), member = (e.IsStatic ? owner : "((" + owner + ")o)") + "." + Names.Escape(e.Name);
+					string handler = "(" + Names.Of(e.Type) + ")h";
+					w.Append("\t\t\t\tAddMember(").Append(Names.Literal(e.MetadataName)).Append(", new ").Append(MSI).Append("EventMemberDescriptor(typeof(").Append(owner).Append("), ")
+						.Append(Names.Literal(e.MetadataName)).Append(", typeof(").Append(Names.Of(e.Type)).Append("), ").Append(e.IsStatic ? "true" : "false")
+						.Append(", (o, h) => ").Append(member).Append(" += ").Append(handler).Append(", (o, h) => ").Append(member).Append(" -= ").Append(handler).Append("));\n");
+					continue;
+				}
+
 				w.Append("\t\t\t\tAddMember(").Append(Names.Literal(e.MetadataName)).Append(", ").Append(MSI).Append("EventMemberDescriptor.TryCreateIfVisible(typeof(")
 					.Append(Names.Of(e.ContainingType)).Append(").GetEvent(").Append(Names.Literal(e.MetadataName)).Append(", ").Append(Flags).Append("), ").Append(Mode).Append("));\n");
 			}
